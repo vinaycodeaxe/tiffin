@@ -233,12 +233,27 @@
 			transform: scale(1);
 		}
 	}
-	@media (max-width: 560px) {
+	/* Size to the drop zone's own width, so narrow sidebars stack too (not just narrow screens). */
+	.compact {
+		container-type: inline-size;
+	}
+	@container (max-width: 460px) {
 		.compact .inner {
 			flex-wrap: wrap;
+			gap: var(--s-3);
+			padding: var(--s-4);
 		}
 		.compact .text {
 			flex-basis: calc(100% - 64px);
+		}
+	}
+	@container (max-width: 320px) {
+		.compact .inner {
+			flex-direction: column;
+			text-align: center;
+		}
+		.compact .text {
+			flex-basis: auto;
 		}
 	}
 	:global([data-calm='true']) .plop {
