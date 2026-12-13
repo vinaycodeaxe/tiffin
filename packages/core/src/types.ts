@@ -30,6 +30,8 @@ interface ParamBase {
 	advanced?: boolean;
 	/** Never written into shared recipe links. */
 	secret?: boolean;
+	/** Must be filled in before running (shared recipes ask for missing required secrets). */
+	required?: boolean;
 	/** Only show (and apply) when another param has one of these values. */
 	showIf?: { param: string; equals: Json | Json[] };
 }

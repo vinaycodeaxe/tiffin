@@ -1,0 +1,134 @@
+import packsJson from '@tiffin/tools/ai/packs.json';
+import { PACK_CACHE } from './cache-names';
+
+export interface AssetFile {
+	path: string;
+	bytes: number;
+	sha256?: string;
+}
+
+export interface Pack {
+	id: string;
+	title: string;
+	summary: string;
+	kind: 'engine' | 'model';
+	license?: string;
+	files: AssetFile[];
+}
+
+const ENGINES = [
+	{
+		id: 'pdf',
+		prefix: '/vendor/pdfjs/',
+		title: 'PDF fonts & character maps',
+		summary: 'Lets the PDF tools display and convert any PDF, including Asian scripts.'
+	},
+	{
+		id: 'ocr',
+		prefix: '/vendor/tesseract/',
+		title: 'Text recognition (OCR)',
+		summary: 'Tesseract engine and English model for scans, photos and screenshots.'
+	},
+	{
+		id: 'ai',
+		prefix: '/vendor/ort/',
+		title: 'AI runtime',
+		summary: 'ONNX Runtime (WebAssembly) — needed by every on-device AI tool.'
+	},
+	{
+		id: 'scan',
+		prefix: '/vendor/zxing/',
+		title: 'Barcode reader',
+		summary: 'Reads QR codes and barcodes in browsers without a built-in scanner.'
+	}
+];
+
+/** Model packs that ship with this build (optional extras without a pinned hash are excluded). */
+export const MODEL_PACKS: Pack[] = (packsJson as (Omit<Pack, 'kind'> & { optional?: boolean })[])
+	.filter((p) => !p.optional && p.files.every((f) => f.path.startsWith('/models/') && f.sha256))
+	.map((p) => ({
+		id: p.id,
+		title: p.title,
+		summary: p.summary,
+		license: p.license,
+		files: p.files,
+		kind: 'model' as const
+	}));
+
+/** Engine groups, built from the hashed vendor manifest written at build time. */
+export async function enginePacks(): Promise<Pack[]> {
+	const res = await fetch('/vendor/manifest.json');
+	if (!res.ok) return [];
+	const files = (await res.json()) as AssetFile[];
+	return ENGINES.map((g) => ({
+		id: `engine-${g.id}`,
+		title: g.title,
+		summary: g.summary,
+		kind: 'engine' as const,
+		files: files.filter((f) => f.path.startsWith(g.prefix))
+	})).filter((p) => p.files.length);
+}
+
+export const packBytes = (p: Pack) => p.files.reduce((n, f) => n + f.bytes, 0);
+
+export async function cachedBytes(p: Pack): Promise<number> {
+	if (!('caches' in globalThis)) return 0;
+	const cache = await caches.open(PACK_CACHE);
+	let n = 0;
+	for (const f of p.files) if (await cache.match(f.path)) n += f.bytes;
+	return n;
+}
+
+const hex = (buf: ArrayBuffer) =>
+	[...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Download every file of a pack into the offline cache, verifying SHA-256 where pinned. */
+export async function downloadPack(
+	p: Pack,
+	onProgress: (fraction: number) => void,
+	signal?: AbortSignal
+): Promise<void> {
+	const cache = await caches.open(PACK_CACHE);
+	const total = packBytes(p) || 1;
+	let done = 0;
+	for (const f of p.files) {
+		if (await cache.match(f.path)) {
+			done += f.bytes;
+			onProgress(done / total);
+			continue;
+		}
+		const res = await fetch(f.path, { signal, cache: 'no-store' });
+		if (!res.ok || !res.body)
+			throw new Error(`Couldn't download ${f.path.split('/').pop()} (HTTP ${res.status}).`);
+		const reader = res.body.getReader();
+		const chunks: Uint8Array[] = [];
+		for (;;) {
+			const { done: end, value } = await reader.read();
+			if (end) break;
+			chunks.push(value);
+			done += value.byteLength;
+			onProgress(Math.min(1, done / total));
+		}
+		const blob = new Blob(chunks as BlobPart[], {
+			type: res.headers.get('content-type') ?? 'application/octet-stream'
+		});
+		if (
+			f.sha256 &&
+			hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())) !== f.sha256
+		) {
+			throw new Error(`${f.path.split('/').pop()} failed its integrity check — try again.`);
+		}
+		await cache.put(
+			f.path,
+			new Response(blob, {
+				headers: { 'Content-Type': blob.type, 'Content-Length': String(blob.size) }
+			})
+		);
+	}
+	onProgress(1);
+}
+
+export async function removePack(p: Pack): Promise<void> {
+	const cache = await caches.open(PACK_CACHE);
+	await Promise.all(p.files.map((f) => cache.delete(f.path)));
+}

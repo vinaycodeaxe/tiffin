@@ -1,7 +1,16 @@
 #!/usr/bin/env node
 // Copies self-hosted engine assets (pdf.js data, Tesseract, ONNX Runtime) from node_modules into
 // static/vendor so the app never fetches code from a CDN. Runs before dev/build.
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -19,7 +28,10 @@ const pkgDir = (name, req = requireFromTools) => {
 		return dirname(req.resolve(`${name}/package.json`));
 	} catch {
 		let dir = dirname(req.resolve(name));
-		while (!existsSync(join(dir, 'package.json'))) dir = dirname(dir);
+		const isRoot = (d) =>
+			existsSync(join(d, 'package.json')) &&
+			JSON.parse(readFileSync(join(d, 'package.json'), 'utf8')).name === name;
+		while (!isRoot(dir) && dirname(dir) !== dir) dir = dirname(dir);
 		return dir;
 	}
 };
@@ -39,17 +51,27 @@ const core = pkgDir('tesseract.js-core', createRequire(join(tess, 'package.json'
 mkdirSync(join(vendor, 'tesseract/lang'), { recursive: true });
 cpSync(join(tess, 'dist/worker.min.js'), join(vendor, 'tesseract/worker.min.js'));
 for (const f of readdirSync(core)) {
-	if (/^tesseract-core.*lstm\.wasm\.js$/.test(f)) cpSync(join(core, f), join(vendor, 'tesseract', f));
+	if (/^tesseract-core.*lstm\.wasm\.js$/.test(f))
+		cpSync(join(core, f), join(vendor, 'tesseract', f));
 }
 const eng = pkgDir('@tesseract.js-data/eng', requireFromWeb);
-cpSync(join(eng, '4.0.0_best_int/eng.traineddata.gz'), join(vendor, 'tesseract/lang/eng.traineddata.gz'));
+cpSync(
+	join(eng, '4.0.0_best_int/eng.traineddata.gz'),
+	join(vendor, 'tesseract/lang/eng.traineddata.gz')
+);
 
 // ONNX Runtime Web (WASM, single + multi-threaded via the same binary).
 const ort = pkgDir('onnxruntime-web');
 mkdirSync(join(vendor, 'ort'), { recursive: true });
 for (const f of readdirSync(join(ort, 'dist'))) {
-	if (/^ort-wasm-simd-threaded\.(mjs|wasm)$/.test(f)) cpSync(join(ort, 'dist', f), join(vendor, 'ort', f));
+	if (/^ort-wasm-simd-threaded\.(mjs|wasm)$/.test(f))
+		cpSync(join(ort, 'dist', f), join(vendor, 'ort', f));
 }
+
+// ZXing (QR/barcode scanning) WASM.
+const zxing = pkgDir('zxing-wasm', createRequire(join(pkgDir('barcode-detector'), 'package.json')));
+mkdirSync(join(vendor, 'zxing'), { recursive: true });
+cpSync(join(zxing, 'dist/reader/zxing_reader.wasm'), join(vendor, 'zxing/zxing_reader.wasm'));
 
 // Asset manifest with hashes, used by the service worker to verify "offline packs".
 const files = [];
@@ -62,7 +84,12 @@ const walk = (dir) => {
 };
 walk(vendor);
 const manifest = files.map((p) => ({
-	path: '/vendor/' + p.slice(vendor.length + 1).split('\\').join('/'),
+	path:
+		'/vendor/' +
+		p
+			.slice(vendor.length + 1)
+			.split('\\')
+			.join('/'),
 	bytes: statSync(p).size,
 	sha256: createHash('sha256').update(readFileSync(p)).digest('hex')
 }));

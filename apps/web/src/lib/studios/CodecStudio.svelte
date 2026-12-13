@@ -1,0 +1,676 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { extFromMime, sniffMime } from '@tiffin/core';
+	import {
+		base64ToBytes,
+		bytesToBase64,
+		decodeJwt,
+		hashText,
+		htmlDecode,
+		htmlEncode,
+		parseTimestamp,
+		utf8ToBase64,
+		uuidv7,
+		verifyJwtHmac
+	} from '@tiffin/tools/lib/codec';
+	import { download } from '#lib/files.js';
+	import { toolHref } from '#lib/registry.js';
+	import { relativeTime } from '#lib/time.js';
+	import Segmented from '#lib/ui/Segmented.svelte';
+	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+
+	type Tab = 'base64' | 'url' | 'html' | 'jwt' | 'hash' | 'time' | 'uuid';
+	const TABS: { value: Tab; label: string }[] = [
+		{ value: 'base64', label: 'Base64' },
+		{ value: 'url', label: 'URL' },
+		{ value: 'html', label: 'HTML' },
+		{ value: 'jwt', label: 'JWT' },
+		{ value: 'hash', label: 'Hash' },
+		{ value: 'time', label: 'Timestamp' },
+		{ value: 'uuid', label: 'UUID' }
+	];
+	let tab = $state<Tab>('base64');
+
+	onMount(() => {
+		const h = location.hash.slice(1) as Tab;
+		if (TABS.some((t) => t.value === h)) tab = h;
+	});
+
+	// Base64
+	let b64Dir = $state<'encode' | 'decode'>('encode');
+	let b64In = $state('Hello, Tiffin 🍱');
+	let b64Url = $state(false);
+	let b64File = $state<{ name: string; dataUrl: string } | null>(null);
+	const b64 = $derived.by(() => {
+		if (b64Dir === 'encode')
+			return { value: utf8ToBase64(b64In, b64Url), error: null, binary: false };
+		try {
+			const bytes = base64ToBytes(b64In);
+			const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+			const binary = [...text].some((ch) => {
+				const c = ch.charCodeAt(0);
+				return c < 9 || (c > 13 && c < 32);
+			});
+			return { value: binary ? '' : text, error: null, binary };
+		} catch (e) {
+			if (e instanceof TypeError) return { value: '', error: null, binary: true };
+			return { value: '', error: "That isn't valid Base64.", binary: false };
+		}
+	});
+
+	async function encodeFile(file: File | undefined) {
+		if (!file) return;
+		if (file.size > 10 * 1024 * 1024) {
+			b64File = { name: file.name, dataUrl: '' };
+			return;
+		}
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		b64File = {
+			name: file.name,
+			dataUrl: `data:${file.type || 'application/octet-stream'};base64,${bytesToBase64(bytes)}`
+		};
+	}
+
+	function saveDecoded() {
+		const bytes = base64ToBytes(b64In);
+		const type = sniffMime(bytes.subarray(0, 64));
+		download({
+			name: `decoded.${extFromMime(type)}`,
+			type,
+			blob: new Blob([bytes as BlobPart], { type })
+		});
+	}
+
+	// URL
+	let urlDir = $state<'encode' | 'decode'>('encode');
+	let urlWhole = $state(false);
+	let urlIn = $state('https://example.com/search?q=tiffin box&lang=hi&city=Pune #results');
+	const urlOut = $derived.by(() => {
+		try {
+			if (urlDir === 'encode')
+				return { value: urlWhole ? encodeURI(urlIn) : encodeURIComponent(urlIn), error: null };
+			return {
+				value: urlWhole ? decodeURI(urlIn) : decodeURIComponent(urlIn.replace(/\+/g, ' ')),
+				error: null
+			};
+		} catch {
+			return { value: '', error: 'This contains a broken %-escape sequence.' };
+		}
+	});
+	const urlParts = $derived.by(() => {
+		try {
+			const u = new URL(urlIn.trim().replace(/ /g, '%20'));
+			return {
+				protocol: u.protocol,
+				host: u.host,
+				path: decodeURIComponent(u.pathname),
+				params: [...u.searchParams.entries()],
+				hash: decodeURIComponent(u.hash.slice(1))
+			};
+		} catch {
+			return null;
+		}
+	});
+
+	// HTML
+	let htmlDir = $state<'encode' | 'decode'>('encode');
+	let htmlIn = $state(`<a href="/menu?veg=1&spice=mild">Paneer & "Dal"</a>`);
+	const htmlOut = $derived(htmlDir === 'encode' ? htmlEncode(htmlIn) : htmlDecode(htmlIn));
+
+	// JWT
+	let jwt = $state(
+		'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
+	);
+	let secret = $state('');
+	let verified = $state<boolean | null>(null);
+	let verifyError = $state<string | null>(null);
+	const jwtParts = $derived.by(() => {
+		try {
+			return { ok: true as const, ...decodeJwt(jwt) };
+		} catch (e) {
+			return { ok: false as const, error: (e as Error).message };
+		}
+	});
+	$effect(() => {
+		void jwt;
+		void secret;
+		verified = null;
+		verifyError = null;
+	});
+	async function verify() {
+		try {
+			verified = await verifyJwtHmac(jwt, secret);
+		} catch (e) {
+			verifyError = (e as Error).message;
+		}
+	}
+	const claim = (v: unknown) => (typeof v === 'number' ? new Date(v * 1000) : null);
+
+	// Hash
+	type Algo = 'md5' | 'sha1' | 'sha256' | 'sha512';
+	const ALGOS: Algo[] = ['md5', 'sha1', 'sha256', 'sha512'];
+	let hashIn = $state('The quick brown fox jumps over the lazy dog');
+	let hashUpper = $state(false);
+	let hashes = $state<Partial<Record<Algo, string>>>({});
+	$effect(() => {
+		const text = hashIn;
+		let stale = false;
+		void Promise.all(ALGOS.map((a) => hashText(text, a))).then((r) => {
+			if (!stale) hashes = Object.fromEntries(ALGOS.map((a, i) => [a, r[i]]));
+		});
+		return () => {
+			stale = true;
+		};
+	});
+
+	// Time
+	let timeIn = $state('');
+	let now = $state(Date.now());
+	const parsed = $derived(parseTimestamp(timeIn || String(Math.floor(now / 1000))));
+	$effect(() => {
+		if (tab !== 'time') return;
+		const t = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(t);
+	});
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+	// UUID
+	let uuidVersion = $state<'v4' | 'v7'>('v7');
+	let uuidCount = $state(5);
+	let uuidUpper = $state(false);
+	let uuidHyphens = $state(true);
+	let uuids = $state<string[]>([]);
+	function generate() {
+		const n = Math.max(1, Math.min(1000, Math.round(uuidCount) || 1));
+		uuids = Array.from({ length: n }, () =>
+			uuidVersion === 'v4' ? crypto.randomUUID() : uuidv7()
+		);
+	}
+	$effect(() => {
+		void uuidVersion;
+		void uuidCount;
+		generate();
+	});
+	const uuidText = $derived(
+		uuids
+			.map((u) => (uuidHyphens ? u : u.replace(/-/g, '')))
+			.map((u) => (uuidUpper ? u.toUpperCase() : u))
+	);
+</script>
+
+{#snippet output(label: string, value: string, error: string | null = null)}
+	<div class="field">
+		<div class="row">
+			<span class="label">{label}</span>
+			<CopyButton text={value} />
+		</div>
+		{#if error}
+			<p class="err" role="alert"><Icon name="triangle-exclamation-point" size={16} /> {error}</p>
+		{:else}
+			<pre class="out" aria-label={label}>{value}</pre>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet direction(get: () => 'encode' | 'decode', set: (v: 'encode' | 'decode') => void)}
+	<Segmented
+		label="Direction"
+		bind:value={get, set}
+		options={[
+			{ value: 'encode', label: 'Encode' },
+			{ value: 'decode', label: 'Decode' }
+		]}
+	/>
+{/snippet}
+
+<div class="studio">
+	<div class="tabs"><Segmented label="Converter" bind:value={tab} options={TABS} /></div>
+
+	<div class="card pane">
+		{#if tab === 'base64'}
+			<div class="row">
+				{@render direction(
+					() => b64Dir,
+					(v) => (b64Dir = v)
+				)}
+				{#if b64Dir === 'encode'}<label class="check">
+						<input type="checkbox" bind:checked={b64Url} /> URL-safe
+					</label>{/if}
+			</div>
+			<label class="field">
+				<span class="label">{b64Dir === 'encode' ? 'Text' : 'Base64'}</span>
+				<textarea class="input" bind:value={b64In} rows="5" spellcheck="false"></textarea>
+			</label>
+			{#if b64.binary}
+				<div class="note">
+					<Icon name="file" size={18} />
+					<span>This decodes to binary data, not text.</span>
+					<Button size="sm" icon="download" onclick={saveDecoded}>Save as file</Button>
+				</div>
+			{:else}
+				{@render output(b64Dir === 'encode' ? 'Base64' : 'Text', b64.value, b64.error)}
+			{/if}
+			<div class="sub">
+				<label class="file-btn">
+					<Icon name="file-down" size={16} />
+					<span>Encode a file as a data URL</span>
+					<input
+						class="visually-hidden"
+						type="file"
+						onchange={(e) => encodeFile(e.currentTarget.files?.[0])}
+					/>
+				</label>
+				{#if b64File}
+					{#if b64File.dataUrl}
+						{@render output(
+							`Data URL · ${b64File.name} · ${b64File.dataUrl.length.toLocaleString()} chars`,
+							b64File.dataUrl
+						)}
+					{:else}
+						<p class="err">
+							“{b64File.name}” is over 10 MB — data URLs that big will hurt any page that uses them.
+						</p>
+					{/if}
+				{/if}
+			</div>
+		{:else if tab === 'url'}
+			<div class="row">
+				{@render direction(
+					() => urlDir,
+					(v) => (urlDir = v)
+				)}
+				<label class="check">
+					<input type="checkbox" bind:checked={urlWhole} /> Whole URL
+					<span class="muted">(keep :/?&amp;=)</span>
+				</label>
+			</div>
+			<label class="field">
+				<span class="label">Input</span>
+				<textarea class="input" bind:value={urlIn} rows="3" spellcheck="false"></textarea>
+			</label>
+			{@render output('Output', urlOut.value, urlOut.error)}
+			{#if urlParts}
+				<div class="field">
+					<span class="label">URL parts</span>
+					<dl class="kv">
+						<dt>Protocol</dt>
+						<dd><code>{urlParts.protocol}</code></dd>
+						<dt>Host</dt>
+						<dd><code>{urlParts.host}</code></dd>
+						<dt>Path</dt>
+						<dd><code>{urlParts.path}</code></dd>
+						{#each urlParts.params as [k, v], i (i)}<dt class="param">?{k}</dt>
+							<dd><code>{v}</code></dd>{/each}
+						{#if urlParts.hash}<dt>Fragment</dt>
+							<dd><code>#{urlParts.hash}</code></dd>{/if}
+					</dl>
+				</div>
+			{/if}
+		{:else if tab === 'html'}
+			<div class="row">
+				{@render direction(
+					() => htmlDir,
+					(v) => (htmlDir = v)
+				)}
+			</div>
+			<label class="field">
+				<span class="label">Input</span>
+				<textarea class="input" bind:value={htmlIn} rows="4" spellcheck="false"></textarea>
+			</label>
+			{@render output('Output', htmlOut)}
+		{:else if tab === 'jwt'}
+			<label class="field">
+				<span class="label">JSON Web Token</span>
+				<textarea
+					class="input"
+					bind:value={jwt}
+					rows="4"
+					spellcheck="false"
+					placeholder="eyJhbGciOi…"></textarea>
+			</label>
+			{#if !jwtParts.ok}
+				<p class="err" role="alert">
+					<Icon name="triangle-exclamation-point" size={16} />
+					{jwtParts.error}
+				</p>
+			{:else}
+				<div class="chips">
+					<Chip tone="accent">{String(jwtParts.header.alg ?? 'no alg')}</Chip>
+					{#if jwtParts.expiresAt}
+						<Chip
+							tone={jwtParts.expired ? 'danger' : 'local'}
+							icon={jwtParts.expired ? 'triangle-exclamation-point' : 'circle-check'}
+						>
+							{jwtParts.expired ? 'Expired' : 'Expires'}
+							{relativeTime(jwtParts.expiresAt)}
+						</Chip>
+					{:else}
+						<Chip>No expiry</Chip>
+					{/if}
+				</div>
+				<div class="split">
+					{@render output('Header', JSON.stringify(jwtParts.header, null, 2))}
+					{@render output('Payload', JSON.stringify(jwtParts.payload, null, 2))}
+				</div>
+				<dl class="kv">
+					{#each ['iat', 'nbf', 'exp'] as k (k)}
+						{@const d = claim(jwtParts.payload[k])}
+						{#if d}
+							<dt>{k === 'iat' ? 'Issued' : k === 'nbf' ? 'Not before' : 'Expires'}</dt>
+							<dd>{d.toLocaleString()} <span class="muted">({relativeTime(d)})</span></dd>
+						{/if}
+					{/each}
+				</dl>
+				<div class="field">
+					<span class="label">Verify signature (HS256/384/512)</span>
+					<div class="row nowrap">
+						<input
+							class="input mono"
+							type="password"
+							bind:value={secret}
+							placeholder="Shared secret"
+							autocomplete="off"
+							aria-label="Shared secret"
+						/>
+						<Button icon="badge-check" onclick={verify} disabled={!secret}>Verify</Button>
+					</div>
+					<p aria-live="polite" class="verify">
+						{#if verifyError}<span class="err-text">{verifyError}</span>
+						{:else if verified === true}<Chip tone="local" icon="circle-check">
+								Signature valid
+							</Chip>
+						{:else if verified === false}<Chip tone="danger" icon="triangle-exclamation-point">
+								Signature does not match
+							</Chip>{/if}
+					</p>
+				</div>
+				<p class="muted small">
+					<Icon name="shield-check" size={14} /> Decoding and verifying happen on this device. Still,
+					treat production secrets with care everywhere.
+				</p>
+			{/if}
+		{:else if tab === 'hash'}
+			<label class="field">
+				<span class="label">Text</span>
+				<textarea class="input" bind:value={hashIn} rows="4" spellcheck="false"></textarea>
+			</label>
+			<label class="check"><input type="checkbox" bind:checked={hashUpper} /> Uppercase</label>
+			<div class="hashes">
+				{#each ALGOS as a (a)}
+					{@const h = hashes[a]}
+					{@const v = h ? (hashUpper ? h.toUpperCase() : h) : '…'}
+					<div class="hash">
+						<span class="mono algo">{a.toUpperCase().replace('SHA', 'SHA-')}</span>
+						<code>{v}</code>
+						<CopyButton text={v} />
+					</div>
+				{/each}
+			</div>
+			<p class="muted small">
+				Need a file checksum? Use <a href={toolHref('security.checksum')}>the checksum tool</a> — it streams
+				files of any size. MD5 and SHA-1 are fine for integrity checks but not for security.
+			</p>
+		{:else if tab === 'time'}
+			<label class="field">
+				<span class="label">Timestamp or date</span>
+				<input
+					class="input mono"
+					bind:value={timeIn}
+					placeholder="{Math.floor(now / 1000)} — or 2025-03-14 09:30, or 1700000000000"
+					spellcheck="false"
+				/>
+			</label>
+			<p class="muted small">
+				Now: <code>{Math.floor(now / 1000)}</code> · {new Date(now).toLocaleString()}
+			</p>
+			{#if parsed}
+				<dl class="kv">
+					<dt>Unix seconds</dt>
+					<dd>
+						<code>{Math.floor(parsed.getTime() / 1000)}</code>
+						<CopyButton text={String(Math.floor(parsed.getTime() / 1000))} />
+					</dd>
+					<dt>Unix ms</dt>
+					<dd><code>{parsed.getTime()}</code> <CopyButton text={String(parsed.getTime())} /></dd>
+					<dt>ISO 8601</dt>
+					<dd><code>{parsed.toISOString()}</code> <CopyButton text={parsed.toISOString()} /></dd>
+					<dt>Your time</dt>
+					<dd>
+						{parsed.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' })}
+						<span class="muted">({zone})</span>
+					</dd>
+					<dt>UTC</dt>
+					<dd>{parsed.toUTCString()}</dd>
+					<dt>Relative</dt>
+					<dd>{relativeTime(parsed, now)}</dd>
+				</dl>
+			{:else}
+				<p class="err" role="alert">
+					<Icon name="triangle-exclamation-point" size={16} /> Couldn't read that as a time. Try seconds,
+					milliseconds or an ISO date.
+				</p>
+			{/if}
+		{:else}
+			<div class="row">
+				<Segmented
+					label="UUID version"
+					bind:value={uuidVersion}
+					options={[
+						{ value: 'v7', label: 'v7 · time-sortable' },
+						{ value: 'v4', label: 'v4 · random' }
+					]}
+				/>
+				<label class="count">
+					How many <input
+						class="input mono"
+						type="number"
+						min="1"
+						max="1000"
+						bind:value={uuidCount}
+					/>
+				</label>
+			</div>
+			<div class="row">
+				<label class="check"><input type="checkbox" bind:checked={uuidUpper} /> Uppercase</label>
+				<label class="check"><input type="checkbox" bind:checked={uuidHyphens} /> Hyphens</label>
+				<span class="grow"></span>
+				<Button size="sm" icon="refresh-cw" onclick={generate}>Regenerate</Button>
+				<CopyButton text={uuidText.join('\n')} label="Copy all" />
+			</div>
+			<pre class="out uuids">{uuidText.join('\n')}</pre>
+		{/if}
+	</div>
+</div>
+
+<style>
+	.studio {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-4);
+	}
+	.tabs {
+		overflow-x: auto;
+	}
+	.pane {
+		padding: var(--s-4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-3);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-2);
+	}
+	.row.nowrap {
+		flex-wrap: nowrap;
+	}
+	.grow {
+		flex: 1;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+	}
+	.label {
+		font-size: var(--fs-12);
+		font-weight: 600;
+		color: var(--muted);
+	}
+	.out {
+		margin: 0;
+		padding: var(--s-3);
+		min-height: 48px;
+		max-height: 360px;
+		overflow: auto;
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: var(--r-input);
+		white-space: pre-wrap;
+		word-break: break-all;
+		font-size: var(--fs-14);
+	}
+	.uuids {
+		word-break: normal;
+		white-space: pre;
+	}
+	.err {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		color: var(--danger);
+		font-size: var(--fs-14);
+	}
+	.err-text {
+		color: var(--danger);
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--fs-14);
+		min-height: 44px;
+	}
+	.check input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--primary);
+	}
+	.note {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		flex-wrap: wrap;
+		padding: var(--s-3);
+		border: 1px dashed var(--line-strong);
+		border-radius: var(--r-input);
+	}
+	.sub {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+		padding-top: var(--s-3);
+		border-top: 1px solid var(--line);
+	}
+	.file-btn {
+		display: inline-flex;
+		align-self: flex-start;
+		align-items: center;
+		gap: 6px;
+		min-height: 40px;
+		padding: 0 12px;
+		border-radius: var(--r-btn);
+		border: 1px solid var(--line);
+		background: var(--tile);
+		font-size: var(--fs-14);
+		font-weight: 550;
+		cursor: pointer;
+	}
+	.file-btn:focus-within {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.kv {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		gap: 8px 16px;
+		margin: 0;
+		align-items: center;
+		font-size: var(--fs-14);
+	}
+	.kv dt {
+		color: var(--muted);
+	}
+	.kv dt.param {
+		font-family: var(--font-mono);
+		color: var(--accent);
+	}
+	.kv dd {
+		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+		word-break: break-all;
+	}
+	.chips {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.split {
+		display: grid;
+		gap: var(--s-3);
+		grid-template-columns: minmax(0, 1fr);
+	}
+	@media (min-width: 760px) {
+		.split {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+	}
+	.verify {
+		min-height: 28px;
+	}
+	.hashes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+	}
+	.hash {
+		display: grid;
+		grid-template-columns: 7ch minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--s-2);
+		padding: var(--s-2) var(--s-3);
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: var(--r-input);
+	}
+	.hash code {
+		word-break: break-all;
+		font-size: var(--fs-12);
+	}
+	.algo {
+		font-size: var(--fs-12);
+		color: var(--muted);
+	}
+	.count {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--fs-14);
+	}
+	.count input {
+		width: 96px;
+	}
+	.small {
+		font-size: var(--fs-12);
+	}
+</style>

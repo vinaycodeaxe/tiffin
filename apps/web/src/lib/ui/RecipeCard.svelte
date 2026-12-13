@@ -1,0 +1,128 @@
+<script lang="ts">
+	import type { Recipe } from '@tiffin/core';
+	import { registry } from '#lib/registry.js';
+	import Icon from './Icon.svelte';
+
+	interface Props {
+		recipe: Recipe;
+		href: string;
+		badge?: string;
+		meta?: string;
+	}
+	let { recipe, href, badge, meta }: Props = $props();
+	const steps = $derived(recipe.steps.map((s) => registry.get(s.tool)).filter((t) => !!t));
+</script>
+
+<a class="recipe" {href}>
+	<div class="top">
+		<span class="emoji" aria-hidden="true">{recipe.emoji ?? '🍱'}</span>
+		{#if badge}<span class="badge mono">{badge}</span>{/if}
+	</div>
+	<h3>{recipe.name}</h3>
+	{#if recipe.description}<p class="desc">{recipe.description}</p>{/if}
+	<ol class="tiers" aria-label="Steps">
+		{#each steps as t, i (i)}
+			<li style:--i={i}>
+				<Icon name={t.icon} size={14} />
+				<span>{t.title}</span>
+			</li>
+		{/each}
+	</ol>
+	<div class="foot">
+		<span class="mono muted">
+			{steps.length} step{steps.length === 1 ? '' : 's'}{meta ? ` · ${meta}` : ''}
+		</span>
+		<span class="run"><Icon name="play" size={14} /> Run</span>
+	</div>
+</a>
+
+<style>
+	.recipe {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: var(--s-5);
+		border-radius: var(--r-tile);
+		background: var(--surface);
+		border: 1px solid var(--line);
+		color: var(--text);
+		text-decoration: none;
+		transition:
+			border-color var(--t-state) var(--ease),
+			transform var(--t-state) var(--ease),
+			box-shadow var(--t-state) var(--ease);
+	}
+	.recipe:hover {
+		text-decoration: none;
+		border-color: var(--line-strong);
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-2);
+	}
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.emoji {
+		font-size: 28px;
+		line-height: 1;
+	}
+	.badge {
+		font-size: 11px;
+		padding: 3px 8px;
+		border-radius: 999px;
+		background: var(--primary-soft);
+		color: var(--accent);
+	}
+	h3 {
+		font-size: var(--fs-20);
+	}
+	.desc {
+		color: var(--muted);
+		font-size: var(--fs-14);
+	}
+	.tiers {
+		list-style: none;
+		margin: 4px 0 0;
+		padding: 0;
+		display: grid;
+		gap: 4px;
+	}
+	.tiers li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 10px;
+		border-radius: 9px;
+		background: var(--tile);
+		border: 1px solid var(--line);
+		font-size: var(--fs-12);
+		font-family: var(--font-mono);
+		color: var(--muted);
+		margin-inline: calc(var(--i) * 3px);
+		transition: transform var(--t-state) var(--ease-spring);
+		transition-delay: calc(var(--i) * 30ms);
+	}
+	.tiers li :global(svg) {
+		color: var(--accent);
+		flex: none;
+	}
+	.recipe:hover .tiers li {
+		transform: translateY(calc(var(--i) * -1px));
+	}
+	.foot {
+		margin-top: auto;
+		padding-top: 6px;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		font-size: var(--fs-12);
+	}
+	.run {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-weight: 650;
+		color: var(--accent);
+	}
+</style>

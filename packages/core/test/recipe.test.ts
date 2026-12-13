@@ -42,7 +42,7 @@ const tools: ToolMeta[] = [
 		produces: ['application/pdf'],
 		batch: 'map',
 		params: [
-			{ id: 'password', label: 'Password', type: 'password', default: '', secret: true },
+			{ id: 'password', label: 'Password', type: 'password', default: '', secret: true, required: true },
 			{ id: 'quality', label: 'Quality', type: 'range', default: 80, min: 10, max: 100 },
 			{
 				id: 'mode',
@@ -143,7 +143,7 @@ describe('recipes', () => {
 		expect(back.emoji).toBe('📧');
 		expect(back.steps[1]).toEqual({ tool: 'pdf.protect', v: 2, params: { quality: 60 }, onError: 'stop' });
 		expect(missingSecrets(back, registry)).toEqual([
-			{ step: 1, param: 'password', label: 'Protect PDF: Password' }
+			{ step: 1, param: 'password', label: 'Protect PDF: Password', required: true }
 		]);
 	});
 

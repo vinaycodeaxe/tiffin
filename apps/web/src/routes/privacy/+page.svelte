@@ -1,0 +1,362 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { formatBytes } from '@tiffin/core';
+	import { pageTitle, SITE } from '#lib/site.js';
+	import { ledger } from '#lib/stores/ledger.svelte.js';
+	import { prefs } from '#lib/stores/prefs.svelte.js';
+	import { recipes } from '#lib/stores/recipes.svelte.js';
+	import { shelf } from '#lib/stores/shelf.svelte.js';
+	import { stats } from '#lib/stores/stats.svelte.js';
+	import { toasts } from '#lib/stores/toasts.svelte.js';
+	import { PACK_CACHE } from '#lib/cache-names.js';
+	import Button from '#lib/ui/Button.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+
+	let usage = $state<{ used: number; quota: number } | null>(null);
+	let persisted = $state<boolean | null>(null);
+	let packsBytes = $state(0);
+
+	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
+	const clean = $derived(crossRequests === 0 && ledger.uploads === 0);
+
+	onMount(() => {
+		void refresh();
+	});
+
+	async function refresh() {
+		const est = await navigator.storage?.estimate?.();
+		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
+		persisted = (await navigator.storage?.persisted?.()) ?? null;
+		if ('caches' in globalThis) {
+			const c = await caches.open(PACK_CACHE);
+			let n = 0;
+			for (const r of await c.keys())
+				n += Number((await c.match(r))?.headers.get('content-length') ?? 0);
+			packsBytes = n;
+		}
+	}
+
+	async function clear(what: 'shelf' | 'recipes' | 'stats' | 'packs' | 'all') {
+		if (what === 'shelf' || what === 'all') await shelf.clear();
+		if (what === 'recipes' || what === 'all') recipes.clear();
+		if (what === 'stats' || what === 'all') stats.reset();
+		if (what === 'packs' || what === 'all') await caches.delete(PACK_CACHE);
+		if (what === 'all') {
+			for (const k of Object.keys(localStorage))
+				if (k.startsWith('tiffin:')) localStorage.removeItem(k);
+			indexedDB.deleteDatabase('tiffin');
+			prefs.theme = 'dark';
+			prefs.calm = false;
+			prefs.hyperlegible = false;
+			prefs.keepShelf = false;
+			prefs.apply();
+		}
+		toasts.show({
+			kind: 'success',
+			title: what === 'all' ? 'Everything erased from this browser' : 'Cleared'
+		});
+		await refresh();
+	}
+</script>
+
+<svelte:head>
+	<title>{pageTitle('Privacy center — proof that nothing is uploaded')}</title>
+	<meta
+		name="description"
+		content="See live evidence that Tiffin never uploads your files: a request ledger, the enforced security policy, and every byte stored on your device — with one-tap erase."
+	/>
+	<link rel="canonical" href="{SITE.url}/privacy" />
+</svelte:head>
+
+<div class="container page">
+	<header class="head">
+		<p class="eyebrow">Privacy center</p>
+		<h1>Don't trust us. Check.</h1>
+		<p class="muted lede">
+			Tiffin is built so your files can't leave your device: the tools run in this tab, and the
+			browser itself refuses to let the page talk to any other server. Here's the live evidence.
+		</p>
+	</header>
+
+	<section class="card ledger" class:clean aria-labelledby="ledger-h" aria-live="polite">
+		<div class="ledger-head">
+			<Icon name={clean ? 'shield-check' : 'triangle-exclamation-point'} size={28} />
+			<div>
+				<h2 id="ledger-h">
+					{clean ? 'Nothing has left this device' : 'Unexpected network activity'}
+				</h2>
+				<p class="muted">Live, since this tab opened{ledger.online ? '' : ' · you are offline'}.</p>
+			</div>
+		</div>
+		<dl class="nums">
+			<div>
+				<dt>Uploads</dt>
+				<dd class="mono">{ledger.uploads}</dd>
+			</div>
+			<div>
+				<dt>Requests to other sites</dt>
+				<dd class="mono">{crossRequests}</dd>
+			</div>
+			<div>
+				<dt>Blocked by policy</dt>
+				<dd class="mono">{ledger.blocked}</dd>
+			</div>
+			<div>
+				<dt>Loads from tiffin itself</dt>
+				<dd class="mono">
+					{ledger.sameOrigin}
+					<span class="muted small">· {formatBytes(ledger.sameOriginBytes)} down</span>
+				</dd>
+			</div>
+		</dl>
+		{#if ledger.crossOrigin.length}
+			<ul class="origins">
+				{#each ledger.crossOrigin as c (c.origin)}<li class="mono">
+						{c.origin} — {c.requests} request(s)
+					</li>{/each}
+			</ul>
+		{/if}
+		{#if ledger.lastBlocked}<p class="muted small mono">Last blocked: {ledger.lastBlocked}</p>{/if}
+		<p class="muted small">
+			“Loads from tiffin itself” are the app's own code, engines and AI models being <em>
+				downloaded
+			</em> to you. Nothing goes the other way.
+		</p>
+	</section>
+
+	<div class="grid">
+		<section class="card block" aria-labelledby="enf-h">
+			<h2 id="enf-h"><Icon name="lock" size={20} /> How it's enforced</h2>
+			<ul class="list">
+				<li>
+					<strong>Security policy:</strong> every page is served with
+					<code>connect-src 'self'</code> — the browser blocks any fetch, upload or beacon to another
+					server, even if our code tried.
+				</li>
+				<li>
+					<strong>No third parties:</strong> no analytics, ads, fonts, CDNs or trackers. Every engine
+					and AI model is served from Tiffin itself.
+				</li>
+				<li>
+					<strong>No cookies, no accounts.</strong> There is nothing to log in to and no server-side database.
+				</li>
+				<li>
+					<strong>Isolated workers:</strong> heavy tools run in sandboxed workers; untrusted patterns
+					(regex, SQL) can be stopped at any time.
+				</li>
+				<li>
+					<strong>Open source:</strong> the code is public under AGPL-3.0, so anyone can audit it.
+				</li>
+			</ul>
+		</section>
+
+		<section class="card block" aria-labelledby="check-h">
+			<h2 id="check-h"><Icon name="search" size={20} /> Verify it yourself</h2>
+			<ol class="list">
+				<li>
+					Open your browser's developer tools → <em>Network</em> tab, then use any tool. You'll only see
+					downloads from this site.
+				</li>
+				<li>Turn on airplane mode after the page loads. The tools keep working.</li>
+				<li>Install Tiffin (Add to Home Screen) and use it fully offline.</li>
+			</ol>
+		</section>
+	</div>
+
+	<section class="card block" aria-labelledby="data-h">
+		<div class="row">
+			<h2 id="data-h"><Icon name="hard-drive" size={20} /> What's stored on this device</h2>
+			{#if usage}<Chip>{formatBytes(usage.used)} used{persisted ? ' · protected' : ''}</Chip>{/if}
+		</div>
+		<p class="muted">Only you can see this data, and you can erase it at any time.</p>
+		<ul class="stored">
+			<li>
+				<span>
+					<strong>Shelf</strong>
+					<span class="muted">
+						— files you opened or made ({shelf.items.length}, {formatBytes(shelf.bytes)}). {prefs.keepShelf
+							? 'Kept between visits.'
+							: 'Forgotten when you close the tab.'}
+					</span>
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					onclick={() => clear('shelf')}
+					disabled={!shelf.items.length}
+				>
+					Clear
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>Your recipes</strong>
+					<span class="muted">— {recipes.items.length} saved. Passwords are never stored.</span>
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					onclick={() => clear('recipes')}
+					disabled={!recipes.items.length}
+				>
+					Clear
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>Impact counters</strong>
+					<span class="muted">— {stats.data.runs} runs, never sent anywhere.</span>
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					onclick={() => clear('stats')}
+					disabled={!stats.data.runs}
+				>
+					Reset
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>Offline engines & AI models</strong>
+					<span class="muted">— {formatBytes(packsBytes)} downloaded for offline use.</span>
+				</span>
+				<Button size="sm" variant="ghost" onclick={() => clear('packs')} disabled={!packsBytes}>
+					Remove
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>Settings</strong>
+					<span class="muted">— theme, calm mode and other preferences.</span>
+				</span>
+			</li>
+		</ul>
+		<Button variant="danger" icon="trash" onclick={() => clear('all')}>Erase everything</Button>
+	</section>
+</div>
+
+<style>
+	.page {
+		padding-top: var(--s-6);
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-5);
+	}
+	.head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+	}
+	h1 {
+		font-size: var(--fs-40);
+	}
+	.lede {
+		max-width: 66ch;
+	}
+	.ledger {
+		padding: var(--s-5);
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-4);
+		border-color: var(--warning);
+		color: var(--text);
+	}
+	.ledger.clean {
+		border-color: color-mix(in srgb, var(--local) 50%, var(--line));
+		background: linear-gradient(180deg, var(--local-soft), transparent 70%), var(--surface);
+	}
+	.ledger-head {
+		display: flex;
+		gap: var(--s-3);
+		align-items: center;
+		color: var(--local);
+	}
+	.ledger:not(.clean) .ledger-head {
+		color: var(--warning);
+	}
+	.ledger-head h2 {
+		color: var(--text);
+		font-size: var(--fs-24);
+	}
+	.nums {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		gap: var(--s-4);
+		margin: 0;
+	}
+	dt {
+		color: var(--muted);
+		font-size: var(--fs-14);
+	}
+	dd {
+		margin: 4px 0 0;
+		font-size: var(--fs-32);
+		font-weight: 650;
+	}
+	.small {
+		font-size: var(--fs-12);
+		font-weight: 400;
+	}
+	.origins {
+		margin: 0;
+		color: var(--warning);
+	}
+	.grid {
+		display: grid;
+		gap: var(--s-4);
+	}
+	@media (min-width: 900px) {
+		.grid {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+	.block {
+		padding: var(--s-5);
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-3);
+		box-shadow: none;
+		align-items: flex-start;
+	}
+	.block h2 {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--fs-20);
+	}
+	.list {
+		margin: 0;
+		padding-left: 1.2em;
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+		color: var(--muted);
+	}
+	.list strong {
+		color: var(--text);
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-2);
+		width: 100%;
+		flex-wrap: wrap;
+	}
+	.stored {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		width: 100%;
+	}
+	.stored li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-3);
+		padding: var(--s-3) 0;
+		border-bottom: 1px solid var(--line);
+	}
+</style>

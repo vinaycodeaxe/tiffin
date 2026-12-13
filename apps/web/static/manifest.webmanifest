@@ -1,0 +1,52 @@
+{
+	"id": "/",
+	"name": "Tiffin — private file tools",
+	"short_name": "Tiffin",
+	"description": "PDF, image, audio and data tools plus one-click recipes. Everything runs on your device — no uploads, works offline.",
+	"lang": "en",
+	"dir": "ltr",
+	"start_url": "/?source=pwa",
+	"scope": "/",
+	"display": "standalone",
+	"display_override": ["window-controls-overlay", "standalone"],
+	"orientation": "any",
+	"background_color": "#0e0f12",
+	"theme_color": "#0e0f12",
+	"categories": ["productivity", "utilities"],
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+		{ "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+	],
+	"shortcuts": [
+		{ "name": "Compress PDF", "url": "/tools/compress-pdf", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+		{ "name": "Merge PDF", "url": "/tools/merge-pdf", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+		{ "name": "Fill & sign PDF", "url": "/tools/fill-sign-pdf", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+		{ "name": "Remove background", "url": "/tools/remove-background", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+		{ "name": "Recipes", "url": "/recipes", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+	],
+	"file_handlers": [
+		{
+			"action": "/open",
+			"accept": {
+				"application/pdf": [".pdf"],
+				"image/*": [".jpg", ".jpeg", ".png", ".webp", ".avif", ".heic", ".heif", ".gif", ".svg"],
+				"text/csv": [".csv"],
+				"application/json": [".json"],
+				"application/zip": [".zip"]
+			},
+			"launch_type": "single-client"
+		}
+	],
+	"share_target": {
+		"action": "/share",
+		"method": "POST",
+		"enctype": "multipart/form-data",
+		"params": {
+			"title": "title",
+			"files": [{ "name": "files", "accept": ["application/pdf", "image/*", "audio/*", "video/*", "text/csv", "application/json", "application/zip", ".pdf", ".csv", ".json", ".zip"] }]
+		}
+	},
+	"launch_handler": { "client_mode": "focus-existing" }
+}

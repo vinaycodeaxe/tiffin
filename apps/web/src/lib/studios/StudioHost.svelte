@@ -1,0 +1,97 @@
+<script lang="ts">
+	import { onMount, type Component } from 'svelte';
+	import type { TFile, ToolMeta } from '@tiffin/core';
+	import { shelf } from '#lib/stores/shelf.svelte.js';
+	import { ui } from '#lib/stores/ui.svelte.js';
+	import Icon from '#lib/ui/Icon.svelte';
+
+	let { tool }: { tool: ToolMeta } = $props();
+
+	// Studios take an optional `files` prop; some take none.
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	type Studio = Component<any>;
+	const LOADERS: Record<string, () => Promise<{ default: Studio }>> = {
+		regex: () => import('./RegexStudio.svelte'),
+		diff: () => import('./DiffStudio.svelte'),
+		codec: () => import('./CodecStudio.svelte'),
+		password: () => import('./PasswordStudio.svelte'),
+		qr: () => import('./QrStudio.svelte'),
+		'json-studio': () => import('./JsonStudio.svelte'),
+		'csv-studio': () => import('./CsvStudio.svelte'),
+		sql: () => import('./SqlStudio.svelte'),
+		'pdf-edit-sign': () => import('./PdfEditSign.svelte')
+	};
+
+	let Studio = $state<Studio | null>(null);
+	let files = $state.raw<TFile[]>([]);
+	let failed = $state(false);
+
+	onMount(async () => {
+		if (ui.handoff.length) {
+			files = shelf.get(ui.handoff);
+			ui.handoff = [];
+		}
+		const load = tool.ui ? LOADERS[tool.ui] : undefined;
+		if (!load) {
+			failed = true;
+			return;
+		}
+		try {
+			Studio = (await load()).default;
+		} catch {
+			failed = true;
+		}
+	});
+</script>
+
+{#if Studio}
+	<Studio {files} />
+{:else if failed}
+	<div class="card state" role="alert">
+		<Icon name="triangle-exclamation-point" size={24} />
+		<p>
+			This studio couldn't load. If you're offline, open it once while online so it's saved for
+			offline use.
+		</p>
+	</div>
+{:else}
+	<div class="card state skeleton" aria-busy="true" aria-label="Loading {tool.title}">
+		<span></span><span></span><span></span>
+	</div>
+{/if}
+
+<style>
+	.state {
+		padding: var(--s-6);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--s-3);
+		text-align: center;
+		color: var(--muted);
+	}
+	.skeleton {
+		min-height: 360px;
+		align-items: stretch;
+		justify-content: flex-start;
+	}
+	.skeleton span {
+		display: block;
+		height: 44px;
+		border-radius: var(--r-input);
+		background: linear-gradient(90deg, var(--tile) 0%, var(--tile-hover) 50%, var(--tile) 100%);
+		background-size: 200% 100%;
+		animation: shimmer 1.4s linear infinite;
+	}
+	.skeleton span:nth-child(2) {
+		height: 180px;
+	}
+	.skeleton span:nth-child(3) {
+		width: 40%;
+	}
+	@keyframes shimmer {
+		to {
+			background-position: -200% 0;
+		}
+	}
+</style>

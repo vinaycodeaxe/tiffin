@@ -1,0 +1,106 @@
+<script lang="ts">
+	import { toasts } from '#lib/stores/toasts.svelte.js';
+	import Icon from './Icon.svelte';
+
+	const ICON = {
+		info: 'info',
+		success: 'circle-check',
+		error: 'triangle-exclamation-point',
+		celebrate: 'sparkles'
+	} as const;
+</script>
+
+<div class="toasts" role="region" aria-label="Notifications" aria-live="polite">
+	{#each toasts.items as t (t.id)}
+		<div class="toast {t.kind}" role={t.kind === 'error' ? 'alert' : 'status'}>
+			<span class="ic"><Icon name={ICON[t.kind]} size={18} /></span>
+			<div class="body">
+				<strong>{t.title}</strong>
+				{#if t.body}<p>{t.body}</p>{/if}
+			</div>
+			{#if t.action}
+				<button class="act" type="button" onclick={() => (t.action!.run(), toasts.dismiss(t.id))}>
+					{t.action.label}
+				</button>
+			{/if}
+			<button class="x" type="button" aria-label="Dismiss" onclick={() => toasts.dismiss(t.id)}>
+				<Icon name="x" size={16} />
+			</button>
+		</div>
+	{/each}
+</div>
+
+<style>
+	.toasts {
+		position: fixed;
+		z-index: 60;
+		right: 16px;
+		bottom: calc(16px + env(safe-area-inset-bottom));
+		display: grid;
+		gap: 8px;
+		width: min(380px, calc(100vw - 32px));
+	}
+	@media (max-width: 720px) {
+		.toasts {
+			bottom: calc(84px + env(safe-area-inset-bottom));
+		}
+	}
+	.toast {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 12px 12px 12px 14px;
+		border-radius: 14px;
+		background: var(--glass);
+		backdrop-filter: blur(16px) saturate(140%);
+		border: 1px solid var(--line);
+		box-shadow: var(--shadow-2);
+		animation: in 260ms var(--ease-spring) both;
+	}
+	@keyframes in {
+		from {
+			opacity: 0;
+			transform: translateY(10px) scale(0.98);
+		}
+	}
+	.ic {
+		margin-top: 1px;
+		color: var(--muted);
+	}
+	.success .ic {
+		color: var(--success);
+	}
+	.error .ic {
+		color: var(--danger);
+	}
+	.celebrate .ic {
+		color: var(--accent);
+	}
+	.body {
+		flex: 1;
+		min-width: 0;
+		font-size: var(--fs-14);
+	}
+	.body p {
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+	.act,
+	.x {
+		border: 0;
+		background: none;
+		color: var(--muted);
+		cursor: pointer;
+		border-radius: 8px;
+		min-height: 32px;
+		padding: 0 8px;
+	}
+	.act {
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.x:hover {
+		color: var(--text);
+		background: var(--tile);
+	}
+</style>

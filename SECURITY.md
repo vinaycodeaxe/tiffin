@@ -1,0 +1,21 @@
+# Security policy
+
+Tiffin processes people's private files, so we take security reports seriously.
+
+## Reporting a vulnerability
+
+Please report privately through [GitHub security advisories](https://github.com/vinaycodeaxe/tiffin/security/advisories/new). Do not open a public issue. We aim to acknowledge reports within 3 working days and to fix confirmed issues promptly, crediting you if you wish.
+
+Especially interesting:
+
+- Any way for file contents, names or metadata to leave the device (a bypass of the CSP, service worker or sandboxing).
+- DOM XSS or Trusted Types bypasses, including via file names, PDF/SVG content, recipe links (`#r1.…`) or JSON/CSV data.
+- Malicious inputs that escape a tool's limits (ZIP bombs, path traversal, decompression or memory exhaustion).
+- Integrity problems with self-hosted engines or models (hash pinning, cache poisoning in the service worker).
+
+## Design notes
+
+- Strict CSP on every response (`connect-src 'self'`, no third-party origins) plus a page-level hash CSP with `require-trusted-types-for 'script'`.
+- Cross-origin isolation (COOP/COEP) and no `iframe` embedding (`frame-ancestors 'none'`).
+- Recipe share links live in the URL fragment, which browsers never send to servers; secret parameters are stripped before encoding.
+- No accounts, cookies, analytics or server-side storage.

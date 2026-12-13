@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { locateJsonError } from './json-locate';
 import { ToolError } from '@tiffin/core';
 
 export type Row = Record<string, unknown>;
@@ -98,18 +99,13 @@ export function rowsToDelimited(rows: Row[], delimiter: string, safe: boolean): 
 }
 
 export function parseJson(text: string, name: string): unknown {
+	const clean = text.replace(/^\uFEFF/, '');
 	try {
-		return JSON.parse(text.replace(/^\uFEFF/, ''));
+		return JSON.parse(clean);
 	} catch (e) {
-		const msg = (e as Error).message;
-		const pos = /position (\d+)/.exec(msg);
-		if (pos) {
-			const before = text.slice(0, Number(pos[1]));
-			const line = before.split('\n').length;
-			const col = Number(pos[1]) - before.lastIndexOf('\n');
-			throw new ToolError(`“${name}” isn't valid JSON (line ${line}, column ${col}).`, msg);
-		}
-		throw new ToolError(`“${name}” isn't valid JSON.`, msg);
+		const at = locateJsonError(clean);
+		if (at) throw new ToolError(`“${name}” isn't valid JSON (line ${at.line}, column ${at.column}).`, `Expected ${at.expected}.`);
+		throw new ToolError(`“${name}” isn't valid JSON.`, (e as Error).message);
 	}
 }
 

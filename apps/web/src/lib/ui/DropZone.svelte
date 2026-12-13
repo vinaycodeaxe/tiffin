@@ -1,0 +1,247 @@
+<script lang="ts">
+	import Icon from './Icon.svelte';
+	import Button from './Button.svelte';
+
+	interface Props {
+		onfiles: (files: File[]) => void;
+		accept?: string[];
+		multiple?: boolean;
+		variant?: 'hero' | 'compact';
+		title?: string;
+		hint?: string;
+		/** Listen for ⌘V / Ctrl+V anywhere on the page. */
+		paste?: boolean;
+	}
+
+	let {
+		onfiles,
+		accept = [],
+		multiple = true,
+		variant = 'compact',
+		title,
+		hint,
+		paste = false
+	}: Props = $props();
+
+	let over = $state(false);
+	let plop = $state(false);
+	let depth = 0;
+	let input: HTMLInputElement | undefined = $state();
+
+	const acceptAttr = $derived(accept.filter((a) => a !== '*/*').join(','));
+
+	async function readEntry(entry: FileSystemEntry, out: File[]): Promise<void> {
+		if (entry.isFile) {
+			await new Promise<void>((res) =>
+				(entry as FileSystemFileEntry).file(
+					(f) => (out.push(f), res()),
+					() => res()
+				)
+			);
+		} else if (entry.isDirectory) {
+			const reader = (entry as FileSystemDirectoryEntry).createReader();
+			for (;;) {
+				const batch = await new Promise<FileSystemEntry[]>((res) =>
+					reader.readEntries(res, () => res([]))
+				);
+				if (!batch.length) break;
+				for (const e of batch) if (!e.name.startsWith('.')) await readEntry(e, out);
+			}
+		}
+	}
+
+	async function fromDataTransfer(dt: DataTransfer): Promise<File[]> {
+		const entries = [...dt.items]
+			.map((i) => i.webkitGetAsEntry?.())
+			.filter((e): e is FileSystemEntry => !!e);
+		if (entries.some((e) => e.isDirectory)) {
+			const out: File[] = [];
+			for (const e of entries) await readEntry(e, out);
+			return out;
+		}
+		return [...dt.files];
+	}
+
+	function deliver(files: File[]) {
+		if (!files.length) return;
+		plop = true;
+		setTimeout(() => (plop = false), 420);
+		onfiles(multiple ? files : files.slice(0, 1));
+	}
+
+	async function ondrop(e: DragEvent) {
+		e.preventDefault();
+		over = false;
+		depth = 0;
+		if (e.dataTransfer) deliver(await fromDataTransfer(e.dataTransfer));
+	}
+
+	function onpaste(e: ClipboardEvent) {
+		const target = e.target as HTMLElement | null;
+		if (
+			target &&
+			(target.closest('input, textarea, [contenteditable]') || target.isContentEditable)
+		)
+			return;
+		const files = [...(e.clipboardData?.files ?? [])];
+		if (files.length) {
+			e.preventDefault();
+			deliver(
+				files.map((f, i) =>
+					f.name === 'image.png'
+						? new File([f], `pasted-${Date.now()}-${i}.png`, { type: f.type })
+						: f
+				)
+			);
+		}
+	}
+
+	$effect(() => {
+		if (!paste) return;
+		addEventListener('paste', onpaste);
+		return () => removeEventListener('paste', onpaste);
+	});
+</script>
+
+<div
+	class="drop {variant}"
+	class:over
+	class:plop
+	role="region"
+	aria-label={title ?? 'File drop zone'}
+	ondragenter={(e) => {
+		e.preventDefault();
+		depth++;
+		over = true;
+	}}
+	ondragover={(e) => e.preventDefault()}
+	ondragleave={() => {
+		depth = Math.max(0, depth - 1);
+		if (!depth) over = false;
+	}}
+	{ondrop}
+>
+	<div class="inner">
+		<div class="glyph" aria-hidden="true">
+			<Icon name="upload" size={variant === 'hero' ? 28 : 22} />
+		</div>
+		<div class="text">
+			<p class="title">{title ?? (over ? 'Drop to add' : 'Drop files here')}</p>
+			<p class="hint">{hint ?? 'or choose files · paste with ⌘V'}</p>
+		</div>
+		<Button
+			variant={variant === 'hero' ? 'primary' : 'secondary'}
+			size={variant === 'hero' ? 'lg' : 'md'}
+			icon="folder-open"
+			onclick={() => input?.click()}
+		>
+			Choose files
+		</Button>
+	</div>
+	<input
+		bind:this={input}
+		class="visually-hidden"
+		type="file"
+		accept={acceptAttr || undefined}
+		{multiple}
+		tabindex="-1"
+		aria-hidden="true"
+		onchange={(e) => {
+			const el = e.currentTarget;
+			deliver([...(el.files ?? [])]);
+			el.value = '';
+		}}
+	/>
+</div>
+
+<style>
+	.drop {
+		position: relative;
+		border: 1.5px dashed var(--line-strong);
+		border-radius: var(--r-sheet);
+		background-color: var(--surface);
+		background-image:
+			linear-gradient(var(--grid) 1px, transparent 1px),
+			linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+		background-size: 24px 24px;
+		transition:
+			border-color var(--t-state) var(--ease),
+			box-shadow var(--t-state) var(--ease),
+			transform var(--t-panel) var(--ease-spring),
+			background-color var(--t-state) var(--ease);
+	}
+	.inner {
+		display: flex;
+		align-items: center;
+		gap: var(--s-4);
+		padding: var(--s-5);
+	}
+	.hero .inner {
+		flex-direction: column;
+		text-align: center;
+		padding: clamp(28px, 6vw, 56px) var(--s-5);
+		gap: var(--s-5);
+	}
+	.compact .text {
+		flex: 1;
+		min-width: 0;
+	}
+	.glyph {
+		display: grid;
+		place-items: center;
+		width: 48px;
+		height: 48px;
+		flex: none;
+		border-radius: 14px;
+		background: var(--primary-soft);
+		color: var(--accent);
+		border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+	}
+	.hero .glyph {
+		width: 64px;
+		height: 64px;
+		border-radius: 18px;
+	}
+	.title {
+		font-weight: 650;
+		font-size: var(--fs-16);
+	}
+	.hero .title {
+		font-size: var(--fs-20);
+	}
+	.hint {
+		color: var(--muted);
+		font-size: var(--fs-14);
+	}
+	.over {
+		border-color: var(--accent);
+		box-shadow: var(--glow);
+		transform: scale(1.01);
+		background-color: color-mix(in srgb, var(--surface) 92%, var(--accent));
+	}
+	.plop {
+		animation: plop 420ms var(--ease-spring);
+	}
+	@keyframes plop {
+		0% {
+			transform: scale(1.012);
+		}
+		40% {
+			transform: scale(0.985);
+		}
+		100% {
+			transform: scale(1);
+		}
+	}
+	@media (max-width: 560px) {
+		.compact .inner {
+			flex-wrap: wrap;
+		}
+		.compact .text {
+			flex-basis: calc(100% - 64px);
+		}
+	}
+	:global([data-calm='true']) .plop {
+		animation: none;
+	}
+</style>

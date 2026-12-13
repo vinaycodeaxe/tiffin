@@ -1,0 +1,236 @@
+<script lang="ts">
+	import { parsePageRanges, type Params, type TFile } from '@tiffin/core';
+	import { openPdfjs, closePdfjs } from '@tiffin/tools/lib/pdfjs';
+	import type { PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
+	import Icon from '#lib/ui/Icon.svelte';
+
+	let {
+		files,
+		params,
+		onparams
+	}: { files: TFile[]; params: Params; onparams: (p: Params) => void } = $props();
+
+	const asset = (p: string) => new URL(p, location.origin).href;
+	let thumbs = $state<string[]>([]);
+	let count = $state(0);
+	let error = $state('');
+	let dragFrom = $state<number | null>(null);
+
+	const op = $derived(String(params.operation ?? 'rotate'));
+	const angle = $derived(Number(params.angle ?? 90));
+	const selectable = $derived(['rotate', 'delete', 'extract'].includes(op));
+
+	/** Order (reorder mode) or selection (other modes) as zero-based indices. */
+	const chosen = $derived.by(() => {
+		if (!count) return [] as number[];
+		try {
+			return parsePageRanges(String(params.pages ?? 'all'), count);
+		} catch {
+			return [];
+		}
+	});
+	const order = $derived(
+		op === 'reorder'
+			? [
+					...chosen,
+					...Array.from({ length: count }, (_, i) => i).filter((i) => !chosen.includes(i))
+				]
+			: []
+	);
+
+	function toRanges(idx: number[]): string {
+		const sorted = [...new Set(idx)].sort((a, b) => a - b);
+		const parts: string[] = [];
+		for (let i = 0; i < sorted.length; i++) {
+			let j = i;
+			while (j + 1 < sorted.length && sorted[j + 1] === sorted[j]! + 1) j++;
+			parts.push(i === j ? `${sorted[i]! + 1}` : `${sorted[i]! + 1}-${sorted[j]! + 1}`);
+			i = j;
+		}
+		return parts.join(', ') || 'all';
+	}
+
+	function toggle(i: number) {
+		if (!selectable) return;
+		const all =
+			String(params.pages ?? 'all')
+				.trim()
+				.toLowerCase() === 'all';
+		const current = all ? [] : chosen;
+		const next = current.includes(i) ? current.filter((p) => p !== i) : [...current, i];
+		onparams({ ...params, pages: next.length ? toRanges(next) : 'all' });
+	}
+
+	function drop(to: number) {
+		if (dragFrom === null || op !== 'reorder') return;
+		const next = [...order];
+		const [m] = next.splice(dragFrom, 1);
+		next.splice(to, 0, m!);
+		dragFrom = null;
+		onparams({ ...params, pages: next.map((i) => i + 1).join(',') });
+	}
+
+	$effect(() => {
+		const f = files[0];
+		const password = String(params.password ?? '') || undefined;
+		if (!f) return;
+		let doc: PDFDocumentProxy | null = null;
+		let cancelled = false;
+		thumbs = [];
+		error = '';
+		void (async () => {
+			try {
+				doc = await openPdfjs(new Uint8Array(await f.blob.arrayBuffer()), f.name, asset, password);
+				count = doc.numPages;
+				const limit = Math.min(doc.numPages, 300);
+				for (let n = 1; n <= limit && !cancelled; n++) {
+					const page = await doc.getPage(n);
+					const vp = page.getViewport({ scale: 1 });
+					const viewport = page.getViewport({ scale: 140 / vp.width });
+					const canvas = document.createElement('canvas');
+					canvas.width = Math.ceil(viewport.width);
+					canvas.height = Math.ceil(viewport.height);
+					await page.render({ canvas, viewport }).promise;
+					const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.7));
+					page.cleanup();
+					if (blob && !cancelled) thumbs = [...thumbs, URL.createObjectURL(blob)];
+				}
+			} catch (e) {
+				error = (e as Error).message;
+			}
+		})();
+		return () => {
+			cancelled = true;
+			for (const t of thumbs) URL.revokeObjectURL(t);
+			if (doc) void closePdfjs(doc);
+		};
+	});
+
+	const isChosen = (i: number) =>
+		String(params.pages ?? 'all')
+			.trim()
+			.toLowerCase() !== 'all' && chosen.includes(i);
+</script>
+
+<section class="card assist" aria-label="Pages">
+	<header>
+		<h2 class="eyebrow">{count ? `${count} pages` : 'Pages'}</h2>
+		<span class="muted small">
+			{#if op === 'reorder'}Drag pages into the new order{:else if selectable}Tap pages to select ({String(
+					params.pages ?? 'all'
+				)}){:else}Preview{/if}
+		</span>
+	</header>
+	{#if error}<p class="err">{error}</p>{/if}
+	<ol class="grid">
+		{#each op === 'reorder' ? order : Array.from({ length: thumbs.length }, (_, i) => i) as i, pos (i)}
+			{#if thumbs[i]}
+				<li>
+					<button
+						type="button"
+						class="page"
+						class:sel={isChosen(i)}
+						class:del={op === 'delete' && isChosen(i)}
+						draggable={op === 'reorder'}
+						ondragstart={() => (dragFrom = pos)}
+						ondragover={(e) => op === 'reorder' && e.preventDefault()}
+						ondrop={(e) => {
+							e.preventDefault();
+							drop(pos);
+						}}
+						onclick={() => toggle(i)}
+						aria-pressed={isChosen(i)}
+						aria-label="Page {i + 1}"
+					>
+						<img
+							src={thumbs[i]}
+							alt=""
+							style:transform={op === 'rotate' && isChosen(i) ? `rotate(${angle}deg)` : undefined}
+						/>
+						{#if op === 'delete' && isChosen(i)}<span class="x">
+								<Icon name="trash" size={18} />
+							</span>{/if}
+					</button>
+					<span class="num mono">{i + 1}</span>
+				</li>
+			{/if}
+		{/each}
+	</ol>
+</section>
+
+<style>
+	.assist {
+		padding: var(--s-4);
+		display: grid;
+		gap: 10px;
+	}
+	header {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.small {
+		font-size: var(--fs-12);
+	}
+	.err {
+		color: var(--danger);
+		font-size: var(--fs-14);
+	}
+	.grid {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+		gap: 12px;
+		max-height: 520px;
+		overflow: auto;
+	}
+	li {
+		display: grid;
+		gap: 4px;
+		justify-items: center;
+	}
+	.page {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 100%;
+		aspect-ratio: 3 / 4;
+		padding: 6px;
+		border-radius: 10px;
+		border: 2px solid var(--line);
+		background: var(--tile);
+		cursor: pointer;
+		transition:
+			border-color var(--t-micro) var(--ease),
+			transform var(--t-micro) var(--ease);
+	}
+	.page:hover {
+		border-color: var(--line-strong);
+	}
+	.page.sel {
+		border-color: var(--accent);
+		box-shadow: var(--glow);
+	}
+	.page.del img {
+		opacity: 0.35;
+	}
+	img {
+		max-width: 100%;
+		max-height: 100%;
+		box-shadow: var(--shadow-1);
+		transition: transform var(--t-panel) var(--ease-spring);
+		background: #fff;
+	}
+	.x {
+		position: absolute;
+		color: var(--danger);
+	}
+	.num {
+		font-size: 11px;
+		color: var(--muted);
+	}
+</style>

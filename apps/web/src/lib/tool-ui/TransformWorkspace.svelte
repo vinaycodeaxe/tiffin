@@ -1,0 +1,379 @@
+<script lang="ts">
+	import { onMount, type Component } from 'svelte';
+	import { goto } from '$app/navigation';
+	import {
+		accepts,
+		encodeRecipe,
+		formatBytes,
+		resolveParams,
+		type Params,
+		type TFile,
+		type ToolMeta
+	} from '@tiffin/core';
+	import packs from '@tiffin/tools/ai/packs.json';
+	import { registry } from '#lib/registry.js';
+	import { RunState } from '#lib/engine/run.svelte.js';
+	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
+	import { ui } from '#lib/stores/ui.svelte.js';
+	import Button from '#lib/ui/Button.svelte';
+	import DropZone from '#lib/ui/DropZone.svelte';
+	import FileList from '#lib/ui/FileList.svelte';
+	import ParamsForm from '#lib/ui/ParamsForm.svelte';
+	import WorkFeed from '#lib/ui/WorkFeed.svelte';
+	import BatchQueue from '#lib/ui/BatchQueue.svelte';
+	import Results from '#lib/ui/Results.svelte';
+	import Chip from '#lib/ui/Chip.svelte';
+	import TiffinBot from '#lib/ui/TiffinBot.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import InstallPrompt from '#lib/ui/InstallPrompt.svelte';
+
+	let { tool }: { tool: ToolMeta } = $props();
+
+	let files = $state<TFile[]>([]);
+	let params = $state<Params>({});
+	const run = new RunState();
+	let rejected = $state<string[]>([]);
+	let Assist = $state<Component<{
+		files: TFile[];
+		params: Params;
+		onparams: (p: Params) => void;
+	}> | null>(null);
+
+	const reduce = $derived(tool.batch === 'reduce');
+	const packSize = $derived(
+		(tool.packs ?? []).reduce(
+			(n, id) =>
+				n + (packs.find((p) => p.id === id)?.files.reduce((m, f) => m + (f.bytes || 0), 0) ?? 0),
+			0
+		)
+	);
+	const canRun = $derived(files.length >= (tool.minFiles ?? 1) && !run.running);
+	const runLabel = $derived(
+		files.length > 1 && !reduce ? `${tool.title} · ${files.length} files` : tool.title
+	);
+
+	onMount(() => {
+		params = resolveParams(tool.params, {});
+		if (ui.handoff.length) {
+			addTFiles(shelf.get(ui.handoff));
+			ui.handoff = [];
+		}
+		void loadAssist();
+	});
+
+	async function loadAssist() {
+		const map: Record<
+			string,
+			() => Promise<{
+				default: Component<{ files: TFile[]; params: Params; onparams: (p: Params) => void }>;
+			}>
+		> = {
+			'pdf-pages': () => import('./PdfPagesAssist.svelte'),
+			'pdf-redact': () => import('./PdfRedactAssist.svelte'),
+			'image-exif': () => import('./ExifAssist.svelte')
+		};
+		const load = tool.ui ? map[tool.ui] : undefined;
+		if (load) Assist = (await load()).default;
+	}
+
+	function addTFiles(list: TFile[]) {
+		const ok = list.filter((f) => accepts(tool.accepts, f.type));
+		rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
+		const max = tool.maxFiles ?? Infinity;
+		files = [...files, ...ok].slice(0, max);
+		if (run.status !== 'idle' && !run.running) run.reset();
+	}
+
+	async function onfiles(list: File[]) {
+		const t = await Promise.all(list.map((f) => toTFile(f)));
+		shelf.add(t);
+		addTFiles(t);
+	}
+
+	function move(from: number, to: number) {
+		if (to < 0 || to >= files.length) return;
+		const next = [...files];
+		const [m] = next.splice(from, 1);
+		next.splice(to, 0, m!);
+		files = next;
+	}
+
+	async function start() {
+		const ok = await run.start([{ tool: tool.id, params }], files);
+		if (ok && run.results.length) shelf.add(run.results, tool.id);
+	}
+
+	async function saveAsRecipe() {
+		const code = await encodeRecipe(
+			{ schema: 'recipe/1', name: tool.title, steps: [{ tool: tool.id, v: tool.version, params }] },
+			registry
+		);
+		void goto(`/recipes/new#${code}`);
+	}
+
+	function clearAll() {
+		files = [];
+		rejected = [];
+		run.reset();
+	}
+
+	const shelfCandidates = $derived(
+		shelf.items.filter((f) => accepts(tool.accepts, f.type) && !files.includes(f))
+	);
+</script>
+
+<div class="workspace">
+	<div class="col main">
+		{#if !files.length}
+			<DropZone
+				variant="hero"
+				accept={tool.accepts}
+				multiple={tool.maxFiles !== 1}
+				paste
+				{onfiles}
+				title={reduce ? 'Drop the files to combine' : 'Drop your files'}
+				hint="They stay on this device · paste with ⌘V"
+			/>
+		{:else}
+			<section class="card inputs" aria-label="Input files">
+				<header>
+					<strong>
+						{files.length} file{files.length === 1 ? '' : 's'} · {formatBytes(
+							files.reduce((n, f) => n + f.blob.size, 0)
+						)}
+					</strong>
+					<div class="row-actions">
+						<Button size="sm" variant="ghost" icon="trash" onclick={clearAll}>Clear</Button>
+					</div>
+				</header>
+				{#if reduce && files.length > 1}<p class="hint">
+						<Icon name="grip-vertical" size={14} /> Drag to set the order
+					</p>{/if}
+				<FileList
+					{files}
+					orderable={reduce}
+					onremove={(i) => (files = files.filter((_, j) => j !== i))}
+					onmove={move}
+				/>
+				<DropZone {onfiles} accept={tool.accepts} title="Add more" hint="Drop or choose" />
+			</section>
+		{/if}
+
+		{#if rejected.length}
+			<p class="warn" role="status">
+				<Icon name="info" size={16} />
+				{tool.title} can't use {rejected.slice(0, 3).join(', ')}{rejected.length > 3
+					? ` and ${rejected.length - 3} more`
+					: ''}.
+			</p>
+		{/if}
+
+		{#if shelfCandidates.length && !run.running}
+			<details class="shelf-pick">
+				<summary>
+					<Icon name="layers" size={16} /> Use files from your shelf ({shelfCandidates.length})
+				</summary>
+				<ul>
+					{#each shelfCandidates.slice(-12).reverse() as f (f.id)}
+						<li>
+							<button type="button" onclick={() => addTFiles([f])}>
+								+ {f.name} <span class="mono muted">{formatBytes(f.blob.size)}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
+
+		{#if Assist && files.length}
+			<Assist {files} {params} onparams={(p) => (params = p)} />
+		{/if}
+
+		{#if run.status !== 'idle'}
+			<WorkFeed {run} />
+			{#if run.items.length > 1 && !reduce}
+				<BatchQueue items={run.items} steps={[tool.title]} />
+			{/if}
+		{/if}
+
+		{#if run.status === 'error'}
+			<section class="card oops" role="alert">
+				<TiffinBot mood="oops" size={72} />
+				<div>
+					<strong>That didn't work</strong>
+					<p>{run.error}</p>
+					<Button size="sm" icon="refresh-cw" onclick={start}>Try again</Button>
+				</div>
+			</section>
+		{/if}
+
+		{#if run.status === 'done' && run.results.length}
+			<InstallPrompt />
+			<Results
+				results={run.results}
+				inputs={files}
+				inputBytes={run.inputBytes}
+				outputBytes={run.outputBytes}
+				{tool}
+				zipName={`${tool.id.split('.')[1]}-results.zip`}
+				onsaverecipe={saveAsRecipe}
+			/>
+			{#if run.errors.length}
+				<p class="warn">
+					<Icon name="info" size={16} />
+					{run.errors.length} file(s) failed — see the batch list above.
+				</p>
+			{/if}
+		{/if}
+	</div>
+
+	<aside class="col side">
+		<section class="card options" aria-label="Options">
+			<h2 class="eyebrow">Options</h2>
+			<ParamsForm specs={tool.params} bind:values={params} idPrefix={tool.id.replace('.', '-')} />
+			{#if tool.packs?.length}
+				<p class="pack">
+					<Icon name="cpu" size={16} /> Runs an AI model on your device. {packSize
+						? `First use downloads ${formatBytes(packSize)} once — then it works offline.`
+						: ''}
+				</p>
+			{/if}
+			<Button
+				variant="primary"
+				size="lg"
+				full
+				icon={run.running ? undefined : 'play'}
+				busy={run.running}
+				disabled={!canRun}
+				onclick={start}
+			>
+				{run.running ? 'Working…' : runLabel}
+			</Button>
+			{#if !files.length}<p class="hint center">
+					Add {tool.minFiles && tool.minFiles > 1 ? `${tool.minFiles}+ files` : 'a file'} to start
+				</p>{/if}
+			<div class="assure">
+				<Chip tone="local" icon="shield">No upload</Chip>
+				{#if tool.offlineReady}<Chip icon="wifi-off">Works offline</Chip>{/if}
+				<Chip icon="zap">No limits</Chip>
+			</div>
+		</section>
+	</aside>
+</div>
+
+<style>
+	.workspace {
+		display: grid;
+		gap: var(--s-5);
+		align-items: start;
+	}
+	@media (min-width: 960px) {
+		.workspace {
+			grid-template-columns: minmax(0, 1fr) 360px;
+		}
+		.side {
+			position: sticky;
+			top: calc(var(--header-h) + 16px);
+		}
+	}
+	.col {
+		display: grid;
+		gap: var(--s-4);
+		min-width: 0;
+	}
+	.inputs,
+	.options {
+		padding: var(--s-4);
+		display: grid;
+		gap: var(--s-3);
+	}
+	.inputs header {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		font-size: var(--fs-14);
+	}
+	.options {
+		gap: var(--s-4);
+	}
+	.hint {
+		font-size: var(--fs-12);
+		color: var(--muted);
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.center {
+		justify-content: center;
+	}
+	.warn {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+		font-size: var(--fs-14);
+		color: var(--warning);
+	}
+	.pack {
+		display: flex;
+		gap: 8px;
+		align-items: flex-start;
+		font-size: var(--fs-12);
+		color: var(--local);
+		padding: 10px 12px;
+		border-radius: 12px;
+		background: var(--local-soft);
+	}
+	.pack :global(svg) {
+		flex: none;
+		margin-top: 1px;
+	}
+	.assure {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		justify-content: center;
+	}
+	.oops {
+		display: flex;
+		gap: var(--s-4);
+		align-items: center;
+		padding: var(--s-4);
+		border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+	}
+	.oops p {
+		color: var(--muted);
+		font-size: var(--fs-14);
+		margin: 4px 0 10px;
+	}
+	.shelf-pick {
+		font-size: var(--fs-14);
+	}
+	.shelf-pick summary {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		cursor: pointer;
+		color: var(--muted);
+		min-height: 36px;
+	}
+	.shelf-pick ul {
+		list-style: none;
+		margin: 6px 0 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.shelf-pick button {
+		border: 1px solid var(--line);
+		background: var(--tile);
+		color: var(--text);
+		border-radius: 999px;
+		padding: 6px 12px;
+		cursor: pointer;
+		font-size: var(--fs-12);
+	}
+	.shelf-pick button:hover {
+		border-color: var(--accent);
+	}
+</style>

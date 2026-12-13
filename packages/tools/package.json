@@ -8,6 +8,7 @@
 		".": "./src/index.ts",
 		"./runners": "./src/runners.ts",
 		"./recipes": "./src/recipes.ts",
+		"./ai/packs.json": "./src/ai/packs.json",
 		"./lib/*": "./src/lib/*.ts",
 		"./*": "./src/*.ts"
 	},

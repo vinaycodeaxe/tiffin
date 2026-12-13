@@ -37,7 +37,7 @@ export const encrypt = defineTool({
 	env: 'worker',
 	heavy: true,
 	offlineReady: true,
-	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, help: 'Share it separately from the file. Use 4+ random words.' }],
+	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true, help: 'Share it separately from the file. Use 4+ random words.' }],
 	seo: {
 		answer: 'Encrypt any file with a passphrase using the open age format — decrypt it here or with the age command-line tool.',
 		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press Run to get .age files.'],
@@ -60,7 +60,7 @@ export const decrypt = defineTool({
 	env: 'worker',
 	heavy: true,
 	offlineReady: true,
-	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true }],
+	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true }],
 	seo: {
 		answer: 'Decrypt passphrase-protected .age files on your device.',
 		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press Run.']
@@ -74,7 +74,7 @@ export const checksum = defineTool({
 	summary: 'SHA-256, SHA-512, SHA-1, MD5, BLAKE3 — verify downloads.',
 	category: 'security',
 	keywords: ['hash', 'sha256', 'md5', 'checksum', 'verify download', 'integrity', 'blake3'],
-	icon: 'fingerprint',
+	icon: 'fingerprint-pattern',
 	kind: 'transform',
 	accepts: ['*/*'],
 	produces: ['text/plain'],

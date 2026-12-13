@@ -1,12 +1,423 @@
 <script lang="ts">
-	import favicon from '#lib/assets/favicon.svg';
+	import '@fontsource-variable/geist';
+	import '@fontsource-variable/geist-mono';
+	import '@fontsource/atkinson-hyperlegible-next/400.css';
+	import '@fontsource/atkinson-hyperlegible-next/700.css';
+	import '../app.css';
+	import { onMount } from 'svelte';
+	import { browser, dev } from '$app/env';
+	import { page } from '$app/state';
+	import { installTrustedTypes } from '#lib/trusted-types.js';
+	import { ledger } from '#lib/stores/ledger.svelte.js';
+	import { install } from '#lib/stores/install.svelte.js';
+	import { prefs } from '#lib/stores/prefs.svelte.js';
+	import { shelf } from '#lib/stores/shelf.svelte.js';
+	import { ui } from '#lib/stores/ui.svelte.js';
+	import { SITE } from '#lib/site.js';
+	import TiffinMark from '#lib/ui/TiffinMark.svelte';
+	import PrivacyMeter from '#lib/ui/PrivacyMeter.svelte';
+	import CommandPalette from '#lib/ui/CommandPalette.svelte';
+	import Toasts from '#lib/ui/Toasts.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Before any component touches a DOM sink.
+	if (browser) installTrustedTypes();
+
+	let waiting: ServiceWorker | null = null;
+
+	onMount(() => {
+		// Signals that the app is interactive (used by end-to-end tests).
+		document.documentElement.dataset.ready = 'true';
+		prefs.apply();
+		ledger.start();
+		install.init();
+		void shelf.load();
+		if (!dev) void registerServiceWorker();
+	});
+
+	/** Offline support: registered after the page settles so it never competes with first paint. */
+	async function registerServiceWorker() {
+		const sw = navigator.serviceWorker;
+		if (!sw) return;
+		if (document.readyState !== 'complete')
+			await new Promise((r) => addEventListener('load', r, { once: true }));
+		await new Promise((r) => setTimeout(r, 1000));
+		let reg: ServiceWorkerRegistration;
+		try {
+			reg = await sw.register('/service-worker.js', { type: 'module' });
+		} catch {
+			return; // Offline support is unavailable here; everything else keeps working.
+		}
+		const offer = (w: ServiceWorker | null) => {
+			if (w && sw.controller) {
+				waiting = w;
+				ui.updateReady = true;
+			}
+		};
+		offer(reg.waiting);
+		reg.addEventListener('updatefound', () => {
+			const w = reg.installing;
+			w?.addEventListener('statechange', () => w.state === 'installed' && offer(w));
+		});
+		let reloading = false;
+		sw.addEventListener('controllerchange', () => {
+			if (reloading || !waiting) return;
+			reloading = true;
+			location.reload();
+		});
+	}
+
+	function applyUpdate() {
+		waiting?.postMessage({ type: 'skip-waiting' });
+		ui.updateReady = false;
+	}
+
+	const NAV = [
+		{ href: '/tools', label: 'Tools', icon: 'layout-grid' },
+		{ href: '/recipes', label: 'Recipes', icon: 'layers' },
+		{ href: '/privacy', label: 'Privacy', icon: 'shield' }
+	];
+	const current = (href: string) =>
+		page.url.pathname === href || page.url.pathname.startsWith(`${href}/`) ? 'page' : undefined;
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+	<link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
+	<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+	<link rel="manifest" href="/manifest.webmanifest" />
+	<meta property="og:site_name" content={SITE.name} />
 </svelte:head>
 
-{@render children()}
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+	<div class="container bar">
+		<a href="/" class="brand" aria-label="{SITE.name} — home">
+			<TiffinMark size={28} />
+			<span class="word">Tiffin</span>
+		</a>
+		<nav class="nav" aria-label="Main">
+			{#each NAV as n (n.href)}
+				<a href={n.href} aria-current={current(n.href)}>{n.label}</a>
+			{/each}
+		</nav>
+		<span class="grow"></span>
+		<button
+			type="button"
+			class="search"
+			onclick={() => (ui.paletteOpen = true)}
+			aria-keyshortcuts="Meta+K Control+K /"
+		>
+			<Icon name="search" size={16} />
+			<span class="ph">Search tools…</span>
+			<kbd class="mono">⌘K</kbd>
+		</button>
+		<PrivacyMeter />
+		<a class="icon-btn" href="/settings" aria-label="Settings" aria-current={current('/settings')}>
+			<Icon name="settings" size={20} />
+		</a>
+	</div>
+</header>
+
+{#if ui.updateReady}
+	<div class="update" role="status">
+		<Icon name="sparkles" size={16} />
+		<span>A new version of Tiffin is ready.</span>
+		<button type="button" onclick={applyUpdate}>Refresh</button>
+		<button type="button" class="later" onclick={() => (ui.updateReady = false)} aria-label="Later">
+			<Icon name="x" size={14} />
+		</button>
+	</div>
+{/if}
+
+<main id="main" tabindex="-1">
+	{@render children()}
+</main>
+
+<footer class="foot">
+	<div class="container cols">
+		<div class="about">
+			<a href="/" class="brand small"><TiffinMark size={22} /><span class="word">Tiffin</span></a>
+			<p class="muted">
+				Your files never leave your device. Every tool runs in your browser — even offline.
+			</p>
+		</div>
+		<nav aria-label="Footer">
+			<a href="/tools">All tools</a>
+			<a href="/recipes">Recipes</a>
+			<a href="/privacy">Privacy center</a>
+			<a href="/settings">Settings &amp; offline</a>
+			<a href="/about">About &amp; licences</a>
+			<a href={SITE.repo} rel="noopener noreferrer">Source code</a>
+		</nav>
+	</div>
+	<p class="container legal muted">
+		Free and open source (AGPL-3.0). No accounts, no ads, no tracking, no uploads.
+	</p>
+</footer>
+
+<nav class="tabbar" aria-label="Quick">
+	<a href="/" aria-current={page.url.pathname === '/' ? 'page' : undefined}>
+		<Icon name="house" size={20} /><span>Home</span>
+	</a>
+	{#each NAV.slice(0, 2) as n (n.href)}
+		<a href={n.href} aria-current={current(n.href)}>
+			<Icon name={n.icon} size={20} /><span>{n.label}</span>
+		</a>
+	{/each}
+	<button type="button" onclick={() => (ui.paletteOpen = true)}>
+		<Icon name="search" size={20} /><span>Search</span>
+	</button>
+</nav>
+
+<CommandPalette />
+<Toasts />
+
+<style>
+	.skip {
+		position: absolute;
+		left: 8px;
+		top: -48px;
+		z-index: 100;
+		padding: 8px 12px;
+		border-radius: var(--r-btn);
+		background: var(--primary);
+		color: var(--on-primary);
+		font-weight: 600;
+	}
+	.skip:focus {
+		top: 8px;
+	}
+	.top {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		height: var(--header-h);
+		background: var(--glass);
+		backdrop-filter: saturate(1.4) blur(16px);
+		-webkit-backdrop-filter: saturate(1.4) blur(16px);
+		border-bottom: 1px solid var(--line);
+	}
+	.bar {
+		height: 100%;
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+	}
+	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.brand:hover {
+		text-decoration: none;
+	}
+	.word {
+		font-weight: 700;
+		font-size: 1.15rem;
+		letter-spacing: -0.03em;
+	}
+	.brand.small .word {
+		font-size: 1rem;
+	}
+	.nav {
+		display: none;
+		gap: 4px;
+		margin-left: var(--s-3);
+	}
+	.nav a {
+		padding: 8px 12px;
+		border-radius: var(--r-btn);
+		color: var(--muted);
+		font-weight: 550;
+		font-size: var(--fs-14);
+	}
+	.nav a:hover {
+		color: var(--text);
+		background: var(--tile);
+		text-decoration: none;
+	}
+	.nav a[aria-current='page'] {
+		color: var(--text);
+		background: var(--tile);
+	}
+	.grow {
+		flex: 1;
+	}
+	.search {
+		display: none;
+		align-items: center;
+		gap: 8px;
+		height: 38px;
+		min-width: 220px;
+		padding: 0 10px 0 12px;
+		border-radius: var(--r-btn);
+		border: 1px solid var(--line);
+		background: var(--tile);
+		color: var(--muted);
+		font-size: var(--fs-14);
+		cursor: pointer;
+	}
+	.search:hover {
+		border-color: var(--line-strong);
+		color: var(--text);
+	}
+	.search .ph {
+		flex: 1;
+		text-align: left;
+	}
+	.search kbd {
+		font-size: var(--fs-12);
+		padding: 2px 6px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+	}
+	.icon-btn {
+		display: grid;
+		place-items: center;
+		width: 40px;
+		height: 40px;
+		border-radius: var(--r-btn);
+		color: var(--muted);
+	}
+	.icon-btn:hover,
+	.icon-btn[aria-current='page'] {
+		color: var(--text);
+		background: var(--tile);
+	}
+	@media (min-width: 800px) {
+		.nav,
+		.search {
+			display: flex;
+		}
+	}
+	.update {
+		position: fixed;
+		z-index: 30;
+		left: 50%;
+		top: calc(var(--header-h) + 10px);
+		translate: -50% 0;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 8px 8px 14px;
+		border-radius: 999px;
+		background: var(--surface);
+		border: 1px solid var(--line-strong);
+		box-shadow: var(--shadow-2);
+		font-size: var(--fs-14);
+		white-space: nowrap;
+	}
+	.update button {
+		height: 32px;
+		padding: 0 12px;
+		border-radius: 999px;
+		border: 0;
+		background: var(--primary);
+		color: var(--on-primary);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.update .later {
+		width: 32px;
+		padding: 0;
+		display: grid;
+		place-items: center;
+		background: var(--tile);
+		color: var(--muted);
+	}
+	main {
+		min-height: calc(100dvh - var(--header-h) - 160px);
+		padding-bottom: calc(var(--s-8) + 64px);
+		outline: none;
+	}
+	@media (min-width: 800px) {
+		main {
+			padding-bottom: var(--s-8);
+		}
+	}
+	.foot {
+		border-top: 1px solid var(--line);
+		padding: var(--s-6) 0 calc(var(--s-6) + 72px);
+		font-size: var(--fs-14);
+	}
+	@media (min-width: 800px) {
+		.foot {
+			padding-bottom: var(--s-6);
+		}
+	}
+	.cols {
+		display: grid;
+		gap: var(--s-5);
+	}
+	@media (min-width: 720px) {
+		.cols {
+			grid-template-columns: 1fr auto;
+		}
+	}
+	.about {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+		max-width: 420px;
+	}
+	.foot nav {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, auto));
+		gap: 6px var(--s-6);
+	}
+	.foot nav a {
+		color: var(--muted);
+	}
+	.foot nav a:hover {
+		color: var(--text);
+	}
+	.legal {
+		margin-top: var(--s-4);
+		font-size: var(--fs-12);
+	}
+	.tabbar {
+		position: fixed;
+		z-index: 20;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		padding-bottom: env(safe-area-inset-bottom);
+		background: var(--glass);
+		backdrop-filter: saturate(1.4) blur(16px);
+		-webkit-backdrop-filter: saturate(1.4) blur(16px);
+		border-top: 1px solid var(--line);
+	}
+	.tabbar a,
+	.tabbar button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 2px;
+		min-height: 56px;
+		border: 0;
+		background: none;
+		color: var(--muted);
+		font-size: 11px;
+		font-weight: 550;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.tabbar [aria-current='page'] {
+		color: var(--accent);
+	}
+	@media (min-width: 800px) {
+		.tabbar {
+			display: none;
+		}
+	}
+</style>

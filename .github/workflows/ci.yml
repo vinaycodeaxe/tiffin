@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Cache AI models
+        uses: actions/cache@v4
+        with:
+          path: apps/web/static/models
+          key: models-${{ hashFiles('packages/tools/src/ai/packs.json') }}
+
+      - name: Download and verify AI models
+        run: pnpm --filter web models
+
+      - run: pnpm check
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm licenses:check
+      - run: pnpm build
+      - run: pnpm --filter web budget
+
+      - name: Install browsers
+        run: pnpm --filter web exec playwright install --with-deps chromium webkit
+
+      - name: End-to-end tests (Chromium + WebKit)
+        run: pnpm test:e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: apps/web/test-results
+          retention-days: 7

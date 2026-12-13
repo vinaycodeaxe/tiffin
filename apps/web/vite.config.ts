@@ -1,18 +1,85 @@
-import { defineConfig } from 'vitest/config';
+import { execSync } from 'node:child_process';
+import { defaultClientConditions } from 'vite';
+import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { pageCsp, securityHeaders as productionHeaders } from './security.config.js';
 
-export default defineConfig({
+function gitVersion(): string {
+	try {
+		return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+			.toString()
+			.trim();
+	} catch {
+		return 'dev';
+	}
+}
+
+/** Adds headers in front of SvelteKit's own dev/preview handlers (Vite's `headers` options don't reach them). */
+function securityHeaders(dev: Record<string, string>, preview: Record<string, string>): Plugin {
+	const use =
+		(headers: Record<string, string>) =>
+		(_req: unknown, res: { setHeader(k: string, v: string): void }, next: () => void) => {
+			for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+			next();
+		};
+	return {
+		name: 'tiffin-security-headers',
+		enforce: 'pre',
+		configureServer: (server) => void server.middlewares.use(use(dev)),
+		configurePreviewServer: (server) => void server.middlewares.use(use(preview))
+	};
+}
+
+const isolation = {
+	'Cross-Origin-Opener-Policy': 'same-origin',
+	'Cross-Origin-Embedder-Policy': 'require-corp'
+};
+
+export default defineConfig(({ command }) => ({
 	plugins: [
+		securityHeaders(isolation, productionHeaders),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter({ precompress: false, strict: true, fallback: '404.html' }),
+			version: { name: gitVersion(), pollInterval: 0 },
+			// Registered by the root layout once the page has settled (see registerServiceWorker).
+			serviceWorker: { register: false },
+			prerender: { entries: ['*'], handleHttpError: 'fail' },
+			// Hash-based CSP meta tags on every prerendered page (dev skips it for HMR).
+			...(command === 'build'
+				? { csp: { mode: 'hash' as const, directives: pageCsp as never } }
+				: {})
 		})
 	],
+	resolve: {
+		// ONNX Runtime loads its glue + WASM from /vendor/ort/ (one self-hosted copy) instead of Vite
+		// emitting duplicates, and transformers.js uses the plain WASM build — no 28 MB WebGPU binary.
+		conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
+		alias: [{ find: /^onnxruntime-web\/webgpu$/, replacement: 'onnxruntime-web/wasm' }]
+	},
+	worker: { format: 'es' as const },
+	optimizeDeps: {
+		exclude: [
+			'@jsquash/jpeg',
+			'@jsquash/png',
+			'@jsquash/webp',
+			'@jsquash/avif',
+			'@jsquash/oxipng',
+			'libheif-js',
+			'onnxruntime-web',
+			'@huggingface/transformers',
+			'tesseract.js',
+			'pdfjs-dist',
+			'@sqlite.org/sqlite-wasm'
+		]
+	},
+
+	build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
 	test: {
 		expect: { requireAssertions: true },
 		projects: [
@@ -27,4 +94,4 @@ export default defineConfig({
 			}
 		]
 	}
-});
+}));

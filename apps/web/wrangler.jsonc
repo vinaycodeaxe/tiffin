@@ -1,0 +1,17 @@
+{
+	// Cloudflare Workers + static assets. Deploy with: pnpm build && pnpm exec wrangler deploy
+	"name": "tiffin",
+	"main": "worker/index.ts",
+	"compatibility_date": "2026-12-01",
+	"assets": {
+		"directory": "./build",
+		"binding": "ASSETS",
+		"not_found_handling": "404-page",
+		// Models live in R2 (see README → Deploying); everything else is a static file.
+		"run_worker_first": ["/models/*"]
+	},
+	"r2_buckets": [{ "binding": "MODELS", "bucket_name": "tiffin-models" }],
+	"observability": { "enabled": false },
+	// No anonymous usage telemetry from the CLI either.
+	"send_metrics": false
+}

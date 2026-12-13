@@ -1,0 +1,331 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { registry, starterRecipes, toolHref } from '#lib/registry.js';
+	import { recipes } from '#lib/stores/recipes.svelte.js';
+	import { ui } from '#lib/stores/ui.svelte.js';
+	import Icon from './Icon.svelte';
+
+	interface Item {
+		kind: 'tool' | 'recipe' | 'page';
+		title: string;
+		sub: string;
+		icon: string;
+		href: string;
+	}
+
+	const PAGES: Item[] = [
+		{
+			kind: 'page',
+			title: 'All tools',
+			sub: 'Browse every tool',
+			icon: 'layout-grid',
+			href: '/tools'
+		},
+		{
+			kind: 'page',
+			title: 'Recipes',
+			sub: 'One-click workflows',
+			icon: 'layers',
+			href: '/recipes'
+		},
+		{
+			kind: 'page',
+			title: 'New recipe',
+			sub: 'Stack tools into a workflow',
+			icon: 'plus',
+			href: '/recipes/new'
+		},
+		{
+			kind: 'page',
+			title: 'Privacy center',
+			sub: 'See exactly what leaves your device',
+			icon: 'shield',
+			href: '/privacy'
+		},
+		{
+			kind: 'page',
+			title: 'Settings & offline packs',
+			sub: 'Theme, calm mode, downloads',
+			icon: 'settings',
+			href: '/settings'
+		}
+	];
+
+	let q = $state('');
+	let active = $state(0);
+	let input: HTMLInputElement | undefined = $state();
+	let dialog: HTMLDialogElement | undefined = $state();
+
+	const results = $derived.by((): Item[] => {
+		const query = q.trim().toLowerCase();
+		const tools = registry.search(query, query ? 12 : 8).map((t) => ({
+			kind: 'tool' as const,
+			title: t.title,
+			sub: t.summary,
+			icon: t.icon,
+			href: toolHref(t)
+		}));
+		const all = [
+			...recipes.items.map((r) => ({
+				kind: 'recipe' as const,
+				title: `${r.emoji ?? '🍱'} ${r.name}`,
+				sub: `Your recipe · ${r.steps.length} steps`,
+				icon: 'layers',
+				href: `/recipes/run?id=${r.id}`
+			})),
+			...starterRecipes.map((r) => ({
+				kind: 'recipe' as const,
+				title: `${r.emoji} ${r.name}`,
+				sub: r.description ?? '',
+				icon: 'layers',
+				href: `/recipes/${r.id}`
+			}))
+		];
+		const recipeHits = query
+			? all.filter((r) => `${r.title} ${r.sub}`.toLowerCase().includes(query)).slice(0, 5)
+			: all.slice(0, 3);
+		const pageHits = query
+			? PAGES.filter((p) => `${p.title} ${p.sub}`.toLowerCase().includes(query))
+			: PAGES.slice(0, 2);
+		return [...tools, ...recipeHits, ...pageHits];
+	});
+
+	$effect(() => {
+		void q;
+		active = 0;
+	});
+
+	$effect(() => {
+		if (!dialog) return;
+		if (ui.paletteOpen && !dialog.open) {
+			dialog.showModal();
+			q = '';
+			void tick().then(() => input?.focus());
+		} else if (!ui.paletteOpen && dialog.open) dialog.close();
+	});
+
+	function onKey(e: KeyboardEvent) {
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+			e.preventDefault();
+			ui.paletteOpen = !ui.paletteOpen;
+		} else if (
+			e.key === '/' &&
+			!ui.paletteOpen &&
+			!(e.target as HTMLElement)?.closest('input, textarea, select, [contenteditable]')
+		) {
+			e.preventDefault();
+			ui.paletteOpen = true;
+		}
+	}
+
+	function choose(item: Item | undefined) {
+		if (!item) return;
+		ui.paletteOpen = false;
+		void goto(item.href);
+	}
+
+	function listKey(e: KeyboardEvent) {
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			active = (active + 1) % Math.max(results.length, 1);
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			active = (active - 1 + results.length) % Math.max(results.length, 1);
+		} else if (e.key === 'Enter') {
+			e.preventDefault();
+			choose(results[active]);
+		}
+	}
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<dialog
+	bind:this={dialog}
+	class="palette"
+	aria-label="Search tools and recipes"
+	onclose={() => (ui.paletteOpen = false)}
+	onclick={(e) => e.target === dialog && (ui.paletteOpen = false)}
+>
+	<div class="box">
+		<div class="search">
+			<Icon name="search" size={18} />
+			<input
+				bind:this={input}
+				bind:value={q}
+				onkeydown={listKey}
+				placeholder="Search tools, recipes and settings…"
+				aria-label="Search"
+				role="combobox"
+				aria-expanded="true"
+				aria-controls="palette-list"
+				aria-activedescendant={results[active] ? `pal-${active}` : undefined}
+				autocomplete="off"
+				spellcheck="false"
+			/>
+			<kbd>esc</kbd>
+		</div>
+		<ul id="palette-list" role="listbox" aria-label="Search results">
+			{#each results as r, i (r.href + r.title)}
+				<!-- Keyboard selection is handled on the combobox input (aria-activedescendant). -->
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
+				<li
+					id="pal-{i}"
+					role="option"
+					aria-selected={i === active}
+					class:active={i === active}
+					onpointermove={() => (active = i)}
+					onclick={() => choose(r)}
+				>
+					<span class="ic"><Icon name={r.icon} size={18} /></span>
+					<span class="txt">
+						<span class="t">{r.title}</span>
+						<span class="s">{r.sub}</span>
+					</span>
+					<span class="kind mono">{r.kind}</span>
+				</li>
+			{:else}
+				<li class="empty">No matches. Try “compress”, “heic”, “sign” or “zip”.</li>
+			{/each}
+		</ul>
+		<footer class="mono">
+			<span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span>
+				<kbd>⌘K</kbd> toggle
+			</span>
+		</footer>
+	</div>
+</dialog>
+
+<style>
+	.palette {
+		padding: 0;
+		border: 0;
+		background: transparent;
+		width: min(640px, calc(100vw - 24px));
+		max-height: min(560px, 80vh);
+		margin: 12vh auto auto;
+		overflow: visible;
+	}
+	.palette::backdrop {
+		background: rgb(0 0 0 / 0.5);
+		backdrop-filter: blur(3px);
+	}
+	.box {
+		display: flex;
+		flex-direction: column;
+		max-height: min(560px, 80vh);
+		border-radius: 18px;
+		background: var(--glass);
+		backdrop-filter: blur(20px) saturate(150%);
+		border: 1px solid var(--line-strong);
+		box-shadow: var(--shadow-2);
+		overflow: hidden;
+		animation: open 180ms var(--ease) both;
+	}
+	@keyframes open {
+		from {
+			opacity: 0;
+			transform: translateY(-6px) scale(0.985);
+		}
+	}
+	.search {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 0 16px;
+		border-bottom: 1px solid var(--line);
+		color: var(--muted);
+	}
+	.search input {
+		flex: 1;
+		min-height: 56px;
+		border: 0;
+		background: transparent;
+		color: var(--text);
+		font-size: var(--fs-16);
+		outline: none;
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 6px;
+		overflow: auto;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 12px;
+		border-radius: 12px;
+		cursor: pointer;
+	}
+	li.active {
+		background: var(--tile-hover);
+	}
+	.ic {
+		display: grid;
+		place-items: center;
+		width: 34px;
+		height: 34px;
+		flex: none;
+		border-radius: 10px;
+		background: var(--tile);
+		color: var(--accent);
+	}
+	.txt {
+		display: grid;
+		min-width: 0;
+		flex: 1;
+	}
+	.t {
+		font-weight: 600;
+		font-size: var(--fs-14);
+	}
+	.s {
+		color: var(--muted);
+		font-size: var(--fs-12);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.kind {
+		font-size: 11px;
+		color: var(--muted);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+	.empty {
+		color: var(--muted);
+		cursor: default;
+		font-size: var(--fs-14);
+	}
+	kbd {
+		font-family: var(--font-mono);
+		font-size: 11px;
+		padding: 2px 6px;
+		border-radius: 6px;
+		border: 1px solid var(--line);
+		background: var(--tile);
+		color: var(--muted);
+	}
+	footer {
+		display: flex;
+		gap: 16px;
+		padding: 8px 16px;
+		border-top: 1px solid var(--line);
+		font-size: 11px;
+		color: var(--muted);
+	}
+	footer kbd {
+		margin-right: 4px;
+	}
+	@media (max-width: 560px) {
+		footer {
+			display: none;
+		}
+		.palette {
+			margin-top: 8px;
+		}
+	}
+</style>

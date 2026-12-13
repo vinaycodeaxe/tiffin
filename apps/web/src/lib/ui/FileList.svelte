@@ -1,0 +1,152 @@
+<script lang="ts">
+	import { extOf, formatBytes, type TFile } from '@tiffin/core';
+	import FileThumb from './FileThumb.svelte';
+	import Icon from './Icon.svelte';
+
+	interface Props {
+		files: TFile[];
+		orderable?: boolean;
+		onremove?: (index: number) => void;
+		onmove?: (from: number, to: number) => void;
+	}
+	let { files, orderable = false, onremove, onmove }: Props = $props();
+	let dragging = $state<number | null>(null);
+</script>
+
+<ol class="list" aria-label="Selected files">
+	{#each files as f, i (f)}
+		<li
+			class="row"
+			class:dragging={dragging === i}
+			draggable={orderable}
+			ondragstart={(e) => {
+				dragging = i;
+				e.dataTransfer?.setData('text/plain', String(i));
+			}}
+			ondragend={() => (dragging = null)}
+			ondragover={(e) => orderable && e.preventDefault()}
+			ondrop={(e) => {
+				if (!orderable || dragging === null) return;
+				e.preventDefault();
+				e.stopPropagation();
+				onmove?.(dragging, i);
+				dragging = null;
+			}}
+		>
+			{#if orderable}
+				<span class="handle" aria-hidden="true"><Icon name="grip-vertical" size={16} /></span>
+				<span class="num mono">{i + 1}</span>
+			{/if}
+			<FileThumb file={f} size={40} />
+			<span class="meta">
+				<span class="name" title={f.name}>{f.name}</span>
+				<span class="sub mono">
+					{extOf(f.name).toUpperCase() || f.type} · {formatBytes(f.blob.size)}
+				</span>
+			</span>
+			{#if orderable}
+				<button
+					class="icon-btn"
+					type="button"
+					aria-label="Move {f.name} up"
+					disabled={i === 0}
+					onclick={() => onmove?.(i, i - 1)}
+				>
+					<Icon name="arrow-up" size={16} />
+				</button>
+				<button
+					class="icon-btn"
+					type="button"
+					aria-label="Move {f.name} down"
+					disabled={i === files.length - 1}
+					onclick={() => onmove?.(i, i + 1)}
+				>
+					<Icon name="arrow-down" size={16} />
+				</button>
+			{/if}
+			{#if onremove}
+				<button
+					class="icon-btn"
+					type="button"
+					aria-label="Remove {f.name}"
+					onclick={() => onremove(i)}
+				>
+					<Icon name="x" size={16} />
+				</button>
+			{/if}
+		</li>
+	{/each}
+</ol>
+
+<style>
+	.list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 6px;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 10px;
+		border-radius: 12px;
+		background: var(--tile);
+		border: 1px solid var(--line);
+		transition:
+			transform var(--t-micro) var(--ease),
+			border-color var(--t-micro) var(--ease);
+	}
+	.row[draggable='true'] {
+		cursor: grab;
+	}
+	.dragging {
+		opacity: 0.5;
+		border-color: var(--accent);
+	}
+	.handle {
+		color: var(--muted);
+	}
+	.num {
+		width: 1.6em;
+		text-align: right;
+		color: var(--muted);
+		font-size: var(--fs-12);
+	}
+	.meta {
+		display: grid;
+		min-width: 0;
+		flex: 1;
+	}
+	.name {
+		font-weight: 550;
+		font-size: var(--fs-14);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sub {
+		color: var(--muted);
+		font-size: var(--fs-12);
+	}
+	.icon-btn {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		height: 36px;
+		border-radius: 10px;
+		border: 0;
+		background: transparent;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.icon-btn:hover:not(:disabled) {
+		background: var(--tile-hover);
+		color: var(--text);
+	}
+	.icon-btn:disabled {
+		opacity: 0.3;
+		cursor: default;
+	}
+</style>

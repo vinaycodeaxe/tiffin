@@ -98,12 +98,12 @@ export function stripSecrets(recipe: Recipe, registry: ToolRegistry): Recipe {
 }
 
 /** Params that must be asked for when a shared recipe is run (secrets are never shared). */
-export function missingSecrets(recipe: Recipe, registry: ToolRegistry): { step: number; param: string; label: string }[] {
-	const out: { step: number; param: string; label: string }[] = [];
+export function missingSecrets(recipe: Recipe, registry: ToolRegistry): { step: number; param: string; label: string; required: boolean }[] {
+	const out: { step: number; param: string; label: string; required: boolean }[] = [];
 	recipe.steps.forEach((s, i) => {
 		const tool = registry.get(s.tool);
 		for (const p of tool?.params ?? []) {
-			if (p.secret && !s.params[p.id]) out.push({ step: i, param: p.id, label: `${tool!.title}: ${p.label}` });
+			if (p.secret && !s.params[p.id]) out.push({ step: i, param: p.id, label: `${tool!.title}: ${p.label}`, required: !!p.required });
 		}
 	});
 	return out;

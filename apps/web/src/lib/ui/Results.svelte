@@ -1,0 +1,297 @@
+<script lang="ts">
+	import { extOf, formatBytes, formatDelta, type TFile, type ToolMeta } from '@tiffin/core';
+	import { goto } from '$app/navigation';
+	import {
+		canSaveToFolder,
+		canShare,
+		download,
+		downloadAll,
+		isPreviewableImage,
+		saveToFolder,
+		share
+	} from '#lib/files.js';
+	import { registry, toolHref } from '#lib/registry.js';
+	import { shelf } from '#lib/stores/shelf.svelte.js';
+	import { ui } from '#lib/stores/ui.svelte.js';
+	import { toasts } from '#lib/stores/toasts.svelte.js';
+	import Button from './Button.svelte';
+	import CompareSlider from './CompareSlider.svelte';
+	import FileThumb from './FileThumb.svelte';
+	import Icon from './Icon.svelte';
+
+	interface Props {
+		results: TFile[];
+		inputs: TFile[];
+		inputBytes: number;
+		outputBytes: number;
+		tool?: ToolMeta;
+		zipName?: string;
+		onsaverecipe?: () => void;
+	}
+	let {
+		results,
+		inputs,
+		inputBytes,
+		outputBytes,
+		tool,
+		zipName = 'tiffin-results.zip',
+		onsaverecipe
+	}: Props = $props();
+
+	const shrink = $derived(outputBytes < inputBytes && results.length > 0);
+	const compare = $derived(
+		results.length === 1 &&
+			inputs.length === 1 &&
+			isPreviewableImage(results[0]!.type) &&
+			isPreviewableImage(inputs[0]!.type)
+			? { before: inputs[0]!, after: results[0]! }
+			: null
+	);
+	const textPreview = $derived(
+		results.length === 1 &&
+			/^(text\/|application\/(json|yaml|x-subrip))/.test(results[0]!.type) &&
+			results[0]!.blob.size < 400_000
+			? results[0]!
+			: null
+	);
+	let text = $state('');
+	$effect(() => {
+		const f = textPreview;
+		if (!f) return;
+		void f.blob.text().then((t) => (text = t));
+	});
+
+	const nextTools = $derived.by(() => {
+		const types = [...new Set(results.map((r) => r.type))];
+		const list: ToolMeta[] = [];
+		for (const t of types)
+			for (const m of registry.forMime(t)) if (m.id !== tool?.id && !list.includes(m)) list.push(m);
+		return list.slice(0, 6);
+	});
+
+	function continueWith(next: ToolMeta) {
+		const added = shelf.add(results, tool?.id);
+		ui.handoff = added.map((a) => a.id);
+		void goto(toolHref(next));
+	}
+
+	async function copyText() {
+		await navigator.clipboard.writeText(text);
+		toasts.show({ kind: 'success', title: 'Copied to clipboard' });
+	}
+</script>
+
+<section class="results card" aria-label="Results">
+	<header>
+		<div>
+			<p class="eyebrow">Result</p>
+			<h2>{results.length} file{results.length === 1 ? '' : 's'} ready</h2>
+		</div>
+		<div class="sizes mono">
+			<span>{formatBytes(inputBytes)}</span>
+			<Icon name="arrow-right" size={14} />
+			<span class:good={shrink}>{formatBytes(outputBytes)}</span>
+			{#if shrink}<span class="delta">{formatDelta(inputBytes, outputBytes)}</span>{/if}
+		</div>
+	</header>
+
+	{#if compare}
+		<CompareSlider before={compare.before} after={compare.after} />
+	{/if}
+
+	{#if textPreview}
+		<div class="text-preview">
+			<pre>{text}</pre>
+			<Button size="sm" icon="copy" onclick={copyText}>Copy text</Button>
+		</div>
+	{/if}
+
+	<ul class="files">
+		{#each results as f, i (i)}
+			<li>
+				<FileThumb file={f} size={40} />
+				<span class="meta">
+					<span class="name" title={f.name}>{f.name}</span>
+					<span class="sub mono">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
+				</span>
+				<Button
+					size="sm"
+					icon="download"
+					onclick={() => download(f)}
+					aria-label="Download {f.name}"
+				>
+					Save
+				</Button>
+			</li>
+		{/each}
+	</ul>
+
+	<div class="actions">
+		{#if results.length > 1}
+			<Button variant="primary" icon="download" onclick={() => downloadAll(results, zipName)}>
+				Download all (.zip)
+			</Button>
+		{:else if results.length === 1}
+			<Button variant="primary" icon="download" onclick={() => download(results[0]!)}>
+				Download
+			</Button>
+		{/if}
+		{#if canShare(results)}
+			<Button icon="share-2" onclick={() => share(results)}>Share</Button>
+		{/if}
+		{#if results.length > 1 && canSaveToFolder()}
+			<Button icon="folder-down" onclick={() => saveToFolder(results)}>Save to folder</Button>
+		{/if}
+		{#if onsaverecipe}
+			<Button variant="ghost" icon="layers" onclick={onsaverecipe}>Save as recipe</Button>
+		{/if}
+	</div>
+
+	{#if nextTools.length}
+		<div class="next">
+			<p class="eyebrow">Next step — no re-upload</p>
+			<div class="chips">
+				{#each nextTools as t (t.id)}
+					<button type="button" class="next-chip" onclick={() => continueWith(t)}>
+						<Icon name={t.icon} size={16} />
+						{t.title}
+					</button>
+				{/each}
+			</div>
+		</div>
+	{/if}
+</section>
+
+<style>
+	.results {
+		padding: var(--s-5);
+		display: grid;
+		gap: var(--s-4);
+		animation: reveal 420ms var(--ease-spring) both;
+	}
+	@keyframes reveal {
+		from {
+			opacity: 0;
+			transform: translateY(8px) scale(0.99);
+		}
+	}
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: end;
+		gap: 12px;
+	}
+	h2 {
+		font-size: var(--fs-24);
+	}
+	.sizes {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--fs-14);
+		color: var(--muted);
+	}
+	.good {
+		color: var(--text);
+		font-weight: 600;
+	}
+	.delta {
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--primary-soft);
+		color: var(--accent);
+		font-weight: 700;
+	}
+	.files {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 6px;
+		max-height: 320px;
+		overflow: auto;
+	}
+	.files li {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px 10px;
+		border-radius: 12px;
+		background: var(--tile);
+		border: 1px solid var(--line);
+	}
+	.meta {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+	}
+	.name {
+		font-weight: 550;
+		font-size: var(--fs-14);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sub {
+		font-size: var(--fs-12);
+		color: var(--muted);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.text-preview {
+		display: grid;
+		gap: 8px;
+		justify-items: start;
+	}
+	pre {
+		width: 100%;
+		max-height: 280px;
+		overflow: auto;
+		margin: 0;
+		padding: 12px;
+		border-radius: 12px;
+		background: var(--tile);
+		border: 1px solid var(--line);
+		font-size: var(--fs-12);
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+	.next {
+		display: grid;
+		gap: 8px;
+		padding-top: var(--s-3);
+		border-top: 1px solid var(--line);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.next-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 36px;
+		padding: 0 12px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: var(--tile);
+		color: var(--text);
+		font-size: var(--fs-14);
+		font-weight: 550;
+		cursor: pointer;
+		transition:
+			border-color var(--t-micro) var(--ease),
+			transform var(--t-press) var(--ease);
+	}
+	.next-chip:hover {
+		border-color: var(--accent);
+	}
+	.next-chip:active {
+		transform: scale(0.97);
+	}
+</style>

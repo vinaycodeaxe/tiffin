@@ -8,19 +8,23 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
-		"build": "vite build",
+		"dev": "node scripts/copy-vendor.mjs && node scripts/write-headers.mjs && vite dev",
+		"build": "node scripts/copy-vendor.mjs && node scripts/write-headers.mjs && vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p src/service-worker/tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test:unit": "vitest",
-		"test": "npm run test:unit -- --run && npm run test:e2e",
-		"test:e2e": "playwright install && playwright test"
+		"test:e2e": "playwright test",
+		"models": "node scripts/fetch-models.mjs",
+		"icons": "node scripts/make-icons.mjs",
+		"budget": "node scripts/budget.mjs"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
+		"@cantoo/pdf-lib": "^2.11.1",
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-static": "^4.0.1",
@@ -39,7 +43,8 @@
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.72.2",
 		"vite": "^8.3.8",
-		"vitest": "^5.1.0"
+		"vitest": "^5.1.0",
+		"wrangler": "^4.173.1"
 	},
 	"dependencies": {
 		"@fontsource-variable/geist": "^5.3.1",

@@ -3,7 +3,15 @@
 // In production the same paths are served from R2 through a same-origin route.
 // Usage: node scripts/fetch-models.mjs [packId ...]   (default: all non-optional packs)
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync, createWriteStream, renameSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	statSync,
+	writeFileSync,
+	createWriteStream,
+	renameSync
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';

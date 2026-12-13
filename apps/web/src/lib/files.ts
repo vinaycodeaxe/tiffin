@@ -1,0 +1,103 @@
+import { formatBytes, type TFile } from '@tiffin/core';
+import { executor } from '#lib/engine/executor.js';
+import { registry } from '#lib/registry.js';
+import { toasts } from '#lib/stores/toasts.svelte.js';
+
+/** Save one file via a temporary object URL. */
+export function download(file: TFile): void {
+	const url = URL.createObjectURL(file.blob);
+	const a = document.createElement('a');
+	a.href = url;
+	a.download = file.name;
+	a.rel = 'noopener';
+	document.body.append(a);
+	a.click();
+	a.remove();
+	setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Many files → one ZIP (built in a worker), one file → direct download. */
+export async function downloadAll(files: TFile[], name = 'tiffin-files.zip'): Promise<void> {
+	if (files.length === 1) return download(files[0]!);
+	const zipTool = registry.require('archive.zip');
+	const [zip] = await executor.run(
+		zipTool,
+		files,
+		{ name, level: 'auto' },
+		{ signal: new AbortController().signal, onProgress: () => {}, onLog: () => {} }
+	);
+	if (zip) download(zip);
+}
+
+export function canShare(files: TFile[]): boolean {
+	if (!('share' in navigator) || !('canShare' in navigator)) return false;
+	try {
+		return navigator.canShare({
+			files: files.map((f) => new File([f.blob], f.name, { type: f.type }))
+		});
+	} catch {
+		return false;
+	}
+}
+
+/** Native share sheet (iOS/Android/macOS): files go straight to the app the user picks. */
+export async function share(files: TFile[]): Promise<void> {
+	try {
+		await navigator.share({
+			files: files.map((f) => new File([f.blob], f.name, { type: f.type }))
+		});
+	} catch (e) {
+		if ((e as Error).name !== 'AbortError')
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't open the share sheet",
+				body: (e as Error).message
+			});
+	}
+}
+
+interface DirHandle {
+	getFileHandle(
+		name: string,
+		o: { create: boolean }
+	): Promise<{
+		createWritable(): Promise<{ write(b: Blob): Promise<void>; close(): Promise<void> }>;
+	}>;
+}
+
+export function canSaveToFolder(): boolean {
+	return (
+		typeof (globalThis as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker ===
+		'function'
+	);
+}
+
+/** Chromium: write every file into a folder the user picks (no ZIP needed). */
+export async function saveToFolder(files: TFile[]): Promise<void> {
+	const picker = (
+		globalThis as unknown as { showDirectoryPicker: (o: object) => Promise<DirHandle> }
+	).showDirectoryPicker;
+	let dir: DirHandle;
+	try {
+		dir = await picker({ mode: 'readwrite' });
+	} catch {
+		return;
+	}
+	let bytes = 0;
+	for (const f of files) {
+		const handle = await dir.getFileHandle(f.name.replace(/[\\/:*?"<>|]/g, '_'), { create: true });
+		const w = await handle.createWritable();
+		await w.write(f.blob);
+		await w.close();
+		bytes += f.blob.size;
+	}
+	toasts.show({
+		kind: 'success',
+		title: `Saved ${files.length} file${files.length === 1 ? '' : 's'}`,
+		body: formatBytes(bytes)
+	});
+}
+
+export function isPreviewableImage(type: string): boolean {
+	return /^image\/(png|jpeg|webp|gif|avif|svg\+xml|bmp)$/.test(type);
+}

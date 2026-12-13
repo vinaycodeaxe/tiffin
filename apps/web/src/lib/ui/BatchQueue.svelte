@@ -1,0 +1,133 @@
+<script lang="ts">
+	import type { ItemState } from '@tiffin/core';
+	import Icon from './Icon.svelte';
+
+	let { items, steps }: { items: ItemState[]; steps: string[] } = $props();
+	const done = $derived(items.filter((i) => i.status === 'done').length);
+	const failed = $derived(items.filter((i) => i.status === 'error').length);
+</script>
+
+<section class="batch card" aria-label="Batch queue">
+	<header>
+		<strong>Batch</strong>
+		<span class="muted mono">{done}/{items.length} done{failed ? ` · ${failed} failed` : ''}</span>
+	</header>
+	<ol>
+		{#each items as it (it.index)}
+			<li class={it.status}>
+				<span class="state" aria-hidden="true">
+					{#if it.status === 'done'}<Icon name="check" size={14} />
+					{:else if it.status === 'error'}<Icon name="x" size={14} />
+					{:else if it.status === 'running'}<span class="spin"></span>
+					{:else}<span class="q"></span>{/if}
+				</span>
+				<span class="name" title={it.name}>{it.name}</span>
+				<span class="detail mono">
+					{#if it.status === 'error'}{it.error}
+					{:else if it.status === 'running'}{steps[it.step] ?? ''}{it.message
+							? ` · ${it.message}`
+							: ''}
+					{:else if it.status === 'done'}done{:else}queued{/if}
+				</span>
+				{#if it.status === 'running'}
+					<span class="bar" style:width="{Math.round(it.fraction * 100)}%"></span>
+				{/if}
+			</li>
+		{/each}
+	</ol>
+</section>
+
+<style>
+	.batch {
+		padding: var(--s-4);
+		display: grid;
+		gap: 10px;
+	}
+	header {
+		display: flex;
+		justify-content: space-between;
+		font-size: var(--fs-14);
+	}
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 4px;
+		max-height: 280px;
+		overflow: auto;
+	}
+	li {
+		position: relative;
+		display: grid;
+		grid-template-columns: 22px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 10px;
+		border-radius: 10px;
+		background: var(--tile);
+		overflow: hidden;
+		font-size: var(--fs-14);
+	}
+	.name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.detail {
+		font-size: var(--fs-12);
+		color: var(--muted);
+		max-width: 46ch;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.error .detail {
+		color: var(--danger);
+		white-space: normal;
+	}
+	.state {
+		display: grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		background: var(--surface);
+		color: var(--muted);
+	}
+	.done .state {
+		color: var(--on-primary);
+		background: var(--success);
+	}
+	.error .state {
+		color: #fff;
+		background: var(--danger);
+	}
+	.q {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--line-strong);
+	}
+	.spin {
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		border: 2px solid var(--accent);
+		border-right-color: transparent;
+		animation: spin 700ms linear infinite;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	.bar {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		height: 2px;
+		background: var(--accent);
+		transition: width 200ms var(--ease);
+	}
+</style>

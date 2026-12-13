@@ -210,7 +210,7 @@ export const ocr = defineTool({
 	summary: 'Copy text out of screenshots, photos and scans.',
 	category: 'image',
 	keywords: ['ocr', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text'],
-	icon: 'text-select',
+	icon: 'text-search',
 	kind: 'transform',
 	accepts: ['image/*'],
 	produces: ['text/plain'],

@@ -146,7 +146,7 @@ export const protect = defineTool({
 	env: 'worker',
 	offlineReady: true,
 	params: [
-		{ id: 'password', label: 'Password to open', type: 'password', default: '', secret: true },
+		{ id: 'password', label: 'Password to open', type: 'password', default: '', secret: true, required: true },
 		{
 			id: 'owner',
 			label: 'Owner password (optional)',

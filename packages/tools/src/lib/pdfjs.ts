@@ -2,6 +2,7 @@ import { ToolError } from '@tiffin/core';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 type Pdfjs = typeof import('pdfjs-dist');
+export type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist';
 
 let loading: Promise<Pdfjs> | null = null;
 

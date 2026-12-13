@@ -2,6 +2,10 @@ packages:
   - apps/*
   - packages/*
 allowBuilds:
+  # Deploy tooling (wrangler): platform binaries.
+  esbuild: true
+  workerd: true
+  # Not needed in the browser build.
   onnxruntime-node: false
   protobufjs: false
   tesseract.js: false

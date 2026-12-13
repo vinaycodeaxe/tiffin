@@ -10,6 +10,9 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
+	{
+		ignores: ['static/**', 'build/**', '.svelte-kit/**', 'test-results/**', 'playwright-report/**']
+	},
 	js.configs.recommended,
 	ts.configs.recommendedTypeChecked,
 	svelte.configs.recommended,
@@ -17,13 +20,23 @@ export default defineConfig(
 	svelte.configs.prettier,
 	{
 		languageOptions: {
-			parserOptions: { projectService: true },
+			parserOptions: {
+				projectService: { allowDefaultProject: ['scripts/*.mjs'] },
+				tsconfigRootDir: import.meta.dirname
+			},
 			globals: { ...globals.browser, ...globals.node }
 		},
 		rules: {
-			// typescript-eslint strongly recommend that you do not use the no-undef lint rule on TypeScript projects.
-			// see: https://typescript-eslint.io/troubleshooting/faqs/eslint/#i-get-errors-from-the-no-undef-rule-about-global-variables-not-being-defined-even-though-there-are-no-typescript-errors
-			"no-undef": 'off'
+			// TypeScript already checks undefined identifiers.
+			'no-undef': 'off',
+			// Tiffin is always served from the domain root (no `paths.base`), so plain hrefs are correct.
+			'svelte/no-navigation-without-resolve': 'off',
+			// User data (CSV cells, JWT claims, JSON leaves) is stringified on purpose.
+			'@typescript-eslint/no-base-to-string': 'off',
+			'@typescript-eslint/no-unused-vars': [
+				'error',
+				{ argsIgnorePattern: '^_', varsIgnorePattern: '^_' }
+			]
 		}
 	},
 	{
@@ -37,8 +50,20 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		// Build scripts are plain Node ESM without types.
+		files: ['scripts/**/*.mjs'],
+		...ts.configs.disableTypeChecked
+	},
+	{
+		// The service worker is type-checked against SvelteKit's WebWorker config.
+		files: ['src/service-worker/**/*.ts'],
+		languageOptions: {
+			parserOptions: {
+				projectService: false,
+				project: './src/service-worker/tsconfig.json',
+				tsconfigRootDir: import.meta.dirname
+			},
+			globals: { ...globals.serviceworker }
+		}
 	}
 );
