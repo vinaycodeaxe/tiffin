@@ -81,12 +81,10 @@ test('Magic Drop suggests tools and recipes for a dropped PDF', async ({ page })
 		() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type
 	);
 	if (navType === 'reload') {
-		test
-			.info()
-			.annotations.push({
-				type: 'note',
-				description: 'The browser reloaded the page; handoff not checked.'
-			});
+		test.info().annotations.push({
+			type: 'note',
+			description: 'The browser reloaded the page; handoff not checked.'
+		});
 		return;
 	}
 	await expect(page.getByText('report.pdf').first()).toBeVisible();
