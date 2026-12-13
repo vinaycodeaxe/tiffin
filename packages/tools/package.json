@@ -1,0 +1,51 @@
+{
+	"name": "@tiffin/tools",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"exports": {
+		".": "./src/index.ts",
+		"./runners": "./src/runners.ts",
+		"./recipes": "./src/recipes.ts",
+		"./lib/*": "./src/lib/*.ts",
+		"./*": "./src/*.ts"
+	},
+	"scripts": {
+		"check": "tsc --noEmit -p .",
+		"test:unit": "vitest"
+	},
+	"dependencies": {
+		"@cantoo/pdf-lib": "^2.11.1",
+		"@huggingface/transformers": "^4.3.2",
+		"@jsquash/avif": "^2.1.1",
+		"@jsquash/jpeg": "^1.6.0",
+		"@jsquash/oxipng": "^2.3.0",
+		"@jsquash/png": "^3.1.1",
+		"@jsquash/webp": "^1.5.0",
+		"@sqlite.org/sqlite-wasm": "3.55.0-build1",
+		"@tiffin/core": "workspace:*",
+		"@zxcvbn-ts/core": "^4.3.0",
+		"@zxcvbn-ts/language-common": "^4.2.0",
+		"@zxcvbn-ts/language-en": "^4.1.2",
+		"age-encryption": "^0.3.1",
+		"barcode-detector": "^3.2.6",
+		"diff": "^9.0.0",
+		"fflate": "^0.8.4",
+		"hash-wasm": "^4.13.0",
+		"libheif-js": "^1.23.7",
+		"onnxruntime-web": "^1.31.1",
+		"papaparse": "^5.7.1",
+		"pdfjs-dist": "^6.5.438",
+		"qrcode": "^1.5.4",
+		"tesseract.js": "^7.0.0",
+		"xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+		"yaml": "^2.9.1"
+	},
+	"devDependencies": {
+		"@types/papaparse": "^5.5.2",
+		"@types/qrcode": "^1.5.6",
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2"
+	}
+}

@@ -1,0 +1,28 @@
+import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { loadPdf, PDF_MIME, savePdf, stripPdfMetadata } from '../lib/pdf';
+import { bool, bytesOf, makeFile, str, u8Part } from '../lib/util';
+
+export const run: RunFn = async (files, params, ctx) => {
+	const f = files[0]!;
+	const password = str(params.password);
+	if (password.length < 4) {
+		throw new ToolError('Choose a password with at least 4 characters.', 'Longer passphrases are much stronger.');
+	}
+	const doc = await loadPdf(await bytesOf(f), f.name);
+	if (bool(params.strip)) stripPdfMetadata(doc);
+	doc.encrypt({
+		userPassword: password,
+		ownerPassword: str(params.owner) || password,
+		permissions: {
+			printing: bool(params.printing) ? 'highResolution' : false,
+			copying: bool(params.copying),
+			modifying: bool(params.modifying),
+			annotating: bool(params.modifying),
+			fillingForms: true,
+			contentAccessibility: true,
+			documentAssembly: bool(params.modifying)
+		}
+	});
+	ctx.log('Encrypted with AES-256');
+	return [makeFile(renameFile(f.name, { suffix: 'protected' }), PDF_MIME, u8Part(await savePdf(doc)))];
+};

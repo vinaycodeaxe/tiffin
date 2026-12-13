@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { ToolRegistry } from '../src/registry';
+import { runPipeline, type Executor, type ItemState } from '../src/pipeline';
+import type { TFile, ToolMeta } from '../src/types';
+
+const seo = { answer: 'x', steps: [] };
+const base: Pick<
+	ToolMeta,
+	'version' | 'summary' | 'category' | 'keywords' | 'icon' | 'kind' | 'env' | 'params' | 'seo'
+> = {
+	version: 1,
+	summary: '',
+	category: 'image',
+	keywords: [],
+	icon: 'x',
+	kind: 'transform',
+	env: 'worker',
+	params: [],
+	seo
+};
+
+const tools: ToolMeta[] = [
+	{ ...base, id: 'img.upper', title: 'Upper', accepts: ['text/plain'], produces: ['text/plain'], batch: 'map' },
+	{ ...base, id: 'img.split', title: 'Split', accepts: ['text/plain'], produces: ['text/plain'], batch: 'map' },
+	{ ...base, id: 'img.fail', title: 'Fail', accepts: ['text/plain'], produces: ['text/plain'], batch: 'map' },
+	{ ...base, id: 'zip', title: 'Join', accepts: ['*/*'], produces: ['text/plain'], batch: 'reduce' },
+	{
+		...base,
+		id: 'pdf.only',
+		title: 'PDF only',
+		accepts: ['application/pdf'],
+		produces: ['application/pdf'],
+		batch: 'reduce',
+		minFiles: 1
+	}
+];
+const registry = new ToolRegistry(tools);
+
+const txt = (name: string, text: string): TFile => ({
+	name,
+	type: 'text/plain',
+	blob: new Blob([text], { type: 'text/plain' })
+});
+const read = (f: TFile) => f.blob.text();
+
+function executor(log: string[] = []): Executor {
+	return {
+		async run(tool, files, _params, hooks) {
+			log.push(`${tool.id}:${files.map((f) => f.name).join('+')}`);
+			hooks.onProgress(0.5, 'half');
+			if (hooks.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+			switch (tool.id) {
+				case 'img.upper':
+					return Promise.all(files.map(async (f) => txt(f.name, (await read(f)).toUpperCase())));
+				case 'img.split': {
+					const t = await read(files[0]!);
+					return t.split(',').map((part, i) => txt(`${files[0]!.name}#${i}`, part));
+				}
+				case 'img.fail':
+					if ((await read(files[0]!)).includes('bad')) throw new Error('broken file');
+					return files;
+				case 'zip':
+					return [txt('joined.txt', (await Promise.all(files.map(read))).join('|'))];
+				default:
+					return files;
+			}
+		}
+	};
+}
+
+describe('runPipeline', () => {
+	it('runs map steps per item and reduce steps as barriers', async () => {
+		const calls: string[] = [];
+		const progress: number[] = [];
+		const result = await runPipeline(
+			[{ tool: 'img.upper' }, { tool: 'img.split' }, { tool: 'zip' }],
+			[txt('a', 'x,y'), txt('b', 'z')],
+			{
+				registry,
+				executor: executor(calls),
+				concurrency: 1,
+				events: { onProgress: (p) => progress.push(p) }
+			}
+		);
+		expect(calls).toEqual([
+			'img.upper:a',
+			'img.split:a',
+			'img.upper:b',
+			'img.split:b',
+			'zip:a#0+a#1+b#0'
+		]);
+		expect(result.files).toHaveLength(1);
+		expect(await read(result.files[0]!)).toBe('X|Y|Z');
+		expect(progress.at(-1)).toBe(1);
+	});
+
+	it('passes through files a step cannot accept', async () => {
+		const pdf: TFile = { name: 'doc.pdf', type: 'application/pdf', blob: new Blob(['%PDF']) };
+		const result = await runPipeline([{ tool: 'img.upper' }], [pdf, txt('a', 'hi')], {
+			registry,
+			executor: executor()
+		});
+		expect(result.files.map((f) => f.name)).toEqual(['doc.pdf', 'a']);
+		expect(await read(result.files[1]!)).toBe('HI');
+	});
+
+	it('skips a reduce step with no matching files', async () => {
+		const logs: string[] = [];
+		const result = await runPipeline([{ tool: 'pdf.only' }], [txt('a', 'x')], {
+			registry,
+			executor: executor(),
+			events: { onLog: (m) => logs.push(m) }
+		});
+		expect(result.files.map((f) => f.name)).toEqual(['a']);
+		expect(logs.some((l) => l.includes('skipped'))).toBe(true);
+	});
+
+	it('collects per-file errors and keeps going by default', async () => {
+		const items: ItemState[] = [];
+		const result = await runPipeline(
+			[{ tool: 'img.fail' }, { tool: 'img.upper' }],
+			[txt('good', 'ok'), txt('bad', 'bad'), txt('good2', 'fine')],
+			{ registry, executor: executor(), events: { onItem: (s) => items.push(s) } }
+		);
+		expect(result.files.map((f) => f.name)).toEqual(['good', 'good2']);
+		expect(result.errors).toEqual([{ step: 0, tool: 'img.fail', file: 'bad', message: 'broken file' }]);
+		expect(items.filter((s) => s.status === 'error').map((s) => s.name)).toEqual(['bad']);
+	});
+
+	it("stops the run when a step says onError: 'stop'", async () => {
+		await expect(
+			runPipeline([{ tool: 'img.fail', onError: 'stop' }], [txt('bad', 'bad'), txt('ok', 'ok')], {
+				registry,
+				executor: executor(),
+				concurrency: 1
+			})
+		).rejects.toThrow('broken file');
+	});
+
+	it('honours cancellation', async () => {
+		const controller = new AbortController();
+		controller.abort();
+		await expect(
+			runPipeline([{ tool: 'img.upper' }], [txt('a', 'x')], {
+				registry,
+				executor: executor(),
+				signal: controller.signal
+			})
+		).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('reports byte totals', async () => {
+		const result = await runPipeline([{ tool: 'zip' }], [txt('a', 'abc'), txt('b', 'de')], {
+			registry,
+			executor: executor()
+		});
+		expect(result.inputBytes).toBe(5);
+		expect(result.outputBytes).toBe(6);
+	});
+});

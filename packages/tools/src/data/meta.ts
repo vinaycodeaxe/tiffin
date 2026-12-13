@@ -1,0 +1,178 @@
+import { defineTool } from '../lib/util';
+
+const tabular = ['text/csv', 'text/tab-separated-values', 'application/json', 'application/yaml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+
+export const convert = defineTool({
+	id: 'data.convert',
+	version: 1,
+	title: 'Convert data',
+	summary: 'CSV ⇄ JSON ⇄ YAML ⇄ Excel, with nested JSON flattened for you.',
+	category: 'data',
+	keywords: ['csv to json', 'json to csv', 'excel to csv', 'xlsx', 'yaml to json', 'json to yaml', 'tsv', 'spreadsheet'],
+	icon: 'arrow-left-right',
+	kind: 'transform',
+	accepts: tabular,
+	produces: tabular,
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	params: [
+		{
+			id: 'to',
+			label: 'Convert to',
+			type: 'select',
+			default: 'json',
+			options: [
+				{ value: 'json', label: 'JSON' },
+				{ value: 'csv', label: 'CSV' },
+				{ value: 'tsv', label: 'TSV' },
+				{ value: 'yaml', label: 'YAML' },
+				{ value: 'xlsx', label: 'Excel (.xlsx)' }
+			]
+		},
+		{ id: 'types', label: 'Detect numbers & booleans', type: 'boolean', default: true, help: 'CSV "42" becomes 42 in JSON.' },
+		{ id: 'safeCsv', label: 'Guard against spreadsheet formulas', type: 'boolean', default: true, advanced: true, help: 'Prefixes cells starting with = + - @ so Excel never runs them.' },
+		{ id: 'allSheets', label: 'All Excel sheets', type: 'boolean', default: false, advanced: true }
+	],
+	seo: {
+		answer: 'Convert between CSV, JSON, YAML and Excel instantly in your browser — big files stream, nothing is uploaded.',
+		steps: ['Drop a CSV, JSON, YAML or XLSX file.', 'Pick the target format.', 'Press Run.']
+	}
+});
+
+export const csvClean = defineTool({
+	id: 'data.csv-clean',
+	version: 1,
+	title: 'Clean CSV',
+	summary: 'Trim spaces, drop empty and duplicate rows, tidy headers.',
+	category: 'data',
+	keywords: ['dedupe', 'duplicates', 'trim', 'empty rows', 'clean data', 'normalize headers'],
+	icon: 'sparkles',
+	kind: 'transform',
+	accepts: ['text/csv', 'text/tab-separated-values'],
+	produces: ['text/csv'],
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	params: [
+		{ id: 'trim', label: 'Trim spaces', type: 'boolean', default: true },
+		{ id: 'dropEmpty', label: 'Remove empty rows', type: 'boolean', default: true },
+		{ id: 'dedupe', label: 'Remove duplicate rows', type: 'boolean', default: true },
+		{
+			id: 'headers',
+			label: 'Header style',
+			type: 'select',
+			default: 'keep',
+			options: [
+				{ value: 'keep', label: 'Keep as is' },
+				{ value: 'snake', label: 'snake_case' },
+				{ value: 'camel', label: 'camelCase' }
+			]
+		},
+		{ id: 'drop', label: 'Remove columns', type: 'text', default: '', placeholder: 'e.g. notes, internal_id', advanced: true }
+	],
+	seo: {
+		answer: 'Clean messy CSV exports in one click: trim whitespace, remove blank and duplicate rows, and normalise column names.',
+		steps: ['Drop a CSV.', 'Choose the clean-up options.', 'Press Run.']
+	}
+});
+
+export const jsonFormat = defineTool({
+	id: 'data.json-format',
+	version: 1,
+	title: 'Format JSON',
+	summary: 'Pretty-print, minify or sort JSON — and find syntax errors.',
+	category: 'data',
+	keywords: ['beautify', 'pretty print', 'minify', 'validate', 'lint', 'sort keys'],
+	icon: 'braces',
+	kind: 'transform',
+	accepts: ['application/json'],
+	produces: ['application/json'],
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	params: [
+		{
+			id: 'style',
+			label: 'Style',
+			type: 'select',
+			default: 'pretty',
+			options: [
+				{ value: 'pretty', label: 'Pretty' },
+				{ value: 'minify', label: 'Minify' }
+			]
+		},
+		{ id: 'indent', label: 'Indent', type: 'select', default: '2', options: [{ value: '2', label: '2 spaces' }, { value: '4', label: '4 spaces' }, { value: 'tab', label: 'Tabs' }], showIf: { param: 'style', equals: 'pretty' } },
+		{ id: 'sortKeys', label: 'Sort keys', type: 'boolean', default: false }
+	],
+	seo: {
+		answer: 'Format, minify and validate JSON with exact error positions — even multi-megabyte files, privately.',
+		steps: ['Drop a .json file (or paste in JSON Studio).', 'Choose pretty or minified.', 'Press Run.']
+	}
+});
+
+export const jsonStudio = defineTool({
+	id: 'data.json-studio',
+	version: 1,
+	title: 'JSON Studio',
+	summary: 'Paste JSON to validate, explore as a tree, query and convert.',
+	category: 'data',
+	keywords: ['json viewer', 'json validator', 'json tree', 'json path', 'formatter', 'yaml'],
+	icon: 'file-json',
+	kind: 'studio',
+	accepts: ['application/json', 'application/yaml'],
+	produces: ['application/json'],
+	batch: 'none',
+	env: 'main',
+	ui: 'json-studio',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'A private JSON workbench: validate with precise errors, browse a collapsible tree, format, sort and convert to YAML or CSV.',
+		steps: ['Paste or drop JSON.', 'Explore the tree or fix highlighted errors.', 'Copy or download the result.']
+	}
+});
+
+export const csvStudio = defineTool({
+	id: 'data.csv-studio',
+	version: 1,
+	title: 'CSV Studio',
+	summary: 'Open big CSV and Excel files: sort, filter, profile, export.',
+	category: 'data',
+	keywords: ['csv viewer', 'excel viewer', 'open csv', 'large csv', 'spreadsheet', 'filter', 'column stats'],
+	icon: 'table',
+	kind: 'studio',
+	accepts: ['text/csv', 'text/tab-separated-values', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+	produces: ['text/csv'],
+	batch: 'none',
+	env: 'main',
+	ui: 'csv-studio',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'View CSV and Excel files with hundreds of thousands of rows: search, sort, see column stats and export — all locally.',
+		steps: ['Drop a CSV or XLSX file.', 'Search, sort and inspect columns.', 'Export the filtered rows.']
+	}
+});
+
+export const sql = defineTool({
+	id: 'data.sql',
+	version: 1,
+	title: 'SQL on files',
+	summary: 'Query CSV and JSON files with SQL (SQLite in your browser).',
+	category: 'data',
+	keywords: ['sql', 'query', 'sqlite', 'join csv', 'group by', 'analytics'],
+	icon: 'database',
+	kind: 'studio',
+	accepts: ['text/csv', 'text/tab-separated-values', 'application/json'],
+	produces: ['text/csv'],
+	batch: 'none',
+	env: 'main',
+	ui: 'sql',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Load CSV or JSON files as tables and run real SQL — joins, GROUP BY, window functions — with SQLite running on your device.',
+		steps: ['Drop one or more CSV/JSON files (each becomes a table).', 'Write a query.', 'Export results as CSV.']
+	}
+});

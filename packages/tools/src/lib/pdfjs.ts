@@ -1,0 +1,103 @@
+import { ToolError } from '@tiffin/core';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+
+type Pdfjs = typeof import('pdfjs-dist');
+
+let loading: Promise<Pdfjs> | null = null;
+
+/** pdf.js on the main thread with its own self-hosted worker (no CDN). */
+export function loadPdfjs(): Promise<Pdfjs> {
+	loading ??= (async () => {
+		const [lib, worker] = await Promise.all([
+			import('pdfjs-dist'),
+			import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+		]);
+		lib.GlobalWorkerOptions.workerSrc = worker.default;
+		return lib;
+	})();
+	return loading;
+}
+
+export async function openPdfjs(
+	data: Uint8Array,
+	name: string,
+	assetUrl: (p: string) => string,
+	password?: string
+): Promise<PDFDocumentProxy> {
+	const lib = await loadPdfjs();
+	const task = lib.getDocument({
+		// pdf.js transfers the buffer to its worker; pass a copy so callers can reuse theirs.
+		data: data.slice(),
+		password,
+		cMapUrl: assetUrl('/vendor/pdfjs/cmaps/'),
+		cMapPacked: true,
+		standardFontDataUrl: assetUrl('/vendor/pdfjs/standard_fonts/'),
+		wasmUrl: assetUrl('/vendor/pdfjs/wasm/'),
+		iccUrl: assetUrl('/vendor/pdfjs/iccs/'),
+		enableXfa: false,
+		disableAutoFetch: true,
+		disableStream: true,
+		useSystemFonts: false
+	});
+	try {
+		return await task.promise;
+	} catch (e) {
+		const err = e as { name?: string };
+		if (err?.name === 'PasswordException') {
+			throw new ToolError(
+				`“${name}” is password-protected.`,
+				password ? "That password didn't work — check it and try again." : 'Add its password in Options to open it.'
+			);
+		}
+		throw new ToolError(`Couldn't read “${name}” as a PDF.`, 'The file may be damaged.');
+	}
+}
+
+/** Largest scale that keeps the canvas under iOS-safe limits. */
+export function safeScale(width: number, height: number, wanted: number, maxPixels = 16_000_000, maxSide = 8192): number {
+	let s = wanted;
+	if (width * s * height * s > maxPixels) s = Math.sqrt(maxPixels / (width * height));
+	if (Math.max(width, height) * s > maxSide) s = maxSide / Math.max(width, height);
+	return s;
+}
+
+/** Render one page to a canvas at the given DPI (72 = 1:1). */
+export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi: number) {
+	const page = await doc.getPage(pageNumber);
+	const base = page.getViewport({ scale: 1 });
+	const scale = safeScale(base.width, base.height, dpi / 72);
+	const viewport = page.getViewport({ scale });
+	const canvas = document.createElement('canvas');
+	canvas.width = Math.ceil(viewport.width);
+	canvas.height = Math.ceil(viewport.height);
+	const ctx = canvas.getContext('2d', { alpha: false });
+	if (!ctx) throw new ToolError('Could not create a canvas to render the page.');
+	ctx.fillStyle = '#ffffff';
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	await page.render({ canvas, viewport }).promise;
+	return { page, viewport, canvas, ctx, base };
+}
+
+export function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+	return new Promise((resolve, reject) =>
+		canvas.toBlob((b) => (b ? resolve(b) : reject(new ToolError('Could not encode the image.'))), type, quality)
+	);
+}
+
+/** Release a document and its worker resources (pdf.js 6 moved destroy() to the loading task). */
+export async function closePdfjs(doc: PDFDocumentProxy): Promise<void> {
+	await doc.loadingTask.destroy();
+}
+
+/** PDF-space rectangle → canvas rectangle for a viewport (any rotation). */
+export function toViewportRect(
+	viewport: { convertToViewportPoint(x: number, y: number): number[] },
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number
+): { x: number; y: number; w: number; h: number } {
+	const [ax, ay] = viewport.convertToViewportPoint(x1, y1) as [number, number];
+	const [bx, by] = viewport.convertToViewportPoint(x2, y2) as [number, number];
+	return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
+}

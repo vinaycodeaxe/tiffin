@@ -1,0 +1,52 @@
+import { formatBytes, type RunFn, type TFile } from '@tiffin/core';
+import { bool, makeFile, str, throwIfAborted } from '../lib/util';
+
+const LABEL: Record<string, string> = { sha256: 'SHA-256', sha512: 'SHA-512', sha1: 'SHA-1', md5: 'MD5', blake3: 'BLAKE3' };
+
+async function hasher(algorithm: string) {
+	const h = await import('hash-wasm');
+	switch (algorithm) {
+		case 'sha512':
+			return h.createSHA512();
+		case 'sha1':
+			return h.createSHA1();
+		case 'md5':
+			return h.createMD5();
+		case 'blake3':
+			return h.createBLAKE3();
+		default:
+			return h.createSHA256();
+	}
+}
+
+/** Stream the file in chunks so multi-GB files never sit fully in memory. */
+export async function hashBlob(blob: Blob, algorithm: string, onProgress?: (f: number) => void, signal?: AbortSignal): Promise<string> {
+	const h = await hasher(algorithm);
+	h.init();
+	const reader = blob.stream().getReader();
+	let done = 0;
+	for (;;) {
+		if (signal) throwIfAborted(signal);
+		const { value, done: end } = await reader.read();
+		if (end) break;
+		h.update(value);
+		done += value.length;
+		onProgress?.(blob.size ? done / blob.size : 1);
+	}
+	return h.digest('hex');
+}
+
+export const run: RunFn = async (files, params, ctx) => {
+	const f = files[0]!;
+	const algorithm = str(params.algorithm, 'sha256');
+	const hex = await hashBlob(f.blob, algorithm, (p) => ctx.progress(p, `Hashing ${formatBytes(f.blob.size * p)}`), ctx.signal);
+	const expected = str(params.expected).trim().toLowerCase().replace(/\s+/g, '');
+	if (expected) {
+		ctx.log(expected === hex ? `✓ ${f.name}: ${LABEL[algorithm]} matches` : `✗ ${f.name}: ${LABEL[algorithm]} does NOT match the expected value`);
+	} else {
+		ctx.log(`${f.name}: ${LABEL[algorithm]} ${hex}`);
+	}
+	const out: TFile[] = bool(params.keep) ? [f] : [];
+	out.push(makeFile(`${f.name}.${algorithm}`, 'text/plain', `${hex}  ${f.name}\n`));
+	return out;
+};

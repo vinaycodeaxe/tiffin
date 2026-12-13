@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { ToolRegistry, resolveParams } from '../src/registry';
+import {
+	decodeRecipe,
+	describeParams,
+	encodeRecipe,
+	missingSecrets,
+	validateRecipe,
+	type Recipe
+} from '../src/recipe';
+import type { ToolMeta } from '../src/types';
+
+const seo = { answer: 'x', steps: [] };
+
+const tools: ToolMeta[] = [
+	{
+		id: 'pdf.merge',
+		version: 1,
+		title: 'Merge PDF',
+		summary: 'Combine PDFs',
+		category: 'pdf',
+		keywords: ['combine', 'join'],
+		icon: 'files',
+		kind: 'transform',
+		accepts: ['application/pdf'],
+		produces: ['application/pdf'],
+		batch: 'reduce',
+		params: [],
+		env: 'worker',
+		seo
+	},
+	{
+		id: 'pdf.protect',
+		version: 2,
+		title: 'Protect PDF',
+		summary: 'Add a password',
+		category: 'pdf',
+		keywords: ['password', 'encrypt'],
+		icon: 'lock',
+		kind: 'transform',
+		accepts: ['application/pdf'],
+		produces: ['application/pdf'],
+		batch: 'map',
+		params: [
+			{ id: 'password', label: 'Password', type: 'password', default: '', secret: true },
+			{ id: 'quality', label: 'Quality', type: 'range', default: 80, min: 10, max: 100 },
+			{
+				id: 'mode',
+				label: 'Mode',
+				type: 'select',
+				default: 'a',
+				options: [
+					{ value: 'a', label: 'A' },
+					{ value: 'b', label: 'Bee' }
+				]
+			}
+		],
+		env: 'worker',
+		seo
+	},
+	{
+		id: 'image.resize',
+		version: 1,
+		title: 'Resize image',
+		summary: 'Resize',
+		category: 'image',
+		keywords: ['scale'],
+		icon: 'scaling',
+		kind: 'transform',
+		accepts: ['image/*'],
+		produces: ['image/*'],
+		batch: 'map',
+		params: [],
+		env: 'worker',
+		seo
+	},
+	{
+		id: 'dev.regex',
+		version: 1,
+		title: 'Regex tester',
+		summary: 'Test regex',
+		category: 'dev',
+		keywords: [],
+		icon: 'regex',
+		kind: 'studio',
+		accepts: [],
+		produces: [],
+		batch: 'none',
+		params: [],
+		env: 'main',
+		seo
+	}
+];
+
+const registry = new ToolRegistry(tools);
+
+describe('registry', () => {
+	it('searches by title, keyword and fuzzy subsequence', () => {
+		expect(registry.search('merge')[0]?.id).toBe('pdf.merge');
+		expect(registry.search('password')[0]?.id).toBe('pdf.protect');
+		expect(registry.search('rsz')[0]?.id).toBe('image.resize');
+		expect(registry.search('nothing-like-this')).toEqual([]);
+	});
+
+	it('suggests tools for a MIME type and next steps', () => {
+		expect(registry.forMime('image/png').map((t) => t.id)).toEqual(['image.resize']);
+		expect(registry.nextSteps(registry.require('pdf.merge')).map((t) => t.id)).toEqual(['pdf.protect']);
+	});
+
+	it('resolves params with defaults, clamping and validation', () => {
+		const specs = registry.require('pdf.protect').params;
+		expect(resolveParams(specs, { quality: 500, mode: 'zzz', extra: 1 })).toEqual({
+			password: '',
+			quality: 100,
+			mode: 'a'
+		});
+		expect(resolveParams(specs, { quality: '42' })).toMatchObject({ quality: 42 });
+	});
+
+	it('rejects duplicate ids', () => {
+		expect(() => new ToolRegistry([tools[0]!, tools[0]!])).toThrow(/Duplicate/);
+	});
+});
+
+describe('recipes', () => {
+	const recipe: Recipe = {
+		schema: 'recipe/1',
+		name: 'Email-ready PDF',
+		emoji: '📧',
+		steps: [
+			{ tool: 'pdf.merge', v: 1, params: {} },
+			{ tool: 'pdf.protect', v: 2, params: { password: 'hunter2', quality: 60 }, onError: 'stop' }
+		]
+	};
+
+	it('round-trips through a share code without leaking secrets', async () => {
+		const code = await encodeRecipe(recipe, registry);
+		expect(code.startsWith('r1.')).toBe(true);
+		expect(code).not.toContain('hunter2');
+		expect(code.length).toBeLessThan(200);
+		const back = await decodeRecipe('#' + code);
+		expect(back.name).toBe('Email-ready PDF');
+		expect(back.emoji).toBe('📧');
+		expect(back.steps[1]).toEqual({ tool: 'pdf.protect', v: 2, params: { quality: 60 }, onError: 'stop' });
+		expect(missingSecrets(back, registry)).toEqual([
+			{ step: 1, param: 'password', label: 'Protect PDF: Password' }
+		]);
+	});
+
+	it('rejects damaged or foreign codes', async () => {
+		await expect(decodeRecipe('hello')).rejects.toThrow(/not a Tiffin recipe/);
+		await expect(decodeRecipe('r1.!!!!')).rejects.toThrow(/damaged/);
+	});
+
+	it('validates steps and types', () => {
+		expect(validateRecipe(recipe, registry)).toEqual([]);
+		const issues = validateRecipe(
+			{
+				schema: 'recipe/1',
+				name: 'x',
+				steps: [
+					{ tool: 'image.resize', v: 1, params: {} },
+					{ tool: 'pdf.protect', v: 9, params: {} },
+					{ tool: 'dev.regex', v: 1, params: {} },
+					{ tool: 'nope.nope', v: 1, params: {} }
+				]
+			},
+			registry
+		);
+		expect(issues.map((i) => [i.step, i.level])).toEqual([
+			[1, 'warning'],
+			[1, 'warning'],
+			[2, 'error'],
+			[3, 'error']
+		]);
+		expect(validateRecipe({ schema: 'recipe/1', name: 'x', steps: [] }, registry)[0]?.level).toBe(
+			'error'
+		);
+	});
+
+	it('describes non-default params', () => {
+		expect(describeParams('pdf.protect', { quality: 60, mode: 'b', password: 'x' }, registry)).toBe(
+			'Quality 60 · Bee'
+		);
+	});
+});

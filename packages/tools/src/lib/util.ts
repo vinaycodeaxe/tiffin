@@ -1,0 +1,40 @@
+import { CancelledError, type TFile, type ToolMeta } from '@tiffin/core';
+
+export function defineTool<T extends ToolMeta>(meta: T): T {
+	return meta;
+}
+
+export async function bytesOf(file: TFile | Blob): Promise<Uint8Array> {
+	const blob = 'blob' in file ? file.blob : file;
+	return new Uint8Array(await blob.arrayBuffer());
+}
+
+export function makeFile(name: string, type: string, data: BlobPart | BlobPart[] | Blob): TFile {
+	const blob = data instanceof Blob && data.type === type ? data : new Blob(Array.isArray(data) ? data : [data], { type });
+	return { name, type, blob };
+}
+
+/** `new Blob([u8])` with TS-friendly typing for possibly shared buffers. */
+export function u8Part(u8: Uint8Array): BlobPart {
+	return u8 as unknown as BlobPart;
+}
+
+export function throwIfAborted(signal: AbortSignal): void {
+	if (signal.aborted) throw new CancelledError();
+}
+
+export function str(v: unknown, fallback = ''): string {
+	return typeof v === 'string' ? v : v === undefined || v === null ? fallback : String(v);
+}
+
+export function num(v: unknown, fallback = 0): number {
+	const n = typeof v === 'number' ? v : Number(v);
+	return Number.isFinite(n) ? n : fallback;
+}
+
+export function bool(v: unknown): boolean {
+	return v === true || v === 'true';
+}
+
+/** Yield to the event loop so progress messages flush and cancellation can land. */
+export const tick = () => new Promise<void>((r) => setTimeout(r, 0));

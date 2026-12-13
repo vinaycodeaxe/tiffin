@@ -1,0 +1,160 @@
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+
+export type Params = Record<string, Json>;
+
+export type Category =
+	| 'pdf'
+	| 'image'
+	| 'ai'
+	| 'media'
+	| 'data'
+	| 'dev'
+	| 'security'
+	| 'archive'
+	| 'utility';
+
+/** A file flowing through tools. `type` is a MIME type; `blob` may be disk-backed (File/OPFS). */
+export interface TFile {
+	name: string;
+	type: string;
+	blob: Blob;
+}
+
+export type Capability = 'webgpu' | 'opfs' | 'webcodecs' | 'threads' | 'offscreen-canvas';
+
+interface ParamBase {
+	id: string;
+	label: string;
+	help?: string;
+	/** Hidden behind "More options" (progressive disclosure). */
+	advanced?: boolean;
+	/** Never written into shared recipe links. */
+	secret?: boolean;
+	/** Only show (and apply) when another param has one of these values. */
+	showIf?: { param: string; equals: Json | Json[] };
+}
+
+export interface ParamOption {
+	value: string;
+	label: string;
+}
+
+export type ParamSpec =
+	| (ParamBase & {
+			type: 'number';
+			default: number;
+			min?: number;
+			max?: number;
+			step?: number;
+			unit?: string;
+	  })
+	| (ParamBase & {
+			type: 'range';
+			default: number;
+			min: number;
+			max: number;
+			step?: number;
+			unit?: string;
+	  })
+	| (ParamBase & { type: 'select'; default: string; options: ParamOption[] })
+	| (ParamBase & { type: 'boolean'; default: boolean })
+	| (ParamBase & { type: 'text'; default: string; placeholder?: string; multiline?: boolean })
+	| (ParamBase & { type: 'password'; default: string; placeholder?: string })
+	| (ParamBase & { type: 'color'; default: string });
+
+export interface SeoContent {
+	/** One-sentence direct answer shown above the fold. */
+	answer: string;
+	steps: string[];
+	limits?: string[];
+	faq?: { q: string; a: string }[];
+}
+
+export interface ToolMeta {
+	/** Stable id, e.g. `pdf.merge`. */
+	id: string;
+	/** Bump when params/behaviour change; recipes store it. */
+	version: number;
+	title: string;
+	/** Short one-liner for tiles and search. */
+	summary: string;
+	category: Category;
+	keywords: string[];
+	/** Lucide icon name (kebab-case). */
+	icon: string;
+	/**
+	 * `transform` tools take files and produce files; they can be batched and used in recipes.
+	 * `studio` tools are interactive workbenches with a custom UI.
+	 */
+	kind: 'transform' | 'studio';
+	/** MIME patterns accepted (`image/*`, `application/pdf`, `*\/*`). Empty for studios with no file input. */
+	accepts: string[];
+	/** MIME patterns that may be produced. */
+	produces: string[];
+	/** `map`: once per file. `reduce`: all files → result (merge, zip). `none`: single run. */
+	batch: 'map' | 'reduce' | 'none';
+	minFiles?: number;
+	maxFiles?: number;
+	params: ParamSpec[];
+	/** Where `run` executes. `main` is for tools needing DOM APIs (e.g. <img> decoding). */
+	env: 'worker' | 'main';
+	needs?: Capability[];
+	/** Heavy tools (WASM/AI) run with concurrency 1 and are terminated on cancel. */
+	heavy?: boolean;
+	/** AI/WASM packs this tool requires (ids from the asset manifest). */
+	packs?: string[];
+	/** Rough multiplier of input bytes needed at peak (memory admission). Default 3. */
+	memoryFactor?: number;
+	/** Custom UI component key (studios and tools with bespoke editors). */
+	ui?: string;
+	/** Shown on the "Works offline" chip: true when no pack download is needed. */
+	offlineReady?: boolean;
+	seo: SeoContent;
+}
+
+export interface DeviceInfo {
+	platform: 'ios' | 'android' | 'desktop';
+	/** Working-set budget in bytes for concurrently running jobs. */
+	memoryBudget: number;
+	/** Worker pool size for light tools. */
+	poolSize: number;
+	webgpu: boolean;
+	threads: boolean;
+	opfs: boolean;
+}
+
+export interface RunContext {
+	signal: AbortSignal;
+	/** fraction in [0,1]. */
+	progress: (fraction: number, message?: string) => void;
+	/** Human-readable line for the on-device work feed. */
+	log: (message: string) => void;
+	device: DeviceInfo;
+	/** Absolute URL for a same-origin asset path such as `/vendor/ort/` or `/models/x.onnx`. */
+	assetUrl: (path: string) => string;
+}
+
+export type RunFn = (files: TFile[], params: Params, ctx: RunContext) => Promise<TFile[]>;
+
+export interface ToolModule {
+	run: RunFn;
+}
+
+export type RunnerLoader = () => Promise<ToolModule>;
+
+export class ToolError extends Error {
+	/** Message safe to show to users, with a suggested fix. */
+	readonly hint?: string;
+	constructor(message: string, hint?: string) {
+		super(message);
+		this.name = 'ToolError';
+		this.hint = hint;
+	}
+}
+
+export class CancelledError extends Error {
+	constructor() {
+		super('Cancelled');
+		this.name = 'AbortError';
+	}
+}

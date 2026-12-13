@@ -1,0 +1,222 @@
+import type { TFile } from './types';
+
+const EXT_TO_MIME: Record<string, string> = {
+	pdf: 'application/pdf',
+	png: 'image/png',
+	jpg: 'image/jpeg',
+	jpeg: 'image/jpeg',
+	jfif: 'image/jpeg',
+	webp: 'image/webp',
+	avif: 'image/avif',
+	gif: 'image/gif',
+	bmp: 'image/bmp',
+	svg: 'image/svg+xml',
+	heic: 'image/heic',
+	heif: 'image/heif',
+	tif: 'image/tiff',
+	tiff: 'image/tiff',
+	ico: 'image/x-icon',
+	mp3: 'audio/mpeg',
+	m4a: 'audio/mp4',
+	aac: 'audio/aac',
+	wav: 'audio/wav',
+	ogg: 'audio/ogg',
+	oga: 'audio/ogg',
+	opus: 'audio/ogg',
+	flac: 'audio/flac',
+	mp4: 'video/mp4',
+	m4v: 'video/mp4',
+	mov: 'video/quicktime',
+	webm: 'video/webm',
+	mkv: 'video/x-matroska',
+	json: 'application/json',
+	csv: 'text/csv',
+	tsv: 'text/tab-separated-values',
+	txt: 'text/plain',
+	md: 'text/markdown',
+	srt: 'application/x-subrip',
+	vtt: 'text/vtt',
+	yaml: 'application/yaml',
+	yml: 'application/yaml',
+	xml: 'application/xml',
+	html: 'text/html',
+	zip: 'application/zip',
+	age: 'application/x-age-encrypted',
+	xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	sha256: 'text/plain'
+};
+
+const MIME_TO_EXT: Record<string, string> = {
+	'application/pdf': 'pdf',
+	'image/png': 'png',
+	'image/jpeg': 'jpg',
+	'image/webp': 'webp',
+	'image/avif': 'avif',
+	'image/gif': 'gif',
+	'image/svg+xml': 'svg',
+	'image/heic': 'heic',
+	'image/heif': 'heif',
+	'audio/mpeg': 'mp3',
+	'audio/wav': 'wav',
+	'video/mp4': 'mp4',
+	'video/webm': 'webm',
+	'application/json': 'json',
+	'text/csv': 'csv',
+	'text/plain': 'txt',
+	'text/markdown': 'md',
+	'application/x-subrip': 'srt',
+	'text/vtt': 'vtt',
+	'application/yaml': 'yaml',
+	'application/zip': 'zip',
+	'application/x-age-encrypted': 'age',
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx'
+};
+
+export function extOf(name: string): string {
+	const dot = name.lastIndexOf('.');
+	return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+export function baseName(name: string): string {
+	const dot = name.lastIndexOf('.');
+	return dot > 0 ? name.slice(0, dot) : name;
+}
+
+export function mimeFromName(name: string): string {
+	return EXT_TO_MIME[extOf(name)] ?? 'application/octet-stream';
+}
+
+export function extFromMime(mime: string): string {
+	return MIME_TO_EXT[mime] ?? 'bin';
+}
+
+/** `image/*` matches `image/png`; `*\/*` matches anything. */
+export function matchMime(mime: string, pattern: string): boolean {
+	if (pattern === '*/*' || pattern === '*') return true;
+	if (pattern.endsWith('/*')) return mime.startsWith(pattern.slice(0, -1));
+	return mime === pattern;
+}
+
+export function accepts(patterns: string[], mime: string): boolean {
+	return patterns.some((p) => matchMime(mime, p));
+}
+
+/** Do two pattern sets overlap (e.g. a step's outputs vs the next step's inputs)? */
+export function overlaps(produced: string[], accepted: string[]): boolean {
+	return produced.some((p) =>
+		accepted.some((a) => matchMime(p, a) || matchMime(a, p) || p === '*/*' || a === '*/*')
+	);
+}
+
+/** Replace the extension (and optionally add a suffix): `scan.heic` → `scan-small.jpg`. */
+export function renameFile(name: string, opts: { ext?: string; suffix?: string } = {}): string {
+	const base = baseName(name) || 'file';
+	const ext = opts.ext ?? extOf(name);
+	return `${base}${opts.suffix ? `-${opts.suffix}` : ''}${ext ? `.${ext}` : ''}`;
+}
+
+/** Make names unique within a list: `a.pdf`, `a (2).pdf`. */
+export function uniqueNames(files: TFile[]): TFile[] {
+	const seen = new Map<string, number>();
+	return files.map((f) => {
+		const key = f.name.toLowerCase();
+		const n = seen.get(key) ?? 0;
+		seen.set(key, n + 1);
+		if (n === 0) return f;
+		const ext = extOf(f.name);
+		const name = `${baseName(f.name)} (${n + 1})${ext ? `.${ext}` : ''}`;
+		return { ...f, name };
+	});
+}
+
+function startsWith(bytes: Uint8Array, sig: number[], offset = 0): boolean {
+	if (bytes.length < offset + sig.length) return false;
+	return sig.every((b, i) => bytes[offset + i] === b);
+}
+
+function ascii(bytes: Uint8Array, start: number, end: number): string {
+	let s = '';
+	for (let i = start; i < Math.min(end, bytes.length); i++) s += String.fromCharCode(bytes[i]!);
+	return s;
+}
+
+/**
+ * Detect a file's real type from its first bytes (never trust extensions for security decisions).
+ * Returns a MIME type, falling back to the extension, then `application/octet-stream`.
+ */
+export function sniffMime(head: Uint8Array, name = ''): string {
+	const ext = extOf(name);
+	if (startsWith(head, [0x25, 0x50, 0x44, 0x46])) return 'application/pdf';
+	if (startsWith(head, [0x89, 0x50, 0x4e, 0x47])) return 'image/png';
+	if (startsWith(head, [0xff, 0xd8, 0xff])) return 'image/jpeg';
+	if (ascii(head, 0, 4) === 'GIF8') return 'image/gif';
+	if (ascii(head, 0, 4) === 'RIFF' && ascii(head, 8, 12) === 'WEBP') return 'image/webp';
+	if (ascii(head, 0, 4) === 'RIFF' && ascii(head, 8, 12) === 'WAVE') return 'audio/wav';
+	if (ascii(head, 4, 8) === 'ftyp') {
+		const brand = ascii(head, 8, 12);
+		if (['heic', 'heix', 'hevc', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'].includes(brand)) {
+			return ext === 'avif' ? 'image/avif' : 'image/heic';
+		}
+		if (brand === 'avif' || brand === 'avis') return 'image/avif';
+		if (brand === 'qt  ') return 'video/quicktime';
+		if (brand.startsWith('M4A') || brand === 'M4B ') return 'audio/mp4';
+		return 'video/mp4';
+	}
+	if (startsWith(head, [0x1a, 0x45, 0xdf, 0xa3])) return ext === 'mkv' ? 'video/x-matroska' : 'video/webm';
+	if (ascii(head, 0, 4) === 'OggS') return 'audio/ogg';
+	if (ascii(head, 0, 4) === 'fLaC') return 'audio/flac';
+	if (ascii(head, 0, 3) === 'ID3' || (head[0] === 0xff && ((head[1] ?? 0) & 0xe0) === 0xe0)) {
+		return 'audio/mpeg';
+	}
+	if (startsWith(head, [0x50, 0x4b, 0x03, 0x04]) || startsWith(head, [0x50, 0x4b, 0x05, 0x06])) {
+		if (ext === 'xlsx' || ext === 'docx') return EXT_TO_MIME[ext]!;
+		return 'application/zip';
+	}
+	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';
+	if (startsWith(head, [0x42, 0x4d])) return 'image/bmp';
+
+	// Text-ish formats: decide by content, then extension.
+	const text = ascii(head, 0, Math.min(head.length, 512)).replace(/^\uFEFF/, '').trimStart();
+	if (/^<svg[\s>]/i.test(text) || (/^<\?xml/i.test(text) && /<svg[\s>]/i.test(text))) {
+		return 'image/svg+xml';
+	}
+	if (ext && EXT_TO_MIME[ext]) return EXT_TO_MIME[ext]!;
+	if (/^[[{]/.test(text)) return 'application/json';
+	if (looksLikeText(head)) return 'text/plain';
+	return 'application/octet-stream';
+}
+
+function looksLikeText(head: Uint8Array): boolean {
+	if (head.length === 0) return true;
+	let control = 0;
+	for (const b of head) {
+		if (b === 0) return false;
+		if (b < 9 || (b > 13 && b < 32)) control++;
+	}
+	return control / head.length < 0.02;
+}
+
+export async function sniffBlob(blob: Blob, name = ''): Promise<string> {
+	const head = new Uint8Array(await blob.slice(0, 512).arrayBuffer());
+	return sniffMime(head, name);
+}
+
+export function kindOf(mime: string): 'pdf' | 'image' | 'audio' | 'video' | 'data' | 'text' | 'archive' | 'other' {
+	if (mime === 'application/pdf') return 'pdf';
+	if (mime.startsWith('image/')) return 'image';
+	if (mime.startsWith('audio/')) return 'audio';
+	if (mime.startsWith('video/')) return 'video';
+	if (
+		mime === 'text/csv' ||
+		mime === 'application/json' ||
+		mime === 'application/yaml' ||
+		mime === 'text/tab-separated-values' ||
+		mime.includes('spreadsheetml')
+	) {
+		return 'data';
+	}
+	if (mime.startsWith('text/')) return 'text';
+	if (mime === 'application/zip' || mime === 'application/x-age-encrypted') return 'archive';
+	return 'other';
+}

@@ -1,0 +1,34 @@
+import type { ToolMeta } from '@tiffin/core';
+import * as pdf from './pdf/meta';
+import * as image from './image/meta';
+import * as media from './media/meta';
+import * as data from './data/meta';
+import * as dev from './dev/meta';
+import * as security from './security/meta';
+import * as archive from './archive/meta';
+import * as utility from './utility/meta';
+
+/** Every tool's lightweight metadata (no heavy code). */
+export const tools: ToolMeta[] = [
+	...Object.values(pdf),
+	...Object.values(image),
+	...Object.values(media),
+	...Object.values(data),
+	...Object.values(dev),
+	...Object.values(security),
+	...Object.values(archive),
+	...Object.values(utility)
+];
+
+export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: string }[] = [
+	{ id: 'pdf', title: 'PDF', blurb: 'Merge, compress, sign, redact and OCR' },
+	{ id: 'image', title: 'Images', blurb: 'Compress, resize, convert and clean' },
+	{ id: 'ai', title: 'On-device AI', blurb: 'Cut-outs, face blur and transcription' },
+	{ id: 'data', title: 'Data', blurb: 'CSV, JSON, Excel and SQL' },
+	{ id: 'dev', title: 'Developer', blurb: 'Regex, diff, encoders and hashes' },
+	{ id: 'security', title: 'Security', blurb: 'Passwords, encryption and checksums' },
+	{ id: 'archive', title: 'Files', blurb: 'Zip and unzip' },
+	{ id: 'utility', title: 'Utilities', blurb: 'QR codes and more' }
+];
+
+export { recipes as starterRecipes } from './recipes';

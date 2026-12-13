@@ -1,0 +1,9 @@
+node_modules
+.DS_Store
+*.log
+coverage
+test-results
+playwright-report
+/apps/web/static/models/*
+!/apps/web/static/models/README.md
+/apps/web/static/vendor/

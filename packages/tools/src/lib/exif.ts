@@ -1,0 +1,289 @@
+/**
+ * Lossless metadata reading/stripping for JPEG, PNG and WebP.
+ * Pixels are never decoded; only metadata blocks are removed.
+ */
+
+export interface ExifSummary {
+	camera?: string;
+	lens?: string;
+	date?: string;
+	software?: string;
+	artist?: string;
+	copyright?: string;
+	serial?: string;
+	orientation?: number;
+	gps?: { lat: number; lon: number; altitude?: number };
+	xmp: boolean;
+	iptc: boolean;
+	comments: number;
+	textChunks: string[];
+	/** Total bytes of metadata found. */
+	bytes: number;
+}
+
+const TEXT = new TextDecoder('latin1');
+
+function emptySummary(): ExifSummary {
+	return { xmp: false, iptc: false, comments: 0, textChunks: [], bytes: 0 };
+}
+
+/** Parse a TIFF/EXIF block (starting at "II*\0" or "MM\0*"). */
+export function parseTiff(t: Uint8Array, into: ExifSummary): void {
+	if (t.length < 8) return;
+	const le = t[0] === 0x49;
+	const view = new DataView(t.buffer, t.byteOffset, t.byteLength);
+	const u16 = (o: number) => view.getUint16(o, le);
+	const u32 = (o: number) => view.getUint32(o, le);
+	const ascii = (o: number, n: number) => TEXT.decode(t.subarray(o, o + n)).replace(/\0+$/, '').trim();
+	const rational = (o: number) => {
+		const d = u32(o + 4);
+		return d ? u32(o) / d : 0;
+	};
+
+	type Entry = { tag: number; type: number; count: number; valueOffset: number };
+	const readIfd = (offset: number): Entry[] => {
+		if (offset <= 0 || offset + 2 > t.length) return [];
+		const n = u16(offset);
+		const out: Entry[] = [];
+		for (let i = 0; i < n && offset + 2 + i * 12 + 12 <= t.length; i++) {
+			const e = offset + 2 + i * 12;
+			const type = u16(e + 2);
+			const count = u32(e + 4);
+			const size = ([0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8][type] ?? 1) * count;
+			out.push({ tag: u16(e), type, count, valueOffset: size <= 4 ? e + 8 : u32(e + 8) });
+		}
+		return out;
+	};
+	const str = (e: Entry) => (e.valueOffset + e.count <= t.length ? ascii(e.valueOffset, e.count) : '');
+	const short = (e: Entry) => u16(e.valueOffset);
+
+	const ifd0 = readIfd(u32(4));
+	let make = '';
+	let model = '';
+	let exifOffset = 0;
+	let gpsOffset = 0;
+	for (const e of ifd0) {
+		if (e.tag === 0x010f) make = str(e);
+		else if (e.tag === 0x0110) model = str(e);
+		else if (e.tag === 0x0112) into.orientation = short(e);
+		else if (e.tag === 0x0131) into.software = str(e) || into.software;
+		else if (e.tag === 0x0132) into.date = into.date ?? str(e);
+		else if (e.tag === 0x013b) into.artist = str(e) || into.artist;
+		else if (e.tag === 0x8298) into.copyright = str(e) || into.copyright;
+		else if (e.tag === 0x8769) exifOffset = u32(e.valueOffset);
+		else if (e.tag === 0x8825) gpsOffset = u32(e.valueOffset);
+	}
+	const camera = [make, model.startsWith(make) ? model.slice(make.length).trim() : model].filter(Boolean).join(' ');
+	if (camera) into.camera = camera;
+	for (const e of readIfd(exifOffset)) {
+		if (e.tag === 0x9003) into.date = str(e) || into.date;
+		else if (e.tag === 0xa434) into.lens = str(e) || into.lens;
+		else if (e.tag === 0xa431) into.serial = str(e) || into.serial;
+	}
+	const gps = readIfd(gpsOffset);
+	if (gps.length) {
+		const get = (tag: number) => gps.find((g) => g.tag === tag);
+		const dms = (e?: Entry) => (e && e.count >= 3 ? rational(e.valueOffset) + rational(e.valueOffset + 8) / 60 + rational(e.valueOffset + 16) / 3600 : NaN);
+		const latRef = get(1) ? ascii(get(1)!.valueOffset, 1) : 'N';
+		const lonRef = get(3) ? ascii(get(3)!.valueOffset, 1) : 'E';
+		const lat = dms(get(2)) * (latRef === 'S' ? -1 : 1);
+		const lon = dms(get(4)) * (lonRef === 'W' ? -1 : 1);
+		if (Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0)) {
+			const alt = get(6);
+			into.gps = { lat, lon, ...(alt ? { altitude: rational(alt.valueOffset) } : {}) };
+		}
+	}
+}
+
+function isJpeg(b: Uint8Array) {
+	return b[0] === 0xff && b[1] === 0xd8;
+}
+function isPng(b: Uint8Array) {
+	return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+}
+function isWebp(b: Uint8Array) {
+	return TEXT.decode(b.subarray(0, 4)) === 'RIFF' && TEXT.decode(b.subarray(8, 12)) === 'WEBP';
+}
+
+interface JpegSegment {
+	marker: number;
+	start: number;
+	end: number;
+}
+
+function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
+	const segments: JpegSegment[] = [];
+	let o = 2;
+	while (o + 4 <= b.length) {
+		if (b[o] !== 0xff) throw new Error('Corrupt JPEG');
+		const marker = b[o + 1]!;
+		if (marker === 0xff) {
+			o++;
+			continue;
+		}
+		if (marker === 0xda) return { segments, scanStart: o };
+		if (marker === 0xd9) return { segments, scanStart: o };
+		const len = (b[o + 2]! << 8) | b[o + 3]!;
+		segments.push({ marker, start: o, end: o + 2 + len });
+		o += 2 + len;
+	}
+	return { segments, scanStart: b.length };
+}
+
+const startsWithAscii = (b: Uint8Array, at: number, s: string) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
+
+export function readMetadata(b: Uint8Array): ExifSummary {
+	const sum = emptySummary();
+	try {
+		if (isJpeg(b)) {
+			for (const s of jpegSegments(b).segments) {
+				const body = s.start + 4;
+				if (s.marker === 0xe1 && startsWithAscii(b, body, 'Exif\0\0')) {
+					parseTiff(b.subarray(body + 6, s.end), sum);
+					sum.bytes += s.end - s.start;
+				} else if (s.marker === 0xe1) {
+					sum.xmp = true;
+					sum.bytes += s.end - s.start;
+				} else if (s.marker === 0xed) {
+					sum.iptc = true;
+					sum.bytes += s.end - s.start;
+				} else if (s.marker === 0xfe) {
+					sum.comments++;
+					sum.bytes += s.end - s.start;
+				}
+			}
+		} else if (isPng(b)) {
+			let o = 8;
+			while (o + 12 <= b.length) {
+				const len = ((b[o]! << 24) | (b[o + 1]! << 16) | (b[o + 2]! << 8) | b[o + 3]!) >>> 0;
+				const type = TEXT.decode(b.subarray(o + 4, o + 8));
+				const data = b.subarray(o + 8, o + 8 + len);
+				if (type === 'eXIf') {
+					parseTiff(data, sum);
+					sum.bytes += len + 12;
+				} else if (type === 'tEXt' || type === 'zTXt' || type === 'iTXt') {
+					const key = TEXT.decode(data.subarray(0, Math.max(0, data.indexOf(0))));
+					if (key === 'XML:com.adobe.xmp') sum.xmp = true;
+					else sum.textChunks.push(key);
+					sum.bytes += len + 12;
+				} else if (type === 'tIME') sum.bytes += len + 12;
+				o += 12 + len;
+			}
+		} else if (isWebp(b)) {
+			let o = 12;
+			while (o + 8 <= b.length) {
+				const type = TEXT.decode(b.subarray(o, o + 4));
+				const len = (b[o + 4]! | (b[o + 5]! << 8) | (b[o + 6]! << 16) | (b[o + 7]! << 24)) >>> 0;
+				const data = b.subarray(o + 8, o + 8 + len);
+				if (type === 'EXIF') {
+					parseTiff(startsWithAscii(data, 0, 'Exif\0\0') ? data.subarray(6) : data, sum);
+					sum.bytes += len + 8;
+				} else if (type === 'XMP ') {
+					sum.xmp = true;
+					sum.bytes += len + 8;
+				}
+				o += 8 + len + (len & 1);
+			}
+		}
+	} catch {
+		// Damaged metadata: report what we found so far.
+	}
+	return sum;
+}
+
+/** Minimal EXIF APP1 segment containing only the Orientation tag (keeps photos upright). */
+function orientationSegment(orientation: number): Uint8Array {
+	const tiff = [
+		0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, // header, IFD0 at 8
+		0x01, 0x00, // 1 entry
+		0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, orientation & 0xff, 0x00, 0x00, 0x00, // Orientation SHORT
+		0x00, 0x00, 0x00, 0x00 // next IFD
+	];
+	const body = [0x45, 0x78, 0x69, 0x66, 0x00, 0x00, ...tiff];
+	const len = body.length + 2;
+	return new Uint8Array([0xff, 0xe1, (len >> 8) & 0xff, len & 0xff, ...body]);
+}
+
+function concat(parts: Uint8Array[]): Uint8Array {
+	const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+	let o = 0;
+	for (const p of parts) {
+		out.set(p, o);
+		o += p.length;
+	}
+	return out;
+}
+
+export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
+	const { segments, scanStart } = jpegSegments(b);
+	const info = readMetadata(b);
+	const parts: Uint8Array[] = [b.subarray(0, 2)];
+	let wroteOrientation = false;
+	for (const s of segments) {
+		const m = s.marker;
+		const keep =
+			m === 0xe0 || // JFIF
+			(m === 0xe2 && keepColor && startsWithAscii(b, s.start + 4, 'ICC_PROFILE')) ||
+			m === 0xee || // Adobe (colour transform for CMYK)
+			(m >= 0xc0 && m <= 0xcf) || // SOF/DHT/DAC
+			m === 0xdb || // DQT
+			m === 0xdd; // DRI
+		if (!wroteOrientation && info.orientation && info.orientation !== 1 && (m < 0xe0 || m > 0xef)) {
+			parts.push(orientationSegment(info.orientation));
+			wroteOrientation = true;
+		}
+		if (keep) parts.push(b.subarray(s.start, s.end));
+	}
+	if (!wroteOrientation && info.orientation && info.orientation !== 1) parts.push(orientationSegment(info.orientation));
+	parts.push(b.subarray(scanStart));
+	return concat(parts);
+}
+
+const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'sBIT', 'pHYs', 'bKGD', 'acTL', 'fcTL', 'fdAT', 'cICP']);
+
+export function stripPng(b: Uint8Array, keepColor = true): Uint8Array {
+	const parts: Uint8Array[] = [b.subarray(0, 8)];
+	let o = 8;
+	while (o + 12 <= b.length) {
+		const len = ((b[o]! << 24) | (b[o + 1]! << 16) | (b[o + 2]! << 8) | b[o + 3]!) >>> 0;
+		const type = TEXT.decode(b.subarray(o + 4, o + 8));
+		if (PNG_KEEP.has(type) || (keepColor && type === 'iCCP')) parts.push(b.subarray(o, o + 12 + len));
+		o += 12 + len;
+		if (type === 'IEND') break;
+	}
+	return concat(parts);
+}
+
+export function stripWebp(b: Uint8Array, keepColor = true): Uint8Array {
+	const chunks: Uint8Array[] = [];
+	let vp8x: Uint8Array | null = null;
+	let o = 12;
+	while (o + 8 <= b.length) {
+		const type = TEXT.decode(b.subarray(o, o + 4));
+		const len = (b[o + 4]! | (b[o + 5]! << 8) | (b[o + 6]! << 16) | (b[o + 7]! << 24)) >>> 0;
+		const total = 8 + len + (len & 1);
+		const chunk = b.slice(o, o + total);
+		if (type === 'VP8X') {
+			vp8x = chunk;
+			chunks.push(chunk);
+		} else if (type === 'EXIF' || type === 'XMP ' || (type === 'ICCP' && !keepColor)) {
+			// dropped
+		} else chunks.push(chunk);
+		o += total;
+	}
+	if (vp8x) {
+		// Clear EXIF (0x08) and XMP (0x04) flags, and ICC (0x20) if removed.
+		vp8x[8] = vp8x[8]! & ~(0x08 | 0x04 | (keepColor ? 0 : 0x20));
+	}
+	const body = concat(chunks);
+	const size = body.length + 4;
+	const header = new Uint8Array([0x52, 0x49, 0x46, 0x46, size & 0xff, (size >> 8) & 0xff, (size >> 16) & 0xff, (size >>> 24) & 0xff, 0x57, 0x45, 0x42, 0x50]);
+	return concat([header, body]);
+}
+
+export function stripMetadata(b: Uint8Array, keepColor = true): Uint8Array | null {
+	if (isJpeg(b)) return stripJpeg(b, keepColor);
+	if (isPng(b)) return stripPng(b, keepColor);
+	if (isWebp(b)) return stripWebp(b, keepColor);
+	return null;
+}

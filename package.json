@@ -1,0 +1,24 @@
+{
+	"name": "tiffin",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Tiffin — private, offline file tools that stack into recipes. Everything runs on your device.",
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"packageManager": "pnpm@12.29.0",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"dev": "pnpm --filter web dev",
+		"build": "pnpm --filter web build",
+		"preview": "pnpm --filter web preview",
+		"check": "pnpm -r --if-present check",
+		"lint": "pnpm -r --if-present lint",
+		"format": "pnpm -r --if-present format",
+		"test": "pnpm -r --if-present test:unit -- --run",
+		"test:e2e": "pnpm --filter web test:e2e",
+		"licenses": "node scripts/check-licenses.mjs",
+		"verify": "pnpm check && pnpm lint && pnpm test && pnpm licenses && pnpm build && pnpm --filter web budget"
+	}
+}

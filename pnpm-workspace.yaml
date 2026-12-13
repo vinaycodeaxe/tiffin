@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  onnxruntime-node: false
+  protobufjs: false
+  tesseract.js: false
+overrides:
+  onnxruntime-web: 1.31.1

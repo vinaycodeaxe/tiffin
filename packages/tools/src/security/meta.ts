@@ -1,0 +1,105 @@
+import { defineTool } from '../lib/util';
+
+export const password = defineTool({
+	id: 'security.password',
+	version: 1,
+	title: 'Password generator',
+	summary: 'Strong passwords and memorable passphrases, with a strength check.',
+	category: 'security',
+	keywords: ['random password', 'passphrase', 'diceware', 'strong password', 'strength', 'generator'],
+	icon: 'key-round',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'password',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Generate strong random passwords and easy-to-type passphrases using your device’s secure random generator — nothing is ever sent or stored.',
+		steps: ['Choose password or passphrase.', 'Adjust length and characters.', 'Copy — and paste it into your password manager.']
+	}
+});
+
+export const encrypt = defineTool({
+	id: 'security.encrypt',
+	version: 1,
+	title: 'Encrypt files',
+	summary: 'Lock any file with a passphrase (age format, interoperable).',
+	category: 'security',
+	keywords: ['encrypt', 'password protect file', 'age', 'secure', 'lock file', 'aes'],
+	icon: 'shield-check',
+	kind: 'transform',
+	accepts: ['*/*'],
+	produces: ['application/x-age-encrypted'],
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, help: 'Share it separately from the file. Use 4+ random words.' }],
+	seo: {
+		answer: 'Encrypt any file with a passphrase using the open age format — decrypt it here or with the age command-line tool.',
+		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press Run to get .age files.'],
+		faq: [{ q: 'Can I decrypt without Tiffin?', a: 'Yes. Files use the standard age format, so `age -d file.age` works too.' }]
+	}
+});
+
+export const decrypt = defineTool({
+	id: 'security.decrypt',
+	version: 1,
+	title: 'Decrypt files',
+	summary: 'Open .age files encrypted with a passphrase.',
+	category: 'security',
+	keywords: ['decrypt', 'age', 'unlock file', 'open encrypted'],
+	icon: 'shield-ellipsis',
+	kind: 'transform',
+	accepts: ['application/x-age-encrypted'],
+	produces: ['*/*'],
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true }],
+	seo: {
+		answer: 'Decrypt passphrase-protected .age files on your device.',
+		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press Run.']
+	}
+});
+
+export const checksum = defineTool({
+	id: 'security.checksum',
+	version: 1,
+	title: 'File checksum',
+	summary: 'SHA-256, SHA-512, SHA-1, MD5, BLAKE3 — verify downloads.',
+	category: 'security',
+	keywords: ['hash', 'sha256', 'md5', 'checksum', 'verify download', 'integrity', 'blake3'],
+	icon: 'fingerprint',
+	kind: 'transform',
+	accepts: ['*/*'],
+	produces: ['text/plain'],
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	params: [
+		{
+			id: 'algorithm',
+			label: 'Algorithm',
+			type: 'select',
+			default: 'sha256',
+			options: [
+				{ value: 'sha256', label: 'SHA-256' },
+				{ value: 'sha512', label: 'SHA-512' },
+				{ value: 'sha1', label: 'SHA-1' },
+				{ value: 'md5', label: 'MD5' },
+				{ value: 'blake3', label: 'BLAKE3' }
+			]
+		},
+		{ id: 'expected', label: 'Compare with', type: 'text', default: '', placeholder: 'Paste the published hash (optional)' },
+		{ id: 'keep', label: 'Keep the original file', type: 'boolean', default: true }
+	],
+	seo: {
+		answer: 'Compute file hashes of any size by streaming them on your device, and check them against a published checksum.',
+		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press Run.']
+	}
+});

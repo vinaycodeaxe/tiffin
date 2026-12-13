@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { accepts, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
+import { formatBytes, parsePageRanges } from '../src/format';
+import { detectDevice, detectPlatform } from '../src/device';
+
+const bytes = (...xs: (number | string)[]) =>
+	new Uint8Array(xs.flatMap((x) => (typeof x === 'string' ? [...x].map((c) => c.charCodeAt(0)) : [x])));
+
+describe('sniffMime', () => {
+	it('detects binary formats by magic bytes regardless of name', () => {
+		expect(sniffMime(bytes('%PDF-1.7'), 'evil.png')).toBe('application/pdf');
+		expect(sniffMime(bytes(0x89, 'PNG', 0x0d, 0x0a), 'x.jpg')).toBe('image/png');
+		expect(sniffMime(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe('image/jpeg');
+		expect(sniffMime(bytes('RIFF', 0, 0, 0, 0, 'WEBP'))).toBe('image/webp');
+		expect(sniffMime(bytes(0, 0, 0, 0x18, 'ftypheic'))).toBe('image/heic');
+		expect(sniffMime(bytes(0, 0, 0, 0x18, 'ftypavif'))).toBe('image/avif');
+		expect(sniffMime(bytes(0, 0, 0, 0x18, 'ftypisom'))).toBe('video/mp4');
+		expect(sniffMime(bytes('PK', 3, 4))).toBe('application/zip');
+		expect(sniffMime(bytes('PK', 3, 4), 'sheet.xlsx')).toContain('spreadsheetml');
+		expect(sniffMime(bytes('age-encryption.org/v1\n'))).toBe('application/x-age-encrypted');
+	});
+
+	it('handles text formats', () => {
+		expect(sniffMime(bytes('<svg xmlns="http://www.w3.org/2000/svg">'))).toBe('image/svg+xml');
+		expect(sniffMime(bytes('a,b\n1,2\n'), 'data.csv')).toBe('text/csv');
+		expect(sniffMime(bytes('{"a":1}'))).toBe('application/json');
+		expect(sniffMime(bytes('hello world'))).toBe('text/plain');
+		expect(sniffMime(bytes(0, 1, 2, 3, 0))).toBe('application/octet-stream');
+	});
+});
+
+describe('mime helpers', () => {
+	it('matches wildcards', () => {
+		expect(accepts(['image/*'], 'image/heic')).toBe(true);
+		expect(accepts(['application/pdf'], 'image/png')).toBe(false);
+		expect(accepts(['*/*'], 'x/y')).toBe(true);
+		expect(overlaps(['image/png'], ['image/*'])).toBe(true);
+		expect(overlaps(['application/pdf'], ['image/*'])).toBe(false);
+	});
+
+	it('renames and de-duplicates', () => {
+		expect(renameFile('scan.heic', { ext: 'jpg' })).toBe('scan.jpg');
+		expect(renameFile('a.pdf', { suffix: 'small' })).toBe('a-small.pdf');
+		const blob = new Blob(['x']);
+		const names = uniqueNames([
+			{ name: 'a.pdf', type: 'application/pdf', blob },
+			{ name: 'A.pdf', type: 'application/pdf', blob },
+			{ name: 'b.pdf', type: 'application/pdf', blob }
+		]).map((f) => f.name);
+		expect(names).toEqual(['a.pdf', 'A (2).pdf', 'b.pdf']);
+	});
+});
+
+describe('format', () => {
+	it('formats bytes', () => {
+		expect(formatBytes(0)).toBe('0 B');
+		expect(formatBytes(1536)).toBe('1.5 KB');
+		expect(formatBytes(18 * 1024 * 1024)).toBe('18 MB');
+		expect(formatBytes(-1)).toBe('—');
+	});
+
+	it('parses page ranges', () => {
+		expect(parsePageRanges('1-3, 5', 10)).toEqual([0, 1, 2, 4]);
+		expect(parsePageRanges('8-', 10)).toEqual([7, 8, 9]);
+		expect(parsePageRanges('3-1', 5)).toEqual([2, 1, 0]);
+		expect(parsePageRanges('odd', 5)).toEqual([0, 2, 4]);
+		expect(parsePageRanges('', 3)).toEqual([0, 1, 2]);
+		expect(parsePageRanges('2, 2, 99', 3)).toEqual([1]);
+		expect(() => parsePageRanges('abc', 3)).toThrow(/page range/);
+	});
+});
+
+describe('device', () => {
+	it('detects platforms including iPadOS', () => {
+		expect(detectPlatform({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0)' })).toBe('ios');
+		expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', maxTouchPoints: 5 })).toBe('ios');
+		expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Linux; Android 15)' })).toBe('android');
+		expect(detectPlatform({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', maxTouchPoints: 0 })).toBe('desktop');
+	});
+
+	it('keeps iPhone budgets well under the tab kill limit', () => {
+		const d = detectDevice({ userAgent: 'iPhone', hardwareConcurrency: 6 }, {});
+		expect(d.memoryBudget).toBeLessThanOrEqual(700 * 1024 * 1024);
+		expect(d.poolSize).toBe(2);
+		expect(d.threads).toBe(false);
+	});
+});

@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { findPii } from '../src/lib/pii';
+import { readMetadata, stripMetadata } from '../src/lib/exif';
+import { decodeYunet, nms, thresholdFor } from '../src/lib/faces';
+import { flatten, inferValue, jsonToRows, parseDelimited, rowsToDelimited, safeCell, tableToObjects } from '../src/lib/table';
+import { imageSizeFromHeader } from '../src/lib/imagesize';
+import { caseHeader } from '../src/data/csv-clean.run';
+import { toSrt, toVtt } from '../src/media/transcribe.run';
+import { safeEntryName } from '../src/archive/unzip.run';
+
+describe('findPii', () => {
+	const text = 'Mail ana@example.com or call +91 98765 43210. Card 4111 1111 1111 1111, PAN ABCDE1234F, Aadhaar 2345 6789 0123, SSN 123-45-6789. Date 2024-01-31. Ref 1234567812345678';
+	it('finds emails, phones and ID numbers', () => {
+		const kinds = findPii(text, { emails: true, phones: true, ids: true }).map((m) => `${m.kind}:${m.text}`);
+		expect(kinds).toContain('email:ana@example.com');
+		expect(kinds).toContain('phone:+91 98765 43210');
+		expect(kinds).toContain('card:4111 1111 1111 1111');
+		expect(kinds).toContain('pan:ABCDE1234F');
+		expect(kinds).toContain('aadhaar:2345 6789 0123');
+		expect(kinds).toContain('ssn:123-45-6789');
+		expect(kinds.some((k) => k.includes('2024-01-31'))).toBe(false);
+		// Fails the Luhn check, so it is not a card.
+		expect(kinds.some((k) => k === 'card:1234567812345678')).toBe(false);
+	});
+	it('respects switches and custom words', () => {
+		expect(findPii(text, { emails: true })).toHaveLength(1);
+		expect(findPii('Project Falcon and falcon', { words: ['falcon'] }).map((m) => m.text)).toEqual(['Falcon', 'falcon']);
+		expect(findPii(text, {})).toEqual([]);
+	});
+});
+
+// --- tiny synthetic images -------------------------------------------------
+const u8 = (...parts: (number[] | Uint8Array | string)[]) =>
+	new Uint8Array(parts.flatMap((p) => (typeof p === 'string' ? [...p].map((c) => c.charCodeAt(0)) : [...p])));
+
+function tiffWithGpsAndOrientation(): Uint8Array {
+	// IFD0: Make, Orientation=6, GPS pointer; GPS IFD: lat N 10°30'0", lon E 20°0'0".
+	const b = new Uint8Array(200);
+	const v = new DataView(b.buffer);
+	b.set(u8('II'), 0);
+	v.setUint16(2, 42, true);
+	v.setUint32(4, 8, true);
+	v.setUint16(8, 3, true);
+	const entry = (o: number, tag: number, type: number, count: number, value: number) => {
+		v.setUint16(o, tag, true);
+		v.setUint16(o + 2, type, true);
+		v.setUint32(o + 4, count, true);
+		v.setUint32(o + 8, value, true);
+	};
+	entry(10, 0x010f, 2, 4, 0); // Make "Acme" inline
+	b.set(u8('Acme'), 18);
+	entry(22, 0x0112, 3, 1, 6);
+	entry(34, 0x8825, 4, 1, 60);
+	v.setUint32(46, 0, true);
+	// GPS IFD at 60 with 4 entries
+	v.setUint16(60, 4, true);
+	entry(62, 1, 2, 2, 0);
+	b.set(u8('N'), 70);
+	entry(74, 2, 5, 3, 120);
+	entry(86, 3, 2, 2, 0);
+	b.set(u8('E'), 94);
+	entry(98, 4, 5, 3, 144);
+	v.setUint32(110, 0, true);
+	const rationals = (o: number, vals: number[]) => vals.forEach((n, i) => (v.setUint32(o + i * 8, n, true), v.setUint32(o + i * 8 + 4, 1, true)));
+	rationals(120, [10, 30, 0]);
+	rationals(144, [20, 0, 0]);
+	return b.subarray(0, 168);
+}
+
+function jpegWithExif(): Uint8Array {
+	const tiff = tiffWithGpsAndOrientation();
+	const app1Body = u8('Exif', [0, 0], tiff);
+	const len = app1Body.length + 2;
+	const sof = [0xff, 0xc0, 0, 11, 8, 0, 16, 0, 32, 1, 1, 0x11, 0];
+	return u8([0xff, 0xd8], [0xff, 0xe0, 0, 16], 'JFIF', [0, 1, 1, 0, 0, 1, 0, 1, 0, 0], [0xff, 0xe1, len >> 8, len & 0xff], app1Body, [0xff, 0xfe, 0, 6], 'hey!', sof, [0xff, 0xda, 0, 2, 1, 2, 3, 0xff, 0xd9]);
+}
+
+describe('photo metadata', () => {
+	it('reads EXIF camera, GPS and orientation', () => {
+		const info = readMetadata(jpegWithExif());
+		expect(info.camera).toBe('Acme');
+		expect(info.orientation).toBe(6);
+		expect(info.gps?.lat).toBeCloseTo(10.5);
+		expect(info.gps?.lon).toBeCloseTo(20);
+		expect(info.comments).toBe(1);
+	});
+
+	it('strips JPEG metadata but keeps orientation and image data', () => {
+		const src = jpegWithExif();
+		const clean = stripMetadata(src)!;
+		const info = readMetadata(clean);
+		expect(info.gps).toBeUndefined();
+		expect(info.camera).toBeUndefined();
+		expect(info.comments).toBe(0);
+		expect(info.orientation).toBe(6);
+		// Scan data copied byte-for-byte.
+		expect([...clean.subarray(-9)]).toEqual([...src.subarray(-9)]);
+		expect(imageSizeFromHeader(clean)).toEqual({ width: 32, height: 16 });
+	});
+
+	it('strips PNG text chunks', () => {
+		const chunk = (type: string, data: Uint8Array) => {
+			const len = [0, 0, 0, data.length];
+			return u8(len, type, data, [0, 0, 0, 0]);
+		};
+		const ihdr = new Uint8Array(13);
+		new DataView(ihdr.buffer).setUint32(0, 5);
+		new DataView(ihdr.buffer).setUint32(4, 7);
+		const png = u8([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], chunk('IHDR', ihdr), chunk('tEXt', u8('Author', [0], 'Ana')), chunk('IDAT', u8([1, 2, 3])), chunk('IEND', new Uint8Array()));
+		expect(readMetadata(png).textChunks).toEqual(['Author']);
+		const clean = stripMetadata(png)!;
+		expect(readMetadata(clean).textChunks).toEqual([]);
+		expect(imageSizeFromHeader(clean)).toEqual({ width: 5, height: 7 });
+	});
+
+	it('strips WebP EXIF chunks and fixes the header', () => {
+		const exif = tiffWithGpsAndOrientation();
+		const vp8x = u8('VP8X', [10, 0, 0, 0], [0x08, 0, 0, 0, 9, 0, 0, 4, 0, 0]);
+		const exifChunk = u8('EXIF', [exif.length, 0, 0, 0], exif);
+		const img = u8('VP8L', [4, 0, 0, 0], [1, 2, 3, 4]);
+		const body = u8('WEBP', vp8x, exifChunk, img);
+		const webp = u8('RIFF', [body.length & 255, (body.length >> 8) & 255, 0, 0], body);
+		expect(readMetadata(webp).gps).toBeDefined();
+		const clean = stripMetadata(webp)!;
+		expect(readMetadata(clean).gps).toBeUndefined();
+		expect(clean[20]! & 0x08).toBe(0);
+		expect(new DataView(clean.buffer).getUint32(4, true)).toBe(clean.length - 8);
+	});
+});
+
+describe('YuNet decoding', () => {
+	it('decodes a confident cell into a face box and suppresses overlaps', () => {
+		const n8 = 80 * 80;
+		const cls = new Float32Array(n8);
+		const obj = new Float32Array(n8);
+		const bbox = new Float32Array(n8 * 4);
+		const i = 10 * 80 + 20; // row 10, col 20
+		cls[i] = 0.9;
+		obj[i] = 0.9;
+		bbox.set([0.5, 0.5, Math.log(4), Math.log(5)], i * 4);
+		cls[i + 1] = 0.8;
+		obj[i + 1] = 0.8;
+		bbox.set([-0.5, 0.5, Math.log(4), Math.log(5)], (i + 1) * 4);
+		const empty = (n: number, k: number) => ({ data: new Float32Array(n * k) });
+		const boxes = decodeYunet(
+			{ cls_8: { data: cls }, obj_8: { data: obj }, bbox_8: { data: bbox }, cls_16: empty(1600, 1), obj_16: empty(1600, 1), bbox_16: empty(1600, 4), cls_32: empty(400, 1), obj_32: empty(400, 1), bbox_32: empty(400, 4) },
+			640,
+			640,
+			0.5
+		);
+		expect(boxes).toHaveLength(1);
+		expect(boxes[0]!.x).toBeCloseTo((20.5 - 2) * 8);
+		expect(boxes[0]!.w).toBeCloseTo(32);
+		expect(boxes[0]!.h).toBeCloseTo(40);
+		expect(nms([{ x: 0, y: 0, w: 10, h: 10, score: 0.5 }, { x: 50, y: 50, w: 10, h: 10, score: 0.9 }], 0.3)).toHaveLength(2);
+		expect(thresholdFor(95)).toBeLessThan(thresholdFor(20));
+	});
+});
+
+describe('tables', () => {
+	it('parses CSV, infers types and keeps leading-zero codes', () => {
+		const t = parseDelimited('id,zip,ok,name\n1,02134,true,"Ann, B"\n2,9,false,Bo\n');
+		expect(t.headers).toEqual(['id', 'zip', 'ok', 'name']);
+		expect(tableToObjects(t, true)).toEqual([
+			{ id: 1, zip: '02134', ok: true, name: 'Ann, B' },
+			{ id: 2, zip: 9, ok: false, name: 'Bo' }
+		]);
+		expect(inferValue('')).toBeNull();
+		expect(inferValue('12345678901234567890')).toBe('12345678901234567890');
+	});
+	it('flattens nested JSON and neutralises formulas', () => {
+		expect(flatten({ a: { b: 1, c: [1, 2] }, d: [{ e: 1 }] })).toEqual({ 'a.b': 1, 'a.c': '1; 2', 'd.0.e': 1 });
+		expect(jsonToRows({ items: [{ a: 1 }, { a: 2 }] })).toEqual([{ a: 1 }, { a: 2 }]);
+		expect(safeCell('=HYPERLINK("x")')).toBe(`'=HYPERLINK("x")`);
+		expect(safeCell('-42')).toBe('-42');
+		expect(rowsToDelimited([{ a: 1, b: '=1+1' }], ',', true)).toBe("a,b\n1,'=1+1\n");
+	});
+	it('normalises header case', () => {
+		expect(caseHeader('First Name', 'snake')).toBe('first_name');
+		expect(caseHeader('orderID total', 'camel')).toBe('orderIdTotal');
+	});
+});
+
+describe('subtitles', () => {
+	const segs = [{ start: 0, end: 2.5, text: ' Hello ' }, { start: 3661.25, end: 3662, text: 'Bye' }];
+	it('formats SRT and VTT', () => {
+		expect(toSrt(segs)).toBe('1\n00:00:00,000 --> 00:00:02,500\nHello\n\n2\n01:01:01,250 --> 01:01:02,000\nBye\n');
+		expect(toVtt(segs).startsWith('WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nHello\n')).toBe(true);
+	});
+});
+
+describe('archive safety', () => {
+	it('removes traversal from entry names', () => {
+		expect(safeEntryName('../../etc/passwd')).toBe('etc/passwd');
+		expect(safeEntryName('/abs\\win\\file.txt')).toBe('abs/win/file.txt');
+		expect(safeEntryName('ok/./a.txt')).toBe('ok/a.txt');
+	});
+});
