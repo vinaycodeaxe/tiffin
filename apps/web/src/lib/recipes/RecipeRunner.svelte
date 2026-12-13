@@ -38,6 +38,8 @@
 	const issues = $derived(validateRecipe(recipe, registry));
 	const errors = $derived(issues.filter((i) => i.level === 'error'));
 	const asks = $derived(missingSecrets(recipe, registry));
+	const required = $derived(asks.filter((a) => a.required));
+	const optional = $derived(asks.filter((a) => !a.required));
 	const ready = $derived(
 		!errors.length &&
 			files.length > 0 &&
@@ -210,19 +212,15 @@
 			<h2 id="steps-h" class="eyebrow">{recipe.steps.length} steps</h2>
 			<RecipeSteps {recipe} active={activeStep} />
 
-			{#if asks.length}
+			{#if required.length}
 				<div class="secrets">
 					<p class="muted small">
 						<Icon name="key-round" size={14} /> Passwords are never saved in recipes or links — enter
 						them for this run:
 					</p>
-					{#each asks as a (`${a.step}.${a.param}`)}
+					{#each required as a (`${a.step}.${a.param}`)}
 						<label class="field">
-							<span>
-								{a.label}{#if !a.required}<span class="muted">
-										(only if your files are protected)
-									</span>{/if}
-							</span>
+							<span>{a.label}</span>
 							<input
 								class="input"
 								type="password"
@@ -232,6 +230,23 @@
 						</label>
 					{/each}
 				</div>
+			{/if}
+			{#if optional.length}
+				<details class="secrets">
+					<summary><Icon name="key-round" size={14} /> Some files are password-protected?</summary>
+					<p class="muted small">Only needed to open protected inputs. Never saved.</p>
+					{#each optional as a (`${a.step}.${a.param}`)}
+						<label class="field">
+							<span>{a.label}</span>
+							<input
+								class="input"
+								type="password"
+								autocomplete="new-password"
+								bind:value={secrets[`${a.step}.${a.param}`]}
+							/>
+						</label>
+					{/each}
+				</details>
 			{/if}
 
 			<Button
@@ -318,6 +333,18 @@
 		gap: 8px;
 		color: var(--warning);
 		font-size: var(--fs-14);
+	}
+	.secrets summary {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+		cursor: pointer;
+		font-size: var(--fs-14);
+		color: var(--muted);
+	}
+	.secrets[open] summary {
+		margin-bottom: var(--s-2);
 	}
 	.secrets {
 		display: flex;
