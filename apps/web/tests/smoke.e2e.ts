@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
-import { connectOrigins } from '../site.config.js';
+import { connectOrigins, sourceUrl } from '../site.config.js';
 import { expect, makePdf, pdfFile, test } from './fixtures';
 import { baseURL, hostHeaders, server } from './hosting';
 
@@ -219,6 +219,22 @@ test('Magic Drop suggests tools and recipes for a dropped PDF', BASE, async ({ p
 	// Handoff is in-memory: it survives client-side navigation and the service worker taking over.
 	await expect(page.getByText('report.pdf').first()).toBeVisible();
 	expect(loads, 'the page reloaded and lost the hand-off').toBe(0);
+});
+
+test('calls itself open source only while the source is published', async ({ page }) => {
+	// SOURCE_URL is empty while the repository is private (README → Deploy).
+	const claims = sourceUrl ? 1 : 0;
+	await page.goto('./');
+	await expect(page.getByRole('list', { name: 'Guarantees' }).getByText('Open source')).toHaveCount(
+		claims
+	);
+	await expect(page.locator('footer').getByText(/open source/i)).toHaveCount(claims);
+	await page.goto('about');
+	await expect(page.getByText('Open source.', { exact: true })).toHaveCount(claims);
+	await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+		'content',
+		claims ? /free, open-source toolbox/ : /free toolbox/
+	);
 });
 
 test('privacy center shows nothing has been sent', async ({ page }) => {

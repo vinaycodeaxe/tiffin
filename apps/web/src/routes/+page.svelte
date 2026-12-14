@@ -9,7 +9,7 @@
 		TOOL_COUNT,
 		toolHref
 	} from '#lib/registry.js';
-	import { pageTitle, publicUrl } from '#lib/site.js';
+	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
@@ -64,7 +64,8 @@
 			<li><Icon name="wifi-off" size={16} /> Works in airplane mode</li>
 			<li><Icon name="cpu" size={16} /> AI runs on your device</li>
 			<li><Icon name="zap" size={16} /> No limits, no sign-up</li>
-			<li><Icon name="git-branch" size={16} /> Open source</li>
+			<!-- Only while the source is published (SOURCE_URL). -->
+			{#if SITE.source}<li><Icon name="git-branch" size={16} /> Open source</li>{/if}
 		</ul>
 	</div>
 </section>

@@ -4,6 +4,9 @@
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 
+	// "Open source" only while the source is published (SOURCE_URL).
+	const description = `Tiffin is a free${SITE.source ? ', open-source' : ''} toolbox that runs entirely in your browser. Credits and licences for the open-source engines it's built on.`;
+
 	const CREDITS = [
 		{ name: 'pdf.js', by: 'Mozilla', license: 'Apache-2.0', use: 'Rendering and reading PDFs' },
 		{
@@ -113,10 +116,7 @@
 
 <svelte:head>
 	<title>{pageTitle('About & licences')}</title>
-	<meta
-		name="description"
-		content="Tiffin is a free, open-source toolbox that runs entirely in your browser. Credits and licences for the open-source engines it's built on."
-	/>
+	<meta name="description" content={description} />
 	<link rel="canonical" href={publicUrl('/about')} />
 </svelte:head>
 
@@ -145,13 +145,16 @@
 				<strong>Respectful design.</strong> No streaks, nagging or dark patterns. Calm mode switches off
 				every engagement feature.
 			</li>
-			<li>
-				<strong>Open source.</strong> Licensed under the
-				<a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noopener noreferrer">
-					GNU AGPL-3.0
-				</a>.{#if SITE.source}
-					<a href={SITE.source} rel="noopener noreferrer">Read the code</a>.{/if}
-			</li>
+			<!-- Only while the source is published (SOURCE_URL). -->
+			{#if SITE.source}
+				<li>
+					<strong>Open source.</strong> Licensed under the
+					<a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noopener noreferrer">
+						GNU AGPL-3.0
+					</a>.
+					<a href={SITE.source} rel="noopener noreferrer">Read the code</a>.
+				</li>
+			{/if}
 		</ul>
 	</section>
 

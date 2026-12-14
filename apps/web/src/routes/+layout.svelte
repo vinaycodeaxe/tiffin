@@ -167,7 +167,8 @@
 		</nav>
 	</div>
 	<p class="container legal muted">
-		Free and open source (AGPL-3.0). No accounts, no ads, no tracking, no uploads.
+		{SITE.source ? 'Free and open source (AGPL-3.0).' : 'Free to use.'} No accounts, no ads, no tracking,
+		no uploads.
 	</p>
 </footer>
 
