@@ -1,6 +1,8 @@
 /// <reference lib="webworker" />
-// Kokoro-82M text to speech in its own worker: eSpeak NG (phonemizer.js) turns text into phonemes, the ONNX
-// model turns phonemes into 24 kHz audio, one sentence at a time. Every file loads from Tiffin's own hosts.
+// Kokoro-82M text to speech in its own worker: the ONNX model turns phonemes into 24 kHz audio, one sentence
+// at a time. Phonemes come from eSpeak NG, which runs as a separate program in its own worker
+// (/vendor/phonemizer/worker.js): this worker asks it over a MessagePort, with plain data only.
+// Every file loads from Tiffin's own hosts.
 import type { DeviceInfo, RunContext } from '@tiffin/core';
 import { getOrt, getSession } from '../lib/ort';
 import { loadPackFile } from '../lib/packs';
@@ -32,6 +34,8 @@ export type SpeakRequest = {
 	packs?: string;
 };
 export type CancelRequest = { type: 'cancel'; id: number };
+/** The port to the eSpeak NG worker (sent once, before any request). */
+export type EspeakConnect = { type: 'espeak'; port: MessagePort };
 
 export type SpeakEvent =
 	| { type: 'progress'; id: number; fraction: number; message: string }
@@ -45,7 +49,30 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 const post = (m: SpeakEvent, transfer: Transferable[] = []) => scope.postMessage(m, transfer);
 const cancelled = new Set<number>();
 
-let espeak: Promise<EspeakPhonemize> | null = null;
+let espeakPort: MessagePort | null = null;
+let espeakNext = 1;
+const espeakPending = new Map<number, { resolve: (p: string[]) => void; reject: (e: Error) => void }>();
+
+/** Phonemes from the eSpeak NG worker: text and a language in, IPA lines out. */
+const espeak: EspeakPhonemize = (text, language) =>
+	new Promise((resolve, reject) => {
+		if (!espeakPort) return reject(new Error('The pronunciation engine isn’t connected.'));
+		const id = espeakNext++;
+		espeakPending.set(id, { resolve, reject });
+		espeakPort.postMessage({ id, text, language });
+	});
+
+function connectEspeak(port: MessagePort) {
+	espeakPort = port;
+	port.onmessage = ({ data }: MessageEvent<{ id: number; phonemes?: string[]; error?: string }>) => {
+		const pending = espeakPending.get(data.id);
+		if (!pending) return;
+		espeakPending.delete(data.id);
+		if (Array.isArray(data.phonemes)) pending.resolve(data.phonemes);
+		else pending.reject(new Error(data.error || 'The pronunciation engine failed.'));
+	};
+}
+
 let vocab: Promise<Record<string, number>> | null = null;
 const voices = new Map<string, Promise<Float32Array>>();
 
@@ -64,14 +91,6 @@ function context(msg: SpeakRequest): RunContext {
 		assetUrl: (p) => new URL(p.replace(/^\/+/, ''), msg.assets).href,
 		packsUrl: msg.packs
 	};
-}
-
-function loadEspeak(ctx: RunContext): Promise<EspeakPhonemize> {
-	espeak ??= import(/* @vite-ignore */ ctx.assetUrl('/vendor/phonemizer/phonemizer.js')).then(
-		(m: { phonemize: EspeakPhonemize }) => m.phonemize
-	);
-	espeak.catch(() => (espeak = null));
-	return espeak;
 }
 
 function loadVocab(ctx: RunContext): Promise<Record<string, number>> {
@@ -102,10 +121,9 @@ async function speak(msg: SpeakRequest) {
 	const { id } = msg;
 	const voice = VOICES.find((v) => v.id === msg.voice) ?? VOICES[0]!;
 	const ctx = context(msg);
-	const [ort, session, phonemizer, table, voiceData] = await Promise.all([
+	const [ort, session, table, voiceData] = await Promise.all([
 		getOrt(ctx),
 		getSession(ctx, MODEL_PATH, 'voice', [0, 0.9]),
-		loadEspeak(ctx),
 		loadVocab(ctx),
 		loadVoice(ctx, voice.id)
 	]);
@@ -115,7 +133,7 @@ async function speak(msg: SpeakRequest) {
 	for (let i = 0; i < sentences.length; i++) {
 		if (cancelled.has(id)) return post({ type: 'cancelled', id });
 		post({ type: 'progress', id, fraction: i / sentences.length, message: `Speaking sentence ${i + 1} of ${sentences.length}` });
-		const phonemes = await phonemize(sentences[i]!, voice.lang, phonemizer);
+		const phonemes = await phonemize(sentences[i]!, voice.lang, espeak);
 		const parts: Float32Array[] = [];
 		for (const piece of splitTokens(phonemes, table)) {
 			const ids = tokenize(piece, table);
@@ -138,8 +156,12 @@ async function speak(msg: SpeakRequest) {
 	post({ type: 'done', id });
 }
 
-scope.onmessage = async (e: MessageEvent<SpeakRequest | CancelRequest>) => {
+scope.onmessage = async (e: MessageEvent<SpeakRequest | CancelRequest | EspeakConnect>) => {
 	const msg = e.data;
+	if (msg.type === 'espeak') {
+		connectEspeak(msg.port);
+		return;
+	}
 	if (msg.type === 'cancel') {
 		cancelled.add(msg.id);
 		return;

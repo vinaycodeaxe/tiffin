@@ -1,5 +1,5 @@
 import { ToolError, type DeviceInfo } from '@tiffin/core';
-import type { CancelRequest, SpeakEvent, SpeakRequest } from './tts.worker';
+import type { CancelRequest, EspeakConnect, SpeakEvent, SpeakRequest } from './tts.worker';
 
 export interface SpeakOptions {
 	text: string;
@@ -18,30 +18,45 @@ export interface SpeakOptions {
 }
 
 /**
- * Kokoro text to speech in a worker that stays alive between requests (the voice model loads once).
+ * Kokoro text to speech in a worker that stays alive between requests (the voice model loads once), with
+ * eSpeak NG in a second worker of its own (vendor/phonemizer/worker.js): the two talk over a MessagePort,
+ * so eSpeak NG (GPL) runs as a separate program that only ever exchanges plain data with Tiffin.
  * Resolves with every sentence's audio in order; rejects with an AbortError when cancelled.
  */
 export class Speaker {
 	#worker: Worker | null = null;
+	#espeak: Worker | null = null;
 	#next = 1;
 	#pending = new Map<number, (e: SpeakEvent) => void>();
 
-	#ensure(): Worker {
+	#fail(message: string) {
+		for (const [id, handle] of this.#pending) handle({ type: 'error', id, message });
+		this.dispose();
+	}
+
+	#ensure(assets: string): Worker {
 		if (this.#worker) return this.#worker;
 		const worker = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module', name: 'tts' });
+		const espeak = new Worker(new URL('vendor/phonemizer/worker.js', assets), { type: 'module', name: 'espeak-ng' });
+		const channel = new MessageChannel();
+		espeak.postMessage({ type: 'connect' }, [channel.port1]);
+		worker.postMessage({ type: 'espeak', port: channel.port2 } satisfies EspeakConnect, [channel.port2]);
 		worker.onmessage = (e: MessageEvent<SpeakEvent>) => this.#pending.get(e.data.id)?.(e.data);
 		worker.onerror = (e) => {
 			e.preventDefault();
-			const error: SpeakEvent = { type: 'error', id: 0, message: e.message || 'The speech engine stopped unexpectedly.' };
-			for (const [id, handle] of this.#pending) handle({ ...error, id });
-			this.dispose();
+			this.#fail(e.message || 'The speech engine stopped unexpectedly.');
+		};
+		espeak.onerror = (e) => {
+			e.preventDefault();
+			this.#fail(e.message || 'The pronunciation engine couldn’t start.');
 		};
 		this.#worker = worker;
+		this.#espeak = espeak;
 		return worker;
 	}
 
 	speak(opts: SpeakOptions): Promise<Float32Array[]> {
-		const worker = this.#ensure();
+		const worker = this.#ensure(opts.assets);
 		const id = this.#next++;
 		const chunks: Float32Array[] = [];
 		return new Promise<Float32Array[]>((resolve, reject) => {
@@ -86,7 +101,9 @@ export class Speaker {
 
 	dispose() {
 		this.#worker?.terminate();
+		this.#espeak?.terminate();
 		this.#worker = null;
+		this.#espeak = null;
 		this.#pending.clear();
 	}
 }

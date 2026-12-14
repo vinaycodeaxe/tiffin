@@ -47,7 +47,11 @@ const BUNDLED = [
 		name: 'eSpeak NG',
 		license: 'GPL-3.0-or-later',
 		homepage: 'https://github.com/espeak-ng/espeak-ng',
-		note: 'compiled to WebAssembly with its English data; source at the homepage'
+		// As shipped: inside phonemizer.js 1.2.1 (src/espeakng.worker.js at this commit), unmodified.
+		source: 'https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278',
+		note:
+			'compiled to JavaScript with its English data; runs as a separate program in its own worker ' +
+			'(vendor/phonemizer/worker.js), with its licence and sources in vendor/phonemizer/NOTICE.txt'
 	},
 	{
 		in: '@mediabunny/mp3-encoder',
@@ -101,7 +105,10 @@ if (process.argv.includes('--notices')) {
 		'',
 		'Code shipped inside the packages above under its own licence:',
 		'',
-		...BUNDLED.map((b) => `- **${b.name}** in \`${b.in}\`: ${b.license}, <${b.homepage}> (${b.note}).`),
+		...BUNDLED.map(
+			(b) =>
+				`- **${b.name}** in \`${b.in}\`: ${b.license}, <${b.homepage}>${b.source ? `, as shipped: <${b.source}>` : ''} (${b.note}).`
+		),
 		''
 	].join('\n');
 	writeFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), md);

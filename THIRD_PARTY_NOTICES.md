@@ -161,5 +161,5 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 
 Code shipped inside the packages above under its own licence:
 
-- **eSpeak NG** in `phonemizer`: GPL-3.0-or-later, <https://github.com/espeak-ng/espeak-ng> (compiled to WebAssembly with its English data; source at the homepage).
+- **eSpeak NG** in `phonemizer`: GPL-3.0-or-later, <https://github.com/espeak-ng/espeak-ng>, as shipped: <https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278> (compiled to JavaScript with its English data; runs as a separate program in its own worker (vendor/phonemizer/worker.js), with its licence and sources in vendor/phonemizer/NOTICE.txt).
 - **LAME** in `@mediabunny/mp3-encoder`: LGPL-2.0-or-later, <https://lame.sourceforge.io> (compiled to WebAssembly for MP3 encoding; licence in the package’s licenses/lame folder).
