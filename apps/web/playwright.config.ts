@@ -10,6 +10,10 @@ const command = {
 	preview: `pnpm exec vite preview --port ${port} --strictPort`
 }[server];
 
+// Accessibility checks (axe) barely depend on the browser engine, so desktop WebKit skips them to save CI
+// minutes: they run in Chromium, and in WebKit on phone-sized screens (E2E_MOBILE, the weekly run).
+const A11Y = /has no detectable accessibility violations/;
+
 export default defineConfig({
 	testDir: 'tests',
 	testMatch: '**/*.e2e.ts',
@@ -43,7 +47,7 @@ export default defineConfig({
 			},
 	projects: [
 		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'webkit', use: { ...devices['Desktop Safari'] } },
+		{ name: 'webkit', use: { ...devices['Desktop Safari'] }, grepInvert: A11Y },
 		...(process.env.E2E_MOBILE
 			? [
 					{ name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },

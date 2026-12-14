@@ -38,7 +38,8 @@ test.describe('pages', () => {
 
 	for (let group = 0; group < TOOL_GROUPS; group++) {
 		test(`tool pages load their workspace or studio (${group + 1}/${TOOL_GROUPS})`, async ({
-			page
+			page,
+			browserName
 		}) => {
 			test.setTimeout(150_000);
 			expect(TOOLS.length).toBeGreaterThan(30);
@@ -48,7 +49,7 @@ test.describe('pages', () => {
 				await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 				await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
 				// Let lazy chunks finish: leaving mid-download makes WebKit report the aborted import.
-				await page.waitForLoadState('networkidle');
+				if (browserName === 'webkit') await page.waitForLoadState('networkidle');
 			}
 		});
 	}

@@ -101,7 +101,7 @@ What pushes skip runs weekly in [`.github/workflows/weekly.yml`](.github/workflo
 
 A test that fails gets one retry in CI: if it then passes, it's listed as flaky in the job summary and doesn't block the deploy; if it fails again, the job fails.
 
-**Actions minutes.** While the repository is private, Actions minutes are limited (2,000 a month on the Free plan), and GitHub bills each job rounded up to whole minutes. Hence a single job per push (≈ 11 billed minutes with the deploy, down from 20–27 for the four jobs it replaced), the slower runs weekly, and no run for Markdown-only pushes.
+**Actions minutes.** While the repository is private, Actions minutes are limited (2,000 a month on the Free plan), and GitHub bills each job rounded up to whole minutes. Hence a single job per push, the slower runs weekly, accessibility checks in desktop Chromium only (phone-sized WebKit runs them weekly), and no run for Markdown-only pushes. A push to `main` costs about 15–20 billed minutes with the deploy, two-thirds of it the end-to-end suite (December 2026; the four jobs this replaced cost 20–27 with half today's suite).
 
 `pnpm build` writes `build/staticwebapp.config.json` ([`scripts/write-swa-config.mjs`](apps/web/scripts/write-swa-config.mjs)) from `security.config.js`:
 
