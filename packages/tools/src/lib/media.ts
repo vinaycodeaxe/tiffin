@@ -295,7 +295,8 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 		let video: ConversionVideoOptions = { discard: true };
 		if (wantsVideo && videoTrack) {
 			const v = o.video ?? {};
-			video = { allowTransformationMetadata: true };
+			// Frames a process callback draws are upright, so rotation is baked in rather than kept as metadata.
+			video = { allowTransformationMetadata: !v.process };
 			const supported = format.getSupportedVideoCodecs();
 			const resize = v.shortSide ? scaleToShortSide(videoTrack.displayWidth, videoTrack.displayHeight, v.shortSide) : null;
 			if (resize && (resize.width !== videoTrack.displayWidth || resize.height !== videoTrack.displayHeight)) {

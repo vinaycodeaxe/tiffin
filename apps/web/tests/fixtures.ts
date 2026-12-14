@@ -34,6 +34,17 @@ const LINUX_CODECS = `(() => {
 `;
 
 /**
+ * Run `code` at the top of every worker the app starts (their entry scripts get it prepended). Needs service
+ * workers blocked (`serviceWorkers: 'block'`): a service worker would serve those scripts past the stub.
+ */
+export async function stubWorkers(page: Page, code: string): Promise<void> {
+	await page.route(/\/_app\/immutable\/workers\/[^/]+\.js$/, async (route) => {
+		const res = await route.fetch();
+		await route.fulfill({ response: res, body: code + (await res.text()) });
+	});
+}
+
+/**
  * Every test fails if the page logs an error, violates the CSP / Trusted Types,
  * or requests anything from another origin (except the declared model host) — Tiffin's core promise.
  */
@@ -42,10 +53,7 @@ export const test = base.extend<{ guard: Guard }>({
 	page: async ({ page }, use) => {
 		if (linuxCodecs) {
 			await page.addInitScript(LINUX_CODECS);
-			await page.route(/\/_app\/immutable\/workers\/[^/]+\.js$/, async (route) => {
-				const res = await route.fetch();
-				await route.fulfill({ response: res, body: LINUX_CODECS + (await res.text()) });
-			});
+			await stubWorkers(page, LINUX_CODECS);
 		}
 		const goto = page.goto.bind(page);
 		page.goto = async (url, options) => {

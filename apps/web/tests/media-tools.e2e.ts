@@ -12,7 +12,7 @@ import {
 	MkvOutputFormat,
 	Output
 } from 'mediabunny';
-import { downloaded, expect, jpegSize, readZip, test } from './fixtures';
+import { downloaded, expect, jpegSize, readZip, stubWorkers, test } from './fixtures';
 
 const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
 const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', wav: 'audio/wav' };
@@ -118,7 +118,7 @@ async function yellowShare(
 	data: Buffer,
 	mime: string,
 	at: number
-): Promise<number | null> {
+): Promise<{ yellow: number; brightest: number } | null> {
 	return page.evaluate(
 		async ({ b64, mime, at }) => {
 			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -140,11 +140,14 @@ async function yellowShare(
 				const g = c.getContext('2d')!;
 				g.drawImage(video, 0, 0);
 				const top = Math.floor(c.height * 0.6);
-				const px = g.getImageData(0, top, c.width, c.height - top).data;
+				const px = g.getImageData(0, 0, c.width, c.height).data;
 				let n = 0;
-				for (let i = 0; i < px.length; i += 4)
-					if (px[i]! > 190 && px[i + 1]! > 190 && px[i + 2]! < 90) n++;
-				return n / (px.length / 4);
+				let brightest = 0;
+				for (let i = 0; i < px.length; i += 4) {
+					if (px[i + 3]! > 0) brightest = Math.max(brightest, px[i]!, px[i + 1]!, px[i + 2]!);
+					if (i >= top * c.width * 4 && px[i]! > 190 && px[i + 1]! > 190 && px[i + 2]! < 90) n++;
+				}
+				return { yellow: n / (c.width * (c.height - top)), brightest };
 			} catch {
 				return null;
 			} finally {
@@ -515,9 +518,17 @@ test.describe('more video & audio', () => {
 		expect(p.duration).toBeCloseTo(CLIP_SECONDS, 0);
 		const mime = MIME[clip!]!;
 		const burned = await yellowShare(page, out.data, mime, 0.5);
-		test.skip(burned === null, "This browser can't play the result to check its pixels");
-		expect(burned).toBeGreaterThan(0.005);
-		expect(await yellowShare(page, media(`clip.${clip}`), mime, 0.5)).toBeLessThan(0.001);
+		const original = await yellowShare(page, media(`clip.${clip}`), mime, 0.5);
+		// Some builds (WebKitGTK on Linux) play video but can't copy its frames to a canvas: nothing to compare.
+		test.skip(
+			!burned || !original || original.brightest < 32,
+			"This browser can't read video frames back into a canvas"
+		);
+		expect(
+			burned!.yellow,
+			`captions missing; brightest pixel ${burned!.brightest}`
+		).toBeGreaterThan(0.005);
+		expect(original!.yellow).toBeLessThan(0.001);
 	});
 
 	test('joins two clips into one video', async ({ page }) => {
@@ -591,4 +602,74 @@ test('“Auto-caption a video” transcribes the speech and burns it in', async 
 	expect(p.video).toMatchObject({ width: 320, height: 240 });
 	expect(p.audio?.codec).toBe('pcm-s16');
 	expect(p.duration).toBeCloseTo(talk.seconds, 0);
+});
+
+test.describe("burning subtitles where text can't be drawn in the background", () => {
+	// Service workers would serve the worker scripts past the stubs.
+	test.use({ serviceWorkers: 'block' });
+	test.setTimeout(150_000);
+
+	async function burn(page: Page, stub: string) {
+		await stubWorkers(page, stub);
+		await page.goto('tools/burn-subtitles-into-video');
+		const clip = await clipFor(page);
+		test.skip(!clip, 'This browser has no decoder for the fixtures');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([
+				{ name: `clip.${clip}`, mimeType: MIME[clip!]!, buffer: media(`clip.${clip}`) },
+				{
+					name: 'clip.srt',
+					mimeType: 'application/x-subrip',
+					buffer: Buffer.from('1\n00:00:00,000 --> 00:00:02,000\nHELLO WORLD\n')
+				}
+			]);
+		await page.getByLabel('Text colour').fill('#ffff00');
+		return { clip: clip!, out: await attempt(page, 'Burn subtitles into video') };
+	}
+
+	test('uses its own font when the device’s fonts draw nothing in a worker', async ({ page }) => {
+		// Only Tiffin's bundled caption font draws, as on a system with no fonts available to workers.
+		const { clip, out } = await burn(
+			page,
+			`(() => {
+				const C = self.OffscreenCanvasRenderingContext2D;
+				if (!C) return;
+				for (const name of ['fillText', 'strokeText']) {
+					const real = C.prototype[name];
+					C.prototype[name] = function (...args) {
+						if (String(this.font).includes('Tiffin Captions')) return real.apply(this, args);
+					};
+				}
+			})();
+`
+		);
+		if ('error' in out) throw new Error(out.error);
+		expect(out.name).toBe(`clip-subtitled.${clip}`);
+		const burned = await yellowShare(page, out.data, MIME[clip]!, 0.5);
+		const original = await yellowShare(page, media(`clip.${clip}`), MIME[clip]!, 0.5);
+		test.skip(
+			!burned || !original || original.brightest < 32,
+			"This browser can't read video frames back into a canvas"
+		);
+		expect(
+			burned!.yellow,
+			`captions missing; brightest pixel ${burned!.brightest}`
+		).toBeGreaterThan(0.005);
+	});
+
+	test('says so instead of returning a video without its subtitles', async ({ page }) => {
+		const { out } = await burn(
+			page,
+			`(() => {
+				const C = self.OffscreenCanvasRenderingContext2D;
+				if (C) C.prototype.fillText = C.prototype.strokeText = function () {};
+			})();
+`
+		);
+		expect('error' in out ? out.error : 'a video came back').toMatch(
+			/couldn’t draw the subtitle text, so nothing was burned in/
+		);
+	});
 });
