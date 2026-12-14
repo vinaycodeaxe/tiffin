@@ -1,7 +1,7 @@
 // Single source of truth for Tiffin's security headers and hosting rules.
 // Used by `vite preview` and the end-to-end test servers, written to build/staticwebapp.config.json for
-// Azure Static Web Apps (scripts/write-swa-config.mjs) and to build/_headers for Cloudflare, and added by
-// the service worker to everything it serves on hosts that can't send headers.
+// Azure Static Web Apps (scripts/write-swa-config.mjs) and to build/_headers for Cloudflare, and added
+// (all but COOP/COEP) by the service worker to the pages it serves on hosts that can't send headers.
 // No environment access here (the service worker bundles this file): callers pass `connect`, the
 // origins besides the site's own that the app may download from (connectOrigins in site.config.js).
 

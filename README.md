@@ -80,6 +80,9 @@ On every push to `main`, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 
 1. **verify** — type checks, lint, unit tests, licences, the production build, the budget, and the end-to-end suite (Chromium + WebKit) on a server that follows the build's `staticwebapp.config.json`.
 2. **subpath** — the same suite with the site under `/tiffin` on a host without custom headers, which guards base-path support and the service worker's header fallback.
 3. **deploy** — only if both pass: uploads the exact build that **verify** tested with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://filekit.page serves the new version with its security headers and that the other host names still redirect to it. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret the job skips with a notice instead.
+4. **report** — if any of them failed, opens a _main is red: <sha>_ issue (or comments on the open one); the next green run closes it.
+
+A test that fails gets one retry in CI: if it then passes, it's listed as flaky in the job summary and doesn't block the deploy; if it fails again, the job fails.
 
 `pnpm build` writes `build/staticwebapp.config.json` ([`scripts/write-swa-config.mjs`](apps/web/scripts/write-swa-config.mjs)) from `security.config.js`:
 
@@ -125,7 +128,7 @@ az staticwebapp secrets list --name filekit --resource-group rg-filekit --query 
 
 ### Hosts without custom headers
 
-Some static hosts (e.g. GitHub Pages) can't send HTTP headers. There, every page still carries the hash-based `<meta>` CSP (`connect-src`, Trusted Types) from the first visit, and the service worker adds the rest of `security.config.js`'s headers to everything it serves — so from the second visit on, and in the installed app, Tiffin runs as it does behind real headers, cross-origin isolation included. It never changes headers a host did send. A first visit runs AI and OCR single-threaded and isn't protected against framing. `robots.txt` and `/.well-known/security.txt` only take effect at a domain root.
+Some static hosts (e.g. GitHub Pages) can't send HTTP headers. There, every page still carries the hash-based `<meta>` CSP (`connect-src`, Trusted Types) from the first visit, and from the second visit on (and in the installed app) the service worker adds the rest of `security.config.js`'s headers to the pages it serves: the header CSP, frame protection, and the referrer and permissions policies. It never changes headers a host did send. Cross-origin isolation (COOP/COEP) has to come from the host, because pages and their workers must agree on it from the first request; without it, AI and OCR run single-threaded. A first visit also isn't protected against framing. `robots.txt` and `/.well-known/security.txt` only take effect at a domain root.
 
 ### Cloudflare (alternative)
 

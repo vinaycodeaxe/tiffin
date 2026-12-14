@@ -125,19 +125,26 @@ self.addEventListener('fetch', (event) => {
 	}
 	// Other sites can share this origin (e.g. project sites on one host): leave their files alone.
 	if (path === null || path.startsWith('/_app/version.json')) return;
-	event.respondWith(secured(isPackPath(path) ? packFirst(req) : shellFirst(req, url, path)));
+	const served = isPackPath(path) ? packFirst(req) : shellFirst(req, url, path);
+	event.respondWith(req.mode === 'navigate' ? secured(served) : served);
 });
 
 /**
- * Fallback for hosts that can't send HTTP headers (e.g. GitHub Pages): responses served from here get
- * the security headers from security.config.js that the host didn't send, so from the second visit on,
- * pages run with the full CSP, frame protection and cross-origin isolation. Production (Azure Static
- * Web Apps) sends them all itself, and headers a host sent are never changed.
+ * Fallback for hosts that can't send HTTP headers (e.g. GitHub Pages): pages served from here get the
+ * security headers from security.config.js that the host didn't send, so from the second visit on they
+ * run with the full CSP, frame protection, and referrer and permissions policies. Headers a host sent
+ * are never changed, and production (Azure Static Web Apps) sends them all itself.
+ * Cross-origin isolation (COOP/COEP) needs the host: a page that loaded before this worker took over
+ * isn't isolated, and giving its workers isolation headers makes WebKit drop client-side navigations.
  */
+const FALLBACK_HEADERS = Object.entries(__SECURITY_HEADERS__).filter(
+	([k]) => !/^cross-origin-/i.test(k)
+);
+
 async function secured(pending: Promise<Response>): Promise<Response> {
 	const res = await pending;
 	if (res.type !== 'basic' && res.type !== 'default') return res;
-	const missing = Object.entries(__SECURITY_HEADERS__).filter(([k]) => !res.headers.has(k));
+	const missing = FALLBACK_HEADERS.filter(([k]) => !res.headers.has(k));
 	if (!missing.length) return res;
 	const headers = new Headers(res.headers);
 	for (const [k, v] of missing) headers.set(k, v);

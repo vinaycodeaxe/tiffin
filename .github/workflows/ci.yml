@@ -57,6 +57,19 @@ jobs:
       - name: End-to-end tests, served like Azure Static Web Apps (Chromium + WebKit)
         run: pnpm test:e2e
 
+      # Tests that only passed on their retry (playwright.config.ts) don't fail the job, but are listed.
+      - name: List flaky tests
+        if: always()
+        working-directory: apps/web
+        run: |
+          [ -f test-results/results.json ] || exit 0
+          flaky="$(jq -r '.. | objects | select(has("specs")) | .specs[] | . as $s | .tests[]
+            | select(.status == "flaky") | "- \($s.file):\($s.line) › \($s.title) (\(.projectName))"' \
+            test-results/results.json | sort -u)"
+          [ -n "$flaky" ] || exit 0
+          printf '### Flaky tests (verify): passed only on retry\n\n%s\n' "$flaky" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=Flaky tests::$(printf '%s\n' "$flaky" | wc -l) test(s) passed only on retry (verify), listed in the job summary"
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -110,6 +123,19 @@ jobs:
 
       - name: End-to-end tests under /tiffin without host headers (Chromium + WebKit)
         run: pnpm test:e2e
+
+      # Tests that only passed on their retry (playwright.config.ts) don't fail the job, but are listed.
+      - name: List flaky tests
+        if: always()
+        working-directory: apps/web
+        run: |
+          [ -f test-results/results.json ] || exit 0
+          flaky="$(jq -r '.. | objects | select(has("specs")) | .specs[] | . as $s | .tests[]
+            | select(.status == "flaky") | "- \($s.file):\($s.line) › \($s.title) (\(.projectName))"' \
+            test-results/results.json | sort -u)"
+          [ -n "$flaky" ] || exit 0
+          printf '### Flaky tests (subpath): passed only on retry\n\n%s\n' "$flaky" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=Flaky tests::$(printf '%s\n' "$flaky" | wc -l) test(s) passed only on retry (subpath), listed in the job summary"
 
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -197,3 +223,37 @@ jobs:
             fi
           done
           echo "Live: $SITE_URL/ serves $want" >> "$GITHUB_STEP_SUMMARY"
+
+  # A red main doesn't deploy, so it mustn't go unnoticed: open an issue (or add to the open one), and
+  # close it once main is green again. Cancelled (superseded) runs don't count.
+  report:
+    needs: [verify, subpath, deploy]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the "main is red" issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ toJSON(needs) }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed="$(jq -r '[to_entries[] | select(.value.result == "failure") | .key] | join(", ")' <<<"$RESULTS")"
+          green="$(jq -r '[.[] | .result] | all(. == "success")' <<<"$RESULTS")"
+          open="$(gh issue list --state open --limit 100 --json number,title \
+            --jq '[.[] | select(.title | startswith("main is red:"))][0].number // empty')"
+          commit="\`${GITHUB_SHA::7}\` ($(printf '%s\n' "$MESSAGE" | head -n 1))"
+          if [ -n "$failed" ]; then
+            body="$(printf 'CI failed on `main` at %s, so it was not deployed.\n\n- Failed: %s\n- Run: %s\n\nThe next push whose CI passes deploys, and closes this issue.' "$commit" "$failed" "$RUN_URL")"
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --body "$(printf 'Still red at %s.\n\n- Failed: %s\n- Run: %s' "$commit" "$failed" "$RUN_URL")"
+            else
+              gh issue create --title "main is red: ${GITHUB_SHA::7}" --body "$body"
+            fi
+          elif [ "$green" = true ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "Green again at $commit: $RUN_URL"
+          fi

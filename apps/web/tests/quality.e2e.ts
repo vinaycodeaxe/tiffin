@@ -32,7 +32,7 @@ test('keeps working offline after the first visit', async ({ page, context, brow
 	await context.setOffline(false);
 });
 
-test('pages served by the service worker carry the full security policy', async ({
+test('pages served by the service worker carry the security policy', async ({
 	page,
 	browserName
 }) => {
@@ -43,14 +43,16 @@ test('pages served by the service worker carry the full security policy', async 
 	});
 	const res = await page.goto('privacy');
 	expect(res?.fromServiceWorker()).toBe(true);
-	// The host's own headers pass through untouched; where it sends none, the worker adds the same set.
+	// The host's own headers pass through untouched. Where it sends none, the worker adds them all but
+	// cross-origin isolation (COOP/COEP), which only the host can provide consistently.
 	const h = res!.headers();
-	for (const [name, value] of Object.entries(securityHeaders(connectOrigins)))
+	for (const [name, value] of Object.entries(securityHeaders(connectOrigins))) {
+		const expected = hostHeaders || !/^cross-origin-/i.test(name) ? value : undefined;
 		expect(h[name.toLowerCase()], `${name} (${hostHeaders ? 'from the host' : 'added'})`).toBe(
-			value
+			expected
 		);
-	// Cross-origin isolation (multi-threaded WebAssembly), even where the host can't send COOP/COEP.
-	expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+	}
+	expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
 });
 
 test('an engine downloads for offline use and passes its integrity check', async ({

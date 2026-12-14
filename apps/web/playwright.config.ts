@@ -17,9 +17,13 @@ export default defineConfig({
 	expect: { timeout: 20_000 },
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
+	// In CI a failing test gets one more try: passing then marks it flaky (listed in the job summary
+	// from results.json), failing again fails the job.
 	retries: process.env.CI ? 1 : 0,
 	workers: process.env.CI ? undefined : 2,
-	reporter: process.env.CI ? [['github'], ['list']] : 'list',
+	reporter: process.env.CI
+		? [['github'], ['list'], ['json', { outputFile: 'test-results/results.json' }]]
+		: 'list',
 	use: { baseURL, trace: 'retain-on-failure' },
 	webServer: external
 		? undefined
