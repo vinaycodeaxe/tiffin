@@ -23,7 +23,8 @@ export class RunState {
 	stepLabel = $state('');
 	items = $state<ItemState[]>([]);
 	log = $state<{ t: number; text: string }[]>([]);
-	results = $state<TFile[]>([]);
+	// Replaced wholesale, never mutated: raw state keeps the files plain, so they can go to workers (Download all).
+	results = $state.raw<TFile[]>([]);
 	errors = $state<PipelineError[]>([]);
 	error = $state<string | null>(null);
 	inputBytes = $state(0);

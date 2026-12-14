@@ -27,9 +27,10 @@
 		}
 	}
 
+	/** Featured tools first, then tools made for this file type, then tools that take any file. */
 	const rank = (t: ToolMeta) => {
 		const i = FEATURED.indexOf(t.id);
-		return i === -1 ? 100 : i;
+		return i !== -1 ? i : t.accepts.includes('*/*') ? 200 : 100;
 	};
 
 	/** Tools that can take every dropped file, best first. */

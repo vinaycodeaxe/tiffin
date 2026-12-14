@@ -22,7 +22,8 @@ export async function downloadAll(files: TFile[], name = 'tiffin-files.zip'): Pr
 	const zipTool = registry.require('archive.zip');
 	const [zip] = await executor.run(
 		zipTool,
-		files,
+		// Plain copies: Svelte state proxies can't be structured-cloned into the worker.
+		files.map((f) => ({ name: f.name, type: f.type, blob: f.blob })),
 		{ name, level: 'auto' },
 		{ signal: new AbortController().signal, onProgress: () => {}, onLog: () => {} }
 	);
