@@ -258,6 +258,8 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			await route.fulfill({ response });
 		});
 		guard.allow(/^Failed to load resource/);
+		// The first page preloaded from a link (by the pointer resting on it, perhaps before it's moved there).
+		const preloading = page.waitForRequest(/\/_app\/immutable\/nodes\//);
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -265,6 +267,21 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		await page.getByRole('button', { name: 'Compress image · 2 files' }).click();
 		await page.getByRole('button', { name: 'Download all (.zip)' }).click();
 		await expect(page.getByText("Couldn't put the files in a ZIP")).toBeVisible();
+
+		// A recipe preloaded on hover can't load either (it needs the catalogue): that isn't reported until
+		// the link is followed, which shows the error page.
+		const failed = /^Tiffin: unexpected error at \S*\/recipes\/privacy-clean-photos/;
+		const reported: string[] = [];
+		page.on('console', (m) => failed.test(m.text()) && reported.push(m.text()));
+		guard.allow(failed);
+		const recipe = page.locator('a[href$="/recipes/privacy-clean-photos"]');
+		await recipe.hover();
+		await preloading;
+		await page.waitForTimeout(1000);
+		expect(reported).toEqual([]);
+		await recipe.click();
+		await expect(page.getByText('Something went wrong on this page.')).toBeVisible();
+		expect(reported.length).toBeGreaterThan(0);
 	});
 });
 
