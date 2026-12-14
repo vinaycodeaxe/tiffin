@@ -1,0 +1,35 @@
+name: Set up
+description: pnpm, Node.js, the workspace's dependencies and the verified AI models (cached).
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: pnpm
+
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+
+    - name: Cache AI models
+      uses: actions/cache@v6
+      with:
+        path: apps/web/static/models
+        key: models-${{ hashFiles('packages/tools/src/ai/packs.json') }}
+
+    - name: Download and verify AI models
+      run: pnpm --filter web models
+      shell: bash
+
+    # The Playwright image ships the browsers for its version: this is a no-op while the image tag in
+    # the workflow matches @playwright/test, and downloads the right ones (with a warning) if not.
+    - name: Check the browsers
+      shell: bash
+      run: |
+        out="$(pnpm --filter web exec playwright install chromium webkit 2>&1)"
+        if grep -qi download <<<"$out"; then
+          echo "::warning title=Playwright image::The container image doesn't match @playwright/test $(pnpm --filter web exec playwright --version); update mcr.microsoft.com/playwright:v…-noble in .github/workflows"
+        fi

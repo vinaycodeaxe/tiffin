@@ -12,6 +12,9 @@ import {
 	textImage
 } from './fixtures';
 
+// Asset URLs (vendored engines, AI models) that a base path could break: CI runs these under /tiffin.
+const BASE = { tag: '@base' };
+
 test.describe('PDF tools', () => {
 	test('merge two PDFs in order', async ({ page }) => {
 		await page.goto('tools/merge-pdf');
@@ -88,7 +91,7 @@ test.describe('image tools', () => {
 		expect(out.length).toBeLessThan(input.length);
 	});
 
-	test('remove the background with on-device AI', async ({ page, browserName }) => {
+	test('remove the background with on-device AI', BASE, async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
 		test.setTimeout(240_000);
 		await page.goto('tools/remove-background');
@@ -106,7 +109,7 @@ test.describe('image tools', () => {
 		expect(out[25]).toBe(6); // RGBA — the background is transparent
 	});
 
-	test('read text from an image (OCR)', async ({ page, browserName }) => {
+	test('read text from an image (OCR)', BASE, async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
 		test.setTimeout(240_000);
 		await page.goto('tools/image-to-text-ocr');
@@ -123,7 +126,7 @@ test.describe('image tools', () => {
 });
 
 test.describe('media tools', () => {
-	test('transcribe speech on the device (Whisper)', async ({ page, browserName }) => {
+	test('transcribe speech on the device (Whisper)', BASE, async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
 		test.setTimeout(240_000);
 		await page.goto('tools/transcribe-audio-video');

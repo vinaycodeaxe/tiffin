@@ -6,7 +6,10 @@ import { connectOrigins } from '../site.config.js';
 import { expect, makePdf, pdfFile, test } from './fixtures';
 import { baseURL, hostHeaders, server } from './hosting';
 
-// Paths are relative to baseURL, so the suite also runs under a base path.
+// Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
+// what a base path can break (links, asset and worker URLs, the manifest, the service worker): CI runs
+// them under /tiffin on every push, and the whole suite there weekly.
+const BASE = { tag: '@base' };
 const PAGES = [
 	'',
 	'tools',
@@ -18,8 +21,10 @@ const PAGES = [
 	'about'
 ];
 const TOOLS = readdirSync('build/tools').map((f) => `tools/${f.replace(/\.html$/, '')}`);
+// Tool pages in a few tests, which run in parallel: each page waits for the network to go quiet.
+const TOOL_GROUPS = 4;
 
-test.describe('pages', () => {
+test.describe('pages', BASE, () => {
 	for (const path of PAGES) {
 		test(`/${path} renders`, async ({ page }) => {
 			await page.goto(path || './');
@@ -28,18 +33,22 @@ test.describe('pages', () => {
 		});
 	}
 
-	test('every tool page loads its workspace or studio', async ({ page }) => {
-		test.setTimeout(240_000);
-		expect(TOOLS.length).toBeGreaterThan(30);
-		for (const path of TOOLS) {
-			await page.goto(path);
-			await expect(page.locator('h1')).toBeVisible();
-			await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-			await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
-			// Let lazy chunks finish: leaving mid-download makes WebKit report the aborted import.
-			await page.waitForLoadState('networkidle');
-		}
-	});
+	for (let group = 0; group < TOOL_GROUPS; group++) {
+		test(`tool pages load their workspace or studio (${group + 1}/${TOOL_GROUPS})`, async ({
+			page
+		}) => {
+			test.setTimeout(150_000);
+			expect(TOOLS.length).toBeGreaterThan(30);
+			for (const path of TOOLS.filter((_, i) => i % TOOL_GROUPS === group)) {
+				await page.goto(path);
+				await expect(page.locator('h1')).toBeVisible();
+				await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+				await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
+				// Let lazy chunks finish: leaving mid-download makes WebKit report the aborted import.
+				await page.waitForLoadState('networkidle');
+			}
+		});
+	}
 
 	test('unknown pages show a friendly 404', async ({ page, guard }) => {
 		guard.allow(/status of 404/);
@@ -49,7 +58,7 @@ test.describe('pages', () => {
 	});
 });
 
-test('pages carry the privacy-enforcing security policy', async ({ request }) => {
+test('pages carry the privacy-enforcing security policy', BASE, async ({ request }) => {
 	const res = await request.get('tools/merge-pdf');
 	const html = await res.text();
 	expect(html).toMatch(
@@ -161,7 +170,7 @@ test('a page opened with a trailing slash still works', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
 });
 
-test('the web app manifest stays inside the site', async ({ request }) => {
+test('the web app manifest stays inside the site', BASE, async ({ request }) => {
 	const res = await request.get('manifest.webmanifest');
 	expect(res.ok()).toBe(true);
 	const m = (await res.json()) as {
@@ -184,7 +193,7 @@ test('the web app manifest stays inside the site', async ({ request }) => {
 	}
 });
 
-test('command palette finds and opens a tool', async ({ page }) => {
+test('command palette finds and opens a tool', BASE, async ({ page }) => {
 	await page.goto('./');
 	await page.keyboard.press('ControlOrMeta+k');
 	const input = page.getByRole('combobox');
@@ -194,7 +203,7 @@ test('command palette finds and opens a tool', async ({ page }) => {
 	await expect(page).toHaveURL(/\/tools\/merge-pdf$/);
 });
 
-test('Magic Drop suggests tools and recipes for a dropped PDF', async ({ page }) => {
+test('Magic Drop suggests tools and recipes for a dropped PDF', BASE, async ({ page }) => {
 	await page.goto('./');
 	await page
 		.locator('input[type=file]')

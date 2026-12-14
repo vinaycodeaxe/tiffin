@@ -18,11 +18,13 @@ pnpm --filter web models
 pnpm dev
 ```
 
-Before opening a pull request run `pnpm verify`, and for UI or engine changes also `pnpm build && pnpm test:e2e`. The suite serves the build like production (Azure Static Web Apps). Changes to links, assets, headers or the service worker should also pass under a base path on a host without custom headers, as CI checks:
+Before opening a pull request run `pnpm verify`, and for UI or engine changes also `pnpm build && pnpm test:e2e`. The suite serves the build like production (Azure Static Web Apps). Changes to links, assets, headers or the service worker should also pass under a base path on a host without custom headers:
 
 ```sh
 BASE_PATH=/tiffin pnpm build && BASE_PATH=/tiffin pnpm test:e2e
 ```
+
+CI runs only the tests tagged `@base` that way on every push (the whole suite weekly), so tag a test `{ tag: '@base' }` when it guards something a base path can break: a link, an asset or worker URL, the manifest, the service worker.
 
 New file types need an entry in `contentTypes` (`apps/web/security.config.js`), or the build fails: Azure doesn't serve extensions it doesn't know. Parallel end-to-end runs on one machine need different ports: `E2E_PORT=4174 pnpm test:e2e`.
 

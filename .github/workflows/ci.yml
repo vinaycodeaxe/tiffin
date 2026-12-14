@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+    # Markdown alone changes nothing that's built or tested, except under apps/web/static (it ships).
+    paths: ['**', '!**/*.md', 'apps/web/static/**']
   pull_request:
+    paths: ['**', '!**/*.md', 'apps/web/static/**']
 
 permissions:
   contents: read
@@ -12,156 +15,107 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  # Checks, the production build (https://filekit.page) and the end-to-end suite against it, served the
-  # way Azure Static Web Apps serves it: by the rules in the generated staticwebapp.config.json.
-  verify:
+  # One job, because GitHub bills each job's time rounded up to whole minutes: a single container start,
+  # install and production build serve the checks, both test runs and the deployment. The whole suite
+  # under a base path, and on phone-sized screens, runs weekly instead (weekly.yml).
+  ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
+    # The browsers and their system libraries, preinstalled. Keep the tag at the @playwright/test version
+    # in apps/web/package.json (the setup action warns when they differ).
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    permissions:
+      contents: read
+      issues: write
     env:
-      BASE_PATH: ''
+      # Production (README → Deploy): the root of https://filekit.page.
       SITE_URL: https://filekit.page
       # The source repository is private, so the app shows no source links.
       SOURCE_URL: ''
       # Large optional model packs (Kokoro TTS) live on Azure Blob, not in the deployment (README → Deploy).
       PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - id: setup
+        uses: ./.github/actions/setup
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
+      - id: check
+        run: pnpm check
 
-      - run: pnpm install --frozen-lockfile
+      - id: lint
+        run: pnpm lint
 
-      - name: Cache AI models
-        uses: actions/cache@v4
-        with:
-          path: apps/web/static/models
-          key: models-${{ hashFiles('packages/tools/src/ai/packs.json') }}
+      - id: unit
+        run: pnpm test
 
-      - name: Download and verify AI models
-        run: pnpm --filter web models
+      - id: licenses
+        run: pnpm licenses:check
 
-      - run: pnpm check
-      - run: pnpm lint
-      - run: pnpm test
-      - run: pnpm licenses:check
-      - run: pnpm build
-      - run: pnpm --filter web budget
+      # Base-path guard: the site under /tiffin on a host that sends no headers, where the page-level CSP
+      # and the service worker have to provide them. Every push runs the tests tagged @base.
+      - id: subpath-build
+        name: Build under /tiffin
+        run: pnpm build
+        timeout-minutes: 5
+        env:
+          BASE_PATH: /tiffin
+          SITE_URL: ''
+          PACKS_URL: ''
 
-      - name: Install browsers
-        run: pnpm --filter web exec playwright install --with-deps chromium webkit
-
-      - name: End-to-end tests, served like Azure Static Web Apps (Chromium + WebKit)
-        run: pnpm test:e2e
+      - id: subpath-e2e
+        name: Base-path tests (@base) under /tiffin without host headers (Chromium)
+        working-directory: apps/web
+        run: pnpm exec playwright test --project=chromium --grep @base
+        timeout-minutes: 8
+        env:
+          BASE_PATH: /tiffin
+          SITE_URL: ''
+          PACKS_URL: ''
 
       # Tests that only passed on their retry (playwright.config.ts) don't fail the job, but are listed.
-      - name: List flaky tests
-        if: always()
-        working-directory: apps/web
-        run: |
-          [ -f test-results/results.json ] || exit 0
-          flaky="$(jq -r '.. | objects | select(has("specs")) | .specs[] | . as $s | .tests[]
-            | select(.status == "flaky") | "- \($s.file):\($s.line) › \($s.title) (\(.projectName))"' \
-            test-results/results.json | sort -u)"
-          [ -n "$flaky" ] || exit 0
-          printf '### Flaky tests (verify): passed only on retry\n\n%s\n' "$flaky" >> "$GITHUB_STEP_SUMMARY"
-          echo "::warning title=Flaky tests::$(printf '%s\n' "$flaky" | wc -l) test(s) passed only on retry (verify), listed in the job summary"
+      - name: List flaky base-path tests
+        if: ${{ !cancelled() && (steps.subpath-e2e.outcome == 'success' || steps.subpath-e2e.outcome == 'failure') }}
+        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'base path'
 
-      - uses: actions/upload-artifact@v4
-        if: failure()
+      - id: build
+        name: Build for https://filekit.page
+        run: pnpm build
+        timeout-minutes: 5
+
+      - id: budget
+        name: Size budget (Azure Static Web Apps Free)
+        run: pnpm --filter web budget
+
+      - id: e2e
+        name: End-to-end tests, served like Azure Static Web Apps (Chromium + WebKit)
+        run: pnpm test:e2e
+        timeout-minutes: 15
+
+      - name: List flaky end-to-end tests
+        if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
+        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'end to end'
+
+      # A failed run stops the job, so test-results holds the run that failed.
+      - name: Keep the traces of failed tests
+        if: ${{ failure() && (steps.subpath-e2e.outcome == 'failure' || steps.e2e.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
           path: apps/web/test-results
           retention-days: 7
 
-      # Exactly what was tested gets deployed. `_headers` is for Cloudflare only.
-      - name: Keep the site for deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: site
-          path: |
-            apps/web/build
-            !apps/web/build/_headers
-          retention-days: 1
-
-  # Regression guard: the same suite with the site under a base path, on a host that sends no security
-  # headers, where the page-level CSP and the service worker have to provide them.
-  subpath:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      BASE_PATH: /tiffin
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Cache AI models
-        uses: actions/cache@v4
-        with:
-          path: apps/web/static/models
-          key: models-${{ hashFiles('packages/tools/src/ai/packs.json') }}
-
-      - name: Download and verify AI models
-        run: pnpm --filter web models
-
-      - run: pnpm build
-
-      - name: Install browsers
-        run: pnpm --filter web exec playwright install --with-deps chromium webkit
-
-      - name: End-to-end tests under /tiffin without host headers (Chromium + WebKit)
-        run: pnpm test:e2e
-
-      # Tests that only passed on their retry (playwright.config.ts) don't fail the job, but are listed.
-      - name: List flaky tests
-        if: always()
-        working-directory: apps/web
-        run: |
-          [ -f test-results/results.json ] || exit 0
-          flaky="$(jq -r '.. | objects | select(has("specs")) | .specs[] | . as $s | .tests[]
-            | select(.status == "flaky") | "- \($s.file):\($s.line) › \($s.title) (\(.projectName))"' \
-            test-results/results.json | sort -u)"
-          [ -n "$flaky" ] || exit 0
-          printf '### Flaky tests (subpath): passed only on retry\n\n%s\n' "$flaky" >> "$GITHUB_STEP_SUMMARY"
-          echo "::warning title=Flaky tests::$(printf '%s\n' "$flaky" | wc -l) test(s) passed only on retry (subpath), listed in the job summary"
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: playwright-traces-subpath
-          path: apps/web/test-results
-          retention-days: 7
-
-  # Production: Azure Static Web Apps (README → Deploy), after both suites pass on main.
-  deploy:
-    needs: [verify, subpath]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
-    env:
-      SITE_URL: https://filekit.page
-      # Also served by Azure, redirecting to SITE_URL (custom domain "Set default").
-      OTHER_HOSTS: https://www.filekit.page
-    steps:
+      # Production: Azure Static Web Apps (README → Deploy), from pushes to main that passed everything above.
       - name: Check for the deployment token
         id: token
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
         run: |
@@ -173,19 +127,16 @@ jobs:
             echo "Not deployed: the \`AZURE_STATIC_WEB_APPS_API_TOKEN\` secret isn't set (README → Deploy)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: actions/checkout@v4
+      # Exactly the build that was tested, without the files only other hosts read.
+      - name: Leave out Cloudflare's files
         if: steps.token.outputs.ready == 'true'
-
-      - uses: actions/download-artifact@v4
-        if: steps.token.outputs.ready == 'true'
-        with:
-          name: site
-          path: apps/web/build
+        run: rm -f apps/web/build/_headers apps/web/build/.assetsignore
 
       - name: Deploy to Azure Static Web Apps
         id: deploy
         if: steps.token.outputs.ready == 'true'
         uses: Azure/static-web-apps-deploy@v1
+        timeout-minutes: 10
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           action: upload
@@ -197,9 +148,13 @@ jobs:
           skip_app_build: true
 
       - name: Check that the site serves this build
+        id: live
         if: steps.token.outputs.ready == 'true'
+        timeout-minutes: 6
         env:
           AZURE_HOST: ${{ steps.deploy.outputs.static_web_app_url }}
+          # Also served by Azure, redirecting to SITE_URL (custom domain "Set default").
+          OTHER_HOSTS: https://www.filekit.page
         run: |
           want="$(cat apps/web/build/_app/version.json)"
           for i in $(seq 30); do
@@ -226,36 +181,36 @@ jobs:
           done
           echo "Live: $SITE_URL/ serves $want" >> "$GITHUB_STEP_SUMMARY"
 
-  # A red main doesn't deploy, so it mustn't go unnoticed: open an issue (or add to the open one), and
-  # close it once main is green again. Cancelled (superseded) runs don't count.
-  report:
-    needs: [verify, subpath, deploy]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: write
-    steps:
+      # A red main isn't deployed, so it mustn't go unnoticed: open an issue (or add to the open one), and
+      # close it once main passes again. Superseded (cancelled) runs don't count; long steps have their own
+      # timeouts so that a hung step fails rather than cancels the job.
       - name: Open, update or close the "main is red" issue
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/github-script@v9
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RESULTS: ${{ toJSON(needs) }}
-          MESSAGE: ${{ github.event.head_commit.message }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          failed="$(jq -r '[to_entries[] | select(.value.result == "failure") | .key] | join(", ")' <<<"$RESULTS")"
-          green="$(jq -r '[.[] | .result] | all(. == "success")' <<<"$RESULTS")"
-          open="$(gh issue list --state open --limit 100 --json number,title \
-            --jq '[.[] | select(.title | startswith("main is red:"))][0].number // empty')"
-          commit="\`${GITHUB_SHA::7}\` ($(printf '%s\n' "$MESSAGE" | head -n 1))"
-          if [ -n "$failed" ]; then
-            body="$(printf 'CI failed on `main` at %s, so it was not deployed.\n\n- Failed: %s\n- Run: %s\n\nThe next push whose CI passes deploys, and closes this issue.' "$commit" "$failed" "$RUN_URL")"
-            if [ -n "$open" ]; then
-              gh issue comment "$open" --body "$(printf 'Still red at %s.\n\n- Failed: %s\n- Run: %s' "$commit" "$failed" "$RUN_URL")"
-            else
-              gh issue create --title "main is red: ${GITHUB_SHA::7}" --body "$body"
-            fi
-          elif [ "$green" = true ] && [ -n "$open" ]; then
-            gh issue close "$open" --comment "Green again at $commit: $RUN_URL"
-          fi
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+        with:
+          script: |
+            const { ciIssue } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ci-issue.mjs`);
+            const names = {
+              'subpath-build': 'build under /tiffin',
+              'subpath-e2e': 'base-path tests',
+              e2e: 'end-to-end tests',
+              live: 'live check',
+              unit: 'unit tests',
+              check: 'type check'
+            };
+            const failed = Object.entries(JSON.parse(process.env.STEPS))
+              .filter(([, step]) => step.outcome === 'failure')
+              .map(([id]) => names[id] ?? id);
+            if (!failed.length && process.env.JOB_STATUS !== 'success') failed.push('the job (see the run)');
+            await ciIssue({
+              github,
+              context,
+              prefix: 'main is red:',
+              failed,
+              intro: 'CI failed on `main` at',
+              outro: 'The site keeps the last build that passed. The next push whose CI passes deploys, and closes this issue.'
+            });

@@ -1,0 +1,131 @@
+name: Weekly checks
+
+# The end-to-end runs that every push skips to save Actions minutes (ci.yml runs the base-path tests
+# tagged @base, and the production build on desktop Chromium + WebKit): the whole suite under a base path,
+# and both builds on phone-sized screens.
+on:
+  schedule:
+    # Mondays, 03:17 UTC
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      # The same image as ci.yml.
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    permissions:
+      contents: read
+      issues: write
+    env:
+      # Phone-sized Chromium and WebKit too (playwright.config.ts).
+      E2E_MOBILE: '1'
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: setup
+        uses: ./.github/actions/setup
+
+      # The site under /tiffin on a host that sends no headers: the whole suite, desktop and phone.
+      - id: subpath-build
+        name: Build under /tiffin
+        run: pnpm build
+        timeout-minutes: 5
+        env:
+          BASE_PATH: /tiffin
+
+      - id: subpath-e2e
+        name: End-to-end tests under /tiffin without host headers (Chromium + WebKit, desktop + phone)
+        run: pnpm test:e2e
+        timeout-minutes: 30
+        env:
+          BASE_PATH: /tiffin
+
+      - name: List flaky base-path tests
+        if: ${{ !cancelled() && (steps.subpath-e2e.outcome == 'success' || steps.subpath-e2e.outcome == 'failure') }}
+        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'base path'
+
+      - name: Keep the traces of failed base-path tests
+        if: ${{ !cancelled() && steps.subpath-e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-subpath
+          path: apps/web/test-results
+          retention-days: 14
+
+      # The production build (as ci.yml builds it) on phone-sized screens, also after a base-path failure.
+      - id: build
+        name: Build for https://filekit.page
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: pnpm build
+        timeout-minutes: 5
+        env:
+          SITE_URL: https://filekit.page
+          SOURCE_URL: ''
+          PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
+
+      - id: mobile-e2e
+        name: End-to-end tests on phones, served like Azure Static Web Apps (Chromium + WebKit)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: apps/web
+        run: pnpm exec playwright test --project=mobile-chromium --project=mobile-webkit
+        timeout-minutes: 20
+        env:
+          SITE_URL: https://filekit.page
+          SOURCE_URL: ''
+          PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
+
+      - name: List flaky phone tests
+        if: ${{ !cancelled() && (steps.mobile-e2e.outcome == 'success' || steps.mobile-e2e.outcome == 'failure') }}
+        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'phones'
+
+      - name: Keep the traces of failed phone tests
+        if: ${{ !cancelled() && steps.mobile-e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-mobile
+          path: apps/web/test-results
+          retention-days: 14
+
+      # One open issue while the weekly checks fail, closed by the next run that passes.
+      - name: Open, update or close the "weekly checks failed" issue
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/github-script@v9
+        env:
+          STEPS: ${{ toJSON(steps) }}
+          JOB_STATUS: ${{ job.status }}
+        with:
+          script: |
+            const { ciIssue } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ci-issue.mjs`);
+            const names = {
+              'subpath-build': 'build under /tiffin',
+              'subpath-e2e': 'end-to-end tests under /tiffin',
+              'mobile-e2e': 'end-to-end tests on phones'
+            };
+            const failed = Object.entries(JSON.parse(process.env.STEPS))
+              .filter(([, step]) => step.outcome === 'failure')
+              .map(([id]) => names[id] ?? id);
+            if (!failed.length && process.env.JOB_STATUS !== 'success') failed.push('the job (see the run)');
+            await ciIssue({
+              github,
+              context,
+              prefix: 'Weekly checks failed:',
+              failed,
+              intro: 'The weekly end-to-end checks (base path, phones) failed at',
+              outro: 'Production still deploys from main (CI runs the base-path tests tagged @base on every push). The next weekly run that passes closes this issue; run it now from Actions → Weekly checks → Run workflow.'
+            });

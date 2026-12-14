@@ -84,25 +84,27 @@ test.describe('recipes', () => {
 		expect(await pageCount(await downloaded(download))).toBe(3);
 	});
 
-	test('build, share by link, and open a recipe', async ({
-		page,
-		context,
-		browserName,
-		baseURL
-	}) => {
-		test.skip(browserName !== 'chromium', 'clipboard permissions are Chromium-only in Playwright');
-		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-		await page.goto('recipes/new?tool=pdf.merge');
-		await page.getByRole('button', { name: 'Add a step' }).click();
-		await page.getByRole('button', { name: /Compress PDF/ }).click();
-		await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Merge & shrink');
-		await page.getByRole('button', { name: 'Copy share link' }).click();
-		await expect(page.getByText('Share link copied')).toBeVisible();
-		const link = await page.evaluate(() => navigator.clipboard.readText());
-		expect(link.startsWith(`${baseURL}recipes/run#r1.`), link).toBe(true);
-		await page.goto(link);
-		await expect(page.getByRole('heading', { name: 'Merge & shrink' })).toBeVisible();
-		await expect(page.getByText('Shared with you')).toBeVisible();
-		await expect(page.getByRole('list', { name: 'Recipe steps' })).toContainText('Compress PDF');
-	});
+	test(
+		'build, share by link, and open a recipe',
+		{ tag: '@base' },
+		async ({ page, context, browserName, baseURL }) => {
+			test.skip(
+				browserName !== 'chromium',
+				'clipboard permissions are Chromium-only in Playwright'
+			);
+			await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+			await page.goto('recipes/new?tool=pdf.merge');
+			await page.getByRole('button', { name: 'Add a step' }).click();
+			await page.getByRole('button', { name: /Compress PDF/ }).click();
+			await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Merge & shrink');
+			await page.getByRole('button', { name: 'Copy share link' }).click();
+			await expect(page.getByText('Share link copied')).toBeVisible();
+			const link = await page.evaluate(() => navigator.clipboard.readText());
+			expect(link.startsWith(`${baseURL}recipes/run#r1.`), link).toBe(true);
+			await page.goto(link);
+			await expect(page.getByRole('heading', { name: 'Merge & shrink' })).toBeVisible();
+			await expect(page.getByText('Shared with you')).toBeVisible();
+			await expect(page.getByRole('list', { name: 'Recipe steps' })).toContainText('Compress PDF');
+		}
+	);
 });

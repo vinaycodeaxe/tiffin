@@ -39,7 +39,7 @@ pnpm dev                      # http://localhost:5173
 | Command | What it does |
 | --- | --- |
 | `pnpm check` | Type-check every package (svelte-check, tsc, service worker) |
-| `pnpm lint` | Prettier + ESLint (type-aware) |
+| `pnpm lint` | Prettier + ESLint (type-aware, two threads) |
 | `pnpm test` | Unit tests (Vitest) for core, tools and web |
 | `pnpm build` | Static production build in `apps/web/build`, including `staticwebapp.config.json` |
 | `pnpm --filter web budget` | First-load JS budget per page, the Azure Static Web Apps size and file-count limits, and the 15 largest files |
@@ -59,7 +59,7 @@ E2E_SERVER=preview pnpm test:e2e
 E2E_BASE_URL=https://filekit.page/ pnpm test:e2e
 ```
 
-`E2E_PORT` picks the port (default 4173) so several runs can share a machine, and `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs.
+`E2E_PORT` picks the port (default 4173) so several runs can share a machine, `E2E_WORKERS` the number of parallel workers (default 2), and `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs. Tests tagged `@base` guard what a base path can break (links, asset and worker URLs, the manifest, the service worker); CI runs them under `/tiffin` on every push: `BASE_PATH=/tiffin pnpm test:e2e --project=chromium --grep @base`.
 
 ## Deploy
 
@@ -76,14 +76,19 @@ The build (`apps/web/build`) is plain static files. These settings shape it; the
 
 Production is the Azure Static Web App `filekit` (resource group `rg-filekit`, Free plan), serving **https://filekit.page**.
 
-On every push to `main`, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs:
+On every push to `main` that changes more than Markdown (files in `apps/web/static` count, as they ship), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs one job in the [Playwright container image](https://playwright.dev/docs/ci#via-containers), which comes with the browsers (keep its tag at the `@playwright/test` version; the setup step warns when they differ):
 
-1. **verify** — type checks, lint, unit tests, licences, the production build, the budget, and the end-to-end suite (Chromium + WebKit) on a server that follows the build's `staticwebapp.config.json`.
-2. **subpath** — the same suite with the site under `/tiffin` on a host without custom headers, which guards base-path support and the service worker's header fallback.
-3. **deploy** — only if both pass: uploads the exact build that **verify** tested with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://filekit.page serves the new version with its security headers and that the other host names still redirect to it. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret the job skips with a notice instead.
-4. **report** — if any of them failed, opens a _main is red: <sha>_ issue (or comments on the open one); the next green run closes it.
+1. **Checks** — type checks, lint, unit tests and licences.
+2. **Base path** — the site built under `/tiffin`, served without custom headers, and the end-to-end tests tagged `@base` (Chromium): links, asset and worker URLs, the manifest, offline use and the service worker's header fallback.
+3. **Production** — the build for https://filekit.page, the budget, and the whole end-to-end suite (Chromium + WebKit) on a server that follows the build's `staticwebapp.config.json`.
+4. **Deploy** — only if everything passed: uploads that exact build with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://filekit.page serves the new version with its security headers and that the other host names still redirect to it. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret it skips with a notice instead.
+5. **Report** — if a step failed, opens a _main is red: <sha>_ issue (or comments on the open one); the next run that passes closes it.
+
+What pushes skip runs weekly in [`.github/workflows/weekly.yml`](.github/workflows/weekly.yml) (Mondays, or *Actions → Weekly checks → Run workflow*): the whole suite under `/tiffin` without host headers, on desktop and phones, and the production build on phones (`E2E_MOBILE=1`). Failures open a _Weekly checks failed: <sha>_ issue, which the next passing run closes.
 
 A test that fails gets one retry in CI: if it then passes, it's listed as flaky in the job summary and doesn't block the deploy; if it fails again, the job fails.
+
+**Actions minutes.** While the repository is private, Actions minutes are limited (2,000 a month on the Free plan), and GitHub bills each job rounded up to whole minutes. Hence a single job per push (≈ 11 billed minutes with the deploy, down from 20–27 for the four jobs it replaced), the slower runs weekly, and no run for Markdown-only pushes.
 
 `pnpm build` writes `build/staticwebapp.config.json` ([`scripts/write-swa-config.mjs`](apps/web/scripts/write-swa-config.mjs)) from `security.config.js`:
 

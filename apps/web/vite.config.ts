@@ -10,6 +10,8 @@ import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from './site.c
 const productionHeaders = securityHeaders(connectOrigins);
 
 function gitVersion(): string {
+	// In CI (where git may not trust a checkout made for another user inside a container).
+	if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7);
 	try {
 		return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
 			.toString()

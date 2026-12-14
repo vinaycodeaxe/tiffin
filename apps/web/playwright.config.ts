@@ -3,7 +3,7 @@ import { baseURL, external, port, server } from './tests/hosting';
 
 // End-to-end tests run against the production build (`pnpm build` first, with the same BASE_PATH),
 // served the way tests/hosting.ts describes: by default like Azure Static Web Apps (production).
-// E2E_MOBILE=1 adds phone-sized Chromium and WebKit runs.
+// E2E_MOBILE=1 adds phone-sized Chromium and WebKit runs; E2E_WORKERS sets the parallel workers (2).
 const command = {
 	swa: `node scripts/serve.mjs --mode swa --port ${port}`,
 	subpath: `node scripts/serve.mjs --mode subpath --port ${port}`,
@@ -20,7 +20,8 @@ export default defineConfig({
 	// In CI a failing test gets one more try: passing then marks it flaky (listed in the job summary
 	// from results.json), failing again fails the job.
 	retries: process.env.CI ? 1 : 0,
-	workers: process.env.CI ? undefined : 2,
+	// Two even on CI's two cores: much of a test's time is spent waiting (page loads, workers, timers).
+	workers: Number(process.env.E2E_WORKERS) || 2,
 	reporter: process.env.CI
 		? [['github'], ['list'], ['json', { outputFile: 'test-results/results.json' }]]
 		: 'list',
