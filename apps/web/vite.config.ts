@@ -4,6 +4,7 @@ import { defaultClientConditions } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { shippedPackages } from './licenses.config.js';
 import { pageCsp, securityHeaders } from './security.config.js';
 import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from './site.config.js';
 import { placeholderTools } from './scripts/budget-placeholders.mjs';
@@ -50,6 +51,8 @@ const isolation = {
 export default defineConfig(({ command }) => ({
 	plugins: [
 		headersPlugin(isolation, productionHeaders),
+		// Records what ships, for the copyleft source check (pnpm licenses:check, README → Licences).
+		shippedPackages(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -105,7 +108,7 @@ export default defineConfig(({ command }) => ({
 				: [])
 		]
 	},
-	worker: { format: 'es' as const },
+	worker: { format: 'es' as const, plugins: () => [shippedPackages({ worker: true })] },
 	optimizeDeps: {
 		exclude: [
 			'@jsquash/jpeg',

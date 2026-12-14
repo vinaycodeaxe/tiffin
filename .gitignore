@@ -7,6 +7,7 @@ playwright-report
 /apps/web/static/models/*
 !/apps/web/static/models/README.md
 /apps/web/static/vendor/
+/apps/web/static/licenses/
 /apps/web/static/_headers
 /apps/web/static/.assetsignore
 /apps/web/static/.well-known/

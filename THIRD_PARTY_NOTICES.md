@@ -157,9 +157,14 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | zlibjs | 0.3.1 | MIT | <https://github.com/imaya/zlib.js> |
 | zxing-wasm | 3.1.9 | MIT | <https://github.com/Sec-ant/zxing-wasm> |
 
-## Bundled components
+## Copyleft components and their source
 
-Code shipped inside the packages above under its own licence:
+Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinned to the shipped versions:
 
-- **eSpeak NG** in `phonemizer`: GPL-3.0-or-later, <https://github.com/espeak-ng/espeak-ng>, as shipped: <https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278> (compiled to JavaScript with its English data; runs as a separate program in its own worker (vendor/phonemizer/worker.js), with its licence and sources in vendor/phonemizer/NOTICE.txt).
-- **LAME** in `@mediabunny/mp3-encoder`: LGPL-2.0-or-later, <https://lame.sourceforge.io> (compiled to WebAssembly for MP3 encoding; licence in the package’s licenses/lame folder).
+- **eSpeak NG** in `phonemizer@1.2.1`: GPL-3.0-or-later. Source: <https://github.com/espeak-ng/espeak-ng/tree/1.52.0>; build: <https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278>.
+- **libheif** in `libheif-js@1.23.7`: LGPL-3.0-or-later. Source: <https://github.com/strukturag/libheif/tree/v1.23.7>; build: <https://github.com/catdad-experiments/libheif-emscripten/tree/v1.23.7>.
+- **libde265** in `libheif-js@1.23.7`: LGPL-3.0-or-later. Source: <https://github.com/strukturag/libde265/tree/v1.0.15>; build: <https://github.com/strukturag/libheif/blob/v1.23.7/build-emscripten.sh>.
+- **libheif-js** in `libheif-js@1.23.7`: LGPL-3.0. Source: <https://github.com/catdad-experiments/libheif-js/tree/1.23.7>.
+- **LAME** in `@mediabunny/mp3-encoder@1.66.7`: LGPL-2.0-or-later. Source: <https://sourceforge.net/projects/lame/files/lame/3.100/>; build: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder>.
+- **Mediabunny** in `mediabunny@1.66.7`: MPL-2.0. Source: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7>.
+- **Mediabunny MP3 encoder** in `@mediabunny/mp3-encoder@1.66.7`: MPL-2.0. Source: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder>.

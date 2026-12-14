@@ -1,10 +1,19 @@
 #!/usr/bin/env node
-// Fails if any production dependency of a Tiffin package uses a licence that isn't AGPL-compatible.
+// Fails if any production dependency of a Tiffin package uses a licence that isn't AGPL-compatible, or if
+// the build ships a copyleft component without a declared, version-pinned source (README → Licences). Run it
+// after `pnpm build`, which records what ships.
 // Usage: node scripts/check-licenses.mjs [--notices]   (--notices writes THIRD_PARTY_NOTICES.md)
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+	copyleftProblems,
+	isRepoFile,
+	readDeclarations,
+	SHIPPED_FILE,
+	VENDORED_FILE
+} from '../apps/web/licenses.config.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKSPACES = ['packages/core', 'packages/tools', 'apps/web'];
@@ -38,29 +47,11 @@ const ALLOWED = new Set([
 ]);
 
 /**
- * Code bundled inside a package under a licence that the package's own licence doesn't show. Checked like
- * the packages themselves and listed in the notices.
+ * Copyleft components that ship, with their pinned sources: packages under a copyleft licence and code
+ * bundled inside a package under a licence that the package's own licence doesn't show (e.g. eSpeak NG in
+ * phonemizer). Checked like the packages themselves, listed in the notices and on the About page.
  */
-const BUNDLED = [
-	{
-		in: 'phonemizer',
-		name: 'eSpeak NG',
-		license: 'GPL-3.0-or-later',
-		homepage: 'https://github.com/espeak-ng/espeak-ng',
-		// As shipped: inside phonemizer.js 1.2.1 (src/espeakng.worker.js at this commit), unmodified.
-		source: 'https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278',
-		note:
-			'compiled to JavaScript with its English data; runs as a separate program in its own worker ' +
-			'(vendor/phonemizer/worker.js), with its licence and sources in vendor/phonemizer/NOTICE.txt'
-	},
-	{
-		in: '@mediabunny/mp3-encoder',
-		name: 'LAME',
-		license: 'LGPL-2.0-or-later',
-		homepage: 'https://lame.sourceforge.io',
-		note: 'compiled to WebAssembly for MP3 encoding; licence in the package’s licenses/lame folder'
-	}
-];
+const DECLARED = readDeclarations();
 
 /** Accepts SPDX expressions like "(MIT OR CC0-1.0)" or "MIT AND Zlib". */
 function allowed(expr) {
@@ -79,15 +70,13 @@ for (const ws of WORKSPACES) {
 
 const sorted = [...packages.values()].sort((a, b) => a.name.localeCompare(b.name));
 const bad = sorted.filter((p) => !allowed(p.license));
-for (const b of BUNDLED) {
-	if (!packages.has(b.in)) {
-		console.error(`✗ BUNDLED lists ${b.name} in ${b.in}, which is no longer a production dependency: update the list.`);
-		process.exit(1);
-	}
-	if (!allowed(b.license)) bad.push({ name: `${b.name} (in ${b.in})`, versions: [], license: b.license });
-}
+for (const d of DECLARED)
+	if (!allowed(d.license)) bad.push({ name: `${d.name} (in ${d.in ?? `pack ${d.pack}`})`, versions: [], license: d.license });
 const counts = Object.entries(Object.groupBy(sorted, (p) => p.license)).map(([l, ps]) => `${l} ×${ps.length}`);
 console.log(`${sorted.length} production packages: ${counts.join(', ')}`);
+
+/** A pinned URL, or a repository file (published with the build under /licenses/). */
+const ref = (value) => (isRepoFile(value) ? `\`${value}\`` : `<${value}>`);
 
 if (process.argv.includes('--notices')) {
 	const rows = sorted.map((p) => `| ${p.name} | ${p.versions.join(', ')} | ${p.license} | ${p.homepage ? `<${p.homepage}>` : ''} |`);
@@ -101,13 +90,16 @@ if (process.argv.includes('--notices')) {
 		'| --- | --- | --- | --- |',
 		...rows,
 		'',
-		'## Bundled components',
+		'## Copyleft components and their source',
 		'',
-		'Code shipped inside the packages above under its own licence:',
+		'Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinned to the shipped versions:',
 		'',
-		...BUNDLED.map(
-			(b) =>
-				`- **${b.name}** in \`${b.in}\`: ${b.license}, <${b.homepage}>${b.source ? `, as shipped: <${b.source}>` : ''} (${b.note}).`
+		...DECLARED.map(
+			(d) =>
+				`- **${d.name}** in \`${d.in ?? `pack ${d.pack}`}\`: ${d.license}. Source: ${ref(d.source)}` +
+				(d.build ? `; build: ${ref(d.build)}` : '') +
+				(d.patches?.length ? `; our changes: ${d.patches.map((p) => `\`${p}\``).join(', ')}` : '') +
+				'.'
 		),
 		''
 	].join('\n');
@@ -121,3 +113,38 @@ if (bad.length) {
 	process.exit(1);
 }
 console.log('All licences are compatible with AGPL-3.0.');
+
+// What the last build shipped: bundled (apps/web/licenses.config.js shippedPackages()) and vendored
+// (apps/web/scripts/copy-vendor.mjs).
+if (!existsSync(SHIPPED_FILE) || !existsSync(VENDORED_FILE)) {
+	console.error('✗ No record of what the build ships: run `pnpm build` first.');
+	process.exit(1);
+}
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+/** pnpm's patchedDependencies, from pnpm-workspace.yaml or package.json: "name@version" → patch file. */
+function patchedDependencies() {
+	const patched = { ...readJson(join(root, 'package.json')).pnpm?.patchedDependencies };
+	const lines = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8').split('\n');
+	for (const line of lines.slice(lines.findIndex((l) => /^patchedDependencies:/.test(l)) + 1 || lines.length)) {
+		if (/^\S/.test(line)) break;
+		const m = /^\s+['"]?([^'"#\s]+?)['"]?\s*:\s*['"]?([^'"#\s]+)['"]?\s*(?:#.*)?$/.exec(line);
+		if (m) patched[m[1]] = m[2];
+	}
+	return patched;
+}
+
+const problems = copyleftProblems({
+	declarations: DECLARED,
+	shipped: readJson(SHIPPED_FILE),
+	vendored: readJson(VENDORED_FILE),
+	packs: readJson(join(root, 'packages/tools/src/ai/packs.json')),
+	patched: patchedDependencies(),
+	exists: (file) => existsSync(join(root, file))
+});
+if (problems.length) {
+	console.error('\nCopyleft components (README → Licences):');
+	for (const p of problems) console.error(`  ✗ ${p}`);
+	process.exit(1);
+}
+console.log(`All ${DECLARED.length} copyleft components that ship have a pinned source.`);

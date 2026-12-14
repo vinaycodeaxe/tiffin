@@ -1,0 +1,53 @@
+[
+	{
+		"name": "eSpeak NG",
+		"in": "phonemizer@1.2.1",
+		"license": "GPL-3.0-or-later",
+		"source": "https://github.com/espeak-ng/espeak-ng/tree/1.52.0",
+		"build": "https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278",
+		"note": "Compiled to JavaScript with its English data by phonemizer.js 1.2.1 (src/espeakng.worker.js at the build link), unmodified. phonemizer.js doesn't record the eSpeak NG revision; 1.52.0 was the current release. Runs as a separate program in its own worker (/vendor/phonemizer/worker.js), with its licence and sources in /vendor/phonemizer/NOTICE.txt."
+	},
+	{
+		"name": "libheif",
+		"in": "libheif-js@1.23.7",
+		"license": "LGPL-3.0-or-later",
+		"source": "https://github.com/strukturag/libheif/tree/v1.23.7",
+		"build": "https://github.com/catdad-experiments/libheif-emscripten/tree/v1.23.7",
+		"note": "Compiled to WebAssembly, with its JavaScript bindings."
+	},
+	{
+		"name": "libde265",
+		"in": "libheif-js@1.23.7",
+		"license": "LGPL-3.0-or-later",
+		"source": "https://github.com/strukturag/libde265/tree/v1.0.15",
+		"build": "https://github.com/strukturag/libheif/blob/v1.23.7/build-emscripten.sh",
+		"note": "Compiled into libheif's WebAssembly build."
+	},
+	{
+		"name": "libheif-js",
+		"in": "libheif-js@1.23.7",
+		"license": "LGPL-3.0",
+		"source": "https://github.com/catdad-experiments/libheif-js/tree/1.23.7",
+		"note": "Packages the libheif build above as an ES module."
+	},
+	{
+		"name": "LAME",
+		"in": "@mediabunny/mp3-encoder@1.66.7",
+		"license": "LGPL-2.0-or-later",
+		"source": "https://sourceforge.net/projects/lame/files/lame/3.100/",
+		"build": "https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder",
+		"note": "Version 3.100, compiled to WebAssembly by Mediabunny's MP3 encoder (build steps in its README), in a worker of its own."
+	},
+	{
+		"name": "Mediabunny",
+		"in": "mediabunny@1.66.7",
+		"license": "MPL-2.0",
+		"source": "https://github.com/Vanilagy/mediabunny/tree/v1.66.7"
+	},
+	{
+		"name": "Mediabunny MP3 encoder",
+		"in": "@mediabunny/mp3-encoder@1.66.7",
+		"license": "MPL-2.0",
+		"source": "https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder"
+	}
+]

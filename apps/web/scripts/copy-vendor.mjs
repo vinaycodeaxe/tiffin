@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Copies self-hosted engine assets (pdf.js data, Tesseract, ONNX Runtime) from node_modules into
-// static/vendor so the app never fetches code from a CDN. Runs before dev/build.
+// static/vendor so the app never fetches code from a CDN, and the repository files of declared copyleft
+// components (patches, build scripts) into static/licenses (README → Licences). Runs before dev/build.
 import {
 	cpSync,
 	existsSync,
@@ -16,6 +17,7 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { licenseOf, publishedFiles, readDeclarations, VENDORED_FILE } from '../licenses.config.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, '../static/vendor');
@@ -23,7 +25,7 @@ const toolsDir = join(here, '../../../packages/tools');
 const requireFromTools = createRequire(join(toolsDir, 'package.json'));
 const requireFromWeb = createRequire(join(here, '../package.json'));
 
-const pkgDir = (name, req = requireFromTools) => {
+const findPkgDir = (name, req) => {
 	// Resolve package.json directly when exported, else walk up from the main entry.
 	try {
 		return dirname(req.resolve(`${name}/package.json`));
@@ -35,6 +37,18 @@ const pkgDir = (name, req = requireFromTools) => {
 		while (!isRoot(dir) && dirname(dir) !== dir) dir = dirname(dir);
 		return dir;
 	}
+};
+// Every package files are vendored from, for scripts/check-licenses.mjs.
+const vendored = new Map();
+const pkgDir = (name, req = requireFromTools) => {
+	const dir = findPkgDir(name, req);
+	const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+	vendored.set(`${pkg.name}@${pkg.version}`, {
+		name: pkg.name,
+		version: pkg.version,
+		license: licenseOf(pkg)
+	});
+	return dir;
 };
 
 rmSync(vendor, { recursive: true, force: true });
@@ -151,3 +165,15 @@ const manifest = files.map((p) => ({
 writeFileSync(join(vendor, 'manifest.json'), JSON.stringify(manifest));
 const total = manifest.reduce((n, f) => n + f.bytes, 0);
 console.log(`vendor: ${manifest.length} files, ${(total / 1048576).toFixed(1)} MB → static/vendor`);
+mkdirSync(dirname(VENDORED_FILE), { recursive: true });
+writeFileSync(VENDORED_FILE, JSON.stringify([...vendored.values()], null, '\t'));
+
+// Repository files of copyleft components (src/lib/copyleft.json: patches, build or source files). The
+// repository is private, so they're published with the build; pnpm licenses:check reports missing ones.
+rmSync(join(here, '../static/licenses'), { recursive: true, force: true });
+for (const { file, path } of publishedFiles(readDeclarations())) {
+	const from = join(here, '../../..', file);
+	const to = join(here, '../static', path);
+	mkdirSync(dirname(to), { recursive: true });
+	if (existsSync(from)) cpSync(from, to);
+}

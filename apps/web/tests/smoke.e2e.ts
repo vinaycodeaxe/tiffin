@@ -240,6 +240,37 @@ test('calls itself open source only while the source is published', async ({ pag
 	);
 });
 
+test('the About page links the pinned source of every copyleft component', async ({
+	page,
+	request
+}) => {
+	const declared = JSON.parse(readFileSync('src/lib/copyleft.json', 'utf8')) as {
+		source: string;
+		build?: string;
+		patches?: string[];
+	}[];
+	expect(declared.length).toBeGreaterThan(0);
+	await page.goto('about');
+	const sources = page.getByRole('region', { name: 'Source code of copyleft components' });
+	// The repository is private, so its files (our patches, build scripts) are published with the build.
+	const published = async (kind: string, file: string) => {
+		const link = sources.locator(`a[href$="/licenses/${kind}/${file.split('/').pop()}"]`);
+		const res = await request.get((await link.first().getAttribute('href'))!);
+		expect(await res.text(), file).toBe(readFileSync(`../../${file}`, 'utf8'));
+	};
+	for (const c of declared) {
+		for (const [kind, ref] of [
+			['source', c.source],
+			['build', c.build]
+		] as const) {
+			if (ref && /^https:/.test(ref))
+				await expect(sources.locator(`a[href="${ref}"]`).first()).toBeVisible();
+			else if (ref) await published(kind, ref);
+		}
+		for (const patch of c.patches ?? []) await published('patches', patch);
+	}
+});
+
 test('privacy center shows nothing has been sent', async ({ page }) => {
 	await page.goto('privacy');
 	await expect(page.getByRole('heading', { name: 'Nothing has left this device' })).toBeVisible();

@@ -35,6 +35,32 @@ New file types need an entry in `contentTypes` (`apps/web/security.config.js`), 
 3. Add focused unit tests in `packages/tools/test/` for the behaviour you add.
 4. It appears automatically in the catalogue, search, Magic Drop, recipes and the sitemap.
 
+## Dependencies, engines and packs
+
+Licences must be compatible with AGPL-3.0, and every copyleft component that ships (GPL, LGPL, MPL…), whether an npm package, code bundled inside one, a file vendored into `/vendor` or a `packs.json` pack, needs an entry in `apps/web/src/lib/copyleft.json`:
+
+```json
+{
+	"name": "eSpeak NG",
+	"in": "phonemizer@1.2.1",
+	"license": "GPL-3.0-or-later",
+	"source": "https://github.com/espeak-ng/espeak-ng/tree/1.52.0",
+	"build": "https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278",
+	"patches": [],
+	"note": "Compiled to JavaScript with its English data by phonemizer.js 1.2.1."
+}
+```
+
+- `in`: the npm package and exact version that ships it: its own package, or the one that bundles it. For a pack, `"pack": "<packs.json id>"` instead.
+- `source`: its source code at the shipped version, as an https URL pinned to a tag, release or commit (not a branch), or a file in this repository.
+- `build` (optional, the same way): how that source became the shipped files, when that isn't part of the source: an upstream build recipe or fork, or our own build script in this repository.
+- `patches` (optional): our changes to it, as repository files, e.g. `patches/archive-wasm@2.1.0.patch` from `pnpm patch`. They're required for a patched copyleft package.
+
+This repository is private, so the build publishes the repository files that declarations point to at `/licenses/patches/`, `/licenses/source/` or `/licenses/build/` plus the file name, and the About page links them. Each needs a unique name and an extension listed in `contentTypes` (`apps/web/security.config.js`).
+- `note` (optional): shown on the About page.
+
+Load GPL code only inside a worker of its own, with `import()`, and talk to it through `postMessage`; keep LGPL code in chunks of its own too. `pnpm build && pnpm licenses:check` enforces all of this for bundled code ([README → Copyleft components](README.md#copyleft-components)).
+
 ## Sign-off (DCO)
 
 By contributing you certify the [Developer Certificate of Origin](https://developercertificate.org/) and agree your contribution is licensed under AGPL-3.0-only. Sign each commit:

@@ -114,9 +114,13 @@ export const contentTypes = {
 	'.onnx': 'application/octet-stream',
 	'.ort': 'application/octet-stream',
 	'.otf': 'font/otf',
+	// Our changes to copyleft components, published with their sources (README → Licences).
+	'.patch': 'text/plain; charset=utf-8',
 	'.pdf': 'application/pdf',
 	'.pfb': 'application/octet-stream',
 	'.png': 'image/png',
+	// Build scripts of copyleft components, published with their sources (README → Licences).
+	'.sh': 'text/plain; charset=utf-8',
 	'.svg': 'image/svg+xml',
 	'.tflite': 'application/octet-stream',
 	'.traineddata': 'application/octet-stream',

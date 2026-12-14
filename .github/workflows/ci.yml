@@ -56,9 +56,6 @@ jobs:
       - id: unit
         run: pnpm test
 
-      - id: licenses
-        run: pnpm licenses:check
-
       # Base-path guard: the site under /tiffin on a host that sends no headers, where the page-level CSP
       # and the service worker have to provide them. Every push runs the tests tagged @base.
       - id: subpath-build
@@ -89,6 +86,10 @@ jobs:
         name: Build for https://filekit.page
         run: pnpm build
         timeout-minutes: 5
+
+      # Licences, and the sources of the copyleft components this build ships (README → Licences).
+      - id: licenses
+        run: pnpm licenses:check
 
       - id: budget
         name: Size budget (Azure Static Web Apps Free)

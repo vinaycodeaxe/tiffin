@@ -45,7 +45,7 @@ pnpm dev                      # http://localhost:5173
 | `pnpm build` | Static production build in `apps/web/build`, including `staticwebapp.config.json` |
 | `pnpm --filter web budget` | First-load JS budget per page (130 KB for the home, catalogue and tool pages, 160 KB elsewhere), no tool metadata in those pages' first loads, the Azure Static Web Apps size and file-count limits, and the 15 largest files |
 | `pnpm --filter web budget:growth` | Builds twice — with ten placeholder tools and without — and fails if the home, catalogue or tool pages' first load grows by more than 1 KB (on demand; it takes two builds) |
-| `pnpm licenses:check` | Fails on licences that aren't AGPL-compatible (`--notices` regenerates `THIRD_PARTY_NOTICES.md`) |
+| `pnpm licenses:check` | After `pnpm build`: fails on licences that aren't AGPL-compatible and on copyleft components that ship without a pinned source ([Copyleft components](#copyleft-components); `--notices` regenerates `THIRD_PARTY_NOTICES.md`) |
 | `pnpm test:e2e` | Playwright in Chromium + WebKit against the production build (`pnpm build` first) |
 | `pnpm --filter web serve --mode swa` | Serves `apps/web/build` the way Azure Static Web Apps does (port 4173) |
 | `pnpm verify` | Everything above except end-to-end tests |
@@ -174,3 +174,15 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Security i
 ## Licence
 
 [GNU AGPL-3.0-only](LICENSE). Third-party packages are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); AI model licences are in [`packs.json`](packages/tools/src/ai/packs.json).
+
+### Copyleft components
+
+Components under copyleft licences (GPL, LGPL, MPL and the like) come with the right to their source code. Each one that ships is declared in [`apps/web/src/lib/copyleft.json`](apps/web/src/lib/copyleft.json) with its source pinned to the shipped version (format: [CONTRIBUTING.md](CONTRIBUTING.md#dependencies-engines-and-packs)), and the About page links them all. `pnpm build` records what it ships ([`licenses.config.js`](apps/web/licenses.config.js), `scripts/copy-vendor.mjs`), and `pnpm licenses:check` then fails when:
+
+- a bundled or vendored npm package, or a `packs.json` pack, under a copyleft licence has no declaration, or a declaration names a package version the build doesn't ship;
+- a `source` or `build` is neither an https URL pinned to a version tag or a commit nor a file in this repository;
+- a shipped copyleft package is patched (`pnpm patch`) and its declaration doesn't list the patch;
+- a repository file a declaration points to (a patch, our own build script) is missing, has an extension the site can't serve, or shares its name with another. The repository is private, so the build publishes these at `/licenses/patches/`, `/licenses/source/` and `/licenses/build/` (by file name);
+- GPL code is bundled into a chunk that pages load, or shares a chunk with Tiffin's own code. GPL components run as separate programs: in a worker of their own, loaded there with `import()`, talking to the app with `postMessage`. LGPL code must also be in chunks of its own, so it can be swapped for a modified build.
+
+Code loaded by URL (vendored into `/vendor`, or a pack) isn't bundled, so the check can't see where it runs: load GPL code like that from a worker too.

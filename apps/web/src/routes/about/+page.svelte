@@ -1,11 +1,42 @@
 <script lang="ts">
-	import { packsOrigin } from '#lib/paths.js';
+	import copyleft from '#lib/copyleft.json';
+	import { link, packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const TOOL_COUNT = $derived(data.toolCount);
+
+	/** Copyleft components that ship, with their pinned sources (README → Licences). */
+	interface Copyleft {
+		name: string;
+		in?: string;
+		pack?: string;
+		license: string;
+		source: string;
+		build?: string;
+		patches?: string[];
+		note?: string;
+	}
+	const COPYLEFT: Copyleft[] = copyleft;
+
+	/** "espeak-ng 1.52.0" for a GitHub URL pinned to a tag or commit, else the URL without https://. */
+	function label(url: string): string {
+		const u = new URL(url);
+		const [, , repo, kind, ref] = u.pathname.split('/');
+		if (u.host !== 'github.com' || !repo || !ref || !['tree', 'blob', 'commit'].includes(kind!))
+			return u.host + u.pathname;
+		return `${repo} ${/^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : ref}`;
+	}
+
+	/** A pinned URL, or a file in Tiffin's private repository that the build publishes under /licenses/. */
+	function sourceLink(value: string, kind: 'source' | 'build') {
+		if (/^[a-z][a-z\d+.-]*:/i.test(value))
+			return { href: value, text: label(value), rel: 'noopener noreferrer' };
+		const name = value.split('/').pop()!;
+		return { href: link(`/licenses/${kind}/${name}`), text: name, rel: undefined };
+	}
 
 	// "Open source" only while the source is published (SOURCE_URL).
 	const description = `Tiffin is a free${SITE.source ? ', open-source' : ''} toolbox that runs entirely in your browser. Credits and licences for the open-source engines it's built on.`;
@@ -194,6 +225,49 @@
 				: ''}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and
 			Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.
 		</p>
+	</section>
+
+	<section class="card block" aria-labelledby="sources-h">
+		<h2 id="sources-h">Source code of copyleft components</h2>
+		<p class="muted">
+			These components are under copyleft licences, which give you the right to their source code.
+			Here it is, at the versions Tiffin ships{COPYLEFT.some((c) => c.patches?.length)
+				? ', with the changes Tiffin made to them'
+				: ''}.
+		</p>
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th scope="col">Component</th><th scope="col">Licence</th><th scope="col">Source</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each COPYLEFT as c (`${c.name} ${c.in ?? c.pack}`)}
+						{@const source = sourceLink(c.source, 'source')}
+						{@const build = c.build && sourceLink(c.build, 'build')}
+						<tr>
+							<th scope="row">
+								{c.name} <span class="muted small">in {c.in ?? `the ${c.pack} pack`}</span>
+							</th>
+							<td class="mono">{c.license}</td>
+							<td>
+								<a href={source.href} rel={source.rel}>{source.text}</a>
+								{#if build}
+									· built with <a href={build.href} rel={build.rel}>{build.text}</a>
+								{/if}
+								{#each c.patches ?? [] as patch (patch)}
+									· <a href={link(`/licenses/patches/${patch.split('/').pop()}`)}>
+										Tiffin's changes
+									</a>
+								{/each}
+								{#if c.note}<br /><span class="muted small">{c.note}</span>{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	</section>
 </div>
 
