@@ -7,6 +7,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { shippedPackages } from './licenses.config.js';
 import { pageCsp, securityHeaders } from './security.config.js';
 import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from './site.config.js';
+import { vendorLayout } from './vendor.config.js';
 import { placeholderTools } from './scripts/budget-placeholders.mjs';
 
 /** scripts/budget-growth.mjs only: build with this many placeholder tools added to the catalogue. */
@@ -91,6 +92,8 @@ export default defineConfig(({ command }) => ({
 		__PACKS_URL__: JSON.stringify(packsUrl),
 		// For the service worker's fallback on hosts that send no headers.
 		__SECURITY_HEADERS__: JSON.stringify(productionHeaders),
+		// Where scripts/copy-vendor.mjs put each vendored package (vendorPath() in @tiffin/tools/lib/vendor).
+		__VENDOR__: JSON.stringify(vendorLayout()),
 		...(extraTools ? { __BUDGET_EXTRA_TOOLS__: JSON.stringify(placeholderTools(extraTools)) } : {})
 	},
 	resolve: {

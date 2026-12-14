@@ -5,9 +5,12 @@
 //                   handling Azure shows with trailingSlash 'never' (checked against filekit.page):
 //                   a route also matches its path with a trailing slash ('/tools/' → tools.html), '/x.html'
 //                   redirects to '/x', '/x' serves x.html and '/x/' redirects to '/x' when x.html exists.
+//                   Like Azure, every file has the same ETag (one per deployment), and a request with a
+//                   matching If-None-Match gets a bare 304: no headers but Date, not even the security ones.
 //   --mode subpath  a static host without custom headers (like GitHub Pages) under BASE_PATH:
 //                   '/x' → x.html, '/dir' → 301 '/dir/', and 404.html with status 404 for anything else.
 // Usage: node scripts/serve.mjs --mode swa|subpath [--port 4173]
+import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
@@ -72,6 +75,18 @@ function swa() {
 		return Object.fromEntries([...out.values()].filter(([, v]) => v !== ''));
 	};
 	const typeOf = (path) => config.mimeTypes?.[extname(path).toLowerCase()];
+	// Azure's validators: one ETag for the whole deployment, and the deployment's time.
+	const version = readFileSync(join(root, '_app/version.json'));
+	const etag = `"${parseInt(createHash('sha256').update(version).digest('hex').slice(0, 7), 16)}"`;
+	const lastModified = statSync(join(root, '_app/version.json')).mtime.toUTCString();
+	/** Azure answers a matching If-None-Match with a 304 that carries only Date. */
+	const unchanged = (req, res) => {
+		const tags = req.headers['if-none-match']?.split(',').map((t) => t.trim().replace(/^W\//, ''));
+		if (!tags?.some((t) => t === etag || t === '*')) return false;
+		res.writeHead(304).end();
+		return true;
+	};
+	const validators = { ETag: etag, 'Last-Modified': lastModified };
 
 	return (req, res, url, path, head) => {
 		const redirect = (status, location) => {
@@ -91,11 +106,12 @@ function swa() {
 			: (file(target) ?? (never ? file(`${target}.html`) : null));
 		// Like Static Web Apps, never serve a file type the configuration doesn't name.
 		if (found && typeOf(found)) {
+			if (unchanged(req, res)) return;
 			return send(
 				res,
 				rule?.statusCode ?? 200,
 				found,
-				{ ...headers(rule?.headers), 'Content-Type': typeOf(found) },
+				{ ...headers(rule?.headers), 'Content-Type': typeOf(found), ...validators },
 				head
 			);
 		}

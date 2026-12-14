@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Copies self-hosted engine assets (pdf.js data, Tesseract, ONNX Runtime) from node_modules into
-// static/vendor so the app never fetches code from a CDN. Runs before dev/build.
+// static/vendor so the app never fetches code from a CDN. Runs before dev/build. Each package ends up in a
+// folder named after its content, static/vendor/<package>-<hash>/ (vendor.config.js).
 import {
 	cpSync,
 	existsSync,
@@ -248,19 +249,35 @@ const walk = (dir, files = []) => {
 // licence texts such as pdfjs/cmaps/LICENSE ship as LICENSE.txt.
 for (const p of walk(vendor)) if (!extname(p)) renameSync(p, `${p}.txt`);
 
-// Asset manifest with hashes, used by the service worker to verify "offline packs".
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const relative = (p) =>
+	p
+		.slice(vendor.length + 1)
+		.split('\\')
+		.join('/');
+
+// Each package's folder is named after its content, static/vendor/<package>-<hash>/ (vendor.config.js), so
+// hosts let browsers keep these files for good. The paths inside a folder stay as they are.
+const hashes = new Map(walk(vendor).map((p) => [relative(p), sha256(readFileSync(p))]));
+for (const dir of readdirSync(vendor)) {
+	if (!statSync(join(vendor, dir)).isDirectory()) continue;
+	const listing = [...hashes]
+		.filter(([path]) => path.startsWith(`${dir}/`))
+		.sort(([a], [b]) => (a < b ? -1 : 1))
+		.map(([path, hash]) => `${path.slice(dir.length + 1)} ${hash}\n`)
+		.join('');
+	renameSync(join(vendor, dir), join(vendor, `${dir}-${sha256(listing).slice(0, 8)}`));
+}
+
+// Every file with its size and SHA-256, which offline packs are checked against: manifest-<hash>.json.
 const files = walk(vendor);
 const manifest = files.map((p) => ({
-	path:
-		'/vendor/' +
-		p
-			.slice(vendor.length + 1)
-			.split('\\')
-			.join('/'),
+	path: `/vendor/${relative(p)}`,
 	bytes: statSync(p).size,
-	sha256: createHash('sha256').update(readFileSync(p)).digest('hex')
+	sha256: sha256(readFileSync(p))
 }));
-writeFileSync(join(vendor, 'manifest.json'), JSON.stringify(manifest));
+const manifestJson = JSON.stringify(manifest);
+writeFileSync(join(vendor, `manifest-${sha256(manifestJson).slice(0, 8)}.json`), manifestJson);
 const total = manifest.reduce((n, f) => n + f.bytes, 0);
 console.log(`vendor: ${manifest.length} files, ${(total / 1048576).toFixed(1)} MB → static/vendor`);
 mkdirSync(dirname(VENDORED_FILE), { recursive: true });

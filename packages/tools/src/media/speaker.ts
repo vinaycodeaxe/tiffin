@@ -1,4 +1,5 @@
 import { ToolError, type DeviceInfo } from '@tiffin/core';
+import { vendorPath } from '../lib/vendor';
 import type { CancelRequest, EspeakConnect, SpeakEvent, SpeakRequest } from './tts.worker';
 
 export interface SpeakOptions {
@@ -37,7 +38,7 @@ export class Speaker {
 	#ensure(assets: string): Worker {
 		if (this.#worker) return this.#worker;
 		const worker = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module', name: 'tts' });
-		const espeak = new Worker(new URL('vendor/phonemizer/worker.js', assets), { type: 'module', name: 'espeak-ng' });
+		const espeak = new Worker(new URL(vendorPath('vendor/phonemizer/worker.js'), assets), { type: 'module', name: 'espeak-ng' });
 		const channel = new MessageChannel();
 		espeak.postMessage({ type: 'connect' }, [channel.port1]);
 		worker.postMessage({ type: 'espeak', port: channel.port2 } satisfies EspeakConnect, [channel.port2]);

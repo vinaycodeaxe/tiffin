@@ -1,5 +1,6 @@
 import packsJson from '@tiffin/tools/ai/packs.json';
 import { packFileUrl } from '@tiffin/tools/lib/packs';
+import { VENDOR_MANIFEST, vendorPath } from '@tiffin/tools/lib/vendor';
 import type { DeviceInfo } from '@tiffin/core';
 import { PACK_CACHE } from './cache-names';
 import { assetUrl, packsUrl } from './paths';
@@ -88,7 +89,7 @@ export const MODEL_PACKS: Pack[] = (packsJson as (Omit<Pack, 'kind'> & { optiona
 
 /** Engine groups, built from the hashed vendor manifest written at build time. */
 export async function enginePacks(): Promise<Pack[]> {
-	const res = await fetch(assetUrl('/vendor/manifest.json'));
+	const res = await fetch(assetUrl(VENDOR_MANIFEST));
 	if (!res.ok) return [];
 	const files = (await res.json()) as AssetFile[];
 	return ENGINES.map((g) => ({
@@ -96,7 +97,7 @@ export async function enginePacks(): Promise<Pack[]> {
 		title: g.title,
 		summary: g.summary,
 		kind: 'engine' as const,
-		files: files.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(p)))
+		files: files.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(vendorPath(p))))
 	})).filter((p) => p.files.length);
 }
 
@@ -177,12 +178,12 @@ export async function downloadPack(
 		) {
 			throw new Error(`${f.path.split('/').pop()} failed its integrity check — try again.`);
 		}
-		await cache.put(
-			url,
-			new Response(blob, {
-				headers: { 'Content-Type': blob.type, 'Content-Length': String(blob.size) }
-			})
-		);
+		// With the host's headers: a worker script needs its Cross-Origin-Embedder-Policy (Chromium refuses
+		// one without it on a cross-origin isolated page), and its CSP. The body is already decoded.
+		const headers = new Headers(res.headers);
+		headers.delete('Content-Encoding');
+		headers.set('Content-Length', String(blob.size));
+		await cache.put(url, new Response(blob, { headers }));
 	}
 	onProgress(1);
 }

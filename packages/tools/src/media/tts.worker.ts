@@ -6,6 +6,7 @@
 import type { DeviceInfo, RunContext } from '@tiffin/core';
 import { getOrt, getSession } from '../lib/ort';
 import { loadPackFile } from '../lib/packs';
+import { vendorPath } from '../lib/vendor';
 import {
 	MODEL_PATH,
 	STYLE_DIM,
@@ -88,7 +89,7 @@ function context(msg: SpeakRequest): RunContext {
 		},
 		log: () => {},
 		device: msg.device,
-		assetUrl: (p) => new URL(p.replace(/^\/+/, ''), msg.assets).href,
+		assetUrl: (p) => new URL(vendorPath(p).replace(/^\/+/, ''), msg.assets).href,
 		packsUrl: msg.packs
 	};
 }

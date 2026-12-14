@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // Runs Whisper via Transformers.js in its own worker. All files load from this site only.
 import { env, pipeline } from '@huggingface/transformers';
+import { vendorPath } from '../lib/vendor';
 
 interface Job {
 	audio: Float32Array;
@@ -25,7 +26,7 @@ function configure(rawBase: string, threads: number) {
 	env.useBrowserCache = false;
 	(env as unknown as { useWasmCache: boolean }).useWasmCache = false;
 	const wasm = env.backends.onnx.wasm!;
-	wasm.wasmPaths = { mjs: `${base}/vendor/ort/ort-wasm-simd-threaded.mjs`, wasm: `${base}/vendor/ort/ort-wasm-simd-threaded.wasm` };
+	wasm.wasmPaths = { mjs: `${base}${vendorPath('/vendor/ort/ort-wasm-simd-threaded.mjs')}`, wasm: `${base}${vendorPath('/vendor/ort/ort-wasm-simd-threaded.wasm')}` };
 	wasm.numThreads = threads;
 	wasm.proxy = false;
 }

@@ -1,4 +1,5 @@
 import { resolve } from '$app/paths';
+import { vendorPath } from '@tiffin/tools/lib/vendor';
 
 // Tiffin is served from a domain root (production) or under a base path (BASE_PATH, e.g. '/tiffin'),
 // so never hard-code '/…' URLs: use link() for pages and assetUrl() for files.
@@ -16,9 +17,12 @@ export function pageUrl(path: `/${string}`): string {
 	return new URL(link(path), location.href).href;
 }
 
-/** Absolute URL of a static file given as a root-style path: '/vendor/ort/', '/models/x.onnx'. Browser only. */
+/**
+ * Absolute URL of a static file given as a root-style path: '/vendor/ort/', '/models/x.onnx'. Vendored
+ * engines are named by package and get their folder's content hash here (vendorPath()). Browser only.
+ */
 export function assetUrl(path: string): string {
-	return new URL(link(`/${path.replace(/^\/+/, '')}`), location.href).href;
+	return new URL(link(`/${vendorPath(path).replace(/^\/+/, '')}`), location.href).href;
 }
 
 const PACKS = __PACKS_URL__.trim();

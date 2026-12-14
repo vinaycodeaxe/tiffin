@@ -19,6 +19,8 @@ import {
 declare const __SECURITY_HEADERS__: Record<string, string>;
 /** PACKS_URL from site.config.js: where optional model packs download from ('' = this site's /models/). */
 declare const __PACKS_URL__: string;
+/** This build's vendored folders, /vendor/<package>-<content hash>/, and their manifest (vendor.config.js). */
+declare const __VENDOR__: { dirs: Record<string, string>; manifest: string };
 
 const SHELL = `${SHELL_PREFIX}${version}`;
 /** Where this deployment lives: '/' at a domain root, or e.g. '/tiffin/' under a base path. */
@@ -81,7 +83,7 @@ self.addEventListener('install', (event) => {
 });
 
 async function install() {
-	const res = await fetch(`${LIST}?v=${encodeURIComponent(version)}`, { cache: 'no-cache' });
+	const res = await fetch(`${LIST}?v=${encodeURIComponent(version)}`, { cache: 'no-store' });
 	if (!res.ok) throw new Error(`${LIST}: HTTP ${res.status}`);
 	const list = (await res.clone().json()) as OfflineList;
 	// The site was deployed again after this worker was fetched: the next worker installs instead.
@@ -92,8 +94,13 @@ async function install() {
 	// tool used them) aren't downloaded again. Pages and their data change with every version.
 	const saved = await savedCode();
 	const files = list.install.filter(isCode).map(abs);
-	await code.addAll(files.filter((f) => !saved.has(f)));
-	await shell.addAll(list.install.filter((p) => !isCode(p)).map((p) => pageKey(abs(p), BASE)));
+	await code.addAll(
+		files.filter((f) => !saved.has(f)).map((f) => new Request(f, { cache: 'force-cache' }))
+	);
+	// Never revalidated (see network()): pages straight from the network.
+	await shell.addAll(
+		list.install.filter((p) => !isCode(p)).map((p) => fresh(pageKey(abs(p), BASE)))
+	);
 	await shell.put(LIST, res);
 }
 
@@ -119,6 +126,7 @@ self.addEventListener('activate', (event) => {
 		(async () => {
 			for (const key of await caches.keys())
 				if (key.startsWith(SHELL_PREFIX) && key !== SHELL) await caches.delete(key);
+			await pruneVendor();
 			// Build files no version in use needs any more.
 			const list = await offlineList();
 			if (list) {
@@ -133,6 +141,49 @@ self.addEventListener('activate', (event) => {
 		})()
 	);
 });
+
+/** Drops vendored files of other builds: each build's engines are in folders named after their content. */
+async function pruneVendor() {
+	const keep = new Set([...Object.values(__VENDOR__.dirs), __VENDOR__.manifest]);
+	const packs = await caches.open(PACK_CACHE);
+	for (const req of await packs.keys()) {
+		const url = new URL(req.url);
+		if (url.origin !== self.location.origin) continue;
+		const path = sitePath(url.pathname, BASE);
+		const name = path?.startsWith('/vendor/') ? path.split('/')[2] : undefined;
+		if (name !== undefined && !keep.has(name)) await packs.delete(req);
+	}
+}
+
+/**
+ * A request that goes straight to the network, without the HTTP cache (see network()). Made from the URL:
+ * WebKit keeps the cache mode of a request it copies, and after a reload that means revalidating.
+ */
+function fresh(req: Request | string): Request {
+	if (typeof req === 'string') return new Request(req, { cache: 'no-store' });
+	return new Request(req.url, {
+		cache: 'no-store',
+		credentials: req.credentials,
+		redirect: req.redirect
+	});
+}
+
+/**
+ * The request this worker sends for a file of this site it doesn't have. Azure Static Web Apps answers a
+ * revalidation with a bare 304, without any of the file's headers, and WebKit then fails the load: a worker
+ * script for its missing COEP, a script fetched here with "Load failed". So nothing is revalidated from
+ * here. Pages and worker scripts come straight from the network; other files named after their content
+ * (build files, vendored engines) from the HTTP cache whenever it has them, as any copy of them is right;
+ * everything else from the network.
+ */
+function network(req: Request, path: string | null): Request {
+	if (path === null) return req;
+	if (req.mode === 'navigate' || req.destination === 'worker' || req.destination === 'sharedworker')
+		return fresh(req);
+	// Named after their content, any copy is right: the host lets browsers keep them without revalidating.
+	const named = path.startsWith('/_app/immutable/') || path.startsWith('/vendor/');
+	return named ? req : fresh(req);
+}
 
 self.addEventListener('message', (event) => {
 	const type = (event.data as { type?: string })?.type;
@@ -182,7 +233,7 @@ function saveAllTools(): Promise<void> {
 			let done = 0;
 			await each(missing, 3, async ([path, , download]) => {
 				try {
-					const res = await fetch(abs(path));
+					const res = await fetch(abs(path), { cache: 'force-cache' });
 					if (res.ok) await code.put(abs(path), res);
 					else stale ||= res.status === 404;
 				} catch {
@@ -306,7 +357,13 @@ async function packFirst(req: Request): Promise<Response> {
 	const cache = await caches.open(PACK_CACHE);
 	const hit = await cache.match(req, MATCH);
 	if (hit) return hit;
-	const res = await fetch(req);
+	const url = new URL(req.url);
+	const res = await fetch(
+		network(req, url.origin === self.location.origin ? sitePath(url.pathname, BASE) : null)
+	);
+	// Vendored files gone from the server: the site was updated since this version loaded (see shellFirst()).
+	if (res.status === 404 && req.url.startsWith(self.registration.scope))
+		void self.registration.update().catch(() => {});
 	// A download from the declared pack host, for the Privacy center (pages can't see their workers' requests).
 	if (PACK_HOST && req.url.startsWith(PACK_HOST))
 		void tell({ type: 'ledger-pack', bytes: Number(res.headers.get('content-length')) || 0 });
@@ -322,7 +379,7 @@ async function shellFirst(req: Request, url: URL, path: string): Promise<Respons
 	const hit = await cache.match(key, MATCH);
 	if (hit) return hit;
 	try {
-		const res = await fetch(req);
+		const res = await fetch(network(req, path));
 		// Build files never change, so a tool's code, workers and codecs are kept the first time it's used.
 		if (code && res.status === 200) void cache.put(req, res.clone()).catch(() => {});
 		// Gone from the server: the site was updated since this version loaded. Fetching the new worker

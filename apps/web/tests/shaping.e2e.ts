@@ -7,6 +7,7 @@ import { pdfTextFonts } from '../../../packages/tools/src/lib/pdf-text';
 import { assetUrl, fontFile, serveFonts } from '../../../packages/tools/test/assets';
 import { downloaded, expect, makePdf, pdfFile, test } from './fixtures';
 import { pdfjsText } from './formats';
+import { vendorFile } from './hosting';
 
 // Text in the PDFs Tiffin makes is shaped by HarfBuzz (packages/tools/src/lib/shaped-text.ts). Here pdf.js
 // renders such PDFs in the browser, next to the browser's own shaping of the same text in the same font.
@@ -294,9 +295,10 @@ async function similarity(
 		},
 		{
 			pdf: Buffer.from(pdf).toString('base64'),
-			cases,
+			// The page loads the fonts from the build, where vendored files carry their folder's hash.
+			cases: cases.map((c) => ({ ...c, font: vendorFile(c.font) })),
 			layouts,
-			probe: { ...LIFT_PROBE, layout: await layout(LIFT_PROBE) },
+			probe: { ...LIFT_PROBE, font: vendorFile(LIFT_PROBE.font), layout: await layout(LIFT_PROBE) },
 			size: SIZE,
 			scale: SCALE,
 			x: X,

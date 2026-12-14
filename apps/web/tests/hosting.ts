@@ -1,4 +1,7 @@
+import { fileURLToPath } from 'node:url';
+import { vendorPath } from '../../../packages/tools/src/lib/vendor';
 import { basePath } from '../site.config.js';
+import { vendorLayout } from '../vendor.config.js';
 
 /**
  * How the site under test is served (E2E_SERVER):
@@ -23,3 +26,11 @@ export const baseURL = external ?? `http://localhost:${port}${basePath}/`;
 
 /** Whether the host sends the production security headers (CSP, COOP/COEP…) with every response. */
 export const hostHeaders = server !== 'subpath';
+
+/** Where the build under test put a vendored file: '/vendor/fonts/x.ttf' → '/vendor/fonts-1a2b3c4d/x.ttf'. */
+export function vendorFile(path: string): string {
+	return vendorPath(
+		path,
+		vendorLayout(fileURLToPath(new URL('../build/vendor', import.meta.url))).dirs
+	);
+}

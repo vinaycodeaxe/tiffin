@@ -155,6 +155,9 @@ export function staticWebAppConfig({ pages, extensions, headers }) {
 		// Only the first matching rule applies to a request.
 		routes: [
 			{ route: '/_app/immutable/*', headers: { 'Cache-Control': CACHE_IMMUTABLE } },
+			// Vendored engines, in folders named after their content (vendor.config.js): never revalidated, as
+			// Azure answers revalidations with a bare 304 that WebKit refuses for worker scripts.
+			{ route: '/vendor/*', headers: { 'Cache-Control': CACHE_IMMUTABLE } },
 			// Each page is a prerendered x.html. Spelled out, because '/tools' is also a folder.
 			...pages.map((page) => ({ route: page, rewrite: `${page}.html` }))
 		],
@@ -172,7 +175,7 @@ export function staticWebAppConfig({ pages, extensions, headers }) {
 export function cloudflareHeaders(headers) {
 	const lines = ['/*', ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`)];
 	lines.push('', '/_app/immutable/*', `  Cache-Control: ${CACHE_IMMUTABLE}`);
-	lines.push('', '/vendor/*', '  Cache-Control: public, max-age=604800');
+	lines.push('', '/vendor/*', `  Cache-Control: ${CACHE_IMMUTABLE}`);
 	lines.push('', '/service-worker.js', '  Cache-Control: no-cache');
 	return lines.join('\n') + '\n';
 }

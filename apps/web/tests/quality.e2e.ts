@@ -2,8 +2,17 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { securityHeaders } from '../security.config.js';
 import { connectOrigins } from '../site.config.js';
-import { downloaded, expect, makePdf, pageCount, pdfFile, test } from './fixtures';
-import { hostHeaders } from './hosting';
+import {
+	downloaded,
+	expect,
+	makePdf,
+	pageCount,
+	pdfFile,
+	pngFile,
+	test,
+	textImage
+} from './fixtures';
+import { hostHeaders, vendorFile } from './hosting';
 
 // Offline use and the service worker: also run under a base path, and part of the smoke set.
 const BASE_SMOKE = { tag: ['@base', '@smoke'] };
@@ -127,6 +136,81 @@ test('on fast Wi-Fi every tool downloads in the background, but not on a first v
 	await expect(row.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
 });
 
+/** Reads a line of text with Image to text (OCR) on the current page. */
+async function readText(page: Page) {
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([pngFile('note.png', await textImage(page, 'HELLO TIFFIN 2025'))]);
+	await page.getByRole('button', { name: 'Image to text (OCR)', exact: true }).click();
+	await expect(page.getByRole('region', { name: 'Results' })).toContainText(/HELLO\s+TIFFIN/i, {
+		timeout: 120_000
+	});
+}
+
+/** Starts each worker script and waits a moment: the browser fires 'error' if it refuses one. */
+function startWorkers(page: Page, scripts: [url: string, type: WorkerType][]) {
+	return page.evaluate(
+		(scripts) =>
+			Promise.all(
+				scripts.map(
+					([url, type]) =>
+						new Promise<string>((resolve) => {
+							const worker = new Worker(url, { type });
+							const done = (result: string) => {
+								worker.terminate();
+								resolve(result);
+							};
+							worker.addEventListener('error', () => done(`refused ${url}`));
+							setTimeout(() => done('started'), 2000);
+						})
+				)
+			),
+		scripts
+	);
+}
+
+// Azure Static Web Apps answers a revalidation with a bare 304: no headers at all (serve.mjs does the same).
+// WebKit then refused vendored worker scripts for their missing COEP, so OCR, speech and other engines broke
+// for returning visitors. Vendored files now never need revalidating (vendor.config.js).
+test.describe('a returning visitor, whose browser has the files cached', () => {
+	test('reads text again after a reload, with the page still cross-origin isolated @smoke', async ({
+		page
+	}) => {
+		test.setTimeout(300_000);
+		await page.goto('tools/image-to-text-ocr');
+		await readText(page);
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.ready;
+		});
+		await page.reload();
+		expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
+		await readText(page);
+		await page
+			.getByRole('navigation', { name: 'Main' })
+			.getByRole('link', { name: 'Tools' })
+			.click();
+		await expect(page).toHaveURL(/\/tools$/);
+		expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
+	});
+
+	test.describe('without a service worker', () => {
+		test.use({ serviceWorkers: 'block' });
+
+		test('vendored worker scripts still start after a reload @smoke', async ({ page }) => {
+			const scripts: [string, WorkerType][] = [
+				[vendorFile('vendor/tesseract/worker.min.js'), 'classic'],
+				[vendorFile('vendor/phonemizer/worker.js'), 'module']
+			];
+			await page.goto('tools');
+			expect(await startWorkers(page, scripts)).toEqual(['started', 'started']);
+			await page.reload();
+			expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
+			expect(await startWorkers(page, scripts)).toEqual(['started', 'started']);
+		});
+	});
+});
+
 test(
 	'pages served by the service worker carry the security policy',
 	BASE_SMOKE,
@@ -152,17 +236,25 @@ test(
 );
 
 test(
-	'an engine downloads for offline use and passes its integrity check',
+	'an engine downloads for offline use, passes its integrity check and runs from there',
 	BASE_SMOKE,
 	async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'exercised once, in Chromium');
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await page.goto('settings');
 		const pack = page.getByRole('listitem').filter({ hasText: 'Text recognition (OCR)' });
 		await pack.getByRole('button', { name: /^Get/ }).click();
-		// Each file is checked against the SHA-256 in /vendor/manifest.json before it's kept.
+		// Each file is checked against the SHA-256 in the vendor manifest before it's kept.
 		await expect(pack.getByText('Offline', { exact: true })).toBeVisible({ timeout: 150_000 });
 		await expect(pack.locator('.err')).toHaveCount(0);
+		// The service worker serves the engine from that copy, kept with the host's headers: a worker script
+		// without its Cross-Origin-Embedder-Policy doesn't start on an isolated page.
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.ready;
+		});
+		await page.goto('tools/image-to-text-ocr');
+		await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+		await readText(page);
 	}
 );
 

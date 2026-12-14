@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import type { DeviceInfo, Params, TFile } from '@tiffin/core';
 import { runners } from '@tiffin/tools/runners';
+import { vendorPath } from '@tiffin/tools/lib/vendor';
 
 type RunMessage = {
 	type: 'run';
@@ -44,7 +45,7 @@ self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage>) => {
 			},
 			log: (message) => post({ type: 'log', id, message }),
 			device: msg.device,
-			assetUrl: (p) => new URL(p.replace(/^\/+/, ''), msg.assets).href,
+			assetUrl: (p) => new URL(vendorPath(p).replace(/^\/+/, ''), msg.assets).href,
 			packsUrl: msg.packs
 		});
 		post({ type: 'done', id, files });
