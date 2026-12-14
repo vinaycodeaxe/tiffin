@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import {
 	downloaded,
@@ -118,5 +119,30 @@ test.describe('image tools', () => {
 		await expect(page.getByRole('region', { name: 'Results' })).toContainText(/HELLO\s+TIFFIN/i, {
 			timeout: 200_000
 		});
+	});
+});
+
+test.describe('media tools', () => {
+	test('transcribe speech on the device (Whisper)', async ({ page, browserName }) => {
+		test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
+		test.setTimeout(240_000);
+		await page.goto('tools/transcribe-audio-video');
+		// "Hello world. This is a test.", spoken by Kokoro (tests/assets/hello-world.wav, 16 kHz).
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([
+				{
+					name: 'hello.wav',
+					mimeType: 'audio/wav',
+					buffer: readFileSync(new URL('./assets/hello-world.wav', import.meta.url))
+				}
+			]);
+		await page.getByRole('radio', { name: 'Text (.txt)' }).click();
+		await page.getByRole('button', { name: 'Transcribe audio & video', exact: true }).click();
+		await expect(page.getByRole('region', { name: 'Results' })).toContainText(
+			/hello,? world[.,]? this is a test/i,
+			{ timeout: 200_000 }
+		);
 	});
 });

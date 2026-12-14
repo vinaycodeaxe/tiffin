@@ -19,7 +19,9 @@ function configure(rawBase: string, threads: number) {
 	const base = rawBase.replace(/\/+$/, '');
 	env.allowRemoteModels = false;
 	env.allowLocalModels = true;
-	env.localModelPath = `${base}/models/`;
+	// A path, not a URL: transformers.js only looks for a model's other files (tokenizer, preprocessor)
+	// at local paths, and with an http(s) localModelPath it would assume they don't exist.
+	env.localModelPath = `${new URL(`${base}/`).pathname}models/`;
 	env.useBrowserCache = false;
 	(env as unknown as { useWasmCache: boolean }).useWasmCache = false;
 	const wasm = env.backends.onnx.wasm!;
