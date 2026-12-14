@@ -93,3 +93,15 @@ export const SCALES_TABLE: NumberScale[] = [
 	{ id: 'kharab', label: 'Kharab (100 arab)', value: 1e11 },
 	{ id: 'trillion', label: 'Trillion', value: 1e12 }
 ];
+
+function scaleValue(id: string): number {
+	const scale = SCALES_TABLE.find((s) => s.id === id);
+	if (!scale) throw new Error(`Unknown number scale: ${id}`);
+	return scale.value;
+}
+
+/** A count of a named quantity in ones: 2.5 crore → 25,000,000. */
+export const inOnes = (value: number, scale: string): number => value * scaleValue(scale);
+
+/** A count of one named quantity in another: 2.5 crore → 25 million. */
+export const convertScale = (value: number, from: string, to: string): number => inOnes(value, from) / scaleValue(to);

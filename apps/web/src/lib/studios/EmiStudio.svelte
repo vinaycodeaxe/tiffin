@@ -5,10 +5,11 @@
 		byYear,
 		instalmentDate,
 		MAX_MONTHS,
+		scheduleCsv,
 		type LoanResult,
 		type Prepayment
 	} from '@tiffin/tools/lib/loan';
-	import { CURRENCIES, csvField, csvNumber, formatMoney } from '@tiffin/tools/lib/money';
+	import { CURRENCIES, formatMoney } from '@tiffin/tools/lib/money';
 	import { MONTHS } from '@tiffin/tools/lib/dates';
 	import { download } from '#lib/files.js';
 	import { assetUrl } from '#lib/paths.js';
@@ -143,45 +144,12 @@
 		reduce = 'tenure';
 	}
 
-	function csv(): string {
-		if (!r) return '';
-		const head = [
-			'EMI no.',
-			'Month',
-			'Opening balance',
-			'EMI',
-			'Principal',
-			'Interest',
-			'Prepayment',
-			'Closing balance'
-		];
-		const lines = r.rows.map((row) =>
-			[
-				String(row.month),
-				startDate
-					? (() => {
-							const d = instalmentDate(row.month, startDate);
-							return `${d.year}-${String(d.month).padStart(2, '0')}`;
-						})()
-					: '',
-				csvNumber(row.opening),
-				csvNumber(row.emi),
-				csvNumber(row.principal),
-				csvNumber(row.interest),
-				csvNumber(row.prepayment),
-				csvNumber(row.closing)
-			]
-				.map(csvField)
-				.join(',')
-		);
-		return [head.join(','), ...lines].join('\n') + '\n';
-	}
-
 	function saveCsv() {
+		if (!r) return;
 		download({
 			name: 'emi-schedule.csv',
 			type: 'text/csv',
-			blob: new Blob([csv()], { type: 'text/csv' })
+			blob: new Blob([scheduleCsv(r.rows, startDate)], { type: 'text/csv' })
 		});
 	}
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { addMonths, age, dayNumber, eligibility, isLeapYear, parseISODate, toISODate, weekday, type YMD } from '../src/lib/dates';
-import { amortize, byYear, emi, instalmentDate } from '../src/lib/loan';
+import { addMonths, age, dayNumber, eligibility, isLeapYear, parseISODate, toISODate, weekday, WEEKDAYS, type YMD } from '../src/lib/dates';
+import { amortize, byYear, emi, instalmentDate, scheduleCsv } from '../src/lib/loan';
 import { beforeGst2, GST_2_DATE, gst, gstRatesFor, invoice, isOutdatedRate } from '../src/lib/gst';
 import { beforeChange, changeBy, percentChange, percentOf, tidy, wholeFromPart, whatPercent } from '../src/lib/percent';
 import { cagr, lumpsum, presentValue, sip, sipFutureValue } from '../src/lib/invest';
 import { belowAbsoluteZero, CATEGORIES, convert, formatValue, significant } from '../src/lib/units';
-import { compactIndian, csvField, csvNumber, formatMoney, parseAmount, roundTo } from '../src/lib/money';
-import { rupeesInWords, withDecimals, wordsIndian, wordsInternational } from '../src/lib/numwords';
+import { compactIndian, csvField, csvNumber, formatMoney, formatNumber, parseAmount, roundTo } from '../src/lib/money';
+import { convertScale, inOnes, rupeesInWords, withDecimals, wordsIndian, wordsInternational } from '../src/lib/numwords';
 import { tablePdf, winAnsi } from '../src/lib/report-pdf';
 import { ctx, pdfLines } from './helpers';
 
@@ -69,6 +69,7 @@ describe('dates & age', () => {
 		expect(weekday(d('1947-08-15'))).toBe(5); // Friday
 		expect(weekday(d('2000-01-01'))).toBe(6); // Saturday
 		expect(weekday(d('1970-01-01'))).toBe(4); // Thursday
+		expect(WEEKDAYS[weekday(d('1995-08-15'))]).toBe('Tuesday');
 	});
 
 	it('checks exam age limits and the qualifying birth-date range', () => {
@@ -129,6 +130,18 @@ describe('loans', () => {
 		expect(extra.rows.at(-1)!.closing).toBe(0);
 	});
 
+	it('exports the schedule as CSV, one line per instalment', () => {
+		const r = amortize({ principal: 1_000_000, annualRate: 8.5, months: 240 });
+		const lines = scheduleCsv(r.rows).split('\n');
+		expect(lines.pop()).toBe('');
+		expect(lines).toHaveLength(241);
+		expect(lines[0]).toBe('EMI no.,Month,Opening balance,EMI,Principal,Interest,Prepayment,Closing balance');
+		expect(lines[1]).toMatch(/^1,,1000000\.00,8678\.\d\d,1594\.\d\d,7083\.33,0\.00,998405\.\d\d$/);
+		expect(lines.at(-1)).toMatch(/^240,,8\d{3}\.\d\d,.*,0\.00$/);
+		const dated = scheduleCsv(r.rows.slice(0, 3), { year: 2026, month: 11 }).split('\n');
+		expect(dated.slice(1, 4).map((l) => l.split(',')[1])).toEqual(['2026-11', '2026-12', '2027-01']);
+	});
+
 	it('rejects impossible loans', () => {
 		expect(() => amortize({ principal: 0, annualRate: 9, months: 12 })).toThrow(/amount/);
 		expect(() => amortize({ principal: 1000, annualRate: 9, months: 0 })).toThrow(/Tenure/);
@@ -158,6 +171,9 @@ describe('GST', () => {
 		expect(isOutdatedRate(40, '2025-01-01')).toBe(true);
 		expect(isOutdatedRate(28, '2025-01-01')).toBe(false);
 		expect(isOutdatedRate(7.5, '2026-01-01')).toBe(false);
+		expect(gstRatesFor('2025-03-31').map((r) => r.rate)).toContain(28);
+		expect(gstRatesFor('2025-03-31').map((r) => r.rate)).not.toContain(40);
+		expect(isOutdatedRate(28, '2026-03-31')).toBe(true);
 	});
 
 	it('adds and removes GST with the CGST/SGST or IGST split', () => {
@@ -190,6 +206,15 @@ describe('GST', () => {
 		expect(inv.roundOff).toBeCloseTo(0.04, 9);
 		expect(inv.payable).toBe(2584);
 		expect(invoice([{ description: '', qty: 1, price: Number.NaN, rate: 18, inclusive: false }], 'inter').lines).toHaveLength(0);
+		const two = invoice(
+			[
+				{ description: '', qty: 1, price: 500, rate: 18, inclusive: false },
+				{ description: '', qty: 1, price: 500, rate: 5, inclusive: false }
+			],
+			'intra'
+		);
+		expect(formatMoney(two.totals.total, 'INR', 2, true)).toBe('₹1,115.00');
+		expect(formatMoney(gst(999, 18, 'remove', 'inter').igst, 'INR', 2, true)).toBe('₹152.39');
 	});
 });
 
@@ -209,6 +234,9 @@ describe('percentages', () => {
 		expect(tidy(0.1 + 0.2)).toBe('0.3');
 		expect(tidy(1234567.891)).toBe('12,34,567.891');
 		expect(tidy(null)).toBe('—');
+		expect(tidy(percentOf(20, 150))).toBe('30');
+		expect(tidy(percentOf(12.5, 640))).toBe('80');
+		expect(tidy(beforeChange(1180, 18))).toBe('1,000');
 	});
 });
 
@@ -233,6 +261,9 @@ describe('investments', () => {
 
 	it('compounds a lump sum yearly and adjusts for inflation', () => {
 		expect(lumpsum(100_000, 12, 10).value).toBeCloseTo(310_584.82, 1);
+		expect(formatMoney(lumpsum(100_000, 12, 10).value, 'INR', 0)).toBe('₹3,10,585');
+		const r = sip(10_000, 12, 10);
+		expect([formatMoney(r.value, 'INR', 0), formatMoney(r.invested, 'INR', 0)]).toEqual(['₹23,23,391', '₹12,00,000']);
 		expect(presentValue(100, 6, 1)).toBeCloseTo(94.34, 2);
 		expect(cagr(100, 200, 6)).toBeCloseTo(12.246, 2);
 		expect(cagr(0, 200, 6)).toBeNull();
@@ -259,6 +290,9 @@ describe('units', () => {
 		expect(significant(convert(0, 'temperature', 'k', 'c'))).toBe(-273.15);
 		expect(belowAbsoluteZero(-300, 'c')).toBe(true);
 		expect(belowAbsoluteZero(0, 'k')).toBe(false);
+		expect(formatValue(convert(1, 'mass', 'kg', 'lb'))).toBe('2.204623');
+		expect(formatValue(convert(1, 'mass', 'lb', 'kg'))).toBe('0.45359237');
+		expect(formatValue(convert(100, 'temperature', 'f', 'c'))).toBe('37.777778');
 	});
 
 	it('has unique unit ids and formats results', () => {
@@ -315,6 +349,16 @@ describe('money & numbers', () => {
 		expect(withDecimals(3.14, wordsIndian)).toBe('three point one four');
 		expect(withDecimals(-0.5, wordsInternational)).toBe('minus zero point five');
 		expect(() => wordsIndian(1e20)).toThrow(RangeError);
+	});
+
+	it('converts between lakh/crore and million/billion', () => {
+		expect(convertScale(2.5, 'crore', 'million')).toBe(25);
+		expect(convertScale(1, 'billion', 'arab')).toBe(1);
+		expect(convertScale(10, 'lakh', 'million')).toBe(1);
+		expect(inOnes(2.5, 'crore')).toBe(25_000_000);
+		expect(formatNumber(inOnes(2.5, 'crore'), 'en-IN', 4)).toBe('2,50,00,000');
+		expect(withDecimals(inOnes(2.5, 'crore'), wordsIndian)).toBe('two crore fifty lakh');
+		expect(() => convertScale(1, 'zillion', 'one')).toThrow(/zillion/);
 	});
 
 	it('makes spreadsheet-safe CSV fields', () => {

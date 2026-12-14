@@ -8,6 +8,8 @@
 		formatValue
 	} from '@tiffin/tools/lib/units';
 	import {
+		convertScale,
+		inOnes,
 		rupeesInWords,
 		SCALES_TABLE,
 		withDecimals,
@@ -88,11 +90,7 @@
 
 	const result = $derived.by(() => {
 		if (!Number.isFinite(value)) return null;
-		if (cat === 'numbers') {
-			const a = SCALES_TABLE.find((s) => s.id === from)!.value;
-			const b = SCALES_TABLE.find((s) => s.id === to)!.value;
-			return (value * a) / b;
-		}
+		if (cat === 'numbers') return convertScale(value, from, to);
 		return convert(value, cat, from, to);
 	});
 	const invalidTemp = $derived(
@@ -102,11 +100,10 @@
 	const all = $derived.by(() => {
 		if (!Number.isFinite(value)) return [];
 		if (cat === 'numbers') {
-			const base = value * SCALES_TABLE.find((s) => s.id === from)!.value;
 			return SCALES_TABLE.map((s) => ({
 				id: s.id,
 				label: s.label,
-				text: formatValue(base / s.value)
+				text: formatValue(convertScale(value, from, s.id))
 			}));
 		}
 		return (category(cat)?.units ?? []).map((u) => ({
@@ -117,11 +114,7 @@
 	});
 
 	// Numbers mode: the whole amount in ones.
-	const amount = $derived(
-		cat === 'numbers' && Number.isFinite(value)
-			? value * SCALES_TABLE.find((s) => s.id === from)!.value
-			: null
-	);
+	const amount = $derived(cat === 'numbers' && Number.isFinite(value) ? inOnes(value, from) : null);
 	const spell = (f: (n: number) => string, n: number) => {
 		try {
 			return withDecimals(Math.round(n * 1e4) / 1e4, f);

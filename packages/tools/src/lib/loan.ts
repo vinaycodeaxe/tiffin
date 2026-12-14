@@ -1,4 +1,5 @@
 /** Reducing-balance loans: EMI, amortisation schedules and prepayments. */
+import { csvField, csvNumber } from './money';
 
 export interface Prepayment {
 	/** Paid together with this instalment (1 = the first EMI). */
@@ -158,4 +159,20 @@ export function byYear(rows: ScheduleRow[], principal: number, start?: { year: n
 export function instalmentDate(n: number, start: { year: number; month: number }): { year: number; month: number } {
 	const index = start.year * 12 + (start.month - 1) + (n - 1);
 	return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+}
+
+/** The schedule as CSV, one line per instalment; each is dated (YYYY-MM) when the first EMI's month is known. */
+export function scheduleCsv(rows: ScheduleRow[], start?: { year: number; month: number }): string {
+	const head = ['EMI no.', 'Month', 'Opening balance', 'EMI', 'Principal', 'Interest', 'Prepayment', 'Closing balance'];
+	const lines = rows.map((row) => {
+		const date = start && instalmentDate(row.month, start);
+		return [
+			String(row.month),
+			date ? `${date.year}-${String(date.month).padStart(2, '0')}` : '',
+			...[row.opening, row.emi, row.principal, row.interest, row.prepayment, row.closing].map((v) => csvNumber(v))
+		]
+			.map(csvField)
+			.join(',');
+	});
+	return [head.join(','), ...lines].join('\n') + '\n';
 }
