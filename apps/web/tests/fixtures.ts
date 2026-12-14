@@ -138,3 +138,63 @@ export async function downloaded(d: Download): Promise<Buffer> {
 export async function pageCount(pdf: Buffer): Promise<number> {
 	return (await PDFDocument.load(pdf)).getPageCount();
 }
+
+/** A ZIP with stored (uncompressed) entries — enough to build Office documents in tests. */
+export function makeZip(entries: Record<string, string | Buffer>): Buffer {
+	const parts: Buffer[] = [];
+	const central: Buffer[] = [];
+	let offset = 0;
+	for (const [name, content] of Object.entries(entries)) {
+		const data = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
+		const file = Buffer.from(name, 'utf8');
+		const crc = crc32(data);
+		const local = Buffer.alloc(30);
+		local.writeUInt32LE(0x04034b50, 0);
+		local.writeUInt16LE(20, 4);
+		local.writeUInt16LE(0x0800, 6);
+		local.writeUInt16LE(0x21, 12);
+		local.writeUInt32LE(crc, 14);
+		local.writeUInt32LE(data.length, 18);
+		local.writeUInt32LE(data.length, 22);
+		local.writeUInt16LE(file.length, 26);
+		parts.push(local, file, data);
+		const entry = Buffer.alloc(46);
+		entry.writeUInt32LE(0x02014b50, 0);
+		entry.writeUInt16LE(20, 4);
+		entry.writeUInt16LE(20, 6);
+		entry.writeUInt16LE(0x0800, 8);
+		entry.writeUInt16LE(0x21, 14);
+		entry.writeUInt32LE(crc, 16);
+		entry.writeUInt32LE(data.length, 20);
+		entry.writeUInt32LE(data.length, 24);
+		entry.writeUInt16LE(file.length, 28);
+		entry.writeUInt32LE(offset, 42);
+		central.push(entry, file);
+		offset += 30 + file.length + data.length;
+	}
+	const dir = Buffer.concat(central);
+	const end = Buffer.alloc(22);
+	end.writeUInt32LE(0x06054b50, 0);
+	end.writeUInt16LE(Object.keys(entries).length, 8);
+	end.writeUInt16LE(Object.keys(entries).length, 10);
+	end.writeUInt32LE(dir.length, 12);
+	end.writeUInt32LE(offset, 16);
+	return Buffer.concat([...parts, dir, end]);
+}
+
+export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** A small Word document carrying the usual hidden metadata (authors, company, rsids). */
+export function makeDocx(text = 'Hello from Tiffin'): Buffer {
+	return makeZip({
+		'[Content_Types].xml':
+			'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>',
+		'_rels/.rels':
+			'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>',
+		'docProps/core.xml':
+			'<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:creator>Priya K</dc:creator><cp:lastModifiedBy>Ravi S</cp:lastModifiedBy></cp:coreProperties>',
+		'docProps/app.xml':
+			'<?xml version="1.0" encoding="UTF-8"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Acme Pvt Ltd</Company><TotalTime>42</TotalTime></Properties>',
+		'word/document.xml': `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p w:rsidR="00A1B2C3"><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`
+	});
+}

@@ -100,6 +100,19 @@ import Gauge from '@lucide/svelte/icons/gauge';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import Command from '@lucide/svelte/icons/command';
 import Pause from '@lucide/svelte/icons/pause';
+import Hash from '@lucide/svelte/icons/hash';
+import Barcode from '@lucide/svelte/icons/barcode';
+import Camera from '@lucide/svelte/icons/camera';
+import UserRound from '@lucide/svelte/icons/user-round';
+import Signature from '@lucide/svelte/icons/signature';
+import Video from '@lucide/svelte/icons/video';
+import Music from '@lucide/svelte/icons/music';
+import Scissors from '@lucide/svelte/icons/scissors';
+import Film from '@lucide/svelte/icons/film';
+import CircleDot from '@lucide/svelte/icons/circle-dot';
+import Mic from '@lucide/svelte/icons/mic';
+import Captions from '@lucide/svelte/icons/captions';
+import Printer from '@lucide/svelte/icons/printer';
 
 type IconComponent = Component<{
 	size?: number | string;
@@ -208,5 +221,18 @@ export const icons: Record<string, IconComponent> = {
 	gauge: Gauge,
 	'undo-2': Undo2,
 	command: Command,
-	pause: Pause
+	pause: Pause,
+	hash: Hash,
+	barcode: Barcode,
+	camera: Camera,
+	'user-round': UserRound,
+	signature: Signature,
+	video: Video,
+	music: Music,
+	scissors: Scissors,
+	film: Film,
+	'circle-dot': CircleDot,
+	mic: Mic,
+	captions: Captions,
+	printer: Printer
 };

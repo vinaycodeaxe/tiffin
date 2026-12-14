@@ -69,10 +69,14 @@ for (const f of readdirSync(join(ort, 'dist'))) {
 		cpSync(join(ort, 'dist', f), join(vendor, 'ort', f));
 }
 
-// ZXing (QR/barcode scanning) WASM.
+// ZXing WASM: the reader (QR/barcode scanning, via barcode-detector) and the writer (barcode generator).
 const zxing = pkgDir('zxing-wasm', createRequire(join(pkgDir('barcode-detector'), 'package.json')));
 mkdirSync(join(vendor, 'zxing'), { recursive: true });
 cpSync(join(zxing, 'dist/reader/zxing_reader.wasm'), join(vendor, 'zxing/zxing_reader.wasm'));
+cpSync(
+	join(pkgDir('zxing-wasm'), 'dist/writer/zxing_writer.wasm'),
+	join(vendor, 'zxing/zxing_writer.wasm')
+);
 
 const walk = (dir, files = []) => {
 	for (const f of readdirSync(dir)) {

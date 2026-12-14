@@ -27,6 +27,18 @@ describe('catalog integrity', () => {
 		expect(tools.length).toBeGreaterThanOrEqual(30);
 	});
 
+	it('catalogue shortcuts open a tab of an existing studio', () => {
+		const aliases = tools.filter((t) => t.alias);
+		expect(aliases.length).toBeGreaterThanOrEqual(8);
+		for (const t of aliases) {
+			const target = registry.require(t.alias!);
+			expect(target.alias, t.id).toBeUndefined();
+			expect(t.kind, t.id).toBe('studio');
+			expect(t.ui, t.id).toBe(target.ui);
+			expect(t.mode, t.id).toBeTruthy();
+		}
+	});
+
 	it('every tool pack exists in the manifest', () => {
 		const ids = new Set(packs.map((p) => p.id));
 		for (const t of tools) for (const p of t.packs ?? []) expect(ids.has(p), `${t.id} → ${p}`).toBe(true);

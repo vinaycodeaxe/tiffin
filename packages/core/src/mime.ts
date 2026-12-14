@@ -44,6 +44,12 @@ const EXT_TO_MIME: Record<string, string> = {
 	age: 'application/x-age-encrypted',
 	xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+	m4r: 'audio/mp4',
+	'3gp': 'video/3gpp',
+	htm: 'text/html',
+	markdown: 'text/markdown',
+	log: 'text/plain',
 	sha256: 'text/plain'
 };
 
@@ -70,7 +76,18 @@ const MIME_TO_EXT: Record<string, string> = {
 	'application/yaml': 'yaml',
 	'application/zip': 'zip',
 	'application/x-age-encrypted': 'age',
-	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx'
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+	'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+	'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+	'audio/mp4': 'm4a',
+	'audio/ogg': 'ogg',
+	'audio/flac': 'flac',
+	'audio/aac': 'aac',
+	'video/quicktime': 'mov',
+	'video/x-matroska': 'mkv',
+	'video/3gpp': '3gp',
+	'text/html': 'html',
+	'text/tab-separated-values': 'tsv'
 };
 
 export function extOf(name: string): string {
@@ -170,7 +187,7 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 		return 'audio/mpeg';
 	}
 	if (startsWith(head, [0x50, 0x4b, 0x03, 0x04]) || startsWith(head, [0x50, 0x4b, 0x05, 0x06])) {
-		if (ext === 'xlsx' || ext === 'docx') return EXT_TO_MIME[ext]!;
+		if (ext === 'xlsx' || ext === 'docx' || ext === 'pptx') return EXT_TO_MIME[ext]!;
 		return 'application/zip';
 	}
 	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';

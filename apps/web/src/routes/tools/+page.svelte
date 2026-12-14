@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { link } from '#lib/paths.js';
-	import { CATEGORIES, registry } from '#lib/registry.js';
+	import { CATEGORIES, registry, TOOL_COUNT } from '#lib/registry.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let q = $state('');
-	const all = registry.all();
 	const hits = $derived(q.trim() ? registry.search(q.trim(), 50) : null);
 	const groups = $derived(
 		CATEGORIES.map((c) => ({ ...c, tools: registry.byCategory(c.id) })).filter(
@@ -16,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle(`All ${all.length} tools`)}</title>
+	<title>{pageTitle(`All ${TOOL_COUNT} tools`)}</title>
 	<meta
 		name="description"
 		content="Every Tiffin tool: PDF, image, on-device AI, data, developer, security and file tools. Free, private and offline — nothing is uploaded."
@@ -28,7 +27,7 @@
 	<header class="head">
 		<h1>All tools</h1>
 		<p class="muted">
-			{all.length} tools that run entirely in your browser. Combine any of them into a
+			{TOOL_COUNT} tools that run entirely in your browser. Combine any of them into a
 			<a href={link('/recipes')}>recipe</a>.
 		</p>
 		<label class="search">

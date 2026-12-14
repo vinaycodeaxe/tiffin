@@ -45,7 +45,7 @@
 </script>
 
 {#if Studio}
-	<Studio {files} />
+	<Studio {files} mode={tool.mode} />
 {:else if failed}
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />

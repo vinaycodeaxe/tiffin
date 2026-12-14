@@ -22,3 +22,80 @@ export const qr = defineTool({
 		faq: [{ q: 'Do these QR codes expire?', a: 'Never. The data is encoded directly in the code — there is no redirect service.' }]
 	}
 });
+
+export const barcode = defineTool({
+	id: 'utility.barcode',
+	version: 1,
+	title: 'Barcode generator',
+	summary: 'EAN-13, UPC-A, Code 128, Code 39, ITF, Data Matrix and PDF417 — one or hundreds at once.',
+	category: 'utility',
+	keywords: ['barcode maker', 'ean13', 'upc', 'code128', 'code39', 'itf-14', 'data matrix', 'pdf417', 'sku labels', 'bulk barcodes', 'product barcode'],
+	icon: 'barcode',
+	kind: 'transform',
+	accepts: ['text/plain', 'text/csv', 'text/tab-separated-values'],
+	produces: ['image/png', 'image/svg+xml'],
+	batch: 'map',
+	env: 'worker',
+	ui: 'barcode',
+	textInput: { name: 'codes.txt', placeholder: 'One value per line, e.g.\n590123412345\n890123456789' },
+	offlineReady: true,
+	params: [
+		{
+			id: 'format',
+			label: 'Type',
+			type: 'select',
+			default: 'Code128',
+			options: [
+				{ value: 'Code128', label: 'Code 128 — letters & numbers' },
+				{ value: 'EAN13', label: 'EAN-13 — retail products' },
+				{ value: 'UPCA', label: 'UPC-A — US retail' },
+				{ value: 'Code39', label: 'Code 39 — industrial' },
+				{ value: 'ITF', label: 'ITF — cartons (ITF-14)' },
+				{ value: 'DataMatrix', label: 'Data Matrix — small 2-D' },
+				{ value: 'PDF417', label: 'PDF417 — IDs & tickets' },
+				{ value: 'QRCode', label: 'QR code' }
+			]
+		},
+		{
+			id: 'source',
+			label: 'Make',
+			type: 'select',
+			default: 'lines',
+			options: [
+				{ value: 'lines', label: 'One code per line' },
+				{ value: 'all', label: 'One code from all the text' }
+			]
+		},
+		{
+			id: 'output',
+			label: 'Save as',
+			type: 'select',
+			default: 'png',
+			options: [
+				{ value: 'png', label: 'PNG' },
+				{ value: 'svg', label: 'SVG (for print)' },
+				{ value: 'both', label: 'PNG + SVG' }
+			]
+		},
+		{
+			id: 'size',
+			label: 'Size',
+			type: 'select',
+			default: 'medium',
+			options: [
+				{ value: 'small', label: 'Small' },
+				{ value: 'medium', label: 'Medium' },
+				{ value: 'large', label: 'Large' }
+			]
+		},
+		{ id: 'text', label: 'Print the value under the bars', type: 'boolean', default: true },
+		{ id: 'quietZone', label: 'Blank margin (quiet zone)', type: 'boolean', default: true, advanced: true, help: 'Scanners need it — only turn it off if your label adds its own margin.' },
+		{ id: 'header', label: 'Skip the first row of a CSV', type: 'boolean', default: false, advanced: true, help: 'For CSV and TSV files the first column is used.' }
+	],
+	seo: {
+		answer: 'Make scannable EAN-13, UPC-A, Code 128, Code 39, ITF, Data Matrix and PDF417 barcodes — type one value per line or drop a CSV of SKUs to make hundreds at once, as PNG or print-ready SVG. Check digits are added and verified for you.',
+		steps: ['Type values (one per line) or drop a .txt or .csv file.', 'Pick the barcode type and size; the preview shows any value that won’t work.', 'Press Run and download the images (many come as one ZIP).'],
+		limits: ['EAN-13 and UPC-A numbers must come from GS1 to be valid in shops; this tool draws the code but can’t register numbers.'],
+		faq: [{ q: 'What if I type 12 digits for EAN-13?', a: 'The 13th (check) digit is calculated and added. If you type all 13, it’s verified and you’re told if it’s wrong.' }]
+	}
+});

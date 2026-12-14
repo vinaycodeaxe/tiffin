@@ -133,6 +133,54 @@ export const jsonStudio = defineTool({
 	}
 });
 
+export const yamlJson = defineTool({
+	id: 'data.yaml-json',
+	version: 1,
+	title: 'YAML to JSON converter',
+	summary: 'Convert YAML to JSON — or JSON to YAML — as you paste, with exact error lines.',
+	category: 'data',
+	keywords: ['yaml to json', 'json to yaml', 'yml', 'convert yaml', 'kubernetes yaml', 'docker compose', 'openapi'],
+	icon: 'arrow-left-right',
+	kind: 'studio',
+	accepts: ['application/yaml', 'application/json'],
+	produces: ['application/json', 'application/yaml'],
+	batch: 'none',
+	env: 'main',
+	ui: 'json-studio',
+	mode: 'yaml',
+	alias: 'data.json-studio',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Paste YAML to get formatted JSON, or paste JSON to get YAML — with clear error positions, a tree view and downloads. Config files never leave your device.',
+		steps: ['Paste YAML or JSON, or drop a .yaml or .json file.', 'See the converted result instantly.', 'Copy it or download the file.']
+	}
+});
+
+export const csvJson = defineTool({
+	id: 'data.csv-json',
+	version: 1,
+	title: 'CSV to JSON converter',
+	summary: 'Turn CSV into JSON (numbers typed for you) — or JSON into CSV — as you paste.',
+	category: 'data',
+	keywords: ['csv to json', 'json to csv', 'convert csv', 'csv parser', 'tsv to json', 'spreadsheet to json'],
+	icon: 'arrow-left-right',
+	kind: 'studio',
+	accepts: ['text/csv', 'text/tab-separated-values', 'application/json'],
+	produces: ['application/json', 'text/csv'],
+	batch: 'none',
+	env: 'main',
+	ui: 'json-studio',
+	mode: 'csv',
+	alias: 'data.json-studio',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Paste CSV to get a JSON array with numbers and booleans detected, or paste JSON to get CSV with nested fields flattened — private and instant.',
+		steps: ['Paste CSV or JSON, or drop a .csv or .json file.', 'Check the converted result.', 'Copy it or download the file. For whole folders, use Convert data.']
+	}
+});
+
 export const csvStudio = defineTool({
 	id: 'data.csv-studio',
 	version: 1,

@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { formatBytes } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
-	import { CATEGORIES, FEATURED, registry, starterRecipes, toolHref } from '#lib/registry.js';
+	import {
+		CATEGORIES,
+		FEATURED,
+		registry,
+		starterRecipes,
+		TOOL_COUNT,
+		toolHref
+	} from '#lib/registry.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -13,7 +20,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 
 	const featured = FEATURED.map((id) => registry.get(id)).filter((t) => !!t);
-	const total = registry.all().length;
+	const total = TOOL_COUNT;
 	const recent = $derived(
 		stats.data.recentTools
 			.map((id) => registry.get(id))
@@ -27,7 +34,7 @@
 	);
 	const showImpact = $derived(prefs.stats && !prefs.calm && stats.data.runs > 0);
 	const counts = Object.fromEntries(
-		CATEGORIES.map((c) => [c.id, registry.byCategory(c.id).length])
+		CATEGORIES.map((c) => [c.id, registry.byCategory(c.id).filter((t) => !t.alias).length])
 	);
 	const description = `${total} free tools and one-click Recipes for PDFs, images, audio and data. Everything runs on your device — no uploads, works offline.`;
 </script>
@@ -120,7 +127,7 @@
 <section class="container block" aria-labelledby="cats-h">
 	<h2 id="cats-h" class="head">Browse by kind</h2>
 	<div class="cats">
-		{#each CATEGORIES as c (c.id)}
+		{#each CATEGORIES.filter((c) => counts[c.id]) as c (c.id)}
 			<a class="cat card" href={link(`/tools#${c.id}`)}>
 				<strong>{c.title}</strong>
 				<span class="muted">{c.blurb}</span>

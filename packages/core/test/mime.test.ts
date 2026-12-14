@@ -17,6 +17,8 @@ describe('sniffMime', () => {
 		expect(sniffMime(bytes(0, 0, 0, 0x18, 'ftypisom'))).toBe('video/mp4');
 		expect(sniffMime(bytes('PK', 3, 4))).toBe('application/zip');
 		expect(sniffMime(bytes('PK', 3, 4), 'sheet.xlsx')).toContain('spreadsheetml');
+		expect(sniffMime(bytes('PK', 3, 4), 'deck.pptx')).toContain('presentationml');
+		expect(sniffMime(bytes(0, 0, 0, 0x18, 'ftypM4A '), 'tone.m4r')).toBe('audio/mp4');
 		expect(sniffMime(bytes('age-encryption.org/v1\n'))).toBe('application/x-age-encrypted');
 	});
 

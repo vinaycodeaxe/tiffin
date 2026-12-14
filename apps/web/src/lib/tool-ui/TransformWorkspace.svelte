@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, type Component } from 'svelte';
+	import { onMount, untrack, type Component } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
 		accepts,
@@ -27,6 +27,9 @@
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import InstallPrompt from '#lib/ui/InstallPrompt.svelte';
+	import CameraButton from '#lib/ui/CameraButton.svelte';
+	import PasteText from './PasteText.svelte';
+	import type { AssistProps } from './assist';
 
 	let { tool }: { tool: ToolMeta } = $props();
 
@@ -34,11 +37,8 @@
 	let params = $state<Params>({});
 	const run = new RunState();
 	let rejected = $state<string[]>([]);
-	let Assist = $state<Component<{
-		files: TFile[];
-		params: Params;
-		onparams: (p: Params) => void;
-	}> | null>(null);
+	let pasted = $state('');
+	let Assist = $state<Component<AssistProps> | null>(null);
 
 	const reduce = $derived(tool.batch === 'reduce');
 	const packSize = $derived(
@@ -48,10 +48,28 @@
 			0
 		)
 	);
-	const canRun = $derived(files.length >= (tool.minFiles ?? 1) && !run.running);
+	/** Typed or pasted text is the input until files are added. */
+	const pastedFile = $derived.by((): TFile | null => {
+		if (!tool.textInput || files.length || !pasted.trim()) return null;
+		return {
+			name: tool.textInput.name,
+			type: 'text/plain',
+			blob: new Blob([pasted], { type: 'text/plain' })
+		};
+	});
+	const inputs = $derived(pastedFile ? [pastedFile] : files);
+	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !run.running);
 	const runLabel = $derived(
-		files.length > 1 && !reduce ? `${tool.title} · ${files.length} files` : tool.title
+		inputs.length > 1 && !reduce ? `${tool.title} · ${inputs.length} files` : tool.title
 	);
+
+	// Editing the text makes earlier results stale.
+	$effect(() => {
+		void pasted;
+		untrack(() => {
+			if (run.status !== 'idle' && !run.running) run.reset();
+		});
+	});
 
 	onMount(() => {
 		params = resolveParams(tool.params, {});
@@ -63,15 +81,13 @@
 	});
 
 	async function loadAssist() {
-		const map: Record<
-			string,
-			() => Promise<{
-				default: Component<{ files: TFile[]; params: Params; onparams: (p: Params) => void }>;
-			}>
-		> = {
+		const map: Record<string, () => Promise<{ default: Component<AssistProps> }>> = {
 			'pdf-pages': () => import('./PdfPagesAssist.svelte'),
 			'pdf-redact': () => import('./PdfRedactAssist.svelte'),
-			'image-exif': () => import('./ExifAssist.svelte')
+			'image-exif': () => import('./ExifAssist.svelte'),
+			text: () => import('./TextAssist.svelte'),
+			barcode: () => import('./BarcodeAssist.svelte'),
+			scrub: () => import('./ScrubAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
 		if (load) Assist = (await load()).default;
@@ -100,7 +116,7 @@
 	}
 
 	async function start() {
-		const ok = await run.start([{ tool: tool.id, params }], files);
+		const ok = await run.start([{ tool: tool.id, params }], inputs);
 		if (ok && run.results.length) shelf.add(run.results, tool.id);
 	}
 
@@ -125,7 +141,14 @@
 
 <div class="workspace">
 	<div class="col main">
-		{#if !files.length}
+		{#if !files.length && tool.textInput}
+			<PasteText
+				bind:value={pasted}
+				placeholder={tool.textInput.placeholder}
+				accept={tool.accepts}
+				{onfiles}
+			/>
+		{:else if !files.length}
 			<DropZone
 				variant="hero"
 				accept={tool.accepts}
@@ -135,6 +158,7 @@
 				title={reduce ? 'Drop the files to combine' : 'Drop your files'}
 				hint="They stay on this device · paste with ⌘V"
 			/>
+			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
 		{:else}
 			<section class="card inputs" aria-label="Input files">
 				<header>
@@ -157,6 +181,9 @@
 					onmove={move}
 				/>
 				<DropZone {onfiles} accept={tool.accepts} title="Add more" hint="Drop or choose" />
+				{#if tool.camera}
+					<CameraButton facing={tool.camera} {onfiles} label="Take another photo" />
+				{/if}
 			</section>
 		{/if}
 
@@ -186,8 +213,15 @@
 			</details>
 		{/if}
 
-		{#if Assist && files.length}
-			<Assist {files} {params} onparams={(p) => (params = p)} />
+		{#if Assist && inputs.length}
+			<Assist
+				files={inputs}
+				{params}
+				onparams={(p) => (params = p)}
+				{tool}
+				text={pastedFile ? pasted : undefined}
+				{onfiles}
+			/>
 		{/if}
 
 		{#if run.status !== 'idle'}
@@ -212,7 +246,7 @@
 			<InstallPrompt />
 			<Results
 				results={run.results}
-				inputs={files}
+				{inputs}
 				inputBytes={run.inputBytes}
 				outputBytes={run.outputBytes}
 				{tool}
@@ -250,8 +284,10 @@
 			>
 				{run.running ? 'Working…' : runLabel}
 			</Button>
-			{#if !files.length}<p class="hint center">
-					Add {tool.minFiles && tool.minFiles > 1 ? `${tool.minFiles}+ files` : 'a file'} to start
+			{#if !inputs.length}<p class="hint center">
+					{tool.textInput
+						? 'Type some text or add a file to start'
+						: `Add ${tool.minFiles && tool.minFiles > 1 ? `${tool.minFiles}+ files` : 'a file'} to start`}
 				</p>{/if}
 			<div class="assure">
 				<Chip tone="local" icon="shield">No upload</Chip>

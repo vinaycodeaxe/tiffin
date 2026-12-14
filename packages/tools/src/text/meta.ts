@@ -1,0 +1,146 @@
+import { defineTool } from '../lib/util';
+
+const textTypes = ['text/plain', 'text/markdown', 'text/csv', 'text/tab-separated-values'];
+
+export const count = defineTool({
+	id: 'text.count',
+	version: 1,
+	title: 'Word counter',
+	summary: 'Count words, characters, sentences and reading time — and check post limits.',
+	category: 'text',
+	keywords: ['word count', 'character counter', 'letter count', 'reading time', 'keyword density', 'tweet length', 'sms length', 'essay', 'meta description length'],
+	icon: 'gauge',
+	kind: 'transform',
+	accepts: textTypes,
+	produces: ['text/plain'],
+	batch: 'map',
+	env: 'worker',
+	ui: 'text',
+	textInput: { name: 'text.txt', placeholder: 'Type or paste your text here…' },
+	offlineReady: true,
+	params: [
+		{ id: 'readingWpm', label: 'Reading speed', type: 'number', default: 238, min: 50, max: 1000, unit: 'wpm', advanced: true },
+		{ id: 'speakingWpm', label: 'Speaking speed', type: 'number', default: 150, min: 50, max: 400, unit: 'wpm', advanced: true },
+		{ id: 'keywords', label: 'Keywords to list', type: 'number', default: 10, min: 0, max: 50, advanced: true },
+		{ id: 'keep', label: 'Keep the original text', type: 'boolean', default: false, advanced: true }
+	],
+	seo: {
+		answer: 'Paste text to see words, characters (with and without spaces), sentences, paragraphs, reading and speaking time, top keywords and whether it fits X, LinkedIn, meta description and SMS limits — live, on your device.',
+		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts and limits.', 'Press Run to save a report, or just copy what you need.'],
+		limits: ['Counts follow how word processors count; tools like X weigh some characters (links, emoji, CJK) differently, which is shown separately.'],
+		faq: [
+			{ q: 'Does it count Hindi and other languages?', a: 'Yes. Words and characters are counted with your browser’s Unicode rules, so Devanagari, Tamil, Arabic, Chinese and emoji are handled correctly.' },
+			{ q: 'How is reading time calculated?', a: 'At 238 words per minute (the average adult silent reading speed) and 150 words per minute for speaking. Change both under More options.' }
+		]
+	}
+});
+
+export const caseConvert = defineTool({
+	id: 'text.case',
+	version: 1,
+	title: 'Case converter',
+	summary: 'UPPER, lower, Title, Sentence, camelCase, snake_case and more.',
+	category: 'text',
+	keywords: ['uppercase', 'lowercase', 'title case', 'sentence case', 'capitalize', 'camelcase', 'snake case', 'kebab case', 'change case'],
+	icon: 'type',
+	kind: 'transform',
+	accepts: textTypes,
+	produces: textTypes,
+	batch: 'map',
+	env: 'worker',
+	ui: 'text',
+	textInput: { name: 'text.txt', placeholder: 'Type or paste text to convert…' },
+	offlineReady: true,
+	params: [
+		{
+			id: 'mode',
+			label: 'Convert to',
+			type: 'select',
+			default: 'title',
+			options: [
+				{ value: 'upper', label: 'UPPER CASE' },
+				{ value: 'lower', label: 'lower case' },
+				{ value: 'title', label: 'Title Case' },
+				{ value: 'sentence', label: 'Sentence case' },
+				{ value: 'camel', label: 'camelCase' },
+				{ value: 'pascal', label: 'PascalCase' },
+				{ value: 'snake', label: 'snake_case' },
+				{ value: 'kebab', label: 'kebab-case' },
+				{ value: 'constant', label: 'CONSTANT_CASE' },
+				{ value: 'alternating', label: 'aLtErNaTiNg' }
+			]
+		}
+	],
+	seo: {
+		answer: 'Change text to UPPER, lower, Title or Sentence case, or to camelCase, PascalCase, snake_case, kebab-case and CONSTANT_CASE for code — instantly and privately.',
+		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press Run to save files.'],
+		faq: [{ q: 'Does Title Case keep acronyms?', a: 'Yes. Words like NASA and iPhone keep their capitals, and short words such as “of” and “the” stay lower-case unless they start or end the title.' }]
+	}
+});
+
+export const clean = defineTool({
+	id: 'text.clean',
+	version: 1,
+	title: 'Clean & sort text',
+	summary: 'Remove duplicate and empty lines, sort, find & replace, join or split lines.',
+	category: 'text',
+	keywords: ['remove duplicate lines', 'sort lines', 'alphabetical order', 'dedupe', 'find and replace', 'trim whitespace', 'remove empty lines', 'join lines', 'add prefix', 'number lines'],
+	icon: 'wand-sparkles',
+	kind: 'transform',
+	accepts: textTypes,
+	produces: textTypes,
+	batch: 'map',
+	env: 'worker',
+	// Regular expressions can't be interrupted; heavy tools run alone and are stopped on cancel.
+	heavy: true,
+	ui: 'text',
+	textInput: { name: 'lines.txt', placeholder: 'Paste a list — one item per line…' },
+	offlineReady: true,
+	params: [
+		{ id: 'dedupe', label: 'Remove duplicate lines', type: 'boolean', default: true },
+		{ id: 'removeEmpty', label: 'Remove empty lines', type: 'boolean', default: true },
+		{ id: 'trim', label: 'Trim spaces at line ends', type: 'boolean', default: true },
+		{
+			id: 'sort',
+			label: 'Sort',
+			type: 'select',
+			default: 'none',
+			options: [
+				{ value: 'none', label: 'Keep order' },
+				{ value: 'az', label: 'A → Z' },
+				{ value: 'za', label: 'Z → A' },
+				{ value: 'natural', label: 'Natural (2 before 10)' },
+				{ value: 'length', label: 'Shortest first' },
+				{ value: 'length-desc', label: 'Longest first' },
+				{ value: 'reverse', label: 'Reverse order' }
+			]
+		},
+		{ id: 'find', label: 'Find', type: 'text', default: '', placeholder: 'Text to replace (optional)' },
+		{ id: 'replace', label: 'Replace with', type: 'text', default: '', placeholder: 'Leave empty to delete', help: 'Use \\n for a new line and \\t for a tab.' },
+		{ id: 'regex', label: 'Find is a regular expression', type: 'boolean', default: false, advanced: true, help: 'Use $1, $2 in “Replace with” for groups.' },
+		{ id: 'matchCase', label: 'Match case when finding', type: 'boolean', default: false, advanced: true },
+		{ id: 'ignoreCase', label: 'Ignore case for duplicates and sorting', type: 'boolean', default: false, advanced: true },
+		{ id: 'collapseSpaces', label: 'Collapse repeated spaces', type: 'boolean', default: false, advanced: true },
+		{ id: 'prefix', label: 'Add before each line', type: 'text', default: '', placeholder: 'e.g. - ', advanced: true },
+		{ id: 'suffix', label: 'Add after each line', type: 'text', default: '', placeholder: 'e.g. ,', advanced: true },
+		{ id: 'number', label: 'Number the lines', type: 'boolean', default: false, advanced: true },
+		{
+			id: 'lines',
+			label: 'Lines',
+			type: 'select',
+			default: 'keep',
+			advanced: true,
+			options: [
+				{ value: 'keep', label: 'Keep lines' },
+				{ value: 'join', label: 'Join into one line' },
+				{ value: 'split', label: 'Split into lines' }
+			]
+		},
+		{ id: 'separator', label: 'Separator', type: 'text', default: ', ', advanced: true, showIf: { param: 'lines', equals: ['join', 'split'] }, help: 'Joins lines with it, or splits text at it.' }
+	],
+	seo: {
+		answer: 'Tidy any list: remove duplicate and empty lines, trim spaces, sort A→Z or naturally, find & replace (with regular expressions), add prefixes or numbers, and join or split lines — all on your device.',
+		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Tick what to clean and pick a sort order; the preview updates as you go.', 'Copy the result or press Run to save it.'],
+		faq: [{ q: 'Can I remove duplicates without changing the order?', a: 'Yes. With “Keep order”, the first copy of every line stays where it was.' }]
+	}
+});

@@ -5,6 +5,9 @@ import { link } from '#lib/paths.js';
 export const registry = new ToolRegistry(tools);
 export { CATEGORIES, starterRecipes };
 
+/** Real tools, not catalogue shortcuts (aliases) that open another tool. */
+export const TOOL_COUNT = tools.filter((t) => !t.alias).length;
+
 export function slugify(s: string): string {
 	return s
 		.toLowerCase()
@@ -40,13 +43,13 @@ export const FEATURED = [
 	'image.remove-bg',
 	'pdf.compress',
 	'pdf.merge',
+	'pdf.to-word',
 	'image.compress',
+	'image.passport',
 	'image.convert',
 	'pdf.from-images',
 	'pdf.edit-sign',
+	'media.compress',
 	'media.transcribe',
-	'image.resize',
-	'pdf.ocr',
-	'security.password',
 	'utility.qr'
 ];

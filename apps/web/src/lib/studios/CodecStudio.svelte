@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { extFromMime, sniffMime } from '@tiffin/core';
 	import {
 		base64ToBytes,
@@ -32,11 +32,14 @@
 		{ value: 'time', label: 'Timestamp' },
 		{ value: 'uuid', label: 'UUID' }
 	];
-	let tab = $state<Tab>('base64');
+	let { mode }: { mode?: string } = $props();
+	const isTab = (v: unknown): v is Tab => TABS.some((t) => t.value === v);
+	// Catalogue pages (e.g. “JWT decoder”) open their tab; a #hash in the URL still wins.
+	let tab = $state<Tab>(untrack(() => (isTab(mode) ? mode : 'base64')));
 
 	onMount(() => {
-		const h = location.hash.slice(1) as Tab;
-		if (TABS.some((t) => t.value === h)) tab = h;
+		const h = location.hash.slice(1);
+		if (isTab(h)) tab = h;
 	});
 
 	// Base64

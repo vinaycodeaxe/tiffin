@@ -1,0 +1,71 @@
+<script lang="ts">
+	import { formatBytes } from '@tiffin/core';
+	import Button from '#lib/ui/Button.svelte';
+	import DropZone from '#lib/ui/DropZone.svelte';
+
+	interface Props {
+		value: string;
+		placeholder?: string;
+		accept: string[];
+		onfiles: (files: File[]) => void;
+	}
+
+	let {
+		value = $bindable(),
+		placeholder = 'Type or paste text…',
+		accept,
+		onfiles
+	}: Props = $props();
+
+	const bytes = $derived(new TextEncoder().encode(value).length);
+</script>
+
+<section class="card paste" aria-label="Text input">
+	<header>
+		<label class="label" for="paste-text">Your text</label>
+		{#if value}
+			<span class="meta">
+				<span class="mono muted">{formatBytes(bytes)}</span>
+				<Button size="sm" variant="ghost" icon="trash" onclick={() => (value = '')}>Clear</Button>
+			</span>
+		{/if}
+	</header>
+	<textarea id="paste-text" class="input" bind:value {placeholder} rows="10"></textarea>
+	<DropZone
+		{onfiles}
+		{accept}
+		title="Or drop text files"
+		hint=".txt, .md or .csv — they stay on this device"
+	/>
+</section>
+
+<style>
+	.paste {
+		padding: var(--s-4);
+		display: grid;
+		gap: var(--s-3);
+	}
+	header {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		min-height: 36px;
+	}
+	.label {
+		font-weight: 600;
+		font-size: var(--fs-14);
+	}
+	.meta {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--fs-12);
+	}
+	textarea {
+		min-height: 220px;
+		resize: vertical;
+		font-size: var(--fs-16);
+		line-height: 1.5;
+	}
+</style>

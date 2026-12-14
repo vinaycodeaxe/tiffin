@@ -2,7 +2,14 @@
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { formatBytes, type TFile } from '@tiffin/core';
-	import { jsonToRows, parseYaml, rowsToDelimited, toYaml } from '@tiffin/tools/lib/data';
+	import {
+		jsonToRows,
+		parseDelimited,
+		parseYaml,
+		rowsToDelimited,
+		tableToObjects,
+		toYaml
+	} from '@tiffin/tools/lib/data';
 	import { parseJson, sortKeysDeep } from '@tiffin/tools/lib/table';
 	import { download } from '#lib/files.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -11,13 +18,22 @@
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
-	let { files = [] }: { files?: TFile[] } = $props();
+	let { files = [], mode }: { files?: TFile[]; mode?: string } = $props();
 
 	const SAMPLE = `{"order":{"id":"A-1042","placed":"2025-03-14T09:30:00Z","paid":true,"customer":{"name":"Priya K","city":"Pune"},"items":[{"sku":"thali-veg","qty":2,"price":180},{"sku":"lassi","qty":1,"price":60}],"notes":null}}`;
 
-	let input = $state(SAMPLE);
-	let name = $state('data.json');
-	let view = $state<'tree' | 'text' | 'yaml' | 'csv'>('tree');
+	const SAMPLE_YAML = `order:\n  id: A-1042\n  paid: true\n  customer:\n    name: Priya K\n    city: Pune\n  items:\n    - sku: thali-veg\n      qty: 2\n    - sku: lassi\n      qty: 1\n`;
+	const SAMPLE_CSV = `sku,name,qty,price\nthali-veg,Veg thali,2,180\nlassi,Sweet lassi,1,60\n`;
+	/** Converter pages (YAML ⇄ JSON, CSV ⇄ JSON) start with their own sample and view. */
+	const initial: 'json' | 'yaml' | 'csv' = untrack(() =>
+		mode === 'yaml' || mode === 'csv' ? mode : 'json'
+	);
+	const sample = (kind: 'json' | 'yaml' | 'csv') =>
+		kind === 'yaml' ? SAMPLE_YAML : kind === 'csv' ? SAMPLE_CSV : SAMPLE;
+
+	let input = $state(sample(initial));
+	let name = $state(`data.${initial}`);
+	let view = $state<'tree' | 'text' | 'yaml' | 'csv'>(initial === 'json' ? 'tree' : 'text');
 	let indent = $state<'2' | '4' | 'tab' | 'min'>('2');
 	let sortKeys = $state(false);
 	let selected = $state('$');
@@ -27,6 +43,27 @@
 	const limits = new SvelteMap<string, number>();
 	const PAGE = 200;
 
+	const looksJson = (text: string) => /^\s*[[{]/.test(text);
+
+	/** JSON or YAML, or CSV/TSV rows; converter pages also recognise pasted JSON. */
+	function parseInput(text: string, file: string): unknown {
+		if (/\.(csv|tsv)$/i.test(file) && !looksJson(text))
+			return tableToObjects(parseDelimited(text, /\.tsv$/i.test(file) ? '\t' : undefined), true);
+		if (/\.ya?ml$/i.test(file) && !(initial === 'yaml' && looksJson(text)))
+			return parseYaml(text) as unknown;
+		return parseJson(text, file);
+	}
+
+	// Converter pages show the other format: JSON in → YAML/CSV out; YAML/CSV in → JSON out.
+	const inputIsJson = $derived(looksJson(input));
+	$effect(() => {
+		const json = inputIsJson;
+		if (initial === 'json') return;
+		untrack(() => {
+			view = json ? initial : 'text';
+		});
+	});
+
 	onMount(() => {
 		const f = files.find((x) => /json|yaml|text/.test(x.type));
 		if (f) void loadFile(f.blob, f.name);
@@ -35,9 +72,7 @@
 	const parsed = $derived.by(() => {
 		if (!input.trim()) return { ok: false as const, error: null, hint: null };
 		try {
-			const value: unknown = /\.ya?ml$/i.test(name)
-				? (parseYaml(input) as unknown)
-				: parseJson(input, name);
+			const value = parseInput(input, name);
 			return { ok: true as const, value: sortKeys ? sortKeysDeep(value) : value };
 		} catch (e) {
 			return {
@@ -257,14 +292,18 @@
 					<input
 						class="visually-hidden"
 						type="file"
-						accept=".json,.yaml,.yml,application/json,application/yaml,text/plain"
+						accept=".json,.yaml,.yml,.csv,.tsv,application/json,application/yaml,text/csv,text/plain"
 						onchange={(e) => {
 							const f = e.currentTarget.files?.[0];
 							if (f) void loadFile(f, f.name);
 						}}
 					/>
 				</label>
-				<Button size="sm" variant="ghost" onclick={() => ((input = SAMPLE), (name = 'data.json'))}>
+				<Button
+					size="sm"
+					variant="ghost"
+					onclick={() => ((input = sample(initial)), (name = `data.${initial}`))}
+				>
 					Sample
 				</Button>
 				<Button size="sm" variant="ghost" icon="trash" onclick={() => (input = '')}>Clear</Button>
@@ -275,7 +314,9 @@
 			class="input"
 			bind:value={input}
 			spellcheck="false"
-			placeholder="Paste JSON, or drop a .json or .yaml file here"
+			placeholder={initial === 'csv'
+				? 'Paste CSV or JSON, or drop a .csv or .json file here'
+				: 'Paste JSON or YAML, or drop a .json or .yaml file here'}
 			ondragover={(e) => e.preventDefault()}
 			ondrop={drop}></textarea>
 		<p class="status" aria-live="polite">
@@ -300,7 +341,7 @@
 				bind:value={view}
 				options={[
 					{ value: 'tree', label: 'Tree', icon: 'git-branch' },
-					{ value: 'text', label: 'Format', icon: 'braces' },
+					{ value: 'text', label: initial === 'json' ? 'Format' : 'JSON', icon: 'braces' },
 					{ value: 'yaml', label: 'YAML' },
 					{ value: 'csv', label: 'CSV' }
 				]}

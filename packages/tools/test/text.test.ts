@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { cleanText, convertCase, smsInfo, splitWords, statsReport, textStats, topKeywords, unescapeField, xLength } from '../src/lib/text';
+import { run as count } from '../src/text/count.run';
+import { run as caseRun } from '../src/text/case.run';
+import { run as clean } from '../src/text/clean.run';
+import { ctx, file } from './helpers';
+
+describe('text statistics', () => {
+	it('counts words, characters, sentences and paragraphs', () => {
+		const st = textStats('Hello world. This is Tiffin!\n\nSecond paragraph here 👍🏽.');
+		expect(st.words).toBe(8);
+		expect(st.characters).toBe(54);
+		expect(st.charactersNoSpaces).toBe(45);
+		expect(st.sentences).toBe(3);
+		expect(st.paragraphs).toBe(2);
+		expect(st.readingSeconds).toBe(Math.round((8 / 238) * 60));
+		expect(textStats('').words).toBe(0);
+		expect(textStats('   ').sentences).toBe(0);
+	});
+
+	it('ranks keywords without stop words', () => {
+		const kw = topKeywords(['Tiffin', 'tiffin', 'box', 'The', 'tiffin', 'box', 'is'], 2);
+		expect(kw).toEqual([
+			{ word: 'tiffin', count: 3, density: 42.9 },
+			{ word: 'box', count: 2, density: 28.6 }
+		]);
+	});
+
+	it('weighs X posts and SMS like the services do', () => {
+		expect(xLength('hi https://example.com/very/long 😀')).toBe(29);
+		expect(smsInfo('Hello')).toEqual({ encoding: 'GSM-7', length: 5, segments: 1, perSegment: 160 });
+		expect(smsInfo('€').length).toBe(2);
+		expect(smsInfo('a'.repeat(161))).toMatchObject({ segments: 2, perSegment: 153 });
+		expect(smsInfo('नमस्ते')).toMatchObject({ encoding: 'Unicode', segments: 1, perSegment: 70 });
+	});
+
+	it('writes a readable report', () => {
+		const report = statsReport('a.txt', textStats('One two. Three.'), 238, 150);
+		expect(report).toMatch(/Words\s+3/);
+		expect(report).toMatch(/X \(Twitter\) post\s+15 \/ 280\s+fits/);
+	});
+});
+
+describe('case conversion', () => {
+	it('title-cases with small words, acronyms and hyphens', () => {
+		expect(convertCase('the lord of the rings: the return of the king', 'title')).toBe('The Lord of the Rings: The Return of the King');
+		expect(convertCase('NASA launches iPhone app', 'title')).toBe('NASA Launches iPhone App');
+		expect(convertCase('HELLO WORLD', 'title')).toBe('Hello World');
+		expect(convertCase('well-known facts', 'title')).toBe('Well-Known Facts');
+	});
+
+	it('sentence-cases and keeps “I” capital', () => {
+		expect(convertCase('hello there. how are you? i am fine.\nnew line here', 'sentence')).toBe('Hello there. How are you? I am fine.\nNew line here');
+	});
+
+	it('converts identifiers line by line', () => {
+		expect(splitWords('XMLHttpRequest id_2')).toEqual(['XML', 'Http', 'Request', 'id', '2']);
+		expect(convertCase('XMLHttpRequest', 'snake')).toBe('xml_http_request');
+		expect(convertCase('XMLHttpRequest', 'camel')).toBe('xmlHttpRequest');
+		expect(convertCase('hello world-foo bar', 'pascal')).toBe('HelloWorldFooBar');
+		expect(convertCase('Hello World', 'kebab')).toBe('hello-world');
+		expect(convertCase('user id', 'constant')).toBe('USER_ID');
+		expect(convertCase('first name\n\nlast name', 'snake')).toBe('first_name\n\nlast_name');
+		expect(convertCase('hello world', 'alternating')).toBe('hElLo WoRlD');
+		expect(convertCase('Ünïcode straße', 'upper')).toBe('ÜNÏCODE STRASSE');
+	});
+});
+
+describe('clean & sort', () => {
+	it('trims, drops empty and duplicate lines and sorts', () => {
+		expect(cleanText('  banana\napple\n\nBanana\napple \ncherry\n', { trim: true, removeEmpty: true, dedupe: true, ignoreCase: true, sort: 'az' })).toEqual({
+			text: 'apple\nbanana\ncherry\n',
+			linesIn: 6,
+			linesOut: 3,
+			duplicates: 2,
+			empty: 1,
+			replacements: 0
+		});
+		expect(cleanText('item10\nitem2\nitem1', { sort: 'natural' }).text).toBe('item1\nitem2\nitem10');
+		expect(cleanText('bb\na\nccc', { sort: 'length-desc' }).text).toBe('ccc\nbb\na');
+		expect(cleanText('1\n2\n3', { sort: 'reverse' }).text).toBe('3\n2\n1');
+	});
+
+	it('finds and replaces text and regular expressions', () => {
+		expect(cleanText('Cat cat CAT', { find: 'cat', replace: 'dog' })).toMatchObject({ text: 'dog dog dog', replacements: 3 });
+		expect(cleanText('Cat cat', { find: 'cat', replace: 'dog', matchCase: true }).text).toBe('Cat dog');
+		expect(cleanText('2024-01-31', { find: '(\\d+)-(\\d+)-(\\d+)', replace: '$3/$2/$1', regex: true })).toMatchObject({ text: '31/01/2024', replacements: 1 });
+		expect(cleanText('a,b', { find: ',', replace: '\\n' }).text).toBe('a\nb');
+		expect(() => cleanText('a', { find: '(', regex: true })).toThrow(/valid regular expression/);
+		expect(unescapeField('a\\tb\\\\n')).toBe('a\tb\\n');
+	});
+
+	it('joins, splits, prefixes and numbers lines', () => {
+		expect(cleanText('a\nb\nc', { lines: 'join', separator: ', ' }).text).toBe('a, b, c');
+		expect(cleanText('a, b,c', { lines: 'split', separator: ',' }).text).toBe('a\nb\nc');
+		expect(cleanText('x\n\ny', { number: true, prefix: '- ', removeEmpty: false }).text).toBe('1. - x\n\n2. - y');
+		expect(cleanText('x', { suffix: ';' }).text).toBe('x;');
+	});
+});
+
+describe('text tools', () => {
+	it('counts into a report and keeps the original on request', async () => {
+		const src = file('essay.txt', 'text/plain', '\uFEFFOne two three. Four five.');
+		const [report] = await count([src], { readingWpm: 238, speakingWpm: 150, keywords: 5, keep: false }, ctx());
+		expect(report!.name).toBe('essay-stats.txt');
+		expect(await report!.blob.text()).toMatch(/Words\s+5/);
+		expect(await count([src], { keep: true }, ctx())).toHaveLength(2);
+	});
+
+	it('converts case and keeps the file type', async () => {
+		const [out] = await caseRun([file('n.md', 'text/markdown', '# hello')], { mode: 'upper' }, ctx());
+		expect(out!.name).toBe('n-upper.md');
+		expect(out!.type).toBe('text/markdown');
+		expect(await out!.blob.text()).toBe('# HELLO');
+	});
+
+	it('cleans lists and explains what changed', async () => {
+		const logs: string[] = [];
+		const [out] = await clean([file('list.txt', 'text/plain', 'b\na\nb\n\n')], { trim: true, removeEmpty: true, dedupe: true, sort: 'az', lines: 'keep', separator: ', ' }, ctx(logs));
+		expect(out!.name).toBe('list-clean.txt');
+		expect(await out!.blob.text()).toBe('a\nb\n');
+		expect(logs[0]).toMatch(/4 → 2 lines \(removed 1 duplicate and 1 empty line\)/);
+		await expect(clean([file('x.txt', 'text/plain', 'a')], { find: '[', regex: true }, ctx())).rejects.toThrow(/regular expression/);
+	});
+});

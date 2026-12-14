@@ -40,8 +40,8 @@ const ENGINES = [
 	{
 		id: 'scan',
 		prefix: '/vendor/zxing/',
-		title: 'Barcode reader',
-		summary: 'Reads QR codes and barcodes in browsers without a built-in scanner.'
+		title: 'Barcode reader & writer',
+		summary: 'Reads QR codes and barcodes in any browser, and draws barcodes for the generator.'
 	}
 ];
 

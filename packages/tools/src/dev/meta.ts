@@ -44,6 +44,125 @@ export const diff = defineTool({
 	}
 });
 
+/** Shared fields for catalogue entries that open a tab of the codec studio. */
+const codecTab = {
+	version: 1,
+	category: 'dev',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'codec',
+	alias: 'dev.codec',
+	offlineReady: true,
+	params: []
+} as const;
+
+export const jwt = defineTool({
+	...codecTab,
+	id: 'dev.jwt',
+	title: 'JWT decoder',
+	summary: 'Decode JSON Web Tokens, see when they expire and verify HS256 signatures.',
+	keywords: ['jwt', 'json web token', 'decode jwt', 'bearer token', 'jwt debugger', 'verify jwt', 'claims'],
+	icon: 'badge-check',
+	mode: 'jwt',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Paste a JWT to read its header and payload, see issued and expiry times in your timezone, and verify HMAC signatures with your secret — the token never leaves this device.',
+		steps: ['Paste the token (a “Bearer …” header works too).', 'Read the decoded header, payload and expiry.', 'Optionally paste the shared secret to verify the signature.'],
+		faq: [{ q: 'Is it safe to paste production tokens here?', a: 'Decoding happens entirely in your browser and nothing is sent anywhere. Still, treat live tokens like passwords.' }]
+	}
+});
+
+export const uuid = defineTool({
+	...codecTab,
+	id: 'dev.uuid',
+	title: 'UUID generator',
+	summary: 'Generate random v4 or time-sortable v7 UUIDs, up to 1,000 at a time.',
+	keywords: ['uuid', 'guid', 'uuid v4', 'uuid v7', 'random id', 'unique id', 'bulk uuid'],
+	icon: 'fingerprint-pattern',
+	mode: 'uuid',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Generate UUIDs (v4 random or v7 time-ordered) with your device’s secure random generator — in bulk, upper or lower case, with or without hyphens.',
+		steps: ['Pick v7 (sortable) or v4 (random).', 'Choose how many and the format.', 'Copy them all at once.']
+	}
+});
+
+export const base64 = defineTool({
+	...codecTab,
+	id: 'dev.base64',
+	title: 'Base64 encode & decode',
+	summary: 'Encode text or files to Base64 and decode Base64 back — UTF-8 safe.',
+	keywords: ['base64', 'base64 decode', 'base64 encode', 'data url', 'base64url', 'atob', 'btoa'],
+	icon: 'binary',
+	mode: 'base64',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Convert text to Base64 (standard or URL-safe) and back, turn files into data URLs, and save decoded binary as a file — all offline.',
+		steps: ['Choose Encode or Decode.', 'Paste text, or pick a file to make a data URL.', 'Copy the result.']
+	}
+});
+
+export const urlCodec = defineTool({
+	...codecTab,
+	id: 'dev.url',
+	title: 'URL encode & decode',
+	summary: 'Percent-encode text for URLs, decode %20-style strings and split a URL into parts.',
+	keywords: ['url encode', 'url decode', 'percent encoding', 'encodeuricomponent', 'query string', 'urlencode'],
+	icon: 'link',
+	mode: 'url',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Percent-encode or decode URL components or whole URLs, and see the protocol, host, path and every query parameter at a glance.',
+		steps: ['Choose Encode or Decode.', 'Paste the text or link.', 'Copy the result or read the URL parts.']
+	}
+});
+
+export const hash = defineTool({
+	...codecTab,
+	id: 'dev.hash',
+	title: 'Hash generator',
+	summary: 'MD5, SHA-1, SHA-256 and SHA-512 hashes of any text, as you type.',
+	keywords: ['md5', 'sha256', 'sha1', 'sha512', 'hash text', 'checksum', 'md5 generator', 'sha256 generator'],
+	icon: 'hash',
+	mode: 'hash',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Type or paste text to get its MD5, SHA-1, SHA-256 and SHA-512 hashes instantly. For files of any size, use File checksum.',
+		steps: ['Paste the text.', 'Read all four hashes as you type.', 'Copy the one you need.'],
+		limits: ['MD5 and SHA-1 are fine for checksums but not for passwords or security.']
+	}
+});
+
+export const htmlEntities = defineTool({
+	...codecTab,
+	id: 'dev.html',
+	title: 'HTML entity encoder',
+	summary: 'Escape < > & " for HTML and decode &amp;-style entities back to text.',
+	keywords: ['html entities', 'html escape', 'html unescape', 'encode html', 'decode html', '&amp;', '&nbsp;'],
+	icon: 'shapes',
+	mode: 'html',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Escape text so it shows literally inside HTML, or decode named and numeric entities like &amp; and &#x1F371; back to characters.',
+		steps: ['Choose Encode or Decode.', 'Paste your text or HTML.', 'Copy the result.']
+	}
+});
+
 export const codec = defineTool({
 	id: 'dev.codec',
 	version: 1,

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { registry } from '#lib/registry.js';
+	import { TOOL_COUNT } from '#lib/registry.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 
@@ -103,8 +103,8 @@
 			<h1>About Tiffin</h1>
 			<p class="muted lede">
 				A <em>tiffin</em> is a stacked lunchbox: separate tins that travel together. Tiffin the app
-				works the same way — {registry.all().length} small tools you can stack into recipes, carried to
-				your device instead of your files being carried to someone else's server.
+				works the same way — {TOOL_COUNT} small tools you can stack into recipes, carried to your device
+				instead of your files being carried to someone else's server.
 			</p>
 		</div>
 	</header>

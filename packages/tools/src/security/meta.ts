@@ -67,6 +67,47 @@ export const decrypt = defineTool({
 	}
 });
 
+export const scrub = defineTool({
+	id: 'security.scrub',
+	version: 1,
+	title: 'Remove hidden metadata',
+	summary: 'Strip authors, company, edit history and GPS from PDFs, Word, Excel, PowerPoint and photos.',
+	category: 'security',
+	keywords: ['metadata remover', 'remove author', 'document properties', 'exif', 'gps', 'track changes author', 'docx metadata', 'pdf metadata', 'anonymize', 'privacy', 'scrub'],
+	icon: 'shield',
+	kind: 'transform',
+	accepts: [
+		'application/pdf',
+		'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+		'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+		'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+		'image/jpeg',
+		'image/png',
+		'image/webp'
+	],
+	produces: [
+		'application/pdf',
+		'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+		'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+		'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+		'image/jpeg',
+		'image/png',
+		'image/webp'
+	],
+	batch: 'map',
+	env: 'worker',
+	ui: 'scrub',
+	offlineReady: true,
+	memoryFactor: 4,
+	params: [{ id: 'keepColor', label: 'Keep photo colour profiles', type: 'boolean', default: true, advanced: true }],
+	seo: {
+		answer: 'See what your files reveal — author and company names, who edited and commented, editing time, revision IDs, thumbnails, PDF producer and XMP data, photo GPS — then save clean copies. Nothing is uploaded.',
+		steps: ['Drop PDFs, Word, Excel or PowerPoint files, or photos.', 'Review what was found in each file.', 'Press Run to save clean copies with the same names.'],
+		limits: ['Visible content is never changed: names typed into the document text, headers or slides stay. Password-protected PDFs need unlocking first.', 'Comments and tracked changes stay, but their author names become “Author”.'],
+		faq: [{ q: 'Is this the same as Word’s “Inspect Document”?', a: 'Similar: it removes document properties, personal information, editing-session IDs and thumbnails — and works the same for PDFs and photos, on any device.' }]
+	}
+});
+
 export const checksum = defineTool({
 	id: 'security.checksum',
 	version: 1,

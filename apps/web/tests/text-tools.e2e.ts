@@ -1,0 +1,168 @@
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { DOCX_MIME, downloaded, expect, makeDocx, pdfFile, test } from './fixtures';
+
+async function save(
+	page: import('@playwright/test').Page
+): Promise<{ name: string; data: Buffer }> {
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download', exact: true }).click()
+	]);
+	return { name: download.suggestedFilename(), data: await downloaded(download) };
+}
+
+test.describe('text tools', () => {
+	test('word counter counts as you type and saves a report', async ({ page }) => {
+		await page.goto('tools/word-counter');
+		await page
+			.getByLabel('Your text')
+			.fill('Hello world. This is Tiffin!\n\nSecond paragraph here.');
+		const counts = page.getByRole('region', { name: 'Live counts' });
+		await expect(counts.locator('.tile', { hasText: 'Words' }).locator('dd')).toHaveText('8');
+		await expect(counts.locator('.tile', { hasText: 'Paragraphs' }).locator('dd')).toHaveText('2');
+		await expect(counts).toContainText('X (Twitter) post');
+		await page.getByRole('button', { name: 'Word counter', exact: true }).click();
+		const out = await save(page);
+		expect(out.name).toBe('text-stats.txt');
+		expect(out.data.toString()).toMatch(/Words\s+8/);
+	});
+
+	test('case converter previews every case and saves the file', async ({ page }) => {
+		await page.goto('tools/case-converter');
+		await page.getByLabel('Your text').fill('hello world from tiffin');
+		const preview = page.getByLabel('Result preview');
+		await expect(preview).toHaveValue('Hello World from Tiffin');
+		await page.getByRole('button', { name: 'UPPER CASE', exact: true }).click();
+		await expect(preview).toHaveValue('HELLO WORLD FROM TIFFIN');
+		await page.getByRole('button', { name: 'snake_case', exact: true }).click();
+		await expect(preview).toHaveValue('hello_world_from_tiffin');
+		await page.getByRole('button', { name: 'Case converter', exact: true }).click();
+		const out = await save(page);
+		expect(out.name).toBe('text-snake.txt');
+		expect(out.data.toString()).toBe('hello_world_from_tiffin');
+	});
+
+	test('clean & sort removes duplicates and sorts', async ({ page }) => {
+		await page.goto('tools/clean-sort-text');
+		await page.getByLabel('Your text').fill('banana\napple\nbanana\n\ncherry');
+		await page.getByLabel('Sort', { exact: true }).selectOption('az');
+		await expect(page.getByLabel('Result preview')).toHaveValue('apple\nbanana\ncherry');
+		await expect(page.getByText('1 duplicate removed')).toBeVisible();
+		await page.getByRole('button', { name: 'Clean & sort text', exact: true }).click();
+		const out = await save(page);
+		expect(out.name).toBe('lines-clean.txt');
+		expect(out.data.toString()).toBe('apple\nbanana\ncherry');
+	});
+
+	test('a runaway regular expression is stopped and the page stays responsive', async ({
+		page,
+		browserName
+	}) => {
+		await page.goto('tools/clean-sort-text');
+		await page.getByLabel('Your text').fill('a'.repeat(40) + '!');
+		await page.getByLabel('Find', { exact: true }).fill('^(a+)+$');
+		await page.getByRole('button', { name: /More options/ }).click();
+		await page.getByText('Find is a regular expression').click();
+		// WebKit abandons runaway patterns in workers by itself; V8 needs the preview's time limit.
+		if (browserName === 'chromium') await expect(page.getByText(/took too long/)).toBeVisible();
+		await page.getByLabel('Find', { exact: true }).fill('a');
+		await expect(page.getByText('40 replaced')).toBeVisible();
+	});
+});
+
+test.describe('barcodes', () => {
+	test('makes a scannable EAN-13 with its check digit', async ({ page }) => {
+		await page.goto('tools/barcode-generator');
+		await page.getByLabel('Your text').fill('590123412345');
+		await page.getByLabel('Type', { exact: true }).selectOption('EAN13');
+		await expect(page.getByRole('img', { name: 'EAN-13 for 5901234123457' })).toBeVisible();
+		await page.getByRole('button', { name: 'Barcode generator', exact: true }).click();
+		const out = await save(page);
+		expect(out.name).toBe('5901234123457.png');
+		expect(out.data.subarray(1, 4).toString()).toBe('PNG');
+		await page.goto('tools/qr-codes');
+		await page.getByRole('radio', { name: 'Scan' }).click();
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([{ name: 'code.png', mimeType: 'image/png', buffer: out.data }]);
+		await expect(page.getByText('5901234123457').last()).toBeVisible();
+	});
+
+	test('flags a wrong check digit in the preview', async ({ page }) => {
+		await page.goto('tools/barcode-generator');
+		await page.getByLabel('Type', { exact: true }).selectOption('EAN13');
+		await page.getByLabel('Your text').fill('5901234123450\n4006381333931');
+		const preview = page.getByRole('region', { name: 'Barcode preview' });
+		await expect(preview).toContainText('the last digit should be 7');
+		await expect(page.getByRole('img', { name: 'EAN-13 for 4006381333931' })).toBeVisible();
+	});
+});
+
+test.describe('hidden metadata', () => {
+	test('shows and removes Word document metadata', async ({ page }) => {
+		await page.goto('tools/remove-hidden-metadata');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([{ name: 'plan.docx', mimeType: DOCX_MIME, buffer: makeDocx() }]);
+		const report = page.getByRole('region', { name: 'Hidden metadata found' });
+		await expect(report).toContainText('Priya K');
+		await expect(report).toContainText('Acme Pvt Ltd');
+		await expect(report).toContainText('42 min');
+		await page.getByRole('button', { name: 'Remove hidden metadata', exact: true }).click();
+		const out = await save(page);
+		expect(out.name).toBe('plan.docx');
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([{ name: 'plan.docx', mimeType: DOCX_MIME, buffer: out.data }]);
+		await expect(report).toContainText('Nothing hidden found');
+	});
+
+	test('removes PDF author and title', async ({ page }) => {
+		const doc = await PDFDocument.create();
+		doc.addPage([300, 300]);
+		doc.setAuthor('Priya K');
+		doc.setTitle('Salary review');
+		await page.goto('tools/remove-hidden-metadata');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pdfFile('review.pdf', Buffer.from(await doc.save()))]);
+		await expect(page.getByRole('region', { name: 'Hidden metadata found' })).toContainText(
+			'Salary review'
+		);
+		await page.getByRole('button', { name: 'Remove hidden metadata', exact: true }).click();
+		const out = await save(page);
+		const clean = await PDFDocument.load(out.data, { updateMetadata: false });
+		expect(clean.getAuthor()).toBeUndefined();
+		expect(clean.getTitle()).toBeUndefined();
+		expect(clean.getPageCount()).toBe(1);
+	});
+});
+
+test.describe('catalogue shortcuts', () => {
+	test('JWT decoder opens on the JWT tab', async ({ page }) => {
+		await page.goto('tools/jwt-decoder');
+		await expect(page.locator('h1')).toHaveText('JWT decoder');
+		await expect(page.getByLabel('Payload')).toContainText('John Doe');
+	});
+
+	test('UUID generator opens on the UUID tab', async ({ page }) => {
+		await page.goto('tools/uuid-generator');
+		await expect(page.locator('pre.uuids')).toContainText(/[0-9a-f]{8}-[0-9a-f]{4}-7/);
+	});
+
+	test('YAML and CSV converters work both ways', async ({ page }) => {
+		await page.goto('tools/yaml-to-json-converter');
+		await expect(page.locator('pre.out')).toContainText('"city": "Pune"');
+		await page.locator('#json-in').fill('{"name":"Tiffin","tags":["fast"]}');
+		await expect(page.locator('pre.out')).toContainText('name: Tiffin');
+		await page.goto('tools/csv-to-json-converter');
+		await expect(page.locator('pre.out')).toContainText('"price": 180');
+		await page.locator('#json-in').fill('[{"a":1,"b":"x"}]');
+		await expect(page.locator('pre.out')).toContainText('a,b');
+	});
+});

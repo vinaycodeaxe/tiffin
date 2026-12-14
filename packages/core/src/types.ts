@@ -7,6 +7,7 @@ export type Category =
 	| 'image'
 	| 'ai'
 	| 'media'
+	| 'text'
 	| 'data'
 	| 'dev'
 	| 'security'
@@ -111,6 +112,17 @@ export interface ToolMeta {
 	ui?: string;
 	/** Shown on the "Works offline" chip: true when no pack download is needed. */
 	offlineReady?: boolean;
+	/**
+	 * Catalogue entry (own page, search and sitemap entry) that opens another tool, e.g.
+	 * "JWT decoder" opens the codec studio on its JWT tab. Holds that tool's id; not counted as a tool.
+	 */
+	alias?: string;
+	/** Studio tab or view to open with (passed to the studio as `mode`). */
+	mode?: string;
+	/** Offer a text box as input: typed or pasted text becomes a file with this name. */
+	textInput?: { name: string; placeholder?: string };
+	/** Offer a "Take a photo" button that opens this camera on phones. */
+	camera?: 'environment' | 'user';
 	seo: SeoContent;
 }
 
