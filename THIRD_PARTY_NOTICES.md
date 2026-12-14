@@ -30,6 +30,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @img/colour | 1.1.0 | MIT | <https://github.com/lovell/colour#readme> |
 | @img/sharp-darwin-arm64 | 0.35.6 | Apache-2.0 | <https://sharp.pixelplumbing.com> |
 | @img/sharp-libvips-darwin-arm64 | 1.3.5 | LGPL-3.0-or-later | <https://sharp.pixelplumbing.com> |
+| @jitsi/rnnoise-wasm | 0.2.1 | Apache-2.0 | <https://github.com/jitsi/rnnoise-wasm#readme> |
 | @jridgewell/gen-mapping | 0.3.13 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping> |
 | @jridgewell/remapping | 2.3.5 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping> |
 | @jridgewell/resolve-uri | 3.1.3 | MIT | <https://github.com/jridgewell/resolve-uri#readme> |
@@ -44,6 +45,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @lucide/svelte | 1.91.0 | ISC | <https://lucide.dev> |
 | @matbee/libreoffice-converter | 2.7.2 | MPL-2.0 | <https://github.com/matbeedotcom/libreoffice-document-converter#readme> |
 | @mediabunny/mp3-encoder | 1.66.7 | MPL-2.0 | <https://mediabunny.dev/guide/extensions/mp3-encoder> |
+| @mixmark-io/domino | 2.3.0 | (BSD-2-Clause AND MIT) | <https://github.com/mixmark-io/domino#readme> |
 | @napi-rs/canvas | 1.2.1 | MIT | <https://github.com/Brooooooklyn/canvas#readme> |
 | @napi-rs/canvas-darwin-arm64 | 1.2.1 | MIT | <https://github.com/Brooooooklyn/canvas#readme> |
 | @noble/ciphers | 2.5.0 | MIT | <https://paulmillr.com/noble/> |
@@ -67,6 +69,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @types/emscripten | 1.41.6 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/emscripten> |
 | @types/estree | 1.0.11 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree> |
 | @types/node | 26.6.12 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node> |
+| @types/trusted-types | 2.0.7 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types> |
 | @typescript-eslint/types | 8.75.0 | MIT | <https://typescript-eslint.io> |
 | @zip.js/zip.js | 2.25.1 | BSD-3-Clause | <https://gildas-lormeau.github.io/zip.js> |
 | @zxcvbn-ts/core | 4.3.0 | MIT | <https://github.com/zxcvbn-ts/zxcvbn> |
@@ -108,6 +111,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | discontinuous-range | 1.0.0 | MIT | <https://github.com/dtudury/discontinuous-range> |
 | docx | 9.16.2 | MIT | <https://docx.js.org> |
 | docx-preview | 0.4.1 | Apache-2.0 | <https://github.com/VolodymyrBaydalka/docxjs#readme> |
+| dompurify | 3.5.1 | (MPL-2.0 OR Apache-2.0) | <https://github.com/cure53/DOMPurify> |
 | emoji-regex | 8.0.0 | MIT | <https://mths.be/emoji-regex> |
 | es-define-property | 1.0.1 | MIT | <https://github.com/ljharb/es-define-property#readme> |
 | es-errors | 1.3.0 | MIT | <https://github.com/ljharb/es-errors#readme> |
@@ -141,6 +145,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | locate-path | 5.0.0 | MIT | <https://github.com/sindresorhus/locate-path#readme> |
 | long | 5.3.2 | Apache-2.0 | <https://github.com/dcodeIO/long.js#readme> |
 | magic-string | 0.30.21 | MIT | <https://github.com/Rich-Harris/magic-string#readme> |
+| marked | 18.4.1 | MIT | <https://marked.js.org> |
 | matcher | 4.0.0 | MIT | <https://github.com/sindresorhus/matcher#readme> |
 | mdn-data | 2.0.28 | CC0-1.0 | <https://developer.mozilla.org> |
 | mediabunny | 1.66.7 | MPL-2.0 | <https://mediabunny.dev/> |
@@ -195,6 +200,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | tesseract.js-core | 7.0.0 | Apache-2.0 | <https://github.com/naptha/tesseract.js-core> |
 | tr46 | 0.0.3 | MIT | <https://github.com/Sebmaster/tr46.js#readme> |
 | tslib | 2.9.1 | 0BSD | <https://www.typescriptlang.org/> |
+| turndown | 7.2.5 | MIT | <https://github.com/mixmark-io/turndown#readme> |
 | type-fest | 0.20.2 | (MIT OR CC0-1.0) | <https://github.com/sindresorhus/type-fest#readme> |
 | undici-types | 8.9.0 | MIT | <https://undici.nodejs.org> |
 | util-deprecate | 1.0.2 | MIT | <https://github.com/TooTallNate/util-deprecate> |

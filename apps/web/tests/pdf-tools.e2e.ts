@@ -43,6 +43,36 @@ test.describe('PDF to documents', () => {
 		expect(md).toContain('| Pune | 1,200 | 12% |');
 	});
 
+	test('PDF to Excel finds the table and keeps amounts as numbers', async ({ page }) => {
+		await page.goto('tools/pdf-to-excel');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pdfFile('report.pdf', await makeReportPdf())]);
+		const download = await runAndSave(page, 'PDF to Excel');
+		expect(download.suggestedFilename()).toBe('report.xlsx');
+		const parts = readZip(await downloaded(download));
+		const sheet = parts['xl/worksheets/sheet1.xml']!.toString();
+		// 1,200 is stored as the number 1200, not as text.
+		expect(sheet).toMatch(/<c r="B2"[^>]*><v>1200<\/v>/);
+		const strings = (parts['xl/sharedStrings.xml'] ?? Buffer.from('')).toString() + sheet;
+		for (const text of ['City', 'Revenue', 'Pune', 'Delhi', '12%']) expect(strings).toContain(text);
+	});
+
+	test('PDF to CSV keeps the cells as printed', async ({ page }) => {
+		await page.goto('tools/pdf-to-excel');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pdfFile('report.pdf', await makeReportPdf())]);
+		await page.getByRole('radio', { name: 'CSV' }).check();
+		const download = await runAndSave(page, 'PDF to Excel');
+		expect(download.suggestedFilename()).toBe('report.csv');
+		expect((await downloaded(download)).toString()).toBe(
+			'City,Revenue,Growth\r\nPune,"1,200",12%\r\nDelhi,950,8%\r\n'
+		);
+	});
+
 	test('explains that scans need OCR first', async ({ page }) => {
 		const { PDFDocument } = await import('@cantoo/pdf-lib');
 		const doc = await PDFDocument.create();

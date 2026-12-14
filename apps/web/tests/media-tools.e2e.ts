@@ -1,7 +1,18 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
-import { downloaded, expect, test } from './fixtures';
+import {
+	ALL_FORMATS,
+	AudioSample,
+	AudioSampleSource,
+	BufferSource,
+	BufferTarget,
+	EncodedPacketSink,
+	EncodedVideoPacketSource,
+	Input,
+	MkvOutputFormat,
+	Output
+} from 'mediabunny';
+import { downloaded, expect, jpegSize, readZip, test } from './fixtures';
 
 const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
 const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', wav: 'audio/wav' };
@@ -49,6 +60,153 @@ async function copiedFrom(out: Buffer, source: Buffer): Promise<Record<string, b
 			return [type, from >= 0 && list.every((p, i) => theirs[type]![from + i] === p)];
 		})
 	);
+}
+
+/** The first channel of a 16-bit PCM WAV as -1…1 floats, with its rate and channel count. */
+function wavSamples(wav: Buffer): { rate: number; channels: number; data: Float32Array } {
+	let rate = 0;
+	let channels = 1;
+	for (let at = 12; at + 8 <= wav.length;) {
+		const id = wav.toString('ascii', at, at + 4);
+		const size = wav.readUInt32LE(at + 4);
+		if (id === 'fmt ') {
+			channels = wav.readUInt16LE(at + 10);
+			rate = wav.readUInt32LE(at + 12);
+		} else if (id === 'data') {
+			const frames = Math.floor(Math.min(size, wav.length - at - 8) / (2 * channels));
+			const data = Float32Array.from(
+				{ length: frames },
+				(_, i) => wav.readInt16LE(at + 8 + i * 2 * channels) / 32768
+			);
+			return { rate, channels, data };
+		}
+		at += 8 + size + (size & 1);
+	}
+	throw new Error('No WAV data');
+}
+
+/** A mono 16-bit WAV. */
+function makeWav(data: Float32Array, rate: number): Buffer {
+	const pcm = Buffer.alloc(data.length * 2);
+	data.forEach((v, i) => pcm.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), i * 2));
+	const h = Buffer.alloc(44);
+	h.write('RIFF', 0);
+	h.writeUInt32LE(36 + pcm.length, 4);
+	h.write('WAVEfmt ', 8);
+	h.writeUInt32LE(16, 16);
+	h.writeUInt16LE(1, 20);
+	h.writeUInt16LE(1, 22);
+	h.writeUInt32LE(rate, 24);
+	h.writeUInt32LE(rate * 2, 28);
+	h.writeUInt16LE(2, 32);
+	h.writeUInt16LE(16, 34);
+	h.write('data', 36);
+	h.writeUInt32LE(pcm.length, 40);
+	return Buffer.concat([h, pcm]);
+}
+
+const peak = (a: Float32Array) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+const rms = (a: Float32Array) =>
+	Math.sqrt(a.reduce((m, v) => m + v * v, 0) / Math.max(1, a.length));
+
+/**
+ * Share of yellow pixels in the lower part of a video's frame at `at` seconds, decoded by the browser;
+ * null where this browser can't play the file.
+ */
+async function yellowShare(
+	page: Page,
+	data: Buffer,
+	mime: string,
+	at: number
+): Promise<number | null> {
+	return page.evaluate(
+		async ({ b64, mime, at }) => {
+			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+			const video = document.createElement('video');
+			video.muted = true;
+			video.preload = 'auto';
+			video.src = url;
+			try {
+				await new Promise((ok, fail) => {
+					video.onloadeddata = ok;
+					video.onerror = fail;
+				});
+				video.currentTime = at;
+				await new Promise((ok) => (video.onseeked = ok));
+				const c = document.createElement('canvas');
+				c.width = video.videoWidth;
+				c.height = video.videoHeight;
+				const g = c.getContext('2d')!;
+				g.drawImage(video, 0, 0);
+				const top = Math.floor(c.height * 0.6);
+				const px = g.getImageData(0, top, c.width, c.height - top).data;
+				let n = 0;
+				for (let i = 0; i < px.length; i += 4)
+					if (px[i]! > 190 && px[i + 1]! > 190 && px[i + 2]! < 90) n++;
+				return n / (px.length / 4);
+			} catch {
+				return null;
+			} finally {
+				video.removeAttribute('src');
+				video.load();
+				URL.revokeObjectURL(url);
+			}
+		},
+		{ b64: data.toString('base64'), mime, at }
+	);
+}
+
+/** Whether this browser can encode AAC (no platform codecs on Linux). */
+const canEncodeAac = (page: Page) =>
+	page.evaluate(async () =>
+		typeof AudioEncoder === 'undefined'
+			? false
+			: (
+					await AudioEncoder.isConfigSupported({
+						codec: 'mp4a.40.2',
+						sampleRate: 48000,
+						numberOfChannels: 2
+					})
+				).supported === true
+	);
+
+/**
+ * A video of someone speaking, made without any encoder: the VP9 clip, looped, under “Hello world. This is a
+ * test.” (tests/assets/hello-world.wav) as plain PCM, in MKV.
+ */
+async function speakingVideo(): Promise<{ data: Buffer; seconds: number }> {
+	const clip = new Input({ source: new BufferSource(media('clip.webm')), formats: ALL_FORMATS });
+	const track = (await clip.getPrimaryVideoTrack())!;
+	const config = (await track.getDecoderConfig())!;
+	const length = await clip.computeDuration();
+	const speech = wavSamples(readFileSync(new URL('./assets/hello-world.wav', import.meta.url)));
+	const output = new Output({ format: new MkvOutputFormat(), target: new BufferTarget() });
+	const video = new EncodedVideoPacketSource('vp9');
+	const audio = new AudioSampleSource({ codec: 'pcm-s16' });
+	output.addVideoTrack(video);
+	output.addAudioTrack(audio);
+	await output.start();
+	const packets = [];
+	for await (const packet of new EncodedPacketSink(track).packets()) packets.push(packet);
+	const loops = Math.ceil(speech.data.length / speech.rate / length);
+	for (let l = 0; l < loops; l++)
+		for (const [i, packet] of packets.entries())
+			await video.add(
+				packet.clone({ timestamp: packet.timestamp + l * length }),
+				l || i ? undefined : { decoderConfig: config }
+			);
+	const sample = new AudioSample({
+		data: speech.data,
+		format: 'f32',
+		numberOfChannels: 1,
+		sampleRate: speech.rate,
+		timestamp: 0
+	});
+	await audio.add(sample);
+	sample.close();
+	await output.finalize();
+	return { data: Buffer.from(output.target.buffer!), seconds: loops * length };
 }
 
 /** Walk a GIF's blocks: how many frames, and whether it loops (NETSCAPE2.0 extension). */
@@ -115,7 +273,8 @@ type Outcome = { name: string; data: Buffer } | { error: string };
 /** Run the tool: its saved result, or — as soon as it reports one — its error message. */
 async function attempt(page: Page, title: string): Promise<Outcome> {
 	await page.getByRole('button', { name: title, exact: true }).click();
-	const save = page.getByRole('button', { name: 'Download', exact: true });
+	// One result is saved with Download, several as a ZIP.
+	const save = page.getByRole('button', { name: /^Download( all \(\.zip\))?$/ });
 	const failed = page.getByRole('alert').filter({ hasText: "That didn't work" });
 	await expect(save.or(failed).first()).toBeVisible({ timeout: 90_000 });
 	if (await failed.isVisible()) return { error: (await failed.innerText()).replace(/\s+/g, ' ') };
@@ -228,4 +387,208 @@ test.describe('video & audio', () => {
 		// 1 s at the default 12 fps, looping forever.
 		expect(gifFrames(out.data)).toEqual({ frames: 12, loops: true });
 	});
+});
+
+test.describe('more video & audio', () => {
+	test.setTimeout(150_000);
+
+	test('the audio converter fades in and evens out the volume', async ({ page }) => {
+		await open(page, 'audio-converter-ringtone-maker', 'tone.wav');
+		await page.getByLabel('Save as').selectOption('wav');
+		await page.getByLabel(/^Fade in/).fill('0.5');
+		// The switch's input sits under its drawn knob; a click there toggles it through the label.
+		await page.getByRole('switch', { name: /Even out the volume/ }).check({ force: true });
+		const out = await run(page, 'Audio converter & ringtone maker');
+		expect(out.name).toBe('tone-edited.wav');
+		const { rate, data } = wavSamples(out.data);
+		expect(data.length / rate).toBeCloseTo(1, 1);
+		// The 0.27 peak is brought up to -1 dBFS (0.89), and the first 50 ms is still fading in.
+		expect(peak(data)).toBeGreaterThan(0.85);
+		expect(peak(data)).toBeLessThan(0.9);
+		expect(peak(data.subarray(0, rate * 0.05))).toBeLessThan(0.1);
+	});
+
+	test('makes an iPhone ringtone', async ({ page }) => {
+		await open(page, 'audio-converter-ringtone-maker', 'tone.wav');
+		await page.getByLabel('Save as').selectOption('m4r');
+		const out = await attempt(page, 'Audio converter & ringtone maker');
+		if ('error' in out) {
+			// Without an AAC encoder (Linux) there's no .m4r, and the tool says why.
+			expect(out.error).toMatch(/can.t make/);
+			expect(await canEncodeAac(page)).toBe(false);
+			return;
+		}
+		expect(out.name).toBe('tone.m4r');
+		const p = await probe(out.data);
+		expect(p.audio?.codec).toBe('aac');
+		expect(p.duration).toBeGreaterThan(0.9);
+	});
+
+	test('takes stills at moments picked on the player', async ({ page }) => {
+		const clip = await open(page, 'extract-frames-from-video', 'clip');
+		test.skip(!clip, 'This browser has no decoder for the fixtures');
+		const player = page.getByRole('region', { name: 'Pick moments' });
+		const video = player.locator('video');
+		const add = player.getByRole('button', { name: 'Add this moment' });
+		await expect(add.or(player.getByText(/can’t preview/))).toBeVisible();
+		test.skip(!(await add.isVisible()), "This browser can't play the clip in a page");
+		for (const t of [0.5, 1]) {
+			await video.evaluate(
+				(v: HTMLVideoElement, at) =>
+					new Promise((done) => {
+						v.addEventListener('timeupdate', done, { once: true });
+						v.currentTime = at;
+					}),
+				t
+			);
+			await add.click();
+		}
+		await expect(page.getByRole('radio', { name: 'At chosen times' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		);
+		await expect(page.getByLabel('Times')).toHaveValue('0:00.5, 0:01');
+		const out = await run(page, 'Extract frames from video');
+		const stills = readZip(out.data);
+		expect(Object.keys(stills).sort()).toEqual([
+			'clip-frame-001-0.5s.jpg',
+			'clip-frame-002-1.0s.jpg'
+		]);
+		for (const jpg of Object.values(stills))
+			expect(jpegSize(jpg)).toEqual({ width: 320, height: 240 });
+	});
+
+	test('makes a contact sheet', async ({ page }) => {
+		const clip = await open(page, 'extract-frames-from-video', 'clip');
+		test.skip(!clip, 'This browser has no decoder for the fixtures');
+		await page.getByRole('radio', { name: 'Contact sheet' }).check();
+		await page.getByLabel(/^Frames\b/).fill('4');
+		await page.getByLabel(/^Columns\b/).fill('2');
+		const out = await run(page, 'Extract frames from video');
+		expect(out.name).toBe('clip-contact-sheet.jpg');
+		// Two 320 × 240 thumbnails a row, two rows, 8 px apart.
+		expect(jpegSize(out.data)).toEqual({ width: 664, height: 504 });
+	});
+
+	test('removes steady background noise', async ({ page }) => {
+		let seed = 7;
+		const hiss = Float32Array.from(
+			{ length: 96_000 },
+			() => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.3
+		);
+		const input = makeWav(hiss, 48_000);
+		await page.goto('tools/remove-background-noise');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([{ name: 'hiss.wav', mimeType: 'audio/wav', buffer: input }]);
+		const out = await run(page, 'Remove background noise');
+		expect(out.name).toBe('hiss-clean.wav');
+		const after = wavSamples(out.data);
+		expect(after.data.length / after.rate).toBeCloseTo(2, 1);
+		// After the model settles, the hiss is mostly gone.
+		expect(rms(after.data.subarray(after.rate))).toBeLessThan(rms(hiss.subarray(48_000)) * 0.5);
+	});
+
+	test('burns subtitles into a video', async ({ page }) => {
+		await page.goto('tools/burn-subtitles-into-video');
+		const clip = await clipFor(page);
+		test.skip(!clip, 'This browser has no decoder for the fixtures');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([
+				{ name: `clip.${clip}`, mimeType: MIME[clip!]!, buffer: media(`clip.${clip}`) },
+				{
+					name: 'clip.srt',
+					mimeType: 'application/x-subrip',
+					buffer: Buffer.from('1\n00:00:00,000 --> 00:00:02,000\nHELLO WORLD\n')
+				}
+			]);
+		await page.getByLabel('Text colour').fill('#ffff00');
+		await page.getByRole('radio', { name: 'Large' }).check();
+		const out = await run(page, 'Burn subtitles into video');
+		expect(out.name).toBe(`clip-subtitled.${clip}`);
+		const p = await probe(out.data);
+		expect(p.video).toMatchObject({ width: 320, height: 240 });
+		expect(p.audio).not.toBeNull();
+		expect(p.duration).toBeCloseTo(CLIP_SECONDS, 0);
+		const mime = MIME[clip!]!;
+		const burned = await yellowShare(page, out.data, mime, 0.5);
+		test.skip(burned === null, "This browser can't play the result to check its pixels");
+		expect(burned).toBeGreaterThan(0.005);
+		expect(await yellowShare(page, media(`clip.${clip}`), mime, 0.5)).toBeLessThan(0.001);
+	});
+
+	test('joins two clips into one video', async ({ page }) => {
+		await page.goto('tools/join-videos-audio');
+		const clip = await clipFor(page);
+		test.skip(!clip, 'This browser has no decoder for the fixtures');
+		const file = (name: string) => ({
+			name,
+			mimeType: MIME[clip!]!,
+			buffer: media(`clip.${clip}`)
+		});
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([file(`one.${clip}`), file(`two.${clip}`)]);
+		const out = await run(page, 'Join videos & audio');
+		expect(out.name).toBe('one-joined.mp4');
+		const p = await probe(out.data);
+		expect(p.video).toMatchObject({ width: 320, height: 240 });
+		expect(p.audio).not.toBeNull();
+		expect(p.duration).toBeGreaterThan(2 * CLIP_SECONDS - 0.15);
+		expect(p.duration).toBeLessThan(2 * CLIP_SECONDS + 0.15);
+	});
+
+	test('joins recordings into one WAV', async ({ page }) => {
+		await page.goto('tools/join-videos-audio');
+		const tone = media('tone.wav');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([
+				{ name: 'part1.wav', mimeType: 'audio/wav', buffer: tone },
+				{ name: 'part2.wav', mimeType: 'audio/wav', buffer: tone }
+			]);
+		await page.getByLabel('Save as').selectOption('wav');
+		const out = await run(page, 'Join videos & audio');
+		expect(out.name).toBe('part1-joined.wav');
+		const { rate, channels, data } = wavSamples(out.data);
+		expect({ rate, channels }).toEqual({ rate: 48_000, channels: 2 });
+		expect(data.length / rate).toBeCloseTo(2, 1);
+		// Both halves carry the 22.05 kHz tone, resampled without losing level.
+		for (const half of [data.subarray(0, rate), data.subarray(rate)])
+			expect(peak(half)).toBeCloseTo(9000 / 32768, 1);
+	});
+});
+
+test('“Auto-caption a video” transcribes the speech and burns it in', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
+	test.setTimeout(240_000);
+	await page.goto('recipes/auto-caption-video');
+	test.skip((await clipFor(page)) !== 'webm', 'This browser has no VP9 decoder');
+	const talk = await speakingVideo();
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([{ name: 'talk.mkv', mimeType: 'video/x-matroska', buffer: talk.data }]);
+	await page.getByRole('button', { name: 'Run recipe' }).click();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 200_000 })
+	]);
+	// Transcription made talk.vtt alongside the video, and the next step burned it in.
+	expect(download.suggestedFilename()).toBe('talk-subtitled.mkv');
+	await expect(
+		page.getByText(/talk\.mkv: \d+ subtitles? burned in from talk\.vtt/).first()
+	).toBeAttached();
+	const p = await probe(await downloaded(download));
+	expect(p.video).toMatchObject({ width: 320, height: 240 });
+	expect(p.audio?.codec).toBe('pcm-s16');
+	expect(p.duration).toBeCloseTo(talk.seconds, 0);
 });

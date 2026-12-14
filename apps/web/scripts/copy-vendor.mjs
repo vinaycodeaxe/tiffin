@@ -97,6 +97,17 @@ cpSync(
 	join(vendor, 'zxing/zxing_writer.wasm')
 );
 
+// RNNoise (BSD-3-Clause, release 0.1 built to WebAssembly by Jitsi's Apache-2.0 package) for removing background
+// noise: 112 KB with its model, fetched by the noise-removal tool on first use. Both licence texts ship alongside.
+const rnnoise = pkgDir('@jitsi/rnnoise-wasm');
+mkdirSync(join(vendor, 'rnnoise'), { recursive: true });
+cpSync(join(rnnoise, 'dist/rnnoise.wasm'), join(vendor, 'rnnoise/rnnoise.wasm'));
+cpSync(join(rnnoise, 'LICENSE'), join(vendor, 'rnnoise/LICENSE-rnnoise-wasm.txt'));
+cpSync(
+	join(here, 'licenses/RNNoise-BSD-3-Clause.txt'),
+	join(vendor, 'rnnoise/LICENSE-RNNoise.txt')
+);
+
 // eSpeak NG (GPL-3.0-or-later, packaged by phonemizer.js, Apache-2.0) for text to speech, as a program of
 // its own: phonemizer.js runs only in vendor/phonemizer/worker.js (scripts/phonemizer-worker.mjs), which
 // loads nothing else and exchanges plain data with the app by messages. Neither is part of the app's

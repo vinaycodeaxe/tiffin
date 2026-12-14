@@ -2,13 +2,16 @@
 import { ToolError, type RunContext, type TFile } from '@tiffin/core';
 import type {
 	AudioCodec,
+	AudioSample,
+	InputAudioTrack,
 	ConversionAudioOptions,
 	ConversionVideoOptions,
 	DiscardedTrack,
 	Input,
 	OutputFormat,
 	QualityLevel,
-	VideoCodec
+	VideoCodec,
+	VideoSample
 } from 'mediabunny';
 import { throwIfAborted } from './util';
 
@@ -188,13 +191,19 @@ export interface TranscodeOptions {
 		/** Frame-rate cap (frames per second); only applied when re-encoding. */
 		fps?: number;
 		forceTranscode?: boolean;
+		/** Draw over or replace each frame; return a canvas (snapshotted immediately) or a sample. */
+		process?: (sample: VideoSample) => CanvasImageSource | VideoSample | null | Promise<CanvasImageSource | VideoSample | null>;
 	};
 	audio?: {
 		discard?: boolean;
 		bitrate?: number;
 		quality?: QualityLevel;
 		channels?: number;
+		/** Output sample rate (resampled when it differs). */
+		sampleRate?: number;
 		forceTranscode?: boolean;
+		/** Change the decoded audio (fades, gain, noise removal); return the new sample. */
+		process?: (sample: AudioSample) => AudioSample | null | Promise<AudioSample | null>;
 	};
 	trim?: { start?: number; end?: number };
 	/** Snap cuts to key frames so nothing is re-encoded (fast, lossless, slightly imprecise). */
@@ -214,11 +223,12 @@ export interface Transcoded {
 	audioCodec: string | null;
 }
 
-type Mediabunny = typeof import('mediabunny');
+export type Mediabunny = typeof import('mediabunny');
 
 let lameReady = false;
 
-async function mediabunny(container: Container): Promise<Mediabunny> {
+/** Mediabunny, with the MP3 encoder registered when `container` needs it. */
+export async function mediabunny(container: Container): Promise<Mediabunny> {
 	const M = await import('mediabunny');
 	if (container === 'mp3' && !lameReady) {
 		// Always LAME (WebAssembly), even where the browser has its own MP3 encoder: WebKitGTK's drops the
@@ -230,7 +240,7 @@ async function mediabunny(container: Container): Promise<Mediabunny> {
 	return M;
 }
 
-function outputFormat(M: Mediabunny, c: Container): OutputFormat {
+export function outputFormat(M: Mediabunny, c: Container): OutputFormat {
 	switch (c) {
 		case 'mp4':
 		case 'm4a':
@@ -295,7 +305,9 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 			}
 			if (v.rotate) video.rotate = v.rotate;
 			if (v.fps) video.frameRate = v.fps;
-			const transcodeNeeded = v.forceTranscode || !!v.fps || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
+			if (v.process) video.process = v.process as ConversionVideoOptions['process'];
+			const transcodeNeeded =
+				v.forceTranscode || !!v.fps || !!v.process || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
 			if (transcodeNeeded) {
 				const prefs = (VIDEO_PREFS[o.container] ?? supported).filter((c) => supported.includes(c));
 				const codec = await M.getFirstEncodableVideoCodec(prefs, {
@@ -321,13 +333,22 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 			const a = o.audio ?? {};
 			audio = {};
 			const supported = format.getSupportedAudioCodecs();
+			// Sound-only formats are named for their codec (M4A is AAC, OGG is Opus): copy only that, never e.g. PCM into an .m4a.
+			const copyable = CONTAINERS[o.container].video ? supported : AUDIO_PREFS[o.container].filter((c) => supported.includes(c));
 			const channels = a.channels ? Math.min(a.channels, audioTrack.numberOfChannels) : Math.min(2, audioTrack.numberOfChannels);
 			const transcodeNeeded =
-				a.forceTranscode || !!a.bitrate || channels !== audioTrack.numberOfChannels || !audioTrack.codec || !supported.includes(audioTrack.codec);
+				a.forceTranscode ||
+				!!a.bitrate ||
+				!!a.process ||
+				(!!a.sampleRate && a.sampleRate !== audioTrack.sampleRate) ||
+				channels !== audioTrack.numberOfChannels ||
+				!audioTrack.codec ||
+				!copyable.includes(audioTrack.codec);
 			if (transcodeNeeded) {
 				const prefs = AUDIO_PREFS[o.container].filter((c) => supported.includes(c));
 				// AAC and Opus encoders want 44.1 or 48 kHz.
-				const sampleRate = [44100, 48000].includes(audioTrack.sampleRate) || !prefs.some((c) => c === 'aac' || c === 'opus') ? audioTrack.sampleRate : 48000;
+				const wanted = a.sampleRate ?? audioTrack.sampleRate;
+				const sampleRate = [44100, 48000].includes(wanted) || !prefs.some((c) => c === 'aac' || c === 'opus') ? wanted : 48000;
 				const codec = await M.getFirstEncodableAudioCodec(prefs, { numberOfChannels: channels, sampleRate, ...(a.bitrate ? { bitrate: a.bitrate } : {}) });
 				if (!codec) {
 					throw new ToolError(`This browser can't make ${CONTAINERS[o.container].label} audio.`, 'Try another format, or Chrome, Edge or Safari.');
@@ -337,6 +358,7 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 					numberOfChannels: channels,
 					sampleRate,
 					forceTranscode: true,
+					...(a.process ? { process: a.process } : {}),
 					...(codec.startsWith('pcm') || codec === 'flac'
 						? {}
 						: { quality: a.bitrate ? new M.Quality({ bitrate: a.bitrate }) : new M.Quality(a.quality ?? 'high') })
@@ -393,4 +415,98 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 	} finally {
 		input.dispose();
 	}
+}
+
+export const MAX_FRAMES = 300;
+
+/** When to take stills: every `every` seconds, at listed times, or `count` evenly spread (contact sheet). */
+export function frameTimes(
+	mode: 'interval' | 'times' | 'sheet',
+	duration: number,
+	o: { every?: number; times?: string; count?: number }
+): number[] {
+	const end = Math.max(0, duration - 0.001);
+	let list: number[];
+	if (mode === 'interval') {
+		const step = Math.max(0.1, o.every ?? 5);
+		list = [];
+		for (let t = 0; t <= end && list.length < MAX_FRAMES; t += step) list.push(Math.round(t * 1000) / 1000);
+	} else if (mode === 'times') {
+		list = (o.times ?? '')
+			.split(/[,;\s]+/)
+			.filter(Boolean)
+			.map((s) => parseTime(s) ?? 0)
+			.filter((t) => t <= end)
+			.sort((a, b) => a - b)
+			.filter((t, i, a) => i === 0 || t - a[i - 1]! > 0.0005);
+	} else {
+		const n = Math.min(MAX_FRAMES, Math.max(1, Math.round(o.count ?? 12)));
+		list = Array.from({ length: n }, (_, i) => Math.round(((i + 0.5) * duration * 1000) / n) / 1000);
+	}
+	return list.slice(0, MAX_FRAMES);
+}
+
+
+/** Each channel of a sample as its own float array. */
+export function samplePlanes(sample: AudioSample): Float32Array[] {
+	return Array.from({ length: sample.numberOfChannels }, (_, c) => {
+		const plane = new Float32Array(sample.numberOfFrames);
+		sample.copyTo(plane, { planeIndex: c, format: 'f32-planar' });
+		return plane;
+	});
+}
+
+/** A new audio sample from per-channel float arrays. */
+export function planarSample(M: Mediabunny, planes: Float32Array[], sampleRate: number, timestamp: number): AudioSample {
+	const n = planes[0]?.length ?? 0;
+	const data = new Float32Array(n * planes.length);
+	planes.forEach((p, c) => data.set(p, c * n));
+	return new M.AudioSample({ data, format: 'f32-planar', numberOfChannels: planes.length, sampleRate, timestamp });
+}
+
+/** Gain at `t` seconds into a clip of `length` seconds: an overall gain shaped by linear fades. */
+export function envelope(t: number, length: number, fadeIn: number, fadeOut: number, gain = 1): number {
+	let g = gain;
+	if (fadeIn > 0 && t < fadeIn) g *= Math.max(0, t / fadeIn);
+	if (fadeOut > 0 && t > length - fadeOut) g *= Math.max(0, (length - t) / fadeOut);
+	return g;
+}
+
+/** Gain that brings the loudest peak to -1 dBFS, capped at +20 dB so near-silence isn't blown up. */
+export function normalizeGain(peak: number): number {
+	return peak > 0 ? Math.min(10, 0.891 / peak) : 1;
+}
+
+/** Loudest sample (0–1) between two times. */
+export async function measurePeak(M: Mediabunny, track: InputAudioTrack, start: number, end: number, signal: AbortSignal): Promise<number> {
+	const sink = new M.AudioSampleSink(track);
+	let peak = 0;
+	for await (const sample of sink.samples(start, end)) {
+		throwIfAborted(signal);
+		for (const plane of samplePlanes(sample)) for (const v of plane) if (Math.abs(v) > peak) peak = Math.abs(v);
+		sample.close();
+	}
+	return peak;
+}
+
+/** Keep the input's own format when it can be written; otherwise MP4 (video) or M4A (audio). */
+const BY_MIME: Record<string, Container> = {
+	'video/mp4': 'mp4',
+	'video/quicktime': 'mov',
+	'video/webm': 'webm',
+	'video/x-matroska': 'mkv',
+	'audio/mpeg': 'mp3',
+	'audio/wav': 'wav',
+	'audio/x-wav': 'wav',
+	'audio/ogg': 'ogg',
+	'audio/flac': 'flac',
+	'audio/mp4': 'm4a',
+	'audio/aac': 'm4a',
+	'audio/webm': 'webm'
+};
+
+/** The input's own format when it can be written, otherwise MP4 (video) or M4A (audio). */
+export function containerFor(mime: string, hasVideo: boolean): Container {
+	const c = BY_MIME[mime.split(';')[0]!.trim()] ?? (hasVideo ? 'mp4' : 'm4a');
+	return !hasVideo && CONTAINERS[c].video && c !== 'webm' ? 'm4a' : c;
 }

@@ -44,6 +44,14 @@
 	const pct = (t: number) =>
 		duration ? `${Math.min(100, Math.max(0, (t / duration) * 100))}%` : '0%';
 
+	const frames = $derived(tool?.id === 'media.frames');
+
+	function addMoment() {
+		const list =
+			typeof params.times === 'string' && params.times.trim() ? `${params.times.trim()}, ` : '';
+		onparams({ ...params, mode: 'times', times: list + formatTime(now) });
+	}
+
 	function mark(which: 'start' | 'end') {
 		onparams({ ...params, [which]: formatTime(now) });
 	}
@@ -65,10 +73,10 @@
 	}
 </script>
 
-<section class="card assist" aria-label="Choose the part to keep">
+<section class="card assist" aria-label={frames ? 'Pick moments' : 'Choose the part to keep'}>
 	{#if failed}
 		<p class="muted">
-			This browser can’t preview “{file?.name}”, but you can still type the start and end times.
+			This browser can’t preview “{file?.name}”, but you can still type the times.
 		</p>
 	{:else if url}
 		{#if isVideo}
@@ -97,7 +105,7 @@
 				onerror={() => (failed = true)}
 			></audio>
 		{/if}
-		{#if duration && Number.isFinite(duration)}
+		{#if duration && Number.isFinite(duration) && !frames}
 			<div class="bar" aria-hidden="true">
 				<span class="sel" style:left={pct(start)} style:width={`calc(${pct(end)} - ${pct(start)})`}
 				></span>
@@ -105,16 +113,24 @@
 			</div>
 		{/if}
 		<div class="row">
-			<Button size="sm" variant="secondary" icon="arrow-right" onclick={() => mark('start')}>
-				Start here
-			</Button>
-			<Button size="sm" variant="secondary" icon="square" onclick={() => mark('end')}>
-				End here
-			</Button>
-			<Button size="sm" variant="ghost" icon="play" onclick={playSelection}>Play selection</Button>
+			{#if frames}
+				<Button size="sm" variant="secondary" icon="plus" onclick={addMoment}>
+					Add this moment
+				</Button>
+			{:else}
+				<Button size="sm" variant="secondary" icon="arrow-right" onclick={() => mark('start')}>
+					Start here
+				</Button>
+				<Button size="sm" variant="secondary" icon="square" onclick={() => mark('end')}>
+					End here
+				</Button>
+				<Button size="sm" variant="ghost" icon="play" onclick={playSelection}>
+					Play selection
+				</Button>
+			{/if}
 			<span class="mono now" aria-live="off">{formatTime(now)}</span>
 		</div>
-		{#if duration && Number.isFinite(duration)}
+		{#if duration && Number.isFinite(duration) && !frames}
 			<p class="muted small" aria-live="polite">
 				Keeping {formatTime(start)} – {formatTime(end)} ({formatTime(Math.max(0, end - start))} of {formatTime(
 					duration

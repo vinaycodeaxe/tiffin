@@ -71,6 +71,7 @@
 		"@lucide/svelte": "^1.91.0",
 		"@matbee/libreoffice-converter": "2.7.2",
 		"@tiffin/core": "workspace:*",
-		"@tiffin/tools": "workspace:*"
+		"@tiffin/tools": "workspace:*",
+		"dompurify": "^3.5.1"
 	}
 }

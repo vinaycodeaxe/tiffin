@@ -88,6 +88,7 @@ for (const path of [
 	'tools/watermark-images',
 	'tools/compress-video',
 	'tools/screen-camera-recorder',
+	'tools/markdown-editor',
 	'recipes',
 	'recipes/new',
 	'privacy',

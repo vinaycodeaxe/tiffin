@@ -487,6 +487,51 @@ export const toMarkdown = defineTool({
 	}
 });
 
+export const toExcel = defineTool({
+	id: 'pdf.to-excel',
+	version: 1,
+	title: 'PDF to Excel',
+	summary: 'Pull the tables out of a PDF into Excel or CSV — bank statements, invoices, price lists.',
+	category: 'pdf',
+	keywords: ['pdf to excel', 'pdf to xlsx', 'pdf to csv', 'bank statement to excel', 'extract tables', 'pdf table', 'convert statement'],
+	icon: 'table',
+	kind: 'transform',
+	accepts: pdf,
+	produces: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'],
+	batch: 'map',
+	env: 'main',
+	offlineReady: true,
+	params: [
+		{
+			id: 'format',
+			label: 'Save as',
+			type: 'select',
+			default: 'xlsx',
+			options: [
+				{ value: 'xlsx', label: 'Excel (.xlsx)' },
+				{ value: 'csv', label: 'CSV' }
+			]
+		},
+		{
+			id: 'content',
+			label: 'Export',
+			type: 'select',
+			default: 'tables',
+			options: [
+				{ value: 'tables', label: 'Tables' },
+				{ value: 'all', label: 'Every line, split into columns' }
+			]
+		},
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		answer: 'Turn the tables in a PDF — a bank statement, an invoice, a price list — into a spreadsheet you can sort and sum. Numbers (including lakh/crore grouping) become real numbers, and tables that run over several pages are joined.',
+		steps: ['Drop a PDF.', 'Pick Excel or CSV.', 'Press Run — each table becomes a sheet (or a CSV file).'],
+		limits: ['Works on PDFs with real text; scanned statements need “OCR PDF” first.', 'Tables without clear column gaps may come out as every line split into columns.'],
+		faq: [{ q: 'Is it safe for bank statements?', a: 'Yes — the PDF is read on your device and never uploaded.' }]
+	}
+});
+
 export const crop = defineTool({
 	id: 'pdf.crop',
 	version: 1,

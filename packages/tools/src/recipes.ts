@@ -238,5 +238,29 @@ export const recipes: StarterRecipe[] = [
 			{ tool: 'office.word-to-pdf', v: 1, params: { merge: true } },
 			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } }
 		]
+	},
+	{
+		id: 'auto-caption-video',
+		schema: 'recipe/1',
+		name: 'Auto-caption a video',
+		emoji: '💬',
+		description: 'Transcribe the speech and burn the captions into the video — for reels, lectures and WhatsApp forwards watched on mute.',
+		audience: 'Creators, teachers, NGOs',
+		steps: [
+			{ tool: 'media.transcribe', v: 1, params: { model: 'tiny', language: 'auto', outputs: 'vtt', keep: true } },
+			{ tool: 'media.subtitles', v: 1, params: { size: 'medium', style: 'box', position: 'bottom', color: '#ffffff' } }
+		]
+	},
+	{
+		id: 'podcast-ready-audio',
+		schema: 'recipe/1',
+		name: 'Podcast-ready audio',
+		emoji: '🎙️',
+		description: 'Take the background noise out of a recording, even out the volume, add gentle fades and save it as MP3.',
+		audience: 'Podcasters, teachers, voice notes',
+		steps: [
+			{ tool: 'media.denoise', v: 1, params: { strength: 90 } },
+			{ tool: 'media.audio', v: 1, params: { to: 'mp3', normalize: true, fadeIn: 0.5, fadeOut: 1.5, quality: 'high' } }
+		]
 	}
 ];

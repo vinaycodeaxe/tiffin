@@ -53,6 +53,12 @@ const ENGINES = [
 		summary: 'Reads QR codes and barcodes in any browser, and draws barcodes for the generator.'
 	},
 	{
+		id: 'denoise',
+		prefix: '/vendor/rnnoise/',
+		title: 'Noise removal',
+		summary: 'RNNoise, which takes hum, fans and traffic out of voice recordings.'
+	},
+	{
 		id: 'speech',
 		prefix: '/vendor/phonemizer/',
 		title: 'Speech engine',

@@ -38,7 +38,8 @@
 		base: () => import('./BaseStudio.svelte'),
 		'json-types': () => import('./JsonTypesStudio.svelte'),
 		format: () => import('./FormatStudio.svelte'),
-		invoice: () => import('./InvoiceStudio.svelte')
+		invoice: () => import('./InvoiceStudio.svelte'),
+		markdown: () => import('./MarkdownStudio.svelte')
 	};
 
 	let Studio = $state<Studio | null>(null);

@@ -144,3 +144,30 @@ export const clean = defineTool({
 		faq: [{ q: 'Can I remove duplicates without changing the order?', a: 'Yes. With “Keep order”, the first copy of every line stays where it was.' }]
 	}
 });
+
+export const markdown = defineTool({
+	id: 'text.markdown',
+	version: 1,
+	title: 'Markdown editor',
+	summary: 'Write Markdown with a live preview, paste web pages as Markdown, and save as HTML, Word or PDF.',
+	category: 'text',
+	keywords: ['markdown editor', 'markdown preview', 'markdown viewer', 'md to html', 'markdown to pdf', 'markdown to word', 'md to docx', 'html to markdown', 'web page to markdown', 'readme editor'],
+	icon: 'notebook-pen',
+	kind: 'studio',
+	accepts: ['text/markdown', 'text/plain', 'text/html'],
+	produces: ['text/markdown', 'text/html', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+	batch: 'none',
+	env: 'main',
+	ui: 'markdown',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Write and preview Markdown in your browser, turn a web page or Google Doc into clean Markdown by pasting it, and save your document as Markdown, a web page, a Word file or a PDF — nothing is uploaded.',
+		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the live preview (on phones, switch to Preview).', 'Save as Markdown, HTML or Word, or press Print or PDF and choose “Save as PDF”.'],
+		limits: ['Pictures from other sites aren’t shown in the preview, so nothing is fetched from them; saved HTML keeps them.', 'Word files keep headings, lists, tables, links and code; pictures become their descriptions.'],
+		faq: [
+			{ q: 'How do I make a PDF?', a: 'Press Print or PDF and pick “Save as PDF” (or “Microsoft Print to PDF”) as the printer — only the document is printed, without Tiffin around it.' },
+			{ q: 'Can I convert HTML to Markdown?', a: 'Yes — open an .html file or paste from any web page, and it becomes Markdown. Turn off “Paste web pages as Markdown” to paste plain text instead.' }
+		]
+	}
+});

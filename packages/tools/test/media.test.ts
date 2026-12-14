@@ -3,8 +3,12 @@ import {
 	autoShortSide,
 	budgetBitrate,
 	CONTAINERS,
+	envelope,
 	explainDiscard,
 	formatTime,
+	frameTimes,
+	MAX_FRAMES,
+	normalizeGain,
 	isContainer,
 	nextSizeAttempt,
 	overshot,
@@ -102,6 +106,38 @@ describe('fitting a size limit', () => {
 		expect(next.fps).toBe(Math.floor(30 * 0.5 * 0.93));
 		const floor = { ...first, short: 144, fps: 12 };
 		expect(nextSizeAttempt(floor, 120_000, 60_000, 1_000_000)).toBeNull();
+	});
+});
+
+describe('stills from a video', () => {
+	it('takes one every few seconds, within the video', () => {
+		expect(frameTimes('interval', 10, { every: 4 })).toEqual([0, 4, 8]);
+		expect(frameTimes('interval', 3600, { every: 1 })).toHaveLength(MAX_FRAMES);
+	});
+
+	it('takes chosen moments in order, once each, ignoring ones after the end', () => {
+		expect(frameTimes('times', 90, { times: '1:05, 3; 3.0 0:10 2:00 0' })).toEqual([0, 3, 10, 65]);
+		expect(() => frameTimes('times', 90, { times: '3, soon' })).toThrow(/“soon” isn't a time/);
+	});
+
+	it('spreads a contact sheet evenly, away from the very start and end', () => {
+		expect(frameTimes('sheet', 12, { count: 4 })).toEqual([1.5, 4.5, 7.5, 10.5]);
+	});
+});
+
+describe('volume', () => {
+	it('fades in and out around an overall gain', () => {
+		expect(envelope(0, 10, 2, 2)).toBe(0);
+		expect(envelope(1, 10, 2, 2)).toBe(0.5);
+		expect(envelope(5, 10, 2, 2, 0.8)).toBe(0.8);
+		expect(envelope(9.5, 10, 2, 2)).toBe(0.25);
+		expect(envelope(5, 10, 0, 0)).toBe(1);
+	});
+
+	it('brings the peak to -1 dBFS without blowing up near-silence', () => {
+		expect(normalizeGain(0.5)).toBeCloseTo(1.782, 3);
+		expect(normalizeGain(0.01)).toBe(10);
+		expect(normalizeGain(0)).toBe(1);
 	});
 });
 

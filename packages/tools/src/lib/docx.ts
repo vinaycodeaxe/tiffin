@@ -21,17 +21,21 @@ export async function blocksToDocx(blocks: Block[], opts: DocxOptions = {}): Pro
 	const maxImageWidth = ((pageWidth - margin * 2) * 96) / 72;
 	const headings = [d.HeadingLevel.HEADING_1, d.HeadingLevel.HEADING_2, d.HeadingLevel.HEADING_3, d.HeadingLevel.HEADING_4, d.HeadingLevel.HEADING_5, d.HeadingLevel.HEADING_6];
 
+	// A newline inside a span is a line break within the paragraph.
 	const runs = (spans: Span[], bold = false) =>
-		spans.map((s) => {
-			const run = new d.TextRun({
-				text: s.text,
-				...(bold || s.bold ? { bold: true } : {}),
-				...(s.italic ? { italics: true } : {}),
-				...(s.code ? { font: 'Consolas' } : {}),
-				...(s.link ? { style: 'Hyperlink' } : {})
-			});
-			return s.link && /^(https?:|mailto:)/i.test(s.link) ? new d.ExternalHyperlink({ link: s.link, children: [run] }) : run;
-		});
+		spans.flatMap((s) =>
+			s.text.split('\n').map((text, i) => {
+				const run = new d.TextRun({
+					text,
+					...(i ? { break: 1 } : {}),
+					...(bold || s.bold ? { bold: true } : {}),
+					...(s.italic ? { italics: true } : {}),
+					...(s.code ? { font: 'Consolas' } : {}),
+					...(s.link ? { style: 'Hyperlink' } : {})
+				});
+				return s.link && /^(https?:|mailto:)/i.test(s.link) ? new d.ExternalHyperlink({ link: s.link, children: [run] }) : run;
+			})
+		);
 
 	const children: (Paragraph | Table)[] = [];
 	let listInstance = 0;

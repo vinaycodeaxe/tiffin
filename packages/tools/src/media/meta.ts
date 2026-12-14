@@ -56,7 +56,8 @@ export const transcribe = defineTool({
 				{ value: 'vtt', label: 'Web subtitles (.vtt)' }
 			]
 		},
-		{ id: 'translate', label: 'Translate to English', type: 'boolean', default: false, advanced: true }
+		{ id: 'translate', label: 'Translate to English', type: 'boolean', default: false, advanced: true },
+		{ id: 'keep', label: 'Keep the original file too', type: 'boolean', default: false, advanced: true, help: 'Useful in recipes, e.g. to burn the subtitles into the video next.' }
 	],
 	seo: {
 		answer: 'Turn recordings into text and subtitles with Whisper running on your device — meetings, lectures and voice notes stay private.',
@@ -366,5 +367,238 @@ export const recorder = defineTool({
 		steps: ['Choose screen, camera or microphone.', 'Press Record and allow access when your browser asks.', 'Stop, check the preview, then save it — or trim, compress or transcribe it next.'],
 		limits: ['Screen recording needs a desktop browser; phones can record the camera and microphone.'],
 		faq: [{ q: 'Is there a time limit or watermark?', a: 'No. Recordings are kept in memory on your device, so very long ones depend on your device’s memory.' }]
+	}
+});
+
+export const extractFrames = defineTool({
+	id: 'media.frames',
+	version: 1,
+	title: 'Extract frames from video',
+	summary: 'Save stills from a video — every few seconds, at the moments you pick, or as a contact sheet.',
+	category: 'media',
+	keywords: ['video to images', 'extract frames', 'video to jpg', 'screenshot video', 'thumbnail', 'contact sheet', 'still from video', 'frame grabber'],
+	icon: 'images',
+	kind: 'transform',
+	accepts: ['video/*'],
+	produces: ['image/jpeg', 'image/png'],
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	needs: ['webcodecs'],
+	memoryFactor: 3,
+	ui: 'media-range',
+	params: [
+		{
+			id: 'mode',
+			label: 'Take',
+			type: 'select',
+			default: 'interval',
+			options: [
+				{ value: 'interval', label: 'Every few seconds' },
+				{ value: 'times', label: 'At chosen times' },
+				{ value: 'sheet', label: 'Contact sheet' }
+			]
+		},
+		{ id: 'every', label: 'Every', type: 'number', default: 5, min: 0.1, max: 3600, step: 0.1, unit: 's', showIf: { param: 'mode', equals: 'interval' } },
+		{ id: 'times', label: 'Times', type: 'text', default: '', placeholder: '0:05, 0:12.5, 1:30', showIf: { param: 'mode', equals: 'times' }, help: 'Or play the video and press “Add this moment”.' },
+		{ id: 'count', label: 'Frames', type: 'number', default: 12, min: 1, max: 300, showIf: { param: 'mode', equals: 'sheet' } },
+		{ id: 'columns', label: 'Columns', type: 'number', default: 4, min: 1, max: 12, showIf: { param: 'mode', equals: 'sheet' } },
+		{
+			id: 'format',
+			label: 'Format',
+			type: 'select',
+			default: 'jpeg',
+			options: [
+				{ value: 'jpeg', label: 'JPG' },
+				{ value: 'png', label: 'PNG' }
+			]
+		},
+		{ id: 'width', label: 'Width', type: 'number', default: 0, min: 0, max: 7680, unit: 'px', advanced: true, help: '0 keeps the video’s size (contact sheets use 320 px thumbnails).' }
+	],
+	seo: {
+		answer: 'Grab still images from a video on your device — one every few seconds, exactly the moments you pick, or a contact sheet of the whole clip.',
+		steps: ['Drop a video.', 'Pick how to take frames (or play it and press “Add this moment”).', 'Press Run, then save the images (all at once as a ZIP).'],
+		limits: ['Up to 300 frames per run.']
+	}
+});
+
+export const audioTool = defineTool({
+	id: 'media.audio',
+	version: 1,
+	title: 'Audio converter & ringtone maker',
+	summary: 'MP3, M4A, WAV or OGG — trim, fade, even out the volume, or make an iPhone ringtone.',
+	category: 'media',
+	keywords: ['audio converter', 'ringtone maker', 'iphone ringtone', 'm4r', 'cut mp3', 'fade in', 'fade out', 'normalize volume', 'make audio louder', 'mp3 cutter'],
+	icon: 'music',
+	kind: 'transform',
+	accepts: ['audio/*', 'video/*'],
+	produces: ['audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg'],
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	needs: ['webcodecs'],
+	memoryFactor: 2,
+	ui: 'media-range',
+	params: [
+		{
+			id: 'to',
+			label: 'Save as',
+			type: 'select',
+			default: 'mp3',
+			options: [
+				{ value: 'mp3', label: 'MP3' },
+				{ value: 'm4a', label: 'M4A (AAC)' },
+				{ value: 'wav', label: 'WAV (lossless)' },
+				{ value: 'ogg', label: 'OGG (Opus)' },
+				{ value: 'm4r', label: 'iPhone ringtone (.m4r)' }
+			]
+		},
+		{ id: 'start', label: 'Start', type: 'text', default: '0:00', placeholder: '0:00' },
+		{ id: 'end', label: 'End', type: 'text', default: '', placeholder: 'End of the file' },
+		{ id: 'fadeIn', label: 'Fade in', type: 'range', default: 0, min: 0, max: 10, step: 0.5, unit: 's' },
+		{ id: 'fadeOut', label: 'Fade out', type: 'range', default: 0, min: 0, max: 10, step: 0.5, unit: 's' },
+		{ id: 'normalize', label: 'Even out the volume (peak normalise)', type: 'boolean', default: false },
+		quality('high')
+	],
+	seo: {
+		answer: 'Convert audio to MP3, M4A, WAV or OGG in your browser — and cut it, fade it in and out, make quiet recordings louder, or turn any song into an iPhone ringtone.',
+		steps: ['Drop audio (or a video).', 'Mark the part you want while it plays, and set fades or volume.', 'Pick the format — or “iPhone ringtone” — and press Run.'],
+		limits: ['iPhone ringtones can be up to 40 seconds; longer picks keep 30 seconds.', 'FLAC isn’t offered because browsers can’t encode it yet — WAV is lossless too.'],
+		faq: [
+			{ q: 'How do I add the ringtone to my iPhone?', a: 'Open the .m4r file in Finder (Mac) or iTunes (Windows) with your iPhone connected, or use GarageBand on the phone: share the file to GarageBand, then “Share → Ringtone”.' },
+			{ q: 'What does “Even out the volume” do?', a: 'It raises (or lowers) the whole clip so its loudest moment sits just below the maximum, without distortion.' }
+		]
+	}
+});
+
+export const denoise = defineTool({
+	id: 'media.denoise',
+	version: 1,
+	title: 'Remove background noise',
+	summary: 'Take hum, fans, traffic and hiss out of voice recordings and videos — on your device.',
+	category: 'media',
+	keywords: ['remove background noise', 'noise reduction', 'noise removal', 'clean audio', 'denoise', 'voice enhancer', 'remove hiss', 'podcast audio', 'remove wind noise'],
+	icon: 'wand-sparkles',
+	kind: 'transform',
+	accepts: ['audio/*', 'video/*'],
+	produces: [...VIDEO_OUT, ...AUDIO_OUT],
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	needs: ['webcodecs'],
+	memoryFactor: 2,
+	params: [
+		{ id: 'strength', label: 'Strength', type: 'range', default: 100, min: 10, max: 100, step: 5, unit: '%', help: 'Lower it if voices start to sound thin.' }
+	],
+	seo: {
+		answer: 'Clean up voice recordings, lectures, interviews and videos with RNNoise, a small neural network that runs on your device — the picture of a video is kept as it is.',
+		steps: ['Drop audio or a video.', 'Leave strength at 100%, or lower it for a gentler clean-up.', 'Press Run (a 112 KB engine downloads once, then works offline).'],
+		limits: ['Made for speech: music can lose some of its texture.']
+	}
+});
+
+export const burnSubtitles = defineTool({
+	id: 'media.subtitles',
+	version: 1,
+	title: 'Burn subtitles into video',
+	summary: 'Put SRT or VTT captions permanently on a video — readable in every app, even with the sound off.',
+	category: 'media',
+	keywords: ['burn subtitles', 'hardcode subtitles', 'add captions to video', 'srt to video', 'subtitles on video', 'open captions', 'reels captions', 'add subtitles'],
+	icon: 'captions',
+	kind: 'transform',
+	accepts: ['video/*', 'text/vtt', 'application/x-subrip', '.srt', '.vtt'],
+	produces: VIDEO_OUT,
+	batch: 'reduce',
+	minFiles: 2,
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	needs: ['webcodecs'],
+	memoryFactor: 3,
+	params: [
+		{
+			id: 'size',
+			label: 'Text size',
+			type: 'select',
+			default: 'medium',
+			options: [
+				{ value: 'small', label: 'Small' },
+				{ value: 'medium', label: 'Medium' },
+				{ value: 'large', label: 'Large' }
+			]
+		},
+		{
+			id: 'style',
+			label: 'Style',
+			type: 'select',
+			default: 'box',
+			options: [
+				{ value: 'box', label: 'Dark box' },
+				{ value: 'outline', label: 'Outline' }
+			]
+		},
+		{ id: 'color', label: 'Text colour', type: 'color', default: '#ffffff' },
+		{
+			id: 'position',
+			label: 'Position',
+			type: 'select',
+			default: 'bottom',
+			options: [
+				{ value: 'bottom', label: 'Bottom' },
+				{ value: 'top', label: 'Top' }
+			]
+		}
+	],
+	seo: {
+		answer: 'Burn subtitles into a video so they always show — on Instagram, WhatsApp or a TV — with the size, colour and position you pick, all on your device.',
+		steps: ['Drop the video and its .srt or .vtt file (no subtitles yet? Use “Transcribe audio & video”, or the “Auto-caption a video” recipe).', 'Pick the text size and style.', 'Press Run.'],
+		limits: ['The video is re-encoded, which takes about as long as playing it on a fast computer.'],
+		faq: [{ q: 'Can I caption several videos at once?', a: 'Yes — give each subtitle file the same name as its video (clip.mp4 and clip.srt).' }]
+	}
+});
+
+export const mergeMedia = defineTool({
+	id: 'media.merge',
+	version: 1,
+	title: 'Join videos & audio',
+	summary: 'Put clips or recordings one after another in a single file — sizes and formats can differ.',
+	category: 'media',
+	keywords: ['merge videos', 'join videos', 'combine videos', 'merge audio', 'join mp3', 'combine audio', 'video joiner', 'concatenate video', 'stitch videos', 'merge clips'],
+	icon: 'layers',
+	kind: 'transform',
+	accepts: ['video/*', 'audio/*'],
+	produces: [...VIDEO_OUT, ...AUDIO_OUT],
+	batch: 'reduce',
+	minFiles: 2,
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	needs: ['webcodecs'],
+	memoryFactor: 3,
+	params: [
+		{
+			id: 'to',
+			label: 'Save as',
+			type: 'select',
+			default: 'auto',
+			options: [
+				{ value: 'auto', label: 'Automatic (MP4, or M4A for sound only)' },
+				{ value: 'mp4', label: 'MP4' },
+				{ value: 'webm', label: 'WebM' },
+				{ value: 'm4a', label: 'M4A (sound only)' },
+				{ value: 'mp3', label: 'MP3 (sound only)' },
+				{ value: 'wav', label: 'WAV (sound only)' }
+			]
+		},
+		quality('high')
+	],
+	seo: {
+		answer: 'Join videos, voice notes or songs into one file in your browser. Clips of different sizes are fitted to the first video’s frame with black bars, and everything is re-encoded to one format — nothing is uploaded.',
+		steps: ['Drop the clips and put them in order.', 'Pick MP4, or a sound-only format such as MP3.', 'Press Run, then save the joined file.'],
+		limits: ['Clips are re-encoded, which takes about as long as playing them on a fast computer.', 'Clips without sound get silence; sound-only files get a black picture in a video.'],
+		faq: [{ q: 'Can I join an MP4 and a WebM?', a: 'Yes — any formats your browser can play can be joined; the result uses one format throughout.' }]
 	}
 });

@@ -93,6 +93,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (outputs.includes('txt')) out.push(makeFile(renameFile(f.name, { ext: 'txt' }), 'text/plain', text + '\n'));
 		if (outputs.includes('srt')) out.push(makeFile(renameFile(f.name, { ext: 'srt' }), 'application/x-subrip', toSrt(segments)));
 		if (outputs === 'vtt') out.push(makeFile(renameFile(f.name, { ext: 'vtt' }), 'text/vtt', toVtt(segments)));
+		if (bool(params.keep)) out.unshift(f);
 		return out;
 	} finally {
 		ctx.signal.removeEventListener('abort', abort);

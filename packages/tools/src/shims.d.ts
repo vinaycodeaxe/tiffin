@@ -33,3 +33,11 @@ declare module 'gifenc' {
 declare module 'csso/dist/csso.esm' {
 	export function minify(css: string, options?: { restructure?: boolean; comments?: boolean | 'exclamation' | 'first-exclamation' }): { css: string };
 }
+
+// RNNoise's async Emscripten loader (12 KB); the .wasm comes from /vendor/rnnoise/.
+declare module '@jitsi/rnnoise-wasm/dist/rnnoise.js' {
+	export default function createRNNWasmModule(options?: {
+		wasmBinary?: ArrayBuffer | Uint8Array;
+		locateFile?: (path: string) => string;
+	}): Promise<unknown>;
+}
