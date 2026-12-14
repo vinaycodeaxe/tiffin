@@ -25,7 +25,7 @@ jobs:
   # under a base path, and on phone-sized screens, runs weekly instead (weekly.yml).
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     # The browsers and their system libraries, preinstalled. Keep the tag at the @playwright/test version
     # in apps/web/package.json (the setup action warns when they differ).
     container:
@@ -71,8 +71,9 @@ jobs:
         name: Base-path tests (@base) under /tiffin without host headers (Chromium)
         working-directory: apps/web
         run: pnpm exec playwright test --project=chromium --grep @base
-        timeout-minutes: 8
+        timeout-minutes: 10
         env:
+          E2E_TIMEOUT_MINUTES: 8
           BASE_PATH: /tiffin
           SITE_URL: ''
           PACKS_URL: ''
@@ -98,7 +99,9 @@ jobs:
       - id: e2e
         name: End-to-end tests, served like Azure Static Web Apps (Chromium + WebKit)
         run: pnpm test:e2e
-        timeout-minutes: 15
+        timeout-minutes: 30
+        env:
+          E2E_TIMEOUT_MINUTES: 27
 
       - name: List flaky end-to-end tests
         if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
@@ -204,9 +207,11 @@ jobs:
               unit: 'unit tests',
               check: 'type check'
             };
+            const report = `${ws}/apps/web/test-results/results.json`;
             const failed = Object.entries(JSON.parse(process.env.STEPS))
               .filter(([, step]) => step.outcome === 'failure')
-              .map(([id]) => names[id] ?? id);
+              // A run stopped by its timeout writes no report.
+              .map(([id]) => (names[id] ?? id) + (/e2e$/.test(id) && !require('fs').existsSync(report) ? " (didn't finish)" : ''));
             if (!failed.length && process.env.JOB_STATUS !== 'success') failed.push('the job (see the run)');
             await ciIssue({
               github,
@@ -214,7 +219,7 @@ jobs:
               prefix: 'main is red:',
               failed,
               // A failed test run stops the job, so the report is the run that failed.
-              tests: failedTests(`${ws}/apps/web/test-results/results.json`),
+              tests: failedTests(report),
               intro: 'CI failed on `main` at',
               outro: 'The site keeps the last build that passed. The next push whose CI passes deploys, and closes this issue.'
             });

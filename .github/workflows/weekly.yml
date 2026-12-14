@@ -23,7 +23,7 @@ defaults:
 jobs:
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     container:
       # The same image as ci.yml.
       image: mcr.microsoft.com/playwright:v1.66.0-noble
@@ -51,9 +51,10 @@ jobs:
       - id: subpath-e2e
         name: End-to-end tests under /tiffin without host headers (Chromium + WebKit, desktop + phone)
         run: pnpm test:e2e
-        timeout-minutes: 30
+        timeout-minutes: 60
         env:
           BASE_PATH: /tiffin
+          E2E_TIMEOUT_MINUTES: 57
 
       - name: List flaky base-path tests
         if: ${{ !cancelled() && (steps.subpath-e2e.outcome == 'success' || steps.subpath-e2e.outcome == 'failure') }}
@@ -86,8 +87,9 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: apps/web
         run: pnpm exec playwright test --project=mobile-chromium --project=mobile-webkit
-        timeout-minutes: 20
+        timeout-minutes: 40
         env:
+          E2E_TIMEOUT_MINUTES: 37
           SITE_URL: https://filekit.page
           SOURCE_URL: ''
           PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/

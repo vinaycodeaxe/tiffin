@@ -24,6 +24,9 @@ export default defineConfig({
 	// In CI a failing test gets one more try: passing then marks it flaky (listed in the job summary
 	// from results.json), failing again fails the job.
 	retries: process.env.CI ? 1 : 0,
+	// E2E_TIMEOUT_MINUTES (CI): stop the whole run in time to still write its report, rather than be killed
+	// by the step's timeout.
+	globalTimeout: (Number(process.env.E2E_TIMEOUT_MINUTES) || 0) * 60_000,
 	// Two even on CI's two cores: much of a test's time is spent waiting (page loads, workers, timers).
 	workers: Number(process.env.E2E_WORKERS) || 2,
 	reporter: process.env.CI
