@@ -110,54 +110,39 @@ const rms = (a: Float32Array) =>
 	Math.sqrt(a.reduce((m, v) => m + v * v, 0) / Math.max(1, a.length));
 
 /**
- * Share of yellow pixels in the lower part of a video's frame at `at` seconds, decoded by the browser;
- * null where this browser can't play the file.
+ * Share of yellowish pixels in a video's frame at `at`, decoded by the app itself: Extract frames takes the
+ * still (WebCodecs in a worker), so this works where a page can't copy `<video>` frames to a canvas (WebKitGTK).
+ * Loose on colour: some encoders (GStreamer VP9) blur thin yellow text well below pure yellow.
  */
 async function yellowShare(
 	page: Page,
-	data: Buffer,
+	name: string,
 	mime: string,
-	at: number
-): Promise<{ yellow: number; brightest: number } | null> {
-	return page.evaluate(
-		async ({ b64, mime, at }) => {
-			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-			const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-			const video = document.createElement('video');
-			video.muted = true;
-			video.preload = 'auto';
-			video.src = url;
-			try {
-				await new Promise((ok, fail) => {
-					video.onloadeddata = ok;
-					video.onerror = fail;
-				});
-				video.currentTime = at;
-				await new Promise((ok) => (video.onseeked = ok));
-				const c = document.createElement('canvas');
-				c.width = video.videoWidth;
-				c.height = video.videoHeight;
-				const g = c.getContext('2d')!;
-				g.drawImage(video, 0, 0);
-				const top = Math.floor(c.height * 0.6);
-				const px = g.getImageData(0, 0, c.width, c.height).data;
-				let n = 0;
-				let brightest = 0;
-				for (let i = 0; i < px.length; i += 4) {
-					if (px[i + 3]! > 0) brightest = Math.max(brightest, px[i]!, px[i + 1]!, px[i + 2]!);
-					if (i >= top * c.width * 4 && px[i]! > 190 && px[i + 1]! > 190 && px[i + 2]! < 90) n++;
-				}
-				return { yellow: n / (c.width * (c.height - top)), brightest };
-			} catch {
-				return null;
-			} finally {
-				video.removeAttribute('src');
-				video.load();
-				URL.revokeObjectURL(url);
-			}
-		},
-		{ b64: data.toString('base64'), mime, at }
-	);
+	data: Buffer,
+	at: string
+): Promise<number> {
+	await page.goto('tools/extract-frames-from-video');
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([{ name, mimeType: mime, buffer: data }]);
+	await page.getByRole('radio', { name: 'At chosen times' }).click();
+	await page.getByLabel('Times').fill(at);
+	const jpg = (await run(page, 'Extract frames from video')).data;
+	return page.evaluate(async (b64) => {
+		const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+		const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+		const c = new OffscreenCanvas(bmp.width, bmp.height);
+		const g = c.getContext('2d')!;
+		g.drawImage(bmp, 0, 0);
+		const px = g.getImageData(0, 0, c.width, c.height).data;
+		let n = 0;
+		for (let i = 0; i < px.length; i += 4) {
+			const [r, gr, b] = [px[i]!, px[i + 1]!, px[i + 2]!];
+			if (r > 130 && gr > 130 && b < Math.min(r, gr) - 50) n++;
+		}
+		return n / (c.width * c.height);
+	}, jpg.toString('base64'));
 }
 
 /** Whether this browser can encode AAC (no platform codecs on Linux). */
@@ -520,18 +505,11 @@ test.describe('more video & audio', () => {
 		expect(p.audio).not.toBeNull();
 		expect(p.duration).toBeCloseTo(CLIP_SECONDS, 0);
 		const mime = MIME[clip!]!;
-		const burned = await yellowShare(page, out.data, mime, 0.5);
-		const original = await yellowShare(page, media(`clip.${clip}`), mime, 0.5);
-		// Some builds (WebKitGTK on Linux) play video but can't copy its frames to a canvas: nothing to compare.
-		test.skip(
-			!burned || !original || original.brightest < 32,
-			"This browser can't read video frames back into a canvas"
-		);
+		// The yellow comes from the captions: the clip itself has none.
+		expect(await yellowShare(page, out.name, mime, out.data, '0:00.5')).toBeGreaterThan(0.002);
 		expect(
-			burned!.yellow,
-			`captions missing; brightest pixel ${burned!.brightest}`
-		).toBeGreaterThan(0.005);
-		expect(original!.yellow).toBeLessThan(0.001);
+			await yellowShare(page, `clip.${clip}`, mime, media(`clip.${clip}`), '0:00.5')
+		).toBeLessThan(0.0005);
 	});
 
 	test('joins two clips into one video', async ({ page }) => {
@@ -629,6 +607,7 @@ test.describe("burning subtitles where text can't be drawn in the background", (
 				}
 			]);
 		await page.getByLabel('Text colour').fill('#ffff00');
+		await page.getByRole('radio', { name: 'Large' }).check();
 		return { clip: clip!, out: await attempt(page, 'Burn subtitles into video') };
 	}
 
@@ -650,16 +629,9 @@ test.describe("burning subtitles where text can't be drawn in the background", (
 		);
 		if ('error' in out) throw new Error(out.error);
 		expect(out.name).toBe(`clip-subtitled.${clip}`);
-		const burned = await yellowShare(page, out.data, MIME[clip]!, 0.5);
-		const original = await yellowShare(page, media(`clip.${clip}`), MIME[clip]!, 0.5);
-		test.skip(
-			!burned || !original || original.brightest < 32,
-			"This browser can't read video frames back into a canvas"
+		expect(await yellowShare(page, out.name, MIME[clip]!, out.data, '0:00.5')).toBeGreaterThan(
+			0.002
 		);
-		expect(
-			burned!.yellow,
-			`captions missing; brightest pixel ${burned!.brightest}`
-		).toBeGreaterThan(0.005);
 	});
 
 	test('says so instead of returning a video without its subtitles', async ({ page }) => {

@@ -139,20 +139,30 @@ test.describe('hidden metadata', () => {
 	});
 });
 
-test('catalogue shortcuts open their studio on the right tab, working both ways @smoke', async ({
-	page
-}) => {
-	await page.goto('tools/jwt-decoder');
-	await expect(page.locator('h1')).toHaveText('JWT decoder');
-	await expect(page.getByLabel('Payload')).toContainText('John Doe');
-	await page.goto('tools/uuid-generator');
-	await expect(page.locator('pre.uuids')).toContainText(/[0-9a-f]{8}-[0-9a-f]{4}-7/);
-	await page.goto('tools/yaml-to-json-converter');
-	await expect(page.locator('pre.out')).toContainText('"city": "Pune"');
-	await page.locator('#json-in').fill('{"name":"Tiffin","tags":["fast"]}');
-	await expect(page.locator('pre.out')).toContainText('name: Tiffin');
-	await page.goto('tools/csv-to-json-converter');
-	await expect(page.locator('pre.out')).toContainText('"price": 180');
-	await page.locator('#json-in').fill('[{"a":1,"b":"x"}]');
-	await expect(page.locator('pre.out')).toContainText('a,b');
+// One page per test: leaving a page while its studio is still loading makes WebKit report the aborted import.
+test.describe('catalogue shortcuts', () => {
+	test('JWT decoder opens on the JWT tab @smoke', async ({ page }) => {
+		await page.goto('tools/jwt-decoder');
+		await expect(page.locator('h1')).toHaveText('JWT decoder');
+		await expect(page.getByLabel('Payload')).toContainText('John Doe');
+	});
+
+	test('UUID generator opens on the UUID tab @smoke', async ({ page }) => {
+		await page.goto('tools/uuid-generator');
+		await expect(page.locator('pre.uuids')).toContainText(/[0-9a-f]{8}-[0-9a-f]{4}-7/);
+	});
+
+	test('YAML to JSON works both ways @smoke', async ({ page }) => {
+		await page.goto('tools/yaml-to-json-converter');
+		await expect(page.locator('pre.out')).toContainText('"city": "Pune"');
+		await page.locator('#json-in').fill('{"name":"Tiffin","tags":["fast"]}');
+		await expect(page.locator('pre.out')).toContainText('name: Tiffin');
+	});
+
+	test('CSV to JSON works both ways @smoke', async ({ page }) => {
+		await page.goto('tools/csv-to-json-converter');
+		await expect(page.locator('pre.out')).toContainText('"price": 180');
+		await page.locator('#json-in').fill('[{"a":1,"b":"x"}]');
+		await expect(page.locator('pre.out')).toContainText('a,b');
+	});
 });
