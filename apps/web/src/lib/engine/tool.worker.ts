@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import type { DeviceInfo, Params, TFile } from '@tiffin/core';
-import { runners } from '@tiffin/tools/runners';
 import { vendorPath } from '@tiffin/tools/lib/vendor';
+import { workerRunners } from '@tiffin/tools/runners.worker';
 
 type RunMessage = {
 	type: 'run';
@@ -31,7 +31,7 @@ self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage>) => {
 	controllers.set(id, controller);
 	let lastProgress = 0;
 	try {
-		const load = runners[msg.tool];
+		const load = workerRunners[msg.tool];
 		if (!load) throw new Error(`Unknown tool ${msg.tool}`);
 		const mod = await load();
 		const files = await mod.run(msg.files, msg.params, {

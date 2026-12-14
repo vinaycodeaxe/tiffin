@@ -9,6 +9,7 @@ import { pageCsp, securityHeaders } from './security.config.js';
 import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from './site.config.js';
 import { vendorLayout } from './vendor.config.js';
 import { placeholderTools } from './scripts/budget-placeholders.mjs';
+import { bundleGraphs } from './scripts/bundle-graphs.mjs';
 
 /** scripts/budget-growth.mjs only: build with this many placeholder tools added to the catalogue. */
 const extraTools = Number(process.env.BUDGET_EXTRA_TOOLS) || 0;
@@ -44,6 +45,49 @@ function headersPlugin(dev: Record<string, string>, preview: Record<string, stri
 	};
 }
 
+/**
+ * Workers emit their assets (codec WASM, pdf.js's worker, SQLite…) under the same names as pages do, so a file
+ * both use ships, caches and downloads once instead of twice (SvelteKit gives workers an assets folder of their
+ * own; the content hash is the same either way).
+ */
+function sharedWorkerAssets(): Plugin {
+	return {
+		name: 'tiffin-shared-worker-assets',
+		enforce: 'post',
+		config: () => ({
+			worker: {
+				rolldownOptions: {
+					output: { assetFileNames: '_app/immutable/assets/[name].[hash][extname]' }
+				}
+			}
+		})
+	};
+}
+
+/**
+ * SQLite's "worker1 promiser" (an API Tiffin doesn't use: it runs SQLite in its own sql.worker.ts) starts
+ * `new Worker(new URL('sqlite3-worker1.mjs', …))`, so bundling @sqlite.org/sqlite-wasm would ship that whole
+ * worker too. The package's index imports the promiser, so it gets a stub instead.
+ */
+function noSqliteWorker1(): Plugin {
+	const STUB = '\0tiffin:sqlite3-worker1-promiser';
+	return {
+		name: 'tiffin-no-sqlite-worker1',
+		enforce: 'pre',
+		resolveId(source, importer) {
+			if (
+				source === './sqlite3-worker1-promiser.mjs' &&
+				importer?.includes('@sqlite.org/sqlite-wasm')
+			)
+				return STUB;
+		},
+		load(id) {
+			if (id === STUB)
+				return "export default function sqlite3Worker1Promiser() { throw new Error('Not included: Tiffin runs SQLite in its own worker.'); }";
+		}
+	};
+}
+
 const isolation = {
 	'Cross-Origin-Opener-Policy': 'same-origin',
 	'Cross-Origin-Embedder-Policy': 'require-corp'
@@ -54,6 +98,10 @@ export default defineConfig(({ command }) => ({
 		headersPlugin(isolation, productionHeaders),
 		// Records what ships, for the copyleft source check (pnpm licenses:check, README → Licences).
 		shippedPackages(),
+		// Records what each bundle carries, for the duplicate check (pnpm --filter web budget).
+		bundleGraphs(),
+		sharedWorkerAssets(),
+		noSqliteWorker1(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -114,7 +162,14 @@ export default defineConfig(({ command }) => ({
 				: [])
 		]
 	},
-	worker: { format: 'es' as const, plugins: () => [shippedPackages({ worker: true })] },
+	worker: {
+		format: 'es' as const,
+		plugins: () => [
+			shippedPackages({ worker: true }),
+			bundleGraphs({ worker: true }),
+			noSqliteWorker1()
+		]
+	},
 	optimizeDeps: {
 		exclude: [
 			'@jsquash/jpeg',

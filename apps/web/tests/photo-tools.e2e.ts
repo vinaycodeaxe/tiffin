@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import {
 	downloaded,
@@ -10,6 +11,7 @@ import {
 	signaturePhoto,
 	test
 } from './fixtures';
+import { imagePixels } from './formats';
 
 async function save(page: Page, name?: string): Promise<{ name: string; data: Buffer }> {
 	const button = name
@@ -147,4 +149,48 @@ test('passport photo: framed on white at the exact size, with a print sheet', as
 	expect(skin.length).toBeGreaterThanOrEqual(4);
 	const sheet = await save(page, 'me-print-4x6.jpg');
 	expect(jpegSize(sheet.data)).toEqual({ width: 1800, height: 1200 });
+});
+
+test('HEIC photos open in a tool that previews them on the page, and convert in a worker', async ({
+	page
+}) => {
+	// 64 × 48 px in four colour blocks (tests/assets/quadrants.heic, made with macOS sips from a PNG). Browsers
+	// other than Safari can't decode HEIC: libheif does, the same file for the page and the worker.
+	const heic = {
+		name: 'quadrants.heic',
+		mimeType: 'image/heic',
+		buffer: readFileSync(new URL('./assets/quadrants.heic', import.meta.url))
+	};
+	await page.goto('tools/crop-image');
+	await page.locator('input[type=file]').first().setInputFiles([heic]);
+	await expect(page.getByRole('region', { name: 'Crop area' }).getByRole('heading')).toHaveText(
+		'Crop · 64 × 48 px'
+	);
+
+	await page.goto('tools/convert-image');
+	await page.locator('input[type=file]').first().setInputFiles([heic]);
+	await page.getByRole('radio', { name: 'PNG' }).click();
+	await page.getByRole('button', { name: 'Convert image', exact: true }).click();
+	const { name, data } = await save(page);
+	expect(name).toBe('quadrants.png');
+	const blocks: [number, number][] = [
+		[8, 8],
+		[56, 8],
+		[8, 40],
+		[56, 40]
+	];
+	const { width, height, pixels } = await imagePixels(page, data, blocks);
+	expect([width, height]).toEqual([64, 48]);
+	const want = [
+		[220, 40, 90],
+		[30, 40, 90],
+		[220, 200, 90],
+		[30, 200, 90]
+	];
+	pixels.forEach((p, i) =>
+		expect(
+			want[i]!.every((v, c) => Math.abs(p[c]! - v) <= 24),
+			`block ${i}: ${p.join(',')}`
+		).toBe(true)
+	);
 });

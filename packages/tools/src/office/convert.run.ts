@@ -355,15 +355,14 @@ const wordLite: Fallback = async (file, params, ctx, why) => {
 
 /** Excel to PDF falls back to the table printer (CSV to PDF) where LibreOffice can't run. */
 const sheetTables: Fallback = async (file, params, ctx, why) => {
-	const { runners } = await import('../runners');
-	const printer = runners['data.to-pdf'];
 	const simple = /\.(xlsx|csv|tsv)$/i.test(file.name);
-	if (!printer || !simple) {
+	if (!simple) {
 		const support = officeSupport(officeEnvironment(ctx.device.platform));
 		throw new ToolError(why || "The Office engine can't run here.", support.ok ? undefined : support.hint);
 	}
 	ctx.log(`${why} Printing the sheet's table instead (values only, without its formatting).`);
-	const [mod, { tools }] = await Promise.all([printer(), import('../index')]);
+	// The CSV to PDF tool's code, run here on the page (Office tools do), not in its usual worker.
+	const [mod, { tools }] = await Promise.all([import('../data/to-pdf.run'), import('../index')]);
 	const meta = tools.find((t) => t.id === 'data.to-pdf')!;
 	const paper = str(params.paper, 'auto');
 	const pageSize = paper === 'a4' ? 'a4' : paper === 'auto' ? paperForLocale(globalThis.navigator?.language) : 'letter';

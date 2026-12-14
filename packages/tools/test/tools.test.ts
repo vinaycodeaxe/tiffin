@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ToolRegistry, validateRecipe } from '@tiffin/core';
 import { tools, starterRecipes } from '../src/index';
-import { runners } from '../src/runners';
+import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
 import { bytes, ctx, file } from './helpers';
 import { run as zip } from '../src/archive/zip.run';
@@ -27,6 +27,12 @@ describe('catalog integrity', () => {
 			expect(t.seo.steps.length, t.id).toBeGreaterThan(0);
 		}
 		for (const id of Object.keys(runners)) expect(registry.get(id), `meta for ${id}`).toBeDefined();
+		// The page and the tool worker each load only their own table, so neither carries the other's code.
+		for (const t of tools) {
+			const [own, other] = t.env === 'main' ? [mainRunners, workerRunners] : [workerRunners, mainRunners];
+			expect(other[t.id], `${t.id} (env: ${t.env ?? 'worker'}) is in the other table`).toBeUndefined();
+			if (t.kind === 'transform') expect(own[t.id], `${t.id}'s runner, for where it runs`).toBeTypeOf('function');
+		}
 		expect(tools.length).toBeGreaterThanOrEqual(30);
 	});
 

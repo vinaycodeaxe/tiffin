@@ -229,10 +229,10 @@ async function runMain(
 	params: Params,
 	hooks: JobHooks
 ): Promise<TFile[]> {
-	// Every tool's runner, loaded with the first main-thread run rather than with the page.
+	// The runners of tools that run on the page, loaded with the first such run rather than with the page.
 	const mod = await (async () => {
-		const { runners } = await import('@tiffin/tools/runners');
-		const load = runners[tool.id];
+		const { mainRunners } = await import('@tiffin/tools/runners.main');
+		const load = mainRunners[tool.id];
 		if (!load) throw new ToolError(`${tool.title} isn't available in this version.`);
 		return load();
 	})().catch((e: unknown) => {

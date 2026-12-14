@@ -1,84 +1,11 @@
-import type { RunnerLoader, ToolModule } from '@tiffin/core';
+import type { RunnerLoader } from '@tiffin/core';
+import { mainRunners } from './runners.main';
+import { workerRunners } from './runners.worker';
+
+export { mainRunners, workerRunners };
 
 /**
- * Lazy loaders for tool implementations. Each becomes its own chunk, so the app shell stays small
- * and a tool's code (and WASM) is only fetched when the tool is used.
+ * Every tool's loader, for tests and tools. The app never imports this: the page loads runners.main.ts and the
+ * tool worker runners.worker.ts, so each graph carries only the code that runs there.
  */
-const office = (pick: (m: typeof import('./office/convert.run')) => ToolModule['run']): RunnerLoader => () =>
-	import('./office/convert.run').then((m) => ({ run: pick(m) }));
-
-export const runners: Record<string, RunnerLoader> = {
-	'pdf.merge': () => import('./pdf/merge.run'),
-	'pdf.pages': () => import('./pdf/pages.run'),
-	'pdf.protect': () => import('./pdf/protect.run'),
-	'pdf.unlock': () => import('./pdf/unlock.run'),
-	'pdf.stamp': () => import('./pdf/stamp.run'),
-	'pdf.from-images': () => import('./pdf/from-images.run'),
-	'pdf.compress': () => import('./pdf/compress.run'),
-	'pdf.to-images': () => import('./pdf/to-images.run'),
-	'pdf.to-text': () => import('./pdf/to-text.run'),
-	'pdf.redact': () => import('./pdf/redact.run'),
-	'pdf.ocr': () => import('./pdf/ocr.run'),
-	'pdf.to-word': () => import('./pdf/to-word.run'),
-	'pdf.to-markdown': () => import('./pdf/to-markdown.run'),
-	'pdf.to-excel': () => import('./pdf/to-excel.run'),
-	'pdf.crop': () => import('./pdf/crop.run'),
-	'pdf.compare': () => import('./pdf/compare.run'),
-	'pdf.scan': () => import('./pdf/scan.run'),
-	'image.compress': () => import('./image/compress.run'),
-	'image.resize': () => import('./image/resize.run'),
-	'image.convert': () => import('./image/convert.run'),
-	'image.svg-to-png': () => import('./image/svg.run'),
-	'image.exif': () => import('./image/exif.run'),
-	'image.ocr': () => import('./image/ocr.run'),
-	'image.remove-bg': () => import('./image/remove-bg.run'),
-	'image.blur-faces': () => import('./image/blur-faces.run'),
-	'image.upscale': () => import('./image/upscale.run'),
-	'image.passport': () => import('./image/passport.run'),
-	'image.signature': () => import('./image/signature.run'),
-	'image.watermark': () => import('./image/watermark.run'),
-	'image.collage': () => import('./image/collage.run'),
-	'media.transcribe': () => import('./media/transcribe.run'),
-	'media.compress': () => import('./media/compress.run'),
-	'media.convert': () => import('./media/convert.run'),
-	'media.extract-audio': () => import('./media/convert.run'),
-	'media.trim': () => import('./media/trim.run'),
-	'media.to-gif': () => import('./media/gif.run'),
-	'media.frames': () => import('./media/frames.run'),
-	'media.audio': () => import('./media/audio.run'),
-	'media.denoise': () => import('./media/denoise.run'),
-	'media.subtitles': () => import('./media/subtitles.run'),
-	'media.merge': () => import('./media/merge.run'),
-	'text.count': () => import('./text/count.run'),
-	'text.case': () => import('./text/case.run'),
-	'text.clean': () => import('./text/clean.run'),
-	'data.convert': () => import('./data/convert.run'),
-	'data.csv-clean': () => import('./data/csv-clean.run'),
-	'data.json-format': () => import('./data/json-format.run'),
-	'data.to-pdf': () => import('./data/to-pdf.run'),
-	'security.encrypt': () => import('./security/encrypt.run'),
-	'security.decrypt': () => import('./security/decrypt.run'),
-	'security.checksum': () => import('./security/checksum.run'),
-	'security.scrub': () => import('./security/scrub.run'),
-	'archive.zip': () => import('./archive/zip.run'),
-	'archive.unzip': () => import('./archive/unzip.run'),
-	'utility.barcode': () => import('./utility/barcode.run'),
-	'archive.zip-encrypt': () => import('./archive/zip-encrypt.run'),
-	'archive.extract': () => import('./archive/extract.run'),
-	'image.crop': () => import('./image/crop.run'),
-	'image.areas': () => import('./image/areas.run'),
-	'image.palette': () => import('./image/palette.run'),
-	'image.favicon': () => import('./image/favicon.run'),
-	'office.word-to-pdf': office((m) => m.runWordToPdf),
-	'office.excel-to-pdf': office((m) => m.runExcelToPdf),
-	'office.powerpoint-to-pdf': office((m) => m.runToPdf),
-	'office.doc-to-docx': office((m) => m.runToDocx),
-	'office.xls-to-xlsx': office((m) => m.runToXlsx),
-	'office.ppt-to-pptx': office((m) => m.runToPptx),
-	'office.word-to-odt': office((m) => m.runToOdt),
-	'office.odt-to-word': office((m) => m.runToDocx),
-	'office.excel-to-ods': office((m) => m.runToOds),
-	'office.ods-to-excel': office((m) => m.runToXlsx),
-	'office.odp-to-powerpoint': office((m) => m.runToPptx),
-	'office.csv-to-excel': office((m) => m.runToXlsx)
-};
+export const runners: Record<string, RunnerLoader> = { ...mainRunners, ...workerRunners };

@@ -13,6 +13,7 @@ import type {
 	VideoCodec,
 	VideoSample
 } from 'mediabunny';
+import { formatTime, parseTime } from './media-time';
 import { throwIfAborted } from './util';
 
 export type Container = 'mp4' | 'webm' | 'mov' | 'mkv' | 'mp3' | 'm4a' | 'wav' | 'ogg' | 'flac';
@@ -52,23 +53,7 @@ export function isContainer(v: unknown): v is Container {
 	return typeof v === 'string' && v in CONTAINERS;
 }
 
-/** "1:23", "01:02:03.5", "83.2" or "90s" → seconds; empty → null. Throws on nonsense. */
-export function parseTime(text: string): number | null {
-	const s = text.trim().toLowerCase().replace(/s$/, '');
-	if (!s) return null;
-	if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(s)) throw new ToolError(`“${text}” isn't a time.`, 'Use seconds (90) or minutes:seconds (1:30).');
-	return s.split(':').reduce((acc, part) => acc * 60 + Number(part), 0);
-}
-
-/** Seconds → "m:ss" or "h:mm:ss" (tenths when not whole). */
-export function formatTime(seconds: number): string {
-	const t = Math.max(0, Math.round(seconds * 10) / 10);
-	const h = Math.floor(t / 3600);
-	const m = Math.floor((t % 3600) / 60);
-	const sec = t % 60;
-	const ss = (sec < 10 ? '0' : '') + (Number.isInteger(sec) ? sec.toFixed(0) : sec.toFixed(1));
-	return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-}
+export { formatTime, parseTime };
 
 /** Bits per second the whole file may use to land under `targetBytes`, leaving 4% for the container. */
 export function budgetBitrate(targetBytes: number, seconds: number): number {

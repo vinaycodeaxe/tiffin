@@ -7,9 +7,14 @@
 //   write-offline.mjs) stays small: tools' own code is saved when they're used, not on the first visit.
 // - The site fits Azure Static Web Apps (Free plan: 250 MB and 15,000 files per environment), with a
 //   margin, and no file except the models exceeds Cloudflare's 25 MiB static-asset limit.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+// - Nothing big ships twice: no two identical files, and no package bundled into both the pages and a worker
+//   (or two workers) unless DUPLICATES_ALLOWED says why. A session that uses both downloads a second copy, and
+//   so does making every tool work offline (Settings).
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { duplicatedPackages, GRAPHS_FILE } from './bundle-graphs.mjs';
 import { firstLoad, leakedTools, toolFingerprints } from './first-load.mjs';
 
 const build = join(dirname(fileURLToPath(import.meta.url)), '../build');
@@ -23,6 +28,17 @@ const FIRST_VISIT = 2 * MiB;
 const MAX_SITE = 230 * MiB;
 const MAX_FILES = 14_000;
 const MAX_FILE = 25 * MiB;
+const DUPLICATE_KB = 100;
+/** Packages that pages and the tool worker each need for work that has to happen where it is. */
+const DUPLICATES_ALLOWED = {
+	xlsx: 'spreadsheets read on the page (PDF to Excel, the CSV, JSON and SQL studios) and converted in the tool worker',
+	'@cantoo/pdf-lib':
+		'PDFs written on the page (Edit & Sign, invoices, calculator reports, the PDF tools that render there) and in the tool worker',
+	'@cantoo/fontkit':
+		"pdf-lib's font engine, shaping text (lib/pdf-text.ts) wherever pdf-lib writes PDFs: on the page and in the tool worker",
+	'@zip.js/zip.js':
+		'archives opened on the page (Extract RAR, 7z & TAR and its file list) and zipped in the tool worker'
+};
 const PAGES = [
 	'index.html',
 	'tools.html',
@@ -108,6 +124,53 @@ for (const f of oversized)
 	console.log(`  ✗ ${f.name} is ${mib(f.size)} (Cloudflare's limit: 25 MiB)`);
 failed ||= oversized.length > 0;
 if (!oversized.length) console.log('  ✓ every file but the models is under 25 MiB (Cloudflare)');
+
+console.log(`\nDuplicates (${DUPLICATE_KB} KB or more):`);
+const kb = (n) => `${Math.round(n / 1024)} KB`;
+/** @type {Map<string, string[]>} */
+const sameContent = new Map();
+for (const f of files) {
+	if (f.size < DUPLICATE_KB * 1024 || f.name.startsWith('models/')) continue;
+	const hash = createHash('sha256')
+		.update(readFileSync(join(build, f.name)))
+		.digest('hex');
+	sameContent.set(hash, [...(sameContent.get(hash) ?? []), f.name]);
+}
+const identical = [...sameContent.values()].filter((names) => names.length > 1);
+for (const names of identical)
+	console.log(
+		`  ✗ ${names.join(' = ')}: the same file ships twice (one name for pages and workers: vite.config.ts)`
+	);
+failed ||= identical.length > 0;
+if (!identical.length) console.log('  ✓ no file ships twice');
+
+if (!existsSync(GRAPHS_FILE)) {
+	failed = true;
+	console.log('  ✗ no record of what each bundle carries: run `pnpm build` first');
+} else {
+	const dups = duplicatedPackages(
+		JSON.parse(readFileSync(GRAPHS_FILE, 'utf8')),
+		DUPLICATE_KB * 1024
+	);
+	for (const d of dups) {
+		const why = DUPLICATES_ALLOWED[/** @type {keyof typeof DUPLICATES_ALLOWED} */ (d.name)];
+		failed ||= !why;
+		console.log(
+			`  ${why ? '✓' : '✗'} ${d.name} in ${d.builds.map(([b, n]) => `${b} (${kb(n)})`).join(', ')}: ` +
+				(why ??
+					'load it in one place (tool work in the worker), or as one file both load (a ?url import, like libheif)')
+		);
+	}
+	for (const name of Object.keys(DUPLICATES_ALLOWED))
+		if (!dups.some((d) => d.name === name)) {
+			failed = true;
+			console.log(
+				`  ✗ ${name} no longer ships twice: remove it from DUPLICATES_ALLOWED in budget.mjs`
+			);
+		}
+	if (dups.every((d) => d.name in DUPLICATES_ALLOWED))
+		console.log('  ✓ no other package is bundled into both the pages and a worker, or two workers');
+}
 
 console.log('\nLargest files:');
 for (const f of files.slice(0, 15)) console.log(`  ${mib(f.size).padStart(9)}  ${f.name}`);

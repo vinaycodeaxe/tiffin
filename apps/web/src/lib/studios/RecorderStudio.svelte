@@ -2,7 +2,8 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { TFile } from '@tiffin/core';
-	import { formatTime, transcode } from '@tiffin/tools/lib/media';
+	import { formatTime } from '@tiffin/tools/lib/media-time';
+	import { executor } from '#lib/engine/executor.js';
 	import { download, releaseMedia } from '#lib/files.js';
 	import { registry, toolHref } from '#lib/registry.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
@@ -221,16 +222,18 @@
 		let file = await toTFile(new Blob(chunks, { type }), name);
 		chunks = [];
 		if (ext === 'webm') {
-			// Browsers write WebM without a duration or seek index; repackaging (no re-encoding) adds both.
+			// Browsers write WebM without a duration or seek index; repackaging it (Convert to WebM copies the
+			// tracks, no re-encoding) adds both. In the tool worker, where the media engine already lives.
 			const abort = new AbortController();
-			const limit = setTimeout(() => abort.abort(), 15_000);
+			const limit = setTimeout(() => abort.abort(), 60_000);
 			try {
-				const out = await transcode(file, { container: 'webm' }, {
-					progress: () => {},
-					log: () => {},
-					signal: abort.signal
-				} as never);
-				file = { name, type: file.type, blob: new Blob([out.bytes], { type: file.type }) };
+				const [out] = await executor.run(
+					registry.require('media.convert'),
+					[file],
+					{ to: 'webm', quality: 'high', strip: false },
+					{ signal: abort.signal, onProgress: () => {}, onLog: () => {} }
+				);
+				if (out) file = { name, type: file.type, blob: new Blob([out.blob], { type: file.type }) };
 			} catch {
 				// Keep the recording as it came.
 			} finally {

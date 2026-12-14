@@ -77,8 +77,10 @@ interface HeifImage {
 }
 
 async function decodeHeic(file: TFile, cap: number): Promise<ImageBitmap> {
-	// LGPL module, loaded on demand as its own chunk.
-	const mod = (await import('libheif-js/libheif-wasm/libheif-bundle.mjs')) as {
+	// LGPL, 2 MB (WebAssembly inside), loaded on demand. As a file rather than a chunk, pages and workers load
+	// the same one (vite.config.ts gives their assets the same names), so it downloads and caches once.
+	const { default: url } = await import('libheif-js/libheif-wasm/libheif-bundle.mjs?url');
+	const mod = (await import(/* @vite-ignore */ url)) as {
 		default: () => { HeifDecoder: new () => { decode(b: Uint8Array): HeifImage[] } };
 	};
 	const libheif = mod.default();

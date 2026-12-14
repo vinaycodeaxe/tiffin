@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatTime, parseTime } from '@tiffin/tools/lib/media';
+	import { formatTime, parseTime } from '@tiffin/tools/lib/media-time';
 	import type { AssistProps } from './assist';
 	import { releaseMedia } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';

@@ -1,0 +1,56 @@
+import type { RunnerLoader } from '@tiffin/core';
+
+/**
+ * Lazy loaders for the tools that run in a worker (the default), for tool.worker.ts. Each becomes its own
+ * chunk, so a tool's code (and WASM) is only fetched when it's used. Tools that run on the page are in
+ * runners.main.ts: keep every tool in the table for where it runs (test/tools.test.ts checks).
+ */
+export const workerRunners: Record<string, RunnerLoader> = {
+	'pdf.merge': () => import('./pdf/merge.run'),
+	'pdf.pages': () => import('./pdf/pages.run'),
+	'pdf.protect': () => import('./pdf/protect.run'),
+	'pdf.unlock': () => import('./pdf/unlock.run'),
+	'pdf.stamp': () => import('./pdf/stamp.run'),
+	'pdf.from-images': () => import('./pdf/from-images.run'),
+	'pdf.compress': () => import('./pdf/compress.run'),
+	'pdf.scan': () => import('./pdf/scan.run'),
+	'image.compress': () => import('./image/compress.run'),
+	'image.resize': () => import('./image/resize.run'),
+	'image.convert': () => import('./image/convert.run'),
+	'image.exif': () => import('./image/exif.run'),
+	'image.remove-bg': () => import('./image/remove-bg.run'),
+	'image.blur-faces': () => import('./image/blur-faces.run'),
+	'image.upscale': () => import('./image/upscale.run'),
+	'image.passport': () => import('./image/passport.run'),
+	'image.signature': () => import('./image/signature.run'),
+	'image.watermark': () => import('./image/watermark.run'),
+	'image.collage': () => import('./image/collage.run'),
+	'media.compress': () => import('./media/compress.run'),
+	'media.convert': () => import('./media/convert.run'),
+	'media.extract-audio': () => import('./media/convert.run'),
+	'media.trim': () => import('./media/trim.run'),
+	'media.to-gif': () => import('./media/gif.run'),
+	'media.frames': () => import('./media/frames.run'),
+	'media.audio': () => import('./media/audio.run'),
+	'media.denoise': () => import('./media/denoise.run'),
+	'media.subtitles': () => import('./media/subtitles.run'),
+	'media.merge': () => import('./media/merge.run'),
+	'text.count': () => import('./text/count.run'),
+	'text.case': () => import('./text/case.run'),
+	'text.clean': () => import('./text/clean.run'),
+	'data.convert': () => import('./data/convert.run'),
+	'data.csv-clean': () => import('./data/csv-clean.run'),
+	'data.json-format': () => import('./data/json-format.run'),
+	'data.to-pdf': () => import('./data/to-pdf.run'),
+	'security.encrypt': () => import('./security/encrypt.run'),
+	'security.decrypt': () => import('./security/decrypt.run'),
+	'security.checksum': () => import('./security/checksum.run'),
+	'security.scrub': () => import('./security/scrub.run'),
+	'archive.zip': () => import('./archive/zip.run'),
+	'archive.unzip': () => import('./archive/unzip.run'),
+	'utility.barcode': () => import('./utility/barcode.run'),
+	'archive.zip-encrypt': () => import('./archive/zip-encrypt.run'),
+	'image.crop': () => import('./image/crop.run'),
+	'image.areas': () => import('./image/areas.run'),
+	'image.palette': () => import('./image/palette.run')
+};
