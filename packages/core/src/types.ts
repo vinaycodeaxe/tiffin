@@ -150,6 +150,12 @@ export interface RunContext {
 	 * The host resolves it under the deployment's base path (GitHub Pages serves Tiffin from /tiffin-app).
 	 */
 	assetUrl: (path: string) => string;
+	/**
+	 * Base URL (ending in '/') that optional model packs download from — the build setting PACKS_URL,
+	 * possibly another site. Unset: they're on this site under /models/ like every other pack.
+	 * Resolve pack files with packFileUrl() from @tiffin/tools/lib/packs rather than reading this.
+	 */
+	packsUrl?: string;
 }
 
 export type RunFn = (files: TFile[], params: Params, ctx: RunContext) => Promise<TFile[]>;

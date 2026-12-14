@@ -27,7 +27,10 @@
 		'calc-sip': () => import('./SipStudio.svelte'),
 		'calc-units': () => import('./UnitStudio.svelte'),
 		totp: () => import('./TotpStudio.svelte'),
-		note: () => import('./NoteStudio.svelte')
+		note: () => import('./NoteStudio.svelte'),
+		translate: () => import('./TranslateStudio.svelte'),
+		summarize: () => import('./SummarizeStudio.svelte'),
+		tts: () => import('./TtsStudio.svelte')
 	};
 
 	let Studio = $state<Studio | null>(null);

@@ -117,6 +117,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | papaparse | 5.7.1 | MIT | <https://www.papaparse.com/> |
 | path-exists | 4.0.0 | MIT | <https://github.com/sindresorhus/path-exists#readme> |
 | pdfjs-dist | 6.5.438 | Apache-2.0 | <https://mozilla.github.io/pdf.js/> |
+| phonemizer | 1.2.1 | Apache-2.0 | <https://github.com/xenova/phonemizer.js#readme> |
 | platform | 1.3.6 | MIT | <https://github.com/bestiejs/platform.js#readme> |
 | pngjs | 5.0.0 | MIT | <https://github.com/lukeapage/pngjs> |
 | protobufjs | 7.6.6 | BSD-3-Clause | <https://protobufjs.github.io/protobuf.js/> |
@@ -150,3 +151,9 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | zimmerframe | 1.1.5 | MIT | <https://github.com/sveltejs/zimmerframe#readme> |
 | zlibjs | 0.3.1 | MIT | <https://github.com/imaya/zlib.js> |
 | zxing-wasm | 3.1.9 | MIT | <https://github.com/Sec-ant/zxing-wasm> |
+
+## Bundled components
+
+Code shipped inside the packages above under its own licence:
+
+- **eSpeak NG** in `phonemizer`: GPL-3.0-or-later, <https://github.com/espeak-ng/espeak-ng> (compiled to WebAssembly with its English data; source at the homepage).

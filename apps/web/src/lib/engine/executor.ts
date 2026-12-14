@@ -10,7 +10,7 @@ import {
 	type ToolMeta
 } from '@tiffin/core';
 import { runners } from '@tiffin/tools/runners';
-import { assetUrl } from '#lib/paths.js';
+import { assetUrl, packsUrl } from '#lib/paths.js';
 
 let device: DeviceInfo | null = null;
 export function getDevice(): DeviceInfo {
@@ -207,7 +207,8 @@ class WorkerPool {
 				files,
 				params,
 				device: getDevice(),
-				assets: assetUrl('/')
+				assets: assetUrl('/'),
+				packs: packsUrl()
 			});
 		});
 	}
@@ -231,7 +232,8 @@ async function runMain(
 		progress: hooks.onProgress,
 		log: hooks.onLog,
 		device: getDevice(),
-		assetUrl
+		assetUrl,
+		packsUrl: packsUrl()
 	});
 }
 

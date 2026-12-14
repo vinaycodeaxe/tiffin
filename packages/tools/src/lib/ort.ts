@@ -1,5 +1,6 @@
-import { formatBytes, ToolError, type RunContext } from '@tiffin/core';
+import { formatBytes, type RunContext } from '@tiffin/core';
 import type * as Ort from 'onnxruntime-web';
+import { loadPackFile } from './packs';
 
 type OrtModule = typeof Ort;
 let ortPromise: Promise<OrtModule> | null = null;
@@ -18,41 +19,18 @@ export function getOrt(ctx: RunContext): Promise<OrtModule> {
 	return ortPromise;
 }
 
-/** Fetch a same-origin model with progress (the service worker serves cached packs offline). */
-export async function fetchModel(ctx: RunContext, path: string, label: string): Promise<Uint8Array> {
-	const res = await fetch(ctx.assetUrl(path)).catch(() => null);
-	if (!res || !res.ok || !res.body) {
-		throw new ToolError(
-			`The ${label} model isn't available${navigator.onLine ? '' : ' offline yet'}.`,
-			navigator.onLine ? 'Please try again in a moment.' : 'Connect once to download it — afterwards it works offline.'
-		);
-	}
-	const total = Number(res.headers.get('content-length')) || 0;
-	const reader = res.body.getReader();
-	const chunks: Uint8Array[] = [];
-	let loaded = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		chunks.push(value);
-		loaded += value.length;
-		if (total) ctx.progress(Math.min(0.5, (loaded / total) * 0.5), `Loading ${label} model ${formatBytes(loaded)} / ${formatBytes(total)}`);
-	}
-	const out = new Uint8Array(loaded);
-	let o = 0;
-	for (const c of chunks) {
-		out.set(c, o);
-		o += c.length;
-	}
-	return out;
+/** Fetch a model file with progress, checked against its pinned SHA-256 (the service worker serves cached packs offline). */
+export function fetchModel(ctx: RunContext, path: string, label: string, range?: [number, number]): Promise<Uint8Array> {
+	return loadPackFile(ctx, path, label, range);
 }
 
-export function getSession(ctx: RunContext, path: string, label: string): Promise<Ort.InferenceSession> {
+/** A cached inference session for a pack model; the download reports progress within `range`. */
+export function getSession(ctx: RunContext, path: string, label: string, range?: [number, number]): Promise<Ort.InferenceSession> {
 	let s = sessions.get(path);
 	if (!s) {
 		s = (async () => {
 			const ort = await getOrt(ctx);
-			const bytes = await fetchModel(ctx, path, label);
+			const bytes = await fetchModel(ctx, path, label, range);
 			ctx.log(`${label} model ready (${formatBytes(bytes.length)}, runs on this device)`);
 			return ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
 		})();

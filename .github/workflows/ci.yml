@@ -23,6 +23,8 @@ jobs:
       SITE_URL: https://filekit.page
       # The source repository is private, so the app shows no source links.
       SOURCE_URL: ''
+      # Large optional model packs (Kokoro TTS) live on Azure Blob, not in the deployment (README → Deploy).
+      PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
     steps:
       - uses: actions/checkout@v4
 

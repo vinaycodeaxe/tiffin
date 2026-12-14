@@ -20,3 +20,18 @@ export function pageUrl(path: `/${string}`): string {
 export function assetUrl(path: string): string {
 	return new URL(link(`/${path.replace(/^\/+/, '')}`), location.href).href;
 }
+
+const PACKS = __PACKS_URL__.trim();
+
+/**
+ * Base URL (ending in '/') that optional model packs download from: the build setting PACKS_URL, either
+ * another site (https://…) or a path on this one. Undefined when unset — they're under this site's /models/.
+ */
+export function packsUrl(): string | undefined {
+	if (!PACKS) return undefined;
+	const base = PACKS.endsWith('/') ? PACKS : `${PACKS}/`;
+	return /^https:\/\//.test(base) ? base : assetUrl(base);
+}
+
+/** Origin of a separate pack host (PACKS_URL on another site), shown as first-party in the Privacy center. */
+export const packsOrigin: string | null = /^https:\/\//.test(PACKS) ? new URL(PACKS).origin : null;

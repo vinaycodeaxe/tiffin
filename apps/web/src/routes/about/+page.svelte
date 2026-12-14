@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { packsOrigin } from '#lib/paths.js';
 	import { TOOL_COUNT } from '#lib/registry.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
@@ -33,6 +34,24 @@
 		},
 		{ name: 'YuNet', by: 'OpenCV Zoo', license: 'MIT', use: 'Face detection model' },
 		{
+			name: 'Real-ESRGAN (general x4v3)',
+			by: 'Xintao Wang et al.',
+			license: 'BSD-3-Clause',
+			use: 'Image upscaling model'
+		},
+		{
+			name: 'Kokoro-82M & kokoro.js',
+			by: 'hexgrad',
+			license: 'Apache-2.0',
+			use: 'Text-to-speech model and text preparation'
+		},
+		{
+			name: 'eSpeak NG (phonemizer.js)',
+			by: 'eSpeak NG contributors & Joshua Lochner',
+			license: 'GPL-3.0-or-later',
+			use: 'Pronunciation for text to speech'
+		},
+		{
 			name: 'jSquash',
 			by: 'Jamie Sinclair (Squoosh codecs, Google)',
 			license: 'Apache-2.0',
@@ -54,7 +73,12 @@
 			license: 'BSD-3-Clause',
 			use: 'File encryption'
 		},
-		{ name: 'hash-wasm', by: 'Dani Biró', license: 'MIT', use: 'Checksums' },
+		{
+			name: 'hash-wasm',
+			by: 'Dani Biró',
+			license: 'MIT',
+			use: 'Checksums and passphrase hashing (Argon2)'
+		},
 		{
 			name: 'ZXing-C++ (zxing-wasm)',
 			by: 'ZXing authors & Ze-Zheng Wu',
@@ -159,8 +183,10 @@
 			</table>
 		</div>
 		<p class="muted small">
-			Model files are downloaded from Tiffin's own server, never from third parties at runtime. Each
-			is pinned by SHA-256 hash.
+			Model files are downloaded from Tiffin's own server{packsOrigin
+				? ` (the largest optional ones from Tiffin's model host, ${new URL(packsOrigin).host})`
+				: ''}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and
+			Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.
 		</p>
 	</section>
 </div>

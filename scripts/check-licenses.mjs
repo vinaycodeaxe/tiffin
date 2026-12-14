@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKSPACES = ['packages/core', 'packages/tools', 'apps/web'];
 
-// Permissive and weak-copyleft licences that can be combined with AGPL-3.0.
+// Permissive and weak-copyleft licences that can be combined with AGPL-3.0, and GPL-3.0 (AGPL-3.0 §13
+// explicitly allows combining with GPL-3.0 works).
 const ALLOWED = new Set([
 	'0BSD',
 	'AGPL-3.0-only',
@@ -20,6 +21,8 @@ const ALLOWED = new Set([
 	'CC-BY-3.0',
 	'CC-BY-4.0',
 	'CC0-1.0',
+	'GPL-3.0-only',
+	'GPL-3.0-or-later',
 	'ISC',
 	'LGPL-3.0',
 	'LGPL-3.0-only',
@@ -32,6 +35,20 @@ const ALLOWED = new Set([
 	'Unlicense',
 	'Zlib'
 ]);
+
+/**
+ * Code bundled inside a package under a licence that the package's own licence doesn't show. Checked like
+ * the packages themselves and listed in the notices.
+ */
+const BUNDLED = [
+	{
+		in: 'phonemizer',
+		name: 'eSpeak NG',
+		license: 'GPL-3.0-or-later',
+		homepage: 'https://github.com/espeak-ng/espeak-ng',
+		note: 'compiled to WebAssembly with its English data; source at the homepage'
+	}
+];
 
 /** Accepts SPDX expressions like "(MIT OR CC0-1.0)" or "MIT AND Zlib". */
 function allowed(expr) {
@@ -50,6 +67,13 @@ for (const ws of WORKSPACES) {
 
 const sorted = [...packages.values()].sort((a, b) => a.name.localeCompare(b.name));
 const bad = sorted.filter((p) => !allowed(p.license));
+for (const b of BUNDLED) {
+	if (!packages.has(b.in)) {
+		console.error(`✗ BUNDLED lists ${b.name} in ${b.in}, which is no longer a production dependency: update the list.`);
+		process.exit(1);
+	}
+	if (!allowed(b.license)) bad.push({ name: `${b.name} (in ${b.in})`, versions: [], license: b.license });
+}
 const counts = Object.entries(Object.groupBy(sorted, (p) => p.license)).map(([l, ps]) => `${l} ×${ps.length}`);
 console.log(`${sorted.length} production packages: ${counts.join(', ')}`);
 
@@ -64,6 +88,12 @@ if (process.argv.includes('--notices')) {
 		'| Package | Version | Licence | Homepage |',
 		'| --- | --- | --- | --- |',
 		...rows,
+		'',
+		'## Bundled components',
+		'',
+		'Code shipped inside the packages above under its own licence:',
+		'',
+		...BUNDLED.map((b) => `- **${b.name}** in \`${b.in}\`: ${b.license}, <${b.homepage}> (${b.note}).`),
 		''
 	].join('\n');
 	writeFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), md);

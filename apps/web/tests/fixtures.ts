@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 import { crc32, deflateSync, inflateRawSync } from 'node:zlib';
 import { test as base, expect, type Download, type Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
+import { packsUrl } from '../site.config.js';
+
+/** The build's declared model host (PACKS_URL on another site): the one origin besides baseURL allowed. */
+const packsOrigin = URL.canParse(packsUrl) ? new URL(packsUrl).origin : null;
 
 interface Guard {
 	/** Ignore console errors matching this pattern for the current test. */
@@ -10,7 +14,7 @@ interface Guard {
 
 /**
  * Every test fails if the page logs an error, violates the CSP / Trusted Types,
- * or requests anything from another origin — Tiffin's core promise.
+ * or requests anything from another origin (except the declared model host) — Tiffin's core promise.
  */
 export const test = base.extend<{ guard: Guard }>({
 	// Navigation waits until the app has hydrated, so interactions never race the framework.
@@ -39,6 +43,7 @@ export const test = base.extend<{ guard: Guard }>({
 			page.on('request', (r) => {
 				const url = r.url();
 				if (/^(data|blob):/.test(url) || url.startsWith(baseURL!)) return;
+				if (packsOrigin && new URL(url).origin === packsOrigin) return;
 				const local = new URL(url).origin === new URL(baseURL!).origin;
 				problems.push(`${local ? 'request outside the base path' : 'third-party request'}: ${url}`);
 			});

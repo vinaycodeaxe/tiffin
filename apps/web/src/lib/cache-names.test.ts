@@ -18,3 +18,11 @@ describe('service worker paths under a base path', () => {
 		expect(pageKey('/tools/merge-pdf', '/')).toBe('/tools/merge-pdf');
 	});
 });
+
+describe('pack cache', () => {
+	it('is the same cache the tools verify and evict model files in', async () => {
+		const { PACK_CACHE } = await import('./cache-names');
+		const tools = await import('@tiffin/tools/lib/packs');
+		expect(PACK_CACHE).toBe(tools.PACK_CACHE);
+	});
+});

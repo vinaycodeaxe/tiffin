@@ -121,6 +121,11 @@ import Ruler from '@lucide/svelte/icons/ruler';
 import Printer from '@lucide/svelte/icons/printer';
 import Timer from '@lucide/svelte/icons/timer';
 import NotebookPen from '@lucide/svelte/icons/notebook-pen';
+import Languages from '@lucide/svelte/icons/languages';
+import ScrollText from '@lucide/svelte/icons/scroll-text';
+import ImageUpscale from '@lucide/svelte/icons/image-upscale';
+import Speech from '@lucide/svelte/icons/speech';
+import Volume2 from '@lucide/svelte/icons/volume-2';
 
 type IconComponent = Component<{
 	size?: number | string;
@@ -250,5 +255,10 @@ export const icons: Record<string, IconComponent> = {
 	ruler: Ruler,
 	printer: Printer,
 	timer: Timer,
-	'notebook-pen': NotebookPen
+	'notebook-pen': NotebookPen,
+	languages: Languages,
+	'scroll-text': ScrollText,
+	'image-upscale': ImageUpscale,
+	speech: Speech,
+	'volume-2': Volume2
 };

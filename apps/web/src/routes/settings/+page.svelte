@@ -102,7 +102,7 @@
 			codecProgress = 0;
 			reg.active.postMessage({ type: 'offline-all' });
 		}
-		for (const r of rows) if (r.cached < packBytes(r.pack)) await get(r);
+		for (const r of rows) if (!r.pack.optional && r.cached < packBytes(r.pack)) await get(r);
 	}
 
 	async function persist() {
@@ -126,7 +126,9 @@
 		prefs.save();
 	}
 
-	const missing = $derived(rows.reduce((n, r) => n + Math.max(0, packBytes(r.pack) - r.cached), 0));
+	const missing = $derived(
+		rows.reduce((n, r) => n + (r.pack.optional ? 0 : Math.max(0, packBytes(r.pack) - r.cached)), 0)
+	);
 	const codecsReady = $derived(!!shell && shell.wasm.cached === shell.wasm.total);
 </script>
 
@@ -252,7 +254,9 @@
 						<strong>{r.pack.title}</strong>
 						<span class="muted">{r.pack.summary}</span>
 						<span class="mono small muted">
-							{formatBytes(size)}{r.pack.license ? ` · ${r.pack.license}` : ''}
+							{formatBytes(size)}{r.pack.license ? ` · ${r.pack.license}` : ''}{r.pack.optional
+								? ' · optional, downloads when first used'
+								: ''}
 						</span>
 						{#if r.error}<span class="err">{r.error}</span>{/if}
 						{#if r.progress !== null}<progress

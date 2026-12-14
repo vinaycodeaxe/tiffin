@@ -15,10 +15,16 @@ import {
 
 /** securityHeaders(connectOrigins) from security.config.js, set at build time by vite.config.ts. */
 declare const __SECURITY_HEADERS__: Record<string, string>;
+/** PACKS_URL from site.config.js: where optional model packs download from ('' = this site's /models/). */
+declare const __PACKS_URL__: string;
 
 const SHELL = `${SHELL_PREFIX}${version}`;
 /** Where this deployment lives: '/' at a domain root, or e.g. '/tiffin/' under a base path. */
 const BASE = new URL('./', self.location.href).pathname;
+/** A separate pack host (PACKS_URL on another site): its files are cached like this site's own packs. */
+const PACK_HOST = /^https:\/\//.test(__PACKS_URL__.trim())
+	? __PACKS_URL__.trim().replace(/\/?$/, '/')
+	: null;
 
 /** Site pathname for a build-manifest path, whether it's listed with or without the base path. */
 function abs(p: string): string {
@@ -109,7 +115,12 @@ async function cacheAllWasm(source: Client | null) {
 self.addEventListener('fetch', (event) => {
 	const req = event.request;
 	const url = new URL(req.url);
-	// Cross-origin requests are already blocked by the page's CSP before they reach here.
+	// Optional model packs from the declared pack host: cached for offline use (the app checks their SHA-256).
+	if (PACK_HOST && req.method === 'GET' && req.url.startsWith(PACK_HOST)) {
+		event.respondWith(packFirst(req));
+		return;
+	}
+	// Other cross-origin requests are already blocked by the page's CSP before they reach here.
 	if (url.origin !== self.location.origin) return;
 	const path = sitePath(url.pathname, BASE);
 	// The OS share sheet hands files to the app locally — not an upload.
@@ -180,6 +191,9 @@ async function packFirst(req: Request): Promise<Response> {
 	const hit = await cache.match(req, MATCH);
 	if (hit) return hit;
 	const res = await fetch(req);
+	// A download from the declared pack host, for the Privacy center (pages can't see their workers' requests).
+	if (PACK_HOST && req.url.startsWith(PACK_HOST))
+		void tell({ type: 'ledger-pack', bytes: Number(res.headers.get('content-length')) || 0 });
 	if (res.status === 200 && !req.headers.has('range'))
 		void cache.put(req, res.clone()).catch(() => {});
 	return res;

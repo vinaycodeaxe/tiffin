@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { pageCsp, securityHeaders } from './security.config.js';
-import { basePath, connectOrigins, siteUrl, sourceUrl } from './site.config.js';
+import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from './site.config.js';
 
 /** The production headers (Azure Static Web Apps sends them from build/staticwebapp.config.json). */
 const productionHeaders = securityHeaders(connectOrigins);
@@ -67,6 +67,8 @@ export default defineConfig(({ command }) => ({
 	define: {
 		__SITE_URL__: JSON.stringify(siteUrl),
 		__SOURCE_URL__: JSON.stringify(sourceUrl),
+		// Where optional model packs download from (#lib/paths.js packsUrl(); the service worker caches them).
+		__PACKS_URL__: JSON.stringify(packsUrl),
 		// For the service worker's fallback on hosts that send no headers.
 		__SECURITY_HEADERS__: JSON.stringify(productionHeaders)
 	},

@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { packsOrigin } from '#lib/paths.js';
 
 export interface LedgerEntry {
 	origin: string;
@@ -10,11 +11,15 @@ export interface LedgerEntry {
  * Live evidence for "nothing leaves your device":
  * - counts every network request the page makes (PerformanceObserver), grouped by origin;
  * - the service worker reports any blocked cross-origin attempt or upload-style request.
- * Enforcement is the Content-Security-Policy (connect-src 'self'); this is the visible proof.
+ * Enforcement is the Content-Security-Policy (connect-src 'self', plus Tiffin's own model host when the
+ * build sets PACKS_URL to one); this is the visible proof.
  */
 class Ledger {
 	sameOrigin = $state(0);
 	sameOriginBytes = $state(0);
+	/** Downloads from Tiffin's own model host (PACKS_URL on another site), if this build declares one. */
+	packHost = $state(0);
+	packHostBytes = $state(0);
 	crossOrigin = $state<LedgerEntry[]>([]);
 	/** Requests carrying a body (POST/PUT…). Tiffin never makes any. */
 	uploads = $state(0);
@@ -49,6 +54,11 @@ class Ledger {
 				) {
 					this.sameOrigin++;
 					this.sameOriginBytes += e.transferSize || 0;
+				} else if (origin === packsOrigin) {
+					// The service worker reports these instead (with sizes, and its workers' downloads too).
+					if (navigator.serviceWorker?.controller) continue;
+					this.packHost++;
+					this.packHostBytes += e.transferSize || 0;
 				} else {
 					const existing = this.crossOrigin.find((c) => c.origin === origin);
 					if (existing) {
@@ -78,8 +88,12 @@ class Ledger {
 			this.lastBlocked = `${e.effectiveDirective}: ${e.blockedURI || 'inline'}`;
 		});
 		navigator.serviceWorker?.addEventListener('message', (e) => {
-			const m = e.data as { type?: string; uploads?: number };
+			const m = e.data as { type?: string; uploads?: number; bytes?: number };
 			if (m?.type === 'ledger') this.uploads = m.uploads ?? 0;
+			else if (m?.type === 'ledger-pack') {
+				this.packHost++;
+				this.packHostBytes += m.bytes ?? 0;
+			}
 		});
 		void navigator.serviceWorker?.ready.then((r) => r.active?.postMessage({ type: 'ledger?' }));
 	}

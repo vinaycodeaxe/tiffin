@@ -311,3 +311,41 @@ export const blurFaces = defineTool({
 		limits: ['Very small or heavily turned faces can be missed — always check before posting.']
 	}
 });
+
+export const upscale = defineTool({
+	id: 'image.upscale',
+	version: 1,
+	title: 'Upscale image',
+	summary: 'Enlarge photos 2× or 4× with on-device AI that restores sharp detail.',
+	category: 'ai',
+	keywords: ['upscale', 'upscaler', 'enlarge', 'increase resolution', 'super resolution', 'enhance', 'sharpen', 'hd', '4k', 'real-esrgan', 'blurry photo', 'ai'],
+	icon: 'image-upscale',
+	kind: 'transform',
+	accepts: ['image/*'],
+	produces: outputs,
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	packs: ['upscale-x4'],
+	memoryFactor: 48,
+	params: [
+		{
+			id: 'scale',
+			label: 'Enlarge',
+			type: 'select',
+			default: '2',
+			options: [
+				{ value: '2', label: '2× (double the size)' },
+				{ value: '4', label: '4×' }
+			]
+		},
+		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true },
+		{ id: 'quality', label: 'Quality', type: 'range', default: 92, min: 50, max: 100, unit: '%', advanced: true, showIf: { param: 'format', equals: ['keep', 'jpeg', 'webp', 'avif'] } }
+	],
+	seo: {
+		answer: 'Make small or blurry photos 2× or 4× larger with Real-ESRGAN running on your device — it restores sharp edges and removes JPEG blocks, with no upload, watermark or credits.',
+		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press Run — the 5 MB model downloads once, then works offline.'],
+		limits: ['Large photos take time — roughly 20–60 seconds per megapixel on a computer, longer on phones.', 'Where detail is truly lost the model invents plausible texture, so check faces and text.'],
+		faq: [{ q: 'Is this an AI upscaler like Upscayl or Let’s Enhance?', a: 'Yes — it uses Real-ESRGAN, a well-known open model, but runs it in your browser so your photos never leave your device.' }]
+	}
+});

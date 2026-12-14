@@ -39,6 +39,7 @@
 		"onnxruntime-web": "^1.31.1",
 		"papaparse": "^5.7.1",
 		"pdfjs-dist": "^6.5.438",
+		"phonemizer": "1.2.1",
 		"qrcode": "^1.5.4",
 		"tesseract.js": "^7.0.0",
 		"xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",

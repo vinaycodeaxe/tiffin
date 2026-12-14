@@ -4,11 +4,11 @@
 
 **Live:** https://filekit.page
 
-- **48 tools** — merge/compress/sign/redact/OCR/crop/compare PDFs, PDF to Word and Markdown, scan to PDF, Excel to PDF, compress/convert/resize images, on-device background removal and face blur, speech-to-text, CSV/JSON/Excel/SQL studios, a word counter, case converter and text cleaner, barcodes and QR codes, hidden-metadata removal, encryption, checksums, ZIP, regex, diff, encoders and more.
+- **60 tools** — merge/compress/sign/redact/OCR/crop/compare PDFs, PDF to Word and Markdown, scan to PDF, Excel to PDF, compress/convert/resize images, on-device background removal, face blur and AI upscaling, speech-to-text and text-to-speech, translation and summaries (Chrome's built-in AI), CSV/JSON/Excel/SQL studios, a word counter, case converter and text cleaner, calculators (age, EMI, GST, percentage, SIP, units — with lakh/crore formatting), barcodes and QR codes, 2FA codes, encrypted note links, hidden-metadata removal, encryption, checksums, ZIP, regex, diff, encoders and more.
 - **Recipes** — e.g. _merge → compress under 18 MB → number pages_ as one click, on one file or a hundred. Ten starter recipes; build your own; share via `#r1.…` links (secrets are stripped and asked for at run time).
-- **Private by construction** — every page ships `connect-src 'self'`, so the browser itself blocks uploads to anywhere else. A live request ledger in the [Privacy center](apps/web/src/routes/privacy/+page.svelte) shows the proof.
+- **Private by construction** — every page ships `connect-src 'self'` (plus Tiffin's own model host, which only serves model files), so the browser itself blocks uploads to anywhere else. A live request ledger in the [Privacy center](apps/web/src/routes/privacy/+page.svelte) shows the proof.
 - **Works offline** — installable PWA with a service worker; engines and AI models are cached on first use or on demand.
-- **On-device AI** — ONNX Runtime (WebAssembly), Whisper, U²-Net and YuNet run locally; models are self-hosted and pinned by SHA-256.
+- **On-device AI** — ONNX Runtime (WebAssembly) runs Whisper, U²-Net, YuNet, Real-ESRGAN and Kokoro locally; models are self-hosted (the largest, optional ones on Tiffin's model host) and pinned by SHA-256. Translate and Summarize use the AI built into Chrome, which keeps text on the device too.
 - **Respectful design** — no streaks or dark patterns; _Calm mode_ turns off every engagement feature. WCAG 2.2 AA checked with axe.
 
 ## How it works
@@ -31,7 +31,8 @@ Requirements: Node ≥ 22 and pnpm (see `packageManager` in `package.json`).
 
 ```sh
 pnpm install
-pnpm --filter web models      # download + verify AI models into apps/web/static/models (≈ 45 MB)
+pnpm --filter web models      # download + verify AI models into apps/web/static/models (≈ 50 MB)
+pnpm --filter web models tts-kokoro   # optional: the 93 MB text-to-speech pack, for its local e2e test
 pnpm dev                      # http://localhost:5173
 ```
 
@@ -47,7 +48,7 @@ pnpm dev                      # http://localhost:5173
 | `pnpm --filter web serve --mode swa` | Serves `apps/web/build` the way Azure Static Web Apps does (port 4173) |
 | `pnpm verify` | Everything above except end-to-end tests |
 
-End-to-end tests fail on any console error, CSP/Trusted Types violation or third-party request, and cover real PDF/image/AI work, recipes, sharing, offline use and accessibility (axe). By default they run against a server that applies the generated `staticwebapp.config.json` like Azure does (headers, redirects, content types, 404 page). The other ways to serve the build ([`apps/web/tests/hosting.ts`](apps/web/tests/hosting.ts)):
+End-to-end tests fail on any console error, CSP/Trusted Types violation or request to another site (other than the declared model host), and cover real PDF/image/AI work, recipes, sharing, offline use and accessibility (axe). By default they run against a server that applies the generated `staticwebapp.config.json` like Azure does (headers, redirects, content types, 404 page). The other ways to serve the build ([`apps/web/tests/hosting.ts`](apps/web/tests/hosting.ts)):
 
 ```sh
 # Under a base path, on a host without custom headers (the service worker supplies them):
@@ -69,7 +70,7 @@ The build (`apps/web/build`) is plain static files. These settings shape it; the
 | `BASE_PATH` | _(empty)_ | Path the site is served under, e.g. `/tiffin` (production: the domain root) |
 | `SITE_URL` | `https://filekit.page` + `BASE_PATH` | Public URL including the base path: canonical links, sitemap, `robots.txt` |
 | `SOURCE_URL` | _(empty)_ | Public source repository. While empty (the repository is private), the app shows no source links and ships no `security.txt` |
-| `PACKS_URL` | _(empty)_ | Where large model packs download from. When it's another site (`https://…`), its origin is added to `connect-src` in both content security policies; that host must answer with CORS headers for this site |
+| `PACKS_URL` | _(empty)_ | Where optional model packs (`"optional": true` in `packs.json`) download from; production: `https://filekitpacks.blob.core.windows.net/packs/`. When it's another site (`https://…`), its origin is added to `connect-src` in both content security policies and those packs are left out of the build ([`prune-packs.mjs`](apps/web/scripts/prune-packs.mjs)). See [Model packs host](#model-packs-host) |
 
 ### Azure Static Web Apps (production)
 
@@ -101,6 +102,21 @@ A test that fails gets one retry in CI: if it then passes, it's listed as flaky 
 | `staticwebapp.config.json` | 20 KB | `write-swa-config.mjs` |
 
 Large AI models count against the 250 MB, which is why big packs can live elsewhere (`PACKS_URL`).
+
+#### Model packs host
+
+Optional packs too big for the deployment — today the 93 MB Kokoro text-to-speech pack — are served from the Azure Blob Storage account `filekitpacks` (container `packs`, Central India, anonymous read on blobs, HTTPS only), which CI's production build sets as `PACKS_URL`. The app loads them only when a tool needs them, checks every file's size and SHA-256 against `packs.json`, and the service worker caches them for offline use. The Privacy center lists the host as Tiffin's model host, and the end-to-end guard allows exactly that origin.
+
+- **CORS** (required under `Cross-Origin-Embedder-Policy: require-corp`): `GET`, `HEAD` and `OPTIONS` from `https://filekit.page`, `https://www.filekit.page`, the app's `*.azurestaticapps.net` host and `http://localhost:4173`–`4177` and `:5173`, exposing `Content-Length`, `Content-Range`, `Content-Type`, `ETag` and `Accept-Ranges`.
+- **Uploading** a pack: download it with `pnpm --filter web models <pack-id>` (this verifies the pinned hashes), then upload its directory under the same path it has below `static/models/`:
+
+  ```sh
+  az storage blob upload-batch --account-name filekitpacks -d packs -s apps/web/static/models \
+    --pattern 'kokoro-82m-v1.0/*' --content-cache-control 'public, max-age=31536000, immutable' --no-progress
+  ```
+
+  Files are cached as immutable, so a changed model gets a new versioned directory (and new `packs.json` entries), never an overwrite. Check each file afterwards with `curl -sI -H 'Origin: https://filekit.page' <url>` (status, `Content-Length`, `Access-Control-Allow-Origin`).
+- **CI** never downloads optional packs; their end-to-end test runs locally when the pack is present, and on the live site.
 
 #### Domain (Cloudflare DNS)
 

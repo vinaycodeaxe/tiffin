@@ -48,6 +48,18 @@ export const recipes: StarterRecipe[] = [
 		]
 	},
 	{
+		id: 'sharpen-small-photo',
+		schema: 'recipe/1',
+		name: 'Sharpen a small photo',
+		emoji: '🔍',
+		description: 'Double the resolution with on-device AI, then save a compact, high-quality JPG.',
+		audience: 'Old photos, product shots, profile pictures',
+		steps: [
+			{ tool: 'image.upscale', v: 1, params: { scale: '2', format: 'png' } },
+			{ tool: 'image.compress', v: 1, params: { mode: 'quality', quality: 85, format: 'jpeg' } }
+		]
+	},
+	{
 		id: 'privacy-clean-photos',
 		schema: 'recipe/1',
 		name: 'Privacy-clean photos',

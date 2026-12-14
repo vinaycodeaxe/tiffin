@@ -1,0 +1,155 @@
+/// <reference lib="webworker" />
+// Kokoro-82M text to speech in its own worker: eSpeak NG (phonemizer.js) turns text into phonemes, the ONNX
+// model turns phonemes into 24 kHz audio, one sentence at a time. Every file loads from Tiffin's own hosts.
+import type { DeviceInfo, RunContext } from '@tiffin/core';
+import { getOrt, getSession } from '../lib/ort';
+import { loadPackFile } from '../lib/packs';
+import {
+	MODEL_PATH,
+	STYLE_DIM,
+	TOKENIZER_PATH,
+	VOICES,
+	normalizeText,
+	phonemize,
+	splitSentences,
+	splitTokens,
+	styleFor,
+	tokenize,
+	voicePath,
+	type EspeakPhonemize
+} from '../lib/tts';
+
+export type SpeakRequest = {
+	type: 'speak';
+	id: number;
+	text: string;
+	voice: string;
+	speed: number;
+	device: DeviceInfo;
+	/** Absolute URL of the site root (base path included). */
+	assets: string;
+	/** Where optional packs download from (PACKS_URL), if not this site. */
+	packs?: string;
+};
+export type CancelRequest = { type: 'cancel'; id: number };
+
+export type SpeakEvent =
+	| { type: 'progress'; id: number; fraction: number; message: string }
+	| { type: 'plan'; id: number; total: number }
+	| { type: 'audio'; id: number; index: number; total: number; samples: Float32Array }
+	| { type: 'done'; id: number }
+	| { type: 'cancelled'; id: number }
+	| { type: 'error'; id: number; message: string; hint?: string };
+
+const scope = self as unknown as DedicatedWorkerGlobalScope;
+const post = (m: SpeakEvent, transfer: Transferable[] = []) => scope.postMessage(m, transfer);
+const cancelled = new Set<number>();
+
+let espeak: Promise<EspeakPhonemize> | null = null;
+let vocab: Promise<Record<string, number>> | null = null;
+const voices = new Map<string, Promise<Float32Array>>();
+
+function context(msg: SpeakRequest): RunContext {
+	let last = 0;
+	return {
+		signal: new AbortController().signal,
+		progress: (fraction, message) => {
+			const now = performance.now();
+			if (now - last < 100 && fraction < 1) return;
+			last = now;
+			post({ type: 'progress', id: msg.id, fraction, message: message ?? '' });
+		},
+		log: () => {},
+		device: msg.device,
+		assetUrl: (p) => new URL(p.replace(/^\/+/, ''), msg.assets).href,
+		packsUrl: msg.packs
+	};
+}
+
+function loadEspeak(ctx: RunContext): Promise<EspeakPhonemize> {
+	espeak ??= import(/* @vite-ignore */ ctx.assetUrl('/vendor/phonemizer/phonemizer.js')).then(
+		(m: { phonemize: EspeakPhonemize }) => m.phonemize
+	);
+	espeak.catch(() => (espeak = null));
+	return espeak;
+}
+
+function loadVocab(ctx: RunContext): Promise<Record<string, number>> {
+	vocab ??= loadPackFile(ctx, TOKENIZER_PATH, 'voice', [0.9, 0.92]).then((bytes) => {
+		const json = JSON.parse(new TextDecoder().decode(bytes)) as { model: { vocab: Record<string, number> } };
+		return json.model.vocab;
+	});
+	vocab.catch(() => (vocab = null));
+	return vocab;
+}
+
+function loadVoice(ctx: RunContext, id: string): Promise<Float32Array> {
+	let v = voices.get(id);
+	if (!v) {
+		v = loadPackFile(ctx, voicePath(id), 'voice', [0.92, 0.95]).then((bytes) => {
+			const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+			const data = new Float32Array(copy);
+			if (data.length < STYLE_DIM) throw new Error(`The ${id} voice file is damaged.`);
+			return data;
+		});
+		voices.set(id, v);
+		v.catch(() => voices.delete(id));
+	}
+	return v;
+}
+
+async function speak(msg: SpeakRequest) {
+	const { id } = msg;
+	const voice = VOICES.find((v) => v.id === msg.voice) ?? VOICES[0]!;
+	const ctx = context(msg);
+	const [ort, session, phonemizer, table, voiceData] = await Promise.all([
+		getOrt(ctx),
+		getSession(ctx, MODEL_PATH, 'voice', [0, 0.9]),
+		loadEspeak(ctx),
+		loadVocab(ctx),
+		loadVoice(ctx, voice.id)
+	]);
+	const sentences = splitSentences(normalizeText(msg.text));
+	post({ type: 'plan', id, total: sentences.length });
+	const speed = new ort.Tensor('float32', new Float32Array([Math.min(2, Math.max(0.5, msg.speed))]), [1]);
+	for (let i = 0; i < sentences.length; i++) {
+		if (cancelled.has(id)) return post({ type: 'cancelled', id });
+		post({ type: 'progress', id, fraction: i / sentences.length, message: `Speaking sentence ${i + 1} of ${sentences.length}` });
+		const phonemes = await phonemize(sentences[i]!, voice.lang, phonemizer);
+		const parts: Float32Array[] = [];
+		for (const piece of splitTokens(phonemes, table)) {
+			const ids = tokenize(piece, table);
+			if (!ids.length) continue;
+			const inputIds = new ort.Tensor('int64', BigInt64Array.from([0, ...ids, 0], (n) => BigInt(n)), [1, ids.length + 2]);
+			const style = new ort.Tensor('float32', styleFor(voiceData, ids.length), [1, STYLE_DIM]);
+			const out = await session.run({ input_ids: inputIds, style, speed });
+			parts.push(new Float32Array(out.waveform!.data as Float32Array));
+			if (cancelled.has(id)) return post({ type: 'cancelled', id });
+		}
+		const length = parts.reduce((n, p) => n + p.length, 0);
+		const samples = new Float32Array(length);
+		let o = 0;
+		for (const p of parts) {
+			samples.set(p, o);
+			o += p.length;
+		}
+		post({ type: 'audio', id, index: i, total: sentences.length, samples }, [samples.buffer]);
+	}
+	post({ type: 'done', id });
+}
+
+scope.onmessage = async (e: MessageEvent<SpeakRequest | CancelRequest>) => {
+	const msg = e.data;
+	if (msg.type === 'cancel') {
+		cancelled.add(msg.id);
+		return;
+	}
+	try {
+		await speak(msg);
+	} catch (err) {
+		const error = err as Error & { hint?: string };
+		post({ type: 'error', id: msg.id, message: error?.message ?? String(err), hint: error?.hint });
+	} finally {
+		cancelled.delete(msg.id);
+	}
+};

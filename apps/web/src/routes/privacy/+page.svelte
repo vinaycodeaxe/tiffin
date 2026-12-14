@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
+	import { packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
@@ -20,6 +21,8 @@
 	let otpAccounts = $state(0);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
+	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
+	const packHost = packsOrigin ? new URL(packsOrigin).host : null;
 	const clean = $derived(crossRequests === 0 && ledger.uploads === 0);
 
 	onMount(() => {
@@ -118,6 +121,15 @@
 					<span class="muted small">· {formatBytes(ledger.sameOriginBytes)} down</span>
 				</dd>
 			</div>
+			{#if packHost}
+				<div>
+					<dt>Models from Tiffin's model host</dt>
+					<dd class="mono">
+						{ledger.packHost}
+						<span class="muted small">· {formatBytes(ledger.packHostBytes)} down</span>
+					</dd>
+				</div>
+			{/if}
 		</dl>
 		{#if ledger.crossOrigin.length}
 			<ul class="origins">
@@ -130,7 +142,10 @@
 		<p class="muted small">
 			“Loads from tiffin itself” are the app's own code, engines and AI models being <em>
 				downloaded
-			</em> to you. Nothing goes the other way.
+			</em>
+			to you{packHost
+				? `; the largest optional AI models come from Tiffin's own model host (${packHost}) the first time you use them`
+				: ''}. Nothing goes the other way.
 		</p>
 	</section>
 
@@ -140,12 +155,16 @@
 			<ul class="list">
 				<li>
 					<strong>Security policy:</strong> every page is served with
-					<code>connect-src 'self'</code> — the browser blocks any fetch, upload or beacon to another
-					server, even if our code tried.
+					<code>connect-src 'self'{packsOrigin ? ` ${packsOrigin}` : ''}</code> — the browser blocks
+					any fetch, upload or beacon to any other server, even if our code tried.{packHost
+						? ` The one extra entry is Tiffin's model host, which only serves model files; nothing is ever sent to it.`
+						: ''}
 				</li>
 				<li>
-					<strong>No third parties:</strong> no analytics, ads, fonts, CDNs or trackers. Every engine
-					and AI model is served from Tiffin itself.
+					<strong>No third parties:</strong> no analytics, ads, fonts, CDNs or trackers. Every
+					engine and AI model is served by Tiffin itself{packHost
+						? ` (large optional models from ${packHost})`
+						: ''}, and every model file is pinned to a SHA-256 fingerprint.
 				</li>
 				<li>
 					<strong>No cookies, no accounts.</strong> There is nothing to log in to and no server-side database.
@@ -174,6 +193,17 @@
 				<li>Turn on airplane mode after the page loads. The tools keep working.</li>
 				<li>Install Tiffin (Add to Home Screen) and use it fully offline.</li>
 			</ol>
+		</section>
+
+		<section class="card block wide" aria-labelledby="chrome-ai-h">
+			<h2 id="chrome-ai-h"><Icon name="cpu" size={20} /> AI built into Chrome</h2>
+			<p class="muted">
+				<strong>Translate text</strong> and <strong>Summarize text</strong> use models that are part of
+				Google Chrome (Translator, Language Detector and Gemini Nano). Chrome itself downloads, updates
+				and stores those models — that download is between Chrome and Google, not this page, so it doesn't
+				appear in the ledger above. Your text stays on this device: it's processed by Chrome locally and
+				never sent anywhere. In other browsers these two tools simply aren't available.
+			</p>
 		</section>
 	</div>
 
@@ -336,6 +366,9 @@
 	@media (min-width: 900px) {
 		.grid {
 			grid-template-columns: 1fr 1fr;
+		}
+		.grid > .wide {
+			grid-column: 1 / -1;
 		}
 	}
 	.block {

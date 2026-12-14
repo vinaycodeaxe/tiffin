@@ -29,6 +29,7 @@ export const runners: Record<string, RunnerLoader> = {
 	'image.ocr': () => import('./image/ocr.run'),
 	'image.remove-bg': () => import('./image/remove-bg.run'),
 	'image.blur-faces': () => import('./image/blur-faces.run'),
+	'image.upscale': () => import('./image/upscale.run'),
 	'media.transcribe': () => import('./media/transcribe.run'),
 	'text.count': () => import('./text/count.run'),
 	'text.case': () => import('./text/case.run'),

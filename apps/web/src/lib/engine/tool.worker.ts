@@ -11,6 +11,8 @@ type RunMessage = {
 	device: DeviceInfo;
 	/** Absolute URL of the site root, base path included: ctx.assetUrl() paths resolve against it. */
 	assets: string;
+	/** Where optional model packs download from (PACKS_URL), if not this site. */
+	packs?: string;
 };
 type CancelMessage = { type: 'cancel'; id: number };
 
@@ -42,7 +44,8 @@ self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage>) => {
 			},
 			log: (message) => post({ type: 'log', id, message }),
 			device: msg.device,
-			assetUrl: (p) => new URL(p.replace(/^\/+/, ''), msg.assets).href
+			assetUrl: (p) => new URL(p.replace(/^\/+/, ''), msg.assets).href,
+			packsUrl: msg.packs
 		});
 		post({ type: 'done', id, files });
 	} catch (err) {

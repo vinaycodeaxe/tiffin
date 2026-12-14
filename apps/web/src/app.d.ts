@@ -4,6 +4,8 @@ declare global {
 	/** Build settings from site.config.js, injected by vite.config.ts. Read them through SITE (#lib/site.js). */
 	const __SITE_URL__: string;
 	const __SOURCE_URL__: string;
+	/** PACKS_URL: '' (this site's /models/), a path on this site, or https://… on another site. Read it via #lib/paths.js. */
+	const __PACKS_URL__: string;
 
 	namespace App {
 		// interface Error {}

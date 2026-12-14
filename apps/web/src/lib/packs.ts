@@ -1,9 +1,10 @@
 import packsJson from '@tiffin/tools/ai/packs.json';
+import { packFileUrl } from '@tiffin/tools/lib/packs';
 import { PACK_CACHE } from './cache-names';
-import { assetUrl } from './paths';
+import { assetUrl, packsUrl } from './paths';
 
 export interface AssetFile {
-	/** Root-style site path such as '/models/u2netp.onnx'; fetch and cache it as assetUrl(path). */
+	/** Root-style site path such as '/models/u2netp.onnx'; fetch and cache it as fileUrl(path). */
 	path: string;
 	bytes: number;
 	sha256?: string;
@@ -15,8 +16,13 @@ export interface Pack {
 	summary: string;
 	kind: 'engine' | 'model';
 	license?: string;
+	/** Large extra downloaded on first use (or here); not part of "make everything work offline". */
+	optional?: boolean;
 	files: AssetFile[];
 }
+
+/** Where a pack file downloads from and is cached under: optional packs come from PACKS_URL. */
+export const fileUrl = (path: string) => packFileUrl({ assetUrl, packsUrl: packsUrl() }, path);
 
 const ENGINES = [
 	{
@@ -42,17 +48,24 @@ const ENGINES = [
 		prefix: '/vendor/zxing/',
 		title: 'Barcode reader & writer',
 		summary: 'Reads QR codes and barcodes in any browser, and draws barcodes for the generator.'
+	},
+	{
+		id: 'speech',
+		prefix: '/vendor/phonemizer/',
+		title: 'Speech engine',
+		summary: 'eSpeak NG pronunciation rules that text to speech needs.'
 	}
 ];
 
-/** Model packs that ship with this build (optional extras without a pinned hash are excluded). */
+/** Model packs with every file pinned by SHA-256 (unpinned extras are left out). */
 export const MODEL_PACKS: Pack[] = (packsJson as (Omit<Pack, 'kind'> & { optional?: boolean })[])
-	.filter((p) => !p.optional && p.files.every((f) => f.path.startsWith('/models/') && f.sha256))
+	.filter((p) => p.files.every((f) => f.path.startsWith('/models/') && f.sha256))
 	.map((p) => ({
 		id: p.id,
 		title: p.title,
 		summary: p.summary,
 		license: p.license,
+		optional: !!p.optional,
 		files: p.files,
 		kind: 'model' as const
 	}));
@@ -77,7 +90,7 @@ export async function cachedBytes(p: Pack): Promise<number> {
 	if (!('caches' in globalThis)) return 0;
 	const cache = await caches.open(PACK_CACHE);
 	let n = 0;
-	for (const f of p.files) if (await cache.match(assetUrl(f.path))) n += f.bytes;
+	for (const f of p.files) if (await cache.match(fileUrl(f.path))) n += f.bytes;
 	return n;
 }
 
@@ -94,7 +107,7 @@ export async function downloadPack(
 	const total = packBytes(p) || 1;
 	let done = 0;
 	for (const f of p.files) {
-		const url = assetUrl(f.path);
+		const url = fileUrl(f.path);
 		if (await cache.match(url)) {
 			done += f.bytes;
 			onProgress(done / total);
@@ -133,5 +146,5 @@ export async function downloadPack(
 
 export async function removePack(p: Pack): Promise<void> {
 	const cache = await caches.open(PACK_CACHE);
-	await Promise.all(p.files.map((f) => cache.delete(assetUrl(f.path))));
+	await Promise.all(p.files.map((f) => cache.delete(fileUrl(f.path))));
 }

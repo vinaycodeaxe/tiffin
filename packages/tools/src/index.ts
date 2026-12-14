@@ -9,6 +9,7 @@ import * as security from './security/meta';
 import * as archive from './archive/meta';
 import * as utility from './utility/meta';
 import * as calculators from './utility/calculators';
+import * as ai from './ai/meta';
 
 /** Every tool's lightweight metadata (no heavy code). */
 export const tools: ToolMeta[] = [
@@ -16,6 +17,7 @@ export const tools: ToolMeta[] = [
 	...Object.values(image),
 	...Object.values(media),
 	...Object.values(text),
+	...Object.values(ai),
 	...Object.values(data),
 	...Object.values(dev),
 	...Object.values(security),
@@ -28,7 +30,7 @@ export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: strin
 	{ id: 'pdf', title: 'PDF', blurb: 'Merge, compress, sign, redact and OCR' },
 	{ id: 'image', title: 'Images', blurb: 'Compress, resize, convert and clean' },
 	{ id: 'media', title: 'Video & audio', blurb: 'Compress, convert, trim and record' },
-	{ id: 'ai', title: 'On-device AI', blurb: 'Cut-outs, face blur and transcription' },
+	{ id: 'ai', title: 'On-device AI', blurb: 'Cut-outs, upscaling, speech, translation and summaries' },
 	{ id: 'text', title: 'Text', blurb: 'Count words, change case, clean and sort' },
 	{ id: 'data', title: 'Data', blurb: 'CSV, JSON, Excel and SQL' },
 	{ id: 'dev', title: 'Developer', blurb: 'Regex, diff, encoders and hashes' },

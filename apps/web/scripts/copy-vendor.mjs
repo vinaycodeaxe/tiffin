@@ -81,6 +81,19 @@ cpSync(
 	join(vendor, 'zxing/zxing_writer.wasm')
 );
 
+// eSpeak NG (via phonemizer.js) for text to speech: one self-contained ES module (English data, WASM
+// inlined), loaded with import() only when the speech tool runs — never part of the app's own chunks.
+// Apache-2.0 wrapper around GPL-3.0-or-later eSpeak NG; both licence texts ship alongside.
+const phonemizer = pkgDir('phonemizer');
+mkdirSync(join(vendor, 'phonemizer'), { recursive: true });
+cpSync(join(phonemizer, 'dist/phonemizer.js'), join(vendor, 'phonemizer/phonemizer.js'));
+cpSync(join(phonemizer, 'LICENSE'), join(vendor, 'phonemizer/LICENSE.txt'));
+writeFileSync(
+	join(vendor, 'phonemizer/NOTICE.txt'),
+	'phonemizer.js (https://github.com/xenova/phonemizer.js), Apache-2.0, bundles eSpeak NG\n' +
+		'(https://github.com/espeak-ng/espeak-ng), GPL-3.0-or-later. Source: the eSpeak NG repository.\n'
+);
+
 const walk = (dir, files = []) => {
 	for (const f of readdirSync(dir)) {
 		const p = join(dir, f);
