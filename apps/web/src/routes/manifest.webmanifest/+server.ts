@@ -2,6 +2,10 @@ import { link } from '#lib/paths.js';
 
 export const prerender = true;
 
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
 /** Web app manifest, generated so that every URL in it carries the deployment's base path. */
 export function GET(): Response {
 	const icon192 = [{ src: link('/icons/icon-192.png'), sizes: '192x192' }];
@@ -51,8 +55,13 @@ export function GET(): Response {
 					'application/pdf': ['.pdf'],
 					'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.heic', '.heif', '.gif', '.svg'],
 					'text/csv': ['.csv'],
+					'text/plain': ['.txt'],
+					'text/markdown': ['.md'],
 					'application/json': ['.json'],
-					'application/zip': ['.zip']
+					'application/zip': ['.zip'],
+					[DOCX]: ['.docx'],
+					[XLSX]: ['.xlsx'],
+					[PPTX]: ['.pptx']
 				},
 				launch_type: 'single-client'
 			}
@@ -72,12 +81,22 @@ export function GET(): Response {
 							'audio/*',
 							'video/*',
 							'text/csv',
+							'text/plain',
+							'text/markdown',
 							'application/json',
 							'application/zip',
+							DOCX,
+							XLSX,
+							PPTX,
 							'.pdf',
 							'.csv',
+							'.txt',
+							'.md',
 							'.json',
-							'.zip'
+							'.zip',
+							'.docx',
+							'.xlsx',
+							'.pptx'
 						]
 					}
 				]
