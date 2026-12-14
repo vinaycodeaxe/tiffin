@@ -20,7 +20,11 @@
 	let usePass = $state(false);
 	let pass = $state('');
 	let showPass = $state(false);
-	let link = $state('');
+	/** The last link made, and what it was made from: the note, and the passphrase if it has one. */
+	let made = $state.raw<{ link: string; from: string; withPass: boolean } | null>(null);
+	const form = $derived(JSON.stringify([text, usePass ? pass : null]));
+	/** The link on show, only while the form still matches it: a link always says what it seems to. */
+	const shown = $derived(made?.from === form ? made : null);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let qr = $state(false);
@@ -53,11 +57,13 @@
 	const passOk = $derived(!usePass || pass.length >= 8);
 
 	async function create() {
+		const from = form;
+		const withPass = usePass;
 		error = null;
 		busy = true;
 		try {
-			const frag = await sealNote(text, usePass ? { passphrase: pass } : {});
-			link = `${location.origin}${location.pathname}#${frag}`;
+			const frag = await sealNote(text, withPass ? { passphrase: pass } : {});
+			made = { link: `${location.origin}${location.pathname}#${frag}`, from, withPass };
 			qr = false;
 		} catch (e) {
 			error = (e as Error).message;
@@ -89,7 +95,7 @@
 
 	$effect(() => {
 		const canvas = qrCanvas;
-		const value = link;
+		const value = shown?.link;
 		if (!qr || !canvas || !value) return;
 		void import('@tiffin/tools/lib/qr').then(({ qrToCanvas }) =>
 			qrToCanvas(canvas, value, {
@@ -227,19 +233,19 @@
 
 		<section class="card pane" aria-labelledby="note-link-h">
 			<h2 id="note-link-h" class="h">Link to share</h2>
-			{#if link}
+			{#if shown}
 				<label class="field">
 					<span class="visually-hidden">Encrypted link</span>
 					<textarea
 						class="input mono linkbox"
 						rows="4"
 						readonly
-						value={link}
+						value={shown.link}
 						data-testid="note-link"></textarea>
 				</label>
 				<div class="actions">
-					<CopyButton text={link} label="Copy link" size="md" variant="primary" />
-					{#if link.length <= QR_LIMIT}
+					<CopyButton text={shown.link} label="Copy link" size="md" variant="primary" />
+					{#if shown.link.length <= QR_LIMIT}
 						<Button icon="qr-code" onclick={() => (qr = !qr)} aria-expanded={qr}>
 							{qr ? 'Hide QR' : 'QR code'}
 						</Button>
@@ -254,7 +260,7 @@
 				<ul class="facts">
 					<li>
 						<Icon name="shield-check" size={16} />
-						{usePass
+						{shown.withPass
 							? 'Anyone with the full link and the passphrase can read the note.'
 							: 'Anyone with the full link can read the note — treat it like the secret itself.'}
 					</li>
@@ -262,14 +268,20 @@
 						<Icon name="wifi-off" size={16} /> Encrypted with AES-256 on this device. The part after “#”
 						is never sent to any server, including Tiffin's.
 					</li>
-					{#if link.length > LONG_LINK}
+					{#if shown.link.length > LONG_LINK}
 						<li class="warn">
 							<Icon name="triangle-exclamation-point" size={16} />
-							{link.length.toLocaleString('en-IN')} characters — some apps cut long links. For long text,
-							encrypt a file instead.
+							{shown.link.length.toLocaleString('en-IN')} characters — some apps cut long links. For long
+							text, encrypt a file instead.
 						</li>
 					{/if}
 				</ul>
+			{:else if made}
+				<p class="muted">
+					The note or passphrase changed since the link was made. Press <strong>
+						Create encrypted link
+					</strong> for a link with what's there now.
+				</p>
 			{:else}
 				<p class="muted">
 					Write a note and press <strong>Create encrypted link</strong>. The note travels inside the

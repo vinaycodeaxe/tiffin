@@ -101,13 +101,22 @@ test.describe('encrypted note', () => {
 		test.setTimeout(90_000);
 		await page.goto('tools/encrypted-note');
 		await page.getByLabel('Note', { exact: true }).fill('meet at the usual place');
+		// A link made without a passphrase is withdrawn once one is asked for, rather than said to need it.
+		await page.getByRole('button', { name: 'Create encrypted link' }).click();
+		await expect(page.getByText(/Anyone with the full link can read the note/)).toBeVisible();
 		await page.getByLabel('Also require a passphrase').check();
+		await expect(page.getByTestId('note-link')).toHaveCount(0);
+		await expect(page.getByText(/and the passphrase can read/)).toHaveCount(0);
+		await expect(page.getByText(/changed since the link was made/)).toBeVisible();
 		await page.getByLabel('Passphrase', { exact: true }).fill('short');
 		await expect(page.getByRole('button', { name: 'Create encrypted link' })).toBeDisabled();
 		await page.getByLabel('Passphrase', { exact: true }).fill('tiffin tastes better shared');
 		await page.getByRole('button', { name: 'Create encrypted link' }).click();
 		const link = await page.getByTestId('note-link').inputValue({ timeout: 30_000 });
 		expect(link.split('#')[1]).not.toContain('.');
+		await expect(
+			page.getByText('Anyone with the full link and the passphrase can read the note.')
+		).toBeVisible();
 
 		await page.goto('./');
 		await page.goto(link);
