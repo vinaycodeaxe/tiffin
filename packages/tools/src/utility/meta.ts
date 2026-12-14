@@ -99,3 +99,31 @@ export const barcode = defineTool({
 		faq: [{ q: 'What if I type 12 digits for EAN-13?', a: 'The 13th (check) digit is calculated and added. If you type all 13, it’s verified and you’re told if it’s wrong.' }]
 	}
 });
+
+export const invoice = defineTool({
+	id: 'utility.invoice',
+	version: 1,
+	title: 'Invoice generator',
+	summary: 'GST invoices, quotations and receipts as PDF — with UPI QR, amount in words and saved drafts.',
+	category: 'utility',
+	keywords: ['invoice generator', 'gst invoice', 'tax invoice', 'bill format', 'quotation', 'estimate', 'proforma invoice', 'receipt', 'upi qr', 'cgst sgst igst', 'hsn', 'free invoice maker'],
+	icon: 'receipt-text',
+	kind: 'studio',
+	accepts: [],
+	produces: ['application/pdf'],
+	batch: 'none',
+	env: 'main',
+	ui: 'invoice',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Make GST-ready tax invoices, quotations, proforma invoices and receipts: CGST + SGST or IGST is split automatically from the place of supply, totals are written in words (lakh and crore, or million), and a UPI QR code lets customers pay by scanning. Drafts stay in this browser.',
+		steps: ['Fill in your business and customer details (they are remembered for next time).', 'Add items with HSN/SAC codes, quantities, rates and GST.', 'Check the live preview and download the PDF.'],
+		limits: ['The PDF font supports English (Latin) script and the ₹ sign; Hindi and other scripts aren’t supported yet.', 'Drafts are saved only in this browser — export them as JSON to keep a backup.'],
+		faq: [
+			{ q: 'When is CGST + SGST used instead of IGST?', a: 'When your state and the place of supply are the same, GST is split equally into CGST and SGST (UTGST in union territories without a legislature). Supplies to another state or for export use IGST.' },
+			{ q: 'Which GST rates does it use?', a: 'The GST 2.0 slabs in force since 22 September 2025: 5%, 18% and 40%, plus 3% for gold and jewellery, 0.25% for rough diamonds and 0% for nil-rated or exempt supplies. The old 12% and 28% slabs are offered only for invoices dated before 22 September 2025.' },
+			{ q: 'Is my business data uploaded?', a: 'No. Everything — including drafts, your logo and signature — stays on your device.' }
+		]
+	}
+});

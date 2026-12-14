@@ -1,6 +1,6 @@
 const DB = 'tiffin';
-const VERSION = 1;
-export const STORES = ['shelf'] as const;
+const VERSION = 2;
+export const STORES = ['shelf', 'invoices'] as const;
 type StoreName = (typeof STORES)[number];
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -38,6 +38,8 @@ function tx<T>(
 
 export const idb = {
 	all: <T>(store: StoreName) => tx<T[]>(store, 'readonly', (s) => s.getAll() as IDBRequest<T[]>),
+	get: <T>(store: StoreName, id: string) =>
+		tx<T | undefined>(store, 'readonly', (s) => s.get(id) as IDBRequest<T | undefined>),
 	put: <T>(store: StoreName, value: T) => tx(store, 'readwrite', (s) => s.put(value)),
 	delete: (store: StoreName, id: string) => tx(store, 'readwrite', (s) => s.delete(id)),
 	clear: (store: StoreName) => tx(store, 'readwrite', (s) => s.clear()),

@@ -1,0 +1,1152 @@
+<script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
+	import { formatBytes } from '@tiffin/core';
+	import {
+		amountInWords,
+		computeTotals,
+		currency,
+		CURRENCIES,
+		DEFAULT_GST_RATE,
+		docTitle,
+		gstRatesFor,
+		gstRateNote,
+		money,
+		normalizeDoc,
+		STATES,
+		validateGstin,
+		validUpi,
+		type DocKind,
+		type InvoiceDoc,
+		type LineItem
+	} from '@tiffin/tools/lib/invoice';
+	import { assetUrl } from '#lib/paths.js';
+	import { download } from '#lib/files.js';
+	import {
+		deleteDraft,
+		listDrafts,
+		newDoc,
+		rememberNumber,
+		saveDraft,
+		saveProfile,
+		type Draft
+	} from '#lib/stores/invoices.js';
+	import { toasts } from '#lib/stores/toasts.svelte.js';
+	import Button from '#lib/ui/Button.svelte';
+	import Segmented from '#lib/ui/Segmented.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import SignaturePad from './SignaturePad.svelte';
+	import type { Signature } from './signature';
+
+	let doc = $state<InvoiceDoc>(newDoc('invoice'));
+	let draftId = $state<string>(crypto.randomUUID());
+	let drafts = $state<Draft[]>([]);
+	let signing = $state(false);
+	let preview: HTMLCanvasElement | undefined = $state();
+	let previewError = $state('');
+	let pages = $state(0);
+	let rendering = $state(false);
+	let dirty = $state(false);
+
+	const cur = $derived(currency(doc.currency));
+	const totals = $derived(computeTotals(doc));
+	const fmt = (minor: number) =>
+		money(minor, cur, cur.code === 'INR' ? doc.words : 'international');
+	const words = $derived(
+		amountInWords(doc.kind === 'receipt' ? totals.paid : totals.total, cur, doc.words)
+	);
+	const sellerGst = $derived(validateGstin(doc.seller.gstin));
+	const buyerGst = $derived(validateGstin(doc.buyer.gstin));
+	const upiOk = $derived(!doc.upi.trim() || validUpi(doc.upi));
+	const fileName = $derived(
+		`${docTitle(doc).replace(/\s+/g, '-')}-${doc.number.replace(/[^\w.-]+/g, '-') || 'draft'}.pdf`
+	);
+
+	onMount(() => {
+		void listDrafts().then((d) => (drafts = d));
+	});
+
+	// Auto-fill state and place of supply from GSTINs.
+	$effect(() => {
+		if (sellerGst.ok && sellerGst.state && !doc.seller.state) doc.seller.state = sellerGst.state;
+	});
+	$effect(() => {
+		if (buyerGst.ok && buyerGst.state && !doc.buyer.state) doc.buyer.state = buyerGst.state;
+	});
+
+	// Autosave (debounced) once the document has some content.
+	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		const snapshot = $state.snapshot(doc);
+		const id = draftId;
+		const meaningful = snapshot.buyer.name || snapshot.items.some((i) => i.description || i.rate);
+		if (!meaningful) return;
+		dirty = true;
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(() => {
+			void saveDraft(id, snapshot)
+				.then((d) => {
+					drafts = [d, ...drafts.filter((x) => x.id !== d.id)];
+					dirty = false;
+				})
+				.catch(() => {});
+			saveProfile(snapshot);
+		}, 700);
+	});
+
+	// Live preview: build the real PDF and render page 1.
+	let previewTimer: ReturnType<typeof setTimeout> | undefined;
+	let previewSeq = 0;
+	$effect(() => {
+		const snapshot = $state.snapshot(doc);
+		const canvas = preview;
+		if (!canvas) return;
+		clearTimeout(previewTimer);
+		previewTimer = setTimeout(() => void renderPreview(snapshot, canvas), 350);
+	});
+
+	async function renderPreview(snapshot: InvoiceDoc, canvas: HTMLCanvasElement) {
+		const seq = ++previewSeq;
+		rendering = true;
+		try {
+			const [{ invoicePdf }, { openPdfjs, closePdfjs }] = await Promise.all([
+				import('@tiffin/tools/lib/invoice-pdf'),
+				import('@tiffin/tools/lib/pdfjs')
+			]);
+			const bytes = await invoicePdf(snapshot);
+			if (seq !== previewSeq) return;
+			const pdf = await openPdfjs(bytes, 'preview.pdf', assetUrl);
+			try {
+				pages = pdf.numPages;
+				const page = await pdf.getPage(1);
+				const base = page.getViewport({ scale: 1 });
+				const scale = (Math.min(2, window.devicePixelRatio || 1) * 700) / base.width;
+				const viewport = page.getViewport({ scale });
+				if (seq !== previewSeq) return;
+				canvas.width = Math.ceil(viewport.width);
+				canvas.height = Math.ceil(viewport.height);
+				await page.render({ canvas, viewport }).promise;
+				previewError = '';
+			} finally {
+				await closePdfjs(pdf);
+			}
+		} catch (e) {
+			if (seq === previewSeq)
+				previewError = `${(e as Error).message}${(e as { hint?: string }).hint ? ` ${(e as { hint?: string }).hint}` : ''}`;
+		} finally {
+			if (seq === previewSeq) rendering = false;
+		}
+	}
+
+	onDestroy(() => {
+		clearTimeout(saveTimer);
+		clearTimeout(previewTimer);
+	});
+
+	async function downloadPdf() {
+		try {
+			const { invoicePdf } = await import('@tiffin/tools/lib/invoice-pdf');
+			const snapshot = $state.snapshot(doc);
+			const bytes = await invoicePdf(snapshot);
+			download({
+				name: fileName,
+				type: 'application/pdf',
+				blob: new Blob([bytes as BlobPart], { type: 'application/pdf' })
+			});
+			rememberNumber(snapshot.kind, snapshot.number);
+			saveProfile(snapshot);
+			await saveDraft(draftId, snapshot).then(
+				(d) => (drafts = [d, ...drafts.filter((x) => x.id !== d.id)])
+			);
+		} catch (e) {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't create the PDF",
+				body: `${(e as Error).message} ${(e as { hint?: string }).hint ?? ''}`
+			});
+		}
+	}
+
+	function start(kind: DocKind) {
+		doc = newDoc(kind);
+		draftId = crypto.randomUUID();
+	}
+
+	/** Lakh/crore words are an Indian convention: other currencies switch to million/billion (and back). */
+	function setCurrency(code: string) {
+		if (code === doc.currency) return;
+		doc.currency = code;
+		doc.words = code === 'INR' ? 'indian' : 'international';
+	}
+
+	function setKind(kind: DocKind) {
+		if (kind === doc.kind) return;
+		const fresh = newDoc(kind);
+		doc.kind = kind;
+		doc.number = fresh.number;
+		if (kind === 'receipt') doc.dueDate = '';
+		else if (!doc.dueDate) doc.dueDate = fresh.dueDate;
+	}
+
+	function open(d: Draft) {
+		doc = normalizeDoc(d.doc);
+		draftId = d.id;
+	}
+
+	function duplicate() {
+		const copy = normalizeDoc($state.snapshot(doc));
+		copy.number = newDoc(copy.kind).number;
+		copy.date = newDoc(copy.kind).date;
+		doc = copy;
+		draftId = crypto.randomUUID();
+		toasts.show({
+			kind: 'success',
+			title: 'Copied into a new document',
+			body: `Number ${copy.number}`
+		});
+	}
+
+	async function remove(d: Draft) {
+		await deleteDraft(d.id).catch(() => {});
+		drafts = drafts.filter((x) => x.id !== d.id);
+		if (d.id === draftId) start(doc.kind);
+	}
+
+	function exportJson() {
+		const json = JSON.stringify($state.snapshot(doc), null, 2);
+		download({
+			name: fileName.replace(/\.pdf$/, '.json'),
+			type: 'application/json',
+			blob: new Blob([json], { type: 'application/json' })
+		});
+	}
+
+	async function importJson(file: File | undefined) {
+		if (!file) return;
+		try {
+			doc = normalizeDoc(JSON.parse(await file.text()));
+			draftId = crypto.randomUUID();
+			toasts.show({ kind: 'success', title: 'Invoice imported', body: file.name });
+		} catch (e) {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't import that file",
+				body: (e as Error).message
+			});
+		}
+	}
+
+	/** Downscale a picked image and keep it as a PNG data URL (stays in the draft and the JSON export). */
+	async function imageDataUrl(blob: Blob, max: number): Promise<string> {
+		const bmp = await createImageBitmap(blob);
+		const s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+		const c = document.createElement('canvas');
+		c.width = Math.max(1, Math.round(bmp.width * s));
+		c.height = Math.max(1, Math.round(bmp.height * s));
+		c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+		bmp.close();
+		return c.toDataURL('image/png');
+	}
+
+	async function pickLogo(file: File | undefined) {
+		if (!file) return;
+		try {
+			doc.logo = await imageDataUrl(file, 600);
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't read that image",
+				body: 'Use a PNG or JPG logo.'
+			});
+		}
+	}
+
+	async function onSignature(s: Signature) {
+		signing = false;
+		doc.signature = await imageDataUrl(s.blob, 600);
+		URL.revokeObjectURL(s.url);
+	}
+
+	function addItem() {
+		const last = doc.items[doc.items.length - 1];
+		doc.items.push({
+			description: '',
+			hsn: '',
+			qty: 1,
+			unit: last?.unit ?? '',
+			rate: 0,
+			discount: 0,
+			tax: last?.tax ?? (doc.gst ? DEFAULT_GST_RATE : 0)
+		});
+	}
+
+	function removeItem(i: number) {
+		doc.items.splice(i, 1);
+		if (!doc.items.length) addItem();
+	}
+
+	function moveItem(i: number, by: number) {
+		const j = i + by;
+		if (j < 0 || j >= doc.items.length) return;
+		const [it] = doc.items.splice(i, 1);
+		doc.items.splice(j, 0, it as LineItem);
+	}
+
+	const KINDS: { value: DocKind; label: string }[] = [
+		{ value: 'invoice', label: 'Invoice' },
+		{ value: 'quotation', label: 'Quotation' },
+		{ value: 'proforma', label: 'Proforma' },
+		{ value: 'receipt', label: 'Receipt' }
+	];
+	const ago = (t: number) =>
+		new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+</script>
+
+<datalist id="gst-rates">
+	{#each gstRatesFor(doc.date) as r (r.rate)}<option value={r.rate} label="{r.label} · {r.note}"
+		></option>{/each}
+</datalist>
+
+<div class="studio">
+	<div class="form">
+		<section class="card pane" aria-labelledby="inv-doc-h">
+			<div class="row between">
+				<h2 id="inv-doc-h" class="h">Document</h2>
+				<div class="row">
+					<Button size="sm" variant="ghost" icon="plus" onclick={() => start(doc.kind)}>New</Button>
+					<Button size="sm" variant="ghost" icon="copy" onclick={duplicate}>Duplicate</Button>
+				</div>
+			</div>
+			<Segmented
+				label="Document type"
+				bind:value={() => doc.kind, (v) => setKind(v)}
+				options={KINDS}
+			/>
+			<div class="grid3">
+				<label class="field">
+					<span class="label">
+						{doc.kind === 'quotation'
+							? 'Quotation'
+							: doc.kind === 'receipt'
+								? 'Receipt'
+								: 'Invoice'} number
+					</span>
+					<input id="inv-number" class="input mono" bind:value={doc.number} autocomplete="off" />
+				</label>
+				<label class="field">
+					<span class="label">Date</span>
+					<input class="input" type="date" bind:value={doc.date} />
+				</label>
+				{#if doc.kind !== 'receipt'}
+					<label class="field">
+						<span class="label">{doc.kind === 'quotation' ? 'Valid until' : 'Due date'}</span>
+						<input class="input" type="date" bind:value={doc.dueDate} />
+					</label>
+				{/if}
+				<label class="field">
+					<span class="label">Currency</span>
+					<select class="input" bind:value={() => doc.currency, setCurrency}>
+						{#each CURRENCIES as c (c.code)}<option value={c.code}>
+								{c.code} · {c.major[1]}
+							</option>{/each}
+					</select>
+				</label>
+				<label class="field">
+					<span class="label">Amount in words</span>
+					<select class="input" bind:value={doc.words}>
+						<option value="indian">Lakh / crore</option>
+						<option value="international">Million / billion</option>
+					</select>
+				</label>
+				<label class="field">
+					<span class="label">Accent colour</span>
+					<input class="color" type="color" bind:value={doc.accent} />
+				</label>
+			</div>
+			<label class="check">
+				<input type="checkbox" bind:checked={doc.gst} /> Indian GST (CGST/SGST/IGST, GSTIN, HSN/SAC)
+			</label>
+			{#if !doc.gst}
+				<label class="field narrow">
+					<span class="label">Tax name</span>
+					<input class="input" bind:value={doc.taxLabel} placeholder="VAT" />
+				</label>
+			{/if}
+		</section>
+
+		<section class="card pane" aria-labelledby="inv-seller-h">
+			<h2 id="inv-seller-h" class="h">Your business</h2>
+			<div class="grid2">
+				<label class="field">
+					<span class="label">Business name</span>
+					<input
+						id="inv-seller-name"
+						class="input"
+						bind:value={doc.seller.name}
+						autocomplete="organization"
+					/>
+				</label>
+				{#if doc.gst}
+					<label class="field">
+						<span class="label">GSTIN</span>
+						<input
+							class="input mono"
+							bind:value={doc.seller.gstin}
+							aria-invalid={!sellerGst.ok}
+							aria-describedby="seller-gst-msg"
+							autocomplete="off"
+						/>
+						<span id="seller-gst-msg" class="msg">{sellerGst.message ?? ''}</span>
+					</label>
+				{/if}
+			</div>
+			<label class="field">
+				<span class="label">Address</span>
+				<textarea class="input" rows="3" bind:value={doc.seller.address}></textarea>
+			</label>
+			<div class="grid3">
+				{#if doc.gst}
+					<label class="field">
+						<span class="label">State</span>
+						<select class="input" bind:value={doc.seller.state}>
+							<option value="">Choose…</option>
+							{#each STATES as s (s.code)}<option value={s.code}>{s.code} · {s.name}</option>{/each}
+						</select>
+					</label>
+				{/if}
+				<label class="field">
+					<span class="label">Phone</span>
+					<input class="input" type="tel" bind:value={doc.seller.phone} autocomplete="tel" />
+				</label>
+				<label class="field">
+					<span class="label">Email</span>
+					<input class="input" type="email" bind:value={doc.seller.email} autocomplete="email" />
+				</label>
+			</div>
+			<div class="row">
+				<label class="file-btn">
+					<Icon name="image-plus" size={16} />
+					<span>{doc.logo ? 'Change logo' : 'Add logo'}</span>
+					<input
+						class="visually-hidden"
+						type="file"
+						accept="image/png,image/jpeg,image/webp"
+						onchange={(e) => pickLogo(e.currentTarget.files?.[0])}
+					/>
+				</label>
+				{#if doc.logo}
+					<img class="logo" src={doc.logo} alt="Logo preview" />
+					<Button size="sm" variant="ghost" icon="x" onclick={() => (doc.logo = '')}>
+						Remove logo
+					</Button>
+				{/if}
+			</div>
+		</section>
+
+		<section class="card pane" aria-labelledby="inv-buyer-h">
+			<h2 id="inv-buyer-h" class="h">{doc.kind === 'receipt' ? 'Received from' : 'Customer'}</h2>
+			<div class="grid2">
+				<label class="field">
+					<span class="label">Customer name</span>
+					<input id="inv-buyer-name" class="input" bind:value={doc.buyer.name} autocomplete="off" />
+				</label>
+				{#if doc.gst}
+					<label class="field">
+						<span class="label">Customer GSTIN (optional)</span>
+						<input
+							class="input mono"
+							bind:value={doc.buyer.gstin}
+							aria-invalid={!buyerGst.ok}
+							aria-describedby="buyer-gst-msg"
+							autocomplete="off"
+						/>
+						<span id="buyer-gst-msg" class="msg">{buyerGst.message ?? ''}</span>
+					</label>
+				{/if}
+			</div>
+			<label class="field">
+				<span class="label">Address</span>
+				<textarea class="input" rows="3" bind:value={doc.buyer.address}></textarea>
+			</label>
+			<div class="grid3">
+				{#if doc.gst}
+					<label class="field">
+						<span class="label">Customer state</span>
+						<select class="input" bind:value={doc.buyer.state}>
+							<option value="">Choose…</option>
+							{#each STATES as s (s.code)}<option value={s.code}>{s.code} · {s.name}</option>{/each}
+						</select>
+					</label>
+					<label class="field">
+						<span class="label">Place of supply</span>
+						<select id="inv-pos" class="input" bind:value={doc.placeOfSupply}>
+							<option value="">Same as customer state</option>
+							{#each STATES as s (s.code)}<option value={s.code}>{s.code} · {s.name}</option>{/each}
+						</select>
+					</label>
+				{/if}
+				<label class="field">
+					<span class="label">Phone</span>
+					<input class="input" type="tel" bind:value={doc.buyer.phone} autocomplete="off" />
+				</label>
+				<label class="field">
+					<span class="label">Email</span>
+					<input class="input" type="email" bind:value={doc.buyer.email} autocomplete="off" />
+				</label>
+			</div>
+			<details>
+				<summary>Different shipping address</summary>
+				<label class="field">
+					<span class="label">Ship to</span>
+					<textarea class="input" rows="3" bind:value={doc.shipTo}></textarea>
+				</label>
+			</details>
+			{#if doc.gst}
+				<p class="muted small" aria-live="polite">
+					{totals.split === 'intra'
+						? 'Same state: GST is split into CGST + SGST.'
+						: 'Different state or export: IGST applies.'}
+				</p>
+			{/if}
+		</section>
+
+		<section class="card pane" aria-labelledby="inv-items-h">
+			<h2 id="inv-items-h" class="h">Items</h2>
+			<ol class="items">
+				{#each doc.items as it, i (i)}
+					<li class="item">
+						<div class="item-head">
+							<span class="n mono">{i + 1}</span>
+							<label class="field grow">
+								<span class="label">Description</span>
+								<input
+									id="inv-item-{i}-desc"
+									class="input"
+									bind:value={it.description}
+									autocomplete="off"
+								/>
+							</label>
+							<div class="move">
+								<Button
+									size="sm"
+									variant="ghost"
+									aria-label="Move item {i + 1} up"
+									onclick={() => moveItem(i, -1)}
+									disabled={i === 0}
+								>
+									↑
+								</Button>
+								<Button
+									size="sm"
+									variant="ghost"
+									aria-label="Move item {i + 1} down"
+									onclick={() => moveItem(i, 1)}
+									disabled={i === doc.items.length - 1}
+								>
+									↓
+								</Button>
+								<Button
+									size="sm"
+									variant="ghost"
+									icon="trash"
+									aria-label="Remove item {i + 1}"
+									onclick={() => removeItem(i)}
+								></Button>
+							</div>
+						</div>
+						<div class="item-grid">
+							{#if doc.gst}
+								<label class="field">
+									<span class="label">HSN/SAC</span>
+									<input
+										class="input mono"
+										bind:value={it.hsn}
+										inputmode="numeric"
+										autocomplete="off"
+									/>
+								</label>
+							{/if}
+							<label class="field">
+								<span class="label">Qty</span>
+								<input
+									id="inv-item-{i}-qty"
+									class="input mono"
+									type="number"
+									min="0"
+									step="any"
+									bind:value={it.qty}
+								/>
+							</label>
+							<label class="field">
+								<span class="label">Unit</span>
+								<input class="input" bind:value={it.unit} placeholder="pcs" autocomplete="off" />
+							</label>
+							<label class="field">
+								<span class="label">Rate ({cur.code})</span>
+								<input
+									id="inv-item-{i}-rate"
+									class="input mono"
+									type="number"
+									min="0"
+									step="any"
+									bind:value={it.rate}
+								/>
+							</label>
+							<label class="field">
+								<span class="label">Disc. %</span>
+								<input
+									class="input mono"
+									type="number"
+									min="0"
+									max="100"
+									step="any"
+									bind:value={it.discount}
+								/>
+							</label>
+							<label class="field">
+								<span class="label">{doc.gst ? 'GST' : doc.taxLabel || 'Tax'} %</span>
+								<input
+									id="inv-item-{i}-tax"
+									class="input mono"
+									type="number"
+									min="0"
+									max="100"
+									step="any"
+									list="gst-rates"
+									bind:value={it.tax}
+								/>
+							</label>
+							<p class="line-total">
+								<span class="label">Amount</span>
+								<span class="mono">{fmt(totals.lines[i]?.total ?? 0)}</span>
+							</p>
+						</div>
+						{#if doc.gst && gstRateNote(Number(it.tax) || 0, doc.date)}
+							<p class="rate-warn" role="status">
+								<Icon name="info" size={14} />
+								{gstRateNote(Number(it.tax) || 0, doc.date)}
+							</p>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+			<Button icon="plus" onclick={addItem}>Add item</Button>
+
+			<div class="grid3">
+				<label class="field">
+					<span class="label">Other charges label</span>
+					<input class="input" bind:value={doc.chargesLabel} />
+				</label>
+				<label class="field">
+					<span class="label">Other charges ({cur.code})</span>
+					<input class="input mono" type="number" step="any" bind:value={doc.charges} />
+				</label>
+				<label class="check">
+					<input type="checkbox" bind:checked={doc.roundOff} /> Round off the total
+				</label>
+			</div>
+			{#if doc.kind !== 'quotation'}
+				<div class="grid3">
+					<label class="field">
+						<span class="label">
+							{doc.kind === 'receipt' ? 'Amount received (blank = full)' : 'Already paid'} ({cur.code})
+						</span>
+						<input
+							class="input mono"
+							type="number"
+							min="0"
+							step="any"
+							bind:value={doc.amountPaid}
+						/>
+					</label>
+					{#if doc.kind === 'receipt'}
+						<label class="field">
+							<span class="label">Paid by</span>
+							<input
+								class="input"
+								bind:value={doc.paymentMethod}
+								placeholder="UPI, cash, bank transfer…"
+							/>
+						</label>
+						<label class="field">
+							<span class="label">Reference</span>
+							<input
+								class="input mono"
+								bind:value={doc.paymentRef}
+								placeholder="UTR / cheque no."
+							/>
+						</label>
+					{/if}
+				</div>
+			{/if}
+
+			<dl class="totals" aria-live="polite">
+				<div>
+					<dt>Subtotal</dt>
+					<dd>{fmt(totals.subtotal)}</dd>
+				</div>
+				{#if totals.discount}<div>
+						<dt>Discount</dt>
+						<dd>-{fmt(totals.discount)}</dd>
+					</div>{/if}
+				{#each totals.taxes as t (t.label)}<div>
+						<dt>{t.label}</dt>
+						<dd>{fmt(t.amount)}</dd>
+					</div>{/each}
+				{#if totals.charges}<div>
+						<dt>{doc.chargesLabel || 'Other charges'}</dt>
+						<dd>{fmt(totals.charges)}</dd>
+					</div>{/if}
+				{#if totals.roundOff}<div>
+						<dt>Round off</dt>
+						<dd>{fmt(totals.roundOff)}</dd>
+					</div>{/if}
+				<div class="grand">
+					<dt>Total</dt>
+					<dd id="inv-total">{fmt(totals.total)}</dd>
+				</div>
+				{#if totals.paid && doc.kind !== 'receipt'}
+					<div>
+						<dt>Balance due</dt>
+						<dd>{fmt(totals.balance)}</dd>
+					</div>
+				{/if}
+			</dl>
+			<p class="words" id="inv-words">{words}</p>
+		</section>
+
+		<section class="card pane" aria-labelledby="inv-pay-h">
+			<h2 id="inv-pay-h" class="h">Payment details</h2>
+			<div class="grid3">
+				<label class="field">
+					<span class="label">Account name</span>
+					<input class="input" bind:value={doc.bank.name} autocomplete="off" />
+				</label>
+				<label class="field">
+					<span class="label">Account number</span>
+					<input
+						class="input mono"
+						bind:value={doc.bank.account}
+						inputmode="numeric"
+						autocomplete="off"
+					/>
+				</label>
+				<label class="field">
+					<span class="label">IFSC</span>
+					<input class="input mono" bind:value={doc.bank.ifsc} autocomplete="off" />
+				</label>
+				<label class="field">
+					<span class="label">Bank</span>
+					<input class="input" bind:value={doc.bank.bank} autocomplete="off" />
+				</label>
+				<label class="field">
+					<span class="label">Branch</span>
+					<input class="input" bind:value={doc.bank.branch} autocomplete="off" />
+				</label>
+				<label class="field">
+					<span class="label">SWIFT (international)</span>
+					<input class="input mono" bind:value={doc.bank.swift} autocomplete="off" />
+				</label>
+			</div>
+			{#if cur.code === 'INR'}
+				<div class="grid2">
+					<label class="field">
+						<span class="label">UPI ID</span>
+						<input
+							id="inv-upi"
+							class="input mono"
+							bind:value={doc.upi}
+							placeholder="yourname@okbank"
+							aria-invalid={!upiOk}
+							aria-describedby="upi-msg"
+							autocomplete="off"
+						/>
+						<span id="upi-msg" class="msg">{upiOk ? '' : 'A UPI ID looks like name@bank.'}</span>
+					</label>
+					<label class="check">
+						<input type="checkbox" bind:checked={doc.showUpiQr} /> Print a “scan to pay” UPI QR code
+					</label>
+				</div>
+			{/if}
+		</section>
+
+		<section class="card pane" aria-labelledby="inv-notes-h">
+			<h2 id="inv-notes-h" class="h">Notes, terms & signature</h2>
+			<label class="field">
+				<span class="label">Notes</span>
+				<textarea
+					class="input"
+					rows="2"
+					bind:value={doc.notes}
+					placeholder="Thank you for your business!"></textarea>
+			</label>
+			<label class="field">
+				<span class="label">Terms & conditions</span>
+				<textarea
+					class="input"
+					rows="3"
+					bind:value={doc.terms}
+					placeholder="Payment due within 15 days."></textarea>
+			</label>
+			<div class="row">
+				<Button icon="pen-line" onclick={() => (signing = true)}>
+					{doc.signature ? 'Change signature' : 'Add signature'}
+				</Button>
+				{#if doc.signature}
+					<img class="sig" src={doc.signature} alt="Signature preview" />
+					<Button size="sm" variant="ghost" icon="x" onclick={() => (doc.signature = '')}>
+						Remove
+					</Button>
+				{/if}
+				<label class="field grow">
+					<span class="label">Signatory name</span>
+					<input class="input" bind:value={doc.signatory} placeholder="Authorised signatory" />
+				</label>
+			</div>
+		</section>
+	</div>
+
+	<aside class="side">
+		<section class="card pane sticky" aria-label="Preview and download">
+			<div class="row between">
+				<h2 class="h">{docTitle(doc)}</h2>
+				<span class="muted small" aria-live="polite">
+					{rendering ? 'Updating…' : pages > 1 ? `Page 1 of ${pages}` : ''}
+				</span>
+			</div>
+			<div class="paper" role="img" aria-label="Preview of page 1 of the PDF">
+				<canvas bind:this={preview} aria-hidden="true"></canvas>
+			</div>
+			{#if previewError}<p class="err" role="alert">
+					<Icon name="triangle-exclamation-point" size={16} />
+					{previewError}
+				</p>{/if}
+			<Button variant="primary" size="lg" full icon="download" onclick={downloadPdf}>
+				Download PDF
+			</Button>
+			<div class="row">
+				<Button size="sm" variant="ghost" icon="file-down" onclick={exportJson}>Export JSON</Button>
+				<label class="file-btn small-btn">
+					<Icon name="upload" size={16} />
+					<span>Import JSON</span>
+					<input
+						class="visually-hidden"
+						type="file"
+						accept="application/json,.json"
+						onchange={(e) => importJson(e.currentTarget.files?.[0])}
+					/>
+				</label>
+			</div>
+			<p class="muted small">
+				<Icon name="shield-check" size={14} />
+				{dirty ? 'Saving…' : 'Saved in this browser only.'} Your business details are remembered for the
+				next document.
+			</p>
+			{#if drafts.length}
+				<details class="drafts">
+					<summary>Saved documents ({drafts.length})</summary>
+					<ul>
+						{#each drafts as d (d.id)}
+							<li class:current={d.id === draftId}>
+								<button type="button" class="open" onclick={() => open(d)}>
+									<strong>{d.doc.number || 'Untitled'}</strong>
+									<span class="muted">{d.doc.buyer.name || 'No customer'} · {ago(d.updated)}</span>
+								</button>
+								<Button
+									size="sm"
+									variant="ghost"
+									icon="trash"
+									aria-label="Delete {d.doc.number}"
+									onclick={() => remove(d)}
+								></Button>
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
+			<p class="muted small">
+				{formatBytes(new Blob([JSON.stringify(doc)]).size)} of data · nothing is uploaded
+			</p>
+		</section>
+	</aside>
+</div>
+
+{#if signing}
+	<SignaturePad onsave={onSignature} onclose={() => (signing = false)} />
+{/if}
+
+<style>
+	.studio {
+		display: grid;
+		gap: var(--s-4);
+		align-items: start;
+	}
+	@media (min-width: 1100px) {
+		.studio {
+			grid-template-columns: minmax(0, 1fr) 420px;
+		}
+		.sticky {
+			position: sticky;
+			top: calc(var(--header-h) + 16px);
+		}
+	}
+	.form,
+	.side {
+		display: grid;
+		gap: var(--s-4);
+		min-width: 0;
+	}
+	.pane {
+		padding: var(--s-4);
+		display: grid;
+		gap: var(--s-3);
+		min-width: 0;
+	}
+	.h {
+		font-size: var(--fs-16);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.between {
+		justify-content: space-between;
+	}
+	.grid2,
+	.grid3 {
+		display: grid;
+		gap: var(--s-3);
+		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+		align-items: end;
+	}
+	.grid3 {
+		grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	}
+	.field {
+		display: grid;
+		gap: 4px;
+		min-width: 0;
+	}
+	.grow {
+		flex: 1;
+		min-width: min(100%, 200px);
+	}
+	.narrow {
+		max-width: 220px;
+	}
+	.label {
+		font-size: var(--fs-12);
+		font-weight: 600;
+		color: var(--muted);
+	}
+	.msg {
+		min-height: 16px;
+		font-size: var(--fs-12);
+		color: var(--danger);
+	}
+	.small {
+		font-size: var(--fs-12);
+	}
+	textarea.input {
+		font-family: var(--font-ui);
+		font-size: var(--fs-14);
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		font-size: var(--fs-14);
+	}
+	.check input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--primary);
+	}
+	.color {
+		width: 100%;
+		height: 44px;
+		padding: 3px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-input);
+		background: var(--surface);
+	}
+	.file-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 40px;
+		padding: 0 12px;
+		border-radius: var(--r-btn);
+		border: 1px solid var(--line);
+		background: var(--tile);
+		font-size: var(--fs-14);
+		font-weight: 550;
+		cursor: pointer;
+	}
+	.file-btn:focus-within {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.small-btn {
+		min-height: 36px;
+	}
+	.logo,
+	.sig {
+		max-height: 48px;
+		max-width: 160px;
+		background: #fff;
+		border-radius: 8px;
+		padding: 4px;
+		border: 1px solid var(--line);
+	}
+	details summary {
+		cursor: pointer;
+		font-weight: 600;
+		font-size: var(--fs-14);
+		min-height: 32px;
+	}
+	.items {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: var(--s-3);
+	}
+	.item {
+		display: grid;
+		gap: 8px;
+		padding: var(--s-3);
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--bg);
+	}
+	.item-head {
+		display: flex;
+		align-items: end;
+		gap: 8px;
+	}
+	.n {
+		align-self: center;
+		color: var(--muted);
+		width: 1.5rem;
+	}
+	.move {
+		display: flex;
+		gap: 2px;
+	}
+	.item-grid {
+		display: grid;
+		gap: 8px;
+		grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+		align-items: end;
+	}
+	.line-total {
+		display: grid;
+		gap: 4px;
+		text-align: right;
+		font-weight: 600;
+		min-height: 44px;
+		align-content: end;
+	}
+	.rate-warn {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: var(--fs-12);
+		color: var(--warning);
+	}
+	.totals {
+		margin: 0;
+		display: grid;
+		gap: 2px;
+		justify-self: end;
+		min-width: min(100%, 320px);
+		font-size: var(--fs-14);
+	}
+	.totals div {
+		display: flex;
+		justify-content: space-between;
+		gap: 24px;
+		padding: 2px 0;
+	}
+	.totals dt {
+		color: var(--muted);
+	}
+	.totals dd {
+		margin: 0;
+		font-family: var(--font-mono);
+	}
+	.totals .grand {
+		border-top: 1px solid var(--line-strong);
+		padding-top: 6px;
+		font-weight: 700;
+		font-size: var(--fs-16);
+	}
+	.totals .grand dt {
+		color: var(--text);
+	}
+	.words {
+		font-size: var(--fs-14);
+		font-style: italic;
+		text-align: right;
+	}
+	.paper {
+		background: #fff;
+		border-radius: 8px;
+		box-shadow: var(--shadow-2);
+		overflow: hidden;
+		aspect-ratio: 210 / 297;
+	}
+	.paper canvas {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	.err {
+		display: flex;
+		gap: 6px;
+		align-items: flex-start;
+		color: var(--danger);
+		font-size: var(--fs-14);
+	}
+	.drafts ul {
+		list-style: none;
+		margin: 8px 0 0;
+		padding: 0;
+		display: grid;
+		gap: 4px;
+		max-height: 260px;
+		overflow: auto;
+	}
+	.drafts li {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+	}
+	.drafts li.current {
+		border-color: var(--accent);
+	}
+	.open {
+		flex: 1;
+		display: grid;
+		text-align: left;
+		gap: 2px;
+		padding: 6px 10px;
+		border: 0;
+		background: none;
+		color: var(--text);
+		cursor: pointer;
+		font-size: var(--fs-14);
+		min-width: 0;
+	}
+	.open .muted {
+		font-size: var(--fs-12);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+</style>

@@ -133,6 +133,7 @@ import AppWindow from '@lucide/svelte/icons/app-window';
 import FolderLock from '@lucide/svelte/icons/folder-lock';
 import PackageOpen from '@lucide/svelte/icons/package-open';
 import Contrast from '@lucide/svelte/icons/contrast';
+import ReceiptText from '@lucide/svelte/icons/receipt-text';
 
 type IconComponent = Component<{
 	size?: number | string;
@@ -274,5 +275,6 @@ export const icons: Record<string, IconComponent> = {
 	'app-window': AppWindow,
 	'folder-lock': FolderLock,
 	'package-open': PackageOpen,
-	contrast: Contrast
+	contrast: Contrast,
+	'receipt-text': ReceiptText
 };
