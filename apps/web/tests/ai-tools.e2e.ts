@@ -112,6 +112,19 @@ test.describe("Chrome's built-in AI", () => {
 		]);
 		expect(download.suggestedFilename()).toBe('translation.en.txt');
 		expect((await downloaded(download)).toString()).toBe('en: नमस्ते दुनिया');
+		// The translation keeps its language when "To" changes afterwards, and Swap carries it across.
+		await page.getByRole('combobox', { name: /^To\b/ }).selectOption('fr');
+		await expect(page.getByTestId('translation')).toHaveAttribute('lang', 'en');
+		const [later] = await Promise.all([
+			page.waitForEvent('download'),
+			page.getByRole('button', { name: 'Download', exact: true }).click()
+		]);
+		expect(later.suggestedFilename()).toBe('translation.en.txt');
+		await page.getByRole('button', { name: 'Swap languages' }).click();
+		await expect(page.getByLabel('Text to translate')).toHaveValue('en: नमस्ते दुनिया');
+		await expect(page.getByRole('combobox', { name: /^From\b/ })).toHaveValue('en');
+		await expect(page.getByRole('combobox', { name: /^To\b/ })).toHaveValue('hi');
+		await expect(page.getByTestId('translation')).toHaveValue('');
 
 		await page.goto('tools/summarize-text');
 		await page.getByLabel('Text to summarize').fill('One two three four five.');
@@ -179,6 +192,16 @@ test.describe('On-device AI models', () => {
 		expect(seconds).toBeGreaterThan(1);
 		expect(seconds).toBeLessThan(6);
 		expect(peak).toBeGreaterThan(3000);
+
+		// The result keeps naming the voice that spoke it when the choice changes (here by Hindi text).
+		await page.getByLabel('Text to read aloud').fill('नमस्ते');
+		await expect(page.getByRole('combobox', { name: /^Voice/ })).toHaveValue('hf_alpha');
+		await expect(page.getByText(/Michael · 0:0\d · WAV/)).toBeVisible();
+		const [again] = await Promise.all([
+			page.waitForEvent('download'),
+			page.getByRole('button', { name: 'Download WAV' }).click()
+		]);
+		expect(again.suggestedFilename()).toBe('speech.michael.wav');
 
 		if (packsOrigin) {
 			// The voice model came from the declared model host: listed as such, not as another site.

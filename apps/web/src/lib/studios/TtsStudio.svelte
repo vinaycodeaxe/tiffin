@@ -9,6 +9,7 @@
 		MODEL_PATH,
 		SAMPLE_RATE,
 		TOKENIZER_PATH,
+		type Voice,
 		voicePath,
 		VOICES
 	} from '@tiffin/tools/lib/tts';
@@ -46,6 +47,8 @@
 	let audioUrl = $state<string | null>(null);
 	let audio = $state.raw<Blob | null>(null);
 	let seconds = $state(0);
+	/** The voice that spoke the result and the file name it saves under, as they were when it was made. */
+	let spoken = $state.raw<{ voice: Voice; name: string } | null>(null);
 	/** Bytes the chosen voice still has to download (null until checked). */
 	let need = $state<number | null>(null);
 	/** The voice chosen before Hindi text switched to a Hindi one, while that switch stands. */
@@ -137,11 +140,12 @@
 		}
 	}
 
-	function setResult(blob: Blob | null, length = 0) {
+	function setResult(blob: Blob | null, length = 0, by: typeof spoken = null) {
 		if (audioUrl) URL.revokeObjectURL(audioUrl);
 		audio = blob;
 		audioUrl = blob ? URL.createObjectURL(blob) : null;
 		seconds = length / SAMPLE_RATE;
+		spoken = by;
 	}
 
 	/** Queue a spoken sentence right after the previous one (gapless while generation keeps ahead). */
@@ -166,6 +170,10 @@
 		fraction = 0;
 		message = need ? 'Downloading the voice model (once)…' : 'Loading the voice model…';
 		setResult(null);
+		const by = {
+			voice: chosen,
+			name: `${(fileName ?? 'speech').replace(/\.[^.]+$/, '')}.${chosen.name.toLowerCase()}.wav`
+		};
 		controller = new AbortController();
 		if (stream) {
 			// Created inside the click so browsers allow it to play.
@@ -193,7 +201,8 @@
 			const all = joinAudio(chunks.filter(Boolean));
 			setResult(
 				new Blob([encodeWav(all) as Uint8Array<ArrayBuffer>], { type: 'audio/wav' }),
-				all.length
+				all.length,
+				by
 			);
 			message = '';
 		} catch (e) {
@@ -217,9 +226,8 @@
 	}
 
 	function save() {
-		if (!audio) return;
-		const base = (fileName ?? 'speech').replace(/\.[^.]+$/, '');
-		download({ name: `${base}.${chosen.name.toLowerCase()}.wav`, type: 'audio/wav', blob: audio });
+		if (!audio || !spoken) return;
+		download({ name: spoken.name, type: 'audio/wav', blob: audio });
 	}
 
 	/** Instant listen with a voice built into the device (never an online voice). */
@@ -341,11 +349,11 @@
 						{error}
 					</p>{/if}
 			</div>
-			{#if audioUrl}
+			{#if audioUrl && spoken}
 				<figure class="result">
 					<audio controls src={audioUrl} data-testid="speech-audio"></audio>
 					<figcaption class="muted small">
-						{chosen.name} · {minutes(seconds)} · WAV {formatBytes(audio?.size ?? 0)}
+						{spoken.voice.name} · {minutes(seconds)} · WAV {formatBytes(audio?.size ?? 0)}
 					</figcaption>
 				</figure>
 				<div class="actions">

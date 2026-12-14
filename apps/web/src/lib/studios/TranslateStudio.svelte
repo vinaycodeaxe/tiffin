@@ -31,6 +31,8 @@
 	let target = $state('en');
 	let input = $state('');
 	let output = $state('');
+	/** The language `output` is in: the target when it was translated (the target may change since). */
+	let outputLang = $state('en');
 	let fileName = $state<string | null>(null);
 	let detected = $state<string | null>(null);
 	let pair = $state<Availability | 'checking' | null>(null);
@@ -96,6 +98,8 @@
 	async function run() {
 		const api = ai?.translator;
 		if (!api || !input.trim()) return;
+		const text = input;
+		const tgt = target;
 		error = null;
 		output = '';
 		busy = true;
@@ -106,27 +110,29 @@
 			if (src === 'auto') {
 				if (!ai?.detector)
 					throw new Error('Pick the language of the text — Chrome can’t detect it here.');
-				const found = await detectLanguage(ai.detector, input, signal);
+				const found = await detectLanguage(ai.detector, text, signal);
 				if (!found) throw new Error('Couldn’t tell which language this is — please pick it.');
 				src = detected = found.detectedLanguage;
 			}
-			if (src === target) throw new Error(`The text is already in ${languageLabel(target)}.`);
-			const key = `${src}>${target}`;
+			if (src === tgt) throw new Error(`The text is already in ${languageLabel(tgt)}.`);
+			const key = `${src}>${tgt}`;
 			let translator = translators[key];
 			if (!translator) {
 				translator = await api.create({
 					sourceLanguage: src,
-					targetLanguage: target,
+					targetLanguage: tgt,
 					signal,
 					monitor: (m) => m.addEventListener('downloadprogress', (e) => (downloading = e.loaded))
 				});
 				translators[key] = translator;
 				downloading = null;
 			}
-			output = await translateDocument(translator, input, {
+			const translated = await translateDocument(translator, text, {
 				signal,
 				onProgress: (p) => (progress = p)
 			});
+			outputLang = tgt;
+			output = translated;
 		} catch (e) {
 			if ((e as Error).name !== 'AbortError') error = explainAiError(e);
 		} finally {
@@ -140,17 +146,17 @@
 	function swap() {
 		if (!sourceLang) return;
 		const old = sourceLang;
-		source = target;
-		target = old;
 		if (output) {
+			source = outputLang;
 			input = output;
 			output = '';
-		}
+		} else source = target;
+		target = old;
 	}
 
 	function save() {
 		download({
-			name: translatedName(fileName ?? 'translation.txt', target),
+			name: translatedName(fileName ?? 'translation.txt', outputLang),
 			type: 'text/plain',
 			blob: new Blob([output], { type: 'text/plain;charset=utf-8' })
 		});
@@ -270,7 +276,7 @@
 					rows="10"
 					readonly
 					value={output}
-					lang={target}
+					lang={output ? outputLang : undefined}
 					placeholder="The translation appears here."
 					data-testid="translation"></textarea>
 			</label>
