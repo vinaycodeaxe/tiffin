@@ -400,6 +400,21 @@
 	.foot nav a {
 		color: var(--muted);
 	}
+	/* Fingers get 44 px targets in the header and footer. */
+	@media (pointer: coarse) {
+		.brand {
+			min-height: 44px;
+		}
+		.icon-btn {
+			width: 44px;
+			height: 44px;
+		}
+		.foot nav a {
+			display: flex;
+			align-items: center;
+			min-height: 44px;
+		}
+	}
 	.foot nav a:hover {
 		color: var(--text);
 	}

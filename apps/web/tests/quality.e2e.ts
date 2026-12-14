@@ -309,3 +309,39 @@ test('the open command palette has no detectable accessibility violations', asyn
 	await expect(page.getByRole('status').filter({ hasText: 'No matches' })).toBeVisible();
 	expect(await scan()).toEqual([]);
 });
+
+test('drop-downs are as tall as the other fields, in Safari too', async ({ page }) => {
+	await page.goto('tools/compress-image');
+	// Safari draws a native drop-down at its own small size, whatever its CSS height.
+	const box = await page.locator('select.input').first().boundingBox();
+	expect(box?.height).toBeGreaterThanOrEqual(44);
+});
+
+test.describe('on a touch screen', () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+	test('the header, breadcrumbs, options and FAQ are 44 px targets', async ({ page }) => {
+		const small: string[] = [];
+		for (const path of ['tools/compress-image', 'tools/encrypt-files']) {
+			await page.goto(path);
+			const more = page.getByRole('button', { name: /^More options/ });
+			if (await more.isVisible()) await more.click();
+			small.push(
+				...(await page.evaluate(() =>
+					[
+						...document.querySelectorAll(
+							'header a, header button, .crumbs a, .options button, .options select, .options input:not([type=checkbox], [type=radio]), .faq summary'
+						)
+					]
+						.map((el) => ({ el, r: el.getBoundingClientRect() }))
+						.filter(({ r }) => r.width > 1 && r.height > 1 && Math.min(r.width, r.height) < 43.5)
+						.map(
+							({ el, r }) =>
+								`${location.pathname} ${el.tagName.toLowerCase()}.${el.className} “${el.textContent?.trim().slice(0, 30)}” ${Math.round(r.width)}×${Math.round(r.height)}`
+						)
+				))
+			);
+		}
+		expect(small).toEqual([]);
+	});
+});

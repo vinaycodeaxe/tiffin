@@ -655,4 +655,10 @@
 		font-family: var(--font-mono);
 		font-size: var(--fs-14);
 	}
+	@media (pointer: coarse) {
+		.style summary {
+			min-height: 44px;
+			padding-block: 10px;
+		}
+	}
 </style>

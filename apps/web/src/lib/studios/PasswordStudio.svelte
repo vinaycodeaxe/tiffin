@@ -432,4 +432,9 @@
 		color: var(--muted);
 		font-size: var(--fs-14);
 	}
+	@media (pointer: coarse) {
+		input[type='range'] {
+			min-height: 44px;
+		}
+	}
 </style>

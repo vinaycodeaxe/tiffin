@@ -328,4 +328,15 @@
 	.small {
 		font-size: var(--fs-12);
 	}
+	@media (pointer: coarse) {
+		/* Eight to a row on a phone: a byte per line. */
+		.bit {
+			width: 40px;
+			height: 44px;
+		}
+		.custom input,
+		.check {
+			min-height: 44px;
+		}
+	}
 </style>

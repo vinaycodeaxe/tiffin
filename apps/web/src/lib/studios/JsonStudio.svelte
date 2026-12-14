@@ -614,4 +614,18 @@
 		font-size: var(--fs-12);
 		white-space: pre;
 	}
+	/* Fingers get rows and toggles 44 px tall. */
+	@media (pointer: coarse) {
+		.line {
+			min-height: 44px;
+		}
+		.tog,
+		.tog-space {
+			width: 32px;
+		}
+		.tog,
+		.key {
+			min-height: 44px;
+		}
+	}
 </style>

@@ -358,4 +358,16 @@
 		padding-left: var(--s-3);
 		border-left: 2px solid var(--line);
 	}
+	/* Fingers get 44 px targets. */
+	@media (pointer: coarse) {
+		.segmented button,
+		.more,
+		.color input {
+			min-height: 44px;
+		}
+		.reveal {
+			width: 44px;
+			height: 44px;
+		}
+	}
 </style>

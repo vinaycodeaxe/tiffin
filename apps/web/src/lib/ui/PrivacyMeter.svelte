@@ -26,7 +26,12 @@
 </a>
 
 <style>
+	/* The pill is drawn by ::before, so fingers can get a taller target than the pill. */
 	.meter {
+		--bg: var(--local-soft);
+		--bd: color-mix(in srgb, var(--local) 30%, transparent);
+		position: relative;
+		isolation: isolate;
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
@@ -34,16 +39,31 @@
 		padding: 0 10px;
 		border-radius: 999px;
 		color: var(--local);
-		background: var(--local-soft);
-		border: 1px solid color-mix(in srgb, var(--local) 30%, transparent);
 		font-size: var(--fs-12);
 		font-weight: 600;
 		text-decoration: none;
 		white-space: nowrap;
 	}
+	.meter::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: 999px;
+		background: var(--bg);
+		border: 1px solid var(--bd);
+	}
 	.meter:hover {
 		text-decoration: none;
-		border-color: var(--local);
+		--bd: var(--local);
+	}
+	@media (pointer: coarse) {
+		.meter {
+			height: 44px;
+		}
+		.meter::before {
+			inset: 6px 0;
+		}
 	}
 	.dot {
 		width: 6px;
@@ -59,7 +79,7 @@
 	}
 	.alert {
 		color: var(--warning);
-		background: color-mix(in srgb, var(--warning) 10%, transparent);
+		--bg: color-mix(in srgb, var(--warning) 10%, transparent);
 	}
 	:global([data-calm='true']) .dot {
 		animation: none;

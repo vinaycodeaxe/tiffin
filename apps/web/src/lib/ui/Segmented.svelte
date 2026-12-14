@@ -82,6 +82,14 @@
 		padding: 0 10px;
 		font-size: var(--fs-12);
 	}
+	@media (pointer: coarse) {
+		button,
+		.sm button {
+			min-height: 44px;
+			min-width: 44px;
+			justify-content: center;
+		}
+	}
 	button:hover {
 		color: var(--text);
 	}

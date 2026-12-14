@@ -377,4 +377,9 @@
 	.small {
 		font-size: var(--fs-12);
 	}
+	@media (pointer: coarse) {
+		.secrets summary {
+			min-height: 44px;
+		}
+	}
 </style>

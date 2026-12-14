@@ -143,4 +143,11 @@
 		gap: var(--s-3);
 		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
 	}
+	@media (pointer: coarse) {
+		.jump a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
+	}
 </style>

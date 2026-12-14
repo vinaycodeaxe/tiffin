@@ -111,6 +111,16 @@
 		padding: 0 12px;
 		font-size: var(--fs-14);
 	}
+	/* Fingers get full-size targets (44 px), whatever the button's size. */
+	@media (pointer: coarse) {
+		.sm {
+			--h: 44px;
+		}
+		/* Icon-only buttons too: as wide as they are tall. */
+		.btn {
+			min-width: var(--h);
+		}
+	}
 	.lg {
 		--h: 52px;
 		padding: 0 22px;

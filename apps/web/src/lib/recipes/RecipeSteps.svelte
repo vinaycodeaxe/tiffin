@@ -97,4 +97,12 @@
 	.missing {
 		color: var(--danger);
 	}
+	/* The step names are links: a 44 px tall target for fingers, without moving anything. */
+	@media (pointer: coarse) {
+		.chain a {
+			display: inline-block;
+			padding-block: 10px;
+			margin-block: -10px;
+		}
+	}
 </style>

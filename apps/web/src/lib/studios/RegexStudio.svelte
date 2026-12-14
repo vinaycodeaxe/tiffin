@@ -512,4 +512,10 @@
 		flex-wrap: wrap;
 		margin-top: auto;
 	}
+	@media (pointer: coarse) {
+		.flag,
+		.preset {
+			min-height: 44px;
+		}
+	}
 </style>

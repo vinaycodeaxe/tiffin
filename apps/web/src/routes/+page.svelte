@@ -383,4 +383,10 @@
 		flex-direction: column;
 		gap: var(--s-2);
 	}
+	@media (pointer: coarse) {
+		.see,
+		.more a {
+			min-height: 44px;
+		}
+	}
 </style>

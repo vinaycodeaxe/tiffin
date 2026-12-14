@@ -1032,6 +1032,10 @@
 		color: var(--muted);
 		width: 1.5rem;
 	}
+	/* The description gives way to the move buttons, which are 44 px wide for fingers. */
+	.item-head .grow {
+		min-width: 0;
+	}
 	.move {
 		display: flex;
 		gap: 2px;
@@ -1148,5 +1152,11 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	@media (pointer: coarse) {
+		details summary {
+			min-height: 44px;
+			padding-block: 10px;
+		}
 	}
 </style>

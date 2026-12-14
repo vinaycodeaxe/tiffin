@@ -337,4 +337,15 @@
 		padding: 4px 10px 4px 0;
 		border-top: 1px solid var(--line);
 	}
+	@media (pointer: coarse) {
+		.presets button {
+			min-height: 44px;
+		}
+	}
+	@media (pointer: coarse) {
+		.help summary {
+			min-height: 44px;
+			padding-block: 10px;
+		}
+	}
 </style>

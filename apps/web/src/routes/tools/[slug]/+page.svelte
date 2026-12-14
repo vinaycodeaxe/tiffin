@@ -226,6 +226,11 @@
 		font-weight: 600;
 		min-height: 28px;
 	}
+	@media (pointer: coarse) {
+		summary {
+			padding-block: 10px;
+		}
+	}
 	details p {
 		margin-top: var(--s-2);
 	}
