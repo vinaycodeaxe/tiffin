@@ -58,11 +58,14 @@ export default defineConfig(({ command }) => ({
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
-				// Studios render only in the browser, from StudioHost's lazy imports. SvelteKit links the CSS of
-				// every dynamic import on each page that might load it, so studios carry their styles in their
-				// own chunks instead of adding them to every tool page's first load.
+				// Studios and tool assists render only in the browser, from StudioHost's and TransformWorkspace's
+				// lazy imports. SvelteKit links the CSS of every dynamic import on each page that might load it,
+				// so they carry their styles in their own chunks instead of adding them to every tool page's
+				// first load.
 				css: ({ filename }) =>
-					/[/\\]lib[/\\]studios[/\\](?!StudioHost\.svelte$)[^/\\]+\.svelte$/.test(filename)
+					/[/\\]lib[/\\](studios[/\\](?!StudioHost\.svelte$)[^/\\]+|tool-ui[/\\]\w+Assist)\.svelte$/.test(
+						filename
+					)
 						? 'injected'
 						: 'external'
 			},
