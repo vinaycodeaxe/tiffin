@@ -1,22 +1,27 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, relative, sep } from 'node:path';
+import { HOST_FILES, securityHeaders } from '../security.config.js';
+import { connectOrigins } from '../site.config.js';
 import { expect, makePdf, pdfFile, test } from './fixtures';
+import { baseURL, hostHeaders, server } from './hosting';
 
+// Paths are relative to baseURL, so the suite also runs under a base path.
 const PAGES = [
-	'/',
-	'/tools',
-	'/recipes',
-	'/recipes/email-ready-pdf',
-	'/recipes/new',
-	'/privacy',
-	'/settings',
-	'/about'
+	'',
+	'tools',
+	'recipes',
+	'recipes/email-ready-pdf',
+	'recipes/new',
+	'privacy',
+	'settings',
+	'about'
 ];
-const TOOLS = readdirSync('build/tools').map((f) => `/tools/${f.replace(/\.html$/, '')}`);
+const TOOLS = readdirSync('build/tools').map((f) => `tools/${f.replace(/\.html$/, '')}`);
 
 test.describe('pages', () => {
 	for (const path of PAGES) {
-		test(`${path} renders`, async ({ page }) => {
-			await page.goto(path);
+		test(`/${path} renders`, async ({ page }) => {
+			await page.goto(path || './');
 			await expect(page.locator('h1')).toBeVisible();
 			await expect(page).toHaveTitle(/Tiffin/);
 		});
@@ -30,32 +35,133 @@ test.describe('pages', () => {
 			await expect(page.locator('h1')).toBeVisible();
 			await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 			await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
+			// Let lazy chunks finish: leaving mid-download makes WebKit report the aborted import.
+			await page.waitForLoadState('networkidle');
 		}
 	});
 
 	test('unknown pages show a friendly 404', async ({ page, guard }) => {
 		guard.allow(/status of 404/);
-		const res = await page.goto('/no-such-page');
+		const res = await page.goto('no-such-page');
 		expect(res?.status()).toBe(404);
 		await expect(page.getByRole('heading', { name: "This page isn't on the menu" })).toBeVisible();
 	});
 });
 
-test('pages are served with the privacy-enforcing security headers', async ({ request }) => {
-	const res = await request.get('/tools/merge-pdf');
-	const h = res.headers();
-	expect(h['content-security-policy']).toContain("connect-src 'self'");
-	expect(h['content-security-policy']).toContain("default-src 'none'");
-	expect(h['cross-origin-opener-policy']).toBe('same-origin');
-	expect(h['cross-origin-embedder-policy']).toBe('require-corp');
+test('pages carry the privacy-enforcing security policy', async ({ request }) => {
+	const res = await request.get('tools/merge-pdf');
 	const html = await res.text();
+	expect(html).toMatch(
+		/<meta http-equiv="content-security-policy" content="[^"]*connect-src 'self'/i
+	);
 	expect(html).toMatch(
 		/<meta http-equiv="content-security-policy" content="[^"]*require-trusted-types-for 'script'/i
 	);
+	// Hosts without custom headers rely on the <meta> policy and the service worker (quality.e2e.ts).
+	if (!hostHeaders) return;
+	const h = res.headers();
+	const expected = securityHeaders(connectOrigins);
+	expect(h['content-security-policy']).toBe(expected['Content-Security-Policy']);
+	expect(h['cross-origin-opener-policy']).toBe('same-origin');
+	expect(h['cross-origin-embedder-policy']).toBe('require-corp');
+	expect(h['x-frame-options']).toBe('DENY');
+	expect(h['permissions-policy']).toBe(expected['Permissions-Policy']);
+});
+
+test('is cross-origin isolated from the first visit', async ({ page }) => {
+	test.skip(!hostHeaders, 'this host sends no COOP/COEP headers');
+	await page.goto('./');
+	// SharedArrayBuffer for multi-threaded WebAssembly (AI, OCR, AVIF), before any service worker runs.
+	expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+});
+
+test.describe('Azure Static Web Apps rules', () => {
+	test.skip(server !== 'swa', 'only for the Static Web Apps configuration');
+
+	interface SwaConfig {
+		mimeTypes: Record<string, string>;
+	}
+	const config = (): SwaConfig =>
+		JSON.parse(readFileSync('build/staticwebapp.config.json', 'utf8')) as SwaConfig;
+	const mediaType = (t: string | undefined) => t?.split(';')[0]!.trim().toLowerCase();
+
+	test('every file type in the build is served with its content type', async ({ request }) => {
+		test.setTimeout(240_000);
+		const { mimeTypes } = config();
+		const hostFiles = new Set<string>(HOST_FILES);
+		// The smallest file of each type, except pages with their own URL rules.
+		const pick = new Map<string, { path: string; size: number }>();
+		const walk = (dir: string) => {
+			for (const e of readdirSync(dir, { withFileTypes: true })) {
+				const p = join(dir, e.name);
+				if (e.isDirectory()) walk(p);
+				else {
+					const path = '/' + relative('build', p).split(sep).join('/');
+					const ext = extname(path).toLowerCase();
+					const size = statSync(p).size;
+					if (hostFiles.has(path) || path === '/index.html' || path === '/404.html') continue;
+					if (!pick.has(ext) || size < pick.get(ext)!.size) pick.set(ext, { path, size });
+				}
+			}
+		};
+		walk('build');
+		expect([...pick.keys()].sort()).toEqual(Object.keys(mimeTypes).sort());
+		for (const [ext, { path }] of pick) {
+			const res = await request.get(path.slice(1));
+			expect(res.status(), path).toBe(200);
+			expect(mediaType(res.headers()['content-type']), path).toBe(mediaType(mimeTypes[ext]));
+		}
+	});
+
+	test('caching, trailing slashes and the 404 page', async ({ request }) => {
+		const page = await request.get('tools/merge-pdf');
+		expect(page.status()).toBe(200);
+		expect(page.headers()['cache-control']).toBe('no-cache');
+		const script = (await page.text()).match(/\/_app\/immutable\/[^"']+\.js/)?.[0];
+		expect(script).toBeTruthy();
+		const js = await request.get(script!.slice(1));
+		expect(js.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+		for (const path of ['service-worker.js', 'manifest.webmanifest', 'tools'])
+			expect((await request.get(path)).headers()['cache-control'], path).toBe('no-cache');
+
+		for (const path of ['tools/', 'tools.html']) {
+			const res = await request.get(path, { maxRedirects: 0 });
+			expect(res.status(), path).toBe(301);
+			expect(new URL(res.headers()['location']!, baseURL).pathname, path).toBe('/tools');
+		}
+
+		// The app's 404 page, which renders "This page isn't on the menu" in the browser.
+		const missing = await request.get('_app/immutable/no-such-file.js');
+		expect(missing.status()).toBe(404);
+		expect(await missing.text()).toBe(readFileSync('build/404.html', 'utf8'));
+	});
+});
+
+test('the web app manifest stays inside the site', async ({ request }) => {
+	const res = await request.get('manifest.webmanifest');
+	expect(res.ok()).toBe(true);
+	const m = (await res.json()) as {
+		id: string;
+		start_url: string;
+		scope: string;
+		icons: { src: string }[];
+		shortcuts: { url: string }[];
+		file_handlers: { action: string }[];
+		share_target: { action: string };
+	};
+	const at = (u: string) => new URL(u, baseURL).href;
+	expect(at(m.scope)).toBe(baseURL);
+	expect(at(m.start_url)).toBe(`${baseURL}?source=pwa`);
+	for (const u of [m.id, m.share_target.action, ...m.file_handlers.map((f) => f.action)])
+		expect(at(u).startsWith(baseURL), u).toBe(true);
+	for (const u of [...m.icons.map((i) => i.src), ...m.shortcuts.map((s) => s.url)]) {
+		expect(at(u).startsWith(baseURL), u).toBe(true);
+		expect((await request.get(at(u))).ok(), u).toBe(true);
+	}
 });
 
 test('command palette finds and opens a tool', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('./');
 	await page.keyboard.press('ControlOrMeta+k');
 	const input = page.getByRole('combobox');
 	await expect(input).toBeFocused();
@@ -65,7 +171,7 @@ test('command palette finds and opens a tool', async ({ page }) => {
 });
 
 test('Magic Drop suggests tools and recipes for a dropped PDF', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('./');
 	await page
 		.locator('input[type=file]')
 		.first()
@@ -91,6 +197,6 @@ test('Magic Drop suggests tools and recipes for a dropped PDF', async ({ page })
 });
 
 test('privacy center shows nothing has been sent', async ({ page }) => {
-	await page.goto('/privacy');
+	await page.goto('privacy');
 	await expect(page.getByRole('heading', { name: 'Nothing has left this device' })).toBeVisible();
 });

@@ -9,7 +9,8 @@
 		wifiPayload,
 		type Ecc
 	} from '@tiffin/tools/lib/qr';
-	import { assetUrl } from '#lib/env.js';
+	import { assetUrl } from '#lib/paths.js';
+	import { publicUrl } from '#lib/site.js';
 	import { download } from '#lib/files.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -32,7 +33,7 @@
 	// ── Create ──────────────────────────────────────────────
 	type Kind = 'text' | 'wifi' | 'contact' | 'email';
 	let kind = $state<Kind>('text');
-	let text = $state('https://tiffin.tools');
+	let text = $state(publicUrl('/'));
 	let ssid = $state('');
 	let wifiPass = $state('');
 	let security = $state<'WPA' | 'WEP' | 'nopass'>('WPA');

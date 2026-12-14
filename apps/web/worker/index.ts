@@ -1,6 +1,9 @@
 // Cloudflare Worker in front of the static build: serves AI models from R2 (some exceed the
 // 25 MiB static-asset limit) with the same security headers as every other response.
-import { securityHeaders } from '../security.config.js';
+import { securityHeaders as headersFor } from '../security.config.js';
+
+// Model files aren't documents or workers, so the pack host (connect-src) doesn't matter here.
+const securityHeaders = headersFor();
 
 interface R2Object {
 	body: ReadableStream;

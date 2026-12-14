@@ -7,12 +7,13 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	statSync,
 	writeFileSync
 } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -73,16 +74,21 @@ const zxing = pkgDir('zxing-wasm', createRequire(join(pkgDir('barcode-detector')
 mkdirSync(join(vendor, 'zxing'), { recursive: true });
 cpSync(join(zxing, 'dist/reader/zxing_reader.wasm'), join(vendor, 'zxing/zxing_reader.wasm'));
 
-// Asset manifest with hashes, used by the service worker to verify "offline packs".
-const files = [];
-const walk = (dir) => {
+const walk = (dir, files = []) => {
 	for (const f of readdirSync(dir)) {
 		const p = join(dir, f);
-		if (statSync(p).isDirectory()) walk(p);
+		if (statSync(p).isDirectory()) walk(p, files);
 		else files.push(p);
 	}
+	return files;
 };
-walk(vendor);
+
+// Static hosts refuse or mis-type files without an extension (Azure Static Web Apps serves none), so
+// licence texts such as pdfjs/cmaps/LICENSE ship as LICENSE.txt.
+for (const p of walk(vendor)) if (!extname(p)) renameSync(p, `${p}.txt`);
+
+// Asset manifest with hashes, used by the service worker to verify "offline packs".
+const files = walk(vendor);
 const manifest = files.map((p) => ({
 	path:
 		'/vendor/' +

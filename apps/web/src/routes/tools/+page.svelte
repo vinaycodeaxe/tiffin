@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { link } from '#lib/paths.js';
 	import { CATEGORIES, registry } from '#lib/registry.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { pageTitle, publicUrl } from '#lib/site.js';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
@@ -20,7 +21,7 @@
 		name="description"
 		content="Every Tiffin tool: PDF, image, on-device AI, data, developer, security and file tools. Free, private and offline — nothing is uploaded."
 	/>
-	<link rel="canonical" href="{SITE.url}/tools" />
+	<link rel="canonical" href={publicUrl('/tools')} />
 </svelte:head>
 
 <div class="container page">
@@ -28,7 +29,7 @@
 		<h1>All tools</h1>
 		<p class="muted">
 			{all.length} tools that run entirely in your browser. Combine any of them into a
-			<a href="/recipes">recipe</a>.
+			<a href={link('/recipes')}>recipe</a>.
 		</p>
 		<label class="search">
 			<Icon name="search" size={18} />

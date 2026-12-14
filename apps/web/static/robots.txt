@@ -1,6 +1,0 @@
-User-agent: *
-Disallow: /recipes/run
-Disallow: /recipes/new
-Disallow: /open
-
-Sitemap: https://tiffin.tools/sitemap.xml

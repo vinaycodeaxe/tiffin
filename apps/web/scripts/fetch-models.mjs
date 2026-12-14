@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Downloads AI model packs into static/ for local development and pins their size + SHA-256.
-// In production the same paths are served from R2 through a same-origin route.
+// In production the same paths are served as part of the build (Azure Static Web Apps; R2 on Cloudflare).
 // Usage: node scripts/fetch-models.mjs [packId ...]   (default: all non-optional packs)
 import { createHash } from 'node:crypto';
 import {

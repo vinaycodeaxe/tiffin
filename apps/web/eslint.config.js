@@ -29,7 +29,8 @@ export default defineConfig(
 		rules: {
 			// TypeScript already checks undefined identifiers.
 			'no-undef': 'off',
-			// Tiffin is always served from the domain root (no `paths.base`), so plain hrefs are correct.
+			// App links go through link()/toolHref() (see the base-path rule below), which this rule
+			// doesn't recognise: it only accepts SvelteKit's resolve().
 			'svelte/no-navigation-without-resolve': 'off',
 			// User data (CSV cells, JWT claims, JSON leaves) is stringified on purpose.
 			'@typescript-eslint/no-base-to-string': 'off',
@@ -47,6 +48,30 @@ export default defineConfig(
 				extraFileExtensions: ['.svelte'],
 				parser: ts.parser
 			}
+		}
+	},
+	{
+		// Tiffin can be served under a base path (BASE_PATH, e.g. /tiffin), so app URLs are built with
+		// link(), toolHref() or assetUrl() from #lib instead of '/…' literals.
+		files: ['src/**/*.svelte', 'src/**/*.ts'],
+		ignores: ['src/service-worker/**', 'src/**/*.test.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				...[
+					'SvelteAttribute[key.name="href"] > SvelteLiteral[value=/^\\u002F/]',
+					'SvelteAttribute[key.name="href"] > SvelteMustacheTag > Literal[value=/^\\u002F/]',
+					'SvelteAttribute[key.name="href"] > SvelteMustacheTag > TemplateLiteral > TemplateElement:first-child[value.raw=/^\\u002F/]',
+					'Property[key.name="href"] > Literal[value=/^\\u002F/]',
+					'Property[key.name="href"] > TemplateLiteral > TemplateElement:first-child[value.raw=/^\\u002F/]',
+					'CallExpression[callee.name=/^(goto|fetch)$/] > Literal:first-child[value=/^\\u002F/]',
+					'CallExpression[callee.name=/^(goto|fetch)$/] > TemplateLiteral:first-child > TemplateElement:first-child[value.raw=/^\\u002F/]'
+				].map((selector) => ({
+					selector,
+					message:
+						'Tiffin may be served under a base path: use link() for pages or assetUrl() for files (#lib/paths.js).'
+				}))
+			]
 		}
 	},
 	{

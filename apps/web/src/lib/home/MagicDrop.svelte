@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { accepts, formatBytes, type ToolMeta } from '@tiffin/core';
+	import { link } from '#lib/paths.js';
 	import { FEATURED, registry, starterRecipes, toolHref } from '#lib/registry.js';
 	import { shelf, type ShelfItem } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -92,7 +93,7 @@
 				<h3 class="eyebrow">Recipes · several steps in one click</h3>
 				<div class="grid">
 					{#each recipes.slice(0, 4) as r (r.id)}
-						<button type="button" class="opt recipe" onclick={() => go(`/recipes/${r.id}`)}>
+						<button type="button" class="opt recipe" onclick={() => go(link(`/recipes/${r.id}`))}>
 							<span class="emoji" aria-hidden="true">{r.emoji}</span>
 							<span class="txt">
 								<strong>{r.name}</strong><span class="muted">
@@ -120,7 +121,7 @@
 			{:else}
 				<p class="muted">
 					No tool takes this exact mix of files. Try dropping one kind at a time, or <a
-						href="/tools"
+						href={link('/tools')}
 					>
 						browse all tools
 					</a>.

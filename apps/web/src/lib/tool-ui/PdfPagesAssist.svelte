@@ -2,6 +2,7 @@
 	import { parsePageRanges, type Params, type TFile } from '@tiffin/core';
 	import { openPdfjs, closePdfjs } from '@tiffin/tools/lib/pdfjs';
 	import type { PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
+	import { assetUrl } from '#lib/paths.js';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let {
@@ -10,7 +11,6 @@
 		onparams
 	}: { files: TFile[]; params: Params; onparams: (p: Params) => void } = $props();
 
-	const asset = (p: string) => new URL(p, location.origin).href;
 	let thumbs = $state<string[]>([]);
 	let count = $state(0);
 	let error = $state('');
@@ -80,7 +80,12 @@
 		error = '';
 		void (async () => {
 			try {
-				doc = await openPdfjs(new Uint8Array(await f.blob.arrayBuffer()), f.name, asset, password);
+				doc = await openPdfjs(
+					new Uint8Array(await f.blob.arrayBuffer()),
+					f.name,
+					assetUrl,
+					password
+				);
 				count = doc.numPages;
 				const limit = Math.min(doc.numPages, 300);
 				for (let n = 1; n <= limit && !cancelled; n++) {

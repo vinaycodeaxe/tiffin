@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { encodeRecipe } from '@tiffin/core';
+	import { link, pageUrl } from '#lib/paths.js';
 	import { registry, starterRecipes } from '#lib/registry.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { relativeTime } from '#lib/time.js';
@@ -18,7 +19,7 @@
 	async function share(id: string) {
 		const r = recipes.get(id);
 		if (!r) return;
-		const url = `${location.origin}/recipes/run#${await encodeRecipe(r, registry)}`;
+		const url = pageUrl(`/recipes/run#${await encodeRecipe(r, registry)}`);
 		try {
 			await navigator.clipboard.writeText(url);
 			toasts.show({
@@ -50,7 +51,7 @@
 		name="description"
 		content="Chain Tiffin tools into one-click workflows: merge + compress + number PDFs, photos to a searchable PDF, private batch image prep and more. Share recipes as links — files never leave your device."
 	/>
-	<link rel="canonical" href="{SITE.url}/recipes" />
+	<link rel="canonical" href={publicUrl('/recipes')} />
 </svelte:head>
 
 <div class="container page">
@@ -64,7 +65,7 @@
 				files.
 			</p>
 		</div>
-		<Button variant="primary" size="lg" href="/recipes/new" icon="plus">New recipe</Button>
+		<Button variant="primary" size="lg" href={link('/recipes/new')} icon="plus">New recipe</Button>
 	</header>
 
 	{#if mine.length}
@@ -74,7 +75,7 @@
 				{#each mine as r (r.id)}
 					<li class="card row">
 						<span class="emoji" aria-hidden="true">{r.emoji ?? '🍱'}</span>
-						<a class="name" href="/recipes/run?id={r.id}">
+						<a class="name" href={link(`/recipes/run?id=${r.id}`)}>
 							<strong>{r.name}</strong>
 							<span class="muted small">
 								{r.steps.map((s) => registry.get(s.tool)?.title ?? s.tool).join(' → ')}
@@ -84,7 +85,12 @@
 							</span>
 						</a>
 						<div class="actions">
-							<Button size="sm" variant="primary" icon="play" href="/recipes/run?id={r.id}">
+							<Button
+								size="sm"
+								variant="primary"
+								icon="play"
+								href={link(`/recipes/run?id=${r.id}`)}
+							>
 								Run
 							</Button>
 							<Button
@@ -98,7 +104,7 @@
 								size="sm"
 								variant="ghost"
 								icon="pencil"
-								href="/recipes/new?id={r.id}"
+								href={link(`/recipes/new?id=${r.id}`)}
 								aria-label="Edit"
 							></Button>
 							<Button
@@ -126,7 +132,7 @@
 		<h2 id="starter-h">Starter recipes</h2>
 		<div class="grid">
 			{#each starterRecipes as r (r.id)}
-				<RecipeCard recipe={r} href="/recipes/{r.id}" meta={r.audience} />
+				<RecipeCard recipe={r} href={link(`/recipes/${r.id}`)} meta={r.audience} />
 			{/each}
 		</div>
 	</section>

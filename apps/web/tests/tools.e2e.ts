@@ -13,7 +13,7 @@ import {
 
 test.describe('PDF tools', () => {
 	test('merge two PDFs in order', async ({ page }) => {
-		await page.goto('/tools/merge-pdf');
+		await page.goto('tools/merge-pdf');
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -31,7 +31,7 @@ test.describe('PDF tools', () => {
 	});
 
 	test('fill a form field and keep it editable', async ({ page }) => {
-		await page.goto('/tools/fill-sign-pdf');
+		await page.goto('tools/fill-sign-pdf');
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -49,7 +49,7 @@ test.describe('PDF tools', () => {
 	});
 
 	test('protect then unlock a PDF', async ({ page }) => {
-		await page.goto('/tools/protect-pdf');
+		await page.goto('tools/protect-pdf');
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -71,7 +71,7 @@ test.describe('PDF tools', () => {
 
 test.describe('image tools', () => {
 	test('compress a PNG', async ({ page }) => {
-		await page.goto('/tools/compress-image');
+		await page.goto('tools/compress-image');
 		const input = makePng(900, 600);
 		await page
 			.locator('input[type=file]')
@@ -90,7 +90,7 @@ test.describe('image tools', () => {
 	test('remove the background with on-device AI', async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
 		test.setTimeout(240_000);
-		await page.goto('/tools/remove-background');
+		await page.goto('tools/remove-background');
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -108,7 +108,7 @@ test.describe('image tools', () => {
 	test('read text from an image (OCR)', async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
 		test.setTimeout(240_000);
-		await page.goto('/tools/image-to-text-ocr');
+		await page.goto('tools/image-to-text-ocr');
 		const img = await textImage(page, 'HELLO TIFFIN 2025');
 		await page
 			.locator('input[type=file]')

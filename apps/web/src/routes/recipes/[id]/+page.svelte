@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { encodeRecipe } from '@tiffin/core';
+	import { link, pageUrl } from '#lib/paths.js';
 	import { registry, starterRecipes } from '#lib/registry.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -15,11 +16,11 @@
 	);
 
 	async function customize() {
-		void goto(`/recipes/new#${await encodeRecipe(recipe, registry)}`);
+		void goto(link(`/recipes/new#${await encodeRecipe(recipe, registry)}`));
 	}
 
 	async function share() {
-		const url = `${location.origin}/recipes/${recipe.id}`;
+		const url = pageUrl(`/recipes/${recipe.id}`);
 		try {
 			await navigator.clipboard.writeText(url);
 			toasts.show({ kind: 'success', title: 'Link copied' });
@@ -35,11 +36,11 @@
 		name="description"
 		content="{recipe.description} Steps: {chain}. Runs privately in your browser."
 	/>
-	<link rel="canonical" href="{SITE.url}/recipes/{recipe.id}" />
+	<link rel="canonical" href={publicUrl(`/recipes/${recipe.id}`)} />
 </svelte:head>
 
 <div class="container page">
-	<nav class="crumbs" aria-label="Breadcrumb"><a href="/recipes">Recipes</a></nav>
+	<nav class="crumbs" aria-label="Breadcrumb"><a href={link('/recipes')}>Recipes</a></nav>
 	<header class="head">
 		<span class="emoji" aria-hidden="true">{recipe.emoji}</span>
 		<div class="titles">

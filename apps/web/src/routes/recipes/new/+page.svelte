@@ -11,6 +11,7 @@
 		type RecipeStep,
 		type ToolMeta
 	} from '@tiffin/core';
+	import { link, pageUrl } from '#lib/paths.js';
 	import { CATEGORIES, registry } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -116,7 +117,7 @@
 
 	function saveAndRun() {
 		const id = save();
-		if (id) void goto(`/recipes/run?id=${id}`);
+		if (id) void goto(link(`/recipes/run?id=${id}`));
 	}
 
 	async function copyLink() {
@@ -124,7 +125,7 @@
 			toasts.show({ kind: 'error', title: 'Fix the highlighted steps first' });
 			return;
 		}
-		const url = `${location.origin}/recipes/run#${await encodeRecipe($state.snapshot(recipe), registry)}`;
+		const url = pageUrl(`/recipes/run#${await encodeRecipe($state.snapshot(recipe), registry)}`);
 		try {
 			await navigator.clipboard.writeText(url);
 			toasts.show({
@@ -146,7 +147,7 @@
 </svelte:head>
 
 <div class="container page">
-	<nav class="crumbs" aria-label="Breadcrumb"><a href="/recipes">Recipes</a></nav>
+	<nav class="crumbs" aria-label="Breadcrumb"><a href={link('/recipes')}>Recipes</a></nav>
 	<h1>{editingId ? 'Edit recipe' : 'New recipe'}</h1>
 
 	<div class="layout">

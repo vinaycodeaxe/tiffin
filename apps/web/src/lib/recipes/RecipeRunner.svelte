@@ -11,6 +11,7 @@
 		type TFile
 	} from '@tiffin/core';
 	import { registry } from '#lib/registry.js';
+	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
@@ -110,7 +111,7 @@
 			title: 'Saved to your recipes',
 			body: 'Find it on the Recipes page — it stays in this browser.'
 		});
-		void goto(`/recipes/run?id=${saved.id}`, { replace: true });
+		void goto(link(`/recipes/run?id=${saved.id}`), { replace: true });
 	}
 </script>
 

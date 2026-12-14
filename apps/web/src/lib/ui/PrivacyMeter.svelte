@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { link } from '#lib/paths.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import Icon from './Icon.svelte';
 
@@ -10,7 +11,7 @@
 	class="meter"
 	class:offline={!ledger.online}
 	class:alert={crossRequests > 0 || ledger.uploads > 0}
-	href="/privacy"
+	href={link('/privacy')}
 	title="Open the Privacy center"
 >
 	<span class="dot" aria-hidden="true"></span>

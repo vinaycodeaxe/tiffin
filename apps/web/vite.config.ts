@@ -3,7 +3,11 @@ import { defaultClientConditions } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { pageCsp, securityHeaders as productionHeaders } from './security.config.js';
+import { pageCsp, securityHeaders } from './security.config.js';
+import { basePath, connectOrigins, siteUrl, sourceUrl } from './site.config.js';
+
+/** The production headers (Azure Static Web Apps sends them from build/staticwebapp.config.json). */
+const productionHeaders = securityHeaders(connectOrigins);
 
 function gitVersion(): string {
 	try {
@@ -16,7 +20,7 @@ function gitVersion(): string {
 }
 
 /** Adds headers in front of SvelteKit's own dev/preview handlers (Vite's `headers` options don't reach them). */
-function securityHeaders(dev: Record<string, string>, preview: Record<string, string>): Plugin {
+function headersPlugin(dev: Record<string, string>, preview: Record<string, string>): Plugin {
 	const use =
 		(headers: Record<string, string>) =>
 		(_req: unknown, res: { setHeader(k: string, v: string): void }, next: () => void) => {
@@ -38,7 +42,7 @@ const isolation = {
 
 export default defineConfig(({ command }) => ({
 	plugins: [
-		securityHeaders(isolation, productionHeaders),
+		headersPlugin(isolation, productionHeaders),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -46,16 +50,26 @@ export default defineConfig(({ command }) => ({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter({ precompress: false, strict: true, fallback: '404.html' }),
+			// BASE_PATH: '' in production, e.g. '/tiffin' in tests. Absolute asset URLs keep a page working
+			// wherever it's served from, e.g. by the service worker for a URL with a trailing slash.
+			paths: { base: basePath, relative: false },
 			version: { name: gitVersion(), pollInterval: 0 },
 			// Registered by the root layout once the page has settled (see registerServiceWorker).
 			serviceWorker: { register: false },
 			prerender: { entries: ['*'], handleHttpError: 'fail' },
 			// Hash-based CSP meta tags on every prerendered page (dev skips it for HMR).
 			...(command === 'build'
-				? { csp: { mode: 'hash' as const, directives: pageCsp as never } }
+				? { csp: { mode: 'hash' as const, directives: pageCsp(connectOrigins) as never } }
 				: {})
 		})
 	],
+	// Build settings for app code, read through SITE in src/lib/site.ts (types in src/app.d.ts).
+	define: {
+		__SITE_URL__: JSON.stringify(siteUrl),
+		__SOURCE_URL__: JSON.stringify(sourceUrl),
+		// For the service worker's fallback on hosts that send no headers.
+		__SECURITY_HEADERS__: JSON.stringify(productionHeaders)
+	},
 	resolve: {
 		// ONNX Runtime loads its glue + WASM from /vendor/ort/ (one self-hosted copy) instead of Vite
 		// emitting duplicates, and transformers.js uses the plain WASM build — no 28 MB WebGPU binary.

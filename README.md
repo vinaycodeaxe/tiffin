@@ -2,6 +2,8 @@
 
 **Your files never leave your device.** Tiffin is a free, open-source toolbox for PDFs, images, audio and data that runs entirely in the browser — plus **Recipes**: chain tools into one-click workflows and share them as a link. The link carries the steps; your files never travel.
 
+**Live:** https://filekit.page
+
 - **37 tools** — merge/compress/sign/redact/OCR PDFs, compress/convert/resize images, on-device background removal and face blur, speech-to-text, CSV/JSON/Excel/SQL studios, encryption, checksums, ZIP, QR codes, regex, diff, encoders and more.
 - **Recipes** — e.g. _merge → compress under 18 MB → number pages_ as one click, on one file or a hundred. Ten starter recipes; build your own; share via `#r1.…` links (secrets are stripped and asked for at run time).
 - **Private by construction** — every page ships `connect-src 'self'`, so the browser itself blocks uploads to anywhere else. A live request ledger in the [Privacy center](apps/web/src/routes/privacy/+page.svelte) shows the proof.
@@ -12,15 +14,16 @@
 ## How it works
 
 ```
-apps/web            SvelteKit 3 (Svelte 5) static site + service worker + Cloudflare Worker
+apps/web            SvelteKit 3 (Svelte 5) static site + service worker (+ optional Cloudflare Worker)
 packages/core       Tool contracts, registry, recipe codec, pipeline engine (framework-free, unit-tested)
 packages/tools      Tool metadata and runners (pdf-lib, pdf.js, jSquash, Tesseract, ONNX Runtime, SQLite …)
 ```
 
 - Every page is **prerendered** to static HTML. Tools run in **Web Workers** (a pool sized to the device) or on the main thread when they need the DOM; heavy jobs are memory-gated.
 - The **recipe engine** streams files through map steps item-by-item and treats reduce steps (merge, zip) as barriers; failures are collected per file.
-- **Security headers** live in one place, [`apps/web/security.config.js`](apps/web/security.config.js): a strict HTTP CSP for every response, plus a hash-based `<meta>` CSP with **Trusted Types** on pages. COOP/COEP enable multi-threaded WASM.
+- **Security headers** live in one place, [`apps/web/security.config.js`](apps/web/security.config.js): a strict HTTP CSP for every response, plus a hash-based `<meta>` CSP with **Trusted Types** on pages. COOP/COEP enable multi-threaded WASM. The build turns them into the host's configuration (`staticwebapp.config.json` for Azure, `_headers` for Cloudflare); where a host can't send headers, the service worker adds them — see [Deploy](#deploy).
 - Engines (`/vendor/*`) are copied from `node_modules` at build time; models (`/models/*`) are downloaded once by `pnpm --filter web models` and verified against [`packs.json`](packages/tools/src/ai/packs.json).
+- The site works at a domain root or under a base path such as `/tiffin`: app code builds every URL with `link()` / `assetUrl()` from [`apps/web/src/lib/paths.ts`](apps/web/src/lib/paths.ts).
 
 ## Develop
 
@@ -37,24 +40,103 @@ pnpm dev                      # http://localhost:5173
 | `pnpm check` | Type-check every package (svelte-check, tsc, service worker) |
 | `pnpm lint` | Prettier + ESLint (type-aware) |
 | `pnpm test` | Unit tests (Vitest) for core, tools and web |
-| `pnpm build` | Static production build in `apps/web/build` |
-| `pnpm --filter web budget` | First-load JS budget per page and 25 MiB file limit |
+| `pnpm build` | Static production build in `apps/web/build`, including `staticwebapp.config.json` |
+| `pnpm --filter web budget` | First-load JS budget per page, the Azure Static Web Apps size and file-count limits, and the 15 largest files |
 | `pnpm licenses:check` | Fails on licences that aren't AGPL-compatible (`--notices` regenerates `THIRD_PARTY_NOTICES.md`) |
 | `pnpm test:e2e` | Playwright in Chromium + WebKit against the production build (`pnpm build` first) |
+| `pnpm --filter web serve --mode swa` | Serves `apps/web/build` the way Azure Static Web Apps does (port 4173) |
 | `pnpm verify` | Everything above except end-to-end tests |
 
-End-to-end tests fail on any console error, CSP/Trusted Types violation or third-party request, and cover real PDF/image/AI work, recipes, sharing, offline use and accessibility (axe).
+End-to-end tests fail on any console error, CSP/Trusted Types violation or third-party request, and cover real PDF/image/AI work, recipes, sharing, offline use and accessibility (axe). By default they run against a server that applies the generated `staticwebapp.config.json` like Azure does (headers, redirects, content types, 404 page). The other ways to serve the build ([`apps/web/tests/hosting.ts`](apps/web/tests/hosting.ts)):
 
-## Deploy (Cloudflare)
+```sh
+# Under a base path, on a host without custom headers (the service worker supplies them):
+BASE_PATH=/tiffin pnpm build && BASE_PATH=/tiffin pnpm test:e2e
+# Behind `vite preview` (the production headers, like Cloudflare):
+E2E_SERVER=preview pnpm test:e2e
+# The live site, checked against the same commit's local build:
+E2E_BASE_URL=https://filekit.page/ pnpm test:e2e
+```
 
-The site is static files plus a tiny Worker ([`apps/web/worker/index.ts`](apps/web/worker/index.ts)) that serves `/models/*` from R2, because some model files exceed the 25 MiB static-asset limit.
+`E2E_PORT` picks the port (default 4173) so several runs can share a machine, and `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs.
+
+## Deploy
+
+The build (`apps/web/build`) is plain static files. These settings shape it; they're read from the environment at build time by [`apps/web/site.config.js`](apps/web/site.config.js):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `BASE_PATH` | _(empty)_ | Path the site is served under, e.g. `/tiffin` (production: the domain root) |
+| `SITE_URL` | `https://filekit.page` + `BASE_PATH` | Public URL including the base path: canonical links, sitemap, `robots.txt` |
+| `SOURCE_URL` | _(empty)_ | Public source repository. While empty (the repository is private), the app shows no source links and ships no `security.txt` |
+| `PACKS_URL` | _(empty)_ | Where large model packs download from. When it's another site (`https://…`), its origin is added to `connect-src` in both content security policies; that host must answer with CORS headers for this site |
+
+### Azure Static Web Apps (production)
+
+Production is the Azure Static Web App `filekit` (resource group `rg-filekit`, Free plan), serving **https://filekit.page**.
+
+On every push to `main`, [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs:
+
+1. **verify** — type checks, lint, unit tests, licences, the production build, the budget, and the end-to-end suite (Chromium + WebKit) on a server that follows the build's `staticwebapp.config.json`.
+2. **subpath** — the same suite with the site under `/tiffin` on a host without custom headers, which guards base-path support and the service worker's header fallback.
+3. **deploy** — only if both pass: uploads the exact build that **verify** tested with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://filekit.page serves the new version with its security headers and that the other host names still redirect to it. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret the job skips with a notice instead.
+
+`pnpm build` writes `build/staticwebapp.config.json` ([`scripts/write-swa-config.mjs`](apps/web/scripts/write-swa-config.mjs)) from `security.config.js`:
+
+- **Headers** on every response: the CSP (combined with each page's hash-based `<meta>` CSP, so both apply), COOP/COEP (cross-origin isolated from the first visit), `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and `Cache-Control: no-cache`, except `/_app/immutable/*`, which is cached for a year.
+- **A rewrite for every prerendered page** (`/tools` → `tools.html`), `trailingSlash: never` (`/tools/` and `/tools.html` redirect to `/tools`), and the app's `404.html` with status 404 for anything else.
+- **A content type for every file extension in the build.** Static Web Apps refuses extensions it doesn't know, so the build fails on an extension missing from `contentTypes` and on files without one, and the config must stay under Azure's 20 KB limit.
+
+#### Free plan limits
+
+| Limit | Free plan | Guard |
+| --- | --- | --- |
+| Size of one environment | 250 MB | `budget` fails above 230 MiB (the build is ≈ 116 MiB) |
+| Files | 15,000 | `budget` fails above 14,000 (the build has ≈ 600) |
+| Custom domains | 2 | `filekit.page` and `www.filekit.page` |
+| Bandwidth | 100 GB a month, no overage on Free | — |
+| `staticwebapp.config.json` | 20 KB | `write-swa-config.mjs` |
+
+Large AI models count against the 250 MB, which is why big packs can live elsewhere (`PACKS_URL`).
+
+#### Domain (Cloudflare DNS)
+
+The domain is registered with Cloudflare, whose DNS points at the app's Azure host name (shown as **URL** on the app's *Overview* page):
+
+| Type | Name | Content | Proxy status |
+| --- | --- | --- | --- |
+| `CNAME` | `@` | `<app>.azurestaticapps.net` (Cloudflare flattens it, as the apex can't be a plain CNAME) | DNS only |
+| `TXT` | `@` | the validation code from Azure (*Custom domains → Add → TXT*) | DNS only |
+| `CNAME` | `www` | `<app>.azurestaticapps.net` | DNS only |
+
+Keep every record **DNS only** (grey cloud): Azure issues and renews the certificates itself and has to receive the traffic directly. In Azure → *Custom domains*, both names are added, and `filekit.page` is **Set default**, so `www.filekit.page` and `<app>.azurestaticapps.net` redirect (301) to it, keeping path and query. Azure redirects HTTP to HTTPS and sends HSTS on its own.
+
+#### Deployment token
+
+The workflow authenticates with the app's deployment token, stored as the Actions secret `AZURE_STATIC_WEB_APPS_API_TOKEN`; nothing else in CI has access to Azure. To rotate it (e.g. if it may have leaked):
+
+```sh
+az staticwebapp secrets reset-api-key --name filekit --resource-group rg-filekit
+az staticwebapp secrets list --name filekit --resource-group rg-filekit --query properties.apiKey -o tsv \
+  | gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN --repo vinaycodeaxe/tiffin
+```
+
+(or in the portal: the app's *Overview* → *Manage deployment token* → *Reset token*, then update the secret under *Settings → Secrets and variables → Actions*). The old token stops working immediately, so deploys fail until the secret is updated; re-run the last CI run's **deploy** job afterwards.
+
+### Hosts without custom headers
+
+Some static hosts (e.g. GitHub Pages) can't send HTTP headers. There, every page still carries the hash-based `<meta>` CSP (`connect-src`, Trusted Types) from the first visit, and the service worker adds the rest of `security.config.js`'s headers to everything it serves — so from the second visit on, and in the installed app, Tiffin runs as it does behind real headers, cross-origin isolation included. It never changes headers a host did send. A first visit runs AI and OCR single-threaded and isn't protected against framing. `robots.txt` and `/.well-known/security.txt` only take effect at a domain root.
+
+### Cloudflare (alternative)
+
+Cloudflare serves the same build with real headers from a domain root (leave `BASE_PATH` empty), plus a tiny Worker ([`apps/web/worker/index.ts`](apps/web/worker/index.ts)) that serves `/models/*` from R2, because some model files exceed the 25 MiB static-asset limit.
 
 ```sh
 cd apps/web
 pnpm exec wrangler r2 bucket create tiffin-models
 # upload each model file under the same key as its URL path, e.g.:
 pnpm exec wrangler r2 object put tiffin-models/models/u2netp.onnx --file static/models/u2netp.onnx
-pnpm build && pnpm exec wrangler deploy
+SITE_URL=https://your.domain pnpm build && pnpm exec wrangler deploy
 ```
 
 `build/_headers` (generated from `security.config.js`) applies the security headers to static files; the Worker applies the same headers to model responses.

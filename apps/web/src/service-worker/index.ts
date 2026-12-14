@@ -3,20 +3,43 @@
 import { self } from '$app/service-worker';
 import { assets, immutable, prerendered } from '$app/manifest';
 import { version } from '$app/env';
-import { isPackPath, PACK_CACHE, SHARE_CACHE, SHELL_PREFIX } from '../lib/cache-names';
+import { HOST_FILES } from '../../security.config.js';
+import {
+	isPackPath,
+	PACK_CACHE,
+	pageKey,
+	SHARE_CACHE,
+	SHELL_PREFIX,
+	sitePath
+} from '../lib/cache-names';
+
+/** securityHeaders(connectOrigins) from security.config.js, set at build time by vite.config.ts. */
+declare const __SECURITY_HEADERS__: Record<string, string>;
 
 const SHELL = `${SHELL_PREFIX}${version}`;
-const abs = (p: string) => new URL(p, `${self.location.origin}/`).pathname;
+/** Where this deployment lives: '/' at a domain root, or e.g. '/tiffin/' under a base path. */
+const BASE = new URL('./', self.location.href).pathname;
 
-/** Hosting config files that are never served to browsers. */
-const HOST_FILES = new Set(['/_headers', '/_redirects', '/.assetsignore']);
+/** Site pathname for a build-manifest path, whether it's listed with or without the base path. */
+function abs(p: string): string {
+	if (p.startsWith(BASE)) return p;
+	if (`${p}/` === BASE) return BASE;
+	return BASE + p.replace(/^\/+/, '');
+}
+
+const hostFiles = new Set(HOST_FILES);
 
 /** Big WebAssembly codecs are cached the first time a tool needs them (or via Settings → Offline). */
 const lazyWasm = immutable.map((f) => abs(f.path)).filter((p) => p.endsWith('.wasm'));
 const PRECACHE = [
 	...immutable.map((f) => abs(f.path)).filter((p) => !p.endsWith('.wasm')),
-	...prerendered.map((p) => abs(p.path)),
-	...assets.map((a) => abs(a.path)).filter((p) => !isPackPath(p) && !HOST_FILES.has(p))
+	...prerendered.map((p) => pageKey(abs(p.path), BASE)),
+	...assets
+		.map((a) => abs(a.path))
+		.filter((p) => {
+			const path = sitePath(p, BASE) ?? p;
+			return !isPackPath(path) && !hostFiles.has(path);
+		})
 ];
 
 let uploads = 0;
@@ -88,8 +111,9 @@ self.addEventListener('fetch', (event) => {
 	const url = new URL(req.url);
 	// Cross-origin requests are already blocked by the page's CSP before they reach here.
 	if (url.origin !== self.location.origin) return;
+	const path = sitePath(url.pathname, BASE);
 	// The OS share sheet hands files to the app locally — not an upload.
-	if (req.method === 'POST' && url.pathname === '/share') {
+	if (req.method === 'POST' && path === '/share') {
 		event.respondWith(receiveShare(req));
 		return;
 	}
@@ -99,9 +123,26 @@ self.addEventListener('fetch', (event) => {
 		void tell({ type: 'ledger', uploads });
 		return;
 	}
-	if (url.pathname.startsWith('/_app/version.json')) return;
-	event.respondWith(isPackPath(url.pathname) ? packFirst(req) : shellFirst(req, url));
+	// Other sites can share this origin (e.g. project sites on one host): leave their files alone.
+	if (path === null || path.startsWith('/_app/version.json')) return;
+	event.respondWith(secured(isPackPath(path) ? packFirst(req) : shellFirst(req, url, path)));
 });
+
+/**
+ * Fallback for hosts that can't send HTTP headers (e.g. GitHub Pages): responses served from here get
+ * the security headers from security.config.js that the host didn't send, so from the second visit on,
+ * pages run with the full CSP, frame protection and cross-origin isolation. Production (Azure Static
+ * Web Apps) sends them all itself, and headers a host sent are never changed.
+ */
+async function secured(pending: Promise<Response>): Promise<Response> {
+	const res = await pending;
+	if (res.type !== 'basic' && res.type !== 'default') return res;
+	const missing = Object.entries(__SECURITY_HEADERS__).filter(([k]) => !res.headers.has(k));
+	if (!missing.length) return res;
+	const headers = new Headers(res.headers);
+	for (const [k, v] of missing) headers.set(k, v);
+	return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 
 async function receiveShare(req: Request): Promise<Response> {
 	try {
@@ -112,7 +153,7 @@ async function receiveShare(req: Request): Promise<Response> {
 		for (const f of form.getAll('files')) {
 			if (!(f instanceof File)) continue;
 			await cache.put(
-				`/__shared/${i++}`,
+				`${BASE}__shared/${i++}`,
 				new Response(f, {
 					headers: {
 						'Content-Type': f.type || 'application/octet-stream',
@@ -124,7 +165,7 @@ async function receiveShare(req: Request): Promise<Response> {
 	} catch {
 		/* fall through to the page, which reports an empty share */
 	}
-	return Response.redirect('/open?shared=1', 303);
+	return Response.redirect(new URL('open?shared=1', self.location.href).href, 303);
 }
 
 async function packFirst(req: Request): Promise<Response> {
@@ -137,20 +178,20 @@ async function packFirst(req: Request): Promise<Response> {
 	return res;
 }
 
-async function shellFirst(req: Request, url: URL): Promise<Response> {
+async function shellFirst(req: Request, url: URL, path: string): Promise<Response> {
 	const cache = await caches.open(SHELL);
-	const key = req.mode === 'navigate' ? url.pathname.replace(/\/+$/, '') || '/' : req;
+	const key = req.mode === 'navigate' ? pageKey(url.pathname, BASE) : req;
 	const hit = await cache.match(key, MATCH);
 	if (hit) return hit;
 	try {
 		const res = await fetch(req);
 		// Hashed build files never change, so they're safe to keep (e.g. codecs fetched on first use).
-		if (res.status === 200 && url.pathname.startsWith('/_app/immutable/'))
+		if (res.status === 200 && path.startsWith('/_app/immutable/'))
 			void cache.put(req, res.clone()).catch(() => {});
 		return res;
 	} catch (e) {
 		if (req.mode === 'navigate') {
-			const home = await cache.match('/', MATCH);
+			const home = await cache.match(BASE, MATCH);
 			if (home) return home;
 		}
 		throw e;

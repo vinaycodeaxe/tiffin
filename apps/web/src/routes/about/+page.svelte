@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { registry } from '#lib/registry.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 
 	const CREDITS = [
@@ -93,7 +93,7 @@
 		name="description"
 		content="Tiffin is a free, open-source toolbox that runs entirely in your browser. Credits and licences for the open-source engines it's built on."
 	/>
-	<link rel="canonical" href="{SITE.url}/about" />
+	<link rel="canonical" href={publicUrl('/about')} />
 </svelte:head>
 
 <div class="container page">
@@ -125,7 +125,8 @@
 				<strong>Open source.</strong> Licensed under the
 				<a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noopener noreferrer">
 					GNU AGPL-3.0
-				</a>. <a href={SITE.repo} rel="noopener noreferrer">Read the code</a>.
+				</a>.{#if SITE.source}
+					<a href={SITE.source} rel="noopener noreferrer">Read the code</a>.{/if}
 			</li>
 		</ul>
 	</section>

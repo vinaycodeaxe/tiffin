@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -66,7 +66,7 @@
 		name="description"
 		content="See live evidence that Tiffin never uploads your files: a request ledger, the enforced security policy, and every byte stored on your device — with one-tap erase."
 	/>
-	<link rel="canonical" href="{SITE.url}/privacy" />
+	<link rel="canonical" href={publicUrl('/privacy')} />
 </svelte:head>
 
 <div class="container page">
@@ -145,9 +145,13 @@
 					<strong>Isolated workers:</strong> heavy tools run in sandboxed workers; untrusted patterns
 					(regex, SQL) can be stopped at any time.
 				</li>
-				<li>
-					<strong>Open source:</strong> the code is public under AGPL-3.0, so anyone can audit it.
-				</li>
+				{#if SITE.source}
+					<li>
+						<strong>Open source:</strong> the code is
+						<a href={SITE.source} rel="noopener noreferrer">public</a> under AGPL-3.0, so anyone can audit
+						it.
+					</li>
+				{/if}
 			</ul>
 		</section>
 

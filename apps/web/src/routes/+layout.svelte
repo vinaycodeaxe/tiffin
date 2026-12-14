@@ -8,6 +8,7 @@
 	import { browser, dev } from '$app/env';
 	import { page } from '$app/state';
 	import { installTrustedTypes } from '#lib/trusted-types.js';
+	import { assetUrl, link } from '#lib/paths.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { install } from '#lib/stores/install.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
@@ -47,7 +48,7 @@
 		await new Promise((r) => setTimeout(r, 1000));
 		let reg: ServiceWorkerRegistration;
 		try {
-			reg = await sw.register('/service-worker.js', { type: 'module' });
+			reg = await sw.register(assetUrl('/service-worker.js'), { type: 'module' });
 		} catch {
 			return; // Offline support is unavailable here; everything else keeps working.
 		}
@@ -76,19 +77,18 @@
 	}
 
 	const NAV = [
-		{ href: '/tools', label: 'Tools', icon: 'layout-grid' },
-		{ href: '/recipes', label: 'Recipes', icon: 'layers' },
-		{ href: '/privacy', label: 'Privacy', icon: 'shield' }
-	];
-	const current = (href: string) =>
-		page.url.pathname === href || page.url.pathname.startsWith(`${href}/`) ? 'page' : undefined;
+		{ path: '/tools', label: 'Tools', icon: 'layout-grid' },
+		{ path: '/recipes', label: 'Recipes', icon: 'layers' },
+		{ path: '/privacy', label: 'Privacy', icon: 'shield' }
+	] as const;
+	/** Marks the current section. Route IDs, unlike URLs, never include the base path. */
+	const current = (path: string) => {
+		const id = page.route.id ?? '';
+		return id === path || id.startsWith(`${path}/`) ? 'page' : undefined;
+	};
 </script>
 
 <svelte:head>
-	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-	<link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
-	<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-	<link rel="manifest" href="/manifest.webmanifest" />
 	<meta property="og:site_name" content={SITE.name} />
 </svelte:head>
 
@@ -96,13 +96,13 @@
 
 <header class="top">
 	<div class="container bar">
-		<a href="/" class="brand" aria-label="{SITE.name} — home">
+		<a href={link('/')} class="brand" aria-label="{SITE.name} — home">
 			<TiffinMark size={28} />
 			<span class="word">Tiffin</span>
 		</a>
 		<nav class="nav" aria-label="Main">
-			{#each NAV as n (n.href)}
-				<a href={n.href} aria-current={current(n.href)}>{n.label}</a>
+			{#each NAV as n (n.path)}
+				<a href={link(n.path)} aria-current={current(n.path)}>{n.label}</a>
 			{/each}
 		</nav>
 		<span class="grow"></span>
@@ -117,7 +117,12 @@
 			<kbd class="mono">⌘K</kbd>
 		</button>
 		<PrivacyMeter />
-		<a class="icon-btn" href="/settings" aria-label="Settings" aria-current={current('/settings')}>
+		<a
+			class="icon-btn"
+			href={link('/settings')}
+			aria-label="Settings"
+			aria-current={current('/settings')}
+		>
 			<Icon name="settings" size={20} />
 		</a>
 	</div>
@@ -141,18 +146,20 @@
 <footer class="foot">
 	<div class="container cols">
 		<div class="about">
-			<a href="/" class="brand small"><TiffinMark size={22} /><span class="word">Tiffin</span></a>
+			<a href={link('/')} class="brand small">
+				<TiffinMark size={22} /><span class="word">Tiffin</span>
+			</a>
 			<p class="muted">
 				Your files never leave your device. Every tool runs in your browser — even offline.
 			</p>
 		</div>
 		<nav aria-label="Footer">
-			<a href="/tools">All tools</a>
-			<a href="/recipes">Recipes</a>
-			<a href="/privacy">Privacy center</a>
-			<a href="/settings">Settings &amp; offline</a>
-			<a href="/about">About &amp; licences</a>
-			<a href={SITE.repo} rel="noopener noreferrer">Source code</a>
+			<a href={link('/tools')}>All tools</a>
+			<a href={link('/recipes')}>Recipes</a>
+			<a href={link('/privacy')}>Privacy center</a>
+			<a href={link('/settings')}>Settings &amp; offline</a>
+			<a href={link('/about')}>About &amp; licences</a>
+			{#if SITE.source}<a href={SITE.source} rel="noopener noreferrer">Source code</a>{/if}
 		</nav>
 	</div>
 	<p class="container legal muted">
@@ -161,11 +168,11 @@
 </footer>
 
 <nav class="tabbar" aria-label="Quick">
-	<a href="/" aria-current={page.url.pathname === '/' ? 'page' : undefined}>
+	<a href={link('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>
 		<Icon name="house" size={20} /><span>Home</span>
 	</a>
-	{#each NAV.slice(0, 2) as n (n.href)}
-		<a href={n.href} aria-current={current(n.href)}>
+	{#each NAV.slice(0, 2) as n (n.path)}
+		<a href={link(n.path)} aria-current={current(n.path)}>
 			<Icon name={n.icon} size={20} /><span>{n.label}</span>
 		</a>
 	{/each}

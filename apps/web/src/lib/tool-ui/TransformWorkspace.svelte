@@ -12,6 +12,7 @@
 	} from '@tiffin/core';
 	import packs from '@tiffin/tools/ai/packs.json';
 	import { registry } from '#lib/registry.js';
+	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -108,7 +109,7 @@
 			{ schema: 'recipe/1', name: tool.title, steps: [{ tool: tool.id, v: tool.version, params }] },
 			registry
 		);
-		void goto(`/recipes/new#${code}`);
+		void goto(link(`/recipes/new#${code}`));
 	}
 
 	function clearAll() {

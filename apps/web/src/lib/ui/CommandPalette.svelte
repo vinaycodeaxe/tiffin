@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
+	import { link } from '#lib/paths.js';
 	import { registry, starterRecipes, toolHref } from '#lib/registry.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -20,35 +21,35 @@
 			title: 'All tools',
 			sub: 'Browse every tool',
 			icon: 'layout-grid',
-			href: '/tools'
+			href: link('/tools')
 		},
 		{
 			kind: 'page',
 			title: 'Recipes',
 			sub: 'One-click workflows',
 			icon: 'layers',
-			href: '/recipes'
+			href: link('/recipes')
 		},
 		{
 			kind: 'page',
 			title: 'New recipe',
 			sub: 'Stack tools into a workflow',
 			icon: 'plus',
-			href: '/recipes/new'
+			href: link('/recipes/new')
 		},
 		{
 			kind: 'page',
 			title: 'Privacy center',
 			sub: 'See exactly what leaves your device',
 			icon: 'shield',
-			href: '/privacy'
+			href: link('/privacy')
 		},
 		{
 			kind: 'page',
 			title: 'Settings & offline packs',
 			sub: 'Theme, calm mode, downloads',
 			icon: 'settings',
-			href: '/settings'
+			href: link('/settings')
 		}
 	];
 
@@ -72,14 +73,14 @@
 				title: `${r.emoji ?? '🍱'} ${r.name}`,
 				sub: `Your recipe · ${r.steps.length} steps`,
 				icon: 'layers',
-				href: `/recipes/run?id=${r.id}`
+				href: link(`/recipes/run?id=${r.id}`)
 			})),
 			...starterRecipes.map((r) => ({
 				kind: 'recipe' as const,
 				title: `${r.emoji} ${r.name}`,
 				sub: r.description ?? '',
 				icon: 'layers',
-				href: `/recipes/${r.id}`
+				href: link(`/recipes/${r.id}`)
 			}))
 		];
 		const recipeHits = query

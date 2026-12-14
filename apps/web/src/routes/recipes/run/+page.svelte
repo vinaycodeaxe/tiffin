@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { decodeRecipe, encodeRecipe, normalizeRecipe, type Recipe } from '@tiffin/core';
+	import { link } from '#lib/paths.js';
 	import { registry } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -55,9 +56,11 @@
 	async function edit() {
 		if (!recipe) return;
 		void goto(
-			savedId
-				? `/recipes/new?id=${savedId}`
-				: `/recipes/new#${await encodeRecipe(recipe, registry)}`
+			link(
+				savedId
+					? `/recipes/new?id=${savedId}`
+					: `/recipes/new#${await encodeRecipe(recipe, registry)}`
+			)
 		);
 	}
 </script>
@@ -69,7 +72,7 @@
 
 <div class="container page">
 	{#if recipe}
-		<nav class="crumbs" aria-label="Breadcrumb"><a href="/recipes">Recipes</a></nav>
+		<nav class="crumbs" aria-label="Breadcrumb"><a href={link('/recipes')}>Recipes</a></nav>
 		<header class="head">
 			<span class="emoji" aria-hidden="true">{recipe.emoji ?? '🍱'}</span>
 			<div class="titles">
@@ -98,8 +101,8 @@
 			<h1>Can't open this recipe</h1>
 			<p class="muted">{problem}</p>
 			<div class="actions">
-				<Button variant="primary" href="/recipes" icon="layers">Browse recipes</Button>
-				<Button href="/recipes/new" icon="plus">Build one</Button>
+				<Button variant="primary" href={link('/recipes')} icon="layers">Browse recipes</Button>
+				<Button href={link('/recipes/new')} icon="plus">Build one</Button>
 			</div>
 		</section>
 	{/if}

@@ -5,7 +5,7 @@ test.describe('studios', () => {
 		page,
 		browserName
 	}) => {
-		await page.goto('/tools/regex-tester');
+		await page.goto('tools/regex-tester');
 		await page.getByLabel('Test text').fill('a'.repeat(42) + '!');
 		await page.locator('.pattern input').fill('^(a+)+$');
 		// WebKit gives up on runaway patterns inside workers by itself (reporting no match); V8 needs our time limit.
@@ -17,7 +17,7 @@ test.describe('studios', () => {
 	});
 
 	test('JSON: errors point at the line, valid input becomes a tree', async ({ page }) => {
-		await page.goto('/tools/json-studio');
+		await page.goto('tools/json-studio');
 		const input = page.locator('#json-in');
 		await input.fill('{\n  "a": 1,\n  "b": [1, 2,]\n}');
 		await expect(page.getByText(/line 3, column 14/)).toBeVisible();
@@ -30,7 +30,7 @@ test.describe('studios', () => {
 	});
 
 	test('SQL: query sample data in a worker', async ({ page }) => {
-		await page.goto('/tools/sql-on-files');
+		await page.goto('tools/sql-on-files');
 		await page.getByRole('button', { name: 'Try with sample orders' }).click();
 		const table = page.getByRole('region', { name: 'Query result' });
 		await expect(table).toContainText('revenue');
@@ -38,7 +38,7 @@ test.describe('studios', () => {
 	});
 
 	test('QR: a created code scans back to the same text', async ({ page }) => {
-		await page.goto('/tools/qr-codes');
+		await page.goto('tools/qr-codes');
 		await page.getByLabel('Link or text').fill('https://example.org/tiffin-e2e');
 		const [download] = await Promise.all([
 			page.waitForEvent('download'),
@@ -54,13 +54,13 @@ test.describe('studios', () => {
 	});
 
 	test('passwords are generated with the chosen length', async ({ page }) => {
-		await page.goto('/tools/password-generator');
+		await page.goto('tools/password-generator');
 		const value = await page.locator('output.value').textContent();
 		expect(value?.length).toBe(20);
 	});
 
 	test('codec: decodes a JWT', async ({ page }) => {
-		await page.goto('/tools/encode-decode-hash#jwt');
+		await page.goto('tools/encode-decode-hash#jwt');
 		await expect(page.getByLabel('Payload')).toContainText('John Doe');
 	});
 });
@@ -68,7 +68,7 @@ test.describe('studios', () => {
 test.describe('recipes', () => {
 	test('a starter recipe runs every step on several files', async ({ page }) => {
 		test.setTimeout(180_000);
-		await page.goto('/recipes/email-ready-pdf');
+		await page.goto('recipes/email-ready-pdf');
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -84,16 +84,22 @@ test.describe('recipes', () => {
 		expect(await pageCount(await downloaded(download))).toBe(3);
 	});
 
-	test('build, share by link, and open a recipe', async ({ page, context, browserName }) => {
+	test('build, share by link, and open a recipe', async ({
+		page,
+		context,
+		browserName,
+		baseURL
+	}) => {
 		test.skip(browserName !== 'chromium', 'clipboard permissions are Chromium-only in Playwright');
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-		await page.goto('/recipes/new?tool=pdf.merge');
+		await page.goto('recipes/new?tool=pdf.merge');
 		await page.getByRole('button', { name: 'Add a step' }).click();
 		await page.getByRole('button', { name: /Compress PDF/ }).click();
 		await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Merge & shrink');
 		await page.getByRole('button', { name: 'Copy share link' }).click();
+		await expect(page.getByText('Share link copied')).toBeVisible();
 		const link = await page.evaluate(() => navigator.clipboard.readText());
-		expect(link).toMatch(/\/recipes\/run#r1\./);
+		expect(link.startsWith(`${baseURL}recipes/run#r1.`), link).toBe(true);
 		await page.goto(link);
 		await expect(page.getByRole('heading', { name: 'Merge & shrink' })).toBeVisible();
 		await expect(page.getByText('Shared with you')).toBeVisible();

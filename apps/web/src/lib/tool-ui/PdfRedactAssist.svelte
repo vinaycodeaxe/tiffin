@@ -3,6 +3,7 @@
 	import { closePdfjs, openPdfjs, toViewportRect } from '@tiffin/tools/lib/pdfjs';
 	import { findPagePii, parseBoxes, type PdfRect } from '@tiffin/tools/lib/textmap';
 	import type { PDFDocumentProxy, PageViewport } from '@tiffin/tools/lib/pdfjs';
+	import { assetUrl } from '#lib/paths.js';
 
 	let {
 		files,
@@ -10,7 +11,6 @@
 		onparams
 	}: { files: TFile[]; params: Params; onparams: (p: Params) => void } = $props();
 
-	const asset = (p: string) => new URL(p, location.origin).href;
 	const SCALE_W = 560;
 	interface PageView {
 		n: number;
@@ -42,7 +42,7 @@
 				doc = await openPdfjs(
 					new Uint8Array(await f.blob.arrayBuffer()),
 					f.name,
-					asset,
+					assetUrl,
 					String(params.password ?? '') || undefined
 				);
 				total = doc.numPages;

@@ -38,8 +38,9 @@ export const test = base.extend<{ guard: Guard }>({
 			page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
 			page.on('request', (r) => {
 				const url = r.url();
-				if (!/^(data|blob):/.test(url) && !url.startsWith(baseURL!))
-					problems.push(`third-party request: ${url}`);
+				if (/^(data|blob):/.test(url) || url.startsWith(baseURL!)) return;
+				const local = new URL(url).origin === new URL(baseURL!).origin;
+				problems.push(`${local ? 'request outside the base path' : 'third-party request'}: ${url}`);
 			});
 			await use({ allow: (p) => allowed.push(p) });
 			expect(

@@ -1,7 +1,9 @@
 import packsJson from '@tiffin/tools/ai/packs.json';
 import { PACK_CACHE } from './cache-names';
+import { assetUrl } from './paths';
 
 export interface AssetFile {
+	/** Root-style site path such as '/models/u2netp.onnx'; fetch and cache it as assetUrl(path). */
 	path: string;
 	bytes: number;
 	sha256?: string;
@@ -57,7 +59,7 @@ export const MODEL_PACKS: Pack[] = (packsJson as (Omit<Pack, 'kind'> & { optiona
 
 /** Engine groups, built from the hashed vendor manifest written at build time. */
 export async function enginePacks(): Promise<Pack[]> {
-	const res = await fetch('/vendor/manifest.json');
+	const res = await fetch(assetUrl('/vendor/manifest.json'));
 	if (!res.ok) return [];
 	const files = (await res.json()) as AssetFile[];
 	return ENGINES.map((g) => ({
@@ -75,7 +77,7 @@ export async function cachedBytes(p: Pack): Promise<number> {
 	if (!('caches' in globalThis)) return 0;
 	const cache = await caches.open(PACK_CACHE);
 	let n = 0;
-	for (const f of p.files) if (await cache.match(f.path)) n += f.bytes;
+	for (const f of p.files) if (await cache.match(assetUrl(f.path))) n += f.bytes;
 	return n;
 }
 
@@ -92,12 +94,13 @@ export async function downloadPack(
 	const total = packBytes(p) || 1;
 	let done = 0;
 	for (const f of p.files) {
-		if (await cache.match(f.path)) {
+		const url = assetUrl(f.path);
+		if (await cache.match(url)) {
 			done += f.bytes;
 			onProgress(done / total);
 			continue;
 		}
-		const res = await fetch(f.path, { signal, cache: 'no-store' });
+		const res = await fetch(url, { signal, cache: 'no-store' });
 		if (!res.ok || !res.body)
 			throw new Error(`Couldn't download ${f.path.split('/').pop()} (HTTP ${res.status}).`);
 		const reader = res.body.getReader();
@@ -119,7 +122,7 @@ export async function downloadPack(
 			throw new Error(`${f.path.split('/').pop()} failed its integrity check — try again.`);
 		}
 		await cache.put(
-			f.path,
+			url,
 			new Response(blob, {
 				headers: { 'Content-Type': blob.type, 'Content-Length': String(blob.size) }
 			})
@@ -130,5 +133,5 @@ export async function downloadPack(
 
 export async function removePack(p: Pack): Promise<void> {
 	const cache = await caches.open(PACK_CACHE);
-	await Promise.all(p.files.map((f) => cache.delete(f.path)));
+	await Promise.all(p.files.map((f) => cache.delete(assetUrl(f.path))));
 }

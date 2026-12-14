@@ -1,0 +1,25 @@
+import { basePath } from '../site.config.js';
+
+/**
+ * How the site under test is served (E2E_SERVER):
+ * - 'swa': like Azure Static Web Apps, following build/staticwebapp.config.json (default at the root);
+ * - 'subpath': a static host without custom headers, under BASE_PATH (default when BASE_PATH is set);
+ * - 'preview': `vite preview` with the production headers.
+ * E2E_BASE_URL tests a running or deployed site instead (served like E2E_SERVER says), E2E_PORT picks
+ * the local port (default 4173) so parallel runs don't share a server.
+ */
+export type Server = 'swa' | 'subpath' | 'preview';
+
+const requested = process.env.E2E_SERVER;
+if (requested && !['swa', 'subpath', 'preview'].includes(requested))
+	throw new Error(`E2E_SERVER must be swa, subpath or preview (got "${requested}")`);
+export const server: Server = (requested as Server | undefined) ?? (basePath ? 'subpath' : 'swa');
+if (server === 'swa' && basePath)
+	throw new Error('E2E_SERVER=swa serves the site from the root: unset BASE_PATH');
+
+export const port = Number(process.env.E2E_PORT) || 4173;
+export const external = process.env.E2E_BASE_URL?.replace(/\/*$/, '/');
+export const baseURL = external ?? `http://localhost:${port}${basePath}/`;
+
+/** Whether the host sends the production security headers (CSP, COOP/COEP…) with every response. */
+export const hostHeaders = server !== 'subpath';

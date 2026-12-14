@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { link } from '#lib/paths.js';
 	import { pageTitle } from '#lib/site.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -25,7 +26,7 @@
 		<Button variant="primary" icon="search" onclick={() => (ui.paletteOpen = true)}>
 			Search tools
 		</Button>
-		<Button href="/" icon="house">Home</Button>
+		<Button href={link('/')} icon="house">Home</Button>
 	</div>
 </section>
 

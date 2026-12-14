@@ -132,7 +132,10 @@ export interface RunContext {
 	/** Human-readable line for the on-device work feed. */
 	log: (message: string) => void;
 	device: DeviceInfo;
-	/** Absolute URL for a same-origin asset path such as `/vendor/ort/` or `/models/x.onnx`. */
+	/**
+	 * Absolute URL for a site asset given as a root-style path such as `/vendor/ort/` or `/models/x.onnx`.
+	 * The host resolves it under the deployment's base path (GitHub Pages serves Tiffin from /tiffin-app).
+	 */
 	assetUrl: (path: string) => string;
 }
 

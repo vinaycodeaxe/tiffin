@@ -2,8 +2,9 @@
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
 	import packs from '@tiffin/tools/ai/packs.json';
-	import { CATEGORIES, registry, starterRecipes, toolHref } from '#lib/registry.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { link } from '#lib/paths.js';
+	import { CATEGORIES, registry, starterRecipes, toolPath } from '#lib/registry.js';
+	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import TransformWorkspace from '#lib/tool-ui/TransformWorkspace.svelte';
 	import StudioHost from '#lib/studios/StudioHost.svelte';
@@ -54,16 +55,16 @@
 <svelte:head>
 	<title>{pageTitle(`${tool.title} — free, private, works offline`)}</title>
 	<meta name="description" content={tool.seo.answer} />
-	<link rel="canonical" href="{SITE.url}{toolHref(tool)}" />
+	<link rel="canonical" href={publicUrl(toolPath(tool))} />
 	<meta property="og:title" content="{tool.title} — Tiffin" />
 	<meta property="og:description" content={tool.seo.answer} />
 </svelte:head>
 
 <div class="container page">
 	<nav class="crumbs" aria-label="Breadcrumb">
-		<a href="/tools">Tools</a>
+		<a href={link('/tools')}>Tools</a>
 		<Icon name="chevron-right" size={14} />
-		<a href="/tools#{tool.category}">{category?.title}</a>
+		<a href={link(`/tools#${tool.category}`)}>{category?.title}</a>
 	</nav>
 
 	<header class="head">
@@ -120,7 +121,7 @@
 			<h2 id="recipes-h">Use it in a recipe</h2>
 			<div class="recipes">
 				{#each inRecipes as r (r.id)}
-					<a class="card recipe" href="/recipes/{r.id}">
+					<a class="card recipe" href={link(`/recipes/${r.id}`)}>
 						<span class="emoji" aria-hidden="true">{r.emoji}</span>
 						<span>
 							<strong>{r.name}</strong><span class="muted">
@@ -130,7 +131,7 @@
 					</a>
 				{/each}
 				{#if tool.kind === 'transform'}
-					<a class="card recipe new" href="/recipes/new?tool={tool.id}">
+					<a class="card recipe new" href={link(`/recipes/new?tool=${tool.id}`)}>
 						<span class="emoji" aria-hidden="true">＋</span>
 						<span>
 							<strong>Build your own</strong><span class="muted">

@@ -1,5 +1,6 @@
 import { ToolRegistry, type ToolMeta } from '@tiffin/core';
 import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools';
+import { link } from '#lib/paths.js';
 
 export const registry = new ToolRegistry(tools);
 export { CATEGORIES, starterRecipes };
@@ -23,9 +24,15 @@ export function toolBySlug(slug: string): ToolMeta | undefined {
 	return bySlug.get(slug);
 }
 
+/** Site path of a tool's page, without the base path: '/tools/merge-pdf'. */
+export function toolPath(tool: ToolMeta): `/tools/${string}` {
+	return `/tools/${toolSlug(tool)}`;
+}
+
+/** Link to a tool's page (base-aware), or to the catalogue for an unknown id. */
 export function toolHref(tool: ToolMeta | string): string {
 	const t = typeof tool === 'string' ? registry.get(tool) : tool;
-	return t ? `/tools/${toolSlug(t)}` : '/tools';
+	return link(t ? toolPath(t) : '/tools');
 }
 
 /** Hand-picked order for the home bento (highest demand first). */

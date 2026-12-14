@@ -8,9 +8,10 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "node scripts/copy-vendor.mjs && node scripts/write-headers.mjs && vite dev",
-		"build": "node scripts/copy-vendor.mjs && node scripts/write-headers.mjs && vite build",
+		"dev": "node scripts/copy-vendor.mjs && node scripts/write-host-files.mjs && vite dev",
+		"build": "node scripts/copy-vendor.mjs && node scripts/write-host-files.mjs && vite build && node scripts/write-swa-config.mjs",
 		"preview": "vite preview",
+		"serve": "node scripts/serve.mjs",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p src/service-worker/tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",

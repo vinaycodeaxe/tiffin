@@ -3,7 +3,7 @@
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import type { EditItem, FieldValue, FormField } from '@tiffin/tools/lib/pdf-edit';
 	import { closePdfjs, openPdfjs, safeScale, type PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
-	import { assetUrl } from '#lib/env.js';
+	import { assetUrl } from '#lib/paths.js';
 	import { download } from '#lib/files.js';
 	import { toolHref } from '#lib/registry.js';
 	import { recordSuccess } from '#lib/engine/run.svelte.js';

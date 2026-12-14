@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { formatBytes } from '@tiffin/core';
+	import { link } from '#lib/paths.js';
 	import { CATEGORIES, FEATURED, registry, starterRecipes, toolHref } from '#lib/registry.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
@@ -34,7 +35,7 @@
 <svelte:head>
 	<title>{pageTitle()}</title>
 	<meta name="description" content={description} />
-	<link rel="canonical" href={SITE.url} />
+	<link rel="canonical" href={publicUrl('/')} />
 	<meta property="og:title" content="Tiffin — your files never leave your device" />
 	<meta property="og:description" content={description} />
 </svelte:head>
@@ -84,28 +85,30 @@
 				recipe travels, your files never do.
 			</p>
 		</div>
-		<Button href="/recipes/new" icon="plus">New recipe</Button>
+		<Button href={link('/recipes/new')} icon="plus">New recipe</Button>
 	</div>
 	<div class="recipes">
 		{#each mine as r (r.id)}
 			<RecipeCard
 				recipe={r}
-				href="/recipes/run?id={r.id}"
+				href={link(`/recipes/run?id=${r.id}`)}
 				badge="Yours"
 				meta="{r.runs} run{r.runs === 1 ? '' : 's'}"
 			/>
 		{/each}
 		{#each starterRecipes.slice(0, 6 - mine.length) as r (r.id)}
-			<RecipeCard recipe={r} href="/recipes/{r.id}" meta={r.audience} />
+			<RecipeCard recipe={r} href={link(`/recipes/${r.id}`)} meta={r.audience} />
 		{/each}
 	</div>
-	<p class="more"><a href="/recipes">All recipes <Icon name="arrow-right" size={14} /></a></p>
+	<p class="more">
+		<a href={link('/recipes')}>All recipes <Icon name="arrow-right" size={14} /></a>
+	</p>
 </section>
 
 <section class="container block" aria-labelledby="popular-h">
 	<div class="head">
 		<h2 id="popular-h">Popular tools</h2>
-		<a href="/tools" class="see">All {total} tools <Icon name="arrow-right" size={14} /></a>
+		<a href={link('/tools')} class="see">All {total} tools <Icon name="arrow-right" size={14} /></a>
 	</div>
 	<div class="bento">
 		{#each featured as t, i (t.id)}
@@ -118,7 +121,7 @@
 	<h2 id="cats-h" class="head">Browse by kind</h2>
 	<div class="cats">
 		{#each CATEGORIES as c (c.id)}
-			<a class="cat card" href="/tools#{c.id}">
+			<a class="cat card" href={link(`/tools#${c.id}`)}>
 				<strong>{c.title}</strong>
 				<span class="muted">{c.blurb}</span>
 				<span class="mono count">{counts[c.id]} tools</span>
@@ -164,10 +167,10 @@
 				codecs, OCR and AI models run inside your browser tab using WebAssembly. The site's security
 				policy forbids it from connecting anywhere else, and you can watch the live request counter
 				in the
-				<a href="/privacy">Privacy center</a>.
+				<a href={link('/privacy')}>Privacy center</a>.
 			</p>
 		</div>
-		<Button href="/privacy" icon="shield">See the proof</Button>
+		<Button href={link('/privacy')} icon="shield">See the proof</Button>
 	</div>
 </section>
 

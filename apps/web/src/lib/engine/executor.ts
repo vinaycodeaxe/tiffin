@@ -10,6 +10,7 @@ import {
 	type ToolMeta
 } from '@tiffin/core';
 import { runners } from '@tiffin/tools/runners';
+import { assetUrl } from '#lib/paths.js';
 
 let device: DeviceInfo | null = null;
 export function getDevice(): DeviceInfo {
@@ -206,7 +207,7 @@ class WorkerPool {
 				files,
 				params,
 				device: getDevice(),
-				origin: location.origin
+				assets: assetUrl('/')
 			});
 		});
 	}
@@ -215,10 +216,6 @@ class WorkerPool {
 let pool: WorkerPool | null = null;
 let memory: Gate | null = null;
 const heavyGate = new Gate(1);
-
-function assetUrl(p: string): string {
-	return new URL(p, location.origin).href;
-}
 
 async function runMain(
 	tool: ToolMeta,

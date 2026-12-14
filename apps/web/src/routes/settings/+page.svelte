@@ -10,7 +10,8 @@
 		removePack,
 		type Pack
 	} from '#lib/packs.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { link } from '#lib/paths.js';
+	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { install } from '#lib/stores/install.svelte.js';
 	import { prefs, type Theme } from '#lib/stores/prefs.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
@@ -135,7 +136,7 @@
 		name="description"
 		content="Theme, calm mode, readable font, and offline downloads for Tiffin's engines and on-device AI models."
 	/>
-	<link rel="canonical" href="{SITE.url}/settings" />
+	<link rel="canonical" href={publicUrl('/settings')} />
 </svelte:head>
 
 <div class="container page">
@@ -317,7 +318,7 @@
 			</p>
 		{/if}
 		<p class="muted small">
-			Version {shell?.version || '—'} · <a href="/about">About &amp; licences</a>
+			Version {shell?.version || '—'} · <a href={link('/about')}>About &amp; licences</a>
 		</p>
 	</section>
 </div>
