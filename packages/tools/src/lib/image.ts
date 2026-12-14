@@ -211,9 +211,17 @@ export async function encodeToTarget(
 	return { ...(smallest as { blob: Blob; quality: number }), fits: false };
 }
 
-/** RGBA pixels of a downscaled copy (longest side ≤ `maxSide`) — enough for colour analysis. */
+/**
+ * A grid of the image's own pixels (longest side ≤ `maxSide`), in sRGB, for colour analysis. Sampled
+ * rather than resampled: smoothing blends neighbours into colours that aren't in the image, and some
+ * filters (WebKit's on Linux) overshoot at edges.
+ */
 export function samplePixels(source: CanvasImageSource & { width: number; height: number }, maxSide = 160): ImageData {
 	const s = Math.min(1, maxSide / Math.max(source.width, source.height));
-	const canvas = resizeTo(source, Math.max(1, Math.round(source.width * s)), Math.max(1, Math.round(source.height * s)));
-	return ctx2d(canvas).getImageData(0, 0, canvas.width, canvas.height);
+	const canvas = createCanvas(Math.max(1, Math.round(source.width * s)), Math.max(1, Math.round(source.height * s)));
+	const g = canvas.getContext('2d', { colorSpace: 'srgb', willReadFrequently: true });
+	if (!g) throw new ToolError('Could not create an image canvas.', 'The image may be too large for this device.');
+	g.imageSmoothingEnabled = false;
+	g.drawImage(source, 0, 0, canvas.width, canvas.height);
+	return g.getImageData(0, 0, canvas.width, canvas.height, { colorSpace: 'srgb' });
 }

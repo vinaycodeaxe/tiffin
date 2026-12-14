@@ -10,6 +10,14 @@ export interface Swatch {
 
 type Lab = [number, number, number];
 
+/**
+ * Colours closer than this (OKLab distance) are one colour: noise and edge artefacts sit about 0.01–0.03
+ * from the colour they came from, while distinct shades of a design palette are 0.05 or more apart.
+ */
+const SAME = 0.04;
+/** Groups with a smaller share of the pixels are edges and specks (blends, ringing), not dominant colours. */
+const MIN_SHARE = 0.01;
+
 const lab = (r: number, g: number, b: number): Lab => {
 	const o = rgbToOklab({ r: r / 255, g: g / 255, b: b / 255, alpha: 1 });
 	return [o.l, o.a, o.b];
@@ -101,7 +109,7 @@ export function extractPalette(data: Uint8ClampedArray | Uint8Array, count: numb
 		if (!moved) break;
 	}
 
-	// 4) Each colour is the exact average of its pixels (not a lab round-trip).
+	// 4) Each colour is the exact average of its pixels (not an OKLab round-trip).
 	const groups = centers.map(() => ({ n: 0, r: 0, g: 0, b: 0 }));
 	list.forEach((b, i) => {
 		const gr = groups[assign[i]!]!;
@@ -110,20 +118,37 @@ export function extractPalette(data: Uint8ClampedArray | Uint8Array, count: numb
 		gr.g += b.g;
 		gr.b += b.b;
 	});
-	const swatches: Swatch[] = groups
+	const found = groups
 		.filter((g) => g.n)
-		.map((g) => {
-			const rgb: [number, number, number] = [Math.round(g.r / g.n), Math.round(g.g / g.n), Math.round(g.b / g.n)];
-			return { hex: toHex(toRgba(rgb), false), rgb, share: g.n / total };
-		});
-	// Merge near-identical colours (e.g. a flat logo asked for 8 colours).
-	const merged: Swatch[] = [];
-	for (const sw of swatches.sort((a, b) => b.share - a.share)) {
-		const twin = merged.find((m) => distance(m.rgb, sw.rgb) < 0.02);
-		if (twin) twin.share += sw.share;
-		else merged.push({ ...sw });
+		.map((g) => ({ rgb: [g.r / g.n, g.g / g.n, g.b / g.n] as [number, number, number], share: g.n / total }))
+		.sort((a, b) => b.share - a.share);
+	// 5) Near-identical colours are one (a flat logo asked for 8 colours, noise, JPEG artefacts): their
+	// average, weighted by their pixels.
+	const merged: typeof found = [];
+	for (const c of found) {
+		const twin = merged.find((m) => distance(m.rgb, c.rgb) < SAME);
+		if (!twin) {
+			merged.push({ rgb: [...c.rgb], share: c.share });
+			continue;
+		}
+		const n = twin.share + c.share;
+		twin.rgb = twin.rgb.map((v, i) => (v * twin.share + c.rgb[i]! * c.share) / n) as [number, number, number];
+		twin.share = n;
 	}
-	return merged.sort((a, b) => b.share - a.share || a.hex.localeCompare(b.hex));
+	// 6) Specks and edges aren't dominant colours: their pixels count towards the nearest colour that is.
+	const kept = merged.filter((c) => c.share >= MIN_SHARE);
+	for (const c of merged) {
+		if (c.share >= MIN_SHARE) continue;
+		let best = kept[0]!;
+		for (const k of kept) if (distance(k.rgb, c.rgb) < distance(best.rgb, c.rgb)) best = k;
+		best.share += c.share;
+	}
+	return kept
+		.map((c): Swatch => {
+			const rgb = c.rgb.map(Math.round) as [number, number, number];
+			return { hex: toHex(toRgba(rgb), false), rgb, share: c.share };
+		})
+		.sort((a, b) => b.share - a.share || a.hex.localeCompare(b.hex));
 }
 
 function distance(a: [number, number, number], b: [number, number, number]): number {

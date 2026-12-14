@@ -163,8 +163,10 @@ test.describe('pixelate or blur areas', () => {
 test.describe('colour palette', () => {
 	test('finds the dominant colours in order and exports CSS variables', async ({ page }) => {
 		await page.goto('tools/colour-palette-from-image');
-		const stripes = pixelPng(200, 100, (x) =>
-			x < 100 ? [29, 78, 216, 255] : x < 160 ? [245, 158, 11, 255] : [16, 185, 129, 255]
+		// Far wider than the 160 px it's sampled at, with an edge at an odd x: smoothing would blend the
+		// stripes into colours that aren't in the image (and WebKit's cubic filter on Linux overshoots).
+		const stripes = pixelPng(1000, 100, (x) =>
+			x < 501 ? [29, 78, 216, 255] : x < 801 ? [245, 158, 11, 255] : [16, 185, 129, 255]
 		);
 		await page
 			.locator('input[type=file]')

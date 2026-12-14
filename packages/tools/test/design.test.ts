@@ -101,6 +101,57 @@ describe('palette', () => {
 		expect(extractPalette(new Uint8ClampedArray([1, 2, 3, 0]), 4)).toEqual([]);
 	});
 
+	/** Opaque pixels: each colour `n` times, every channel shifted by up to ±`noise` (seeded). */
+	function painted(colours: [number[], number][], noise = 0): Uint8ClampedArray {
+		let seed = 7;
+		const rand = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
+		const px: number[] = [];
+		for (const [rgb, n] of colours)
+			for (let i = 0; i < n; i++) px.push(...rgb.map((v) => Math.round(v + (rand() * 2 - 1) * noise)), 255);
+		return new Uint8ClampedArray(px);
+	}
+
+	it('ignores noise and the colours that edges invent', () => {
+		const stripes = [
+			[29, 78, 216],
+			[245, 158, 11],
+			[16, 185, 129]
+		];
+		const data = painted(
+			[
+				[stripes[0]!, 500],
+				[stripes[1]!, 300],
+				[stripes[2]!, 200],
+				// What a resampler makes of the edges: blends of neighbouring stripes, and colours pushed
+				// past a stripe's own (#ffa201 was the 4th swatch WebKit on Linux reported).
+				[[137, 118, 114], 6],
+				[[131, 172, 70], 4],
+				[[255, 162, 1], 6],
+				[[18, 74, 226], 4]
+			],
+			3
+		);
+		const p = extractPalette(data, 6);
+		expect(p).toHaveLength(3);
+		p.forEach((sw, i) => sw.rgb.forEach((v, j) => expect(Math.abs(v - stripes[i]![j]!)).toBeLessThanOrEqual(2)));
+		p.forEach((sw, i) => expect(Math.abs(sw.share - [0.5, 0.3, 0.2][i]!)).toBeLessThan(0.02));
+		expect(p.reduce((n, sw) => n + sw.share, 0)).toBeCloseTo(1, 10);
+	});
+
+	it('keeps distinct shades and real accent colours', () => {
+		// Tailwind's blue-700 and blue-600 are 0.058 apart in OKLab; a 2 % red is a real accent.
+		const shades = painted([
+			[[29, 78, 216], 49],
+			[[37, 99, 235], 49],
+			[[220, 38, 38], 2]
+		]);
+		expect(extractPalette(shades, 6).map((sw) => [sw.hex, sw.share])).toEqual([
+			['#1d4ed8', 0.49],
+			['#2563eb', 0.49],
+			['#dc2626', 0.02]
+		]);
+	});
+
 	it('exports CSS, JSON, GPL and ASE', () => {
 		const p = extractPalette(pixels(), 3);
 		expect(paletteCss(p)).toContain('--palette-1: #ff0000;');
