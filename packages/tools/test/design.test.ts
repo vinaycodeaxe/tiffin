@@ -13,7 +13,7 @@ import {
 } from '../src/lib/color';
 import { extractPalette, paletteAse, paletteCss, paletteGpl, paletteJson, readAse } from '../src/lib/palette';
 import { encodeIco, faviconHtml, iconPath, placeArtwork, readIco, webManifest } from '../src/lib/favicon';
-import { aspectRatio, centeredBox, cropRect, dragBox, fitAspect, frameSize, parseBox, straightenScale } from '../src/lib/crop';
+import { aspectRatio, centeredBox, cropHandles, cropRect, dragBox, fitAspect, frameSize, parseBox, straightenScale } from '../src/lib/crop';
 import { areasParam, blockSize, parseAreas } from '../src/lib/areas';
 
 const hex = (s: string) => toHex(parseColor(s)!);
@@ -222,6 +222,17 @@ describe('favicon helpers', () => {
 });
 
 describe('crop geometry', () => {
+	it('keeps the handles and the box itself full-size touch targets', () => {
+		// Roomy: finger-size handles on every corner and edge.
+		expect(cropHandles(300, 200, 44)).toEqual({ size: 44, ns: true, ew: true });
+		// Smaller: handles shrink (never under 24 px) so 26 px stay clear to drag the box by…
+		expect(cropHandles(60, 300, 44)).toEqual({ size: 34, ns: false, ew: true });
+		expect(cropHandles(50, 50, 44)).toEqual({ size: 24, ns: true, ew: true });
+		// …and edge handles show only with room between the corners.
+		expect(cropHandles(49, 49, 24)).toEqual({ size: 24, ns: false, ew: false });
+		expect(cropHandles(10, 10, 44).size).toBe(24);
+	});
+
 	it('straightens without empty corners', () => {
 		expect(straightenScale(100, 100, 0)).toBe(1);
 		expect(straightenScale(100, 100, 45)).toBeCloseTo(Math.SQRT1_2, 6);

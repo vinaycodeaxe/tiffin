@@ -1,7 +1,14 @@
+import type { Page } from '@playwright/test';
 import { downloaded, expect, pngFile, test } from './fixtures';
 import { expectAccessible, icoImages, imagePixels, pixelPng, pngSize, readZip } from './formats';
 
 const BLUE: [number, number, number, number] = [30, 120, 200, 255];
+
+/** The crop area, whole and below the sticky header, as when someone uses it (axe sees what's covered). */
+const showCropArea = (page: Page) =>
+	page
+		.locator('.assist .wrap')
+		.evaluate((e) => e.scrollIntoView({ block: 'start', behavior: 'instant' }));
 
 test.describe('crop image', () => {
 	test('circle crop in 1:1, resized with the keyboard, applied to a batch', async ({ page }) => {
@@ -28,6 +35,7 @@ test.describe('crop image', () => {
 		// Keyboard: Shift+arrow on a corner handle resizes in 5% steps, keeping the ratio.
 		await assist.getByRole('button', { name: /bottom-right corner/ }).press('Shift+ArrowLeft');
 		await expect(assist.getByRole('heading')).toHaveText('Crop · 370 × 370 px');
+		await showCropArea(page);
 		await expectAccessible(page);
 
 		await page.getByRole('button', { name: 'Crop image · 2 files' }).click();
@@ -54,7 +62,9 @@ test.describe('crop image', () => {
 		});
 	});
 
-	test('rotating a quarter turn swaps the frame', async ({ page }) => {
+	test('rotating a quarter turn swaps the frame; a tiny box keeps its handles usable', async ({
+		page
+	}) => {
 		await page.goto('tools/crop-image');
 		await page
 			.locator('input[type=file]')
@@ -75,6 +85,24 @@ test.describe('crop image', () => {
 			page.getByRole('button', { name: 'Download', exact: true }).click()
 		]);
 		expect(pngSize(await downloaded(download))).toEqual({ width: 400, height: 600 });
+
+		// Shrunk as far as it goes, the box keeps every handle a full-size target that overlaps no other.
+		const corner = page.getByRole('button', { name: /bottom-right corner/ });
+		for (let i = 0; i < 20; i++) await corner.press('Shift+ArrowLeft');
+		for (let i = 0; i < 20; i++) await corner.press('Shift+ArrowUp');
+		await expect(heading).not.toHaveText('Crop · 400 × 600 px');
+		await showCropArea(page);
+		const handles = await page
+			.getByRole('region', { name: 'Crop area' })
+			.locator('.handle')
+			.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+		for (const r of handles) expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(24);
+		for (const [i, a] of handles.entries())
+			for (const b of handles.slice(i + 1))
+				expect(
+					a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+				).toBe(true);
+		await expectAccessible(page);
 	});
 });
 

@@ -89,6 +89,19 @@ export function fitAspect(box: Box, frameW: number, frameH: number, ratio: numbe
 
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw' | 'move';
 
+/** The smallest a crop box can be dragged on screen (CSS px): room for its handles and for the box itself. */
+export const MIN_BOX_PX = 50;
+
+/**
+ * Handles for a crop box shown at `boxW` × `boxH` CSS px, as touch targets (WCAG 2.5.8): `max` px (44 for
+ * fingers, 24 for a mouse) on a roomy box, down to 24 on a small one so the box keeps 26 px clear between
+ * its corner handles to be dragged by; edge handles only where they fit between the corners.
+ */
+export function cropHandles(boxW: number, boxH: number, max: number): { size: number; ns: boolean; ew: boolean } {
+	const size = Math.max(24, Math.min(max, Math.min(boxW, boxH) - 26));
+	return { size, ns: boxW >= 2 * size + 2, ew: boxH >= 2 * size + 2 };
+}
+
 /**
  * Drag a handle by (dx, dy) — fractions of the frame — keeping an optional pixel aspect ratio.
  * The opposite edge/corner stays put; the box never leaves the frame or gets smaller than `min`.

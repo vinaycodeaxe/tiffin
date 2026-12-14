@@ -4,14 +4,17 @@
 		aspectRatio,
 		boxParam,
 		centeredBox,
+		cropHandles,
 		dragBox,
 		fitAspect,
 		frameSize,
+		MIN_BOX_PX,
 		parseBox,
 		type Box,
 		type Handle
 	} from '@tiffin/tools/lib/crop';
 	import { decodeImage } from '@tiffin/tools/lib/image';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { getDevice } from '#lib/engine/executor.js';
 	import Button from '#lib/ui/Button.svelte';
 
@@ -128,13 +131,23 @@
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		const [x, y] = point(e);
 		drag = { handle, x, y, start: box };
+		if (handle !== 'move') active = handle;
 	}
 
 	function moveHandle(e: PointerEvent) {
 		if (!drag) return;
 		const [x, y] = point(e);
 		commit(
-			dragBox(drag.start, drag.handle, x - drag.x, y - drag.y, frame.width, frame.height, ratio)
+			dragBox(
+				drag.start,
+				drag.handle,
+				x - drag.x,
+				y - drag.y,
+				frame.width,
+				frame.height,
+				ratio,
+				minBox
+			)
 		);
 	}
 
@@ -154,7 +167,7 @@
 			Math.abs(x - drawing.x),
 			Math.abs(y - drawing.y)
 		];
-		if (raw[2] < 0.01 || raw[3] < 0.01) return;
+		if (raw[2] < minBox || raw[3] < minBox) return;
 		commit(fitAspect(raw, frame.width, frame.height, ratio));
 	}
 
@@ -169,7 +182,7 @@
 		const v = d[e.key];
 		if (!v) return;
 		e.preventDefault();
-		commit(dragBox(box, handle, v[0], v[1], frame.width, frame.height, ratio));
+		commit(dragBox(box, handle, v[0], v[1], frame.width, frame.height, ratio, minBox));
 	}
 
 	function rotate(by: number) {
@@ -187,6 +200,21 @@
 		{ h: 'w', label: 'left edge' }
 	];
 	const pct = (v: number) => `${v * 100}%`;
+
+	// Handles are touch targets that never overlap (cropHandles): their size goes to the box as --t.
+	const coarse = new MediaQuery('pointer: coarse');
+	const boxW = $derived(box[2] * display.w);
+	const boxH = $derived(box[3] * display.h);
+	const handles = $derived(cropHandles(boxW, boxH, coarse.current ? 44 : 24));
+	let active = $state<Handle | null>(null);
+	const shown = $derived(
+		HANDLES.filter(
+			({ h }) =>
+				h.length === 2 || h === active || (h === 'n' || h === 's' ? handles.ns : handles.ew)
+		)
+	);
+	/** MIN_BOX_PX on screen, as a fraction of the frame (dragBox's `min`). */
+	const minBox = $derived(Math.max(MIN_BOX_PX / display.w, MIN_BOX_PX / display.h));
 </script>
 
 <section class="card assist" aria-label="Crop area">
@@ -260,6 +288,9 @@
 					style:top={pct(box[1])}
 					style:width={pct(box[2])}
 					style:height={pct(box[3])}
+					style:--bw="{boxW}px"
+					style:--bh="{boxH}px"
+					style:--t="{handles.size}px"
 				>
 					<button
 						type="button"
@@ -271,14 +302,22 @@
 						onkeydown={(e) => keyMove(e, 'move')}
 					></button>
 					<span class="grid" aria-hidden="true"></span>
-					{#each HANDLES as { h, label } (h)}
+					{#each shown as { h, label } (h)}
 						<button
 							type="button"
 							class="handle {h}"
 							aria-label="Resize from the {label}. Use the arrow keys."
 							onpointerdown={(e) => startHandle(e, h)}
 							onpointermove={moveHandle}
-							onpointerup={() => (drag = null)}
+							onpointerup={(e) => {
+								drag = null;
+								// Safari doesn't focus buttons on click: the handle was only active for the drag.
+								if (document.activeElement !== e.currentTarget) active = null;
+							}}
+							onfocus={() => (active = h)}
+							onblur={() => {
+								if (!drag) active = null;
+							}}
 							onkeydown={(e) => keyMove(e, h)}
 						></button>
 					{/each}
@@ -297,6 +336,13 @@
 		padding: var(--s-4);
 		display: grid;
 		gap: 10px;
+		/* The largest handle (cropHandles in the script sets each box's); the photo keeps room for it. */
+		--t: 24px;
+	}
+	@media (pointer: coarse) {
+		.assist {
+			--t: 44px;
+		}
 	}
 	header {
 		display: flex;
@@ -352,7 +398,8 @@
 			10px -10px,
 			-10px 0;
 		border-radius: 12px;
-		padding: 16px;
+		/* Room for the handles at the photo's edges. */
+		padding: calc(var(--t) / 2 + 4px);
 		overflow: hidden;
 	}
 	.stage {
@@ -414,10 +461,19 @@
 	}
 	.handle {
 		position: absolute;
-		width: 24px;
-		height: 24px;
-		margin: -12px 0 0 -12px;
+		width: var(--t);
+		height: var(--t);
+		margin: calc(var(--t) / -2) 0 0 calc(var(--t) / -2);
 		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+	}
+	/* The dot you see, inside the larger hit area. */
+	.handle::after {
+		content: '';
+		position: absolute;
+		inset: calc(50% - 10px);
 		border: 2px solid #111;
 		border-radius: 50%;
 		background: #fff;
@@ -425,11 +481,27 @@
 	}
 	.handle:focus-visible {
 		outline: 3px solid var(--focus);
-		outline-offset: 2px;
+		outline-offset: 0;
+	}
+	/* On a box narrower or shorter than a hit area, the corners move apart (2 px, against rounding)
+	   instead of overlapping. */
+	.nw,
+	.sw {
+		left: min(0px, calc((var(--bw) - var(--t)) / 2 - 1px));
+	}
+	.ne,
+	.se {
+		left: max(100%, calc(100% + (var(--t) - var(--bw)) / 2 + 1px));
+	}
+	.nw,
+	.ne {
+		top: min(0px, calc((var(--bh) - var(--t)) / 2 - 1px));
+	}
+	.sw,
+	.se {
+		top: max(100%, calc(100% + (var(--t) - var(--bh)) / 2 + 1px));
 	}
 	.nw {
-		left: 0;
-		top: 0;
 		cursor: nwse-resize;
 	}
 	.n {
@@ -438,8 +510,6 @@
 		cursor: ns-resize;
 	}
 	.ne {
-		left: 100%;
-		top: 0;
 		cursor: nesw-resize;
 	}
 	.e {
@@ -448,8 +518,6 @@
 		cursor: ew-resize;
 	}
 	.se {
-		left: 100%;
-		top: 100%;
 		cursor: nwse-resize;
 	}
 	.s {
@@ -458,8 +526,6 @@
 		cursor: ns-resize;
 	}
 	.sw {
-		left: 0;
-		top: 100%;
 		cursor: nesw-resize;
 	}
 	.w {
