@@ -399,8 +399,11 @@ test.describe('more video & audio', () => {
 		await open(page, 'audio-converter-ringtone-maker', 'tone.wav');
 		await page.getByLabel('Save as').selectOption('wav');
 		await page.getByLabel(/^Fade in/).fill('0.5');
-		// The switch's input sits under its drawn knob; a click there toggles it through the label.
-		await page.getByRole('switch', { name: /Even out the volume/ }).check({ force: true });
+		// The switch's input sits under its drawn knob: click the switch itself, as a person does, once it
+		// has stopped moving (focusing a field scrolls the page smoothly).
+		const evenOut = page.getByRole('switch', { name: /Even out the volume/ });
+		await page.locator('label').filter({ has: evenOut }).click();
+		await expect(evenOut).toBeChecked();
 		const out = await run(page, 'Audio converter & ringtone maker');
 		expect(out.name).toBe('tone-edited.wav');
 		const { rate, data } = wavSamples(out.data);
