@@ -56,7 +56,7 @@ async function controlled(page: Page) {
 test(
 	'starts and navigates offline after the first visit',
 	BASE_SMOKE,
-	async ({ page, context, browserName }) => {
+	async ({ page, context, browserName, isMobile }) => {
 		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
 		await page.goto('./');
 		await controlled(page);
@@ -67,9 +67,10 @@ test(
 		await expect(page.locator('h1')).toBeVisible();
 		await page.goto('tools/merge-pdf');
 		await expect(page.locator('h1')).toHaveText('Merge PDF');
-		// In-app navigation fetches the next page's code and data, from the cache too.
+		// In-app navigation fetches the next page's code and data, from the cache too. Phones
+		// navigate with the tab bar, larger screens with the header.
 		await page
-			.getByRole('navigation', { name: 'Main' })
+			.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
 			.getByRole('link', { name: 'Recipes' })
 			.click();
 		await expect(page).toHaveURL(/\/recipes$/);
@@ -175,7 +176,8 @@ function startWorkers(page: Page, scripts: [url: string, type: WorkerType][]) {
 // for returning visitors. Vendored files now never need revalidating (vendor.config.js).
 test.describe('a returning visitor, whose browser has the files cached', () => {
 	test('reads text again after a reload, with the page still cross-origin isolated @smoke', async ({
-		page
+		page,
+		isMobile
 	}) => {
 		test.setTimeout(300_000);
 		await page.goto('tools/image-to-text-ocr');
@@ -187,7 +189,7 @@ test.describe('a returning visitor, whose browser has the files cached', () => {
 		expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
 		await readText(page);
 		await page
-			.getByRole('navigation', { name: 'Main' })
+			.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
 			.getByRole('link', { name: 'Tools' })
 			.click();
 		await expect(page).toHaveURL(/\/tools$/);
