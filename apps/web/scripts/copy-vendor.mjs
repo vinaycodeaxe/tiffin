@@ -151,7 +151,7 @@ Corresponding source:
   Build script:     ../../licenses/build/build-espeak.sh on this site (tools/espeak/build-espeak.sh in
                     Tiffin's source; it pins the Emscripten, CMake and Python versions)
   Patch:            ../../licenses/patches/espeak-ng.patch on this site (tools/espeak/espeak-ng.patch:
-                    IPA without phoneme separators; no worker wrapper)
+                    IPA with multi-letter phonemes tied by ^; no worker wrapper)
 
 worker.js: Tiffin (AGPL-3.0-only). It runs eSpeak NG as a separate program in its own worker, loading only
 espeak-ng.mjs and exchanging plain data (text in, phonemes out) with the app through messages.

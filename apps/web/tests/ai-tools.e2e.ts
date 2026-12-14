@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { packsUrl } from '../site.config.js';
@@ -14,6 +15,27 @@ const packsOrigin = /^https:\/\//.test(packsUrl) ? new URL(packsUrl).origin : nu
  */
 const hasModel = (path: string) =>
 	!!external || existsSync(fileURLToPath(new URL(`../static${path}`, import.meta.url)));
+
+/** A 16-bit mono 24 kHz WAV's length in seconds and its loudest sample. */
+function wavStats(wav: Buffer) {
+	expect(wav.subarray(0, 4).toString()).toBe('RIFF');
+	let peak = 0;
+	for (let i = 44; i < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
+	return { seconds: (wav.length - 44) / 2 / 24_000, peak };
+}
+
+/** Transcribe a WAV with Whisper on this device. */
+async function transcribe(page: Page, wav: Buffer, language?: string) {
+	await page.goto('tools/transcribe-audio-video');
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([{ name: 'speech.wav', mimeType: 'audio/wav', buffer: wav }]);
+	if (language) await page.getByLabel('Language').selectOption(language);
+	await page.getByRole('radio', { name: 'Text (.txt)' }).click();
+	await page.getByRole('button', { name: 'Transcribe audio & video', exact: true }).click();
+	return page.getByRole('region', { name: 'Results' });
+}
 
 test.describe("Chrome's built-in AI", () => {
 	test('translate and summarize explain that they need Chrome where it has no AI @smoke', async ({
@@ -119,7 +141,7 @@ test.describe('On-device AI models', () => {
 		expect([out.readUInt32BE(16), out.readUInt32BE(20)]).toEqual([80, 60]);
 	});
 
-	test('speak text with Kokoro, save a WAV and transcribe it back', async ({
+	test('speak English and Hindi with Kokoro, save WAVs and transcribe them back', async ({
 		page,
 		browserName
 	}) => {
@@ -129,14 +151,15 @@ test.describe('On-device AI models', () => {
 			"CI never downloads the 93 MB Kokoro pack; it's tested locally and live"
 		);
 		test.skip(
-			!hasModel('/models/kokoro-82m-v1.0/model_quantized.onnx'),
-			'Needs the Kokoro pack locally: pnpm --filter web models tts-kokoro'
+			!hasModel('/models/kokoro-82m-v1.0/model_quantized.onnx') ||
+				!hasModel('/models/kokoro-82m-v1.0-hindi/voices/hf_alpha.bin'),
+			'Needs the Kokoro packs locally: pnpm --filter web models tts-kokoro tts-kokoro-hindi'
 		);
-		test.setTimeout(420_000);
+		test.setTimeout(600_000);
 		await page.goto('tools/text-to-speech');
 		// Downloads go through the service worker (offline cache, Privacy center) once it controls the page.
 		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-		await expect(page.getByText(/First use downloads the 93\.1 MB voice model/)).toBeVisible();
+		await expect(page.getByText(/First use downloads the 88\.6 MB voice model/)).toBeVisible();
 		await page.getByLabel('Text to read aloud').fill('Hello world. This is a test.');
 		await page.getByRole('combobox', { name: /^Voice/ }).selectOption('am_michael');
 		await page.getByRole('button', { name: 'Speak', exact: true }).click();
@@ -148,12 +171,9 @@ test.describe('On-device AI models', () => {
 		]);
 		expect(download.suggestedFilename()).toBe('speech.michael.wav');
 		const wav = await downloaded(download);
-		expect(wav.subarray(0, 4).toString()).toBe('RIFF');
-		const seconds = (wav.length - 44) / 2 / 24_000;
+		const { seconds, peak } = wavStats(wav);
 		expect(seconds).toBeGreaterThan(1);
 		expect(seconds).toBeLessThan(6);
-		let peak = 0;
-		for (let i = 44; i < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
 		expect(peak).toBeGreaterThan(3000);
 
 		if (packsOrigin) {
@@ -169,14 +189,37 @@ test.describe('On-device AI models', () => {
 		}
 
 		// Whisper (also on this device) should hear the same words.
-		await page.goto('tools/transcribe-audio-video');
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([{ name: 'speech.wav', mimeType: 'audio/wav', buffer: wav }]);
-		await page.getByRole('radio', { name: 'Text (.txt)' }).click();
-		await page.getByRole('button', { name: 'Transcribe audio & video', exact: true }).click();
-		await expect(page.getByRole('region', { name: 'Results' })).toContainText(/hello,? world/i, {
+		await expect(await transcribe(page, wav)).toContainText(/hello,? world/i, { timeout: 200_000 });
+
+		// Hindi: Devanagari text picks a Hindi voice (and English text gives the earlier one back); with the
+		// model on the device, only the Hindi voices download.
+		await page.goto('tools/text-to-speech');
+		const text = page.getByLabel('Text to read aloud');
+		const voice = page.getByRole('combobox', { name: /^Voice/ });
+		const hindi = 'नमस्ते। आज मौसम बहुत अच्छा है।';
+		await text.fill(hindi);
+		await expect(voice).toHaveValue('hf_alpha');
+		await expect(page.getByText('Hindi text, so a Hindi voice.')).toBeVisible();
+		await expect(page.getByText(/This voice downloads once \(510 KB\)/)).toBeVisible();
+		await text.fill('Hello again.');
+		await expect(voice).toHaveValue('af_heart');
+		await text.fill(hindi);
+		await expect(voice).toHaveValue('hf_alpha');
+		await page.getByRole('button', { name: 'Speak', exact: true }).click();
+		await expect(page.getByTestId('speech-audio')).toBeVisible({ timeout: 120_000 });
+		await expect(page.getByText(/Alpha · 0:0\d · WAV/)).toBeVisible();
+		const [hindiDownload] = await Promise.all([
+			page.waitForEvent('download'),
+			page.getByRole('button', { name: 'Download WAV' }).click()
+		]);
+		const hindiWav = await downloaded(hindiDownload);
+		const said = wavStats(hindiWav);
+		expect(said.seconds).toBeGreaterThan(1.5);
+		expect(said.seconds).toBeLessThan(10);
+		expect(said.peak).toBeGreaterThan(3000);
+		// Whisper, listening for Hindi, should hear the greeting: small Whisper models often write Hindi
+		// speech in English ("Namaste. Today … good"), so either script counts.
+		await expect(await transcribe(page, hindiWav, 'hindi')).toContainText(/नमस्ते|namaste/i, {
 			timeout: 200_000
 		});
 	});
@@ -195,6 +238,34 @@ test('the Privacy center declares the model host the build uses', async ({ page 
 	await expect(
 		page.getByText(`large optional models from ${new URL(packsOrigin!).host}`)
 	).toBeVisible();
+});
+
+test('text to speech gives Hindi text a Hindi voice, and English text the earlier voice back', async ({
+	page
+}) => {
+	await page.goto('tools/text-to-speech');
+	const text = page.getByLabel('Text to read aloud');
+	const voice = page.getByRole('combobox', { name: /^Voice/ });
+	await expect(voice.locator('optgroup[label="Hindi"] option')).toHaveText([
+		'Alpha (female)',
+		'Beta (female)',
+		'Omega (male)',
+		'Psi (male)'
+	]);
+	await voice.selectOption('bm_george');
+	await text.fill('नमस्ते, आप कैसे हैं? मैं Google पर search करता हूँ।');
+	await expect(voice).toHaveValue('hf_alpha');
+	await expect(page.getByText('Hindi text, so a Hindi voice.')).toBeVisible();
+	await expect(page.getByText(/First use downloads the 88\.6 MB voice model/)).toBeVisible();
+	await text.fill('Back to English.');
+	await expect(voice).toHaveValue('bm_george');
+
+	// A voice picked by hand for Hindi text stays while the text is Hindi.
+	await text.fill('नमस्ते');
+	await voice.selectOption('am_michael');
+	await text.fill('नमस्ते दुनिया');
+	await expect(voice).toHaveValue('am_michael');
+	await expect(page.getByText('Hindi text, so a Hindi voice.')).toHaveCount(0);
 });
 
 for (const path of [

@@ -102,10 +102,10 @@
 			use: 'Image upscaling model'
 		},
 		{
-			name: 'Kokoro-82M & kokoro.js',
+			name: 'Kokoro-82M, kokoro.js & misaki',
 			by: 'hexgrad',
 			license: 'Apache-2.0',
-			use: 'Text-to-speech model and text preparation'
+			use: 'Text-to-speech model, and preparing English and Hindi text for it'
 		},
 		{
 			name: 'eSpeak NG',

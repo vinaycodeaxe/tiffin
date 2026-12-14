@@ -1,6 +1,7 @@
 /**
  * Kokoro-82M text to speech: text normalisation, sentence chunking, phonemes → tokens, voices and WAV output.
- * The normalisation and phoneme post-processing follow kokoro.js (https://github.com/hexgrad/kokoro, Apache-2.0).
+ * English normalisation and phoneme post-processing follow kokoro.js (https://github.com/hexgrad/kokoro,
+ * Apache-2.0); Hindi phonemes follow Kokoro's reference G2P, misaki's EspeakG2P (https://github.com/hexgrad/misaki).
  */
 
 import { wordsIndian } from './numwords';
@@ -13,26 +14,30 @@ export const MAX_TOKENS = 510;
 export const KOKORO_DIR = '/models/kokoro-82m-v1.0';
 export const MODEL_PATH = `${KOKORO_DIR}/model_quantized.onnx`;
 export const TOKENIZER_PATH = `${KOKORO_DIR}/tokenizer.json`;
-export const voicePath = (id: string) => `${KOKORO_DIR}/voices/${id}.bin`;
+/** Hindi voices are a pack of their own (tts-kokoro-hindi), next to the English ones. */
+export const HINDI_DIR = '/models/kokoro-82m-v1.0-hindi';
+export const voicePath = (id: string) => `${id.startsWith('h') ? HINDI_DIR : KOKORO_DIR}/voices/${id}.bin`;
+
+export type Lang = 'en-us' | 'en' | 'hi';
 
 export interface Voice {
 	id: string;
 	name: string;
-	accent: 'American' | 'British';
+	accent: 'American' | 'British' | 'Hindi';
 	gender: 'Female' | 'Male';
 	/** Kokoro's published quality grade for the voice. */
 	grade: string;
 	/** eSpeak NG language for phonemes. */
-	lang: 'en-us' | 'en';
+	lang: Lang;
 }
 
 const v = (id: string, name: string, grade: string): Voice => ({
 	id,
 	name,
 	grade,
-	accent: id[0] === 'b' ? 'British' : 'American',
+	accent: id[0] === 'h' ? 'Hindi' : id[0] === 'b' ? 'British' : 'American',
 	gender: id[1] === 'm' ? 'Male' : 'Female',
-	lang: id[0] === 'b' ? 'en' : 'en-us'
+	lang: id[0] === 'h' ? 'hi' : id[0] === 'b' ? 'en' : 'en-us'
 });
 
 export const VOICES: Voice[] = [
@@ -45,8 +50,18 @@ export const VOICES: Voice[] = [
 	v('bf_emma', 'Emma', 'B-'),
 	v('bf_isabella', 'Isabella', 'C'),
 	v('bm_george', 'George', 'C'),
-	v('bm_fable', 'Fable', 'C')
+	v('bm_fable', 'Fable', 'C'),
+	v('hf_alpha', 'Alpha', 'C'),
+	v('hf_beta', 'Beta', 'C'),
+	v('hm_omega', 'Omega', 'C'),
+	v('hm_psi', 'Psi', 'C')
 ];
+
+/** Share of a text's words that are written in Devanagari (0–1). */
+export function devanagariShare(text: string): number {
+	const words = text.match(/[\p{L}\p{M}]+/gu) ?? [];
+	return words.length ? words.filter((w) => /[\u0900-\u097F]/.test(w)).length / words.length : 0;
+}
 
 // ── Text normalisation (numbers, money, abbreviations) ──
 
@@ -96,8 +111,8 @@ const sayDecimal = (m: string) => {
 	return `${a} point ${b.split('').join(' ')}`;
 };
 
-/** Prepare text for phonemisation: quotes, punctuation, abbreviations, numbers and currency. */
-export function normalizeText(text: string): string {
+/** Quotes, brackets, CJK punctuation, the danda and whitespace: the same for every language. */
+function normalizePunctuation(text: string): string {
 	return text
 		.replace(/[‘’]/g, "'")
 		.replace(/«/g, '“')
@@ -112,13 +127,23 @@ export function normalizeText(text: string): string {
 		.replace(/：/g, ': ')
 		.replace(/；/g, '; ')
 		.replace(/？/g, '? ')
+		.replace(/\s*[।॥]+/g, '. ')
 		.replace(/[^\S \n]/g, ' ')
 		.replace(/ {2,}/g, ' ')
-		.replace(/(?<=\n) +(?=\n)/g, '')
+		.replace(/(?<=\n) +(?=\n)/g, '');
+}
+
+/** English titles before a name. */
+const titles = (text: string) =>
+	text
 		.replace(/\bD[Rr]\.(?= [A-Z])/g, 'Doctor')
 		.replace(/\b(?:Mr\.|MR\.(?= [A-Z]))/g, 'Mister')
 		.replace(/\b(?:Ms\.|MS\.(?= [A-Z]))/g, 'Miss')
-		.replace(/\b(?:Mrs\.|MRS\.(?= [A-Z]))/g, 'Mrs')
+		.replace(/\b(?:Mrs\.|MRS\.(?= [A-Z]))/g, 'Mrs');
+
+/** Prepare English text for phonemisation: quotes, punctuation, abbreviations, numbers and currency. */
+export function normalizeText(text: string): string {
+	return titles(normalizePunctuation(text))
 		.replace(/\betc\.(?! [A-Z])/gi, 'etc')
 		.replace(/\b(y)eah?\b/gi, "$1e'a")
 		.replace(/(?:₹|\bRs\.?|\bINR) ?\d+(?:,\d+)*(?:\.\d+)?/gi, sayRupees)
@@ -134,6 +159,69 @@ export function normalizeText(text: string): string {
 		.replace(/(?<=[A-Z])\.(?=[A-Z])/gi, '-')
 		.trim();
 }
+
+const HINDI_MONTHS = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'].map((m) =>
+	m.normalize('NFC')
+);
+/** Month names as written, including the other common spellings. */
+const HINDI_MONTH = [...HINDI_MONTHS, 'फरवरी', 'सितम्बर', 'अक्तूबर', 'नवम्बर', 'दिसम्बर'].join('|').normalize('NFC');
+/** Not inside a word (Devanagari vowel signs are marks, so \\b doesn't work there). */
+const START = '(?<![\\p{L}\\p{M}])';
+
+/** A year said the Hindi way: 1947 → "19 सौ 47" (उन्नीस सौ सैंतालीस, where eSpeak NG alone says एक हज़ार नौ सौ…). */
+function hindiYear(year: string): string {
+	const n = Number(year);
+	if (n < 1100 || n > 1999) return year;
+	return `${year.slice(0, 2)} सौ${n % 100 ? ` ${n % 100}` : ''}`;
+}
+
+/** Abbreviations, longest first, each only at the start of a word. */
+const HINDI_ABBREVIATIONS: [RegExp, string][] = (
+	[
+		['कि\\. ?मी\\.', 'किलोमीटर'],
+		['कि\\. ?ग्रा\\.', 'किलोग्राम'],
+		['मि\\. ?ली\\.', 'मिलीलीटर'],
+		['ई\\. ?पू\\.', 'ईसा पूर्व'],
+		['प्रा\\. ?लि\\.', 'प्राइवेट लिमिटेड'],
+		['डॉ\\.|डा\\.', 'डॉक्टर'],
+		['प्रो\\.', 'प्रोफ़ेसर'],
+		['कु\\.', 'कुमारी'],
+		['पृ\\.', 'पृष्ठ'],
+		['लि\\.', 'लिमिटेड'],
+		['प्रा\\.', 'प्राइवेट']
+	] as const
+).map(([from, to]) => [new RegExp(`${START}(?:${from})`.normalize('NFC'), 'gu'), to.normalize('NFC')]);
+
+function sayRupeesHindi(_: string, whole: string, paise?: string): string {
+	const rupees = `${whole} ${Number(whole.replace(/,/g, '')) === 1 ? 'रुपया' : 'रुपये'}`;
+	const p = paise ? Number(paise.padEnd(2, '0')) : 0;
+	return p ? `${rupees} ${p} ${p === 1 ? 'पैसा' : 'पैसे'}` : rupees;
+}
+
+/**
+ * Prepare Hindi (or mixed Hindi and English) text: Devanagari digits, rupee amounts, percentages, dates and
+ * years, and abbreviations that eSpeak NG would misread. Numbers stay digits: eSpeak NG says them in Hindi,
+ * Indian grouping and decimals included.
+ */
+export function normalizeHindi(text: string): string {
+	let t = text.normalize('NFC').replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+	for (const [abbreviation, word] of HINDI_ABBREVIATIONS) t = t.replace(abbreviation, word);
+	return titles(normalizePunctuation(t))
+		.replace(new RegExp(`(?:₹|${START}(?:रु|Rs|INR)\\.?)\\s*(\\d+(?:,\\d+)*)(?:\\.(\\d{1,2}))?(?!\\d)`, 'giu'), sayRupeesHindi)
+		.replace(/(\d+(?:\.\d+)?)\s*%/g, '$1 प्रतिशत')
+		.replace(/(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)/g, (m, d: string, mo: string, y: string) => {
+			const day = Number(d);
+			const month = HINDI_MONTHS[Number(mo) - 1];
+			return day >= 1 && day <= 31 && month ? `${day} ${month} ${hindiYear(y)}` : m;
+		})
+		.replace(new RegExp(`(${HINDI_MONTH}|${START}सन्?)\\s+(\\d{4})(?!\\d)`, 'gu'), (_, before: string, y: string) => `${before} ${hindiYear(y)}`)
+		.replace(/(?<=\d)\s*ई\.(?!\s*पू)/g, ' ईसवी')
+		.replace(/(?<!\d)(\d{4})(?=\s*(?:ईसवी|ईस्वी))/g, (y) => hindiYear(y))
+		.trim();
+}
+
+/** The normalisation for a voice's language. */
+export const normalizeFor = (text: string, lang: Lang): string => (lang === 'hi' ? normalizeHindi(text) : normalizeText(text));
 
 // ── Sentences ──
 
@@ -184,7 +272,33 @@ export function postProcessPhonemes(ps: string, lang: Voice['lang']): string {
 	return out.trim();
 }
 
-/** Phonemise normalised text with eSpeak NG, keeping punctuation (Kokoro uses it for pauses and intonation). */
+/** eSpeak NG's tied phoneme pairs → the single symbols Kokoro's Hindi voices learnt (misaki's EspeakG2P.E2M). */
+const HINDI_E2M: [string, string][] = [
+	['a^ɪ', 'I'],
+	['a^ʊ', 'W'],
+	['d^z', 'ʣ'],
+	['d^ʒ', 'ʤ'],
+	['e^ɪ', 'A'],
+	['o^ʊ', 'O'],
+	['ə^ʊ', 'Q'],
+	['s^s', 'S'],
+	['t^s', 'ʦ'],
+	['t^ʃ', 'ʧ'],
+	['ɔ^ɪ', 'Y']
+];
+
+/** Kokoro's Hindi phonemes from eSpeak NG's tied IPA, as misaki's EspeakG2P makes them for Kokoro's reference. */
+export function hindiPhonemes(ps: string): string {
+	let out = ps;
+	for (const [tied, symbol] of HINDI_E2M) out = out.split(tied).join(symbol);
+	return out.replace(/[\^-]/g, '').replace(/«/g, '(').replace(/»/g, ')').trim();
+}
+
+/**
+ * Phonemise normalised text with eSpeak NG, keeping punctuation (Kokoro uses it for pauses and intonation).
+ * eSpeak NG ties multi-letter phonemes (t^ʃ) and switches language by itself for words in another script, which
+ * is how mixed Hindi and English text works; the switch markers, such as (en), are dropped.
+ */
 export async function phonemize(text: string, lang: Voice['lang'], espeak: EspeakPhonemize): Promise<string> {
 	const parts: { text: string; punct: boolean }[] = [];
 	let last = 0;
@@ -195,7 +309,8 @@ export async function phonemize(text: string, lang: Voice['lang'], espeak: Espea
 	}
 	if (last < text.length) parts.push({ text: text.slice(last), punct: false });
 	const said = await Promise.all(parts.map(async (p) => (p.punct ? p.text : (await espeak(p.text, lang)).join(' '))));
-	return postProcessPhonemes(said.join(''), lang);
+	const ps = said.join('').replace(/\([^()]*\)/g, '');
+	return lang === 'hi' ? hindiPhonemes(ps) : postProcessPhonemes(ps.replace(/\^/g, ''), lang);
 }
 
 /** Phoneme characters → Kokoro token ids (characters outside the vocabulary are dropped). */

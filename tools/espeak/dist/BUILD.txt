@@ -1,4 +1,4 @@
 eSpeak NG 1.52.0 (4870adfa25b1a32b4361592f1be8a40337c58d6c), GPL-3.0-or-later
 Built by tools/espeak/build-espeak.sh with tools/espeak/espeak-ng.patch, Emscripten 7.0.5
 Languages: en hi
-SHA-256: 70612e37c54d01a91ce2bd3ef5ae7901e4af3918ff11c1578031c9b9370d0649
+SHA-256: eb21e8f679c20ba200367356e34a8840677e6ac947080cc76a7284a4efa0115d

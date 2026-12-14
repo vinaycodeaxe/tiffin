@@ -1,20 +1,25 @@
 Tiffin's changes to eSpeak NG 1.52.0, applied by tools/espeak/build-espeak.sh with: patch -p1
-- emscripten/espeakng_glue.cpp: IPA output without a separator between phonemes (words stay
-  separated by spaces), the format Kokoro's phonemes come in.
+- emscripten/espeakng_glue.cpp: IPA output with multi-letter phonemes tied by ^ and no separator between
+  phonemes (words stay separated by spaces), as Kokoro's reference phonemizer asks for (tie='^').
 - emscripten/post.js: keeps the IPA and voice-list API; drops its own worker message handler and the
   audio synthesis callback, which Tiffin doesn't use.
 
 --- a/emscripten/espeakng_glue.cpp
 +++ b/emscripten/espeakng_glue.cpp
-@@ -62,7 +62,7 @@
+@@ -61,10 +61,10 @@
+     espeak_SetSynthCallback(NULL);
          
      int phoneme_options               = (1 << 1); // Use IPA
-     int use_custom_phoneme_separator  = (0 << 7);
+-    int use_custom_phoneme_separator  = (0 << 7);
 -    int phonemes_separator            = ' '; // Use a default value
-+    int phonemes_separator            = 0; // None: words are separated by spaces
++    int use_custom_phoneme_separator  = (1 << 7); // Tie multi-letter phonemes with ^ (phonemizer's tie='^')
++    int phonemes_separator            = '^'; // The tie; no separator: words are separated by spaces
  
-     int phoneme_conf                  = phoneme_options | (phonemes_separator << 8);
+-    int phoneme_conf                  = phoneme_options | (phonemes_separator << 8);
++    int phoneme_conf                  = phoneme_options | use_custom_phoneme_separator | (phonemes_separator << 8);
      
+     FILE* f_phonemes_out = fopen(virtualFileName,"wb");
+     if(!f_phonemes_out)
 --- a/emscripten/post.js
 +++ b/emscripten/post.js
 @@ -53,46 +53,6 @@

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { packFile } from './packs';
 import {
+	devanagariShare,
 	encodeWav,
+	hindiPhonemes,
 	joinAudio,
 	MAX_TOKENS,
+	normalizeFor,
+	normalizeHindi,
 	normalizeText,
 	phonemize,
 	postProcessPhonemes,
@@ -12,6 +17,7 @@ import {
 	STYLE_DIM,
 	styleFor,
 	tokenize,
+	voicePath,
 	VOICES
 } from './tts';
 
@@ -33,6 +39,33 @@ describe('normalizeText', () => {
 	it('normalises quotes, brackets and spacing', () => {
 		expect(normalizeText('  “Hi”   (there)  ')).toBe('"Hi" «there»');
 		expect(normalizeText('a\u00a0b\tc')).toBe('a b c');
+	});
+});
+
+describe('normalizeHindi', () => {
+	it('reads rupees, percentages, dates and years the Hindi way, with Devanagari digits', () => {
+		expect(normalizeHindi('कीमत ₹1,25,000.50 है।')).toBe('कीमत 1,25,000 रुपये 50 पैसे है.');
+		expect(normalizeHindi('रु. 1 और Rs 2.5')).toBe('1 रुपया और 2 रुपये 50 पैसे');
+		expect(normalizeHindi('१५% छूट, 2.5 % ब्याज')).toBe('15 प्रतिशत छूट, 2.5 प्रतिशत ब्याज');
+		expect(normalizeHindi('15/08/1947 को')).toBe('15 अगस्त 19 सौ 47 को');
+		expect(normalizeHindi('०१-०७-२०२५ से')).toBe('1 जुलाई 2025 से');
+		expect(normalizeHindi('26 जनवरी 1950 और सन् 1857')).toBe('26 जनवरी 19 सौ 50 और सन् 18 सौ 57');
+		expect(normalizeHindi('1900 ई. से 500 ई.पू. तक')).toBe('19 सौ ईसवी से 500 ईसा पूर्व तक');
+		// Other numbers stay digits: eSpeak NG says them in Hindi, lakh and crore included.
+		expect(normalizeHindi('1947 लोग, 13/13/2020')).toBe('1947 लोग, 13/13/2020');
+	});
+
+	it('expands abbreviations, which would otherwise end the sentence, only at the start of a word', () => {
+		expect(normalizeHindi('डॉ. शर्मा 5 कि.मी. चले।')).toBe('डॉक्टर शर्मा 5 किलोमीटर चले.');
+		expect(normalizeHindi('कु. रीना, प्रो. वर्मा, पृ. 12')).toBe('कुमारी रीना, प्रोफ़ेसर वर्मा, पृष्ठ 12');
+		expect(normalizeHindi('टाटा प्रा. लि. और 2 कि. ग्रा. आटा')).toBe('टाटा प्राइवेट लिमिटेड और 2 किलोग्राम आटा');
+		expect(normalizeHindi('बाज़ारु. नहीं')).toBe('बाज़ारु. नहीं');
+	});
+
+	it('keeps English words for eSpeak NG to switch to, titles expanded', () => {
+		expect(normalizeHindi('Dr. Rao ने (आज) कहा॥')).toBe('Doctor Rao ने «आज» कहा.');
+		expect(normalizeFor('₹5', 'hi')).toBe('5 रुपये');
+		expect(normalizeFor('₹5', 'en-us')).toBe('five rupees');
 	});
 });
 
@@ -84,6 +117,21 @@ describe('phonemes', () => {
 		expect(calls).toEqual(['en:hello', 'en:world', 'en:ok']);
 	});
 
+	it("gives Hindi Kokoro's symbols for eSpeak NG's tied phonemes, as misaki does", () => {
+		expect(hindiPhonemes('a^ɪ a^ʊ d^z d^ʒ e^ɪ o^ʊ ə^ʊ s^s t^s t^ʃ ɔ^ɪ')).toBe('I W ʣ ʤ A O Q S ʦ ʧ Y');
+		expect(hindiPhonemes('ɡˈuːɡə^l-pˈʌɾ «x»')).toBe('ɡˈuːɡəlpˈʌɾ (x)');
+	});
+
+	it("drops eSpeak NG's language switches and ties, and keeps Hindi punctuation", async () => {
+		const said: Record<string, string> = {
+			'Google की चाय': '(^e^n)ɡˈuːɡə^l(^h^i) ki t^ʃˈaːj',
+			'hello': 'həlˈo^ʊ'
+		};
+		const espeak = async (text: string) => [said[text] ?? text];
+		expect(await phonemize('Google की चाय.', 'hi', espeak)).toBe('ɡˈuːɡəl ki ʧˈaːj.');
+		expect(await phonemize('hello!', 'en-us', espeak)).toBe('həlˈoʊ!');
+	});
+
 	it('maps phonemes to token ids and splits long input at word boundaries', () => {
 		const vocab: Record<string, number> = { a: 1, b: 2, ' ': 3 };
 		expect(tokenize('ab?c a', vocab)).toEqual([1, 2, 3, 1]);
@@ -107,11 +155,29 @@ describe('phonemes', () => {
 		expect(styleFor(voice, -3)[0]).toBe(0);
 	});
 
-	it('lists American and British voices with matching eSpeak languages', () => {
+	it('lists American, British and Hindi voices with matching eSpeak languages and pinned files', () => {
 		expect(VOICES.filter((v) => v.accent === 'British').every((v) => v.lang === 'en' && v.id.startsWith('b'))).toBe(true);
 		expect(VOICES.filter((v) => v.accent === 'American').every((v) => v.lang === 'en-us' && v.id.startsWith('a'))).toBe(true);
+		const hindi = VOICES.filter((v) => v.accent === 'Hindi');
+		expect(hindi.map((v) => v.id)).toEqual(['hf_alpha', 'hf_beta', 'hm_omega', 'hm_psi']);
+		expect(hindi.every((v) => v.lang === 'hi')).toBe(true);
+		for (const v of VOICES) {
+			const file = packFile(voicePath(v.id));
+			expect(file?.sha256, v.id).toMatch(/^[0-9a-f]{64}$/);
+			expect(file!.pack, v.id).toBe(v.lang === 'hi' ? 'tts-kokoro-hindi' : 'tts-kokoro');
+		}
 		expect(VOICES.find((v) => v.id === 'am_michael')?.gender).toBe('Male');
 		expect(new Set(VOICES.map((v) => v.id)).size).toBe(VOICES.length);
+	});
+});
+
+describe('devanagariShare', () => {
+	it('measures how much of the text is Devanagari, ignoring digits and punctuation', () => {
+		expect(devanagariShare('नमस्ते दुनिया!')).toBe(1);
+		expect(devanagariShare('Hello, world 2025')).toBe(0);
+		expect(devanagariShare('123 …')).toBe(0);
+		expect(devanagariShare('मैं Google पर search करता हूँ')).toBeGreaterThan(0.5);
+		expect(devanagariShare('Meeting at 5, फिर chai')).toBeLessThan(0.5);
 	});
 });
 

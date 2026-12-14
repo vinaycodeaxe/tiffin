@@ -1,12 +1,21 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import { subtitlesToText } from '@tiffin/tools/lib/builtin-ai';
-	import { encodeWav, joinAudio, SAMPLE_RATE, VOICES } from '@tiffin/tools/lib/tts';
+	import {
+		devanagariShare,
+		encodeWav,
+		joinAudio,
+		MODEL_PATH,
+		SAMPLE_RATE,
+		TOKENIZER_PATH,
+		voicePath,
+		VOICES
+	} from '@tiffin/tools/lib/tts';
 	import { Speaker } from '@tiffin/tools/media/speaker';
 	import { getDevice } from '#lib/engine/executor.js';
 	import { download } from '#lib/files.js';
-	import { cachedBytes, MODEL_PACKS, packBytes } from '#lib/packs.js';
+	import { MODEL_PACKS, missingBytes } from '#lib/packs.js';
 	import { assetUrl, packsUrl } from '#lib/paths.js';
 	import { readDocument, TEXT_ACCEPT } from './read-document.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -18,8 +27,11 @@
 	/** About 20 minutes of speech; longer jobs would hold too much audio in memory on phones. */
 	const MAX_CHARS = 20_000;
 	const SPEEDS = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
-	const pack = MODEL_PACKS.find((p) => p.id === 'tts-kokoro');
-	const packSize = pack ? packBytes(pack) : 0;
+	/** The files speaking with a voice downloads: the Kokoro model, its tokenizer and the voice. */
+	const filesFor = (id: string) => [MODEL_PATH, TOKENIZER_PATH, voicePath(id)];
+	const modelBytes =
+		MODEL_PACKS.flatMap((p) => p.files).find((f) => f.path === MODEL_PATH)?.bytes ?? 0;
+	const HINDI_VOICE = 'hf_alpha';
 
 	let input = $state('');
 	let fileName = $state<string | null>(null);
@@ -34,7 +46,10 @@
 	let audioUrl = $state<string | null>(null);
 	let audio = $state.raw<Blob | null>(null);
 	let seconds = $state(0);
-	let saved = $state(false);
+	/** Bytes the chosen voice still has to download (null until checked). */
+	let need = $state<number | null>(null);
+	/** The voice chosen before Hindi text switched to a Hindi one, while that switch stands. */
+	let autoFrom = $state<string | null>(null);
 	let deviceVoices = $state.raw<SpeechSynthesisVoice[]>([]);
 	let previewing = $state(false);
 
@@ -44,18 +59,55 @@
 	let playhead = 0;
 
 	const chosen = $derived(VOICES.find((v) => v.id === voice) ?? VOICES[0]!);
+	$effect(() => {
+		const id = voice;
+		void missingBytes(filesFor(id)).then((n) => {
+			if (id === voice) need = n;
+		});
+	});
+	/** A voice built into the device for the quick preview: never an online one, and Hindi only for Hindi. */
+	const previewVoice = $derived(
+		chosen.lang === 'hi'
+			? deviceVoices.find((v) => /^hi([-_]|$)/i.test(v.lang))
+			: (deviceVoices.find((v) =>
+					(chosen.accent === 'British' ? /^en[-_]GB/i : /^en[-_]US/i).test(v.lang)
+				) ?? deviceVoices.find((v) => /^en([-_]|$)/i.test(v.lang)))
+	);
+
+	// Mostly Devanagari text gets a Hindi voice, and the earlier voice comes back when the text stops being
+	// Hindi. A voice picked by hand stands for the kind of text it was picked for.
+	const hindiText = $derived(devanagariShare(input) > 0.5);
+	let pickedFor: boolean | null = null;
+	$effect(() => {
+		const hindi = hindiText;
+		untrack(() => {
+			if (pickedFor === hindi) return;
+			pickedFor = null;
+			if (hindi && chosen.lang !== 'hi') {
+				autoFrom = voice;
+				voice = HINDI_VOICE;
+			} else if (!hindi && autoFrom) {
+				voice = autoFrom;
+				autoFrom = null;
+			}
+		});
+	});
+
+	function pickVoice() {
+		pickedFor = hindiText;
+		autoFrom = null;
+	}
 	const chars = $derived(input.trim().length);
 	const tooLong = $derived(chars > MAX_CHARS);
 
 	onMount(() => {
 		const first = files[0];
 		if (first) void load(first);
-		if (pack) void cachedBytes(pack).then((n) => (saved = n >= packSize));
 		if (!('speechSynthesis' in window)) return;
 		const update = () =>
 			(deviceVoices = speechSynthesis
 				.getVoices()
-				.filter((v) => v.localService && /^en([-_]|$)/i.test(v.lang)));
+				.filter((v) => v.localService && /^(en|hi)([-_]|$)/i.test(v.lang)));
 		update();
 		speechSynthesis.addEventListener('voiceschanged', update);
 		return () => {
@@ -112,7 +164,7 @@
 		error = null;
 		busy = true;
 		fraction = 0;
-		message = saved ? 'Loading the voice model…' : 'Downloading the voice model (once)…';
+		message = need ? 'Downloading the voice model (once)…' : 'Loading the voice model…';
 		setResult(null);
 		controller = new AbortController();
 		if (stream) {
@@ -134,7 +186,7 @@
 					message = m;
 				},
 				onAudio: (samples) => {
-					saved = true;
+					need = 0;
 					play(samples);
 				}
 			});
@@ -173,12 +225,11 @@
 	/** Instant listen with a voice built into the device (never an online voice). */
 	function preview() {
 		const text = input.trim();
-		if (!text || !deviceVoices.length) return;
+		if (!text || !previewVoice) return;
 		speechSynthesis.cancel();
-		const want = chosen.accent === 'British' ? /^en[-_]GB/i : /^en[-_]US/i;
 		const utterance = new SpeechSynthesisUtterance(text.slice(0, 4000));
-		utterance.voice = deviceVoices.find((v) => want.test(v.lang)) ?? deviceVoices[0]!;
-		utterance.lang = utterance.voice.lang;
+		utterance.voice = previewVoice;
+		utterance.lang = previewVoice.lang;
 		utterance.rate = speed;
 		utterance.onend = utterance.onerror = () => (previewing = false);
 		previewing = true;
@@ -226,10 +277,10 @@
 			<div class="row">
 				<label class="field">
 					<span class="label">Voice</span>
-					<select class="input" bind:value={voice}>
-						{#each ['American', 'British'] as accent (accent)}
-							<optgroup label="{accent} English">
-								{#each VOICES.filter((v) => v.accent === accent) as v (v.id)}
+					<select class="input" bind:value={voice} onchange={pickVoice}>
+						{#each ['American English', 'British English', 'Hindi'] as group (group)}
+							<optgroup label={group}>
+								{#each VOICES.filter((v) => group.startsWith(v.accent)) as v (v.id)}
 									<option value={v.id}>{v.name} ({v.gender.toLowerCase()})</option>
 								{/each}
 							</optgroup>
@@ -258,7 +309,7 @@
 					Speak
 				</Button>
 				{#if busy}<Button variant="ghost" icon="square" onclick={stop}>Stop</Button>{/if}
-				{#if deviceVoices.length}
+				{#if previewVoice}
 					{#if previewing}
 						<Button variant="ghost" icon="square" onclick={stopPreview}>Stop preview</Button>
 					{:else}
@@ -274,12 +325,17 @@
 				{:else if busy}
 					<p class="muted">{message}</p>
 					<progress max="1" value={fraction} aria-label="Speech progress"></progress>
-				{:else if !saved && packSize}
+				{:else if need}
 					<p class="muted small">
-						<Icon name="cpu" size={14} /> First use downloads the {formatBytes(packSize)} voice model
-						once — then it works offline.
+						<Icon name="cpu" size={14} />
+						{#if need >= modelBytes}
+							First use downloads the {formatBytes(need)} voice model once — then it works offline.
+						{:else}
+							This voice downloads once ({formatBytes(need)}) — then it works offline.
+						{/if}
 					</p>
 				{/if}
+				{#if autoFrom}<p class="muted small">Hindi text, so a Hindi voice.</p>{/if}
 				{#if error}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
 						{error}
@@ -297,8 +353,8 @@
 				</div>
 			{/if}
 			<p class="muted small">
-				<Icon name="shield-check" size={14} /> Spoken by Kokoro, an open AI voice model, on this device.
-				English only for now.{deviceVoices.length
+				<Icon name="shield-check" size={14} /> Spoken by Kokoro, an open AI voice model, on this device,
+				in English or Hindi.{previewVoice
 					? ' The quick preview uses a voice built into your device.'
 					: ''}
 			</p>

@@ -128,6 +128,15 @@ export async function cachedBytes(p: Pack): Promise<number> {
 	return n;
 }
 
+/** How much of these pack files (root-style paths) still has to download. */
+export async function missingBytes(paths: string[]): Promise<number> {
+	const files = MODEL_PACKS.flatMap((p) => p.files).filter((f) => paths.includes(f.path));
+	const cache = 'caches' in globalThis ? await caches.open(PACK_CACHE) : null;
+	let n = 0;
+	for (const f of files) if (!(await cache?.match(fileUrl(f.path)))) n += f.bytes;
+	return n;
+}
+
 const hex = (buf: ArrayBuffer) =>
 	[...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 

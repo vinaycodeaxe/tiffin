@@ -12,7 +12,7 @@ import {
 	STYLE_DIM,
 	TOKENIZER_PATH,
 	VOICES,
-	normalizeText,
+	normalizeFor,
 	phonemize,
 	splitSentences,
 	splitTokens,
@@ -128,7 +128,7 @@ async function speak(msg: SpeakRequest) {
 		loadVocab(ctx),
 		loadVoice(ctx, voice.id)
 	]);
-	const sentences = splitSentences(normalizeText(msg.text));
+	const sentences = splitSentences(normalizeFor(msg.text, voice.lang));
 	post({ type: 'plan', id, total: sentences.length });
 	const speed = new ort.Tensor('float32', new Float32Array([Math.min(2, Math.max(0.5, msg.speed))]), [1]);
 	for (let i = 0; i < sentences.length; i++) {
