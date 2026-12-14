@@ -27,6 +27,15 @@ const git = (/** @type {string[]} */ ...args) =>
 		stdio: ['ignore', 'pipe', 'pipe']
 	}).trim();
 
+const hasCommit = (/** @type {string} */ sha) => {
+	try {
+		git('cat-file', '-e', `${sha}^{commit}`);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
 /** The head commit of the last push to main whose CI passed. */
 async function lastGreen() {
 	const url = `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1`;
@@ -45,7 +54,13 @@ try {
 		since = 'since the previous commit';
 	}
 	if (!base || /^0+$/.test(base)) done('full', [], 'no earlier commit to compare with');
-	git('fetch', '--quiet', '--no-tags', '--depth=1', 'origin', base);
+	// CI checks out just the pushed commit, so fetch the one to compare with. Only ever with --depth in a
+	// clone that's already shallow: in a full clone (a local run) --depth would make the repository shallow,
+	// cutting the history every worktree sharing its .git sees.
+	if (!hasCommit(base)) {
+		const shallow = git('rev-parse', '--is-shallow-repository') === 'true';
+		git('fetch', '--quiet', '--no-tags', ...(shallow ? ['--depth=1'] : []), 'origin', base);
+	}
 	const changed = git(
 		'diff',
 		'--name-only',

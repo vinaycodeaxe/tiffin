@@ -25,7 +25,7 @@ jobs:
   # under a base path, and on phone-sized screens, runs weekly instead (weekly.yml).
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     # The browsers and their system libraries, preinstalled. Keep the tag at the @playwright/test version
     # in apps/web/package.json (the setup action warns when they differ).
     container:
@@ -110,9 +110,10 @@ jobs:
       - id: e2e
         name: End-to-end tests, served like Azure Static Web Apps (Chromium, WebKit smoke + changed files)
         run: pnpm test:e2e
-        timeout-minutes: 30
+        # All of WebKit (after a change to shared test code or the config) takes about 27 minutes.
+        timeout-minutes: ${{ steps.webkit.outputs.mode == 'full' && 40 || 30 }}
         env:
-          E2E_TIMEOUT_MINUTES: 27
+          E2E_TIMEOUT_MINUTES: ${{ steps.webkit.outputs.mode == 'full' && 37 || 27 }}
           E2E_WEBKIT: ${{ steps.webkit.outputs.mode }}
           E2E_WEBKIT_FILES: ${{ steps.webkit.outputs.files }}
 
@@ -149,9 +150,12 @@ jobs:
         if: steps.token.outputs.ready == 'true'
         run: rm -f apps/web/build/_headers apps/web/build/.assetsignore
 
+      # Azure sometimes fails an upload that went fine with "Failure during content distribution", and the
+      # same files deploy a little later: one more try, after a pause, before the job fails.
       - name: Deploy to Azure Static Web Apps
         id: deploy
         if: steps.token.outputs.ready == 'true'
+        continue-on-error: true
         uses: Azure/static-web-apps-deploy@v1
         timeout-minutes: 10
         with:
@@ -164,12 +168,31 @@ jobs:
           # pushes to main deploy to production.)
           skip_app_build: true
 
+      - name: Wait before deploying again
+        if: steps.deploy.outcome == 'failure'
+        run: |
+          echo "::warning title=Deployment retried::Azure Static Web Apps failed the first deployment; trying again in 2 minutes."
+          sleep 120
+
+      - name: Deploy to Azure Static Web Apps (second try)
+        id: deploy-again
+        if: steps.deploy.outcome == 'failure'
+        uses: Azure/static-web-apps-deploy@v1
+        timeout-minutes: 10
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: apps/web/build
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+
       - name: Check that the site serves this build
         id: live
         if: steps.token.outputs.ready == 'true'
         timeout-minutes: 6
         env:
-          AZURE_HOST: ${{ steps.deploy.outputs.static_web_app_url }}
+          AZURE_HOST: ${{ steps.deploy.outputs.static_web_app_url || steps.deploy-again.outputs.static_web_app_url }}
           # Also served by Azure, redirecting to SITE_URL (custom domain "Set default").
           OTHER_HOSTS: https://www.filekit.page
         run: |
