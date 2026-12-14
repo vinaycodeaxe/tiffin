@@ -481,4 +481,14 @@
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
 	}
+	/* Finger-sized: the whole label toggles the microphone. */
+	@media (pointer: coarse) {
+		.check {
+			min-height: 44px;
+		}
+		.check input {
+			width: 22px;
+			height: 22px;
+		}
+	}
 </style>

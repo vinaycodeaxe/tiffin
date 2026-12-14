@@ -52,6 +52,11 @@ test('records the camera and hands the recording to another tool @smoke', async 
 		return;
 	}
 	await page.getByRole('radio', { name: 'Camera' }).click();
+	// Touch screens get a finger-sized microphone option.
+	if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+		const mic = await page.getByText('Include my microphone').boundingBox();
+		expect(mic!.height).toBeGreaterThanOrEqual(44);
+	}
 	await page.getByRole('button', { name: 'Record', exact: true }).click();
 	await expect(page.getByRole('timer', { name: 'Recording time' })).toBeVisible();
 	await page.waitForTimeout(2000);
