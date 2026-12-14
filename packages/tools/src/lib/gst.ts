@@ -1,11 +1,48 @@
-/** Indian GST maths: add or remove GST, CGST/SGST vs IGST, and multi-line invoices (in paise, so totals add up). */
+/** Indian GST: the rate slabs (shared catalogue), and the maths to add or remove GST, split CGST/SGST vs IGST, and total multi-line invoices (in paise, so totals add up). */
 
 export type Supply = 'intra' | 'inter';
 
-/** Current slabs since GST 2.0 (22 September 2025), plus the special 3% and 0.25% rates. */
-export const GST_RATES = [5, 18, 40, 3, 0.25, 0];
+export interface GstRate {
+	rate: number;
+	label: string;
+	note: string;
+}
+
+/** GST 2.0: slabs rationalised to 5%, 18% and 40% from this date. */
+export const GST_2_DATE = '2025-09-22';
+
+/** Rates in force since GST 2.0, including the special and nil rates. */
+export const GST_RATES: GstRate[] = [
+	{ rate: 0, label: '0%', note: 'Nil-rated and exempt supplies' },
+	{ rate: 0.25, label: '0.25%', note: 'Rough diamonds and precious stones' },
+	{ rate: 3, label: '3%', note: 'Gold, silver and jewellery' },
+	{ rate: 5, label: '5%', note: 'Merit rate — essentials, most former 12% items' },
+	{ rate: 18, label: '18%', note: 'Standard rate' },
+	{ rate: 40, label: '40%', note: 'Luxury and sin goods' }
+];
+
 /** Slabs merged away on 22 September 2025 — still needed for older invoices. */
-export const OLD_GST_RATES = [12, 28];
+export const OLD_GST_RATES: GstRate[] = [
+	{ rate: 12, label: '12%', note: 'Before 22 September 2025' },
+	{ rate: 28, label: '28%', note: 'Before 22 September 2025' }
+];
+
+export const DEFAULT_GST_RATE = 18;
+
+/** Is this ISO date (YYYY-MM-DD) before GST 2.0? */
+export const beforeGst2 = (isoDate: string): boolean => isoDate < GST_2_DATE;
+
+/** The slabs that applied on a date: 12% and 28% (no 40%) before GST 2.0. */
+export function gstRatesFor(isoDate: string): GstRate[] {
+	if (!beforeGst2(isoDate)) return GST_RATES;
+	return [...GST_RATES.filter((r) => r.rate !== 40), ...OLD_GST_RATES].sort((a, b) => a.rate - b.rate);
+}
+
+/** A known slab that didn't apply on that date (e.g. 12% after 22 September 2025). Custom rates are never "outdated". */
+export function isOutdatedRate(rate: number, isoDate: string): boolean {
+	const known = [...GST_RATES, ...OLD_GST_RATES].some((r) => r.rate === rate);
+	return known && !gstRatesFor(isoDate).some((r) => r.rate === rate);
+}
 
 const toPaise = (rupees: number) => Math.round(rupees * 100 + (rupees >= 0 ? 1e-7 : -1e-7));
 /** Rate as an integer number of 1/10 000ths of a percent (18% → 180 000), so 0.25% stays exact. */

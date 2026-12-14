@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import {
+		DEFAULT_GST_RATE,
+		GST_2_DATE,
 		gst,
-		GST_RATES,
+		gstRatesFor,
 		invoice,
-		OLD_GST_RATES,
+		isOutdatedRate,
 		type InvoiceLine,
 		type Supply
 	} from '@tiffin/tools/lib/gst';
+	import { formatLongDate, parseISODate, toISODate, today } from '@tiffin/tools/lib/dates';
 	import { csvField, csvNumber, formatMoney } from '@tiffin/tools/lib/money';
 	import { download } from '#lib/files.js';
 	import { queryChoice, queryNumber, readQuery, writeQuery } from '#lib/url-state.js';
@@ -19,10 +22,11 @@
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
-	const RATES = [...GST_RATES, ...OLD_GST_RATES];
+	const todayIso = toISODate(today());
 
 	let amount = $state(1000);
-	let rate = $state(18);
+	let rate = $state(DEFAULT_GST_RATE);
+	let date = $state(todayIso);
 	let mode = $state<'add' | 'remove'>('add');
 	let supply = $state<Supply>('intra');
 	let items = $state<InvoiceLine[]>([]);
@@ -32,7 +36,8 @@
 	onMount(() => {
 		const q = readQuery();
 		amount = queryNumber(q, 'a', 1000);
-		rate = Math.max(0, Math.min(100, queryNumber(q, 'r', 18)));
+		rate = Math.max(0, Math.min(100, queryNumber(q, 'r', DEFAULT_GST_RATE)));
+		date = parseISODate(q.get('d') ?? '') ? q.get('d')! : todayIso;
 		mode = queryChoice(q, 'm', ['add', 'remove'] as const, 'add');
 		supply = queryChoice(q, 's', ['intra', 'inter'] as const, 'intra');
 		roundOff = q.get('ro') === '1';
@@ -61,6 +66,7 @@
 		const state = {
 			a: amount,
 			r: rate,
+			d: date === todayIso ? '' : date,
 			m: mode === 'add' ? '' : mode,
 			s: supply === 'intra' ? '' : supply,
 			ro: roundOff,
@@ -72,6 +78,12 @@
 		};
 		if (ready) writeQuery(state);
 	});
+
+	/** Slabs in force on the invoice date (12%/28% before 22 Sep 2025, 40% after). */
+	const RATES = $derived(gstRatesFor(parseISODate(date) ? date : todayIso));
+	const outdated = $derived(
+		Number.isFinite(rate) && isOutdatedRate(rate, parseISODate(date) ? date : todayIso)
+	);
 
 	const quick = $derived.by(() => {
 		if (!Number.isFinite(amount) || !Number.isFinite(rate) || rate < 0) return null;
@@ -107,7 +119,8 @@
 
 	function reset() {
 		amount = 1000;
-		rate = 18;
+		rate = DEFAULT_GST_RATE;
+		date = todayIso;
 		mode = 'add';
 		supply = 'intra';
 		items = [];
@@ -235,9 +248,15 @@
 		<div class="field">
 			<span class="label" id="gst-rate-l">GST rate</span>
 			<div class="rates" role="group" aria-labelledby="gst-rate-l">
-				{#each RATES as r (r)}
-					<button type="button" class="rate" aria-pressed={rate === r} onclick={() => (rate = r)}>
-						{r}%{#if OLD_GST_RATES.includes(r)}<span class="old"> (old)</span>{/if}
+				{#each RATES as r (r.rate)}
+					<button
+						type="button"
+						class="rate"
+						aria-pressed={rate === r.rate}
+						title={r.note}
+						onclick={() => (rate = r.rate)}
+					>
+						{r.label}
 					</button>
 				{/each}
 			</div>
@@ -250,7 +269,18 @@
 				max={100}
 				decimals={3}
 			/>
+			{#if outdated}
+				<p class="warn" role="status">
+					<Icon name="triangle-exclamation-point" size={14} />
+					{rate}% isn't a GST slab on {formatLongDate(parseISODate(date) ?? today())} — the 12% and 28%
+					slabs were merged on {formatLongDate(parseISODate(GST_2_DATE)!)}.
+				</p>
+			{/if}
 		</div>
+		<label class="field">
+			<span class="label">Invoice date</span>
+			<input class="input" type="date" bind:value={date} />
+		</label>
 		<Segmented
 			label="The amount"
 			bind:value={mode}
@@ -360,8 +390,10 @@
 						<div class="field">
 							<label class="sub" for="gst-item-rate-{i}">GST</label>
 							<select id="gst-item-rate-{i}" class="input" bind:value={item.rate}>
-								{#each RATES as r (r)}<option value={r}>{r}%</option>{/each}
-								{#if !RATES.includes(item.rate)}<option value={item.rate}>{item.rate}%</option>{/if}
+								{#each RATES as r (r.rate)}<option value={r.rate}>{r.label}</option>{/each}
+								{#if !RATES.some((r) => r.rate === item.rate)}<option value={item.rate}>
+										{item.rate}%
+									</option>{/if}
 							</select>
 						</div>
 						<label class="check">
@@ -511,8 +543,11 @@
 		color: var(--on-primary);
 		border-color: transparent;
 	}
-	.old {
-		font-weight: 400;
+	.warn {
+		display: flex;
+		gap: 6px;
+		align-items: flex-start;
+		color: var(--warning);
 		font-size: var(--fs-12);
 	}
 	.big {

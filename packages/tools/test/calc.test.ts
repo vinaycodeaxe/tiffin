@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { addMonths, age, dayNumber, eligibility, isLeapYear, parseISODate, toISODate, weekday, type YMD } from '../src/lib/dates';
 import { amortize, byYear, emi, instalmentDate } from '../src/lib/loan';
-import { gst, invoice } from '../src/lib/gst';
+import { beforeGst2, GST_2_DATE, gst, gstRatesFor, invoice, isOutdatedRate } from '../src/lib/gst';
 import { beforeChange, changeBy, percentChange, percentOf, tidy, wholeFromPart, whatPercent } from '../src/lib/percent';
 import { cagr, lumpsum, presentValue, sip, sipFutureValue } from '../src/lib/invest';
 import { belowAbsoluteZero, CATEGORIES, convert, formatValue, significant } from '../src/lib/units';
@@ -147,6 +147,18 @@ describe('loans', () => {
 });
 
 describe('GST', () => {
+	it('knows which slabs applied on a date (GST 2.0 from 22 September 2025)', () => {
+		expect(GST_2_DATE).toBe('2025-09-22');
+		expect(beforeGst2('2025-09-21')).toBe(true);
+		expect(beforeGst2('2025-09-22')).toBe(false);
+		expect(gstRatesFor('2026-01-01').map((r) => r.rate)).toEqual([0, 0.25, 3, 5, 18, 40]);
+		expect(gstRatesFor('2024-06-30').map((r) => r.rate)).toEqual([0, 0.25, 3, 5, 12, 18, 28]);
+		expect(isOutdatedRate(12, '2026-01-01')).toBe(true);
+		expect(isOutdatedRate(40, '2025-01-01')).toBe(true);
+		expect(isOutdatedRate(28, '2025-01-01')).toBe(false);
+		expect(isOutdatedRate(7.5, '2026-01-01')).toBe(false);
+	});
+
 	it('adds and removes GST with the CGST/SGST or IGST split', () => {
 		expect(gst(1000, 18, 'add')).toEqual({ base: 1000, tax: 180, total: 1180, cgst: 90, sgst: 90, igst: 0 });
 		expect(gst(1180, 18, 'remove')).toMatchObject({ base: 1000, tax: 180, total: 1180 });

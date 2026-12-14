@@ -87,6 +87,13 @@ test.describe('calculators', () => {
 		await expect(page.getByTestId('gst-igst')).toHaveText('₹152.39');
 
 		await page.getByRole('radio', { name: 'Excludes GST (add)' }).click();
+		await page.getByLabel('Invoice date').fill('2025-03-31');
+		await expect(page.getByRole('button', { name: '28%', exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: '40%', exact: true })).toHaveCount(0);
+		await page.getByLabel('Invoice date').fill('2026-03-31');
+		await page.getByLabel('Custom rate (%)').fill('28');
+		await expect(page.getByText(/28% isn't a GST slab on 31 March 2026/)).toBeVisible();
+		await page.getByRole('button', { name: '18%', exact: true }).click();
 		await page.getByLabel('Amount (₹)').fill('500');
 		await page.getByRole('button', { name: 'Add an item' }).click();
 		await page.getByRole('button', { name: 'Add an item' }).click();
