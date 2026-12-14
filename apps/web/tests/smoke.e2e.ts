@@ -27,9 +27,9 @@ const TOOLS = readdirSync('build/tools')
 // Tool pages in a few tests, which run in parallel: each page waits for the network to go quiet.
 const TOOL_GROUPS = 4;
 
-test.describe('pages', BASE, () => {
+test.describe('pages', () => {
 	for (const path of PAGES) {
-		test(`/${path} renders`, async ({ page }) => {
+		test(`/${path} renders`, BASE, async ({ page }) => {
 			await page.goto(path || './');
 			await expect(page.locator('h1')).toBeVisible();
 			await expect(page).toHaveTitle(/Tiffin/);
@@ -53,7 +53,7 @@ test.describe('pages', BASE, () => {
 		});
 	}
 
-	test('unknown pages show a friendly 404', async ({ page, guard }) => {
+	test('unknown pages show a friendly 404', BASE, async ({ page, guard }) => {
 		guard.allow(/status of 404/);
 		const res = await page.goto('no-such-page');
 		expect(res?.status()).toBe(404);

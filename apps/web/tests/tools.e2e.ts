@@ -126,7 +126,7 @@ test.describe('image tools', () => {
 });
 
 test.describe('media tools', () => {
-	test('transcribe speech on the device (Whisper)', BASE, async ({ page, browserName }) => {
+	test('transcribe speech on the device (Whisper)', async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'AI models are exercised once, in Chromium');
 		test.setTimeout(240_000);
 		await page.goto('tools/transcribe-audio-video');
