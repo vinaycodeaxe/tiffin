@@ -4,8 +4,8 @@
 
 **Live:** https://filekit.page
 
-- **70 tools** — merge/compress/sign/redact/OCR/crop/compare PDFs, PDF to Word and Markdown, scan to PDF, Excel to PDF, compress/convert/resize images, passport and exam-form photos, signature cut-outs, watermarks and collages, on-device background removal, face blur and AI upscaling, video compression for WhatsApp/email, video & audio conversion, trimming, GIFs and a screen & camera recorder, speech-to-text and text-to-speech, translation and summaries (Chrome's built-in AI), CSV/JSON/Excel/SQL studios, a word counter, case converter and text cleaner, calculators (age, EMI, GST, percentage, SIP, units — with lakh/crore formatting), barcodes and QR codes, 2FA codes, encrypted note links, hidden-metadata removal, encryption, checksums, ZIP, regex, diff, encoders and more.
-- **Recipes** — e.g. _merge → compress under 18 MB → number pages_ as one click, on one file or a hundred. Fifteen starter recipes; build your own; share via `#r1.…` links (secrets are stripped and asked for at run time).
+- **83 tools** — merge/compress/sign/redact/OCR/crop/compare PDFs, PDF to Word and Markdown, scan to PDF, Excel to PDF, compress/convert/resize/crop images, passport and exam-form photos, signature cut-outs, watermarks and collages, pixelate areas, colour palettes and favicons, on-device background removal, face blur and AI upscaling, video compression for WhatsApp/email, video & audio conversion, trimming, GIFs and a screen & camera recorder, speech-to-text and text-to-speech, translation and summaries (Chrome's built-in AI), CSV/JSON/Excel/SQL studios, a GST invoice and quotation maker, a word counter, case converter and text cleaner, calculators (age, EMI, GST, percentage, SIP, units — with lakh/crore formatting), barcodes and QR codes, 2FA codes, encrypted note links, hidden-metadata removal, RAR/7z/TAR extraction and AES-256 password-protected ZIPs, encryption, checksums, regex, diff, code formatting, JSON to types, timestamps, cron, number bases, colour contrast, encoders and more.
+- **Recipes** — e.g. _merge → compress under 18 MB → number pages_ as one click, on one file or a hundred. Eighteen starter recipes; build your own; share via `#r1.…` links (secrets are stripped and asked for at run time).
 - **Private by construction** — every page ships `connect-src 'self'` (plus Tiffin's own model host, which only serves model files), so the browser itself blocks uploads to anywhere else. A live request ledger in the [Privacy center](apps/web/src/routes/privacy/+page.svelte) shows the proof.
 - **Works offline** — installable PWA with a service worker; engines and AI models are cached on first use or on demand.
 - **On-device AI** — ONNX Runtime (WebAssembly) runs Whisper, U²-Net, YuNet, Real-ESRGAN and Kokoro locally; models are self-hosted (the largest, optional ones on Tiffin's model host) and pinned by SHA-256. Translate and Summarize use the AI built into Chrome, which keeps text on the device too.
@@ -16,7 +16,7 @@
 ```
 apps/web            SvelteKit 3 (Svelte 5) static site + service worker (+ optional Cloudflare Worker)
 packages/core       Tool contracts, registry, recipe codec, pipeline engine (framework-free, unit-tested)
-packages/tools      Tool metadata and runners (pdf-lib, pdf.js, jSquash, Tesseract, ONNX Runtime, SQLite …)
+packages/tools      Tool metadata and runners (pdf-lib, pdf.js, jSquash, Tesseract, ONNX Runtime, SQLite, libarchive, zip.js, Prettier …)
 ```
 
 - Every page is **prerendered** to static HTML. Tools run in **Web Workers** (a pool sized to the device) or on the main thread when they need the DOM; heavy jobs are memory-gated.
@@ -50,7 +50,7 @@ pnpm dev                      # http://localhost:5173
 | `pnpm --filter web serve --mode swa` | Serves `apps/web/build` the way Azure Static Web Apps does (port 4173) |
 | `pnpm verify` | Everything above except end-to-end tests |
 
-End-to-end tests fail on any console error, CSP/Trusted Types violation or request to another site (other than the declared model host), and cover real PDF/image/AI work, recipes, sharing, offline use and accessibility (axe). By default they run against a server that applies the generated `staticwebapp.config.json` like Azure does (headers, redirects, content types, 404 page). The other ways to serve the build ([`apps/web/tests/hosting.ts`](apps/web/tests/hosting.ts)):
+End-to-end tests fail on any console error, CSP/Trusted Types violation or request to another site (other than the declared model host), and cover real PDF/image/AI/archive work, recipes, sharing, offline use and accessibility (axe). Outputs are checked with independent readers written from the format specs ([`apps/web/tests/formats.ts`](apps/web/tests/formats.ts): ZIP with AES/ZipCrypto decryption, ICO, PNG, PDF text). By default they run against a server that applies the generated `staticwebapp.config.json` like Azure does (headers, redirects, content types, 404 page). The other ways to serve the build ([`apps/web/tests/hosting.ts`](apps/web/tests/hosting.ts)):
 
 ```sh
 # Under a base path, on a host without custom headers (the service worker supplies them):

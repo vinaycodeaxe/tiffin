@@ -105,6 +105,18 @@
 		{ name: 'Papa Parse', by: 'Matt Holt', license: 'MIT', use: 'CSV parsing' },
 		{ name: 'fflate', by: '101arrowz', license: 'MIT', use: 'ZIP files' },
 		{
+			name: 'zip.js',
+			by: 'Gildas Lormeau',
+			license: 'BSD-3-Clause',
+			use: 'Password-protected ZIP files'
+		},
+		{
+			name: 'libarchive (archive-wasm)',
+			by: 'libarchive contributors & Vítor Vasconcellos',
+			license: 'BSD-2-Clause / GPL-3.0-or-later',
+			use: 'Opening RAR, 7z and TAR archives'
+		},
+		{
 			name: 'age-encryption',
 			by: 'Filippo Valsorda',
 			license: 'BSD-3-Clause',
@@ -124,6 +136,25 @@
 		},
 		{ name: 'node-qrcode', by: 'Ryan Day', license: 'MIT', use: 'QR code generation' },
 		{ name: 'jsdiff', by: 'Kevin Decker', license: 'BSD-3-Clause', use: 'Diff checker' },
+		{ name: 'Prettier', by: 'Prettier contributors', license: 'MIT', use: 'Code formatter' },
+		{
+			name: 'SQL Formatter',
+			by: 'sql-formatter contributors',
+			license: 'MIT',
+			use: 'Formatting SQL'
+		},
+		{
+			name: 'Terser',
+			by: 'Mihai Bazon & Terser contributors',
+			license: 'BSD-2-Clause',
+			use: 'Minifying JavaScript'
+		},
+		{
+			name: 'CSSO',
+			by: 'Roman Dvornov & Sergey Kryzhanovsky',
+			license: 'MIT',
+			use: 'Minifying CSS'
+		},
 		{
 			name: 'zxcvbn-ts',
 			by: 'zxcvbn-ts contributors (Dropbox zxcvbn)',

@@ -18,6 +18,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @jridgewell/gen-mapping | 0.3.13 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/gen-mapping> |
 | @jridgewell/remapping | 2.3.5 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/remapping> |
 | @jridgewell/resolve-uri | 3.1.3 | MIT | <https://github.com/jridgewell/resolve-uri#readme> |
+| @jridgewell/source-map | 0.3.11 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/source-map> |
 | @jridgewell/sourcemap-codec | 1.6.0 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/sourcemap-codec> |
 | @jridgewell/trace-mapping | 0.3.31 | MIT | <https://github.com/jridgewell/sourcemaps/tree/main/packages/trace-mapping> |
 | @jsquash/avif | 2.1.1 | Apache-2.0 | <https://github.com/jamsinclair/jSquash#readme> |
@@ -51,6 +52,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @types/estree | 1.0.11 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree> |
 | @types/node | 26.6.12 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node> |
 | @typescript-eslint/types | 8.75.0 | MIT | <https://typescript-eslint.io> |
+| @zip.js/zip.js | 2.25.1 | BSD-3-Clause | <https://gildas-lormeau.github.io/zip.js> |
 | @zxcvbn-ts/core | 4.3.0 | MIT | <https://github.com/zxcvbn-ts/zxcvbn> |
 | @zxcvbn-ts/dictionary-compression | 3.0.1 | MIT | <https://github.com/zxcvbn-ts/dictionary-compression> |
 | @zxcvbn-ts/language-common | 4.2.0 | MIT | <https://github.com/zxcvbn-ts/zxcvbn> |
@@ -60,15 +62,21 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | age-encryption | 0.3.1 | BSD-3-Clause | <https://github.com/FiloSottile/typage#readme> |
 | ansi-regex | 5.0.1 | MIT | <https://github.com/chalk/ansi-regex#readme> |
 | ansi-styles | 4.3.0 | MIT | <https://github.com/chalk/ansi-styles#readme> |
+| archive-wasm | 2.1.0 | GPL-3.0-or-later | <https://github.com/spacedriveapp/archive-wasm#readme> |
+| argparse | 2.0.1 | Python-2.0 | <https://github.com/nodeca/argparse#readme> |
 | aria-query | 5.3.1 | Apache-2.0 | <https://github.com/A11yance/aria-query#readme> |
 | axobject-query | 4.1.0 | Apache-2.0 | <https://github.com/A11yance/axobject-query#readme> |
 | barcode-detector | 3.2.6 | MIT | <https://github.com/Sec-ant/barcode-detector> |
 | bmp-js | 0.1.0 | MIT | <https://github.com/shaozilee/bmp-js#readme> |
+| buffer-from | 1.1.2 | MIT | <https://github.com/LinusU/buffer-from#readme> |
 | camelcase | 5.3.1 | MIT | <https://github.com/sindresorhus/camelcase#readme> |
 | cliui | 6.0.0 | ISC | <https://github.com/yargs/cliui#readme> |
 | clsx | 2.1.1 | MIT | <https://github.com/lukeed/clsx#readme> |
 | color-convert | 2.0.1 | MIT | <https://github.com/Qix-/color-convert#readme> |
 | color-name | 1.1.4 | MIT | <https://github.com/colorjs/color-name> |
+| commander | 2.20.3 | MIT | <https://github.com/tj/commander.js#readme> |
+| css-tree | 2.2.1 | MIT | <https://github.com/csstree/csstree#readme> |
+| csso | 5.0.5 | MIT | <https://github.com/css/csso#readme> |
 | culori | 4.0.2 | MIT | <https://github.com/Evercoder/culori#readme> |
 | decamelize | 1.2.0 | MIT | <https://github.com/sindresorhus/decamelize#readme> |
 | define-data-property | 1.1.4 | MIT | <https://github.com/ljharb/define-data-property#readme> |
@@ -77,6 +85,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | devalue | 6.0.4 | MIT | <https://github.com/sveltejs/devalue#readme> |
 | diff | 9.0.0 | BSD-3-Clause | <https://github.com/kpdecker/jsdiff#readme> |
 | dijkstrajs | 1.0.3 | MIT | <https://github.com/tcort/dijkstrajs> |
+| discontinuous-range | 1.0.0 | MIT | <https://github.com/dtudury/discontinuous-range> |
 | docx | 9.16.2 | MIT | <https://docx.js.org> |
 | emoji-regex | 8.0.0 | MIT | <https://mths.be/emoji-regex> |
 | es-define-property | 1.0.1 | MIT | <https://github.com/ljharb/es-define-property#readme> |
@@ -107,8 +116,11 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | long | 5.3.2 | Apache-2.0 | <https://github.com/dcodeIO/long.js#readme> |
 | magic-string | 0.30.21 | MIT | <https://github.com/Rich-Harris/magic-string#readme> |
 | matcher | 4.0.0 | MIT | <https://github.com/sindresorhus/matcher#readme> |
+| mdn-data | 2.0.28 | CC0-1.0 | <https://developer.mozilla.org> |
 | mediabunny | 1.66.7 | MPL-2.0 | <https://mediabunny.dev/> |
+| moo | 0.5.3 | BSD-3-Clause | <https://github.com/tjvr/moo#readme> |
 | nanoid | 6.0.2 | MIT | <https://github.com/ai/nanoid#readme> |
+| nearley | 2.20.1 | MIT | <https://github.com/hardmath123/nearley#readme> |
 | node-fetch | 2.7.0 | MIT | <https://github.com/bitinn/node-fetch> |
 | node-html-better-parser | 1.5.9 | MIT | <https://github.com/Sharcoux/node-html-parser> |
 | object-keys | 1.1.1 | MIT | <https://github.com/ljharb/object-keys#readme> |
@@ -125,18 +137,27 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | phonemizer | 1.2.1 | Apache-2.0 | <https://github.com/xenova/phonemizer.js#readme> |
 | platform | 1.3.6 | MIT | <https://github.com/bestiejs/platform.js#readme> |
 | pngjs | 5.0.0 | MIT | <https://github.com/lukeapage/pngjs> |
+| prettier | 3.10.2 | MIT | <https://prettier.io> |
 | protobufjs | 7.6.6 | BSD-3-Clause | <https://protobufjs.github.io/protobuf.js/> |
 | qrcode | 1.5.4 | MIT | <http://github.com/soldair/node-qrcode> |
+| railroad-diagrams | 1.0.0 | CC0-1.0 | <https://github.com/tabatkins/railroad-diagrams> |
+| randexp | 0.4.6 | MIT | <http://fent.github.io/randexp.js/> |
 | regenerator-runtime | 0.13.11 | MIT | <https://github.com/facebook/regenerator/tree/main#readme> |
 | require-directory | 2.1.1 | MIT | <https://github.com/troygoode/node-require-directory/> |
 | require-main-filename | 2.0.0 | ISC | <https://github.com/yargs/require-main-filename#readme> |
+| ret | 0.1.15 | MIT | <https://github.com/fent/ret.js#readme> |
 | semver | 7.8.6 | ISC | <https://github.com/npm/node-semver#readme> |
 | serialize-error | 8.1.0 | MIT | <https://github.com/sindresorhus/serialize-error#readme> |
 | set-blocking | 2.0.0 | ISC | <https://github.com/yargs/set-blocking#readme> |
 | sharp | 0.35.6 | Apache-2.0 | <https://sharp.pixelplumbing.com> |
+| source-map | 0.6.1 | BSD-3-Clause | <https://github.com/mozilla/source-map> |
+| source-map-js | 1.3.0 | BSD-3-Clause | <https://github.com/7rulnik/source-map-js> |
+| source-map-support | 0.5.21 | MIT | <https://github.com/evanw/node-source-map-support#readme> |
+| sql-formatter | 15.10.0 | MIT | <https://github.com/sql-formatter-org/sql-formatter#readme> |
 | string-width | 4.2.3 | MIT | <https://github.com/sindresorhus/string-width#readme> |
 | strip-ansi | 6.0.1 | MIT | <https://github.com/chalk/strip-ansi#readme> |
 | svelte | 5.60.2 | MIT | <https://svelte.dev> |
+| terser | 5.51.4 | BSD-2-Clause | <https://terser.org> |
 | tesseract.js | 7.0.0 | Apache-2.0 | <https://github.com/naptha/tesseract.js> |
 | tesseract.js-core | 7.0.0 | Apache-2.0 | <https://github.com/naptha/tesseract.js-core> |
 | tr46 | 0.0.3 | MIT | <https://github.com/Sebmaster/tr46.js#readme> |
@@ -168,3 +189,5 @@ Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinne
 - **LAME** in `@mediabunny/mp3-encoder@1.66.7`: LGPL-2.0-or-later. Source: <https://sourceforge.net/projects/lame/files/lame/3.100/>; build: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder>.
 - **Mediabunny** in `mediabunny@1.66.7`: MPL-2.0. Source: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7>.
 - **Mediabunny MP3 encoder** in `@mediabunny/mp3-encoder@1.66.7`: MPL-2.0. Source: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder>.
+- **archive-wasm** in `archive-wasm@2.1.0`: GPL-3.0-or-later. Source: <https://github.com/HeavenVolkoff/archive-wasm/tree/39ebf4a39a6696e739b70b0577652e249d49c16e>; our changes: `patches/archive-wasm@2.1.0.patch`.
+- **LZO** in `archive-wasm@2.1.0`: GPL-2.0-or-later. Source: <https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz>; build: <https://github.com/HeavenVolkoff/archive-wasm/blob/39ebf4a39a6696e739b70b0577652e249d49c16e/wasm/Dockerfile>.
