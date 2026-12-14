@@ -1,5 +1,6 @@
 import type { ToolMeta } from '@tiffin/core';
 import * as pdf from './pdf/meta';
+import * as office from './office/meta';
 import * as image from './image/meta';
 import * as media from './media/meta';
 import * as text from './text/meta';
@@ -14,6 +15,7 @@ import * as ai from './ai/meta';
 /** Every tool's lightweight metadata (no heavy code). */
 export const tools: ToolMeta[] = [
 	...Object.values(pdf),
+	...Object.values(office),
 	...Object.values(image),
 	...Object.values(media),
 	...Object.values(text),
@@ -28,6 +30,7 @@ export const tools: ToolMeta[] = [
 
 export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: string }[] = [
 	{ id: 'pdf', title: 'PDF', blurb: 'Merge, compress, sign, redact and OCR' },
+	{ id: 'office', title: 'Office', blurb: 'Word, Excel and PowerPoint to PDF and back' },
 	{ id: 'image', title: 'Images', blurb: 'Compress, crop, convert and clean' },
 	{ id: 'media', title: 'Video & audio', blurb: 'Compress, convert, trim and record' },
 	{ id: 'ai', title: 'On-device AI', blurb: 'Cut-outs, upscaling, speech, translation and summaries' },

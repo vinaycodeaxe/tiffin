@@ -18,6 +18,9 @@ const registry = new ToolRegistry(tools);
 describe('catalog integrity', () => {
 	it('has unique ids, a runner for every transform, and SEO copy for every tool', () => {
 		expect(new Set(tools.map((t) => t.id)).size).toBe(tools.length);
+		// Pages are named after titles (apps/web/src/lib/registry.ts): two tools mustn't share a page.
+		const slug = (t: (typeof tools)[number]) => t.title.toLowerCase().replace(/&/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+		expect(tools.map(slug).filter((s, i, all) => all.indexOf(s) !== i)).toEqual([]);
 		for (const t of tools) {
 			if (t.kind === 'transform') expect(runners[t.id], `runner for ${t.id}`).toBeTypeOf('function');
 			expect(t.seo.answer.length, t.id).toBeGreaterThan(30);
@@ -44,8 +47,8 @@ describe('catalog integrity', () => {
 		for (const t of tools) for (const p of t.packs ?? []) expect(ids.has(p), `${t.id} → ${p}`).toBe(true);
 	});
 
-	it('ships 18 valid starter recipes', () => {
-		expect(starterRecipes).toHaveLength(18);
+	it('ships 19 valid starter recipes', () => {
+		expect(starterRecipes).toHaveLength(19);
 		expect(new Set(starterRecipes.map((r) => r.id)).size).toBe(starterRecipes.length);
 		for (const r of starterRecipes) {
 			const errors = validateRecipe(r, registry).filter((i) => i.level === 'error');

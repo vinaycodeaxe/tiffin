@@ -39,6 +39,7 @@
 		"eslint-plugin-svelte": "^3.24.1",
 		"globals": "^17.14.0",
 		"mediabunny": "1.66.7",
+		"pdfjs-dist": "^6.5.438",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
 		"svelte": "^5.57.3",
@@ -50,10 +51,25 @@
 		"wrangler": "^4.173.1"
 	},
 	"dependencies": {
+		"@expo-google-fonts/arimo": "^0.4.3",
+		"@expo-google-fonts/caladea": "^0.4.2",
+		"@expo-google-fonts/carlito": "^0.4.1",
+		"@expo-google-fonts/cousine": "^0.4.3",
+		"@expo-google-fonts/noto-sans-bengali": "^0.4.4",
+		"@expo-google-fonts/noto-sans-devanagari": "^0.4.2",
+		"@expo-google-fonts/noto-sans-gujarati": "^0.4.2",
+		"@expo-google-fonts/noto-sans-gurmukhi": "^0.4.1",
+		"@expo-google-fonts/noto-sans-kannada": "^0.4.3",
+		"@expo-google-fonts/noto-sans-malayalam": "^0.4.2",
+		"@expo-google-fonts/noto-sans-oriya": "^0.4.2",
+		"@expo-google-fonts/noto-sans-tamil": "^0.4.3",
+		"@expo-google-fonts/noto-sans-telugu": "^0.4.2",
+		"@expo-google-fonts/tinos": "^0.4.2",
 		"@fontsource-variable/geist": "^5.3.1",
 		"@fontsource-variable/geist-mono": "^5.3.1",
 		"@fontsource/atkinson-hyperlegible-next": "^5.3.1",
 		"@lucide/svelte": "^1.91.0",
+		"@matbee/libreoffice-converter": "2.7.2",
 		"@tiffin/core": "workspace:*",
 		"@tiffin/tools": "workspace:*"
 	}

@@ -32,6 +32,16 @@ const tools: ToolMeta[] = [
 		produces: ['application/pdf'],
 		batch: 'reduce',
 		minFiles: 1
+	},
+	{
+		...base,
+		id: 'img.upper-then-join',
+		title: 'Upper, then join',
+		accepts: ['text/plain'],
+		produces: ['text/plain'],
+		batch: 'map',
+		params: [{ id: 'join', label: 'Join', type: 'boolean', default: false }],
+		then: { when: 'join', tool: 'zip', minFiles: 2 }
 	}
 ];
 const registry = new ToolRegistry(tools);
@@ -51,6 +61,7 @@ function executor(log: string[] = []): Executor {
 			if (hooks.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
 			switch (tool.id) {
 				case 'img.upper':
+				case 'img.upper-then-join':
 					return Promise.all(files.map(async (f) => txt(f.name, (await read(f)).toUpperCase())));
 				case 'img.split': {
 					const t = await read(files[0]!);
@@ -156,5 +167,38 @@ describe('runPipeline', () => {
 		});
 		expect(result.inputBytes).toBe(5);
 		expect(result.outputBytes).toBe(6);
+	});
+
+	it('adds a ToolMeta.then follow-up while its param is on, as part of the same step', async () => {
+		const calls: string[] = [];
+		const steps: { index: number; phase: string; tool: string }[] = [];
+		const events = { onStep: (index: number, phase: string, tool: ToolMeta) => steps.push({ index, phase, tool: tool.id }) };
+		const joined = await runPipeline(
+			[{ tool: 'img.upper-then-join', params: { join: true } }],
+			[txt('a', 'x'), txt('b', 'y')],
+			{ registry, executor: executor(calls), concurrency: 1, events }
+		);
+		expect(calls).toEqual(['img.upper-then-join:a', 'img.upper-then-join:b', 'zip:a+b']);
+		expect(joined.files.map((f) => f.name)).toEqual(['joined.txt']);
+		expect(await read(joined.files[0]!)).toBe('X|Y');
+		expect(steps.filter((s) => s.phase === 'start')).toEqual([
+			{ index: 0, phase: 'start', tool: 'img.upper-then-join' },
+			{ index: 0, phase: 'start', tool: 'zip' }
+		]);
+
+		// Off: no follow-up. On with fewer files than its minFiles: skipped with a log line.
+		const plain = await runPipeline([{ tool: 'img.upper-then-join' }], [txt('a', 'x'), txt('b', 'y')], {
+			registry,
+			executor: executor()
+		});
+		expect(plain.files.map((f) => f.name)).toEqual(['a', 'b']);
+		const logs: string[] = [];
+		const single = await runPipeline(
+			[{ tool: 'img.upper-then-join', params: { join: true } }],
+			[txt('a', 'x')],
+			{ registry, executor: executor(), events: { onLog: (m) => logs.push(m) } }
+		);
+		expect(single.files.map((f) => f.name)).toEqual(['a']);
+		expect(logs.some((l) => /Join skipped: needs at least 2/.test(l))).toBe(true);
 	});
 });

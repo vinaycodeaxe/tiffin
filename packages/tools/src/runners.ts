@@ -1,9 +1,12 @@
-import type { RunnerLoader } from '@tiffin/core';
+import type { RunnerLoader, ToolModule } from '@tiffin/core';
 
 /**
  * Lazy loaders for tool implementations. Each becomes its own chunk, so the app shell stays small
  * and a tool's code (and WASM) is only fetched when the tool is used.
  */
+const office = (pick: (m: typeof import('./office/convert.run')) => ToolModule['run']): RunnerLoader => () =>
+	import('./office/convert.run').then((m) => ({ run: pick(m) }));
+
 export const runners: Record<string, RunnerLoader> = {
 	'pdf.merge': () => import('./pdf/merge.run'),
 	'pdf.pages': () => import('./pdf/pages.run'),
@@ -59,5 +62,17 @@ export const runners: Record<string, RunnerLoader> = {
 	'image.crop': () => import('./image/crop.run'),
 	'image.areas': () => import('./image/areas.run'),
 	'image.palette': () => import('./image/palette.run'),
-	'image.favicon': () => import('./image/favicon.run')
+	'image.favicon': () => import('./image/favicon.run'),
+	'office.word-to-pdf': office((m) => m.runWordToPdf),
+	'office.excel-to-pdf': office((m) => m.runExcelToPdf),
+	'office.powerpoint-to-pdf': office((m) => m.runToPdf),
+	'office.doc-to-docx': office((m) => m.runToDocx),
+	'office.xls-to-xlsx': office((m) => m.runToXlsx),
+	'office.ppt-to-pptx': office((m) => m.runToPptx),
+	'office.word-to-odt': office((m) => m.runToOdt),
+	'office.odt-to-word': office((m) => m.runToDocx),
+	'office.excel-to-ods': office((m) => m.runToOds),
+	'office.ods-to-excel': office((m) => m.runToXlsx),
+	'office.odp-to-powerpoint': office((m) => m.runToPptx),
+	'office.csv-to-excel': office((m) => m.runToXlsx)
 };

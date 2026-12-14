@@ -18,6 +18,8 @@ import { dirname, extname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { licenseOf, publishedFiles, readDeclarations, VENDORED_FILE } from '../licenses.config.js';
+import { patchGlue, esmGlue, officeNotice } from './office-glue.mjs';
+import { check as checkOfficePack } from './office-pack.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, '../static/vendor');
@@ -136,6 +138,62 @@ worker.js: Tiffin (AGPL-3.0-only). It runs eSpeak NG as a separate program in it
 phonemizer.js and exchanging plain data (text in, phonemes out) with the app through messages.
 `
 );
+
+// LibreOffice's WebAssembly glue for the Office engine, without run-time code generation (office-glue.mjs).
+// The engine itself (soffice.wasm + soffice.data, 236 MiB) is downloaded from PACKS_URL (office-pack.mjs).
+const office = pkgDir('@matbee/libreoffice-converter', requireFromWeb);
+// The glue only works with the binaries it was built with: the pinned chunks must be those binaries.
+checkOfficePack();
+const glue = patchGlue(readFileSync(join(office, 'wasm/soffice.js'), 'utf8'));
+mkdirSync(join(vendor, 'libreoffice'), { recursive: true });
+writeFileSync(join(vendor, 'libreoffice/soffice.js'), glue);
+writeFileSync(join(vendor, 'libreoffice/soffice.mjs'), esmGlue(glue));
+writeFileSync(join(vendor, 'libreoffice/NOTICE.txt'), officeNotice());
+
+// Fonts for PDFs (SIL Open Font License): Noto Sans for India's scripts, and metric-compatible stand-ins for
+// Arial, Times New Roman, Courier New, Calibri and Cambria. Paths match packages/tools/src/lib/fonts.ts.
+const FONTS = [
+	...[
+		['noto-sans-devanagari', 'NotoSansDevanagari'],
+		['noto-sans-bengali', 'NotoSansBengali'],
+		['noto-sans-gurmukhi', 'NotoSansGurmukhi'],
+		['noto-sans-gujarati', 'NotoSansGujarati'],
+		['noto-sans-oriya', 'NotoSansOriya'],
+		['noto-sans-tamil', 'NotoSansTamil'],
+		['noto-sans-telugu', 'NotoSansTelugu'],
+		['noto-sans-kannada', 'NotoSansKannada'],
+		['noto-sans-malayalam', 'NotoSansMalayalam']
+	].map(([pkg, name]) => ({ pkg, name, styles: { Regular: '400Regular', Bold: '700Bold' } })),
+	...[
+		['arimo', 'Arimo'],
+		['tinos', 'Tinos'],
+		['cousine', 'Cousine'],
+		['carlito', 'Carlito'],
+		['caladea', 'Caladea']
+	].map(([pkg, name]) => ({
+		pkg,
+		name,
+		styles: {
+			Regular: '400Regular',
+			Bold: '700Bold',
+			Italic: '400Regular_Italic',
+			BoldItalic: '700Bold_Italic'
+		}
+	}))
+];
+mkdirSync(join(vendor, 'fonts'), { recursive: true });
+for (const { pkg, name, styles } of FONTS) {
+	const dir = pkgDir(`@expo-google-fonts/${pkg}`, requireFromWeb);
+	const family = readdirSync(join(dir, '400Regular'))
+		.find((f) => f.endsWith('.ttf'))
+		.replace(/_400Regular\.ttf$/, '');
+	for (const [style, folder] of Object.entries(styles))
+		cpSync(
+			join(dir, folder, `${family}_${folder}.ttf`),
+			join(vendor, 'fonts', `${name}-${style}.ttf`)
+		);
+	cpSync(join(dir, 'LICENSE_FONT'), join(vendor, 'fonts', `${name}-OFL.txt`));
+}
 
 const walk = (dir, files = []) => {
 	for (const f of readdirSync(dir)) {

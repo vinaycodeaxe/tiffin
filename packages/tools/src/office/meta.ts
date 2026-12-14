@@ -1,0 +1,315 @@
+import { OFFICE_TYPES, type ParamSpec } from '@tiffin/core';
+import { defineTool } from '../lib/util';
+
+const T = OFFICE_TYPES;
+const WORD = [T.docx, T.doc, T.docm, T.dotx, T.dotm, T.dot, T.odt, T.ott, T.rtf, 'text/plain'];
+const SHEETS = [T.xlsx, T.xls, T.xlsm, T.xlsb, T.xltx, T.xlt, T.ods, T.ots, 'text/csv', 'text/tab-separated-values'];
+const SLIDES = [T.pptx, T.ppt, T.pptm, T.ppsx, T.pps, T.potx, T.pot, T.odp, T.otp];
+const PDF = ['application/pdf'];
+
+/** Every Office tool downloads the same engine (LibreOffice, ≈48 MB once) and runs it in its own worker. */
+const engine = {
+	env: 'main' as const,
+	heavy: true,
+	packs: ['office'],
+	memoryFactor: 8,
+	batch: 'map' as const,
+	kind: 'transform' as const,
+	category: 'office' as const
+};
+
+const orientation: ParamSpec = {
+	id: 'orientation',
+	label: 'Orientation',
+	type: 'select',
+	default: 'auto',
+	options: [
+		{ value: 'auto', label: 'As in the file' },
+		{ value: 'portrait', label: 'Portrait' },
+		{ value: 'landscape', label: 'Landscape' }
+	]
+};
+const paper: ParamSpec = {
+	id: 'paper',
+	label: 'Paper size',
+	type: 'select',
+	default: 'auto',
+	advanced: true,
+	help: 'Files without a paper size of their own (like CSV) use your region’s usual paper.',
+	options: [
+		{ value: 'auto', label: 'As in the file' },
+		{ value: 'a4', label: 'A4' },
+		{ value: 'letter', label: 'US Letter' },
+		{ value: 'legal', label: 'US Legal' }
+	]
+};
+const merge: ParamSpec = { id: 'merge', label: 'Combine into one PDF', type: 'boolean', default: false };
+const pdfa: ParamSpec = {
+	id: 'pdfa',
+	label: 'PDF/A for archiving',
+	type: 'boolean',
+	default: false,
+	advanced: true,
+	help: 'The long-term archiving format that courts and government portals often ask for.'
+};
+/** "Combine into one PDF" runs Merge PDF on the converted files (as part of the same step). */
+const combine = { when: 'merge', tool: 'pdf.merge', params: { name: 'combined.pdf' }, minFiles: 2 };
+
+const engineNote = 'The first conversion downloads the Office engine (about 48 MB) once; after that it works offline.';
+const engineLimits = [
+	engineNote,
+	'Needs a computer or tablet with about 2 GB of free memory; phones aren’t big enough for the engine.',
+	'Fonts a document uses but Tiffin doesn’t have are replaced by look-alikes (Calibri by Carlito, Arial by Arimo, and so on).'
+];
+
+export const wordToPdf = defineTool({
+	...engine,
+	id: 'office.word-to-pdf',
+	version: 1,
+	title: 'Word to PDF',
+	summary: 'Turn Word, ODT, RTF and text files into PDFs that look like the original — on your device.',
+	keywords: ['docx to pdf', 'doc to pdf', 'convert word', 'word document', 'rtf to pdf', 'odt to pdf', 'txt to pdf', 'document to pdf', 'resume to pdf', 'cv to pdf'],
+	icon: 'file-text',
+	accepts: WORD,
+	produces: PDF,
+	// The lite engine needs no download, so Word to PDF also works where LibreOffice can't run.
+	params: [
+		{
+			id: 'engine',
+			label: 'Engine',
+			type: 'select',
+			default: 'auto',
+			options: [
+				{ value: 'auto', label: 'Office engine (exact layout)' },
+				{ value: 'lite', label: 'Lite (no download, approximate layout)' }
+			],
+			help: 'The lite engine lays the document out in your browser: quick, but tables and spacing can differ.'
+		},
+		orientation,
+		merge,
+		paper,
+		pdfa
+	],
+	then: combine,
+	seo: {
+		answer: 'Convert Word documents to PDF with LibreOffice running in your browser: fonts, tables, images, headers and page numbers come out as in Word, and the files never leave your device.',
+		steps: ['Drop your .docx, .doc, .odt or .rtf files.', 'Choose the orientation, and whether to combine them into one PDF.', 'Press Word to PDF and save the PDFs.'],
+		limits: [...engineLimits, 'Where the Office engine can’t run (phones, older browsers), the lite engine converts DOCX files instead.'],
+		faq: [
+			{ q: 'Is my document uploaded?', a: 'No. LibreOffice runs inside your browser tab, so the document is converted on your device and never sent anywhere.' },
+			{ q: 'Will Hindi, Tamil or Bengali text work?', a: 'Yes. Tiffin includes Noto fonts for Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada and Malayalam.' }
+		]
+	}
+});
+
+export const excelToPdf = defineTool({
+	...engine,
+	id: 'office.excel-to-pdf',
+	version: 1,
+	title: 'Excel to PDF',
+	summary: 'Print Excel, ODS and CSV sheets to PDF — fit wide sheets to the page, landscape or portrait.',
+	keywords: ['xlsx to pdf', 'xls to pdf', 'spreadsheet to pdf', 'ods to pdf', 'csv to pdf', 'sheet to pdf', 'convert excel', 'workbook to pdf', 'fit to page'],
+	icon: 'table',
+	accepts: SHEETS,
+	produces: PDF,
+	params: [
+		orientation,
+		{
+			id: 'fit',
+			label: 'Fit',
+			type: 'select',
+			default: 'auto',
+			options: [
+				{ value: 'auto', label: 'As in the file' },
+				{ value: 'width', label: 'All columns on one page width' },
+				{ value: 'page', label: 'Each sheet on one page' }
+			]
+		},
+		merge,
+		{ id: 'gridlines', label: 'Print gridlines', type: 'boolean', default: false, advanced: true },
+		paper,
+		pdfa
+	],
+	then: combine,
+	seo: {
+		answer: 'Convert Excel workbooks to PDF on your device with LibreOffice: every sheet, with its formatting, charts and print settings — and options to fit wide sheets on the page.',
+		steps: ['Drop your .xlsx, .xls, .ods or .csv files.', 'Pick the orientation and how to fit wide sheets.', 'Press Excel to PDF and save the PDFs.'],
+		limits: [...engineLimits, 'CSV numbers are read the English way (1,234.50); values like 1.234,50 stay as written.'],
+		faq: [
+			{ q: 'My sheet prints on too many pages — what do I do?', a: 'Choose “All columns on one page width” (and landscape) under Fit; every column then fits across the page.' }
+		]
+	}
+});
+
+export const powerpointToPdf = defineTool({
+	...engine,
+	id: 'office.powerpoint-to-pdf',
+	version: 1,
+	title: 'PowerPoint to PDF',
+	summary: 'Turn PowerPoint and ODP slides into a PDF, one slide per page — with speaker notes if you like.',
+	keywords: ['pptx to pdf', 'ppt to pdf', 'slides to pdf', 'presentation to pdf', 'odp to pdf', 'pps to pdf', 'convert powerpoint', 'deck to pdf'],
+	icon: 'presentation',
+	accepts: SLIDES,
+	produces: PDF,
+	params: [
+		merge,
+		{ id: 'notes', label: 'Add speaker notes pages', type: 'boolean', default: false, advanced: true },
+		pdfa
+	],
+	then: combine,
+	seo: {
+		answer: 'Convert PowerPoint presentations to PDF in your browser with LibreOffice: every slide becomes a page, with its pictures, shapes and fonts, and nothing is uploaded.',
+		steps: ['Drop your .pptx, .ppt, .pps or .odp files.', 'Choose whether to combine them or add notes pages.', 'Press PowerPoint to PDF and save the PDFs.'],
+		limits: [...engineLimits, 'Animations, transitions and videos don’t carry over to PDF.']
+	}
+});
+
+interface Conversion {
+	id: string;
+	title: string;
+	summary: string;
+	keywords: string[];
+	accepts: string[];
+	produces: string;
+	icon: string;
+	answer: string;
+	from: string;
+	to: string;
+}
+
+function conversion(c: Conversion) {
+	return defineTool({
+		...engine,
+		id: c.id,
+		version: 1,
+		title: c.title,
+		summary: c.summary,
+		keywords: c.keywords,
+		icon: c.icon,
+		accepts: c.accepts,
+		produces: [c.produces],
+		params: [],
+		seo: {
+			answer: c.answer,
+			steps: [`Drop your ${c.from} files.`, `Press ${c.title}.`, `Save the ${c.to} files.`],
+			limits: engineLimits
+		}
+	});
+}
+
+export const docToDocx = conversion({
+	id: 'office.doc-to-docx',
+	title: 'DOC to DOCX',
+	summary: 'Update old Word .doc files to the modern .docx format.',
+	keywords: ['doc to docx', 'convert doc', 'word 97', 'old word file', 'upgrade word', 'rtf to docx'],
+	accepts: [T.doc, T.dot, T.rtf, T.docm, T.dotx, T.dotm],
+	produces: T.docx,
+	icon: 'file-text',
+	answer: 'Convert old Word 97–2003 .doc (and RTF) files to .docx on your device, keeping their text, tables, pictures and formatting.',
+	from: '.doc or .rtf',
+	to: '.docx'
+});
+
+export const xlsToXlsx = conversion({
+	id: 'office.xls-to-xlsx',
+	title: 'XLS to XLSX',
+	summary: 'Update old Excel .xls workbooks to the modern .xlsx format.',
+	keywords: ['xls to xlsx', 'convert xls', 'excel 97', 'old excel file', 'upgrade excel', 'xlsb to xlsx'],
+	accepts: [T.xls, T.xlt, T.xlsb, T.xlsm, T.xltx],
+	produces: T.xlsx,
+	icon: 'table',
+	answer: 'Convert old Excel 97–2003 .xls workbooks to .xlsx on your device, with every sheet, formula and format.',
+	from: '.xls',
+	to: '.xlsx'
+});
+
+export const pptToPptx = conversion({
+	id: 'office.ppt-to-pptx',
+	title: 'PPT to PPTX',
+	summary: 'Update old PowerPoint .ppt and .pps files to the modern .pptx format.',
+	keywords: ['ppt to pptx', 'convert ppt', 'pps to pptx', 'powerpoint 97', 'old powerpoint file', 'upgrade powerpoint'],
+	accepts: [T.ppt, T.pps, T.pot, T.pptm, T.ppsx, T.potx],
+	produces: T.pptx,
+	icon: 'presentation',
+	answer: 'Convert old PowerPoint 97–2003 .ppt and .pps files to .pptx on your device, with their slides, pictures and notes.',
+	from: '.ppt or .pps',
+	to: '.pptx'
+});
+
+export const wordToOdt = conversion({
+	id: 'office.word-to-odt',
+	title: 'Word to ODT',
+	summary: 'Convert Word .docx and .doc files to OpenDocument (.odt) for LibreOffice.',
+	keywords: ['docx to odt', 'doc to odt', 'opendocument text', 'libreoffice writer', 'convert word'],
+	accepts: [T.docx, T.doc, T.docm, T.dotx, T.rtf],
+	produces: T.odt,
+	icon: 'arrow-left-right',
+	answer: 'Convert Word documents to OpenDocument Text (.odt) on your device — the open format LibreOffice and many governments use.',
+	from: '.docx or .doc',
+	to: '.odt'
+});
+
+export const odtToWord = conversion({
+	id: 'office.odt-to-word',
+	title: 'ODT to Word',
+	summary: 'Convert OpenDocument (.odt) text files to Word .docx.',
+	keywords: ['odt to docx', 'odt to word', 'opendocument to word', 'libreoffice to word', 'ott to docx'],
+	accepts: [T.odt, T.ott],
+	produces: T.docx,
+	icon: 'arrow-left-right',
+	answer: 'Convert OpenDocument Text (.odt) files to Word .docx on your device, ready to open in Microsoft Word.',
+	from: '.odt',
+	to: '.docx'
+});
+
+export const excelToOds = conversion({
+	id: 'office.excel-to-ods',
+	title: 'Excel to ODS',
+	summary: 'Convert Excel .xlsx and .xls workbooks to OpenDocument (.ods).',
+	keywords: ['xlsx to ods', 'xls to ods', 'opendocument spreadsheet', 'libreoffice calc', 'convert excel'],
+	accepts: [T.xlsx, T.xls, T.xlsm, T.xltx],
+	produces: T.ods,
+	icon: 'arrow-left-right',
+	answer: 'Convert Excel workbooks to OpenDocument Spreadsheet (.ods) on your device, with every sheet and formula.',
+	from: '.xlsx or .xls',
+	to: '.ods'
+});
+
+export const odsToExcel = conversion({
+	id: 'office.ods-to-excel',
+	title: 'ODS to Excel',
+	summary: 'Convert OpenDocument (.ods) spreadsheets to Excel .xlsx.',
+	keywords: ['ods to xlsx', 'ods to excel', 'opendocument to excel', 'libreoffice to excel', 'calc to excel'],
+	accepts: [T.ods, T.ots],
+	produces: T.xlsx,
+	icon: 'arrow-left-right',
+	answer: 'Convert OpenDocument Spreadsheets (.ods) to Excel .xlsx on your device, ready for Microsoft Excel.',
+	from: '.ods',
+	to: '.xlsx'
+});
+
+export const odpToPowerpoint = conversion({
+	id: 'office.odp-to-powerpoint',
+	title: 'ODP to PowerPoint',
+	summary: 'Convert OpenDocument (.odp) presentations to PowerPoint .pptx.',
+	keywords: ['odp to pptx', 'odp to powerpoint', 'impress to powerpoint', 'opendocument presentation'],
+	accepts: [T.odp, T.otp],
+	produces: T.pptx,
+	icon: 'arrow-left-right',
+	answer: 'Convert OpenDocument presentations (.odp) to PowerPoint .pptx on your device, slide for slide.',
+	from: '.odp',
+	to: '.pptx'
+});
+
+export const csvToExcel = conversion({
+	id: 'office.csv-to-excel',
+	title: 'CSV to Excel',
+	summary: 'Turn CSV and TSV files into Excel .xlsx workbooks — separator and encoding detected.',
+	keywords: ['csv to xlsx', 'csv to excel', 'tsv to xlsx', 'convert csv', 'semicolon csv', 'open csv in excel'],
+	accepts: ['text/csv', 'text/tab-separated-values'],
+	produces: T.xlsx,
+	icon: 'table',
+	answer: 'Convert CSV and TSV files to Excel .xlsx on your device; the separator (comma, semicolon, tab or pipe) and the encoding are detected for you.',
+	from: '.csv or .tsv',
+	to: '.xlsx'
+});

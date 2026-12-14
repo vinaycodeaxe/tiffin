@@ -17,6 +17,7 @@
 		"test:unit": "vitest"
 	},
 	"dependencies": {
+		"@cantoo/fontkit": "^2.0.12",
 		"@cantoo/pdf-lib": "^2.11.1",
 		"@huggingface/transformers": "^4.3.2",
 		"@jsquash/avif": "^2.1.1",
@@ -37,6 +38,7 @@
 		"csso": "^5.0.5",
 		"diff": "^9.0.0",
 		"docx": "^9.16.2",
+		"docx-preview": "^0.4.1",
 		"fflate": "^0.8.4",
 		"gifenc": "^1.0.3",
 		"hash-wasm": "^4.13.0",
@@ -56,9 +58,12 @@
 		"zxing-wasm": "^3.1.6"
 	},
 	"devDependencies": {
+		"@matbee/libreoffice-converter": "2.7.2",
 		"@types/papaparse": "^5.5.2",
 		"@types/qrcode": "^1.5.6",
+		"pptxgenjs": "^4.0.1",
 		"typescript": "^6.0.3",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"write-excel-file": "^4.1.13"
 	}
 }

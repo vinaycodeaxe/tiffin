@@ -21,7 +21,7 @@ export default defineConfig(
 	{
 		languageOptions: {
 			parserOptions: {
-				projectService: { allowDefaultProject: ['scripts/*.mjs'] },
+				projectService: { allowDefaultProject: ['scripts/*.mjs', 'scripts/*.d.mts'] },
 				tsconfigRootDir: import.meta.dirname
 			},
 			globals: { ...globals.browser, ...globals.node }

@@ -7,9 +7,12 @@
 		enginePacks,
 		MODEL_PACKS,
 		packBytes,
+		packTransfer,
+		packUnavailable,
 		removePack,
 		type Pack
 	} from '#lib/packs.js';
+	import { getDevice } from '#lib/engine/executor.js';
 	import { link } from '#lib/paths.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { install } from '#lib/stores/install.svelte.js';
@@ -21,7 +24,14 @@
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
-	type Row = { pack: Pack; cached: number; progress: number | null; error?: string };
+	type Row = {
+		pack: Pack;
+		cached: number;
+		progress: number | null;
+		error?: string;
+		/** Why this pack can't run on this device (then it isn't offered for download). */
+		unavailable?: string | null;
+	};
 	let rows = $state<Row[]>([]);
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
@@ -64,7 +74,12 @@
 		const engines = await enginePacks().catch(() => []);
 		const list = [...engines, ...MODEL_PACKS];
 		rows = await Promise.all(
-			list.map(async (pack) => ({ pack, cached: await cachedBytes(pack), progress: null }))
+			list.map(async (pack) => ({
+				pack,
+				cached: await cachedBytes(pack),
+				progress: null,
+				unavailable: await packUnavailable(pack, getDevice().platform)
+			}))
 		);
 		await storage();
 	}
@@ -248,17 +263,21 @@
 		<ul class="packs">
 			{#each rows as r (r.pack.id)}
 				{@const size = packBytes(r.pack)}
+				{@const transfer = packTransfer(r.pack)}
 				{@const ready = r.cached >= size}
 				<li>
 					<div class="info">
 						<strong>{r.pack.title}</strong>
 						<span class="muted">{r.pack.summary}</span>
 						<span class="mono small muted">
-							{formatBytes(size)}{r.pack.license ? ` · ${r.pack.license}` : ''}{r.pack.optional
+							{transfer < size
+								? `${formatBytes(transfer)} download · ${formatBytes(size)} on this device`
+								: formatBytes(size)}{r.pack.license ? ` · ${r.pack.license}` : ''}{r.pack.optional
 								? ' · optional, downloads when first used'
 								: ''}
 						</span>
 						{#if r.error}<span class="err">{r.error}</span>{/if}
+						{#if r.unavailable && !ready}<span class="muted small">{r.unavailable}</span>{/if}
 						{#if r.progress !== null}<progress
 								max="1"
 								value={r.progress}
@@ -278,7 +297,7 @@
 								aria-label="Remove {r.pack.title}"
 							></Button>
 						</div>
-					{:else}
+					{:else if !r.unavailable}
 						<Button size="sm" icon="download" onclick={() => get(r)}>
 							Get{r.cached ? ' rest' : ''}
 						</Button>

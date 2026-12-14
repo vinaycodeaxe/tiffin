@@ -41,6 +41,11 @@
 	let rejected = $state<string[]>([]);
 	let pasted = $state('');
 	let Assist = $state<Component<AssistProps> | null>(null);
+	/** Office tools: the engine card (download, readiness, or why it can't run here). */
+	let OfficeCard = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
+	let officeRunLabel = $state<string | null>(null);
+	let officeBusy = $state(false);
+	let runs = $state(0);
 
 	const reduce = $derived(tool.batch === 'reduce');
 	const packSize = $derived(packBytes);
@@ -54,7 +59,7 @@
 		};
 	});
 	const inputs = $derived(pastedFile ? [pastedFile] : files);
-	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !run.running);
+	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !run.running && !officeBusy);
 	const runLabel = $derived(
 		inputs.length > 1 && !reduce ? `${tool.title} · ${inputs.length} files` : tool.title
 	);
@@ -77,6 +82,8 @@
 			ui.handoff = [];
 		}
 		void loadAssist();
+		if (tool.packs?.includes('office'))
+			void import('#lib/studios/OfficeEngine.svelte').then((m) => (OfficeCard = m.default));
 	});
 
 	async function loadAssist() {
@@ -123,7 +130,10 @@
 	}
 
 	async function start() {
-		const ok = await run.start([{ tool: tool.id, params }], inputs, { registry });
+		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
+		// catalogue for it, on demand.
+		const ok = await run.start([{ tool: tool.id, params }], inputs, tool.then ? {} : { registry });
+		runs++;
 		if (ok && run.results.length) shelf.add(run.results, tool.id);
 	}
 
@@ -279,7 +289,15 @@
 		<section class="card options" aria-label="Options">
 			<h2 class="eyebrow">Options</h2>
 			<ParamsForm specs={tool.params} bind:values={params} idPrefix={tool.id.replace('.', '-')} />
-			{#if tool.packs?.length}
+			{#if OfficeCard}
+				<OfficeCard
+					{tool}
+					{params}
+					recheck={runs}
+					bind:runLabel={officeRunLabel}
+					bind:busy={officeBusy}
+				/>
+			{:else if tool.packs?.length && !tool.packs.includes('office')}
 				<p class="pack">
 					<Icon name="cpu" size={16} /> Runs an AI model on your device. {packSize
 						? `First use downloads ${formatBytes(packSize)} once — then it works offline.`
@@ -295,7 +313,7 @@
 				disabled={!canRun}
 				onclick={start}
 			>
-				{run.running ? 'Working…' : runLabel}
+				{run.running ? 'Working…' : (officeRunLabel ?? runLabel)}
 			</Button>
 			{#if !inputs.length}<p class="hint center">
 					{tool.textInput

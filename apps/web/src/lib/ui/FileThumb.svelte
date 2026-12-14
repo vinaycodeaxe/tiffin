@@ -11,6 +11,7 @@
 		audio: 'file-music',
 		video: 'file-play',
 		data: 'table',
+		document: 'file-text',
 		text: 'file-text',
 		archive: 'file-archive',
 		other: 'file'

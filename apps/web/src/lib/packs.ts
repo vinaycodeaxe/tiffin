@@ -1,5 +1,6 @@
 import packsJson from '@tiffin/tools/ai/packs.json';
 import { packFileUrl } from '@tiffin/tools/lib/packs';
+import type { DeviceInfo } from '@tiffin/core';
 import { PACK_CACHE } from './cache-names';
 import { assetUrl, packsUrl } from './paths';
 
@@ -8,6 +9,8 @@ export interface AssetFile {
 	path: string;
 	bytes: number;
 	sha256?: string;
+	/** Bytes on the wire when the host compresses the file (the Office engine's chunks). */
+	transfer?: number;
 }
 
 export interface Pack {
@@ -86,6 +89,23 @@ export async function enginePacks(): Promise<Pack[]> {
 
 export const packBytes = (p: Pack) => p.files.reduce((n, f) => n + f.bytes, 0);
 
+/** The Office engine's pack: chunked, with its own loader (loaded only when the pack is handled). */
+const OFFICE_PACK = 'office';
+
+/** Download size, when it differs from the size on the device. */
+export const packTransfer = (p: Pack) => p.files.reduce((n, f) => n + (f.transfer ?? f.bytes), 0);
+
+/** Why a pack can't be used on this device (the Office engine needs isolation, threads and memory). */
+export async function packUnavailable(
+	p: Pack,
+	platform: DeviceInfo['platform']
+): Promise<string | null> {
+	if (p.id !== OFFICE_PACK) return null;
+	const { officeEnvironment, officeSupport } = await import('@tiffin/tools/lib/office-support');
+	const support = officeSupport(officeEnvironment(platform));
+	return support.ok ? null : support.message;
+}
+
 export async function cachedBytes(p: Pack): Promise<number> {
 	if (!('caches' in globalThis)) return 0;
 	const cache = await caches.open(PACK_CACHE);
@@ -103,6 +123,16 @@ export async function downloadPack(
 	onProgress: (fraction: number) => void,
 	signal?: AbortSignal
 ): Promise<void> {
+	// The Office engine: resumable, in checked chunks, and shared with an Office tool downloading it.
+	if (p.id === OFFICE_PACK) {
+		const { cacheStore, downloadOffice } = await import('@tiffin/tools/lib/office-pack');
+		const store = await cacheStore();
+		if (!store) throw new Error("This browser can't keep the Office engine for offline use.");
+		return downloadOffice({ assetUrl, packsUrl: packsUrl() }, store, {
+			signal,
+			onProgress: (q) => onProgress(q.transferTotal ? q.transferred / q.transferTotal : 0)
+		});
+	}
 	const cache = await caches.open(PACK_CACHE);
 	const total = packBytes(p) || 1;
 	let done = 0;
@@ -145,6 +175,12 @@ export async function downloadPack(
 }
 
 export async function removePack(p: Pack): Promise<void> {
+	if (p.id === OFFICE_PACK) {
+		const { cacheStore, removeChunks } = await import('@tiffin/tools/lib/office-pack');
+		const store = await cacheStore();
+		if (store) await removeChunks({ assetUrl, packsUrl: packsUrl() }, store);
+		return;
+	}
 	const cache = await caches.open(PACK_CACHE);
 	await Promise.all(p.files.map((f) => cache.delete(fileUrl(f.path))));
 }

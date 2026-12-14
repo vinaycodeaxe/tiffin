@@ -1,6 +1,40 @@
 import type { TFile } from './types';
 
+/** Microsoft Office, OpenDocument and RTF documents by extension (canonical MIME types). */
+export const OFFICE_TYPES = {
+	doc: 'application/msword',
+	dot: 'application/msword',
+	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	docm: 'application/vnd.ms-word.document.macroEnabled.12',
+	dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+	dotm: 'application/vnd.ms-word.template.macroEnabled.12',
+	odt: 'application/vnd.oasis.opendocument.text',
+	ott: 'application/vnd.oasis.opendocument.text-template',
+	rtf: 'application/rtf',
+	xls: 'application/vnd.ms-excel',
+	xlt: 'application/vnd.ms-excel',
+	xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+	xlsb: 'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
+	xltx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+	ods: 'application/vnd.oasis.opendocument.spreadsheet',
+	ots: 'application/vnd.oasis.opendocument.spreadsheet-template',
+	ppt: 'application/vnd.ms-powerpoint',
+	pps: 'application/vnd.ms-powerpoint',
+	pot: 'application/vnd.ms-powerpoint',
+	pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+	pptm: 'application/vnd.ms-powerpoint.presentation.macroEnabled.12',
+	ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow',
+	potx: 'application/vnd.openxmlformats-officedocument.presentationml.template',
+	odp: 'application/vnd.oasis.opendocument.presentation',
+	otp: 'application/vnd.oasis.opendocument.presentation-template'
+} as const;
+
+/** Extensions of Office files stored as an OLE compound file (legacy binary formats). */
+const CFB_EXTS = new Set(['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot']);
+
 const EXT_TO_MIME: Record<string, string> = {
+	...OFFICE_TYPES,
 	pdf: 'application/pdf',
 	png: 'image/png',
 	jpg: 'image/jpeg',
@@ -114,7 +148,14 @@ const MIME_TO_EXT: Record<string, string> = {
 	'video/x-matroska': 'mkv',
 	'video/3gpp': '3gp',
 	'text/html': 'html',
-	'text/tab-separated-values': 'tsv'
+	'text/tab-separated-values': 'tsv',
+	'application/msword': 'doc',
+	'application/vnd.ms-excel': 'xls',
+	'application/vnd.ms-powerpoint': 'ppt',
+	'application/vnd.oasis.opendocument.text': 'odt',
+	'application/vnd.oasis.opendocument.spreadsheet': 'ods',
+	'application/vnd.oasis.opendocument.presentation': 'odp',
+	'application/rtf': 'rtf'
 };
 
 export function extOf(name: string): string {
@@ -214,9 +255,19 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 		return 'audio/mpeg';
 	}
 	if (startsWith(head, [0x50, 0x4b, 0x03, 0x04]) || startsWith(head, [0x50, 0x4b, 0x05, 0x06])) {
-		if (ext === 'xlsx' || ext === 'docx' || ext === 'pptx') return EXT_TO_MIME[ext]!;
+		// OpenDocument files start with a stored "mimetype" entry naming their type.
+		if (ascii(head, 30, 38) === 'mimetype') {
+			const odf = ascii(head, 38, 38 + 80).match(/^application\/vnd\.oasis\.opendocument\.[a-z-]+/)?.[0];
+			if (odf) return odf;
+		}
+		if (ext in OFFICE_TYPES && !CFB_EXTS.has(ext)) return EXT_TO_MIME[ext]!;
 		return 'application/zip';
 	}
+	// OLE compound files: legacy Office documents, and password-protected OOXML files.
+	if (startsWith(head, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
+		return ext in OFFICE_TYPES ? EXT_TO_MIME[ext]! : 'application/octet-stream';
+	}
+	if (ascii(head, 0, 5) === '{\\rtf') return 'application/rtf';
 	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';
 	if (ascii(head, 0, 4) === 'Rar!' && startsWith(head, [0x1a, 0x07], 4)) return 'application/vnd.rar';
 	if (startsWith(head, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return 'application/x-7z-compressed';
@@ -254,7 +305,9 @@ export async function sniffBlob(blob: Blob, name = ''): Promise<string> {
 	return sniffMime(head, name);
 }
 
-export function kindOf(mime: string): 'pdf' | 'image' | 'audio' | 'video' | 'data' | 'text' | 'archive' | 'other' {
+export function kindOf(
+	mime: string
+): 'pdf' | 'image' | 'audio' | 'video' | 'data' | 'document' | 'text' | 'archive' | 'other' {
 	if (mime === 'application/pdf') return 'pdf';
 	if (mime.startsWith('image/')) return 'image';
 	if (mime.startsWith('audio/')) return 'audio';
@@ -264,9 +317,20 @@ export function kindOf(mime: string): 'pdf' | 'image' | 'audio' | 'video' | 'dat
 		mime === 'application/json' ||
 		mime === 'application/yaml' ||
 		mime === 'text/tab-separated-values' ||
-		mime.includes('spreadsheetml')
+		mime.includes('spreadsheet') ||
+		mime.startsWith('application/vnd.ms-excel')
 	) {
 		return 'data';
+	}
+	if (
+		mime === 'application/rtf' ||
+		mime === 'application/msword' ||
+		mime.startsWith('application/vnd.ms-word') ||
+		mime.startsWith('application/vnd.ms-powerpoint') ||
+		mime.startsWith('application/vnd.openxmlformats-officedocument.') ||
+		mime.startsWith('application/vnd.oasis.opendocument.')
+	) {
+		return 'document';
 	}
 	if (mime.startsWith('text/')) return 'text';
 	if (/^application\/(zip|x-age-encrypted|vnd\.rar|x-7z-compressed|x-tar|gzip|x-bzip2|x-xz|zstd|vnd\.ms-cab-compressed)$/.test(mime)) return 'archive';

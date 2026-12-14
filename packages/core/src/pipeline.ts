@@ -70,6 +70,8 @@ interface ResolvedStep {
 	tool: ToolMeta;
 	params: Params;
 	onError: 'stop' | 'skip';
+	/** Overrides the tool's minFiles (follow-up steps from ToolMeta.then). */
+	minFiles?: number;
 }
 
 type Segment = { kind: 'map'; steps: ResolvedStep[] } | { kind: 'barrier'; step: ResolvedStep };
@@ -121,9 +123,24 @@ export async function runPipeline(
 	outer?.addEventListener('abort', abort, { once: true });
 	const signal = controller.signal;
 
-	const resolved: ResolvedStep[] = steps.map((s, index) => {
+	const resolved: ResolvedStep[] = steps.flatMap((s, index) => {
 		const tool = registry.require(s.tool);
-		return { index, tool, params: resolveParams(tool.params, s.params ?? {}), onError: s.onError ?? 'skip' };
+		const params = resolveParams(tool.params, s.params ?? {});
+		const step: ResolvedStep = { index, tool, params, onError: s.onError ?? 'skip' };
+		// ToolMeta.then: a follow-up (e.g. merge after converting) that counts as part of this step.
+		const then = tool.then && params[tool.then.when] === true ? tool.then : null;
+		if (!then) return [step];
+		const next = registry.require(then.tool);
+		return [
+			step,
+			{
+				index,
+				tool: next,
+				params: resolveParams(next.params, then.params ?? {}),
+				onError: step.onError,
+				minFiles: then.minFiles
+			}
+		];
 	});
 	const segments = segment(resolved);
 	const errors: PipelineError[] = [];
@@ -182,7 +199,7 @@ export async function runPipeline(
 		const take = files.filter((f) => accepts(step.tool.accepts, f.type));
 		const pass = files.filter((f) => !accepts(step.tool.accepts, f.type));
 		if (pass.length) events.onLog?.(`${step.tool.title}: ${pass.length} file(s) passed through unchanged`);
-		const min = step.tool.minFiles ?? 1;
+		const min = step.minFiles ?? step.tool.minFiles ?? 1;
 		if (take.length < min) {
 			events.onLog?.(`${step.tool.title} skipped: needs at least ${min} matching file(s)`);
 			return files;

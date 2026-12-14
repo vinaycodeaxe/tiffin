@@ -35,9 +35,13 @@ export const load: PageServerLoad = ({ params }) => {
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)
 			.map(recipeCard),
+		// What the packs cost to download (the Office engine's chunks are brotli-encoded: `transfer`).
 		packBytes: (tool.packs ?? []).reduce(
 			(n, id) =>
-				n + (packs.find((p) => p.id === id)?.files.reduce((m, f) => m + (f.bytes || 0), 0) ?? 0),
+				n +
+				(packs
+					.find((p) => p.id === id)
+					?.files.reduce((m, f) => m + (('transfer' in f ? f.transfer : f.bytes) || 0), 0) ?? 0),
 			0
 		)
 	};

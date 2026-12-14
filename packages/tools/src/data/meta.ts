@@ -80,10 +80,10 @@ export const csvClean = defineTool({
 export const toPdf = defineTool({
 	id: 'data.to-pdf',
 	version: 1,
-	title: 'Excel to PDF',
-	summary: 'Print spreadsheets and CSV files as neat PDF tables — headers repeat on every page.',
+	title: 'CSV to PDF',
+	summary: 'Print CSV, TSV, JSON or spreadsheet tables as a clean PDF.',
 	category: 'data',
-	keywords: ['xlsx to pdf', 'csv to pdf', 'spreadsheet to pdf', 'print table', 'convert excel', 'sheet to pdf', 'table to pdf'],
+	keywords: ['csv to pdf', 'tsv to pdf', 'json to pdf', 'table to pdf', 'print table', 'print csv', 'spreadsheet table to pdf'],
 	icon: 'table',
 	kind: 'transform',
 	accepts: ['text/csv', 'text/tab-separated-values', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/json'],
@@ -119,7 +119,7 @@ export const toPdf = defineTool({
 		{ id: 'zebra', label: 'Shade every other row', type: 'boolean', default: true, advanced: true }
 	],
 	seo: {
-		answer: 'Turn Excel sheets, CSV and JSON tables into tidy PDFs: columns sized to their content, long text wrapped, numbers right-aligned, the header row repeated on every page and pages numbered — without uploading your data.',
+		answer: 'Turn CSV, TSV and JSON tables — or the first sheet of an Excel file — into tidy PDFs: columns sized to their content, long text wrapped, numbers right-aligned, the header row repeated on every page and pages numbered — without uploading your data.',
 		steps: ['Drop an .xlsx, .csv or .json file.', 'Pick orientation, page size and text size (Automatic picks landscape for wide tables).', 'Press Run and save the PDF.'],
 		limits: ['Only the first sheet of an Excel file is printed, without its colours or formulas.', 'The built-in PDF font covers Latin text: ₹ prints as “Rs.”, other scripts as “?”.']
 	}

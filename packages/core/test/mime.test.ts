@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accepts, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
+import { accepts, kindOf, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
 import { formatBytes, parsePageRanges } from '../src/format';
 import { detectDevice, detectPlatform } from '../src/device';
 
@@ -20,6 +20,26 @@ describe('sniffMime', () => {
 		expect(sniffMime(bytes('PK', 3, 4), 'deck.pptx')).toContain('presentationml');
 		expect(sniffMime(bytes(0, 0, 0, 0x18, 'ftypM4A '), 'tone.m4r')).toBe('audio/mp4');
 		expect(sniffMime(bytes('age-encryption.org/v1\n'))).toBe('application/x-age-encrypted');
+	});
+
+	it('detects Office documents: OpenDocument by content, OOXML and legacy binary by extension', () => {
+		const odt = bytes('PK', 3, 4, ...new Array(26).fill(0), 'mimetypeapplication/vnd.oasis.opendocument.textPK');
+		expect(sniffMime(odt, 'renamed.zip')).toBe('application/vnd.oasis.opendocument.text');
+		expect(sniffMime(bytes('PK', 3, 4), 'deck.pptx')).toBe(
+			'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+		);
+		expect(sniffMime(bytes('PK', 3, 4), 'old.doc')).toBe('application/zip');
+		const cfb = bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
+		expect(sniffMime(cfb, 'letter.doc')).toBe('application/msword');
+		expect(sniffMime(cfb, 'budget.XLS')).toBe('application/vnd.ms-excel');
+		expect(sniffMime(cfb, 'talk.pps')).toBe('application/vnd.ms-powerpoint');
+		// Password-protected OOXML files are compound files too.
+		expect(sniffMime(cfb, 'locked.docx')).toContain('wordprocessingml');
+		expect(sniffMime(cfb, 'mail.msg')).toBe('application/octet-stream');
+		expect(sniffMime(bytes('{\\rtf1\\ansi'), 'notes.txt')).toBe('application/rtf');
+		expect(kindOf('application/msword')).toBe('document');
+		expect(kindOf('application/vnd.oasis.opendocument.spreadsheet')).toBe('data');
+		expect(kindOf('application/vnd.ms-excel')).toBe('data');
 	});
 
 	it('handles text formats', () => {

@@ -226,5 +226,17 @@ export const recipes: StarterRecipe[] = [
 			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } },
 			{ tool: 'archive.zip-encrypt', v: 1, params: { name: 'documents.zip', encryption: 'aes256' } }
 		]
+	},
+	{
+		id: 'word-files-to-one-pdf',
+		schema: 'recipe/1',
+		name: 'Word files → one PDF',
+		emoji: '🗂️',
+		description: 'Turn Word documents into PDFs that look like the originals, combine them and keep the file small.',
+		audience: 'Applications, reports, college submissions',
+		steps: [
+			{ tool: 'office.word-to-pdf', v: 1, params: { merge: true } },
+			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } }
+		]
 	}
 ];

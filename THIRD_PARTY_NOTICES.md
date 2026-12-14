@@ -5,7 +5,22 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 
 | Package | Version | Licence | Homepage |
 | --- | --- | --- | --- |
+| @cantoo/fontkit | 2.0.12 | MIT | <https://github.com/cantoo-scribe/fontkit#readme> |
 | @cantoo/pdf-lib | 2.11.1 | MIT | <https://pdf-lib.js.org> |
+| @expo-google-fonts/arimo | 0.4.3 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/arimo#readme> |
+| @expo-google-fonts/caladea | 0.4.2 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/caladea#readme> |
+| @expo-google-fonts/carlito | 0.4.1 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/carlito#readme> |
+| @expo-google-fonts/cousine | 0.4.3 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/cousine#readme> |
+| @expo-google-fonts/noto-sans-bengali | 0.4.4 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-bengali#readme> |
+| @expo-google-fonts/noto-sans-devanagari | 0.4.2 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-devanagari#readme> |
+| @expo-google-fonts/noto-sans-gujarati | 0.4.2 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-gujarati#readme> |
+| @expo-google-fonts/noto-sans-gurmukhi | 0.4.1 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-gurmukhi#readme> |
+| @expo-google-fonts/noto-sans-kannada | 0.4.3 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-kannada#readme> |
+| @expo-google-fonts/noto-sans-malayalam | 0.4.2 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-malayalam#readme> |
+| @expo-google-fonts/noto-sans-oriya | 0.4.2 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-oriya#readme> |
+| @expo-google-fonts/noto-sans-tamil | 0.4.3 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-tamil#readme> |
+| @expo-google-fonts/noto-sans-telugu | 0.4.2 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/noto-sans-telugu#readme> |
+| @expo-google-fonts/tinos | 0.4.2 | MIT AND OFL-1.1 | <https://github.com/expo/google-fonts/tree/master/font-packages/tinos#readme> |
 | @fontsource-variable/geist | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/geist> |
 | @fontsource-variable/geist-mono | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/geist-mono> |
 | @fontsource/atkinson-hyperlegible-next | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/atkinson-hyperlegible-next> |
@@ -27,6 +42,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @jsquash/png | 3.1.1 | Apache-2.0 | <https://github.com/jamsinclair/jSquash#readme> |
 | @jsquash/webp | 1.5.0 | Apache-2.0 | <https://github.com/jamsinclair/jSquash#readme> |
 | @lucide/svelte | 1.91.0 | ISC | <https://lucide.dev> |
+| @matbee/libreoffice-converter | 2.7.2 | MPL-2.0 | <https://github.com/matbeedotcom/libreoffice-document-converter#readme> |
 | @mediabunny/mp3-encoder | 1.66.7 | MPL-2.0 | <https://mediabunny.dev/guide/extensions/mp3-encoder> |
 | @napi-rs/canvas | 1.2.1 | MIT | <https://github.com/Brooooooklyn/canvas#readme> |
 | @napi-rs/canvas-darwin-arm64 | 1.2.1 | MIT | <https://github.com/Brooooooklyn/canvas#readme> |
@@ -67,7 +83,9 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | aria-query | 5.3.1 | Apache-2.0 | <https://github.com/A11yance/aria-query#readme> |
 | axobject-query | 4.1.0 | Apache-2.0 | <https://github.com/A11yance/axobject-query#readme> |
 | barcode-detector | 3.2.6 | MIT | <https://github.com/Sec-ant/barcode-detector> |
+| base64-js | 1.5.1 | MIT | <https://github.com/beatgammit/base64-js> |
 | bmp-js | 0.1.0 | MIT | <https://github.com/shaozilee/bmp-js#readme> |
+| brotli | 1.3.3 | MIT | <https://github.com/devongovett/brotli.js> |
 | buffer-from | 1.1.2 | MIT | <https://github.com/LinusU/buffer-from#readme> |
 | camelcase | 5.3.1 | MIT | <https://github.com/sindresorhus/camelcase#readme> |
 | cliui | 6.0.0 | ISC | <https://github.com/yargs/cliui#readme> |
@@ -75,6 +93,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | color-convert | 2.0.1 | MIT | <https://github.com/Qix-/color-convert#readme> |
 | color-name | 1.1.4 | MIT | <https://github.com/colorjs/color-name> |
 | commander | 2.20.3 | MIT | <https://github.com/tj/commander.js#readme> |
+| core-util-is | 1.0.3 | MIT | <https://github.com/isaacs/core-util-is#readme> |
 | css-tree | 2.2.1 | MIT | <https://github.com/csstree/csstree#readme> |
 | csso | 5.0.5 | MIT | <https://github.com/css/csso#readme> |
 | culori | 4.0.2 | MIT | <https://github.com/Evercoder/culori#readme> |
@@ -83,10 +102,12 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | define-properties | 1.2.1 | MIT | <https://github.com/ljharb/define-properties#readme> |
 | detect-libc | 2.1.2 | Apache-2.0 | <https://github.com/lovell/detect-libc#readme> |
 | devalue | 6.0.4 | MIT | <https://github.com/sveltejs/devalue#readme> |
+| dfa | 1.2.0 | MIT | <https://github.com/devongovett/dfa#readme> |
 | diff | 9.0.0 | BSD-3-Clause | <https://github.com/kpdecker/jsdiff#readme> |
 | dijkstrajs | 1.0.3 | MIT | <https://github.com/tcort/dijkstrajs> |
 | discontinuous-range | 1.0.0 | MIT | <https://github.com/dtudury/discontinuous-range> |
 | docx | 9.16.2 | MIT | <https://docx.js.org> |
+| docx-preview | 0.4.1 | Apache-2.0 | <https://github.com/VolodymyrBaydalka/docxjs#readme> |
 | emoji-regex | 8.0.0 | MIT | <https://mths.be/emoji-regex> |
 | es-define-property | 1.0.1 | MIT | <https://github.com/ljharb/es-define-property#readme> |
 | es-errors | 1.3.0 | MIT | <https://github.com/ljharb/es-errors#readme> |
@@ -107,10 +128,15 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | hash-wasm | 4.13.0 | MIT | <https://github.com/Daninet/hash-wasm#readme> |
 | html-entities | 2.6.0 | MIT | <https://github.com/mdevils/html-entities#readme> |
 | idb-keyval | 6.3.0 | Apache-2.0 | <https://github.com/jakearchibald/idb-keyval#readme> |
+| immediate | 3.0.6 | MIT | <https://github.com/calvinmetcalf/immediate#readme> |
+| inherits | 2.0.4 | ISC | <https://github.com/isaacs/inherits#readme> |
 | is-fullwidth-code-point | 3.0.0 | MIT | <https://github.com/sindresorhus/is-fullwidth-code-point#readme> |
 | is-reference | 3.0.3 | MIT | <https://github.com/Rich-Harris/is-reference#readme> |
 | is-url | 1.2.4 | MIT | <https://github.com/segmentio/is-url#readme> |
+| isarray | 1.0.0 | MIT | <https://github.com/juliangruber/isarray> |
+| jszip | 3.10.2 | (MIT OR GPL-3.0-or-later) | <https://github.com/Stuk/jszip#readme> |
 | libheif-js | 1.23.7 | LGPL-3.0 | <https://github.com/catdad-experiments/libheif-js#readme> |
+| lie | 3.3.0 | MIT | <https://github.com/calvinmetcalf/lie#readme> |
 | locate-character | 3.0.0 | MIT | <https://gitlab.com/Rich-Harris/locate-character#README> |
 | locate-path | 5.0.0 | MIT | <https://github.com/sindresorhus/locate-path#readme> |
 | long | 5.3.2 | Apache-2.0 | <https://github.com/dcodeIO/long.js#readme> |
@@ -131,6 +157,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | p-limit | 2.3.0 | MIT | <https://github.com/sindresorhus/p-limit#readme> |
 | p-locate | 4.1.0 | MIT | <https://github.com/sindresorhus/p-locate#readme> |
 | p-try | 2.2.0 | MIT | <https://github.com/sindresorhus/p-try#readme> |
+| pako | 1.0.11 | (MIT AND Zlib) | <https://github.com/nodeca/pako> |
 | papaparse | 5.7.1 | MIT | <https://www.papaparse.com/> |
 | path-exists | 4.0.0 | MIT | <https://github.com/sindresorhus/path-exists#readme> |
 | pdfjs-dist | 6.5.438 | Apache-2.0 | <https://mozilla.github.io/pdf.js/> |
@@ -138,22 +165,28 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | platform | 1.3.6 | MIT | <https://github.com/bestiejs/platform.js#readme> |
 | pngjs | 5.0.0 | MIT | <https://github.com/lukeapage/pngjs> |
 | prettier | 3.10.2 | MIT | <https://prettier.io> |
+| process-nextick-args | 2.0.1 | MIT | <https://github.com/calvinmetcalf/process-nextick-args> |
 | protobufjs | 7.6.6 | BSD-3-Clause | <https://protobufjs.github.io/protobuf.js/> |
 | qrcode | 1.5.4 | MIT | <http://github.com/soldair/node-qrcode> |
 | railroad-diagrams | 1.0.0 | CC0-1.0 | <https://github.com/tabatkins/railroad-diagrams> |
 | randexp | 0.4.6 | MIT | <http://fent.github.io/randexp.js/> |
+| readable-stream | 2.3.8 | MIT | <https://github.com/nodejs/readable-stream#readme> |
 | regenerator-runtime | 0.13.11 | MIT | <https://github.com/facebook/regenerator/tree/main#readme> |
 | require-directory | 2.1.1 | MIT | <https://github.com/troygoode/node-require-directory/> |
 | require-main-filename | 2.0.0 | ISC | <https://github.com/yargs/require-main-filename#readme> |
+| restructure | 3.0.2 | MIT | <https://github.com/devongovett/restructure> |
 | ret | 0.1.15 | MIT | <https://github.com/fent/ret.js#readme> |
+| safe-buffer | 5.1.2 | MIT | <https://github.com/feross/safe-buffer> |
 | semver | 7.8.6 | ISC | <https://github.com/npm/node-semver#readme> |
 | serialize-error | 8.1.0 | MIT | <https://github.com/sindresorhus/serialize-error#readme> |
 | set-blocking | 2.0.0 | ISC | <https://github.com/yargs/set-blocking#readme> |
+| setimmediate | 1.0.5 | MIT | <https://github.com/YuzuJS/setImmediate#readme> |
 | sharp | 0.35.6 | Apache-2.0 | <https://sharp.pixelplumbing.com> |
 | source-map | 0.6.1 | BSD-3-Clause | <https://github.com/mozilla/source-map> |
 | source-map-js | 1.3.0 | BSD-3-Clause | <https://github.com/7rulnik/source-map-js> |
 | source-map-support | 0.5.21 | MIT | <https://github.com/evanw/node-source-map-support#readme> |
 | sql-formatter | 15.10.0 | MIT | <https://github.com/sql-formatter-org/sql-formatter#readme> |
+| string_decoder | 1.1.1 | MIT | <https://github.com/nodejs/string_decoder> |
 | string-width | 4.2.3 | MIT | <https://github.com/sindresorhus/string-width#readme> |
 | strip-ansi | 6.0.1 | MIT | <https://github.com/chalk/strip-ansi#readme> |
 | svelte | 5.60.2 | MIT | <https://svelte.dev> |
@@ -164,6 +197,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | tslib | 2.9.1 | 0BSD | <https://www.typescriptlang.org/> |
 | type-fest | 0.20.2 | (MIT OR CC0-1.0) | <https://github.com/sindresorhus/type-fest#readme> |
 | undici-types | 8.9.0 | MIT | <https://undici.nodejs.org> |
+| util-deprecate | 1.0.2 | MIT | <https://github.com/TooTallNate/util-deprecate> |
 | wasm-feature-detect | 1.10.1 | Apache-2.0 | <https://github.com/GoogleChromeLabs/wasm-feature-detect#readme> |
 | webidl-conversions | 3.0.1 | BSD-2-Clause | <https://github.com/jsdom/webidl-conversions#readme> |
 | whatwg-url | 5.0.0 | MIT | <https://github.com/jsdom/whatwg-url#readme> |
@@ -176,6 +210,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | yargs-parser | 18.1.3 | ISC | <https://github.com/yargs/yargs-parser#readme> |
 | zimmerframe | 1.1.5 | MIT | <https://github.com/sveltejs/zimmerframe#readme> |
 | zlibjs | 0.3.1 | MIT | <https://github.com/imaya/zlib.js> |
+| zod | 4.6.6 | MIT | <https://zod.dev> |
 | zxing-wasm | 3.1.9 | MIT | <https://github.com/Sec-ant/zxing-wasm> |
 
 ## Copyleft components and their source
@@ -191,3 +226,5 @@ Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinne
 - **Mediabunny MP3 encoder** in `@mediabunny/mp3-encoder@1.66.7`: MPL-2.0. Source: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder>.
 - **archive-wasm** in `archive-wasm@2.1.0`: GPL-3.0-or-later. Source: <https://github.com/HeavenVolkoff/archive-wasm/tree/39ebf4a39a6696e739b70b0577652e249d49c16e>; our changes: `patches/archive-wasm@2.1.0.patch`.
 - **LZO** in `archive-wasm@2.1.0`: GPL-2.0-or-later. Source: <https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz>; build: <https://github.com/HeavenVolkoff/archive-wasm/blob/39ebf4a39a6696e739b70b0577652e249d49c16e/wasm/Dockerfile>.
+- **LibreOffice** in `pack office`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>.
+- **LibreOffice WebAssembly glue** in `@matbee/libreoffice-converter@2.7.2`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>; our changes: `apps/web/scripts/office-glue.mjs`.

@@ -160,12 +160,12 @@ test.describe('PDF page tools', () => {
 		const { PDFDocument } = await import('@cantoo/pdf-lib');
 		const csv =
 			'City,Revenue\n' + Array.from({ length: 60 }, (_, i) => `City ${i},${i * 100}`).join('\n');
-		await page.goto('tools/excel-to-pdf');
+		await page.goto('tools/csv-to-pdf');
 		await page
 			.locator('input[type=file]')
 			.first()
 			.setInputFiles([{ name: 'sales.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }]);
-		const download = await runAndSave(page, 'Excel to PDF');
+		const download = await runAndSave(page, 'CSV to PDF');
 		expect(download.suggestedFilename()).toBe('sales.pdf');
 		expect((await PDFDocument.load(await downloaded(download))).getPageCount()).toBe(2);
 	});

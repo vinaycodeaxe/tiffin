@@ -138,6 +138,7 @@ import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import FileCode from '@lucide/svelte/icons/file-code';
 import Code from '@lucide/svelte/icons/code';
 import ReceiptText from '@lucide/svelte/icons/receipt-text';
+import Presentation from '@lucide/svelte/icons/presentation';
 
 type IconComponent = Component<{
 	size?: number | string;
@@ -284,5 +285,6 @@ export const icons: Record<string, IconComponent> = {
 	'calendar-clock': CalendarClock,
 	'file-code': FileCode,
 	code: Code,
-	'receipt-text': ReceiptText
+	'receipt-text': ReceiptText,
+	presentation: Presentation
 };

@@ -65,5 +65,22 @@
 		"source": "https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz",
 		"build": "https://github.com/HeavenVolkoff/archive-wasm/blob/39ebf4a39a6696e739b70b0577652e249d49c16e/wasm/Dockerfile",
 		"note": "Version 2.10 (liblzo2), compiled into archive-wasm’s libarchive WebAssembly build."
+	},
+	{
+		"name": "LibreOffice",
+		"pack": "office",
+		"license": "MPL-2.0",
+		"source": "https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+		"build": "https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build",
+		"note": "LibreOffice core 24.8 (branch libreoffice-24-8) as a headless WebAssembly build (no Qt GUI, no poppler) by @matbee/libreoffice-converter 2.7.2: soffice.wasm and soffice.data, unmodified, in 16 MiB chunks at the pack host (libreoffice/24.8-2.7.2/). Next to them: SOURCE.txt, mirrored copies of the build files (source/build/: autogen.input, build-wasm.sh, patches/wasm-build-fixes.patch) and LibreOffice’s licences (licenses/COPYING.MPL, and licenses/readlicense_oo/license/license.xml for the third-party libraries it bundles under their own licences). Runs only in the Office engine’s workers."
+	},
+	{
+		"name": "LibreOffice WebAssembly glue",
+		"in": "@matbee/libreoffice-converter@2.7.2",
+		"license": "MPL-2.0",
+		"source": "https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+		"build": "https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build",
+		"patches": ["apps/web/scripts/office-glue.mjs"],
+		"note": "wasm/soffice.js, the Emscripten JavaScript of the LibreOffice build above, served as /vendor/libreoffice/soffice.js and, as an ES module, soffice.mjs. Tiffin’s patch (applied at build time) builds embind’s call wrappers without run-time code generation and exports the thread pool. Runs only in the Office engine’s workers."
 	}
 ]

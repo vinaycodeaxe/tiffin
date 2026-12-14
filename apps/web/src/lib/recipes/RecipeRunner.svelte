@@ -11,6 +11,7 @@
 		type TFile
 	} from '@tiffin/core';
 	import { registry } from '#lib/registry.js';
+	import { MODEL_PACKS, packTransfer, type Pack } from '#lib/packs.js';
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -48,6 +49,12 @@
 			!run.running
 	);
 	const reduceFirst = $derived(first?.batch === 'reduce');
+	/** Large optional downloads (e.g. the Office engine) that steps fetch the first time they run. */
+	const downloads = $derived(
+		[...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))]
+			.map((id) => MODEL_PACKS.find((p) => p.id === id && p.optional))
+			.filter((p): p is Pack => !!p)
+	);
 	const activeStep = $derived(
 		run.running
 			? Math.max(
@@ -212,6 +219,12 @@
 		<section class="card panel" aria-labelledby="steps-h">
 			<h2 id="steps-h" class="eyebrow">{recipe.steps.length} steps</h2>
 			<RecipeSteps {recipe} active={activeStep} />
+			{#each downloads as p (p.id)}
+				<p class="muted small">
+					<Icon name="download" size={14} />
+					{p.title}: {formatBytes(packTransfer(p))} to download the first time, then it works offline.
+				</p>
+			{/each}
 
 			{#if required.length}
 				<div class="secrets">

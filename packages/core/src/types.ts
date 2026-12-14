@@ -4,6 +4,7 @@ export type Params = Record<string, Json>;
 
 export type Category =
 	| 'pdf'
+	| 'office'
 	| 'image'
 	| 'ai'
 	| 'media'
@@ -128,6 +129,12 @@ export interface ToolMeta {
 	camera?: 'environment' | 'user';
 	/** Tools to suggest after a run besides those that accept the output (e.g. a studio). */
 	next?: string[];
+	/**
+	 * A step that runs right after this one while the boolean param `when` is on, e.g. "Combine into one
+	 * PDF" → `pdf.merge`. Pipelines report it as part of this step (same step index); `minFiles` overrides
+	 * the follow-up tool's own minimum (it's skipped, with a log line, below it).
+	 */
+	then?: { when: string; tool: string; params?: Params; minFiles?: number };
 	seo: SeoContent;
 }
 

@@ -19,6 +19,7 @@
 	const packBytes = $derived(data.packBytes);
 	const related = $derived(data.related);
 	const inRecipes = $derived(data.recipes);
+	const office = $derived(tool.packs?.includes('office') ?? false);
 
 	const FAQ = $derived([
 		...(tool.seo.faq ?? []),
@@ -61,8 +62,10 @@
 		<div class="chips no-print">
 			<Chip tone="local" icon="shield-check">Runs on your device</Chip>
 			{#if tool.offlineReady}<Chip icon="wifi-off">Offline</Chip>{/if}
-			{#if tool.packs?.length}<Chip tone="accent" icon="cpu">
-					On-device AI{packBytes ? ` · ${formatBytes(packBytes)} once` : ''}
+			{#if tool.packs?.length}<Chip tone="accent" icon={office ? 'package' : 'cpu'}>
+					{office ? 'Office engine' : 'On-device AI'}{packBytes
+						? ` · ${formatBytes(packBytes)} once`
+						: ''}
 				</Chip>{/if}
 		</div>
 	</header>

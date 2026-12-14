@@ -144,7 +144,7 @@
 				downloaded
 			</em>
 			to you{packHost
-				? `; the largest optional AI models come from Tiffin's own model host (${packHost}) the first time you use them`
+				? `; the largest optional AI models and the Office engine come from Tiffin's own model host (${packHost}) the first time you use them`
 				: ''}. Nothing goes the other way.
 		</p>
 	</section>
@@ -157,14 +157,15 @@
 					<strong>Security policy:</strong> every page is served with
 					<code>connect-src 'self'{packsOrigin ? ` ${packsOrigin}` : ''}</code> — the browser blocks
 					any fetch, upload or beacon to any other server, even if our code tried.{packHost
-						? ` The one extra entry is Tiffin's model host, which only serves model files; nothing is ever sent to it.`
+						? ` The one extra entry is Tiffin's model host, which only serves model and engine files; nothing is ever sent to it.`
 						: ''}
 				</li>
 				<li>
 					<strong>No third parties:</strong> no analytics, ads, fonts, CDNs or trackers. Every
 					engine and AI model is served by Tiffin itself{packHost
-						? ` (large optional models from ${packHost})`
-						: ''}, and every model file is pinned to a SHA-256 fingerprint.
+						? ` (large optional models from ${packHost}, the Office engine too)`
+						: ''}, and every model and engine file is pinned to a SHA-256 fingerprint. Your
+					documents are opened by the Office engine on this device; they never leave it.
 				</li>
 				<li>
 					<strong>No cookies, no accounts.</strong> There is nothing to log in to and no server-side database.
