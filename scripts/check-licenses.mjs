@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Fails if any production dependency of a Tiffin package uses a licence that isn't AGPL-compatible, or if
-// the build ships a copyleft component without a declared, version-pinned source (README → Licences). Run it
-// after `pnpm build`, which records what ships.
+// Fails if any production dependency of a Tiffin package uses a licence that isn't AGPL-compatible, if the
+// build ships a copyleft component without a declared, version-pinned source, a licence without a published
+// text, or a package without its licence file (README → Licences). Run it after `pnpm build`, which records
+// what ships.
 // Usage: node scripts/check-licenses.mjs [--notices]   (--notices writes THIRD_PARTY_NOTICES.md)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 import {
 	copyleftProblems,
 	isRepoFile,
+	licenceProblems,
+	publishedTexts,
 	readDeclarations,
+	readNotices,
 	SHIPPED_FILE,
 	VENDORED_FILE
 } from '../apps/web/licenses.config.js';
@@ -86,7 +90,8 @@ if (process.argv.includes('--notices')) {
 		'# Third-party notices',
 		'',
 		'Tiffin is licensed under AGPL-3.0-only. It includes the following open-source packages.',
-		'AI model files are listed with their licences in `packages/tools/src/ai/packs.json`.',
+		'AI model files are listed with their licences in `packages/tools/src/ai/packs.json`. The app publishes',
+		'the full licence texts and every package\'s licence files and copyright notices at /licenses/notices.txt.',
 		'',
 		'| Package | Version | Licence | Homepage |',
 		'| --- | --- | --- | --- |',
@@ -136,11 +141,14 @@ function patchedDependencies() {
 	return patched;
 }
 
+const shipped = readJson(SHIPPED_FILE);
+const vendored = readJson(VENDORED_FILE);
+const packs = readJson(join(root, 'packages/tools/src/ai/packs.json'));
 const problems = copyleftProblems({
 	declarations: DECLARED,
-	shipped: readJson(SHIPPED_FILE),
-	vendored: readJson(VENDORED_FILE),
-	packs: readJson(join(root, 'packages/tools/src/ai/packs.json')),
+	shipped,
+	vendored,
+	packs,
 	patched: patchedDependencies(),
 	exists: (file) => existsSync(join(root, file))
 });
@@ -150,3 +158,12 @@ if (problems.length) {
 	process.exit(1);
 }
 console.log(`All ${DECLARED.length} copyleft components that ship have a pinned source.`);
+
+const texts = publishedTexts();
+const missing = licenceProblems({ shipped, vendored, declarations: DECLARED, packs, texts, notices: readNotices() });
+if (missing.length) {
+	console.error('\nLicence texts and notices (README → Licences):');
+	for (const p of missing) console.error(`  ✗ ${p}`);
+	process.exit(1);
+}
+console.log(`Every licence in use has its text (${texts.length} published), and every package its licence file.`);

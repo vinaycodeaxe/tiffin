@@ -82,5 +82,13 @@
 		"build": "https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build",
 		"patches": ["apps/web/scripts/office-glue.mjs"],
 		"note": "wasm/soffice.js, the Emscripten JavaScript of the LibreOffice build above, served as /vendor/libreoffice/soffice.js and, as an ES module, soffice.mjs. Tiffin’s patch (applied at build time) builds embind’s call wrappers without run-time code generation and exports the thread pool. Runs only in the Office engine’s workers."
+	},
+	{
+		"name": "Eigen",
+		"in": "onnxruntime-web@1.31.1",
+		"license": "MPL-2.0",
+		"source": "https://github.com/eigen-mirror/eigen/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33",
+		"build": "https://github.com/microsoft/onnxruntime/tree/v1.31.1/cmake",
+		"note": "C++ template library used by ONNX Runtime's CPU kernels, compiled into its WebAssembly build (/vendor/ort/); the build link has ONNX Runtime's pinned dependencies (deps.txt) and the patches it applies."
 	}
 ]

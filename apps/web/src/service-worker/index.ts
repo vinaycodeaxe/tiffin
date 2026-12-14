@@ -44,7 +44,8 @@ const PRECACHE = [
 		.map((a) => abs(a.path))
 		.filter((p) => {
 			const path = sitePath(p, BASE) ?? p;
-			return !isPackPath(path) && !hostFiles.has(path);
+			// Licence texts and notices (/licenses/) are read online, not kept for offline use.
+			return !isPackPath(path) && !hostFiles.has(path) && !path.startsWith('/licenses/');
 		})
 ];
 

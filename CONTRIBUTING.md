@@ -61,6 +61,8 @@ Licences must be compatible with AGPL-3.0, and every copyleft component that shi
 This repository is private, so the build publishes the repository files that declarations point to at `/licenses/patches/`, `/licenses/source/` or `/licenses/build/` plus the file name, and the About page links them. Each needs a unique name and an extension listed in `contentTypes` (`apps/web/security.config.js`).
 - `note` (optional): shown on the About page.
 
+Every licence in use needs its full text in `apps/web/licenses/texts/<SPDX id>.txt` (take it from [SPDX license-list-data](https://github.com/spdx/license-list-data/tree/main/text)). When a package ships without a licence file, or its files contain compiled code from other projects (a C library built to WebAssembly, say) whose licences it doesn't include, add those upstream licence files, pinned to the version built in, to `apps/web/licenses/notices/<package name>/` (`packs/<id>/` for a pack), each starting with the component, its version and licence, and a `Source:` URL. They're published in `/licenses/notices.txt` with the package.
+
 Load GPL code only inside a worker of its own, with `import()`, and talk to it through `postMessage`; keep LGPL code in chunks of its own too. `pnpm build && pnpm licenses:check` enforces all of this for bundled code ([README → Copyleft components](README.md#copyleft-components)).
 
 ## Sign-off (DCO)

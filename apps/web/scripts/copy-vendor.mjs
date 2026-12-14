@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Copies self-hosted engine assets (pdf.js data, Tesseract, ONNX Runtime) from node_modules into
-// static/vendor so the app never fetches code from a CDN, and the repository files of declared copyleft
-// components (patches, build scripts) into static/licenses (README → Licences). Runs before dev/build.
+// static/vendor so the app never fetches code from a CDN. Runs before dev/build.
 import {
 	cpSync,
 	existsSync,
@@ -17,7 +16,7 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { licenseOf, publishedFiles, readDeclarations, VENDORED_FILE } from '../licenses.config.js';
+import { licenseOf, VENDORED_FILE } from '../licenses.config.js';
 import { patchGlue, esmGlue, officeNotice } from './office-glue.mjs';
 import { check as checkOfficePack } from './office-pack.mjs';
 
@@ -48,7 +47,8 @@ const pkgDir = (name, req = requireFromTools) => {
 	vendored.set(`${pkg.name}@${pkg.version}`, {
 		name: pkg.name,
 		version: pkg.version,
-		license: licenseOf(pkg)
+		license: licenseOf(pkg),
+		dir
 	});
 	return dir;
 };
@@ -236,13 +236,3 @@ const total = manifest.reduce((n, f) => n + f.bytes, 0);
 console.log(`vendor: ${manifest.length} files, ${(total / 1048576).toFixed(1)} MB → static/vendor`);
 mkdirSync(dirname(VENDORED_FILE), { recursive: true });
 writeFileSync(VENDORED_FILE, JSON.stringify([...vendored.values()], null, '\t'));
-
-// Repository files of copyleft components (src/lib/copyleft.json: patches, build or source files). The
-// repository is private, so they're published with the build; pnpm licenses:check reports missing ones.
-rmSync(join(here, '../static/licenses'), { recursive: true, force: true });
-for (const { file, path } of publishedFiles(readDeclarations())) {
-	const from = join(here, '../../..', file);
-	const to = join(here, '../static', path);
-	mkdirSync(dirname(to), { recursive: true });
-	if (existsSync(from)) cpSync(from, to);
-}

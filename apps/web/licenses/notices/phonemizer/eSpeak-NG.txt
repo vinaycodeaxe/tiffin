@@ -1,0 +1,14 @@
+eSpeak NG, GPL-3.0-or-later, compiled into phonemizer.js 1.2.1 (src/espeakng.worker.js)
+Source: https://github.com/espeak-ng/espeak-ng/tree/1.52.0
+
+Copyright (C) 2005 to 2013 by Jonathan Duddington
+Copyright (C) 2013-2017 Reece H. Dunn
+and the eSpeak NG contributors
+
+This program is free software; you can redistribute it and/or modify it under the terms of the GNU General
+Public License as published by the Free Software Foundation; either version 3 of the License, or (at your
+option) any later version. This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License (texts/GPL-3.0-or-later.txt) for more details.
+
+phonemizer.js doesn't record which eSpeak NG revision it compiled; 1.52.0 was the current release when it did.

@@ -1,0 +1,6 @@
+@matbee/libreoffice-converter 2.7.2, MPL-2.0
+Source: https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0
+
+Neither the package nor its repository includes a licence file. Its package.json declares the Mozilla Public
+License 2.0, whose text is in texts/MPL-2.0.txt. The LibreOffice build it runs is the "office" pack, listed
+with the copyleft components below.

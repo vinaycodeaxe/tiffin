@@ -1,5 +1,6 @@
 <script lang="ts">
 	import copyleft from '#lib/copyleft.json';
+	import { licenceParts } from '#lib/licence-ids.js';
 	import { link, packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
@@ -164,7 +165,7 @@
 		{
 			name: 'EFF Large Wordlist',
 			by: 'Electronic Frontier Foundation',
-			license: 'CC BY 3.0 US',
+			license: 'CC-BY-3.0-US',
 			use: 'Passphrases'
 		},
 		{ name: 'Geist & Geist Mono', by: 'Vercel', license: 'OFL-1.1', use: 'Interface type' },
@@ -178,6 +179,14 @@
 		{ name: 'Svelte & SvelteKit', by: 'Svelte contributors', license: 'MIT', use: 'App framework' }
 	];
 </script>
+
+{#snippet licence(text: string)}
+	{#each licenceParts(text, data.licenceTexts) as part, i (i)}
+		{#if part.id}<a href={link(`/licenses/texts/${part.id}.txt`)}>
+				{part.text}
+			</a>{:else}{part.text}{/if}
+	{/each}
+{/snippet}
 
 <svelte:head>
 	<title>{pageTitle('About & licences')}</title>
@@ -214,9 +223,7 @@
 			{#if SITE.source}
 				<li>
 					<strong>Open source.</strong> Licensed under the
-					<a href="https://www.gnu.org/licenses/agpl-3.0.html" rel="noopener noreferrer">
-						GNU AGPL-3.0
-					</a>.
+					<a href={link('/licenses/texts/AGPL-3.0-only.txt')}>GNU AGPL-3.0</a>.
 					<a href={SITE.source} rel="noopener noreferrer">Read the code</a>.
 				</li>
 			{/if}
@@ -240,9 +247,9 @@
 				<tbody>
 					{#each CREDITS as c (c.name)}
 						<tr>
-							<th scope="row">{c.name}</th><td>{c.by}</td><td class="mono">{c.license}</td><td
-								class="muted"
-							>
+							<th scope="row">{c.name}</th><td>{c.by}</td><td class="mono">
+								{@render licence(c.license)}
+							</td><td class="muted">
 								{c.use}
 							</td>
 						</tr>
@@ -250,6 +257,11 @@
 				</tbody>
 			</table>
 		</div>
+		<p class="muted small">
+			Each licence links to its full text, and the
+			<a href={link('/licenses/notices.txt')}>third-party notices</a> reproduce the licence files and
+			copyright notices of everything Tiffin includes.
+		</p>
 		<p class="muted small">
 			Model files are downloaded from Tiffin's own server{packsOrigin
 				? ` (the largest optional ones from Tiffin's model host, ${new URL(packsOrigin).host})`
@@ -281,7 +293,7 @@
 							<th scope="row">
 								{c.name} <span class="muted small">in {c.in ?? `the ${c.pack} pack`}</span>
 							</th>
-							<td class="mono">{c.license}</td>
+							<td class="mono">{@render licence(c.license)}</td>
 							<td>
 								<a href={source.href} rel={source.rel}>{source.text}</a>
 								{#if build}

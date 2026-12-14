@@ -196,6 +196,15 @@ Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Security i
 
 [GNU AGPL-3.0-only](LICENSE). Third-party packages are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); AI model licences are in [`packs.json`](packages/tools/src/ai/packs.json).
 
+### Licence texts and notices
+
+The build publishes, next to the app ([`write-licenses.mjs`](apps/web/scripts/write-licenses.mjs), before every dev or build run):
+
+- `/licenses/texts/<SPDX id>.txt`: the full text of every licence in use, from [`apps/web/licenses/texts/`](apps/web/licenses/texts) (SPDX license-list-data v3.29.0). The About page links each licence to its text.
+- `/licenses/notices.txt`: every production package with its licence and the licence files and copyright notices that come with it (LICENSE, COPYING, NOTICE… anywhere in the package), then the copyleft components' sources and the AI models. Files in `apps/web/licenses/notices/<package>/` (or `packs/<id>/`) are added to a package's entry: the upstream licence of a package that ships none, and the licences of libraries compiled into its WebAssembly (e.g. Tesseract's Leptonica, libpng and libjpeg).
+
+`pnpm licenses:check` fails when a licence used by Tiffin, a package the build ships, a copyleft declaration or a pack has no text, when a package the build ships comes without any licence file or notices folder, and on notices folders for things that no longer ship.
+
 ### Copyleft components
 
 Components under copyleft licences (GPL, LGPL, MPL and the like) come with the right to their source code. Each one that ships is declared in [`apps/web/src/lib/copyleft.json`](apps/web/src/lib/copyleft.json) with its source pinned to the shipped version (format: [CONTRIBUTING.md](CONTRIBUTING.md#dependencies-engines-and-packs)), and the About page links them all. `pnpm build` records what it ships ([`licenses.config.js`](apps/web/licenses.config.js), `scripts/copy-vendor.mjs`), and `pnpm licenses:check` then fails when:

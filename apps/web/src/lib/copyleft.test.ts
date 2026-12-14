@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyleftProblems, isCopyleft, pinned } from '../../licenses.config.js';
+import { copyleftProblems, isCopyleft, licenceProblems, pinned } from '../../licenses.config.js';
 
 const heif = { name: 'heif', version: '1.0.0', license: 'LGPL-3.0' };
 const speak = { name: 'speak', version: '2.0.0', license: 'GPL-3.0-or-later' };
@@ -107,5 +107,41 @@ describe('copyleft components', () => {
 		expect(isCopyleft('MIT AND MPL-2.0')).toBe(true);
 		expect(isCopyleft('(MIT OR GPL-3.0-only)')).toBe(false);
 		expect(isCopyleft('MIT (OpenAI Whisper) / Apache-2.0 (ONNX conversion)')).toBe(false);
+	});
+});
+
+describe('licence texts and notices', () => {
+	const pkg = { name: 'heif', version: '1.0.0', license: 'LGPL-3.0', dir: '/heif' };
+	const check = (o: Partial<Parameters<typeof licenceProblems>[0]>) =>
+		licenceProblems({
+			shipped: { packages: [pkg], chunks: [] },
+			vendored: [],
+			declarations: [],
+			packs: [],
+			texts: ['AGPL-3.0-only', 'LGPL-3.0-only', 'MIT'],
+			notices: new Map(),
+			files: () => ['/heif/COPYING'],
+			...o
+		});
+
+	it('pass when every licence in use has a text and every package its licence file', () => {
+		expect(check({})).toEqual([]);
+	});
+
+	it('need the text of every licence in use, models included', () => {
+		const problems = check({ packs: [{ id: 'asr', license: 'MIT / Apache-2.0' }] });
+		expect(problems).toHaveLength(1);
+		expect(problems[0]).toMatch(/^Apache-2.0 \(pack asr\) has no published text/);
+	});
+
+	it('need a licence file for each package, from the package or the notices folder', () => {
+		expect(check({ files: () => [] }).join()).toMatch(/heif@1.0.0 comes without a licence file/);
+		expect(check({ files: () => [], notices: new Map([['heif', ['LICENSE.txt']]]) })).toEqual([]);
+	});
+
+	it('flag notices for something that no longer ships', () => {
+		expect(check({ notices: new Map([['gone', ['LICENSE.txt']]]) }).join()).toMatch(
+			/notices\/gone\/ is for something the build doesn't ship/
+		);
 	});
 });

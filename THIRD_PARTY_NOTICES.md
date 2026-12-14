@@ -1,7 +1,8 @@
 # Third-party notices
 
 Tiffin is licensed under AGPL-3.0-only. It includes the following open-source packages.
-AI model files are listed with their licences in `packages/tools/src/ai/packs.json`.
+AI model files are listed with their licences in `packages/tools/src/ai/packs.json`. The app publishes
+the full licence texts and every package's licence files and copyright notices at /licenses/notices.txt.
 
 | Package | Version | Licence | Homepage |
 | --- | --- | --- | --- |
@@ -234,3 +235,4 @@ Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinne
 - **LZO** in `archive-wasm@2.1.0`: GPL-2.0-or-later. Source: <https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz>; build: <https://github.com/HeavenVolkoff/archive-wasm/blob/39ebf4a39a6696e739b70b0577652e249d49c16e/wasm/Dockerfile>.
 - **LibreOffice** in `pack office`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>.
 - **LibreOffice WebAssembly glue** in `@matbee/libreoffice-converter@2.7.2`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>; our changes: `apps/web/scripts/office-glue.mjs`.
+- **Eigen** in `onnxruntime-web@1.31.1`: MPL-2.0. Source: <https://github.com/eigen-mirror/eigen/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33>; build: <https://github.com/microsoft/onnxruntime/tree/v1.31.1/cmake>.

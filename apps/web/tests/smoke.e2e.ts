@@ -9,7 +9,6 @@ import { baseURL, hostHeaders, server } from './hosting';
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
 // what a base path can break (links, asset and worker URLs, the manifest, the service worker): CI runs
 // them under /tiffin on every push, and the whole suite there weekly.
-const BASE = { tag: '@base' };
 // Tagged @smoke: what WebKit runs on every push (the weekly run has all of it).
 const SMOKE = { tag: '@smoke' };
 const BASE_SMOKE = { tag: ['@base', '@smoke'] };
@@ -273,6 +272,30 @@ test(
 			}
 			for (const patch of c.patches ?? []) await published('patches', patch);
 		}
+	}
+);
+
+test(
+	'every licence links to its text, and the notices cover each package',
+	SMOKE,
+	async ({ page, request }) => {
+		await page.goto('about');
+		const texts = await page
+			.locator('a[href*="/licenses/texts/"]')
+			.evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href') ?? ''))]);
+		expect(texts.length).toBeGreaterThan(8);
+		for (const href of texts) {
+			const res = await request.get(href);
+			expect(res.status(), href).toBe(200);
+			expect(res.headers()['content-type'], href).toMatch(/^text\/plain/);
+		}
+		const href = await page.getByRole('link', { name: 'third-party notices' }).getAttribute('href');
+		const notices = await (await request.get(href!)).text();
+		// Each package's licence files and copyright notices, including ones added for code compiled into it.
+		for (const name of ['@cantoo/pdf-lib', 'pdfjs-dist', 'onnxruntime-web', 'tesseract.js-core'])
+			expect(notices, name).toContain(`\n${name} `);
+		expect(notices).toContain('Copyright (c) Microsoft Corporation');
+		expect(notices).toContain('Independent JPEG Group');
 	}
 );
 

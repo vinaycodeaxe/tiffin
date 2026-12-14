@@ -1,11 +1,13 @@
 // Copyleft components that ship (README → Licences): their declarations in src/lib/copyleft.json, what
 // each build actually ships (recorded by shippedPackages() below and scripts/copy-vendor.mjs), and the rules
 // that scripts/check-licenses.mjs applies to them (copyleftProblems()).
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, extname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contentTypes } from './security.config.js';
 import declarations from './src/lib/copyleft.json' with { type: 'json' };
+import { licenceIds } from './src/lib/licence-ids.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '../..').replaceAll('\\', '/') + '/';
@@ -14,6 +16,13 @@ const repoRoot = join(here, '../..').replaceAll('\\', '/') + '/';
 export const SHIPPED_FILE = join(here, '.svelte-kit/tiffin/shipped.json');
 /** The packages scripts/copy-vendor.mjs copied files from into /vendor. */
 export const VENDORED_FILE = join(here, '.svelte-kit/tiffin/vendored.json');
+/** Canonical licence texts (SPDX license-list-data), published at /licenses/texts/<id>.txt. */
+export const TEXTS_DIR = join(here, 'licenses/texts');
+/**
+ * Licences and copyright notices of components compiled into a package's files that the package itself doesn't
+ * ship, added to its entry in /licenses/notices.txt: licenses/notices/<package name>/*.txt, or packs/<id>/.
+ */
+export const NOTICES_DIR = join(here, 'licenses/notices');
 
 /**
  * A copyleft component that ships, with its source (src/lib/copyleft.json).
@@ -32,7 +41,7 @@ export const VENDORED_FILE = join(here, '.svelte-kit/tiffin/vendored.json');
  */
 
 /**
- * @typedef {{ name: string, version: string, license: string }} Package
+ * @typedef {{ name: string, version: string, license: string, dir?: string }} Package
  * @typedef {{ file: string, worker: boolean, app: boolean, packages: string[] }} Chunk a chunk with copyleft
  *   or declared packages (`name@version`): whether it belongs to a worker, and whether Tiffin's own code is in it
  * @typedef {{ packages: Package[], chunks: Chunk[] }} Shipped
@@ -106,8 +115,13 @@ export const readDeclarations = () => declarations;
 
 /** @type {Map<string, Package | null>} */
 const packageCache = new Map();
-const plainId = (/** @type {string} */ id) =>
-	id.replace(/^\0+/, '').replace(/\?.*$/s, '').replaceAll('\\', '/');
+/** A module id or asset source as a file path; asset sources are relative to this folder (the Vite root). */
+const plainId = (/** @type {string} */ id) => {
+	const file = id.replace(/\?.*$/s, '').replaceAll('\\', '/');
+	// Virtual modules (\0…) are never files here, though they may name one in a package.
+	if (file.startsWith('\0')) return file.replace(/^\0+/, '');
+	return isAbsolute(file) ? file : resolve(here, file).replaceAll('\\', '/');
+};
 
 /** The npm package a module or asset comes from, or null for Tiffin's own and virtual modules. */
 function packageOf(/** @type {string} */ id) {
@@ -124,7 +138,12 @@ function packageOf(/** @type {string} */ id) {
 			: null;
 		packageCache.set(
 			dir,
-			pkg && { name: pkg.name ?? name, version: pkg.version ?? '0.0.0', license: licenseOf(pkg) }
+			pkg && {
+				name: pkg.name ?? name,
+				version: pkg.version ?? '0.0.0',
+				license: licenseOf(pkg),
+				dir
+			}
 		);
 	}
 	return packageCache.get(dir) ?? null;
@@ -305,5 +324,233 @@ export function copyleftProblems({ declarations, shipped, vendored, packs, patch
 					`${key} shares ${c.file} with Tiffin's own code: load it with import() so it gets a chunk of its own`
 				);
 		}
+	return problems;
+}
+
+/** The licences with a published text. */
+export const publishedTexts = () =>
+	readdirSync(TEXTS_DIR)
+		.filter((f) => f.endsWith('.txt'))
+		.map((f) => f.slice(0, -4))
+		.sort();
+
+/** The NOTICES_DIR folders: package name (or packs/<id>) → their files. */
+export function readNotices() {
+	/** @type {Map<string, string[]>} */
+	const notices = new Map();
+	const files = (/** @type {string} */ dir) =>
+		readdirSync(dir, { withFileTypes: true })
+			.filter((e) => e.isFile())
+			.map((e) => join(dir, e.name))
+			.sort();
+	if (!existsSync(NOTICES_DIR)) return notices;
+	for (const top of readdirSync(NOTICES_DIR, { withFileTypes: true })) {
+		if (!top.isDirectory()) continue;
+		const nested = top.name.startsWith('@') || top.name === 'packs';
+		const keys = nested
+			? readdirSync(join(NOTICES_DIR, top.name)).map((n) => `${top.name}/${n}`)
+			: [top.name];
+		for (const key of keys) notices.set(key, files(join(NOTICES_DIR, key)));
+	}
+	return notices;
+}
+
+/** The licence files a package comes with (LICENSE, COPYING, NOTICE…), anywhere in it but node_modules. */
+export function licenceFiles(/** @type {string} */ dir) {
+	/** @type {string[]} */
+	const found = [];
+	const walk = (/** @type {string} */ d, /** @type {number} */ depth) => {
+		if (!existsSync(d)) return;
+		for (const e of readdirSync(d, { withFileTypes: true })) {
+			if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+			const p = join(d, e.name);
+			if (e.isDirectory()) {
+				if (depth < 4) walk(p, depth + 1);
+			} else if (
+				/^((licen[cs]e|copying|notice|copyright)([._-]|$)|third[-_]?party[-_]?notices)/i.test(
+					e.name
+				)
+			)
+				found.push(p);
+		}
+	};
+	walk(dir, 0);
+	return found.sort();
+}
+
+/**
+ * @typedef {{ name: string, versions: string[], paths: string[], license: string, homepage: string, author: string }} ProductionPackage
+ */
+
+/** @returns {unknown} */
+const parseJson = (/** @type {string} */ text) => JSON.parse(text);
+
+/** Production dependencies of Tiffin's packages (pnpm licenses list): name, versions, licence and folders. */
+export function productionPackages() {
+	/** @type {Map<string, ProductionPackage>} */
+	const all = new Map();
+	for (const ws of ['packages/core', 'packages/tools', 'apps/web']) {
+		const out = execFileSync('pnpm', ['licenses', 'list', '--json', '--prod'], {
+			cwd: join(repoRoot, ws),
+			encoding: 'utf8'
+		});
+		const byLicence =
+			/** @type {Record<string, { name: string, versions: string[], paths?: string[], homepage?: string, author?: string }[]>} */ (
+				parseJson(out || '{}')
+			);
+		for (const [license, list] of Object.entries(byLicence))
+			for (const p of list) {
+				const prev = all.get(p.name);
+				all.set(p.name, {
+					name: p.name,
+					license,
+					homepage: p.homepage ?? '',
+					author: p.author ?? '',
+					versions: [...new Set([...(prev?.versions ?? []), ...p.versions])],
+					paths: [...new Set([...(prev?.paths ?? []), ...(p.paths ?? [])])]
+				});
+			}
+	}
+	return [...all.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Text files' contents, once each (a package's versions often ship the same licence). */
+function contents(/** @type {string[]} */ files) {
+	const seen = new Set();
+	/** @type {{ name: string, text: string }[]} */
+	const out = [];
+	for (const file of files) {
+		const buffer = readFileSync(file);
+		if (buffer.includes(0)) continue;
+		const text = buffer.toString('utf8').replace(/\r\n?/g, '\n').trim();
+		if (!text || seen.has(text)) continue;
+		seen.add(text);
+		out.push({ name: file.split(/[\\/]/).slice(-2).join('/'), text });
+	}
+	return out;
+}
+
+/**
+ * /licenses/notices.txt: every production package with its licence, and the licence files and copyright notices
+ * that come with it (and any in NOTICES_DIR); then the copyleft components' sources and the model packs.
+ * @param {object} o
+ * @param {ProductionPackage[]} o.packages productionPackages()
+ * @param {Declaration[]} o.declarations
+ * @param {{ id: string, title: string, license: string, source?: string }[]} o.packs
+ * @param {string[]} o.texts publishedTexts()
+ * @param {Map<string, string[]>} o.notices readNotices()
+ */
+export function noticesText({ packages, declarations, packs, texts, notices }) {
+	const have = new Set(texts);
+	const rule = '-'.repeat(78);
+	/** @type {Map<string, string>} */
+	const printed = new Map();
+	const heading = (/** @type {string} */ title) => ['', '='.repeat(78), title, '='.repeat(78), ''];
+	const licence = (/** @type {string} */ text) => {
+		const files = licenceIds(text).filter((id) => have.has(id));
+		return `${text}${files.length ? `  (${files.map((id) => `texts/${id}.txt`).join(', ')})` : ''}`;
+	};
+	const extra = (/** @type {string} */ key) =>
+		contents(notices.get(key) ?? []).flatMap((c) => [
+			'',
+			`[${c.name.split('/').pop()}, for code compiled into it]`,
+			'',
+			c.text
+		]);
+	const lines = [
+		'Third-party software in Tiffin',
+		'',
+		'Tiffin includes the software, fonts and data below. Each entry names its licence (the full texts are in',
+		'texts/, next to this file) and reproduces the licence files and copyright notices that come with it.',
+		'The sources of the copyleft components and the AI models follow at the end.'
+	];
+	for (const p of packages) {
+		const files = contents(p.paths.flatMap((dir) => licenceFiles(dir)));
+		lines.push('', rule, `${p.name} ${p.versions.join(', ')}`, `Licence: ${licence(p.license)}`);
+		if (p.homepage) lines.push(p.homepage);
+		if (!files.length && !notices.has(p.name))
+			lines.push(
+				'',
+				`No licence file comes with this package; its author: ${p.author || 'not given'}.`
+			);
+		for (const f of files) {
+			// Identical licence files (the Apache or LGPL text, say) are printed once.
+			const first = printed.get(f.text);
+			lines.push('', `[${f.name}]`, '', first ? `(The same text as ${first} above.)` : f.text);
+			if (!first) printed.set(f.text, `${p.name}'s ${f.name.split('/').pop()}`);
+		}
+		lines.push(...extra(p.name));
+	}
+	lines.push(...heading('Copyleft components and their source (also on the About page)'));
+	for (const d of declarations) {
+		lines.push(`${d.name}, in ${d.in ?? `the ${d.pack} pack`}: ${licence(d.license)}`);
+		lines.push(`  Source: ${d.source}`);
+		if (d.build) lines.push(`  Build: ${d.build}`);
+		for (const patch of d.patches ?? [])
+			lines.push(`  Our changes: patches/${patch.split('/').pop()}`);
+		lines.push('');
+	}
+	lines.push(...heading('AI models and engine packs (downloaded when a tool needs them)'));
+	for (const p of packs) {
+		lines.push(`${p.title}: ${licence(p.license)}${p.source ? `\n  ${p.source}` : ''}`);
+		lines.push(...extra(`packs/${p.id}`), '');
+	}
+	return lines.join('\n').replace(/\n{3,}/g, '\n\n') + '\n';
+}
+
+/**
+ * Licence texts and notices missing for what the build ships; empty when every licence in use has a published
+ * text and every package comes with its licence file (or one in NOTICES_DIR).
+ * @param {object} o
+ * @param {Shipped} o.shipped
+ * @param {Package[]} o.vendored
+ * @param {Declaration[]} o.declarations
+ * @param {{ id: string, license: string }[]} o.packs
+ * @param {string[]} o.texts publishedTexts()
+ * @param {Map<string, string[]>} o.notices readNotices()
+ * @param {(dir: string) => string[]} [o.files] licenceFiles()
+ * @returns {string[]}
+ */
+export function licenceProblems({
+	shipped,
+	vendored,
+	declarations,
+	packs,
+	texts,
+	notices,
+	files = licenceFiles
+}) {
+	/** @type {string[]} */
+	const problems = [];
+	const have = new Set(texts);
+	/** @type {Map<string, string[]>} */
+	const need = new Map();
+	const use = (/** @type {string} */ license, /** @type {string} */ who) => {
+		for (const id of licenceIds(license)) need.set(id, [...(need.get(id) ?? []), who]);
+	};
+	const ships = [...shipped.packages, ...vendored];
+	use('AGPL-3.0-only', 'Tiffin');
+	for (const p of ships) use(p.license, `${p.name}@${p.version}`);
+	for (const d of declarations) use(d.license, d.name);
+	for (const p of packs) use(p.license, `pack ${p.id}`);
+	for (const [id, users] of need)
+		if (!have.has(id))
+			problems.push(
+				`${id} (${users.slice(0, 3).join(', ')}${users.length > 3 ? ', …' : ''}) has no published text: add the SPDX text as apps/web/licenses/texts/${id}.txt`
+			);
+	const seen = new Set();
+	for (const p of ships)
+		if (p.dir && !seen.has(p.name) && !files(p.dir).length && !notices.has(p.name)) {
+			seen.add(p.name);
+			problems.push(
+				`${p.name}@${p.version} comes without a licence file: add its upstream licence, with the copyright notice, to apps/web/licenses/notices/${p.name}/`
+			);
+		}
+	const names = new Set(ships.map((p) => p.name));
+	for (const key of notices.keys())
+		if (key.startsWith('packs/') ? !packs.some((p) => `packs/${p.id}` === key) : !names.has(key))
+			problems.push(
+				`apps/web/licenses/notices/${key}/ is for something the build doesn't ship: remove it`
+			);
 	return problems;
 }

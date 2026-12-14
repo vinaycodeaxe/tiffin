@@ -1,0 +1,6 @@
+dfa 1.2.0, MIT
+Source: https://github.com/devongovett/dfa/tree/3f5e603e5082caedabefefdf53e8a6ca3111e966
+
+Neither the package nor its repository includes a licence file. Its package.json declares the MIT licence and
+its author, Devon Govett <devongovett@gmail.com>: Copyright (c) Devon Govett. The MIT licence's text is in
+texts/MIT.txt.
