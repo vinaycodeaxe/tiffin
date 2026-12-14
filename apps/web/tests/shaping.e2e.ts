@@ -37,6 +37,68 @@ const SIZE = 40;
 const X = 20;
 const BASELINE = 40;
 const HEIGHT = 110;
+/** Pixels per PDF point in the comparison. */
+const SCALE = 2;
+/** The score a page needs to count as drawn the way the browser draws it. */
+const PASS = 0.95;
+
+/**
+ * Text the browser only draws right if it paints HarfBuzz's vertical glyph offsets: GPOS lifts this nukta
+ * 108 units onto its letter. WebKit's Linux port draws it unlifted (in HTML as in canvas), so a browser that
+ * does that is no reference for text with such offsets; Chromium and macOS's WebKit check those.
+ */
+const LIFT_PROBE: Case = { text: 'য়', font: '/vendor/fonts/NotoSansBengali-Regular.ttf' };
+
+/** What HarfBuzz makes of a case, in pixels at the comparison's scale. */
+interface Layout {
+	width: number;
+	/** The largest vertical offset of a glyph. */
+	lift: number;
+	/** How far the ink reaches below the baseline, and how far it would without the vertical offsets. */
+	depth: number;
+	unliftedDepth: number;
+}
+
+interface HarfBuzz {
+	Blob: new (data: Uint8Array) => object;
+	Face: new (blob: object, index: number) => { upem: number };
+	Font: new (face: object) => {
+		glyphExtents(glyph: number): { yBearing: number; height: number } | undefined;
+	};
+	Buffer: new () => {
+		addText(text: string): void;
+		guessSegmentProperties(): void;
+		getGlyphInfos(): { codepoint: number }[];
+		getGlyphPositions(): { xAdvance: number; yOffset: number }[];
+	};
+	shape(font: object, buffer: object): void;
+}
+
+async function layout(c: Case): Promise<Layout> {
+	const hb = (await import(assetUrl('/vendor/harfbuzz/index.mjs'))) as HarfBuzz;
+	const face = new hb.Face(new hb.Blob(readFileSync(fontFile(c.font))), 0);
+	const font = new hb.Font(face);
+	const buffer = new hb.Buffer();
+	buffer.addText(c.text);
+	buffer.guessSegmentProperties();
+	hb.shape(font, buffer);
+	const px = (SIZE * SCALE) / face.upem;
+	const positions = buffer.getGlyphPositions();
+	const glyphs = buffer.getGlyphInfos().map((g, i) => {
+		const extents = font.glyphExtents(g.codepoint);
+		return {
+			advance: positions[i]!.xAdvance * px,
+			lift: positions[i]!.yOffset * px,
+			bottom: extents ? (extents.yBearing + extents.height) * px : 0
+		};
+	});
+	return {
+		width: glyphs.reduce((w, g) => w + g.advance, 0),
+		lift: Math.max(0, ...glyphs.map((g) => Math.abs(g.lift))),
+		depth: -Math.min(0, ...glyphs.map((g) => g.bottom + g.lift)),
+		unliftedDepth: -Math.min(0, ...glyphs.map((g) => g.bottom))
+	};
+}
 
 /** One page per case, drawn by Tiffin (or, as a control, by pdf-lib without shaping). */
 async function goldenPdf(cases: Case[], shaped = true): Promise<Uint8Array> {
@@ -67,17 +129,29 @@ async function goldenPdf(cases: Case[], shaped = true): Promise<Uint8Array> {
 	return doc.save();
 }
 
+interface Comparison {
+	/** null where this browser can't draw the case itself (see LIFT_PROBE). */
+	score: number | null;
+	/** The browser's width for the text, and whether its font face was ready. */
+	width: number;
+	fontReady: boolean;
+	/** Where wanted and the score is below PASS: a PNG of pdf.js's ink (red) over the browser's (blue). */
+	overlay?: string;
+}
+
 /**
  * How alike pdf.js's rendering of each page and the browser's fillText of the same text are, where they
  * differ most: in each vertical strip half an em wide, the share of ink in either that has ink in the other
  * within a pixel; the lowest share (1 = the same). A misplaced vowel sign or a missing conjunct shows up
- * in its strip even when the rest of the line matches.
+ * in its strip even when the rest of the line matches. Checks that the browser drew with the bundled font,
+ * at HarfBuzz's widths.
  */
 async function similarity(
 	page: import('@playwright/test').Page,
 	pdf: Uint8Array,
-	cases: Case[]
-): Promise<number[]> {
+	cases: Case[],
+	overlays = true
+): Promise<(number | null)[]> {
 	await page.route('**/__shaping/', (r) =>
 		r.fulfill({
 			contentType: 'text/html',
@@ -97,21 +171,50 @@ async function similarity(
 		})
 	);
 	await page.goto('__shaping/');
-	return page.evaluate(
-		async ({ pdf, cases, size, x, baseline }) => {
+	const layouts = await Promise.all(cases.map(layout));
+	const results: Comparison[] = await page.evaluate(
+		async ({ pdf, cases, layouts, probe, size, scale, x, baseline, pass, overlays }) => {
 			const pdfjs = (await import(
 				new URL('pdf.mjs', location.href).href
 			)) as typeof import('pdfjs-dist/legacy/build/pdf.mjs');
 			pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.mjs', location.href).href;
 			const task = pdfjs.getDocument({ data: Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0)) });
 			const doc = await task.promise;
-			const scale = 2;
+			const fontFace = async (name: string, c: { font: string }) => {
+				const face = new FontFace(name, `url(${new URL(`..${c.font}`, location.href).href})`);
+				document.fonts.add(await face.load());
+				return `${size * scale}px ${name}`;
+			};
+			const canvas = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+				const el = document.createElement('canvas');
+				el.width = w;
+				el.height = h;
+				const ctx = el.getContext('2d', { willReadFrequently: true })!;
+				ctx.fillStyle = '#fff';
+				ctx.fillRect(0, 0, w, h);
+				return [el, ctx];
+			};
 			const ink = (ctx: CanvasRenderingContext2D, w: number, h: number) => {
 				const d = ctx.getImageData(0, 0, w, h).data;
 				const m = new Uint8Array(w * h);
 				for (let i = 0; i < w * h; i++)
 					m[i] = d[i * 4]! + d[i * 4 + 1]! + d[i * 4 + 2]! < 384 ? 1 : 0;
 				return m;
+			};
+			// The browser's own text, at exact glyph advances: headless Chromium on Linux hints fully and
+			// rounds every advance to a whole pixel otherwise, which drifts a line by pixels.
+			const draw = (
+				ctx: CanvasRenderingContext2D,
+				font: string,
+				text: string,
+				left: number,
+				y: number
+			) => {
+				ctx.textRendering = 'geometricPrecision';
+				ctx.fillStyle = '#000';
+				ctx.font = font;
+				ctx.fillText(text, left, y);
+				return ctx.measureText(text).width;
 			};
 			const near = (m: Uint8Array, w: number, h: number, px: number, py: number) => {
 				for (let dy = -1; dy <= 1; dy++)
@@ -122,29 +225,36 @@ async function similarity(
 					}
 				return false;
 			};
-			const scores: number[] = [];
+
+			// Does this browser paint vertical glyph offsets? Its ink reaches as deep as HarfBuzz's if so.
+			const probeWidth = Math.ceil(probe.layout.width) + 40;
+			const [, probeCtx] = canvas(probeWidth, 200);
+			draw(probeCtx, await fontFace('probe', probe), probe.text, 20, 100);
+			let lowest = 0;
+			ink(probeCtx, probeWidth, 200).forEach((v, k) => {
+				if (v) lowest = Math.floor(k / probeWidth);
+			});
+			const depth = lowest + 1 - 100;
+			const paintsLifts =
+				Math.abs(depth - probe.layout.depth) < Math.abs(depth - probe.layout.unliftedDepth);
+
+			const results: Comparison[] = [];
 			for (const [i, c] of cases.entries()) {
-				const face = new FontFace(`ref${i}`, `url(${new URL(`..${c.font}`, location.href).href})`);
-				document.fonts.add(await face.load());
+				const font = await fontFace(`ref${i}`, c);
+				await document.fonts.load(font, c.text);
+				const fontReady = document.fonts.check(font, c.text);
 				const page = await doc.getPage(i + 1);
 				const viewport = page.getViewport({ scale });
 				const w = Math.ceil(viewport.width);
 				const h = Math.ceil(viewport.height);
-				const canvas = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
-					const el = document.createElement('canvas');
-					el.width = w;
-					el.height = h;
-					const ctx = el.getContext('2d', { willReadFrequently: true })!;
-					ctx.fillStyle = '#fff';
-					ctx.fillRect(0, 0, w, h);
-					return [el, ctx];
-				};
-				const [pdfCanvas, pdfCtx] = canvas();
+				const [pdfCanvas, pdfCtx] = canvas(w, h);
 				await page.render({ canvas: pdfCanvas, viewport }).promise;
-				const [, refCtx] = canvas();
-				refCtx.fillStyle = '#000';
-				refCtx.font = `${size * scale}px ref${i}`;
-				refCtx.fillText(c.text, x * scale, h - baseline * scale);
+				const [, refCtx] = canvas(w, h);
+				const width = draw(refCtx, font, c.text, x * scale, h - baseline * scale);
+				if (layouts[i]!.lift >= 1 && !paintsLifts) {
+					results.push({ score: null, width, fontReady });
+					continue;
+				}
 				const a = ink(pdfCtx, w, h);
 				const b = ink(refCtx, w, h);
 				const strip = (size * scale) / 2;
@@ -167,26 +277,76 @@ async function similarity(
 					// Strips with hardly any ink (spaces, margins) say nothing.
 					if (total > strip * 4) worst = Math.min(worst, hit / total);
 				}
-				scores.push(worst);
+				let overlay: string | undefined;
+				if (overlays && worst < pass) {
+					const [el, ctx] = canvas(w, h);
+					const image = ctx.getImageData(0, 0, w, h);
+					for (let k = 0; k < w * h; k++)
+						if (a[k] || b[k])
+							image.data.set(a[k] && b[k] ? [0, 0, 0] : a[k] ? [230, 0, 0] : [0, 90, 255], k * 4);
+					ctx.putImageData(image, 0, 0);
+					overlay = el.toDataURL('image/png');
+				}
+				results.push({ score: worst, width, fontReady, overlay });
 			}
 			await task.destroy();
-			return scores;
+			return results;
 		},
-		{ pdf: Buffer.from(pdf).toString('base64'), cases, size: SIZE, x: X, baseline: BASELINE }
+		{
+			pdf: Buffer.from(pdf).toString('base64'),
+			cases,
+			layouts,
+			probe: { ...LIFT_PROBE, layout: await layout(LIFT_PROBE) },
+			size: SIZE,
+			scale: SCALE,
+			x: X,
+			baseline: BASELINE,
+			pass: PASS,
+			overlays
+		}
 	);
+	const info = test.info();
+	for (const [i, r] of results.entries()) {
+		const c = cases[i]!;
+		expect(r.fontReady, `${c.font} is ready`).toBe(true);
+		// A fallback font, or advances rounded to whole pixels, would show here first.
+		expect(
+			Math.abs(r.width - layouts[i]!.width),
+			`${c.text} is as wide as HarfBuzz lays it out`
+		).toBeLessThan(layouts[i]!.width * 0.002);
+		if (r.overlay)
+			await info.attach(`case ${i}: pdf.js red, browser blue`, {
+				body: Buffer.from(r.overlay.split(',')[1]!, 'base64'),
+				contentType: 'image/png'
+			});
+		if (r.score === null)
+			info.annotations.push({
+				type: 'not compared',
+				description: `${c.text}: this browser doesn't paint vertical glyph offsets`
+			});
+	}
+	return results.map((r) => r.score);
 }
 
 test.describe('shaped text in PDFs', () => {
 	test('renders India’s scripts as the browser shapes them', async ({ page }) => {
 		test.setTimeout(120_000);
 		const scores = await similarity(page, await goldenPdf(CASES), CASES);
-		for (const [i, score] of scores.entries()) expect(score, CASES[i]!.text).toBeGreaterThan(0.95);
+		for (const [i, score] of scores.entries())
+			if (score !== null) expect(score, CASES[i]!.text).toBeGreaterThan(PASS);
 	});
 
 	test('the comparison catches unshaped text', async ({ page }) => {
-		const control = [CASES[0]!, CASES[5]!];
-		const scores = await similarity(page, await goldenPdf(control, false), control);
-		for (const [i, score] of scores.entries()) expect(score, control[i]!.text).toBeLessThan(0.85);
+		// pdf-lib draws without GPOS: lines drift after a kerned conjunct or vowel sign (Devanagari, Tamil),
+		// and a nukta stays where it starts (Bengali). Each fails the comparison, the drift by far.
+		const control = [
+			{ ...CASES[0]!, below: 0.85 },
+			{ ...CASES[5]!, below: 0.85 },
+			{ ...CASES[1]!, below: PASS }
+		];
+		const scores = await similarity(page, await goldenPdf(control, false), control, false);
+		for (const [i, score] of scores.entries())
+			if (score !== null) expect(score, control[i]!.text).toBeLessThan(control[i]!.below);
 	});
 
 	test('CSV to PDF shapes text in the tool worker', async ({ page }) => {
