@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { gzipSync, zstdCompressSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { downloaded, expect, pngFile, test } from './fixtures';
-import { expectAccessible, fixture, makeTar, pixelPng, readZip } from './formats';
+import { expectAccessible, fixture, pixelPng, readZip } from './formats';
 
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex').slice(0, 16);
 const archive = (name: string, buffer: Buffer, mimeType = 'application/octet-stream') => ({
@@ -58,6 +58,9 @@ test.describe('password-protected ZIP', () => {
 		expect(zip.includes(Buffer.from('Quarterly numbers'))).toBe(false);
 
 		// Round trip through Extract ZIP.
+		// Let lazy chunks (e.g. next steps after a run) finish: leaving mid-download makes WebKit report the
+		// aborted import.
+		await page.waitForLoadState('networkidle');
 		await page.goto('tools/extract-zip');
 		await page
 			.locator('input[type=file]')
@@ -110,7 +113,7 @@ test.describe('password-protected ZIP', () => {
 });
 
 test.describe('extract RAR, 7z & TAR', () => {
-	test('Magic Drop recognises a RAR by its bytes and offers the extractor first', async ({
+	test('Magic Drop recognises a RAR by its bytes, and its folders open as a tree', async ({
 		page
 	}) => {
 		await page.goto('./');
@@ -118,17 +121,21 @@ test.describe('extract RAR, 7z & TAR', () => {
 		await page
 			.locator('input[type=file]')
 			.first()
-			.setInputFiles([archive('bins.rar', fixture('rar5.rar'), '')]);
+			.setInputFiles([archive('docs.rar', fixture('rar4.rar'), '')]);
 		const first = page
-			.getByRole('region', { name: 'What should we do with “bins.rar”?' })
+			.getByRole('region', { name: 'What should we do with “docs.rar”?' })
 			.locator('button.opt:not(.recipe)')
 			.first();
 		await expect(first).toContainText('Extract RAR, 7z & TAR');
 		await first.click();
 		await expect(page).toHaveURL(/tools\/extract-rar-7z-tar$/);
 		await expect(page.getByRole('region', { name: 'Archive contents' })).toContainText(
-			'4 of 4 files'
+			'2 of 2 files'
 		);
+		const tree = page.getByRole('list', { name: 'Files in the archive' });
+		await expect(tree.getByRole('checkbox', { name: 'test.txt' })).toHaveCount(2);
+		await tree.getByRole('button', { name: 'Collapse testdir' }).click();
+		await expect(tree.getByRole('checkbox', { name: 'test.txt' })).toHaveCount(1);
 	});
 	test('RAR 5: browse the contents and extract only the ticked files', async ({ page }) => {
 		await page.goto('tools/extract-rar-7z-tar');
@@ -163,84 +170,7 @@ test.describe('extract RAR, 7z & TAR', () => {
 		await expect.poll(() => ({ ...engine })).toEqual({ started: 2, closed: 2 });
 	});
 
-	test('RAR 4 with folders keeps the paths', async ({ page }) => {
-		await page.goto('tools/extract-rar-7z-tar');
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([archive('docs.rar', fixture('rar4.rar'), 'application/vnd.rar')]);
-		const tree = page.getByRole('list', { name: 'Files in the archive' });
-		await expect(tree.getByRole('button', { name: 'Collapse testdir' })).toBeVisible();
-		await expect(tree.getByRole('checkbox', { name: 'test.txt' })).toHaveCount(2);
-		await tree.getByRole('button', { name: 'Collapse testdir' }).click();
-		await expect(tree.getByRole('checkbox', { name: 'test.txt' })).toHaveCount(1);
-
-		const out = readZip(await runAndDownload(page, 'Extract RAR, 7z & TAR', true));
-		const files = new Map(out.map((e) => [e.name, e.data.toString('latin1')]));
-		expect(files.get('test.txt')).toBe('test text document\r\n');
-		expect(files.get('testdir/test.txt')).toBe('test text document\r\n');
-	});
-
-	test('7z (LZMA2)', async ({ page }) => {
-		await page.goto('tools/extract-rar-7z-tar');
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([archive('licence.7z', fixture('lzma2.7z'), 'application/x-7z-compressed')]);
-		await expect(page.getByRole('region', { name: 'Archive contents' })).toContainText(
-			'1 of 1 file'
-		);
-		const out = await runAndDownload(page, 'Extract RAR, 7z & TAR');
-		expect(out.length).toBe(2844);
-		expect(sha(out)).toBe('ea4bf20fca5f0768');
-	});
-
-	for (const [name, mimeType] of [
-		['sample.tar.xz', 'application/x-xz'],
-		['sample.tar.bz2', 'application/x-bzip2']
-	] as const) {
-		test(`${name}`, async ({ page }) => {
-			await page.goto('tools/extract-rar-7z-tar');
-			await page
-				.locator('input[type=file]')
-				.first()
-				.setInputFiles([archive(name, fixture(name), mimeType)]);
-			await expect(page.getByRole('region', { name: 'Archive contents' })).toContainText(
-				'2 of 2 files'
-			);
-			const out = readZip(await runAndDownload(page, 'Extract RAR, 7z & TAR', true));
-			expect(new Map(out.map((e) => [e.name, e.data.toString()]))).toEqual(
-				new Map([
-					['notes/hello.txt', 'Hello from Tiffin\n'],
-					['data/numbers.csv', 'n\n1\n2\n3\n']
-				])
-			);
-		});
-	}
-
-	test('.tgz and a single-file .gz', async ({ page }) => {
-		await page.goto('tools/extract-rar-7z-tar');
-		const tgz = gzipSync(
-			makeTar([
-				['site/index.html', '<h1>Hi</h1>\n'],
-				['site/css/app.css', 'h1{color:red}\n']
-			])
-		);
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([archive('site.tgz', tgz, 'application/gzip')]);
-		await expect(page.getByRole('region', { name: 'Archive contents' })).toContainText(
-			'2 of 2 files'
-		);
-		const out = readZip(await runAndDownload(page, 'Extract RAR, 7z & TAR', true));
-		expect(new Map(out.map((e) => [e.name, e.data.toString()]))).toEqual(
-			new Map([
-				['site/index.html', '<h1>Hi</h1>\n'],
-				['site/css/app.css', 'h1{color:red}\n']
-			])
-		);
-
+	test('a single-file .gz shows the file inside and saves it', async ({ page }) => {
 		await page.goto('tools/extract-rar-7z-tar');
 		const json = '{"orders":[1,2,3]}\n';
 		await page
@@ -252,37 +182,6 @@ test.describe('extract RAR, 7z & TAR', () => {
 		);
 		const single = await runAndDownload(page, 'Extract RAR, 7z & TAR');
 		expect(single.toString()).toBe(json);
-	});
-
-	test('non-Latin file names survive, in 7z and in a Zstandard tarball', async ({ page }) => {
-		await page.goto('tools/extract-rar-7z-tar');
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([archive('names.7z', fixture('names.7z'), 'application/x-7z-compressed')]);
-		const tree = page.getByRole('list', { name: 'Files in the archive' });
-		await expect(tree.getByRole('checkbox', { name: 'नमस्ते.txt' })).toBeVisible();
-		await expect(tree.getByRole('checkbox', { name: '日本語.txt' })).toBeVisible();
-		const out = readZip(await runAndDownload(page, 'Extract RAR, 7z & TAR', true));
-		expect(new Map(out.map((e) => [e.name, e.data.toString()]))).toEqual(
-			new Map([
-				['café.txt', 'cafe\n'],
-				['फ़ोल्डर/नमस्ते.txt', 'namaste\n'],
-				['日本語.txt', 'konnichiwa\n']
-			])
-		);
-
-		await page.goto('tools/extract-rar-7z-tar');
-		const zst = zstdCompressSync(makeTar([['रसीदें/मार्च.csv', 'amount\n450\n']]));
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([archive('receipts.tar.zst', zst, 'application/zstd')]);
-		await expect(page.getByRole('region', { name: 'Archive contents' })).toContainText(
-			'1 of 1 file'
-		);
-		const csv = await runAndDownload(page, 'Extract RAR, 7z & TAR');
-		expect(csv.toString()).toBe('amount\n450\n');
 	});
 
 	test('a password-protected RAR says so instead of failing silently', async ({ page }) => {
@@ -298,31 +197,5 @@ test.describe('extract RAR, 7z & TAR', () => {
 		).toHaveText(message);
 		await page.getByRole('button', { name: 'Extract RAR, 7z & TAR', exact: true }).click();
 		await expect(page.getByRole('alert').last()).toContainText(message);
-	});
-
-	test('a damaged archive gets a friendly error, not an empty result', async ({ page }) => {
-		await page.goto('tools/extract-rar-7z-tar');
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([
-				archive(
-					'broken.rar',
-					Buffer.from('Rar!\u001a\u0007\u0000 not really'),
-					'application/vnd.rar'
-				),
-				archive('cut.rar', fixture('rar5.rar').subarray(0, 900), 'application/vnd.rar')
-			]);
-		await expect(
-			page.getByRole('region', { name: 'Archive contents' }).getByRole('alert')
-		).toHaveText("Couldn't read “broken.rar” — it may be damaged. Try downloading it again.");
-		await page
-			.getByRole('button', { name: 'Extract RAR, 7z & TAR · 2 files', exact: true })
-			.click();
-		// Each file of a batch fails with its own reason.
-		await expect(
-			page.getByText(/Couldn't read “broken\.rar” — it may be damaged\./).first()
-		).toBeVisible();
-		await expect(page.getByText(/“cut\.rar” is incomplete\./).first()).toBeVisible();
 	});
 });

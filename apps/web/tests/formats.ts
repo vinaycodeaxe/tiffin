@@ -2,7 +2,7 @@ import { createCipheriv, createHmac, pbkdf2Sync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { crc32, deflateSync, inflateRawSync, inflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Readers and writers for checking what the tools produce, written from the format specs and sharing
 // no code with the app, so a test can't pass just because the app agrees with itself.
@@ -11,8 +11,13 @@ import { expect, type Page } from '@playwright/test';
 export const fixture = (name: string): Buffer =>
 	readFileSync(`../../packages/tools/test/fixtures/archives/${name}`);
 
-/** Fail on any WCAG 2.2 AA violation axe can detect on the page as it is now. */
+/**
+ * Fail on any WCAG 2.2 AA violation axe can detect on the page as it is now. Like the "… has no detectable
+ * accessibility violations" tests, it runs in Chromium and on phones, not in desktop WebKit: axe's results
+ * barely depend on the engine.
+ */
 export async function expectAccessible(page: Page): Promise<void> {
+	if (test.info().project.name === 'webkit') return;
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 	const results = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
@@ -237,29 +242,6 @@ function zipCryptoDecrypt(data: Buffer, password: string, check: number): Buffer
 	}
 	if (plain[11] !== (check & 0xff)) throw new Error('wrong password');
 	return plain.subarray(12);
-}
-
-/** A ustar archive of text or binary files. */
-export function makeTar(files: [name: string, data: string | Buffer][]): Buffer {
-	const blocks: Buffer[] = [];
-	for (const [name, content] of files) {
-		const data = Buffer.from(content);
-		const h = Buffer.alloc(512);
-		h.write(name, 0, 100, 'utf8');
-		h.write('0000644\0', 100, 'latin1');
-		h.write('0000000\0', 108, 'latin1');
-		h.write('0000000\0', 116, 'latin1');
-		h.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 'latin1');
-		h.write('14707167000\0', 136, 'latin1');
-		h.fill(0x20, 148, 156);
-		h.write('0', 156, 'latin1');
-		h.write('ustar\u000000', 257, 'latin1');
-		const sum = h.reduce((a, b) => a + b, 0);
-		h.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'latin1');
-		blocks.push(h, data, Buffer.alloc((512 - (data.length % 512)) % 512));
-	}
-	blocks.push(Buffer.alloc(1024));
-	return Buffer.concat(blocks);
 }
 
 // ── PDF ────────────────────────────────────────────────────────────

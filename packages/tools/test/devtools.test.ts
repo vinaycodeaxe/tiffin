@@ -72,6 +72,8 @@ describe('timestamps', () => {
 	it('measures calendar differences and adds durations', () => {
 		const d = difference(Date.UTC(2024, 0, 31), Date.UTC(2024, 2, 1));
 		expect([d.years, d.months, d.days, d.totalDays, d.weekdays]).toEqual([0, 1, 1, 30, 22]);
+		const q = difference(Date.UTC(2024, 0, 1), Date.UTC(2024, 2, 1));
+		expect([q.years, q.months, q.days, q.totalDays, q.weekdays]).toEqual([0, 2, 0, 60, 44]);
 		const e = difference(Date.UTC(2020, 1, 29, 10), Date.UTC(2021, 1, 28, 9));
 		expect([e.years, e.months, e.days, e.hours]).toEqual([0, 11, 29, 23]);
 		expect(difference(Date.UTC(2024, 0, 2), Date.UTC(2024, 0, 1)).sign).toBe(-1);
@@ -260,6 +262,9 @@ describe('formatting and minifying', () => {
 		expect(await formatCode('json', '{"a":[1,2]}')).toBe('{ "a": [1, 2] }\n');
 		expect(await formatCode('yaml', 'a:   1\nb:\n    - x')).toBe('a: 1\nb:\n  - x\n');
 		expect(await formatCode('sql', 'select a,b from t where x=1')).toBe('SELECT\n  a,\n  b\nFROM\n  t\nWHERE\n  x = 1\n');
+		expect(await formatCode('sql', 'select id,name from users where id=1 and active=true order by name')).toBe(
+			'SELECT\n  id,\n  name\nFROM\n  users\nWHERE\n  id = 1\n  AND active = TRUE\nORDER BY\n  name\n'
+		);
 		await expect(formatCode('javascript', 'const = ;')).rejects.toMatchObject({ name: 'CodeError', line: 1 });
 	});
 
@@ -268,6 +273,7 @@ describe('formatting and minifying', () => {
 		expect(js).toContain('console.log(');
 		expect(js).not.toContain('first');
 		expect(await minifyCode('css', 'a { color : red ; }  b{margin:0px}')).toBe('a{color:red}b{margin:0}');
+		expect(await minifyCode('css', 'a { color: #ff0000; margin: 0px }')).toBe('a{color:red;margin:0}');
 		expect(await minifyCode('json', '{ "a" : [ 1, 2 ] }')).toBe('{"a":[1,2]}');
 		await expect(minifyCode('json', '{"a": }')).rejects.toMatchObject({ line: 1 });
 		expect(minifySql("SELECT  a, b -- comment\nFROM t WHERE x = 'it''s  ok' /* c */ AND y > 2;")).toBe("SELECT a,b FROM t WHERE x = 'it''s  ok' AND y > 2;");

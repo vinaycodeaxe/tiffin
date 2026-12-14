@@ -47,6 +47,16 @@ describe('colour parsing and formats', () => {
 		expect(toOklchString(parseColor('red')!)).toBe('oklch(62.8% 0.2577 29.23)');
 		expect(toRgbString(parseColor('#00000080')!)).toBe('rgba(0, 0, 0, 0.502)');
 		expect(colorName(parseColor('#123456')!)).toBeNull();
+		// What the converter shows for a CSS name.
+		expect(formatAll(parseColor('rebeccapurple')!)).toMatchObject({
+			hex: '#663399',
+			rgb: 'rgb(102, 51, 153)',
+			hsl: 'hsl(270, 50%, 40%)',
+			hwb: 'hwb(270 20% 40%)',
+			oklch: 'oklch(44.03% 0.1603 303.37)',
+			cmyk: 'cmyk(33%, 67%, 0%, 40%)'
+		});
+		expect(parseColor('not a colour')).toBeNull();
 	});
 });
 
@@ -56,6 +66,10 @@ describe('WCAG contrast', () => {
 		expect(contrastRatio(parseColor('#000')!, white)).toBeCloseTo(21, 6);
 		expect(formatRatio(contrastRatio(parseColor('#777')!, white))).toBe('4.47:1');
 		expect(formatRatio(contrastRatio(parseColor('#767676')!, white))).toBe('4.54:1');
+		// The checker's default text colour.
+		expect(formatRatio(contrastRatio(parseColor('#5b6472')!, white))).toBe('5.98:1');
+		expect(formatRatio(contrastRatio(parseColor('#999999')!, white))).toBe('2.84:1');
+		expect(wcagResults(contrastRatio(parseColor('#999999')!, white)).aa).toBe(false);
 		expect(wcagResults(contrastRatio(parseColor('#777')!, white))).toEqual({ aa: false, 'aa-large': true, aaa: false, 'aaa-large': false, ui: true });
 		// Translucent text is blended onto its background first.
 		expect(contrastRatio(parseColor('rgb(0 0 0 / 0)')!, white)).toBeCloseTo(1, 6);
@@ -67,6 +81,7 @@ describe('WCAG contrast', () => {
 		expect(out[0]!.direction).toBe('darker');
 		expect(contrastRatio(parseColor(out[0]!.hex)!, white)).toBeGreaterThanOrEqual(4.5);
 		expect(['#767676', '#757575']).toContain(out[0]!.hex);
+		expect(suggestPassing(parseColor('#999999')!, white, 4.5).map((s) => s.hex)).toEqual(['#767676']);
 		const brand = suggestPassing(parseColor('#c6f432')!, white, 4.5);
 		for (const s of brand) expect(contrastRatio(parseColor(s.hex)!, white)).toBeGreaterThanOrEqual(4.5);
 		// On mid-grey both directions can work; nearest first.

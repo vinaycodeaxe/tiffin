@@ -192,6 +192,23 @@ describe('invoice PDF', () => {
 		expect(text).toContain('265.00');
 	});
 
+	it('writes a quotation in another currency, without GST', { timeout: 30_000 }, async () => {
+		const doc = sampleDoc({
+			kind: 'quotation',
+			currency: 'USD',
+			gst: false,
+			taxLabel: 'VAT',
+			words: 'international',
+			seller: { ...sampleDoc().seller, gstin: '' },
+			buyer: { ...sampleDoc().buyer, name: 'Acme Corp' },
+			items: [{ description: 'Website redesign', hsn: '', qty: 1, unit: '', rate: 1250000, discount: 0, tax: 0 }]
+		});
+		const text = pdfText(await invoicePdf(doc));
+		for (const s of ['QUOTATION', 'Acme Corp', 'Website redesign', '1,250,000.00', 'One Million Two Hundred Fifty Thousand']) expect(text, s).toContain(s);
+		expect(text).not.toContain('GSTIN');
+		expect(text).not.toContain('Rupees');
+	});
+
 	it('flows long item lists onto more pages', { timeout: 30_000 }, async () => {
 		const items = Array.from({ length: 70 }, (_, i) => ({ description: `Item ${i + 1}`, hsn: '9983', qty: 1, unit: '', rate: 10, discount: 0, tax: 18 }));
 		const pdf = await invoicePdf(sampleDoc({ items }));

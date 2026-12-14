@@ -52,22 +52,16 @@ test.describe('invoice generator', () => {
 		])
 			expect(text, s).toContain(s);
 		expect(text).not.toContain('CGST');
-	});
 
-	test('GST rates are checked against the invoice date', async ({ page }) => {
-		await page.goto('tools/invoice-generator');
-		const tax = page.locator('#inv-item-0-tax');
-		const note = page.getByRole('status').filter({ hasText: '%' });
-		await expect(tax).toHaveValue('18');
+		// Rates are checked against the invoice date, and other currencies switch the amount in words to
+		// million/billion (every case, and the quotation PDF in dollars, is unit-tested in invoice.test.ts).
 		await page.getByLabel('Date', { exact: true }).fill('2025-10-01');
-		await tax.fill('12');
-		await expect(note).toContainText('12% was replaced on 22 Sep 2025');
-		await page.getByLabel('Date', { exact: true }).fill('2025-09-01');
-		await expect(note).toHaveCount(0);
-		await tax.fill('40');
-		await expect(note).toHaveText('40% only applies to invoices dated from 22 Sep 2025.');
-		await tax.fill('7');
-		await expect(note).toContainText('7% isn’t a GST slab — check the rate.');
+		await page.locator('#inv-item-0-tax').fill('12');
+		await expect(page.getByRole('status').filter({ hasText: '%' })).toContainText(
+			'12% was replaced on 22 Sep 2025'
+		);
+		await page.getByLabel('Currency').selectOption('USD');
+		await expect(page.getByLabel('Amount in words')).toHaveValue('international');
 	});
 
 	test('drafts are saved in the browser, business details are remembered, JSON round-trips', async ({
@@ -92,6 +86,9 @@ test.describe('invoice generator', () => {
 			buyer: { name: 'Rahul Menon' }
 		});
 
+		// Let lazy chunks (e.g. next steps after a run) finish: leaving mid-download makes WebKit report the
+		// aborted import.
+		await page.waitForLoadState('networkidle');
 		await page.reload();
 		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 		// A fresh document, with the seller remembered from last time.
@@ -110,34 +107,6 @@ test.describe('invoice generator', () => {
 			buffer: Buffer.from(json)
 		});
 		await expect(page.locator('#inv-buyer-name')).toHaveValue('Rahul Menon');
-	});
-
-	test('a quotation in US dollars uses international words and no GST', async ({ page }) => {
-		await page.goto('tools/invoice-generator');
-		await page.getByRole('radio', { name: 'Quotation' }).click();
-		await page.getByLabel('Currency').selectOption('USD');
-		await page.getByLabel(/Indian GST/).uncheck();
-		await page.getByLabel('Tax name').fill('VAT');
-		await page.locator('#inv-buyer-name').fill('Acme Corp');
-		await page.locator('#inv-item-0-desc').fill('Website redesign');
-		await page.locator('#inv-item-0-rate').fill('1250000');
-		await page.locator('#inv-item-0-tax').fill('0');
-		await expect(page.locator('#inv-total')).toHaveText('$1,250,000.00');
-		// Other currencies switch the words to million/billion.
-		await expect(page.getByLabel('Amount in words')).toHaveValue('international');
-		await expect(page.locator('#inv-words')).toContainText(
-			'One Million Two Hundred Fifty Thousand'
-		);
-
-		const [download] = await Promise.all([
-			page.waitForEvent('download'),
-			page.getByRole('button', { name: 'Download PDF' }).click()
-		]);
-		expect(download.suggestedFilename()).toMatch(/^Quotation-/);
-		const text = pdfText(await downloaded(download));
-		expect(text).toContain('QUOTATION');
-		expect(text).toContain('1,250,000.00');
-		expect(text).not.toContain('GSTIN');
 	});
 
 	test('text the PDF font cannot print is reported, not replaced with "?"', async ({ page }) => {

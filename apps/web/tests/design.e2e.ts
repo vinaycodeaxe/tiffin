@@ -161,7 +161,7 @@ test.describe('pixelate or blur areas', () => {
 });
 
 test.describe('colour palette', () => {
-	test('finds the dominant colours in order and exports CSS variables', async ({ page }) => {
+	test('finds the dominant colours in order and exports them all', async ({ page }) => {
 		await page.goto('tools/colour-palette-from-image');
 		// Far wider than the 160 px it's sampled at, with an edge at an odd x: smoothing would blend the
 		// stripes into colours that aren't in the image (and WebKit's cubic filter on Linux overshoots).
@@ -177,53 +177,19 @@ test.describe('colour palette', () => {
 		await expect(list).toContainText('50%');
 		await expectAccessible(page);
 
-		await page.getByLabel('Export').selectOption('css');
-		await page.getByRole('button', { name: 'Colour palette from image', exact: true }).click();
-		const [download] = await Promise.all([
-			page.waitForEvent('download'),
-			page.getByRole('button', { name: 'Download', exact: true }).click()
-		]);
-		expect(download.suggestedFilename()).toBe('brand-palette.css');
-		const css = (await downloaded(download)).toString();
-		expect(css).toContain('--palette-1: #1d4ed8;');
-		expect(css).toContain('--palette-2: #f59e0b;');
-		expect(css).toContain('--palette-3: #10b981;');
-	});
-
-	test('"Everything" exports the swatch image, CSS, JSON, ASE and GPL', async ({ page }) => {
-		await page.goto('tools/colour-palette-from-image');
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([
-				pngFile(
-					'logo.png',
-					pixelPng(64, 64, (x) => (x < 32 ? BLUE : [250, 250, 250, 255]))
-				)
-			]);
-		await expect(page.getByRole('list', { name: 'Dominant colours' }).locator('li')).toHaveCount(2);
+		await page.getByLabel('Export').selectOption('all');
 		await page.getByRole('button', { name: 'Colour palette from image', exact: true }).click();
 		const [download] = await Promise.all([
 			page.waitForEvent('download'),
 			page.getByRole('button', { name: 'Download all (.zip)' }).click()
 		]);
+		// The formats themselves are unit-tested (packages/tools/test/design.test.ts).
 		const files = new Map(readZip(await downloaded(download)).map((e) => [e.name, e.data]));
 		expect([...files.keys()].sort()).toEqual(
-			[
-				'logo-palette.ase',
-				'logo-palette.css',
-				'logo-palette.gpl',
-				'logo-palette.json',
-				'logo-palette.png'
-			].sort()
+			['ase', 'css', 'gpl', 'json', 'png'].map((ext) => `brand-palette.${ext}`)
 		);
-		expect(files.get('logo-palette.ase')!.subarray(0, 4).toString('latin1')).toBe('ASEF');
-		expect(files.get('logo-palette.gpl')!.toString()).toMatch(/^GIMP Palette\n/);
-		const json = JSON.parse(files.get('logo-palette.json')!.toString()) as {
-			colors: { hex: string }[];
-		};
-		expect(json.colors.map((c) => c.hex)).toEqual(['#1e78c8', '#fafafa']);
-		expect(pngSize(files.get('logo-palette.png')!).width).toBeGreaterThan(100);
+		expect(files.get('brand-palette.css')!.toString()).toContain('--palette-2: #f59e0b;');
+		expect(pngSize(files.get('brand-palette.png')!).width).toBeGreaterThan(100);
 	});
 });
 
@@ -324,14 +290,8 @@ test.describe('colour converter & contrast checker', () => {
 		await page.goto('tools/colour-converter-contrast-checker');
 		await page.locator('#color-input').fill('rebeccapurple');
 		const formats = page.getByRole('region', { name: 'Convert a colour' });
-		for (const value of [
-			'#663399',
-			'rgb(102, 51, 153)',
-			'hsl(270, 50%, 40%)',
-			'hwb(270 20% 40%)',
-			'oklch(44.03% 0.1603 303.37)',
-			'cmyk(33%, 67%, 0%, 40%)'
-		])
+		// Every notation is unit-tested; these show the converter is wired up.
+		for (const value of ['#663399', 'oklch(44.03% 0.1603 303.37)'])
 			await expect(formats).toContainText(value);
 		await page.locator('#color-input').fill('not a colour');
 		await expect(formats).toContainText("That isn't a colour yet");

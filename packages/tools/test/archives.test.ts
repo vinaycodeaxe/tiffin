@@ -14,6 +14,7 @@ import { run as extract } from '../src/archive/extract.run';
 import { readProtectedZip, scanZip, writeProtectedZip } from '../src/lib/zip';
 import { run as zipEncrypt } from '../src/archive/zip-encrypt.run';
 import { run as unzip } from '../src/archive/unzip.run';
+import { run as zip } from '../src/archive/zip.run';
 import { bytes, ctx, file } from './helpers';
 
 const limits = { maxEntries: 100, maxTotal: 10_000_000, maxRatio: 200 };
@@ -257,6 +258,18 @@ describe('archive engine (libarchive)', () => {
 			.filter((f) => f !== engine && f !== worker)
 			.flatMap((f) => imports(f).filter((i) => !i.type && /archive-wasm|libarchive-engine|libarchive\.worker/.test(i.from)).map((i) => `${f}: ${i.from}`));
 		expect(offenders).toEqual([]);
+	});
+});
+
+describe('ZIP names', () => {
+	it('keeps non-Latin file names in the ZIPs it writes (also "Download all")', async () => {
+		const names = ['café.txt', 'फ़ोल्डर/नमस्ते.txt', '日本語.txt'];
+		const [archive] = await zip(names.map((n) => file(n, 'text/plain', n)), { name: 'all', level: 'auto' }, ctx());
+		const raw = await bytes(archive!);
+		// General-purpose flag bit 11: the name is UTF-8, so other unzip tools read it right.
+		expect(((raw[7]! << 8) | raw[6]!) & 0x0800).toBe(0x0800);
+		const out = await unzip([archive!], { skipHidden: true }, ctx());
+		expect(await Promise.all(out.map(async (f) => [f.name, await f.blob.text()]))).toEqual(names.map((n) => [n, n]));
 	});
 });
 

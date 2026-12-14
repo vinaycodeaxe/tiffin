@@ -21,26 +21,6 @@ test.describe('timestamp & date converter', () => {
 		await expect(convert).toContainText('1741924800');
 		await expectAccessible(page);
 	});
-
-	test('date difference and calendar-aware arithmetic', async ({ page }) => {
-		await page.goto('tools/timestamp-date-converter');
-		await page.getByLabel('Time zone for dates without an offset').fill('UTC');
-		await page.getByRole('radio', { name: 'Difference' }).click();
-		await page.locator('#diff-from').fill('2024-01-01');
-		await page.locator('#diff-to').fill('2024-03-01');
-		const diff = page.getByRole('region', { name: 'Difference between two dates' });
-		await expect(diff).toContainText('0 years, 2 months, 0 days');
-		await expect(diff.getByRole('definition').first()).toHaveText('60');
-		await expect(diff).toContainText('44');
-
-		await page.getByRole('radio', { name: 'Add / subtract' }).click();
-		await page.locator('#add-base').fill('2024-01-31');
-		await page.locator('#add-amount').fill('1');
-		await page.getByLabel('Unit').selectOption('months');
-		await expect(page.getByRole('region', { name: 'Add or subtract time' })).toContainText(
-			'2024-02-29T00:00:00.000Z'
-		);
-	});
 });
 
 test.describe('cron expression explainer', () => {
@@ -137,25 +117,11 @@ test.describe('code formatter & minifier', () => {
 		await expectAccessible(page);
 	});
 
-	test('SQL, CSS and syntax errors', async ({ page }) => {
+	test('a syntax error points to its line and column', async ({ page }) => {
+		// SQL, CSS and the other languages are unit-tested (devtools.test.ts).
 		await page.goto('tools/code-formatter-minifier');
 		const input = page.locator('#fmt-in');
 		const result = page.getByRole('region', { name: 'Result' });
-		await page.locator('#fmt-lang').selectOption('sql');
-		await input.fill('select id,name from users where id=1 and active=true order by name');
-		await page.getByRole('button', { name: 'Format', exact: true }).click();
-		await expect(result.locator('pre')).toHaveText(
-			'SELECT\n  id,\n  name\nFROM\n  users\nWHERE\n  id = 1\n  AND active = TRUE\nORDER BY\n  name\n'
-		);
-
-		await page.locator('#fmt-lang').selectOption('css');
-		await input.fill('a { color: #ff0000; margin: 0px }');
-		await page.getByRole('radio', { name: 'Minify' }).click();
-		await page.getByRole('button', { name: 'Minify', exact: true }).click();
-		await expect(result.locator('pre')).toHaveText('a{color:red;margin:0}');
-
-		await page.locator('#fmt-lang').selectOption('javascript');
-		await page.getByRole('radio', { name: 'Format' }).click();
 		await input.fill('const = 1');
 		await page.getByRole('button', { name: 'Format', exact: true }).click();
 		await expect(result.getByRole('alert')).toContainText('line 1, column 7');
