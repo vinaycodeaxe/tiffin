@@ -21,7 +21,7 @@
 	let reveal = $state<Record<string, boolean>>({});
 
 	const visible = $derived(
-		specs.filter((s) => paramActive(s, values) && !(hideSecrets && s.secret))
+		specs.filter((s) => !s.hidden && paramActive(s, values) && !(hideSecrets && s.secret))
 	);
 	const basic = $derived(visible.filter((s) => !s.advanced));
 	const advanced = $derived(visible.filter((s) => s.advanced));

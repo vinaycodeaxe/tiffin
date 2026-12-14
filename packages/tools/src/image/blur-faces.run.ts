@@ -1,10 +1,9 @@
 import { renameFile, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, keepFormat, toCanvas } from '../lib/image';
-import { decodeYunet, thresholdFor, type FaceBox } from '../lib/faces';
-import { getOrt, getSession, toPlanar } from '../lib/ort';
+import { thresholdFor, type FaceBox } from '../lib/faces';
+import { detectFaces } from '../lib/face-detect';
 import { makeFile, num, str, throwIfAborted } from '../lib/util';
 
-const SIZE = 640;
 
 function parseBoxes(json: string): FaceBox[] {
 	try {
@@ -46,33 +45,13 @@ function blurRegion(src: OffscreenCanvas, x: number, y: number, w: number, h: nu
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	const [ort, session] = await Promise.all([getOrt(ctx), getSession(ctx, '/models/yunet-2023mar.onnx', 'face detection')]);
 	const bitmap = await decodeImage(f, ctx.device);
 	const W = bitmap.width;
 	const H = bitmap.height;
 	throwIfAborted(ctx.signal);
-
-	// Letterbox into the model's fixed 640×640 input.
-	const scale = SIZE / Math.max(W, H);
-	const lw = Math.round(W * scale);
-	const lh = Math.round(H * scale);
-	const letter = createCanvas(SIZE, SIZE);
-	const lg = ctx2d(letter);
-	lg.fillStyle = '#000';
-	lg.fillRect(0, 0, SIZE, SIZE);
-	lg.imageSmoothingQuality = 'high';
-	lg.drawImage(bitmap, 0, 0, lw, lh);
-	const pixels = lg.getImageData(0, 0, SIZE, SIZE).data;
 	ctx.progress(0.6, 'Looking for faces');
-	const input = new ort.Tensor('float32', toPlanar(pixels, SIZE, SIZE, { scale: 1, bgr: true }), [1, 3, SIZE, SIZE]);
-	const out = await session.run({ [session.inputNames[0]!]: input });
-	const detected = decodeYunet(out as never, SIZE, SIZE, thresholdFor(num(params.sensitivity, 60))).map((b) => ({
-		...b,
-		x: b.x / scale,
-		y: b.y / scale,
-		w: b.w / scale,
-		h: b.h / scale
-	}));
+	const detected = await detectFaces(bitmap, ctx, thresholdFor(num(params.sensitivity, 60)));
+	throwIfAborted(ctx.signal);
 	const boxes = [...detected, ...parseBoxes(str(params.boxes))];
 
 	const canvas = toCanvas(bitmap);

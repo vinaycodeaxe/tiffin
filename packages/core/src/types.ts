@@ -32,6 +32,8 @@ interface ParamBase {
 	advanced?: boolean;
 	/** Never written into shared recipe links. */
 	secret?: boolean;
+	/** Set by the tool's own UI (a drawn area, dragged corners), so not shown as a field. */
+	hidden?: boolean;
 	/** Must be filled in before running (shared recipes ask for missing required secrets). */
 	required?: boolean;
 	/** Only show (and apply) when another param has one of these values. */
@@ -124,6 +126,8 @@ export interface ToolMeta {
 	textInput?: { name: string; placeholder?: string };
 	/** Offer a "Take a photo" button that opens this camera on phones. */
 	camera?: 'environment' | 'user';
+	/** Tools to suggest after a run besides those that accept the output (e.g. a studio). */
+	next?: string[];
 	seo: SeoContent;
 }
 

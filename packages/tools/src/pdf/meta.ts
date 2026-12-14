@@ -519,7 +519,7 @@ export const crop = defineTool({
 		{ id: 'left', label: 'Left', type: 'number', default: 10, min: 0, max: 500, step: 0.5, unit: 'mm', showIf: { param: 'mode', equals: 'margins' } },
 		{ id: 'right', label: 'Right', type: 'number', default: 10, min: 0, max: 500, step: 0.5, unit: 'mm', showIf: { param: 'mode', equals: 'margins' } },
 		{ id: 'padding', label: 'White space to keep', type: 'number', default: 4, min: 0, max: 50, unit: 'mm', showIf: { param: 'mode', equals: 'auto' } },
-		{ id: 'area', label: 'Area to keep', type: 'text', default: '', advanced: true, help: 'Set by dragging on the page preview.', showIf: { param: 'mode', equals: 'area' } },
+		{ id: 'area', label: 'Area to keep', type: 'text', default: '', hidden: true },
 		{ id: 'pages', label: 'Pages', type: 'text', default: 'all', placeholder: 'e.g. 1-3, 5' },
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
@@ -614,7 +614,7 @@ export const scan = defineTool({
 		},
 		{ id: 'detect', label: 'Find page edges automatically', type: 'boolean', default: true },
 		{ id: 'quality', label: 'Image quality', type: 'range', default: 82, min: 40, max: 100, unit: '%', advanced: true },
-		{ id: 'corners', label: 'Adjusted corners', type: 'text', default: '', advanced: true, help: 'Set by dragging the corner handles on each photo.' },
+		{ id: 'corners', label: 'Adjusted corners', type: 'text', default: '', hidden: true },
 		{ id: 'name', label: 'Output name', type: 'text', default: 'scan.pdf' }
 	],
 	seo: {

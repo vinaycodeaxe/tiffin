@@ -89,7 +89,8 @@
 			barcode: () => import('./BarcodeAssist.svelte'),
 			scrub: () => import('./ScrubAssist.svelte'),
 			'pdf-crop': () => import('./PdfCropAssist.svelte'),
-			'pdf-scan': () => import('./PdfScanAssist.svelte')
+			'pdf-scan': () => import('./PdfScanAssist.svelte'),
+			watermark: () => import('./WatermarkAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
 		if (load) Assist = (await load()).default;

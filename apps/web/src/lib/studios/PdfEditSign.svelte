@@ -61,7 +61,23 @@
 	onMount(() => {
 		const f = files.find((x) => x.type === 'application/pdf');
 		if (f) void open(f);
+		// A signature handed over from the signature extractor is ready to place.
+		for (const s of files.filter((x) => x.type === 'image/png')) void addSignatureImage(s);
 	});
+
+	async function addSignatureImage(f: TFile) {
+		try {
+			const bmp = await createImageBitmap(f.blob);
+			const ratio = bmp.width / bmp.height;
+			bmp.close();
+			const s: Signature = { blob: f.blob, url: URL.createObjectURL(f.blob), ratio };
+			signatures = [...signatures, s];
+			activeSig = s;
+			tool = 'sig';
+		} catch {
+			// Not an image this browser can read: the signature pad is still there.
+		}
+	}
 
 	onDestroy(() => {
 		if (doc) void closePdfjs(doc);
@@ -511,7 +527,9 @@
 		accept={['application/pdf', '.pdf']}
 		multiple={false}
 		variant="hero"
-		title="Drop a PDF to fill and sign"
+		title={signatures.length
+			? 'Your signature is ready — drop the PDF to sign'
+			: 'Drop a PDF to fill and sign'}
 		hint="Fill form fields, type text, tick boxes and add your signature — the file never leaves this device"
 	/>
 	{#if loading}<p class="muted center">Opening…</p>{/if}

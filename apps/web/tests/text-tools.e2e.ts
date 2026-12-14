@@ -1,5 +1,5 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { DOCX_MIME, downloaded, expect, makeDocx, pdfFile, test } from './fixtures';
+import { DOCX_MIME, downloaded, expect, makeDocx, pdfFile, readZip, test } from './fixtures';
 
 async function save(
 	page: import('@playwright/test').Page
@@ -119,6 +119,28 @@ test.describe('hidden metadata', () => {
 			.first()
 			.setInputFiles([{ name: 'plan.docx', mimeType: DOCX_MIME, buffer: out.data }]);
 		await expect(report).toContainText('Nothing hidden found');
+	});
+
+	test('the “Clean before you send” recipe cleans every file and zips them', async ({ page }) => {
+		const doc = await PDFDocument.create();
+		doc.addPage([300, 300]);
+		doc.setAuthor('Priya K');
+		await page.goto('recipes/clean-before-you-send');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([
+				{ name: 'plan.docx', mimeType: DOCX_MIME, buffer: makeDocx() },
+				pdfFile('review.pdf', Buffer.from(await doc.save()))
+			]);
+		await page.getByRole('button', { name: 'Run on 2 files' }).click();
+		const out = await save(page);
+		expect(out.name).toBe('clean-files.zip');
+		const files = readZip(out.data);
+		expect(Object.keys(files).sort()).toEqual(['plan.docx', 'review.pdf']);
+		expect(readZip(files['plan.docx']!)['docProps/core.xml']!.toString()).not.toContain('Priya K');
+		const pdf = await PDFDocument.load(files['review.pdf']!);
+		expect(pdf.getAuthor()).toBeUndefined();
 	});
 
 	test('removes PDF author and title', async ({ page }) => {

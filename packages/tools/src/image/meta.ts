@@ -1,3 +1,4 @@
+import { PHOTO_SPECS } from '../lib/passport';
 import { defineTool } from '../lib/util';
 
 const formatOptions = [
@@ -347,5 +348,323 @@ export const upscale = defineTool({
 		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press Run — the 5 MB model downloads once, then works offline.'],
 		limits: ['Large photos take time — roughly 20–60 seconds per megapixel on a computer, longer on phones.', 'Where detail is truly lost the model invents plausible texture, so check faces and text.'],
 		faq: [{ q: 'Is this an AI upscaler like Upscayl or Let’s Enhance?', a: 'Yes — it uses Real-ESRGAN, a well-known open model, but runs it in your browser so your photos never leave your device.' }]
+	}
+});
+
+export const passport = defineTool({
+	id: 'image.passport',
+	version: 1,
+	title: 'Passport photo maker',
+	summary: 'Passport, visa and exam-form photos at the exact size — framing, white background and KB limit done for you.',
+	category: 'image',
+	keywords: [
+		'passport size photo',
+		'passport photo',
+		'visa photo',
+		'id photo',
+		'exam form photo',
+		'ssc photo',
+		'ibps photo',
+		'upsc photo',
+		'neet photo',
+		'35x45',
+		'2x2 photo',
+		'photo 20kb 50kb',
+		'white background',
+		'photo print sheet'
+	],
+	icon: 'user-round',
+	kind: 'transform',
+	accepts: ['image/*'],
+	produces: ['image/jpeg', 'application/pdf'],
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	packs: ['face-detect', 'bg-fast'],
+	memoryFactor: 12,
+	camera: 'user',
+	params: [
+		{
+			id: 'preset',
+			label: 'Photo type',
+			type: 'select',
+			default: 'in-passport',
+			options: [...PHOTO_SPECS.map((s) => ({ value: s.id, label: s.label })), { value: 'custom', label: 'Custom size' }]
+		},
+		{ id: 'width', label: 'Width', type: 'number', default: 600, min: 100, max: 3000, unit: 'px', showIf: { param: 'preset', equals: 'custom' } },
+		{ id: 'height', label: 'Height', type: 'number', default: 600, min: 100, max: 3000, unit: 'px', showIf: { param: 'preset', equals: 'custom' } },
+		{ id: 'head', label: 'Head height', type: 'range', default: 75, min: 40, max: 90, unit: '%', help: 'Chin to top of head, as a share of the photo height.', showIf: { param: 'preset', equals: 'custom' } },
+		{
+			id: 'background',
+			label: 'Background',
+			type: 'select',
+			default: 'auto',
+			options: [
+				{ value: 'auto', label: 'Recommended for this photo type' },
+				{ value: 'white', label: 'White' },
+				{ value: 'offwhite', label: 'Off-white' },
+				{ value: 'grey', label: 'Light grey' },
+				{ value: 'blue', label: 'Light blue' },
+				{ value: 'keep', label: 'Keep original background' }
+			]
+		},
+		{
+			id: 'sheet',
+			label: 'Print sheet',
+			type: 'select',
+			default: 'none',
+			options: [
+				{ value: 'none', label: 'No — just the photo' },
+				{ value: '4x6', label: '4×6 in photo print (JPG)' },
+				{ value: 'a4', label: 'A4 page to print at home (PDF)' }
+			]
+		},
+		{ id: 'maxKb', label: 'Max file size', type: 'number', default: 0, min: 0, max: 10000, unit: 'KB', advanced: true, help: '0 uses the limit of the photo type, if it has one.' },
+		{
+			id: 'model',
+			label: 'Edge quality',
+			type: 'select',
+			default: 'fast',
+			advanced: true,
+			options: [
+				{ value: 'fast', label: 'Fast (5 MB model)' },
+				{ value: 'best', label: 'Best for hair (large download)' }
+			]
+		}
+	],
+	seo: {
+		answer:
+			'Make a passport-size photo on your device: your face is found and framed to the official size, the background becomes plain white, and the file is kept within the form’s KB limit.',
+		steps: [
+			'Take or drop a sharp, front-facing photo with your whole head and shoulders in it.',
+			'Pick the photo type — India passport, an Indian exam form, US, UK, Schengen, Canada or a custom size.',
+			'Press Run, check the result and download it — plus a print sheet with cut marks if you want prints.'
+		],
+		limits: [
+			'Requirements change — always check the latest notice for your form or country.',
+			'Some countries (such as the UK and Canada) don’t accept digitally edited photos: shoot against a plain light wall and choose “Keep original background”.',
+			'Glasses, hats, shadows and open-mouth smiles can still get a photo rejected.'
+		],
+		faq: [
+			{
+				q: 'What size is an Indian passport photo?',
+				a: '35 × 45 mm on a plain white background, with the face filling about 80% of the photo. Uploads through Indian missions use 630 × 810 px up to 250 KB — the “India passport & visa” type makes exactly that.'
+			},
+			{
+				q: 'Can I print passport photos at home or at a shop?',
+				a: 'Yes. Choose a 4×6 in print (8 photos of 35 × 45 mm, ready for any photo shop) or an A4 page, both with cut marks. Print at 100% (actual size).'
+			},
+			{
+				q: 'My exam form needs 20–50 KB — will this fit?',
+				a: 'Yes. The exam types keep the file under the maximum, and if it would be too small the file is padded up to the minimum without changing the picture.'
+			}
+		]
+	}
+});
+
+export const signature = defineTool({
+	id: 'image.signature',
+	version: 1,
+	title: 'Signature extractor',
+	summary: 'Turn a photo of your signature on paper into a clean transparent PNG — or a form-ready JPG.',
+	category: 'image',
+	keywords: ['signature', 'transparent signature', 'signature png', 'scan signature', 'e-signature', 'remove signature background', 'signature resize', 'exam signature 20kb', 'digital signature image'],
+	icon: 'signature',
+	kind: 'transform',
+	accepts: ['image/*'],
+	produces: ['image/png', 'image/jpeg'],
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 8,
+	camera: 'environment',
+	next: ['pdf.edit-sign'],
+	params: [
+		{
+			id: 'ink',
+			label: 'Ink colour',
+			type: 'select',
+			default: 'auto',
+			options: [
+				{ value: 'auto', label: 'Pen colour, cleaned up' },
+				{ value: 'black', label: 'Black' },
+				{ value: 'blue', label: 'Blue' },
+				{ value: 'custom', label: 'Custom' }
+			]
+		},
+		{ id: 'color', label: 'Colour', type: 'color', default: '#1d3fbf', showIf: { param: 'ink', equals: 'custom' } },
+		{
+			id: 'output',
+			label: 'Save as',
+			type: 'select',
+			default: 'png',
+			options: [
+				{ value: 'png', label: 'Transparent PNG (for signing documents)' },
+				{ value: 'jpg', label: 'JPG on white' },
+				{ value: 'form', label: 'Bank exam form — 140×60 px JPG, 10–20 KB' }
+			]
+		},
+		{ id: 'sensitivity', label: 'Sensitivity', type: 'range', default: 50, min: 1, max: 100, unit: '%', help: 'Raise it for a faint pen; lower it if paper texture shows up.' },
+		{ id: 'width', label: 'Max width', type: 'number', default: 0, min: 0, max: 4000, unit: 'px', advanced: true, help: '0 keeps the full resolution.', showIf: { param: 'output', equals: ['png', 'jpg'] } },
+		{ id: 'specks', label: 'Remove specks', type: 'boolean', default: true, advanced: true }
+	],
+	seo: {
+		answer: 'Photograph your signature on white paper and get a crisp, tightly cropped transparent PNG for signing PDFs — made on your device, never uploaded.',
+		steps: ['Sign on plain white paper with a dark pen and take a photo in good light.', 'Pick the ink colour and how to save it.', 'Press Run — then sign a PDF with it in Fill & sign PDF.'],
+		limits: ['Lined or textured paper, shadows and very faint pens make the cut-out noisier — lower or raise the sensitivity.'],
+		faq: [
+			{ q: 'How do I put the signature on a PDF?', a: 'After Run, choose “Fill & sign PDF”: your signature is ready there — open the PDF and click where it goes.' },
+			{ q: 'Is my signature stored anywhere?', a: 'No. It is processed in your browser and only saved where you download it.' }
+		]
+	}
+});
+
+export const watermark = defineTool({
+	id: 'image.watermark',
+	version: 1,
+	title: 'Watermark images',
+	summary: 'Add text or a logo — in a corner, centred or tiled — to one photo or a hundred.',
+	category: 'image',
+	keywords: ['watermark', 'add watermark', 'logo on photo', 'copyright', 'protect photos', 'kyc watermark', 'for kyc only', 'stamp text on image'],
+	icon: 'stamp',
+	kind: 'transform',
+	accepts: ['image/*'],
+	produces: ['image/jpeg', 'image/png', 'image/webp'],
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 6,
+	ui: 'watermark',
+	params: [
+		{
+			id: 'type',
+			label: 'Watermark',
+			type: 'select',
+			default: 'text',
+			options: [
+				{ value: 'text', label: 'Text' },
+				{ value: 'logo', label: 'Logo or image' }
+			]
+		},
+		{ id: 'text', label: 'Text', type: 'text', default: '© Your name', showIf: { param: 'type', equals: 'text' } },
+		{ id: 'logo', label: 'Logo', type: 'text', default: '', hidden: true },
+		{
+			id: 'position',
+			label: 'Position',
+			type: 'select',
+			default: 'br',
+			options: [
+				{ value: 'br', label: 'Bottom right' },
+				{ value: 'bl', label: 'Bottom left' },
+				{ value: 'b', label: 'Bottom centre' },
+				{ value: 'tr', label: 'Top right' },
+				{ value: 'tl', label: 'Top left' },
+				{ value: 't', label: 'Top centre' },
+				{ value: 'c', label: 'Centre' },
+				{ value: 'tile', label: 'Tiled across the image' }
+			]
+		},
+		{ id: 'size', label: 'Size', type: 'range', default: 30, min: 5, max: 100, unit: '%' },
+		{ id: 'opacity', label: 'Opacity', type: 'range', default: 60, min: 5, max: 100, unit: '%' },
+		{ id: 'rotation', label: 'Rotation', type: 'range', default: 0, min: -90, max: 90, unit: '°' },
+		{ id: 'color', label: 'Text colour', type: 'color', default: '#ffffff', showIf: { param: 'type', equals: 'text' } },
+		{
+			id: 'font',
+			label: 'Font',
+			type: 'select',
+			default: 'sans-bold',
+			showIf: { param: 'type', equals: 'text' },
+			options: [
+				{ value: 'sans-bold', label: 'Sans bold' },
+				{ value: 'sans', label: 'Sans' },
+				{ value: 'serif', label: 'Serif' },
+				{ value: 'mono', label: 'Monospace' }
+			]
+		},
+		{ id: 'outline', label: 'Outline for contrast', type: 'boolean', default: true, advanced: true, showIf: { param: 'type', equals: 'text' } },
+		{
+			id: 'format',
+			label: 'Format',
+			type: 'select',
+			default: 'keep',
+			advanced: true,
+			options: [
+				{ value: 'keep', label: 'Keep format' },
+				{ value: 'jpeg', label: 'JPG' },
+				{ value: 'png', label: 'PNG' },
+				{ value: 'webp', label: 'WebP' }
+			]
+		}
+	],
+	seo: {
+		answer: 'Stamp your name, a copyright line or your logo on photos — or tile “For KYC only” across ID copies — right in your browser.',
+		steps: ['Drop one or more images.', 'Type the text or choose a logo, then pick where it goes — the preview updates live.', 'Press Run to watermark every image.'],
+		faq: [
+			{ q: 'How do I protect copies of my Aadhaar or PAN card?', a: 'Use a tiled text watermark such as “For KYC with XYZ Bank only — 12 Dec”, so a copy can’t be reused elsewhere.' },
+			{ q: 'Can I watermark many photos at once?', a: 'Yes — drop them all; the same watermark is placed relative to each photo’s size.' }
+		]
+	}
+});
+
+export const collage = defineTool({
+	id: 'image.collage',
+	version: 1,
+	title: 'Photo collage',
+	summary: 'Combine photos side by side, stacked or in a grid — with spacing and background you choose.',
+	category: 'image',
+	keywords: ['collage', 'combine images', 'merge photos', 'photo grid', 'side by side', 'join images', 'stitch photos', 'before after'],
+	icon: 'layout-grid',
+	kind: 'transform',
+	accepts: ['image/*'],
+	produces: ['image/jpeg', 'image/png', 'image/webp'],
+	batch: 'reduce',
+	minFiles: 2,
+	maxFiles: 50,
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 4,
+	params: [
+		{
+			id: 'layout',
+			label: 'Layout',
+			type: 'select',
+			default: 'grid',
+			options: [
+				{ value: 'grid', label: 'Grid' },
+				{ value: 'row', label: 'Side by side' },
+				{ value: 'column', label: 'Stacked' }
+			]
+		},
+		{ id: 'columns', label: 'Columns', type: 'number', default: 0, min: 0, max: 12, help: '0 picks a balanced grid.', showIf: { param: 'layout', equals: 'grid' } },
+		{
+			id: 'fit',
+			label: 'Photos',
+			type: 'select',
+			default: 'fill',
+			showIf: { param: 'layout', equals: 'grid' },
+			options: [
+				{ value: 'fill', label: 'Fill each cell (trims edges)' },
+				{ value: 'fit', label: 'Show whole photos' }
+			]
+		},
+		{ id: 'gap', label: 'Spacing', type: 'range', default: 12, min: 0, max: 80, unit: 'px' },
+		{ id: 'background', label: 'Background', type: 'color', default: '#ffffff' },
+		{ id: 'width', label: 'Width', type: 'number', default: 2000, min: 200, max: 8000, unit: 'px', advanced: true },
+		{
+			id: 'format',
+			label: 'Format',
+			type: 'select',
+			default: 'jpeg',
+			advanced: true,
+			options: [
+				{ value: 'jpeg', label: 'JPG' },
+				{ value: 'png', label: 'PNG' },
+				{ value: 'webp', label: 'WebP' }
+			]
+		}
+	],
+	seo: {
+		answer: 'Put photos side by side, stack them or make a neat grid — free, private and without uploading anything.',
+		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press Run and download the collage.']
 	}
 });

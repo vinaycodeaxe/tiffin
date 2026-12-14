@@ -4,6 +4,8 @@ export interface FaceBox {
 	w: number;
 	h: number;
 	score: number;
+	/** Right eye, left eye, nose tip, right and left mouth corners (when the model provides them). */
+	landmarks?: [number, number][];
 }
 
 type Tensors = Record<string, { data: ArrayLike<number> }>;
@@ -20,6 +22,7 @@ export function decodeYunet(out: Tensors, inputW: number, inputH: number, scoreT
 		const cls = out[`cls_${stride}`]?.data;
 		const obj = out[`obj_${stride}`]?.data;
 		const bbox = out[`bbox_${stride}`]?.data;
+		const kps = out[`kps_${stride}`]?.data;
 		if (!cls || !obj || !bbox) continue;
 		const cols = Math.floor(inputW / stride);
 		const rows = Math.floor(inputH / stride);
@@ -32,7 +35,9 @@ export function decodeYunet(out: Tensors, inputW: number, inputH: number, scoreT
 				const cy = (r + bbox[i * 4 + 1]!) * stride;
 				const w = Math.exp(bbox[i * 4 + 2]!) * stride;
 				const h = Math.exp(bbox[i * 4 + 3]!) * stride;
-				boxes.push({ x: cx - w / 2, y: cy - h / 2, w, h, score });
+				const face: FaceBox = { x: cx - w / 2, y: cy - h / 2, w, h, score };
+				if (kps) face.landmarks = [0, 1, 2, 3, 4].map((k) => [(c + kps[i * 10 + k * 2]!) * stride, (r + kps[i * 10 + k * 2 + 1]!) * stride] as [number, number]);
+				boxes.push(face);
 			}
 		}
 	}

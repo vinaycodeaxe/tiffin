@@ -25,10 +25,10 @@ export const recipes: StarterRecipe[] = [
 		schema: 'recipe/1',
 		name: 'Scan → searchable PDF',
 		emoji: '🔎',
-		description: 'Turn phone photos of pages into one compact PDF you can search and copy from.',
+		description: 'Straighten phone photos of pages into one compact PDF you can search, copy from and share.',
 		audience: 'Notes, receipts, contracts',
 		steps: [
-			{ tool: 'pdf.from-images', v: 1, params: { pageSize: 'a4', margin: 'none', name: 'scan.pdf' } },
+			{ tool: 'pdf.scan', v: 1, params: { enhance: 'color', pageSize: 'a4', detect: true, name: 'scan.pdf' } },
 			{ tool: 'pdf.ocr', v: 1, params: { lang: 'eng', skipText: true } },
 			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } }
 		]
@@ -85,6 +85,15 @@ export const recipes: StarterRecipe[] = [
 			{ tool: 'image.resize', v: 1, params: { preset: 'passport-35x45', fit: 'cover' } },
 			{ tool: 'image.compress', v: 1, params: { mode: 'target', targetKB: 100, format: 'jpeg' } }
 		]
+	},
+	{
+		id: 'exam-form-photo',
+		schema: 'recipe/1',
+		name: 'Exam-form photo',
+		emoji: '🎓',
+		description: 'Frame a selfie on white at 3.5 × 4.5 cm and keep it within the 20–50 KB most Indian exam forms ask for.',
+		audience: 'SSC, state PSC and university applicants',
+		steps: [{ tool: 'image.passport', v: 1, params: { preset: 'in-exam', background: 'white', sheet: 'none' } }]
 	},
 	{
 		id: 'iphone-photos-web',
@@ -146,6 +155,30 @@ export const recipes: StarterRecipe[] = [
 			{ tool: 'data.csv-clean', v: 1, params: { trim: true, dropEmpty: true, dedupe: true, headers: 'snake' } },
 			{ tool: 'data.convert', v: 1, params: { to: 'json', types: true } },
 			{ tool: 'data.json-format', v: 1, params: { style: 'pretty', indent: '2' } }
+		]
+	},
+	{
+		id: 'pdf-for-ai-chat',
+		schema: 'recipe/1',
+		name: 'PDF for AI chat',
+		emoji: '💬',
+		description: 'Turn a PDF — scanned or not — into clean Markdown that chat assistants read well, so you share only the text.',
+		audience: 'Students, researchers, analysts',
+		steps: [
+			{ tool: 'pdf.ocr', v: 1, params: { lang: 'eng', skipText: true } },
+			{ tool: 'pdf.to-markdown', v: 1, params: { tables: true, pageMarkers: false } }
+		]
+	},
+	{
+		id: 'clean-before-you-send',
+		schema: 'recipe/1',
+		name: 'Clean before you send',
+		emoji: '🧼',
+		description: 'Remove hidden authors, comments, revision data and photo locations from documents and images, then zip them.',
+		audience: 'Job applications, tenders, HR and legal',
+		steps: [
+			{ tool: 'security.scrub', v: 1, params: { keepColor: true } },
+			{ tool: 'archive.zip', v: 1, params: { name: 'clean-files.zip' } }
 		]
 	}
 ];

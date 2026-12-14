@@ -304,3 +304,179 @@ export function documentPhoto(width = 600, height = 450): Buffer {
 		return Math.floor(y / 12) % 3 === 0 && x % 40 < 30 ? [30, 30, 30] : [228, 226, 220];
 	});
 }
+
+const pngOf = (dataUrl: string) => Buffer.from(dataUrl.split(',')[1]!, 'base64');
+
+/** A phone photo of a blue-ink signature on unevenly lit paper, with a speck of dust. */
+export async function signaturePhoto(page: Page): Promise<Buffer> {
+	return pngOf(
+		await page.evaluate(() => {
+			const c = document.createElement('canvas');
+			c.width = 900;
+			c.height = 500;
+			const g = c.getContext('2d')!;
+			const bg = g.createLinearGradient(0, 0, c.width, c.height);
+			bg.addColorStop(0, '#f3f1ec');
+			bg.addColorStop(1, '#c9c4ba');
+			g.fillStyle = bg;
+			g.fillRect(0, 0, c.width, c.height);
+			g.strokeStyle = '#22378c';
+			g.lineWidth = 7;
+			g.lineCap = 'round';
+			g.lineJoin = 'round';
+			g.beginPath();
+			g.moveTo(120, 320);
+			g.bezierCurveTo(160, 120, 230, 120, 250, 300);
+			g.bezierCurveTo(270, 380, 320, 160, 380, 250);
+			g.bezierCurveTo(430, 330, 470, 190, 540, 260);
+			g.bezierCurveTo(600, 320, 650, 220, 760, 280);
+			g.stroke();
+			g.beginPath();
+			g.moveTo(150, 360);
+			g.quadraticCurveTo(450, 330, 780, 350);
+			g.stroke();
+			g.fillStyle = '#333333';
+			g.fillRect(60, 60, 2, 2);
+			return c.toDataURL('image/png');
+		})
+	);
+}
+
+/** A drawn, front-facing head-and-shoulders portrait against a plain wall. */
+export async function facePhoto(page: Page): Promise<Buffer> {
+	return pngOf(
+		await page.evaluate(() => {
+			const c = document.createElement('canvas');
+			c.width = 600;
+			c.height = 800;
+			const g = c.getContext('2d')!;
+			const wall = g.createLinearGradient(0, 0, 0, c.height);
+			wall.addColorStop(0, '#9fb3c6');
+			wall.addColorStop(1, '#7f95ab');
+			g.fillStyle = wall;
+			g.fillRect(0, 0, c.width, c.height);
+			const e = (x: number, y: number, rx: number, ry: number, fill: string | CanvasGradient) => {
+				g.beginPath();
+				g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+				g.fillStyle = fill;
+				g.fill();
+			};
+			e(300, 860, 280, 230, '#1f2d48');
+			g.fillStyle = '#c98f6b';
+			g.fillRect(252, 500, 96, 160);
+			e(300, 300, 152, 178, '#2b1d14');
+			e(183, 365, 20, 34, '#c4896a');
+			e(417, 365, 20, 34, '#c4896a');
+			const skin = g.createRadialGradient(290, 340, 20, 300, 370, 170);
+			skin.addColorStop(0, '#f0c4a2');
+			skin.addColorStop(1, '#c78d69');
+			e(300, 368, 120, 152, skin);
+			g.save();
+			g.beginPath();
+			g.rect(0, 0, c.width, 290);
+			g.clip();
+			e(300, 262, 130, 78, '#2b1d14');
+			g.restore();
+			g.lineCap = 'round';
+			g.strokeStyle = '#3a271b';
+			g.lineWidth = 9;
+			g.beginPath();
+			g.moveTo(222, 322);
+			g.quadraticCurveTo(250, 306, 278, 320);
+			g.stroke();
+			g.beginPath();
+			g.moveTo(322, 320);
+			g.quadraticCurveTo(350, 306, 378, 322);
+			g.stroke();
+			for (const x of [250, 350]) {
+				e(x, 350, 24, 12, '#f8f6f2');
+				e(x, 350, 10, 10, '#4a2f1d');
+				e(x, 350, 4.5, 4.5, '#0b0806');
+				e(x + 3, 347, 2, 2, '#ffffff');
+				g.strokeStyle = '#2a1a12';
+				g.lineWidth = 3;
+				g.beginPath();
+				g.ellipse(x, 350, 24, 12, 0, Math.PI, Math.PI * 2);
+				g.stroke();
+			}
+			const nose = g.createLinearGradient(285, 0, 315, 0);
+			nose.addColorStop(0, 'rgba(150, 95, 65, 0.45)');
+			nose.addColorStop(0.5, 'rgba(150, 95, 65, 0)');
+			nose.addColorStop(1, 'rgba(150, 95, 65, 0.45)');
+			g.fillStyle = nose;
+			g.fillRect(285, 350, 30, 60);
+			e(289, 414, 7, 4, '#8a5a40');
+			e(311, 414, 7, 4, '#8a5a40');
+			e(300, 462, 36, 10, '#b4535b');
+			g.strokeStyle = '#7d3138';
+			g.lineWidth = 2;
+			g.beginPath();
+			g.moveTo(266, 462);
+			g.quadraticCurveTo(300, 468, 334, 462);
+			g.stroke();
+			return c.toDataURL('image/png');
+		})
+	);
+}
+
+/** Decode an image in the page and report its size and a few pixels. */
+export async function inspectImage(
+	page: Page,
+	data: Buffer,
+	mime: string,
+	points: [number, number][] = []
+): Promise<{
+	width: number;
+	height: number;
+	pixels: number[][];
+	opaque: number;
+	inkRgb: number[];
+}> {
+	return page.evaluate(
+		async ({ b64, mime, points }) => {
+			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			const bmp = await createImageBitmap(new Blob([bytes], { type: mime }), {
+				premultiplyAlpha: 'none'
+			});
+			const c = document.createElement('canvas');
+			c.width = bmp.width;
+			c.height = bmp.height;
+			const g = c.getContext('2d')!;
+			g.drawImage(bmp, 0, 0);
+			const d = g.getImageData(0, 0, c.width, c.height).data;
+			let opaque = 0;
+			const sum: [number, number, number] = [0, 0, 0];
+			for (let i = 0; i < d.length; i += 4) {
+				if (d[i + 3]! > 200) {
+					opaque++;
+					sum[0] += d[i]!;
+					sum[1] += d[i + 1]!;
+					sum[2] += d[i + 2]!;
+				}
+			}
+			return {
+				width: c.width,
+				height: c.height,
+				pixels: points.map(([x, y]) => [
+					...d.subarray((y * c.width + x) * 4, (y * c.width + x) * 4 + 4)
+				]),
+				opaque,
+				inkRgb: sum.map((v) => Math.round(v / Math.max(1, opaque)))
+			};
+		},
+		{ b64: data.toString('base64'), mime, points }
+	);
+}
+
+/** Width and height from a JPEG's frame header. */
+export function jpegSize(jpg: Buffer): { width: number; height: number } {
+	let pos = 2;
+	while (pos + 9 < jpg.length) {
+		const marker = jpg[pos + 1]!;
+		const len = jpg.readUInt16BE(pos + 2);
+		if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+			return { height: jpg.readUInt16BE(pos + 5), width: jpg.readUInt16BE(pos + 7) };
+		pos += 2 + len;
+	}
+	throw new Error('No JPEG frame header');
+}

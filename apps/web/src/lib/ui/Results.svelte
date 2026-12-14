@@ -63,7 +63,9 @@
 
 	const nextTools = $derived.by(() => {
 		const types = [...new Set(results.map((r) => r.type))];
-		const list: ToolMeta[] = [];
+		const list: ToolMeta[] = (tool?.next ?? [])
+			.map((id) => registry.get(id))
+			.filter((t): t is ToolMeta => !!t);
 		for (const t of types)
 			for (const m of registry.forMime(t)) if (m.id !== tool?.id && !list.includes(m)) list.push(m);
 		return list.slice(0, 6);

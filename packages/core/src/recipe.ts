@@ -190,7 +190,7 @@ export function describeParams(toolId: string, params: Params, registry: ToolReg
 	if (!tool) return '';
 	const parts: string[] = [];
 	for (const spec of tool.params) {
-		if (spec.secret || spec.advanced) continue;
+		if (spec.secret || spec.advanced || spec.hidden) continue;
 		const v: Json | undefined = params[spec.id];
 		if (v === undefined || v === spec.default) continue;
 		if (spec.type === 'boolean') {
