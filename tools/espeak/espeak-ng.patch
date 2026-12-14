@@ -1,0 +1,102 @@
+Tiffin's changes to eSpeak NG 1.52.0, applied by tools/espeak/build-espeak.sh with: patch -p1
+- emscripten/espeakng_glue.cpp: IPA output without a separator between phonemes (words stay
+  separated by spaces), the format Kokoro's phonemes come in.
+- emscripten/post.js: keeps the IPA and voice-list API; drops its own worker message handler and the
+  audio synthesis callback, which Tiffin doesn't use.
+
+--- a/emscripten/espeakng_glue.cpp
++++ b/emscripten/espeakng_glue.cpp
+@@ -62,7 +62,7 @@
+         
+     int phoneme_options               = (1 << 1); // Use IPA
+     int use_custom_phoneme_separator  = (0 << 7);
+-    int phonemes_separator            = ' '; // Use a default value
++    int phonemes_separator            = 0; // None: words are separated by spaces
+ 
+     int phoneme_conf                  = phoneme_options | (phonemes_separator << 8);
+     
+--- a/emscripten/post.js
++++ b/emscripten/post.js
+@@ -53,46 +53,6 @@
+   return voices;
+ };
+ 
+-var eventTypes = [
+-  'list_terminated',
+-  'word',
+-  'sentence',
+-  'mark',
+-  'play',
+-  'end',
+-  'msg_terminated',
+-  'phoneme',
+-  'samplerate'
+-]
+-
+-eSpeakNGWorker.prototype.synthesize = function (aText, aCallback) {
+-  var eventStructSize = this.getSizeOfEventStruct_();
+-  function cb(ptr, length, events_pointer) {
+-    var data = new Float32Array(length*2);
+-    for (var i = 0; i < length; i++) {
+-      data[i*2] = Math.max(-1, Math.min(1, getValue(ptr + i*2, 'i16') / 32768));
+-      data[i*2+1] = data[i*2];
+-    }
+-    var events = [];
+-    var ptr = events_pointer;
+-    for (ev = wrapPointer(ptr, espeak_EVENT);
+-         ev.get_type() != Module.espeakEVENT_LIST_TERMINATED;
+-         ev = wrapPointer((ptr += eventStructSize), espeak_EVENT)) {
+-      events.push({
+-        type: eventTypes[ev.get_type()],
+-        text_position: ev.get_text_position(),
+-        word_length: ev.get_length(),
+-        audio_position: ev.get_audio_position()
+-      });
+-    }
+-    return aCallback(data, events) ? 1 : 0;
+-  }
+-
+-  var fp = addFunction(cb);
+-  this.synth_(aText, fp);
+-  removeFunction(fp);
+-};
+-
+ eSpeakNGWorker.prototype.synthesize_ipa = function (aText, aCallback) {
+   
+   // Use a unique temp file for the worker. Avoid collisions, just in case.
+@@ -114,35 +74,3 @@
+   
+   return ret;
+ };
+-
+-// Make this a worker
+-
+-if (typeof WorkerGlobalScope !== 'undefined') {
+-  var worker;
+-  
+-  Module.postRun = Module.postRun || [];
+-
+-  Module.postRun.push(function () {
+-    worker = new eSpeakNGWorker();
+-    postMessage('ready');
+-  });
+-
+-  onmessage = function(e) {
+-    
+-    if (!worker) {
+-      throw 'eSpeakNGWorker worker not initialized';
+-    }
+-    var args = e.data.args;
+-    var message = { callback: e.data.callback, done: true };
+-    if (e.data.method == 'synthesize') {
+-      args.push(function(samples, events) {
+-        postMessage(
+-          { callback: e.data.callback,
+-            result: [samples.buffer, events] }, [samples.buffer]);
+-      });
+-    }
+-    message.result = [worker[e.data.method].apply(worker, args)];
+-    if (e.data.callback)
+-      postMessage(message);
+-  }
+-}

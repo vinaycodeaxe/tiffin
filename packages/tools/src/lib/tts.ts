@@ -171,7 +171,8 @@ const PUNCTUATION_RUN = new RegExp(`(\\s*[${PUNCTUATION.replace(/[.*+?^${}()|[\]
 /** Kokoro-specific fixes to eSpeak NG's IPA. */
 export function postProcessPhonemes(ps: string, lang: Voice['lang']): string {
 	let out = ps
-		.replace(/kəkˈoːɹoʊ/g, 'kˈoʊkəɹoʊ')
+		// "Kokoro" as its authors say it (eSpeak NG 1.52 writes the American vowel as ɔː, older versions oː).
+		.replace(/kəkˈ[oɔ]ːɹoʊ/g, 'kˈoʊkəɹoʊ')
 		.replace(/kəkˈɔːɹəʊ/g, 'kˈəʊkəɹəʊ')
 		.replace(/ʲ/g, 'j')
 		.replace(/r/g, 'ɹ')

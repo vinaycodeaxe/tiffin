@@ -168,7 +168,6 @@ the full licence texts and every package's licence files and copyright notices a
 | papaparse | 5.7.1 | MIT | <https://www.papaparse.com/> |
 | path-exists | 4.0.0 | MIT | <https://github.com/sindresorhus/path-exists#readme> |
 | pdfjs-dist | 6.5.438 | Apache-2.0 | <https://mozilla.github.io/pdf.js/> |
-| phonemizer | 1.2.1 | Apache-2.0 | <https://github.com/xenova/phonemizer.js#readme> |
 | platform | 1.3.6 | MIT | <https://github.com/bestiejs/platform.js#readme> |
 | pngjs | 5.0.0 | MIT | <https://github.com/lukeapage/pngjs> |
 | prettier | 3.10.2 | MIT | <https://prettier.io> |
@@ -225,7 +224,7 @@ the full licence texts and every package's licence files and copyright notices a
 
 Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinned to the shipped versions:
 
-- **eSpeak NG** in `phonemizer@1.2.1`: GPL-3.0-or-later. Source: <https://github.com/espeak-ng/espeak-ng/tree/1.52.0>; build: <https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278>.
+- **eSpeak NG** in `espeak-ng@1.52.0`: GPL-3.0-or-later. Source: <https://github.com/espeak-ng/espeak-ng/tree/1.52.0>; build: `tools/espeak/build-espeak.sh`; our changes: `tools/espeak/espeak-ng.patch`.
 - **libheif** in `libheif-js@1.23.7`: LGPL-3.0-or-later. Source: <https://github.com/strukturag/libheif/tree/v1.23.7>; build: <https://github.com/catdad-experiments/libheif-emscripten/tree/v1.23.7>.
 - **libde265** in `libheif-js@1.23.7`: LGPL-3.0-or-later. Source: <https://github.com/strukturag/libde265/tree/v1.0.15>; build: <https://github.com/strukturag/libheif/blob/v1.23.7/build-emscripten.sh>.
 - **libheif-js** in `libheif-js@1.23.7`: LGPL-3.0. Source: <https://github.com/catdad-experiments/libheif-js/tree/1.23.7>.

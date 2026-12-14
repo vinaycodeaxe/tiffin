@@ -29,7 +29,8 @@ export const NOTICES_DIR = join(here, 'licenses/notices');
  * @typedef {object} Declaration
  * @property {string} name the component, e.g. "eSpeak NG"
  * @property {string} [in] the npm package and exact version that ships it (itself, or a package that bundles
- *   it), e.g. "phonemizer@1.2.1"
+ *   it), e.g. "libheif-js@1.23.7"; for a component built from source in this repository, the name@version that
+ *   scripts/copy-vendor.mjs records for it, e.g. "espeak-ng@1.52.0"
  * @property {string} [pack] instead of `in`: the id of a model or engine pack in packages/tools/src/ai/packs.json
  * @property {string} license its SPDX licence
  * @property {string} source its source code at the shipped version: an https URL pinned to a version tag or a
@@ -546,6 +547,12 @@ export function licenceProblems({
 				`${p.name}@${p.version} comes without a licence file: add its upstream licence, with the copyright notice, to apps/web/licenses/notices/${p.name}/`
 			);
 		}
+	// Built in this repository (copy-vendor.mjs records it without a package folder): no licence file comes with it.
+	for (const v of vendored)
+		if (!v.dir && !notices.has(v.name))
+			problems.push(
+				`${v.name}@${v.version} is built in this repository: add its licence and copyright notice to apps/web/licenses/notices/${v.name}/`
+			);
 	const names = new Set(ships.map((p) => p.name));
 	for (const key of notices.keys())
 		if (key.startsWith('packs/') ? !packs.some((p) => `packs/${p.id}` === key) : !names.has(key))

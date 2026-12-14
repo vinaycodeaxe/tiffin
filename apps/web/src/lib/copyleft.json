@@ -1,11 +1,12 @@
 [
 	{
 		"name": "eSpeak NG",
-		"in": "phonemizer@1.2.1",
+		"in": "espeak-ng@1.52.0",
 		"license": "GPL-3.0-or-later",
 		"source": "https://github.com/espeak-ng/espeak-ng/tree/1.52.0",
-		"build": "https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278",
-		"note": "Compiled to JavaScript with its English data by phonemizer.js 1.2.1 (src/espeakng.worker.js at the build link), unmodified. phonemizer.js doesn't record the eSpeak NG revision; 1.52.0 was the current release. Runs as a separate program in its own worker (/vendor/phonemizer/worker.js), with its licence and sources in /vendor/phonemizer/NOTICE.txt."
+		"build": "tools/espeak/build-espeak.sh",
+		"patches": ["tools/espeak/espeak-ng.patch"],
+		"note": "Built from its 1.52.0 release by Tiffin's build script (which pins Emscripten, CMake and Python) and compiled to WebAssembly with its English and Hindi data. Runs as a separate program in its own worker (/vendor/phonemizer/worker.js), with its licence and sources in /vendor/phonemizer/NOTICE.txt."
 	},
 	{
 		"name": "libheif",

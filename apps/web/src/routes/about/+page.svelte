@@ -108,8 +108,8 @@
 			use: 'Text-to-speech model and text preparation'
 		},
 		{
-			name: 'eSpeak NG (phonemizer.js)',
-			by: 'eSpeak NG contributors & Joshua Lochner',
+			name: 'eSpeak NG',
+			by: 'eSpeak NG contributors',
 			license: 'GPL-3.0-or-later',
 			use: 'Pronunciation for text to speech'
 		},

@@ -69,6 +69,9 @@ describe('phonemes', () => {
 		expect(postProcessPhonemes('nˈaɪnti', 'en')).toBe('nˈaɪnti');
 		expect(postProcessPhonemes('tˈuː hˈʌndɹɪd', 'en-us')).toBe('tˈuː hˈʌndɹɪd');
 		expect(postProcessPhonemes('wˈʌnhˈʌndɹɪd', 'en-us')).toBe('wˈʌn hˈʌndɹɪd');
+		expect(postProcessPhonemes('kəkˈɔːɹoʊ spˈiːks', 'en-us')).toBe('kˈoʊkəɹoʊ spˈiːks');
+		expect(postProcessPhonemes('kəkˈoːɹoʊ', 'en-us')).toBe('kˈoʊkəɹoʊ');
+		expect(postProcessPhonemes('kəkˈɔːɹəʊ', 'en')).toBe('kˈəʊkəɹəʊ');
 	});
 
 	it('phonemises words and keeps punctuation for pauses', async () => {

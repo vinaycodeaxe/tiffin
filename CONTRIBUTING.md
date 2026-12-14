@@ -44,16 +44,16 @@ Licences must be compatible with AGPL-3.0, and every copyleft component that shi
 ```json
 {
 	"name": "eSpeak NG",
-	"in": "phonemizer@1.2.1",
+	"in": "espeak-ng@1.52.0",
 	"license": "GPL-3.0-or-later",
 	"source": "https://github.com/espeak-ng/espeak-ng/tree/1.52.0",
-	"build": "https://github.com/xenova/phonemizer.js/tree/6835144b7ee9043129222549c1ed2f6a27216278",
-	"patches": [],
-	"note": "Compiled to JavaScript with its English data by phonemizer.js 1.2.1."
+	"build": "tools/espeak/build-espeak.sh",
+	"patches": ["tools/espeak/espeak-ng.patch"],
+	"note": "Compiled to WebAssembly with its English and Hindi data."
 }
 ```
 
-- `in`: the npm package and exact version that ships it: its own package, or the one that bundles it. For a pack, `"pack": "<packs.json id>"` instead.
+- `in`: the npm package and exact version that ships it: its own package, or the one that bundles it. A component built from source in this repository (like eSpeak NG, by `tools/espeak/build-espeak.sh`) is recorded under a `name@version` by `apps/web/scripts/copy-vendor.mjs`; use that. For a pack, `"pack": "<packs.json id>"` instead.
 - `source`: its source code at the shipped version, as an https URL pinned to a tag, release or commit (not a branch), or a file in this repository.
 - `build` (optional, the same way): how that source became the shipped files, when that isn't part of the source: an upstream build recipe or fork, or our own build script in this repository.
 - `patches` (optional): our changes to it, as repository files, e.g. `patches/archive-wasm@2.1.0.patch` from `pnpm patch`. They're required for a patched copyleft package.

@@ -109,45 +109,52 @@ cpSync(
 	join(vendor, 'rnnoise/LICENSE-RNNoise.txt')
 );
 
-// eSpeak NG (GPL-3.0-or-later, packaged by phonemizer.js, Apache-2.0) for text to speech, as a program of
-// its own: phonemizer.js runs only in vendor/phonemizer/worker.js (scripts/phonemizer-worker.mjs), which
-// loads nothing else and exchanges plain data with the app by messages. Neither is part of the app's
-// bundles. Both licence texts and the pinned sources (NOTICE.txt) ship alongside.
-const phonemizer = pkgDir('phonemizer');
-const PHONEMIZER = {
-	version: '1.2.1',
-	commit: '6835144b7ee9043129222549c1ed2f6a27216278',
-	integrity:
-		'sha512-v0KJ4mi2T4Q7eJQ0W15Xd4G9k4kICSXE8bpDeJ8jisL4RyJhNWsweKTOi88QXFc4r4LZlz5jVL5lCHhkpdT71A=='
-};
-const installed = JSON.parse(readFileSync(join(phonemizer, 'package.json'), 'utf8')).version;
-if (installed !== PHONEMIZER.version)
+// eSpeak NG (GPL-3.0-or-later) for text to speech, as a program of its own: built from release 1.52.0 by
+// tools/espeak/build-espeak.sh (committed output: tools/espeak/dist), it runs only in
+// vendor/phonemizer/worker.js (scripts/phonemizer-worker.mjs), which loads nothing else and exchanges plain
+// data with the app by messages. Neither is part of the app's bundles. The GPL text and the sources
+// (NOTICE.txt) ship alongside.
+const espeakDist = join(here, '../../../tools/espeak/dist');
+const espeakBuild = readFileSync(join(espeakDist, 'BUILD.txt'), 'utf8');
+const espeak = readFileSync(join(espeakDist, 'espeak-ng.mjs'));
+const pinned = /SHA-256: ([0-9a-f]{64})/.exec(espeakBuild)?.[1];
+if (createHash('sha256').update(espeak).digest('hex') !== pinned)
 	throw new Error(
-		`phonemizer ${installed} is installed, but its sources are declared for ${PHONEMIZER.version}: update PHONEMIZER and NOTICE.txt in copy-vendor.mjs`
+		'tools/espeak/dist/espeak-ng.mjs does not match its BUILD.txt: rebuild it with tools/espeak/build-espeak.sh'
 	);
+// Built here rather than taken from a package, so recorded as one for check-licenses (copyleft.json declares
+// "espeak-ng@<version>").
+const [, espeakVersion, espeakLicense] =
+	/^eSpeak NG (\d+\.\d+\.\d+) \([0-9a-f]{40}\), (\S+)$/m.exec(espeakBuild) ?? [];
+if (!espeakVersion || !espeakLicense)
+	throw new Error('tools/espeak/dist/BUILD.txt does not name the eSpeak NG release and licence');
+vendored.set(`espeak-ng@${espeakVersion}`, {
+	name: 'espeak-ng',
+	version: espeakVersion,
+	license: espeakLicense,
+	homepage: 'https://github.com/espeak-ng/espeak-ng'
+});
 mkdirSync(join(vendor, 'phonemizer'), { recursive: true });
-cpSync(join(phonemizer, 'dist/phonemizer.js'), join(vendor, 'phonemizer/phonemizer.js'));
+writeFileSync(join(vendor, 'phonemizer/espeak-ng.mjs'), espeak);
 cpSync(join(here, 'phonemizer-worker.mjs'), join(vendor, 'phonemizer/worker.js'));
-cpSync(join(phonemizer, 'LICENSE'), join(vendor, 'phonemizer/LICENSE-phonemizer.js.txt'));
 cpSync(join(here, 'licenses/GPL-3.0.txt'), join(vendor, 'phonemizer/LICENSE-eSpeak-NG.txt'));
 writeFileSync(
 	join(vendor, 'phonemizer/NOTICE.txt'),
-	`Text to speech: pronunciation by eSpeak NG, packaged by phonemizer.js
+	`Text to speech: pronunciation by eSpeak NG
 
-phonemizer.js ${PHONEMIZER.version}: Apache-2.0 (LICENSE-phonemizer.js.txt)
-  Source:  https://github.com/xenova/phonemizer.js/tree/${PHONEMIZER.commit}
-  Package: https://registry.npmjs.org/phonemizer/-/phonemizer-${PHONEMIZER.version}.tgz
-           (${PHONEMIZER.integrity})
-  phonemizer.js here is that package's dist/phonemizer.js, unmodified.
+espeak-ng.mjs: eSpeak NG, GPL-3.0-or-later (LICENSE-eSpeak-NG.txt), compiled to WebAssembly.
+${espeakBuild.trim()}
 
-eSpeak NG: GPL-3.0-or-later (LICENSE-eSpeak-NG.txt)
-  Inside phonemizer.js: eSpeak NG compiled to JavaScript with eSpeak NG's own emscripten port, with its
-  English data only (src/espeakng.worker.js in the phonemizer.js source above). Tiffin applies no patches.
-  phonemizer.js does not state which eSpeak NG revision it was built from; eSpeak NG's source, including
-  the emscripten port: https://github.com/espeak-ng/espeak-ng (emscripten/ in that repository).
+Corresponding source:
+  eSpeak NG ${espeakVersion}: https://github.com/espeak-ng/espeak-ng/tree/${espeakVersion}
+                    (https://github.com/espeak-ng/espeak-ng/archive/refs/tags/${espeakVersion}.tar.gz)
+  Build script:     ../../licenses/build/build-espeak.sh on this site (tools/espeak/build-espeak.sh in
+                    Tiffin's source; it pins the Emscripten, CMake and Python versions)
+  Patch:            ../../licenses/patches/espeak-ng.patch on this site (tools/espeak/espeak-ng.patch:
+                    IPA without phoneme separators; no worker wrapper)
 
 worker.js: Tiffin (AGPL-3.0-only). It runs eSpeak NG as a separate program in its own worker, loading only
-phonemizer.js and exchanging plain data (text in, phonemes out) with the app through messages.
+espeak-ng.mjs and exchanging plain data (text in, phonemes out) with the app through messages.
 `
 );
 

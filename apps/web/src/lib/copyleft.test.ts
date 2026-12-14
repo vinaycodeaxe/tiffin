@@ -139,6 +139,16 @@ describe('licence texts and notices', () => {
 		expect(check({ files: () => [], notices: new Map([['heif', ['LICENSE.txt']]]) })).toEqual([]);
 	});
 
+	it('need the notice of a component built in this repository', () => {
+		const built = { name: 'speak', version: '2.0.0', license: 'GPL-3.0-or-later' };
+		const texts = ['AGPL-3.0-only', 'LGPL-3.0-only', 'MIT', 'GPL-3.0-or-later'];
+		expect(check({ vendored: [built], texts }).join()).toMatch(
+			/speak@2.0.0 is built in this repository/
+		);
+		const notices = new Map([['speak', ['COPYING.txt']]]);
+		expect(check({ vendored: [built], texts, notices })).toEqual([]);
+	});
+
 	it('flag notices for something that no longer ships', () => {
 		expect(check({ notices: new Map([['gone', ['LICENSE.txt']]]) }).join()).toMatch(
 			/notices\/gone\/ is for something the build doesn't ship/
