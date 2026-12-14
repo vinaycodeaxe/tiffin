@@ -71,7 +71,10 @@
 		});
 	});
 
+	let noCodecs = $state(false);
+
 	onMount(() => {
+		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
 		params = resolveParams(tool.params, {});
 		if (ui.handoff.length) {
 			addTFiles(shelf.get(ui.handoff));
@@ -90,7 +93,8 @@
 			scrub: () => import('./ScrubAssist.svelte'),
 			'pdf-crop': () => import('./PdfCropAssist.svelte'),
 			'pdf-scan': () => import('./PdfScanAssist.svelte'),
-			watermark: () => import('./WatermarkAssist.svelte')
+			watermark: () => import('./WatermarkAssist.svelte'),
+			'media-range': () => import('./MediaRangeAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
 		if (load) Assist = (await load()).default;
@@ -144,6 +148,12 @@
 
 <div class="workspace">
 	<div class="col main">
+		{#if noCodecs}
+			<p class="codecs" role="note">
+				<Icon name="triangle-exclamation-point" size={16} /> This browser can’t process video on the device.
+				Use a recent Chrome, Edge or Safari (17 or later).
+			</p>
+		{/if}
 		{#if !files.length && tool.textInput}
 			<PasteText
 				bind:value={pasted}
@@ -415,5 +425,14 @@
 	}
 	.shelf-pick button:hover {
 		border-color: var(--accent);
+	}
+	.codecs {
+		display: flex;
+		gap: var(--s-2);
+		align-items: center;
+		padding: var(--s-3);
+		border-radius: var(--r-tile);
+		background: var(--danger-soft);
+		color: var(--text);
 	}
 </style>

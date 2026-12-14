@@ -1,0 +1,33 @@
+import { renameFile, ToolError, extOf, type RunFn } from '@tiffin/core';
+import type { QualityLevel } from 'mediabunny';
+import { CONTAINERS, isContainer, transcode } from '../lib/media';
+import { makeFile, str, u8Part } from '../lib/util';
+
+const MP3_KBPS: Record<string, number> = { high: 192, medium: 128, low: 96 };
+
+/** Convert video & audio, and extract audio (the same engine with the video left out). */
+export const run: RunFn = async (files, params, ctx) => {
+	const f = files[0]!;
+	const to = str(params.to, 'mp4');
+	if (!isContainer(to)) throw new ToolError(`Unknown output format “${to}”.`);
+	const q = str(params.quality, 'high');
+	const quality: QualityLevel = q === 'low' || q === 'medium' ? q : 'high';
+	const out = await transcode(
+		f,
+		{
+			container: to,
+			video: { quality },
+			audio: to === 'mp3' ? { bitrate: (MP3_KBPS[quality] ?? 192) * 1000 } : { quality },
+			stripTags: params.strip === true
+		},
+		ctx
+	);
+	const info = CONTAINERS[to];
+	ctx.log(
+		out.copied
+			? `${f.name}: repackaged without re-encoding.`
+			: `${f.name}: ${[out.videoCodec, out.audioCodec].filter(Boolean).join(' + ').toUpperCase()}`
+	);
+	const same = extOf(f.name).toLowerCase() === info.ext;
+	return [makeFile(renameFile(f.name, { ext: info.ext, ...(same ? { suffix: 'converted' } : {}) }), info.mime, u8Part(out.bytes))];
+};

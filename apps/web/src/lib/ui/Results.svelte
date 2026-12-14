@@ -7,6 +7,7 @@
 		download,
 		downloadAll,
 		isPreviewableImage,
+		releaseMedia,
 		saveToFolder,
 		share
 	} from '#lib/files.js';
@@ -54,6 +55,21 @@
 			? results[0]!
 			: null
 	);
+	const mediaPreview = $derived(
+		results.length === 1 && /^(video|audio)\//.test(results[0]!.type) ? results[0]! : null
+	);
+	let mediaUrl = $state<string | null>(null);
+	let mediaEl: HTMLMediaElement | undefined = $state();
+	$effect(() => {
+		const f = mediaPreview;
+		if (!f) return;
+		const u = URL.createObjectURL(f.blob);
+		mediaUrl = u;
+		return () => {
+			releaseMedia(mediaEl, u);
+			mediaUrl = null;
+		};
+	});
 	let text = $state('');
 	$effect(() => {
 		const f = textPreview;
@@ -99,6 +115,24 @@
 
 	{#if compare}
 		<CompareSlider before={compare.before} after={compare.after} />
+	{/if}
+
+	{#if mediaPreview && mediaUrl}
+		{#if mediaPreview.type.startsWith('video/')}
+			<video
+				bind:this={mediaEl}
+				class="media-preview"
+				src={mediaUrl}
+				controls
+				playsinline
+				preload="metadata"
+			>
+				<track kind="captions" />
+			</video>
+		{:else}
+			<audio bind:this={mediaEl} class="media-preview" src={mediaUrl} controls preload="metadata"
+			></audio>
+		{/if}
 	{/if}
 
 	{#if textPreview}
@@ -295,5 +329,13 @@
 	}
 	.next-chip:active {
 		transform: scale(0.97);
+	}
+	.media-preview {
+		width: 100%;
+		max-height: 50vh;
+		border-radius: var(--r-tile);
+	}
+	video.media-preview {
+		background: #000;
 	}
 </style>

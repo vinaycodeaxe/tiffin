@@ -102,3 +102,19 @@ export async function saveToFolder(files: TFile[]): Promise<void> {
 export function isPreviewableImage(type: string): boolean {
 	return /^image\/(png|jpeg|webp|gif|avif|svg\+xml|bmp)$/.test(type);
 }
+
+/**
+ * Stop a media element from loading, then revoke its object URL. Revoking while a video is still
+ * reading the blob makes WebKit log a failed load.
+ */
+export function releaseMedia(
+	el: HTMLMediaElement | null | undefined,
+	url: string | null | undefined
+): void {
+	if (el) {
+		el.pause();
+		el.removeAttribute('src');
+		el.load();
+	}
+	if (url) URL.revokeObjectURL(url);
+}

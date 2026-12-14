@@ -54,6 +54,8 @@ export function GET(): Response {
 				accept: {
 					'application/pdf': ['.pdf'],
 					'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.heic', '.heif', '.gif', '.svg'],
+					'video/*': ['.mp4', '.mov', '.m4v', '.webm', '.mkv', '.3gp'],
+					'audio/*': ['.mp3', '.m4a', '.wav', '.ogg', '.opus', '.flac', '.aac'],
 					'text/csv': ['.csv'],
 					'text/plain': ['.txt'],
 					'text/markdown': ['.md'],

@@ -1,0 +1,457 @@
+<script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import type { TFile } from '@tiffin/core';
+	import { formatTime, transcode } from '@tiffin/tools/lib/media';
+	import { download, releaseMedia } from '#lib/files.js';
+	import { registry, toolHref } from '#lib/registry.js';
+	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
+	import { ui } from '#lib/stores/ui.svelte.js';
+	import Segmented from '#lib/ui/Segmented.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+
+	type Source = 'screen' | 'camera' | 'mic';
+	type Phase = 'idle' | 'starting' | 'recording' | 'paused' | 'saving' | 'done';
+
+	let canScreen = $state(false);
+	let canRecord = $state(true);
+	let source = $state<Source>('camera');
+	let withMic = $state(true);
+	let phase = $state<Phase>('idle');
+	let error = $state<string | null>(null);
+	let elapsed = $state(0);
+	let result = $state.raw<{ file: TFile; url: string; video: boolean } | null>(null);
+	let live: HTMLVideoElement | undefined = $state();
+	let player: HTMLMediaElement | undefined = $state();
+
+	let stream: MediaStream | null = null;
+	let inputs: MediaStream[] = [];
+	let audioCtx: AudioContext | null = null;
+	let recorder: MediaRecorder | null = null;
+	let chunks: Blob[] = [];
+	let ticker: ReturnType<typeof setInterval> | null = null;
+	let startedAt = 0;
+	let pausedFor = 0;
+	let pausedAt = 0;
+
+	onMount(() => {
+		canRecord = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+		canScreen = !!navigator.mediaDevices?.getDisplayMedia;
+		if (canScreen) source = 'screen';
+	});
+
+	onDestroy(() => {
+		cleanup();
+		releaseMedia(player, result?.url);
+	});
+
+	function pickType(video: boolean): string {
+		const prefs = video
+			? [
+					'video/mp4;codecs=avc1,mp4a.40.2',
+					'video/mp4',
+					'video/webm;codecs=vp9,opus',
+					'video/webm;codecs=vp8,opus',
+					'video/webm'
+				]
+			: ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'];
+		return prefs.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+	}
+
+	/** Screen audio and the microphone arrive as separate tracks; recorders keep only one, so mix them. */
+	function mixed(video: MediaStreamTrack[], audio: MediaStreamTrack[]): MediaStream {
+		if (audio.length < 2) return new MediaStream([...video, ...audio]);
+		audioCtx = new AudioContext();
+		const dest = audioCtx.createMediaStreamDestination();
+		for (const t of audio) audioCtx.createMediaStreamSource(new MediaStream([t])).connect(dest);
+		return new MediaStream([...video, ...dest.stream.getAudioTracks()]);
+	}
+
+	function explain(e: unknown, what: string): string {
+		const name = (e as DOMException)?.name;
+		if (name === 'NotAllowedError' || name === 'SecurityError')
+			return `Access to the ${what} was blocked. Allow it in your browser’s site settings, then try again.`;
+		if (name === 'NotFoundError' || name === 'OverconstrainedError')
+			return `No ${what} was found on this device.`;
+		if (name === 'NotReadableError')
+			return `The ${what} is in use by another app. Close it and try again.`;
+		return `Couldn’t start recording: ${(e as Error)?.message ?? String(e)}`;
+	}
+
+	async function start() {
+		error = null;
+		phase = 'starting';
+		const what = source === 'screen' ? 'screen' : source === 'camera' ? 'camera' : 'microphone';
+		try {
+			if (source === 'screen') {
+				const display = await navigator.mediaDevices.getDisplayMedia({
+					video: { frameRate: 30 },
+					audio: true
+				});
+				inputs.push(display);
+				let mic: MediaStreamTrack[] = [];
+				if (withMic) {
+					try {
+						const m = await navigator.mediaDevices.getUserMedia({
+							audio: { echoCancellation: true, noiseSuppression: true }
+						});
+						inputs.push(m);
+						mic = m.getAudioTracks();
+					} catch {
+						// Record the screen without the microphone rather than not at all.
+					}
+				}
+				stream = mixed(display.getVideoTracks(), [...display.getAudioTracks(), ...mic]);
+				// The browser's own "Stop sharing" button ends the recording too.
+				display.getVideoTracks()[0]?.addEventListener('ended', stop);
+			} else if (source === 'camera') {
+				stream = await navigator.mediaDevices.getUserMedia({
+					video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+					audio: withMic
+				});
+				inputs.push(stream);
+			} else {
+				stream = await navigator.mediaDevices.getUserMedia({
+					audio: { echoCancellation: true, noiseSuppression: true }
+				});
+				inputs.push(stream);
+			}
+		} catch (e) {
+			cleanup();
+			phase = 'idle';
+			error =
+				source === 'screen' && !(e as DOMException)?.name
+					? 'This browser can’t record the screen.'
+					: explain(e, what);
+			return;
+		}
+		const video = stream.getVideoTracks().length > 0;
+		const type = pickType(video);
+		try {
+			recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+		} catch (e) {
+			cleanup();
+			phase = 'idle';
+			error = explain(e, what);
+			return;
+		}
+		chunks = [];
+		recorder.ondataavailable = (e) => {
+			if (e.data.size) chunks.push(e.data);
+		};
+		recorder.onstop = () => void finish(video);
+		recorder.start(1000);
+		startedAt = performance.now();
+		pausedFor = 0;
+		elapsed = 0;
+		ticker = setInterval(() => {
+			if (phase === 'recording') elapsed = (performance.now() - startedAt - pausedFor) / 1000;
+		}, 250);
+		phase = 'recording';
+		if (live && video) {
+			live.srcObject = stream;
+			void live.play().catch(() => {});
+		}
+	}
+
+	function pause() {
+		if (!recorder) return;
+		if (phase === 'recording') {
+			recorder.pause();
+			pausedAt = performance.now();
+			phase = 'paused';
+		} else if (phase === 'paused') {
+			recorder.resume();
+			pausedFor += performance.now() - pausedAt;
+			phase = 'recording';
+		}
+	}
+
+	function stop() {
+		if (recorder && recorder.state !== 'inactive') {
+			phase = 'saving';
+			recorder.stop();
+		}
+	}
+
+	function cleanup() {
+		if (ticker) clearInterval(ticker);
+		ticker = null;
+		for (const s of inputs) for (const t of s.getTracks()) t.stop();
+		inputs = [];
+		stream?.getTracks().forEach((t) => t.stop());
+		stream = null;
+		void audioCtx?.close();
+		audioCtx = null;
+		if (live) live.srcObject = null;
+	}
+
+	async function finish(video: boolean) {
+		const type = (
+			recorder?.mimeType ||
+			chunks[0]?.type ||
+			(video ? 'video/webm' : 'audio/webm')
+		).split(';')[0]!;
+		recorder = null;
+		cleanup();
+		const ext = type === 'video/mp4' ? 'mp4' : type === 'audio/mp4' ? 'm4a' : 'webm';
+		const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
+		const name = `recording-${stamp}.${ext}`;
+		let file = await toTFile(new Blob(chunks, { type }), name);
+		chunks = [];
+		if (ext === 'webm') {
+			// Browsers write WebM without a duration or seek index; repackaging (no re-encoding) adds both.
+			try {
+				const out = await transcode(file, { container: 'webm' }, {
+					progress: () => {},
+					log: () => {},
+					signal: new AbortController().signal
+				} as never);
+				file = { name, type: file.type, blob: new Blob([out.bytes], { type: file.type }) };
+			} catch {
+				// Keep the recording as it came.
+			}
+		}
+		releaseMedia(player, result?.url);
+		result = { file, url: URL.createObjectURL(file.blob), video };
+		phase = 'done';
+	}
+
+	function again() {
+		releaseMedia(player, result?.url);
+		result = null;
+		phase = 'idle';
+		elapsed = 0;
+	}
+
+	const NEXT = [
+		'media.trim',
+		'media.compress',
+		'media.convert',
+		'media.extract-audio',
+		'media.transcribe',
+		'media.to-gif'
+	];
+	const next = $derived(
+		result
+			? NEXT.map((id) => registry.get(id))
+					.filter((t) => !!t)
+					.filter(
+						(t) =>
+							result!.video ||
+							!['media.compress', 'media.extract-audio', 'media.to-gif'].includes(t.id)
+					)
+			: []
+	);
+
+	function continueWith(id: string) {
+		const tool = registry.get(id);
+		if (!result || !tool) return;
+		const added = shelf.add([result.file], 'media.record');
+		ui.handoff = added.map((a) => a.id);
+		void goto(toolHref(tool));
+	}
+</script>
+
+<div class="recorder">
+	{#if !canRecord}
+		<p class="err" role="alert">
+			<Icon name="triangle-exclamation-point" size={16} /> This browser can’t record. Try a recent Chrome,
+			Edge, Firefox or Safari.
+		</p>
+	{:else if phase === 'done' && result}
+		<section class="card" aria-label="Your recording">
+			{#if result.video}
+				<video bind:this={player} src={result.url} controls playsinline>
+					<track kind="captions" />
+				</video>
+			{:else}
+				<audio bind:this={player} src={result.url} controls></audio>
+			{/if}
+			<p class="muted">
+				{result.file.name} · {(result.file.blob.size / 1024 / 1024).toFixed(1)} MB · {formatTime(
+					elapsed
+				)} — saved nowhere until you download it.
+			</p>
+			<div class="row">
+				<Button icon="download" onclick={() => result && download(result.file)}>Download</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={again}>Record again</Button>
+			</div>
+			{#if next.length}
+				<p class="eyebrow">Next step — no re-upload</p>
+				<div class="row">
+					{#each next as t (t.id)}
+						<button type="button" class="chip" onclick={() => continueWith(t.id)}>
+							<Icon name={t.icon} size={16} />
+							{t.title}
+						</button>
+					{/each}
+				</div>
+			{/if}
+		</section>
+	{:else}
+		<section class="card" aria-label="Recorder">
+			<Segmented
+				label="Record"
+				bind:value={source}
+				options={[
+					...(canScreen ? [{ value: 'screen', label: 'Screen', icon: 'monitor' }] : []),
+					{ value: 'camera', label: 'Camera', icon: 'camera' },
+					{ value: 'mic', label: 'Microphone', icon: 'mic' }
+				]}
+			/>
+			{#if source !== 'mic'}
+				<label class="check">
+					<input type="checkbox" bind:checked={withMic} disabled={phase !== 'idle'} />
+					Include my microphone
+				</label>
+			{/if}
+			<video
+				class="live"
+				class:hidden={phase === 'idle' || source === 'mic'}
+				bind:this={live}
+				muted
+				playsinline
+			>
+				<track kind="captions" />
+			</video>
+			<div class="row">
+				{#if phase === 'idle' || phase === 'starting'}
+					<Button icon="circle-dot" onclick={start} disabled={phase === 'starting'}>
+						{phase === 'starting' ? 'Waiting for permission…' : 'Record'}
+					</Button>
+				{:else}
+					<Button icon="square" onclick={stop} disabled={phase === 'saving'}>
+						{phase === 'saving' ? 'Saving…' : 'Stop'}
+					</Button>
+					<Button
+						variant="secondary"
+						icon={phase === 'paused' ? 'play' : 'pause'}
+						onclick={pause}
+						disabled={phase === 'saving'}
+					>
+						{phase === 'paused' ? 'Resume' : 'Pause'}
+					</Button>
+					<span class="mono time" role="timer" aria-label="Recording time">
+						<span class="dot" class:paused={phase === 'paused'} aria-hidden="true"></span>
+						{formatTime(Math.floor(elapsed))}
+					</span>
+				{/if}
+			</div>
+			<p class="sr-only" aria-live="polite">
+				{phase === 'recording' ? 'Recording' : phase === 'paused' ? 'Paused' : ''}
+			</p>
+			{#if error}<p class="err" role="alert">
+					<Icon name="triangle-exclamation-point" size={16} />
+					{error}
+				</p>{/if}
+			{#if !canScreen}<p class="muted small">
+					Screen recording needs a desktop browser; you can record the camera and microphone here.
+				</p>{/if}
+		</section>
+	{/if}
+</div>
+
+<style>
+	.recorder {
+		display: grid;
+		gap: var(--s-4);
+		max-width: 820px;
+	}
+	.card {
+		display: grid;
+		gap: var(--s-3);
+		padding: var(--s-4);
+	}
+	video,
+	audio {
+		width: 100%;
+		max-height: 60vh;
+		border-radius: var(--r-tile);
+	}
+	video {
+		background: #000;
+	}
+	.live.hidden {
+		display: none;
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-2);
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+	}
+	.time {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s-2);
+		margin-left: auto;
+		font-size: var(--fs-20);
+	}
+	.dot {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--danger);
+		animation: blink 1s infinite;
+	}
+	.dot.paused {
+		animation: none;
+		opacity: 0.4;
+	}
+	@keyframes blink {
+		50% {
+			opacity: 0.3;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.dot {
+			animation: none;
+		}
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--s-1);
+		padding: 6px 12px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: var(--tile);
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.chip:hover {
+		border-color: var(--accent);
+	}
+	.err {
+		color: var(--danger);
+		display: flex;
+		gap: var(--s-2);
+		align-items: center;
+	}
+	.small {
+		font-size: var(--fs-12);
+	}
+	.eyebrow {
+		font-size: var(--fs-12);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--muted);
+		margin: 0;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+</style>

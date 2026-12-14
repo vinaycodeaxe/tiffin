@@ -180,5 +180,14 @@ export const recipes: StarterRecipe[] = [
 			{ tool: 'security.scrub', v: 1, params: { keepColor: true } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'clean-files.zip' } }
 		]
+	},
+	{
+		id: 'share-safe-video',
+		schema: 'recipe/1',
+		name: 'Share-safe video',
+		emoji: '📲',
+		description: 'Fit a video under WhatsApp’s 16 MB as an MP4 that plays everywhere, with location and device details removed.',
+		audience: 'Families, schools, community groups',
+		steps: [{ tool: 'media.compress', v: 1, params: { target: 'whatsapp', resolution: 'auto', strip: true } }]
 	}
 ];

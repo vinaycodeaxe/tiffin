@@ -86,6 +86,8 @@ for (const path of [
 	'tools/pdf-to-word',
 	'tools/passport-photo-maker',
 	'tools/watermark-images',
+	'tools/compress-video',
+	'tools/screen-camera-recorder',
 	'recipes',
 	'recipes/new',
 	'privacy',

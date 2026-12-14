@@ -26,6 +26,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @jsquash/png | 3.1.1 | Apache-2.0 | <https://github.com/jamsinclair/jSquash#readme> |
 | @jsquash/webp | 1.5.0 | Apache-2.0 | <https://github.com/jamsinclair/jSquash#readme> |
 | @lucide/svelte | 1.91.0 | ISC | <https://lucide.dev> |
+| @mediabunny/mp3-encoder | 1.66.7 | MPL-2.0 | <https://mediabunny.dev/guide/extensions/mp3-encoder> |
 | @napi-rs/canvas | 1.2.1 | MIT | <https://github.com/Brooooooklyn/canvas#readme> |
 | @napi-rs/canvas-darwin-arm64 | 1.2.1 | MIT | <https://github.com/Brooooooklyn/canvas#readme> |
 | @noble/ciphers | 2.5.0 | MIT | <https://paulmillr.com/noble/> |
@@ -44,6 +45,8 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | @scure/base | 2.5.1 | MIT | <https://paulmillr.com/noble/#scure> |
 | @sqlite.org/sqlite-wasm | 3.55.0-build1 | Apache-2.0 | <https://github.com/sqlite/sqlite-wasm#readme> |
 | @sveltejs/acorn-typescript | 1.0.13 | MIT | <https://github.com/sveltejs/acorn-typescript#readme> |
+| @types/dom-mediacapture-transform | 0.1.12 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/dom-mediacapture-transform> |
+| @types/dom-webcodecs | 0.1.13 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/dom-webcodecs> |
 | @types/emscripten | 1.41.6 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/emscripten> |
 | @types/estree | 1.0.11 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/estree> |
 | @types/node | 26.6.12 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node> |
@@ -86,6 +89,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | find-up | 4.1.0 | MIT | <https://github.com/sindresorhus/find-up#readme> |
 | flatbuffers | 25.9.23 | Apache-2.0 | <https://google.github.io/flatbuffers/> |
 | get-caller-file | 2.0.5 | ISC | <https://github.com/stefanpenner/get-caller-file#readme> |
+| gifenc | 1.0.3 | MIT | <https://github.com/mattdesl/gifenc> |
 | global-agent | 4.1.8 | BSD-3-Clause | <https://github.com/gajus/global-agent#readme> |
 | globalthis | 1.0.4 | MIT | <https://github.com/ljharb/System.global#readme> |
 | gopd | 1.2.0 | MIT | <https://github.com/ljharb/gopd#readme> |
@@ -103,6 +107,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | long | 5.3.2 | Apache-2.0 | <https://github.com/dcodeIO/long.js#readme> |
 | magic-string | 0.30.21 | MIT | <https://github.com/Rich-Harris/magic-string#readme> |
 | matcher | 4.0.0 | MIT | <https://github.com/sindresorhus/matcher#readme> |
+| mediabunny | 1.66.7 | MPL-2.0 | <https://mediabunny.dev/> |
 | nanoid | 6.0.2 | MIT | <https://github.com/ai/nanoid#readme> |
 | node-fetch | 2.7.0 | MIT | <https://github.com/bitinn/node-fetch> |
 | node-html-better-parser | 1.5.9 | MIT | <https://github.com/Sharcoux/node-html-parser> |
@@ -157,3 +162,4 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 Code shipped inside the packages above under its own licence:
 
 - **eSpeak NG** in `phonemizer`: GPL-3.0-or-later, <https://github.com/espeak-ng/espeak-ng> (compiled to WebAssembly with its English data; source at the homepage).
+- **LAME** in `@mediabunny/mp3-encoder`: LGPL-2.0-or-later, <https://lame.sourceforge.io> (compiled to WebAssembly for MP3 encoding; licence in the package’s licenses/lame folder).

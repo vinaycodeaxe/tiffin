@@ -24,6 +24,7 @@ const ALLOWED = new Set([
 	'GPL-3.0-only',
 	'GPL-3.0-or-later',
 	'ISC',
+	'LGPL-2.0-or-later',
 	'LGPL-3.0',
 	'LGPL-3.0-only',
 	'LGPL-3.0-or-later',
@@ -47,6 +48,13 @@ const BUNDLED = [
 		license: 'GPL-3.0-or-later',
 		homepage: 'https://github.com/espeak-ng/espeak-ng',
 		note: 'compiled to WebAssembly with its English data; source at the homepage'
+	},
+	{
+		in: '@mediabunny/mp3-encoder',
+		name: 'LAME',
+		license: 'LGPL-2.0-or-later',
+		homepage: 'https://lame.sourceforge.io',
+		note: 'compiled to WebAssembly for MP3 encoding; licence in the package’s licenses/lame folder'
 	}
 ];
 
