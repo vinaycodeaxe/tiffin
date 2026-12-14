@@ -126,6 +126,11 @@ import ScrollText from '@lucide/svelte/icons/scroll-text';
 import ImageUpscale from '@lucide/svelte/icons/image-upscale';
 import Speech from '@lucide/svelte/icons/speech';
 import Volume2 from '@lucide/svelte/icons/volume-2';
+import Scaling from '@lucide/svelte/icons/scaling';
+import Grid2x2 from '@lucide/svelte/icons/grid-2x2';
+import Palette from '@lucide/svelte/icons/palette';
+import AppWindow from '@lucide/svelte/icons/app-window';
+import Contrast from '@lucide/svelte/icons/contrast';
 
 type IconComponent = Component<{
 	size?: number | string;
@@ -260,5 +265,10 @@ export const icons: Record<string, IconComponent> = {
 	'scroll-text': ScrollText,
 	'image-upscale': ImageUpscale,
 	speech: Speech,
-	'volume-2': Volume2
+	'volume-2': Volume2,
+	scaling: Scaling,
+	'grid-2x2': Grid2x2,
+	palette: Palette,
+	'app-window': AppWindow,
+	contrast: Contrast
 };

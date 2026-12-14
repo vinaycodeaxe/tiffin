@@ -7,9 +7,11 @@
 		label?: string;
 		size?: 'sm' | 'md' | 'lg';
 		variant?: 'primary' | 'secondary' | 'ghost';
+		/** Accessible name when the visible label is ambiguous (e.g. "HEX" in a list). */
+		ariaLabel?: string;
 	}
 
-	let { text, label = 'Copy', size = 'sm', variant = 'secondary' }: Props = $props();
+	let { text, label = 'Copy', size = 'sm', variant = 'secondary', ariaLabel }: Props = $props();
 	let done = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -37,6 +39,7 @@
 	icon={done ? 'check' : 'copy'}
 	onclick={copy}
 	disabled={typeof text === 'string' && !text}
+	aria-label={ariaLabel}
 >
 	{done ? 'Copied' : label}
 </Button>

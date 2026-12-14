@@ -1,0 +1,302 @@
+import { createCipheriv, createHmac, pbkdf2Sync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { crc32, deflateSync, inflateRawSync, inflateSync } from 'node:zlib';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page } from '@playwright/test';
+
+// Readers and writers for checking what the tools produce, written from the format specs and sharing
+// no code with the app, so a test can't pass just because the app agrees with itself.
+
+/** An archive fixture shared with the unit tests (see packages/tools/test/fixtures/archives/README.md). */
+export const fixture = (name: string): Buffer =>
+	readFileSync(`../../packages/tools/test/fixtures/archives/${name}`);
+
+/** Fail on any WCAG 2.2 AA violation axe can detect on the page as it is now. */
+export async function expectAccessible(page: Page): Promise<void> {
+	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+	const results = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+		.analyze();
+	expect(
+		results.violations.map(
+			(v) => `${v.id}: ${v.nodes.length} × ${v.help} — ${v.nodes[0]?.target.join(' ')}`
+		)
+	).toEqual([]);
+}
+
+// ── Images ─────────────────────────────────────────────────────────
+
+/** An RGBA PNG whose pixels come from `pixel(x, y)`. */
+export function pixelPng(
+	width: number,
+	height: number,
+	pixel: (x: number, y: number) => [number, number, number, number]
+): Buffer {
+	const stride = width * 4 + 1;
+	const raw = Buffer.alloc(stride * height);
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++) raw.set(pixel(x, y), y * stride + 1 + x * 4);
+	const chunk = (type: string, data: Buffer) => {
+		const len = Buffer.alloc(4);
+		len.writeUInt32BE(data.length);
+		const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+		const crc = Buffer.alloc(4);
+		crc.writeUInt32BE(crc32(body));
+		return Buffer.concat([len, body, crc]);
+	};
+	const ihdr = Buffer.alloc(13);
+	ihdr.writeUInt32BE(width, 0);
+	ihdr.writeUInt32BE(height, 4);
+	ihdr[8] = 8;
+	ihdr[9] = 6;
+	return Buffer.concat([
+		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+		chunk('IHDR', ihdr),
+		chunk('IDAT', deflateSync(raw)),
+		chunk('IEND', Buffer.alloc(0))
+	]);
+}
+
+/** Width and height from a PNG's IHDR. */
+export function pngSize(png: Buffer): { width: number; height: number } {
+	expect(png.subarray(1, 4).toString('latin1')).toBe('PNG');
+	return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+/** Decode an image in the page and read RGBA pixels at the given points. */
+export async function imagePixels(
+	page: Page,
+	image: Buffer,
+	points: [number, number][]
+): Promise<{ width: number; height: number; pixels: number[][] }> {
+	return page.evaluate(
+		async ({ b64, points }) => {
+			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+			const bmp = await createImageBitmap(new Blob([bytes]), {
+				premultiplyAlpha: 'none',
+				colorSpaceConversion: 'none'
+			});
+			const canvas = new OffscreenCanvas(bmp.width, bmp.height);
+			const g = canvas.getContext('2d')!;
+			g.drawImage(bmp, 0, 0);
+			return {
+				width: bmp.width,
+				height: bmp.height,
+				pixels: points.map(([x, y]) => Array.from(g.getImageData(x, y, 1, 1).data))
+			};
+		},
+		{ b64: image.toString('base64'), points }
+	);
+}
+
+/** Images inside a .ico file (ICONDIR + entries). */
+export function icoImages(ico: Buffer): { width: number; height: number; data: Buffer }[] {
+	expect(ico.readUInt16LE(0), 'ICO reserved field').toBe(0);
+	expect(ico.readUInt16LE(2), 'ICO type (1 = icon)').toBe(1);
+	return Array.from({ length: ico.readUInt16LE(4) }, (_, i) => {
+		const e = 6 + i * 16;
+		const size = ico.readUInt32LE(e + 8);
+		const offset = ico.readUInt32LE(e + 12);
+		return {
+			width: ico[e] || 256,
+			height: ico[e + 1] || 256,
+			data: ico.subarray(offset, offset + size)
+		};
+	});
+}
+
+// ── Archives ───────────────────────────────────────────────────────
+
+export interface ZipEntry {
+	name: string;
+	encrypted: boolean;
+	/** WinZip AES strength: 1 = AES-128, 2 = AES-192, 3 = AES-256. */
+	aes?: number;
+	data: Buffer;
+}
+
+/**
+ * Read a ZIP the way an unzip tool does: stored or deflated entries, WinZip AES and ZipCrypto
+ * encryption with `password`, verifying password checks, AES authentication codes and CRCs.
+ */
+export function readZip(zip: Buffer, password?: string): ZipEntry[] {
+	let eocd = zip.length - 22;
+	while (eocd >= 0 && zip.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+	if (eocd < 0) throw new Error('not a ZIP file');
+	const count = zip.readUInt16LE(eocd + 10);
+	let p = zip.readUInt32LE(eocd + 16);
+	const entries: ZipEntry[] = [];
+	for (let i = 0; i < count; i++) {
+		if (zip.readUInt32LE(p) !== 0x02014b50) throw new Error('bad central directory');
+		const flags = zip.readUInt16LE(p + 8);
+		let method = zip.readUInt16LE(p + 10);
+		const time = zip.readUInt16LE(p + 12);
+		const crc = zip.readUInt32LE(p + 16);
+		const size = zip.readUInt32LE(p + 20);
+		const n = zip.readUInt16LE(p + 28);
+		const e = zip.readUInt16LE(p + 30);
+		const c = zip.readUInt16LE(p + 32);
+		const local = zip.readUInt32LE(p + 42);
+		const name = zip.subarray(p + 46, p + 46 + n).toString('utf8');
+		const extra = zip.subarray(p + 46 + n, p + 46 + n + e);
+		p += 46 + n + e + c;
+		if (zip.readUInt32LE(local) !== 0x04034b50) throw new Error(`${name}: bad local header`);
+		const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+		let data = zip.subarray(start, start + size);
+		const encrypted = (flags & 1) === 1;
+		let aes: number | undefined;
+		if (encrypted) {
+			if (password === undefined) throw new Error(`${name} is encrypted`);
+			if (method === 99) {
+				const field = extraField(extra, 0x9901);
+				if (!field || field.subarray(2, 4).toString('latin1') !== 'AE')
+					throw new Error(`${name}: missing AES extra field`);
+				aes = field[4]!;
+				method = field.readUInt16LE(5);
+				data = aesDecrypt(data, password, aes);
+			} else {
+				// The last header byte checks the password: the CRC's high byte, or the time's with a data descriptor.
+				const check = flags & 8 ? time >>> 8 : crc >>> 24;
+				data = zipCryptoDecrypt(data, password, check);
+			}
+		}
+		const body =
+			method === 0 ? Buffer.from(data) : method === 8 ? inflateRawSync(data) : unsupported(method);
+		if (crc !== 0 && crc32(body) !== crc) throw new Error(`${name}: CRC mismatch`);
+		if (name.endsWith('/')) continue;
+		entries.push({ name, encrypted, aes, data: body });
+	}
+	return entries;
+}
+
+function unsupported(method: number): never {
+	throw new Error(`compression method ${method} isn't supported by this reader`);
+}
+
+function extraField(extra: Buffer, id: number): Buffer | null {
+	for (let i = 0; i + 4 <= extra.length;) {
+		const size = extra.readUInt16LE(i + 2);
+		if (extra.readUInt16LE(i) === id) return extra.subarray(i + 4, i + 4 + size);
+		i += 4 + size;
+	}
+	return null;
+}
+
+/** WinZip AE-1/AE-2: PBKDF2-HMAC-SHA1 keys, AES in CTR mode (little-endian counter from 1), HMAC-SHA1. */
+function aesDecrypt(data: Buffer, password: string, strength: number): Buffer {
+	const keyLen = [0, 16, 24, 32][strength];
+	if (!keyLen) throw new Error(`unknown AES strength ${strength}`);
+	const saltLen = keyLen / 2;
+	const salt = data.subarray(0, saltLen);
+	const verifier = data.subarray(saltLen, saltLen + 2);
+	const body = data.subarray(saltLen + 2, data.length - 10);
+	const mac = data.subarray(data.length - 10);
+	const keys = pbkdf2Sync(password, salt, 1000, keyLen * 2 + 2, 'sha1');
+	if (!keys.subarray(keyLen * 2).equals(verifier)) throw new Error('wrong password');
+	const check = createHmac('sha1', keys.subarray(keyLen, keyLen * 2))
+		.update(body)
+		.digest();
+	if (!check.subarray(0, 10).equals(mac)) throw new Error('AES authentication code mismatch');
+	const cipher = createCipheriv(`aes-${keyLen * 8}-ecb`, keys.subarray(0, keyLen), null);
+	cipher.setAutoPadding(false);
+	const counter = Buffer.alloc(16);
+	const out = Buffer.alloc(body.length);
+	for (let i = 0; i < body.length; i += 16) {
+		for (let j = 0; j < 16; j++) {
+			counter[j] = (counter[j]! + 1) & 0xff;
+			if (counter[j] !== 0) break;
+		}
+		const stream = cipher.update(counter);
+		for (let k = 0; k < 16 && i + k < body.length; k++) out[i + k] = body[i + k]! ^ stream[k]!;
+	}
+	return out;
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+	let c = n;
+	for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+	return c >>> 0;
+});
+const crcStep = (crc: number, byte: number) =>
+	(CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8)) >>> 0;
+
+/** Traditional PKWARE encryption (ZipCrypto). */
+function zipCryptoDecrypt(data: Buffer, password: string, check: number): Buffer {
+	const keys = [0x12345678, 0x23456789, 0x34567890];
+	const update = (byte: number) => {
+		keys[0] = crcStep(keys[0]!, byte);
+		keys[1] = (Math.imul((keys[1]! + (keys[0] & 0xff)) >>> 0, 134775813) + 1) >>> 0;
+		keys[2] = crcStep(keys[2]!, keys[1] >>> 24);
+	};
+	for (const b of Buffer.from(password, 'utf8')) update(b);
+	const plain = Buffer.alloc(data.length);
+	for (let i = 0; i < data.length; i++) {
+		const t = (keys[2]! | 2) & 0xffff;
+		plain[i] = data[i]! ^ (((t * (t ^ 1)) >>> 8) & 0xff);
+		update(plain[i]!);
+	}
+	if (plain[11] !== (check & 0xff)) throw new Error('wrong password');
+	return plain.subarray(12);
+}
+
+/** A ustar archive of text or binary files. */
+export function makeTar(files: [name: string, data: string | Buffer][]): Buffer {
+	const blocks: Buffer[] = [];
+	for (const [name, content] of files) {
+		const data = Buffer.from(content);
+		const h = Buffer.alloc(512);
+		h.write(name, 0, 100, 'utf8');
+		h.write('0000644\0', 100, 'latin1');
+		h.write('0000000\0', 108, 'latin1');
+		h.write('0000000\0', 116, 'latin1');
+		h.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 'latin1');
+		h.write('14707167000\0', 136, 'latin1');
+		h.fill(0x20, 148, 156);
+		h.write('0', 156, 'latin1');
+		h.write('ustar\u000000', 257, 'latin1');
+		const sum = h.reduce((a, b) => a + b, 0);
+		h.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'latin1');
+		blocks.push(h, data, Buffer.alloc((512 - (data.length % 512)) % 512));
+	}
+	blocks.push(Buffer.alloc(1024));
+	return Buffer.concat(blocks);
+}
+
+// ── PDF ────────────────────────────────────────────────────────────
+
+// WinAnsi bytes that differ from Latin-1.
+const WIN_ANSI: Record<number, string> = {
+	0x80: '€',
+	0x85: '…',
+	0x91: '‘',
+	0x92: '’',
+	0x93: '“',
+	0x94: '”',
+	0x95: '•',
+	0x96: '–',
+	0x97: '—'
+};
+
+/** Text shown by Tj operators in a PDF's Flate-compressed content streams (enough for pdf-lib output). */
+export function pdfText(pdf: Buffer): string {
+	const source = pdf.toString('latin1');
+	const lines: string[] = [];
+	for (const m of source.matchAll(/stream\r?\n/g)) {
+		const start = m.index + m[0].length;
+		const end = source.indexOf('endstream', start);
+		let content: string;
+		try {
+			content = inflateSync(pdf.subarray(start, end)).toString('latin1');
+		} catch {
+			continue;
+		}
+		for (const t of content.matchAll(/<([0-9A-Fa-f]*)>\s*Tj|\(((?:\\.|[^\\)])*)\)\s*Tj/g)) {
+			const bytes =
+				t[1] !== undefined
+					? Buffer.from(t[1], 'hex')
+					: Buffer.from(t[2]!.replace(/\\(.)/g, '$1'), 'latin1');
+			lines.push(Array.from(bytes, (b) => WIN_ANSI[b] ?? String.fromCharCode(b)).join(''));
+		}
+	}
+	return lines.join('\n');
+}

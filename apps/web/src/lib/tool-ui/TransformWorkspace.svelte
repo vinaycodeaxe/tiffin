@@ -90,7 +90,10 @@
 			'pdf-crop': () => import('./PdfCropAssist.svelte'),
 			'pdf-scan': () => import('./PdfScanAssist.svelte'),
 			watermark: () => import('./WatermarkAssist.svelte'),
-			'media-range': () => import('./MediaRangeAssist.svelte')
+			'media-range': () => import('./MediaRangeAssist.svelte'),
+			'image-crop': () => import('./CropAssist.svelte'),
+			'image-areas': () => import('./AreasAssist.svelte'),
+			'image-palette': () => import('./PaletteAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
 		if (load) Assist = (await load()).default;

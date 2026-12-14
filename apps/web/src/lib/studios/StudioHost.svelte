@@ -31,7 +31,8 @@
 		translate: () => import('./TranslateStudio.svelte'),
 		summarize: () => import('./SummarizeStudio.svelte'),
 		tts: () => import('./TtsStudio.svelte'),
-		recorder: () => import('./RecorderStudio.svelte')
+		recorder: () => import('./RecorderStudio.svelte'),
+		color: () => import('./ColorStudio.svelte')
 	};
 
 	let Studio = $state<Studio | null>(null);

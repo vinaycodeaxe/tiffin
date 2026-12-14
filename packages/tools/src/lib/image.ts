@@ -210,3 +210,10 @@ export async function encodeToTarget(
 	if (best) return { ...best, fits: true };
 	return { ...(smallest as { blob: Blob; quality: number }), fits: false };
 }
+
+/** RGBA pixels of a downscaled copy (longest side ≤ `maxSide`) — enough for colour analysis. */
+export function samplePixels(source: CanvasImageSource & { width: number; height: number }, maxSide = 160): ImageData {
+	const s = Math.min(1, maxSide / Math.max(source.width, source.height));
+	const canvas = resizeTo(source, Math.max(1, Math.round(source.width * s)), Math.max(1, Math.round(source.height * s)));
+	return ctx2d(canvas).getImageData(0, 0, canvas.width, canvas.height);
+}

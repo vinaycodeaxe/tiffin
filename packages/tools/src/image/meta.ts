@@ -57,7 +57,7 @@ export const resize = defineTool({
 	summary: 'Resize, crop to a ratio, rotate or flip — with social and passport presets.',
 	category: 'image',
 	keywords: ['scale', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio'],
-	icon: 'crop',
+	icon: 'scaling',
 	kind: 'transform',
 	accepts: ['image/*'],
 	produces: outputs,
@@ -666,5 +666,202 @@ export const collage = defineTool({
 	seo: {
 		answer: 'Put photos side by side, stack them or make a neat grid — free, private and without uploading anything.',
 		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press Run and download the collage.']
+	}
+});
+
+const raster = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/bmp', 'image/heic', 'image/heif'];
+
+export const crop = defineTool({
+	id: 'image.crop',
+	version: 1,
+	title: 'Crop image',
+	summary: 'Drag to crop — ratio presets, circle crop, rotate and straighten.',
+	category: 'image',
+	keywords: ['crop', 'cut out', 'trim', 'circle crop', 'round photo', 'profile picture', 'aspect ratio', 'straighten', 'rotate', 'a4', 'passport photo', '16:9'],
+	icon: 'crop',
+	kind: 'transform',
+	accepts: raster,
+	produces: outputs,
+	batch: 'map',
+	env: 'worker',
+	ui: 'image-crop',
+	offlineReady: true,
+	memoryFactor: 8,
+	params: [
+		{
+			id: 'aspect',
+			label: 'Aspect ratio',
+			type: 'select',
+			default: 'free',
+			options: [
+				{ value: 'free', label: 'Free' },
+				{ value: 'original', label: 'Original' },
+				{ value: '1:1', label: 'Square 1:1' },
+				{ value: '4:5', label: 'Portrait 4:5' },
+				{ value: '3:2', label: 'Photo 3:2' },
+				{ value: '2:3', label: 'Photo 2:3' },
+				{ value: '16:9', label: 'Wide 16:9' },
+				{ value: '9:16', label: 'Story 9:16' },
+				{ value: 'a4', label: 'A4 portrait' },
+				{ value: 'a4-landscape', label: 'A4 landscape' },
+				{ value: 'passport', label: 'Passport 35×45 mm' }
+			]
+		},
+		{
+			id: 'shape',
+			label: 'Shape',
+			type: 'select',
+			default: 'rect',
+			options: [
+				{ value: 'rect', label: 'Rectangle' },
+				{ value: 'circle', label: 'Circle' }
+			],
+			help: 'Circles are saved as PNG with a transparent background.'
+		},
+		{
+			id: 'turn',
+			label: 'Rotate',
+			type: 'select',
+			default: '0',
+			options: [
+				{ value: '0', label: '0°' },
+				{ value: '90', label: '90°' },
+				{ value: '180', label: '180°' },
+				{ value: '270', label: '270°' }
+			]
+		},
+		{ id: 'straighten', label: 'Straighten', type: 'range', default: 0, min: -45, max: 45, step: 0.5, unit: '°' },
+		{ id: 'flip', label: 'Mirror horizontally', type: 'boolean', default: false, advanced: true },
+		{ id: 'box', label: 'Crop area', type: 'text', default: '', advanced: true, help: 'Set by dragging on the image. Empty = the largest centred area. Applies to every image in the batch.' },
+		{ id: 'width', label: 'Resize to width', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, help: '0 keeps the cropped size.' },
+		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true, showIf: { param: 'shape', equals: 'rect' } },
+		{ id: 'quality', label: 'Quality', type: 'range', default: 90, min: 10, max: 100, unit: '%', advanced: true }
+	],
+	seo: {
+		answer: 'Crop photos by dragging, snap to 1:1, 4:5, 16:9, A4 or passport ratios, cut a circle with a transparent background, and straighten tilted shots — on your device.',
+		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Press Run — every image in the batch gets the same crop.'],
+		limits: ['Straightening zooms in slightly so no empty corners appear.'],
+		faq: [{ q: 'Can I crop a circle for a profile picture?', a: 'Yes. Choose the Circle shape: the corners become transparent and the result is saved as a PNG.' }]
+	}
+});
+
+export const areas = defineTool({
+	id: 'image.areas',
+	version: 1,
+	title: 'Pixelate or blur areas',
+	summary: 'Hide names, numbers and faces by drawing over them — pixelate, blur or black out.',
+	category: 'image',
+	keywords: ['pixelate', 'blur', 'censor', 'redact image', 'hide', 'black out', 'mosaic', 'anonymize', 'screenshot', 'privacy', 'license plate'],
+	icon: 'grid-2x2',
+	kind: 'transform',
+	accepts: raster,
+	produces: outputs,
+	batch: 'map',
+	env: 'worker',
+	ui: 'image-areas',
+	offlineReady: true,
+	memoryFactor: 10,
+	params: [
+		{
+			id: 'style',
+			label: 'Style',
+			type: 'select',
+			default: 'pixelate',
+			options: [
+				{ value: 'pixelate', label: 'Pixelate' },
+				{ value: 'blur', label: 'Blur' },
+				{ value: 'solid', label: 'Solid fill' }
+			]
+		},
+		{ id: 'strength', label: 'Strength', type: 'range', default: 60, min: 10, max: 100, unit: '%', showIf: { param: 'style', equals: ['pixelate', 'blur'] } },
+		{ id: 'color', label: 'Fill colour', type: 'color', default: '#000000', showIf: { param: 'style', equals: 'solid' } },
+		{ id: 'areas', label: 'Areas', type: 'text', default: '', advanced: true, help: 'Set by drawing on the image. The same areas apply to every image in the batch.' },
+		{ id: 'quality', label: 'Quality', type: 'range', default: 92, min: 10, max: 100, unit: '%', advanced: true }
+	],
+	seo: {
+		answer: 'Draw boxes or paint over anything you want hidden, then pixelate, blur or fill it. The result is flattened into plain pixels, so the original can’t be recovered from the file.',
+		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over the private parts.', 'Pick pixelate, blur or solid and press Run.'],
+		limits: ['For text such as card or account numbers use Solid fill — heavy pixelation is safe for faces, but small pixelated text can sometimes be guessed.'],
+		faq: [{ q: 'Is the hidden part really gone?', a: 'Yes. The image is re-drawn and re-encoded on your device: there are no layers or undo data left in the saved file, and photo metadata is removed too.' }]
+	}
+});
+
+export const palette = defineTool({
+	id: 'image.palette',
+	version: 1,
+	title: 'Colour palette from image',
+	summary: 'Pull the dominant colours from a photo or logo — copy HEX, export CSS, ASE or GPL.',
+	category: 'image',
+	keywords: ['color palette', 'colour picker', 'dominant colors', 'extract colors', 'hex codes', 'brand colors', 'swatches', 'ase', 'gpl', 'css variables'],
+	icon: 'palette',
+	kind: 'transform',
+	accepts: raster,
+	produces: ['image/png', 'text/css', 'application/json', 'text/x-gimp-palette', 'application/octet-stream'],
+	batch: 'map',
+	env: 'worker',
+	ui: 'image-palette',
+	offlineReady: true,
+	params: [
+		{ id: 'count', label: 'Colours', type: 'range', default: 6, min: 2, max: 16 },
+		{
+			id: 'export',
+			label: 'Export',
+			type: 'select',
+			default: 'all',
+			options: [
+				{ value: 'all', label: 'Everything' },
+				{ value: 'png', label: 'Swatch image (PNG)' },
+				{ value: 'css', label: 'CSS variables' },
+				{ value: 'json', label: 'JSON' },
+				{ value: 'ase', label: 'Adobe swatches (.ase)' },
+				{ value: 'gpl', label: 'GIMP / Inkscape (.gpl)' }
+			]
+		},
+		{ id: 'keep', label: 'Also pass the image on', type: 'boolean', default: false, advanced: true, help: 'Useful in recipes, e.g. palette → favicons.' }
+	],
+	seo: {
+		answer: 'Find the main colours of any image and copy them as HEX, RGB or HSL — or download CSS variables, JSON, Adobe .ase and GIMP .gpl swatches. Nothing is uploaded.',
+		steps: ['Drop a photo, logo or screenshot.', 'Choose how many colours you want and copy any of them.', 'Press Run to download the palette files.'],
+		faq: [{ q: 'How are the colours chosen?', a: 'Pixels are grouped in the perceptual OKLab colour space: the most common colour comes first, then the most distinct colours that still cover a real part of the image, refined with k-means. They are sorted by how much of the image they cover.' }]
+	}
+});
+
+export const favicon = defineTool({
+	id: 'image.favicon',
+	version: 1,
+	title: 'Favicon generator',
+	summary: 'Turn a logo into favicon.ico, Apple touch and Android icons with a web manifest.',
+	category: 'image',
+	keywords: ['favicon', 'ico', 'icon generator', 'apple touch icon', 'manifest', 'pwa icons', 'maskable', 'website icon', 'png to ico', 'svg to ico'],
+	icon: 'app-window',
+	kind: 'transform',
+	accepts: [...raster, 'image/svg+xml'],
+	produces: ['application/zip', 'image/x-icon', 'image/png', 'image/svg+xml', 'application/manifest+json', 'text/html'],
+	batch: 'map',
+	env: 'main',
+	offlineReady: true,
+	params: [
+		{ id: 'name', label: 'App name', type: 'text', default: '', placeholder: 'My website', help: 'Shown when the site is installed (site.webmanifest).' },
+		{ id: 'themeColor', label: 'Theme colour', type: 'color', default: '#ffffff' },
+		{ id: 'background', label: 'Icon background', type: 'color', default: '#ffffff', help: 'For the Apple and maskable icons, which can’t be transparent.' },
+		{ id: 'padding', label: 'Padding', type: 'range', default: 0, min: 0, max: 30, unit: '%' },
+		{ id: 'transparent', label: 'Keep transparency in browser icons', type: 'boolean', default: true, advanced: true },
+		{ id: 'path', label: 'Icon folder on your site', type: 'text', default: '/', advanced: true, placeholder: '/icons/', help: 'Used in the HTML and manifest links.' },
+		{
+			id: 'output',
+			label: 'Output',
+			type: 'select',
+			default: 'zip',
+			advanced: true,
+			options: [
+				{ value: 'zip', label: 'One ZIP' },
+				{ value: 'files', label: 'Separate files' }
+			]
+		}
+	],
+	seo: {
+		answer: 'Create every favicon a modern site needs — favicon.ico (16, 32, 48 px), apple-touch-icon, Android 192/512 and maskable icons — plus site.webmanifest and the HTML to paste, from one PNG, JPG or SVG.',
+		steps: ['Drop a square logo (SVG or 512 px PNG works best).', 'Set the name, colours and padding.', 'Press Run, unzip into your site and paste the HTML snippet into <head>.'],
+		faq: [{ q: 'Which sizes are inside favicon.ico?', a: '16×16, 32×32 and 48×48 pixels — what browsers, Windows and bookmarks use. Larger sizes come as PNG files referenced by the manifest.' }]
 	}
 });

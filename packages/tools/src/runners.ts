@@ -53,5 +53,9 @@ export const runners: Record<string, RunnerLoader> = {
 	'security.scrub': () => import('./security/scrub.run'),
 	'archive.zip': () => import('./archive/zip.run'),
 	'archive.unzip': () => import('./archive/unzip.run'),
-	'utility.barcode': () => import('./utility/barcode.run')
+	'utility.barcode': () => import('./utility/barcode.run'),
+	'image.crop': () => import('./image/crop.run'),
+	'image.areas': () => import('./image/areas.run'),
+	'image.palette': () => import('./image/palette.run'),
+	'image.favicon': () => import('./image/favicon.run')
 };

@@ -189,5 +189,30 @@ export const recipes: StarterRecipe[] = [
 		description: 'Fit a video under WhatsApp’s 16 MB as an MP4 that plays everywhere, with location and device details removed.',
 		audience: 'Families, schools, community groups',
 		steps: [{ tool: 'media.compress', v: 1, params: { target: 'whatsapp', resolution: 'auto', strip: true } }]
+	},
+	{
+		id: 'brand-kit',
+		schema: 'recipe/1',
+		name: 'Brand kit from a logo',
+		emoji: '🎨',
+		description: 'Pull the brand colours out of your logo and make every favicon and app icon, zipped and ready.',
+		audience: 'Small businesses, freelancers, web developers',
+		steps: [
+			{ tool: 'image.palette', v: 1, params: { count: 6, export: 'all', keep: true } },
+			{ tool: 'image.favicon', v: 1, params: { output: 'files' } },
+			{ tool: 'archive.zip', v: 1, params: { name: 'brand-kit.zip' } }
+		]
+	},
+	{
+		id: 'round-profile-photo',
+		schema: 'recipe/1',
+		name: 'Round profile picture',
+		emoji: '🟣',
+		description: 'Crop a centred circle with a transparent background, 512 px wide and optimised.',
+		audience: 'WhatsApp, LinkedIn, Slack and team pages',
+		steps: [
+			{ tool: 'image.crop', v: 1, params: { aspect: '1:1', shape: 'circle', width: 512 } },
+			{ tool: 'image.compress', v: 1, params: { mode: 'quality', format: 'keep' } }
+		]
 	}
 ];
