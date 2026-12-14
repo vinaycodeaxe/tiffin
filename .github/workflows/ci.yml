@@ -194,7 +194,8 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         with:
           script: |
-            const { ciIssue } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ci-issue.mjs`);
+            const ws = process.env.GITHUB_WORKSPACE;
+            const { ciIssue, failedTests } = await import(`${ws}/.github/scripts/ci-issue.mjs`);
             const names = {
               'subpath-build': 'build under /tiffin',
               'subpath-e2e': 'base-path tests',
@@ -212,6 +213,8 @@ jobs:
               context,
               prefix: 'main is red:',
               failed,
+              // A failed test run stops the job, so the report is the run that failed.
+              tests: failedTests(`${ws}/apps/web/test-results/results.json`),
               intro: 'CI failed on `main` at',
               outro: 'The site keeps the last build that passed. The next push whose CI passes deploys, and closes this issue.'
             });

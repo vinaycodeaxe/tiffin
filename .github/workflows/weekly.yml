@@ -57,7 +57,10 @@ jobs:
 
       - name: List flaky base-path tests
         if: ${{ !cancelled() && (steps.subpath-e2e.outcome == 'success' || steps.subpath-e2e.outcome == 'failure') }}
-        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'base path'
+        run: |
+          node .github/scripts/flaky.mjs apps/web/test-results/results.json 'base path'
+          # Kept for the report: the phone run starts by clearing test-results.
+          cp apps/web/test-results/results.json apps/web/results-subpath.json || true
 
       - name: Keep the traces of failed base-path tests
         if: ${{ !cancelled() && steps.subpath-e2e.outcome == 'failure' }}
@@ -111,7 +114,8 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         with:
           script: |
-            const { ciIssue } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ci-issue.mjs`);
+            const ws = process.env.GITHUB_WORKSPACE;
+            const { ciIssue, failedTests } = await import(`${ws}/.github/scripts/ci-issue.mjs`);
             const names = {
               'subpath-build': 'build under /tiffin',
               'subpath-e2e': 'end-to-end tests under /tiffin',
@@ -126,6 +130,7 @@ jobs:
               context,
               prefix: 'Weekly checks failed:',
               failed,
+              tests: failedTests(`${ws}/apps/web/results-subpath.json`, `${ws}/apps/web/test-results/results.json`),
               intro: 'The weekly end-to-end checks (base path, phones) failed at',
               outro: 'Production still deploys from main (CI runs the base-path tests tagged @base on every push). The next weekly run that passes closes this issue; run it now from Actions → Weekly checks → Run workflow.'
             });
