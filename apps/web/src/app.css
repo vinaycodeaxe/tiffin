@@ -107,6 +107,26 @@ html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 	scroll-behavior: smooth;
+	/* Whatever gets focus or is scrolled to stays clear of the sticky header (WCAG 2.4.11)… */
+	scroll-padding-top: calc(var(--header-h) + 8px);
+}
+
+/* Sliders keep a thin track but a full-size target (WCAG 2.5.8; 44 px for fingers). */
+input[type='range'] {
+	min-height: 24px;
+}
+
+@media (pointer: coarse) {
+	input[type='range'] {
+		min-height: 44px;
+	}
+}
+
+@media (max-width: 799.98px) {
+	html {
+		/* …and of the tab bar along the bottom on phones (+layout.svelte). */
+		scroll-padding-bottom: calc(57px + env(safe-area-inset-bottom) + 8px);
+	}
 }
 
 body {

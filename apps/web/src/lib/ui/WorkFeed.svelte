@@ -111,7 +111,7 @@
 		flex: none;
 		width: 5ch;
 		text-align: right;
-		opacity: 0.6;
+		color: var(--muted);
 	}
 	footer {
 		display: flex;

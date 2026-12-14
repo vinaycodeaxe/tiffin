@@ -179,7 +179,7 @@
 					onclick={() => download(f)}
 					aria-label="Download {f.name}"
 				>
-					Save
+					Download
 				</Button>
 			</li>
 		{/each}
