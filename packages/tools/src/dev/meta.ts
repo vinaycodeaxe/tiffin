@@ -208,3 +208,118 @@ export const color = defineTool({
 		faq: [{ q: 'What contrast do I need?', a: 'WCAG AA asks for 4.5:1 for normal text and 3:1 for large text (24 px, or 18.66 px bold) and for icons and UI controls. AAA raises text to 7:1 and 4.5:1.' }]
 	}
 });
+
+export const timestamp = defineTool({
+	id: 'dev.timestamp',
+	version: 1,
+	title: 'Timestamp & date converter',
+	summary: 'Unix seconds to nanoseconds ⇄ ISO 8601, RFC 2822 and any time zone — plus date differences.',
+	category: 'dev',
+	keywords: ['unix timestamp', 'epoch converter', 'timestamp to date', 'date to timestamp', 'iso 8601', 'rfc 2822', 'time zone converter', 'utc', 'ist', 'milliseconds', 'date difference', 'days between dates'],
+	icon: 'clock',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'timestamp',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Convert Unix timestamps (seconds, milliseconds, microseconds or nanoseconds) to readable dates in any time zone and back, and count the days, weekdays or hours between two dates.',
+		steps: ['Paste a timestamp or a date — the format is detected for you.', 'Pick the time zones you care about.', 'Copy any format, or switch to Difference to compare two dates.'],
+		faq: [{ q: 'Seconds or milliseconds?', a: 'Up to 11 digits are read as seconds, 12–14 as milliseconds, 15–17 as microseconds and longer as nanoseconds. You can also choose the unit yourself.' }]
+	}
+});
+
+export const cron = defineTool({
+	id: 'dev.cron',
+	version: 1,
+	title: 'Cron expression explainer',
+	summary: 'Turn cron schedules into plain English and see the next runs in your time zone.',
+	category: 'dev',
+	keywords: ['cron', 'crontab', 'cron expression', 'cron generator', 'cron parser', 'schedule', 'quartz', 'every 5 minutes', 'next run'],
+	icon: 'calendar-clock',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'cron',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Paste a cron expression to read it in plain English and list its next run times in any time zone. Supports 5-field crontab, 6-field schedules with seconds, @daily-style shortcuts and Quartz extras like L, W and #.',
+		steps: ['Type a cron expression or pick a preset.', 'Read the plain-English meaning and fix any highlighted field.', 'Check the next runs in the time zone your server uses.'],
+		limits: ['When both day-of-month and day-of-week are set, classic cron runs on either — the explanation says so.'],
+		faq: [{ q: 'Is the first field seconds or minutes?', a: 'With 5 fields it is minutes (Linux crontab, GitHub Actions, Kubernetes). With 6 fields the first is seconds (Quartz, Spring, node-cron).' }]
+	}
+});
+
+export const base = defineTool({
+	id: 'dev.base',
+	version: 1,
+	title: 'Number base converter',
+	summary: 'Binary, octal, decimal, hex and base 36 — with two’s complement and a clickable bit view.',
+	category: 'dev',
+	keywords: ['binary to decimal', 'decimal to binary', 'hex to decimal', 'decimal to hex', 'octal', 'base converter', 'twos complement', 'bits', 'bigint'],
+	icon: 'binary',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'base',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Convert whole numbers of any size between binary, octal, decimal, hexadecimal and any base from 2 to 36, see signed and unsigned two’s complement for 8 to 128 bits, and flip individual bits.',
+		steps: ['Type a number (0x, 0o and 0b prefixes are understood).', 'Read it in every base at once.', 'Pick a bit width to see two’s complement and toggle bits.']
+	}
+});
+
+export const jsonTypes = defineTool({
+	id: 'dev.json-types',
+	version: 1,
+	title: 'JSON to types',
+	summary: 'Generate TypeScript, Zod, JSON Schema, Go, Python, Rust, Kotlin, Swift or C# from JSON.',
+	category: 'dev',
+	keywords: ['json to typescript', 'json to interface', 'json to zod', 'json schema generator', 'json to go struct', 'json to pydantic', 'json to rust', 'json to kotlin', 'json to swift', 'json to c#', 'quicktype'],
+	icon: 'file-code',
+	kind: 'studio',
+	accepts: ['application/json'],
+	produces: ['text/plain'],
+	batch: 'none',
+	env: 'main',
+	ui: 'json-types',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Paste JSON (or JSON Lines) and get ready-to-use types: TypeScript interfaces, Zod schemas, JSON Schema, Go structs, Pydantic models, Rust serde structs, Kotlin, Swift Codable and C# classes.',
+		steps: ['Paste a JSON sample — several samples or JSON Lines give better optional fields.', 'Choose a language and a name for the root type.', 'Copy or download the code.'],
+		faq: [{ q: 'How are optional fields detected?', a: 'Arrays of objects are merged: a key missing from some items becomes optional, and null values make a field nullable.' }]
+	}
+});
+
+export const format = defineTool({
+	id: 'dev.format',
+	version: 1,
+	title: 'Code formatter & minifier',
+	summary: 'Beautify or minify JavaScript, TypeScript, CSS, HTML, JSON, SQL, XML, YAML and more.',
+	category: 'dev',
+	keywords: ['code beautifier', 'prettier', 'js beautifier', 'minify js', 'minify css', 'html formatter', 'sql formatter', 'xml formatter', 'yaml formatter', 'markdown formatter', 'graphql', 'uglify', 'terser'],
+	icon: 'code',
+	kind: 'studio',
+	accepts: ['text/plain', 'text/javascript', 'text/css', 'text/html', 'text/markdown', 'text/xml', 'application/json', 'application/xml', 'application/yaml', 'image/svg+xml'],
+	produces: ['text/plain'],
+	batch: 'none',
+	env: 'main',
+	ui: 'format',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Format code with Prettier (JavaScript, TypeScript, JSON, CSS, SCSS, Less, HTML, Vue, Markdown, YAML, GraphQL), SQL in 12 dialects and XML — or minify JavaScript, CSS, HTML, JSON, SQL and XML. Your code never leaves the browser.',
+		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format or Minify and adjust the options.', 'Copy the result or download it.'],
+		faq: [{ q: 'Is it safe to paste private code?', a: 'Yes. Formatting runs in a background worker on your device; nothing is uploaded or logged.' }]
+	}
+});

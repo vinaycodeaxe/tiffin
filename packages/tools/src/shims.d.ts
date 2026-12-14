@@ -29,3 +29,7 @@ declare module 'gifenc' {
 	export function quantize(rgba: Uint8Array | Uint8ClampedArray, maxColors: number, opts?: { format?: 'rgb565' | 'rgb444' | 'rgba4444' }): Palette;
 	export function applyPalette(rgba: Uint8Array | Uint8ClampedArray, palette: Palette, format?: 'rgb565' | 'rgb444' | 'rgba4444'): Uint8Array;
 }
+
+declare module 'csso/dist/csso.esm' {
+	export function minify(css: string, options?: { restructure?: boolean; comments?: boolean | 'exclamation' | 'first-exclamation' }): { css: string };
+}

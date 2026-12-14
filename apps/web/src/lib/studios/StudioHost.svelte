@@ -33,6 +33,11 @@
 		tts: () => import('./TtsStudio.svelte'),
 		recorder: () => import('./RecorderStudio.svelte'),
 		color: () => import('./ColorStudio.svelte'),
+		timestamp: () => import('./TimestampStudio.svelte'),
+		cron: () => import('./CronStudio.svelte'),
+		base: () => import('./BaseStudio.svelte'),
+		'json-types': () => import('./JsonTypesStudio.svelte'),
+		format: () => import('./FormatStudio.svelte'),
 		invoice: () => import('./InvoiceStudio.svelte')
 	};
 

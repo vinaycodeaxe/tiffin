@@ -133,6 +133,10 @@ import AppWindow from '@lucide/svelte/icons/app-window';
 import FolderLock from '@lucide/svelte/icons/folder-lock';
 import PackageOpen from '@lucide/svelte/icons/package-open';
 import Contrast from '@lucide/svelte/icons/contrast';
+import Clock from '@lucide/svelte/icons/clock';
+import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+import FileCode from '@lucide/svelte/icons/file-code';
+import Code from '@lucide/svelte/icons/code';
 import ReceiptText from '@lucide/svelte/icons/receipt-text';
 
 type IconComponent = Component<{
@@ -276,5 +280,9 @@ export const icons: Record<string, IconComponent> = {
 	'folder-lock': FolderLock,
 	'package-open': PackageOpen,
 	contrast: Contrast,
+	clock: Clock,
+	'calendar-clock': CalendarClock,
+	'file-code': FileCode,
+	code: Code,
 	'receipt-text': ReceiptText
 };

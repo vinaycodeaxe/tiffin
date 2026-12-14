@@ -1,0 +1,465 @@
+/** Code formatting and minifying: Prettier (lazy plugins), sql-formatter, terser, csso, plus XML/HTML helpers. */
+
+export type Lang = 'javascript' | 'typescript' | 'json' | 'css' | 'scss' | 'less' | 'html' | 'vue' | 'markdown' | 'yaml' | 'graphql' | 'sql' | 'xml';
+
+type PluginName = 'babel' | 'estree' | 'typescript' | 'postcss' | 'html' | 'markdown' | 'yaml' | 'graphql';
+
+export const LANGS: { id: Lang; label: string; parser?: string; plugins?: PluginName[]; minify: boolean; ext: string }[] = [
+	{ id: 'javascript', label: 'JavaScript', parser: 'babel', plugins: ['babel', 'estree'], minify: true, ext: 'js' },
+	{ id: 'typescript', label: 'TypeScript', parser: 'typescript', plugins: ['typescript', 'estree'], minify: false, ext: 'ts' },
+	{ id: 'json', label: 'JSON', parser: 'json', plugins: ['babel', 'estree'], minify: true, ext: 'json' },
+	{ id: 'css', label: 'CSS', parser: 'css', plugins: ['postcss'], minify: true, ext: 'css' },
+	{ id: 'scss', label: 'SCSS', parser: 'scss', plugins: ['postcss'], minify: false, ext: 'scss' },
+	{ id: 'less', label: 'Less', parser: 'less', plugins: ['postcss'], minify: false, ext: 'less' },
+	{ id: 'html', label: 'HTML', parser: 'html', plugins: ['html', 'babel', 'estree', 'postcss'], minify: true, ext: 'html' },
+	{ id: 'vue', label: 'Vue', parser: 'vue', plugins: ['html', 'babel', 'estree', 'postcss', 'typescript'], minify: false, ext: 'vue' },
+	{ id: 'markdown', label: 'Markdown', parser: 'markdown', plugins: ['markdown'], minify: false, ext: 'md' },
+	{ id: 'yaml', label: 'YAML', parser: 'yaml', plugins: ['yaml'], minify: false, ext: 'yaml' },
+	{ id: 'graphql', label: 'GraphQL', parser: 'graphql', plugins: ['graphql'], minify: false, ext: 'graphql' },
+	{ id: 'sql', label: 'SQL', minify: true, ext: 'sql' },
+	{ id: 'xml', label: 'XML / SVG', minify: true, ext: 'xml' }
+];
+
+export const SQL_DIALECTS = [
+	{ value: 'sql', label: 'Standard SQL' },
+	{ value: 'postgresql', label: 'PostgreSQL' },
+	{ value: 'mysql', label: 'MySQL' },
+	{ value: 'mariadb', label: 'MariaDB' },
+	{ value: 'sqlite', label: 'SQLite' },
+	{ value: 'transactsql', label: 'SQL Server (T-SQL)' },
+	{ value: 'plsql', label: 'Oracle PL/SQL' },
+	{ value: 'bigquery', label: 'BigQuery' },
+	{ value: 'snowflake', label: 'Snowflake' },
+	{ value: 'redshift', label: 'Redshift' },
+	{ value: 'spark', label: 'Spark' },
+	{ value: 'trino', label: 'Trino / Presto' }
+] as const;
+
+export interface FormatOptions {
+	indent: '2' | '4' | 'tab';
+	printWidth: number;
+	semi: boolean;
+	singleQuote: boolean;
+	trailingComma: 'all' | 'es5' | 'none';
+	sqlDialect: string;
+	keywordCase: 'upper' | 'lower' | 'preserve';
+}
+
+export const DEFAULT_OPTIONS: FormatOptions = { indent: '2', printWidth: 80, semi: true, singleQuote: false, trailingComma: 'all', sqlDialect: 'sql', keywordCase: 'upper' };
+
+/** An error with an optional 1-based position, safe to show. */
+export class CodeError extends Error {
+	constructor(
+		message: string,
+		readonly line?: number,
+		readonly column?: number
+	) {
+		super(message);
+		this.name = 'CodeError';
+	}
+}
+
+const PLUGINS: Record<PluginName, () => Promise<unknown>> = {
+	babel: () => import('prettier/plugins/babel'),
+	estree: () => import('prettier/plugins/estree'),
+	typescript: () => import('prettier/plugins/typescript'),
+	postcss: () => import('prettier/plugins/postcss'),
+	html: () => import('prettier/plugins/html'),
+	markdown: () => import('prettier/plugins/markdown'),
+	yaml: () => import('prettier/plugins/yaml'),
+	graphql: () => import('prettier/plugins/graphql')
+};
+
+function firstLine(message: string): string {
+	return message.split('\n')[0]!.replace(/\s*\(\d+:\d+\)\s*$/, '').trim();
+}
+
+/**
+ * Load the engines an action needs (Prettier and its plugins, sql-formatter, terser or csso) without
+ * running them, so callers can time the work itself separately from a first, possibly slow, download.
+ */
+export async function loadEngines(action: 'format' | 'minify', lang: Lang): Promise<void> {
+	const spec = LANGS.find((l) => l.id === lang);
+	if (!spec) return;
+	if (action === 'minify') {
+		if (lang === 'javascript') await import('terser');
+		else if (lang === 'css') await import('csso/dist/csso.esm');
+		return;
+	}
+	if (lang === 'sql') await import('sql-formatter');
+	else if (spec.plugins) await Promise.all([import('prettier/standalone'), ...spec.plugins.map((p) => PLUGINS[p]())]);
+}
+
+export async function formatCode(lang: Lang, code: string, o: FormatOptions = DEFAULT_OPTIONS): Promise<string> {
+	const spec = LANGS.find((l) => l.id === lang);
+	if (!spec) throw new CodeError(`Unknown language “${lang}”.`);
+	const indentWidth = o.indent === '4' ? 4 : 2;
+	if (lang === 'sql') {
+		const { format } = await import('sql-formatter');
+		try {
+			return (
+				format(code, {
+					language: o.sqlDialect as never,
+					tabWidth: indentWidth,
+					useTabs: o.indent === 'tab',
+					keywordCase: o.keywordCase,
+					linesBetweenQueries: 1
+				}).trimEnd() + '\n'
+			);
+		} catch (e) {
+			const msg = (e as Error).message ?? String(e);
+			const m = /line (\d+) column (\d+)/i.exec(msg);
+			throw new CodeError(firstLine(msg), m ? Number(m[1]) : undefined, m ? Number(m[2]) : undefined);
+		}
+	}
+	if (lang === 'xml') return formatXml(code, o.indent === 'tab' ? '\t' : ' '.repeat(indentWidth));
+	const [prettier, ...plugins] = await Promise.all([import('prettier/standalone'), ...spec.plugins!.map((p) => PLUGINS[p]())]);
+	try {
+		return await prettier.format(code, {
+			parser: spec.parser!,
+			plugins: plugins as never,
+			printWidth: o.printWidth,
+			tabWidth: indentWidth,
+			useTabs: o.indent === 'tab',
+			semi: o.semi,
+			singleQuote: o.singleQuote,
+			trailingComma: o.trailingComma
+		});
+	} catch (e) {
+		const err = e as Error & { loc?: { start?: { line: number; column: number } } };
+		const start = err.loc?.start;
+		throw new CodeError(firstLine(err.message ?? String(e)), start?.line, start ? start.column : undefined);
+	}
+}
+
+export async function minifyCode(lang: Lang, code: string): Promise<string> {
+	switch (lang) {
+		case 'javascript':
+			return minifyJs(code);
+		case 'json':
+			try {
+				return JSON.stringify(JSON.parse(code));
+			} catch (e) {
+				const { locateJsonError } = await import('./json-locate');
+				const at = locateJsonError(code);
+				throw new CodeError(at ? `Expected ${at.expected}` : (e as Error).message, at?.line, at?.column);
+			}
+		case 'css':
+			return minifyCss(code);
+		case 'html':
+			return minifyHtml(code);
+		case 'xml':
+			return minifyXml(code);
+		case 'sql':
+			return minifySql(code);
+		default:
+			throw new CodeError(`Minifying ${LANGS.find((l) => l.id === lang)?.label ?? lang} isn't supported — format it instead.`);
+	}
+}
+
+export async function minifyJs(code: string, module = /^\s*(import|export)\b/m.test(code)): Promise<string> {
+	const { minify } = await import('terser');
+	try {
+		const out = await minify(code, { module, compress: { passes: 2 }, mangle: true, format: { comments: /^!|@license|@preserve/i } });
+		return out.code ?? '';
+	} catch (e) {
+		const err = e as Error & { line?: number; col?: number };
+		throw new CodeError(firstLine(err.message ?? String(e)), err.line, err.col !== undefined ? err.col + 1 : undefined);
+	}
+}
+
+export async function minifyCss(code: string): Promise<string> {
+	// The pre-bundled browser build (csso + css-tree) avoids Node-only data loading.
+	const csso = await import('csso/dist/csso.esm');
+	try {
+		return csso.minify(code, { restructure: true, comments: 'exclamation' }).css;
+	} catch (e) {
+		const err = e as Error & { line?: number; column?: number };
+		throw new CodeError(firstLine(err.message ?? String(e)), err.line, err.column);
+	}
+}
+
+// ── SQL minify ───────────────────────────────────────────────────
+
+/** Strip comments and collapse whitespace, leaving strings and quoted names untouched. */
+export function minifySql(sql: string): string {
+	let out = '';
+	let pendingSpace = false;
+	const emit = (s: string) => {
+		if (pendingSpace && out && !/[(,]$/.test(out) && !/^[),;]/.test(s)) out += ' ';
+		pendingSpace = false;
+		out += s;
+	};
+	for (let i = 0; i < sql.length; ) {
+		const c = sql[i]!;
+		if (/\s/.test(c)) {
+			pendingSpace = true;
+			i++;
+		} else if (c === '-' && sql[i + 1] === '-') {
+			while (i < sql.length && sql[i] !== '\n') i++;
+			pendingSpace = true;
+		} else if (c === '/' && sql[i + 1] === '*') {
+			const end = sql.indexOf('*/', i + 2);
+			i = end < 0 ? sql.length : end + 2;
+			pendingSpace = true;
+		} else if (c === "'" || c === '"' || c === '`' || c === '[') {
+			const close = c === '[' ? ']' : c;
+			let j = i + 1;
+			while (j < sql.length) {
+				if (sql[j] === close) {
+					if (sql[j + 1] === close && close !== ']') j += 2;
+					else break;
+				} else j++;
+			}
+			emit(sql.slice(i, j + 1));
+			i = j + 1;
+		} else {
+			let j = i + 1;
+			if (/[\w$@#.]/.test(c)) while (j < sql.length && /[\w$@#.]/.test(sql[j]!)) j++;
+			emit(sql.slice(i, j));
+			i = j;
+		}
+	}
+	return out.trim();
+}
+
+// ── XML ───────────────────────────────────────────────────────────
+
+type XNode = { kind: 'el'; name: string; attrs: string; children: XNode[]; selfClose: boolean } | { kind: 'text' | 'comment' | 'cdata' | 'pi' | 'doctype'; value: string };
+
+function lineCol(src: string, index: number): { line: number; column: number } {
+	const before = src.slice(0, index);
+	const line = before.split('\n').length;
+	return { line, column: index - before.lastIndexOf('\n') };
+}
+
+/** A small, strict XML reader (enough to pretty-print and minify, with useful errors). */
+export function parseXml(src: string): XNode[] {
+	const root: XNode & { kind: 'el' } = { kind: 'el', name: '#root', attrs: '', children: [], selfClose: false };
+	const stack: (XNode & { kind: 'el' })[] = [root];
+	let i = 0;
+	const fail = (msg: string, at: number): never => {
+		const { line, column } = lineCol(src, at);
+		throw new CodeError(msg, line, column);
+	};
+	while (i < src.length) {
+		const top = stack[stack.length - 1]!;
+		if (src.startsWith('<!--', i)) {
+			const end = src.indexOf('-->', i + 4);
+			if (end < 0) fail('Unclosed comment.', i);
+			top.children.push({ kind: 'comment', value: src.slice(i, end + 3) });
+			i = end + 3;
+		} else if (src.startsWith('<![CDATA[', i)) {
+			const end = src.indexOf(']]>', i);
+			if (end < 0) fail('Unclosed CDATA section.', i);
+			top.children.push({ kind: 'cdata', value: src.slice(i, end + 3) });
+			i = end + 3;
+		} else if (src.startsWith('<?', i)) {
+			const end = src.indexOf('?>', i);
+			if (end < 0) fail('Unclosed processing instruction.', i);
+			top.children.push({ kind: 'pi', value: src.slice(i, end + 2) });
+			i = end + 2;
+		} else if (/^<!DOCTYPE/i.test(src.slice(i, i + 9))) {
+			let depth = 0;
+			let j = i;
+			for (; j < src.length; j++) {
+				if (src[j] === '[') depth++;
+				else if (src[j] === ']') depth--;
+				else if (src[j] === '>' && depth <= 0) break;
+			}
+			top.children.push({ kind: 'doctype', value: src.slice(i, j + 1) });
+			i = j + 1;
+		} else if (src[i] === '<' && src[i + 1] === '/') {
+			const end = src.indexOf('>', i);
+			if (end < 0) fail('Unclosed end tag.', i);
+			const name = src.slice(i + 2, end).trim();
+			if (top === root) fail(`Unexpected closing tag </${name}>.`, i);
+			if (name !== top.name) fail(`Expected </${top.name}> but found </${name}>.`, i);
+			stack.pop();
+			i = end + 1;
+		} else if (src[i] === '<') {
+			let j = i + 1;
+			let quote = '';
+			for (; j < src.length; j++) {
+				const ch = src[j]!;
+				if (quote) {
+					if (ch === quote) quote = '';
+				} else if (ch === '"' || ch === "'") quote = ch;
+				else if (ch === '>') break;
+			}
+			if (j >= src.length) fail('Unclosed tag.', i);
+			let inner = src.slice(i + 1, j);
+			const selfClose = inner.endsWith('/');
+			if (selfClose) inner = inner.slice(0, -1);
+			const m = /^([A-Za-z_:][-\w.:]*)([\s\S]*)$/.exec(inner);
+			if (!m) fail('Invalid tag name.', i);
+			const attrs = m![2]!.replace(/\s+/g, ' ').trim();
+			const el: XNode & { kind: 'el' } = { kind: 'el', name: m![1]!, attrs, children: [], selfClose };
+			top.children.push(el);
+			if (!selfClose) stack.push(el);
+			i = j + 1;
+		} else {
+			const end = src.indexOf('<', i);
+			const text = src.slice(i, end < 0 ? src.length : end);
+			if (text.trim()) top.children.push({ kind: 'text', value: text });
+			i = end < 0 ? src.length : end;
+		}
+	}
+	if (stack.length > 1) fail(`<${stack[stack.length - 1]!.name}> is never closed.`, src.length);
+	return root.children;
+}
+
+const open = (el: { name: string; attrs: string }, close = '') => `<${el.name}${el.attrs ? ` ${el.attrs}` : ''}${close}>`;
+
+export function formatXml(src: string, indent = '  '): string {
+	const nodes = parseXml(src);
+	const lines: string[] = [];
+	const walk = (n: XNode, depth: number) => {
+		const pad = indent.repeat(depth);
+		if (n.kind !== 'el') {
+			const v = n.kind === 'text' ? n.value.trim().replace(/\s+/g, ' ') : n.value;
+			lines.push(pad + v);
+			return;
+		}
+		if (n.selfClose || !n.children.length) {
+			lines.push(pad + (n.selfClose ? open(n, '/') : `${open(n)}</${n.name}>`));
+			return;
+		}
+		const only = n.children.length === 1 ? n.children[0]! : null;
+		if (only && only.kind === 'text' && !only.value.includes('\n') && only.value.trim().length <= 80) {
+			lines.push(`${pad}${open(n)}${only.value.trim()}</${n.name}>`);
+			return;
+		}
+		lines.push(pad + open(n));
+		for (const c of n.children) walk(c, depth + 1);
+		lines.push(`${pad}</${n.name}>`);
+	};
+	for (const n of nodes) walk(n, 0);
+	return lines.join('\n') + '\n';
+}
+
+export function minifyXml(src: string): string {
+	const nodes = parseXml(src);
+	const out: string[] = [];
+	const walk = (n: XNode) => {
+		if (n.kind === 'comment') return;
+		if (n.kind === 'text') out.push(n.value.replace(/\s+/g, ' '));
+		else if (n.kind !== 'el') out.push(n.value);
+		else if (n.selfClose) out.push(open(n, '/'));
+		else {
+			out.push(open(n));
+			n.children.forEach(walk);
+			out.push(`</${n.name}>`);
+		}
+	};
+	nodes.forEach(walk);
+	return out.join('');
+}
+
+// ── HTML minify (conservative: never changes what the page shows) ──
+
+const BLOCK = new Set(
+	'html head body title meta link base style script noscript div p ul ol li dl dt dd table thead tbody tfoot tr td th caption colgroup col section article header footer nav main aside h1 h2 h3 h4 h5 h6 hr br form fieldset legend figure figcaption blockquote pre address details summary dialog option optgroup select template iframe video audio source track picture canvas svg'.split(
+		' '
+	)
+);
+const RAW = new Set(['script', 'style', 'pre', 'textarea']);
+
+export async function minifyHtml(html: string): Promise<string> {
+	type Part = { s: string; kind: 'tag' | 'text' | 'raw' };
+	const parts: Part[] = [];
+	let i = 0;
+	const lower = html.toLowerCase();
+	while (i < html.length) {
+		if (html.startsWith('<!--', i)) {
+			const end = html.indexOf('-->', i + 4);
+			const stop = end < 0 ? html.length : end + 3;
+			const c = html.slice(i, stop);
+			// Keep IE conditional comments; drop the rest.
+			if (/^<!--\[if|^<!--<!\[endif|<!\[endif\]-->$/i.test(c)) parts.push({ s: c, kind: 'raw' });
+			i = stop;
+		} else if (html[i] === '<' && /[a-zA-Z!/?]/.test(html[i + 1] ?? '')) {
+			let j = i + 1;
+			let quote = '';
+			for (; j < html.length; j++) {
+				const ch = html[j]!;
+				if (quote) {
+					if (ch === quote) quote = '';
+				} else if (ch === '"' || ch === "'") quote = ch;
+				else if (ch === '>') break;
+			}
+			const tag = html.slice(i, j + 1);
+			parts.push({ s: compactTag(tag), kind: 'tag' });
+			const name = /^<([a-zA-Z][\w-]*)/.exec(tag)?.[1]?.toLowerCase();
+			i = j + 1;
+			if (name && RAW.has(name) && !tag.endsWith('/>')) {
+				const close = lower.indexOf(`</${name}`, i);
+				const end = close < 0 ? html.length : close;
+				let body = html.slice(i, end);
+				if (name === 'style' && body.trim()) body = await minifyCss(body).catch(() => body);
+				else if (name === 'script' && body.trim()) {
+					const type = /\stype\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]?.toLowerCase() ?? '';
+					if (!type || /javascript|ecmascript|^module$/.test(type)) body = await minifyJs(body, type === 'module').catch(() => body);
+					else if (/json/.test(type)) {
+						try {
+							body = JSON.stringify(JSON.parse(body));
+						} catch {
+							/* keep as is */
+						}
+					}
+				}
+				parts.push({ s: body, kind: 'raw' });
+				i = end;
+			}
+		} else {
+			const next = html.indexOf('<', i + 1);
+			const end = next < 0 ? html.length : next;
+			parts.push({ s: html.slice(i, end).replace(/\s+/g, ' '), kind: 'text' });
+			i = end;
+		}
+	}
+	// Browsers never render spaces next to block-level tags, so those can go.
+	const isBlock = (p: Part | undefined) => {
+		const m = p?.kind === 'tag' ? /^<\/?([a-zA-Z][\w-]*)/.exec(p.s) : null;
+		return !!m && BLOCK.has(m[1]!.toLowerCase());
+	};
+	parts.forEach((p, k) => {
+		if (p.kind !== 'text') return;
+		const prev = parts[k - 1];
+		const next = parts[k + 1];
+		if (!prev || isBlock(prev)) p.s = p.s.trimStart();
+		if (!next || isBlock(next)) p.s = p.s.trimEnd();
+	});
+	return parts
+		.map((p) => p.s)
+		.join('')
+		.trim();
+}
+
+function compactTag(tag: string): string {
+	if (/^<!/.test(tag)) return tag.replace(/\s+/g, ' ');
+	let out = '';
+	let quote = '';
+	let afterEq = false;
+	for (const ch of tag) {
+		if (quote) {
+			out += ch;
+			if (ch === quote) quote = '';
+			continue;
+		}
+		if (/\s/.test(ch)) {
+			if (!afterEq && !out.endsWith(' ')) out += ' ';
+			continue;
+		}
+		if (ch === '=') {
+			if (out.endsWith(' ')) out = out.slice(0, -1);
+			out += '=';
+			afterEq = true;
+			continue;
+		}
+		afterEq = false;
+		if (ch === '"' || ch === "'") quote = ch;
+		out += ch;
+	}
+	return out.replace(/ (\/?>)$/, '$1');
+}
