@@ -41,6 +41,23 @@ const EXT_TO_MIME: Record<string, string> = {
 	xml: 'application/xml',
 	html: 'text/html',
 	zip: 'application/zip',
+	rar: 'application/vnd.rar',
+	'7z': 'application/x-7z-compressed',
+	tar: 'application/x-tar',
+	gz: 'application/gzip',
+	tgz: 'application/gzip',
+	bz2: 'application/x-bzip2',
+	tbz2: 'application/x-bzip2',
+	xz: 'application/x-xz',
+	txz: 'application/x-xz',
+	zst: 'application/zstd',
+	iso: 'application/x-iso9660-image',
+	cab: 'application/vnd.ms-cab-compressed',
+	lzh: 'application/x-lzh-compressed',
+	js: 'text/javascript',
+	mjs: 'text/javascript',
+	cjs: 'text/javascript',
+	css: 'text/css',
 	age: 'application/x-age-encrypted',
 	xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -75,6 +92,16 @@ const MIME_TO_EXT: Record<string, string> = {
 	'text/vtt': 'vtt',
 	'application/yaml': 'yaml',
 	'application/zip': 'zip',
+	'application/vnd.rar': 'rar',
+	'application/x-7z-compressed': '7z',
+	'application/x-tar': 'tar',
+	'application/gzip': 'gz',
+	'application/x-bzip2': 'bz2',
+	'application/x-xz': 'xz',
+	'application/zstd': 'zst',
+	'image/x-icon': 'ico',
+	'text/css': 'css',
+	'text/javascript': 'js',
 	'application/x-age-encrypted': 'age',
 	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
 	'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
@@ -191,6 +218,14 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 		return 'application/zip';
 	}
 	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';
+	if (ascii(head, 0, 4) === 'Rar!' && startsWith(head, [0x1a, 0x07], 4)) return 'application/vnd.rar';
+	if (startsWith(head, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return 'application/x-7z-compressed';
+	if (startsWith(head, [0x1f, 0x8b])) return 'application/gzip';
+	if (ascii(head, 0, 3) === 'BZh' && /[1-9]/.test(ascii(head, 3, 4))) return 'application/x-bzip2';
+	if (startsWith(head, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00])) return 'application/x-xz';
+	if (startsWith(head, [0x28, 0xb5, 0x2f, 0xfd])) return 'application/zstd';
+	if (ascii(head, 257, 262) === 'ustar') return 'application/x-tar';
+	if (ascii(head, 0, 4) === 'MSCF') return 'application/vnd.ms-cab-compressed';
 	if (startsWith(head, [0x42, 0x4d])) return 'image/bmp';
 
 	// Text-ish formats: decide by content, then extension.
@@ -234,6 +269,6 @@ export function kindOf(mime: string): 'pdf' | 'image' | 'audio' | 'video' | 'dat
 		return 'data';
 	}
 	if (mime.startsWith('text/')) return 'text';
-	if (mime === 'application/zip' || mime === 'application/x-age-encrypted') return 'archive';
+	if (/^application\/(zip|x-age-encrypted|vnd\.rar|x-7z-compressed|x-tar|gzip|x-bzip2|x-xz|zstd|vnd\.ms-cab-compressed)$/.test(mime)) return 'archive';
 	return 'other';
 }

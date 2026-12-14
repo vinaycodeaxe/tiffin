@@ -93,7 +93,8 @@
 			'media-range': () => import('./MediaRangeAssist.svelte'),
 			'image-crop': () => import('./CropAssist.svelte'),
 			'image-areas': () => import('./AreasAssist.svelte'),
-			'image-palette': () => import('./PaletteAssist.svelte')
+			'image-palette': () => import('./PaletteAssist.svelte'),
+			'archive-tree': () => import('./ArchiveAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
 		if (load) Assist = (await load()).default;

@@ -130,6 +130,8 @@ import Scaling from '@lucide/svelte/icons/scaling';
 import Grid2x2 from '@lucide/svelte/icons/grid-2x2';
 import Palette from '@lucide/svelte/icons/palette';
 import AppWindow from '@lucide/svelte/icons/app-window';
+import FolderLock from '@lucide/svelte/icons/folder-lock';
+import PackageOpen from '@lucide/svelte/icons/package-open';
 import Contrast from '@lucide/svelte/icons/contrast';
 
 type IconComponent = Component<{
@@ -270,5 +272,7 @@ export const icons: Record<string, IconComponent> = {
 	'grid-2x2': Grid2x2,
 	palette: Palette,
 	'app-window': AppWindow,
+	'folder-lock': FolderLock,
+	'package-open': PackageOpen,
 	contrast: Contrast
 };

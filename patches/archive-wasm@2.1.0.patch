@@ -1,0 +1,23 @@
+diff --git a/src/wasm/bridge.mjs b/src/wasm/bridge.mjs
+index 6e0093bd8eaa23428067e892c9a7410b8653a222..6dbf5931dad08541896d487da9b9178c63b18766 100644
+--- a/src/wasm/bridge.mjs
++++ b/src/wasm/bridge.mjs
+@@ -132,11 +132,16 @@ function errorCheck(cb, checkReturn) {
+             throw new Error('Invalid return code')
+         }
+       } else {
+-        if (errorCode !== 0) throw new ArchiveError(errorCode, errorMsg)
++        // A warning (e.g. a name that can't be converted to the C locale) leaves errno set on
++        // success: only a failed call, or a warning that the data is encrypted, is an error.
++        if (errorCode !== 0 && /encrypt/i.test(errorMsg ?? '')) throw new ArchiveError(errorCode, errorMsg)
+ 
+         if (checkReturn === null) {
+           const pointer = new Pointer(0, returnCode)
+-          if (pointer.isNull()) throw new NullError('Returned unexpected Pointer.NULL')
++          if (pointer.isNull()) {
++            if (errorCode !== 0) throw new ArchiveError(errorCode, errorMsg)
++            throw new NullError('Returned unexpected Pointer.NULL')
++          }
+           return pointer
+         }
+ 

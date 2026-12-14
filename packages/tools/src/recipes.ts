@@ -214,5 +214,17 @@ export const recipes: StarterRecipe[] = [
 			{ tool: 'image.crop', v: 1, params: { aspect: '1:1', shape: 'circle', width: 512 } },
 			{ tool: 'image.compress', v: 1, params: { mode: 'quality', format: 'keep' } }
 		]
+	},
+	{
+		id: 'locked-documents-zip',
+		schema: 'recipe/1',
+		name: 'Locked documents ZIP',
+		emoji: '🗝️',
+		description: 'Shrink PDFs for email, then lock them together in an AES-256 password-protected ZIP.',
+		audience: 'Sending ID proofs, statements and contracts',
+		steps: [
+			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } },
+			{ tool: 'archive.zip-encrypt', v: 1, params: { name: 'documents.zip', encryption: 'aes256' } }
+		]
 	}
 ];

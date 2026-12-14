@@ -184,6 +184,9 @@ settings:
 overrides:
   onnxruntime-web: 1.31.1
 
+patchedDependencies:
+  archive-wasm@2.1.0: af09b4390537b575472d3752343b0c2fd8815dfb0c368d5946dc0463ded11105
+
 importers:
 
   .: {}
@@ -320,6 +323,9 @@ importers:
       '@tiffin/core':
         specifier: workspace:*
         version: link:../core
+      '@zip.js/zip.js':
+        specifier: ^2.25.1
+        version: 2.25.1
       '@zxcvbn-ts/core':
         specifier: ^4.3.0
         version: 4.3.0
@@ -332,6 +338,9 @@ importers:
       age-encryption:
         specifier: ^0.3.1
         version: 0.3.1
+      archive-wasm:
+        specifier: 2.1.0
+        version: 2.1.0(patch_hash=af09b4390537b575472d3752343b0c2fd8815dfb0c368d5946dc0463ded11105)
       barcode-detector:
         specifier: ^3.2.6
         version: 3.2.6(@types/emscripten@1.41.6)
@@ -1517,6 +1526,10 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
+  '@zip.js/zip.js@2.25.1':
+    resolution: {integrity: sha512-/ZRBU5LNmnmj/4SGnvSmYe5UMavqeOg4MvfoMhAr0CRQGpRITwOJ8QD+9ppCIEkuzXJVDz0pIc8ZHCXoKCio1Q==}
+    engines: {bun: '>=0.7.0', deno: '>=1.0.0', node: '>=18.0.0'}
+
   '@zxcvbn-ts/core@4.3.0':
     resolution: {integrity: sha512-Y5Nes+T9TweCdA/X1zji6KZiepThNP52kNXAo9omdyI5fltlDqIBgFeIwEepehzVUiGdYvL+YsbCYyyS3yn2nw==}
 
@@ -1564,6 +1577,10 @@ packages:
   ansi-styles@4.3.0:
     resolution: {integrity: sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==}
     engines: {node: '>=8'}
+
+  archive-wasm@2.1.0:
+    resolution: {integrity: sha512-cIWA2tuHSwp2G0mXajgndCguD1IueFR6PcEwlYxGnFhyoVYNIPdLLQadzQNhsw8XKKq8v+hKKMkj60nY3qiMew==}
+    engines: {node: '>=18.4'}
 
   aria-query@5.3.1:
     resolution: {integrity: sha512-Z/ZeOgVl7bcSYZ/u/rh0fOpvEpq//LZmdbkXyc7syVzjPAhfOa9ebsdTSjEBDU4vs5nC98Kfduj1uFo0qyET3g==}
@@ -3604,6 +3621,8 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
+  '@zip.js/zip.js@2.25.1': {}
+
   '@zxcvbn-ts/core@4.3.0':
     dependencies:
       fastest-levenshtein: 1.0.16
@@ -3654,6 +3673,8 @@ snapshots:
   ansi-styles@4.3.0:
     dependencies:
       color-convert: 2.0.1
+
+  archive-wasm@2.1.0(patch_hash=af09b4390537b575472d3752343b0c2fd8815dfb0c368d5946dc0463ded11105): {}
 
   aria-query@5.3.1: {}
 

@@ -124,7 +124,8 @@ export default defineConfig(({ command }) => ({
 			'@huggingface/transformers',
 			'tesseract.js',
 			'pdfjs-dist',
-			'@sqlite.org/sqlite-wasm'
+			'@sqlite.org/sqlite-wasm',
+			'archive-wasm'
 		]
 	},
 

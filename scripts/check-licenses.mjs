@@ -30,6 +30,8 @@ const ALLOWED = new Set([
 	'CC-BY-3.0',
 	'CC-BY-4.0',
 	'CC0-1.0',
+	// GPL-2.0-or-later code can be used under GPL-3.0, which AGPL-3.0 section 13 lets us combine with.
+	'GPL-2.0-or-later',
 	'GPL-3.0-only',
 	'GPL-3.0-or-later',
 	'ISC',

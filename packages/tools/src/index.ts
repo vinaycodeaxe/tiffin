@@ -35,7 +35,7 @@ export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: strin
 	{ id: 'data', title: 'Data', blurb: 'CSV, JSON, Excel and SQL' },
 	{ id: 'dev', title: 'Developer', blurb: 'Regex, diff, encoders and hashes' },
 	{ id: 'security', title: 'Security', blurb: 'Passwords, 2FA codes, encryption and checksums' },
-	{ id: 'archive', title: 'Files', blurb: 'Zip and unzip' },
+	{ id: 'archive', title: 'Files', blurb: 'ZIP, RAR, 7z and password-protected archives' },
 	{ id: 'utility', title: 'Utilities', blurb: 'QR codes and more' },
 	{ id: 'calculator', title: 'Calculators', blurb: 'EMI, GST, SIP, age, percentages and units' }
 ];

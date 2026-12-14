@@ -44,8 +44,8 @@ describe('catalog integrity', () => {
 		for (const t of tools) for (const p of t.packs ?? []) expect(ids.has(p), `${t.id} → ${p}`).toBe(true);
 	});
 
-	it('ships 17 valid starter recipes', () => {
-		expect(starterRecipes).toHaveLength(17);
+	it('ships 18 valid starter recipes', () => {
+		expect(starterRecipes).toHaveLength(18);
 		expect(new Set(starterRecipes.map((r) => r.id)).size).toBe(starterRecipes.length);
 		for (const r of starterRecipes) {
 			const errors = validateRecipe(r, registry).filter((i) => i.level === 'error');

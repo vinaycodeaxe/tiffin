@@ -1,0 +1,143 @@
+/** ZIP helpers: a tiny central-directory scanner plus AES/ZipCrypto archives via zip.js (lazy). */
+import { ToolError, type TFile } from '@tiffin/core';
+
+export interface ZipEntryInfo {
+	name: string;
+	encrypted: boolean;
+	method: number;
+	compressedSize: number;
+	size: number;
+}
+
+const u16 = (b: Uint8Array, o: number) => b[o]! | (b[o + 1]! << 8);
+const u32 = (b: Uint8Array, o: number) => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
+const u64 = (b: Uint8Array, o: number) => u32(b, o) + u32(b, o + 4) * 2 ** 32;
+
+/** Read the central directory (supports ZIP64). Returns null when this isn't a readable ZIP. */
+export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
+	const min = Math.max(0, bytes.length - 22 - 0xffff);
+	let eocd = -1;
+	for (let i = bytes.length - 22; i >= min; i--) {
+		if (u32(bytes, i) === 0x06054b50) {
+			eocd = i;
+			break;
+		}
+	}
+	if (eocd < 0) return null;
+	let count = u16(bytes, eocd + 10);
+	let offset = u32(bytes, eocd + 16);
+	if (count === 0xffff || offset === 0xffffffff) {
+		const loc = eocd - 20;
+		if (loc < 0 || u32(bytes, loc) !== 0x07064b50) return null;
+		const rec = u64(bytes, loc + 8);
+		if (rec + 56 > bytes.length || u32(bytes, rec) !== 0x06064b50) return null;
+		count = u64(bytes, rec + 32);
+		offset = u64(bytes, rec + 48);
+	}
+	const utf8 = new TextDecoder();
+	const out: ZipEntryInfo[] = [];
+	let p = offset;
+	for (let i = 0; i < count; i++) {
+		if (p + 46 > bytes.length || u32(bytes, p) !== 0x02014b50) return null;
+		const flags = u16(bytes, p + 8);
+		const n = u16(bytes, p + 28);
+		const e = u16(bytes, p + 30);
+		const c = u16(bytes, p + 32);
+		out.push({
+			name: utf8.decode(bytes.subarray(p + 46, p + 46 + n)),
+			encrypted: (flags & 1) === 1,
+			method: u16(bytes, p + 10),
+			compressedSize: u32(bytes, p + 20),
+			size: u32(bytes, p + 24)
+		});
+		p += 46 + n + e + c;
+	}
+	return out;
+}
+
+/** Files that are already compressed gain nothing from deflate. */
+export const STORED = /^(image\/(jpeg|png|webp|avif|gif|heic|heif)|video\/|audio\/(mpeg|mp4|aac|ogg)|application\/(zip|pdf|x-age-encrypted|gzip|x-7z-compressed|vnd\.rar|x-xz|x-bzip2))/;
+
+async function zipjs() {
+	// The "native" build uses the browser's CompressionStream (with a JS fallback): no WASM, no inline
+	// workers. We already run inside a tool worker, so zip.js must not spawn its own.
+	const lib = await import('@zip.js/zip.js/lib/zip-core-native.js');
+	lib.configure({ useWebWorkers: false });
+	return lib;
+}
+
+export interface ZipWriteOptions {
+	password: string;
+	/** Legacy PKWARE encryption — weak, only for very old unzip tools. */
+	zipCrypto?: boolean;
+	level: 'auto' | 'store' | 'max';
+	signal?: AbortSignal;
+	onProgress?: (fraction: number, name: string) => void;
+}
+
+/** Build a password-protected ZIP (WinZip AES-256 by default). */
+export async function writeProtectedZip(files: TFile[], o: ZipWriteOptions): Promise<Blob> {
+	const { BlobReader, BlobWriter, ZipWriter } = await zipjs();
+	const writer = new ZipWriter(new BlobWriter('application/zip'), {
+		password: o.password,
+		encryptionStrength: 3,
+		zipCrypto: !!o.zipCrypto,
+		signal: o.signal
+	});
+	for (let i = 0; i < files.length; i++) {
+		const f = files[i]!;
+		o.onProgress?.(i / files.length, f.name);
+		const store = o.level === 'store' || (o.level === 'auto' && STORED.test(f.type));
+		await writer.add(f.name, new BlobReader(f.blob), { level: store ? 0 : o.level === 'max' ? 9 : 6, lastModDate: new Date() });
+	}
+	return writer.close();
+}
+
+export interface ZipReadLimits {
+	maxEntries: number;
+	maxTotal: number;
+	maxRatio: number;
+	skip?: (name: string) => boolean;
+}
+
+/** Extract every file from a (possibly encrypted) ZIP with zip.js. */
+export async function readProtectedZip(blob: Blob, name: string, password: string, limits: ZipReadLimits): Promise<{ name: string; data: Uint8Array }[]> {
+	const { BlobReader, Uint8ArrayWriter, ZipReader } = await zipjs();
+	const reader = new ZipReader(new BlobReader(blob), password ? { password } : {});
+	const out: { name: string; data: Uint8Array }[] = [];
+	try {
+		let entries;
+		try {
+			entries = await reader.getEntries();
+		} catch {
+			throw new ToolError(`Couldn't open “${name}”.`, 'The ZIP may be damaged or incomplete.');
+		}
+		const files = entries.filter((e) => !e.directory && !limits.skip?.(e.filename));
+		if (files.length > limits.maxEntries) throw new ToolError('This archive has too many files to open safely.');
+		let total = 0;
+		for (const e of files) {
+			total += e.uncompressedSize;
+			if (total > limits.maxTotal || (e.compressedSize > 0 && e.uncompressedSize / e.compressedSize > limits.maxRatio && e.uncompressedSize > 50 * 1024 * 1024)) {
+				throw new ToolError('This archive expands to an unsafe size (possible “zip bomb”).', 'Extract it with a desktop tool if you trust it.');
+			}
+		}
+		if (files.some((e) => e.encrypted) && !password) {
+			throw new ToolError(`“${name}” is password-protected.`, 'Enter its password in Options, then press Run again.');
+		}
+		for (const e of files) {
+			if (!('getData' in e) || typeof e.getData !== 'function') continue;
+			try {
+				out.push({ name: e.filename, data: await e.getData(new Uint8ArrayWriter(), password ? { password } : {}) });
+			} catch (err) {
+				const msg = (err as Error).message ?? '';
+				if (/password/i.test(msg)) throw new ToolError(`Wrong password for “${name}”.`, 'Check the password (it is case-sensitive) and try again.');
+				if (/signature/i.test(msg)) throw new ToolError(`“${e.filename}” failed its integrity check.`, 'The password may be wrong or the file was changed after it was encrypted.');
+				if (/compression method/i.test(msg)) throw new ToolError(`“${e.filename}” uses a compression method this browser can't read.`);
+				throw new ToolError(`Couldn't extract “${e.filename}” from “${name}”.`, 'The ZIP may be damaged.');
+			}
+		}
+	} finally {
+		await reader.close().catch(() => {});
+	}
+	return out;
+}

@@ -11,3 +11,5 @@ allowBuilds:
   tesseract.js: false
 overrides:
   onnxruntime-web: 1.31.1
+patchedDependencies:
+  archive-wasm@2.1.0: patches/archive-wasm@2.1.0.patch
