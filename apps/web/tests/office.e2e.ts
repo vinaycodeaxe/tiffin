@@ -384,6 +384,8 @@ test.describe('Office engine (LibreOffice)', () => {
 	});
 
 	test('converts between Office formats', async ({ page, context }) => {
+		// Three tools, each a new page that starts the engine again: about 4 minutes in WebKit on Linux CI.
+		test.setTimeout(480_000);
 		await servePack(context);
 		await page.goto('tools/word-to-odt');
 		await addFiles(page, [await docxFile('letter.docx', ['Letter', 'Kept word for word.'])]);
