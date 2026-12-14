@@ -30,8 +30,8 @@
 		{
 			q: 'Does it work offline?',
 			a: tool.offlineReady
-				? 'Yes. Once the page has loaded (or you have installed Tiffin), it keeps working without an internet connection.'
-				: 'After the first use downloads its engine, yes — everything is cached on your device.'
+				? `Yes, once you've used it: Tiffin keeps its code on your device, so it works without an internet connection. To get every tool ready in advance, use “Make all tools work offline” in Settings.`
+				: `Yes, once you've used it: the first use downloads its engine, and Tiffin keeps it on your device. To get every tool ready in advance, use “Make all tools work offline” in Settings.`
 		}
 	]);
 

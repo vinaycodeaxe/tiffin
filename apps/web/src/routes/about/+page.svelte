@@ -214,7 +214,10 @@
 				<strong>Private by construction.</strong> No uploads, no accounts, no tracking — enforced by the
 				browser, not just promised.
 			</li>
-			<li><strong>Works offline.</strong> Install it once and it keeps working anywhere.</li>
+			<li>
+				<strong>Works offline.</strong> Tools you've used keep working without a connection; download
+				the rest in Settings.
+			</li>
 			<li>
 				<strong>Respectful design.</strong> No streaks, nagging or dark patterns. Calm mode switches off
 				every engagement feature.

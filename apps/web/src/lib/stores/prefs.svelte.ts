@@ -9,6 +9,8 @@ interface Saved {
 	hyperlegible: boolean;
 	keepShelf: boolean;
 	stats: boolean;
+	autoOffline: boolean;
+	offlineAll: boolean;
 }
 
 class Prefs {
@@ -20,6 +22,10 @@ class Prefs {
 	keepShelf = $state(false);
 	/** Show impact counters on the home page. */
 	stats = $state(true);
+	/** Download every tool for offline use in the background, on fast connections that aren't mobile data. */
+	autoOffline = $state(true);
+	/** The user made every tool work offline (Settings): keep it that way after updates. */
+	offlineAll = $state(false);
 
 	constructor() {
 		if (!browser) return;
@@ -30,6 +36,8 @@ class Prefs {
 			this.hyperlegible = !!s.hyperlegible;
 			this.keepShelf = !!s.keepShelf;
 			this.stats = s.stats ?? true;
+			this.autoOffline = s.autoOffline ?? true;
+			this.offlineAll = !!s.offlineAll;
 		} catch {
 			/* defaults */
 		}
@@ -48,7 +56,9 @@ class Prefs {
 			calm: this.calm,
 			hyperlegible: this.hyperlegible,
 			keepShelf: this.keepShelf,
-			stats: this.stats
+			stats: this.stats,
+			autoOffline: this.autoOffline,
+			offlineAll: this.offlineAll
 		};
 		try {
 			localStorage.setItem(KEY, JSON.stringify(s));

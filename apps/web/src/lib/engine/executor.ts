@@ -9,6 +9,7 @@ import {
 	type TFile,
 	type ToolMeta
 } from '@tiffin/core';
+import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { assetUrl, packsUrl } from '#lib/paths.js';
 
 let device: DeviceInfo | null = null;
@@ -106,7 +107,8 @@ class WorkerPool {
 		worker.onmessage = (e: MessageEvent<WorkerReply>) => this.onMessage(e.data);
 		worker.onerror = (e) => {
 			e.preventDefault();
-			this.crash(slot, e.message);
+			// A worker whose script couldn't load gets a plain Event rather than an ErrorEvent.
+			this.crash(slot, e.message, !(e instanceof ErrorEvent));
 		};
 		this.slots.push(slot);
 		return slot;
@@ -141,15 +143,18 @@ class WorkerPool {
 		this.slots = this.slots.filter((s) => s !== slot);
 	}
 
-	private crash(slot: Slot, message: string) {
+	private crash(slot: Slot, message: string | undefined, didNotLoad = false) {
 		for (const [id, job] of this.jobs) {
 			if (job.slot !== slot) continue;
 			this.jobs.delete(id);
 			job.reject(
-				new ToolError(
-					'The tool stopped unexpectedly.',
-					message || 'The file may be too large for this device — try a smaller one or a computer.'
-				)
+				didNotLoad
+					? loadFailure()
+					: new ToolError(
+							'The tool stopped unexpectedly.',
+							message ||
+								'The file may be too large for this device — try a smaller one or a computer.'
+						)
 			);
 		}
 		this.remove(slot);
@@ -171,6 +176,7 @@ class WorkerPool {
 			this.release(job.slot);
 			if (msg.type === 'done') job.resolve(msg.files ?? []);
 			else if (msg.error?.name === 'AbortError') job.reject(new CancelledError());
+			else if (isLoadFailure(msg.error?.message)) job.reject(loadFailure());
 			else
 				job.reject(new ToolError(msg.error?.message ?? 'Something went wrong.', msg.error?.hint));
 		}
@@ -224,10 +230,14 @@ async function runMain(
 	hooks: JobHooks
 ): Promise<TFile[]> {
 	// Every tool's runner, loaded with the first main-thread run rather than with the page.
-	const { runners } = await import('@tiffin/tools/runners');
-	const load = runners[tool.id];
-	if (!load) throw new ToolError(`${tool.title} isn't available in this version.`);
-	const mod = await load();
+	const mod = await (async () => {
+		const { runners } = await import('@tiffin/tools/runners');
+		const load = runners[tool.id];
+		if (!load) throw new ToolError(`${tool.title} isn't available in this version.`);
+		return load();
+	})().catch((e: unknown) => {
+		throw isLoadFailure((e as Error)?.message) ? loadFailure() : e;
+	});
 	return mod.run(files, params, {
 		signal: hooks.signal,
 		progress: hooks.onProgress,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
 	import type { TFile, ToolMeta } from '@tiffin/core';
+	import { link } from '#lib/paths.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -71,7 +72,7 @@
 		<Icon name="triangle-exclamation-point" size={24} />
 		<p>
 			This studio couldn't load. If you're offline, open it once while online so it's saved for
-			offline use.
+			offline use, or make all tools work offline in <a href={link('/settings')}>Settings</a>.
 		</p>
 	</div>
 {:else}

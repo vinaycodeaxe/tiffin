@@ -191,8 +191,11 @@
 					Open your browser's developer tools → <em>Network</em> tab, then use any tool. You'll only see
 					downloads from this site.
 				</li>
-				<li>Turn on airplane mode after the page loads. The tools keep working.</li>
-				<li>Install Tiffin (Add to Home Screen) and use it fully offline.</li>
+				<li>Use a tool once, then turn on airplane mode. It keeps working.</li>
+				<li>
+					Install Tiffin (Add to Home Screen), make all tools work offline in Settings, and use it
+					with no connection at all.
+				</li>
 			</ol>
 		</section>
 

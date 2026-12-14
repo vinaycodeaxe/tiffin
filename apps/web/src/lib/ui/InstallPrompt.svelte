@@ -12,11 +12,11 @@
 			<strong>Keep Tiffin on your {install.platform === 'desktop' ? 'dock' : 'home screen'}</strong>
 			{#if install.platform === 'ios' && !install.canPrompt}
 				<p>
-					Tap <Icon name="share-2" size={14} /> Share, then <b>Add to Home Screen</b>. Installed, it
-					works offline and keeps your offline packs safe from Safari's 7-day cleanup.
+					Tap <Icon name="share-2" size={14} /> Share, then <b>Add to Home Screen</b>. Installed,
+					the tools you've used work offline, safe from Safari's 7-day cleanup.
 				</p>
 			{:else}
-				<p>One tap, no app store. Works offline and opens like an app.</p>
+				<p>One tap, no app store. Opens like an app, and tools you've used work offline.</p>
 			{/if}
 		</div>
 		<div class="act">

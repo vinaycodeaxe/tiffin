@@ -61,6 +61,17 @@ export const test = base.extend<{ guard: Guard }>({
 			await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 			return res;
 		};
+		// No background download of every tool (Settings → Offline) unless a test turns it on, so each test
+		// downloads only what it uses, and offline tests show what using a tool saves.
+		await page.addInitScript(() => {
+			try {
+				const prefs = JSON.parse(localStorage.getItem('tiffin:prefs') ?? '{}') as object;
+				if (!('autoOffline' in prefs))
+					localStorage.setItem('tiffin:prefs', JSON.stringify({ ...prefs, autoOffline: false }));
+			} catch {
+				/* no storage on this page */
+			}
+		});
 		await use(page);
 	},
 	guard: [

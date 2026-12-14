@@ -12,8 +12,8 @@ function deps(file, seen) {
 		deps(resolve(dirname(file), m[1]), seen);
 }
 
-/** The files a page loads before it's interactive, and their gzipped size in bytes. */
-export function firstLoad(build, page) {
+/** The JS and CSS files a page loads before it's interactive (absolute paths in build/). */
+export function pageFiles(build, page) {
 	const html = readFileSync(join(build, page), 'utf8');
 	const seen = new Set();
 	// Asset URLs can be relative or absolute and carry the base path: map them back into build/.
@@ -22,7 +22,12 @@ export function firstLoad(build, page) {
 		if (p.endsWith('.js')) deps(p, seen);
 		else seen.add(p);
 	}
-	const files = [...seen];
+	return [...seen];
+}
+
+/** The files a page loads before it's interactive, and their gzipped size in bytes. */
+export function firstLoad(build, page) {
+	const files = pageFiles(build, page);
 	const bytes = files.reduce((n, f) => n + gzipSync(readFileSync(f), { level: 9 }).length, 0);
 	return { files, bytes };
 }

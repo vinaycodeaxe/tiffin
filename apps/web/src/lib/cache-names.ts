@@ -1,6 +1,9 @@
 /** Cache names shared by the app and its service worker. Bump PACK_CACHE when model/engine files change. */
 export const PACK_CACHE = 'tiffin-packs-v1';
+/** Pages, their data and small static files, one cache per version. */
 export const SHELL_PREFIX = 'tiffin-shell-';
+/** Build files (/_app/immutable/), named by their content: shared by versions, pruned on update. */
+export const CODE_CACHE = 'tiffin-code';
 /** Files shared to Tiffin from the OS share sheet, held until /open picks them up. */
 export const SHARE_CACHE = 'tiffin-share';
 

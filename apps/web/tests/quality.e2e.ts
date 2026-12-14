@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
 import { securityHeaders } from '../security.config.js';
 import { connectOrigins } from '../site.config.js';
 import { downloaded, expect, makePdf, pageCount, pdfFile, test } from './fixtures';
@@ -7,37 +8,124 @@ import { hostHeaders } from './hosting';
 // Offline use and the service worker: also run under a base path, and part of the smoke set.
 const BASE_SMOKE = { tag: ['@base', '@smoke'] };
 
+/** Merges two one-page PDFs with Merge PDF (the current page) and checks the download has both pages. */
+async function mergeTwoPdfs(page: Page) {
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles([
+			pdfFile('a.pdf', await makePdf(['1'])),
+			pdfFile('b.pdf', await makePdf(['2']))
+		]);
+	await page.getByRole('button', { name: 'Merge PDF', exact: true }).click();
+	const save = page.getByRole('button', { name: 'Download', exact: true });
+	await expect(save).toBeVisible({ timeout: 30_000 });
+	const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
+	expect(await pageCount(await downloaded(download))).toBe(2);
+}
+
+/**
+ * Goes offline with only what the service worker saved: Chromium's offline mode still serves the browser's
+ * HTTP cache, which can be cleared at any time, so it's emptied first.
+ */
+async function offline(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Network.clearBrowserCache');
+	await cdp.detach();
+	await page.context().setOffline(true);
+}
+
+/** Waits until the service worker is active and controls the page, as on any visit after the first. */
+async function controlled(page: Page) {
+	await page.evaluate(async () => {
+		await navigator.serviceWorker.ready;
+	});
+	await page.reload();
+	await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+}
+
 test(
-	'keeps working offline after the first visit',
+	'starts and navigates offline after the first visit',
 	BASE_SMOKE,
 	async ({ page, context, browserName }) => {
 		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
 		await page.goto('./');
-		await page.evaluate(async () => {
-			await navigator.serviceWorker.ready;
-		});
-		await page.reload();
-		await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+		await controlled(page);
 
-		await context.setOffline(true);
+		// Pages never opened before come from what the first visit saved: every page and the code it loads.
+		await offline(page);
+		await page.goto('tools');
+		await expect(page.locator('h1')).toBeVisible();
 		await page.goto('tools/merge-pdf');
 		await expect(page.locator('h1')).toHaveText('Merge PDF');
+		// In-app navigation fetches the next page's code and data, from the cache too.
 		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([
-				pdfFile('a.pdf', await makePdf(['1'])),
-				pdfFile('b.pdf', await makePdf(['2']))
-			]);
-		await page.getByRole('button', { name: 'Merge PDF', exact: true }).click();
-		const [download] = await Promise.all([
-			page.waitForEvent('download'),
-			page.getByRole('button', { name: 'Download', exact: true }).click()
-		]);
-		expect(await pageCount(await downloaded(download))).toBe(2);
+			.getByRole('navigation', { name: 'Main' })
+			.getByRole('link', { name: 'Recipes' })
+			.click();
+		await expect(page).toHaveURL(/\/recipes$/);
+		await expect(page.locator('h1')).toBeVisible();
 		await context.setOffline(false);
 	}
 );
+
+test(
+	'a tool keeps working offline once it has been used',
+	BASE_SMOKE,
+	async ({ page, context, browserName }) => {
+		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		await page.goto('tools/merge-pdf');
+		await controlled(page);
+		await mergeTwoPdfs(page);
+
+		await offline(page);
+		await page.reload();
+		await mergeTwoPdfs(page);
+		await context.setOffline(false);
+	}
+);
+
+test('Settings saves every tool for offline use', async ({ page, context, browserName }) => {
+	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+	test.setTimeout(90_000);
+	await page.goto('settings');
+	await controlled(page);
+	const row = page.getByTestId('tool-files');
+	await expect(row).toContainText(/of \d+ files on this device · .+ to download/);
+	await row.getByRole('button', { name: /^Get/ }).click();
+	await expect(row.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
+
+	// A tool never used before, offline.
+	await offline(page);
+	await page.goto('tools/merge-pdf');
+	await mergeTwoPdfs(page);
+	await context.setOffline(false);
+});
+
+test('on fast Wi-Fi every tool downloads in the background, but not on a first visit', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+	test.setTimeout(90_000);
+	await page.addInitScript(() => {
+		const prefs = JSON.parse(localStorage.getItem('tiffin:prefs') ?? '{}') as object;
+		localStorage.setItem('tiffin:prefs', JSON.stringify({ ...prefs, autoOffline: true }));
+		Object.defineProperty(Navigator.prototype, 'connection', {
+			get: () => ({ effectiveType: '4g', type: 'wifi', saveData: false })
+		});
+	});
+	await page.goto('settings');
+	const row = page.getByTestId('tool-files');
+	// The first visit saves only what the site needs; the download would start 5 seconds in.
+	await expect(row).toContainText(/to download/, { timeout: 30_000 });
+	await page.waitForTimeout(8000);
+	await expect(row).toContainText(/to download/);
+	await expect(row.getByRole('button', { name: /^Get/ })).toBeVisible();
+
+	await page.reload();
+	await expect(row.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
+});
 
 test(
 	'pages served by the service worker carry the security policy',

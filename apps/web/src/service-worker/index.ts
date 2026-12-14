@@ -1,10 +1,12 @@
-// Tiffin service worker: offline app shell + on-demand engine/model cache.
-// Updates wait for the user to click "Refresh" (no surprise reloads mid-task).
+// Tiffin service worker. A first visit stays small: it saves only what the site needs to start and navigate
+// offline (every page, its data and the code pages load), listed in /_app/offline.json by
+// scripts/write-offline.mjs. A tool's own code, workers and WebAssembly are saved the first time it's used,
+// or all at once from Settings → "Make all tools work offline" (also quietly, on fast Wi-Fi: see
+// #lib/offline.ts). Updates wait for the user to click "Refresh" (no surprise reloads mid-task).
 import { self } from '$app/service-worker';
-import { assets, immutable, prerendered } from '$app/manifest';
 import { version } from '$app/env';
-import { HOST_FILES } from '../../security.config.js';
 import {
+	CODE_CACHE,
 	isPackPath,
 	PACK_CACHE,
 	pageKey,
@@ -26,28 +28,23 @@ const PACK_HOST = /^https:\/\//.test(__PACKS_URL__.trim())
 	? __PACKS_URL__.trim().replace(/\/?$/, '/')
 	: null;
 
-/** Site pathname for a build-manifest path, whether it's listed with or without the base path. */
+/** Site pathname for a build path ('/tools' → '/tiffin/tools' under a base path). */
 function abs(p: string): string {
 	if (p.startsWith(BASE)) return p;
 	if (`${p}/` === BASE) return BASE;
 	return BASE + p.replace(/^\/+/, '');
 }
 
-const hostFiles = new Set(HOST_FILES);
-
-/** Big WebAssembly codecs are cached the first time a tool needs them (or via Settings → Offline). */
-const lazyWasm = immutable.map((f) => abs(f.path)).filter((p) => p.endsWith('.wasm'));
-const PRECACHE = [
-	...immutable.map((f) => abs(f.path)).filter((p) => !p.endsWith('.wasm')),
-	...prerendered.map((p) => pageKey(abs(p.path), BASE)),
-	...assets
-		.map((a) => abs(a.path))
-		.filter((p) => {
-			const path = sitePath(p, BASE) ?? p;
-			// Licence texts and notices (/licenses/) are read online, not kept for offline use.
-			return !isPackPath(path) && !hostFiles.has(path) && !path.startsWith('/licenses/');
-		})
-];
+/** /_app/offline.json: see scripts/write-offline.mjs. */
+interface OfflineList {
+	version: string;
+	/** Saved on install: pages (by URL), their __data.json, the build files they load, small static files. */
+	install: string[];
+	/** Every other build file: [path, bytes, bytes to download]. Saved when used, or on request. */
+	tools: [string, number, number][];
+}
+const LIST = abs('/_app/offline.json');
+const isCode = (p: string) => p.startsWith('/_app/immutable/');
 
 let uploads = 0;
 // Same-origin only, so Vary (e.g. `Vary: Origin` on module scripts) must not cause offline misses.
@@ -58,15 +55,80 @@ async function tell(message: Record<string, unknown>, target?: Client | null) {
 	for (const c of targets) c.postMessage(message);
 }
 
+/** This version's list, kept with its pages: the worker can be stopped and restarted at any time. */
+async function offlineList(): Promise<OfflineList | null> {
+	const hit = await (await caches.open(SHELL)).match(LIST);
+	return hit ? ((await hit.json()) as OfflineList) : null;
+}
+
+/** Pathnames of the build files saved so far. */
+async function savedCode(): Promise<Set<string>> {
+	const code = await caches.open(CODE_CACHE);
+	return new Set((await code.keys()).map((r) => new URL(r.url).pathname));
+}
+
+/** Runs `task` for each item, `limit` at a time. */
+async function each<T>(items: T[], limit: number, task: (item: T) => Promise<void>) {
+	let next = 0;
+	const run = async () => {
+		while (next < items.length) await task(items[next++]);
+	};
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+}
+
 self.addEventListener('install', (event) => {
-	event.waitUntil(caches.open(SHELL).then((c) => c.addAll([...new Set(PRECACHE)])));
+	event.waitUntil(install());
 });
+
+async function install() {
+	const res = await fetch(`${LIST}?v=${encodeURIComponent(version)}`, { cache: 'no-cache' });
+	if (!res.ok) throw new Error(`${LIST}: HTTP ${res.status}`);
+	const list = (await res.clone().json()) as OfflineList;
+	// The site was deployed again after this worker was fetched: the next worker installs instead.
+	if (list.version !== version) throw new Error(`${LIST} is for version ${list.version}`);
+	const [shell, code] = await Promise.all([caches.open(SHELL), caches.open(CODE_CACHE)]);
+	await keepEarlierCode(list, code);
+	// Build files are named by their content, so the ones already saved (by an earlier version, or when a
+	// tool used them) aren't downloaded again. Pages and their data change with every version.
+	const saved = await savedCode();
+	const files = list.install.filter(isCode).map(abs);
+	await code.addAll(files.filter((f) => !saved.has(f)));
+	await shell.addAll(list.install.filter((p) => !isCode(p)).map((p) => pageKey(abs(p), BASE)));
+	await shell.put(LIST, res);
+}
+
+/** Moves build files this version still uses out of the caches of versions that kept them with their pages. */
+async function keepEarlierCode(list: OfflineList, code: Cache) {
+	const wanted = new Set([...list.install.filter(isCode), ...list.tools.map(([p]) => p)].map(abs));
+	const saved = await savedCode();
+	for (const name of await caches.keys()) {
+		if (!name.startsWith(SHELL_PREFIX) || name === SHELL) continue;
+		const old = await caches.open(name);
+		for (const req of await old.keys()) {
+			const path = new URL(req.url).pathname;
+			if (!wanted.has(path) || saved.has(path)) continue;
+			const res = await old.match(req);
+			if (res) await code.put(path, res);
+			saved.add(path);
+		}
+	}
+}
 
 self.addEventListener('activate', (event) => {
 	event.waitUntil(
 		(async () => {
 			for (const key of await caches.keys())
 				if (key.startsWith(SHELL_PREFIX) && key !== SHELL) await caches.delete(key);
+			// Build files no version in use needs any more.
+			const list = await offlineList();
+			if (list) {
+				const used = new Set(
+					[...list.install.filter(isCode), ...list.tools.map(([p]) => p)].map(abs)
+				);
+				const code = await caches.open(CODE_CACHE);
+				for (const req of await code.keys())
+					if (!used.has(new URL(req.url).pathname)) await code.delete(req);
+			}
 			await self.clients.claim();
 		})()
 	);
@@ -77,40 +139,85 @@ self.addEventListener('message', (event) => {
 	const source = event.source as Client | null;
 	if (type === 'skip-waiting') void self.skipWaiting();
 	else if (type === 'ledger?') void tell({ type: 'ledger', uploads }, source);
-	else if (type === 'offline-all') event.waitUntil(cacheAllWasm(source));
+	else if (type === 'offline-all') event.waitUntil(saveAllTools());
 	else if (type === 'offline-status') event.waitUntil(status(source));
+	else if (type === 'adopt') event.waitUntil(adopt());
 });
 
-async function status(source: Client | null) {
-	const cache = await caches.open(SHELL);
+/** How much of every tool is saved for offline use (Settings → Offline). */
+async function status(target: Client | null) {
+	const list = await offlineList();
+	const saved = await savedCode();
 	let cached = 0;
-	for (const p of lazyWasm) if (await cache.match(p, MATCH)) cached++;
+	let missing = 0;
+	let bytes = 0;
+	for (const [path, size, download] of list?.tools ?? []) {
+		bytes += size;
+		if (saved.has(abs(path))) cached++;
+		else missing += download;
+	}
 	await tell(
 		{
 			type: 'offline-status',
 			version,
-			shell: PRECACHE.length,
-			wasm: { cached, total: lazyWasm.length }
+			saving: !!saving,
+			tools: list ? { cached, total: list.tools.length, missing, bytes } : null
 		},
-		source
+		target
 	);
 }
 
-async function cacheAllWasm(source: Client | null) {
-	const cache = await caches.open(SHELL);
-	let done = 0;
-	for (const p of lazyWasm) {
-		if (!(await cache.match(p, MATCH))) {
-			try {
-				await cache.add(p);
-			} catch {
-				/* reported via status */
-			}
+let saving: Promise<void> | null = null;
+
+/** Saves every tool's files for offline use, telling open pages how far it got. */
+function saveAllTools(): Promise<void> {
+	saving ??= (async () => {
+		let stale = false;
+		try {
+			const list = await offlineList();
+			const saved = await savedCode();
+			const missing = (list?.tools ?? []).filter(([path]) => !saved.has(abs(path)));
+			const total = missing.reduce((n, [, , download]) => n + download, 0);
+			const code = await caches.open(CODE_CACHE);
+			let done = 0;
+			await each(missing, 3, async ([path, , download]) => {
+				try {
+					const res = await fetch(abs(path));
+					if (res.ok) await code.put(abs(path), res);
+					else stale ||= res.status === 404;
+				} catch {
+					/* offline: what's missing shows in the status */
+				}
+				done += download;
+				await tell({ type: 'offline-progress', done, total });
+			});
+		} finally {
+			saving = null;
 		}
-		done++;
-		await tell({ type: 'offline-progress', done, total: lazyWasm.length }, source);
-	}
-	await status(source);
+		if (stale) void self.registration.update().catch(() => {});
+		await status(null);
+	})();
+	return saving;
+}
+
+/**
+ * On a first visit the page loads before this worker takes over, so the files it (and its workers) used
+ * so far are only in the browser's HTTP cache: keep them too, without downloading anything.
+ */
+async function adopt() {
+	const list = await offlineList();
+	if (!list) return;
+	const saved = await savedCode();
+	const code = await caches.open(CODE_CACHE);
+	const candidates = list.tools.map(([p]) => abs(p)).filter((p) => !saved.has(p));
+	await each(candidates, 6, async (path) => {
+		try {
+			const res = await fetch(path, { cache: 'only-if-cached', mode: 'same-origin' });
+			if (res.ok) await code.put(path, res);
+		} catch {
+			/* not in the HTTP cache */
+		}
+	});
 }
 
 self.addEventListener('fetch', (event) => {
@@ -201,19 +308,22 @@ async function packFirst(req: Request): Promise<Response> {
 }
 
 async function shellFirst(req: Request, url: URL, path: string): Promise<Response> {
-	const cache = await caches.open(SHELL);
+	const code = isCode(path);
+	const cache = await caches.open(code ? CODE_CACHE : SHELL);
 	const key = req.mode === 'navigate' ? pageKey(url.pathname, BASE) : req;
 	const hit = await cache.match(key, MATCH);
 	if (hit) return hit;
 	try {
 		const res = await fetch(req);
-		// Hashed build files never change, so they're safe to keep (e.g. codecs fetched on first use).
-		if (res.status === 200 && path.startsWith('/_app/immutable/'))
-			void cache.put(req, res.clone()).catch(() => {});
+		// Build files never change, so a tool's code, workers and codecs are kept the first time it's used.
+		if (code && res.status === 200) void cache.put(req, res.clone()).catch(() => {});
+		// Gone from the server: the site was updated since this version loaded. Fetching the new worker
+		// lets the page offer the update (its "Refresh" banner).
+		if (code && res.status === 404) void self.registration.update().catch(() => {});
 		return res;
 	} catch (e) {
 		if (req.mode === 'navigate') {
-			const home = await cache.match(BASE, MATCH);
+			const home = await caches.match(BASE, { ...MATCH, cacheName: SHELL });
 			if (home) return home;
 		}
 		throw e;

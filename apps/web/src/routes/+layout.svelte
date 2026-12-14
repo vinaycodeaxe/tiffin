@@ -8,6 +8,7 @@
 	import { browser, dev } from '$app/env';
 	import { page } from '$app/state';
 	import { installTrustedTypes } from '#lib/trusted-types.js';
+	import { offlineUpkeep } from '#lib/offline.js';
 	import { assetUrl, link } from '#lib/paths.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { install } from '#lib/stores/install.svelte.js';
@@ -43,6 +44,8 @@
 	async function registerServiceWorker() {
 		const sw = navigator.serviceWorker;
 		if (!sw) return;
+		// A first visit: this page and its workers load before the service worker takes over.
+		const uncontrolled = !sw.controller;
 		if (document.readyState !== 'complete')
 			await new Promise((r) => addEventListener('load', r, { once: true }));
 		await new Promise((r) => setTimeout(r, 1000));
@@ -76,6 +79,12 @@
 			reloading = true;
 			location.reload();
 		});
+		const active = (await sw.ready).active;
+		if (active)
+			offlineUpkeep(active, {
+				uncontrolled,
+				prefs: { all: prefs.offlineAll, auto: prefs.autoOffline }
+			});
 	}
 
 	function applyUpdate() {
@@ -157,7 +166,8 @@
 				<TiffinMark size={22} /><span class="word">Tiffin</span>
 			</a>
 			<p class="muted">
-				Your files never leave your device. Every tool runs in your browser — even offline.
+				Your files never leave your device. Every tool runs in your browser, and tools you've used
+				work offline.
 			</p>
 		</div>
 		<nav aria-label="Footer">

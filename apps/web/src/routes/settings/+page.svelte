@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { version } from '$app/env';
 	import { formatBytes } from '@tiffin/core';
 	import {
 		cachedBytes,
@@ -35,8 +36,11 @@
 	let rows = $state<Row[]>([]);
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
-	let shell = $state<{ version: string; wasm: { cached: number; total: number } } | null>(null);
-	let codecProgress = $state<number | null>(null);
+	/** Every tool's code, workers and WebAssembly, as the service worker reports it. */
+	type ToolFiles = { cached: number; total: number; missing: number; bytes: number };
+	let toolFiles = $state<ToolFiles | null>(null);
+	let toolProgress = $state<number | null>(null);
+	let worker: ServiceWorker | null = null;
 	let controller: AbortController | null = null;
 
 	function onSwMessage(e: MessageEvent) {
@@ -44,24 +48,26 @@
 			type?: string;
 			done?: number;
 			total?: number;
-			version?: string;
-			wasm?: { cached: number; total: number };
+			saving?: boolean;
+			tools?: ToolFiles | null;
 		};
-		if (m?.type === 'offline-progress' && m.total) codecProgress = (m.done ?? 0) / m.total;
-		if (m?.type === 'offline-status' && m.wasm) {
-			shell = { version: m.version ?? '', wasm: m.wasm };
-			if (codecProgress !== null) {
-				codecProgress = null;
-				toasts.show({ kind: 'success', title: 'All tools are ready offline' });
+		if (m?.type === 'offline-progress' && m.total) toolProgress = (m.done ?? 0) / m.total;
+		if (m?.type === 'offline-status' && m.tools) {
+			toolFiles = m.tools;
+			if (m.saving) toolProgress ??= 0;
+			else if (toolProgress !== null) {
+				toolProgress = null;
+				if (!m.tools.missing) toasts.show({ kind: 'success', title: 'Every tool works offline' });
 			}
 		}
 	}
 
 	onMount(() => {
 		navigator.serviceWorker?.addEventListener('message', onSwMessage);
-		void navigator.serviceWorker?.ready.then((r) =>
-			r.active?.postMessage({ type: 'offline-status' })
-		);
+		void navigator.serviceWorker?.ready.then((r) => {
+			worker = r.active;
+			worker?.postMessage({ type: 'offline-status' });
+		});
 		void load();
 	});
 
@@ -111,12 +117,17 @@
 		await storage();
 	}
 
+	function getTools() {
+		if (!worker || !toolFiles?.missing) return;
+		toolProgress = 0;
+		worker.postMessage({ type: 'offline-all' });
+	}
+
+	/** Every tool's files and every pack tools need (not the optional extras), kept current after updates. */
 	async function getAll() {
-		const reg = await navigator.serviceWorker?.ready;
-		if (reg?.active) {
-			codecProgress = 0;
-			reg.active.postMessage({ type: 'offline-all' });
-		}
+		prefs.offlineAll = true;
+		save();
+		getTools();
 		for (const r of rows) if (!r.pack.optional && r.cached < packBytes(r.pack)) await get(r);
 	}
 
@@ -142,9 +153,12 @@
 	}
 
 	const missing = $derived(
-		rows.reduce((n, r) => n + (r.pack.optional ? 0 : Math.max(0, packBytes(r.pack) - r.cached)), 0)
+		rows.reduce(
+			(n, r) => n + (r.pack.optional ? 0 : Math.max(0, packBytes(r.pack) - r.cached)),
+			0
+		) + (toolFiles?.missing ?? 0)
 	);
-	const codecsReady = $derived(!!shell && shell.wasm.cached === shell.wasm.total);
+	const toolsReady = $derived(!!toolFiles && toolFiles.cached === toolFiles.total);
 </script>
 
 <svelte:head>
@@ -240,25 +254,51 @@
 			{#if usage}<Chip>{formatBytes(usage.used)} of {formatBytes(usage.quota)} used</Chip>{/if}
 		</div>
 		<p class="muted">
-			Pages and core tools are saved automatically. Engines and AI models download the first time
-			you use them — or get them all now so every tool works in airplane mode.
+			Tools you've used work offline; download the rest here. Every page is already saved, and each
+			tool's code, engines and AI models download the first time you use it.
 		</p>
 
-		<div class="setting">
+		<div class="setting" data-testid="tool-files">
 			<div>
-				<strong>Image &amp; data codecs</strong>
-				<p class="muted">WebAssembly encoders for AVIF, WebP, HEIC, PNG optimisation and SQLite.</p>
+				<strong>Every tool's code</strong>
+				<p class="muted">
+					{#if toolFiles}{toolFiles.cached} of {toolFiles.total} files on this device{toolFiles.missing
+							? ` · ${formatBytes(toolFiles.missing)} to download`
+							: ''}{:else}The code, workers and codecs (AVIF, WebP, HEIC, SQLite…) tools load when
+						you use them.{/if}
+				</p>
+				{#if toolProgress !== null}<progress
+						max="1"
+						value={toolProgress}
+						aria-label="Downloading every tool's code"
+					></progress>{/if}
 			</div>
-			{#if codecProgress !== null}
-				<span class="mono">{Math.round(codecProgress * 100)}%</span>
-			{:else if codecsReady}
+			{#if toolProgress !== null}
+				<span class="mono">{Math.round(toolProgress * 100)}%</span>
+			{:else if toolsReady}
 				<Chip tone="local" icon="circle-check">Ready</Chip>
-			{:else if shell}
-				<span class="muted mono small">{shell.wasm.cached}/{shell.wasm.total}</span>
+			{:else if toolFiles}
+				<Button size="sm" icon="download" onclick={getTools}>
+					Get{toolFiles.cached ? ' rest' : ''}
+				</Button>
 			{:else}
 				<span class="muted small">Available after the first load</span>
 			{/if}
 		</div>
+		<label class="setting">
+			<div>
+				<strong>Download tools in the background on Wi-Fi</strong>
+				<p class="muted">
+					Only on a fast connection that isn't mobile data, and never with Data Saver on. Safari and
+					Firefox don't say which connection you're on, so there it waits for you.
+				</p>
+			</div>
+			<input
+				type="checkbox"
+				role="switch"
+				bind:checked={() => prefs.autoOffline, (v) => ((prefs.autoOffline = v), save())}
+			/>
+		</label>
 
 		<ul class="packs">
 			{#each rows as r (r.pack.id)}
@@ -306,8 +346,8 @@
 			{/each}
 		</ul>
 		<div class="actions">
-			<Button variant="primary" icon="download" onclick={getAll} disabled={!missing && codecsReady}>
-				Make everything work offline{missing ? ` · ${formatBytes(missing)}` : ''}
+			<Button variant="primary" icon="download" onclick={getAll} disabled={!missing && toolsReady}>
+				Make all tools work offline{missing ? ` · ≈ ${formatBytes(missing)}` : ''}
 			</Button>
 			{#if persisted === false}<Button variant="ghost" icon="shield" onclick={persist}>
 					Protect offline files
@@ -341,7 +381,7 @@
 			</p>
 		{/if}
 		<p class="muted small">
-			Version {shell?.version || '—'} · <a href={link('/about')}>About &amp; licences</a>
+			Version {version} · <a href={link('/about')}>About &amp; licences</a>
 		</p>
 	</section>
 </div>

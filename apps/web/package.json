@@ -9,7 +9,7 @@
 	},
 	"scripts": {
 		"dev": "node scripts/copy-vendor.mjs && node scripts/write-licenses.mjs && node scripts/write-host-files.mjs && vite dev",
-		"build": "node scripts/copy-vendor.mjs && node scripts/write-licenses.mjs && node scripts/write-host-files.mjs && vite build && node scripts/prune-packs.mjs && node scripts/write-swa-config.mjs",
+		"build": "node scripts/copy-vendor.mjs && node scripts/write-licenses.mjs && node scripts/write-host-files.mjs && vite build && node scripts/prune-packs.mjs && node scripts/write-offline.mjs && node scripts/write-swa-config.mjs",
 		"preview": "vite preview",
 		"serve": "node scripts/serve.mjs",
 		"prepare": "svelte-kit sync || echo ''",

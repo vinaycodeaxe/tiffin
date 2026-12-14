@@ -3,9 +3,11 @@
 // - First-load JS+CSS (gzipped) for key pages stays small, and the home and tool pages carry no tool
 //   metadata in their JavaScript, so their first load doesn't grow with the number of tools (pages get
 //   what they show from build-time data; the catalogue loads on demand). budget-growth.mjs measures it.
+// - A first visit's offline download (what the service worker saves on install, listed by
+//   write-offline.mjs) stays small: tools' own code is saved when they're used, not on the first visit.
 // - The site fits Azure Static Web Apps (Free plan: 250 MB and 15,000 files per environment), with a
 //   margin, and no file except the models exceeds Cloudflare's 25 MiB static-asset limit.
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { firstLoad, leakedTools, toolFingerprints } from './first-load.mjs';
@@ -16,6 +18,8 @@ const FIRST_LOAD_KB = 160;
 const LANDING_KB = 130;
 const isLanding = (page) => /^(index|tools|tools\/[^/]+)\.html$/.test(page);
 const MiB = 1024 * 1024;
+/** Download (brotli, as served) for everything the service worker saves on a first visit. */
+const FIRST_VISIT = 2 * MiB;
 const MAX_SITE = 230 * MiB;
 const MAX_FILES = 14_000;
 const MAX_FILE = 25 * MiB;
@@ -63,6 +67,19 @@ if (fingerprints.length < 10) {
 	console.log(
 		`  ✓ no tool metadata in the home, catalogue and tool pages' first loads (${fingerprints.length} tools checked)`
 	);
+
+const offline = JSON.parse(readFileSync(join(build, '_app/offline.json'), 'utf8'));
+const visitOk = offline.bytes.installDownload <= FIRST_VISIT;
+failed ||= !visitOk;
+console.log('\nFirst visit (saved for offline use by the service worker, as downloaded):');
+console.log(
+	`  ${visitOk ? '✓' : '✗'} ${offline.install.length} files, ${(offline.bytes.installDownload / MiB).toFixed(2)} MiB ` +
+		`(budget ${FIRST_VISIT / MiB} MiB; ${(offline.bytes.install / MiB).toFixed(1)} MiB on the device)`
+);
+console.log(
+	`  · ${offline.tools.length} tool files, ${(offline.bytes.toolsDownload / MiB).toFixed(1)} MiB, saved as tools are used ` +
+		'or from Settings → Make all tools work offline'
+);
 
 function* walk(dir) {
 	for (const e of readdirSync(dir, { withFileTypes: true })) {
