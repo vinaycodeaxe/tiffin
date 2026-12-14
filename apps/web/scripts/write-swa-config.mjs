@@ -37,6 +37,15 @@ if (bare.length) {
 	);
 	process.exit(1);
 }
+// Azure treats x.gz / x.br as compressed copies of x: it sends them with Content-Encoding, so browsers
+// unpack them and the app never sees the bytes in the build.
+const encoded = files.filter((f) => /\.(gz|br)$/i.test(f));
+if (encoded.length) {
+	console.error(
+		`✗ Azure Static Web Apps sends .gz and .br files with Content-Encoding, so browsers unpack them. Rename:\n  ${encoded.join('\n  ')}`
+	);
+	process.exit(1);
+}
 
 const pages = files
 	.filter((f) => f.endsWith('.html') && f !== '/index.html' && f !== '/404.html')

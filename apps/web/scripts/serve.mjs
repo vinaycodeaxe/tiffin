@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Serves build/ for end-to-end tests and manual checks, the way the site is hosted:
 //   --mode swa      Azure Static Web Apps, at the root, following build/staticwebapp.config.json: its
-//                   headers, trailing-slash redirects, routes, content types (other file types → 404)
-//                   and 404 page.
+//                   headers, routes, content types (other file types → 404) and 404 page, and the URL
+//                   handling Azure shows with trailingSlash 'never' (checked against filekit.page):
+//                   a route also matches its path with a trailing slash ('/tools/' → tools.html), '/x.html'
+//                   redirects to '/x', '/x' serves x.html and '/x/' redirects to '/x' when x.html exists.
 //   --mode subpath  a static host without custom headers (like GitHub Pages) under BASE_PATH:
 //                   '/x' → x.html, '/dir' → 301 '/dir/', and 404.html with status 404 for anything else.
 // Usage: node scripts/serve.mjs --mode swa|subpath [--port 4173]
@@ -41,7 +43,15 @@ function send(res, status, path, headers, head) {
 function swa() {
 	if (basePath)
 		throw new Error('Azure Static Web Apps serves the site from the root: unset BASE_PATH');
-	const config = JSON.parse(readFileSync(join(root, 'staticwebapp.config.json'), 'utf8'));
+	const configFile = join(root, 'staticwebapp.config.json');
+	let config;
+	try {
+		config = JSON.parse(readFileSync(configFile, 'utf8'));
+	} catch {
+		throw new Error(
+			`No ${configFile}: build with \`pnpm build\` first, with the same BASE_PATH as the tests (unset for this server)`
+		);
+	}
 	const routes = (config.routes ?? []).map((r) => {
 		const star = r.route.indexOf('*');
 		if (star !== -1 && star !== r.route.length - 1)
@@ -49,7 +59,8 @@ function swa() {
 		const prefix = star === -1 ? null : r.route.slice(0, -1);
 		return {
 			...r,
-			test: (/** @type {string} */ p) => (prefix === null ? p === r.route : p.startsWith(prefix))
+			test: (/** @type {string} */ p) =>
+				prefix === null ? p === r.route || p === `${r.route}/` : p.startsWith(prefix)
 		};
 	});
 	/** Global headers, with a route's headers replacing (or, when empty, removing) ones of the same name. */
@@ -66,17 +77,18 @@ function swa() {
 		const redirect = (status, location) => {
 			res.writeHead(status, { ...headers(), Location: location + url.search }).end();
 		};
-		if (config.trailingSlash === 'never') {
-			if (path.length > 1 && path.endsWith('/'))
-				return redirect(301, path.replace(/\/+$/, '') || '/');
-			if (path.endsWith('/index.html'))
-				return redirect(301, path.slice(0, -'/index.html'.length) || '/');
-			if (path.endsWith('.html')) return redirect(301, path.slice(0, -'.html'.length));
-		}
+		const never = config.trailingSlash === 'never';
 		const rule = routes.find((r) => r.test(path) && (!r.methods || r.methods.includes(req.method)));
 		if (rule?.redirect) return redirect(rule.statusCode ?? 302, rule.redirect);
+		if (!rule && never) {
+			if (path.endsWith('.html')) return redirect(301, path.slice(0, -'.html'.length));
+			if (path.length > 1 && path.endsWith('/') && file(`${path.slice(0, -1)}.html`))
+				return redirect(301, path.slice(0, -1));
+		}
 		const target = rule?.rewrite ?? path;
-		const found = target.endsWith('/') ? file(`${target}index.html`) : file(target);
+		const found = target.endsWith('/')
+			? file(`${target}index.html`)
+			: (file(target) ?? (never ? file(`${target}.html`) : null));
 		// Like Static Web Apps, never serve a file type the configuration doesn't name.
 		if (found && typeOf(found)) {
 			return send(

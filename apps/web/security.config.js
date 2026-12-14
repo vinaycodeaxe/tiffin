@@ -100,7 +100,6 @@ export const contentTypes = {
 	'.csv': 'text/csv',
 	'.data': 'application/octet-stream',
 	'.gif': 'image/gif',
-	'.gz': 'application/gzip',
 	'.html': 'text/html',
 	'.icc': 'application/vnd.iccprofile',
 	'.ico': 'image/x-icon',

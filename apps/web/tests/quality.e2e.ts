@@ -53,6 +53,20 @@ test('pages served by the service worker carry the full security policy', async 
 	expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 
+test('an engine downloads for offline use and passes its integrity check', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'exercised once, in Chromium');
+	test.setTimeout(180_000);
+	await page.goto('settings');
+	const pack = page.getByRole('listitem').filter({ hasText: 'Text recognition (OCR)' });
+	await pack.getByRole('button', { name: /^Get/ }).click();
+	// Each file is checked against the SHA-256 in /vendor/manifest.json before it's kept.
+	await expect(pack.getByText('Offline', { exact: true })).toBeVisible({ timeout: 150_000 });
+	await expect(pack.locator('.err')).toHaveCount(0);
+});
+
 for (const path of [
 	'',
 	'tools',

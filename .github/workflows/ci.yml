@@ -164,9 +164,9 @@ jobs:
           app_location: apps/web/build
           api_location: ''
           output_location: ''
+          # Upload the build as is. (The resolved v1 action takes no skip_api_build or production_branch;
+          # pushes to main deploy to production.)
           skip_app_build: true
-          skip_api_build: true
-          production_branch: main
 
       - name: Check that the site serves this build
         if: steps.token.outputs.ready == 'true'

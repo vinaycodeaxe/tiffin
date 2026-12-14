@@ -22,7 +22,9 @@ export async function getOcrWorker(
 			corePath: assetUrl('/vendor/tesseract/'),
 			langPath: assetUrl('/vendor/tesseract/lang/'),
 			workerBlobURL: false,
-			gzip: true,
+			// Fetch eng.traineddata, which is gzipped under that name (see apps/web/scripts/copy-vendor.mjs);
+			// Tesseract unpacks gzip data whatever this says.
+			gzip: false,
 			cacheMethod: 'none',
 			logger: (m: { progress: number; status: string }) => onProgress?.(m.progress, m.status)
 		});

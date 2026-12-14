@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
@@ -84,8 +85,11 @@ test.describe('Azure Static Web Apps rules', () => {
 	const config = (): SwaConfig =>
 		JSON.parse(readFileSync('build/staticwebapp.config.json', 'utf8')) as SwaConfig;
 	const mediaType = (t: string | undefined) => t?.split(';')[0]!.trim().toLowerCase();
+	const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-	test('every file type in the build is served with its content type', async ({ request }) => {
+	test('every file type in the build is served as is, with its content type', async ({
+		request
+	}) => {
 		test.setTimeout(240_000);
 		const { mimeTypes } = config();
 		const hostFiles = new Set<string>(HOST_FILES);
@@ -106,11 +110,19 @@ test.describe('Azure Static Web Apps rules', () => {
 		};
 		walk('build');
 		expect([...pick.keys()].sort()).toEqual(Object.keys(mimeTypes).sort());
+		const problems: string[] = [];
 		for (const [ext, { path }] of pick) {
 			const res = await request.get(path.slice(1));
-			expect(res.status(), path).toBe(200);
-			expect(mediaType(res.headers()['content-type']), path).toBe(mediaType(mimeTypes[ext]));
+			const type = mediaType(res.headers()['content-type']);
+			if (res.status() !== 200) problems.push(`${path}: HTTP ${res.status()}`);
+			else if (type !== mediaType(mimeTypes[ext])) problems.push(`${path}: ${type}`);
+			// The bytes the app sees (after any Content-Encoding) are the file in the build.
+			else if (sha256(await res.body()) !== sha256(readFileSync(`build${path}`)))
+				problems.push(
+					`${path}: different bytes (${res.headers()['content-encoding'] ?? 'no'} encoding)`
+				);
 		}
+		expect(problems).toEqual([]);
 	});
 
 	test('caching, trailing slashes and the 404 page', async ({ request }) => {
@@ -124,17 +136,29 @@ test.describe('Azure Static Web Apps rules', () => {
 		for (const path of ['service-worker.js', 'manifest.webmanifest', 'tools'])
 			expect((await request.get(path)).headers()['cache-control'], path).toBe('no-cache');
 
-		for (const path of ['tools/', 'tools.html']) {
-			const res = await request.get(path, { maxRedirects: 0 });
-			expect(res.status(), path).toBe(301);
-			expect(new URL(res.headers()['location']!, baseURL).pathname, path).toBe('/tools');
-		}
+		// Azure answers a page's URL with a trailing slash too (the canonical link names one URL),
+		// and redirects the file name to the page's URL.
+		const slash = await request.get('tools/', { maxRedirects: 0 });
+		expect(slash.status()).toBe(200);
+		expect(await slash.text()).toBe(readFileSync('build/tools.html', 'utf8'));
+		const file = await request.get('tools.html?from=test', { maxRedirects: 0 });
+		expect(file.status()).toBe(301);
+		const to = new URL(file.headers()['location']!, baseURL);
+		expect(to.pathname + to.search).toBe('/tools?from=test');
 
 		// The app's 404 page, which renders "This page isn't on the menu" in the browser.
 		const missing = await request.get('_app/immutable/no-such-file.js');
 		expect(missing.status()).toBe(404);
 		expect(await missing.text()).toBe(readFileSync('build/404.html', 'utf8'));
 	});
+});
+
+test('a page opened with a trailing slash still works', async ({ page }) => {
+	test.skip(server !== 'swa', 'Azure serves pages at both URLs');
+	await page.goto('tools/merge-pdf/');
+	await expect(page.locator('h1')).toHaveText('Merge PDF');
+	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
 });
 
 test('the web app manifest stays inside the site', async ({ request }) => {
@@ -179,21 +203,24 @@ test('Magic Drop suggests tools and recipes for a dropped PDF', async ({ page })
 	await expect(
 		page.getByRole('heading', { name: /What should we do with “report.pdf”/ })
 	).toBeVisible();
+	let loads = 0;
+	page.on('load', () => loads++);
 	await page.getByRole('button', { name: /Compress PDF/ }).click();
 	await expect(page).toHaveURL(/\/tools\/compress-pdf$/);
 	// Handoff is in-memory and survives client-side navigation. Under heavy parallel load WebKit
 	// occasionally reloads the whole page by itself (navigation type "reload"), which clears memory.
-	const navType = await page.evaluate(
-		() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type
-	);
-	if (navType === 'reload') {
+	const handedOff = page.getByText('report.pdf').first();
+	await expect.poll(async () => loads > 0 || (await handedOff.isVisible())).toBe(true);
+	if (loads > 0) {
+		const navType = await page.evaluate(
+			() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type
+		);
+		expect(navType, 'the app left for a full page load instead of navigating').toBe('reload');
 		test.info().annotations.push({
 			type: 'note',
 			description: 'The browser reloaded the page; handoff not checked.'
 		});
-		return;
 	}
-	await expect(page.getByText('report.pdf').first()).toBeVisible();
 });
 
 test('privacy center shows nothing has been sent', async ({ page }) => {

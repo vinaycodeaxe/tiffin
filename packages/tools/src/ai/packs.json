@@ -167,7 +167,7 @@
 				"sha256": ""
 			},
 			{
-				"path": "/vendor/tesseract/lang/eng.traineddata.gz",
+				"path": "/vendor/tesseract/lang/eng.traineddata",
 				"bytes": 0,
 				"sha256": ""
 			}

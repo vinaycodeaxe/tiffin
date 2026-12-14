@@ -56,9 +56,12 @@ for (const f of readdirSync(core)) {
 		cpSync(join(core, f), join(vendor, 'tesseract', f));
 }
 const eng = pkgDir('@tesseract.js-data/eng', requireFromWeb);
+// Still gzipped (tesseract.js unpacks it by its magic bytes), but named without .gz: Azure Static Web
+// Apps serves *.gz with Content-Encoding: gzip, so browsers would unpack it on the way in and the offline
+// pack's SHA-256 check would fail. See getOcrWorker() in packages/tools/src/lib/ocr.ts.
 cpSync(
 	join(eng, '4.0.0_best_int/eng.traineddata.gz'),
-	join(vendor, 'tesseract/lang/eng.traineddata.gz')
+	join(vendor, 'tesseract/lang/eng.traineddata')
 );
 
 // ONNX Runtime Web (WASM, single + multi-threaded via the same binary).
