@@ -130,7 +130,9 @@ const FLOWS: Record<string, { path: string; timeout: number; run: (page: Page) =
 	};
 
 for (const [name, flow] of Object.entries(FLOWS)) {
-	test(`after a reload, the ${name} still works from the warm cache`, async ({ page }) => {
+	test(`after a reload, the ${name} still works from the warm cache`, async ({ page, guard }) => {
+		// WebKit's media controls log their icons as they load, as in media-tools.e2e.ts.
+		guard.allow(/Button failed to load, iconName = [\w-]+-placard/);
 		test.skip(
 			!external,
 			'Run against a served production build or a deployed site: set E2E_BASE_URL'
