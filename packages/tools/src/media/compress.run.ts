@@ -1,5 +1,16 @@
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
-import { autoShortSide, budgetBitrate, formatTime, openMedia, splitBudget, transcode } from '../lib/media';
+import {
+	autoShortSide,
+	budgetBitrate,
+	formatTime,
+	nextSizeAttempt,
+	openMedia,
+	overshot,
+	splitBudget,
+	transcode,
+	videoBitrate,
+	type SizeAttempt
+} from '../lib/media';
 import { makeFile, num, str, u8Part } from '../lib/util';
 
 /** Common upload limits, in MB. */
@@ -48,29 +59,50 @@ export const run: RunFn = async (files, params, ctx) => {
 			return named(out.bytes);
 		}
 	}
-	let { video, audio } = splitBudget(budgetBitrate(target, duration), hasAudio);
-	if (video < 80_000) {
+	const budget = splitBudget(budgetBitrate(target, duration), hasAudio);
+	if (budget.video < 80_000) {
 		throw new ToolError(`At ${formatTime(duration)}, this video is too long to fit in ${targetMB} MB.`, 'Trim it first, or choose a larger size.');
 	}
-	for (let attempt = 0; attempt < 3; attempt++) {
+	const sourceFps = Math.round(fps);
+	const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+	const frame = (a: SizeAttempt) => `${a.short}p${a.fps < sourceFps ? ` at ${a.fps} fps` : ''}`;
+	let plan: SizeAttempt = { ...budget, short: Math.min(shortSide, short(budget.video)), fps: sourceFps };
+	let stubborn = false;
+	for (let attempt = 0; attempt < 4; attempt++) {
 		const out = await transcode(
 			f,
 			{
 				container: 'mp4',
-				video: { shortSide: short(video), bitrate: video, constant: true, forceTranscode: true },
-				audio: hasAudio ? { bitrate: audio, channels: 2 } : { discard: true },
+				video: {
+					shortSide: plan.short,
+					bitrate: plan.video,
+					constant: true,
+					forceTranscode: true,
+					...(plan.fps < sourceFps ? { fps: plan.fps } : {})
+				},
+				audio: hasAudio ? { bitrate: plan.audio, channels: 2 } : { discard: true },
 				stripTags: strip
 			},
 			ctx
 		);
 		if (out.bytes.length <= target) {
-			ctx.log(`${(f.blob.size / 1e6).toFixed(1)} MB → ${(out.bytes.length / 1e6).toFixed(1)} MB (${out.videoCodec?.toUpperCase() ?? 'video'}, ${short(video)}p)`);
+			ctx.log(`${mb(f.blob.size)} → ${mb(out.bytes.length)} (${out.videoCodec?.toUpperCase() ?? 'video'}, ${frame(plan)})`);
 			return named(out.bytes);
 		}
-		ctx.log(`${(out.bytes.length / 1e6).toFixed(1)} MB is still over ${targetMB} MB — trying a little smaller.`);
-		const k = (target / out.bytes.length) * 0.93;
-		video = Math.floor(video * k);
-		audio = Math.max(48_000, Math.floor(audio * Math.min(1, k + 0.15)));
+		const actual = await videoBitrate(out.bytes);
+		const ignored = overshot(plan.video, actual);
+		stubborn ||= ignored || overshot(plan.video + (hasAudio ? plan.audio : 0), (out.bytes.length * 8) / duration);
+		const next = nextSizeAttempt(plan, out.bytes.length, target, actual);
+		if (!next) break;
+		// An encoder that keeps to the bitrate gets the sharpest frame size for it, never larger than the last try.
+		if (!ignored && resolution === 'auto') next.short = Math.min(next.short, short(next.video));
+		ctx.log(`${mb(out.bytes.length)} is still over ${targetMB} MB — trying ${frame(next)}.`);
+		plan = next;
 	}
-	throw new ToolError(`Couldn't get “${f.name}” under ${targetMB} MB.`, 'Trim it, or choose a lower resolution.');
+	throw new ToolError(
+		`Couldn't get “${f.name}” under ${targetMB} MB.`,
+		stubborn
+			? 'This browser’s video encoder doesn’t keep to the size it’s asked for. Try Chrome, Edge or Safari, or a larger size.'
+			: 'Trim it, or choose a lower resolution.'
+	);
 };

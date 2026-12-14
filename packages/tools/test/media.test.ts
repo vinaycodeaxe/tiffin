@@ -6,6 +6,8 @@ import {
 	explainDiscard,
 	formatTime,
 	isContainer,
+	nextSizeAttempt,
+	overshot,
 	parseTime,
 	scaleToShortSide,
 	splitBudget
@@ -66,6 +68,40 @@ describe('resolution', () => {
 		expect(scaleToShortSide(1080, 1920, 480)).toEqual({ width: 480, height: 854 });
 		expect(scaleToShortSide(640, 360, 720)).toEqual({ width: 640, height: 360 });
 		expect(scaleToShortSide(1001, 563, 563)).toEqual({ width: 1002, height: 564 });
+	});
+});
+
+describe('fitting a size limit', () => {
+	const first = { video: 300_000, audio: 64_000, short: 240, fps: 30 };
+
+	it('asks an encoder that keeps to the bitrate for proportionally less', () => {
+		// 25% over, with the video at the bitrate asked for: same frame, lower bitrates.
+		const next = nextSizeAttempt(first, 75_000, 60_000, 290_000)!;
+		expect(next.short).toBe(240);
+		expect(next.fps).toBe(30);
+		expect(next.video).toBe(Math.floor(300_000 * 0.8 * 0.93));
+		expect(next.audio).toBeLessThan(64_000);
+		expect(nextSizeAttempt(first, 75_000, 60_000, null)!.short).toBe(240);
+	});
+
+	it('shrinks the frame when the encoder ignores the bitrate', () => {
+		// Linux WebKit made 0.2 MB of a 0.06 MB request: pixels are the lever left.
+		expect(overshot(300_000, 1_200_000)).toBe(true);
+		expect(overshot(300_000, 350_000)).toBe(false);
+		const next = nextSizeAttempt(first, 200_000, 60_000, 1_200_000)!;
+		expect(next.short).toBeLessThan(240);
+		expect(next.short % 2).toBe(0);
+		// Frame area shrinks about as much as the file has to.
+		expect((next.short / 240) ** 2 * (next.fps / 30)).toBeLessThanOrEqual(0.3 * 0.93 + 0.02);
+	});
+
+	it('lowers the frame rate once the frame is as small as it goes, then gives up', () => {
+		const small = { ...first, short: 144 };
+		const next = nextSizeAttempt(small, 120_000, 60_000, 1_000_000)!;
+		expect(next.short).toBe(144);
+		expect(next.fps).toBe(Math.floor(30 * 0.5 * 0.93));
+		const floor = { ...first, short: 144, fps: 12 };
+		expect(nextSizeAttempt(floor, 120_000, 60_000, 1_000_000)).toBeNull();
 	});
 });
 

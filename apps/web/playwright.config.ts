@@ -25,7 +25,13 @@ export default defineConfig({
 	reporter: process.env.CI
 		? [['github'], ['list'], ['json', { outputFile: 'test-results/results.json' }]]
 		: 'list',
-	use: { baseURL, trace: 'retain-on-failure' },
+	use: {
+		baseURL,
+		trace: 'retain-on-failure',
+		// E2E_CODECS stubs codec support in page and worker scripts (tests/fixtures.ts); a service worker
+		// would serve those scripts past the stub.
+		...(process.env.E2E_CODECS ? { serviceWorkers: 'block' as const } : {})
+	},
 	webServer: external
 		? undefined
 		: {

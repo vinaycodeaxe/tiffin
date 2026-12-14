@@ -13,12 +13,40 @@ interface Guard {
 }
 
 /**
+ * `E2E_CODECS=linux` makes the browser report H.264, HEVC and AAC as unsupported, as Chromium and WebKit do on
+ * Linux without the platform codecs — in the page and in its workers, whose entry scripts get the same stub.
+ */
+const linuxCodecs = process.env.E2E_CODECS === 'linux';
+const LINUX_CODECS = `(() => {
+	const proprietary = (codec) => /^(avc[13]|hev1|hvc1|mp4a)\\b/i.test(String(codec ?? ''));
+	for (const name of ['VideoEncoder', 'VideoDecoder', 'AudioEncoder', 'AudioDecoder']) {
+		const C = self[name];
+		if (!C || !C.isConfigSupported) continue;
+		const real = C.isConfigSupported.bind(C);
+		C.isConfigSupported = (config) =>
+			proprietary(config && config.codec) ? Promise.resolve({ supported: false, config }) : real(config);
+	}
+	if (self.MediaRecorder && MediaRecorder.isTypeSupported) {
+		const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+		MediaRecorder.isTypeSupported = (type) => (/mp4|avc|aac/i.test(type) ? false : real(type));
+	}
+})();
+`;
+
+/**
  * Every test fails if the page logs an error, violates the CSP / Trusted Types,
  * or requests anything from another origin (except the declared model host) — Tiffin's core promise.
  */
 export const test = base.extend<{ guard: Guard }>({
 	// Navigation waits until the app has hydrated, so interactions never race the framework.
 	page: async ({ page }, use) => {
+		if (linuxCodecs) {
+			await page.addInitScript(LINUX_CODECS);
+			await page.route(/\/_app\/immutable\/workers\/[^/]+\.js$/, async (route) => {
+				const res = await route.fetch();
+				await route.fulfill({ response: res, body: LINUX_CODECS + (await res.text()) });
+			});
+		}
 		const goto = page.goto.bind(page);
 		page.goto = async (url, options) => {
 			const res = await goto(url, options);

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
 import { downloaded, expect, test } from './fixtures';
 
 const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
@@ -20,6 +20,35 @@ async function probe(data: Buffer) {
 			: null,
 		audio: audio ? { codec: audio.codec, channels: audio.numberOfChannels } : null
 	};
+}
+
+/** The first encoded packets of each track, as base64. */
+async function firstPackets(data: Buffer, count: number): Promise<Record<string, string[]>> {
+	const input = new Input({ source: new BufferSource(data), formats: ALL_FORMATS });
+	const out: Record<string, string[]> = {};
+	for (const track of [await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()]) {
+		if (!track) continue;
+		const list: string[] = [];
+		for await (const packet of new EncodedPacketSink(track).packets()) {
+			list.push(Buffer.from(packet.data).toString('base64'));
+			if (list.length === count) break;
+		}
+		out[track.type] = list;
+	}
+	return out;
+}
+
+/** Whether each track of `out` starts with packets byte-identical to a run of `source`'s: copied, not re-encoded. */
+async function copiedFrom(out: Buffer, source: Buffer): Promise<Record<string, boolean>> {
+	const ours = await firstPackets(out, 4);
+	// A copy may start a packet or two later (e.g. without AAC's priming packets), never earlier.
+	const theirs = await firstPackets(source, 12);
+	return Object.fromEntries(
+		Object.entries(ours).map(([type, list]) => {
+			const from = theirs[type]?.indexOf(list[0]!) ?? -1;
+			return [type, from >= 0 && list.every((p, i) => theirs[type]![from + i] === p)];
+		})
+	);
 }
 
 /** Walk a GIF's blocks: how many frames, and whether it loops (NETSCAPE2.0 extension). */
@@ -81,13 +110,23 @@ async function open(page: Page, slug: string, file: string): Promise<'webm' | 'm
 	return clip;
 }
 
-async function run(page: Page, title: string): Promise<{ name: string; data: Buffer }> {
+type Outcome = { name: string; data: Buffer } | { error: string };
+
+/** Run the tool: its saved result, or — as soon as it reports one — its error message. */
+async function attempt(page: Page, title: string): Promise<Outcome> {
 	await page.getByRole('button', { name: title, exact: true }).click();
-	const [download] = await Promise.all([
-		page.waitForEvent('download', { timeout: 90_000 }),
-		page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 90_000 })
-	]);
+	const save = page.getByRole('button', { name: 'Download', exact: true });
+	const failed = page.getByRole('alert').filter({ hasText: "That didn't work" });
+	await expect(save.or(failed).first()).toBeVisible({ timeout: 90_000 });
+	if (await failed.isVisible()) return { error: (await failed.innerText()).replace(/\s+/g, ' ') };
+	const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
 	return { name: download.suggestedFilename(), data: await downloaded(download) };
+}
+
+async function run(page: Page, title: string): Promise<{ name: string; data: Buffer }> {
+	const out = await attempt(page, title);
+	if ('error' in out) throw new Error(`${title} failed: ${out.error}`);
+	return out;
 }
 
 // WebKit's own phone-style video controls can't load their icons in Playwright's build and log it.
@@ -105,7 +144,14 @@ test.describe('video & audio', () => {
 			await expect(page.getByRole('alert')).toContainText(/can.t (read|make)/);
 			return;
 		}
-		const out = await run(page, 'Compress video');
+		const out = await attempt(page, 'Compress video');
+		if ('error' in out) {
+			// Some encoders (WebKitGTK, many Android phones) don't keep to a low bitrate. The tool shrinks the
+			// frame and frame rate instead, and if even that can't fit, says why — quickly, without spinning.
+			expect(out.error).toMatch(/video encoder doesn.t keep to the size/);
+			test.info().annotations.push({ type: 'encoder ignores bitrates', description: out.error });
+			return;
+		}
 		expect(out.name).toBe(`clip-compressed.mp4`);
 		expect(out.data.length).toBeLessThanOrEqual(60_000);
 		const p = await probe(out.data);
@@ -126,6 +172,8 @@ test.describe('video & audio', () => {
 		expect(p.video?.codec).toBe('avc');
 		expect(p.audio?.codec).toBe('aac');
 		expect(p.duration).toBeCloseTo(CLIP_SECONDS, 0);
+		// Copied, not re-encoded: no codec is needed, so this works in every browser.
+		expect(await copiedFrom(out.data, media('clip.mp4'))).toEqual({ video: true, audio: true });
 	});
 
 	test('turns a WAV recording into an MP3', async ({ page }) => {

@@ -34,6 +34,8 @@
 	let startedAt = 0;
 	let pausedFor = 0;
 	let pausedAt = 0;
+	let finishing = false;
+	let stopTimer: ReturnType<typeof setTimeout> | null = null;
 
 	onMount(() => {
 		canRecord = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
@@ -42,6 +44,7 @@
 	});
 
 	onDestroy(() => {
+		if (stopTimer) clearTimeout(stopTimer);
 		cleanup();
 		releaseMedia(player, result?.url);
 	});
@@ -137,8 +140,12 @@
 			return;
 		}
 		chunks = [];
+		finishing = false;
 		recorder.ondataavailable = (e) => {
 			if (e.data.size) chunks.push(e.data);
+		};
+		recorder.onerror = () => {
+			error = 'Recording stopped unexpectedly. What was recorded so far is kept.';
 		};
 		recorder.onstop = () => void finish(video);
 		recorder.start(1000);
@@ -171,7 +178,10 @@
 	function stop() {
 		if (recorder && recorder.state !== 'inactive') {
 			phase = 'saving';
+			const video = (stream?.getVideoTracks().length ?? 0) > 0;
 			recorder.stop();
+			// A recorder that never reports stopping mustn't leave the page spinning: keep what has arrived.
+			stopTimer = setTimeout(() => void finish(video), 8000);
 		}
 	}
 
@@ -188,6 +198,10 @@
 	}
 
 	async function finish(video: boolean) {
+		if (stopTimer) clearTimeout(stopTimer);
+		stopTimer = null;
+		if (finishing) return;
+		finishing = true;
 		const type = (
 			recorder?.mimeType ||
 			chunks[0]?.type ||
@@ -195,6 +209,12 @@
 		).split(';')[0]!;
 		recorder = null;
 		cleanup();
+		if (!chunks.length) {
+			phase = 'idle';
+			error =
+				'Nothing was recorded — this browser’s recorder didn’t produce any data. Try a recent Chrome, Edge, Firefox or Safari.';
+			return;
+		}
 		const ext = type === 'video/mp4' ? 'mp4' : type === 'audio/mp4' ? 'm4a' : 'webm';
 		const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
 		const name = `recording-${stamp}.${ext}`;
@@ -202,15 +222,19 @@
 		chunks = [];
 		if (ext === 'webm') {
 			// Browsers write WebM without a duration or seek index; repackaging (no re-encoding) adds both.
+			const abort = new AbortController();
+			const limit = setTimeout(() => abort.abort(), 15_000);
 			try {
 				const out = await transcode(file, { container: 'webm' }, {
 					progress: () => {},
 					log: () => {},
-					signal: new AbortController().signal
+					signal: abort.signal
 				} as never);
 				file = { name, type: file.type, blob: new Blob([out.bytes], { type: file.type }) };
 			} catch {
 				// Keep the recording as it came.
+			} finally {
+				clearTimeout(limit);
 			}
 		}
 		releaseMedia(player, result?.url);

@@ -36,9 +36,21 @@ test('records the camera and hands the recording to another tool', async ({ page
 			return Promise.resolve(new MediaStream(tracks));
 		};
 		// On the prototype: WebKit creates navigator.mediaDevices after init scripts run.
-		Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: fake });
+		if (typeof MediaDevices !== 'undefined')
+			Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: fake });
 	});
 	await page.goto('tools/screen-camera-recorder');
+	const canRecord = await page.evaluate(
+		() => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
+	);
+	if (!canRecord) {
+		// Some builds (Playwright's Linux WebKit) have no MediaRecorder: the studio says so up front.
+		await expect(page.getByRole('alert')).toContainText('This browser can’t record');
+		test
+			.info()
+			.annotations.push({ type: 'no MediaRecorder', description: 'checked the message instead' });
+		return;
+	}
 	await page.getByRole('radio', { name: 'Camera' }).click();
 	await page.getByRole('button', { name: 'Record', exact: true }).click();
 	await expect(page.getByRole('timer', { name: 'Recording time' })).toBeVisible();

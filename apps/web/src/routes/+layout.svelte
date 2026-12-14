@@ -46,12 +46,15 @@
 		if (document.readyState !== 'complete')
 			await new Promise((r) => addEventListener('load', r, { once: true }));
 		await new Promise((r) => setTimeout(r, 1000));
-		let reg: ServiceWorkerRegistration;
+		let found: ServiceWorkerRegistration | undefined;
 		try {
-			reg = await sw.register(assetUrl('/service-worker.js'), { type: 'module' });
+			found = await sw.register(assetUrl('/service-worker.js'), { type: 'module' });
 		} catch {
 			return; // Offline support is unavailable here; everything else keeps working.
 		}
+		// Blocked registrations (browser policies, automation) can resolve without a registration.
+		if (!found) return;
+		const reg = found;
 		// A worker counts as an update only while another one controls the page. On a first visit
 		// WebKit can report the new worker "installed" after clients.claim() has already made it the
 		// controller; treating that as an update reloaded the page mid-task.

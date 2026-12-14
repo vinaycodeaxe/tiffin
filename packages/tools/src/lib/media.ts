@@ -93,6 +93,57 @@ export function autoShortSide(videoBps: number, sourceShort: number, fps = 30): 
 	return Math.min(sourceShort, SHORT_SIDES.at(-1)!);
 }
 
+export interface SizeAttempt {
+	/** Video bitrate to ask the encoder for, bits/s. */
+	video: number;
+	/** Audio bitrate, bits/s. */
+	audio: number;
+	/** Short side of the frame, px. */
+	short: number;
+	/** Frames per second. */
+	fps: number;
+}
+
+const MIN_SHORT = 144;
+const MIN_FPS = 12;
+
+/** True when the encoder made noticeably more video than it was asked for. */
+export function overshot(asked: number, actual: number | null): boolean {
+	return actual !== null && actual > asked * 1.3;
+}
+
+/**
+ * The next try at fitting `target` bytes after an attempt came out at `size`. When the encoder kept to the
+ * bitrate, ask for proportionally less. When it didn't — some hardware (Android) and GStreamer (Linux) encoders
+ * overshoot low bitrates or ignore them — fewer pixels and frames are the levers left. Null: nothing left to shrink.
+ */
+export function nextSizeAttempt(prev: SizeAttempt, size: number, target: number, actualVideoBps: number | null): SizeAttempt | null {
+	const k = (target / size) * 0.93;
+	const video = Math.floor(prev.video * k);
+	const audio = Math.max(32_000, Math.floor(prev.audio * Math.min(1, k + 0.15)));
+	if (!overshot(prev.video, actualVideoBps)) return { ...prev, video, audio };
+	const short = Math.max(MIN_SHORT, Math.min(prev.short, Math.floor((prev.short * Math.sqrt(k)) / 2) * 2));
+	// Whatever the smaller frame doesn't save comes out of the frame rate.
+	const left = k * (prev.short / short) ** 2;
+	const fps = left < 1 ? Math.max(MIN_FPS, Math.floor(prev.fps * left)) : prev.fps;
+	if (short === prev.short && fps === prev.fps) return null;
+	return { video, audio, short, fps };
+}
+
+/** Average bitrate of the video in an encoded file, or null when it can't be measured. */
+export async function videoBitrate(bytes: Uint8Array<ArrayBuffer>): Promise<number | null> {
+	const M = await import('mediabunny');
+	const input = new M.Input({ source: new M.BufferSource(bytes), formats: M.ALL_FORMATS });
+	try {
+		const track = await input.getPrimaryVideoTrack();
+		return (await track?.computePacketStats())?.averageBitrate ?? null;
+	} catch {
+		return null;
+	} finally {
+		input.dispose();
+	}
+}
+
 /** Output size with the short side at `short` (never upscaled), both sides even as encoders require. */
 export function scaleToShortSide(width: number, height: number, short: number): { width: number; height: number } {
 	const k = Math.min(1, short / Math.min(width, height));
@@ -134,6 +185,8 @@ export interface TranscodeOptions {
 		/** Constant bitrate, for predictable sizes. */
 		constant?: boolean;
 		rotate?: 0 | 90 | 180 | 270;
+		/** Frame-rate cap (frames per second); only applied when re-encoding. */
+		fps?: number;
 		forceTranscode?: boolean;
 	};
 	audio?: {
@@ -163,12 +216,16 @@ export interface Transcoded {
 
 type Mediabunny = typeof import('mediabunny');
 
+let lameReady = false;
+
 async function mediabunny(container: Container): Promise<Mediabunny> {
 	const M = await import('mediabunny');
-	if (container === 'mp3' && !(await M.canEncodeAudio('mp3'))) {
-		// No browser encodes MP3 natively; LAME (WebAssembly) fills in.
+	if (container === 'mp3' && !lameReady) {
+		// Always LAME (WebAssembly), even where the browser has its own MP3 encoder: WebKitGTK's drops the
+		// last frames when flushed, and one encoder everywhere means the same file in every browser.
 		const { registerMp3Encoder } = await import('@mediabunny/mp3-encoder');
 		registerMp3Encoder();
+		lameReady = true;
 	}
 	return M;
 }
@@ -237,7 +294,8 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 				video.fit = 'fill';
 			}
 			if (v.rotate) video.rotate = v.rotate;
-			const transcodeNeeded = v.forceTranscode || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
+			if (v.fps) video.frameRate = v.fps;
+			const transcodeNeeded = v.forceTranscode || !!v.fps || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
 			if (transcodeNeeded) {
 				const prefs = (VIDEO_PREFS[o.container] ?? supported).filter((c) => supported.includes(c));
 				const codec = await M.getFirstEncodableVideoCodec(prefs, {
@@ -294,7 +352,10 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 			video,
 			audio,
 			...(trim ? { trim } : {}),
-			copy: o.fastTrim ? { boundaryPolicy: 'expand', shiftTolerance: Infinity } : { boundaryTolerance: 0 },
+			// Exact cuts re-encode when a cut falls between key frames. Otherwise copy whatever can be copied, shifting
+			// a track that starts before zero (AAC's encoder priming) instead of re-encoding it — re-encoding would
+			// need codecs the browser may not have (no AAC encoder on Linux) and lose quality for nothing.
+			copy: trim && !o.fastTrim ? { boundaryTolerance: 0 } : { boundaryPolicy: 'expand', shiftTolerance: Infinity },
 			...(o.stripTags ? { tags: {} } : {}),
 			showWarnings: false
 		});
