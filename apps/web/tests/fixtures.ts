@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { crc32, deflateSync, inflateRawSync } from 'node:zlib';
-import { test as base, expect, type Download, type Page } from '@playwright/test';
+import { test as base, expect, type Download, type Locator, type Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
 import { packsUrl } from '../site.config.js';
 
@@ -479,4 +479,44 @@ export function jpegSize(jpg: Buffer): { width: number; height: number } {
 		pos += 2 + len;
 	}
 	throw new Error('No JPEG frame header');
+}
+
+/**
+ * Drag across an element, from and to fractions of its box. Phones get real touch input in
+ * Chromium (so `touch-action` and scrolling behave as on a device); everything else uses the mouse.
+ */
+export async function dragAcross(
+	page: Page,
+	target: Locator,
+	from: [number, number],
+	to: [number, number]
+): Promise<void> {
+	// Centre it, clear of the fixed header and the phone's bottom navigation.
+	await target.evaluate(async (el) => {
+		el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+	});
+	const b = (await target.boundingBox())!;
+	const at = (t: number) => ({
+		x: b.x + b.width * (from[0] + (to[0] - from[0]) * t),
+		y: b.y + b.height * (from[1] + (to[1] - from[1]) * t)
+	});
+	const steps = 8;
+	const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+	if (touch && page.context().browser()?.browserType().name() === 'chromium') {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] });
+		for (let i = 1; i <= steps; i++)
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [at(i / steps)]
+			});
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await cdp.detach();
+		return;
+	}
+	await page.mouse.move(at(0).x, at(0).y);
+	await page.mouse.down();
+	for (let i = 1; i <= steps; i++) await page.mouse.move(at(i / steps).x, at(i / steps).y);
+	await page.mouse.up();
 }

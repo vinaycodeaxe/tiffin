@@ -1,5 +1,5 @@
 import type { Download, Page } from '@playwright/test';
-import { downloaded, expect, makeReportPdf, pdfFile, readZip, test } from './fixtures';
+import { downloaded, dragAcross, expect, makeReportPdf, pdfFile, readZip, test } from './fixtures';
 
 async function runAndSave(page: Page, button: string): Promise<Download> {
 	await page.getByRole('button', { name: button, exact: true }).click();
@@ -90,12 +90,7 @@ test.describe('PDF page tools', () => {
 		await page.getByRole('radio', { name: 'Draw an area' }).click();
 		const surface = page.getByRole('button', { name: /drag to draw the area/ });
 		await expect(surface.locator('img')).toBeVisible();
-		const b = (await surface.boundingBox())!;
-		await page.mouse.move(b.x + b.width * 0.25, b.y + b.height * 0.25);
-		await page.mouse.down();
-		await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5, { steps: 4 });
-		await page.mouse.move(b.x + b.width * 0.75, b.y + b.height * 0.75, { steps: 4 });
-		await page.mouse.up();
+		await dragAcross(page, surface, [0.25, 0.25], [0.75, 0.75]);
 		await expect(page.getByText('No area yet')).toHaveCount(0);
 		const download = await runAndSave(page, 'Crop PDF');
 		const box = (await PDFDocument.load(await downloaded(download))).getPage(0).getCropBox();
@@ -127,6 +122,20 @@ test.describe('PDF page tools', () => {
 		const { PDFDocument } = await import('@cantoo/pdf-lib');
 		// A summary page plus one overlay for the changed page.
 		expect((await PDFDocument.load(await downloaded(report))).getPageCount()).toBe(2);
+	});
+
+	test('a page corner can be dragged into place', async ({ page }) => {
+		const { documentPhoto, pngFile } = await import('./fixtures');
+		await page.goto('tools/scan-to-pdf');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pngFile('receipt.png', documentPhoto())]);
+		const corners = page.getByRole('region', { name: 'Page corners' });
+		await expect(corners).toContainText('Page found');
+		const handle = corners.getByRole('button', { name: /Top-left corner/ });
+		await dragAcross(page, handle, [0.5, 0.5], [2.5, 2]);
+		await expect(corners).toContainText('Adjusted');
 	});
 
 	test('scans a phone photo into a straightened PDF page', async ({ page }) => {
