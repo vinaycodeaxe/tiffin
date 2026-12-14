@@ -207,6 +207,8 @@ test.describe('a returning visitor, whose browser has the files cached', () => {
 			await page.goto('tools');
 			expect(await startWorkers(page, scripts)).toEqual(['started', 'started']);
 			await page.reload();
+			// The app's Trusted Types default policy, which lets pages create workers, comes with hydration.
+			await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 			expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
 			expect(await startWorkers(page, scripts)).toEqual(['started', 'started']);
 		});

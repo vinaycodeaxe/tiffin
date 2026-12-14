@@ -76,6 +76,7 @@ export const run: RunFn = async (files, params, ctx) => {
 					language: lang === 'auto' ? undefined : lang,
 					task: bool(params.translate) ? 'translate' : 'transcribe',
 					base: ctx.assetUrl(''),
+					packs: ctx.packsUrl,
 					threads: ctx.device.threads ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)) : 1
 				},
 				[audio.buffer]

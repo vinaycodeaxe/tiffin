@@ -230,17 +230,14 @@ test.describe('On-device AI models', () => {
 });
 
 test('the Privacy center declares the model host the build uses', async ({ page }) => {
-	test.skip(
-		!packsOrigin,
-		'Only for builds whose optional packs come from another site (PACKS_URL)'
-	);
+	test.skip(!packsOrigin, 'Only for builds whose models come from another site (PACKS_URL)');
 	await page.goto('privacy');
 	await expect(page.getByText("Models from Tiffin's model host")).toBeVisible();
 	await expect(
 		page.locator('code', { hasText: `connect-src 'self' ${packsOrigin}` })
 	).toBeVisible();
 	await expect(
-		page.getByText(`large optional models from ${new URL(packsOrigin!).host}`)
+		page.getByText(`AI models from ${new URL(packsOrigin!).host}, the Office engine too`)
 	).toBeVisible();
 });
 

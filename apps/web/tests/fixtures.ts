@@ -4,7 +4,10 @@ import { test as base, expect, type Download, type Locator, type Page } from '@p
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
 import { packsUrl } from '../site.config.js';
 
-/** The build's declared model host (PACKS_URL on another site): the one origin besides baseURL allowed. */
+/**
+ * The build's declared model host (PACKS_URL on another site): the one origin besides baseURL allowed. Tests
+ * never download from it: tests/pack-host.ts answers it from local copies.
+ */
 const packsOrigin = URL.canParse(packsUrl) ? new URL(packsUrl).origin : null;
 
 interface Guard {

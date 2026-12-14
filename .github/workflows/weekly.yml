@@ -84,6 +84,14 @@ jobs:
           SOURCE_URL: ''
           PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
 
+      # The tests answer the pack host from local copies (apps/web/tests/pack-host.ts); past this point its
+      # name points at the runner, so no request from this job can reach it (Azure egress).
+      - name: Block the pack host
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node .github/scripts/block-pack-host.mjs
+        env:
+          PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
+
       - id: mobile-e2e
         name: End-to-end tests in desktop WebKit and on phones, served like Azure Static Web Apps
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

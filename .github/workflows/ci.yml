@@ -98,6 +98,11 @@ jobs:
         name: Size budget (Azure Static Web Apps Free)
         run: pnpm --filter web budget
 
+      # The tests answer the pack host from local copies (apps/web/tests/pack-host.ts); past this point its
+      # name points at the runner, so no request from this job can reach it (Azure egress).
+      - name: Block the pack host
+        run: node .github/scripts/block-pack-host.mjs
+
       # Chromium runs every test. WebKit runs the tests tagged @smoke and the test files changed since the last
       # commit on main whose CI passed; the weekly run has all of it (README → Deploy).
       - name: Pick the WebKit tests

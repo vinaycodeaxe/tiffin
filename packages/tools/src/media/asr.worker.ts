@@ -1,6 +1,9 @@
 /// <reference lib="webworker" />
-// Runs Whisper via Transformers.js in its own worker. All files load from this site only.
+// Runs Whisper via Transformers.js in its own worker. The model's files come from the site or Tiffin's
+// pack host (PACKS_URL), checked against their pinned SHA-256 (packs.json) before use.
 import { env, pipeline } from '@huggingface/transformers';
+import type { RunContext } from '@tiffin/core';
+import { loadPackFile, packFile, packFilesIn } from '../lib/packs';
 import { vendorPath } from '../lib/vendor';
 
 interface Job {
@@ -9,6 +12,8 @@ interface Job {
 	language?: string;
 	task: 'transcribe' | 'translate';
 	base: string;
+	/** PACKS_URL, where the pack host serves model packs from (undefined: the site serves them). */
+	packs?: string;
 	threads: number;
 }
 
@@ -16,14 +21,47 @@ type Asr = (audio: Float32Array, opts: Record<string, unknown>) => Promise<{ tex
 
 const loaded = new Map<string, Promise<Asr>>();
 
-function configure(rawBase: string, threads: number) {
+/** Bytes of each model file loaded so far, for progress over all of them (transformers.js loads several at once). */
+const loadedBytes = new Map<string, number>();
+
+/** The context loadPackFile() needs: where files come from, and progress over the whole model. */
+function packContext(base: string, packs: string | undefined, path: string, model: string): RunContext {
+	const files = packFilesIn(`/models/${model}/`);
+	const total = files.reduce((n, f) => n + f.bytes, 0) || 1;
+	return {
+		assetUrl: (p: string) => new URL(vendorPath(p).replace(/^\/+/, ''), `${base}/`).href,
+		packsUrl: packs,
+		progress: (fraction: number) => {
+			loadedBytes.set(path, fraction * (packFile(path)?.bytes ?? 0));
+			const done = Math.min(1, [...loadedBytes.values()].reduce((n, b) => n + b, 0) / total);
+			self.postMessage({ type: 'progress', fraction: done * 0.3, message: `Loading speech model (${Math.round(done * 100)}%)` });
+		},
+		log: () => {},
+		signal: new AbortController().signal
+	} as unknown as RunContext;
+}
+
+function configure(rawBase: string, packs: string | undefined, model: string, threads: number) {
 	const base = rawBase.replace(/\/+$/, '');
+	const root = new URL(`${base}/`).pathname;
 	env.allowRemoteModels = false;
 	env.allowLocalModels = true;
 	// A path, not a URL: transformers.js only looks for a model's other files (tokenizer, preprocessor)
 	// at local paths, and with an http(s) localModelPath it would assume they don't exist.
-	env.localModelPath = `${new URL(`${base}/`).pathname}models/`;
+	env.localModelPath = `${root}models/`;
 	env.useBrowserCache = false;
+	// transformers.js asks this cache for each file first, by its local path: model files come through
+	// loadPackFile() instead, from wherever the pack lives and checked against their pinned SHA-256.
+	env.useCustomCache = true;
+	env.customCache = {
+		match: async (key: string) => {
+			const path = key.startsWith(root) ? `/${key.slice(root.length)}` : key;
+			if (!packFile(path)) return undefined;
+			const bytes = await loadPackFile(packContext(base, packs, path, model), path, 'speech', [0, 1]);
+			return new Response(bytes as BodyInit);
+		},
+		put: async () => {}
+	};
 	(env as unknown as { useWasmCache: boolean }).useWasmCache = false;
 	const wasm = env.backends.onnx.wasm!;
 	wasm.wasmPaths = { mjs: `${base}${vendorPath('/vendor/ort/ort-wasm-simd-threaded.mjs')}`, wasm: `${base}${vendorPath('/vendor/ort/ort-wasm-simd-threaded.wasm')}` };
@@ -32,9 +70,9 @@ function configure(rawBase: string, threads: number) {
 }
 
 self.onmessage = async (e: MessageEvent<Job>) => {
-	const { audio, model, language, task, base, threads } = e.data;
+	const { audio, model, language, task, base, packs, threads } = e.data;
 	try {
-		configure(base, threads);
+		configure(base, packs, model, threads);
 		let asr = loaded.get(model);
 		if (!asr) {
 			asr = pipeline('automatic-speech-recognition', model, {

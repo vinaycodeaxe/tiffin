@@ -5,6 +5,7 @@
 		"summary": "U²-Net (u2netp) segmentation model for quick cut-outs.",
 		"license": "Apache-2.0",
 		"source": "https://github.com/xuebinqin/U-2-Net",
+		"onPackHost": "models/u2netp/cae8f038/",
 		"files": [
 			{
 				"path": "/models/u2netp.onnx",
@@ -36,6 +37,7 @@
 		"summary": "YuNet (OpenCV Zoo) lightweight face detection.",
 		"license": "MIT",
 		"source": "https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet",
+		"onPackHost": "models/yunet/9017f815/",
 		"files": [
 			{
 				"path": "/models/yunet-2023mar.onnx",
@@ -51,6 +53,7 @@
 		"summary": "Whisper tiny (quantized), 99 languages.",
 		"license": "MIT (OpenAI Whisper) / Apache-2.0 (ONNX conversion)",
 		"source": "https://huggingface.co/onnx-community/whisper-tiny",
+		"onPackHost": "models/whisper-tiny/34296efa/",
 		"files": [
 			{
 				"path": "/models/onnx-community/whisper-tiny/config.json",
@@ -179,6 +182,7 @@
 		"summary": "Real-ESRGAN general x4v3 (SRVGGNetCompact) — enlarges photos and removes blur, noise and JPEG blocks.",
 		"license": "BSD-3-Clause",
 		"source": "https://github.com/xinntao/Real-ESRGAN (ONNX export: https://huggingface.co/vlad-grig/realesr-general-x4v3-onnx)",
+		"onPackHost": "models/realesr-general-x4v3/fb10b003/",
 		"files": [
 			{
 				"path": "/models/realesr-general-x4v3.onnx",

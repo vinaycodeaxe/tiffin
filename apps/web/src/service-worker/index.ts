@@ -126,7 +126,7 @@ self.addEventListener('activate', (event) => {
 		(async () => {
 			for (const key of await caches.keys())
 				if (key.startsWith(SHELL_PREFIX) && key !== SHELL) await caches.delete(key);
-			await pruneVendor();
+			await prunePacks();
 			// Build files no version in use needs any more.
 			const list = await offlineList();
 			if (list) {
@@ -142,8 +142,12 @@ self.addEventListener('activate', (event) => {
 	);
 });
 
-/** Drops vendored files of other builds: each build's engines are in folders named after their content. */
-async function pruneVendor() {
+/**
+ * Drops pack files this build doesn't use: vendored files of other builds (each build's engines are in
+ * folders named after their content) and, when there's a pack host, this site's copies of models, which
+ * all come from the pack host then (packs.json gives every standard model an onPackHost folder).
+ */
+async function prunePacks() {
 	const keep = new Set([...Object.values(__VENDOR__.dirs), __VENDOR__.manifest]);
 	const packs = await caches.open(PACK_CACHE);
 	for (const req of await packs.keys()) {
@@ -151,7 +155,10 @@ async function pruneVendor() {
 		if (url.origin !== self.location.origin) continue;
 		const path = sitePath(url.pathname, BASE);
 		const name = path?.startsWith('/vendor/') ? path.split('/')[2] : undefined;
-		if (name !== undefined && !keep.has(name)) await packs.delete(req);
+		const stale =
+			(name !== undefined && !keep.has(name)) ||
+			(PACK_HOST !== null && !!path?.startsWith('/models/'));
+		if (stale) await packs.delete(req);
 	}
 }
 
@@ -274,7 +281,7 @@ async function adopt() {
 self.addEventListener('fetch', (event) => {
 	const req = event.request;
 	const url = new URL(req.url);
-	// Optional model packs from the declared pack host: cached for offline use (the app checks their SHA-256).
+	// Model packs from the declared pack host: cached for offline use (the app checks their SHA-256).
 	if (PACK_HOST && req.method === 'GET' && req.url.startsWith(PACK_HOST)) {
 		event.respondWith(packFirst(req));
 		return;

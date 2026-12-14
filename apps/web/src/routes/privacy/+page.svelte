@@ -140,11 +140,10 @@
 		{/if}
 		{#if ledger.lastBlocked}<p class="muted small mono">Last blocked: {ledger.lastBlocked}</p>{/if}
 		<p class="muted small">
-			“Loads from tiffin itself” are the app's own code, engines and AI models being <em>
-				downloaded
-			</em>
+			“Loads from tiffin itself” are the app's own code, engines{packHost ? '' : ' and AI models'} being
+			<em>downloaded</em>
 			to you{packHost
-				? `; the largest optional AI models and the Office engine come from Tiffin's own model host (${packHost}) the first time you use them`
+				? `; AI models and the Office engine come from Tiffin's own model host (${packHost}) the first time you use them`
 				: ''}. Nothing goes the other way.
 		</p>
 	</section>
@@ -163,7 +162,7 @@
 				<li>
 					<strong>No third parties:</strong> no analytics, ads, fonts, CDNs or trackers. Every
 					engine and AI model is served by Tiffin itself{packHost
-						? ` (large optional models from ${packHost}, the Office engine too)`
+						? ` (AI models from ${packHost}, the Office engine too)`
 						: ''}, and every model and engine file is pinned to a SHA-256 fingerprint. Your
 					documents are opened by the Office engine on this device; they never leave it.
 				</li>
@@ -188,8 +187,10 @@
 			<h2 id="check-h"><Icon name="search" size={20} /> Verify it yourself</h2>
 			<ol class="list">
 				<li>
-					Open your browser's developer tools → <em>Network</em> tab, then use any tool. You'll only see
-					downloads from this site.
+					Open your browser's developer tools → <em>Network</em> tab, then use any tool. You'll only
+					see downloads from this site{packHost
+						? ` and, for AI models, Tiffin's model host (${packHost})`
+						: ''}.
 				</li>
 				<li>Use a tool once, then turn on airplane mode. It keeps working.</li>
 				<li>

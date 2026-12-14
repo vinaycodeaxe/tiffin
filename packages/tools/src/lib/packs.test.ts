@@ -7,7 +7,15 @@ const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
 vi.mock('../ai/packs.json', () => ({
 	default: [
 		{ id: 'big', optional: true, files: [{ path: '/models/big-v1/a.bin', bytes: 3, sha256: ABC }] },
-		{ id: 'small', files: [{ path: '/models/small.onnx', bytes: 3, sha256: ABC }] }
+		{ id: 'small', files: [{ path: '/models/small.onnx', bytes: 3, sha256: ABC }] },
+		{
+			id: 'hosted',
+			onPackHost: 'models/hosted/0123abcd/',
+			files: [
+				{ path: '/models/org/hosted/config.json', bytes: 3, sha256: ABC },
+				{ path: '/models/org/hosted/onnx/model.onnx', bytes: 3, sha256: ABC }
+			]
+		}
 	]
 }));
 
@@ -48,6 +56,15 @@ describe('packFileUrl', () => {
 		expect(packFileUrl({ assetUrl, packsUrl: 'https://packs.example/p/' }, '/vendor/x.js')).toBe('https://site.example/base/vendor/x.js');
 		expect(packFile('/models/big-v1/a.bin')).toMatchObject({ pack: 'big', optional: true, bytes: 3 });
 		expect(packFile('/models/nope.bin')).toBeUndefined();
+	});
+
+	it('downloads packs with an onPackHost folder from it, keeping their paths within the pack', () => {
+		const packs = { assetUrl, packsUrl: 'https://packs.example/p/' };
+		expect(packFileUrl(packs, '/models/org/hosted/config.json')).toBe('https://packs.example/p/models/hosted/0123abcd/config.json');
+		expect(packFileUrl(packs, '/models/org/hosted/onnx/model.onnx')).toBe('https://packs.example/p/models/hosted/0123abcd/onnx/model.onnx');
+		// Without a pack host, the site serves them like any other file.
+		expect(packFileUrl({ assetUrl }, '/models/org/hosted/onnx/model.onnx')).toBe('https://site.example/base/models/org/hosted/onnx/model.onnx');
+		expect(packFile('/models/org/hosted/onnx/model.onnx')).toMatchObject({ pack: 'hosted', optional: false, onPackHost: 'models/hosted/0123abcd/onnx/model.onnx' });
 	});
 });
 

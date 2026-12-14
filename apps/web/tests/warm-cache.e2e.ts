@@ -17,8 +17,10 @@ import { external } from './hosting';
 // isolated and every worker-based tool working. scripts/serve.mjs answers revalidations as Azure does (one
 // ETag, bare 304s), so run these against a production build it serves: E2E_BASE_URL=http://localhost:4173/.
 // They skip without E2E_BASE_URL; on every push, quality.e2e.ts's returning-visitor tests cover the same
-// ground more cheaply. Text to speech and Word to PDF need the pack host (PACKS_URL) for their engines: run
-// those against the live site at most once, as each downloads tens of MB.
+// ground more cheaply. Text to speech and Word to PDF get their engines from the pack host (PACKS_URL): against
+// a server on this machine the tests answer it locally (tests/pack-host.ts; Kokoro needs
+// `pnpm --filter web models tts-kokoro`), and against the live site run them at most once, as each downloads
+// tens of MB.
 
 const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
 const upload = (page: Page, files: { name: string; mimeType: string; buffer: Buffer }[]) =>

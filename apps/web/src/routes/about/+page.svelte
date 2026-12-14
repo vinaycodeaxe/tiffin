@@ -290,10 +290,11 @@
 			copyright notices of everything Tiffin includes.
 		</p>
 		<p class="muted small">
-			Model files are downloaded from Tiffin's own server{packsOrigin
-				? ` (the largest optional ones from Tiffin's model host, ${new URL(packsOrigin).host})`
-				: ''}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and
-			Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.
+			Model files are downloaded from {packsOrigin
+				? `Tiffin's own model host, ${new URL(packsOrigin).host}`
+				: "Tiffin's own server"}, never from third parties at runtime. Each is pinned by SHA-256
+			hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads
+			and manages itself.
 		</p>
 	</section>
 
@@ -407,5 +408,18 @@
 	}
 	.small {
 		font-size: var(--fs-12);
+	}
+	/* Touch screens: 44 px targets for the licence and source links. Rows centre their cells, so a row's
+	   text stays on one line with the taller links. */
+	@media (pointer: coarse) {
+		th,
+		td {
+			vertical-align: middle;
+		}
+		td a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
 	}
 </style>

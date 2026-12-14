@@ -146,8 +146,8 @@ A test that fails gets one retry in CI: if it then passes, it's listed as flaky 
 
 | Limit | Free plan | Guard |
 | --- | --- | --- |
-| Size of one environment | 250 MB | `budget` fails above 230 MiB (the build is ≈ 146 MiB) |
-| Files | 15,000 | `budget` fails above 14,000 (the build has ≈ 1,050) |
+| Size of one environment | 250 MB | `budget` fails above 230 MiB (the build is ≈ 81 MiB) |
+| Files | 15,000 | `budget` fails above 14,000 (the build has ≈ 950) |
 | Custom domains | 2 | `filekit.page` and `www.filekit.page` |
 | Bandwidth | 100 GB a month per subscription, no overage on Free | `alert-filekit-swa-data-out` (see below) |
 | `staticwebapp.config.json` | 20 KB | `write-swa-config.mjs` |
@@ -165,15 +165,15 @@ What a visitor downloads, once per browser, after which it's served from the dev
 | A first visit (the page, then everything to browse offline) | Static Web App | 1.45 MiB |
 | A tool's own code, on first use | Static Web App | a few KB to about 1 MB; ≈ 28 MiB for every tool |
 | OCR | Static Web App | ≈ 7 MB (the engine and English model) |
-| Any on-device AI tool: ONNX Runtime | Static Web App | ≈ 15 MB, once for all of them |
-| Background removal (fast), image upscaler, face blur | Static Web App | 4.6 MB, 4.9 MB, 0.2 MB, plus the runtime |
-| Speech to text (Whisper tiny) | Static Web App | 43.6 MB, plus the runtime |
+| Any on-device AI tool: ONNX Runtime | Static Web App | 14.9 MB, once for all of them (WebAssembly, which Azure doesn't compress) |
+| Background removal (fast), image upscaler, face blur | pack host | 4.6 MB, 4.9 MB, 0.2 MB, plus the runtime |
+| Speech to text (Whisper tiny) | pack host | 43.6 MB, plus the runtime and its 0.5 MB worker |
 | Text to speech (Kokoro, English voices) | pack host | 97.6 MB, plus 1.7 MB of speech engine and the runtime from the Static Web App |
 | Office engine (LibreOffice) | pack host | 50.3 MB, plus 0.9 MB of glue and fonts as needed |
 | Background removal (best quality, optional) | pack host | 224 MB |
 | Settings → _Make all tools work offline_ | Static Web App | ≈ 130 MB |
 
-So 100 GB is about 65,000 first visits, or 1,700 people transcribing for the first time: the AI models are what use it up. Testing counts too: on 14 December, while hotfixes were verified live, the site sent 9.6 GB and the pack host 7.1 GB in one day. Test against [`serve.mjs`](apps/web/scripts/serve.mjs), which answers like Azure, and keep live checks to what only the live site can show.
+So 100 GB is about 65,000 first visits, or 6,700 people trying the AI tools for the first time: the runtime is what they still take from the Static Web App, now that every model comes from the pack host. Testing counts too: on 14 December, while hotfixes were verified live, the site sent 9.6 GB and the pack host 7.1 GB in one day. Test against [`serve.mjs`](apps/web/scripts/serve.mjs), which answers like Azure, and keep live checks to what only the live site can show.
 
 **Alerts**, in the resource group `rg-filekit`, all emailed to the subscription's Owner role (no addresses are stored):
 
@@ -195,14 +195,14 @@ az monitor metrics list --interval P1D --aggregation Total --start-time 2026-12-
 **Scaling up**, either or both:
 
 1. **The Standard plan** (about $9 a month for the app): the same 100 GB, then $0.20 per GB instead of the site going offline. `az staticwebapp update -n filekit -g rg-filekit --sku Standard`; nothing to redeploy. Raise the budget and the 3 GB alert to match.
-2. **Serve the big models from the pack host.** `/models/` (Whisper tiny, U²-Net, Real-ESRGAN, YuNet) and the runtime in `/vendor/ort-…/` are most of what heavy users download from the Static Web App. From `filekitpacks`, they'd cost Blob Storage egress instead (free up to 100 GB a month across Azure, then about $0.12 per GB). Today only packs marked `optional` in `packs.json` go there (`packFileUrl()` and `prune-packs.mjs`), so this needs a flag of its own for the host, kept apart from `optional` (which also means "not part of _Make all tools work offline_"), and the files uploaded as described under _Model packs host_.
+2. **Serve more from the pack host.** Every model already comes from `filekitpacks` (Blob Storage egress: free up to 100 GB a month across Azure, then about $0.12 per GB). What's left that's big is the AI runtime in `/vendor/ort-…/`: its WebAssembly could move there too, but its thread workers have to stay on the site, as a worker script can't come from another origin.
 
 #### Model packs host
 
-Optional packs too big for the deployment — today the Kokoro text-to-speech packs (93 MB with the English voices, 2 MB of Hindi voices) and the Office engine — are served from the Azure Blob Storage account `filekitpacks` (container `packs`, Central India, anonymous read on blobs, HTTPS only), which CI's production build sets as `PACKS_URL`. The app loads them only when a tool needs them, checks every file's size and SHA-256 against `packs.json`, and the service worker caches them for offline use. The Privacy center lists the host as Tiffin's model host, and the end-to-end guard allows exactly that origin.
+Every model is served from the Azure Blob Storage account `filekitpacks` (container `packs`, Central India, anonymous read on blobs, HTTPS only), which CI's production build sets as `PACKS_URL`: the optional packs too big for the deployment (the Kokoro text-to-speech packs, 93 MB with the English voices and 2 MB of Hindi voices, and the Office engine), and the standard ones (Whisper tiny, U²-Net, YuNet and Real-ESRGAN, 53 MB), which keeps the Static Web App's bandwidth for the site itself. The app loads them only when a tool needs them, checks every file's size and SHA-256 against `packs.json`, and the service worker caches them for offline use. The Privacy center lists the host as Tiffin's model host, and the end-to-end guard allows exactly that origin.
 
 - **CORS** (required under `Cross-Origin-Embedder-Policy: require-corp`): `GET`, `HEAD` and `OPTIONS` from `https://filekit.page`, `https://www.filekit.page`, the app's `*.azurestaticapps.net` host and `http://localhost:4173`–`4177` and `:5173`, exposing `Content-Length`, `Content-Range`, `Content-Type`, `ETag` and `Accept-Ranges`.
-- **Uploading** a pack: download it with `pnpm --filter web models <pack-id>` (this verifies the pinned hashes), then upload its directory under the same path it has below `static/models/`:
+- **Uploading** an optional pack: download it with `pnpm --filter web models <pack-id>` (this verifies the pinned hashes), then upload its directory under the same path it has below `static/models/`:
 
   ```sh
   az storage blob upload-batch --account-name filekitpacks -d packs -s apps/web/static/models \
@@ -210,7 +210,15 @@ Optional packs too big for the deployment — today the Kokoro text-to-speech pa
   ```
 
   Files are cached as immutable, so a changed model gets a new versioned directory (and new `packs.json` entries), never an overwrite. Check each file afterwards with `curl -sI -H 'Origin: https://filekit.page' <url>` (status, `Content-Length`, `Access-Control-Allow-Origin`).
-- **CI** never downloads optional packs; their end-to-end test runs locally when the pack is present, and on the live site.
+- **Standard models** have an `onPackHost` folder in `packs.json`, `models/<name>/<hash>/`, named after their files' content (a unit test checks it, so a changed model gets a new folder rather than replacing files browsers keep for good); `prune-packs.mjs` leaves them out of the deployment. Upload and check them with
+
+  ```sh
+  node apps/web/scripts/upload-models.mjs upload   # what's missing on the host, immutable, never overwriting; uses az
+  node apps/web/scripts/upload-models.mjs verify   # downloads every file like filekit.page would: bytes, CORS, caching
+  ```
+
+  Speech to text loads Whisper's files through `loadPackFile()` too (transformers.js's custom cache), so they're checked against their pins like every other model.
+- **CI and local tests** never download from the pack host. Every test browser goes through a proxy ([`tests/pack-host.ts`](apps/web/tests/pack-host.ts), started by Playwright's global setup, also when `E2E_BASE_URL` is a server on this machine) that answers the pack host itself with the headers Azure Blob sends: from the copies in `static/models` (`pnpm --filter web models`), and the Office engine's chunks from the installed runtime. It is a proxy rather than `page.route()` because, in WebKit, Playwright's routes don't see a service worker's requests. Files without a local copy get a 404 and are listed at the end of the run. In CI, [`block-pack-host.mjs`](.github/scripts/block-pack-host.mjs) also points the host's name at the runner, so a request that gets past the proxy fails rather than using Azure egress. Optional packs' end-to-end tests run locally when the pack is present, and on the live site.
 - **The Office engine** (`libreoffice/24.8-2.7.2/`, 48 MB to download, 236 MiB decoded) is chunked and brotli-encoded by its own script, which also mirrors its sources and licences next to it:
 
   ```sh

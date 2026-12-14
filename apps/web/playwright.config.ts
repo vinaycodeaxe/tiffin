@@ -19,7 +19,23 @@ const A11Y = /has no detectable accessibility violations/;
 // commit on main that passed CI), as the project webkit-changed. Chromium always runs everything.
 const webkitSmoke = process.env.E2E_WEBKIT === 'smoke';
 const webkitFiles = (process.env.E2E_WEBKIT_FILES ?? '').split(/\s+/).filter(Boolean);
-const desktopSafari = { ...devices['Desktop Safari'] };
+
+// The pack host (PACKS_URL on another site) is answered from local copies by a proxy that global setup starts
+// (tests/pack-host.ts): every browser, service workers included, goes through it. Workers read its address,
+// set by global setup, when they load this file. Its stand-in for the pack host has a self-signed certificate.
+const packProxy = process.env.E2E_PACK_PROXY;
+const proxied = (browser: 'chromium' | 'webkit') =>
+	packProxy
+		? {
+				ignoreHTTPSErrors: true,
+				launchOptions: {
+					proxy: { server: packProxy, bypass: 'localhost,127.0.0.1,[::1]' },
+					// Chromium applies ignoreHTTPSErrors to pages, not to their service workers.
+					...(browser === 'chromium' ? { args: ['--ignore-certificate-errors'] } : {})
+				}
+			}
+		: {};
+const desktopSafari = { ...devices['Desktop Safari'], ...proxied('webkit') };
 
 export default defineConfig({
 	testDir: 'tests',
@@ -39,6 +55,7 @@ export default defineConfig({
 	reporter: process.env.CI
 		? [['github'], ['list'], ['json', { outputFile: 'test-results/results.json' }]]
 		: 'list',
+	globalSetup: './tests/pack-host.ts',
 	use: {
 		baseURL,
 		trace: 'retain-on-failure',
@@ -56,7 +73,7 @@ export default defineConfig({
 				timeout: 60_000
 			},
 	projects: [
-		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+		{ name: 'chromium', use: { ...devices['Desktop Chrome'], ...proxied('chromium') } },
 		{
 			name: 'webkit',
 			use: desktopSafari,
@@ -75,8 +92,8 @@ export default defineConfig({
 			: []),
 		...(process.env.E2E_MOBILE
 			? [
-					{ name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },
-					{ name: 'mobile-webkit', use: { ...devices['iPhone 15'] } }
+					{ name: 'mobile-chromium', use: { ...devices['Pixel 7'], ...proxied('chromium') } },
+					{ name: 'mobile-webkit', use: { ...devices['iPhone 15'], ...proxied('webkit') } }
 				]
 			: [])
 	]
