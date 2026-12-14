@@ -9,6 +9,7 @@ import { belowAbsoluteZero, CATEGORIES, convert, formatValue, significant } from
 import { compactIndian, csvField, csvNumber, formatMoney, parseAmount, roundTo } from '../src/lib/money';
 import { rupeesInWords, withDecimals, wordsIndian, wordsInternational } from '../src/lib/numwords';
 import { tablePdf, winAnsi } from '../src/lib/report-pdf';
+import { ctx, pdfLines } from './helpers';
 
 const d = (s: string): YMD => parseISODate(s)!;
 
@@ -332,5 +333,11 @@ describe('PDF reports', () => {
 		const doc = await PDFDocument.load(bytes);
 		expect(doc.getPageCount()).toBeGreaterThanOrEqual(2);
 		expect(doc.getTitle()).toBe('EMI schedule');
+	});
+
+	it('prints ₹ and India’s scripts when Tiffin’s fonts are available', { timeout: 60_000 }, async () => {
+		const bytes = await tablePdf({ title: 'EMI schedule', subtitle: 'गृह ऋण ₹10,00,000', summary: [['मासिक EMI', '₹8,678']], columns: ['#', 'Month', 'EMI'], rows: [['1', 'जनवरी 2026', '₹8,678']] }, ctx());
+		const text = (await pdfLines(bytes))[0]!.join('\n');
+		for (const t of ['गृह ऋण ₹10,00,000', 'मासिक EMI', '₹8,678', 'जनवरी 2026']) expect(text).toContain(t);
 	});
 });

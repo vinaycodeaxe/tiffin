@@ -150,6 +150,35 @@ phonemizer.js and exchanging plain data (text in, phonemes out) with the app thr
 `
 );
 
+// HarfBuzz text shaping for the PDFs Tiffin makes (packages/tools/src/lib/shaped-text.ts), unmodified.
+// harfbuzzjs (the JavaScript binding: MIT) only carries its own licence; the notices of the HarfBuzz compiled
+// into harfbuzz.wasm ("Old MIT", and MIT for Microsoft's USE data) are in licenses/notices/harfbuzzjs/ and
+// ship alongside too.
+const harfbuzz = pkgDir('harfbuzzjs');
+const HARFBUZZ = { harfbuzzjs: '1.6.4', harfbuzz: '15.0.0' };
+const hbInstalled = JSON.parse(readFileSync(join(harfbuzz, 'package.json'), 'utf8')).version;
+if (hbInstalled !== HARFBUZZ.harfbuzzjs)
+	throw new Error(
+		`harfbuzzjs ${hbInstalled} is installed, but HarfBuzz's notices are for harfbuzzjs ${HARFBUZZ.harfbuzzjs} (HarfBuzz ${HARFBUZZ.harfbuzz}): check the HarfBuzz version it embeds (versionString()), update licenses/notices/harfbuzzjs/ and HARFBUZZ in copy-vendor.mjs`
+	);
+mkdirSync(join(vendor, 'harfbuzz'), { recursive: true });
+for (const f of ['index.mjs', 'harfbuzz.js', 'harfbuzz.wasm'])
+	cpSync(join(harfbuzz, 'dist', f), join(vendor, 'harfbuzz', f));
+const hbNotices = join(here, '../licenses/notices/harfbuzzjs');
+writeFileSync(
+	join(vendor, 'harfbuzz/LICENSE.txt'),
+	[
+		`harfbuzzjs ${HARFBUZZ.harfbuzzjs}, MIT (index.mjs, harfbuzz.js and the binding in harfbuzz.wasm)`,
+		`Source: https://github.com/harfbuzz/harfbuzzjs/tree/v${HARFBUZZ.harfbuzzjs}`,
+		'',
+		readFileSync(join(harfbuzz, 'LICENSE'), 'utf8').trim(),
+		...readdirSync(hbNotices)
+			.sort()
+			.flatMap((f) => ['', '', readFileSync(join(hbNotices, f), 'utf8').trim()]),
+		''
+	].join('\n')
+);
+
 // LibreOffice's WebAssembly glue for the Office engine, without run-time code generation (office-glue.mjs).
 // The engine itself (soffice.wasm + soffice.data, 236 MiB) is downloaded from PACKS_URL (office-pack.mjs).
 const office = pkgDir('@matbee/libreoffice-converter', requireFromWeb);

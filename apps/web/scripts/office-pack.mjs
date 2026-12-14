@@ -14,6 +14,8 @@
 //                     for end-to-end tests and `PACKS_URL`-less development
 //   upload            brotli-encode the chunks and upload them, plus the build sources, to Azure Blob Storage
 //   verify [url]      download every pinned chunk from url (default: PACKS_URL or production) and check it
+//   notices           write LibreOffice's licensing document (third-party licences) at the core commit into
+//                     licenses/notices/packs/office/, as plain text
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -188,6 +190,58 @@ const SOURCES = [
 	'build/patches/wasm-build-fixes.patch'
 ];
 
+const raw = (repo, commit, file) =>
+	`${repo.replace('github.com', 'raw.githubusercontent.com')}/${commit}/${file}`;
+
+/** LibreOffice's licensing document (XHTML) as plain text: headings, paragraphs and list items on lines of their own. */
+export function licenceText(xhtml) {
+	const pre = [];
+	return (
+		xhtml
+			.replace(/^[\s\S]*?<body[^>]*>|<\/body>[\s\S]*$/gi, '')
+			.replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (_, text) => `\uE000${pre.push(text) - 1}\uE000`)
+			.replace(/\s+/g, ' ')
+			.replace(/<br\s*\/?>/gi, '\n')
+			.replace(/<li[^>]*>/gi, '\n- ')
+			.replace(/<\/?(?:p|div|h[1-6]|ul|ol|dl|dt|dd|blockquote|hr)\b[^>]*>/gi, '\n\n')
+			.replace(/<[^>]+>/g, '')
+			.replace(/ *\n */g, '\n')
+			// Preformatted licence texts keep their own lines.
+			.replace(/\uE000(\d+)\uE000/g, (_, i) => `\n\n${pre[Number(i)].replace(/<[^>]+>/g, '')}\n\n`)
+			.replace(/&lt;/g, '<')
+			.replace(/&gt;/g, '>')
+			.replace(/&quot;/g, '"')
+			.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+			.replace(/&amp;/g, '&')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim() + '\n'
+	);
+}
+
+/** The pack's notice for /licenses/notices.txt: LibreOffice's licences and those of the code it bundles. */
+async function notices() {
+	const file = 'readlicense_oo/license/license.xml';
+	const res = await fetch(raw('https://github.com/LibreOffice/core', RUNTIME.core, file));
+	if (!res.ok) throw new Error(`HTTP ${res.status} for ${file}`);
+	const dir = join(web, 'licenses/notices/packs', PACK_ID);
+	mkdirSync(dir, { recursive: true });
+	const out = join(dir, 'LibreOffice-licensing.txt');
+	writeFileSync(
+		out,
+		[
+			`LibreOffice ${RUNTIME.libreoffice} (core ${RUNTIME.core.slice(0, 8)}), MPL-2.0, with the third-party code it bundles under their own licences`,
+			`Source: https://github.com/LibreOffice/core/blob/${RUNTIME.core}/${file}`,
+			'',
+			"LibreOffice's Licensing and Legal information at that commit, as plain text: LibreOffice's licence and the",
+			'licences of all the third-party code it can include. The headless WebAssembly build in this pack includes',
+			'only some of that code.',
+			'',
+			licenceText(await res.text())
+		].join('\n')
+	);
+	console.log(`Wrote ${out}`);
+}
+
 function sourcesNote() {
 	return [
 		'Office engine for Tiffin (https://filekit.page): LibreOffice compiled to WebAssembly.',
@@ -237,8 +291,6 @@ async function upload() {
 		mkdirSync(dirname(dest), { recursive: true });
 		writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
 	};
-	const raw = (repo, commit, file) =>
-		`${repo.replace('github.com', 'raw.githubusercontent.com')}/${commit}/${file}`;
 	for (const file of SOURCES)
 		await mirror(raw(RUNTIME.repo, RUNTIME.repoCommit, file), join(plain, 'source', file));
 	for (const file of LICENSES)
@@ -321,9 +373,10 @@ if (isMain) {
 		console.log(`office pack: ${written} chunk(s) written under ${dir}`);
 	} else if (command === 'upload') await upload();
 	else if (command === 'verify') await verify(arg || process.env.PACKS_URL || PRODUCTION_PACKS);
+	else if (command === 'notices') await notices();
 	else {
 		console.error(
-			'Usage: node scripts/office-pack.mjs pin | check | local [dir] | upload | verify [url]'
+			'Usage: node scripts/office-pack.mjs pin | check | local [dir] | upload | verify [url] | notices'
 		);
 		process.exit(1);
 	}

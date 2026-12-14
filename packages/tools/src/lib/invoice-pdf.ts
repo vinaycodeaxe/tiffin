@@ -3,6 +3,7 @@ import { LineCapStyle, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFIm
 import { ToolError } from '@tiffin/core';
 import QRCode from 'qrcode';
 import { amountInWords, computeTotals, currency, docTexts, docTitle, money, stateName, upiLink, validUpi, type InvoiceDoc, type Party } from './invoice';
+import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 
 const PAGE: [number, number] = [595.28, 841.89];
 const M = 40;
@@ -43,7 +44,9 @@ class Writer {
 		readonly regular: PDFFont,
 		readonly bold: PDFFont,
 		readonly accent: RGB,
-		private onNewPage: (w: Writer) => void
+		private onNewPage: (w: Writer) => void,
+		/** Text beyond the standard fonts (India's scripts): shaped and set in Tiffin's fonts, ₹ included. */
+		private readonly shaped?: PdfTextFonts
 	) {}
 
 	addPage() {
@@ -59,6 +62,7 @@ class Writer {
 	}
 
 	width(text: string, s: Style): number {
+		if (this.shaped) return this.shaped.measure(text, s.size, { bold: s.font === this.bold });
 		const parts = text.split(RUPEE);
 		return parts.reduce((n, p) => n + (p ? s.font.widthOfTextAtSize(p, s.size) : 0), 0) + (parts.length - 1) * RUPEE_ADVANCE * s.size;
 	}
@@ -66,6 +70,10 @@ class Writer {
 	text(text: string, x: number, y: number, s: Style, align: 'left' | 'right' | 'center' = 'left') {
 		const color = s.color ?? INK;
 		let cx = align === 'left' ? x : align === 'right' ? x - this.width(text, s) : x - this.width(text, s) / 2;
+		if (this.shaped) {
+			this.shaped.draw(this.page, text, { x: cx, y, size: s.size, bold: s.font === this.bold, color });
+			return;
+		}
 		text.split(RUPEE).forEach((part, i) => {
 			if (i > 0) {
 				this.page.drawSvgPath(RUPEE_PATH, { x: cx, y, scale: s.size / 1000, borderColor: color, borderWidth: s.font === this.bold ? 104 : 76, borderLineCap: LineCapStyle.Butt });
@@ -157,12 +165,23 @@ export function unsupportedChars(doc: InvoiceDoc, supported: Set<number>): strin
 	return [...bad];
 }
 
-export async function invoicePdf(doc: InvoiceDoc): Promise<Uint8Array> {
+/**
+ * The invoice as a PDF. Latin text prints in the standard fonts; with `assets` (where Tiffin's fonts load
+ * from), names, addresses and items in India's scripts print too, shaped and set in Tiffin's fonts.
+ */
+export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promise<Uint8Array> {
 	const pdf = await PDFDocument.create();
 	const regular = await pdf.embedFont(StandardFonts.Helvetica);
 	const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
 	const bad = unsupportedChars(doc, new Set(regular.getCharacterSet()));
-	if (bad.length) {
+	let shaped: PdfTextFonts | undefined;
+	if (bad.length && assets) {
+		const texts = docTexts(doc);
+		shaped = await pdfTextFonts(pdf, assets, texts, { mode: 'shaped', bold: true });
+		const missing = shaped.unsupported(texts);
+		if (missing.length)
+			throw new ToolError(`Tiffin’s fonts can’t print “${missing.slice(0, 8).join(' ')}”.`, 'Invoices can use Latin letters, India’s scripts and common symbols such as ₹.');
+	} else if (bad.length) {
 		throw new ToolError(
 			`The PDF font can't print “${bad.slice(0, 8).join(' ')}”.`,
 			'Invoices support Latin letters (including accents like é and ü) and the ₹ sign. Please write names and addresses in English script.'
@@ -232,7 +251,7 @@ export async function invoicePdf(doc: InvoiceDoc): Promise<Uint8Array> {
 			wr.y -= 20;
 			if (inTable) tableHeader(wr);
 		}
-	});
+	}, shaped);
 	w.addPage();
 
 	// ── Header ──

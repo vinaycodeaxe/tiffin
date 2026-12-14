@@ -2,7 +2,7 @@ import { PDFDocument } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { cellText, columnWidths, layoutTable, wrap, type Measure } from '../src/lib/table-pdf';
 import { run as toPdf } from '../src/data/to-pdf.run';
-import { ctx, file } from './helpers';
+import { ctx, file, pdfLines } from './helpers';
 
 const measure: Measure = (t, size) => t.length * size * 0.5;
 
@@ -48,5 +48,21 @@ describe('table layout', () => {
 		const doc = await PDFDocument.load(new Uint8Array(await pdf!.blob.arrayBuffer()));
 		expect(doc.getPageCount()).toBe(3);
 		expect(logs[0]).toMatch(/80 rows × 2 columns → 3 pages \(portrait\)/);
+	});
+
+	it('prints India’s scripts and ₹ as typed, searchable', { timeout: 60_000 }, async () => {
+		const rows = [
+			['नाम', 'शहर', 'राशि'],
+			['प्रिया क्षत्रिय', 'पुणे', '₹1,200'],
+			['தமிழ்ச்செல்வி', 'சென்னை', '₹99'],
+			['ਗੁਰਪ੍ਰੀਤ', 'ਅੰਮ੍ਰਿਤਸਰ', '₹5,000']
+		];
+		const logs: string[] = [];
+		const [pdf] = await toPdf([file('लोग.csv', 'text/csv', rows.map((r) => r.map((v) => `"${v}"`).join(',')).join('\n'))], { orientation: 'portrait', pageSize: 'a4', fontSize: 9, title: true }, ctx(logs));
+		const lines = (await pdfLines(new Uint8Array(await pdf!.blob.arrayBuffer())))[0]!;
+		expect(lines[0]).toBe('लोग.csv');
+		// A row's cells share a baseline: pdf.js reads them as one line.
+		expect(lines.slice(1, 5)).toEqual(rows.map((r) => r.join(' ')));
+		expect(logs.join('\n')).not.toMatch(/empty boxes/);
 	});
 });

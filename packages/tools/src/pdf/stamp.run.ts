@@ -1,6 +1,7 @@
 import { degrees, rgb, StandardFonts } from '@cantoo/pdf-lib';
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { pdfTextFonts } from '../lib/pdf-text';
 import { bool, bytesOf, makeFile, num, str, u8Part } from '../lib/util';
 
 function hexToRgb(hex: string) {
@@ -9,19 +10,10 @@ function hexToRgb(hex: string) {
 	return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
-/** Built-in PDF fonts only cover WinAnsi (Latin) characters. */
-function assertLatin(text: string, what: string) {
-	// eslint-disable-next-line no-control-regex
-	if (/[^\u0000-\u00ff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/.test(text)) {
-		throw new ToolError(`${what} contains characters the built-in PDF font can't draw.`, 'Use Latin letters, numbers and common punctuation.');
-	}
-}
-
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
 	const doc = await loadPdf(await bytesOf(f), f.name);
 	const font = await doc.embedFont(StandardFonts.Helvetica);
-	const bold = await doc.embedFont(StandardFonts.HelveticaBold);
 	const pages = doc.getPages();
 	const total = pages.length;
 	const start = Math.floor(num(params.start, 1));
@@ -32,23 +24,27 @@ export const run: RunFn = async (files, params, ctx) => {
 	const watermark = str(params.watermark).trim();
 	const opacity = num(params.opacity, 15) / 100;
 	const color = hexToRgb(str(params.color, '#d4361f'));
-	if (watermark) assertLatin(watermark, 'The watermark');
 	if (!numbers && !watermark) throw new ToolError('Nothing to add.', 'Turn on page numbers or type watermark text.');
+	// Latin watermarks use the built-in Helvetica Bold; other scripts are shaped and set in Tiffin's fonts.
+	const text = watermark ? await pdfTextFonts(doc, ctx, [watermark], { bold: true }) : null;
+	const missing = text?.unsupported([watermark], { bold: true }) ?? [];
+	if (missing.length)
+		throw new ToolError(`The watermark contains characters Tiffin’s fonts can’t draw: “${missing.slice(0, 8).join('')}”.`, 'Use letters in Latin or India’s scripts, numbers and common punctuation.');
 
 	pages.forEach((page, i) => {
 		const { width, height } = page.getSize();
 		const rotation = page.getRotation().angle % 360;
 		if (watermark) {
 			const diag = Math.hypot(width, height);
-			let fontSize = Math.min(120, (diag * 0.7) / Math.max(1, bold.widthOfTextAtSize(watermark, 1)));
+			let fontSize = Math.min(120, (diag * 0.7) / Math.max(1, text!.measure(watermark, 1, { bold: true })));
 			fontSize = Math.max(14, fontSize);
-			const textWidth = bold.widthOfTextAtSize(watermark, fontSize);
+			const textWidth = text!.measure(watermark, fontSize, { bold: true });
 			const angle = (Math.atan2(height, width) * 180) / Math.PI;
 			const rad = (angle * Math.PI) / 180;
 			// Centre the rotated baseline on the page.
 			const x = width / 2 - (Math.cos(rad) * textWidth) / 2 + (Math.sin(rad) * fontSize) / 3;
 			const y = height / 2 - (Math.sin(rad) * textWidth) / 2 - (Math.cos(rad) * fontSize) / 3;
-			page.drawText(watermark, { x, y, size: fontSize, font: bold, color, opacity, rotate: degrees(angle) });
+			text!.draw(page, watermark, { x, y, size: fontSize, bold: true, color, opacity, rotate: angle });
 		}
 		if (numbers) {
 			const n = start + i;

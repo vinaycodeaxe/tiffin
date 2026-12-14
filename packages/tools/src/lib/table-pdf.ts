@@ -1,4 +1,5 @@
 /** Lay out a table on PDF pages: column widths, word wrap, pagination, repeated header. Pure. */
+import { wrapText } from './pdf-text';
 
 export type Measure = (text: string, size: number, bold?: boolean) => number;
 
@@ -30,31 +31,9 @@ export interface TableLayout {
 	pages: LaidRow[][];
 }
 
-/** Word-wrap text into lines no wider than `width` (long words are split). */
+/** Word-wrap text into lines no wider than `width` (long words are split between letters, never inside one). */
 export function wrap(text: string, width: number, size: number, measure: Measure, bold = false): string[] {
-	const out: string[] = [];
-	for (const para of text.split(/\r?\n/)) {
-		let line = '';
-		for (const word of para.split(/\s+/).filter(Boolean)) {
-			const candidate = line ? `${line} ${word}` : word;
-			if (measure(candidate, size, bold) <= width) {
-				line = candidate;
-				continue;
-			}
-			if (line) out.push(line);
-			// A single word wider than the column is broken into pieces.
-			let rest = word;
-			while (measure(rest, size, bold) > width && rest.length > 1) {
-				let n = rest.length - 1;
-				while (n > 1 && measure(rest.slice(0, n), size, bold) > width) n--;
-				out.push(rest.slice(0, n));
-				rest = rest.slice(n);
-			}
-			line = rest;
-		}
-		out.push(line);
-	}
-	return out.length ? out : [''];
+	return wrapText(text, width, (s) => measure(s, size, bold));
 }
 
 /** Natural widths, squeezed to fit: narrow columns keep their size, wide ones share the rest. */

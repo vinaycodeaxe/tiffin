@@ -149,7 +149,8 @@ describe('Office engine pack', () => {
 	function server(content: Record<string, string>, failures: Record<string, (number | 'network' | 'corrupt')[]> = {}) {
 		const calls: string[] = [];
 		const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-			calls.push(`${url.split('/').pop()}${init?.cache === 'reload' ? ' (reload)' : ''}`);
+			// Every request keeps out of the HTTP cache and the service worker's: the store holds the checked copy.
+			calls.push(`${url.split('/').pop()}${init?.cache === 'no-store' ? '' : ` (cache: ${init?.cache})`}`);
 			if (init?.signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
 			const name = url.split('/').pop()!;
 			const fail = failures[name]?.shift();
@@ -180,7 +181,7 @@ describe('Office engine pack', () => {
 		const sleep = vi.fn(async () => {});
 		const flaky = server({ 'soffice.wasm.00': 'alpha', 'soffice.wasm.01': 'bravo' }, { 'soffice.wasm.00': ['network', 'network'], 'soffice.wasm.01': ['corrupt'] });
 		await downloadChunks(ctx, memoryStore(), { fetch: flaky.fetch, sleep, concurrency: 1 }, files);
-		expect(flaky.calls).toEqual(['soffice.wasm.00', 'soffice.wasm.00', 'soffice.wasm.00', 'soffice.wasm.01', 'soffice.wasm.01 (reload)']);
+		expect(flaky.calls).toEqual(['soffice.wasm.00', 'soffice.wasm.00', 'soffice.wasm.00', 'soffice.wasm.01', 'soffice.wasm.01']);
 		expect(sleep).toHaveBeenCalledTimes(2);
 
 		const corrupt = server({ 'soffice.wasm.00': 'alpha' }, { 'soffice.wasm.00': ['corrupt', 'corrupt'] });

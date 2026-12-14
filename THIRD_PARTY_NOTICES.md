@@ -129,6 +129,7 @@ the full licence texts and every package's licence files and copyright notices a
 | globalthis | 1.0.4 | MIT | <https://github.com/ljharb/System.global#readme> |
 | gopd | 1.2.0 | MIT | <https://github.com/ljharb/gopd#readme> |
 | guid-typescript | 1.0.9 | ISC | <https://github.com/NicolasDeveloper/guid-typescript#readme> |
+| harfbuzzjs | 1.6.4 | MIT | <https://harfbuzz.github.io/harfbuzzjs> |
 | has-property-descriptors | 1.0.2 | MIT | <https://github.com/inspect-js/has-property-descriptors#readme> |
 | hash-wasm | 4.13.0 | MIT | <https://github.com/Daninet/hash-wasm#readme> |
 | html-entities | 2.6.0 | MIT | <https://github.com/mdevils/html-entities#readme> |

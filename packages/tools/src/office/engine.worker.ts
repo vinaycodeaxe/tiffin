@@ -79,6 +79,18 @@ async function assemble(cache: Cache | null, init: EngineInit): Promise<ArrayBuf
 	return out.buffer;
 }
 
+/**
+ * LibreOffice's threads run the classic copy of the glue, started from one copy in memory. They inherit this
+ * worker's policies that way, and nothing depends on how the host answers a thread's own request for the
+ * script: WebKit refuses a worker script whose revalidation (304) comes back without COEP, as Azure Static Web
+ * Apps sends it.
+ */
+async function threadScript(url: string): Promise<Blob> {
+	const res = await fetch(url);
+	if (!res.ok) throw new Error(`Couldn't load the Office engine's threads (HTTP ${res.status}).`);
+	return new Blob([await res.arrayBuffer()], { type: 'text/javascript' });
+}
+
 async function fonts(cache: Cache | null, urls: string[]): Promise<{ name: string; bytes: Uint8Array }[]> {
 	const out: { name: string; bytes: Uint8Array }[] = [];
 	await Promise.all(
@@ -106,18 +118,19 @@ async function start(init: EngineInit) {
 		cache = null;
 	}
 	post({ type: 'progress', message: 'Starting the Office engine…' });
-	const [module, data, fontFiles, glue] = await Promise.all([
+	const [module, data, fontFiles, glue, threads] = await Promise.all([
 		compile(cache, init).then((m) => (post({ type: 'progress', message: 'Starting the Office engine · code compiled' }), m)),
 		assemble(cache, init).then((d) => (post({ type: 'progress', message: 'Starting the Office engine · files loaded' }), d)),
 		fonts(cache, init.fonts),
-		import(/* @vite-ignore */ init.glue) as Promise<{ default: Factory }>
+		import(/* @vite-ignore */ init.glue) as Promise<{ default: Factory }>,
+		threadScript(init.threads)
 	]);
 	post({ type: 'progress', message: 'Starting LibreOffice…' });
 	let memory: WebAssembly.Memory | undefined;
 	const M = await new Promise<Soffice>((resolve, reject) => {
 		const config: Record<string, unknown> = {
-			// Threads run the classic copy of the glue; it receives the compiled module from here.
-			mainScriptUrlOrBlob: init.threads,
+			// Threads run the classic copy of the glue (threadScript); it receives the compiled module from here.
+			mainScriptUrlOrBlob: threads,
 			// LibreOfficeKit sets LibreOffice up by itself (below). soffice's own main() would start on a thread
 			// of its own at the same moment and race it: whichever is late can wait for the other forever.
 			noInitialRun: true,

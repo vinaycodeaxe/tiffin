@@ -239,7 +239,7 @@ export const stamp = defineTool({
 	seo: {
 		answer: 'Add “Page 1 of 9” numbering and a diagonal watermark like CONFIDENTIAL to every page, privately on your device.',
 		steps: ['Drop a PDF.', 'Choose number style and/or type watermark text.', 'Press Run and save.'],
-		limits: ['Watermark text supports Latin characters (built-in PDF fonts).']
+		limits: ['Watermarks in Latin and India’s scripts (Hindi, Marathi, Bengali, Tamil, Telugu and more); the first in a script downloads its font once, then it works offline. Emoji aren’t supported.']
 	}
 });
 

@@ -472,7 +472,8 @@
 				password: password || undefined,
 				items: edits,
 				values: $state.snapshot(changedValues),
-				flatten: flatten && fields.length > 0
+				flatten: flatten && fields.length > 0,
+				assets: { assetUrl }
 			});
 			const name = `${file.name.replace(/\.pdf$/i, '')}-signed.pdf`;
 			const result: TFile = {

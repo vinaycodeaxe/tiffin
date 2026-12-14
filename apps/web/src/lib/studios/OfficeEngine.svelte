@@ -48,6 +48,8 @@
 	let error = $state('');
 	let controller: AbortController | null = null;
 	let store: ChunkStore | null = null;
+	/** Checks of what's on the device under way (they read the pack cache): the card is busy meanwhile. */
+	let checks = $state(0);
 
 	const size = officeSize();
 	const download = formatBytes(size.download);
@@ -62,22 +64,27 @@
 	const ctx = () => ({ assetUrl, packsUrl: packsUrl() });
 
 	async function check() {
-		support = officeSupport(officeEnvironment(getDevice().platform));
-		if (!support.ok) return void (status = 'unsupported');
-		if (status === 'downloading') return;
-		store = await cacheStore();
-		if (!store) return void (status = 'no-cache');
-		const missing = await missingChunks(ctx(), store);
-		const left = missing.reduce((n, f) => n + f.transfer, 0);
-		progress = missing.length
-			? {
-					done: 0,
-					total: size.disk,
-					transferred: size.download - left,
-					transferTotal: size.download
-				}
-			: null;
-		status = missing.length ? 'missing' : 'ready';
+		checks++;
+		try {
+			support = officeSupport(officeEnvironment(getDevice().platform));
+			if (!support.ok) return void (status = 'unsupported');
+			if (status === 'downloading') return;
+			store = await cacheStore();
+			if (!store) return void (status = 'no-cache');
+			const missing = await missingChunks(ctx(), store);
+			const left = missing.reduce((n, f) => n + f.transfer, 0);
+			progress = missing.length
+				? {
+						done: 0,
+						total: size.disk,
+						transferred: size.download - left,
+						transferTotal: size.download
+					}
+				: null;
+			status = missing.length ? 'missing' : 'ready';
+		} finally {
+			checks--;
+		}
 	}
 
 	async function get() {
@@ -126,7 +133,12 @@
 	const partial = $derived(!!progress && progress.transferred > 0 && status !== 'ready');
 </script>
 
-<section class="engine" class:ready={status === 'ready' && !lite} aria-labelledby="office-engine-h">
+<section
+	class="engine"
+	class:ready={status === 'ready' && !lite}
+	aria-labelledby="office-engine-h"
+	aria-busy={checks > 0}
+>
 	<h3 id="office-engine-h">
 		<Icon name={status === 'ready' && !lite ? 'circle-check' : 'package'} size={16} />
 		{lite ? 'Lite engine' : 'Office engine'}

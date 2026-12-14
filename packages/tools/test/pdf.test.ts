@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { bytes, ctx, file } from './helpers';
+import { bytes, ctx, file, pdfLines } from './helpers';
 import { run as merge } from '../src/pdf/merge.run';
 import { run as pages } from '../src/pdf/pages.run';
 import { run as protect } from '../src/pdf/protect.run';
@@ -67,7 +67,13 @@ describe('PDF tools', () => {
 		expect(out!.name).toBe('s-stamped.pdf');
 		expect(await pageCount(await bytes(out!))).toBe(2);
 		await expect(stamp([await pdfFile('s.pdf', ['a'])], { numbers: false, watermark: '' }, ctx())).rejects.toThrow(/Nothing to add/);
-		await expect(stamp([await pdfFile('s.pdf', ['a'])], { numbers: false, watermark: 'गोपनीय' }, ctx())).rejects.toThrow(/characters/);
+		await expect(stamp([await pdfFile('s.pdf', ['a'])], { numbers: false, watermark: 'OK 👍' }, ctx())).rejects.toThrow(/can’t draw: “👍”/);
+	});
+
+	it('watermarks in India’s scripts, searchable on every page', { timeout: 60_000 }, async () => {
+		const [out] = await stamp([await pdfFile('s.pdf', ['a', 'b', 'c'])], { numbers: true, numberFormat: 'n', watermark: 'गोपनीय — தமிழ்', opacity: 15 }, ctx());
+		const pages = await pdfLines(await bytes(out!));
+		for (const [i, lines] of pages.entries()) expect(lines).toEqual([['a', 'b', 'c'][i], 'गोपनीय — தமிழ்', String(i + 1)]);
 	});
 
 	it('compresses losslessly and strips metadata', async () => {

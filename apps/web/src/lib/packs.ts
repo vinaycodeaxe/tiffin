@@ -63,6 +63,13 @@ const ENGINES = [
 		prefix: '/vendor/phonemizer/',
 		title: 'Speech engine',
 		summary: 'eSpeak NG pronunciation rules that text to speech needs.'
+	},
+	{
+		id: 'fonts',
+		prefix: ['/vendor/fonts/', '/vendor/harfbuzz/'],
+		title: 'Fonts & text shaping',
+		summary:
+			'Noto fonts for India’s scripts, Office-compatible fonts and HarfBuzz, for PDFs in Hindi, Tamil and more, and Word to PDF.'
 	}
 ];
 
@@ -89,7 +96,7 @@ export async function enginePacks(): Promise<Pack[]> {
 		title: g.title,
 		summary: g.summary,
 		kind: 'engine' as const,
-		files: files.filter((f) => f.path.startsWith(g.prefix))
+		files: files.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(p)))
 	})).filter((p) => p.files.length);
 }
 

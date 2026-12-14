@@ -112,7 +112,7 @@
 				import('@tiffin/tools/lib/invoice-pdf'),
 				import('@tiffin/tools/lib/pdfjs')
 			]);
-			const bytes = await invoicePdf(snapshot);
+			const bytes = await invoicePdf(snapshot, { assetUrl });
 			if (seq !== previewSeq) return;
 			const pdf = await openPdfjs(bytes, 'preview.pdf', assetUrl);
 			try {
@@ -146,7 +146,7 @@
 		try {
 			const { invoicePdf } = await import('@tiffin/tools/lib/invoice-pdf');
 			const snapshot = $state.snapshot(doc);
-			const bytes = await invoicePdf(snapshot);
+			const bytes = await invoicePdf(snapshot, { assetUrl });
 			download({
 				name: fileName,
 				type: 'application/pdf',

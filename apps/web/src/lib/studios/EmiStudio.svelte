@@ -11,6 +11,7 @@
 	import { CURRENCIES, csvField, csvNumber, formatMoney } from '@tiffin/tools/lib/money';
 	import { MONTHS } from '@tiffin/tools/lib/dates';
 	import { download } from '#lib/files.js';
+	import { assetUrl } from '#lib/paths.js';
 	import { queryChoice, queryNumber, readQuery, writeQuery } from '#lib/url-state.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import CalcActions from './CalcActions.svelte';
@@ -210,33 +211,36 @@
 							money(row.closing),
 							`${Math.round((1 - row.closing / amount) * 100)}%`
 						]);
-			const bytes = await tablePdf({
-				title: 'Loan EMI schedule',
-				subtitle: `${money(amount)} at ${rate}% a year for ${duration(months)}${startDate ? `, first EMI ${label(1)}` : ''}`,
-				summary: [
-					['Monthly EMI', money(r.emi)],
-					['Total interest', money(r.totalInterest)],
-					['Total payable', money(r.totalPaid)],
-					['Loan closes', `${label(r.months)} (${duration(r.months)})`],
-					...(hasPrepay
-						? ([
-								['Interest saved by prepaying', money(r.interestSaved)],
-								['Time saved', duration(r.monthsSaved)]
-							] as [string, string][])
-						: [])
-				],
-				columns: [
-					view === 'year' ? 'Year' : 'Month',
-					'EMI paid',
-					'Principal',
-					'Interest',
-					'Prepaid',
-					'Balance',
-					'Repaid'
-				],
-				widths: [1.5, 1.2, 1.2, 1.2, 1.1, 1.3, 0.8],
-				rows
-			});
+			const bytes = await tablePdf(
+				{
+					title: 'Loan EMI schedule',
+					subtitle: `${money(amount)} at ${rate}% a year for ${duration(months)}${startDate ? `, first EMI ${label(1)}` : ''}`,
+					summary: [
+						['Monthly EMI', money(r.emi)],
+						['Total interest', money(r.totalInterest)],
+						['Total payable', money(r.totalPaid)],
+						['Loan closes', `${label(r.months)} (${duration(r.months)})`],
+						...(hasPrepay
+							? ([
+									['Interest saved by prepaying', money(r.interestSaved)],
+									['Time saved', duration(r.monthsSaved)]
+								] as [string, string][])
+							: [])
+					],
+					columns: [
+						view === 'year' ? 'Year' : 'Month',
+						'EMI paid',
+						'Principal',
+						'Interest',
+						'Prepaid',
+						'Balance',
+						'Repaid'
+					],
+					widths: [1.5, 1.2, 1.2, 1.2, 1.1, 1.3, 0.8],
+					rows
+				},
+				{ assetUrl }
+			);
 			download({
 				name: 'emi-schedule.pdf',
 				type: 'application/pdf',

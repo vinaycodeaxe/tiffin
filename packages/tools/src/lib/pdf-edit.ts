@@ -1,7 +1,25 @@
 /** Fill forms and stamp text / signatures onto PDFs (used by the Edit & Sign studio). */
-import { degrees, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFTextField, rgb, StandardFonts, type PDFDocument, type PDFPage } from '@cantoo/pdf-lib';
+import {
+	cmyk,
+	degrees,
+	grayscale,
+	PDFBool,
+	PDFCheckBox,
+	PDFDropdown,
+	PDFHexString,
+	PDFName,
+	PDFOptionList,
+	PDFRadioGroup,
+	PDFTextField,
+	rgb,
+	StandardFonts,
+	type Color,
+	type PDFDocument,
+	type PDFPage
+} from '@cantoo/pdf-lib';
 import { ToolError } from '@tiffin/core';
 import { loadPdf, savePdf } from './pdf';
+import { isWinAnsi, pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 
 export interface EditItem {
 	/** 1-based page number. */
@@ -87,7 +105,56 @@ export function readForm(doc: PDFDocument): FormField[] {
 	return out;
 }
 
-function fillForm(doc: PDFDocument, values: Record<string, FieldValue>) {
+/** The colour in a field's default appearance ("0 g", "1 0 0 rg" or "0 0 0 1 k"). */
+function appearanceColor(da: string): Color {
+	const n = (s: string) => Math.min(1, Math.max(0, Number(s) || 0));
+	const m = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+k\b/.exec(da) ?? /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg\b/.exec(da) ?? /([\d.]+)\s+g\b/.exec(da);
+	if (!m) return grayscale(0);
+	if (m.length === 5) return cmyk(n(m[1]!), n(m[2]!), n(m[3]!), n(m[4]!));
+	if (m.length === 4) return rgb(n(m[1]!), n(m[2]!), n(m[3]!));
+	return grayscale(n(m[1]!));
+}
+
+/**
+ * Shows a field's value in a script the standard fonts lack: pdf-lib would redraw the field in Helvetica,
+ * so the value is set directly and each widget gets an appearance drawn with Tiffin's fonts (kept when
+ * the form is flattened).
+ */
+function shapedField(field: PDFTextField | PDFDropdown, text: string, fonts: PdfTextFonts) {
+	const acro = field.acroField;
+	if (field instanceof PDFTextField) field.acroField.setValue(PDFHexString.fromText(text));
+	else field.acroField.setValues([PDFHexString.fromText(text)]);
+	const da = acro.getDefaultAppearance() ?? '';
+	const fixed = Number(/([\d.]+)\s+Tf\b/.exec(da)?.[1] ?? 0);
+	const color = appearanceColor(da);
+	const multiline = field instanceof PDFTextField && field.isMultiline();
+	const quadding = field instanceof PDFTextField ? (field.acroField.getQuadding() ?? 0) : 0;
+	const align = quadding === 1 ? 'center' : quadding === 2 ? 'right' : 'left';
+	for (const widget of acro.getWidgets()) {
+		const { width, height } = widget.getRectangle();
+		const pad = 2 + (widget.getBorderStyle()?.getWidth() ?? 1);
+		const inner = Math.max(1, width - pad * 2);
+		const innerHeight = Math.max(1, height - pad * 2);
+		// The field's size (12 when it leaves the size to the reader), made smaller when the answer wouldn't fit.
+		let size = Math.min(fixed > 0 ? fixed : 12, multiline ? innerHeight : innerHeight * 0.8);
+		let ref;
+		if (multiline) {
+			while (size > 4 && fonts.wrap(text, size, inner).length * size * 1.2 > innerHeight) size = Math.max(4, size * 0.9);
+			ref = fonts.appearance!(text, { x: pad, y: height - pad - size * 0.95, size, color, maxWidth: inner, align, lineHeight: size * 1.2 }, { width, height });
+		} else {
+			let w = fonts.measure(text, size);
+			if (w > inner) {
+				size = Math.max(4, (size * inner) / w);
+				w = fonts.measure(text, size);
+			}
+			const x = align === 'center' ? (width - w) / 2 : align === 'right' ? width - pad - w : pad;
+			ref = fonts.appearance!(text, { x, y: height / 2 - size * 0.35, size, color }, { width, height });
+		}
+		widget.setNormalAppearance(ref);
+	}
+}
+
+function fillForm(doc: PDFDocument, values: Record<string, FieldValue>, fonts: PdfTextFonts) {
 	const form = doc.getForm();
 	for (const [name, value] of Object.entries(values)) {
 		const f = form.getFieldMaybe(name);
@@ -95,43 +162,75 @@ function fillForm(doc: PDFDocument, values: Record<string, FieldValue>) {
 		if (f instanceof PDFTextField) {
 			const text = String(value);
 			const max = f.getMaxLength();
-			f.setText(max !== undefined ? text.slice(0, max) : text);
+			const kept = max !== undefined ? text.slice(0, max) : text;
+			if (fonts.shaped && !isWinAnsi(kept)) shapedField(f, kept, fonts);
+			else f.setText(kept);
 		} else if (f instanceof PDFCheckBox) {
 			if (value) f.check();
 			else f.uncheck();
+		} else if (f instanceof PDFDropdown && value && fonts.shaped && !isWinAnsi(String(value))) {
+			shapedField(f, String(value), fonts);
 		} else if (f instanceof PDFDropdown || f instanceof PDFRadioGroup) {
 			if (value) f.select(String(value));
 			else f.clear();
 		} else if (f instanceof PDFOptionList) {
 			const list = Array.isArray(value) ? value : value ? [String(value)] : [];
-			if (list.length) f.select(list);
+			if (fonts.shaped && !list.concat(f.getOptions()).every(isWinAnsi)) {
+				// pdf-lib can't redraw a list in other scripts: set the choice and let readers draw it.
+				f.acroField.setValues(list.map((v) => PDFHexString.fromText(v)));
+				form.acroForm.dict.set(PDFName.of('NeedAppearances'), PDFBool.True);
+			} else if (list.length) f.select(list);
 			else f.clear();
 		}
 	}
+	// Text already in fields without an appearance (readers were to draw it) would be redrawn in Helvetica.
+	if (fonts.shaped)
+		for (const f of form.getFields())
+			if (f instanceof PDFTextField && !(f.getName() in values) && f.needsAppearancesUpdate()) {
+				const text = f.getText() ?? '';
+				if (!isWinAnsi(text)) shapedField(f, text, fonts);
+			}
 }
 
-/** The standard fonts only cover Latin-1-ish text; refuse rather than silently printing “?”. */
-function assertWritable(texts: string[], supported: Set<number>) {
-	const bad = new Set<string>();
-	for (const t of texts) for (const ch of t) if (ch !== '\n' && !supported.has(ch.codePointAt(0)!)) bad.add(ch);
-	if (!bad.size) return;
-	throw new ToolError(
-		`The built-in PDF font can't write “${[...bad].slice(0, 8).join('')}”.`,
-		'Typed text and form answers currently support Latin characters. Use a drawn or uploaded signature for other scripts.'
-	);
+/** Existing field text that will be drawn again (fields without an appearance). */
+function unsettledFieldTexts(doc: PDFDocument, values: Record<string, FieldValue>): string[] {
+	let fields;
+	try {
+		fields = doc.getForm().getFields();
+	} catch {
+		return [];
+	}
+	return fields.flatMap((f) => (f instanceof PDFTextField && !(f.getName() in values) && f.needsAppearancesUpdate() ? [f.getText() ?? ''] : []));
 }
 
 export async function applyEdits(
 	bytes: Uint8Array,
 	name: string,
-	opts: { password?: string; items: EditItem[]; values?: Record<string, FieldValue>; flatten?: boolean }
+	opts: {
+		password?: string;
+		items: EditItem[];
+		values?: Record<string, FieldValue>;
+		flatten?: boolean;
+		/** Where Tiffin's fonts load from: needed for text beyond the standard fonts (Indian scripts, ₹). */
+		assets?: AssetContext;
+	}
 ): Promise<Uint8Array> {
 	const doc = await loadPdf(bytes, name, opts.password);
-	const helvetica = await doc.embedFont(StandardFonts.Helvetica);
+	const values = opts.values ?? {};
 	const texts = opts.items.filter((i) => i.kind === 'text' && i.text).map((i) => i.text!);
-	for (const v of Object.values(opts.values ?? {})) if (typeof v === 'string') texts.push(v);
-	assertWritable(texts, new Set(helvetica.getCharacterSet()));
-	if (opts.values && Object.keys(opts.values).length) fillForm(doc, opts.values);
+	for (const v of Object.values(values)) texts.push(...(Array.isArray(v) ? v : typeof v === 'string' ? [v] : []));
+	if (Object.keys(values).length || opts.flatten) texts.push(...unsettledFieldTexts(doc, values));
+	const fonts = await pdfTextFonts(doc, opts.assets, texts);
+	const missing = fonts.unsupported(texts);
+	if (missing.length)
+		throw new ToolError(
+			`Tiffin’s fonts can’t write “${missing.slice(0, 8).join('')}”.`,
+			fonts.shaped
+				? 'Typed text and form answers can use Latin letters, India’s scripts and common symbols. Use a drawn or uploaded signature for anything else.'
+				: 'Typed text and form answers currently support Latin characters. Use a drawn or uploaded signature for other scripts.'
+		);
+	if (Object.keys(values).length) fillForm(doc, values, fonts);
+	else if (opts.flatten && fonts.shaped) fillForm(doc, {}, fonts);
 	const dingbats = opts.items.some((i) => i.kind === 'check') ? await doc.embedFont(StandardFonts.ZapfDingbats) : null;
 	const images = new Map<Uint8Array, Awaited<ReturnType<PDFDocument['embedPng']>>>();
 
@@ -158,7 +257,7 @@ export async function applyEdits(
 			item.text.split('\n').forEach((line, i) => {
 				// Baseline sits ~1.05em below the top of a 1.4em line box (matches the on-screen editor).
 				const at = displayToPdf(g, item.x, item.y + size * (1.05 + i * 1.4));
-				page.drawText(line, { x: at.x, y: at.y, size, font: helvetica, color, rotate });
+				fonts.draw(page, line, { x: at.x, y: at.y, size, color, rotate: g.rotation });
 			});
 		}
 	}

@@ -1,5 +1,5 @@
 import fontkit from '@cantoo/fontkit';
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from '@cantoo/pdf-lib';
+import { PDFDocument, rgb, type PDFPage } from '@cantoo/pdf-lib';
 import { renameFile, ToolError, type RunContext, type TFile } from '@tiffin/core';
 import {
 	fontPath,
@@ -12,6 +12,8 @@ import {
 	type LatinFamily
 } from '../lib/fonts';
 import { paperForLocale } from '../lib/office-layout';
+import type { TextStyle } from '../lib/pdf-text';
+import { ShapedFonts } from '../lib/shaped-text';
 import { withXmlParsing } from '../lib/trusted-xml';
 import { makeFile, str, throwIfAborted, u8Part } from '../lib/util';
 import { extensionOf } from './lok';
@@ -19,8 +21,9 @@ import { extensionOf } from './lok';
 /**
  * Word → PDF without the Office engine (no download; phones too). docx-preview (Apache-2.0) turns the DOCX
  * into HTML, the browser lays it out with Tiffin's metric-compatible fonts (Carlito for Calibri, Arimo for
- * Arial, Noto for Indian scripts…), and every word is drawn at its measured position with the same fonts
- * embedded — so the PDF keeps real, selectable and searchable text. Page size comes from the document's
+ * Arial, Noto for Indian scripts…), and every word is drawn at its measured position with the same fonts,
+ * shaped by HarfBuzz as the browser shapes it, and embedded — so the PDF keeps real, selectable and
+ * searchable text in every script. Page size comes from the document's
  * sections; long sections are split into pages between lines; headers and footers repeat on each page.
  * Approximate by design: Word's own line breaking, shapes, charts and text boxes aren't reproduced.
  */
@@ -51,10 +54,10 @@ interface TextItem {
 	top: number;
 	bottom: number;
 	sizePx: number;
-	fontKey: string;
 	/**
 	 * The element's primary (Latin) font: browsers size every inline box by it, so the baseline is its
-	 * ascent below the box top, whichever font draws the glyphs.
+	 * ascent below the box top, whichever font draws the glyphs. Its family and style draw the text too
+	 * (with Noto for Indian scripts).
 	 */
 	lineKey: string;
 	color: Rgb;
@@ -384,12 +387,11 @@ function measure(section: HTMLElement, book: FontBook): Section {
 			for (const run of splitByScript(word[0])) {
 				const start = at;
 				const end = (at += run.text.length);
-				const fontKey = run.script === 'latin' ? latinKey(stand, styleOf(bold, italic)) : indicKey(run.script, bold);
 				range.setStart(node, start);
 				range.setEnd(node, end);
 				const rects = [...range.getClientRects()].filter((r) => r.width > 0 || r.height > 0);
 				if (rects.length <= 1) {
-					out.texts.push({ ...base, ...rel(rects[0] ?? range.getBoundingClientRect()), text: run.text, fontKey });
+					out.texts.push({ ...base, ...rel(rects[0] ?? range.getBoundingClientRect()), text: run.text });
 					continue;
 				}
 				// A word broken over lines: group its characters by line.
@@ -400,14 +402,14 @@ function measure(section: HTMLElement, book: FontBook): Section {
 					range.setEnd(node, i + 1);
 					const r = range.getBoundingClientRect();
 					if (first && Math.abs(r.top - first.top) > 1) {
-						out.texts.push({ ...base, ...rel(first), text: chunk, fontKey });
+						out.texts.push({ ...base, ...rel(first), text: chunk });
 						chunk = '';
 						first = null;
 					}
 					first ??= r;
 					chunk += data[i];
 				}
-				if (first && chunk) out.texts.push({ ...base, ...rel(first), text: chunk, fontKey });
+				if (first && chunk) out.texts.push({ ...base, ...rel(first), text: chunk });
 			}
 		}
 	}
@@ -500,16 +502,16 @@ function drawBox(page: PDFPage, pageHeightPt: number, rect: { x: number; top: nu
 
 async function draw(sections: Section[], book: FontBook, ctx: RunContext): Promise<Uint8Array> {
 	const pdf = await PDFDocument.create();
-	pdf.registerFontkit(fontkit);
-	const fonts = new Map<string, PDFFont>();
-	const font = async (key: string) => {
-		let f = fonts.get(key);
-		if (!f) {
-			f = await pdf.embedFont(book.bytes.get(key)!, { subset: true });
-			fonts.set(key, f);
-		}
-		return f;
+	// Each fragment in its element's font and style (the shaper sets Indian scripts in Noto).
+	const textStyle = (lineKey: string): TextStyle => {
+		const [family, style] = lineKey.split(':') as [LatinFamily, FontStyle];
+		return { family, bold: style.startsWith('bold'), italic: style.endsWith('italic') };
 	};
+	const byStyle = new Map<string, string[]>();
+	for (const s of sections) for (const t of s.texts) byStyle.set(t.lineKey, [...(byStyle.get(t.lineKey) ?? []), t.text]);
+	const fonts = await ShapedFonts.create(pdf, ctx, [], { family: textStyle(byStyle.keys().next().value ?? 'sans:regular').family });
+	for (const [key, texts] of byStyle) await fonts.prepare(texts, textStyle(key));
+	const missing = [...new Set([...byStyle].flatMap(([key, texts]) => fonts.unsupported(texts, textStyle(key))))];
 	const images = new Map<string, Awaited<ReturnType<typeof pdf.embedPng>> | null>();
 	let skipped = 0;
 	const image = async (src: string) => {
@@ -573,20 +575,21 @@ async function draw(sections: Section[], book: FontBook, ctx: RunContext): Promi
 			}
 			for (const t of section.texts) {
 				if (!onPage(t.top, t.region)) continue;
-				const f = await font(t.fontKey);
+				const style = textStyle(t.lineKey);
 				const size = pt(t.sizePx);
 				const y = section.heightPt - (pt(place(t.top, t.region)) + ascent(t.lineKey) * size);
 				const color = rgb(...t.color);
-				page.drawText(t.text, { x: pt(t.x), y, size, font: f, color });
+				fonts.draw(page, t.text, { x: pt(t.x), y, size, color, ...style });
 				if (t.underline || t.strike) {
 					const at = t.underline ? y - size * 0.12 : y + size * 0.3;
-					const width = f.widthOfTextAtSize(t.text, size);
+					const width = fonts.measure(t.text, size, style);
 					page.drawLine({ start: { x: pt(t.x), y: at }, end: { x: pt(t.x) + width, y: at }, thickness: Math.max(0.5, size / 18), color });
 				}
 			}
 		}
 	}
 	if (skipped) ctx.log(`${skipped} picture${skipped === 1 ? '' : 's'} in a format browsers can't show (such as EMF) left out.`);
+	if (missing.length) ctx.log(`Tiffin’s fonts don’t have ${missing.slice(0, 10).join(' ')}: printed as empty boxes.`);
 	pdf.setProducer('Tiffin (lite engine)');
 	return pdf.save();
 }

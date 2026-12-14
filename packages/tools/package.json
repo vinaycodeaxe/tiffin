@@ -42,6 +42,7 @@
 		"docx-preview": "^0.4.1",
 		"fflate": "^0.8.4",
 		"gifenc": "^1.0.3",
+		"harfbuzzjs": "1.6.4",
 		"hash-wasm": "^4.13.0",
 		"libheif-js": "^1.23.7",
 		"marked": "^18.4.1",

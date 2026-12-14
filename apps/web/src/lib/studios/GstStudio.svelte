@@ -13,6 +13,7 @@
 	import { formatLongDate, parseISODate, toISODate, today } from '@tiffin/tools/lib/dates';
 	import { csvField, csvNumber, formatMoney } from '@tiffin/tools/lib/money';
 	import { download } from '#lib/files.js';
+	import { assetUrl } from '#lib/paths.js';
 	import { queryChoice, queryNumber, readQuery, writeQuery } from '#lib/url-state.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import CalcActions from './CalcActions.svelte';
@@ -198,36 +199,39 @@
 		pdfBusy = true;
 		try {
 			const { tablePdf } = await import('@tiffin/tools/lib/report-pdf');
-			const bytes = await tablePdf({
-				title: 'GST summary',
-				subtitle:
-					supply === 'intra'
-						? 'Supply within the state (CGST + SGST)'
-						: 'Inter-state supply (IGST)',
-				summary: [
-					['Taxable value', money(inv.totals.base)],
-					...(supply === 'intra'
-						? ([
-								['CGST', money(inv.totals.cgst)],
-								['SGST / UTGST', money(inv.totals.sgst)]
-							] as [string, string][])
-						: ([['IGST', money(inv.totals.igst)]] as [string, string][])),
-					['Total GST', money(inv.totals.tax)],
-					...(roundOff ? ([['Round off', money(inv.roundOff)]] as [string, string][]) : []),
-					['Amount payable', money(inv.payable)]
-				],
-				columns: ['Item', 'Qty', 'Rate', 'GST', 'Taxable value', 'Tax', 'Total'],
-				widths: [2.6, 0.6, 1.1, 0.7, 1.3, 1.1, 1.3],
-				rows: inv.lines.map((l) => [
-					l.line.description || '—',
-					String(l.line.qty),
-					money(l.line.price) + (l.line.inclusive ? ' incl.' : ''),
-					pct(l.line.rate),
-					money(l.base),
-					money(l.tax),
-					money(l.total)
-				])
-			});
+			const bytes = await tablePdf(
+				{
+					title: 'GST summary',
+					subtitle:
+						supply === 'intra'
+							? 'Supply within the state (CGST + SGST)'
+							: 'Inter-state supply (IGST)',
+					summary: [
+						['Taxable value', money(inv.totals.base)],
+						...(supply === 'intra'
+							? ([
+									['CGST', money(inv.totals.cgst)],
+									['SGST / UTGST', money(inv.totals.sgst)]
+								] as [string, string][])
+							: ([['IGST', money(inv.totals.igst)]] as [string, string][])),
+						['Total GST', money(inv.totals.tax)],
+						...(roundOff ? ([['Round off', money(inv.roundOff)]] as [string, string][]) : []),
+						['Amount payable', money(inv.payable)]
+					],
+					columns: ['Item', 'Qty', 'Rate', 'GST', 'Taxable value', 'Tax', 'Total'],
+					widths: [2.6, 0.6, 1.1, 0.7, 1.3, 1.1, 1.3],
+					rows: inv.lines.map((l) => [
+						l.line.description || '—',
+						String(l.line.qty),
+						money(l.line.price) + (l.line.inclusive ? ' incl.' : ''),
+						pct(l.line.rate),
+						money(l.base),
+						money(l.tax),
+						money(l.total)
+					])
+				},
+				{ assetUrl }
+			);
 			download({
 				name: 'gst-summary.pdf',
 				type: 'application/pdf',

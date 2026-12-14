@@ -260,6 +260,25 @@ const WIN_ANSI: Record<number, string> = {
 };
 
 /** Text shown by Tj operators in a PDF's Flate-compressed content streams (enough for pdf-lib output). */
+/**
+ * A PDF's text as pdf.js reads it (as copying or searching it would), lines ending in a newline: also text in
+ * embedded fonts with ToUnicode maps, which pdfText below doesn't decode.
+ */
+export async function pdfjsText(pdf: Uint8Array): Promise<string> {
+	const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+	const task = getDocument({ data: new Uint8Array(pdf), useSystemFonts: false });
+	const doc = await task.promise;
+	let text = '';
+	for (let i = 1; i <= doc.numPages; i++) {
+		const content = await (await doc.getPage(i)).getTextContent({ disableNormalization: true });
+		for (const item of content.items)
+			if ('str' in item) text += item.str + (item.hasEOL ? '\n' : '');
+		text += '\n';
+	}
+	await task.destroy();
+	return text;
+}
+
 export function pdfText(pdf: Buffer): string {
 	const source = pdf.toString('latin1');
 	const lines: string[] = [];

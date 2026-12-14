@@ -1,6 +1,7 @@
 import { degrees, PDFDocument } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { applyEdits, displayToPdf, readForm, type PageGeometry } from '../src/lib/pdf-edit';
+import { ctx, pdfLines } from './helpers';
 
 // 1×1 opaque PNG.
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
@@ -16,6 +17,18 @@ async function formPdf(): Promise<Uint8Array> {
 	dd.addToPage(page, { x: 50, y: 400, width: 120, height: 24 });
 	doc.addPage([400, 600]).setRotation(degrees(90));
 	return doc.save();
+}
+
+/** A form in Hindi: its dropdown offers Hindi city names. */
+async function hindiFormPdf(): Promise<Uint8Array> {
+	const doc = await PDFDocument.create();
+	const page = doc.addPage([400, 600]);
+	const form = doc.getForm();
+	form.createTextField('name').addToPage(page, { x: 50, y: 500, width: 200, height: 24 });
+	const dd = form.createDropdown('city');
+	dd.addOptions(['पुणे', 'दिल्ली']);
+	dd.addToPage(page, { x: 50, y: 400, width: 120, height: 24 });
+	return doc.save({ updateFieldAppearances: false });
 }
 
 describe('display → PDF mapping', () => {
@@ -69,7 +82,28 @@ describe('applyEdits', () => {
 		expect(out.length).toBeGreaterThan(1000);
 	});
 
-	it('explains characters the standard font cannot write', async () => {
-		await expect(applyEdits(await formPdf(), 'form.pdf', { items: [{ page: 1, kind: 'text', x: 0, y: 0, w: 50, h: 20, text: 'नमस्ते' }] })).rejects.toThrow(/can't write/);
+	it('explains characters the standard font cannot write when it can’t load Tiffin’s fonts', async () => {
+		await expect(applyEdits(await formPdf(), 'form.pdf', { items: [{ page: 1, kind: 'text', x: 0, y: 0, w: 50, h: 20, text: 'नमस्ते' }] })).rejects.toThrow(/can’t write “नमस्ते”/);
+	});
+
+	it('writes India’s scripts in typed text and form answers, flattened or not', { timeout: 60_000 }, async () => {
+		const src = await hindiFormPdf();
+		const assets = ctx();
+		const items = [{ page: 1, kind: 'text' as const, x: 50, y: 60, w: 200, h: 17, text: 'हस्ताक्षर: प्रिया क्षत्रिय', size: 12 }];
+		const values = { name: 'தமிழ்ச்செல்வி கொடு', city: 'पुणे' };
+		const filled = await applyEdits(src, 'form.pdf', { items, values, assets });
+		const fields = readForm(await PDFDocument.load(filled));
+		expect(fields.find((f) => f.name === 'name')?.value).toBe(values.name);
+		expect(fields.find((f) => f.name === 'city')?.value).toBe(values.city);
+		// The fields' appearances (what readers show, and what flattening keeps) carry the shaped text.
+		const flat = await applyEdits(src, 'form.pdf', { items, values, assets, flatten: true });
+		expect(readForm(await PDFDocument.load(flat))).toEqual([]);
+		// (pdf.js runs text in flattened fields on from the text before it, whatever the script.)
+		const text = (await pdfLines(flat))[0]!.join('\n');
+		for (const t of [items[0]!.text, values.name, values.city]) expect(text).toContain(t);
+	});
+
+	it('refuses characters none of Tiffin’s fonts have', async () => {
+		await expect(applyEdits(await formPdf(), 'form.pdf', { assets: ctx(), items: [{ page: 1, kind: 'text', x: 0, y: 0, w: 50, h: 20, text: 'OK 👍' }] })).rejects.toThrow(/can’t write “👍”/);
 	});
 });

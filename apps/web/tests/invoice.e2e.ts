@@ -1,6 +1,6 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { downloaded, expect, test } from './fixtures';
-import { expectAccessible, pdfText } from './formats';
+import { expectAccessible, pdfjsText, pdfText } from './formats';
 
 test.describe('invoice generator', () => {
 	test('GST invoice: CGST + SGST in the same state, IGST across states, in the PDF @smoke', async ({
@@ -109,9 +109,17 @@ test.describe('invoice generator', () => {
 		await expect(page.locator('#inv-buyer-name')).toHaveValue('Rahul Menon');
 	});
 
-	test('text the PDF font cannot print is reported, not replaced with "?"', async ({ page }) => {
+	test('names in India’s scripts print; what no font has is reported, not replaced with "?"', async ({
+		page
+	}) => {
 		await page.goto('tools/invoice-generator');
-		await page.locator('#inv-buyer-name').fill('प्रिया');
-		await expect(page.getByRole('alert')).toContainText("The PDF font can't print");
+		await page.locator('#inv-buyer-name').fill('प्रिया क्षत्रिय');
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			page.getByRole('button', { name: 'Download PDF' }).click()
+		]);
+		expect(await pdfjsText(await downloaded(download))).toContain('प्रिया क्षत्रिय');
+		await page.locator('#inv-buyer-name').fill('Priya 🙏');
+		await expect(page.getByRole('alert')).toContainText('can’t print “🙏”');
 	});
 });

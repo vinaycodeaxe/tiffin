@@ -112,12 +112,18 @@ async function addFiles(page: Page, files: { name: string; mimeType: string; buf
 	await page.locator('input[type=file]').first().setInputFiles(files);
 }
 
-/** Waits for a finished run and saves its single result. */
+/**
+ * Waits for a finished run and saves its single result. After a run the engine card checks what's on the
+ * device again (reads of the pack cache): it's let finish, so leaving the page doesn't cut a read short
+ * (WebKit reports that as a console error).
+ */
 async function saveResult(page: Page): Promise<Download> {
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
 		page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 150_000 })
 	]);
+	const engine = card(page);
+	if (await engine.count()) await expect(engine).not.toHaveAttribute('aria-busy', 'true');
 	return download;
 }
 
@@ -466,9 +472,9 @@ test.describe('Office engine (LibreOffice)', () => {
 		expect(result).toMatchObject({ fn: 'EvalError', eval: 'EvalError', fetched: 'TypeError' });
 		if (browserName === 'chromium') expect(result.blocked).toContain('connect-src');
 
-		// Each worker runs under the policy its own script came with: the engine's, and that of LibreOffice's
-		// threads (soffice.js; they wait on shared memory most of the time, so they can't be probed live).
-		for (const url of [engine[0]!.url(), new URL('vendor/libreoffice/soffice.js', baseURL).href]) {
+		// The engine runs under the policy its script came with; LibreOffice's threads, started from a blob: copy
+		// of their script, inherit it (they wait on shared memory most of the time, so they can't be probed live).
+		for (const url of [engine[0]!.url()]) {
 			const csp = (await page.request.get(url)).headers()['content-security-policy'] ?? '';
 			const directive = (name: string) =>
 				csp

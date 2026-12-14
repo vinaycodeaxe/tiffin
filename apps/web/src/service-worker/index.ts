@@ -295,6 +295,14 @@ async function receiveShare(req: Request): Promise<Response> {
 }
 
 async function packFirst(req: Request): Promise<Response> {
+	// Downloads that check and keep what they fetch themselves (the Office engine's chunks) ask for no
+	// caching: a copy stored here as well would race their checked one.
+	if (req.cache === 'no-store') {
+		const res = await fetch(req);
+		if (PACK_HOST && req.url.startsWith(PACK_HOST))
+			void tell({ type: 'ledger-pack', bytes: Number(res.headers.get('content-length')) || 0 });
+		return res;
+	}
 	const cache = await caches.open(PACK_CACHE);
 	const hit = await cache.match(req, MATCH);
 	if (hit) return hit;

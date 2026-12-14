@@ -164,7 +164,9 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 /**
  * Downloads, checks and stores every missing chunk. Resumable: stored chunks are skipped, so after a lost
  * connection or a cancel, calling it again fetches only what's left. Each chunk must match its pinned size
- * and SHA-256 (a mismatch is fetched again once, bypassing caches, then reported as an error).
+ * and SHA-256 (a mismatch is fetched once more, then reported as an error). Chunks are fetched with
+ * `cache: 'no-store'`: this function keeps the checked copy itself, so neither the HTTP cache nor the
+ * service worker should store a second, unchecked one (the service worker's would race the checked copy).
  */
 export async function downloadChunks(
 	ctx: UrlContext,
@@ -191,8 +193,8 @@ export async function downloadChunks(
 	};
 	report();
 
-	async function fetchChunk(f: PackChunk, reload: boolean): Promise<Uint8Array> {
-		const res = await doFetch(chunkUrl(ctx, f), { signal, cache: reload ? 'reload' : 'default' });
+	async function fetchChunk(f: PackChunk): Promise<Uint8Array> {
+		const res = await doFetch(chunkUrl(ctx, f), { signal, cache: 'no-store' });
 		if (!res.ok || !res.body) throw Object.assign(new Error(`HTTP ${res.status}`), { http: res.status });
 		const out = new Uint8Array(f.bytes);
 		const reader = res.body.getReader();
@@ -212,11 +214,11 @@ export async function downloadChunks(
 	}
 
 	async function one(f: PackChunk) {
-		let reload = false;
+		let refetched = false;
 		for (let attempt = 1; ; attempt++) {
 			if (signal?.aborted) throw abortError();
 			try {
-				const bytes = await fetchChunk(f, reload);
+				const bytes = await fetchChunk(f);
 				await store.put(chunkUrl(ctx, f), bytes, f.sha256);
 				live.delete(f);
 				done += f.bytes;
@@ -229,14 +231,14 @@ export async function downloadChunks(
 				const err = e as Error & { integrity?: boolean; http?: number };
 				if (signal?.aborted || err.name === 'AbortError') throw abortError();
 				if (err.integrity) {
-					// The service worker may have kept the bad copy: drop it so the next request goes out.
+					// Drop any stored copy (one from an older version of the app may have been kept unchecked).
 					await store.delete(chunkUrl(ctx, f));
-					if (reload)
+					if (refetched)
 						throw new ToolError(
 							'Part of the Office engine failed its integrity check.',
 							'The download was damaged or changed on the way — please try again later.'
 						);
-					reload = true;
+					refetched = true;
 					continue;
 				}
 				if (err.http && err.http >= 400 && err.http < 500 && err.http !== 408 && err.http !== 429)

@@ -1,16 +1,16 @@
-import { PDFDocument, rgb, StandardFonts } from '@cantoo/pdf-lib';
+import { PDFDocument, rgb } from '@cantoo/pdf-lib';
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { readTable } from '../lib/data';
 import { PDF_MIME, savePdf } from '../lib/pdf';
+import { pdfTextFonts } from '../lib/pdf-text';
 import { cellText, layoutTable, type LaidRow, type Measure } from '../lib/table-pdf';
 import { bool, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
-import { winAnsi } from '../lib/winansi';
 
 const SIZES: Record<string, [number, number]> = { a4: [595.28, 841.89], letter: [612, 792] };
 const MAX_ROWS = 20_000;
 const MARGIN = 36;
 const PADDING = 4;
-const NUMERIC = /^[-+]?[\d,.]+%?$|^[-+]?(Rs\.|[$€£])\s?[\d,.]+$/;
+const NUMERIC = /^[-+]?[\d,.]+%?$|^[-+]?(Rs\.|[$€£₹])\s?[\d,.]+$/;
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
@@ -22,18 +22,14 @@ export const run: RunFn = async (files, params, ctx) => {
 	}
 	if (!table.headers.length) throw new ToolError(`“${f.name}” has no rows to print.`);
 	const doc = await PDFDocument.create({ updateMetadata: false });
-	const font = await doc.embedFont(StandardFonts.Helvetica);
-	const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-	const charset = new Set(font.getCharacterSet());
-	let lost = 0;
-	const clean = (s: string) => {
-		const r = winAnsi(s, charset);
-		lost += r.replaced;
-		return r.text;
-	};
-	const headers = table.headers.map((h) => clean(h));
-	const rows = table.rows.slice(0, MAX_ROWS).map((r) => table.headers.map((h) => clean(cellText(r[h]))));
-	const measure: Measure = (t, size, b) => (b ? bold : font).widthOfTextAtSize(t, size);
+	const headers = table.headers;
+	const rows = table.rows.slice(0, MAX_ROWS).map((r) => table.headers.map((h) => cellText(r[h])));
+	const title = bool(params.title) ? (table.sheet ? `${f.name} — ${table.sheet}` : f.name) : '';
+	// Latin tables print in the built-in Helvetica; other scripts are shaped and set in Tiffin's fonts.
+	const texts = [title, ...headers, ...rows.flat()];
+	const fonts = await pdfTextFonts(doc, ctx, texts, { bold: true });
+	const missing = fonts.unsupported(texts);
+	const measure: Measure = (t, size, b) => fonts.measure(t, size, { bold: b });
 	const fontSize = num(params.fontSize, 9);
 	const [sw, sh] = SIZES[str(params.pageSize, 'a4')] ?? SIZES.a4!;
 	let landscape = str(params.orientation, 'auto') === 'landscape';
@@ -42,7 +38,6 @@ export const run: RunFn = async (files, params, ctx) => {
 		landscape = natural.reduce((s, w) => s + w, 0) > (sw - MARGIN * 2) * 1.1;
 	}
 	const [pw, ph] = landscape ? [sh, sw] : [sw, sh];
-	const title = bool(params.title) ? clean(table.sheet ? `${f.name} — ${table.sheet}` : f.name) : '';
 	const layout = layoutTable(headers, rows, { pageWidth: pw, pageHeight: ph, margin: MARGIN, fontSize, padding: PADDING, measure, titleHeight: title ? 30 : 0, footerHeight: 20 });
 	const numeric = headers.map((_, c) => {
 		const values = rows.slice(0, 500).map((r) => r[c] ?? '').filter(Boolean);
@@ -59,7 +54,9 @@ export const run: RunFn = async (files, params, ctx) => {
 		const page = doc.addPage([pw, ph]);
 		let y = ph - MARGIN;
 		if (pi === 0 && title) {
-			page.drawText(title, { x: MARGIN, y: y - 14, size: 14, font: bold, color: rgb(0.1, 0.1, 0.12), maxWidth: pw - MARGIN * 2 });
+			// One line, made smaller if the name is long.
+			const size = Math.min(14, (14 * (pw - MARGIN * 2)) / Math.max(1, fonts.measure(title, 14, { bold: true })));
+			fonts.draw(page, title, { x: MARGIN, y: y - 14, size, bold: true, color: rgb(0.1, 0.1, 0.12) });
 			y -= 30;
 		}
 		const drawRow = (row: LaidRow, header: boolean, shade: boolean) => {
@@ -68,9 +65,8 @@ export const run: RunFn = async (files, params, ctx) => {
 			row.cells.forEach((lines, c) => {
 				const width = layout.widths[c]!;
 				lines.forEach((line, li) => {
-					const f2 = header ? bold : font;
-					const tx = !header && numeric[c] ? x + width - PADDING - f2.widthOfTextAtSize(line, fontSize) : x + PADDING;
-					page.drawText(line, { x: tx, y: y - PADDING - fontSize * 0.95 - li * layout.lineHeight, size: fontSize, font: f2, color: rgb(0.12, 0.12, 0.14) });
+					const tx = !header && numeric[c] ? x + width - PADDING - fonts.measure(line, fontSize) : x + PADDING;
+					fonts.draw(page, line, { x: tx, y: y - PADDING - fontSize * 0.95 - li * layout.lineHeight, size: fontSize, bold: header, color: rgb(0.12, 0.12, 0.14) });
 				});
 				x += width;
 			});
@@ -87,10 +83,10 @@ export const run: RunFn = async (files, params, ctx) => {
 			page.drawLine({ start: { x, y: top }, end: { x, y }, thickness: 0.4, color: grid });
 		}
 		const label = `Page ${pi + 1} of ${total}`;
-		page.drawText(label, { x: (pw - font.widthOfTextAtSize(label, 8)) / 2, y: MARGIN / 2, size: 8, font, color: rgb(0.45, 0.45, 0.5) });
+		fonts.draw(page, label, { x: pw / 2, y: MARGIN / 2, size: 8, align: 'center', color: rgb(0.45, 0.45, 0.5) });
 	});
 	ctx.log(`${f.name}: ${rows.length.toLocaleString()} rows × ${headers.length} columns → ${total} page${total === 1 ? '' : 's'} (${landscape ? 'landscape' : 'portrait'})`);
 	if (table.rows.length > MAX_ROWS) ctx.log(`Only the first ${MAX_ROWS.toLocaleString()} rows were printed.`);
-	if (lost) ctx.log(`${lost.toLocaleString()} character(s) outside Latin text printed as “?” — the built-in PDF font covers Latin only.`);
+	if (missing.length) ctx.log(`Tiffin’s fonts don’t have ${missing.slice(0, 10).join(' ')}${missing.length > 10 ? ' …' : ''}: printed as empty boxes.`);
 	return [makeFile(renameFile(f.name, { ext: 'pdf' }), PDF_MIME, u8Part(await savePdf(doc)))];
 };

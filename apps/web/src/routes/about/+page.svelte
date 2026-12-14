@@ -50,6 +50,30 @@
 			license: 'MIT',
 			use: 'Editing, merging and encrypting PDFs'
 		},
+		{
+			name: 'HarfBuzz (harfbuzzjs)',
+			by: 'HarfBuzz contributors',
+			license: 'Old MIT & MIT',
+			use: 'Shaping India’s scripts in the PDFs Tiffin makes'
+		},
+		{
+			name: 'Noto Sans for India’s scripts',
+			by: 'The Noto Project Authors',
+			license: 'OFL-1.1',
+			use: 'Hindi, Bengali, Tamil and other scripts in PDFs'
+		},
+		{
+			name: 'Arimo, Tinos, Cousine, Carlito & Caladea',
+			by: 'Their project authors',
+			license: 'OFL-1.1',
+			use: 'Office-compatible fonts for PDFs'
+		},
+		{
+			name: 'docx-preview',
+			by: 'Volodymyr Baydalka',
+			license: 'Apache-2.0',
+			use: 'Word to PDF without the Office engine'
+		},
 		{ name: 'Tesseract.js', by: 'Naptha', license: 'Apache-2.0', use: 'Text recognition (OCR)' },
 		{
 			name: 'ONNX Runtime Web',

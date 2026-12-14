@@ -21,6 +21,7 @@ import {
 	type InvoiceDoc
 } from '../src/lib/invoice';
 import { invoicePdf, prettyDate } from '../src/lib/invoice-pdf';
+import { ctx, pdfLines } from './helpers';
 
 /** Text drawn with pdf-lib (`<hex> Tj` inside Flate streams), enough to check what a PDF says. */
 function pdfText(pdf: Uint8Array): string {
@@ -223,5 +224,13 @@ describe('invoice PDF', () => {
 		await expect(invoicePdf(sampleDoc({ buyer: { ...sampleDoc().buyer, name: 'प्रिया' } }))).rejects.toThrow(/can't print/);
 		// Latin accents are fine.
 		await expect(invoicePdf(sampleDoc({ buyer: { ...sampleDoc().buyer, name: 'Zoë Müller' } }))).resolves.toBeInstanceOf(Uint8Array);
+	});
+
+	it('prints names, addresses and items in India’s scripts with Tiffin’s fonts', { timeout: 60_000 }, async () => {
+		const buyer = { ...sampleDoc().buyer, name: 'प्रिया क्षत्रिय', address: 'शिवाजी नगर, पुणे' };
+		const doc = sampleDoc({ buyer, items: [{ description: 'மசாலா டீ (1 கிலோ)', hsn: '0902', qty: 2, unit: 'kg', rate: 450, discount: 0, tax: 5 }] });
+		const text = (await pdfLines(await invoicePdf(doc, ctx())))[0]!.join('\n');
+		for (const s of ['प्रिया क्षत्रिय', 'शिवाजी नगर, पुणे', 'மசாலா டீ (1 கிலோ)', 'TAX INVOICE', '₹945.00']) expect(text, s).toContain(s);
+		await expect(invoicePdf(sampleDoc({ notes: 'Thanks 🙏' }), ctx())).rejects.toThrow(/can’t print “🙏”/);
 	});
 });
