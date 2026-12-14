@@ -103,9 +103,13 @@ export function isPreviewableImage(type: string): boolean {
 	return /^image\/(png|jpeg|webp|gif|avif|svg\+xml|bmp)$/.test(type);
 }
 
+/** How long WebKit's media pipeline may still read a blob after its element is emptied. */
+export const RELEASE_DELAY = 2000;
+
 /**
- * Stop a media element from loading, then revoke its object URL. Revoking while a video is still
- * reading the blob makes WebKit log a failed load.
+ * Stop a media element from loading, then revoke its object URL. WebKit tears its media pipeline down
+ * asynchronously and can read the blob once more after the element is emptied, logging a failed load if the
+ * URL is already gone, so the URL is revoked a moment later.
  */
 export function releaseMedia(
 	el: HTMLMediaElement | null | undefined,
@@ -116,5 +120,5 @@ export function releaseMedia(
 		el.removeAttribute('src');
 		el.load();
 	}
-	if (url) URL.revokeObjectURL(url);
+	if (url) setTimeout(() => URL.revokeObjectURL(url), RELEASE_DELAY);
 }
