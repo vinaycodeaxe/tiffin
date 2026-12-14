@@ -91,6 +91,7 @@ export const run: RunFn = async (files, params, ctx) => {
 								setFontAndSize(fontKey, size),
 								setCharacterSqueeze(squeeze),
 								setTextMatrix(cos, sin, -sin, cos, bx + sin * height * 0.15, by - cos * height * 0.15),
+								// pdf-text: latin-only — English OCR output, made encodable above.
 								showText(font.encodeText(text))
 							);
 							words++;

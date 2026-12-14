@@ -80,6 +80,7 @@ class Writer {
 				cx += RUPEE_ADVANCE * s.size;
 			}
 			if (part) {
+				// pdf-text: latin-only — invoicePdf() sends text the standard fonts lack through pdf-text.
 				this.page.drawText(part, { x: cx, y, size: s.size, font: s.font, color });
 				cx += s.font.widthOfTextAtSize(part, s.size);
 			}

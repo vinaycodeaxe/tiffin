@@ -8,8 +8,10 @@ import type { RunContext } from '@tiffin/core';
  *   Tinos (Times New Roman), Cousine (Courier New), Carlito (Calibri) and Caladea (Cambria).
  *
  *   const scripts = scriptsIn(text);            // ['latin', 'devanagari']
- *   const fonts = await loadFonts(scripts, ctx); // bytes per script, ready for pdf-lib's embedFont
- *   for (const run of splitByScript(text)) page.drawText(run.text, { font: embedded[run.script] });
+ *   const fonts = await loadFonts(scripts, ctx); // bytes per script (for engines that install fonts)
+ *
+ * PDFs get their text through pdf-text.ts (pdfTextFonts, drawShapedText), which shapes every script with
+ * HarfBuzz in these fonts: pdf-lib's own drawText doesn't shape.
  */
 
 export type IndicScript =

@@ -68,6 +68,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				x = vy;
 				y = height - vx;
 			}
+			// pdf-text: ascii-only — "Page n of m".
 			page.drawText(label, { x, y, size, font, color: rgb(0.2, 0.2, 0.22), rotate: degrees(rotation) });
 		}
 	});
