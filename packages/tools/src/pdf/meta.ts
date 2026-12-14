@@ -427,6 +427,204 @@ export const toText = defineTool({
 	}
 });
 
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+export const toWord = defineTool({
+	id: 'pdf.to-word',
+	version: 1,
+	title: 'PDF to Word',
+	summary: 'Turn PDFs into editable Word files — headings, lists, links, tables and images.',
+	category: 'pdf',
+	keywords: ['pdf to docx', 'pdf to doc', 'convert pdf to word', 'editable pdf', 'word document', 'pdf converter', 'edit pdf text'],
+	icon: 'pencil',
+	kind: 'transform',
+	accepts: pdf,
+	produces: [DOCX],
+	batch: 'map',
+	env: 'main',
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{ id: 'images', label: 'Include pictures', type: 'boolean', default: true },
+		{ id: 'tables', label: 'Rebuild tables', type: 'boolean', default: true, help: 'Text lined up in columns becomes a Word table.' },
+		{ id: 'pageBreaks', label: 'Keep page breaks', type: 'boolean', default: true, advanced: true },
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		answer: 'Convert PDFs into editable Word documents on your device: text, headings, bold and italic, lists, links, simple tables and pictures are rebuilt so you can edit them in Word, Google Docs or LibreOffice.',
+		steps: ['Drop a PDF.', 'Choose whether to keep pictures and tables.', 'Press Run and open the .docx in your word processor.'],
+		limits: [
+			'Works best for text documents — letters, reports, CVs. Complex magazine layouts, forms and decorative designs come out simplified.',
+			'Scanned PDFs are pictures of text: run “OCR PDF” first.'
+		],
+		faq: [{ q: 'Will it look exactly like the PDF?', a: 'The words, structure and pictures carry over; exact fonts, spacing and positions are not copied, so it’s easy to edit rather than pixel-perfect.' }]
+	}
+});
+
+export const toMarkdown = defineTool({
+	id: 'pdf.to-markdown',
+	version: 1,
+	title: 'PDF to Markdown',
+	summary: 'Clean Markdown from PDFs — headings, lists, links and tables. Great for AI chats and notes.',
+	category: 'pdf',
+	keywords: ['pdf to md', 'markdown', 'chatgpt', 'llm', 'ai chat', 'obsidian', 'notion', 'extract text', 'pdf to text'],
+	icon: 'hash',
+	kind: 'transform',
+	accepts: pdf,
+	produces: ['text/markdown'],
+	batch: 'map',
+	env: 'main',
+	offlineReady: true,
+	params: [
+		{ id: 'tables', label: 'Rebuild tables', type: 'boolean', default: true },
+		{ id: 'pageMarkers', label: 'Mark page breaks', type: 'boolean', default: false, help: 'Adds a divider and a page number comment between pages.' },
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		answer: 'Turn PDFs into tidy Markdown with real headings, lists, links and tables — ready to paste into an AI chat, Obsidian, Notion or a README, without uploading the document.',
+		steps: ['Drop a PDF.', 'Choose whether to keep tables and page markers.', 'Press Run, then copy or save the .md file.'],
+		limits: ['Pictures are left out. Scanned PDFs need “OCR PDF” first.']
+	}
+});
+
+export const crop = defineTool({
+	id: 'pdf.crop',
+	version: 1,
+	title: 'Crop PDF',
+	summary: 'Trim margins, keep an area you draw, or auto-trim white space — on every page or some.',
+	category: 'pdf',
+	keywords: ['crop pdf', 'trim margins', 'cut pdf', 'remove white space', 'crop pages', 'pdf margins', 'trim scan'],
+	icon: 'crop',
+	kind: 'transform',
+	accepts: pdf,
+	produces: pdf,
+	batch: 'map',
+	env: 'main',
+	ui: 'pdf-crop',
+	offlineReady: true,
+	params: [
+		{
+			id: 'mode',
+			label: 'Crop by',
+			type: 'select',
+			default: 'margins',
+			options: [
+				{ value: 'margins', label: 'Margins' },
+				{ value: 'area', label: 'Draw an area' },
+				{ value: 'auto', label: 'Auto-trim' }
+			]
+		},
+		{ id: 'top', label: 'Top', type: 'number', default: 10, min: 0, max: 500, step: 0.5, unit: 'mm', showIf: { param: 'mode', equals: 'margins' } },
+		{ id: 'bottom', label: 'Bottom', type: 'number', default: 10, min: 0, max: 500, step: 0.5, unit: 'mm', showIf: { param: 'mode', equals: 'margins' } },
+		{ id: 'left', label: 'Left', type: 'number', default: 10, min: 0, max: 500, step: 0.5, unit: 'mm', showIf: { param: 'mode', equals: 'margins' } },
+		{ id: 'right', label: 'Right', type: 'number', default: 10, min: 0, max: 500, step: 0.5, unit: 'mm', showIf: { param: 'mode', equals: 'margins' } },
+		{ id: 'padding', label: 'White space to keep', type: 'number', default: 4, min: 0, max: 50, unit: 'mm', showIf: { param: 'mode', equals: 'auto' } },
+		{ id: 'area', label: 'Area to keep', type: 'text', default: '', advanced: true, help: 'Set by dragging on the page preview.', showIf: { param: 'mode', equals: 'area' } },
+		{ id: 'pages', label: 'Pages', type: 'text', default: 'all', placeholder: 'e.g. 1-3, 5' },
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		answer: 'Crop PDF pages on your device: trim margins by millimetres, drag a box around the part to keep, or let auto-trim remove the white space around scans and slides — with a live preview.',
+		steps: ['Drop a PDF.', 'Choose margins, draw an area on the preview, or pick auto-trim.', 'Press Run and save the cropped copy.'],
+		limits: ['Cropping hides what is outside the box; it is not deleted. To remove content for good, use Redact PDF.'],
+		faq: [{ q: 'Does cropping reduce quality?', a: 'No. Only the visible area changes; text and images stay exactly as they were.' }]
+	}
+});
+
+export const compare = defineTool({
+	id: 'pdf.compare',
+	version: 1,
+	title: 'Compare PDFs',
+	summary: 'Spot every change between two versions — highlighted on the pages and listed line by line.',
+	category: 'pdf',
+	keywords: ['compare pdf', 'pdf diff', 'difference', 'what changed', 'contract changes', 'versions', 'redline'],
+	icon: 'git-compare',
+	kind: 'transform',
+	accepts: pdf,
+	produces: ['application/pdf', 'text/plain'],
+	batch: 'reduce',
+	minFiles: 2,
+	maxFiles: 2,
+	env: 'main',
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{
+			id: 'dpi',
+			label: 'Detail',
+			type: 'select',
+			default: '96',
+			advanced: true,
+			options: [
+				{ value: '72', label: 'Fast' },
+				{ value: '96', label: 'Standard' },
+				{ value: '150', label: 'Fine' }
+			]
+		},
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		answer: 'Drop the original and the changed PDF to get a report with every changed page overlaid — removed ink in red, added in blue — plus a line-by-line list of text changes. Both files stay on your device.',
+		steps: ['Drop the original PDF, then the changed one (drag to swap).', 'Press Run.', 'Open the PDF report for the highlighted pages and the .txt file for the text changes.'],
+		limits: ['Pages are compared in order; if pages were inserted, later pages show as changed. Scanned PDFs are compared visually only.']
+	}
+});
+
+export const scan = defineTool({
+	id: 'pdf.scan',
+	version: 1,
+	title: 'Scan to PDF',
+	summary: 'Photograph documents with your phone — pages are found, straightened and cleaned up into one PDF.',
+	category: 'pdf',
+	keywords: ['document scanner', 'scan document', 'camscanner', 'photo to pdf', 'adobe scan', 'receipt', 'straighten', 'perspective', 'whiteboard'],
+	icon: 'camera',
+	kind: 'transform',
+	accepts: ['image/*'],
+	produces: pdf,
+	batch: 'reduce',
+	minFiles: 1,
+	env: 'worker',
+	ui: 'pdf-scan',
+	camera: 'environment',
+	offlineReady: true,
+	memoryFactor: 10,
+	params: [
+		{
+			id: 'enhance',
+			label: 'Look',
+			type: 'select',
+			default: 'color',
+			options: [
+				{ value: 'color', label: 'Colour' },
+				{ value: 'gray', label: 'Greyscale' },
+				{ value: 'bw', label: 'Black & white' },
+				{ value: 'none', label: 'Original' }
+			]
+		},
+		{
+			id: 'pageSize',
+			label: 'Page size',
+			type: 'select',
+			default: 'a4',
+			options: [
+				{ value: 'a4', label: 'A4' },
+				{ value: 'letter', label: 'US Letter' },
+				{ value: 'fit', label: 'Same as the page' }
+			]
+		},
+		{ id: 'detect', label: 'Find page edges automatically', type: 'boolean', default: true },
+		{ id: 'quality', label: 'Image quality', type: 'range', default: 82, min: 40, max: 100, unit: '%', advanced: true },
+		{ id: 'corners', label: 'Adjusted corners', type: 'text', default: '', advanced: true, help: 'Set by dragging the corner handles on each photo.' },
+		{ id: 'name', label: 'Output name', type: 'text', default: 'scan.pdf' }
+	],
+	seo: {
+		answer: 'Turn phone photos of documents, receipts and whiteboards into a clean PDF: each page is found, straightened, brightened (or made black & white) and saved in order — entirely on your device.',
+		steps: ['Take photos with your camera or drop existing ones.', 'Check the corners on each photo and drag any that are off.', 'Pick colour, greyscale or black & white and press Run.'],
+		limits: ['Edges are found best on a darker surface with the whole page in view. You can always drag the corners by hand.'],
+		faq: [{ q: 'Can I make the text searchable?', a: 'Yes — run OCR PDF on the result, or use the “Scan & share” recipe, which does both.' }]
+	}
+});
+
 export const redact = defineTool({
 	id: 'pdf.redact',
 	version: 1,

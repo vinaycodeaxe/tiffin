@@ -77,6 +77,54 @@ export const csvClean = defineTool({
 	}
 });
 
+export const toPdf = defineTool({
+	id: 'data.to-pdf',
+	version: 1,
+	title: 'Excel to PDF',
+	summary: 'Print spreadsheets and CSV files as neat PDF tables — headers repeat on every page.',
+	category: 'data',
+	keywords: ['xlsx to pdf', 'csv to pdf', 'spreadsheet to pdf', 'print table', 'convert excel', 'sheet to pdf', 'table to pdf'],
+	icon: 'table',
+	kind: 'transform',
+	accepts: ['text/csv', 'text/tab-separated-values', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/json'],
+	produces: ['application/pdf'],
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{
+			id: 'orientation',
+			label: 'Orientation',
+			type: 'select',
+			default: 'auto',
+			options: [
+				{ value: 'auto', label: 'Automatic' },
+				{ value: 'portrait', label: 'Portrait' },
+				{ value: 'landscape', label: 'Landscape' }
+			]
+		},
+		{
+			id: 'pageSize',
+			label: 'Page size',
+			type: 'select',
+			default: 'a4',
+			options: [
+				{ value: 'a4', label: 'A4' },
+				{ value: 'letter', label: 'US Letter' }
+			]
+		},
+		{ id: 'fontSize', label: 'Text size', type: 'number', default: 9, min: 6, max: 14, unit: 'pt' },
+		{ id: 'title', label: 'Print the file name as a title', type: 'boolean', default: true, advanced: true },
+		{ id: 'zebra', label: 'Shade every other row', type: 'boolean', default: true, advanced: true }
+	],
+	seo: {
+		answer: 'Turn Excel sheets, CSV and JSON tables into tidy PDFs: columns sized to their content, long text wrapped, numbers right-aligned, the header row repeated on every page and pages numbered — without uploading your data.',
+		steps: ['Drop an .xlsx, .csv or .json file.', 'Pick orientation, page size and text size (Automatic picks landscape for wide tables).', 'Press Run and save the PDF.'],
+		limits: ['Only the first sheet of an Excel file is printed, without its colours or formulas.', 'The built-in PDF font covers Latin text: ₹ prints as “Rs.”, other scripts as “?”.']
+	}
+});
+
 export const jsonFormat = defineTool({
 	id: 'data.json-format',
 	version: 1,

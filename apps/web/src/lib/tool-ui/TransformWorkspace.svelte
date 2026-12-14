@@ -87,7 +87,9 @@
 			'image-exif': () => import('./ExifAssist.svelte'),
 			text: () => import('./TextAssist.svelte'),
 			barcode: () => import('./BarcodeAssist.svelte'),
-			scrub: () => import('./ScrubAssist.svelte')
+			scrub: () => import('./ScrubAssist.svelte'),
+			'pdf-crop': () => import('./PdfCropAssist.svelte'),
+			'pdf-scan': () => import('./PdfScanAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
 		if (load) Assist = (await load()).default;
