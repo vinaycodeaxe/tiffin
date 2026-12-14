@@ -21,7 +21,8 @@
 		"test:e2e": "playwright test",
 		"models": "node scripts/fetch-models.mjs",
 		"icons": "node scripts/make-icons.mjs",
-		"budget": "node scripts/budget.mjs"
+		"budget": "node scripts/budget.mjs",
+		"budget:growth": "node scripts/budget-growth.mjs"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.1",

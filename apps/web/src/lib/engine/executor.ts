@@ -9,7 +9,6 @@ import {
 	type TFile,
 	type ToolMeta
 } from '@tiffin/core';
-import { runners } from '@tiffin/tools/runners';
 import { assetUrl, packsUrl } from '#lib/paths.js';
 
 let device: DeviceInfo | null = null;
@@ -224,6 +223,8 @@ async function runMain(
 	params: Params,
 	hooks: JobHooks
 ): Promise<TFile[]> {
+	// Every tool's runner, loaded with the first main-thread run rather than with the page.
+	const { runners } = await import('@tiffin/tools/runners');
 	const load = runners[tool.id];
 	if (!load) throw new ToolError(`${tool.title} isn't available in this version.`);
 	const mod = await load();

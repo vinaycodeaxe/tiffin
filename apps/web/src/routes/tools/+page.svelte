@@ -1,17 +1,24 @@
 <script lang="ts">
 	import { link } from '#lib/paths.js';
-	import { CATEGORIES, registry, TOOL_COUNT } from '#lib/registry.js';
+	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	let q = $state('');
-	const hits = $derived(q.trim() ? registry.search(q.trim(), 50) : null);
-	const groups = $derived(
-		CATEGORIES.map((c) => ({ ...c, tools: registry.byCategory(c.id) })).filter(
-			(g) => g.tools.length
-		)
+	// Searching needs the whole catalogue: loaded when the visitor starts typing.
+	let cat = $state.raw<Catalogue | null>(null);
+	$effect(() => {
+		if (q.trim() && !cat) void catalogue().then((c) => (cat = c));
+	});
+	const hits = $derived(
+		q.trim() && cat ? cat.registry.search(q.trim(), 50).map(cat.toolCard) : null
 	);
+	const groups = $derived(data.groups);
+	const TOOL_COUNT = $derived(data.total);
 </script>
 
 <svelte:head>

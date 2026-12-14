@@ -1,13 +1,12 @@
 <script lang="ts">
-	import type { ToolMeta } from '@tiffin/core';
-	import { toolHref } from '#lib/registry.js';
+	import type { ToolCard } from '#lib/registry.js';
 	import Icon from './Icon.svelte';
 
-	let { tool, size = 'sm' }: { tool: ToolMeta; size?: 'sm' | 'lg' } = $props();
-	const ai = $derived(tool.category === 'ai' || !!tool.packs?.length);
+	let { tool, size = 'sm' }: { tool: ToolCard; size?: 'sm' | 'lg' } = $props();
+	const ai = $derived(tool.ai);
 </script>
 
-<a class="tile {size}" href={toolHref(tool)}>
+<a class="tile {size}" href={tool.href}>
 	<span class="ic" class:ai><Icon name={tool.icon} size={size === 'lg' ? 26 : 20} /></span>
 	<span class="body">
 		<span class="title">{tool.title}</span>

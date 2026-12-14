@@ -23,6 +23,7 @@ packages/tools      Tool metadata and runners (pdf-lib, pdf.js, jSquash, Tessera
 - The **recipe engine** streams files through map steps item-by-item and treats reduce steps (merge, zip) as barriers; failures are collected per file.
 - **Security headers** live in one place, [`apps/web/security.config.js`](apps/web/security.config.js): a strict HTTP CSP for every response, plus a hash-based `<meta>` CSP with **Trusted Types** on pages. COOP/COEP enable multi-threaded WASM. The build turns them into the host's configuration (`staticwebapp.config.json` for Azure, `_headers` for Cloudflare); where a host can't send headers, the service worker adds them — see [Deploy](#deploy).
 - Engines (`/vendor/*`) are copied from `node_modules` at build time; models (`/models/*`) are downloaded once by `pnpm --filter web models` and verified against [`packs.json`](packages/tools/src/ai/packs.json).
+- **First loads don't grow with the catalogue.** Pages get what they show from build-time data (`+page.server.ts`, inlined in the prerendered HTML), and browser code that needs every tool — search, Magic Drop, next-step suggestions, recipes — loads the catalogue on demand with `catalogue()` from [`apps/web/src/lib/catalogue.ts`](apps/web/src/lib/catalogue.ts). Studios carry their CSS in their own lazy chunks. `budget` fails if tool metadata reaches the home, catalogue or tool pages' first load; `budget:growth` builds with ten more tools and fails if those pages grow by over 1 KB.
 - The site works at a domain root or under a base path such as `/tiffin`: app code builds every URL with `link()` / `assetUrl()` from [`apps/web/src/lib/paths.ts`](apps/web/src/lib/paths.ts).
 
 ## Develop
@@ -42,7 +43,8 @@ pnpm dev                      # http://localhost:5173
 | `pnpm lint` | Prettier + ESLint (type-aware, two threads) |
 | `pnpm test` | Unit tests (Vitest) for core, tools and web |
 | `pnpm build` | Static production build in `apps/web/build`, including `staticwebapp.config.json` |
-| `pnpm --filter web budget` | First-load JS budget per page, the Azure Static Web Apps size and file-count limits, and the 15 largest files |
+| `pnpm --filter web budget` | First-load JS budget per page (130 KB for the home, catalogue and tool pages, 160 KB elsewhere), no tool metadata in those pages' first loads, the Azure Static Web Apps size and file-count limits, and the 15 largest files |
+| `pnpm --filter web budget:growth` | Builds twice — with ten placeholder tools and without — and fails if the home, catalogue or tool pages' first load grows by more than 1 KB (on demand; it takes two builds) |
 | `pnpm licenses:check` | Fails on licences that aren't AGPL-compatible (`--notices` regenerates `THIRD_PARTY_NOTICES.md`) |
 | `pnpm test:e2e` | Playwright in Chromium + WebKit against the production build (`pnpm build` first) |
 | `pnpm --filter web serve --mode swa` | Serves `apps/web/build` the way Azure Static Web Apps does (port 4173) |

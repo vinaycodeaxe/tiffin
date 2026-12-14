@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { encodeRecipe } from '@tiffin/core';
 	import { link, pageUrl } from '#lib/paths.js';
-	import { registry, starterRecipes } from '#lib/registry.js';
+	import { recipeSteps, registry, starterRecipes } from '#lib/registry.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -132,7 +132,12 @@
 		<h2 id="starter-h">Starter recipes</h2>
 		<div class="grid">
 			{#each starterRecipes as r (r.id)}
-				<RecipeCard recipe={r} href={link(`/recipes/${r.id}`)} meta={r.audience} />
+				<RecipeCard
+					recipe={r}
+					steps={recipeSteps(r)}
+					href={link(`/recipes/${r.id}`)}
+					meta={r.audience}
+				/>
 			{/each}
 		</div>
 	</section>

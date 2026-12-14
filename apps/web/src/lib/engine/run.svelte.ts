@@ -4,10 +4,11 @@ import {
 	type ItemState,
 	type PipelineError,
 	type PipelineStep,
-	type TFile
+	type TFile,
+	type ToolRegistry
 } from '@tiffin/core';
 import { executor } from './executor';
-import { registry } from '#lib/registry.js';
+import { catalogue } from '#lib/catalogue.js';
 import { stats } from '#lib/stores/stats.svelte.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
 import { prefs } from '#lib/stores/prefs.svelte.js';
@@ -45,7 +46,8 @@ export class RunState {
 	async start(
 		steps: PipelineStep[],
 		files: TFile[],
-		opts: { recipe?: boolean; recipeName?: string } = {}
+		/** registry: the tools the steps use (default: the whole catalogue, loaded on demand). */
+		opts: { recipe?: boolean; recipeName?: string; registry?: ToolRegistry } = {}
 	): Promise<boolean> {
 		// Svelte state proxies can't be structured-cloned into workers — hand the engine plain copies.
 		steps = $state.snapshot(steps);
@@ -66,6 +68,7 @@ export class RunState {
 			`Working on ${files.length} file${files.length === 1 ? '' : 's'} (${formatBytes(this.inputBytes)}) — on this device, 0 bytes sent`
 		);
 		try {
+			const registry = opts.registry ?? (await catalogue()).registry;
 			const result = await runPipeline(steps, files, {
 				registry,
 				executor,

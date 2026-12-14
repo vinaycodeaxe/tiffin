@@ -11,7 +11,7 @@
 		saveToFolder,
 		share
 	} from '#lib/files.js';
-	import { registry, toolHref } from '#lib/registry.js';
+	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -77,7 +77,15 @@
 		void f.blob.text().then((t) => (text = t));
 	});
 
+	// Next-step suggestions need the whole catalogue: loaded once there are results, not with the page.
+	let cat = $state.raw<Catalogue | null>(null);
+	$effect(() => {
+		if (results.length && !cat) void catalogue().then((c) => (cat = c));
+	});
+
 	const nextTools = $derived.by(() => {
+		if (!cat) return [];
+		const { registry } = cat;
 		const types = [...new Set(results.map((r) => r.type))];
 		const list: ToolMeta[] = (tool?.next ?? [])
 			.map((id) => registry.get(id))
@@ -88,9 +96,10 @@
 	});
 
 	function continueWith(next: ToolMeta) {
+		if (!cat) return;
 		const added = shelf.add(results, tool?.id);
 		ui.handoff = added.map((a) => a.id);
-		void goto(toolHref(next));
+		void goto(cat.toolHref(next));
 	}
 
 	async function copyText() {

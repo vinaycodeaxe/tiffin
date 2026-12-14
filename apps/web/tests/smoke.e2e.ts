@@ -20,7 +20,10 @@ const PAGES = [
 	'settings',
 	'about'
 ];
-const TOOLS = readdirSync('build/tools').map((f) => `tools/${f.replace(/\.html$/, '')}`);
+// Prerendered tool pages (build/tools also holds their __data.json files).
+const TOOLS = readdirSync('build/tools')
+	.filter((f) => f.endsWith('.html'))
+	.map((f) => `tools/${f.replace(/\.html$/, '')}`);
 // Tool pages in a few tests, which run in parallel: each page waits for the network to go quiet.
 const TOOL_GROUPS = 4;
 

@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { packsOrigin } from '#lib/paths.js';
-	import { TOOL_COUNT } from '#lib/registry.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	const TOOL_COUNT = $derived(data.toolCount);
 
 	// "Open source" only while the source is published (SOURCE_URL).
 	const description = `Tiffin is a free${SITE.source ? ', open-source' : ''} toolbox that runs entirely in your browser. Credits and licences for the open-source engines it's built on.`;

@@ -1,6 +1,6 @@
 import type { TFile } from '@tiffin/core';
 import { executor } from '#lib/engine/executor.js';
-import { registry } from '#lib/registry.js';
+import { catalogue } from '#lib/catalogue.js';
 
 /** Accepted by the text studios' drop zones (extensions too: browsers often leave .srt/.md untyped). */
 export const TEXT_ACCEPT = [
@@ -27,7 +27,7 @@ export async function readDocument(file: File | TFile): Promise<string> {
 			: file;
 	if (isPdf(f)) {
 		const [out] = await executor.run(
-			registry.require('pdf.to-text'),
+			(await catalogue()).registry.require('pdf.to-text'),
 			[{ ...f, type: 'application/pdf' }],
 			{ format: 'txt', pageBreaks: false, password: '' },
 			{ signal: new AbortController().signal, onProgress: () => {}, onLog: () => {} }

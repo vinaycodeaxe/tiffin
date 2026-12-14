@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
-	import packs from '@tiffin/tools/ai/packs.json';
 	import { link } from '#lib/paths.js';
-	import { CATEGORIES, registry, starterRecipes, toolPath } from '#lib/registry.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import TransformWorkspace from '#lib/tool-ui/TransformWorkspace.svelte';
@@ -15,25 +13,12 @@
 
 	let { data }: PageProps = $props();
 
-	const tool = $derived(registry.get(data.id)!);
-	const category = $derived(CATEGORIES.find((c) => c.id === tool.category));
-	const packBytes = $derived(
-		(tool.packs ?? []).reduce(
-			(n, id) =>
-				n + (packs.find((p) => p.id === id)?.files.reduce((m, f) => m + (f.bytes || 0), 0) ?? 0),
-			0
-		)
-	);
-	const related = $derived.by(() => {
-		const next = registry.nextSteps(tool).filter((t) => t.id !== tool.id);
-		const same = registry
-			.byCategory(tool.category)
-			.filter((t) => t.id !== tool.id && !next.includes(t));
-		return [...next, ...same].slice(0, 6);
-	});
-	const inRecipes = $derived(
-		starterRecipes.filter((r) => r.steps.some((s) => s.tool === tool.id)).slice(0, 3)
-	);
+	// Everything comes from the build-time load (+page.server.ts): this page ships no other tool's metadata.
+	const tool = $derived(data.tool);
+	const category = $derived(data.category);
+	const packBytes = $derived(data.packBytes);
+	const related = $derived(data.related);
+	const inRecipes = $derived(data.recipes);
 
 	const FAQ = $derived([
 		...(tool.seo.faq ?? []),
@@ -55,7 +40,7 @@
 <svelte:head>
 	<title>{pageTitle(`${tool.title} — free, private, works offline`)}</title>
 	<meta name="description" content={tool.seo.answer} />
-	<link rel="canonical" href={publicUrl(toolPath(tool))} />
+	<link rel="canonical" href={publicUrl(data.path)} />
 	<meta property="og:title" content="{tool.title} — Tiffin" />
 	<meta property="og:description" content={tool.seo.answer} />
 </svelte:head>
@@ -86,7 +71,7 @@
 		{#if tool.kind === 'studio'}
 			<StudioHost {tool} />
 		{:else}
-			<TransformWorkspace {tool} />
+			<TransformWorkspace {tool} {packBytes} />
 		{/if}
 	{/key}
 
@@ -125,7 +110,7 @@
 						<span class="emoji" aria-hidden="true">{r.emoji}</span>
 						<span>
 							<strong>{r.name}</strong><span class="muted">
-								{r.steps.map((s) => registry.get(s.tool)?.title).join(' → ')}
+								{r.steps.map((s) => s.title).join(' → ')}
 							</span>
 						</span>
 					</a>

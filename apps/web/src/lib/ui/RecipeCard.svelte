@@ -1,16 +1,16 @@
 <script lang="ts">
-	import type { Recipe } from '@tiffin/core';
-	import { registry } from '#lib/registry.js';
+	import type { StepInfo } from '#lib/registry.js';
 	import Icon from './Icon.svelte';
 
 	interface Props {
-		recipe: Recipe;
+		recipe: { name: string; emoji?: string; description?: string };
+		/** Each step's tool, as recipeSteps() describes it. */
+		steps: StepInfo[];
 		href: string;
 		badge?: string;
 		meta?: string;
 	}
-	let { recipe, href, badge, meta }: Props = $props();
-	const steps = $derived(recipe.steps.map((s) => registry.get(s.tool)).filter((t) => !!t));
+	let { recipe, steps, href, badge, meta }: Props = $props();
 </script>
 
 <a class="recipe" {href}>

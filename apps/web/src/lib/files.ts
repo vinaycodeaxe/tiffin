@@ -1,6 +1,6 @@
 import { formatBytes, type TFile } from '@tiffin/core';
 import { executor } from '#lib/engine/executor.js';
-import { registry } from '#lib/registry.js';
+import { catalogue } from '#lib/catalogue.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
 
 /** Save one file via a temporary object URL. */
@@ -19,7 +19,7 @@ export function download(file: TFile): void {
 /** Many files → one ZIP (built in a worker), one file → direct download. */
 export async function downloadAll(files: TFile[], name = 'tiffin-files.zip'): Promise<void> {
 	if (files.length === 1) return download(files[0]!);
-	const zipTool = registry.require('archive.zip');
+	const zipTool = (await catalogue()).registry.require('archive.zip');
 	const [zip] = await executor.run(
 		zipTool,
 		// Plain copies: Svelte state proxies can't be structured-cloned into the worker.

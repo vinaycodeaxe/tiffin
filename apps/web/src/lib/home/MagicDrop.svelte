@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { accepts, formatBytes, type ToolMeta } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
-	import { FEATURED, registry, starterRecipes, toolHref } from '#lib/registry.js';
+	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { shelf, type ShelfItem } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -12,6 +12,8 @@
 
 	let dropped = $state<ShelfItem[]>([]);
 	let busy = $state(false);
+	/** Which tools take which files: the whole catalogue, loaded with the first drop. */
+	let cat = $state.raw<Catalogue | null>(null);
 
 	/** Pre-fill from the OS (file handler / share sheet). */
 	export async function take(list: File[]) {
@@ -21,7 +23,9 @@
 	async function onfiles(list: File[]) {
 		busy = true;
 		try {
-			dropped = await shelf.addFiles(list);
+			const [added, c] = await Promise.all([shelf.addFiles(list), catalogue()]);
+			cat = c;
+			dropped = added;
 		} finally {
 			busy = false;
 		}
@@ -29,15 +33,15 @@
 
 	/** Featured tools first, then tools made for this file type, then tools that take any file. */
 	const rank = (t: ToolMeta) => {
-		const i = FEATURED.indexOf(t.id);
+		const i = cat!.FEATURED.indexOf(t.id);
 		return i !== -1 ? i : t.accepts.includes('*/*') ? 200 : 100;
 	};
 
 	/** Tools that can take every dropped file, best first. */
 	const tools = $derived.by((): ToolMeta[] => {
-		if (!dropped.length) return [];
+		if (!dropped.length || !cat) return [];
 		const types = [...new Set(dropped.map((f) => f.type))];
-		return registry
+		return cat.registry
 			.all()
 			.filter((t) => t.accepts.length && types.every((m) => accepts(t.accepts, m)))
 			.filter((t) => !(t.minFiles && dropped.length < t.minFiles))
@@ -45,8 +49,9 @@
 	});
 
 	const recipes = $derived.by(() => {
-		if (!dropped.length) return [];
-		return starterRecipes.filter((r) => {
+		if (!dropped.length || !cat) return [];
+		const { registry } = cat;
+		return cat.starterRecipes.filter((r) => {
 			const first = registry.get(r.steps[0]!.tool);
 			return !!first && dropped.every((f) => accepts(first.accepts, f.type));
 		});
@@ -111,7 +116,7 @@
 				<h3 class="eyebrow">Tools</h3>
 				<div class="grid">
 					{#each tools.slice(0, 9) as t (t.id)}
-						<button type="button" class="opt" onclick={() => go(toolHref(t))}>
+						<button type="button" class="opt" onclick={() => go(cat!.toolHref(t))}>
 							<span class="ic"><Icon name={t.icon} size={20} /></span>
 							<span class="txt">
 								<strong>{t.title}</strong><span class="muted">{t.summary}</span>

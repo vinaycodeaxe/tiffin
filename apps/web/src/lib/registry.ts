@@ -1,6 +1,12 @@
-import { ToolRegistry, type ToolMeta } from '@tiffin/core';
+import { ToolRegistry, type Recipe, type ToolMeta } from '@tiffin/core';
 import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools';
 import { link } from '#lib/paths.js';
+
+/*
+ * The whole tool catalogue: every tool's metadata, search and the starter recipes. Pages get what they
+ * show from their load functions at build time (see ToolCard), and browser code that needs the rest
+ * loads this module on demand through catalogue() in #lib/catalogue.js — never in a page's first load.
+ */
 
 export const registry = new ToolRegistry(tools);
 export { CATEGORIES, starterRecipes };
@@ -53,3 +59,61 @@ export const FEATURED = [
 	'media.transcribe',
 	'utility.qr'
 ];
+
+/** What a tile or link needs to show a tool, without the tool's full metadata. */
+export interface ToolCard {
+	id: string;
+	title: string;
+	summary: string;
+	icon: string;
+	href: string;
+	/** Runs an AI model on the device. */
+	ai: boolean;
+	offlineReady?: boolean;
+}
+
+export function toolCard(t: ToolMeta): ToolCard {
+	return {
+		id: t.id,
+		title: t.title,
+		summary: t.summary,
+		icon: t.icon,
+		href: toolHref(t),
+		ai: t.category === 'ai' || !!t.packs?.length,
+		...(t.offlineReady ? { offlineReady: true } : {})
+	};
+}
+
+/** A recipe step as a recipe card shows it. */
+export interface StepInfo {
+	title: string;
+	icon: string;
+}
+
+export function recipeSteps(recipe: Pick<Recipe, 'steps'>): StepInfo[] {
+	return recipe.steps
+		.map((s) => registry.get(s.tool))
+		.filter((t) => !!t)
+		.map((t) => ({ title: t.title, icon: t.icon }));
+}
+
+/** A starter recipe as its card shows it. */
+export interface RecipeCardInfo {
+	id: string;
+	name: string;
+	emoji?: string;
+	description?: string;
+	audience: string;
+	steps: StepInfo[];
+}
+
+export function recipeCard(r: (typeof starterRecipes)[number]): RecipeCardInfo {
+	return {
+		id: r.id,
+		name: r.name,
+		...(r.emoji ? { emoji: r.emoji } : {}),
+		...(r.description ? { description: r.description } : {}),
+		audience: r.audience,
+		steps: recipeSteps(r)
+	};
+}

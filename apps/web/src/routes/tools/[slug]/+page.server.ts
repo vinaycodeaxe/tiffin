@@ -1,0 +1,44 @@
+import { error } from '@sveltejs/kit';
+import packs from '@tiffin/tools/ai/packs.json';
+import {
+	CATEGORIES,
+	recipeCard,
+	registry,
+	starterRecipes,
+	toolBySlug,
+	toolCard,
+	toolPath,
+	toolSlug
+} from '#lib/registry.js';
+import type { EntryGenerator, PageServerLoad } from './$types';
+
+export const entries: EntryGenerator = () => registry.all().map((t) => ({ slug: toolSlug(t) }));
+
+/**
+ * Runs at build time: each tool page carries only its own tool's metadata and what it shows about others
+ * (related tiles, recipes), serialized into its HTML — not the whole catalogue in its JavaScript.
+ */
+export const load: PageServerLoad = ({ params }) => {
+	const tool = toolBySlug(params.slug);
+	if (!tool) error(404, 'Tool not found');
+	const next = registry.nextSteps(tool).filter((t) => t.id !== tool.id);
+	const same = registry
+		.byCategory(tool.category)
+		.filter((t) => t.id !== tool.id && !next.includes(t));
+	const category = CATEGORIES.find((c) => c.id === tool.category);
+	return {
+		tool,
+		path: toolPath(tool),
+		category: category ? { id: category.id, title: category.title } : null,
+		related: [...next, ...same].slice(0, 6).map(toolCard),
+		recipes: starterRecipes
+			.filter((r) => r.steps.some((s) => s.tool === tool.id))
+			.slice(0, 3)
+			.map(recipeCard),
+		packBytes: (tool.packs ?? []).reduce(
+			(n, id) =>
+				n + (packs.find((p) => p.id === id)?.files.reduce((m, f) => m + (f.bytes || 0), 0) ?? 0),
+			0
+		)
+	};
+};

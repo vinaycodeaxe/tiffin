@@ -6,12 +6,11 @@
 		encodeRecipe,
 		formatBytes,
 		resolveParams,
+		ToolRegistry,
 		type Params,
 		type TFile,
 		type ToolMeta
 	} from '@tiffin/core';
-	import packs from '@tiffin/tools/ai/packs.json';
-	import { registry } from '#lib/registry.js';
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
@@ -31,7 +30,10 @@
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
 
-	let { tool }: { tool: ToolMeta } = $props();
+	/** packBytes: size of the AI model packs the tool downloads on first use. */
+	let { tool, packBytes = 0 }: { tool: ToolMeta; packBytes?: number } = $props();
+	/** Running and saving a recipe need only this tool, not the whole catalogue. */
+	const registry = $derived(new ToolRegistry([tool]));
 
 	let files = $state<TFile[]>([]);
 	let params = $state<Params>({});
@@ -41,13 +43,7 @@
 	let Assist = $state<Component<AssistProps> | null>(null);
 
 	const reduce = $derived(tool.batch === 'reduce');
-	const packSize = $derived(
-		(tool.packs ?? []).reduce(
-			(n, id) =>
-				n + (packs.find((p) => p.id === id)?.files.reduce((m, f) => m + (f.bytes || 0), 0) ?? 0),
-			0
-		)
-	);
+	const packSize = $derived(packBytes);
 	/** Typed or pasted text is the input until files are added. */
 	const pastedFile = $derived.by((): TFile | null => {
 		if (!tool.textInput || files.length || !pasted.trim()) return null;
@@ -123,7 +119,7 @@
 	}
 
 	async function start() {
-		const ok = await run.start([{ tool: tool.id, params }], inputs);
+		const ok = await run.start([{ tool: tool.id, params }], inputs, { registry });
 		if (ok && run.results.length) shelf.add(run.results, tool.id);
 	}
 

@@ -1,10 +1,15 @@
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { defaultClientConditions } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { pageCsp, securityHeaders } from './security.config.js';
 import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from './site.config.js';
+import { placeholderTools } from './scripts/budget-placeholders.mjs';
+
+/** scripts/budget-growth.mjs only: build with this many placeholder tools added to the catalogue. */
+const extraTools = Number(process.env.BUDGET_EXTRA_TOOLS) || 0;
 
 /** The production headers (Azure Static Web Apps sends them from build/staticwebapp.config.json). */
 const productionHeaders = securityHeaders(connectOrigins);
@@ -79,13 +84,26 @@ export default defineConfig(({ command }) => ({
 		// Where optional model packs download from (#lib/paths.js packsUrl(); the service worker caches them).
 		__PACKS_URL__: JSON.stringify(packsUrl),
 		// For the service worker's fallback on hosts that send no headers.
-		__SECURITY_HEADERS__: JSON.stringify(productionHeaders)
+		__SECURITY_HEADERS__: JSON.stringify(productionHeaders),
+		...(extraTools ? { __BUDGET_EXTRA_TOOLS__: JSON.stringify(placeholderTools(extraTools)) } : {})
 	},
 	resolve: {
 		// ONNX Runtime loads its glue + WASM from /vendor/ort/ (one self-hosted copy) instead of Vite
 		// emitting duplicates, and transformers.js uses the plain WASM build — no 28 MB WebGPU binary.
 		conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
-		alias: [{ find: /^onnxruntime-web\/webgpu$/, replacement: 'onnxruntime-web/wasm' }]
+		alias: [
+			{ find: /^onnxruntime-web\/webgpu$/, replacement: 'onnxruntime-web/wasm' },
+			...(extraTools
+				? [
+						{
+							find: /^@tiffin\/tools$/,
+							replacement: fileURLToPath(
+								new URL('./scripts/budget-extra-tools.mjs', import.meta.url)
+							)
+						}
+					]
+				: [])
+		]
 	},
 	worker: { format: 'es' as const },
 	optimizeDeps: {

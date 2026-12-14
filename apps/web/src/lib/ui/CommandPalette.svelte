@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { link } from '#lib/paths.js';
-	import { registry, starterRecipes, toolHref } from '#lib/registry.js';
+	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Icon from './Icon.svelte';
@@ -55,17 +55,22 @@
 
 	let q = $state('');
 	let active = $state(0);
+	// Tool search needs the whole catalogue: loaded the first time the palette opens.
+	let cat = $state.raw<Catalogue | null>(null);
+	$effect(() => {
+		if (ui.paletteOpen && !cat) void catalogue().then((c) => (cat = c));
+	});
 	let input: HTMLInputElement | undefined = $state();
 	let dialog: HTMLDialogElement | undefined = $state();
 
 	const results = $derived.by((): Item[] => {
 		const query = q.trim().toLowerCase();
-		const tools = registry.search(query, query ? 12 : 8).map((t) => ({
+		const tools = (cat?.registry.search(query, query ? 12 : 8) ?? []).map((t) => ({
 			kind: 'tool' as const,
 			title: t.title,
 			sub: t.summary,
 			icon: t.icon,
-			href: toolHref(t)
+			href: cat!.toolHref(t)
 		}));
 		const all = [
 			...recipes.items.map((r) => ({
@@ -75,7 +80,7 @@
 				icon: 'layers',
 				href: link(`/recipes/run?id=${r.id}`)
 			})),
-			...starterRecipes.map((r) => ({
+			...(cat?.starterRecipes ?? []).map((r) => ({
 				kind: 'recipe' as const,
 				title: `${r.emoji} ${r.name}`,
 				sub: r.description ?? '',

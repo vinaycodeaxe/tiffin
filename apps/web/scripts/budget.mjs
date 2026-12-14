@@ -1,15 +1,20 @@
 #!/usr/bin/env node
 // Performance + hosting budget for the static build (run after `pnpm build`).
-// - First-load JS+CSS (gzipped) for key pages stays small.
+// - First-load JS+CSS (gzipped) for key pages stays small, and the home and tool pages carry no tool
+//   metadata in their JavaScript, so their first load doesn't grow with the number of tools (pages get
+//   what they show from build-time data; the catalogue loads on demand). budget-growth.mjs measures it.
 // - The site fits Azure Static Web Apps (Free plan: 250 MB and 15,000 files per environment), with a
 //   margin, and no file except the models exceeds Cloudflare's 25 MiB static-asset limit.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { firstLoad, leakedTools, toolFingerprints } from './first-load.mjs';
 
 const build = join(dirname(fileURLToPath(import.meta.url)), '../build');
 const FIRST_LOAD_KB = 160;
+/** The pages everyone lands on: the home page, the catalogue and every tool page. */
+const LANDING_KB = 130;
+const isLanding = (page) => /^(index|tools|tools\/[^/]+)\.html$/.test(page);
 const MiB = 1024 * 1024;
 const MAX_SITE = 230 * MiB;
 const MAX_FILES = 14_000;
@@ -25,33 +30,39 @@ const PAGES = [
 	'privacy.html'
 ];
 
-function deps(file, seen) {
-	if (seen.has(file)) return;
-	seen.add(file);
-	const code = readFileSync(file, 'utf8');
-	for (const m of code.matchAll(/(?:import|from)\s*["'](\.{1,2}\/[^"']+\.js)["']/g))
-		deps(resolve(dirname(file), m[1]), seen);
-}
-
 let failed = false;
+let leaks = 0;
+const fingerprints = toolFingerprints(build);
 console.log('First load (JS + CSS, gzip):');
 for (const page of PAGES) {
-	const html = readFileSync(join(build, page), 'utf8');
-	const seen = new Set();
-	// Asset URLs can be relative or absolute and carry the base path: map them back into build/.
-	for (const m of html.matchAll(/["'][^"']*?_app\/immutable\/([^"']+\.(?:js|css))["']/g)) {
-		const p = join(build, '_app/immutable', m[1]);
-		if (p.endsWith('.js')) deps(p, seen);
-		else seen.add(p);
-	}
-	const kb =
-		[...seen].reduce((n, f) => n + gzipSync(readFileSync(f), { level: 9 }).length, 0) / 1024;
-	const ok = kb <= FIRST_LOAD_KB;
+	const { files, bytes } = firstLoad(build, page);
+	const kb = bytes / 1024;
+	const budget = isLanding(page) ? LANDING_KB : FIRST_LOAD_KB;
+	const ok = kb <= budget;
 	failed ||= !ok;
 	console.log(
-		`  ${ok ? '✓' : '✗'} ${page.padEnd(30)} ${kb.toFixed(0).padStart(4)} KB${ok ? '' : `  (budget ${FIRST_LOAD_KB} KB)`}`
+		`  ${ok ? '✓' : '✗'} ${page.padEnd(30)} ${kb.toFixed(0).padStart(4)} KB${ok ? '' : `  (budget ${budget} KB)`}`
 	);
+	if (!isLanding(page)) continue;
+	const leaked = leakedTools(files, fingerprints);
+	if (leaked.length) {
+		failed = true;
+		leaks++;
+		console.log(
+			`    ✗ ships the metadata of ${leaked.length} tool(s) (${leaked.slice(0, 3).join(', ')}…) in its JavaScript: ` +
+				'use build-time page data, or load the catalogue with catalogue() from #lib/catalogue.js'
+		);
+	}
 }
+if (fingerprints.length < 10) {
+	failed = true;
+	console.log(
+		`  ✗ found only ${fingerprints.length} tool descriptions to check for metadata in first loads`
+	);
+} else if (!leaks)
+	console.log(
+		`  ✓ no tool metadata in the home, catalogue and tool pages' first loads (${fingerprints.length} tools checked)`
+	);
 
 function* walk(dir) {
 	for (const e of readdirSync(dir, { withFileTypes: true })) {

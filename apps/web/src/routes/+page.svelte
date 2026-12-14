@@ -1,14 +1,7 @@
 <script lang="ts">
 	import { formatBytes } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
-	import {
-		CATEGORIES,
-		FEATURED,
-		registry,
-		starterRecipes,
-		TOOL_COUNT,
-		toolHref
-	} from '#lib/registry.js';
+	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -18,25 +11,39 @@
 	import RecipeCard from '#lib/ui/RecipeCard.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import type { PageProps } from './$types';
 
-	const featured = FEATURED.map((id) => registry.get(id)).filter((t) => !!t);
-	const total = TOOL_COUNT;
-	const recent = $derived(
-		stats.data.recentTools
+	let { data }: PageProps = $props();
+
+	const featured = $derived(data.featured);
+	const total = $derived(data.total);
+	// Recent tools and the visitor's own recipes live only in this browser; showing them needs the whole
+	// catalogue, loaded after the page when there are any.
+	let cat = $state.raw<Catalogue | null>(null);
+	$effect(() => {
+		if (!cat && (stats.data.recentTools.length || recipes.items.length))
+			void catalogue().then((c) => (cat = c));
+	});
+	const recent = $derived.by(() => {
+		if (!cat) return [];
+		const { registry, toolCard } = cat;
+		return stats.data.recentTools
 			.map((id) => registry.get(id))
 			.filter((t) => !!t)
 			.slice(0, 6)
-	);
+			.map(toolCard);
+	});
 	const mine = $derived(
-		[...recipes.items]
-			.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated)
-			.slice(0, 2)
+		cat
+			? [...recipes.items]
+					.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updated - a.updated)
+					.slice(0, 2)
+			: []
 	);
 	const showImpact = $derived(prefs.stats && !prefs.calm && stats.data.runs > 0);
-	const counts = Object.fromEntries(
-		CATEGORIES.map((c) => [c.id, registry.byCategory(c.id).filter((t) => !t.alias).length])
+	const description = $derived(
+		`${total} free tools and one-click Recipes for PDFs, images, audio and data. Everything runs on your device — no uploads, works offline.`
 	);
-	const description = `${total} free tools and one-click Recipes for PDFs, images, audio and data. Everything runs on your device — no uploads, works offline.`;
 </script>
 
 <svelte:head>
@@ -77,7 +84,7 @@
 		</div>
 		<div class="chips">
 			{#each recent as t (t.id)}
-				<a class="recent" href={toolHref(t)}><Icon name={t.icon} size={16} /> {t.title}</a>
+				<a class="recent" href={t.href}><Icon name={t.icon} size={16} /> {t.title}</a>
 			{/each}
 		</div>
 	</section>
@@ -99,13 +106,14 @@
 		{#each mine as r (r.id)}
 			<RecipeCard
 				recipe={r}
+				steps={cat?.recipeSteps(r) ?? []}
 				href={link(`/recipes/run?id=${r.id}`)}
 				badge="Yours"
 				meta="{r.runs} run{r.runs === 1 ? '' : 's'}"
 			/>
 		{/each}
-		{#each starterRecipes.slice(0, 6 - mine.length) as r (r.id)}
-			<RecipeCard recipe={r} href={link(`/recipes/${r.id}`)} meta={r.audience} />
+		{#each data.starters.slice(0, 6 - mine.length) as r (r.id)}
+			<RecipeCard recipe={r} steps={r.steps} href={link(`/recipes/${r.id}`)} meta={r.audience} />
 		{/each}
 	</div>
 	<p class="more">
@@ -128,11 +136,11 @@
 <section class="container block" aria-labelledby="cats-h">
 	<h2 id="cats-h" class="head">Browse by kind</h2>
 	<div class="cats">
-		{#each CATEGORIES.filter((c) => counts[c.id]) as c (c.id)}
+		{#each data.categories as c (c.id)}
 			<a class="cat card" href={link(`/tools#${c.id}`)}>
 				<strong>{c.title}</strong>
 				<span class="muted">{c.blurb}</span>
-				<span class="mono count">{counts[c.id]} tools</span>
+				<span class="mono count">{c.count} tools</span>
 			</a>
 		{/each}
 	</div>
