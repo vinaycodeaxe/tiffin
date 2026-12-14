@@ -144,13 +144,56 @@ A test that fails gets one retry in CI: if it then passes, it's listed as flaky 
 
 | Limit | Free plan | Guard |
 | --- | --- | --- |
-| Size of one environment | 250 MB | `budget` fails above 230 MiB (the build is ≈ 116 MiB) |
-| Files | 15,000 | `budget` fails above 14,000 (the build has ≈ 600) |
+| Size of one environment | 250 MB | `budget` fails above 230 MiB (the build is ≈ 146 MiB) |
+| Files | 15,000 | `budget` fails above 14,000 (the build has ≈ 1,050) |
 | Custom domains | 2 | `filekit.page` and `www.filekit.page` |
-| Bandwidth | 100 GB a month, no overage on Free | — |
+| Bandwidth | 100 GB a month per subscription, no overage on Free | `alert-filekit-swa-data-out` (see below) |
 | `staticwebapp.config.json` | 20 KB | `write-swa-config.mjs` |
 
 Large AI models count against the 250 MB, which is why big packs can live elsewhere (`PACKS_URL`).
+
+#### Hosting limits & scaling
+
+**Bandwidth is the limit that matters.** The Free plan includes 100 GB a month for the whole subscription and has no overage: once it's used up, Azure stops serving the site until the next month. (Standard includes the same 100 GB and then bills $0.20 per GB.) The pack host is billed separately, as Blob Storage egress: Azure's first 100 GB a month of internet egress, across all services, is free, then about $0.12 per GB from Central India.
+
+What a visitor downloads, once per browser, after which it's served from the device (measured on filekit.page in December 2026):
+
+| What | From | Download |
+| --- | --- | --- |
+| A first visit (the page, then everything to browse offline) | Static Web App | 1.45 MiB |
+| A tool's own code, on first use | Static Web App | a few KB to about 1 MB; ≈ 28 MiB for every tool |
+| OCR | Static Web App | ≈ 7 MB (the engine and English model) |
+| Any on-device AI tool: ONNX Runtime | Static Web App | ≈ 15 MB, once for all of them |
+| Background removal (fast), image upscaler, face blur | Static Web App | 4.6 MB, 4.9 MB, 0.2 MB, plus the runtime |
+| Speech to text (Whisper tiny) | Static Web App | 43.6 MB, plus the runtime |
+| Text to speech (Kokoro, English voices) | pack host | 97.6 MB, plus 1.7 MB of speech engine and the runtime from the Static Web App |
+| Office engine (LibreOffice) | pack host | 50.3 MB, plus 0.9 MB of glue and fonts as needed |
+| Background removal (best quality, optional) | pack host | 224 MB |
+| Settings → _Make all tools work offline_ | Static Web App | ≈ 130 MB |
+
+So 100 GB is about 65,000 first visits, or 1,700 people transcribing for the first time: the AI models are what use it up. Testing counts too: on 14 December, while hotfixes were verified live, the site sent 9.6 GB and the pack host 7.1 GB in one day. Test against [`serve.mjs`](apps/web/scripts/serve.mjs), which answers like Azure, and keep live checks to what only the live site can show.
+
+**Alerts**, in the resource group `rg-filekit`, all emailed to the subscription's Owner role (no addresses are stored):
+
+| Name | What | Fires |
+| --- | --- | --- |
+| `budget-filekit-monthly` | Cost budget for the resource group: ₹850 (about $10) a month | at 50 %, 80 % and 100 % of the actual cost |
+| `alert-filekit-swa-data-out` | Metric alert on the Static Web App's `BytesSent` | above 3 GB in 24 hours (a pace of 90 GB a month), checked hourly |
+| `alert-filekitpacks-egress` | Metric alert on the storage account's `Egress` | above 5 GB in 24 hours, checked hourly |
+
+The metric alerts notify through the action group `ag-filekit-owner` (an Azure role receiver: Owner).
+
+**Seeing usage:** in the portal, the Static Web App `filekit` → _Monitoring → Metrics_ → **BytesSent**, aggregation _Sum_, the last 30 days at one day per point (the 100 GB covers every Static Web App in the subscription); the storage account `filekitpacks` → _Monitoring → Metrics_ → **Egress**; _Cost Management → Budgets_ and _Cost analysis_ for spending; _Monitor → Alerts_ for alerts that fired. From the command line:
+
+```sh
+az monitor metrics list --interval P1D --aggregation Total --start-time 2026-12-01T00:00:00Z \
+  --resource $(az staticwebapp show -n filekit -g rg-filekit --query id -o tsv) --metric BytesSent
+```
+
+**Scaling up**, either or both:
+
+1. **The Standard plan** (about $9 a month for the app): the same 100 GB, then $0.20 per GB instead of the site going offline. `az staticwebapp update -n filekit -g rg-filekit --sku Standard`; nothing to redeploy. Raise the budget and the 3 GB alert to match.
+2. **Serve the big models from the pack host.** `/models/` (Whisper tiny, U²-Net, Real-ESRGAN, YuNet) and the runtime in `/vendor/ort-…/` are most of what heavy users download from the Static Web App. From `filekitpacks`, they'd cost Blob Storage egress instead (free up to 100 GB a month across Azure, then about $0.12 per GB). Today only packs marked `optional` in `packs.json` go there (`packFileUrl()` and `prune-packs.mjs`), so this needs a flag of its own for the host, kept apart from `optional` (which also means "not part of _Make all tools work offline_"), and the files uploaded as described under _Model packs host_.
 
 #### Model packs host
 
