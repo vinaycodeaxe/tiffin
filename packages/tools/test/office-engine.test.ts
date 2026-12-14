@@ -1,7 +1,7 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { Lok, OfficeError, reserveThreads, SPARE_THREADS, type ConvertJob, type Soffice } from '../src/office/lok';
+import { Lok, OfficeError, reserveThreads, SPARE_THREADS, watchThreads, type ConvertJob, type Soffice } from '../src/office/lok';
 import type { PageSetup } from '../src/lib/office-layout';
 import { loadSoffice } from './office-runtime';
 import { makeDocx, makePptx, makeXlsx } from './office-fixtures';
@@ -55,11 +55,14 @@ describe('LibreOffice engine', { timeout: 120_000 }, () => {
 			['c.pptx', await makePptx(['Slide'])],
 			['d.csv', new TextEncoder().encode('a,b\n1,2\n')]
 		];
+		let short = 0;
+		watchThreads(M, () => short++);
 		for (const [name, input] of inputs) {
 			await reserveThreads(M);
 			expect(pool.unusedWorkers.length, name).toBeGreaterThanOrEqual(SPARE_THREADS);
 			convert({ name, input, to: 'pdf', layout: auto });
 		}
+		expect(short, 'threads LibreOffice asked for beyond the reserve').toBe(0);
 	});
 
 	it('converts Word, Excel and PowerPoint files to PDF with their text', async () => {

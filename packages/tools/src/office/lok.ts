@@ -38,15 +38,39 @@ interface ThreadPool {
 	unusedWorkers: unknown[];
 	allocateUnusedWorker(): void;
 	loadWasmModuleToWorker(worker: unknown): Promise<void>;
+	/** Takes a started worker for a new thread, or makes one when none is left. */
+	getNewWorker(): unknown;
 }
 
 /**
  * Started threads kept waiting before every conversion. LibreOffice blocks the engine's worker while it works
  * and keeps threads around (one per kind of document it has opened, its import thread pool…), while a
  * browser only starts a new worker once its creator returns to its event loop: a thread needed beyond the
- * started ones would never start, and the conversion would wait for it forever.
+ * started ones would never start, and the conversion would wait for it forever. A new engine's first
+ * document has run five threads at once, more on a busy computer (its threads end later, so fewer are free
+ * again for the next).
  */
-export const SPARE_THREADS = 4;
+export const SPARE_THREADS = 8;
+
+/**
+ * LibreOffice's environment. Its thread pool sizes itself to the computer's cores, and every thread it adds
+ * counts against SPARE_THREADS: capped, a 16-core computer needs no more of them than a 4-core one.
+ */
+export const ENGINE_ENV: Record<string, string> = { MAX_CONCURRENCY: '2' };
+
+/**
+ * Calls `onShort` whenever LibreOffice asks for a thread while none is started in reserve: that thread can't
+ * start until the engine's worker is free again, and LibreOffice may be waiting for it.
+ */
+export function watchThreads(M: Soffice, onShort: () => void): void {
+	const pool = M.PThread;
+	if (!pool) return;
+	const take = pool.getNewWorker.bind(pool);
+	pool.getNewWorker = () => {
+		if (!pool.unusedWorkers.length) onShort();
+		return take();
+	};
+}
 
 /** Starts threads until `spare` wait unused (between LibreOffice calls, while the event loop runs). */
 export async function reserveThreads(M: Soffice, spare = SPARE_THREADS): Promise<void> {

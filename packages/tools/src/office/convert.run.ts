@@ -38,6 +38,18 @@ const IDLE_MS = 3 * 60_000;
 const START_STALL_MS = 4 * 60_000;
 /** How long one document may take once the engine is ready (plus a little per MB). */
 const convertTimeout = (bytes: number) => 120_000 + (bytes / 1_048_576) * 10_000;
+/**
+ * How long a document may go on converting after LibreOffice asked for a thread that couldn't start (see
+ * SPARE_THREADS): it may wait for that thread forever, so the engine is replaced and the document tried again.
+ */
+const SHORT_GRACE_MS = 10_000;
+
+interface Waiting {
+	resolve: (r: { bytes: ArrayBuffer; kind: string }) => void;
+	reject: (e: unknown) => void;
+	/** Running once the engine reported this document short of threads. */
+	short?: ReturnType<typeof setTimeout>;
+}
 
 const indicFonts = () => INDIC_SCRIPTS.flatMap((s) => [fontPath(s, 'regular'), fontPath(s, 'bold')]);
 
@@ -45,7 +57,7 @@ class Engine {
 	readonly worker: Worker;
 	readonly ready: Promise<void>;
 	private nextId = 1;
-	private waiting = new Map<number, { resolve: (r: { bytes: ArrayBuffer; kind: string }) => void; reject: (e: unknown) => void }>();
+	private waiting = new Map<number, Waiting>();
 	private onProgress: (message: string) => void = () => {};
 	dead = false;
 	private idle: ReturnType<typeof setTimeout> | null = null;
@@ -77,6 +89,9 @@ class Engine {
 				} else if (m.type === 'done') {
 					this.waiting.get(m.id)?.resolve({ bytes: m.bytes, kind: m.kind });
 					this.waiting.delete(m.id);
+				} else if (m.type === 'short') {
+					const w = this.waiting.get(m.id);
+					if (w && !w.short) w.short = setTimeout(() => this.fail(m.id, engineError('threads', '')), SHORT_GRACE_MS);
 				} else if (m.type === 'error') {
 					const err = engineError(m.code, m.message);
 					// The error first: stopping rejects whatever is still waiting as cancelled.
@@ -111,22 +126,35 @@ class Engine {
 				this.stop();
 				reject(Object.assign(new Error('Cancelled'), { name: 'AbortError' }));
 			};
-			const timer = setTimeout(() => {
-				this.stop();
-				reject(new ToolError('This document took too long to convert.', 'It may be very large or damaged — try it on its own, or split it.'));
-			}, convertTimeout(job.input.byteLength));
+			const timer = setTimeout(
+				() =>
+					this.fail(
+						id,
+						new ToolError('This document took too long to convert.', 'It may be very large or damaged — try it on its own, or split it.')
+					),
+				convertTimeout(job.input.byteLength)
+			);
+			const waiting: Waiting = {
+				resolve: (r) => (done(), resolve(r)),
+				reject: (e) => (done(), reject(e))
+			};
 			const done = () => {
 				clearTimeout(timer);
+				if (waiting.short) clearTimeout(waiting.short);
 				signal.removeEventListener('abort', abort);
 				this.scheduleIdle();
 			};
 			signal.addEventListener('abort', abort, { once: true });
-			this.waiting.set(id, {
-				resolve: (r) => (done(), resolve(r)),
-				reject: (e) => (done(), reject(e))
-			});
+			this.waiting.set(id, waiting);
 			this.worker.postMessage({ ...job, type: 'convert', id } satisfies EngineConvert, [job.input]);
 		});
+	}
+
+	/** Fails one document with its own error, then stops the engine (which cancels whatever else waits). */
+	private fail(id: number, err: Error) {
+		this.waiting.get(id)?.reject(err);
+		this.waiting.delete(id);
+		this.stop();
 	}
 
 	private scheduleIdle() {
@@ -159,6 +187,8 @@ function engineMessage(code: string, message: string): Error {
 			return new ToolError("There isn't enough memory to run the Office engine.", 'Close other tabs or apps and try again, or use a computer with more memory.');
 		case 'password':
 			return new ToolError('This document is protected with a password.', 'Remove the password in Word, Excel or PowerPoint (File → Info), then try again.');
+		case 'threads':
+			return new ToolError('The Office engine got stuck on this document.', 'Close other tabs and apps that keep the computer busy, then try again.');
 		case 'unreadable':
 		case 'wrong-kind':
 		case 'failed':
@@ -301,8 +331,16 @@ export async function convertWithEngine(file: TFile, opts: OfficeOptions, ctx: R
 	const e = await startEngine(ctx);
 	if (fresh) ctx.log('Office engine ready — LibreOffice is running on this device');
 	ctx.progress(0.85, `Converting ${file.name}…`);
-	const input = await file.blob.arrayBuffer();
-	const result = await e.convert({ name: file.name, input, to: opts.to, layout: opts.layout, pdf: opts.pdf }, ctx.signal);
+	const job = async () => ({ name: file.name, input: await file.blob.arrayBuffer(), to: opts.to, layout: opts.layout, pdf: opts.pdf });
+	let result: { bytes: ArrayBuffer; kind: string };
+	try {
+		result = await e.convert(await job(), ctx.signal);
+	} catch (err) {
+		if ((err as { code?: string }).code !== 'threads') throw err;
+		// A new engine has all its threads in reserve again.
+		ctx.log('The Office engine got stuck waiting for a thread; it starts again for this file.');
+		result = await (await startEngine(ctx)).convert(await job(), ctx.signal);
+	}
 	const name = renameFile(file.name, { ext: opts.to });
 	ctx.log(`${file.name} → ${name} (${formatBytes(result.bytes.byteLength)})`);
 	return makeFile(name, MIME[opts.to], new Uint8Array(result.bytes) as unknown as BlobPart);

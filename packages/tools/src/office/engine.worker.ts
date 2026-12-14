@@ -4,7 +4,7 @@
 // converts one document per message. Everything stays in this worker; it fetches nothing but its own glue
 // and fonts (same origin) — the page's content security policy forbids anything else, eval included.
 import { PACK_CACHE } from '../lib/packs';
-import { Lok, OfficeError, reserveThreads, type ConvertJob, type Soffice } from './lok';
+import { ENGINE_ENV, Lok, OfficeError, reserveThreads, watchThreads, type ConvertJob, type Soffice } from './lok';
 
 export interface EngineInit {
 	type: 'init';
@@ -30,6 +30,8 @@ export type EngineReply =
 	| { type: 'progress'; message: string }
 	| { type: 'ready'; ms: number }
 	| { type: 'done'; id: number; bytes: ArrayBuffer; kind: string }
+	/** LibreOffice asked for a thread with none started in reserve while converting this document. */
+	| { type: 'short'; id: number }
 	| { type: 'error'; id?: number; code: string; message: string };
 
 type Factory = (module: Record<string, unknown>) => Soffice;
@@ -40,6 +42,8 @@ const post = (m: EngineReply, transfer: Transferable[] = []) =>
 
 let lok: Lok | null = null;
 let soffice: Soffice | null = null;
+/** The document being converted, and whether it was already reported short of threads. */
+let converting: { id: number; short: boolean } | null = null;
 /** LibreOffice's own messages, kept for error reports (never logged to the console). */
 const stderr: string[] = [];
 
@@ -134,6 +138,7 @@ async function start(init: EngineInit) {
 			// LibreOfficeKit sets LibreOffice up by itself (below). soffice's own main() would start on a thread
 			// of its own at the same moment and race it: whichever is late can wait for the other forever.
 			noInitialRun: true,
+			preRun: [(m: { ENV: Record<string, string> }) => Object.assign(m.ENV, ENGINE_ENV)],
 			locateFile: (path: string) => new URL(path, init.threads).href,
 			print: () => {},
 			printErr: (line: string) => {
@@ -157,6 +162,11 @@ async function start(init: EngineInit) {
 		}
 	});
 	Lok.installFonts(M, fontFiles);
+	watchThreads(M, () => {
+		if (!converting || converting.short) return;
+		converting.short = true;
+		post({ type: 'short', id: converting.id });
+	});
 	lok = new Lok(M, { memory });
 	soffice = M;
 	post({ type: 'ready', ms: Math.round(performance.now() - t0) });
@@ -184,6 +194,7 @@ async function handle(msg: EngineInit | EngineConvert) {
 	if (!lok || !soffice) return post({ type: 'error', id: msg.id, code: 'start', message: 'The Office engine is not running.' });
 	try {
 		await reserveThreads(soffice);
+		converting = { id: msg.id, short: false };
 		const { bytes, kind } = lok.convert({ ...msg, input: new Uint8Array(msg.input) });
 		post({ type: 'done', id: msg.id, bytes: bytes.buffer as ArrayBuffer, kind }, [bytes.buffer as ArrayBuffer]);
 	} catch (err) {
@@ -196,5 +207,7 @@ async function handle(msg: EngineInit | EngineConvert) {
 				code: isMemoryError(err) ? 'memory' : 'crash',
 				message: `${err instanceof Error ? err.message : String(err)}${stderr.length ? ` — ${stderr.slice(-3).join(' | ')}` : ''}`
 			});
+	} finally {
+		converting = null;
 	}
 }

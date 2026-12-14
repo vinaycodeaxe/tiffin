@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { csvFilterOptions, sniffCsv } from '../src/lib/office-csv';
 import { changesLayout, paperForLocale, patchOdf, patchStylesXml, toMm, xlsxHasPaperSize, type PageSetup } from '../src/lib/office-layout';
 import {
@@ -20,6 +20,8 @@ import { allFontPaths, fontPath, latinFamilyFor, scriptsIn, splitByScript } from
 import { bulletText, dataUrlBlob, formatListNumber, pageStarts } from '../src/office/word-lite';
 import { sha256Hex } from '../src/lib/packs';
 import packs from '../src/ai/packs.json';
+import type { EngineReply } from '../src/office/engine.worker';
+import { bytes, ctx, file } from './helpers';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -259,6 +261,94 @@ describe('Office engine pack', () => {
 		expect((await store.keys()).sort()).toEqual(['https://site.example/models/kokoro/model.onnx', url(0)]);
 		await removeChunks(ctx, store, files);
 		expect(await store.keys()).toEqual(['https://site.example/models/kokoro/model.onnx']);
+	});
+});
+
+describe('Office engine runner', () => {
+	const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+	const pinned = packs.find((p) => p.id === 'office')!.files as PackChunk[];
+	const pdf = (text: string) => enc(text).buffer as ArrayBuffer;
+	/** Lets the runner's promises and the stand-in's replies settle (real setImmediate; only setTimeout is faked). */
+	const until = async (done: () => boolean) => {
+		for (let i = 0; i < 1000 && !done(); i++) await new Promise((r) => setImmediate(r));
+		expect(done()).toBe(true);
+	};
+
+	/**
+	 * Converts a Word file with convertWithEngine, the engine's chunks counting as stored, against stand-ins for
+	 * engine.worker.ts: each is ready at once, then answers documents with `reply(engine number, id, post)`.
+	 */
+	async function convert(reply: (engine: number, id: number, post: (m: EngineReply) => void) => void) {
+		vi.resetModules();
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		const engines: { terminated: boolean }[] = [];
+		const asked: number[] = [];
+		vi.stubGlobal(
+			'Worker',
+			class {
+				onmessage: ((e: { data: EngineReply }) => void) | null = null;
+				onerror = null;
+				terminated = false;
+				private readonly n = engines.push(this) - 1;
+				postMessage(m: { type: string; id?: number }) {
+					const post = (r: EngineReply) => void Promise.resolve().then(() => this.terminated || this.onmessage?.({ data: r }));
+					if (m.type === 'init') return post({ type: 'ready', ms: 1 });
+					asked.push(m.id!);
+					reply(this.n, m.id!, post);
+				}
+				terminate() {
+					this.terminated = true;
+				}
+			}
+		);
+		vi.stubGlobal('crossOriginIsolated', true);
+		const logs: string[] = [];
+		const context = ctx(logs);
+		const stored = new Map(pinned.map((f) => [chunkUrl(context, f), f.sha256]));
+		const cache = { match: async (url: string) => (stored.has(url) ? new Response('', { headers: { 'X-Tiffin-SHA256': stored.get(url)! } }) : undefined) };
+		vi.stubGlobal('caches', { open: async () => cache });
+		const { convertWithEngine } = await import('../src/office/convert.run');
+		const run = convertWithEngine(file('a.docx', DOCX, 'Word'), { to: 'pdf' }, context);
+		run.catch(() => {});
+		return { engines, asked, logs, run };
+	}
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it('replaces an engine that ran short of threads, and converts the document on the new one', async () => {
+		const { engines, asked, logs, run } = await convert((engine, id, post) => {
+			if (engine === 0) post({ type: 'short', id }); // and waits for that thread forever
+			else post({ type: 'done', id, bytes: pdf('%PDF from the new engine'), kind: 'text' });
+		});
+		await until(() => asked.length === 1);
+		await vi.advanceTimersByTimeAsync(10_000);
+		const out = await run;
+		expect(new TextDecoder().decode(await bytes(out))).toBe('%PDF from the new engine');
+		expect(engines.map((e) => e.terminated)).toEqual([true, false]);
+		expect(logs.join('\n')).toContain('it starts again for this file');
+	});
+
+	it('keeps an engine whose thread turned up after all', async () => {
+		const { engines, asked, run } = await convert((_, id, post) => {
+			post({ type: 'short', id });
+			setTimeout(() => post({ type: 'done', id, bytes: pdf('%PDF'), kind: 'text' }), 3_000);
+		});
+		await until(() => asked.length === 1);
+		await vi.advanceTimersByTimeAsync(3_000);
+		expect(new TextDecoder().decode(await bytes(await run))).toBe('%PDF');
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(engines.map((e) => e.terminated)).toEqual([false]);
+	});
+
+	it('says a document took too long, rather than that it was cancelled', async () => {
+		const { engines, asked, run } = await convert(() => {});
+		await until(() => asked.length === 1);
+		await vi.advanceTimersByTimeAsync(121_000);
+		await expect(run).rejects.toThrow('This document took too long to convert.');
+		expect(engines.map((e) => e.terminated)).toEqual([true]);
 	});
 });
 

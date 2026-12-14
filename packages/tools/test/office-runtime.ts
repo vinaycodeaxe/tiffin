@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { patchGlue } from '../../../apps/web/scripts/office-glue.mjs';
-import type { Soffice } from '../src/office/lok';
+import { ENGINE_ENV, type Soffice } from '../src/office/lok';
 
 /**
  * LibreOffice's WebAssembly build running in Node, for integration tests: the same runtime files the app
@@ -29,6 +29,7 @@ export function loadSoffice(): Promise<{ M: Soffice; memory: WebAssembly.Memory 
 		const module = {
 			// As in the browser worker: LibreOfficeKit sets LibreOffice up, without soffice's main().
 			noInitialRun: true,
+			preRun: [(m: { ENV: Record<string, string> }) => Object.assign(m.ENV, ENGINE_ENV)],
 			print() {},
 			printErr() {},
 			getPreloadedPackage: () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
