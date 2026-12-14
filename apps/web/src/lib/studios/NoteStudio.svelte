@@ -1,0 +1,402 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import {
+		isNoteFragment,
+		MAX_NOTE_CHARS,
+		needsPassphrase,
+		openNote,
+		sealNote
+	} from '@tiffin/tools/lib/note-crypto';
+	import Button from '#lib/ui/Button.svelte';
+	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+
+	const LONG_LINK = 2000;
+	const QR_LIMIT = 1800;
+
+	// Write
+	let text = $state('');
+	let usePass = $state(false);
+	let pass = $state('');
+	let showPass = $state(false);
+	let link = $state('');
+	let busy = $state(false);
+	let error = $state<string | null>(null);
+	let qr = $state(false);
+	let qrCanvas: HTMLCanvasElement | undefined = $state();
+
+	// Read
+	let incoming = $state('');
+	let needPass = $state(false);
+	let readPass = $state('');
+	let opened = $state<string | null>(null);
+	let readError = $state<string | null>(null);
+	let opening = $state(false);
+
+	function readHash() {
+		const frag = location.hash.slice(1);
+		if (!frag || !isNoteFragment(frag)) return;
+		incoming = frag;
+		needPass = needsPassphrase(frag);
+		opened = null;
+		readPass = '';
+		readError = null;
+	}
+
+	onMount(() => {
+		readHash();
+		addEventListener('hashchange', readHash);
+		return () => removeEventListener('hashchange', readHash);
+	});
+
+	const passOk = $derived(!usePass || pass.length >= 8);
+
+	async function create() {
+		error = null;
+		busy = true;
+		try {
+			const frag = await sealNote(text, usePass ? { passphrase: pass } : {});
+			link = `${location.origin}${location.pathname}#${frag}`;
+			qr = false;
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function reveal() {
+		readError = null;
+		opening = true;
+		try {
+			opened = await openNote(incoming, needPass ? readPass : undefined);
+		} catch (e) {
+			readError = (e as Error).message;
+		} finally {
+			opening = false;
+		}
+	}
+
+	/** Drop the note and its key from the address bar and this page. */
+	function forget() {
+		opened = null;
+		incoming = '';
+		readPass = '';
+		const withoutHash = location.href.split('#')[0]!;
+		void goto(withoutHash, { shallow: true, replace: true, reset: false }).catch(() => {});
+	}
+
+	$effect(() => {
+		const canvas = qrCanvas;
+		const value = link;
+		if (!qr || !canvas || !value) return;
+		void import('@tiffin/tools/lib/qr').then(({ qrToCanvas }) =>
+			qrToCanvas(canvas, value, {
+				ecc: 'L',
+				margin: 2,
+				dark: '#0e0f12',
+				light: '#ffffff',
+				width: 320
+			}).catch(() => (qr = false))
+		);
+	});
+</script>
+
+{#if incoming}
+	<section class="card pane read" aria-labelledby="note-read-h">
+		<h2 id="note-read-h" class="h">
+			<Icon name="lock" size={18} /> Someone sent you an encrypted note
+		</h2>
+		<p class="muted">
+			It's decrypted here, on your device. The note and its key are in the link itself — nothing is
+			fetched from or sent to a server.
+		</p>
+		{#if opened === null}
+			<form
+				class="open"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void reveal();
+				}}
+			>
+				{#if needPass}
+					<label class="field">
+						<span class="label">Passphrase</span>
+						<input
+							class="input"
+							type="password"
+							bind:value={readPass}
+							autocomplete="off"
+							spellcheck="false"
+						/>
+					</label>
+				{/if}
+				<div class="actions">
+					<Button
+						type="submit"
+						variant="primary"
+						icon="eye"
+						busy={opening}
+						disabled={needPass && !readPass}
+					>
+						Show the note
+					</Button>
+				</div>
+			</form>
+			{#if readError}<p class="err" role="alert">
+					<Icon name="triangle-exclamation-point" size={16} />
+					{readError}
+				</p>{/if}
+		{:else}
+			<pre class="note" data-testid="note-text">{opened}</pre>
+			<div class="actions">
+				<CopyButton text={opened} label="Copy note" size="md" />
+				<Button variant="ghost" icon="eye-off" onclick={forget}>Hide and forget the link</Button>
+			</div>
+			<p class="muted small">
+				Tip: “Hide and forget” removes the note and key from this tab's address bar. The link may
+				still be in your chat app and browser history.
+			</p>
+		{/if}
+		<div class="actions">
+			<Button variant="ghost" size="sm" icon="pen-line" onclick={forget}>
+				Write your own note
+			</Button>
+		</div>
+	</section>
+{:else}
+	<div class="studio">
+		<section class="card pane" aria-labelledby="note-write-h">
+			<h2 id="note-write-h" class="h">Your note</h2>
+			<label class="field">
+				<span class="visually-hidden">Note</span>
+				<textarea
+					class="input"
+					rows="8"
+					bind:value={text}
+					maxlength={MAX_NOTE_CHARS}
+					placeholder="A password, an address, a private message…"
+					spellcheck="false"></textarea>
+			</label>
+			<label class="check">
+				<input type="checkbox" bind:checked={usePass} /> Also require a passphrase
+			</label>
+			{#if usePass}
+				<div class="field">
+					<label class="label" for="note-pass">Passphrase</label>
+					<div class="row">
+						<input
+							id="note-pass"
+							class="input"
+							type={showPass ? 'text' : 'password'}
+							bind:value={pass}
+							autocomplete="new-password"
+							spellcheck="false"
+							aria-describedby="note-pass-help"
+						/>
+						<Button
+							variant="ghost"
+							icon={showPass ? 'eye-off' : 'eye'}
+							aria-label={showPass ? 'Hide passphrase' : 'Show passphrase'}
+							onclick={() => (showPass = !showPass)}
+						></Button>
+					</div>
+					<p id="note-pass-help" class="muted small" class:err={pass.length > 0 && !passOk}>
+						At least 8 characters — 4 random words is best. Share it another way (say, a phone
+						call).
+					</p>
+				</div>
+			{/if}
+			<div class="actions">
+				<Button
+					variant="primary"
+					icon="lock"
+					onclick={create}
+					{busy}
+					disabled={!text.trim() || !passOk}
+				>
+					Create encrypted link
+				</Button>
+			</div>
+			{#if error}<p class="err" role="alert">
+					<Icon name="triangle-exclamation-point" size={16} />
+					{error}
+				</p>{/if}
+		</section>
+
+		<section class="card pane" aria-labelledby="note-link-h">
+			<h2 id="note-link-h" class="h">Link to share</h2>
+			{#if link}
+				<label class="field">
+					<span class="visually-hidden">Encrypted link</span>
+					<textarea
+						class="input mono linkbox"
+						rows="4"
+						readonly
+						value={link}
+						data-testid="note-link"></textarea>
+				</label>
+				<div class="actions">
+					<CopyButton text={link} label="Copy link" size="md" variant="primary" />
+					{#if link.length <= QR_LIMIT}
+						<Button icon="qr-code" onclick={() => (qr = !qr)} aria-expanded={qr}>
+							{qr ? 'Hide QR' : 'QR code'}
+						</Button>
+					{/if}
+				</div>
+				{#if qr}
+					<figure class="qrbox">
+						<canvas class="qr" bind:this={qrCanvas} aria-hidden="true"></canvas>
+						<figcaption class="muted small">Scan to open the note on a phone.</figcaption>
+					</figure>
+				{/if}
+				<ul class="facts">
+					<li>
+						<Icon name="shield-check" size={16} />
+						{usePass
+							? 'Anyone with the full link and the passphrase can read the note.'
+							: 'Anyone with the full link can read the note — treat it like the secret itself.'}
+					</li>
+					<li>
+						<Icon name="wifi-off" size={16} /> Encrypted with AES-256 on this device. The part after “#”
+						is never sent to any server, including Tiffin's.
+					</li>
+					{#if link.length > LONG_LINK}
+						<li class="warn">
+							<Icon name="triangle-exclamation-point" size={16} />
+							{link.length.toLocaleString('en-IN')} characters — some apps cut long links. For long text,
+							encrypt a file instead.
+						</li>
+					{/if}
+				</ul>
+			{:else}
+				<p class="muted">
+					Write a note and press <strong>Create encrypted link</strong>. The note travels inside the
+					link, locked with a key that's also in the link (or derived from your passphrase).
+				</p>
+			{/if}
+		</section>
+	</div>
+{/if}
+
+<style>
+	.studio {
+		display: grid;
+		gap: var(--s-4);
+		grid-template-columns: minmax(0, 1fr);
+	}
+	@media (min-width: 900px) {
+		.studio {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			align-items: start;
+		}
+	}
+	.pane {
+		padding: var(--s-5);
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-4);
+		min-width: 0;
+	}
+	.read {
+		max-width: 760px;
+	}
+	.h {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--fs-16);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-width: 0;
+	}
+	.label {
+		font-size: var(--fs-14);
+		font-weight: 600;
+	}
+	.row {
+		display: flex;
+		gap: var(--s-2);
+	}
+	.open {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-3);
+	}
+	.actions {
+		display: flex;
+		gap: var(--s-2);
+		flex-wrap: wrap;
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		font-size: var(--fs-14);
+	}
+	.check input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--primary);
+	}
+	.note {
+		margin: 0;
+		padding: var(--s-4);
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: var(--r-input);
+		font-family: var(--font-mono);
+		font-size: var(--fs-14);
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		max-height: 60vh;
+		overflow: auto;
+	}
+	.linkbox {
+		word-break: break-all;
+		font-size: var(--fs-12);
+	}
+	.qrbox {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+	}
+	.qr {
+		width: 220px;
+		height: 220px;
+		border-radius: var(--r-input);
+	}
+	.facts {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+		color: var(--muted);
+		font-size: var(--fs-14);
+	}
+	.facts li {
+		display: flex;
+		gap: 8px;
+		align-items: flex-start;
+	}
+	.facts .warn {
+		color: var(--warning);
+	}
+	.err {
+		display: flex;
+		gap: 8px;
+		color: var(--danger);
+		font-size: var(--fs-14);
+	}
+	.small {
+		font-size: var(--fs-12);
+	}
+</style>

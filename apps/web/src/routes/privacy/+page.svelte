@@ -16,6 +16,8 @@
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
 	let packsBytes = $state(0);
+	/** 2FA accounts the user chose to remember (see the 2FA code generator). */
+	let otpAccounts = $state(0);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
 	const clean = $derived(crossRequests === 0 && ledger.uploads === 0);
@@ -28,6 +30,12 @@
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
 		persisted = (await navigator.storage?.persisted?.()) ?? null;
+		try {
+			const saved: unknown = JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]');
+			otpAccounts = Array.isArray(saved) ? saved.length : 0;
+		} catch {
+			otpAccounts = 0;
+		}
 		if ('caches' in globalThis) {
 			const c = await caches.open(PACK_CACHE);
 			let n = 0;
@@ -37,11 +45,12 @@
 		}
 	}
 
-	async function clear(what: 'shelf' | 'recipes' | 'stats' | 'packs' | 'all') {
+	async function clear(what: 'shelf' | 'recipes' | 'stats' | 'packs' | 'otp' | 'all') {
 		if (what === 'shelf' || what === 'all') await shelf.clear();
 		if (what === 'recipes' || what === 'all') recipes.clear();
 		if (what === 'stats' || what === 'all') stats.reset();
 		if (what === 'packs' || what === 'all') await caches.delete(PACK_CACHE);
+		if (what === 'otp') localStorage.removeItem('tiffin:totp');
 		if (what === 'all') {
 			for (const k of Object.keys(localStorage))
 				if (k.startsWith('tiffin:')) localStorage.removeItem(k);
@@ -227,6 +236,19 @@
 					<span class="muted">— {formatBytes(packsBytes)} downloaded for offline use.</span>
 				</span>
 				<Button size="sm" variant="ghost" onclick={() => clear('packs')} disabled={!packsBytes}>
+					Remove
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>2FA accounts</strong>
+					<span class="muted">
+						— {otpAccounts} remembered{otpAccounts
+							? ' (secret keys, unencrypted, because you turned on “Remember”)'
+							: '. Keys are only saved if you choose to.'}
+					</span>
+				</span>
+				<Button size="sm" variant="ghost" onclick={() => clear('otp')} disabled={!otpAccounts}>
 					Remove
 				</Button>
 			</li>

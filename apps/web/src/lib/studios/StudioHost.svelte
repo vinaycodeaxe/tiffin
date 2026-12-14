@@ -25,7 +25,9 @@
 		'calc-gst': () => import('./GstStudio.svelte'),
 		'calc-percentage': () => import('./PercentStudio.svelte'),
 		'calc-sip': () => import('./SipStudio.svelte'),
-		'calc-units': () => import('./UnitStudio.svelte')
+		'calc-units': () => import('./UnitStudio.svelte'),
+		totp: () => import('./TotpStudio.svelte'),
+		note: () => import('./NoteStudio.svelte')
 	};
 
 	let Studio = $state<Studio | null>(null);

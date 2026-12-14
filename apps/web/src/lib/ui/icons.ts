@@ -119,6 +119,8 @@ import Percent from '@lucide/svelte/icons/percent';
 import TrendingUp from '@lucide/svelte/icons/trending-up';
 import Ruler from '@lucide/svelte/icons/ruler';
 import Printer from '@lucide/svelte/icons/printer';
+import Timer from '@lucide/svelte/icons/timer';
+import NotebookPen from '@lucide/svelte/icons/notebook-pen';
 
 type IconComponent = Component<{
 	size?: number | string;
@@ -246,5 +248,7 @@ export const icons: Record<string, IconComponent> = {
 	percent: Percent,
 	'trending-up': TrendingUp,
 	ruler: Ruler,
-	printer: Printer
+	printer: Printer,
+	timer: Timer,
+	'notebook-pen': NotebookPen
 };

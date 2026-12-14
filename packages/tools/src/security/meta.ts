@@ -144,3 +144,57 @@ export const checksum = defineTool({
 		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press Run.']
 	}
 });
+
+export const totp = defineTool({
+	id: 'security.totp',
+	version: 1,
+	title: '2FA code generator',
+	summary: 'Live TOTP codes from a secret key, otpauth:// link or QR — like an authenticator app.',
+	category: 'security',
+	keywords: ['2fa', 'totp', 'otp', 'authenticator', 'google authenticator', 'two factor', 'mfa', 'one-time password', 'hotp', 'otpauth'],
+	icon: 'timer',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'totp',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Generate the 6-digit two-factor codes for any account from its secret key, otpauth:// link or QR code (including Google Authenticator exports) — calculated on your device with nothing stored unless you choose to.',
+		steps: ['Paste the secret key or link, or scan the QR code.', 'Copy the live code before the countdown runs out.', 'Optionally remember the accounts on this device.'],
+		limits: ['Codes depend on this device’s clock being right.', 'Keep a dedicated authenticator app or password manager for important accounts.'],
+		faq: [
+			{ q: 'Are my secret keys uploaded?', a: 'No. Codes are computed with your browser’s built-in cryptography, and keys are kept only in this tab unless you turn on “Remember on this device”.' },
+			{ q: 'Can I move accounts out of Google Authenticator?', a: 'Yes — use its “Transfer accounts” export, then scan that QR code here.' }
+		]
+	}
+});
+
+export const note = defineTool({
+	id: 'security.note',
+	version: 1,
+	title: 'Encrypted note',
+	summary: 'Share a secret as a self-contained encrypted link — optionally with a passphrase.',
+	category: 'security',
+	keywords: ['encrypted note', 'secret link', 'private message', 'password share', 'one time secret', 'privnote', 'self destruct', 'aes', 'end to end'],
+	icon: 'notebook-pen',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'note',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Turn a password, address or private message into an encrypted link. The note is locked with AES-256 inside the link itself — no server ever stores it — and can also require a passphrase.',
+		steps: ['Write the note.', 'Optionally add a passphrase to share separately.', 'Copy the link and send it; the recipient opens it here and it decrypts on their device.'],
+		limits: ['Anyone who has the full link (and the passphrase, if you set one) can read the note.', 'Links can’t expire or self-destruct, because nothing is stored on a server.'],
+		faq: [
+			{ q: 'Is the note sent to a server?', a: 'No. Everything is in the part of the link after “#”, which browsers never send to websites. The page decrypts it locally.' },
+			{ q: 'Why add a passphrase?', a: 'Chat apps, email and browser history keep links. With a passphrase shared another way (say, by phone), the link alone is useless.' }
+		]
+	}
+});
