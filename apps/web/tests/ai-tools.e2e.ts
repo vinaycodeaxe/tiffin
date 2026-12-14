@@ -16,7 +16,7 @@ const hasModel = (path: string) =>
 	!!external || existsSync(fileURLToPath(new URL(`../static${path}`, import.meta.url)));
 
 test.describe("Chrome's built-in AI", () => {
-	test('translate and summarize explain that they need Chrome where it has no AI', async ({
+	test('translate and summarize explain that they need Chrome where it has no AI @smoke', async ({
 		page
 	}) => {
 		await page.addInitScript(() => {

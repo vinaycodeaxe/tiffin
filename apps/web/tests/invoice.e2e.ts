@@ -3,7 +3,7 @@ import { downloaded, expect, test } from './fixtures';
 import { expectAccessible, pdfText } from './formats';
 
 test.describe('invoice generator', () => {
-	test('GST invoice: CGST + SGST in the same state, IGST across states, in the PDF', async ({
+	test('GST invoice: CGST + SGST in the same state, IGST across states, in the PDF @smoke', async ({
 		page
 	}) => {
 		await page.goto('tools/invoice-generator');

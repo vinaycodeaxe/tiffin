@@ -11,7 +11,7 @@ async function runAndSave(page: Page, button: string): Promise<Download> {
 }
 
 test.describe('PDF to documents', () => {
-	test('PDF to Word rebuilds headings, paragraphs and tables', async ({ page }) => {
+	test('PDF to Word rebuilds headings, paragraphs and tables @smoke', async ({ page }) => {
 		await page.goto('tools/pdf-to-word');
 		await page
 			.locator('input[type=file]')

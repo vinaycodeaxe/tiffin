@@ -4,7 +4,7 @@ import { downloaded, expect, test } from './fixtures';
 // WebKit's own phone-style video controls can't load their icons in Playwright's build and log it.
 test.beforeEach(({ guard }) => guard.allow(/Button failed to load, iconName = [\w-]+-placard/));
 
-test('records the camera and hands the recording to another tool', async ({ page }) => {
+test('records the camera and hands the recording to another tool @smoke', async ({ page }) => {
 	// A synthetic camera and microphone (an animated canvas and a tone), so the test needs no devices
 	// or OS permissions; everything after capture — MediaRecorder, repackaging, hand-off — is real.
 	await page.addInitScript(() => {

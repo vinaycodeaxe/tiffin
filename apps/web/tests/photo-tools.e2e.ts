@@ -62,7 +62,7 @@ test.describe('signature extractor', () => {
 });
 
 test.describe('watermark', () => {
-	test('tiles text across a photo, with a live preview', async ({ page }) => {
+	test('tiles text across a photo, with a live preview @smoke', async ({ page }) => {
 		await page.goto('tools/watermark-images');
 		const input = makePng(480, 360);
 		await page

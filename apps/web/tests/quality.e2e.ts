@@ -4,11 +4,12 @@ import { connectOrigins } from '../site.config.js';
 import { downloaded, expect, makePdf, pageCount, pdfFile, test } from './fixtures';
 import { hostHeaders } from './hosting';
 
-const BASE = { tag: '@base' };
+// Offline use and the service worker: also run under a base path, and part of the smoke set.
+const BASE_SMOKE = { tag: ['@base', '@smoke'] };
 
 test(
 	'keeps working offline after the first visit',
-	BASE,
+	BASE_SMOKE,
 	async ({ page, context, browserName }) => {
 		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
 		await page.goto('./');
@@ -40,7 +41,7 @@ test(
 
 test(
 	'pages served by the service worker carry the security policy',
-	BASE,
+	BASE_SMOKE,
 	async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
 		await page.goto('./');
@@ -64,7 +65,7 @@ test(
 
 test(
 	'an engine downloads for offline use and passes its integrity check',
-	BASE,
+	BASE_SMOKE,
 	async ({ page, browserName }) => {
 		test.skip(browserName !== 'chromium', 'exercised once, in Chromium');
 		test.setTimeout(180_000);

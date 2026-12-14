@@ -12,7 +12,7 @@ async function save(
 }
 
 test.describe('text tools', () => {
-	test('word counter counts as you type and saves a report', async ({ page }) => {
+	test('word counter counts as you type and saves a report @smoke', async ({ page }) => {
 		await page.goto('tools/word-counter');
 		await page
 			.getByLabel('Your text')
@@ -139,7 +139,7 @@ test.describe('hidden metadata', () => {
 	});
 });
 
-test('catalogue shortcuts open their studio on the right tab, working both ways', async ({
+test('catalogue shortcuts open their studio on the right tab, working both ways @smoke', async ({
 	page
 }) => {
 	await page.goto('tools/jwt-decoder');

@@ -137,7 +137,7 @@ test.describe('extract RAR, 7z & TAR', () => {
 		await tree.getByRole('button', { name: 'Collapse testdir' }).click();
 		await expect(tree.getByRole('checkbox', { name: 'test.txt' })).toHaveCount(1);
 	});
-	test('RAR 5: browse the contents and extract only the ticked files', async ({ page }) => {
+	test('RAR 5: browse the contents and extract only the ticked files @smoke', async ({ page }) => {
 		await page.goto('tools/extract-rar-7z-tar');
 		// The engine is a separate program: a worker of its own, started for each job and closed after.
 		const engine = { started: 0, closed: 0 };

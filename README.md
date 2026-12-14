@@ -72,7 +72,7 @@ E2E_SERVER=preview pnpm test:e2e
 E2E_BASE_URL=https://filekit.page/ pnpm test:e2e
 ```
 
-`E2E_PORT` picks the port (default 4173) so several runs can share a machine, `E2E_WORKERS` the number of parallel workers (default 2), `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs, and `E2E_CODECS=linux` makes the browsers report H.264 and AAC as unsupported, as on Linux without platform codecs (e.g. `E2E_CODECS=linux pnpm test:e2e media recorder`). Tests tagged `@base` guard what a base path can break (links, asset and worker URLs, the manifest, the service worker); CI runs them under `/tiffin` on every push: `BASE_PATH=/tiffin pnpm test:e2e --project=chromium --grep @base`.
+`E2E_PORT` picks the port (default 4173) so several runs can share a machine, `E2E_WORKERS` the number of parallel workers (default 2), `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs, and `E2E_CODECS=linux` makes the browsers report H.264 and AAC as unsupported, as on Linux without platform codecs (e.g. `E2E_CODECS=linux pnpm test:e2e media recorder`). `E2E_WEBKIT=smoke` limits desktop WebKit to the tests tagged `@smoke` (plus the files in `E2E_WEBKIT_FILES`), as CI does on every push. Tests tagged `@base` guard what a base path can break (links, asset and worker URLs, the manifest, the service worker); CI runs them under `/tiffin` on every push: `BASE_PATH=/tiffin pnpm test:e2e --project=chromium --grep @base`.
 
 ## Deploy
 
@@ -97,7 +97,9 @@ On every push to `main` that changes more than Markdown (files in `apps/web/stat
 4. **Deploy** — only if everything passed: uploads that exact build with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://filekit.page serves the new version with its security headers and that the other host names still redirect to it. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret it skips with a notice instead.
 5. **Report** — if a step failed, opens a _main is red: <sha>_ issue (or comments on the open one); the next run that passes closes it.
 
-What pushes skip runs weekly in [`.github/workflows/weekly.yml`](.github/workflows/weekly.yml) (Mondays, or *Actions → Weekly checks → Run workflow*): the whole suite under `/tiffin` without host headers, on desktop and phones, and the production build on phones (`E2E_MOBILE=1`). Failures open a _Weekly checks failed: <sha>_ issue, which the next passing run closes.
+On every push, desktop WebKit runs only the tests tagged `@smoke` (the shell and navigation, offline use, Magic Drop and a core tool or two per category) plus every end-to-end test file changed since the last commit on `main` whose CI passed ([`webkit-tests.mjs`](.github/scripts/webkit-tests.mjs); a change to shared test code or the Playwright config means all of WebKit). Chromium runs everything.
+
+What pushes skip runs weekly in [`.github/workflows/weekly.yml`](.github/workflows/weekly.yml) (Mondays, or *Actions → Weekly checks → Run workflow*): the whole suite under `/tiffin` without host headers (desktop Chromium + WebKit), and the production build in all of desktop WebKit and on phones (`E2E_MOBILE=1`). Failures open a _Weekly checks failed: <sha>_ issue, which the next passing run closes.
 
 A test that fails gets one retry in CI: if it then passes, it's listed as flaky in the job summary and doesn't block the deploy; if it fails again, the job fails.
 

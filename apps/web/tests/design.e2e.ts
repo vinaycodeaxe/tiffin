@@ -194,7 +194,7 @@ test.describe('colour palette', () => {
 });
 
 test.describe('favicon generator', () => {
-	test('a PNG logo becomes a complete favicon set in one ZIP', async ({ page }) => {
+	test('a PNG logo becomes a complete favicon set in one ZIP @smoke', async ({ page }) => {
 		await page.goto('tools/favicon-generator');
 		const logo = pixelPng(256, 256, (x, y) =>
 			(x - 128) ** 2 + (y - 128) ** 2 < 100 ** 2 ? [220, 60, 40, 255] : [0, 0, 0, 0]

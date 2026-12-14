@@ -103,7 +103,7 @@ test.describe('calculators', () => {
 		await expect(page).toHaveURL(/ro=1/);
 	});
 
-	test('percentages answer as you type', async ({ page }) => {
+	test('percentages answer as you type @smoke', async ({ page }) => {
 		await page.goto('tools/percentage-calculator');
 		await expect(page.getByTestId('pct-of')).toHaveText('30');
 		await page.getByRole('textbox', { name: 'Percentage' }).first().fill('12.5');

@@ -14,6 +14,13 @@ const command = {
 // minutes: they run in Chromium, and in WebKit on phone-sized screens (E2E_MOBILE, the weekly run).
 const A11Y = /has no detectable accessibility violations/;
 
+// E2E_WEBKIT=smoke (CI on push; the weekly run has all of WebKit): desktop WebKit runs the tests tagged @smoke,
+// plus every test in the files listed in E2E_WEBKIT_FILES (space-separated, those changed since the last
+// commit on main that passed CI), as the project webkit-changed. Chromium always runs everything.
+const webkitSmoke = process.env.E2E_WEBKIT === 'smoke';
+const webkitFiles = (process.env.E2E_WEBKIT_FILES ?? '').split(/\s+/).filter(Boolean);
+const desktopSafari = { ...devices['Desktop Safari'] };
+
 export default defineConfig({
 	testDir: 'tests',
 	testMatch: '**/*.e2e.ts',
@@ -50,7 +57,22 @@ export default defineConfig({
 			},
 	projects: [
 		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-		{ name: 'webkit', use: { ...devices['Desktop Safari'] }, grepInvert: A11Y },
+		{
+			name: 'webkit',
+			use: desktopSafari,
+			grepInvert: A11Y,
+			...(webkitSmoke ? { grep: /@smoke/ } : {})
+		},
+		...(webkitSmoke && webkitFiles.length
+			? [
+					{
+						name: 'webkit-changed',
+						use: desktopSafari,
+						testMatch: webkitFiles.map((file) => `**/${file.split('/').pop()}`),
+						grepInvert: [A11Y, /@smoke/]
+					}
+				]
+			: []),
 		...(process.env.E2E_MOBILE
 			? [
 					{ name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },

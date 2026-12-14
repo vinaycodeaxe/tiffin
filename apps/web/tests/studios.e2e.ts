@@ -16,7 +16,7 @@ test.describe('studios', () => {
 		await expect(page.getByText(/^42 matches/)).toBeVisible();
 	});
 
-	test('JSON: errors point at the line, valid input becomes a tree', async ({ page }) => {
+	test('JSON: errors point at the line, valid input becomes a tree @smoke', async ({ page }) => {
 		await page.goto('tools/json-studio');
 		const input = page.locator('#json-in');
 		await input.fill('{\n  "a": 1,\n  "b": [1, 2,]\n}');
@@ -29,7 +29,7 @@ test.describe('studios', () => {
 		await expect(tree).toContainText('lassi');
 	});
 
-	test('SQL: query sample data in a worker', async ({ page }) => {
+	test('SQL: query sample data in a worker @smoke', async ({ page }) => {
 		await page.goto('tools/sql-on-files');
 		await page.getByRole('button', { name: 'Try with sample orders' }).click();
 		const table = page.getByRole('region', { name: 'Query result' });
@@ -66,7 +66,7 @@ test.describe('studios', () => {
 });
 
 test.describe('recipes', () => {
-	test('a starter recipe runs every step on several files', async ({ page }) => {
+	test('a starter recipe runs every step on several files @smoke', async ({ page }) => {
 		test.setTimeout(180_000);
 		await page.goto('recipes/email-ready-pdf');
 		await page

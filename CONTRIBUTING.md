@@ -24,7 +24,7 @@ Before opening a pull request run `pnpm verify`, and for UI or engine changes al
 BASE_PATH=/tiffin pnpm build && BASE_PATH=/tiffin pnpm test:e2e
 ```
 
-CI runs only the tests tagged `@base` that way on every push (the whole suite weekly), so tag a test `{ tag: '@base' }` when it guards something a base path can break: a link, an asset or worker URL, the manifest, the service worker. Accessibility tests titled "… has no detectable accessibility violations" run in Chromium on desktop and in WebKit only on phones (weekly), as axe's results barely depend on the engine.
+CI runs only the tests tagged `@base` that way on every push (the whole suite weekly), so tag a test `{ tag: '@base' }` when it guards something a base path can break: a link, an asset or worker URL, the manifest, the service worker. On every push CI runs all of Chromium, but in WebKit only the tests tagged `@smoke` and the test files the push changed (all of WebKit runs weekly): end a test's title with ` @smoke` when it's a core path of its tool category, not a slow or edge case. Accessibility tests titled "… has no detectable accessibility violations" run in Chromium on desktop and in WebKit only on phones (weekly), as axe's results barely depend on the engine.
 
 Every push to `main` runs the whole end-to-end suite twice (Chromium and WebKit) on a two-core runner, and Actions minutes are limited while the repository is private: test logic that doesn't need a browser (calculations, parsers, formats) belongs in unit tests, with one end-to-end test per tool for the user's path through it.
 

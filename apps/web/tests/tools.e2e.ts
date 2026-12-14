@@ -16,7 +16,7 @@ import {
 const BASE = { tag: '@base' };
 
 test.describe('PDF tools', () => {
-	test('merge two PDFs in order', async ({ page }) => {
+	test('merge two PDFs in order @smoke', async ({ page }) => {
 		await page.goto('tools/merge-pdf');
 		await page
 			.locator('input[type=file]')
@@ -74,7 +74,7 @@ test.describe('PDF tools', () => {
 });
 
 test.describe('image tools', () => {
-	test('compress a PNG', async ({ page }) => {
+	test('compress a PNG @smoke', async ({ page }) => {
 		await page.goto('tools/compress-image');
 		const input = makePng(900, 600);
 		await page

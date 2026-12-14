@@ -2,7 +2,7 @@ import { downloaded, expect, test } from './fixtures';
 import { expectAccessible } from './formats';
 
 test.describe('timestamp & date converter', () => {
-	test('converts epochs and ISO dates across time zones', async ({ page }) => {
+	test('converts epochs and ISO dates across time zones @smoke', async ({ page }) => {
 		await page.goto('tools/timestamp-date-converter');
 		await page.getByLabel('Time zone for dates without an offset').fill('UTC');
 		await page.locator('#ts-input').fill('1700000000');

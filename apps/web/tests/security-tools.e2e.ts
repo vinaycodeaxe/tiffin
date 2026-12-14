@@ -47,7 +47,7 @@ test.describe('2FA code generator', () => {
 		await expect(codes).toHaveCount(0);
 	});
 
-	test('imports an account from a QR code image', async ({ page }) => {
+	test('imports an account from a QR code image @smoke', async ({ page }) => {
 		const link = `otpauth://totp/Tiffin:qr@example.com?secret=${RFC_SECRET}&issuer=Tiffin`;
 		await page.goto('tools/qr-codes');
 		await page.getByLabel('Link or text').fill(link);

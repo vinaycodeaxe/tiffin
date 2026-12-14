@@ -10,6 +10,9 @@ import { baseURL, hostHeaders, server } from './hosting';
 // what a base path can break (links, asset and worker URLs, the manifest, the service worker): CI runs
 // them under /tiffin on every push, and the whole suite there weekly.
 const BASE = { tag: '@base' };
+// Tagged @smoke: what WebKit runs on every push (the weekly run has all of it).
+const SMOKE = { tag: '@smoke' };
+const BASE_SMOKE = { tag: ['@base', '@smoke'] };
 const PAGES = [
 	'',
 	'tools',
@@ -29,7 +32,7 @@ const TOOL_GROUPS = 4;
 
 test.describe('pages', () => {
 	for (const path of PAGES) {
-		test(`/${path} renders`, BASE, async ({ page }) => {
+		test(`/${path} renders`, BASE_SMOKE, async ({ page }) => {
 			await page.goto(path || './');
 			await expect(page.locator('h1')).toBeVisible();
 			await expect(page).toHaveTitle(/Tiffin/);
@@ -54,7 +57,7 @@ test.describe('pages', () => {
 		});
 	}
 
-	test('unknown pages show a friendly 404', BASE, async ({ page, guard }) => {
+	test('unknown pages show a friendly 404', BASE_SMOKE, async ({ page, guard }) => {
 		guard.allow(/status of 404/);
 		const res = await page.goto('no-such-page');
 		expect(res?.status()).toBe(404);
@@ -62,7 +65,7 @@ test.describe('pages', () => {
 	});
 });
 
-test('pages carry the privacy-enforcing security policy', BASE, async ({ request }) => {
+test('pages carry the privacy-enforcing security policy', BASE_SMOKE, async ({ request }) => {
 	const res = await request.get('tools/merge-pdf');
 	const html = await res.text();
 	expect(html).toMatch(
@@ -82,14 +85,14 @@ test('pages carry the privacy-enforcing security policy', BASE, async ({ request
 	expect(h['permissions-policy']).toBe(expected['Permissions-Policy']);
 });
 
-test('is cross-origin isolated from the first visit', async ({ page }) => {
+test('is cross-origin isolated from the first visit', SMOKE, async ({ page }) => {
 	test.skip(!hostHeaders, 'this host sends no COOP/COEP headers');
 	await page.goto('./');
 	// SharedArrayBuffer for multi-threaded WebAssembly (AI, OCR, AVIF), before any service worker runs.
 	expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 
-test.describe('Azure Static Web Apps rules', () => {
+test.describe('Azure Static Web Apps rules', SMOKE, () => {
 	test.skip(server !== 'swa', 'only for the Static Web Apps configuration');
 
 	interface SwaConfig {
@@ -166,7 +169,7 @@ test.describe('Azure Static Web Apps rules', () => {
 	});
 });
 
-test('a page opened with a trailing slash still works', async ({ page }) => {
+test('a page opened with a trailing slash still works', SMOKE, async ({ page }) => {
 	test.skip(server !== 'swa', 'Azure serves pages at both URLs');
 	await page.goto('tools/merge-pdf/');
 	await expect(page.locator('h1')).toHaveText('Merge PDF');
@@ -174,7 +177,7 @@ test('a page opened with a trailing slash still works', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
 });
 
-test('the web app manifest stays inside the site', BASE, async ({ request }) => {
+test('the web app manifest stays inside the site', BASE_SMOKE, async ({ request }) => {
 	const res = await request.get('manifest.webmanifest');
 	expect(res.ok()).toBe(true);
 	const m = (await res.json()) as {
@@ -197,7 +200,7 @@ test('the web app manifest stays inside the site', BASE, async ({ request }) => 
 	}
 });
 
-test('command palette finds and opens a tool', BASE, async ({ page }) => {
+test('command palette finds and opens a tool', BASE_SMOKE, async ({ page }) => {
 	await page.goto('./');
 	await page.keyboard.press('ControlOrMeta+k');
 	const input = page.getByRole('combobox');
@@ -207,7 +210,7 @@ test('command palette finds and opens a tool', BASE, async ({ page }) => {
 	await expect(page).toHaveURL(/\/tools\/merge-pdf$/);
 });
 
-test('Magic Drop suggests tools and recipes for a dropped PDF', BASE, async ({ page }) => {
+test('Magic Drop suggests tools and recipes for a dropped PDF', BASE_SMOKE, async ({ page }) => {
 	await page.goto('./');
 	await page
 		.locator('input[type=file]')
@@ -225,7 +228,7 @@ test('Magic Drop suggests tools and recipes for a dropped PDF', BASE, async ({ p
 	expect(loads, 'the page reloaded and lost the hand-off').toBe(0);
 });
 
-test('calls itself open source only while the source is published', async ({ page }) => {
+test('calls itself open source only while the source is published', SMOKE, async ({ page }) => {
 	// SOURCE_URL is empty while the repository is private (README → Deploy).
 	const claims = sourceUrl ? 1 : 0;
 	await page.goto('./');
@@ -241,38 +244,39 @@ test('calls itself open source only while the source is published', async ({ pag
 	);
 });
 
-test('the About page links the pinned source of every copyleft component', async ({
-	page,
-	request
-}) => {
-	const declared = JSON.parse(readFileSync('src/lib/copyleft.json', 'utf8')) as {
-		source: string;
-		build?: string;
-		patches?: string[];
-	}[];
-	expect(declared.length).toBeGreaterThan(0);
-	await page.goto('about');
-	const sources = page.getByRole('region', { name: 'Source code of copyleft components' });
-	// The repository is private, so its files (our patches, build scripts) are published with the build.
-	const published = async (kind: string, file: string) => {
-		const link = sources.locator(`a[href$="/licenses/${kind}/${file.split('/').pop()}"]`);
-		const res = await request.get((await link.first().getAttribute('href'))!);
-		expect(await res.text(), file).toBe(readFileSync(`../../${file}`, 'utf8'));
-	};
-	for (const c of declared) {
-		for (const [kind, ref] of [
-			['source', c.source],
-			['build', c.build]
-		] as const) {
-			if (ref && /^https:/.test(ref))
-				await expect(sources.locator(`a[href="${ref}"]`).first()).toBeVisible();
-			else if (ref) await published(kind, ref);
+test(
+	'the About page links the pinned source of every copyleft component',
+	SMOKE,
+	async ({ page, request }) => {
+		const declared = JSON.parse(readFileSync('src/lib/copyleft.json', 'utf8')) as {
+			source: string;
+			build?: string;
+			patches?: string[];
+		}[];
+		expect(declared.length).toBeGreaterThan(0);
+		await page.goto('about');
+		const sources = page.getByRole('region', { name: 'Source code of copyleft components' });
+		// The repository is private, so its files (our patches, build scripts) are published with the build.
+		const published = async (kind: string, file: string) => {
+			const link = sources.locator(`a[href$="/licenses/${kind}/${file.split('/').pop()}"]`);
+			const res = await request.get((await link.first().getAttribute('href'))!);
+			expect(await res.text(), file).toBe(readFileSync(`../../${file}`, 'utf8'));
+		};
+		for (const c of declared) {
+			for (const [kind, ref] of [
+				['source', c.source],
+				['build', c.build]
+			] as const) {
+				if (ref && /^https:/.test(ref))
+					await expect(sources.locator(`a[href="${ref}"]`).first()).toBeVisible();
+				else if (ref) await published(kind, ref);
+			}
+			for (const patch of c.patches ?? []) await published('patches', patch);
 		}
-		for (const patch of c.patches ?? []) await published('patches', patch);
 	}
-});
+);
 
-test('privacy center shows nothing has been sent', async ({ page }) => {
+test('privacy center shows nothing has been sent', SMOKE, async ({ page }) => {
 	await page.goto('privacy');
 	await expect(page.getByRole('heading', { name: 'Nothing has left this device' })).toBeVisible();
 });

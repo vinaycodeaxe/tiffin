@@ -324,7 +324,7 @@ test.describe('video & audio', () => {
 		expect(p.duration).toBeLessThan(CLIP_SECONDS + 0.2);
 	});
 
-	test('repackages MP4 as MKV without re-encoding', async ({ page }) => {
+	test('repackages MP4 as MKV without re-encoding @smoke', async ({ page }) => {
 		await open(page, 'convert-video-audio', 'clip.mp4');
 		await page.getByLabel('Convert to').selectOption('mkv');
 		const out = await run(page, 'Convert video & audio');
@@ -338,7 +338,7 @@ test.describe('video & audio', () => {
 		expect(await copiedFrom(out.data, media('clip.mp4'))).toEqual({ video: true, audio: true });
 	});
 
-	test('turns a WAV recording into an MP3', async ({ page }) => {
+	test('turns a WAV recording into an MP3 @smoke', async ({ page }) => {
 		await open(page, 'convert-video-audio', 'tone.wav');
 		await page.getByLabel('Convert to').selectOption('mp3');
 		const out = await run(page, 'Convert video & audio');

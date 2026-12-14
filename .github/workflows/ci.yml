@@ -32,6 +32,8 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
     permissions:
+      # actions: read finds the last commit on main whose CI passed (webkit-tests.mjs).
+      actions: read
       contents: read
       issues: write
     env:
@@ -96,12 +98,23 @@ jobs:
         name: Size budget (Azure Static Web Apps Free)
         run: pnpm --filter web budget
 
+      # Chromium runs every test. WebKit runs the tests tagged @smoke and the test files changed since the last
+      # commit on main whose CI passed; the weekly run has all of it (README → Deploy).
+      - name: Pick the WebKit tests
+        id: webkit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: node .github/scripts/webkit-tests.mjs
+
       - id: e2e
-        name: End-to-end tests, served like Azure Static Web Apps (Chromium + WebKit)
+        name: End-to-end tests, served like Azure Static Web Apps (Chromium, WebKit smoke + changed files)
         run: pnpm test:e2e
         timeout-minutes: 30
         env:
           E2E_TIMEOUT_MINUTES: 27
+          E2E_WEBKIT: ${{ steps.webkit.outputs.mode }}
+          E2E_WEBKIT_FILES: ${{ steps.webkit.outputs.files }}
 
       - name: List flaky end-to-end tests
         if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
