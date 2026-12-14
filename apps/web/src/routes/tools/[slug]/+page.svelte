@@ -61,7 +61,7 @@
 </svelte:head>
 
 <div class="container page">
-	<nav class="crumbs" aria-label="Breadcrumb">
+	<nav class="crumbs no-print" aria-label="Breadcrumb">
 		<a href={link('/tools')}>Tools</a>
 		<Icon name="chevron-right" size={14} />
 		<a href={link(`/tools#${tool.category}`)}>{category?.title}</a>
@@ -73,7 +73,7 @@
 			<h1>{tool.title}</h1>
 			<p class="muted">{tool.summary}</p>
 		</div>
-		<div class="chips">
+		<div class="chips no-print">
 			<Chip tone="local" icon="shield-check">Runs on your device</Chip>
 			{#if tool.offlineReady}<Chip icon="wifi-off">Offline</Chip>{/if}
 			{#if tool.packs?.length}<Chip tone="accent" icon="cpu">
@@ -90,7 +90,7 @@
 		{/if}
 	{/key}
 
-	<div class="info">
+	<div class="info no-print">
 		<section class="card about" aria-labelledby="how-h">
 			<h2 id="how-h">How to use {tool.title}</h2>
 			<p>{tool.seo.answer}</p>
@@ -117,7 +117,7 @@
 	</div>
 
 	{#if inRecipes.length || tool.kind === 'transform'}
-		<section class="block" aria-labelledby="recipes-h">
+		<section class="block no-print" aria-labelledby="recipes-h">
 			<h2 id="recipes-h">Use it in a recipe</h2>
 			<div class="recipes">
 				{#each inRecipes as r (r.id)}
@@ -145,7 +145,7 @@
 	{/if}
 
 	{#if related.length}
-		<section class="block" aria-labelledby="related-h">
+		<section class="block no-print" aria-labelledby="related-h">
 			<h2 id="related-h">Related tools</h2>
 			<div class="grid">
 				{#each related as t (t.id)}<ToolTile tool={t} />{/each}

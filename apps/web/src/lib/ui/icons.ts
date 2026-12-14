@@ -112,6 +112,12 @@ import Film from '@lucide/svelte/icons/film';
 import CircleDot from '@lucide/svelte/icons/circle-dot';
 import Mic from '@lucide/svelte/icons/mic';
 import Captions from '@lucide/svelte/icons/captions';
+import Cake from '@lucide/svelte/icons/cake';
+import Landmark from '@lucide/svelte/icons/landmark';
+import ReceiptIndianRupee from '@lucide/svelte/icons/receipt-indian-rupee';
+import Percent from '@lucide/svelte/icons/percent';
+import TrendingUp from '@lucide/svelte/icons/trending-up';
+import Ruler from '@lucide/svelte/icons/ruler';
 import Printer from '@lucide/svelte/icons/printer';
 
 type IconComponent = Component<{
@@ -234,5 +240,11 @@ export const icons: Record<string, IconComponent> = {
 	'circle-dot': CircleDot,
 	mic: Mic,
 	captions: Captions,
+	cake: Cake,
+	landmark: Landmark,
+	'receipt-indian-rupee': ReceiptIndianRupee,
+	percent: Percent,
+	'trending-up': TrendingUp,
+	ruler: Ruler,
 	printer: Printer
 };

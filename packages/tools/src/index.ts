@@ -8,6 +8,7 @@ import * as dev from './dev/meta';
 import * as security from './security/meta';
 import * as archive from './archive/meta';
 import * as utility from './utility/meta';
+import * as calculators from './utility/calculators';
 
 /** Every tool's lightweight metadata (no heavy code). */
 export const tools: ToolMeta[] = [
@@ -19,7 +20,8 @@ export const tools: ToolMeta[] = [
 	...Object.values(dev),
 	...Object.values(security),
 	...Object.values(archive),
-	...Object.values(utility)
+	...Object.values(utility),
+	...Object.values(calculators)
 ];
 
 export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: string }[] = [
@@ -32,7 +34,8 @@ export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: strin
 	{ id: 'dev', title: 'Developer', blurb: 'Regex, diff, encoders and hashes' },
 	{ id: 'security', title: 'Security', blurb: 'Passwords, encryption and checksums' },
 	{ id: 'archive', title: 'Files', blurb: 'Zip and unzip' },
-	{ id: 'utility', title: 'Utilities', blurb: 'QR codes and more' }
+	{ id: 'utility', title: 'Utilities', blurb: 'QR codes and more' },
+	{ id: 'calculator', title: 'Calculators', blurb: 'EMI, GST, SIP, age, percentages and units' }
 ];
 
 export { recipes as starterRecipes } from './recipes';

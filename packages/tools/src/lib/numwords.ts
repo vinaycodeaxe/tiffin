@@ -1,0 +1,95 @@
+/** Numbers in words, in the Indian (lakh/crore) and international (million/billion) systems. */
+
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+function below100(n: number): string {
+	if (n < 20) return ONES[n]!;
+	const t = TENS[Math.floor(n / 10)]!;
+	return n % 10 ? `${t}-${ONES[n % 10]}` : t;
+}
+
+function below1000(n: number): string {
+	const h = Math.floor(n / 100);
+	const rest = n % 100;
+	return [h ? `${ONES[h]} hundred` : '', rest ? below100(rest) : ''].filter(Boolean).join(' ');
+}
+
+function integer(n: number): number {
+	if (!Number.isFinite(n) || Math.abs(n) > Number.MAX_SAFE_INTEGER) throw new RangeError('Number too large to spell out.');
+	return Math.trunc(Math.abs(n));
+}
+
+/** 12345678 → "one crore twenty-three lakh forty-five thousand six hundred seventy-eight" (whole part only). */
+export function wordsIndian(value: number): string {
+	const n = integer(value);
+	if (n === 0) return 'zero';
+	const crore = Math.floor(n / 1e7);
+	const lakh = Math.floor((n % 1e7) / 1e5);
+	const thousand = Math.floor((n % 1e5) / 1e3);
+	const rest = n % 1e3;
+	const parts = [
+		crore ? `${wordsIndian(crore)} crore` : '',
+		lakh ? `${below100(lakh)} lakh` : '',
+		thousand ? `${below100(thousand)} thousand` : '',
+		rest ? below1000(rest) : ''
+	];
+	return (value < 0 ? 'minus ' : '') + parts.filter(Boolean).join(' ');
+}
+
+const SCALES = ['', 'thousand', 'million', 'billion', 'trillion', 'quadrillion'];
+
+/** 12345678 → "twelve million three hundred forty-five thousand six hundred seventy-eight". */
+export function wordsInternational(value: number): string {
+	let n = integer(value);
+	if (n === 0) return 'zero';
+	const parts: string[] = [];
+	for (let i = 0; n > 0; i++) {
+		const group = n % 1000;
+		if (group) parts.unshift(SCALES[i] ? `${below1000(group)} ${SCALES[i]}` : below1000(group));
+		n = Math.floor(n / 1000);
+	}
+	return (value < 0 ? 'minus ' : '') + parts.join(' ');
+}
+
+const title = (s: string) => s.replace(/(^|[\s-])([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
+
+/** Cheque style: 1234567.5 → "Rupees Twelve Lakh Thirty-Four Thousand Five Hundred Sixty-Seven and Fifty Paise Only". */
+export function rupeesInWords(amount: number): string {
+	const paiseTotal = Math.round(Math.abs(amount) * 100);
+	const rupees = Math.floor(paiseTotal / 100);
+	const paise = paiseTotal % 100;
+	const r = rupees ? `Rupees ${title(wordsIndian(rupees))}` : '';
+	const p = paise ? `${title(below100(paise))} Paise` : '';
+	const body = r && p ? `${r} and ${p}` : r || p || 'Rupees Zero';
+	return `${amount < 0 ? 'Minus ' : ''}${body} Only`;
+}
+
+/** Spell out the digits after the decimal point: 3.14 → "three point one four". */
+export function withDecimals(value: number, words: (n: number) => string): string {
+	const s = Math.abs(value).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 10 });
+	const [whole = '0', frac = ''] = s.split('.');
+	const text = words(Number(whole));
+	const spoken = frac ? `${text} point ${[...frac].map((d) => ONES[Number(d)]).join(' ')}` : text;
+	return value < 0 ? `minus ${spoken}` : spoken;
+}
+
+export interface NumberScale {
+	id: string;
+	label: string;
+	value: number;
+}
+
+/** Named quantities for converting between the Indian and international systems. */
+export const SCALES_TABLE: NumberScale[] = [
+	{ id: 'one', label: 'Ones', value: 1 },
+	{ id: 'hundred', label: 'Hundred', value: 1e2 },
+	{ id: 'thousand', label: 'Thousand', value: 1e3 },
+	{ id: 'lakh', label: 'Lakh', value: 1e5 },
+	{ id: 'million', label: 'Million', value: 1e6 },
+	{ id: 'crore', label: 'Crore', value: 1e7 },
+	{ id: 'arab', label: 'Arab (100 crore)', value: 1e9 },
+	{ id: 'billion', label: 'Billion', value: 1e9 },
+	{ id: 'kharab', label: 'Kharab (100 arab)', value: 1e11 },
+	{ id: 'trillion', label: 'Trillion', value: 1e12 }
+];

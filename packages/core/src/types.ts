@@ -12,7 +12,8 @@ export type Category =
 	| 'dev'
 	| 'security'
 	| 'archive'
-	| 'utility';
+	| 'utility'
+	| 'calculator';
 
 /** A file flowing through tools. `type` is a MIME type; `blob` may be disk-backed (File/OPFS). */
 export interface TFile {

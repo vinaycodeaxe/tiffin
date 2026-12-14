@@ -19,7 +19,13 @@
 		'json-studio': () => import('./JsonStudio.svelte'),
 		'csv-studio': () => import('./CsvStudio.svelte'),
 		sql: () => import('./SqlStudio.svelte'),
-		'pdf-edit-sign': () => import('./PdfEditSign.svelte')
+		'pdf-edit-sign': () => import('./PdfEditSign.svelte'),
+		'calc-age': () => import('./AgeStudio.svelte'),
+		'calc-emi': () => import('./EmiStudio.svelte'),
+		'calc-gst': () => import('./GstStudio.svelte'),
+		'calc-percentage': () => import('./PercentStudio.svelte'),
+		'calc-sip': () => import('./SipStudio.svelte'),
+		'calc-units': () => import('./UnitStudio.svelte')
 	};
 
 	let Studio = $state<Studio | null>(null);

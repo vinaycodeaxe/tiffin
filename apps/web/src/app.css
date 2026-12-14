@@ -296,3 +296,47 @@ textarea.input {
 ::view-transition-new(root) {
 	animation-duration: 160ms;
 }
+
+/* Printing (calculators, schedules): black on white, no site chrome. */
+@media print {
+	:root,
+	html[data-theme] {
+		color-scheme: light;
+		--bg: #fff;
+		--surface: #fff;
+		--tile: #f1f3f5;
+		--tile-hover: #f1f3f5;
+		--line: #d0d4da;
+		--line-strong: #8a919e;
+		--text: #000;
+		--muted: #40464f;
+		--primary: #000;
+		--on-primary: #fff;
+		--accent: #1d4d0a;
+		--local: #0b5f73;
+		--shadow-1: none;
+		--shadow-2: none;
+	}
+	body {
+		background: #fff;
+	}
+	.skip,
+	header.top,
+	footer.foot,
+	nav.tabbar,
+	.update,
+	.no-print {
+		display: none !important;
+	}
+	main {
+		padding: 0 !important;
+		min-height: 0 !important;
+	}
+	.card {
+		box-shadow: none !important;
+		break-inside: avoid;
+	}
+	a {
+		color: inherit;
+	}
+}
