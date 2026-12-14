@@ -4,7 +4,7 @@
 
 **Live:** https://filekit.page
 
-- **37 tools** — merge/compress/sign/redact/OCR PDFs, compress/convert/resize images, on-device background removal and face blur, speech-to-text, CSV/JSON/Excel/SQL studios, encryption, checksums, ZIP, QR codes, regex, diff, encoders and more.
+- **48 tools** — merge/compress/sign/redact/OCR/crop/compare PDFs, PDF to Word and Markdown, scan to PDF, Excel to PDF, compress/convert/resize images, on-device background removal and face blur, speech-to-text, CSV/JSON/Excel/SQL studios, a word counter, case converter and text cleaner, barcodes and QR codes, hidden-metadata removal, encryption, checksums, ZIP, regex, diff, encoders and more.
 - **Recipes** — e.g. _merge → compress under 18 MB → number pages_ as one click, on one file or a hundred. Ten starter recipes; build your own; share via `#r1.…` links (secrets are stripped and asked for at run time).
 - **Private by construction** — every page ships `connect-src 'self'`, so the browser itself blocks uploads to anywhere else. A live request ledger in the [Privacy center](apps/web/src/routes/privacy/+page.svelte) shows the proof.
 - **Works offline** — installable PWA with a service worker; engines and AI models are cached on first use or on demand.

@@ -18,7 +18,7 @@
 	<title>{pageTitle(`All ${TOOL_COUNT} tools`)}</title>
 	<meta
 		name="description"
-		content="Every Tiffin tool: PDF, image, on-device AI, data, developer, security and file tools. Free, private and offline — nothing is uploaded."
+		content="Every Tiffin tool: PDF, image, text, on-device AI, data, developer, security and file tools. Free, private and offline — nothing is uploaded."
 	/>
 	<link rel="canonical" href={publicUrl('/tools')} />
 </svelte:head>

@@ -74,6 +74,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | devalue | 6.0.4 | MIT | <https://github.com/sveltejs/devalue#readme> |
 | diff | 9.0.0 | BSD-3-Clause | <https://github.com/kpdecker/jsdiff#readme> |
 | dijkstrajs | 1.0.3 | MIT | <https://github.com/tcort/dijkstrajs> |
+| docx | 9.16.2 | MIT | <https://docx.js.org> |
 | emoji-regex | 8.0.0 | MIT | <https://mths.be/emoji-regex> |
 | es-define-property | 1.0.1 | MIT | <https://github.com/ljharb/es-define-property#readme> |
 | es-errors | 1.3.0 | MIT | <https://github.com/ljharb/es-errors#readme> |
@@ -102,6 +103,7 @@ AI model files are listed with their licences in `packages/tools/src/ai/packs.js
 | long | 5.3.2 | Apache-2.0 | <https://github.com/dcodeIO/long.js#readme> |
 | magic-string | 0.30.21 | MIT | <https://github.com/Rich-Harris/magic-string#readme> |
 | matcher | 4.0.0 | MIT | <https://github.com/sindresorhus/matcher#readme> |
+| nanoid | 6.0.2 | MIT | <https://github.com/ai/nanoid#readme> |
 | node-fetch | 2.7.0 | MIT | <https://github.com/bitinn/node-fetch> |
 | node-html-better-parser | 1.5.9 | MIT | <https://github.com/Sharcoux/node-html-parser> |
 | object-keys | 1.1.1 | MIT | <https://github.com/ljharb/object-keys#readme> |
