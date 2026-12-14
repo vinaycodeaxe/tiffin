@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import { GuardedWorker } from '#lib/guarded-worker.js';
 	import type { RegexMatch, RegexRequest, RegexResponse } from './regex.worker';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -73,64 +74,46 @@
 	);
 	const literal = $derived(`/${pattern.replace(/(^|[^\\])\//g, '$1\\/')}/${flagStr}`);
 
-	let worker: Worker | null = null;
-	let seq = 0;
-	let pending: { id: number; timer: ReturnType<typeof setTimeout> } | null = null;
+	const runner = new GuardedWorker<RegexRequest, RegexResponse>(
+		() =>
+			new Worker(new URL('./regex.worker.ts', import.meta.url), {
+				type: 'module',
+				name: 'tiffin-regex'
+			}),
+		{ limit: TIME_LIMIT }
+	);
 
-	function spawn(): Worker {
-		const w = new Worker(new URL('./regex.worker.ts', import.meta.url), {
-			type: 'module',
-			name: 'tiffin-regex'
-		});
-		w.onmessage = (e: MessageEvent<RegexResponse>) => {
-			if (!pending || e.data.id !== pending.id) return;
-			clearTimeout(pending.timer);
-			pending = null;
-			busy = false;
-			timedOut = false;
-			if (e.data.ok) {
-				error = null;
-				result = {
-					matches: e.data.matches,
-					truncated: e.data.truncated,
-					replaced: e.data.replaced,
-					ms: e.data.ms
-				};
-			} else {
-				error = e.data.error.replace(/^Invalid regular expression: /, '');
-				result = null;
-			}
-		};
-		return w;
-	}
+	onMount(() => runner.warm());
 
-	function kill() {
-		worker?.terminate();
-		worker = null;
-	}
-
-	function evaluate(req: Omit<RegexRequest, 'id'>) {
-		if (pending) {
-			// The worker is still busy with stale input — replace it rather than queue behind it.
-			clearTimeout(pending.timer);
-			kill();
-		}
-		worker ??= spawn();
-		const id = ++seq;
+	async function evaluate(req: Omit<RegexRequest, 'id'>) {
 		busy = true;
-		pending = {
-			id,
-			timer: setTimeout(() => {
-				if (pending?.id !== id) return;
-				pending = null;
-				busy = false;
-				kill();
-				timedOut = true;
-				result = null;
-				error = null;
-			}, TIME_LIMIT)
-		};
-		worker.postMessage({ ...req, id } satisfies RegexRequest);
+		const out = await runner.run((id) => ({ ...req, id }));
+		if (out.status === 'superseded') return;
+		busy = false;
+		timedOut = out.status === 'timeout';
+		if (out.status === 'timeout') {
+			result = null;
+			error = null;
+			return;
+		}
+		if (out.status === 'failed') {
+			error = out.error;
+			result = null;
+			return;
+		}
+		const res = out.response;
+		if (res.ok) {
+			error = null;
+			result = {
+				matches: res.matches,
+				truncated: res.truncated,
+				replaced: res.replaced,
+				ms: res.ms
+			};
+		} else {
+			error = res.error.replace(/^Invalid regular expression: /, '');
+			result = null;
+		}
 	}
 
 	$effect(() => {
@@ -147,14 +130,11 @@
 			timedOut = false;
 			return;
 		}
-		const t = setTimeout(() => evaluate(req), 120);
+		const t = setTimeout(() => void evaluate(req), 120);
 		return () => clearTimeout(t);
 	});
 
-	onDestroy(() => {
-		if (pending) clearTimeout(pending.timer);
-		kill();
-	});
+	onDestroy(() => runner.dispose());
 
 	type Segment = { text: string; match: number | null };
 	const segments = $derived.by((): Segment[] => {

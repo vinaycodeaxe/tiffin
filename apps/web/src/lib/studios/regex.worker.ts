@@ -90,3 +90,6 @@ self.onmessage = (e: MessageEvent<RegexRequest>) => {
 		postMessage(res);
 	}
 };
+
+// Loaded: the page starts its time limit only now, so a slow first load never counts as a runaway pattern.
+postMessage({ ready: true });

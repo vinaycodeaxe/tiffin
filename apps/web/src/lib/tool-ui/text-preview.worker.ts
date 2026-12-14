@@ -50,3 +50,6 @@ self.onmessage = (e: MessageEvent<PreviewRequest>) => {
 	}
 	postMessage(res);
 };
+
+// Loaded: the page starts its time limit only now, so a slow first load never counts as a runaway request.
+postMessage({ ready: true });

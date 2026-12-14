@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import {
 		CASE_MODES,
 		cleanOptions,
@@ -8,6 +8,7 @@
 		type CleanResult,
 		type TextStats
 	} from '@tiffin/tools/lib/text';
+	import { GuardedWorker } from '#lib/guarded-worker.js';
 	import type { AssistProps } from './assist';
 	import type { PreviewRequest, PreviewResponse } from './text-preview.worker';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -16,7 +17,7 @@
 
 	let { files, params, onparams, tool, text }: AssistProps = $props();
 
-	/** Runaway regular expressions are stopped after this long. */
+	/** Runaway regular expressions are stopped after this long (the worker's first load doesn't count). */
 	const TIME_LIMIT = 1500;
 	const SHOW = 100_000;
 	const kind = $derived(
@@ -30,6 +31,7 @@
 	let cleaned = $state<CleanResult | null>(null);
 	let error = $state<string | null>(null);
 	let timedOut = $state(false);
+	let busy = $state(false);
 
 	// Typed text is used directly; otherwise preview the first file.
 	$effect(() => {
@@ -57,59 +59,40 @@
 		};
 	});
 
-	let worker: Worker | null = null;
-	let seq = 0;
-	let pending: { id: number; timer: ReturnType<typeof setTimeout> } | null = null;
+	const preview = new GuardedWorker<PreviewRequest, PreviewResponse>(
+		() =>
+			new Worker(new URL('./text-preview.worker.ts', import.meta.url), {
+				type: 'module',
+				name: 'tiffin-text-preview'
+			}),
+		{ limit: TIME_LIMIT }
+	);
 
-	function spawn(): Worker {
-		const w = new Worker(new URL('./text-preview.worker.ts', import.meta.url), {
-			type: 'module',
-			name: 'tiffin-text-preview'
-		});
-		w.onmessage = (e: MessageEvent<PreviewResponse>) => {
-			const res = e.data;
-			if (!pending || res.id !== pending.id) return;
-			clearTimeout(pending.timer);
-			pending = null;
-			timedOut = false;
-			if (!res.ok) {
-				error = res.error;
-				return;
-			}
-			error = null;
-			if (res.kind === 'count') stats = res.stats;
-			else if (res.kind === 'case') output = res.text;
-			else {
-				cleaned = res.result;
-				output = res.result.text;
-			}
-		};
-		return w;
-	}
+	onMount(() => preview.warm());
 
-	function kill() {
-		worker?.terminate();
-		worker = null;
-	}
-
-	function evaluate(make: (id: number) => PreviewRequest) {
-		if (pending) {
-			// Still busy with stale input: replace the worker rather than queue behind it.
-			clearTimeout(pending.timer);
-			kill();
+	async function evaluate(make: (id: number) => PreviewRequest) {
+		busy = true;
+		const out = await preview.run(make);
+		if (out.status === 'superseded') return;
+		busy = false;
+		timedOut = out.status === 'timeout';
+		if (out.status === 'timeout') return;
+		if (out.status === 'failed') {
+			error = out.error;
+			return;
 		}
-		worker ??= spawn();
-		const id = ++seq;
-		pending = {
-			id,
-			timer: setTimeout(() => {
-				if (pending?.id !== id) return;
-				pending = null;
-				kill();
-				timedOut = true;
-			}, TIME_LIMIT)
-		};
-		worker.postMessage(make(id));
+		const res = out.response;
+		if (!res.ok) {
+			error = res.error;
+			return;
+		}
+		error = null;
+		if (res.kind === 'count') stats = res.stats;
+		else if (res.kind === 'case') output = res.text;
+		else {
+			cleaned = res.result;
+			output = res.result.text;
+		}
 	}
 
 	$effect(() => {
@@ -117,7 +100,7 @@
 		const k = kind;
 		const p = $state.snapshot(params);
 		const timer = setTimeout(() => {
-			evaluate((id): PreviewRequest => {
+			void evaluate((id): PreviewRequest => {
 				if (k === 'count')
 					return {
 						id,
@@ -135,10 +118,7 @@
 		return () => clearTimeout(timer);
 	});
 
-	onDestroy(() => {
-		if (pending) clearTimeout(pending.timer);
-		kill();
-	});
+	onDestroy(() => preview.dispose());
 
 	const n = (v: number) => v.toLocaleString();
 	const shown = $derived(output.length > SHOW ? output.slice(0, SHOW) : output);
@@ -221,6 +201,8 @@
 					</tbody>
 				</table>
 			{/if}
+		{:else if busy && source}
+			<p class="muted">Counting…</p>
 		{/if}
 	{:else}
 		{#if kind === 'case'}

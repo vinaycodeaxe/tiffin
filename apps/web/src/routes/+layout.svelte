@@ -52,8 +52,11 @@
 		} catch {
 			return; // Offline support is unavailable here; everything else keeps working.
 		}
+		// A worker counts as an update only while another one controls the page. On a first visit
+		// WebKit can report the new worker "installed" after clients.claim() has already made it the
+		// controller; treating that as an update reloaded the page mid-task.
 		const offer = (w: ServiceWorker | null) => {
-			if (w && sw.controller) {
+			if (w && sw.controller && w !== sw.controller) {
 				waiting = w;
 				ui.updateReady = true;
 			}
@@ -65,7 +68,8 @@
 		});
 		let reloading = false;
 		sw.addEventListener('controllerchange', () => {
-			if (reloading || !waiting) return;
+			// Reload only when the update the user was offered takes over.
+			if (reloading || !waiting || sw.controller !== waiting) return;
 			reloading = true;
 			location.reload();
 		});

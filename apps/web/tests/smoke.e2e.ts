@@ -207,20 +207,9 @@ test('Magic Drop suggests tools and recipes for a dropped PDF', async ({ page })
 	page.on('load', () => loads++);
 	await page.getByRole('button', { name: /Compress PDF/ }).click();
 	await expect(page).toHaveURL(/\/tools\/compress-pdf$/);
-	// Handoff is in-memory and survives client-side navigation. Under heavy parallel load WebKit
-	// occasionally reloads the whole page by itself (navigation type "reload"), which clears memory.
-	const handedOff = page.getByText('report.pdf').first();
-	await expect.poll(async () => loads > 0 || (await handedOff.isVisible())).toBe(true);
-	if (loads > 0) {
-		const navType = await page.evaluate(
-			() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type
-		);
-		expect(navType, 'the app left for a full page load instead of navigating').toBe('reload');
-		test.info().annotations.push({
-			type: 'note',
-			description: 'The browser reloaded the page; handoff not checked.'
-		});
-	}
+	// Handoff is in-memory: it survives client-side navigation and the service worker taking over.
+	await expect(page.getByText('report.pdf').first()).toBeVisible();
+	expect(loads, 'the page reloaded and lost the hand-off').toBe(0);
 });
 
 test('privacy center shows nothing has been sent', async ({ page }) => {
