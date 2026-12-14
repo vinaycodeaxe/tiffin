@@ -47,7 +47,14 @@ export default defineConfig(({ command }) => ({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
 				runes: ({ filename }) =>
-					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
+					filename.split(/[/\\]/).includes('node_modules') ? undefined : true,
+				// Studios render only in the browser, from StudioHost's lazy imports. SvelteKit links the CSS of
+				// every dynamic import on each page that might load it, so studios carry their styles in their
+				// own chunks instead of adding them to every tool page's first load.
+				css: ({ filename }) =>
+					/[/\\]lib[/\\]studios[/\\](?!StudioHost\.svelte$)[^/\\]+\.svelte$/.test(filename)
+						? 'injected'
+						: 'external'
 			},
 			adapter: adapter({ precompress: false, strict: true, fallback: '404.html' }),
 			// BASE_PATH: '' in production, e.g. '/tiffin' in tests. Absolute asset URLs keep a page working
