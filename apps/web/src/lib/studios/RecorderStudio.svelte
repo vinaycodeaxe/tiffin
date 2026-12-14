@@ -22,7 +22,7 @@
 	let phase = $state<Phase>('idle');
 	let error = $state<string | null>(null);
 	let elapsed = $state(0);
-	let result = $state.raw<{ file: TFile; url: string; video: boolean } | null>(null);
+	let result = $state.raw<{ file: TFile; url: string; video: boolean; shape: string } | null>(null);
 	let live: HTMLVideoElement | undefined = $state();
 	let player: HTMLMediaElement | undefined = $state();
 
@@ -37,6 +37,8 @@
 	let pausedAt = 0;
 	let finishing = false;
 	let stopTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The recorded picture's aspect ratio, so its player has its final size before the video loads. */
+	let shape = '16 / 9';
 
 	onMount(() => {
 		canRecord = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
@@ -131,6 +133,8 @@
 			return;
 		}
 		const video = stream.getVideoTracks().length > 0;
+		const { width, height } = stream.getVideoTracks()[0]?.getSettings() ?? {};
+		shape = width && height ? `${width} / ${height}` : '16 / 9';
 		const type = pickType(video);
 		try {
 			recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
@@ -241,7 +245,7 @@
 			}
 		}
 		releaseMedia(player, result?.url);
-		result = { file, url: URL.createObjectURL(file.blob), video };
+		result = { file, url: URL.createObjectURL(file.blob), video, shape };
 		phase = 'done';
 	}
 
@@ -290,7 +294,13 @@
 	{:else if phase === 'done' && result}
 		<section class="card" aria-label="Your recording">
 			{#if result.video}
-				<video bind:this={player} src={result.url} controls playsinline>
+				<video
+					bind:this={player}
+					src={result.url}
+					controls
+					playsinline
+					style:aspect-ratio={result.shape}
+				>
 					<track kind="captions" />
 				</video>
 			{:else}

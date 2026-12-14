@@ -63,6 +63,14 @@ test('records the camera and hands the recording to another tool @smoke', async 
 	await page.getByRole('button', { name: 'Stop', exact: true }).click();
 	const done = page.getByRole('region', { name: 'Your recording' });
 	await expect(done).toBeVisible({ timeout: 20_000 });
+	// The player has the recording's shape before the video loads (WebKit loads it after showing it), so
+	// nothing below it moves under a finger about to tap.
+	const trim = done.getByRole('button', { name: /Trim video & audio/ });
+	const before = await trim.boundingBox();
+	await expect
+		.poll(() => done.locator('video').evaluate((v: HTMLVideoElement) => v.readyState))
+		.toBeGreaterThan(0);
+	expect((await trim.boundingBox())!.y).toBeCloseTo(before!.y, 0);
 
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
