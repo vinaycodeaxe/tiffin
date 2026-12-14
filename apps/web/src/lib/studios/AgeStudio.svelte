@@ -343,4 +343,10 @@
 		gap: 6px;
 		align-items: flex-start;
 	}
+	/* Touch screens: 44 px targets. Last, so it wins over the heights above. */
+	@media (pointer: coarse) {
+		.preset {
+			min-height: 44px;
+		}
+	}
 </style>

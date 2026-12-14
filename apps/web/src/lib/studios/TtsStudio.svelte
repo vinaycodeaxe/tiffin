@@ -407,7 +407,14 @@
 		display: flex;
 		gap: 8px;
 		align-items: center;
+		min-height: 32px;
 		font-size: var(--fs-14);
+		cursor: pointer;
+	}
+	.check input {
+		width: 18px;
+		height: 18px;
+		margin: 0;
 	}
 	textarea {
 		font-family: var(--font-ui);
@@ -445,5 +452,11 @@
 	}
 	.small {
 		font-size: var(--fs-12);
+	}
+	/* Touch screens: 44 px targets. Last, so it wins over the heights above. */
+	@media (pointer: coarse) {
+		.check {
+			min-height: 44px;
+		}
 	}
 </style>

@@ -349,4 +349,10 @@
 	.err {
 		color: var(--danger);
 	}
+	/* Touch screens: 44 px targets. Last, so it wins over the heights above. */
+	@media (pointer: coarse) {
+		.tabs button {
+			min-height: 44px;
+		}
+	}
 </style>

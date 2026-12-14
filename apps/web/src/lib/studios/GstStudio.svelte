@@ -674,4 +674,10 @@
 	.small {
 		font-size: var(--fs-12);
 	}
+	/* Touch screens: 44 px targets. Last, so it wins over the heights above. */
+	@media (pointer: coarse) {
+		.rate {
+			min-height: 44px;
+		}
+	}
 </style>

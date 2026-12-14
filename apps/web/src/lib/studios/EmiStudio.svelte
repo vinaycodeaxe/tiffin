@@ -645,4 +645,14 @@
 			overflow: visible;
 		}
 	}
+	/* Touch screens: 44 px targets. Last, so it wins over the heights above. */
+	@media (pointer: coarse) {
+		.cur select {
+			min-height: 44px;
+		}
+		.prepay summary {
+			min-height: 44px;
+			line-height: 44px;
+		}
+	}
 </style>

@@ -487,4 +487,11 @@
 			overflow: visible;
 		}
 	}
+	/* Touch screens: 44 px targets. Last, so it wins over the heights above. */
+	@media (pointer: coarse) {
+		.table summary {
+			min-height: 44px;
+			line-height: 44px;
+		}
+	}
 </style>

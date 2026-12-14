@@ -176,4 +176,18 @@
 	.hint.err {
 		color: var(--danger);
 	}
+	/* Touch screens: 44 px targets. Last, so it wins over the heights above. */
+	@media (pointer: coarse) {
+		/* The box is the input plus its border. */
+		.box {
+			min-height: 46px;
+		}
+		.num {
+			min-height: 44px;
+		}
+		/* A taller hit area; the track stays thin. */
+		.slider {
+			min-height: 44px;
+		}
+	}
 </style>

@@ -46,11 +46,13 @@
 
 	onDestroy(() => controller?.abort());
 
+	// English, which every summarizer has: asking for a language it lacks (Spanish and Japanese aren't
+	// everywhere) makes Chrome warn in the console and report the whole summarizer unavailable.
 	const options = $derived<SummarizerOptions>({
 		type,
 		length,
 		format: 'plain-text',
-		expectedInputLanguages: ['en', 'es', 'ja'],
+		expectedInputLanguages: ['en'],
 		outputLanguage: 'en'
 	});
 

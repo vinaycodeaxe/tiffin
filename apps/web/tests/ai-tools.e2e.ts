@@ -85,8 +85,12 @@ test.describe("Chrome's built-in AI", () => {
 					return ok({ translate: (t: string) => ok(`${o.targetLanguage}: ${t}`), destroy() {} });
 				}
 			};
+			// Like a summarizer that knows only English: any other language makes it unavailable.
+			const english = (o?: { expectedInputLanguages?: string[]; outputLanguage?: string }) =>
+				[...(o?.expectedInputLanguages ?? []), o?.outputLanguage ?? 'en'].every((l) => l === 'en');
 			w.Summarizer = {
-				availability: () => ok('available'),
+				availability: (o?: { expectedInputLanguages?: string[]; outputLanguage?: string }) =>
+					ok(english(o) ? 'available' : 'unavailable'),
 				create: (o: { type: string }) =>
 					ok({
 						inputQuota: 100_000,
