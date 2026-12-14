@@ -3,13 +3,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { connectOrigins, sourceUrl } from '../site.config.js';
-import { expect, makePdf, pdfFile, test } from './fixtures';
+import { expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
 import { baseURL, hostHeaders, server } from './hosting';
 
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
 // what a base path can break (links, asset and worker URLs, the manifest, the service worker): CI runs
 // them under /tiffin on every push, and the whole suite there weekly.
 // Tagged @smoke: what WebKit runs on every push (the weekly run has all of it).
+const BASE = { tag: '@base' };
 const SMOKE = { tag: '@smoke' };
 const BASE_SMOKE = { tag: ['@base', '@smoke'] };
 const PAGES = [
@@ -207,6 +208,64 @@ test('command palette finds and opens a tool', BASE_SMOKE, async ({ page }) => {
 	await input.fill('merge');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/tools\/merge-pdf$/);
+});
+
+test.describe('when lazily loaded code arrives late or not at all', () => {
+	// Without the service worker, so the routes below see every request.
+	test.use({ serviceWorkers: 'block' });
+
+	test('the palette opens what was typed before its catalogue arrived', BASE, async ({ page }) => {
+		await page.goto('./');
+		// From here on, lazy chunks (the catalogue among them) take 1.5 s to arrive.
+		await page.route(/\/_app\/immutable\/.+\.js$/, async (route) => {
+			await new Promise((r) => setTimeout(r, 1500));
+			await route.continue();
+		});
+		await page.keyboard.press('ControlOrMeta+k');
+		const input = page.getByRole('combobox');
+		await expect(input).toBeFocused();
+		await expect(page.getByText('Loading tools…')).toBeVisible();
+		await input.fill('merge');
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/\/tools\/merge-pdf$/);
+	});
+
+	// WebKit reported this one ("Importing a module script failed"): @smoke, so WebKit runs it on every push.
+	test(
+		'leaving the home page while it loads recent tools reports no error',
+		BASE_SMOKE,
+		async ({ page }) => {
+			await page.goto('tools/merge-pdf');
+			await page.route(/\/_app\/immutable\/.+\.js$/, async (route) => {
+				await new Promise((r) => setTimeout(r, 1500));
+				await route.continue();
+			});
+			// The home page now shows merge-pdf as a recent tool, which needs the catalogue: leave before it arrives.
+			await page.goto('./');
+			await page.goto('privacy');
+			await expect(page.locator('h1')).toBeVisible();
+		}
+	);
+
+	test("Download all says so when it can't load the ZIP tool", async ({ page, guard }) => {
+		await page.goto('tools/compress-image');
+		// The full catalogue (the ZIP tool's way in) never arrives; nothing else is held back.
+		await page.route(/\/_app\/immutable\/.+\.js$/, async (route) => {
+			const response = await route.fetch();
+			const body = await response.text();
+			if (['Merge PDF', 'Compress image', 'Unit converter'].every((t) => body.includes(t)))
+				return route.abort();
+			await route.fulfill({ response });
+		});
+		guard.allow(/^Failed to load resource/);
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pngFile('a.png', makePng(90, 60)), pngFile('b.png', makePng(60, 90))]);
+		await page.getByRole('button', { name: 'Compress image · 2 files' }).click();
+		await page.getByRole('button', { name: 'Download all (.zip)' }).click();
+		await expect(page.getByText("Couldn't put the files in a ZIP")).toBeVisible();
+	});
 });
 
 test('Magic Drop suggests tools and recipes for a dropped PDF', BASE_SMOKE, async ({ page }) => {

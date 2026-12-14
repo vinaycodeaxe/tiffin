@@ -57,8 +57,15 @@
 	let active = $state(0);
 	// Tool search needs the whole catalogue: loaded the first time the palette opens.
 	let cat = $state.raw<Catalogue | null>(null);
+	let failed = $state(false);
+	function load() {
+		failed = false;
+		return catalogue()
+			.then((c) => (cat = c))
+			.catch(() => (failed = true));
+	}
 	$effect(() => {
-		if (ui.paletteOpen && !cat) void catalogue().then((c) => (cat = c));
+		if (ui.paletteOpen && !cat) void load();
 	});
 	let input: HTMLInputElement | undefined = $state();
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -140,7 +147,13 @@
 			active = (active - 1 + results.length) % Math.max(results.length, 1);
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
-			choose(results[active]);
+			if (cat) choose(results[active]);
+			// Typed faster than the catalogue arrived (or it failed: retry): open the best match once it's in,
+			// unless the palette was closed meanwhile.
+			else
+				void load()
+					.then(() => tick())
+					.then(() => ui.paletteOpen && choose(results[active]));
 		}
 	}
 </script>
@@ -191,10 +204,17 @@
 					</span>
 					<span class="kind mono">{r.kind}</span>
 				</li>
-			{:else}
-				<li class="empty">No matches. Try “compress”, “heic”, “sign” or “zip”.</li>
 			{/each}
 		</ul>
+		<p class="status" role="status">
+			{#if failed}
+				Couldn't load the tool list. Check your connection, then press Enter to try again.
+			{:else if !cat}
+				Loading tools…
+			{:else if !results.length}
+				No matches. Try “compress”, “heic”, “sign” or “zip”.
+			{/if}
+		</p>
 		<footer class="mono">
 			<span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span>
 				<kbd>⌘K</kbd> toggle
@@ -301,10 +321,14 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
-	.empty {
+	.status {
+		margin: 0;
+		padding: 0 18px;
 		color: var(--muted);
-		cursor: default;
 		font-size: var(--fs-14);
+	}
+	.status:not(:empty) {
+		padding-block: 4px 16px;
 	}
 	kbd {
 		font-family: var(--font-mono);

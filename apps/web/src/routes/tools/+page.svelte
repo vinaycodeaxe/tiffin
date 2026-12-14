@@ -12,7 +12,10 @@
 	// Searching needs the whole catalogue: loaded when the visitor starts typing.
 	let cat = $state.raw<Catalogue | null>(null);
 	$effect(() => {
-		if (q.trim() && !cat) void catalogue().then((c) => (cat = c));
+		if (q.trim() && !cat)
+			void catalogue()
+				.then((c) => (cat = c))
+				.catch(() => {});
 	});
 	const hits = $derived(
 		q.trim() && cat ? cat.registry.search(q.trim(), 50).map(cat.toolCard) : null

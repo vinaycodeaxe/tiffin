@@ -22,7 +22,9 @@
 	let cat = $state.raw<Catalogue | null>(null);
 	$effect(() => {
 		if (!cat && (stats.data.recentTools.length || recipes.items.length))
-			void catalogue().then((c) => (cat = c));
+			void catalogue()
+				.then((c) => (cat = c))
+				.catch(() => {});
 	});
 	const recent = $derived.by(() => {
 		if (!cat) return [];

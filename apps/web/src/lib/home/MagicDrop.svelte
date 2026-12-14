@@ -23,7 +23,7 @@
 	async function onfiles(list: File[]) {
 		busy = true;
 		try {
-			const [added, c] = await Promise.all([shelf.addFiles(list), catalogue()]);
+			const [added, c] = await Promise.all([shelf.addFiles(list), catalogue().catch(() => null)]);
 			cat = c;
 			dropped = added;
 		} finally {
@@ -124,6 +124,10 @@
 						</button>
 					{/each}
 				</div>
+			{:else if !cat}
+				<p class="muted">
+					Couldn't load the suggestions. <a href={link('/tools')}>Browse all tools</a> instead.
+				</p>
 			{:else}
 				<p class="muted">
 					No tool takes this exact mix of files. Try dropping one kind at a time, or <a

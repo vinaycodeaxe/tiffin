@@ -288,3 +288,24 @@ for (const path of [
 		).toEqual([]);
 	});
 }
+
+test('the open command palette has no detectable accessibility violations', async ({ page }) => {
+	await page.goto('./');
+	await page.keyboard.press('ControlOrMeta+k');
+	const input = page.getByRole('combobox');
+	const scan = async () =>
+		(
+			await new AxeBuilder({ page })
+				.include('dialog.palette')
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+				.analyze()
+		).violations.map(
+			(v) => `${v.id}: ${v.nodes.length} × ${v.help} — ${v.nodes[0]?.target.join(' ')}`
+		);
+	await input.fill('pdf');
+	await expect(page.getByRole('option', { name: /Merge PDF/ })).toBeVisible();
+	expect(await scan()).toEqual([]);
+	await input.fill('no such tool here');
+	await expect(page.getByRole('status').filter({ hasText: 'No matches' })).toBeVisible();
+	expect(await scan()).toEqual([]);
+});

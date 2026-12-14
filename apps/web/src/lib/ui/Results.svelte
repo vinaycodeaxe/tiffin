@@ -80,7 +80,10 @@
 	// Next-step suggestions need the whole catalogue: loaded once there are results, not with the page.
 	let cat = $state.raw<Catalogue | null>(null);
 	$effect(() => {
-		if (results.length && !cat) void catalogue().then((c) => (cat = c));
+		if (results.length && !cat)
+			void catalogue()
+				.then((c) => (cat = c))
+				.catch(() => {});
 	});
 
 	const nextTools = $derived.by(() => {
@@ -105,6 +108,17 @@
 	async function copyText() {
 		await navigator.clipboard.writeText(text);
 		toasts.show({ kind: 'success', title: 'Copied to clipboard' });
+	}
+
+	function downloadZip() {
+		downloadAll(results, zipName).catch(() =>
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't put the files in a ZIP",
+				body: 'Try again, or download them one by one.',
+				action: { label: 'Try again', run: downloadZip }
+			})
+		);
 	}
 </script>
 
@@ -173,9 +187,7 @@
 
 	<div class="actions">
 		{#if results.length > 1}
-			<Button variant="primary" icon="download" onclick={() => downloadAll(results, zipName)}>
-				Download all (.zip)
-			</Button>
+			<Button variant="primary" icon="download" onclick={downloadZip}>Download all (.zip)</Button>
 		{:else if results.length === 1}
 			<Button variant="primary" icon="download" onclick={() => download(results[0]!)}>
 				Download
