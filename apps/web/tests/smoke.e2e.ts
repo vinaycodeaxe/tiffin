@@ -4,7 +4,7 @@ import { extname, join, relative, sep } from 'node:path';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
 import { expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
-import { baseURL, hostHeaders, server } from './hosting';
+import { baseURL, hostHeaders, server, vendorFile } from './hosting';
 
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
 // what a base path can break (links, asset and worker URLs, the manifest, the service worker): CI runs
@@ -142,15 +142,32 @@ test.describe('Azure Static Web Apps rules', SMOKE, () => {
 	});
 
 	test('caching, trailing slashes and the 404 page', async ({ request }) => {
-		const page = await request.get('tools/merge-pdf');
-		expect(page.status()).toBe(200);
-		expect(page.headers()['cache-control']).toBe('no-cache');
-		const script = (await page.text()).match(/\/_app\/immutable\/[^"']+\.js/)?.[0];
+		// Cloudflare can inject a beacon on a browser navigation but not on an Accept: */* request.
+		for (const [path, file] of [
+			['./', 'index.html'],
+			['tools/merge-pdf', 'tools/merge-pdf.html']
+		] as const) {
+			const doc = await request.get(path, { headers: { Accept: 'text/html' } });
+			expect(doc.status()).toBe(200);
+			expect(doc.headers()['cache-control']).toBe('public, no-cache, no-transform');
+			expect(await doc.text()).toBe(readFileSync(`build/${file}`, 'utf8'));
+		}
+		const script = readFileSync('build/index.html', 'utf8').match(
+			/\/_app\/immutable\/[^"']+\.js/
+		)?.[0];
 		expect(script).toBeTruthy();
-		const js = await request.get(script!.slice(1));
-		expect(js.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
-		for (const path of ['service-worker.js', 'manifest.webmanifest', 'tools'])
-			expect((await request.get(path)).headers()['cache-control'], path).toBe('no-cache');
+		for (const path of [script!.slice(1), vendorFile('vendor/tesseract/worker.min.js')]) {
+			const asset = await request.head(path);
+			expect(asset.status(), path).toBe(200);
+			expect(asset.headers()['cache-control'], path).toBe('public, max-age=31536000, immutable');
+		}
+		for (const path of [
+			'service-worker.js',
+			'manifest.webmanifest',
+			'_app/version.json',
+			'_app/offline.json'
+		])
+			expect((await request.head(path)).headers()['cache-control'], path).toContain('no-cache');
 
 		// Azure answers a page's URL with a trailing slash too (the canonical link names one URL),
 		// and redirects the file name to the page's URL.

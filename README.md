@@ -141,7 +141,7 @@ A test that fails gets one retry in CI: if it then passes, it's listed as flaky 
 
 `pnpm build` writes `build/staticwebapp.config.json` ([`scripts/write-swa-config.mjs`](apps/web/scripts/write-swa-config.mjs)) from `security.config.js`:
 
-- **Headers** on every response: the CSP (combined with each page's hash-based `<meta>` CSP, so both apply), COOP/COEP (cross-origin isolated from the first visit), `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` and `Cache-Control: no-cache`, except `/_app/immutable/*`, which is cached for a year.
+- **Headers** on every response: the CSP (combined with each page's hash-based `<meta>` CSP, so both apply), COOP/COEP (cross-origin isolated from the first visit), `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy`. Azure's default `Cache-Control: public, no-cache, no-transform` requires revalidation and [prevents Cloudflare from injecting an analytics beacon](https://developers.cloudflare.com/web-analytics/get-started/#sites-proxied-through-cloudflare) into HTML. `/_app/immutable/*` and `/vendor/*` override it with one-year immutable caching and remain compressible.
 - **A rewrite for every prerendered page** (`/tools` → `tools.html`), `trailingSlash: never` (`/tools/` and `/tools.html` redirect to `/tools`), and the app's `404.html` with status 404 for anything else.
 - **A content type for every file extension in the build.** Static Web Apps refuses extensions it doesn't know, so the build fails on an extension missing from `contentTypes` and on files without one, and the config must stay under Azure's 20 KB limit.
 

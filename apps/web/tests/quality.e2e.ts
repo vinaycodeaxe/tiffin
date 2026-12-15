@@ -86,7 +86,7 @@ test(
 		await expect(page.locator('h1')).toBeVisible();
 		const doc = await page.goto('tools/merge-pdf');
 		expect(doc?.headers()['content-type']).toContain('text/html');
-		expect(doc?.headers()['cache-control']).not.toContain('immutable');
+		expect(doc?.headers()['cache-control']).toBe('public, no-cache, no-transform');
 		expect(await doc?.text()).toBe(readFileSync('build/tools/merge-pdf.html', 'utf8'));
 		await expect(page.locator('h1')).toHaveText('Merge PDF');
 		// In-app navigation fetches the next page's code and data, from the cache too. Phones

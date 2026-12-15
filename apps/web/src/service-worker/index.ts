@@ -5,6 +5,7 @@
 // mid-task).
 import { self } from '$app/service-worker';
 import { version } from '$app/env';
+import { CACHE_REVALIDATE } from '../../security.config.js';
 import {
 	CODE_CACHE,
 	isPackPath,
@@ -135,7 +136,7 @@ async function savePages(shell: Cache, pack: OfflineList['pack']) {
 		throw new Error(`${pack.path} does not match the offline manifest`);
 	// The host applies the same security headers to every file. Don't copy the pack's content headers,
 	// validators or immutable caching rules, or invent cross-origin isolation on a headerless host.
-	const headers = new Headers({ 'Cache-Control': 'no-cache' });
+	const headers = new Headers({ 'Cache-Control': CACHE_REVALIDATE });
 	for (const name of Object.keys(__SECURITY_HEADERS__)) {
 		const value = res.headers.get(name);
 		if (value) headers.set(name, value);

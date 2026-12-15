@@ -77,7 +77,9 @@ export function securityHeaders(connect = []) {
 
 /** Hashed build files never change; everything else (pages, service worker, manifest…) is revalidated. */
 export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
-export const CACHE_REVALIDATE = 'no-cache';
+// Keep Cloudflare from injecting its Web Analytics beacon into prerendered HTML. Use the global
+// policy rather than repeating headers on every rewrite (Azure's 20 KB limit). Hashed assets override it.
+export const CACHE_REVALIDATE = 'public, no-cache, no-transform';
 
 /** Hosting config files in the build, never served to (or cached for) browsers. */
 export const HOST_FILES = [
