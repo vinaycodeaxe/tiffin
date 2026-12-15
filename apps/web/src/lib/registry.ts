@@ -1,4 +1,4 @@
-import { ToolRegistry, type Recipe, type ToolMeta } from '@tiffin/core';
+import { accepts, ToolRegistry, type Recipe, type TFile, type ToolMeta } from '@tiffin/core';
 import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools';
 import { link } from '#lib/paths.js';
 
@@ -44,21 +44,59 @@ export function toolHref(tool: ToolMeta | string): string {
 	return link(t ? toolPath(t) : '/tools');
 }
 
-/** Hand-picked order for the home bento (highest demand first). */
+/** The first four are the primary home shortcuts. Prefer everyday jobs to model downloads. */
 export const FEATURED = [
-	'image.remove-bg',
-	'pdf.compress',
-	'pdf.merge',
-	'pdf.to-word',
 	'image.compress',
-	'image.passport',
+	'pdf.merge',
+	'pdf.compress',
+	'pdf.to-word',
 	'image.convert',
 	'pdf.from-images',
 	'pdf.edit-sign',
 	'media.compress',
+	'image.remove-bg',
+	'image.passport',
 	'media.transcribe',
 	'utility.qr'
 ];
+
+/** Put the lightweight form-photo workflow first without changing the Recipes catalogue. */
+export const homeRecipes = [...starterRecipes].sort(
+	(a, b) => Number(b.id === 'form-upload-photo') - Number(a.id === 'form-upload-photo')
+);
+
+/** A handoff must use the entire selection, whether it's a single tool or a recipe's first step. */
+export function compatibleTools(files: Pick<TFile, 'type'>[]) {
+	const types = [...new Set(files.map((f) => f.type))];
+	return registry.all().filter((t) => {
+		if (files.length < (t.minFiles ?? 1) || files.length > (t.maxFiles ?? Infinity)) return false;
+		if (!types.every((type) => accepts(t.accepts, type))) return false;
+		// A video and its captions, not two videos or two caption files.
+		if (t.id === 'media.subtitles')
+			return (
+				types.some((m) => m.startsWith('video/')) && types.some((m) => !m.startsWith('video/'))
+			);
+		return true;
+	});
+}
+
+export function fileSuggestions(files: Pick<TFile, 'type'>[]) {
+	const tools = compatibleTools(files);
+	const rank = (t: ToolMeta) => {
+		if (t.id === 'pdf.compress' && files.length === 1) return -1;
+		const i = FEATURED.indexOf(t.id);
+		if (i !== -1) return i;
+		if ((t.minFiles ?? 1) > 1) return FEATURED.length;
+		return t.accepts.includes('*/*') ? 200 : 100;
+	};
+	const recipes = homeRecipes.filter((r) => {
+		// Transcribe accepts audio too, but this recipe burns captions into the original videos.
+		if (r.id === 'auto-caption-video' && !files.every((f) => f.type.startsWith('video/')))
+			return false;
+		return tools.some((t) => t.id === r.steps[0]?.tool);
+	});
+	return { tools: tools.sort((a, b) => rank(a) - rank(b)), recipes };
+}
 
 /** What a tile or link needs to show a tool, without the tool's full metadata. */
 export interface ToolCard {

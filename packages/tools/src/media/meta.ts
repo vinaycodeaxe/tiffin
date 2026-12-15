@@ -78,6 +78,7 @@ export const textToSpeech = defineTool({
 	accepts: ['text/plain', 'text/markdown', 'application/pdf'],
 	produces: ['audio/wav'],
 	batch: 'none',
+	maxFiles: 1,
 	env: 'main',
 	ui: 'tts',
 	heavy: true,

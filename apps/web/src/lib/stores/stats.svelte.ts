@@ -16,6 +16,7 @@ export interface StatsData {
 	/** Bytes saved by compression tools. */
 	saved: number;
 	recipeRuns: number;
+	pinnedTools: string[];
 	recentTools: string[];
 	milestones: string[];
 	firstRecipeCelebrated: boolean;
@@ -36,32 +37,51 @@ const empty = (): StatsData => ({
 	keptLocal: 0,
 	saved: 0,
 	recipeRuns: 0,
+	pinnedTools: [],
 	recentTools: [],
 	milestones: [],
 	firstRecipeCelebrated: false
 });
+
+function toolIds(value: unknown): string[] {
+	return Array.isArray(value)
+		? [...new Set(value.filter((id): id is string => typeof id === 'string'))]
+		: [];
+}
 
 class Stats {
 	data = $state<StatsData>(empty());
 
 	constructor() {
 		if (!browser) return;
+		this.restore();
+		// A visit in another open tab must not write back pins erased in the Privacy center.
+		window.addEventListener('storage', (event) => {
+			if (event.key === KEY || event.key === null) this.restore();
+		});
+	}
+
+	private restore() {
 		try {
+			const stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<StatsData>;
 			this.data = {
 				...empty(),
-				...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<StatsData>)
+				...stored,
+				pinnedTools: toolIds(stored.pinnedTools),
+				recentTools: toolIds(stored.recentTools)
 			};
 		} catch {
 			this.data = empty();
 		}
 	}
 
-	private persist() {
-		if (!browser) return;
+	private persist(): boolean {
+		if (!browser) return false;
 		try {
 			localStorage.setItem(KEY, JSON.stringify(this.data));
+			return true;
 		} catch {
-			/* blocked */
+			return false;
 		}
 	}
 
@@ -82,10 +102,7 @@ class Stats {
 			keptLocal: d.keptLocal + opts.inputBytes,
 			saved: d.saved + (opts.compress ? Math.max(0, opts.inputBytes - opts.outputBytes) : 0),
 			recipeRuns: d.recipeRuns + (opts.recipe ? 1 : 0),
-			recentTools: [...opts.tools, ...d.recentTools.filter((t) => !opts.tools.includes(t))].slice(
-				0,
-				8
-			)
+			recentTools: toolIds([...opts.tools, ...d.recentTools]).slice(0, 8)
 		};
 		const fresh = MILESTONES.filter((m) => !d.milestones.includes(m.id) && m.reached(next));
 		next.milestones = [...d.milestones, ...fresh.map((m) => m.id)];
@@ -97,9 +114,15 @@ class Stats {
 	visitTool(id: string): void {
 		this.data = {
 			...this.data,
-			recentTools: [id, ...this.data.recentTools.filter((t) => t !== id)].slice(0, 8)
+			recentTools: toolIds([id, ...this.data.recentTools]).slice(0, 8)
 		};
 		this.persist();
+	}
+
+	togglePin(id: string): boolean {
+		const pins = this.data.pinnedTools;
+		this.data.pinnedTools = pins.includes(id) ? pins.filter((t) => t !== id) : [id, ...pins];
+		return this.persist();
 	}
 
 	markCelebrated(): void {

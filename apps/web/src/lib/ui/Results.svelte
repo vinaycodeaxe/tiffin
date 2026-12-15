@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { extOf, formatBytes, formatDelta, type TFile, type ToolMeta } from '@tiffin/core';
 	import { goto } from '$app/navigation';
 	import {
@@ -12,6 +13,7 @@
 		share
 	} from '#lib/files.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
+	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -19,12 +21,15 @@
 	import CompareSlider from './CompareSlider.svelte';
 	import FileThumb from './FileThumb.svelte';
 	import Icon from './Icon.svelte';
+	import SupportLink from './SupportLink.svelte';
 
 	interface Props {
 		results: TFile[];
 		inputs: TFile[];
 		inputBytes: number;
 		outputBytes: number;
+		hasErrors: boolean;
+		sample?: boolean;
 		tool?: ToolMeta;
 		zipName?: string;
 		onsaverecipe?: () => void;
@@ -34,10 +39,19 @@
 		inputs,
 		inputBytes,
 		outputBytes,
+		hasErrors,
+		sample = false,
 		tool,
 		zipName = 'tiffin-results.zip',
 		onsaverecipe
 	}: Props = $props();
+
+	let panel: HTMLElement;
+	onMount(() => {
+		if (!sample) return;
+		panel.focus({ preventScroll: true });
+		panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+	});
 
 	const shrink = $derived(outputBytes < inputBytes && results.length > 0);
 	const compare = $derived(
@@ -89,12 +103,11 @@
 	const nextTools = $derived.by(() => {
 		if (!cat) return [];
 		const { registry } = cat;
-		const types = [...new Set(results.map((r) => r.type))];
 		const list: ToolMeta[] = (tool?.next ?? [])
 			.map((id) => registry.get(id))
 			.filter((t): t is ToolMeta => !!t);
-		for (const t of types)
-			for (const m of registry.forMime(t)) if (m.id !== tool?.id && !list.includes(m)) list.push(m);
+		for (const t of cat.compatibleTools(results))
+			if (t.kind === 'transform' && t.id !== tool?.id && !list.includes(t)) list.push(t);
 		return list.slice(0, 6);
 	});
 
@@ -122,7 +135,7 @@
 	}
 </script>
 
-<section class="results card" aria-label="Results">
+<section class="results card" class:sample aria-label="Results" bind:this={panel} tabindex="-1">
 	<header>
 		<div>
 			<p class="eyebrow">Result</p>
@@ -173,14 +186,16 @@
 					<span class="name" title={f.name}>{f.name}</span>
 					<span class="sub mono">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
 				</span>
-				<Button
-					size="sm"
-					icon="download"
-					onclick={() => download(f)}
-					aria-label="Download {f.name}"
-				>
-					Download
-				</Button>
+				{#if !sample}
+					<Button
+						size="sm"
+						icon="download"
+						onclick={() => download(f)}
+						aria-label="Download {f.name}"
+					>
+						Download
+					</Button>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -201,6 +216,9 @@
 		{/if}
 		{#if onsaverecipe}
 			<Button variant="ghost" icon="layers" onclick={onsaverecipe}>Save as recipe</Button>
+		{/if}
+		{#if results.length && !hasErrors && !prefs.calm}
+			<SupportLink afterResult />
 		{/if}
 	</div>
 
@@ -225,6 +243,9 @@
 		display: grid;
 		gap: var(--s-4);
 		animation: reveal 420ms var(--ease-spring) both;
+	}
+	.results.sample {
+		animation: none;
 	}
 	@keyframes reveal {
 		from {
@@ -297,6 +318,7 @@
 	.actions {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: 8px;
 	}
 	.text-preview {
@@ -350,6 +372,11 @@
 	}
 	.next-chip:active {
 		transform: scale(0.97);
+	}
+	@media (pointer: coarse) {
+		.next-chip {
+			min-height: 44px;
+		}
 	}
 	.media-preview {
 		width: 100%;

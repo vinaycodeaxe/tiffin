@@ -112,6 +112,7 @@ The build (`apps/web/build`) is plain static files. These settings shape it; the
 | `BASE_PATH` | _(empty)_ | Path the site is served under, e.g. `/tiffin` (production: the domain root) |
 | `SITE_URL` | `https://tiffin.tools` + `BASE_PATH` | Public URL including the base path: canonical links, sitemap, `robots.txt`, `security.txt` |
 | `SOURCE_URL` | _(empty)_ | Public source repository; production: `https://github.com/vinaycodeaxe/tiffin`. The app then links it (footer, About, Privacy center), calls itself open source and ships `/.well-known/security.txt`, whose contacts are the repository's security advisories and `SECURITY.md`. Empty, it does none of that |
+| `BUY_ME_A_COFFEE_URL` | _(empty)_ | To enable optional support, set this **Actions repository variable** to your public `https://buymeacoffee.com/<creator>` profile and rebuild. Use the profile itself, not a checkout, query or fragment. Leave it empty to hide both links. The footer and successful results (outside Calm mode) open it in a new tab without a referrer. Nothing is loaded from Buy Me a Coffee before a click. |
 | `PACKS_URL` | _(empty)_ | Where optional model packs (`"optional": true` in `packs.json`) download from; production: `https://filekitpacks.blob.core.windows.net/packs/`. When it's another site (`https://…`), its origin is added to `connect-src` in both content security policies and those packs are left out of the build ([`prune-packs.mjs`](apps/web/scripts/prune-packs.mjs)). See [Model packs host](#model-packs-host) |
 
 ### Azure Static Web Apps (production)

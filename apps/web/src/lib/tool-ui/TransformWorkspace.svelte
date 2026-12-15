@@ -36,6 +36,7 @@
 	const registry = $derived(new ToolRegistry([tool]));
 
 	let files = $state<TFile[]>([]);
+	let sample = $state(false);
 	let params = $state<Params>({});
 	const run = new RunState();
 	let rejected = $state<string[]>([]);
@@ -78,7 +79,9 @@
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
 		params = resolveParams(tool.params, {});
 		if (ui.handoff.length) {
-			addTFiles(shelf.get(ui.handoff));
+			const picked = shelf.get(ui.handoff);
+			sample = picked.length === 1 && picked[0]?.from === 'sample';
+			addTFiles(picked);
 			ui.handoff = [];
 		}
 		void loadAssist();
@@ -147,6 +150,7 @@
 
 	function clearAll() {
 		files = [];
+		sample = false;
 		rejected = [];
 		run.reset();
 	}
@@ -155,6 +159,20 @@
 		shelf.items.filter((f) => accepts(tool.accepts, f.type) && !files.includes(f))
 	);
 </script>
+
+{#snippet runButton()}
+	<Button
+		variant="primary"
+		size="lg"
+		full
+		icon={run.running ? undefined : 'play'}
+		busy={run.running}
+		disabled={!canRun}
+		onclick={start}
+	>
+		{run.running ? 'Working…' : (officeRunLabel ?? runLabel)}
+	</Button>
+{/snippet}
 
 <div class="workspace">
 	<div class="col main">
@@ -186,12 +204,14 @@
 			<section class="card inputs" aria-label="Input files">
 				<header>
 					<strong>
-						{files.length} file{files.length === 1 ? '' : 's'} · {formatBytes(
+						{sample ? 'Sample' : `${files.length} file${files.length === 1 ? '' : 's'}`} · {formatBytes(
 							files.reduce((n, f) => n + f.blob.size, 0)
 						)}
 					</strong>
 					<div class="row-actions">
-						<Button size="sm" variant="ghost" icon="trash" onclick={clearAll}>Clear</Button>
+						<Button size="sm" variant="ghost" icon="trash" onclick={clearAll}>
+							{sample ? 'Clear sample' : 'Clear'}
+						</Button>
 					</div>
 				</header>
 				{#if reduce && files.length > 1}<p class="hint">
@@ -200,10 +220,14 @@
 				<FileList
 					{files}
 					orderable={reduce}
-					onremove={(i) => (files = files.filter((_, j) => j !== i))}
+					onremove={sample ? undefined : (i) => (files = files.filter((_, j) => j !== i))}
 					onmove={move}
 				/>
-				<DropZone {onfiles} accept={tool.accepts} title="Add more" hint="Drop or choose" />
+				{#if sample && !runs}
+					{@render runButton()}
+				{:else if !sample}
+					<DropZone {onfiles} accept={tool.accepts} title="Add more" hint="Drop or choose" />
+				{/if}
 				{#if tool.camera}
 					<CameraButton facing={tool.camera} {onfiles} label="Take another photo" />
 				{/if}
@@ -219,7 +243,7 @@
 			</p>
 		{/if}
 
-		{#if shelfCandidates.length && !run.running}
+		{#if !sample && shelfCandidates.length && !run.running}
 			<details class="shelf-pick">
 				<summary>
 					<Icon name="layers" size={16} /> Use files from your shelf ({shelfCandidates.length})
@@ -268,10 +292,12 @@
 		{#if run.status === 'done' && run.results.length}
 			<InstallPrompt />
 			<Results
+				{sample}
 				results={run.results}
 				{inputs}
 				inputBytes={run.inputBytes}
 				outputBytes={run.outputBytes}
+				hasErrors={run.errors.length > 0}
 				{tool}
 				zipName={`${tool.id.split('.')[1]}-results.zip`}
 				onsaverecipe={saveAsRecipe}
@@ -304,17 +330,7 @@
 						: ''}
 				</p>
 			{/if}
-			<Button
-				variant="primary"
-				size="lg"
-				full
-				icon={run.running ? undefined : 'play'}
-				busy={run.running}
-				disabled={!canRun}
-				onclick={start}
-			>
-				{run.running ? 'Working…' : (officeRunLabel ?? runLabel)}
-			</Button>
+			{#if !sample || runs}{@render runButton()}{/if}
 			{#if !inputs.length}<p class="hint center">
 					{tool.textInput
 						? 'Type some text or add a file to start'

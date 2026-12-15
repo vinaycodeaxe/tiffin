@@ -1,19 +1,26 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { accepts, formatBytes, type ToolMeta } from '@tiffin/core';
+	import { formatBytes } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { shelf, type ShelfItem } from '#lib/stores/shelf.svelte.js';
+	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import sunset from './sunset.svg';
 
-	let dropped = $state<ShelfItem[]>([]);
+	let { dropped = $bindable([]), sampleHref }: { dropped?: ShelfItem[]; sampleHref?: string } =
+		$props();
 	let busy = $state(false);
+	let artwork: HTMLImageElement | undefined = $state();
+	let heading: HTMLHeadingElement | undefined = $state();
 	/** Which tools take which files: the whole catalogue, loaded with the first drop. */
 	let cat = $state.raw<Catalogue | null>(null);
+	const suggestions = $derived(cat?.fileSuggestions(dropped));
 
 	/** Pre-fill from the OS (file handler / share sheet). */
 	export async function take(list: File[]) {
@@ -26,40 +33,52 @@
 			const [added, c] = await Promise.all([shelf.addFiles(list), catalogue().catch(() => null)]);
 			cat = c;
 			dropped = added;
+			await tick();
+			heading?.focus();
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't read the files",
+				body: 'Try choosing them again.'
+			});
 		} finally {
 			busy = false;
 		}
 	}
 
-	/** Featured tools first, then tools made for this file type, then tools that take any file. */
-	const rank = (t: ToolMeta) => {
-		const i = cat!.FEATURED.indexOf(t.id);
-		return i !== -1 ? i : t.accepts.includes('*/*') ? 200 : 100;
-	};
-
-	/** Tools that can take every dropped file, best first. */
-	const tools = $derived.by((): ToolMeta[] => {
-		if (!dropped.length || !cat) return [];
-		const types = [...new Set(dropped.map((f) => f.type))];
-		return cat.registry
-			.all()
-			.filter((t) => t.accepts.length && types.every((m) => accepts(t.accepts, m)))
-			.filter((t) => !(t.minFiles && dropped.length < t.minFiles))
-			.sort((a, b) => rank(a) - rank(b));
-	});
-
-	const recipes = $derived.by(() => {
-		if (!dropped.length || !cat) return [];
-		const { registry } = cat;
-		return cat.starterRecipes.filter((r) => {
-			const first = registry.get(r.steps[0]!.tool);
-			return !!first && dropped.every((f) => accepts(first.accepts, f.type));
-		});
-	});
-
-	function go(href: string) {
-		ui.handoff = dropped.map((f) => f.id);
+	function go(href: string, files = dropped) {
+		ui.handoff = files.map((f) => f.id);
 		void goto(href);
+	}
+
+	/** Turn the illustration into a full-size JPEG only when asked. The normal tool does the rest. */
+	async function trySample() {
+		const image = artwork;
+		if (!image || !sampleHref || busy) return;
+		busy = true;
+		try {
+			await image.decode();
+			const canvas = document.createElement('canvas');
+			canvas.width = image.naturalWidth;
+			canvas.height = image.naturalHeight;
+			const ctx = canvas.getContext('2d');
+			if (!ctx) throw new Error('Canvas unavailable');
+			ctx.drawImage(image, 0, 0);
+			const blob = await new Promise<Blob | null>((resolve) =>
+				canvas.toBlob(resolve, 'image/jpeg', 0.97)
+			);
+			if (!blob) throw new Error('JPEG unavailable');
+			if (image.isConnected)
+				go(sampleHref, shelf.add([{ name: 'sample-sunset.jpg', type: blob.type, blob }], 'sample'));
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't create the sample image",
+				body: 'Try again or choose a file from your device.'
+			});
+		} finally {
+			busy = false;
+		}
 	}
 
 	const total = $derived(dropped.reduce((n, f) => n + f.blob.size, 0));
@@ -67,14 +86,38 @@
 
 <div class="magic">
 	{#if !dropped.length}
-		<DropZone
-			{onfiles}
-			variant="hero"
-			paste
-			title="Drop any file — Tiffin suggests what to do"
-			hint="PDF, images, audio, video, CSV, JSON, Excel, ZIP… · or paste with ⌘V"
-		/>
-		{#if busy}<p class="muted center">Reading…</p>{/if}
+		<DropZone {onfiles} variant="hero" paste title="Drop or paste files here">
+			{#snippet children(choose)}
+				<div class="landing">
+					<div class="art" aria-hidden="true">
+						<span class="sheet"><Icon name="file-text" size={24} /></span>
+						<img bind:this={artwork} src={sunset} alt="" draggable="false" />
+						<span class="sound"><Icon name="audio-lines" size={24} /></span>
+					</div>
+					<div>
+						<p class="title">Drop or paste files here</p>
+						<p class="hint muted" role="status">
+							{busy ? 'Preparing…' : "We'll suggest tools that fit."}
+						</p>
+					</div>
+					<div class="actions">
+						<Button variant="primary" icon="folder-open" disabled={busy} onclick={choose}>
+							Choose files
+						</Button>
+						{#if sampleHref}
+							<Button
+								icon="play"
+								disabled={busy}
+								onclick={trySample}
+								title="Try Compress image with the sunset illustration"
+							>
+								Try a sample
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{/snippet}
+		</DropZone>
 	{:else}
 		<section class="card picked" aria-labelledby="magic-h">
 			<header>
@@ -83,7 +126,7 @@
 					{#if dropped.length > 5}<span class="more mono">+{dropped.length - 5}</span>{/if}
 				</div>
 				<div class="meta">
-					<h2 id="magic-h">
+					<h2 id="magic-h" tabindex="-1" bind:this={heading}>
 						What should we do with {dropped.length === 1
 							? `“${dropped[0]!.name}”`
 							: `${dropped.length} files`}?
@@ -95,27 +138,10 @@
 				</Button>
 			</header>
 
-			{#if recipes.length}
-				<h3 class="eyebrow">Recipes · several steps in one click</h3>
-				<div class="grid">
-					{#each recipes.slice(0, 4) as r (r.id)}
-						<button type="button" class="opt recipe" onclick={() => go(link(`/recipes/${r.id}`))}>
-							<span class="emoji" aria-hidden="true">{r.emoji}</span>
-							<span class="txt">
-								<strong>{r.name}</strong><span class="muted">
-									{r.steps.length} steps · {r.description}
-								</span>
-							</span>
-							<Icon name="arrow-right" size={18} />
-						</button>
-					{/each}
-				</div>
-			{/if}
-
-			{#if tools.length}
-				<h3 class="eyebrow">Tools</h3>
-				<div class="grid">
-					{#each tools.slice(0, 9) as t (t.id)}
+			{#if suggestions?.tools.length}
+				<h3 class="eyebrow">Suggested tools</h3>
+				<div class="grid tools">
+					{#each suggestions.tools.slice(0, 9) as t (t.id)}
 						<button type="button" class="opt" onclick={() => go(cat!.toolHref(t))}>
 							<span class="ic"><Icon name={t.icon} size={20} /></span>
 							<span class="txt">
@@ -124,6 +150,22 @@
 						</button>
 					{/each}
 				</div>
+				{#if suggestions.recipes.length}
+					<h3 class="eyebrow">Recipes · several steps in one click</h3>
+					<div class="grid">
+						{#each suggestions.recipes.slice(0, 4) as r (r.id)}
+							<button type="button" class="opt recipe" onclick={() => go(link(`/recipes/${r.id}`))}>
+								<span class="emoji" aria-hidden="true">{r.emoji}</span>
+								<span class="txt">
+									<strong>{r.name}</strong><span class="muted">
+										{r.steps.length} steps · {r.description}
+									</span>
+								</span>
+								<Icon name="arrow-right" size={18} />
+							</button>
+						{/each}
+					</div>
+				{/if}
 			{:else if !cat}
 				<p class="muted">
 					Couldn't load the suggestions. <a href={link('/tools')}>Browse all tools</a> instead.
@@ -145,9 +187,83 @@
 	.magic {
 		width: 100%;
 	}
-	.center {
+	.landing {
+		display: grid;
+		justify-items: center;
+		gap: var(--s-4);
 		text-align: center;
-		margin-top: var(--s-2);
+		padding: clamp(20px, 3vw, 36px) var(--s-3);
+		border-radius: inherit;
+		background: radial-gradient(ellipse at 50% 10%, var(--local-soft), transparent 75%);
+	}
+	.art {
+		display: flex;
+		align-items: center;
+		padding: 4px 0;
+	}
+	.art span {
+		display: grid;
+		place-items: center;
+		width: 50px;
+		height: 58px;
+		border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+		border-radius: 10px;
+		box-shadow: var(--shadow-1);
+	}
+	.sheet {
+		color: var(--local);
+		background: color-mix(in srgb, var(--local) 12%, var(--surface));
+		transform: translateY(3px) rotate(-14deg);
+	}
+	.sound {
+		color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+		transform: translateY(3px) rotate(14deg);
+	}
+	.art img {
+		z-index: 1;
+		width: 104px;
+		aspect-ratio: 16 / 9;
+		margin: 0 -6px;
+		border-radius: 10px;
+		border: 3px solid #fff;
+		box-shadow: var(--shadow-2);
+	}
+	.title {
+		font-size: var(--fs-20);
+		font-weight: 650;
+		letter-spacing: -0.02em;
+	}
+	.hint {
+		font-size: var(--fs-14);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--s-2);
+	}
+	@media (max-width: 380px) {
+		.landing {
+			padding-block: var(--s-4);
+			gap: var(--s-3);
+		}
+		.actions :global(svg) {
+			display: none;
+		}
+	}
+	@media (max-width: 719px) and (max-height: 680px) {
+		.landing {
+			padding-block: var(--s-3);
+			gap: var(--s-2);
+		}
+		.art span {
+			width: 36px;
+			height: 38px;
+		}
+		.art img {
+			width: 68px;
+		}
 	}
 	.picked {
 		padding: var(--s-5);
@@ -186,6 +302,7 @@
 	h2 {
 		font-size: var(--fs-20);
 		overflow-wrap: anywhere;
+		margin-bottom: 6px;
 	}
 	.small {
 		font-size: var(--fs-12);
@@ -196,7 +313,12 @@
 	.grid {
 		display: grid;
 		gap: var(--s-2);
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+	}
+	@media (min-width: 900px) {
+		.grid.tools {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
 	}
 	.opt {
 		display: flex;
@@ -245,6 +367,7 @@
 		flex-direction: column;
 		gap: 2px;
 		min-width: 0;
+		overflow-wrap: anywhere;
 		flex: 1;
 	}
 	.txt .muted {
@@ -254,5 +377,21 @@
 		line-clamp: 2;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+	}
+	@media (max-width: 600px) {
+		.picked {
+			padding: var(--s-3);
+		}
+		.tools .opt {
+			min-height: 52px;
+			padding: var(--s-2);
+		}
+		.tools .ic {
+			width: 36px;
+			height: 36px;
+		}
+		.tools .muted {
+			display: none;
+		}
 	}
 </style>

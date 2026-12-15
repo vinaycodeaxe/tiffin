@@ -5,9 +5,9 @@
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
+	import type { ShelfItem } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import MagicDrop from '#lib/home/MagicDrop.svelte';
-	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import RecipeCard from '#lib/ui/RecipeCard.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -15,26 +15,37 @@
 
 	let { data }: PageProps = $props();
 
-	const featured = $derived(data.featured);
 	const total = $derived(data.total);
-	// Recent tools and the visitor's own recipes live only in this browser; showing them needs the whole
-	// catalogue, loaded after the page when there are any.
+	let dropped = $state<ShelfItem[]>([]);
+	// A first visit needs only the featured tools. Resolve personal shortcuts after hydration.
 	let cat = $state.raw<Catalogue | null>(null);
+	let unavailable = $state(false);
 	$effect(() => {
-		if (!cat && (stats.data.recentTools.length || recipes.items.length))
+		if (
+			!cat &&
+			(stats.data.pinnedTools.length || stats.data.recentTools.length || recipes.items.length)
+		)
 			void catalogue()
 				.then((c) => (cat = c))
-				.catch(() => {});
+				.catch(() => (unavailable = true));
 	});
-	const recent = $derived.by(() => {
+	function cards(ids: string[]) {
 		if (!cat) return [];
 		const { registry, toolCard } = cat;
-		return stats.data.recentTools
+		return ids
 			.map((id) => registry.get(id))
 			.filter((t) => !!t)
-			.slice(0, 6)
 			.map(toolCard);
-	});
+	}
+	const pinned = $derived(cards(stats.data.pinnedTools));
+	const recent = $derived(
+		cards(stats.data.recentTools.filter((id) => !stats.data.pinnedTools.includes(id))).slice(0, 4)
+	);
+	const featured = $derived(
+		data.featured.filter(
+			(t) => !pinned.some((p) => p.id === t.id) && !recent.some((r) => r.id === t.id)
+		)
+	);
 	const mine = $derived(
 		cat
 			? [...recipes.items]
@@ -57,83 +68,97 @@
 </svelte:head>
 
 <section class="hero grid-bg">
-	<div class="container inner">
-		<p class="eyebrow pill">
-			<Icon name="shield-check" size={14} /> 0 bytes uploaded<span class="wide">
-				&nbsp;· enforced by your browser
-			</span>
-		</p>
-		<h1>Your files never leave your device.</h1>
-		<p class="lede">
-			{total} tools for PDFs, images, audio and data — plus <strong>Recipes</strong> that chain them into
-			one-click workflows you can share as a link. All running in your browser, even offline.
-		</p>
-		<MagicDrop />
-		<ul class="proof" aria-label="Guarantees">
-			<li><Icon name="wifi-off" size={16} /> Works in airplane mode</li>
-			<li><Icon name="cpu" size={16} /> AI runs on your device</li>
-			<li><Icon name="zap" size={16} /> No limits, no sign-up</li>
-			<!-- Only while the source is published (SOURCE_URL). -->
-			{#if SITE.source}<li><Icon name="git-branch" size={16} /> Open source</li>{/if}
-		</ul>
+	<div class="container" class:intro={!dropped.length}>
+		<div class:visually-hidden={dropped.length > 0}>
+			<h1>Quick fixes for <span>your files.</span></h1>
+			<p class="lede">
+				Compress, convert and merge PDFs, images and more. Everything runs on your device.
+			</p>
+			<ul class="proof" aria-label="Guarantees">
+				<li><Icon name="wifi-off" size={16} /> Works offline</li>
+				<li><Icon name="zap" size={16} /> No sign-up</li>
+				{#if SITE.source}<li><Icon name="git-branch" size={16} /> Open source</li>{/if}
+			</ul>
+		</div>
+		<MagicDrop bind:dropped sampleHref={data.sampleHref} />
 	</div>
 </section>
 
-{#if recent.length}
-	<section class="container block" aria-labelledby="continue-h">
+{#if !dropped.length}
+	<section class="container block shortcuts" aria-labelledby="tools-h">
 		<div class="head">
-			<h2 id="continue-h">Continue</h2>
+			<h2 id="tools-h">{pinned.length || recent.length ? 'Your tools' : 'Popular tools'}</h2>
+			<a href={link('/tools')} class="see">
+				All {total} tools <Icon name="arrow-right" size={16} />
+			</a>
 		</div>
-		<div class="chips">
-			{#each recent as t (t.id)}
-				<a class="recent" href={t.href}><Icon name={t.icon} size={16} /> {t.title}</a>
+		{#if unavailable}
+			<p class="muted" role="status">
+				Couldn't load your shortcuts and saved recipes. Try reloading the page.
+			</p>
+		{/if}
+		{#each [{ title: 'Pinned', icon: 'pin', tools: pinned }, { title: 'Recent', icon: 'clock', tools: recent }] as group (group.title)}
+			{#if group.tools.length}
+				<section class="personal" aria-label={group.title}>
+					<h3><Icon name={group.icon} size={16} /> {group.title}</h3>
+					<div class="chips">
+						{#each group.tools as t (t.id)}
+							<a href={t.href}><Icon name={t.icon} size={16} /> {t.title}</a>
+						{/each}
+					</div>
+				</section>
+			{/if}
+		{/each}
+		{#if featured.length}
+			<div class="quick">
+				{#each featured.slice(0, 4) as t (t.id)}
+					<a href={t.href} class="card">
+						<span class="icon"><Icon name={t.icon} size={22} /></span>
+						<Icon name="arrow-right" size={18} />
+						<strong>{t.title}</strong>
+						<span class="summary">{t.summary}</span>
+					</a>
+				{/each}
+			</div>
+		{/if}
+		{#if featured.length > 4}
+			<div class="chips more-tools">
+				{#each featured.slice(4) as t (t.id)}
+					<a href={t.href}><Icon name={t.icon} size={16} /> {t.title}</a>
+				{/each}
+			</div>
+		{/if}
+	</section>
+
+	<section class="container block" aria-labelledby="recipes-h">
+		<div class="head">
+			<div>
+				<h2 id="recipes-h">Recipes: many steps, one click</h2>
+				<p class="muted sub">
+					Save a sequence of tools and reuse it on one file or a hundred. Share the steps as a link.
+				</p>
+			</div>
+			<Button href={link('/recipes/new')} icon="plus">New recipe</Button>
+		</div>
+		<div class="recipes">
+			{#each mine as r (r.id)}
+				<RecipeCard
+					recipe={r}
+					steps={cat?.recipeSteps(r) ?? []}
+					href={link(`/recipes/run?id=${r.id}`)}
+					badge="Yours"
+					meta="{r.runs} run{r.runs === 1 ? '' : 's'}"
+				/>
+			{/each}
+			{#each data.starters.slice(0, data.starters.length - mine.length) as r (r.id)}
+				<RecipeCard recipe={r} steps={r.steps} href={link(`/recipes/${r.id}`)} meta={r.audience} />
 			{/each}
 		</div>
+		<p class="more">
+			<a href={link('/recipes')}>All recipes <Icon name="arrow-right" size={14} /></a>
+		</p>
 	</section>
 {/if}
-
-<section class="container block" aria-labelledby="recipes-h">
-	<div class="head">
-		<div>
-			<p class="eyebrow">The Tiffin difference</p>
-			<h2 id="recipes-h">Recipes: many steps, one click</h2>
-			<p class="muted sub">
-				Stack tools into a workflow once — run it on one file or a hundred. Share it as a link; the
-				recipe travels, your files never do.
-			</p>
-		</div>
-		<Button href={link('/recipes/new')} icon="plus">New recipe</Button>
-	</div>
-	<div class="recipes">
-		{#each mine as r (r.id)}
-			<RecipeCard
-				recipe={r}
-				steps={cat?.recipeSteps(r) ?? []}
-				href={link(`/recipes/run?id=${r.id}`)}
-				badge="Yours"
-				meta="{r.runs} run{r.runs === 1 ? '' : 's'}"
-			/>
-		{/each}
-		{#each data.starters.slice(0, 6 - mine.length) as r (r.id)}
-			<RecipeCard recipe={r} steps={r.steps} href={link(`/recipes/${r.id}`)} meta={r.audience} />
-		{/each}
-	</div>
-	<p class="more">
-		<a href={link('/recipes')}>All recipes <Icon name="arrow-right" size={14} /></a>
-	</p>
-</section>
-
-<section class="container block" aria-labelledby="popular-h">
-	<div class="head">
-		<h2 id="popular-h">Popular tools</h2>
-		<a href={link('/tools')} class="see">All {total} tools <Icon name="arrow-right" size={14} /></a>
-	</div>
-	<div class="bento">
-		{#each featured as t, i (t.id)}
-			<ToolTile tool={t} size={i < 2 ? 'lg' : 'sm'} />
-		{/each}
-	</div>
-</section>
 
 <section class="container block" aria-labelledby="cats-h">
 	<h2 id="cats-h" class="head">Browse by kind</h2>
@@ -182,10 +207,8 @@
 			<h2 id="how-h">How can it work without uploading?</h2>
 			<p class="muted">
 				Tiffin ships the tools to you instead of shipping your files to a server. PDF engines, image
-				codecs, OCR and AI models run inside your browser tab using WebAssembly. The site's security
-				policy forbids it from connecting anywhere else, and you can watch the live request counter
-				in the
-				<a href={link('/privacy')}>Privacy center</a>.
+				codecs, OCR and AI models run inside your browser tab using WebAssembly. See the security
+				policy and live request counter in the Privacy center.
 			</p>
 		</div>
 		<Button href={link('/privacy')} icon="shield">See the proof</Button>
@@ -195,62 +218,83 @@
 <style>
 	.hero {
 		border-bottom: 1px solid var(--line);
-		padding: var(--s-7) 0 var(--s-6);
+		padding-block: clamp(24px, 4vw, 56px);
 		background-position: center top;
 	}
-	.inner {
-		display: flex;
-		flex-direction: column;
+	.intro {
+		display: grid;
 		align-items: center;
 		text-align: center;
-		gap: var(--s-4);
-		max-width: 860px;
-	}
-	.pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		padding: 6px 12px;
-		border-radius: 999px;
-		background: var(--local-soft);
-		color: var(--local);
-	}
-	.wide {
-		display: none;
-	}
-	@media (min-width: 520px) {
-		.wide {
-			display: inline;
-		}
+		gap: var(--s-5);
 	}
 	h1 {
-		font-size: clamp(2.1rem, 6vw, var(--fs-48));
-		letter-spacing: -0.035em;
-		max-width: 16ch;
+		font-size: clamp(1.625rem, 8vw, var(--fs-48));
+		letter-spacing: -0.045em;
+		line-height: 1.06;
+	}
+	h1 span {
+		color: var(--accent);
 	}
 	.lede {
-		font-size: clamp(1rem, 2.2vw, 1.2rem);
+		font-size: clamp(1rem, 1.6vw, 1.125rem);
 		color: var(--muted);
-		max-width: 60ch;
-	}
-	.lede strong {
-		color: var(--text);
+		max-width: 44ch;
+		margin: var(--s-3) auto 0;
 	}
 	.proof {
 		list-style: none;
-		margin: var(--s-2) 0 0;
+		margin: var(--s-4) 0 0;
 		padding: 0;
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: var(--s-2) var(--s-5);
+		gap: var(--s-2) clamp(10px, 3vw, 20px);
 		color: var(--muted);
-		font-size: var(--fs-14);
+		font-size: var(--fs-12);
 	}
 	.proof li {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+	}
+	.proof :global(svg) {
+		color: var(--local);
+	}
+	@media (max-width: 380px), (max-width: 719px) and (max-height: 760px) {
+		.hero {
+			padding-block: var(--s-4);
+		}
+		.intro {
+			gap: var(--s-4);
+		}
+		.lede {
+			font-size: var(--fs-14);
+		}
+		.proof {
+			gap: var(--s-2);
+			margin-top: var(--s-3);
+		}
+	}
+	@media (min-width: 880px) {
+		.intro {
+			grid-template-columns: 0.95fr 1.05fr;
+			text-align: left;
+			gap: var(--s-7);
+		}
+		h1 {
+			font-size: clamp(2.75rem, 4.6vw, 3.75rem);
+		}
+		h1 span {
+			display: block;
+		}
+		.lede {
+			margin: var(--s-4) 0 0;
+		}
+		.proof {
+			justify-content: start;
+			font-size: var(--fs-14);
+			margin-top: var(--s-5);
+		}
 	}
 	.block {
 		margin-top: var(--s-7);
@@ -264,7 +308,7 @@
 		margin-bottom: var(--s-4);
 	}
 	h2 {
-		font-size: var(--fs-24);
+		font-size: clamp(var(--fs-20), 3vw, var(--fs-24));
 	}
 	.sub {
 		max-width: 62ch;
@@ -275,47 +319,173 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
+		min-height: 24px;
 		font-weight: 600;
+		font-size: var(--fs-14);
 	}
 	.more {
 		margin-top: var(--s-3);
+	}
+	.shortcuts {
+		margin-top: clamp(16px, 3vw, 36px);
+	}
+	.shortcuts .head {
+		align-items: center;
+		margin-bottom: var(--s-3);
+	}
+	.personal {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		margin-bottom: var(--s-3);
+		gap: var(--s-2);
+	}
+	.personal h3 {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 84px;
+		color: var(--muted);
+		font-size: var(--fs-14);
 	}
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--s-2);
 	}
-	.recent {
+	.personal .chips {
+		flex: 1 1 250px;
+	}
+	.chips a {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
 		min-height: 40px;
-		padding: 0 14px;
+		padding: 4px 14px;
 		border-radius: 999px;
 		border: 1px solid var(--line);
-		background: var(--tile);
+		background: var(--surface);
 		color: var(--text);
 		font-size: var(--fs-14);
 		font-weight: 550;
 	}
-	.recent:hover {
-		background: var(--tile-hover);
-		text-decoration: none;
+	.chips a :global(svg) {
+		color: var(--muted);
+		flex: none;
 	}
-	.recipes {
-		display: grid;
-		gap: var(--s-3);
-		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+	.personal a :global(svg) {
+		color: var(--accent);
 	}
-	.bento {
+	.more-tools {
+		margin-top: var(--s-4);
+	}
+	.quick {
 		display: grid;
 		gap: var(--s-3);
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
+	.quick a {
+		--tone: var(--accent);
+		display: grid;
+		grid-template-columns: 1fr auto;
+		gap: 8px;
+		align-content: start;
+		align-items: center;
+		padding: 14px;
+		color: var(--muted);
+		font-size: var(--fs-14);
+		transition:
+			border-color var(--t-state) var(--ease),
+			background var(--t-state) var(--ease);
+	}
+	.quick a:nth-child(2) {
+		--tone: var(--local);
+	}
+	.quick a:nth-child(3) {
+		--tone: var(--warning);
+	}
+	.quick a:nth-child(4) {
+		--tone: var(--focus);
+	}
+	.quick a:hover,
+	.chips a:hover {
+		border-color: var(--line-strong);
+		background: var(--tile);
+		text-decoration: none;
+	}
+	.quick .icon {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		background: color-mix(in srgb, var(--tone) 12%, transparent);
+		color: var(--tone);
+		border-radius: var(--r-btn);
+	}
+	.quick strong {
+		grid-column: 1 / -1;
+		line-height: 1.25;
+		color: var(--text);
+		letter-spacing: -0.01em;
+		font-weight: 650;
+	}
+	.summary {
+		display: none;
+	}
+	@media (max-width: 380px), (max-width: 719px) and (max-height: 800px) {
+		.quick {
+			gap: var(--s-2);
+		}
+		.quick a {
+			display: flex;
+			padding: var(--s-2);
+			min-height: 50px;
+			overflow-wrap: anywhere;
+		}
+		.quick .icon {
+			flex: none;
+			width: 30px;
+			height: 30px;
+			border-radius: var(--r-input);
+		}
+		.quick a > :global(svg) {
+			display: none;
+		}
+	}
+	@media (max-width: 719px) and (max-height: 680px) {
+		.hero {
+			padding-block: var(--s-3);
+		}
+		.intro {
+			gap: var(--s-3);
+		}
+		.shortcuts {
+			margin-top: var(--s-3);
+		}
+		.shortcuts .head {
+			margin-bottom: var(--s-2);
+		}
+	}
 	@media (min-width: 720px) {
-		.bento {
+		.quick {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
+		.quick a {
+			padding: var(--s-4);
+		}
+		.quick strong {
+			font-size: var(--fs-16);
+		}
+		.summary {
+			display: block;
+			grid-column: 1 / -1;
+			line-height: 1.4;
+		}
+	}
+	.recipes {
+		display: grid;
+		gap: var(--s-3);
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
 	}
 	.cats {
 		display: grid;
@@ -385,7 +555,8 @@
 	}
 	@media (pointer: coarse) {
 		.see,
-		.more a {
+		.more a,
+		.chips a {
 			min-height: 44px;
 		}
 	}

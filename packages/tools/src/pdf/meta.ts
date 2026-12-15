@@ -749,6 +749,7 @@ export const editSign = defineTool({
 	accepts: pdf,
 	produces: pdf,
 	batch: 'none',
+	maxFiles: 1,
 	env: 'main',
 	ui: 'pdf-edit-sign',
 	offlineReady: true,

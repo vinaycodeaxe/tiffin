@@ -253,14 +253,18 @@
 			</li>
 			<li>
 				<span>
-					<strong>Impact counters</strong>
-					<span class="muted">— {stats.data.runs} runs, never sent anywhere.</span>
+					<strong>Impact counters, pins and recent tools</strong>
+					<span class="muted">
+						— {stats.data.runs} runs. Shortcuts remember tool IDs, not file names.
+					</span>
 				</span>
 				<Button
 					size="sm"
 					variant="ghost"
 					onclick={() => clear('stats')}
-					disabled={!stats.data.runs}
+					disabled={!stats.data.runs &&
+						!stats.data.pinnedTools.length &&
+						!stats.data.recentTools.length}
 				>
 					Reset
 				</Button>

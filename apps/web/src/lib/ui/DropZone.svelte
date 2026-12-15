@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
 	import Button from './Button.svelte';
 
@@ -11,6 +12,8 @@
 		hint?: string;
 		/** Listen for ⌘V / Ctrl+V anywhere on the page. */
 		paste?: boolean;
+		/** Custom drop surface with the same file picker, drag and paste handling. */
+		children?: Snippet<[choose: () => void]>;
 	}
 
 	let {
@@ -20,7 +23,8 @@
 		variant = 'compact',
 		title,
 		hint,
-		paste = false
+		paste = false,
+		children
 	}: Props = $props();
 
 	let over = $state(false);
@@ -29,6 +33,7 @@
 	let input: HTMLInputElement | undefined = $state();
 
 	const acceptAttr = $derived(accept.filter((a) => a !== '*/*').join(','));
+	const choose = () => input?.click();
 
 	async function readEntry(entry: FileSystemEntry, out: File[]): Promise<void> {
 		if (entry.isFile) {
@@ -77,9 +82,9 @@
 	}
 
 	function onpaste(e: ClipboardEvent) {
-		const target = e.target as HTMLElement | null;
+		const target = e.target;
 		if (
-			target &&
+			target instanceof HTMLElement &&
 			(target.closest('input, textarea, [contenteditable]') || target.isContentEditable)
 		)
 			return;
@@ -121,23 +126,27 @@
 	}}
 	{ondrop}
 >
-	<div class="inner">
-		<div class="glyph" aria-hidden="true">
-			<Icon name="upload" size={variant === 'hero' ? 28 : 22} />
+	{#if children}
+		{@render children(choose)}
+	{:else}
+		<div class="inner">
+			<div class="glyph" aria-hidden="true">
+				<Icon name="upload" size={variant === 'hero' ? 28 : 22} />
+			</div>
+			<div class="text">
+				<p class="title">{title ?? (over ? 'Drop to add' : 'Drop files here')}</p>
+				<p class="hint">{hint ?? 'or choose files · paste with ⌘V'}</p>
+			</div>
+			<Button
+				variant={variant === 'hero' ? 'primary' : 'secondary'}
+				size={variant === 'hero' ? 'lg' : 'md'}
+				icon="folder-open"
+				onclick={choose}
+			>
+				Choose files
+			</Button>
 		</div>
-		<div class="text">
-			<p class="title">{title ?? (over ? 'Drop to add' : 'Drop files here')}</p>
-			<p class="hint">{hint ?? 'or choose files · paste with ⌘V'}</p>
-		</div>
-		<Button
-			variant={variant === 'hero' ? 'primary' : 'secondary'}
-			size={variant === 'hero' ? 'lg' : 'md'}
-			icon="folder-open"
-			onclick={() => input?.click()}
-		>
-			Choose files
-		</Button>
-	</div>
+	{/if}
 	<input
 		bind:this={input}
 		class="visually-hidden"

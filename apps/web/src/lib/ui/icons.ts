@@ -4,6 +4,7 @@ import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
 import AudioLines from '@lucide/svelte/icons/audio-lines';
 import Binary from '@lucide/svelte/icons/binary';
 import Braces from '@lucide/svelte/icons/braces';
+import Coffee from '@lucide/svelte/icons/coffee';
 import Crop from '@lucide/svelte/icons/crop';
 import Database from '@lucide/svelte/icons/database';
 import Eraser from '@lucide/svelte/icons/eraser';
@@ -152,6 +153,7 @@ export const icons: Record<string, IconComponent> = {
 	'audio-lines': AudioLines,
 	binary: Binary,
 	braces: Braces,
+	coffee: Coffee,
 	crop: Crop,
 	database: Database,
 	eraser: Eraser,

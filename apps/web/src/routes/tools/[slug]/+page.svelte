@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
+	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import TransformWorkspace from '#lib/tool-ui/TransformWorkspace.svelte';
 	import StudioHost from '#lib/studios/StudioHost.svelte';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
+	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
@@ -35,7 +37,22 @@
 		}
 	]);
 
-	onMount(() => stats.visitTool(tool.id));
+	const pinned = $derived(stats.data.pinnedTools.includes(tool.id));
+
+	// Navigating between tools reuses this page. Track the tool, not changes to the store.
+	$effect(() => {
+		const id = tool.id;
+		untrack(() => stats.visitTool(id));
+	});
+
+	function togglePin() {
+		if (!stats.togglePin(tool.id))
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't save your pins",
+				body: 'This change only applies in this tab.'
+			});
+	}
 </script>
 
 <svelte:head>
@@ -47,11 +64,16 @@
 </svelte:head>
 
 <div class="container page">
-	<nav class="crumbs no-print" aria-label="Breadcrumb">
-		<a href={link('/tools')}>Tools</a>
-		<Icon name="chevron-right" size={14} />
-		<a href={link(`/tools#${tool.category}`)}>{category?.title}</a>
-	</nav>
+	<div class="toolbar no-print">
+		<nav class="crumbs" aria-label="Breadcrumb">
+			<a href={link('/tools')}>Tools</a>
+			<Icon name="chevron-right" size={14} />
+			<a href={link(`/tools#${tool.category}`)}>{category?.title}</a>
+		</nav>
+		<Button size="sm" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
+			{pinned ? 'Unpin from home' : 'Pin to home'}
+		</Button>
+	</div>
 
 	<header class="head">
 		<span class="ic" aria-hidden="true"><Icon name={tool.icon} size={28} /></span>
@@ -144,7 +166,14 @@
 
 <style>
 	.page {
-		padding-top: var(--s-5);
+		padding-top: var(--s-4);
+	}
+	.toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-3);
+		flex-wrap: wrap;
 	}
 	.crumbs {
 		display: flex;
@@ -154,6 +183,7 @@
 		color: var(--muted);
 	}
 	.crumbs a {
+		min-height: 24px;
 		color: var(--muted);
 	}
 	.head {

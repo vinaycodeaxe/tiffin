@@ -157,6 +157,7 @@ export const markdown = defineTool({
 	accepts: ['text/markdown', 'text/plain', 'text/html'],
 	produces: ['text/markdown', 'text/html', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
 	batch: 'none',
+	maxFiles: 1,
 	env: 'main',
 	ui: 'markdown',
 	offlineReady: true,

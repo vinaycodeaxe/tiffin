@@ -19,6 +19,7 @@
 	import TiffinMark from '#lib/ui/TiffinMark.svelte';
 	import PrivacyMeter from '#lib/ui/PrivacyMeter.svelte';
 	import CommandPalette from '#lib/ui/CommandPalette.svelte';
+	import SupportLink from '#lib/ui/SupportLink.svelte';
 	import Toasts from '#lib/ui/Toasts.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { LayoutProps } from './$types';
@@ -177,6 +178,7 @@
 			<a href={link('/settings')}>Settings &amp; offline</a>
 			<a href={link('/about')}>About &amp; licences</a>
 			{#if SITE.source}<a href={SITE.source} rel="noopener noreferrer">Source code</a>{/if}
+			<SupportLink />
 		</nav>
 	</div>
 	<p class="container legal muted">
@@ -222,9 +224,7 @@
 		top: 0;
 		z-index: 20;
 		height: var(--header-h);
-		background: var(--glass);
-		backdrop-filter: saturate(1.4) blur(16px);
-		-webkit-backdrop-filter: saturate(1.4) blur(16px);
+		background: var(--surface);
 		border-bottom: 1px solid var(--line);
 	}
 	.bar {
@@ -398,6 +398,7 @@
 		gap: 6px var(--s-6);
 	}
 	.foot nav a {
+		min-height: 24px;
 		color: var(--muted);
 	}
 	/* Fingers get 44 px targets in the header and footer. */
@@ -431,9 +432,7 @@
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
 		padding-bottom: env(safe-area-inset-bottom);
-		background: var(--glass);
-		backdrop-filter: saturate(1.4) blur(16px);
-		-webkit-backdrop-filter: saturate(1.4) blur(16px);
+		background: var(--surface);
 		border-top: 1px solid var(--line);
 	}
 	.tabbar a,

@@ -6,7 +6,14 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { shippedPackages } from './licenses.config.js';
 import { pageCsp, securityHeaders } from './security.config.js';
-import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from './site.config.js';
+import {
+	basePath,
+	buyMeACoffeeUrl,
+	connectOrigins,
+	packsUrl,
+	siteUrl,
+	sourceUrl
+} from './site.config.js';
 import { vendorLayout } from './vendor.config.js';
 import { placeholderTools } from './scripts/budget-placeholders.mjs';
 import { bundleGraphs } from './scripts/bundle-graphs.mjs';
@@ -136,6 +143,7 @@ export default defineConfig(({ command }) => ({
 	define: {
 		__SITE_URL__: JSON.stringify(siteUrl),
 		__SOURCE_URL__: JSON.stringify(sourceUrl),
+		__BUY_ME_A_COFFEE_URL__: JSON.stringify(buyMeACoffeeUrl),
 		// Where optional model packs download from (#lib/paths.js packsUrl(); the service worker caches them).
 		__PACKS_URL__: JSON.stringify(packsUrl),
 		// For the service worker's fallback on hosts that send no headers.

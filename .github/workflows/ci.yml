@@ -42,6 +42,7 @@ jobs:
       SITE_URL: https://tiffin.tools
       # The public repository: the app links it, claims open source and ships security.txt.
       SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
+      BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
       # AI models and the Office engine live on Azure Blob, not in the deployment (README → Model packs host).
       PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
     steps:
