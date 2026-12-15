@@ -89,7 +89,7 @@ const visitOk = offline.bytes.installDownload <= FIRST_VISIT;
 failed ||= !visitOk;
 console.log('\nFirst visit (saved for offline use by the service worker, as downloaded):');
 console.log(
-	`  ${visitOk ? '✓' : '✗'} ${offline.install.length} files, ${(offline.bytes.installDownload / MiB).toFixed(2)} MiB ` +
+	`  ${visitOk ? '✓' : '✗'} ${offline.install.length + 1} files including the page pack, ${(offline.bytes.installDownload / MiB).toFixed(2)} MiB ` +
 		`(budget ${FIRST_VISIT / MiB} MiB; ${(offline.bytes.install / MiB).toFixed(1)} MiB on the device)`
 );
 console.log(

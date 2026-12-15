@@ -10,7 +10,7 @@ interface Saved {
 	keepShelf: boolean;
 	stats: boolean;
 	showUpdated: boolean;
-	autoOffline: boolean;
+	backgroundTools: boolean;
 	offlineAll: boolean;
 }
 
@@ -33,8 +33,8 @@ class Prefs {
 	stats = $state(true);
 	/** Browser-only opt-in to the deployment time in the footer. */
 	showUpdated = $state(false);
-	/** Download every tool for offline use in the background, on fast connections that aren't mobile data. */
-	autoOffline = $state(true);
+	/** Explicit opt-in: the old autoOffline flag was saved as true even on unrelated changes. */
+	backgroundTools = $state(false);
 	/** The user made every tool work offline (Settings): keep it that way after updates. */
 	offlineAll = $state(false);
 
@@ -47,10 +47,14 @@ class Prefs {
 		this.keepShelf = !!s.keepShelf;
 		this.stats = s.stats ?? true;
 		this.showUpdated = s.showUpdated === true;
-		this.autoOffline = s.autoOffline ?? true;
-		this.offlineAll = !!s.offlineAll;
+		this.backgroundTools = s.backgroundTools === true;
+		this.offlineAll = s.offlineAll === true;
 		window.addEventListener('storage', (event) => {
-			if (event.key === KEY || event.key === null) this.showUpdated = read().showUpdated === true;
+			if (event.key !== KEY && event.key !== null) return;
+			const saved = read();
+			this.showUpdated = saved.showUpdated === true;
+			this.backgroundTools = saved.backgroundTools === true;
+			this.offlineAll = saved.offlineAll === true;
 		});
 		matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => this.apply());
 	}
@@ -69,7 +73,7 @@ class Prefs {
 			keepShelf: this.keepShelf,
 			stats: this.stats,
 			showUpdated: this.showUpdated,
-			autoOffline: this.autoOffline,
+			backgroundTools: this.backgroundTools,
 			offlineAll: this.offlineAll
 		};
 		try {

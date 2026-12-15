@@ -7,7 +7,7 @@
 - **102 tools** — merge/compress/sign/redact/OCR/crop/compare PDFs, PDF to Word, Markdown and Excel, scan to PDF, Word/Excel/PowerPoint to PDF and Office format conversions (DOC to DOCX, ODT, CSV to Excel…), CSV to PDF, compress/convert/resize/crop images, passport and exam-form photos, signature cut-outs, watermarks and collages, pixelate areas, colour palettes and favicons, on-device background removal, face blur and AI upscaling, video compression for WhatsApp/email, video & audio conversion, trimming, joining, GIFs, stills and contact sheets, burnt-in subtitles, background-noise removal, an audio converter and ringtone maker, a screen & camera recorder, speech-to-text and text-to-speech (English and Hindi), translation and summaries (Chrome's built-in AI), CSV/JSON/Excel/SQL studios, a GST invoice and quotation maker, a Markdown editor (HTML to Markdown, export to Word/PDF), a word counter, case converter and text cleaner, calculators (age, EMI, GST, percentage, SIP, units — with lakh/crore formatting), barcodes and QR codes, 2FA codes, encrypted note links, hidden-metadata removal, RAR/7z/TAR extraction and AES-256 password-protected ZIPs, encryption, checksums, regex, diff, code formatting, JSON to types, timestamps, cron, number bases, colour contrast, encoders and more.
 - **Recipes** — e.g. _merge → compress under 18 MB → number pages_ as one click, on one file or a hundred. Twenty-one starter recipes; build your own; share via `#r1.…` links (secrets are stripped and asked for at run time).
 - **Private by construction** — every page ships `connect-src 'self'` (plus Tiffin's own model host, which only serves model files), so the browser itself blocks uploads to anywhere else. A live request ledger in the [Privacy center](apps/web/src/routes/privacy/+page.svelte) shows the proof.
-- **Works offline** — installable PWA. A first visit saves every page (about 1.4 MB); a tool's code, engines and AI models are saved the first time it's used, or all at once from Settings. See [Offline](#offline).
+- **Works offline** — installable PWA. A first visit saves every page (about 0.6 MiB including the site shell); a tool's code, engines and AI models are saved the first time it's used, or all at once from Settings. See [Offline](#offline).
 - **Office files** — Word, Excel and PowerPoint to PDF, and DOC/XLS/PPT/ODF to and from DOCX/XLSX/PPTX, with LibreOffice compiled to WebAssembly and running on the device (a 48 MB download, once); Word also has a no-download lite engine. See [Office engine](#office-engine).
 - **On-device AI** — ONNX Runtime (WebAssembly) runs Whisper, U²-Net, YuNet, Real-ESRGAN and Kokoro locally; models are self-hosted (the largest, optional ones on Tiffin's model host) and pinned by SHA-256. Translate and Summarize use the AI built into Chrome, which keeps text on the device too.
 - **Respectful design** — no streaks or dark patterns; _Calm mode_ turns off every engagement feature. WCAG 2.2 AA checked with axe.
@@ -33,9 +33,9 @@ packages/tools      Tool metadata and runners (pdf-lib, pdf.js, jSquash, Tessera
 
 The service worker ([`src/service-worker/index.ts`](apps/web/src/service-worker/index.ts)) keeps a first visit small, which matters on mobile data and keeps the site within the hosting plan's 100 GB of monthly bandwidth:
 
-- **On install** it saves what the site needs to start and navigate offline: every prerendered page and its `__data.json`, the JS and CSS those pages load, and small static files. That's about 1.4 MB to download (6 MB on the device; the old worker saved every tool's code, 8.8 MB / 28 MB), listed in `/_app/offline.json` by [`write-offline.mjs`](apps/web/scripts/write-offline.mjs). `budget` fails above 2 MiB.
-- **A tool's own code** (its chunks, workers and WebAssembly codecs; about 28 MB for every tool) is saved the first time it's used. On a first visit, files the page loaded before the worker took over are copied from the browser's HTTP cache rather than downloaded again.
-- **Everything at once:** Settings → Offline → _Make all tools work offline_ (with the engine and AI packs tools need), kept complete after updates. From the second visit on, the rest also downloads in the background on fast connections that aren't mobile data (_Download tools in the background on Wi-Fi_, on by default): never with Data Saver on, on cellular, slow or unknown connections, or where the browser doesn't say (Safari, Firefox). The rules are `shouldSaveAllTools()` in [`offline.ts`](apps/web/src/lib/offline.ts).
+- **On install** it saves every prerendered page and its `__data.json`, their JS and CSS, the default fonts and small static files. [`write-offline.mjs`](apps/web/scripts/write-offline.mjs) packs the HTML and data into one `/_app/immutable/pages-<hash>.bin`. The worker checks the version and SHA-256 from `/_app/offline.json`, then restores the original bytes and security headers at their usual URLs. Browsers without gzip decompression fetch the individual pages instead. A failed update leaves the previous worker in charge. The packed install is about 0.57 MiB to download (6.5 MiB on the device); `budget` fails above 2 MiB.
+- **A tool's own code** (chunks, workers and WebAssembly codecs; about 16.3 MiB to download for every tool) is saved the first time it's used. Files loaded before the worker took over are copied from the browser's HTTP cache when available.
+- **Bulk downloads are opt-in.** Settings → Offline → _Get_ saves the remaining tool code. _Make all tools work offline_ also gets required packs and asks for tool code to be kept current after updates. Separately, _Download tools in the background on Wi-Fi_ is off by default, including for old browsers where `autoOffline: true` could be saved without a choice. If enabled, it runs on later visits only on reported fast Wi-Fi or Ethernet. Data Saver blocks background downloads. See [`offline.ts`](apps/web/src/lib/offline.ts).
 - Build files are named by their content and kept in one cache shared by versions (`tiffin-code`), so an update downloads only what changed, and the files a new version no longer uses are deleted when it takes over. Pages and their data are kept per version. When a file is gone because the site was updated since the page loaded, the worker fetches the update so the page can offer _Refresh_, and the tool explains what happened.
 
 ### Office engine
@@ -95,13 +95,15 @@ End-to-end tests fail on any console error, CSP/Trusted Types violation or reque
 BASE_PATH=/tiffin pnpm build && BASE_PATH=/tiffin pnpm test:e2e
 # Behind `vite preview` (the production headers, like Cloudflare):
 E2E_SERVER=preview pnpm test:e2e
-# The live site, checked against the same commit's local build:
-E2E_BASE_URL=https://tiffin.tools/ pnpm test:e2e
+# Against an already running local production build:
+E2E_BASE_URL=http://localhost:4173/ pnpm test:e2e
 ```
 
 `E2E_PORT` picks the port (default 4173) so several runs can share a machine, `E2E_WORKERS` the number of parallel workers (default 2), `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs, and `E2E_CODECS=linux` makes the browsers report H.264 and AAC as unsupported, as on Linux without platform codecs (e.g. `E2E_CODECS=linux pnpm test:e2e media recorder`). `E2E_WEBKIT=smoke` limits desktop WebKit to the tests tagged `@smoke` (plus the files in `E2E_WEBKIT_FILES`), for a quick local run. Tests tagged `@base` guard what a base path can break (links, asset and worker URLs, the manifest, the service worker); CI runs them under `/tiffin` on every push: `BASE_PATH=/tiffin pnpm test:e2e --project=chromium --grep @base`.
 
-`warm-cache.e2e.ts` runs each worker-based tool, reloads the page so the browser revalidates its cache, checks that it's still cross-origin isolated, and runs the tool again; it skips without `E2E_BASE_URL`, so point it at a production build served by `scripts/serve.mjs --mode swa`, which answers revalidations as Azure does. For layout, `node apps/web/scripts/visual-qa.mjs --base http://localhost:4173/ --out qa-report` opens every page in the sitemap at 390 × 844 and 1440 × 900 in Chromium and WebKit, saves screenshots and reports horizontal overflow, clipped text, small tap targets, overlapping fixed bars, broken states and console errors.
+`warm-cache.e2e.ts` runs each worker-based tool, reloads the page so the browser revalidates its cache, checks that it's still cross-origin isolated, and runs the tool again; it skips without `E2E_BASE_URL`, so point it at a production build served by `scripts/serve.mjs --mode swa`, which answers revalidations as Azure does. For layout, `node apps/web/scripts/visual-qa.mjs --out qa-report` defaults to `http://localhost:4173/`, opens every page in the sitemap at 390 × 844 and 1440 × 900 in Chromium and WebKit, saves screenshots and reports layout and console issues.
+
+**Keep suites local.** A full live run can consume gigabytes. Playwright (`E2E_BASE_URL`) and visual QA (`--base`) refuse `tiffin.tools`, `filekit.page`, their subdomains and Azure Static Web Apps hosts before making a request. Only for a narrowly scoped, intentional live check, set `ALLOW_LIVE_QA=1` for that command. CI's small post-deployment checks are separate.
 
 ## Deploy
 
@@ -117,7 +119,7 @@ The build (`apps/web/build`) is plain static files. These settings shape it; the
 
 ### Azure Static Web Apps (production)
 
-Production is the Azure Static Web App `filekit` (resource group `rg-filekit`, Free plan), serving **https://tiffin.tools**. `filekit.page`, the site's first address, redirects there ([Domains](#domains-cloudflare-dns)).
+Production uses Cloudflare in front of the Azure Static Web App `filekit` (resource group `rg-filekit`, Free plan), serving **https://tiffin.tools**. `filekit.page`, the site's first address, redirects there ([Domains](#domains-cloudflare-dns)).
 
 **Azure doesn't revalidate properly.** Every file has the same ETag (one per deployment), and a request with a matching `If-None-Match` gets a bare `304` with no headers but `Date`: no COEP, CSP or Cache-Control. WebKit then refuses a worker script for its missing `Cross-Origin-Embedder-Policy`, and a service worker's fetch of one fails with _Load failed_, which broke OCR and text to speech in Safari for returning visitors. So nothing whose headers matter is ever revalidated: build files (`/_app/immutable/`) and vendored engines (`/vendor/`) are named after their content and served `immutable`, and the service worker fetches pages, worker scripts and other files it doesn't have with `cache: 'no-store'`, in a request made from the URL, as WebKit keeps the cache mode of a request it copies (after a reload, revalidation). Pages themselves are fine: WebKit keeps a page's headers, and its cross-origin isolation, on a bare 304. [`serve.mjs`](apps/web/scripts/serve.mjs) answers like Azure, and the end-to-end tests _a returning visitor, whose browser has the files cached_ reload with a warm cache in Chromium and WebKit, with and without the service worker.
 
@@ -126,7 +128,7 @@ On every push to `main` that changes more than Markdown (files in `apps/web/stat
 1. **Checks** — type checks, lint, unit tests and licences.
 2. **Base path** — the site built under `/tiffin`, served without custom headers, and the end-to-end tests tagged `@base` (Chromium): links, asset and worker URLs, the manifest, offline use and the service worker's header fallback.
 3. **Production** — the build for https://tiffin.tools, the budget, and the whole end-to-end suite (Chromium + WebKit) on a server that follows the build's `staticwebapp.config.json`.
-4. **Deploy** — only if everything passed: uploads that exact build with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://tiffin.tools serves the new version with its security headers and that the other host names still redirect to it with a 301, path and query kept: `www.tiffin.tools` and the app's Azure host from Azure, `filekit.page` and `www.filekit.page` from Cloudflare. A run started by hand on `main` (*Actions → CI → Run workflow*) deploys and checks the same way, for instance after a change to the domains. Azure occasionally fails an upload that went through with _Failure during content distribution_; the job then tries once more after two minutes (with a warning) before it fails. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret it skips with a notice instead.
+4. **Deploy** — only if everything passed: uploads that exact build with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://tiffin.tools serves the new version with its security headers and that the other host names still redirect to it with a 301, path and query kept: the app's Azure host from Azure, `www.tiffin.tools`, `filekit.page` and `www.filekit.page` from Cloudflare. A run started by hand on `main` (*Actions → CI → Run workflow*) deploys and checks the same way, for instance after a change to the domains. Azure occasionally fails an upload that went through with _Failure during content distribution_; the job then tries once more after two minutes (with a warning) before it fails. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret it skips with a notice instead.
 5. **Report** — if a step failed, opens a _main is red: <sha>_ issue (or comments on the open one); the next run that passes closes it.
 
 Every push runs the whole end-to-end suite in desktop Chromium and WebKit, about 21 minutes in CI (the step stops at 40). Accessibility checks run in Chromium only, as axe's results barely depend on the engine; phone-sized WebKit runs them weekly.
@@ -159,12 +161,12 @@ Large AI models count against the 250 MB, which is why big packs can live elsewh
 
 **Bandwidth is the limit that matters.** The Free plan includes 100 GB a month for the whole subscription and has no overage: once it's used up, Azure stops serving the site until the next month. (Standard includes the same 100 GB and then bills $0.20 per GB.) The pack host is billed separately, as Blob Storage egress: Azure's first 100 GB a month of internet egress, across all services, is free, then about $0.12 per GB from Central India.
 
-What a visitor downloads, once per browser, after which it's served from the device (measured on the production site in December 2026):
+Approximate browser downloads in December 2026. First-visit, tool-code and full-offline figures use a local production build with Brotli quality 4 for text and local copies of the model files. Cloudflare cache hits do not count against the Azure origin.
 
 | What | From | Download |
 | --- | --- | --- |
-| A first visit (the page, then everything to browse offline) | Static Web App | 1.45 MiB |
-| A tool's own code, on first use | Static Web App | a few KB to about 1 MB; ≈ 28 MiB for every tool |
+| A first visit (the page, then everything to browse offline) | Static Web App via Cloudflare | ≈ 0.59 MiB |
+| A tool's own code, on first use | Static Web App via Cloudflare | ≈ 16.3 MiB for every tool combined; no bulk download by default |
 | OCR | Static Web App | ≈ 7 MB (the engine and English model) |
 | Any on-device AI tool: ONNX Runtime | Static Web App | 14.9 MB, once for all of them (WebAssembly, which Azure doesn't compress) |
 | Background removal (fast), image upscaler, face blur | pack host | 4.6 MB, 4.9 MB, 0.2 MB, plus the runtime |
@@ -172,9 +174,9 @@ What a visitor downloads, once per browser, after which it's served from the dev
 | Text to speech (Kokoro, English voices) | pack host | 97.6 MB, plus 1.7 MB of speech engine and the runtime from the Static Web App |
 | Office engine (LibreOffice) | pack host | 50.3 MB, plus 0.9 MB of glue and fonts as needed |
 | Background removal (best quality, optional) | pack host | 224 MB |
-| Settings → _Make all tools work offline_ | Static Web App | ≈ 130 MB |
+| Settings → _Make all tools work offline_ | Static Web App via Cloudflare (tool code and engines) and Azure Blob (required models) | ≈ 55 MB + 53 MB respectively; optional packs excluded |
 
-So 100 GB is about 65,000 first visits, or 6,700 people trying the AI tools for the first time: the runtime is what they still take from the Static Web App, now that every model comes from the pack host. Testing counts too: on 14 December, while hotfixes were verified live, the site sent 9.6 GB and the pack host 7.1 GB in one day. Test against [`serve.mjs`](apps/web/scripts/serve.mjs), which answers like Azure, and keep live checks to what only the live site can show.
+Testing counts too: the 14 December alert recorded **9.62 GB** sent by the website over 24 hours, not a visitor count or a bill. Test against [`serve.mjs`](apps/web/scripts/serve.mjs), which answers like Azure, and keep live checks to what only the live site can show.
 
 **Alerts**, in the resource group `rg-filekit`, all emailed to the subscription's Owner role (no addresses are stored):
 
@@ -231,17 +233,17 @@ Every model is served from the Azure Blob Storage account `filekitpacks` (contai
 
 #### Domains (Cloudflare DNS)
 
-The site's address is **tiffin.tools**; **filekit.page**, its first address, redirects there. Both domains are registered with Cloudflare and use its DNS.
+The site's address is **tiffin.tools**; **filekit.page**, its first address, redirects there. Both domains use Cloudflare DNS.
 
 **tiffin.tools** points at the app's Azure host name (shown as **URL** on the app's *Overview* page):
 
 | Type | Name | Content | Proxy status |
 | --- | --- | --- | --- |
-| `CNAME` | `@` | `<app>.azurestaticapps.net` (Cloudflare flattens it, as the apex can't be a plain CNAME) | DNS only |
+| `CNAME` | `@` | `<app>.azurestaticapps.net` (flattened at the apex) | Proxied |
 | `TXT` | `@` | the validation code from Azure (*Custom domains → Add → TXT*) | DNS only |
-| `CNAME` | `www` | `<app>.azurestaticapps.net` | DNS only |
+| `CNAME` | `www` | `<app>.azurestaticapps.net` | Proxied |
 
-Keep these records **DNS only** (grey cloud): Azure issues and renews the certificates itself and has to receive the traffic directly. In Azure → *Custom domains*, both names are added, and `tiffin.tools` is **Set default**, so `www.tiffin.tools` and `<app>.azurestaticapps.net` redirect (301) to it, keeping path and query. Azure redirects HTTP to HTTPS and sends HSTS on its own.
+Cloudflare uses **Full (strict)** TLS to the Azure origin. Both names remain custom domains in Azure, with `tiffin.tools` set as default. HTTP and `www.tiffin.tools` redirect at the edge to the HTTPS apex (301, path and query preserved); Azure redirects its own host. Cloudflare's Tiered Cache (Smart Topology) caches `/_app/immutable/*` and `/vendor/*` using the origin's immutable headers. Keep HTML, `/service-worker.js`, `/_app/version.json` and `/_app/offline.json` fresh so releases are picked up together.
 
 **filekit.page** never reaches Azure: Cloudflare answers it at its edge, so its records are **proxied** (orange cloud) and point at a placeholder address:
 
@@ -252,7 +254,7 @@ Keep these records **DNS only** (grey cloud): Azure issues and renews the certif
 
 A redirect rule (*Rules → Redirect Rules*, a Single Redirect) sends every request for `filekit.page` or `www.filekit.page` to `https://tiffin.tools` plus its path, as a 301 with the query string preserved. CI's live check expects exactly that: `https://filekit.page/tools?ci=1` → `301 https://tiffin.tools/tools?ci=1`.
 
-**Why the redirect is at Cloudflare:** the Free plan allows two custom domains per app, and `tiffin.tools` and `www.tiffin.tools` take both. The Standard plan allows six: after `az staticwebapp update -n filekit -g rg-filekit --sku Standard`, add each name in *Custom domains* with DNS-only records as above (a subdomain needs only its `CNAME`), and add its origin to the pack host's CORS ([Model packs host](#model-packs-host)) if it serves pages rather than redirecting.
+**Why the redirect is at Cloudflare:** the Free plan allows two custom domains per app, and `tiffin.tools` and `www.tiffin.tools` take both. `filekit.page` only redirects; it needs no Azure custom domain.
 
 #### Deployment token
 
@@ -270,7 +272,7 @@ az staticwebapp secrets list --name filekit --resource-group rg-filekit --query 
 
 Some static hosts (e.g. GitHub Pages) can't send HTTP headers. There, every page still carries the hash-based `<meta>` CSP (`connect-src`, Trusted Types) from the first visit, and from the second visit on (and in the installed app) the service worker adds the rest of `security.config.js`'s headers to the pages it serves: the header CSP, frame protection, and the referrer and permissions policies. It never changes headers a host did send. Cross-origin isolation (COOP/COEP) has to come from the host, because pages and their workers must agree on it from the first request; without it, AI and OCR run single-threaded. A first visit also isn't protected against framing. `robots.txt` and `/.well-known/security.txt` only take effect at a domain root.
 
-### Cloudflare (alternative)
+### Cloudflare Workers and R2 (alternative origin)
 
 Cloudflare serves the same build with real headers from a domain root (leave `BASE_PATH` empty), plus a tiny Worker ([`apps/web/worker/index.ts`](apps/web/worker/index.ts)) that serves `/models/*` from R2, because some model files exceed the 25 MiB static-asset limit.
 

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { qaTarget } from '../../scripts/qa-target.mjs';
 import { coffeeProfile } from '../../site.config.js';
 
 describe('Buy Me a Coffee build setting', () => {
@@ -28,5 +29,24 @@ describe('Buy Me a Coffee build setting', () => {
 		'https://buymeacoffee.com/fixture#item'
 	])('rejects %s', (url) => {
 		expect(() => coffeeProfile(url)).toThrow(/BUY_ME_A_COFFEE_URL/);
+	});
+});
+
+describe('QA destinations', () => {
+	afterEach(() => vi.unstubAllEnvs());
+
+	it('allows local suites but refuses production and redirect hosts without an explicit opt-in', () => {
+		vi.stubEnv('ALLOW_LIVE_QA', undefined);
+		expect(qaTarget('http://localhost:4173/tiffin')).toBe('http://localhost:4173/tiffin/');
+		for (const host of [
+			'tiffin.tools',
+			'www.TIFFIN.tools.',
+			'filekit.page',
+			'www.filekit.page',
+			'app.azurestaticapps.net'
+		])
+			expect(() => qaTarget(`https://${host}/`)).toThrow(/ALLOW_LIVE_QA=1/);
+		vi.stubEnv('ALLOW_LIVE_QA', '1');
+		expect(qaTarget('https://tiffin.tools')).toBe('https://tiffin.tools/');
 	});
 });

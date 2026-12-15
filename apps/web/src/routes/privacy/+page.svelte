@@ -63,6 +63,8 @@
 			prefs.hyperlegible = false;
 			prefs.keepShelf = false;
 			prefs.showUpdated = false;
+			prefs.backgroundTools = false;
+			prefs.offlineAll = false;
 			prefs.apply();
 		}
 		toasts.show({

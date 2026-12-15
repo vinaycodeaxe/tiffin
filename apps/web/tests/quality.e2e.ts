@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { securityHeaders } from '../security.config.js';
@@ -58,14 +59,35 @@ test(
 	BASE_SMOKE,
 	async ({ page, context, browserName, isMobile }) => {
 		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		const downloads: string[] = [];
+		context.on('request', (req) => {
+			if (req.serviceWorker()) downloads.push(new URL(req.url()).pathname);
+		});
 		await page.goto('./');
-		await controlled(page);
+		// Go offline as soon as the install is ready, without an online reload to fill cache gaps.
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.ready;
+		});
+		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+		expect(
+			downloads.filter((p) => /\/_app\/immutable\/pages-[a-f0-9]+\.bin$/.test(p))
+		).toHaveLength(1);
+		expect(downloads.filter((p) => /\/(__data\.json|tools\/[^/]+)$/.test(p))).toEqual([]);
 
 		// Pages never opened before come from what the first visit saved: every page and the code it loads.
 		await offline(page);
+		const data = await page.evaluate(async () => {
+			const res = await fetch('tools/merge-pdf/__data.json');
+			return { type: res.headers.get('content-type'), body: await res.text() };
+		});
+		expect(data.type).toContain('application/json');
+		expect(data.body).toBe(readFileSync('build/tools/merge-pdf/__data.json', 'utf8'));
 		await page.goto('tools');
 		await expect(page.locator('h1')).toBeVisible();
-		await page.goto('tools/merge-pdf');
+		const doc = await page.goto('tools/merge-pdf');
+		expect(doc?.headers()['content-type']).toContain('text/html');
+		expect(doc?.headers()['cache-control']).not.toContain('immutable');
+		expect(await doc?.text()).toBe(readFileSync('build/tools/merge-pdf.html', 'utf8'));
 		await expect(page.locator('h1')).toHaveText('Merge PDF');
 		// In-app navigation fetches the next page's code and data, from the cache too. Phones
 		// navigate with the tab bar, larger screens with the header.
@@ -75,6 +97,11 @@ test(
 			.click();
 		await expect(page).toHaveURL(/\/recipes$/);
 		await expect(page.locator('h1')).toBeVisible();
+		await page.goto('settings');
+		await expect(
+			page.getByRole('switch', { name: /Download tools in the background/ })
+		).toBeVisible();
+		await expect(page.getByTestId('tool-files')).toContainText(/to download/);
 		await context.setOffline(false);
 	}
 );
@@ -112,28 +139,38 @@ test('Settings saves every tool for offline use', async ({ page, context, browse
 	await context.setOffline(false);
 });
 
-test('on fast Wi-Fi every tool downloads in the background, but not on a first visit', async ({
+test('fast Wi-Fi downloads all tools only after explicit consent, not the old default', async ({
 	page,
 	browserName
 }) => {
 	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
 	test.setTimeout(90_000);
 	await page.addInitScript(() => {
-		const prefs = JSON.parse(localStorage.getItem('tiffin:prefs') ?? '{}') as object;
-		localStorage.setItem('tiffin:prefs', JSON.stringify({ ...prefs, autoOffline: true }));
 		Object.defineProperty(Navigator.prototype, 'connection', {
 			get: () => ({ effectiveType: '4g', type: 'wifi', saveData: false })
 		});
 	});
 	await page.goto('settings');
 	const row = page.getByTestId('tool-files');
-	// The first visit saves only what the site needs; the download would start 5 seconds in.
+	const wifi = page.getByRole('switch', { name: /Download tools in the background/ });
+	await expect(wifi).not.toBeChecked();
+	// Older versions saved the default true whenever someone changed an unrelated preference.
+	await page.evaluate(() => {
+		localStorage.setItem('tiffin:prefs', JSON.stringify({ autoOffline: true, calm: true }));
+	});
+	await controlled(page);
+	await expect(page.getByRole('switch', { name: /Calm mode/ })).toBeChecked();
+	await expect(wifi).not.toBeChecked();
+	// A background download would start 5 seconds after registration on this return visit.
 	await expect(row).toContainText(/to download/, { timeout: 30_000 });
 	await page.waitForTimeout(8000);
 	await expect(row).toContainText(/to download/);
 	await expect(row.getByRole('button', { name: /^Get/ })).toBeVisible();
 
+	await page.locator('label').filter({ has: wifi }).click();
+	await expect(wifi).toBeChecked();
 	await page.reload();
+	await expect(wifi).toBeChecked();
 	await expect(row.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
 });
 

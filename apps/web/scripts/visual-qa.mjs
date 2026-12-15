@@ -7,17 +7,18 @@
 // images, "undefined" on the page, errors shown on load) and console errors and warnings. The report
 // groups the same finding across pages.
 //
-// Usage: node scripts/visual-qa.mjs [--base https://tiffin.tools/] [--out qa-report] [--only text]
+// Usage: node scripts/visual-qa.mjs [--base http://localhost:4173/] [--out qa-report] [--only text]
 //   --only keeps the pages whose path contains the text, e.g. --only tools/crop
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, webkit } from '@playwright/test';
+import { qaTarget } from './qa-target.mjs';
 
 const arg = (name, fallback) => {
 	const i = process.argv.indexOf(`--${name}`);
 	return i > 0 ? process.argv[i + 1] : fallback;
 };
-const base = arg('base', 'https://tiffin.tools/').replace(/\/*$/, '/');
+const base = qaTarget(arg('base', 'http://localhost:4173/'));
 const out = resolve(arg('out', 'qa-report'));
 const only = arg('only', '');
 const PARALLEL = 3;

@@ -84,7 +84,7 @@
 		if (active)
 			offlineUpkeep(active, {
 				uncontrolled,
-				prefs: { all: prefs.offlineAll, auto: prefs.autoOffline }
+				prefs: () => ({ all: prefs.offlineAll, auto: prefs.backgroundTools })
 			});
 	}
 

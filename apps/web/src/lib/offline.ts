@@ -31,7 +31,7 @@ export function shouldSaveAllTools(
 	if (c?.saveData) return false;
 	if (prefs.all) return true;
 	if (!prefs.auto || firstVisit || !c) return false;
-	return c.effectiveType === '4g' && (!c.type || c.type === 'wifi' || c.type === 'ethernet');
+	return c.effectiveType === '4g' && (c.type === 'wifi' || c.type === 'ethernet');
 }
 
 /** Errors browsers report when code or a file can't be fetched (offline, or gone after an update). */
@@ -63,7 +63,7 @@ type Connection = Navigator & { connection?: ConnectionInfo };
  */
 export function offlineUpkeep(
 	worker: ServiceWorker,
-	opts: { uncontrolled: boolean; prefs: OfflinePrefs }
+	opts: { uncontrolled: boolean; prefs: () => OfflinePrefs }
 ): void {
 	if (opts.uncontrolled) {
 		worker.postMessage({ type: 'adopt' });
@@ -71,10 +71,15 @@ export function offlineUpkeep(
 			if (document.visibilityState === 'hidden') worker.postMessage({ type: 'adopt' });
 		});
 	}
-	if (!shouldSaveAllTools((navigator as Connection).connection, opts.prefs, opts.uncontrolled))
-		return;
+	const allowed = () =>
+		navigator.onLine &&
+		shouldSaveAllTools((navigator as Connection).connection, opts.prefs(), opts.uncontrolled);
+	if (!allowed()) return;
 	setTimeout(() => {
-		const go = () => worker.postMessage({ type: 'offline-all' });
+		// Preferences or the network can change while waiting for idle time.
+		const go = () => {
+			if (allowed()) worker.postMessage({ type: 'offline-all' });
+		};
 		if ('requestIdleCallback' in globalThis) requestIdleCallback(go, { timeout: 5000 });
 		else go();
 	}, 5000);

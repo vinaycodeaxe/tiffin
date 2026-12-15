@@ -1,8 +1,8 @@
 // Tiffin service worker. A first visit stays small: it saves only what the site needs to start and navigate
 // offline (every page, its data and the code pages load), listed in /_app/offline.json by
 // scripts/write-offline.mjs. A tool's own code, workers and WebAssembly are saved the first time it's used,
-// or all at once from Settings → "Make all tools work offline" (also quietly, on fast Wi-Fi: see
-// #lib/offline.ts). Updates wait for the user to click "Refresh" (no surprise reloads mid-task).
+// or all at once by request in Settings. Updates wait for the user to click "Refresh" (no surprise reloads
+// mid-task).
 import { self } from '$app/service-worker';
 import { version } from '$app/env';
 import {
@@ -40,7 +40,9 @@ function abs(p: string): string {
 /** /_app/offline.json: see scripts/write-offline.mjs. */
 interface OfflineList {
 	version: string;
-	/** Saved on install: pages (by URL), their __data.json, the build files they load, small static files. */
+	/** One gzip download, in the same order as paths: pages (by URL) and their __data.json. */
+	pack: { path: string; integrity: string; paths: string[] };
+	/** The build files pages load and small static files. */
 	install: string[];
 	/** Every other build file: [path, bytes, bytes to download]. Saved when used, or on request. */
 	tools: [string, number, number][];
@@ -70,10 +72,13 @@ async function savedCode(): Promise<Set<string>> {
 }
 
 /** Runs `task` for each item, `limit` at a time. */
-async function each<T>(items: T[], limit: number, task: (item: T) => Promise<void>) {
+async function each<T>(items: T[], limit: number, task: (item: T, index: number) => Promise<void>) {
 	let next = 0;
 	const run = async () => {
-		while (next < items.length) await task(items[next++]);
+		while (next < items.length) {
+			const i = next++;
+			await task(items[i], i);
+		}
 	};
 	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
 }
@@ -97,11 +102,50 @@ async function install() {
 	await code.addAll(
 		files.filter((f) => !saved.has(f)).map((f) => new Request(f, { cache: 'force-cache' }))
 	);
-	// Never revalidated (see network()): pages straight from the network.
-	await shell.addAll(
-		list.install.filter((p) => !isCode(p)).map((p) => fresh(pageKey(abs(p), BASE)))
-	);
+	await Promise.all([
+		shell.addAll(list.install.filter((p) => !isCode(p)).map((p) => fresh(abs(p)))),
+		savePages(shell, list.pack)
+	]);
 	await shell.put(LIST, res);
+}
+
+/** Keep the original HTML (including the inline script hashes) and data under their usual cache keys. */
+async function savePages(shell: Cache, pack: OfflineList['pack']) {
+	if (typeof DecompressionStream === 'undefined') {
+		await shell.addAll(pack.paths.map((p) => fresh(pageKey(abs(p), BASE))));
+		return;
+	}
+	const res = await fetch(abs(pack.path), {
+		mode: 'same-origin',
+		cache: 'force-cache',
+		integrity: pack.integrity
+	});
+	if (!res.ok || !res.body) throw new Error(`${pack.path}: HTTP ${res.status}`);
+	const stream = res.body.pipeThrough(new DecompressionStream('gzip'));
+	const {
+		version: build,
+		parts,
+		documents
+	} = (await new Response(stream).json()) as {
+		version: string;
+		parts: string[];
+		documents: number[][];
+	};
+	if (build !== version || documents.length !== pack.paths.length)
+		throw new Error(`${pack.path} does not match the offline manifest`);
+	// The host applies the same security headers to every file. Don't copy the pack's content headers,
+	// validators or immutable caching rules, or invent cross-origin isolation on a headerless host.
+	const headers = new Headers({ 'Cache-Control': 'no-cache' });
+	for (const name of Object.keys(__SECURITY_HEADERS__)) {
+		const value = res.headers.get(name);
+		if (value) headers.set(name, value);
+	}
+	await each(documents, 6, async (ids, i) => {
+		const path = pack.paths[i];
+		const body = ids.map((id) => parts[id]).join('<');
+		headers.set('Content-Type', path.endsWith('/__data.json') ? 'application/json' : 'text/html');
+		await shell.put(pageKey(abs(path), BASE), new Response(body, { headers }));
+	});
 }
 
 /** Moves build files this version still uses out of the caches of versions that kept them with their pages. */

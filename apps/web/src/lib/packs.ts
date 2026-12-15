@@ -1,7 +1,6 @@
 import packsJson from '@tiffin/tools/ai/packs.json';
 import { packFileUrl } from '@tiffin/tools/lib/packs';
 import { VENDOR_MANIFEST, vendorPath } from '@tiffin/tools/lib/vendor';
-import type { DeviceInfo } from '@tiffin/core';
 import { PACK_CACHE } from './cache-names';
 import { assetUrl, packsUrl } from './paths';
 
@@ -89,8 +88,11 @@ export const MODEL_PACKS: Pack[] = (packsJson as (Omit<Pack, 'kind'> & { optiona
 
 /** Engine groups, built from the hashed vendor manifest written at build time. */
 export async function enginePacks(): Promise<Pack[]> {
-	const res = await fetch(assetUrl(VENDOR_MANIFEST));
-	if (!res.ok) return [];
+	const url = assetUrl(VENDOR_MANIFEST);
+	const res = navigator.onLine
+		? await fetch(url)
+		: await caches.match(url, { cacheName: PACK_CACHE, ignoreVary: true });
+	if (!res?.ok) return [];
 	const files = (await res.json()) as AssetFile[];
 	return ENGINES.map((g) => ({
 		id: `engine-${g.id}`,
@@ -104,21 +106,10 @@ export async function enginePacks(): Promise<Pack[]> {
 export const packBytes = (p: Pack) => p.files.reduce((n, f) => n + f.bytes, 0);
 
 /** The Office engine's pack: chunked, with its own loader (loaded only when the pack is handled). */
-const OFFICE_PACK = 'office';
+export const OFFICE_PACK = 'office';
 
 /** Download size, when it differs from the size on the device. */
 export const packTransfer = (p: Pack) => p.files.reduce((n, f) => n + (f.transfer ?? f.bytes), 0);
-
-/** Why a pack can't be used on this device (the Office engine needs isolation, threads and memory). */
-export async function packUnavailable(
-	p: Pack,
-	platform: DeviceInfo['platform']
-): Promise<string | null> {
-	if (p.id !== OFFICE_PACK) return null;
-	const { officeEnvironment, officeSupport } = await import('@tiffin/tools/lib/office-support');
-	const support = officeSupport(officeEnvironment(platform));
-	return support.ok ? null : support.message;
-}
 
 export async function cachedBytes(p: Pack): Promise<number> {
 	if (!('caches' in globalThis)) return 0;

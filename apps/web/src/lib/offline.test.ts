@@ -4,8 +4,7 @@ import { isLoadFailure, loadFailure, shouldSaveAllTools } from './offline';
 describe('downloading every tool in the background', () => {
 	const auto = { all: false, auto: true };
 
-	it('happens on a fast connection that is not mobile data', () => {
-		expect(shouldSaveAllTools({ effectiveType: '4g' }, auto, false)).toBe(true);
+	it('requires a reported fast Wi-Fi or Ethernet connection', () => {
 		expect(shouldSaveAllTools({ effectiveType: '4g', type: 'wifi' }, auto, false)).toBe(true);
 		expect(shouldSaveAllTools({ effectiveType: '4g', type: 'ethernet' }, auto, false)).toBe(true);
 	});
@@ -18,6 +17,7 @@ describe('downloading every tool in the background', () => {
 	});
 
 	it('waits on mobile data, slow or unknown connections, and in browsers that do not say', () => {
+		expect(shouldSaveAllTools({ effectiveType: '4g' }, auto, false)).toBe(false);
 		expect(shouldSaveAllTools({ effectiveType: '4g', type: 'cellular' }, auto, false)).toBe(false);
 		expect(shouldSaveAllTools({ effectiveType: '4g', type: 'bluetooth' }, auto, false)).toBe(false);
 		expect(shouldSaveAllTools({ effectiveType: '4g', type: 'unknown' }, auto, false)).toBe(false);
@@ -27,13 +27,12 @@ describe('downloading every tool in the background', () => {
 	});
 
 	it('never happens with Data Saver on or when switched off', () => {
-		expect(shouldSaveAllTools({ effectiveType: '4g', saveData: true }, auto, false)).toBe(false);
+		const wifi = { effectiveType: '4g', type: 'wifi' };
+		expect(shouldSaveAllTools({ ...wifi, saveData: true }, auto, false)).toBe(false);
 		expect(
 			shouldSaveAllTools({ effectiveType: '4g', saveData: true }, { all: true, auto: true }, false)
 		).toBe(false);
-		expect(shouldSaveAllTools({ effectiveType: '4g' }, { all: false, auto: false }, false)).toBe(
-			false
-		);
+		expect(shouldSaveAllTools(wifi, { all: false, auto: false }, false)).toBe(false);
 	});
 
 	it('keeps every tool up to date once the user asked for all of them, on any connection', () => {

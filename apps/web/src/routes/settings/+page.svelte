@@ -2,14 +2,15 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { version } from '$app/env';
 	import { formatBytes } from '@tiffin/core';
+	import { officeEnvironment, officeSupport } from '@tiffin/tools/lib/office-support';
 	import {
 		cachedBytes,
 		downloadPack,
 		enginePacks,
 		MODEL_PACKS,
+		OFFICE_PACK,
 		packBytes,
 		packTransfer,
-		packUnavailable,
 		removePack,
 		type Pack
 	} from '#lib/packs.js';
@@ -79,12 +80,13 @@
 	async function load() {
 		const engines = await enginePacks().catch(() => []);
 		const list = [...engines, ...MODEL_PACKS];
+		const office = officeSupport(officeEnvironment(getDevice().platform));
 		rows = await Promise.all(
 			list.map(async (pack) => ({
 				pack,
 				cached: await cachedBytes(pack),
 				progress: null,
-				unavailable: await packUnavailable(pack, getDevice().platform)
+				unavailable: pack.id === OFFICE_PACK && !office.ok ? office.message : null
 			}))
 		);
 		await storage();
@@ -289,14 +291,14 @@
 			<div>
 				<strong>Download tools in the background on Wi-Fi</strong>
 				<p class="muted">
-					Only on a fast connection that isn't mobile data, and never with Data Saver on. Safari and
-					Firefox don't say which connection you're on, so there it waits for you.
+					Off by default. On later visits, download the rest of the tool code only when your browser
+					reports fast Wi-Fi or Ethernet and Data Saver is off. Otherwise, use Get above.
 				</p>
 			</div>
 			<input
 				type="checkbox"
 				role="switch"
-				bind:checked={() => prefs.autoOffline, (v) => ((prefs.autoOffline = v), save())}
+				bind:checked={() => prefs.backgroundTools, (v) => ((prefs.backgroundTools = v), save())}
 			/>
 		</label>
 

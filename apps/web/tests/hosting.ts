@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { vendorPath } from '../../../packages/tools/src/lib/vendor';
+import { qaTarget } from '../scripts/qa-target.mjs';
 import { basePath } from '../site.config.js';
 import { vendorLayout } from '../vendor.config.js';
 
@@ -21,7 +22,7 @@ if (server === 'swa' && basePath)
 	throw new Error('E2E_SERVER=swa serves the site from the root: unset BASE_PATH');
 
 export const port = Number(process.env.E2E_PORT) || 4173;
-export const external = process.env.E2E_BASE_URL?.replace(/\/*$/, '/');
+export const external = process.env.E2E_BASE_URL ? qaTarget(process.env.E2E_BASE_URL) : undefined;
 export const baseURL = external ?? `http://localhost:${port}${basePath}/`;
 
 /** Whether the host sends the production security headers (CSP, COOP/COEP…) with every response. */
