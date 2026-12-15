@@ -76,8 +76,8 @@ export function pinned(url = '') {
 export const isRepoFile = (/** @type {string} */ ref) => !/^[a-z][a-z\d+.-]*:/i.test(ref);
 
 /**
- * The repository files declarations point to (patches, and a `source` or `build` that isn't a URL). This
- * repository is private, so the build publishes each at `path` (scripts/copy-vendor.mjs) for the About page.
+ * The repository files declarations point to (patches, and a `source` or `build` that isn't a URL). The build
+ * publishes each at `path` (scripts/copy-vendor.mjs), so the About page links the version that was deployed.
  * @param {Declaration[]} list
  */
 export function publishedFiles(list) {

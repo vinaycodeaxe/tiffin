@@ -2,7 +2,7 @@
 // Serves build/ for end-to-end tests and manual checks, the way the site is hosted:
 //   --mode swa      Azure Static Web Apps, at the root, following build/staticwebapp.config.json: its
 //                   headers, routes, content types (other file types → 404) and 404 page, and the URL
-//                   handling Azure shows with trailingSlash 'never' (checked against filekit.page):
+//                   handling Azure shows with trailingSlash 'never' (checked against production):
 //                   a route also matches its path with a trailing slash ('/tools/' → tools.html), '/x.html'
 //                   redirects to '/x', '/x' serves x.html and '/x/' redirects to '/x' when x.html exists.
 //                   Like Azure, every file has the same ETag (one per deployment), and a request with a

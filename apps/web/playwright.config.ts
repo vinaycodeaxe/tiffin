@@ -10,13 +10,13 @@ const command = {
 	preview: `pnpm exec vite preview --port ${port} --strictPort`
 }[server];
 
-// Accessibility checks (axe) barely depend on the browser engine, so desktop WebKit skips them to save CI
-// minutes: they run in Chromium, and in WebKit on phone-sized screens (E2E_MOBILE, the weekly run).
+// Accessibility checks (axe) barely depend on the browser engine, so desktop WebKit skips them to save time:
+// they run in Chromium, and in WebKit on phone-sized screens (E2E_MOBILE, the weekly run).
 const A11Y = /has no detectable accessibility violations/;
 
-// E2E_WEBKIT=smoke (CI on push; the weekly run has all of WebKit): desktop WebKit runs the tests tagged @smoke,
-// plus every test in the files listed in E2E_WEBKIT_FILES (space-separated, those changed since the last
-// commit on main that passed CI), as the project webkit-changed. Chromium always runs everything.
+// E2E_WEBKIT=smoke, for a quick local run: desktop WebKit runs only the tests tagged @smoke, plus every test in
+// the files listed in E2E_WEBKIT_FILES (space-separated, e.g. the ones being changed), as the project
+// webkit-changed. Chromium always runs everything, and CI all of WebKit too.
 const webkitSmoke = process.env.E2E_WEBKIT === 'smoke';
 const webkitFiles = (process.env.E2E_WEBKIT_FILES ?? '').split(/\s+/).filter(Boolean);
 

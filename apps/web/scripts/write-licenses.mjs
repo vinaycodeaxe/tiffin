@@ -2,7 +2,7 @@
 // Publishes the licences of everything Tiffin ships in static/licenses (README → Licences): the canonical texts
 // (texts/<SPDX id>.txt), the licence files and copyright notices of every production package and the sources
 // of the copyleft components (notices.txt), and the repository files the copyleft declarations point to
-// (patches/, source/, build/). The repository is private, so these are published with the build. Runs before
+// (patches/, source/, build/), published with the build so each is the version deployed. Runs before
 // dev/build; pnpm licenses:check reports what's missing.
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

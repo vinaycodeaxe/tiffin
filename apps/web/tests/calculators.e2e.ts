@@ -94,7 +94,7 @@ test.describe('calculators', () => {
 		await expect(page.getByText(/28% isn't a GST slab on 31 March 2026/)).toBeVisible();
 	});
 
-	// @smoke: WebKit runs it on every push (and every calculator weekly).
+	// @smoke: in the quick WebKit run (E2E_WEBKIT=smoke).
 	test(
 		'percentages: answers as you type, a shareable link, and none for a change from zero',
 		{ tag: '@smoke' },

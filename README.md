@@ -2,7 +2,7 @@
 
 **Your files never leave your device.** Tiffin is a free, open-source toolbox for PDFs, images, audio and data that runs entirely in the browser — plus **Recipes**: chain tools into one-click workflows and share them as a link. The link carries the steps; your files never travel.
 
-**Live:** https://filekit.page
+**Live:** https://tiffin.tools
 
 - **102 tools** — merge/compress/sign/redact/OCR/crop/compare PDFs, PDF to Word, Markdown and Excel, scan to PDF, Word/Excel/PowerPoint to PDF and Office format conversions (DOC to DOCX, ODT, CSV to Excel…), CSV to PDF, compress/convert/resize/crop images, passport and exam-form photos, signature cut-outs, watermarks and collages, pixelate areas, colour palettes and favicons, on-device background removal, face blur and AI upscaling, video compression for WhatsApp/email, video & audio conversion, trimming, joining, GIFs, stills and contact sheets, burnt-in subtitles, background-noise removal, an audio converter and ringtone maker, a screen & camera recorder, speech-to-text and text-to-speech (English and Hindi), translation and summaries (Chrome's built-in AI), CSV/JSON/Excel/SQL studios, a GST invoice and quotation maker, a Markdown editor (HTML to Markdown, export to Word/PDF), a word counter, case converter and text cleaner, calculators (age, EMI, GST, percentage, SIP, units — with lakh/crore formatting), barcodes and QR codes, 2FA codes, encrypted note links, hidden-metadata removal, RAR/7z/TAR extraction and AES-256 password-protected ZIPs, encryption, checksums, regex, diff, code formatting, JSON to types, timestamps, cron, number bases, colour contrast, encoders and more.
 - **Recipes** — e.g. _merge → compress under 18 MB → number pages_ as one click, on one file or a hundred. Twenty-one starter recipes; build your own; share via `#r1.…` links (secrets are stripped and asked for at run time).
@@ -96,10 +96,10 @@ BASE_PATH=/tiffin pnpm build && BASE_PATH=/tiffin pnpm test:e2e
 # Behind `vite preview` (the production headers, like Cloudflare):
 E2E_SERVER=preview pnpm test:e2e
 # The live site, checked against the same commit's local build:
-E2E_BASE_URL=https://filekit.page/ pnpm test:e2e
+E2E_BASE_URL=https://tiffin.tools/ pnpm test:e2e
 ```
 
-`E2E_PORT` picks the port (default 4173) so several runs can share a machine, `E2E_WORKERS` the number of parallel workers (default 2), `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs, and `E2E_CODECS=linux` makes the browsers report H.264 and AAC as unsupported, as on Linux without platform codecs (e.g. `E2E_CODECS=linux pnpm test:e2e media recorder`). `E2E_WEBKIT=smoke` limits desktop WebKit to the tests tagged `@smoke` (plus the files in `E2E_WEBKIT_FILES`), as CI does on every push. Tests tagged `@base` guard what a base path can break (links, asset and worker URLs, the manifest, the service worker); CI runs them under `/tiffin` on every push: `BASE_PATH=/tiffin pnpm test:e2e --project=chromium --grep @base`.
+`E2E_PORT` picks the port (default 4173) so several runs can share a machine, `E2E_WORKERS` the number of parallel workers (default 2), `E2E_MOBILE=1` adds phone-sized Chromium and WebKit runs, and `E2E_CODECS=linux` makes the browsers report H.264 and AAC as unsupported, as on Linux without platform codecs (e.g. `E2E_CODECS=linux pnpm test:e2e media recorder`). `E2E_WEBKIT=smoke` limits desktop WebKit to the tests tagged `@smoke` (plus the files in `E2E_WEBKIT_FILES`), for a quick local run. Tests tagged `@base` guard what a base path can break (links, asset and worker URLs, the manifest, the service worker); CI runs them under `/tiffin` on every push: `BASE_PATH=/tiffin pnpm test:e2e --project=chromium --grep @base`.
 
 `warm-cache.e2e.ts` runs each worker-based tool, reloads the page so the browser revalidates its cache, checks that it's still cross-origin isolated, and runs the tool again; it skips without `E2E_BASE_URL`, so point it at a production build served by `scripts/serve.mjs --mode swa`, which answers revalidations as Azure does. For layout, `node apps/web/scripts/visual-qa.mjs --base http://localhost:4173/ --out qa-report` opens every page in the sitemap at 390 × 844 and 1440 × 900 in Chromium and WebKit, saves screenshots and reports horizontal overflow, clipped text, small tap targets, overlapping fixed bars, broken states and console errors.
 
@@ -110,13 +110,13 @@ The build (`apps/web/build`) is plain static files. These settings shape it; the
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `BASE_PATH` | _(empty)_ | Path the site is served under, e.g. `/tiffin` (production: the domain root) |
-| `SITE_URL` | `https://filekit.page` + `BASE_PATH` | Public URL including the base path: canonical links, sitemap, `robots.txt` |
-| `SOURCE_URL` | _(empty)_ | Public source repository. While empty (the repository is private), the app shows no source links and ships no `security.txt` |
+| `SITE_URL` | `https://tiffin.tools` + `BASE_PATH` | Public URL including the base path: canonical links, sitemap, `robots.txt`, `security.txt` |
+| `SOURCE_URL` | _(empty)_ | Public source repository; production: `https://github.com/vinaycodeaxe/tiffin`. The app then links it (footer, About, Privacy center), calls itself open source and ships `/.well-known/security.txt`, whose contacts are the repository's security advisories and `SECURITY.md`. Empty, it does none of that |
 | `PACKS_URL` | _(empty)_ | Where optional model packs (`"optional": true` in `packs.json`) download from; production: `https://filekitpacks.blob.core.windows.net/packs/`. When it's another site (`https://…`), its origin is added to `connect-src` in both content security policies and those packs are left out of the build ([`prune-packs.mjs`](apps/web/scripts/prune-packs.mjs)). See [Model packs host](#model-packs-host) |
 
 ### Azure Static Web Apps (production)
 
-Production is the Azure Static Web App `filekit` (resource group `rg-filekit`, Free plan), serving **https://filekit.page**.
+Production is the Azure Static Web App `filekit` (resource group `rg-filekit`, Free plan), serving **https://tiffin.tools**. `filekit.page`, the site's first address, redirects there ([Domains](#domains-cloudflare-dns)).
 
 **Azure doesn't revalidate properly.** Every file has the same ETag (one per deployment), and a request with a matching `If-None-Match` gets a bare `304` with no headers but `Date`: no COEP, CSP or Cache-Control. WebKit then refuses a worker script for its missing `Cross-Origin-Embedder-Policy`, and a service worker's fetch of one fails with _Load failed_, which broke OCR and text to speech in Safari for returning visitors. So nothing whose headers matter is ever revalidated: build files (`/_app/immutable/`) and vendored engines (`/vendor/`) are named after their content and served `immutable`, and the service worker fetches pages, worker scripts and other files it doesn't have with `cache: 'no-store'`, in a request made from the URL, as WebKit keeps the cache mode of a request it copies (after a reload, revalidation). Pages themselves are fine: WebKit keeps a page's headers, and its cross-origin isolation, on a bare 304. [`serve.mjs`](apps/web/scripts/serve.mjs) answers like Azure, and the end-to-end tests _a returning visitor, whose browser has the files cached_ reload with a warm cache in Chromium and WebKit, with and without the service worker.
 
@@ -124,17 +124,17 @@ On every push to `main` that changes more than Markdown (files in `apps/web/stat
 
 1. **Checks** — type checks, lint, unit tests and licences.
 2. **Base path** — the site built under `/tiffin`, served without custom headers, and the end-to-end tests tagged `@base` (Chromium): links, asset and worker URLs, the manifest, offline use and the service worker's header fallback.
-3. **Production** — the build for https://filekit.page, the budget, and the whole end-to-end suite (Chromium + WebKit) on a server that follows the build's `staticwebapp.config.json`.
-4. **Deploy** — only if everything passed: uploads that exact build with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://filekit.page serves the new version with its security headers and that the other host names still redirect to it. Azure occasionally fails an upload that went through with _Failure during content distribution_; the job then tries once more after two minutes (with a warning) before it fails. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret it skips with a notice instead.
+3. **Production** — the build for https://tiffin.tools, the budget, and the whole end-to-end suite (Chromium + WebKit) on a server that follows the build's `staticwebapp.config.json`.
+4. **Deploy** — only if everything passed: uploads that exact build with [`Azure/static-web-apps-deploy`](https://github.com/Azure/static-web-apps-deploy), then checks that https://tiffin.tools serves the new version with its security headers and that the other host names still redirect to it with a 301, path and query kept: `www.tiffin.tools` and the app's Azure host from Azure, `filekit.page` and `www.filekit.page` from Cloudflare. A run started by hand on `main` (*Actions → CI → Run workflow*) deploys and checks the same way, for instance after a change to the domains. Azure occasionally fails an upload that went through with _Failure during content distribution_; the job then tries once more after two minutes (with a warning) before it fails. Without the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret it skips with a notice instead.
 5. **Report** — if a step failed, opens a _main is red: <sha>_ issue (or comments on the open one); the next run that passes closes it.
 
-On every push, desktop WebKit runs only the tests tagged `@smoke` (the shell and navigation, offline use, Magic Drop and a core tool or two per category) plus every end-to-end test file changed since the last commit on `main` whose CI passed ([`webkit-tests.mjs`](.github/scripts/webkit-tests.mjs); a change to shared test code or the Playwright config means all of WebKit, which takes about 27 minutes in CI, so such runs get 40 minutes instead of 30). Chromium runs everything. The script only fetches the commit it compares with when it's missing, and with `--depth` only in a shallow clone like CI's: in a full clone, `--depth` would make the repository shallow for every worktree sharing it.
+Every push runs the whole end-to-end suite in desktop Chromium and WebKit, about 21 minutes in CI (the step stops at 40). Accessibility checks run in Chromium only, as axe's results barely depend on the engine; phone-sized WebKit runs them weekly.
 
-What pushes skip runs weekly in [`.github/workflows/weekly.yml`](.github/workflows/weekly.yml) (Mondays, or *Actions → Weekly checks → Run workflow*): the whole suite under `/tiffin` without host headers (desktop Chromium + WebKit), and the production build in all of desktop WebKit and on phones (`E2E_MOBILE=1`). Failures open a _Weekly checks failed: <sha>_ issue, which the next passing run closes.
+What pushes skip runs weekly in [`.github/workflows/weekly.yml`](.github/workflows/weekly.yml) (Mondays, or *Actions → Weekly checks → Run workflow*): the whole suite under `/tiffin` without host headers (desktop Chromium + WebKit), and the production build on phones (`E2E_MOBILE=1`). Failures open a _Weekly checks failed: <sha>_ issue, which the next passing run closes.
 
 A test that fails gets one retry in CI: if it then passes, it's listed as flaky in the job summary and doesn't block the deploy; if it fails again, the job fails.
 
-**Actions minutes.** While the repository is private, Actions minutes are limited (2,000 a month on the Free plan), and GitHub bills each job rounded up to whole minutes. Hence a single job per push, the slower runs weekly, accessibility checks in desktop Chromium only (phone-sized WebKit runs them weekly), and no run for Markdown-only pushes. A push to `main` costs about 20 billed minutes with the deploy, three-quarters of it the end-to-end suite (300 tests in mid-December 2026; the four jobs this replaced cost 20–27 minutes with a third of them).
+**Actions minutes.** The repository is public, so runs on GitHub's standard runners cost nothing, and every push runs all of WebKit again. While it was private, minutes were limited (2,000 a month on the Free plan) and each job was billed rounded up to whole minutes, so pushes ran only WebKit's `@smoke` tests. What else that shaped stays, as it keeps a push quick: a single job, phones and the base-path suite weekly, accessibility checks in desktop Chromium only, and no run for Markdown-only pushes. A push takes about 27 minutes with the deploy, most of it the end-to-end suite (320 tests in mid-December 2026).
 
 `pnpm build` writes `build/staticwebapp.config.json` ([`scripts/write-swa-config.mjs`](apps/web/scripts/write-swa-config.mjs)) from `security.config.js`:
 
@@ -148,7 +148,7 @@ A test that fails gets one retry in CI: if it then passes, it's listed as flaky 
 | --- | --- | --- |
 | Size of one environment | 250 MB | `budget` fails above 230 MiB (the build is ≈ 81 MiB) |
 | Files | 15,000 | `budget` fails above 14,000 (the build has ≈ 950) |
-| Custom domains | 2 | `filekit.page` and `www.filekit.page` |
+| Custom domains | 2 | `tiffin.tools` and `www.tiffin.tools`; `filekit.page` redirects from Cloudflare instead ([Domains](#domains-cloudflare-dns)) |
 | Bandwidth | 100 GB a month per subscription, no overage on Free | `alert-filekit-swa-data-out` (see below) |
 | `staticwebapp.config.json` | 20 KB | `write-swa-config.mjs` |
 
@@ -158,7 +158,7 @@ Large AI models count against the 250 MB, which is why big packs can live elsewh
 
 **Bandwidth is the limit that matters.** The Free plan includes 100 GB a month for the whole subscription and has no overage: once it's used up, Azure stops serving the site until the next month. (Standard includes the same 100 GB and then bills $0.20 per GB.) The pack host is billed separately, as Blob Storage egress: Azure's first 100 GB a month of internet egress, across all services, is free, then about $0.12 per GB from Central India.
 
-What a visitor downloads, once per browser, after which it's served from the device (measured on filekit.page in December 2026):
+What a visitor downloads, once per browser, after which it's served from the device (measured on the production site in December 2026):
 
 | What | From | Download |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ az monitor metrics list --interval P1D --aggregation Total --start-time 2026-12-
 
 Every model is served from the Azure Blob Storage account `filekitpacks` (container `packs`, Central India, anonymous read on blobs, HTTPS only), which CI's production build sets as `PACKS_URL`: the optional packs too big for the deployment (the Kokoro text-to-speech packs, 93 MB with the English voices and 2 MB of Hindi voices, and the Office engine), and the standard ones (Whisper tiny, U²-Net, YuNet and Real-ESRGAN, 53 MB), which keeps the Static Web App's bandwidth for the site itself. The app loads them only when a tool needs them, checks every file's size and SHA-256 against `packs.json`, and the service worker caches them for offline use. The Privacy center lists the host as Tiffin's model host, and the end-to-end guard allows exactly that origin.
 
-- **CORS** (required under `Cross-Origin-Embedder-Policy: require-corp`): `GET`, `HEAD` and `OPTIONS` from `https://filekit.page`, `https://www.filekit.page`, the app's `*.azurestaticapps.net` host and `http://localhost:4173`–`4177` and `:5173`, exposing `Content-Length`, `Content-Range`, `Content-Type`, `ETag` and `Accept-Ranges`.
+- **CORS** (required under `Cross-Origin-Embedder-Policy: require-corp`): `GET`, `HEAD` and `OPTIONS` from `https://tiffin.tools`, `https://www.tiffin.tools`, `https://filekit.page`, `https://www.filekit.page`, the app's `*.azurestaticapps.net` host and `http://localhost:4173`–`4177` and `:5173`, exposing `Content-Length`, `Content-Range`, `Content-Type`, `ETag` and `Accept-Ranges`. Only `tiffin.tools` serves pages now; the `filekit.page` origins stay for copies of the app installed from there, which keep running from their service worker's cache (a service worker can't follow the redirect to update itself).
 - **Uploading** an optional pack: download it with `pnpm --filter web models <pack-id>` (this verifies the pinned hashes), then upload its directory under the same path it has below `static/models/`:
 
   ```sh
@@ -209,12 +209,12 @@ Every model is served from the Azure Blob Storage account `filekitpacks` (contai
     --pattern 'kokoro-82m-v1.0/*' --content-cache-control 'public, max-age=31536000, immutable' --no-progress
   ```
 
-  Files are cached as immutable, so a changed model gets a new versioned directory (and new `packs.json` entries), never an overwrite. Check each file afterwards with `curl -sI -H 'Origin: https://filekit.page' <url>` (status, `Content-Length`, `Access-Control-Allow-Origin`).
+  Files are cached as immutable, so a changed model gets a new versioned directory (and new `packs.json` entries), never an overwrite. Check each file afterwards with `curl -sI -H 'Origin: https://tiffin.tools' <url>` (status, `Content-Length`, `Access-Control-Allow-Origin`).
 - **Standard models** have an `onPackHost` folder in `packs.json`, `models/<name>/<hash>/`, named after their files' content (a unit test checks it, so a changed model gets a new folder rather than replacing files browsers keep for good); `prune-packs.mjs` leaves them out of the deployment. Upload and check them with
 
   ```sh
   node apps/web/scripts/upload-models.mjs upload   # what's missing on the host, immutable, never overwriting; uses az
-  node apps/web/scripts/upload-models.mjs verify   # downloads every file like filekit.page would: bytes, CORS, caching
+  node apps/web/scripts/upload-models.mjs verify   # downloads every file like tiffin.tools would: bytes, CORS, caching
   ```
 
   Speech to text loads Whisper's files through `loadPackFile()` too (transformers.js's custom cache), so they're checked against their pins like every other model.
@@ -228,9 +228,11 @@ Every model is served from the Azure Blob Storage account `filekitpacks` (contai
 
   Its end-to-end tests don't need the host: they serve the chunks from the installed npm package.
 
-#### Domain (Cloudflare DNS)
+#### Domains (Cloudflare DNS)
 
-The domain is registered with Cloudflare, whose DNS points at the app's Azure host name (shown as **URL** on the app's *Overview* page):
+The site's address is **tiffin.tools**; **filekit.page**, its first address, redirects there. Both domains are registered with Cloudflare and use its DNS.
+
+**tiffin.tools** points at the app's Azure host name (shown as **URL** on the app's *Overview* page):
 
 | Type | Name | Content | Proxy status |
 | --- | --- | --- | --- |
@@ -238,7 +240,18 @@ The domain is registered with Cloudflare, whose DNS points at the app's Azure ho
 | `TXT` | `@` | the validation code from Azure (*Custom domains → Add → TXT*) | DNS only |
 | `CNAME` | `www` | `<app>.azurestaticapps.net` | DNS only |
 
-Keep every record **DNS only** (grey cloud): Azure issues and renews the certificates itself and has to receive the traffic directly. In Azure → *Custom domains*, both names are added, and `filekit.page` is **Set default**, so `www.filekit.page` and `<app>.azurestaticapps.net` redirect (301) to it, keeping path and query. Azure redirects HTTP to HTTPS and sends HSTS on its own.
+Keep these records **DNS only** (grey cloud): Azure issues and renews the certificates itself and has to receive the traffic directly. In Azure → *Custom domains*, both names are added, and `tiffin.tools` is **Set default**, so `www.tiffin.tools` and `<app>.azurestaticapps.net` redirect (301) to it, keeping path and query. Azure redirects HTTP to HTTPS and sends HSTS on its own.
+
+**filekit.page** never reaches Azure: Cloudflare answers it at its edge, so its records are **proxied** (orange cloud) and point at a placeholder address:
+
+| Type | Name | Content | Proxy status |
+| --- | --- | --- | --- |
+| `AAAA` | `@` | `100::` (Cloudflare's documented address for hosts that only redirect) | Proxied |
+| `AAAA` | `www` | `100::` | Proxied |
+
+A redirect rule (*Rules → Redirect Rules*, a Single Redirect) sends every request for `filekit.page` or `www.filekit.page` to `https://tiffin.tools` plus its path, as a 301 with the query string preserved. CI's live check expects exactly that: `https://filekit.page/tools?ci=1` → `301 https://tiffin.tools/tools?ci=1`.
+
+**Why the redirect is at Cloudflare:** the Free plan allows two custom domains per app, and `tiffin.tools` and `www.tiffin.tools` take both. The Standard plan allows six: after `az staticwebapp update -n filekit -g rg-filekit --sku Standard`, add each name in *Custom domains* with DNS-only records as above (a subdomain needs only its `CNAME`), and add its origin to the pack host's CORS ([Model packs host](#model-packs-host)) if it serves pages rather than redirecting.
 
 #### Deployment token
 
@@ -294,7 +307,7 @@ Components under copyleft licences (GPL, LGPL, MPL and the like) come with the r
 - a bundled or vendored npm package, or a `packs.json` pack, under a copyleft licence has no declaration, or a declaration names a package version the build doesn't ship;
 - a `source` or `build` is neither an https URL pinned to a version tag or a commit nor a file in this repository;
 - a shipped copyleft package is patched (`pnpm patch`) and its declaration doesn't list the patch;
-- a repository file a declaration points to (a patch, our own build script) is missing, has an extension the site can't serve, or shares its name with another. The repository is private, so the build publishes these at `/licenses/patches/`, `/licenses/source/` and `/licenses/build/` (by file name);
+- a repository file a declaration points to (a patch, our own build script) is missing, has an extension the site can't serve, or shares its name with another. The build publishes these at `/licenses/patches/`, `/licenses/source/` and `/licenses/build/` (by file name), so each is the version deployed;
 - GPL code is bundled into a chunk that pages load, or shares a chunk with Tiffin's own code. GPL components run as separate programs: in a worker of their own, loaded there with `import()`, talking to the app with `postMessage`. LGPL code must also be in chunks of its own, so it can be swapped for a modified build.
 
 Code loaded by URL (vendored into `/vendor`, or a pack) isn't bundled, so the check can't see where it runs: load GPL code like that from a worker too.

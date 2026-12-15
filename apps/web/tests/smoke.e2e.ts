@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
-import { connectOrigins, sourceUrl } from '../site.config.js';
+import { connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
 import { expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
 import { baseURL, hostHeaders, server } from './hosting';
 
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
 // what a base path can break (links, asset and worker URLs, the manifest, the service worker): CI runs
 // them under /tiffin on every push, and the whole suite there weekly.
-// Tagged @smoke: what WebKit runs on every push (the weekly run has all of it).
+// Tagged @smoke: the core paths, which a quick WebKit run covers (E2E_WEBKIT=smoke; CI runs everything).
 const BASE = { tag: '@base' };
 const SMOKE = { tag: '@smoke' };
 const BASE_SMOKE = { tag: ['@base', '@smoke'] };
@@ -230,7 +230,7 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		await expect(page).toHaveURL(/\/tools\/merge-pdf$/);
 	});
 
-	// WebKit reported this one ("Importing a module script failed"): @smoke, so WebKit runs it on every push.
+	// WebKit reported this one ("Importing a module script failed"), so it's @smoke: in the quick WebKit run too.
 	test(
 		'leaving the home page while it loads recent tools reports no error',
 		BASE_SMOKE,
@@ -303,21 +303,46 @@ test('Magic Drop suggests tools and recipes for a dropped PDF', BASE_SMOKE, asyn
 	expect(loads, 'the page reloaded and lost the hand-off').toBe(0);
 });
 
-test('calls itself open source only while the source is published', SMOKE, async ({ page }) => {
-	// SOURCE_URL is empty while the repository is private (README → Deploy).
-	const claims = sourceUrl ? 1 : 0;
-	await page.goto('./');
-	await expect(page.getByRole('list', { name: 'Guarantees' }).getByText('Open source')).toHaveCount(
-		claims
-	);
-	await expect(page.locator('footer').getByText(/open source/i)).toHaveCount(claims);
-	await page.goto('about');
-	await expect(page.getByText('Open source.', { exact: true })).toHaveCount(claims);
-	await expect(page.locator('meta[name="description"]')).toHaveAttribute(
-		'content',
-		claims ? /free, open-source toolbox/ : /free toolbox/
-	);
-});
+test(
+	'claims open source, links the source and ships security.txt only while the source is published',
+	SMOKE,
+	async ({ page, request }) => {
+		// SOURCE_URL is the public repository (README → Deploy); empty, the site makes none of these claims.
+		const claims = sourceUrl ? 1 : 0;
+		const linksToSource = async (name: string, scope = page.locator('body')) => {
+			const links = scope.getByRole('link', { name, exact: true });
+			await expect(links).toHaveCount(claims);
+			if (claims) await expect(links).toHaveAttribute('href', sourceUrl);
+		};
+		await page.goto('./');
+		await expect(
+			page.getByRole('list', { name: 'Guarantees' }).getByText('Open source')
+		).toHaveCount(claims);
+		await expect(page.locator('footer').getByText(/open source/i)).toHaveCount(claims);
+		await linksToSource('Source code', page.locator('footer'));
+		await page.goto('about');
+		await expect(page.getByText('Open source.', { exact: true })).toHaveCount(claims);
+		await linksToSource('Read the code');
+		await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+			'content',
+			claims ? /free, open-source toolbox/ : /free toolbox/
+		);
+		await page.goto('privacy');
+		await linksToSource('public');
+		// Its contacts live in the repository: the security advisories and SECURITY.md.
+		const txt = await request.get('.well-known/security.txt');
+		expect(txt.status()).toBe(claims ? 200 : 404);
+		if (!claims) return;
+		expect(txt.headers()['content-type']).toMatch(/^text\/plain/);
+		expect((await txt.text()).split('\n')).toEqual(
+			expect.arrayContaining([
+				`Contact: ${sourceUrl}/security/advisories/new`,
+				`Canonical: ${siteUrl}/.well-known/security.txt`,
+				`Policy: ${sourceUrl}/blob/main/SECURITY.md`
+			])
+		);
+	}
+);
 
 test(
 	'the About page links the pinned source of every copyleft component',
@@ -331,7 +356,7 @@ test(
 		expect(declared.length).toBeGreaterThan(0);
 		await page.goto('about');
 		const sources = page.getByRole('region', { name: 'Source code of copyleft components' });
-		// The repository is private, so its files (our patches, build scripts) are published with the build.
+		// Repository files (our patches, build scripts) are published with the build, as deployed.
 		const published = async (kind: string, file: string) => {
 			const link = sources.locator(`a[href$="/licenses/${kind}/${file.split('/').pop()}"]`);
 			const res = await request.get((await link.first().getAttribute('href'))!);

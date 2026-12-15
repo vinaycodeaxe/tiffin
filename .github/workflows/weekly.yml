@@ -1,8 +1,8 @@
 name: Weekly checks
 
-# The end-to-end runs that every push skips to save Actions minutes (ci.yml runs the base-path tests tagged
-# @base, all of desktop Chromium, and WebKit's @smoke tests plus changed test files): the whole suite under a
-# base path (desktop Chromium + WebKit), and the production build in all of desktop WebKit and on phones.
+# The end-to-end runs that every push skips to keep it quick (ci.yml runs the base-path tests tagged @base and
+# the whole suite in desktop Chromium and WebKit): the whole suite under a base path (desktop Chromium +
+# WebKit), and the production build on phone-sized screens.
 on:
   schedule:
     # Mondays, 03:17 UTC
@@ -72,16 +72,15 @@ jobs:
           path: apps/web/test-results
           retention-days: 14
 
-      # The production build (as ci.yml builds it) in all of desktop WebKit and on phone-sized screens, also
-      # after a base-path failure.
+      # The production build (as ci.yml builds it) on phone-sized screens, also after a base-path failure.
       - id: build
-        name: Build for https://filekit.page
+        name: Build for https://tiffin.tools
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: pnpm build
         timeout-minutes: 5
         env:
-          SITE_URL: https://filekit.page
-          SOURCE_URL: ''
+          SITE_URL: https://tiffin.tools
+          SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
           PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
 
       # The tests answer the pack host from local copies (apps/web/tests/pack-host.ts); past this point its
@@ -93,26 +92,26 @@ jobs:
           PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
 
       - id: mobile-e2e
-        name: End-to-end tests in desktop WebKit and on phones, served like Azure Static Web Apps
+        name: End-to-end tests on phones, served like Azure Static Web Apps
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: apps/web
-        run: pnpm exec playwright test --project=webkit --project=mobile-chromium --project=mobile-webkit
+        run: pnpm exec playwright test --project=mobile-chromium --project=mobile-webkit
         timeout-minutes: 60
         env:
           E2E_TIMEOUT_MINUTES: 57
-          SITE_URL: https://filekit.page
-          SOURCE_URL: ''
+          SITE_URL: https://tiffin.tools
+          SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
           PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
 
-      - name: List flaky WebKit and phone tests
+      - name: List flaky phone tests
         if: ${{ !cancelled() && (steps.mobile-e2e.outcome == 'success' || steps.mobile-e2e.outcome == 'failure') }}
-        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'WebKit and phones'
+        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'phones'
 
-      - name: Keep the traces of failed WebKit and phone tests
+      - name: Keep the traces of failed phone tests
         if: ${{ !cancelled() && steps.mobile-e2e.outcome == 'failure' }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces-webkit-mobile
+          name: playwright-traces-phones
           path: apps/web/test-results
           retention-days: 14
 
@@ -131,7 +130,7 @@ jobs:
             const names = {
               'subpath-build': 'build under /tiffin',
               'subpath-e2e': 'end-to-end tests under /tiffin',
-              'mobile-e2e': 'end-to-end tests in WebKit and on phones'
+              'mobile-e2e': 'end-to-end tests on phones'
             };
             const failed = Object.entries(JSON.parse(process.env.STEPS))
               .filter(([, step]) => step.outcome === 'failure')
@@ -143,6 +142,6 @@ jobs:
               prefix: 'Weekly checks failed:',
               failed,
               tests: failedTests(`${ws}/apps/web/results-subpath.json`, `${ws}/apps/web/test-results/results.json`),
-              intro: 'The weekly end-to-end checks (base path, desktop WebKit, phones) failed at',
+              intro: 'The weekly end-to-end checks (base path, phones) failed at',
               outro: 'Production still deploys from main (CI runs the base-path tests tagged @base on every push). The next weekly run that passes closes this issue; run it now from Actions → Weekly checks → Run workflow.'
             });

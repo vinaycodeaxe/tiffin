@@ -31,7 +31,7 @@
 		return `${repo} ${/^[0-9a-f]{40}$/.test(ref) ? ref.slice(0, 7) : ref}`;
 	}
 
-	/** A pinned URL, or a file in Tiffin's private repository that the build publishes under /licenses/. */
+	/** A pinned URL, or a file in Tiffin's repository, which the build publishes under /licenses/ as deployed. */
 	function sourceLink(value: string, kind: 'source' | 'build') {
 		if (/^[a-z][a-z\d+.-]*:/i.test(value))
 			return { href: value, text: label(value), rel: 'noopener noreferrer' };

@@ -6,17 +6,20 @@
 //                    and its onPackHost folder is named after them
 //   upload           check, then upload the files with `az` (immutable, never overwriting)
 //   verify [url]     download every file from url (default: PACKS_URL or production) like a browser would,
-//                    from https://filekit.page, and check its bytes, CORS and caching
+//                    from the site (SITE_URL, default https://tiffin.tools), and check its bytes, CORS and caching
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { siteUrl } from '../site.config.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const staticDir = join(here, '../static');
 const PRODUCTION_PACKS = 'https://filekitpacks.blob.core.windows.net/packs/';
+/** The site that downloads the models, which the host's CORS must allow. */
+const SITE_ORIGIN = new URL(siteUrl).origin;
 const STORAGE_ACCOUNT = 'filekitpacks';
 const CONTAINER = 'packs';
 
@@ -129,22 +132,21 @@ function upload() {
 	console.log(`Uploaded ${missing.length} file(s) to ${PRODUCTION_PACKS}`);
 }
 
-/** Downloads every hosted file from https://filekit.page's point of view and checks it. */
+/** Downloads every hosted file from the site's point of view (SITE_ORIGIN) and checks it. */
 async function verify(/** @type {string} */ base) {
 	const root = base.endsWith('/') ? base : `${base}/`;
 	let total = 0;
 	for (const pack of check()) {
 		for (const f of pack.files) {
 			const url = new URL(f.remote, root).href;
-			const res = await fetch(url, { headers: { Origin: 'https://filekit.page' } });
+			const res = await fetch(url, { headers: { Origin: SITE_ORIGIN } });
 			if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
 			const data = Buffer.from(await res.arrayBuffer());
 			const cors = res.headers.get('access-control-allow-origin');
 			const problems = [];
 			if (data.length !== f.bytes || sha256(data) !== f.sha256)
 				problems.push('content differs from its pin');
-			if (cors !== 'https://filekit.page' && cors !== '*')
-				problems.push(`CORS allows ${cors ?? 'nobody'}`);
+			if (cors !== SITE_ORIGIN && cors !== '*') problems.push(`CORS allows ${cors ?? 'nobody'}`);
 			if (!/immutable/.test(res.headers.get('cache-control') ?? ''))
 				problems.push('not cached as immutable');
 			if (problems.length) throw new Error(`${url}: ${problems.join('; ')}`);

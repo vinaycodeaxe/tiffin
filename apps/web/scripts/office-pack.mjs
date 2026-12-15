@@ -24,6 +24,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants } from 'node:zlib';
+import { siteUrl } from '../site.config.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const web = join(here, '..');
@@ -44,6 +45,8 @@ export const PACK_ID = 'office';
 export const PACK_DIR = `libreoffice/${RUNTIME.libreoffice}-${RUNTIME.version}`;
 export const CHUNK = 16 * 1024 * 1024;
 const PRODUCTION_PACKS = 'https://filekitpacks.blob.core.windows.net/packs/';
+/** The site that downloads the pack (SITE_URL, default production), which the host's CORS must allow. */
+const SITE_ORIGIN = new URL(siteUrl).origin;
 const STORAGE_ACCOUNT = 'filekitpacks';
 const CONTAINER = 'packs';
 /** The runtime files the app downloads (soffice.js ships in the build). */
@@ -244,7 +247,7 @@ async function notices() {
 
 function sourcesNote() {
 	return [
-		'Office engine for Tiffin (https://filekit.page): LibreOffice compiled to WebAssembly.',
+		'Office engine for Tiffin (https://tiffin.tools): LibreOffice compiled to WebAssembly.',
 		'',
 		`Runtime: npm ${RUNTIME.npm}@${RUNTIME.version} (soffice.wasm and soffice.data, here in 16 MiB chunks).`,
 		`Built from LibreOffice core, branch libreoffice-24-8 at commit ${RUNTIME.core}:`,
@@ -334,7 +337,7 @@ async function verify(base) {
 	for (const f of pack.files) {
 		const url = new URL(packRelative(f.path), root).href;
 		const res = await fetch(url, {
-			headers: { 'Accept-Encoding': 'br', Origin: 'https://filekit.page' }
+			headers: { 'Accept-Encoding': 'br', Origin: SITE_ORIGIN }
 		});
 		if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
 		const encoding = res.headers.get('content-encoding');
@@ -346,8 +349,7 @@ async function verify(base) {
 			problems.push('content differs from its pin');
 		if (encoding !== 'br') problems.push(`Content-Encoding is ${encoding ?? 'missing'}, not br`);
 		if (length !== f.transfer) problems.push(`Content-Length ${length}, expected ${f.transfer}`);
-		if (cors !== 'https://filekit.page' && cors !== '*')
-			problems.push(`CORS allows ${cors ?? 'nobody'}`);
+		if (cors !== SITE_ORIGIN && cors !== '*') problems.push(`CORS allows ${cors ?? 'nobody'}`);
 		if (!/immutable/.test(res.headers.get('cache-control') ?? ''))
 			problems.push('not cached as immutable');
 		if (problems.length) throw new Error(`${url}: ${problems.join('; ')}`);

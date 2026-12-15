@@ -43,7 +43,7 @@ export function officeSupport(env: OfficeEnvironment): OfficeSupport {
 			ok: false,
 			reason: 'isolation',
 			message: "The Office engine needs a cross-origin isolated page, and this one isn't.",
-			hint: "This copy of Tiffin is served without the headers that allow it; filekit.page has them."
+			hint: "This copy of Tiffin is served without the headers that allow it; tiffin.tools has them."
 		};
 	if (!env.sharedArrayBuffer)
 		return {

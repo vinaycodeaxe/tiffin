@@ -22,7 +22,7 @@ function normaliseBase(value = '') {
 const trimUrl = (value = '') => value.trim().replace(/\/+$/, '');
 
 export const basePath = normaliseBase(process.env.BASE_PATH);
-export const siteUrl = trimUrl(process.env.SITE_URL) || `https://filekit.page${basePath}`;
+export const siteUrl = trimUrl(process.env.SITE_URL) || `https://tiffin.tools${basePath}`;
 export const sourceUrl = trimUrl(process.env.SOURCE_URL);
 
 if (new URL(siteUrl).pathname.replace(/\/+$/, '') !== basePath)

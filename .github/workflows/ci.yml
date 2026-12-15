@@ -7,6 +7,9 @@ on:
     paths: ['**', '!**/*.md', 'apps/web/static/**']
   pull_request:
     paths: ['**', '!**/*.md', 'apps/web/static/**']
+  # Actions → CI → Run workflow: on main, the same as a push, deploy and live check included (e.g. after a
+  # change to the domains).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,16 +35,14 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
     permissions:
-      # actions: read finds the last commit on main whose CI passed (webkit-tests.mjs).
-      actions: read
       contents: read
       issues: write
     env:
-      # Production (README → Deploy): the root of https://filekit.page.
-      SITE_URL: https://filekit.page
-      # The source repository is private, so the app shows no source links.
-      SOURCE_URL: ''
-      # Large optional model packs (Kokoro TTS) live on Azure Blob, not in the deployment (README → Deploy).
+      # Production (README → Deploy): the root of https://tiffin.tools.
+      SITE_URL: https://tiffin.tools
+      # The public repository: the app links it, claims open source and ships security.txt.
+      SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
+      # AI models and the Office engine live on Azure Blob, not in the deployment (README → Model packs host).
       PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
     steps:
       - uses: actions/checkout@v7
@@ -86,7 +87,7 @@ jobs:
         run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'base path'
 
       - id: build
-        name: Build for https://filekit.page
+        name: Build for https://tiffin.tools
         run: pnpm build
         timeout-minutes: 5
 
@@ -103,24 +104,15 @@ jobs:
       - name: Block the pack host
         run: node .github/scripts/block-pack-host.mjs
 
-      # Chromium runs every test. WebKit runs the tests tagged @smoke and the test files changed since the last
-      # commit on main whose CI passed; the weekly run has all of it (README → Deploy).
-      - name: Pick the WebKit tests
-        id: webkit
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
-        run: node .github/scripts/webkit-tests.mjs
-
+      # The whole suite in desktop Chromium and WebKit; phone-sized screens and the whole suite under /tiffin run
+      # weekly (weekly.yml).
       - id: e2e
-        name: End-to-end tests, served like Azure Static Web Apps (Chromium, WebKit smoke + changed files)
+        name: End-to-end tests, served like Azure Static Web Apps (Chromium + WebKit)
         run: pnpm test:e2e
-        # All of WebKit (after a change to shared test code or the config) takes about 27 minutes.
-        timeout-minutes: ${{ steps.webkit.outputs.mode == 'full' && 40 || 30 }}
+        # About 21 minutes; retried tests can add several.
+        timeout-minutes: 40
         env:
-          E2E_TIMEOUT_MINUTES: ${{ steps.webkit.outputs.mode == 'full' && 37 || 27 }}
-          E2E_WEBKIT: ${{ steps.webkit.outputs.mode }}
-          E2E_WEBKIT_FILES: ${{ steps.webkit.outputs.files }}
+          E2E_TIMEOUT_MINUTES: 37
 
       - name: List flaky end-to-end tests
         if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
@@ -135,10 +127,11 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
-      # Production: Azure Static Web Apps (README → Deploy), from pushes to main that passed everything above.
+      # Production: Azure Static Web Apps (README → Deploy), from pushes to main (and runs started by hand on main)
+      # that passed everything above.
       - name: Check for the deployment token
         id: token
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         env:
           TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
         run: |
@@ -198,8 +191,9 @@ jobs:
         timeout-minutes: 6
         env:
           AZURE_HOST: ${{ steps.deploy.outputs.static_web_app_url || steps.deploy-again.outputs.static_web_app_url }}
-          # Also served by Azure, redirecting to SITE_URL (custom domain "Set default").
-          OTHER_HOSTS: https://www.filekit.page
+          # Redirecting to SITE_URL: www.tiffin.tools from Azure (tiffin.tools is the default custom domain),
+          # filekit.page and www.filekit.page from Cloudflare's edge, a redirect rule (README → Domains).
+          OTHER_HOSTS: https://www.tiffin.tools https://filekit.page https://www.filekit.page
         run: |
           want="$(cat apps/web/build/_app/version.json)"
           for i in $(seq 30); do
@@ -230,7 +224,7 @@ jobs:
       # close it once main passes again. Superseded (cancelled) runs don't count; long steps have their own
       # timeouts so that a hung step fails rather than cancels the job.
       - name: Open, update or close the "main is red" issue
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
         continue-on-error: true
         uses: actions/github-script@v9
         env:

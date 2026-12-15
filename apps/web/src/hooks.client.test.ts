@@ -4,7 +4,7 @@ const navigating = vi.hoisted(() => ({ to: null as { url: URL } | null }));
 vi.mock('$app/state', () => ({ navigating }));
 const { handleError } = await import('./hooks.client');
 
-const site = 'https://filekit.page';
+const site = 'https://tiffin.tools';
 const friendly = { message: 'Something went wrong on this page. Please try again.' };
 
 /** The hook, as SvelteKit calls it when a page at `path` fails to load. */

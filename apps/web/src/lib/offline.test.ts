@@ -46,8 +46,8 @@ describe('downloading every tool in the background', () => {
 describe('a tool that cannot load its code', () => {
 	it('is recognised from the errors Chromium, Firefox and Safari report', () => {
 		for (const message of [
-			'Failed to fetch dynamically imported module: https://filekit.page/_app/immutable/chunks/x.js',
-			'error loading dynamically imported module: https://filekit.page/_app/immutable/chunks/x.js',
+			'Failed to fetch dynamically imported module: https://tiffin.tools/_app/immutable/chunks/x.js',
+			'error loading dynamically imported module: https://tiffin.tools/_app/immutable/chunks/x.js',
 			'Importing a module script failed.',
 			'Failed to fetch',
 			'Load failed',
