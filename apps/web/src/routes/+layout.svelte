@@ -5,7 +5,7 @@
 	import '@fontsource/atkinson-hyperlegible-next/700.css';
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { browser, dev } from '$app/env';
+	import { browser, dev, version } from '$app/env';
 	import { page } from '$app/state';
 	import { installTrustedTypes } from '#lib/trusted-types.js';
 	import { offlineUpkeep } from '#lib/offline.js';
@@ -92,6 +92,38 @@
 		waiting?.postMessage({ type: 'skip-waiting' });
 		ui.updateReady = false;
 	}
+
+	// Azure dates the deployment, not the visit. Never assign a newer deployment's date to a cached tab.
+	async function publishedAt(signal: AbortSignal) {
+		const response = await fetch(assetUrl('/_app/version.json'), {
+			mode: 'same-origin',
+			cache: 'no-store',
+			signal
+		});
+		const modified = response.headers.get('Last-Modified');
+		if (!response.ok || !modified) return null;
+		const live: unknown = await response.json();
+		if (!live || typeof live !== 'object' || !('version' in live) || live.version !== version)
+			return null;
+		const date = new Date(modified);
+		return Number.isFinite(date.getTime()) && date.toUTCString() === modified ? date : null;
+	}
+
+	let updated = $state.raw<Date | null>();
+	$effect(() => {
+		if (!prefs.showUpdated || !ledger.online || ui.updateReady) {
+			updated = null;
+			return;
+		}
+		updated = undefined;
+		const controller = new AbortController();
+		void publishedAt(controller.signal)
+			.catch(() => null)
+			.then((date) => {
+				if (!controller.signal.aborted) updated = date;
+			});
+		return () => controller.abort();
+	});
 
 	const NAV = [
 		{ path: '/tools', label: 'Tools', icon: 'layout-grid' },
@@ -185,6 +217,21 @@
 		{SITE.source ? 'Free and open source (AGPL-3.0).' : 'Free to use.'} No accounts, no ads, no tracking,
 		no uploads.
 	</p>
+	{#if prefs.showUpdated}
+		<p class="container legal muted">
+			Last updated:
+			{#if updated}
+				<time datetime={updated.toISOString()}>
+					{updated.toLocaleString(undefined, {
+						dateStyle: 'medium',
+						timeStyle: 'long'
+					})}
+				</time>
+			{:else}
+				{!ledger.online ? 'offline' : updated === null ? 'unavailable for this version' : '…'}
+			{/if}
+		</p>
+	{/if}
 </footer>
 
 <nav class="tabbar" aria-label="Quick">
@@ -369,7 +416,7 @@
 	}
 	.foot {
 		border-top: 1px solid var(--line);
-		padding: var(--s-6) 0 calc(var(--s-6) + 72px);
+		padding: var(--s-6) 0 calc(var(--s-6) + 72px + env(safe-area-inset-bottom));
 		font-size: var(--fs-14);
 	}
 	@media (min-width: 800px) {

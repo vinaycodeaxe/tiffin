@@ -248,3 +248,90 @@ test('no result support prompt on failure, partial results or in Calm mode', asy
 		page.getByRole('navigation', { name: 'Footer' }).getByRole('link', support)
 	).toHaveCount(configured);
 });
+
+test.describe('opt-in release time', () => {
+	test.use({ locale: 'en-US', timezoneId: 'Asia/Kolkata' });
+	const modified = 'Tue, 15 Dec 2026 06:50:33 GMT';
+
+	test(
+		'only home consumes the markers and the footer shows the deployed time in the local zone',
+		{ tag: '@base' },
+		async ({ page, baseURL }) => {
+			const footer = page.getByRole('contentinfo');
+			const time = footer.locator('time');
+			const requests: string[] = [];
+			await page.route('**/_app/version.json', async (route) => {
+				requests.push(route.request().url());
+				const response = await route.fetch();
+				await route.fulfill({
+					response,
+					headers: { ...response.headers(), 'last-modified': modified }
+				});
+			});
+			await page.goto('./');
+			await expect(footer).not.toContainText('Last updated');
+			await page.goto('tools#show-updated');
+			await expect(page).toHaveURL(`${baseURL}tools#show-updated`);
+			expect(requests).toEqual([]);
+
+			await page.goto('./?keep=1#show-updated');
+			await expect(page).toHaveURL(`${baseURL}?keep=1`);
+			await expect(time).toHaveAttribute('datetime', '2026-12-15T06:50:33.000Z');
+			await expect(time).toHaveText(/Dec 15, 2026.*12:20:33.*(GMT\+0?5:30|IST)/);
+			expect(requests).toEqual([`${baseURL}_app/version.json`]);
+			await page.evaluate(async () => {
+				await document.fonts.ready;
+				window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+			});
+			await inReach(time);
+
+			await page.goto('privacy#hide-updated');
+			await expect(page).toHaveURL(`${baseURL}privacy#hide-updated`);
+			await expect(time).toBeVisible();
+			await page.getByRole('button', { name: 'Erase everything' }).click();
+			await expect(page.getByText('Everything erased from this browser')).toBeVisible();
+			await expect(time).toHaveCount(0);
+			await page.goto('./');
+			await expect(footer).not.toContainText('Last updated');
+			expect(requests).toHaveLength(2);
+		}
+	);
+
+	test('same-page toggles do not reload or show a date from a different build', async ({
+		page,
+		context,
+		baseURL
+	}) => {
+		let loads = 0;
+		let checks = 0;
+		await page.route('**/_app/version.json', async (route) => {
+			checks++;
+			await route.fulfill({
+				json: { version: 'another-build' },
+				headers: { 'Last-Modified': modified }
+			});
+		});
+		await page.goto('./#recipes-h');
+		await expect(page).toHaveURL(`${baseURL}#recipes-h`);
+		page.on('load', () => loads++);
+		const footer = page.getByRole('contentinfo');
+		await page.evaluate(() => {
+			location.hash = 'show-updated';
+		});
+		await expect(page).toHaveURL(baseURL!);
+		await expect(footer).toContainText('unavailable for this version');
+		await expect(footer.locator('time')).toHaveCount(0);
+		await context.setOffline(true);
+		await expect(footer).toContainText('Last updated: offline');
+		await page.evaluate(() => {
+			location.hash = 'hide-updated';
+		});
+		await expect(page).toHaveURL(baseURL!);
+		await expect(footer).not.toContainText('Last updated');
+		expect(loads).toBe(0);
+		await context.setOffline(false);
+		await page.goto('tools');
+		await expect(footer).not.toContainText('Last updated');
+		expect(checks).toBe(1);
+	});
+});

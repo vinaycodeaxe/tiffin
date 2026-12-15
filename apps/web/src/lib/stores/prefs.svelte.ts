@@ -9,8 +9,17 @@ interface Saved {
 	hyperlegible: boolean;
 	keepShelf: boolean;
 	stats: boolean;
+	showUpdated: boolean;
 	autoOffline: boolean;
 	offlineAll: boolean;
+}
+
+function read(): Partial<Saved> {
+	try {
+		return (JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved> | null) ?? {};
+	} catch {
+		return {}; // Storage is unavailable or couldn't be read.
+	}
 }
 
 class Prefs {
@@ -22,6 +31,8 @@ class Prefs {
 	keepShelf = $state(false);
 	/** Show impact counters on the home page. */
 	stats = $state(true);
+	/** Browser-only opt-in to the deployment time in the footer. */
+	showUpdated = $state(false);
 	/** Download every tool for offline use in the background, on fast connections that aren't mobile data. */
 	autoOffline = $state(true);
 	/** The user made every tool work offline (Settings): keep it that way after updates. */
@@ -29,18 +40,18 @@ class Prefs {
 
 	constructor() {
 		if (!browser) return;
-		try {
-			const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved>;
-			if (s.theme) this.theme = s.theme;
-			this.calm = !!s.calm;
-			this.hyperlegible = !!s.hyperlegible;
-			this.keepShelf = !!s.keepShelf;
-			this.stats = s.stats ?? true;
-			this.autoOffline = s.autoOffline ?? true;
-			this.offlineAll = !!s.offlineAll;
-		} catch {
-			/* defaults */
-		}
+		const s = read();
+		if (s.theme) this.theme = s.theme;
+		this.calm = !!s.calm;
+		this.hyperlegible = !!s.hyperlegible;
+		this.keepShelf = !!s.keepShelf;
+		this.stats = s.stats ?? true;
+		this.showUpdated = s.showUpdated === true;
+		this.autoOffline = s.autoOffline ?? true;
+		this.offlineAll = !!s.offlineAll;
+		window.addEventListener('storage', (event) => {
+			if (event.key === KEY || event.key === null) this.showUpdated = read().showUpdated === true;
+		});
 		matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => this.apply());
 	}
 
@@ -57,6 +68,7 @@ class Prefs {
 			hyperlegible: this.hyperlegible,
 			keepShelf: this.keepShelf,
 			stats: this.stats,
+			showUpdated: this.showUpdated,
 			autoOffline: this.autoOffline,
 			offlineAll: this.offlineAll
 		};

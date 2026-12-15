@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { formatBytes } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
@@ -17,6 +19,21 @@
 
 	const total = $derived(data.total);
 	let dropped = $state<ShelfItem[]>([]);
+
+	// Only the home page owns these fragments. Leave shared recipes and tool deep links alone.
+	onMount(() => {
+		function readMarker() {
+			const { hash, search } = location;
+			if (hash !== '#show-updated' && hash !== '#hide-updated') return;
+			prefs.showUpdated = hash === '#show-updated';
+			prefs.save();
+			void goto(link(`/${search}`), { shallow: true, replace: true, reset: false });
+		}
+		readMarker();
+		window.addEventListener('hashchange', readMarker);
+		return () => window.removeEventListener('hashchange', readMarker);
+	});
+
 	// A first visit needs only the featured tools. Resolve personal shortcuts after hydration.
 	let cat = $state.raw<Catalogue | null>(null);
 	let unavailable = $state(false);
