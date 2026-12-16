@@ -7,8 +7,7 @@ on:
     paths: ['**', '!**/*.md', 'apps/web/static/**']
   pull_request:
     paths: ['**', '!**/*.md', 'apps/web/static/**']
-  # Actions → CI → Run workflow: on main, the same as a push, deploy and live check included (e.g. after a
-  # change to the domains).
+  # On main, the same as a push: deploy and check only the explicitly enabled provider.
   workflow_dispatch:
 
 permissions:
@@ -43,8 +42,9 @@ jobs:
       # The public repository: the app links it, claims open source and ships security.txt.
       SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
       BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
-      # AI models and the Office engine live on Azure Blob, not in the deployment (README → Model packs host).
-      PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
+      # Unset: exercise the Cloudflare release locally but leave both deployments untouched.
+      DEPLOY_PROVIDER: ${{ vars.DEPLOY_PROVIDER }}
+      PACKS_URL: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'https://filekitpacks.blob.core.windows.net/packs/' || 'https://packs.tiffin.tools/' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -97,22 +97,22 @@ jobs:
         run: pnpm licenses:check
 
       - id: budget
-        name: Size budget (Azure Static Web Apps Free)
+        name: Size budget (Workers Static Assets Free and Azure rollback)
         run: pnpm --filter web budget
 
-      # The tests answer the pack host from local copies (apps/web/tests/pack-host.ts); past this point its
-      # name points at the runner, so no request from this job can reach it (Azure egress).
+      # The tests answer pack requests from local copies (apps/web/tests/pack-host.ts).
       - name: Block the pack host
         run: node .github/scripts/block-pack-host.mjs
 
       # The whole suite in desktop Chromium and WebKit; phone-sized screens and the whole suite under /tiffin run
       # weekly (weekly.yml).
       - id: e2e
-        name: End-to-end tests, served like Azure Static Web Apps (Chromium + WebKit)
+        name: End-to-end tests on the local production host (Chromium + WebKit)
         run: pnpm test:e2e
         # About 21 minutes; retried tests can add several.
         timeout-minutes: 40
         env:
+          E2E_SERVER: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'swa' || 'cloudflare' }}
           E2E_TIMEOUT_MINUTES: 37
 
       - name: List flaky end-to-end tests
@@ -128,32 +128,43 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
-      # Production: Azure Static Web Apps (README → Deploy), from pushes to main (and runs started by hand on main)
-      # that passed everything above.
-      - name: Check for the deployment token
-        id: token
+      # Secrets alone never turn on deployment. Keep the previous Azure release intact at cutover.
+      - name: Select the deployment provider
+        id: release
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        run: |
+          case "$DEPLOY_PROVIDER" in
+            cloudflare|azure) echo "provider=$DEPLOY_PROVIDER" >> "$GITHUB_OUTPUT" ;;
+            '') echo 'Not deployed: DEPLOY_PROVIDER is unset (README → Deploy).' >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo '::error::DEPLOY_PROVIDER must be cloudflare, azure or unset'; exit 1 ;;
+          esac
+
+      # Static assets only. No R2 writes, route changes, or second build.
+      - name: Deploy to Workers Static Assets
+        id: cloudflare
+        if: steps.release.outputs.provider == 'cloudflare'
+        timeout-minutes: 10
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID for deployment}"
+          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN for deployment}"
+          pnpm --filter web run deploy:cloudflare
+
+      - name: Prepare the Azure rollback upload
+        if: steps.release.outputs.provider == 'azure'
         env:
           TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
         run: |
-          if [ -n "$TOKEN" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Not deployed::The AZURE_STATIC_WEB_APPS_API_TOKEN secret isn't set, so this build wasn't deployed (README → Deploy)."
-            echo "Not deployed: the \`AZURE_STATIC_WEB_APPS_API_TOKEN\` secret isn't set (README → Deploy)." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      # Exactly the build that was tested, without the files only other hosts read.
-      - name: Leave out Cloudflare's files
-        if: steps.token.outputs.ready == 'true'
-        run: rm -f apps/web/build/_headers apps/web/build/.assetsignore
+          : "${TOKEN:?Set AZURE_STATIC_WEB_APPS_API_TOKEN for deployment}"
+          rm -f apps/web/build/_headers apps/web/build/.assetsignore
 
       # Azure sometimes fails an upload that went fine with "Failure during content distribution", and the
       # same files deploy a little later: one more try, after a pause, before the job fails.
       - name: Deploy to Azure Static Web Apps
         id: deploy
-        if: steps.token.outputs.ready == 'true'
+        if: steps.release.outputs.provider == 'azure'
         continue-on-error: true
         uses: Azure/static-web-apps-deploy@v1
         timeout-minutes: 10
@@ -188,12 +199,11 @@ jobs:
 
       - name: Check that the site serves this build
         id: live
-        if: steps.token.outputs.ready == 'true'
+        if: steps.release.outputs.provider != ''
         timeout-minutes: 6
         env:
           AZURE_HOST: ${{ steps.deploy.outputs.static_web_app_url || steps.deploy-again.outputs.static_web_app_url }}
-          # Redirecting to SITE_URL: www.tiffin.tools from Azure (tiffin.tools is the default custom domain),
-          # filekit.page and www.filekit.page from Cloudflare's edge, a redirect rule (README → Domains).
+          # Redirects managed at the edge, not by the release command.
           OTHER_HOSTS: https://www.tiffin.tools https://filekit.page https://www.filekit.page
         run: |
           want="$(cat apps/web/build/_app/version.json)"
@@ -206,9 +216,13 @@ jobs:
             echo "::error::$SITE_URL still serves '${got:-nothing}' instead of $want after 5 minutes"
             exit 1
           fi
-          # staticwebapp.config.json took effect: pages come with the security headers.
-          if ! curl -sSI "$SITE_URL/tools" | grep -qi '^cross-origin-embedder-policy: require-corp'; then
-            echo "::error::$SITE_URL/tools has no Cross-Origin-Embedder-Policy header: was staticwebapp.config.json applied?"
+          # Check a real HTML navigation: analytics injection doesn't show up on a HEAD request.
+          curl -fsS --compressed -H 'Accept: text/html' -D "$RUNNER_TEMP/headers" -o "$RUNNER_TEMP/tools" "$SITE_URL/tools"
+          if ! grep -qi '^cross-origin-embedder-policy: require-corp' "$RUNNER_TEMP/headers" ||
+             ! grep -qi '^cross-origin-opener-policy: same-origin' "$RUNNER_TEMP/headers" ||
+             ! grep -qi '^cache-control: .*no-transform' "$RUNNER_TEMP/headers" ||
+             ! cmp -s apps/web/build/tools.html "$RUNNER_TEMP/tools"; then
+            echo "::error::$SITE_URL/tools is missing isolation/cache headers or differs from the deployed HTML"
             exit 1
           fi
           # The other host names keep redirecting to it, path and query included.
@@ -257,5 +271,5 @@ jobs:
               // A failed test run stops the job, so the report is the run that failed.
               tests: failedTests(report),
               intro: 'CI failed on `main` at',
-              outro: 'The site keeps the last build that passed. The next push whose CI passes deploys, and closes this issue.'
+              outro: 'The next passing run closes this issue. Deployment requires DEPLOY_PROVIDER (README → Deploy).'
             });

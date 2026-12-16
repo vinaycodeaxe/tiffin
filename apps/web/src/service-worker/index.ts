@@ -5,7 +5,7 @@
 // mid-task).
 import { self } from '$app/service-worker';
 import { version } from '$app/env';
-import { CACHE_REVALIDATE } from '../../security.config.js';
+import { AZURE_PACKS, CACHE_REVALIDATE, R2_PACKS } from '../../security.config.js';
 import {
 	CODE_CACHE,
 	isPackPath,
@@ -18,7 +18,7 @@ import {
 
 /** securityHeaders(connectOrigins) from security.config.js, set at build time by vite.config.ts. */
 declare const __SECURITY_HEADERS__: Record<string, string>;
-/** PACKS_URL from site.config.js: where optional model packs download from ('' = this site's /models/). */
+/** PACKS_URL from site.config.js: where model and Office packs download from ('' = this site's /models/). */
 declare const __PACKS_URL__: string;
 /** This build's vendored folders, /vendor/<package>-<content hash>/, and their manifest (vendor.config.js). */
 declare const __VENDOR__: { dirs: Record<string, string>; manifest: string };
@@ -195,7 +195,13 @@ self.addEventListener('activate', (event) => {
 async function prunePacks() {
 	const keep = new Set([...Object.values(__VENDOR__.dirs), __VENDOR__.manifest]);
 	const packs = await caches.open(PACK_CACHE);
+	const previous =
+		PACK_HOST === R2_PACKS ? AZURE_PACKS : PACK_HOST === AZURE_PACKS ? R2_PACKS : null;
 	for (const req of await packs.keys()) {
+		if (previous && PACK_HOST && req.url.startsWith(previous)) {
+			await movePack(packs, req, PACK_HOST + req.url.slice(previous.length));
+			continue;
+		}
 		const url = new URL(req.url);
 		if (url.origin !== self.location.origin) continue;
 		const path = sitePath(url.pathname, BASE);
@@ -205,6 +211,29 @@ async function prunePacks() {
 			(PACK_HOST !== null && !!path?.startsWith('/models/'));
 		if (stale) await packs.delete(req);
 	}
+}
+
+// Keep one copy across the host change, without fetching the old origin or adding it to CSP.
+// Rewrap the decoded body so it doesn't carry the old response URL. The normal pin checks still apply.
+async function movePack(cache: Cache, from: Request, to: string) {
+	if (!(await cache.match(to, { ignoreVary: true }))) {
+		const hit = await cache.match(from, { ignoreVary: true });
+		if (hit?.status !== 200) return;
+		const headers = new Headers(hit.headers);
+		headers.delete('Vary');
+		if (headers.has('Content-Encoding')) {
+			headers.delete('Content-Encoding');
+			headers.delete('Content-Length');
+		}
+		try {
+			await cache.put(to, new Response(hit.body, { headers }));
+		} catch (error) {
+			if (!(error instanceof DOMException && error.name === 'QuotaExceededError')) throw error;
+			console.warn('Not enough space to move a cached pack; keeping the original copy.');
+			return;
+		}
+	}
+	await cache.delete(from);
 }
 
 /**
@@ -355,7 +384,7 @@ self.addEventListener('fetch', (event) => {
  * Fallback for hosts that can't send HTTP headers (e.g. GitHub Pages): pages served from here get the
  * security headers from security.config.js that the host didn't send, so from the second visit on they
  * run with the full CSP, frame protection, and referrer and permissions policies. Headers a host sent
- * are never changed, and production (Azure Static Web Apps) sends them all itself.
+ * are never changed, and both production hosts send them all themselves.
  * Cross-origin isolation (COOP/COEP) needs the host: a page that loaded before this worker took over
  * isn't isolated, and giving its workers isolation headers makes WebKit drop client-side navigations.
  */

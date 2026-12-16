@@ -12,19 +12,20 @@
 //   check             fail if packs.json doesn't match the installed runtime (fast; CI)
 //   local [dir]       write the decoded chunks under dir (default .cache/packs) laid out like PACKS_URL,
 //                     for end-to-end tests and `PACKS_URL`-less development
-//   upload            brotli-encode the chunks and upload them, plus the build sources, to Azure Blob Storage
+//   upload            brotli-encode the chunks and upload them, plus the build sources, to R2 Standard
 //   verify [url]      download every pinned chunk from url (default: PACKS_URL or production) and check it
 //   notices           write LibreOffice's licensing document (third-party licences) at the core commit into
 //                     licenses/notices/packs/office/, as plain text
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants } from 'node:zlib';
+import { R2_PACKS } from '../security.config.js';
 import { siteUrl } from '../site.config.js';
+import { uploadToR2 } from './r2.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const web = join(here, '..');
@@ -44,11 +45,8 @@ export const PACK_ID = 'office';
 /** Versioned folder under PACKS_URL: files there never change (they're served as immutable). */
 export const PACK_DIR = `libreoffice/${RUNTIME.libreoffice}-${RUNTIME.version}`;
 export const CHUNK = 16 * 1024 * 1024;
-const PRODUCTION_PACKS = 'https://filekitpacks.blob.core.windows.net/packs/';
 /** The site that downloads the pack (SITE_URL, default production), which the host's CORS must allow. */
 const SITE_ORIGIN = new URL(siteUrl).origin;
-const STORAGE_ACCOUNT = 'filekitpacks';
-const CONTAINER = 'packs';
 /** The runtime files the app downloads (soffice.js ships in the build). */
 const PARTS = ['soffice.wasm', 'soffice.data'];
 
@@ -128,7 +126,7 @@ async function pin() {
 	console.log();
 	pack.files = list.map((c, i) => ({
 		path: c.path,
-		url: PRODUCTION_PACKS + packRelative(c.path),
+		url: R2_PACKS + packRelative(c.path),
 		bytes: c.data.length,
 		sha256: sha256(c.data),
 		transfer: transfer[i]
@@ -155,8 +153,8 @@ export function check() {
 		if (!f || f.path !== c.path || f.bytes !== c.data.length || f.sha256 !== sha256(c.data))
 			problems.push(`${c.path} doesn't match its pin`);
 		if (f && !(f.transfer > 0)) problems.push(`${c.path} has no transfer size`);
-		if (f && f.url !== PRODUCTION_PACKS + packRelative(c.path))
-			problems.push(`${c.path} has no source url at ${PRODUCTION_PACKS}`);
+		if (f && f.url !== R2_PACKS + packRelative(c.path))
+			problems.push(`${c.path} has no source url at ${R2_PACKS}`);
 	});
 	if (problems.length)
 		throw new Error(`${problems.join('\n')}\nRun: node scripts/office-pack.mjs pin`);
@@ -302,31 +300,24 @@ async function upload() {
 			join(plain, 'licenses', file)
 		);
 
-	const az = process.env.AZ ?? 'az';
-	const batch = (source, extra) =>
-		execFileSync(
-			az,
-			[
-				'storage',
-				'blob',
-				'upload-batch',
-				'--account-name',
-				STORAGE_ACCOUNT,
-				'--destination',
-				CONTAINER,
-				'--source',
-				source,
-				'--overwrite',
-				'false',
-				'--content-cache-control',
-				'public, max-age=31536000, immutable',
-				...extra
-			],
-			{ stdio: 'inherit' }
-		);
-	batch(encoded, ['--content-encoding', 'br', '--content-type', 'application/octet-stream']);
-	batch(join(out, 'plain'), ['--content-type', 'text/plain; charset=utf-8']);
-	console.log(`Uploaded to ${PRODUCTION_PACKS}${PACK_DIR}/`);
+	const notes = [
+		'SOURCE.txt',
+		...SOURCES.map((file) => `source/${file}`),
+		...LICENSES.map((file) => `licenses/${file}`)
+	];
+	uploadToR2([
+		...list.map(({ path }) => ({
+			remote: packRelative(path),
+			local: join(encoded, packRelative(path)),
+			contentType: 'application/octet-stream',
+			brotli: true
+		})),
+		...notes.map((file) => ({
+			remote: `${PACK_DIR}/${file}`,
+			local: join(plain, file),
+			contentType: 'text/plain; charset=utf-8'
+		}))
+	]);
 }
 
 /** Downloads every pinned chunk like a browser would and checks the decoded bytes. */
@@ -374,7 +365,7 @@ if (isMain) {
 		const { dir, written } = writeLocal(arg ? join(process.cwd(), arg) : undefined);
 		console.log(`office pack: ${written} chunk(s) written under ${dir}`);
 	} else if (command === 'upload') await upload();
-	else if (command === 'verify') await verify(arg || process.env.PACKS_URL || PRODUCTION_PACKS);
+	else if (command === 'verify') await verify(arg || process.env.PACKS_URL || R2_PACKS);
 	else if (command === 'notices') await notices();
 	else {
 		console.error(

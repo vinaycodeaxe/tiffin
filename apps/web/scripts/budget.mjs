@@ -5,8 +5,8 @@
 //   what they show from build-time data; the catalogue loads on demand). budget-growth.mjs measures it.
 // - A first visit's offline download (what the service worker saves on install, listed by
 //   write-offline.mjs) stays small: tools' own code is saved when they're used, not on the first visit.
-// - The site fits Azure Static Web Apps (Free plan: 250 MB and 15,000 files per environment), with a
-//   margin, and no file except the models exceeds Cloudflare's 25 MiB static-asset limit.
+// - The site fits Workers Static Assets Free (25 MiB per file) and the Azure rollback environment
+//   (250 MB and 15,000 files, the stricter file count), with a margin.
 // - Nothing big ships twice: no two identical files, and no package bundled into both the pages and a worker
 //   (or two workers) unless DUPLICATES_ALLOWED says why. A session that uses both downloads a second copy, and
 //   so does making every tool work offline (Settings).
@@ -110,7 +110,7 @@ const files = [...walk(build)]
 	.sort((a, b) => b.size - a.size);
 const mib = (n) => `${(n / MiB).toFixed(1)} MiB`;
 
-console.log('\nHosting (Azure Static Web Apps Free: 250 MB, 15,000 files):');
+console.log('\nHosting (Workers Static Assets Free + Azure rollback):');
 const total = files.reduce((n, f) => n + f.size, 0);
 const sizeOk = total <= MAX_SITE;
 const countOk = files.length <= MAX_FILES;
@@ -118,12 +118,12 @@ failed ||= !sizeOk || !countOk;
 console.log(`  ${sizeOk ? '✓' : '✗'} ${mib(total)} in total (budget ${mib(MAX_SITE)})`);
 console.log(`  ${countOk ? '✓' : '✗'} ${files.length} files (budget ${MAX_FILES})`);
 
-// Models are served from R2 on Cloudflare (see worker/index.ts), so they're exempt there.
+// .assetsignore excludes local model fixtures; production builds also prune hosted packs.
 const oversized = files.filter((f) => !f.name.startsWith('models/') && f.size > MAX_FILE);
 for (const f of oversized)
 	console.log(`  ✗ ${f.name} is ${mib(f.size)} (Cloudflare's limit: 25 MiB)`);
 failed ||= oversized.length > 0;
-if (!oversized.length) console.log('  ✓ every file but the models is under 25 MiB (Cloudflare)');
+if (!oversized.length) console.log('  ✓ every static asset fits the 25 MiB Workers limit');
 
 console.log(`\nDuplicates (${DUPLICATE_KB} KB or more):`);
 const kb = (n) => `${Math.round(n / 1024)} KB`;

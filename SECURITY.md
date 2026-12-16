@@ -15,8 +15,8 @@ Especially interesting:
 
 ## Design notes
 
-- Strict CSP on every response (`connect-src 'self'`, no third-party origins) plus a page-level hash CSP with `require-trusted-types-for 'script'`.
+- Strict CSP on the site (`connect-src 'self'` and only the configured read-only pack origin, `https://packs.tiffin.tools` on Cloudflare) plus a page-level hash CSP with `require-trusted-types-for 'script'`. Model and Office downloads are checked against pinned SHA-256 hashes.
 - Cross-origin isolation (COOP/COEP) and no `iframe` embedding (`frame-ancestors 'none'`).
-- Production (Azure Static Web Apps) sends these headers with every response, from `staticwebapp.config.json` generated out of `apps/web/security.config.js`. On hosts that can't send headers, the page-level CSP applies from the first visit and the service worker adds the missing headers (all but COOP/COEP) to the pages it serves from then on.
+- Workers Static Assets (`_headers`) and the Azure rollback (`staticwebapp.config.json`) use the same `apps/web/security.config.js` policy. HTML carries `no-transform` to prevent injected scripts. On hosts that can't send headers, the page-level CSP applies from the first visit and the service worker adds the missing headers (all but COOP/COEP) to the pages it serves from then on.
 - Recipe share links live in the URL fragment, which browsers never send to servers; secret parameters are stripped before encoding.
 - No accounts, cookies, analytics or server-side storage.

@@ -4,7 +4,7 @@ Thanks for helping! Tiffin's promise is simple: **files never leave the user's d
 
 ## Ground rules
 
-- **No network calls to other origins.** No analytics, CDNs, fonts or APIs. Engines and models are self-hosted under `/vendor` and `/models`. The CSP (`apps/web/security.config.js`) enforces this; end-to-end tests fail on any third-party request.
+- **No third-party requests.** No analytics, remote scripts, font services or APIs. Engines stay same-origin under `/vendor`. Only the declared read-only pack host may supply model and Office downloads (`packFileUrl`); the CSP and end-to-end tests enforce this.
 - **No hard-coded root URLs.** Tiffin can also be served under a base path (`BASE_PATH`, e.g. `/tiffin`). Link pages with `link('/tools')` or `toolHref(tool)`, and load files with `assetUrl('/vendor/…')` from `#lib/paths.js` (tools get `ctx.assetUrl`). ESLint flags `'/…'` literals in `href`, `goto()` and `fetch()`.
 - **No dark patterns.** No streaks, nagging, fake urgency or hidden opt-outs. Anything "engaging" must respect Calm mode.
 - **Accessible by default.** Keyboard-operable, labelled, 24 px+ targets, sufficient contrast; the axe checks must stay green.
@@ -18,7 +18,7 @@ pnpm --filter web models
 pnpm dev
 ```
 
-Before opening a pull request run `pnpm verify`, and for UI or engine changes also `pnpm build && pnpm test:e2e`. The suite serves the build like production (Azure Static Web Apps). Changes to links, assets, headers or the service worker should also pass under a base path on a host without custom headers:
+Before opening a pull request run `pnpm verify`, and for UI or engine changes also `pnpm build && pnpm test:e2e`. This uses the Azure rollback simulator by default. For Workers Static Assets build with `PACKS_URL=https://packs.tiffin.tools/` and run with the same setting and `E2E_SERVER=cloudflare` ([README → Develop](README.md#develop)). Changes to links, assets, headers or the service worker should also pass under a base path on a host without custom headers:
 
 ```sh
 BASE_PATH=/tiffin pnpm build && BASE_PATH=/tiffin pnpm test:e2e

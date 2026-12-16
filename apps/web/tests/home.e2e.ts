@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { buyMeACoffeeUrl } from '../site.config.js';
 import { downloaded, expect, jpegSize, test } from './fixtures';
+import { server } from './hosting';
 
 const support = { name: 'Buy me a coffee', exact: true };
 const configured = Number(!!buyMeACoffeeUrl);
@@ -252,6 +253,20 @@ test('no result support prompt on failure, partial results or in Calm mode', asy
 test.describe('opt-in release time', () => {
 	test.use({ locale: 'en-US', timezoneId: 'Asia/Kolkata' });
 	const modified = 'Tue, 15 Dec 2026 06:50:33 GMT';
+
+	test('the host supplies a publication date for the current version', async ({
+		page,
+		request
+	}) => {
+		test.skip(server !== 'cloudflare' && server !== 'swa', 'only for production hosts');
+		const res = await request.get('_app/version.json');
+		const published = new Date(res.headers()['last-modified']!);
+		await page.goto('./#show-updated');
+		await expect(page.getByRole('contentinfo').locator('time')).toHaveAttribute(
+			'datetime',
+			published.toISOString()
+		);
+	});
 
 	test(
 		'only home consumes the markers and the footer shows the deployed time in the local zone',

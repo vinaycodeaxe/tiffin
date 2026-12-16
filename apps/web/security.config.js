@@ -77,9 +77,12 @@ export function securityHeaders(connect = []) {
 
 /** Hashed build files never change; everything else (pages, service worker, manifest…) is revalidated. */
 export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
-// Keep Cloudflare from injecting its Web Analytics beacon into prerendered HTML. Use the global
-// policy rather than repeating headers on every rewrite (Azure's 20 KB limit). Hashed assets override it.
+// Keep Cloudflare from injecting its Web Analytics beacon into prerendered HTML. Hashed assets override it.
 export const CACHE_REVALIDATE = 'public, no-cache, no-transform';
+
+// The same immutable object keys on both hosts. Only the selected origin belongs in connect-src.
+export const R2_PACKS = 'https://packs.tiffin.tools/';
+export const AZURE_PACKS = 'https://filekitpacks.blob.core.windows.net/packs/';
 
 /** Hosting config files in the build, never served to (or cached for) browsers. */
 export const HOST_FILES = [
@@ -171,13 +174,16 @@ export function staticWebAppConfig({ pages, extensions, headers }) {
 }
 
 /**
- * Cloudflare Pages/Workers static-assets `_headers` file.
+ * Workers Static Assets `_headers` file.
  * @param {Record<string, string>} headers securityHeaders(…) for every response
  */
 export function cloudflareHeaders(headers) {
 	const lines = ['/*', ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`)];
-	lines.push('', '/_app/immutable/*', `  Cache-Control: ${CACHE_IMMUTABLE}`);
-	lines.push('', '/vendor/*', `  Cache-Control: ${CACHE_IMMUTABLE}`);
-	lines.push('', '/service-worker.js', '  Cache-Control: no-cache');
+	lines.push(`  Cache-Control: ${CACHE_REVALIDATE}`);
+	// Matching rules are joined, not overridden. Remove the default before adding immutable.
+	for (const path of ['/_app/immutable/*', '/vendor/*'])
+		lines.push('', path, '  ! Cache-Control', `  Cache-Control: ${CACHE_IMMUTABLE}`);
+	// Static Assets supplies ETags but no publication date for the opt-in footer.
+	lines.push('', '/_app/version.json', `  Last-Modified: ${new Date().toUTCString()}`);
 	return lines.join('\n') + '\n';
 }

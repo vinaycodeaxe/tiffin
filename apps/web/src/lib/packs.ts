@@ -24,7 +24,7 @@ export interface Pack {
 	files: AssetFile[];
 }
 
-/** Where a pack file downloads from and is cached under: optional packs come from PACKS_URL. */
+/** Where a pack file downloads from and is cached under: models and Office come from PACKS_URL. */
 export const fileUrl = (path: string) => packFileUrl({ assetUrl, packsUrl: packsUrl() }, path);
 
 const ENGINES = [

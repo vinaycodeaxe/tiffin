@@ -1,6 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import packs from '@tiffin/tools/ai/packs.json';
+import { packFileUrl } from '@tiffin/tools/lib/packs';
 import { qaTarget } from '../../scripts/qa-target.mjs';
+import { AZURE_PACKS, R2_PACKS } from '../../security.config.js';
 import { coffeeProfile } from '../../site.config.js';
+
+it('keeps the Azure container keys at the R2 root, but leaves OCR on the site', () => {
+	const assetUrl = (path: string) => `https://tiffin.tools${path}`;
+	for (const pack of packs) {
+		for (const file of pack.files) {
+			const url = (packsUrl: string) => packFileUrl({ assetUrl, packsUrl }, file.path);
+			if (pack.vendor) {
+				expect(url(R2_PACKS)).toBe(assetUrl(file.path));
+			} else if (file.sha256) {
+				const azure = url(AZURE_PACKS);
+				expect(azure).toMatch(/^https:\/\/filekitpacks\.blob\.core\.windows\.net\/packs\//);
+				const key = azure.slice(AZURE_PACKS.length);
+				expect(url(R2_PACKS)).toBe(`https://packs.tiffin.tools/${key}`);
+				if (pack.id === 'office') expect(file).toHaveProperty('url', url(R2_PACKS));
+			}
+		}
+	}
+});
 
 describe('Buy Me a Coffee build setting', () => {
 	it('is off by default and accepts only a direct creator link', () => {
@@ -41,6 +62,9 @@ describe('QA destinations', () => {
 		for (const host of [
 			'tiffin.tools',
 			'www.TIFFIN.tools.',
+			'packs.tiffin.tools',
+			'tiffin.example.workers.dev',
+			'pub-example.r2.dev',
 			'filekit.page',
 			'www.filekit.page',
 			'app.azurestaticapps.net'

@@ -21,7 +21,7 @@ import { bundleGraphs } from './scripts/bundle-graphs.mjs';
 /** scripts/budget-growth.mjs only: build with this many placeholder tools added to the catalogue. */
 const extraTools = Number(process.env.BUDGET_EXTRA_TOOLS) || 0;
 
-/** The production headers (Azure Static Web Apps sends them from build/staticwebapp.config.json). */
+/** Shared by Cloudflare's _headers, Azure's staticwebapp.config.json and the service worker. */
 const productionHeaders = securityHeaders(connectOrigins);
 
 function gitVersion(): string {
@@ -144,7 +144,7 @@ export default defineConfig(({ command }) => ({
 		__SITE_URL__: JSON.stringify(siteUrl),
 		__SOURCE_URL__: JSON.stringify(sourceUrl),
 		__BUY_ME_A_COFFEE_URL__: JSON.stringify(buyMeACoffeeUrl),
-		// Where optional model packs download from (#lib/paths.js packsUrl(); the service worker caches them).
+		// Where model and Office packs download from (#lib/paths.js packsUrl(); the service worker caches them).
 		__PACKS_URL__: JSON.stringify(packsUrl),
 		// For the service worker's fallback on hosts that send no headers.
 		__SECURITY_HEADERS__: JSON.stringify(productionHeaders),

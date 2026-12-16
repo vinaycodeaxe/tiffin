@@ -68,8 +68,9 @@ test.describe('pages', () => {
 test('pages carry the privacy-enforcing security policy', BASE_SMOKE, async ({ request }) => {
 	const res = await request.get('tools/merge-pdf');
 	const html = await res.text();
-	expect(html).toMatch(
-		/<meta http-equiv="content-security-policy" content="[^"]*connect-src 'self'/i
+	const meta = html.match(/<meta http-equiv="content-security-policy" content="([^"]+)"/i);
+	expect(meta?.[1]?.match(/connect-src [^;]+/)?.[0]).toBe(
+		['connect-src', "'self'", ...connectOrigins].join(' ')
 	);
 	expect(html).toMatch(
 		/<meta http-equiv="content-security-policy" content="[^"]*require-trusted-types-for 'script'/i
@@ -92,8 +93,8 @@ test('is cross-origin isolated from the first visit', SMOKE, async ({ page }) =>
 	expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 
-test.describe('Azure Static Web Apps rules', SMOKE, () => {
-	test.skip(server !== 'swa', 'only for the Static Web Apps configuration');
+test.describe('static hosting rules', SMOKE, () => {
+	test.skip(server !== 'swa' && server !== 'cloudflare', 'only for production host configurations');
 
 	interface SwaConfig {
 		mimeTypes: Record<string, string>;
@@ -106,6 +107,7 @@ test.describe('Azure Static Web Apps rules', SMOKE, () => {
 	test('every file type in the build is served as is, with its content type', async ({
 		request
 	}) => {
+		test.skip(server !== 'swa', 'Azure needs an explicit MIME mapping for each extension');
 		test.setTimeout(240_000);
 		const { mimeTypes } = config();
 		const hostFiles = new Set<string>(HOST_FILES);
@@ -141,6 +143,26 @@ test.describe('Azure Static Web Apps rules', SMOKE, () => {
 		expect(problems).toEqual([]);
 	});
 
+	test('Workers serves the engines with isolation headers but not local models or host configs', async ({
+		request
+	}) => {
+		test.skip(server !== 'cloudflare', 'only for Workers Static Assets');
+		for (const path of [...HOST_FILES, '/models/README.md'])
+			expect((await request.head(path)).status(), path).toBe(404);
+		for (const [path, type] of [
+			['service-worker.js', 'text/javascript'],
+			[vendorFile('vendor/tesseract/worker.min.js'), 'text/javascript'],
+			[vendorFile('vendor/ort/ort-wasm-simd-threaded.mjs'), 'text/javascript'],
+			[vendorFile('vendor/ort/ort-wasm-simd-threaded.wasm'), 'application/wasm']
+		] as const) {
+			const asset = await request.head(path);
+			expect(asset.status(), path).toBe(200);
+			expect(mediaType(asset.headers()['content-type']), path).toBe(type);
+			for (const [name, value] of Object.entries(securityHeaders(connectOrigins)))
+				expect(asset.headers()[name.toLowerCase()], `${path}: ${name}`).toBe(value);
+		}
+	});
+
 	test('caching, trailing slashes and the 404 page', async ({ request }) => {
 		// Cloudflare can inject a beacon on a browser navigation but not on an Accept: */* request.
 		for (const [path, file] of [
@@ -169,13 +191,17 @@ test.describe('Azure Static Web Apps rules', SMOKE, () => {
 		])
 			expect((await request.head(path)).headers()['cache-control'], path).toContain('no-cache');
 
-		// Azure answers a page's URL with a trailing slash too (the canonical link names one URL),
-		// and redirects the file name to the page's URL.
+		// Azure also serves the slash URL. Workers redirects both spellings to the page's URL.
 		const slash = await request.get('tools/', { maxRedirects: 0 });
-		expect(slash.status()).toBe(200);
-		expect(await slash.text()).toBe(readFileSync('build/tools.html', 'utf8'));
+		if (server === 'cloudflare') {
+			expect(slash.status()).toBe(307);
+			expect(new URL(slash.headers()['location']!, baseURL).pathname).toBe('/tools');
+		} else {
+			expect(slash.status()).toBe(200);
+			expect(await slash.text()).toBe(readFileSync('build/tools.html', 'utf8'));
+		}
 		const file = await request.get('tools.html?from=test', { maxRedirects: 0 });
-		expect(file.status()).toBe(301);
+		expect(file.status()).toBe(server === 'cloudflare' ? 307 : 301);
 		const to = new URL(file.headers()['location']!, baseURL);
 		expect(to.pathname + to.search).toBe('/tools?from=test');
 
@@ -187,7 +213,7 @@ test.describe('Azure Static Web Apps rules', SMOKE, () => {
 });
 
 test('a page opened with a trailing slash still works', SMOKE, async ({ page }) => {
-	test.skip(server !== 'swa', 'Azure serves pages at both URLs');
+	test.skip(server !== 'swa' && server !== 'cloudflare', 'only for production host configurations');
 	await page.goto('tools/merge-pdf/');
 	await expect(page.locator('h1')).toHaveText('Merge PDF');
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);

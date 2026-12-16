@@ -14,7 +14,7 @@ import { external } from './hosting';
 /**
  * Global setup: tests of a site served on this machine (by the tests, or E2E_BASE_URL on localhost) never
  * download from the pack host (PACKS_URL on another site). Every browser goes through this proxy
- * (playwright.config.ts), which answers the pack host itself with the headers Azure Blob sends, from the copies
+ * (playwright.config.ts), which answers the pack host itself with CORS and immutable caching, from the copies
  * in static/models (`pnpm --filter web models`) or, for the Office engine, from the installed runtime, and
  * passes everything else through untouched. A proxy rather than page.route(): in WebKit, Playwright's routes don't see the requests a
  * service worker makes. The pack host is never contacted: a file without a local copy gets a 404, listed at
@@ -56,11 +56,10 @@ export default async function packHost(): Promise<(() => Promise<void>) | undefi
 	const answer = (req: IncomingMessage, res: ServerResponse) => {
 		const path = new URL(req.url ?? '/', origin).pathname;
 		const from = req.headers.origin;
-		// CORS as the blob answers a site it allows, which is only when the request has an Origin.
+		// R2 sends CORS headers only when the request has an Origin.
 		const cors: Record<string, string> = from
 			? {
 					'Access-Control-Allow-Origin': from,
-					'Access-Control-Allow-Credentials': 'true',
 					'Access-Control-Expose-Headers':
 						'Content-Length,Content-Range,Content-Type,ETag,Accept-Ranges',
 					Vary: 'Origin'

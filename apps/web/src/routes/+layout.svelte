@@ -93,7 +93,7 @@
 		ui.updateReady = false;
 	}
 
-	// Azure dates the deployment, not the visit. Never assign a newer deployment's date to a cached tab.
+	// The host dates version.json at release. Never assign a newer deployment's date to a cached tab.
 	async function publishedAt(signal: AbortSignal) {
 		const response = await fetch(assetUrl('/_app/version.json'), {
 			mode: 'same-origin',

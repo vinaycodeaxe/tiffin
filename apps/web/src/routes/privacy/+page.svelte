@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
+	import { R2_PACKS } from '../../../security.config.js';
 	import { packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
@@ -90,7 +91,7 @@
 		<h1>Don't trust us. Check.</h1>
 		<p class="muted lede">
 			Tiffin is built so your files can't leave your device: the tools run in this tab, and the
-			browser itself refuses to let the page talk to any other server. Here's the live evidence.
+			browser limits downloads to Tiffin's own sites. Here's the live evidence.
 		</p>
 	</header>
 
@@ -159,15 +160,19 @@
 					<strong>Security policy:</strong> every page is served with
 					<code>connect-src 'self'{packsOrigin ? ` ${packsOrigin}` : ''}</code> — the browser blocks
 					any fetch, upload or beacon to any other server, even if our code tried.{packHost
-						? ` The one extra entry is Tiffin's model host, which only serves model and engine files; nothing is ever sent to it.`
+						? ` The one extra entry is Tiffin's read-only model host.`
 						: ''}
 				</li>
 				<li>
-					<strong>No third parties:</strong> no analytics, ads, fonts, CDNs or trackers. Every
-					engine and AI model is served by Tiffin itself{packHost
+					<strong>No tracking:</strong> no analytics, ads or trackers. Tiffin hosts its own fonts,
+					engines and AI models{packHost
 						? ` (AI models from ${packHost}, the Office engine too)`
-						: ''}, and every model and engine file is pinned to a SHA-256 fingerprint. Your
-					documents are opened by the Office engine on this device; they never leave it.
+						: ''}. Model and engine downloads are pinned by SHA-256.
+					{#if packsOrigin === new URL(R2_PACKS).origin}
+						Cloudflare delivers these public files for Tiffin. It sees ordinary download requests,
+						including your IP address, not the files you open.
+					{/if}
+					The Office engine opens your documents on this device.
 				</li>
 				<li>
 					<strong>No cookies, no accounts.</strong> There is nothing to log in to and no server-side database.
@@ -192,7 +197,7 @@
 				<li>
 					Open your browser's developer tools → <em>Network</em> tab, then use any tool. You'll only
 					see downloads from this site{packHost
-						? ` and, for AI models, Tiffin's model host (${packHost})`
+						? ` and, for AI models and Office, Tiffin's model host (${packHost})`
 						: ''}.
 				</li>
 				<li>Use a tool once, then turn on airplane mode. It keeps working.</li>

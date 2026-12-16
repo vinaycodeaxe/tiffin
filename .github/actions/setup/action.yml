@@ -21,7 +21,9 @@ runs:
         key: models-${{ hashFiles('packages/tools/src/ai/packs.json') }}
 
     - name: Download and verify AI models
-      run: pnpm --filter web models
+      run: |
+        pnpm --filter web models
+        node apps/web/scripts/upload-models.mjs check
       shell: bash
 
     # The Playwright image ships the browsers for its version: this is a no-op while the image tag in

@@ -2,7 +2,7 @@
 export function qaTarget(base) {
 	const host = new URL(base).hostname.toLowerCase().replace(/\.+$/, '');
 	if (
-		/(^|\.)(tiffin\.tools|filekit\.page|azurestaticapps\.net)$/.test(host) &&
+		/(^|\.)(tiffin\.tools|filekit\.page|workers\.dev|r2\.dev|azurestaticapps\.net)$/.test(host) &&
 		process.env.ALLOW_LIVE_QA !== '1'
 	)
 		throw new Error(

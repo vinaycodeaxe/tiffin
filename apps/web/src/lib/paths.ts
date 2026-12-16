@@ -28,7 +28,7 @@ export function assetUrl(path: string): string {
 const PACKS = __PACKS_URL__.trim();
 
 /**
- * Base URL (ending in '/') that optional model packs download from: the build setting PACKS_URL, either
+ * Base URL (ending in '/') that model and Office packs download from: the build setting PACKS_URL, either
  * another site (https://…) or a path on this one. Undefined when unset — they're under this site's /models/.
  */
 export function packsUrl(): string | undefined {

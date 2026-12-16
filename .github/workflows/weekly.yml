@@ -34,6 +34,7 @@ jobs:
     env:
       # Phone-sized Chromium and WebKit too (playwright.config.ts).
       E2E_MOBILE: '1'
+      PACKS_URL: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'https://filekitpacks.blob.core.windows.net/packs/' || 'https://packs.tiffin.tools/' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -47,6 +48,7 @@ jobs:
         timeout-minutes: 5
         env:
           BASE_PATH: /tiffin
+          PACKS_URL: ''
 
       - id: subpath-e2e
         name: End-to-end tests under /tiffin without host headers (Chromium + WebKit)
@@ -55,6 +57,7 @@ jobs:
         timeout-minutes: 45
         env:
           BASE_PATH: /tiffin
+          PACKS_URL: ''
           E2E_TIMEOUT_MINUTES: 42
 
       - name: List flaky base-path tests
@@ -82,28 +85,24 @@ jobs:
           SITE_URL: https://tiffin.tools
           SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
           BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
-          PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
 
-      # The tests answer the pack host from local copies (apps/web/tests/pack-host.ts); past this point its
-      # name points at the runner, so no request from this job can reach it (Azure egress).
+      # The tests answer pack requests from local copies (apps/web/tests/pack-host.ts).
       - name: Block the pack host
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node .github/scripts/block-pack-host.mjs
-        env:
-          PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
 
       - id: mobile-e2e
-        name: End-to-end tests on phones, served like Azure Static Web Apps
+        name: End-to-end tests on phones on the local production host
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: apps/web
         run: pnpm exec playwright test --project=mobile-chromium --project=mobile-webkit
         timeout-minutes: 60
         env:
+          E2E_SERVER: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'swa' || 'cloudflare' }}
           E2E_TIMEOUT_MINUTES: 57
           SITE_URL: https://tiffin.tools
           SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
           BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
-          PACKS_URL: https://filekitpacks.blob.core.windows.net/packs/
 
       - name: List flaky phone tests
         if: ${{ !cancelled() && (steps.mobile-e2e.outcome == 'success' || steps.mobile-e2e.outcome == 'failure') }}
@@ -145,5 +144,5 @@ jobs:
               failed,
               tests: failedTests(`${ws}/apps/web/results-subpath.json`, `${ws}/apps/web/test-results/results.json`),
               intro: 'The weekly end-to-end checks (base path, phones) failed at',
-              outro: 'Production still deploys from main (CI runs the base-path tests tagged @base on every push). The next weekly run that passes closes this issue; run it now from Actions → Weekly checks → Run workflow.'
+              outro: 'Only main CI can deploy (it runs the base-path tests tagged @base on every push). The next weekly run that passes closes this issue; run it now from Actions → Weekly checks → Run workflow.'
             });

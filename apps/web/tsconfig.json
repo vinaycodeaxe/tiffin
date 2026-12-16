@@ -12,8 +12,7 @@
 		"eslint.config.js",
 		"playwright.config.ts",
 		"tests",
-		"../../packages/tools/src/shims.d.ts",
-		"worker"
+		"../../packages/tools/src/shims.d.ts"
 	],
 	"exclude": ["src/service-worker"]
 }

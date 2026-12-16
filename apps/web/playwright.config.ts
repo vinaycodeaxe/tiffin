@@ -2,9 +2,10 @@ import { defineConfig, devices } from '@playwright/test';
 import { baseURL, external, port, server } from './tests/hosting';
 
 // End-to-end tests run against the production build (`pnpm build` first, with the same BASE_PATH),
-// served the way tests/hosting.ts describes: by default like Azure Static Web Apps (production).
+// served the way tests/hosting.ts describes. CI selects the server for the release being tested.
 // E2E_MOBILE=1 adds phone-sized Chromium and WebKit runs; E2E_WORKERS sets the parallel workers (2).
 const command = {
+	cloudflare: `pnpm exec wrangler dev --local --port ${port} --inspector-port 0 --no-live-reload --log-level warn`,
 	swa: `node scripts/serve.mjs --mode swa --port ${port}`,
 	subpath: `node scripts/serve.mjs --mode subpath --port ${port}`,
 	preview: `pnpm exec vite preview --port ${port} --strictPort`

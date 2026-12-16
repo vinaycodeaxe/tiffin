@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { securityHeaders } from '../security.config.js';
-import { connectOrigins } from '../site.config.js';
+import { AZURE_PACKS, R2_PACKS, securityHeaders } from '../security.config.js';
+import { connectOrigins, packsUrl } from '../site.config.js';
+import { PACK_CACHE } from '../src/lib/cache-names';
 import {
 	downloaded,
 	expect,
@@ -13,7 +14,7 @@ import {
 	test,
 	textImage
 } from './fixtures';
-import { hostHeaders, vendorFile } from './hosting';
+import { external, hostHeaders, vendorFile } from './hosting';
 
 // Offline use and the service worker: also run under a base path, and part of the smoke set.
 const BASE_SMOKE = { tag: ['@base', '@smoke'] };
@@ -121,6 +122,49 @@ test(
 		await context.setOffline(false);
 	}
 );
+
+test('a pack host switch reuses offline downloads without replacing newer copies', async ({
+	page,
+	context,
+	browserName
+}) => {
+	const from = packsUrl === R2_PACKS ? AZURE_PACKS : R2_PACKS;
+	test.skip(
+		!!external || browserName !== 'chromium' || ![R2_PACKS, AZURE_PACKS].includes(packsUrl),
+		'local production builds with service worker control'
+	);
+	// Seed the previous installation before the app starts its service worker.
+	const seed = await context.newPage();
+	await seed.goto('robots.txt');
+	const model = 'models/example/abcd1234/model.onnx';
+	const office = 'libreoffice/example/soffice.wasm.00';
+	const args = { cache: PACK_CACHE, from, to: packsUrl, model, office };
+	await seed.evaluate(async ({ cache, from, to, model, office }) => {
+		const saved = await caches.open(cache);
+		await saved.put(from + model, new Response('old'));
+		await saved.put(to + model, new Response('new'));
+		await saved.put(
+			from + office,
+			new Response('chunk', { headers: { 'X-Tiffin-SHA256': 'pin' } })
+		);
+	}, args);
+	await seed.close();
+	await page.goto('./');
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+	await offline(page);
+	const result = await page.evaluate(async ({ cache, from, to, model, office }) => {
+		const saved = await caches.open(cache);
+		const chunk = await fetch(to + office);
+		return {
+			previous: (await saved.keys()).filter((key) => key.url.startsWith(from)).length,
+			chunk: await chunk.text(),
+			pin: chunk.headers.get('X-Tiffin-SHA256'),
+			model: await (await fetch(to + model)).text()
+		};
+	}, args);
+	expect(result).toEqual({ previous: 0, chunk: 'chunk', pin: 'pin', model: 'new' });
+	await context.setOffline(false);
+});
 
 test('Settings saves every tool for offline use', async ({ page, context, browserName }) => {
 	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Copies self-hosted engine assets (pdf.js data, Tesseract, ONNX Runtime) from node_modules into
-// static/vendor so the app never fetches code from a CDN. Runs before dev/build. Each package ends up in a
+// static/vendor so the app loads code from its own origin. Runs before dev/build. Each package ends up in a
 // folder named after its content, static/vendor/<package>-<hash>/ (vendor.config.js).
 import {
 	cpSync,
