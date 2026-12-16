@@ -52,6 +52,13 @@
 			<h1>{recipe.name}</h1>
 			<p class="muted">{recipe.description}</p>
 			<p class="muted mono small">For: {recipe.audience}</p>
+			{#if data.checker}
+				<p>
+					Upload or live photo? Check your notice with <a href={data.checker}>
+						Application file checker
+					</a> first.
+				</p>
+			{/if}
 		</div>
 		<div class="actions">
 			<Button icon="pencil" onclick={customize}>Customize</Button>

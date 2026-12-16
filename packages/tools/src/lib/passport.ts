@@ -23,10 +23,10 @@ export interface PhotoSpec {
 /** Common specs. Issuers change their rules, so the UI asks people to check the latest notice. */
 export const PHOTO_SPECS: PhotoSpec[] = [
 	{ id: 'in-passport', label: 'India passport & visa — 35×45 mm', w: 630, h: 810, mm: [35, 45], head: 0.82, top: 0.06, bg: 'white', maxKb: 250 },
-	{ id: 'in-exam', label: 'Indian exams (SSC, state PSCs) — 3.5×4.5 cm, 20–50 KB', w: 350, h: 450, mm: [35, 45], head: 0.75, top: 0.09, bg: 'white', minKb: 20, maxKb: 50 },
-	{ id: 'in-bank', label: 'Bank exams (IBPS, SBI) — 200×230 px, 20–50 KB', w: 200, h: 230, head: 0.68, top: 0.1, bg: 'white', minKb: 20, maxKb: 50 },
-	{ id: 'in-upsc', label: 'UPSC — 600×600 px, 20–300 KB', w: 600, h: 600, head: 0.72, top: 0.1, bg: 'white', minKb: 20, maxKb: 300 },
-	{ id: 'in-nta', label: 'NEET, JEE, CUET (NTA) — 3.5×4.5 cm, 10–200 KB', w: 413, h: 531, mm: [35, 45], head: 0.8, top: 0.07, bg: 'white', minKb: 10, maxKb: 200 },
+	{ id: 'in-exam', label: 'Exam upload example — 3.5×4.5 cm, 20–50 KB', w: 350, h: 450, mm: [35, 45], head: 0.75, top: 0.09, bg: 'white', minKb: 20, maxKb: 50 },
+	{ id: 'in-bank', label: 'Form example — 200×230 px, 20–50 KB', w: 200, h: 230, head: 0.68, top: 0.1, bg: 'white', minKb: 20, maxKb: 50 },
+	{ id: 'in-upsc', label: 'Square upload example — 600×600 px, 20–300 KB', w: 600, h: 600, head: 0.72, top: 0.1, bg: 'white', minKb: 20, maxKb: 300 },
+	{ id: 'in-nta', label: 'Form example — 3.5×4.5 cm, 10–200 KB', w: 413, h: 531, mm: [35, 45], head: 0.8, top: 0.07, bg: 'white', minKb: 10, maxKb: 200 },
 	{ id: 'us', label: 'US passport & visa — 2×2 in', w: 600, h: 600, mm: [50.8, 50.8], head: 0.59, top: 0.085, bg: 'white', maxKb: 240 },
 	{ id: 'uk', label: 'UK passport — 35×45 mm', w: 700, h: 900, mm: [35, 45], head: 0.7, top: 0.11, bg: 'grey' },
 	{ id: 'schengen', label: 'Schengen visa — 35×45 mm', w: 413, h: 531, mm: [35, 45], head: 0.755, top: 0.09, bg: 'white' },

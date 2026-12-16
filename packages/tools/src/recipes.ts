@@ -16,7 +16,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Applications, invoices, visa packets',
 		steps: [
 			{ tool: 'pdf.merge', v: 1, params: { name: 'documents.pdf' } },
-			{ tool: 'pdf.compress', v: 1, params: { mode: 'target', targetMB: 18, strip: true } },
+			{ tool: 'pdf.compress', v: 2, params: { mode: 'target', targetMB: 18, strip: true } },
 			{ tool: 'pdf.stamp', v: 1, params: { numbers: true, numberFormat: 'n-of-total', watermark: '' } }
 		]
 	},
@@ -30,7 +30,7 @@ export const recipes: StarterRecipe[] = [
 		steps: [
 			{ tool: 'pdf.scan', v: 1, params: { enhance: 'color', pageSize: 'a4', detect: true, name: 'scan.pdf' } },
 			{ tool: 'pdf.ocr', v: 1, params: { lang: 'eng', skipText: true } },
-			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } }
+			{ tool: 'pdf.compress', v: 2, params: { mode: 'balanced', strip: true } }
 		]
 	},
 	{
@@ -79,7 +79,7 @@ export const recipes: StarterRecipe[] = [
 		schema: 'recipe/1',
 		name: 'Form photo under 100 KB',
 		emoji: '🪪',
-		description: 'Crop to a 35×45 mm passport ratio and compress below 100 KB for application portals.',
+		description: 'Crop to a 35×45 mm passport ratio and target 100 KB. Check the file against your upload rules.',
 		audience: 'Exam, visa and job applications',
 		steps: [
 			{ tool: 'image.resize', v: 1, params: { preset: 'passport-35x45', fit: 'cover' } },
@@ -91,8 +91,8 @@ export const recipes: StarterRecipe[] = [
 		schema: 'recipe/1',
 		name: 'Exam-form photo',
 		emoji: '🎓',
-		description: 'Frame a selfie on white at 3.5 × 4.5 cm and keep it within the 20–50 KB most Indian exam forms ask for.',
-		audience: 'SSC, state PSC and university applicants',
+		description: 'Frame a photo on white at 3.5 × 4.5 cm and target 20–50 KB. For uploads only, not live capture.',
+		audience: 'Applicants whose form requests this photo size',
 		steps: [{ tool: 'image.passport', v: 1, params: { preset: 'in-exam', background: 'white', sheet: 'none' } }]
 	},
 	{
@@ -118,7 +118,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'HR, legal, support teams',
 		steps: [
 			{ tool: 'pdf.redact', v: 1, params: { emails: true, phones: true, ids: true } },
-			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } },
+			{ tool: 'pdf.compress', v: 2, params: { mode: 'balanced', strip: true } },
 			{ tool: 'pdf.protect', v: 1, params: { strip: true } }
 		]
 	},
@@ -223,7 +223,7 @@ export const recipes: StarterRecipe[] = [
 		description: 'Shrink PDFs for email, then lock them together in an AES-256 password-protected ZIP.',
 		audience: 'Sending ID proofs, statements and contracts',
 		steps: [
-			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } },
+			{ tool: 'pdf.compress', v: 2, params: { mode: 'balanced', strip: true } },
 			{ tool: 'archive.zip-encrypt', v: 1, params: { name: 'documents.zip', encryption: 'aes256' } }
 		]
 	},
@@ -236,7 +236,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Applications, reports, college submissions',
 		steps: [
 			{ tool: 'office.word-to-pdf', v: 1, params: { merge: true } },
-			{ tool: 'pdf.compress', v: 1, params: { mode: 'balanced', strip: true } }
+			{ tool: 'pdf.compress', v: 2, params: { mode: 'balanced', strip: true } }
 		]
 	},
 	{

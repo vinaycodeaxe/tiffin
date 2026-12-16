@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { fileSuggestions, searchTools } from './registry';
+import { fileSuggestions, registry, resultSuggestions, searchTools } from './registry';
+
+it('matches applicant searches with or without a space before KB', () => {
+	for (const [id, terms] of [
+		[
+			'image.signature',
+			['signature 20kb', 'signature 20 kb', '20 kb', 'resize signature to 10–20 KB']
+		],
+		[
+			'utility.application',
+			['SSC photo', 'GATE signature', 'check photo and signature size for application']
+		],
+		[
+			'pdf.resume',
+			['resume', 'résumé', 'CV', 'resume text missing', 'check if resume PDF is readable']
+		],
+		[
+			'pdf.compress',
+			['PDF 200 KB', 'compress certificate pdf 200kb', 'compress certificate PDF to 200 KB']
+		]
+	] as const) {
+		for (const term of terms) expect(searchTools(term, 1)[0]?.id, term).toBe(id);
+	}
+});
 
 it('keeps common PDF actions and print tools in the palette without overriding specific searches', () => {
 	const ids = searchTools(' PDF ', 12).map((t) => t.id);
@@ -17,6 +40,26 @@ function suggest(...types: string[]) {
 }
 
 describe('file suggestions', () => {
+	it('only suggests an applicant handoff for a set that fits the available slots', () => {
+		const jpg = 'image/jpeg';
+		const pdf = 'application/pdf';
+		expect(suggest(jpg, jpg, pdf).tools[0]).toBe('utility.application');
+		expect(suggest(pdf).tools.slice(0, 9)).toContain('pdf.resume');
+		expect(suggest(pdf, pdf).tools).not.toContain('pdf.resume');
+		for (const types of [[pdf, pdf], [jpg, jpg, jpg], [jpg, pdf, pdf], ['image/avif']]) {
+			expect(suggest(...types).tools).not.toContain('utility.application');
+			const next = resultSuggestions(
+				types.map((type) => ({ type })),
+				registry.require('image.signature')
+			);
+			expect(next.map((t) => t.id)).not.toContain('utility.application');
+		}
+		const next = (type: string) =>
+			resultSuggestions([{ type }], registry.require('image.signature')).map((t) => t.id);
+		expect(next(jpg)[0]).toBe('utility.application');
+		expect(next(jpg)).not.toContain('pdf.edit-sign');
+		expect(next('image/png')[0]).toBe('pdf.edit-sign');
+	});
 	it('respects both file count limits and does not send batches to a single-file studio', () => {
 		const pdf = 'application/pdf';
 		const single = suggest(pdf);

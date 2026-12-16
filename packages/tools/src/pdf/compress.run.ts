@@ -219,14 +219,20 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (doc.isEncrypted && !password) {
 			throw new ToolError(`“${f.name}” is password-protected.`, 'Add its password in Options.');
 		}
+		// A blank signature widget (/FT /Sig without a value) isn't a signed document.
+		if (doc.catalog.lookupMaybe(N('Perms'), PDFDict)?.has(N('DocMDP')) || doc.context.enumerateIndirectObjects().some(([, obj]) =>
+			obj instanceof PDFDict && (obj.has(N('ByteRange')) || obj.get(N('Type')) === N('Sig') || (obj.get(N('FT')) === N('Sig') && obj.has(N('V'))))
+		)) {
+			throw new ToolError('This PDF may be digitally signed.', 'Rewriting can invalidate a signature. Keep the original or obtain an unsigned copy.');
+		}
 		if (strip) stripPdfMetadata(doc);
 		const stats = preset ? await compressImages(doc, preset, ctx) : { recompressed: 0, skipped: 0 };
 		return { bytes: await savePdf(doc), stats };
 	};
 
 	let result: { bytes: Uint8Array; stats: PassStats };
-	if (mode === 'target') {
-		const target = num(params.targetMB, 18) * 1024 * 1024;
+	if (mode === 'target' || mode === 'target-kb') {
+		const target = mode === 'target-kb' ? num(params.targetKB, 200) * 1000 : num(params.targetMB, 18) * 1024 * 1024;
 		result = await pass(null);
 		ctx.log(`Lossless pass: ${formatBytes(result.bytes.length)}`);
 		for (const preset of TARGET_LADDER) {
@@ -236,8 +242,8 @@ export const run: RunFn = async (files, params, ctx) => {
 			const attempt = await pass(preset);
 			if (attempt.bytes.length < result.bytes.length) result = attempt;
 		}
-		if (result.bytes.length > target) {
-			ctx.log(`Couldn't reach ${formatBytes(target)} — best is ${formatBytes(result.bytes.length)}. Text-heavy PDFs shrink less.`);
+		if (result.bytes.length > target && (strip || original.length > target)) {
+			ctx.log(`Couldn't reach ${target} bytes. Text-heavy PDFs shrink less.`);
 		}
 	} else {
 		result = await pass(mode === 'lossless' ? null : (PRESETS[mode] ?? PRESETS.balanced!));

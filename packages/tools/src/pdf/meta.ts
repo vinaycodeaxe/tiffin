@@ -387,11 +387,11 @@ export const fromImages = defineTool({
 
 export const compress = defineTool({
 	id: 'pdf.compress',
-	version: 1,
+	version: 2,
 	title: 'Compress PDF',
-	summary: 'Shrink PDFs for email and upload forms — pick a target size.',
+	summary: 'Shrink a certificate or other PDF for upload or email with a target in KB or MB.',
 	category: 'pdf',
-	keywords: ['reduce size', 'shrink', 'optimize', 'smaller', 'email', 'mb', 'kb'],
+	keywords: ['reduce size', 'shrink', 'optimize', 'smaller', 'email', 'mb', 'kb', 'certificate', '200kb', '200 kb'],
 	icon: 'file-down',
 	kind: 'transform',
 	accepts: pdf,
@@ -410,9 +410,11 @@ export const compress = defineTool({
 			options: [
 				{ value: 'balanced', label: 'Balanced (recommended)' },
 				{ value: 'strong', label: 'Strong — smallest' },
-				{ value: 'target', label: 'Fit a target size' },
+				{ value: 'target', label: 'Fit a target size (MB)' },
+				{ value: 'target-kb', label: 'Fit a target size (KB)' },
 				{ value: 'lossless', label: 'Lossless — tidy only' }
-			]
+			],
+			help: 'Rewriting a PDF can invalidate digital signatures. Keep signed originals; use Application file checker for a check only.'
 		},
 		{
 			id: 'targetMB',
@@ -426,12 +428,13 @@ export const compress = defineTool({
 			help: 'Gmail and Outlook allow 25 MB attachments; many upload forms allow 1–2 MB.',
 			showIf: { param: 'mode', equals: 'target' }
 		},
+		{ id: 'targetKB', label: 'Target size', type: 'number', default: 200, min: 1, max: 500000, unit: 'KB', help: '200 KB targets at most 200,000 bytes. The final file may still be larger.', showIf: { param: 'mode', equals: 'target-kb' } },
 		{ id: 'strip', label: 'Remove metadata', type: 'boolean', default: true },
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
 		answer: 'Compress scanned and photo-heavy PDFs by re-encoding their images on your device; text stays sharp and selectable.',
-		steps: ['Drop a PDF.', 'Choose Balanced, Strong, or a target size like 2 MB.', 'Press Run and compare before/after sizes.'],
+		steps: ['Drop a PDF.', 'Choose a target like 200 KB for a certificate or 2 MB for email.', 'Run and compare the final size with your limit.'],
 		limits: ['PDFs that are mostly text are already small and shrink less.'],
 		faq: [{ q: 'Will text stay selectable?', a: 'Yes. Only embedded images are re-encoded; text and vectors are untouched.' }]
 	}
@@ -520,6 +523,34 @@ export const toText = defineTool({
 });
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+export const resume = defineTool({
+	id: 'pdf.resume',
+	version: 1,
+	title: 'Resume readability checker',
+	summary: 'Compare each résumé page with the text in your PDF. Spot scans, missing details and reading-order problems.',
+	category: 'pdf',
+	keywords: ['resume', 'résumé', 'cv', 'curriculum vitae', 'job application', 'text missing', 'check if a PDF is readable', 'scan', 'text layer', 'reading order', 'extract text', 'resume preview'],
+	icon: 'scan-text',
+	kind: 'studio',
+	accepts: pdf,
+	produces: ['text/plain'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'resume',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Check whether your résumé PDF contains readable text. Compare the visible CV with the extracted text on each page, privately in your browser.',
+		steps: [
+			'Choose one PDF or compare the readable and scanned examples.',
+			'Look for missing contact details, headings and mixed-up columns. A scan can look sharp but contain no selectable text.',
+			'Correct the source document or use OCR for a scan, then check the revised PDF. Copy or save the extracted text if needed.'
+		],
+		limits: ['This shows one extraction, not how every hiring system reads a file. It does not score applicants or rewrite a résumé.', 'PDF only, up to 50 MB and 100 pages. Export Word documents as PDF first.']
+	}
+});
 
 export const toWord = defineTool({
 	id: 'pdf.to-word',

@@ -4,6 +4,7 @@ import {
 	ctx2d,
 	decodeImage,
 	encodeImage,
+	encodeToTarget,
 	FORMAT_EXT,
 	FORMAT_MIME,
 	hasAlpha,
@@ -88,7 +89,11 @@ export const run: RunFn = async (files, params, ctx) => {
 
 	const chosen = str(params.format, 'keep');
 	const format: ImageFormat = chosen === 'keep' ? keepFormat(f.type, hasAlpha(out, out.width, out.height)) : (chosen as ImageFormat);
-	const blob = await encodeImage(out, format, num(params.quality, 88), background);
+	// The application studio requests a single encode after fitting, without a lossy intermediate.
+	const target = num(params.targetBytes);
+	const blob = target > 0 && format !== 'png'
+		? (await encodeToTarget(out, format, target, background)).blob
+		: await encodeImage(out, format, num(params.quality, 88), background);
 	ctx.log(`${f.name}: ${sw}×${sh} → ${out.width}×${out.height}`);
 	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: `${out.width}x${out.height}` }), FORMAT_MIME[format], blob)];
 };

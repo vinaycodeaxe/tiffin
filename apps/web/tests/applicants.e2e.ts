@@ -1,0 +1,572 @@
+import { PDFDocument, PDFHexString, PDFName } from '@cantoo/pdf-lib';
+import type { Page } from '@playwright/test';
+import {
+	captureClipboard,
+	downloaded,
+	expect,
+	jpegSize,
+	makePdf,
+	makePng,
+	pdfFile,
+	pngFile,
+	pngFrom,
+	signaturePhoto,
+	test
+} from './fixtures';
+
+const app = 'tools/application-file-checker';
+const resume = 'tools/resume-readability-checker';
+const signature = (page: Page) =>
+	page.getByRole('region', { name: 'Handwritten signature', exact: true });
+const supporting = (page: Page) =>
+	page.getByRole('region', { name: 'Supporting PDF', exact: true });
+
+async function certificate() {
+	const doc = await PDFDocument.create();
+	let seed = 42;
+	const scan = pngFrom(760, 960, (x, y) => {
+		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+		const shade = y % 85 < 8 && x > 60 && x < 650 ? 50 : 200 + (seed >>> 27);
+		return [shade, shade, shade];
+	});
+	doc.addPage([380, 480]).drawImage(await doc.embedPng(scan), { width: 380, height: 480 });
+	return Buffer.from(await doc.save());
+}
+
+async function save(page: Page, name: string) {
+	const [file] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name, exact: true }).click()
+	]);
+	return downloaded(file);
+}
+
+test('checks, previews and reopens a GATE signature without changing the original @smoke', async ({
+	page
+}) => {
+	await page.goto(app);
+	await page.getByRole('button', { name: /example mismatch/ }).press('Enter');
+	const slot = signature(page);
+	await expect(slot.getByRole('region', { name: 'Original' })).toContainText('Needs a fix');
+	const original = await save(page, 'Download original');
+	await slot.getByRole('button', { name: 'Preview fix' }).click();
+	await expect(slot.getByRole('region', { name: /After/ })).toContainText('Meets checked limits');
+	await expect(slot.getByRole('button', { name: 'Download copy' })).toHaveCount(0);
+	await slot.getByRole('button', { name: /Apply copy/ }).click();
+	await expect(slot.getByRole('region', { name: 'Rechecked copy' })).toContainText(
+		'Meets checked limits'
+	);
+	const out = await save(page, 'Download copy');
+	expect(jpegSize(out)).toEqual({ width: 540, height: 180 });
+	expect(out.length).toBeGreaterThanOrEqual(3072);
+	expect(out.length).toBeLessThanOrEqual(300000);
+	await expect(slot.getByRole('table')).toContainText(
+		`${out.length.toLocaleString('en-US')} bytes`
+	);
+	await slot.getByRole('button', { name: 'Restore original' }).click();
+	expect((await save(page, 'Download original')).equals(original)).toBe(true);
+	await slot.getByRole('button', { name: 'Reset Handwritten signature' }).click();
+	await expect(slot).toContainText('Missing');
+});
+
+test('requires a deliberate ratio crop and isolates damaged or misnamed files and live steps', async ({
+	page
+}) => {
+	await page.goto(app);
+	await page.getByLabel('Form or example').selectOption('gate-2027');
+	const slot = signature(page);
+	const file = await signaturePhoto(page);
+	await slot.locator('input[type=file]').setInputFiles(pngFile('not-jpeg.jpg', file));
+	await expect(slot.getByRole('row', { name: /Filename/ })).toContainText('Needs a fix');
+	await slot.getByRole('button', { name: 'Preview fix' }).click();
+	await expect(slot.getByRole('button', { name: /Apply copy/ })).toBeDisabled();
+	await slot.getByRole('button', { name: 'Discard preview' }).click();
+	await slot.getByLabel('Layout').selectOption('cover');
+	await slot.getByRole('button', { name: 'Preview fix' }).click();
+	await slot.getByRole('button', { name: /Apply copy/ }).click();
+	const out = await save(page, 'Download copy');
+	const { width, height } = jpegSize(out);
+	expect(width / height).toBeGreaterThanOrEqual(2.75);
+	expect(width / height).toBeLessThanOrEqual(3.75);
+	expect(width).toBeGreaterThanOrEqual(250);
+	expect(width).toBeLessThanOrEqual(580);
+	expect(height).toBeGreaterThanOrEqual(80);
+	expect(height).toBeLessThanOrEqual(180);
+	expect(out.length).toBeGreaterThanOrEqual(3072);
+	const photo = page.getByRole('region', { name: 'Photo', exact: true });
+	await photo
+		.locator('input[type=file]')
+		.setInputFiles(pngFile('bad.png', makePng(50, 50).subarray(0, 16)));
+	await expect(photo.getByRole('alert')).toContainText(/open/);
+	await expect(slot.getByRole('button', { name: 'Download copy' })).toBeVisible();
+	await page.getByLabel('Form or example').selectOption('ssc-chsl-2026');
+	await expect(page.getByRole('region', { name: 'Live photo' })).toContainText(
+		'Complete on the official portal'
+	);
+	await expect(
+		page.getByRole('region', { name: 'Live photo' }).locator('input[type=file]')
+	).toHaveCount(0);
+	await expect(slot).toContainText('conflicting physical widths');
+	await expect(slot.getByRole('row', { name: /^Width / }).first()).toContainText('No limit');
+	await slot.getByRole('button', { name: 'Reset Handwritten signature' }).click();
+	await expect(page.locator('input[type=file]')).toHaveCount(1);
+});
+
+test('uses upright JPEG dimensions and keeps the file while switching a role to live capture', async ({
+	page
+}) => {
+	await page.goto(app);
+	const data = await page.evaluate(() => {
+		const c = document.createElement('canvas');
+		c.width = 160;
+		c.height = 480;
+		const g = c.getContext('2d')!;
+		g.fillStyle = 'white';
+		g.fillRect(0, 0, 160, 480);
+		g.fillStyle = 'navy';
+		for (let y = 20; y < 460; y += 6) g.fillRect(20, y, 110, 3);
+		return c.toDataURL('image/jpeg').split(',')[1]!;
+	});
+	const jpeg = Buffer.from(data, 'base64');
+	// APP1 / little-endian TIFF, one SHORT entry: Orientation = 6 (90 degrees clockwise).
+	const exif = Buffer.from(
+		'ffe1002245786966000049492a0008000000010012010300010000000600000000000000',
+		'hex'
+	);
+	const buffer = Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]);
+	await page.getByLabel('Form or example').selectOption('gate-2027');
+	await signature(page)
+		.locator('input[type=file]')
+		.setInputFiles({ name: 'upright.jpg', mimeType: 'image/jpeg', buffer });
+	await expect(signature(page).getByRole('region', { name: 'Original' })).toContainText(
+		'Meets checked limits'
+	);
+	await expect(signature(page).getByLabel('Width (px)')).toHaveValue('480');
+	await expect(signature(page).getByLabel('Height (px)')).toHaveValue('160');
+	const photo = page.getByRole('region', { name: 'Photo', exact: true });
+	await photo.locator('input[type=file]').setInputFiles(pngFile('shape.png', makePng(440, 510)));
+	await expect(photo.getByRole('table')).toContainText('shape.png');
+	await page.getByLabel('Form or example').selectOption('ssc-chsl-2026');
+	await expect(photo).toHaveCount(0);
+	await page.getByLabel('Form or example').selectOption('gate-2027');
+	await expect(photo.getByRole('table')).toContainText('shape.png');
+	await expect(signature(page).getByRole('table')).toContainText('upright.jpg');
+});
+
+test('cancels an in-flight read, ignores its late result and recovers after an oversized PDF', async ({
+	page
+}) => {
+	await page.goto(app);
+	const slot = supporting(page);
+	// Hold only the first local file read so cancellation doesn't race the speed of the machine.
+	const release = await page.evaluateHandle(() => {
+		let resume: () => void;
+		const wait = new Promise<void>((done) => (resume = done));
+		File.prototype.arrayBuffer = async function () {
+			await wait;
+			return this.slice().arrayBuffer();
+		};
+		return () => {
+			Reflect.deleteProperty(File.prototype, 'arrayBuffer');
+			resume();
+		};
+	});
+	await slot
+		.locator('input[type=file]')
+		.setInputFiles(pdfFile('cancelled.pdf', await makePdf(['Discard'])));
+	await slot.getByRole('button', { name: 'Cancel' }).press('Enter');
+	await expect(slot).toContainText('Cancelled');
+	await release.evaluate((resume) => resume());
+	await release.dispose();
+	const long = await PDFDocument.create();
+	for (let n = 0; n < 101; n++) long.addPage();
+	await slot
+		.locator('input[type=file]')
+		.setInputFiles(pdfFile('long.pdf', Buffer.from(await long.save())));
+	await expect(slot.getByRole('alert')).toContainText('1 to 100 pages');
+	await slot.locator('input[type=file]').setInputFiles(pdfFile('new.pdf', await makePdf(['New'])));
+	await expect(slot.getByRole('table')).toContainText('new.pdf');
+	await expect(slot).not.toContainText('cancelled.pdf');
+});
+
+async function formPDF(signed: boolean) {
+	const doc = await PDFDocument.create();
+	const page = doc.addPage();
+	const field = doc.context.obj({
+		Type: 'Annot',
+		Subtype: 'Widget',
+		FT: 'Sig',
+		Rect: [0, 0, 40, 20],
+		T: PDFHexString.fromText('Blank field')
+	});
+	if (signed) {
+		const value = doc.context.obj({
+			Type: 'Sig',
+			ByteRange: [0, 10, 30, 100],
+			Contents: PDFHexString.of('0123')
+		});
+		field.set(PDFName.of('V'), doc.context.register(value));
+	}
+	const ref = doc.context.register(field);
+	page.node.addAnnot(ref);
+	doc.catalog.set(PDFName.of('AcroForm'), doc.context.obj({ SigFlags: 3, Fields: [ref] }));
+	return Buffer.from(await doc.save());
+}
+
+test('keeps digital signatures check-only but permits compression of a blank signing field', async ({
+	page
+}) => {
+	await page.goto(app);
+	const slot = supporting(page);
+	const signed = pdfFile('signed.pdf', await formPDF(true));
+	await slot.locator('input[type=file]').setInputFiles(signed);
+	await expect(slot).toContainText('Digital signature detected');
+	await expect(slot.getByRole('button', { name: 'Preview compression' })).toHaveCount(0);
+	await page.goto('tools/compress-pdf');
+	await page.locator('input[type=file]').first().setInputFiles(signed);
+	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+	await expect(page.getByRole('alert')).toContainText('digitally signed');
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles(pdfFile('empty.pdf', await formPDF(false)));
+	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+	expect((await PDFDocument.load(await save(page, 'Download'))).getPageCount()).toBe(1);
+});
+
+test('compresses a certificate to a real KB limit and leaves an impossible attempt unapproved', async ({
+	page
+}) => {
+	await page.goto(app);
+	const slot = supporting(page);
+	const doc = await certificate();
+	expect(doc.length).toBeGreaterThan(204800);
+	await slot.getByText('Edit requirements').click();
+	await slot.getByLabel('Max size KB').fill('1');
+	await slot.locator('input[type=file]').setInputFiles(pdfFile('certificate.pdf', doc));
+	await slot.getByRole('button', { name: 'Preview compression' }).click();
+	await expect(slot.getByRole('button', { name: /Apply copy/ })).toBeDisabled();
+	await slot.getByLabel('Max size KB').fill('200');
+	await slot.getByRole('button', { name: 'Preview compression' }).click();
+	await slot.getByRole('button', { name: /Apply copy/ }).click();
+	const out = await save(page, 'Download copy');
+	expect(out.length).toBeLessThanOrEqual(200000);
+	expect((await PDFDocument.load(out)).getPageCount()).toBe(1);
+	await expect(slot.getByRole('table')).toContainText(
+		`${out.length.toLocaleString('en-US')} bytes`
+	);
+	await page.getByRole('button', { name: 'Reset checklist' }).click();
+	await expect(slot.getByRole('table')).toHaveCount(0);
+	await slot
+		.locator('input[type=file]')
+		.setInputFiles(pdfFile('broken.pdf', Buffer.from('%PDF-1.7 broken')));
+	await expect(slot.getByRole('alert')).toContainText(/PDF/);
+	await slot
+		.locator('input[type=file]')
+		.setInputFiles(pdfFile('revised.pdf', await makePdf(['Revised'])));
+	await expect(slot.getByRole('table')).toContainText('revised.pdf');
+});
+
+test('accepts editable signature and certificate limits in the existing transforms', async ({
+	page
+}) => {
+	await page.goto('tools/signature-extractor');
+	const sig = await signaturePhoto(page);
+	await page.locator('input[type=file]').first().setInputFiles(pngFile('sig.png', sig));
+	await page.getByRole('radio', { name: /Custom form/ }).click();
+	await page.getByLabel('Form width').fill('525');
+	await page.getByLabel('Form height').fill('170');
+	await page.getByLabel('Minimum size').fill('18');
+	await page.getByRole('button', { name: 'Signature extractor', exact: true }).click();
+	const out = await save(page, 'Download');
+	expect(jpegSize(out)).toEqual({ width: 525, height: 170 });
+	expect(out.length).toBeLessThan(18000);
+	await expect(page.getByRole('region', { name: 'Results' })).toContainText('Below minimum');
+	await expect(page.getByRole('heading', { name: 'Size target missed' })).toBeVisible();
+	const doc = await certificate();
+	await page.goto('tools/compress-pdf');
+	await page.locator('input[type=file]').first().setInputFiles(pdfFile('test.pdf', doc));
+	await page.getByLabel('Compression').selectOption('target-kb');
+	await page.getByLabel('Target size KB').fill('150');
+	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+	const pdf = await save(page, 'Download');
+	expect(pdf.length).toBeLessThanOrEqual(150000);
+	await expect(page.getByRole('region', { name: 'Results' })).toContainText('Meets size limit');
+});
+
+test('compares each résumé page, warns about scans and exports only extracted text @smoke', async ({
+	page,
+	isMobile
+}) => {
+	await page.goto(resume);
+	const clipboard = await captureClipboard(page);
+	await page.getByRole('button', { name: 'Example scan' }).press('Enter');
+	await expect(page.getByText(/No text found on page 1/)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Download text' })).toBeDisabled();
+	await expect(page.getByRole('img', { name: /Rendered PDF page 1/ })).toBeVisible();
+	await page.getByRole('button', { name: 'Readable example' }).click();
+	await expect(page.getByText(/Text found on page 1/)).toBeVisible();
+	const mixed = await PDFDocument.load(
+		await makePdf(['Project Atlas\nEducation and skills\nWork experience'])
+	);
+	const [second] = await mixed.copyPages(await PDFDocument.load(await certificate()), [0]);
+	mixed.addPage(second);
+	mixed.addPage().drawText('CV');
+	const [picker] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		page.getByRole('button', { name: 'Check revised PDF' }).click()
+	]);
+	await picker.setFiles(pdfFile('revised.pdf', Buffer.from(await mixed.save())));
+	await expect(page.getByText('Review pages 2, 3.')).toBeVisible();
+	if (isMobile) {
+		await page.getByRole('radio', { name: 'PDF page' }).press('ArrowRight');
+		await expect(page.getByRole('radio', { name: 'Extracted text' })).toBeChecked();
+	}
+	await expect(page.getByRole('region', { name: 'Extracted text' })).toContainText('Project Atlas');
+	await page.getByRole('button', { name: 'Copy all text' }).click();
+	const exported = (await save(page, 'Download text')).toString();
+	expect(exported).toEqual(await clipboard());
+	expect(exported).toContain('Project Atlas');
+	expect(exported).toMatch(/CV$/);
+	expect(exported).not.toMatch(/Page|Sample Applicant/);
+	await page.getByRole('combobox', { name: 'Page' }).selectOption({ index: 1 });
+	await expect(page.getByText(/No text found on page 2/)).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Extracted text' })).not.toContainText(
+		'Project Atlas'
+	);
+	await page.getByRole('combobox', { name: 'Page' }).selectOption({ index: 2 });
+	await expect(page.getByText(/Very little text on page 3/)).toBeVisible();
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Choose PDF' })).toBeVisible();
+	await expect(page.locator('main')).not.toContainText('revised.pdf');
+	await expect(page.locator('main img[src^="blob:"]')).toHaveCount(0);
+});
+
+test('explains renamed and protected PDFs and recovers on replacement', async ({ page }) => {
+	await page.goto(resume);
+	const input = page.locator('input[type=file]');
+	await input.setInputFiles(pdfFile('renamed.pdf', makePng(20, 20)));
+	await expect(page.getByRole('alert')).toContainText('not PDF');
+	const doc = await PDFDocument.create();
+	doc.addPage();
+	doc.encrypt({ userPassword: 'fixture' });
+	await input.setInputFiles(pdfFile('locked.pdf', Buffer.from(await doc.save())));
+	await expect(page.getByRole('alert')).toContainText(/password-protected.*unlocked/);
+	await input.setInputFiles(
+		pdfFile(
+			'fixed.pdf',
+			await makePdf(['Readable revised PDF\nEducation and experience\nLanguages and skills'])
+		)
+	);
+	await expect(page.getByText(/Text found on page 1/)).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('saves only explicit requirements, reopens empty, and deletes one or all from this device', async ({
+	page
+}) => {
+	await page.goto(app);
+	const slot = supporting(page);
+	const saved = () => page.evaluate(() => localStorage.getItem('tiffin:checklists'));
+	await page.getByRole('checkbox', { name: 'Photo' }).uncheck();
+	await page.getByRole('checkbox', { name: 'Handwritten signature' }).uncheck();
+	await slot.getByText('Edit requirements').click();
+	await slot.getByLabel('Max size KB').fill('200');
+	await slot
+		.locator('input[type=file]')
+		.setInputFiles(pdfFile('first-private.pdf', await makePdf(['Private file'])));
+	await expect(slot.getByRole('table')).toContainText('first-private.pdf');
+	await page.goto(`${app}#main`);
+	await expect(slot.getByRole('table')).toContainText('first-private.pdf');
+	expect(await saved()).toBeNull();
+	await page.getByRole('button', { name: 'Save on this device' }).click();
+	await expect(page.getByText(/Requirements saved/)).toBeVisible();
+	expect(JSON.parse((await saved())!)).toEqual(['1~d,pdf,,200,,']);
+	await page.getByLabel('Form or example').selectOption('ssc-chsl-2026');
+	await page.getByRole('button', { name: 'Save on this device' }).click();
+	await page.getByRole('link', { name: 'Tiffin — home' }).click();
+	await page.getByRole('button', { name: /Delete SSC CHSL/ }).click();
+	await page.getByRole('link', { name: /Custom requirements.*200 KB/ }).press('Enter');
+	await expect(slot).toContainText('Missing');
+	await expect(slot).toContainText('200 KB');
+	await expect(page.locator('input[type=file]')).toHaveCount(1);
+	await expect(page.locator('main')).not.toContainText('first-private');
+	await slot.locator('input[type=file]').setInputFiles(pdfFile('second.pdf', await certificate()));
+	await expect(slot.getByRole('row', { name: /^Size/ })).toContainText('Needs a fix');
+	await page.goto('privacy');
+	await page.getByRole('button', { name: 'Clear saved requirements' }).click();
+	expect(await saved()).toBeNull();
+});
+
+test(
+	'previews the blank link, round-trips its local QR and requires recipient review',
+	{ tag: '@base' },
+	async ({ page, baseURL }) => {
+		await page.goto(app);
+		const clipboard = await captureClipboard(page);
+		await page.getByLabel('Form or example').selectOption('gate-2027');
+		await supporting(page)
+			.locator('input[type=file]')
+			.setInputFiles(pdfFile('CATEGORY.pdf', await makePdf(['Secret content'])));
+		await expect(supporting(page).getByRole('table')).toContainText('CATEGORY.pdf');
+		await page.getByRole('button', { name: 'Share checklist' }).click();
+		const url = `${baseURL}${app}#check=1~gate-2027`;
+		await expect(page.getByLabel('Link preview')).toHaveValue(url);
+		await page.getByRole('button', { name: 'Copy checklist link' }).click();
+		expect(await clipboard()).toBe(url);
+		await page.getByRole('button', { name: 'Make QR code' }).click();
+		const qr = await save(page, 'Download QR');
+		await page.goto('tools/qr-codes');
+		await page.getByRole('radio', { name: 'Scan' }).click();
+		await page.locator('input[type=file]').first().setInputFiles(pngFile('code.png', qr));
+		await expect(page.getByText(url).last()).toBeVisible();
+		await page.goto(url);
+		await expect(page.getByRole('region', { name: 'Checklist review' })).toContainText('GATE 2027');
+		await expect(page.getByRole('button', { name: 'Choose photo' })).not.toBeVisible();
+		const generic = await captureClipboard(page);
+		await page.getByRole('button', { name: 'Copy tool link' }).click();
+		expect(await generic()).toMatch(/\/tools\/application-file-checker$/);
+		await page.getByRole('button', { name: 'Apply requirements' }).click();
+		await expect(page.getByLabel('Form or example')).toHaveValue('gate-2027');
+		await expect(supporting(page)).toContainText('Missing');
+		await expect(page).toHaveURL(`${baseURL}${app}`);
+		await signature(page).getByText('Edit requirements').click();
+		await signature(page).getByLabel('Max size KB').fill('20');
+		await expect(page.getByLabel('Form or example')).toHaveValue('custom');
+		await page.getByRole('button', { name: 'Share checklist' }).click();
+		const edited = await page.getByLabel('Link preview').inputValue();
+		expect(edited).not.toMatch(/gate-2027|CATEGORY|Secret/);
+		await page.goto(edited);
+		await expect(page.getByRole('region', { name: 'Checklist review' })).toContainText('3–20 KB');
+	}
+);
+
+test('rejects old or excessive links and keeps checking when storage is blocked', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(window, 'localStorage', {
+			get: () => {
+				throw new DOMException('Blocked', 'SecurityError');
+			}
+		});
+	});
+	for (const code of ['0~gate-2027', '1~d,pdf,,200,,~' + 'z'.repeat(202)]) {
+		await page.goto(`${app}#check=${code}`);
+		await expect(page.getByRole('alert')).toContainText('invalid');
+		await page.getByRole('button', { name: 'Start blank' }).click();
+		await expect(page.getByLabel('Form or example')).toHaveValue('custom');
+	}
+	await page.getByRole('button', { name: 'Save on this device' }).click();
+	await expect(page.getByRole('alert')).toContainText('Could not save');
+	await signature(page)
+		.locator('input[type=file]')
+		.setInputFiles(pngFile('shape.png', makePng(140, 60)));
+	await expect(signature(page).getByRole('region', { name: 'Original' })).toContainText(
+		'Meets checked limits'
+	);
+});
+
+test('routes applicant queries on the catalogue and keyboard palette', async ({ page }) => {
+	const queries = [
+		['signature 20kb', 'Signature extractor'],
+		['20 kb', 'Signature extractor'],
+		['SSC photo', 'Application file checker'],
+		['GATE signature', 'Application file checker'],
+		['resume', 'Resume readability checker'],
+		['résumé', 'Resume readability checker'],
+		['CV', 'Resume readability checker'],
+		['PDF 200 KB', 'Compress PDF'],
+		['pdf', 'Merge PDF']
+	] as const;
+	await page.goto('tools');
+	for (const [query, title] of queries) {
+		await page.getByRole('searchbox').fill(query);
+		await expect(
+			page.getByRole('region', { name: 'Search results' }).getByRole('link').first()
+		).toContainText(title);
+	}
+	await page.keyboard.press('ControlOrMeta+k');
+	const palette = page.getByRole('dialog');
+	for (const [query, title] of queries) {
+		await palette.getByRole('combobox').fill(query);
+		await expect(palette.getByRole('option').first()).toContainText(title);
+	}
+	await palette.getByRole('combobox').press('Escape');
+});
+
+test(
+	'Magic Drop hands off just the assigned files without writing private inputs to the shelf',
+	{ tag: '@base' },
+	async ({ page }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('tiffin:prefs', JSON.stringify({ keepShelf: true, calm: true }));
+		});
+		const requests: string[] = [];
+		page.on('request', (r) => {
+			if (r.method() !== 'GET' || /private-|HiddenText/.test(r.url())) requests.push(r.url());
+		});
+		await page.goto('./');
+		const main = page.getByRole('main');
+		const launch = main.getByRole('region', { name: 'Applying for a job or exam?' });
+		await expect(launch.getByRole('link', { name: 'Application file checker' })).toHaveAttribute(
+			'href',
+			new RegExp(`/${app}$`)
+		);
+		await expect(launch.getByRole('link', { name: 'Resume readability checker' })).toHaveAttribute(
+			'href',
+			new RegExp(`/${resume}$`)
+		);
+		const pdf = pdfFile('private-cv.pdf', await makePdf(['HiddenText']));
+		await main
+			.locator('input[type=file]')
+			.setInputFiles([pdf, pngFile('private-shape.png', makePng(100, 120))]);
+		await main.getByRole('button', { name: /^Application file checker/ }).click();
+		await expect(signature(page)).toContainText('Missing');
+		await signature(page)
+			.getByRole('button', { name: /Use .*private-shape/ })
+			.click();
+		await expect(signature(page).getByRole('table')).toContainText('private-shape.png');
+		await supporting(page)
+			.getByRole('button', { name: /Use .*private-cv/ })
+			.click();
+		await expect(supporting(page).getByRole('table')).toContainText('private-cv.pdf');
+		await page.goto('./');
+		await main.locator('input[type=file]').setInputFiles(pdf);
+		await main.getByRole('button', { name: /^Resume readability checker/ }).click();
+		await expect(main.locator('pre')).toHaveText('HiddenText');
+		await expect(main.getByRole('button', { name: 'Buy me a coffee' })).toHaveCount(0);
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
+		await page.goto('privacy');
+		await expect(page.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('(0,');
+		expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
+			/private-|HiddenText/
+		);
+		expect(requests).toEqual([]);
+	}
+);
+
+test('offers an executable result handoff and separate related links for form workflows', async ({
+	page
+}) => {
+	await page.goto('tools/passport-photo-maker');
+	const related = page.getByRole('region', { name: 'Related tools' }).getByRole('link');
+	await expect(related.first()).toContainText('Application file checker');
+	await expect(related.nth(1)).toContainText('Signature extractor');
+	await page.goto('recipes/exam-form-photo');
+	await expect(page.getByRole('link', { name: 'Application file checker' })).toBeVisible();
+	await page.goto('tools/compress-pdf');
+	await page
+		.locator('input[type=file]')
+		.first()
+		.setInputFiles(pdfFile('form.pdf', await makePdf(['Example'])));
+	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+	const results = page.getByRole('region', { name: 'Results' });
+	await expect(results.getByRole('button', { name: 'Resume readability checker' })).toBeVisible();
+	await results.getByRole('button', { name: 'Application file checker' }).click();
+	await supporting(page)
+		.getByRole('button', { name: /Use .*form-compressed.pdf/ })
+		.click();
+	await expect(supporting(page).getByRole('table')).toContainText('form-compressed.pdf');
+});

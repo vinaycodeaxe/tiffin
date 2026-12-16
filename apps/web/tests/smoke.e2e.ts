@@ -79,6 +79,8 @@ test(
 		for (const path of [
 			'',
 			'tools',
+			'tools/application-file-checker',
+			'tools/resume-readability-checker',
 			'tools/gradient-generator',
 			'recipes',
 			'recipes/email-ready-pdf'

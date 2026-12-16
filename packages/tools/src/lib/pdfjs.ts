@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { CancelledError, ToolError } from '@tiffin/core';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 type Pdfjs = typeof import('pdfjs-dist');
@@ -23,9 +23,12 @@ export async function openPdfjs(
 	data: Uint8Array,
 	name: string,
 	assetUrl: (p: string) => string,
-	password?: string
+	password?: string,
+	options?: { signal?: AbortSignal; strict?: boolean }
 ): Promise<PDFDocumentProxy> {
 	const lib = await loadPdfjs();
+	const signal = options?.signal;
+	if (signal?.aborted) throw new CancelledError();
 	const task = lib.getDocument({
 		// pdf.js transfers the buffer to its worker; pass a copy so callers can reuse theirs.
 		data: data.slice(),
@@ -36,21 +39,28 @@ export async function openPdfjs(
 		wasmUrl: assetUrl('/vendor/pdfjs/wasm/'),
 		iccUrl: assetUrl('/vendor/pdfjs/iccs/'),
 		enableXfa: false,
+		stopAtErrors: options?.strict,
 		disableAutoFetch: true,
 		disableStream: true,
 		useSystemFonts: false
 	});
+	const cancel = () => void task.destroy();
+	signal?.addEventListener('abort', cancel, { once: true });
 	try {
 		return await task.promise;
 	} catch (e) {
+		if (signal?.aborted) throw new CancelledError();
+		await task.destroy();
 		const err = e as { name?: string };
 		if (err?.name === 'PasswordException') {
 			throw new ToolError(
 				`“${name}” is password-protected.`,
-				password ? "That password didn't work — check it and try again." : 'Add its password in Options to open it.'
+				password ? "That password didn't work — check it and try again." : options?.strict ? 'Choose an unlocked copy you have permission to use.' : 'Add its password in Options to open it.'
 			);
 		}
 		throw new ToolError(`Couldn't read “${name}” as a PDF.`, 'The file may be damaged.');
+	} finally {
+		signal?.removeEventListener('abort', cancel);
 	}
 }
 

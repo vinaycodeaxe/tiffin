@@ -6,7 +6,7 @@ import { makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 const MAX_SIDE = 2400;
 const INKS: Record<string, string> = { black: '#111827', blue: '#1d3fbf' };
-/** Bank exam forms (IBPS, SBI): 140×60 px, 10–20 KB. */
+/** Keep the original fixed, padded output for existing recipes. */
 const FORM = { w: 140, h: 60, minKb: 10, maxKb: 20 };
 
 export const run: RunFn = async (files, params, ctx) => {
@@ -49,21 +49,27 @@ export const run: RunFn = async (files, params, ctx) => {
 
 	ctx.progress(0.8, 'Saving');
 	const output = str(params.output, 'png');
-	if (output === 'form') {
-		const card = createCanvas(FORM.w, FORM.h);
+	if (output === 'form' || output === 'custom-form') {
+		const { w, h, minKb, maxKb } = output === 'form' ? FORM : {
+			w: num(params.formWidth, 480), h: num(params.formHeight, 160),
+			minKb: num(params.minKB), maxKb: num(params.maxKB, 20)
+		};
+		if (![w, h, minKb, maxKb].every(Number.isInteger) || minKb > maxKb)
+			throw new ToolError('Use whole numbers and a minimum no higher than the maximum.');
+		const card = createCanvas(w, h);
 		const g = ctx2d(card);
 		g.fillStyle = '#ffffff';
-		g.fillRect(0, 0, FORM.w, FORM.h);
+		g.fillRect(0, 0, w, h);
 		const pad = 4;
-		const s = Math.min((FORM.w - 2 * pad) / box.w, (FORM.h - 2 * pad) / box.h);
+		const s = Math.min((w - 2 * pad) / box.w, (h - 2 * pad) / box.h);
 		const dw = box.w * s;
 		const dh = box.h * s;
 		g.imageSmoothingQuality = 'high';
-		g.drawImage(sig, (FORM.w - dw) / 2, (FORM.h - dh) / 2, dw, dh);
-		const fit = await encodeToTarget(card, 'jpeg', FORM.maxKb * 1000, '#ffffff');
+		g.drawImage(sig, (w - dw) / 2, (h - dh) / 2, dw, dh);
+		const fit = await encodeToTarget(card, 'jpeg', maxKb * 1000, '#ffffff');
 		let bytes = new Uint8Array(await fit.blob.arrayBuffer());
-		if (bytes.length < FORM.minKb * 1024) bytes = padJpeg(bytes, FORM.minKb * 1024);
-		ctx.log(`${FORM.w}×${FORM.h} px, ${(bytes.length / 1024).toFixed(1)} KB`);
+		if (output === 'form' && bytes.length < minKb * 1024) bytes = padJpeg(bytes, minKb * 1024);
+		ctx.log(`${w}×${h} px, ${bytes.length} bytes`);
 		return [makeFile(renameFile(f.name, { ext: 'jpg', suffix: 'signature' }), 'image/jpeg', u8Part(bytes))];
 	}
 

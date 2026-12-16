@@ -1,5 +1,33 @@
 import { defineTool } from '../lib/util';
 
+export const application = defineTool({
+	id: 'utility.application',
+	version: 1,
+	title: 'Application file checker',
+	summary: 'Check a photo, handwritten signature or PDF against your form. Preview fixes before saving a copy.',
+	category: 'utility',
+	keywords: ['application kit', 'exam form', 'upload requirements', 'passport photo', 'signature', 'file size', 'certificate', 'jpeg dimensions', 'aspect ratio', 'SSC', 'CHSL 2026 live photo', 'GATE', '2027', 'PDF'],
+	icon: 'notebook-pen',
+	kind: 'studio',
+	accepts: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+	produces: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+	batch: 'none',
+	maxFiles: 3,
+	env: 'main',
+	ui: 'application',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Check application files on your device: compare exact bytes, image dimensions, width-to-height ratio and PDF pages with your own limits or a dated example.',
+		steps: [
+			'Use your current notice or review the GATE 2027 and SSC CHSL 2026 examples. For SSC CHSL 2026, take the live photo inside the official form.',
+			'Choose one file per role. A 140 × 60 px signature can fit 10–20 KB yet fall below the GATE 2027 minimum of 250 × 80 px.',
+			'Preview a crop, conversion or compressed copy. Apply it to check the actual output, then download individual files.'
+		],
+		limits: ['These checks cannot confirm identity, eligibility, visual quality or acceptance. Follow the latest official instructions.', 'Save or share a blank checklist, never your files. Copies stay in memory until you clear them or leave.']
+	}
+});
+
 export const qr = defineTool({
 	id: 'utility.qr',
 	version: 1,

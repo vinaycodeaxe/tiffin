@@ -11,6 +11,7 @@
 		type TFile,
 		type ToolMeta
 	} from '@tiffin/core';
+	import { sizeTarget, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
@@ -36,6 +37,7 @@
 	const registry = $derived(new ToolRegistry([tool]));
 
 	let files = $state<TFile[]>([]);
+	let target = $state<SizeTarget>();
 	let sample = $state(false);
 	let params = $state<Params>({});
 	const run = new RunState();
@@ -133,6 +135,7 @@
 	}
 
 	async function start() {
+		target = sizeTarget(tool.id, resolveParams(tool.params, params));
 		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
 		// catalogue for it, on demand.
 		const ok = await run.start([{ tool: tool.id, params }], inputs, tool.then ? {} : { registry });
@@ -293,6 +296,7 @@
 			<InstallPrompt />
 			<Results
 				{sample}
+				{target}
 				results={run.results}
 				{inputs}
 				inputBytes={run.inputBytes}

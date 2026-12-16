@@ -12,6 +12,8 @@
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	type Studio = Component<any>;
 	const LOADERS: Record<string, () => Promise<{ default: Studio }>> = {
+		application: () => import('./ApplicationStudio.svelte'),
+		resume: () => import('./ResumeStudio.svelte'),
 		regex: () => import('./RegexStudio.svelte'),
 		diff: () => import('./DiffStudio.svelte'),
 		codec: () => import('./CodecStudio.svelte'),
@@ -48,7 +50,14 @@
 	let files = $state.raw<TFile[]>([]);
 	let failed = $state(false);
 
+	function takeFiles() {
+		const picked = files;
+		files = [];
+		return picked;
+	}
+
 	onMount(async () => {
+		files = ui.takeTemporary(tool.id);
 		if (ui.handoff.length) {
 			files = shelf.get(ui.handoff);
 			ui.handoff = [];
@@ -67,7 +76,7 @@
 </script>
 
 {#if Studio}
-	<Studio {files} mode={tool.mode} accept={tool.accepts} />
+	<Studio {files} {takeFiles} mode={tool.mode} accept={tool.accepts} />
 {:else if failed}
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />

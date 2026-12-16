@@ -125,6 +125,39 @@ test(
 	}
 );
 
+test(
+	'applicant tools and saved requirements reopen with only the offline cache',
+	{ tag: '@base' },
+	async ({ page, context, browserName }) => {
+		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		await page.goto('./');
+		await controlled(page);
+		async function read() {
+			await page.goto('tools/resume-readability-checker');
+			await page.getByRole('button', { name: 'Readable example' }).click();
+			await expect(page.getByRole('img', { name: 'Rendered PDF page 1' })).toBeVisible();
+			await expect(page.getByRole('button', { name: 'Download text' })).toBeEnabled();
+		}
+		async function check() {
+			await page.getByRole('button', { name: /example mismatch/ }).click();
+			await page.getByRole('button', { name: 'Preview fix' }).click();
+			await page.getByRole('button', { name: /Apply copy/ }).click();
+			await expect(page.getByRole('button', { name: 'Download copy' })).toBeVisible();
+		}
+		await read();
+		await page.goto('tools/application-file-checker');
+		await check();
+		await page.getByRole('button', { name: 'Save on this device' }).click();
+		await offline(page);
+		await page.goto('./');
+		await page.getByRole('link', { name: /GATE 2027.*Handwritten signature/ }).click();
+		await expect(page.getByLabel('Form or example')).toHaveValue('gate-2027');
+		await check();
+		await read();
+		await context.setOffline(false);
+	}
+);
+
 test('creator and print downloads work after use with only the offline cache', async ({
 	page,
 	context,
@@ -378,6 +411,8 @@ for (const path of [
 	'',
 	'tools',
 	'tools/merge-pdf',
+	'tools/application-file-checker',
+	'tools/resume-readability-checker',
 	'tools/json-studio',
 	'tools/word-counter',
 	'tools/pdf-to-word',

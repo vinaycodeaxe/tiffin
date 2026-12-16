@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { formatBytes } from '@tiffin/core';
+	import { formatBytes, type TFile } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { pageTitle, SITE } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
+	import { checklistKey, removeCode, savedCodes } from '#lib/stores/checklists.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
-	import type { ShelfItem } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import MagicDrop from '#lib/home/MagicDrop.svelte';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
@@ -19,7 +19,53 @@
 	let { data }: PageProps = $props();
 
 	const total = $derived(data.total);
-	let dropped = $state<ShelfItem[]>([]);
+	let dropped = $state.raw<TFile[]>([]);
+	let checklists = $state.raw<{ code: string; title: string; summary: string }[]>([]);
+	let storageError = $state('');
+
+	async function loadChecklists() {
+		try {
+			const codes = savedCodes();
+			storageError = '';
+			if (!codes.length) {
+				checklists = [];
+				return;
+			}
+			const { decodeChecklist, presets, roleNames, roles, ruleSummary } =
+				await import('@tiffin/tools/lib/application');
+			checklists = codes.map((code) => {
+				const sheet = decodeChecklist(code);
+				if (!sheet) return { code, title: 'Outdated checklist', summary: '' };
+				const summary = roles
+					.flatMap((role) => {
+						const rule = sheet.rules[role];
+						return rule ? [`${roleNames[role]}: ${ruleSummary(rule)}`] : [];
+					})
+					.join(' · ');
+				return { code, title: presets[sheet.preset], summary };
+			});
+		} catch {
+			storageError = 'Saved checklists are unavailable. You can still check files.';
+		}
+	}
+
+	async function removeChecklist(code: string) {
+		try {
+			removeCode(code);
+			await loadChecklists();
+		} catch {
+			storageError = 'Could not delete the checklist. Check your browser storage settings.';
+		}
+	}
+
+	onMount(() => {
+		void loadChecklists();
+		function changed(event: StorageEvent) {
+			if (!event.key || event.key === checklistKey) void loadChecklists();
+		}
+		window.addEventListener('storage', changed);
+		return () => window.removeEventListener('storage', changed);
+	});
 
 	// Only the home page owns these fragments. Leave shared recipes and tool deep links alone.
 	onMount(() => {
@@ -145,6 +191,44 @@
 				{/each}
 			</div>
 		{/if}
+	</section>
+
+	<section class="container apply" aria-labelledby="apply-h">
+		<div class="card">
+			<h2 id="apply-h">Applying for a job or exam?</h2>
+			<div class="chips">
+				{#each data.applicants as t (t.id)}
+					<a href={t.href}>
+						<Icon name={t.icon} size={18} />{t.title}<Icon name="arrow-right" size={16} />
+					</a>
+				{/each}
+			</div>
+			{#if checklists.length}
+				<h3 class="eyebrow">Saved requirements · no files</h3>
+				{#each checklists as entry, index (entry.code)}
+					<div class="saved">
+						{#if entry.summary}
+							<a href={link(`/tools/application-file-checker#saved=${entry.code}`)}>
+								<strong>{entry.title}</strong>
+								<span class="muted">{entry.summary}</span>
+							</a>
+						{:else}
+							<span>{entry.title}</span>
+						{/if}
+						<Button
+							size="sm"
+							variant="ghost"
+							icon="trash"
+							aria-label="Delete {entry.title} {index + 1}"
+							onclick={() => removeChecklist(entry.code)}
+						>
+							Delete
+						</Button>
+					</div>
+				{/each}
+			{/if}
+			{#if storageError}<p role="status" class="muted">{storageError}</p>{/if}
+		</div>
 	</section>
 
 	<section class="container block" aria-labelledby="recipes-h">
@@ -315,6 +399,41 @@
 	}
 	.block {
 		margin-top: var(--s-7);
+	}
+	.apply {
+		margin-top: var(--s-5);
+	}
+	.apply .card,
+	.saved {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: var(--s-3);
+	}
+	.apply .card {
+		padding: var(--s-4);
+		background: var(--local-soft);
+	}
+	.apply h2 {
+		font-size: var(--fs-20);
+	}
+	.apply h3,
+	.saved {
+		width: 100%;
+	}
+	.apply .chips a {
+		min-height: 44px;
+	}
+	.saved {
+		border-top: 1px solid var(--line);
+		padding-top: 8px;
+		font-size: var(--fs-14);
+	}
+	.saved a {
+		display: grid;
+		flex: 1 1 200px;
+		gap: 2px;
 	}
 	.head {
 		display: flex;

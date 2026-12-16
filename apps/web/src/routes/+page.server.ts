@@ -14,6 +14,7 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = () => ({
 	total: TOOL_COUNT,
 	sampleHref: toolHref('image.compress'),
+	applicants: ['utility.application', 'pdf.resume'].map((id) => toolCard(registry.require(id))),
 	featured: FEATURED.map((id) => registry.get(id))
 		.filter((t) => !!t)
 		.map(toolCard),

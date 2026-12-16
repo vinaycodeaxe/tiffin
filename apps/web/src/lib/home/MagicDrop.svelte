@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { formatBytes } from '@tiffin/core';
+	import { formatBytes, type TFile } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
-	import { shelf, type ShelfItem } from '#lib/stores/shelf.svelte.js';
+	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -13,7 +12,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import sunset from './sunset.svg';
 
-	let { dropped = $bindable([]), sampleHref }: { dropped?: ShelfItem[]; sampleHref?: string } =
+	let { dropped = $bindable([]), sampleHref }: { dropped?: TFile[]; sampleHref?: string } =
 		$props();
 	let busy = $state(false);
 	let artwork: HTMLImageElement | undefined = $state();
@@ -30,7 +29,10 @@
 	async function onfiles(list: File[]) {
 		busy = true;
 		try {
-			const [added, c] = await Promise.all([shelf.addFiles(list), catalogue().catch(() => null)]);
+			const [added, c] = await Promise.all([
+				Promise.all(list.map((f) => toTFile(f))),
+				catalogue().catch(() => null)
+			]);
 			cat = c;
 			dropped = added;
 			await tick();
@@ -44,11 +46,6 @@
 		} finally {
 			busy = false;
 		}
-	}
-
-	function go(href: string, files = dropped) {
-		ui.handoff = files.map((f) => f.id);
-		void goto(href);
 	}
 
 	/** Turn the illustration into a full-size JPEG only when asked. The normal tool does the rest. */
@@ -69,7 +66,12 @@
 			);
 			if (!blob) throw new Error('JPEG unavailable');
 			if (image.isConnected)
-				go(sampleHref, shelf.add([{ name: 'sample-sunset.jpg', type: blob.type, blob }], 'sample'));
+				void ui.openWithFiles(
+					sampleHref,
+					[{ name: 'sample-sunset.jpg', type: blob.type, blob }],
+					undefined,
+					'sample'
+				);
 		} catch {
 			toasts.show({
 				kind: 'error',
@@ -122,7 +124,7 @@
 		<section class="card picked" aria-labelledby="magic-h">
 			<header>
 				<div class="files">
-					{#each dropped.slice(0, 5) as f (f.id)}<FileThumb file={f} size={40} />{/each}
+					{#each dropped.slice(0, 5) as f, i (i)}<FileThumb file={f} size={40} />{/each}
 					{#if dropped.length > 5}<span class="more mono">+{dropped.length - 5}</span>{/if}
 				</div>
 				<div class="meta">
@@ -142,7 +144,11 @@
 				<h3 class="eyebrow">Suggested tools</h3>
 				<div class="grid tools">
 					{#each suggestions.tools.slice(0, 9) as t (t.id)}
-						<button type="button" class="opt" onclick={() => go(cat!.toolHref(t))}>
+						<button
+							type="button"
+							class="opt"
+							onclick={() => ui.openWithFiles(cat!.toolHref(t), dropped, t)}
+						>
 							<span class="ic"><Icon name={t.icon} size={20} /></span>
 							<span class="txt">
 								<strong>{t.title}</strong><span class="muted">{t.summary}</span>
@@ -154,7 +160,11 @@
 					<h3 class="eyebrow">Recipes · several steps in one click</h3>
 					<div class="grid">
 						{#each suggestions.recipes.slice(0, 4) as r (r.id)}
-							<button type="button" class="opt recipe" onclick={() => go(link(`/recipes/${r.id}`))}>
+							<button
+								type="button"
+								class="opt recipe"
+								onclick={() => ui.openWithFiles(link(`/recipes/${r.id}`), dropped)}
+							>
 								<span class="emoji" aria-hidden="true">{r.emoji}</span>
 								<span class="txt">
 									<strong>{r.name}</strong><span class="muted">

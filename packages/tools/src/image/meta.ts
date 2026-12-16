@@ -356,7 +356,7 @@ export const passport = defineTool({
 	id: 'image.passport',
 	version: 1,
 	title: 'Passport photo maker',
-	summary: 'Passport, visa and exam-form photos at the exact size — framing, white background and KB limit done for you.',
+	summary: 'Frame a photo for printing or upload, with a choice of background and file size.',
 	category: 'image',
 	keywords: [
 		'passport size photo',
@@ -364,10 +364,6 @@ export const passport = defineTool({
 		'visa photo',
 		'id photo',
 		'exam form photo',
-		'ssc photo',
-		'ibps photo',
-		'upsc photo',
-		'neet photo',
 		'35x45',
 		'2x2 photo',
 		'photo 20kb 50kb',
@@ -435,14 +431,14 @@ export const passport = defineTool({
 	],
 	seo: {
 		answer:
-			'Make a passport-size photo on your device: your face is found and framed to the official size, the background becomes plain white, and the file is kept within the form’s KB limit.',
+			'Make a passport-size photo on your device. Choose the dimensions and background, then check the result against the latest notice.',
 		steps: [
 			'Take or drop a sharp, front-facing photo with your whole head and shoulders in it.',
 			'Pick the photo type — India passport, an Indian exam form, US, UK, Schengen, Canada or a custom size.',
 			'Press Run, check the result and download it — plus a print sheet with cut marks if you want prints.'
 		],
 		limits: [
-			'Requirements change — always check the latest notice for your form or country.',
+			'Exam sizes are examples for forms that allow file uploads. If a live photo is required, take it inside the official form instead.',
 			'Some countries (such as the UK and Canada) don’t accept digitally edited photos: shoot against a plain light wall and choose “Keep original background”.',
 			'Glasses, hats, shadows and open-mouth smiles can still get a photo rejected.'
 		],
@@ -457,7 +453,7 @@ export const passport = defineTool({
 			},
 			{
 				q: 'My exam form needs 20–50 KB — will this fit?',
-				a: 'Yes. The exam types keep the file under the maximum, and if it would be too small the file is padded up to the minimum without changing the picture.'
+				a: 'The exam upload example targets this range and may pad a small JPEG without changing its picture. Check the actual size and whether your form permits edits.'
 			}
 		]
 	}
@@ -465,11 +461,11 @@ export const passport = defineTool({
 
 export const signature = defineTool({
 	id: 'image.signature',
-	version: 1,
+	version: 2,
 	title: 'Signature extractor',
-	summary: 'Turn a photo of your signature on paper into a clean transparent PNG — or a form-ready JPG.',
+	summary: 'Extract ink as a transparent PNG or size a JPG for a form with your own pixel and KB limits.',
 	category: 'image',
-	keywords: ['signature', 'transparent signature', 'signature png', 'scan signature', 'e-signature', 'remove signature background', 'signature resize', 'exam signature 20kb', 'digital signature image'],
+	keywords: ['signature', 'transparent signature', 'signature png', 'scan signature', 'e-signature', 'remove signature background', 'signature resize', '20kb', '20 kb', 'digital signature image'],
 	icon: 'signature',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -502,20 +498,25 @@ export const signature = defineTool({
 			options: [
 				{ value: 'png', label: 'Transparent PNG (for signing documents)' },
 				{ value: 'jpg', label: 'JPG on white' },
-				{ value: 'form', label: 'Bank exam form — 140×60 px JPG, 10–20 KB' }
+				{ value: 'form', label: 'Bank exam form example — 140×60 px JPG, 10–20 KB' },
+				{ value: 'custom-form', label: 'Custom form JPG' }
 			]
 		},
+		{ id: 'formWidth', label: 'Form width', type: 'number', default: 480, min: 16, max: 4000, unit: 'px', showIf: { param: 'output', equals: 'custom-form' } },
+		{ id: 'formHeight', label: 'Form height', type: 'number', default: 160, min: 16, max: 4000, unit: 'px', showIf: { param: 'output', equals: 'custom-form' } },
+		{ id: 'minKB', label: 'Minimum size', type: 'number', default: 0, min: 0, max: 10000, unit: 'KB', help: '0 for no minimum. Custom output is never padded.', showIf: { param: 'output', equals: 'custom-form' } },
+		{ id: 'maxKB', label: 'Maximum size', type: 'number', default: 20, min: 1, max: 10000, unit: 'KB', help: 'Targets 1,000 bytes per KB. Check the result before submitting.', showIf: { param: 'output', equals: 'custom-form' } },
 		{ id: 'sensitivity', label: 'Sensitivity', type: 'range', default: 50, min: 1, max: 100, unit: '%', help: 'Raise it for a faint pen; lower it if paper texture shows up.' },
 		{ id: 'width', label: 'Max width', type: 'number', default: 0, min: 0, max: 4000, unit: 'px', advanced: true, help: '0 keeps the full resolution.', showIf: { param: 'output', equals: ['png', 'jpg'] } },
 		{ id: 'specks', label: 'Remove specks', type: 'boolean', default: true, advanced: true }
 	],
 	seo: {
 		answer: 'Photograph your signature on white paper and get a crisp, tightly cropped transparent PNG for signing PDFs — made on your device, never uploaded.',
-		steps: ['Sign on plain white paper with a dark pen and take a photo in good light.', 'Pick the ink colour and how to save it.', 'Press Run — then sign a PDF with it in Fill & sign PDF.'],
-		limits: ['Lined or textured paper, shadows and very faint pens make the cut-out noisier — lower or raise the sensitivity.'],
+		steps: ['Sign on plain white paper with a dark pen and take a photo in good light.', 'Choose Custom form JPG for editable dimensions and limits, for example 10–20 KB.', 'Run and inspect the ink and final size before downloading.'],
+		limits: ['Extraction cleans and may recolour ink. To check or resize an unaltered scan, use Application file checker instead.', 'The fixed bank exam example pads small JPEGs. Always check the specific notice.'],
 		faq: [
 			{ q: 'How do I put the signature on a PDF?', a: 'After Run, choose “Fill & sign PDF”: your signature is ready there — open the PDF and click where it goes.' },
-			{ q: 'Is my signature stored anywhere?', a: 'No. It is processed in your browser and only saved where you download it.' }
+			{ q: 'Is my signature stored anywhere?', a: 'Processing stays in your browser. The shelf keeps files between visits only if you enable that in Settings.' }
 		]
 	}
 });

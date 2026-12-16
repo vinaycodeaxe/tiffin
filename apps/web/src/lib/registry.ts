@@ -72,7 +72,12 @@ export const FEATURED = [
 /** A category query gets the whole category, popular tools first. Only fuzzy matches are capped. */
 export function searchTools(query: string, limit: number): ToolMeta[] {
 	const term = query.trim().toLowerCase();
-	const hits = registry.search(term, limit);
+	// Rank exact size examples first, then tools that take a KB target of any size.
+	const compact = term.replace(/(\d)\s+kb\b/g, '$1kb').replace(/\bto\s+(?=\d+kb\b)/g, '');
+	const general = compact.replace(/\b(?:\d+\s*[-–]\s*)?\d+kb\b/g, 'kb');
+	const hits = registry.search(compact, limit);
+	if (general !== compact)
+		return [...new Set([...hits, ...registry.search(general, limit)])].slice(0, limit);
 	const category = CATEGORIES.find((c) => c.id === term || c.title.toLowerCase() === term);
 	if (!category) return hits;
 	const group = registry.byCategory(category.id);
@@ -93,6 +98,10 @@ export function compatibleTools(files: Pick<TFile, 'type'>[]) {
 	return registry.all().filter((t) => {
 		if (files.length < (t.minFiles ?? 1) || files.length > (t.maxFiles ?? Infinity)) return false;
 		if (!types.every((type) => accepts(t.accepts, type))) return false;
+		if (t.id === 'utility.application') {
+			const pdfs = files.filter((file) => file.type === 'application/pdf').length;
+			return pdfs <= 1 && files.length - pdfs <= 2;
+		}
 		// A video and its captions, not two videos or two caption files.
 		if (t.id === 'media.subtitles')
 			return (
@@ -102,13 +111,20 @@ export function compatibleTools(files: Pick<TFile, 'type'>[]) {
 	});
 }
 
+const filePriority = [
+	...FEATURED.slice(0, 6),
+	'pdf.resume',
+	'utility.application',
+	...FEATURED.slice(6)
+];
+
 export function fileSuggestions(files: Pick<TFile, 'type'>[]) {
 	const tools = compatibleTools(files);
 	const rank = (t: ToolMeta) => {
 		if (t.id === 'pdf.compress' && files.length === 1) return -1;
-		const i = FEATURED.indexOf(t.id);
+		const i = filePriority.indexOf(t.id);
 		if (i !== -1) return i;
-		if ((t.minFiles ?? 1) > 1) return FEATURED.length;
+		if ((t.minFiles ?? 1) > 1) return filePriority.length;
 		return t.accepts.includes('*/*') ? 200 : 100;
 	};
 	const recipes = homeRecipes.filter((r) => {
@@ -118,6 +134,27 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[]) {
 		return tools.some((t) => t.id === r.steps[0]?.tool);
 	});
 	return { tools: tools.sort((a, b) => rank(a) - rank(b)), recipes };
+}
+
+/** Executable handoffs, unlike related links, must use every selected output. */
+export function resultSuggestions(files: Pick<TFile, 'type'>[], tool?: ToolMeta): ToolMeta[] {
+	const compatible = fileSuggestions(files).tools.filter((t) => t.id !== tool?.id);
+	const checks =
+		tool?.id === 'office.word-to-pdf' || tool?.id === 'pdf.ocr'
+			? ['pdf.resume', 'utility.application']
+			: ['utility.application', 'pdf.resume'];
+	const first = [...(tool?.next ?? []), ...checks].flatMap((id) => {
+		// The signing studio can take one extracted PNG as ink, not a JPEG or a batch.
+		if (
+			id === 'pdf.edit-sign' &&
+			tool?.id === 'image.signature' &&
+			files.length === 1 &&
+			files[0]?.type === 'image/png'
+		)
+			return [registry.require(id)];
+		return compatible.filter((t) => t.id === id);
+	});
+	return [...new Set([...first, ...compatible.filter((t) => t.kind === 'transform')])].slice(0, 6);
 }
 
 /** What a tile or link needs to show a tool, without the tool's full metadata. */

@@ -5,6 +5,7 @@
 	import { packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
+	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
@@ -20,6 +21,7 @@
 	let packsBytes = $state(0);
 	/** 2FA accounts the user chose to remember (see the 2FA code generator). */
 	let otpAccounts = $state(0);
+	let savedRequirements = $state<number | null>(0);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
@@ -31,6 +33,11 @@
 	});
 
 	async function refresh() {
+		try {
+			savedRequirements = savedCodes().length;
+		} catch {
+			savedRequirements = null;
+		}
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
 		persisted = (await navigator.storage?.persisted?.()) ?? null;
@@ -49,15 +56,30 @@
 		}
 	}
 
-	async function clear(what: 'shelf' | 'recipes' | 'stats' | 'packs' | 'otp' | 'all') {
+	async function clear(
+		what: 'shelf' | 'recipes' | 'checklists' | 'stats' | 'packs' | 'otp' | 'all'
+	) {
 		if (what === 'shelf' || what === 'all') await shelf.clear();
 		if (what === 'recipes' || what === 'all') recipes.clear();
 		if (what === 'stats' || what === 'all') stats.reset();
 		if (what === 'packs' || what === 'all') await caches.delete(PACK_CACHE);
-		if (what === 'otp') localStorage.removeItem('tiffin:totp');
+		try {
+			if (what === 'checklists') removeCode();
+			if (what === 'otp') localStorage.removeItem('tiffin:totp');
+			if (what === 'all') {
+				for (const k of Object.keys(localStorage))
+					if (k.startsWith('tiffin:')) localStorage.removeItem(k);
+			}
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: 'Could not erase browser storage',
+				body: 'Check your browser storage settings.'
+			});
+			await refresh();
+			return;
+		}
 		if (what === 'all') {
-			for (const k of Object.keys(localStorage))
-				if (k.startsWith('tiffin:')) localStorage.removeItem(k);
 			indexedDB.deleteDatabase('tiffin');
 			prefs.theme = 'dark';
 			prefs.calm = false;
@@ -255,6 +277,24 @@
 					variant="ghost"
 					onclick={() => clear('recipes')}
 					disabled={!recipes.items.length}
+				>
+					Clear
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>Application requirements</strong>
+					<span class="muted">
+						— {savedRequirements === null ? 'Storage unavailable' : `${savedRequirements} saved`}.
+						No files or readings.
+					</span>
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					aria-label="Clear saved requirements"
+					onclick={() => clear('checklists')}
+					disabled={savedRequirements === 0}
 				>
 					Clear
 				</Button>

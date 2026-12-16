@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { extOf, formatBytes, formatDelta, type TFile, type ToolMeta } from '@tiffin/core';
-	import { goto } from '$app/navigation';
+	import { checkKB, kbReview, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
 	import {
 		canSaveToFolder,
 		canShare,
@@ -14,7 +14,6 @@
 	} from '#lib/files.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
-	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from './Button.svelte';
@@ -31,6 +30,7 @@
 		hasErrors: boolean;
 		sample?: boolean;
 		tool?: ToolMeta;
+		target?: SizeTarget;
 		zipName?: string;
 		onsaverecipe?: () => void;
 	}
@@ -42,6 +42,7 @@
 		hasErrors,
 		sample = false,
 		tool,
+		target,
 		zipName = 'tiffin-results.zip',
 		onsaverecipe
 	}: Props = $props();
@@ -53,7 +54,17 @@
 		panel.scrollIntoView({ block: 'start', behavior: 'instant' });
 	});
 
-	const shrink = $derived(outputBytes < inputBytes && results.length > 0);
+	const verdicts = $derived(
+		target && results.map((f) => checkKB(f.blob.size, target.min, target.max))
+	);
+	const warning = $derived(
+		verdicts?.includes('fail')
+			? 'Size target missed'
+			: verdicts?.includes('review')
+				? 'Review size manually'
+				: ''
+	);
+	const shrink = $derived(!warning && outputBytes < inputBytes && results.length > 0);
 	const compare = $derived(
 		results.length === 1 &&
 			inputs.length === 1 &&
@@ -100,22 +111,11 @@
 				.catch(() => {});
 	});
 
-	const nextTools = $derived.by(() => {
-		if (!cat) return [];
-		const { registry } = cat;
-		const list: ToolMeta[] = (tool?.next ?? [])
-			.map((id) => registry.get(id))
-			.filter((t): t is ToolMeta => !!t);
-		for (const t of cat.compatibleTools(results))
-			if (t.kind === 'transform' && t.id !== tool?.id && !list.includes(t)) list.push(t);
-		return list.slice(0, 6);
-	});
+	const nextTools = $derived(cat?.resultSuggestions(results, tool) ?? []);
 
 	function continueWith(next: ToolMeta) {
 		if (!cat) return;
-		const added = shelf.add(results, tool?.id);
-		ui.handoff = added.map((a) => a.id);
-		void goto(cat.toolHref(next));
+		void ui.openWithFiles(cat.toolHref(next), results, next, tool?.id);
 	}
 
 	async function copyText() {
@@ -139,7 +139,9 @@
 	<header>
 		<div>
 			<p class="eyebrow">Result</p>
-			<h2>{results.length} file{results.length === 1 ? '' : 's'} ready</h2>
+			<h2 class:miss={!!warning}>
+				{#if warning}{warning}{:else}{results.length} file{results.length === 1 ? '' : 's'} ready{/if}
+			</h2>
 		</div>
 		<div class="sizes mono">
 			<span>{formatBytes(inputBytes)}</span>
@@ -185,6 +187,20 @@
 				<span class="meta">
 					<span class="name" title={f.name}>{f.name}</span>
 					<span class="sub mono">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
+					{#if target && verdicts}
+						{@const verdict = verdicts[i]}
+						<span class="limit" class:miss={verdict !== 'pass'}>
+							{f.blob.size.toLocaleString('en-US')} bytes · {target.min
+								? `${target.min}–`
+								: 'Max '}{target.max} KB — {verdict === 'pass'
+								? 'Meets size limit'
+								: verdict === 'review'
+									? kbReview
+									: f.blob.size < target.min * 1000
+										? 'Below minimum. Try a higher-resolution scan.'
+										: 'Still too large. Try a smaller source.'}
+						</span>
+					{/if}
 				</span>
 				{#if !sample}
 					<Button
@@ -314,6 +330,12 @@
 	.sub {
 		font-size: var(--fs-12);
 		color: var(--muted);
+	}
+	.limit {
+		font-size: var(--fs-14);
+	}
+	.miss {
+		color: var(--warning);
 	}
 	.actions {
 		display: flex;
