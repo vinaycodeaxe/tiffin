@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { fileSuggestions } from './registry';
+import { fileSuggestions, searchTools } from './registry';
+
+it('keeps common PDF actions and print tools in the palette without overriding specific searches', () => {
+	const ids = searchTools(' PDF ', 12).map((t) => t.id);
+	expect(ids.slice(0, 2)).toEqual(['pdf.merge', 'pdf.compress']);
+	expect(ids).toEqual(expect.arrayContaining(['pdf.ocr', 'pdf.nup', 'pdf.booklet']));
+	expect(new Set(ids).size).toBe(ids.length);
+	expect(searchTools('pdf to', 3)).toHaveLength(3);
+	expect(searchTools('pdf booklet', 1)[0]?.id).toBe('pdf.booklet');
+	expect(searchTools('pdf pages per sheet', 1)[0]?.id).toBe('pdf.nup');
+});
 
 function suggest(...types: string[]) {
 	const { tools, recipes } = fileSuggestions(types.map((type) => ({ type })));

@@ -420,7 +420,13 @@ test('the open command palette has no detectable accessibility violations', asyn
 		);
 	await input.fill('pdf');
 	await expect(page.getByRole('option', { name: /Merge PDF/ })).toBeVisible();
+	for (const name of [/^OCR PDF/, /^PDF booklet maker/, /^PDF pages per sheet/])
+		await expect(page.getByRole('option', { name })).toBeVisible();
 	expect(await scan()).toEqual([]);
+	await input.press('ArrowUp');
+	await expect(page.getByRole('option', { selected: true })).toBeInViewport();
+	await input.press('ArrowDown');
+	await expect(page.getByRole('option', { name: /^Merge PDF/, selected: true })).toBeInViewport();
 	await input.fill('no such tool here');
 	await expect(page.getByRole('status').filter({ hasText: 'No matches' })).toBeVisible();
 	expect(await scan()).toEqual([]);

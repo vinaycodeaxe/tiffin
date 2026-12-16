@@ -69,6 +69,19 @@ export const FEATURED = [
 	'utility.qr'
 ];
 
+/** A category query gets the whole category, popular tools first. Only fuzzy matches are capped. */
+export function searchTools(query: string, limit: number): ToolMeta[] {
+	const term = query.trim().toLowerCase();
+	const hits = registry.search(term, limit);
+	const category = CATEGORIES.find((c) => c.id === term || c.title.toLowerCase() === term);
+	if (!category) return hits;
+	const group = registry.byCategory(category.id);
+	const featured = FEATURED.map((id) => registry.get(id)).filter(
+		(t): t is ToolMeta => t?.category === category.id
+	);
+	return [...new Set([...featured, ...group, ...hits])].slice(0, Math.max(limit, group.length));
+}
+
 /** Put the lightweight form-photo workflow first without changing the Recipes catalogue. */
 export const homeRecipes = [...starterRecipes].sort(
 	(a, b) => Number(b.id === 'form-upload-photo') - Number(a.id === 'form-upload-photo')

@@ -69,10 +69,11 @@
 	});
 	let input: HTMLInputElement | undefined = $state();
 	let dialog: HTMLDialogElement | undefined = $state();
+	let list: HTMLUListElement | undefined = $state();
 
 	const results = $derived.by((): Item[] => {
 		const query = q.trim().toLowerCase();
-		const tools = (cat?.registry.search(query, query ? 12 : 8) ?? []).map((t) => ({
+		const tools = (cat?.searchTools(query, query ? 12 : 8) ?? []).map((t) => ({
 			kind: 'tool' as const,
 			title: t.title,
 			sub: t.summary,
@@ -107,6 +108,7 @@
 	$effect(() => {
 		void q;
 		active = 0;
+		if (list) list.scrollTop = 0;
 	});
 
 	$effect(() => {
@@ -139,12 +141,11 @@
 	}
 
 	function listKey(e: KeyboardEvent) {
-		if (e.key === 'ArrowDown') {
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
-			active = (active + 1) % Math.max(results.length, 1);
-		} else if (e.key === 'ArrowUp') {
-			e.preventDefault();
-			active = (active - 1 + results.length) % Math.max(results.length, 1);
+			const step = e.key === 'ArrowDown' ? 1 : -1;
+			active = (active + step + results.length) % Math.max(results.length, 1);
+			list?.children.item(active)?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
 			if (cat) choose(results[active]);
@@ -185,7 +186,7 @@
 			/>
 			<kbd>esc</kbd>
 		</div>
-		<ul id="palette-list" role="listbox" aria-label="Search results">
+		<ul bind:this={list} id="palette-list" role="listbox" aria-label="Search results">
 			{#each results as r, i (r.href + r.title)}
 				<!-- Keyboard selection is handled on the combobox input (aria-activedescendant). -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->

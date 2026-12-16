@@ -18,9 +18,7 @@
 				.then((c) => (cat = c))
 				.catch(() => {});
 	});
-	const hits = $derived(
-		q.trim() && cat ? cat.registry.search(q.trim(), 50).map(cat.toolCard) : null
-	);
+	const hits = $derived(q.trim() && cat ? cat.searchTools(q, 50).map(cat.toolCard) : null);
 	const groups = $derived(data.groups);
 	const TOOL_COUNT = $derived(data.total);
 </script>
