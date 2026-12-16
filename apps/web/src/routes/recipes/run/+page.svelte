@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { decodeRecipe, encodeRecipe, normalizeRecipe, type Recipe } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
-	import { registry } from '#lib/registry.js';
+	import { recipeInfo, registry } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
@@ -88,7 +88,7 @@
 			<Button icon="pencil" onclick={edit}>{savedId ? 'Edit' : 'Customize'}</Button>
 		</header>
 		{#key savedId ?? recipe}
-			<RecipeRunner {recipe} {savedId} />
+			<RecipeRunner {recipe} info={recipeInfo(recipe)} {savedId} />
 		{/key}
 		{#if savedId && recipes.get(savedId)?.runs === 0}
 			<p class="muted small tip">

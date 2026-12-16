@@ -3,7 +3,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
-import { expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
+import { captureClipboard, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
+import { pngSize } from './formats';
 import { baseURL, hostHeaders, server, vendorFile } from './hosting';
 
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
@@ -63,6 +64,57 @@ test.describe('pages', () => {
 		expect(res?.status()).toBe(404);
 		await expect(page.getByRole('heading', { name: "This page isn't on the menu" })).toBeVisible();
 	});
+});
+
+test(
+	'public pages have static, absolute sharing cards outside the offline install',
+	BASE,
+	async ({ request }) => {
+		const image = 'tiffin-preview.png';
+		const png = await request.get(image);
+		expect(png.headers()['content-type']).toContain('image/png');
+		expect(pngSize(await png.body())).toEqual({ width: 1200, height: 630 });
+		expect(await (await request.get('_app/offline.json')).text()).not.toContain(image);
+		const sitemap = await (await request.get('sitemap.xml')).text();
+		for (const path of [
+			'',
+			'tools',
+			'tools/gradient-generator',
+			'recipes',
+			'recipes/email-ready-pdf'
+		]) {
+			const url = `${siteUrl}/${path}`;
+			expect(sitemap).toContain(`<loc>${url}</loc>`);
+			const html = await (await request.get(path || './')).text();
+			expect(html).toContain(`rel="canonical" href="${url}"`);
+			expect(html).toContain(`property="og:url" content="${url}"`);
+			expect(html).toContain(`property="og:image" content="${siteUrl}/${image}"`);
+			expect(html).toContain(`name="twitter:image" content="${siteUrl}/${image}"`);
+			expect(html).toContain('name="twitter:card" content="summary_large_image"');
+			const title = html.match(/property="og:title" content="([^"]+)"/)?.[1];
+			const description = html.match(/name="description" content="([^"]+)"/)?.[1];
+			expect(title).toContain('Tiffin');
+			expect(description).toBeTruthy();
+			expect(html).toContain(`name="twitter:title" content="${title}"`);
+			expect(html).toContain(`property="og:description" content="${description}"`);
+			expect(html).toContain(`name="twitter:description" content="${description}"`);
+		}
+	}
+);
+
+test('copy tool link leaves out input, query and fragment', BASE, async ({ page }) => {
+	const path = 'tools/social-card-maker';
+	await page.goto(`${path}?name=private#local-settings`);
+	const clipboard = await captureClipboard(page);
+	await page.getByLabel('Headline', { exact: true }).fill('A private draft');
+	await page.getByRole('button', { name: 'Copy tool link' }).press('Enter');
+	await expect(page.getByText('Tool link copied')).toBeVisible();
+	expect(await clipboard()).toBe(`${siteUrl}/${path}`);
+	await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
+		'content',
+		`${siteUrl}/${path}`
+	);
+	await expect(page.locator('meta[content*="A private draft"]')).toHaveCount(0);
 });
 
 test('pages carry the privacy-enforcing security policy', BASE_SMOKE, async ({ request }) => {
@@ -311,13 +363,12 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		await page.getByRole('button', { name: 'Download all (.zip)' }).click();
 		await expect(page.getByText("Couldn't put the files in a ZIP")).toBeVisible();
 
-		// A recipe preloaded on hover can't load either (it needs the catalogue): that isn't reported until
-		// the link is followed, which shows the error page.
-		const failed = /^Tiffin: unexpected error at \S*\/recipes\/privacy-clean-photos/;
+		// The recipe builder still needs the catalogue. A failed preload isn't reported until the link is followed.
+		const failed = /^Tiffin: unexpected error at \S*\/recipes\/new/;
 		const reported: string[] = [];
 		page.on('console', (m) => failed.test(m.text()) && reported.push(m.text()));
 		guard.allow(failed);
-		const recipe = page.locator('a[href$="/recipes/privacy-clean-photos"]');
+		const recipe = page.getByRole('link', { name: /Build your own/ });
 		await recipe.hover();
 		await preloading;
 		await page.waitForTimeout(1000);
@@ -325,6 +376,10 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		await recipe.click();
 		await expect(page.getByText('Something went wrong on this page.')).toBeVisible();
 		expect(reported.length).toBeGreaterThan(0);
+
+		// Starter recipes now bring just their own steps, so the missing catalogue doesn't break them.
+		await page.goto('recipes/privacy-clean-photos');
+		await expect(page.getByRole('list', { name: 'Recipe steps' }).getByRole('link')).toHaveCount(5);
 	});
 });
 

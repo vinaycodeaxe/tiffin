@@ -15,9 +15,29 @@ import { extractPalette, paletteAse, paletteCss, paletteGpl, paletteJson, readAs
 import { encodeIco, faviconHtml, iconPath, placeArtwork, readIco, webManifest } from '../src/lib/favicon';
 import { aspectRatio, centeredBox, cropHandles, cropRect, dragBox, fitAspect, frameSize, parseBox, straightenScale } from '../src/lib/crop';
 import { areasParam, blockSize, parseAreas } from '../src/lib/areas';
+import { gradientLine, screenshotSize } from '../src/lib/creator';
 
 const hex = (s: string) => toHex(parseColor(s)!);
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 6));
+
+describe('creator geometry', () => {
+	it('uses CSS angles and the projected diagonal, not corner-to-corner on non-square canvases', () => {
+		close(gradientLine(1200, 630, 0), [600, 630, 600, 0]);
+		close(gradientLine(1200, 630, 90), [0, 315, 1200, 315]);
+		close(gradientLine(1200, 630, 135), [142.5, -142.5, 1057.5, 772.5]);
+	});
+
+	it('keeps native screenshot pixels when possible and scales the entire frame for large inputs', () => {
+		const frame = { style: 'none', padding: 10, radius: 0, shadow: 0 } as const;
+		expect(screenshotSize({ width: 1200, height: 600 }, frame)).toMatchObject({ width: 1320, height: 720 });
+		for (const [width, height] of [[5000, 5000], [1000, 25000], [32000, 1600]] as const) {
+			const box = screenshotSize({ width, height }, { ...frame, style: 'dark' });
+			expect(Math.max(box.width, box.height)).toBeLessThanOrEqual(4096);
+			expect(box.width * box.height).toBeLessThanOrEqual(8_000_000);
+			expect(box.width / box.height).toBeCloseTo(box.w / box.h, 1);
+		}
+	});
+});
 
 describe('colour parsing and formats', () => {
 	it('reads every CSS colour syntax', () => {

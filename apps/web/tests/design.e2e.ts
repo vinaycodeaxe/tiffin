@@ -1,8 +1,143 @@
 import type { Page } from '@playwright/test';
-import { downloaded, expect, pngFile, test } from './fixtures';
+import { captureClipboard, downloaded, expect, pngFile, test } from './fixtures';
 import { expectAccessible, icoImages, imagePixels, pixelPng, pngSize, readZip } from './formats';
 
 const BLUE: [number, number, number, number] = [30, 120, 200, 255];
+
+test.describe('creator tools', () => {
+	async function png(page: Page) {
+		const [file] = await Promise.all([
+			page.waitForEvent('download'),
+			page.getByRole('button', { name: 'Download PNG' }).click()
+		]);
+		return downloaded(file);
+	}
+
+	test('frames a pasted screenshot and can keep its original pixels', async ({ page }) => {
+		await page.goto('tools/screenshot-beautifier');
+		const save = page.getByRole('button', { name: 'Download PNG' });
+		await expect(save).toBeDisabled();
+		const huge = pixelPng(1, 1, () => BLUE);
+		huge.writeUInt32BE(20000, 16);
+		huge.writeUInt32BE(20000, 20);
+		await page.locator('input[type=file]').setInputFiles(pngFile('oversized.png', huge));
+		await expect(page.getByRole('alert')).toContainText('too large');
+		await expect(save).toBeDisabled();
+
+		const input = pixelPng(600, 400, (x) => (x < 300 ? BLUE : [255, 255, 255, 255]));
+		await page.evaluate((data) => {
+			const clipboardData = new DataTransfer();
+			const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+			clipboardData.items.add(new File([bytes], 'image.png', { type: 'image/png' }));
+			document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+		}, input.toString('base64'));
+		await expect(save).toBeEnabled();
+		await expectAccessible(page);
+		const framed = await imagePixels(page, await png(page), [
+			[2, 2],
+			[300, 70],
+			[120, 250],
+			[520, 250]
+		]);
+		expect(framed).toMatchObject({ width: 712, height: 541 });
+		expect(framed.pixels[0]).not.toEqual(BLUE);
+		expect(framed.pixels[1]).toEqual([28, 30, 39, 255]);
+		expect(framed.pixels[2]).toEqual(BLUE);
+		expect(framed.pixels[3]).toEqual([255, 255, 255, 255]);
+
+		await page.getByRole('radio', { name: 'Dark' }).press('End');
+		await expect(page.getByRole('radio', { name: 'None' })).toBeChecked();
+		for (const name of ['Padding', 'Corners', 'Shadow'])
+			await page.getByRole('slider', { name }).press('Home');
+		const plain = await imagePixels(page, await png(page), [
+			[0, 0],
+			[599, 399]
+		]);
+		expect(plain).toEqual({ width: 600, height: 400, pixels: [BLUE, [255, 255, 255, 255]] });
+		await page.getByRole('button', { name: 'Remove image' }).click();
+		await expect(save).toBeDisabled();
+	});
+
+	test('renders the headline over a centre-cropped photo and also works without a photo', async ({
+		page
+	}) => {
+		await page.goto('tools/social-card-maker');
+		const headline = page.getByLabel('Headline', { exact: true });
+		await headline.fill('  ');
+		await expect(page.getByRole('alert')).toContainText('Enter a headline');
+		await expect(page.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+		await headline.fill('Field notes');
+		await page.getByLabel('Supporting line').fill('');
+		expect(pngSize(await png(page))).toEqual({ width: 1200, height: 630 });
+		await page.getByLabel('Output size').selectOption('square');
+		const image = pixelPng(480, 240, (x) => (x < 100 || x >= 380 ? [255, 0, 0, 255] : BLUE));
+		await page.locator('input[type=file]').setInputFiles(pngFile('coast.png', image));
+		await page.getByRole('slider', { name: 'Photo overlay' }).press('Home');
+		await expectAccessible(page);
+		const grid: [number, number][] = [];
+		for (let y = 470; y <= 610; y += 10) for (let x = 100; x < 950; x += 10) grid.push([x, y]);
+		const card = await imagePixels(page, await png(page), [[0, 0], [1079, 1079], ...grid]);
+		expect(card).toMatchObject({ width: 1080, height: 1080 });
+		expect(card.pixels.slice(0, 2)).toEqual([BLUE, BLUE]);
+		expect(
+			card.pixels.filter(([r, g, b]) => r! > 240 && g! > 240 && b! > 240).length
+		).toBeGreaterThan(20);
+	});
+
+	test('linear and off-centre radial PNGs match the copied CSS in a non-square box', async ({
+		page
+	}) => {
+		await page.goto('tools/gradient-generator');
+		const clipboard = await captureClipboard(page);
+		await page.getByLabel('Output size').selectOption('custom');
+		await page.getByLabel('Width (px)').fill('4096');
+		await page.getByLabel('Height (px)').fill('4096');
+		await expect(page.getByRole('alert')).toContainText('8 megapixels');
+		await expect(page.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
+		await page.getByLabel('Width (px)').fill('320');
+		await page.getByLabel('Height (px)').fill('256');
+		await page.getByLabel('Start HEX').fill('#123');
+		await expect(page.getByRole('button', { name: 'Copy CSS' })).toBeDisabled();
+		await page.getByLabel('Start HEX').fill('#142cff');
+		await page.getByRole('slider', { name: 'Stop position' }).press('ArrowLeft');
+		await expectAccessible(page);
+		for (const kind of ['linear', 'radial']) {
+			if (kind === 'radial') {
+				await page.getByRole('radio', { name: 'Radial' }).click();
+				await page.getByRole('slider', { name: 'Centre X' }).press('Home');
+				await page.getByRole('checkbox', { name: 'Middle stop' }).uncheck();
+			}
+			await page.getByRole('button', { name: 'Copy CSS' }).click();
+			const css = await clipboard();
+			expect(css).toContain(`background: ${kind}-gradient(`);
+			expect(css).toContain('#142cff 0%');
+			expect(css!.includes('49%')).toBe(kind === 'linear');
+			const output = await png(page);
+			expect(pngSize(output)).toEqual({ width: 320, height: 256 });
+			// Render the clipboard declaration independently, with the browser's CSS engine.
+			await page.evaluate((background) => {
+				const div = document.createElement('div');
+				div.id = 'reference';
+				div.style.cssText = `position:fixed;left:0;top:0;z-index:1000;width:320px;height:256px;${background}`;
+				document.body.append(div);
+			}, css);
+			const reference = await page.locator('#reference').screenshot({ scale: 'css' });
+			await page.locator('#reference').evaluate((el) => el.remove());
+			const points: [number, number][] = [
+				[4, 6],
+				[315, 8],
+				[85, 190],
+				[160, 128],
+				[290, 230]
+			];
+			const actual = await imagePixels(page, output, points);
+			const expected = await imagePixels(page, reference, points);
+			for (let i = 0; i < points.length; i++)
+				for (let c = 0; c < 4; c++)
+					expect(Math.abs(actual.pixels[i]![c]! - expected.pixels[i]![c]!)).toBeLessThanOrEqual(3);
+		}
+	});
+});
 
 /** The crop area, whole and below the sticky header, as when someone uses it (axe sees what's covered). */
 const showCropArea = (page: Page) =>

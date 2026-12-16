@@ -98,6 +98,21 @@ export const test = base.extend<{ guard: Guard }>({
 
 export { expect };
 
+/** Capture only this tab's clipboard writes without OS permissions or cross-test races. */
+export async function captureClipboard(page: Page) {
+	await page.evaluate(() => {
+		Object.defineProperty(navigator, 'clipboard', {
+			value: {
+				writeText(text: string) {
+					document.documentElement.dataset.clipboard = text;
+					return Promise.resolve();
+				}
+			}
+		});
+	});
+	return () => page.locator('html').getAttribute('data-clipboard');
+}
+
 export async function makePdf(labels: string[], opts: { form?: boolean } = {}): Promise<Buffer> {
 	const doc = await PDFDocument.create();
 	const font = await doc.embedFont(StandardFonts.Helvetica);

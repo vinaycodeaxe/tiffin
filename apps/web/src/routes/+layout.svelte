@@ -166,6 +166,9 @@
 			<kbd class="mono">⌘K</kbd>
 		</button>
 		<PrivacyMeter />
+		{#if page.route.id === '/' && !prefs.calm}
+			<SupportLink header />
+		{/if}
 		<a
 			class="icon-btn"
 			href={link('/settings')}
@@ -353,6 +356,7 @@
 	.icon-btn {
 		display: grid;
 		place-items: center;
+		flex-shrink: 0;
 		width: 40px;
 		height: 40px;
 		border-radius: var(--r-btn);
@@ -367,6 +371,20 @@
 		.nav,
 		.search {
 			display: flex;
+		}
+	}
+	@media (width < 480px), (800px <= width < 1000px) {
+		.bar {
+			gap: 6px;
+			padding-inline: 10px;
+		}
+	}
+	@media (800px <= width < 1000px) {
+		.search {
+			min-width: 0;
+		}
+		.search kbd {
+			display: none;
 		}
 	}
 	.update {

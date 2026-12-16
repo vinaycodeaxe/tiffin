@@ -1,24 +1,20 @@
 <script lang="ts">
-	import { describeParams, type Recipe } from '@tiffin/core';
-	import { registry, toolHref } from '#lib/registry.js';
+	import type { RecipeInfo } from '#lib/registry.js';
 	import Icon from '#lib/ui/Icon.svelte';
 
-	let { recipe, active = -1 }: { recipe: Recipe; active?: number } = $props();
+	let { steps, active = -1 }: { steps: RecipeInfo['steps']; active?: number } = $props();
 </script>
 
 <ol class="chain" aria-label="Recipe steps">
-	{#each recipe.steps as s, i (i)}
-		{@const t = registry.get(s.tool)}
+	{#each steps as s, i (i)}
 		<li class:active={active === i} class:done={active > i}>
 			<span class="n mono" aria-hidden="true">{i + 1}</span>
-			<span class="ic" aria-hidden="true"><Icon name={t?.icon ?? 'file'} size={18} /></span>
+			<span class="ic" aria-hidden="true"><Icon name={s.icon} size={18} /></span>
 			<span class="txt">
-				{#if t}<a href={toolHref(t)}>{t.title}</a>{:else}<span class="missing">
-						Unknown tool “{s.tool}”
+				{#if s.href}<a href={s.href}>{s.title}</a>{:else}<span class="missing">
+						Unknown tool “{s.title}”
 					</span>{/if}
-				{#if describeParams(s.tool, s.params, registry)}<span class="muted p">
-						{describeParams(s.tool, s.params, registry)}
-					</span>{/if}
+				{#if s.options}<span class="muted p">{s.options}</span>{/if}
 			</span>
 		</li>
 	{/each}

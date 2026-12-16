@@ -4,12 +4,13 @@
 	import { formatBytes } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
-	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
+	import { pageTitle, SITE } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import type { ShelfItem } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import MagicDrop from '#lib/home/MagicDrop.svelte';
+	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import RecipeCard from '#lib/ui/RecipeCard.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -76,13 +77,12 @@
 	);
 </script>
 
-<svelte:head>
-	<title>{pageTitle()}</title>
-	<meta name="description" content={description} />
-	<link rel="canonical" href={publicUrl('/')} />
-	<meta property="og:title" content="Tiffin — your files never leave your device" />
-	<meta property="og:description" content={description} />
-</svelte:head>
+<PublicHead
+	path="/"
+	title={pageTitle()}
+	socialTitle="Tiffin — your files never leave your device"
+	{description}
+/>
 
 <section class="hero grid-bg">
 	<div class="container" class:intro={!dropped.length}>

@@ -1,16 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import {
-		accepts,
-		formatBytes,
-		missingSecrets,
-		validateRecipe,
-		type PipelineStep,
-		type Recipe,
-		type TFile
-	} from '@tiffin/core';
-	import { registry } from '#lib/registry.js';
+	import { accepts, formatBytes, type PipelineStep, type Recipe, type TFile } from '@tiffin/core';
+	import type { RecipeInfo } from '#lib/registry.js';
 	import { MODEL_PACKS, packTransfer, type Pack } from '#lib/packs.js';
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
@@ -29,17 +21,16 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import RecipeSteps from './RecipeSteps.svelte';
 
-	let { recipe, savedId }: { recipe: Recipe; savedId?: string } = $props();
+	let { recipe, info, savedId }: { recipe: Recipe; info: RecipeInfo; savedId?: string } = $props();
 
 	const run = new RunState();
 	let files = $state<TFile[]>([]);
 	let secrets = $state<Record<string, string>>({});
 	let rejected = $state<string[]>([]);
 
-	const first = $derived(registry.get(recipe.steps[0]?.tool ?? ''));
-	const issues = $derived(validateRecipe(recipe, registry));
-	const errors = $derived(issues.filter((i) => i.level === 'error'));
-	const asks = $derived(missingSecrets(recipe, registry));
+	const first = $derived(info.first);
+	const errors = $derived(info.errors);
+	const asks = $derived(info.asks);
 	const required = $derived(asks.filter((a) => a.required));
 	const optional = $derived(asks.filter((a) => !a.required));
 	const ready = $derived(
@@ -51,7 +42,7 @@
 	const reduceFirst = $derived(first?.batch === 'reduce');
 	/** Large optional downloads (e.g. the Office engine) that steps fetch the first time they run. */
 	const downloads = $derived(
-		[...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))]
+		info.packs
 			.map((id) => MODEL_PACKS.find((p) => p.id === id && p.optional))
 			.filter((p): p is Pack => !!p)
 	);
@@ -59,9 +50,7 @@
 		run.running
 			? Math.max(
 					0,
-					recipe.steps.findIndex((s) =>
-						run.stepLabel.endsWith(registry.get(s.tool)?.title ?? '\u0000')
-					)
+					info.steps.findIndex((s) => run.stepLabel.endsWith(s.title))
 				)
 			: run.status === 'done'
 				? recipe.steps.length
@@ -185,10 +174,7 @@
 		{#if run.status !== 'idle'}
 			<WorkFeed {run} />
 			{#if run.items.length > 1 && !reduceFirst}
-				<BatchQueue
-					items={run.items}
-					steps={recipe.steps.map((s) => registry.get(s.tool)?.title ?? s.tool)}
-				/>
+				<BatchQueue items={run.items} steps={info.steps.map((s) => s.title)} />
 			{/if}
 		{/if}
 
@@ -219,7 +205,7 @@
 	<aside class="col side">
 		<section class="card panel" aria-labelledby="steps-h">
 			<h2 id="steps-h" class="eyebrow">{recipe.steps.length} steps</h2>
-			<RecipeSteps {recipe} active={activeStep} />
+			<RecipeSteps steps={info.steps} active={activeStep} />
 			{#each downloads as p (p.id)}
 				<p class="muted small">
 					<Icon name="download" size={14} />

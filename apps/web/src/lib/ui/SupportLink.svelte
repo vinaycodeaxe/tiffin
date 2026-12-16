@@ -2,21 +2,25 @@
 	import { SITE } from '#lib/site.js';
 	import Icon from './Icon.svelte';
 
-	let { afterResult = false }: { afterResult?: boolean } = $props();
+	let { afterResult = false, header = false }: { afterResult?: boolean; header?: boolean } =
+		$props();
 </script>
 
 {#if SITE.coffee}
 	<a
-		class:tip={afterResult}
+		class:tip={afterResult || header}
+		class:header
 		href={SITE.coffee}
 		target="_blank"
 		rel="noopener noreferrer"
 		referrerpolicy="no-referrer"
 		data-sveltekit-preload-data="off"
+		aria-label="Buy me a coffee"
 		title="Opens Buy Me a Coffee in a new tab"
 	>
-		{#if afterResult}<Icon name="coffee" size={17} />{/if}
-		Buy me a coffee <Icon name="external-link" size={14} />
+		{#if afterResult || header}<Icon name="coffee" size={header ? 19 : 17} />{/if}
+		<span>Buy me a coffee</span>
+		{#if !header}<Icon name="external-link" size={14} />{/if}
 	</a>
 {/if}
 
@@ -48,8 +52,37 @@
 	.tip:hover {
 		border-color: var(--warning);
 	}
+	.header {
+		justify-content: center;
+		white-space: nowrap;
+	}
+	:global([data-calm='true']) .header {
+		display: none;
+	}
+	@media (375px <= width < 480px) {
+		.header {
+			padding-inline: 8px;
+		}
+		.header span {
+			width: 4.5em;
+			font-size: var(--fs-12);
+			line-height: 1.2;
+			white-space: normal;
+			text-wrap: balance;
+		}
+	}
+	@media (width < 375px), (800px <= width < 1000px) {
+		.header {
+			width: 44px;
+			flex-shrink: 0;
+			padding: 0;
+		}
+		.header span {
+			display: none;
+		}
+	}
 	@media (min-width: 720px) {
-		.tip {
+		.tip:not(.header) {
 			margin-left: auto;
 		}
 	}

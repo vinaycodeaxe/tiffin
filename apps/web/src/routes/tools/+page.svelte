@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
-	import { pageTitle, publicUrl } from '#lib/site.js';
+	import { pageTitle } from '#lib/site.js';
+	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
@@ -24,14 +25,11 @@
 	const TOOL_COUNT = $derived(data.total);
 </script>
 
-<svelte:head>
-	<title>{pageTitle(`All ${TOOL_COUNT} tools`)}</title>
-	<meta
-		name="description"
-		content="Every Tiffin tool: PDF, image, text, on-device AI, data, developer, security and file tools. Free, private and offline — nothing is uploaded."
-	/>
-	<link rel="canonical" href={publicUrl('/tools')} />
-</svelte:head>
+<PublicHead
+	path="/tools"
+	title={pageTitle(`All ${TOOL_COUNT} tools`)}
+	description="Every Tiffin tool: PDF, image, text, on-device AI, data, developer, security and file tools. Free, private and offline — nothing is uploaded."
+/>
 
 <div class="container page">
 	<header class="head">

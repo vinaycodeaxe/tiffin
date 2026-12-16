@@ -15,6 +15,7 @@ import {
 	textImage
 } from './fixtures';
 import { external, hostHeaders, vendorFile } from './hosting';
+import { pngSize } from './formats';
 
 // Offline use and the service worker: also run under a base path, and part of the smoke set.
 const BASE_SMOKE = { tag: ['@base', '@smoke'] };
@@ -74,6 +75,7 @@ test(
 			downloads.filter((p) => /\/_app\/immutable\/pages-[a-f0-9]+\.bin$/.test(p))
 		).toHaveLength(1);
 		expect(downloads.filter((p) => /\/(__data\.json|tools\/[^/]+)$/.test(p))).toEqual([]);
+		expect(downloads.some((p) => p.endsWith('/tiffin-preview.png'))).toBe(false);
 
 		// Pages never opened before come from what the first visit saved: every page and the code it loads.
 		await offline(page);
@@ -122,6 +124,35 @@ test(
 		await context.setOffline(false);
 	}
 );
+
+test('creator and print downloads work after use with only the offline cache', async ({
+	page,
+	context,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+	await page.goto('./');
+	await controlled(page);
+	await page.goto('tools/gradient-generator');
+	await expect(page.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
+	const source = pdfFile('zine.pdf', await makePdf(['Cover', 'Inside']));
+	async function book() {
+		await page.goto('tools/pdf-booklet-maker');
+		await page.locator('input[type=file]').first().setInputFiles(source);
+		await page.getByRole('button', { name: 'PDF booklet maker', exact: true }).click();
+		await expect(page.getByRole('button', { name: 'Download', exact: true })).toBeVisible();
+	}
+	await book();
+	await offline(page);
+	await book();
+	await page.goto('tools/gradient-generator');
+	const [png] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download PNG' }).click()
+	]);
+	expect(pngSize(await downloaded(png))).toEqual({ width: 1200, height: 630 });
+	await context.setOffline(false);
+});
 
 test('a pack host switch reuses offline downloads without replacing newer copies', async ({
 	page,

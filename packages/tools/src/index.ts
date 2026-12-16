@@ -29,9 +29,9 @@ export const tools: ToolMeta[] = [
 ];
 
 export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: string }[] = [
-	{ id: 'pdf', title: 'PDF', blurb: 'Merge, compress, sign, redact and OCR' },
+	{ id: 'pdf', title: 'PDF', blurb: 'Merge, compress, sign, print, redact and OCR' },
 	{ id: 'office', title: 'Office', blurb: 'Word, Excel and PowerPoint to PDF and back' },
-	{ id: 'image', title: 'Images', blurb: 'Compress, crop, convert and clean' },
+	{ id: 'image', title: 'Images', blurb: 'Create, frame, compress, crop and convert' },
 	{ id: 'media', title: 'Video & audio', blurb: 'Compress, convert, trim and record' },
 	{ id: 'ai', title: 'On-device AI', blurb: 'Cut-outs, upscaling, speech, translation and summaries' },
 	{ id: 'text', title: 'Text', blurb: 'Count words, change case, clean and sort' },

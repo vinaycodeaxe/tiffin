@@ -1,4 +1,13 @@
-import { accepts, ToolRegistry, type Recipe, type TFile, type ToolMeta } from '@tiffin/core';
+import {
+	accepts,
+	describeParams,
+	missingSecrets,
+	ToolRegistry,
+	validateRecipe,
+	type Recipe,
+	type TFile,
+	type ToolMeta
+} from '@tiffin/core';
 import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools';
 import { link } from '#lib/paths.js';
 
@@ -134,6 +143,27 @@ export function recipeSteps(recipe: Pick<Recipe, 'steps'>): StepInfo[] {
 		.filter((t) => !!t)
 		.map((t) => ({ title: t.title, icon: t.icon }));
 }
+
+/** Only what the runner shows before a run. Starter pages get this at build time, not every tool's options and SEO. */
+export function recipeInfo(recipe: Recipe) {
+	const first = registry.get(recipe.steps[0]?.tool ?? '');
+	return {
+		first: first ? { title: first.title, accepts: first.accepts, batch: first.batch } : null,
+		steps: recipe.steps.map((s) => {
+			const tool = registry.get(s.tool);
+			return {
+				title: tool?.title ?? s.tool,
+				icon: tool?.icon ?? 'file',
+				href: tool ? toolHref(tool) : null,
+				options: describeParams(s.tool, s.params, registry)
+			};
+		}),
+		errors: validateRecipe(recipe, registry).filter((issue) => issue.level === 'error'),
+		asks: missingSecrets(recipe, registry),
+		packs: [...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))]
+	};
+}
+export type RecipeInfo = ReturnType<typeof recipeInfo>;
 
 /** A starter recipe as its card shows it. */
 export interface RecipeCardInfo {

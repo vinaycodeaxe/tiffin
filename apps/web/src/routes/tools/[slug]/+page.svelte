@@ -7,6 +7,7 @@
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import TransformWorkspace from '#lib/tool-ui/TransformWorkspace.svelte';
 	import StudioHost from '#lib/studios/StudioHost.svelte';
+	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -53,15 +54,28 @@
 				body: 'This change only applies in this tab.'
 			});
 	}
+
+	async function copyToolLink() {
+		const url = publicUrl(data.path);
+		try {
+			await navigator.clipboard.writeText(url);
+			toasts.show({
+				kind: 'success',
+				title: 'Tool link copied',
+				body: 'No files or settings included.'
+			});
+		} catch {
+			toasts.show({ kind: 'info', title: 'Copy this public tool link', body: url }, 0);
+		}
+	}
 </script>
 
-<svelte:head>
-	<title>{pageTitle(`${tool.title} — free, private, works offline`)}</title>
-	<meta name="description" content={tool.seo.answer} />
-	<link rel="canonical" href={publicUrl(data.path)} />
-	<meta property="og:title" content="{tool.title} — Tiffin" />
-	<meta property="og:description" content={tool.seo.answer} />
-</svelte:head>
+<PublicHead
+	path={data.path}
+	title={pageTitle(`${tool.title} — free, private, works offline`)}
+	socialTitle="{tool.title} — Tiffin"
+	description={tool.seo.answer}
+/>
 
 <div class="container page">
 	<div class="toolbar no-print">
@@ -70,9 +84,21 @@
 			<Icon name="chevron-right" size={14} />
 			<a href={link(`/tools#${tool.category}`)}>{category?.title}</a>
 		</nav>
-		<Button size="sm" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
-			{pinned ? 'Unpin from home' : 'Pin to home'}
-		</Button>
+		<div class="shortcuts">
+			<Button
+				size="sm"
+				variant="ghost"
+				icon="link"
+				aria-label="Copy tool link"
+				title="Copy tool link without files or settings"
+				onclick={copyToolLink}
+			>
+				<span class="copy-label">Copy tool link</span>
+			</Button>
+			<Button size="sm" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
+				{pinned ? 'Unpin from home' : 'Pin to home'}
+			</Button>
+		</div>
 	</div>
 
 	<header class="head">
@@ -174,6 +200,16 @@
 		justify-content: space-between;
 		gap: var(--s-3);
 		flex-wrap: wrap;
+	}
+	.shortcuts {
+		display: flex;
+		gap: var(--s-1);
+		margin-left: auto;
+	}
+	@media (max-width: 559px) {
+		.copy-label {
+			display: none;
+		}
 	}
 	.crumbs {
 		display: flex;

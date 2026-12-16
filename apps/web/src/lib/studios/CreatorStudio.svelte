@@ -1,0 +1,649 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { maxPixels, ToolError, type TFile } from '@tiffin/core';
+	import {
+		drawCard,
+		drawScreenshot,
+		gradientCss,
+		MAX_AREA,
+		MAX_SIDE,
+		paintGradient,
+		screenshotSize,
+		type Card,
+		type Frame,
+		type Gradient
+	} from '@tiffin/tools/lib/creator';
+	import { decodeImage } from '@tiffin/tools/lib/image';
+	import { getDevice } from '#lib/engine/executor.js';
+	import { download } from '#lib/files.js';
+	import { toTFile } from '#lib/stores/shelf.svelte.js';
+	import Button from '#lib/ui/Button.svelte';
+	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import DropZone from '#lib/ui/DropZone.svelte';
+	import Segmented from '#lib/ui/Segmented.svelte';
+
+	let {
+		mode,
+		files,
+		accept
+	}: { mode: 'screenshot' | 'social' | 'gradient'; files: TFile[]; accept: string[] } = $props();
+
+	const sizes = [
+		{ id: 'link', label: 'Link preview', width: 1200, height: 630 },
+		{ id: 'square', label: 'Square', width: 1080, height: 1080 },
+		{ id: 'portrait', label: 'Portrait', width: 1080, height: 1350 },
+		{ id: 'story', label: 'Story', width: 1080, height: 1920 },
+		{ id: 'banner', label: 'Banner', width: 1500, height: 500 },
+		{ id: 'hd', label: 'Full HD', width: 1920, height: 1080 }
+	];
+	const palettes = [
+		{ name: 'Daybreak', start: '#ffd18e', middle: '#f37e98', end: '#7054df' },
+		{ name: 'Deep sea', start: '#101a39', middle: '#154775', end: '#13a695' },
+		{ name: 'Orchid', start: '#5120b0', middle: '#c64191', end: '#ffa150' },
+		{ name: 'Lagoon', start: '#bcf792', middle: '#53dcce', end: '#4263dd' },
+		{ name: 'Graphite', start: '#171b23', middle: '#363e4f', end: '#78839b' }
+	];
+	const channels = ['start', 'middle', 'end'] as const;
+	const hex = /^#[0-9a-f]{6}$/i;
+	const isShot = $derived(mode === 'screenshot');
+	const isCard = $derived(mode === 'social');
+	let source = $state.raw<File | TFile | undefined>(untrack(() => files[0]));
+	let image = $state.raw<ImageBitmap | null>(null);
+	let loading = $state(false);
+	let loadError = $state('');
+	let canvas: HTMLCanvasElement | undefined = $state();
+	let renderError = $state('');
+	let saveError = $state('');
+	let saving = $state(false);
+
+	let sizeId = $state(untrack(() => (isShot ? 'fit' : 'link')));
+	let width = $state(1200);
+	let height = $state(630);
+	let frame = $state<Frame>({ style: 'dark', padding: 14, radius: 18, shadow: 50 });
+	let card = $state<Card>({
+		headline: 'Big ideas.\nSmall steps.',
+		detail: 'A field guide to getting started',
+		font: 'sans-bold',
+		align: 'left',
+		colour: '#ffffff',
+		overlay: 64,
+		accents: true
+	});
+	let colours = $state({ ...untrack(() => palettes[isShot ? 0 : isCard ? 1 : 2]!) });
+	let kind = $state<Gradient['kind']>('linear');
+	let angle = $state(125);
+	let centreX = $state(50);
+	let centreY = $state(50);
+	let middle = $state(true);
+	let stop = $state(50);
+
+	const size = $derived(
+		sizeId === 'fit'
+			? screenshotSize(image, frame)
+			: (sizes.find((s) => s.id === sizeId) ?? { width, height })
+	);
+	const gradient = $derived<Gradient>({
+		kind,
+		angle,
+		x: centreX,
+		y: centreY,
+		stops: [
+			{ colour: colours.start, at: 0 },
+			...(middle ? [{ colour: colours.middle, at: stop }] : []),
+			{ colour: colours.end, at: 100 }
+		]
+	});
+	const validColours = $derived(gradient.stops.every(({ colour }) => hex.test(colour)));
+	const css = $derived(validColours ? gradientCss(gradient) : '');
+	const problem = $derived(loadError || renderError || saveError);
+
+	async function open(input: File | TFile) {
+		const file = input instanceof File ? await toTFile(input) : input;
+		if (!accept.includes(file.type))
+			throw new ToolError('Choose a screenshot or photo, such as a PNG, JPG or WebP.');
+		if (file.blob.size > 50 * 1024 * 1024) throw new ToolError('Choose an image under 50 MB.');
+		const device = getDevice();
+		const bitmap = await decodeImage(file, device);
+		if (
+			!bitmap.width ||
+			!bitmap.height ||
+			bitmap.width * bitmap.height > maxPixels(device.platform)
+		) {
+			bitmap.close();
+			throw new ToolError('That image is too large to open safely. Try a smaller image.');
+		}
+		return bitmap;
+	}
+
+	$effect(() => {
+		const input = source;
+		image = null;
+		loadError = '';
+		loading = !!input;
+		if (!input) return;
+		let cancelled = false;
+		let loaded: ImageBitmap | undefined;
+		void open(input).then(
+			(bitmap) => {
+				if (cancelled) return bitmap.close();
+				loaded = bitmap;
+				image = bitmap;
+				loading = false;
+			},
+			(error: unknown) => {
+				if (cancelled) return;
+				loadError =
+					error instanceof ToolError
+						? error.message
+						: 'Could not read that image. Try another file.';
+				loading = false;
+			}
+		);
+		return () => {
+			cancelled = true;
+			loaded?.close();
+		};
+	});
+
+	// The preview is the actual PNG canvas, scaled down only by CSS.
+	$effect(() => {
+		if (!canvas) return;
+		saveError = '';
+		const { width: w, height: h } = size;
+		if (
+			sizeId === 'custom' &&
+			(![w, h].every((n) => Number.isInteger(n) && n >= 256 && n <= MAX_SIDE) || w * h > MAX_AREA)
+		) {
+			renderError = 'Use whole pixels from 256 to 4,096 on each side, up to 8 megapixels in total.';
+			return;
+		}
+		if (!validColours) {
+			renderError = 'Enter each colour as a six-digit HEX code, for example #4050ff.';
+			return;
+		}
+		canvas.width = w;
+		canvas.height = h;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) {
+			renderError = 'This device could not create the preview. Try a smaller size.';
+			return;
+		}
+		ctx.textRendering = 'geometricPrecision';
+		ctx.imageSmoothingQuality = 'high';
+		try {
+			if (isCard) drawCard(ctx, gradient, image, card);
+			else {
+				paintGradient(ctx, gradient);
+				if (isShot) drawScreenshot(ctx, image, frame);
+			}
+			renderError = '';
+		} catch (error) {
+			renderError =
+				error instanceof ToolError
+					? error.message
+					: 'Could not draw the preview. Try a smaller size.';
+		}
+	});
+
+	async function save() {
+		if (!canvas || loading || saving || loadError || renderError || (isShot && !image)) return;
+		const target = canvas;
+		const name = isShot ? 'screenshot' : isCard ? 'social-card' : 'gradient';
+		saving = true;
+		saveError = '';
+		try {
+			const blob = await new Promise<Blob | null>((done) => target.toBlob(done, 'image/png'));
+			if (!blob) throw new ToolError('Could not create the PNG. Choose a smaller size.');
+			if (target.isConnected) download({ name: `${name}.png`, type: blob.type, blob });
+		} catch (error) {
+			saveError =
+				error instanceof ToolError ? error.message : 'Could not download the PNG. Try again.';
+		} finally {
+			saving = false;
+		}
+	}
+
+	function reverse() {
+		[colours.start, colours.end] = [colours.end, colours.start];
+		stop = 100 - stop;
+	}
+</script>
+
+{#snippet slider(
+	label: string,
+	value: number,
+	max: number,
+	unit: string,
+	change: (n: number) => void,
+	min = 0
+)}
+	<label class="slider">
+		<span>{label}</span>
+		<input
+			type="range"
+			aria-label={label}
+			{min}
+			{max}
+			{value}
+			aria-valuetext="{value}{unit}"
+			oninput={(e) => change(e.currentTarget.valueAsNumber)}
+		/>
+		<span class="mono muted" aria-hidden="true">{value}{unit}</span>
+	</label>
+{/snippet}
+
+<div class="studio">
+	<section class="card preview" aria-label="Live preview">
+		<div class="row">
+			<h2>{isShot && !source ? 'Sample screenshot' : 'Live preview'}</h2>
+			{#if !renderError}<span class="mono muted">{size.width} × {size.height} px</span>{/if}
+		</div>
+		<div
+			class="stage grid-bg"
+			class:invalid={!!renderError || loading || !!loadError}
+			role="img"
+			aria-label={isShot
+				? 'Framed screenshot'
+				: isCard
+					? `Card: ${card.headline}`
+					: `Gradient: ${css}`}
+		>
+			<canvas bind:this={canvas}></canvas>
+		</div>
+		{#if isShot || isCard}
+			<DropZone
+				{accept}
+				multiple={false}
+				paste
+				title={isShot ? 'Screenshot input' : 'Photo input'}
+				onfiles={([file]: File[]) => (source = file)}
+			>
+				{#snippet children(choose)}
+					<div class="upload">
+						<Button
+							size="sm"
+							icon="image-plus"
+							onclick={choose}
+							variant={isShot && !source ? 'primary' : 'secondary'}
+						>
+							{source ? 'Replace' : isShot ? 'Choose screenshot' : 'Add photo'}
+						</Button>
+						<span class="muted" role="status">
+							{loading ? 'Opening…' : (source?.name ?? 'Drop or paste an image')}
+						</span>
+						{#if source}
+							<Button
+								size="sm"
+								variant="ghost"
+								icon="x"
+								aria-label="Remove image"
+								onclick={() => (source = undefined)}
+							/>
+						{/if}
+					</div>
+				{/snippet}
+			</DropZone>
+		{:else}
+			<code>{css}</code>
+		{/if}
+		{#if problem}<p class="error" role="alert">{problem}</p>{/if}
+		<div class="actions">
+			{#if mode === 'gradient'}<CopyButton text={css} label="Copy CSS" size="md" />{/if}
+			<Button
+				variant="primary"
+				icon="download"
+				busy={saving}
+				disabled={saving || loading || !!loadError || !!renderError || (isShot && !image)}
+				onclick={save}
+			>
+				Download PNG
+			</Button>
+		</div>
+	</section>
+
+	<section class="card controls" aria-label="Design">
+		<label>
+			Output size
+			<select class="input" bind:value={sizeId}>
+				{#if isShot}<option value="fit">Fit screenshot</option>{/if}
+				{#each sizes as s (s.id)}
+					<option value={s.id}>{s.label} · {s.width} × {s.height}</option>
+				{/each}
+				<option value="custom">Custom size</option>
+			</select>
+		</label>
+		{#if sizeId === 'custom'}
+			<div class="pair">
+				<label>
+					Width (px)<input
+						class="input"
+						type="number"
+						min="256"
+						max={MAX_SIDE}
+						bind:value={width}
+					/>
+				</label>
+				<label>
+					Height (px)<input
+						class="input"
+						type="number"
+						min="256"
+						max={MAX_SIDE}
+						bind:value={height}
+					/>
+				</label>
+			</div>
+		{/if}
+
+		{#if isShot}
+			<div class="choice">
+				<span>Window frame</span>
+				<Segmented
+					label="Window frame"
+					bind:value={frame.style}
+					options={[
+						{ value: 'dark', label: 'Dark' },
+						{ value: 'light', label: 'Light' },
+						{ value: 'none', label: 'None' }
+					]}
+				/>
+			</div>
+			{@render slider('Padding', frame.padding, 40, '%', (n) => (frame.padding = n))}
+			{@render slider('Corners', frame.radius, 64, ' px', (n) => (frame.radius = n))}
+			{@render slider('Shadow', frame.shadow, 100, '%', (n) => (frame.shadow = n))}
+		{:else if isCard}
+			<label>
+				Headline<textarea class="input" rows="2" maxlength="160" bind:value={card.headline}
+				></textarea>
+			</label>
+			<label>
+				Supporting line (optional)<input class="input" maxlength="120" bind:value={card.detail} />
+			</label>
+			<div class="pair">
+				<label>
+					Typeface
+					<select class="input" bind:value={card.font}>
+						<option value="sans-bold">Bold</option>
+						<option value="serif">Serif</option>
+						<option value="mono">Mono</option>
+					</select>
+				</label>
+				<label>Text colour<input type="color" bind:value={card.colour} /></label>
+			</div>
+			<Segmented
+				label="Text alignment"
+				bind:value={card.align}
+				options={[
+					{ value: 'left', label: 'Left' },
+					{ value: 'center', label: 'Centre' },
+					{ value: 'right', label: 'Right' }
+				]}
+			/>
+			{#if image}
+				{@render slider('Photo overlay', card.overlay, 100, '%', (n) => (card.overlay = n))}
+			{:else}
+				<label class="check">
+					<input type="checkbox" bind:checked={card.accents} /> Circle accents
+				</label>
+			{/if}
+		{:else}
+			<Segmented
+				label="Gradient type"
+				bind:value={kind}
+				options={[
+					{ value: 'linear', label: 'Linear' },
+					{ value: 'radial', label: 'Radial' }
+				]}
+			/>
+		{/if}
+
+		<div class="row divider">
+			<h2>Background</h2>
+			<Button size="sm" variant="ghost" icon="arrow-left-right" onclick={reverse}>Reverse</Button>
+		</div>
+		<div class="palettes">
+			{#each palettes as p (p.name)}
+				<button
+					type="button"
+					title={p.name}
+					aria-label="{p.name} palette"
+					aria-pressed={middle && stop === 50 && channels.every((key) => colours[key] === p[key])}
+					style:background="linear-gradient(125deg, {p.start}, {p.middle}, {p.end})"
+					onclick={() => {
+						colours = { ...p };
+						middle = true;
+						stop = 50;
+					}}
+				></button>
+			{/each}
+		</div>
+		<div class="colours">
+			{#each channels as key (key)}
+				{#if key !== 'middle' || middle}
+					{@const label = key === 'start' ? 'Start' : key === 'end' ? 'End' : 'Middle'}
+					<div>
+						<label>
+							{label}
+							<input
+								type="color"
+								aria-label="{label} colour"
+								value={hex.test(colours[key]) ? colours[key] : '#000000'}
+								oninput={(e) => (colours[key] = e.currentTarget.value)}
+							/>
+						</label>
+						<input
+							class="input mono"
+							aria-label="{label} HEX"
+							aria-invalid={!hex.test(colours[key])}
+							maxlength="7"
+							autocomplete="off"
+							spellcheck="false"
+							bind:value={colours[key]}
+						/>
+					</div>
+				{/if}
+			{/each}
+		</div>
+		{#if mode === 'gradient'}
+			<label class="check"><input type="checkbox" bind:checked={middle} /> Middle stop</label>
+			{#if middle}{@render slider('Stop position', stop, 99, '%', (n) => (stop = n), 1)}{/if}
+		{/if}
+		{#if kind === 'linear'}
+			{@render slider('Angle', angle, 360, '°', (n) => (angle = n))}
+		{:else}
+			{@render slider('Centre X', centreX, 100, '%', (n) => (centreX = n))}
+			{@render slider('Centre Y', centreY, 100, '%', (n) => (centreY = n))}
+		{/if}
+	</section>
+</div>
+
+<style>
+	.studio {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s-4);
+		align-items: start;
+		font-size: var(--fs-14);
+	}
+	@media (min-width: 860px) {
+		.studio {
+			grid-template-columns: minmax(0, 1fr) minmax(346px, 36%);
+		}
+		.preview {
+			position: sticky;
+			top: calc(var(--header-h) + var(--s-4));
+		}
+	}
+	.preview,
+	.controls {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-3);
+		min-width: 0;
+		padding: clamp(12px, 2vw, 20px);
+	}
+	h2 {
+		font-size: var(--fs-16);
+	}
+	.row,
+	.upload,
+	.actions {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--s-2);
+	}
+	.row {
+		justify-content: space-between;
+	}
+	.stage {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		place-items: center;
+		background-color: var(--bg);
+		border-radius: var(--r-input);
+		padding: 12px;
+	}
+	.stage.invalid {
+		opacity: 0.4;
+	}
+	canvas {
+		width: 100%;
+		max-height: clamp(190px, 49dvh, 520px);
+		object-fit: contain;
+		box-shadow: var(--shadow-1);
+	}
+	.upload {
+		padding: 10px;
+	}
+	.upload span {
+		flex: 1 1 100px;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.actions {
+		justify-content: flex-end;
+	}
+	code {
+		background: var(--bg);
+		color: var(--local);
+		border-radius: var(--r-input);
+		padding: var(--s-3);
+		user-select: all;
+	}
+	code,
+	.error {
+		overflow-wrap: anywhere;
+	}
+	.error {
+		color: var(--danger);
+	}
+	label,
+	.choice {
+		display: grid;
+		gap: 6px;
+		min-width: 0;
+		font-weight: 550;
+	}
+	.choice {
+		justify-items: start;
+	}
+	.input {
+		font: 400 var(--fs-16) var(--font-ui);
+		min-width: 0;
+	}
+	input[type='color'] {
+		padding: 3px;
+		height: 44px;
+		width: 100%;
+		border: 1px solid var(--line-strong);
+		background: var(--tile);
+		border-radius: var(--r-input);
+		cursor: pointer;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		min-height: 32px;
+		cursor: pointer;
+	}
+	input[type='checkbox'],
+	input[type='range'] {
+		accent-color: var(--primary);
+		margin: 0;
+	}
+	input[type='checkbox'] {
+		width: 18px;
+		height: 18px;
+	}
+	.slider {
+		align-items: center;
+		grid-template-columns: auto minmax(0, 1fr) 5ch;
+		gap: var(--s-3);
+	}
+	.slider input {
+		width: 100%;
+		min-width: 0;
+	}
+	.slider .mono {
+		text-align: right;
+		white-space: nowrap;
+	}
+	.divider {
+		border-top: 1px solid var(--line);
+		padding-top: var(--s-2);
+	}
+	.pair,
+	.colours,
+	.palettes {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		gap: var(--s-2);
+	}
+	.palettes button {
+		height: 44px;
+		border: 2px solid var(--surface);
+		border-radius: var(--r-btn);
+		cursor: pointer;
+	}
+	.palettes button[aria-pressed='true'] {
+		outline: 2px solid var(--text);
+	}
+	.palettes button:focus-visible {
+		outline: 3px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.colours .mono {
+		padding: 4px;
+		text-align: center;
+		font: 400 var(--fs-16) var(--font-mono);
+		margin-top: 4px;
+	}
+	@media (max-width: 374px) {
+		.colours {
+			grid-auto-flow: row;
+		}
+		.colours > div,
+		.colours label {
+			display: grid;
+			align-items: center;
+			grid-template-columns: 1fr 100px;
+			gap: var(--s-2);
+		}
+		.colours label {
+			grid-template-columns: 56px 1fr;
+		}
+		.colours .mono {
+			margin: 0;
+		}
+	}
+	[aria-invalid='true'] {
+		border-color: var(--danger);
+	}
+	@media (pointer: coarse) {
+		.check {
+			min-height: 44px;
+		}
+	}
+</style>

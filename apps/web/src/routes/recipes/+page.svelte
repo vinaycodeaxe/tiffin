@@ -2,11 +2,12 @@
 	import { encodeRecipe } from '@tiffin/core';
 	import { link, pageUrl } from '#lib/paths.js';
 	import { recipeSteps, registry, starterRecipes } from '#lib/registry.js';
-	import { pageTitle, publicUrl } from '#lib/site.js';
+	import { pageTitle } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { relativeTime } from '#lib/time.js';
 	import RecipeCard from '#lib/ui/RecipeCard.svelte';
+	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
@@ -45,14 +46,11 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{pageTitle('Recipes — one-click file workflows')}</title>
-	<meta
-		name="description"
-		content="Chain Tiffin tools into one-click workflows: merge + compress + number PDFs, photos to a searchable PDF, private batch image prep and more. Share recipes as links — files never leave your device."
-	/>
-	<link rel="canonical" href={publicUrl('/recipes')} />
-</svelte:head>
+<PublicHead
+	path="/recipes"
+	title={pageTitle('Recipes — one-click file workflows')}
+	description="Chain Tiffin tools into one-click workflows: merge + compress + number PDFs, photos to a searchable PDF, private batch image prep and more. Share recipes as links — files never leave your device."
+/>
 
 <div class="container page">
 	<header class="head">

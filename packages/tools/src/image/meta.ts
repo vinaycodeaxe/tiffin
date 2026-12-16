@@ -1,3 +1,4 @@
+import type { ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
 import { defineTool } from '../lib/util';
 
@@ -670,6 +671,68 @@ export const collage = defineTool({
 });
 
 const raster = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/bmp', 'image/heic', 'image/heif'];
+
+const creator = {
+	version: 1,
+	category: 'image',
+	kind: 'studio',
+	produces: ['image/png'],
+	batch: 'none',
+	env: 'main',
+	ui: 'creator',
+	offlineReady: true,
+	params: []
+} satisfies Partial<ToolMeta>;
+
+export const screenshot = defineTool({
+	...creator,
+	id: 'image.screenshot',
+	title: 'Screenshot beautifier',
+	summary: 'Frame a screenshot with a colourful background, rounded corners and a shadow.',
+	keywords: ['screen shot', 'window frame', 'mockup', 'beautify', 'screenshot editor', 'padding', 'backdrop'],
+	icon: 'app-window',
+	mode: 'screenshot',
+	accepts: raster,
+	maxFiles: 1,
+	seo: {
+		answer: 'Paste or drop a screenshot, add a window frame and a custom background, then save a polished PNG without uploading your screen.',
+		steps: ['Paste a screenshot or choose an image.', 'Choose a frame, padding, corner radius, shadow and background.', 'Fit the canvas to the screenshot or choose a post size, then download the PNG.'],
+		limits: ['The whole image fits inside the frame. Hide private details with Pixelate or blur areas before framing.', 'Large frames scale down to fit 4,096 pixels per side and 8 megapixels.']
+	}
+});
+
+export const socialCard = defineTool({
+	...creator,
+	id: 'image.social-card',
+	title: 'Social card maker',
+	summary: 'Design a post or banner with a headline, colours and an optional photo.',
+	keywords: ['social media', 'og image', 'open graph', 'post maker', 'banner', 'thumbnail', 'cover', 'instagram', 'linkedin'],
+	icon: 'presentation',
+	mode: 'social',
+	accepts: raster,
+	maxFiles: 1,
+	seo: {
+		answer: 'Create a social post or link preview as a PNG with your own headline, a gradient and an optional photo. Choose a 1200 × 630 card, square, portrait, story or banner.',
+		steps: ['Choose a size and replace the example text.', 'Pick a look, or paste a photo and adjust the overlay so the text is legible.', 'Check the preview and download the PNG. Nothing is posted for you.'],
+		limits: ['Photos are centre-cropped to fill the card. Text wraps and shrinks to fit.']
+	}
+});
+
+export const gradient = defineTool({
+	...creator,
+	id: 'image.gradient',
+	title: 'Gradient generator',
+	summary: 'Create a linear or radial background, copy the CSS and save a matching PNG.',
+	keywords: ['css gradient', 'color', 'colour', 'background maker', 'wallpaper', 'linear-gradient', 'radial-gradient', 'hex'],
+	icon: 'palette',
+	mode: 'gradient',
+	accepts: [],
+	seo: {
+		answer: 'Design linear and radial gradients with two or three colours, fine-tune the stops, and copy the CSS or download a PNG at your chosen size.',
+		steps: ['Choose a starting palette or enter your own HEX colours.', 'Set the angle or radial centre and adjust the middle stop.', 'Copy the CSS background declaration or download the PNG.'],
+		faq: [{ q: 'Will the CSS match the PNG?', a: 'Use the same width and height for the closest match. CSS recalculates the gradient as the box changes shape.' }]
+	}
+});
 
 export const crop = defineTool({
 	id: 'image.crop',

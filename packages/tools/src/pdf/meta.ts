@@ -1,3 +1,4 @@
+import type { ParamSpec } from '@tiffin/core';
 import { defineTool } from '../lib/util';
 
 const pdf = ['application/pdf'];
@@ -128,6 +129,97 @@ export const pages = defineTool({
 		answer: 'See every page as a thumbnail, then rotate, delete, extract, reorder or split — all on your device, with no upload.',
 		steps: ['Drop a PDF.', 'Pick an action and select pages (or type ranges like 1-3, 5).', 'Press Run and save.'],
 		faq: [{ q: 'Will rotating reduce quality?', a: 'No. Rotation only changes how the page is displayed; content is untouched.' }]
+	}
+});
+
+const printOptions: ParamSpec[] = [
+	{
+		id: 'paper',
+		label: 'Paper size',
+		type: 'select',
+		default: 'a4',
+		options: [
+			{ value: 'a4', label: 'A4' },
+			{ value: 'letter', label: 'US Letter' }
+		]
+	},
+	{ id: 'margin', label: 'Margin around each page', type: 'range', default: 5, min: 0, max: 25, unit: 'mm' },
+	{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+];
+const printLimits = [
+	'Print copy only: comments and interactive features are not included. Cropped content is hidden, not redacted.',
+	'For more than 5,000 pages, split the PDF with Organize pages first.'
+];
+
+export const pagesPerSheet = defineTool({
+	id: 'pdf.nup',
+	version: 1,
+	title: 'PDF pages per sheet',
+	summary: 'Fit 2, 4, 6 or 9 pages on each sheet for handouts and notes.',
+	category: 'pdf',
+	keywords: ['print', 'n-up', 'nup', 'multiple pages', '2 up', '4 up', 'slides', 'handout', 'save paper'],
+	icon: 'grid-2x2',
+	kind: 'transform',
+	accepts: pdf,
+	produces: pdf,
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{
+			id: 'perSheet',
+			label: 'Pages per sheet',
+			type: 'select',
+			default: '2',
+			options: ['2', '4', '6', '9'].map((value) => ({ value, label: value })),
+			help: 'Left to right, then top to bottom. Print the result at one page per sheet.'
+		},
+		{
+			id: 'orientation',
+			label: 'Sheet orientation',
+			type: 'select',
+			default: 'auto',
+			options: [
+				{ value: 'auto', label: 'Auto' },
+				{ value: 'portrait', label: 'Portrait' },
+				{ value: 'landscape', label: 'Landscape' }
+			]
+		},
+		...printOptions
+	],
+	seo: {
+		answer: 'Make a handout PDF with 2, 4, 6 or 9 pages per A4 or Letter sheet. Pages fit without stretching and text stays sharp, all in your browser.',
+		steps: ['Choose a PDF and the number of pages per sheet.', 'Set the paper and margins. Auto chooses the sheet orientation from the first page.', 'Save the new PDF and print at actual size, one PDF page per side.'],
+		limits: printLimits
+	}
+});
+
+export const booklet = defineTool({
+	id: 'pdf.booklet',
+	version: 1,
+	title: 'PDF booklet maker',
+	summary: 'Arrange pages for a folded booklet. Print double-sided, flipping on the short edge.',
+	category: 'pdf',
+	keywords: ['print', 'duplex', 'fold', 'book', 'zine', 'imposition', 'pamphlet', 'saddle stitch'],
+	icon: 'book-open',
+	kind: 'transform',
+	accepts: pdf,
+	produces: pdf,
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 6,
+	params: printOptions,
+	seo: {
+		answer: 'Turn a PDF in reading order into a left-bound booklet for double-sided printing. Tiffin pairs fronts and backs and adds blank end pages to make a multiple of four.',
+		steps: [
+			'Choose a PDF, A4 or US Letter paper, and a margin for each half.',
+			'Save the PDF. Print all sides in order, landscape, actual size, one PDF page per side. Turn off the printer’s booklet mode.',
+			'Use two-sided printing with flip on the short edge. Keep blank sides, nest the sheets with the cover outside, then fold in half.'
+		],
+		limits: printLimits,
+		faq: [{ q: 'Why is the last page next to the first?', a: 'They make the outside cover. For eight pages, the pairs are 8 and 1, 2 and 7, 6 and 3, then 4 and 5.' }]
 	}
 });
 

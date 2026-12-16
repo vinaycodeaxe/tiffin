@@ -1,22 +1,30 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { encodeRecipe } from '@tiffin/core';
+	import { catalogue } from '#lib/catalogue.js';
 	import { link, pageUrl } from '#lib/paths.js';
-	import { registry, starterRecipes } from '#lib/registry.js';
-	import { pageTitle, publicUrl } from '#lib/site.js';
+	import { pageTitle } from '#lib/site.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
+	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const recipe = $derived(starterRecipes.find((r) => r.id === data.id)!);
-	const chain = $derived(
-		recipe.steps.map((s) => registry.get(s.tool)?.title ?? s.tool).join(' → ')
-	);
+	const recipe = $derived(data.recipe);
+	const chain = $derived(data.info.steps.map((s) => s.title).join(' → '));
 
 	async function customize() {
-		void goto(link(`/recipes/new#${await encodeRecipe(recipe, registry)}`));
+		try {
+			const { registry } = await catalogue();
+			void goto(link(`/recipes/new#${await encodeRecipe(recipe, registry)}`));
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't open the recipe builder",
+				body: 'Try reloading the page.'
+			});
+		}
 	}
 
 	async function share() {
@@ -30,14 +38,11 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{pageTitle(`${recipe.name} — one-click recipe`)}</title>
-	<meta
-		name="description"
-		content="{recipe.description} Steps: {chain}. Runs privately in your browser."
-	/>
-	<link rel="canonical" href={publicUrl(`/recipes/${recipe.id}`)} />
-</svelte:head>
+<PublicHead
+	path={`/recipes/${recipe.id}`}
+	title={pageTitle(`${recipe.name} — one-click recipe`)}
+	description="{recipe.description} Steps: {chain}. Runs privately in your browser."
+/>
 
 <div class="container page">
 	<nav class="crumbs" aria-label="Breadcrumb"><a href={link('/recipes')}>Recipes</a></nav>
@@ -54,7 +59,7 @@
 		</div>
 	</header>
 	{#key recipe.id}
-		<RecipeRunner {recipe} />
+		<RecipeRunner {recipe} info={data.info} />
 	{/key}
 </div>
 

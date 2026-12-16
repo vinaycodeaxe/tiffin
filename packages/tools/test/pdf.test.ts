@@ -1,8 +1,9 @@
-import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
+import { degrees, PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
 import { run as merge } from '../src/pdf/merge.run';
 import { run as pages } from '../src/pdf/pages.run';
+import { booklet, pagesPerSheet } from '../src/pdf/print.run';
 import { run as protect } from '../src/pdf/protect.run';
 import { run as unlock } from '../src/pdf/unlock.run';
 import { run as stamp } from '../src/pdf/stamp.run';
@@ -18,6 +19,75 @@ async function makePdf(labels: string[]): Promise<Uint8Array> {
 
 const pdfFile = async (name: string, labels: string[]) => file(name, 'application/pdf', (await makePdf(labels)) as BlobPart);
 const pageCount = async (b: Uint8Array, password?: string) => (await PDFDocument.load(b, password ? { password } : {})).getPageCount();
+
+describe('PDF print layouts', () => {
+	const sides = async (data: Uint8Array) => (await pdfLines(data)).map((lines) => lines.join('').replace(/\s/g, ''));
+
+	it.each([
+		['2', ['AB', 'CD', 'EF', 'GH', 'IJ']],
+		['4', ['ABCD', 'EFGH', 'IJ']],
+		['6', ['ABCDEF', 'GHIJ']],
+		['9', ['ABCDEFGHI', 'J']]
+	] as const)('fits %s pages per side including a partial last sheet', async (perSheet, expected) => {
+		const [result] = await pagesPerSheet([await pdfFile('notes.pdf', [...'ABCDEFGHIJ'])], { perSheet }, ctx());
+		const data = await bytes(result!);
+		expect(await sides(data)).toEqual(expected);
+		const page = (await PDFDocument.load(data)).getPage(0);
+		expect(page.getWidth()).toBeCloseTo(perSheet === '2' || perSheet === '6' ? 841.89 : 595.28);
+	});
+
+	it.each([
+		['ABCDEFGH', ['HA', 'BG', 'FC', 'DE']],
+		['ABCDE', ['A', 'B', 'C', 'DE']],
+		['A', ['A', '']]
+	] as const)('pairs booklet fronts and backs, padding only at the end: %s', async (letters, expected) => {
+		const [result] = await booklet([await pdfFile('zine.pdf', [...letters])], { paper: 'letter' }, ctx());
+		const data = await bytes(result!);
+		expect(await sides(data)).toEqual(expected);
+		expect((await PDFDocument.load(data)).getPage(0).getSize()).toEqual({ width: 792, height: 612 });
+	});
+
+	it('keeps a real blank page in place and prints filled form appearances', async () => {
+		const doc = await PDFDocument.create();
+		doc.addPage();
+		const field = doc.getForm().createTextField('subject');
+		field.setText('Music');
+		field.addToPage(doc.addPage());
+		doc.addPage().drawText('C');
+		doc.addPage().drawText('D');
+		const source = file('form.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+		const [result] = await booklet([source], {}, ctx());
+		expect(await sides(await bytes(result!))).toEqual(['D', 'MusicC']);
+	});
+
+	it('centres the visible crop inside each cell at all four page rotations', async () => {
+		const doc = await PDFDocument.create();
+		for (const angle of [0, 90, 180, -90]) {
+			const page = doc.addPage();
+			page.setMediaBox(50, 100, 120, 300);
+			page.setCropBox(70, 140, 150, 200); // visible intersection: 100 × 200, origin (70, 140)
+			page.setRotation(degrees(angle));
+			page.drawText('A', { x: 80, y: 160, size: 10 });
+		}
+		const source = file('slides.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+		const [result] = await pagesPerSheet([source], { paper: 'letter', perSheet: '4', orientation: 'portrait', margin: 0 }, ctx());
+		const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+		const task = getDocument({ data: await bytes(result!), useSystemFonts: false });
+		const page = await (await task.promise).getPage(1);
+		const text = await page.getTextContent();
+		const marks = text.items.flatMap((t) => 'str' in t && t.str === 'A' ? [t.transform.slice(4).map((x: number) => Math.round(x * 10) / 10)] : []);
+		await task.destroy();
+		expect(marks).toEqual([[73.8, 435.6], [336.6, 655.2], [232.2, 356.4], [581.4, 136.8]]);
+	});
+
+	it('refuses invalid grids, margins and empty documents', async () => {
+		const doc = await PDFDocument.create();
+		const source = file('empty.pdf', 'application/pdf', (await doc.save({ addDefaultPage: false })) as BlobPart);
+		await expect(pagesPerSheet([source], { perSheet: '3' }, ctx())).rejects.toThrow(/pages per sheet/);
+		await expect(booklet([source], { margin: -2 }, ctx())).rejects.toThrow(/margin/);
+		await expect(booklet([source], {}, ctx())).rejects.toThrow(/no pages/);
+	});
+});
 
 describe('PDF tools', () => {
 	it('merges PDFs in order', async () => {

@@ -29,6 +29,42 @@ async function inReach(control: Locator) {
 test.describe('home on a phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 
+	test('support fits beside Settings only on home', { tag: '@base' }, async ({ page }) => {
+		await page.goto('./');
+		await page.evaluate(() => document.fonts.ready);
+		const bar = page.getByRole('banner');
+		const settings = bar.getByRole('link', { name: 'Settings' });
+		const coffee = bar.getByRole('link', support);
+		await expect(coffee).toHaveCount(configured);
+		if (buyMeACoffeeUrl) {
+			await expect(coffee).toHaveAttribute('href', buyMeACoffeeUrl);
+			await expect(coffee).toHaveAttribute('referrerpolicy', 'no-referrer');
+			await expect(coffee).toHaveAttribute('data-sveltekit-preload-data', 'off');
+			await expect(coffee).toHaveAttribute('rel', 'noopener noreferrer');
+			await expect(coffee).toHaveAttribute('target', '_blank');
+			await expect(coffee.locator('svg')).toBeVisible();
+			await coffee.focus();
+			await expect(coffee).toBeFocused();
+		}
+		for (const width of [320, 375, 390, 480, 800, 1000, 1440]) {
+			await page.setViewportSize({ width, height: 844 });
+			const gear = (await settings.boundingBox())!;
+			expect(gear.x + gear.width).toBeLessThanOrEqual(width);
+			expect(gear.width).toBeGreaterThanOrEqual(44);
+			if (buyMeACoffeeUrl) {
+				const link = (await coffee.boundingBox())!;
+				if (width === 375) await expect(coffee.getByText('Buy me a coffee')).toBeVisible();
+				expect(Math.min(link.width, link.height)).toBeGreaterThanOrEqual(44);
+				expect(gear.x - link.x - link.width).toBeGreaterThanOrEqual(0);
+				expect(gear.x - link.x - link.width).toBeLessThanOrEqual(13);
+			}
+		}
+		if (buyMeACoffeeUrl) await expect(coffee.getByText('Buy me a coffee')).toBeVisible();
+		await settings.press('Enter');
+		await expect(page).toHaveURL(/\/settings$/);
+		await expect(coffee).toHaveCount(0);
+	});
+
 	test(
 		'common tasks fit above the tabs and a JPEG drop leads with compression before recipes',
 		{ tag: '@base' },
@@ -114,8 +150,18 @@ test(
 		const footer = page.getByRole('navigation', { name: 'Footer' }).getByRole('link', support);
 		await expect(footer).toHaveCount(configured);
 		await expect(page.locator('link[href*="buymeacoffee.com"]')).toHaveCount(0);
+		if (buyMeACoffeeUrl && browserName === 'chromium') {
+			const coffee = page.getByRole('banner').getByRole('link', support);
+			await coffee.hover();
+			expect(visits).toEqual([]);
+			const [profile] = await Promise.all([context.waitForEvent('page'), coffee.press('Enter')]);
+			await expect(profile).toHaveTitle('Local profile stand-in');
+			await profile.close();
+			expect(visits.splice(0)).toEqual([{ url: buyMeACoffeeUrl, referer: null, method: 'GET' }]);
+		}
 		await page.getByRole('button', { name: 'Try a sample' }).click();
 		await expect(page).toHaveURL(/\/tools\/compress-image$/);
+		await expect(page.getByRole('banner').getByRole('link', support)).toHaveCount(0);
 		await expect(page.getByRole('region', { name: 'Input files' })).toContainText(
 			'sample-sunset.jpg'
 		);
@@ -241,6 +287,7 @@ test('no result support prompt on failure, partial results or in Calm mode', asy
 	await page.locator('label').filter({ has: calm }).click();
 	await expect(calm).toBeChecked();
 	await page.getByRole('link', { name: 'Tiffin — home' }).click();
+	await expect(page.getByRole('banner').getByRole('link', support)).toHaveCount(0);
 	await page.getByRole('button', { name: 'Try a sample' }).click();
 	await page.getByRole('button', { name: 'Compress image', exact: true }).click();
 	await expect(page.getByRole('region', { name: 'Results' })).toContainText('1 file ready');

@@ -56,6 +56,7 @@ const skip = new Set([
 	'/service-worker.js',
 	'/robots.txt',
 	'/sitemap.xml',
+	'/tiffin-preview.png',
 	'/.well-known/security.txt',
 	'/icons/maskable.svg'
 ]);

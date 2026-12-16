@@ -34,6 +34,7 @@
 		tts: () => import('./TtsStudio.svelte'),
 		recorder: () => import('./RecorderStudio.svelte'),
 		color: () => import('./ColorStudio.svelte'),
+		creator: () => import('./CreatorStudio.svelte'),
 		timestamp: () => import('./TimestampStudio.svelte'),
 		cron: () => import('./CronStudio.svelte'),
 		base: () => import('./BaseStudio.svelte'),
@@ -66,7 +67,7 @@
 </script>
 
 {#if Studio}
-	<Studio {files} mode={tool.mode} />
+	<Studio {files} mode={tool.mode} accept={tool.accepts} />
 {:else if failed}
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />

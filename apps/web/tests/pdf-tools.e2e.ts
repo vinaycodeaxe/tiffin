@@ -1,5 +1,6 @@
 import type { Download, Page } from '@playwright/test';
 import { downloaded, dragAcross, expect, makeReportPdf, pdfFile, readZip, test } from './fixtures';
+import { pdfjsText } from './formats';
 
 async function runAndSave(page: Page, button: string): Promise<Download> {
 	await page.getByRole('button', { name: button, exact: true }).click();
@@ -89,6 +90,32 @@ test.describe('PDF to documents', () => {
 });
 
 test.describe('PDF page tools', () => {
+	test('prints a six-up Letter handout and a duplex booklet', async ({ page }) => {
+		const { PDFDocument } = await import('@cantoo/pdf-lib');
+		const { makePdf } = await import('./fixtures');
+		const notes = pdfFile('notes.pdf', await makePdf([...'ABCDEFG']));
+		await page.goto('tools/pdf-pages-per-sheet');
+		await page.locator('input[type=file]').first().setInputFiles(notes);
+		await page.getByRole('radio', { name: '6', exact: true }).press('Space');
+		await page.getByRole('radio', { name: 'US Letter' }).click();
+		const handout = await runAndSave(page, 'PDF pages per sheet');
+		expect(handout.suggestedFilename()).toBe('notes-6-up.pdf');
+		const data = await downloaded(handout);
+		const sheets = await PDFDocument.load(data);
+		expect(sheets.getPageCount()).toBe(2);
+		expect(sheets.getPage(0).getSize()).toEqual({ width: 792, height: 612 });
+		expect((await pdfjsText(data)).replace(/\s/g, '')).toBe('ABCDEFG');
+
+		await page.goto('tools/pdf-booklet-maker');
+		await expect(page.getByText(/flip on the short edge/i)).toBeVisible();
+		await page.locator('input[type=file]').first().setInputFiles(notes);
+		const book = await runAndSave(page, 'PDF booklet maker');
+		expect(book.suggestedFilename()).toBe('notes-booklet.pdf');
+		const output = await downloaded(book);
+		expect((await PDFDocument.load(output)).getPageCount()).toBe(4);
+		expect((await pdfjsText(output)).replace(/\s/g, '')).toBe('ABGFCDE');
+	});
+
 	test('crops margins on every page', async ({ page }) => {
 		const { PDFDocument } = await import('@cantoo/pdf-lib');
 		const { makePdf } = await import('./fixtures');

@@ -147,9 +147,19 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # Mask in Actions logs, but public by design. Never use a credential for this proof.
+          INDEXNOW_PUBLIC_KEY: ${{ secrets.INDEXNOW_PUBLIC_KEY }}
         run: |
           : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID for deployment}"
           : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN for deployment}"
+          if [[ -n "$INDEXNOW_PUBLIC_KEY" ]]; then
+            if [[ ! "$INDEXNOW_PUBLIC_KEY" =~ ^[0-9a-f]{32}$ ]]; then
+              echo "::error::INDEXNOW_PUBLIC_KEY must be 32 lowercase hexadecimal characters"
+              exit 1
+            fi
+            printf '%s' "$INDEXNOW_PUBLIC_KEY" > "apps/web/build/$INDEXNOW_PUBLIC_KEY.txt"
+          fi
+          unset INDEXNOW_PUBLIC_KEY
           pnpm --filter web run deploy:cloudflare
 
       - name: Prepare the Azure rollback upload
