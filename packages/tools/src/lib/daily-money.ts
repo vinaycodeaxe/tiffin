@@ -1,28 +1,13 @@
 import { ToolError } from '@tiffin/core';
+import { requireCurrency, units } from './amounts';
 import { parseISODate } from './dates';
-import { CURRENCIES, type Currency } from './invoice';
+import type { Currency } from './invoice';
 import { csvNumber } from './money';
 import type { TableReport } from './report-pdf';
 import { rowsToDelimited } from './table';
 
 export const MAX_EXPENSES = 100;
 export const MAX_PEOPLE = 30;
-
-function requireCurrency(code: string) {
-	const currency = CURRENCIES.find((c) => c.code === code);
-	if (!currency) throw new ToolError('Choose a supported currency.');
-	return currency;
-}
-
-// Parse digits, never round a floating-point price. The ten-digit limit also keeps
-// 100 accumulated expenses well within the range of exact integer arithmetic.
-function units(text: string, digits: number, label: string): number {
-	const s = text.trim();
-	const [whole, fraction = ''] = s.split('.', 2);
-	if (!/^(?:\d{1,10}|\d{0,10}\.\d+)$/.test(s) || fraction.length > digits)
-		throw new ToolError(`${label}: enter a non-negative amount with up to 10 whole digits and ${digits ? `at most ${digits} decimal places` : 'no decimals'}.`);
-	return Number(whole) * 10 ** digits + Number(fraction.padEnd(digits, '0'));
-}
 
 export interface Expense {
 	date: string;
