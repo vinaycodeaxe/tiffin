@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import type { TFile } from '@tiffin/core';
 	import { blocksToDocx, DOCX_MIME } from '@tiffin/tools/lib/docx';
 	import {
@@ -45,6 +45,9 @@ Write on the left and see the result on the right. **Bold**, *italic*, \`code\` 
 	let busy = $state(false);
 	let editor: HTMLTextAreaElement | undefined = $state();
 	let article: HTMLElement | undefined = $state();
+	let headings = $state.raw<HTMLElement[]>([]);
+	let links = $state.raw<HTMLAnchorElement[]>([]);
+	let showGuide = $state(false);
 	let printRoot: HTMLElement | null = null;
 
 	const words = $derived(countWords(text));
@@ -62,6 +65,30 @@ Write on the left and see the result on the right. **Bold**, *italic*, \`code\` 
 				if (id === renderId) preview = html;
 			});
 	});
+
+	// Index the sanitised preview itself. This handles references and duplicate headings without
+	// generating URL fragments or turning the list of destinations into another set of live links.
+	$effect(() => {
+		const root = showGuide && preview && article;
+		headings = root ? [...root.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')] : [];
+		links = root ? [...root.querySelectorAll<HTMLAnchorElement>('a[href]')] : [];
+	});
+
+	function level(heading: HTMLElement) {
+		return Number(/\bmd-h([1-6])\b/.exec(heading.className)?.[1] ?? heading.tagName[1]);
+	}
+
+	async function jump(heading: HTMLElement) {
+		view = 'preview';
+		await tick();
+		if (!article?.contains(heading)) return;
+		for (let node = heading.parentElement; node && node !== article; node = node.parentElement) {
+			if (node instanceof HTMLDetailsElement) node.open = true;
+		}
+		heading.tabIndex = -1;
+		heading.focus({ preventScroll: true });
+		heading.scrollIntoView({ block: 'center', behavior: 'instant' });
+	}
 
 	onMount(() => {
 		const f = files.find(
@@ -241,6 +268,55 @@ ${body}
 		</div>
 	</div>
 
+	<details class="card guide" bind:open={showGuide}>
+		<summary>Outline &amp; links</summary>
+		{#if showGuide}
+			<div class="guide-grid">
+				<nav aria-label="Document outline">
+					<h2>Jump to a heading</h2>
+					{#if headings.length}
+						<ol>
+							{#each headings as heading (heading)}
+								{@const depth = level(heading)}
+								<li style:padding-inline-start="{(depth - 1) * 0.6}rem">
+									<button type="button" onclick={() => jump(heading)}>
+										<span class="mono muted">H{depth}</span>
+										<bdi>
+											{heading.textContent.trim() ||
+												heading.querySelector('img')?.alt ||
+												'Untitled'}
+										</bdi>
+									</button>
+								</li>
+							{/each}
+						</ol>
+					{:else}
+						<p class="muted">No headings in the preview.</p>
+					{/if}
+				</nav>
+				<section aria-label="Document links">
+					<h2>Link destinations</h2>
+					{#if links.length}
+						<p class="muted">Shown as text only. No destinations are fetched.</p>
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling for long link lists) -->
+						<ol tabindex="0" aria-label="Links in document order">
+							{#each links as link (link)}
+								<li>
+									<bdi>
+										{link.textContent.trim() || link.querySelector('img')?.alt || 'Unlabelled link'}
+									</bdi>
+									<code dir="ltr">{link.getAttribute('href') || '(empty destination)'}</code>
+								</li>
+							{/each}
+						</ol>
+					{:else}
+						<p class="muted">No links in the preview.</p>
+					{/if}
+				</section>
+			</div>
+		{/if}
+	</details>
+
 	<div class="switch">
 		<Segmented
 			label="Show"
@@ -285,7 +361,56 @@ ${body}
 <style>
 	.md-studio {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);
+	}
+	.guide {
+		padding: var(--s-3) var(--s-4);
+	}
+	.guide summary {
+		cursor: pointer;
+		font-weight: 600;
+		line-height: 2.5;
+	}
+	.guide-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s-4);
+		margin-top: var(--s-3);
+		font-size: var(--fs-14);
+		overflow-wrap: anywhere;
+	}
+	.guide h2 {
+		font-size: var(--fs-16);
+		margin-bottom: var(--s-2);
+	}
+	.guide ol {
+		margin: 0;
+		max-height: 18rem;
+		padding: var(--s-2);
+		overflow: auto;
+		list-style: none;
+	}
+	.guide button {
+		width: 100%;
+		padding: var(--s-2);
+		min-height: 44px;
+		background: var(--surface);
+		border: 0;
+		text-align: start;
+		cursor: pointer;
+		border-radius: var(--r-input);
+	}
+	.guide button:hover {
+		background: var(--tile-hover);
+	}
+	.guide code {
+		display: block;
+		margin-bottom: var(--s-3);
+	}
+	article :global(:is(h1, h2, h3, h4, h5, h6):focus) {
+		outline: 2px solid var(--focus);
+		outline-offset: 3px;
 	}
 	.toolbar {
 		padding: var(--s-3) var(--s-4);
@@ -310,7 +435,8 @@ ${body}
 		display: flex;
 	}
 	@media (min-width: 980px) {
-		.panes {
+		.panes,
+		.guide-grid {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		}
 		.switch {

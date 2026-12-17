@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 import { downloaded, expect, readZip, test } from './fixtures';
+import { expectAccessible } from './formats';
+import { narrow } from './publishing';
 
 const DOC = `# Trip plan
 
@@ -28,6 +30,64 @@ async function save(page: Page, name: string) {
 }
 
 test.describe('Markdown editor', () => {
+	test(
+		'navigates duplicate headings and lists only preview links without following them',
+		{ tag: '@base' },
+		async ({ page, isMobile }) => {
+			await narrow({ page, isMobile });
+			const requests: string[] = [];
+			page.on('request', (req) => {
+				if (/quiet-route|notes\.example/.test(req.url())) requests.push(req.url());
+			});
+			await page.goto('tools/markdown-editor');
+			const editor = page.getByLabel(/^Markdown/);
+			const source = `River **walk**
+==========
+
+[First][guide] and [nearby](quiet-route).
+
+## Map
+
+\`\`\`
+# Not a heading
+[not a link](quiet-route)
+\`\`\`
+
+## Map
+
+![bridge](https://notes.example/bridge.png)
+
+[guide]: https://notes.example/walk?a=1&b=2`;
+			await editor.fill(source);
+			await page.getByText('Outline & links', { exact: true }).click();
+			const outline = page.getByRole('navigation', { name: 'Document outline' });
+			const links = page.getByRole('region', { name: 'Document links' });
+			await expect(outline.getByRole('button')).toHaveText([
+				/H1\s*River walk/,
+				/H2\s*Map/,
+				/H2\s*Map/
+			]);
+			await expect(links.locator('code')).toHaveText([
+				'https://notes.example/walk?a=1&b=2',
+				'quiet-route'
+			]);
+			await expect(links.getByRole('link')).toHaveCount(0);
+			await outline.getByRole('button').last().press('Enter');
+			const region = page.getByRole('region', { name: 'Preview' });
+			await expect(region.getByRole('heading', { name: 'Map' }).last()).toBeFocused();
+			expect(new URL(page.url()).hash).toBe('');
+			await expectAccessible(page);
+			expect((await save(page, 'Markdown')).data.toString()).toBe(source);
+			if (!(await editor.isVisible())) await page.getByRole('radio', { name: 'Write' }).click();
+			await editor.fill('# Final draft');
+			await expect(outline.getByRole('button')).toHaveText(/Final draft/);
+			await expect(links).toContainText('No links');
+			await page.getByRole('button', { name: 'Clear', exact: true }).click();
+			await expect(outline).toContainText('No headings');
+			expect(requests).toEqual([]);
+		}
+	);
+
 	test('previews as you type and saves Markdown, HTML and Word', async ({ page }) => {
 		await page.goto('tools/markdown-editor');
 		await page.getByLabel(/^Markdown/).fill(DOC);

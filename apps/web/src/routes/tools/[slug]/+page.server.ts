@@ -192,6 +192,7 @@ const related: Record<string, string[]> = {
 	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
 	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
 	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
+	'text.markdown': ['text.count', 'text.repetition', 'text.list', 'text.placeholder'],
 	'image.social-card': ['text.thread', 'dev.code-snapshot', 'image.photo-editor', 'image.gradient'],
 	'image.crop': [
 		'image.photo-editor',

@@ -294,7 +294,7 @@ export const markdown = defineTool({
 	title: 'Markdown editor',
 	summary: 'Write Markdown with a live preview, paste web pages as Markdown, and save as HTML, Word or PDF.',
 	category: 'text',
-	keywords: ['markdown editor', 'markdown preview', 'markdown viewer', 'md to html', 'markdown to pdf', 'markdown to word', 'md to docx', 'html to markdown', 'web page to markdown', 'readme editor'],
+	keywords: ['markdown editor', 'markdown preview', 'markdown viewer', 'md to html', 'markdown to pdf', 'markdown to word', 'md to docx', 'html to markdown', 'web page to markdown', 'readme editor', 'markdown outline', 'heading navigation', 'link list', 'table of contents'],
 	icon: 'notebook-pen',
 	kind: 'studio',
 	accepts: ['text/markdown', 'text/plain', 'text/html'],
@@ -307,7 +307,7 @@ export const markdown = defineTool({
 	params: [],
 	seo: {
 		answer: 'Write and preview Markdown in your browser, turn a web page or Google Doc into clean Markdown by pasting it, and save your document as Markdown, a web page, a Word file or a PDF — nothing is uploaded.',
-		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the live preview (on phones, switch to Preview).', 'Save as Markdown, HTML or Word, or press Print or PDF and choose “Save as PDF”.'],
+		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the preview. Open Outline & links to jump to a heading or read link destinations without visiting them.', 'Save as Markdown, HTML or Word, or press Print or PDF and choose “Save as PDF”.'],
 		limits: ['Pictures from other sites aren’t shown in the preview, so nothing is fetched from them; saved HTML keeps them.', 'Word files keep headings, lists, tables, links and code; pictures become their descriptions.'],
 		faq: [
 			{ q: 'How do I make a PDF?', a: 'Press Print or PDF and pick “Save as PDF” (or “Microsoft Print to PDF”) as the printer — only the document is printed, without Tiffin around it.' },
