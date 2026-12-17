@@ -22,8 +22,19 @@ describe('Unicode inspector', () => {
 		const { groups } = inspectUnicode(' \t\u00a0\u200b\u202e\ufeff\ufe0f');
 		expect(groups.every((g) => g.special && !g.glyph)).toBe(true);
 		expect(groups.flatMap((g) => g.points.map((p) => p.label))).toEqual([
-			'Space', 'Tab', 'No-break space', 'Zero width space', 'Format control', 'BOM / zero width no-break space', 'Variation selector'
+			'Space', 'Tab', 'No-break space', 'Zero width space', 'Right-to-left override', 'BOM / zero width no-break space', 'Variation selector'
 		]);
+	});
+
+	it('does not claim to know grapheme boundaries without browser support', () => {
+		vi.stubGlobal('Intl', {});
+		try {
+			const inspected = inspectUnicode('👩‍💻');
+			expect(inspected.segmented).toBe(false);
+			expect(inspected.groups.map((g) => g.points[0]!.code)).toEqual(['U+1F469', 'U+200D', 'U+1F4BB']);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

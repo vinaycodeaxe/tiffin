@@ -164,7 +164,9 @@
 			{#if stats.detail}
 				<h3 class="eyebrow">Line detail</h3>
 				<p class="muted">
-					{n(stats.detail.lines)} lines · {n(stats.detail.blank)} blank. Each nonblank line is one paragraph.
+					{n(stats.detail.lines)}
+					{stats.detail.lines === 1 ? 'line' : 'lines'} · {n(stats.detail.blank)} blank. Each nonblank
+					line is one paragraph.
 					{#if stats.detail.lines > stats.detail.rows.length}First {stats.detail.rows.length} lines shown.{/if}
 				</p>
 				{#if stats.detail.rows.length}

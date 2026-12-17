@@ -247,7 +247,7 @@ export function statsReport(name: string, st: TextStats, readingWpm: number, spe
 	];
 	if (st.detail) {
 		const { lines: total, blank, rows } = st.detail;
-		lines.push('', `Line detail — ${n(total)} lines, ${n(blank)} blank`, 'Line\tParagraph\tWords\tCharacters');
+		lines.push('', `Line detail — ${n(total)} ${total === 1 ? 'line' : 'lines'}, ${n(blank)} blank`, 'Line\tParagraph\tWords\tCharacters');
 		rows.forEach((row, i) => lines.push(`${i + 1}\t${row.paragraph ?? '-'}\t${row.words}\t${row.characters}`));
 		if (total > rows.length) lines.push(`First ${rows.length} lines shown.`);
 	}

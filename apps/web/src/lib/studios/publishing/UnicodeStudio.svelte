@@ -8,6 +8,7 @@
 	let { takeFiles, accept }: Intake = $props();
 	const puzzle = 'M\u0307 T O\u0307 S O\u0307 P N\u0307';
 	const pageSize = 16;
+	const counted = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 	let text = $state('');
 	let start = $state(0);
 	let pointStarts = $state<number[]>([]);
@@ -50,9 +51,9 @@
 	{#if groups.length}
 		<section class="card panel" aria-label="Character boundaries">
 			<h2 aria-live="polite">
-				{#if result.segmented}{result.groups.length} graphemes ·
+				{#if result.segmented}{counted(result.groups.length, 'grapheme')} ·
 				{/if}
-				{result.count} code points · {text.length} UTF-16 units
+				{counted(result.count, 'code point')} · {counted(text.length, 'UTF-16 unit')}
 			</h2>
 			{#if !result.segmented}
 				<p role="alert">

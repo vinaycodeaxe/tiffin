@@ -14,8 +14,12 @@ const labels = new Map<number, string>([
 	[0x2002, 'En space'], [0x2003, 'Em space'], [0x2009, 'Thin space'], [0x200a, 'Hair space'],
 	[0x200b, 'Zero width space'], [0x200c, 'Zero width non-joiner'], [0x200d, 'Zero width joiner'],
 	[0x200e, 'Left-to-right mark'], [0x200f, 'Right-to-left mark'],
-	[0x2028, 'Line separator'], [0x2029, 'Paragraph separator'], [0x202f, 'Narrow no-break space'],
-	[0x2060, 'Word joiner'], [0x3000, 'Ideographic space'], [0xfeff, 'BOM / zero width no-break space']
+	[0x2028, 'Line separator'], [0x2029, 'Paragraph separator'], [0x202a, 'Left-to-right embedding'],
+	[0x202b, 'Right-to-left embedding'], [0x202c, 'Pop directional formatting'],
+	[0x202d, 'Left-to-right override'], [0x202e, 'Right-to-left override'], [0x202f, 'Narrow no-break space'],
+	[0x2060, 'Word joiner'], [0x2066, 'Left-to-right isolate'], [0x2067, 'Right-to-left isolate'],
+	[0x2068, 'First strong isolate'], [0x2069, 'Pop directional isolate'],
+	[0x3000, 'Ideographic space'], [0xfeff, 'BOM / zero width no-break space']
 ]);
 
 function category(ch: string) {
