@@ -778,6 +778,40 @@ export const comparison = defineTool({
 	}
 });
 
+export const gifFrames = defineTool({
+	...stillStudio,
+	id: 'image.gif-frames',
+	title: 'GIF frame explorer',
+	summary: 'Step through an animated GIF, inspect original delays and save full frames as PNGs or a ZIP.',
+	keywords: ['animated image frame export', 'animated gif explorer', 'extract gif frames', 'gif splitter', 'split gif', 'gif to png', 'frame viewer', 'disposal', 'transparency', 'gif puzzle'],
+	icon: 'file-play',
+	ui: 'gif-frames',
+	accepts: ['image/gif'],
+	produces: ['image/png', 'application/zip'],
+	seo: {
+		answer: 'Inspect an animated GIF without autoplay. Each PNG shows the complete image at that point, including earlier pixels, transparent areas and the effect of frame disposal.',
+		steps: ['Open one GIF or try the practice puzzle.', 'Use the slider, step between frames or play once. Check the delay and disposal below the image.', 'Download the current PNG or every numbered PNG in a ZIP.'],
+		limits: ['GIF only, up to 12 MB, 120 frames, 4096 px per side and 4 megapixels per frame. The combined limit depends on the device.', 'Text overlays are unsupported. The viewer plays one pass regardless of the loop setting. PNG files do not store playback delays.']
+	}
+});
+
+export const viewer = defineTool({
+	...stillStudio,
+	id: 'image.viewer',
+	title: 'Local image viewer',
+	summary: 'Browse a selection of photos with arrow keys and zoom in without saving a recents list.',
+	keywords: ['image viewer', 'photo', 'photo viewer', 'picture viewer', 'open images', 'view photos', 'image gallery', 'zoom', 'jpeg viewer', 'png viewer', 'webp viewer'],
+	icon: 'images',
+	ui: 'image-viewer',
+	maxFiles: 40,
+	produces: [],
+	seo: {
+		answer: 'View a set of local JPEG, PNG or WebP pictures one at a time. Inspect the original pixels, zoom or fit the whole photo without uploading or editing it.',
+		steps: ['Select, paste or drop your still images together.', 'Use Previous and Next or the left and right arrow keys. Zoom in and scroll to inspect details.', 'Clear the set when done. No recently viewed list is kept.'],
+		limits: ['Up to 40 still images and 96 MB combined. Each file is checked when opened. Use GIF frame explorer for animations.']
+	}
+});
+
 export const imagesToGif = defineTool({
 	...stillStudio,
 	id: 'image.to-gif',

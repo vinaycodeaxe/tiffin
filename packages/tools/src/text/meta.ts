@@ -1,14 +1,126 @@
+import type { ToolMeta } from '@tiffin/core';
+import { CASE_MODES } from '../lib/case-modes';
 import { defineTool } from '../lib/util';
 
 const textTypes = ['text/plain', 'text/markdown', 'text/csv', 'text/tab-separated-values'];
 
+const textStudio = {
+	version: 1,
+	category: 'text',
+	kind: 'studio',
+	temporary: true,
+	accepts: textTypes,
+	produces: [],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	offlineReady: true,
+	params: []
+} satisfies Partial<ToolMeta>;
+
+export const unicode = defineTool({
+	...textStudio,
+	id: 'text.unicode',
+	title: 'Unicode inspector',
+	summary: 'See grapheme boundaries, spaces, combining marks and the code points inside each character.',
+	keywords: ['unicode inspector', 'code point', 'character info', 'grapheme clusters', 'unicode escapes', 'scripts', 'emoji', 'zero width spaces', 'invisible characters', 'nonprinting characters', 'unicode puzzle'],
+	icon: 'scan-text',
+	ui: 'unicode-inspector',
+	seo: {
+		answer: 'Inspect text locally, one grapheme at a time. See each code point in hexadecimal, decimal and JavaScript escape notation, with its character class and script.',
+		steps: ['Paste a short sample, open a UTF-8 file or try the practice puzzle.', 'Compare the outlined groups. Markers identify spaces, controls and combining marks.', 'Read the individual values under each group. Offsets start at zero in UTF-16 units.'],
+		limits: ['8 KB of UTF-8 text. Boundaries depend on your browser’s Unicode version. Less common scripts may show as Other.']
+	}
+});
+
+export const repetition = defineTool({
+	...textStudio,
+	id: 'text.repetition',
+	title: 'Repetition finder',
+	summary: 'Find repeated words and phrases, count them and see examples in context.',
+	keywords: ['repeated words', 'repeated phrases', 'word', 'word frequency', 'phrase frequency', 'duplicate words', 'overused words', 'repetition checker', 'writing'],
+	icon: 'repeat',
+	ui: 'repetition-finder',
+	seo: {
+		answer: 'Review recurring words and groups of two to six words in your own draft. Set a minimum character count, compare with or without case, and read original excerpts.',
+		steps: ['Paste your writing or open a UTF-8 text file.', 'Choose the number of words and minimum length, then find repetitions.', 'Review the counts and the first three examples of each match.'],
+		limits: ['Up to 64 KB. Phrases may overlap but do not cross punctuation or line breaks. Word boundaries follow your browser.']
+	}
+});
+
+export const styled = defineTool({
+	...textStudio,
+	id: 'text.styled',
+	title: 'Styled text converter',
+	summary: 'Try decorative Unicode alphabets or restore their plain letters and digits.',
+	keywords: ['fancy text', 'unicode fonts', 'bold text', 'monospace', 'circled letters', 'fullwidth', 'decorative text', 'restore plain text', 'text styles'],
+	icon: 'sparkles',
+	ui: 'styled-text',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Preview five Unicode styles for A–Z, a–z and digits. Restore the supported styles to plain text for more accessible reading and searching.',
+		steps: ['Type, paste or choose a UTF-8 text file.', 'Choose an alphabet or Plain text to reverse the styling.', 'Review the result, then copy it or download a text file.'],
+		limits: ['Up to 64 KB. Joined characters, other scripts and punctuation are left alone. Decorative symbols can be hard to read with assistive technology.']
+	}
+});
+
+export const caption = defineTool({
+	...textStudio,
+	id: 'text.caption',
+	title: 'Caption formatter',
+	summary: 'Tidy caption line breaks, make hashtags easier to read and remove repeats.',
+	keywords: ['caption formatter', 'social media caption', 'instagram line breaks', 'newlines', 'readable hashtags', 'hashtag deduplication', 'camel case hashtags'],
+	icon: 'hash',
+	ui: 'caption-formatter',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Prepare a caption locally. Adjust line spacing, capitalise hashtag words and keep only the first of each tag. No social account is connected and nothing is posted.',
+		steps: ['Enter a caption or open a text file.', 'Choose line spacing and the hashtag options.', 'Check the preview before copying or saving it.'],
+		limits: ['Up to 64 KB. Tags start at the beginning of a line or after whitespace. Use underscores or existing capitals to mark word breaks.']
+	}
+});
+
+export const placeholder = defineTool({
+	...textStudio,
+	id: 'text.placeholder',
+	title: 'Placeholder copy generator',
+	summary: 'Fill a layout with original sample text, choosing the total words and paragraphs.',
+	keywords: ['lorem ipsum', 'dummy text', 'filler text', 'sample paragraphs', 'placeholder text', 'sample copy', 'mock content'],
+	icon: 'file-text',
+	ui: 'placeholder-copy',
+	accepts: [],
+	maxFiles: 0,
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Generate fictional English copy for a design without sending a prompt anywhere. Short scenes by the river fill the exact word and paragraph counts you choose.',
+		steps: ['Set the total number of words and paragraphs.', 'Generate the copy and check the spacing.', 'Copy the text or download a plain-text file.'],
+		limits: ['1–3,000 words in 1–50 paragraphs, at least one word each. Longer examples reuse sentences.']
+	}
+});
+
+export const list = defineTool({
+	...textStudio,
+	id: 'text.list',
+	title: 'Text list extractor',
+	summary: 'Collect selected hashtags, email addresses, web links or dates from your own notes.',
+	keywords: ['extract list', 'extract links', 'extract emails', 'email addresses', 'url list', 'extract dates', 'hashtag list', 'deduplicate notes'],
+	icon: 'text-search',
+	ui: 'text-list',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Make a deduplicated list from notes you provide. Review the matching items in their original order before saving. No pages are visited and no addresses are contacted.',
+		steps: ['Paste your own non-sensitive notes or open a UTF-8 file.', 'Select the categories to include and inspect the unique items.', 'Copy the reviewed list or download one item per line.'],
+		limits: ['Up to 64 KB. Looks for whitespace-separated items up to 2,048 characters, not arbitrary patterns. HTTP and HTTPS links with logins, queries or fragments are skipped. This is not a redaction tool.']
+	}
+});
+
 export const count = defineTool({
 	id: 'text.count',
-	version: 1,
+	version: 2,
 	title: 'Word counter',
 	summary: 'Count words, characters, sentences and reading time — and check post limits.',
 	category: 'text',
-	keywords: ['word count', 'character counter', 'letter count', 'reading time', 'keyword density', 'tweet length', 'sms length', 'essay', 'meta description length'],
+	keywords: ['word count', 'character counter', 'letter count', 'reading time', 'keyword density', 'tweet length', 'sms length', 'essay', 'meta description length', 'line count', 'paragraph count', 'writing statistics', 'platform counts', 'bluesky length', 'threads length'],
 	icon: 'gauge',
 	kind: 'transform',
 	accepts: textTypes,
@@ -22,12 +134,22 @@ export const count = defineTool({
 		{ id: 'readingWpm', label: 'Reading speed', type: 'number', default: 238, min: 50, max: 1000, unit: 'wpm', advanced: true },
 		{ id: 'speakingWpm', label: 'Speaking speed', type: 'number', default: 150, min: 50, max: 400, unit: 'wpm', advanced: true },
 		{ id: 'keywords', label: 'Keywords to list', type: 'number', default: 10, min: 0, max: 50, advanced: true },
+		{ id: 'lineDetail', label: 'Line and paragraph detail', type: 'boolean', default: false, advanced: true, help: 'Count blank lines and show words and characters on the first 100 lines.' },
+		{
+			id: 'platforms', label: 'Platform counts', type: 'select', default: 'standard', advanced: true,
+			options: [
+				{ value: 'standard', label: 'Standard' },
+				{ value: 'extended', label: 'Extended' },
+				{ value: 'none', label: 'None' }
+			],
+			help: 'Extended adds Bluesky and Threads estimates. None hides all limits, including in the report.'
+		},
 		{ id: 'keep', label: 'Keep the original text', type: 'boolean', default: false, advanced: true }
 	],
 	seo: {
 		answer: 'Paste text to see words, characters (with and without spaces), sentences, paragraphs, reading and speaking time, top keywords and whether it fits X, LinkedIn, meta description and SMS limits — live, on your device.',
-		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts and limits.', 'Press Run to save a report, or just copy what you need.'],
-		limits: ['Counts follow how word processors count; tools like X weigh some characters (links, emoji, CJK) differently, which is shown separately.'],
+		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts. Under More options, include line detail or change the platform counts.', 'Press Run to save a report, or just copy what you need.'],
+		limits: ['Each nonblank line counts as one paragraph. A final line break ends the last line. Platform limits are estimates; services may weigh links, emoji or CJK differently.'],
 		faq: [
 			{ q: 'Does it count Hindi and other languages?', a: 'Yes. Words and characters are counted with your browser’s Unicode rules, so Devanagari, Tamil, Arabic, Chinese and emoji are handled correctly.' },
 			{ q: 'How is reading time calculated?', a: 'At 238 words per minute (the average adult silent reading speed) and 150 words per minute for speaking. Change both under More options.' }
@@ -37,11 +159,11 @@ export const count = defineTool({
 
 export const caseConvert = defineTool({
 	id: 'text.case',
-	version: 1,
+	version: 2,
 	title: 'Case converter',
 	summary: 'UPPER, lower, Title, Sentence, camelCase, snake_case and more.',
 	category: 'text',
-	keywords: ['uppercase', 'lowercase', 'title case', 'sentence case', 'capitalize', 'camelcase', 'PascalCase', 'snake case', 'kebab case', 'kebab-case', 'CONSTANT_CASE', 'change case'],
+	keywords: ['uppercase', 'lowercase', 'title case', 'sentence case', 'capitalize', 'camelcase', 'PascalCase', 'snake case', 'kebab case', 'kebab-case', 'CONSTANT_CASE', 'change case', 'dot case', 'path case', 'url slug', 'slugify'],
 	icon: 'type',
 	kind: 'transform',
 	accepts: textTypes,
@@ -57,34 +179,24 @@ export const caseConvert = defineTool({
 			label: 'Convert to',
 			type: 'select',
 			default: 'title',
-			options: [
-				{ value: 'upper', label: 'UPPER CASE' },
-				{ value: 'lower', label: 'lower case' },
-				{ value: 'title', label: 'Title Case' },
-				{ value: 'sentence', label: 'Sentence case' },
-				{ value: 'camel', label: 'camelCase' },
-				{ value: 'pascal', label: 'PascalCase' },
-				{ value: 'snake', label: 'snake_case' },
-				{ value: 'kebab', label: 'kebab-case' },
-				{ value: 'constant', label: 'CONSTANT_CASE' },
-				{ value: 'alternating', label: 'aLtErNaTiNg' }
-			]
+			options: [...CASE_MODES]
 		}
 	],
 	seo: {
-		answer: 'Change text to UPPER, lower, Title or Sentence case, or to camelCase, PascalCase, snake_case, kebab-case and CONSTANT_CASE for code — instantly and privately.',
+		answer: 'Change text to UPPER, lower, Title or Sentence case, or create identifiers like camelCase, snake_case, dot.case, path/case and URL slugs.',
 		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press Run to save files.'],
+		limits: ['Identifier styles work line by line. Slugs remove Latin accents and apostrophes, keeping letters in other scripts. They are text, not live URLs.'],
 		faq: [{ q: 'Does Title Case keep acronyms?', a: 'Yes. Words like NASA and iPhone keep their capitals, and short words such as “of” and “the” stay lower-case unless they start or end the title.' }]
 	}
 });
 
 export const clean = defineTool({
 	id: 'text.clean',
-	version: 1,
+	version: 2,
 	title: 'Clean & sort text',
 	summary: 'Remove duplicate and empty lines, sort, find & replace, join or split lines.',
 	category: 'text',
-	keywords: ['remove duplicate lines', 'sort lines', 'alphabetical order', 'dedupe', 'find and replace', 'trim whitespace', 'remove empty lines', 'join lines', 'add prefix', 'number lines'],
+	keywords: ['remove duplicate lines', 'sort lines', 'alphabetical order', 'dedupe', 'find and replace', 'trim whitespace', 'remove empty lines', 'join lines', 'add prefix', 'number lines', 'remove line numbers', 'renumber', 'smart quotes', 'normalize punctuation', 'strip html tags', 'remove tags'],
 	icon: 'wand-sparkles',
 	kind: 'transform',
 	accepts: textTypes,
@@ -120,10 +232,15 @@ export const clean = defineTool({
 		{ id: 'regex', label: 'Find is a regular expression', type: 'boolean', default: false, advanced: true, help: 'Use $1, $2 in “Replace with” for groups.' },
 		{ id: 'matchCase', label: 'Match case when finding', type: 'boolean', default: false, advanced: true },
 		{ id: 'ignoreCase', label: 'Ignore case for duplicates and sorting', type: 'boolean', default: false, advanced: true },
+		{ id: 'stripTags', label: 'Remove HTML tags', type: 'boolean', default: false, advanced: true, help: 'Extract plain text without loading pages. Removes comments, scripts and styles. Not an HTML sanitiser.' },
+		{ id: 'straightQuotes', label: 'Replace smart quotes with straight quotes', type: 'boolean', default: false, advanced: true },
+		{ id: 'simplePunctuation', label: 'Simplify dashes and ellipses', type: 'boolean', default: false, advanced: true, help: 'Replace en and em dashes with a hyphen and … with three dots.' },
+		{ id: 'stripNumbers', label: 'Remove line numbers', type: 'boolean', default: false, advanced: true, help: 'Remove a leading number, dot or parenthesis, and space before sorting.' },
 		{ id: 'collapseSpaces', label: 'Collapse repeated spaces', type: 'boolean', default: false, advanced: true },
 		{ id: 'prefix', label: 'Add before each line', type: 'text', default: '', placeholder: 'e.g. - ', advanced: true },
 		{ id: 'suffix', label: 'Add after each line', type: 'text', default: '', placeholder: 'e.g. ,', advanced: true },
 		{ id: 'number', label: 'Number the lines', type: 'boolean', default: false, advanced: true },
+		{ id: 'numberStart', label: 'First line number', type: 'number', min: 0, max: 999999, default: 1, advanced: true, showIf: { param: 'number', equals: true } },
 		{
 			id: 'lines',
 			label: 'Lines',
@@ -140,7 +257,7 @@ export const clean = defineTool({
 	],
 	seo: {
 		answer: 'Tidy any list: remove duplicate and empty lines, trim spaces, sort A→Z or naturally, find & replace (with regular expressions), add prefixes or numbers, and join or split lines — all on your device.',
-		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Tick what to clean and pick a sort order; the preview updates as you go.', 'Copy the result or press Run to save it.'],
+		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Pick a sort order. More options can remove tags and old line numbers, straighten quotes or renumber the result.', 'Copy the result or press Run to save it.'],
 		faq: [{ q: 'Can I remove duplicates without changing the order?', a: 'Yes. With “Keep order”, the first copy of every line stays where it was.' }]
 	}
 });
@@ -177,7 +294,7 @@ export const markdown = defineTool({
 	title: 'Markdown editor',
 	summary: 'Write Markdown with a live preview, paste web pages as Markdown, and save as HTML, Word or PDF.',
 	category: 'text',
-	keywords: ['markdown editor', 'markdown preview', 'markdown viewer', 'md to html', 'markdown to pdf', 'markdown to word', 'md to docx', 'html to markdown', 'web page to markdown', 'readme editor'],
+	keywords: ['markdown editor', 'markdown preview', 'markdown viewer', 'md to html', 'markdown to pdf', 'markdown to word', 'md to docx', 'html to markdown', 'web page to markdown', 'readme editor', 'markdown outline', 'heading navigation', 'link list', 'table of contents'],
 	icon: 'notebook-pen',
 	kind: 'studio',
 	accepts: ['text/markdown', 'text/plain', 'text/html'],
@@ -190,7 +307,7 @@ export const markdown = defineTool({
 	params: [],
 	seo: {
 		answer: 'Write and preview Markdown in your browser, turn a web page or Google Doc into clean Markdown by pasting it, and save your document as Markdown, a web page, a Word file or a PDF — nothing is uploaded.',
-		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the live preview (on phones, switch to Preview).', 'Save as Markdown, HTML or Word, or press Print or PDF and choose “Save as PDF”.'],
+		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the preview. Open Outline & links to jump to a heading or read link destinations without visiting them.', 'Save as Markdown, HTML or Word, or press Print or PDF and choose “Save as PDF”.'],
 		limits: ['Pictures from other sites aren’t shown in the preview, so nothing is fetched from them; saved HTML keeps them.', 'Word files keep headings, lists, tables, links and code; pictures become their descriptions.'],
 		faq: [
 			{ q: 'How do I make a PDF?', a: 'Press Print or PDF and pick “Save as PDF” (or “Microsoft Print to PDF”) as the printer — only the document is printed, without Tiffin around it.' },

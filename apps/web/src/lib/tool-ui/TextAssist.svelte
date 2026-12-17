@@ -3,6 +3,7 @@
 	import {
 		CASE_MODES,
 		cleanOptions,
+		countOptions,
 		formatSeconds,
 		type CaseMode,
 		type CleanResult,
@@ -101,15 +102,7 @@
 		const p = $state.snapshot(params);
 		const timer = setTimeout(() => {
 			void evaluate((id): PreviewRequest => {
-				if (k === 'count')
-					return {
-						id,
-						kind: 'count',
-						text: t,
-						readingWpm: Number(p.readingWpm ?? 238),
-						speakingWpm: Number(p.speakingWpm ?? 150),
-						keywords: Number(p.keywords ?? 10)
-					};
+				if (k === 'count') return { id, kind: 'count', text: t, options: countOptions(p) };
 				if (k === 'case')
 					return { id, kind: 'case', text: t, mode: String(p.mode ?? 'title') as CaseMode };
 				return { id, kind: 'clean', text: t, options: cleanOptions(p) };
@@ -168,22 +161,57 @@
 					<dd>{formatSeconds(stats.speakingSeconds)}</dd>
 				</div>
 			</dl>
-			<h3 class="eyebrow">Limits</h3>
-			<ul class="limits">
-				{#each stats.limits as l (l.id)}
-					{@const over = l.used > l.limit}
-					<li class:over>
-						<span class="lbl">{l.label}</span>
-						<span class="bar" aria-hidden="true">
-							<span style:width="{Math.min(100, (l.used / l.limit) * 100)}%"></span>
-						</span>
-						<span class="val mono">
-							{n(l.used)} / {n(l.limit)}{over ? ` · ${n(l.used - l.limit)} over` : ''}
-						</span>
-						{#if l.note}<span class="sub">{l.note}</span>{/if}
-					</li>
-				{/each}
-			</ul>
+			{#if stats.detail}
+				<h3 class="eyebrow">Line detail</h3>
+				<p class="muted">
+					{n(stats.detail.lines)}
+					{stats.detail.lines === 1 ? 'line' : 'lines'} · {n(stats.detail.blank)} blank. Each nonblank
+					line is one paragraph.
+					{#if stats.detail.lines > stats.detail.rows.length}First {stats.detail.rows.length} lines shown.{/if}
+				</p>
+				{#if stats.detail.rows.length}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling for longer reports) -->
+					<div class="detail" role="region" aria-label="Line and paragraph counts" tabindex="0">
+						<table class="kw">
+							<thead>
+								<tr>
+									<th scope="col">Line</th><th scope="col">Paragraph</th><th scope="col">
+										Words
+									</th><th scope="col">Characters</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each stats.detail.rows as row, i (i)}
+									<tr>
+										<th scope="row">{i + 1}</th>
+										<td>{row.paragraph ?? '-'}</td><td>{n(row.words)}</td><td>
+											{n(row.characters)}
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			{/if}
+			{#if stats.limits.length}
+				<h3 class="eyebrow">Limits</h3>
+				<ul class="limits">
+					{#each stats.limits as l (l.id)}
+						{@const over = l.used > l.limit}
+						<li class:over>
+							<span class="lbl">{l.label}</span>
+							<span class="bar" aria-hidden="true">
+								<span style:width="{Math.min(100, (l.used / l.limit) * 100)}%"></span>
+							</span>
+							<span class="val mono">
+								{n(l.used)} / {n(l.limit)}{over ? ` · ${n(l.used - l.limit)} over` : ''}
+							</span>
+							{#if l.note}<span class="sub">{l.note}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			{#if stats.keywords.length}
 				<h3 class="eyebrow">Top keywords</h3>
 				<table class="kw">
@@ -244,7 +272,12 @@
 	.assist {
 		padding: var(--s-4);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-3);
+	}
+	.detail {
+		overflow: auto;
+		max-height: 18rem;
 	}
 	.tiles {
 		display: grid;
@@ -286,6 +319,15 @@
 		align-items: center;
 		font-size: var(--fs-14);
 	}
+	@media (max-width: 540px) {
+		.limits li {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.bar {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
+	}
 	.bar {
 		height: 6px;
 		border-radius: 999px;
@@ -318,6 +360,9 @@
 		text-align: left;
 		padding: 4px 8px;
 		border-bottom: 1px solid var(--line);
+	}
+	.kw td {
+		overflow-wrap: anywhere;
 	}
 	.kw th {
 		color: var(--muted);

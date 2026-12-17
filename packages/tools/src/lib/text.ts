@@ -1,4 +1,9 @@
 /** Text statistics, case conversion and line clean-up (pure and unit-tested; used by the text tools). */
+import { ToolError } from '@tiffin/core';
+import type { CaseMode } from './case-modes';
+import { htmlDecode } from './codec';
+import { bool, num } from './util';
+export { CASE_MODES, type CaseMode } from './case-modes';
 
 // ── Segmentation ───────────────────────────────────────────────────────────
 
@@ -139,6 +144,11 @@ export interface TextStats {
 	charactersNoSpaces: number;
 	sentences: number;
 	paragraphs: number;
+	detail?: {
+		lines: number;
+		blank: number;
+		rows: { paragraph: number | null; words: number; characters: number }[];
+	};
 	readingSeconds: number;
 	speakingSeconds: number;
 	keywords: Keyword[];
@@ -146,28 +156,66 @@ export interface TextStats {
 	sms: SmsInfo;
 }
 
-export function textStats(text: string, opts: { readingWpm?: number; speakingWpm?: number; keywords?: number } = {}): TextStats {
+export interface CountOptions {
+	readingWpm: number;
+	speakingWpm: number;
+	keywords: number;
+	lineDetail: boolean;
+	platforms: 'standard' | 'extended' | 'none';
+}
+
+export function countOptions(p: Record<string, unknown>): CountOptions {
+	return {
+		readingWpm: num(p.readingWpm, 238),
+		speakingWpm: num(p.speakingWpm, 150),
+		keywords: num(p.keywords, 10),
+		lineDetail: bool(p.lineDetail),
+		platforms: p.platforms === 'extended' || p.platforms === 'none' ? p.platforms : 'standard'
+	};
+}
+
+function lineDetail(text: string, paragraphs: number) {
+	const lines = text.split(/\r?\n/);
+	if (lines.at(-1) === '') lines.pop();
+	let paragraph = 0;
+	const rows = lines.slice(0, 100).map((line) => ({
+		paragraph: line.trim() ? ++paragraph : null,
+		words: wordList(line).length,
+		characters: graphemeCount(line)
+	}));
+	return { lines: lines.length, blank: lines.length - paragraphs, rows };
+}
+
+export function textStats(text: string, opts: Partial<CountOptions> = {}): TextStats {
 	const words = wordList(text);
 	const characters = graphemeCount(text.replace(/\r\n/g, '\n'));
 	const sms = smsInfo(text);
+	const paragraphs = paragraphCount(text);
+	const limits: Limit[] = opts.platforms === 'none' ? [] : [
+		{ id: 'x', label: 'X (Twitter) post', limit: 280, used: xLength(text), note: 'Links count as 23, emoji and CJK as 2' },
+		{ id: 'linkedin', label: 'LinkedIn post', limit: 3000, used: characters },
+		{ id: 'instagram', label: 'Instagram caption', limit: 2200, used: characters },
+		{ id: 'meta', label: 'Meta description', limit: 160, used: characters, note: 'Google shows about 155–160 characters' },
+		{ id: 'title', label: 'Page title (SEO)', limit: 60, used: characters },
+		{ id: 'sms', label: 'One SMS', limit: sms.encoding === 'GSM-7' ? 160 : 70, used: sms.length, note: `${sms.encoding}: ${sms.segments} message${sms.segments === 1 ? '' : 's'}` }
+	];
+	if (opts.platforms === 'extended') limits.push(
+		{ id: 'bluesky', label: 'Bluesky post', limit: 300, used: characters, note: 'Both the character and byte limits apply' },
+		{ id: 'bluesky-bytes', label: 'Bluesky UTF-8 bytes', limit: 3000, used: new TextEncoder().encode(text).length },
+		{ id: 'threads', label: 'Threads post', limit: 500, used: characters, note: 'Estimated using visible characters' }
+	);
 	return {
 		words: words.length,
 		characters,
 		charactersNoSpaces: graphemeCount(text.replace(/\s+/g, '')),
 		sentences: sentenceCount(text),
-		paragraphs: paragraphCount(text),
+		paragraphs,
+		...(opts.lineDetail ? { detail: lineDetail(text, paragraphs) } : {}),
 		readingSeconds: Math.round((words.length / Math.max(50, opts.readingWpm ?? 238)) * 60),
 		speakingSeconds: Math.round((words.length / Math.max(50, opts.speakingWpm ?? 150)) * 60),
 		keywords: topKeywords(words, opts.keywords ?? 10),
 		sms,
-		limits: [
-			{ id: 'x', label: 'X (Twitter) post', limit: 280, used: xLength(text), note: 'Links count as 23, emoji and CJK as 2' },
-			{ id: 'linkedin', label: 'LinkedIn post', limit: 3000, used: characters },
-			{ id: 'instagram', label: 'Instagram caption', limit: 2200, used: characters },
-			{ id: 'meta', label: 'Meta description', limit: 160, used: characters, note: 'Google shows about 155–160 characters' },
-			{ id: 'title', label: 'Page title (SEO)', limit: 60, used: characters },
-			{ id: 'sms', label: 'One SMS', limit: sms.encoding === 'GSM-7' ? 160 : 70, used: sms.length, note: `${sms.encoding}: ${sms.segments} message${sms.segments === 1 ? '' : 's'}` }
-		]
+		limits
 	};
 }
 
@@ -195,30 +243,21 @@ export function statsReport(name: string, st: TextStats, readingWpm: number, spe
 		`${pad('Speaking time', 18)}${formatSeconds(st.speakingSeconds)} at ${speakingWpm} words per minute`,
 		'',
 		'Top keywords',
-		...(st.keywords.length ? st.keywords.map((k) => `  ${pad(k.word, 22)}${pad(n(k.count), 8)}${k.density.toFixed(1)}%`) : ['  (none)']),
-		'',
-		'Limits',
-		...st.limits.map((l) => `  ${pad(l.label, 22)}${n(l.used)} / ${n(l.limit)}  ${l.used <= l.limit ? 'fits' : `${n(l.used - l.limit)} over`}${l.note ? ` — ${l.note}` : ''}`)
+		...(st.keywords.length ? st.keywords.map((k) => `  ${pad(k.word, 22)}${pad(n(k.count), 8)}${k.density.toFixed(1)}%`) : ['  (none)'])
 	];
+	if (st.detail) {
+		const { lines: total, blank, rows } = st.detail;
+		lines.push('', `Line detail — ${n(total)} ${total === 1 ? 'line' : 'lines'}, ${n(blank)} blank`, 'Line\tParagraph\tWords\tCharacters');
+		rows.forEach((row, i) => lines.push(`${i + 1}\t${row.paragraph ?? '-'}\t${row.words}\t${row.characters}`));
+		if (total > rows.length) lines.push(`First ${rows.length} lines shown.`);
+	}
+	if (st.limits.length) lines.push('', 'Limits',
+		...st.limits.map((l) => `  ${pad(l.label, 22)}${n(l.used)} / ${n(l.limit)}  ${l.used <= l.limit ? 'fits' : `${n(l.used - l.limit)} over`}${l.note ? ` — ${l.note}` : ''}`)
+	);
 	return lines.join('\n') + '\n';
 }
 
 // ── Case conversion ────────────────────────────────────────────────────────
-
-export type CaseMode = 'upper' | 'lower' | 'title' | 'sentence' | 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant' | 'alternating';
-
-export const CASE_MODES: { value: CaseMode; label: string }[] = [
-	{ value: 'upper', label: 'UPPER CASE' },
-	{ value: 'lower', label: 'lower case' },
-	{ value: 'title', label: 'Title Case' },
-	{ value: 'sentence', label: 'Sentence case' },
-	{ value: 'camel', label: 'camelCase' },
-	{ value: 'pascal', label: 'PascalCase' },
-	{ value: 'snake', label: 'snake_case' },
-	{ value: 'kebab', label: 'kebab-case' },
-	{ value: 'constant', label: 'CONSTANT_CASE' },
-	{ value: 'alternating', label: 'aLtErNaTiNg' }
-];
 
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'onto', 'or', 'over', 'per', 'the', 'to', 'up', 'via', 'vs', 'with']);
 
@@ -304,8 +343,13 @@ function alternating(text: string): string {
 	return out;
 }
 
-function identifier(line: string, mode: 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant'): string {
+function identifier(line: string, mode: 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant' | 'slug' | 'dot' | 'path'): string {
+	if (mode === 'slug') {
+		const folded = line.replace(/['’]/g, '').normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC');
+		return splitWords(folded).join('-').toLowerCase();
+	}
 	const words = splitWords(line);
+	if (mode === 'dot' || mode === 'path') return words.join(mode === 'dot' ? '.' : '/').toLowerCase();
 	if (!words.length) return line.trim();
 	switch (mode) {
 		case 'camel':
@@ -348,6 +392,10 @@ export type SortMode = 'none' | 'az' | 'za' | 'natural' | 'length' | 'length-des
 
 export interface CleanOptions {
 	trim: boolean;
+	stripTags: boolean;
+	straightQuotes: boolean;
+	simplePunctuation: boolean;
+	stripNumbers: boolean;
 	collapseSpaces: boolean;
 	removeEmpty: boolean;
 	dedupe: boolean;
@@ -360,12 +408,17 @@ export interface CleanOptions {
 	prefix: string;
 	suffix: string;
 	number: boolean;
+	numberStart: number;
 	lines: 'keep' | 'join' | 'split';
 	separator: string;
 }
 
 export const CLEAN_DEFAULTS: CleanOptions = {
 	trim: true,
+	stripTags: false,
+	straightQuotes: false,
+	simplePunctuation: false,
+	stripNumbers: false,
 	collapseSpaces: false,
 	removeEmpty: true,
 	dedupe: false,
@@ -378,6 +431,7 @@ export const CLEAN_DEFAULTS: CleanOptions = {
 	prefix: '',
 	suffix: '',
 	number: false,
+	numberStart: 1,
 	lines: 'keep',
 	separator: ', '
 };
@@ -398,9 +452,44 @@ export function unescapeField(s: string): string {
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Plain-text extraction only. Never interpret pasted markup as a document or load its resources. */
+function withoutTags(input: string): string {
+	const tags = /<!--|<(\/?)([a-z][\w:-]*|!doctype)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+	const block = /^(?:address|article|aside|blockquote|br|div|footer|h[1-6]|header|hr|li|main|ol|p|pre|section|table|tr|ul)$/;
+	let from = 0;
+	let out = '';
+	let separator = '';
+	function append(to: number) {
+		if (to === from) return;
+		if (out && !out.endsWith('\n') && input[from] !== '\n') out += separator;
+		out += input.slice(from, to);
+		separator = '';
+	}
+	for (let match; (match = tags.exec(input));) {
+		append(match.index);
+		const tag = match[2]?.toLowerCase();
+		if (!tag) {
+			const end = input.indexOf('-->', tags.lastIndex);
+			tags.lastIndex = end < 0 ? input.length : end + 3;
+		} else if (!match[1] && (tag === 'script' || tag === 'style')) {
+			const close = tag === 'script' ? /<\/script\s*>/gi : /<\/style\s*>/gi;
+			close.lastIndex = tags.lastIndex;
+			tags.lastIndex = close.test(input) ? close.lastIndex : input.length;
+		} else if (block.test(tag)) separator = '\n';
+		else if ((tag === 'td' || tag === 'th') && !separator) separator = ' ';
+		from = tags.lastIndex;
+	}
+	append(input.length);
+	return htmlDecode(out);
+}
+
 export function cleanText(input: string, options: Partial<CleanOptions> = {}): CleanResult {
 	const o = { ...CLEAN_DEFAULTS, ...options };
-	let text = input.replace(/\r\n?/g, '\n');
+	if (o.number && (!Number.isInteger(o.numberStart) || o.numberStart < 0 || o.numberStart > 999999))
+		throw new ToolError('Use a whole first line number from 0 to 999,999.');
+	let text = (o.stripTags ? withoutTags(input) : input).replace(/\r\n?/g, '\n');
+	if (o.straightQuotes) text = text.replace(/[‘’‚‛]/g, "'").replace(/[“”„‟]/g, '"');
+	if (o.simplePunctuation) text = text.replace(/[–—]/g, '-').replace(/…/g, '...');
 	const trailingNewline = text.endsWith('\n');
 	if (trailingNewline) text = text.slice(0, -1);
 	const separator = unescapeField(o.separator);
@@ -408,6 +497,7 @@ export function cleanText(input: string, options: Partial<CleanOptions> = {}): C
 	let lines = text === '' ? [] : text.split('\n');
 	const linesIn = lines.length;
 
+	if (o.stripNumbers) lines = lines.map((l) => l.replace(/^([ \t]*)\d+[.)][ \t]+/, '$1'));
 	if (o.trim) lines = lines.map((l) => l.trim());
 	if (o.collapseSpaces) lines = lines.map((l) => l.replace(/[ \t\u00a0]+/g, ' '));
 
@@ -481,11 +571,10 @@ export function cleanText(input: string, options: Partial<CleanOptions> = {}): C
 	const prefix = unescapeField(o.prefix);
 	const suffix = unescapeField(o.suffix);
 	if (prefix || suffix || o.number) {
-		let n = 0;
+		let n = o.numberStart;
 		lines = lines.map((l) => {
 			if (!l.trim()) return l;
-			n++;
-			return `${o.number ? `${n}. ` : ''}${prefix}${l}${suffix}`;
+			return `${o.number ? `${n++}. ` : ''}${prefix}${l}${suffix}`;
 		});
 	}
 
@@ -512,6 +601,10 @@ export function cleanOptions(p: Record<string, unknown>): CleanOptions {
 	const lines = text('lines', 'keep');
 	return {
 		trim: flag('trim'),
+		stripTags: flag('stripTags'),
+		straightQuotes: flag('straightQuotes'),
+		simplePunctuation: flag('simplePunctuation'),
+		stripNumbers: flag('stripNumbers'),
 		collapseSpaces: flag('collapseSpaces'),
 		removeEmpty: flag('removeEmpty'),
 		dedupe: flag('dedupe'),
@@ -524,6 +617,7 @@ export function cleanOptions(p: Record<string, unknown>): CleanOptions {
 		prefix: text('prefix'),
 		suffix: text('suffix'),
 		number: flag('number'),
+		numberStart: Number(p.numberStart ?? 1),
 		lines: lines === 'join' || lines === 'split' ? lines : 'keep',
 		separator: text('separator', ', ')
 	};

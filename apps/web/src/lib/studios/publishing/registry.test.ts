@@ -7,6 +7,14 @@ it('routes image and publishing jobs to one studio, keeping video conversion sep
 		['image.compare', ['compare images', 'image diff', 'before after slider']],
 		['image.to-gif', ['gif maker', 'photos to gif', 'png to gif']],
 		['media.to-gif', ['video to gif']],
+		['image.gif-frames', ['gif to png', 'gif frame explorer', 'extract gif frames']],
+		['image.viewer', ['photo viewer', 'local image viewer']],
+		['text.unicode', ['unicode inspector', 'code point', 'invisible characters']],
+		['text.repetition', ['repeated phrases', 'word frequency']],
+		['text.styled', ['fancy text', 'restore plain text']],
+		['text.caption', ['caption formatter', 'readable hashtags']],
+		['text.placeholder', ['lorem ipsum', 'dummy text']],
+		['text.list', ['extract emails', 'extract links']],
 		['image.colour-vision', ['color blind', 'colour blindness simulator', 'protanopia']],
 		['dev.code-snapshot', ['code screenshot', 'code to image', 'snippet to png']],
 		[
@@ -34,6 +42,16 @@ it('keeps the screenshot and CSV handoffs temporary and does not offer real file
 	expect(choices('text/csv', 'text/csv')).not.toContain('data.ctf-results');
 	for (const type of ['text/csv', 'image/png', 'text/plain'])
 		expect(choices(type)).not.toContain('security.privacy-ctf');
+});
+
+it('separates animated GIF handoffs from sets of local stills', () => {
+	const has = (id: string, ...types: string[]) =>
+		compatibleTools(types.map((type) => ({ type }))).some((t) => t.id === id && t.temporary);
+	expect(has('image.gif-frames', 'image/gif')).toBe(true);
+	expect(has('image.gif-frames', 'image/gif', 'image/gif')).toBe(false);
+	expect(has('image.viewer', 'image/png', 'image/gif')).toBe(false);
+	expect(has('image.viewer', 'image/jpeg', 'image/png', 'image/webp')).toBe(true);
+	expect(has('image.viewer', ...Array<string>(41).fill('image/png'))).toBe(false);
 });
 
 it('only offers publishing handoffs that use the entire selection', () => {

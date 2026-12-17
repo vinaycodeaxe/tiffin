@@ -2,7 +2,14 @@ import { crc32 } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import { activeDownloads, expect, pngFile, test } from './fixtures';
 import { expectAccessible, imagePixels, pixelPng, pngSize } from './formats';
-import { accessibleStudio, matchesPreview, narrow, saveImage } from './publishing';
+import {
+	accessibleStudio,
+	choose,
+	keepShelf,
+	matchesPreview,
+	narrow,
+	saveImage
+} from './publishing';
 
 const shot = 'tools/screenshot-beautifier';
 const social = 'tools/social-card-maker';
@@ -20,16 +27,7 @@ const leaks: string[] = [];
 test.beforeEach(narrow);
 test.beforeEach(async ({ page, context }) => {
 	leaks.length = 0;
-	await page.addInitScript(() => {
-		localStorage.setItem('tiffin:prefs', JSON.stringify({ keepShelf: true, calm: true }));
-		// A private WebKit context can reject a Blob write, so check attempts, not just stored files.
-		// eslint-disable-next-line @typescript-eslint/unbound-method -- called with the store below
-		const put = IDBObjectStore.prototype.put;
-		IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
-			if (this.name === 'shelf') sessionStorage.setItem('test:shelf-write', 'yes');
-			return key === undefined ? put.call(this, value) : put.call(this, value, key);
-		};
-	});
+	await keepShelf(page);
 	context.on('request', (r) => {
 		if (r.method() !== 'GET' || r.postData() || privateText.test(decodeURIComponent(r.url())))
 			leaks.push(r.url());
@@ -195,13 +193,7 @@ test('one temporary Home handoff supports drag, annotations, framing and replace
 				pixelPng(400, 220, () => blue)
 			)
 		);
-	const action = page
-		.getByRole('main')
-		.locator('button')
-		.filter({ hasText: 'Screenshot beautifier' });
-	await expect(action).toHaveCount(1);
-	if (!(await action.isVisible())) await page.getByText('More tools for these files').click();
-	await action.click();
+	await choose(page.getByRole('main'), 'Screenshot beautifier');
 	await expect(button(page, 'Download PNG')).toBeEnabled();
 	await page.getByRole('radio', { name: 'Device' }).click();
 	const device = await saveImage(page);

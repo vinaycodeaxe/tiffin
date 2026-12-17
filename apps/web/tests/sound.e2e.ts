@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { activeDownloads, downloaded, expect, test } from './fixtures';
 import { imagePixels } from './formats';
-import { accessibleStudio, narrow, saveImage } from './publishing';
+import { accessibleStudio, choose, keepShelf, narrow, saveImage } from './publishing';
 import { crossings, makeWav, wavSamples } from './wav';
 
 const rate = 48000;
@@ -122,15 +122,7 @@ test(
 	'the home handoff and local flag puzzle leave no media or answers behind',
 	{ tag: '@base' },
 	async ({ page, context, baseURL }) => {
-		await page.addInitScript(() => {
-			localStorage.setItem('tiffin:prefs', JSON.stringify({ keepShelf: true, calm: true }));
-			// eslint-disable-next-line @typescript-eslint/unbound-method -- rebound to the original store
-			const put = IDBObjectStore.prototype.put;
-			IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
-				if (this.name === 'shelf') sessionStorage.setItem('test:shelf-write', 'yes');
-				return key === undefined ? put.call(this, value) : put.call(this, value, key);
-			};
-		});
+		await keepShelf(page);
 		const requests: string[] = [];
 		// On first use the service worker probes every optional script with only-if-cached.
 		// Observe actual worker launches rather than counting that cache lookup as transcription.
@@ -146,13 +138,7 @@ test(
 		});
 		await page.goto('./');
 		await input(page).setInputFiles(recording);
-		const suggestion = page
-			.getByRole('main')
-			.locator('button')
-			.filter({ hasText: 'Audio visualiser' });
-		await expect(suggestion).toHaveCount(1);
-		if (!(await suggestion.isVisible())) await page.getByText('More tools for these files').click();
-		await suggestion.click();
+		await choose(page.getByRole('main'), 'Audio visualiser');
 		await expect(page.getByRole('img', { name: /Stereo waveform/ })).toBeVisible();
 		await button(page, 'Try a puzzle').press('Enter');
 		await expect(page.getByRole('img', { name: /Mono waveform.*4\.200.*6000 Hz/ })).toBeVisible();

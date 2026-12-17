@@ -13,6 +13,7 @@ it('finds everyday jobs on their existing tool pages', () => {
 it('separates audio inspection, editing and practice from the existing converter', () => {
 	for (const [query, id] of [
 		['spectrogram', 'media.visualiser'],
+		['frequency spectrum', 'media.visualiser'],
 		['audio lab', 'media.visualiser'],
 		['audio flag', 'media.visualiser'],
 		['sample rate', 'media.info'],

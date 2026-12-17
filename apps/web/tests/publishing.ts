@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { downloaded, expect, pngFile } from './fixtures';
 import { expectAccessible, pixelPng } from './formats';
 
@@ -9,6 +9,26 @@ export const red = pngFile(
 
 export async function narrow({ page, isMobile }: { page: Page; isMobile: boolean }) {
 	if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+}
+
+export async function choose(panel: Locator, name: string) {
+	const action = panel.locator('button').filter({ hasText: name });
+	await expect(action).toHaveCount(1);
+	if (!(await action.isVisible())) await panel.getByText('More tools for these files').click();
+	await action.click();
+}
+
+export async function keepShelf(page: Page) {
+	await page.addInitScript(() => {
+		localStorage.setItem('tiffin:prefs', JSON.stringify({ keepShelf: true, calm: true }));
+		// Private WebKit can reject Blob writes. Detect the attempt, not just its absence on reload.
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- rebound to the original store below
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+			if (this.name === 'shelf') sessionStorage.setItem('test:shelf-write', 'yes');
+			return key === undefined ? put.call(this, value) : put.call(this, value, key);
+		};
+	});
 }
 
 export async function accessibleStudio(page: Page) {

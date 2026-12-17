@@ -1,5 +1,7 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { DOCX_MIME, downloaded, expect, makeDocx, pdfFile, readZip, test } from './fixtures';
+import { expectAccessible } from './formats';
+import { narrow } from './publishing';
 
 async function save(
 	page: import('@playwright/test').Page
@@ -12,6 +14,78 @@ async function save(
 }
 
 test.describe('text tools', () => {
+	test.beforeEach(narrow);
+
+	test('can show line detail and extend or omit platform counts in previews and reports', async ({
+		page
+	}) => {
+		await page.goto('tools/word-counter');
+		await page.getByLabel('Your text').fill('One 👍🏽\n\nTwo words\n');
+		const counts = page.getByRole('region', { name: 'Live counts' });
+		await expect(counts).toContainText('X (Twitter) post');
+		await expect(counts).not.toContainText('Bluesky');
+		await page.getByRole('button', { name: /More options/ }).click();
+		await page.getByText('Line and paragraph detail', { exact: true }).click();
+		await expect(page.getByRole('switch', { name: 'Line and paragraph detail' })).toBeChecked();
+		const table = counts.getByRole('region', { name: 'Line and paragraph counts' });
+		await expect(table.getByRole('row').last().getByRole('cell')).toHaveText(['2', '2', '9']);
+		await expect(counts).toContainText('3 lines · 1 blank');
+		await page.getByRole('radio', { name: 'None', exact: true }).click();
+		await expect(counts).not.toContainText('X (Twitter) post');
+		await page.getByRole('radio', { name: 'Extended', exact: true }).click();
+		await expect(counts).toContainText('Bluesky UTF-8 bytes');
+		await expectAccessible(page);
+		await page.getByRole('button', { name: 'Word counter', exact: true }).click();
+		const report = (await save(page)).data.toString();
+		expect(report).toContain('1\t1\t1\t5\n2\t-\t0\t0\n3\t2\t2\t9');
+		expect(report).toMatch(/Bluesky UTF-8 bytes\s+24 \/ 3,000/);
+		expect(report).toContain('Threads post');
+	});
+
+	test('creates URL slugs, dot and path cases line by line', async ({ page }) => {
+		await page.goto('tools/case-converter');
+		await page.getByLabel('Your text').fill('CrèmeBrûlée\nCity map');
+		const preview = page.getByLabel('Result preview');
+		for (const [mode, expected] of [
+			['dot.case', 'crème.brûlée\ncity.map'],
+			['path/case', 'crème/brûlée\ncity/map'],
+			['URL slug', 'creme-brulee\ncity-map']
+		] as const) {
+			await page.getByRole('button', { name: mode, exact: true }).click();
+			await expect(preview).toHaveValue(expected);
+		}
+		await page.getByRole('button', { name: 'Case converter', exact: true }).click();
+		expect((await save(page)).data.toString()).toBe('creme-brulee\ncity-map');
+	});
+
+	test('cleans pasted tags, smart punctuation and numbering without fetching content', async ({
+		page
+	}) => {
+		await page.goto('tools/clean-sort-text');
+		await page
+			.getByLabel('Your text')
+			.fill(
+				'<p>5) “Hi…”</p><img src="https://example.test/pic"><script>ignored</script><p>8. A—B</p>'
+			);
+		await page.getByRole('button', { name: /More options/ }).click();
+		for (const name of [
+			'Remove HTML tags',
+			'Replace smart quotes with straight quotes',
+			'Simplify dashes and ellipses',
+			'Remove line numbers',
+			'Number the lines'
+		]) {
+			await page.getByText(name, { exact: true }).click();
+			await expect(page.getByRole('switch', { name, exact: true })).toBeChecked();
+		}
+		await page.getByLabel('First line number').fill('12');
+		await page.getByLabel('First line number').press('Tab');
+		const expected = '12. "Hi..."\n13. A-B';
+		await expect(page.getByLabel('Result preview')).toHaveValue(expected);
+		await page.getByRole('button', { name: 'Clean & sort text', exact: true }).click();
+		expect((await save(page)).data.toString()).toBe(expected);
+	});
+
 	test('word counter counts as you type and saves a report @smoke', async ({ page }) => {
 		await page.goto('tools/word-counter');
 		await page

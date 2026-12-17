@@ -8,6 +8,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	try {
 		res = cleanText(await readText(f), cleanOptions(params));
 	} catch (e) {
+		if (e instanceof ToolError) throw e;
 		throw new ToolError((e as Error).message, 'Check the Find pattern, or turn off “Find is a regular expression”.');
 	}
 	const parts = [

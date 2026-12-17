@@ -1,9 +1,42 @@
 import { describe, expect, it, vi } from 'vitest';
 import { codeLayout, type SnapshotSettings } from '../src/lib/code-snapshot';
 import { postPrefix, splitThread } from '../src/lib/thread';
+import { inspectUnicode } from '../src/lib/unicode';
 
 const segmenter = new Intl.Segmenter('en', { granularity: 'grapheme' });
 const segments = (text: string) => Array.from(segmenter.segment(text), (part) => part.segment);
+
+describe('Unicode inspector', () => {
+	it('keeps joined characters intact, reporting every point and the original UTF-16 offset', () => {
+		const { groups, count } = inspectUnicode('e\u0301👩🏽‍💻🇮🇳क्षि\r\n');
+		expect(count).toBe(14);
+		expect(groups.map((g) => [g.offset, g.points.length])).toEqual([[0, 2], [2, 4], [9, 2], [13, 4], [17, 2]]);
+		expect(groups[0]!.points[1]).toMatchObject({ glyph: '◌\u0301', escape: '\\u0301', script: 'Inherited', special: true });
+		expect(groups[1]!.glyph).toBe('👩🏽‍💻');
+		expect(groups[1]!.points[2]).toMatchObject({ label: 'Zero width joiner', glyph: '', code: 'U+200D', value: 8205 });
+		expect(groups[1]!.points[3]!.escape).toBe('\\u{1F4BB}');
+		expect(groups[3]!.points[0]!.script).toBe('Devanagari');
+	});
+
+	it('exposes separators, bidi controls and selectors without displaying invisible glyphs as letters', () => {
+		const { groups } = inspectUnicode(' \t\u00a0\u200b\u202e\ufeff\ufe0f');
+		expect(groups.every((g) => g.special && !g.glyph)).toBe(true);
+		expect(groups.flatMap((g) => g.points.map((p) => p.label))).toEqual([
+			'Space', 'Tab', 'No-break space', 'Zero width space', 'Right-to-left override', 'BOM / zero width no-break space', 'Variation selector'
+		]);
+	});
+
+	it('does not claim to know grapheme boundaries without browser support', () => {
+		vi.stubGlobal('Intl', {});
+		try {
+			const inspected = inspectUnicode('👩‍💻');
+			expect(inspected.segmented).toBe(false);
+			expect(inspected.groups.map((g) => g.points[0]!.code)).toEqual(['U+1F469', 'U+200D', 'U+1F4BB']);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
 
 describe('thread preparation', () => {
 	it('preserves every grapheme, line break and intact HTTP or www link in order', () => {

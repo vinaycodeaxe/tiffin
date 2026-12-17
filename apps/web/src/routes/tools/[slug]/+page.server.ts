@@ -162,8 +162,24 @@ const related: Record<string, string[]> = {
 		'image.watermark',
 		'image.colour-vision'
 	],
-	'image.compare': ['image.photo-editor', 'image.resize', 'image.compress', 'image.collage'],
+	'image.compare': [
+		'image.photo-editor',
+		'image.resize',
+		'image.compress',
+		'image.collage',
+		'image.viewer'
+	],
+	'image.gif-frames': [
+		'text.unicode',
+		'media.visualiser',
+		'image.viewer',
+		'image.to-gif',
+		'media.frames',
+		'image.compare'
+	],
+	'image.viewer': ['image.gif-frames', 'image.compare', 'image.photo-editor', 'image.exif'],
 	'image.to-gif': [
+		'image.gif-frames',
 		'media.to-gif',
 		'media.frames',
 		'image.resize',
@@ -177,7 +193,9 @@ const related: Record<string, string[]> = {
 		'media.editor',
 		'media.silence',
 		'media.audio',
-		'media.record'
+		'media.record',
+		'text.unicode',
+		'image.gif-frames'
 	],
 	'media.info': ['media.visualiser', 'media.extract-audio', 'media.convert', 'media.audio'],
 	'media.silence': ['media.visualiser', 'media.editor', 'media.trim', 'media.denoise'],
@@ -195,8 +213,37 @@ const related: Record<string, string[]> = {
 	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
 	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
-	'text.thread': ['text.count', 'text.clean', 'image.social-card', 'dev.code-snapshot'],
-	'text.count': ['text.thread', 'text.clean', 'text.case', 'text.markdown'],
+	'text.thread': [
+		'text.count',
+		'text.clean',
+		'image.social-card',
+		'dev.code-snapshot',
+		'text.caption'
+	],
+	'text.count': [
+		'text.thread',
+		'text.clean',
+		'text.case',
+		'text.markdown',
+		'text.unicode',
+		'text.repetition'
+	],
+	'text.unicode': [
+		'image.gif-frames',
+		'media.visualiser',
+		'text.count',
+		'text.clean',
+		'text.case',
+		'text.styled'
+	],
+	'text.repetition': ['text.count', 'text.list', 'text.clean', 'text.markdown'],
+	'text.styled': ['text.unicode', 'text.case', 'text.caption', 'text.placeholder'],
+	'text.caption': ['text.thread', 'text.styled', 'text.count', 'text.list'],
+	'text.placeholder': ['text.count', 'text.styled', 'text.markdown', 'data.sample-data'],
+	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
+	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
+	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
+	'text.markdown': ['text.count', 'text.repetition', 'text.list', 'text.placeholder'],
 	'image.social-card': [
 		'text.thread',
 		'dev.code-snapshot',

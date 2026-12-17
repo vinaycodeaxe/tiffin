@@ -8,18 +8,12 @@ import {
 	type CaseMode,
 	type CleanOptions,
 	type CleanResult,
+	type CountOptions,
 	type TextStats
 } from '@tiffin/tools/lib/text';
 
 export type PreviewRequest =
-	| {
-			id: number;
-			kind: 'count';
-			text: string;
-			readingWpm: number;
-			speakingWpm: number;
-			keywords: number;
-	  }
+	| { id: number; kind: 'count'; text: string; options: CountOptions }
 	| { id: number; kind: 'case'; text: string; mode: CaseMode }
 	| { id: number; kind: 'clean'; text: string; options: CleanOptions };
 
@@ -34,11 +28,7 @@ self.onmessage = (e: MessageEvent<PreviewRequest>) => {
 	let res: PreviewResponse;
 	try {
 		if (req.kind === 'count') {
-			const stats = textStats(req.text, {
-				readingWpm: req.readingWpm,
-				speakingWpm: req.speakingWpm,
-				keywords: req.keywords
-			});
+			const stats = textStats(req.text, req.options);
 			res = { id: req.id, ok: true, kind: 'count', stats };
 		} else if (req.kind === 'case') {
 			res = { id: req.id, ok: true, kind: 'case', text: convertCase(req.text, req.mode) };

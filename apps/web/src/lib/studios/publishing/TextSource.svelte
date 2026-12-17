@@ -12,11 +12,17 @@
 		label,
 		value,
 		maxBytes,
+		limitInput = false,
+		inspect = false,
+		example,
 		onvalue
 	}: Intake & {
 		label: string;
 		value: string;
 		maxBytes: number;
+		limitInput?: boolean;
+		inspect?: boolean;
+		example?: string;
 		onvalue: (content: string) => void;
 	} = $props();
 	let loading = $state(false);
@@ -28,6 +34,20 @@
 		loading = false;
 		error = '';
 		onvalue(text);
+	}
+
+	function edit(input: HTMLTextAreaElement) {
+		const text = input.value;
+		if (
+			limitInput &&
+			(text.length > maxBytes || new TextEncoder().encode(text).length > maxBytes)
+		) {
+			input.value = value;
+			change(value);
+			error = `Text unchanged. Use up to ${maxBytes / 1000} KB of UTF-8 text.`;
+			return;
+		}
+		change(text);
 	}
 
 	async function read(list: (File | TFile)[]) {
@@ -44,10 +64,11 @@
 				throw new ToolError(`Use up to ${maxBytes / 1000} KB of UTF-8 text.`);
 			const data = await file.blob.arrayBuffer();
 			if (id !== version) return;
-			const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
-			if (text.includes('\0'))
+			// The inspector must also be able to show the BOM and whitespace-only files.
+			const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: inspect }).decode(data);
+			if (!inspect && text.includes('\0'))
 				throw new ToolError('This looks like binary data. Choose a UTF-8 text file.');
-			if (!text.trim()) throw new ToolError('This file has no text to use.');
+			if (!(inspect ? text : text.trim())) throw new ToolError('This file has no text to use.');
 			onvalue(text);
 		} catch (e) {
 			if (version === id)
@@ -84,17 +105,31 @@
 			spellcheck="false"
 			placeholder="Type or paste plain text here"
 			{value}
-			oninput={(e) => change(e.currentTarget.value)}
+			oninput={(e) => edit(e.currentTarget)}
 			ondragover={(e) => {
 				if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
 			}}
 			ondrop={filesFromEditor}
 			onpaste={filesFromEditor}></textarea>
 	</label>
-	<DropZone {accept} paste title="Text file" onfiles={read}>
+	<DropZone
+		{accept}
+		paste
+		title="Text file"
+		onfiles={read}
+		onreject={limitInput
+			? (message: string) => {
+					change('');
+					error = message;
+				}
+			: undefined}
+	>
 		{#snippet children(choose)}
 			<div class="row">
 				<Button icon="file-text" onclick={choose}>Open text file</Button>
+				{#if example}
+					<Button icon="sparkles" onclick={() => change(example)}>Try a practice puzzle</Button>
+				{/if}
 				<Button variant="ghost" icon="x" onclick={() => change('')}>
 					{loading ? 'Cancel' : 'Clear'}
 				</Button>
