@@ -17,9 +17,10 @@
 		wordsInternational
 	} from '@tiffin/tools/lib/numwords';
 	import { formatNumber } from '@tiffin/tools/lib/money';
-	import { readQuery, writeQuery } from '#lib/url-state.js';
+	import { cancelQueryWrite, readQuery, writeQuery } from '#lib/url-state.js';
 	import CalcActions from './CalcActions.svelte';
 	import CalcField from './CalcField.svelte';
+	import Numerals from './maths/Numerals.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 
@@ -42,6 +43,7 @@
 	];
 
 	let cat = $state('length');
+	let numerals = $state(false);
 	let value = $state(1);
 	let from = $state('m');
 	let to = $state('ft');
@@ -55,7 +57,7 @@
 	onMount(() => {
 		const q = readQuery();
 		const c = q.get('c') ?? 'length';
-		cat = c in PAIRS ? c : 'length';
+		cat = Object.hasOwn(PAIRS, c) ? c : 'length';
 		const ids = unitsOf(cat).map((u) => u.id);
 		from = ids.includes(q.get('f') ?? '') ? q.get('f')! : PAIRS[cat]![0];
 		to = ids.includes(q.get('t') ?? '') ? q.get('t')! : PAIRS[cat]![1];
@@ -65,11 +67,16 @@
 	});
 
 	$effect(() => {
+		if (numerals) {
+			cancelQueryWrite();
+			return;
+		}
 		const state = { c: cat === 'length' ? '' : cat, v: value, f: from, t: to };
 		if (ready) writeQuery(state);
 	});
 
 	function pick(c: string) {
+		numerals = false;
 		if (c === cat) return;
 		cat = c;
 		[from, to] = PAIRS[c]!;
@@ -146,48 +153,55 @@
 <div class="calc">
 	<nav class="tabs no-print" aria-label="Kind of unit">
 		{#each TABS as t (t.id)}
-			<button type="button" aria-pressed={cat === t.id} onclick={() => pick(t.id)}>
+			<button type="button" aria-pressed={!numerals && cat === t.id} onclick={() => pick(t.id)}>
 				{t.label}
 			</button>
 		{/each}
+		<button type="button" aria-pressed={numerals} onclick={() => (numerals = true)}>
+			Roman & ordinals
+		</button>
 	</nav>
 
-	<section class="card pane" aria-labelledby="unit-h">
-		<h2 id="unit-h" class="h">{TABS.find((t) => t.id === cat)?.label}</h2>
-		<div class="row3">
-			<CalcField id="unit-value" label="Value" bind:value decimals={10} />
-			<label class="field">
-				<span class="label">From</span>
-				<select class="input" bind:value={from}>
-					{#each units as u (u.id)}<option value={u.id}>{u.label}</option>{/each}
-				</select>
-			</label>
-			<Button variant="ghost" icon="arrow-left-right" aria-label="Swap units" onclick={swap}
-			></Button>
-			<label class="field">
-				<span class="label">To</span>
-				<select class="input" bind:value={to}>
-					{#each units as u (u.id)}<option value={u.id}>{u.label}</option>{/each}
-				</select>
-			</label>
-		</div>
-		<div class="answer" aria-live="polite">
-			{#if invalidTemp}
-				<p class="err">That's below absolute zero (−273.15 °C).</p>
-			{:else if result !== null}
-				<p class="big mono" data-testid="unit-result">{formatValue(result)}</p>
-				<p class="muted">{unitLabel(to)} · <span class="mono">{sentence}</span></p>
-			{:else}
-				<p class="muted">Type a number to convert.</p>
+	{#if numerals}
+		<Numerals />
+	{:else}
+		<section class="card pane" aria-labelledby="unit-h">
+			<h2 id="unit-h" class="h">{TABS.find((t) => t.id === cat)?.label}</h2>
+			<div class="row3">
+				<CalcField id="unit-value" label="Value" bind:value decimals={10} />
+				<label class="field">
+					<span class="label">From</span>
+					<select class="input" bind:value={from}>
+						{#each units as u (u.id)}<option value={u.id}>{u.label}</option>{/each}
+					</select>
+				</label>
+				<Button variant="ghost" icon="arrow-left-right" aria-label="Swap units" onclick={swap}
+				></Button>
+				<label class="field">
+					<span class="label">To</span>
+					<select class="input" bind:value={to}>
+						{#each units as u (u.id)}<option value={u.id}>{u.label}</option>{/each}
+					</select>
+				</label>
+			</div>
+			<div class="answer" aria-live="polite">
+				{#if invalidTemp}
+					<p class="err">That's below absolute zero (−273.15 °C).</p>
+				{:else if result !== null}
+					<p class="big mono" data-testid="unit-result">{formatValue(result)}</p>
+					<p class="muted">{unitLabel(to)} · <span class="mono">{sentence}</span></p>
+				{:else}
+					<p class="muted">Type a number to convert.</p>
+				{/if}
+			</div>
+			{#if result !== null && !invalidTemp}
+				<div class="no-print"><CopyButton text={sentence} label="Copy result" /></div>
 			{/if}
-		</div>
-		{#if result !== null && !invalidTemp}
-			<div class="no-print"><CopyButton text={sentence} label="Copy result" /></div>
-		{/if}
-		<CalcActions onreset={reset} />
-	</section>
+			<CalcActions onreset={reset} />
+		</section>
+	{/if}
 
-	{#if amount !== null}
+	{#if !numerals && amount !== null}
 		<section class="card pane" aria-labelledby="words-h">
 			<h2 id="words-h" class="h">In figures and words</h2>
 			<dl class="facts">
@@ -215,7 +229,7 @@
 		</section>
 	{/if}
 
-	{#if all.length && !invalidTemp}
+	{#if !numerals && all.length && !invalidTemp}
 		<section class="card pane" aria-labelledby="all-h">
 			<h2 id="all-h" class="h">{formatValue(value)} {symbol(from)} in every unit</h2>
 			<ul class="all">

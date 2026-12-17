@@ -24,8 +24,9 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import Calendar from './maths/Calendar.svelte';
 
-	type Tab = 'convert' | 'diff' | 'add';
+	type Tab = 'convert' | 'diff' | 'add' | 'calendar';
 	let tab = $state<Tab>('convert');
 	const here = localZone();
 	const zones = timeZones();
@@ -130,23 +131,30 @@
 			options={[
 				{ value: 'convert', label: 'Convert' },
 				{ value: 'diff', label: 'Difference' },
-				{ value: 'add', label: 'Add / subtract' }
+				{ value: 'add', label: 'Add / subtract' },
+				{ value: 'calendar', label: 'Weeks & working days' }
 			]}
 		/>
-		<label class="zone">
-			<span class="label">Time zone for dates without an offset</span>
-			<input
-				class="input mono"
-				list="tz-list"
-				bind:value={zoneIn}
-				aria-invalid={!zoneOk}
-				spellcheck="false"
-			/>
-		</label>
+		{#if tab !== 'calendar'}
+			<label class="zone">
+				<span class="label">Time zone for dates without an offset</span>
+				<input
+					class="input mono"
+					list="tz-list"
+					bind:value={zoneIn}
+					aria-invalid={!zoneOk}
+					spellcheck="false"
+				/>
+			</label>
+		{/if}
 	</div>
-	{#if !zoneOk}<p class="err" role="alert">Unknown time zone “{zoneIn}” — using UTC.</p>{/if}
+	{#if tab !== 'calendar' && !zoneOk}<p class="err" role="alert">
+			Unknown time zone “{zoneIn}” — using UTC.
+		</p>{/if}
 
-	{#if tab === 'convert'}
+	{#if tab === 'calendar'}
+		<Calendar />
+	{:else if tab === 'convert'}
 		<section class="card pane" aria-label="Convert a timestamp">
 			<div class="row">
 				<label class="field grow">
@@ -259,6 +267,10 @@
 					/>
 				</label>
 			</div>
+			<p class="muted small">
+				Weekdays include the earlier date and exclude the later date. Use Weeks & working days to
+				deduct holidays.
+			</p>
 			{#if diff}
 				<p class="big" aria-live="polite">
 					{diff.sign < 0 ? '−' : ''}{diff.years} years, {diff.months} months, {diff.days} days,

@@ -143,15 +143,178 @@ export const sip = defineTool({
 export const units = defineTool({
 	...studio(),
 	id: 'calc.units',
-	version: 1,
+	version: 2,
 	title: 'Unit converter',
-	summary: 'Length, weight, area, temperature, data and more — plus lakh/crore ↔ million.',
+	summary: 'Length, weight, area, temperature, data and more — plus lakh/crore ↔ million and Roman numerals.',
 	category: 'calculator',
-	keywords: ['unit converter', 'convert', 'volume', 'speed', 'bytes', 'data size', 'cm to inch', 'kg to lb', 'celsius to fahrenheit', 'acre', 'gaj', 'tola', 'mb to gb', 'lakh', 'crore', 'million', 'number in words'],
+	keywords: ['unit converter', 'convert', 'volume', 'speed', 'bytes', 'data size', 'cm to inch', 'kg to lb', 'celsius to fahrenheit', 'acre', 'gaj', 'tola', 'mb to gb', 'lakh', 'crore', 'million', 'number in words', 'roman numerals', 'roman to decimal', 'number to roman', 'ordinal numbers', 'number formats'],
 	icon: 'ruler',
 	ui: 'calc-units',
 	seo: {
 		answer: 'Convert length, weight, temperature, area, volume, speed, data size, time, energy and pressure — including tola, gaj, guntha and cent — and switch numbers between lakh/crore and million/billion, in words too.',
-		steps: ['Pick a kind of unit.', 'Type a value and choose the units — every other unit is listed too.', 'Use “Numbers” for lakh/crore conversions and amounts in words.']
+		steps: ['Pick a kind of unit.', 'Type a value and choose the units — every other unit is listed too.', 'Use “Numbers” for lakh/crore conversions and amounts in words, or “Roman & ordinals” for numbers from 1 to 3999.']
+	}
+});
+
+const local = () => ({ ...studio(), version: 1, temporary: true, maxFiles: 0 } as const);
+
+export const duration = defineTool({
+	...local(),
+	id: 'calc.duration',
+	title: 'Duration calculator',
+	summary: 'Add or subtract elapsed hours, minutes, seconds and fractions, even past 24 hours.',
+	category: 'calculator',
+	keywords: ['add time', 'subtract time', 'time calculator', 'sum durations', 'total hours', 'time sheet', 'milliseconds', 'ISO 8601 duration'],
+	icon: 'clock',
+	ui: 'calc-duration',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Total multiple durations exactly without wrapping at midnight. Copy or save the result as an ISO 8601 duration.',
+		steps: ['Enter a duration per line or join them with + and −.', 'Use a minus sign to deduct a break.', 'Check the total in hours or seconds and export it if needed.'],
+		limits: ['A day is exactly 24 hours here. Use the timestamp converter for calendar dates and time zones.']
+	}
+});
+
+export const draw = defineTool({
+	...local(),
+	id: 'utility.draw',
+	title: 'Random draw',
+	summary: 'Pick numbers or names, shuffle a list, roll dice or flip a coin.',
+	category: 'utility',
+	keywords: ['random number generator', 'random picker', 'pick a winner', 'raffle', 'sample without replacement', 'random list', 'shuffle list', 'dice roller', 'coin toss', 'coin flip', 'random decimal', 'random integer', 'leading zeros'],
+	icon: 'repeat',
+	ui: 'draw',
+	seo: {
+		answer: 'Draw random numbers in an inclusive range or sample entries from a list. Choose whether picks can repeat, or shuffle the whole list.',
+		steps: ['Choose numbers, list, shuffle, dice or coin.', 'Set the number of picks and options for that draw.', 'Press Draw to generate a fresh result locally.'],
+		limits: ['Up to 1000 results per draw. Nothing is saved when you leave.']
+	}
+});
+
+export const fractions = defineTool({
+	...local(),
+	id: 'calc.fractions',
+	title: 'Fractions & proportions',
+	summary: 'Simplify fractions, calculate with exact ratios or solve for a missing term.',
+	category: 'calculator',
+	keywords: ['fractions and proportions', 'fraction calculator', 'simplify fractions', 'reduce fractions', 'add fractions', 'subtract fractions', 'ratio calculator', 'cross multiply', 'rule of three', 'decimal to fraction'],
+	icon: 'scale',
+	ui: 'calc-fractions',
+	seo: {
+		answer: 'Reduce and combine fractions without decimal rounding, or find the missing value in an equal pair of ratios.',
+		steps: ['Select an operation.', 'Enter signed fractions, whole numbers or decimals.', 'For a proportion, leave one term blank.'],
+		limits: ['Denominators must be non-zero. A proportion with zeros may have no unique answer.']
+	}
+});
+
+export const integers = defineTool({
+	...local(),
+	id: 'calc.integers',
+	title: 'Integer properties',
+	summary: 'Check primes, find prime factors and compare two integers by GCD and LCM.',
+	category: 'calculator',
+	keywords: ['prime number checker', 'is prime', 'prime factorization', 'prime factorisation', 'factor calculator', 'greatest common divisor', 'highest common factor', 'least common multiple', 'gcd', 'lcm', 'hcf'],
+	icon: 'hash',
+	ui: 'calc-integers',
+	seo: {
+		answer: 'Factor whole numbers up to one trillion in magnitude and find the greatest common divisor and least common multiple of a pair.',
+		steps: ['Enter a signed integer.', 'Add a second number to compare.', 'Check the prime factors and common values.']
+	}
+});
+
+export const quadratic = defineTool({
+	...local(),
+	id: 'calc.quadratic',
+	title: 'Quadratic solver',
+	summary: 'Find real, repeated or complex roots and recognise linear or constant equations.',
+	category: 'calculator',
+	keywords: ['quadratic formula', 'quadratic equation calculator', 'polynomial roots', 'solve for x', 'linear equation', 'complex roots'],
+	icon: 'trending-up',
+	ui: 'calc-quadratic',
+	seo: {
+		answer: 'Solve ax² + bx + c = 0 and see whether there are two real roots, one repeated root or a complex conjugate pair.',
+		steps: ['Move all terms to the left.', 'Enter the coefficients including any zeros.', 'Read the equation type and its solutions.']
+	}
+});
+
+export const timer = defineTool({
+	...local(),
+	id: 'utility.timer',
+	title: 'Timer & stopwatch',
+	summary: 'Time laps, count down or alternate focus and rest rounds in this tab.',
+	category: 'utility',
+	keywords: ['countdown timer', 'stopwatch', 'elapsed time', 'pomodoro', 'focus timer', 'study timer', 'interval timer', 'lap timer', 'break timer'],
+	icon: 'timer',
+	ui: 'timer',
+	seo: {
+		answer: 'Use one silent clock for elapsed time, a countdown or timed focus and rest intervals. No alerts or device permissions are needed.',
+		steps: ['Choose the clock and any intervals.', 'Press Start, then pause or resume as needed.', 'Use Lap on the stopwatch or Reset to clear this session.'],
+		limits: ['Keep this tab open. A browser or sleeping device may suspend the clock. This is not a background alarm.']
+	}
+});
+
+export const electricity = defineTool({
+	...local(),
+	id: 'calc.electricity',
+	title: 'Electricity cost planner',
+	summary: 'Compare appliance use in kWh and estimate charges with a separate fixed fee.',
+	category: 'calculator',
+	keywords: ['electricity bill calculator', 'power consumption', 'appliance cost', 'energy cost', 'watt to kwh', 'units per month', 'tariff'],
+	icon: 'zap',
+	ui: 'calc-usage',
+	mode: 'electricity',
+	seo: {
+		answer: 'Estimate the electricity used by each appliance from its wattage and daily hours. Apply your own flat price per kWh and a single fixed charge.',
+		steps: ['Enter the days, tariff and any fixed fee for the period.', 'Add each appliance and its daily run time.', 'Compare energy, usage charges and the total.'],
+		limits: ['This estimate assumes constant power and one tariff, without tiers or separate taxes.']
+	}
+});
+
+export const fuel = defineTool({
+	...local(),
+	id: 'calc.fuel',
+	title: 'Trip fuel budget',
+	summary: 'Total kilometres, litres and fuel cost for a trip with different rates along the way.',
+	category: 'calculator',
+	keywords: ['fuel cost calculator', 'petrol cost', 'diesel cost', 'road trip', 'mileage calculator', 'km per litre', 'gas budget', 'travel cost'],
+	icon: 'gauge',
+	ui: 'calc-usage',
+	mode: 'fuel',
+	seo: {
+		answer: 'Budget for each segment of a trip using the distance, your expected kilometres per litre and the local price per litre.',
+		steps: ['Enter the first segment’s distance, efficiency and fuel price.', 'Add further segments where the price or mileage changes.', 'Review the total fuel and cost in one currency.'],
+		limits: ['Prices and efficiency come from you. No location, route lookup or currency conversion is used.']
+	}
+});
+
+export const pace = defineTool({
+	...local(),
+	id: 'calc.pace',
+	title: 'Pace & split planner',
+	summary: 'Turn distance and elapsed time into pace and an even split table, including the last part.',
+	category: 'calculator',
+	keywords: ['pace calculator', 'running pace', 'split times', 'lap times', 'minutes per km', 'mile pace', '5k', 'marathon splits'],
+	icon: 'ruler',
+	ui: 'calc-pace',
+	seo: {
+		answer: 'Use your own distance and elapsed time to work out average pace per kilometre or mile and cumulative times at each split.',
+		steps: ['Choose kilometres or miles.', 'Enter the full distance, elapsed time and split distance.', 'Read individual and cumulative times, including any shorter last split.'],
+		limits: ['Assumes an even pace, not a prediction. Up to 500 splits.']
+	}
+});
+
+export const scientific = defineTool({
+	...local(),
+	id: 'calc.scientific',
+	title: 'Scientific calculator',
+	summary: 'Evaluate powers, roots, logs, factorials, modulo and trigonometry in degrees or radians.',
+	category: 'calculator',
+	keywords: ['math calculator', 'maths calculator', 'expression calculator', 'square root', 'exponent', 'logarithm', 'factorial', 'modulo', 'trigonometry', 'sine', 'cosine', 'tangent'],
+	icon: 'grid-2x2',
+	ui: 'calc-scientific',
+	seo: {
+		answer: 'Calculate real-valued expressions with parentheses and standard operator precedence, using a keypad or your keyboard.',
+		steps: ['Set the angle unit and significant digits.', 'Type a calculation or insert functions from the keypad.', 'Use parentheses around arguments and * for multiplication.'],
+		limits: ['Results use floating-point arithmetic. Use Fractions & proportions for exact rational answers.']
 	}
 });

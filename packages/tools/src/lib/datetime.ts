@@ -1,4 +1,6 @@
 /** Timestamps and time zones: nanosecond-exact epoch values, ISO/RFC formats and calendar maths (Intl only). */
+import { ToolError } from '@tiffin/core';
+import { addDays, dayNumber, parseISODate, toISODate, weekday } from './dates';
 
 export type EpochUnit = 's' | 'ms' | 'us' | 'ns';
 
@@ -212,12 +214,62 @@ export function toHuman(ms: number, zone: string, locale?: string): string {
 
 /** ISO week date: [ISO year, week 1–53, weekday 1 (Mon)–7 (Sun)]. */
 export function isoWeek(year: number, month: number, day: number): [number, number, number] {
-	const d = new Date(Date.UTC(year, month - 1, day));
-	const wd = d.getUTCDay() || 7;
-	d.setUTCDate(d.getUTCDate() + 4 - wd);
-	const y = d.getUTCFullYear();
-	const week = Math.ceil(((d.getTime() - Date.UTC(y, 0, 1)) / 86_400_000 + 1) / 7);
-	return [y, week, wd];
+	const date = { y: year, m: month, d: day };
+	const wd = weekday(date) || 7;
+	const thursday = addDays(date, 4 - wd);
+	const offset = dayNumber(thursday) - dayNumber({ y: thursday.y, m: 1, d: 1 });
+	return [thursday.y, 1 + Math.floor(offset / 7), wd];
+}
+
+/** ISO week 1 always contains 4 January. Validate week 53 against the resulting ISO year. */
+export function weekRange(input: string) {
+	const s = input.trim();
+	const match = /^(\d{4})-W(\d{2})$/i.exec(s);
+	let date = parseISODate(s);
+	if (match && Number(match[1]) && Number(match[2]) >= 1 && Number(match[2]) <= 53) {
+		const jan4 = { y: Number(match[1]), m: 1, d: 4 };
+		date = addDays(jan4, (Number(match[2]) - 1) * 7 + 1 - (weekday(jan4) || 7));
+	}
+	if (!date || input.length > 32) throw new ToolError('Use a valid YYYY-MM-DD date or ISO week like 2020-W53.');
+	const [y, w, day] = isoWeek(date.y, date.m, date.d);
+	if (match && y !== Number(match[1])) throw new ToolError('That ISO year has only 52 weeks.');
+	const start = addDays(date, 1 - day);
+	const end = addDays(start, 6);
+	if (end.y > 9999) throw new ToolError('Choose a week ending by 9999-12-31.');
+	return { week: `${pad(y, 4)}-W${pad(w)}`, start: toISODate(start), end: toISODate(end) };
+}
+
+function countWeekdays(days: number, first: number) {
+	let result = Math.floor(days / 7) * 5;
+	for (let i = 0; i < days % 7; i++) {
+		const wd = (first + i) % 7;
+		if (wd !== 0 && wd !== 6) result++;
+	}
+	return result;
+}
+
+/** Calendar days, independent of time zone. The start is inclusive; the user chooses the end. */
+export function workingDays(start: string, end: string, includeEnd: boolean, holidays: string) {
+	const a = parseISODate(start);
+	const b = parseISODate(end);
+	if (!a || !b || start.length > 32 || end.length > 32) throw new ToolError('Enter both dates as valid YYYY-MM-DD dates.');
+	const first = dayNumber(a);
+	const last = dayNumber(b);
+	if (last < first) throw new ToolError('The end date must be on or after the start date.');
+	const stop = last + Number(includeEnd);
+	const weekdays = countWeekdays(stop - first, weekday(a));
+	if (holidays.length > 16000) throw new ToolError('Limit the holiday list to 16000 characters.');
+	const dates = holidays.split(/[\r\n,]/).map((date) => date.trim()).filter(Boolean);
+	if (dates.length > 1000) throw new ToolError('Enter at most 1000 holiday dates.');
+	const excluded = new Set<number>();
+	for (const [i, text] of dates.entries()) {
+		const date = parseISODate(text);
+		if (!date) throw new ToolError(`Holiday ${i + 1}: use a valid YYYY-MM-DD date.`);
+		const n = dayNumber(date);
+		const wd = weekday(date);
+		if (n >= first && n < stop && wd >= 1 && wd <= 5) excluded.add(n);
+	}
+	return { weekdays, excluded: excluded.size, working: weekdays - excluded.size };
 }
 
 export function dayOfYear(year: number, month: number, day: number): number {
@@ -295,12 +347,7 @@ export function difference(aMs: number, bMs: number, zone = 'UTC'): Difference {
 	const startDay = wallUtc({ ...A, hour: 0, minute: 0, second: 0 });
 	const endDay = wallUtc({ ...B, hour: 0, minute: 0, second: 0 });
 	const whole = Math.round((endDay - startDay) / 86_400_000);
-	let weekdays = Math.floor(whole / 7) * 5;
-	const startWd = new Date(startDay).getUTCDay();
-	for (let i = 0; i < whole % 7; i++) {
-		const wd = (startWd + i) % 7;
-		if (wd !== 0 && wd !== 6) weekdays++;
-	}
+	const weekdays = countWeekdays(whole, new Date(startDay).getUTCDay());
 	return {
 		sign,
 		years: Math.floor(months / 12),
