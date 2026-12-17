@@ -756,6 +756,55 @@ const stillStudio = {
 	maxFiles: 1
 } satisfies Partial<ToolMeta>;
 
+const design = { ...creator, accepts: [], temporary: true } satisfies Partial<ToolMeta>;
+
+export const paletteBuilder = defineTool({
+	...design,
+	id: 'image.palette-builder',
+	title: 'Palette builder',
+	summary: 'Start with one colour, build harmonies and shade ramps, and check contrast before exporting.',
+	keywords: ['color palette generator', 'colour palette generator', 'color harmony', 'complementary colors', 'analogous colours', 'triadic', 'tints and shades', 'design tokens', 'swatches', 'ase'],
+	icon: 'palette',
+	ui: 'palette-builder',
+	produces: ['text/css', 'application/json', 'application/octet-stream', 'text/plain'],
+	seo: {
+		answer: 'Build a colour system from one HEX seed. Compare a complementary or multi-hue palette, generate lighter and darker shades and check their text contrast.',
+		steps: ['Pick a colour, a harmony and shade count.', 'Choose a comparison colour or click a swatch to compare the others against it.', 'Copy or save CSS or JSON, or download ASE or GPL swatches.'],
+		limits: ['Hue rotates in HSL. Shade steps use OKLCH lightness, reducing chroma where needed to fit sRGB.']
+	}
+});
+
+export const pattern = defineTool({
+	...design,
+	id: 'image.pattern',
+	title: 'Pattern and texture designer',
+	summary: 'Make repeating dots, stripes or grain. Save one tile as PNG or copy a CSS pattern.',
+	keywords: ['seamless pattern generator', 'texture maker', 'pattern maker', 'tileable background', 'css stripes', 'polka dots', 'noise texture', 'wallpaper', 'repeat tile'],
+	icon: 'grid-2x2',
+	ui: 'pattern',
+	produces: ['image/png', 'text/css'],
+	seo: {
+		answer: 'Make a background that repeats across a page. Choose two colours and control tile size, dot diameter, band direction or noise strength.',
+		steps: ['Choose dots, stripes or noise.', 'Adjust the colours and size while checking the repeated preview.', 'Download one PNG tile, or copy CSS for stripes and dots.'],
+		limits: ['Noise is a seeded bitmap. Anti-aliasing of CSS edges varies by browser.']
+	}
+});
+
+export const placeholderImage = defineTool({
+	...design,
+	id: 'image.placeholder',
+	title: 'Placeholder image maker',
+	summary: 'Download a PNG with its dimensions printed on it, in your own colours and local type.',
+	keywords: ['dummy image', 'placeholder generator', 'size label', 'fake photo', 'mockup', 'blank banner', 'sample png', 'custom dimensions'],
+	icon: 'file-image',
+	ui: 'placeholder-image',
+	seo: {
+		answer: 'Create a size-labelled placeholder PNG for mockups at the exact pixel dimensions you enter, without a placeholder URL or font service.',
+		steps: ['Choose the width and height in pixels.', 'Add an optional caption and choose type and colours.', 'Check the size label and download the PNG.'],
+		limits: ['Up to 4,096 px per side within device pixel limits. Very small images may not fit a readable label.']
+	}
+});
+
 export const printSize = defineTool({
 	...stillStudio,
 	id: 'image.print-size',
@@ -1118,7 +1167,7 @@ export const favicon = defineTool({
 	title: 'Favicon generator',
 	summary: 'Turn a logo, initials or emoji into favicon.ico, Apple touch and Android icons with a web manifest.',
 	category: 'image',
-	keywords: ['favicon', 'ico', 'icon generator', 'launcher icons', 'monogram', 'emoji icon', 'ios', 'apple touch icon', 'manifest', 'pwa icons', 'maskable', 'website icon', 'png to ico', 'svg to ico'],
+	keywords: ['favicon', 'ico', 'icon', 'icon generator', 'launcher icons', 'monogram', 'emoji icon', 'ios', 'apple touch icon', 'manifest', 'pwa icons', 'maskable', 'website icon', 'png to ico', 'svg to ico'],
 	icon: 'app-window',
 	ui: 'favicon',
 	kind: 'transform',

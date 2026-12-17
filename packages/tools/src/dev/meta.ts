@@ -1,3 +1,4 @@
+import type { ToolMeta } from '@tiffin/core';
 import { defineTool } from '../lib/util';
 
 export const regex = defineTool({
@@ -183,6 +184,41 @@ export const codec = defineTool({
 	seo: {
 		answer: 'Everyday developer conversions in one place — decode JWTs, Base64, URLs and timestamps, hash text and generate UUIDs, all offline.',
 		steps: ['Pick a tab (Base64, URL, JWT, Hash, Time, UUID).', 'Paste your input.', 'Copy the result.']
+	}
+});
+
+const designer = {
+	version: 1, kind: 'studio', category: 'dev', env: 'main', offlineReady: true, temporary: true,
+	accepts: [], produces: ['text/css'], params: [], batch: 'none'
+} satisfies Partial<ToolMeta>;
+
+export const componentDesigner = defineTool({
+	...designer,
+	id: 'dev.component',
+	title: 'CSS component designer',
+	summary: 'Style a button or surface, including its states, individual corners and layered shadows.',
+	keywords: ['css button generator', 'box shadow', 'css shadow generator', 'border radius', 'component styles', 'hover state', 'surface designer', 'button maker', 'card css'],
+	icon: 'layers',
+	ui: 'component',
+	seo: {
+		answer: 'Design a button or card surface in the browser. Set separate colours and shadow layers for rest, hover, focus, pressed and disabled states, then copy the CSS.',
+		steps: ['Pick a component and a state to preview.', 'Edit the colours, corners, padding and shadow layers. Check the text contrast.', 'Copy or download the stylesheet and apply the class to your own markup.'],
+		limits: ['The preview simulates one state at a time. The generated styles do not implement actions or keyboard behaviour.']
+	}
+});
+
+export const fluidScale = defineTool({
+	...designer,
+	id: 'dev.fluid-scale',
+	title: 'Responsive type and spacing scale',
+	summary: 'Design fluid text, spacing and grid tokens between two viewport sizes and export CSS.',
+	keywords: ['fluid typography', 'responsive font size', 'css clamp calculator', 'font scale', 'spacing system', 'modular scale', 'grid generator', 'design tokens', 'rem'],
+	icon: 'type',
+	ui: 'fluid-scale',
+	seo: {
+		answer: 'Calculate CSS clamp values for type and spacing, preview the sizes between viewport bounds and generate a matching column grid.',
+		steps: ['Set minimum and maximum viewport, body and spacing sizes.', 'Choose a heading ratio and column count. Move the preview width to check the scale.', 'Export the CSS variables, type styles and grid.'],
+		limits: ['Uses a 16 px reference and rem bounds to respect text preferences. Test actual pages with zoom and large text.']
 	}
 });
 

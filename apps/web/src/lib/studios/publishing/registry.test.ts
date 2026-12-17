@@ -16,6 +16,23 @@ it('routes image and publishing jobs to one studio, keeping video conversion sep
 		['text.placeholder', ['lorem ipsum', 'dummy text']],
 		['text.list', ['extract emails', 'extract links']],
 		['image.colour-vision', ['color blind', 'colour blindness simulator', 'protanopia']],
+		['image.print-size', ['print size calculator', 'pixels to inches', 'ppi calculator']],
+		['image.tile-splitter', ['split image', 'slice image', 'image tile splitter']],
+		[
+			'image.palette-builder',
+			['colour palette generator', 'color palette generator', 'palette builder']
+		],
+		['image.contact-sheet', ['photo index', 'contact sheet', 'proof sheet']],
+		['image.colour-key', ['color key', 'colour key', 'chroma key', 'green screen']],
+		['image.sprite-atlas', ['sprite sheet', 'sprite atlas', 'texture atlas']],
+		['image.text-art', ['image to ascii', 'ascii art']],
+		['image.placeholder', ['placeholder image', 'dummy image']],
+		['image.pattern', ['pattern maker', 'noise texture']],
+		['dev.component', ['css button generator', 'box shadow', 'border radius']],
+		['dev.fluid-scale', ['fluid typography', 'css clamp', 'type scale']],
+		['image.favicon', ['emoji icon', 'launcher icons']],
+		['image.gradient', ['mesh gradient']],
+		['image.resize', ['resize by percentage']],
 		['dev.code-snapshot', ['code screenshot', 'code to image', 'snippet to png']],
 		[
 			'image.screenshot',

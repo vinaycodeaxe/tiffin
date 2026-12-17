@@ -185,14 +185,14 @@ export function paletteJson(swatches: Swatch[], source: string): string {
 }
 
 /** GIMP/Inkscape/Krita palette (.gpl). */
-export function paletteGpl(swatches: Swatch[], name: string): string {
+export function paletteGpl(swatches: Pick<Swatch, 'rgb' | 'hex'>[], name: string): string {
 	const pad = (n: number) => String(n).padStart(3, ' ');
 	const rows = swatches.map((s) => `${pad(s.rgb[0])} ${pad(s.rgb[1])} ${pad(s.rgb[2])}\t${s.hex}`);
 	return ['GIMP Palette', `Name: ${name.replace(/[\r\n]+/g, ' ')}`, `Columns: ${Math.min(8, swatches.length)}`, '#', ...rows, ''].join('\n');
 }
 
 /** Adobe Swatch Exchange (.ase) — opens in Photoshop, Illustrator, InDesign and Affinity. */
-export function paletteAse(swatches: Swatch[]): Uint8Array {
+export function paletteAse(swatches: Pick<Swatch, 'rgb' | 'hex'>[]): Uint8Array {
 	const blocks = swatches.map((s) => {
 		const name = `${s.hex}\0`;
 		// name length (u16) + UTF-16BE name + model (4) + 3 × f32 + type (u16)

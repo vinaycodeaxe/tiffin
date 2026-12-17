@@ -256,7 +256,56 @@ const related: Record<string, string[]> = {
 	'media.reframe': ['media.redact', 'media.speed', 'media.trim', 'media.merge'],
 	'media.speed': ['media.reframe', 'media.trim', 'media.merge', 'media.compress'],
 	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
-	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
+	'image.palette': [
+		'image.colour-vision',
+		'dev.color',
+		'image.gradient',
+		'image.photo-editor',
+		'image.palette-builder'
+	],
+	'image.palette-builder': [
+		'dev.color',
+		'image.palette',
+		'image.gradient',
+		'image.pattern',
+		'image.colour-vision',
+		'dev.component'
+	],
+	'dev.color': [
+		'image.palette-builder',
+		'image.gradient',
+		'image.colour-vision',
+		'dev.component',
+		'dev.fluid-scale'
+	],
+	'dev.component': [
+		'dev.fluid-scale',
+		'image.palette-builder',
+		'dev.color',
+		'image.pattern',
+		'image.gradient'
+	],
+	'dev.fluid-scale': ['dev.component', 'image.placeholder', 'dev.color', 'image.palette-builder'],
+	'image.gradient': [
+		'image.pattern',
+		'image.palette-builder',
+		'image.placeholder',
+		'image.social-card',
+		'dev.component'
+	],
+	'image.pattern': [
+		'image.gradient',
+		'image.palette-builder',
+		'image.placeholder',
+		'dev.component'
+	],
+	'image.placeholder': [
+		'image.social-card',
+		'image.gradient',
+		'image.pattern',
+		'text.placeholder',
+		'image.print-size'
+	],
 	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
 	'text.thread': [
