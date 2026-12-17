@@ -249,6 +249,30 @@ export const redactText = defineTool({
 	}
 });
 
+export const privacyCtf = defineTool({
+	id: 'security.privacy-ctf',
+	version: 1,
+	title: 'Privacy mini-CTF',
+	summary: 'Practise spotting personal details in a fictional screenshot and spreadsheet.',
+	category: 'security',
+	keywords: ['privacy quiz', 'privacy challenge', 'privacy mini ctf', 'privacy game', 'personal information', 'spot PII', 'practice', 'capture the flag'],
+	icon: 'shield-check',
+	kind: 'studio',
+	accepts: [],
+	produces: ['image/png'],
+	batch: 'none',
+	env: 'main',
+	ui: 'privacy-ctf',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Try two short privacy puzzles with invented examples. Pick what to cover before sharing, see explanations and make a score-only PNG. No files, accounts or public leaderboard.',
+		steps: ['Inspect each fictional scene and mark the personal details.', 'Use a hint if needed and check your choices locally.', 'Replay or download just your score.'],
+		limits: ['These examples are for practice. Real files may contain other details too.']
+	}
+});
+
 export const cleanLink = defineTool({
 	id: 'security.clean-link',
 	version: 1,

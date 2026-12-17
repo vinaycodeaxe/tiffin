@@ -39,6 +39,7 @@
 	let files = $state<TFile[]>([]);
 	let target = $state<SizeTarget>();
 	let sample = $state(false);
+	let reviewing = $state(false);
 	let params = $state<Params>({});
 	const run = new RunState();
 	let rejected = $state<string[]>([]);
@@ -122,6 +123,8 @@
 
 	async function onfiles(list: File[]) {
 		const t = await Promise.all(list.map((f) => toTFile(f)));
+		// A switch to private intake discards even a batch still being identified.
+		if (reviewing) return;
 		shelf.add(t);
 		addTFiles(t);
 	}
@@ -177,7 +180,7 @@
 	</Button>
 {/snippet}
 
-<div class="workspace">
+<div class="workspace" class:reviewing>
 	<div class="col main">
 		{#if noCodecs}
 			<p class="codecs" role="note">
@@ -185,7 +188,41 @@
 				Use a recent Chrome, Edge or Safari (17 or later).
 			</p>
 		{/if}
-		{#if !files.length && tool.textInput}
+		{#if tool.ui === 'image-areas' && !files.length}
+			<div class="card inputs">
+				{#if reviewing}
+					<Button icon="trash" onclick={() => (reviewing = false)}>
+						Clear & return to batch tools
+					</Button>
+				{:else}
+					<p>
+						For a single screenshot, start here before adding files. The batch tool below uses your
+						shelf.
+					</p>
+					<Button
+						icon="shield"
+						disabled={run.running}
+						onclick={() => {
+							clearAll();
+							reviewing = true;
+						}}
+					>
+						Private screenshot review
+					</Button>
+				{/if}
+			</div>
+		{/if}
+		{#if reviewing}
+			{#await import('#lib/studios/publishing/ScreenshotReview.svelte')}
+				<p role="status">Opening private review…</p>
+			{:then { default: Review }}
+				<Review />
+			{:catch}
+				<p role="alert">
+					Could not open review. Open it once while online to save it for offline use.
+				</p>
+			{/await}
+		{:else if !files.length && tool.textInput}
 			<PasteText
 				bind:value={pasted}
 				placeholder={tool.textInput.placeholder}
@@ -246,7 +283,7 @@
 			</p>
 		{/if}
 
-		{#if !sample && shelfCandidates.length && !run.running}
+		{#if !reviewing && !sample && shelfCandidates.length && !run.running}
 			<details class="shelf-pick">
 				<summary>
 					<Icon name="layers" size={16} /> Use files from your shelf ({shelfCandidates.length})
@@ -315,42 +352,44 @@
 		{/if}
 	</div>
 
-	<aside class="col side">
-		<section class="card options" aria-label="Options">
-			<h2 class="eyebrow">Options</h2>
-			<ParamsForm specs={tool.params} bind:values={params} idPrefix={tool.id.replace('.', '-')} />
-			{#if OfficeCard}
-				<OfficeCard
-					{tool}
-					{params}
-					recheck={runs}
-					bind:runLabel={officeRunLabel}
-					bind:busy={officeBusy}
-				/>
-			{:else if tool.packs?.length && !tool.packs.includes('office')}
-				<p class="pack">
-					<Icon name="cpu" size={16} /> Runs an AI model on your device. {packSize
-						? `First use downloads ${formatBytes(packSize)} once — then it works offline.`
-						: ''}
-				</p>
-			{/if}
-			{#if !sample || runs}{@render runButton()}{/if}
-			{#if !inputs.length}<p class="hint center">
-					{tool.textInput
-						? 'Type some text or add a file to start'
-						: `Add ${tool.minFiles && tool.minFiles > 1 ? `${tool.minFiles}+ files` : 'a file'} to start`}
-				</p>{/if}
-			<div class="assure">
-				<Chip tone="local" icon="shield">No upload</Chip>
-				{#if tool.offlineReady}<Chip icon="wifi-off">Works offline</Chip>{/if}
-				<Chip icon="zap">No limits</Chip>
-			</div>
-		</section>
-	</aside>
+	{#if !reviewing}
+		<aside class="col side">
+			<section class="card options" aria-label="Options">
+				<h2 class="eyebrow">Options</h2>
+				<ParamsForm specs={tool.params} bind:values={params} idPrefix={tool.id.replace('.', '-')} />
+				{#if OfficeCard}
+					<OfficeCard
+						{tool}
+						{params}
+						recheck={runs}
+						bind:runLabel={officeRunLabel}
+						bind:busy={officeBusy}
+					/>
+				{:else if tool.packs?.length && !tool.packs.includes('office')}
+					<p class="pack">
+						<Icon name="cpu" size={16} /> Runs an AI model on your device. {packSize
+							? `First use downloads ${formatBytes(packSize)} once — then it works offline.`
+							: ''}
+					</p>
+				{/if}
+				{#if !sample || runs}{@render runButton()}{/if}
+				{#if !inputs.length}<p class="hint center">
+						{tool.textInput
+							? 'Type some text or add a file to start'
+							: `Add ${tool.minFiles && tool.minFiles > 1 ? `${tool.minFiles}+ files` : 'a file'} to start`}
+					</p>{/if}
+				<div class="assure">
+					<Chip tone="local" icon="shield">No upload</Chip>
+					{#if tool.offlineReady}<Chip icon="wifi-off">Works offline</Chip>{/if}
+					<Chip icon="zap">No limits</Chip>
+				</div>
+			</section>
+		</aside>
+	{/if}
 </div>
 
 <style>
-	.workspace {
+	.workspace:not(.reviewing) {
 		display: grid;
 		gap: var(--s-5);
 		align-items: start;

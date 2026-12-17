@@ -16,11 +16,36 @@ import { encodeIco, faviconHtml, iconPath, placeArtwork, readIco, webManifest } 
 import { aspectRatio, centeredBox, cropHandles, cropRect, dragBox, fitAspect, frameSize, parseBox, straightenScale } from '../src/lib/crop';
 import { areasParam, blockSize, parseAreas } from '../src/lib/areas';
 import { gradientLine, screenshotSize } from '../src/lib/creator';
+import { locateDetails, pixelBox, validBox } from '../src/lib/screenshot';
 
 const hex = (s: string) => toHex(parseColor(s)!);
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 6));
 
 describe('creator geometry', () => {
+	it('rounds private selections out to whole source pixels and rejects empty or overflowing covers', () => {
+		const size = { width: 120, height: 80 };
+		const box = pixelBox(size, 120.3, 35.01, 23.99, -0.1);
+		expect(box).toEqual({ left: 23, top: 0, width: 97, height: 36 });
+		expect(validBox(box, size)).toBe(true);
+		for (const change of [{ width: 98 }, { left: 3.5 }, { height: 0 }, { top: -1 }, { left: NaN }])
+			expect(validBox({ ...box, ...change }, size)).toBe(false);
+	});
+
+	it('returns bounded suggestions, not transcripts, and joins split email words without hiding the adjacent label', () => {
+		const word = (text: string, x0: number, x1: number, y0: number) => ({ text, bbox: { x0, y0, x1, y1: y0 + 12 } });
+		const guesses = locateDetails([
+			{ words: [word('Name:', 2, 30, 0), word('Ira', 40, 60, 0), word('River', 66, 110, 0)] },
+			{ words: [word('Mail:', 2, 30, 25), word('ira', 40, 60, 25), word('@', 62, 70, 25), word('example.test', 71, 182, 25)] },
+			{ words: [word('1234567890', 0, 100, 48)] },
+			{ words: [word('2026-12-17', 0, 110, 60)] }
+		], { width: 182, height: 60 });
+		expect(guesses).toEqual([
+			{ kind: 'name', box: { left: 36, top: 0, width: 78, height: 16 } },
+			{ kind: 'email', box: { left: 36, top: 21, width: 146, height: 20 } },
+			{ kind: 'phone', box: { left: 0, top: 44, width: 104, height: 16 } }
+		]);
+	});
+
 	it('uses CSS angles and the projected diagonal, not corner-to-corner on non-square canvases', () => {
 		close(gradientLine(1200, 630, 0), [600, 630, 600, 0]);
 		close(gradientLine(1200, 630, 90), [0, 315, 1200, 315]);

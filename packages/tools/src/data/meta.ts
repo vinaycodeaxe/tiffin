@@ -280,6 +280,31 @@ export const csvValidator = defineTool({
 	}
 });
 
+export const ctfResults = defineTool({
+	id: 'data.ctf-results',
+	version: 1,
+	title: 'CTF results cards',
+	summary: 'Turn a completed scoreboard CSV into a PNG of ranks, team aliases and scores.',
+	category: 'data',
+	keywords: ['ctf', 'competition', 'scoreboard', 'standings', 'leaderboard', 'results card', 'tournament', 'team rankings', 'csv to png', 'capture the flag'],
+	icon: 'presentation',
+	kind: 'studio',
+	accepts: ['text/csv'],
+	maxFiles: 1,
+	produces: ['image/png'],
+	batch: 'none',
+	env: 'main',
+	ui: 'ctf-results',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Make a results card locally from an organiser’s final CSV. Choose and approve the three public columns; no other fields go on the card. Nothing is uploaded or published.',
+		steps: ['Choose a completed CSV with headings or use fictional results.', 'Map rank, team alias and score to distinct columns.', 'Check the aliases, ranks and scores, approve the preview and download the PNG.'],
+		limits: ['Use a comma-separated UTF-8 file up to 1 MiB. Tied teams keep their supplied ranks.', 'Only use public aliases you have permission to share.']
+	}
+});
+
 export const tableChart = defineTool({
 	id: 'data.table-chart',
 	version: 1,

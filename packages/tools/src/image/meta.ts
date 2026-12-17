@@ -690,16 +690,17 @@ export const screenshot = defineTool({
 	...creator,
 	id: 'image.screenshot',
 	title: 'Screenshot beautifier',
-	summary: 'Frame a screenshot with a colourful background, rounded corners and a shadow.',
-	keywords: ['screen shot', 'window frame', 'mockup', 'beautify', 'screenshot editor', 'padding', 'backdrop'],
+	summary: 'Frame a screenshot with a colourful background, rounded corners and a shadow, or review private details before sharing.',
+	keywords: ['screen shot', 'window frame', 'mockup', 'beautify', 'screenshot editor', 'padding', 'backdrop', 'privacy', 'screenshot privacy review', 'redact screenshot', 'hide personal details', 'cover names', 'email', 'OCR', 'annotate screenshot', 'markup', 'browser frame'],
 	icon: 'app-window',
 	mode: 'screenshot',
 	accepts: raster,
 	maxFiles: 1,
+	temporary: true,
 	seo: {
-		answer: 'Paste or drop a screenshot, add a window frame and a custom background, then save a polished PNG without uploading your screen.',
-		steps: ['Paste a screenshot or choose an image.', 'Choose a frame, padding, corner radius, shadow and background.', 'Fit the canvas to the screenshot or choose a post size, then download the PNG.'],
-		limits: ['The whole image fits inside the frame. Hide private details with Pixelate or blur areas before framing.', 'Large frames scale down to fit 4,096 pixels per side and 8 megapixels.']
+		answer: 'Paste or drop a screenshot, add a window frame and a custom background, then save a polished PNG without uploading your screen. Private review lets you cover details and annotate a still image without adding it to the shelf.',
+		steps: ['Paste a screenshot or choose an image.', 'Choose a frame, padding, corner radius, shadow and background.', 'Fit the canvas to the screenshot or choose a post size, then download the PNG.', 'For private review, add opaque covers by hand or approve individual suggestions, then inspect the reopened PNG before downloading.'],
+		limits: ['The whole image fits inside the frame. For batch effects use Pixelate or blur areas.', 'Large frames scale down to fit 4,096 pixels per side and 8 megapixels.', 'Private review accepts still PNG, JPEG and WebP. Optional English OCR needs the cached Text recognition pack and can miss details. Check the entire image.']
 	}
 });
 
@@ -708,7 +709,7 @@ export const socialCard = defineTool({
 	id: 'image.social-card',
 	title: 'Social card maker',
 	summary: 'Design a post or banner with a headline, colours and an optional photo.',
-	keywords: ['social media', 'og image', 'open graph', 'post maker', 'banner', 'thumbnail', 'cover', 'instagram', 'linkedin'],
+	keywords: ['social media', 'og image', 'open graph', 'post maker', 'banner', 'thumbnail', 'cover', 'instagram', 'linkedin', 'video thumbnail maker', 'safe areas', 'caption placement', 'vertical thumbnail'],
 	icon: 'presentation',
 	mode: 'social',
 	accepts: raster,
@@ -716,7 +717,7 @@ export const socialCard = defineTool({
 	seo: {
 		answer: 'Create a social post or link preview as a PNG with your own headline, a gradient and an optional photo. Choose a 1200 × 630 card, square, portrait, story or banner.',
 		steps: ['Choose a size and replace the example text.', 'Pick a look, or paste a photo and adjust the overlay so the text is legible.', 'Check the preview and download the PNG. Nothing is posted for you.'],
-		limits: ['Photos are centre-cropped to fill the card. Text wraps and shrinks to fit.']
+		limits: ['Photos are centre-cropped to fill the card. Text wraps and shrinks to fit.', 'Thumbnail sizes and caption placement are presets. Safe area guides are estimates, not part of the PNG.']
 	}
 });
 
@@ -920,7 +921,7 @@ export const areas = defineTool({
 	seo: {
 		answer: 'Draw boxes or paint over anything you want hidden, then pixelate, blur or fill it. The result is flattened into plain pixels, so the original can’t be recovered from the file.',
 		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over the private parts.', 'Pick pixelate, blur or solid and press Run.'],
-		limits: ['For text such as card or account numbers use Solid fill — heavy pixelation is safe for faces, but small pixelated text can sometimes be guessed.'],
+		limits: ['For text such as card or account numbers use Solid fill — heavy pixelation is safe for faces, but small pixelated text can sometimes be guessed.', 'For a single screenshot, choose private review before adding files to keep it off the shelf.'],
 		faq: [{ q: 'Is the hidden part really gone?', a: 'Yes. The image is re-drawn and re-encoded on your device: there are no layers or undo data left in the saved file, and photo metadata is removed too.' }]
 	}
 });

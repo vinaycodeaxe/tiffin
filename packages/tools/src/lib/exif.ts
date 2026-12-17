@@ -242,12 +242,21 @@ export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'sBIT', 'pHYs', 'bKGD', 'acTL', 'fcTL', 'fdAT', 'cICP']);
 
 export function stripPng(b: Uint8Array, keepColor = true): Uint8Array {
+	return pngChunks(b, (type) => PNG_KEEP.has(type) || (keepColor && type === 'iCCP'));
+}
+
+/** For opaque, single-frame canvas exports only: no colour profile, resolution or other ancillary chunks. */
+export function opaquePngPixels(b: Uint8Array): Uint8Array {
+	return pngChunks(b, (type) => type === 'IHDR' || type === 'PLTE' || type === 'IDAT' || type === 'IEND');
+}
+
+function pngChunks(b: Uint8Array, keep: (type: string) => boolean): Uint8Array {
 	const parts: Uint8Array[] = [b.subarray(0, 8)];
 	let o = 8;
 	while (o + 12 <= b.length) {
 		const len = ((b[o]! << 24) | (b[o + 1]! << 16) | (b[o + 2]! << 8) | b[o + 3]!) >>> 0;
 		const type = TEXT.decode(b.subarray(o + 4, o + 8));
-		if (PNG_KEEP.has(type) || (keepColor && type === 'iCCP')) parts.push(b.subarray(o, o + 12 + len));
+		if (keep(type)) parts.push(b.subarray(o, o + 12 + len));
 		o += 12 + len;
 		if (type === 'IEND') break;
 	}

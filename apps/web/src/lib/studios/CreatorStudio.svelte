@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { maxPixels, ToolError, type TFile } from '@tiffin/core';
 	import {
+		cardInsets,
 		drawCard,
 		drawScreenshot,
 		gradientCss,
@@ -15,18 +16,19 @@
 	} from '@tiffin/tools/lib/creator';
 	import { decodeImage } from '@tiffin/tools/lib/image';
 	import { getDevice } from '#lib/engine/executor.js';
-	import { download } from '#lib/files.js';
 	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
+	import { studioDownloads } from './downloads';
 
 	let {
 		mode,
-		files,
+		takeFiles,
 		accept
-	}: { mode: 'screenshot' | 'social' | 'gradient'; files: TFile[]; accept: string[] } = $props();
+	}: { mode: 'screenshot' | 'social' | 'gradient'; takeFiles: () => TFile[]; accept: string[] } =
+		$props();
 
 	const sizes = [
 		{ id: 'link', label: 'Link preview', width: 1200, height: 630 },
@@ -35,6 +37,11 @@
 		{ id: 'story', label: 'Story', width: 1080, height: 1920 },
 		{ id: 'banner', label: 'Banner', width: 1500, height: 500 },
 		{ id: 'hd', label: 'Full HD', width: 1920, height: 1080 }
+	];
+	const thumbnails = [
+		{ id: 'thumbnail', label: 'Video thumbnail', width: 1280, height: 720 },
+		{ id: 'vertical', label: 'Vertical thumbnail', width: 720, height: 1280 },
+		{ id: 'compact', label: 'Square thumbnail', width: 800, height: 800 }
 	];
 	const palettes = [
 		{ name: 'Daybreak', start: '#ffd18e', middle: '#f37e98', end: '#7054df' },
@@ -47,10 +54,15 @@
 	const hex = /^#[0-9a-f]{6}$/i;
 	const isShot = $derived(mode === 'screenshot');
 	const isCard = $derived(mode === 'social');
-	let source = $state.raw<File | TFile | undefined>(untrack(() => files[0]));
+	const presets = $derived(isCard ? [...sizes, ...thumbnails] : sizes);
+	const downloads = studioDownloads();
+	let source = $state.raw<File | TFile>();
+	let reviewing = $state(false);
+	let guide = $state(false);
 	let image = $state.raw<ImageBitmap | null>(null);
 	let loading = $state(false);
 	let loadError = $state('');
+	let intakeError = $state('');
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let renderError = $state('');
 	let saveError = $state('');
@@ -67,7 +79,9 @@
 		align: 'left',
 		colour: '#ffffff',
 		overlay: 64,
-		accents: true
+		accents: true,
+		placement: 'middle',
+		safeArea: 'standard'
 	});
 	let colours = $state({ ...untrack(() => palettes[isShot ? 0 : isCard ? 1 : 2]!) });
 	let kind = $state<Gradient['kind']>('linear');
@@ -80,7 +94,7 @@
 	const size = $derived(
 		sizeId === 'fit'
 			? screenshotSize(image, frame)
-			: (sizes.find((s) => s.id === sizeId) ?? { width, height })
+			: (presets.find((s) => s.id === sizeId) ?? { width, height })
 	);
 	const gradient = $derived<Gradient>({
 		kind,
@@ -95,7 +109,34 @@
 	});
 	const validColours = $derived(gradient.stops.every(({ colour }) => hex.test(colour)));
 	const css = $derived(validColours ? gradientCss(gradient) : '');
-	const problem = $derived(loadError || renderError || saveError);
+	const problem = $derived(intakeError || loadError || renderError || saveError);
+	const designError = $derived.by(() => {
+		const { width: w, height: h } = size;
+		if (
+			sizeId === 'custom' &&
+			(![w, h].every((n) => Number.isInteger(n) && n >= 256 && n <= MAX_SIDE) || w * h > MAX_AREA)
+		)
+			return 'Use whole pixels from 256 to 4,096 on each side, up to 8 megapixels in total.';
+		return validColours ? '' : 'Enter each colour as a six-digit HEX code, for example #4050ff.';
+	});
+
+	onMount(() => {
+		source = takeFiles()[0];
+	});
+
+	function takeScreenshot() {
+		const input = source;
+		source = undefined;
+		intakeError = '';
+		return input ? [input] : [];
+	}
+
+	function exitReview() {
+		// The private editor may still be loading and not have claimed the input yet.
+		source = undefined;
+		intakeError = '';
+		reviewing = false;
+	}
 
 	async function open(input: File | TFile) {
 		const file = input instanceof File ? await toTFile(input) : input;
@@ -117,6 +158,7 @@
 
 	$effect(() => {
 		const input = source;
+		downloads.reset();
 		image = null;
 		loadError = '';
 		loading = !!input;
@@ -150,15 +192,8 @@
 		if (!canvas) return;
 		saveError = '';
 		const { width: w, height: h } = size;
-		if (
-			sizeId === 'custom' &&
-			(![w, h].every((n) => Number.isInteger(n) && n >= 256 && n <= MAX_SIDE) || w * h > MAX_AREA)
-		) {
-			renderError = 'Use whole pixels from 256 to 4,096 on each side, up to 8 megapixels in total.';
-			return;
-		}
-		if (!validColours) {
-			renderError = 'Enter each colour as a six-digit HEX code, for example #4050ff.';
+		if (designError) {
+			renderError = designError;
 			return;
 		}
 		canvas.width = w;
@@ -183,18 +218,24 @@
 					? error.message
 					: 'Could not draw the preview. Try a smaller size.';
 		}
+		const target = canvas;
+		return () => {
+			target.width = target.height = 0;
+		};
 	});
 
 	async function save() {
 		if (!canvas || loading || saving || loadError || renderError || (isShot && !image)) return;
 		const target = canvas;
+		const input = source;
 		const name = isShot ? 'screenshot' : isCard ? 'social-card' : 'gradient';
 		saving = true;
 		saveError = '';
 		try {
 			const blob = await new Promise<Blob | null>((done) => target.toBlob(done, 'image/png'));
 			if (!blob) throw new ToolError('Could not create the PNG. Choose a smaller size.');
-			if (target.isConnected) download({ name: `${name}.png`, type: blob.type, blob });
+			if (target.isConnected && source === input && !reviewing)
+				downloads.save({ name: `${name}.png`, type: blob.type, blob });
 		} catch (error) {
 			saveError =
 				error instanceof ToolError ? error.message : 'Could not download the PNG. Try again.';
@@ -232,81 +273,128 @@
 	</label>
 {/snippet}
 
-<div class="studio">
-	<section class="card preview" aria-label="Live preview">
-		<div class="row">
-			<h2>{isShot && !source ? 'Sample screenshot' : 'Live preview'}</h2>
-			{#if !renderError}<span class="mono muted">{size.width} × {size.height} px</span>{/if}
+{#if isShot && !reviewing}
+	<div class="card row review-mode">
+		<div>
+			<h2>Screenshot privacy review</h2>
+			<p class="muted">
+				Screenshots aren't added to your shelf. Cover details, add annotations and inspect the PNG.
+			</p>
 		</div>
-		<div
-			class="stage grid-bg"
-			class:invalid={!!renderError || loading || !!loadError}
-			role="img"
-			aria-label={isShot
-				? 'Framed screenshot'
-				: isCard
-					? `Card: ${card.headline}`
-					: `Gradient: ${css}`}
-		>
-			<canvas bind:this={canvas}></canvas>
-		</div>
-		{#if isShot || isCard}
-			<DropZone
-				{accept}
-				multiple={false}
-				paste
-				title={isShot ? 'Screenshot input' : 'Photo input'}
-				onfiles={([file]: File[]) => (source = file)}
+		<Button icon="shield" onclick={() => (reviewing = true)}>Private review & markup</Button>
+	</div>
+{/if}
+{#if reviewing}
+	<div class="actions review-mode">
+		<Button icon="trash" onclick={exitReview}>Clear & return to framing</Button>
+	</div>
+	{#await import('./publishing/ScreenshotReview.svelte')}
+		<p role="status">Opening private review…</p>
+	{:then { default: Review }}
+		<Review
+			takeFiles={takeScreenshot}
+			{design}
+			framing={{ frame, gradient, size: sizeId === 'fit' ? undefined : size, error: designError }}
+		/>
+	{:catch}
+		<p role="alert">Could not open review. Open it once while online to save it for offline use.</p>
+	{/await}
+{:else}
+	<div class="studio">
+		<section class="card preview" aria-label="Live preview">
+			<div class="row">
+				<h2>{isShot && !source ? 'Sample screenshot' : 'Live preview'}</h2>
+				{#if !renderError}<span class="mono muted">{size.width} × {size.height} px</span>{/if}
+			</div>
+			<div
+				class="stage grid-bg"
+				class:invalid={!!renderError || loading || !!loadError}
+				role="img"
+				aria-label={isShot
+					? 'Framed screenshot'
+					: isCard
+						? `Card: ${card.headline}`
+						: `Gradient: ${css}`}
 			>
-				{#snippet children(choose)}
-					<div class="upload">
-						<Button
-							size="sm"
-							icon="image-plus"
-							onclick={choose}
-							variant={isShot && !source ? 'primary' : 'secondary'}
-						>
-							{source ? 'Replace' : isShot ? 'Choose screenshot' : 'Add photo'}
-						</Button>
-						<span class="muted" role="status">
-							{loading ? 'Opening…' : (source?.name ?? 'Drop or paste an image')}
-						</span>
-						{#if source}
+				<div class="art" style:--ratio={size.width / size.height}>
+					<canvas bind:this={canvas}></canvas>
+					{#if isCard && guide && !renderError}
+						{@const inset = cardInsets[card.safeArea]}
+						<span class="guide" style:inset="{inset.y}% {inset.x}%"></span>
+					{/if}
+				</div>
+			</div>
+			{#if isShot || isCard}
+				<DropZone
+					{accept}
+					multiple={false}
+					paste
+					title={isShot ? 'Screenshot input' : 'Photo input'}
+					onfiles={([file]: File[]) => {
+						intakeError = '';
+						source = file;
+					}}
+					onreject={isShot
+						? (message: string) => {
+								source = undefined;
+								intakeError = message;
+							}
+						: undefined}
+				>
+					{#snippet children(choose)}
+						<div class="upload">
 							<Button
 								size="sm"
-								variant="ghost"
-								icon="x"
-								aria-label="Remove image"
-								onclick={() => (source = undefined)}
-							/>
-						{/if}
-					</div>
-				{/snippet}
-			</DropZone>
-		{:else}
-			<code>{css}</code>
-		{/if}
-		{#if problem}<p class="error" role="alert">{problem}</p>{/if}
-		<div class="actions">
-			{#if mode === 'gradient'}<CopyButton text={css} label="Copy CSS" size="md" />{/if}
-			<Button
-				variant="primary"
-				icon="download"
-				busy={saving}
-				disabled={saving || loading || !!loadError || !!renderError || (isShot && !image)}
-				onclick={save}
-			>
-				Download PNG
-			</Button>
-		</div>
-	</section>
+								icon="image-plus"
+								onclick={choose}
+								variant={isShot && !source ? 'primary' : 'secondary'}
+							>
+								{source ? 'Replace' : isShot ? 'Choose screenshot' : 'Add photo'}
+							</Button>
+							<span class="muted" role="status">
+								{loading ? 'Opening…' : (source?.name ?? 'Drop or paste an image')}
+							</span>
+							{#if source}
+								<Button
+									size="sm"
+									variant="ghost"
+									icon="x"
+									aria-label="Remove image"
+									onclick={() => (source = undefined)}
+								/>
+							{/if}
+						</div>
+					{/snippet}
+				</DropZone>
+			{:else}
+				<code>{css}</code>
+			{/if}
+			{#if problem}<p class="error" role="alert">{problem}</p>{/if}
+			<div class="actions">
+				{#if mode === 'gradient'}<CopyButton text={css} label="Copy CSS" size="md" />{/if}
+				<Button
+					variant="primary"
+					icon="download"
+					busy={saving}
+					disabled={saving || loading || !!loadError || !!renderError || (isShot && !image)}
+					onclick={save}
+				>
+					Download PNG
+				</Button>
+			</div>
+		</section>
 
+		{@render design()}
+	</div>
+{/if}
+
+{#snippet design()}
 	<section class="card controls" aria-label="Design">
 		<label>
 			Output size
 			<select class="input" bind:value={sizeId}>
 				{#if isShot}<option value="fit">Fit screenshot</option>{/if}
-				{#each sizes as s (s.id)}
+				{#each presets as s (s.id)}
 					<option value={s.id}>{s.label} · {s.width} × {s.height}</option>
 				{/each}
 				<option value="custom">Custom size</option>
@@ -344,6 +432,8 @@
 					options={[
 						{ value: 'dark', label: 'Dark' },
 						{ value: 'light', label: 'Light' },
+						{ value: 'browser', label: 'Browser' },
+						{ value: 'device', label: 'Device' },
 						{ value: 'none', label: 'None' }
 					]}
 				/>
@@ -386,6 +476,25 @@
 					<input type="checkbox" bind:checked={card.accents} /> Circle accents
 				</label>
 			{/if}
+			<label>
+				Caption placement
+				<select class="input" bind:value={card.placement}>
+					<option value="top">Top</option>
+					<option value="middle">Middle</option>
+					<option value="bottom">Bottom</option>
+				</select>
+			</label>
+			<label>
+				Safe area
+				<select class="input" bind:value={card.safeArea}>
+					<option value="standard">Standard · 8% sides, 10% ends</option>
+					<option value="wide">Extra room · 14% all round</option>
+					<option value="vertical">Story · 10% sides, 20% ends</option>
+				</select>
+			</label>
+			<label class="check">
+				<input type="checkbox" bind:checked={guide} /> Show safe area (preview only)
+			</label>
 		{:else}
 			<Segmented
 				label="Gradient type"
@@ -455,7 +564,7 @@
 			{@render slider('Centre Y', centreY, 100, '%', (n) => (centreY = n))}
 		{/if}
 	</section>
-</div>
+{/snippet}
 
 <style>
 	.studio {
@@ -496,6 +605,16 @@
 	.row {
 		justify-content: space-between;
 	}
+	.review-mode {
+		margin-bottom: var(--s-4);
+	}
+	.card.review-mode {
+		padding: var(--s-4);
+		font-size: var(--fs-14);
+	}
+	.review-mode :global(.btn) {
+		white-space: normal;
+	}
 	.stage {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -507,11 +626,21 @@
 	.stage.invalid {
 		opacity: 0.4;
 	}
-	canvas {
-		width: 100%;
-		max-height: clamp(190px, 49dvh, 520px);
-		object-fit: contain;
+	.art {
+		position: relative;
+		width: min(100%, calc(clamp(190px, 49dvh, 520px) * var(--ratio)));
 		box-shadow: var(--shadow-1);
+	}
+	canvas {
+		display: block;
+		width: 100%;
+	}
+	.guide {
+		position: absolute;
+		border: 2px dashed white;
+		outline: 1px solid #101a39;
+		box-shadow: inset 0 0 0 1px #101a39;
+		pointer-events: none;
 	}
 	.upload {
 		padding: 10px;

@@ -9,10 +9,31 @@ it('routes image and publishing jobs to one studio, keeping video conversion sep
 		['media.to-gif', ['video to gif']],
 		['image.colour-vision', ['color blind', 'colour blindness simulator', 'protanopia']],
 		['dev.code-snapshot', ['code screenshot', 'code to image', 'snippet to png']],
+		[
+			'image.screenshot',
+			['screenshot privacy', 'screenshot privacy review', 'redact screenshot', 'screenshot markup']
+		],
+		['image.areas', ['pixelate image', 'blur areas']],
+		['image.social-card', ['safe areas', 'caption placement', 'video thumbnail maker']],
+		['data.ctf-results', ['ctf scoreboard', 'competition cards', 'leaderboard']],
+		['security.privacy-ctf', ['privacy mini ctf', 'privacy quiz', 'spot PII']],
 		['text.thread', ['split tweets', 'thread maker', 'thread splitter']]
 	] as const) {
 		for (const query of queries) expect(searchTools(query, 1)[0]?.id, query).toBe(id);
 	}
+});
+
+it('keeps the screenshot and CSV handoffs temporary and does not offer real files to the privacy exercise', () => {
+	const choices = (...types: string[]) =>
+		compatibleTools(types.map((type) => ({ type })))
+			.filter((t) => t.temporary)
+			.map((t) => t.id);
+	expect(choices('image/png')).toContain('image.screenshot');
+	expect(choices('image/png', 'image/png')).not.toContain('image.screenshot');
+	expect(choices('text/csv')).toContain('data.ctf-results');
+	expect(choices('text/csv', 'text/csv')).not.toContain('data.ctf-results');
+	for (const type of ['text/csv', 'image/png', 'text/plain'])
+		expect(choices(type)).not.toContain('security.privacy-ctf');
 });
 
 it('only offers publishing handoffs that use the entire selection', () => {

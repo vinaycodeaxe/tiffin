@@ -41,7 +41,7 @@ export const MAX_SIDE = 4096;
 export const MAX_AREA = 8_000_000;
 
 export interface Frame {
-	style: 'light' | 'dark' | 'none';
+	style: 'light' | 'dark' | 'browser' | 'device' | 'none';
 	padding: number;
 	radius: number;
 	shadow: number;
@@ -82,7 +82,7 @@ function example(ctx: CanvasRenderingContext2D) {
 	}
 }
 
-export function drawScreenshot(ctx: CanvasRenderingContext2D, image: ImageBitmap | null, frame: Frame): void {
+export function drawScreenshot(ctx: CanvasRenderingContext2D, image: ImageBitmap | HTMLCanvasElement | null, frame: Frame): void {
 	const { width, height } = ctx.canvas;
 	const source = image ?? sample;
 	const box = screenshotSize(source, frame);
@@ -99,11 +99,34 @@ export function drawScreenshot(ctx: CanvasRenderingContext2D, image: ImageBitmap
 	ctx.shadowColor = `rgba(10, 12, 30, ${frame.shadow / 100})`;
 	ctx.shadowBlur = Math.min(w, h) * 0.08;
 	ctx.shadowOffsetY = Math.min(w, h) * 0.04;
-	ctx.fillStyle = frame.style === 'dark' ? '#1c1e27' : '#ffffff';
+	ctx.fillStyle = frame.style === 'dark' || frame.style === 'device' ? '#1c1e27' : '#ffffff';
 	ctx.fill();
 	ctx.restore();
 	ctx.clip();
-	if (bar) {
+	if (bar && frame.style === 'device') {
+		ctx.fillStyle = '#070912';
+		ctx.beginPath();
+		ctx.roundRect(w / 2 - bar * 1.2, bar * 0.25, bar * 2.4, bar * 0.5, bar * 0.25);
+		ctx.fill();
+		ctx.fillStyle = '#43495a';
+		ctx.beginPath();
+		ctx.arc(w / 2 + bar * 0.9, bar * 0.5, bar * 0.11, 0, 2 * Math.PI);
+		ctx.fill();
+	} else if (bar && frame.style === 'browser') {
+		ctx.fillStyle = '#e6ebf3';
+		ctx.beginPath();
+		ctx.roundRect(w * 0.15, bar * 0.18, w * 0.7, bar * 0.64, bar * 0.32);
+		ctx.fill();
+		ctx.strokeStyle = '#596781';
+		ctx.lineWidth = bar * 0.07;
+		ctx.beginPath();
+		for (const [x, d] of [[0.85, -1], [1.6, 1]] as const) {
+			ctx.moveTo(x * bar, bar * 0.32);
+			ctx.lineTo((x + d * 0.2) * bar, bar * 0.5);
+			ctx.lineTo(x * bar, bar * 0.68);
+		}
+		ctx.stroke();
+	} else if (bar) {
 		for (const [i, colour] of ['#ff665b', '#febc35', '#32c659'].entries()) {
 			ctx.fillStyle = colour;
 			ctx.beginPath();
@@ -128,7 +151,15 @@ export interface Card {
 	colour: string;
 	overlay: number;
 	accents: boolean;
+	placement: 'top' | 'middle' | 'bottom';
+	safeArea: 'standard' | 'wide' | 'vertical';
 }
+
+export const cardInsets = {
+	standard: { x: 8, y: 10 },
+	wide: { x: 14, y: 14 },
+	vertical: { x: 10, y: 20 }
+};
 
 function fitText(ctx: CanvasRenderingContext2D, text: string, font: Parameters<typeof fontFor>[0], width: number, height: number, limit: number) {
 	for (let size = Math.floor(limit); size >= 10; size = Math.floor(size * 0.94)) {
@@ -169,11 +200,15 @@ export function drawCard(ctx: CanvasRenderingContext2D, gradient: Gradient, imag
 		ctx.globalAlpha = 1;
 	}
 	const detail = card.detail.trim();
-	const main = fitText(ctx, card.headline.trim(), card.font, w * 0.84, h * (detail ? 0.54 : 0.8), Math.min(w * 0.115, h * 0.18));
-	const sub = detail ? fitText(ctx, detail, 'sans', w * 0.84, h * 0.2, Math.min(w * 0.046, h * 0.06)) : null;
-	const gap = sub ? short * 0.055 : 0;
-	let y = (h - main.height - gap - (sub?.height ?? 0)) / 2;
-	const x = w * (card.align === 'left' ? 0.08 : card.align === 'right' ? 0.92 : 0.5);
+	const inset = cardInsets[card.safeArea];
+	const textWidth = w * (100 - 2 * inset.x) / 100;
+	const textHeight = h * (100 - 2 * inset.y) / 100;
+	const main = fitText(ctx, card.headline.trim(), card.font, textWidth, textHeight * (detail ? 0.675 : 1), Math.min(w * 0.115, h * 0.18));
+	const sub = detail ? fitText(ctx, detail, 'sans', textWidth, textHeight * 0.25, Math.min(w * 0.046, h * 0.06)) : null;
+	const gap = sub ? Math.min(short * 0.055, textHeight * 0.075) : 0;
+	const space = textHeight - main.height - gap - (sub?.height ?? 0);
+	let y = h * inset.y / 100 + (card.placement === 'top' ? 0 : card.placement === 'bottom' ? space : space / 2);
+	const x = w * (card.align === 'left' ? inset.x : card.align === 'right' ? 100 - inset.x : 50) / 100;
 	ctx.textAlign = card.align;
 	ctx.textBaseline = 'middle';
 	for (const block of [main, sub]) {

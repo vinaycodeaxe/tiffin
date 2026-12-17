@@ -22,13 +22,27 @@ const related: Record<string, string[]> = {
 		'security.spreadsheet',
 		'image.exif'
 	],
-	'security.text-redactor': ['security.mask', 'pdf.redact', 'security.clean-link', 'pdf.to-text'],
+	'security.text-redactor': [
+		'security.mask',
+		'pdf.redact',
+		'security.clean-link',
+		'pdf.to-text',
+		'image.screenshot',
+		'security.privacy-ctf'
+	],
+	'security.privacy-ctf': [
+		'image.screenshot',
+		'security.spreadsheet',
+		'security.text-redactor',
+		'data.ctf-results'
+	],
 	'security.clean-link': ['dev.url', 'security.text-redactor', 'security.mask'],
 	'security.spreadsheet': [
 		'security.scrub',
 		'security.mask',
 		'security.file-type',
-		'data.csv-studio'
+		'data.csv-studio',
+		'security.privacy-ctf'
 	],
 	'security.mask': [
 		'security.spreadsheet',
@@ -67,7 +81,14 @@ const related: Record<string, string[]> = {
 		'data.csv-clean',
 		'data.csv-studio',
 		'data.table-chart',
-		'calc.statistics'
+		'calc.statistics',
+		'data.ctf-results'
+	],
+	'data.ctf-results': [
+		'data.csv-validator',
+		'data.table-chart',
+		'image.social-card',
+		'security.privacy-ctf'
 	],
 	'data.table-chart': [
 		'calc.statistics',
@@ -157,7 +178,14 @@ const related: Record<string, string[]> = {
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
 	'text.thread': ['text.count', 'text.clean', 'image.social-card', 'dev.code-snapshot'],
 	'text.count': ['text.thread', 'text.clean', 'text.case', 'text.markdown'],
-	'image.social-card': ['text.thread', 'dev.code-snapshot', 'image.photo-editor', 'image.gradient'],
+	'image.social-card': [
+		'text.thread',
+		'dev.code-snapshot',
+		'image.photo-editor',
+		'image.gradient',
+		'data.ctf-results',
+		'image.screenshot'
+	],
 	'image.crop': [
 		'image.photo-editor',
 		'image.resize',
