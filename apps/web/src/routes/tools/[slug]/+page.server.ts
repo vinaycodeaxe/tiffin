@@ -16,6 +16,41 @@ export const entries: EntryGenerator = () => registry.all().map((t) => ({ slug: 
 
 // Public links can start a different task with a new file. Results handoffs cannot.
 const related: Record<string, string[]> = {
+	'data.csv-studio': [
+		'data.csv-validator',
+		'data.table-chart',
+		'calc.statistics',
+		'data.csv-clean',
+		'data.convert',
+		'data.sql'
+	],
+	'data.csv-validator': [
+		'data.csv-clean',
+		'data.csv-studio',
+		'data.table-chart',
+		'calc.statistics'
+	],
+	'data.table-chart': [
+		'calc.statistics',
+		'data.csv-studio',
+		'data.csv-validator',
+		'data.sample-data'
+	],
+	'data.sample-data': ['data.table-chart', 'data.csv-validator', 'data.json-studio', 'data.sql'],
+	'calc.statistics': [
+		'data.table-chart',
+		'data.csv-validator',
+		'data.csv-studio',
+		'calc.percentage'
+	],
+	'utility.invoice': ['utility.expense-report', 'calc.bill-splitter', 'calc.gst'],
+	'utility.expense-report': [
+		'calc.bill-splitter',
+		'utility.invoice',
+		'data.table-chart',
+		'calc.gst'
+	],
+	'calc.bill-splitter': ['utility.expense-report', 'calc.gst', 'calc.percentage'],
 	'utility.application': [
 		'pdf.resume',
 		'image.signature',
