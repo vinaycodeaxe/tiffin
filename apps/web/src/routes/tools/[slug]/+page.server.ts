@@ -118,8 +118,30 @@ const related: Record<string, string[]> = {
 		'data.table-chart',
 		'data.csv-validator',
 		'data.csv-studio',
-		'calc.percentage'
+		'calc.percentage',
+		'utility.draw',
+		'calc.scientific'
 	],
+	'calc.percentage': [
+		'calc.fractions',
+		'calc.scientific',
+		'calc.quadratic',
+		'calc.statistics',
+		'calc.units'
+	],
+	'calc.units': ['calc.duration', 'calc.pace', 'calc.electricity', 'calc.fuel', 'dev.base'],
+	'dev.timestamp': ['calc.duration', 'utility.timer', 'calc.age', 'dev.cron'],
+	'dev.base': ['calc.integers', 'calc.units', 'calc.scientific'],
+	'calc.duration': ['utility.timer', 'calc.pace', 'dev.timestamp', 'calc.units'],
+	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome'],
+	'utility.draw': ['calc.statistics', 'text.list', 'calc.integers'],
+	'calc.scientific': ['calc.quadratic', 'calc.fractions', 'calc.integers', 'calc.statistics'],
+	'calc.fractions': ['calc.integers', 'calc.percentage', 'calc.scientific', 'calc.quadratic'],
+	'calc.integers': ['calc.fractions', 'calc.scientific', 'dev.base', 'utility.draw'],
+	'calc.quadratic': ['calc.scientific', 'calc.fractions', 'calc.integers'],
+	'calc.pace': ['calc.duration', 'utility.timer', 'calc.units'],
+	'calc.electricity': ['calc.units', 'calc.fuel', 'calc.bill-splitter'],
+	'calc.fuel': ['calc.units', 'calc.electricity', 'calc.bill-splitter', 'utility.expense-report'],
 	'utility.invoice': ['utility.expense-report', 'calc.bill-splitter', 'calc.gst'],
 	'utility.expense-report': [
 		'calc.bill-splitter',

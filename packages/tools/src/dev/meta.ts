@@ -270,11 +270,11 @@ export const color = defineTool({
 
 export const timestamp = defineTool({
 	id: 'dev.timestamp',
-	version: 1,
+	version: 2,
 	title: 'Timestamp & date converter',
-	summary: 'Unix seconds to nanoseconds ⇄ ISO 8601, RFC 2822 and any time zone — plus date differences.',
+	summary: 'Unix time ⇄ ISO 8601, RFC 2822 and any time zone — plus date differences, ISO weeks and working days.',
 	category: 'dev',
-	keywords: ['unix timestamp', 'epoch converter', 'timestamp to date', 'date to timestamp', 'iso 8601', 'rfc 2822', 'time zone converter', 'utc', 'ist', 'milliseconds', 'date difference', 'days between dates'],
+	keywords: ['unix timestamp', 'epoch converter', 'timestamp to date', 'date to timestamp', 'iso 8601', 'rfc 2822', 'time zone converter', 'utc', 'ist', 'milliseconds', 'nanoseconds', 'date difference', 'days between dates', 'ISO week number', 'week range', 'working days calculator', 'business days', 'exclude holidays', 'weekdays'],
 	icon: 'clock',
 	kind: 'studio',
 	accepts: [],
@@ -286,7 +286,7 @@ export const timestamp = defineTool({
 	params: [],
 	seo: {
 		answer: 'Convert Unix timestamps (seconds, milliseconds, microseconds or nanoseconds) to readable dates in any time zone and back, and count the days, weekdays or hours between two dates.',
-		steps: ['Paste a timestamp or a date — the format is detected for you.', 'Pick the time zones you care about.', 'Copy any format, or switch to Difference to compare two dates.'],
+		steps: ['Paste a timestamp or a date — the format is detected for you.', 'Pick the time zones you care about.', 'Copy any format, or switch to Difference to compare two dates.', 'Use Weeks & working days for calendar dates and your own holiday exclusions.'],
 		faq: [{ q: 'Seconds or milliseconds?', a: 'Up to 11 digits are read as seconds, 12–14 as milliseconds, 15–17 as microseconds and longer as nanoseconds. You can also choose the unit yourself.' }]
 	}
 });

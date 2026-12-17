@@ -1,4 +1,5 @@
 /** Numbers in words, in the Indian (lakh/crore) and international (million/billion) systems. */
+import { ToolError } from '@tiffin/core';
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -72,6 +73,42 @@ export function withDecimals(value: number, words: (n: number) => string): strin
 	const text = words(Number(whole));
 	const spoken = frac ? `${text} point ${[...frac].map((d) => ONES[Number(d)]).join(' ')}` : text;
 	return value < 0 ? `minus ${spoken}` : spoken;
+}
+
+const ROMAN: [number, string][] = [
+	[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'],
+	[40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+];
+
+/** Parse plain numbers, canonical Roman numerals or English ordinals by round-tripping the spelling. */
+export function numberForms(text: string) {
+	if (text.length > 32) throw new ToolError('Enter a number or numeral from 1 to 3999.');
+	const input = text.trim().toUpperCase();
+	const digits = /^(\d{1,4})(ST|ND|RD|TH)?$/.exec(input);
+	let n = 0;
+	if (digits) n = Number(digits[1]);
+	else {
+		let tail = input;
+		for (const [value, symbol] of ROMAN) {
+			while (tail.startsWith(symbol)) {
+				n += value;
+				tail = tail.slice(symbol.length);
+			}
+		}
+		if (tail) throw new ToolError('Use a whole number, an ordinal like 21st or a Roman numeral like XIV.');
+	}
+	if (!n || n > 3999) throw new ToolError('Enter a number or numeral from 1 to 3999.');
+	let roman = '';
+	let rest = n;
+	for (const [value, symbol] of ROMAN) {
+		roman += symbol.repeat(Math.floor(rest / value));
+		rest %= value;
+	}
+	if (!digits && input !== roman) throw new ToolError('Use standard Roman numeral order, e.g. IV for 4 and IX for 9.');
+	const teens = n % 100 >= 11 && n % 100 <= 13;
+	const suffix = teens ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+	if (digits?.[2] && digits[2] !== suffix.toUpperCase()) throw new ToolError(`Use ${n}${suffix} for this ordinal.`);
+	return { number: n, roman, ordinal: `${n}${suffix}` };
 }
 
 export interface NumberScale {
