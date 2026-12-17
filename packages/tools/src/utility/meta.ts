@@ -129,6 +129,31 @@ export const barcode = defineTool({
 	}
 });
 
+export const expenseReport = defineTool({
+	id: 'utility.expense-report',
+	version: 1,
+	title: 'Expense report',
+	summary: 'Group expenses by day and category, keep currencies separate and export a CSV or PDF.',
+	category: 'utility',
+	keywords: ['expense tracker', 'expense sheet', 'travel expenses', 'spending', 'reimbursement', 'expenses by category'],
+	icon: 'receipt-text',
+	kind: 'studio',
+	accepts: [],
+	produces: ['text/csv', 'application/pdf'],
+	batch: 'none',
+	maxFiles: 0,
+	env: 'main',
+	ui: 'expense-report',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Prepare an expense report with itemised amounts and totals by date, category and currency. Download a spreadsheet-friendly CSV or a printable PDF. No drafts are saved.',
+		steps: ['Enter each date, category, currency and amount.', 'Review the daily and category totals for each currency.', 'Download the report before leaving the page.'],
+		limits: ['Up to 100 positive expenses. Currencies are never converted or added together.']
+	}
+});
+
 export const invoice = defineTool({
 	id: 'utility.invoice',
 	version: 1,

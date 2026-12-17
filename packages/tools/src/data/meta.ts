@@ -255,6 +255,80 @@ export const csvStudio = defineTool({
 	}
 });
 
+export const csvValidator = defineTool({
+	id: 'data.csv-validator',
+	version: 1,
+	title: 'CSV validator',
+	summary: 'Find duplicate or empty headings, uneven rows and broken quotes before cleaning a table.',
+	category: 'data',
+	keywords: ['validate csv', 'check csv', 'csv errors', 'lint', 'ragged rows', 'duplicate headers', 'tsv'],
+	icon: 'badge-check',
+	kind: 'studio',
+	accepts: ['text/csv', 'text/tab-separated-values'],
+	produces: [],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'csv-validator',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Check the original CSV or TSV structure without changing the file. Quoted line breaks, doubled quotes and trailing empty fields are supported.',
+		steps: ['Paste a table or choose a UTF-8 file.', 'Select the separator and check the table.', 'Review the original headings and problems by record number.'],
+		limits: ['The first record is the heading row. This checks structure, not whether the values are correct.']
+	}
+});
+
+export const tableChart = defineTool({
+	id: 'data.table-chart',
+	version: 1,
+	title: 'Table chart maker',
+	summary: 'Turn two table columns into a bar or line chart with a matching table and PNG download.',
+	category: 'data',
+	keywords: ['csv chart', 'csv to graph', 'plot data', 'bar graph', 'line graph', 'tsv', 'visualize data'],
+	icon: 'trending-up',
+	kind: 'studio',
+	accepts: ['text/csv', 'text/tab-separated-values'],
+	produces: ['image/png'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'table-chart',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Make a bar or line chart from a CSV or TSV table. See the values beside the chart, including negative numbers and gaps, and download a PNG.',
+		steps: ['Paste a table or choose a file with headings.', 'Select the label and value columns, then choose Bar or Line.', 'Check the values and download the chart.'],
+		limits: ['Up to 200 rows. Missing and non-numeric values leave gaps instead of turning into zero.']
+	}
+});
+
+export const sampleData = defineTool({
+	id: 'data.sample-data',
+	version: 1,
+	title: 'Sample data generator',
+	summary: 'Create repeatable fictional records for testing, as CSV or JSON.',
+	category: 'data',
+	keywords: ['test data', 'dummy data', 'mock data', 'fake data', 'random csv', 'json generator', 'dataset', 'seed'],
+	icon: 'database',
+	kind: 'studio',
+	accepts: [],
+	produces: ['text/csv', 'application/json'],
+	batch: 'none',
+	maxFiles: 0,
+	env: 'main',
+	ui: 'sample-data',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Generate up to 2,000 fictional records from a seed. Preview the rows and download the same data as CSV or JSON, with no real examples needed.',
+		steps: ['Choose the number of records and a numeric seed.', 'Pick the fields and generate a preview.', 'Download either format. Reuse the same seed and fields to repeat the data.']
+	}
+});
+
 export const sql = defineTool({
 	id: 'data.sql',
 	version: 1,

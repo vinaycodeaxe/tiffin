@@ -85,6 +85,44 @@ export const percentage = defineTool({
 	}
 });
 
+export const statistics = defineTool({
+	...studio(),
+	id: 'calc.statistics',
+	version: 1,
+	title: 'Statistics calculator',
+	summary: 'Mean, median, percentiles and spread for a list or table column, with optional weights.',
+	category: 'calculator',
+	keywords: ['average', 'weighted mean', 'standard deviation', 'variance', 'quartiles', 'descriptive statistics', 'csv stats', 'sum', 'range'],
+	icon: 'gauge',
+	ui: 'calc-statistics',
+	accepts: ['text/plain', 'text/csv', 'text/tab-separated-values'],
+	maxFiles: 1,
+	temporary: true,
+	seo: {
+		answer: 'Calculate descriptive statistics for a list of numbers or a CSV or TSV column. Compare sample and population variance, check exclusions and add weights.',
+		steps: ['Enter a number list or open a table with headings.', 'Choose a column and optional weights.', 'Review excluded entries, percentiles and both measures of spread.'],
+		limits: ['Weights describe relative importance, not repeat counts. Sample variance needs at least two included values.']
+	}
+});
+
+export const billSplitter = defineTool({
+	...studio(),
+	id: 'calc.bill-splitter',
+	version: 1,
+	title: 'Bill splitter',
+	summary: 'Divide a bill, tax and tip equally or by custom shares, down to the last cent or yen.',
+	category: 'calculator',
+	keywords: ['split bill', 'split check', 'restaurant bill', 'tip calculator', 'share expenses', 'split money', 'dinner'],
+	icon: 'scale',
+	ui: 'calc-bill',
+	maxFiles: 0,
+	temporary: true,
+	seo: {
+		answer: 'Split a bill between 2 and 30 people. Each share includes tax and tip, and the rounded amounts add up to the original total in your currency.',
+		steps: ['Choose a currency and enter the subtotal, tax and tip amounts.', 'Choose the number of people and equal or custom shares.', 'Check the breakdown and total for each person.']
+	}
+});
+
 export const sip = defineTool({
 	...studio(),
 	id: 'calc.sip',
