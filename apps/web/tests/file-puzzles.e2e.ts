@@ -1,8 +1,49 @@
-import { activeDownloads, expect, test } from './fixtures';
-import { imagePixels, readZip } from './formats';
-import { accessibleStudio, matchesPreview, narrow, saveImage } from './publishing';
+import { activeDownloads, expect, pngFile, test } from './fixtures';
+import { imagePixels, pixelPng, readZip } from './formats';
+import { accessibleStudio, matchesPreview, narrow, red, saveImage } from './publishing';
 
 test.beforeEach(narrow);
+
+test('browses local images by keyboard, zooms without resampling and clears the set', async ({
+	page
+}) => {
+	await page.goto('tools/local-image-viewer');
+	const picker = page.locator('input[type=file]');
+	const blue = pngFile(
+		'blue.png',
+		pixelPng(190, 90, () => [0, 0, 255, 255])
+	);
+	await picker.setInputFiles([red, blue, pngFile('bad.png', Buffer.from('no pixels'))]);
+	const panel = page.getByRole('region', { name: 'Selected images' });
+	await expect(panel).toContainText('red.png · 128 × 96 px');
+	await page.keyboard.press('ArrowRight');
+	await expect(panel).toContainText('blue.png · 190 × 90 px');
+	const canvas = panel.locator('canvas');
+	await panel.getByRole('button', { name: 'Zoom in' }).click();
+	await expect(panel).toContainText('200%');
+	expect(
+		await canvas.evaluate((c: HTMLCanvasElement) => [
+			c.width,
+			c.clientWidth,
+			...c.getContext('2d')!.getImageData(0, 0, 1, 1).data
+		])
+	).toEqual([190, 380, 0, 0, 255, 255]);
+	await accessibleStudio(page);
+	await page.keyboard.press('ArrowLeft');
+	await expect(panel).toContainText('red.png · 128 × 96 px · Fit');
+	await page.keyboard.press('ArrowRight');
+	await expect(canvas).toHaveAttribute('width', '190');
+	await panel.getByRole('button', { name: 'Next', exact: true }).click();
+	await expect(panel.getByRole('alert')).toContainText('Choose a still');
+	await expect(canvas).toHaveCount(0);
+	await panel.getByRole('button', { name: 'Previous' }).click();
+	await expect(canvas).toHaveAttribute('width', '190');
+	await picker.setInputFiles(Array.from({ length: 41 }, () => red));
+	await expect(panel.getByRole('alert')).toContainText('40 images');
+	await expect(canvas).toHaveCount(0);
+	await panel.getByRole('button', { name: 'Clear set' }).click();
+	await expect(panel).toHaveCount(0);
+});
 
 test('shows joined characters, invisible boundaries and a local Unicode puzzle @smoke', async ({
 	page
@@ -31,11 +72,11 @@ test('shows joined characters, invisible boundaries and a local Unicode puzzle @
 	await page.getByRole('button', { name: 'Try a practice puzzle' }).press('Enter');
 	await expect(groups.getByText('Combining dot above')).toHaveCount(4);
 	await page.getByText('Show answer', { exact: true }).click();
-	await expect(page.getByText(/^MOON\./)).toBeVisible();
+	await expect(page.locator('.publishing details[open]')).toContainText('MOON.');
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	await expect(source).toHaveValue('');
 	await expect(groups).toHaveCount(0);
-	await expect(page.getByText(/^MOON\./)).toHaveCount(0);
+	await expect(page.getByText('Show answer', { exact: true })).toHaveCount(0);
 });
 
 // Two-pixel patches on a four-pixel screen. Each LZW stream is clear, first, second, end.
@@ -155,10 +196,10 @@ test('composites transparent GIF patches and exports the original full pixels to
 	await expect(panel).toContainText('Letter N');
 	await expect(page.getByRole('button', { name: 'Play once' })).toBeVisible();
 	await page.getByText('Show answer', { exact: true }).click();
-	await expect(page.getByText(/^SUN\./)).toBeVisible();
+	await expect(page.locator('.publishing details[open]')).toContainText('SUN.');
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	await expect(panel).toHaveCount(0);
-	await expect(page.getByText(/^SUN\./)).toHaveCount(0);
+	await expect(page.getByText('Show answer', { exact: true })).toHaveCount(0);
 });
 
 test('rejects invalid replacements, including oversized logical screens', async ({ page }) => {

@@ -141,8 +141,21 @@ const related: Record<string, string[]> = {
 		'image.watermark',
 		'image.colour-vision'
 	],
-	'image.compare': ['image.photo-editor', 'image.resize', 'image.compress', 'image.collage'],
-	'image.gif-frames': ['text.unicode', 'image.to-gif', 'media.frames', 'image.compare'],
+	'image.compare': [
+		'image.photo-editor',
+		'image.resize',
+		'image.compress',
+		'image.collage',
+		'image.viewer'
+	],
+	'image.gif-frames': [
+		'text.unicode',
+		'image.viewer',
+		'image.to-gif',
+		'media.frames',
+		'image.compare'
+	],
+	'image.viewer': ['image.gif-frames', 'image.compare', 'image.photo-editor', 'image.exif'],
 	'image.to-gif': [
 		'media.to-gif',
 		'media.frames',
