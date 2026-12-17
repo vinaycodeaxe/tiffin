@@ -1,4 +1,4 @@
-import { formatBytes, type RunFn, type TFile } from '@tiffin/core';
+import { formatBytes, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { bool, makeFile, str, throwIfAborted } from '../lib/util';
 
 const LABEL: Record<string, string> = { sha256: 'SHA-256', sha512: 'SHA-512', sha1: 'SHA-1', md5: 'MD5', blake3: 'BLAKE3' };
@@ -21,19 +21,31 @@ async function hasher(algorithm: string) {
 
 /** Stream the file in chunks so multi-GB files never sit fully in memory. */
 export async function hashBlob(blob: Blob, algorithm: string, onProgress?: (f: number) => void, signal?: AbortSignal): Promise<string> {
+	if (signal) throwIfAborted(signal);
 	const h = await hasher(algorithm);
+	if (signal) throwIfAborted(signal);
 	h.init();
 	const reader = blob.stream().getReader();
+	let cancelling: Promise<void> | undefined;
+	const cancel = () => { cancelling = reader.cancel(); };
+	signal?.addEventListener('abort', cancel, { once: true });
 	let done = 0;
-	for (;;) {
-		if (signal) throwIfAborted(signal);
-		const { value, done: end } = await reader.read();
-		if (end) break;
-		h.update(value);
-		done += value.length;
-		onProgress?.(blob.size ? done / blob.size : 1);
+	try {
+		for (;;) {
+			const { value, done: end } = await reader.read();
+			if (signal) throwIfAborted(signal);
+			if (end) break;
+			h.update(value);
+			done += value.length;
+			onProgress?.(blob.size ? done / blob.size : 1);
+		}
+		if (done !== blob.size) throw new ToolError('A file could not be read completely.');
+		return h.digest('hex');
+	} finally {
+		signal?.removeEventListener('abort', cancel);
+		reader.releaseLock();
+		await cancelling;
 	}
-	return h.digest('hex');
 }
 
 export const run: RunFn = async (files, params, ctx) => {

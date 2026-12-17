@@ -1,5 +1,7 @@
 /** ZIP helpers: a tiny central-directory scanner plus AES/ZipCrypto archives via zip.js (lazy). */
 import { ToolError, type TFile } from '@tiffin/core';
+import { sameBytes } from './file-set';
+import { throwIfAborted } from './util';
 
 export interface ZipEntryInfo {
 	name: string;
@@ -60,14 +62,36 @@ export const STORED = /^(image\/(jpeg|png|webp|avif|gif|heic|heif)|video\/|audio
 
 async function zipjs() {
 	// The "native" build uses the browser's CompressionStream (with a JS fallback): no WASM, no inline
-	// workers. We already run inside a tool worker, so zip.js must not spawn its own.
+	// workers. Neither the tool worker nor the batch rename studio needs another worker.
 	const lib = await import('@zip.js/zip.js/lib/zip-core-native.js');
 	lib.configure({ useWebWorkers: false });
 	return lib;
 }
 
+/** Check a freshly made archive against its preview, one copy at a time, without extracting to disk. */
+export async function verifyZipCopies(blob: Blob, expected: TFile[], signal: AbortSignal, onEntry: (index: number) => void) {
+	const { BlobReader, BlobWriter, ZipReader } = await zipjs();
+	const reader = new ZipReader(new BlobReader(blob));
+	const mismatch = () => new ToolError('The ZIP did not match the preview. No file was downloaded.');
+	try {
+		throwIfAborted(signal);
+		const entries = await reader.getEntries();
+		if (entries.length !== expected.length) throw mismatch();
+		for (const [i, e] of entries.entries()) {
+			throwIfAborted(signal);
+			onEntry(i);
+			const file = expected[i]!;
+			if (e.directory || e.filename !== file.name || e.uncompressedSize !== file.blob.size) throw mismatch();
+			const copy = await e.getData(new BlobWriter(), { checkSignature: true, signal });
+			if (!(await sameBytes(file.blob, copy, signal))) throw mismatch();
+		}
+	} finally {
+		await reader.close();
+	}
+}
+
 export interface ZipWriteOptions {
-	password: string;
+	password?: string;
 	/** Legacy PKWARE encryption — weak, only for very old unzip tools. */
 	zipCrypto?: boolean;
 	level: 'auto' | 'store' | 'max';
@@ -76,7 +100,11 @@ export interface ZipWriteOptions {
 }
 
 /** Build a password-protected ZIP (WinZip AES-256 by default). */
-export async function writeProtectedZip(files: TFile[], o: ZipWriteOptions): Promise<Blob> {
+export function writeProtectedZip(files: TFile[], o: ZipWriteOptions & { password: string }): Promise<Blob> {
+	return writeZip(files, o);
+}
+
+export async function writeZip(files: TFile[], o: ZipWriteOptions): Promise<Blob> {
 	const { BlobReader, BlobWriter, ZipWriter } = await zipjs();
 	const writer = new ZipWriter(new BlobWriter('application/zip'), {
 		password: o.password,
@@ -85,6 +113,7 @@ export async function writeProtectedZip(files: TFile[], o: ZipWriteOptions): Pro
 		signal: o.signal
 	});
 	for (let i = 0; i < files.length; i++) {
+		if (o.signal) throwIfAborted(o.signal);
 		const f = files[i]!;
 		o.onProgress?.(i / files.length, f.name);
 		const store = o.level === 'store' || (o.level === 'auto' && STORED.test(f.type));
