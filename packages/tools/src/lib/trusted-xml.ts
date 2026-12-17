@@ -22,6 +22,12 @@ function xmlPolicy(): Policy | null {
 	return policy;
 }
 
+/** Parse an inert XML document without temporarily changing the parser for other callers. */
+export function parseXml(input: string): XMLDocument {
+	const p = xmlPolicy();
+	return new DOMParser().parseFromString(p ? p.createHTML(input) as string : input, 'application/xml');
+}
+
 export async function withXmlParsing<T>(fn: () => Promise<T>): Promise<T> {
 	const p = xmlPolicy();
 	if (!p || typeof DOMParser === 'undefined') return fn();

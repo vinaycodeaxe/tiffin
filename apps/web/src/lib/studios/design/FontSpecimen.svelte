@@ -1,0 +1,195 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { ToolError, type TFile } from '@tiffin/core';
+	import {
+		checkFont,
+		fontBytes,
+		specimenLines,
+		specimenWidth
+	} from '@tiffin/tools/lib/font-specimen';
+	import { throwIfAborted } from '@tiffin/tools/lib/util';
+	import Button from '#lib/ui/Button.svelte';
+	import DropZone from '#lib/ui/DropZone.svelte';
+	import { context, problem, type Intake } from '../publishing/stills.svelte.js';
+	import Workspace from '../publishing/Workspace.svelte';
+	import BitmapPreview from './BitmapPreview.svelte';
+
+	let { takeFiles, accept }: Intake = $props();
+	const samples = [
+		{ label: 'Latin', text: 'The quick brown fox jumps over the lazy dog.\nAa Bb Cc · 0123456789' },
+		{ label: 'Devanagari', text: 'नमस्ते दुनिया। सुबह की पहली किरण।\nक ख ग · ०१२३४५६७८९' },
+		{ label: 'Bengali', text: 'নমস্কার। আজ আকাশ নীল।\nক খ গ · ০১২৩৪৫৬৭৮৯' },
+		{ label: 'Tamil', text: 'வணக்கம் உலகம். இனிய காலை.' },
+		{ label: 'Arabic', text: 'مرحباً بالعالم، صباح الخير\nأ ب ت · ٠١٢٣٤٥٦٧٨٩' },
+		{ label: 'Greek', text: 'Καλημέρα κόσμε · Αα Ββ Γγ' }
+	];
+	let fonts = $state.raw<FontFace[]>([]);
+	let job = $state.raw<AbortController>();
+	let error = $state('');
+	let text = $state(samples[0]!.text);
+	let size = $state(44);
+	let rtl = $state(false);
+	let serial = 0;
+
+	function clear() {
+		job?.abort();
+		job = undefined;
+		for (const face of fonts) document.fonts.delete(face);
+		fonts = [];
+		error = '';
+		text = samples[0]!.text;
+		size = 44;
+		rtl = false;
+	}
+
+	async function add(list: (File | TFile)[]) {
+		if (job) return;
+		if (!list.length || list.length + fonts.length > 2) {
+			error = 'Select up to two fonts total. Clear the current selection before replacing both.';
+			return;
+		}
+		const { signal } = (job = new AbortController());
+		const added: FontFace[] = [];
+		error = '';
+		try {
+			for (const input of list) {
+				const blob = 'blob' in input ? input.blob : input;
+				if (blob.size > fontBytes) throw new ToolError('Use fonts up to 8 MB each.');
+				const data = await blob.arrayBuffer();
+				throwIfAborted(signal);
+				checkFont(data);
+				// Use bytes, not CSS URLs or user-controlled font/family names.
+				const face = new FontFace(`TiffinSpecimen${++serial}`, data);
+				await face.load();
+				throwIfAborted(signal);
+				added.push(face);
+			}
+			for (const face of added) document.fonts.add(face);
+			fonts = [...fonts, ...added];
+		} catch (e) {
+			for (const face of added) document.fonts.delete(face);
+			if (!signal.aborted)
+				error = problem(
+					e,
+					'This browser could not load the font. Check its format and try a different file.'
+				);
+		} finally {
+			if (!signal.aborted) job = undefined;
+		}
+	}
+
+	onMount(() => {
+		const files = takeFiles();
+		if (files.length) void add(files);
+		return clear;
+	});
+
+	const plan = $derived.by(() => {
+		if (!fonts.length || job) return;
+		try {
+			const g = context(document.createElement('canvas'), 1, 1);
+			return specimenLines(
+				g,
+				fonts.map((f) => f.family),
+				text,
+				size,
+				rtl
+			);
+		} catch (e) {
+			return { error: problem(e, 'This browser could not lay out the type sample.') };
+		}
+	});
+
+	function draw(g: CanvasRenderingContext2D) {
+		if (!plan || !('rows' in plan)) return;
+		g.fillStyle = '#ffffff';
+		g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+		for (const line of plan.rows) {
+			const right = !line.heading && rtl;
+			g.textAlign = right ? 'right' : 'left';
+			g.direction = right ? 'rtl' : 'ltr';
+			g.font = line.font;
+			g.fillStyle = line.heading ? '#4935ad' : '#151626';
+			g.fillText(line.text, line.x, line.y);
+		}
+	}
+</script>
+
+<Workspace>
+	{#if !job && fonts.length < 2}
+		<DropZone
+			{accept}
+			paste
+			title={fonts.length ? 'Add font B' : 'Choose one or two fonts'}
+			hint="Local TTF, OTF, WOFF or WOFF2 · 8 MB each"
+			onfiles={add}
+			onreject={(message: string) => (error = message)}
+		/>
+	{/if}
+	<div class="row between">
+		<span role="status">
+			{job
+				? 'Loading local type…'
+				: fonts.length === 2
+					? 'Font A and Font B loaded'
+					: fonts.length
+						? 'Font A loaded'
+						: 'No fonts loaded'}
+		</span>
+		{#if fonts.length || job || error}
+			<Button onclick={clear} icon="trash">
+				{job ? 'Cancel and clear' : 'Clear fonts and sample'}
+			</Button>
+		{/if}
+	</div>
+	{#if error}<p role="alert">{error}</p>{/if}
+	<p class="hint">
+		A and B follow selection order. Files and names aren’t saved or sent. Missing glyphs may use
+		device fallback fonts. The PNG contains pixels, not font files.
+	</p>
+	{#if fonts.length && !job}
+		<section class="card panel" aria-label="Specimen settings">
+			<h2>Try a script or type your own</h2>
+			<div class="row">
+				{#each samples as sample (sample.label)}
+					<Button
+						size="sm"
+						aria-pressed={sample.text === text}
+						onclick={() => {
+							text = sample.text;
+							rtl = sample.label === 'Arabic';
+						}}
+					>
+						{sample.label}
+					</Button>
+				{/each}
+			</div>
+			<label>
+				Sample text<textarea
+					class="input"
+					rows="3"
+					maxlength="360"
+					autocomplete="off"
+					spellcheck="false"
+					dir={rtl ? 'rtl' : 'ltr'}
+					bind:value={text}></textarea>
+			</label>
+			<div class="pair">
+				<label>
+					Type size · {size} px<input type="range" min="16" max="84" bind:value={size} />
+				</label>
+				<label class="check"><input type="checkbox" bind:checked={rtl} />Right to left</label>
+			</div>
+			{#if plan && 'error' in plan}<p role="alert">{plan.error}</p>
+			{:else if plan}
+				<BitmapPreview
+					name="font-specimen"
+					label="Local font specimen"
+					width={specimenWidth}
+					height={plan.height}
+					{draw}
+				/>
+			{/if}
+		</section>
+	{/if}
+</Workspace>

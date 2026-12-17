@@ -212,7 +212,7 @@ function parseArgs(body: string): { args: Arg[]; alpha: Arg | null } | null {
 	const parse = (t: string): Arg | null => {
 		if (t.toLowerCase() === 'none') return { value: 0, unit: '', none: true };
 		const m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|rad|grad|turn)?$/i.exec(t);
-		return m ? { value: parseFloat(m[1]!), unit: (m[2]?.toLowerCase() ?? '') as Arg['unit'] } : null;
+		return m && Number.isFinite(Number(m[1])) ? { value: Number(m[1]), unit: (m[2]?.toLowerCase() ?? '') as Arg['unit'] } : null;
 	};
 	const args = toks(main!).map(parse);
 	if (args.some((a) => !a)) return null;
@@ -257,8 +257,9 @@ export function parseColor(input: string): Rgba | null {
 	if (hex) return hex;
 
 	const fn = /^([a-z-]+)\((.*)\)$/.exec(s);
-	const name = fn ? fn[1]! : 'rgb';
-	const parsed = parseArgs(fn ? fn[2]! : s);
+	const space = fn?.[1] === 'color' && /^(srgb(?:-linear)?)\s+(.+)$/.exec(fn[2]!.trim());
+	const name = space ? space[1] : fn ? fn[1]! : 'rgb';
+	const parsed = parseArgs(space ? space[2]! : fn ? fn[2]! : s);
 	if (!parsed) return null;
 	let { args, alpha } = parsed;
 	// Legacy comma syntax carries alpha as a fourth argument.
@@ -268,6 +269,19 @@ export function parseColor(input: string): Rgba | null {
 	}
 	const a = alphaOf(alpha);
 	switch (name) {
+		case 'srgb':
+		case 'srgb-linear': {
+			if (!space || args.length !== 3 || args.some(x => x.unit && x.unit !== '%')) return null;
+			const channel = (x: Arg) => name === 'srgb-linear' ? fromLinear(pct(x)) : pct(x);
+			return { r: channel(args[0]!), g: channel(args[1]!), b: channel(args[2]!), alpha: a };
+		}
+		case 'hsv':
+		case 'hsb': {
+			if (args.length !== 3) return null;
+			const v = clamp(pct(args[2]!, 100));
+			const sat = clamp(pct(args[1]!, 100));
+			return hwbToRgb(mod(hueOf(args[0]!), 360), v * (1 - sat), 1 - v, a);
+		}
 		case 'rgb':
 		case 'rgba': {
 			if (args.length !== 3) return null;
@@ -356,6 +370,9 @@ export function toCmykString(c: Rgba): string {
 export interface ColorFormats {
 	hex: string;
 	rgb: string;
+	srgb: string;
+	linear: string;
+	hsv: string;
 	hsl: string;
 	hwb: string;
 	oklch: string;
@@ -366,9 +383,16 @@ export interface ColorFormats {
 
 export function formatAll(c: Rgba): ColorFormats {
 	const safe = clip(c);
+	const { h, w, b } = rgbToHwb(safe);
+	const v = 1 - b;
+	const alpha = safe.alpha < 1 ? ` / ${alphaText(safe.alpha)}` : '';
+	const channels = [safe.r, safe.g, safe.b];
 	return {
 		hex: toHex(safe),
 		rgb: toRgbString(safe),
+		srgb: `color(srgb ${channels.map(n => round(n, 5)).join(' ')}${alpha})`,
+		linear: `color(srgb-linear ${channels.map(n => round(toLinear(n), 6)).join(' ')}${alpha})`,
+		hsv: `hsv(${round(h, 2)} ${round(v ? (1 - w / v) * 100 : 0, 2)}% ${round(v * 100, 2)}%${alpha})`,
 		hsl: toHslString(safe),
 		hwb: toHwbString(safe),
 		oklch: toOklchString(safe),

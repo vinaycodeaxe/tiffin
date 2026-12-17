@@ -1,4 +1,4 @@
-import { STILL_IMAGE_TYPES, type ToolMeta } from '@tiffin/core';
+import { STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
 import { maxGifFrames } from '../lib/still-limits';
 import { defineTool } from '../lib/util';
@@ -52,13 +52,34 @@ export const compress = defineTool({
 	}
 });
 
+const percent = {
+	id: 'percent', label: 'Scale', type: 'number', default: 100, min: 1, max: 400, unit: '%',
+	help: 'Scales each image independently. Above 100% enlarges it.'
+} satisfies ParamSpec;
+const corners = {
+	id: 'corners', label: 'Round corners', type: 'range', default: 0, min: 0, max: 50, unit: '%',
+	help: 'Radius as a share of the shorter side. Rounded corners save as a transparent PNG.'
+} satisfies ParamSpec;
+const sizeOptions = [
+	{ value: 'custom', label: 'Custom size' },
+	{ value: 'percent', label: 'Percentage' },
+	{ value: 'square-1080', label: 'Square post 1080×1080' },
+	{ value: 'portrait-1080', label: 'Portrait post 1080×1350' },
+	{ value: 'story-1080', label: 'Story 1080×1920' },
+	{ value: 'hd-1920', label: 'Full HD 1920×1080' },
+	{ value: 'passport-35x45', label: 'Passport photo 35×45 mm' },
+	{ value: 'thumb-320', label: 'Thumbnail 320 px' }
+];
+const fixedSize = { param: 'preset', equals: sizeOptions.map(o => o.value).filter(v => v !== 'percent') };
+
 export const resize = defineTool({
 	id: 'image.resize',
-	version: 1,
+	version: 2,
 	title: 'Resize & crop',
+	next: ['image.print-size', 'image.tile-splitter'],
 	summary: 'Resize, crop to a ratio, rotate or flip — with social and passport presets.',
 	category: 'image',
-	keywords: ['scale', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio'],
+	keywords: ['scale', 'percentage', 'resize by percent', 'round corners', 'rounded transparent corners', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio'],
 	icon: 'scaling',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -68,24 +89,12 @@ export const resize = defineTool({
 	offlineReady: true,
 	memoryFactor: 8,
 	params: [
-		{
-			id: 'preset',
-			label: 'Preset',
-			type: 'select',
-			default: 'custom',
-			options: [
-				{ value: 'custom', label: 'Custom size' },
-				{ value: 'square-1080', label: 'Square post 1080×1080' },
-				{ value: 'portrait-1080', label: 'Portrait post 1080×1350' },
-				{ value: 'story-1080', label: 'Story 1080×1920' },
-				{ value: 'hd-1920', label: 'Full HD 1920×1080' },
-				{ value: 'passport-35x45', label: 'Passport photo 35×45 mm' },
-				{ value: 'thumb-320', label: 'Thumbnail 320 px' }
-			]
-		},
+		{ id: 'preset', label: 'Preset', type: 'select', default: 'custom', options: sizeOptions },
+		{ ...percent, showIf: { param: 'preset', equals: 'percent' } },
 		{
 			id: 'fit',
 			label: 'Fit',
+			showIf: fixedSize,
 			type: 'select',
 			default: 'contain',
 			options: [
@@ -97,7 +106,8 @@ export const resize = defineTool({
 		},
 		{ id: 'width', label: 'Width', type: 'number', default: 1600, min: 0, max: 20000, unit: 'px', showIf: { param: 'preset', equals: 'custom' } },
 		{ id: 'height', label: 'Height', type: 'number', default: 1600, min: 0, max: 20000, unit: 'px', showIf: { param: 'preset', equals: 'custom' } },
-		{ id: 'upscale', label: 'Allow enlarging', type: 'boolean', default: false, advanced: true },
+		corners,
+		{ id: 'upscale', label: 'Allow enlarging', type: 'boolean', default: false, advanced: true, showIf: fixedSize },
 		{ id: 'background', label: 'Pad color', type: 'color', default: '#ffffff', showIf: { param: 'fit', equals: 'pad' } },
 		{
 			id: 'rotate',
@@ -113,12 +123,12 @@ export const resize = defineTool({
 			]
 		},
 		{ id: 'flip', label: 'Mirror horizontally', type: 'boolean', default: false, advanced: true },
-		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true },
+		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true, showIf: { param: 'corners', equals: 0 } },
 		{ id: 'quality', label: 'Quality', type: 'range', default: 88, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
-		answer: 'Resize to exact pixels, crop to Instagram or passport ratios, rotate and flip — in bulk, on your device.',
-		steps: ['Drop images.', 'Pick a preset or type a size, then choose how it should fit.', 'Press Run.']
+		answer: 'Resize to pixels or a percentage, crop to Instagram or passport ratios, rotate, flip and round the corners — in bulk, on your device.',
+		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press Run.']
 	}
 });
 
@@ -212,7 +222,7 @@ export const ocr = defineTool({
 	title: 'Image to text (OCR)',
 	summary: 'Copy text out of screenshots, photos and scans.',
 	category: 'image',
-	keywords: ['ocr', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text'],
+	keywords: ['ocr', 'image to text', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text'],
 	icon: 'text-search',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -723,16 +733,17 @@ export const socialCard = defineTool({
 
 export const gradient = defineTool({
 	...creator,
+	version: 2,
 	id: 'image.gradient',
 	title: 'Gradient generator',
-	summary: 'Create a linear or radial background, copy the CSS and save a matching PNG.',
-	keywords: ['css gradient', 'color', 'colour', 'background maker', 'wallpaper', 'linear-gradient', 'radial-gradient', 'hex'],
+	summary: 'Create a linear, radial or mesh background, copy the CSS and save a matching PNG.',
+	keywords: ['css gradient', 'color', 'colour', 'mesh gradient', 'blend', 'background maker', 'wallpaper', 'linear-gradient', 'radial-gradient', 'hex'],
 	icon: 'palette',
 	mode: 'gradient',
 	accepts: [],
 	seo: {
-		answer: 'Design linear and radial gradients with two or three colours, fine-tune the stops, and copy the CSS or download a PNG at your chosen size.',
-		steps: ['Choose a starting palette or enter your own HEX colours.', 'Set the angle or radial centre and adjust the middle stop.', 'Copy the CSS background declaration or download the PNG.'],
+		answer: 'Design linear, radial and mesh gradients with two or three colours, fine-tune the blend, and copy the CSS or download a PNG at your chosen size.',
+		steps: ['Choose a starting palette or enter your own HEX colours.', 'Set the angle or radial centre, or position two pools of colour in Mesh.', 'Copy the CSS background declaration or download the PNG.'],
 		faq: [{ q: 'Will the CSS match the PNG?', a: 'Use the same width and height for the closest match. CSS recalculates the gradient as the box changes shape.' }]
 	}
 });
@@ -744,6 +755,171 @@ const stillStudio = {
 	minFiles: 1,
 	maxFiles: 1
 } satisfies Partial<ToolMeta>;
+
+const design = { ...creator, accepts: [], temporary: true } satisfies Partial<ToolMeta>;
+
+export const svgOptimiser = defineTool({
+	...design,
+	id: 'image.svg-optimiser',
+	title: 'SVG optimiser',
+	summary: 'Compact static SVG geometry and compare file sizes and actual rendered pixels.',
+	keywords: ['svg optimizer', 'optimise svg', 'optimize svg', 'compress svg', 'minify svg', 'shrink vector', 'reduce svg size', 'svg cleaner'],
+	icon: 'shapes',
+	ui: 'svg-optimiser',
+	accepts: ['image/svg+xml'],
+	minFiles: 1,
+	maxFiles: 1,
+	produces: ['image/svg+xml'],
+	seo: {
+		answer: 'Simplify a supported static SVG without rounding coordinates. Download only when it is smaller and renders the same at the preview size.',
+		steps: ['Choose a file or paste standalone SVG text and compare.', 'Check the dimensions, byte counts and rendered previews.', 'Save the smaller SVG if available, or keep the original.'],
+		limits: ['UTF-8 up to 512 KB. Use a viewBox or explicit pixel dimensions up to 4,096 per side. Only simple static shapes, paths, groups and solid paints. Not a sanitiser or security tool.']
+	}
+});
+
+export const paletteBuilder = defineTool({
+	...design,
+	id: 'image.palette-builder',
+	title: 'Palette builder',
+	summary: 'Start with one colour, build harmonies and shade ramps, and check contrast before exporting.',
+	keywords: ['color palette generator', 'colour palette generator', 'color harmony', 'complementary colors', 'analogous colours', 'triadic', 'tints and shades', 'design tokens', 'swatches', 'ase'],
+	icon: 'palette',
+	ui: 'palette-builder',
+	produces: ['text/css', 'application/json', 'application/octet-stream', 'text/plain'],
+	seo: {
+		answer: 'Build a colour system from one HEX seed. Compare a complementary or multi-hue palette, generate lighter and darker shades and check their text contrast.',
+		steps: ['Pick a colour, a harmony and shade count.', 'Choose a comparison colour or click a swatch to compare the others against it.', 'Copy or save CSS or JSON, or download ASE or GPL swatches.'],
+		limits: ['Hue rotates in HSL. Shade steps use OKLCH lightness, reducing chroma where needed to fit sRGB.']
+	}
+});
+
+export const pattern = defineTool({
+	...design,
+	id: 'image.pattern',
+	title: 'Pattern and texture designer',
+	summary: 'Make repeating dots, stripes or grain. Save one tile as PNG or copy a CSS pattern.',
+	keywords: ['seamless pattern generator', 'texture maker', 'pattern maker', 'tileable background', 'css stripes', 'polka dots', 'noise texture', 'wallpaper', 'repeat tile'],
+	icon: 'grid-2x2',
+	ui: 'pattern',
+	produces: ['image/png', 'text/css'],
+	seo: {
+		answer: 'Make a background that repeats across a page. Choose two colours and control tile size, dot diameter, band direction or noise strength.',
+		steps: ['Choose dots, stripes or noise.', 'Adjust the colours and size while checking the repeated preview.', 'Download one PNG tile, or copy CSS for stripes and dots.'],
+		limits: ['Noise is a seeded bitmap. Anti-aliasing of CSS edges varies by browser.']
+	}
+});
+
+export const placeholderImage = defineTool({
+	...design,
+	id: 'image.placeholder',
+	title: 'Placeholder image maker',
+	summary: 'Download a PNG with its dimensions printed on it, in your own colours and local type.',
+	keywords: ['dummy image', 'placeholder generator', 'size label', 'fake photo', 'mockup', 'blank banner', 'sample png', 'custom dimensions'],
+	icon: 'file-image',
+	ui: 'placeholder-image',
+	seo: {
+		answer: 'Create a size-labelled placeholder PNG for mockups at the exact pixel dimensions you enter, without a placeholder URL or font service.',
+		steps: ['Choose the width and height in pixels.', 'Add an optional caption and choose type and colours.', 'Check the size label and download the PNG.'],
+		limits: ['Up to 4,096 px per side within device pixel limits. Very small images may not fit a readable label.']
+	}
+});
+
+export const printSize = defineTool({
+	...stillStudio,
+	id: 'image.print-size',
+	title: 'Print size and resolution calculator',
+	summary: 'Convert pixels, PPI and print dimensions, then check a photo against a paper size.',
+	keywords: ['dpi calculator', 'ppi calculator', 'aspect ratio', 'photo print', 'pixels to inches', 'mm to px', 'cm', 'paper fit', 'a4'],
+	icon: 'ruler',
+	ui: 'print-size',
+	produces: [],
+	seo: {
+		answer: 'Calculate the print size of an image at a chosen density, the pixels needed for a print, or the effective PPI at a given width.',
+		steps: ['Enter dimensions or open one still image.', 'Choose what to calculate and enter the known values.', 'Check the reduced pixel ratio, physical dimensions and largest uncropped fit inside the paper margins.'],
+		limits: ['The calculator does not resample images or change embedded DPI tags. Enter the printer margins yourself.']
+	}
+});
+
+export const tileSplitter = defineTool({
+	...stillStudio,
+	id: 'image.tile-splitter',
+	title: 'Image tile splitter',
+	summary: 'Split a picture into a grid of numbered PNG tiles in a ZIP, with no missing edges.',
+	keywords: ['split image', 'cut photo', 'slice image', 'instagram grid', 'divide picture', 'tiles zip', 'split png'],
+	icon: 'grid-2x2',
+	ui: 'tile-splitter',
+	produces: ['application/zip'],
+	seo: {
+		answer: 'Cut a still image into numbered tiles without stretching, empty padding or throwing away any edge pixels.',
+		steps: ['Open a JPEG, PNG or WebP.', 'Set columns and rows. Check each tile’s position and size.', 'Download the ZIP in row order, starting at the top left.'],
+		limits: ['Up to 256 tiles. The first columns and rows receive any remainder pixels.']
+	}
+});
+
+export const contactSheet = defineTool({
+	...stillStudio,
+	id: 'image.contact-sheet',
+	title: 'Contact sheet',
+	summary: 'Print a numbered, multipage photo index with optional filename labels.',
+	keywords: ['photo index', 'proof sheet', 'print thumbnails', 'labelled images', 'labeled photos', 'photos to pdf', 'contact print'],
+	icon: 'printer',
+	ui: 'contact-sheet',
+	maxFiles: 100,
+	produces: ['application/pdf'],
+	seo: {
+		answer: 'Make a printable PDF of numbered thumbnails, with filenames if you want them. Extra photos flow onto new pages.',
+		steps: ['Choose up to 100 still images and arrange them.', 'Pick a paper size, orientation and grid. Turn off filenames for a numbered proof.', 'Preview each page and download the PDF.'],
+		limits: ['96 MB combined. Photos fit without cropping. Transparency prints white. Long labels are shortened.']
+	}
+});
+
+export const colourKey = defineTool({
+	...stillStudio,
+	id: 'image.colour-key',
+	title: 'Colour-key cutout',
+	summary: 'Turn a flat background transparent by colour, check the edges and save a PNG.',
+	keywords: ['color key', 'colour key', 'chroma key', 'green screen', 'remove solid color', 'transparent background', 'remove white', 'make color transparent'],
+	icon: 'scissors',
+	ui: 'colour-key',
+	seo: {
+		answer: 'Remove a flat colour from a still image without downloading a model. Sample the background and check the transparency against light, dark or an alpha mask.',
+		steps: ['Choose a picture and sample a background pixel or enter a HEX colour.', 'Adjust tolerance and soften the edge until the subject looks right.', 'Download the transparent PNG.'],
+		limits: ['The key affects similar colours everywhere, including the subject. For complex scenes try Remove background.']
+	}
+});
+
+export const spriteAtlas = defineTool({
+	...stillStudio,
+	id: 'image.sprite-atlas',
+	title: 'Sprite atlas builder',
+	summary: 'Pack local sprites into a transparent PNG with a matching JSON coordinate index.',
+	keywords: ['sprite sheet', 'spritesheet', 'sprite packer', 'texture atlas', 'png atlas', 'css sprites', 'game art'],
+	icon: 'layout-grid',
+	ui: 'sprite-atlas',
+	maxFiles: 64,
+	produces: ['application/zip'],
+	seo: {
+		answer: 'Pack your own artwork at original pixel dimensions and get a ZIP with atlas.png and an indexed list of rectangles in atlas.json.',
+		steps: ['Add still images in the order you want them indexed.', 'Set a width limit and gap. Review the packed sheet and JSON.', 'Download the ZIP. Each sprite has a zero-based index, filename, x, y, width and height.'],
+		limits: ['Up to 64 images and 96 MB combined. No rotation, trimming or resizing. The index includes filenames.']
+	}
+});
+
+export const textArt = defineTool({
+	...stillStudio,
+	id: 'image.text-art',
+	title: 'Image to text art',
+	summary: 'Turn a picture into monospaced ASCII or block art to copy or save as text.',
+	keywords: ['ascii art generator', 'image to ascii', 'photo to text art', 'character art', 'text picture', 'unicode blocks'],
+	icon: 'type',
+	ui: 'text-art',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Represent brightness with characters, from dark to light. The result is plain text for a monospaced editor, not OCR.',
+		steps: ['Open a still image.', 'Choose the character width and palette. Adjust contrast or reverse the shades.', 'Copy the result or download the TXT file.'],
+		limits: ['Up to 240 columns and 400 lines. Appearance depends on font proportions and line spacing.']
+	}
+});
 
 export const photoEditor = defineTool({
 	...stillStudio,
@@ -847,11 +1023,11 @@ export const vision = defineTool({
 
 export const crop = defineTool({
 	id: 'image.crop',
-	version: 1,
+	version: 2,
 	title: 'Crop image',
 	summary: 'Drag to crop — ratio presets, circle crop, rotate and straighten.',
 	category: 'image',
-	keywords: ['crop', 'cut out', 'trim', 'circle crop', 'round photo', 'profile picture', 'aspect ratio', 'straighten', 'rotate', 'a4', 'passport photo', '16:9'],
+	keywords: ['crop', 'cut out', 'trim', 'circle crop', 'round photo', 'round corners', 'transparent rounded corners', 'percentage', 'profile picture', 'aspect ratio', 'straighten', 'rotate', 'a4', 'passport photo', '16:9'],
 	icon: 'crop',
 	kind: 'transform',
 	accepts: raster,
@@ -888,10 +1064,12 @@ export const crop = defineTool({
 			default: 'rect',
 			options: [
 				{ value: 'rect', label: 'Rectangle' },
+				{ value: 'rounded', label: 'Rounded' },
 				{ value: 'circle', label: 'Circle' }
 			],
-			help: 'Circles are saved as PNG with a transparent background.'
+			help: 'Circles and rounded crops are saved as transparent PNGs.'
 		},
+		{ ...corners, default: 12, min: 1, showIf: { param: 'shape', equals: 'rounded' } },
 		{
 			id: 'turn',
 			label: 'Rotate',
@@ -907,13 +1085,15 @@ export const crop = defineTool({
 		{ id: 'straighten', label: 'Straighten', type: 'range', default: 0, min: -45, max: 45, step: 0.5, unit: '°' },
 		{ id: 'flip', label: 'Mirror horizontally', type: 'boolean', default: false, advanced: true },
 		{ id: 'box', label: 'Crop area', type: 'text', default: '', advanced: true, help: 'Set by dragging on the image. Empty = the largest centred area. Applies to every image in the batch.' },
-		{ id: 'width', label: 'Resize to width', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, help: '0 keeps the cropped size.' },
+		{ id: 'scaleMode', label: 'Resize after crop', type: 'select', default: 'width', options: [{ value: 'width', label: 'Width' }, { value: 'percent', label: 'Percentage' }] },
+		{ ...percent, showIf: { param: 'scaleMode', equals: 'percent' } },
+		{ id: 'width', label: 'Resize to width', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, showIf: { param: 'scaleMode', equals: 'width' }, help: '0 keeps the cropped size.' },
 		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true, showIf: { param: 'shape', equals: 'rect' } },
 		{ id: 'quality', label: 'Quality', type: 'range', default: 90, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
 		answer: 'Crop photos by dragging, snap to 1:1, 4:5, 16:9, A4 or passport ratios, cut a circle with a transparent background, and straighten tilted shots — on your device.',
-		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Press Run — every image in the batch gets the same crop.'],
+		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press Run — every image in the batch gets the same crop.'],
 		limits: ['Straightening zooms in slightly so no empty corners appear.'],
 		faq: [{ q: 'Can I crop a circle for a profile picture?', a: 'Yes. Choose the Circle shape: the corners become transparent and the result is saved as a PNG.' }]
 	}
@@ -1002,12 +1182,13 @@ export const palette = defineTool({
 
 export const favicon = defineTool({
 	id: 'image.favicon',
-	version: 1,
+	version: 2,
 	title: 'Favicon generator',
-	summary: 'Turn a logo into favicon.ico, Apple touch and Android icons with a web manifest.',
+	summary: 'Turn a logo, initials or emoji into favicon.ico, Apple touch and Android icons with a web manifest.',
 	category: 'image',
-	keywords: ['favicon', 'ico', 'icon generator', 'apple touch icon', 'manifest', 'pwa icons', 'maskable', 'website icon', 'png to ico', 'svg to ico'],
+	keywords: ['favicon', 'ico', 'icon', 'icon generator', 'launcher icons', 'monogram', 'emoji icon', 'ios', 'apple touch icon', 'manifest', 'pwa icons', 'maskable', 'website icon', 'png to ico', 'svg to ico'],
 	icon: 'app-window',
+	ui: 'favicon',
 	kind: 'transform',
 	accepts: [...raster, 'image/svg+xml'],
 	produces: ['application/zip', 'image/x-icon', 'image/png', 'image/svg+xml', 'application/manifest+json', 'text/html'],
@@ -1019,6 +1200,7 @@ export const favicon = defineTool({
 		{ id: 'themeColor', label: 'Theme colour', type: 'color', default: '#ffffff' },
 		{ id: 'background', label: 'Icon background', type: 'color', default: '#ffffff', help: 'For the Apple and maskable icons, which can’t be transparent.' },
 		{ id: 'padding', label: 'Padding', type: 'range', default: 0, min: 0, max: 30, unit: '%' },
+		{ id: 'launchers', label: 'Add launcher PNGs', type: 'boolean', default: false, help: 'Android: 48, 72, 96, 144, 192 px. iOS: 120, 152, 167, 180, 1024 px. Solid backgrounds.' },
 		{ id: 'transparent', label: 'Keep transparency in browser icons', type: 'boolean', default: true, advanced: true },
 		{ id: 'path', label: 'Icon folder on your site', type: 'text', default: '/', advanced: true, placeholder: '/icons/', help: 'Used in the HTML and manifest links.' },
 		{
@@ -1035,7 +1217,7 @@ export const favicon = defineTool({
 	],
 	seo: {
 		answer: 'Create every favicon a modern site needs — favicon.ico (16, 32, 48 px), apple-touch-icon, Android 192/512 and maskable icons — plus site.webmanifest and the HTML to paste, from one PNG, JPG or SVG.',
-		steps: ['Drop a square logo (SVG or 512 px PNG works best).', 'Set the name, colours and padding.', 'Press Run, unzip into your site and paste the HTML snippet into <head>.'],
+		steps: ['Drop a square logo, or choose initials or emoji and check how your device renders the mark.', 'Set the name, colours and padding. Optionally add launcher PNGs.', 'Generate the icons, unzip into your site and paste the HTML snippet into <head>.'],
 		faq: [{ q: 'Which sizes are inside favicon.ico?', a: '16×16, 32×32 and 48×48 pixels — what browsers, Windows and bookmarks use. Larger sizes come as PNG files referenced by the manifest.' }]
 	}
 });

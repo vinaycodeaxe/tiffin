@@ -42,7 +42,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Online sellers and marketplaces',
 		steps: [
 			{ tool: 'image.remove-bg', v: 1, params: { model: 'fast', output: 'transparent', crop: true } },
-			{ tool: 'image.resize', v: 1, params: { preset: 'custom', fit: 'pad', width: 1080, height: 1080, background: '#ffffff', upscale: true } },
+			{ tool: 'image.resize', v: 2, params: { preset: 'custom', fit: 'pad', width: 1080, height: 1080, background: '#ffffff', upscale: true } },
 			{ tool: 'image.compress', v: 1, params: { mode: 'target', targetKB: 300, format: 'jpeg' } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'product-photos.zip' } }
 		]
@@ -69,7 +69,7 @@ export const recipes: StarterRecipe[] = [
 		steps: [
 			{ tool: 'image.exif', v: 1, params: { keepColor: true } },
 			{ tool: 'image.blur-faces', v: 1, params: { style: 'blur', strength: 75 } },
-			{ tool: 'image.resize', v: 1, params: { preset: 'custom', fit: 'contain', width: 2048, height: 2048 } },
+			{ tool: 'image.resize', v: 2, params: { preset: 'custom', fit: 'contain', width: 2048, height: 2048 } },
 			{ tool: 'image.compress', v: 1, params: { mode: 'quality', quality: 80, format: 'jpeg' } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'clean-photos.zip' } }
 		]
@@ -82,7 +82,7 @@ export const recipes: StarterRecipe[] = [
 		description: 'Crop to a 35×45 mm passport ratio and target 100 KB. Check the file against your upload rules.',
 		audience: 'Exam, visa and job applications',
 		steps: [
-			{ tool: 'image.resize', v: 1, params: { preset: 'passport-35x45', fit: 'cover' } },
+			{ tool: 'image.resize', v: 2, params: { preset: 'passport-35x45', fit: 'cover' } },
 			{ tool: 'image.compress', v: 1, params: { mode: 'target', targetKB: 100, format: 'jpeg' } }
 		]
 	},
@@ -104,7 +104,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Bloggers, sellers, anyone with an iPhone',
 		steps: [
 			{ tool: 'image.convert', v: 1, params: { format: 'jpeg', quality: 88 } },
-			{ tool: 'image.resize', v: 1, params: { preset: 'custom', fit: 'contain', width: 2048, height: 2048 } },
+			{ tool: 'image.resize', v: 2, params: { preset: 'custom', fit: 'contain', width: 2048, height: 2048 } },
 			{ tool: 'image.exif', v: 1, params: { keepColor: true } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'photos.zip' } }
 		]
@@ -199,7 +199,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Small businesses, freelancers, web developers',
 		steps: [
 			{ tool: 'image.palette', v: 1, params: { count: 6, export: 'all', keep: true } },
-			{ tool: 'image.favicon', v: 1, params: { output: 'files' } },
+			{ tool: 'image.favicon', v: 2, params: { output: 'files' } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'brand-kit.zip' } }
 		]
 	},
@@ -211,7 +211,7 @@ export const recipes: StarterRecipe[] = [
 		description: 'Crop a centred circle with a transparent background, 512 px wide and optimised.',
 		audience: 'WhatsApp, LinkedIn, Slack and team pages',
 		steps: [
-			{ tool: 'image.crop', v: 1, params: { aspect: '1:1', shape: 'circle', width: 512 } },
+			{ tool: 'image.crop', v: 2, params: { aspect: '1:1', shape: 'circle', width: 512 } },
 			{ tool: 'image.compress', v: 1, params: { mode: 'quality', format: 'keep' } }
 		]
 	},

@@ -155,12 +155,39 @@ const related: Record<string, string[]> = {
 		'image.resize',
 		'pdf.compress'
 	],
+	'image.resize': [
+		'image.print-size',
+		'image.tile-splitter',
+		'image.crop',
+		'image.compress',
+		'image.passport',
+		'image.photo-editor'
+	],
+	'image.print-size': [
+		'image.resize',
+		'image.crop',
+		'image.passport',
+		'image.contact-sheet',
+		'pdf.from-images'
+	],
+	'image.tile-splitter': ['image.sprite-atlas', 'image.crop', 'image.resize', 'image.collage'],
+	'image.contact-sheet': ['image.print-size', 'image.collage', 'pdf.from-images', 'image.viewer'],
+	'image.colour-key': [
+		'image.remove-bg',
+		'image.photo-editor',
+		'image.palette',
+		'image.sprite-atlas'
+	],
+	'image.remove-bg': ['image.colour-key', 'image.photo-editor', 'image.passport', 'image.resize'],
+	'image.sprite-atlas': ['image.tile-splitter', 'image.colour-key', 'image.resize', 'image.to-gif'],
+	'image.text-art': ['image.photo-editor', 'dev.code-snapshot', 'text.styled', 'image.ocr'],
 	'image.photo-editor': [
 		'image.compare',
 		'image.crop',
 		'image.compress',
 		'image.watermark',
-		'image.colour-vision'
+		'image.colour-vision',
+		'image.colour-key'
 	],
 	'image.compare': [
 		'image.photo-editor',
@@ -177,7 +204,14 @@ const related: Record<string, string[]> = {
 		'media.frames',
 		'image.compare'
 	],
-	'image.viewer': ['image.gif-frames', 'image.compare', 'image.photo-editor', 'image.exif'],
+	'image.viewer': [
+		'image.gif-frames',
+		'image.compare',
+		'image.photo-editor',
+		'image.exif',
+		'image.contact-sheet',
+		'image.text-art'
+	],
 	'image.to-gif': [
 		'image.gif-frames',
 		'media.to-gif',
@@ -186,7 +220,15 @@ const related: Record<string, string[]> = {
 		'image.photo-editor',
 		'image.collage'
 	],
-	'image.collage': ['image.to-gif', 'image.compare', 'image.photo-editor', 'image.resize'],
+	'image.collage': [
+		'image.to-gif',
+		'image.compare',
+		'image.photo-editor',
+		'image.resize',
+		'image.contact-sheet',
+		'image.sprite-atlas',
+		'image.text-art'
+	],
 	'media.frames': ['image.to-gif', 'media.to-gif', 'image.collage', 'image.compare'],
 	'media.visualiser': [
 		'media.info',
@@ -215,8 +257,84 @@ const related: Record<string, string[]> = {
 	'media.reframe': ['media.redact', 'media.speed', 'media.trim', 'media.merge'],
 	'media.speed': ['media.reframe', 'media.trim', 'media.merge', 'media.compress'],
 	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
-	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
-	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],
+	'image.palette': [
+		'image.colour-vision',
+		'dev.color',
+		'image.gradient',
+		'image.photo-editor',
+		'image.palette-builder'
+	],
+	'image.palette-builder': [
+		'dev.color',
+		'image.palette',
+		'image.gradient',
+		'image.pattern',
+		'image.colour-vision',
+		'dev.component'
+	],
+	'dev.color': [
+		'image.palette-builder',
+		'image.gradient',
+		'image.colour-vision',
+		'dev.component',
+		'dev.fluid-scale'
+	],
+	'dev.component': [
+		'dev.fluid-scale',
+		'image.palette-builder',
+		'dev.color',
+		'image.pattern',
+		'image.gradient'
+	],
+	'dev.fluid-scale': [
+		'dev.component',
+		'dev.font-specimen',
+		'image.placeholder',
+		'dev.color',
+		'image.palette-builder'
+	],
+	'dev.font-specimen': ['dev.fluid-scale', 'dev.component', 'text.unicode', 'image.placeholder'],
+	'image.svg-optimiser': [
+		'image.svg-to-png',
+		'image.favicon',
+		'image.palette-builder',
+		'dev.component'
+	],
+	'image.svg-to-png': ['image.svg-optimiser', 'image.favicon', 'image.resize', 'image.compress'],
+	'image.favicon': [
+		'image.svg-optimiser',
+		'image.svg-to-png',
+		'image.colour-key',
+		'image.palette',
+		'image.resize'
+	],
+	'image.gradient': [
+		'image.pattern',
+		'image.palette-builder',
+		'image.placeholder',
+		'image.social-card',
+		'dev.component'
+	],
+	'image.pattern': [
+		'image.gradient',
+		'image.palette-builder',
+		'image.placeholder',
+		'dev.component'
+	],
+	'image.placeholder': [
+		'image.social-card',
+		'image.gradient',
+		'image.pattern',
+		'text.placeholder',
+		'image.print-size'
+	],
+	'dev.code-snapshot': [
+		'dev.format',
+		'image.screenshot',
+		'image.social-card',
+		'text.thread',
+		'dev.font-specimen'
+	],
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types', 'dev.browser'],
 	'dev.diff': ['dev.change', 'dev.gitignore', 'dev.semver', 'dev.format', 'dev.regex'],
 	'dev.semver': ['dev.change', 'dev.diff', 'dev.gitignore', 'dev.json-types'],
@@ -252,7 +370,13 @@ const related: Record<string, string[]> = {
 		'text.styled'
 	],
 	'text.repetition': ['text.count', 'text.list', 'text.clean', 'text.markdown'],
-	'text.styled': ['text.unicode', 'text.case', 'text.caption', 'text.placeholder'],
+	'text.styled': [
+		'text.unicode',
+		'text.case',
+		'text.caption',
+		'text.placeholder',
+		'dev.font-specimen'
+	],
 	'text.caption': ['text.thread', 'text.styled', 'text.count', 'text.list'],
 	'text.placeholder': ['text.count', 'text.styled', 'text.markdown', 'data.sample-data'],
 	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
@@ -272,7 +396,8 @@ const related: Record<string, string[]> = {
 		'image.resize',
 		'image.compare',
 		'image.compress',
-		'image.areas'
+		'image.areas',
+		'image.tile-splitter'
 	],
 	'pdf.compress': [
 		'utility.application',

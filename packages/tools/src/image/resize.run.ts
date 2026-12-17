@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { renameFile, ToolError, type DeviceInfo, type Params, type RunFn } from '@tiffin/core';
 import {
 	createCanvas,
 	ctx2d,
@@ -9,7 +9,9 @@ import {
 	FORMAT_MIME,
 	hasAlpha,
 	keepFormat,
+	percentageSize,
 	resizeTo,
+	roundCorners,
 	type ImageFormat
 } from '../lib/image';
 import { bool, makeFile, num, str } from '../lib/util';
@@ -26,7 +28,28 @@ const PRESETS: Record<string, { w: number; h: number; fit?: string }> = {
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	let bitmap = await decodeImage(f, ctx.device);
+	const bitmap = await decodeImage(f, ctx.device);
+	const background = str(params.background, '#ffffff');
+	let out: OffscreenCanvas;
+	try {
+		out = resize(bitmap, params, ctx.device, background);
+		ctx.log(`${f.name}: ${bitmap.width}×${bitmap.height} → ${out.width}×${out.height}`);
+	} finally {
+		bitmap.close();
+	}
+	const corners = num(params.corners);
+	if (corners > 0) roundCorners(out, corners);
+	const chosen = str(params.format, 'keep');
+	const format: ImageFormat = corners > 0 ? 'png' : chosen === 'keep' ? keepFormat(f.type, hasAlpha(out, out.width, out.height)) : (chosen as ImageFormat);
+	// The application studio requests a single encode after fitting, without a lossy intermediate.
+	const target = num(params.targetBytes);
+	const blob = target > 0 && format !== 'png'
+		? (await encodeToTarget(out, format, target, background)).blob
+		: await encodeImage(out, format, num(params.quality, 88), background);
+	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: `${out.width}x${out.height}` }), FORMAT_MIME[format], blob)];
+};
+
+function resize(bitmap: ImageBitmap, params: Params, device: DeviceInfo, background: string) {
 	let source: ImageBitmap | OffscreenCanvas = bitmap;
 
 	// Rotate / flip first so sizes refer to the upright image.
@@ -43,17 +66,20 @@ export const run: RunFn = async (files, params, ctx) => {
 		source = c;
 	}
 
+	const sw = source.width;
+	const sh = source.height;
+	if (params.preset === 'percent') {
+		const { w, h } = percentageSize(sw, sh, num(params.percent, 100), device);
+		return resizeTo(source, w, h);
+	}
 	const preset = PRESETS[str(params.preset, 'custom')];
 	const fit = preset?.fit && str(params.fit, 'contain') === 'contain' ? preset.fit : str(params.fit, 'contain');
 	let tw = preset?.w ?? Math.round(num(params.width, 0));
 	let th = preset?.h ?? Math.round(num(params.height, 0));
-	const sw = source.width;
-	const sh = source.height;
 	if (!tw && !th) throw new ToolError('Enter a width or a height.');
 	if (!tw) tw = Math.round((sw * th) / sh);
 	if (!th) th = Math.round((sh * tw) / sw);
 	const upscale = bool(params.upscale);
-	const background = str(params.background, '#ffffff');
 
 	let out: OffscreenCanvas;
 	if (fit === 'stretch') {
@@ -85,15 +111,5 @@ export const run: RunFn = async (files, params, ctx) => {
 			g.drawImage(scaled, Math.round((tw - w) / 2), Math.round((th - h) / 2));
 		} else out = scaled;
 	}
-	bitmap.close();
-
-	const chosen = str(params.format, 'keep');
-	const format: ImageFormat = chosen === 'keep' ? keepFormat(f.type, hasAlpha(out, out.width, out.height)) : (chosen as ImageFormat);
-	// The application studio requests a single encode after fitting, without a lossy intermediate.
-	const target = num(params.targetBytes);
-	const blob = target > 0 && format !== 'png'
-		? (await encodeToTarget(out, format, target, background)).blob
-		: await encodeImage(out, format, num(params.quality, 88), background);
-	ctx.log(`${f.name}: ${sw}×${sh} → ${out.width}×${out.height}`);
-	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: `${out.width}x${out.height}` }), FORMAT_MIME[format], blob)];
-};
+	return out;
+}

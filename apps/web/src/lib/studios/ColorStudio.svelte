@@ -30,6 +30,9 @@
 	const rows = $derived([
 		{ label: 'HEX', value: formats.hex },
 		{ label: 'RGB', value: formats.rgb },
+		{ label: 'HSV / HSB', value: formats.hsv },
+		{ label: 'sRGB', value: formats.srgb },
+		{ label: 'Linear sRGB', value: formats.linear },
 		{ label: 'HSL', value: formats.hsl },
 		{ label: 'HWB', value: formats.hwb },
 		{ label: 'OKLCH', value: formats.oklch },
@@ -82,7 +85,9 @@
 			</div>
 			<div class="fields">
 				<label class="field">
-					<span class="label">Colour (HEX, rgb(), hsl(), oklch(), cmyk(), name…)</span>
+					<span class="label">
+						Colour (HEX, rgb(), hsl(), hsv(), color(), oklch(), cmyk(), name…)
+					</span>
 					<input
 						id="color-input"
 						class="input mono"

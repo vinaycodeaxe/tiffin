@@ -1,3 +1,4 @@
+import type { ToolMeta } from '@tiffin/core';
 import { defineTool } from '../lib/util';
 
 export const regex = defineTool({
@@ -189,13 +190,67 @@ export const codec = defineTool({
 	}
 });
 
+const designer = {
+	version: 1, kind: 'studio', category: 'dev', env: 'main', offlineReady: true, temporary: true,
+	accepts: [], produces: ['text/css'], params: [], batch: 'none'
+} satisfies Partial<ToolMeta>;
+
+export const componentDesigner = defineTool({
+	...designer,
+	id: 'dev.component',
+	title: 'CSS component designer',
+	summary: 'Style a button or surface, including its states, individual corners and layered shadows.',
+	keywords: ['css button generator', 'box shadow', 'css shadow generator', 'border radius', 'component styles', 'hover state', 'surface designer', 'button maker', 'card css'],
+	icon: 'layers',
+	ui: 'component',
+	seo: {
+		answer: 'Design a button or card surface in the browser. Set separate colours and shadow layers for rest, hover, focus, pressed and disabled states, then copy the CSS.',
+		steps: ['Pick a component and a state to preview.', 'Edit the colours, corners, padding and shadow layers. Check the text contrast.', 'Copy or download the stylesheet and apply the class to your own markup.'],
+		limits: ['The preview simulates one state at a time. The generated styles do not implement actions or keyboard behaviour.']
+	}
+});
+
+export const fluidScale = defineTool({
+	...designer,
+	id: 'dev.fluid-scale',
+	title: 'Responsive type and spacing scale',
+	summary: 'Design fluid text, spacing and grid tokens between two viewport sizes and export CSS.',
+	keywords: ['fluid typography', 'responsive font size', 'css clamp calculator', 'font scale', 'spacing system', 'modular scale', 'grid generator', 'design tokens', 'rem'],
+	icon: 'type',
+	ui: 'fluid-scale',
+	seo: {
+		answer: 'Calculate CSS clamp values for type and spacing, preview the sizes between viewport bounds and generate a matching column grid.',
+		steps: ['Set minimum and maximum viewport, body and spacing sizes.', 'Choose a heading ratio and column count. Move the preview width to check the scale.', 'Export the CSS variables, type styles and grid.'],
+		limits: ['Uses a 16 px reference and rem bounds to respect text preferences. Test actual pages with zoom and large text.']
+	}
+});
+
+export const fontSpecimen = defineTool({
+	...designer,
+	id: 'dev.font-specimen',
+	title: 'Local font specimen',
+	summary: 'Compare two font files on your own text, try different scripts and export a PNG specimen.',
+	keywords: ['font preview', 'font tester', 'compare fonts', 'typeface', 'typography', 'ttf', 'otf', 'woff2', 'font viewer', 'local font comparison'],
+	icon: 'type',
+	ui: 'font-specimen',
+	accepts: ['font/ttf', 'font/otf', 'font/woff', 'font/woff2'],
+	minFiles: 1,
+	maxFiles: 2,
+	produces: ['image/png'],
+	seo: {
+		answer: 'Test local TTF, OTF, WOFF or WOFF2 files in your browser without installing them or sending their names to a font service.',
+		steps: ['Choose one or two fonts, together or in order.', 'Type your own sample or try a script and adjust size and direction.', 'Export a PNG labelled A and B. Clear the fonts when finished.'],
+		limits: ['Up to 8 MB per file. The browser may substitute system glyphs for missing characters. Font files and their names are not saved.']
+	}
+});
+
 export const color = defineTool({
 	id: 'dev.color',
-	version: 1,
+	version: 2,
 	title: 'Colour converter & contrast checker',
 	summary: 'HEX, RGB, HSL, HWB, OKLCH and CMYK — plus WCAG contrast with fixes that pass.',
 	category: 'dev',
-	keywords: ['color converter', 'hex to rgb', 'rgb to hex', 'hsl', 'oklch', 'cmyk', 'contrast checker', 'wcag', 'accessibility', 'a11y', 'color picker'],
+	keywords: ['color converter', 'hex to rgb', 'rgb to hex', 'hsl', 'oklch', 'cmyk', 'hsv', 'hsb', 'linear srgb', 'contrast checker', 'wcag', 'accessibility', 'a11y', 'color picker'],
 	icon: 'contrast',
 	kind: 'studio',
 	accepts: [],
@@ -206,8 +261,8 @@ export const color = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
-		answer: 'Paste any CSS colour to get HEX, RGB, HSL, HWB, OKLCH, OKLab and CMYK, then check text against a background for WCAG AA and AAA — with the closest colours that pass.',
-		steps: ['Type or pick a colour (any CSS format works).', 'Copy the format you need.', 'Set text and background colours to check contrast and apply a suggested fix.'],
+		answer: 'Convert colours between HEX, RGB, linear sRGB, HSV (HSB), HSL, HWB, OKLCH, OKLab and CMYK, then check text against a background for WCAG AA and AAA — with the closest colours that pass.',
+		steps: ['Type or pick a colour, such as #336699 or hsv(210 67% 60%).', 'Copy the format you need. HSV is for design tools, not CSS.', 'Set text and background colours to check contrast and apply a suggested fix.'],
 		limits: ['CMYK values are a profile-free estimate; your printer’s colour profile decides the exact ink mix.'],
 		faq: [{ q: 'What contrast do I need?', a: 'WCAG AA asks for 4.5:1 for normal text and 3:1 for large text (24 px, or 18.66 px bold) and for icons and UI controls. AAA raises text to 7:1 and 4.5:1.' }]
 	}

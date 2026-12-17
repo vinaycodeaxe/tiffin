@@ -205,6 +205,9 @@
 	const coarse = new MediaQuery('pointer: coarse');
 	const boxW = $derived(box[2] * display.w);
 	const boxH = $derived(box[3] * display.h);
+	const radius = $derived(
+		params.shape === 'rounded' ? (Math.min(boxW, boxH) * Number(params.corners)) / 100 : 0
+	);
 	const handles = $derived(cropHandles(boxW, boxH, coarse.current ? 44 : 24));
 	let active = $state<Handle | null>(null);
 	const shown = $derived(
@@ -284,6 +287,7 @@
 				<div
 					class="box"
 					class:circle
+					style:border-radius={radius ? `${radius}px` : undefined}
 					style:left={pct(box[0])}
 					style:top={pct(box[1])}
 					style:width={pct(box[2])}

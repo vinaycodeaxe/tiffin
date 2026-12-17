@@ -88,6 +88,11 @@
 	let angle = $state(125);
 	let centreX = $state(50);
 	let centreY = $state(50);
+	let firstX = $state(18);
+	let firstY = $state(22);
+	let secondX = $state(82);
+	let secondY = $state(78);
+	let spread = $state(85);
 	let middle = $state(true);
 	let stop = $state(50);
 
@@ -99,11 +104,12 @@
 	const gradient = $derived<Gradient>({
 		kind,
 		angle,
-		x: centreX,
-		y: centreY,
+		x: kind === 'mesh' ? firstX : centreX,
+		y: kind === 'mesh' ? firstY : centreY,
+		mesh: { x: secondX, y: secondY, spread },
 		stops: [
 			{ colour: colours.start, at: 0 },
-			...(middle ? [{ colour: colours.middle, at: stop }] : []),
+			...(middle || kind === 'mesh' ? [{ colour: colours.middle, at: stop }] : []),
 			{ colour: colours.end, at: 100 }
 		]
 	});
@@ -501,7 +507,8 @@
 				bind:value={kind}
 				options={[
 					{ value: 'linear', label: 'Linear' },
-					{ value: 'radial', label: 'Radial' }
+					{ value: 'radial', label: 'Radial' },
+					{ value: 'mesh', label: 'Mesh' }
 				]}
 			/>
 		{/if}
@@ -528,7 +535,7 @@
 		</div>
 		<div class="colours">
 			{#each channels as key (key)}
-				{#if key !== 'middle' || middle}
+				{#if key !== 'middle' || middle || kind === 'mesh'}
 					{@const label = key === 'start' ? 'Start' : key === 'end' ? 'End' : 'Middle'}
 					<div>
 						<label>
@@ -553,12 +560,19 @@
 				{/if}
 			{/each}
 		</div>
-		{#if mode === 'gradient'}
+		{#if mode === 'gradient' && kind !== 'mesh'}
 			<label class="check"><input type="checkbox" bind:checked={middle} /> Middle stop</label>
 			{#if middle}{@render slider('Stop position', stop, 99, '%', (n) => (stop = n), 1)}{/if}
 		{/if}
 		{#if kind === 'linear'}
 			{@render slider('Angle', angle, 360, '°', (n) => (angle = n))}
+		{:else if kind === 'mesh'}
+			<p>Blend Start and Middle over the End colour.</p>
+			{@render slider('Start X', firstX, 100, '%', (n) => (firstX = n))}
+			{@render slider('Start Y', firstY, 100, '%', (n) => (firstY = n))}
+			{@render slider('Middle X', secondX, 100, '%', (n) => (secondX = n))}
+			{@render slider('Middle Y', secondY, 100, '%', (n) => (secondY = n))}
+			{@render slider('Spread', spread, 150, '%', (n) => (spread = n), 10)}
 		{:else}
 			{@render slider('Centre X', centreX, 100, '%', (n) => (centreX = n))}
 			{@render slider('Centre Y', centreY, 100, '%', (n) => (centreY = n))}
