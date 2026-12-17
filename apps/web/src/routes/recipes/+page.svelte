@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { encodeRecipe } from '@tiffin/core';
+	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { link, pageUrl } from '#lib/paths.js';
-	import { recipeSteps, registry, starterRecipes } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -10,6 +10,20 @@
 	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	let cat = $state.raw<Catalogue>();
+	let unavailable = $state(false);
+
+	// Only personal recipes need live tool names and the parameter definitions for sharing.
+	$effect(() => {
+		if (recipes.items.length && !cat)
+			void catalogue().then(
+				(c) => (cat = c),
+				() => (unavailable = true)
+			);
+	});
 
 	const mine = $derived(
 		[...recipes.items].sort(
@@ -19,8 +33,14 @@
 
 	async function share(id: string) {
 		const r = recipes.get(id);
-		if (!r) return;
-		const url = pageUrl(`/recipes/run#${await encodeRecipe(r, registry)}`);
+		if (!r || !cat) return;
+		let url: string;
+		try {
+			url = pageUrl(`/recipes/run#${await encodeRecipe(r, cat.registry)}`);
+		} catch {
+			toasts.show({ kind: 'error', title: "Couldn't create a share link for this recipe" });
+			return;
+		}
 		try {
 			await navigator.clipboard.writeText(url);
 			toasts.show({
@@ -69,6 +89,11 @@
 	{#if mine.length}
 		<section aria-labelledby="mine-h" class="block">
 			<h2 id="mine-h">Your recipes <span class="muted small">· saved in this browser</span></h2>
+			{#if unavailable && !cat}
+				<p class="muted" role="status">
+					Couldn't load tool names or sharing. Try reloading the page.
+				</p>
+			{/if}
 			<ul class="mine">
 				{#each mine as r (r.id)}
 					<li class="card row">
@@ -76,7 +101,7 @@
 						<a class="name" href={link(`/recipes/run?id=${r.id}`)}>
 							<strong>{r.name}</strong>
 							<span class="muted small">
-								{r.steps.map((s) => registry.get(s.tool)?.title ?? s.tool).join(' → ')}
+								{r.steps.map((s) => cat?.registry.get(s.tool)?.title ?? s.tool).join(' → ')}
 							</span>
 							<span class="muted mono tiny">
 								{r.runs} run{r.runs === 1 ? '' : 's'} · edited {relativeTime(r.updated)}
@@ -109,6 +134,7 @@
 								size="sm"
 								variant="ghost"
 								icon="share-2"
+								disabled={!cat}
 								onclick={() => share(r.id)}
 								aria-label="Copy share link"
 							></Button>
@@ -129,13 +155,8 @@
 	<section aria-labelledby="starter-h" class="block">
 		<h2 id="starter-h">Starter recipes</h2>
 		<div class="grid">
-			{#each starterRecipes as r (r.id)}
-				<RecipeCard
-					recipe={r}
-					steps={recipeSteps(r)}
-					href={link(`/recipes/${r.id}`)}
-					meta={r.audience}
-				/>
+			{#each data.starters as r (r.id)}
+				<RecipeCard recipe={r} steps={r.steps} href={link(`/recipes/${r.id}`)} meta={r.audience} />
 			{/each}
 		</div>
 	</section>

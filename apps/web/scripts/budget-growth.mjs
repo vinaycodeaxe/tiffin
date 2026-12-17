@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // How much does each new tool add to the pages everyone lands on? Builds the site with placeholder tools
 // added to the catalogue (BUDGET_EXTRA_TOOLS, see budget-extra-tools.mjs), then as it is, and fails if the
-// home page's, the catalogue's or a tool page's first load grew by more than MAX_GROWTH_KB in total.
+// home page's, the catalogue's, the recipe list's or a tool page's first load grew by more than MAX_GROWTH_KB in total.
 // Takes two builds, so it runs on demand (pnpm --filter web budget:growth), not in CI — where budget.mjs
 // checks the cause instead: no tool metadata in those pages' first-load JavaScript.
 // Usage: node scripts/budget-growth.mjs [tools to add, default 10]
@@ -14,7 +14,13 @@ const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const build = join(app, 'build');
 const ADD = Number(process.argv[2]) || 10;
 const MAX_GROWTH_KB = 1;
-const PAGES = ['index.html', 'tools.html', 'tools/merge-pdf.html', 'tools/json-studio.html'];
+const PAGES = [
+	'index.html',
+	'tools.html',
+	'tools/merge-pdf.html',
+	'tools/json-studio.html',
+	'recipes.html'
+];
 
 function measure(extra) {
 	console.log(extra ? `Building with ${extra} placeholder tools…` : 'Building as is…');

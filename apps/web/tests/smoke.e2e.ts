@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
+import type { Route } from '@playwright/test';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
 import { captureClipboard, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
@@ -311,6 +312,47 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 	// Without the service worker, so the routes below see every request.
 	test.use({ serviceWorkers: 'block' });
 
+	async function blockCatalogue(route: Route) {
+		const response = await route.fetch();
+		const body = await response.text();
+		if (['Merge PDF', 'Compress image', 'Unit converter'].every((t) => body.includes(t)))
+			return route.abort();
+		await route.fulfill({ response });
+	}
+
+	test(
+		'starter cards survive a failed personal catalogue without offering an unfiltered share',
+		BASE,
+		async ({ page, guard }) => {
+			// Visiting the builder first would put the catalogue in WebKit's module cache.
+			await page.addInitScript(() => {
+				const saved = {
+					id: 'local',
+					schema: 'recipe/1',
+					name: 'Saved PDF',
+					created: 1,
+					updated: 1,
+					runs: 0,
+					steps: [{ tool: 'pdf.merge', v: 1, params: {} }]
+				};
+				localStorage.setItem('tiffin:recipes', JSON.stringify([saved]));
+			});
+			guard.allow(/^Failed to load resource/);
+			await page.route(/\/_app\/immutable\/.+\.js$/, blockCatalogue);
+			await page.goto('recipes');
+			const mine = page.getByRole('region', { name: /Your recipes/ });
+			await expect(mine.getByRole('status')).toContainText("Couldn't load tool names or sharing");
+			await expect(mine.getByRole('button', { name: 'Copy share link' })).toBeDisabled();
+			await expect(mine.getByRole('button', { name: 'Delete' })).toBeEnabled();
+			const starters = page.getByRole('region', { name: 'Starter recipes' }).getByRole('link');
+			await expect(starters).toHaveCount(21);
+			await starters.filter({ hasText: 'Email-ready PDF' }).click();
+			await expect(page.getByRole('list', { name: 'Recipe steps' }).getByRole('link')).toHaveCount(
+				3
+			);
+		}
+	);
+
 	test('the palette opens what was typed before its catalogue arrived', BASE, async ({ page }) => {
 		await page.goto('./');
 		// From here on, lazy chunks (the catalogue among them) take 1.5 s to arrive.
@@ -347,13 +389,7 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 	test("Download all says so when it can't load the ZIP tool", async ({ page, guard }) => {
 		await page.goto('tools/compress-image');
 		// The full catalogue (the ZIP tool's way in) never arrives; nothing else is held back.
-		await page.route(/\/_app\/immutable\/.+\.js$/, async (route) => {
-			const response = await route.fetch();
-			const body = await response.text();
-			if (['Merge PDF', 'Compress image', 'Unit converter'].every((t) => body.includes(t)))
-				return route.abort();
-			await route.fulfill({ response });
-		});
+		await page.route(/\/_app\/immutable\/.+\.js$/, blockCatalogue);
 		guard.allow(/^Failed to load resource/);
 		// The first page preloaded from a link (by the pointer resting on it, perhaps before it's moved there).
 		const preloading = page.waitForRequest(/\/_app\/immutable\/nodes\//);
