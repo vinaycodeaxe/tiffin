@@ -2,6 +2,7 @@
 	import { fluidScale, type ScaleSettings } from '@tiffin/tools/lib/fluid-scale';
 	import type { Intake } from '../publishing/stills.svelte.js';
 	import DesignBoard from './DesignBoard.svelte';
+	import { revealField } from './reveal-field.js';
 	import TextOutput from './TextOutput.svelte';
 
 	let { takeFiles }: Intake = $props();
@@ -33,15 +34,6 @@
 	function reset() {
 		model = { ...defaults };
 		requested = 800;
-	}
-
-	// An incomplete number can collapse the entire preview above the field being edited.
-	function revealField({ target }: Event) {
-		if (!(target instanceof HTMLInputElement)) return;
-		requestAnimationFrame(() => {
-			if (document.activeElement === target)
-				target.closest('label')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-		});
 	}
 </script>
 

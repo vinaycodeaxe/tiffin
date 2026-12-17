@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test';
-import { activeDownloads, captureClipboard, expect, pageCount, pngFile, test } from './fixtures';
+import {
+	activeDownloads,
+	captureClipboard,
+	expect,
+	inReach,
+	pageCount,
+	pngFile,
+	test
+} from './fixtures';
 import { imagePixels, pdfjsText, pixelPng, pngSize, readZip } from './formats';
 import { accessibleStudio, choose, keepShelf, narrow, red, saveImage } from './publishing';
 
@@ -38,10 +46,19 @@ test('print calculator converts pixels, physical units and density without clipp
 	await mode.selectOption('paper');
 	await page.getByLabel('Print height').fill('3');
 	await expect(result).toContainText('3600 × 1800 px');
-	await page.getByLabel('Margin per side').fill('125');
+	const margin = page.getByLabel('Margin per side');
+	await margin.fill('125');
 	await expect(page.getByRole('alert')).toContainText('printable space');
-	await page.getByLabel('Margin per side').fill('10');
-	await pick(page).setInputFiles(coordinates);
+	await inReach(margin);
+	await margin.fill('10');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(margin).toBeFocused();
+	await inReach(margin);
+	const [picker] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		result.getByRole('button', { name: 'Choose reference image' }).click()
+	]);
+	await picker.setFiles(coordinates);
 	await expect(result).toContainText('101:67');
 	await accessibleStudio(page);
 	await page.getByRole('button', { name: 'Clear reference image' }).click();

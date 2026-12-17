@@ -4,6 +4,7 @@
 	import { limits, useStill, type Intake } from '../publishing/stills.svelte.js';
 	import StillPicker from '../publishing/StillPicker.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
+	import { revealField } from './reveal-field.js';
 
 	let { takeFiles, accept }: Intake = $props();
 	const source = useStill(() => takeFiles());
@@ -68,7 +69,7 @@
 </script>
 
 <Workspace>
-	<div class="split">
+	<div class="split" onfocusin={revealField} oninput={revealField}>
 		<section class="card panel" aria-label="Print calculation">
 			<div class="row between">
 				<h2>Start with a size</h2>
