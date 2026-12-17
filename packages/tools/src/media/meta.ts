@@ -378,7 +378,7 @@ export const extractFrames = defineTool({
 	title: 'Extract frames from video',
 	summary: 'Save stills from a video — every few seconds, at the moments you pick, or as a contact sheet.',
 	category: 'media',
-	keywords: ['video to images', 'extract frames', 'video to jpg', 'screenshot video', 'thumbnail', 'contact sheet', 'still from video', 'frame grabber'],
+	keywords: ['video to images', 'extract frames', 'video to jpg', 'screenshot video', 'thumbnail', 'video thumbnails', 'contact sheet', 'still from video', 'frame grabber'],
 	icon: 'images',
 	kind: 'transform',
 	accepts: ['video/*'],

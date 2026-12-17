@@ -2,13 +2,24 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-[Recipes](https://tiffin.tools/recipes) combine tools into reusable workflows. For example, [Email-ready PDF](https://tiffin.tools/recipes/email-ready-pdf) merges PDFs, compresses the result and adds page numbers. A shared recipe link contains the steps and settings, not your files.
+The catalogue counts tasks, not individual formats, presets or shortcuts. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+
+[Recipes](https://tiffin.tools/recipes) combine compatible file transformations. For example, [Email-ready PDF](https://tiffin.tools/recipes/email-ready-pdf) merges PDFs, compresses the result and adds page numbers. A shared recipe link contains the steps and settings, not your files.
 
 [Application file checker](https://tiffin.tools/tools/application-file-checker) checks photo, signature and PDF requirements. Save a blank checklist on your device or share just the rules by link or QR code. [Resume readability checker](https://tiffin.tools/tools/resume-readability-checker) shows each résumé PDF page alongside its extracted text.
 
-In **Security**, inspect file types, redact plain text, clean tracking links, review spreadsheet visibility, mask CSV or JSON fields and compare backups with a SHA-256 manifest. These tools use temporary inputs, even with the shelf enabled. Download copies explicitly; keep manifests private because they contain file names and checksums. Only chosen display or export settings can be saved, and you can remove them in the tool or the Privacy center. Review the output yourself: these checks cannot guarantee safety or anonymity.
-
 Tools and AI models run on your device. Your browser saves them for offline use as you work, or you can download them in advance from [Settings](https://tiffin.tools/settings).
+
+## Temporary studios
+
+These interactive tools work offline after first use. They are not recipe steps. They keep inputs and results off the shelf, even if you keep the shelf between visits. Files already on your shelf stay there.
+
+- **Privacy and integrity:** inspect file types, redact text, clean tracking links, review hidden XLSX content by count, mask CSV or JSON fields, and check backups against a SHA-256 manifest. Keep manifests private: they contain names and checksums. These checks cannot guarantee safety or anonymity.
+- **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect PDFs, interleave duplex scans or annotate a copy. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
+- **Images and publishing:** edit photos, compare pixels, animate stills as a GIF, preview colour-vision differences, make a code snapshot or split a thread. Use Video to GIF for a video clip.
+- **Data and daily work:** validate CSV, chart a table, generate fictional records, calculate statistics, prepare an expense report or split a bill.
+
+Download or copy what you need before clearing the tool or leaving. Saving display or export preferences is optional. Remove them in the tool or clear them together in the Privacy center.
 
 ## Develop
 

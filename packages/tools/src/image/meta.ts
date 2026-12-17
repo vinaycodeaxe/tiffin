@@ -128,7 +128,7 @@ export const convert = defineTool({
 	title: 'Convert image',
 	summary: 'HEIC to JPG, WebP to PNG, PNG to AVIF and more.',
 	category: 'image',
-	keywords: ['heic to jpg', 'webp to jpg', 'webp to png', 'png to jpg', 'jpg to png', 'avif', 'iphone photos', 'format'],
+	keywords: ['image converter', 'batch converter', 'heic to jpg', 'webp to jpg', 'webp to png', 'png to jpg', 'jpg to png', 'avif', 'iphone photos', 'format'],
 	icon: 'repeat',
 	kind: 'transform',
 	accepts: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/bmp', 'image/heic', 'image/heif', 'image/tiff', 'image/x-icon'],

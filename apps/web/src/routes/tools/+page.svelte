@@ -33,7 +33,7 @@
 	<header class="head">
 		<h1>All tools</h1>
 		<p class="muted">
-			{TOOL_COUNT} tools that run entirely in your browser. Combine any of them into a
+			{TOOL_COUNT} tools that run entirely in your browser. Combine compatible tools into a
 			<a href={link('/recipes')}>recipe</a>.
 		</p>
 		<label class="search">

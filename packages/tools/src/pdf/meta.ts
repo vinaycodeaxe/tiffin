@@ -48,7 +48,7 @@ export const pages = defineTool({
 	title: 'Organize pages',
 	summary: 'Reorder, rotate, delete, extract or split pages.',
 	category: 'pdf',
-	keywords: ['rotate', 'delete pages', 'remove pages', 'extract', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
+	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
 	icon: 'layout-grid',
 	kind: 'transform',
 	accepts: pdf,
@@ -78,7 +78,7 @@ export const pages = defineTool({
 			type: 'text',
 			default: 'all',
 			placeholder: 'e.g. 1-3, 5, 8-',
-			help: 'Page numbers or ranges. For reorder, list the new order, e.g. 3,1,2.',
+			help: 'Enter page numbers, ranges, “odd” or “even”. For reorder, list the new order, e.g. 3,1,2.',
 			showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder'] }
 		},
 		{
