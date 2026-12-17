@@ -32,5 +32,21 @@ describe('profileColumns', () => {
 		const [id, blank] = profileColumns(['id', 'blank'], rows);
 		expect(id).toMatchObject({ unique: 10_000, uniqueCapped: true, type: 'text' });
 		expect(blank).toMatchObject({ type: 'empty', filled: 0, unique: 0 });
+		expect(id!.distribution).toEqual([]);
+		expect(blank!.missing).toBe(10_050);
+	});
+
+	it('profiles original values and only flags numeric outliers on request', () => {
+		const rows = [1, 2, 2, null, 2, 3, 80].map((n) => ({ n }));
+		const [plain] = profileColumns(['n'], rows);
+		expect(plain!.missing).toBe(1);
+		expect(plain!.distribution[0]).toEqual({ value: '2', count: 3 });
+		expect(plain!.outliers).toBeUndefined();
+		expect(profileColumns(['n'], rows, true)[0]!.outliers).toMatchObject({ below: 0, above: 1 });
+		expect(profileColumns(['n'], [...rows, { n: 'unknown' }], true)[0]!.outliers).toBeUndefined();
+		expect(profileColumns(['n'], [{ n: 0 }, { n: '0' }])[0]!.distribution).toEqual([
+			{ value: '0', count: 1 },
+			{ value: '"0"', count: 1 }
+		]);
 	});
 });

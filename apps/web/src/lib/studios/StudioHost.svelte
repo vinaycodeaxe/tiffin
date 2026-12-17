@@ -28,6 +28,7 @@
 		qr: () => import('./QrStudio.svelte'),
 		'json-studio': () => import('./JsonStudio.svelte'),
 		'csv-studio': () => import('./CsvStudio.svelte'),
+		'table-sql': () => import('./data/TableSql.svelte'),
 		'csv-validator': () => import('./CsvValidatorStudio.svelte'),
 		'ctf-results': () => import('./competition/ResultsCards.svelte'),
 		'table-chart': () => import('./TableChartStudio.svelte'),

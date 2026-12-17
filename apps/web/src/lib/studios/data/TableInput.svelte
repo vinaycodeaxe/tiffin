@@ -17,6 +17,7 @@
 		example,
 		inspect = false,
 		ontable,
+		onjson,
 		onlist,
 		onclear
 	}: {
@@ -26,11 +27,12 @@
 		example: string;
 		inspect?: boolean;
 		ontable: (table: CheckedTable) => void;
+		onjson?: (text: string) => void;
 		onlist?: (text: string, weights: string) => void;
 		onclear: () => void;
 	} = $props();
 
-	type Format = Delimiter | 'list';
+	type Format = Delimiter | 'list' | 'json';
 	const tab: Delimiter = '\t';
 	const initial: Format = untrack(() => (onlist ? 'list' : ','));
 	let format = $state<Format>(initial);
@@ -39,7 +41,7 @@
 	let reader = $state.raw<FileReader>();
 	let error = $state('');
 	let status = $state('');
-	const formats = $derived(onlist ? 'CSV, TSV or TXT' : 'CSV or TSV');
+	const formats = $derived(onlist ? 'CSV, TSV or TXT' : onjson ? 'CSV, TSV or JSON' : 'CSV or TSV');
 
 	function invalidate() {
 		onclear();
@@ -65,6 +67,8 @@
 		try {
 			if (format === 'list') {
 				onlist?.(text, weights);
+			} else if (format === 'json') {
+				onjson?.(text);
 			} else {
 				const table = checkCsv(text, format);
 				if (!inspect) {
@@ -124,7 +128,14 @@
 				error = 'Could not decode this file. Save it as UTF-8 and try again.';
 				return;
 			}
-			format = type === 'text/plain' ? 'list' : type === 'text/tab-separated-values' ? tab : ',';
+			format =
+				type === 'application/json'
+					? 'json'
+					: type === 'text/plain'
+						? 'list'
+						: type === 'text/tab-separated-values'
+							? tab
+							: ',';
 			submit();
 		};
 		active.readAsArrayBuffer(blob);
@@ -140,7 +151,7 @@
 <section class="card pane no-print" aria-label="Input data">
 	<h2>{onlist ? 'Numbers or table' : 'Your table'}</h2>
 	<DropZone
-		accept={['.csv', '.tsv', ...(onlist ? ['.txt'] : []), ...accept]}
+		accept={['.csv', '.tsv', ...(onlist ? ['.txt'] : []), ...(onjson ? ['.json'] : []), ...accept]}
 		onfiles={open}
 		onreject={(message: string) => {
 			reset();
@@ -165,17 +176,22 @@
 			<option value=",">Comma (CSV)</option>
 			<option value={tab}>Tab (TSV)</option>
 			<option value=";">Semicolon</option>
+			{#if onjson}<option value="json">JSON array of objects</option>{/if}
 		</select>
 	</label>
 	<label>
-		{format === 'list' ? 'Values' : 'Table with headings'}
+		{format === 'list' ? 'Values' : format === 'json' ? 'JSON table' : 'Table with headings'}
 		<textarea
 			class="input"
 			rows="6"
 			autocomplete="off"
 			spellcheck="false"
 			autocapitalize="off"
-			placeholder={format === 'list' ? '13, -2, 7' : 'Paste a table, including the first row'}
+			placeholder={format === 'list'
+				? '13, -2, 7'
+				: format === 'json'
+					? '[{"id":"001","amount":10}]'
+					: 'Paste a table, including the first row'}
 			bind:value={text}
 			disabled={!!reader}
 			oninput={invalidate}></textarea>
@@ -196,6 +212,10 @@
 		<p class="muted hint">
 			Separate up to 10,000 numbers with commas, spaces or line breaks. Use a dot for decimals, no
 			thousands separators.
+		</p>
+	{:else if format === 'json'}
+		<p class="muted hint">
+			Up to 10,000 flat objects, 128 fields and 100,000 cells. Use the same keys in each row.
 		</p>
 	{:else}
 		<p class="muted hint">

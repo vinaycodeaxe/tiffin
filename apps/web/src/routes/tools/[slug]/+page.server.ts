@@ -62,6 +62,7 @@ const related: Record<string, string[]> = {
 		'pdf.compress'
 	],
 	'data.json-studio': [
+		'data.to-sql',
 		'data.convert',
 		'data.json-format',
 		'security.mask',
@@ -71,6 +72,7 @@ const related: Record<string, string[]> = {
 	],
 	'data.csv-studio': [
 		'data.csv-validator',
+		'data.to-sql',
 		'data.table-chart',
 		'calc.statistics',
 		'data.csv-clean',
@@ -84,6 +86,9 @@ const related: Record<string, string[]> = {
 		'calc.statistics',
 		'data.ctf-results'
 	],
+	'data.to-sql': ['data.csv-studio', 'data.json-studio', 'data.csv-validator', 'data.sql'],
+	'data.sql': ['data.to-sql', 'data.csv-studio', 'data.json-studio', 'data.table-chart'],
+	'data.convert': ['data.to-sql', 'data.csv-studio', 'data.json-studio', 'data.to-pdf'],
 	'data.ctf-results': [
 		'data.csv-validator',
 		'data.table-chart',
