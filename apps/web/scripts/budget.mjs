@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Performance + hosting budget for the static build (run after `pnpm build`).
-// - First-load JS+CSS (gzipped) for key pages stays small, and the home and tool pages carry no tool
+// - First-load JS+CSS (gzipped) stays small, and the home, recipe list and tool pages carry no tool
 //   metadata in their JavaScript, so their first load doesn't grow with the number of tools (pages get
 //   what they show from build-time data; the catalogue loads on demand). budget-growth.mjs measures it.
 // - A first visit's offline download (what the service worker saves on install, listed by
@@ -63,7 +63,7 @@ for (const page of PAGES) {
 	console.log(
 		`  ${ok ? '✓' : '✗'} ${page.padEnd(30)} ${kb.toFixed(0).padStart(4)} KB${ok ? '' : `  (budget ${budget} KB)`}`
 	);
-	if (!isLanding(page)) continue;
+	if (!isLanding(page) && page !== 'recipes.html') continue;
 	const leaked = leakedTools(files, fingerprints);
 	if (leaked.length) {
 		failed = true;
@@ -81,7 +81,7 @@ if (fingerprints.length < 10) {
 	);
 } else if (!leaks)
 	console.log(
-		`  ✓ no tool metadata in the home, catalogue and tool pages' first loads (${fingerprints.length} tools checked)`
+		`  ✓ no tool metadata in the home, catalogue, recipe list and tool pages' first loads (${fingerprints.length} tools checked)`
 	);
 
 const offline = JSON.parse(readFileSync(join(build, '_app/offline.json'), 'utf8'));

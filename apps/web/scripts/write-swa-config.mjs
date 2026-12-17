@@ -56,7 +56,7 @@ const extensions = [...new Set(files.map((f) => extname(f).toLowerCase()))];
 let json;
 try {
 	const headers = securityHeaders(connectOrigins);
-	json = JSON.stringify(staticWebAppConfig({ pages, extensions, headers }), null, '\t') + '\n';
+	json = JSON.stringify(staticWebAppConfig({ pages, extensions, headers })) + '\n';
 } catch (e) {
 	console.error(`✗ ${e instanceof Error ? e.message : e}`);
 	process.exit(1);

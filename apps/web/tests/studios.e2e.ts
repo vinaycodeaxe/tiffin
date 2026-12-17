@@ -1,4 +1,13 @@
-import { downloaded, expect, makePdf, pageCount, pdfFile, test } from './fixtures';
+import { inflateRawSync } from 'node:zlib';
+import {
+	captureClipboard,
+	downloaded,
+	expect,
+	makePdf,
+	pageCount,
+	pdfFile,
+	test
+} from './fixtures';
 
 test.describe('studios', () => {
 	test('regex: a catastrophic pattern is stopped and the page stays responsive', async ({
@@ -66,6 +75,93 @@ test.describe('studios', () => {
 });
 
 test.describe('recipes', () => {
+	test(
+		'saved recipes run, reopen, edit and share offline without including files or passwords',
+		{ tag: '@base' },
+		async ({ page, context, browserName, isMobile, baseURL }) => {
+			const requests: string[] = [];
+			context.on('request', (r) => {
+				if (r.method() !== 'GET' || /PrivateBatch|local-only|\.pdf#|#r1\./i.test(r.url()))
+					requests.push(r.url());
+			});
+			await page.goto('recipes/new?tool=pdf.merge');
+			const name = page.getByRole('textbox', { name: 'Name', exact: true });
+			await page.getByLabel('Output name').fill('packet.pdf');
+			await name.fill('PrivateBatch');
+			const save = page.getByRole('button', { name: 'Save & run' });
+			await save.click();
+			await expect(page.getByRole('heading', { name: 'PrivateBatch' })).toBeVisible();
+			const saved = page.url();
+			await page
+				.locator('input[type=file]')
+				.first()
+				.setInputFiles([
+					pdfFile('local-only.pdf', await makePdf(['Page one'])),
+					pdfFile('second.pdf', await makePdf(['Page two']))
+				]);
+			await page.getByRole('button', { name: 'Run on 2 files' }).click();
+			const [file] = await Promise.all([
+				page.waitForEvent('download'),
+				page.getByRole('button', { name: 'Download', exact: true }).click()
+			]);
+			expect(file.suggestedFilename()).toBe('packet.pdf');
+			expect(await pageCount(await downloaded(file))).toBe(2);
+
+			await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+			if (browserName === 'chromium') {
+				const cdp = await context.newCDPSession(page);
+				await cdp.send('Network.clearBrowserCache');
+				await cdp.detach();
+			}
+			await context.setOffline(true);
+			await page.goto('tools');
+			await page.getByRole('searchbox').fill('merge pdf');
+			await expect(page.getByRole('region', { name: 'Search results' })).toContainText('Merge PDF');
+			await page
+				.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
+				.getByRole('link', { name: 'Recipes' })
+				.click();
+			const mine = page.getByRole('region', { name: /Your recipes/ });
+			const starters = page.getByRole('region', { name: 'Starter recipes' }).getByRole('link');
+			await expect(starters).toHaveCount(21);
+			await expect(mine).toContainText('1 run');
+			await page.reload();
+			await expect(starters).toHaveCount(21);
+			await expect(mine).toContainText('Merge PDF');
+			await mine.getByRole('button', { name: 'Unpin' }).click();
+			await mine.getByRole('button', { name: 'Pin', exact: true }).click();
+			const clipboard = await captureClipboard(page);
+			await mine.getByRole('button', { name: 'Copy share link' }).click();
+			await expect(page.getByText('Share link copied')).toBeVisible();
+			const link = (await clipboard())!;
+			expect(link.startsWith(`${baseURL}recipes/run#r1.`)).toBe(true);
+			const wire = inflateRawSync(Buffer.from(new URL(link).hash.slice(4), 'base64url')).toString();
+			expect(wire).not.toMatch(/password|local-only|second\.pdf|data:|blob:/i);
+			expect(JSON.parse(wire)).toMatchObject({
+				n: 'PrivateBatch',
+				s: [['pdf.merge', 1, { name: 'packet.pdf' }]]
+			});
+			await page.goto(link);
+			await expect(page.getByText('Shared with you')).toBeVisible();
+			await expect(page.getByRole('list', { name: 'Recipe steps' })).toContainText('Merge PDF');
+			await page.goto('recipes');
+			await mine.getByRole('link', { name: 'Edit', exact: true }).click();
+			await expect(name).toHaveValue('PrivateBatch');
+			await name.fill('PrivateBatch edited');
+			await save.click();
+			await expect(page).toHaveURL(saved);
+			await page.goto('recipes');
+			await expect(mine).toContainText('PrivateBatch edited');
+			await mine.getByRole('button', { name: 'Delete' }).click();
+			await expect(mine).toHaveCount(0);
+			await page.getByRole('button', { name: 'Undo' }).click();
+			await mine.getByRole('link', { name: 'Run', exact: true }).click();
+			await expect(page.getByRole('heading', { name: 'PrivateBatch edited' })).toBeVisible();
+			await context.setOffline(false);
+			expect(requests).toEqual([]);
+		}
+	);
+
 	test('a starter recipe runs every step on several files @smoke', async ({ page }) => {
 		test.setTimeout(180_000);
 		await page.goto('recipes/email-ready-pdf');
