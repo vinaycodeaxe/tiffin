@@ -24,6 +24,10 @@
 	{paste}
 	title="{label} input"
 	onfiles={onfiles ?? ((list: File[]) => void source.open(list))}
+	onreject={(message: string) => {
+		source.clear();
+		source.error = message;
+	}}
 >
 	{#snippet children(choose)}
 		<div class="row pick">

@@ -11,8 +11,8 @@
 	import { openStill } from '@tiffin/tools/lib/stills';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
 	import { getDevice } from '#lib/engine/executor.js';
-	import { download } from '#lib/files.js';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
+	import PrivateDownload from '#lib/studios/PrivateDownload.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
@@ -145,6 +145,10 @@
 			title={frames.length ? 'Add more stills' : 'Drop or paste stills'}
 			hint={`2–${maxGifFrames} frames · ${gifMB} MB combined`}
 			onfiles={append}
+			onreject={(message: string) => {
+				change();
+				error = `No frames added. ${message}`;
+			}}
 		/>
 	{/if}
 	<p class="hint">{limits()}. Preview thumbnails are limited to 128 px.</p>
@@ -262,9 +266,7 @@
 			{#if job}
 				<Button onclick={cancel} icon="x">Cancel</Button>
 			{:else if gif}
-				<Button variant="primary" icon="download" onclick={() => gif && download(gif)}>
-					Download GIF
-				</Button>
+				<PrivateDownload file={gif} label="Download GIF" />
 				{#if preview}
 					<Button icon="square" onclick={stopPreview}>Stop preview</Button>
 					<div class="stage">

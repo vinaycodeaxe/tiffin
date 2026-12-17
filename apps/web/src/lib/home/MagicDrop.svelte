@@ -148,7 +148,8 @@
 				<section class="repick" aria-label="Open a folder directly">
 					<p>
 						Home lists individual files without folder paths. It can skip hidden or unreadable
-						entries. For a folder check or rename, open a tool and choose the folder there.
+						entries. Select individual files for a sequence. For a folder check or rename, open a
+						tool and choose the folder there.
 					</p>
 					<div class="actions">
 						{#each suggestions.repick as tool (tool.id)}

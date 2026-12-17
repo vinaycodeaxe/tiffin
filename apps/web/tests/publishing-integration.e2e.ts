@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, pngFile, test } from './fixtures';
+import { activeDownloads, expect, pngFile, test } from './fixtures';
 import { imagePixels, pixelPng, pngSize } from './formats';
 import { narrow, red, saveImage } from './publishing';
 
@@ -43,6 +43,13 @@ test(
 		await related.getByRole('link', { name: /^Code snapshot/ }).click();
 		await expect(page).toHaveURL(`${baseURL}tools/code-snapshot`);
 		await expect(page.getByRole('textbox', { name: 'Source code' })).toHaveValue('');
+		const active = await activeDownloads(page);
+		await page.getByRole('textbox', { name: 'Source code' }).fill('const sample = 12;');
+		await saveImage(page);
+		expect(await active()).toBe(1);
+		await related.getByRole('link', { name: /^Thread splitter/ }).click();
+		await expect(page.getByLabel('Thread text')).toBeVisible();
+		expect(await active()).toBe(0);
 	}
 );
 

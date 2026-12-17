@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
-	import { download } from '#lib/files.js';
+	import { studioDownloads } from '#lib/studios/downloads.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { problem } from './stills.svelte.js';
 
@@ -19,13 +18,19 @@
 	let saving = $state(false);
 	let error = $state('');
 	let job = 0;
+	const downloads = studioDownloads();
 
 	function cancel() {
 		job++;
+		downloads.reset();
 		saving = false;
 		error = '';
 	}
-	onDestroy(cancel);
+
+	// A cleared or redrawn preview can leave its download button mounted.
+	$effect(() => {
+		if (canvas && !disabled) return cancel;
+	});
 
 	async function save() {
 		if (!canvas || disabled || saving) return;
@@ -37,12 +42,12 @@
 		error = '';
 		try {
 			const blob = await canvasToBlob(target, type, 0.94);
-			if (id !== job || !target.isConnected) return;
+			if (id !== job || target !== canvas || !target.isConnected || disabled) return;
 			if (blob.type !== type) {
 				error = 'This browser cannot save that format. Try PNG.';
 				return;
 			}
-			download({ name: filename, type, blob });
+			downloads.save({ name: filename, type, blob });
 		} catch (e) {
 			if (id === job) error = problem(e, 'Could not save this image. Try again.');
 		} finally {

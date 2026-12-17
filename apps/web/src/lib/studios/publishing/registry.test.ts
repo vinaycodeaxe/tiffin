@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { compatibleTools, searchTools } from '#lib/registry.js';
+import { compatibleTools, fileSuggestions, searchTools } from '#lib/registry.js';
 
 it('routes image and publishing jobs to one studio, keeping video conversion separate', () => {
 	for (const [id, queries] of [
@@ -33,6 +33,8 @@ it('only offers publishing handoffs that use the entire selection', () => {
 	const png = 'image/png';
 	expect(options(png)).toEqual(['image.colour-vision', 'image.photo-editor']);
 	expect(options(png, 'image/webp')).toEqual(['image.compare', 'image.to-gif']);
+	const flat = fileSuggestions([{ type: png }, { type: 'image/webp' }], true);
+	expect(flat.tools.filter((t) => group.has(t.id))).toEqual([]);
 	expect(options(png, 'image/jpeg', png)).toEqual(['image.to-gif']);
 	expect(options(...Array<string>(33).fill(png))).toEqual([]);
 	expect(options(png, 'image/gif')).toEqual([]);

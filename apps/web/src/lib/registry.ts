@@ -137,7 +137,9 @@ const filePriority = [
 export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = false) {
 	// Home drops can omit hidden or unreadable directory entries and lose subfolder names.
 	const repick = flattenedFolder ? registry.all().filter((t) => t.folderInput) : [];
-	const tools = compatibleTools(files).filter((t) => !repick.includes(t));
+	const tools = compatibleTools(files).filter(
+		(t) => !flattenedFolder || (!t.folderInput && !(t.temporary && (t.minFiles ?? 1) > 1))
+	);
 	const rank = (t: ToolMeta) => {
 		if (t.id === 'pdf.compress' && files.length === 1) return -1;
 		const i = filePriority.indexOf(t.id);

@@ -1,8 +1,8 @@
-import { sniffMime, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
+import { sniffMime, STILL_IMAGE_TYPES, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
 import { MAX_AREA, MAX_SIDE } from './creator';
 import { decodeImage } from './image';
 import { imageSizeFromHeader } from './imagesize';
-import { stillMB, stillTypes } from './still-limits';
+import { stillMB } from './still-limits';
 import { throwIfAborted } from './util';
 
 export function stillArea(device: DeviceInfo) {
@@ -34,7 +34,7 @@ export async function openStill(input: File | TFile, device: DeviceInfo, signal:
 	const head = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer());
 	throwIfAborted(signal);
 	const type = sniffMime(head);
-	if (!stillTypes.includes(type)) throw new ToolError('Choose a still JPEG, PNG or WebP image.');
+	if (!STILL_IMAGE_TYPES.includes(type)) throw new ToolError('Choose a still JPEG, PNG or WebP image.');
 	checkSize(imageSizeFromHeader(head), device);
 	if (
 		(type === 'image/png' && animatedPng(head)) ||

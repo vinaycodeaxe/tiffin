@@ -1,4 +1,4 @@
-import { expect, pngFile, test } from './fixtures';
+import { activeDownloads, expect, pngFile, test } from './fixtures';
 import { imagePixels, pixelPng } from './formats';
 import { accessibleStudio, matchesPreview, narrow, red, saveImage } from './publishing';
 
@@ -31,6 +31,7 @@ test('edits a pasted photo, undoes layers and flattens the native preview @smoke
 	await undo.press('Enter');
 	await expect(page.getByRole('img', { name: 'Edited photo with 1 layer' })).toBeVisible();
 	const tone = [129, 189, 249, 255];
+	const active = await activeDownloads(page);
 	const sample = await imagePixels(page, await saveImage(page), [[91, 48]]);
 	expect(sample.pixels[0]).toEqual(tone);
 	await add.press('Enter');
@@ -52,9 +53,11 @@ test('edits a pasted photo, undoes layers and flattens the native preview @smoke
 	expect(output).toMatchObject({ width: 128, height: 96 });
 	expect(output.pixels.slice(0, 3)).toEqual([tone, [255, 255, 255, 255], [255, 255, 255, 255]]);
 	expect(output.pixels.slice(3).some(([r]) => r! > 220)).toBe(true);
+	expect(await active()).toBeGreaterThan(0);
 	await page.getByRole('button', { name: 'Clear photo' }).click();
 	await expect(canvas).toHaveCount(0);
 	await expect(page.getByLabel('Text layer')).toHaveCount(0);
+	expect(await active()).toBe(0);
 });
 
 test('compares independent inputs without scaling away a one-pixel change', async ({ page }) => {
@@ -93,6 +96,7 @@ test('compares independent inputs without scaling away a one-pixel change', asyn
 		.evaluateAll((images) => images.map((image) => image.clientHeight));
 	expect(heights[0]).toBe(heights[1]);
 	await accessibleStudio(page);
+	const active = await activeDownloads(page);
 	const mask = await imagePixels(page, await saveImage(page), [
 		[37, 41],
 		[38, 41]
@@ -105,8 +109,10 @@ test('compares independent inputs without scaling away a one-pixel change', asyn
 			[0, 0, 0, 255]
 		]
 	});
+	expect(await active()).toBe(1);
 	await b!.setInputFiles(red);
 	await expect(status).toContainText('0 of 12,288 pixels changed');
+	expect(await active()).toBe(0);
 	const strip = pngFile(
 		'strip.png',
 		pixelPng(128, 1, () => [0, 0, 0, 0])

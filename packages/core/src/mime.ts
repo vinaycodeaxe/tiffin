@@ -1,5 +1,8 @@
 import type { TFile } from './types';
 
+/** Browser image types shared by the still-photo tools and their header checks. */
+export const STILL_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
 /** Microsoft Office, OpenDocument and RTF documents by extension (canonical MIME types). */
 export const OFFICE_TYPES = {
 	doc: 'application/msword',

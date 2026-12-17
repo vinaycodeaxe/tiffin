@@ -1,4 +1,4 @@
-import { expect, pngFile, test } from './fixtures';
+import { activeDownloads, expect, pngFile, test } from './fixtures';
 import { imagePixels, pixelPng } from './formats';
 import { accessibleStudio, narrow, red, saveImage } from './publishing';
 
@@ -67,6 +67,7 @@ test(
 		const preview = page.getByRole('img', { name: /Animated preview/ });
 		await expect(preview).toHaveCount(0);
 		await accessibleStudio(page);
+		const active = await activeDownloads(page);
 		const result = readFrames(await saveImage(page, 'Download GIF'));
 		expect(result.frames).toHaveLength(3);
 		expect(result.delays).toEqual([120, 340, 230]);
@@ -96,18 +97,64 @@ test(
 		]);
 		await page.getByRole('button', { name: 'Play preview' }).click();
 		await expect(preview).toBeVisible();
+		expect(await active()).toBe(1);
 		await page.getByRole('checkbox', { name: 'Loop forever' }).check();
 		await expect(preview).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Download GIF' })).toHaveCount(0);
+		expect(await active()).toBe(0);
 		await make.click();
 		const looped = readFrames(await saveImage(page, 'Download GIF'));
 		expect(looped.repeat).toBe(0);
 		expect(looped.delays).toEqual(result.delays);
+		expect(await active()).toBe(1);
 		await page.getByRole('button', { name: 'Clear all' }).click();
 		await expect(make).toBeDisabled();
 		await expect(page.getByRole('spinbutton')).toHaveCount(0);
+		expect(await active()).toBe(0);
 	}
 );
+
+test('rejects a whole folder or a partial drop without silently changing frame order', async ({
+	page
+}) => {
+	await page.goto('tools/images-to-gif');
+	await page.locator('input[type=file]').setInputFiles([red, blue]);
+	const zone = page.getByRole('region', { name: 'Add more stills' });
+	for (const folder of [true, false]) {
+		await zone.evaluate(
+			(target, { folder, data }) => {
+				const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'extra.png', {
+					type: 'image/png'
+				});
+				const leaf = { name: file.name, isFile: true, file: (ok: (f: File) => void) => ok(file) };
+				let read = false;
+				const directory = {
+					isDirectory: true,
+					createReader: () => ({
+						readEntries(ok: (entries: object[]) => void) {
+							ok(read ? [] : [leaf, { name: '.skipped.png', isFile: true }]);
+							read = true;
+						}
+					})
+				};
+				const items = folder
+					? [{ kind: 'file', webkitGetAsEntry: () => directory }]
+					: [{ kind: 'file' }, { kind: 'file' }];
+				const event = new Event('drop', { bubbles: true, cancelable: true });
+				Object.defineProperty(event, 'dataTransfer', { value: { items, files: [file] } });
+				target.dispatchEvent(event);
+			},
+			{ folder, data: green.buffer.toString('base64') }
+		);
+		await expect(page.getByRole('alert')).toContainText(
+			folder ? /No frames added.*folder/ : /No frames added.*every file/
+		);
+		await expect(page.getByRole('listitem').filter({ hasText: /\.png/ })).toHaveText([
+			/1\. red\.png/,
+			/2\. blue\.png/
+		]);
+	}
+});
 
 test('rejects a whole invalid selection and cancels before a GIF can be offered', async ({
 	page

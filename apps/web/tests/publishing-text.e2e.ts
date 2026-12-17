@@ -1,4 +1,4 @@
-import { captureClipboard, expect, test } from './fixtures';
+import { activeDownloads, captureClipboard, expect, test } from './fixtures';
 import { imagePixels } from './formats';
 import { accessibleStudio, matchesPreview, narrow, saveImage } from './publishing';
 
@@ -30,6 +30,7 @@ test('renders plain, indented code without loading its links or running the text
 	}, code);
 	await expect(source).toHaveValue(code);
 	await expect(page.getByText(/6 rows/)).toBeVisible();
+	const active = await activeDownloads(page);
 	const numbered = await saveImage(page);
 	await matchesPreview(page, numbered);
 	await page.getByRole('checkbox', { name: 'Line numbers' }).uncheck();
@@ -55,11 +56,13 @@ test('renders plain, indented code without loading its links or running the text
 	await expect(save).toBeEnabled();
 	const wrapped = await saveImage(page);
 	expect((await imagePixels(page, wrapped, [])).height).toBeGreaterThan(plain.height);
+	expect(await active()).toBeGreaterThan(0);
 	await accessibleStudio(page);
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	await expect(page.locator('.publishing canvas')).toHaveCount(0);
 	await expect(source).toHaveValue('');
 	await expect(save).toBeDisabled();
+	expect(await active()).toBe(0);
 });
 
 test('keeps links and graphemes intact and copies numbered edits without posting', async ({

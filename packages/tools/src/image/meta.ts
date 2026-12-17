@@ -1,6 +1,6 @@
-import type { ToolMeta } from '@tiffin/core';
+import { STILL_IMAGE_TYPES, type ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
-import { maxGifFrames, stillTypes } from '../lib/still-limits';
+import { maxGifFrames } from '../lib/still-limits';
 import { defineTool } from '../lib/util';
 
 const formatOptions = [
@@ -739,7 +739,7 @@ export const gradient = defineTool({
 const stillStudio = {
 	...creator,
 	temporary: true,
-	accepts: stillTypes,
+	accepts: STILL_IMAGE_TYPES,
 	minFiles: 1,
 	maxFiles: 1
 } satisfies Partial<ToolMeta>;

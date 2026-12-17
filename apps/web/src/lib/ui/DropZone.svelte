@@ -69,7 +69,8 @@
 	}
 
 	async function fromDataTransfer(dt: DataTransfer) {
-		const entries = [...dt.items]
+		const items = [...(dt.items ?? [])].filter((item) => item.kind === 'file');
+		const entries = items
 			.map((i) => i.webkitGetAsEntry?.())
 			.filter((e): e is FileSystemEntry => !!e);
 		if (entries.some((e) => e.isDirectory)) {
@@ -86,7 +87,7 @@
 			}
 			deliver(out, true);
 		} else {
-			if (dt.files.length < [...dt.items].filter((item) => item.kind === 'file').length) {
+			if (dt.files.length < items.length) {
 				const message = 'Could not read every file. Choose the files again.';
 				if (onreject) onreject(message);
 				else toasts.show({ kind: 'error', title: message });
@@ -121,20 +122,18 @@
 			(target.closest('input, textarea, [contenteditable]') || target.isContentEditable)
 		)
 			return;
-		const files = [...(e.clipboardData?.files ?? [])];
-		if (files.length) {
-			e.preventDefault();
-			if (ontransfer && e.clipboardData) return ontransfer(e.clipboardData);
-			deliver(
-				onreject
-					? files
-					: files.map((f, i) =>
-							f.name === 'image.png'
-								? new File([f], `pasted-${Date.now()}-${i}.png`, { type: f.type })
-								: f
-						)
-			);
-		}
+		const data = e.clipboardData;
+		if (!data?.files.length) return;
+		e.preventDefault();
+		if (ontransfer) return ontransfer(data);
+		if (onreject) return void fromDataTransfer(data);
+		deliver(
+			[...data.files].map((f, i) =>
+				f.name === 'image.png'
+					? new File([f], `pasted-${Date.now()}-${i}.png`, { type: f.type })
+					: f
+			)
+		);
 	}
 
 	$effect(() => {
