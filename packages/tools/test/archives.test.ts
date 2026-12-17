@@ -11,7 +11,7 @@ import { extractFiles, listEntries, TOO_LARGE } from '../src/archive/libarchive-
 import { extract as libarchive } from 'archive-wasm';
 import { buildTree, filesUnder, parseSelection, selectionParam } from '../src/lib/archive-tree';
 import { run as extract } from '../src/archive/extract.run';
-import { readProtectedZip, scanZip, writeProtectedZip } from '../src/lib/zip';
+import { listZip, readProtectedZip, scanZip, writeProtectedZip } from '../src/lib/zip';
 import { run as zipEncrypt } from '../src/archive/zip-encrypt.run';
 import { run as unzip } from '../src/archive/unzip.run';
 import { run as zip } from '../src/archive/zip.run';
@@ -262,6 +262,44 @@ describe('archive engine (libarchive)', () => {
 });
 
 describe('ZIP names', () => {
+	it('lists paths and extracts only checked bytes, including zero-length files in encrypted or ordinary ZIPs', async () => {
+		const inputs = [file('east/notes.txt', 'text/plain', 'alpha'), file('west/notes.txt', 'text/plain', 'beta'), file('blank', 'text/plain', '')];
+		for (const protectedFile of [false, true]) {
+			const password = protectedFile ? 'test-only-pass' : '';
+			const data = protectedFile
+				? await writeProtectedZip(inputs, { password, level: 'store' })
+				: (await zip(inputs, { level: 'store' }, ctx()))[0]!.blob;
+			const input = { name: 'sample.zip', type: 'application/zip', blob: data };
+			const listing = await listZip(input, ctx().signal);
+			expect(listing.map(({ path, size }) => [path, size])).toEqual([['east/notes.txt', 5], ['west/notes.txt', 4], ['blank', 0]]);
+			expect(listing.every((e) => e.encrypted === protectedFile)).toBe(true);
+			const only = selectionParam({ name: input.name, paths: ['west/notes.txt', 'blank'] });
+			const out = await unzip([input], { password, only }, ctx());
+			expect(await Promise.all(out.map(async (f) => [f.name, await f.blob.text()]))).toEqual([['west/notes.txt', 'beta'], ['blank', '']]);
+			for (const sel of ['bad', selectionParam({ name: input.name, paths: [] }), selectionParam({ name: input.name, paths: ['missing'] })])
+				await expect(unzip([input], { only: sel, password }, ctx())).rejects.toThrow(/select/i);
+		}
+	});
+
+	it('checks unsafe paths, collisions, limits and CRCs even when selecting individual ZIP members', async () => {
+		const value = new Uint8Array([10, 20, 30, 40]);
+		const make = (names: string[]) => file('test.zip', 'application/zip', zipSync(Object.fromEntries(names.map((n) => [n, value])), { level: 0 }) as BlobPart);
+		for (const names of [['../bad'], ['C:\\bad'], ['a', 'A'], ['a', 'a/b'], ['x\\..\\bad'], ['x/CON.txt']]) {
+			await expect(listZip(make(names), ctx().signal)).rejects.toThrow();
+			await expect(unzip([make(names)], {}, ctx())).rejects.toThrow();
+		}
+		const safe = make(['a', 'b']);
+		const only = new Set(['b']);
+		await expect(readProtectedZip(safe.blob, safe.name, '', { ...limits, only, maxTotal: 6 })).rejects.toThrow(/unsafe size/);
+		await expect(readProtectedZip(safe.blob, safe.name, '', { ...limits, only, maxEntries: 1 })).rejects.toThrow(/too many/);
+		const bytes = new Uint8Array(await safe.blob.arrayBuffer());
+		bytes[31] = 77;
+		const damaged = file(safe.name, safe.type, bytes);
+		await expect(unzip([damaged], {}, ctx())).rejects.toThrow(/integrity/);
+		const selected = await unzip([damaged], { only: selectionParam({ name: safe.name, paths: ['b'] }) }, ctx());
+		expect(new Uint8Array(await selected[0]!.blob.arrayBuffer())).toEqual(value);
+	});
+
 	it('keeps non-Latin file names in the ZIPs it writes (also "Download all")', async () => {
 		const names = ['café.txt', 'फ़ोल्डर/नमस्ते.txt', '日本語.txt'];
 		const [archive] = await zip(names.map((n) => file(n, 'text/plain', n)), { name: 'all', level: 'auto' }, ctx());

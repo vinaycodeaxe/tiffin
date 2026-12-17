@@ -116,6 +116,8 @@ export interface ToolMeta {
 	ui?: string;
 	/** Studio takes handoffs once, in memory, without adding files to the shelf or a recent visit. */
 	temporary?: true;
+	/** Keep direct transform inputs and results off the shelf. Recipe runs keep their existing workflow. */
+	privateWorkspace?: true;
 	/** Has its own folder intake. Never offer a flattened directory as a complete file set. */
 	folderInput?: true;
 	/** Shown on the "Works offline" chip: true when no pack download is needed. */

@@ -7,6 +7,8 @@
 		values: Params;
 		/** Hide secrets in recipe-builder contexts. */
 		hideSecrets?: boolean;
+		/** Keep live previews current while entering numbers, before blur or Run. */
+		live?: boolean;
 		idPrefix?: string;
 		compact?: boolean;
 	}
@@ -14,6 +16,7 @@
 		specs,
 		values = $bindable(),
 		hideSecrets = false,
+		live = false,
 		idPrefix = 'p',
 		compact = false
 	}: Props = $props();
@@ -100,8 +103,9 @@
 					min={s.min}
 					max={s.max}
 					step={s.step ?? 1}
-					value={Number(values[s.id] ?? s.default)}
-					onchange={(e) => set(s.id, Number(e.currentTarget.value))}
+					value={live ? String(values[s.id] ?? s.default) : Number(values[s.id] ?? s.default)}
+					oninput={live ? (e) => set(s.id, e.currentTarget.value) : undefined}
+					onchange={live ? undefined : (e) => set(s.id, Number(e.currentTarget.value))}
 				/>
 			{:else if s.type === 'color'}
 				<div class="color">
@@ -147,6 +151,8 @@
 					{id}
 					class="input"
 					type="text"
+					autocomplete={live ? 'off' : undefined}
+					spellcheck={live ? false : undefined}
 					placeholder={s.placeholder ?? ''}
 					value={String(values[s.id] ?? '')}
 					oninput={(e) => set(s.id, e.currentTarget.value)}

@@ -43,7 +43,7 @@
 	// Navigating between tools reuses this page. Track the tool, not changes to the store.
 	$effect(() => {
 		const id = tool.id;
-		if (!tool.temporary) untrack(() => stats.visitTool(id));
+		if (!tool.temporary && !tool.privateWorkspace) untrack(() => stats.visitTool(id));
 	});
 
 	function togglePin() {

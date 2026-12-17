@@ -34,17 +34,22 @@ export function download(file: TFile, until?: AbortSignal): void {
 }
 
 /** Many files → one ZIP (built in a worker), one file → direct download. */
-export async function downloadAll(files: TFile[], name = 'tiffin-files.zip'): Promise<void> {
-	if (files.length === 1) return download(files[0]!);
+export async function downloadAll(
+	files: TFile[],
+	name = 'tiffin-files.zip',
+	until?: AbortSignal
+): Promise<void> {
+	if (files.length === 1) return download(files[0]!, until);
 	const zipTool = (await catalogue()).registry.require('archive.zip');
+	until?.throwIfAborted();
 	const [zip] = await executor.run(
 		zipTool,
 		// Plain copies: Svelte state proxies can't be structured-cloned into the worker.
 		files.map((f) => ({ name: f.name, type: f.type, blob: f.blob })),
 		{ name, level: 'auto' },
-		{ signal: new AbortController().signal, onProgress: () => {}, onLog: () => {} }
+		{ signal: until ?? new AbortController().signal, onProgress: () => {}, onLog: () => {} }
 	);
-	if (zip) download(zip);
+	if (zip) download(zip, until);
 }
 
 export function canShare(files: TFile[]): boolean {

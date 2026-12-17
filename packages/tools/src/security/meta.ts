@@ -41,6 +41,7 @@ export const encrypt = defineTool({
 	seo: {
 		answer: 'Encrypt any file with a passphrase using the open age format — decrypt it here or with the age command-line tool.',
 		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press Run to get .age files.'],
+		limits: ['Each file becomes a separate passphrase-protected .age file, not an encrypted note link, ZIP or PDF password. The output name includes the original file name.', 'Encryption does not sign a file or verify its author. Keep the passphrase separately; it cannot be recovered here.'],
 		faq: [{ q: 'Can I decrypt without Tiffin?', a: 'Yes. Files use the standard age format, so `age -d file.age` works too.' }]
 	}
 });
@@ -63,7 +64,8 @@ export const decrypt = defineTool({
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true }],
 	seo: {
 		answer: 'Decrypt passphrase-protected .age files on your device.',
-		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press Run.']
+		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press Run.'],
+		limits: ['Passphrase-based age files only, not recipient-key files, encrypted note links, ZIPs or PDFs. No passphrase recovery.', 'Successful decryption does not establish who sent the file or whether its contents are safe.']
 	}
 });
 
@@ -136,12 +138,13 @@ export const checksum = defineTool({
 				{ value: 'blake3', label: 'BLAKE3' }
 			]
 		},
-		{ id: 'expected', label: 'Compare with', type: 'text', default: '', placeholder: 'Paste the published hash (optional)' },
+		{ id: 'expected', label: 'Compare with', type: 'text', default: '', placeholder: 'Paste the published hash (optional)', help: 'Use a trusted hexadecimal digest for the same algorithm. A match does not verify a signature, identify the author or show that a file is safe.' },
 		{ id: 'keep', label: 'Keep the original file', type: 'boolean', default: true }
 	],
 	seo: {
 		answer: 'Compute file hashes of any size by streaming them on your device, and check them against a published checksum.',
-		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press Run.']
+		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press Run.'],
+		limits: ['Prefer SHA-256, SHA-512 or BLAKE3. MD5 and SHA-1 are for comparison with legacy checksums only.']
 	}
 });
 
@@ -191,7 +194,7 @@ export const note = defineTool({
 	seo: {
 		answer: 'Turn a password, address or private message into an encrypted link. The note is locked with AES-256 inside the link itself — no server ever stores it — and can also require a passphrase.',
 		steps: ['Write the note.', 'Optionally add a passphrase to share separately.', 'Copy the link and send it; the recipient opens it here and it decrypts on their device.'],
-		limits: ['Anyone who has the full link (and the passphrase, if you set one) can read the note.', 'Links can’t expire or self-destruct, because nothing is stored on a server.'],
+		limits: ['Only Tiffin note links, not .age files or password-protected documents. A note is not signed and does not verify the sender.', 'Anyone who has the full link (and the passphrase, if you set one) can read the note.', 'Links can’t expire or self-destruct, because nothing is stored on a server.'],
 		faq: [
 			{ q: 'Is the note sent to a server?', a: 'No. Everything is in the part of the link after “#”, which browsers never send to websites. The page decrypts it locally.' },
 			{ q: 'Why add a passphrase?', a: 'Chat apps, email and browser history keep links. With a passphrase shared another way (say, by phone), the link alone is useless.' }
