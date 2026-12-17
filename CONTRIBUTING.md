@@ -43,6 +43,8 @@ For a memory-only studio, set `kind: 'studio'`, `temporary: true` and accurate `
 
 For downloads, create `const downloads = studioDownloads()` from `#lib/studios/downloads.js` at component initialisation, call `downloads.save(file)` only on request, and call `downloads.reset()` when discarding work. The helper also revokes download URLs on unmount.
 
+For studios that need folder paths or a complete file set, set `folderInput: true`. Home links to fresh intake instead of sending its flattened directory list. Use `DropZone`'s `ontransfer` for raw entries and the studio's `maxFiles` prop for selection limits; keep file-processing code out of metadata imports.
+
 When there's a useful non-sensitive preference, use `#lib/ui/ToolSettings.svelte`, for example `<ToolSettings tool="data.example" label="chart style" values={{ chart }} onrestore={(s) => (chart = s.chart ?? chart)} />`. Use a fixed tool ID and only closed display/export choices from `stores/tool-settings.ts`. Never pass file-derived settings or free text. Saving is explicit, with per-tool removal and clearing in the Privacy center.
 
 ## Dependencies, engines and packs

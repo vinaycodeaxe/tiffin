@@ -8,7 +8,7 @@
 	import FileRows from './FileRows.svelte';
 	import FileSet from './FileSet.svelte';
 
-	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	let { takeFiles, maxFiles }: { takeFiles: () => TFile[]; maxFiles: number } = $props();
 	let job = $state.raw<AbortController>();
 	let result = $state.raw<Awaited<ReturnType<typeof findDuplicates>>>();
 	let status = $state('');
@@ -53,7 +53,7 @@
 	}
 </script>
 
-<FileSet {takeFiles} onreset={reset}>
+<FileSet {takeFiles} limit={maxFiles} onreset={reset}>
 	{#snippet children(files: SelectedFile[], incomplete: boolean)}
 		<p>
 			Equal sizes narrow the search. Tiffin streams SHA-256 checksums, then compares matching files

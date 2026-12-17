@@ -94,7 +94,7 @@
 </script>
 
 {#if Studio}
-	<Studio {files} {takeFiles} mode={tool.mode} accept={tool.accepts} />
+	<Studio {files} {takeFiles} mode={tool.mode} accept={tool.accepts} maxFiles={tool.maxFiles} />
 {:else if failed}
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />

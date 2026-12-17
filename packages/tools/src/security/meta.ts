@@ -334,6 +334,7 @@ export const backup = defineTool({
 	kind: 'studio',
 	accepts: ['*/*'],
 	maxFiles: 2000,
+	folderInput: true,
 	produces: ['application/json'],
 	batch: 'none',
 	env: 'main',

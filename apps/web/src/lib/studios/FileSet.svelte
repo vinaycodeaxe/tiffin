@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import type { TFile } from '@tiffin/core';
-	import { SET_LIMIT, type SelectedFile } from '@tiffin/tools/lib/file-set';
+	import type { SelectedFile } from '@tiffin/tools/lib/file-set';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { picked, readSelection } from './file-selection';
 
 	let {
 		takeFiles,
-		limit = SET_LIMIT,
+		limit,
 		onreset,
 		children
 	}: {
 		takeFiles: () => TFile[];
-		limit?: number;
+		limit: number;
 		onreset?: (clear: boolean) => void;
 		children: Snippet<[files: SelectedFile[], incomplete: boolean]>;
 	} = $props();

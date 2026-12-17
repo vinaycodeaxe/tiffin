@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Icon from './Icon.svelte';
 	import Button from './Button.svelte';
 
@@ -75,10 +76,22 @@
 			if (onreject) return onreject('Drop individual files, not a folder.');
 			const out: File[] = [];
 			for (const e of entries) await readEntry(e, out);
+			if (!out.length) {
+				toasts.show({
+					kind: 'error',
+					title: 'No readable files in this folder',
+					body: 'For hidden entries or subfolders, open a file tool and choose the folder there.'
+				});
+				return;
+			}
 			deliver(out, true);
 		} else {
-			if (onreject && dt.files.length < [...dt.items].filter((item) => item.kind === 'file').length)
-				return onreject('Could not read every file. Choose the files again.');
+			if (dt.files.length < [...dt.items].filter((item) => item.kind === 'file').length) {
+				const message = 'Could not read every file. Choose the files again.';
+				if (onreject) onreject(message);
+				else toasts.show({ kind: 'error', title: message });
+				return;
+			}
 			deliver([...dt.files]);
 		}
 	}

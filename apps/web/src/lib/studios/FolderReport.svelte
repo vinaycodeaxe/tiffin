@@ -6,7 +6,7 @@
 	import FileRows from './FileRows.svelte';
 	import FileSet from './FileSet.svelte';
 
-	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	let { takeFiles, maxFiles }: { takeFiles: () => TFile[]; maxFiles: number } = $props();
 	let sort = $state<'name' | 'size'>('size');
 	let units = $state<'bytes' | 'decimal' | 'binary'>('bytes');
 
@@ -40,7 +40,7 @@
 	}
 </script>
 
-<FileSet {takeFiles}>
+<FileSet {takeFiles} limit={maxFiles}>
 	{#snippet children(files: SelectedFile[], incomplete: boolean)}
 		{@const data = report(files)}
 		{#if 'error' in data}

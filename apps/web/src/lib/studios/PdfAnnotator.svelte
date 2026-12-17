@@ -13,13 +13,13 @@
 	} from '@tiffin/tools/lib/pdf-annotations';
 	import { visiblePage } from '@tiffin/tools/lib/pdf-edit';
 	import { available, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
-	import { download } from '#lib/files.js';
 	import { assetUrl, link } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import { fileError, previewUrl } from './applicants/pdf';
 	import PdfIntake from './PdfIntake.svelte';
 	import PdfSheet from './PdfSheet.svelte';
+	import PrivateDownload from './PrivateDownload.svelte';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	let documents = $state.raw<ReviewPdf[]>([]);
@@ -259,9 +259,7 @@
 				>
 					Edit again
 				</Button>
-				<Button variant="primary" icon="download" onclick={() => output && download(output)}>
-					Download PDF
-				</Button>
+				<PrivateDownload file={output} label="Download PDF" />
 			</div>
 		{:else}
 			<div class="row">

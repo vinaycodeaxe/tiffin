@@ -2,13 +2,14 @@
 	import type { TFile } from '@tiffin/core';
 	import { duplexPlan, interleave, type Unpaired } from '@tiffin/tools/lib/pdf-duplex';
 	import type { ReviewPdf } from '@tiffin/tools/lib/pdf-review';
-	import { download } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { fileError } from './applicants/pdf';
+	import { studioDownloads } from './downloads';
 	import PdfIntake from './PdfIntake.svelte';
 	import PdfSheet from './PdfSheet.svelte';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	const downloads = studioDownloads();
 	let documents = $state.raw<ReviewPdf[]>([]);
 	let reverse = $state(false);
 	let unpaired = $state<Unpaired>('');
@@ -26,6 +27,7 @@
 
 	function reset() {
 		job?.abort();
+		downloads.reset();
 		job = undefined;
 		start = 0;
 		reverse = false;
@@ -42,7 +44,7 @@
 		try {
 			const out = await interleave(front, back, reverse, unpaired, signal);
 			if (!signal.aborted) {
-				download(out);
+				downloads.save(out);
 				status = `Reopened and checked ${plan.order.length} pages in preview order.`;
 			}
 		} catch (e) {

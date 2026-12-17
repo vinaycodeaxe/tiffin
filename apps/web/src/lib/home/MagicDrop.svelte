@@ -144,6 +144,20 @@
 				</Button>
 			</header>
 
+			{#if cat && suggestions?.repick.length}
+				<section class="repick" aria-label="Open a folder directly">
+					<p>
+						Home lists individual files without folder paths. It can skip hidden or unreadable
+						entries. For a folder check or rename, open a tool and choose the folder there.
+					</p>
+					<div class="actions">
+						{#each suggestions.repick as tool (tool.id)}
+							<Button size="sm" href={cat.toolHref(tool)}>{tool.title}</Button>
+						{/each}
+					</div>
+				</section>
+			{/if}
+
 			{#if suggestions?.tools.length}
 				<h3 class="eyebrow">Suggested tools</h3>
 				<div class="grid tools">
@@ -261,6 +275,10 @@
 		flex-wrap: wrap;
 		justify-content: center;
 		gap: var(--s-2);
+	}
+	.repick .actions {
+		justify-content: flex-start;
+		margin-top: var(--s-2);
 	}
 	@media (max-width: 380px) {
 		.landing {

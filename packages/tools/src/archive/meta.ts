@@ -1,5 +1,6 @@
-import { RENAME_LIMIT, SET_LIMIT } from '../lib/file-set';
 import { defineTool } from '../lib/util';
+
+const SET_LIMIT = 5000;
 
 /** Formats the RAR/7z extractor understands (ZIP too, for picking single files). */
 const ARCHIVE_TYPES = [
@@ -183,7 +184,8 @@ export const rename = defineTool({
 	produces: ['application/zip'],
 	batch: 'none',
 	minFiles: 1,
-	maxFiles: RENAME_LIMIT,
+	maxFiles: 1000,
+	folderInput: true,
 	env: 'main',
 	ui: 'batch-rename',
 	offlineReady: true,
@@ -210,6 +212,7 @@ export const duplicates = defineTool({
 	batch: 'none',
 	minFiles: 2,
 	maxFiles: SET_LIMIT,
+	folderInput: true,
 	env: 'main',
 	ui: 'duplicate-finder',
 	offlineReady: true,
@@ -236,6 +239,7 @@ export const storage = defineTool({
 	batch: 'none',
 	minFiles: 1,
 	maxFiles: SET_LIMIT,
+	folderInput: true,
 	env: 'main',
 	ui: 'folder-report',
 	offlineReady: true,

@@ -72,9 +72,19 @@ describe('file suggestions', () => {
 			expect.arrayContaining(['security.file-type', 'security.backup'])
 		);
 		expect(suggest(type, type).tools).not.toContain('security.file-type');
-		expect(fileSuggestions([{ type }], true).tools.map((t) => t.id)).not.toContain(
-			'security.backup'
-		);
+		const folder = [{ type }, { type }];
+		const flat = fileSuggestions(folder, true).tools.map((t) => t.id);
+		const loose = fileSuggestions(folder).tools.map((t) => t.id);
+		for (const id of [
+			'security.backup',
+			'archive.rename',
+			'archive.duplicates',
+			'archive.storage'
+		]) {
+			expect(flat).not.toContain(id);
+			expect(loose).toContain(id);
+		}
+		expect(flat).toContain('image.compress');
 		expect(suggest('text/csv').tools).toContain('security.mask');
 		expect(suggest('text/csv', 'application/json').tools).not.toContain('security.mask');
 		expect(resultSuggestions([{ type }]).map((t) => t.id)).not.toContain('security.file-type');

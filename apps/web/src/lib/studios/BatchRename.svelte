@@ -1,21 +1,17 @@
 <script lang="ts">
 	import type { TFile } from '@tiffin/core';
-	import {
-		RENAME_LIMIT,
-		renamePlan,
-		type RenameOptions,
-		type SelectedFile
-	} from '@tiffin/tools/lib/file-set';
+	import { renamePlan, type RenameOptions, type SelectedFile } from '@tiffin/tools/lib/file-set';
 	import { verifyZipCopies, writeZip } from '@tiffin/tools/lib/zip';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
 	import { getDevice } from '#lib/engine/executor.js';
-	import { download } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { fileError } from './applicants/pdf';
+	import { studioDownloads } from './downloads';
 	import FileRows from './FileRows.svelte';
 	import FileSet from './FileSet.svelte';
 
-	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	let { takeFiles, maxFiles }: { takeFiles: () => TFile[]; maxFiles: number } = $props();
+	const downloads = studioDownloads();
 	const defaults: RenameOptions = {
 		prefix: '',
 		suffix: '',
@@ -31,6 +27,7 @@
 
 	function reset(clear = false) {
 		job?.abort();
+		downloads.reset();
 		job = undefined;
 		error = status = '';
 		if (clear) options = { ...defaults };
@@ -55,7 +52,7 @@
 				status = `Checking copy ${i + 1} of ${copies.length}…`;
 			});
 			throwIfAborted(signal);
-			download({ name: 'renamed.zip', blob: zip, type: 'application/zip' });
+			downloads.save({ name: 'renamed.zip', blob: zip, type: 'application/zip' });
 			status = `Checked all ${copies.length} names and copies byte for byte. Originals unchanged.`;
 		} catch (e) {
 			if (!signal.aborted) {
@@ -68,7 +65,7 @@
 	}
 </script>
 
-<FileSet {takeFiles} limit={RENAME_LIMIT} onreset={reset}>
+<FileSet {takeFiles} limit={maxFiles} onreset={reset}>
 	{#snippet children(files: SelectedFile[])}
 		{@const plan = renamePlan(files, options)}
 		{@const collisions = plan.filter((e) => e.collision).length}

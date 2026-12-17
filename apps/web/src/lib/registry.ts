@@ -136,9 +136,8 @@ const filePriority = [
 
 export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = false) {
 	// Home drops can omit hidden or unreadable directory entries and lose subfolder names.
-	const tools = compatibleTools(files).filter(
-		(t) => !flattenedFolder || t.id !== 'security.backup'
-	);
+	const repick = flattenedFolder ? registry.all().filter((t) => t.folderInput) : [];
+	const tools = compatibleTools(files).filter((t) => !repick.includes(t));
 	const rank = (t: ToolMeta) => {
 		if (t.id === 'pdf.compress' && files.length === 1) return -1;
 		const i = filePriority.indexOf(t.id);
@@ -154,7 +153,7 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 			return false;
 		return tools.some((t) => t.id === r.steps[0]?.tool);
 	});
-	return { tools: tools.sort((a, b) => rank(a) - rank(b)), recipes };
+	return { tools: tools.sort((a, b) => rank(a) - rank(b)), recipes, repick };
 }
 
 /** Executable handoffs, unlike related links, must use every selected output. */

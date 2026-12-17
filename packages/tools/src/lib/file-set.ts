@@ -2,9 +2,6 @@ import { baseName, extOf, ToolError, type TFile } from '@tiffin/core';
 import { hashBlob } from '../security/checksum.run';
 import { throwIfAborted, tick } from './util';
 
-export const SET_LIMIT = 5000;
-export const RENAME_LIMIT = 1000;
-
 export interface SelectedFile extends TFile {
 	/** Relative to the selection, including the picked folder; never a destination. */
 	path: string;

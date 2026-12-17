@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { degrees, PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import type { Page } from '@playwright/test';
-import { downloaded, expect, makePdf, pdfFile, readZip, test } from './fixtures';
+import { activeDownloads, downloaded, expect, makePdf, pdfFile, readZip, test } from './fixtures';
 import { pdfjsText } from './formats';
 
 const rename = 'tools/batch-rename';
@@ -100,6 +100,7 @@ test('renames a flat ZIP without losing normalized, case-matching or empty copie
 	await expect(preview).toContainText('OnlyInMemory-Café (3).txt');
 	await expect(preview).toContainText('OnlyInMemory-photo (2).png');
 	await expect(page.getByText('2 collisions resolved')).toBeVisible();
+	const active = await activeDownloads(page);
 	const extracted = readZip(await save(page, 'Download ZIP'));
 	expect(extracted).toEqual({
 		'OnlyInMemory-Café.txt': files[0]!.buffer,
@@ -108,7 +109,9 @@ test('renames a flat ZIP without losing normalized, case-matching or empty copie
 		'OnlyInMemory-PHOTO.PNG': files[3]!.buffer,
 		'OnlyInMemory-photo (2).png': files[4]!.buffer
 	});
+	expect(await active()).toBe(1);
 	await button(page, 'Clear').press('Enter');
+	expect(await active()).toBe(0);
 	await expect(preview).toHaveCount(0);
 	await input(page).setInputFiles(pair);
 	await expect(page.getByLabel('Prefix')).toHaveValue('');
@@ -223,6 +226,58 @@ test('shows partial totals when a dropped file and a directory batch cannot be r
 	await expect(page.getByText(/1 file included.*2 selection issues/)).toBeVisible();
 });
 
+test(
+	'a flattened folder on Home offers a fresh selection, never a partial file-set handoff',
+	{ tag: '@base' },
+	async ({ page }) => {
+		await page.goto('./');
+		await page.getByRole('region', { name: 'Drop or paste files here' }).evaluate((zone) => {
+			let sent = false;
+			const root = {
+				isDirectory: true,
+				name: 'private-folder',
+				createReader: () => ({
+					readEntries(done: (batch: object[]) => void) {
+						const names = sent ? [] : ['private-one.txt', '.hidden', 'private-two.txt'];
+						sent = true;
+						done(
+							names.map((name) => ({
+								isFile: true,
+								name,
+								file: (read: (f: File) => void) => read(new File(['data'], name))
+							}))
+						);
+					}
+				})
+			};
+			const event = new Event('drop', { bubbles: true, cancelable: true });
+			Object.defineProperty(event, 'dataTransfer', {
+				value: { items: [{ kind: 'file', webkitGetAsEntry: () => root }] }
+			});
+			zone.dispatchEvent(event);
+		});
+		const picked = page.getByRole('region', { name: /What should we do with 2 files/ });
+		const guidance = picked.getByRole('region', { name: 'Open a folder directly' });
+		await expect(guidance).toContainText('hidden');
+		await expect(picked.getByRole('button', { name: /^Create ZIP/ })).toBeVisible();
+		for (const name of [
+			'Batch rename',
+			'Duplicate file finder',
+			'Folder storage report',
+			'Backup integrity checker'
+		]) {
+			await expect(
+				picked.getByRole('button', { name: new RegExp(`^${name}`), includeHidden: true })
+			).toHaveCount(0);
+			await expect(guidance.getByRole('link', { name })).toBeVisible();
+		}
+		await guidance.getByRole('link', { name: 'Folder storage report' }).click();
+		await expect(button(page, 'Choose files')).toBeVisible();
+		await expect(page.getByRole('table', { name: 'Storage by folder' })).toHaveCount(0);
+		await expect(page.getByRole('main')).not.toContainText('private-');
+	}
+);
+
 test('reports cropped PDF boxes, properties and resources but never opens attachments', async ({
 	page
 }) => {
@@ -266,12 +321,15 @@ test(
 		).toHaveText(['1. Front 1', '2. Back 3', '3. Front 2', '4. Back 2', '5. Front 3', '6. Back 1']);
 		const lines = async () =>
 			(await pdfjsText(await save(page, 'Download PDF'))).trim().split(/\s+/);
+		const active = await activeDownloads(page);
 		expect(await lines()).toEqual(['F1', 'B1', 'F2', 'B2', 'F3', 'B3']);
+		expect(await active()).toBe(1);
 		await input(page).setInputFiles([
 			fronts,
 			pdfFile('private-short.pdf', await makePdf(['B1', 'B2']))
 		]);
 		await expect(button(page, 'Download PDF')).toBeDisabled();
+		expect(await active()).toBe(0);
 		await page.getByLabel('Unpaired pages').selectOption('append');
 		expect(await lines()).toEqual(['F1', 'B1', 'F2', 'B2', 'F3']);
 	}
@@ -321,12 +379,15 @@ test(
 		});
 		expect(pixel[0]).toBeGreaterThan(245);
 		expect(pixel[2]).toBeLessThan(190);
+		const active = await activeDownloads(page);
 		const copy = await save(page, 'Download PDF');
 		const reopened = await PDFDocument.load(copy);
 		expect(reopened.getPage(1).getCropBox()).toEqual({ x: 18, y: 36, width: 432, height: 554 });
 		expect(reopened.getPage(1).getRotation().angle).toBe(90);
 		expect(await pdfjsText(copy)).toContain('OnlyInMemory नमस्ते');
+		expect(await active()).toBe(1);
 		await button(page, 'Edit again').click();
+		expect(await active()).toBe(0);
 		await button(page, 'Undo').click();
 		await expect(page.getByText(/2 of 200 marks/)).toBeVisible();
 		await button(page, 'Clear').click();
@@ -444,6 +505,11 @@ async function useStudio(page: Page, slug: string, pdf: ReturnType<typeof pdfFil
 			await page.getByLabel('Note text').fill('नमस्ते');
 			await button(page, 'Mark page 1').press('Enter');
 			await expect(button(page, 'Review PDF')).toBeEnabled();
+			// Focus moves to the page while marking; bring the next action clear of sticky navigation.
+			await button(page, 'Review PDF').evaluate((el) =>
+				el.scrollIntoView({ block: 'center', behavior: 'instant' })
+			);
+			await expect(button(page, 'Review PDF')).toBeInViewport({ ratio: 1 });
 			break;
 	}
 }
