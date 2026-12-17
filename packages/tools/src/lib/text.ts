@@ -2,6 +2,7 @@
 import { ToolError } from '@tiffin/core';
 import type { CaseMode } from './case-modes';
 import { htmlDecode } from './codec';
+import { bool, num } from './util';
 export { CASE_MODES, type CaseMode } from './case-modes';
 
 // ── Segmentation ───────────────────────────────────────────────────────────
@@ -143,6 +144,11 @@ export interface TextStats {
 	charactersNoSpaces: number;
 	sentences: number;
 	paragraphs: number;
+	detail?: {
+		lines: number;
+		blank: number;
+		rows: { paragraph: number | null; words: number; characters: number }[];
+	};
 	readingSeconds: number;
 	speakingSeconds: number;
 	keywords: Keyword[];
@@ -150,28 +156,66 @@ export interface TextStats {
 	sms: SmsInfo;
 }
 
-export function textStats(text: string, opts: { readingWpm?: number; speakingWpm?: number; keywords?: number } = {}): TextStats {
+export interface CountOptions {
+	readingWpm: number;
+	speakingWpm: number;
+	keywords: number;
+	lineDetail: boolean;
+	platforms: 'standard' | 'extended' | 'none';
+}
+
+export function countOptions(p: Record<string, unknown>): CountOptions {
+	return {
+		readingWpm: num(p.readingWpm, 238),
+		speakingWpm: num(p.speakingWpm, 150),
+		keywords: num(p.keywords, 10),
+		lineDetail: bool(p.lineDetail),
+		platforms: p.platforms === 'extended' || p.platforms === 'none' ? p.platforms : 'standard'
+	};
+}
+
+function lineDetail(text: string, paragraphs: number) {
+	const lines = text.split(/\r?\n/);
+	if (lines.at(-1) === '') lines.pop();
+	let paragraph = 0;
+	const rows = lines.slice(0, 100).map((line) => ({
+		paragraph: line.trim() ? ++paragraph : null,
+		words: wordList(line).length,
+		characters: graphemeCount(line)
+	}));
+	return { lines: lines.length, blank: lines.length - paragraphs, rows };
+}
+
+export function textStats(text: string, opts: Partial<CountOptions> = {}): TextStats {
 	const words = wordList(text);
 	const characters = graphemeCount(text.replace(/\r\n/g, '\n'));
 	const sms = smsInfo(text);
+	const paragraphs = paragraphCount(text);
+	const limits: Limit[] = opts.platforms === 'none' ? [] : [
+		{ id: 'x', label: 'X (Twitter) post', limit: 280, used: xLength(text), note: 'Links count as 23, emoji and CJK as 2' },
+		{ id: 'linkedin', label: 'LinkedIn post', limit: 3000, used: characters },
+		{ id: 'instagram', label: 'Instagram caption', limit: 2200, used: characters },
+		{ id: 'meta', label: 'Meta description', limit: 160, used: characters, note: 'Google shows about 155–160 characters' },
+		{ id: 'title', label: 'Page title (SEO)', limit: 60, used: characters },
+		{ id: 'sms', label: 'One SMS', limit: sms.encoding === 'GSM-7' ? 160 : 70, used: sms.length, note: `${sms.encoding}: ${sms.segments} message${sms.segments === 1 ? '' : 's'}` }
+	];
+	if (opts.platforms === 'extended') limits.push(
+		{ id: 'bluesky', label: 'Bluesky post', limit: 300, used: characters, note: 'Both the character and byte limits apply' },
+		{ id: 'bluesky-bytes', label: 'Bluesky UTF-8 bytes', limit: 3000, used: new TextEncoder().encode(text).length },
+		{ id: 'threads', label: 'Threads post', limit: 500, used: characters, note: 'Estimated using visible characters' }
+	);
 	return {
 		words: words.length,
 		characters,
 		charactersNoSpaces: graphemeCount(text.replace(/\s+/g, '')),
 		sentences: sentenceCount(text),
-		paragraphs: paragraphCount(text),
+		paragraphs,
+		...(opts.lineDetail ? { detail: lineDetail(text, paragraphs) } : {}),
 		readingSeconds: Math.round((words.length / Math.max(50, opts.readingWpm ?? 238)) * 60),
 		speakingSeconds: Math.round((words.length / Math.max(50, opts.speakingWpm ?? 150)) * 60),
 		keywords: topKeywords(words, opts.keywords ?? 10),
 		sms,
-		limits: [
-			{ id: 'x', label: 'X (Twitter) post', limit: 280, used: xLength(text), note: 'Links count as 23, emoji and CJK as 2' },
-			{ id: 'linkedin', label: 'LinkedIn post', limit: 3000, used: characters },
-			{ id: 'instagram', label: 'Instagram caption', limit: 2200, used: characters },
-			{ id: 'meta', label: 'Meta description', limit: 160, used: characters, note: 'Google shows about 155–160 characters' },
-			{ id: 'title', label: 'Page title (SEO)', limit: 60, used: characters },
-			{ id: 'sms', label: 'One SMS', limit: sms.encoding === 'GSM-7' ? 160 : 70, used: sms.length, note: `${sms.encoding}: ${sms.segments} message${sms.segments === 1 ? '' : 's'}` }
-		]
+		limits
 	};
 }
 
@@ -199,11 +243,17 @@ export function statsReport(name: string, st: TextStats, readingWpm: number, spe
 		`${pad('Speaking time', 18)}${formatSeconds(st.speakingSeconds)} at ${speakingWpm} words per minute`,
 		'',
 		'Top keywords',
-		...(st.keywords.length ? st.keywords.map((k) => `  ${pad(k.word, 22)}${pad(n(k.count), 8)}${k.density.toFixed(1)}%`) : ['  (none)']),
-		'',
-		'Limits',
-		...st.limits.map((l) => `  ${pad(l.label, 22)}${n(l.used)} / ${n(l.limit)}  ${l.used <= l.limit ? 'fits' : `${n(l.used - l.limit)} over`}${l.note ? ` — ${l.note}` : ''}`)
+		...(st.keywords.length ? st.keywords.map((k) => `  ${pad(k.word, 22)}${pad(n(k.count), 8)}${k.density.toFixed(1)}%`) : ['  (none)'])
 	];
+	if (st.detail) {
+		const { lines: total, blank, rows } = st.detail;
+		lines.push('', `Line detail — ${n(total)} lines, ${n(blank)} blank`, 'Line\tParagraph\tWords\tCharacters');
+		rows.forEach((row, i) => lines.push(`${i + 1}\t${row.paragraph ?? '-'}\t${row.words}\t${row.characters}`));
+		if (total > rows.length) lines.push(`First ${rows.length} lines shown.`);
+	}
+	if (st.limits.length) lines.push('', 'Limits',
+		...st.limits.map((l) => `  ${pad(l.label, 22)}${n(l.used)} / ${n(l.limit)}  ${l.used <= l.limit ? 'fits' : `${n(l.used - l.limit)} over`}${l.note ? ` — ${l.note}` : ''}`)
+	);
 	return lines.join('\n') + '\n';
 }
 

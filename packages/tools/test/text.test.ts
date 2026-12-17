@@ -8,6 +8,34 @@ import { run as clean } from '../src/text/clean.run';
 import { ctx, file } from './helpers';
 
 describe('text statistics', () => {
+	it('counts physical lines without inventing a trailing paragraph and caps details, not totals', () => {
+		const text = 'One 👍🏽\r\n \r\nTwo words\n';
+		const stats = textStats(text, { lineDetail: true, platforms: 'none' });
+		expect(stats.detail).toEqual({
+			lines: 3, blank: 1,
+			rows: [
+				{ paragraph: 1, words: 1, characters: 5 },
+				{ paragraph: null, words: 0, characters: 1 },
+				{ paragraph: 2, words: 2, characters: 9 }
+			]
+		});
+		expect(statsReport('draft', stats, 238, 150)).not.toContain('Limits');
+		expect(textStats('', { lineDetail: true }).detail).toEqual({ lines: 0, blank: 0, rows: [] });
+		const long = textStats('line\n'.repeat(101), { lineDetail: true });
+		expect(long.detail!.lines).toBe(101);
+		expect(long.detail!.rows).toHaveLength(100);
+		expect(statsReport('long', long, 238, 150)).toContain('First 100 lines shown.');
+	});
+
+	it('separates platform grapheme estimates from UTF-8 byte limits only on request', () => {
+		const joined = '👩🏽‍💻'.repeat(201);
+		const extended = textStats(joined, { platforms: 'extended' });
+		expect(extended.limits.find((l) => l.id === 'bluesky')?.used).toBe(201);
+		expect(extended.limits.find((l) => l.id === 'bluesky-bytes')?.used).toBe(3015);
+		expect(statsReport('emoji', extended, 238, 150)).toMatch(/Bluesky UTF-8 bytes\s+3,015 \/ 3,000\s+15 over/);
+		expect(textStats(joined).limits.some((l) => l.id === 'bluesky')).toBe(false);
+	});
+
 	it('counts words, characters, sentences and paragraphs', () => {
 		const st = textStats('Hello world. This is Tiffin!\n\nSecond paragraph here 👍🏽.');
 		expect(st.words).toBe(8);

@@ -116,11 +116,11 @@ export const list = defineTool({
 
 export const count = defineTool({
 	id: 'text.count',
-	version: 1,
+	version: 2,
 	title: 'Word counter',
 	summary: 'Count words, characters, sentences and reading time — and check post limits.',
 	category: 'text',
-	keywords: ['word count', 'character counter', 'letter count', 'reading time', 'keyword density', 'tweet length', 'sms length', 'essay', 'meta description length'],
+	keywords: ['word count', 'character counter', 'letter count', 'reading time', 'keyword density', 'tweet length', 'sms length', 'essay', 'meta description length', 'line count', 'paragraph count', 'writing statistics', 'platform counts', 'bluesky length', 'threads length'],
 	icon: 'gauge',
 	kind: 'transform',
 	accepts: textTypes,
@@ -134,12 +134,22 @@ export const count = defineTool({
 		{ id: 'readingWpm', label: 'Reading speed', type: 'number', default: 238, min: 50, max: 1000, unit: 'wpm', advanced: true },
 		{ id: 'speakingWpm', label: 'Speaking speed', type: 'number', default: 150, min: 50, max: 400, unit: 'wpm', advanced: true },
 		{ id: 'keywords', label: 'Keywords to list', type: 'number', default: 10, min: 0, max: 50, advanced: true },
+		{ id: 'lineDetail', label: 'Line and paragraph detail', type: 'boolean', default: false, advanced: true, help: 'Count blank lines and show words and characters on the first 100 lines.' },
+		{
+			id: 'platforms', label: 'Platform counts', type: 'select', default: 'standard', advanced: true,
+			options: [
+				{ value: 'standard', label: 'Standard' },
+				{ value: 'extended', label: 'Extended' },
+				{ value: 'none', label: 'None' }
+			],
+			help: 'Extended adds Bluesky and Threads estimates. None hides all limits, including in the report.'
+		},
 		{ id: 'keep', label: 'Keep the original text', type: 'boolean', default: false, advanced: true }
 	],
 	seo: {
 		answer: 'Paste text to see words, characters (with and without spaces), sentences, paragraphs, reading and speaking time, top keywords and whether it fits X, LinkedIn, meta description and SMS limits — live, on your device.',
-		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts and limits.', 'Press Run to save a report, or just copy what you need.'],
-		limits: ['Counts follow how word processors count; tools like X weigh some characters (links, emoji, CJK) differently, which is shown separately.'],
+		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts. Under More options, include line detail or change the platform counts.', 'Press Run to save a report, or just copy what you need.'],
+		limits: ['Each nonblank line counts as one paragraph. A final line break ends the last line. Platform limits are estimates; services may weigh links, emoji or CJK differently.'],
 		faq: [
 			{ q: 'Does it count Hindi and other languages?', a: 'Yes. Words and characters are counted with your browser’s Unicode rules, so Devanagari, Tamil, Arabic, Chinese and emoji are handled correctly.' },
 			{ q: 'How is reading time calculated?', a: 'At 238 words per minute (the average adult silent reading speed) and 150 words per minute for speaking. Change both under More options.' }
