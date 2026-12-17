@@ -155,12 +155,39 @@ const related: Record<string, string[]> = {
 		'image.resize',
 		'pdf.compress'
 	],
+	'image.resize': [
+		'image.print-size',
+		'image.tile-splitter',
+		'image.crop',
+		'image.compress',
+		'image.passport',
+		'image.photo-editor'
+	],
+	'image.print-size': [
+		'image.resize',
+		'image.crop',
+		'image.passport',
+		'image.contact-sheet',
+		'pdf.from-images'
+	],
+	'image.tile-splitter': ['image.sprite-atlas', 'image.crop', 'image.resize', 'image.collage'],
+	'image.contact-sheet': ['image.print-size', 'image.collage', 'pdf.from-images', 'image.viewer'],
+	'image.colour-key': [
+		'image.remove-bg',
+		'image.photo-editor',
+		'image.palette',
+		'image.sprite-atlas'
+	],
+	'image.remove-bg': ['image.colour-key', 'image.photo-editor', 'image.passport', 'image.resize'],
+	'image.sprite-atlas': ['image.tile-splitter', 'image.colour-key', 'image.resize', 'image.to-gif'],
+	'image.text-art': ['image.photo-editor', 'dev.code-snapshot', 'text.styled', 'image.ocr'],
 	'image.photo-editor': [
 		'image.compare',
 		'image.crop',
 		'image.compress',
 		'image.watermark',
-		'image.colour-vision'
+		'image.colour-vision',
+		'image.colour-key'
 	],
 	'image.compare': [
 		'image.photo-editor',
@@ -177,7 +204,14 @@ const related: Record<string, string[]> = {
 		'media.frames',
 		'image.compare'
 	],
-	'image.viewer': ['image.gif-frames', 'image.compare', 'image.photo-editor', 'image.exif'],
+	'image.viewer': [
+		'image.gif-frames',
+		'image.compare',
+		'image.photo-editor',
+		'image.exif',
+		'image.contact-sheet',
+		'image.text-art'
+	],
 	'image.to-gif': [
 		'image.gif-frames',
 		'media.to-gif',
@@ -186,7 +220,14 @@ const related: Record<string, string[]> = {
 		'image.photo-editor',
 		'image.collage'
 	],
-	'image.collage': ['image.to-gif', 'image.compare', 'image.photo-editor', 'image.resize'],
+	'image.collage': [
+		'image.to-gif',
+		'image.compare',
+		'image.photo-editor',
+		'image.resize',
+		'image.contact-sheet',
+		'image.sprite-atlas'
+	],
 	'media.frames': ['image.to-gif', 'media.to-gif', 'image.collage', 'image.compare'],
 	'media.visualiser': [
 		'media.info',
@@ -262,7 +303,8 @@ const related: Record<string, string[]> = {
 		'image.resize',
 		'image.compare',
 		'image.compress',
-		'image.areas'
+		'image.areas',
+		'image.tile-splitter'
 	],
 	'pdf.compress': [
 		'utility.application',

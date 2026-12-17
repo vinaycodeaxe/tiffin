@@ -76,6 +76,7 @@ export const resize = defineTool({
 	id: 'image.resize',
 	version: 2,
 	title: 'Resize & crop',
+	next: ['image.print-size', 'image.tile-splitter'],
 	summary: 'Resize, crop to a ratio, rotate or flip — with social and passport presets.',
 	category: 'image',
 	keywords: ['scale', 'percentage', 'resize by percent', 'round corners', 'rounded transparent corners', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio'],
@@ -754,6 +755,103 @@ const stillStudio = {
 	minFiles: 1,
 	maxFiles: 1
 } satisfies Partial<ToolMeta>;
+
+export const printSize = defineTool({
+	...stillStudio,
+	id: 'image.print-size',
+	title: 'Print size and resolution calculator',
+	summary: 'Convert pixels, PPI and print dimensions, then check a photo against a paper size.',
+	keywords: ['dpi calculator', 'ppi calculator', 'aspect ratio', 'photo print', 'pixels to inches', 'mm to px', 'cm', 'paper fit', 'a4'],
+	icon: 'ruler',
+	ui: 'print-size',
+	produces: [],
+	seo: {
+		answer: 'Calculate the print size of an image at a chosen density, the pixels needed for a print, or the effective PPI at a given width.',
+		steps: ['Enter dimensions or open one still image.', 'Choose what to calculate and enter the known values.', 'Check the reduced pixel ratio, physical dimensions and largest uncropped fit inside the paper margins.'],
+		limits: ['The calculator does not resample images or change embedded DPI tags. Enter the printer margins yourself.']
+	}
+});
+
+export const tileSplitter = defineTool({
+	...stillStudio,
+	id: 'image.tile-splitter',
+	title: 'Image tile splitter',
+	summary: 'Split a picture into a grid of numbered PNG tiles in a ZIP, with no missing edges.',
+	keywords: ['split image', 'cut photo', 'slice image', 'instagram grid', 'divide picture', 'tiles zip', 'split png'],
+	icon: 'grid-2x2',
+	ui: 'tile-splitter',
+	produces: ['application/zip'],
+	seo: {
+		answer: 'Cut a still image into numbered tiles without stretching, empty padding or throwing away any edge pixels.',
+		steps: ['Open a JPEG, PNG or WebP.', 'Set columns and rows. Check each tile’s position and size.', 'Download the ZIP in row order, starting at the top left.'],
+		limits: ['Up to 256 tiles. The first columns and rows receive any remainder pixels.']
+	}
+});
+
+export const contactSheet = defineTool({
+	...stillStudio,
+	id: 'image.contact-sheet',
+	title: 'Contact sheet',
+	summary: 'Print a numbered, multipage photo index with optional filename labels.',
+	keywords: ['photo index', 'proof sheet', 'print thumbnails', 'labelled images', 'labeled photos', 'photos to pdf', 'contact print'],
+	icon: 'printer',
+	ui: 'contact-sheet',
+	maxFiles: 100,
+	produces: ['application/pdf'],
+	seo: {
+		answer: 'Make a printable PDF of numbered thumbnails, with filenames if you want them. Extra photos flow onto new pages.',
+		steps: ['Choose up to 100 still images and arrange them.', 'Pick a paper size, orientation and grid. Turn off filenames for a numbered proof.', 'Preview each page and download the PDF.'],
+		limits: ['96 MB combined. Photos fit without cropping. Transparency prints white. Long labels are shortened.']
+	}
+});
+
+export const colourKey = defineTool({
+	...stillStudio,
+	id: 'image.colour-key',
+	title: 'Colour-key cutout',
+	summary: 'Turn a flat background transparent by colour, check the edges and save a PNG.',
+	keywords: ['color key', 'colour key', 'chroma key', 'green screen', 'remove solid color', 'transparent background', 'remove white', 'make color transparent'],
+	icon: 'scissors',
+	ui: 'colour-key',
+	seo: {
+		answer: 'Remove a flat colour from a still image without downloading a model. Sample the background and check the transparency against light, dark or an alpha mask.',
+		steps: ['Choose a picture and sample a background pixel or enter a HEX colour.', 'Adjust tolerance and soften the edge until the subject looks right.', 'Download the transparent PNG.'],
+		limits: ['The key affects similar colours everywhere, including the subject. For complex scenes try Remove background.']
+	}
+});
+
+export const spriteAtlas = defineTool({
+	...stillStudio,
+	id: 'image.sprite-atlas',
+	title: 'Sprite atlas builder',
+	summary: 'Pack local sprites into a transparent PNG with a matching JSON coordinate index.',
+	keywords: ['sprite sheet', 'spritesheet', 'sprite packer', 'texture atlas', 'png atlas', 'css sprites', 'game art'],
+	icon: 'layout-grid',
+	ui: 'sprite-atlas',
+	maxFiles: 64,
+	produces: ['application/zip'],
+	seo: {
+		answer: 'Pack your own artwork at original pixel dimensions and get a ZIP with atlas.png and an indexed list of rectangles in atlas.json.',
+		steps: ['Add still images in the order you want them indexed.', 'Set a width limit and gap. Review the packed sheet and JSON.', 'Download the ZIP. Each sprite has a zero-based index, filename, x, y, width and height.'],
+		limits: ['Up to 64 images and 96 MB combined. No rotation, trimming or resizing. The index includes filenames.']
+	}
+});
+
+export const textArt = defineTool({
+	...stillStudio,
+	id: 'image.text-art',
+	title: 'Image to text art',
+	summary: 'Turn a picture into monospaced ASCII or block art to copy or save as text.',
+	keywords: ['ascii art generator', 'image to ascii', 'photo to text art', 'character art', 'text picture', 'unicode blocks'],
+	icon: 'type',
+	ui: 'text-art',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Represent brightness with characters, from dark to light. The result is plain text for a monospaced editor, not OCR.',
+		steps: ['Open a still image.', 'Choose the character width and palette. Adjust contrast or reverse the shades.', 'Copy the result or download the TXT file.'],
+		limits: ['Up to 240 columns and 400 lines. Appearance depends on font proportions and line spacing.']
+	}
+});
 
 export const photoEditor = defineTool({
 	...stillStudio,

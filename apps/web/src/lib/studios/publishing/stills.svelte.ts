@@ -1,3 +1,4 @@
+import { onMount } from 'svelte';
 import { ToolError, type TFile } from '@tiffin/core';
 import { MAX_SIDE } from '@tiffin/tools/lib/creator';
 import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
@@ -7,6 +8,13 @@ import { throwIfAborted, tick } from '@tiffin/tools/lib/util';
 import { getDevice } from '#lib/engine/executor.js';
 
 export type Intake = { takeFiles: () => TFile[]; accept: string[] };
+export interface Artwork {
+	name: string;
+	width: number;
+	height: number;
+	file: TFile;
+	thumb: TFile;
+}
 
 export function limits() {
 	return `Still JPEG, PNG or WebP · ${stillMB} MB each · up to ${MAX_SIDE} px per side and ${stillArea(getDevice()) / 1e6} megapixels here`;
@@ -86,6 +94,16 @@ export class StillSlot {
 			if (!signal.aborted) this.loading = false;
 		}
 	}
+}
+
+export function useStill(takeFiles: Intake['takeFiles']) {
+	const source = new StillSlot();
+	onMount(() => {
+		const files = takeFiles();
+		if (files.length) void source.open(files);
+		return () => source.clear();
+	});
+	return source;
 }
 
 /** Native coordinates throughout. Limit temporary pixel buffers to a strip and yield between strips. */

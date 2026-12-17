@@ -1,0 +1,176 @@
+<script lang="ts">
+	import { onMount, type Snippet } from 'svelte';
+	import type { TFile } from '@tiffin/core';
+	import { openStill } from '@tiffin/tools/lib/stills';
+	import { throwIfAborted } from '@tiffin/tools/lib/util';
+	import { getDevice } from '#lib/engine/executor.js';
+	import Button from '#lib/ui/Button.svelte';
+	import DropZone from '#lib/ui/DropZone.svelte';
+	import FileThumb from '#lib/ui/FileThumb.svelte';
+	import {
+		limits,
+		problem,
+		thumbnail,
+		type Artwork,
+		type Intake
+	} from '../publishing/stills.svelte.js';
+
+	let {
+		takeFiles,
+		accept,
+		maxFiles,
+		children
+	}: Intake & {
+		maxFiles: number;
+		children: Snippet<[items: Artwork[]]>;
+	} = $props();
+	let items = $state.raw<Artwork[]>([]);
+	let job = $state.raw<AbortController>();
+	let error = $state('');
+	let status = $state('');
+	const maxMB = 96;
+
+	function cancel() {
+		job?.abort();
+		job = undefined;
+		status = 'Cancelled. No new images added.';
+	}
+
+	function clear() {
+		cancel();
+		items = [];
+		error = status = '';
+	}
+
+	function move(i: number, to: number) {
+		const next = items.slice();
+		next.splice(i, 1);
+		next.splice(to, 0, items[i]!);
+		items = next;
+		status = `Moved image ${i + 1} to ${to + 1}.`;
+	}
+
+	async function add(list: (File | TFile)[]) {
+		if (job) return;
+		error = status = '';
+		const bytes =
+			items.reduce((n, item) => n + item.file.blob.size, 0) +
+			list.reduce((n, f) => n + ('blob' in f ? f.blob.size : f.size), 0);
+		if (!list.length || items.length + list.length > maxFiles || bytes > maxMB * 1e6) {
+			error = `Choose up to ${maxFiles} images and ${maxMB} MB total. No images added.`;
+			return;
+		}
+		const { signal } = (job = new AbortController());
+		const added: Artwork[] = [];
+		try {
+			for (const input of list) {
+				status = `Opening image ${added.length + 1} of ${list.length}…`;
+				const { file, image } = await openStill(input, getDevice(), signal);
+				try {
+					const thumb = await thumbnail(image, 256);
+					throwIfAborted(signal);
+					added.push({ file, thumb, name: file.name, width: image.width, height: image.height });
+				} finally {
+					image.close();
+				}
+			}
+			items = [...items, ...added];
+			status = '';
+		} catch (e) {
+			if (!signal.aborted) {
+				status = '';
+				error = `Image ${added.length + 1}: ${problem(e, 'Could not open this image.')} No new images added.`;
+			}
+		} finally {
+			if (!signal.aborted) job = undefined;
+		}
+	}
+
+	onMount(() => {
+		const files = takeFiles();
+		if (files.length) void add(files);
+		return clear;
+	});
+</script>
+
+{#if !job}
+	<DropZone
+		{accept}
+		paste
+		title={items.length ? 'Add images' : 'Drop or paste images'}
+		hint={`Up to ${maxFiles} images · ${maxMB} MB combined · Not saved to your shelf`}
+		onfiles={add}
+		onreject={(message: string) => {
+			error = message;
+			status = '';
+		}}
+	/>
+{/if}
+<p class="hint">{limits()}.</p>
+{#if error}<p role="alert">{error}</p>{/if}
+<div class="row">
+	<p role="status">{status || `${items.length} selected`}</p>
+	{#if job}<Button onclick={cancel}>Cancel</Button>{/if}
+	{#if items.length || error}<Button icon="trash" onclick={clear}>Clear all</Button>{/if}
+</div>
+{#if items.length && !job}
+	{#key items}
+		{@render children(items)}
+	{/key}
+	<section class="card panel" aria-label="Selected images">
+		<h2>Image order</h2>
+		<ol>
+			{#each items as item, i (item)}
+				<li>
+					<FileThumb file={item.thumb} />
+					<span>{i + 1}. {item.name}<br /><small>{item.width} × {item.height} px</small></span>
+					<div class="row">
+						<Button
+							size="sm"
+							icon="arrow-up"
+							disabled={!i}
+							aria-label="Move image {i + 1} up"
+							onclick={() => move(i, i - 1)}
+						/>
+						<Button
+							size="sm"
+							icon="arrow-down"
+							disabled={i === items.length - 1}
+							aria-label="Move image {i + 1} down"
+							onclick={() => move(i, i + 1)}
+						/>
+						<Button
+							size="sm"
+							icon="x"
+							aria-label="Remove image {i + 1}"
+							onclick={() => {
+								items = items.filter((f) => f !== item);
+								status = error = '';
+							}}
+						/>
+					</div>
+				</li>
+			{/each}
+		</ol>
+	</section>
+{/if}
+
+<style>
+	ol {
+		padding: 0;
+		margin: 0;
+	}
+	li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-2);
+		padding-block: var(--s-2);
+		border-top: 1px solid var(--line);
+	}
+	li span {
+		flex: 1 1 9rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+</style>

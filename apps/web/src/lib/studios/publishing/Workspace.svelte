@@ -65,6 +65,9 @@
 		max-height: min(60vh, 560px);
 		max-width: 100%;
 	}
+	.publishing :global(.checker) {
+		background: repeating-conic-gradient(var(--tile) 0 25%, var(--surface) 0 50%) 0 / 24px 24px;
+	}
 	.publishing :global(h2) {
 		font-size: var(--fs-20);
 	}
