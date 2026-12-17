@@ -18,7 +18,9 @@
 
 	const op = $derived(String(params.operation ?? 'rotate'));
 	const angle = $derived(Number(params.angle ?? 90));
-	const selectable = $derived(['rotate', 'delete', 'extract'].includes(op));
+	const duplicate = $derived(op === 'duplicate');
+	const secret = $derived(String(params.password ?? '') || undefined);
+	const selectable = $derived(['rotate', 'delete', 'extract', 'duplicate'].includes(op));
 
 	/** Order (reorder mode) or selection (other modes) as zero-based indices. */
 	const chosen = $derived.by(() => {
@@ -72,40 +74,51 @@
 
 	$effect(() => {
 		const f = files[0];
-		const password = String(params.password ?? '') || undefined;
+		const review = duplicate;
+		const password = review ? undefined : secret;
 		if (!f) return;
 		let doc: PDFDocumentProxy | null = null;
+		const controller = new AbortController();
 		let cancelled = false;
 		thumbs = [];
+		count = 0;
 		error = '';
 		void (async () => {
 			try {
+				if (review) {
+					const { reviewPdf, requireEditable } = await import('@tiffin/tools/lib/pdf-review');
+					requireEditable(await reviewPdf(f, controller.signal));
+				}
 				doc = await openPdfjs(
 					new Uint8Array(await f.blob.arrayBuffer()),
 					f.name,
 					assetUrl,
-					password
+					password,
+					{ signal: controller.signal, strict: review }
 				);
+				if (cancelled) return void closePdfjs(doc);
 				count = doc.numPages;
 				const limit = Math.min(doc.numPages, 300);
 				for (let n = 1; n <= limit && !cancelled; n++) {
 					const page = await doc.getPage(n);
 					const vp = page.getViewport({ scale: 1 });
-					const viewport = page.getViewport({ scale: 140 / vp.width });
+					const viewport = page.getViewport({ scale: Math.min(140 / vp.width, 240 / vp.height) });
 					const canvas = document.createElement('canvas');
 					canvas.width = Math.ceil(viewport.width);
 					canvas.height = Math.ceil(viewport.height);
 					await page.render({ canvas, viewport }).promise;
 					const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.7));
 					page.cleanup();
+					canvas.width = canvas.height = 0;
 					if (blob && !cancelled) thumbs = [...thumbs, URL.createObjectURL(blob)];
 				}
 			} catch (e) {
-				error = (e as Error).message;
+				if (!cancelled) error = (e as Error).message;
 			}
 		})();
 		return () => {
 			cancelled = true;
+			controller.abort();
 			for (const t of thumbs) URL.revokeObjectURL(t);
 			if (doc) void closePdfjs(doc);
 		};
@@ -126,6 +139,11 @@
 				)}){:else}Preview{/if}
 		</span>
 	</header>
+	{#if op === 'duplicate' && count}
+		<p role="status">
+			{chosen.length} selected · {count + chosen.length * Number(params.copies ?? 1)} pages after duplication
+		</p>
+	{/if}
 	{#if error}<p class="err">{error}</p>{/if}
 	<ol class="grid">
 		{#each op === 'reorder' ? order : Array.from({ length: thumbs.length }, (_, i) => i) as i, pos (i)}

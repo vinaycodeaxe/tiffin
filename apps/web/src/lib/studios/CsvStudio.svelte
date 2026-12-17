@@ -1,19 +1,20 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import type { TFile } from '@tiffin/core';
 	import { readTable, rowsToDelimited, type Row } from '@tiffin/tools/lib/data';
-	import { download } from '#lib/files.js';
+	import { studioDownloads } from './downloads';
+	import CsvColumns from './data/CsvColumns.svelte';
 	import { profileColumns } from './profile';
-	import { toolHref } from '#lib/registry.js';
-	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
+	import { catalogue } from '#lib/catalogue.js';
+	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import DataTable from '#lib/ui/DataTable.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
-	let { files = [] }: { files?: TFile[] } = $props();
+	let { takeFiles, accept }: { takeFiles: () => TFile[]; accept: string[] } = $props();
+	const downloads = studioDownloads();
 
 	type Loaded = {
 		name: string;
@@ -21,7 +22,6 @@
 		rows: Row[];
 		sheet?: string;
 		source: TFile;
-		shelfId?: string;
 	};
 	let table = $state.raw<Loaded | null>(null);
 	let loading = $state(false);
@@ -30,42 +30,48 @@
 	let filter = $state('');
 	let sort = $state<{ col: number; dir: 1 | -1 } | null>(null);
 	let showStats = $state(false);
-
-	const ACCEPT = [
-		'text/csv',
-		'text/tab-separated-values',
-		'application/json',
-		'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-	];
+	let showOutliers = $state(false);
+	let editing = $state(false);
+	let revision = 0;
 
 	onMount(() => {
-		const f = files.find((x) => ACCEPT.includes(x.type));
-		if (f) void open(f);
+		const files = takeFiles();
+		if (files.length) void open(files);
+		return clear;
 	});
 
-	async function open(file: TFile, shelfId = (file as { id?: string }).id) {
-		loading = true;
-		error = null;
-		try {
-			const t = await readTable(file);
-			if (!t.headers.length) throw new Error('No columns found.');
-			table = { name: file.name, ...t, source: file, shelfId };
-			sort = null;
-			query = '';
-			filter = '';
-		} catch (e) {
-			error = `Couldn't read “${file.name}” as a table. ${(e as Error).message}`;
-		} finally {
-			loading = false;
-		}
+	function clear() {
+		revision++;
+		downloads.reset();
+		table = null;
+		loading = showStats = showOutliers = editing = false;
+		error = sort = null;
+		query = filter = '';
 	}
 
-	async function onfiles(list: File[]) {
-		const f = list[0];
-		if (!f) return;
-		const t = await toTFile(f);
-		const [item] = shelf.add([t]);
-		await open(t, item?.id);
+	async function open(files: (TFile | File)[]) {
+		clear();
+		const job = revision;
+		const source = files[0];
+		if (!source || files.length !== 1) {
+			error = 'Choose one table at a time.';
+			return;
+		}
+		loading = true;
+		try {
+			const file = 'blob' in source ? source : await toTFile(source);
+			if (job !== revision) return;
+			if (!accept.includes(file.type)) throw new Error('Choose CSV, TSV, JSON or XLSX.');
+			const t = await readTable(file);
+			if (job !== revision) return;
+			if (!t.headers.length) throw new Error('No columns found.');
+			table = { name: file.name, ...t, source: file };
+		} catch (e) {
+			if (job === revision)
+				error = `Couldn't read “${source.name}” as a table. ${(e as Error).message}`;
+		} finally {
+			if (job === revision) loading = false;
+		}
 	}
 
 	function sample() {
@@ -86,7 +92,7 @@
 			type: 'text/csv',
 			blob: new Blob([csv], { type: 'text/csv' })
 		};
-		void open(file);
+		void open([file]);
 	}
 
 	$effect(() => {
@@ -142,7 +148,14 @@
 		sort = sort?.col !== col ? { col, dir: 1 } : sort.dir === 1 ? { col, dir: -1 } : null;
 	}
 
-	const stats = $derived(table && showStats ? profileColumns(table.headers, table.rows) : []);
+	const profileLimit = $derived(
+		table && (table.headers.length > 256 || table.headers.length * table.rows.length > 2_000_000)
+	);
+	const stats = $derived(
+		table && showStats && !profileLimit
+			? profileColumns(table.headers, table.rows, showOutliers)
+			: []
+	);
 	const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 	function exportAs(kind: 'csv' | 'tsv' | 'json') {
@@ -158,22 +171,28 @@
 				: kind === 'csv'
 					? 'text/csv'
 					: 'text/tab-separated-values';
-		download({ name: `${base}.${kind}`, type, blob: new Blob([text], { type }) });
+		downloads.save({ name: `${base}.${kind}`, type, blob: new Blob([text], { type }) });
 	}
 
-	function openInSql() {
-		if (!table) return;
-		const id = table.shelfId ?? shelf.add([table.source], 'data.csv-studio')[0]?.id;
-		ui.handoff = id ? [id] : [];
-		void goto(toolHref('data.sql'));
+	async function openInSql() {
+		const job = revision;
+		const cat = await catalogue();
+		if (!table || job !== revision) return;
+		const target = cat.registry.require('data.sql');
+		await ui.openWithFiles(cat.toolHref(target), [table.source], target, 'data.csv-studio');
 	}
 </script>
 
 <div class="studio">
 	{#if !table}
 		<DropZone
-			{onfiles}
-			accept={['.csv', '.tsv', '.json', '.xlsx', ...ACCEPT]}
+			onfiles={open}
+			onreject={(message: string) => {
+				clear();
+				error = message;
+			}}
+			accept={['.csv', '.tsv', '.json', '.xlsx', ...accept]}
+			paste
 			multiple={false}
 			variant="hero"
 			title="Drop a CSV, TSV, Excel or JSON file"
@@ -182,7 +201,9 @@
 		<div class="row center">
 			<Button variant="ghost" icon="table" onclick={sample}>Try with sample data</Button>
 		</div>
-		{#if loading}<p class="muted center">Reading…</p>{/if}
+		{#if loading}<div class="row center">
+				<span role="status">Reading…</span><Button onclick={clear}>Cancel</Button>
+			</div>{/if}
 		{#if error}<p class="err" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
 				{error}
@@ -204,6 +225,7 @@
 				<input
 					class="input"
 					type="search"
+					autocomplete="off"
 					bind:value={query}
 					placeholder="Filter rows…"
 					aria-label="Filter rows"
@@ -219,36 +241,57 @@
 				>
 					Profile
 				</Button>
+				{#if table.source.type === 'text/csv' || table.source.type === 'text/tab-separated-values'}
+					<Button size="sm" aria-pressed={editing} onclick={() => (editing = !editing)}>
+						Edit columns
+					</Button>
+				{/if}
 				<Button size="sm" icon="database" onclick={openInSql}>Query with SQL</Button>
 				<Button size="sm" icon="download" onclick={() => exportAs('csv')}>CSV</Button>
 				<Button size="sm" variant="ghost" onclick={() => exportAs('json')}>JSON</Button>
 				<Button size="sm" variant="ghost" onclick={() => exportAs('tsv')}>TSV</Button>
-				<Button
-					size="sm"
-					variant="ghost"
-					icon="x"
-					onclick={() => (table = null)}
-					aria-label="Close file"
-				></Button>
+				<Button size="sm" variant="ghost" icon="x" onclick={clear} aria-label="Close file"></Button>
 			</div>
 		</div>
+		<p class="muted small">
+			This view is temporary. Query with SQL sends the original to SQL on files and adds it to your
+			shelf.
+		</p>
+		{#if editing}<CsvColumns source={table.source} />{/if}
 
-		{#if showStats}
+		{#if showStats && profileLimit}
+			<p role="alert">
+				Profile supports up to 256 columns and 2 million cells. Export a smaller view first.
+			</p>
+		{:else if showStats}
+			<p class="muted small">
+				Profile covers all original rows, including filtered-out rows. Missing means blank or null.
+				Frequencies exclude missing values; above 10,000 distinct values the distribution is
+				omitted.
+			</p>
+			<label class="row">
+				<input type="checkbox" bind:checked={showOutliers} /> Show possible outliers
+			</label>
+			{#if showOutliers}
+				<p class="muted small">
+					Numbers more than 1.5 interquartile ranges outside the middle half. Requires at least four
+					supported numbers, no mixed types and up to 10,000 rows. No rows are removed.
+				</p>
+			{/if}
 			<div class="stats" role="list" aria-label="Column profile">
-				{#each stats as s (s.name)}
+				{#each stats as s, i (i)}
 					<div class="stat card" role="listitem">
 						<div class="s-head">
 							<strong class="mono">{s.name}</strong><span class="type">{s.type}</span>
 						</div>
-						<div
-							class="fill"
-							aria-label="{Math.round((s.filled / Math.max(1, table.rows.length)) * 100)}% filled"
-						>
+						<div class="fill" aria-hidden="true">
 							<span style:width="{(s.filled / Math.max(1, table.rows.length)) * 100}%"></span>
 						</div>
 						<dl>
 							<dt>Filled</dt>
 							<dd>{Math.round((s.filled / Math.max(1, table.rows.length)) * 100)}%</dd>
+							<dt>Missing</dt>
+							<dd>{s.missing.toLocaleString()}</dd>
 							<dt>Unique</dt>
 							<dd>
 								{s.uniqueCapped ? `${(10_000).toLocaleString()}+` : s.unique.toLocaleString()}
@@ -261,7 +304,31 @@
 								<dd>{fmt(s.mean)}</dd>{/if}
 							{#if s.top}<dt>Most common</dt>
 								<dd>{s.top.value.slice(0, 30)} ({s.top.count})</dd>{/if}
+							{#if showOutliers && s.type === 'number'}
+								<dt>Outliers</dt>
+								<dd>{s.outliers ? s.outliers.below + s.outliers.above : 'Unavailable'}</dd>
+							{/if}
 						</dl>
+						{#if s.outliers}<p class="small">
+								{s.outliers.below} below {fmt(s.outliers.low)} · {s.outliers.above} above {fmt(
+									s.outliers.high
+								)}
+							</p>{/if}
+						{#if s.distribution.length}
+							<strong class="small">Distribution · top {s.distribution.length}</strong>
+							{#each s.distribution as item (item.value)}
+								<div class="freq small">
+									<span title={item.value}>{item.value}</span>
+									<meter
+										min="0"
+										max={s.filled}
+										value={item.count}
+										aria-label="Frequency of {item.value}"
+									></meter>
+									<span>{item.count}</span>
+								</div>
+							{/each}
+						{/if}
 					</div>
 				{/each}
 			</div>
@@ -287,6 +354,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-4);
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.row {
 		display: flex;
@@ -319,7 +388,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		max-width: 28ch;
+		max-width: min(100%, 28ch);
 	}
 	.search {
 		flex: 1;
@@ -346,11 +415,26 @@
 		gap: var(--s-3);
 	}
 	.stat {
+		min-width: 0;
 		padding: var(--s-3);
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
 		box-shadow: none;
+	}
+	.freq {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 30% auto;
+		gap: var(--s-1);
+		align-items: center;
+	}
+	.freq span {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.freq meter {
+		width: 100%;
 	}
 	.s-head {
 		display: flex;

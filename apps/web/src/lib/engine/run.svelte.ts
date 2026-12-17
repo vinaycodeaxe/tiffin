@@ -101,7 +101,8 @@ export class RunState {
 			if (this.status === 'error')
 				this.error = result.errors[0]?.message ?? 'Nothing was produced.';
 			this.push(`Done in ${(result.durationMs / 1000).toFixed(1)} s`);
-			if (this.status === 'done') this.celebrate(steps, files.length, opts);
+			if (this.status === 'done' && !opts.registry?.get(steps[0]?.tool ?? '')?.privateWorkspace)
+				this.celebrate(steps, files.length, opts);
 			return this.status === 'done';
 		} catch (e) {
 			const err = e as Error & { hint?: string };

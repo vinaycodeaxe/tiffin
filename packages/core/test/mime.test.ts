@@ -88,6 +88,7 @@ describe('format', () => {
 		expect(parsePageRanges('odd', 5)).toEqual([0, 2, 4]);
 		expect(parsePageRanges('', 3)).toEqual([0, 1, 2]);
 		expect(parsePageRanges('2, 2, 99', 3)).toEqual([1]);
+		expect(parsePageRanges('99999999999999999-2,1-99999999999999999', 3)).toEqual([2, 1, 0]);
 		expect(() => parsePageRanges('abc', 3)).toThrow(/page range/);
 	});
 });

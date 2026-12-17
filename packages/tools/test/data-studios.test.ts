@@ -1,10 +1,76 @@
 import { describe, expect, it } from 'vitest';
 import { checkCsv, MAX_INPUT } from '../src/lib/csv-check';
+import { editColumns, exportColumns } from '../src/lib/csv-columns';
+import { jsonAction } from '../src/lib/json-actions';
 import { sampleData, sampleFields } from '../src/lib/sample-data';
 import { rowsToDelimited } from '../src/lib/table';
 import { chartSeries, numberList, statistics } from '../src/lib/table-analysis';
+import { jsonTable, tableSql, type SqlOptions } from '../src/lib/table-sql';
 
 const csv = '\uFEFFcode,place,note,value\r\n001,Pune,"first\r\nsecond",13\r\n002,दिल्ली,"say ""yes""",-2\r\n003,東京,,7\r\n';
+
+describe('table exports', () => {
+	const options: SqlOptions = { table: 'my"table', mode: 'insert', dialect: 'sqlite', types: 'typed', quote: 'always', emptyNull: false, column: 0 };
+
+	it('retains CSV codes, apostrophes, Unicode and multiline fields and separates null policy from type inference', () => {
+		const data = checkCsv(`id,"item, ""code""",number,flag,blank\r\n000012,"O'Neil\n東京",0,true,\r\n9007199254740993,NULL,-1.05,false, `, ',');
+		expect(tableSql(data, options)).toBe(
+			`INSERT INTO "my""table" ("id", "item, ""code""", "number", "flag", "blank") VALUES\n('000012', 'O''Neil\n東京', 0, TRUE, ''),\n('9007199254740993', 'NULL', -1.05, FALSE, ' ');\n`
+		);
+		expect(tableSql(data, { ...options, types: 'raw', emptyNull: true })).toContain(`'0', 'true', NULL`);
+		expect(tableSql(data, { ...options, mode: 'in' })).toBe(`IN ('000012', '9007199254740993')\n`);
+		expect(() => tableSql(data, { ...options, quote: 'bare' })).toThrow(/simple lowercase/);
+	});
+
+	it('retains exact JSON number tokens, string types and nulls, reorders fields and escapes PostgreSQL backslashes', () => {
+		const data = jsonTable(String.raw`[{"a":9007199254740993,"b":"5","c":null},{"b":"\\x'","a":false,"c":"null"}]`);
+		const result = tableSql(data, { ...options, table: 'items', dialect: 'postgres', quote: 'bare' });
+		expect(result).toBe(`INSERT INTO items (a, b, c) VALUES\n(9007199254740993, '5', NULL),\n(FALSE, E'\\\\x''', 'null');\n`);
+		expect(tableSql(data, { ...options, types: 'raw' })).toContain(`'9007199254740993', '5', NULL`);
+		for (const s of ['[]', '[{"a":1,"a":2}]', '[{"a":1},{"x":2}]', '[{"a":[]}]', '[1]'])
+			expect(() => jsonTable(s)).toThrow();
+		expect(() => tableSql(jsonTable('[{"a":"\\u0000"}]'), options)).toThrow(/NUL/);
+	});
+
+	it('splits and joins without overwriting the original fields, guards output and reopens with the chosen separator', () => {
+		const original = checkCsv('code,name,note\n0001,one::two,"a;b"\n0002,=field,"x\ny"', ',');
+		const edit = { column: 1, second: 0, heading: 'parts', separator: '::', action: 'split' as const };
+		const split = editColumns(original, edit);
+		const out = exportColumns(split, ';', true);
+		expect(out.text).toContain('"code";"parts_1";"parts_2";"note"');
+		expect(checkCsv(out.text, ';').rows).toEqual([['0001', 'one', 'two', 'a;b'], ['0002', "'=field", '', 'x\ny']]);
+		expect(out.guarded).toBe(1);
+		expect(editColumns(original, { ...edit, action: 'join' })).toEqual({
+			headers: ['parts', 'note'], rows: [['one::two::0001', 'a;b'], ['=field::0002', 'x\ny']]
+		});
+		expect(() => editColumns(original, { ...edit, action: 'keep', heading: 'note' })).toThrow(/duplicate/);
+		expect(() => editColumns(original, { ...edit, separator: '' })).toThrow(/separator/);
+		expect(() => editColumns(checkCsv(`n\n${'a::'.repeat(130)}`, ','), { ...edit, column: 0 })).toThrow(/128/);
+	});
+});
+
+describe('lossless JSON operations', () => {
+	const source = String.raw`{"a.b":[null,false,{},[],{"0":"zero"}],"a":{"b":[0,1]},"":true,"x[1]":3,"a/b~c":"कमल","__proto__":{"id":9007199254740993}}`;
+	it('round-trips literal keys, typed indexes, empty containers, numeric tokens and JSON string escapes', () => {
+		const flat = jsonAction(source, 'flatten');
+		expect(JSON.parse(flat)).toMatchObject({ '$["a.b"][4]["0"]': 'zero', '$.a.b[0]': 0, '$[""]': true, '$["x[1]"]': 3 });
+		expect(jsonAction(flat, 'expand')).toBe(source);
+		expect(jsonAction(jsonAction(source + '\n', 'escape'), 'unescape')).toBe(source + '\n');
+		expect(jsonAction(source, 'query', '$["a.b"][*]')).toBe('[null,false,{},[],{"0":"zero"}]');
+		expect(jsonAction(source, 'query', '$.__proto__.id')).toBe('9007199254740993');
+		expect(jsonAction(source, 'query', '$.a.b[0]')).toBe('0');
+	});
+
+	it('refuses ambiguous or sparse paths, duplicate names, expressions, missing keys and excessive work', () => {
+		for (const text of ['{"$.a":0,"$.a.b":1}', '{"$[1]":1}', '{"$[0]":0,"$.a":1}', '{"$.a":0,"$[\\"a\\"]":1}', '{"$.b":[0]}'])
+			expect(() => jsonAction(text, 'expand')).toThrow();
+		expect(() => jsonAction('{"a":0,"\\u0061":1}', 'flatten')).toThrow(/Duplicate/);
+		for (const path of ['$.a.b[1]abc', '$.a.b[-1]', '$.constructor', '$.a.b.map()', '$.a.b["0"]'])
+			expect(() => jsonAction(source, 'query', path)).toThrow();
+		expect(() => jsonAction(JSON.stringify(Array(1001).fill(0)), 'query', '$[*]')).toThrow(/1,000/);
+		expect(() => jsonAction('['.repeat(50) + '1' + ']'.repeat(50), 'flatten')).toThrow(/48 levels/);
+	});
+});
 
 describe('original delimited records', () => {
 	it('keeps codes, Unicode, quoted newlines, escaped quotes, empty ends and the original headings', () => {

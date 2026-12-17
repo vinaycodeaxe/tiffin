@@ -5,6 +5,7 @@
 		accepts,
 		encodeRecipe,
 		formatBytes,
+		paramActive,
 		resolveParams,
 		ToolRegistry,
 		type Params,
@@ -43,7 +44,8 @@
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
 	let params = $state<Params>({});
-	const run = new RunState();
+	let run = $state.raw(new RunState());
+	let revision = 0;
 	let rejected = $state<string[]>([]);
 	let pasted = $state('');
 	let Assist = $state<Component<AssistProps> | null>(null);
@@ -54,6 +56,12 @@
 	let runs = $state(0);
 
 	const reduce = $derived(tool.batch === 'reduce');
+	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
+	const privateChoices = $derived(
+		zipSelection ||
+			(tool.id === 'pdf.stamp' && !!(params.header || params.footer || params.date)) ||
+			(tool.ui === 'pdf-region' && params.mode === 'area')
+	);
 	const packSize = $derived(packBytes);
 	/** Typed or pasted text is the input until files are added. */
 	const pastedFile = $derived.by((): TFile | null => {
@@ -80,10 +88,26 @@
 
 	let noCodecs = $state(false);
 
+	// Discard stale previews and downloads on any change to the reviewed selection.
+	$effect(() => {
+		if (!tool.privateWorkspace) return;
+		void params;
+		void files;
+		untrack(() => {
+			if (run.status !== 'idle') {
+				run.reset();
+				run = new RunState();
+			}
+		});
+	});
+
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
 		params = resolveParams(tool.params, {});
-		if (ui.handoff.length) {
+		if (tool.privateWorkspace) {
+			const transfer = ui.takeTemporary(tool.id);
+			if (transfer.length) addTFiles(transfer);
+		} else if (ui.handoff.length) {
 			const picked = shelf.get(ui.handoff);
 			sample = picked.length === 1 && picked[0]?.from === 'sample';
 			addTFiles(picked);
@@ -92,6 +116,10 @@
 		void loadAssist();
 		if (tool.packs?.includes('office'))
 			void import('#lib/studios/OfficeEngine.svelte').then((m) => (OfficeCard = m.default));
+		return () => {
+			revision++;
+			if (tool.privateWorkspace) run.reset();
+		};
 	});
 
 	async function loadAssist() {
@@ -103,12 +131,14 @@
 			barcode: () => import('./BarcodeAssist.svelte'),
 			scrub: () => import('./ScrubAssist.svelte'),
 			'pdf-crop': () => import('./PdfCropAssist.svelte'),
+			'pdf-region': () => import('./PdfCropAssist.svelte'),
 			'pdf-scan': () => import('./PdfScanAssist.svelte'),
 			watermark: () => import('./WatermarkAssist.svelte'),
 			'media-range': () => import('./MediaRangeAssist.svelte'),
 			'image-crop': () => import('./CropAssist.svelte'),
 			'image-areas': () => import('./AreasAssist.svelte'),
 			'image-palette': () => import('./PaletteAssist.svelte'),
+			'zip-contents': () => import('./ZipAssist.svelte'),
 			'archive-tree': () => import('./ArchiveAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
@@ -124,10 +154,11 @@
 	}
 
 	async function onfiles(list: File[]) {
+		const started = revision;
 		const t = await Promise.all(list.map((f) => toTFile(f)));
 		// A switch to private intake discards even a batch still being identified.
-		if (privateMode) return;
-		shelf.add(t);
+		if (privateMode || started !== revision || zipSelection) return;
+		if (!tool.privateWorkspace) shelf.add(t);
 		addTFiles(t);
 	}
 
@@ -145,22 +176,36 @@
 		// catalogue for it, on demand.
 		const ok = await run.start([{ tool: tool.id, params }], inputs, tool.then ? {} : { registry });
 		runs++;
-		if (ok && run.results.length) shelf.add(run.results, tool.id);
+		if (!tool.privateWorkspace && ok && run.results.length) shelf.add(run.results, tool.id);
 	}
 
 	async function saveAsRecipe() {
+		if (privateMode || privateChoices) return;
+		const settings = { ...params };
+		// Switching back to whole pages hides the previous region but keeps it in the editor.
+		if (tool.ui === 'pdf-region')
+			for (const spec of tool.params) if (!paramActive(spec, params)) delete settings[spec.id];
 		const code = await encodeRecipe(
-			{ schema: 'recipe/1', name: tool.title, steps: [{ tool: tool.id, v: tool.version, params }] },
+			{
+				schema: 'recipe/1',
+				name: tool.title,
+				steps: [{ tool: tool.id, v: tool.version, params: settings }]
+			},
 			registry
 		);
 		void goto(link(`/recipes/new#${code}`));
 	}
 
 	function clearAll() {
+		revision++;
 		files = [];
 		sample = false;
 		rejected = [];
 		run.reset();
+		if (tool.privateWorkspace) {
+			params = resolveParams(tool.params, {});
+			run = new RunState();
+		}
 	}
 
 	const shelfCandidates = $derived(
@@ -260,7 +305,9 @@
 				paste
 				{onfiles}
 				title={reduce ? 'Drop the files to combine' : 'Drop your files'}
-				hint="They stay on this device · paste with ⌘V"
+				hint={tool.privateWorkspace
+					? 'Temporary · no automatic shelf saves'
+					: 'They stay on this device · paste with ⌘V'}
 			/>
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
 		{:else}
@@ -283,11 +330,18 @@
 				<FileList
 					{files}
 					orderable={reduce}
-					onremove={sample ? undefined : (i) => (files = files.filter((_, j) => j !== i))}
+					onremove={sample
+						? undefined
+						: (i) => {
+								if (tool.privateWorkspace && files.length === 1) clearAll();
+								else files = files.filter((_, j) => j !== i);
+							}}
 					onmove={move}
 				/>
 				{#if sample && !runs}
 					{@render runButton()}
+				{:else if zipSelection}
+					<p class="hint">Select all entries before adding another ZIP.</p>
 				{:else if !sample}
 					<DropZone {onfiles} accept={tool.accepts} title="Add more" hint="Drop or choose" />
 				{/if}
@@ -306,7 +360,7 @@
 			</p>
 		{/if}
 
-		{#if !privateMode && !sample && shelfCandidates.length && !run.running}
+		{#if !privateMode && !sample && !zipSelection && shelfCandidates.length && !run.running}
 			<details class="shelf-pick">
 				<summary>
 					<Icon name="layers" size={16} /> Use files from your shelf ({shelfCandidates.length})
@@ -323,7 +377,7 @@
 			</details>
 		{/if}
 
-		{#if Assist && inputs.length}
+		{#if Assist && inputs.length && (tool.ui !== 'pdf-region' || params.mode === 'area')}
 			<Assist
 				files={inputs}
 				{params}
@@ -364,7 +418,7 @@
 				hasErrors={run.errors.length > 0}
 				{tool}
 				zipName={`${tool.id.split('.')[1]}-results.zip`}
-				onsaverecipe={saveAsRecipe}
+				onsaverecipe={privateChoices ? undefined : saveAsRecipe}
 			/>
 			{#if run.errors.length}
 				<p class="warn">
@@ -379,7 +433,12 @@
 		<aside class="col side">
 			<section class="card options" aria-label="Options">
 				<h2 class="eyebrow">Options</h2>
-				<ParamsForm specs={tool.params} bind:values={params} idPrefix={tool.id.replace('.', '-')} />
+				<ParamsForm
+					specs={tool.params}
+					live={tool.privateWorkspace}
+					bind:values={params}
+					idPrefix={tool.id.replace('.', '-')}
+				/>
 				{#if OfficeCard}
 					<OfficeCard
 						{tool}

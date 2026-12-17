@@ -1,8 +1,8 @@
-import { degrees, PageSizes, PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import { PageSizes, PDFDocument } from '@cantoo/pdf-lib';
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { MM } from '../lib/pdf-crop';
-import { visiblePage } from '../lib/pdf-edit';
+import { drawFit, printPages } from '../lib/pdf-print';
 import { bytesOf, makeFile, str, throwIfAborted, tick, u8Part } from '../lib/util';
 
 function print(isBooklet: boolean): RunFn {
@@ -24,11 +24,8 @@ function print(isBooklet: boolean): RunFn {
 		const pages = src.getPages();
 		if (!pages.length) throw new ToolError('This PDF has no pages to print.');
 		if (pages.length > 5000) throw new ToolError('This PDF has more than 5,000 pages.', 'Split it with Organize pages first.');
-		if (src.catalog.has(PDFName.of('AcroForm'))) {
-			src.getForm().flatten();
-			await src.flush();
-		}
-		const views = pages.map(visiblePage);
+		const out = await PDFDocument.create({ updateMetadata: false });
+		const { views, embedded } = await printPages(src, out);
 		const first = views[0]!;
 		// A rectangular grid turns the sheet sideways relative to its pages (e.g. two portrait pages across).
 		const rectangular = up === 2 || up === 6;
@@ -41,14 +38,6 @@ function print(isBooklet: boolean): RunFn {
 		const cellW = width / columns;
 		const cellH = height / rows;
 		const inset = margin * MM;
-		const out = await PDFDocument.create({ updateMetadata: false });
-		for (const page of pages) {
-			page.node.delete(PDFName.Annots);
-			// A valid blank page may omit Contents. pdf-lib needs a stream array even for an empty form.
-			if (!page.node.Contents()) page.node.set(PDFName.Contents, src.context.obj([]));
-		}
-		// Embed together so the copier shares fonts and images across all the sheets.
-		const embedded = await out.embedPages(pages, views.map((v) => v.box));
 		const padded = isBooklet ? Math.ceil(pages.length / 4) * 4 : pages.length;
 		const sides = Math.ceil(padded / up);
 		for (let side = 0; side < sides; side++) {
@@ -61,19 +50,11 @@ function print(isBooklet: boolean): RunFn {
 				const index = isBooklet ? (slot === side % 2 ? padded - 1 - side : side) : side * up + slot;
 				const view = views[index];
 				if (!view) continue;
-				const scale = Math.min((cellW - 2 * inset) / view.width, (cellH - 2 * inset) / view.height);
-				const w = view.width * scale;
-				const h = view.height * scale;
-				const x = (slot % columns) * cellW + (cellW - w) / 2;
-				const y = height - (Math.floor(slot / columns) + 1) * cellH + (cellH - h) / 2;
-				// /Rotate is clockwise. drawPage turns counter-clockwise about the unrotated bottom left.
-				const r = view.rotation;
-				sheet.drawPage(embedded[index]!, {
-					x: x + (r === 180 || r === 270 ? w : 0),
-					y: y + (r === 90 || r === 180 ? h : 0),
-					xScale: scale,
-					yScale: scale,
-					rotate: degrees(-r)
+				drawFit(sheet, embedded[index]!, view, {
+					x: (slot % columns) * cellW + inset,
+					y: height - (Math.floor(slot / columns) + 1) * cellH + inset,
+					width: cellW - 2 * inset,
+					height: cellH - 2 * inset
 				});
 			}
 		}

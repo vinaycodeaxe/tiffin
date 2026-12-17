@@ -56,8 +56,12 @@ export function parsePageRanges(input: string, pageCount: number): number[] {
 		if (m) {
 			const start = m[1] ? parseInt(m[1], 10) : 1;
 			const end = m[2] ? parseInt(m[2], 10) : pageCount;
-			const step = start <= end ? 1 : -1;
-			for (let p = start; step > 0 ? p <= end : p >= end; p += step) add(p - 1);
+			// Intersect with the document before iterating, even for endpoints larger than safe integers.
+			if (start <= end) {
+				for (let p = Math.max(1, start); p <= Math.min(pageCount, end); p++) add(p - 1);
+			} else {
+				for (let p = Math.min(pageCount, start); p >= Math.max(1, end); p--) add(p - 1);
+			}
 			continue;
 		}
 		const n = parseInt(part, 10);

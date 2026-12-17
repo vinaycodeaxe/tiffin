@@ -12,7 +12,8 @@ class Ui {
 
 	/** The receiving studio claims temporary files during navigation, before its lazy import. */
 	async openWithFiles(href: string, files: TFile[], tool?: ToolMeta, from?: string) {
-		const transfer = tool?.temporary ? { tool: tool.id, files } : undefined;
+		const transfer =
+			tool?.temporary || tool?.privateWorkspace ? { tool: tool.id, files } : undefined;
 		this.temporary = transfer;
 		this.handoff = transfer ? [] : shelf.add(files, from).map((item) => item.id);
 		try {

@@ -161,24 +161,26 @@ export const jsonFormat = defineTool({
 
 export const jsonStudio = defineTool({
 	id: 'data.json-studio',
-	version: 1,
+	version: 2,
 	title: 'JSON Studio',
 	summary: 'Paste JSON to validate, explore as a tree, query and convert.',
 	category: 'data',
-	keywords: ['json viewer', 'json validator', 'json tree', 'json path', 'formatter', 'yaml'],
+	keywords: ['json viewer', 'json validator', 'json tree', 'json path', 'formatter', 'yaml', 'flatten', 'unflatten', 'expand', 'escape', 'unescape', 'query JSON', 'jsonpath'],
 	icon: 'file-braces',
 	kind: 'studio',
 	accepts: ['application/json', 'application/yaml'],
-	produces: ['application/json'],
+	produces: ['application/json', 'application/yaml', 'text/csv', 'text/plain'],
 	batch: 'none',
 	maxFiles: 1,
 	env: 'main',
 	ui: 'json-studio',
+	temporary: true,
 	offlineReady: true,
 	params: [],
 	seo: {
 		answer: 'A private JSON workbench: validate with precise errors, browse a collapsible tree, format, sort and convert to YAML or CSV.',
-		steps: ['Paste or drop JSON.', 'Explore the tree or fix highlighted errors.', 'Copy or download the result.']
+		steps: ['Paste or drop JSON.', 'Explore the tree, or choose Transform to flatten, expand, escape, unescape or query literal paths.', 'Copy or download the result.'],
+		limits: ['Transform keeps number tokens and rejects duplicate keys. Up to 1 MiB, 48 levels, 100,000 values and 1,000 query matches. Tree and Format use browser numbers; CSV is not a reversible format.']
 	}
 });
 
@@ -198,6 +200,7 @@ export const yamlJson = defineTool({
 	env: 'main',
 	ui: 'json-studio',
 	mode: 'yaml',
+	temporary: true,
 	alias: 'data.json-studio',
 	offlineReady: true,
 	params: [],
@@ -223,6 +226,7 @@ export const csvJson = defineTool({
 	env: 'main',
 	ui: 'json-studio',
 	mode: 'csv',
+	temporary: true,
 	alias: 'data.json-studio',
 	offlineReady: true,
 	params: [],
@@ -234,24 +238,26 @@ export const csvJson = defineTool({
 
 export const csvStudio = defineTool({
 	id: 'data.csv-studio',
-	version: 1,
+	version: 2,
 	title: 'CSV Studio',
-	summary: 'Open big CSV and Excel files: sort, filter, profile, export.',
+	summary: 'Sort and profile tables, split or join CSV columns and choose export settings.',
 	category: 'data',
-	keywords: ['csv viewer', 'excel viewer', 'open csv', 'large csv', 'spreadsheet', 'filter', 'column stats'],
+	keywords: ['csv viewer', 'excel viewer', 'open csv', 'large csv', 'spreadsheet', 'filter', 'column stats', 'missing values', 'distribution', 'outliers', 'split columns', 'join columns', 'rename header', 'delimiter', 'quoting'],
 	icon: 'table',
 	kind: 'studio',
-	accepts: ['text/csv', 'text/tab-separated-values', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-	produces: ['text/csv'],
+	accepts: ['text/csv', 'text/tab-separated-values', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/json'],
+	produces: ['text/csv', 'text/tab-separated-values', 'application/json'],
 	batch: 'none',
 	maxFiles: 1,
 	env: 'main',
 	ui: 'csv-studio',
+	temporary: true,
 	offlineReady: true,
 	params: [],
 	seo: {
 		answer: 'View CSV and Excel files with hundreds of thousands of rows: search, sort, see column stats and export — all locally.',
-		steps: ['Drop a CSV or XLSX file.', 'Search, sort and inspect columns.', 'Export the filtered rows.']
+		steps: ['Drop CSV, TSV, JSON or Excel data.', 'Search and sort. Choose Profile for missing counts, distributions and optional outliers.', 'Export the filtered rows or use Edit columns on the original CSV or TSV to split, join and rename.'],
+		limits: ['Column edits: 1 MiB, 10,000 rows and 100,000 cells. Profile: 256 columns and two million cells.']
 	}
 });
 
@@ -351,6 +357,31 @@ export const sampleData = defineTool({
 	seo: {
 		answer: 'Generate up to 2,000 fictional records from a seed. Preview the rows and download the same data as CSV or JSON, with no real examples needed.',
 		steps: ['Choose the number of records and a numeric seed.', 'Pick the fields and generate a preview.', 'Download either format. Reuse the same seed and fields to repeat the data.']
+	}
+});
+
+export const toSql = defineTool({
+	id: 'data.to-sql',
+	version: 1,
+	title: 'Table to SQL export',
+	summary: 'Review CSV or JSON and write SQL INSERT statements or an IN list, without a database.',
+	category: 'data',
+	keywords: ['csv to sql', 'json to sql', 'tsv to sql', 'insert', 'in list', 'postgresql', 'sqlite', 'generate sql'],
+	icon: 'database',
+	kind: 'studio',
+	accepts: ['text/csv', 'text/tab-separated-values', 'application/json'],
+	produces: ['application/sql'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'table-sql',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Turn a local table into SQL text for SQLite or PostgreSQL. No queries run and no database is opened.',
+		steps: ['Paste or choose a CSV, TSV or flat JSON table.', 'Review the rows, dialect, quoting and value types.', 'Check the SQL preview, then copy or download the text.'],
+		limits: ['Up to 1 MiB, 10,000 rows, 128 columns and 100,000 cells. SQL column types and constraints are not checked.']
 	}
 });
 

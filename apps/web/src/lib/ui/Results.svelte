@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { extOf, formatBytes, formatDelta, type TFile, type ToolMeta } from '@tiffin/core';
 	import { checkKB, kbReview, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
 	import {
@@ -49,10 +49,13 @@
 	}: Props = $props();
 
 	let panel: HTMLElement;
+	const lifetime = untrack(() => (tool?.privateWorkspace ? new AbortController() : undefined));
 	onMount(() => {
-		if (!sample) return;
-		panel.focus({ preventScroll: true });
-		panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+		if (sample) {
+			panel.focus({ preventScroll: true });
+			panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+		}
+		return () => lifetime?.abort();
 	});
 
 	const verdicts = $derived(
@@ -125,14 +128,15 @@
 	}
 
 	function downloadZip() {
-		downloadAll(results, zipName).catch(() =>
+		downloadAll(results, zipName, lifetime?.signal).catch(() => {
+			if (lifetime?.signal.aborted) return;
 			toasts.show({
 				kind: 'error',
 				title: "Couldn't put the files in a ZIP",
 				body: 'Try again, or download them one by one.',
 				action: { label: 'Try again', run: downloadZip }
-			})
-		);
+			});
+		});
 	}
 </script>
 
@@ -207,7 +211,7 @@
 					<Button
 						size="sm"
 						icon="download"
-						onclick={() => download(f)}
+						onclick={() => download(f, lifetime?.signal)}
 						aria-label="Download {f.name}"
 					>
 						Download
@@ -221,7 +225,11 @@
 		{#if results.length > 1}
 			<Button variant="primary" icon="download" onclick={downloadZip}>Download all (.zip)</Button>
 		{:else if results.length === 1}
-			<Button variant="primary" icon="download" onclick={() => download(results[0]!)}>
+			<Button
+				variant="primary"
+				icon="download"
+				onclick={() => download(results[0]!, lifetime?.signal)}
+			>
 				Download
 			</Button>
 		{/if}

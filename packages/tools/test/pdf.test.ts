@@ -1,4 +1,4 @@
-import { degrees, PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
+import { degrees, PDFDocument, PDFName, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
 import { run as merge } from '../src/pdf/merge.run';
@@ -90,6 +90,53 @@ describe('PDF print layouts', () => {
 });
 
 describe('PDF tools', () => {
+	it('duplicates only on request, ignoring repeated range mentions and keeping independent pages', async () => {
+		const src = await pdfFile('doc.pdf', ['one', 'two', 'three']);
+		const [one] = await pages([src], { operation: 'extract', pages: '2,2' }, ctx());
+		expect(await pdfLines(await bytes(one!))).toEqual([['two']]);
+		const [all] = await pages([src], { operation: 'duplicate', pages: '2,2', copies: 2 }, ctx());
+		const result = await bytes(all!);
+		expect((await pdfLines(result)).flat()).toEqual(['one', 'two', 'two', 'two', 'three']);
+		expect(new Set((await PDFDocument.load(result)).getPages().map((p) => p.ref.toString())).size).toBe(5);
+		await expect(pages([src], { operation: 'duplicate', pages: '8' }, ctx())).rejects.toThrow(/No pages/);
+		await expect(pages([src], { operation: 'duplicate', copies: 1.5 }, ctx())).rejects.toThrow(/copies/);
+	});
+
+	it('places dated, numbered lines inside rotated crop boxes and keeps the original numbers independent', async () => {
+		const doc = await PDFDocument.create();
+		for (const angle of [0, 90, 180, 270]) {
+			const page = doc.addPage([500, 600]);
+			page.setCropBox(70, 80, 300, 400);
+			page.setRotation(degrees(angle));
+		}
+		const source = file('record.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+		const [copy] = await stamp([source], {
+			header: 'Record {page}/{pages} {date}', footer: 'FILE-{bates} / {seq}', start: 98, digits: 4,
+			date: '2024-02-29', numbers: true, numberFormat: 'page-n'
+		}, ctx());
+		const lines = await pdfLines(await bytes(copy!));
+		for (const [i, page] of lines.entries()) {
+			expect(page.join(' ')).toContain(`Record ${i + 1}/4 2024-02-29`);
+			expect(page.join(' ')).toContain(`FILE-${String(98 + i).padStart(4, '0')} / ${98 + i}`);
+			expect(page.join(' ')).toContain(`Page ${98 + i}`);
+		}
+		await expect(stamp([source], { footer: '{date}', date: '2023-02-29' }, ctx())).rejects.toThrow(/valid date/);
+		await expect(stamp([source], { header: '{unknown}' }, ctx())).rejects.toThrow(/Unknown field/);
+		await expect(stamp([source], { header: 'Wide'.repeat(30) }, ctx())).rejects.toThrow(/does not fit/);
+	});
+
+	it('refuses signed or locked documents for added page edits', async () => {
+		const doc = await PDFDocument.create();
+		doc.addPage();
+		doc.catalog.set(PDFName.of('Perms'), doc.context.obj({ DocMDP: { Type: 'Sig' } }));
+		const signed = file('signed.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+		const [locked] = await protect([await pdfFile('file.pdf', ['text'])], { password: 'test-only' }, ctx());
+		for (const input of [signed, locked!]) {
+			await expect(stamp([input], { header: 'Check' }, ctx())).rejects.toThrow(/locked|signed/);
+			await expect(pages([input], { operation: 'duplicate' }, ctx())).rejects.toThrow(/locked|signed/);
+		}
+	});
+
 	it('merges PDFs in order', async () => {
 		const [out] = await merge([await pdfFile('a.pdf', ['A1', 'A2']), await pdfFile('b.pdf', ['B1'])], { name: 'all' }, ctx());
 		expect(out!.name).toBe('all.pdf');

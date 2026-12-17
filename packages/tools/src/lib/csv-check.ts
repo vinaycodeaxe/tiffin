@@ -3,8 +3,8 @@ import type { Table } from './table';
 
 export const MAX_INPUT = 1024 * 1024;
 export const MAX_ROWS = 10_000;
-const MAX_COLUMNS = 128;
-const MAX_CELLS = 100_000;
+export const MAX_COLUMNS = 128;
+export const MAX_CELLS = 100_000;
 
 export type Delimiter = ',' | '\t' | ';';
 export interface CheckedTable extends Table {

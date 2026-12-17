@@ -59,26 +59,30 @@ export const zip = defineTool({
 
 export const unzip = defineTool({
 	id: 'archive.unzip',
-	version: 2,
+	version: 3,
 	title: 'Extract ZIP',
-	summary: 'Open .zip archives — including password-protected ones.',
+	summary: 'List ZIP contents and extract all or selected files, including from protected archives.',
 	category: 'archive',
-	keywords: ['unzip', 'extract', 'open zip', 'decompress', 'archive', 'password zip', 'encrypted zip', 'aes zip', 'unlock zip'],
+	keywords: ['unzip', 'extract', 'open zip', 'decompress', 'archive', 'password zip', 'encrypted zip', 'aes zip', 'unlock zip', 'list zip', 'browse zip', 'select files'],
 	icon: 'folder-open',
 	kind: 'transform',
 	accepts: ['application/zip'],
 	produces: ['*/*'],
 	batch: 'map',
 	env: 'worker',
+	ui: 'zip-contents',
+	privateWorkspace: true,
 	offlineReady: true,
 	memoryFactor: 4,
 	params: [
 		{ id: 'password', label: 'Password (only if the ZIP has one)', type: 'password', default: '', secret: true, help: 'AES-256 and older ZipCrypto archives are supported. It never leaves this device.' },
-		{ id: 'skipHidden', label: 'Skip system files (__MACOSX, .DS_Store)', type: 'boolean', default: true }
+		{ id: 'skipHidden', label: 'Skip system files (__MACOSX, .DS_Store)', type: 'boolean', default: true },
+		{ id: 'only', label: 'Current ZIP selection', type: 'text', default: '', hidden: true }
 	],
 	seo: {
 		answer: 'Extract ZIP files without installing anything — including AES-256 password-protected ZIPs. Zip bombs and path tricks are blocked.',
-		steps: ['Drop a .zip.', 'If it is password-protected, type the password.', 'Press Run and save the files you need.'],
+		steps: ['Choose one ZIP to list its contents, or several ZIPs to extract all files.', 'Select paths and supply the known password if needed.', 'Press Extract ZIP, then download individual files or a ZIP of results.'],
+		limits: ['Up to 10,000 entries and 2 GiB expanded, with a limit on extreme compression. Unsafe names, ambiguous paths and links are rejected.', 'Listing does not check the file data. Only selected files are read and checked on extraction.'],
 		faq: [{ q: 'Can it open password-protected ZIPs?', a: 'Yes — both AES-256 ZIPs (made by 7-Zip, WinRAR, WinZip or Tiffin) and older ZipCrypto ones, as long as you know the password.' }]
 	}
 });

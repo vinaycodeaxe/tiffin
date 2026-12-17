@@ -73,8 +73,9 @@ export function safeScale(width: number, height: number, wanted: number, maxPixe
 }
 
 /** Render one page to a canvas at the given DPI (72 = 1:1). */
-export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi: number) {
+export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi: number, options?: { signal?: AbortSignal; staticOnly?: boolean }) {
 	const page = await doc.getPage(pageNumber);
+	options?.signal?.throwIfAborted();
 	const base = page.getViewport({ scale: 1 });
 	const scale = safeScale(base.width, base.height, dpi / 72);
 	const viewport = page.getViewport({ scale });
@@ -85,7 +86,19 @@ export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi:
 	if (!ctx) throw new ToolError('Could not create a canvas to render the page.');
 	ctx.fillStyle = '#ffffff';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
-	await page.render({ canvas, viewport }).promise;
+	// The reader draws only page content: no annotations, actions or live form appearance layer.
+	const task = page.render({ canvas, viewport, ...(options?.staticOnly ? { annotationMode: 0 } : {}) });
+	const cancel = () => task.cancel();
+	options?.signal?.addEventListener('abort', cancel, { once: true });
+	try {
+		await task.promise;
+	} catch (e) {
+		page.cleanup();
+		canvas.width = canvas.height = 0;
+		throw e;
+	} finally {
+		options?.signal?.removeEventListener('abort', cancel);
+	}
 	return { page, viewport, canvas, ctx, base };
 }
 

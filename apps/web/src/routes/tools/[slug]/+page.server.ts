@@ -52,6 +52,18 @@ const related: Record<string, string[]> = {
 	],
 	'security.backup': ['security.checksum', 'security.file-type', 'archive.zip'],
 	'security.checksum': ['security.backup', 'security.file-type', 'security.encrypt', 'archive.zip'],
+	'security.encrypt': [
+		'security.decrypt',
+		'security.note',
+		'archive.zip-encrypt',
+		'pdf.protect',
+		'security.checksum'
+	],
+	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
+	'security.note': ['security.encrypt', 'security.decrypt', 'archive.zip-encrypt'],
+	'pdf.protect': ['pdf.unlock', 'pdf.inspect', 'pdf.redact', 'security.encrypt'],
+	'pdf.unlock': ['pdf.protect', 'pdf.inspect', 'security.decrypt', 'archive.unzip'],
+	'archive.unzip': ['archive.zip', 'archive.zip-encrypt', 'archive.extract', 'security.checksum'],
 	'security.scrub': ['security.spreadsheet', 'security.file-type', 'image.exif', 'pdf.redact'],
 	'pdf.redact': [
 		'security.text-redactor',
@@ -62,6 +74,7 @@ const related: Record<string, string[]> = {
 		'pdf.compress'
 	],
 	'data.json-studio': [
+		'data.to-sql',
 		'data.convert',
 		'data.json-format',
 		'security.mask',
@@ -71,6 +84,7 @@ const related: Record<string, string[]> = {
 	],
 	'data.csv-studio': [
 		'data.csv-validator',
+		'data.to-sql',
 		'data.table-chart',
 		'calc.statistics',
 		'data.csv-clean',
@@ -84,6 +98,9 @@ const related: Record<string, string[]> = {
 		'calc.statistics',
 		'data.ctf-results'
 	],
+	'data.to-sql': ['data.csv-studio', 'data.json-studio', 'data.csv-validator', 'data.sql'],
+	'data.sql': ['data.to-sql', 'data.csv-studio', 'data.json-studio', 'data.table-chart'],
+	'data.convert': ['data.to-sql', 'data.csv-studio', 'data.json-studio', 'data.to-pdf'],
 	'data.ctf-results': [
 		'data.csv-validator',
 		'data.table-chart',
@@ -121,10 +138,39 @@ const related: Record<string, string[]> = {
 		'archive.zip-encrypt',
 		'archive.unzip'
 	],
-	'pdf.inspect': ['pdf.annotate', 'pdf.pages', 'pdf.crop', 'pdf.compare', 'pdf.resume'],
+	'pdf.inspect': [
+		'pdf.annotate',
+		'pdf.pages',
+		'pdf.crop',
+		'pdf.compare',
+		'pdf.resume',
+		'pdf.reader'
+	],
+	'pdf.reader': ['pdf.inspect', 'pdf.to-text', 'pdf.embedded-images', 'pdf.layout', 'pdf.ocr'],
+	'pdf.layout': ['pdf.pages', 'pdf.crop', 'pdf.nup', 'pdf.booklet', 'pdf.reader', 'pdf.stamp'],
+	'pdf.embedded-images': ['pdf.to-images', 'pdf.reader', 'pdf.inspect', 'image.viewer'],
+	'pdf.to-images': [
+		'pdf.embedded-images',
+		'pdf.reader',
+		'pdf.crop',
+		'pdf.to-text',
+		'image.convert'
+	],
+	'pdf.to-text': ['pdf.reader', 'pdf.ocr', 'pdf.to-markdown', 'pdf.embedded-images', 'pdf.resume'],
+	'pdf.nup': ['pdf.layout', 'pdf.booklet', 'pdf.pages', 'pdf.stamp'],
+	'pdf.crop': ['pdf.layout', 'pdf.to-images', 'pdf.redact', 'pdf.pages', 'pdf.inspect'],
+	'pdf.stamp': ['pdf.layout', 'pdf.pages', 'pdf.annotate', 'pdf.reader', 'pdf.edit-sign'],
 	'pdf.annotate': ['pdf.inspect', 'pdf.edit-sign', 'pdf.redact', 'pdf.pages', 'pdf.compare'],
 	'pdf.duplex': ['pdf.scan', 'pdf.pages', 'pdf.merge', 'pdf.inspect', 'pdf.ocr'],
-	'pdf.pages': ['pdf.duplex', 'pdf.merge', 'pdf.inspect', 'pdf.annotate', 'pdf.crop', 'pdf.nup'],
+	'pdf.pages': [
+		'pdf.duplex',
+		'pdf.merge',
+		'pdf.inspect',
+		'pdf.annotate',
+		'pdf.crop',
+		'pdf.nup',
+		'pdf.layout'
+	],
 	'pdf.edit-sign': ['pdf.annotate', 'pdf.inspect', 'pdf.redact', 'pdf.pages', 'pdf.stamp'],
 	'utility.application': [
 		'pdf.resume',

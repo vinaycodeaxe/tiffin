@@ -3,6 +3,68 @@ import { defineTool } from '../lib/util';
 
 const pdf = ['application/pdf'];
 
+const review = {
+	version: 1,
+	category: 'pdf',
+	kind: 'studio',
+	accepts: pdf,
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	temporary: true,
+	offlineReady: true,
+	params: [] as ParamSpec[]
+} as const;
+const reviewLimit = 'Unlocked PDFs only, up to 25 MB and 100 pages each.';
+
+export const layout = defineTool({
+	...review,
+	id: 'pdf.layout',
+	title: 'PDF page layout',
+	summary: 'Fit each page on new paper or add a binding margin without cropping.',
+	keywords: ['resize pdf', 'paper size', 'change page size', 'pdf margins', 'gutter', 'binding margins', 'fit to page', 'A4', 'letter', 'legal'],
+	icon: 'layout-grid',
+	produces: pdf,
+	ui: 'pdf-layout',
+	seo: {
+		answer: 'Fit each page proportionally to A3, A4, A5, Letter or Legal, or keep its paper size and make space for binding.',
+		steps: ['Choose an unsigned PDF.', 'Set the margins and binding edge. Portrait and landscape pages keep their orientation.', 'Preview all pages from the reopened print copy, then download.'],
+		limits: [reviewLimit, 'Print copy only. Comments and interactive features are not included. This is not redaction.']
+	}
+});
+
+export const embeddedImages = defineTool({
+	...review,
+	id: 'pdf.embedded-images',
+	title: 'Embedded PDF image export',
+	summary: 'Extract original-size pictures from inside a PDF, not screenshots of pages.',
+	keywords: ['extract images from pdf', 'extract pdf images', 'save embedded pictures', 'image objects', 'xobject', 'original resolution'],
+	icon: 'images',
+	produces: ['image/png', 'image/jpeg'],
+	ui: 'pdf-images',
+	seo: {
+		answer: 'Save supported image objects from an unsigned PDF at their embedded pixel dimensions. JPEG streams stay intact; raw or Flate samples become PNGs.',
+		steps: ['Open a PDF and choose a total size limit.', 'Extract images, then review dimensions, referenced pages and any skipped objects.', 'Download the pictures you want.'],
+		limits: [reviewLimit, '8-bit DeviceRGB or DeviceGray image objects only. Inline images and masks are not extracted. Images may contain hidden areas or original metadata.']
+	}
+});
+
+export const reader = defineTool({
+	...review,
+	id: 'pdf.reader',
+	title: 'PDF reader and presenter',
+	summary: 'Read, search and present local PDF pages with keyboard controls.',
+	keywords: ['pdf viewer', 'open pdf', 'read pdf', 'pdf search', 'search pdf text', 'slides', 'presentation', 'full screen', 'slideshow'],
+	icon: 'book-open',
+	produces: [],
+	ui: 'pdf-reader',
+	seo: {
+		answer: 'Read a PDF locally, find text across pages and present it as slides, even when full screen is unavailable.',
+		steps: ['Choose a PDF.', 'Search its text or navigate with arrow keys, Page Up, Page Down, Home and End.', 'Select Present. Choose Exit presentation or press Escape to return.'],
+		limits: [reviewLimit, 'Read-only, without interactive forms, annotations or links. Search uses the text layer, not OCR, up to one million characters and 1,000 matches.']
+	}
+});
+
 export const merge = defineTool({
 	id: 'pdf.merge',
 	version: 1,
@@ -44,11 +106,11 @@ export const merge = defineTool({
 
 export const pages = defineTool({
 	id: 'pdf.pages',
-	version: 1,
+	version: 2,
 	title: 'Organize pages',
-	summary: 'Reorder, rotate, delete, extract or split pages.',
+	summary: 'Reorder, duplicate, rotate, delete, extract or split pages.',
 	category: 'pdf',
-	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
+	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'duplicate PDF pages', 'copy page', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
 	icon: 'layout-grid',
 	kind: 'transform',
 	accepts: pdf,
@@ -56,6 +118,8 @@ export const pages = defineTool({
 	batch: 'map',
 	env: 'worker',
 	ui: 'pdf-pages',
+	privateWorkspace: true,
+	next: ['pdf.layout', 'pdf.reader'],
 	offlineReady: true,
 	params: [
 		{
@@ -68,6 +132,7 @@ export const pages = defineTool({
 				{ value: 'delete', label: 'Delete pages' },
 				{ value: 'extract', label: 'Extract pages' },
 				{ value: 'reorder', label: 'Reorder pages' },
+				{ value: 'duplicate', label: 'Duplicate pages' },
 				{ value: 'reverse', label: 'Reverse order' },
 				{ value: 'split', label: 'Split into files' }
 			]
@@ -78,9 +143,10 @@ export const pages = defineTool({
 			type: 'text',
 			default: 'all',
 			placeholder: 'e.g. 1-3, 5, 8-',
-			help: 'Enter page numbers, ranges, “odd” or “even”. For reorder, list the new order, e.g. 3,1,2.',
-			showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder'] }
+			help: 'Enter page numbers, ranges, “odd” or “even”. For reorder, list the new order, e.g. 3,1,2. Repeated numbers count once.',
+			showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder', 'duplicate'] }
 		},
+		{ id: 'copies', label: 'Extra copies per selected page', type: 'number', default: 1, min: 1, max: 10, showIf: { param: 'operation', equals: 'duplicate' }, help: 'Copies follow each selected page. Use an unlocked, unsigned PDF up to 25 MB and 100 pages.' },
 		{
 			id: 'angle',
 			label: 'Rotate by',
@@ -123,10 +189,10 @@ export const pages = defineTool({
 			help: 'Each comma-separated range becomes its own file.',
 			showIf: { param: 'splitMode', equals: 'ranges' }
 		},
-		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder', 'reverse', 'split'] } }
 	],
 	seo: {
-		answer: 'See every page as a thumbnail, then rotate, delete, extract, reorder or split — all on your device, with no upload.',
+		answer: 'See every page as a thumbnail, then rotate, delete, duplicate, extract, reorder or split — all on your device, with no upload.',
 		steps: ['Drop a PDF.', 'Pick an action and select pages (or type ranges like 1-3, 5).', 'Press Run and save.'],
 		faq: [{ q: 'Will rotating reduce quality?', a: 'No. Rotation only changes how the page is displayed; content is untouched.' }]
 	}
@@ -227,7 +293,7 @@ export const protect = defineTool({
 	id: 'pdf.protect',
 	version: 1,
 	title: 'Protect PDF',
-	summary: 'Lock a PDF with a password (AES-256).',
+	summary: 'Set an open password and reader permissions on a PDF you own.',
 	category: 'pdf',
 	keywords: ['password', 'encrypt', 'lock', 'secure', 'aes'],
 	icon: 'lock',
@@ -246,16 +312,17 @@ export const protect = defineTool({
 			default: '',
 			secret: true,
 			advanced: true,
-			help: 'Lets you change permissions later. Leave blank to reuse the open password.'
+			help: 'Choose a separate owner password to manage permissions. Blank reuses the open password. Tiffin cannot recover either password.'
 		},
 		{ id: 'printing', label: 'Allow printing', type: 'boolean', default: true, advanced: true },
 		{ id: 'copying', label: 'Allow copying text', type: 'boolean', default: true, advanced: true },
-		{ id: 'modifying', label: 'Allow editing', type: 'boolean', default: false, advanced: true },
+		{ id: 'modifying', label: 'Allow editing', type: 'boolean', default: false, advanced: true, help: 'Includes comments and page assembly. Filling forms and accessibility remain allowed. Permission flags depend on the PDF reader; they are not redaction.' },
 		{ id: 'strip', label: 'Remove metadata', type: 'boolean', default: true }
 	],
 	seo: {
-		answer: 'Add an open password to any PDF with AES-256 encryption — the password and the file never leave your device.',
+		answer: 'Protect a PDF you own or are authorised to manage with AES-256. Set a separate owner password and choose printing, copying and editing permissions in More options.',
 		steps: ['Drop a PDF.', 'Type a strong password.', 'Press Protect and save the locked copy.'],
+		limits: ['Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.'],
 		faq: [{ q: 'Which encryption is used?', a: 'AES-256 (PDF 2.0, revision 6), supported by all modern PDF readers.' }]
 	}
 });
@@ -274,23 +341,24 @@ export const unlock = defineTool({
 	batch: 'map',
 	env: 'worker',
 	offlineReady: true,
-	params: [{ id: 'password', label: 'Current password', type: 'password', default: '', secret: true }],
+	params: [{ id: 'password', label: 'Current password', type: 'password', default: '', secret: true, help: 'Only make an unlocked copy if you own the PDF or have the owner’s permission. There is no password recovery.' }],
 	seo: {
-		answer: 'Enter the password once and get an unlocked copy of your PDF. Owner-only restrictions are removed without a password.',
+		answer: 'Make an unlocked page copy of a PDF you are authorised to manage, using its known password.',
 		steps: ['Drop the protected PDF.', 'Enter its password.', 'Press Unlock and save.'],
-		limits: ['This only works with passwords you know; it does not crack passwords.']
+		limits: ['Opening a PDF is not proof of permission to change it. This is not a permission editor or a recovery service. Keep signed originals; signatures and interactive features may not carry over.']
 	}
 });
 
 export const stamp = defineTool({
 	id: 'pdf.stamp',
-	version: 1,
+	version: 2,
 	title: 'Watermark & page numbers',
-	summary: 'Stamp text watermarks and page numbers on every page.',
+	summary: 'Add watermarks, page numbers, headers, footers, dates and Bates numbers.',
 	category: 'pdf',
-	keywords: ['watermark', 'page numbers', 'numbering', 'stamp', 'confidential', 'header', 'footer'],
+	keywords: ['watermark', 'page numbers', 'numbering', 'stamp', 'confidential', 'header', 'footer', 'date', 'sequence', 'bates numbering'],
 	icon: 'stamp',
 	kind: 'transform',
+	privateWorkspace: true,
 	accepts: pdf,
 	produces: pdf,
 	batch: 'map',
@@ -324,13 +392,17 @@ export const stamp = defineTool({
 		},
 		{ id: 'start', label: 'Start at', type: 'number', default: 1, min: 0, max: 100000, advanced: true },
 		{ id: 'watermark', label: 'Watermark text', type: 'text', default: '', placeholder: 'e.g. CONFIDENTIAL' },
+		{ id: 'header', label: 'Header', type: 'text', default: '', placeholder: 'e.g. Report · {date}', help: 'One line. Use {date}, {page}, {pages}, {seq} or {bates}. Custom fields need an unsigned, unlocked PDF up to 25 MB and 100 pages.' },
+		{ id: 'footer', label: 'Footer', type: 'text', default: '', placeholder: 'e.g. CASE-{bates}', help: 'Sequence and Bates numbers use Start at. Set the date and padding in More options.' },
+		{ id: 'date', label: 'Date for {date}', type: 'text', default: '', placeholder: 'YYYY-MM-DD', advanced: true, help: 'Blank uses the local date when run.' },
+		{ id: 'digits', label: 'Minimum Bates digits', type: 'number', default: 6, min: 1, max: 12, advanced: true },
 		{ id: 'opacity', label: 'Watermark opacity', type: 'range', default: 15, min: 5, max: 80, unit: '%', advanced: true },
 		{ id: 'color', label: 'Watermark color', type: 'color', default: '#d4361f', advanced: true },
 		{ id: 'fontSize', label: 'Number size', type: 'number', default: 10, min: 6, max: 36, unit: 'pt', advanced: true }
 	],
 	seo: {
 		answer: 'Add “Page 1 of 9” numbering and a diagonal watermark like CONFIDENTIAL to every page, privately on your device.',
-		steps: ['Drop a PDF.', 'Choose number style and/or type watermark text.', 'Press Run and save.'],
+		steps: ['Drop an unsigned PDF.', 'Choose the number style or watermark. Optionally add a header or footer such as “Record {bates} · {date}”.', 'Press Run and save.'],
 		limits: ['Watermarks in Latin and India’s scripts (Hindi, Marathi, Bengali, Tamil, Telugu and more); the first in a script downloads its font once, then it works offline. Emoji aren’t supported.']
 	}
 });
@@ -442,17 +514,19 @@ export const compress = defineTool({
 
 export const toImages = defineTool({
 	id: 'pdf.to-images',
-	version: 1,
+	version: 2,
 	title: 'PDF to images',
-	summary: 'Save PDF pages as PNG, JPG or WebP images.',
+	summary: 'Save whole PDF pages or a selected region as PNG, JPG or WebP.',
 	category: 'pdf',
-	keywords: ['pdf to jpg', 'pdf to png', 'convert', 'export pages', 'screenshot'],
+	keywords: ['pdf to jpg', 'pdf to png', 'convert', 'export pages', 'screenshot', 'pdf region', 'area', 'crop to image'],
 	icon: 'images',
 	kind: 'transform',
 	accepts: pdf,
 	produces: ['image/png', 'image/jpeg', 'image/webp'],
 	batch: 'map',
 	env: 'main',
+	ui: 'pdf-region',
+	privateWorkspace: true,
 	offlineReady: true,
 	params: [
 		{
@@ -478,26 +552,37 @@ export const toImages = defineTool({
 			]
 		},
 		{ id: 'pages', label: 'Pages', type: 'text', default: 'all', placeholder: 'e.g. 1-3, 5' },
+		{
+			id: 'mode', label: 'Page area', type: 'select', default: 'full',
+			options: [{ value: 'full', label: 'Whole page' }, { value: 'area', label: 'Selected region' }],
+			help: 'Draw on the first preview or enter percentages from the displayed top left. The same relative region applies to each selected page.'
+		},
+		{ id: 'left', label: 'Left', type: 'number', default: 0, min: 0, max: 99.99, step: 0.01, unit: '%', showIf: { param: 'mode', equals: 'area' } },
+		{ id: 'top', label: 'Top', type: 'number', default: 0, min: 0, max: 99.99, step: 0.01, unit: '%', showIf: { param: 'mode', equals: 'area' } },
+		{ id: 'width', label: 'Width', type: 'number', default: 50, min: 0.01, max: 100, step: 0.01, unit: '%', showIf: { param: 'mode', equals: 'area' } },
+		{ id: 'height', label: 'Height', type: 'number', default: 50, min: 0.01, max: 100, step: 0.01, unit: '%', showIf: { param: 'mode', equals: 'area' } },
 		{ id: 'quality', label: 'Quality', type: 'range', default: 88, min: 40, max: 100, unit: '%', advanced: true },
-		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'mode', equals: 'full' } }
 	],
 	seo: {
 		answer: 'Turn every page (or a range) of a PDF into crisp images at screen or print resolution, without uploading it.',
-		steps: ['Drop a PDF.', 'Pick a format and resolution.', 'Press Run to get one image per page.']
+		steps: ['Drop a PDF.', 'Pick a format and resolution. Choose whole pages or select a region on the preview.', 'Press Run to get one image per selected page.'],
+		limits: ['Selected regions: unlocked PDFs up to 25 MB and 100 pages. For original embedded pictures instead of a rendered area, use Embedded PDF image export.']
 	}
 });
 
 export const toText = defineTool({
 	id: 'pdf.to-text',
-	version: 1,
+	version: 2,
 	title: 'PDF to text',
-	summary: 'Extract the text from a PDF as plain text or Markdown.',
+	summary: 'Save the text layer as plain text, Markdown, static HTML or a page-by-page count.',
 	category: 'pdf',
-	keywords: ['extract text', 'copy text', 'pdf to txt', 'pdf to markdown', 'md'],
+	keywords: ['extract text', 'copy text', 'pdf to txt', 'pdf to markdown', 'md', 'pdf to html', 'pdf word count', 'character count'],
 	icon: 'file-text',
 	kind: 'transform',
 	accepts: pdf,
-	produces: ['text/plain', 'text/markdown'],
+	produces: ['text/plain', 'text/markdown', 'text/html'],
+	privateWorkspace: true,
 	batch: 'map',
 	env: 'main',
 	offlineReady: true,
@@ -509,16 +594,18 @@ export const toText = defineTool({
 			default: 'txt',
 			options: [
 				{ value: 'txt', label: 'Plain text' },
-				{ value: 'md', label: 'Markdown' }
+				{ value: 'md', label: 'Markdown' },
+				{ value: 'html', label: 'Static HTML' },
+				{ value: 'count', label: 'Word counts' }
 			]
 		},
-		{ id: 'pageBreaks', label: 'Mark page breaks', type: 'boolean', default: true },
-		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+		{ id: 'pageBreaks', label: 'Mark page breaks', type: 'boolean', default: true, showIf: { param: 'format', equals: ['txt', 'md', 'html'] } },
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'format', equals: ['txt', 'md'] } }
 	],
 	seo: {
 		answer: 'Pull the text out of digital PDFs instantly. For scans, use OCR first to make the text readable.',
-		steps: ['Drop a PDF.', 'Choose plain text or Markdown.', 'Press Run, then copy or save the text.'],
-		limits: ['Scanned PDFs contain pictures of text — run “OCR PDF” on them first.']
+		steps: ['Drop a PDF.', 'Choose plain text, Markdown, HTML or counts.', 'Press Run, then copy or save the text.'],
+		limits: ['Scanned PDFs contain pictures of text — run “OCR PDF” on them first.', 'HTML and counts: text layer only, not an exact layout or OCR. No scripts, links or images. Use an unlocked PDF up to 25 MB and 100 pages.']
 	}
 });
 
@@ -884,8 +971,6 @@ export const editSign = defineTool({
 		limits: ['This adds a visual signature, not a certificate-based digital signature.']
 	}
 });
-
-const reviewLimit = 'Unlocked PDFs only, up to 25 MB and 100 pages each.';
 
 export const inspect = defineTool({
 	id: 'pdf.inspect',

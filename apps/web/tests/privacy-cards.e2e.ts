@@ -113,6 +113,47 @@ async function coordinates(page: Page, left: number, top: number, width: number,
 		await page.getByLabel(`${label} (px)`, { exact: true }).fill(String(value));
 }
 
+test('switching into and out of private editors discards a pending batch intake', async ({
+	page
+}) => {
+	for (const [slug, open, close] of [
+		['pixelate-or-blur-areas', 'Private screenshot review', 'Clear & return to batch tools'],
+		['favicon-generator', 'Use initials or emoji', 'Clear & return to logos']
+	] as const) {
+		await page.goto(`tools/${slug}`);
+		const finish = await page.evaluateHandle(() => {
+			const file = new File(['not used'], 'private-canary.png', { type: 'image/png' });
+			const head = file.slice();
+			const bytes = head.arrayBuffer();
+			let release: () => void;
+			const wait = new Promise<void>((resolve) => (release = resolve));
+			// Keep the type check in flight until the original batch workspace is visible again.
+			head.arrayBuffer = async () => {
+				document.documentElement.dataset.reading = 'yes';
+				await wait;
+				return bytes;
+			};
+			file.slice = () => head;
+			const event = new Event('paste', { bubbles: true, cancelable: true });
+			Object.defineProperty(event, 'clipboardData', { value: { files: [file] } });
+			document.body.dispatchEvent(event);
+			return async () => {
+				release();
+				await bytes;
+				await new Promise(requestAnimationFrame);
+			};
+		});
+		await expect(page.locator('html')).toHaveAttribute('data-reading', 'yes');
+		await button(page, open).click();
+		await expect(pick(page)).toHaveCount(slug === 'favicon-generator' ? 0 : 1);
+		await button(page, close).click();
+		await finish.evaluate((release) => release());
+		await finish.dispose();
+		await expect(page.getByRole('region', { name: 'Drop your files' })).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Input files' })).toHaveCount(0);
+	}
+});
+
 test(
 	'private area intake rejects bad files and flattens only approved pixels without source metadata',
 	base,

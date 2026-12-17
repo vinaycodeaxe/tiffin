@@ -1,6 +1,7 @@
 import { ToolError } from '@tiffin/core';
 import Papa from 'papaparse';
 import { safeCell } from '../lib/table';
+import { jsonTree, type JsonNode } from '../lib/json-tree';
 import { makeFile } from '../lib/util';
 
 export type DataKind = 'csv' | 'json';
@@ -49,9 +50,6 @@ function csvDocument(text: string) {
 	return { kind: 'csv' as const, fields, count: rows.length, header: header!, rows };
 }
 
-type Node = { kind: 'array'; items: Node[] } | { kind: 'object'; pairs: [string, Node][] } |
-	{ kind: 'scalar'; field: string; raw: string };
-
 function scalarKey(raw: string) {
 	if (raw.startsWith('"')) return JSON.stringify(JSON.parse(raw));
 	if (!/^-?\d/.test(raw)) return raw;
@@ -68,59 +66,13 @@ function scalarKey(raw: string) {
 }
 
 function jsonDocument(text: string) {
-	// Validate with the native parser, but keep the original number tokens (including large IDs).
-	try {
-		JSON.parse(text);
-	} catch {
-		throw new ToolError('Check the JSON syntax before masking it.');
-	}
-	const tokens = text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g);
-	const next = (): string => tokens.next().value?.[0] ?? '';
-	let token = next();
-	function take() {
-		const current = token;
-		token = next();
-		return current;
-	}
 	const fields = new Map<string, MaskField>();
 	const containers = new Set<string>();
-	let values = 0;
-	function visit(path: string, depth: number, property: boolean): Node {
-		if (depth > 48 || path.length > 1024) throw new ToolError('Use shorter JSON paths with up to 48 levels.');
-		if (++values > maxValues) throw tooMany();
-		const raw = take();
-		if (raw === '[') {
-			containers.add(path);
-			const items: Node[] = [];
-			while (token !== ']') {
-				items.push(visit(path + '[*]', depth + 1, false));
-				if (token === ',') take();
-			}
-			take();
-			return { kind: 'array', items };
-		}
-		if (raw === '{') {
-			containers.add(path);
-			const pairs: [string, Node][] = [];
-			const seen = new Set<string>();
-			while (token !== '}') {
-				const key = take();
-				const name = JSON.parse(key) as string;
-				if (seen.has(name)) throw new ToolError('Duplicate JSON keys are ambiguous. Use unique keys in each object.');
-				seen.add(name);
-				take(); // colon
-				const segment = /^[A-Za-z_]\w*$/.test(name) ? '.' + name : `[${JSON.stringify(name)}]`;
-				pairs.push([key, visit(path + segment, depth + 1, true)]);
-				if (token === ',') take();
-			}
-			take();
-			return { kind: 'object', pairs };
-		}
-		fields.set(path, { id: path, label: path, canDrop: property });
+	const root = jsonTree(text, (path, property, container) => {
+		if (container) containers.add(path);
+		else fields.set(path, { id: path, label: path, canDrop: property });
 		if (fields.size > maxFields) throw tooMany();
-		return { kind: 'scalar', field: path, raw };
-	}
-	const root = visit('$', 0, false);
+	});
 	if (root.kind === 'scalar' || !fields.size) throw new ToolError('Choose a JSON object or array with values to mask.');
 	if ([...fields.keys()].some((k) => containers.has(k)))
 		throw new ToolError('A JSON path contains both containers and single values. Separate the records before masking.');
@@ -161,7 +113,7 @@ export async function maskData(doc: ReturnType<typeof maskDocument>, actions: Re
 		const rows = doc.rows.map((row) => keep.map((i) => actions.get(String(i)) === 'replace' ? replace(row[i]!) : safe(row[i]!)));
 		output = Papa.unparse([header, ...rows], { quotes: true, newline: '\r\n' }) + '\r\n';
 	} else {
-		const write = (node: Node): string => {
+		const write = (node: JsonNode): string => {
 			if (node.kind === 'array') return '[' + node.items.map(write).join(',') + ']';
 			if (node.kind === 'object') {
 				const pairs = node.pairs.filter(([, child]) => child.kind !== 'scalar' || actions.get(child.field) !== 'drop');

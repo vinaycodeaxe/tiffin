@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { formatBytes, type TFile } from '@tiffin/core';
+	import { formatBytes, ToolError, type TFile } from '@tiffin/core';
 	import {
 		jsonToRows,
 		parseDelimited,
@@ -11,14 +11,17 @@
 		toYaml
 	} from '@tiffin/tools/lib/data';
 	import { parseJson, sortKeysDeep } from '@tiffin/tools/lib/table';
-	import { download } from '#lib/files.js';
+	import { jsonAction, pathParts, type JsonAction } from '@tiffin/tools/lib/json-actions';
+	import { childPath } from '@tiffin/tools/lib/json-tree';
+	import { studioDownloads } from './downloads';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
-	let { files = [], mode }: { files?: TFile[]; mode?: string } = $props();
+	let { takeFiles, mode }: { takeFiles: () => TFile[]; mode?: string } = $props();
+	const downloads = studioDownloads();
 
 	const SAMPLE = `{"order":{"id":"A-1042","placed":"2025-03-14T09:30:00Z","paid":true,"customer":{"name":"Priya K","city":"Pune"},"items":[{"sku":"thali-veg","qty":2,"price":180},{"sku":"lassi","qty":1,"price":60}],"notes":null}}`;
 
@@ -33,7 +36,13 @@
 
 	let input = $state(sample(initial));
 	let name = $state(`data.${initial}`);
-	let view = $state<'tree' | 'text' | 'yaml' | 'csv'>(initial === 'json' ? 'tree' : 'text');
+	let view = $state<'tree' | 'text' | 'yaml' | 'csv' | 'actions'>(
+		initial === 'json' ? 'tree' : 'text'
+	);
+	let action = $state<JsonAction>('flatten');
+	let path = $state('$');
+	let reader = $state.raw<FileReader>();
+	let readError = $state('');
 	let indent = $state<'2' | '4' | 'tab' | 'min'>('2');
 	let sortKeys = $state(false);
 	let selected = $state('$');
@@ -65,12 +74,15 @@
 	});
 
 	onMount(() => {
-		const f = files.find((x) => /json|yaml|text/.test(x.type));
-		if (f) void loadFile(f.blob, f.name);
+		const files = takeFiles();
+		const f = files[0];
+		if (f && files.length === 1) loadFile(f.blob, f.name);
+		else if (files.length) clear('Choose one file at a time.');
+		return clear;
 	});
 
 	const parsed = $derived.by(() => {
-		if (!input.trim()) return { ok: false as const, error: null, hint: null };
+		if (!input.trim() || view === 'actions') return { ok: false as const, error: null, hint: null };
 		try {
 			const value = parseInput(input, name);
 			return { ok: true as const, value: sortKeys ? sortKeysDeep(value) : value };
@@ -109,6 +121,18 @@
 	});
 
 	const output = $derived.by((): { text: string; ext: string; type: string; error?: string } => {
+		if (view === 'actions') {
+			const format =
+				action === 'unescape'
+					? { ext: 'txt', type: 'text/plain' }
+					: { ext: 'json', type: 'application/json' };
+			try {
+				return { text: jsonAction(input, action, path), ...format };
+			} catch (e) {
+				if (!(e instanceof ToolError)) throw e;
+				return { text: '', ...format, error: e.message };
+			}
+		}
 		if (!parsed.ok) return { text: '', ext: 'json', type: 'application/json' };
 		if (view === 'yaml')
 			return { text: toYaml(parsed.value), ext: 'yaml', type: 'application/yaml' };
@@ -128,22 +152,48 @@
 		};
 	});
 
-	async function loadFile(blob: Blob, n: string) {
+	function clear(message = '') {
+		reader?.abort();
+		reader = undefined;
+		input = '';
+		name = `data.${initial}`;
+		readError = message;
+		selected = path = '$';
+		action = 'flatten';
+		sortKeys = false;
+		view = initial === 'json' ? 'tree' : 'text';
+		downloads.reset();
+	}
+
+	function loadFile(blob: Blob, n: string) {
+		clear();
 		if (blob.size > 50 * 1024 * 1024) {
-			input = '';
-			name = n;
+			readError = 'Use a file up to 50 MiB.';
 			return;
 		}
-		input = await blob.text();
-		name = n;
-		selected = '$';
+		const active = new FileReader();
+		reader = active;
+		active.onerror = () => clear('Could not read this file.');
+		active.onload = () => {
+			if (reader !== active || !(active.result instanceof ArrayBuffer)) return;
+			reader = undefined;
+			try {
+				input = new TextDecoder('utf-8', { fatal: true }).decode(active.result);
+				name = n;
+			} catch (e) {
+				if (!(e instanceof TypeError)) throw e;
+				clear('Use a UTF-8 text file.');
+			}
+		};
+		active.readAsArrayBuffer(blob);
 	}
 
 	function drop(e: DragEvent) {
 		const f = e.dataTransfer?.files[0];
 		if (!f) return;
 		e.preventDefault();
-		void loadFile(f, f.name);
+		if (e.dataTransfer?.files.length !== 1) clear('Drop one file at a time.');
+		else loadFile(f, f.name);
 	}
 
 	function save() {
@@ -153,7 +203,7 @@
 				? JSON.stringify(parsed.ok ? parsed.value : null, null, 2) + '\n'
 				: output.text;
 		const ext = view === 'tree' ? 'json' : output.ext;
-		download({
+		downloads.save({
 			name: `${base}.${ext}`,
 			type: output.type,
 			blob: new Blob([text], { type: output.type })
@@ -161,16 +211,18 @@
 	}
 
 	function apply() {
-		if (view === 'text' && output.text) input = output.text;
+		input = output.text;
+		selected = '$';
+		downloads.reset();
+		if (view === 'actions') {
+			if (action === 'flatten') action = 'expand';
+			else if (action === 'escape') action = 'unescape';
+			else view = 'text';
+			name = 'data.json';
+		}
 	}
 
 	const typeOf = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
-	const childPath = (p: string, k: string | number) =>
-		typeof k === 'number'
-			? `${p}[${k}]`
-			: /^[A-Za-z_$][\w$]*$/.test(k)
-				? `${p}.${k}`
-				: `${p}[${JSON.stringify(k)}]`;
 	const isOpen = (p: string, d: number) => !closed.has(p) && (opened.has(p) || d < depthDefault);
 	function toggle(p: string, d: number) {
 		if (isOpen(p, d)) {
@@ -194,14 +246,15 @@
 	const valueAt = (path: string): unknown => {
 		if (!parsed.ok) return undefined;
 		try {
-			const segs = [
-				...path.matchAll(/\.([A-Za-z_$][\w$]*)|\[(\d+)\]|\[("(?:[^"\\]|\\.)*")\]/g)
-			].map((m) => m[1] ?? (m[2] !== undefined ? Number(m[2]) : (JSON.parse(m[3]!) as string)));
-			return segs.reduce<unknown>(
-				(v, k) => (v as Record<string | number, unknown>)?.[k as string],
+			return pathParts(path).reduce<unknown>(
+				(v, k) =>
+					k !== null && v && typeof v === 'object' && Object.hasOwn(v, k)
+						? (v as Record<string | number, unknown>)[k]
+						: undefined,
 				parsed.value
 			);
-		} catch {
+		} catch (e) {
+			if (!(e instanceof ToolError)) throw e;
 			return undefined;
 		}
 	};
@@ -210,6 +263,7 @@
 
 {#snippet node(key: string | number | null, value: unknown, path: string, depth: number)}
 	{@const t = typeOf(value)}
+	{@const label = typeof key === 'string' && !key.trim() ? JSON.stringify(key) : key}
 	{#if t === 'object' || t === 'array'}
 		{@const entries =
 			t === 'array'
@@ -223,7 +277,7 @@
 					type="button"
 					class="tog"
 					aria-expanded={open}
-					aria-label="{open ? 'Collapse' : 'Expand'} {key ?? 'root'}"
+					aria-label="{open ? 'Collapse' : 'Expand'} {label ?? 'root'}"
 					onclick={() => toggle(path, depth)}
 				>
 					<Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
@@ -234,7 +288,7 @@
 						class:idx={typeof key === 'number'}
 						onclick={() => (selected = path)}
 					>
-						{key}
+						{label}
 					</button><span class="p">:</span>{/if}
 				<span class="brace">{t === 'array' ? '[' : '{'}</span>{#if !open}<span class="count">
 						{entries.length}
@@ -273,7 +327,7 @@
 						class:idx={typeof key === 'number'}
 						onclick={() => (selected = path)}
 					>
-						{key}
+						{label}
 					</button><span class="p">:</span>{/if}
 				<span class="v {t}">{leaf(value)}</span>
 			</div>
@@ -295,24 +349,35 @@
 						accept=".json,.yaml,.yml,.csv,.tsv,application/json,application/yaml,text/csv,text/plain"
 						onchange={(e) => {
 							const f = e.currentTarget.files?.[0];
-							if (f) void loadFile(f, f.name);
+							if (f) loadFile(f, f.name);
+							e.currentTarget.value = '';
 						}}
 					/>
 				</label>
 				<Button
 					size="sm"
 					variant="ghost"
-					onclick={() => ((input = sample(initial)), (name = `data.${initial}`))}
+					onclick={() => {
+						clear();
+						input = sample(initial);
+					}}
 				>
 					Sample
 				</Button>
-				<Button size="sm" variant="ghost" icon="trash" onclick={() => (input = '')}>Clear</Button>
+				<Button size="sm" variant="ghost" icon="trash" onclick={() => clear()}>Clear</Button>
 			</div>
 		</div>
 		<textarea
 			id="json-in"
 			class="input"
 			bind:value={input}
+			disabled={!!reader}
+			autocomplete="off"
+			oninput={() => {
+				readError = '';
+				selected = '$';
+				downloads.reset();
+			}}
 			spellcheck="false"
 			placeholder={initial === 'csv'
 				? 'Paste CSV or JSON, or drop a .csv or .json file here'
@@ -320,7 +385,9 @@
 			ondragover={(e) => e.preventDefault()}
 			ondrop={drop}></textarea>
 		<p class="status" aria-live="polite">
-			{#if parsed.ok && stats}
+			{#if readError}<span role="alert" class="err">{readError}</span>
+			{:else if reader}Reading…
+			{:else if parsed.ok && stats}
 				<Chip tone="local" icon="circle-check">Valid</Chip>
 				<span class="muted">
 					{formatBytes(new Blob([input]).size)} · {stats.nodes.toLocaleString()} values · depth {stats.depth}
@@ -343,19 +410,74 @@
 					{ value: 'tree', label: 'Tree', icon: 'git-branch' },
 					{ value: 'text', label: initial === 'json' ? 'Format' : 'JSON', icon: 'braces' },
 					{ value: 'yaml', label: 'YAML' },
-					{ value: 'csv', label: 'CSV' }
+					{ value: 'csv', label: 'CSV' },
+					...(initial === 'json' ? [{ value: 'actions' as const, label: 'Transform' }] : [])
 				]}
 			/>
-			<label class="check"><input type="checkbox" bind:checked={sortKeys} /> Sort keys</label>
+			{#if view !== 'actions'}<label class="check">
+					<input type="checkbox" bind:checked={sortKeys} /> Sort keys
+				</label>{/if}
 		</div>
 
-		{#if !parsed.ok}
+		{#if view === 'actions'}
+			<label>
+				JSON action
+				<select class="input" bind:value={action}>
+					<option value="flatten">Flatten to paths</option>
+					<option value="expand">Expand paths</option>
+					<option value="query">Query values</option>
+					<option value="escape">Escape as a JSON string</option>
+					<option value="unescape">Unescape a JSON string</option>
+				</select>
+			</label>
+			{#if action === 'query'}
+				<label>
+					Query path
+					<input
+						class="input mono"
+						bind:value={path}
+						maxlength="1024"
+						autocomplete="off"
+						spellcheck="false"
+					/>
+				</label>
+				<p class="muted">
+					Start with $. Use .key, ["a.b"], [0] or [*] for array items. Wildcards return up to 1,000
+					matching values. No code or filters.
+				</p>
+			{:else if action === 'flatten' || action === 'expand'}
+				<p class="muted">
+					Each key is a path from $. Quoted keys stay distinct from indexes and nested fields. Empty
+					arrays, objects and exact number tokens are kept. Use the result as input to reverse
+					Flatten.
+				</p>
+			{:else}
+				<p class="muted">
+					Escape wraps the input text in double quotes. Unescape decodes one JSON string as plain
+					text.
+				</p>
+			{/if}
+			<p class="muted">Works on the original input, up to 1 MiB, 48 levels and 100,000 values.</p>
+		{/if}
+		{#if view !== 'actions' && !parsed.ok}
 			<p class="muted empty">Fix the input to see the result.</p>
-		{:else if view === 'tree'}
+		{:else if view === 'tree' && parsed.ok}
 			<div class="row">
 				<div class="path mono" title="Path of the selected value">{selected}</div>
 				<div class="actions">
 					<CopyButton text={selected} label="Copy path" />
+					{#if initial === 'json'}
+						<Button
+							size="sm"
+							onclick={() => {
+								path = selected;
+								action = 'query';
+								view = 'actions';
+							}}
+						>
+							Query path
+						</Button>
+					{/if}
 					{#if selectedValue !== null && selectedValue !== undefined}<CopyButton
 							text={() =>
 								typeof selectedValue === 'string'
@@ -384,17 +506,28 @@
 					]}
 				/>
 			{/if}
+			{#if view === 'csv'}<p class="muted">
+					CSV is a flat table. Nested keys or arrays may lose structure. Use Transform on JSON
+					Studio for reversible paths.
+				</p>{/if}
 			{#if output.error}
-				<p class="err">{output.error}</p>
+				<p class="err" role="alert">{output.error}</p>
 			{:else}
-				<pre class="out">{output.text.length > 400_000
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
+				<pre class="out" role="region" aria-label="Output preview" tabindex="0">{output.text
+						.length > 400_000
 						? output.text.slice(0, 400_000) + '\n…'
 						: output.text}</pre>
 			{/if}
 		{/if}
-		{#if parsed.ok}
+		{#if (parsed.ok || view === 'actions') && (view === 'tree' || !output.error)}
 			<div class="actions end">
-				{#if view === 'text'}<Button size="sm" variant="ghost" icon="undo-2" onclick={apply}>
+				{#if view === 'text' || view === 'actions'}<Button
+						size="sm"
+						variant="ghost"
+						icon="undo-2"
+						onclick={apply}
+					>
 						Use as input
 					</Button>{/if}
 				<CopyButton
@@ -423,6 +556,7 @@
 		}
 	}
 	.pane {
+		overflow-wrap: anywhere;
 		padding: var(--s-4);
 		display: flex;
 		flex-direction: column;
