@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { detectDevice } from '@tiffin/core';
+import { audioOverlap, checkEdit, checkFrame, coversFrame, frameAt, outputSize, padded, silence, type ClipInfo } from '../src/lib/video-edit';
+import { Resampler } from '../src/lib/merge';
 import {
 	autoShortSide,
 	budgetBitrate,
@@ -17,6 +20,65 @@ import {
 	splitBudget
 } from '../src/lib/media';
 import { TARGET_MB } from '../src/media/compress.run';
+import { device } from './helpers';
+
+describe('video edits', () => {
+	const clip: ClipInfo = { width: 320, height: 240, type: 'video/webm', audio: true, duration: 1.25, times: [0, 0.45, 0.95, 1] };
+	const box = { left: 8, top: 2, width: 100, height: 50 };
+	const span = { start: 0.55, end: 0.70 };
+	const edit = { mode: 'redact', covers: [{ ...span, box }], mutes: [span] };
+
+	it('covers the whole held frame, even when neither endpoint falls on a frame boundary', () => {
+		expect(frameAt(clip.times, 0.6)).toBe(1);
+		expect(clip.times.map((_, i) => coversFrame(span, clip, i))).toEqual([false, true, false, false]);
+		expect(clip.times.map((_, i) => coversFrame({ start: 0.95, end: 1 }, clip, i))).toEqual([false, false, true, false]);
+		const rounded = { ...clip, times: [0, 0.4496, 0.9504] };
+		expect(coversFrame({ start: 0.4497, end: 0.6 }, rounded, 0)).toBe(true);
+		expect(coversFrame({ start: 0.6, end: 0.9501 }, rounded, 2)).toBe(true);
+		expect(padded(box, clip)).toEqual({ left: 0, top: 0, width: 116, height: 60 });
+	});
+
+	it('mutes partial buffers on both channels with a guard band, not whole neighbouring chunks', () => {
+		const planes = () => [new Float32Array(12_000).fill(1), new Float32Array(12_000).fill(-1)];
+		const a = planes();
+		const b = planes();
+		silence(a, 12_000, [span]);
+		silence(b, 24_000, [span]);
+		expect(a.map((p) => [p[11_400], p.at(-1)])).toEqual([[1, 0], [-1, 0]]);
+		for (const channel of b) expect(channel.every((x) => x === 0)).toBe(true);
+		const c = planes();
+		silence(c, 36_000, [span]);
+		expect(c.map((p) => [p[0], p[1000]])).toEqual([[0, 1], [0, -1]]);
+		expect(audioOverlap({ start: 0.50001, end: 0.50002 }, 24_000, 1024)).toEqual([0, 1]);
+	});
+
+	it('rejects a single bad edit rather than skipping it, and checks device and playback limits', () => {
+		expect(() => checkEdit(edit, clip, device)).not.toThrow();
+		for (const invalid of [
+			{ ...edit, covers: [] },
+			{ ...edit, covers: [...edit.covers, { ...span, box: { ...box, top: 191 } }] },
+			{ ...edit, covers: [{ ...span, box: { ...box, width: 0.5 } }] },
+			{ ...edit, mutes: [span, { start: 1, end: 1 }] },
+			{ ...edit, mutes: [{ start: -1, end: Infinity }] },
+			{ mode: 'reframe', crop: box, width: 299 },
+			{ mode: 'speed', rate: NaN },
+			{ mode: 'speed', rate: 0 }
+		]) expect(() => checkEdit(invalid, clip, device)).toThrow();
+		expect(() => checkEdit(edit, { ...clip, audio: false }, device)).toThrow(/no sound/);
+		const small = detectDevice({ userAgent: 'Android', deviceMemory: 1 });
+		expect(() => checkFrame({ width: 1920, height: 1080 }, small)).toThrow(/limits/);
+		expect(() => checkEdit({ mode: 'speed', rate: 0.5 }, { ...clip, duration: 45 }, small)).toThrow(/too long/);
+		expect(outputSize(clip, { mode: 'reframe', crop: box, width: 78 })).toEqual({ width: 78, height: 40 });
+	});
+
+	it('keeps sound on the retimed video clock over irregular blocks at 44.1 kHz', () => {
+		const resampler = new Resampler(44_100 * 1.5, 48_000);
+		let frames = 0;
+		for (let start = 0; start < 44_100; start += 997)
+			frames += resampler.push([new Float32Array(Math.min(997, 44_100 - start))])[0]!.length;
+		expect(frames + resampler.flush()[0]!.length).toBe(32_000);
+	});
+});
 
 describe('media times', () => {
 	it('parses seconds, minutes and hours', () => {

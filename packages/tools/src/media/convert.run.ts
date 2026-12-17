@@ -1,6 +1,6 @@
 import { renameFile, ToolError, extOf, type RunFn } from '@tiffin/core';
 import type { QualityLevel } from 'mediabunny';
-import { CONTAINERS, isContainer, transcode } from '../lib/media';
+import { CONTAINERS, isContainer, transcode, videoOrientation } from '../lib/media';
 import { makeFile, str, u8Part } from '../lib/util';
 
 const MP3_KBPS: Record<string, number> = { high: 192, medium: 128, low: 96 };
@@ -16,7 +16,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		f,
 		{
 			container: to,
-			video: { quality },
+			video: { quality, ...videoOrientation(params.rotate, params.flip) },
 			audio: to === 'mp3' ? { bitrate: (MP3_KBPS[quality] ?? 192) * 1000 } : { quality },
 			stripTags: params.strip === true
 		},

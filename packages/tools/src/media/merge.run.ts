@@ -14,7 +14,7 @@ import {
 	type Container
 } from '../lib/media';
 import { mergeSize, Resampler, toChannels } from '../lib/merge';
-import { makeFile, str, throwIfAborted, u8Part } from '../lib/util';
+import { makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 const RATE = 48_000;
 const CHANNELS = 2;
@@ -60,6 +60,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const info = CONTAINERS[container];
 		const withVideo = info.video && anyVideo;
 		const withAudio = clips.some((c) => c.audio);
+		const fit = params.fit === 'cover' ? 'cover' : 'contain';
 		// Check every file can be read before spending minutes on the ones before it.
 		for (const c of clips) {
 			if (withVideo && c.video && !(await c.video.canDecode()))
@@ -78,7 +79,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		let videoSource: CanvasSource | null = null;
 		if (withVideo) {
 			const first = clips.find((c) => c.video)!.video!;
-			const size = mergeSize({ width: first.displayWidth, height: first.displayHeight });
+			const size = mergeSize({ width: first.displayWidth, height: first.displayHeight }, num(params.shortSide, 0));
 			const supported = format.getSupportedVideoCodecs();
 			const codec = await M.getFirstEncodableVideoCodec((VIDEO_PREFS[container] ?? supported).filter((c) => supported.includes(c)), size);
 			if (!codec) {
@@ -119,12 +120,14 @@ export const run: RunFn = async (files, params, ctx) => {
 					throwIfAborted(ctx.signal);
 					const t = offset + Math.max(0, sample.timestamp - c.base);
 					const d = sample.duration > 0 ? sample.duration : 1 / 30;
-					// Hold the previous picture over any gap, then draw this one letterboxed.
-					if (t > videoEnd + 0.001) await videoSource.add(videoEnd, t - videoEnd);
-					g.fillStyle = '#000';
-					g.fillRect(0, 0, canvas.width, canvas.height);
-					sample.drawWithFit(g, { fit: 'contain' });
-					sample.close();
+					try {
+						if (t > videoEnd + 0.001) await videoSource.add(videoEnd, t - videoEnd);
+						g.fillStyle = str(params.background, '#000000');
+						g.fillRect(0, 0, canvas.width, canvas.height);
+						sample.drawWithFit(g, { fit });
+					} finally {
+						sample.close();
+					}
 					await videoSource.add(Math.max(t, videoEnd), d);
 					videoEnd = Math.max(t, videoEnd) + d;
 					ctx.progress(0.02 + (0.95 * t) / total, `Joining ${c.file.name}`);

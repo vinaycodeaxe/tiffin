@@ -60,6 +60,7 @@
 		'silence-trimmer': () => import('./sound/SilenceTrimmer.svelte'),
 		'audio-editor': () => import('./sound/AudioEditor.svelte'),
 		metronome: () => import('./sound/Metronome.svelte'),
+		'video-editor': () => import('./VideoStudio.svelte'),
 		color: () => import('./ColorStudio.svelte'),
 		creator: () => import('./CreatorStudio.svelte'),
 		'photo-editor': () => import('./publishing/PhotoStudio.svelte'),
@@ -115,7 +116,14 @@
 </script>
 
 {#if Studio}
-	<Studio {files} {takeFiles} mode={tool.mode} accept={tool.accepts} maxFiles={tool.maxFiles} />
+	<Studio
+		{tool}
+		{files}
+		{takeFiles}
+		mode={tool.mode}
+		accept={tool.accepts}
+		maxFiles={tool.maxFiles}
+	/>
 {:else if failed}
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />

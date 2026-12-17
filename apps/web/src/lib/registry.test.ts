@@ -33,6 +33,26 @@ it('separates audio inspection, editing and practice from the existing converter
 	expect(sound('audio/wav', 'audio/wav')).toEqual([]);
 });
 
+it('distinguishes timed covers, spatial crops, retiming and trim for single supported clips', () => {
+	for (const [id, queries] of [
+		['media.redact', ['redact video', 'screen recording redaction', 'mask video']],
+		['media.reframe', ['crop video', 'reframe video', 'video aspect ratio']],
+		['media.speed', ['speed up video', 'slow motion', 'change video speed']],
+		['media.trim', ['trim video', 'cut video']]
+	] as const) {
+		for (const query of queries) expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	}
+	const studios = ['media.redact', 'media.reframe', 'media.speed'];
+	const next = (type: string) =>
+		resultSuggestions([{ type }], registry.require('media.trim')).map((t) => t.id);
+	for (const id of studios) {
+		expect(next('video/mp4')).toContain(id);
+		expect(next('audio/mp4')).not.toContain(id);
+		expect(suggest('video/webm', 'video/webm').tools).not.toContain(id);
+		expect(suggest('video/x-matroska').tools).not.toContain(id);
+	}
+});
+
 it('ranks conversion direction before loose format mentions, even for pairs not listed in keywords', () => {
 	for (const [query, id] of [
 		['BMP to PNG', 'image.convert'],

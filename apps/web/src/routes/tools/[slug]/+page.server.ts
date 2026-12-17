@@ -209,6 +209,11 @@ const related: Record<string, string[]> = {
 		'media.denoise',
 		'media.metronome'
 	],
+	'media.record': ['media.redact', 'media.trim', 'media.reframe', 'media.speed', 'media.compress'],
+	'media.trim': ['media.reframe', 'media.speed', 'media.redact', 'media.merge', 'media.compress'],
+	'media.redact': ['media.trim', 'media.reframe', 'media.frames', 'media.compress'],
+	'media.reframe': ['media.redact', 'media.speed', 'media.trim', 'media.merge'],
+	'media.speed': ['media.reframe', 'media.trim', 'media.merge', 'media.compress'],
 	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
 	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
 	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],

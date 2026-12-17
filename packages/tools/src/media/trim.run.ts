@@ -1,5 +1,5 @@
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
-import { CONTAINERS, containerFor, formatTime, openMedia, parseTime, transcode, type Container } from '../lib/media';
+import { CONTAINERS, containerFor, formatTime, openMedia, parseTime, transcode, videoOrientation, type Container } from '../lib/media';
 import { makeFile, str, u8Part } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
@@ -21,14 +21,13 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (end - start < 0.1) throw new ToolError('The end must come after the start.', `“${f.name}” is ${formatTime(duration)} long.`);
 
 	const resize = str(params.resize, 'original');
-	const rotate = Number(str(params.rotate, '0'));
 	const out = await transcode(
 		f,
 		{
 			container,
 			video: {
 				...(resize !== 'original' ? { shortSide: Number(resize) } : {}),
-				...(rotate === 90 || rotate === 180 || rotate === 270 ? { rotate } : {})
+				...videoOrientation(params.rotate, params.flip)
 			},
 			audio: { discard: params.mute === true },
 			trim: { start, end },
