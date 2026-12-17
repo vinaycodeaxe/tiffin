@@ -1,6 +1,6 @@
 import type { ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
-import { stillTypes } from '../lib/still-limits';
+import { maxGifFrames, stillTypes } from '../lib/still-limits';
 import { defineTool } from '../lib/util';
 
 const formatOptions = [
@@ -774,6 +774,24 @@ export const comparison = defineTool({
 		answer: 'Compare two images with a before and after slider. Count changed pixels, locate the first difference and save a black and white difference map.',
 		steps: ['Choose the before and after images separately, or drop the pair in order.', 'Move the slider with a pointer or arrow keys.', 'Read the full-resolution pixel count and download the difference map as a PNG.'],
 		limits: ['Images must have matching dimensions. This compares decoded pixels, not file bytes or metadata.']
+	}
+});
+
+export const imagesToGif = defineTool({
+	...stillStudio,
+	id: 'image.to-gif',
+	title: 'Images to GIF',
+	summary: 'Arrange still images into an animated GIF with a delay for each frame and optional looping.',
+	keywords: ['gif maker', 'maker', 'photos to gif', 'png to gif', 'jpg to gif', 'animated gif', 'frame sequence', 'animation', 'slideshow'],
+	icon: 'film',
+	ui: 'images-to-gif',
+	minFiles: 2,
+	maxFiles: maxGifFrames,
+	produces: ['image/gif'],
+	seo: {
+		answer: 'Turn a sequence of JPEG, PNG or WebP stills into an animated GIF. Reorder the frames, set individual delays and choose whether it repeats.',
+		steps: ['Choose two or more stills.', 'Move frames earlier or later, adjust delays and set the longest side.', 'Make the GIF, then play it on request or download it.'],
+		limits: ['The first image sets the shape. Other images fit inside it without cropping. Padding and transparency are white. Colours are reduced to at most 256 per frame.']
 	}
 });
 

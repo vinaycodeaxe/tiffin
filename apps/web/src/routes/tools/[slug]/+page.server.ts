@@ -53,6 +53,15 @@ const related: Record<string, string[]> = {
 		'image.colour-vision'
 	],
 	'image.compare': ['image.photo-editor', 'image.resize', 'image.compress', 'image.collage'],
+	'image.to-gif': [
+		'media.to-gif',
+		'media.frames',
+		'image.resize',
+		'image.photo-editor',
+		'image.collage'
+	],
+	'image.collage': ['image.to-gif', 'image.compare', 'image.photo-editor', 'image.resize'],
+	'media.frames': ['image.to-gif', 'media.to-gif', 'image.collage', 'image.compare'],
 	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
 	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
 	'image.crop': [

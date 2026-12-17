@@ -39,6 +39,7 @@
 		creator: () => import('./CreatorStudio.svelte'),
 		'photo-editor': () => import('./publishing/PhotoStudio.svelte'),
 		'image-comparison': () => import('./publishing/ImageComparison.svelte'),
+		'images-to-gif': () => import('./publishing/GifStudio.svelte'),
 		'colour-vision': () => import('./publishing/VisionStudio.svelte'),
 		timestamp: () => import('./TimestampStudio.svelte'),
 		cron: () => import('./CronStudio.svelte'),
