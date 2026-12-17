@@ -1,5 +1,5 @@
 import { activeDownloads, captureClipboard, expect, test } from './fixtures';
-import { imagePixels } from './formats';
+import { imagePixels, pngSize } from './formats';
 import { accessibleStudio, matchesPreview, narrow, saveImage } from './publishing';
 
 test.beforeEach(narrow);
@@ -49,13 +49,29 @@ test('renders plain, indented code without loading its links or running the text
 	expect(requests).toEqual([]);
 	const wrap = page.getByRole('checkbox', { name: 'Wrap long lines' });
 	await wrap.uncheck();
+	await source.fill('x');
+	await expect(page.getByText(/\b1 row\b/)).toBeVisible();
+	const single = pngSize(await saveImage(page));
 	await source.fill('x'.repeat(500));
 	await expect(page.getByRole('alert')).toContainText('too wide');
 	await expect(save).toBeDisabled();
 	await wrap.check();
 	await expect(save).toBeEnabled();
 	const wrapped = await saveImage(page);
-	expect((await imagePixels(page, wrapped, [])).height).toBeGreaterThan(plain.height);
+	await matchesPreview(page, wrapped);
+	const { width, height } = pngSize(wrapped);
+	expect(height).toBeGreaterThan(single.height);
+	// Font widths vary. Check for ink with room on both sides of the first and last rows.
+	for (const y of [single.height / 2, height - single.height / 2]) {
+		const row = await imagePixels(
+			page,
+			wrapped,
+			Array.from({ length: width }, (_, x) => [x, y])
+		);
+		const ink = row.pixels.map(([r]) => r! > 180);
+		expect(ink.indexOf(true)).toBeGreaterThan(0);
+		expect(ink.lastIndexOf(true)).toBeLessThan(width - 1);
+	}
 	expect(await active()).toBeGreaterThan(0);
 	await accessibleStudio(page);
 	await page.getByRole('button', { name: 'Clear', exact: true }).click();
