@@ -142,6 +142,7 @@ const related: Record<string, string[]> = {
 		'image.colour-vision'
 	],
 	'image.compare': ['image.photo-editor', 'image.resize', 'image.compress', 'image.collage'],
+	'image.gif-frames': ['text.unicode', 'image.to-gif', 'media.frames', 'image.compare'],
 	'image.to-gif': [
 		'media.to-gif',
 		'media.frames',
@@ -157,7 +158,7 @@ const related: Record<string, string[]> = {
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
 	'text.thread': ['text.count', 'text.clean', 'image.social-card', 'dev.code-snapshot'],
 	'text.count': ['text.thread', 'text.clean', 'text.case', 'text.markdown', 'text.unicode'],
-	'text.unicode': ['text.count', 'text.clean', 'text.case'],
+	'text.unicode': ['image.gif-frames', 'text.count', 'text.clean', 'text.case'],
 	'image.social-card': ['text.thread', 'dev.code-snapshot', 'image.photo-editor', 'image.gradient'],
 	'image.crop': [
 		'image.photo-editor',

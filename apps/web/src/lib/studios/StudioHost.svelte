@@ -57,6 +57,7 @@
 		creator: () => import('./CreatorStudio.svelte'),
 		'photo-editor': () => import('./publishing/PhotoStudio.svelte'),
 		'image-comparison': () => import('./publishing/ImageComparison.svelte'),
+		'gif-frames': () => import('./publishing/GifFrames.svelte'),
 		'images-to-gif': () => import('./publishing/GifStudio.svelte'),
 		'colour-vision': () => import('./publishing/VisionStudio.svelte'),
 		'code-snapshot': () => import('./publishing/CodeSnapshot.svelte'),
