@@ -83,7 +83,7 @@ test.describe('Markdown editor', () => {
 			expect((await save(page, 'Markdown')).data.toString()).toBe(source);
 			if (!(await editor.isVisible())) await page.getByRole('radio', { name: 'Write' }).click();
 			await editor.fill('# Final draft');
-			await expect(outline.getByRole('button')).toHaveText(/Final draft/);
+			await expect(outline.getByRole('button')).toHaveText(['H1 Final draft']);
 			await expect(links).toContainText('No links');
 			await page.getByRole('button', { name: 'Clear', exact: true }).click();
 			await expect(outline).toContainText('No headings');
