@@ -16,6 +16,21 @@ export const entries: EntryGenerator = () => registry.all().map((t) => ({ slug: 
 
 // Public links can start a different task with a new file. Results handoffs cannot.
 const related: Record<string, string[]> = {
+	'archive.rename': ['archive.duplicates', 'archive.storage', 'archive.zip', 'archive.zip-encrypt'],
+	'archive.duplicates': ['archive.storage', 'archive.rename', 'security.checksum', 'archive.zip'],
+	'archive.storage': ['archive.duplicates', 'archive.rename', 'archive.zip', 'archive.extract'],
+	'archive.zip': [
+		'archive.rename',
+		'archive.duplicates',
+		'archive.storage',
+		'archive.zip-encrypt',
+		'archive.unzip'
+	],
+	'pdf.inspect': ['pdf.annotate', 'pdf.pages', 'pdf.crop', 'pdf.compare', 'pdf.resume'],
+	'pdf.annotate': ['pdf.inspect', 'pdf.edit-sign', 'pdf.redact', 'pdf.pages', 'pdf.compare'],
+	'pdf.duplex': ['pdf.scan', 'pdf.pages', 'pdf.merge', 'pdf.inspect', 'pdf.ocr'],
+	'pdf.pages': ['pdf.duplex', 'pdf.merge', 'pdf.inspect', 'pdf.annotate', 'pdf.crop', 'pdf.nup'],
+	'pdf.edit-sign': ['pdf.annotate', 'pdf.inspect', 'pdf.redact', 'pdf.pages', 'pdf.stamp'],
 	'utility.application': [
 		'pdf.resume',
 		'image.signature',
