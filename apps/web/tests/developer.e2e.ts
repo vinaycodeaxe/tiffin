@@ -429,6 +429,7 @@ test(
 		await related.getByRole('link', { name: /^Query string builder/ }).click();
 		await expect(page.getByLabel('Base link')).toBeVisible();
 		await page.goto('tools/diff-checker');
+		await expect(page.getByRole('table', { name: 'Line differences' })).toBeVisible();
 		await page.getByText(/Version control terms/).click();
 		await expect(page.getByText('A movable label for a line of work.')).toBeVisible();
 		await related.getByRole('link', { name: /^Change description helper/ }).click();

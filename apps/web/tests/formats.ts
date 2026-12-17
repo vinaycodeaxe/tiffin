@@ -19,6 +19,13 @@ export const fixture = (name: string): Buffer =>
 export async function expectAccessible(page: Page): Promise<void> {
 	if (test.info().project.name === 'webkit') return;
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+	// Wait for focus scrolling to settle before axe measures targets passing under the sticky bars.
+	await page.waitForFunction(async () => {
+		await document.fonts.ready;
+		const y = scrollY;
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		return scrollY === y;
+	});
 	const results = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 		.analyze();

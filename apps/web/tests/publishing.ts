@@ -33,13 +33,6 @@ export async function keepShelf(page: Page) {
 
 export async function accessibleStudio(page: Page) {
 	const workspace = page.locator('.publishing');
-	// Wait for focus scrolling to settle before axe measures targets passing under the sticky bars.
-	await page.waitForFunction(async () => {
-		await document.fonts.ready;
-		const y = scrollY;
-		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		return scrollY === y;
-	});
 	// DropZone briefly scales up on delivery. Measure layout once the effect settles.
 	await expect
 		.poll(() => workspace.evaluate((el) => el.scrollWidth - el.clientWidth))
