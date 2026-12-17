@@ -24,9 +24,11 @@ const PAGES = [
 
 function measure(extra) {
 	console.log(extra ? `Building with ${extra} placeholder tools…` : 'Building as is…');
-	execFileSync('pnpm', ['build'], {
+	// Measure the same prerendered pages and chunks, but don't allocate Azure routes for fake tools.
+	// The real build still writes and checks the complete hosting configuration.
+	execFileSync('pnpm', [extra ? 'build:pages' : 'build'], {
 		cwd: app,
-		stdio: 'ignore',
+		stdio: ['ignore', 'ignore', 'inherit'],
 		env: { ...process.env, BUDGET_EXTRA_TOOLS: extra ? String(extra) : '' }
 	});
 	return Object.fromEntries(PAGES.map((p) => [p, firstLoad(build, p).bytes]));

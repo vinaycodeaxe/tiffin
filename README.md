@@ -2,7 +2,7 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-The catalogue counts tasks, not individual formats, presets or shortcuts. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+The catalogue has 196 tasks: 75 file transformations and 121 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
 [Recipes](https://tiffin.tools/recipes) combine compatible file transformations. For example, [Email-ready PDF](https://tiffin.tools/recipes/email-ready-pdf) merges PDFs, compresses the result and adds page numbers. A shared recipe link contains the steps and settings, not your files.
 
@@ -15,11 +15,25 @@ Tools and AI models run on your device. Your browser saves them for offline use 
 These interactive tools work offline after first use. They are not recipe steps. They keep inputs and results off the shelf, even if you keep the shelf between visits. Files already on your shelf stay there.
 
 - **Privacy and integrity:** inspect file types, redact text, clean tracking links, review hidden XLSX content by count, mask CSV or JSON fields, and check backups against a SHA-256 manifest. Keep manifests private: they contain names and checksums. These checks cannot guarantee safety or anonymity.
-- **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect PDFs, interleave duplex scans or annotate a copy. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
-- **Images and publishing:** edit photos, compare pixels, animate stills as a GIF, preview colour-vision differences, make a code snapshot or split a thread. Use Video to GIF for a video clip.
-- **Data and daily work:** validate CSV, chart a table, generate fictional records, calculate statistics, prepare an expense report or split a bill.
+- **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect or present PDFs, fit pages to paper, extract embedded pictures, interleave duplex scans or annotate a copy. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
+- **Images and design:** browse and edit photos, compare pixels, animate stills or inspect GIF frames, plan prints, split tiles and make contact sheets, sprite atlases or text art. Try colour keys, palettes, textures, SVG optimisation, local fonts and responsive CSS.
+- **Audio and video:** inspect streams and spectrograms, trim pauses, edit sound or practise with a metronome. Reframe or retime a clip, or use Screen recording redactor to cover areas and mute selected times. Review the exported clip before saving.
+- **Text and development:** inspect Unicode, find repeated phrases, format captions, split threads, extract lists or make code snapshots. Check version ranges, prepare query strings and change descriptions, build ignore files or preview browser features and shortcuts.
+- **Data and daily work:** validate and edit tables, export SQL text, chart data, generate fictional records, calculate statistics, prepare an expense report or split a bill. CTF results cards export only the ranks, team aliases and scores you review and approve.
+- **Maths and time:** calculate fractions, integer properties, roots and scientific expressions. Draw names or numbers, time laps, add durations, plan splits or estimate fuel and electricity costs.
+- **Business and finance:** compare unit prices, margins, break-even points, pay and freelance rates. Estimate campaign results, revenue, returns, savings and purchasing power, or prepare a purchase order or packing list.
+
+For a practice challenge, search **Audio visualiser** in Tools and choose **Try a puzzle**. Unicode inspector and GIF frame explorer also have puzzles. Privacy mini-CTF uses fictional screenshots and tables and exports only your score.
 
 Download or copy what you need before clearing the tool or leaving. Saving display or export preferences is optional. Remove them in the tool or clear them together in the Privacy center.
+
+## Choosing a private workspace
+
+In **Screenshot beautifier**, choose **Private review & markup**, or choose **Private screenshot review** before adding files in Pixelate or blur areas. Add solid covers manually or approve individual suggestions from English OCR. Suggestions need the **Text recognition (OCR)** pack saved in Settings and can miss details. Check the reopened, flattened PNG before downloading it.
+
+Direct runs of Extract ZIP, Organize pages, Watermark & page numbers, PDF to images and PDF to text skip automatic shelf saves. Recipe runs still use the shelf, and saved recipes stay in this browser.
+
+The **Standard documents** workspace in Invoice generator saves drafts and business details locally. Choose **Hourly invoice** or **Credit note** before entering temporary work.
 
 ## Develop
 

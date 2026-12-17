@@ -37,9 +37,13 @@ New file types need an entry in `contentTypes` (`apps/web/security.config.js`), 
 1. Describe it in the category's `meta.ts` in `packages/tools/src/<category>/` with `defineTool({...})` — id, params, accepted/produced MIME types, SEO copy.
 2. Implement `run(files, params, ctx)` in a `*.run.ts` file and register it where the tool runs: `packages/tools/src/runners.worker.ts`, or `runners.main.ts` for tools with `env: 'main'` (studios with a custom UI set `kind: 'studio'` and a `ui` key instead).
 3. Add focused unit tests in `packages/tools/test/` for the behaviour you add.
-4. It appears automatically in the catalogue, search, Magic Drop, recipes and the sitemap.
+4. Check search terms and link the task from a relevant existing tool in `apps/web/src/routes/tools/[slug]/+page.server.ts`. The catalogue and sitemap include shortcuts, but only distinct tasks count. Magic Drop uses file compatibility; only transforms can be recipe steps.
+
+Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.server.ts` and use `catalogue()` on demand. Run `pnpm --filter web budget:growth` to compare first loads with ten extra placeholder tools. Only the real build generates the offline pack and checks the hosting configuration.
 
 For a memory-only studio, set `kind: 'studio'`, `temporary: true` and accurate `accepts` and file limits. Register its lazy `ui` loader in `StudioHost.svelte`. Call the `takeFiles: () => TFile[]` prop once on mount for Home/result handoffs (`blob.type` is the original declaration, `type` may be inferred). Check direct picks, pastes and drops too. Don't use `shelf.add`, automatic drafts, URL state or recipe parameters. Release inputs, results, workers and previews on reset and unmount. The source tool's existing shelf items are not removed.
+
+For a transform that should skip automatic shelf saves on direct use, set `privateWorkspace: true` instead. Keep file-specific choices out of recipe links. Running a recipe still follows the normal shelf workflow.
 
 For downloads, create `const downloads = studioDownloads()` from `#lib/studios/downloads.js` at component initialisation, call `downloads.save(file)` only on request, and call `downloads.reset()` when discarding work. The helper also revokes download URLs on unmount.
 
