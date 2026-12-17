@@ -4,6 +4,8 @@ import { ToolError } from '@tiffin/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
 import { loadPdf, savePdf, stripPdfMetadata } from './pdf';
+import { xmlText } from './xml';
+export { xmlText } from './xml';
 
 export interface Finding {
 	label: string;
@@ -51,20 +53,6 @@ export function photoFindings(m: ExifSummary): Finding[] {
 }
 
 // ── Office (OOXML) ─────────────────────────────────────────────────────────
-
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-
-/** XML text or attribute → plain string. */
-export function xmlText(s: string): string {
-	return s
-		.replace(/<[^>]+>/g, '')
-		.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
-			if (e[0] !== '#') return ENTITIES[e] ?? m;
-			const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-			return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : m;
-		})
-		.trim();
-}
 
 const CORE_FIELDS: Record<string, string> = {
 	creator: 'Author',

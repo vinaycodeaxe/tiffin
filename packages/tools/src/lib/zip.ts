@@ -5,6 +5,7 @@ export interface ZipEntryInfo {
 	name: string;
 	encrypted: boolean;
 	method: number;
+	crc32: number;
 	compressedSize: number;
 	size: number;
 }
@@ -47,6 +48,7 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 			name: utf8.decode(bytes.subarray(p + 46, p + 46 + n)),
 			encrypted: (flags & 1) === 1,
 			method: u16(bytes, p + 10),
+			crc32: u32(bytes, p + 16),
 			compressedSize: u32(bytes, p + 20),
 			size: u32(bytes, p + 24)
 		});

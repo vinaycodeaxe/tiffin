@@ -252,7 +252,13 @@
 			</div>
 		</div>
 	{/if}
-	{#if cat && results.length}<MoreStudios {cat} files={results} shown={nextTools} />{/if}
+	{#if cat && results.length}
+		<MoreStudios
+			{cat}
+			files={results}
+			tools={cat.compatibleTools(results).filter((t) => !nextTools.includes(t))}
+		/>
+	{/if}
 </section>
 
 <style>

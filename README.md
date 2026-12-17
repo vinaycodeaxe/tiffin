@@ -6,6 +6,8 @@
 
 [Application file checker](https://tiffin.tools/tools/application-file-checker) checks photo, signature and PDF requirements. Save a blank checklist on your device or share just the rules by link or QR code. [Resume readability checker](https://tiffin.tools/tools/resume-readability-checker) shows each résumé PDF page alongside its extracted text.
 
+In **Security**, inspect file types, redact plain text, clean tracking links, review spreadsheet visibility, mask CSV or JSON fields and compare backups with a SHA-256 manifest. These tools use temporary inputs, even with the shelf enabled. Download copies explicitly; keep manifests private because they contain file names and checksums. Only chosen display or export settings can be saved, and you can remove them in the tool or the Privacy center. Review the output yourself: these checks cannot guarantee safety or anonymity.
+
 Tools and AI models run on your device. Your browser saves them for offline use as you work, or you can download them in advance from [Settings](https://tiffin.tools/settings).
 
 ## Develop

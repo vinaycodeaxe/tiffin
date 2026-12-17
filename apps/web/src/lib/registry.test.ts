@@ -7,6 +7,7 @@ it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('split PDF', 1)[0]?.id).toBe('pdf.pages');
 	expect(searchTools('PDF splitter', 1)[0]?.id).toBe('pdf.pages');
 	expect(searchTools('pdf', 1)[0]?.id).toBe('pdf.merge');
+	expect(searchTools('clean link', 1)[0]?.id).toBe('security.clean-link');
 });
 
 it('matches applicant searches with or without a space before KB', () => {
@@ -48,6 +49,22 @@ function suggest(...types: string[]) {
 }
 
 describe('file suggestions', () => {
+	it('keeps generic checks available after specific tools and excludes incomplete folder handoffs', () => {
+		const type = 'image/png';
+		const images = suggest(type).tools;
+		expect(images[0]).toBe('image.compress');
+		expect(images.slice(9)).toEqual(
+			expect.arrayContaining(['security.file-type', 'security.backup'])
+		);
+		expect(suggest(type, type).tools).not.toContain('security.file-type');
+		expect(fileSuggestions([{ type }], true).tools.map((t) => t.id)).not.toContain(
+			'security.backup'
+		);
+		expect(suggest('text/csv').tools).toContain('security.mask');
+		expect(suggest('text/csv', 'application/json').tools).not.toContain('security.mask');
+		expect(resultSuggestions([{ type }]).map((t) => t.id)).not.toContain('security.file-type');
+	});
+
 	it('only suggests an applicant handoff for a set that fits the available slots', () => {
 		const jpg = 'image/jpeg';
 		const pdf = 'application/pdf';

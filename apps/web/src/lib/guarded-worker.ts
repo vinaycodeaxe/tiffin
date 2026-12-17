@@ -28,6 +28,7 @@ export class GuardedWorker<Req extends { id: number }, Res extends { id: number 
 	#loadLimit: number;
 	#worker: Worker | null = null;
 	#ready: Promise<boolean> | null = null;
+	#cancelLoad?: () => void;
 	#seq = 0;
 	#current: Current<Res> | null = null;
 
@@ -44,10 +45,20 @@ export class GuardedWorker<Req extends { id: number }, Res extends { id: number 
 
 	#spawn(): Promise<boolean> {
 		if (this.#ready) return this.#ready;
-		const w = this.#create();
+		let w: Worker;
+		try {
+			w = this.#create();
+		} catch {
+			// A browser policy can deny creation before a worker exists to emit an error.
+			return Promise.resolve(false);
+		}
 		this.#worker = w;
 		this.#ready = new Promise<boolean>((resolve) => {
 			const timer = setTimeout(() => resolve(false), this.#loadLimit);
+			this.#cancelLoad = () => {
+				clearTimeout(timer);
+				resolve(false);
+			};
 			w.addEventListener('message', (e: MessageEvent<{ ready?: boolean }>) => {
 				if (e.data?.ready !== true) return;
 				clearTimeout(timer);
@@ -63,6 +74,8 @@ export class GuardedWorker<Req extends { id: number }, Res extends { id: number 
 	}
 
 	#kill(): void {
+		this.#cancelLoad?.();
+		this.#cancelLoad = undefined;
 		this.#worker?.terminate();
 		this.#worker = null;
 		this.#ready = null;
@@ -109,7 +122,15 @@ export class GuardedWorker<Req extends { id: number }, Res extends { id: number 
 						settle({ status: 'timeout' });
 					} else void attempt(true);
 				}, this.#limit);
-				this.#worker!.postMessage(make(id));
+				const request = make(id);
+				try {
+					this.#worker!.postMessage(request);
+				} catch {
+					clearTimeout(cur.timer);
+					this.#kill();
+					this.#current = null;
+					settle({ status: 'failed', error: 'The preview could not open this input.' });
+				}
 			};
 			void attempt(false);
 		});

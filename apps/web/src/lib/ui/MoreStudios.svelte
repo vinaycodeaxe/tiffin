@@ -4,10 +4,8 @@
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from './Button.svelte';
 
-	let { cat, files, shown }: { cat: Catalogue; files: TFile[]; shown: ToolMeta[] } = $props();
-	const more = $derived(
-		cat.compatibleTools(files).filter((t) => t.temporary && !shown.includes(t))
-	);
+	let { cat, files, tools }: { cat: Catalogue; files: TFile[]; tools: ToolMeta[] } = $props();
+	const more = $derived(tools.filter((t) => t.temporary));
 </script>
 
 {#if more.length}
@@ -36,5 +34,10 @@
 		display: flex;
 		gap: var(--s-2);
 		flex-wrap: wrap;
+	}
+	div :global(.btn) {
+		max-width: 100%;
+		white-space: normal;
+		line-height: 1.25;
 	}
 </style>

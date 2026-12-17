@@ -119,7 +119,7 @@ export default defineConfig(({ command }) => ({
 				// so they carry their styles in their own chunks instead of adding them to every tool page's
 				// first load.
 				css: ({ filename }) =>
-					/[/\\]lib[/\\](studios[/\\](?!StudioHost\.svelte$)[^/\\]+|tool-ui[/\\]\w+Assist)\.svelte$/.test(
+					/[/\\]lib[/\\](studios[/\\](?!StudioHost\.svelte$)[^/\\]+|tool-ui[/\\]\w+Assist|ui[/\\]ToolSettings)\.svelte$/.test(
 						filename
 					)
 						? 'injected'

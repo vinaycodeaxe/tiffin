@@ -118,8 +118,11 @@ const filePriority = [
 	...FEATURED.slice(6)
 ];
 
-export function fileSuggestions(files: Pick<TFile, 'type'>[]) {
-	const tools = compatibleTools(files);
+export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = false) {
+	// Home drops can omit hidden or unreadable directory entries and lose subfolder names.
+	const tools = compatibleTools(files).filter(
+		(t) => !flattenedFolder || t.id !== 'security.backup'
+	);
 	const rank = (t: ToolMeta) => {
 		if (t.id === 'pdf.compress' && files.length === 1) return -1;
 		const i = filePriority.indexOf(t.id);

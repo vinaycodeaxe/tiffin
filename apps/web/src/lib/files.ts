@@ -1,19 +1,36 @@
-import { formatBytes, type TFile } from '@tiffin/core';
+import { formatBytes, ToolError, type TFile } from '@tiffin/core';
 import { executor } from '#lib/engine/executor.js';
 import { catalogue } from '#lib/catalogue.js';
+import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
 
-/** Save one file via a temporary object URL. */
-export function download(file: TFile): void {
+export function fileError(error: unknown): string {
+	if (error instanceof Error && isLoadFailure(error.message)) error = loadFailure();
+	if (error instanceof ToolError) return [error.message, error.hint].filter(Boolean).join(' ');
+	return 'Could not read this file. Try exporting a new copy from the original app.';
+}
+
+/** Save one file via a temporary object URL. Short-lived studios can release it on reset. */
+export function download(file: TFile, until?: AbortSignal): void {
+	until?.throwIfAborted();
 	const url = URL.createObjectURL(file.blob);
+	const timer = setTimeout(release, 60_000);
+	function release() {
+		clearTimeout(timer);
+		until?.removeEventListener('abort', release);
+		URL.revokeObjectURL(url);
+	}
+	until?.addEventListener('abort', release, { once: true });
 	const a = document.createElement('a');
 	a.href = url;
 	a.download = file.name;
 	a.rel = 'noopener';
 	document.body.append(a);
-	a.click();
-	a.remove();
-	setTimeout(() => URL.revokeObjectURL(url), 60_000);
+	try {
+		a.click();
+	} finally {
+		a.remove();
+	}
 }
 
 /** Many files → one ZIP (built in a worker), one file → direct download. */

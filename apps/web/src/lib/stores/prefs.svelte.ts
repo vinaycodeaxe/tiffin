@@ -3,6 +3,16 @@ import { browser } from '$app/env';
 export type Theme = 'dark' | 'light' | 'system';
 const KEY = 'tiffin:prefs';
 
+// Privacy center can list and erase these keys without loading a studio's settings codec.
+export const toolSettingsPrefix = 'tiffin:tool-settings:';
+export function toolSettingKeys() {
+	return Object.keys(localStorage).filter((k) => k.startsWith(toolSettingsPrefix));
+}
+
+export function clearToolSettings() {
+	for (const k of toolSettingKeys()) localStorage.removeItem(k);
+}
+
 interface Saved {
 	theme: Theme;
 	calm: boolean;

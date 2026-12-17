@@ -198,3 +198,152 @@ export const note = defineTool({
 		]
 	}
 });
+
+export const inspect = defineTool({
+	id: 'security.file-type',
+	version: 1,
+	title: 'File type inspector',
+	summary: 'Compare the name, declared MIME type and file header. See the exact byte count.',
+	category: 'security',
+	keywords: ['file inspector', 'identify file', 'mime type', 'file signature', 'extension mismatch', 'magic bytes', 'file size', 'image dimensions'],
+	icon: 'search',
+	kind: 'studio',
+	accepts: ['*/*'],
+	maxFiles: 1,
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'file-type',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Compare three clues about a file’s format on your device, without opening it in another app or relying on its name alone.',
+		steps: ['Choose a file or paste one.', 'Compare the extension and the type supplied by your browser with the first bytes.', 'Check any mismatch before using the file.'],
+		limits: ['A header is not proof of file contents or safety. This is not a malware scan.', 'Some containers hold several formats. Text and incomplete headers can be inconclusive.']
+	}
+});
+
+export const redactText = defineTool({
+	id: 'security.text-redactor',
+	version: 1,
+	title: 'Text redactor',
+	summary: 'Review possible personal details and mark passages to remove from a plain-text copy.',
+	category: 'security',
+	keywords: ['redact text', 'PII', 'hide email', 'phone number', 'personal information', 'black out text', 'text privacy'],
+	icon: 'eraser',
+	kind: 'studio',
+	accepts: ['text/plain'],
+	maxFiles: 1,
+	produces: ['text/plain'],
+	batch: 'none',
+	env: 'main',
+	ui: 'text-redactor',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Make a plain-text copy with selected passages replaced. Review automatic suggestions, dismiss false matches and add your own selections.',
+		steps: ['Paste your text or choose a UTF-8 text file.', 'Find suggestions, then select any other text and mark it.', 'Prepare the copy, check the text and remaining suggestions, then download it.'],
+		limits: ['Suggestions can be wrong and miss names or other private details. Review the whole copy.', 'Use plain text, not formatted documents. The copy uses UTF-8 and line feeds.']
+	}
+});
+
+export const cleanLink = defineTool({
+	id: 'security.clean-link',
+	version: 1,
+	title: 'Tracking link cleaner',
+	summary: 'Choose which known tracking fields to remove from a link without visiting it.',
+	category: 'security',
+	keywords: ['clean link', 'URL cleaner', 'remove tracking parameters', 'strip UTM', 'fbclid', 'gclid', 'query string', 'privacy'],
+	icon: 'link',
+	kind: 'studio',
+	accepts: [],
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'clean-link',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Remove selected tracking parameters from an HTTP or HTTPS link while keeping the other query fields and fragment exactly as entered.',
+		steps: ['Paste one complete link.', 'Select individual tracking fields to remove.', 'Review and copy the result. Tiffin does not open it.'],
+		limits: ['Suspected signed or ambiguous links are left alone. Signatures and trackers cannot always be recognised.', 'A changed link may behave differently. Avoid changing links used for access or payments.']
+	}
+});
+
+export const spreadsheet = defineTool({
+	id: 'security.spreadsheet',
+	version: 1,
+	title: 'Spreadsheet privacy review',
+	summary: 'Count hidden sheets, rows, columns, filters and comments in an XLSX without revealing cell contents.',
+	category: 'security',
+	keywords: ['Excel privacy', 'inspect XLSX', 'hidden sheets', 'hidden rows', 'hidden columns', 'filter', 'comments', 'very hidden'],
+	icon: 'table',
+	kind: 'studio',
+	accepts: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+	maxFiles: 1,
+	produces: [],
+	batch: 'none',
+	env: 'main',
+	ui: 'spreadsheet-privacy',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Review what may be out of sight in an Excel workbook. The tool reads stored visibility and comment records without evaluating formulas or editing the file.',
+		steps: ['Choose an unencrypted .xlsx file.', 'Review the counts across all worksheets.', 'Open the original in a spreadsheet editor to decide what to remove before sharing.'],
+		limits: ['Counts are not a clearance to share. Formatting, drawings, external data and pivot caches are outside this check.', 'Only standard XLSX files with up to 200 worksheets are supported. Large or inaccessible parts stop the review.']
+	}
+});
+
+export const mask = defineTool({
+	id: 'security.mask',
+	version: 1,
+	title: 'Structured data masker',
+	summary: 'Drop fields or replace repeated values consistently in a CSV or JSON copy.',
+	category: 'security',
+	keywords: ['mask CSV', 'mask JSON', 'remove columns', 'redact data', 'pseudonymise', 'PII', 'JSON paths', 'privacy'],
+	icon: 'eye-off',
+	kind: 'studio',
+	accepts: ['text/csv', 'application/json'],
+	maxFiles: 1,
+	produces: ['text/csv', 'application/json'],
+	batch: 'none',
+	env: 'main',
+	ui: 'mask-data',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Mask columns or nested values without uploading a dataset. Equal values get the same label within one copy, with new labels on the next export.',
+		steps: ['Paste data or choose a UTF-8 CSV or JSON file.', 'Review fields and choose which to drop or replace.', 'Prepare, inspect and download the rechecked copy.'],
+		limits: ['Masking does not guarantee anonymity. Unchanged values and patterns can still identify people.', 'CSV needs a header and comma separators. JSON paths apply across array items. Array elements are never removed.']
+	}
+});
+
+export const backup = defineTool({
+	id: 'security.backup',
+	version: 1,
+	title: 'Backup integrity checker',
+	summary: 'Create a SHA-256 file list or compare a backup for changed, missing and extra files.',
+	category: 'security',
+	keywords: ['verify backup', 'checksum manifest', 'file integrity', 'compare files', 'SHA256', 'missing files', 'folder checksum'],
+	icon: 'hard-drive',
+	kind: 'studio',
+	accepts: ['*/*'],
+	maxFiles: 2000,
+	produces: ['application/json'],
+	batch: 'none',
+	env: 'main',
+	ui: 'backup-integrity',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Record a local file set with streaming SHA-256 checksums, then check a second selection against the manifest. Only files you select are read.',
+		steps: ['Choose the original files or one folder and create a manifest.', 'Download that manifest and keep it separately.', 'To compare, choose the backup files and the trusted manifest, then verify the results.'],
+		limits: ['The manifest includes relative names, sizes and checksums. It is not signed and cannot establish who created the files.', 'Only files supplied by your browser are included, not empty folders, permissions or unavailable files. Names must be unambiguous.']
+	}
+});

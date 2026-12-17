@@ -16,11 +16,12 @@
 	let { dropped = $bindable([]), sampleHref }: { dropped?: TFile[]; sampleHref?: string } =
 		$props();
 	let busy = $state(false);
+	let flattenedFolder = $state(false);
 	let artwork: HTMLImageElement | undefined = $state();
 	let heading: HTMLHeadingElement | undefined = $state();
 	/** Which tools take which files: the whole catalogue, loaded with the first drop. */
 	let cat = $state.raw<Catalogue | null>(null);
-	const suggestions = $derived(cat?.fileSuggestions(dropped));
+	const suggestions = $derived(cat?.fileSuggestions(dropped, flattenedFolder));
 	const shown = $derived(suggestions?.tools.slice(0, 9) ?? []);
 
 	/** Pre-fill from the OS (file handler / share sheet). */
@@ -28,7 +29,7 @@
 		if (list.length) await onfiles(list);
 	}
 
-	async function onfiles(list: File[]) {
+	async function onfiles(list: File[], folder = false) {
 		busy = true;
 		try {
 			const [added, c] = await Promise.all([
@@ -36,6 +37,7 @@
 				catalogue().catch(() => null)
 			]);
 			cat = c;
+			flattenedFolder = folder;
 			dropped = added;
 			await tick();
 			heading?.focus();
@@ -158,7 +160,11 @@
 						</button>
 					{/each}
 				</div>
-				{#if cat}<MoreStudios {cat} files={dropped} {shown} />{/if}
+				{#if cat}<MoreStudios
+						{cat}
+						files={dropped}
+						tools={suggestions.tools.slice(shown.length)}
+					/>{/if}
 				{#if suggestions.recipes.length}
 					<h3 class="eyebrow">Recipes · several steps in one click</h3>
 					<div class="grid">

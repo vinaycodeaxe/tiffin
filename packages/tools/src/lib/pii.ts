@@ -42,7 +42,8 @@ export function findPii(text: string, opts: PiiOptions): PiiMatch[] {
 			if (accept(s)) found.push({ kind, start: m.index!, end: m.index! + s.length, text: s });
 		}
 	};
-	if (opts.emails) add('email', /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi);
+	// Don't retry every suffix of a long word with no @.
+	if (opts.emails) add('email', /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi);
 	if (opts.ids) {
 		add('card', /\b(?:\d[ -]?){12,18}\d\b/g, (s) => {
 			const d = s.replace(/\D/g, '');

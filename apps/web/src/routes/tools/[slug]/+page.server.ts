@@ -16,6 +16,29 @@ export const entries: EntryGenerator = () => registry.all().map((t) => ({ slug: 
 
 // Public links can start a different task with a new file. Results handoffs cannot.
 const related: Record<string, string[]> = {
+	'security.file-type': [
+		'security.checksum',
+		'security.scrub',
+		'security.spreadsheet',
+		'image.exif'
+	],
+	'security.text-redactor': ['security.mask', 'pdf.redact', 'security.clean-link', 'pdf.to-text'],
+	'security.clean-link': ['dev.url', 'security.text-redactor', 'security.mask'],
+	'security.spreadsheet': [
+		'security.scrub',
+		'security.mask',
+		'security.file-type',
+		'data.csv-studio'
+	],
+	'security.mask': [
+		'security.spreadsheet',
+		'security.text-redactor',
+		'data.csv-studio',
+		'data.json-studio'
+	],
+	'security.backup': ['security.checksum', 'security.file-type', 'archive.zip'],
+	'security.checksum': ['security.backup', 'security.file-type', 'security.encrypt', 'archive.zip'],
+	'security.scrub': ['security.spreadsheet', 'security.file-type', 'image.exif', 'pdf.redact'],
 	'utility.application': [
 		'pdf.resume',
 		'image.signature',

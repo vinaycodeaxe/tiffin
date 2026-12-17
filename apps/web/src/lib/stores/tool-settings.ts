@@ -1,6 +1,7 @@
 import type { Category } from '@tiffin/core';
+import { clearToolSettings, toolSettingsPrefix } from './prefs.svelte';
+export { toolSettingKeys } from './prefs.svelte';
 
-const prefix = 'tiffin:tool-settings:';
 export type SettingsTool = `${Category}.${string}`;
 
 // Only closed display/export choices. No free text, numbers, paths, selected fields or document data.
@@ -20,7 +21,7 @@ export type SafeSettings = { [K in keyof typeof choices]?: (typeof choices)[K][n
 
 function key(tool: SettingsTool) {
 	if (!/^[a-z]+\.[a-z][a-z0-9-]{0,62}$/.test(tool)) throw new Error('Invalid tool ID');
-	return prefix + tool;
+	return toolSettingsPrefix + tool;
 }
 
 function checked(input: unknown): SafeSettings {
@@ -46,10 +47,7 @@ export function saveToolSettings(tool: SettingsTool, values: SafeSettings) {
 	localStorage.setItem(key(tool), JSON.stringify(checked(values)));
 }
 
-export function toolSettingKeys() {
-	return Object.keys(localStorage).filter((k) => k.startsWith(prefix));
-}
-
 export function removeToolSettings(tool?: SettingsTool) {
-	for (const k of tool ? [key(tool)] : toolSettingKeys()) localStorage.removeItem(k);
+	if (tool === undefined) clearToolSettings();
+	else localStorage.removeItem(key(tool));
 }

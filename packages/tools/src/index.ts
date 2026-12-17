@@ -37,7 +37,7 @@ export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: strin
 	{ id: 'text', title: 'Text', blurb: 'Count words, change case, clean and sort' },
 	{ id: 'data', title: 'Data', blurb: 'CSV, JSON, Excel and SQL' },
 	{ id: 'dev', title: 'Developer', blurb: 'Formatters, converters, regex and diff' },
-	{ id: 'security', title: 'Security', blurb: 'Passwords, 2FA codes, encryption and checksums' },
+	{ id: 'security', title: 'Security', blurb: 'Privacy checks, redaction, encryption, passwords and file integrity' },
 	{ id: 'archive', title: 'Files', blurb: 'ZIP, RAR, 7z and password-protected archives' },
 	{ id: 'utility', title: 'Utilities', blurb: 'QR codes, barcodes, invoices and more' },
 	{ id: 'calculator', title: 'Calculators', blurb: 'EMI, GST, SIP, age, percentages and units' }

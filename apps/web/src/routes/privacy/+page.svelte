@@ -6,11 +6,10 @@
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
-	import { prefs } from '#lib/stores/prefs.svelte.js';
+	import { clearToolSettings, prefs, toolSettingKeys } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
-	import { removeToolSettings, toolSettingKeys } from '#lib/stores/tool-settings.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { PACK_CACHE } from '#lib/cache-names.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -71,7 +70,7 @@
 		if (what === 'stats' || what === 'all') stats.reset();
 		if (what === 'packs' || what === 'all') await caches.delete(PACK_CACHE);
 		try {
-			if (what === 'settings') removeToolSettings();
+			if (what === 'settings') clearToolSettings();
 			if (what === 'checklists') removeCode();
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
 			if (what === 'all') {

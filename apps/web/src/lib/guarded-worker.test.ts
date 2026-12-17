@@ -100,4 +100,26 @@ describe('GuardedWorker', () => {
 		await vi.advanceTimersByTimeAsync(20);
 		await expect(out).resolves.toMatchObject({ status: 'failed' });
 	});
+
+	it('settles even if browser policy prevents worker construction', async () => {
+		const g = new GuardedWorker<Req, Res>(
+			() => {
+				throw new DOMException('Blocked', 'SecurityError');
+			},
+			{ limit: 100 }
+		);
+		await expect(g.run((id) => ({ id, q: 'x' }))).resolves.toMatchObject({ status: 'failed' });
+	});
+
+	it('releases a denied transfer without waiting for a retry', async () => {
+		const g = guarded([10, null]);
+		const out = g.run((id) => ({ id, q: 'x' }));
+		const worker = FakeWorker.made[0]!;
+		worker.postMessage = () => {
+			throw new DOMException('Blocked', 'DataCloneError');
+		};
+		await vi.advanceTimersByTimeAsync(20);
+		await expect(out).resolves.toMatchObject({ status: 'failed' });
+		expect(worker.terminated).toBe(true);
+	});
 });

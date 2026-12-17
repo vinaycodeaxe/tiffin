@@ -4,7 +4,11 @@
 	import Button from './Button.svelte';
 
 	interface Props {
-		onfiles: (files: File[]) => void;
+		onfiles: (files: File[], flattenedFolder?: boolean) => void;
+		/** For exact selections, reject folders and excess files rather than flattening or truncating. */
+		onreject?: (message: string) => void;
+		/** Discard a previous result before a replacement picker opens, even if it is cancelled. */
+		onchoose?: () => void;
 		accept?: string[];
 		multiple?: boolean;
 		variant?: 'hero' | 'compact';
@@ -18,6 +22,8 @@
 
 	let {
 		onfiles,
+		onreject,
+		onchoose,
 		accept = [],
 		multiple = true,
 		variant = 'compact',
@@ -33,7 +39,10 @@
 	let input: HTMLInputElement | undefined = $state();
 
 	const acceptAttr = $derived(accept.filter((a) => a !== '*/*').join(','));
-	const choose = () => input?.click();
+	const choose = () => {
+		onchoose?.();
+		input?.click();
+	};
 
 	async function readEntry(entry: FileSystemEntry, out: File[]): Promise<void> {
 		if (entry.isFile) {
@@ -55,30 +64,36 @@
 		}
 	}
 
-	async function fromDataTransfer(dt: DataTransfer): Promise<File[]> {
+	async function fromDataTransfer(dt: DataTransfer) {
 		const entries = [...dt.items]
 			.map((i) => i.webkitGetAsEntry?.())
 			.filter((e): e is FileSystemEntry => !!e);
 		if (entries.some((e) => e.isDirectory)) {
+			if (onreject) return onreject('Drop individual files, not a folder.');
 			const out: File[] = [];
 			for (const e of entries) await readEntry(e, out);
-			return out;
+			deliver(out, true);
+		} else {
+			if (onreject && dt.files.length < [...dt.items].filter((item) => item.kind === 'file').length)
+				return onreject('Could not read every file. Choose the files again.');
+			deliver([...dt.files]);
 		}
-		return [...dt.files];
 	}
 
-	function deliver(files: File[]) {
-		if (!files.length) return;
+	function deliver(files: File[], flattenedFolder = false) {
+		if (!files.length) return onreject?.('No files were received. Choose the files again.');
+		if (!multiple && onreject && files.length !== 1)
+			return onreject('Choose just one file at a time.');
 		plop = true;
 		setTimeout(() => (plop = false), 420);
-		onfiles(multiple ? files : files.slice(0, 1));
+		onfiles(multiple ? files : files.slice(0, 1), flattenedFolder);
 	}
 
 	async function ondrop(e: DragEvent) {
 		e.preventDefault();
 		over = false;
 		depth = 0;
-		if (e.dataTransfer) deliver(await fromDataTransfer(e.dataTransfer));
+		if (e.dataTransfer) await fromDataTransfer(e.dataTransfer);
 	}
 
 	function onpaste(e: ClipboardEvent) {
@@ -92,11 +107,13 @@
 		if (files.length) {
 			e.preventDefault();
 			deliver(
-				files.map((f, i) =>
-					f.name === 'image.png'
-						? new File([f], `pasted-${Date.now()}-${i}.png`, { type: f.type })
-						: f
-				)
+				onreject
+					? files
+					: files.map((f, i) =>
+							f.name === 'image.png'
+								? new File([f], `pasted-${Date.now()}-${i}.png`, { type: f.type })
+								: f
+						)
 			);
 		}
 	}

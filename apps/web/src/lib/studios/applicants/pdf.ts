@@ -7,8 +7,8 @@ import {
 	type PDFDocumentProxy
 } from '@tiffin/tools/lib/pdfjs';
 import { bytesOf, throwIfAborted } from '@tiffin/tools/lib/util';
-import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { assetUrl } from '#lib/paths.js';
+export { fileError } from '#lib/files.js';
 
 export function previewUrl(blob: Blob) {
 	return (img: HTMLImageElement) => {
@@ -16,12 +16,6 @@ export function previewUrl(blob: Blob) {
 		img.src = url;
 		return () => URL.revokeObjectURL(url);
 	};
-}
-
-export function fileError(error: unknown): string {
-	if (error instanceof Error && isLoadFailure(error.message)) error = loadFailure();
-	if (error instanceof ToolError) return [error.message, error.hint].filter(Boolean).join(' ');
-	return 'Could not read this file. Try exporting a new copy from the original app.';
 }
 
 export async function openDocument(file: TFile, signal: AbortSignal) {
