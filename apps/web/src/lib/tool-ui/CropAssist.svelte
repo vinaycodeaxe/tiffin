@@ -172,13 +172,14 @@
 		commit(fitAspect(raw, frame.width, frame.height, ratio));
 	}
 
-	// Keep keyboard focus clear of the sticky bars, including when the focused handle itself moves.
-	async function revealFocus(target: EventTarget | null) {
+	// WebKit can keep :focus-visible off after a pointer action, even while arrow keys move the handle.
+	async function revealFocus(event: FocusEvent | KeyboardEvent) {
+		const target = event.target;
 		await tick();
 		if (
 			target instanceof HTMLElement &&
 			document.activeElement === target &&
-			target.matches(':focus-visible')
+			(event instanceof KeyboardEvent || target.matches(':focus-visible'))
 		)
 			target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
 	}
@@ -195,7 +196,7 @@
 		if (!v) return;
 		e.preventDefault();
 		commit(dragBox(box, handle, v[0], v[1], frame.width, frame.height, ratio, minBox));
-		void revealFocus(e.currentTarget);
+		void revealFocus(e);
 	}
 
 	function rotate(by: number) {
@@ -233,7 +234,7 @@
 	const minBox = $derived(Math.max(MIN_BOX_PX / display.w, MIN_BOX_PX / display.h));
 </script>
 
-<section class="card assist" aria-label="Crop area" onfocusin={(e) => revealFocus(e.target)}>
+<section class="card assist" aria-label="Crop area" onfocusin={revealFocus}>
 	<header>
 		<h2 class="eyebrow">Crop · {outW} × {outH} px</h2>
 		<div class="tools">
