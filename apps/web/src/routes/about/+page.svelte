@@ -224,9 +224,9 @@
 		<div>
 			<h1>About Tiffin</h1>
 			<p class="muted lede">
-				A <em>tiffin</em> is a stacked lunchbox: separate tins that travel together. Tiffin the app
-				works the same way — {TOOL_COUNT} small tools you can stack into recipes, carried to your device
-				instead of your files being carried to someone else's server.
+				A <em>tiffin</em> is a stacked lunchbox: separate tins that travel together. Tiffin brings
+				{TOOL_COUNT} small tools to your device instead of sending your files to someone else's server.
+				You can stack compatible tools into recipes.
 			</p>
 		</div>
 	</header>
