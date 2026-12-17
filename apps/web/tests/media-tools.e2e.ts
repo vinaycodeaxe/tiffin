@@ -13,6 +13,7 @@ import {
 	Output
 } from 'mediabunny';
 import { downloaded, expect, jpegSize, readZip, stubWorkers, test } from './fixtures';
+import { crossings, makeWav, wavSamples } from './wav';
 
 const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
 const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', wav: 'audio/wav' };
@@ -60,49 +61,6 @@ async function copiedFrom(out: Buffer, source: Buffer): Promise<Record<string, b
 			return [type, from >= 0 && list.every((p, i) => theirs[type]![from + i] === p)];
 		})
 	);
-}
-
-/** The first channel of a 16-bit PCM WAV as -1…1 floats, with its rate and channel count. */
-function wavSamples(wav: Buffer): { rate: number; channels: number; data: Float32Array } {
-	let rate = 0;
-	let channels = 1;
-	for (let at = 12; at + 8 <= wav.length;) {
-		const id = wav.toString('ascii', at, at + 4);
-		const size = wav.readUInt32LE(at + 4);
-		if (id === 'fmt ') {
-			channels = wav.readUInt16LE(at + 10);
-			rate = wav.readUInt32LE(at + 12);
-		} else if (id === 'data') {
-			const frames = Math.floor(Math.min(size, wav.length - at - 8) / (2 * channels));
-			const data = Float32Array.from(
-				{ length: frames },
-				(_, i) => wav.readInt16LE(at + 8 + i * 2 * channels) / 32768
-			);
-			return { rate, channels, data };
-		}
-		at += 8 + size + (size & 1);
-	}
-	throw new Error('No WAV data');
-}
-
-/** A mono 16-bit WAV. */
-function makeWav(data: Float32Array, rate: number): Buffer {
-	const pcm = Buffer.alloc(data.length * 2);
-	data.forEach((v, i) => pcm.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), i * 2));
-	const h = Buffer.alloc(44);
-	h.write('RIFF', 0);
-	h.writeUInt32LE(36 + pcm.length, 4);
-	h.write('WAVEfmt ', 8);
-	h.writeUInt32LE(16, 16);
-	h.writeUInt16LE(1, 20);
-	h.writeUInt16LE(1, 22);
-	h.writeUInt32LE(rate, 24);
-	h.writeUInt32LE(rate * 2, 28);
-	h.writeUInt16LE(2, 32);
-	h.writeUInt16LE(16, 34);
-	h.write('data', 36);
-	h.writeUInt32LE(pcm.length, 40);
-	return Buffer.concat([h, pcm]);
 }
 
 const peak = (a: Float32Array) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
@@ -397,6 +355,34 @@ test.describe('more video & audio', () => {
 		expect(peak(data)).toBeGreaterThan(0.85);
 		expect(peak(data)).toBeLessThan(0.9);
 		expect(peak(data.subarray(0, rate * 0.05))).toBeLessThan(0.1);
+	});
+
+	test('the converter normalises the selected channel before manual gain', async ({ page }) => {
+		const tone = (hz: number, amp: number) =>
+			Float32Array.from(
+				{ length: 48000 },
+				(_, i) => amp * Math.sin((2 * Math.PI * hz * i) / 48000)
+			);
+		await page.goto('tools/audio-converter-ringtone-maker');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles({
+				name: 'uneven.wav',
+				mimeType: 'audio/wav',
+				buffer: makeWav(tone(750, 0.75), 48000, tone(3000, 0.2))
+			});
+		await page.getByLabel('Save as').selectOption('wav');
+		await page.getByLabel('Channels', { exact: true }).selectOption('right');
+		await page.getByLabel(/^Gain/).fill('-6');
+		const normalise = page.getByRole('switch', { name: /Even out the volume/ });
+		await page.locator('label').filter({ has: normalise }).click();
+		await expect(normalise).toBeChecked();
+		const out = await run(page, 'Audio converter & ringtone maker');
+		const { channels, data, rate } = wavSamples(out.data);
+		expect([channels, rate, data.length]).toEqual([1, 48000, 48000]);
+		expect(Math.abs(crossings(data) - 3000)).toBeLessThanOrEqual(1);
+		expect(peak(data)).toBeCloseTo(0.4466, 2);
 	});
 
 	test('makes an iPhone ringtone', async ({ page }) => {

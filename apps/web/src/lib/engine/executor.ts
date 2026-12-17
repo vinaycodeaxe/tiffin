@@ -90,6 +90,14 @@ interface Job {
 	slot: Slot;
 }
 
+/** A dedicated instance can be terminated without affecting the pool or bundling codecs twice. */
+export function createToolWorker() {
+	return new Worker(new URL('./tool.worker.ts', import.meta.url), {
+		type: 'module',
+		name: 'tiffin-tool'
+	});
+}
+
 class WorkerPool {
 	private slots: Slot[] = [];
 	private jobs = new Map<number, Job>();
@@ -99,10 +107,7 @@ class WorkerPool {
 	constructor(private size: number) {}
 
 	private spawn(): Slot {
-		const worker = new Worker(new URL('./tool.worker.ts', import.meta.url), {
-			type: 'module',
-			name: 'tiffin-tool'
-		});
+		const worker = createToolWorker();
 		const slot: Slot = { worker, busy: false };
 		worker.onmessage = (e: MessageEvent<WorkerReply>) => this.onMessage(e.data);
 		worker.onerror = (e) => {
