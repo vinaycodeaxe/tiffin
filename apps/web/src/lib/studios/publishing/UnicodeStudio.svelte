@@ -1,0 +1,152 @@
+<script lang="ts">
+	import { inspectUnicode } from '@tiffin/tools/lib/unicode';
+	import Button from '#lib/ui/Button.svelte';
+	import TextSource from './TextSource.svelte';
+	import type { Intake } from './stills.svelte.js';
+	import Workspace from './Workspace.svelte';
+
+	let { takeFiles, accept }: Intake = $props();
+	const puzzle = 'M\u0307 T O\u0307 S O\u0307 P N\u0307';
+	const pageSize = 16;
+	let text = $state('');
+	let start = $state(0);
+	let pointStarts = $state<number[]>([]);
+	const result = $derived(inspectUnicode(text));
+	const groups = $derived(result.groups.slice(start, start + pageSize));
+</script>
+
+<Workspace>
+	<section class="card panel" aria-label="Inspect Unicode">
+		<TextSource
+			{takeFiles}
+			{accept}
+			label="Text to inspect"
+			value={text}
+			maxBytes={8000}
+			inspect
+			limitInput
+			example={puzzle}
+			onvalue={(value: string) => {
+				text = value;
+				start = 0;
+				pointStarts = [];
+			}}
+		/>
+		{#if text === puzzle}
+			<div class="tile fields">
+				<h2>Dot constellations</h2>
+				<p>Which four letters wear a dot above? Read those letters in order.</p>
+				<details>
+					<summary>Hint</summary>
+					Look for a letter paired with U+0307, the combining dot above.
+				</details>
+				<details>
+					<summary>Show answer</summary>
+					MOON. The first, third, fifth and seventh letters each have a second code point.
+				</details>
+			</div>
+		{/if}
+	</section>
+	{#if groups.length}
+		<section class="card panel" aria-label="Character boundaries">
+			<h2 aria-live="polite">
+				{#if result.segmented}{result.groups.length} graphemes ·
+				{/if}
+				{result.count} code points · {text.length} UTF-16 units
+			</h2>
+			{#if !result.segmented}
+				<p role="alert">
+					Grapheme boundaries unavailable in this browser. Showing individual code points instead.
+				</p>
+			{/if}
+			<p class="hint">
+				Each box is one {result.segmented ? 'grapheme' : 'code point'}. Dashed outlines mark spaces,
+				controls or combining marks. A dotted circle shows where a mark attaches. Offsets start at
+				zero.
+			</p>
+			{#if result.groups.length > pageSize}
+				<div class="row">
+					<Button size="sm" disabled={!start} onclick={() => (start -= pageSize)}>
+						Previous groups
+					</Button>
+					<span role="status">{start + 1}–{start + groups.length} of {result.groups.length}</span>
+					<Button
+						size="sm"
+						disabled={start + groups.length >= result.groups.length}
+						onclick={() => (start += pageSize)}
+					>
+						Next groups
+					</Button>
+				</div>
+			{/if}
+			<ol class="pair" start={start + 1}>
+				{#each groups as group, i (group)}
+					{@const first = pointStarts[start + i] ?? 0}
+					<li class="tile fields" class:special={group.special}>
+						<div class="row between">
+							<strong>#{start + i + 1} <bdi>{group.glyph || '[nonprinting]'}</bdi></strong>
+							<span class="hint">UTF-16 offset {group.offset}</span>
+						</div>
+						{#if group.points.length > 32}
+							<div class="row">
+								<Button
+									size="sm"
+									disabled={!first}
+									onclick={() => (pointStarts[start + i] = first - 32)}
+								>
+									Previous points
+								</Button>
+								<span role="status">
+									{first + 1}–{Math.min(group.points.length, first + 32)} of {group.points.length}
+								</span>
+								<Button
+									size="sm"
+									disabled={first + 32 >= group.points.length}
+									onclick={() => (pointStarts[start + i] = first + 32)}
+								>
+									Next points
+								</Button>
+							</div>
+						{/if}
+						{#each group.points.slice(first, first + 32) as point, j (j)}
+							<div>
+								<div class="row mono">
+									<bdi>{point.glyph || '□'}</bdi>
+									<strong>{point.code}</strong>
+									{point.value} <code>{point.escape}</code>
+								</div>
+								<span class:marked={point.special}>{point.label}</span> · {point.script}
+							</div>
+						{/each}
+					</li>
+				{/each}
+			</ol>
+		</section>
+	{/if}
+</Workspace>
+
+<style>
+	ol {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+	li {
+		border: 2px solid var(--line-strong);
+		overflow-wrap: anywhere;
+	}
+	.special {
+		border: 2px dashed var(--local);
+	}
+	.marked {
+		color: var(--local);
+		font-weight: 600;
+	}
+	bdi {
+		font-size: var(--fs-20);
+	}
+	summary {
+		min-height: 32px;
+		cursor: pointer;
+	}
+</style>

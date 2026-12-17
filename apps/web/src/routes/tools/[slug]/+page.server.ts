@@ -156,7 +156,8 @@ const related: Record<string, string[]> = {
 	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
 	'text.thread': ['text.count', 'text.clean', 'image.social-card', 'dev.code-snapshot'],
-	'text.count': ['text.thread', 'text.clean', 'text.case', 'text.markdown'],
+	'text.count': ['text.thread', 'text.clean', 'text.case', 'text.markdown', 'text.unicode'],
+	'text.unicode': ['text.count', 'text.clean', 'text.case'],
 	'image.social-card': ['text.thread', 'dev.code-snapshot', 'image.photo-editor', 'image.gradient'],
 	'image.crop': [
 		'image.photo-editor',

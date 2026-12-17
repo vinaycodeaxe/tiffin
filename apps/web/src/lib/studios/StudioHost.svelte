@@ -61,6 +61,7 @@
 		'colour-vision': () => import('./publishing/VisionStudio.svelte'),
 		'code-snapshot': () => import('./publishing/CodeSnapshot.svelte'),
 		'thread-splitter': () => import('./publishing/ThreadStudio.svelte'),
+		'unicode-inspector': () => import('./publishing/UnicodeStudio.svelte'),
 		timestamp: () => import('./TimestampStudio.svelte'),
 		cron: () => import('./CronStudio.svelte'),
 		base: () => import('./BaseStudio.svelte'),

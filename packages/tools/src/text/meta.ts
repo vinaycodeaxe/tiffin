@@ -1,6 +1,36 @@
+import type { ToolMeta } from '@tiffin/core';
 import { defineTool } from '../lib/util';
 
 const textTypes = ['text/plain', 'text/markdown', 'text/csv', 'text/tab-separated-values'];
+
+const textStudio = {
+	version: 1,
+	category: 'text',
+	kind: 'studio',
+	temporary: true,
+	accepts: textTypes,
+	produces: [],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	offlineReady: true,
+	params: []
+} satisfies Partial<ToolMeta>;
+
+export const unicode = defineTool({
+	...textStudio,
+	id: 'text.unicode',
+	title: 'Unicode inspector',
+	summary: 'See grapheme boundaries, spaces, combining marks and the code points inside each character.',
+	keywords: ['unicode inspector', 'code point', 'character info', 'grapheme clusters', 'unicode escapes', 'scripts', 'emoji', 'zero width spaces', 'invisible characters', 'nonprinting characters', 'unicode puzzle'],
+	icon: 'scan-text',
+	ui: 'unicode-inspector',
+	seo: {
+		answer: 'Inspect text locally, one grapheme at a time. See each code point in hexadecimal, decimal and JavaScript escape notation, with its character class and script.',
+		steps: ['Paste a short sample, open a UTF-8 file or try the practice puzzle.', 'Compare the outlined groups. Markers identify spaces, controls and combining marks.', 'Read the individual values under each group. Offsets start at zero in UTF-16 units.'],
+		limits: ['8 KB of UTF-8 text. Boundaries depend on your browser’s Unicode version. Less common scripts may show as Other.']
+	}
+});
 
 export const count = defineTool({
 	id: 'text.count',
