@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeRecipe, ToolRegistry } from '@tiffin/core';
+import { caseConvert, clean as cleanMeta, count as countMeta } from '../src/text/meta';
 import { cleanText, convertCase, smsInfo, splitWords, statsReport, textStats, topKeywords, unescapeField, xLength } from '../src/lib/text';
 import { run as count } from '../src/text/count.run';
 import { run as caseRun } from '../src/text/case.run';
@@ -42,6 +44,15 @@ describe('text statistics', () => {
 });
 
 describe('case conversion', () => {
+	it('creates line-wise dot and path identifiers, and folds Latin accents only in slugs', () => {
+		const text = 'CrèmeBrûlée 2\n\nभारत पोस्ट';
+		expect(convertCase(text, 'dot')).toBe('crème.brûlée.2\n\nभारत.पोस्ट');
+		expect(convertCase(text, 'path')).toBe('crème/brûlée/2\n\nभारत/पोस्ट');
+		expect(convertCase(text, 'slug')).toBe('creme-brulee-2\n\nभारत-पोस्ट');
+		expect(convertCase("Sam's café!", 'slug')).toBe('sams-cafe');
+		expect(convertCase("Sam's café!", 'kebab')).toBe('sam-s-café');
+	});
+
 	it('title-cases with small words, acronyms and hyphens', () => {
 		expect(convertCase('the lord of the rings: the return of the king', 'title')).toBe('The Lord of the Rings: The Return of the King');
 		expect(convertCase('NASA launches iPhone app', 'title')).toBe('NASA Launches iPhone App');
@@ -67,6 +78,21 @@ describe('case conversion', () => {
 });
 
 describe('clean & sort', () => {
+	it('reads quoted tags as text without joining blocks or keeping script and style bodies', () => {
+		const html = '<p title="x > y">Mint &amp; <b>tea</b></p><!-- note --><script>ignored</script><STYLE>hidden</STYLE><div>2 < 3<br/>4 > 1</div>';
+		expect(cleanText(html, { stripTags: true }).text).toBe('Mint & tea\n2 < 3\n4 > 1');
+		expect(cleanText(html).text).toBe(html);
+	});
+
+	it('normalises punctuation and removes old numbering before deduplication, then renumbers', () => {
+		const source = '2) “Don’t…”\r\n3. "Don\'t..."\r\n1. 3.14—5\r\n';
+		expect(cleanText(source, {
+			stripNumbers: true, straightQuotes: true, simplePunctuation: true, dedupe: true, number: true, numberStart: 7
+		})).toMatchObject({ text: '7. "Don\'t..."\n8. 3.14-5\n', duplicates: 1 });
+		expect(cleanText('A\n\nB', { number: true, numberStart: 0, removeEmpty: false }).text).toBe('0. A\n\n1. B');
+		expect(() => cleanText('X', { number: true, numberStart: 1.5 })).toThrow(/whole first line number/);
+	});
+
 	it('trims, drops empty and duplicate lines and sorts', () => {
 		expect(cleanText('  banana\napple\n\nBanana\napple \ncherry\n', { trim: true, removeEmpty: true, dedupe: true, ignoreCase: true, sort: 'az' })).toEqual({
 			text: 'apple\nbanana\ncherry\n',
@@ -99,6 +125,25 @@ describe('clean & sort', () => {
 });
 
 describe('text tools', () => {
+	it('runs earlier recipe settings without enabling any new clean-up, case or report options', async () => {
+		const registry = new ToolRegistry([cleanMeta, caseConvert, countMeta]);
+		const { steps } = normalizeRecipe({ schema: 'recipe/1', name: 'Earlier text settings', steps: [
+			{ tool: 'text.clean', v: 1, params: { number: true } },
+			{ tool: 'text.case', v: 1, params: {} },
+			{ tool: 'text.count', v: 1, params: {} }
+		] }, registry);
+		const source = file('list.txt', 'text/plain', '  3. <b>“Hello…”</b>\n3. <b>“Hello…”</b>\n');
+		const [out] = await clean([source], steps[0]!.params, ctx());
+		expect(await out!.blob.text()).toBe('1. 3. <b>“Hello…”</b>\n');
+		const [title] = await caseRun([file('text.txt', 'text/plain', 'the amber sky')], steps[1]!.params, ctx());
+		expect(await title!.blob.text()).toBe('The Amber Sky');
+		const [report] = await count([title!], steps[2]!.params, ctx());
+		const text = await report!.blob.text();
+		expect(text).toMatch(/Paragraphs\s+1/);
+		expect(text).toMatch(/X \(Twitter\) post\s+13 \/ 280/);
+		expect(text).not.toMatch(/Line detail|Bluesky|Threads post/);
+	});
+
 	it('counts into a report and keeps the original on request', async () => {
 		const src = file('essay.txt', 'text/plain', '\uFEFFOne two three. Four five.');
 		const [report] = await count([src], { readingWpm: 238, speakingWpm: 150, keywords: 5, keep: false }, ctx());

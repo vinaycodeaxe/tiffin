@@ -12,6 +12,50 @@ async function save(
 }
 
 test.describe('text tools', () => {
+	test('creates URL slugs, dot and path cases line by line', async ({ page }) => {
+		await page.goto('tools/case-converter');
+		await page.getByLabel('Your text').fill('CrèmeBrûlée\nCity map');
+		const preview = page.getByLabel('Result preview');
+		for (const [mode, expected] of [
+			['dot.case', 'crème.brûlée\ncity.map'],
+			['path/case', 'crème/brûlée\ncity/map'],
+			['URL slug', 'creme-brulee\ncity-map']
+		] as const) {
+			await page.getByRole('button', { name: mode, exact: true }).click();
+			await expect(preview).toHaveValue(expected);
+		}
+		await page.getByRole('button', { name: 'Case converter', exact: true }).click();
+		expect((await save(page)).data.toString()).toBe('creme-brulee\ncity-map');
+	});
+
+	test('cleans pasted tags, smart punctuation and numbering without fetching content', async ({
+		page
+	}) => {
+		await page.goto('tools/clean-sort-text');
+		await page
+			.getByLabel('Your text')
+			.fill(
+				'<p>5) “Hi…”</p><img src="https://example.test/pic"><script>ignored</script><p>8. A—B</p>'
+			);
+		await page.getByRole('button', { name: /More options/ }).click();
+		for (const name of [
+			'Remove HTML tags',
+			'Replace smart quotes with straight quotes',
+			'Simplify dashes and ellipses',
+			'Remove line numbers',
+			'Number the lines'
+		]) {
+			await page.getByText(name, { exact: true }).click();
+			await expect(page.getByRole('switch', { name, exact: true })).toBeChecked();
+		}
+		await page.getByLabel('First line number').fill('12');
+		await page.getByLabel('First line number').press('Tab');
+		const expected = '12. "Hi..."\n13. A-B';
+		await expect(page.getByLabel('Result preview')).toHaveValue(expected);
+		await page.getByRole('button', { name: 'Clean & sort text', exact: true }).click();
+		expect((await save(page)).data.toString()).toBe(expected);
+	});
+
 	test('word counter counts as you type and saves a report @smoke', async ({ page }) => {
 		await page.goto('tools/word-counter');
 		await page

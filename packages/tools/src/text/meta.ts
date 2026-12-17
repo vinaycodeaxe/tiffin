@@ -1,4 +1,5 @@
 import type { ToolMeta } from '@tiffin/core';
+import { CASE_MODES } from '../lib/case-modes';
 import { defineTool } from '../lib/util';
 
 const textTypes = ['text/plain', 'text/markdown', 'text/csv', 'text/tab-separated-values'];
@@ -148,11 +149,11 @@ export const count = defineTool({
 
 export const caseConvert = defineTool({
 	id: 'text.case',
-	version: 1,
+	version: 2,
 	title: 'Case converter',
 	summary: 'UPPER, lower, Title, Sentence, camelCase, snake_case and more.',
 	category: 'text',
-	keywords: ['uppercase', 'lowercase', 'title case', 'sentence case', 'capitalize', 'camelcase', 'PascalCase', 'snake case', 'kebab case', 'kebab-case', 'CONSTANT_CASE', 'change case'],
+	keywords: ['uppercase', 'lowercase', 'title case', 'sentence case', 'capitalize', 'camelcase', 'PascalCase', 'snake case', 'kebab case', 'kebab-case', 'CONSTANT_CASE', 'change case', 'dot case', 'path case', 'url slug', 'slugify'],
 	icon: 'type',
 	kind: 'transform',
 	accepts: textTypes,
@@ -168,34 +169,24 @@ export const caseConvert = defineTool({
 			label: 'Convert to',
 			type: 'select',
 			default: 'title',
-			options: [
-				{ value: 'upper', label: 'UPPER CASE' },
-				{ value: 'lower', label: 'lower case' },
-				{ value: 'title', label: 'Title Case' },
-				{ value: 'sentence', label: 'Sentence case' },
-				{ value: 'camel', label: 'camelCase' },
-				{ value: 'pascal', label: 'PascalCase' },
-				{ value: 'snake', label: 'snake_case' },
-				{ value: 'kebab', label: 'kebab-case' },
-				{ value: 'constant', label: 'CONSTANT_CASE' },
-				{ value: 'alternating', label: 'aLtErNaTiNg' }
-			]
+			options: [...CASE_MODES]
 		}
 	],
 	seo: {
-		answer: 'Change text to UPPER, lower, Title or Sentence case, or to camelCase, PascalCase, snake_case, kebab-case and CONSTANT_CASE for code — instantly and privately.',
+		answer: 'Change text to UPPER, lower, Title or Sentence case, or create identifiers like camelCase, snake_case, dot.case, path/case and URL slugs.',
 		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press Run to save files.'],
+		limits: ['Identifier styles work line by line. Slugs remove Latin accents and apostrophes, keeping letters in other scripts. They are text, not live URLs.'],
 		faq: [{ q: 'Does Title Case keep acronyms?', a: 'Yes. Words like NASA and iPhone keep their capitals, and short words such as “of” and “the” stay lower-case unless they start or end the title.' }]
 	}
 });
 
 export const clean = defineTool({
 	id: 'text.clean',
-	version: 1,
+	version: 2,
 	title: 'Clean & sort text',
 	summary: 'Remove duplicate and empty lines, sort, find & replace, join or split lines.',
 	category: 'text',
-	keywords: ['remove duplicate lines', 'sort lines', 'alphabetical order', 'dedupe', 'find and replace', 'trim whitespace', 'remove empty lines', 'join lines', 'add prefix', 'number lines'],
+	keywords: ['remove duplicate lines', 'sort lines', 'alphabetical order', 'dedupe', 'find and replace', 'trim whitespace', 'remove empty lines', 'join lines', 'add prefix', 'number lines', 'remove line numbers', 'renumber', 'smart quotes', 'normalize punctuation', 'strip html tags', 'remove tags'],
 	icon: 'wand-sparkles',
 	kind: 'transform',
 	accepts: textTypes,
@@ -231,10 +222,15 @@ export const clean = defineTool({
 		{ id: 'regex', label: 'Find is a regular expression', type: 'boolean', default: false, advanced: true, help: 'Use $1, $2 in “Replace with” for groups.' },
 		{ id: 'matchCase', label: 'Match case when finding', type: 'boolean', default: false, advanced: true },
 		{ id: 'ignoreCase', label: 'Ignore case for duplicates and sorting', type: 'boolean', default: false, advanced: true },
+		{ id: 'stripTags', label: 'Remove HTML tags', type: 'boolean', default: false, advanced: true, help: 'Extract plain text without loading pages. Removes comments, scripts and styles. Not an HTML sanitiser.' },
+		{ id: 'straightQuotes', label: 'Replace smart quotes with straight quotes', type: 'boolean', default: false, advanced: true },
+		{ id: 'simplePunctuation', label: 'Simplify dashes and ellipses', type: 'boolean', default: false, advanced: true, help: 'Replace en and em dashes with a hyphen and … with three dots.' },
+		{ id: 'stripNumbers', label: 'Remove line numbers', type: 'boolean', default: false, advanced: true, help: 'Remove a leading number, dot or parenthesis, and space before sorting.' },
 		{ id: 'collapseSpaces', label: 'Collapse repeated spaces', type: 'boolean', default: false, advanced: true },
 		{ id: 'prefix', label: 'Add before each line', type: 'text', default: '', placeholder: 'e.g. - ', advanced: true },
 		{ id: 'suffix', label: 'Add after each line', type: 'text', default: '', placeholder: 'e.g. ,', advanced: true },
 		{ id: 'number', label: 'Number the lines', type: 'boolean', default: false, advanced: true },
+		{ id: 'numberStart', label: 'First line number', type: 'number', min: 0, max: 999999, default: 1, advanced: true, showIf: { param: 'number', equals: true } },
 		{
 			id: 'lines',
 			label: 'Lines',
@@ -251,7 +247,7 @@ export const clean = defineTool({
 	],
 	seo: {
 		answer: 'Tidy any list: remove duplicate and empty lines, trim spaces, sort A→Z or naturally, find & replace (with regular expressions), add prefixes or numbers, and join or split lines — all on your device.',
-		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Tick what to clean and pick a sort order; the preview updates as you go.', 'Copy the result or press Run to save it.'],
+		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Pick a sort order. More options can remove tags and old line numbers, straighten quotes or renumber the result.', 'Copy the result or press Run to save it.'],
 		faq: [{ q: 'Can I remove duplicates without changing the order?', a: 'Yes. With “Keep order”, the first copy of every line stays where it was.' }]
 	}
 });

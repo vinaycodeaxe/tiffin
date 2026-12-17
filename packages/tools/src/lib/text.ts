@@ -1,4 +1,8 @@
 /** Text statistics, case conversion and line clean-up (pure and unit-tested; used by the text tools). */
+import { ToolError } from '@tiffin/core';
+import type { CaseMode } from './case-modes';
+import { htmlDecode } from './codec';
+export { CASE_MODES, type CaseMode } from './case-modes';
 
 // ── Segmentation ───────────────────────────────────────────────────────────
 
@@ -205,21 +209,6 @@ export function statsReport(name: string, st: TextStats, readingWpm: number, spe
 
 // ── Case conversion ────────────────────────────────────────────────────────
 
-export type CaseMode = 'upper' | 'lower' | 'title' | 'sentence' | 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant' | 'alternating';
-
-export const CASE_MODES: { value: CaseMode; label: string }[] = [
-	{ value: 'upper', label: 'UPPER CASE' },
-	{ value: 'lower', label: 'lower case' },
-	{ value: 'title', label: 'Title Case' },
-	{ value: 'sentence', label: 'Sentence case' },
-	{ value: 'camel', label: 'camelCase' },
-	{ value: 'pascal', label: 'PascalCase' },
-	{ value: 'snake', label: 'snake_case' },
-	{ value: 'kebab', label: 'kebab-case' },
-	{ value: 'constant', label: 'CONSTANT_CASE' },
-	{ value: 'alternating', label: 'aLtErNaTiNg' }
-];
-
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'onto', 'or', 'over', 'per', 'the', 'to', 'up', 'via', 'vs', 'with']);
 
 /** "XMLHttpRequest id_2" → ["XML", "Http", "Request", "id", "2"]. */
@@ -304,8 +293,13 @@ function alternating(text: string): string {
 	return out;
 }
 
-function identifier(line: string, mode: 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant'): string {
+function identifier(line: string, mode: 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant' | 'slug' | 'dot' | 'path'): string {
+	if (mode === 'slug') {
+		const folded = line.replace(/['’]/g, '').normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC');
+		return splitWords(folded).join('-').toLowerCase();
+	}
 	const words = splitWords(line);
+	if (mode === 'dot' || mode === 'path') return words.join(mode === 'dot' ? '.' : '/').toLowerCase();
 	if (!words.length) return line.trim();
 	switch (mode) {
 		case 'camel':
@@ -348,6 +342,10 @@ export type SortMode = 'none' | 'az' | 'za' | 'natural' | 'length' | 'length-des
 
 export interface CleanOptions {
 	trim: boolean;
+	stripTags: boolean;
+	straightQuotes: boolean;
+	simplePunctuation: boolean;
+	stripNumbers: boolean;
 	collapseSpaces: boolean;
 	removeEmpty: boolean;
 	dedupe: boolean;
@@ -360,12 +358,17 @@ export interface CleanOptions {
 	prefix: string;
 	suffix: string;
 	number: boolean;
+	numberStart: number;
 	lines: 'keep' | 'join' | 'split';
 	separator: string;
 }
 
 export const CLEAN_DEFAULTS: CleanOptions = {
 	trim: true,
+	stripTags: false,
+	straightQuotes: false,
+	simplePunctuation: false,
+	stripNumbers: false,
 	collapseSpaces: false,
 	removeEmpty: true,
 	dedupe: false,
@@ -378,6 +381,7 @@ export const CLEAN_DEFAULTS: CleanOptions = {
 	prefix: '',
 	suffix: '',
 	number: false,
+	numberStart: 1,
 	lines: 'keep',
 	separator: ', '
 };
@@ -398,9 +402,44 @@ export function unescapeField(s: string): string {
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Plain-text extraction only. Never interpret pasted markup as a document or load its resources. */
+function withoutTags(input: string): string {
+	const tags = /<!--|<(\/?)([a-z][\w:-]*|!doctype)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
+	const block = /^(?:address|article|aside|blockquote|br|div|footer|h[1-6]|header|hr|li|main|ol|p|pre|section|table|tr|ul)$/;
+	let from = 0;
+	let out = '';
+	let separator = '';
+	function append(to: number) {
+		if (to === from) return;
+		if (out && !out.endsWith('\n') && input[from] !== '\n') out += separator;
+		out += input.slice(from, to);
+		separator = '';
+	}
+	for (let match; (match = tags.exec(input));) {
+		append(match.index);
+		const tag = match[2]?.toLowerCase();
+		if (!tag) {
+			const end = input.indexOf('-->', tags.lastIndex);
+			tags.lastIndex = end < 0 ? input.length : end + 3;
+		} else if (!match[1] && (tag === 'script' || tag === 'style')) {
+			const close = tag === 'script' ? /<\/script\s*>/gi : /<\/style\s*>/gi;
+			close.lastIndex = tags.lastIndex;
+			tags.lastIndex = close.test(input) ? close.lastIndex : input.length;
+		} else if (block.test(tag)) separator = '\n';
+		else if ((tag === 'td' || tag === 'th') && !separator) separator = ' ';
+		from = tags.lastIndex;
+	}
+	append(input.length);
+	return htmlDecode(out);
+}
+
 export function cleanText(input: string, options: Partial<CleanOptions> = {}): CleanResult {
 	const o = { ...CLEAN_DEFAULTS, ...options };
-	let text = input.replace(/\r\n?/g, '\n');
+	if (o.number && (!Number.isInteger(o.numberStart) || o.numberStart < 0 || o.numberStart > 999999))
+		throw new ToolError('Use a whole first line number from 0 to 999,999.');
+	let text = (o.stripTags ? withoutTags(input) : input).replace(/\r\n?/g, '\n');
+	if (o.straightQuotes) text = text.replace(/[‘’‚‛]/g, "'").replace(/[“”„‟]/g, '"');
+	if (o.simplePunctuation) text = text.replace(/[–—]/g, '-').replace(/…/g, '...');
 	const trailingNewline = text.endsWith('\n');
 	if (trailingNewline) text = text.slice(0, -1);
 	const separator = unescapeField(o.separator);
@@ -408,6 +447,7 @@ export function cleanText(input: string, options: Partial<CleanOptions> = {}): C
 	let lines = text === '' ? [] : text.split('\n');
 	const linesIn = lines.length;
 
+	if (o.stripNumbers) lines = lines.map((l) => l.replace(/^([ \t]*)\d+[.)][ \t]+/, '$1'));
 	if (o.trim) lines = lines.map((l) => l.trim());
 	if (o.collapseSpaces) lines = lines.map((l) => l.replace(/[ \t\u00a0]+/g, ' '));
 
@@ -481,11 +521,10 @@ export function cleanText(input: string, options: Partial<CleanOptions> = {}): C
 	const prefix = unescapeField(o.prefix);
 	const suffix = unescapeField(o.suffix);
 	if (prefix || suffix || o.number) {
-		let n = 0;
+		let n = o.numberStart;
 		lines = lines.map((l) => {
 			if (!l.trim()) return l;
-			n++;
-			return `${o.number ? `${n}. ` : ''}${prefix}${l}${suffix}`;
+			return `${o.number ? `${n++}. ` : ''}${prefix}${l}${suffix}`;
 		});
 	}
 
@@ -512,6 +551,10 @@ export function cleanOptions(p: Record<string, unknown>): CleanOptions {
 	const lines = text('lines', 'keep');
 	return {
 		trim: flag('trim'),
+		stripTags: flag('stripTags'),
+		straightQuotes: flag('straightQuotes'),
+		simplePunctuation: flag('simplePunctuation'),
+		stripNumbers: flag('stripNumbers'),
 		collapseSpaces: flag('collapseSpaces'),
 		removeEmpty: flag('removeEmpty'),
 		dedupe: flag('dedupe'),
@@ -524,6 +567,7 @@ export function cleanOptions(p: Record<string, unknown>): CleanOptions {
 		prefix: text('prefix'),
 		suffix: text('suffix'),
 		number: flag('number'),
+		numberStart: Number(p.numberStart ?? 1),
 		lines: lines === 'join' || lines === 'split' ? lines : 'keep',
 		separator: text('separator', ', ')
 	};
