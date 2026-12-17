@@ -169,9 +169,29 @@ const related: Record<string, string[]> = {
 	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
 	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
-	'text.thread': ['text.count', 'text.clean', 'image.social-card', 'dev.code-snapshot'],
-	'text.count': ['text.thread', 'text.clean', 'text.case', 'text.markdown', 'text.unicode'],
-	'text.unicode': ['image.gif-frames', 'text.count', 'text.clean', 'text.case'],
+	'text.thread': [
+		'text.count',
+		'text.clean',
+		'image.social-card',
+		'dev.code-snapshot',
+		'text.caption'
+	],
+	'text.count': [
+		'text.thread',
+		'text.clean',
+		'text.case',
+		'text.markdown',
+		'text.unicode',
+		'text.repetition'
+	],
+	'text.unicode': ['image.gif-frames', 'text.count', 'text.clean', 'text.case', 'text.styled'],
+	'text.repetition': ['text.count', 'text.list', 'text.clean', 'text.markdown'],
+	'text.styled': ['text.unicode', 'text.case', 'text.caption', 'text.placeholder'],
+	'text.caption': ['text.thread', 'text.styled', 'text.count', 'text.list'],
+	'text.placeholder': ['text.count', 'text.styled', 'text.markdown', 'data.sample-data'],
+	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
+	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
+	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
 	'image.social-card': ['text.thread', 'dev.code-snapshot', 'image.photo-editor', 'image.gradient'],
 	'image.crop': [
 		'image.photo-editor',

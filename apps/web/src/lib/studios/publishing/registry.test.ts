@@ -10,6 +10,11 @@ it('routes image and publishing jobs to one studio, keeping video conversion sep
 		['image.gif-frames', ['gif to png', 'gif frame explorer', 'extract gif frames']],
 		['image.viewer', ['photo viewer', 'local image viewer']],
 		['text.unicode', ['unicode inspector', 'code point', 'invisible characters']],
+		['text.repetition', ['repeated phrases', 'word frequency']],
+		['text.styled', ['fancy text', 'restore plain text']],
+		['text.caption', ['caption formatter', 'readable hashtags']],
+		['text.placeholder', ['lorem ipsum', 'dummy text']],
+		['text.list', ['extract emails', 'extract links']],
 		['image.colour-vision', ['color blind', 'colour blindness simulator', 'protanopia']],
 		['dev.code-snapshot', ['code screenshot', 'code to image', 'snippet to png']],
 		['text.thread', ['split tweets', 'thread maker', 'thread splitter']]

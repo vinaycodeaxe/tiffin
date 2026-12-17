@@ -32,6 +32,87 @@ export const unicode = defineTool({
 	}
 });
 
+export const repetition = defineTool({
+	...textStudio,
+	id: 'text.repetition',
+	title: 'Repetition finder',
+	summary: 'Find repeated words and phrases, count them and see examples in context.',
+	keywords: ['repeated words', 'repeated phrases', 'word frequency', 'phrase frequency', 'duplicate words', 'overused words', 'repetition checker', 'writing'],
+	icon: 'repeat',
+	ui: 'repetition-finder',
+	seo: {
+		answer: 'Review recurring words and groups of two to six words in your own draft. Set a minimum character count, compare with or without case, and read original excerpts.',
+		steps: ['Paste your writing or open a UTF-8 text file.', 'Choose the number of words and minimum length, then find repetitions.', 'Review the counts and the first three examples of each match.'],
+		limits: ['Up to 64 KB. Phrases may overlap but do not cross punctuation or line breaks. Word boundaries follow your browser.']
+	}
+});
+
+export const styled = defineTool({
+	...textStudio,
+	id: 'text.styled',
+	title: 'Styled text converter',
+	summary: 'Try decorative Unicode alphabets or restore their plain letters and digits.',
+	keywords: ['fancy text', 'unicode fonts', 'bold text', 'monospace', 'circled letters', 'fullwidth', 'decorative text', 'restore plain text', 'text styles'],
+	icon: 'sparkles',
+	ui: 'styled-text',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Preview five Unicode styles for A–Z, a–z and digits. Restore the supported styles to plain text for more accessible reading and searching.',
+		steps: ['Type, paste or choose a UTF-8 text file.', 'Choose an alphabet or Plain text to reverse the styling.', 'Review the result, then copy it or download a text file.'],
+		limits: ['Up to 64 KB. Joined characters, other scripts and punctuation are left alone. Decorative symbols can be hard to read with assistive technology.']
+	}
+});
+
+export const caption = defineTool({
+	...textStudio,
+	id: 'text.caption',
+	title: 'Caption formatter',
+	summary: 'Tidy caption line breaks, make hashtags easier to read and remove repeats.',
+	keywords: ['caption formatter', 'social media caption', 'instagram line breaks', 'newlines', 'readable hashtags', 'hashtag deduplication', 'camel case hashtags'],
+	icon: 'hash',
+	ui: 'caption-formatter',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Prepare a caption locally. Adjust line spacing, capitalise hashtag words and keep only the first of each tag. No social account is connected and nothing is posted.',
+		steps: ['Enter a caption or open a text file.', 'Choose line spacing and the hashtag options.', 'Check the preview before copying or saving it.'],
+		limits: ['Up to 64 KB. Tags start at the beginning of a line or after whitespace. Use underscores or existing capitals to mark word breaks.']
+	}
+});
+
+export const placeholder = defineTool({
+	...textStudio,
+	id: 'text.placeholder',
+	title: 'Placeholder copy generator',
+	summary: 'Fill a layout with original sample text, choosing the total words and paragraphs.',
+	keywords: ['lorem ipsum', 'dummy text', 'filler text', 'sample paragraphs', 'placeholder text', 'sample copy', 'mock content'],
+	icon: 'file-text',
+	ui: 'placeholder-copy',
+	accepts: [],
+	maxFiles: 0,
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Generate fictional English copy for a design without sending a prompt anywhere. Short scenes by the river fill the exact word and paragraph counts you choose.',
+		steps: ['Set the total number of words and paragraphs.', 'Generate the copy and check the spacing.', 'Copy the text or download a plain-text file.'],
+		limits: ['1–3,000 words in 1–50 paragraphs, at least one word each. Longer examples reuse sentences.']
+	}
+});
+
+export const list = defineTool({
+	...textStudio,
+	id: 'text.list',
+	title: 'Text list extractor',
+	summary: 'Collect selected hashtags, email addresses, web links or dates from your own notes.',
+	keywords: ['extract list', 'extract links', 'extract emails', 'email addresses', 'url list', 'extract dates', 'hashtag list', 'deduplicate notes'],
+	icon: 'text-search',
+	ui: 'text-list',
+	produces: ['text/plain'],
+	seo: {
+		answer: 'Make a deduplicated list from notes you provide. Review the matching items in their original order before saving. No pages are visited and no addresses are contacted.',
+		steps: ['Paste your own non-sensitive notes or open a UTF-8 file.', 'Select the categories to include and inspect the unique items.', 'Copy the reviewed list or download one item per line.'],
+		limits: ['Up to 64 KB. Looks for whitespace-separated items up to 2,048 characters, not arbitrary patterns. HTTP and HTTPS links with logins, queries or fragments are skipped. This is not a redaction tool.']
+	}
+});
+
 export const count = defineTool({
 	id: 'text.count',
 	version: 1,
