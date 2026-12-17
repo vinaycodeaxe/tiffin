@@ -316,6 +316,10 @@
 </div>
 
 <style>
+	/* Keep the actions from changing rows and moving the focused layer controls as counts change. */
+	p[role='status'] {
+		flex-basis: 14em;
+	}
 	canvas {
 		width: min(100%, 60vh * var(--ratio), 560px * var(--ratio));
 		height: auto;

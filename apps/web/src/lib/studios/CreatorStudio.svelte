@@ -348,7 +348,7 @@
 						: undefined}
 				>
 					{#snippet children(choose)}
-						<div class="upload">
+						<div class="upload" class:shot={isShot}>
 							<Button
 								size="sm"
 								icon="image-plus"
@@ -658,6 +658,10 @@
 	}
 	.upload {
 		padding: 10px;
+	}
+	/* Choose and Replace invert the text and background. Fading them together loses contrast. */
+	.upload.shot > :global(.btn:first-child) {
+		transition-property: transform, border-color, box-shadow;
 	}
 	.upload span {
 		flex: 1 1 100px;

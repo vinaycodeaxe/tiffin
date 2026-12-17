@@ -34,6 +34,15 @@
 		model = { ...defaults };
 		requested = 800;
 	}
+
+	// An incomplete number can collapse the entire preview above the field being edited.
+	function revealField({ target }: Event) {
+		if (!(target instanceof HTMLInputElement)) return;
+		requestAnimationFrame(() => {
+			if (document.activeElement === target)
+				target.closest('label')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+		});
+	}
 </script>
 
 <DesignBoard {takeFiles} {reset}>
@@ -86,7 +95,7 @@
 		</section>
 		<section class="card panel" aria-label="Responsive bounds">
 			<h2>Bounds and rhythm</h2>
-			<div class="controls">
+			<div class="controls" onfocusin={revealField} oninput={revealField}>
 				{#each values as [key, label, min, max, step] (key)}
 					<label>
 						{label}<input class="input" type="number" {min} {max} {step} bind:value={model[key]} />

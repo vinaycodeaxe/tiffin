@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activeDownloads, captureClipboard, expect, test } from './fixtures';
+import { activeDownloads, captureClipboard, expect, inReach, test } from './fixtures';
 import { imagePixels, pngSize } from './formats';
 import { accessibleStudio, matchesPreview, narrow, saveImage } from './publishing';
 
@@ -79,10 +79,20 @@ test('fluid stylesheet resolves 16, 20 and 24 px body text and matching gutters 
 }) => {
 	await page.goto('tools/responsive-type-and-spacing-scale');
 	await expect(page.getByText('--type-body · 20 px')).toBeVisible();
-	await page.getByLabel('Maximum viewport').fill('320');
+	const maximum = page.getByLabel('Maximum viewport');
+	await maximum.focus();
+	await inReach(maximum);
+	await maximum.fill('320');
 	await expect(page.getByRole('alert')).toContainText('must exceed');
-	await page.getByLabel('Maximum viewport').fill('1280');
-	await page.getByLabel('Grid columns').fill('8');
+	await expect(maximum).toBeFocused();
+	await inReach(maximum);
+	await maximum.fill('1280');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await inReach(maximum);
+	const columns = page.getByLabel('Grid columns');
+	await columns.fill('8');
+	await expect(columns).toBeFocused();
+	await inReach(columns);
 	await accessibleStudio(page);
 	const output = await css(page);
 	await page.evaluate((text) => {

@@ -37,7 +37,9 @@ test('edits a pasted photo, undoes layers and flattens the native preview @smoke
 	const active = await activeDownloads(page);
 	const sample = await imagePixels(page, await saveImage(page), [[91, 48]]);
 	expect(sample.pixels[0]).toEqual(tone);
-	await add.press('Enter');
+	await add.focus();
+	await inReach(add);
+	await page.keyboard.press('Enter');
 	await expect(add).toBeFocused();
 	await inReach(add);
 	// Focus scrolls to Add line on phones. Bring the layer controls clear of the sticky navigation.
