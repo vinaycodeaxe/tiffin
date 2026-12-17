@@ -10,6 +10,7 @@ import * as security from './security/meta';
 import * as archive from './archive/meta';
 import * as utility from './utility/meta';
 import * as calculators from './utility/calculators';
+import * as business from './utility/business';
 import * as ai from './ai/meta';
 
 /** Every tool's lightweight metadata (no heavy code). */
@@ -25,7 +26,8 @@ export const tools: ToolMeta[] = [
 	...Object.values(security),
 	...Object.values(archive),
 	...Object.values(utility),
-	...Object.values(calculators)
+	...Object.values(calculators),
+	...Object.values(business)
 ];
 
 export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: string }[] = [

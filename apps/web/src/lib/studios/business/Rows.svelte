@@ -1,0 +1,65 @@
+<script lang="ts" generics="T extends object">
+	import { tick, type Snippet } from 'svelte';
+	import Button from '#lib/ui/Button.svelte';
+
+	let {
+		items = $bindable(),
+		label,
+		addLabel,
+		create,
+		min = 1,
+		max,
+		children
+	}: {
+		items: T[];
+		label: string;
+		addLabel?: string;
+		create: () => T;
+		min?: number;
+		max: number;
+		children: Snippet<[T]>;
+	} = $props();
+	let list: HTMLDivElement;
+
+	async function focus(index: number) {
+		await tick();
+		list?.querySelectorAll('fieldset')[index]?.querySelector<HTMLInputElement>('input')?.focus();
+	}
+
+	function add() {
+		items.push(create());
+		void focus(items.length - 1);
+	}
+
+	function remove(i: number) {
+		items.splice(i, 1);
+		void focus(Math.min(items.length - 1, i));
+	}
+</script>
+
+<div class="rows" bind:this={list}>
+	{#each items as item, i (item)}
+		<fieldset>
+			<legend>{label} {i + 1}</legend>
+			{@render children(item)}
+			{#if items.length > min}
+				<Button variant="ghost" size="sm" icon="trash" onclick={() => remove(i)}>
+					Remove {label.toLowerCase()}
+					{i + 1}
+				</Button>
+			{/if}
+		</fieldset>
+	{/each}
+</div>
+<Button icon="plus" disabled={items.length >= max} onclick={add}>
+	{addLabel ?? `Add ${label.toLowerCase()}`}
+</Button>
+{#if items.length >= max}<p class="hint muted">Limit reached: {max} lines.</p>{/if}
+
+<style>
+	.rows {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s-3);
+	}
+</style>

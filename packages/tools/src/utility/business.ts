@@ -1,0 +1,211 @@
+import type { ToolMeta } from '@tiffin/core';
+import { defineTool } from '../lib/util';
+
+const calculator = {
+	version: 1,
+	category: 'calculator',
+	kind: 'studio',
+	temporary: true,
+	accepts: [],
+	produces: [],
+	maxFiles: 0,
+	batch: 'none',
+	env: 'main',
+	offlineReady: true,
+	params: []
+} satisfies Partial<ToolMeta>;
+
+export const shopping = defineTool({
+	...calculator,
+	id: 'calc.shopping',
+	title: 'Shopping comparison',
+	summary: 'Compare pack sizes by unit price after two successive discounts.',
+	keywords: ['unit price', 'price per kg', 'price per litre', 'grocery', 'best deal', 'stacked discounts', 'compare prices'],
+	icon: 'scale',
+	ui: 'shopping',
+	seo: {
+		answer: 'Compare the cost per kilogram, litre, metre or item after discounts, including ties between different pack sizes.',
+		steps: ['Enter the total quantity and price for each pack.', 'Apply the first discount, then the extra percentage off the lower price.', 'Check the amount to pay and the lowest unit price.'],
+		limits: ['Compare up to eight packs of the same kind. Weight and volume cannot be converted into each other.']
+	}
+});
+
+export const pricing = defineTool({
+	...calculator,
+	id: 'calc.pricing',
+	title: 'Pricing calculator',
+	summary: 'Find profit, margin and markup, or work back to a selling price or cost.',
+	keywords: ['profit margin', 'markup', 'mark up', 'cost price', 'selling price', 'gross margin', 'target profit'],
+	icon: 'percent',
+	ui: 'pricing',
+	mode: 'pricing',
+	seo: {
+		answer: 'See what a sale earns after cost, or find the minimum selling price or maximum unit cost for a target percentage.',
+		steps: ['Choose the figure to find.', 'Enter known amounts and, if needed, a target margin or markup.', 'Check the profit and both percentages after rounding.'],
+		limits: ['Margin uses the selling price. Markup uses cost. A percentage with a zero denominator is undefined.']
+	}
+});
+
+export const breakEven = defineTool({
+	...calculator,
+	id: 'calc.break-even',
+	title: 'Break-even planner',
+	summary: 'Find the whole units needed to cover fixed and variable costs.',
+	keywords: ['breakeven', 'break even', 'contribution margin', 'sales target', 'fixed cost', 'profit volume'],
+	icon: 'scale',
+	ui: 'pricing',
+	mode: 'break-even',
+	seo: {
+		answer: 'Work out when sales will cover your costs, the corresponding revenue and the profit or loss at a planned volume.',
+		steps: ['Enter fixed costs for one period.', 'Enter the selling price and variable cost of one unit.', 'Compare the first profitable or cost-covering volume with planned sales.']
+	}
+});
+
+export const pay = defineTool({
+	...calculator,
+	id: 'calc.pay',
+	title: 'Pay and commission calculator',
+	summary: 'Convert gross pay between hours and pay periods, with optional sales commission.',
+	keywords: ['salary', 'hourly wage', 'annual pay', 'monthly salary', 'gross income', 'commission', 'sales incentive'],
+	icon: 'clock',
+	ui: 'earnings',
+	mode: 'pay',
+	seo: {
+		answer: 'Convert salary or hourly wages into gross earnings and compare period averages with a flat or percentage commission.',
+		steps: ['Enter a base amount and pay period.', 'Set your paid hours and weeks, then choose how commission works.', 'Check annual earnings and the breakdown per paid period.'],
+		limits: ['Gross estimates only. No tax, benefit or payroll rules are assumed.']
+	}
+});
+
+export const freelance = defineTool({
+	...calculator,
+	id: 'calc.freelance',
+	title: 'Freelance rate planner',
+	summary: 'Turn an income goal, overhead and billable hours into an hourly rate.',
+	keywords: ['freelancer', 'consulting rate', 'hourly rate', 'contract rate', 'billable hours', 'self employed'],
+	icon: 'timer',
+	ui: 'earnings',
+	mode: 'freelance',
+	seo: {
+		answer: 'Plan an hourly fee that covers annual expenses, recurring costs and your target pre-tax income, excluding unpaid admin time.',
+		steps: ['Set your income target and costs.', 'Enter working weeks, hours and non-billable time.', 'Check the minimum hourly rate and required billing.']
+	}
+});
+
+export const campaign = defineTool({
+	...calculator,
+	id: 'calc.campaign',
+	title: 'Campaign metrics',
+	summary: 'Measure ad costs, acquisition and return from your own totals. No tracking.',
+	keywords: ['advertising', 'marketing', 'CPC', 'CPM', 'CPA', 'CAC', 'CTR', 'ROAS', 'campaign ROI', 'conversion rate'],
+	icon: 'gauge',
+	ui: 'sales',
+	mode: 'campaign',
+	seo: {
+		answer: 'Calculate click, impression, conversion and customer acquisition costs alongside return on ad spend and total campaign cost.',
+		steps: ['Enter ad spend, other costs and attributable revenue.', 'Add counts from the same period. Leave unknown totals blank.', 'Review each ratio and any missing or zero divisors.'],
+		limits: ['Manual totals only. No account connection, tracking pixel or attribution model.']
+	}
+});
+
+export const revenue = defineTool({
+	...calculator,
+	id: 'calc.revenue',
+	title: 'Revenue projection',
+	summary: 'Compare monthly sales, growth and cumulative revenue across scenarios.',
+	keywords: ['sales forecast', 'volume growth', 'revenue scenarios', 'business plan', 'monthly sales'],
+	icon: 'trending-up',
+	ui: 'sales',
+	mode: 'revenue',
+	produces: ['text/csv'],
+	seo: {
+		answer: 'Compare two to four sales scenarios over up to 60 months. Each uses its own starting units, monthly growth and price.',
+		steps: ['Choose a period and enter starting sales for each scenario.', 'Adjust prices and growth, including declines.', 'Compare gross sales and download the monthly breakdown as CSV.']
+	}
+});
+
+export const returns = defineTool({
+	...calculator,
+	id: 'calc.returns',
+	title: 'Investment return comparison',
+	summary: 'Compare simple and compound interest, ROI and annualised change with deposits.',
+	keywords: ['simple interest', 'compound interest', 'CAGR', 'ROI', 'annualized return', 'annualised growth', 'investment comparison'],
+	icon: 'trending-up',
+	ui: 'finance',
+	mode: 'returns',
+	produces: ['text/csv'],
+	seo: {
+		answer: 'Compare simple interest with reinvested interest on the same deposits, or measure a gain or loss using an actual ending value.',
+		steps: ['Enter starting capital, period and rate per period.', 'Set the length and deposit timing. Add an observed final value if known.', 'Compare returns and download the schedule.'],
+		limits: ['User assumptions only, not a forecast. The annualised rate accounts for the timing of contributions.']
+	}
+});
+
+export const savings = defineTool({
+	...calculator,
+	id: 'calc.savings',
+	title: 'Savings goal planner',
+	summary: 'Find the deposit required to reach a goal or how long it could take.',
+	keywords: ['savings target', 'save money', 'monthly contribution', 'recurring deposit', 'time to goal', 'sinking fund'],
+	icon: 'landmark',
+	ui: 'finance',
+	mode: 'savings',
+	produces: ['text/csv'],
+	seo: {
+		answer: 'Solve for regular savings or the first closing balance that reaches your target, with deposits before or after interest.',
+		steps: ['Set a goal and current balance.', 'Choose deposit timing, rate per period and either a deadline or deposit.', 'Check the result and save a CSV schedule.'],
+		limits: ['Assumes a constant rate for up to 60 years. Required deposits round up to the next available currency unit.']
+	}
+});
+
+export const purchasingPower = defineTool({
+	...calculator,
+	id: 'calc.purchasing-power',
+	title: 'Purchasing power calculator',
+	summary: 'Compare costs between dates using your own inflation or deflation rate.',
+	keywords: ['inflation calculator', 'cost of living', 'deflation', 'real value', 'purchasing power'],
+	icon: 'calendar-clock',
+	ui: 'finance',
+	mode: 'purchasing-power',
+	seo: {
+		answer: 'Estimate an equivalent cost on a later or earlier date and see the purchasing power of the original sum.',
+		steps: ['Enter the cost and its date.', 'Choose another date and enter an annual inflation rate.', 'Compare the change in cost and the value of unchanged cash.'],
+		limits: ['Uses your constant rate, not a historical price index or external data.']
+	}
+});
+
+const documentStudio = {
+	...calculator,
+	category: 'utility',
+	ui: 'orders',
+	produces: ['application/pdf']
+} satisfies Partial<ToolMeta>;
+
+export const packing = defineTool({
+	...documentStudio,
+	id: 'utility.packing-list',
+	title: 'Packing list',
+	summary: 'Prepare a printable shipment checklist with quantities and parcel numbers.',
+	keywords: ['packing slip', 'packing checklist', 'dispatch', 'delivery note', 'shipping list', 'shipment'],
+	icon: 'package',
+	mode: 'packing',
+	seo: {
+		answer: 'Prepare a price-free checklist of what goes in each shipment, with the sender, destination, quantities and packing progress.',
+		steps: ['Enter a shipment reference, sender and recipient.', 'Add items with quantities and parcel numbers.', 'Check off items or print blank boxes. Save the PDF before leaving.']
+	}
+});
+
+export const purchase = defineTool({
+	...documentStudio,
+	id: 'utility.purchase-order',
+	title: 'Purchase order',
+	summary: 'Request goods from a supplier with line totals, delivery details and terms.',
+	keywords: ['PO', 'purchase request', 'purchase order maker', 'procurement', 'supplier order', 'order form'],
+	icon: 'notebook-pen',
+	mode: 'purchase',
+	seo: {
+		answer: 'Make a purchase request with its own order number, buyer and supplier details, itemised prices and delivery requirements.',
+		steps: ['Enter the order number, parties and requested delivery.', 'Add quantities and unit prices, then freight, tax and terms.', 'Review the total and print or download a PDF to send yourself.'],
+		limits: ['This does not place an order, send a message or save a draft.']
+	}
+});

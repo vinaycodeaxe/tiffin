@@ -120,7 +120,9 @@ const related: Record<string, string[]> = {
 		'data.csv-studio',
 		'calc.percentage',
 		'utility.draw',
-		'calc.scientific'
+		'calc.scientific',
+		'calc.campaign',
+		'calc.revenue'
 	],
 	'calc.percentage': [
 		'calc.fractions',
@@ -142,14 +144,52 @@ const related: Record<string, string[]> = {
 	'calc.pace': ['calc.duration', 'utility.timer', 'calc.units'],
 	'calc.electricity': ['calc.units', 'calc.fuel', 'calc.bill-splitter'],
 	'calc.fuel': ['calc.units', 'calc.electricity', 'calc.bill-splitter', 'utility.expense-report'],
-	'utility.invoice': ['utility.expense-report', 'calc.bill-splitter', 'calc.gst'],
+	'utility.invoice': [
+		'utility.expense-report',
+		'calc.bill-splitter',
+		'calc.gst',
+		'calc.freelance',
+		'utility.purchase-order',
+		'utility.packing-list'
+	],
 	'utility.expense-report': [
 		'calc.bill-splitter',
 		'utility.invoice',
 		'data.table-chart',
-		'calc.gst'
+		'calc.gst',
+		'calc.pay',
+		'calc.break-even'
 	],
-	'calc.bill-splitter': ['utility.expense-report', 'calc.gst', 'calc.percentage'],
+	'calc.bill-splitter': [
+		'utility.expense-report',
+		'calc.gst',
+		'calc.percentage',
+		'calc.shopping',
+		'calc.pricing'
+	],
+	'calc.sip': [
+		'calc.returns',
+		'calc.savings',
+		'calc.purchasing-power',
+		'calc.emi',
+		'calc.percentage',
+		'calc.bill-splitter',
+		'calc.age',
+		'calc.gst',
+		'calc.statistics'
+	],
+	'calc.shopping': ['calc.units', 'calc.pricing', 'calc.bill-splitter', 'calc.percentage'],
+	'calc.pricing': ['calc.break-even', 'calc.shopping', 'calc.gst', 'calc.revenue'],
+	'calc.break-even': ['calc.pricing', 'calc.revenue', 'utility.expense-report'],
+	'calc.pay': ['calc.freelance', 'calc.savings', 'utility.invoice'],
+	'calc.freelance': ['utility.invoice', 'calc.pay', 'utility.expense-report', 'calc.break-even'],
+	'calc.campaign': ['calc.revenue', 'calc.break-even', 'calc.statistics'],
+	'calc.revenue': ['calc.campaign', 'calc.pricing', 'calc.break-even', 'data.table-chart'],
+	'calc.returns': ['calc.sip', 'calc.savings', 'calc.purchasing-power'],
+	'calc.savings': ['calc.returns', 'calc.sip', 'calc.purchasing-power', 'calc.emi'],
+	'calc.purchasing-power': ['calc.savings', 'calc.returns', 'calc.sip'],
+	'utility.packing-list': ['utility.purchase-order', 'utility.invoice', 'utility.barcode'],
+	'utility.purchase-order': ['utility.packing-list', 'utility.invoice', 'calc.pricing', 'calc.gst'],
 	'archive.rename': ['archive.duplicates', 'archive.storage', 'archive.zip', 'archive.zip-encrypt'],
 	'archive.duplicates': ['archive.storage', 'archive.rename', 'security.checksum', 'archive.zip'],
 	'archive.storage': ['archive.duplicates', 'archive.rename', 'archive.zip', 'archive.extract'],

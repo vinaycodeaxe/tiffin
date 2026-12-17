@@ -19,6 +19,7 @@
 		type InvoiceDoc,
 		type LineItem
 	} from '@tiffin/tools/lib/invoice';
+	import { csvNumber } from '@tiffin/tools/lib/money';
 	import { assetUrl } from '#lib/paths.js';
 	import { download } from '#lib/files.js';
 	import {
@@ -34,6 +35,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import Billing from './business/Billing.svelte';
 	import SignaturePad from './SignaturePad.svelte';
 	import type { Signature } from './signature';
 
@@ -46,9 +48,27 @@
 	let pages = $state(0);
 	let rendering = $state(false);
 	let dirty = $state(false);
+	let workspace = $state<'standard' | 'hourly' | 'credit'>('standard');
 
 	const cur = $derived(currency(doc.currency));
 	const totals = $derived(computeTotals(doc));
+	// A credit can copy these values explicitly. No private editor binds to the autosaved doc.
+	const source = $derived(
+		workspace === 'credit' &&
+			doc.kind === 'invoice' &&
+			doc.number.trim() &&
+			Number.isSafeInteger(totals.total) &&
+			totals.total > 0
+			? {
+					number: doc.number,
+					date: doc.date,
+					code: cur.code,
+					total: csvNumber(totals.total / 10 ** cur.decimals, cur.decimals),
+					from: [doc.seller.name, doc.seller.address].filter(Boolean).join('\n'),
+					to: [doc.buyer.name, doc.buyer.address].filter(Boolean).join('\n')
+				}
+			: null
+	);
 	const fmt = (minor: number) =>
 		money(minor, cur, cur.code === 'INR' ? doc.words : 'international');
 	const words = $derived(
@@ -306,7 +326,34 @@
 		></option>{/each}
 </datalist>
 
-<div class="studio">
+<div class="workspaces no-print">
+	<Segmented
+		label="Invoice workspace"
+		bind:value={workspace}
+		options={[
+			{ value: 'standard', label: 'Standard documents' },
+			{ value: 'hourly', label: 'Hourly invoice' },
+			{ value: 'credit', label: 'Credit note' }
+		]}
+	/>
+	<p class="muted">
+		{#if workspace === 'standard'}
+			Standard documents save drafts and business details in this browser. Choose Hourly invoice or
+			Credit note before entering private work.
+		{:else}
+			Private workspace: no draft, profile or number is saved. Download or print before switching
+			views or leaving. Your standard document is unchanged.
+		{/if}
+	</p>
+</div>
+
+{#if workspace !== 'standard'}
+	{#key workspace}
+		<Billing mode={workspace} {source} />
+	{/key}
+{/if}
+
+<div class="studio" hidden={workspace !== 'standard'}>
 	<div class="form">
 		<section class="card pane" aria-labelledby="inv-doc-h">
 			<div class="row between">
@@ -875,6 +922,16 @@
 {/if}
 
 <style>
+	.workspaces {
+		margin-bottom: var(--s-4);
+		font-size: var(--fs-14);
+	}
+	.workspaces p {
+		margin-top: var(--s-2);
+	}
+	.studio[hidden] {
+		display: none;
+	}
 	.studio {
 		display: grid;
 		gap: var(--s-4);
