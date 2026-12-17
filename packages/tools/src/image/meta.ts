@@ -1,5 +1,6 @@
 import type { ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
+import { stillTypes } from '../lib/still-limits';
 import { defineTool } from '../lib/util';
 
 const formatOptions = [
@@ -732,6 +733,62 @@ export const gradient = defineTool({
 		answer: 'Design linear and radial gradients with two or three colours, fine-tune the stops, and copy the CSS or download a PNG at your chosen size.',
 		steps: ['Choose a starting palette or enter your own HEX colours.', 'Set the angle or radial centre and adjust the middle stop.', 'Copy the CSS background declaration or download the PNG.'],
 		faq: [{ q: 'Will the CSS match the PNG?', a: 'Use the same width and height for the closest match. CSS recalculates the gradient as the box changes shape.' }]
+	}
+});
+
+const stillStudio = {
+	...creator,
+	temporary: true,
+	accepts: stillTypes,
+	minFiles: 1,
+	maxFiles: 1
+} satisfies Partial<ToolMeta>;
+
+export const photoEditor = defineTool({
+	...stillStudio,
+	id: 'image.photo-editor',
+	title: 'Photo editor',
+	summary: 'Adjust light and colour, apply an effect, then write or draw on your photo.',
+	keywords: ['image editor', 'edit photo', 'picture editor', 'exposure', 'brightness', 'color', 'saturation', 'warmth', 'filter', 'black and white', 'sepia', 'draw on image', 'add text to photo'],
+	icon: 'wand-sparkles',
+	ui: 'photo-editor',
+	produces: ['image/png', 'image/jpeg'],
+	seo: {
+		answer: 'Edit a still JPEG, PNG or WebP with exposure, saturation, warmth and effects. Layer labels and drawings over the result without changing your original.',
+		steps: ['Open a photo and adjust light and colour.', 'Add text, draw a stroke or place a line with the controls. Undo to step back.', 'Check the preview and save a flattened PNG or JPEG at the original dimensions.'],
+		limits: ['The last 60 edits are available to undo. Layers and undo history are not included in the downloaded image.']
+	}
+});
+
+export const comparison = defineTool({
+	...stillStudio,
+	id: 'image.compare',
+	title: 'Image comparison',
+	summary: 'Slide between two pictures and find every changed pixel at the original resolution.',
+	keywords: ['compare', 'images', 'compare photos', 'image diff', 'pixel difference', 'before', 'after', 'slider', 'screenshot comparison'],
+	icon: 'git-compare',
+	ui: 'image-comparison',
+	minFiles: 2,
+	maxFiles: 2,
+	seo: {
+		answer: 'Compare two images with a before and after slider. Count changed pixels, locate the first difference and save a black and white difference map.',
+		steps: ['Choose the before and after images separately, or drop the pair in order.', 'Move the slider with a pointer or arrow keys.', 'Read the full-resolution pixel count and download the difference map as a PNG.'],
+		limits: ['Images must have matching dimensions. This compares decoded pixels, not file bytes or metadata.']
+	}
+});
+
+export const vision = defineTool({
+	...stillStudio,
+	id: 'image.colour-vision',
+	title: 'Colour-vision preview',
+	summary: 'Simulate three types of colour vision deficiency on an image or a set of HEX colours.',
+	keywords: ['color blindness simulator', 'colour blindness simulator', 'color blind', 'colourblind', 'colorblind', 'protanopia', 'deuteranopia', 'tritanopia', 'accessible palette', 'colour vision'],
+	icon: 'eye',
+	ui: 'colour-vision',
+	seo: {
+		answer: 'Preview a picture or compare labelled palette swatches using protanopia, deuteranopia and tritanopia simulations. Look for places that need more than colour to convey meaning.',
+		steps: ['Choose a simulation.', 'Open a still image or enter HEX colours.', 'Compare with the original. Add labels, patterns or shapes where colours are hard to distinguish.'],
+		limits: ['The Machado, Oliveira & Fernandes model is an approximation, not a diagnosis or an accessibility guarantee.']
 	}
 });
 

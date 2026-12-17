@@ -33,6 +33,7 @@
 		aria-valuemin="0"
 		aria-valuemax="100"
 		aria-valuenow={Math.round(pos)}
+		aria-valuetext="{Math.round(pos)}% before, {100 - Math.round(pos)}% after"
 		onpointerdown={(e) => {
 			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 			move(e.clientX);
@@ -41,11 +42,21 @@
 			if (e.buttons) move(e.clientX);
 		}}
 		onkeydown={(e) => {
-			if (e.key === 'ArrowLeft') pos = Math.max(0, pos - 5);
-			if (e.key === 'ArrowRight') pos = Math.min(100, pos + 5);
+			if (e.key === 'Home') pos = 0;
+			else if (e.key === 'End') pos = 100;
+			else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') pos = Math.max(0, pos - 5);
+			else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') pos = Math.min(100, pos + 5);
+			else return;
+			e.preventDefault();
 		}}
 	>
-		<img class="after" src={urls[1]} alt="After" draggable="false" />
+		<img
+			class="after"
+			style:clip-path="inset(0 0 0 {pos}%)"
+			src={urls[1]}
+			alt="After"
+			draggable="false"
+		/>
 		<div class="before" style:clip-path="inset(0 {100 - pos}% 0 0)">
 			<img src={urls[0]} alt="Before" draggable="false" />
 		</div>

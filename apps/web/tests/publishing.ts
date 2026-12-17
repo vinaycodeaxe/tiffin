@@ -1,0 +1,56 @@
+import type { Page } from '@playwright/test';
+import { downloaded, expect, pngFile } from './fixtures';
+import { expectAccessible, pixelPng } from './formats';
+
+export const red = pngFile(
+	'red.png',
+	pixelPng(128, 96, () => [255, 0, 0, 255])
+);
+
+export async function narrow({ page, isMobile }: { page: Page; isMobile: boolean }) {
+	if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+}
+
+export async function accessibleStudio(page: Page) {
+	const workspace = page.locator('.publishing');
+	expect(await workspace.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+	const small = await workspace
+		.locator('button, select, input:not([type=file]), [role=slider]')
+		.evaluateAll((els) =>
+			els
+				.filter((el) => {
+					const { width, height } = el.getBoundingClientRect();
+					return width && height && Math.min(width, height) < 24;
+				})
+				.map((el) => el.getAttribute('aria-label') ?? el.tagName)
+		);
+	expect(small).toEqual([]);
+	await expectAccessible(page);
+}
+
+export async function saveImage(page: Page, name = 'Download PNG') {
+	const [file] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name, exact: true }).click()
+	]);
+	return downloaded(file);
+}
+
+/** Independently decode the entire PNG, not the canvas backing the save button. */
+export async function matchesPreview(page: Page, png: Buffer) {
+	const same = await page
+		.locator('.publishing canvas')
+		.evaluate(async (preview: HTMLCanvasElement, b64) => {
+			const bytes = Uint8Array.from(atob(b64), (char) => char.charCodeAt(0));
+			const output = await createImageBitmap(new Blob([bytes]));
+			const { width, height } = output;
+			if (preview.width !== width || preview.height !== height) return false;
+			const g = new OffscreenCanvas(width, height).getContext('2d')!;
+			g.drawImage(output, 0, 0);
+			output.close();
+			const actual = g.getImageData(0, 0, width, height).data;
+			const expected = preview.getContext('2d')!.getImageData(0, 0, width, height).data;
+			return actual.every((value, i) => value === expected[i]);
+		}, png.toString('base64'));
+	expect(same).toBe(true);
+}

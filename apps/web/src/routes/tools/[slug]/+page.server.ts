@@ -45,6 +45,23 @@ const related: Record<string, string[]> = {
 		'image.resize',
 		'pdf.compress'
 	],
+	'image.photo-editor': [
+		'image.compare',
+		'image.crop',
+		'image.compress',
+		'image.watermark',
+		'image.colour-vision'
+	],
+	'image.compare': ['image.photo-editor', 'image.resize', 'image.compress', 'image.collage'],
+	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
+	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
+	'image.crop': [
+		'image.photo-editor',
+		'image.resize',
+		'image.compare',
+		'image.compress',
+		'image.areas'
+	],
 	'pdf.compress': [
 		'utility.application',
 		'pdf.resume',

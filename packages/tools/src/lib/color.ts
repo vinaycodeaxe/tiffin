@@ -28,11 +28,11 @@ const mod = (a: number, n: number) => ((a % n) + n) % n;
 
 // ── sRGB ⇄ linear ⇄ OKLab ───────────────────────────────────────────
 
-const toLinear = (c: number) => {
+export const toLinear = (c: number) => {
 	const a = Math.abs(c);
 	return Math.sign(c) * (a <= 0.04045 ? a / 12.92 : ((a + 0.055) / 1.055) ** 2.4);
 };
-const fromLinear = (c: number) => {
+export const fromLinear = (c: number) => {
 	const a = Math.abs(c);
 	return Math.sign(c) * (a <= 0.0031308 ? a * 12.92 : 1.055 * a ** (1 / 2.4) - 0.055);
 };
