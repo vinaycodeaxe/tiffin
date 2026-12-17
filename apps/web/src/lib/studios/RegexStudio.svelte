@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { sizeError, type RegexOptions } from '@tiffin/tools/lib/regex';
+	import { makeFile } from '@tiffin/tools/lib/util';
 	import { GuardedWorker } from '#lib/guarded-worker.js';
-	import type { RegexMatch, RegexRequest, RegexResponse } from './regex.worker';
+	import type { RegexRequest, RegexResponse } from './regex.worker';
+	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import PrivateDownload from './PrivateDownload.svelte';
 
 	const TIME_LIMIT = 1500;
-	const MATCH_LIMIT = 5000;
 	const RENDER_LIMIT = 200_000;
 
 	const FLAGS = [
@@ -55,14 +58,10 @@
 		`Order #A-1042 shipped 2025-03-14 to priya.k@example.com.\nInvoice 2025-04-01 sent to billing@tiffin.example; see https://example.com/orders/1042.\nRetry window closes 2025-13-40 (not a real date).\nServer 192.168.1.20 → colour #84cc16 · id 3f2b9c1e-7a10-4c2b-9f5e-0d6a4b1c8e22`
 	);
 	let replacement = $state('$<day>/$<month>/$<year>');
-	let view = $state<'highlight' | 'list' | 'replace'>('highlight');
+	let view = $state<RegexOptions['view']>('highlight');
+	let literal = $state(false);
 
-	let result = $state<{
-		matches: RegexMatch[];
-		truncated: boolean;
-		replaced: string | null;
-		ms: number;
-	} | null>(null);
+	let result = $state.raw<Extract<RegexResponse, { ok: true }> | null>(null);
 	let error = $state<string | null>(null);
 	let timedOut = $state(false);
 	let busy = $state(false);
@@ -72,8 +71,7 @@
 			.map((x) => x.f)
 			.join('')
 	);
-	const literal = $derived(`/${pattern.replace(/(^|[^\\])\//g, '$1\\/')}/${flagStr}`);
-
+	let revision = 0;
 	const runner = new GuardedWorker<RegexRequest, RegexResponse>(
 		() =>
 			new Worker(new URL('./regex.worker.ts', import.meta.url), {
@@ -85,10 +83,10 @@
 
 	onMount(() => runner.warm());
 
-	async function evaluate(req: Omit<RegexRequest, 'id'>) {
+	async function evaluate(req: RegexOptions, version: number) {
 		busy = true;
 		const out = await runner.run((id) => ({ ...req, id }));
-		if (out.status === 'superseded') return;
+		if (version !== revision || out.status === 'superseded') return;
 		busy = false;
 		timedOut = out.status === 'timeout';
 		if (out.status === 'timeout') {
@@ -104,12 +102,7 @@
 		const res = out.response;
 		if (res.ok) {
 			error = null;
-			result = {
-				matches: res.matches,
-				truncated: res.truncated,
-				replaced: res.replaced,
-				ms: res.ms
-			};
+			result = res;
 		} else {
 			error = res.error.replace(/^Invalid regular expression: /, '');
 			result = null;
@@ -117,20 +110,25 @@
 	}
 
 	$effect(() => {
-		const req = {
+		const version = ++revision;
+		const req: RegexOptions = {
 			pattern,
+			literal,
 			flags: flagStr,
 			text,
-			replacement: view === 'replace' ? replacement : null,
-			limit: MATCH_LIMIT
+			view,
+			replacement: view === 'replace' ? replacement : ''
 		};
-		if (!pattern) {
-			result = null;
-			error = null;
-			timedOut = false;
+		result = null;
+		busy = false;
+		timedOut = false;
+		const problem = sizeError(req);
+		error = problem;
+		if (!pattern || problem) {
+			runner.dispose();
 			return;
 		}
-		const t = setTimeout(() => void evaluate(req), 120);
+		const t = setTimeout(() => void evaluate(req, version), 120);
 		return () => clearTimeout(t);
 	});
 
@@ -154,6 +152,7 @@
 	});
 
 	function usePreset(p: (typeof PRESETS)[number]) {
+		literal = false;
 		pattern = p.pattern;
 		for (const x of FLAGS) flags[x.f] = p.flags.includes(x.f);
 	}
@@ -178,6 +177,15 @@
 				<span class="slash" aria-hidden="true">/{flagStr}</span>
 			</div>
 		</label>
+
+		<div class="row">
+			<label class="literal">
+				<input type="checkbox" bind:checked={literal} /> Literal text (escape pattern)
+			</label>
+			<Button size="sm" variant="ghost" onclick={() => (pattern = text = replacement = '')}>
+				Clear
+			</Button>
+		</div>
 
 		<fieldset class="flags">
 			<legend class="label">Flags</legend>
@@ -228,7 +236,8 @@
 
 		<label class="field grow">
 			<span class="label">Test text</span>
-			<textarea class="input" bind:value={text} rows="10" spellcheck="false"></textarea>
+			<textarea class="input" bind:value={text} rows="10" autocomplete="off" spellcheck="false"
+			></textarea>
 		</label>
 	</div>
 
@@ -240,11 +249,20 @@
 				options={[
 					{ value: 'highlight', label: 'Highlight', icon: 'eye' },
 					{ value: 'list', label: 'Groups', icon: 'layers' },
-					{ value: 'replace', label: 'Replace', icon: 'repeat' }
+					{ value: 'replace', label: 'Replace', icon: 'repeat' },
+					{ value: 'split', label: 'Split', icon: 'scissors' }
 				]}
 			/>
-			<CopyButton text={literal} label="Copy regex" />
+			<CopyButton text={result?.source ?? ''} label="Copy regex" />
 		</div>
+		{#if literal && result}
+			<code class="val">{result.source}</code>
+		{/if}
+		{#if result?.truncated}
+			<p role="status">
+				Only the first 5,000 matches are shown. Shorten the input to replace or export all matches.
+			</p>
+		{/if}
 
 		{#if view === 'highlight'}
 			<pre
@@ -257,7 +275,17 @@
 				</p>{/if}
 		{:else if view === 'list'}
 			{#if result?.matches.length}
-				<ol class="matches">
+				{#if result.list}
+					<PrivateDownload
+						file={makeFile('matches.json', 'application/json', result.list)}
+						label="Download matches JSON"
+					/>
+					<p class="muted small">
+						All matches and groups. Offsets count UTF-16 units from zero, excluding the end.
+					</p>
+				{/if}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
+				<ol class="matches" tabindex="0" aria-label="Matched groups">
 					{#each result.matches.slice(0, 500) as m, i (i)}
 						<li>
 							<div class="m-head">
@@ -285,6 +313,17 @@
 			{:else}
 				<p class="muted">No matches yet.</p>
 			{/if}
+		{:else if view === 'split'}
+			<p class="muted small">
+				JavaScript split uses every separator, even without g. Captures are included; unmatched
+				captures appear as null. Up to 5,001 items.
+			</p>
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
+			<pre class="out" role="region" tabindex="0" aria-label="Split output">{result?.split ??
+					''}</pre>
+			<div class="row end">
+				<CopyButton text={result?.split ?? ''} label="Copy split JSON" />
+			</div>
 		{:else}
 			<label class="field">
 				<span class="label">
@@ -292,9 +331,9 @@
 				</span>
 				<input class="input mono" bind:value={replacement} spellcheck="false" autocomplete="off" />
 			</label>
-			<pre class="out">{result?.replaced ?? text}</pre>
+			<pre class="out">{result?.replaced ?? ''}</pre>
 			<div class="row end">
-				<CopyButton text={() => result?.replaced ?? ''} label="Copy output" />
+				<CopyButton text={result?.replaced ?? ''} label="Copy output" />
 			</div>
 		{/if}
 
@@ -367,6 +406,18 @@
 		font-size: var(--fs-16);
 		outline: none;
 	}
+	.literal {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		font-size: var(--fs-14);
+	}
+	.literal input {
+		width: 24px;
+		height: 24px;
+		accent-color: var(--accent);
+	}
 	.slash {
 		color: var(--muted);
 		font-size: var(--fs-16);
@@ -418,6 +469,7 @@
 	}
 	.status {
 		display: flex;
+		overflow-wrap: anywhere;
 		gap: 8px;
 		align-items: flex-start;
 		min-height: 24px;
@@ -490,13 +542,14 @@
 	}
 	dl {
 		display: grid;
-		grid-template-columns: max-content 1fr;
+		grid-template-columns: fit-content(45%) minmax(0, 1fr);
 		gap: 2px 12px;
 		margin: 6px 0 0;
 		font-size: var(--fs-14);
 	}
 	dt {
 		color: var(--muted);
+		overflow-wrap: anywhere;
 	}
 	dd {
 		margin: 0;

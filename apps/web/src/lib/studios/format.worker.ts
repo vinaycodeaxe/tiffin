@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // Formats and minifies code off the main thread; Prettier plugins, terser and csso load on demand.
 import {
+	checkXml,
 	formatCode,
 	loadEngines,
 	minifyCode,
@@ -10,7 +11,7 @@ import {
 
 export interface FormatRequest {
 	id: number;
-	action: 'format' | 'minify';
+	action: 'format' | 'minify' | 'check-xml';
 	lang: Lang;
 	code: string;
 	options: FormatOptions;
@@ -27,11 +28,14 @@ const post = (m: FormatResponse) => (self as unknown as DedicatedWorkerGlobalSco
 self.onmessage = async (e: MessageEvent<FormatRequest>) => {
 	const { id, action, lang, code, options } = e.data;
 	try {
-		await loadEngines(action, lang);
+		if (action !== 'check-xml') await loadEngines(action, lang);
 		post({ id, started: true });
 		const started = performance.now();
-		const out =
-			action === 'format' ? await formatCode(lang, code, options) : await minifyCode(lang, code);
+		let out = '';
+		if (action === 'check-xml') checkXml(code);
+		else
+			out =
+				action === 'format' ? await formatCode(lang, code, options) : await minifyCode(lang, code);
 		post({ id, ok: true, code: out, ms: performance.now() - started });
 	} catch (err) {
 		const e2 = err as Error & { line?: number; column?: number };

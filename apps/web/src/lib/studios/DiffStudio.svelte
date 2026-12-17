@@ -14,6 +14,7 @@
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import Reference from './dev/Reference.svelte';
 
 	let { files = [] }: { files?: TFile[] } = $props();
 
@@ -326,6 +327,7 @@
 						>{:else if c.removed}<del>{c.value}</del>{:else}{c.value}{/if}{/each}</pre>
 		{/if}
 	</section>
+	<Reference topic="git" />
 </div>
 
 <style>

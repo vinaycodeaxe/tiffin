@@ -2,6 +2,7 @@
 import { ToolError } from '@tiffin/core';
 import type { CaseMode } from './case-modes';
 import { htmlDecode } from './codec';
+import { escapeRegExp } from './regex';
 import { bool, num } from './util';
 export { CASE_MODES, type CaseMode } from './case-modes';
 
@@ -449,8 +450,6 @@ export interface CleanResult {
 export function unescapeField(s: string): string {
 	return s.replace(/\\(n|t|\\)/g, (_, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : '\\'));
 }
-
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Plain-text extraction only. Never interpret pasted markup as a document or load its resources. */
 function withoutTags(input: string): string {
