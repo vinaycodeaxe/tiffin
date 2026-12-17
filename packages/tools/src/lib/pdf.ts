@@ -1,20 +1,31 @@
-import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFObject } from '@cantoo/pdf-lib';
 import { ToolError } from '@tiffin/core';
 
-/**
- * Load a PDF with friendly errors. Encrypted PDFs are decrypted when a password is given;
- * owner-only (empty user password) PDFs open without one.
- */
-export async function loadPdf(bytes: Uint8Array, name: string, password?: string): Promise<PDFDocument> {
-	let probe: PDFDocument;
+async function probePdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
 	try {
-		probe = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+		return await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
 	} catch {
 		throw new ToolError(
 			`Couldn't read “${name}” as a PDF.`,
 			'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.'
 		);
 	}
+}
+
+/** Review studios do not attempt decryption, even with an empty user password. */
+export async function loadUnlockedPdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
+	const doc = await probePdf(bytes, name);
+	if (doc.isEncrypted || doc.context.trailerInfo.Encrypt)
+		throw new ToolError('This PDF is locked or password-protected.', 'Choose an unlocked copy you have permission to use.');
+	return doc;
+}
+
+/**
+ * Load a PDF with friendly errors. Encrypted PDFs are decrypted when a password is given;
+ * owner-only (empty user password) PDFs open without one.
+ */
+export async function loadPdf(bytes: Uint8Array, name: string, password?: string): Promise<PDFDocument> {
+	const probe = await probePdf(bytes, name);
 	if (!probe.isEncrypted) return probe;
 	try {
 		return await PDFDocument.load(bytes, { password: password ?? '', updateMetadata: false });
@@ -24,6 +35,24 @@ export async function loadPdf(bytes: Uint8Array, name: string, password?: string
 			password ? "That password didn't work — check it and try again." : 'Add its password in Options to open it.'
 		);
 	}
+}
+
+/** A blank signature widget (/FT /Sig without a value) isn't a signed document. */
+export function mayBeSigned(doc: PDFDocument): boolean {
+	const n = PDFName.of;
+	if (doc.catalog.lookupMaybe(n('Perms'), PDFDict)?.has(n('DocMDP'))) return true;
+	// Fields and their values can be direct dictionaries inside an array. Follow only
+	// direct children here: indirect objects are already enumerated and can link back.
+	const containers = ['AcroForm', 'Fields', 'Kids', 'Annots', 'V'].map(n);
+	function signed(obj: PDFObject | undefined): boolean {
+		if (obj instanceof PDFArray) {
+			for (let i = 0; i < obj.size(); i++) if (signed(obj.get(i))) return true;
+		}
+		if (!(obj instanceof PDFDict)) return false;
+		if (obj.has(n('ByteRange')) || obj.get(n('Type')) === n('Sig') || (obj.get(n('FT')) === n('Sig') && obj.has(n('V')))) return true;
+		return containers.some((key) => signed(obj.get(key)));
+	}
+	return doc.context.enumerateIndirectObjects().some(([, obj]) => signed(obj));
 }
 
 /** Remove document-info and XMP metadata (author, software, dates, etc.). */

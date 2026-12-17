@@ -1,24 +1,9 @@
-import { degrees, PageSizes, PDFDocument, PDFName, type PDFPage } from '@cantoo/pdf-lib';
+import { degrees, PageSizes, PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { MM } from '../lib/pdf-crop';
-import { displaySize, pageGeometry } from '../lib/pdf-edit';
+import { visiblePage } from '../lib/pdf-edit';
 import { bytesOf, makeFile, str, throwIfAborted, tick, u8Part } from '../lib/util';
-
-function visiblePage(page: PDFPage, index: number) {
-	const crop = pageGeometry(page);
-	const media = page.getMediaBox();
-	const left = Math.max(crop.x, media.x);
-	const bottom = Math.max(crop.y, media.y);
-	const right = Math.min(crop.x + crop.width, media.x + media.width);
-	const top = Math.min(crop.y + crop.height, media.y + media.height);
-	const { rotation } = crop;
-	if (![left, bottom, right, top].every(Number.isFinite) || right <= left || top <= bottom || rotation % 90 !== 0) {
-		throw new ToolError(`Page ${index + 1} has an invalid printable area or rotation.`, 'Try re-saving this PDF.');
-	}
-	const size = displaySize({ x: left, y: bottom, width: right - left, height: top - bottom, rotation });
-	return { box: { left, bottom, right, top }, rotation, ...size };
-}
 
 function print(isBooklet: boolean): RunFn {
 	return async ([file], params, ctx) => {
