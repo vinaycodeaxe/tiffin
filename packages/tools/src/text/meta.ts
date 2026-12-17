@@ -41,7 +41,7 @@ export const caseConvert = defineTool({
 	title: 'Case converter',
 	summary: 'UPPER, lower, Title, Sentence, camelCase, snake_case and more.',
 	category: 'text',
-	keywords: ['uppercase', 'lowercase', 'title case', 'sentence case', 'capitalize', 'camelcase', 'snake case', 'kebab case', 'change case'],
+	keywords: ['uppercase', 'lowercase', 'title case', 'sentence case', 'capitalize', 'camelcase', 'PascalCase', 'snake case', 'kebab case', 'change case'],
 	icon: 'type',
 	kind: 'transform',
 	accepts: textTypes,

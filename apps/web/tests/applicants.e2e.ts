@@ -468,7 +468,9 @@ test('rejects old or excessive links and keeps checking when storage is blocked'
 	);
 });
 
-test('routes applicant queries on the catalogue and keyboard palette', async ({ page }) => {
+test('routes applicant queries and bundled tasks on the catalogue and keyboard palette', async ({
+	page
+}) => {
 	const queries = [
 		['signature 20kb', 'Signature extractor'],
 		['20 kb', 'Signature extractor'],
@@ -478,8 +480,19 @@ test('routes applicant queries on the catalogue and keyboard palette', async ({ 
 		['résumé', 'Resume readability checker'],
 		['CV', 'Resume readability checker'],
 		['PDF 200 KB', 'Compress PDF'],
+		['PNG to WebP', 'Convert image'],
+		['WebP to PNG', 'Convert image'],
+		['JPG to PNG', 'Convert image'],
+		['BMP to PNG', 'Convert image'],
+		['EXIF viewer', 'Remove photo metadata'],
+		['speed converter', 'Unit converter'],
+		['volume converter', 'Unit converter'],
+		['quote generator', 'Invoice generator'],
+		['PascalCase', 'Case converter'],
+		['TSV to CSV', 'Convert data'],
 		['receipt generator', 'Invoice generator'],
 		['split PDF', 'Organize pages'],
+		['clean link', 'Tracking link cleaner'],
 		['pdf', 'Merge PDF']
 	] as const;
 	await page.goto('tools');

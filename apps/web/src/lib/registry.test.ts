@@ -10,6 +10,21 @@ it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('clean link', 1)[0]?.id).toBe('security.clean-link');
 });
 
+it('ranks conversion direction before loose format mentions, even for pairs not listed in keywords', () => {
+	for (const [query, id] of [
+		['BMP to PNG', 'image.convert'],
+		[' GIF  to  AVIF ', 'image.convert'],
+		['TSV to CSV', 'data.convert'],
+		['CSV to JSON', 'data.csv-json'],
+		['PNG to PDF', 'pdf.from-images'],
+		['PDF to PNG', 'pdf.to-images']
+	] as const) {
+		expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	}
+	const hits = searchTools('WebP to PNG', 12).map((t) => t.id);
+	expect(new Set(hits).size).toBe(hits.length);
+});
+
 it('matches applicant searches with or without a space before KB', () => {
 	for (const [id, terms] of [
 		[

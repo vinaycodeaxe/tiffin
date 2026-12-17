@@ -160,7 +160,7 @@ export const invoice = defineTool({
 	title: 'Invoice generator',
 	summary: 'GST invoices, quotations and receipts as PDF — with UPI QR, amount in words and saved drafts.',
 	category: 'utility',
-	keywords: ['invoice generator', 'gst invoice', 'tax invoice', 'bill format', 'quotation', 'estimate', 'proforma invoice', 'receipt', 'receipt maker', 'upi qr', 'cgst sgst igst', 'hsn', 'free invoice maker'],
+	keywords: ['invoice generator', 'gst invoice', 'tax invoice', 'bill format', 'quotation', 'quote', 'estimate', 'proforma invoice', 'receipt', 'receipt maker', 'upi qr', 'cgst sgst igst', 'hsn', 'free invoice maker'],
 	icon: 'receipt-text',
 	kind: 'studio',
 	accepts: [],

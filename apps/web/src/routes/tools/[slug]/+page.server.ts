@@ -39,6 +39,22 @@ const related: Record<string, string[]> = {
 	'security.backup': ['security.checksum', 'security.file-type', 'archive.zip'],
 	'security.checksum': ['security.backup', 'security.file-type', 'security.encrypt', 'archive.zip'],
 	'security.scrub': ['security.spreadsheet', 'security.file-type', 'image.exif', 'pdf.redact'],
+	'pdf.redact': [
+		'security.text-redactor',
+		'security.scrub',
+		'pdf.to-text',
+		'pdf.ocr',
+		'pdf.compare',
+		'pdf.compress'
+	],
+	'data.json-studio': [
+		'data.convert',
+		'data.json-format',
+		'security.mask',
+		'data.sample-data',
+		'data.to-pdf',
+		'data.sql'
+	],
 	'data.csv-studio': [
 		'data.csv-validator',
 		'data.table-chart',

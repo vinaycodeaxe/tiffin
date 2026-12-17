@@ -188,7 +188,7 @@ export const exif = defineTool({
 	title: 'Remove photo metadata',
 	summary: 'See and strip GPS location, camera and date data — without recompressing.',
 	category: 'image',
-	keywords: ['exif', 'gps', 'location', 'metadata', 'privacy', 'strip', 'remove exif', 'scrub'],
+	keywords: ['exif', 'exif viewer', 'gps', 'location', 'metadata', 'privacy', 'strip', 'remove exif', 'scrub'],
 	icon: 'map-pin-off',
 	kind: 'transform',
 	accepts: ['image/jpeg', 'image/png', 'image/webp'],

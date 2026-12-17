@@ -1,6 +1,7 @@
 import {
 	accepts,
 	describeParams,
+	mimeFromName,
 	missingSecrets,
 	ToolRegistry,
 	validateRecipe,
@@ -71,11 +72,26 @@ export const FEATURED = [
 
 /** A category query gets the whole category, popular tools first. Only fuzzy matches are capped. */
 export function searchTools(query: string, limit: number): ToolMeta[] {
-	const term = query.trim().toLowerCase();
+	const term = query.trim().toLowerCase().replace(/\s+/g, ' ');
 	// Rank exact size examples first, then tools that take a KB target of any size.
 	const compact = term.replace(/(\d)\s+kb\b/g, '$1kb').replace(/\bto\s+(?=\d+kb\b)/g, '');
 	const general = compact.replace(/\b(?:\d+\s*[-–]\s*)?\d+kb\b/g, 'kb');
-	const hits = registry.search(compact, limit);
+	const pair = /^([a-z0-9]+) to ([a-z0-9]+)$/.exec(compact);
+	const hits = registry.search(compact, pair ? tools.length : limit);
+	if (pair) {
+		// Prefer a named direction, then a dedicated converter. An editor may list both
+		// MIME types but only return a file in its original format.
+		const from = mimeFromName(`file.${pair[1]}`);
+		const to = mimeFromName(`file.${pair[2]}`);
+		const named = hits.filter(
+			(t) =>
+				t.title.toLowerCase() === compact || t.keywords.some((k) => k.toLowerCase() === compact)
+		);
+		const converters = tools.filter(
+			(t) => t.id.endsWith('.convert') && t.accepts.includes(from) && t.produces.includes(to)
+		);
+		return [...new Set([...named, ...converters, ...hits])].slice(0, limit);
+	}
 	if (general !== compact)
 		return [...new Set([...hits, ...registry.search(general, limit)])].slice(0, limit);
 	const category = CATEGORIES.find((c) => c.id === term || c.title.toLowerCase() === term);

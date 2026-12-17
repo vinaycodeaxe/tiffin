@@ -147,7 +147,7 @@ export const units = defineTool({
 	title: 'Unit converter',
 	summary: 'Length, weight, area, temperature, data and more — plus lakh/crore ↔ million.',
 	category: 'calculator',
-	keywords: ['unit converter', 'convert', 'cm to inch', 'kg to lb', 'celsius to fahrenheit', 'acre', 'gaj', 'tola', 'mb to gb', 'lakh', 'crore', 'million', 'number in words'],
+	keywords: ['unit converter', 'convert', 'volume', 'speed', 'cm to inch', 'kg to lb', 'celsius to fahrenheit', 'acre', 'gaj', 'tola', 'mb to gb', 'lakh', 'crore', 'million', 'number in words'],
 	icon: 'ruler',
 	ui: 'calc-units',
 	seo: {
