@@ -192,10 +192,10 @@ test('unsupported SVG never reaches a render or creates a stale download', async
 });
 
 test(
-	'design tools reopen and export offline after the browser HTTP cache is emptied',
+	'design tools reopen and export offline without writing to the shelf or recent tools',
 	{ tag: '@base' },
 	async ({ page, context, browserName }) => {
-		test.skip(browserName !== 'chromium', 'Clearing the HTTP cache requires Chromium CDP.');
+		await keepShelf(page);
 		await page.goto('./');
 		await page.evaluate(async () => {
 			await navigator.serviceWorker.ready;
@@ -236,11 +236,18 @@ test(
 			expect((await saveImage(page, 'Download optimised SVG')).length).toBeLessThan(
 				artwork.buffer.length
 			);
+			expect(await unrelated(page)).not.toMatch(/PrivatePetal|test:shelf-write/);
+			expect(await page.evaluate(() => localStorage.getItem('tiffin:stats') ?? '')).not.toMatch(
+				/image\.|dev\./
+			);
 		}
 		await exercise();
-		const session = await context.newCDPSession(page);
-		await session.send('Network.clearBrowserCache');
-		await session.detach();
+		// Only Chromium exposes a separate HTTP cache purge to Playwright.
+		if (browserName === 'chromium') {
+			const session = await context.newCDPSession(page);
+			await session.send('Network.clearBrowserCache');
+			await session.detach();
+		}
 		await context.setOffline(true);
 		try {
 			await exercise();
