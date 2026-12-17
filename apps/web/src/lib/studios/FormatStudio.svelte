@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { extOf, formatBytes, type TFile } from '@tiffin/core';
+	import { accepts, extOf, formatBytes, ToolError, type TFile } from '@tiffin/core';
 	import {
 		DEFAULT_OPTIONS,
 		LANGS,
@@ -8,15 +8,19 @@
 		type FormatOptions,
 		type Lang
 	} from '@tiffin/tools/lib/format';
-	import { download } from '#lib/files.js';
+	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import { studioDownloads } from './downloads';
+	import StaticPreview from './dev/StaticPreview.svelte';
 	import type { FormatRequest, FormatResponse } from './format.worker';
 
-	let { files = [] }: { files?: TFile[] } = $props();
+	let { takeFiles, accept }: { takeFiles: () => TFile[]; accept: string[] } = $props();
+	const downloads = studioDownloads();
+	const maxBytes = 5 * 1024 * 1024;
 
 	const EXT: Record<string, Lang> = {
 		js: 'javascript',
@@ -50,7 +54,7 @@
 		if (/^<\?xml|^<svg[\s>]/i.test(t)) return 'xml';
 		if (/^<template[\s>]/i.test(t)) return 'vue';
 		if (
-			/^<(!doctype html|html|head|body|div|main|section|p|span|a|ul|table|form|script|style)[\s>]/i.test(
+			/^<(!doctype html|html|head|body|div|main|section|h1|h2|p|strong|code|span|a|ul|table|form|script|style)[\s>]/i.test(
 				t
 			)
 		)
@@ -89,13 +93,16 @@
 	let mode = $state<'format' | 'minify'>('format');
 	let options = $state<FormatOptions>({ ...DEFAULT_OPTIONS });
 	let output = $state('');
+	let checked = $state(false);
+	let showPreview = $state(false);
 	let error = $state<{ message: string; line?: number; column?: number } | null>(null);
 	let busy = $state(false);
 	let ms = $state(0);
 	let fileName = $state('');
 	let editor: HTMLTextAreaElement | undefined = $state();
 
-	const lang = $derived<Lang>(choice === 'auto' ? sniff(input) : choice);
+	const detected = $derived(sniff(input));
+	const lang = $derived<Lang>(choice === 'auto' ? detected : choice);
 	const spec = $derived(LANGS.find((l) => l.id === lang)!);
 	const canMinify = $derived(spec.minify);
 	const isJsLike = $derived(['javascript', 'typescript', 'vue', 'html'].includes(lang));
@@ -104,105 +111,141 @@
 	let seq = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	function ensure(): Worker {
-		worker ??= new Worker(new URL('./format.worker.ts', import.meta.url), {
-			type: 'module',
-			name: 'tiffin-format'
-		});
-		return worker;
+	function invalidate() {
+		seq++;
+		if (busy) {
+			clearTimeout(timer);
+			worker?.terminate();
+			worker = null;
+			busy = false;
+		}
+		downloads.reset();
+		output = '';
+		error = null;
+		checked = false;
 	}
 
-	async function run() {
-		if (!input.trim()) {
-			output = '';
-			error = null;
-			return;
-		}
-		if (mode === 'minify' && !canMinify) {
+	function clear() {
+		invalidate();
+		worker?.terminate();
+		worker = null;
+		input = '';
+		fileName = '';
+		choice = 'auto';
+		showPreview = false;
+	}
+
+	function run(action: FormatRequest['action'] = mode) {
+		invalidate();
+		showPreview = false;
+		if (!input.trim()) return;
+		if (action === 'minify' && !canMinify) {
 			error = { message: `Minifying ${spec.label} isn't supported — use Format instead.` };
 			return;
 		}
+		if (action === 'check-xml') choice = 'xml';
 		busy = true;
-		error = null;
-		const id = ++seq;
-		const w = ensure();
+		const id = seq;
 		const req: FormatRequest = {
 			id,
-			action: mode,
+			action,
 			lang,
 			code: input,
 			options: $state.snapshot(options)
 		};
-		type Result = Exclude<FormatResponse, { started: true }>;
-		const res = await new Promise<Result>((resolve) => {
-			const stop = (error: string) => {
-				w.removeEventListener('message', onMessage);
-				worker?.terminate();
-				worker = null;
-				resolve({ id, ok: false, error });
-			};
-			const onMessage = (e: MessageEvent<FormatResponse>) => {
-				if (e.data.id !== id) return;
-				clearTimeout(timer);
-				if ('started' in e.data) {
-					// Engines are loaded: from now on only the work itself is timed.
-					timer = setTimeout(
-						() => stop('Stopped after 20 s — the input may be too large for this device.'),
-						20_000
-					);
-					return;
-				}
-				w.removeEventListener('message', onMessage);
-				resolve(e.data);
-			};
-			w.addEventListener('message', onMessage);
-			clearTimeout(timer);
-			// A first use downloads the formatter; only a stalled download ends here.
-			timer = setTimeout(
-				() => stop("Couldn't load the formatter — check your connection and try again."),
-				90_000
-			);
-			w.postMessage(req);
-		});
-		if (id !== seq) return;
-		busy = false;
-		if (res.ok) {
-			output = res.code;
-			ms = res.ms;
-		} else {
-			output = '';
-			error = { message: res.error, line: res.line, column: res.column };
+		const stop = (message: string) => {
+			if (seq !== id) return;
+			invalidate();
+			error = { message };
+		};
+		const loadError = "Couldn't start the formatter. Open the tool online once, then try again.";
+		try {
+			worker ??= new Worker(new URL('./format.worker.ts', import.meta.url), {
+				type: 'module',
+				name: 'tiffin-format'
+			});
+		} catch {
+			stop(loadError);
+			return;
 		}
+		worker.onerror = () => stop(loadError);
+		worker.onmessage = ({ data: res }: MessageEvent<FormatResponse>) => {
+			if (id !== seq || res.id !== id) return;
+			clearTimeout(timer);
+			if ('started' in res) {
+				// Engines are loaded: from now on only the work itself is timed.
+				timer = setTimeout(
+					() => stop('Stopped after 20 s — the input may be too large for this device.'),
+					20_000
+				);
+				return;
+			}
+			busy = false;
+			if (res.ok) {
+				checked = action === 'check-xml';
+				output = res.code;
+				ms = res.ms;
+			} else error = { message: res.error, line: res.line, column: res.column };
+		};
+		timer = setTimeout(() => stop(loadError), 90_000);
+		worker.postMessage(req);
 	}
 
 	onMount(() => {
-		const f = files[0];
-		if (f) void load(new File([f.blob], f.name, { type: f.type }));
-		else void run();
+		const files = takeFiles();
+		if (files.length) void load(files);
+		else run();
 	});
-	onDestroy(() => {
-		clearTimeout(timer);
-		worker?.terminate();
-	});
+	onDestroy(clear);
 
-	async function load(f: File | undefined) {
-		if (!f) return;
-		if (f.size > 5 * 1024 * 1024) {
-			error = {
-				message: `“${f.name}” is over 5 MB — too big to format comfortably in the browser.`
-			};
+	async function load(files: (TFile | File)[]) {
+		clear();
+		const id = seq;
+		try {
+			if (files.length !== 1) throw new ToolError('Choose one file at a time.');
+			const file = files[0]!;
+			const f = 'blob' in file ? file : await toTFile(file);
+			if (!accepts(accept, f.type)) throw new ToolError('Choose a UTF-8 code or text file.');
+			if (f.blob.size > maxBytes) throw new ToolError('Choose a file up to 5 MB.');
+			const text = new TextDecoder('utf-8', { fatal: true }).decode(await f.blob.arrayBuffer());
+			if (id !== seq) return;
+			if (text.includes('\0') || !text.trim())
+				throw new ToolError('Choose a non-empty text file without null characters.');
+			input = text;
+			fileName = f.name;
+			const ext = extOf(f.name);
+			choice = Object.hasOwn(EXT, ext) ? EXT[ext]! : 'auto';
+		} catch (e) {
+			if (id === seq)
+				error = {
+					message: e instanceof ToolError ? e.message : 'Could not open this file as UTF-8 text.'
+				};
 			return;
 		}
-		input = await f.text();
-		fileName = f.name;
-		const detected = EXT[extOf(f.name)];
-		choice = detected ?? 'auto';
-		await run();
+		run();
+	}
+
+	function fromEditor(event: ClipboardEvent | DragEvent) {
+		const data = 'clipboardData' in event ? event.clipboardData : event.dataTransfer;
+		if (!data?.files.length) return;
+		event.preventDefault();
+		void load([...data.files]);
+	}
+
+	function edit(field: HTMLTextAreaElement) {
+		invalidate();
+		if (field.value.length > maxBytes || new TextEncoder().encode(field.value).length > maxBytes) {
+			field.value = input;
+			showPreview = false;
+			error = { message: 'Text unchanged. Use at most 5 MB of UTF-8 text.' };
+			return;
+		}
+		input = field.value;
 	}
 
 	function goTo(line: number, column = 1) {
 		if (!editor) return;
-		const lines = input.split('\n');
+		const lines = editor.value.split('\n');
 		let pos = 0;
 		for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i]!.length + 1;
 		pos += Math.max(0, column - 1);
@@ -213,7 +256,15 @@
 	function save() {
 		const base = fileName ? fileName.replace(/\.[^.]+$/, '') : 'code';
 		const name = `${base}${mode === 'minify' ? '.min' : ''}.${spec.ext}`;
-		download({ name, type: 'text/plain', blob: new Blob([output], { type: 'text/plain' }) });
+		try {
+			downloads.save({
+				name,
+				type: 'text/plain',
+				blob: new Blob([output], { type: 'text/plain' })
+			});
+		} catch {
+			error = { message: 'Could not start the download. Check your browser settings.' };
+		}
 	}
 
 	const before = $derived(new TextEncoder().encode(input).length);
@@ -224,14 +275,20 @@
 	<div class="bar card">
 		<label class="field">
 			<span class="label">Language</span>
-			<select id="fmt-lang" class="input" bind:value={choice}>
-				<option value="auto">Auto ({LANGS.find((l) => l.id === sniff(input))?.label})</option>
+			<select id="fmt-lang" class="input" bind:value={choice} onchange={invalidate}>
+				<option value="auto">Auto ({LANGS.find((l) => l.id === detected)?.label})</option>
 				{#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
 			</select>
 		</label>
 		<Segmented
 			label="Action"
-			bind:value={mode}
+			bind:value={
+				() => mode,
+				(value) => {
+					invalidate();
+					mode = value;
+				}
+			}
 			options={[
 				{ value: 'format', label: 'Format' },
 				{ value: 'minify', label: 'Minify' }
@@ -295,35 +352,56 @@
 			variant="primary"
 			icon={busy ? undefined : 'wand-sparkles'}
 			{busy}
-			onclick={run}
+			onclick={() => run()}
 			disabled={!input.trim()}
 		>
 			{mode === 'format' ? 'Format' : 'Minify'}
 		</Button>
+		<Button disabled={!input.trim() || busy} onclick={() => run('check-xml')}>Check XML</Button>
 	</div>
+	{#if lang === 'xml'}
+		<p class="muted small">
+			Check XML verifies one XML 1.0 document up to 1,000,000 characters. No DTDs, external
+			entities, namespace or schema checks. Format and Minify also accept fragments.
+		</p>
+	{/if}
 
 	<div class="panes">
 		<section class="card pane" aria-label="Input">
 			<div class="row between">
 				<h2 class="h">Input{fileName ? ` · ${fileName}` : ''}</h2>
 				<span class="muted mono small">{formatBytes(before)}</span>
+				<Button size="sm" variant="ghost" onclick={clear}>Clear</Button>
 			</div>
 			<textarea
 				id="fmt-in"
 				class="input code"
 				bind:this={editor}
-				bind:value={input}
+				value={input}
+				oninput={(e) => edit(e.currentTarget)}
+				autocomplete="off"
+				autocapitalize="off"
+				onpaste={fromEditor}
+				ondrop={fromEditor}
+				ondragover={(e) => {
+					if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+				}}
 				rows="20"
 				spellcheck="false"
 				aria-label="Code to {mode}"
 				onkeydown={(e) => {
 					if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
 						e.preventDefault();
-						void run();
+						run();
 					}
 				}}></textarea>
 			<DropZone
-				onfiles={(f: File[]) => void load(f[0])}
+				onfiles={load}
+				onreject={(message: string) => {
+					clear();
+					error = { message };
+				}}
+				paste
 				multiple={false}
 				title="Open a file"
 				hint="JS, TS, CSS, HTML, JSON, SQL, XML, YAML, Markdown…"
@@ -333,36 +411,52 @@
 		<section class="card pane" aria-label="Result">
 			<div class="row between">
 				<h2 class="h">Result</h2>
-				<div class="actions">
-					<CopyButton text={() => output} />
-					<Button size="sm" icon="download" onclick={save} disabled={!output}>Download</Button>
-				</div>
+				<Button
+					size="sm"
+					icon="eye"
+					aria-pressed={showPreview}
+					onclick={() => (showPreview = !showPreview)}
+				>
+					{showPreview ? 'Back to result' : 'Static preview'}
+				</Button>
+				{#if !showPreview && !checked}
+					<div class="actions">
+						<CopyButton text={output} />
+						<Button size="sm" icon="download" onclick={save} disabled={!output}>Download</Button>
+					</div>
+				{/if}
 			</div>
-			{#if error}
-				<div class="err" role="alert">
-					<Icon name="triangle-exclamation-point" size={16} />
-					<span>
-						{error.message}{#if error.line}
-							— line {error.line}{error.column ? `, column ${error.column}` : ''}{/if}
-					</span>
-					{#if error.line}
-						<Button size="sm" variant="ghost" onclick={() => goTo(error!.line!, error!.column)}>
-							Show
-						</Button>
-					{/if}
-				</div>
+			{#if showPreview}
+				<StaticPreview {input} {lang} />
+			{:else if checked}
+				<p role="status">Well-formed XML 1.0 document.</p>
+			{:else}
+				{#if error}
+					<div class="err" role="alert">
+						<Icon name="triangle-exclamation-point" size={16} />
+						<span>
+							{error.message}{#if error.line}
+								— line {error.line}{error.column ? `, column ${error.column}` : ''}{/if}
+						</span>
+						{#if error.line}
+							<Button size="sm" variant="ghost" onclick={() => goTo(error!.line!, error!.column)}>
+								Show
+							</Button>
+						{/if}
+					</div>
+				{/if}
+				{#if output}
+					<p class="muted small" aria-live="polite">
+						{formatBytes(before)} → {formatBytes(after)}{mode === 'minify' && before
+							? ` (${Math.round((1 - after / before) * 100)}% smaller)`
+							: ''} · {Math.max(1, Math.round(ms))} ms
+					</p>
+				{/if}
+				<!-- Focusable so keyboard users can scroll long lines (WCAG 2.1.1). -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<pre class="out" role="region" tabindex="0" aria-label="Formatted code"><code>{output}</code
+					></pre>
 			{/if}
-			{#if output}
-				<p class="muted small" aria-live="polite">
-					{formatBytes(before)} → {formatBytes(after)}{mode === 'minify' && before
-						? ` (${Math.round((1 - after / before) * 100)}% smaller)`
-						: ''} · {Math.max(1, Math.round(ms))} ms
-				</p>
-			{/if}
-			<!-- Focusable so keyboard users can scroll long lines (WCAG 2.1.1). -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<pre class="out" role="region" tabindex="0" aria-label="Formatted code"><code>{output}</code
-				></pre>
 		</section>
 	</div>
 </div>
@@ -378,10 +472,12 @@
 		align-items: end;
 		gap: var(--s-3);
 		padding: var(--s-3) var(--s-4);
+		min-width: 0;
 	}
 	.field {
 		display: grid;
 		gap: 4px;
+		min-width: 0;
 	}
 	.narrow input {
 		width: 90px;
@@ -405,6 +501,7 @@
 	}
 	.panes {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);
 	}
 	@media (min-width: 1000px) {
@@ -416,6 +513,7 @@
 	.pane {
 		padding: var(--s-4);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-3);
 		min-width: 0;
 	}
@@ -465,5 +563,6 @@
 		gap: 8px;
 		color: var(--danger);
 		font-size: var(--fs-14);
+		overflow-wrap: anywhere;
 	}
 </style>

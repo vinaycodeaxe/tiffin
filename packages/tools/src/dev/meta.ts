@@ -4,13 +4,14 @@ export const regex = defineTool({
 	id: 'dev.regex',
 	version: 1,
 	title: 'Regex tester',
-	summary: 'Live matches, capture groups and replace — safe from runaway patterns.',
+	summary: 'Highlight, split or replace matches and export capture groups in a time-limited worker.',
 	category: 'dev',
-	keywords: ['regular expression', 'regexp', 'pattern', 'match', 'replace', 'capture groups'],
+	keywords: ['regular expression', 'regexp', 'pattern', 'match', 'replace', 'capture groups', 'escape regex', 'literal', 'split text', 'export matches'],
 	icon: 'regex',
 	kind: 'studio',
+	temporary: true,
 	accepts: [],
-	produces: [],
+	produces: ['application/json'],
 	batch: 'none',
 	env: 'main',
 	ui: 'regex',
@@ -18,7 +19,7 @@ export const regex = defineTool({
 	params: [],
 	seo: {
 		answer: 'Test JavaScript regular expressions with live highlighting, named groups and replacement preview. Patterns run in a sandboxed worker with a time limit.',
-		steps: ['Type a pattern and flags.', 'Paste test text.', 'See matches, groups and the replaced output.']
+		steps: ['Type a pattern and flags, or choose literal text.', 'Paste test text.', 'Review highlights, replacement or split output. Open Groups to save the matches as JSON.']
 	}
 });
 
@@ -28,7 +29,7 @@ export const diff = defineTool({
 	title: 'Diff checker',
 	summary: 'Compare text, code or JSON side by side and export a patch.',
 	category: 'dev',
-	keywords: ['compare', 'difference', 'text compare', 'json diff', 'patch', 'changes'],
+	keywords: ['compare', 'difference', 'text compare', 'json diff', 'patch', 'changes', 'version control terms', 'git reference'],
 	icon: 'git-compare',
 	kind: 'studio',
 	accepts: ['text/*', 'application/json'],
@@ -82,16 +83,17 @@ export const uuid = defineTool({
 	...codecTab,
 	id: 'dev.uuid',
 	title: 'UUID generator',
-	summary: 'Generate random v4 or time-sortable v7 UUIDs, up to 1,000 at a time.',
-	keywords: ['uuid', 'guid', 'uuid v4', 'uuid v7', 'random id', 'unique id', 'bulk uuid'],
+	summary: 'Generate v4 or v7 UUIDs or compact sample IDs, up to 1,000 at a time.',
+	keywords: ['uuid', 'guid', 'uuid v4', 'uuid v7', 'random id', 'unique id', 'bulk uuid', 'compact id', 'sample identifiers', 'sample ids', 'short id'],
 	icon: 'fingerprint-pattern',
+	temporary: true,
 	mode: 'uuid',
 	accepts: [],
 	produces: [],
 	params: [],
 	seo: {
 		answer: 'Generate UUIDs (v4 random or v7 time-ordered) with your device’s secure random generator — in bulk, upper or lower case, with or without hyphens.',
-		steps: ['Pick v7 (sortable) or v4 (random).', 'Choose how many and the format.', 'Copy them all at once.']
+		steps: ['Pick v7 (sortable), v4 (random) or sample IDs for mock data.', 'Choose how many and the format.', 'Copy them all at once.']
 	}
 });
 
@@ -100,7 +102,7 @@ export const base64 = defineTool({
 	id: 'dev.base64',
 	title: 'Base64 encode & decode',
 	summary: 'Encode text or files to Base64 and decode Base64 back — UTF-8 safe.',
-	keywords: ['base64', 'base64 decode', 'base64 encode', 'data url', 'base64url', 'atob', 'btoa'],
+	keywords: ['base64', 'base64 decode', 'base64 encode', 'data url', 'base64url', 'atob', 'btoa', 'mime types', 'mime labels'],
 	icon: 'binary',
 	mode: 'base64',
 	accepts: [],
@@ -117,7 +119,7 @@ export const urlCodec = defineTool({
 	id: 'dev.url',
 	title: 'URL encode & decode',
 	summary: 'Percent-encode text for URLs, decode %20-style strings and split a URL into parts.',
-	keywords: ['url encode', 'url decode', 'percent encoding', 'encodeuricomponent', 'query string', 'urlencode'],
+	keywords: ['url encode', 'url decode', 'percent encoding', 'encodeuricomponent', 'query string', 'urlencode', 'http status codes'],
 	icon: 'link',
 	mode: 'url',
 	accepts: [],
@@ -168,11 +170,12 @@ export const codec = defineTool({
 	id: 'dev.codec',
 	version: 1,
 	title: 'Encode, decode & hash',
-	summary: 'Base64, URL, HTML entities, JWT, hashes, UUIDs and timestamps.',
+	summary: 'Text codes, Base64, URL, HTML entities, JWT, hashes, UUIDs and timestamps.',
 	category: 'dev',
-	keywords: ['base64', 'url encode', 'jwt decoder', 'sha256', 'md5', 'hash', 'uuid', 'unix timestamp', 'epoch', 'html entities'],
+	keywords: ['base64', 'url encode', 'jwt decoder', 'sha256', 'md5', 'hash', 'uuid', 'unix timestamp', 'epoch', 'html entities', 'utf-8 hex', 'utf8', 'text to hex', 'binary text', 'octal bytes', 'ascii values', 'ascii table', 'base32', 'morse code', 'rot13'],
 	icon: 'binary',
 	kind: 'studio',
+	temporary: true,
 	accepts: [],
 	produces: [],
 	batch: 'none',
@@ -182,7 +185,7 @@ export const codec = defineTool({
 	params: [],
 	seo: {
 		answer: 'Everyday developer conversions in one place — decode JWTs, Base64, URLs and timestamps, hash text and generate UUIDs, all offline.',
-		steps: ['Pick a tab (Base64, URL, JWT, Hash, Time, UUID).', 'Paste your input.', 'Copy the result.']
+		steps: ['Pick a tab. Text codes includes UTF-8 hex, binary, octal, ASCII, Base32, Morse and ROT13.', 'Paste your input.', 'Copy the result.']
 	}
 });
 
@@ -335,9 +338,10 @@ export const format = defineTool({
 	title: 'Code formatter & minifier',
 	summary: 'Beautify or minify JavaScript, TypeScript, CSS, HTML, JSON, SQL, XML, YAML and more.',
 	category: 'dev',
-	keywords: ['code beautifier', 'prettier', 'js beautifier', 'minify js', 'minify css', 'html formatter', 'sql formatter', 'xml formatter', 'yaml formatter', 'markdown formatter', 'graphql', 'uglify', 'terser'],
+	keywords: ['code beautifier', 'prettier', 'js beautifier', 'minify js', 'minify css', 'html formatter', 'sql formatter', 'xml formatter', 'xml validator', 'xml well-formedness', 'yaml formatter', 'markdown formatter', 'graphql', 'uglify', 'terser', 'static html preview', 'css preview', 'code examples'],
 	icon: 'code',
 	kind: 'studio',
+	temporary: true,
 	accepts: ['text/plain', 'text/javascript', 'text/css', 'text/html', 'text/markdown', 'text/xml', 'application/json', 'application/xml', 'application/yaml', 'image/svg+xml'],
 	produces: ['text/plain'],
 	batch: 'none',
@@ -348,7 +352,122 @@ export const format = defineTool({
 	params: [],
 	seo: {
 		answer: 'Format code with Prettier (JavaScript, TypeScript, JSON, CSS, SCSS, Less, HTML, Vue, Markdown, YAML, GraphQL), SQL in 12 dialects and XML — or minify JavaScript, CSS, HTML, JSON, SQL and XML. Your code never leaves the browser.',
-		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format or Minify and adjust the options.', 'Copy the result or download it.'],
+		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format or Minify, check XML, or explore a static preview and examples.', 'Copy the result or download it.'],
 		faq: [{ q: 'Is it safe to paste private code?', a: 'Yes. Formatting runs in a background worker on your device; nothing is uploaded or logged.' }]
+	}
+});
+
+const temporaryStudio = {
+	version: 1,
+	category: 'dev',
+	kind: 'studio',
+	temporary: true,
+	batch: 'none',
+	env: 'main',
+	offlineReady: true
+} as const;
+
+export const semver = defineTool({
+	...temporaryStudio,
+	id: 'dev.semver',
+	title: 'Version compatibility calculator',
+	summary: 'Compare semantic versions, check dependency ranges and preview release increments.',
+	keywords: ['semver', 'semantic versioning', 'version compare', 'npm range', 'version bump', 'prerelease', 'major minor patch', 'caret tilde'],
+	icon: 'package',
+	ui: 'semver',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Compare two SemVer versions by precedence, check whether a candidate fits a dependency range and see the next versions without contacting a registry.',
+		steps: ['Enter a candidate and a version to compare.', 'Enter a dependency range.', 'Review the parsed parts, comparison and increments.'],
+		limits: ['These are version rules, not a guarantee that software will work together. Package names, tags and registry lookups are not supported.']
+	}
+});
+
+export const query = defineTool({
+	...temporaryStudio,
+	id: 'dev.query',
+	title: 'Query string builder',
+	summary: 'Build an encoded query or link from ordered fields, including repeated and blank values.',
+	keywords: ['query string', 'query parameters', 'url builder', 'urlsearchparams', 'utm builder', 'campaign fields', 'percent encoding'],
+	icon: 'link',
+	ui: 'query-string',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Prepare a query string or an HTTP or HTTPS link as plain text. Existing parameters and the fragment stay in place. Nothing opens or checks the destination.',
+		steps: ['Optionally enter a base link.', 'Add and reorder name and value pairs, or choose campaign field names.', 'Review the plain query and copy the encoded text.']
+	}
+});
+
+export const change = defineTool({
+	...temporaryStudio,
+	id: 'dev.change',
+	title: 'Change description helper',
+	summary: 'Turn your words into a Conventional Commits subject and a matching branch label.',
+	keywords: ['conventional commit', 'commit message', 'git commit', 'branch name', 'branch label', 'breaking change'],
+	icon: 'git-branch',
+	ui: 'change',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'Format a change description as a commit subject and a branch label using just your words. No repository, account or AI service is needed.',
+		steps: ['Choose a type and optional scope.', 'Describe the change and mark breaking changes.', 'Review the two suggestions and copy either one.']
+	}
+});
+
+export const gitignore = defineTool({
+	...temporaryStudio,
+	id: 'dev.gitignore',
+	title: 'Ignore file builder',
+	summary: 'Combine small project templates and your own rules into a plain-text .gitignore file.',
+	keywords: ['gitignore', '.gitignore', 'git ignore', 'ignore patterns', 'gitignore generator', 'ignore templates'],
+	icon: 'file-code',
+	ui: 'gitignore',
+	accepts: ['text/plain'],
+	minFiles: 1,
+	maxFiles: 1,
+	produces: ['text/plain'],
+	params: [],
+	seo: {
+		answer: 'Make a .gitignore from common build, editor and operating system patterns. Review the plain text before downloading a copy. No project is scanned or changed.',
+		steps: ['Select templates.', 'Optionally paste rules or open a UTF-8 text file.', 'Review each pattern, then copy or download the file.']
+	}
+});
+
+export const browser = defineTool({
+	...temporaryStudio,
+	id: 'dev.browser',
+	title: 'Browser compatibility preview',
+	summary: 'See which built-in features this browser exposes on the current page.',
+	keywords: ['browser features', 'feature support', 'web api', 'webassembly', 'web workers', 'webcodecs', 'css grid'],
+	icon: 'app-window',
+	ui: 'browser-features',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'See local browser feature support and what each feature is for. This preview does not identify your device, request permissions or contact other sites.',
+		steps: ['Read the status beside each feature.', 'Check its description and the limits of feature detection.']
+	}
+});
+
+export const shortcut = defineTool({
+	...temporaryStudio,
+	id: 'dev.shortcut',
+	title: 'Keyboard shortcut preview',
+	summary: 'See a shortcut while you hold it on a focused button, with no history.',
+	keywords: ['keyboard shortcuts', 'key combination', 'modifier keys', 'key viewer', 'hotkey preview'],
+	icon: 'command',
+	ui: 'shortcut',
+	accepts: [],
+	produces: [],
+	params: [],
+	seo: {
+		answer: 'See the current key combination only while the shortcut button has focus. Nothing is recorded or saved. Keyboard navigation stays available.',
+		steps: ['Focus the preview button.', 'Hold a combination on a physical keyboard.', 'Release a key or move focus to clear it.']
 	}
 });

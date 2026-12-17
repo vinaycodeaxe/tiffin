@@ -82,6 +82,12 @@
 		base: () => import('./BaseStudio.svelte'),
 		'json-types': () => import('./JsonTypesStudio.svelte'),
 		format: () => import('./FormatStudio.svelte'),
+		semver: () => import('./dev/Version.svelte'),
+		'query-string': () => import('./dev/Query.svelte'),
+		change: () => import('./dev/Change.svelte'),
+		gitignore: () => import('./dev/Ignore.svelte'),
+		'browser-features': () => import('./dev/Browser.svelte'),
+		shortcut: () => import('./dev/Shortcut.svelte'),
 		invoice: () => import('./InvoiceStudio.svelte'),
 		markdown: () => import('./MarkdownStudio.svelte')
 	};

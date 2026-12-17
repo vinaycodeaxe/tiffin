@@ -228,28 +228,99 @@ export function minifySql(sql: string): string {
 type XNode = { kind: 'el'; name: string; attrs: string; children: XNode[]; selfClose: boolean } | { kind: 'text' | 'comment' | 'cdata' | 'pi' | 'doctype'; value: string };
 
 function lineCol(src: string, index: number): { line: number; column: number } {
-	const before = src.slice(0, index);
+	const before = src.slice(0, index).replace(/\r\n?/g, '\n');
 	const line = before.split('\n').length;
-	return { line, column: index - before.lastIndexOf('\n') };
+	return { line, column: before.length - before.lastIndexOf('\n') };
 }
 
-/** A small, strict XML reader (enough to pretty-print and minify, with useful errors). */
-export function parseXml(src: string): XNode[] {
+// XML 1.0 (fifth edition), NameStartChar, NameChar and Char. A colon is an ordinary name character here.
+const nameStart = String.raw`:A-Z_a-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}`;
+const xmlName = new RegExp(`[${nameStart}][${nameStart}0-9.\\u00B7\\u0300-\\u036F\\u203F-\\u2040-]*`, 'uy');
+const invalidChar = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u;
+const nonSpace = /[^ \t\r\n]/;
+
+function nameAt(value: string, at: number) {
+	xmlName.lastIndex = at;
+	return xmlName.exec(value)?.[0] ?? '';
+}
+
+type XmlFailure = (message: string, index: number) => never;
+
+function checkReferences(text: string, offset: number, fail: XmlFailure) {
+	const entity = /&(?:amp|apos|gt|lt|quot|#(\d+)|#x([0-9A-Fa-f]+));/y;
+	for (let i = text.indexOf('&'); i >= 0; i = text.indexOf('&', i + 1)) {
+		entity.lastIndex = i;
+		const m = entity.exec(text);
+		if (!m) fail('Invalid XML reference. Use &amp; for a literal ampersand.', offset + i);
+		if (m[1] || m[2]) {
+			const n = m[1] ? Number(m[1]) : parseInt(m[2]!, 16);
+			if (n > 0x10ffff || invalidChar.test(String.fromCodePoint(n))) fail('Invalid XML character reference.', offset + i);
+		}
+	}
+}
+
+function checkAttributes(text: string, offset: number, fail: XmlFailure) {
+	let i = 0;
+	const names = new Set<string>();
+	const space = () => {
+		while (i < text.length && !nonSpace.test(text[i]!)) i++;
+	};
+	while (i < text.length) {
+		if (nonSpace.test(text[i]!)) fail('Expected a space before the attribute.', offset + i);
+		space();
+		if (i === text.length) break;
+		const key = nameAt(text, i);
+		if (!key) fail('Invalid attribute name.', offset + i);
+		if (names.has(key)) fail(`Duplicate attribute "${key}".`, offset + i);
+		names.add(key);
+		i += key.length;
+		space();
+		if (text[i] !== '=') fail('Expected = after the attribute name.', offset + i);
+		i++;
+		space();
+		const quote = text[i];
+		if (quote !== '"' && quote !== "'") fail('Put quotes around the attribute value.', offset + i);
+		const end = text.indexOf(quote, i + 1);
+		if (end < 0) fail('Unclosed attribute value.', offset + i);
+		const value = text.slice(i + 1, end);
+		const lt = value.indexOf('<');
+		if (lt >= 0) fail('Use &lt; inside an attribute value.', offset + i + 1 + lt);
+		checkReferences(value, offset + i + 1, fail);
+		i = end + 1;
+	}
+}
+
+/** Check a single XML 1.0 document without a DOM, entity expansion or external resources. */
+export function checkXml(src: string) {
+	if (src.length > 1_000_000) throw new CodeError('Check up to 1,000,000 characters of XML at a time.');
+	parseXml(src, true);
+}
+
+/** The formatter and document readers also accept fragments; only Check XML requires a single document. */
+export function parseXml(src: string, check = false): XNode[] {
 	const root: XNode & { kind: 'el' } = { kind: 'el', name: '#root', attrs: '', children: [], selfClose: false };
 	const stack: (XNode & { kind: 'el' })[] = [root];
-	let i = 0;
+	const start = check && src.startsWith('\ufeff') ? 1 : 0;
+	let i = start;
+	let seenRoot = false;
 	const fail = (msg: string, at: number): never => {
 		const { line, column } = lineCol(src, at);
 		throw new CodeError(msg, line, column);
 	};
+	if (check) {
+		const invalid = src.search(invalidChar);
+		if (invalid >= 0) fail('Character not allowed in XML 1.0.', invalid);
+	}
 	while (i < src.length) {
 		const top = stack[stack.length - 1]!;
 		if (src.startsWith('<!--', i)) {
 			const end = src.indexOf('-->', i + 4);
 			if (end < 0) fail('Unclosed comment.', i);
+			if (check && src.indexOf('--', i + 4) !== end) fail('Comments cannot contain --.', src.indexOf('--', i + 4));
 			top.children.push({ kind: 'comment', value: src.slice(i, end + 3) });
 			i = end + 3;
 		} else if (src.startsWith('<![CDATA[', i)) {
+			if (check && top === root) fail('CDATA must be inside the root element.', i);
 			const end = src.indexOf(']]>', i);
 			if (end < 0) fail('Unclosed CDATA section.', i);
 			top.children.push({ kind: 'cdata', value: src.slice(i, end + 3) });
@@ -257,9 +328,20 @@ export function parseXml(src: string): XNode[] {
 		} else if (src.startsWith('<?', i)) {
 			const end = src.indexOf('?>', i);
 			if (end < 0) fail('Unclosed processing instruction.', i);
+			if (check) {
+				const pi = src.slice(i + 2, end).replace(/[\t\r\n]/g, ' ');
+				const target = nameAt(pi, 0);
+				if (!target || (target.length < pi.length && pi[target.length] !== ' ')) fail('Invalid processing instruction.', i);
+				if (target.toLowerCase() === 'xml') {
+					if (i !== start) fail('The XML declaration must come first.', i);
+					if (!/^xml +version *= *(['"])1\.0\1(?: +encoding *= *(['"])[A-Za-z][A-Za-z0-9._-]*\2)?(?: +standalone *= *(['"])(?:yes|no)\3)? *$/.test(pi))
+						fail('Expected an XML 1.0 declaration.', i);
+				}
+			}
 			top.children.push({ kind: 'pi', value: src.slice(i, end + 2) });
 			i = end + 2;
 		} else if (/^<!DOCTYPE/i.test(src.slice(i, i + 9))) {
+			if (check) fail('DOCTYPE and DTD declarations are not supported by this check.', i);
 			let depth = 0;
 			let j = i;
 			for (; j < src.length; j++) {
@@ -273,11 +355,15 @@ export function parseXml(src: string): XNode[] {
 			const end = src.indexOf('>', i);
 			if (end < 0) fail('Unclosed end tag.', i);
 			const name = src.slice(i + 2, end).trim();
+			if (check && (!name || nameAt(src, i + 2) !== name || nonSpace.test(src.slice(i + 2 + name.length, end))))
+				fail('Invalid closing tag.', i);
 			if (top === root) fail(`Unexpected closing tag </${name}>.`, i);
 			if (name !== top.name) fail(`Expected </${top.name}> but found </${name}>.`, i);
 			stack.pop();
 			i = end + 1;
 		} else if (src[i] === '<') {
+			if (check && top === root && seenRoot) fail('An XML document must have only one root element.', i);
+			seenRoot = true;
 			let j = i + 1;
 			let quote = '';
 			for (; j < src.length; j++) {
@@ -291,21 +377,29 @@ export function parseXml(src: string): XNode[] {
 			let inner = src.slice(i + 1, j);
 			const selfClose = inner.endsWith('/');
 			if (selfClose) inner = inner.slice(0, -1);
-			const m = /^([A-Za-z_:][-\w.:]*)([\s\S]*)$/.exec(inner);
-			if (!m) fail('Invalid tag name.', i);
-			const attrs = m![2]!.replace(/\s+/g, ' ').trim();
-			const el: XNode & { kind: 'el' } = { kind: 'el', name: m![1]!, attrs, children: [], selfClose };
+			const name = nameAt(inner, 0);
+			if (!name) fail('Invalid tag name.', i);
+			const raw = inner.slice(name.length);
+			if (check) checkAttributes(raw, i + 1 + name.length, fail);
+			const attrs = raw.replace(/\s+/g, ' ').trim();
+			const el: XNode & { kind: 'el' } = { kind: 'el', name, attrs, children: [], selfClose };
 			top.children.push(el);
 			if (!selfClose) stack.push(el);
 			i = j + 1;
 		} else {
 			const end = src.indexOf('<', i);
 			const text = src.slice(i, end < 0 ? src.length : end);
+			if (check) {
+				if (top === root && nonSpace.test(text)) fail('Text must be inside the root element.', i + text.search(nonSpace));
+				if (text.includes(']]>')) fail('Unexpected ]]> outside CDATA.', i + text.indexOf(']]>'));
+				checkReferences(text, i, fail);
+			}
 			if (text.trim()) top.children.push({ kind: 'text', value: text });
 			i = end < 0 ? src.length : end;
 		}
 	}
 	if (stack.length > 1) fail(`<${stack[stack.length - 1]!.name}> is never closed.`, src.length);
+	if (check && !seenRoot) fail('An XML document needs a root element.', src.length);
 	return root.children;
 }
 

@@ -16,7 +16,8 @@ import {
 import { describeCron, nextRuns, parseCron } from '../src/lib/cron';
 import { bitLength, bitsOf, fits, flipBit, groupDigits, parseInteger, smallestWidth, toBase, toSigned, toUnsigned } from '../src/lib/bases';
 import { inferModel, jsonToTypes, printModel } from '../src/lib/json-types';
-import { formatCode, formatXml, minifyCode, minifyHtml, minifySql, minifyXml } from '../src/lib/format';
+import { checkXml, formatCode, formatXml, minifyCode, minifyHtml, minifySql, minifyXml } from '../src/lib/format';
+import { staticPreview } from '../src/lib/static-preview';
 
 const iso = (input: string, zone = 'UTC', out = 'UTC') => {
 	const p = parseInstant(input, { zone });
@@ -284,6 +285,46 @@ describe('formatting and minifying', () => {
 		expect(formatXml('<root><a x="1">hi</a><b/><c><d>t</d></c></root>')).toBe('<root>\n  <a x="1">hi</a>\n  <b/>\n  <c>\n    <d>t</d>\n  </c>\n</root>\n');
 		expect(() => formatXml('<a><b></a>')).toThrow(/Expected <\/b> but found <\/a>/);
 		expect(minifyXml('<?xml version="1.0"?>\n<a>\n  <!-- c -->\n  <b  x="1" />\n  <c> t  u </c>\n</a>')).toBe('<?xml version="1.0"?><a><b x="1"/><c> t u </c></a>');
+	});
+
+	it('checks a complete XML 1.0 document, keeping fragment formatting separate', () => {
+		expect(() => checkXml(`\ufeff<?xml version="1.0" encoding="UTF-8" standalone='yes'?>\n<!--before--><कमल a="&amp;" b='>'><x/>🌺&#x1F371;<![CDATA[<x>&]]></कमल><?after ok?>`)).not.toThrow();
+		expect(() => checkXml('<a/><b/>')).toThrow(/only one root/);
+		expect(formatXml('<a/><b/>')).toBe('<a/>\n<b/>\n');
+		for (const bad of [
+			'<!--only-->', 'plain text', '<a/> tail', '<a></ a>', '<a 1="x"/>', '<a b="x"c="y"/>',
+			'<a b="<"/>', '<a b/>', '<a x="1" x="2"/>', '<a>bad &</a>', '<a>&unknown;</a>', '<a>&#0;</a>',
+			'<a>&#xDFFF;</a>', '<a>\udfff</a>', '<a><![CDATA[one]]>]]></a>', '<a><!--a--b--></a>',
+			' <a><?xml version="1.0"?></a>', '<?XML?><a/>', '<![CDATA[x]]><a/>', '<a/ >'
+		]) expect(() => checkXml(bad), bad).toThrow();
+		expect(() => checkXml('<!DOCTYPE a><a/>')).toThrow(/not supported/);
+		expect(() => checkXml(' '.repeat(1_000_001))).toThrow(/1,000,000/);
+	});
+
+	it('points to XML errors in the original input before whitespace or entities are processed', () => {
+		for (const [input, line, column] of [
+			['<root>\r\n  <a>\r\n  </root>', 3, 3],
+			['<a\n  x="a  b"\n  x="c"/>', 3, 3],
+			['<a x=12/>', 1, 6],
+			['<a>\rabc &no;</a>', 2, 5],
+			['<a x="t & b"/>', 1, 9],
+			['<a>\n', 2, 1]
+		] as const) expect(() => checkXml(input)).toThrow(expect.objectContaining({ name: 'CodeError', line, column }));
+	});
+
+	it('turns a narrow set of static examples into text and colour values, never live markup', () => {
+		expect(staticPreview('html', '<h1>Lunch</h1>\n<p>Tea &amp; &lt;milk&gt;</p>')).toEqual([
+			{ kind: 'heading', text: 'Lunch' }, { kind: 'paragraph', text: 'Tea & <milk>' }
+		]);
+		expect(staticPreview('css', '.card { color: #AaB; }')).toEqual([{ kind: 'swatch', label: 'color', hex: '#aaaabb' }]);
+		expect(staticPreview('json', '{"label":"<b>Lunch</b>"}')).toEqual([{ kind: 'value', label: 'label', text: '"<b>Lunch</b>"' }]);
+		expect(staticPreview('javascript', 'const name = "tea"')).toEqual([{ kind: 'code', text: 'const name = "tea"' }]);
+		for (const html of ['<p title="tea">Tea</p>', '<p><i>Tea</i></p>', '<img src="menu.png">', '<style>p{color:red}</style>'])
+			expect(() => staticPreview('html', html)).toThrow(/plain text/);
+		expect(() => staticPreview('css', 'background-color: url(menu.png)')).toThrow(/simple rule/);
+		expect(() => staticPreview('json', '{"label":[]}')).toThrow(/flat/);
+		expect(() => staticPreview('html', '<p></p>'.repeat(81))).toThrow(/80/);
+		expect(() => staticPreview('html', 'x'.repeat(16_385))).toThrow(/16,384/);
 	});
 
 	it('minifies HTML without changing what it shows', async () => {

@@ -9,10 +9,13 @@
 		htmlDecode,
 		htmlEncode,
 		parseTimestamp,
+		sampleAlphabets,
+		sampleIds,
 		utf8ToBase64,
 		uuidv7,
 		verifyJwtHmac
 	} from '@tiffin/tools/lib/codec';
+	import { convertText, textCodes, type TextCode } from '@tiffin/tools/lib/text-codes';
 	import { download } from '#lib/files.js';
 	import { toolHref } from '#lib/registry.js';
 	import { relativeTime } from '#lib/time.js';
@@ -21,8 +24,10 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import { preview } from './dev/preview';
+	import Reference from './dev/Reference.svelte';
 
-	type Tab = 'base64' | 'url' | 'html' | 'jwt' | 'hash' | 'time' | 'uuid';
+	type Tab = 'base64' | 'url' | 'html' | 'jwt' | 'hash' | 'time' | 'uuid' | 'text';
 	const TABS: { value: Tab; label: string }[] = [
 		{ value: 'base64', label: 'Base64' },
 		{ value: 'url', label: 'URL' },
@@ -30,7 +35,8 @@
 		{ value: 'jwt', label: 'JWT' },
 		{ value: 'hash', label: 'Hash' },
 		{ value: 'time', label: 'Timestamp' },
-		{ value: 'uuid', label: 'UUID' }
+		{ value: 'uuid', label: 'UUID' },
+		{ value: 'text', label: 'Text codes' }
 	];
 	let { mode }: { mode?: string } = $props();
 	const isTab = (v: unknown): v is Tab => TABS.some((t) => t.value === v);
@@ -123,6 +129,11 @@
 	let htmlIn = $state(`<a href="/menu?veg=1&spice=mild">Paneer & "Dal"</a>`);
 	const htmlOut = $derived(htmlDir === 'encode' ? htmlEncode(htmlIn) : htmlDecode(htmlIn));
 
+	let code = $state<TextCode>('hex');
+	let codeDir = $state<'encode' | 'decode'>('encode');
+	let codeIn = $state('');
+	const converted = $derived(preview(() => convertText(code, codeDir, codeIn)));
+
 	// JWT
 	let jwt = $state(
 		'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
@@ -181,12 +192,19 @@
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 	// UUID
-	let uuidVersion = $state<'v4' | 'v7'>('v7');
+	let uuidVersion = $state<'v4' | 'v7' | 'sample'>('v7');
 	let uuidCount = $state(5);
 	let uuidUpper = $state(false);
 	let uuidHyphens = $state(true);
 	let uuids = $state<string[]>([]);
+	let length = $state(6);
+	let alphabet = $state<keyof typeof sampleAlphabets>('Readable');
+	const samples = $derived(preview(() => sampleIds(uuidCount, length, alphabet).join('\n')));
 	function generate() {
+		if (uuidVersion === 'sample') {
+			uuids = [];
+			return;
+		}
 		const n = Math.max(1, Math.min(1000, Math.round(uuidCount) || 1));
 		uuids = Array.from({ length: n }, () =>
 			uuidVersion === 'v4' ? crypto.randomUUID() : uuidv7()
@@ -279,6 +297,7 @@
 					{/if}
 				{/if}
 			</div>
+			<Reference topic="mime" />
 		{:else if tab === 'url'}
 			<div class="row">
 				{@render direction(
@@ -312,6 +331,68 @@
 					</dl>
 				</div>
 			{/if}
+			<Reference topic="http" />
+		{:else if tab === 'text'}
+			<div class="row">
+				<label class="field">
+					<span class="label">Text format</span>
+					<select class="input" bind:value={code}>
+						{#each Object.entries(textCodes) as [id, label] (id)}
+							<option value={id}>{label}</option>
+						{/each}
+					</select>
+				</label>
+				{@render direction(
+					() => codeDir,
+					(v) => (codeDir = v)
+				)}
+			</div>
+			<p class="muted small">
+				{#if code === 'morse'}
+					Letters decode to uppercase. Use A-Z, digits, spaces and . , ? / -. Separate signals with
+					spaces and words with /.
+				{:else if code === 'ascii'}
+					Space-separated decimal values from 0 to 127. Control characters may be invisible.
+				{:else if code === 'base32'}
+					RFC 4648 with optional trailing = padding on input. Decodes to UTF-8 text.
+				{:else if code === 'rot13'}
+					Shifts A-Z and a-z by 13 places. The same operation reverses it.
+				{:else}
+					Each UTF-8 byte uses {code === 'binary' ? 8 : code === 'octal' ? 3 : 2} digits. Spaces between
+					bytes are optional.
+				{/if}
+				Up to 16,384 decoded bytes.
+			</p>
+			<label class="field">
+				<span class="label">{codeDir === 'encode' ? 'Text' : textCodes[code]} input</span>
+				<textarea
+					class="input"
+					rows="5"
+					bind:value={codeIn}
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"></textarea>
+			</label>
+			<div class="row">
+				<Button
+					size="sm"
+					disabled={!converted.ok || !codeIn}
+					onclick={() => {
+						if (!converted.ok) return;
+						codeIn = converted.value;
+						codeDir = codeDir === 'encode' ? 'decode' : 'encode';
+					}}
+				>
+					Use output and reverse
+				</Button>
+				<Button size="sm" variant="ghost" onclick={() => (codeIn = '')}>Clear</Button>
+			</div>
+			{@render output(
+				codeDir === 'encode' ? textCodes[code] : 'Decoded text',
+				converted.ok ? converted.value : '',
+				converted.ok ? null : converted.error
+			)}
+			<Reference topic="ascii" />
 		{:else if tab === 'html'}
 			<div class="row">
 				{@render direction(
@@ -463,7 +544,8 @@
 					bind:value={uuidVersion}
 					options={[
 						{ value: 'v7', label: 'v7 · time-sortable' },
-						{ value: 'v4', label: 'v4 · random' }
+						{ value: 'v4', label: 'v4 · random' },
+						{ value: 'sample', label: 'Sample IDs' }
 					]}
 				/>
 				<label class="count">
@@ -476,14 +558,40 @@
 					/>
 				</label>
 			</div>
-			<div class="row">
-				<label class="check"><input type="checkbox" bind:checked={uuidUpper} /> Uppercase</label>
-				<label class="check"><input type="checkbox" bind:checked={uuidHyphens} /> Hyphens</label>
-				<span class="grow"></span>
-				<Button size="sm" icon="refresh-cw" onclick={generate}>Regenerate</Button>
-				<CopyButton text={uuidText.join('\n')} label="Copy all" />
-			</div>
-			<pre class="out uuids">{uuidText.join('\n')}</pre>
+			{#if uuidVersion === 'sample'}
+				<div class="row">
+					<label class="count">
+						Length <input class="input mono" type="number" min="3" max="16" bind:value={length} />
+					</label>
+					<label class="field">
+						<span class="label">Alphabet</span>
+						<select class="input" bind:value={alphabet}>
+							{#each Object.keys(sampleAlphabets) as key (key)}
+								<option>{key}</option>
+							{/each}
+						</select>
+					</label>
+				</div>
+				<p class="muted small">
+					Sequential labels for sample data only. Each batch restarts with the first symbol of
+					<code>{sampleAlphabets[alphabet]}</code>. Not UUIDs or globally unique.
+				</p>
+				{#if samples.ok}
+					<CopyButton text={samples.value} label="Copy all" />
+					<pre class="out uuids">{samples.value}</pre>
+				{:else}
+					<p role="alert" class="err">{samples.error}</p>
+				{/if}
+			{:else}
+				<div class="row">
+					<label class="check"><input type="checkbox" bind:checked={uuidUpper} /> Uppercase</label>
+					<label class="check"><input type="checkbox" bind:checked={uuidHyphens} /> Hyphens</label>
+					<span class="grow"></span>
+					<Button size="sm" icon="refresh-cw" onclick={generate}>Regenerate</Button>
+					<CopyButton text={uuidText.join('\n')} label="Copy all" />
+				</div>
+				<pre class="out uuids">{uuidText.join('\n')}</pre>
+			{/if}
 		{/if}
 	</div>
 </div>
@@ -675,5 +783,6 @@
 	}
 	.small {
 		font-size: var(--fs-12);
+		overflow-wrap: anywhere;
 	}
 </style>

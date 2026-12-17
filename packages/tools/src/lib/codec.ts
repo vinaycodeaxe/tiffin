@@ -1,4 +1,5 @@
 /** Text codecs and helpers for the Encode/decode studio (pure, unit-tested). */
+import { ToolError } from '@tiffin/core';
 
 export function bytesToBase64(bytes: Uint8Array, urlSafe = false): string {
 	let bin = '';
@@ -89,6 +90,27 @@ export function uuidv7(now = Date.now()): string {
 	b[8] = (b[8]! & 0x3f) | 0x80;
 	const hex = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export const sampleAlphabets = {
+	Digits: '0123456789',
+	Letters: 'abcdefghijklmnopqrstuvwxyz',
+	Readable: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+};
+
+/** Predictable, fixed-width labels for sample rows. Each batch starts at zero. */
+export function sampleIds(count: number, length: number, preset: keyof typeof sampleAlphabets) {
+	if (!Number.isInteger(count) || count < 1 || count > 1000) throw new ToolError('Choose a whole number of IDs from 1 to 1,000.');
+	if (!Number.isInteger(length) || length < 3 || length > 16) throw new ToolError('Choose a whole length from 3 to 16.');
+	const alphabet = sampleAlphabets[preset];
+	return Array.from({ length: count }, (_, index) => {
+		let label = '';
+		for (let i = 0; i < length; i++) {
+			label = alphabet[index % alphabet.length]! + label;
+			index = Math.floor(index / alphabet.length);
+		}
+		return label;
+	});
 }
 
 /** Parse "1700000000", "1700000000000", ISO strings or natural dates. */
