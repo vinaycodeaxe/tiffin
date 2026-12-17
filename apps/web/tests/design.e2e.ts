@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { captureClipboard, downloaded, expect, pngFile, test } from './fixtures';
+import { captureClipboard, downloaded, expect, inReach, pngFile, test } from './fixtures';
 import { expectAccessible, icoImages, imagePixels, pixelPng, pngSize, readZip } from './formats';
 
 const BLUE: [number, number, number, number] = [30, 120, 200, 255];
@@ -144,11 +144,12 @@ test.describe('creator tools', () => {
 	});
 });
 
-/** The crop area, whole and below the sticky header, as when someone uses it (axe sees what's covered). */
-const showCropArea = (page: Page) =>
-	page
-		.locator('.assist .wrap')
-		.evaluate((e) => e.scrollIntoView({ block: 'start', behavior: 'instant' }));
+/** Include the rotation controls above the canvas, not underneath the sticky header. */
+async function showCropArea(page: Page) {
+	const area = page.getByRole('region', { name: 'Crop area' });
+	await area.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+	await area.getByRole('button', { name: 'Rotate left' }).click({ trial: true });
+}
 
 test.describe('crop image', () => {
 	test('scales the upright image or crop by percentage with transparent rounded corners', async ({
@@ -268,9 +269,13 @@ test.describe('crop image', () => {
 
 		// Shrunk as far as it goes, the box keeps every handle a full-size target that overlaps no other.
 		const corner = page.getByRole('button', { name: /bottom-right corner/ });
+		await corner.focus();
+		await inReach(corner);
 		for (let i = 0; i < 20; i++) await corner.press('Shift+ArrowLeft');
 		for (let i = 0; i < 20; i++) await corner.press('Shift+ArrowUp');
 		await expect(heading).not.toHaveText('Crop · 400 × 600 px');
+		await expect(corner).toBeFocused();
+		await inReach(corner);
 		await showCropArea(page);
 		const handles = await page
 			.getByRole('region', { name: 'Crop area' })

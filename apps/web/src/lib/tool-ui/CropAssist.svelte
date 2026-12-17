@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { Params, TFile } from '@tiffin/core';
 	import {
 		aspectRatio,
@@ -171,6 +172,17 @@
 		commit(fitAspect(raw, frame.width, frame.height, ratio));
 	}
 
+	// Keep keyboard focus clear of the sticky bars, including when the focused handle itself moves.
+	async function revealFocus(target: EventTarget | null) {
+		await tick();
+		if (
+			target instanceof HTMLElement &&
+			document.activeElement === target &&
+			target.matches(':focus-visible')
+		)
+			target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+	}
+
 	function keyMove(e: KeyboardEvent, handle: Handle) {
 		const step = e.shiftKey ? 0.05 : 0.005;
 		const d: Record<string, [number, number]> = {
@@ -183,6 +195,7 @@
 		if (!v) return;
 		e.preventDefault();
 		commit(dragBox(box, handle, v[0], v[1], frame.width, frame.height, ratio, minBox));
+		void revealFocus(e.currentTarget);
 	}
 
 	function rotate(by: number) {
@@ -220,7 +233,7 @@
 	const minBox = $derived(Math.max(MIN_BOX_PX / display.w, MIN_BOX_PX / display.h));
 </script>
 
-<section class="card assist" aria-label="Crop area">
+<section class="card assist" aria-label="Crop area" onfocusin={(e) => revealFocus(e.target)}>
 	<header>
 		<h2 class="eyebrow">Crop · {outW} × {outH} px</h2>
 		<div class="tools">

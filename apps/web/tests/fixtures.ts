@@ -98,6 +98,23 @@ export const test = base.extend<{ guard: Guard }>({
 
 export { expect };
 
+/** Unlike intersection with the viewport, this excludes the sticky header and phone tabs. */
+export async function inReach(control: Locator) {
+	await expect(control).toBeVisible();
+	await expect
+		.poll(() =>
+			control.evaluate((el) => {
+				const r = el.getBoundingClientRect();
+				const top = document.querySelector('header.top')!.getBoundingClientRect().bottom;
+				const bottom =
+					document.querySelector('nav[aria-label="Quick"]')!.getBoundingClientRect().top ||
+					innerHeight;
+				return r.top >= top && r.bottom <= bottom && r.left >= 0 && r.right <= innerWidth;
+			})
+		)
+		.toBe(true);
+}
+
 /** Track only URLs actually used for downloads, not thumbnails or test image decoders. */
 export async function activeDownloads(page: Page) {
 	const active = await page.evaluateHandle(() => {

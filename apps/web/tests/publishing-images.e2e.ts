@@ -1,4 +1,4 @@
-import { activeDownloads, expect, pngFile, test } from './fixtures';
+import { activeDownloads, expect, inReach, pngFile, test } from './fixtures';
 import { imagePixels, pixelPng } from './formats';
 import { accessibleStudio, matchesPreview, narrow, red, saveImage } from './publishing';
 
@@ -25,6 +25,9 @@ test('edits a pasted photo, undoes layers and flattens the native preview @smoke
 	await page.getByLabel('Text layer').fill('Ink');
 	await page.getByRole('button', { name: 'Add text' }).click();
 	await page.getByRole('radio', { name: 'Text', exact: true }).press('ArrowRight');
+	const draw = page.getByRole('radio', { name: 'Draw', exact: true });
+	await expect(draw).toBeFocused();
+	await inReach(draw);
 	const add = page.getByRole('button', { name: 'Add line' });
 	await add.press('Enter');
 	const undo = page.getByRole('button', { name: 'Undo', exact: true });
@@ -35,6 +38,11 @@ test('edits a pasted photo, undoes layers and flattens the native preview @smoke
 	const sample = await imagePixels(page, await saveImage(page), [[91, 48]]);
 	expect(sample.pixels[0]).toEqual(tone);
 	await add.press('Enter');
+	await expect(add).toBeFocused();
+	await inReach(add);
+	// Focus scrolls to Add line on phones. Bring the layer controls clear of the sticky navigation.
+	await draw.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+	await draw.click({ trial: true });
 	await accessibleStudio(page);
 	const canvas = page.locator('.publishing canvas');
 	await canvas.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));

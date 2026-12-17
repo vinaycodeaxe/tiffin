@@ -1,6 +1,5 @@
-import type { Locator } from '@playwright/test';
 import { buyMeACoffeeUrl } from '../site.config.js';
-import { downloaded, expect, jpegSize, test } from './fixtures';
+import { downloaded, expect, inReach, jpegSize, test } from './fixtures';
 import { server } from './hosting';
 
 const support = { name: 'Buy me a coffee', exact: true };
@@ -8,23 +7,6 @@ const configured = Number(!!buyMeACoffeeUrl);
 
 // Keep these short visits independent of cache installation and let the test see every request.
 test.use({ serviceWorkers: 'block' });
-
-/** Unlike intersection with the viewport, this excludes the sticky header and phone tabs. */
-async function inReach(control: Locator) {
-	await expect(control).toBeVisible();
-	await expect
-		.poll(() =>
-			control.evaluate((el) => {
-				const r = el.getBoundingClientRect();
-				const top = document.querySelector('header.top')!.getBoundingClientRect().bottom;
-				const bottom =
-					document.querySelector('nav[aria-label="Quick"]')!.getBoundingClientRect().top ||
-					innerHeight;
-				return r.top >= top && r.bottom <= bottom && r.left >= 0 && r.right <= innerWidth;
-			})
-		)
-		.toBe(true);
-}
 
 test.describe('home on a phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
