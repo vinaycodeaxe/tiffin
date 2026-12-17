@@ -1,17 +1,15 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
 	import type { TFile } from '@tiffin/core';
-	import { download } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { studioDownloads } from './downloads';
 
 	let { file, label }: { file: TFile; label: string } = $props();
-	const lifetime = new AbortController();
-	onDestroy(() => lifetime.abort());
+	const downloads = studioDownloads();
 	let failed = $state(false);
 
 	function save() {
 		try {
-			download(file, lifetime.signal);
+			downloads.save(file);
 			failed = false;
 		} catch {
 			failed = true;

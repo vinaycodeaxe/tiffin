@@ -3,7 +3,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { captureClipboard, downloaded, expect, makePng, makeZip, test } from './fixtures';
+import {
+	activeDownloads,
+	captureClipboard,
+	downloaded,
+	expect,
+	makePng,
+	makeZip,
+	test
+} from './fixtures';
 
 const inspect = 'tools/file-type-inspector';
 const redact = 'tools/text-redactor';
@@ -146,24 +154,16 @@ test('redacts selected text, rechecks the exported bytes and only remembers an e
 	await expect(button(page, 'Remove mark 1')).toBeVisible();
 	await button(page, 'Prepare redacted copy').click();
 	await expect(page.getByText(/Remaining suggestions: 1/)).toBeVisible();
-	const revoked = await page.evaluateHandle(() => {
-		let count = 0;
-		const release = URL.revokeObjectURL.bind(URL);
-		URL.revokeObjectURL = (url) => {
-			count++;
-			release(url);
-		};
-		return () => count;
-	});
+	const active = await activeDownloads(page);
 	expect(await save(page, 'Download redacted text')).toBe(
 		'[REDACTED] at [REDACTED]\nKeep beta@example.invalid'
 	);
 	await expect(input).toHaveValue(original);
+	expect(await active()).toBe(1);
 	const style = page.getByRole('combobox', { name: 'Replacement' });
 	await style.selectOption('block');
 	await expect(button(page, 'Download redacted text')).toHaveCount(0);
-	expect(await revoked.evaluate((count) => count())).toBeGreaterThan(0);
-	await revoked.dispose();
+	expect(await active()).toBe(0);
 	expect(await page.evaluate((k) => localStorage.getItem(k), preference)).toBeNull();
 	await button(page, 'Save settings').click();
 	expect(await page.evaluate((k) => localStorage.getItem(k), preference)).toBe(
@@ -445,6 +445,33 @@ test(
 		await expect(page.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('(2,');
 		await page.goto(mask);
 		await expect(page.getByLabel('Original data')).toHaveValue('');
+		expect(await shelfKeys(page)).toEqual(before);
+	}
+);
+
+test(
+	'XLSX results open a private workbook review, not delimited-text studios',
+	base,
+	async ({ page }) => {
+		await page.goto('tools/remove-hidden-metadata');
+		await page.locator('main input[type=file]').first().setInputFiles(workbook());
+		await button(page, 'Remove hidden metadata').click();
+		const results = page.getByRole('region', { name: 'Results' });
+		await results.getByText('More tools for these files').click();
+		await expect(
+			results.getByRole('button', {
+				name: /CSV validator|Table chart maker|Statistics calculator|Structured data masker/
+			})
+		).toHaveCount(0);
+		const before = await shelfKeys(page);
+		await results.getByRole('button', { name: 'Spreadsheet privacy review' }).click();
+		await expect(page.getByText('2 (1 very hidden)')).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Workbook review' })).not.toContainText(
+			'HiddenSample'
+		);
+		await button(page, 'Clear').click();
+		await page.getByRole('link', { name: 'Privacy center', exact: true }).click();
+		await expect(page.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('(2,');
 		expect(await shelfKeys(page)).toEqual(before);
 	}
 );

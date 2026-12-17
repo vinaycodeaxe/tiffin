@@ -142,6 +142,10 @@
 	<DropZone
 		accept={['.csv', '.tsv', ...(onlist ? ['.txt'] : []), ...accept]}
 		onfiles={open}
+		onreject={(message: string) => {
+			reset();
+			error = message;
+		}}
 		paste
 		title="Drop one {formats} file"
 		hint="UTF-8 · up to 1 MiB · not saved"

@@ -4,7 +4,6 @@
 	import { chartSeries, MAX_POINTS } from '@tiffin/tools/lib/table-analysis';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
-	import { download } from '#lib/files.js';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -12,10 +11,12 @@
 	import { drawChart, type ChartStyle } from './data/chart';
 	import { numericColumn } from './data/columns';
 	import { evaluate } from './data/desk';
+	import { studioDownloads } from './downloads';
 	import DataDesk from './DataDesk.svelte';
 	import TableInput from './data/TableInput.svelte';
 
 	let { takeFiles, accept }: { takeFiles: () => TFile[]; accept: string[] } = $props();
+	const downloads = studioDownloads();
 	const example = 'Month,Change\nJan,13\nFeb,-2\nMar,7\nApr,\nMay,11';
 	let table = $state.raw<Table>();
 	let label = $state(-1);
@@ -56,6 +57,7 @@
 		}
 		return () => {
 			generation++;
+			downloads.reset();
 			saving = false;
 			target.width = target.height = 0;
 		};
@@ -68,7 +70,7 @@
 		exportError = '';
 		try {
 			const png = await canvasToBlob(canvas, 'image/png');
-			if (id === generation) download(makeFile('table-chart.png', 'image/png', png));
+			if (id === generation) downloads.save(makeFile('table-chart.png', 'image/png', png));
 		} catch {
 			if (id === generation) exportError = 'Could not save the PNG. Please try again.';
 		} finally {

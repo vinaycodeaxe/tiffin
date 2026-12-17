@@ -98,6 +98,29 @@ export const test = base.extend<{ guard: Guard }>({
 
 export { expect };
 
+/** Track only URLs actually used for downloads, not thumbnails or test image decoders. */
+export async function activeDownloads(page: Page) {
+	const active = await page.evaluateHandle(() => {
+		const urls = new Set<string>();
+		document.addEventListener(
+			'click',
+			(event) => {
+				const link = event.target;
+				if (link instanceof HTMLAnchorElement && link.download && link.protocol === 'blob:')
+					urls.add(link.href);
+			},
+			true
+		);
+		const release = URL.revokeObjectURL.bind(URL);
+		URL.revokeObjectURL = (url) => {
+			urls.delete(url);
+			release(url);
+		};
+		return () => urls.size;
+	});
+	return () => active.evaluate((size) => size());
+}
+
 /** Capture only this tab's clipboard writes without OS permissions or cross-test races. */
 export async function captureClipboard(page: Page) {
 	await page.evaluate(() => {

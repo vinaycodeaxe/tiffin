@@ -39,7 +39,9 @@ New file types need an entry in `contentTypes` (`apps/web/security.config.js`), 
 3. Add focused unit tests in `packages/tools/test/` for the behaviour you add.
 4. It appears automatically in the catalogue, search, Magic Drop, recipes and the sitemap.
 
-For a memory-only studio, set `kind: 'studio'`, `temporary: true` and accurate `accepts` and file limits. Register its lazy `ui` loader in `StudioHost.svelte`. Call the `takeFiles: () => TFile[]` prop once on mount for Home/result handoffs (`blob.type` is the original declaration, `type` may be inferred). Check direct picks, pastes and drops too. Don't use `shelf.add`, automatic drafts, URL state or recipe parameters. Release inputs, results, workers and previews on reset and unmount; use `download` only on request. The source tool's existing shelf items are not removed.
+For a memory-only studio, set `kind: 'studio'`, `temporary: true` and accurate `accepts` and file limits. Register its lazy `ui` loader in `StudioHost.svelte`. Call the `takeFiles: () => TFile[]` prop once on mount for Home/result handoffs (`blob.type` is the original declaration, `type` may be inferred). Check direct picks, pastes and drops too. Don't use `shelf.add`, automatic drafts, URL state or recipe parameters. Release inputs, results, workers and previews on reset and unmount. The source tool's existing shelf items are not removed.
+
+For downloads, create `const downloads = studioDownloads()` from `#lib/studios/downloads.js` at component initialisation, call `downloads.save(file)` only on request, and call `downloads.reset()` when discarding work. The helper also revokes download URLs on unmount.
 
 When there's a useful non-sensitive preference, use `#lib/ui/ToolSettings.svelte`, for example `<ToolSettings tool="data.example" label="chart style" values={{ chart }} onrestore={(s) => (chart = s.chart ?? chart)} />`. Use a fixed tool ID and only closed display/export choices from `stores/tool-settings.ts`. Never pass file-derived settings or free text. Saving is explicit, with per-tool removal and clearing in the Privacy center.
 

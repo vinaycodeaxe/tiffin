@@ -4,16 +4,17 @@
 	import { sampleData, sampleFields, type SampleField } from '@tiffin/tools/lib/sample-data';
 	import { rowsToDelimited, type Row } from '@tiffin/tools/lib/table';
 	import { makeFile } from '@tiffin/tools/lib/util';
-	import { download } from '#lib/files.js';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DataTable from '#lib/ui/DataTable.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import ToolSettings from '#lib/ui/ToolSettings.svelte';
 	import { evaluate } from './data/desk';
+	import { studioDownloads } from './downloads';
 	import DataDesk from './DataDesk.svelte';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	const downloads = studioDownloads();
 	const defaults = () => sampleFields.map((f) => f.key);
 	let fields = $state<SampleField[]>(defaults());
 	let count = $state(25);
@@ -27,6 +28,7 @@
 	});
 
 	function clear() {
+		downloads.reset();
 		records = undefined;
 		error = '';
 	}
@@ -39,6 +41,7 @@
 	}
 
 	function generate() {
+		clear();
 		const checked = evaluate(() => sampleData(count, seed, fields));
 		records = checked.result ?? undefined;
 		error = checked.error;
@@ -52,7 +55,9 @@
 			const data = csv
 				? rowsToDelimited(records, ',', true)
 				: JSON.stringify(records, null, 2) + '\n';
-			download(makeFile(`sample-data.${format}`, csv ? 'text/csv' : 'application/json', data));
+			downloads.save(
+				makeFile(`sample-data.${format}`, csv ? 'text/csv' : 'application/json', data)
+			);
 		} catch {
 			error = 'Could not download the records. Try a smaller dataset.';
 		}

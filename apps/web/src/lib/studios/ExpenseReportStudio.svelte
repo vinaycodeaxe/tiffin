@@ -10,13 +10,14 @@
 	import { today, toISODate } from '@tiffin/tools/lib/dates';
 	import { CURRENCIES } from '@tiffin/tools/lib/invoice';
 	import { makeFile, u8Part } from '@tiffin/tools/lib/util';
-	import { download } from '#lib/files.js';
 	import { assetUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { evaluate } from './data/desk';
+	import { studioDownloads } from './downloads';
 	import DataDesk from './DataDesk.svelte';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	const downloads = studioDownloads();
 	const blank = (last?: Expense): Expense => ({
 		date: last?.date ?? toISODate(today()),
 		category: '',
@@ -53,6 +54,7 @@
 
 	function reset() {
 		cancel();
+		downloads.reset();
 		items = [blank()];
 		error = status = '';
 	}
@@ -64,7 +66,7 @@
 		error = status = '';
 		try {
 			if (format === 'csv') {
-				download(makeFile('expense-report.csv', 'text/csv', expenseCsv(current)));
+				downloads.save(makeFile('expense-report.csv', 'text/csv', expenseCsv(current)));
 				return;
 			}
 			saving = true;
@@ -72,7 +74,7 @@
 			if (id !== generation) return;
 			const bytes = await tablePdf(current, { assetUrl });
 			if (id === generation)
-				download(makeFile('expense-report.pdf', 'application/pdf', u8Part(bytes)));
+				downloads.save(makeFile('expense-report.pdf', 'application/pdf', u8Part(bytes)));
 		} catch (e) {
 			if (id === generation)
 				error =

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { downloaded, expect, test } from './fixtures';
+import { activeDownloads, downloaded, expect, test } from './fixtures';
 import { expectAccessible, imagePixels, pdfText } from './formats';
 
 const table =
@@ -26,8 +26,12 @@ test.beforeEach(async ({ page, isMobile }) => {
 });
 
 async function checkPage(page: Page) {
-	// A key press can scroll the page's link buttons halfway under the sticky header.
-	await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+	// Wait for focus scrolling to start before returning the links below the sticky header.
+	await page.evaluate(async () => {
+		await document.fonts.ready;
+		await new Promise(requestAnimationFrame);
+		scrollTo({ top: 0, behavior: 'instant' });
+	});
 	await expectAccessible(page);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	expect(page.url()).not.toMatch(/[?#]/);
@@ -117,6 +121,7 @@ test('plots real values around zero and breaks the line at a gap @smoke', async 
 	await expect(values.locator('tbody th')).toHaveText(['Pune', 'दिल्ली', 'Tokyo', 'Leeds']);
 	await expect(values.locator('tbody td')).toHaveText(['13', '-2', 'Gap', '7']);
 	await checkPage(page);
+	const active = await activeDownloads(page);
 	// Decode the downloaded image independently. At these four centres the zero axis
 	// is near y=505; the 13 and 7 bars start near y=110 and 292, and -2 ends near 566.
 	const bars = await imagePixels(page, await save(page, 'PNG'), [
@@ -138,6 +143,9 @@ test('plots real values around zero and breaks the line at a gap @smoke', async 
 		[1033, 292]
 	]);
 	expect(line.pixels.map(coloured)).toEqual([false, true, false, true]);
+	expect(await active()).toBeGreaterThan(0);
+	await button(page, 'Reset').click();
+	expect(await active()).toBe(0);
 	await button(page, 'Save settings').click();
 	const key = 'tiffin:tool-settings:data.table-chart';
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe('{"chart":"line"}');
@@ -164,6 +172,7 @@ test('exports the same fictional records twice and remembers only the chosen for
 	await button(page, 'Generate data').press('Enter');
 	await expect(page.getByText(/Showing 8 of 12/)).toBeVisible();
 	await checkPage(page);
+	const active = await activeDownloads(page);
 	const lines = (await save(page, 'CSV')).toString().trimEnd().split('\n');
 	await page.getByRole('radio', { name: 'CSV' }).press('ArrowRight');
 	const first = await save(page, 'JSON');
@@ -186,8 +195,10 @@ test('exports the same fictional records twice and remembers only the chosen for
 	await button(page, 'Save settings').click();
 	const key = 'tiffin:tool-settings:data.sample-data';
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe('{"format":"json"}');
+	expect(await active()).toBeGreaterThan(0);
 	await button(page, 'Reset').click();
 	await expect(button(page, 'Download JSON')).toBeDisabled();
+	expect(await active()).toBe(0);
 	await page.goto('privacy');
 	await button(page, 'Clear saved tool settings').click();
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
@@ -248,6 +259,7 @@ test(
 		await expect(page.getByText('USD 0.30', { exact: true })).toBeVisible();
 		await expect(page.getByText('JPY 129', { exact: true })).toBeVisible();
 		await checkPage(page);
+		const active = await activeDownloads(page);
 		const csv = (await save(page, 'CSV')).toString().trimEnd().split('\n');
 		expect(csv).toContain('Day total,2026-01-04,,USD,0.20');
 		expect(csv).toContain('Category total,,PrivateRail,USD,0.30');
@@ -260,11 +272,13 @@ test(
 		expect(pdf).toContain('USD\n0.30');
 		expect(pdf).toContain('JPY\n129');
 		expect(pdf).toContain('PrivateRail');
+		expect(await active()).toBe(2);
 		await button(page, 'Remove expense 3').click();
 		await expect(page.getByText('JPY 129', { exact: true })).toHaveCount(0);
 		await button(page, 'Reset').click();
 		await expect(page.getByLabel('Category', { exact: true })).toHaveValue('');
 		await expect(button(page, 'Download PDF')).toHaveCount(0);
+		expect(await active()).toBe(0);
 	}
 );
 
@@ -344,11 +358,14 @@ test(
 		await page.goto('tools/expense-report');
 		await page.getByLabel('Category').fill('PrivateRail');
 		await page.getByLabel('Amount', { exact: true }).fill('6382.17');
+		const active = await activeDownloads(page);
 		await save(page, 'CSV');
+		expect(await active()).toBe(1);
 		const privacy = page.getByRole('link', { name: /Open the Privacy center/ });
 		await privacy.click();
 		const shelf = page.getByRole('listitem').filter({ hasText: 'Shelf' });
 		await expect(shelf).toContainText('(0,');
+		expect(await active()).toBe(0);
 		expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
 			privateText
 		);
@@ -360,6 +377,11 @@ test(
 		await button(page, 'Clean CSV').click();
 		const results = page.getByRole('region', { name: 'Results' });
 		await results.getByText('More tools for these files').click();
+		for (const name of ['CSV validator', 'Statistics calculator', 'Structured data masker'])
+			await expect(results.getByRole('button', { name, exact: true })).toBeVisible();
+		await expect(results.getByRole('button', { name: 'Spreadsheet privacy review' })).toHaveCount(
+			0
+		);
 		await results.getByRole('button', { name: 'Table chart maker' }).click();
 		await expect(page.getByRole('table', { name: 'Chart values' })).toContainText('13');
 		await button(page, 'Reset').click();
