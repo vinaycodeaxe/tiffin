@@ -17,7 +17,7 @@ export const recipes: StarterRecipe[] = [
 		steps: [
 			{ tool: 'pdf.merge', v: 1, params: { name: 'documents.pdf' } },
 			{ tool: 'pdf.compress', v: 2, params: { mode: 'target', targetMB: 18, strip: true } },
-			{ tool: 'pdf.stamp', v: 1, params: { numbers: true, numberFormat: 'n-of-total', watermark: '' } }
+			{ tool: 'pdf.stamp', v: 2, params: { numbers: true, numberFormat: 'n-of-total', watermark: '' } }
 		]
 	},
 	{

@@ -72,6 +72,21 @@ describe('catalog integrity', () => {
 		const podcast = starterRecipes.find((recipe) => recipe.id === 'podcast-ready-audio')!;
 		expect(podcast.steps.at(-1)).toEqual({ tool: step.tool, v: step.v, params });
 	});
+
+	it('keeps original PDF and ZIP recipe options and opts out of new modes by default', () => {
+		const saved: Recipe = { schema: 'recipe/1', name: 'Earlier settings', steps: [
+			{ tool: 'pdf.pages', v: 1, params: { operation: 'reorder', pages: '3,1,2' } },
+			{ tool: 'pdf.stamp', v: 1, params: { numbers: true, numberFormat: 'n-of-total', watermark: '' } },
+			{ tool: 'pdf.to-images', v: 1, params: { dpi: '72', format: 'png', pages: '1-3' } },
+			{ tool: 'pdf.to-text', v: 1, params: { format: 'md', pageBreaks: false } },
+			{ tool: 'archive.unzip', v: 2, params: { skipHidden: false } }
+		] };
+		const steps = normalizeRecipe(saved, registry).steps;
+		steps.forEach((step, i) => expect(step.params).toMatchObject(saved.steps[i]!.params));
+		expect(steps[1]!.params).toMatchObject({ header: '', footer: '', start: 1 });
+		expect(steps[2]!.params.mode).toBe('full');
+		expect(steps[4]!.params.only).toBe('');
+	});
 });
 
 describe('archive tools', () => {

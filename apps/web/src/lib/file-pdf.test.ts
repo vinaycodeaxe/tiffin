@@ -1,6 +1,37 @@
 import { expect, it } from 'vitest';
 import { compatibleTools, searchTools, toolBySlug } from './registry';
 
+it('distinguishes page exports, object extraction and SQL text from the existing tools', () => {
+	for (const [query, slug] of [
+		['PDF reader', 'pdf-reader-and-presenter'],
+		['binding margin', 'pdf-page-layout'],
+		['extract images from PDF', 'embedded-pdf-image-export'],
+		['pdf to png', 'pdf-to-images'],
+		['pdf to html', 'pdf-to-text'],
+		['duplicate PDF pages', 'organize-pages'],
+		['Bates numbering', 'watermark-page-numbers'],
+		['CSV to SQL', 'table-to-sql-export'],
+		['JSON to SQL', 'table-to-sql-export'],
+		['SQL on files', 'sql-on-files'],
+		['outliers', 'csv-studio'],
+		['unflatten JSON', 'json-studio'],
+		['list ZIP', 'extract-zip']
+	] as const) {
+		expect(searchTools(query, 1)[0], query).toBe(toolBySlug(slug));
+	}
+	const matches = (...types: string[]) =>
+		compatibleTools(types.map((type) => ({ type })))
+			.filter((tool) => tool.temporary)
+			.map((tool) => tool.id);
+	for (const id of ['pdf.reader', 'pdf.layout', 'pdf.embedded-images']) {
+		expect(matches('application/pdf')).toContain(id);
+		expect(matches('application/pdf', 'application/pdf')).not.toContain(id);
+	}
+	for (const type of ['text/csv', 'application/json', 'text/tab-separated-values'])
+		expect(matches(type)).toContain('data.to-sql');
+	expect(matches('text/csv', 'application/json')).not.toContain('data.to-sql');
+});
+
 it('finds the six file and PDF tasks without changing the default PDF action', () => {
 	for (const [query, slug] of [
 		['bulk rename', 'batch-rename'],

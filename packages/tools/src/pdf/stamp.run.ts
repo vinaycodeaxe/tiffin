@@ -1,8 +1,11 @@
-import { degrees, rgb, StandardFonts } from '@cantoo/pdf-lib';
+import { rgb } from '@cantoo/pdf-lib';
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
-import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { parseISODate, toISODate } from '../lib/dates';
+import { loadUnlockedPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { displayToPdf, visiblePage } from '../lib/pdf-edit';
+import { checkedPdf, requireEditable, reviewedDocument, reviewPdf } from '../lib/pdf-review';
 import { pdfTextFonts } from '../lib/pdf-text';
-import { bool, bytesOf, makeFile, num, str, u8Part } from '../lib/util';
+import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 function hexToRgb(hex: string) {
 	const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -12,8 +15,12 @@ function hexToRgb(hex: string) {
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	const doc = await loadPdf(await bytesOf(f), f.name);
-	const font = await doc.embedFont(StandardFonts.Helvetica);
+	const header = str(params.header).trim();
+	const footer = str(params.footer).trim();
+	const fields = !!(header || footer);
+	const pdf = fields ? await reviewPdf(f, ctx.signal) : reviewedDocument(f, await loadUnlockedPdf(await bytesOf(f), f.name));
+	requireEditable(pdf);
+	const { doc } = pdf;
 	const pages = doc.getPages();
 	const total = pages.length;
 	const start = Math.floor(num(params.start, 1));
@@ -24,7 +31,26 @@ export const run: RunFn = async (files, params, ctx) => {
 	const watermark = str(params.watermark).trim();
 	const opacity = num(params.opacity, 15) / 100;
 	const color = hexToRgb(str(params.color, '#d4361f'));
-	if (!numbers && !watermark) throw new ToolError('Nothing to add.', 'Turn on page numbers or type watermark text.');
+	if (!numbers && !watermark && !fields) throw new ToolError('Nothing to add.', 'Turn on page numbers or type text.');
+	const today = new Date();
+	const date = str(params.date).trim() || toISODate({ y: today.getFullYear(), m: today.getMonth() + 1, d: today.getDate() });
+	const digits = num(params.digits, 6);
+	if (fields && !parseISODate(date)) throw new ToolError('Use a valid date in YYYY-MM-DD format.');
+	if (fields && (!Number.isInteger(digits) || digits < 1 || digits > 12)) throw new ToolError('Use 1 to 12 Bates digits.');
+	for (const line of [header, footer]) {
+		if (line.length > 180 || /[\r\n]/.test(line)) throw new ToolError('Keep each header or footer to one line of up to 180 characters.');
+		if (/[{}]/.test(line.replace(/\{(?:date|page|pages|seq|bates)\}/g, '')))
+			throw new ToolError('Unknown field. Use {date}, {page}, {pages}, {seq} or {bates}.');
+	}
+	const lines = fields ? pages.map((_, i) => {
+		const seq = String(start + i);
+		const values: Record<string, string> = { date, page: String(i + 1), pages: String(total), seq, bates: seq.padStart(digits, '0') };
+		const fill = (line: string) => line.replace(/\{(\w+)\}/g, (_, key: string) => values[key]!);
+		return [fill(header), fill(footer)];
+	}) : [];
+	const labels = lines.flat();
+	const font = await pdfTextFonts(doc, ctx, labels);
+	if (font.unsupported(labels).length) throw new ToolError('The header or footer contains unsupported characters. Try Latin or Indian scripts without emoji.');
 	// Latin watermarks use the built-in Helvetica Bold; other scripts are shaped and set in Tiffin's fonts.
 	const text = watermark ? await pdfTextFonts(doc, ctx, [watermark], { bold: true }) : null;
 	const missing = text?.unsupported([watermark], { bold: true }) ?? [];
@@ -32,8 +58,8 @@ export const run: RunFn = async (files, params, ctx) => {
 		throw new ToolError(`The watermark contains characters Tiffin’s fonts can’t draw: “${missing.slice(0, 8).join('')}”.`, 'Use letters in Latin or India’s scripts, numbers and common punctuation.');
 
 	pages.forEach((page, i) => {
-		const { width, height } = page.getSize();
-		const rotation = page.getRotation().angle % 360;
+		throwIfAborted(ctx.signal);
+		const { width, height, geometry, rotation } = visiblePage(page, i);
 		if (watermark) {
 			const diag = Math.hypot(width, height);
 			let fontSize = Math.min(120, (diag * 0.7) / Math.max(1, text!.measure(watermark, 1, { bold: true })));
@@ -44,34 +70,29 @@ export const run: RunFn = async (files, params, ctx) => {
 			// Centre the rotated baseline on the page.
 			const x = width / 2 - (Math.cos(rad) * textWidth) / 2 + (Math.sin(rad) * fontSize) / 3;
 			const y = height / 2 - (Math.sin(rad) * textWidth) / 2 - (Math.cos(rad) * fontSize) / 3;
-			text!.draw(page, watermark, { x, y, size: fontSize, bold: true, color, opacity, rotate: angle });
+			text!.draw(page, watermark, { ...displayToPdf(geometry, x, height - y), size: fontSize, bold: true, color, opacity, rotate: rotation + angle });
+		}
+		const margin = Math.max(18, size * 2);
+		const ink = rgb(0.2, 0.2, 0.22);
+		const topNumber = position === 'top-right';
+		for (const [index, line] of (lines[i] ?? []).entries()) {
+			if (!line) continue;
+			const top = index === 0;
+			const inset = margin + (numbers && topNumber === top ? size * 1.6 : 0);
+			if (font.measure(line, size) > width - 2 * margin || inset + size > height / 2)
+				throw new ToolError(`The header or footer does not fit on page ${i + 1}.`, 'Shorten the text or reduce Number size.');
+			font.draw(page, line, { ...displayToPdf(geometry, margin, top ? inset : height - inset + size / 2), size, color: ink, rotate: rotation });
 		}
 		if (numbers) {
 			const n = start + i;
 			const label = format === 'n' ? `${n}` : format === 'page-n' ? `Page ${n}` : `Page ${n} of ${start + total - 1}`;
-			const w = font.widthOfTextAtSize(label, size);
-			const margin = Math.max(18, size * 2);
-			// Account for rotated pages so numbers appear upright where the reader expects them.
-			const vw = rotation === 90 || rotation === 270 ? height : width;
-			const vh = rotation === 90 || rotation === 270 ? width : height;
-			const vx = position === 'bottom-center' ? (vw - w) / 2 : vw - margin - w;
-			const vy = position === 'top-right' ? vh - margin : margin - size / 2;
-			let x = vx;
-			let y = vy;
-			if (rotation === 90) {
-				x = width - vy;
-				y = vx;
-			} else if (rotation === 180) {
-				x = width - vx;
-				y = height - vy;
-			} else if (rotation === 270) {
-				x = vy;
-				y = height - vx;
-			}
-			// pdf-text: ascii-only — "Page n of m".
-			page.drawText(label, { x, y, size, font, color: rgb(0.2, 0.2, 0.22), rotate: degrees(rotation) });
+			const w = font.measure(label, size);
+			const x = position === 'bottom-center' ? (width - w) / 2 : width - margin - w;
+			const y = topNumber ? margin : height - margin + size / 2;
+			font.draw(page, label, { ...displayToPdf(geometry, x, y), size, color: ink, rotate: rotation });
 		}
 	});
 	ctx.log(`Stamped ${total} page(s)`);
-	return [makeFile(renameFile(f.name, { suffix: 'stamped' }), PDF_MIME, u8Part(await savePdf(doc)))];
+	const name = renameFile(f.name, { suffix: 'stamped' });
+	return [fields ? await checkedPdf(doc, pages, name, ctx.signal) : makeFile(name, PDF_MIME, u8Part(await savePdf(doc)))];
 };

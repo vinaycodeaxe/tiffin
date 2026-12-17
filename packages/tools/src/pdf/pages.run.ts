@@ -1,6 +1,7 @@
 import { degrees, PDFDocument } from '@cantoo/pdf-lib';
 import { parsePageRanges, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { checkedPdf, requireEditable, reviewedDocument, reviewPdf } from '../lib/pdf-review';
 import { bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 function ranges(text: string, count: number): number[] {
@@ -20,14 +21,30 @@ async function subset(src: PDFDocument, indices: number[]): Promise<Uint8Array> 
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	const doc = await loadPdf(await bytesOf(f), f.name, str(params.password) || undefined);
-	const count = doc.getPageCount();
 	const op = str(params.operation, 'rotate');
+	const pdf = op === 'duplicate'
+		? await reviewPdf(f, ctx.signal)
+		: reviewedDocument(f, await loadPdf(await bytesOf(f), f.name, str(params.password) || undefined));
+	requireEditable(pdf);
+	const { doc } = pdf;
+	const count = doc.getPageCount();
 	const pagesText = str(params.pages, 'all');
 	const result = (bytes: Uint8Array, suffix: string, name = f.name): TFile =>
 		makeFile(renameFile(name, { suffix }), PDF_MIME, u8Part(bytes));
 
 	switch (op) {
+		case 'duplicate': {
+			const selected = new Set(ranges(pagesText, count));
+			const copies = num(params.copies, 1);
+			if (!selected.size) throw new ToolError('No pages matched that range.');
+			if (!Number.isInteger(copies) || copies < 1 || copies > 10) throw new ToolError('Choose 1 to 10 extra copies per selected page.');
+			const order = doc.getPageIndices().flatMap((i) => selected.has(i) ? Array.from({ length: copies + 1 }, () => i) : [i]);
+			const out = await PDFDocument.create({ updateMetadata: false });
+			const pages = await out.copyPages(doc, order);
+			for (const page of pages) out.addPage(page);
+			ctx.log(`Added ${order.length - count} page(s) after their originals.`);
+			return [await checkedPdf(out, pages, renameFile(f.name, { suffix: 'duplicated', ext: 'pdf' }), ctx.signal)];
+		}
 		case 'rotate': {
 			const angle = num(params.angle, 90);
 			const idx = ranges(pagesText, count);

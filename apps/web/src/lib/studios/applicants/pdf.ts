@@ -49,14 +49,15 @@ export async function openDocument(file: TFile, signal: AbortSignal) {
 export async function pagePreview(
 	doc: PDFDocumentProxy,
 	number: number,
-	maxSide?: number
+	maxSide?: number,
+	options?: { signal?: AbortSignal; staticOnly?: boolean }
 ): Promise<Blob> {
 	let dpi = 120;
 	if (maxSide) {
 		const view = (await doc.getPage(number)).getViewport({ scale: 1 });
 		dpi = Math.min(dpi, (72 * maxSide) / Math.max(view.width, view.height));
 	}
-	const { page, canvas } = await renderPage(doc, number, dpi);
+	const { page, canvas } = await renderPage(doc, number, dpi, options);
 	try {
 		return await canvasToBlob(canvas, 'image/png');
 	} finally {

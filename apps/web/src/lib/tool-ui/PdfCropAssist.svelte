@@ -4,6 +4,7 @@
 		areaMargins,
 		autoMargins,
 		contentBounds,
+		imageRegion,
 		MM,
 		parseArea,
 		type Margins
@@ -12,7 +13,9 @@
 	import { assetUrl } from '#lib/paths.js';
 	import type { AssistProps } from './assist';
 
-	let { files, params, onparams }: AssistProps = $props();
+	let { files, params, onparams, tool }: AssistProps = $props();
+	const region = $derived(tool?.ui === 'pdf-region');
+	const area = $derived(region ? imageRegion(params) : parseArea(String(params.area ?? '')));
 
 	const WIDTH = 240;
 	interface Thumb {
@@ -25,37 +28,52 @@
 	let error = $state('');
 	let count = $state(0);
 	const mode = $derived(String(params.mode ?? 'margins'));
+	const requestedPages = $derived(String(params.pages ?? 'all'));
+	const secret = $derived(String(params.password ?? '') || undefined);
 
 	$effect(() => {
 		const f = files[0];
-		const password = String(params.password ?? '') || undefined;
-		const range = String(params.pages ?? 'all');
+		const password = secret;
+		const range = requestedPages;
+		const snapshot = region;
 		if (!f) return;
-		let cancelled = false;
+		const controller = new AbortController();
+		const { signal } = controller;
 		let doc: PDFDocumentProxy | null = null;
 		const urls: string[] = [];
 		error = '';
+		thumbs = [];
+		count = 0;
 		void (async () => {
 			try {
+				if (snapshot) {
+					const { reviewPdf } = await import('@tiffin/tools/lib/pdf-review');
+					await reviewPdf(f, signal);
+				}
 				doc = await openPdfjs(
 					new Uint8Array(await f.blob.arrayBuffer()),
 					f.name,
 					assetUrl,
-					password
+					snapshot ? undefined : password,
+					{ signal, strict: snapshot }
 				);
+				if (signal.aborted) return void closePdfjs(doc);
 				count = doc.numPages;
 				let pages: number[];
 				try {
 					pages = parsePageRanges(range, doc.numPages);
-				} catch {
+				} catch (e) {
+					if (snapshot) throw e;
 					pages = [0];
 				}
 				const next: Thumb[] = [];
 				for (const i of pages.slice(0, 4)) {
-					if (cancelled) return;
+					if (signal.aborted) return;
 					const page = await doc.getPage(i + 1);
 					const base = page.getViewport({ scale: 1 });
-					const viewport = page.getViewport({ scale: WIDTH / base.width });
+					const viewport = page.getViewport({
+						scale: Math.min(WIDTH / base.width, 600 / base.height)
+					});
 					const canvas = document.createElement('canvas');
 					canvas.width = Math.ceil(viewport.width);
 					canvas.height = Math.ceil(viewport.height);
@@ -68,6 +86,8 @@
 					const bounds = contentBounds(pixels.data, canvas.width, canvas.height);
 					const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.8));
 					page.cleanup();
+					canvas.width = canvas.height = 0;
+					if (signal.aborted) return;
 					if (!blob) continue;
 					const url = URL.createObjectURL(blob);
 					urls.push(url);
@@ -75,16 +95,16 @@
 						page: i + 1,
 						url,
 						display: { width: base.width, height: base.height },
-						auto: bounds ? { ...bounds, iw: canvas.width, ih: canvas.height } : null
+						auto: bounds ? { ...bounds, iw: pixels.width, ih: pixels.height } : null
 					});
 				}
-				if (!cancelled) thumbs = next;
+				if (!signal.aborted) thumbs = next;
 			} catch (e) {
-				error = (e as Error).message;
+				if (!signal.aborted) error = (e as Error).message;
 			}
 		})();
 		return () => {
-			cancelled = true;
+			controller.abort();
 			for (const u of urls) URL.revokeObjectURL(u);
 			if (doc) void closePdfjs(doc);
 		};
@@ -97,8 +117,7 @@
 			return autoMargins(b, iw, ih, t.display, Number(params.padding ?? 4) * MM);
 		}
 		if (mode === 'area') {
-			const a = parseArea(String(params.area ?? ''));
-			return a ? areaMargins(a, t.display) : null;
+			return area ? areaMargins(area, t.display) : null;
 		}
 		const mm = (k: string) => Number(params[k] ?? 10) * MM;
 		return { top: mm('top'), right: mm('right'), bottom: mm('bottom'), left: mm('left') };
@@ -144,6 +163,19 @@
 		drag = null;
 		if (area.w < 0.03 || area.h < 0.03) return;
 		const r = (v: number) => Math.round(v * 10000) / 10000;
+		if (region) {
+			const pct = (v: number) => Math.round(v * 10000) / 100;
+			const x = r(area.x);
+			const y = r(area.y);
+			onparams({
+				...params,
+				left: pct(x),
+				top: pct(y),
+				width: pct(Math.min(area.w, 1 - x)),
+				height: pct(Math.min(area.h, 1 - y))
+			});
+			return;
+		}
 		onparams({
 			...params,
 			area: JSON.stringify({ x: r(area.x), y: r(area.y), w: r(area.w), h: r(area.h) })
@@ -156,7 +188,7 @@
 	);
 </script>
 
-<section class="card assist" aria-label="Crop preview">
+<section class="card assist" aria-label={region ? 'Region preview' : 'Crop preview'}>
 	<header>
 		<h2 class="eyebrow">
 			{count ? `Preview · ${count} page${count === 1 ? '' : 's'}` : 'Preview'}
@@ -194,9 +226,15 @@
 			</li>
 		{/each}
 	</ol>
-	{#if mode === 'area' && !parseArea(String(params.area ?? ''))}
+	{#if region && !area}
+		<p role="alert">Keep the entire region inside the page.</p>
+	{:else if mode === 'area' && !area}
 		<p class="muted small">No area yet — drag a box over the part of the page you want to keep.</p>
 	{/if}
+	{#if region}<p class="muted small">
+			Preview shows up to four selected pages of the first PDF. The same percentages apply to every
+			selected page.
+		</p>{/if}
 </section>
 
 <style>

@@ -1,4 +1,5 @@
 /** Crop geometry: margins or a drawn area (as the page is shown) → CropBox in PDF space. Pure. */
+import type { Params } from '@tiffin/core';
 
 export const MM = 72 / 25.4;
 
@@ -26,6 +27,26 @@ export interface Area {
 }
 
 export type Rotation = 0 | 90 | 180 | 270;
+
+/** Percentage fields are relative to the rotated, visible page, not the media box. */
+export function imageRegion(params: Params): Area | null {
+	const x = Number(params.left ?? 0);
+	const y = Number(params.top ?? 0);
+	const w = Number(params.width ?? 50);
+	const h = Number(params.height ?? 50);
+	if (!(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 100 + 1e-9 && y + h <= 100 + 1e-9)) return null;
+	return { x: x / 100, y: y / 100, w: w / 100, h: h / 100 };
+}
+
+export function regionPixels(area: Area, width: number, height: number): Box {
+	const x = Math.round(area.x * width);
+	const y = Math.round(area.y * height);
+	return {
+		x, y,
+		width: Math.round((area.x + area.w) * width) - x,
+		height: Math.round((area.y + area.h) * height) - y
+	};
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 

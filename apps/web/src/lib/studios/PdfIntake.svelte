@@ -45,6 +45,7 @@
 
 	async function select(files: TFile[]) {
 		if (!files.length || files.length > (pair ? 2 : 1)) {
+			if (!pair) clear();
 			error = pair
 				? 'Choose a front stack and a back stack, one or two PDFs at a time.'
 				: 'Choose one PDF at a time.';

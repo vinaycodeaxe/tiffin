@@ -28,6 +28,10 @@ export async function reviewPdf(file: TFile, signal: AbortSignal): Promise<Revie
 	throwIfAborted(signal);
 	const count = doc.getPageCount();
 	if (!count || count > 100) throw new ToolError('Choose a PDF with 1 to 100 pages.');
+	return reviewedDocument(file, doc);
+}
+
+export function reviewedDocument(file: TFile, doc: PDFDocument): ReviewPdf {
 	return { file, doc, signed: available(() => mayBeSigned(doc)) };
 }
 
