@@ -16,6 +16,8 @@
 		hint?: string;
 		/** Listen for ⌘V / Ctrl+V anywhere on the page. */
 		paste?: boolean;
+		/** Folder-aware studios need the original entries, including read errors. */
+		ontransfer?: (data: DataTransfer) => void;
 		/** Custom drop surface with the same file picker, drag and paste handling. */
 		children?: Snippet<[choose: () => void]>;
 	}
@@ -30,6 +32,7 @@
 		title,
 		hint,
 		paste = false,
+		ontransfer,
 		children
 	}: Props = $props();
 
@@ -93,7 +96,9 @@
 		e.preventDefault();
 		over = false;
 		depth = 0;
-		if (e.dataTransfer) await fromDataTransfer(e.dataTransfer);
+		if (!e.dataTransfer) return;
+		if (ontransfer) return ontransfer(e.dataTransfer);
+		await fromDataTransfer(e.dataTransfer);
 	}
 
 	function onpaste(e: ClipboardEvent) {
@@ -106,6 +111,7 @@
 		const files = [...(e.clipboardData?.files ?? [])];
 		if (files.length) {
 			e.preventDefault();
+			if (ontransfer && e.clipboardData) return ontransfer(e.clipboardData);
 			deliver(
 				onreject
 					? files

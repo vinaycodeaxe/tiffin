@@ -27,7 +27,8 @@ export async function hashBlob(blob: Blob, algorithm: string, onProgress?: (f: n
 	h.init();
 	const reader = blob.stream().getReader();
 	// A pending read must not keep the file alive after cancellation.
-	const cancel = () => void reader.cancel().catch(() => { /* the job already reports cancellation */ });
+	let cancelling: Promise<void> | undefined;
+	const cancel = () => { cancelling = reader.cancel(); };
 	signal?.addEventListener('abort', cancel, { once: true });
 	let done = 0;
 	let yielded = performance.now();
@@ -44,11 +45,12 @@ export async function hashBlob(blob: Blob, algorithm: string, onProgress?: (f: n
 				yielded = performance.now();
 			}
 		}
-		if (done !== blob.size) throw new ToolError('The file could not be read in full.');
+		if (done !== blob.size) throw new ToolError('A file could not be read completely.');
 		return h.digest('hex');
 	} finally {
 		signal?.removeEventListener('abort', cancel);
 		reader.releaseLock();
+		await cancelling;
 	}
 }
 

@@ -1,3 +1,4 @@
+import { RENAME_LIMIT, SET_LIMIT } from '../lib/file-set';
 import { defineTool } from '../lib/util';
 
 /** Formats the RAR/7z extractor understands (ZIP too, for picking single files). */
@@ -165,5 +166,83 @@ export const extract = defineTool({
 		steps: ['Drop an archive.', 'Tick the files and folders you want (or leave everything selected).', 'Press Run, then save files one by one or all as a ZIP.'],
 		limits: ['Password-protected RAR and 7z archives can’t be opened yet — password-protected ZIPs can (Extract ZIP opens them too).', 'A single .bz2 or .xz file that isn’t a TAR archive isn’t supported yet (.gz is).', 'Very large archives (over about 1 GB) may not fit in a browser tab.'],
 		faq: [{ q: 'Is it safe to open RAR files from the internet here?', a: 'The archive is read by a sandboxed WebAssembly engine inside your browser and nothing is executed. Paths that try to escape the folder are cleaned up, and the files never leave your device.' }]
+	}
+});
+
+export const rename = defineTool({
+	id: 'archive.rename',
+	version: 1,
+	title: 'Batch rename',
+	summary: 'Preview new file names and download checked copies in a ZIP.',
+	category: 'archive',
+	keywords: ['rename files', 'bulk rename', 'file renamer', 'prefix', 'suffix', 'number files', 'find and replace'],
+	icon: 'type',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['*/*'],
+	produces: ['application/zip'],
+	batch: 'none',
+	minFiles: 1,
+	maxFiles: RENAME_LIMIT,
+	env: 'main',
+	ui: 'batch-rename',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Rename copies together without changing the originals. Tiffin reopens the ZIP and checks each name and every byte before download.',
+		steps: ['Choose files or a folder.', 'Add a prefix, replace text or number the files. Review the old and new names.', 'Download the checked ZIP.'],
+		limits: ['One flat ZIP, without folders. Matching names, including case and Unicode variants, get numbered suffixes.', 'Up to 1,000 files and 100 MB in total, less on some phones.']
+	}
+});
+
+export const duplicates = defineTool({
+	id: 'archive.duplicates',
+	version: 1,
+	title: 'Duplicate file finder',
+	summary: 'Find byte-for-byte copies, even when names differ.',
+	category: 'archive',
+	keywords: ['duplicates', 'find duplicate files', 'identical', 'deduplicate', 'compare files', 'same contents', 'folder'],
+	icon: 'copy',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['*/*'],
+	produces: [],
+	batch: 'none',
+	minFiles: 2,
+	maxFiles: SET_LIMIT,
+	env: 'main',
+	ui: 'duplicate-finder',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Compare same-size files by streaming SHA-256 and checking matching bytes on this device, without deleting anything.',
+		steps: ['Choose at least two files or add folders.', 'Select Find duplicates.', 'Review identical groups, empty files and same-size differences.'],
+		limits: ['Up to 5,000 selected files. Selecting the same file twice counts it twice.']
+	}
+});
+
+export const storage = defineTool({
+	id: 'archive.storage',
+	version: 1,
+	title: 'Folder storage report',
+	summary: 'See where space goes by folder and file type.',
+	category: 'archive',
+	keywords: ['folder size', 'disk usage', 'storage breakdown', 'directory size', 'space analyser', 'file sizes'],
+	icon: 'hard-drive',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['*/*'],
+	produces: [],
+	batch: 'none',
+	minFiles: 1,
+	maxFiles: SET_LIMIT,
+	env: 'main',
+	ui: 'folder-report',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Check the total size of selected files and compare extensions and relative folders, including their subfolders.',
+		steps: ['Choose a folder here, or select multiple files.', 'Check for skipped entries and missing paths.', 'Sort by size or name. Change the display units if needed.'],
+		limits: ['Up to 5,000 files. Browsers may omit inaccessible entries or folders with no files. This is not a scan of your drive.']
 	}
 });

@@ -46,8 +46,17 @@ export async function openDocument(file: TFile, signal: AbortSignal) {
 }
 
 /** Keep the rendered page, not its canvas or the PDF.js page resources. */
-export async function pagePreview(doc: PDFDocumentProxy, number: number): Promise<Blob> {
-	const { page, canvas } = await renderPage(doc, number, 120);
+export async function pagePreview(
+	doc: PDFDocumentProxy,
+	number: number,
+	maxSide?: number
+): Promise<Blob> {
+	let dpi = 120;
+	if (maxSide) {
+		const view = (await doc.getPage(number)).getViewport({ scale: 1 });
+		dpi = Math.min(dpi, (72 * maxSide) / Math.max(view.width, view.height));
+	}
+	const { page, canvas } = await renderPage(doc, number, dpi);
 	try {
 		return await canvasToBlob(canvas, 'image/png');
 	} finally {

@@ -884,3 +884,81 @@ export const editSign = defineTool({
 		limits: ['This adds a visual signature, not a certificate-based digital signature.']
 	}
 });
+
+const reviewLimit = 'Unlocked PDFs only, up to 25 MB and 100 pages each.';
+
+export const inspect = defineTool({
+	id: 'pdf.inspect',
+	version: 1,
+	title: 'PDF inspector',
+	summary: 'Check page dimensions, fonts, properties and attached file counts.',
+	category: 'pdf',
+	keywords: ['pdf info', 'inspect pdf', 'metadata', 'page size', 'crop box', 'rotation', 'embedded fonts', 'attachments', 'document properties'],
+	icon: 'text-search',
+	kind: 'studio',
+	temporary: true,
+	accepts: pdf,
+	produces: [],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'pdf-inspector',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Inspect PDF properties, page boxes, rotations, font resources and attachment counts without changing the file or opening attachments.',
+		steps: ['Choose one PDF.', 'Select a page to check its dimensions and rotation.', 'Review document properties, embedded fonts and any unavailable details.'],
+		limits: [reviewLimit, 'This is a read-only inventory, not a safety check or signature verification.']
+	}
+});
+
+export const duplex = defineTool({
+	id: 'pdf.duplex',
+	version: 1,
+	title: 'Duplex scan interleaver',
+	summary: 'Alternate front and back pages from two scanned PDFs.',
+	category: 'pdf',
+	keywords: ['duplex scan', 'interleave pdf', 'alternate pages', 'odd even pages', 'double sided', 'reverse backs', 'weave'],
+	icon: 'layers',
+	kind: 'studio',
+	temporary: true,
+	accepts: pdf,
+	produces: pdf,
+	batch: 'none',
+	minFiles: 2,
+	maxFiles: 2,
+	env: 'main',
+	ui: 'pdf-duplex',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Reassemble a two-sided scan from separate front and back PDFs. Preview the order and reverse the backs if the scanner read them last page first.',
+		steps: ['Choose the fronts PDF and the backs PDF.', 'Check the alternating pages. If the stacks differ, decide what to do with unpaired pages.', 'Download a new PDF with the page order checked.'],
+		limits: [reviewLimit, 'Use unsigned scans. Document-level bookmarks, forms and attachments may not carry over.']
+	}
+});
+
+export const annotate = defineTool({
+	id: 'pdf.annotate',
+	version: 1,
+	title: 'PDF annotator',
+	summary: 'Highlight, draw and add text notes to a copy of a PDF.',
+	category: 'pdf',
+	keywords: ['annotate pdf', 'pdf markup', 'highlighter', 'pen', 'freehand', 'pdf comments', 'draw on pdf', 'notes'],
+	icon: 'pencil',
+	kind: 'studio',
+	temporary: true,
+	accepts: pdf,
+	produces: pdf,
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'pdf-annotator',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Mark up PDF pages with highlights, freehand strokes and text notes. Undo mistakes and review the marked copy before downloading it.',
+		steps: ['Choose a PDF and a page.', 'Drag to highlight or draw. For a note, type a line and choose its position.', 'Select Review PDF, check the reopened copy and download it.'],
+		limits: [reviewLimit, 'Signed PDFs are check-only. Marks are painted onto the copy, not editable comments or redactions. Underlying text remains.', 'Up to 200 marks. Notes support Latin and Indian scripts; the first use of a script loads its local font files.']
+	}
+});

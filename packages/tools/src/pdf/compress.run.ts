@@ -10,7 +10,7 @@ import {
 import { formatBytes, renameFile, ToolError, type RunContext, type RunFn } from '@tiffin/core';
 import { unzlibSync } from 'fflate';
 import { createCanvas, ctx2d, resizeTo } from '../lib/image';
-import { loadPdf, PDF_MIME, savePdf, stripPdfMetadata } from '../lib/pdf';
+import { loadPdf, mayBeSigned, PDF_MIME, savePdf, stripPdfMetadata } from '../lib/pdf';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 interface Preset {
@@ -219,10 +219,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (doc.isEncrypted && !password) {
 			throw new ToolError(`“${f.name}” is password-protected.`, 'Add its password in Options.');
 		}
-		// A blank signature widget (/FT /Sig without a value) isn't a signed document.
-		if (doc.catalog.lookupMaybe(N('Perms'), PDFDict)?.has(N('DocMDP')) || doc.context.enumerateIndirectObjects().some(([, obj]) =>
-			obj instanceof PDFDict && (obj.has(N('ByteRange')) || obj.get(N('Type')) === N('Sig') || (obj.get(N('FT')) === N('Sig') && obj.has(N('V'))))
-		)) {
+		if (mayBeSigned(doc)) {
 			throw new ToolError('This PDF may be digitally signed.', 'Rewriting can invalidate a signature. Keep the original or obtain an unsigned copy.');
 		}
 		if (strip) stripPdfMetadata(doc);
