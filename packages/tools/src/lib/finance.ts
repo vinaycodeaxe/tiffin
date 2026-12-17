@@ -37,18 +37,13 @@ function schedule(plan: Assumptions, count: number, payment: number) {
 	const growth = SCALE + BigInt(plan.rate);
 	let balance = BigInt(plan.initial);
 	let scale = 1n;
-	let exposure = 0n;
 	return Array.from({ length: count }, (_, i) => {
-		const openingPaid = plan.initial + payment * i;
-		const paid = checkedTotal(openingPaid + payment);
-		// Simple interest accrues only on capital actually held for this period.
-		exposure += BigInt(plan.early ? paid : openingPaid);
-		const simple = checkedTotal(paid + Number(exposure * BigInt(plan.rate)) / 10000);
+		const paid = checkedTotal(plan.initial + payment * (i + 1));
 		balance = balance * growth + BigInt(payment) * scale * (plan.early ? growth : SCALE);
 		scale *= SCALE;
 		// Convert only for display and return metrics, never to carry into the next period.
 		const compound = checkedTotal(Number(balance / scale) + Number(balance % scale * 1000000000000n / scale) / 1e12);
-		return { period: i + 1, paid, simple, compound };
+		return { period: i + 1, paid, compound };
 	});
 }
 
@@ -56,7 +51,7 @@ function schedule(plan: Assumptions, count: number, payment: number) {
 function annualChange(plan: Assumptions, count: number, payment: number, value: number) {
 	const { initial, early, frequency } = plan;
 	const lastPayment = early ? 0 : payment;
-	if (value < lastPayment || (!initial && (!payment || (!early && count === 1)))) return null;
+	if (value < lastPayment) return null;
 	if (value === lastPayment) return -100;
 	if (value === initial + payment * count) return 0;
 	if (!payment) return cagr(initial, value, count / frequency);
@@ -87,16 +82,25 @@ export function investment(code: string, input: InvestmentInput) {
 	const plan = assumptions(code, input);
 	const count = whole(input.periods, 'Periods', 1, plan.limit);
 	const payment = units(input.payment, plan.decimals, 'Deposit');
-	const rows = schedule(plan, count, payment);
+	let exposure = 0n;
+	const rows = schedule(plan, count, payment).map((row) => {
+		// Simple interest accrues only on capital actually held for this period.
+		exposure += BigInt(plan.early ? row.paid : row.paid - payment);
+		const simple = checkedTotal(Number(BigInt(row.paid) * SCALE + exposure * BigInt(plan.rate)) / 10000);
+		return { ...row, simple };
+	});
 	const { paid, simple, compound } = rows.at(-1)!;
-	const returns = (value: number) => ({
+	const held = plan.initial > 0 || (payment > 0 && (plan.early || count > 1));
+	// A long loss can leave less than a fraction of a cent. Use the known rate, not that displayed balance.
+	const compoundRate = ((1 + plan.rate / 10000) ** plan.frequency - 1) * 100;
+	const returns = (value: number, knownRate?: number) => ({
 		value,
 		gain: value - paid,
 		roi: whatPercent(value - paid, paid),
-		annual: annualChange(plan, count, payment, value)
+		annual: held ? knownRate ?? annualChange(plan, count, payment, value) : null
 	});
 	return {
-		rows, paid, simple: returns(simple), compound: returns(compound),
+		rows, paid, simple: returns(simple), compound: returns(compound, compoundRate),
 		actual: input.actual.trim() ? returns(units(input.actual, plan.decimals, 'Actual ending value')) : null
 	};
 }
@@ -169,5 +173,5 @@ export function purchasingPower(code: string, cost: string, start: string, end: 
 	const change = checkedTotal(100 * Math.expm1(Math.log1p(rate / 100) * years));
 	const equivalent = checkedTotal(presentValue(amount, rate, -years));
 	const power = checkedTotal(presentValue(amount, rate, years));
-	return { years, change, equivalent, power, difference: equivalent - amount };
+	return { amount, years, change, equivalent, power, difference: equivalent - amount };
 }

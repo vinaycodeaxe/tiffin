@@ -82,6 +82,8 @@ describe('manually entered sales and campaigns', () => {
 		});
 		expect(campaign('USD', { ...input, spend: '0', clicks: '0', impressions: '', revenue: '0' }))
 			.toMatchObject({ cpc: 'No clicks', cpm: 'Enter impressions', roas: 'No ad spend', cpa: 0, roi: -100 });
+		expect(campaign('USD', { ...input, spend: '', revenue: '' }))
+			.toMatchObject({ cpc: 'Enter ad spend', cac: 'Enter spend and other costs', cost: null, net: null });
 		expect(() => campaign('USD', { ...input, customers: '1.5' })).toThrow(/whole/);
 	});
 	it('compounds the unrounded unit trend, prices whole units and keeps scenarios independent', () => {

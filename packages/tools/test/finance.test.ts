@@ -27,6 +27,7 @@ describe('cash flows and annual change', () => {
 		expect(investment('USD', { ...cash, initial: '0' }).compound).toMatchObject({ value: 0, roi: null, annual: null });
 		expect(investment('USD', { ...plan, initial: '0', periods: '1' }).compound.annual).toBeNull();
 		expect(investment('USD', { ...cash, rate: '-100' }).simple).toMatchObject({ roi: -200, annual: null });
+		expect(investment('USD', { ...cash, initial: '.01', rate: '-50', periods: '60' }).compound.annual).toBe(-50);
 	});
 	it('rejects results outside the stated bounds instead of returning infinity', () => {
 		for (const patch of [{ rate: '-101' }, { rate: 'Infinity' }, { periods: '721' }, { periods: '720', rate: '100' }])

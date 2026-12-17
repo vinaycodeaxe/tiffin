@@ -25,22 +25,22 @@ export function campaign(code: string, input: CampaignInput) {
 	const customers = count(input.customers, 'New customers');
 	const cost = spend === null || extra === null ? null : spend + extra;
 	const net = cost === null || revenue === null ? null : revenue - cost;
-	function ratio(n: number | null, d: number | null, denominator: string, scale = 1) {
+	function ratio(n: number | null, d: number | null, numerator: string, denominator: string, scale = 1) {
 		if (d === null) return `Enter ${denominator}`;
 		if (d === 0) return `No ${denominator}`;
-		if (n === null) return 'Missing total';
+		if (n === null) return `Enter ${numerator}`;
 		return checkedTotal(n * scale / d);
 	}
 	return {
 		cost, net,
-		cpc: ratio(spend, clicks, 'clicks'),
-		cpm: ratio(spend, views, 'impressions', 1000),
-		cpa: ratio(spend, conversions, 'conversions'),
-		cac: ratio(cost, customers, 'new customers'),
-		ctr: ratio(clicks, views, 'impressions', 100),
-		conversionRate: ratio(conversions, clicks, 'clicks', 100),
-		roas: ratio(revenue, spend, 'ad spend'),
-		roi: ratio(net, cost, 'costs', 100)
+		cpc: ratio(spend, clicks, 'ad spend', 'clicks'),
+		cpm: ratio(spend, views, 'ad spend', 'impressions', 1000),
+		cpa: ratio(spend, conversions, 'ad spend', 'conversions'),
+		cac: ratio(cost, customers, 'spend and other costs', 'new customers'),
+		ctr: ratio(clicks, views, 'clicks', 'impressions', 100),
+		conversionRate: ratio(conversions, clicks, 'conversions', 'clicks', 100),
+		roas: ratio(revenue, spend, 'revenue', 'ad spend'),
+		roi: ratio(net, cost, 'revenue', 'costs', 100)
 	};
 }
 
@@ -58,7 +58,8 @@ export function revenueProjection(code: string, months: string, scenarios: Scena
 		const name = `Scenario ${index + 1}`;
 		const price = units(input.price, decimals, `${name} price`);
 		const volume = whole(input.volume, `${name} starting volume`, 0, 9999999999);
-		const factor = BigInt(10000 + basisPoints(input.growth, `${name} monthly growth`, -100, 100));
+		const growth = basisPoints(input.growth, `${name} monthly growth`, -100, 100);
+		const factor = BigInt(10000 + growth);
 		let trend = BigInt(volume);
 		let scale = 1n;
 		let sales = 0;
@@ -73,6 +74,6 @@ export function revenueProjection(code: string, months: string, scenarios: Scena
 			scale *= 10000n;
 			return { month: i + 1, volume, revenue, total };
 		});
-		return { name, sales, total, rows };
+		return { name, sales, total, price, growth: growth / 100, rows };
 	});
 }
