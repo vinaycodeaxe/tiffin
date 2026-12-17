@@ -53,6 +53,7 @@
 		summarize: () => import('./SummarizeStudio.svelte'),
 		tts: () => import('./TtsStudio.svelte'),
 		recorder: () => import('./RecorderStudio.svelte'),
+		'video-editor': () => import('./VideoStudio.svelte'),
 		color: () => import('./ColorStudio.svelte'),
 		creator: () => import('./CreatorStudio.svelte'),
 		'photo-editor': () => import('./publishing/PhotoStudio.svelte'),
@@ -100,7 +101,14 @@
 </script>
 
 {#if Studio}
-	<Studio {files} {takeFiles} mode={tool.mode} accept={tool.accepts} maxFiles={tool.maxFiles} />
+	<Studio
+		{tool}
+		{files}
+		{takeFiles}
+		mode={tool.mode}
+		accept={tool.accepts}
+		maxFiles={tool.maxFiles}
+	/>
 {:else if failed}
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />

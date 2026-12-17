@@ -1,4 +1,4 @@
-import type { ParamSpec } from '@tiffin/core';
+import type { ParamSpec, ToolMeta } from '@tiffin/core';
 import { defineTool } from '../lib/util';
 
 export const transcribe = defineTool({
@@ -111,6 +111,97 @@ const quality = (def: string, advanced = true): ParamSpec & { type: 'select' } =
 		]
 });
 const strip = (def: boolean): ParamSpec => ({ id: 'strip', label: 'Remove location and device details', type: 'boolean', default: def, advanced: true });
+const rotate: ParamSpec = {
+	id: 'rotate',
+	label: 'Rotate',
+	type: 'select',
+	default: '0',
+	options: [
+		{ value: '0', label: 'No' },
+		{ value: '90', label: '90° right' },
+		{ value: '180', label: '180°' },
+		{ value: '270', label: '90° left' }
+	]
+};
+const flip: ParamSpec = {
+	id: 'flip',
+	label: 'Flip after rotation',
+	type: 'select',
+	default: 'none',
+	advanced: true,
+	options: [
+		{ value: 'none', label: 'None' },
+		{ value: 'horizontal', label: 'Horizontal' },
+		{ value: 'vertical', label: 'Vertical' }
+	],
+	help: 'Mirroring re-encodes the picture, even for a fast cut.'
+};
+const videoFormat = { param: 'to', equals: ['mp4', 'webm', 'mov', 'mkv'] };
+const videoJoin = { param: 'to', equals: ['auto', 'mp4', 'webm'] };
+const sheet = { param: 'mode', equals: 'sheet' };
+
+const videoStudio = {
+	version: 1,
+	category: 'media',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['video/mp4', 'video/quicktime', 'video/webm'],
+	produces: ['video/mp4', 'video/webm'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	needs: ['webcodecs', 'offscreen-canvas'],
+	ui: 'video-editor',
+	params: []
+} satisfies Partial<ToolMeta>;
+const clipLimit = 'One short MP4, MOV or WebM with one video track and at most one mono or stereo soundtrack. Size, duration and codecs depend on your device.';
+
+export const recordingRedactor = defineTool({
+	...videoStudio,
+	id: 'media.redact',
+	title: 'Screen recording redactor',
+	summary: 'Cover private areas of a video with solid black and mute selected moments. Review the new clip before saving.',
+	keywords: ['redact video', 'video redaction', 'recording redaction', 'mask video', 'hide faces', 'hide passwords', 'black out', 'cover screen', 'mute part of video', 'privacy'],
+	icon: 'eye-off',
+	mode: 'redact',
+	seo: {
+		answer: 'Burn opaque boxes into a local screen recording and silence selected audio ranges without uploading or changing the original.',
+		steps: ['Choose an existing recording.', 'Draw a cover or set its position in pixels. Set the start and end for each cover and any muted sound.', 'Export, then watch and listen to the new video before downloading it.'],
+		limits: [clipLimit, 'No automatic detection or tracking. Check for movement, reflections, sounds and anything outside the chosen areas and times.', 'Each overlapping frame is covered. Small margins protect the edges of boxes and muted sound.', 'Only newly encoded picture and sound are saved. Source tags, attachments and separate subtitle tracks are not copied.']
+	}
+});
+
+export const videoReframer = defineTool({
+	...videoStudio,
+	id: 'media.reframe',
+	title: 'Video reframer',
+	summary: 'Crop a video to a chosen area, aspect ratio and output size. Keep the full timeline.',
+	keywords: ['crop video', 'video cropper', 'reframe video', 'crop mp4', 'remove black bars', 'vertical video', 'square video', '9:16', '16:9'],
+	icon: 'crop',
+	mode: 'reframe',
+	seo: {
+		answer: 'Reframe a local video by choosing exactly what stays in the picture, then save a cropped MP4 or WebM with sound.',
+		steps: ['Choose a clip.', 'Draw a crop or type its position and size. Pick an aspect ratio and output width.', 'Export and review the new framing.'],
+		limits: [clipLimit, 'One crop applies throughout the clip. The output height follows the crop, rounded to even pixels.']
+	}
+});
+
+export const videoSpeed = defineTool({
+	...videoStudio,
+	id: 'media.speed',
+	title: 'Video speed editor',
+	summary: 'Slow down or speed up a video and save a new clip with its sound retimed to match.',
+	keywords: ['change video speed', 'speed up video', 'slow motion', 'playback rate', 'slow down mp4', 'fast forward', 'timelapse', 'time lapse', '2x'],
+	icon: 'gauge',
+	mode: 'speed',
+	seo: {
+		answer: 'Change the playback speed of a video on your device and export the picture and sound together at the new speed.',
+		steps: ['Choose a clip.', 'Preview a speed from 0.25× to 4×.', 'Export and check the retimed clip at normal playback speed.'],
+		limits: [clipLimit, 'Pitch changes with speed. Slow motion uses the original frames, not invented ones.']
+	}
+});
 
 export const compressVideo = defineTool({
 	id: 'media.compress',
@@ -176,7 +267,7 @@ export const compressVideo = defineTool({
 
 export const convertMedia = defineTool({
 	id: 'media.convert',
-	version: 1,
+	version: 2,
 	title: 'Convert video & audio',
 	summary: 'MP4, WebM, MOV, MKV, MP3, M4A, WAV or OGG — repackaged without re-encoding whenever possible.',
 	category: 'media',
@@ -209,6 +300,8 @@ export const convertMedia = defineTool({
 			]
 		},
 		quality('high'),
+		{ ...rotate, advanced: true, showIf: videoFormat },
+		{ ...flip, showIf: videoFormat },
 		strip(false)
 	],
 	seo: {
@@ -260,11 +353,11 @@ export const extractAudio = defineTool({
 
 export const trimMedia = defineTool({
 	id: 'media.trim',
-	version: 1,
+	version: 2,
 	title: 'Trim video & audio',
-	summary: 'Cut the start and end off a clip — and mute, rotate or resize it.',
+	summary: 'Cut the start and end off a clip — and mute, rotate, flip or resize it.',
 	category: 'media',
-	keywords: ['trim video', 'cut video', 'video cutter', 'cut mp3', 'trim audio', 'clip video', 'rotate video', 'mute video', 'shorten video'],
+	keywords: ['trim video', 'cut video', 'video cutter', 'cut mp3', 'trim audio', 'clip video', 'rotate video', 'flip video', 'mirror video', 'mute video', 'shorten video'],
 	icon: 'scissors',
 	kind: 'transform',
 	accepts: ['video/*', 'audio/*'],
@@ -276,22 +369,13 @@ export const trimMedia = defineTool({
 	needs: ['webcodecs'],
 	memoryFactor: 3,
 	ui: 'media-range',
+	next: ['media.redact', 'media.reframe', 'media.speed'],
 	params: [
 		{ id: 'start', label: 'Start', type: 'text', default: '0:00', placeholder: '0:00' },
 		{ id: 'end', label: 'End', type: 'text', default: '', placeholder: 'End of the clip' },
 		{ id: 'mute', label: 'Remove the sound', type: 'boolean', default: false },
-		{
-			id: 'rotate',
-			label: 'Rotate',
-			type: 'select',
-			default: '0',
-			options: [
-				{ value: '0', label: 'No' },
-				{ value: '90', label: '90° right' },
-				{ value: '180', label: '180°' },
-				{ value: '270', label: '90° left' }
-			]
-		},
+		rotate,
+		flip,
 		{
 			id: 'resize',
 			label: 'Resolution',
@@ -350,15 +434,16 @@ export const videoToGif = defineTool({
 
 export const recorder = defineTool({
 	id: 'media.record',
-	version: 1,
+	version: 2,
 	title: 'Screen & camera recorder',
-	summary: 'Record your screen, camera or voice — saved on your device, never uploaded.',
+	summary: 'Record your screen, camera or voice, or take a still photo — on your device, never uploaded.',
 	category: 'media',
-	keywords: ['screen recorder', 'record screen', 'webcam recorder', 'voice recorder', 'record audio', 'loom alternative', 'screen capture', 'record meeting'],
+	keywords: ['screen recorder', 'record screen', 'webcam recorder', 'voice recorder', 'record audio', 'loom alternative', 'screen capture', 'record meeting', 'webcam photo', 'camera snapshot', 'take a picture'],
 	icon: 'circle-dot',
 	kind: 'studio',
+	temporary: true,
 	accepts: [],
-	produces: ['video/webm', 'video/mp4', 'audio/webm', 'audio/mp4'],
+	produces: ['video/webm', 'video/mp4', 'audio/webm', 'audio/mp4', 'image/png'],
 	batch: 'none',
 	env: 'main',
 	ui: 'recorder',
@@ -366,7 +451,7 @@ export const recorder = defineTool({
 	params: [],
 	seo: {
 		answer: 'Record your screen (with your voice), your camera or just your microphone in the browser. The recording stays on your device until you save it.',
-		steps: ['Choose screen, camera or microphone.', 'Press Record and allow access when your browser asks.', 'Stop, check the preview, then save it — or trim, compress or transcribe it next.'],
+		steps: ['Choose screen, camera or microphone. For one still image, choose Photo.', 'Press Record and allow access when your browser asks. For a photo, open the camera and press Take photo.', 'Check the result before saving. You can also send a recording straight to the screen recording redactor.'],
 		limits: ['Screen recording needs a desktop browser; phones can record the camera and microphone.'],
 		faq: [{ q: 'Is there a time limit or watermark?', a: 'No. Recordings are kept in memory on your device, so very long ones depend on your device’s memory.' }]
 	}
@@ -374,7 +459,7 @@ export const recorder = defineTool({
 
 export const extractFrames = defineTool({
 	id: 'media.frames',
-	version: 1,
+	version: 2,
 	title: 'Extract frames from video',
 	summary: 'Save stills from a video — every few seconds, at the moments you pick, or as a contact sheet.',
 	category: 'media',
@@ -382,7 +467,7 @@ export const extractFrames = defineTool({
 	icon: 'images',
 	kind: 'transform',
 	accepts: ['video/*'],
-	produces: ['image/jpeg', 'image/png'],
+	produces: ['image/jpeg', 'image/png', 'image/webp'],
 	batch: 'map',
 	env: 'worker',
 	heavy: true,
@@ -404,8 +489,8 @@ export const extractFrames = defineTool({
 		},
 		{ id: 'every', label: 'Every', type: 'number', default: 5, min: 0.1, max: 3600, step: 0.1, unit: 's', showIf: { param: 'mode', equals: 'interval' } },
 		{ id: 'times', label: 'Times', type: 'text', default: '', placeholder: '0:05, 0:12.5, 1:30', showIf: { param: 'mode', equals: 'times' }, help: 'Or play the video and press “Add this moment”.' },
-		{ id: 'count', label: 'Frames', type: 'number', default: 12, min: 1, max: 300, showIf: { param: 'mode', equals: 'sheet' } },
-		{ id: 'columns', label: 'Columns', type: 'number', default: 4, min: 1, max: 12, showIf: { param: 'mode', equals: 'sheet' } },
+		{ id: 'count', label: 'Frames', type: 'number', default: 12, min: 1, max: 300, showIf: sheet },
+		{ id: 'columns', label: 'Columns', type: 'number', default: 4, min: 1, max: 12, showIf: sheet },
 		{
 			id: 'format',
 			label: 'Format',
@@ -413,14 +498,19 @@ export const extractFrames = defineTool({
 			default: 'jpeg',
 			options: [
 				{ value: 'jpeg', label: 'JPG' },
-				{ value: 'png', label: 'PNG' }
+				{ value: 'png', label: 'PNG' },
+				{ value: 'webp', label: 'WebP' }
 			]
 		},
-		{ id: 'width', label: 'Width', type: 'number', default: 0, min: 0, max: 7680, unit: 'px', advanced: true, help: '0 keeps the video’s size (contact sheets use 320 px thumbnails).' }
+		{ id: 'width', label: 'Width', type: 'number', default: 0, min: 0, max: 7680, unit: 'px', advanced: true, help: '0 keeps the video’s size (contact sheets use 320 px thumbnails).' },
+		{ ...quality('high'), showIf: { param: 'format', equals: ['jpeg', 'webp'] } },
+		{ id: 'labels', label: 'Show timestamps', type: 'boolean', default: true, advanced: true, showIf: sheet },
+		{ id: 'gap', label: 'Space between frames', type: 'number', default: 8, min: 0, max: 64, unit: 'px', advanced: true, showIf: sheet },
+		{ id: 'background', label: 'Sheet background', type: 'color', default: '#111111', advanced: true, showIf: sheet }
 	],
 	seo: {
 		answer: 'Grab still images from a video on your device — one every few seconds, exactly the moments you pick, or a contact sheet of the whole clip.',
-		steps: ['Drop a video.', 'Pick how to take frames (or play it and press “Add this moment”).', 'Press Run, then save the images (all at once as a ZIP).'],
+		steps: ['Drop a video.', 'Pick how to take frames (or play it and press “Add this moment”).', 'Choose JPG, PNG or WebP. For a sheet you can also change the spaces, background and timestamps.', 'Press Run, then save the images (all at once as a ZIP).'],
 		limits: ['Up to 300 frames per run.']
 	}
 });
@@ -564,7 +654,7 @@ export const burnSubtitles = defineTool({
 
 export const mergeMedia = defineTool({
 	id: 'media.merge',
-	version: 1,
+	version: 2,
 	title: 'Join videos & audio',
 	summary: 'Put clips or recordings one after another in a single file — sizes and formats can differ.',
 	category: 'media',
@@ -595,10 +685,24 @@ export const mergeMedia = defineTool({
 				{ value: 'wav', label: 'WAV (sound only)' }
 			]
 		},
-		quality('high')
+		quality('high'),
+		{ id: 'shortSide', label: 'Video short side', type: 'number', default: 0, min: 0, max: 4096, unit: 'px', advanced: true, showIf: videoJoin, help: '0 keeps the first video’s size. A smaller number scales it down without changing its shape.' },
+		{
+			id: 'fit',
+			label: 'Fit different shapes',
+			type: 'select',
+			default: 'contain',
+			advanced: true,
+			showIf: videoJoin,
+			options: [
+				{ value: 'contain', label: 'Keep whole picture' },
+				{ value: 'cover', label: 'Crop to fill' }
+			]
+		},
+		{ id: 'background', label: 'Video bar colour', type: 'color', default: '#000000', advanced: true, showIf: videoJoin }
 	],
 	seo: {
-		answer: 'Join videos, voice notes or songs into one file in your browser. Clips of different sizes are fitted to the first video’s frame with black bars, and everything is re-encoded to one format — nothing is uploaded.',
+		answer: 'Join videos, voice notes or songs into one file in your browser. Keep whole pictures with bars or crop to fill the first video’s shape. Everything is re-encoded to one format — nothing is uploaded.',
 		steps: ['Drop the clips and put them in order.', 'Pick MP4, or a sound-only format such as MP3.', 'Press Run, then save the joined file.'],
 		limits: ['Clips are re-encoded, which takes about as long as playing them on a fast computer.', 'Clips without sound get silence; sound-only files get a black picture in a video.'],
 		faq: [{ q: 'Can I join an MP4 and a WebM?', a: 'Yes — any formats your browser can play can be joined; the result uses one format throughout.' }]

@@ -13,6 +13,7 @@ import {
 	Output
 } from 'mediabunny';
 import { downloaded, expect, jpegSize, readZip, stubWorkers, test } from './fixtures';
+import { imagePixels } from './formats';
 
 const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
 const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', wav: 'audio/wav' };
@@ -459,6 +460,35 @@ test.describe('more video & audio', () => {
 		expect(out.name).toBe('clip-contact-sheet.jpg');
 		// Two 320 × 240 thumbnails a row, two rows, 8 px apart.
 		expect(jpegSize(out.data)).toEqual({ width: 664, height: 504 });
+	});
+
+	test('exports a WebP sheet with custom spacing and colour, without timestamps', async ({
+		page
+	}) => {
+		const clip = await open(page, 'extract-frames-from-video', 'clip');
+		test.skip(!clip, 'This browser has no decoder for the fixtures');
+		await page.getByRole('radio', { name: 'Contact sheet' }).click();
+		await page.getByLabel(/^Frames\b/).fill('2');
+		await page.getByLabel(/^Columns\b/).fill('2');
+		await page.getByRole('radio', { name: 'WebP' }).click();
+		await page.getByRole('button', { name: /More options/ }).click();
+		await page.getByLabel(/^Width\b/).fill('160');
+		await page.getByLabel(/^Space between frames/).fill('16');
+		await page.getByLabel('Sheet background').fill('#ff0000');
+		const labels = page.getByRole('switch', { name: 'Show timestamps' });
+		await page.locator('label').filter({ has: labels }).click();
+		await expect(labels).not.toBeChecked();
+		const out = await run(page, 'Extract frames from video');
+		expect(out.name).toBe('clip-contact-sheet.webp');
+		expect(out.data.toString('ascii', 8, 12)).toBe('WEBP');
+		const image = await imagePixels(page, out.data, [
+			[184, 40],
+			[19, 130]
+		]);
+		expect(image).toMatchObject({ width: 368, height: 152 });
+		expect(image.pixels[0]![0]).toBeGreaterThan(220);
+		expect(image.pixels[0]![1]).toBeLessThan(35);
+		expect(Math.max(...image.pixels[1]!.slice(0, 3))).toBeGreaterThan(95);
 	});
 
 	test('removes steady background noise', async ({ page }) => {

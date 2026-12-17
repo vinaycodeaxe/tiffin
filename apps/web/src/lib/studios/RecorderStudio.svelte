@@ -1,22 +1,26 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import type { TFile } from '@tiffin/core';
 	import { formatTime } from '@tiffin/tools/lib/media-time';
 	import { executor } from '#lib/engine/executor.js';
-	import { download, releaseMedia } from '#lib/files.js';
+	import { releaseMedia } from '#lib/files.js';
 	import { registry, toolHref } from '#lib/registry.js';
-	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
+	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import CameraStill from './CameraStill.svelte';
+	import { studioDownloads } from './downloads';
 
-	type Source = 'screen' | 'camera' | 'mic';
+	type Source = 'screen' | 'camera' | 'mic' | 'photo';
 	type Phase = 'idle' | 'starting' | 'recording' | 'paused' | 'saving' | 'done';
 
+	const downloads = studioDownloads();
+	const lifetime = new AbortController();
 	let canScreen = $state(false);
 	let canRecord = $state(true);
+	let canPhoto = $state(false);
 	let source = $state<Source>('camera');
 	let withMic = $state(true);
 	let phase = $state<Phase>('idle');
@@ -41,16 +45,35 @@
 	let shape = '16 / 9';
 
 	onMount(() => {
-		canRecord = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+		canPhoto = !!navigator.mediaDevices?.getUserMedia;
+		canRecord = typeof MediaRecorder !== 'undefined' && canPhoto;
 		canScreen = !!navigator.mediaDevices?.getDisplayMedia;
 		if (canScreen) source = 'screen';
 	});
 
 	onDestroy(() => {
+		lifetime.abort();
 		if (stopTimer) clearTimeout(stopTimer);
+		if (recorder) {
+			recorder.onstop = recorder.ondataavailable = recorder.onerror = null;
+			if (recorder.state !== 'inactive') recorder.stop();
+		}
+		recorder = null;
+		chunks = [];
 		cleanup();
 		releaseMedia(player, result?.url);
+		result = null;
 	});
+
+	// A permission prompt can outlive this page.
+	function acceptStream(input: MediaStream) {
+		if (lifetime.signal.aborted) {
+			input.getTracks().forEach((track) => track.stop());
+			return false;
+		}
+		inputs.push(input);
+		return true;
+	}
 
 	function pickType(video: boolean): string {
 		const prefs = video
@@ -86,6 +109,7 @@
 	}
 
 	async function start() {
+		if (phase !== 'idle' || source === 'photo') return;
 		error = null;
 		phase = 'starting';
 		const what = source === 'screen' ? 'screen' : source === 'camera' ? 'camera' : 'microphone';
@@ -95,33 +119,36 @@
 					video: { frameRate: 30 },
 					audio: true
 				});
-				inputs.push(display);
+				if (!acceptStream(display)) return;
 				let mic: MediaStreamTrack[] = [];
 				if (withMic) {
 					try {
 						const m = await navigator.mediaDevices.getUserMedia({
 							audio: { echoCancellation: true, noiseSuppression: true }
 						});
-						inputs.push(m);
+						if (!acceptStream(m)) return;
 						mic = m.getAudioTracks();
 					} catch {
 						// Record the screen without the microphone rather than not at all.
 					}
 				}
+				if (lifetime.signal.aborted) return;
 				stream = mixed(display.getVideoTracks(), [...display.getAudioTracks(), ...mic]);
 				// The browser's own "Stop sharing" button ends the recording too.
 				display.getVideoTracks()[0]?.addEventListener('ended', stop);
 			} else if (source === 'camera') {
-				stream = await navigator.mediaDevices.getUserMedia({
+				const camera = await navigator.mediaDevices.getUserMedia({
 					video: { width: { ideal: 1280 }, height: { ideal: 720 } },
 					audio: withMic
 				});
-				inputs.push(stream);
+				if (!acceptStream(camera)) return;
+				stream = camera;
 			} else {
-				stream = await navigator.mediaDevices.getUserMedia({
+				const microphone = await navigator.mediaDevices.getUserMedia({
 					audio: { echoCancellation: true, noiseSuppression: true }
 				});
-				inputs.push(stream);
+				if (!acceptStream(microphone)) return;
+				stream = microphone;
 			}
 		} catch (e) {
 			cleanup();
@@ -153,7 +180,15 @@
 			error = 'Recording stopped unexpectedly. What was recorded so far is kept.';
 		};
 		recorder.onstop = () => void finish(video);
-		recorder.start(1000);
+		try {
+			recorder.start(1000);
+		} catch (e) {
+			cleanup();
+			recorder = null;
+			phase = 'idle';
+			error = explain(e, what);
+			return;
+		}
 		startedAt = performance.now();
 		pausedFor = 0;
 		elapsed = 0;
@@ -205,7 +240,7 @@
 	async function finish(video: boolean) {
 		if (stopTimer) clearTimeout(stopTimer);
 		stopTimer = null;
-		if (finishing) return;
+		if (finishing || lifetime.signal.aborted) return;
 		finishing = true;
 		const type = (
 			recorder?.mimeType ||
@@ -225,6 +260,7 @@
 		const name = `recording-${stamp}.${ext}`;
 		let file = await toTFile(new Blob(chunks, { type }), name);
 		chunks = [];
+		if (lifetime.signal.aborted) return;
 		if (ext === 'webm') {
 			// Browsers write WebM without a duration or seek index; repackaging it (Convert to WebM copies the
 			// tracks, no re-encoding) adds both. In the tool worker, where the media engine already lives.
@@ -235,7 +271,11 @@
 					registry.require('media.convert'),
 					[file],
 					{ to: 'webm', quality: 'high', strip: false },
-					{ signal: abort.signal, onProgress: () => {}, onLog: () => {} }
+					{
+						signal: AbortSignal.any([abort.signal, lifetime.signal]),
+						onProgress: () => {},
+						onLog: () => {}
+					}
 				);
 				if (out) file = { name, type: file.type, blob: new Blob([out.blob], { type: file.type }) };
 			} catch {
@@ -244,12 +284,14 @@
 				clearTimeout(limit);
 			}
 		}
+		if (lifetime.signal.aborted) return;
 		releaseMedia(player, result?.url);
 		result = { file, url: URL.createObjectURL(file.blob), video, shape };
 		phase = 'done';
 	}
 
 	function again() {
+		downloads.reset();
 		releaseMedia(player, result?.url);
 		result = null;
 		phase = 'idle';
@@ -258,6 +300,9 @@
 
 	const NEXT = [
 		'media.trim',
+		'media.redact',
+		'media.reframe',
+		'media.speed',
 		'media.compress',
 		'media.convert',
 		'media.extract-audio',
@@ -268,20 +313,14 @@
 		result
 			? NEXT.map((id) => registry.get(id))
 					.filter((t) => !!t)
-					.filter(
-						(t) =>
-							result!.video ||
-							!['media.compress', 'media.extract-audio', 'media.to-gif'].includes(t.id)
-					)
+					.filter((t) => result!.video || t.accepts.includes('audio/*'))
 			: []
 	);
 
 	function continueWith(id: string) {
 		const tool = registry.get(id);
 		if (!result || !tool) return;
-		const added = shelf.add([result.file], 'media.record');
-		ui.handoff = added.map((a) => a.id);
-		void goto(toolHref(tool));
+		void ui.openWithFiles(toolHref(tool), [result.file], tool, 'media.record');
 	}
 </script>
 
@@ -291,6 +330,7 @@
 			<Icon name="triangle-exclamation-point" size={16} /> This browser can’t record. Try a recent Chrome,
 			Edge, Firefox or Safari.
 		</p>
+		{#if canPhoto}<CameraStill />{/if}
 	{:else if phase === 'done' && result}
 		<section class="card" aria-label="Your recording">
 			{#if result.video}
@@ -312,7 +352,9 @@
 				)} — saved nowhere until you download it.
 			</p>
 			<div class="row">
-				<Button icon="download" onclick={() => result && download(result.file)}>Download</Button>
+				<Button icon="download" onclick={() => result && downloads.save(result.file)}>
+					Download
+				</Button>
 				<Button variant="ghost" icon="rotate-ccw" onclick={again}>Record again</Button>
 			</div>
 			{#if next.length}
@@ -329,63 +371,70 @@
 		</section>
 	{:else}
 		<section class="card" aria-label="Recorder">
-			<Segmented
-				label="Record"
-				bind:value={source}
-				options={[
-					...(canScreen ? [{ value: 'screen', label: 'Screen', icon: 'monitor' }] : []),
-					{ value: 'camera', label: 'Camera', icon: 'camera' },
-					{ value: 'mic', label: 'Microphone', icon: 'mic' }
-				]}
-			/>
-			{#if source !== 'mic'}
-				<label class="check">
-					<input type="checkbox" bind:checked={withMic} disabled={phase !== 'idle'} />
-					Include my microphone
-				</label>
+			{#if phase === 'idle'}
+				<Segmented
+					label="Record"
+					bind:value={source}
+					options={[
+						...(canScreen ? [{ value: 'screen', label: 'Screen', icon: 'monitor' }] : []),
+						{ value: 'camera', label: 'Camera', icon: 'video' },
+						{ value: 'mic', label: 'Microphone', icon: 'mic' },
+						{ value: 'photo', label: 'Photo', icon: 'camera' }
+					]}
+				/>
 			{/if}
-			<video
-				class="live"
-				class:hidden={phase === 'idle' || source === 'mic'}
-				bind:this={live}
-				muted
-				playsinline
-			>
-				<track kind="captions" />
-			</video>
-			<div class="row">
-				{#if phase === 'idle' || phase === 'starting'}
-					<Button icon="circle-dot" onclick={start} disabled={phase === 'starting'}>
-						{phase === 'starting' ? 'Waiting for permission…' : 'Record'}
-					</Button>
-				{:else}
-					<Button icon="square" onclick={stop} disabled={phase === 'saving'}>
-						{phase === 'saving' ? 'Saving…' : 'Stop'}
-					</Button>
-					<Button
-						variant="secondary"
-						icon={phase === 'paused' ? 'play' : 'pause'}
-						onclick={pause}
-						disabled={phase === 'saving'}
-					>
-						{phase === 'paused' ? 'Resume' : 'Pause'}
-					</Button>
-					<span class="mono time" role="timer" aria-label="Recording time">
-						<span class="dot" class:paused={phase === 'paused'} aria-hidden="true"></span>
-						{formatTime(Math.floor(elapsed))}
-					</span>
+			{#if source === 'photo'}
+				<CameraStill />
+			{:else}
+				{#if source !== 'mic'}
+					<label class="check">
+						<input type="checkbox" bind:checked={withMic} disabled={phase !== 'idle'} />
+						Include my microphone
+					</label>
 				{/if}
-			</div>
-			<p class="sr-only" aria-live="polite">
-				{phase === 'recording' ? 'Recording' : phase === 'paused' ? 'Paused' : ''}
-			</p>
-			{#if error}<p class="err" role="alert">
-					<Icon name="triangle-exclamation-point" size={16} />
-					{error}
-				</p>{/if}
-			{#if !canScreen}<p class="muted small">
-					Screen recording needs a desktop browser; you can record the camera and microphone here.
-				</p>{/if}
+				<video
+					class="live"
+					class:hidden={phase === 'idle' || source === 'mic'}
+					bind:this={live}
+					muted
+					playsinline
+				>
+					<track kind="captions" />
+				</video>
+				<div class="row">
+					{#if phase === 'idle' || phase === 'starting'}
+						<Button icon="circle-dot" onclick={start} disabled={phase === 'starting'}>
+							{phase === 'starting' ? 'Waiting for permission…' : 'Record'}
+						</Button>
+					{:else}
+						<Button icon="square" onclick={stop} disabled={phase === 'saving'}>
+							{phase === 'saving' ? 'Saving…' : 'Stop'}
+						</Button>
+						<Button
+							variant="secondary"
+							icon={phase === 'paused' ? 'play' : 'pause'}
+							onclick={pause}
+							disabled={phase === 'saving'}
+						>
+							{phase === 'paused' ? 'Resume' : 'Pause'}
+						</Button>
+						<span class="mono time" role="timer" aria-label="Recording time">
+							<span class="dot" class:paused={phase === 'paused'} aria-hidden="true"></span>
+							{formatTime(Math.floor(elapsed))}
+						</span>
+					{/if}
+				</div>
+				<p class="sr-only" aria-live="polite">
+					{phase === 'recording' ? 'Recording' : phase === 'paused' ? 'Paused' : ''}
+				</p>
+				{#if error}<p class="err" role="alert">
+						<Icon name="triangle-exclamation-point" size={16} />
+						{error}
+					</p>{/if}
+				{#if !canScreen}<p class="muted small">
+						Screen recording needs a desktop browser; you can record the camera and microphone here.
+					</p>{/if}
+			{/if}
 		</section>
 	{/if}
 </div>

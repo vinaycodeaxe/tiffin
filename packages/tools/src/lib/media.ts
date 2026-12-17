@@ -8,6 +8,7 @@ import type {
 	ConversionVideoOptions,
 	DiscardedTrack,
 	Input,
+	InputFormat,
 	OutputFormat,
 	QualityLevel,
 	VideoCodec,
@@ -139,6 +140,13 @@ export function scaleToShortSide(width: number, height: number, short: number): 
 	return { width: even(width), height: even(height) };
 }
 
+/** Mediabunny mirrors horizontally after rotation. A vertical mirror adds a half turn first. */
+export function videoOrientation(turn: unknown, mirror: unknown): { rotate: 0 | 90 | 180 | 270; flip: boolean } {
+	const angle = (Number(turn ?? 0) + (mirror === 'vertical' ? 180 : 0)) % 360;
+	if (angle !== 0 && angle !== 90 && angle !== 180 && angle !== 270) throw new ToolError('Use a rotation in quarter turns.');
+	return { rotate: angle, flip: mirror === 'horizontal' || mirror === 'vertical' };
+}
+
 /** Explain why a conversion can't run, in words people can act on. */
 export interface DiscardInfo {
 	reason: DiscardedTrack['reason'];
@@ -173,6 +181,7 @@ export interface TranscodeOptions {
 		/** Constant bitrate, for predictable sizes. */
 		constant?: boolean;
 		rotate?: 0 | 90 | 180 | 270;
+		flip?: boolean;
 		/** Frame-rate cap (frames per second); only applied when re-encoding. */
 		fps?: number;
 		forceTranscode?: boolean;
@@ -248,9 +257,9 @@ export function outputFormat(M: Mediabunny, c: Container): OutputFormat {
 }
 
 /** Open a file for reading, with a clear error when it isn't media this app can read. */
-export async function openMedia(file: TFile): Promise<{ M: Mediabunny; input: Input }> {
+export async function openMedia(file: TFile, formats?: (M: Mediabunny) => InputFormat[]): Promise<{ M: Mediabunny; input: Input }> {
 	const M = await import('mediabunny');
-	const input = new M.Input({ source: new M.BlobSource(file.blob), formats: M.ALL_FORMATS });
+	const input = new M.Input({ source: new M.BlobSource(file.blob), formats: formats ? formats(M) : M.ALL_FORMATS });
 	try {
 		await input.getFormat();
 	} catch {
@@ -280,25 +289,29 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 		let video: ConversionVideoOptions = { discard: true };
 		if (wantsVideo && videoTrack) {
 			const v = o.video ?? {};
-			// Frames a process callback draws are upright, so rotation is baked in rather than kept as metadata.
-			video = { allowTransformationMetadata: !v.process };
+			// Bake mirrors into the picture: not every player honours a reflection matrix.
+			video = { allowTransformationMetadata: !v.process && !v.flip };
 			const supported = format.getSupportedVideoCodecs();
-			const resize = v.shortSide ? scaleToShortSide(videoTrack.displayWidth, videoTrack.displayHeight, v.shortSide) : null;
-			if (resize && (resize.width !== videoTrack.displayWidth || resize.height !== videoTrack.displayHeight)) {
+			const swap = v.rotate === 90 || v.rotate === 270;
+			const width = swap ? videoTrack.displayHeight : videoTrack.displayWidth;
+			const height = swap ? videoTrack.displayWidth : videoTrack.displayHeight;
+			const resize = v.shortSide ? scaleToShortSide(width, height, v.shortSide) : null;
+			if (resize && (resize.width !== width || resize.height !== height)) {
 				video.width = resize.width;
 				video.height = resize.height;
 				video.fit = 'fill';
 			}
 			if (v.rotate) video.rotate = v.rotate;
+			if (v.flip) video.flip = true;
 			if (v.fps) video.frameRate = v.fps;
 			if (v.process) video.process = v.process as ConversionVideoOptions['process'];
 			const transcodeNeeded =
-				v.forceTranscode || !!v.fps || !!v.process || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
+				v.forceTranscode || v.flip || !!v.fps || !!v.process || !!video.width || !videoTrack.codec || !supported.includes(videoTrack.codec);
 			if (transcodeNeeded) {
 				const prefs = (VIDEO_PREFS[o.container] ?? supported).filter((c) => supported.includes(c));
 				const codec = await M.getFirstEncodableVideoCodec(prefs, {
-					width: video.width ?? videoTrack.displayWidth,
-					height: video.height ?? videoTrack.displayHeight,
+					width: video.width ?? width,
+					height: video.height ?? height,
 					...(v.bitrate ? { bitrate: v.bitrate } : {})
 				});
 				if (!codec) {

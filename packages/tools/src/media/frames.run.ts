@@ -1,5 +1,5 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
-import { createCanvas, ctx2d, encodeImage } from '../lib/image';
+import { maxPixels, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { createCanvas, ctx2d, encodeImage, FORMAT_EXT, FORMAT_MIME } from '../lib/image';
 import { formatTime, frameTimes, openMedia } from '../lib/media';
 import { makeFile, num, str, throwIfAborted } from '../lib/util';
 
@@ -23,18 +23,23 @@ export const run: RunFn = async (files, params, ctx) => {
 		const width = sheet ? Math.min(track.displayWidth, wanted || 320) : wanted > 0 ? Math.min(wanted, track.displayWidth) : track.displayWidth;
 		const height = Math.max(2, Math.round((track.displayHeight * width) / track.displayWidth));
 		const sink = new M.CanvasSink(track, { width, height, fit: 'fill' });
-		const format = str(params.format, 'jpeg') === 'png' ? 'png' : 'jpeg';
-		const ext = format === 'png' ? 'png' : 'jpg';
-		const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+		const format = params.format === 'png' || params.format === 'webp' ? params.format : 'jpeg';
+		const ext = FORMAT_EXT[format];
+		const mime = FORMAT_MIME[format];
+		const quality = params.quality === 'low' ? 60 : params.quality === 'medium' ? 78 : sheet ? 88 : 90;
 
 		if (sheet) {
 			const cols = Math.max(1, Math.min(12, Math.round(num(params.columns, 4))));
 			const rows = Math.ceil(times.length / cols);
-			const gap = 8;
+			const gap = Math.round(num(params.gap, 8));
 			const label = Math.max(14, Math.round(height * 0.09));
-			const out = createCanvas(cols * width + (cols + 1) * gap, rows * height + (rows + 1) * gap);
+			const w = cols * width + (cols + 1) * gap;
+			const h = rows * height + (rows + 1) * gap;
+			if (Math.max(w, h) > 32767 || w * h > Math.min(maxPixels(ctx.device.platform), ctx.device.memoryBudget / 16))
+				throw new ToolError('This contact sheet is too large. Choose fewer frames or smaller thumbnails.');
+			const out = createCanvas(w, h);
 			const g = ctx2d(out);
-			g.fillStyle = '#111';
+			g.fillStyle = str(params.background, '#111111');
 			g.fillRect(0, 0, out.width, out.height);
 			g.font = `600 ${label}px system-ui, sans-serif`;
 			g.textBaseline = 'bottom';
@@ -44,16 +49,18 @@ export const run: RunFn = async (files, params, ctx) => {
 				const x = gap + (i % cols) * (width + gap);
 				const y = gap + Math.floor(i / cols) * (height + gap);
 				if (wc) g.drawImage(wc.canvas, x, y, width, height);
-				const text = formatTime(times[i]!);
-				g.fillStyle = 'rgba(0,0,0,0.6)';
-				g.fillRect(x, y + height - label - 6, g.measureText(text).width + 12, label + 6);
-				g.fillStyle = '#fff';
-				g.fillText(text, x + 6, y + height - 3);
+				if (params.labels !== false) {
+					const text = formatTime(times[i]!);
+					g.fillStyle = 'rgba(0,0,0,0.6)';
+					g.fillRect(x, y + height - label - 6, g.measureText(text).width + 12, label + 6);
+					g.fillStyle = '#fff';
+					g.fillText(text, x + 6, y + height - 3);
+				}
 				i++;
 				ctx.progress(0.1 + 0.85 * (i / times.length), `Frame ${i} of ${times.length}`);
 			}
 			ctx.log(`Contact sheet: ${times.length} frames, ${out.width}×${out.height}`);
-			return [makeFile(renameFile(f.name, { ext, suffix: 'contact-sheet' }), mime, await encodeImage(out, format, 88))];
+			return [makeFile(renameFile(f.name, { ext, suffix: 'contact-sheet' }), mime, await encodeImage(out, format, quality))];
 		}
 
 		const results = [];
@@ -66,7 +73,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			const frame = canvas ?? createCanvas(width, height);
 			if (!canvas) ctx2d(frame).drawImage(wc.canvas, 0, 0);
 			const stamp = `${String(i).padStart(3, '0')}-${t.toFixed(1)}s`;
-			results.push(makeFile(renameFile(f.name, { ext, suffix: `frame-${stamp}` }), mime, await encodeImage(frame, format, 90)));
+			results.push(makeFile(renameFile(f.name, { ext, suffix: `frame-${stamp}` }), mime, await encodeImage(frame, format, quality)));
 			ctx.progress(0.1 + 0.85 * (i / times.length), `Frame ${i} of ${times.length}`);
 		}
 		ctx.log(`${results.length} frame${results.length === 1 ? '' : 's'} at ${width}×${height}`);
