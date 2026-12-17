@@ -13,6 +13,7 @@ import {
 	transcode,
 	type Container
 } from '../lib/media';
+import { channelModes, linearGain, selectChannels } from '../lib/sound';
 import { makeFile, num, str, u8Part } from '../lib/util';
 
 const MP3_KBPS: Record<string, number> = { high: 192, medium: 128, low: 96 };
@@ -24,6 +25,10 @@ export const run: RunFn = async (files, params, ctx) => {
 	const to = str(params.to, 'mp3');
 	const ringtone = to === 'm4r';
 	const container: Container = ringtone ? 'm4a' : (['mp3', 'm4a', 'wav', 'ogg'] as const).find((c) => c === to) ?? 'mp3';
+	const channels = channelModes.find((c) => c.value === str(params.channels, 'keep'))?.value;
+	if (!channels) throw new ToolError('Choose a channel option.');
+	const db = num(params.gain);
+	if (db < -24 || db > 12) throw new ToolError('Choose a gain between -24 and +12 dB.');
 
 	const { M, input } = await openMedia(f);
 	let start: number;
@@ -32,6 +37,8 @@ export const run: RunFn = async (files, params, ctx) => {
 	try {
 		const track = await input.getPrimaryAudioTrack();
 		if (!track) throw new ToolError(`“${f.name}” has no sound.`);
+		if (channels !== 'keep' && track.numberOfChannels !== 2 && !(channels === 'mix' && track.numberOfChannels === 1))
+			throw new ToolError('Choose a stereo recording for this channel operation.', 'Or choose Keep mono or stereo.');
 		const duration = await input.computeDuration();
 		start = Math.max(0, Math.min(duration, parseTime(str(params.start)) ?? 0));
 		end = Math.min(duration, parseTime(str(params.end)) ?? duration);
@@ -42,7 +49,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		}
 		if (params.normalize === true) {
 			ctx.progress(0.05, 'Measuring the volume');
-			const peak = await measurePeak(M, track, start, end, ctx.signal);
+			const peak = await measurePeak(M, track, start, end, ctx.signal, channels);
 			gain = normalizeGain(peak);
 			ctx.log(peak ? `Loudest peak ${(20 * Math.log10(peak)).toFixed(1)} dB → ${(20 * Math.log10(peak * gain)).toFixed(1)} dB` : 'The clip is silent.');
 		}
@@ -54,18 +61,26 @@ export const run: RunFn = async (files, params, ctx) => {
 	const fadeOut = Math.max(0, num(params.fadeOut, 0));
 	const length = end - start;
 	let first: number | null = null;
-	const shape = gain !== 1 || fadeIn > 0 || fadeOut > 0;
+	gain *= linearGain(db);
+	let clipped = false;
+	const shape = gain !== 1 || fadeIn > 0 || fadeOut > 0 || channels !== 'keep';
 	const process = (sample: AudioSample): AudioSample => {
-		first ??= sample.timestamp;
-		const t0 = sample.timestamp - first;
-		const planes = samplePlanes(sample);
-		for (let k = 0; k < sample.numberOfFrames; k++) {
-			const g = envelope(t0 + k / sample.sampleRate, length, fadeIn, fadeOut, gain);
-			for (const p of planes) p[k] = Math.max(-1, Math.min(1, p[k]! * g));
+		try {
+			first ??= sample.timestamp;
+			const t0 = sample.timestamp - first;
+			const planes = selectChannels(samplePlanes(sample), channels);
+			for (let k = 0; k < sample.numberOfFrames; k++) {
+				const g = envelope(t0 + k / sample.sampleRate, length, fadeIn, fadeOut, gain);
+				for (const p of planes) {
+					const value = p[k]! * g;
+					if (Math.abs(value) > 1) clipped = true;
+					p[k] = Math.max(-1, Math.min(1, value));
+				}
+			}
+			return planarSample(M, planes, sample.sampleRate, sample.timestamp);
+		} finally {
+			sample.close();
 		}
-		const out = planarSample(M, planes, sample.sampleRate, sample.timestamp);
-		sample.close();
-		return out;
 	};
 
 	const q = str(params.quality, 'high');
@@ -76,12 +91,14 @@ export const run: RunFn = async (files, params, ctx) => {
 			video: { discard: true },
 			audio: {
 				...(container === 'mp3' ? { bitrate: (MP3_KBPS[q] ?? 192) * 1000 } : { quality: q === 'low' || q === 'medium' ? q : 'high' }),
+				...(channels === 'keep' || channels === 'swap' ? {} : { processedChannels: 1 }),
 				...(shape ? { process } : {})
 			},
 			trim: { start, end }
 		},
 		ctx
 	);
+	if (clipped) ctx.log('Some peaks clipped. Reduce the gain for a cleaner result.');
 	ctx.log(`${f.name}: ${formatTime(out.duration)} as ${ringtone ? 'iPhone ringtone' : CONTAINERS[container].label}`);
 	const info = CONTAINERS[container];
 	const same = !ringtone && f.name.toLowerCase().endsWith(`.${info.ext}`);

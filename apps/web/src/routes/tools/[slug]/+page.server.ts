@@ -172,6 +172,25 @@ const related: Record<string, string[]> = {
 	],
 	'image.collage': ['image.to-gif', 'image.compare', 'image.photo-editor', 'image.resize'],
 	'media.frames': ['image.to-gif', 'media.to-gif', 'image.collage', 'image.compare'],
+	'media.visualiser': [
+		'media.info',
+		'media.editor',
+		'media.silence',
+		'media.audio',
+		'media.record'
+	],
+	'media.info': ['media.visualiser', 'media.extract-audio', 'media.convert', 'media.audio'],
+	'media.silence': ['media.visualiser', 'media.editor', 'media.trim', 'media.denoise'],
+	'media.editor': ['media.visualiser', 'media.silence', 'media.audio', 'media.trim', 'media.merge'],
+	'media.metronome': ['media.record', 'media.visualiser', 'media.editor', 'media.audio'],
+	'media.audio': [
+		'media.visualiser',
+		'media.editor',
+		'media.silence',
+		'media.info',
+		'media.denoise',
+		'media.metronome'
+	],
 	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
 	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
 	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],

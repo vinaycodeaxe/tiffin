@@ -14,6 +14,7 @@ import type {
 	VideoSample
 } from 'mediabunny';
 import { formatTime, parseTime } from './media-time';
+import { selectChannels, type ChannelMode } from './sound';
 import { throwIfAborted } from './util';
 
 export type Container = 'mp4' | 'webm' | 'mov' | 'mkv' | 'mp3' | 'm4a' | 'wav' | 'ogg' | 'flac';
@@ -184,6 +185,8 @@ export interface TranscodeOptions {
 		bitrate?: number;
 		quality?: QualityLevel;
 		channels?: number;
+		/** When process selects a channel, keep both inputs until the callback has run. */
+		processedChannels?: number;
 		/** Output sample rate (resampled when it differs). */
 		sampleRate?: number;
 		forceTranscode?: boolean;
@@ -335,13 +338,14 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 				// AAC and Opus encoders want 44.1 or 48 kHz.
 				const wanted = a.sampleRate ?? audioTrack.sampleRate;
 				const sampleRate = [44100, 48000].includes(wanted) || !prefs.some((c) => c === 'aac' || c === 'opus') ? wanted : 48000;
-				const codec = await M.getFirstEncodableAudioCodec(prefs, { numberOfChannels: channels, sampleRate, ...(a.bitrate ? { bitrate: a.bitrate } : {}) });
+				const codec = await M.getFirstEncodableAudioCodec(prefs, { numberOfChannels: a.processedChannels ?? channels, sampleRate, ...(a.bitrate ? { bitrate: a.bitrate } : {}) });
 				if (!codec) {
 					throw new ToolError(`This browser can't make ${CONTAINERS[o.container].label} audio.`, 'Try another format, or Chrome, Edge or Safari.');
 				}
 				audio = {
 					codec,
 					numberOfChannels: channels,
+					...(a.processedChannels ? { processedNumberOfChannels: a.processedChannels } : {}),
 					sampleRate,
 					forceTranscode: true,
 					...(a.process ? { process: a.process } : {}),
@@ -434,7 +438,7 @@ export function frameTimes(
 
 
 /** Each channel of a sample as its own float array. */
-export function samplePlanes(sample: AudioSample): Float32Array[] {
+export function samplePlanes(sample: AudioSample): Float32Array<ArrayBuffer>[] {
 	return Array.from({ length: sample.numberOfChannels }, (_, c) => {
 		const plane = new Float32Array(sample.numberOfFrames);
 		sample.copyTo(plane, { planeIndex: c, format: 'f32-planar' });
@@ -464,13 +468,16 @@ export function normalizeGain(peak: number): number {
 }
 
 /** Loudest sample (0–1) between two times. */
-export async function measurePeak(M: Mediabunny, track: InputAudioTrack, start: number, end: number, signal: AbortSignal): Promise<number> {
+export async function measurePeak(M: Mediabunny, track: InputAudioTrack, start: number, end: number, signal: AbortSignal, channels: ChannelMode = 'keep'): Promise<number> {
 	const sink = new M.AudioSampleSink(track);
 	let peak = 0;
 	for await (const sample of sink.samples(start, end)) {
-		throwIfAborted(signal);
-		for (const plane of samplePlanes(sample)) for (const v of plane) if (Math.abs(v) > peak) peak = Math.abs(v);
-		sample.close();
+		try {
+			throwIfAborted(signal);
+			for (const plane of selectChannels(samplePlanes(sample), channels)) for (const v of plane) if (Math.abs(v) > peak) peak = Math.abs(v);
+		} finally {
+			sample.close();
+		}
 	}
 	return peak;
 }

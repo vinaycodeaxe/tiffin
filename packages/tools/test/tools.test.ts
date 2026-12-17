@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ToolRegistry, validateRecipe } from '@tiffin/core';
+import { normalizeRecipe, ToolRegistry, validateRecipe, type Recipe } from '@tiffin/core';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
@@ -61,6 +61,16 @@ describe('catalog integrity', () => {
 			expect(errors, r.id).toEqual([]);
 			for (const s of r.steps) expect(s.v).toBe(registry.require(s.tool).version);
 		}
+	});
+
+	it('keeps saved v1 podcast exports at the original gain and channel layout', () => {
+		const params = { to: 'mp3', normalize: true, fadeIn: 0.5, fadeOut: 1.5, quality: 'high' };
+		const saved: Recipe = { schema: 'recipe/1', name: 'Saved audio', steps: [{ tool: 'media.audio', v: 1, params }] };
+		expect(validateRecipe(saved, registry)).toEqual([]);
+		const step = normalizeRecipe(saved, registry).steps[0]!;
+		expect(step).toMatchObject({ v: 2, params: { ...params, gain: 0, channels: 'keep' } });
+		const podcast = starterRecipes.find((recipe) => recipe.id === 'podcast-ready-audio')!;
+		expect(podcast.steps.at(-1)).toEqual({ tool: step.tool, v: step.v, params });
 	});
 });
 

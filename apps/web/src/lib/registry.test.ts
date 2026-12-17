@@ -10,6 +10,28 @@ it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('clean link', 1)[0]?.id).toBe('security.clean-link');
 });
 
+it('separates audio inspection, editing and practice from the existing converter', () => {
+	for (const [query, id] of [
+		['spectrogram', 'media.visualiser'],
+		['audio lab', 'media.visualiser'],
+		['audio flag', 'media.visualiser'],
+		['sample rate', 'media.info'],
+		['remove pauses', 'media.silence'],
+		['pitch shifter', 'media.editor'],
+		['bpm', 'media.metronome'],
+		['stereo to mono', 'media.audio']
+	] as const) {
+		expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	}
+	const accepting = ['media.editor', 'media.info', 'media.silence', 'media.visualiser'];
+	const group = new Set([...accepting, 'media.metronome']);
+	const sound = (...types: string[]) =>
+		suggest(...types).tools.filter((id) => group.has(id) && registry.require(id).temporary);
+	expect(sound('audio/wav').sort()).toEqual(accepting);
+	expect(sound('video/mp4')).toEqual(['media.info']);
+	expect(sound('audio/wav', 'audio/wav')).toEqual([]);
+});
+
 it('ranks conversion direction before loose format mentions, even for pairs not listed in keywords', () => {
 	for (const [query, id] of [
 		['BMP to PNG', 'image.convert'],

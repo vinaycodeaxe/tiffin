@@ -1,7 +1,9 @@
 /// <reference lib="webworker" />
-import type { DeviceInfo, Params, TFile } from '@tiffin/core';
+import { ToolError, type DeviceInfo, type Params, type TFile } from '@tiffin/core';
 import { vendorPath } from '@tiffin/tools/lib/vendor';
+import type { SoundRequest, SoundResult } from '@tiffin/tools/media/sound';
 import { workerRunners } from '@tiffin/tools/runners.worker';
+import { isLoadFailure, loadFailure } from '#lib/offline.js';
 
 type RunMessage = {
 	type: 'run';
@@ -16,12 +18,28 @@ type RunMessage = {
 	packs?: string;
 };
 type CancelMessage = { type: 'cancel'; id: number };
+export type SoundMessage = { type: 'sound'; request: SoundRequest; mobile: boolean };
+export type SoundReply = SoundResult | { kind: 'error'; message: string };
 
 const controllers = new Map<number, AbortController>();
 const post = (m: unknown) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
-self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage>) => {
+self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage | SoundMessage>) => {
 	const msg = e.data;
+	if (msg.type === 'sound') {
+		try {
+			const { processSound } = await import('@tiffin/tools/media/sound');
+			post(await processSound(msg.request, msg.mobile));
+		} catch (err) {
+			const error = err instanceof Error && isLoadFailure(err.message) ? loadFailure() : err;
+			const message =
+				error instanceof ToolError
+					? [error.message, error.hint].filter(Boolean).join(' ')
+					: 'Could not process this recording. Try a shorter file or another format.';
+			post({ kind: 'error', message } satisfies SoundReply);
+		}
+		return;
+	}
 	if (msg.type === 'cancel') {
 		controllers.get(msg.id)?.abort();
 		return;

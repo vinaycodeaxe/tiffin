@@ -260,7 +260,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Podcasters, teachers, voice notes',
 		steps: [
 			{ tool: 'media.denoise', v: 1, params: { strength: 90 } },
-			{ tool: 'media.audio', v: 1, params: { to: 'mp3', normalize: true, fadeIn: 0.5, fadeOut: 1.5, quality: 'high' } }
+			{ tool: 'media.audio', v: 2, params: { to: 'mp3', normalize: true, fadeIn: 0.5, fadeOut: 1.5, quality: 'high' } }
 		]
 	}
 ];

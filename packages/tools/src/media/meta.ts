@@ -1,4 +1,5 @@
-import type { ParamSpec } from '@tiffin/core';
+import type { ParamSpec, ToolMeta } from '@tiffin/core';
+import { channelModes } from '../lib/sound';
 import { defineTool } from '../lib/util';
 
 export const transcribe = defineTool({
@@ -427,11 +428,11 @@ export const extractFrames = defineTool({
 
 export const audioTool = defineTool({
 	id: 'media.audio',
-	version: 1,
+	version: 2,
 	title: 'Audio converter & ringtone maker',
-	summary: 'MP3, M4A, WAV or OGG — trim, fade, even out the volume, or make an iPhone ringtone.',
+	summary: 'MP3, M4A, WAV or OGG — trim, fade, set gain and channels, or make an iPhone ringtone.',
 	category: 'media',
-	keywords: ['audio converter', 'ringtone maker', 'iphone ringtone', 'm4r', 'cut mp3', 'fade in', 'fade out', 'normalize volume', 'make audio louder', 'mp3 cutter'],
+	keywords: ['audio converter', 'ringtone maker', 'iphone ringtone', 'm4r', 'cut mp3', 'fade in', 'fade out', 'normalize volume', 'make audio louder', 'mp3 cutter', 'stereo to mono', 'audio gain'],
 	icon: 'music',
 	kind: 'transform',
 	accepts: ['audio/*', 'video/*'],
@@ -443,6 +444,7 @@ export const audioTool = defineTool({
 	needs: ['webcodecs'],
 	memoryFactor: 2,
 	ui: 'media-range',
+	next: ['media.visualiser', 'media.editor', 'media.silence'],
 	params: [
 		{
 			id: 'to',
@@ -462,16 +464,118 @@ export const audioTool = defineTool({
 		{ id: 'fadeIn', label: 'Fade in', type: 'range', default: 0, min: 0, max: 10, step: 0.5, unit: 's' },
 		{ id: 'fadeOut', label: 'Fade out', type: 'range', default: 0, min: 0, max: 10, step: 0.5, unit: 's' },
 		{ id: 'normalize', label: 'Even out the volume (peak normalise)', type: 'boolean', default: false },
+		{ id: 'channels', label: 'Channels', type: 'select', default: 'keep', options: [...channelModes], help: 'For more than two channels, Keep uses the usual stereo downmix.' },
+		{ id: 'gain', label: 'Gain', type: 'range', default: 0, min: -24, max: 12, step: 1, unit: 'dB', help: 'Applied after optional peak normalisation. Increasing gain can clip loud sounds.' },
 		quality('high')
 	],
 	seo: {
 		answer: 'Convert audio to MP3, M4A, WAV or OGG in your browser — and cut it, fade it in and out, make quiet recordings louder, or turn any song into an iPhone ringtone.',
-		steps: ['Drop audio (or a video).', 'Mark the part you want while it plays, and set fades or volume.', 'Pick the format — or “iPhone ringtone” — and press Run.'],
+		steps: ['Drop audio (or a video).', 'Mark the part you want while it plays. Choose channels, fades and gain.', 'Pick the format — or “iPhone ringtone” — and press Run.'],
 		limits: ['iPhone ringtones can be up to 40 seconds; longer picks keep 30 seconds.', 'FLAC isn’t offered because browsers can’t encode it yet — WAV is lossless too.'],
 		faq: [
 			{ q: 'How do I add the ringtone to my iPhone?', a: 'Open the .m4r file in Finder (Mac) or iTunes (Windows) with your iPhone connected, or use GarageBand on the phone: share the file to GarageBand, then “Share → Ringtone”.' },
 			{ q: 'What does “Even out the volume” do?', a: 'It raises (or lowers) the whole clip so its loudest moment sits just below the maximum, without distortion.' }
 		]
+	}
+});
+
+const soundStudio = {
+	version: 1,
+	category: 'media',
+	kind: 'studio',
+	batch: 'none',
+	env: 'main',
+	temporary: true,
+	offlineReady: true,
+	accepts: ['audio/*'],
+	minFiles: 1,
+	maxFiles: 1,
+	params: []
+} satisfies Partial<ToolMeta>;
+
+const soundLimit = 'Short, continuous mono or stereo recordings, 8–96 kHz. PCM WAV works best. Other codecs depend on your browser. Limits are shown for this device.';
+
+export const audioVisualiser = defineTool({
+	...soundStudio,
+	id: 'media.visualiser',
+	ui: 'audio-visualiser',
+	title: 'Audio visualiser',
+	summary: 'See a waveform and spectrogram, listen to each channel or solve a sound puzzle.',
+	keywords: ['audio lab', 'audio visualizer', 'spectrogram', 'waveform', 'frequency spectrum', 'spectrum analyzer', 'audio puzzle', 'audio flag', 'hidden word', 'loop audio', 'listen backwards', 'left and right channels'],
+	icon: 'audio-lines',
+	produces: ['image/png'],
+	seo: {
+		answer: 'Explore a recording at its original sample rate. Compare the waveform with the frequencies in the sound, or find the word in a practice spectrogram.',
+		steps: ['Choose a recording or try the built-in puzzle.', 'Select a channel or a time range. Play it forward, loop it or listen in reverse.', 'Inspect a point and save the annotated graph as a PNG.'],
+		limits: [soundLimit, 'The spectrogram shows peak levels in overlapping time windows, not instantaneous pitches.']
+	}
+});
+
+export const mediaInfo = defineTool({
+	...soundStudio,
+	id: 'media.info',
+	ui: 'media-info',
+	title: 'Media information report',
+	summary: 'Check audio and video streams, codecs, duration, dimensions, sample rates and tags.',
+	keywords: ['media info', 'mediainfo', 'recording details', 'video metadata', 'audio metadata', 'video resolution', 'audio channels', 'sample rate', 'codec', 'id3 tags', 'file duration'],
+	icon: 'info',
+	accepts: ['audio/*', 'video/*'],
+	produces: [],
+	seo: {
+		answer: 'Read the container and stream information in a local recording or video without playing, uploading or changing the file.',
+		steps: ['Open one audio or video file.', 'Compare the reported streams and review any available text tags.'],
+		limits: ['Shows the fields the reader recognises, not a complete privacy audit. Missing fields are marked unavailable.']
+	}
+});
+
+export const silenceTrimmer = defineTool({
+	...soundStudio,
+	id: 'media.silence',
+	ui: 'silence-trimmer',
+	title: 'Silence trimmer',
+	summary: 'Shorten quiet pauses inside a recording while keeping space around the words.',
+	keywords: ['remove silence', 'trim silence', 'remove pauses', 'shorten pauses', 'silence detection', 'dead air', 'podcast editing', 'voice notes'],
+	icon: 'scissors',
+	produces: ['audio/wav'],
+	seo: {
+		answer: 'Remove pauses longer than a minimum duration, keeping a margin on each side of the sound. Preview the exact WAV before saving.',
+		steps: ['Open a recording and choose how quiet and how long a pause must be.', 'Set the margins and decide whether to trim the ends too.', 'Review the cuts, listen and download a new WAV.'],
+		limits: [soundLimit, 'Quiet speech can fall below the threshold. Listen before saving.']
+	}
+});
+
+export const audioEditor = defineTool({
+	...soundStudio,
+	id: 'media.editor',
+	ui: 'audio-editor',
+	title: 'Audio editor',
+	summary: 'Change speed, tempo or pitch, reverse a recording, swap channels and adjust gain.',
+	keywords: ['edit audio', 'change pitch', 'pitch shifter', 'change tempo', 'time stretch', 'speed up audio', 'slow down audio', 'reverse audio', 'swap channels', 'isolate left channel', 'semitones'],
+	icon: 'file-music',
+	produces: ['audio/wav'],
+	seo: {
+		answer: 'Change tempo without changing pitch, transpose a recording without changing its length, or adjust both together with speed. Preview and export a new WAV.',
+		steps: ['Choose an audio file.', 'Set speed, tempo and pitch. Choose channels, gain and playback direction.', 'Build the preview, listen and download the edited audio.'],
+		limits: [soundLimit, 'Large changes can sound uneven and need extra working space. WAV exports use 16-bit PCM without source tags.']
+	}
+});
+
+export const metronome = defineTool({
+	...soundStudio,
+	id: 'media.metronome',
+	ui: 'metronome',
+	title: 'Metronome',
+	summary: 'Practise to a steady beat with custom accents, rests and a visual count.',
+	keywords: ['bpm', 'beats per minute', 'click track', 'music practice', 'beat counter', 'rhythm', 'tempo trainer', 'accent pattern'],
+	icon: 'timer',
+	accepts: [],
+	minFiles: 0,
+	maxFiles: 0,
+	produces: [],
+	seo: {
+		answer: 'Set a tempo and mark individual beats as normal, accented or silent. Follow the visual count with or without the click.',
+		steps: ['Choose beats per minute and beats per bar.', 'Set your pattern and volume.', 'Press Start to practise, then Stop to silence the click.'],
+		limits: ['Keep this tab in view. A browser can suspend audio or slow timers in the background.']
 	}
 });
 
