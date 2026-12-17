@@ -20,6 +20,7 @@
 	import CompareSlider from './CompareSlider.svelte';
 	import FileThumb from './FileThumb.svelte';
 	import Icon from './Icon.svelte';
+	import MoreStudios from './MoreStudios.svelte';
 	import SupportLink from './SupportLink.svelte';
 
 	interface Props {
@@ -251,6 +252,7 @@
 			</div>
 		</div>
 	{/if}
+	{#if cat && results.length}<MoreStudios {cat} files={results} shown={nextTools} />{/if}
 </section>
 
 <style>

@@ -10,10 +10,9 @@ class Ui {
 	private temporary?: { tool: string; files: TFile[] };
 	updateReady = $state(false);
 
-	/** Do not persist applicant files, even when the user keeps their normal shelf between visits. */
+	/** The receiving studio claims temporary files during navigation, before its lazy import. */
 	async openWithFiles(href: string, files: TFile[], tool?: ToolMeta, from?: string) {
-		const transfer =
-			tool?.ui === 'application' || tool?.ui === 'resume' ? { tool: tool.id, files } : undefined;
+		const transfer = tool?.temporary ? { tool: tool.id, files } : undefined;
 		this.temporary = transfer;
 		this.handoff = transfer ? [] : shelf.add(files, from).map((item) => item.id);
 		try {

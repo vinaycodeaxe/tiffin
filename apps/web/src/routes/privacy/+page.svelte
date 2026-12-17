@@ -10,6 +10,7 @@
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
+	import { removeToolSettings, toolSettingKeys } from '#lib/stores/tool-settings.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { PACK_CACHE } from '#lib/cache-names.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -22,6 +23,7 @@
 	/** 2FA accounts the user chose to remember (see the 2FA code generator). */
 	let otpAccounts = $state(0);
 	let savedRequirements = $state<number | null>(0);
+	let savedSettings = $state<number | null>(0);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
@@ -33,6 +35,11 @@
 	});
 
 	async function refresh() {
+		try {
+			savedSettings = toolSettingKeys().length;
+		} catch {
+			savedSettings = null;
+		}
 		try {
 			savedRequirements = savedCodes().length;
 		} catch {
@@ -57,13 +64,14 @@
 	}
 
 	async function clear(
-		what: 'shelf' | 'recipes' | 'checklists' | 'stats' | 'packs' | 'otp' | 'all'
+		what: 'shelf' | 'recipes' | 'checklists' | 'settings' | 'stats' | 'packs' | 'otp' | 'all'
 	) {
 		if (what === 'shelf' || what === 'all') await shelf.clear();
 		if (what === 'recipes' || what === 'all') recipes.clear();
 		if (what === 'stats' || what === 'all') stats.reset();
 		if (what === 'packs' || what === 'all') await caches.delete(PACK_CACHE);
 		try {
+			if (what === 'settings') removeToolSettings();
 			if (what === 'checklists') removeCode();
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
 			if (what === 'all') {
@@ -295,6 +303,24 @@
 					aria-label="Clear saved requirements"
 					onclick={() => clear('checklists')}
 					disabled={savedRequirements === 0}
+				>
+					Clear
+				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>Saved tool settings</strong>
+					<span class="muted">
+						— {savedSettings === null ? 'Storage unavailable' : `${savedSettings} saved`}. Only
+						display and export choices you saved, never file contents.
+					</span>
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					aria-label="Clear saved tool settings"
+					onclick={() => clear('settings')}
+					disabled={savedSettings === 0}
 				>
 					Clear
 				</Button>

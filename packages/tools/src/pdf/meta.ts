@@ -48,7 +48,7 @@ export const pages = defineTool({
 	title: 'Organize pages',
 	summary: 'Reorder, rotate, delete, extract or split pages.',
 	category: 'pdf',
-	keywords: ['rotate', 'delete pages', 'remove pages', 'extract', 'reorder', 'split', 'reverse', 'sort'],
+	keywords: ['rotate', 'delete pages', 'remove pages', 'extract', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
 	icon: 'layout-grid',
 	kind: 'transform',
 	accepts: pdf,
@@ -539,6 +539,7 @@ export const resume = defineTool({
 	maxFiles: 1,
 	env: 'main',
 	ui: 'resume',
+	temporary: true,
 	offlineReady: true,
 	params: [],
 	seo: {

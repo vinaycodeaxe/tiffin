@@ -10,6 +10,7 @@ export class ToolRegistry {
 
 	register(meta: ToolMeta): void {
 		if (this.tools.has(meta.id)) throw new Error(`Duplicate tool id: ${meta.id}`);
+		if (meta.temporary && meta.kind !== 'studio') throw new Error(`Temporary tools must be studios: ${meta.id}`);
 		const ids = new Set<string>();
 		for (const p of meta.params) {
 			if (ids.has(p.id)) throw new Error(`Duplicate param ${p.id} in ${meta.id}`);

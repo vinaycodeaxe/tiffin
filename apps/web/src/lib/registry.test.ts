@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { fileSuggestions, registry, resultSuggestions, searchTools } from './registry';
 
+it('finds everyday jobs on their existing tool pages', () => {
+	expect(searchTools('receipt generator', 1)[0]?.id).toBe('utility.invoice');
+	expect(searchTools('receipt maker', 1)[0]?.id).toBe('utility.invoice');
+	expect(searchTools('split PDF', 1)[0]?.id).toBe('pdf.pages');
+	expect(searchTools('PDF splitter', 1)[0]?.id).toBe('pdf.pages');
+	expect(searchTools('pdf', 1)[0]?.id).toBe('pdf.merge');
+});
+
 it('matches applicant searches with or without a space before KB', () => {
 	for (const [id, terms] of [
 		[

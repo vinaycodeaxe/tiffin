@@ -124,6 +124,8 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[]) {
 		if (t.id === 'pdf.compress' && files.length === 1) return -1;
 		const i = filePriority.indexOf(t.id);
 		if (i !== -1) return i;
+		// An any-file studio isn't a more specific match just because it needs two files.
+		if (t.temporary && t.accepts.includes('*/*')) return 300;
 		if ((t.minFiles ?? 1) > 1) return filePriority.length;
 		return t.accepts.includes('*/*') ? 200 : 100;
 	};

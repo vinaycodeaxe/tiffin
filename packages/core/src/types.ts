@@ -114,6 +114,8 @@ export interface ToolMeta {
 	memoryFactor?: number;
 	/** Custom UI component key (studios and tools with bespoke editors). */
 	ui?: string;
+	/** Studio takes handoffs once, in memory, without adding files to the shelf or a recent visit. */
+	temporary?: true;
 	/** Shown on the "Works offline" chip: true when no pack download is needed. */
 	offlineReady?: boolean;
 	/**

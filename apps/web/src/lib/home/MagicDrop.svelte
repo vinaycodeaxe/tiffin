@@ -8,6 +8,7 @@
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
+	import MoreStudios from '#lib/ui/MoreStudios.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import sunset from './sunset.svg';
@@ -20,6 +21,7 @@
 	/** Which tools take which files: the whole catalogue, loaded with the first drop. */
 	let cat = $state.raw<Catalogue | null>(null);
 	const suggestions = $derived(cat?.fileSuggestions(dropped));
+	const shown = $derived(suggestions?.tools.slice(0, 9) ?? []);
 
 	/** Pre-fill from the OS (file handler / share sheet). */
 	export async function take(list: File[]) {
@@ -143,7 +145,7 @@
 			{#if suggestions?.tools.length}
 				<h3 class="eyebrow">Suggested tools</h3>
 				<div class="grid tools">
-					{#each suggestions.tools.slice(0, 9) as t (t.id)}
+					{#each shown as t (t.id)}
 						<button
 							type="button"
 							class="opt"
@@ -156,6 +158,7 @@
 						</button>
 					{/each}
 				</div>
+				{#if cat}<MoreStudios {cat} files={dropped} {shown} />{/if}
 				{#if suggestions.recipes.length}
 					<h3 class="eyebrow">Recipes · several steps in one click</h3>
 					<div class="grid">

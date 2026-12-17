@@ -478,6 +478,8 @@ test('routes applicant queries on the catalogue and keyboard palette', async ({ 
 		['résumé', 'Resume readability checker'],
 		['CV', 'Resume readability checker'],
 		['PDF 200 KB', 'Compress PDF'],
+		['receipt generator', 'Invoice generator'],
+		['split PDF', 'Organize pages'],
 		['pdf', 'Merge PDF']
 	] as const;
 	await page.goto('tools');
