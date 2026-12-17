@@ -1,0 +1,116 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { accepts, ToolError, type TFile } from '@tiffin/core';
+	import { toTFile } from '#lib/stores/shelf.svelte.js';
+	import Button from '#lib/ui/Button.svelte';
+	import DropZone from '#lib/ui/DropZone.svelte';
+	import type { Intake } from './stills.svelte.js';
+
+	let {
+		takeFiles,
+		accept,
+		label,
+		value,
+		maxBytes,
+		onvalue
+	}: Intake & {
+		label: string;
+		value: string;
+		maxBytes: number;
+		onvalue: (content: string) => void;
+	} = $props();
+	let loading = $state(false);
+	let error = $state('');
+	let version = 0;
+
+	function change(text: string) {
+		version++;
+		loading = false;
+		error = '';
+		onvalue(text);
+	}
+
+	async function read(list: (File | TFile)[]) {
+		change('');
+		const id = version;
+		loading = true;
+		try {
+			if (list.length !== 1) throw new ToolError('Open one text file at a time.');
+			const input = list[0]!;
+			const file = 'blob' in input ? input : await toTFile(input);
+			if (!accepts(accept, file.type))
+				throw new ToolError('Choose a UTF-8 text file or paste plain text.');
+			if (file.blob.size > maxBytes)
+				throw new ToolError(`Use up to ${maxBytes / 1000} KB of UTF-8 text.`);
+			const data = await file.blob.arrayBuffer();
+			if (id !== version) return;
+			const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+			if (text.includes('\0'))
+				throw new ToolError('This looks like binary data. Choose a UTF-8 text file.');
+			if (!text.trim()) throw new ToolError('This file has no text to use.');
+			onvalue(text);
+		} catch (e) {
+			if (version === id)
+				error = e instanceof ToolError ? e.message : 'Could not read this file as UTF-8 text.';
+		} finally {
+			if (version === id) loading = false;
+		}
+	}
+
+	function filesFromEditor(event: ClipboardEvent | DragEvent) {
+		const transfer = 'clipboardData' in event ? event.clipboardData : event.dataTransfer;
+		if (!transfer?.files.length) return;
+		event.preventDefault();
+		void read([...transfer.files]);
+	}
+
+	onMount(() => {
+		const files = takeFiles();
+		if (files.length) void read(files);
+		return () => {
+			version++;
+		};
+	});
+</script>
+
+<div class="fields">
+	<label>
+		{label}
+		<textarea
+			class="input"
+			rows="9"
+			autocomplete="off"
+			autocapitalize="off"
+			spellcheck="false"
+			placeholder="Type or paste plain text here"
+			{value}
+			oninput={(e) => change(e.currentTarget.value)}
+			ondragover={(e) => {
+				if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+			}}
+			ondrop={filesFromEditor}
+			onpaste={filesFromEditor}></textarea>
+	</label>
+	<DropZone {accept} paste title="Text file" onfiles={read}>
+		{#snippet children(choose)}
+			<div class="row">
+				<Button icon="file-text" onclick={choose}>Open text file</Button>
+				<Button variant="ghost" icon="x" onclick={() => change('')}>
+					{loading ? 'Cancel' : 'Clear'}
+				</Button>
+				<span class="hint" role="status">
+					{loading
+						? 'Opening…'
+						: `Drop a UTF-8 file to replace the text · ${maxBytes / 1000} KB maximum`}
+				</span>
+			</div>
+		{/snippet}
+	</DropZone>
+	{#if error}<p role="alert">{error}</p>{/if}
+</div>
+
+<style>
+	.row {
+		padding: var(--s-3);
+	}
+</style>

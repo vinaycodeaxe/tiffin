@@ -303,6 +303,32 @@ export const jsonTypes = defineTool({
 	}
 });
 
+export const codeSnapshot = defineTool({
+	id: 'dev.code-snapshot',
+	version: 1,
+	title: 'Code snapshot',
+	summary: 'Turn a code snippet into a PNG with indentation, line wrapping and optional line numbers.',
+	category: 'dev',
+	keywords: ['code screenshot', 'code to image', 'code to png', 'snippet', 'source code', 'picture of code', 'text to image', 'code sharing'],
+	icon: 'file-code',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['text/*', 'application/json', 'application/xml', 'application/yaml', 'application/javascript'],
+	produces: ['image/png'],
+	batch: 'none',
+	minFiles: 1,
+	maxFiles: 1,
+	env: 'main',
+	ui: 'code-snapshot',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Create a readable PNG of source code without running it. Text stays on this device, including any links, and a local monospace font keeps indentation visible.',
+		steps: ['Paste a snippet or open one UTF-8 text file.', 'Choose a light or dark background, wrapping and line numbers.', 'Review the full snippet, then download its PNG.'],
+		limits: ['Tabs display as four spaces. For longer listings, make several snapshots.']
+	}
+});
+
 export const format = defineTool({
 	id: 'dev.format',
 	version: 1,

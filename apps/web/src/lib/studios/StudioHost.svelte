@@ -41,6 +41,8 @@
 		'image-comparison': () => import('./publishing/ImageComparison.svelte'),
 		'images-to-gif': () => import('./publishing/GifStudio.svelte'),
 		'colour-vision': () => import('./publishing/VisionStudio.svelte'),
+		'code-snapshot': () => import('./publishing/CodeSnapshot.svelte'),
+		'thread-splitter': () => import('./publishing/ThreadStudio.svelte'),
 		timestamp: () => import('./TimestampStudio.svelte'),
 		cron: () => import('./CronStudio.svelte'),
 		base: () => import('./BaseStudio.svelte'),

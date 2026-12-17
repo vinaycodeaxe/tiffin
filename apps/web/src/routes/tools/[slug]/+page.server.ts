@@ -64,6 +64,11 @@ const related: Record<string, string[]> = {
 	'media.frames': ['image.to-gif', 'media.to-gif', 'image.collage', 'image.compare'],
 	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
 	'image.palette': ['image.colour-vision', 'dev.color', 'image.gradient', 'image.photo-editor'],
+	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],
+	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
+	'text.thread': ['text.count', 'text.clean', 'image.social-card', 'dev.code-snapshot'],
+	'text.count': ['text.thread', 'text.clean', 'text.case', 'text.markdown'],
+	'image.social-card': ['text.thread', 'dev.code-snapshot', 'image.photo-editor', 'image.gradient'],
 	'image.crop': [
 		'image.photo-editor',
 		'image.resize',
