@@ -17,11 +17,18 @@ import { aspectRatio, centeredBox, cropHandles, cropRect, dragBox, fitAspect, fr
 import { areasParam, blockSize, parseAreas } from '../src/lib/areas';
 import { gradientLine, screenshotSize } from '../src/lib/creator';
 import { locateDetails, pixelBox, validBox } from '../src/lib/screenshot';
+import { percentageSize } from '../src/lib/image';
+import { device } from './helpers';
 
 const hex = (s: string) => toHex(parseColor(s)!);
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, 6));
 
 describe('creator geometry', () => {
+	it('rounds both sides independently with at least one pixel and applies device caps', () => {
+		expect(percentageSize(101, 67, 50, device)).toEqual({ w: 51, h: 34 });
+		expect(percentageSize(1, 100, 1, device)).toEqual({ w: 1, h: 1 });
+		expect(() => percentageSize(4000, 4000, 400, device)).toThrow(/limits/);
+	});
 	it('rounds private selections out to whole source pixels and rejects empty or overflowing covers', () => {
 		const size = { width: 120, height: 80 };
 		const box = pixelBox(size, 120.3, 35.01, 23.99, -0.1);
@@ -65,6 +72,15 @@ describe('creator geometry', () => {
 });
 
 describe('colour parsing and formats', () => {
+	it('round-trips HSV, sRGB and linear channels including alpha and black', () => {
+		for (const source of ['#de8a4c80', '#000000', '#efefef', '#030104']) {
+			const f = formatAll(parseColor(source)!);
+			for (const color of [f.hsv, f.srgb, f.linear]) expect(hex(color)).toBe(source);
+		}
+		expect(hex('hsb(0.5turn, 100, 50)')).toBe('#008080');
+		expect(hex('color(srgb-linear 0.5 0 1)')).toBe('#bc00ff');
+		expect(parseColor('color(srgb 1 0)')).toBeNull();
+	});
 	it('reads every CSS colour syntax', () => {
 		expect(hex('#ff8800')).toBe('#ff8800');
 		expect(hex('f80')).toBe('#ff8800');

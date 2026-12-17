@@ -1,6 +1,6 @@
 import { renameFile, type RunFn } from '@tiffin/core';
 import { cropRect, frameSize } from '../lib/crop';
-import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, hasAlpha, keepFormat, resizeTo, type ImageFormat } from '../lib/image';
+import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, hasAlpha, keepFormat, percentageSize, resizeTo, roundCorners, type ImageFormat } from '../lib/image';
 import { bool, makeFile, num, str } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
@@ -30,10 +30,15 @@ export const run: RunFn = async (files, params, ctx) => {
 	bitmap.close();
 
 	const width = Math.round(num(params.width, 0));
-	if (width > 0 && width !== out.width) out = resizeTo(out, width, Math.max(1, Math.round((width * out.height) / out.width)));
+	if (params.scaleMode === 'percent') {
+		const { w, h } = percentageSize(out.width, out.height, num(params.percent, 100), ctx.device);
+		if (w !== out.width || h !== out.height) out = resizeTo(out, w, h);
+	} else if (width > 0 && width !== out.width) out = resizeTo(out, width, Math.max(1, Math.round((width * out.height) / out.width)));
 
+	const rounded = params.shape === 'rounded';
+	if (rounded) roundCorners(out, num(params.corners, 12));
 	const chosen = str(params.format, 'keep');
-	const format: ImageFormat = circle ? 'png' : chosen === 'keep' ? keepFormat(f.type, hasAlpha(out, out.width, out.height)) : (chosen as ImageFormat);
+	const format: ImageFormat = circle || rounded ? 'png' : chosen === 'keep' ? keepFormat(f.type, hasAlpha(out, out.width, out.height)) : (chosen as ImageFormat);
 	const blob = await encodeImage(out, format, num(params.quality, 90));
 	ctx.log(`${f.name}: ${srcSize} → ${out.width}×${out.height}${circle ? ' circle' : ''}`);
 	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: 'cropped' }), FORMAT_MIME[format], blob)];

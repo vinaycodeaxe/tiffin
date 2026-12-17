@@ -3,14 +3,36 @@ import { fontFor } from './watermark';
 import { wrapText } from './wrap';
 
 export interface Gradient {
-	kind: 'linear' | 'radial';
+	kind: 'linear' | 'radial' | 'mesh';
 	angle: number;
 	x: number;
 	y: number;
+	mesh?: { x: number; y: number; spread: number };
 	stops: { colour: string; at: number }[];
 }
 
+/** CSS paints the first layer on top. Canvas paints these same colour pools in reverse. */
+function meshLayers(g: Gradient) {
+	const { x, y, spread } = g.mesh ?? { x: 80, y: 75, spread: 85 };
+	const [start, middle] = g.stops;
+	return {
+		base: g.stops.at(-1)!.colour,
+		spread,
+		pools: [
+			{ x: g.x, y: g.y, colour: start!.colour },
+			...(g.stops.length > 2 ? [{ x, y, colour: middle!.colour }] : [])
+		]
+	};
+}
+
 export function gradientCss(g: Gradient): string {
+	if (g.kind === 'mesh') {
+		const { base, spread, pools } = meshLayers(g);
+		const layers = pools.map(({ x, y, colour }) =>
+			`radial-gradient(circle farthest-corner at ${x}% ${y}%, ${colour} 0%, ${colour}00 ${spread}%)`
+		);
+		return `background: ${[...layers, base].join(', ')};`;
+	}
 	const direction = g.kind === 'linear' ? `${g.angle}deg` : `circle farthest-corner at ${g.x}% ${g.y}%`;
 	const stops = g.stops.map(({ colour, at }) => `${colour} ${at}%`);
 	return `background: ${g.kind}-gradient(${direction}, ${stops.join(', ')});`;
@@ -27,6 +49,22 @@ export function gradientLine(w: number, h: number, angle: number): [number, numb
 
 export function paintGradient(ctx: CanvasRenderingContext2D, g: Gradient): void {
 	const { width: w, height: h } = ctx.canvas;
+	if (g.kind === 'mesh') {
+		const { base, spread, pools } = meshLayers(g);
+		ctx.fillStyle = base;
+		ctx.fillRect(0, 0, w, h);
+		for (const pool of pools.reverse()) {
+			const x = w * pool.x / 100;
+			const y = h * pool.y / 100;
+			const radius = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) * spread / 100;
+			const layer = ctx.createRadialGradient(x, y, 0, x, y, radius);
+			layer.addColorStop(0, pool.colour);
+			layer.addColorStop(1, `${pool.colour}00`);
+			ctx.fillStyle = layer;
+			ctx.fillRect(0, 0, w, h);
+		}
+		return;
+	}
 	const x = w * g.x / 100;
 	const y = h * g.y / 100;
 	const paint = g.kind === 'linear'

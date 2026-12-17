@@ -40,6 +40,8 @@
 	let target = $state<SizeTarget>();
 	let sample = $state(false);
 	let reviewing = $state(false);
+	let initials = $state(false);
+	const privateMode = $derived(reviewing || initials);
 	let params = $state<Params>({});
 	const run = new RunState();
 	let rejected = $state<string[]>([]);
@@ -124,7 +126,7 @@
 	async function onfiles(list: File[]) {
 		const t = await Promise.all(list.map((f) => toTFile(f)));
 		// A switch to private intake discards even a batch still being identified.
-		if (reviewing) return;
+		if (privateMode) return;
 		shelf.add(t);
 		addTFiles(t);
 	}
@@ -180,7 +182,7 @@
 	</Button>
 {/snippet}
 
-<div class="workspace" class:reviewing>
+<div class="workspace" class:reviewing={privateMode}>
 	<div class="col main">
 		{#if noCodecs}
 			<p class="codecs" role="note">
@@ -212,7 +214,28 @@
 				{/if}
 			</div>
 		{/if}
-		{#if reviewing}
+		{#if tool.ui === 'favicon' && !files.length}
+			<div class="card inputs">
+				<Button
+					icon={initials ? 'trash' : 'type'}
+					onclick={() => {
+						clearAll();
+						initials = !initials;
+					}}
+				>
+					{initials ? 'Clear & return to logos' : 'Use initials or emoji'}
+				</Button>
+			</div>
+		{/if}
+		{#if initials}
+			{#await import('./FaviconAssist.svelte')}
+				<p role="status">Opening icon editor…</p>
+			{:then { default: Editor }}
+				<Editor specs={tool.params} {params} />
+			{:catch}
+				<p role="alert">Could not open the editor. Open it once while online to use it offline.</p>
+			{/await}
+		{:else if reviewing}
 			{#await import('#lib/studios/publishing/ScreenshotReview.svelte')}
 				<p role="status">Opening private review…</p>
 			{:then { default: Review }}
@@ -283,7 +306,7 @@
 			</p>
 		{/if}
 
-		{#if !reviewing && !sample && shelfCandidates.length && !run.running}
+		{#if !privateMode && !sample && shelfCandidates.length && !run.running}
 			<details class="shelf-pick">
 				<summary>
 					<Icon name="layers" size={16} /> Use files from your shelf ({shelfCandidates.length})
@@ -352,7 +375,7 @@
 		{/if}
 	</div>
 
-	{#if !reviewing}
+	{#if !privateMode}
 		<aside class="col side">
 			<section class="card options" aria-label="Options">
 				<h2 class="eyebrow">Options</h2>

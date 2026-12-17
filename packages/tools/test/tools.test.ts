@@ -72,6 +72,21 @@ describe('catalog integrity', () => {
 		const podcast = starterRecipes.find((recipe) => recipe.id === 'podcast-ready-audio')!;
 		expect(podcast.steps.at(-1)).toEqual({ tool: step.tool, v: step.v, params });
 	});
+
+	it('preserves v1 crop sizing, resize presets and the original favicon files', () => {
+		const steps: Recipe['steps'] = [
+			{ tool: 'image.crop', v: 1, params: { width: 512, shape: 'circle' } },
+			{ tool: 'image.resize', v: 1, params: { preset: 'thumb-320' } },
+			{ tool: 'image.favicon', v: 1, params: { output: 'files' } }
+		];
+		const recipe: Recipe = { schema: 'recipe/1', name: 'Logo', steps };
+		expect(validateRecipe(recipe, registry)).toEqual([]);
+		expect(normalizeRecipe(recipe, registry).steps).toMatchObject([
+			{ params: { width: 512, scaleMode: 'width', shape: 'circle' } },
+			{ params: { preset: 'thumb-320', corners: 0, upscale: false } },
+			{ params: { output: 'files', launchers: false } }
+		]);
+	});
 });
 
 describe('archive tools', () => {

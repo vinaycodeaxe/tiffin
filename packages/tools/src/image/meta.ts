@@ -1,4 +1,4 @@
-import { STILL_IMAGE_TYPES, type ToolMeta } from '@tiffin/core';
+import { STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
 import { maxGifFrames } from '../lib/still-limits';
 import { defineTool } from '../lib/util';
@@ -52,13 +52,33 @@ export const compress = defineTool({
 	}
 });
 
+const percent = {
+	id: 'percent', label: 'Scale', type: 'number', default: 100, min: 1, max: 400, unit: '%',
+	help: 'Scales each image independently. Above 100% enlarges it.'
+} satisfies ParamSpec;
+const corners = {
+	id: 'corners', label: 'Round corners', type: 'range', default: 0, min: 0, max: 50, unit: '%',
+	help: 'Radius as a share of the shorter side. Rounded corners save as a transparent PNG.'
+} satisfies ParamSpec;
+const sizeOptions = [
+	{ value: 'custom', label: 'Custom size' },
+	{ value: 'percent', label: 'Percentage' },
+	{ value: 'square-1080', label: 'Square post 1080×1080' },
+	{ value: 'portrait-1080', label: 'Portrait post 1080×1350' },
+	{ value: 'story-1080', label: 'Story 1080×1920' },
+	{ value: 'hd-1920', label: 'Full HD 1920×1080' },
+	{ value: 'passport-35x45', label: 'Passport photo 35×45 mm' },
+	{ value: 'thumb-320', label: 'Thumbnail 320 px' }
+];
+const fixedSize = { param: 'preset', equals: sizeOptions.map(o => o.value).filter(v => v !== 'percent') };
+
 export const resize = defineTool({
 	id: 'image.resize',
-	version: 1,
+	version: 2,
 	title: 'Resize & crop',
 	summary: 'Resize, crop to a ratio, rotate or flip — with social and passport presets.',
 	category: 'image',
-	keywords: ['scale', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio'],
+	keywords: ['scale', 'percentage', 'resize by percent', 'round corners', 'rounded transparent corners', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio'],
 	icon: 'scaling',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -68,24 +88,12 @@ export const resize = defineTool({
 	offlineReady: true,
 	memoryFactor: 8,
 	params: [
-		{
-			id: 'preset',
-			label: 'Preset',
-			type: 'select',
-			default: 'custom',
-			options: [
-				{ value: 'custom', label: 'Custom size' },
-				{ value: 'square-1080', label: 'Square post 1080×1080' },
-				{ value: 'portrait-1080', label: 'Portrait post 1080×1350' },
-				{ value: 'story-1080', label: 'Story 1080×1920' },
-				{ value: 'hd-1920', label: 'Full HD 1920×1080' },
-				{ value: 'passport-35x45', label: 'Passport photo 35×45 mm' },
-				{ value: 'thumb-320', label: 'Thumbnail 320 px' }
-			]
-		},
+		{ id: 'preset', label: 'Preset', type: 'select', default: 'custom', options: sizeOptions },
+		{ ...percent, showIf: { param: 'preset', equals: 'percent' } },
 		{
 			id: 'fit',
 			label: 'Fit',
+			showIf: fixedSize,
 			type: 'select',
 			default: 'contain',
 			options: [
@@ -97,7 +105,8 @@ export const resize = defineTool({
 		},
 		{ id: 'width', label: 'Width', type: 'number', default: 1600, min: 0, max: 20000, unit: 'px', showIf: { param: 'preset', equals: 'custom' } },
 		{ id: 'height', label: 'Height', type: 'number', default: 1600, min: 0, max: 20000, unit: 'px', showIf: { param: 'preset', equals: 'custom' } },
-		{ id: 'upscale', label: 'Allow enlarging', type: 'boolean', default: false, advanced: true },
+		corners,
+		{ id: 'upscale', label: 'Allow enlarging', type: 'boolean', default: false, advanced: true, showIf: fixedSize },
 		{ id: 'background', label: 'Pad color', type: 'color', default: '#ffffff', showIf: { param: 'fit', equals: 'pad' } },
 		{
 			id: 'rotate',
@@ -113,12 +122,12 @@ export const resize = defineTool({
 			]
 		},
 		{ id: 'flip', label: 'Mirror horizontally', type: 'boolean', default: false, advanced: true },
-		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true },
+		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true, showIf: { param: 'corners', equals: 0 } },
 		{ id: 'quality', label: 'Quality', type: 'range', default: 88, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
-		answer: 'Resize to exact pixels, crop to Instagram or passport ratios, rotate and flip — in bulk, on your device.',
-		steps: ['Drop images.', 'Pick a preset or type a size, then choose how it should fit.', 'Press Run.']
+		answer: 'Resize to pixels or a percentage, crop to Instagram or passport ratios, rotate, flip and round the corners — in bulk, on your device.',
+		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press Run.']
 	}
 });
 
@@ -723,16 +732,17 @@ export const socialCard = defineTool({
 
 export const gradient = defineTool({
 	...creator,
+	version: 2,
 	id: 'image.gradient',
 	title: 'Gradient generator',
-	summary: 'Create a linear or radial background, copy the CSS and save a matching PNG.',
-	keywords: ['css gradient', 'color', 'colour', 'background maker', 'wallpaper', 'linear-gradient', 'radial-gradient', 'hex'],
+	summary: 'Create a linear, radial or mesh background, copy the CSS and save a matching PNG.',
+	keywords: ['css gradient', 'color', 'colour', 'mesh gradient', 'blend', 'background maker', 'wallpaper', 'linear-gradient', 'radial-gradient', 'hex'],
 	icon: 'palette',
 	mode: 'gradient',
 	accepts: [],
 	seo: {
-		answer: 'Design linear and radial gradients with two or three colours, fine-tune the stops, and copy the CSS or download a PNG at your chosen size.',
-		steps: ['Choose a starting palette or enter your own HEX colours.', 'Set the angle or radial centre and adjust the middle stop.', 'Copy the CSS background declaration or download the PNG.'],
+		answer: 'Design linear, radial and mesh gradients with two or three colours, fine-tune the blend, and copy the CSS or download a PNG at your chosen size.',
+		steps: ['Choose a starting palette or enter your own HEX colours.', 'Set the angle or radial centre, or position two pools of colour in Mesh.', 'Copy the CSS background declaration or download the PNG.'],
 		faq: [{ q: 'Will the CSS match the PNG?', a: 'Use the same width and height for the closest match. CSS recalculates the gradient as the box changes shape.' }]
 	}
 });
@@ -847,11 +857,11 @@ export const vision = defineTool({
 
 export const crop = defineTool({
 	id: 'image.crop',
-	version: 1,
+	version: 2,
 	title: 'Crop image',
 	summary: 'Drag to crop — ratio presets, circle crop, rotate and straighten.',
 	category: 'image',
-	keywords: ['crop', 'cut out', 'trim', 'circle crop', 'round photo', 'profile picture', 'aspect ratio', 'straighten', 'rotate', 'a4', 'passport photo', '16:9'],
+	keywords: ['crop', 'cut out', 'trim', 'circle crop', 'round photo', 'round corners', 'transparent rounded corners', 'percentage', 'profile picture', 'aspect ratio', 'straighten', 'rotate', 'a4', 'passport photo', '16:9'],
 	icon: 'crop',
 	kind: 'transform',
 	accepts: raster,
@@ -888,10 +898,12 @@ export const crop = defineTool({
 			default: 'rect',
 			options: [
 				{ value: 'rect', label: 'Rectangle' },
+				{ value: 'rounded', label: 'Rounded' },
 				{ value: 'circle', label: 'Circle' }
 			],
-			help: 'Circles are saved as PNG with a transparent background.'
+			help: 'Circles and rounded crops are saved as transparent PNGs.'
 		},
+		{ ...corners, default: 12, min: 1, showIf: { param: 'shape', equals: 'rounded' } },
 		{
 			id: 'turn',
 			label: 'Rotate',
@@ -907,13 +919,15 @@ export const crop = defineTool({
 		{ id: 'straighten', label: 'Straighten', type: 'range', default: 0, min: -45, max: 45, step: 0.5, unit: '°' },
 		{ id: 'flip', label: 'Mirror horizontally', type: 'boolean', default: false, advanced: true },
 		{ id: 'box', label: 'Crop area', type: 'text', default: '', advanced: true, help: 'Set by dragging on the image. Empty = the largest centred area. Applies to every image in the batch.' },
-		{ id: 'width', label: 'Resize to width', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, help: '0 keeps the cropped size.' },
+		{ id: 'scaleMode', label: 'Resize after crop', type: 'select', default: 'width', options: [{ value: 'width', label: 'Width' }, { value: 'percent', label: 'Percentage' }] },
+		{ ...percent, showIf: { param: 'scaleMode', equals: 'percent' } },
+		{ id: 'width', label: 'Resize to width', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, showIf: { param: 'scaleMode', equals: 'width' }, help: '0 keeps the cropped size.' },
 		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true, showIf: { param: 'shape', equals: 'rect' } },
 		{ id: 'quality', label: 'Quality', type: 'range', default: 90, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
 		answer: 'Crop photos by dragging, snap to 1:1, 4:5, 16:9, A4 or passport ratios, cut a circle with a transparent background, and straighten tilted shots — on your device.',
-		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Press Run — every image in the batch gets the same crop.'],
+		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press Run — every image in the batch gets the same crop.'],
 		limits: ['Straightening zooms in slightly so no empty corners appear.'],
 		faq: [{ q: 'Can I crop a circle for a profile picture?', a: 'Yes. Choose the Circle shape: the corners become transparent and the result is saved as a PNG.' }]
 	}
@@ -1002,12 +1016,13 @@ export const palette = defineTool({
 
 export const favicon = defineTool({
 	id: 'image.favicon',
-	version: 1,
+	version: 2,
 	title: 'Favicon generator',
-	summary: 'Turn a logo into favicon.ico, Apple touch and Android icons with a web manifest.',
+	summary: 'Turn a logo, initials or emoji into favicon.ico, Apple touch and Android icons with a web manifest.',
 	category: 'image',
-	keywords: ['favicon', 'ico', 'icon generator', 'apple touch icon', 'manifest', 'pwa icons', 'maskable', 'website icon', 'png to ico', 'svg to ico'],
+	keywords: ['favicon', 'ico', 'icon generator', 'launcher icons', 'monogram', 'emoji icon', 'ios', 'apple touch icon', 'manifest', 'pwa icons', 'maskable', 'website icon', 'png to ico', 'svg to ico'],
 	icon: 'app-window',
+	ui: 'favicon',
 	kind: 'transform',
 	accepts: [...raster, 'image/svg+xml'],
 	produces: ['application/zip', 'image/x-icon', 'image/png', 'image/svg+xml', 'application/manifest+json', 'text/html'],
@@ -1019,6 +1034,7 @@ export const favicon = defineTool({
 		{ id: 'themeColor', label: 'Theme colour', type: 'color', default: '#ffffff' },
 		{ id: 'background', label: 'Icon background', type: 'color', default: '#ffffff', help: 'For the Apple and maskable icons, which can’t be transparent.' },
 		{ id: 'padding', label: 'Padding', type: 'range', default: 0, min: 0, max: 30, unit: '%' },
+		{ id: 'launchers', label: 'Add launcher PNGs', type: 'boolean', default: false, help: 'Android: 48, 72, 96, 144, 192 px. iOS: 120, 152, 167, 180, 1024 px. Solid backgrounds.' },
 		{ id: 'transparent', label: 'Keep transparency in browser icons', type: 'boolean', default: true, advanced: true },
 		{ id: 'path', label: 'Icon folder on your site', type: 'text', default: '/', advanced: true, placeholder: '/icons/', help: 'Used in the HTML and manifest links.' },
 		{
@@ -1035,7 +1051,7 @@ export const favicon = defineTool({
 	],
 	seo: {
 		answer: 'Create every favicon a modern site needs — favicon.ico (16, 32, 48 px), apple-touch-icon, Android 192/512 and maskable icons — plus site.webmanifest and the HTML to paste, from one PNG, JPG or SVG.',
-		steps: ['Drop a square logo (SVG or 512 px PNG works best).', 'Set the name, colours and padding.', 'Press Run, unzip into your site and paste the HTML snippet into <head>.'],
+		steps: ['Drop a square logo, or choose initials or emoji and check how your device renders the mark.', 'Set the name, colours and padding. Optionally add launcher PNGs.', 'Generate the icons, unzip into your site and paste the HTML snippet into <head>.'],
 		faq: [{ q: 'Which sizes are inside favicon.ico?', a: '16×16, 32×32 and 48×48 pixels — what browsers, Windows and bookmarks use. Larger sizes come as PNG files referenced by the manifest.' }]
 	}
 });

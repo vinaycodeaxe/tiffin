@@ -46,6 +46,28 @@ export function ctx2d(canvas: OffscreenCanvas): Canvas2D {
 	return c;
 }
 
+export function percentageSize(width: number, height: number, percent: number, device: DeviceInfo) {
+	const w = Math.max(1, Math.round(width * percent / 100));
+	const h = Math.max(1, Math.round(height * percent / 100));
+	if (!(percent >= 1 && percent <= 400) || Math.max(w, h) > 20_000 || w * h > maxPixels(device.platform))
+		throw new ToolError('That scale is outside the image limits. Try a smaller percentage.');
+	return { w, h };
+}
+
+/** Mask after scaling and padding so the radius refers to the final pixels. */
+export function roundCorners(canvas: OffscreenCanvas, percent: number) {
+	const { width, height } = canvas;
+	const g = ctx2d(canvas);
+	g.save();
+	g.setTransform(1, 0, 0, 1, 0, 0);
+	g.globalCompositeOperation = 'destination-in';
+	g.fillStyle = '#000';
+	g.beginPath();
+	g.roundRect(0, 0, width, height, Math.min(width, height) * percent / 100);
+	g.fill();
+	g.restore();
+}
+
 /** Decode any browser-supported image (plus HEIC via libheif) with a pixel cap. */
 export async function decodeImage(file: TFile, device: DeviceInfo): Promise<ImageBitmap> {
 	const head = new Uint8Array(await file.blob.slice(0, 256 * 1024).arrayBuffer());

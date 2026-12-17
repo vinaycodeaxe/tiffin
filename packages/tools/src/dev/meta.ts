@@ -188,11 +188,11 @@ export const codec = defineTool({
 
 export const color = defineTool({
 	id: 'dev.color',
-	version: 1,
+	version: 2,
 	title: 'Colour converter & contrast checker',
 	summary: 'HEX, RGB, HSL, HWB, OKLCH and CMYK — plus WCAG contrast with fixes that pass.',
 	category: 'dev',
-	keywords: ['color converter', 'hex to rgb', 'rgb to hex', 'hsl', 'oklch', 'cmyk', 'contrast checker', 'wcag', 'accessibility', 'a11y', 'color picker'],
+	keywords: ['color converter', 'hex to rgb', 'rgb to hex', 'hsl', 'oklch', 'cmyk', 'hsv', 'hsb', 'linear srgb', 'contrast checker', 'wcag', 'accessibility', 'a11y', 'color picker'],
 	icon: 'contrast',
 	kind: 'studio',
 	accepts: [],
@@ -203,8 +203,8 @@ export const color = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
-		answer: 'Paste any CSS colour to get HEX, RGB, HSL, HWB, OKLCH, OKLab and CMYK, then check text against a background for WCAG AA and AAA — with the closest colours that pass.',
-		steps: ['Type or pick a colour (any CSS format works).', 'Copy the format you need.', 'Set text and background colours to check contrast and apply a suggested fix.'],
+		answer: 'Convert colours between HEX, RGB, linear sRGB, HSV (HSB), HSL, HWB, OKLCH, OKLab and CMYK, then check text against a background for WCAG AA and AAA — with the closest colours that pass.',
+		steps: ['Type or pick a colour, such as #336699 or hsv(210 67% 60%).', 'Copy the format you need. HSV is for design tools, not CSS.', 'Set text and background colours to check contrast and apply a suggested fix.'],
 		limits: ['CMYK values are a profile-free estimate; your printer’s colour profile decides the exact ink mix.'],
 		faq: [{ q: 'What contrast do I need?', a: 'WCAG AA asks for 4.5:1 for normal text and 3:1 for large text (24 px, or 18.66 px bold) and for icons and UI controls. AAA raises text to 7:1 and 4.5:1.' }]
 	}

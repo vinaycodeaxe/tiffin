@@ -84,7 +84,7 @@ test.describe('creator tools', () => {
 		).toBeGreaterThan(20);
 	});
 
-	test('linear and off-centre radial PNGs match the copied CSS in a non-square box', async ({
+	test('linear, radial and mesh PNGs match the copied CSS in a non-square box', async ({
 		page
 	}) => {
 		await page.goto('tools/gradient-generator');
@@ -101,15 +101,20 @@ test.describe('creator tools', () => {
 		await page.getByLabel('Start HEX').fill('#142cff');
 		await page.getByRole('slider', { name: 'Stop position' }).press('ArrowLeft');
 		await expectAccessible(page);
-		for (const kind of ['linear', 'radial']) {
+		for (const kind of ['linear', 'radial', 'mesh']) {
 			if (kind === 'radial') {
 				await page.getByRole('radio', { name: 'Radial' }).click();
 				await page.getByRole('slider', { name: 'Centre X' }).press('Home');
 				await page.getByRole('checkbox', { name: 'Middle stop' }).uncheck();
+			} else if (kind === 'mesh') {
+				await page.getByRole('radio', { name: 'Mesh' }).click();
+				await page.getByRole('slider', { name: 'Middle Y' }).press('End');
+				await page.getByRole('slider', { name: 'Spread' }).press('End');
 			}
 			await page.getByRole('button', { name: 'Copy CSS' }).click();
 			const css = await clipboard();
-			expect(css).toContain(`background: ${kind}-gradient(`);
+			expect(css).toContain(`background: ${kind === 'mesh' ? 'radial' : kind}-gradient(`);
+			if (kind === 'mesh') expect(css?.match(/radial-gradient/g)).toHaveLength(2);
 			expect(css).toContain('#142cff 0%');
 			expect(css!.includes('49%')).toBe(kind === 'linear');
 			const output = await png(page);
@@ -146,6 +151,46 @@ const showCropArea = (page: Page) =>
 		.evaluate((e) => e.scrollIntoView({ block: 'start', behavior: 'instant' }));
 
 test.describe('crop image', () => {
+	test('scales the upright image or crop by percentage with transparent rounded corners', async ({
+		page
+	}) => {
+		for (const crop of [false, true]) {
+			await page.goto(crop ? 'tools/crop-image' : 'tools/resize-crop');
+			await page
+				.locator('input[type=file]')
+				.first()
+				.setInputFiles(
+					pngFile(
+						'wide.png',
+						pixelPng(101, 67, () => BLUE)
+					)
+				);
+			if (crop) {
+				await page.getByLabel('Aspect ratio').selectOption('1:1');
+				await page.getByRole('radio', { name: 'Rounded' }).click();
+				await page.getByRole('radio', { name: 'Percentage' }).click();
+			} else {
+				await page.getByLabel('Preset').selectOption('percent');
+			}
+			await page.getByRole('spinbutton', { name: 'Scale' }).fill('50');
+			await page.getByRole('slider', { name: 'Round corners' }).press('End');
+			await page
+				.getByRole('button', { name: crop ? 'Crop image' : 'Resize & crop', exact: true })
+				.click();
+			const [file] = await Promise.all([
+				page.waitForEvent('download'),
+				page.getByRole('button', { name: 'Download', exact: true }).click()
+			]);
+			const output = await imagePixels(page, await downloaded(file), [
+				[0, 0],
+				[16, 16]
+			]);
+			expect(output).toMatchObject({ width: crop ? 34 : 51, height: 34 });
+			expect(output.pixels[0]![3]).toBe(0);
+			expect(output.pixels[1]).toEqual(BLUE);
+		}
+	});
+
 	test('circle crop in 1:1, resized with the keyboard, applied to a batch', async ({ page }) => {
 		await page.goto('tools/crop-image');
 		await page
@@ -357,6 +402,45 @@ test.describe('colour palette', () => {
 });
 
 test.describe('favicon generator', () => {
+	test('renders a local monogram or emoji and exports the chosen launcher sizes', async ({
+		page
+	}) => {
+		await page.goto('tools/favicon-generator');
+		await page.getByRole('button', { name: 'Use initials or emoji' }).click();
+		const mark = page.getByLabel('Icon text');
+		await mark.fill('FOUR');
+		await expect(page.getByRole('alert')).toContainText('one to three');
+		await mark.fill('AB');
+		await page.getByText('Add launcher PNGs', { exact: true }).click();
+		await expect(page.getByRole('switch', { name: 'Add launcher PNGs' })).toBeChecked();
+		const icons = async () => {
+			await page.getByRole('button', { name: 'Generate icons' }).click();
+			const [file] = await Promise.all([
+				page.waitForEvent('download'),
+				page.getByRole('button', { name: 'Download site-favicons.zip' }).click()
+			]);
+			return new Map(readZip(await downloaded(file)).map((e) => [e.name, e.data]));
+		};
+		const files = await icons();
+		for (const size of [48, 72, 96, 144, 192, 120, 152, 167, 180, 1024]) {
+			const system = [48, 72, 96, 144, 192].includes(size) ? 'android' : 'ios';
+			expect(pngSize(files.get(`${system}-${size}.png`)!)).toEqual({ width: size, height: size });
+		}
+		const points: [number, number][] = [];
+		for (let y = 1; y < 192; y += 8) for (let x = 1; x < 192; x += 8) points.push([x, y]);
+		const drawn = async (set: Map<string, Buffer>) =>
+			(await imagePixels(page, set.get('icon-192.png')!, points)).pixels;
+		const letters = await drawn(files);
+		expect(letters.some((p) => p[3] === 255)).toBeTruthy();
+		await mark.fill('🌿');
+		await expect(page.getByRole('button', { name: 'Download site-favicons.zip' })).toHaveCount(0);
+		const emoji = await drawn(await icons());
+		expect(emoji.some((p) => p[3] === 255)).toBeTruthy();
+		expect(emoji).not.toEqual(letters);
+		await page.getByRole('button', { name: 'Clear & return to logos' }).click();
+		await expect(mark).toHaveCount(0);
+	});
+
 	test('a PNG logo becomes a complete favicon set in one ZIP @smoke', async ({ page }) => {
 		await page.goto('tools/favicon-generator');
 		const logo = pixelPng(256, 256, (x, y) =>
@@ -451,6 +535,8 @@ test.describe('favicon generator', () => {
 test.describe('colour converter & contrast checker', () => {
 	test('converts any CSS colour and suggests the nearest passing one', async ({ page }) => {
 		await page.goto('tools/colour-converter-contrast-checker');
+		await page.locator('#color-input').fill('hsv(120 100% 100%)');
+		await expect(page.getByText('color(srgb-linear 0 1 0)', { exact: true })).toBeVisible();
 		await page.locator('#color-input').fill('rebeccapurple');
 		const formats = page.getByRole('region', { name: 'Convert a colour' });
 		// Every notation is unit-tested; these show the converter is wired up.
