@@ -145,6 +145,32 @@ export const clean = defineTool({
 	}
 });
 
+export const thread = defineTool({
+	id: 'text.thread',
+	version: 1,
+	title: 'Thread splitter',
+	summary: 'Split a long post into numbered parts without breaking emoji or links. Edit and copy each part.',
+	category: 'text',
+	keywords: ['split text', 'thread maker', 'thread generator', 'split tweets', 'tweet splitter', 'twitter thread', 'social media posts', 'bluesky', 'character limit', 'numbered posts'],
+	icon: 'scroll-text',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['text/plain', 'text/markdown'],
+	produces: [],
+	batch: 'none',
+	minFiles: 1,
+	maxFiles: 1,
+	env: 'main',
+	ui: 'thread-splitter',
+	offlineReady: true,
+	params: [],
+	seo: {
+		answer: 'Prepare a numbered thread with your own character limit. Keep emoji and links together, edit posts in order and copy them without connecting a social account.',
+		steps: ['Paste the full text or choose a plain text or Markdown file.', 'Set the character limit, including numbering, and split the thread.', 'Review and edit the posts, then copy individually or together.'],
+		limits: ['Up to 300 posts per thread. Counting is by Unicode grapheme, not a particular platform’s rules. Links count at full length.']
+	}
+});
+
 export const markdown = defineTool({
 	id: 'text.markdown',
 	version: 1,

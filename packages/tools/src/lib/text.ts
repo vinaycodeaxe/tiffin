@@ -4,7 +4,7 @@
 
 const WORD_RE = /[\p{L}\p{N}\p{M}]+(?:['’.\-][\p{L}\p{N}\p{M}]+)*/gu;
 
-function segmenter(granularity: 'grapheme' | 'word' | 'sentence'): Intl.Segmenter | null {
+export function segmenter(granularity: 'grapheme' | 'word' | 'sentence'): Intl.Segmenter | null {
 	return typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity }) : null;
 }
 

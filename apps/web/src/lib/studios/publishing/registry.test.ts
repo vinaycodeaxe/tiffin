@@ -1,0 +1,43 @@
+import { expect, it } from 'vitest';
+import { compatibleTools, searchTools } from '#lib/registry.js';
+
+it('routes image and publishing jobs to one studio, keeping video conversion separate', () => {
+	for (const [id, queries] of [
+		['image.photo-editor', ['edit photo', 'image editor', 'add text to photo']],
+		['image.compare', ['compare images', 'image diff', 'before after slider']],
+		['image.to-gif', ['gif maker', 'photos to gif', 'png to gif']],
+		['media.to-gif', ['video to gif']],
+		['image.colour-vision', ['color blind', 'colour blindness simulator', 'protanopia']],
+		['dev.code-snapshot', ['code screenshot', 'code to image', 'snippet to png']],
+		['text.thread', ['split tweets', 'thread maker', 'thread splitter']]
+	] as const) {
+		for (const query of queries) expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	}
+});
+
+it('only offers publishing handoffs that use the entire selection', () => {
+	const group = new Set([
+		'image.photo-editor',
+		'image.compare',
+		'image.to-gif',
+		'image.colour-vision',
+		'dev.code-snapshot',
+		'text.thread'
+	]);
+	function options(...types: string[]) {
+		return compatibleTools(types.map((type) => ({ type })))
+			.filter((t) => group.has(t.id) && t.temporary && t.offlineReady)
+			.map((t) => t.id)
+			.sort();
+	}
+	const png = 'image/png';
+	expect(options(png)).toEqual(['image.colour-vision', 'image.photo-editor']);
+	expect(options(png, 'image/webp')).toEqual(['image.compare', 'image.to-gif']);
+	expect(options(png, 'image/jpeg', png)).toEqual(['image.to-gif']);
+	expect(options(...Array<string>(33).fill(png))).toEqual([]);
+	expect(options(png, 'image/gif')).toEqual([]);
+	expect(options('text/plain')).toEqual(['dev.code-snapshot', 'text.thread']);
+	expect(options('text/javascript')).toEqual(['dev.code-snapshot']);
+	expect(options('text/plain', 'text/plain')).toEqual([]);
+	expect(options(png, 'text/plain')).toEqual([]);
+});
