@@ -87,10 +87,10 @@
 		touch-action: pan-y;
 		cursor: ew-resize;
 		user-select: none;
-		max-height: 520px;
 	}
 	img {
 		width: 100%;
+		min-height: 88px;
 		max-height: 520px;
 		object-fit: contain;
 	}

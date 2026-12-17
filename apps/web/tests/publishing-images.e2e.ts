@@ -88,6 +88,10 @@ test('compares independent inputs without scaling away a one-pixel change', asyn
 	await expect(slider).toHaveAttribute('aria-valuetext', '0% before, 100% after');
 	await slider.press('End');
 	await expect(slider).toHaveAttribute('aria-valuenow', '100');
+	const heights = await slider
+		.locator('img')
+		.evaluateAll((images) => images.map((image) => image.clientHeight));
+	expect(heights[0]).toBe(heights[1]);
 	await accessibleStudio(page);
 	const mask = await imagePixels(page, await saveImage(page), [
 		[37, 41],
@@ -103,6 +107,13 @@ test('compares independent inputs without scaling away a one-pixel change', asyn
 	});
 	await b!.setInputFiles(red);
 	await expect(status).toContainText('0 of 12,288 pixels changed');
+	const strip = pngFile(
+		'strip.png',
+		pixelPng(128, 1, () => [0, 0, 0, 0])
+	);
+	await a!.setInputFiles([strip, strip]);
+	await expect(status).toContainText('0 of 128 pixels changed');
+	expect((await slider.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 	await page.getByRole('button', { name: 'Clear before' }).click();
 	await expect(slider).toHaveCount(0);
 	await expect(page.locator('.publishing canvas')).toHaveCount(0);

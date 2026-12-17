@@ -13,7 +13,16 @@ export async function narrow({ page, isMobile }: { page: Page; isMobile: boolean
 
 export async function accessibleStudio(page: Page) {
 	const workspace = page.locator('.publishing');
-	expect(await workspace.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+	// DropZone briefly scales up on delivery. Measure layout once the effect settles.
+	await expect
+		.poll(() => workspace.evaluate((el) => el.scrollWidth - el.clientWidth))
+		.toBeLessThanOrEqual(1);
+	for (const stage of await workspace.locator('.stage').all()) {
+		const overflow = await stage.evaluate((el) =>
+			Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight)
+		);
+		expect(overflow, 'The full preview must fit inside its panel').toBeLessThanOrEqual(1);
+	}
 	const small = await workspace
 		.locator('button, select, input:not([type=file]), [role=slider]')
 		.evaluateAll((els) =>
