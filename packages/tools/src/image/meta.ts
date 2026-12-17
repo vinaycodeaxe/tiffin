@@ -758,6 +758,25 @@ const stillStudio = {
 
 const design = { ...creator, accepts: [], temporary: true } satisfies Partial<ToolMeta>;
 
+export const svgOptimiser = defineTool({
+	...design,
+	id: 'image.svg-optimiser',
+	title: 'SVG optimiser',
+	summary: 'Compact static SVG geometry and compare file sizes and actual rendered pixels.',
+	keywords: ['svg optimizer', 'optimise svg', 'optimize svg', 'compress svg', 'minify svg', 'shrink vector', 'reduce svg size', 'svg cleaner'],
+	icon: 'shapes',
+	ui: 'svg-optimiser',
+	accepts: ['image/svg+xml'],
+	minFiles: 1,
+	maxFiles: 1,
+	produces: ['image/svg+xml'],
+	seo: {
+		answer: 'Simplify a supported static SVG without rounding coordinates. Download only when it is smaller and renders the same at the preview size.',
+		steps: ['Choose a file or paste standalone SVG text and compare.', 'Check the dimensions, byte counts and rendered previews.', 'Save the smaller SVG if available, or keep the original.'],
+		limits: ['UTF-8 up to 512 KB. Use a viewBox or explicit pixel dimensions up to 4,096 per side. Only simple static shapes, paths, groups and solid paints. Not a sanitiser or security tool.']
+	}
+});
+
 export const paletteBuilder = defineTool({
 	...design,
 	id: 'image.palette-builder',

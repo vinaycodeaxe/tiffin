@@ -31,6 +31,8 @@ it('routes image and publishing jobs to one studio, keeping video conversion sep
 		['dev.component', ['css button generator', 'box shadow', 'border radius']],
 		['dev.fluid-scale', ['fluid typography', 'css clamp', 'type scale']],
 		['image.favicon', ['emoji icon', 'launcher icons']],
+		['image.svg-optimiser', ['svg optimizer', 'optimise svg', 'compress svg']],
+		['dev.font-specimen', ['preview font', 'compare fonts', 'font tester']],
 		['image.gradient', ['mesh gradient']],
 		['image.resize', ['resize by percentage']],
 		['dev.code-snapshot', ['code screenshot', 'code to image', 'snippet to png']],

@@ -74,6 +74,8 @@
 		'fluid-scale': () => import('./design/FluidScale.svelte'),
 		pattern: () => import('./design/PatternDesigner.svelte'),
 		'placeholder-image': () => import('./design/PlaceholderImage.svelte'),
+		'font-specimen': () => import('./design/FontSpecimen.svelte'),
+		'svg-optimiser': () => import('./design/SvgOptimiser.svelte'),
 		'photo-editor': () => import('./publishing/PhotoStudio.svelte'),
 		'image-comparison': () => import('./publishing/ImageComparison.svelte'),
 		'gif-frames': () => import('./publishing/GifFrames.svelte'),

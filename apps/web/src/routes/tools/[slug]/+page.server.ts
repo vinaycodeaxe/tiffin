@@ -285,7 +285,28 @@ const related: Record<string, string[]> = {
 		'image.pattern',
 		'image.gradient'
 	],
-	'dev.fluid-scale': ['dev.component', 'image.placeholder', 'dev.color', 'image.palette-builder'],
+	'dev.fluid-scale': [
+		'dev.component',
+		'dev.font-specimen',
+		'image.placeholder',
+		'dev.color',
+		'image.palette-builder'
+	],
+	'dev.font-specimen': ['dev.fluid-scale', 'dev.component', 'text.unicode', 'image.placeholder'],
+	'image.svg-optimiser': [
+		'image.svg-to-png',
+		'image.favicon',
+		'image.palette-builder',
+		'dev.component'
+	],
+	'image.svg-to-png': ['image.svg-optimiser', 'image.favicon', 'image.resize', 'image.compress'],
+	'image.favicon': [
+		'image.svg-optimiser',
+		'image.svg-to-png',
+		'image.colour-key',
+		'image.palette',
+		'image.resize'
+	],
 	'image.gradient': [
 		'image.pattern',
 		'image.palette-builder',
@@ -306,7 +327,13 @@ const related: Record<string, string[]> = {
 		'text.placeholder',
 		'image.print-size'
 	],
-	'dev.code-snapshot': ['dev.format', 'image.screenshot', 'image.social-card', 'text.thread'],
+	'dev.code-snapshot': [
+		'dev.format',
+		'image.screenshot',
+		'image.social-card',
+		'text.thread',
+		'dev.font-specimen'
+	],
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types'],
 	'text.thread': [
 		'text.count',
@@ -332,7 +359,13 @@ const related: Record<string, string[]> = {
 		'text.styled'
 	],
 	'text.repetition': ['text.count', 'text.list', 'text.clean', 'text.markdown'],
-	'text.styled': ['text.unicode', 'text.case', 'text.caption', 'text.placeholder'],
+	'text.styled': [
+		'text.unicode',
+		'text.case',
+		'text.caption',
+		'text.placeholder',
+		'dev.font-specimen'
+	],
 	'text.caption': ['text.thread', 'text.styled', 'text.count', 'text.list'],
 	'text.placeholder': ['text.count', 'text.styled', 'text.markdown', 'data.sample-data'],
 	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],

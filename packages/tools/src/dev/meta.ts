@@ -222,6 +222,25 @@ export const fluidScale = defineTool({
 	}
 });
 
+export const fontSpecimen = defineTool({
+	...designer,
+	id: 'dev.font-specimen',
+	title: 'Local font specimen',
+	summary: 'Compare two font files on your own text, try different scripts and export a PNG specimen.',
+	keywords: ['font preview', 'font tester', 'compare fonts', 'typeface', 'typography', 'ttf', 'otf', 'woff2', 'font viewer', 'local font comparison'],
+	icon: 'type',
+	ui: 'font-specimen',
+	accepts: ['font/ttf', 'font/otf', 'font/woff', 'font/woff2'],
+	minFiles: 1,
+	maxFiles: 2,
+	produces: ['image/png'],
+	seo: {
+		answer: 'Test local TTF, OTF, WOFF or WOFF2 files in your browser without installing them or sending their names to a font service.',
+		steps: ['Choose one or two fonts, together or in order.', 'Type your own sample or try a script and adjust size and direction.', 'Export a PNG labelled A and B. Clear the fonts when finished.'],
+		limits: ['Up to 8 MB per file. The browser may substitute system glyphs for missing characters. Font files and their names are not saved.']
+	}
+});
+
 export const color = defineTool({
 	id: 'dev.color',
 	version: 2,

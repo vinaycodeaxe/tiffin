@@ -4,6 +4,8 @@ import { buildPalette } from '../src/lib/design-palette';
 import { fluidScale, type ScaleSettings } from '../src/lib/fluid-scale';
 import { paletteAse, readAse } from '../src/lib/palette';
 import { patternPlan } from '../src/lib/pattern';
+import { checkFont } from '../src/lib/font-specimen';
+import { compactPath } from '../src/lib/static-svg';
 
 it('preserves a seed, rotates its complement and scores the actual export colours', () => {
 	const palette = buildPalette('#ff0000', 'Complementary', 5, '#ffffff');
@@ -53,4 +55,26 @@ it('keeps the repeat period even for odd stripe lengths; noise has no CSS approx
 	expect(patternPlan(settings)).toMatchObject({band: 6, css: 'background: repeating-linear-gradient(135deg, #123456 0 20%, #ededed 20% 50%) 0 0 / 15px 15px repeat;'});
 	expect(patternPlan({...settings,kind:'noise'}).css).toBe('');
 	expect(patternPlan({...settings,size:9.2}).error).toBeTruthy();
+});
+
+it('compacts paths without rounding or discarding commands and rejects incomplete geometry', () => {
+	expect(compactPath('M 000.0, +2.50 L10.000 -3.7500 C 1 2 3 4 5 6 z')).toBe('M0 2.5L10-3.75C1 2 3 4 5 6z');
+	expect(compactPath('m.0 1e-3a1 1 45 0 1 2.34567890001-1')).toBe('m0 1e-3a1 1 45 0 1 2.34567890001-1');
+	for (const path of ['M1', 'Z', 'M1 2 3', 'M0 x', 'M0 0L0,,1', 'M0 0A1 1 0 4 2 0 0', 'M0 0Z1', 'M0 1e300'])
+		expect(() => compactPath(path)).toThrow(/Unsupported/);
+});
+
+it('rejects a truncated font table and web fonts with excessive declared expansion', () => {
+	const data = new ArrayBuffer(48);
+	const view = new DataView(data);
+	view.setUint32(0,0x00010000);
+	view.setUint16(4,1);
+	view.setUint32(20,48);
+	view.setUint32(24,1);
+	expect(() => checkFont(data)).toThrow(/valid TTF/);
+	view.setUint32(0,0x774f4632);
+	view.setUint32(8,data.byteLength);
+	view.setUint16(12,1);
+	view.setUint32(16,64_000_000);
+	expect(() => checkFont(data)).toThrow(/valid TTF/);
 });
