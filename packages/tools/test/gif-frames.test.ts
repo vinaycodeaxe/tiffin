@@ -68,4 +68,13 @@ describe('GIF logical screens', () => {
 		await expect(read(file(1))).rejects.toThrow(/too large/);
 		await expect(read(new Blob([new Uint8Array(12_000_001)]))).rejects.toThrow(/12 MB/);
 	});
+
+	it('budgets whole mobile screens, not just the small rectangles that change', async () => {
+		const bytes = await practiceGif().arrayBuffer();
+		const header = new DataView(bytes);
+		header.setUint16(6, 1000, true);
+		header.setUint16(8, 1000, true);
+		const phone = detectDevice({ userAgent: 'Android' });
+		await expect(openGif(new Blob([bytes]), phone, new AbortController().signal)).rejects.toThrow(/4 megapixels across/);
+	});
 });

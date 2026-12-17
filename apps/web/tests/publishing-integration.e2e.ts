@@ -1,7 +1,7 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { activeDownloads, expect, pngFile, test } from './fixtures';
 import { imagePixels, pixelPng, pngSize } from './formats';
-import { narrow, red, saveImage } from './publishing';
+import { choose, keepShelf, narrow, red, saveImage } from './publishing';
 
 const studios = [
 	['edit photo', 'Photo editor', 'photo-editor'],
@@ -9,6 +9,18 @@ const studios = [
 	['gif maker', 'Images to GIF', 'images-to-gif'],
 	['color blindness simulator', 'Colour-vision preview', 'colour-vision-preview'],
 	['code screenshot', 'Code snapshot', 'code-snapshot'],
+	['unicode inspector', 'Unicode inspector', 'unicode-inspector'],
+	['gif to png', 'GIF frame explorer', 'gif-frame-explorer'],
+	['photo viewer', 'Local image viewer', 'local-image-viewer'],
+	['repeated phrases', 'Repetition finder', 'repetition-finder'],
+	['fancy text', 'Styled text converter', 'styled-text-converter'],
+	['readable hashtags', 'Caption formatter', 'caption-formatter'],
+	['lorem ipsum', 'Placeholder copy generator', 'placeholder-copy-generator'],
+	['extract links', 'Text list extractor', 'text-list-extractor'],
+	['url slug', 'Case converter', 'case-converter'],
+	['remove line numbers', 'Clean & sort text', 'clean-sort-text'],
+	['markdown outline', 'Markdown editor', 'markdown-editor'],
+	['writing statistics', 'Word counter', 'word-counter'],
 	['split tweets', 'Thread splitter', 'thread-splitter']
 ] as const;
 const blue = pngFile(
@@ -20,7 +32,7 @@ const settings = 'tiffin:tool-settings:';
 test.beforeEach(narrow);
 
 test(
-	'both searches and related links find the six canonical studios',
+	'both searches and related links find the canonical image and writing tools',
 	{ tag: '@base' },
 	async ({ page, baseURL }) => {
 		await page.goto('tools');
@@ -53,19 +65,6 @@ test(
 	}
 );
 
-async function choose(panel: Locator, name: string) {
-	const action = panel.locator('button').filter({ hasText: name });
-	await expect(action).toHaveCount(1);
-	if (!(await action.isVisible())) await panel.getByText('More tools for these files').click();
-	await action.click();
-}
-
-async function keepShelf(page: Page) {
-	await page.addInitScript(() => {
-		localStorage.setItem('tiffin:prefs', JSON.stringify({ keepShelf: true, calm: true }));
-	});
-}
-
 async function saved(page: Page) {
 	return page.evaluate(
 		(prefix) =>
@@ -86,15 +85,6 @@ test(
 	{ tag: '@base' },
 	async ({ page }) => {
 		await keepShelf(page);
-		// Private WebKit can reject Blob writes. Detect the attempt, not just its absence on reload.
-		await page.addInitScript(() => {
-			// eslint-disable-next-line @typescript-eslint/unbound-method -- rebound to the original store below
-			const put = IDBObjectStore.prototype.put;
-			IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
-				if (this.name === 'shelf') sessionStorage.setItem('test:shelf-write', 'yes');
-				return key === undefined ? put.call(this, value) : put.call(this, value, key);
-			};
-		});
 		const requests: string[] = [];
 		page.on('request', (r) => {
 			if (r.method() !== 'GET' || /PrivateOrchid|private-proof|example\.test/.test(r.url()))

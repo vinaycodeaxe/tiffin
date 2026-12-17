@@ -1,6 +1,14 @@
 import { activeDownloads, expect, pngFile, test } from './fixtures';
 import { imagePixels, pixelPng, readZip } from './formats';
-import { accessibleStudio, matchesPreview, narrow, red, saveImage } from './publishing';
+import {
+	accessibleStudio,
+	choose,
+	keepShelf,
+	matchesPreview,
+	narrow,
+	red,
+	saveImage
+} from './publishing';
 
 test.beforeEach(narrow);
 
@@ -219,3 +227,161 @@ test('rejects invalid replacements, including oversized logical screens', async 
 	await expect(page.getByRole('alert')).toContainText('GIF too large');
 	await expect(page.locator('.publishing canvas')).toHaveCount(0);
 });
+
+test(
+	'consumes temporary Home handoffs once, without shelf writes, recents or puzzle URLs',
+	{ tag: '@base' },
+	async ({ page }) => {
+		await keepShelf(page);
+		const sent: string[] = [];
+		const downloads: string[] = [];
+		page.on('request', (r) => {
+			if (r.method() !== 'GET' || /QuietCanal|local-proof|MOON|Slow.letters/.test(r.url()))
+				sent.push(r.url());
+		});
+		page.on('download', (d) => downloads.push(d.suggestedFilename()));
+		const main = page.getByRole('main');
+		const pick = main.locator('input[type=file]').first();
+		const note = '#QuietCanal 👩🏽‍💻';
+		for (const [title, label] of [
+			['Repetition finder', 'Writing to review'],
+			['Styled text converter', 'Plain or styled text'],
+			['Caption formatter', 'Original caption'],
+			['Text list extractor', 'Your notes'],
+			['Unicode inspector', 'Text to inspect']
+		] as const) {
+			await page.goto('./');
+			await pick.setInputFiles({
+				name: 'local-proof.txt',
+				mimeType: 'text/plain',
+				buffer: Buffer.from(note)
+			});
+			await choose(main, title);
+			await expect(page.getByLabel(label)).toHaveValue(note);
+			expect(new URL(page.url()).search + new URL(page.url()).hash).toBe('');
+		}
+		await page.getByRole('button', { name: 'Try a practice puzzle' }).click();
+		await page.getByText('Show answer', { exact: true }).click();
+		await expect(page).toHaveURL(/\/tools\/unicode-inspector$/);
+		await page.goto('./');
+		await pick.setInputFiles([{ ...red, name: 'local-proof.png' }, red]);
+		await choose(main, 'Local image viewer');
+		await expect(page.locator('canvas[aria-label="local-proof.png"]')).toBeVisible();
+		await page.reload();
+		await expect(page.getByText('Drop or paste images', { exact: true })).toBeVisible();
+		await expect(page.locator('.publishing canvas')).toHaveCount(0);
+		await page.goto('./');
+		await pick.setInputFiles({ name: 'local-proof.gif', mimeType: 'image/gif', buffer: patches() });
+		await choose(main, 'GIF frame explorer');
+		await expect(page.getByRole('heading', { name: 'Frame 1 of 4' })).toBeVisible();
+		await page.getByRole('button', { name: 'Try a practice puzzle' }).click();
+		await page.getByRole('button', { name: 'Next frame' }).click();
+		await expect(page).toHaveURL(/\/tools\/gif-frame-explorer$/);
+		expect(downloads).toEqual([]);
+		const active = await activeDownloads(page);
+		await saveImage(page);
+		expect(await active()).toBe(1);
+		await page
+			.getByRole('region', { name: 'Related tools' })
+			.getByRole('link', { name: /^Unicode inspector/ })
+			.click();
+		await expect(page.getByLabel('Text to inspect')).toHaveValue('');
+		expect(await active()).toBe(0);
+		await page.goto('tools/placeholder-copy-generator');
+		await page.getByRole('button', { name: 'Generate copy' }).click();
+		expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
+			/QuietCanal|local-proof|MOON|Slow letters|painted houses|blob:|data:image/
+		);
+		expect(await page.evaluate(() => localStorage.getItem('tiffin:stats'))).toBeNull();
+		expect(await page.evaluate(() => sessionStorage.getItem('test:shelf-write'))).toBeNull();
+		expect(sent).toEqual([]);
+	}
+);
+
+test('uses a text result in the inspector without duplicating or clearing the source shelf', async ({
+	page
+}) => {
+	await keepShelf(page);
+	await page.goto('tools/case-converter');
+	await page.getByLabel('Your text').fill('blue sky 🌤️');
+	await page.getByRole('button', { name: 'Case converter', exact: true }).click();
+	await choose(page.getByRole('region', { name: 'Results' }), 'Unicode inspector');
+	await expect(page.getByLabel('Text to inspect')).toHaveValue('Blue Sky 🌤️');
+	await expect(page.getByText('Variation selector', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await page
+		.getByRole('navigation', { name: 'Footer' })
+		.getByRole('link', { name: 'Privacy center' })
+		.click();
+	await expect(page.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('(1,');
+});
+
+test(
+	'repeats file puzzles and writing tasks offline with only the service-worker cache',
+	{ tag: '@base' },
+	async ({ page, context, browserName }) => {
+		test.skip(browserName !== 'chromium', 'Clearing the browser cache requires Chromium CDP.');
+		await page.goto('./');
+		await page.evaluate(async () => {
+			await navigator.serviceWorker.ready;
+		});
+		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+		const practice = page.getByRole('button', { name: 'Try a practice puzzle' });
+		async function useTools() {
+			await page.goto('tools/unicode-inspector');
+			await practice.click();
+			await expect(page.getByText('Combining dot above', { exact: true })).toHaveCount(4);
+			await page.goto('tools/gif-frame-explorer');
+			await practice.click();
+			expect(readZip(await saveImage(page, 'Download all as ZIP'))).toHaveLength(5);
+			await page.goto('tools/local-image-viewer');
+			await page.locator('input[type=file]').setInputFiles(red);
+			await expect(page.locator('.publishing canvas')).toHaveAttribute('width', '128');
+			await page.goto('tools/repetition-finder');
+			await page.getByLabel('Writing to review').fill('morning morning');
+			await page.getByRole('button', { name: 'Find repetitions' }).click();
+			await expect(page.locator('.publishing mark')).toHaveCount(2);
+			await page.goto('tools/styled-text-converter');
+			await page.getByLabel('Plain or styled text').fill('AB');
+			await expect(page.getByLabel('Converted text')).toHaveValue('𝐀𝐁');
+			await page.goto('tools/caption-formatter');
+			await page.getByLabel('Original caption').fill('#blue_sky #BlueSky');
+			await expect(page.getByLabel('Formatted caption')).toHaveValue('#BlueSky');
+			await page.goto('tools/placeholder-copy-generator');
+			await page.getByRole('button', { name: 'Generate copy' }).click();
+			await expect(page.getByLabel('Placeholder text')).toHaveValue(/painted houses/);
+			await page.goto('tools/text-list-extractor');
+			await page.getByLabel('Your notes').fill('memo #Blue #blue');
+			await expect(page.getByLabel('Unique items')).toHaveValue('#Blue');
+			await page.goto('tools/clean-sort-text');
+			await page.getByLabel('Your text').fill('“clean”');
+			await page.getByRole('button', { name: /More options/ }).click();
+			await page.getByText('Replace smart quotes with straight quotes').click();
+			await expect(page.getByLabel('Result preview')).toHaveValue('"clean"');
+			await page.goto('tools/case-converter');
+			await page.getByLabel('Your text').fill('River path');
+			await page.getByRole('button', { name: 'path/case', exact: true }).click();
+			await expect(page.getByLabel('Result preview')).toHaveValue('river/path');
+			await page.goto('tools/word-counter');
+			await page.getByLabel('Your text').fill('River\npath');
+			await page.getByRole('button', { name: /More options/ }).click();
+			await page.getByText('Line and paragraph detail', { exact: true }).click();
+			await expect(page.getByRole('region', { name: 'Live counts' })).toContainText(
+				'2 lines · 0 blank'
+			);
+			await page.goto('tools/markdown-editor');
+			await page.getByLabel(/^Markdown/).fill('## Offline notes');
+			await page.getByText('Outline & links', { exact: true }).click();
+			await expect(page.getByRole('navigation', { name: 'Document outline' })).toContainText(
+				'Offline notes'
+			);
+		}
+		await useTools();
+		const cdp = await context.newCDPSession(page);
+		await cdp.send('Network.clearBrowserCache');
+		await cdp.detach();
+		await context.setOffline(true);
+		await useTools();
+		await context.setOffline(false);
+	}
+);

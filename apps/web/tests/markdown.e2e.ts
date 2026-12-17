@@ -76,6 +76,9 @@ test.describe('Markdown editor', () => {
 			const region = page.getByRole('region', { name: 'Preview' });
 			await expect(region.getByRole('heading', { name: 'Map' }).last()).toBeFocused();
 			expect(new URL(page.url()).hash).toBe('');
+			expect(
+				await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+			).toBeLessThanOrEqual(1);
 			await expectAccessible(page);
 			expect((await save(page, 'Markdown')).data.toString()).toBe(source);
 			if (!(await editor.isVisible())) await page.getByRole('radio', { name: 'Write' }).click();
