@@ -110,6 +110,7 @@ async function decode(page: Page, bytes: Buffer, boxes: Box[], windows: [number,
 		expect(await video.getFlip()).toBe(false);
 		const vc = (await video.getDecoderConfig())!;
 		const ac = (await audio.getDecoderConfig())!;
+		const ap = await chunks(audio);
 		const output = await page.evaluate(
 			async ({ vp, ap, v, a, boxes, windows }) => {
 				const data = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -195,7 +196,7 @@ async function decode(page: Page, bytes: Buffer, boxes: Box[], windows: [number,
 			},
 			{
 				vp: await chunks(video),
-				ap: await chunks(audio),
+				ap,
 				v: { ...vc, description: description(vc.description) },
 				a: { ...ac, description: description(ac.description) },
 				boxes,
@@ -204,6 +205,8 @@ async function decode(page: Page, bytes: Buffer, boxes: Box[], windows: [number,
 		);
 		return {
 			...output,
+			// A decoder may play through duplicate packet timestamps as if they were contiguous.
+			audioClockAdvances: ap.every((p, i) => !i || p.timestamp > ap[i - 1]!.timestamp),
 			width: video.displayWidth,
 			height: video.displayHeight,
 			duration: await video.computeDuration()
@@ -307,6 +310,7 @@ test(
 			for (const [c, value] of f.pixels[2]!.rgb.entries())
 				expect(Math.abs(value - before.frames[i]!.pixels[2]!.rgb[c]!)).toBeLessThan(18);
 		}
+		expect(after.audioClockAdvances).toBe(true);
 		expect(after.sound[0]!.peak).toBeGreaterThan(0.2);
 		expect(after.sound[1]!.count).toBeGreaterThan(7000);
 		expect(after.sound[1]!.peak).toBeLessThan(0.005);
@@ -416,6 +420,7 @@ test('retimes the frames and a delayed soundtrack together instead of only chang
 	expect(after.frames[10]!.at).toBeCloseTo(0.225, 3);
 	expect(after.frames[11]!.at).toBeCloseTo(0.475, 3);
 	expect(after.duration).toBeCloseTo(0.625, 2);
+	expect(after.audioClockAdvances).toBe(true);
 	expect(Math.abs(after.onset - 0.2)).toBeLessThan(0.03);
 	expect(Math.abs(after.audioEnd - after.duration)).toBeLessThan(0.05);
 	expect(Math.abs(after.sound[0]!.hz - 880)).toBeLessThan(12);
@@ -425,6 +430,7 @@ test('retimes the frames and a delayed soundtrack together instead of only chang
 	const slow = await decode(page, await save(page), [], [[1, 2.2]]);
 	expect(slow.duration).toBeCloseTo(2.5, 2);
 	expect(slow.frames[10]!.at).toBeCloseTo(0.9, 3);
+	expect(slow.audioClockAdvances).toBe(true);
 	expect(Math.abs(slow.onset - 0.8)).toBeLessThan(0.03);
 	expect(Math.abs(slow.audioEnd - slow.duration)).toBeLessThan(0.05);
 	expect(Math.abs(slow.sound[0]!.hz - 220)).toBeLessThan(6);
@@ -520,6 +526,7 @@ test('burns a pointer-drawn cover in upright coordinates on a rotated MP4', asyn
 		for (const [c, value] of frame.pixels[1]!.rgb.entries())
 			expect(Math.abs(value - upright.frames[i]!.pixels[0]!.rgb[c]!)).toBeLessThan(23);
 	}
+	expect(result.audioClockAdvances).toBe(true);
 	expect(result.sound[0]!.peak).toBeLessThan(0.005);
 	expect(result.sound[1]!.peak).toBeGreaterThan(0.15);
 });
@@ -535,7 +542,13 @@ test('rejects ambiguous soundtracks, invalid clips and low-memory inputs without
 	await pick(page).setInputFiles(file(clip()));
 	await ready(page);
 	await button(page, 'Add cover').click();
-	await save(page, true);
+	const result = await decode(page, await save(page, true), [[80, 80, 160, 80]]);
+	expect(result.audioClockAdvances).toBe(true);
+	expect(result.frames).toHaveLength(30);
+	for (const { pixels } of result.frames) {
+		expect(pixels[0]!.opaque).toBe(true);
+		expect(pixels[0]!.max).toBeLessThanOrEqual(32);
+	}
 	await pick(page).setInputFiles(file(await recording({ extra: true })));
 	await expect(alert(page)).toContainText('at most one audio');
 	await expect(page.locator('video')).toHaveCount(0);
@@ -614,6 +627,31 @@ test(
 
 test.describe('fail closed', () => {
 	test.use({ serviceWorkers: 'block' });
+	test('rejects sound reintroduced by the encoder inside a mute', async ({ page }) => {
+		await stubWorkers(
+			page,
+			`(() => {
+				const encode = AudioEncoder.prototype.encode;
+				AudioEncoder.prototype.encode = function (sample) {
+					const { timestamp, numberOfChannels, numberOfFrames, sampleRate } = sample;
+					if (timestamp < 400000 || timestamp >= 600000) return encode.call(this, sample);
+					const data = Float32Array.from({ length: numberOfFrames * numberOfChannels },
+						(_, i) => 0.4 * Math.sin(2 * Math.PI * 440 * i / sampleRate));
+					const audible = new AudioData({ timestamp, numberOfChannels, numberOfFrames, sampleRate,
+						data, format: 'f32-planar' });
+					try { encode.call(this, audible); } finally { audible.close(); }
+				};
+			})();`
+		);
+		await page.goto(redactor);
+		await pick(page).setInputFiles(file(clip()));
+		await ready(page);
+		await button(page, 'Add cover').click();
+		await button(page, 'Add mute range').click();
+		await button(page, 'Export video').click();
+		await expect(alert(page)).toContainText(/could not verify/i);
+		await expect(button(page, 'Download video')).toHaveCount(0);
+	});
 	for (const [name, code, message] of [
 		[
 			'missing encoders',

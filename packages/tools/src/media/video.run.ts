@@ -1,5 +1,5 @@
 import { sniffMime, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
-import type { AudioSampleSource, Input, InputAudioTrack, InputVideoTrack, VideoSampleSource } from 'mediabunny';
+import type { AudioCodec, AudioSampleSource, Input, InputAudioTrack, InputVideoTrack, VideoCodec, VideoSampleSource } from 'mediabunny';
 import { createCanvas, ctx2d } from '../lib/image';
 import { AUDIO_PREFS, CONTAINERS, openMedia, outputFormat, planarSample, samplePlanes, VIDEO_PREFS, type Mediabunny } from '../lib/media';
 import { Resampler } from '../lib/merge';
@@ -14,6 +14,7 @@ type Clip = { video: InputVideoTrack; audio?: InputAudioTrack; info: ClipInfo; p
 const timingError = () => new ToolError('Could not confirm the timing of every frame.', 'Try a clip with a continuous timeline, starting at zero.');
 const audioError = () => new ToolError('Could not keep the sound in sync.', 'Use a clip with a single mono or stereo soundtrack.');
 const reviewError = () => new ToolError('Could not verify the exported video. No download was made.', 'Try a shorter clip or a different browser.');
+const MAX_AUDIO_START = AUDIO_RATE * 0.03;
 
 async function inspect(M: Mediabunny, input: Input, ctx: RunContext): Promise<Clip> {
 	const format = await input.getFormat();
@@ -66,15 +67,44 @@ async function inspect(M: Mediabunny, input: Input, ctx: RunContext): Promise<Cl
 	return { video, audio, preroll, info: { type: format.mimeType, width, height, duration, times, audio: !!audio } };
 }
 
+// WebKitGTK advertises AAC but can start a track late after encoder priming. Check a silent
+// frame before choosing MP4, rather than discovering the bad clock after encoding the video.
+async function aacStartsOnTime(M: Mediabunny, channels: number) {
+	const output = new M.Output({ format: outputFormat(M, 'mp4'), target: new M.NullTarget() });
+	let first: number | undefined;
+	const audio = new M.AudioSampleSource({
+		codec: 'aac', quality: new M.Quality('high'),
+		onEncodedPacket: (packet) => { first ??= Math.round(packet.timestamp * AUDIO_RATE); }
+	});
+	output.addAudioTrack(audio);
+	const sample = planarSample(M, Array.from({ length: channels }, () => new Float32Array(1024)), AUDIO_RATE, 0);
+	try {
+		await output.start();
+		await audio.add(sample);
+		audio.close();
+		await output.finalize();
+		return first !== undefined && first <= MAX_AUDIO_START;
+	} finally {
+		sample.close();
+		if (output.state !== 'finalized') await output.cancel();
+	}
+}
+
 async function codecs(M: Mediabunny, clip: Clip, size: Size) {
 	const choices: ('mp4' | 'webm')[] = clip.info.type === 'video/webm' ? ['webm', 'mp4'] : ['mp4', 'webm'];
 	for (const container of choices) {
 		const format = outputFormat(M, container);
-		const video = await M.getFirstEncodableVideoCodec(VIDEO_PREFS[container]!.filter((c) => format.getSupportedVideoCodecs().includes(c)), size);
+		// Keep constant-quality VP9 where available. WebKitGTK's bitrate-only VP9 can
+		// ignore the requested rate and distort even solid covers.
+		const prefs: VideoCodec[] = container === 'webm' &&
+			!(await M.canEncodeVideo('vp9', { ...size, quality: new M.Quality({ quantizer: 32 }) }))
+			? ['vp8', 'vp9', 'av1'] : VIDEO_PREFS[container]!;
+		const video = await M.getFirstEncodableVideoCodec(prefs.filter((c) => format.getSupportedVideoCodecs().includes(c)), size);
 		if (!video) continue;
 		const audio = clip.audio ? await M.getFirstEncodableAudioCodec(AUDIO_PREFS[container].filter((c) => format.getSupportedAudioCodecs().includes(c)), {
 			numberOfChannels: clip.audio.numberOfChannels, sampleRate: AUDIO_RATE
 		}) : null;
+		if (clip.audio && audio === 'aac' && !(await aacStartsOnTime(M, clip.audio.numberOfChannels))) continue;
 		if (!clip.audio || audio) return { container, format, video, audio };
 	}
 	throw new ToolError('This browser can’t encode a new video with these settings.', 'Try a smaller resolution or a different browser.');
@@ -157,7 +187,7 @@ async function pictures(M: Mediabunny, clip: Clip, edit: VideoEdit, target: Vide
 	}
 }
 
-async function sound(M: Mediabunny, track: InputAudioTrack, duration: number, edit: VideoEdit, target: AudioSampleSource, ctx: RunContext) {
+async function sound(M: Mediabunny, track: InputAudioTrack, duration: number, edit: VideoEdit, target: AudioSampleSource, codec: AudioCodec, ctx: RunContext) {
 	const rate = track.sampleRate;
 	const channels = track.numberOfChannels;
 	const speed = edit.mode === 'speed' ? edit.rate : 1;
@@ -167,16 +197,35 @@ async function sound(M: Mediabunny, track: InputAudioTrack, duration: number, ed
 	let consumed = 0;
 	let written = 0;
 	let heard = false;
-	async function write(planes: Float32Array[]) {
+	// WebKitGTK stamps all packets completed by one input with that input's timestamp.
+	// Feed one packet at a time, accounting for Opus's 312-sample lookahead in the first 20 ms.
+	const frames = codec === 'opus' ? AUDIO_RATE / 50 : 1024;
+	let capacity = codec === 'opus' ? frames - 312 : frames;
+	const block = Array.from({ length: channels }, () => new Float32Array(frames));
+	let buffered = 0;
+	async function emit() {
 		throwIfAborted(ctx.signal);
-		if (!planes[0]?.length) return;
+		if (!buffered) return;
+		const planes = block.map((p) => p.subarray(0, buffered));
 		silence(planes, written, mutes);
 		const sample = planarSample(M, planes, AUDIO_RATE, written / AUDIO_RATE);
 		try {
 			await target.add(sample);
 			written += sample.numberOfFrames;
+			buffered = 0;
+			capacity = frames;
 		} finally {
 			sample.close();
+		}
+	}
+	async function write(planes: Float32Array[]) {
+		const count = planes[0]?.length ?? 0;
+		for (let offset = 0; offset < count;) {
+			const n = Math.min(count - offset, capacity - buffered);
+			for (let c = 0; c < channels; c++) block[c]!.set(planes[c]!.subarray(offset, offset + n), buffered);
+			buffered += n;
+			offset += n;
+			if (buffered === capacity) await emit();
 		}
 	}
 	async function padTo(until: number) {
@@ -209,6 +258,7 @@ async function sound(M: Mediabunny, track: InputAudioTrack, duration: number, ed
 	if (!heard || consumed / rate + 0.08 < Math.min(duration, await track.computeDuration())) throw audioError();
 	await padTo(length);
 	await write(resampler.flush());
+	await emit();
 	target.close();
 }
 
@@ -220,7 +270,7 @@ async function verifySound(M: Mediabunny, track: InputAudioTrack, duration: numb
 			throwIfAborted(ctx.signal);
 			const first = Math.round(sample.timestamp * AUDIO_RATE);
 			if (sample.sampleRate !== AUDIO_RATE || !Number.isSafeInteger(first) ||
-				(end === undefined ? first > AUDIO_RATE * 0.03 : Math.abs(first - end) > AUDIO_RATE * 0.002)) throw reviewError();
+				(end === undefined ? first > MAX_AUDIO_START : Math.abs(first - end) > AUDIO_RATE * 0.002)) throw reviewError();
 			end = first + sample.numberOfFrames;
 			if (!mutes.length) continue;
 			const planes = samplePlanes(sample);
@@ -287,10 +337,10 @@ async function encode(M: Mediabunny, clip: Clip, edit: VideoEdit, ctx: RunContex
 		bytes += packet.byteLength;
 		if (bytes > limit) throw new ToolError('The export is too large for this device. Try a shorter clip.');
 	};
-	const quality = new M.Quality('high');
+	const quality = new M.Quality(chosen.video === 'vp8' ? 'very-high' : 'high');
 	const video = new M.VideoSampleSource({ codec: chosen.video, quality, onEncodedPacket: checkSize });
 	output.addVideoTrack(video);
-	const audio = chosen.audio ? new M.AudioSampleSource({ codec: chosen.audio, quality, onEncodedPacket: checkSize }) : null;
+	const audio = chosen.audio ? new M.AudioSampleSource({ codec: chosen.audio, quality: new M.Quality('high'), onEncodedPacket: checkSize }) : null;
 	if (audio) output.addAudioTrack(audio);
 	const abort = () => void output.cancel();
 	ctx.signal.addEventListener('abort', abort);
@@ -299,7 +349,7 @@ async function encode(M: Mediabunny, clip: Clip, edit: VideoEdit, ctx: RunContex
 		await output.start();
 		await Promise.all([
 			pictures(M, clip, edit, video, ctx),
-			clip.audio && audio && sound(M, clip.audio, clip.info.duration, edit, audio, ctx)
+			clip.audio && audio && chosen.audio && sound(M, clip.audio, clip.info.duration, edit, audio, chosen.audio, ctx)
 		]);
 		await output.finalize();
 		const buffer = output.target.buffer;
