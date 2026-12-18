@@ -1,5 +1,5 @@
 /** pdf.js → positioned text, links and images for `pdf-layout.ts` (main thread: crops images via canvas). */
-import { ToolError, type RunContext } from '@tiffin/core';
+import { phrase, ToolError, type RunContext } from '@tiffin/core';
 import type { LinkArea, PageImage, PageText, TextRun } from './pdf-layout';
 import { canvasToBlob, loadPdfjs, renderPage, type PDFDocumentProxy } from './pdfjs';
 import { throwIfAborted } from './util';
@@ -144,7 +144,7 @@ export async function extractPages(doc: PDFDocumentProxy, ctx: RunContext, opts:
 	const pages: PageText[] = [];
 	for (let n = 1; n <= doc.numPages; n++) {
 		throwIfAborted(ctx.signal);
-		ctx.progress(((n - 1) / doc.numPages) * 0.85, `Reading page ${n} of ${doc.numPages}`);
+		ctx.progress(((n - 1) / doc.numPages) * 0.85, phrase('Reading page {count} of {numPages}', { count: n, numPages: doc.numPages }));
 		pages.push(await extractPage(doc, n, opts));
 	}
 	if (!pages.length) throw new ToolError('This PDF has no pages.');

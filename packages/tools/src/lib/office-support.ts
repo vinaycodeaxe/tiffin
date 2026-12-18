@@ -1,4 +1,4 @@
-import type { DeviceInfo } from '@tiffin/core';
+import { phrase, type UiMessage, type DeviceInfo } from '@tiffin/core';
 
 /**
  * Can this browser run the Office engine? LibreOffice for WebAssembly needs threads (SharedArrayBuffer, so a
@@ -6,7 +6,7 @@ import type { DeviceInfo } from '@tiffin/core';
  */
 export type OfficeSupport =
 	| { ok: true }
-	| { ok: false; reason: 'wasm' | 'isolation' | 'threads' | 'phone' | 'memory'; message: string; hint: string };
+	| { ok: false; reason: 'wasm' | 'isolation' | 'threads' | 'phone' | 'memory'; message: UiMessage; hint: string };
 
 export interface OfficeEnvironment {
 	platform: DeviceInfo['platform'];
@@ -65,7 +65,9 @@ export function officeSupport(env: OfficeEnvironment): OfficeSupport {
 		return {
 			ok: false,
 			reason: 'memory',
-			message: `This device has ${env.deviceMemory} GB of memory; the Office engine needs about 2 GB free.`,
+			message: phrase('This device has {deviceMemory} GB of memory; the Office engine needs about 2 GB free.', {
+				deviceMemory: env.deviceMemory
+			}),
 			hint: 'Use a computer with at least 4 GB of memory.'
 		};
 	return { ok: true };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { formatTime, parseTime } from '@tiffin/tools/lib/media-time';
 	import type { AssistProps } from './assist';
 	import { releaseMedia } from '#lib/files.js';
@@ -73,10 +74,15 @@
 	}
 </script>
 
-<section class="card assist" aria-label={frames ? 'Pick moments' : 'Choose the part to keep'}>
+<section
+	class="card assist"
+	aria-label={frames ? tr('Pick moments') : tr('Choose the part to keep')}
+>
 	{#if failed}
 		<p class="muted">
-			This browser can’t preview “{file?.name}”, but you can still type the times.
+			{tr('This browser can’t preview “{name}”, but you can still type the times.', {
+				name: file?.name
+			})}
 		</p>
 	{:else if url}
 		{#if isVideo}
@@ -115,26 +121,29 @@
 		<div class="row">
 			{#if frames}
 				<Button size="sm" variant="secondary" icon="plus" onclick={addMoment}>
-					Add this moment
+					{tr('Add this moment')}
 				</Button>
 			{:else}
 				<Button size="sm" variant="secondary" icon="arrow-right" onclick={() => mark('start')}>
-					Start here
+					{tr('Start here')}
 				</Button>
 				<Button size="sm" variant="secondary" icon="square" onclick={() => mark('end')}>
-					End here
+					{tr('End here')}
 				</Button>
 				<Button size="sm" variant="ghost" icon="play" onclick={playSelection}>
-					Play selection
+					{tr('Play selection')}
 				</Button>
 			{/if}
 			<span class="mono now" aria-live="off">{formatTime(now)}</span>
 		</div>
 		{#if duration && Number.isFinite(duration) && !frames}
 			<p class="muted small" aria-live="polite">
-				Keeping {formatTime(start)} – {formatTime(end)} ({formatTime(Math.max(0, end - start))} of {formatTime(
-					duration
-				)})
+				{tr('Keeping {start} – {end} ({max} of {duration})', {
+					start: formatTime(start),
+					end: formatTime(end),
+					max: formatTime(Math.max(0, end - start)),
+					duration: formatTime(duration)
+				})}
 			</p>
 		{/if}
 	{/if}
@@ -183,7 +192,7 @@
 		gap: var(--s-2);
 	}
 	.now {
-		margin-left: auto;
+		margin-inline-start: auto;
 		font-size: var(--fs-14);
 	}
 	.small {

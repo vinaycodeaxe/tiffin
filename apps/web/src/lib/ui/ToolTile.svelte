@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { ToolCard } from '#lib/registry.js';
 	import Icon from './Icon.svelte';
 
@@ -22,12 +23,12 @@
 		{/if}
 	</span>
 	<span class="body">
-		<span class="title">{tool.title}</span>
-		<span class="sum">{tool.summary}</span>
+		<span class="title">{tr(tool.title)}</span>
+		<span class="sum">{tr(tool.summary)}</span>
 	</span>
 	<span class="tags mono">
-		{#if ai}<span class="tag ai">AI · on-device</span>{/if}
-		{#if tool.offlineReady}<span class="tag">offline</span>{/if}
+		{#if ai}<span class="tag ai">{tr('AI · on-device')}</span>{/if}
+		{#if tool.offlineReady}<span class="tag">{tr('offline')}</span>{/if}
 	</span>
 </a>
 
@@ -131,7 +132,7 @@
 		content: '';
 		position: absolute;
 		top: calc(var(--s-4) + 8px);
-		right: calc(var(--s-4) + 3px);
+		inset-inline-end: calc(var(--s-4) + 3px);
 		width: 10px;
 		border-top: 1px solid var(--muted);
 		opacity: 0;
@@ -144,8 +145,11 @@
 		width: 7px;
 		height: 7px;
 		margin: -3px 1px 0 0;
-		border-right: 1px solid var(--muted);
+		border-inline-end: 1px solid var(--muted);
 		transform: rotate(45deg);
+	}
+	.tile:dir(rtl)::after {
+		transform: rotate(-135deg);
 	}
 	.tile:hover::before,
 	.tile:hover::after {

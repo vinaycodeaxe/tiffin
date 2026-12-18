@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import CanvasDownload from '../publishing/CanvasDownload.svelte';
 	import { problem } from '../publishing/stills.svelte';
 	let {
@@ -11,7 +13,7 @@
 		name: string;
 	} = $props();
 	let canvas = $state<HTMLCanvasElement>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	$effect(() => {
 		const target = canvas;
@@ -33,7 +35,7 @@
 		<canvas bind:this={canvas} aria-hidden="true"></canvas>
 	</div>
 	{#if error}
-		<p role="alert">{error}</p>
+		<p role="alert">{tr(error)}</p>
 	{:else}
 		<CanvasDownload {canvas} {name} />
 	{/if}

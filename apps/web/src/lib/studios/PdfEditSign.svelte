@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { formatBytes, type TFile } from '@tiffin/core';
+	import {
+		phrase,
+		formatBytes,
+		messageDescription,
+		messageDetail,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import type { EditItem, FieldValue, FormField } from '@tiffin/tools/lib/pdf-edit';
 	import { closePdfjs, openPdfjs, safeScale, type PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
 	import { assetUrl } from '#lib/paths.js';
@@ -49,10 +58,10 @@
 	let padOpen = $state(false);
 	let password = $state('');
 	let needPassword = $state(false);
-	let passwordError = $state<string | null>(null);
+	let passwordError = $state<UiMessage | null>(null);
 	let loading = $state(false);
 	let saving = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let flatten = $state(true);
 	let ink = $state('#1d3fbf');
 	let colW = $state(0);
@@ -120,7 +129,7 @@
 				file = f;
 				needPassword = true;
 				passwordError = pw ? "That password didn't work — check it and try again." : null;
-			} else error = msg;
+			} else error = messageDetail(e);
 		} finally {
 			loading = false;
 		}
@@ -492,11 +501,14 @@
 			toasts.show({
 				kind: 'success',
 				title: 'Signed copy saved',
-				body: `${name} · ${formatBytes(out.length)}${password ? ' · not password-protected' : ''}`
+				body: phrase('{name} · {count}{value}', {
+					name,
+					count: formatBytes(out.length),
+					value: password ? phrase(' · not password-protected') : ''
+				})
 			});
 		} catch (e) {
-			const hint = (e as { hint?: string }).hint;
-			error = (e as Error).message + (hint ? ` ${hint}` : '');
+			error = messageDescription(e);
 		} finally {
 			saving = false;
 		}
@@ -529,37 +541,41 @@
 		multiple={false}
 		variant="hero"
 		title={signatures.length
-			? 'Your signature is ready — drop the PDF to sign'
-			: 'Drop a PDF to fill and sign'}
-		hint="Fill form fields, type text, tick boxes and add your signature — the file never leaves this device"
+			? tr('Your signature is ready — drop the PDF to sign')
+			: tr('Drop a PDF to fill and sign')}
+		hint={tr(
+			'Fill form fields, type text, tick boxes and add your signature — the file never leaves this device'
+		)}
 	/>
-	{#if loading}<p class="muted center">Opening…</p>{/if}
+	{#if loading}<p class="muted center">{tr('Opening…')}</p>{/if}
 	{#if error}<p class="err" role="alert">
 			<Icon name="triangle-exclamation-point" size={16} />
-			{error}
+			{tr(error)}
 		</p>{/if}
 {:else if needPassword}
 	<form class="card unlock" onsubmit={(e) => (e.preventDefault(), file && open(file, password))}>
 		<Icon name="lock" size={24} />
-		<h2>“{file.name}” is password-protected</h2>
+		<h2>{tr('“{name}” is password-protected', { name: file.name })}</h2>
 		<label class="field">
-			<span>Password</span><input
+			<span>{tr('Password')}</span><input
 				class="input"
 				type="password"
 				bind:value={password}
 				autocomplete="off"
 			/>
 		</label>
-		{#if passwordError}<p class="err" role="alert">{passwordError}</p>{/if}
+		{#if passwordError}<p class="err" role="alert">{tr(passwordError)}</p>{/if}
 		<div class="row">
-			<Button variant="ghost" onclick={close}>Choose another file</Button>
-			<Button variant="primary" type="submit" busy={loading} disabled={!password}>Unlock</Button>
+			<Button variant="ghost" onclick={close}>{tr('Choose another file')}</Button>
+			<Button variant="primary" type="submit" busy={loading} disabled={!password}>
+				{tr('Unlock')}
+			</Button>
 		</div>
-		<p class="muted small">The password is used only on this device to open the file.</p>
+		<p class="muted small">{tr('The password is used only on this device to open the file.')}</p>
 	</form>
 {:else}
 	<div class="editor">
-		<div class="toolbar card" role="toolbar" aria-label="Editing tools">
+		<div class="toolbar card" role="toolbar" aria-label={tr('Editing tools')}>
 			<div class="tools">
 				{#each TOOLS as t (t.id)}
 					<button
@@ -568,7 +584,7 @@
 						aria-pressed={tool === t.id}
 						onclick={() => chooseTool(t.id)}
 					>
-						<Icon name={t.icon} size={18} /><span>{t.label}</span>
+						<Icon name={t.icon} size={18} /><span>{tr(t.label)}</span>
 					</button>
 				{/each}
 				{#if signatures.length}
@@ -576,13 +592,13 @@
 						type="button"
 						class="tool"
 						onclick={() => (padOpen = true)}
-						title="Create another signature"
+						title={tr('Create another signature')}
 					>
-						<Icon name="plus" size={18} /><span class="visually-hidden">New signature</span>
+						<Icon name="plus" size={18} /><span class="visually-hidden">{tr('New signature')}</span>
 					</button>
 				{/if}
 			</div>
-			<div class="inks" role="radiogroup" aria-label="Ink colour">
+			<div class="inks" role="radiogroup" aria-label={tr('Ink colour')}>
 				<button
 					type="button"
 					role="radio"
@@ -590,7 +606,7 @@
 					class="ink"
 					style:--c="#1d3fbf"
 					onclick={() => (ink = '#1d3fbf')}
-					aria-label="Blue ink"
+					aria-label={tr('Blue ink')}
 				></button>
 				<button
 					type="button"
@@ -599,7 +615,7 @@
 					class="ink"
 					style:--c="#111827"
 					onclick={() => (ink = '#111827')}
-					aria-label="Black ink"
+					aria-label={tr('Black ink')}
 				></button>
 			</div>
 			<span class="grow"></span>
@@ -609,24 +625,31 @@
 				icon="undo-2"
 				onclick={undo}
 				disabled={!history.length}
-				aria-label="Undo"
+				aria-label={tr('Undo')}
 			></Button>
 			<Button variant="primary" icon="download" busy={saving} onclick={save} disabled={!dirty}>
-				Save PDF
+				{tr('Save PDF')}
 			</Button>
 		</div>
 
 		<p class="hint muted" aria-live="polite">
-			{#if tool === 'sig'}Click on a page to place your signature.
-			{:else if tool === 'text'}Click where you want to type.
-			{:else if tool === 'date'}Click where today's date should go.
-			{:else if tool === 'check'}Click to place a tick.
-			{:else}<strong>{file.name}</strong> · {pages.length} page{pages.length === 1 ? '' : 's'} · drag
-				items to move, arrow keys to nudge, Delete to remove.{/if}
+			{#if tool === 'sig'}{tr('Click on a page to place your signature.')}
+			{:else if tool === 'text'}{tr('Click where you want to type.')}
+			{:else if tool === 'date'}{tr("Click where today's date should go.")}
+			{:else if tool === 'check'}{tr('Click to place a tick.')}
+			{:else}<strong>{file.name}</strong>
+				{tr(
+					pages.length === 1
+						? '· {count} page · drag items to move, arrow keys to nudge, Delete to remove.'
+						: '· {count} pages · drag items to move, arrow keys to nudge, Delete to remove.',
+					{
+						count: pages.length
+					}
+				)}{/if}
 		</p>
 		{#if error}<p class="err" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
-				{error}
+				{tr(error)}
 			</p>{/if}
 
 		<div class="body">
@@ -638,7 +661,7 @@
 						<div
 							class="layer"
 							onpointerdown={(e) => place(e, p)}
-							aria-label="Page {p.n}"
+							aria-label={tr('Page {count}', { count: p.n })}
 							role="region"
 						>
 							{#each items.filter((i) => i.page === p.n) as it (it.id)}
@@ -652,11 +675,15 @@
 									style:width="{(it.w / p.w) * 100}%"
 									style:height="{(it.h / p.h) * 100}%"
 									role="group"
-									aria-label="{it.kind === 'sig'
-										? 'Signature'
-										: it.kind === 'check'
-											? 'Tick'
-											: 'Text'} on page {p.n}"
+									aria-label={tr('{value} on page {count}', {
+										value:
+											it.kind === 'sig'
+												? tr('Signature')
+												: it.kind === 'check'
+													? tr('Tick')
+													: tr('Text'),
+										count: p.n
+									})}
 									tabindex={it.kind === 'text' || it.kind === 'date' ? -1 : 0}
 									onkeydown={(e) => itemKey(e, it)}
 									onpointerdown={(e) =>
@@ -681,8 +708,8 @@
 											bind:value={it.text}
 											style:font-size="{it.size * k}px"
 											style:color={it.color}
-											placeholder={it.kind === 'date' ? 'Date' : 'Type here'}
-											aria-label="Text on page {p.n}"
+											placeholder={it.kind === 'date' ? tr('Date') : tr('Type here')}
+											aria-label={tr('Text on page {count}', { count: p.n })}
 											spellcheck="false"
 										/>
 									{/if}
@@ -691,7 +718,7 @@
 											<button
 												type="button"
 												class="grip"
-												aria-label="Move"
+												aria-label={tr('Move')}
 												onpointerdown={(e) => startDrag(e, it, 'move')}
 											>
 												<Icon name="grip-vertical" size={14} />
@@ -700,7 +727,7 @@
 										<button
 											type="button"
 											class="resize"
-											aria-label="Resize"
+											aria-label={tr('Resize')}
 											onpointerdown={(e) => startDrag(e, it, 'resize')}
 										></button>
 										<div class="itembar">
@@ -708,15 +735,19 @@
 												<button
 													type="button"
 													onclick={() => resizeText(it, -2)}
-													aria-label="Smaller"
+													aria-label={tr('Smaller')}
 												>
-													A−
+													{tr('A−')}
 												</button>
-												<button type="button" onclick={() => resizeText(it, 2)} aria-label="Bigger">
+												<button
+													type="button"
+													onclick={() => resizeText(it, 2)}
+													aria-label={tr('Bigger')}
+												>
 													A+
 												</button>
 											{/if}
-											<button type="button" onclick={() => remove(it.id)} aria-label="Delete">
+											<button type="button" onclick={() => remove(it.id)} aria-label={tr('Delete')}>
 												<Icon name="trash" size={14} />
 											</button>
 										</div>
@@ -733,7 +764,7 @@
 				{#if fields.length}
 					<section class="card panel" aria-labelledby="fields-h">
 						<h2 id="fields-h" class="h">
-							Form fields <span class="muted">({fields.length})</span>
+							{tr('Form fields')} <span class="muted">({fields.length})</span>
 						</h2>
 						<div class="fields">
 							{#each fields as f (f.name)}
@@ -790,6 +821,7 @@
 								{:else if f.multiline}
 									<label class="field">
 										<span>{f.name}</span><textarea
+											dir="auto"
 											class="input"
 											rows="3"
 											bind:value={() => String(values[f.name] ?? ''), (v) => (values[f.name] = v)}
@@ -809,22 +841,24 @@
 							{/each}
 						</div>
 						<label class="check">
-							<input type="checkbox" bind:checked={flatten} /> Lock answers (flatten form)
+							<input type="checkbox" bind:checked={flatten} />
+							{tr('Lock answers (flatten form)')}
 						</label>
 					</section>
 				{/if}
 				<section class="card panel">
-					<h2 class="h">Tips</h2>
+					<h2 class="h">{tr('Tips')}</h2>
 					<ul class="tips muted">
-						<li>Draw, type or upload a signature — it's never stored.</li>
+						<li>{tr("Draw, type or upload a signature — it's never stored.")}</li>
 						<li>
-							Need pages removed or reordered first? Use <a href={toolHref('pdf.pages')}>
-								Organize pages
+							{tr('Need pages removed or reordered first? Use')}
+							<a href={toolHref('pdf.pages')}>
+								{tr('Organize pages')}
 							</a>.
 						</li>
-						<li>Saving makes a new copy; your original file is untouched.</li>
+						<li>{tr('Saving makes a new copy; your original file is untouched.')}</li>
 					</ul>
-					<Button size="sm" variant="ghost" icon="x" onclick={close}>Close this PDF</Button>
+					<Button size="sm" variant="ghost" icon="x" onclick={close}>{tr('Close this PDF')}</Button>
 				</section>
 			</aside>
 		</div>
@@ -1117,7 +1151,7 @@
 		gap: var(--s-3);
 		max-height: 50vh;
 		overflow: auto;
-		padding-right: 4px;
+		padding-inline-end: 4px;
 	}
 	.check {
 		display: inline-flex;
@@ -1136,7 +1170,7 @@
 	}
 	.tips {
 		margin: 0;
-		padding-left: 1.1em;
+		padding-inline-start: 1.1em;
 		font-size: var(--fs-14);
 		display: flex;
 		flex-direction: column;

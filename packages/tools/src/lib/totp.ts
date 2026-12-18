@@ -1,3 +1,4 @@
+import { phrase, type UiMessage, MessageError } from '@tiffin/core';
 /** One-time passwords (HOTP, RFC 4226 · TOTP, RFC 6238) with Web Crypto — compatible with authenticator apps. */
 
 export type OtpAlgorithm = 'SHA-1' | 'SHA-256' | 'SHA-512';
@@ -17,8 +18,8 @@ export interface OtpAccount {
 	counter: number;
 }
 
-export class OtpError extends Error {
-	constructor(message: string) {
+export class OtpError extends MessageError {
+	constructor(message: UiMessage) {
 		super(message);
 		this.name = 'OtpError';
 	}
@@ -34,7 +35,7 @@ export function base32Decode(input: string): Uint8Array {
 	let value = 0;
 	for (const ch of s) {
 		const v = ALPHABET.indexOf(ch);
-		if (v < 0) throw new OtpError(`“${ch}” isn't a valid secret-key character (use A–Z and 2–7).`);
+		if (v < 0) throw new OtpError(phrase("“{ch}” isn't a valid secret-key character (use A–Z and 2–7).", { ch }));
 		value = ((value << 5) | v) & 0xffff;
 		bits += 5;
 		if (bits >= 8) {
@@ -132,7 +133,7 @@ export function parseOtpauth(uri: string): OtpAccount {
 	}
 	if (url.protocol !== 'otpauth:') throw new OtpError('That isn’t an otpauth:// link.');
 	const type = url.hostname.toLowerCase();
-	if (type !== 'totp' && type !== 'hotp') throw new OtpError(`Unsupported code type “${type}”.`);
+	if (type !== 'totp' && type !== 'hotp') throw new OtpError(phrase('Unsupported code type “{type}”.', { type }));
 	const q = url.searchParams;
 	const secret = q.get('secret');
 	if (!secret) throw new OtpError('The link has no secret.');
@@ -146,7 +147,7 @@ export function parseOtpauth(uri: string): OtpAccount {
 	const { issuer: fromLabel, label } = splitLabel(decoded);
 	const algName = (q.get('algorithm') ?? 'SHA1').toUpperCase();
 	const algorithm = ALGORITHMS[algName];
-	if (!algorithm) throw new OtpError(`Unsupported algorithm “${algName}”.`);
+	if (!algorithm) throw new OtpError(phrase('Unsupported algorithm “{algName}”.', { algName }));
 	if (type === 'hotp' && !q.has('counter')) throw new OtpError('Counter-based (HOTP) links need a counter.');
 	return account({
 		type,

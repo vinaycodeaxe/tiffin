@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		belowAbsoluteZero,
@@ -51,8 +52,11 @@
 
 	const unitsOf = (c: string) =>
 		c === 'numbers'
-			? SCALES_TABLE.map((s) => ({ id: s.id, label: s.label }))
-			: (category(c)?.units ?? []).map((u) => ({ id: u.id, label: `${u.label} (${u.symbol})` }));
+			? SCALES_TABLE.map((s) => ({ id: s.id, label: tr(s.label) }))
+			: (category(c)?.units ?? []).map((u) => ({
+					id: u.id,
+					label: `${tr(u.label)} (${u.symbol})`
+				}));
 
 	onMount(() => {
 		const q = readQuery();
@@ -109,13 +113,13 @@
 		if (cat === 'numbers') {
 			return SCALES_TABLE.map((s) => ({
 				id: s.id,
-				label: s.label,
+				label: tr(s.label),
 				text: formatValue(convertScale(value, from, s.id))
 			}));
 		}
 		return (category(cat)?.units ?? []).map((u) => ({
 			id: u.id,
-			label: `${u.label} (${u.symbol})`,
+			label: `${tr(u.label)} (${u.symbol})`,
 			text: formatValue(convert(value, cat, from, u.id))
 		}));
 	});
@@ -126,14 +130,14 @@
 		try {
 			return withDecimals(Math.round(n * 1e4) / 1e4, f);
 		} catch {
-			return 'Too large to spell out.';
+			return tr('Too large to spell out.');
 		}
 	};
 	const rupees = (n: number) => {
 		try {
 			return rupeesInWords(n);
 		} catch {
-			return 'Too large to spell out.';
+			return tr('Too large to spell out.');
 		}
 	};
 
@@ -151,14 +155,14 @@
 </script>
 
 <div class="calc">
-	<nav class="tabs no-print" aria-label="Kind of unit">
+	<nav class="tabs no-print" aria-label={tr('Kind of unit')}>
 		{#each TABS as t (t.id)}
 			<button type="button" aria-pressed={!numerals && cat === t.id} onclick={() => pick(t.id)}>
-				{t.label}
+				{tr(t.label)}
 			</button>
 		{/each}
 		<button type="button" aria-pressed={numerals} onclick={() => (numerals = true)}>
-			Roman & ordinals
+			{tr('Roman & ordinals')}
 		</button>
 	</nav>
 
@@ -166,19 +170,19 @@
 		<Numerals />
 	{:else}
 		<section class="card pane" aria-labelledby="unit-h">
-			<h2 id="unit-h" class="h">{TABS.find((t) => t.id === cat)?.label}</h2>
+			<h2 id="unit-h" class="h">{tr(TABS.find((t) => t.id === cat)?.label)}</h2>
 			<div class="row3">
-				<CalcField id="unit-value" label="Value" bind:value decimals={10} />
+				<CalcField id="unit-value" label={tr('Value')} bind:value decimals={10} />
 				<label class="field">
-					<span class="label">From</span>
+					<span class="label">{tr('From')}</span>
 					<select class="input" bind:value={from}>
 						{#each units as u (u.id)}<option value={u.id}>{u.label}</option>{/each}
 					</select>
 				</label>
-				<Button variant="ghost" icon="arrow-left-right" aria-label="Swap units" onclick={swap}
+				<Button variant="ghost" icon="arrow-left-right" aria-label={tr('Swap units')} onclick={swap}
 				></Button>
 				<label class="field">
-					<span class="label">To</span>
+					<span class="label">{tr('To')}</span>
 					<select class="input" bind:value={to}>
 						{#each units as u (u.id)}<option value={u.id}>{u.label}</option>{/each}
 					</select>
@@ -186,16 +190,16 @@
 			</div>
 			<div class="answer" aria-live="polite">
 				{#if invalidTemp}
-					<p class="err">That's below absolute zero (−273.15 °C).</p>
+					<p class="err">{tr("That's below absolute zero (−273.15 °C).")}</p>
 				{:else if result !== null}
 					<p class="big mono" data-testid="unit-result">{formatValue(result)}</p>
 					<p class="muted">{unitLabel(to)} · <span class="mono">{sentence}</span></p>
 				{:else}
-					<p class="muted">Type a number to convert.</p>
+					<p class="muted">{tr('Type a number to convert.')}</p>
 				{/if}
 			</div>
 			{#if result !== null && !invalidTemp}
-				<div class="no-print"><CopyButton text={sentence} label="Copy result" /></div>
+				<div class="no-print"><CopyButton text={sentence} label={tr('Copy result')} /></div>
 			{/if}
 			<CalcActions onreset={reset} />
 		</section>
@@ -203,26 +207,26 @@
 
 	{#if !numerals && amount !== null}
 		<section class="card pane" aria-labelledby="words-h">
-			<h2 id="words-h" class="h">In figures and words</h2>
+			<h2 id="words-h" class="h">{tr('In figures and words')}</h2>
 			<dl class="facts">
 				<div>
-					<dt>Indian system</dt>
+					<dt>{tr('Indian system')}</dt>
 					<dd class="mono" data-testid="num-indian">{formatNumber(amount, 'en-IN', 4)}</dd>
 				</div>
 				<div>
-					<dt>International system</dt>
+					<dt>{tr('International system')}</dt>
 					<dd class="mono">{formatNumber(amount, 'en-US', 4)}</dd>
 				</div>
 				<div>
-					<dt>In words (Indian)</dt>
+					<dt>{tr('In words (Indian)')}</dt>
 					<dd data-testid="num-words">{spell(wordsIndian, amount)}</dd>
 				</div>
 				<div>
-					<dt>In words (international)</dt>
+					<dt>{tr('In words (international)')}</dt>
 					<dd>{spell(wordsInternational, amount)}</dd>
 				</div>
 				<div>
-					<dt>On a cheque</dt>
+					<dt>{tr('On a cheque')}</dt>
 					<dd>{rupees(amount)}</dd>
 				</div>
 			</dl>
@@ -231,7 +235,9 @@
 
 	{#if !numerals && all.length && !invalidTemp}
 		<section class="card pane" aria-labelledby="all-h">
-			<h2 id="all-h" class="h">{formatValue(value)} {symbol(from)} in every unit</h2>
+			<h2 id="all-h" class="h">
+				{tr('{value} {value2} in every unit', { value: formatValue(value), value2: symbol(from) })}
+			</h2>
 			<ul class="all">
 				{#each all as row (row.id)}
 					<li class:on={row.id === to}>
@@ -357,7 +363,7 @@
 		font-weight: 700;
 	}
 	.all .mono {
-		text-align: right;
+		text-align: end;
 		overflow-wrap: anywhere;
 	}
 	.err {

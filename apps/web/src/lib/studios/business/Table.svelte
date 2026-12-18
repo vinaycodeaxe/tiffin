@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { csvField, csvNumber } from '@tiffin/tools/lib/money';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import Button from '#lib/ui/Button.svelte';
@@ -10,12 +11,14 @@
 		columns,
 		rows,
 		code = 'INR',
+		rowLabel,
 		filename
 	}: {
 		label: string;
 		columns: string[];
 		rows: (number | string)[][];
 		code?: string;
+		rowLabel?: (index: number) => string;
 		filename?: string;
 	} = $props();
 	const fmt = $derived(figures(code));
@@ -45,13 +48,13 @@
 </script>
 
 {#if width > available}
-	<p class="hint muted no-print">Scroll sideways in the table for all columns.</p>
+	<p class="hint muted no-print">{tr('Scroll sideways in the table for all columns.')}</p>
 {/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
 	class="scroll"
 	role="region"
-	aria-label="{label} details"
+	aria-label={tr('{label} details', { label })}
 	tabindex="0"
 	bind:clientWidth={available}
 >
@@ -59,14 +62,14 @@
 		<thead>
 			<tr>
 				{#each columns as column, i (i)}
-					<th scope="col" class:right={i > 0}>{column}</th>
+					<th scope="col" class:right={i > 0}>{tr(column)}</th>
 				{/each}
 			</tr>
 		</thead>
 		<tbody>
 			{#each rows as row, i (i)}
 				<tr>
-					<th scope="row">{row[0]}</th>
+					<th scope="row">{rowLabel ? rowLabel(i) : row[0]}</th>
 					{#each row.slice(1) as value, j (j)}
 						<td class:num={typeof value === 'number'} class:right={typeof value !== 'number'}>
 							{typeof value === 'number' ? fmt.amount(value) : value}
@@ -79,16 +82,16 @@
 </div>
 {#if filename}
 	<div class="actions no-print">
-		<Button icon="download" onclick={save}>Download CSV</Button>
+		<Button icon="download" onclick={save}>{tr('Download CSV')}</Button>
 		{#if failed}<p role="alert">
-				Could not start the download. Check your browser's download settings.
+				{tr("Could not start the download. Check your browser's download settings.")}
 			</p>{/if}
 	</div>
 {/if}
 
 <style>
 	.scroll table .right {
-		text-align: right;
+		text-align: end;
 	}
 	th,
 	td {

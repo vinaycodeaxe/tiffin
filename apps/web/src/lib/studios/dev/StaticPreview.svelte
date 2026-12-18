@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Lang } from '@tiffin/tools/lib/format';
 	import { staticPreview } from '@tiffin/tools/lib/static-preview';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -19,7 +20,7 @@
 </script>
 
 <Segmented
-	label="Preview source"
+	label={tr('Preview source')}
 	bind:value={source}
 	size="sm"
 	options={[
@@ -30,23 +31,24 @@
 	]}
 />
 <p class="muted">
-	Plain HTML blocks, hex colour swatches or flat JSON. Other languages display as source text. No
-	scripts, stylesheets or links run or load. Examples do not change your input.
+	{tr(
+		'Plain HTML blocks, hex colour swatches or flat JSON. Other languages display as source text. No scripts, stylesheets or links run or load. Examples do not change your input.'
+	)}
 </p>
 {#if source !== 'input'}
-	<pre aria-label="Example source">{examples[source]}</pre>
+	<pre aria-label={tr('Example source')}>{examples[source]}</pre>
 {/if}
-<div class="preview" role="region" aria-label="Static preview">
+<div class="preview" role="region" aria-label={tr('Static preview')}>
 	{#if result.ok}
 		{#each result.value as block, i (i)}
 			{#if block.kind === 'swatch'}
 				<div class="swatch">
 					<span style:background-color={block.hex}></span>
-					{block.label}
+					{tr(block.label)}
 					<code>{block.hex}</code>
 				</div>
 			{:else if block.kind === 'value'}
-				<p><strong>{block.label}</strong> <code>{block.text}</code></p>
+				<p><strong>{tr(block.label)}</strong> <code>{block.text}</code></p>
 			{:else if block.kind === 'code'}
 				<pre>{block.text}</pre>
 			{:else}
@@ -56,7 +58,7 @@
 			{/if}
 		{/each}
 	{:else}
-		<p role="alert">{result.error}</p>
+		<p role="alert">{tr(result.error)}</p>
 	{/if}
 </div>
 

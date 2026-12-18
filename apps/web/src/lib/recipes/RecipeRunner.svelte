@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { accepts, formatBytes, type PipelineStep, type Recipe, type TFile } from '@tiffin/core';
@@ -15,13 +16,17 @@
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
 	import BatchQueue from '#lib/ui/BatchQueue.svelte';
 	import Results from '#lib/ui/Results.svelte';
-	import InstallPrompt from '#lib/ui/InstallPrompt.svelte';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import RecipeSteps from './RecipeSteps.svelte';
 
-	let { recipe, info, savedId }: { recipe: Recipe; info: RecipeInfo; savedId?: string } = $props();
+	let {
+		recipe,
+		info,
+		savedId,
+		starter = false
+	}: { recipe: Recipe; info: RecipeInfo; savedId?: string; starter?: boolean } = $props();
 
 	const run = new RunState();
 	let files = $state<TFile[]>([]);
@@ -47,14 +52,7 @@
 			.filter((p): p is Pack => !!p)
 	);
 	const activeStep = $derived(
-		run.running
-			? Math.max(
-					0,
-					info.steps.findIndex((s) => run.stepLabel.endsWith(s.title))
-				)
-			: run.status === 'done'
-				? recipe.steps.length
-				: -1
+		run.running ? run.step : run.status === 'done' ? recipe.steps.length : -1
 	);
 
 	onMount(() => {
@@ -117,10 +115,10 @@
 			<section class="card problems" role="alert">
 				<Icon name="triangle-exclamation-point" size={20} />
 				<div>
-					<strong>This recipe can't run yet</strong>
+					<strong>{tr("This recipe can't run yet")}</strong>
 					<ul>
 						{#each errors as e, i (i)}<li>
-								{e.step >= 0 ? `Step ${e.step + 1}: ` : ''}{e.message}
+								{e.step >= 0 ? tr('Step {value}:', { value: e.step + 1 }) + ' ' : ''}{tr(e.message)}
 							</li>{/each}
 					</ul>
 				</div>
@@ -133,16 +131,17 @@
 				accept={first?.accepts ?? []}
 				paste
 				{onfiles}
-				title="Drop files to run “{recipe.name}”"
-				hint="Runs every step on this device · nothing is uploaded"
+				title={tr('Drop files to run “{name}”', { name: starter ? tr(recipe.name) : recipe.name })}
+				hint={tr('Runs every step on this device · nothing is uploaded')}
 			/>
 		{:else}
-			<section class="card inputs" aria-label="Input files">
+			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
 					<strong>
-						{files.length} file{files.length === 1 ? '' : 's'} · {formatBytes(
-							files.reduce((n, f) => n + f.blob.size, 0)
-						)}
+						{tr(files.length === 1 ? '{count} file · {reduce}' : '{count} files · {reduce}', {
+							count: files.length,
+							reduce: formatBytes(files.reduce((n, f) => n + f.blob.size, 0))
+						})}
 					</strong>
 					<Button
 						size="sm"
@@ -150,7 +149,7 @@
 						icon="trash"
 						onclick={() => ((files = []), run.reset())}
 					>
-						Clear
+						{tr('Clear')}
 					</Button>
 				</header>
 				<FileList
@@ -159,15 +158,24 @@
 					onremove={(i) => (files = files.filter((_, j) => j !== i))}
 					onmove={move}
 				/>
-				<DropZone {onfiles} accept={first?.accepts ?? []} title="Add more" hint="Drop or choose" />
+				<DropZone
+					{onfiles}
+					accept={first?.accepts ?? []}
+					title={tr('Add more')}
+					hint={tr('Drop or choose')}
+				/>
 			</section>
 		{/if}
 
 		{#if rejected.length}
 			<p class="warn" role="status">
-				<Icon name="info" size={16} /> The first step ({first?.title}) can't use {rejected
-					.slice(0, 3)
-					.join(', ')}{rejected.length > 3 ? ` and ${rejected.length - 3} more` : ''}.
+				<Icon name="info" size={16} />
+				{tr("The first step ({title}) can't use {value}{value2}.", {
+					title: tr(first?.title),
+					value: rejected.slice(0, 3).join(', '),
+					value2:
+						rejected.length > 3 ? ' ' + tr('and {value} more', { value: rejected.length - 3 }) : ''
+				})}
 			</p>
 		{/if}
 
@@ -182,15 +190,14 @@
 			<section class="card oops" role="alert">
 				<TiffinBot mood="oops" size={72} />
 				<div>
-					<strong>The recipe stopped</strong>
-					<p>{run.error}</p>
-					<Button size="sm" icon="refresh-cw" onclick={start}>Try again</Button>
+					<strong>{tr('The recipe stopped')}</strong>
+					<p>{tr(run.error)}</p>
+					<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
 				</div>
 			</section>
 		{/if}
 
 		{#if run.status === 'done' && run.results.length}
-			<InstallPrompt />
 			<Results
 				results={run.results}
 				inputs={files}
@@ -204,24 +211,27 @@
 
 	<aside class="col side">
 		<section class="card panel" aria-labelledby="steps-h">
-			<h2 id="steps-h" class="eyebrow">{recipe.steps.length} steps</h2>
+			<h2 id="steps-h" class="eyebrow">{tr('{count} steps', { count: recipe.steps.length })}</h2>
 			<RecipeSteps steps={info.steps} active={activeStep} />
 			{#each downloads as p (p.id)}
 				<p class="muted small">
 					<Icon name="download" size={14} />
-					{p.title}: {formatBytes(packTransfer(p))} to download the first time, then it works offline.
+					{tr('{title}: {packTransfer} to download the first time, then it works offline.', {
+						title: tr(p.title),
+						packTransfer: formatBytes(packTransfer(p))
+					})}
 				</p>
 			{/each}
 
 			{#if required.length}
 				<div class="secrets">
 					<p class="muted small">
-						<Icon name="key-round" size={14} /> Passwords are never saved in recipes or links — enter
-						them for this run:
+						<Icon name="key-round" size={14} />
+						{tr('Passwords are never saved in recipes or links — enter them for this run:')}
 					</p>
 					{#each required as a (`${a.step}.${a.param}`)}
 						<label class="field">
-							<span>{a.label}</span>
+							<span>{tr(a.label)}</span>
 							<input
 								class="input"
 								type="password"
@@ -234,11 +244,14 @@
 			{/if}
 			{#if optional.length}
 				<details class="secrets">
-					<summary><Icon name="key-round" size={14} /> Some files are password-protected?</summary>
-					<p class="muted small">Only needed to open protected inputs. Never saved.</p>
+					<summary>
+						<Icon name="key-round" size={14} />
+						{tr('Some files are password-protected?')}
+					</summary>
+					<p class="muted small">{tr('Only needed to open protected inputs. Never saved.')}</p>
 					{#each optional as a (`${a.step}.${a.param}`)}
 						<label class="field">
-							<span>{a.label}</span>
+							<span>{tr(a.label)}</span>
 							<input
 								class="input"
 								type="password"
@@ -260,16 +273,18 @@
 				onclick={start}
 			>
 				{run.running
-					? run.stepLabel || 'Working…'
+					? tr(run.stepLabel) || tr('Working…')
 					: files.length > 1
-						? `Run on ${files.length} files`
-						: 'Run recipe'}
+						? tr('Run on {count} files', { count: files.length })
+						: tr('Run recipe')}
 			</Button>
 			{#if run.running}<Button variant="ghost" full icon="square" onclick={() => run.cancel()}>
-					Cancel
+					{tr('Cancel')}
 				</Button>{/if}
 			{#if !savedId}
-				<Button variant="ghost" full icon="plus" onclick={saveCopy}>Save to my recipes</Button>
+				<Button variant="ghost" full icon="plus" onclick={saveCopy}>
+					{tr('Save to my recipes')}
+				</Button>
 			{/if}
 		</section>
 	</aside>
@@ -320,7 +335,7 @@
 	}
 	.problems ul {
 		margin: 6px 0 0;
-		padding-left: 1.1em;
+		padding-inline-start: 1.1em;
 		color: var(--text);
 	}
 	.oops div {

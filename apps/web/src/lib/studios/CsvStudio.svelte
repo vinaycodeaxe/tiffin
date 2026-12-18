@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { messageDetail, phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import { readTable, rowsToDelimited, type Row } from '@tiffin/tools/lib/data';
 	import { studioDownloads } from './downloads';
 	import CsvColumns from './data/CsvColumns.svelte';
@@ -25,7 +28,7 @@
 	};
 	let table = $state.raw<Loaded | null>(null);
 	let loading = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let query = $state('');
 	let filter = $state('');
 	let sort = $state<{ col: number; dir: 1 | -1 } | null>(null);
@@ -68,7 +71,10 @@
 			table = { name: file.name, ...t, source: file };
 		} catch (e) {
 			if (job === revision)
-				error = `Couldn't read “${source.name}” as a table. ${(e as Error).message}`;
+				error = phrase("Couldn't read “{name}” as a table. {value}", {
+					name: source.name,
+					value: phrase(messageDetail(e))
+				});
 		} finally {
 			if (job === revision) loading = false;
 		}
@@ -195,18 +201,18 @@
 			paste
 			multiple={false}
 			variant="hero"
-			title="Drop a CSV, TSV, Excel or JSON file"
-			hint="Opens instantly — sort, filter and profile millions of cells on this device"
+			title={tr('Drop a CSV, TSV, Excel or JSON file')}
+			hint={tr('Opens instantly — sort, filter and profile millions of cells on this device')}
 		/>
 		<div class="row center">
-			<Button variant="ghost" icon="table" onclick={sample}>Try with sample data</Button>
+			<Button variant="ghost" icon="table" onclick={sample}>{tr('Try with sample data')}</Button>
 		</div>
 		{#if loading}<div class="row center">
-				<span role="status">Reading…</span><Button onclick={clear}>Cancel</Button>
+				<span role="status">{tr('Reading…')}</span><Button onclick={clear}>{tr('Cancel')}</Button>
 			</div>{/if}
 		{#if error}<p class="err" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
-				{error}
+				{tr(error)}
 			</p>{/if}
 	{:else}
 		<div class="card bar">
@@ -214,10 +220,17 @@
 				<Icon name="table" size={18} />
 				<strong class="name">{table.name}</strong>
 				<span class="muted mono small">
-					{view.length === table.rows.length
-						? table.rows.length.toLocaleString()
-						: `${view.length.toLocaleString()} of ${table.rows.length.toLocaleString()}`} rows · {table
-						.headers.length} columns{table.sheet ? ` · sheet “${table.sheet}”` : ''}
+					{tr('{value} rows · {value2} columns{value3}', {
+						value:
+							view.length === table.rows.length
+								? table.rows.length.toLocaleString()
+								: tr('{count} of {count2}', {
+										count: view.length.toLocaleString(),
+										count2: table.rows.length.toLocaleString()
+									}),
+						value2: table.headers.length,
+						value3: table.sheet ? ' ' + tr('· sheet “{sheet}”', { sheet: table.sheet }) : ''
+					})}
 				</span>
 			</div>
 			<div class="search">
@@ -227,8 +240,8 @@
 					type="search"
 					autocomplete="off"
 					bind:value={query}
-					placeholder="Filter rows…"
-					aria-label="Filter rows"
+					placeholder={tr('Filter rows…')}
+					aria-label={tr('Filter rows')}
 				/>
 			</div>
 			<div class="actions">
@@ -239,83 +252,92 @@
 					onclick={() => (showStats = !showStats)}
 					aria-pressed={showStats}
 				>
-					Profile
+					{tr('Profile')}
 				</Button>
 				{#if table.source.type === 'text/csv' || table.source.type === 'text/tab-separated-values'}
 					<Button size="sm" aria-pressed={editing} onclick={() => (editing = !editing)}>
-						Edit columns
+						{tr('Edit columns')}
 					</Button>
 				{/if}
-				<Button size="sm" icon="database" onclick={openInSql}>Query with SQL</Button>
+				<Button size="sm" icon="database" onclick={openInSql}>{tr('Query with SQL')}</Button>
 				<Button size="sm" icon="download" onclick={() => exportAs('csv')}>CSV</Button>
 				<Button size="sm" variant="ghost" onclick={() => exportAs('json')}>JSON</Button>
 				<Button size="sm" variant="ghost" onclick={() => exportAs('tsv')}>TSV</Button>
-				<Button size="sm" variant="ghost" icon="x" onclick={clear} aria-label="Close file"></Button>
+				<Button size="sm" variant="ghost" icon="x" onclick={clear} aria-label={tr('Close file')}
+				></Button>
 			</div>
 		</div>
 		<p class="muted small">
-			This view is temporary. Query with SQL sends the original to SQL on files and adds it to your
-			shelf.
+			{tr(
+				'This view is temporary. Query with SQL sends the original to SQL on files and adds it to your shelf.'
+			)}
 		</p>
 		{#if editing}<CsvColumns source={table.source} />{/if}
 
 		{#if showStats && profileLimit}
 			<p role="alert">
-				Profile supports up to 256 columns and 2 million cells. Export a smaller view first.
+				{tr('Profile supports up to 256 columns and 2 million cells. Export a smaller view first.')}
 			</p>
 		{:else if showStats}
 			<p class="muted small">
-				Profile covers all original rows, including filtered-out rows. Missing means blank or null.
-				Frequencies exclude missing values; above 10,000 distinct values the distribution is
-				omitted.
+				{tr(
+					'Profile covers all original rows, including filtered-out rows. Missing means blank or null. Frequencies exclude missing values; above 10,000 distinct values the distribution is omitted.'
+				)}
 			</p>
 			<label class="row">
-				<input type="checkbox" bind:checked={showOutliers} /> Show possible outliers
+				<input type="checkbox" bind:checked={showOutliers} />
+				{tr('Show possible outliers')}
 			</label>
 			{#if showOutliers}
 				<p class="muted small">
-					Numbers more than 1.5 interquartile ranges outside the middle half. Requires at least four
-					supported numbers, no mixed types and up to 10,000 rows. No rows are removed.
+					{tr(
+						'Numbers more than 1.5 interquartile ranges outside the middle half. Requires at least four supported numbers, no mixed types and up to 10,000 rows. No rows are removed.'
+					)}
 				</p>
 			{/if}
-			<div class="stats" role="list" aria-label="Column profile">
+			<div class="stats" role="list" aria-label={tr('Column profile')}>
 				{#each stats as s, i (i)}
 					<div class="stat card" role="listitem">
 						<div class="s-head">
-							<strong class="mono">{s.name}</strong><span class="type">{s.type}</span>
+							<strong class="mono">{s.name}</strong><span class="type">{tr(s.type)}</span>
 						</div>
 						<div class="fill" aria-hidden="true">
 							<span style:width="{(s.filled / Math.max(1, table.rows.length)) * 100}%"></span>
 						</div>
 						<dl>
-							<dt>Filled</dt>
+							<dt>{tr('Filled')}</dt>
 							<dd>{Math.round((s.filled / Math.max(1, table.rows.length)) * 100)}%</dd>
-							<dt>Missing</dt>
+							<dt>{tr('Missing')}</dt>
 							<dd>{s.missing.toLocaleString()}</dd>
-							<dt>Unique</dt>
+							<dt>{tr('Unique')}</dt>
 							<dd>
 								{s.uniqueCapped ? `${(10_000).toLocaleString()}+` : s.unique.toLocaleString()}
 							</dd>
 							{#if s.mean !== undefined && s.min !== undefined && s.max !== undefined}<dt>
-									Min–max
+									{tr('Min–max')}
 								</dt>
 								<dd>{fmt(s.min)} – {fmt(s.max)}</dd>
-								<dt>Mean</dt>
+								<dt>{tr('Mean')}</dt>
 								<dd>{fmt(s.mean)}</dd>{/if}
-							{#if s.top}<dt>Most common</dt>
+							{#if s.top}<dt>{tr('Most common')}</dt>
 								<dd>{s.top.value.slice(0, 30)} ({s.top.count})</dd>{/if}
 							{#if showOutliers && s.type === 'number'}
-								<dt>Outliers</dt>
-								<dd>{s.outliers ? s.outliers.below + s.outliers.above : 'Unavailable'}</dd>
+								<dt>{tr('Outliers')}</dt>
+								<dd>{s.outliers ? s.outliers.below + s.outliers.above : tr('Unavailable')}</dd>
 							{/if}
 						</dl>
 						{#if s.outliers}<p class="small">
-								{s.outliers.below} below {fmt(s.outliers.low)} · {s.outliers.above} above {fmt(
-									s.outliers.high
-								)}
+								{tr('{below} below {value} · {above} above {value2}', {
+									below: s.outliers.below,
+									value: fmt(s.outliers.low),
+									above: s.outliers.above,
+									value2: fmt(s.outliers.high)
+								})}
 							</p>{/if}
 						{#if s.distribution.length}
-							<strong class="small">Distribution · top {s.distribution.length}</strong>
+							<strong class="small">
+								{tr('Distribution · top {count}', { count: s.distribution.length })}
+							</strong>
 							{#each s.distribution as item (item.value)}
 								<div class="freq small">
 									<span title={item.value}>{item.value}</span>
@@ -323,7 +345,7 @@
 										min="0"
 										max={s.filled}
 										value={item.count}
-										aria-label="Frequency of {item.value}"
+										aria-label={tr('Frequency of {value}', { value: item.value })}
 									></meter>
 									<span>{item.count}</span>
 								</div>
@@ -340,11 +362,11 @@
 			{sort}
 			{onsort}
 			height={560}
-			label="Table {table.name}"
+			label={tr('Table {name}', { name: table.name })}
 		/>
 		<p class="muted small">
-			<Icon name="shield-check" size={14} /> Exports guard against spreadsheet formula injection (cells
-			starting with = + − @).
+			<Icon name="shield-check" size={14} />
+			{tr('Exports guard against spreadsheet formula injection (cells starting with = + − @).')}
 		</p>
 	{/if}
 </div>

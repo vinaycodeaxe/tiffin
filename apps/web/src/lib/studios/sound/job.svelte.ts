@@ -1,5 +1,6 @@
 import { onDestroy } from 'svelte';
-import type { TFile } from '@tiffin/core';
+import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+
 import { soundLimits } from '@tiffin/tools/lib/sound';
 import type { SoundRequest, SoundResult } from '@tiffin/tools/media/sound';
 import { createToolWorker, getDevice } from '#lib/engine/executor.js';
@@ -12,7 +13,7 @@ export const limits = soundLimits(mobile);
 /** One short-lived worker per job: cancellation interrupts even a tight FFT or a stuck decoder. */
 export class SoundJob {
 	busy = $state(false);
-	error = $state('');
+	error = $state<UiMessage>('');
 	result = $state.raw<SoundResult>();
 	private worker?: Worker;
 	private timer?: ReturnType<typeof setTimeout>;
@@ -33,8 +34,9 @@ export class SoundJob {
 	run(request: SoundRequest) {
 		this.clear();
 		this.busy = true;
-		const unavailable =
-			'The audio worker could not start. Try going online once or using another browser.';
+		const unavailable = uiLabel(
+			'The audio worker could not start. Try going online once or using another browser.'
+		);
 		try {
 			const worker = (this.worker = createToolWorker());
 			worker.onmessage = ({ data }: MessageEvent<SoundReply>) => {
@@ -48,7 +50,9 @@ export class SoundJob {
 				if (worker === this.worker) this.clear(unavailable);
 			};
 			this.timer = setTimeout(() => {
-				this.clear('This took too long on this device. Try a shorter clip or a simpler edit.');
+				this.clear(
+					uiLabel('This took too long on this device. Try a shorter clip or a simpler edit.')
+				);
 			}, 45_000);
 			worker.postMessage({ type: 'sound', request, mobile } satisfies SoundMessage);
 		} catch {

@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { requireCurrency, units } from './amounts';
 import { parseISODate } from './dates';
 import type { Currency } from './invoice';
@@ -17,17 +17,17 @@ export interface Expense {
 }
 
 export function expenseReport(items: Expense[]): TableReport {
-	if (!items.length || items.length > MAX_EXPENSES) throw new ToolError(`Enter 1 to ${MAX_EXPENSES} expenses.`);
+	if (!items.length || items.length > MAX_EXPENSES) throw new ToolError(phrase('Enter 1 to {MAX_EXPENSES} expenses.', { MAX_EXPENSES }));
 	const groups = new Map<Currency, { date: string; category: string; amount: number }[]>();
 	for (const [i, item] of items.entries()) {
-		const line = `Expense ${i + 1}`;
+		const line = phrase('Expense {index}', { index: i + 1 });
 		const cur = requireCurrency(item.currency);
 		const date = item.date.trim();
-		if (!parseISODate(date)) throw new ToolError(`${line}: enter a valid date.`);
+		if (!parseISODate(date)) throw new ToolError(phrase('{line}: enter a valid date.', { line }));
 		const category = item.category.trim();
-		if (!category || category.length > 40 || /[\t\n\r]/.test(category)) throw new ToolError(`${line}: enter a category of up to 40 characters.`);
-		const amount = units(item.amount, cur.decimals, `${line} (${cur.code})`);
-		if (!amount) throw new ToolError(`${line}: the amount must be greater than zero.`);
+		if (!category || category.length > 40 || /[\t\n\r]/.test(category)) throw new ToolError(phrase('{line}: enter a category of up to 40 characters.', { line }));
+		const amount = units(item.amount, cur.decimals, phrase('{line} ({code})', { line, code: cur.code }));
+		if (!amount) throw new ToolError(phrase('{line}: the amount must be greater than zero.', { line }));
 		const group = groups.get(cur) ?? [];
 		group.push({ date, category, amount });
 		groups.set(cur, group);
@@ -83,10 +83,10 @@ function apportion(amount: number, shares: number[]) {
 export function splitBill(code: string, base: string, tax: string, tip: string, people: number | string[]) {
 	const currency = requireCurrency(code);
 	const count = typeof people === 'number' ? people : people.length;
-	if (!Number.isInteger(count) || count < 2 || count > MAX_PEOPLE) throw new ToolError(`Choose 2 to ${MAX_PEOPLE} people.`);
+	if (!Number.isInteger(count) || count < 2 || count > MAX_PEOPLE) throw new ToolError(phrase('Choose 2 to {MAX_PEOPLE} people.', { MAX_PEOPLE }));
 	const shares = typeof people === 'number'
 		? Array<number>(people).fill(1)
-		: people.map((s, i) => units(s, 3, `Share ${i + 1}`));
+		: people.map((s, i) => units(s, 3, phrase('Share {index}', { index: i + 1 })));
 	if (shares.every((s) => s === 0)) throw new ToolError('At least one share must be positive.');
 	const subtotal = units(base, currency.decimals, 'Subtotal');
 	if (!subtotal) throw new ToolError('Enter a subtotal greater than zero.');

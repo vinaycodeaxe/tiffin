@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { tick } from 'svelte';
 	import type { Params, TFile } from '@tiffin/core';
 	import {
@@ -234,15 +235,15 @@
 	const minBox = $derived(Math.max(MIN_BOX_PX / display.w, MIN_BOX_PX / display.h));
 </script>
 
-<section class="card assist" aria-label="Crop area" onfocusin={revealFocus}>
+<section class="card assist" aria-label={tr('Crop area')} onfocusin={revealFocus}>
 	<header>
-		<h2 class="eyebrow">Crop · {outW} × {outH} px</h2>
+		<h2 class="eyebrow">{tr('Crop · {outW} × {outH} px', { outW, outH })}</h2>
 		<div class="tools">
-			<Button size="sm" variant="ghost" onclick={() => rotate(-90)} aria-label="Rotate left">
-				<span aria-hidden="true">↺</span> <span class="hide-sm">Rotate left</span>
+			<Button size="sm" variant="ghost" onclick={() => rotate(-90)} aria-label={tr('Rotate left')}>
+				<span aria-hidden="true">↺</span> <span class="hide-sm">{tr('Rotate left')}</span>
 			</Button>
-			<Button size="sm" variant="ghost" onclick={() => rotate(90)} aria-label="Rotate right">
-				<span aria-hidden="true">↻</span> <span class="hide-sm">Rotate right</span>
+			<Button size="sm" variant="ghost" onclick={() => rotate(90)} aria-label={tr('Rotate right')}>
+				<span aria-hidden="true">↻</span> <span class="hide-sm">{tr('Rotate right')}</span>
 			</Button>
 			<Button
 				size="sm"
@@ -250,7 +251,8 @@
 				aria-pressed={flip}
 				onclick={() => onparams({ ...params, flip: !flip })}
 			>
-				<span aria-hidden="true">⇋</span> Mirror
+				<span aria-hidden="true">⇋</span>
+				{tr('Mirror')}
 			</Button>
 			<Button
 				size="sm"
@@ -258,13 +260,13 @@
 				icon="undo-2"
 				onclick={() => onparams({ ...params, box: '' })}
 			>
-				Reset
+				{tr('Reset')}
 			</Button>
 		</div>
 	</header>
 
 	{#if files.length > 1}
-		<div class="picker" role="radiogroup" aria-label="Preview image">
+		<div class="picker" role="radiogroup" aria-label={tr('Preview image')}>
 			{#each files.slice(0, 12) as f, i (i)}
 				<button
 					type="button"
@@ -276,12 +278,14 @@
 					{i + 1}
 				</button>
 			{/each}
-			<span class="muted small">The same crop applies to all {files.length} images.</span>
+			<span class="muted small">
+				{tr('The same crop applies to all {count} images.', { count: files.length })}
+			</span>
 		</div>
 	{/if}
 
 	{#if error}
-		<p class="err" role="alert">{error}</p>
+		<p class="err" role="alert">{tr(error)}</p>
 	{/if}
 
 	<div class="wrap" bind:clientWidth={width}>
@@ -313,7 +317,10 @@
 					<button
 						type="button"
 						class="move"
-						aria-label="Crop area: {outW} by {outH} pixels. Arrow keys move it, Shift moves faster."
+						aria-label={tr(
+							'Crop area: {outW} by {outH} pixels. Arrow keys move it, Shift moves faster.',
+							{ outW, outH }
+						)}
 						onpointerdown={(e) => startHandle(e, 'move')}
 						onpointermove={moveHandle}
 						onpointerup={() => (drag = null)}
@@ -324,7 +331,7 @@
 						<button
 							type="button"
 							class="handle {h}"
-							aria-label="Resize from the {label}. Use the arrow keys."
+							aria-label={tr('Resize from the {label}. Use the arrow keys.', { label })}
 							onpointerdown={(e) => startHandle(e, h)}
 							onpointermove={moveHandle}
 							onpointerup={(e) => {
@@ -344,8 +351,9 @@
 		</div>
 	</div>
 	<p class="muted small">
-		Drag the box or its handles, or drag on the photo to draw a new one. Keyboard: Tab to a handle,
-		then use the arrow keys.
+		{tr(
+			'Drag the box or its handles, or drag on the photo to draw a new one. Keyboard: Tab to a handle, then use the arrow keys.'
+		)}
 	</p>
 </section>
 

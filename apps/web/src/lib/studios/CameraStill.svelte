@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { ToolError, type TFile } from '@tiffin/core';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
@@ -106,25 +107,34 @@
 
 <svelte:window onpagehide={clear} />
 
-<section aria-label="Still photo">
-	<video bind:this={player} aria-label="Live camera preview" playsinline muted hidden={!request}
+<section aria-label={tr('Still photo')}>
+	<video
+		bind:this={player}
+		aria-label={tr('Live camera preview')}
+		playsinline
+		muted
+		hidden={!request}
 	></video>
 	{#if still}
-		<img src={url} alt="Captured still" />
+		<img src={url} alt={tr('Captured still')} />
 		<div class="row">
-			<PrivateDownload file={still} label="Download photo" />
-			<Button onclick={clear} icon="x">Clear photo</Button>
+			<PrivateDownload file={still} label={tr('Download photo')} />
+			<Button onclick={clear} icon="x">{tr('Clear photo')}</Button>
 		</div>
 	{:else if request}
 		<div class="row">
-			<Button onclick={take} disabled={!ready} variant="primary" icon="camera">Take photo</Button>
-			<Button onclick={clear}>Stop camera</Button>
+			<Button onclick={take} disabled={!ready} variant="primary" icon="camera">
+				{tr('Take photo')}
+			</Button>
+			<Button onclick={clear}>{tr('Stop camera')}</Button>
 		</div>
 	{:else}
-		<p class="muted">One PNG photo, no microphone. The camera stops after you take the photo.</p>
-		<Button icon="camera" onclick={open}>Open camera</Button>
+		<p class="muted">
+			{tr('One PNG photo, no microphone. The camera stops after you take the photo.')}
+		</p>
+		<Button icon="camera" onclick={open}>{tr('Open camera')}</Button>
 	{/if}
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 </section>
 
 <style>

@@ -1,5 +1,5 @@
 /** Video & audio engine on Mediabunny (WebCodecs): pure helpers plus one shared conversion path. */
-import { ToolError, type RunContext, type TFile } from '@tiffin/core';
+import { phrase, messageDetail, renderMessage, ToolError, uiLabel, type RunContext, type TFile } from '@tiffin/core';
 import type {
 	AudioCodec,
 	AudioSample,
@@ -156,18 +156,25 @@ export interface DiscardInfo {
 }
 
 export function explainDiscard(tracks: DiscardInfo[], target: Container): string {
+	return renderMessage(discardReason(tracks, target));
+}
+
+function discardReason(tracks: DiscardInfo[], target: Container) {
 	const t = tracks[0];
-	if (!t) return 'This file has nothing that can be converted.';
-	const kind = t.type === 'video' ? 'video' : 'audio';
+	if (!t) return uiLabel('This file has nothing that can be converted.');
+	const kind = phrase(t.type === 'video' ? 'video' : 'audio');
 	switch (t.reason) {
 		case 'undecodable_source_codec':
-			return `This browser can't read the ${kind} in this file${t.codec ? ` (${t.codec.toUpperCase()})` : ''}.`;
+			return phrase("This browser can't read the {kind} in this file{codec}.", {
+				kind,
+				codec: t.codec ? ` (${t.codec.toUpperCase()})` : ''
+			});
 		case 'unknown_source_codec':
-			return `The ${kind} in this file uses a format this app doesn't know.`;
+			return phrase("The {kind} in this file uses a format this app doesn't know.", { kind });
 		case 'no_encodable_target_codec':
-			return `This browser can't make ${CONTAINERS[target].label} ${kind}.`;
+			return phrase("This browser can't make {format} {kind}.", { format: CONTAINERS[target].label, kind });
 		default:
-			return `The ${kind} couldn't be converted.`;
+			return phrase("The {kind} couldn't be converted.", { kind });
 	}
 }
 
@@ -267,7 +274,10 @@ export async function openMedia(file: TFile, formats?: (M: Mediabunny) => InputF
 		await input.getFormat();
 	} catch {
 		input.dispose();
-		throw new ToolError(`Couldn't read “${file.name}” as video or audio.`, 'The format may not be supported, or the file is damaged.');
+		throw new ToolError(
+			phrase("Couldn't read “{name}” as video or audio.", { name: file.name }),
+			'The format may not be supported, or the file is damaged.'
+		);
 	}
 	return { M, input };
 }
@@ -285,7 +295,10 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 		const wantsAudio = !o.audio?.discard && !!audioTrack;
 		if (!wantsVideo && !wantsAudio) {
 			throw new ToolError(
-				CONTAINERS[o.container].video ? `“${file.name}” has no video or sound to convert.` : `“${file.name}” has no sound to extract.`
+				phrase(
+					CONTAINERS[o.container].video ? '“{name}” has no video or sound to convert.' : '“{name}” has no sound to extract.',
+					{ name: file.name }
+				)
 			);
 		}
 
@@ -319,7 +332,7 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 				});
 				if (!codec) {
 					throw new ToolError(
-						`This browser can't make ${CONTAINERS[o.container].label} video.`,
+						phrase("This browser can't make {value} video.", { value: CONTAINERS[o.container].label }),
 						o.container === 'webm' ? 'Try MP4, or another browser.' : 'Try WebM, or Chrome, Edge or Safari.'
 					);
 				}
@@ -353,7 +366,10 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 				const sampleRate = [44100, 48000].includes(wanted) || !prefs.some((c) => c === 'aac' || c === 'opus') ? wanted : 48000;
 				const codec = await M.getFirstEncodableAudioCodec(prefs, { numberOfChannels: a.processedChannels ?? channels, sampleRate, ...(a.bitrate ? { bitrate: a.bitrate } : {}) });
 				if (!codec) {
-					throw new ToolError(`This browser can't make ${CONTAINERS[o.container].label} audio.`, 'Try another format, or Chrome, Edge or Safari.');
+					throw new ToolError(
+						phrase("This browser can't make {value} audio.", { value: CONTAINERS[o.container].label }),
+						'Try another format, or Chrome, Edge or Safari.'
+					);
 				}
 				audio = {
 					codec,
@@ -388,7 +404,7 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 		const lostMain = lost.filter((d) => (d.track.type === 'video' && wantsVideo) || (d.track.type === 'audio' && wantsAudio && d.track === audioTrack));
 		if (!conversion.isValid || lostMain.length) {
 			const detail: DiscardInfo[] = lostMain.map((d) => ({ reason: d.reason, type: d.track.type, codec: d.track.codec }));
-			throw new ToolError(explainDiscard(detail, o.container), 'Try another output format, or a recent Chrome, Edge or Safari.');
+			throw new ToolError(discardReason(detail, o.container), 'Try another output format, or a recent Chrome, Edge or Safari.');
 		}
 
 		const [from, to] = o.progress ?? [0.05, 0.98];
@@ -399,7 +415,10 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 			await conversion.execute();
 		} catch (e) {
 			throwIfAborted(ctx.signal);
-			throw new ToolError(`Converting “${file.name}” failed: ${(e as Error).message}`, 'The file may be damaged, or use a feature this browser can’t process.');
+			throw new ToolError(
+				phrase('Converting “{name}” failed: {value}', { name: file.name, value: phrase(messageDetail(e)) }),
+				'The file may be damaged, or use a feature this browser can’t process.'
+			);
 		} finally {
 			ctx.signal.removeEventListener('abort', abort);
 		}

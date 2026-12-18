@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import {
 		CASE_MODES,
@@ -26,11 +29,11 @@
 	);
 
 	let source = $state('');
-	let note = $state<string | null>(null);
+	let note = $state<UiMessage | null>(null);
 	let stats = $state<TextStats | null>(null);
 	let output = $state('');
 	let cleaned = $state<CleanResult | null>(null);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let timedOut = $state(false);
 	let busy = $state(false);
 
@@ -46,14 +49,20 @@
 		if (!f) return;
 		if (f.blob.size > 5 * 1024 * 1024) {
 			source = '';
-			note = 'This file is large, so there is no live preview — press Run to process it.';
+			note = uiLabel('This file is large, so there is no live preview — press Run to process it.');
 			return;
 		}
 		let stale = false;
 		void f.blob.text().then((t) => {
 			if (stale) return;
 			source = t.replace(/^\uFEFF/, '');
-			note = count > 1 ? `Previewing “${f.name}” — Run processes all ${count} files.` : null;
+			note =
+				count > 1
+					? phrase('Previewing “{name}” — Run processes all {count} files.', {
+							name: f.name,
+							count
+						})
+					: null;
 		});
 		return () => {
 			stale = true;
@@ -118,66 +127,79 @@
 	const mode = $derived(String(params.mode ?? 'title'));
 </script>
 
-<section class="card assist" aria-label={kind === 'count' ? 'Live counts' : 'Live preview'}>
-	{#if note}<p class="note"><Icon name="info" size={14} /> {note}</p>{/if}
+<section class="card assist" aria-label={kind === 'count' ? tr('Live counts') : tr('Live preview')}>
+	{#if note}<p class="note"><Icon name="info" size={14} /> {tr(note)}</p>{/if}
 	{#if timedOut}
 		<p class="err" role="alert">
-			<Icon name="triangle-exclamation-point" size={16} /> The preview took too long — the Find pattern
-			may be too complex. Simplify it, or turn off “Find is a regular expression”.
+			<Icon name="triangle-exclamation-point" size={16} />
+			{tr(
+				'The preview took too long — the Find pattern may be too complex. Simplify it, or turn off “Find is a regular expression”.'
+			)}
 		</p>
 	{:else if error}
-		<p class="err" role="alert"><Icon name="triangle-exclamation-point" size={16} /> {error}</p>
+		<p class="err" role="alert"><Icon name="triangle-exclamation-point" size={16} /> {tr(error)}</p>
 	{/if}
 
 	{#if kind === 'count'}
 		{#if stats}
 			<dl class="tiles">
 				<div class="tile big">
-					<dt>Words</dt>
+					<dt>{tr('Words')}</dt>
 					<dd>{n(stats.words)}</dd>
 				</div>
 				<div class="tile big">
-					<dt>Characters</dt>
+					<dt>{tr('Characters')}</dt>
 					<dd>{n(stats.characters)}</dd>
 				</div>
 				<div class="tile">
-					<dt>Without spaces</dt>
+					<dt>{tr('Without spaces')}</dt>
 					<dd>{n(stats.charactersNoSpaces)}</dd>
 				</div>
 				<div class="tile">
-					<dt>Sentences</dt>
+					<dt>{tr('Sentences')}</dt>
 					<dd>{n(stats.sentences)}</dd>
 				</div>
 				<div class="tile">
-					<dt>Paragraphs</dt>
+					<dt>{tr('Paragraphs')}</dt>
 					<dd>{n(stats.paragraphs)}</dd>
 				</div>
 				<div class="tile">
-					<dt>Reading time</dt>
+					<dt>{tr('Reading time')}</dt>
 					<dd>{formatSeconds(stats.readingSeconds)}</dd>
 				</div>
 				<div class="tile">
-					<dt>Speaking time</dt>
+					<dt>{tr('Speaking time')}</dt>
 					<dd>{formatSeconds(stats.speakingSeconds)}</dd>
 				</div>
 			</dl>
 			{#if stats.detail}
-				<h3 class="eyebrow">Line detail</h3>
+				<h3 class="eyebrow">{tr('Line detail')}</h3>
 				<p class="muted">
-					{n(stats.detail.lines)}
-					{stats.detail.lines === 1 ? 'line' : 'lines'} · {n(stats.detail.blank)} blank. Each nonblank
-					line is one paragraph.
-					{#if stats.detail.lines > stats.detail.rows.length}First {stats.detail.rows.length} lines shown.{/if}
+					{tr('{lines} {value} · {blank} blank. Each nonblank line is one paragraph.', {
+						lines: n(stats.detail.lines),
+						value: stats.detail.lines === 1 ? tr('line') : tr('lines'),
+						blank: n(stats.detail.blank)
+					})}
+					{#if stats.detail.lines > stats.detail.rows.length}{tr('First {count} lines shown.', {
+							count: stats.detail.rows.length
+						})}{/if}
 				</p>
 				{#if stats.detail.rows.length}
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling for longer reports) -->
-					<div class="detail" role="region" aria-label="Line and paragraph counts" tabindex="0">
+					<div
+						class="detail"
+						role="region"
+						aria-label={tr('Line and paragraph counts')}
+						tabindex="0"
+					>
 						<table class="kw">
 							<thead>
 								<tr>
-									<th scope="col">Line</th><th scope="col">Paragraph</th><th scope="col">
-										Words
-									</th><th scope="col">Characters</th>
+									<th scope="col">{tr('Line')}</th><th scope="col">{tr('Paragraph')}</th><th
+										scope="col"
+									>
+										{tr('Words')}
+									</th><th scope="col">{tr('Characters')}</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -195,28 +217,34 @@
 				{/if}
 			{/if}
 			{#if stats.limits.length}
-				<h3 class="eyebrow">Limits</h3>
+				<h3 class="eyebrow">{tr('Limits')}</h3>
 				<ul class="limits">
 					{#each stats.limits as l (l.id)}
 						{@const over = l.used > l.limit}
 						<li class:over>
-							<span class="lbl">{l.label}</span>
+							<span class="lbl">{tr(l.label)}</span>
 							<span class="bar" aria-hidden="true">
 								<span style:width="{Math.min(100, (l.used / l.limit) * 100)}%"></span>
 							</span>
 							<span class="val mono">
-								{n(l.used)} / {n(l.limit)}{over ? ` · ${n(l.used - l.limit)} over` : ''}
+								{n(l.used)} / {n(l.limit)}{over
+									? ' ' + tr('· {used} over', { used: n(l.used - l.limit) })
+									: ''}
 							</span>
-							{#if l.note}<span class="sub">{l.note}</span>{/if}
+							{#if l.note}<span class="sub">{tr(l.note)}</span>{/if}
 						</li>
 					{/each}
 				</ul>
 			{/if}
 			{#if stats.keywords.length}
-				<h3 class="eyebrow">Top keywords</h3>
+				<h3 class="eyebrow">{tr('Top keywords')}</h3>
 				<table class="kw">
 					<thead>
-						<tr><th scope="col">Word</th><th scope="col">Count</th><th scope="col">Density</th></tr>
+						<tr>
+							<th scope="col">{tr('Word')}</th><th scope="col">{tr('Count')}</th><th scope="col">
+								{tr('Density')}
+							</th>
+						</tr>
 					</thead>
 					<tbody>
 						{#each stats.keywords as k (k.word)}
@@ -230,11 +258,11 @@
 				</table>
 			{/if}
 		{:else if busy && source}
-			<p class="muted">Counting…</p>
+			<p class="muted">{tr('Counting…')}</p>
 		{/if}
 	{:else}
 		{#if kind === 'case'}
-			<div class="modes" role="group" aria-label="Case">
+			<div class="modes" role="group" aria-label={tr('Case')}>
 				{#each CASE_MODES as m (m.value)}
 					<button
 						type="button"
@@ -242,28 +270,51 @@
 						aria-pressed={mode === m.value}
 						onclick={() => onparams({ ...params, mode: m.value })}
 					>
-						{m.label}
+						{tr(m.label)}
 					</button>
 				{/each}
 			</div>
 		{:else if cleaned}
 			<p class="summary">
-				<Chip>{n(cleaned.linesIn)} → {n(cleaned.linesOut)} lines</Chip>
+				<Chip>
+					{tr('{linesIn} → {linesOut} lines', {
+						linesIn: n(cleaned.linesIn),
+						linesOut: n(cleaned.linesOut)
+					})}
+				</Chip>
 				{#if cleaned.duplicates}<Chip tone="accent">
-						{n(cleaned.duplicates)} duplicate{cleaned.duplicates === 1 ? '' : 's'} removed
+						{tr(
+							cleaned.duplicates === 1
+								? '{duplicates} duplicate removed'
+								: '{duplicates} duplicates removed',
+							{ duplicates: n(cleaned.duplicates) }
+						)}
 					</Chip>{/if}
-				{#if cleaned.empty}<Chip>{n(cleaned.empty)} empty removed</Chip>{/if}
-				{#if cleaned.replacements}<Chip tone="local">{n(cleaned.replacements)} replaced</Chip>{/if}
+				{#if cleaned.empty}<Chip>
+						{tr('{empty} empty removed', { empty: n(cleaned.empty) })}
+					</Chip>{/if}
+				{#if cleaned.replacements}<Chip tone="local">
+						{tr('{replacements} replaced', { replacements: n(cleaned.replacements) })}
+					</Chip>{/if}
 			</p>
 		{/if}
 		<div class="row">
-			<h3 class="eyebrow">Preview</h3>
-			<CopyButton text={() => output} label="Copy result" />
+			<h3 class="eyebrow">{tr('Preview')}</h3>
+			<CopyButton text={() => output} label={tr('Copy result')} />
 		</div>
-		<textarea class="input out" readonly rows="10" aria-label="Result preview" value={shown}
-		></textarea>
+		<textarea
+			dir="auto"
+			class="input out"
+			readonly
+			rows="10"
+			aria-label={tr('Result preview')}
+			value={shown}></textarea>
 		{#if output.length > SHOW}
-			<p class="note">Showing the first {n(SHOW)} characters — the saved file has everything.</p>
+			<p class="note">
+				{tr('Showing the first {SHOW} characters — the saved file has everything.', {
+					SHOW: n(SHOW)
+				})}
+			</p>
 		{/if}
 	{/if}
 </section>
@@ -357,7 +408,7 @@
 	}
 	.kw th,
 	.kw td {
-		text-align: left;
+		text-align: start;
 		padding: 4px 8px;
 		border-bottom: 1px solid var(--line);
 	}

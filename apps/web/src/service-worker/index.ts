@@ -8,6 +8,7 @@ import { version } from '$app/env';
 import { AZURE_PACKS, CACHE_REVALIDATE, R2_PACKS } from '../../security.config.js';
 import {
 	CODE_CACHE,
+	isLanguagePath,
 	isPackPath,
 	PACK_CACHE,
 	pageKey,
@@ -45,6 +46,8 @@ interface OfflineList {
 	pack: { path: string; integrity: string; paths: string[] };
 	/** The build files pages load and small static files. */
 	install: string[];
+	/** Translation packs are cached on selection, never by the offline-all action. */
+	languages: string[];
 	/** Every other build file: [path, bytes, bytes to download]. Saved when used, or on request. */
 	tools: [string, number, number][];
 }
@@ -153,7 +156,9 @@ async function savePages(shell: Cache, pack: OfflineList['pack']) {
 
 /** Moves build files this version still uses out of the caches of versions that kept them with their pages. */
 async function keepEarlierCode(list: OfflineList, code: Cache) {
-	const wanted = new Set([...list.install.filter(isCode), ...list.tools.map(([p]) => p)].map(abs));
+	const wanted = new Set(
+		[...list.install.filter(isCode), ...list.languages, ...list.tools.map(([p]) => p)].map(abs)
+	);
 	const saved = await savedCode();
 	for (const name of await caches.keys()) {
 		if (!name.startsWith(SHELL_PREFIX) || name === SHELL) continue;
@@ -178,7 +183,9 @@ self.addEventListener('activate', (event) => {
 			const list = await offlineList();
 			if (list) {
 				const used = new Set(
-					[...list.install.filter(isCode), ...list.tools.map(([p]) => p)].map(abs)
+					[...list.install.filter(isCode), ...list.languages, ...list.tools.map(([p]) => p)].map(
+						abs
+					)
 				);
 				const code = await caches.open(CODE_CACHE);
 				for (const req of await code.keys())
@@ -377,7 +384,8 @@ self.addEventListener('fetch', (event) => {
 		return;
 	}
 	// Other sites can share this origin (e.g. project sites on one host): leave their files alone.
-	if (path === null || path.startsWith('/_app/version.json')) return;
+	// Language selections validate and store their own responses, even before this worker is active.
+	if (path === null || path.startsWith('/_app/version.json') || isLanguagePath(path)) return;
 	const served = isPackPath(path) ? packFirst(req) : shellFirst(req, url, path);
 	event.respondWith(req.mode === 'navigate' ? secured(served) : served);
 });

@@ -1,5 +1,6 @@
 /** Text codecs and helpers for the Encode/decode studio (pure, unit-tested). */
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
+
 
 export function bytesToBase64(bytes: Uint8Array, urlSafe = false): string {
 	let bin = '';
@@ -59,11 +60,11 @@ export function decodeJwt(token: string, now = Date.now()): JwtParts {
 		try {
 			return JSON.parse(base64ToUtf8(p)) as Record<string, unknown>;
 		} catch {
-			throw new Error(`The ${what} isn't valid Base64URL JSON.`);
+			throw new ToolError(phrase("The {what} isn't valid Base64URL JSON.", { what: phrase(what) }));
 		}
 	};
-	const header = parse(parts[0]!, 'header');
-	const payload = parse(parts[1]!, 'payload');
+	const header = parse(parts[0]!, uiLabel('header'));
+	const payload = parse(parts[1]!, uiLabel('payload'));
 	const iat = typeof payload.iat === 'number' ? new Date(payload.iat * 1000) : undefined;
 	const exp = typeof payload.exp === 'number' ? new Date(payload.exp * 1000) : undefined;
 	return { header, payload, signature: parts[2] ?? '', issuedAt: iat, expiresAt: exp, expired: exp ? exp.getTime() < now : undefined };
@@ -75,7 +76,11 @@ export async function verifyJwtHmac(token: string, secret: string): Promise<bool
 	if (!h || !p || !s) return false;
 	const { alg } = JSON.parse(base64ToUtf8(h)) as { alg?: string };
 	const hash = { HS256: 'SHA-256', HS384: 'SHA-384', HS512: 'SHA-512' }[alg ?? ''];
-	if (!hash) throw new Error(`Only HMAC (HS256/384/512) tokens can be verified with a secret; this one uses ${alg ?? 'no algorithm'}.`);
+	if (!hash) throw new ToolError(
+		phrase('Only HMAC (HS256/384/512) tokens can be verified with a secret; this one uses {value}.', {
+			value: alg ?? uiLabel('no algorithm')
+		})
+	);
 	const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash }, false, ['verify']);
 	return crypto.subtle.verify('HMAC', key, base64ToBytes(s) as BufferSource, new TextEncoder().encode(`${h}.${p}`));
 }

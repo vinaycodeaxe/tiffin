@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	let { label, value = $bindable() }: { label: string; value: string } = $props();
 	const valid = $derived(/^#[0-9a-f]{6}$/i.test(value));
 </script>
@@ -8,11 +9,12 @@
 	<span>
 		<input
 			type="color"
-			aria-label="Pick {label}"
+			aria-label={tr('Pick {label}', { label })}
 			value={valid ? value : '#000000'}
 			oninput={(e) => (value = e.currentTarget.value)}
 		/>
 		<input
+			dir="ltr"
 			class="input mono"
 			aria-label="{label} HEX"
 			maxlength="7"

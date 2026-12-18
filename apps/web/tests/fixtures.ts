@@ -115,6 +115,16 @@ export async function inReach(control: Locator) {
 		.toBe(true);
 }
 
+/** Let focus scrolling start before measuring shortcuts partly covered by the sticky header. */
+export async function showToolShortcuts(page: Page) {
+	await page.evaluate(async () => {
+		await document.fonts.ready;
+		await new Promise(requestAnimationFrame);
+		scrollTo({ top: 0, behavior: 'instant' });
+	});
+	await inReach(page.getByRole('button', { name: 'Pin to home' }));
+}
+
 /** Track only URLs actually used for downloads, not thumbnails or test image decoders. */
 export async function activeDownloads(page: Page) {
 	const active = await page.evaluateHandle(() => {

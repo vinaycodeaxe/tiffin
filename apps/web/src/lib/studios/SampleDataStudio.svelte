@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { type TFile, type UiMessage } from '@tiffin/core';
+
 	import { sampleData, sampleFields, type SampleField } from '@tiffin/tools/lib/sample-data';
 	import { rowsToDelimited, type Row } from '@tiffin/tools/lib/table';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -21,7 +23,7 @@
 	let seed = $state(42);
 	let format = $state<'csv' | 'json'>('csv');
 	let records = $state.raw<Row[]>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	onMount(() => {
 		if (takeFiles().length) error = 'This generator does not read files. Choose fields instead.';
@@ -66,10 +68,10 @@
 
 <DataDesk>
 	<section class="card pane" aria-labelledby="sample-heading">
-		<h2 id="sample-heading">Create records</h2>
+		<h2 id="sample-heading">{tr('Create records')}</h2>
 		<div class="fields">
 			<label>
-				Records (1–2,000)
+				{tr('Records (1–2,000)')}
 				<input
 					class="input"
 					type="number"
@@ -82,7 +84,7 @@
 				/>
 			</label>
 			<label>
-				Seed
+				{tr('Seed')}
 				<input
 					class="input"
 					type="number"
@@ -96,32 +98,33 @@
 			</label>
 		</div>
 		<p class="muted hint">
-			Repeat a seed to recreate the same values. Changing it leaves sequential IDs in order.
+			{tr('Repeat a seed to recreate the same values. Changing it leaves sequential IDs in order.')}
 		</p>
 		<fieldset>
-			<legend>Fields</legend>
+			<legend>{tr('Fields')}</legend>
 			{#each sampleFields as field (field.key)}
 				<label>
 					<input type="checkbox" value={field.key} bind:group={fields} onchange={clear} />
-					{field.label}
+					{tr(field.label)}
 				</label>
 			{/each}
 		</fieldset>
 		<div class="actions">
-			<Button variant="primary" onclick={generate}>Generate data</Button>
-			<Button variant="ghost" icon="rotate-ccw" onclick={reset}>Reset</Button>
+			<Button variant="primary" onclick={generate}>{tr('Generate data')}</Button>
+			<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Reset')}</Button>
 		</div>
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 	</section>
 	<section class="card pane" aria-labelledby="sample-preview">
-		<h2 id="sample-preview">Preview &amp; download</h2>
+		<h2 id="sample-preview">{tr('Preview & download')}</h2>
 		<p class="muted hint">
-			Aliases are fictional. Addresses use the reserved domain example.invalid. No real records are
-			needed.
+			{tr(
+				'Aliases are fictional. Addresses use the reserved domain example.invalid. No real records are needed.'
+			)}
 		</p>
 		<div class="actions">
 			<Segmented
-				label="Export format"
+				label={tr('Export format')}
 				bind:value={format}
 				options={[
 					{ value: 'csv', label: 'CSV' },
@@ -129,25 +132,30 @@
 				]}
 			/>
 			<Button icon="download" variant="primary" disabled={!records} onclick={save}>
-				Download {format.toUpperCase()}
+				{tr('Download {format}', { format: format.toUpperCase() })}
 			</Button>
 		</div>
 		{#if records}
 			<p role="status">
-				Showing {Math.min(records.length, 8)} of {records.length} records. Both formats include all rows.
+				{tr('Showing {count} of {count2} records. Both formats include all rows.', {
+					count: Math.min(records.length, 8),
+					count2: records.length
+				})}
 			</p>
 			<DataTable
-				label="Sample records"
+				label={tr('Sample records')}
 				columns={fields}
 				rows={records.slice(0, 8).map((row) => fields.map((key) => row[key]))}
 				height={340}
 			/>
 		{:else}
-			<p>Choose at least one field, then generate data to preview the first eight records.</p>
+			<p>
+				{tr('Choose at least one field, then generate data to preview the first eight records.')}
+			</p>
 		{/if}
 		<ToolSettings
 			tool="data.sample-data"
-			label="export format"
+			label={tr('export format')}
 			values={{ format }}
 			onrestore={(s: SafeSettings) => {
 				if (s.format === 'csv' || s.format === 'json') format = s.format;

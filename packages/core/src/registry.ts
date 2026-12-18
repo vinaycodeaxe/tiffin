@@ -50,30 +50,37 @@ export class ToolRegistry {
 	}
 
 	/** Small fuzzy search over titles, ids, keywords and summaries. */
-	search(query: string, limit = 20): ToolMeta[] {
+	search(query: string, limit = 20, translate?: (source: string) => string): ToolMeta[] {
 		const q = query.trim().toLowerCase();
 		if (!q) return this.all().slice(0, limit);
 		const terms = q.split(/\s+/);
 		const scored = this.all()
-			.map((t) => ({ t, score: scoreTool(t, terms) }))
+			.map((t) => ({ t, score: scoreTool(t, q, terms, translate) }))
 			.filter((x) => x.score > 0)
 			.sort((a, b) => b.score - a.score);
 		return scored.slice(0, limit).map((x) => x.t);
 	}
 }
 
-function scoreTool(t: ToolMeta, terms: string[]): number {
-	const title = t.title.toLowerCase();
-	const hay = [title, t.id, t.summary.toLowerCase(), ...t.keywords.map((k) => k.toLowerCase())];
+function scoreTool(t: ToolMeta, query: string, terms: string[], translate?: (source: string) => string): number {
+	const titles = [t.title.toLowerCase()];
+	const hay = [t.id, t.summary.toLowerCase(), ...t.keywords.map((k) => k.toLowerCase())];
+	if (translate) {
+		titles.push(translate(t.title).toLowerCase());
+		hay.push(translate(t.summary).toLowerCase());
+	}
+	// Opposite conversion directions can have exactly the same words in either language.
+	if (titles.some((title) => title.replace(/\s+/g, ' ') === query)) return 12 * terms.length + 1;
+	hay.push(...titles);
 	let score = 0;
 	for (const term of terms) {
 		let best = 0;
-		if (title === term) best = 12;
-		else if (title.startsWith(term)) best = 9;
-		else if (title.split(/[\s-]/).some((w) => w.startsWith(term))) best = 7;
+		if (titles.includes(term)) best = 12;
+		else if (titles.some((title) => title.startsWith(term))) best = 9;
+		else if (titles.some((title) => title.split(/[\s-]/).some((w) => w.startsWith(term)))) best = 7;
 		else if (t.keywords.some((k) => k.toLowerCase() === term)) best = 6;
 		else if (hay.some((h) => h.includes(term))) best = 3;
-		else if (subsequence(term, title)) best = 1;
+		else if (titles.some((title) => subsequence(term, title))) best = 1;
 		if (best === 0) return 0;
 		score += best;
 	}

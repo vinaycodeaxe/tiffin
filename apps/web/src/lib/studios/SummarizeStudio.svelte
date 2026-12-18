@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { messageDetail, type TFile, type UiMessage } from '@tiffin/core';
+
 	import {
 		builtinAi,
 		explainAiError,
@@ -35,7 +37,7 @@
 	let reading = $state(false);
 	let progress = $state<Progress | null>(null);
 	let downloading = $state<number | null>(null);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let controller: AbortController | null = null;
 
 	onMount(() => {
@@ -83,7 +85,7 @@
 			fileName = file.name;
 			output = '';
 		} catch (e) {
-			error = (e as Error).message;
+			error = messageDetail(e);
 		} finally {
 			reading = false;
 		}
@@ -144,11 +146,11 @@
 		<div class="card notice" role="note">
 			<Icon name="info" size={20} />
 			<div>
-				<p><strong>Summaries need Google Chrome on a computer.</strong></p>
+				<p><strong>{tr('Summaries need Google Chrome on a computer.')}</strong></p>
 				<p class="muted">
-					This tool uses Gemini Nano, the model built into Chrome 138 or newer on Windows, macOS,
-					Linux and ChromeOS. This browser doesn't include it — and Tiffin never sends your text to
-					an online AI — so summarizing isn't possible here. Open this page in Chrome to use it.
+					{tr(
+						"This tool uses Gemini Nano, the model built into Chrome 138 or newer on Windows, macOS, Linux and ChromeOS. This browser doesn't include it — and Tiffin never sends your text to an online AI — so summarizing isn't possible here. Open this page in Chrome to use it."
+					)}
 				</p>
 			</div>
 		</div>
@@ -156,32 +158,36 @@
 
 	<div class="grid">
 		<section class="card pane" aria-labelledby="sum-in-h">
-			<h2 id="sum-in-h" class="h">Text</h2>
+			<h2 id="sum-in-h" class="h">{tr('Text')}</h2>
 			<label class="field">
-				<span class="visually-hidden">Text to summarize</span>
+				<span class="visually-hidden">{tr('Text to summarize')}</span>
 				<textarea
+					dir="auto"
 					class="input"
 					rows="12"
 					bind:value={input}
-					placeholder="Paste an article, notes or a transcript…"
+					placeholder={tr('Paste an article, notes or a transcript…')}
 					spellcheck="false"></textarea>
 			</label>
 			<p class="muted small">
-				{words.toLocaleString('en-IN')} words{fileName ? ` · ${fileName}` : ''}
+				{tr('{words} words{value}', {
+					words: words.toLocaleString('en-IN'),
+					value: fileName ? ` · ${fileName}` : ''
+				})}
 			</p>
 			<DropZone
 				onfiles={(f: File[]) => f[0] && void load(f[0])}
 				accept={TEXT_ACCEPT}
 				multiple={false}
-				title="Or drop a document"
-				hint=".txt, .md, subtitles or PDF"
+				title={tr('Or drop a document')}
+				hint={tr('.txt, .md, subtitles or PDF')}
 			/>
 		</section>
 
 		<section class="card pane" aria-labelledby="sum-out-h">
-			<h2 id="sum-out-h" class="h">Summary</h2>
+			<h2 id="sum-out-h" class="h">{tr('Summary')}</h2>
 			<Segmented
-				label="Kind of summary"
+				label={tr('Kind of summary')}
 				size="sm"
 				bind:value={type}
 				options={[
@@ -192,7 +198,7 @@
 				]}
 			/>
 			<Segmented
-				label="Length"
+				label={tr('Length')}
 				size="sm"
 				bind:value={length}
 				options={[
@@ -202,11 +208,11 @@
 				]}
 			/>
 			<label class="field">
-				<span class="label">What is this text? (optional)</span>
+				<span class="label">{tr('What is this text? (optional)')}</span>
 				<input
 					class="input"
 					bind:value={context}
-					placeholder="e.g. a research paper for students"
+					placeholder={tr('e.g. a research paper for students')}
 					autocomplete="off"
 				/>
 			</label>
@@ -218,42 +224,56 @@
 					{busy}
 					disabled={!ai?.summarizer || !input.trim() || busy || reading || model === 'unavailable'}
 				>
-					Summarize
+					{tr('Summarize')}
 				</Button>
 				{#if busy}<Button variant="ghost" icon="square" onclick={() => controller?.abort()}>
-						Stop
+						{tr('Stop')}
 					</Button>{/if}
 			</div>
 			<div class="status" aria-live="polite">
 				{#if reading}
-					<p class="muted">Reading the file…</p>
+					<p class="muted">{tr('Reading the file…')}</p>
 				{:else if downloading !== null}
-					<p class="muted">Chrome is downloading its AI model… {Math.round(downloading * 100)}%</p>
+					<p class="muted">
+						{tr('Chrome is downloading its AI model… {downloading}%', {
+							downloading: Math.round(downloading * 100)
+						})}
+					</p>
 				{:else if progress && progress.total > 1}
-					<p class="muted">Summarizing part {progress.done + 1} of {progress.total}…</p>
+					<p class="muted">
+						{tr('Summarizing part {value} of {total}…', {
+							value: progress.done + 1,
+							total: progress.total
+						})}
+					</p>
 				{:else if model === 'downloadable'}
-					<p class="muted small">Chrome will download its AI model the first time (once).</p>
+					<p class="muted small">
+						{tr('Chrome will download its AI model the first time (once).')}
+					</p>
 				{:else if model === 'unavailable'}
 					<p class="err">
-						Chrome's summarizer isn't available on this device (it needs a capable GPU or 16 GB of
-						memory, and free disk space).
+						{tr(
+							"Chrome's summarizer isn't available on this device (it needs a capable GPU or 16 GB of memory, and free disk space)."
+						)}
 					</p>
 				{/if}
 				{#if error}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
-						{error}
+						{tr(error)}
 					</p>{/if}
 			</div>
 			{#if output}
 				<div class="out" data-testid="summary">{output}</div>
 				<div class="actions">
-					<CopyButton text={output} label="Copy" size="md" />
-					<Button icon="download" onclick={save}>Download</Button>
+					<CopyButton text={output} label={tr('Copy')} size="md" />
+					<Button icon="download" onclick={save}>{tr('Download')}</Button>
 				</div>
 			{/if}
 			<p class="muted small">
-				<Icon name="shield-check" size={14} /> Summarized by Chrome on this device. Chrome downloads and
-				manages the model itself; your text is never sent anywhere.
+				<Icon name="shield-check" size={14} />
+				{tr(
+					'Summarized by Chrome on this device. Chrome downloads and manages the model itself; your text is never sent anywhere.'
+				)}
 			</p>
 		</section>
 	</div>

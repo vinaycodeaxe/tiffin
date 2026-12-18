@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile, ToolMeta } from '@tiffin/core';
 	import type { Catalogue } from '#lib/catalogue.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -10,7 +11,7 @@
 
 {#if more.length}
 	<details>
-		<summary>More tools for these files</summary>
+		<summary>{tr('More tools for these files')}</summary>
 		<div>
 			{#each more as tool (tool.id)}
 				<Button
@@ -18,7 +19,7 @@
 					icon={tool.icon}
 					onclick={() => ui.openWithFiles(cat.toolHref(tool), files, tool)}
 				>
-					{tool.title}
+					{tr(tool.title)}
 				</Button>
 			{/each}
 		</div>

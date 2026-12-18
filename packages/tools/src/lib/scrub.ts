@@ -1,6 +1,6 @@
 /** Find and remove hidden metadata in PDFs, Office documents (DOCX/XLSX/PPTX) and photos. */
 import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib';
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
 import { loadPdf, savePdf, stripPdfMetadata } from './pdf';
@@ -39,45 +39,45 @@ export function photoFindings(m: ExifSummary): Finding[] {
 	const add = (label: string, value: string | undefined) => value && out.push({ label, value });
 	if (m.gps) add('GPS location', `${m.gps.lat.toFixed(5)}, ${m.gps.lon.toFixed(5)}`);
 	add('Camera', m.camera);
-	add('Lens', m.lens);
-	add('Camera serial number', m.serial);
-	add('Date taken', m.date);
-	add('Software', m.software);
-	add('Artist', m.artist);
-	add('Copyright', m.copyright);
-	if (m.xmp) add('XMP metadata', 'present');
-	if (m.iptc) add('IPTC metadata', 'present');
-	if (m.comments) add('Comments', String(m.comments));
-	if (m.textChunks.length) add('Text fields', m.textChunks.join(', '));
+	add(uiLabel('Lens'), m.lens);
+	add(uiLabel('Camera serial number'), m.serial);
+	add(uiLabel('Date taken'), m.date);
+	add(uiLabel('Software'), m.software);
+	add(uiLabel('Artist'), m.artist);
+	add(uiLabel('Copyright'), m.copyright);
+	if (m.xmp) add('XMP metadata', uiLabel('present'));
+	if (m.iptc) add('IPTC metadata', uiLabel('present'));
+	if (m.comments) add(uiLabel('Comments'), String(m.comments));
+	if (m.textChunks.length) add(uiLabel('Text fields'), m.textChunks.join(', '));
 	return out;
 }
 
 // ── Office (OOXML) ─────────────────────────────────────────────────────────
 
 const CORE_FIELDS: Record<string, string> = {
-	creator: 'Author',
-	lastModifiedBy: 'Last edited by',
+	creator: uiLabel('Author'),
+	lastModifiedBy: uiLabel('Last edited by'),
 	title: 'Title',
 	subject: 'Subject',
 	keywords: 'Keywords',
-	description: 'Comments',
+	description: uiLabel('Comments'),
 	category: 'Category',
-	contentStatus: 'Status',
-	identifier: 'Identifier',
-	version: 'Version',
-	revision: 'Revision number',
-	created: 'Created',
-	modified: 'Modified',
-	lastPrinted: 'Last printed'
+	contentStatus: uiLabel('Status'),
+	identifier: uiLabel('Identifier'),
+	version: uiLabel('Version'),
+	revision: uiLabel('Revision number'),
+	created: uiLabel('Created'),
+	modified: uiLabel('Modified'),
+	lastPrinted: uiLabel('Last printed')
 };
 
 /** Extended properties that identify people, organisations or machines. */
 const APP_FIELDS: Record<string, string> = {
 	Company: 'Company',
-	Manager: 'Manager',
+	Manager: uiLabel('Manager'),
 	Template: 'Template',
-	HyperlinkBase: 'Hyperlink base',
-	TotalTime: 'Total editing time'
+	HyperlinkBase: uiLabel('Hyperlink base'),
+	TotalTime: uiLabel('Total editing time')
 };
 
 function fieldFindings(xml: string, fields: Record<string, string>): Finding[] {
@@ -92,7 +92,7 @@ function fieldFindings(xml: string, fields: Record<string, string>): Finding[] {
 
 const attrValues = (xml: string, attr: string) => [...xml.matchAll(new RegExp(`(?:^|\\s)${attr}="([^"]*)"`, 'g'))].map((m) => xmlText(m[1]!)).filter(Boolean);
 
-const PLACEHOLDER = 'Author';
+const PLACEHOLDER = uiLabel('Author');
 const OFFICE_XML = /^(word|xl|ppt)\/.+\.xml$/;
 const OFFICE_MEDIA = /^(word|xl|ppt)\/media\/.+\.(jpe?g|png|webp)$/i;
 const THUMBNAIL = /^docProps\/thumbnail\.\w+$/i;
@@ -136,7 +136,7 @@ export function inspectOffice(bytes: Uint8Array): Finding[] {
 	people.delete('');
 	if (people.size) out.push({ label: 'Comment & tracked-change authors', value: [...people].join(', ') });
 	if (rsids) out.push({ label: 'Editing-session IDs (rsid)', value: `${rsids} recorded` });
-	if (Object.keys(files).some((p) => THUMBNAIL.test(p))) out.push({ label: 'Thumbnail', value: 'Preview image of the first page' });
+	if (Object.keys(files).some((p) => THUMBNAIL.test(p))) out.push({ label: 'Thumbnail', value: uiLabel('Preview image of the first page') });
 	let photos = 0;
 	let located = 0;
 	for (const [path, data] of Object.entries(files)) {
@@ -223,29 +223,32 @@ export function pdfFindings(doc: PDFDocument): Finding[] {
 	const out: Finding[] = [];
 	const add = (label: string, value: string | undefined) => value?.trim() && out.push({ label, value: value.trim() });
 	add('Title', doc.getTitle());
-	add('Author', doc.getAuthor());
+	add(uiLabel('Author'), doc.getAuthor());
 	add('Subject', doc.getSubject());
 	add('Keywords', doc.getKeywords());
-	add('Made with', doc.getCreator());
+	add(uiLabel('Made with'), doc.getCreator());
 	add('PDF producer', doc.getProducer());
-	add('Created', doc.getCreationDate()?.toISOString());
-	add('Modified', doc.getModificationDate()?.toISOString());
-	if (doc.catalog.get(PDFName.of('Metadata'))) add('XMP metadata', 'Embedded packet (often repeats the author, tools and edit history)');
+	add(uiLabel('Created'), doc.getCreationDate()?.toISOString());
+	add(uiLabel('Modified'), doc.getModificationDate()?.toISOString());
+	if (doc.catalog.get(PDFName.of('Metadata'))) add('XMP metadata', uiLabel('Embedded packet (often repeats the author, tools and edit history)'));
 	const pageMeta = doc.getPages().filter((p) => p.node.get(PDFName.of('Metadata')) || p.node.get(PDFName.of('PieceInfo'))).length;
-	if (pageMeta) add('Page metadata', `${pageMeta} page(s)`);
+	if (pageMeta) add(uiLabel('Page metadata'), `${pageMeta} page(s)`);
 	const authors = new Set<string>();
 	for (const a of markupAnnots(doc)) {
 		const t = a.lookup(PDFName.of('T'));
 		if (t instanceof PDFString || t instanceof PDFHexString) authors.add(t.decodeText());
 	}
 	authors.delete('');
-	if (authors.size) add('Comment authors', [...authors].join(', '));
+	if (authors.size) add(uiLabel('Comment authors'), [...authors].join(', '));
 	return out;
 }
 
 async function refuseEncrypted(bytes: Uint8Array, name: string): Promise<void> {
 	const probe = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }).catch(() => null);
-	if (probe?.isEncrypted) throw new ToolError(`“${name}” is password-protected.`, 'Remove the password with Unlock PDF, clean it here, then protect it again.');
+	if (probe?.isEncrypted) throw new ToolError(
+		phrase('“{name}” is password-protected.', { name }),
+		'Remove the password with Unlock PDF, clean it here, then protect it again.'
+	);
 }
 
 export async function inspectPdf(bytes: Uint8Array, name: string): Promise<Finding[]> {
@@ -277,7 +280,10 @@ export async function inspectBytes(bytes: Uint8Array, type: string, name: string
 		case 'image':
 			return photoFindings(readMetadata(bytes));
 		default:
-			throw new ToolError(`“${name}” isn’t a PDF, Office document or photo.`, 'Supported: PDF, DOCX, XLSX, PPTX, JPG, PNG and WebP.');
+			throw new ToolError(
+				phrase('“{name}” isn’t a PDF, Office document or photo.', { name }),
+				'Supported: PDF, DOCX, XLSX, PPTX, JPG, PNG and WebP.'
+			);
 	}
 }
 
@@ -289,10 +295,13 @@ export async function scrubBytes(bytes: Uint8Array, type: string, name: string, 
 			return scrubOffice(bytes);
 		case 'image': {
 			const clean = stripMetadata(bytes, keepColor);
-			if (!clean) throw new ToolError(`Couldn’t read “${name}” as a photo.`);
+			if (!clean) throw new ToolError(phrase('Couldn’t read “{name}” as a photo.', { name }));
 			return clean;
 		}
 		default:
-			throw new ToolError(`“${name}” isn’t a PDF, Office document or photo.`, 'Supported: PDF, DOCX, XLSX, PPTX, JPG, PNG and WebP.');
+			throw new ToolError(
+				phrase('“{name}” isn’t a PDF, Office document or photo.', { name }),
+				'Supported: PDF, DOCX, XLSX, PPTX, JPG, PNG and WebP.'
+			);
 	}
 }

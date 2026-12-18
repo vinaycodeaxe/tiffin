@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { StepInfo } from '#lib/registry.js';
 	import Icon from './Icon.svelte';
 
@@ -9,8 +10,9 @@
 		href: string;
 		badge?: string;
 		meta?: string;
+		starter?: boolean;
 	}
-	let { recipe, steps, href, badge, meta }: Props = $props();
+	let { recipe, steps, href, badge, meta, starter = false }: Props = $props();
 </script>
 
 <a class="recipe" {href}>
@@ -18,21 +20,26 @@
 		<span class="emoji" aria-hidden="true">{recipe.emoji ?? '🍱'}</span>
 		{#if badge}<span class="badge mono">{badge}</span>{/if}
 	</div>
-	<h3>{recipe.name}</h3>
-	{#if recipe.description}<p class="desc">{recipe.description}</p>{/if}
-	<ol class="tiers" aria-label="Steps">
+	<h3>{starter ? tr(recipe.name) : recipe.name}</h3>
+	{#if recipe.description}<p class="desc">
+			{starter ? tr(recipe.description) : recipe.description}
+		</p>{/if}
+	<ol class="tiers" aria-label={tr('Steps')}>
 		{#each steps as t, i (i)}
 			<li style:--i={i}>
 				<Icon name={t.icon} size={14} />
-				<span>{t.title}</span>
+				<span>{tr(t.title)}</span>
 			</li>
 		{/each}
 	</ol>
 	<div class="foot">
 		<span class="mono muted">
-			{steps.length} step{steps.length === 1 ? '' : 's'}{meta ? ` · ${meta}` : ''}
+			{tr(steps.length === 1 ? '{count} step{value2}' : '{count} steps{value2}', {
+				count: steps.length,
+				value2: meta ? ` · ${meta}` : ''
+			})}
 		</span>
-		<span class="run"><Icon name="play" size={14} /> Run</span>
+		<span class="run"><Icon name="play" size={14} /> {tr('Run')}</span>
 	</div>
 </a>
 

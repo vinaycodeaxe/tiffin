@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { ToolError } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ToolError, messageDetail, type UiMessage } from '@tiffin/core';
+
 	import { codeBytes, drawSnapshot } from '@tiffin/tools/lib/code-snapshot';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -16,7 +18,7 @@
 	let wrap = $state(true);
 	let canvas = $state<HTMLCanvasElement>();
 	let size = $state<ReturnType<typeof drawSnapshot>>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	function restore(saved: SafeSettings) {
 		palette = saved.palette ?? palette;
@@ -39,7 +41,7 @@
 			} catch (e) {
 				error =
 					e instanceof ToolError
-						? e.message
+						? messageDetail(e)
 						: 'Could not draw this snapshot. Try a shorter snippet.';
 			}
 		}, 70);
@@ -52,23 +54,24 @@
 
 <Workspace>
 	<div class="pair">
-		<section class="card panel" aria-label="Snapshot settings">
-			<h2>Snippet</h2>
+		<section class="card panel" aria-label={tr('Snapshot settings')}>
+			<h2>{tr('Snippet')}</h2>
 			<TextSource
 				{takeFiles}
 				{accept}
 				value={code}
 				onvalue={(text: string) => (code = text)}
-				label="Source code"
+				label={tr('Source code')}
 				maxBytes={codeBytes}
 			/>
 			<p class="hint">
-				Plain text only. No execution or link loading. Tabs render as four spaces in a local
-				monospace font.
+				{tr(
+					'Plain text only. No execution or link loading. Tabs render as four spaces in a local monospace font.'
+				)}
 			</p>
 			<div class="row between">
 				<Segmented
-					label="Colour scheme"
+					label={tr('Colour scheme')}
 					bind:value={palette}
 					options={[
 						{ value: 'dark', label: 'Dark' },
@@ -76,39 +79,50 @@
 					]}
 				/>
 				<label class="check">
-					<input type="checkbox" bind:checked={lineNumbers} /> Line numbers
+					<input type="checkbox" bind:checked={lineNumbers} />
+					{tr('Line numbers')}
 				</label>
-				<label class="check"><input type="checkbox" bind:checked={wrap} /> Wrap long lines</label>
+				<label class="check">
+					<input type="checkbox" bind:checked={wrap} />
+					{tr('Wrap long lines')}
+				</label>
 			</div>
 			<ToolSettings
 				tool="dev.code-snapshot"
-				label="the colour scheme, line numbers and wrapping"
+				label={tr('the colour scheme, line numbers and wrapping')}
 				values={{ palette, lineNumbers, wrap }}
 				onrestore={restore}
 			/>
 		</section>
-		<section class="card panel" aria-label="Snapshot preview">
-			<h2>PNG preview</h2>
-			<div class="stage grid-bg" role="img" aria-label="Snapshot of the source code">
+		<section class="card panel" aria-label={tr('Snapshot preview')}>
+			<h2>{tr('PNG preview')}</h2>
+			<div class="stage grid-bg" role="img" aria-label={tr('Snapshot of the source code')}>
 				{#if code}
 					<canvas bind:this={canvas} style:visibility={size ? 'visible' : 'hidden'}></canvas>
 				{:else}
-					<span class="hint">Enter code to see your snapshot</span>
+					<span class="hint">{tr('Enter code to see your snapshot')}</span>
 				{/if}
 			</div>
-			{#if error}<p role="alert">{error}</p>{/if}
+			{#if error}<p role="alert">{tr(error)}</p>{/if}
 			<div class="row between">
 				<p class="hint mono" role="status">
 					{#if size}
-						{size.width} × {size.height} px · {size.count} {size.count === 1 ? 'row' : 'rows'}
+						{tr('{width} × {height} px · {count} {value}', {
+							width: size.width,
+							height: size.height,
+							count: size.count,
+							value: size.count === 1 ? tr('row') : tr('rows')
+						})}
 					{:else if code && !error}
-						Drawing…
+						{tr('Drawing…')}
 					{/if}
 				</p>
 				<CanvasDownload {canvas} name="code-snapshot" disabled={!size} />
 			</div>
 			<p class="hint">
-				Up to 4,096 px on each side and 8 megapixels. The PNG uses the preview’s full dimensions.
+				{tr(
+					'Up to 4,096 px on each side and 8 megapixels. The PNG uses the preview’s full dimensions.'
+				)}
 			</p>
 		</section>
 	</div>

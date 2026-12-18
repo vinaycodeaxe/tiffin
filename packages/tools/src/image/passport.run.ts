@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, StandardFonts } from '@cantoo/pdf-lib';
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import type { FaceBox } from '../lib/faces';
 import { detectFaces } from '../lib/face-detect';
 import { createCanvas, ctx2d, decodeImage, encodeImage, encodeToTarget } from '../lib/image';
@@ -108,7 +108,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		throw new ToolError("We couldn't find a face in this photo.", 'Use a clear, front-facing photo in good light, with your whole head in the picture.');
 	}
 	const face = faces.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
-	if (faces.length > 1) ctx.log(`Found ${faces.length} faces — using the largest.`);
+	if (faces.length > 1) ctx.log(phrase('Found {count} faces — using the largest.', { count: faces.length }));
 	const marks = faceLandmarks(face, face.landmarks);
 
 	let subject = photo;
@@ -124,7 +124,11 @@ export const run: RunFn = async (files, params, ctx) => {
 		applyMask(subject, mask);
 	}
 	const crown = estimateCrown(marks.eye[1], marks.chin, hair);
-	if (Math.abs(marks.roll) > 0.02) ctx.log(`Straightened a ${Math.abs((marks.roll * 180) / Math.PI).toFixed(1)}° head tilt.`);
+	if (Math.abs(marks.roll) > 0.02) ctx.log(
+		phrase('Straightened a {value}° head tilt.', {
+			value: Math.abs((marks.roll * 180) / Math.PI).toFixed(1)
+		})
+	);
 
 	ctx.progress(0.8, 'Framing the photo');
 	const place = placeFace(marks, crown, spec);
@@ -140,7 +144,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (maxKb) {
 		const fit = await encodeToTarget(out, 'jpeg', maxKb * 1000, colour);
 		bytes = new Uint8Array(await fit.blob.arrayBuffer());
-		if (!fit.fits) ctx.log(`Couldn't get the photo under ${maxKb} KB — try a smaller pixel size.`);
+		if (!fit.fits) ctx.log(phrase("Couldn't get the photo under {maxKb} KB — try a smaller pixel size.", { maxKb }));
 	} else {
 		bytes = await jpegBytes(out, 92, colour);
 	}
@@ -149,9 +153,9 @@ export const run: RunFn = async (files, params, ctx) => {
 	const minKb = spec.minKb ?? 0;
 	if (minKb && bytes.length < minKb * 1024) {
 		bytes = padJpeg(bytes, minKb * 1024);
-		ctx.log(`Padded the file to ${minKb} KB to meet the form's minimum size (the image is unchanged).`);
+		ctx.log(phrase("Padded the file to {minKb} KB to meet the form's minimum size (the image is unchanged).", { minKb }));
 	}
-	ctx.log(`${spec.w}×${spec.h} px, ${(bytes.length / 1024).toFixed(1)} KB`);
+	ctx.log(phrase('{w}×{h} px, {value} KB', { w: spec.w, h: spec.h, value: (bytes.length / 1024).toFixed(1) }));
 	const results = [makeFile(renameFile(f.name, { ext: 'jpg', suffix: 'passport-photo' }), 'image/jpeg', u8Part(bytes))];
 
 	const sheet = str(params.sheet, 'none');
@@ -161,7 +165,9 @@ export const run: RunFn = async (files, params, ctx) => {
 		const ph = Math.round((mm[1] / MM) * PRINT_DPI);
 		const printed = render(subject, placeFace(marks, crown, { ...spec, w: pw, h: ph }), pw, ph, colour);
 		const layout = sheetLayout(SHEETS[sheet], mm);
-		if (!layout.cells.length) throw new ToolError(`This photo size doesn't fit on a ${SHEETS[sheet].label} sheet.`);
+		if (!layout.cells.length) throw new ToolError(
+			phrase("This photo size doesn't fit on a {value} sheet.", { value: phrase(SHEETS[sheet].label) })
+		);
 		const cuts = cutMarks(layout, mm);
 		if (sheet === '4x6') {
 			const px = PRINT_DPI / MM;
@@ -194,7 +200,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			page.drawText('Print at 100% (actual size), then cut along the marks.', { x: 10 * pt, y: 2.5 * pt, size: 7, font, color: rgb(0.45, 0.45, 0.45) });
 			results.push(makeFile(renameFile(f.name, { ext: 'pdf', suffix: 'print-a4' }), PDF_MIME, u8Part(await savePdf(pdf))));
 		}
-		ctx.log(`Print sheet: ${layout.cells.length} photos on ${SHEETS[sheet].label}.`);
+		ctx.log(phrase('Print sheet: {count} photos on {value}.', { count: layout.cells.length, value: phrase(SHEETS[sheet].label) }));
 	}
 	return results;
 };

@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { messageDetail, phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import type { TFile } from '@tiffin/core';
+
 	import { readTable, rowsToDelimited } from '@tiffin/tools/lib/data';
 	import { tableName } from '@tiffin/tools/lib/sqlite';
 	import type { SchemaTable } from './sql.worker';
@@ -21,7 +24,7 @@
 	let version = $state('');
 	let sql = $state('');
 	let result = $state.raw<QueryOutput | null>(null);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let running = $state(false);
 	let slow = $state(false);
 	let loading = $state<string | null>(null);
@@ -57,11 +60,14 @@
 				if (!sql.trim())
 					sql = `SELECT *\nFROM ${/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name}"`}\nLIMIT 100;`;
 			} catch (e) {
-				error = `Couldn't load “${f.name}”: ${(e as Error).message}`;
+				error = phrase("Couldn't load “{name}”: {value}", {
+					name: f.name,
+					value: phrase(messageDetail(e))
+				});
 			}
 		}
 		loading = null;
-		await refresh().catch((e: Error) => (error = e.message));
+		await refresh().catch((e: Error) => (error = messageDetail(e)));
 		if (sql.trim() && !result) void run();
 	}
 
@@ -105,7 +111,7 @@
 		try {
 			result = await client.query(sql);
 		} catch (e) {
-			error = (e as Error).message;
+			error = messageDetail(e);
 		} finally {
 			clearTimeout(timer);
 			running = false;
@@ -159,7 +165,7 @@
 		];
 		if (txt)
 			out.push({
-				label: `Group by ${txt.name}`,
+				label: tr('Group by {name}', { name: txt.name }),
 				sql: `SELECT ${quoteIdent(txt.name)}, COUNT(*) AS n${num ? `, ROUND(AVG(${quoteIdent(num.name)}), 2) AS avg_${num.name.replace(/\W/g, '_')}` : ''}\nFROM ${name}\nGROUP BY 1\nORDER BY n DESC;`
 			});
 		if (txt)
@@ -177,8 +183,8 @@
 </script>
 
 <div class="studio">
-	<aside class="card side" aria-label="Tables">
-		<h2 class="h">Tables</h2>
+	<aside class="card side" aria-label={tr('Tables')}>
+		<h2 class="h">{tr('Tables')}</h2>
 		{#if tables.length}
 			<ul class="tables">
 				{#each tables as t (t.name)}
@@ -189,7 +195,10 @@
 								type="button"
 								class="x"
 								aria-expanded={open}
-								aria-label="{open ? 'Hide' : 'Show'} columns of {t.name}"
+								aria-label={tr('{value} columns of {name}', {
+									value: open ? tr('Hide') : tr('Show'),
+									name: t.name
+								})}
 								onclick={() => (open ? collapsed.add(t.name) : collapsed.delete(t.name))}
 							>
 								<Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
@@ -198,7 +207,7 @@
 								type="button"
 								class="tname mono"
 								onclick={() => insert(`SELECT *\nFROM ${quoteIdent(t.name)}\nLIMIT 100;`)}
-								title="Query this table"
+								title={tr('Query this table')}
 							>
 								{t.name}
 							</button>
@@ -206,7 +215,7 @@
 							<button
 								type="button"
 								class="x"
-								aria-label="Remove table {t.name}"
+								aria-label={tr('Remove table {name}', { name: t.name })}
 								onclick={() => remove(t.name)}
 							>
 								<Icon name="x" size={14} />
@@ -216,7 +225,7 @@
 							<ul class="cols">
 								{#each t.columns as c (c.name)}<li>
 										<span class="mono">{c.name}</span><span class="type">
-											{c.type.toLowerCase() || 'any'}
+											{c.type.toLowerCase() || tr('any')}
 										</span>
 									</li>{/each}
 							</ul>
@@ -225,24 +234,27 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="muted small">Each file becomes a table you can query and join.</p>
+			<p class="muted small">{tr('Each file becomes a table you can query and join.')}</p>
 		{/if}
 		<DropZone
 			{onfiles}
 			accept={['.csv', '.tsv', '.json', '.xlsx', ...ACCEPT]}
-			title="Add CSV, Excel or JSON"
+			title={tr('Add CSV, Excel or JSON')}
 		/>
 		{#if !tables.length}<Button variant="ghost" icon="table" onclick={sample} full>
-				Try with sample orders
+				{tr('Try with sample orders')}
 			</Button>{/if}
-		{#if loading}<p class="muted small">Loading {loading}…</p>{/if}
-		{#if version}<p class="muted small ver">SQLite {version} · in-memory · on this device</p>{/if}
+		{#if loading}<p class="muted small">{tr('Loading {loading}…', { loading })}</p>{/if}
+		{#if version}<p class="muted small ver">
+				{tr('SQLite {version} · in-memory · on this device', { version })}
+			</p>{/if}
 	</aside>
 
 	<div class="main">
 		<div class="card editor">
-			<label class="visually-hidden" for="sql-editor">SQL query</label>
+			<label class="visually-hidden" for="sql-editor">{tr('SQL query')}</label>
 			<textarea
+				dir="ltr"
 				id="sql-editor"
 				class="input code"
 				bind:value={sql}
@@ -251,21 +263,22 @@
 				spellcheck="false"
 				autocapitalize="off"
 				autocomplete="off"
-				placeholder={tables.length ? 'SELECT * FROM …' : 'Add a file first, then write SQL here.'}
-			></textarea>
+				placeholder={tables.length
+					? 'SELECT * FROM …'
+					: tr('Add a file first, then write SQL here.')}></textarea>
 			<div class="row">
 				<div class="examples">
-					{#each examples as ex (ex.label)}<button
+					{#each examples as ex (ex.sql)}<button
 							type="button"
 							class="ex"
 							onclick={() => insert(ex.sql)}
 						>
-							{ex.label}
+							{tr(ex.label)}
 						</button>{/each}
 				</div>
 				<div class="actions">
 					{#if running && slow}<Button variant="danger" icon="square" onclick={cancel}>
-							Cancel
+							{tr('Cancel')}
 						</Button>{/if}
 					<Button
 						variant="primary"
@@ -274,7 +287,7 @@
 						onclick={run}
 						disabled={!sql.trim() || !tables.length}
 					>
-						Run <kbd class="kbd">⌘↵</kbd>
+						{tr('Run')} <kbd class="kbd">⌘↵</kbd>
 					</Button>
 				</div>
 			</div>
@@ -282,18 +295,23 @@
 
 		{#if error}<p class="err" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
-				{error}
+				{tr(error)}
 			</p>{/if}
 
 		{#if result}
 			<div class="row">
 				<p class="muted small" aria-live="polite">
-					{result.rows.length.toLocaleString()}{result.truncated ? '+' : ''} row{result.rows
-						.length === 1
-						? ''
-						: 's'} · {result.ms < 1 ? '<1' : Math.round(result.ms)} ms{result.truncated
-						? ' · showing the first 5,000'
-						: ''}
+					{tr(
+						result.rows.length === 1
+							? '{count}{value} row · {value3} ms{value4}'
+							: '{count}{value} rows · {value3} ms{value4}',
+						{
+							count: result.rows.length.toLocaleString(),
+							value: result.truncated ? '+' : '',
+							value3: result.ms < 1 ? '<1' : Math.round(result.ms),
+							value4: result.truncated ? ' ' + tr('· showing the first 5,000') : ''
+						}
+					)}
 				</p>
 				{#if result.columns.length}
 					<div class="actions">
@@ -303,9 +321,14 @@
 				{/if}
 			</div>
 			{#if result.columns.length}
-				<DataTable columns={result.columns} rows={result.rows} height={480} label="Query result" />
+				<DataTable
+					columns={result.columns}
+					rows={result.rows}
+					height={480}
+					label={tr('Query result')}
+				/>
 			{:else}
-				<p class="muted">Statement ran — no rows returned.</p>
+				<p class="muted">{tr('Statement ran — no rows returned.')}</p>
 			{/if}
 		{/if}
 	</div>
@@ -352,7 +375,7 @@
 	.tname {
 		flex: 1;
 		min-width: 0;
-		text-align: left;
+		text-align: start;
 		border: 0;
 		background: none;
 		padding: 0;

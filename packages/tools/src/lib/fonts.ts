@@ -1,4 +1,4 @@
-import type { RunContext } from '@tiffin/core';
+import { phrase, ToolError, type RunContext } from '@tiffin/core';
 
 /**
  * Fonts that ship with Tiffin (same-origin, /vendor/fonts/, SIL Open Font License) for making PDFs:
@@ -141,7 +141,12 @@ export function loadFont(ctx: Pick<RunContext, 'assetUrl'>, path: string): Promi
 	let p = loaded.get(url);
 	if (!p) {
 		p = fetch(url).then(async (res) => {
-			if (!res.ok) throw new Error(`Couldn't load the font ${path.split('/').pop()} (HTTP ${res.status}).`);
+			if (!res.ok) throw new ToolError(
+				phrase("Couldn't load the font {value} (HTTP {status}).", {
+					value: path.split('/').pop(),
+					status: res.status
+				})
+			);
 			return new Uint8Array(await res.arrayBuffer());
 		});
 		loaded.set(url, p);

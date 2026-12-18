@@ -5,6 +5,6 @@ export function preview<T>(read: () => T) {
 		return { ok: true as const, value: read() };
 	} catch (error) {
 		if (!(error instanceof ToolError)) throw error;
-		return { ok: false as const, error: error.message };
+		return { ok: false as const, error: error.detail };
 	}
 }

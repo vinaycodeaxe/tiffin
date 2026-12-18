@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { phrase, type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { drawWatermark, watermarkOptions } from '@tiffin/tools/lib/watermark';
 	import type { AssistProps } from './assist';
@@ -15,7 +17,7 @@
 	let logo = $state.raw<ImageBitmap | null>(null);
 	let logoUrl = $state<string | null>(null);
 	let previewError = $state<string | null>(null);
-	let logoError = $state<string | null>(null);
+	let logoError = $state<UiMessage | null>(null);
 
 	const isLogo = $derived(params.type === 'logo');
 	const logoData = $derived(typeof params.logo === 'string' ? params.logo : '');
@@ -105,17 +107,19 @@
 			bmp.close();
 			onparams({ ...params, type: 'logo', logo: c.toDataURL('image/png') });
 		} catch {
-			logoError = `Couldn’t open “${f.name}” as an image — try a PNG or JPG.`;
+			logoError = phrase('Couldn’t open “{name}” as an image — try a PNG or JPG.', {
+				name: f.name
+			});
 		}
 	}
 
 	onDestroy(() => setLogo(null, null));
 </script>
 
-<section class="assist" aria-label="Watermark preview">
+<section class="assist" aria-label={tr('Watermark preview')}>
 	{#if isLogo}
 		<div class="logo-row">
-			{#if logoUrl}<img class="logo" src={logoUrl} alt="Chosen logo" />{/if}
+			{#if logoUrl}<img class="logo" src={logoUrl} alt={tr('Chosen logo')} />{/if}
 			<input
 				bind:this={picker}
 				type="file"
@@ -124,7 +128,7 @@
 				onchange={pick}
 			/>
 			<Button size="sm" variant="secondary" icon="image-plus" onclick={() => picker?.click()}>
-				{logoUrl ? 'Change logo' : 'Choose logo'}
+				{logoUrl ? tr('Change logo') : tr('Choose logo')}
 			</Button>
 			{#if logoUrl}
 				<Button
@@ -133,22 +137,26 @@
 					icon="trash"
 					onclick={() => onparams({ ...params, logo: '' })}
 				>
-					Remove
+					{tr('Remove')}
 				</Button>
 			{:else}
-				<span class="muted">A PNG with a transparent background works best.</span>
+				<span class="muted">{tr('A PNG with a transparent background works best.')}</span>
 			{/if}
 		</div>
-		{#if logoError}<p class="error" role="alert">{logoError}</p>{/if}
+		{#if logoError}<p class="error" role="alert">{tr(logoError)}</p>{/if}
 	{/if}
 	{#if previewError}
-		<p class="muted">{previewError}</p>
+		<p class="muted">{tr(previewError)}</p>
 	{:else if source}
-		<div class="frame" role="img" aria-label="Preview of {files[0]?.name} with the watermark">
+		<div
+			class="frame"
+			role="img"
+			aria-label={tr('Preview of {value} with the watermark', { value: files[0]?.name })}
+		>
 			<canvas bind:this={canvas} class="preview" aria-hidden="true"></canvas>
 		</div>
 		{#if files.length > 1}<p class="muted small">
-				Preview of the first image — the watermark is sized to each photo.
+				{tr('Preview of the first image — the watermark is sized to each photo.')}
 			</p>{/if}
 	{/if}
 </section>

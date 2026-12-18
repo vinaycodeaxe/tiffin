@@ -1,5 +1,5 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { ToolError, type RunFn } from '@tiffin/core';
+import { phrase, ToolError, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, resizeTo, toCanvas } from '../lib/image';
 import { PDF_MIME, savePdf } from '../lib/pdf';
 import { cornerKey, enhance, findQuad, FULL, parseCorners, quadSize, warp, type Enhance, type Quad } from '../lib/scan';
@@ -19,7 +19,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	for (let i = 0; i < files.length; i++) {
 		throwIfAborted(ctx.signal);
 		const f = files[i]!;
-		ctx.progress(i / files.length, `Scanning ${f.name}`);
+		ctx.progress(i / files.length, phrase('Scanning {name}', { name: f.name }));
 		const bitmap = await decodeImage(f, ctx.device);
 		let quad: Quad | null = saved[cornerKey(f)] ?? null;
 		if (!quad && detect) {
@@ -55,7 +55,14 @@ export const run: RunFn = async (files, params, ctx) => {
 			const fit = Math.min(pw / w, ph / h);
 			doc.addPage([pw, ph]).drawImage(image, { x: (pw - w * fit) / 2, y: (ph - h * fit) / 2, width: w * fit, height: h * fit });
 		}
-		ctx.log(`${f.name}: ${found ? 'page found and straightened' : 'used the whole photo'} (${w}×${h})`);
+		ctx.log(
+			phrase('{name}: {value} ({w}×{h})', {
+				name: f.name,
+				value: found ? phrase('page found and straightened') : phrase('used the whole photo'),
+				w,
+				h
+			})
+		);
 	}
 	if (!doc.getPageCount()) throw new ToolError('No photos to scan.');
 	let name = str(params.name, 'scan.pdf').trim() || 'scan.pdf';

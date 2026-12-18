@@ -2,7 +2,7 @@ import {
 	LineCapStyle, LineJoinStyle, lineTo, moveTo, PDFDocument, popGraphicsState, pushGraphicsState,
 	rgb, setLineCap, setLineJoin, setLineWidth, setStrokingRgbColor, stroke
 } from '@cantoo/pdf-lib';
-import { renameFile, ToolError, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type TFile } from '@tiffin/core';
 import { displayToPdf, visiblePage } from './pdf-edit';
 import { checkedPdf, requireEditable, reviewPdf } from './pdf-review';
 import { isWinAnsi, pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
@@ -44,7 +44,7 @@ export async function placeNote(page: number, position: Point, size: Size, text:
 
 /** Draw into a fresh copy every time: even after previewing an export, Undo applies to the original. */
 export async function annotatePdf(file: TFile, marks: Mark[], assets: AssetContext, signal: AbortSignal) {
-	if (!marks.length || marks.length > MARK_LIMIT) throw new ToolError(`Add between 1 and ${MARK_LIMIT} marks.`);
+	if (!marks.length || marks.length > MARK_LIMIT) throw new ToolError(phrase('Add between 1 and {MARK_LIMIT} marks.', { MARK_LIMIT }));
 	const pdf = await reviewPdf(file, signal);
 	requireEditable(pdf);
 	const { doc } = pdf;

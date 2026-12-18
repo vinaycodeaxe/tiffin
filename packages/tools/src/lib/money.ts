@@ -64,12 +64,12 @@ export function roundTo(value: number, digits = 2): number {
 }
 
 /** "12.35 lakh", "1.2 crore", "45,000" — the way amounts are spoken in India. */
-export function compactIndian(value: number, digits = 2): string {
+export function compactIndian(value: number, digits = 2, tr: (unit: string) => string = (s) => s): string {
 	const abs = Math.abs(value);
 	const sign = value < 0 ? '-' : '';
 	const fmt = (v: number) => formatNumber(roundTo(v, digits), 'en-IN', digits);
-	if (abs >= 1e7) return `${sign}${fmt(abs / 1e7)} crore`;
-	if (abs >= 1e5) return `${sign}${fmt(abs / 1e5)} lakh`;
+	if (abs >= 1e7) return `${sign}${fmt(abs / 1e7)} ${tr('crore')}`;
+	if (abs >= 1e5) return `${sign}${fmt(abs / 1e5)} ${tr('lakh')}`;
 	return `${sign}${formatNumber(roundTo(abs, digits), 'en-IN', digits)}`;
 }
 

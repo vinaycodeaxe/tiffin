@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { checkText, MAX_CELLS, MAX_COLUMNS, MAX_ROWS } from './csv-check';
 import { jsonTree } from './json-tree';
 import type { Table } from './table';
@@ -26,10 +26,14 @@ export function jsonTable(text: string): SqlTable {
 	let headers: string[] = [];
 	const rows = root.items.map((node, i) => {
 		if (node.kind !== 'object' || !node.pairs.length)
-			throw new ToolError(`Row ${i + 1}: expected an object with fields.`);
+			throw new ToolError(phrase('Row {index}: expected an object with fields.', { index: i + 1 }));
 		const row = new Map<string, string>();
 		for (const [name, cell] of node.pairs) {
-			if (cell.kind !== 'scalar') throw new ToolError(`Row ${i + 1}: nested objects and arrays are not SQL cells. Flatten the data first.`);
+			if (cell.kind !== 'scalar') throw new ToolError(
+				phrase('Row {index}: nested objects and arrays are not SQL cells. Flatten the data first.', {
+					index: i + 1
+				})
+			);
 			row.set(JSON.parse(name) as string, cell.raw);
 		}
 		if (i === 0) {
@@ -38,7 +42,7 @@ export function jsonTable(text: string): SqlTable {
 				throw new ToolError('Use at most 128 columns and 100,000 cells, including headings.');
 		}
 		if (row.size !== headers.length || headers.some((h) => !row.has(h)))
-			throw new ToolError(`Row ${i + 1}: use the same fields in every object. Write null for missing values.`);
+			throw new ToolError(phrase('Row {index}: use the same fields in every object. Write null for missing values.', { index: i + 1 }));
 		return headers.map((h) => row.get(h)!);
 	});
 	return { headers, rows, json: true };

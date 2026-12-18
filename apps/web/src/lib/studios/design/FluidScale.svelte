@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { fluidScale, type ScaleSettings } from '@tiffin/tools/lib/fluid-scale';
 	import type { Intake } from '../publishing/stills.svelte.js';
 	import DesignBoard from './DesignBoard.svelte';
@@ -21,14 +23,14 @@
 	const width = $derived(Math.max(240, Math.min(7680, requested)));
 	const result = $derived(fluidScale(model, width));
 	const values = [
-		['minWidth', 'Minimum viewport (px)', 240, 7680, 1],
-		['maxWidth', 'Maximum viewport (px)', 240, 7680, 1],
-		['minType', 'Minimum body (px)', 16, 48, 0.5],
-		['maxType', 'Maximum body (px)', 16, 48, 0.5],
-		['minSpace', 'Minimum space (px)', 1, 32, 0.5],
-		['maxSpace', 'Maximum space (px)', 1, 32, 0.5],
-		['ratio', 'Type ratio', 1.05, 1.5, 0.01],
-		['columns', 'Grid columns', 1, 24, 1]
+		['minWidth', uiLabel('Minimum viewport (px)'), 240, 7680, 1],
+		['maxWidth', uiLabel('Maximum viewport (px)'), 240, 7680, 1],
+		['minType', uiLabel('Minimum body (px)'), 16, 48, 0.5],
+		['maxType', uiLabel('Maximum body (px)'), 16, 48, 0.5],
+		['minSpace', uiLabel('Minimum space (px)'), 1, 32, 0.5],
+		['maxSpace', uiLabel('Maximum space (px)'), 1, 32, 0.5],
+		['ratio', uiLabel('Type ratio'), 1.05, 1.5, 0.01],
+		['columns', uiLabel('Grid columns'), 1, 24, 1]
 	] as const;
 
 	function reset() {
@@ -39,23 +41,25 @@
 
 <DesignBoard {takeFiles} {reset}>
 	<div class="split">
-		<section class="card panel" aria-label="Scale preview">
-			<h2>Preview at {width} px</h2>
+		<section class="card panel" aria-label={tr('Scale preview')}>
+			<h2>{tr('Preview at {width} px', { width })}</h2>
 			<label>
-				Preview width<input type="range" min="240" max="7680" bind:value={requested} />
+				{tr('Preview width')}<input type="range" min="240" max="7680" bind:value={requested} />
 			</label>
 			{#if result.error !== undefined}
-				<p role="alert">{result.error}</p>
+				<p role="alert">{tr(result.error)}</p>
 			{:else}
 				{#each result.type as item (item.token)}
 					<div class="sample">
 						<code>{item.token} · {Number(item.pixels.toFixed(2))} px</code>
 						<p style:font-size="{item.pixels / 16}rem">
-							{item.token === '--type-body' ? 'Body text scales with the viewport.' : 'Design'}
+							{item.token === '--type-body'
+								? tr('Body text scales with the viewport.')
+								: tr('Design')}
 						</p>
 					</div>
 				{/each}
-				<h2>Spacing and grid</h2>
+				<h2>{tr('Spacing and grid')}</h2>
 				<div class="tile fields">
 					{#each result.spacing as space (space.token)}
 						<div>
@@ -76,34 +80,47 @@
 						{#each Array(model.columns) as _, i (i)}<span></span>{/each}
 					</div>
 				{:else}
-					<p role="status">Not enough space for this grid below the minimum viewport.</p>
+					<p role="status">{tr('Not enough space for this grid below the minimum viewport.')}</p>
 				{/if}
 				<p class="hint">
-					{model.columns} columns · {Number(gap.toFixed(2))} px gutter · {Number(
-						(gap * 2).toFixed(2)
-					)} px side padding. Grid shown to scale within the preview.
+					{tr(
+						'{columns} columns · {toFixed} px gutter · {value} px side padding. Grid shown to scale within the preview.',
+						{
+							columns: model.columns,
+							toFixed: Number(gap.toFixed(2)),
+							value: Number((gap * 2).toFixed(2))
+						}
+					)}
 				</p>
 			{/if}
 		</section>
-		<section class="card panel" aria-label="Responsive bounds">
-			<h2>Bounds and rhythm</h2>
+		<section class="card panel" aria-label={tr('Responsive bounds')}>
+			<h2>{tr('Bounds and rhythm')}</h2>
 			<div class="controls" onfocusin={revealField} oninput={revealField}>
 				{#each values as [key, label, min, max, step] (key)}
 					<label>
-						{label}<input class="input" type="number" {min} {max} {step} bind:value={model[key]} />
+						{tr(label)}<input
+							class="input"
+							type="number"
+							{min}
+							{max}
+							{step}
+							bind:value={model[key]}
+						/>
 					</label>
 				{/each}
 			</div>
 			<p class="hint">
-				Use a 16 px reference for these numbers. The CSS uses rem and vw, not a fixed root size.
-				Text stays within rem bounds. Check zoom, spacing and reflow with your actual content.
+				{tr(
+					'Use a 16 px reference for these numbers. The CSS uses rem and vw, not a fixed root size. Text stays within rem bounds. Check zoom, spacing and reflow with your actual content.'
+				)}
 			</p>
 		</section>
 	</div>
 	{#if result.css}
-		<section class="card panel" aria-label="Fluid styles">
+		<section class="card panel" aria-label={tr('Fluid styles')}>
 			<TextOutput
-				label="Type, spacing and grid CSS"
+				label={tr('Type, spacing and grid CSS')}
 				format="CSS"
 				name="scale.css"
 				text={result.css}

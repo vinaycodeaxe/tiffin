@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
 	import type { TFile } from '@tiffin/core';
 	import Button from '#lib/ui/Button.svelte';
@@ -32,7 +33,9 @@
 <DataDesk>
 	<section class="card pane no-print" aria-labelledby="entry-title">
 		<h2 id="entry-title">{title}</h2>
-		{#if rejected}<p role="alert">Enter values directly. This tool cannot open files.</p>{/if}
+		{#if rejected}<p role="alert">
+				{tr('Enter values directly. This tool cannot open files.')}
+			</p>{/if}
 		{@render children()}
 		<div class="actions">
 			{@render actions?.()}
@@ -44,7 +47,7 @@
 					onreset();
 				}}
 			>
-				Reset
+				{tr('Reset')}
 			</Button>
 		</div>
 	</section>

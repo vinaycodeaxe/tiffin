@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Workspace from '../publishing/Workspace.svelte';
 
 	let combination = $state('');
@@ -30,11 +31,12 @@
 <svelte:window onblur={clear} />
 
 <Workspace>
-	<section class="card panel" aria-label="Shortcut pad">
-		<h2>Hold a shortcut</h2>
+	<section class="card panel" aria-label={tr('Shortcut pad')}>
+		<h2>{tr('Hold a shortcut')}</h2>
 		<p class="hint" id="shortcut-help">
-			Click or tab to the button, then hold a combination such as Shift and J. Release a key or move
-			focus to clear it. Tab leaves the button. There is no history.
+			{tr(
+				'Click or tab to the button, then hold a combination such as Shift and J. Release a key or move focus to clear it. Tab leaves the button. There is no history.'
+			)}
 		</p>
 		<button
 			type="button"
@@ -44,12 +46,13 @@
 			onkeyup={clear}
 			onblur={clear}
 		>
-			Focus to preview shortcuts
+			{tr('Focus to preview shortcuts')}
 		</button>
-		<div class="stage" role="status"><kbd>{combination || 'No keys held'}</kbd></div>
+		<div class="stage" role="status"><kbd>{combination || tr('No keys held')}</kbd></div>
 		<p class="hint">
-			Use a physical keyboard. Browser, system and site shortcuts still work and may take focus.
-			Some key combinations never reach a web page.
+			{tr(
+				'Use a physical keyboard. Browser, system and site shortcuts still work and may take focus. Some key combinations never reach a web page.'
+			)}
 		</p>
 	</section>
 </Workspace>

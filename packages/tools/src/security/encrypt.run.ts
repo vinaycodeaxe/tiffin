@@ -1,4 +1,4 @@
-import { ToolError, type RunFn } from '@tiffin/core';
+import { phrase, ToolError, type RunFn } from '@tiffin/core';
 import { Encrypter } from 'age-encryption';
 import { makeFile, str } from '../lib/util';
 
@@ -11,6 +11,6 @@ export const run: RunFn = async (files, params, ctx) => {
 	ctx.progress(0.1, 'Deriving key (scrypt)…');
 	const stream = await e.encrypt(f.blob.stream());
 	const blob = await new Response(stream).blob();
-	ctx.log(`${f.name} encrypted`);
+	ctx.log(phrase('{name} encrypted', { name: f.name }));
 	return [makeFile(`${f.name}.age`, 'application/x-age-encrypted', blob)];
 };

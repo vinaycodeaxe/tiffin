@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { MAX_AREA, MAX_SIDE } from './creator';
 import { segmenter } from './text';
 import { fontFor } from './watermark';
@@ -44,7 +44,7 @@ export function codeLayout(code: string, { wrap, lineNumbers }: SnapshotSettings
 			add(text, number);
 			continue;
 		}
-		if (!wrap) throw new ToolError(`Line ${index + 1} is too wide. Turn on wrapping or shorten it.`);
+		if (!wrap) throw new ToolError(phrase('Line {index} is too wide. Turn on wrapping or shorten it.', { index: index + 1 }));
 		if (!seg) throw new ToolError('This browser cannot wrap joined characters. Turn off wrapping or update your browser.');
 		const boundaries = Array.from(seg.segment(text), (part) => part.index);
 		boundaries.push(text.length);
@@ -57,7 +57,7 @@ export function codeLayout(code: string, { wrap, lineNumbers }: SnapshotSettings
 				if (measure(text.slice(boundaries[start], boundaries[mid])) <= available) lo = mid;
 				else hi = mid - 1;
 			}
-			if (lo === start) throw new ToolError(`A character on line ${index + 1} is too wide to fit.`);
+			if (lo === start) throw new ToolError(phrase('A character on line {index} is too wide to fit.', { index: index + 1 }));
 			add(text.slice(boundaries[start], boundaries[lo]), start === 0 ? number : undefined);
 			start = lo;
 		}

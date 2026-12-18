@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { applyAreas, hasAreas, parseAreas, type AreaStyle } from '../lib/areas';
 import { decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, hasAlpha, keepFormat, toCanvas } from '../lib/image';
 import { makeFile, num, str } from '../lib/util';
@@ -18,6 +18,12 @@ export const run: RunFn = async (files, params, ctx) => {
 	// Re-encoding flattens everything into plain pixels and drops metadata.
 	const blob = await encodeImage(canvas, format, num(params.quality, 92));
 	const n = areas.rects.length + areas.strokes.length;
-	ctx.log(`${f.name}: ${n} area${n === 1 ? '' : 's'} ${style === 'solid' ? 'filled' : style === 'blur' ? 'blurred' : 'pixelated'}`);
+	ctx.log(
+		phrase(n === 1 ? '{name}: {count} area {value2}' : '{name}: {count} areas {value2}', {
+			name: f.name,
+			count: n,
+			value2: style === 'solid' ? phrase('filled') : style === 'blur' ? phrase('blurred') : phrase('pixelated')
+		})
+	);
 	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: 'hidden' }), FORMAT_MIME[format], blob)];
 };

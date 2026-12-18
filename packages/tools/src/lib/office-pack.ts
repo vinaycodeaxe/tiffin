@@ -1,4 +1,4 @@
-import { formatBytes, ToolError, type RunContext } from '@tiffin/core';
+import { phrase, formatBytes, ToolError, type RunContext } from '@tiffin/core';
 import manifest from '../ai/packs.json';
 import { PACK_CACHE, packFileUrl, sha256Hex } from './packs';
 
@@ -242,7 +242,7 @@ export async function downloadChunks(
 					continue;
 				}
 				if (err.http && err.http >= 400 && err.http < 500 && err.http !== 408 && err.http !== 429)
-					throw new ToolError(`The Office engine isn't available (HTTP ${err.http}).`, 'Please try again later.');
+					throw new ToolError(phrase("The Office engine isn't available (HTTP {http}).", { http: err.http }), 'Please try again later.');
 				if (attempt >= attempts) {
 					const online = typeof navigator === 'undefined' || navigator.onLine;
 					throw new ToolError(

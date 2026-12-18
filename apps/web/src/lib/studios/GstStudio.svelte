@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { messageDetail } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		DEFAULT_GST_RATE,
@@ -238,7 +240,7 @@
 				blob: new Blob([bytes as BlobPart], { type: 'application/pdf' })
 			});
 		} catch (e) {
-			toasts.show({ kind: 'error', title: "Couldn't make the PDF", body: (e as Error).message });
+			toasts.show({ kind: 'error', title: "Couldn't make the PDF", body: messageDetail(e) });
 		} finally {
 			pdfBusy = false;
 		}
@@ -247,26 +249,33 @@
 
 <div class="calc">
 	<section class="card pane" aria-labelledby="gst-in-h">
-		<h2 id="gst-in-h" class="h">Amount</h2>
-		<CalcField id="gst-amount" label="Amount (₹)" bind:value={amount} prefix="₹" min={0} lakh />
+		<h2 id="gst-in-h" class="h">{tr('Amount')}</h2>
+		<CalcField
+			id="gst-amount"
+			label={tr('Amount (₹)')}
+			bind:value={amount}
+			prefix="₹"
+			min={0}
+			lakh
+		/>
 		<div class="field">
-			<span class="label" id="gst-rate-l">GST rate</span>
+			<span class="label" id="gst-rate-l">{tr('GST rate')}</span>
 			<div class="rates" role="group" aria-labelledby="gst-rate-l">
 				{#each RATES as r (r.rate)}
 					<button
 						type="button"
 						class="rate"
 						aria-pressed={rate === r.rate}
-						title={r.note}
+						title={tr(r.note)}
 						onclick={() => (rate = r.rate)}
 					>
-						{r.label}
+						{tr(r.label)}
 					</button>
 				{/each}
 			</div>
 			<CalcField
 				id="gst-rate"
-				label="Custom rate (%)"
+				label={tr('Custom rate (%)')}
 				bind:value={rate}
 				suffix="%"
 				min={0}
@@ -276,17 +285,23 @@
 			{#if outdated}
 				<p class="warn" role="status">
 					<Icon name="triangle-exclamation-point" size={14} />
-					{rate}% isn't a GST slab on {formatLongDate(parseISODate(date) ?? today())} — the 12% and 28%
-					slabs were merged on {formatLongDate(parseISODate(GST_2_DATE)!)}.
+					{tr(
+						"{rate}% isn't a GST slab on {parseISODate} — the 12% and 28% slabs were merged on {parseISODate2}.",
+						{
+							rate,
+							parseISODate: formatLongDate(parseISODate(date) ?? today(), tr),
+							parseISODate2: formatLongDate(parseISODate(GST_2_DATE)!, tr)
+						}
+					)}
 				</p>
 			{/if}
 		</div>
 		<label class="field">
-			<span class="label">Invoice date</span>
+			<span class="label">{tr('Invoice date')}</span>
 			<input class="input" type="date" bind:value={date} />
 		</label>
 		<Segmented
-			label="The amount"
+			label={tr('The amount')}
 			bind:value={mode}
 			options={[
 				{ value: 'add', label: 'Excludes GST (add)' },
@@ -294,7 +309,7 @@
 			]}
 		/>
 		<Segmented
-			label="Supply"
+			label={tr('Supply')}
 			size="sm"
 			bind:value={supply}
 			options={[
@@ -306,62 +321,69 @@
 	</section>
 
 	<section class="card pane result" aria-labelledby="gst-out-h">
-		<h2 id="gst-out-h" class="h">{mode === 'add' ? 'Price with GST' : 'GST inside the price'}</h2>
+		<h2 id="gst-out-h" class="h">
+			{mode === 'add' ? tr('Price with GST') : tr('GST inside the price')}
+		</h2>
 		<div aria-live="polite">
 			{#if !quick}
-				<p class="muted">Enter an amount and a rate.</p>
+				<p class="muted">{tr('Enter an amount and a rate.')}</p>
 			{:else}
 				<p class="big mono" data-testid="gst-total">
 					{mode === 'add' ? money(quick.total) : money(quick.base)}
 				</p>
 				<p class="muted">
-					{mode === 'add' ? 'total including' : 'taxable value, excluding'} GST at {pct(rate)}
+					{tr('{value} GST at {value2}', {
+						value: mode === 'add' ? tr('total including') : tr('taxable value, excluding'),
+						value2: pct(rate)
+					})}
 				</p>
 			{/if}
 		</div>
 		{#if quick}
 			<dl class="facts">
 				<div>
-					<dt>{mode === 'add' ? 'Amount before GST' : 'Taxable value'}</dt>
+					<dt>{mode === 'add' ? tr('Amount before GST') : tr('Taxable value')}</dt>
 					<dd class="mono">{money(quick.base)}</dd>
 				</div>
 				{#if supply === 'intra'}
 					<div>
-						<dt>CGST ({half(rate)})</dt>
+						<dt>{tr('CGST ({value})', { value: half(rate) })}</dt>
 						<dd class="mono" data-testid="gst-cgst">{money(quick.cgst)}</dd>
 					</div>
 					<div>
-						<dt>SGST / UTGST ({half(rate)})</dt>
+						<dt>{tr('SGST / UTGST ({value})', { value: half(rate) })}</dt>
 						<dd class="mono">{money(quick.sgst)}</dd>
 					</div>
 				{:else}
 					<div>
-						<dt>IGST ({pct(rate)})</dt>
+						<dt>{tr('IGST ({value})', { value: pct(rate) })}</dt>
 						<dd class="mono" data-testid="gst-igst">{money(quick.igst)}</dd>
 					</div>
 				{/if}
 				<div>
-					<dt>Total GST</dt>
+					<dt>{tr('Total GST')}</dt>
 					<dd class="mono" data-testid="gst-tax">{money(quick.tax)}</dd>
 				</div>
 				<div class="total">
-					<dt>Total</dt>
+					<dt>{tr('Total')}</dt>
 					<dd class="mono">{money(quick.total)}</dd>
 				</div>
 			</dl>
-			<div class="no-print"><CopyButton text={summaryText} label="Copy breakdown" /></div>
+			<div class="no-print"><CopyButton text={summaryText} label={tr('Copy breakdown')} /></div>
 		{/if}
 		<p class="muted small">
-			<Icon name="info" size={14} /> Since 22 September 2025 the main GST slabs are 5%, 18% and 40% (12%
-			and 28% were merged); 3% and 0.25% still apply to gold, silver and diamonds.
+			<Icon name="info" size={14} />
+			{tr(
+				'Since 22 September 2025 the main GST slabs are 5%, 18% and 40% (12% and 28% were merged); 3% and 0.25% still apply to gold, silver and diamonds.'
+			)}
 		</p>
 	</section>
 
 	<section class="card pane wide" aria-labelledby="gst-items-h">
 		<div class="row">
-			<h2 id="gst-items-h" class="h">Several items</h2>
+			<h2 id="gst-items-h" class="h">{tr('Several items')}</h2>
 			<div class="actions no-print">
-				<Button size="sm" icon="plus" onclick={addItem}>Add an item</Button>
+				<Button size="sm" icon="plus" onclick={addItem}>{tr('Add an item')}</Button>
 				{#if inv}
 					<Button size="sm" icon="download" onclick={saveCsv}>CSV</Button>
 					<Button size="sm" icon="file-down" onclick={savePdf} busy={pdfBusy}>PDF</Button>
@@ -370,45 +392,46 @@
 		</div>
 		{#if !items.length}
 			<p class="muted">
-				Add items with different rates for an invoice-style tax summary — the same supply type ({supply ===
-				'intra'
-					? 'CGST + SGST'
-					: 'IGST'}) applies to every item.
+				{tr(
+					'Add items with different rates for an invoice-style tax summary — the same supply type ({value}) applies to every item.',
+					{ value: supply === 'intra' ? 'CGST + SGST' : 'IGST' }
+				)}
 			</p>
 		{:else}
 			<ul class="items">
 				{#each items as item, i (i)}
 					<li class="item">
 						<label class="field desc">
-							<span class="sub">Item</span>
-							<input class="input" bind:value={item.description} placeholder="Description" />
+							<span class="sub">{tr('Item')}</span>
+							<input class="input" bind:value={item.description} placeholder={tr('Description')} />
 						</label>
 						<label class="field">
-							<span class="sub">Qty</span>
+							<span class="sub">{tr('Qty')}</span>
 							<input class="input mono" type="number" min="0" step="any" bind:value={item.qty} />
 						</label>
 						<label class="field">
-							<span class="sub">Unit price (₹)</span>
+							<span class="sub">{tr('Unit price (₹)')}</span>
 							<input class="input mono" type="number" min="0" step="any" bind:value={item.price} />
 						</label>
 						<div class="field">
 							<label class="sub" for="gst-item-rate-{i}">GST</label>
 							<select id="gst-item-rate-{i}" class="input" bind:value={item.rate}>
-								{#each RATES as r (r.rate)}<option value={r.rate}>{r.label}</option>{/each}
+								{#each RATES as r (r.rate)}<option value={r.rate}>{tr(r.label)}</option>{/each}
 								{#if !RATES.some((r) => r.rate === item.rate)}<option value={item.rate}>
 										{item.rate}%
 									</option>{/if}
 							</select>
 						</div>
 						<label class="check">
-							<input type="checkbox" bind:checked={item.inclusive} /> Price includes GST
+							<input type="checkbox" bind:checked={item.inclusive} />
+							{tr('Price includes GST')}
 						</label>
 						<p class="line-total mono">{lineTotal(item)}</p>
 						<Button
 							variant="ghost"
 							size="sm"
 							icon="trash"
-							aria-label="Remove item {i + 1}"
+							aria-label={tr('Remove item {index}', { index: i + 1 })}
 							onclick={() => (items = items.filter((_, j) => j !== i))}
 						></Button>
 					</li>
@@ -416,20 +439,20 @@
 			</ul>
 			{#if inv}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div class="table-wrap" role="region" aria-label="GST summary by rate" tabindex="0">
+				<div class="table-wrap" role="region" aria-label={tr('GST summary by rate')} tabindex="0">
 					<table>
 						<thead>
 							<tr>
-								<th scope="col">GST rate</th>
-								<th scope="col">Taxable value</th>
+								<th scope="col">{tr('GST rate')}</th>
+								<th scope="col">{tr('Taxable value')}</th>
 								{#if supply === 'intra'}
 									<th scope="col">CGST</th>
 									<th scope="col">SGST</th>
 								{:else}
 									<th scope="col">IGST</th>
 								{/if}
-								<th scope="col">Total GST</th>
-								<th scope="col">Total</th>
+								<th scope="col">{tr('Total GST')}</th>
+								<th scope="col">{tr('Total')}</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -450,7 +473,7 @@
 						</tbody>
 						<tfoot>
 							<tr>
-								<th scope="row">Total</th>
+								<th scope="row">{tr('Total')}</th>
 								<td>{money(inv.totals.base)}</td>
 								{#if supply === 'intra'}
 									<td>{money(inv.totals.cgst)}</td>
@@ -466,11 +489,14 @@
 				</div>
 				<div class="row">
 					<label class="check">
-						<input type="checkbox" bind:checked={roundOff} /> Round the total to the nearest rupee
+						<input type="checkbox" bind:checked={roundOff} />
+						{tr('Round the total to the nearest rupee')}
 					</label>
 					<p class="payable">
-						{#if roundOff}<span class="muted small">Round off {money(inv.roundOff)} ·</span>{/if}
-						Payable <strong class="mono">{money(inv.payable)}</strong>
+						{#if roundOff}<span class="muted small">
+								{tr('Round off {value} ·', { value: money(inv.roundOff) })}
+							</span>{/if}
+						{tr('Payable')} <strong class="mono">{money(inv.payable)}</strong>
 					</p>
 				</div>
 			{/if}
@@ -648,13 +674,13 @@
 	th,
 	td {
 		padding: 8px 12px;
-		text-align: right;
+		text-align: end;
 		white-space: nowrap;
 		border-bottom: 1px solid var(--line);
 	}
 	th[scope='row'],
 	thead th:first-child {
-		text-align: left;
+		text-align: start;
 	}
 	thead th {
 		background: var(--tile);

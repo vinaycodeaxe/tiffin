@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { formatBytes } from '@tiffin/core';
 	import type { RunState } from '#lib/engine/run.svelte.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
@@ -12,40 +13,48 @@
 	const lines = $derived(open ? run.log : run.log.slice(-4));
 </script>
 
-<section class="feed card" aria-live="polite" aria-label="Work in progress">
+<section class="feed card" aria-live="polite" aria-label={tr('Work in progress')}>
 	<header>
 		<div class="status">
 			<span class="dot" class:busy={run.running} aria-hidden="true"></span>
 			<strong>
 				{run.running
-					? run.stepLabel || 'Working'
+					? tr(run.stepLabel) || tr('Working')
 					: run.status === 'done'
-						? 'Done'
+						? tr('Done')
 						: run.status === 'cancelled'
-							? 'Cancelled'
-							: 'Stopped'}
+							? tr('Cancelled')
+							: tr('Stopped')}
 			</strong>
 			<span class="muted mono pct">{Math.round(run.progress * 100)}%</span>
 		</div>
 		<div class="chips">
-			<Chip tone="local" icon="cpu">On this device</Chip>
-			<Chip tone="local" icon="shield">{formatBytes(ledger.uploadedBytes)} sent</Chip>
+			<Chip tone="local" icon="cpu">{tr('On this device')}</Chip>
+			<Chip tone="local" icon="shield">
+				{tr('{uploadedBytes} sent', { uploadedBytes: formatBytes(ledger.uploadedBytes) })}
+			</Chip>
 		</div>
 	</header>
-	<ProgressRibbon value={run.progress} active={run.running} label={run.stepLabel || 'Progress'} />
+	<ProgressRibbon
+		value={run.progress}
+		active={run.running}
+		label={tr(run.stepLabel) || tr('Progress')}
+	/>
 	<ol class="log mono">
-		{#each lines as l (l.t + l.text)}
-			<li><span class="t">{(l.t / 1000).toFixed(1)}s</span>{l.text}</li>
+		{#each lines as l (l)}
+			<li><span class="t">{(l.t / 1000).toFixed(1)}s</span>{tr(l.text)}</li>
 		{/each}
 	</ol>
 	<footer>
 		{#if run.log.length > 4}
 			<button class="link" type="button" onclick={() => (open = !open)}>
-				{open ? 'Show less' : `Show all ${run.log.length} lines`}
+				{open ? tr('Show less') : tr('Show all {count} lines', { count: run.log.length })}
 			</button>
 		{/if}
 		{#if run.running}
-			<Button size="sm" variant="ghost" icon="square" onclick={() => run.cancel()}>Cancel</Button>
+			<Button size="sm" variant="ghost" icon="square" onclick={() => run.cancel()}>
+				{tr('Cancel')}
+			</Button>
 		{/if}
 	</footer>
 </section>
@@ -110,7 +119,7 @@
 	.t {
 		flex: none;
 		width: 5ch;
-		text-align: right;
+		text-align: end;
 		color: var(--muted);
 	}
 	footer {

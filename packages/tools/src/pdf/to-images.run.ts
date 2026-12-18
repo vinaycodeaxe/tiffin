@@ -1,4 +1,4 @@
-import { parsePageRanges, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, parsePageRanges, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage } from '../lib/pdfjs';
 import { imageRegion, regionPixels } from '../lib/pdf-crop';
 import { encodeImage, createCanvas, ctx2d } from '../lib/image';
@@ -18,12 +18,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const format = str(params.format, 'jpeg');
 		const dpi = num(params.dpi, 150);
 		const quality = num(params.quality, 88);
-		let indices: number[];
-		try {
-			indices = parsePageRanges(str(params.pages, 'all'), doc.numPages);
-		} catch (e) {
-			throw new ToolError((e as Error).message);
-		}
+		const indices = parsePageRanges(str(params.pages, 'all'), doc.numPages);
 		if (!indices.length) throw new ToolError('No pages matched that range.');
 		const out: TFile[] = [];
 		let bytes = 0;
@@ -31,13 +26,15 @@ export const run: RunFn = async (files, params, ctx) => {
 		for (let k = 0; k < indices.length; k++) {
 			throwIfAborted(ctx.signal);
 			const n = indices[k]! + 1;
-			ctx.progress(k / indices.length, `Rendering page ${n} of ${doc.numPages}`);
+			ctx.progress(k / indices.length, phrase('Rendering page {count} of {numPages}', { count: n, numPages: doc.numPages }));
 			const { canvas, page } = await renderPage(doc, n, dpi, { signal: ctx.signal });
 			const target = region ? document.createElement('canvas') : canvas;
 			try {
 				if (region) {
 					const box = regionPixels(region, canvas.width, canvas.height);
-					if (!box.width || !box.height) throw new ToolError(`Region smaller than one pixel on page ${n}. Choose a larger area.`);
+					if (!box.width || !box.height) throw new ToolError(
+						phrase('Region smaller than one pixel on page {count}. Choose a larger area.', { count: n })
+					);
 					target.width = box.width;
 					target.height = box.height;
 					const paint = target.getContext('2d');
@@ -65,7 +62,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				canvas.width = canvas.height = target.width = target.height = 0;
 			}
 		}
-		ctx.log(`Saved ${out.length} page image(s) at ${dpi} dpi`);
+		ctx.log(phrase('Saved {count} page image(s) at {dpi} dpi', { count: out.length, dpi }));
 		return out;
 	} finally {
 		await closePdfjs(doc);

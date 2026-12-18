@@ -1,4 +1,5 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
+
 
 export interface QueryField {
 	name: string;
@@ -9,7 +10,7 @@ export const maxFields = 50;
 
 /** Form encoding, not a link target. Keep the pairs as a list, including blank and repeated names. */
 export function buildQuery(base: string, fields: QueryField[]) {
-	if (fields.length > maxFields) throw new ToolError(`Use up to ${maxFields} fields.`);
+	if (fields.length > maxFields) throw new ToolError(phrase('Use up to {maxFields} fields.', { maxFields }));
 	if (base.length + fields.reduce((size, field) => size + field.name.length + field.value.length, 0) > 16_384)
 		throw new ToolError('Use up to 16,384 characters across the link and fields.');
 	if (/\p{Cs}/u.test(base) || fields.some((f) => /\p{Cs}/u.test(f.name) || /\p{Cs}/u.test(f.value)))
@@ -17,7 +18,7 @@ export function buildQuery(base: string, fields: QueryField[]) {
 	let url: URL | undefined;
 	const address = base.trim();
 	if (address) {
-		const invalid = 'Use an absolute http:// or https:// link without sign-in details, or leave it blank.';
+		const invalid = uiLabel('Use an absolute http:// or https:// link without sign-in details, or leave it blank.');
 		if (!/^https?:\/\/[^/@\\?#\s]+(?:[/?#]|$)/i.test(address) || /[\\\p{Cc}]/u.test(address))
 			throw new ToolError(invalid);
 		try {

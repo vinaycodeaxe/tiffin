@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 
 export const checklistKey = 'tiffin:checklists';
 const maxSaved = 24;
@@ -22,7 +22,9 @@ export function savedCodes(): string[] {
 export function saveCode(code: string): void {
 	const codes = savedCodes().filter((c) => c !== code);
 	if (codes.length >= maxSaved)
-		throw new ToolError(`Delete a checklist on Home before saving more than ${maxSaved}.`);
+		throw new ToolError(
+			phrase('Delete a checklist on Home before saving more than {maxSaved}.', { maxSaved })
+		);
 	localStorage.setItem(checklistKey, JSON.stringify([code, ...codes]));
 }
 

@@ -1,4 +1,7 @@
 import { browser } from '$app/env';
+import { isLocale, type Locale } from '#lib/i18n/languages.js';
+import { language } from '#lib/i18n/messages.svelte.js';
+import { toasts } from './toasts.svelte';
 
 export type Theme = 'dark' | 'light' | 'system';
 const KEY = 'tiffin:prefs';
@@ -15,6 +18,7 @@ export function clearToolSettings() {
 
 interface Saved {
 	theme: Theme;
+	language: Locale;
 	calm: boolean;
 	hyperlegible: boolean;
 	keepShelf: boolean;
@@ -26,7 +30,11 @@ interface Saved {
 
 function read(): Partial<Saved> {
 	try {
-		return (JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved> | null) ?? {};
+		const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved> | null;
+		if (!saved || typeof saved !== 'object') return {};
+		if (saved.theme !== 'system' && saved.theme !== 'light') saved.theme = 'dark';
+		if (!isLocale(saved.language)) saved.language = 'en';
+		return saved;
 	} catch {
 		return {}; // Storage is unavailable or couldn't be read.
 	}
@@ -34,6 +42,8 @@ function read(): Partial<Saved> {
 
 class Prefs {
 	theme = $state<Theme>('dark');
+	private systemLight = $state(false);
+	private savedLanguage: Locale = 'en';
 	/** Calm mode: no celebrations, counters or tips (the "switch off engaging features" right). */
 	calm = $state(false);
 	hyperlegible = $state(false);
@@ -51,33 +61,83 @@ class Prefs {
 	constructor() {
 		if (!browser) return;
 		const s = read();
-		if (s.theme) this.theme = s.theme;
-		this.calm = !!s.calm;
-		this.hyperlegible = !!s.hyperlegible;
-		this.keepShelf = !!s.keepShelf;
-		this.stats = s.stats ?? true;
+		this.theme = s.theme ?? 'dark';
+		this.savedLanguage = s.language ?? 'en';
+		this.calm = s.calm === true;
+		this.hyperlegible = s.hyperlegible === true;
+		this.keepShelf = s.keepShelf === true;
+		this.stats = s.stats !== false;
 		this.showUpdated = s.showUpdated === true;
 		this.backgroundTools = s.backgroundTools === true;
 		this.offlineAll = s.offlineAll === true;
 		window.addEventListener('storage', (event) => {
 			if (event.key !== KEY && event.key !== null) return;
 			const saved = read();
+			this.theme = saved.theme ?? 'dark';
+			const locale = saved.language ?? 'en';
+			if (locale !== this.savedLanguage || event.newValue === null) {
+				this.savedLanguage = locale;
+				void this.selectLanguage(locale, false);
+			}
 			this.showUpdated = saved.showUpdated === true;
 			this.backgroundTools = saved.backgroundTools === true;
 			this.offlineAll = saved.offlineAll === true;
+			this.apply();
 		});
-		matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => this.apply());
+		const scheme = matchMedia('(prefers-color-scheme: light)');
+		this.systemLight = scheme.matches;
+		scheme.addEventListener('change', (event) => {
+			this.systemLight = event.matches;
+			this.apply();
+		});
 	}
 
 	get resolvedTheme(): 'dark' | 'light' {
 		if (this.theme !== 'system') return this.theme;
-		return browser && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+		return this.systemLight ? 'light' : 'dark';
+	}
+
+	toggleTheme(): void {
+		this.theme = this.resolvedTheme === 'light' ? 'dark' : 'light';
+		this.save();
+	}
+
+	/** Hydrate the English prerender first. Never replace an active editor to change its language. */
+	restore(): void {
+		this.apply();
+		void this.selectLanguage(this.savedLanguage, false);
+	}
+
+	async selectLanguage(locale: Locale, save = true): Promise<void> {
+		try {
+			await language.select(locale, () => {
+				if (!save) return;
+				this.savedLanguage = locale;
+				this.save();
+			});
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: 'Could not load this language. Check your connection and try again.'
+			});
+		}
+	}
+
+	reset(): void {
+		this.theme = 'dark';
+		this.savedLanguage = 'en';
+		void this.selectLanguage('en', false);
+		this.calm = this.hyperlegible = this.keepShelf = this.showUpdated = false;
+		this.backgroundTools = this.offlineAll = false;
+		this.stats = true;
+		this.apply();
 	}
 
 	save(): void {
 		if (!browser) return;
 		const s: Saved = {
 			theme: this.theme,
+			language: this.savedLanguage,
 			calm: this.calm,
 			hyperlegible: this.hyperlegible,
 			keepShelf: this.keepShelf,

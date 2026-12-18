@@ -1,12 +1,17 @@
 import {
 	formatBytes,
+	phrase,
+	ToolError,
 	runPipeline,
+	uiLabel,
+	type UiMessage,
 	type ItemState,
 	type PipelineError,
 	type PipelineStep,
 	type TFile,
 	type ToolRegistry
 } from '@tiffin/core';
+
 import { meetsSizeTarget } from '@tiffin/tools/lib/byte-limits';
 import { executor } from './executor';
 import { catalogue } from '#lib/catalogue.js';
@@ -22,14 +27,15 @@ const COMPRESSORS = new Set(['pdf.compress', 'image.compress', 'image.resize', '
 export class RunState {
 	status = $state<RunStatus>('idle');
 	progress = $state(0);
-	stepLabel = $state('');
+	step = $state(0);
+	stepLabel = $state<UiMessage>('');
 	items = $state<ItemState[]>([]);
-	log = $state<{ t: number; text: string }[]>([]);
+	log = $state<{ t: number; text: UiMessage }[]>([]);
 	// Replaced wholesale, never mutated: raw state keeps the files plain, so they can go to workers (Download all).
 	results = $state.raw<TFile[]>([]);
 	metSizeTargets = $state(true);
 	errors = $state<PipelineError[]>([]);
-	error = $state<string | null>(null);
+	error = $state<UiMessage | null>(null);
 	inputBytes = $state(0);
 	outputBytes = $state(0);
 	durationMs = $state(0);
@@ -40,7 +46,7 @@ export class RunState {
 		return this.status === 'running';
 	}
 
-	private push(text: string) {
+	private push(text: UiMessage) {
 		const t = performance.now() - this.started;
 		this.log = [...this.log.slice(-199), { t, text }];
 	}
@@ -66,8 +72,14 @@ export class RunState {
 			fraction: 0
 		}));
 		this.inputBytes = files.reduce((n, f) => n + f.blob.size, 0);
+		const size = formatBytes(this.inputBytes);
 		this.push(
-			`Working on ${files.length} file${files.length === 1 ? '' : 's'} (${formatBytes(this.inputBytes)}) — on this device, 0 bytes sent`
+			files.length === 1
+				? phrase('Working on 1 file ({size}) — on this device, 0 bytes sent', { size })
+				: phrase('Working on {count} files ({size}) — on this device, 0 bytes sent', {
+						count: files.length,
+						size
+					})
 		);
 		try {
 			const registry = opts.registry ?? (await catalogue()).registry;
@@ -90,8 +102,15 @@ export class RunState {
 					onLog: (m) => this.push(m),
 					onStep: (i, phase, tool) => {
 						if (phase === 'start') {
+							this.step = i;
 							this.stepLabel =
-								steps.length > 1 ? `Step ${i + 1}/${steps.length}: ${tool.title}` : tool.title;
+								steps.length > 1
+									? phrase('Step {index}/{count}: {title}', {
+											index: i + 1,
+											count: steps.length,
+											title: phrase(tool.title)
+										})
+									: tool.title;
 						}
 					},
 					onItem: (s) => {
@@ -111,8 +130,8 @@ export class RunState {
 			this.progress = 1;
 			this.status = result.files.length || !result.errors.length ? 'done' : 'error';
 			if (this.status === 'error')
-				this.error = result.errors[0]?.message ?? 'Nothing was produced.';
-			this.push(`Done in ${(result.durationMs / 1000).toFixed(1)} s`);
+				this.error = result.errors[0]?.message ?? uiLabel('Nothing was produced.');
+			this.push(phrase('Done in {seconds} s', { seconds: (result.durationMs / 1000).toFixed(1) }));
 			if (this.status === 'done' && !opts.registry?.get(steps[0]?.tool ?? '')?.privateWorkspace)
 				this.celebrate(steps, files.length, opts);
 			return this.status === 'done';
@@ -124,8 +143,8 @@ export class RunState {
 				return false;
 			}
 			this.status = 'error';
-			this.error = err?.hint ? `${err.message} ${err.hint}` : (err?.message ?? String(e));
-			this.push(`Error: ${this.error}`);
+			this.error = e instanceof ToolError ? e.description : (err?.message ?? String(e));
+			this.push(phrase('Error: {reason}', { reason: phrase(this.error) }));
 			return false;
 		} finally {
 			this.controller = null;
@@ -155,6 +174,7 @@ export class RunState {
 		this.controller?.abort();
 		this.status = 'idle';
 		this.progress = 0;
+		this.step = 0;
 		this.stepLabel = '';
 		this.items = [];
 		this.log = [];

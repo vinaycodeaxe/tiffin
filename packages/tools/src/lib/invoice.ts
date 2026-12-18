@@ -1,4 +1,5 @@
 /** Invoice / quotation / receipt model: GST maths, amount in words and validation (framework-free). */
+import { english, uiLabel, type Translator } from '@tiffin/core';
 import { DEFAULT_GST_RATE, gstRatesFor, isOutdatedRate, OLD_GST_RATES } from './gst';
 
 export type DocKind = 'invoice' | 'proforma' | 'quotation' | 'receipt';
@@ -205,8 +206,8 @@ export const STATES: { code: string; name: string; ut?: boolean }[] = [
 	{ code: '36', name: 'Telangana' },
 	{ code: '37', name: 'Andhra Pradesh' },
 	{ code: '38', name: 'Ladakh', ut: true },
-	{ code: '97', name: 'Other Territory', ut: true },
-	{ code: '96', name: 'Outside India (export)' }
+	{ code: '97', name: uiLabel('Other Territory'), ut: true },
+	{ code: '96', name: uiLabel('Outside India (export)') }
 ];
 
 export const stateName = (code: string) => STATES.find((s) => s.code === code)?.name ?? '';
@@ -223,13 +224,13 @@ export function gstinCheckChar(first14: string): string {
 	return GSTIN_CHARS[(36 - (sum % 36)) % 36]!;
 }
 
-export function validateGstin(input: string): { ok: boolean; state?: string; message?: string } {
+export function validateGstin(input: string, tr: Translator = english): { ok: boolean; state?: string; message?: string } {
 	const g = input.trim().toUpperCase();
 	if (!g) return { ok: true };
-	if (g.length !== 15) return { ok: false, message: `A GSTIN has 15 characters (this has ${g.length}).` };
+	if (g.length !== 15) return { ok: false, message: tr('A GSTIN has 15 characters (this has {count}).', { count: g.length }) };
 	if (!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return { ok: false, message: 'That doesn’t look like a GSTIN (e.g. 27AAPFU0939F1ZV).' };
 	const state = g.slice(0, 2);
-	if (!STATES.some((s) => s.code === state) && state !== '25' && state !== '28') return { ok: false, message: `Unknown state code ${state}.` };
+	if (!STATES.some((s) => s.code === state) && state !== '25' && state !== '28') return { ok: false, message: tr('Unknown state code {state}.', { state }) };
 	if (gstinCheckChar(g) !== g[14]) return { ok: false, message: 'The last character (checksum) doesn’t match — check for a typo.' };
 	return { ok: true, state };
 }
@@ -237,21 +238,27 @@ export function validateGstin(input: string): { ok: boolean; state?: string; mes
 export { DEFAULT_GST_RATE, GST_2_DATE, GST_RATES, gstRatesFor, isOutdatedRate, OLD_GST_RATES } from './gst';
 
 /** "0, 0.25, 3, 5, 18 and 40%". */
-const listRates = (rates: number[]) => `${rates.slice(0, -1).join(', ')} and ${rates[rates.length - 1]}%`;
+const listRates = (rates: number[], tr: Translator) => tr('{items} and {last}', { items: rates.slice(0, -1).join(', '), last: `${rates.at(-1)}%` });
 
 /**
  * A note for an item's GST rate on the invoice date (empty = today): a slab that didn't apply then,
  * or a rate that isn't a slab at all (likely a typo). Null when the rate is fine.
  */
-export function gstRateNote(rate: number, date: string, now = new Date()): string | null {
+export function gstRateNote(rate: number, date: string, now = new Date(), tr: Translator = english): string | null {
 	const on = date || iso(now);
 	if (isOutdatedRate(rate, on)) {
-		return OLD_GST_RATES.some((r) => r.rate === rate)
-			? `${rate}% was replaced on 22 Sep 2025 — current slabs are 5%, 18% and 40% (3% for gold and jewellery).`
-			: `${rate}% only applies to invoices dated from 22 Sep 2025.`;
+		return tr(
+			OLD_GST_RATES.some((r) => r.rate === rate)
+				? '{rate}% was replaced on 22 Sep 2025 — current slabs are 5%, 18% and 40% (3% for gold and jewellery).'
+				: '{rate}% only applies to invoices dated from 22 Sep 2025.',
+			{ rate }
+		);
 	}
 	const slabs = gstRatesFor(on).map((r) => r.rate);
-	return slabs.includes(rate) ? null : `${rate}% isn’t a GST slab — check the rate. Slabs on this date: ${listRates(slabs)}.`;
+	return slabs.includes(rate) ? null : tr('{rate}% isn’t a GST slab — check the rate. Slabs on this date: {rates}.', {
+		rate,
+		rates: listRates(slabs, tr)
+	});
 }
 
 // ── Totals ─────────────────────────────────────────────────────────
@@ -390,13 +397,13 @@ export function nextSequence(previous: string): number {
 export function docTitle(doc: Pick<InvoiceDoc, 'kind' | 'gst'>): string {
 	switch (doc.kind) {
 		case 'proforma':
-			return 'Proforma Invoice';
+			return uiLabel('Proforma Invoice');
 		case 'quotation':
 			return 'Quotation';
 		case 'receipt':
-			return 'Payment Receipt';
+			return uiLabel('Payment Receipt');
 		default:
-			return doc.gst ? 'Tax Invoice' : 'Invoice';
+			return doc.gst ? uiLabel('Tax Invoice') : 'Invoice';
 	}
 }
 

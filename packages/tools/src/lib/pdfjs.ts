@@ -1,4 +1,4 @@
-import { CancelledError, ToolError } from '@tiffin/core';
+import { phrase, CancelledError, ToolError } from '@tiffin/core';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 type Pdfjs = typeof import('pdfjs-dist');
@@ -54,11 +54,15 @@ export async function openPdfjs(
 		const err = e as { name?: string };
 		if (err?.name === 'PasswordException') {
 			throw new ToolError(
-				`“${name}” is password-protected.`,
-				password ? "That password didn't work — check it and try again." : options?.strict ? 'Choose an unlocked copy you have permission to use.' : 'Add its password in Options to open it.'
+				phrase('“{name}” is password-protected.', { name }),
+				password
+					? "That password didn't work — check it and try again."
+					: options?.strict
+						? 'Choose an unlocked copy you have permission to use.'
+						: 'Add its password in Options to open it.'
 			);
 		}
-		throw new ToolError(`Couldn't read “${name}” as a PDF.`, 'The file may be damaged.');
+		throw new ToolError(phrase("Couldn't read “{name}” as a PDF.", { name }), 'The file may be damaged.');
 	} finally {
 		signal?.removeEventListener('abort', cancel);
 	}

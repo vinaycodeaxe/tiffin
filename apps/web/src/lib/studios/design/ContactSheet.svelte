@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import type { UiMessage } from '@tiffin/core';
 	import { contactLayout, papers } from '@tiffin/tools/lib/print';
 	import Button from '#lib/ui/Button.svelte';
 	import { previewUrl } from '../applicants/pdf.js';
@@ -24,20 +26,29 @@
 				names ? `${i + 1}. ${name.replace(/[\r\n\t]/g, ' ')}` : `Photo ${i + 1}`
 			)}
 			<div class="split">
-				<section class="card panel" aria-label="Photo index preview">
+				<section class="card panel" aria-label={tr('Photo index preview')}>
 					{#if layout.error !== undefined}
-						<p role="alert">{layout.error}</p>
+						<p role="alert">{tr(layout.error)}</p>
 					{:else}
 						{@const current = Math.min(page, layout.pages - 1)}
 						<div class="row between">
-							<Button disabled={!current} onclick={() => (page = current - 1)}>Previous</Button>
-							<p role="status">Page {current + 1} of {layout.pages}</p>
+							<Button disabled={!current} onclick={() => (page = current - 1)}>
+								{tr('Previous')}
+							</Button>
+							<p role="status">
+								{tr('Page {value} of {pages}', { value: current + 1, pages: layout.pages })}
+							</p>
 							<Button disabled={current + 1 >= layout.pages} onclick={() => (page = current + 1)}>
-								Next
+								{tr('Next')}
 							</Button>
 						</div>
 						<div class="paper" style:aspect-ratio="{layout.width}/{layout.height}">
-							<strong>Contact sheet · {current + 1} / {layout.pages}</strong>
+							<strong>
+								{tr('Contact sheet · {value} / {pages}', {
+									value: current + 1,
+									pages: layout.pages
+								})}
+							</strong>
 							{#each layout.cells.slice(current * layout.capacity, (current + 1) * layout.capacity) as cell (items[cell.index])}
 								<figure
 									style:width="{(100 * cell.width) / layout.width}%"
@@ -55,15 +66,21 @@
 							{/each}
 						</div>
 						<p class="hint">
-							Layout preview · {items.length} photos on {layout.pages}
-							{paper.label}
-							{layout.pages === 1 ? 'page' : 'pages'}. Long labels are shortened to fit.
+							{tr(
+								'Layout preview · {count} photos on {pages} {label} {value}. Long labels are shortened to fit.',
+								{
+									count: items.length,
+									pages: layout.pages,
+									label: tr(paper.label),
+									value: layout.pages === 1 ? tr('page') : tr('pages')
+								}
+							)}
 						</p>
 						{#key layout}
 							{#key names}
 								<BuildDownload
-									label="Download contact sheet PDF"
-									build={async (signal: AbortSignal, progress: (note: string) => void) => {
+									label={tr('Download contact sheet PDF')}
+									build={async (signal: AbortSignal, progress: (note: UiMessage) => void) => {
 										const { contactPdf } = await import('./contact-pdf.js');
 										return contactPdf(items, layout, labels, signal, progress);
 									}}
@@ -72,30 +89,39 @@
 						{/key}
 					{/if}
 				</section>
-				<section class="card panel" aria-label="Print layout">
-					<h2>Print layout</h2>
+				<section class="card panel" aria-label={tr('Print layout')}>
+					<h2>{tr('Print layout')}</h2>
 					<label>
-						Paper size<select class="input" bind:value={paper}>
+						{tr('Paper size')}<select class="input" bind:value={paper}>
 							{#each papers.slice(0, 4) as size (size.label)}<option value={size}>
-									{size.label}
+									{tr(size.label)}
 								</option>{/each}
 						</select>
 					</label>
-					<label class="check"><input type="checkbox" bind:checked={landscape} />Landscape</label>
+					<label class="check">
+						<input type="checkbox" bind:checked={landscape} />{tr('Landscape')}
+					</label>
 					<div class="pair">
 						<label>
-							Columns<input class="input" type="number" min="1" max="6" bind:value={columns} />
+							{tr('Columns')}<input
+								class="input"
+								type="number"
+								min="1"
+								max="6"
+								bind:value={columns}
+							/>
 						</label>
 						<label>
-							Rows<input class="input" type="number" min="1" max="8" bind:value={rows} />
+							{tr('Rows')}<input class="input" type="number" min="1" max="8" bind:value={rows} />
 						</label>
 					</div>
 					<label class="check">
-						<input type="checkbox" bind:checked={names} />Include filenames
+						<input type="checkbox" bind:checked={names} />{tr('Include filenames')}
 					</label>
 					<p class="hint">
-						Uncheck for numbers only. The PDF contains thumbnails on white, not original files.
-						Print at actual size.
+						{tr(
+							'Uncheck for numbers only. The PDF contains thumbnails on white, not original files. Print at actual size.'
+						)}
 					</p>
 				</section>
 			</div>

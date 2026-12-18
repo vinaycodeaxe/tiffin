@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { encodeRecipe } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { phrase, encodeRecipe } from '@tiffin/core';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { link, pageUrl } from '#lib/paths.js';
 	import { pageTitle } from '#lib/site.js';
@@ -60,7 +61,7 @@
 		recipes.remove(id);
 		toasts.show({
 			kind: 'info',
-			title: `Deleted “${r.name}”`,
+			title: phrase('Deleted “{name}”', { name: r.name }),
 			action: { label: 'Undo', run: () => recipes.save(backup) }
 		});
 	}
@@ -68,30 +69,34 @@
 
 <PublicHead
 	path="/recipes"
-	title={pageTitle('Recipes — one-click file workflows')}
+	title={pageTitle(tr('Recipes — one-click file workflows'))}
 	description="Chain Tiffin tools into one-click workflows: merge + compress + number PDFs, photos to a searchable PDF, private batch image prep and more. Share recipes as links — files never leave your device."
 />
 
 <div class="container page">
 	<header class="head">
 		<div>
-			<p class="eyebrow">Recipes</p>
-			<h1>Many steps. One click.</h1>
+			<p class="eyebrow">{tr('Recipes')}</p>
+			<h1>{tr('Many steps. One click.')}</h1>
 			<p class="muted lede">
-				A recipe is a stack of tools that runs in order on one file or a whole folder. Build it
-				once, reuse it forever, and share it as a link — the link carries the steps, never your
-				files.
+				{tr(
+					'A recipe is a stack of tools that runs in order on one file or a whole folder. Build it once, reuse it forever, and share it as a link — the link carries the steps, never your files.'
+				)}
 			</p>
 		</div>
-		<Button variant="primary" size="lg" href={link('/recipes/new')} icon="plus">New recipe</Button>
+		<Button variant="primary" size="lg" href={link('/recipes/new')} icon="plus">
+			{tr('New recipe')}
+		</Button>
 	</header>
 
 	{#if mine.length}
 		<section aria-labelledby="mine-h" class="block">
-			<h2 id="mine-h">Your recipes <span class="muted small">· saved in this browser</span></h2>
+			<h2 id="mine-h">
+				{tr('Your recipes')} <span class="muted small">{tr('· saved in this browser')}</span>
+			</h2>
 			{#if unavailable && !cat}
 				<p class="muted" role="status">
-					Couldn't load tool names or sharing. Try reloading the page.
+					{tr("Couldn't load tool names or sharing. Try reloading the page.")}
 				</p>
 			{/if}
 			<ul class="mine">
@@ -101,10 +106,16 @@
 						<a class="name" href={link(`/recipes/run?id=${r.id}`)}>
 							<strong>{r.name}</strong>
 							<span class="muted small">
-								{r.steps.map((s) => cat?.registry.get(s.tool)?.title ?? s.tool).join(' → ')}
+								{r.steps.map((s) => tr(cat?.registry.get(s.tool)?.title ?? s.tool)).join(' → ')}
 							</span>
 							<span class="muted mono tiny">
-								{r.runs} run{r.runs === 1 ? '' : 's'} · edited {relativeTime(r.updated)}
+								{tr(
+									r.runs === 1 ? '{runs} run · edited {value2}' : '{runs} runs · edited {value2}',
+									{
+										runs: r.runs,
+										value2: relativeTime(r.updated)
+									}
+								)}
 							</span>
 						</a>
 						<div class="actions">
@@ -114,21 +125,21 @@
 								icon="play"
 								href={link(`/recipes/run?id=${r.id}`)}
 							>
-								Run
+								{tr('Run')}
 							</Button>
 							<Button
 								size="sm"
 								variant="ghost"
 								icon={r.pinned ? 'pin-off' : 'pin'}
 								onclick={() => recipes.togglePin(r.id)}
-								aria-label={r.pinned ? 'Unpin' : 'Pin'}
+								aria-label={r.pinned ? tr('Unpin') : tr('Pin')}
 							></Button>
 							<Button
 								size="sm"
 								variant="ghost"
 								icon="pencil"
 								href={link(`/recipes/new?id=${r.id}`)}
-								aria-label="Edit"
+								aria-label={tr('Edit')}
 							></Button>
 							<Button
 								size="sm"
@@ -136,14 +147,14 @@
 								icon="share-2"
 								disabled={!cat}
 								onclick={() => share(r.id)}
-								aria-label="Copy share link"
+								aria-label={tr('Copy share link')}
 							></Button>
 							<Button
 								size="sm"
 								variant="ghost"
 								icon="trash"
 								onclick={() => remove(r.id)}
-								aria-label="Delete"
+								aria-label={tr('Delete')}
 							></Button>
 						</div>
 					</li>
@@ -153,27 +164,35 @@
 	{/if}
 
 	<section aria-labelledby="starter-h" class="block">
-		<h2 id="starter-h">Starter recipes</h2>
+		<h2 id="starter-h">{tr('Starter recipes')}</h2>
 		<div class="grid">
 			{#each data.starters as r (r.id)}
-				<RecipeCard recipe={r} steps={r.steps} href={link(`/recipes/${r.id}`)} meta={r.audience} />
+				<RecipeCard
+					starter
+					recipe={r}
+					steps={r.steps}
+					href={link(`/recipes/${r.id}`)}
+					meta={tr(r.audience)}
+				/>
 			{/each}
 		</div>
 	</section>
 
 	<section class="card explain block" aria-labelledby="how-h">
-		<h2 id="how-h">How recipes work</h2>
+		<h2 id="how-h">{tr('How recipes work')}</h2>
 		<ol>
 			<li>
-				<Icon name="plus" size={16} /> Pick tools in order — Tiffin only offers steps that fit the previous
-				step's output.
+				<Icon name="plus" size={16} />
+				{tr("Pick tools in order — Tiffin only offers steps that fit the previous step's output.")}
 			</li>
-			<li><Icon name="settings" size={16} /> Set each step's options once.</li>
+			<li><Icon name="settings" size={16} /> {tr("Set each step's options once.")}</li>
 			<li>
-				<Icon name="play" size={16} /> Drop one file or a hundred; every step runs on your device.
+				<Icon name="play" size={16} />
+				{tr('Drop one file or a hundred; every step runs on your device.')}
 			</li>
 			<li>
-				<Icon name="link" size={16} /> Share the link. Passwords are stripped and asked for at run time.
+				<Icon name="link" size={16} />
+				{tr('Share the link. Passwords are stripped and asked for at run time.')}
 			</li>
 		</ol>
 	</section>

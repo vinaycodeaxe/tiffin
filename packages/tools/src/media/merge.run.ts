@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, messageDetail, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import type { AudioSampleSource, CanvasSource, Input, InputAudioTrack, InputVideoTrack } from 'mediabunny';
 import { createCanvas, ctx2d } from '../lib/image';
 import {
@@ -38,7 +38,7 @@ async function readClips(files: TFile[]): Promise<Clip[]> {
 			clips.push(clip);
 			clip.video = await input.getPrimaryVideoTrack();
 			clip.audio = await input.getPrimaryAudioTrack();
-			if (!clip.video && !clip.audio) throw new ToolError(`“${file.name}” has no video or sound.`);
+			if (!clip.video && !clip.audio) throw new ToolError(phrase('“{name}” has no video or sound.', { name: file.name }));
 			clip.base = Math.max(0, await input.getFirstTimestamp());
 			clip.length = Math.max(0, (await input.computeDuration()) - clip.base);
 		}
@@ -64,9 +64,15 @@ export const run: RunFn = async (files, params, ctx) => {
 		// Check every file can be read before spending minutes on the ones before it.
 		for (const c of clips) {
 			if (withVideo && c.video && !(await c.video.canDecode()))
-				throw new ToolError(`This browser can't read the video in “${c.file.name}”.`, 'Convert it to MP4 or WebM first, or try Chrome, Edge or Safari.');
+				throw new ToolError(
+					phrase("This browser can't read the video in “{name}”.", { name: c.file.name }),
+					'Convert it to MP4 or WebM first, or try Chrome, Edge or Safari.'
+				);
 			if (withAudio && c.audio && !(await c.audio.canDecode()))
-				throw new ToolError(`This browser can't read the sound in “${c.file.name}”.`, 'Convert it first, or try Chrome, Edge or Safari.');
+				throw new ToolError(
+					phrase("This browser can't read the sound in “{name}”.", { name: c.file.name }),
+					'Convert it first, or try Chrome, Edge or Safari.'
+				);
 		}
 
 		const M = await mediabunny(container);
@@ -83,7 +89,10 @@ export const run: RunFn = async (files, params, ctx) => {
 			const supported = format.getSupportedVideoCodecs();
 			const codec = await M.getFirstEncodableVideoCodec((VIDEO_PREFS[container] ?? supported).filter((c) => supported.includes(c)), size);
 			if (!codec) {
-				throw new ToolError(`This browser can't make ${info.label} video.`, container === 'webm' ? 'Try MP4, or another browser.' : 'Try WebM, or Chrome, Edge or Safari.');
+				throw new ToolError(
+					phrase("This browser can't make {label} video.", { label: info.label }),
+					container === 'webm' ? 'Try MP4, or another browser.' : 'Try WebM, or Chrome, Edge or Safari.'
+				);
 			}
 			canvas = createCanvas(size.width, size.height);
 			videoSource = new M.CanvasSource(canvas, { codec, quality });
@@ -96,7 +105,10 @@ export const run: RunFn = async (files, params, ctx) => {
 				numberOfChannels: CHANNELS,
 				sampleRate: RATE
 			});
-			if (!codec) throw new ToolError(`This browser can't make ${info.label} audio.`, 'Try another format, or Chrome, Edge or Safari.');
+			if (!codec) throw new ToolError(
+				phrase("This browser can't make {label} audio.", { label: info.label }),
+				'Try another format, or Chrome, Edge or Safari.'
+			);
 			audioSource = new M.AudioSampleSource({ codec, ...(codec.startsWith('pcm') ? {} : { quality }) });
 			output.addAudioTrack(audioSource);
 		}
@@ -130,7 +142,7 @@ export const run: RunFn = async (files, params, ctx) => {
 					}
 					await videoSource.add(Math.max(t, videoEnd), d);
 					videoEnd = Math.max(t, videoEnd) + d;
-					ctx.progress(0.02 + (0.95 * t) / total, `Joining ${c.file.name}`);
+					ctx.progress(0.02 + (0.95 * t) / total, phrase('Joining {name}', { name: c.file.name }));
 				}
 			} else {
 				g.fillStyle = '#000';
@@ -177,7 +189,7 @@ export const run: RunFn = async (files, params, ctx) => {
 					if (skip > 0) planes = planes.map((p) => p.subarray(Math.min(skip, p.length)));
 					sample.close();
 					await add(resampler.push(planes));
-					if (!withVideo) ctx.progress(0.02 + (0.95 * (written / RATE)) / total, `Joining ${c.file.name}`);
+					if (!withVideo) ctx.progress(0.02 + (0.95 * (written / RATE)) / total, phrase('Joining {name}', { name: c.file.name }));
 				}
 				await add(resampler.flush());
 			}
@@ -196,13 +208,22 @@ export const run: RunFn = async (files, params, ctx) => {
 		} catch (e) {
 			throwIfAborted(ctx.signal);
 			if (e instanceof ToolError) throw e;
-			throw new ToolError(`Joining failed: ${(e as Error).message}`, 'A file may be damaged, or use a feature this browser can’t process.');
+			throw new ToolError(
+				phrase('Joining failed: {value}', { value: phrase(messageDetail(e)) }),
+				'A file may be damaged, or use a feature this browser can’t process.'
+			);
 		} finally {
 			ctx.signal.removeEventListener('abort', abort);
 		}
 		const buffer = (output.target as InstanceType<typeof M.BufferTarget>).buffer;
 		if (!buffer) throw new ToolError('Joining produced no output.');
-		ctx.log(`${clips.length} files joined: ${Math.round(offset * 10) / 10} s of ${withVideo ? 'video' : 'audio'}`);
+		ctx.log(
+			phrase('{count} files joined: {offset} s of {value}', {
+				count: clips.length,
+				offset: Math.round(offset * 10) / 10,
+				value: withVideo ? phrase('video') : phrase('audio')
+			})
+		);
 		return [makeFile(renameFile(files[0]!.name, { ext: info.ext, suffix: 'joined' }), info.mime, u8Part(new Uint8Array(buffer)))];
 	} finally {
 		for (const c of clips) c.input.dispose();

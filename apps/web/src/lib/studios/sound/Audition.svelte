@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { selectedPlanes, type Recording, type Selection } from '@tiffin/tools/lib/sound';
 	import Button from '#lib/ui/Button.svelte';
@@ -76,10 +77,10 @@
 <svelte:window onpagehide={stop} />
 <div class="row">
 	{#if playing}
-		<Button variant="primary" icon="square" onclick={stop}>Stop playback</Button>
+		<Button variant="primary" icon="square" onclick={stop}>{tr('Stop playback')}</Button>
 	{:else}
 		<Button variant={range ? 'primary' : 'secondary'} icon="play" onclick={play}>
-			{range ? 'Play range' : 'Play original'}
+			{range ? tr('Play range') : tr('Play original')}
 		</Button>
 	{/if}
 	{#if range}
@@ -90,12 +91,16 @@
 				onchange={(e) => {
 					if (source) source.loop = e.currentTarget.checked;
 				}}
-			/> Loop
+			/>
+			{tr('Loop')}
 		</label>
 		<label class="check">
-			<input type="checkbox" bind:checked={reverse} onchange={stop} /> Reverse playback
+			<input type="checkbox" bind:checked={reverse} onchange={stop} />
+			{tr('Reverse playback')}
 		</label>
 	{/if}
-	{#if playing}<span class="hint">Position: {position.toFixed(2)} s</span>{/if}
+	{#if playing}<span class="hint">
+			{tr('Position: {position} s', { position: position.toFixed(2) })}
+		</span>{/if}
 </div>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p role="alert">{tr(error)}</p>{/if}

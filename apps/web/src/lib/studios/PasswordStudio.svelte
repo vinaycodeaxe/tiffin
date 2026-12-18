@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		generatePassphrase,
 		generatePassword,
@@ -71,16 +73,16 @@
 	function crackTime(b: number): string {
 		const sec = 2 ** (b - 1) / 1e10;
 		const Y = 31_557_600;
-		if (sec < 1) return 'instantly';
-		if (sec < 60) return 'seconds';
-		if (sec < 3600) return `${Math.round(sec / 60)} minutes`;
-		if (sec < 86_400) return `${Math.round(sec / 3600)} hours`;
-		if (sec < Y) return `${Math.round(sec / 86_400)} days`;
-		if (sec < Y * 1000) return `${Math.round(sec / Y)} years`;
-		if (sec < Y * 1e6) return `${Math.round(sec / Y / 1000)} thousand years`;
-		if (sec < Y * 1e9) return `${Math.round(sec / Y / 1e6)} million years`;
-		if (sec < Y * 1.38e10) return `${Math.round(sec / Y / 1e9)} billion years`;
-		return 'longer than the age of the universe';
+		if (sec < 1) return tr('instantly');
+		if (sec < 60) return tr('seconds');
+		if (sec < 3600) return tr('{sec} minutes', { sec: Math.round(sec / 60) });
+		if (sec < 86_400) return tr('{sec} hours', { sec: Math.round(sec / 3600) });
+		if (sec < Y) return tr('{sec} days', { sec: Math.round(sec / 86_400) });
+		if (sec < Y * 1000) return tr('{sec} years', { sec: Math.round(sec / Y) });
+		if (sec < Y * 1e6) return tr('{sec} thousand years', { sec: Math.round(sec / Y / 1000) });
+		if (sec < Y * 1e9) return tr('{sec} million years', { sec: Math.round(sec / Y / 1e6) });
+		if (sec < Y * 1.38e10) return tr('{sec} billion years', { sec: Math.round(sec / Y / 1e9) });
+		return tr('longer than the age of the universe');
 	}
 
 	// Checker
@@ -104,13 +106,13 @@
 			clearTimeout(t);
 		};
 	});
-	const SCORE = ['Very weak', 'Weak', 'Fair', 'Strong', 'Very strong'];
+	const SCORE = [uiLabel('Very weak'), 'Weak', 'Fair', 'Strong', uiLabel('Very strong')];
 </script>
 
 <div class="studio">
 	<div class="card pane main">
 		<Segmented
-			label="Kind"
+			label={tr('Kind')}
 			bind:value={mode}
 			options={[
 				{ value: 'password', label: 'Password', icon: 'key-round' },
@@ -125,7 +127,7 @@
 				<ol class="bulk mono" class:blur={!revealed}>
 					{#each results as r, i (i)}<li>
 							<span>{r.value}</span>
-							<CopyButton text={r.value} label="Copy" />
+							<CopyButton text={r.value} label={tr('Copy')} />
 						</li>{/each}
 				</ol>
 			{/if}
@@ -137,99 +139,112 @@
 			aria-valuemin="0"
 			aria-valuemax="128"
 			aria-valuenow={bits}
-			aria-label="Strength: {rating.label}, {bits} bits"
+			aria-label={tr('Strength: {label}, {bits} bits', { label: tr(rating.label), bits })}
 		>
 			<div class="bar {rating.tone}" style:width="{rating.pct}%"></div>
 		</div>
 		<p class="muted small strength">
-			<Chip tone={rating.tone}>{rating.label}</Chip>
-			≈ {bits} bits · a well-funded attacker would need about <strong>{crackTime(bits)}</strong> on average.
+			<Chip tone={rating.tone}>{tr(rating.label)}</Chip>
+			{tr('≈ {bits} bits · a well-funded attacker would need about', { bits })}
+			<strong>{crackTime(bits)}</strong>
+			{tr('on average.')}
 		</p>
 
 		<div class="actions">
-			<Button variant="primary" icon="refresh-cw" onclick={regenerate}>Generate</Button>
+			<Button variant="primary" icon="refresh-cw" onclick={regenerate}>{tr('Generate')}</Button>
 			{#if results.length === 1}<CopyButton text={results[0]?.value ?? ''} size="md" />{/if}
 			{#if results.length > 1}<CopyButton
 					text={results.map((r) => r.value).join('\n')}
 					size="md"
-					label="Copy all"
+					label={tr('Copy all')}
 				/>{/if}
 			<Button
 				variant="ghost"
 				icon={revealed ? 'eye-off' : 'eye'}
 				onclick={() => (revealed = !revealed)}
 			>
-				{revealed ? 'Hide' : 'Show'}
+				{revealed ? tr('Hide') : tr('Show')}
 			</Button>
 		</div>
 	</div>
 
 	<div class="card pane">
-		<h2 class="h">Options</h2>
+		<h2 class="h">{tr('Options')}</h2>
 		{#if mode === 'password'}
 			<label class="field">
-				<span class="label">Length <output class="mono">{length}</output></span>
+				<span class="label">{tr('Length')} <output class="mono">{length}</output></span>
 				<input type="range" min="8" max="64" bind:value={length} />
 			</label>
 			<div class="checks">
-				<label class="check"><input type="checkbox" bind:checked={lower} /> a–z</label>
-				<label class="check"><input type="checkbox" bind:checked={upper} /> A–Z</label>
+				<label class="check"><input type="checkbox" bind:checked={lower} /> <bdi>a–z</bdi></label>
+				<label class="check"><input type="checkbox" bind:checked={upper} /> <bdi>A–Z</bdi></label>
 				<label class="check"><input type="checkbox" bind:checked={digits} /> 0–9</label>
 				<label class="check"><input type="checkbox" bind:checked={symbols} /> !@#$</label>
 			</div>
 			<label class="check">
-				<input type="checkbox" bind:checked={avoidAmbiguous} /> Avoid look-alikes
-				<span class="muted">(I l 1 O 0)</span>
+				<input type="checkbox" bind:checked={avoidAmbiguous} />
+				{tr('Avoid look-alikes')}
+				<span class="muted">{tr('(I l 1 O 0)')}</span>
 			</label>
 		{:else}
 			<label class="field">
-				<span class="label">Words <output class="mono">{words}</output></span>
+				<span class="label">{tr('Words')} <output class="mono">{words}</output></span>
 				<input type="range" min="3" max="10" bind:value={words} />
 			</label>
 			<label class="field">
-				<span class="label">Separator</span>
+				<span class="label">{tr('Separator')}</span>
 				<select class="input" bind:value={separator}>
-					<option value="-">Hyphen (correct-horse)</option>
-					<option value=" ">Space (correct horse)</option>
-					<option value=".">Dot (correct.horse)</option>
-					<option value="_">Underscore (correct_horse)</option>
-					<option value="">None (correcthorse)</option>
+					<option value="-">{tr('Hyphen (correct-horse)')}</option>
+					<option value=" ">{tr('Space (correct horse)')}</option>
+					<option value=".">{tr('Dot (correct.horse)')}</option>
+					<option value="_">{tr('Underscore (correct_horse)')}</option>
+					<option value="">{tr('None (correcthorse)')}</option>
 				</select>
 			</label>
 			<label class="check">
-				<input type="checkbox" bind:checked={capitalize} /> Capitalise words
+				<input type="checkbox" bind:checked={capitalize} />
+				{tr('Capitalise words')}
 			</label>
-			<label class="check"><input type="checkbox" bind:checked={addNumber} /> Add a number</label>
+			<label class="check">
+				<input type="checkbox" bind:checked={addNumber} />
+				{tr('Add a number')}
+			</label>
 			<p class="muted small">
-				Words are drawn from the EFF long wordlist ({WORDLIST_SIZE.toLocaleString()} words, ≈12.9 bits
-				each). Passphrases are easier to type and remember at the same strength.
+				{tr(
+					'Words are drawn from the EFF long wordlist ({WORDLIST_SIZE} words, ≈12.9 bits each). Passphrases are easier to type and remember at the same strength.',
+					{ WORDLIST_SIZE: WORDLIST_SIZE.toLocaleString() }
+				)}
 			</p>
 		{/if}
-		<label class="check"><input type="checkbox" bind:checked={bulk} /> Generate 10 at once</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={bulk} />
+			{tr('Generate 10 at once')}
+		</label>
 		<p class="muted small">
-			<Icon name="shield-check" size={14} /> Made with your device's secure random generator (<code>
+			<Icon name="shield-check" size={14} />
+			{tr("Made with your device's secure random generator (")}<code>
 				crypto.getRandomValues
-			</code>), unbiased, never stored or sent.
+			</code>{tr('), unbiased, never stored or sent.')}
 		</p>
 	</div>
 
 	<div class="card pane wide">
-		<h2 class="h">Check a password you already use</h2>
+		<h2 class="h">{tr('Check a password you already use')}</h2>
 		<div class="row">
 			<input
 				class="input mono"
 				type={showCheck ? 'text' : 'password'}
 				bind:value={check}
-				placeholder="Type to test — it never leaves this page"
+				placeholder={tr('Type to test — it never leaves this page')}
 				autocomplete="off"
 				spellcheck="false"
-				aria-label="Password to check"
+				aria-label={tr('Password to check')}
 			/>
 			<Button
 				variant="ghost"
 				icon={showCheck ? 'eye-off' : 'eye'}
 				onclick={() => (showCheck = !showCheck)}
-				aria-label={showCheck ? 'Hide password' : 'Show password'}
+				aria-label={showCheck ? tr('Hide password') : tr('Show password')}
 			></Button>
 		</div>
 		{#if checked}
@@ -240,16 +255,20 @@
 							class="s{checked.score}"
 						></span>{/each}
 				</div>
-				<strong>{SCORE[checked.score]}</strong>
-				<span class="muted">· cracked in {checked.crackTime} against a slow-hashed database</span>
+				<strong>{tr(SCORE[checked.score])}</strong>
+				<span class="muted">
+					{tr('· cracked in {crackTime} against a slow-hashed database', {
+						crackTime: tr(checked.estimate)
+					})}
+				</span>
 			</div>
 			{#if checked.warning}<p class="warn">
 					<Icon name="triangle-exclamation-point" size={16} />
-					{checked.warning}
+					{tr(checked.warning)}
 				</p>{/if}
 			{#if checked.suggestions.length}
 				<ul class="tips">
-					{#each checked.suggestions as s (s)}<li>{s}</li>{/each}
+					{#each checked.suggestions as s (s)}<li>{tr(s)}</li>{/each}
 				</ul>
 			{/if}
 		{/if}
@@ -428,7 +447,7 @@
 	}
 	.tips {
 		margin: 0;
-		padding-left: 1.2em;
+		padding-inline-start: 1.2em;
 		color: var(--muted);
 		font-size: var(--fs-14);
 	}

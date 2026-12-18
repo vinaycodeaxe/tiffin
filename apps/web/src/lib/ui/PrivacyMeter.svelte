@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import Icon from './Icon.svelte';
@@ -12,17 +13,19 @@
 	class:offline={!ledger.online}
 	class:alert={crossRequests > 0 || ledger.uploads > 0}
 	href={link('/privacy')}
-	title="Open the Privacy center"
+	title={tr('Open the Privacy center')}
 >
 	<span class="dot" aria-hidden="true"></span>
 	{#if !ledger.online}
 		<Icon name="plane" size={14} />
-		<span class="mono">Offline ✓</span>
+		<span class="mono">{tr('Offline ✓')}</span>
 	{:else}
 		<Icon name="shield" size={14} />
-		<span class="mono">0 B sent</span>
+		<span class="mono">{tr('0 B sent')}</span>
 	{/if}
-	<span class="visually-hidden">— no files have been uploaded. Open the Privacy center.</span>
+	<span class="visually-hidden">
+		{tr('— no files have been uploaded. Open the Privacy center.')}
+	</span>
 </a>
 
 <style>
@@ -33,6 +36,7 @@
 		position: relative;
 		isolation: isolate;
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		gap: 6px;
 		height: 32px;
@@ -80,6 +84,23 @@
 	.alert {
 		color: var(--warning);
 		--bg: color-mix(in srgb, var(--warning) 10%, transparent);
+	}
+	@media (width < 480px), (800px <= width < 1100px) {
+		.meter {
+			width: 44px;
+			justify-content: center;
+			padding: 0;
+		}
+		.dot {
+			display: none;
+		}
+		.mono {
+			position: absolute;
+			clip-path: inset(50%);
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+		}
 	}
 	:global([data-calm='true']) .dot {
 		animation: none;

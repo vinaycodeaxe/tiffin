@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
-	import { pageTitle, SITE } from '#lib/site.js';
+	import { SITE } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { checklistKey, removeCode, savedCodes } from '#lib/stores/checklists.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -20,7 +21,7 @@
 
 	const total = $derived(data.total);
 	let dropped = $state.raw<TFile[]>([]);
-	let checklists = $state.raw<{ code: string; title: string; summary: string }[]>([]);
+	let checklists = $state.raw<{ code: string; title: string; summary?: () => string }[]>([]);
 	let storageError = $state('');
 
 	async function loadChecklists() {
@@ -35,13 +36,14 @@
 				await import('@tiffin/tools/lib/application');
 			checklists = codes.map((code) => {
 				const sheet = decodeChecklist(code);
-				if (!sheet) return { code, title: 'Outdated checklist', summary: '' };
-				const summary = roles
-					.flatMap((role) => {
-						const rule = sheet.rules[role];
-						return rule ? [`${roleNames[role]}: ${ruleSummary(rule)}`] : [];
-					})
-					.join(' · ');
+				if (!sheet) return { code, title: 'Outdated checklist' };
+				const summary = () =>
+					roles
+						.flatMap((role) => {
+							const rule = sheet.rules[role];
+							return rule ? [`${tr(roleNames[role])}: ${ruleSummary(rule, tr)}`] : [];
+						})
+						.join(' · ');
 				return { code, title: presets[sheet.preset], summary };
 			});
 		} catch {
@@ -125,7 +127,7 @@
 
 <PublicHead
 	path="/"
-	title={pageTitle()}
+	title={`${SITE.name} — ${tr(SITE.tagline)}`}
 	socialTitle="Tiffin — your files never leave your device"
 	{description}
 />
@@ -133,14 +135,17 @@
 <section class="hero grid-bg">
 	<div class="container" class:intro={!dropped.length}>
 		<div class:visually-hidden={dropped.length > 0}>
-			<h1>Quick fixes for <span>your files.</span></h1>
+			<h1>
+				{#if language.current === 'en'}{tr('Quick fixes for')}
+					<span>{tr('your files.')}</span>{:else}{tr('Quick fixes for your files.')}{/if}
+			</h1>
 			<p class="lede">
-				Compress a PDF with a 200 KB target, resize a photo or convert audio. No uploads.
+				{tr('Compress a PDF with a 200 KB target, resize a photo or convert audio. No uploads.')}
 			</p>
-			<ul class="proof" aria-label="Guarantees">
-				<li><Icon name="wifi-off" size={16} /> Works offline</li>
-				<li><Icon name="zap" size={16} /> No sign-up</li>
-				{#if SITE.source}<li><Icon name="git-branch" size={16} /> Open source</li>{/if}
+			<ul class="proof" aria-label={tr('Guarantees')}>
+				<li><Icon name="wifi-off" size={16} /> {tr('Works offline')}</li>
+				<li><Icon name="zap" size={16} /> {tr('No sign-up')}</li>
+				{#if SITE.source}<li><Icon name="git-branch" size={16} /> {tr('Open source')}</li>{/if}
 			</ul>
 		</div>
 		<MagicDrop bind:dropped sampleHref={data.sampleHref} />
@@ -152,29 +157,32 @@
 		<defs><g id="home-arrow"><Icon name="arrow-right" size={24} /></g></defs>
 	</svg>
 	{#snippet arrow(size: number)}
-		<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+		<svg class="forward" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
 			<use href="#home-arrow" />
 		</svg>
 	{/snippet}
 	<section class="container block shortcuts" aria-labelledby="tools-h">
 		<div class="head">
-			<h2 id="tools-h">{pinned.length || recent.length ? 'Your tools' : 'Popular tools'}</h2>
+			<h2 id="tools-h">
+				{pinned.length || recent.length ? tr('Your tools') : tr('Popular tools')}
+			</h2>
 			<a href={link('/tools')} class="see">
-				All {total} tools {@render arrow(16)}
+				{tr('All {total} tools', { total })}
+				{@render arrow(16)}
 			</a>
 		</div>
 		{#if unavailable}
 			<p class="muted" role="status">
-				Couldn't load your shortcuts and saved recipes. Try reloading the page.
+				{tr("Couldn't load your shortcuts and saved recipes. Try reloading the page.")}
 			</p>
 		{/if}
 		{#each [{ title: 'Pinned', icon: 'pin', tools: pinned }, { title: 'Recent', icon: 'clock', tools: recent }] as group (group.title)}
 			{#if group.tools.length}
-				<section class="personal" aria-label={group.title}>
-					<h3><Icon name={group.icon} size={16} /> {group.title}</h3>
+				<section class="personal" aria-label={tr(group.title)}>
+					<h3><Icon name={group.icon} size={16} /> {tr(group.title)}</h3>
 					<div class="chips">
 						{#each group.tools as t (t.id)}
-							<a href={t.href}><Icon name={t.icon} size={16} /> {t.title}</a>
+							<a href={t.href}><Icon name={t.icon} size={16} /> {tr(t.title)}</a>
 						{/each}
 					</div>
 				</section>
@@ -186,8 +194,8 @@
 					<a href={t.href} class="card">
 						<span class="icon"><Icon name={t.icon} size={22} /></span>
 						{@render arrow(18)}
-						<strong>{t.title}</strong>
-						<span class="summary">{t.summary}</span>
+						<strong>{tr(t.title)}</strong>
+						<span class="summary">{tr(t.summary)}</span>
 					</a>
 				{/each}
 			</div>
@@ -195,63 +203,70 @@
 		{#if featured.length > 4}
 			<div class="chips more-tools">
 				{#each featured.slice(4) as t (t.id)}
-					<a href={t.href}><Icon name={t.icon} size={16} /> {t.title}</a>
+					<a href={t.href}><Icon name={t.icon} size={16} /> {tr(t.title)}</a>
 				{/each}
 			</div>
 		{/if}
 		<p class="more muted">
-			No file handy? Open <a href={data.puzzleHref}>Audio visualiser</a> and choose
-			<strong>Try a puzzle</strong> to find a word in a spectrogram.
+			{tr('No file handy? Open')} <a href={data.puzzleHref}>{tr('Audio visualiser')}</a>
+			{tr('and choose')}
+			<strong>{tr('Try a puzzle')}</strong>
+			{tr('to find a word in a spectrogram.')}
 		</p>
 	</section>
 
 	<section class="container apply" aria-labelledby="apply-h">
 		<div class="card">
-			<h2 id="apply-h">Applying for a job or exam?</h2>
+			<h2 id="apply-h">{tr('Applying for a job or exam?')}</h2>
 			<div class="chips">
 				{#each data.applicants as t (t.id)}
 					<a href={t.href}>
-						<Icon name={t.icon} size={18} />{t.title}{@render arrow(16)}
+						<Icon name={t.icon} size={18} />{tr(t.title)}{@render arrow(16)}
 					</a>
 				{/each}
 			</div>
 			{#if checklists.length}
-				<h3 class="eyebrow">Saved requirements · no files</h3>
+				<h3 class="eyebrow">{tr('Saved requirements · no files')}</h3>
 				{#each checklists as entry, index (entry.code)}
 					<div class="saved">
 						{#if entry.summary}
 							<a href={link(`/tools/application-file-checker#saved=${entry.code}`)}>
-								<strong>{entry.title}</strong>
-								<span class="muted">{entry.summary}</span>
+								<strong>{tr(entry.title)}</strong>
+								<span class="muted">{entry.summary()}</span>
 							</a>
 						{:else}
-							<span>{entry.title}</span>
+							<span>{tr(entry.title)}</span>
 						{/if}
 						<Button
 							size="sm"
 							variant="ghost"
 							icon="trash"
-							aria-label="Delete {entry.title} {index + 1}"
+							aria-label={tr('Delete {title} {index}', {
+								title: tr(entry.title),
+								index: index + 1
+							})}
 							onclick={() => removeChecklist(entry.code)}
 						>
-							Delete
+							{tr('Delete')}
 						</Button>
 					</div>
 				{/each}
 			{/if}
-			{#if storageError}<p role="status" class="muted">{storageError}</p>{/if}
+			{#if storageError}<p role="status" class="muted">{tr(storageError)}</p>{/if}
 		</div>
 	</section>
 
 	<section class="container block" aria-labelledby="recipes-h">
 		<div class="head">
 			<div>
-				<h2 id="recipes-h">Recipes: many steps, one click</h2>
+				<h2 id="recipes-h">{tr('Recipes: many steps, one click')}</h2>
 				<p class="muted sub">
-					Save a sequence of tools and reuse it on one file or a hundred. Share the steps as a link.
+					{tr(
+						'Save a sequence of tools and reuse it on one file or a hundred. Share the steps as a link.'
+					)}
 				</p>
 			</div>
-			<Button href={link('/recipes/new')} icon="plus">New recipe</Button>
+			<Button href={link('/recipes/new')} icon="plus">{tr('New recipe')}</Button>
 		</div>
 		<div class="recipes">
 			{#each mine as r (r.id)}
@@ -259,28 +274,34 @@
 					recipe={r}
 					steps={cat?.recipeSteps(r) ?? []}
 					href={link(`/recipes/run?id=${r.id}`)}
-					badge="Yours"
-					meta="{r.runs} run{r.runs === 1 ? '' : 's'}"
+					badge={tr('Yours')}
+					meta={r.runs === 1 ? tr('1 run') : tr('{runs} runs', { runs: r.runs })}
 				/>
 			{/each}
 			{#each data.starters.slice(0, data.starters.length - mine.length) as r (r.id)}
-				<RecipeCard recipe={r} steps={r.steps} href={link(`/recipes/${r.id}`)} meta={r.audience} />
+				<RecipeCard
+					starter
+					recipe={r}
+					steps={r.steps}
+					href={link(`/recipes/${r.id}`)}
+					meta={tr(r.audience)}
+				/>
 			{/each}
 		</div>
 		<p class="more">
-			<a href={link('/recipes')}>All recipes {@render arrow(14)}</a>
+			<a href={link('/recipes')}>{tr('All recipes')} {@render arrow(14)}</a>
 		</p>
 	</section>
 {/if}
 
 <section class="container block" aria-labelledby="cats-h">
-	<h2 id="cats-h" class="head">Browse by kind</h2>
+	<h2 id="cats-h" class="head">{tr('Browse by kind')}</h2>
 	<div class="cats">
 		{#each data.categories as c (c.id)}
 			<a class="cat card" href={link(`/tools#${c.id}`)}>
-				<strong>{c.title}</strong>
-				<span class="muted">{c.blurb}</span>
-				<span class="mono count">{c.count} tools</span>
+				<strong>{tr(c.title)}</strong>
+				<span class="muted">{tr(c.blurb)}</span>
+				<span class="mono count">{tr('{count} tools', { count: c.count })}</span>
 			</a>
 		{/each}
 	</div>
@@ -290,23 +311,23 @@
 	<section class="container block" aria-labelledby="impact-h">
 		<div class="card impact">
 			<h2 id="impact-h">
-				Your impact <span class="muted small">· counted only in this browser</span>
+				{tr('Your impact')} <span class="muted small">{tr('· counted only in this browser')}</span>
 			</h2>
 			<dl>
 				<div>
-					<dt>Files handled</dt>
+					<dt>{tr('Files handled')}</dt>
 					<dd class="mono">{stats.data.files.toLocaleString()}</dd>
 				</div>
 				<div>
-					<dt>Kept off the cloud</dt>
+					<dt>{tr('Kept off the cloud')}</dt>
 					<dd class="mono">{formatBytes(stats.data.keptLocal)}</dd>
 				</div>
 				<div>
-					<dt>Space saved</dt>
+					<dt>{tr('Space saved')}</dt>
 					<dd class="mono">{formatBytes(stats.data.saved)}</dd>
 				</div>
 				<div>
-					<dt>Recipe runs</dt>
+					<dt>{tr('Recipe runs')}</dt>
 					<dd class="mono">{stats.data.recipeRuns.toLocaleString()}</dd>
 				</div>
 			</dl>
@@ -317,19 +338,24 @@
 <section class="container block" aria-labelledby="how-h">
 	<div class="card how">
 		<div>
-			<h2 id="how-h">How can it work without uploading?</h2>
+			<h2 id="how-h">{tr('How can it work without uploading?')}</h2>
 			<p class="muted">
-				Tiffin downloads the tools to your device. In <a href={data.redactorHref}>
-					Screen recording redactor
-				</a>, you can hide a notification and mute a spoken name without uploading the clip. See the
-				security policy and live request counter in the Privacy center.
+				{tr('Tiffin downloads the tools to your device. In')}
+				<a href={data.redactorHref}>
+					{tr('Screen recording redactor')}
+				</a>{tr(
+					', you can hide a notification and mute a spoken name without uploading the clip. See the security policy and live request counter in the Privacy center.'
+				)}
 			</p>
 		</div>
-		<Button href={link('/privacy')} icon="shield">See the proof</Button>
+		<Button href={link('/privacy')} icon="shield">{tr('See the proof')}</Button>
 	</div>
 </section>
 
 <style>
+	:global([dir='rtl']) .forward {
+		scale: -1 1;
+	}
 	.hero {
 		border-bottom: 1px solid var(--line);
 		padding-block: clamp(24px, 4vw, 56px);
@@ -392,7 +418,7 @@
 	@media (min-width: 880px) {
 		.intro {
 			grid-template-columns: 0.95fr 1.05fr;
-			text-align: left;
+			text-align: start;
 			gap: var(--s-7);
 		}
 		h1 {
@@ -579,6 +605,7 @@
 		color: var(--text);
 		letter-spacing: -0.01em;
 		font-weight: 650;
+		hyphens: auto;
 	}
 	.summary {
 		display: none;
@@ -601,6 +628,12 @@
 		}
 		.quick a > :global(svg) {
 			display: none;
+		}
+	}
+	@media (max-width: 380px) {
+		:global(html:not([lang='en'])) .quick a {
+			flex-direction: column;
+			align-items: start;
 		}
 	}
 	@media (max-width: 719px) and (max-height: 680px) {

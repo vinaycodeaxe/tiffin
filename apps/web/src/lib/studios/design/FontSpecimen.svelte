@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import { ToolError, type TFile } from '@tiffin/core';
+	import { ToolError, type TFile, type UiMessage } from '@tiffin/core';
+
 	import {
 		checkFont,
 		fontBytes,
@@ -25,7 +27,7 @@
 	];
 	let fonts = $state.raw<FontFace[]>([]);
 	let job = $state.raw<AbortController>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let text = $state(samples[0]!.text);
 	let size = $state(44);
 	let rtl = $state(false);
@@ -120,8 +122,8 @@
 		<DropZone
 			{accept}
 			paste
-			title={fonts.length ? 'Add font B' : 'Choose one or two fonts'}
-			hint="Local TTF, OTF, WOFF or WOFF2 · 8 MB each"
+			title={fonts.length ? tr('Add font B') : tr('Choose one or two fonts')}
+			hint={tr('Local TTF, OTF, WOFF or WOFF2 · 8 MB each')}
 			onfiles={add}
 			onreject={(message: string) => (error = message)}
 		/>
@@ -129,27 +131,28 @@
 	<div class="row between">
 		<span role="status">
 			{job
-				? 'Loading local type…'
+				? tr('Loading local type…')
 				: fonts.length === 2
-					? 'Font A and Font B loaded'
+					? tr('Font A and Font B loaded')
 					: fonts.length
-						? 'Font A loaded'
-						: 'No fonts loaded'}
+						? tr('Font A loaded')
+						: tr('No fonts loaded')}
 		</span>
 		{#if fonts.length || job || error}
 			<Button onclick={clear} icon="trash">
-				{job ? 'Cancel and clear' : 'Clear fonts and sample'}
+				{job ? tr('Cancel and clear') : tr('Clear fonts and sample')}
 			</Button>
 		{/if}
 	</div>
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	<p class="hint">
-		A and B follow selection order. Files and names aren’t saved or sent. Missing glyphs may use
-		device fallback fonts. The PNG contains pixels, not font files.
+		{tr(
+			'A and B follow selection order. Files and names aren’t saved or sent. Missing glyphs may use device fallback fonts. The PNG contains pixels, not font files.'
+		)}
 	</p>
 	{#if fonts.length && !job}
-		<section class="card panel" aria-label="Specimen settings">
-			<h2>Try a script or type your own</h2>
+		<section class="card panel" aria-label={tr('Specimen settings')}>
+			<h2>{tr('Try a script or type your own')}</h2>
 			<div class="row">
 				{#each samples as sample (sample.label)}
 					<Button
@@ -160,12 +163,12 @@
 							rtl = sample.label === 'Arabic';
 						}}
 					>
-						{sample.label}
+						{tr(sample.label)}
 					</Button>
 				{/each}
 			</div>
 			<label>
-				Sample text<textarea
+				{tr('Sample text')}<textarea
 					class="input"
 					rows="3"
 					maxlength="360"
@@ -176,15 +179,22 @@
 			</label>
 			<div class="pair">
 				<label>
-					Type size · {size} px<input type="range" min="16" max="84" bind:value={size} />
+					{tr('Type size · {size} px', { size })}<input
+						type="range"
+						min="16"
+						max="84"
+						bind:value={size}
+					/>
 				</label>
-				<label class="check"><input type="checkbox" bind:checked={rtl} />Right to left</label>
+				<label class="check">
+					<input type="checkbox" bind:checked={rtl} />{tr('Right to left')}
+				</label>
 			</div>
-			{#if plan && 'error' in plan}<p role="alert">{plan.error}</p>
+			{#if plan && 'error' in plan}<p role="alert">{tr(plan.error)}</p>
 			{:else if plan}
 				<BitmapPreview
 					name="font-specimen"
-					label="Local font specimen"
+					label={tr('Local font specimen')}
 					width={specimenWidth}
 					height={plan.height}
 					{draw}

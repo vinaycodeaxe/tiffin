@@ -1,5 +1,5 @@
 /** Text statistics, case conversion and line clean-up (pure and unit-tested; used by the text tools). */
-import { ToolError } from '@tiffin/core';
+import { messageDetail, MessageError, phrase, ToolError } from '@tiffin/core';
 import type { CaseMode } from './case-modes';
 import { htmlDecode } from './codec';
 import { escapeRegExp } from './regex';
@@ -508,7 +508,7 @@ export function cleanText(input: string, options: Partial<CleanOptions> = {}): C
 		try {
 			re = o.regex ? new RegExp(o.find, `gm${o.matchCase ? '' : 'i'}`) : new RegExp(escapeRegExp(unescapeField(o.find)), `g${o.matchCase ? '' : 'i'}`);
 		} catch (e) {
-			throw new Error(`That search pattern isn't a valid regular expression: ${(e as Error).message}`);
+			throw new MessageError(phrase("That search pattern isn't a valid regular expression: {value}", { value: phrase(messageDetail(e)) }));
 		}
 		let replaced: string;
 		if (o.regex) {

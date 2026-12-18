@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Component } from 'svelte';
 	import type { TFile, ToolMeta } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
@@ -166,12 +167,17 @@
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />
 		<p>
-			This studio couldn't load. If you're offline, open it once while online so it's saved for
-			offline use, or make all tools work offline in <a href={link('/settings')}>Settings</a>.
+			{tr(
+				"This studio couldn't load. If you're offline, open it once while online so it's saved for offline use, or make all tools work offline in"
+			)} <a href={link('/settings')}>{tr('Settings')}</a>.
 		</p>
 	</div>
 {:else}
-	<div class="card state skeleton" aria-busy="true" aria-label="Loading {tool.title}">
+	<div
+		class="card state skeleton"
+		aria-busy="true"
+		aria-label={tr('Loading {title}', { title: tr(tool.title) })}
+	>
 		<span></span><span></span><span></span>
 	</div>
 {/if}

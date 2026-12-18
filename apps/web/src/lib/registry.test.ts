@@ -1,5 +1,40 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fileSuggestions, registry, resultSuggestions, searchTools } from './registry';
+import { locales } from './i18n/languages';
+import { fileSuggestions, registry, resultSuggestions, searchTools, toolSlug } from './registry';
+
+it('includes every catalogue heading, including shortcuts and uppercase titles, in every pack', () => {
+	const titles = registry.all().map((tool) => tool.title);
+	for (const locale of locales) {
+		if (locale === 'en') continue;
+		const pack = JSON.parse(readFileSync(`src/lib/i18n/locales/${locale}.json`, 'utf8')) as Record<
+			string,
+			string
+		>;
+		expect(
+			titles.filter((title) => !pack[title]?.trim()),
+			locale
+		).toEqual([]);
+	}
+});
+
+it('searches translated titles, descriptions and categories without changing English tool routes', () => {
+	const tool = registry.require('pdf.merge');
+	const copy: Record<string, string> = {
+		[tool.title]: 'Fusionner des PDF',
+		[tool.summary]: 'Rassembler plusieurs documents',
+		'Word to PDF': 'Word en PDF',
+		'PDF to Word': 'PDF en Word',
+		Images: 'Bilder'
+	};
+	const translate = (source: string) => copy[source] ?? source;
+	for (const query of ['fusionner', 'rassembler', 'merge pdf'])
+		expect(searchTools(query, 1, translate)[0]).toBe(tool);
+	for (const title of ['Word to PDF', 'PDF to Word'])
+		expect(searchTools(translate(title), 1, translate)[0]?.title).toBe(title);
+	expect(searchTools('Bilder', 1, translate)).toContain(registry.require('image.resize'));
+	expect(toolSlug(tool)).toBe('merge-pdf');
+});
 
 it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('receipt generator', 1)[0]?.id).toBe('utility.invoice');

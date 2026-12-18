@@ -4,6 +4,7 @@
  * policy it uses for that is created here and never leaves this module, so nothing else can use it to bypass
  * Trusted Types, and everything that reaches a page through it has been sanitised.
  */
+import { uiLabel } from '@tiffin/core';
 import type { DOMPurify } from 'dompurify';
 
 const TAGS = [
@@ -108,7 +109,8 @@ function purify(): Promise<DOMPurify> {
 			// Task-list checkboxes are the only inputs shown.
 			if (node.nodeName === 'INPUT') {
 				if (node.getAttribute('type') !== 'checkbox') node.setAttribute('hidden', '');
-				else node.setAttribute('aria-label', node.hasAttribute('checked') ? 'Done' : 'To do');
+				else
+					node.setAttribute('aria-label', node.hasAttribute('checked') ? 'Done' : uiLabel('To do'));
 			}
 			if (node.nodeName === 'A' && node.hasAttribute('href')) {
 				node.setAttribute('target', '_blank');
@@ -122,7 +124,7 @@ function purify(): Promise<DOMPurify> {
 				node.removeAttribute('src');
 				node.setAttribute(
 					'title',
-					'Pictures from other sites aren’t loaded, so nothing is sent to them.'
+					uiLabel('Pictures from other sites aren’t loaded, so nothing is sent to them.')
 				);
 				node.setAttribute('class', 'remote-picture');
 			}

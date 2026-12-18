@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		amortize,
@@ -110,14 +111,22 @@
 	const r = $derived(calc.result);
 
 	const money = (v: number) => formatMoney(v, code, 0);
-	const label = (n: number) => {
+	const label = (n: number, local = false) => {
 		if (!startDate) return `EMI ${n}`;
 		const d = instalmentDate(n, startDate);
+		if (local && language.current !== 'en') return `${tr(MONTHS[d.month - 1])} ${d.year}`;
 		return `${MONTHS[d.month - 1]!.slice(0, 3)} ${d.year}`;
 	};
-	const duration = (m: number) => {
+	const duration = (m: number, local = false) => {
 		const y = Math.floor(m / 12);
 		const rest = m % 12;
+		if (local && language.current !== 'en')
+			return [
+				y && tr(y === 1 ? '{count} year' : '{count} years', { count: y }),
+				(rest || !y) && tr(rest === 1 ? '{count} month' : '{count} months', { count: rest })
+			]
+				.filter(Boolean)
+				.join(' ');
 		return (
 			[y ? `${y} yr${y === 1 ? '' : 's'}` : '', rest ? `${rest} mo` : '']
 				.filter(Boolean)
@@ -225,17 +234,17 @@
 <div class="calc">
 	<section class="card pane" aria-labelledby="emi-in-h">
 		<div class="row">
-			<h2 id="emi-in-h" class="h">Loan</h2>
+			<h2 id="emi-in-h" class="h">{tr('Loan')}</h2>
 			<label class="cur no-print">
-				<span class="visually-hidden">Currency</span>
+				<span class="visually-hidden">{tr('Currency')}</span>
 				<select class="input" bind:value={code}>
-					{#each CURRENCIES as c (c.code)}<option value={c.code}>{c.label}</option>{/each}
+					{#each CURRENCIES as c (c.code)}<option value={c.code}>{tr(c.label)}</option>{/each}
 				</select>
 			</label>
 		</div>
 		<CalcField
 			id="emi-amount"
-			label="Loan amount"
+			label={tr('Loan amount')}
 			bind:value={amount}
 			min={1}
 			max={1e12}
@@ -248,7 +257,7 @@
 		/>
 		<CalcField
 			id="emi-rate"
-			label="Interest rate (% a year)"
+			label={tr('Interest rate (% a year)')}
 			bind:value={rate}
 			suffix="%"
 			min={0}
@@ -262,9 +271,9 @@
 		<div class="tenure">
 			<CalcField
 				id="emi-tenure"
-				label="Tenure"
+				label={tr('Tenure')}
 				bind:value={tenure}
-				suffix={unit === 'y' ? 'years' : 'months'}
+				suffix={unit === 'y' ? tr('years') : tr('months')}
 				min={unit === 'y' ? 1 / 12 : 1}
 				max={unit === 'y' ? MAX_MONTHS / 12 : MAX_MONTHS}
 				slider
@@ -274,7 +283,7 @@
 				decimals={2}
 			/>
 			<Segmented
-				label="Tenure in"
+				label={tr('Tenure in')}
 				size="sm"
 				bind:value={
 					() => unit,
@@ -291,41 +300,46 @@
 			/>
 		</div>
 		<label class="field">
-			<span class="label">First EMI month</span>
+			<span class="label">{tr('First EMI month')}</span>
 			<input class="input" type="month" bind:value={start} />
 		</label>
 
 		<details class="prepay" open={hasPrepay || lumps.length > 0 || Number.isFinite(extra)}>
-			<summary>Prepayments (optional)</summary>
+			<summary>{tr('Prepayments (optional)')}</summary>
 			<CalcField
 				id="emi-extra"
-				label="Extra paid every month"
+				label={tr('Extra paid every month')}
 				bind:value={extra}
 				min={0}
-				help="Added to every EMI from the first month."
+				help={tr('Added to every EMI from the first month.')}
 			/>
 			{#each lumps as lump, i (i)}
 				<div class="lump">
 					<label class="field">
-						<span class="label">With EMI no.</span>
+						<span class="label">{tr('With EMI no.')}</span>
 						<input class="input mono" type="number" min="1" max={months} bind:value={lump.month} />
-						<span class="muted small">{label(lump.month || 1)}</span>
+						<span class="muted small">{label(lump.month || 1, true)}</span>
 					</label>
-					<CalcField id="emi-lump-{i}" label="Part-payment" bind:value={lump.amount} min={0} />
+					<CalcField
+						id="emi-lump-{i}"
+						label={tr('Part-payment')}
+						bind:value={lump.amount}
+						min={0}
+					/>
 					<Button
 						variant="ghost"
 						size="sm"
 						icon="trash"
-						aria-label="Remove part-payment {i + 1}"
+						aria-label={tr('Remove part-payment {index}', { index: i + 1 })}
 						onclick={() => (lumps = lumps.filter((_, j) => j !== i))}
 					></Button>
 				</div>
 			{/each}
 			<div class="actions">
-				<Button size="sm" icon="plus" onclick={addLump}>Add a part-payment</Button>
+				<Button size="sm" icon="plus" onclick={addLump}>{tr('Add a part-payment')}</Button>
 			</div>
 			<Segmented
-				label="A prepayment lowers"
+				label={tr('A prepayment lowers')}
 				size="sm"
 				bind:value={reduce}
 				options={[
@@ -341,18 +355,22 @@
 	</section>
 
 	<section class="card pane result" aria-labelledby="emi-out-h">
-		<h2 id="emi-out-h" class="h">Monthly EMI</h2>
+		<h2 id="emi-out-h" class="h">{tr('Monthly EMI')}</h2>
 		<div aria-live="polite">
 			{#if calc.error}
-				<p class="err">{calc.error}</p>
+				<p class="err">{tr(calc.error)}</p>
 			{:else if !r}
-				<p class="muted">Enter the loan amount, rate and tenure.</p>
+				<p class="muted">{tr('Enter the loan amount, rate and tenure.')}</p>
 			{:else}
 				<p class="big mono" data-testid="emi">{money(r.emi)}</p>
 				<p class="muted">
-					for {duration(months)} at {rate}% a year{hasPrepay
-						? ` · closes in ${duration(r.months)}`
-						: ''}
+					{tr('for {value} at {rate}% a year{value2}', {
+						value: duration(months, true),
+						rate,
+						value2: hasPrepay
+							? ' ' + tr('· closes in {value}', { value: duration(r.months, true) })
+							: ''
+					})}
 				</p>
 			{/if}
 		</div>
@@ -360,36 +378,41 @@
 			<div
 				class="split"
 				role="img"
-				aria-label="Principal {Math.round((1 - interestShare) * 100)}%, interest {Math.round(
-					interestShare * 100
-				)}% of the total payable"
+				aria-label={tr('Principal {value}%, interest {interestShare}% of the total payable', {
+					value: Math.round((1 - interestShare) * 100),
+					interestShare: Math.round(interestShare * 100)
+				})}
 			>
 				<span class="p" style:width="{(1 - interestShare) * 100}%"></span>
 				<span class="i" style:width="{interestShare * 100}%"></span>
 			</div>
 			<dl class="facts">
 				<div>
-					<dt><span class="dot p" aria-hidden="true"></span>Principal</dt>
+					<dt><span class="dot p" aria-hidden="true"></span>{tr('Principal')}</dt>
 					<dd class="mono">{money(amount)}</dd>
 				</div>
 				<div>
-					<dt><span class="dot i" aria-hidden="true"></span>Total interest</dt>
+					<dt><span class="dot i" aria-hidden="true"></span>{tr('Total interest')}</dt>
 					<dd class="mono" data-testid="emi-interest">{money(r.totalInterest)}</dd>
 				</div>
 				<div>
-					<dt>Total payable</dt>
+					<dt>{tr('Total payable')}</dt>
 					<dd class="mono">{money(r.totalPaid)}</dd>
 				</div>
 				<div>
-					<dt>Last EMI</dt>
-					<dd>{label(r.months)}</dd>
+					<dt>{tr('Last EMI')}</dt>
+					<dd>{label(r.months, true)}</dd>
 				</div>
 				{#if hasPrepay}
 					<div class="saved">
-						<dt>Saved by prepaying</dt>
+						<dt>{tr('Saved by prepaying')}</dt>
 						<dd>
 							<strong class="mono" data-testid="emi-saved">{money(r.interestSaved)}</strong>
-							interest{r.monthsSaved ? ` · ${duration(r.monthsSaved)} sooner` : ''}
+							{tr('interest{value}', {
+								value: r.monthsSaved
+									? ' ' + tr('· {value} sooner', { value: duration(r.monthsSaved, true) })
+									: ''
+							})}
 						</dd>
 					</div>
 				{/if}
@@ -400,9 +423,9 @@
 	{#if r}
 		<section class="card pane wide" aria-labelledby="emi-sched-h">
 			<div class="row">
-				<h2 id="emi-sched-h" class="h">Amortisation schedule</h2>
+				<h2 id="emi-sched-h" class="h">{tr('Amortisation schedule')}</h2>
 				<Segmented
-					label="Schedule view"
+					label={tr('Schedule view')}
 					size="sm"
 					bind:value={view}
 					options={[
@@ -413,27 +436,34 @@
 			</div>
 			<!-- Scrollable regions must be keyboard-focusable (WCAG 2.1.1). -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="table-wrap" role="region" aria-label="Amortisation schedule table" tabindex="0">
+			<div
+				class="table-wrap"
+				role="region"
+				aria-label={tr('Amortisation schedule table')}
+				tabindex="0"
+			>
 				<table>
 					<caption class="visually-hidden">
-						{view === 'year' ? 'Yearly' : 'Monthly'} loan repayment schedule
+						{tr('{value} loan repayment schedule', {
+							value: view === 'year' ? tr('Yearly') : tr('Monthly')
+						})}
 					</caption>
 					<thead>
 						<tr>
-							<th scope="col">{view === 'year' ? 'Year' : 'Month'}</th>
-							<th scope="col">EMI paid</th>
-							<th scope="col">Principal</th>
-							<th scope="col">Interest</th>
-							{#if hasPrepay}<th scope="col">Prepaid</th>{/if}
-							<th scope="col">Balance</th>
-							<th scope="col">Repaid</th>
+							<th scope="col">{view === 'year' ? tr('Year') : tr('Month')}</th>
+							<th scope="col">{tr('EMI paid')}</th>
+							<th scope="col">{tr('Principal')}</th>
+							<th scope="col">{tr('Interest')}</th>
+							{#if hasPrepay}<th scope="col">{tr('Prepaid')}</th>{/if}
+							<th scope="col">{tr('Balance')}</th>
+							<th scope="col">{tr('Repaid')}</th>
 						</tr>
 					</thead>
 					<tbody>
 						{#if view === 'year'}
 							{#each years as y (y.year)}
 								<tr>
-									<th scope="row">{startDate ? y.year : `Year ${y.year}`}</th>
+									<th scope="row">{startDate ? y.year : tr('Year {year}', { year: y.year })}</th>
 									<td>{money(y.emi)}</td>
 									<td>{money(y.principal)}</td>
 									<td>{money(y.interest)}</td>
@@ -445,7 +475,9 @@
 						{:else}
 							{#each r.rows as row (row.month)}
 								<tr>
-									<th scope="row">{row.month} <span class="muted">· {label(row.month)}</span></th>
+									<th scope="row">
+										{row.month} <span class="muted">· {label(row.month, true)}</span>
+									</th>
 									<td>{money(row.emi)}</td>
 									<td>{money(row.principal)}</td>
 									<td>{money(row.interest)}</td>
@@ -459,8 +491,10 @@
 				</table>
 			</div>
 			<p class="muted small">
-				<Icon name="info" size={14} /> Reducing-balance method: interest is charged monthly on what you
-				still owe. Your bank's rounding can differ by a few rupees.
+				<Icon name="info" size={14} />
+				{tr(
+					"Reducing-balance method: interest is charged monthly on what you still owe. Your bank's rounding can differ by a few rupees."
+				)}
 			</p>
 		</section>
 	{/if}
@@ -572,7 +606,7 @@
 		width: 10px;
 		height: 10px;
 		border-radius: 50%;
-		margin-right: 8px;
+		margin-inline-end: 8px;
 	}
 	.facts {
 		margin: 0;
@@ -616,13 +650,13 @@
 	th,
 	td {
 		padding: 8px 12px;
-		text-align: right;
+		text-align: end;
 		white-space: nowrap;
 		border-bottom: 1px solid var(--line);
 	}
 	th[scope='row'],
 	thead th:first-child {
-		text-align: left;
+		text-align: start;
 	}
 	thead th {
 		position: sticky;

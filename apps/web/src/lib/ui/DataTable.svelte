@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Icon from './Icon.svelte';
 
 	interface Props {
@@ -65,7 +66,7 @@
 	<table aria-rowcount={rows.length + 1}>
 		<thead>
 			<tr>
-				<th class="idx" scope="col"><span class="visually-hidden">Row</span>#</th>
+				<th class="idx" scope="col"><span class="visually-hidden">{tr('Row')}</span>#</th>
 				{#each columns as c, i (i)}
 					<th
 						scope="col"
@@ -73,7 +74,7 @@
 						aria-sort={sort?.col === i ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
 					>
 						{#if onsort}
-							<button type="button" onclick={() => onsort(i)} title="Sort by {c}">
+							<button type="button" onclick={() => onsort(i)} title={tr('Sort by {c}', { c })}>
 								<span>{c}</span>
 								{#if sort?.col === i}<Icon
 										name={sort.dir === 1 ? 'arrow-up' : 'arrow-down'}
@@ -112,7 +113,7 @@
 		</tbody>
 	</table>
 	{#if !rows.length}
-		<p class="none muted">No rows.</p>
+		<p class="none muted">{tr('No rows.')}</p>
 	{/if}
 </div>
 
@@ -135,7 +136,7 @@
 	td {
 		height: 34px;
 		padding: 0 12px;
-		text-align: left;
+		text-align: start;
 		white-space: nowrap;
 		max-width: 320px;
 		overflow: hidden;
@@ -161,14 +162,14 @@
 		cursor: pointer;
 	}
 	.num {
-		text-align: right;
+		text-align: end;
 		font-variant-numeric: tabular-nums;
 	}
 	.idx {
 		color: var(--muted);
-		text-align: right;
+		text-align: end;
 		position: sticky;
-		left: 0;
+		inset-inline-start: 0;
 		background: var(--tile);
 		width: 1%;
 	}

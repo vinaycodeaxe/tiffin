@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import type { SelectedFile } from '@tiffin/tools/lib/file-set';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -18,10 +21,10 @@
 		children: Snippet<[files: SelectedFile[], incomplete: boolean]>;
 	} = $props();
 	let files = $state.raw<SelectedFile[]>([]);
-	let skipped = $state.raw<string[]>([]);
+	let skipped = $state.raw<UiMessage[]>([]);
 	let folder = $state<HTMLInputElement>();
 	let job = $state.raw<AbortController>();
-	let status = $state('');
+	let status = $state<UiMessage>('');
 	let handoff = $state(false);
 	const flat = $derived(files.filter((f) => !f.path.includes('/')).length);
 	const supportsFolders = 'webkitdirectory' in HTMLInputElement.prototype;
@@ -53,27 +56,32 @@
 		status = 'Reading selection…';
 		try {
 			const batch = await readSelection(input, limit - files.length, signal, (n) => {
-				status = `Reading selection · ${n} files…`;
+				status = phrase('Reading selection · {count} files…', { count: n });
 			});
 			if (signal.aborted) return;
 			if (!batch.files.length && !batch.skipped.length) {
-				batch.skipped.push('No files were returned. The folder may be empty or inaccessible.');
+				batch.skipped.push(
+					uiLabel('No files were returned. The folder may be empty or inaccessible.')
+				);
 			}
 			files = [...files, ...batch.files];
 			skipped = [...skipped, ...batch.skipped];
 			status = '';
 		} catch {
 			if (!signal.aborted)
-				skipped = [...skipped, 'Could not read this selection. Try choosing files instead.'];
+				skipped = [
+					...skipped,
+					uiLabel('Could not read this selection. Try choosing files instead.')
+				];
 		} finally {
 			if (!signal.aborted) job = undefined;
 		}
 	}
 </script>
 
-<section class="card selection" aria-label="Local files">
+<section class="card selection" aria-label={tr('Local files')}>
 	<DropZone
-		title="Drop files or a folder"
+		title={tr('Drop files or a folder')}
 		paste
 		onfiles={(batch: File[]) => add(batch.map(picked))}
 		ontransfer={add}
@@ -81,9 +89,11 @@
 		{#snippet children(choose)}
 			<div class="row picker">
 				<div class="grow">
-					<h2>Drop files or a folder</h2>
+					<h2>{tr('Drop files or a folder')}</h2>
 					<p class="muted">
-						Or paste files · Up to {limit.toLocaleString('en')} files · Not saved to the shelf
+						{tr('Or paste files · Up to {limit} files · Not saved to the shelf', {
+							limit: limit.toLocaleString('en')
+						})}
 					</p>
 				</div>
 				<Button
@@ -92,7 +102,7 @@
 					onclick={choose}
 					disabled={!!job || files.length >= limit}
 				>
-					{files.length ? 'Add files' : 'Choose files'}
+					{files.length ? tr('Add files') : tr('Choose files')}
 				</Button>
 				{#if supportsFolders}
 					<Button
@@ -100,10 +110,12 @@
 						onclick={() => folder?.click()}
 						disabled={!!job || files.length >= limit}
 					>
-						{files.length ? 'Add folder' : 'Choose folder'}
+						{files.length ? tr('Add folder') : tr('Choose folder')}
 					</Button>
 				{:else}
-					<p class="muted">Folder picking is unavailable here. Choose multiple files instead.</p>
+					<p class="muted">
+						{tr('Folder picking is unavailable here. Choose multiple files instead.')}
+					</p>
 				{/if}
 			</div>
 		{/snippet}
@@ -123,10 +135,25 @@
 	{/if}
 	<div class="row">
 		<p class="grow muted" role="status">
-			{status ||
+			{tr(status) ||
 				(files.length || skipped.length
-					? `${files.length} file${files.length === 1 ? '' : 's'} included · ${skipped.length ? `${skipped.length} selection ${skipped.length === 1 ? 'issue' : 'issues'}` : 'No reported skips'}`
-					: 'Only entries your browser returns are included, even hidden files. Empty folders are not counted.')}
+					? tr(
+							files.length === 1
+								? '{count} file included · {value2}'
+								: '{count} files included · {value2}',
+							{
+								count: files.length,
+								value2: skipped.length
+									? tr('{count} selection {value}', {
+											count: skipped.length,
+											value: skipped.length === 1 ? tr('issue') : tr('issues')
+										})
+									: tr('No reported skips')
+							}
+						)
+					: tr(
+							'Only entries your browser returns are included, even hidden files. Empty folders are not counted.'
+						))}
 		</p>
 		{#if job}
 			<Button
@@ -136,27 +163,32 @@
 					status = 'Cancelled. No new files added.';
 				}}
 			>
-				Cancel
+				{tr('Cancel')}
 			</Button>
 		{/if}
 		{#if files.length || skipped.length || status}
-			<Button icon="x" onclick={clear}>Clear</Button>
+			<Button icon="x" onclick={clear}>{tr('Clear')}</Button>
 		{/if}
 	</div>
 	{#if skipped.length}
 		<div role="alert">
-			<strong>Incomplete selection. Only the included files are shown.</strong>
+			<strong>{tr('Incomplete selection. Only the included files are shown.')}</strong>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling for long lists) -->
-			<ul tabindex="0" aria-label="Skipped entries and read errors">
-				{#each skipped as reason, i (i)}<li>{reason}</li>{/each}
+			<ul tabindex="0" aria-label={tr('Skipped entries and read errors')}>
+				{#each skipped as reason, i (i)}<li>{tr(reason)}</li>{/each}
 			</ul>
 		</div>
 	{/if}
 	{#if flat || handoff}
 		<p class="muted">
-			{#if flat}Folder paths unavailable for {flat} file{flat === 1 ? '' : 's'}.{/if}
-			{#if handoff}Home and other tools can omit folder entries.{/if}
-			Choose a folder here for a breakdown by path.
+			{#if flat}{tr(
+					flat === 1
+						? 'Folder paths unavailable for {flat} file.'
+						: 'Folder paths unavailable for {flat} files.',
+					{ flat }
+				)}{/if}
+			{#if handoff}{tr('Home and other tools can omit folder entries.')}{/if}
+			{tr('Choose a folder here for a breakdown by path.')}
 		</p>
 	{/if}
 	{#if files.length && !job}
@@ -199,6 +231,6 @@
 		max-height: 12rem;
 		overflow: auto;
 		margin: var(--s-2) 0 0;
-		padding-left: var(--s-5);
+		padding-inline-start: var(--s-5);
 	}
 </style>

@@ -1,5 +1,5 @@
 import { PageSizes, PDFDocument } from '@cantoo/pdf-lib';
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { MM } from '../lib/pdf-crop';
 import { drawFit, printPages } from '../lib/pdf-print';
@@ -43,7 +43,7 @@ function print(isBooklet: boolean): RunFn {
 		for (let side = 0; side < sides; side++) {
 			if (side % 20 === 0) await tick();
 			throwIfAborted(ctx.signal);
-			ctx.progress(side / sides, `Laying out side ${side + 1} of ${sides}`);
+			ctx.progress(side / sides, phrase('Laying out side {value} of {sides}', { value: side + 1, sides }));
 			const sheet = out.addPage([width, height]);
 			for (let slot = 0; slot < up; slot++) {
 				// Outside in, alternating the low page between right (front) and left (back).
@@ -58,9 +58,14 @@ function print(isBooklet: boolean): RunFn {
 				});
 			}
 		}
-		ctx.log(isBooklet
-			? `${sides / 2} sheet(s), ${padded - pages.length} blank page(s) added. Print double-sided, flip on the short edge, then fold.`
-			: `${pages.length} page(s) on ${sides} side(s). Print one PDF page per side.`);
+		ctx.log(
+			isBooklet
+				? phrase('{value} sheet(s), {value2} blank page(s) added. Print double-sided, flip on the short edge, then fold.', {
+						value: sides / 2,
+						value2: padded - pages.length
+					})
+				: phrase('{count} page(s) on {sides} side(s). Print one PDF page per side.', { count: pages.length, sides })
+		);
 		const name = renameFile(file.name, { suffix: isBooklet ? 'booklet' : `${up}-up`, ext: 'pdf' });
 		return [makeFile(name, PDF_MIME, u8Part(await savePdf(out)))];
 	};

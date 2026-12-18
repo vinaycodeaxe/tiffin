@@ -3,7 +3,7 @@
  * archive-wasm, is a separate program in its own worker (archive/libarchive.worker.ts): this module only
  * starts it and exchanges plain data with it. Encrypted ZIPs are left to zip.js (lib/zip.ts).
  */
-import { formatBytes, ToolError } from '@tiffin/core';
+import { phrase, formatBytes, ToolError, uiLabel } from '@tiffin/core';
 import type { EngineEntry } from '../archive/libarchive-engine';
 import type { EngineRequest, EngineResponse } from '../archive/libarchive.worker';
 import { scanZip } from './zip';
@@ -36,7 +36,7 @@ export async function openArchive(data: Uint8Array, name: string, signal?: Abort
 	const close = () => {
 		worker.terminate();
 		signal?.removeEventListener('abort', close);
-		pending?.(signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError'));
+		pending?.(signal?.reason ?? new DOMException(uiLabel('The operation was aborted.'), 'AbortError'));
 		pending = null;
 	};
 	signal?.addEventListener('abort', close, { once: true });
@@ -58,14 +58,20 @@ export async function openArchive(data: Uint8Array, name: string, signal?: Abort
 			};
 			worker.postMessage(req, transfer);
 		});
-	let tooLarge = new ToolError(`“${name}” is too large to open safely here.`);
+	let tooLarge = new ToolError(phrase('“{name}” is too large to open safely here.', { name }));
 	try {
 		const buffer = (data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer) as ArrayBuffer;
 		const { entries } = await call<{ entries: ArchiveEntry[] }>({ op: 'list', data: buffer }, [buffer]);
 		return {
 			entries,
 			async extract(want, limits) {
-				tooLarge = new ToolError(`“${name}” expands to more than ${formatBytes(limits.maxTotal)} — too large to open safely here.`, 'Pick fewer files, or use a desktop tool.');
+				tooLarge = new ToolError(
+					phrase('“{name}” expands to more than {maxTotal} — too large to open safely here.', {
+						name,
+						maxTotal: formatBytes(limits.maxTotal)
+					}),
+					'Pick fewer files, or use a desktop tool.'
+				);
 				const paths = entries.filter((e) => !e.path.endsWith('/') && want(e.path)).map((e) => e.path);
 				const { files } = await call<{ files: { path: string; data: ArrayBuffer }[] }>({ op: 'extract', paths, maxTotal: limits.maxTotal });
 				return files.map((f) => ({ path: f.path, data: new Uint8Array(f.data) }));
@@ -83,16 +89,28 @@ const TOO_LARGE = 'tiffin:too-large';
 const ENGINE_UNAVAILABLE = 'tiffin:engine-unavailable';
 const unavailable = () => new ToolError('The archive engine couldn’t start.', 'Check your connection and try again — it downloads once, then works offline.');
 
-const SUPPORTED = 'Supported: RAR, 7z, TAR (also .tar.gz, .tar.bz2, .tar.xz and .tar.zst), GZ, ZIP, ISO, CAB, LHA and CPIO.';
+const SUPPORTED = uiLabel('Supported: RAR, 7z, TAR (also .tar.gz, .tar.bz2, .tar.xz and .tar.zst), GZ, ZIP, ISO, CAB, LHA and CPIO.');
 
 /** libarchive's messages, in words people can act on. */
 export function friendly(msg: string, name: string): ToolError {
-	if (/encrypt|passphrase|password/i.test(msg)) return new ToolError(`“${name}” is password-protected.`, CANT_DECRYPT);
-	if (/unrecognized archive format/i.test(msg)) return new ToolError(`“${name}” isn't an archive format this tool can read.`, SUPPORTED);
-	if (/truncated|premature|unexpected end/i.test(msg)) return new ToolError(`“${name}” is incomplete.`, 'The download may have stopped early — get the archive again. Archives split into parts (.part1.rar, .7z.001) aren’t supported yet.');
-	if (/not supported|unsupported/i.test(msg)) return new ToolError(`“${name}” uses a feature this tool can't read yet.`, `libarchive says: ${msg}`);
-	if (/memory|allocat|out of bounds/i.test(msg)) return new ToolError(`“${name}” is too large to open in this browser tab.`, 'Try a desktop archive tool for very large archives.');
-	return new ToolError(`Couldn't read “${name}” — it may be damaged.`, 'Try downloading it again.');
+	if (/encrypt|passphrase|password/i.test(msg)) return new ToolError(phrase('“{name}” is password-protected.', { name }), CANT_DECRYPT);
+	if (/unrecognized archive format/i.test(msg)) return new ToolError(
+		phrase("“{name}” isn't an archive format this tool can read.", { name }),
+		SUPPORTED
+	);
+	if (/truncated|premature|unexpected end/i.test(msg)) return new ToolError(
+		phrase('“{name}” is incomplete.', { name }),
+		'The download may have stopped early — get the archive again. Archives split into parts (.part1.rar, .7z.001) aren’t supported yet.'
+	);
+	if (/not supported|unsupported/i.test(msg)) return new ToolError(
+		phrase("“{name}” uses a feature this tool can't read yet.", { name }),
+		phrase('libarchive says: {msg}', { msg })
+	);
+	if (/memory|allocat|out of bounds/i.test(msg)) return new ToolError(
+		phrase('“{name}” is too large to open in this browser tab.', { name }),
+		'Try a desktop archive tool for very large archives.'
+	);
+	return new ToolError(phrase("Couldn't read “{name}” — it may be damaged.", { name }), 'Try downloading it again.');
 }
 
 // ── Encryption ──────────────────────────────────────────────────────
@@ -102,7 +120,7 @@ export function encryptedZip(bytes: Uint8Array): boolean {
 	return !!scanZip(bytes)?.some((e) => e.encrypted);
 }
 
-export const CANT_DECRYPT = 'Tiffin can’t decrypt RAR or 7z archives yet — 7-Zip, WinRAR, PeaZip or Keka can open it.';
+export const CANT_DECRYPT = uiLabel('Tiffin can’t decrypt RAR or 7z archives yet — 7-Zip, WinRAR, PeaZip or Keka can open it.');
 
 // ── Single-file .gz ──────────────────────────────────────────────
 
@@ -154,13 +172,18 @@ export async function prepareArchive(blob: Blob, name: string, type: string, max
 	if (!GZIP_TYPES.has(type)) return { kind: 'archive', blob, name };
 	const tail = new Uint8Array(await blob.slice(Math.max(0, blob.size - 4)).arrayBuffer());
 	if (blob.size >= 18 && (tail[0]! | (tail[1]! << 8) | (tail[2]! << 16) | (tail[3]! << 24)) >>> 0 > maxBytes) {
-		throw new ToolError(`“${name}” expands to more than ${Math.round(maxBytes / 1024 ** 3)} GB — too large to open safely here.`);
+		throw new ToolError(
+			phrase('“{name}” expands to more than {maxBytes} GB — too large to open safely here.', {
+				name,
+				maxBytes: Math.round(maxBytes / 1024 ** 3)
+			})
+		);
 	}
 	let inner: Uint8Array;
 	try {
 		inner = await gunzipBlob(blob);
 	} catch {
-		throw new ToolError(`Couldn't decompress “${name}”.`, 'The file may be damaged or not really gzip.');
+		throw new ToolError(phrase("Couldn't decompress “{name}”.", { name }), 'The file may be damaged or not really gzip.');
 	}
 	if (isTar(inner)) return { kind: 'archive', blob: new Blob([inner as BlobPart], { type: 'application/x-tar' }), name: gunzippedName(name) };
 	const head = new Uint8Array(await blob.slice(0, 1024).arrayBuffer());

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { inspectUnicode } from '@tiffin/tools/lib/unicode';
 	import Button from '#lib/ui/Button.svelte';
 	import TextSource from './TextSource.svelte';
@@ -8,7 +9,6 @@
 	let { takeFiles, accept }: Intake = $props();
 	const puzzle = 'M\u0307 T O\u0307 S O\u0307 P N\u0307';
 	const pageSize = 16;
-	const counted = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 	let text = $state('');
 	let start = $state(0);
 	let pointStarts = $state<number[]>([]);
@@ -17,11 +17,11 @@
 </script>
 
 <Workspace>
-	<section class="card panel" aria-label="Inspect Unicode">
+	<section class="card panel" aria-label={tr('Inspect Unicode')}>
 		<TextSource
 			{takeFiles}
 			{accept}
-			label="Text to inspect"
+			label={tr('Text to inspect')}
 			value={text}
 			maxBytes={8000}
 			inspect
@@ -35,48 +35,64 @@
 		/>
 		{#if text === puzzle}
 			<div class="tile fields">
-				<h2>Dot constellations</h2>
-				<p>Which four letters wear a dot above? Read those letters in order.</p>
+				<h2>{tr('Dot constellations')}</h2>
+				<p>{tr('Which four letters wear a dot above? Read those letters in order.')}</p>
 				<details>
-					<summary>Hint</summary>
-					Look for a letter paired with U+0307, the combining dot above.
+					<summary>{tr('Hint')}</summary>
+					{tr('Look for a letter paired with U+0307, the combining dot above.')}
 				</details>
 				<details>
-					<summary>Show answer</summary>
-					MOON. The first, third, fifth and seventh letters each have a second code point.
+					<summary>{tr('Show answer')}</summary>
+					{tr('MOON. The first, third, fifth and seventh letters each have a second code point.')}
 				</details>
 			</div>
 		{/if}
 	</section>
 	{#if groups.length}
-		<section class="card panel" aria-label="Character boundaries">
+		<section class="card panel" aria-label={tr('Character boundaries')}>
 			<h2 aria-live="polite">
-				{#if result.segmented}{counted(result.groups.length, 'grapheme')} ·
+				{#if result.segmented}{tr(
+						result.groups.length === 1 ? '{count} grapheme' : '{count} graphemes',
+						{ count: result.groups.length }
+					)} ·
 				{/if}
-				{counted(result.count, 'code point')} · {counted(text.length, 'UTF-16 unit')}
+				{tr(result.count === 1 ? '{count} code point' : '{count} code points', {
+					count: result.count
+				})} · {tr(text.length === 1 ? '{count} UTF-16 unit' : '{count} UTF-16 units', {
+					count: text.length
+				})}
 			</h2>
 			{#if !result.segmented}
 				<p role="alert">
-					Grapheme boundaries unavailable in this browser. Showing individual code points instead.
+					{tr(
+						'Grapheme boundaries unavailable in this browser. Showing individual code points instead.'
+					)}
 				</p>
 			{/if}
 			<p class="hint">
-				Each box is one {result.segmented ? 'grapheme' : 'code point'}. Dashed outlines mark spaces,
-				controls or combining marks. A dotted circle shows where a mark attaches. Offsets start at
-				zero.
+				{tr(
+					'Each box is one {value}. Dashed outlines mark spaces, controls or combining marks. A dotted circle shows where a mark attaches. Offsets start at zero.',
+					{ value: result.segmented ? tr('grapheme') : tr('code point') }
+				)}
 			</p>
 			{#if result.groups.length > pageSize}
 				<div class="row">
 					<Button size="sm" disabled={!start} onclick={() => (start -= pageSize)}>
-						Previous groups
+						{tr('Previous groups')}
 					</Button>
-					<span role="status">{start + 1}–{start + groups.length} of {result.groups.length}</span>
+					<span role="status">
+						{tr('{value}–{value2} of {count}', {
+							value: start + 1,
+							value2: start + groups.length,
+							count: result.groups.length
+						})}
+					</span>
 					<Button
 						size="sm"
 						disabled={start + groups.length >= result.groups.length}
 						onclick={() => (start += pageSize)}
 					>
-						Next groups
+						{tr('Next groups')}
 					</Button>
 				</div>
 			{/if}
@@ -85,8 +101,8 @@
 					{@const first = pointStarts[start + i] ?? 0}
 					<li class="tile fields" class:special={group.special}>
 						<div class="row between">
-							<strong>#{start + i + 1} <bdi>{group.glyph || '[nonprinting]'}</bdi></strong>
-							<span class="hint">UTF-16 offset {group.offset}</span>
+							<strong>#{start + i + 1} <bdi>{group.glyph || tr('[nonprinting]')}</bdi></strong>
+							<span class="hint">{tr('UTF-16 offset {offset}', { offset: group.offset })}</span>
 						</div>
 						{#if group.points.length > 32}
 							<div class="row">
@@ -95,17 +111,21 @@
 									disabled={!first}
 									onclick={() => (pointStarts[start + i] = first - 32)}
 								>
-									Previous points
+									{tr('Previous points')}
 								</Button>
 								<span role="status">
-									{first + 1}–{Math.min(group.points.length, first + 32)} of {group.points.length}
+									{tr('{value}–{count} of {count2}', {
+										value: first + 1,
+										count: Math.min(group.points.length, first + 32),
+										count2: group.points.length
+									})}
 								</span>
 								<Button
 									size="sm"
 									disabled={first + 32 >= group.points.length}
 									onclick={() => (pointStarts[start + i] = first + 32)}
 								>
-									Next points
+									{tr('Next points')}
 								</Button>
 							</div>
 						{/if}
@@ -116,7 +136,7 @@
 									<strong>{point.code}</strong>
 									{point.value} <code>{point.escape}</code>
 								</div>
-								<span class:marked={point.special}>{point.label}</span> · {point.script}
+								<span class:marked={point.special}>{tr(point.label)}</span> · {tr(point.script)}
 							</div>
 						{/each}
 					</li>

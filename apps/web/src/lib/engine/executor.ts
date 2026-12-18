@@ -1,4 +1,5 @@
 import {
+	phrase,
 	CancelledError,
 	detectDevice,
 	ToolError,
@@ -7,6 +8,7 @@ import {
 	type JobHooks,
 	type Params,
 	type TFile,
+	type UiMessage,
 	type ToolMeta
 } from '@tiffin/core';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
@@ -73,9 +75,9 @@ interface WorkerReply {
 	type: 'progress' | 'log' | 'done' | 'error';
 	id: number;
 	fraction?: number;
-	message?: string;
+	message?: UiMessage;
 	files?: TFile[];
-	error?: { name: string; message: string; hint?: string };
+	error?: { name: string; message: string; detail?: UiMessage; hint?: UiMessage };
 }
 
 interface Slot {
@@ -183,7 +185,12 @@ class WorkerPool {
 			else if (msg.error?.name === 'AbortError') job.reject(new CancelledError());
 			else if (isLoadFailure(msg.error?.message)) job.reject(loadFailure());
 			else
-				job.reject(new ToolError(msg.error?.message ?? 'Something went wrong.', msg.error?.hint));
+				job.reject(
+					new ToolError(
+						msg.error?.detail ?? msg.error?.message ?? 'Something went wrong.',
+						msg.error?.hint
+					)
+				);
 		}
 	}
 
@@ -238,7 +245,10 @@ async function runMain(
 	const mod = await (async () => {
 		const { mainRunners } = await import('@tiffin/tools/runners.main');
 		const load = mainRunners[tool.id];
-		if (!load) throw new ToolError(`${tool.title} isn't available in this version.`);
+		if (!load)
+			throw new ToolError(
+				phrase("{title} isn't available in this version.", { title: phrase(tool.title) })
+			);
 		return load();
 	})().catch((e: unknown) => {
 		throw isLoadFailure((e as Error)?.message) ? loadFailure() : e;

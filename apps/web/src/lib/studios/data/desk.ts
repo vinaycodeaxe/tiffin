@@ -6,6 +6,6 @@ export function evaluate<T>(calculate: () => T) {
 		return { result: calculate(), error: '' };
 	} catch (e) {
 		if (!(e instanceof ToolError)) throw e;
-		return { result: null, error: e.message };
+		return { result: null, error: e.detail };
 	}
 }

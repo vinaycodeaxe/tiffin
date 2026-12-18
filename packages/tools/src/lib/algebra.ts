@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { gcd } from './rational';
 
 export const INTEGER_LIMIT = 1_000_000_000_000;
@@ -8,7 +8,9 @@ function properties(text: string) {
 		throw new ToolError('Enter a signed or unsigned whole number without spaces or grouping marks.');
 	const value = Number(text);
 	if (Math.abs(value) > INTEGER_LIMIT)
-		throw new ToolError(`Use whole numbers from -${INTEGER_LIMIT} to ${INTEGER_LIMIT}.`);
+		throw new ToolError(
+			phrase('Use whole numbers from -{INTEGER_LIMIT} to {INTEGER_LIMIT2}.', { INTEGER_LIMIT, INTEGER_LIMIT2: INTEGER_LIMIT })
+		);
 	let n = Math.abs(value);
 	const factors: number[] = [];
 	// At most 500,000 trial divisors, even for a prime at the limit. Never loop on zero.

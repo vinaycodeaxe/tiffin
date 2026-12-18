@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { parsePageRanges, type Params, type TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import {
+		parsePageRanges,
+		messageDetail,
+		type Params,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import { openPdfjs, closePdfjs } from '@tiffin/tools/lib/pdfjs';
 	import type { PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
 	import { assetUrl } from '#lib/paths.js';
@@ -13,7 +21,7 @@
 
 	let thumbs = $state<string[]>([]);
 	let count = $state(0);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let dragFrom = $state<number | null>(null);
 
 	const op = $derived(String(params.operation ?? 'rotate'));
@@ -113,7 +121,7 @@
 					if (blob && !cancelled) thumbs = [...thumbs, URL.createObjectURL(blob)];
 				}
 			} catch (e) {
-				if (!cancelled) error = (e as Error).message;
+				if (!cancelled) error = messageDetail(e);
 			}
 		})();
 		return () => {
@@ -130,21 +138,25 @@
 			.toLowerCase() !== 'all' && chosen.includes(i);
 </script>
 
-<section class="card assist" aria-label="Pages">
+<section class="card assist" aria-label={tr('Pages')}>
 	<header>
-		<h2 class="eyebrow">{count ? `${count} pages` : 'Pages'}</h2>
+		<h2 class="eyebrow">{count ? tr('{count} pages', { count }) : tr('Pages')}</h2>
 		<span class="muted small">
-			{#if op === 'reorder'}Drag pages into the new order{:else if selectable}Tap pages to select ({String(
-					params.pages ?? 'all'
-				)}){:else}Preview{/if}
+			{#if op === 'reorder'}{tr('Drag pages into the new order')}{:else if selectable}{tr(
+					'Tap pages to select ({pages})',
+					{ pages: String(params.pages ?? 'all') }
+				)}{:else}{tr('Preview')}{/if}
 		</span>
 	</header>
 	{#if op === 'duplicate' && count}
 		<p role="status">
-			{chosen.length} selected · {count + chosen.length * Number(params.copies ?? 1)} pages after duplication
+			{tr('{count} selected · {value} pages after duplication', {
+				count: chosen.length,
+				value: count + chosen.length * Number(params.copies ?? 1)
+			})}
 		</p>
 	{/if}
-	{#if error}<p class="err">{error}</p>{/if}
+	{#if error}<p class="err">{tr(error)}</p>{/if}
 	<ol class="grid">
 		{#each op === 'reorder' ? order : Array.from({ length: thumbs.length }, (_, i) => i) as i, pos (i)}
 			{#if thumbs[i]}
@@ -163,7 +175,7 @@
 						}}
 						onclick={() => toggle(i)}
 						aria-pressed={isChosen(i)}
-						aria-label="Page {i + 1}"
+						aria-label={tr('Page {index}', { index: i + 1 })}
 					>
 						<img
 							src={thumbs[i]}

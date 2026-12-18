@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { MAX_SIDE } from './creator';
 import { parseXml } from './trusted-xml';
 
@@ -21,12 +21,14 @@ const presentation = [
 ];
 
 function unsupported(what: string): never {
-	throw new ToolError(`Unsupported SVG: ${what}. Use only static shapes, paths, groups and solid colours.`);
+	throw new ToolError(
+		phrase('Unsupported SVG: {what}. Use only static shapes, paths, groups and solid colours.', { what: phrase(what) })
+	);
 }
 
 /** Keep significant digits intact. Only remove redundant punctuation, signs and zeroes. */
 function decimal(raw: string) {
-	if (raw.length > 48 || Math.abs(Number(raw)) > 1_000_000) unsupported('number outside the supported range');
+	if (raw.length > 48 || Math.abs(Number(raw)) > 1_000_000) unsupported(uiLabel('number outside the supported range'));
 	const [part, exponent] = raw.split(/e/i);
 	let number = part!.replace(/^\+/, '').replace(/^(-?)0+(?=\d)/, '$1');
 	if (number.includes('.')) {
@@ -43,28 +45,28 @@ function numbers(text: string, path = false) {
 	for (const match of text.matchAll(/[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/g)) {
 		const gap = text.slice(end, match.index);
 		const valid = !end ? !gap.trim() : gap ? ['', ','].includes(gap.trim()) : path && /^[+-]/.test(match[0]);
-		if (!valid || result.length >= 20_000) unsupported('invalid or excessive coordinates');
+		if (!valid || result.length >= 20_000) unsupported(uiLabel('invalid or excessive coordinates'));
 		result.push(decimal(match[0]));
 		end = match.index + match[0].length;
 	}
-	if (text.slice(end).trim()) unsupported('unrecognised coordinate');
+	if (text.slice(end).trim()) unsupported(uiLabel('unrecognised coordinate'));
 	return result;
 }
 
 const arity: Record<string,number> = { m:2, l:2, h:1, v:1, c:6, s:4, q:4, t:2, a:7, z:0 };
 
 export function compactPath(d: string) {
-	if (!/^[Mm]/.test(d) || d.length > 100_000) unsupported('invalid or oversized path');
+	if (!/^[Mm]/.test(d) || d.length > 100_000) unsupported(uiLabel('invalid or oversized path'));
 	const parts: string[] = [];
 	for (const match of d.matchAll(/([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)/g)) {
 		const command = match[1]!;
 		const count = arity[command.toLowerCase()]!;
 		const values = numbers(match[2]!, true);
-		if (count ? !values.length || values.length % count : values.length) unsupported('incomplete path command');
+		if (count ? !values.length || values.length % count : values.length) unsupported(uiLabel('incomplete path command'));
 		if (command.toLowerCase() === 'a') {
 			for (let i=0; i<values.length; i+=7)
 				if (Number(values[i]) < 0 || Number(values[i+1]) < 0 || !/^[01]$/.test(values[i+3]!) || !/^[01]$/.test(values[i+4]!))
-					unsupported('invalid arc');
+					unsupported(uiLabel('invalid arc'));
 		}
 		parts.push(command + values.join(' ').replace(/ -/g,'-'));
 	}
@@ -104,12 +106,12 @@ function attribute(tag: string, name: string, raw: string) {
 			return v;
 		case 'viewBox': {
 			const box = numbers(v);
-			if (box.length !== 4 || !(Number(box[2]) > 0 && Number(box[3]) > 0)) unsupported('viewBox dimensions');
+			if (box.length !== 4 || !(Number(box[2]) > 0 && Number(box[3]) > 0)) unsupported(uiLabel('viewBox dimensions'));
 			return box.join(' ');
 		}
 		case 'points': {
 			const points = numbers(v);
-			if (points.length < (tag === 'polygon' ? 6 : 4) || points.length % 2) unsupported('point list');
+			if (points.length < (tag === 'polygon' ? 6 : 4) || points.length % 2) unsupported(uiLabel('point list'));
 			return points.join(' ');
 		}
 		case 'd': return compactPath(v);
@@ -128,7 +130,7 @@ function attribute(tag: string, name: string, raw: string) {
 		case 'color': {
 			if (v === 'none' || v === 'currentColor') return v;
 			if (!/^(?:#[a-f0-9]{3,8}|[a-z]+|rgba?\([\d., %]+\))$/i.test(v) || !CSS.supports('color', v))
-				unsupported('paint other than a solid colour');
+				unsupported(uiLabel('paint other than a solid colour'));
 			return v.toLowerCase().replace(/^#(.)\1(.)\2(.)\3$/, '#$1$2$3');
 		}
 		default: {
@@ -148,37 +150,37 @@ export function optimiseGeometry(text: string) {
 	const bytes = new TextEncoder().encode(text).length;
 	if (!bytes || bytes > svgBytes) throw new ToolError('Use a non-empty UTF-8 SVG up to 512 KB.');
 	const body = text.replace(/^<\?xml\s+version=(?:"1\.0"|'1\.0')(?:\s+encoding=(?:"utf-8"|'utf-8'))?(?:\s+standalone=(?:"(?:yes|no)"|'(?:yes|no)'))?\s*\?>/i,'');
-	if (/<\?|<!(?!--)|&|\0/.test(body)) unsupported('declarations, entities or processing instructions');
+	if (/<\?|<!(?!--)|&|\0/.test(body)) unsupported(uiLabel('declarations, entities or processing instructions'));
 	const root = parseXml(text).documentElement;
 	if (!root || root.tagName !== 'svg' || root.namespaceURI !== namespace)
-		unsupported('expected well-formed XML with an SVG namespace');
+		unsupported(uiLabel('expected well-formed XML with an SVG namespace'));
 	let count = 0;
 	let shapes = 0;
 	function visit(node: Element, depth: number): string {
 		const tag = node.tagName;
 		if (node.namespaceURI !== namespace || !Object.hasOwn(geometry,tag) || (depth && tag === 'svg'))
 			unsupported(`element ${tag}`);
-		if (depth > 32 || ++count > 4096) unsupported('too many nested elements');
+		if (depth > 32 || ++count > 4096) unsupported(uiLabel('too many nested elements'));
 		const group = tag === 'g' || tag === 'svg';
 		if (!group) shapes++;
-		if (tag === 'path' && !node.hasAttribute('d')) unsupported('missing path data');
-		if ((tag === 'polygon' || tag === 'polyline') && !node.hasAttribute('points')) unsupported('missing point list');
+		if (tag === 'path' && !node.hasAttribute('d')) unsupported(uiLabel('missing path data'));
+		if ((tag === 'polygon' || tag === 'polyline') && !node.hasAttribute('points')) unsupported(uiLabel('missing point list'));
 		const attrs = Array.from(node.attributes, a => ` ${a.name}="${attribute(tag,a.name,a.value)}"`).join('');
 		let content = '';
 		for (const child of node.childNodes) {
 			if (child.nodeType === Node.COMMENT_NODE || (child.nodeType === Node.TEXT_NODE && !child.textContent?.trim())) continue;
-			if (!group || !(child instanceof Element)) unsupported('non-geometric content');
+			if (!group || !(child instanceof Element)) unsupported(uiLabel('non-geometric content'));
 			content += visit(child, depth+1);
 		}
 		if (tag === 'g' && !attrs) return content;
 		return content ? `<${tag}${attrs}>${content}</${tag}>` : `<${tag}${attrs}/>`;
 	}
 	const output = visit(root, 0);
-	if (!shapes) unsupported('no supported shapes');
+	if (!shapes) unsupported(uiLabel('no supported shapes'));
 	const box = numbers(root.getAttribute('viewBox') ?? '');
 	const hasSize = root.hasAttribute('width') && root.hasAttribute('height');
 	if (!hasSize && (!box.length || root.hasAttribute('width') || root.hasAttribute('height')))
-		unsupported('specify both width and height or a viewBox alone');
+		unsupported(uiLabel('specify both width and height or a viewBox alone'));
 	const width = hasSize ? parseFloat(root.getAttribute('width')!) : Number(box[2]);
 	const height = hasSize ? parseFloat(root.getAttribute('height')!) : Number(box[3]);
 	if (!(width > 0 && height > 0) || Math.max(width,height) > MAX_SIDE)

@@ -1,4 +1,4 @@
-import { formatBytes, mimeFromName, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, formatBytes, mimeFromName, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { parseSelection } from '../lib/archive-tree';
 import { bool, makeFile, str, u8Part } from '../lib/util';
 import { readProtectedZip, zipLimits, zipSystemFile } from '../lib/zip';
@@ -22,6 +22,6 @@ export const run: RunFn = async (files, params, ctx) => {
 		total += data.length;
 		out.push(makeFile(name, mimeFromName(name), u8Part(data)));
 	}
-	ctx.log(`Extracted ${out.length} file(s), ${formatBytes(total)}`);
+	ctx.log(phrase('Extracted {count} file(s), {total}', { count: out.length, total: formatBytes(total) }));
 	return out;
 };

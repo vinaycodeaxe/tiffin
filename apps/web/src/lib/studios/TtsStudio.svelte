@@ -1,6 +1,14 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { formatBytes, type TFile } from '@tiffin/core';
+	import {
+		messageDescription,
+		formatBytes,
+		uiLabel,
+		type UiMessage,
+		type TFile
+	} from '@tiffin/core';
+
 	import { subtitlesToText } from '@tiffin/tools/lib/builtin-ai';
 	import {
 		devanagariShare,
@@ -41,9 +49,9 @@
 	let stream = $state(true);
 	let busy = $state(false);
 	let reading = $state(false);
-	let message = $state('');
+	let message = $state<UiMessage>('');
 	let fraction = $state(0);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let audioUrl = $state<string | null>(null);
 	let audio = $state.raw<Blob | null>(null);
 	let seconds = $state(0);
@@ -134,7 +142,7 @@
 			input = /\.(srt|vtt)$/i.test(file.name) ? subtitlesToText(text) : text;
 			fileName = file.name;
 		} catch (e) {
-			error = (e as Error).message;
+			error = messageDescription(e);
 		} finally {
 			reading = false;
 		}
@@ -207,8 +215,7 @@
 			message = '';
 		} catch (e) {
 			if ((e as Error).name !== 'AbortError') {
-				const err = e as Error & { hint?: string };
-				error = err.hint ? `${err.message} ${err.hint}` : err.message;
+				error = messageDescription(e);
 			}
 			message = '';
 			void player?.close();
@@ -257,54 +264,62 @@
 <div class="studio">
 	<div class="grid">
 		<section class="card pane" aria-labelledby="tts-in-h">
-			<h2 id="tts-in-h" class="h">Text</h2>
+			<h2 id="tts-in-h" class="h">{tr('Text')}</h2>
 			<label class="field">
-				<span class="visually-hidden">Text to read aloud</span>
+				<span class="visually-hidden">{tr('Text to read aloud')}</span>
 				<textarea
+					dir="auto"
 					class="input"
 					rows="12"
 					bind:value={input}
-					placeholder="Paste an article, notes or a script…"></textarea>
+					placeholder={tr('Paste an article, notes or a script…')}></textarea>
 			</label>
 			<p class="muted small" class:err={tooLong}>
-				{chars.toLocaleString('en-IN')} / {MAX_CHARS.toLocaleString('en-IN')} characters{fileName
-					? ` · ${fileName}`
-					: ''}{tooLong ? ' — please shorten the text or split it into parts.' : ''}
+				{tr('{chars} / {MAX_CHARS} characters{value}{value2}', {
+					chars: chars.toLocaleString('en-IN'),
+					MAX_CHARS: MAX_CHARS.toLocaleString('en-IN'),
+					value: fileName ? ` · ${fileName}` : '',
+					value2: tooLong ? ' ' + tr('— please shorten the text or split it into parts.') : ''
+				})}
 			</p>
 			<DropZone
 				onfiles={(f: File[]) => f[0] && void load(f[0])}
 				accept={TEXT_ACCEPT}
 				multiple={false}
-				title="Or drop a document"
-				hint=".txt, .md, subtitles or PDF"
+				title={tr('Or drop a document')}
+				hint={tr('.txt, .md, subtitles or PDF')}
 			/>
 		</section>
 
 		<section class="card pane" aria-labelledby="tts-out-h">
-			<h2 id="tts-out-h" class="h">Voice</h2>
+			<h2 id="tts-out-h" class="h">{tr('Voice')}</h2>
 			<div class="row">
 				<label class="field">
-					<span class="label">Voice</span>
+					<span class="label">{tr('Voice')}</span>
 					<select class="input" bind:value={voice} onchange={pickVoice}>
-						{#each ['American English', 'British English', 'Hindi'] as group (group)}
-							<optgroup label={group}>
+						{#each [uiLabel('American English'), uiLabel('British English'), 'Hindi'] as group (group)}
+							<optgroup label={tr(group)}>
 								{#each VOICES.filter((v) => group.startsWith(v.accent)) as v (v.id)}
-									<option value={v.id}>{v.name} ({v.gender.toLowerCase()})</option>
+									<option value={v.id}>
+										{v.name} ({v.gender === 'Male' ? tr('male') : tr('female')})
+									</option>
 								{/each}
 							</optgroup>
 						{/each}
 					</select>
 				</label>
 				<label class="field">
-					<span class="label">Speed</span>
+					<span class="label">{tr('Speed')}</span>
 					<select class="input" bind:value={speed}>
-						{#each SPEEDS as s (s)}<option value={s}>{s === 1 ? 'Normal' : `${s}×`}</option>{/each}
+						{#each SPEEDS as s (s)}<option value={s}>
+								{s === 1 ? tr('Normal') : `${s}×`}
+							</option>{/each}
 					</select>
 				</label>
 			</div>
 			<label class="check">
 				<input type="checkbox" bind:checked={stream} />
-				Play while it's being generated
+				{tr("Play while it's being generated")}
 			</label>
 			<div class="actions">
 				<Button
@@ -314,57 +329,72 @@
 					{busy}
 					disabled={!chars || tooLong || busy || reading}
 				>
-					Speak
+					{tr('Speak')}
 				</Button>
-				{#if busy}<Button variant="ghost" icon="square" onclick={stop}>Stop</Button>{/if}
+				{#if busy}<Button variant="ghost" icon="square" onclick={stop}>{tr('Stop')}</Button>{/if}
 				{#if previewVoice}
 					{#if previewing}
-						<Button variant="ghost" icon="square" onclick={stopPreview}>Stop preview</Button>
+						<Button variant="ghost" icon="square" onclick={stopPreview}>
+							{tr('Stop preview')}
+						</Button>
 					{:else}
 						<Button variant="ghost" icon="volume-2" onclick={preview} disabled={!chars || busy}>
-							Quick preview
+							{tr('Quick preview')}
 						</Button>
 					{/if}
 				{/if}
 			</div>
 			<div class="status" aria-live="polite">
 				{#if reading}
-					<p class="muted">Reading the file…</p>
+					<p class="muted">{tr('Reading the file…')}</p>
 				{:else if busy}
-					<p class="muted">{message}</p>
-					<progress max="1" value={fraction} aria-label="Speech progress"></progress>
+					<p class="muted">{tr(message)}</p>
+					<progress max="1" value={fraction} aria-label={tr('Speech progress')}></progress>
 				{:else if need}
 					<p class="muted small">
 						<Icon name="cpu" size={14} />
 						{#if need >= modelBytes}
-							First use downloads the {formatBytes(need)} voice model once — then it works offline.
+							{tr('First use downloads the {need} voice model once — then it works offline.', {
+								need: formatBytes(need)
+							})}
 						{:else}
-							This voice downloads once ({formatBytes(need)}) — then it works offline.
+							{tr('This voice downloads once ({need}) — then it works offline.', {
+								need: formatBytes(need)
+							})}
 						{/if}
 					</p>
 				{/if}
-				{#if autoFrom}<p class="muted small">Hindi text, so a Hindi voice.</p>{/if}
+				{#if autoFrom}<p class="muted small">{tr('Hindi text, so a Hindi voice.')}</p>{/if}
 				{#if error}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
-						{error}
+						{tr(error)}
 					</p>{/if}
 			</div>
 			{#if audioUrl && spoken}
 				<figure class="result">
 					<audio controls src={audioUrl} data-testid="speech-audio"></audio>
 					<figcaption class="muted small">
-						{spoken.voice.name} · {minutes(seconds)} · WAV {formatBytes(audio?.size ?? 0)}
+						{tr('{name} · {value} · WAV {size}', {
+							name: spoken.voice.name,
+							value: minutes(seconds),
+							size: formatBytes(audio?.size ?? 0)
+						})}
 					</figcaption>
 				</figure>
 				<div class="actions">
-					<Button icon="download" onclick={save}>Download WAV</Button>
+					<Button icon="download" onclick={save}>{tr('Download WAV')}</Button>
 				</div>
 			{/if}
 			<p class="muted small">
-				<Icon name="shield-check" size={14} /> Spoken by Kokoro, an open AI voice model, on this device,
-				in English or Hindi.{previewVoice
-					? ' The quick preview uses a voice built into your device.'
-					: ''}
+				<Icon name="shield-check" size={14} />
+				{tr(
+					'Spoken by Kokoro, an open AI voice model, on this device, in English or Hindi.{value}',
+					{
+						value: previewVoice
+							? ' ' + tr('The quick preview uses a voice built into your device.')
+							: ''
+					}
+				)}
 			</p>
 		</section>
 	</div>

@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, tick } from 'svelte';
-	import { extOf, ToolError, type TFile } from '@tiffin/core';
+	import { phrase, extOf, ToolError, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
+
 	import { scoreboard, standings, type Standing } from '@tiffin/tools/data/standings';
 	import { MAX_INPUT } from '@tiffin/tools/lib/csv-check';
 	import type { Table } from '@tiffin/tools/lib/table';
@@ -17,14 +19,14 @@
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	const example =
 		'Place,Crew,Points\n1,"Kites, East",1250\n2,Sea Glass,900\n2,Paper Suns,900\n4,Fern,0';
-	const fields = ['Rank column', 'Team alias column', 'Score column'];
+	const fields = [uiLabel('Rank column'), uiLabel('Team alias column'), uiLabel('Score column')];
 	let table = $state.raw<Table>();
 	let columns = $state([-1, -1, -1]);
 	let through = $state(0);
 	let approved = $state.raw<Standing[]>();
 	let heading = $state<HTMLElement>();
-	let error = $state('');
-	let status = $state('');
+	let error = $state<UiMessage>('');
+	let status = $state<UiMessage>('');
 	let generation = 0;
 	const selection = $derived.by(() => {
 		const data = table;
@@ -32,7 +34,7 @@
 		return evaluate(() => standings(data, columns[0]!, columns[1]!, columns[2]!, through));
 	});
 
-	function clear(message = '') {
+	function clear(message: UiMessage = '') {
 		generation++;
 		error = message;
 		status = '';
@@ -52,7 +54,7 @@
 			const text = await readUtf8(file.blob, MAX_INPUT);
 			if (id !== generation) return;
 			table = scoreboard(text);
-			status = `${table.rows.length} team rows loaded.`;
+			status = phrase('{count} team rows loaded.', { count: table.rows.length });
 		} catch (e) {
 			if (id === generation) clear(problem(e, 'Could not read this CSV. Choose it again.'));
 		}
@@ -72,29 +74,29 @@
 </script>
 
 <Workspace>
-	<PrivacyPanel label="Completed scoreboard" onclear={() => clear()}>
-		<h2>Start with final standings</h2>
+	<PrivacyPanel label={tr('Completed scoreboard')} onclear={() => clear()}>
+		<h2>{tr('Start with final standings')}</h2>
 		<PrivateFile
 			{takeFiles}
-			title="Drop a completed scoreboard CSV"
-			hint="One UTF-8 CSV with headings, up to 1 MiB. Only import results you may share."
+			title={tr('Drop a completed scoreboard CSV')}
+			hint={tr('One UTF-8 CSV with headings, up to 1 MiB. Only import results you may share.')}
 			accept={['text/csv', '.csv']}
 			onfile={open}
 			onreject={clear}
 		/>
 		<div class="row">
-			<Button onclick={sample}>Use fictional results</Button>
-			<span role="status">{status}</span>
+			<Button onclick={sample}>{tr('Use fictional results')}</Button>
+			<span role="status">{tr(status)}</span>
 		</div>
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		{#if table}
-			<h2>Choose three public columns</h2>
+			<h2>{tr('Choose three public columns')}</h2>
 			<div class="mapping">
 				{#each fields as field, i (field)}
 					<label>
-						{field}
+						{tr(field)}
 						<select class="input" bind:value={columns[i]} onchange={() => (approved = undefined)}>
-							<option value={-1}>Choose a column</option>
+							<option value={-1}>{tr('Choose a column')}</option>
 							{#each table.headers as title, j (j)}
 								<option value={j}>{title}</option>
 							{/each}
@@ -102,25 +104,37 @@
 					</label>
 				{/each}
 				<label>
-					Ranks to show
+					{tr('Ranks to show')}
 					<select class="input" bind:value={through} onchange={() => (approved = undefined)}>
-						<option value={0}>All teams</option>
-						{#each [3, 5, 10, 20] as n (n)}<option value={n}>Ranks 1–{n}</option>{/each}
+						<option value={0}>{tr('All teams')}</option>
+						{#each [3, 5, 10, 20] as n (n)}<option value={n}>
+								{tr('Ranks 1–{count}', { count: n })}
+							</option>{/each}
 					</select>
 				</label>
 			</div>
 			<p class="hint">
-				Up to 24 teams per card. Ties keep their original rank and file order. No other columns or
-				source headings go on the card.
+				{tr(
+					'Up to 24 teams per card. Ties keep their original rank and file order. No other columns or source headings go on the card.'
+				)}
 			</p>
-			{#if selection?.error}<p role="alert">{selection.error}</p>{/if}
+			{#if selection?.error}<p role="alert">{tr(selection.error)}</p>{/if}
 			{#if selection?.result}
 				{@const rows = selection.result}
-				<h2>Review {rows.length} {rows.length === 1 ? 'team' : 'teams'}</h2>
-				<table aria-label="Public results">
+				<h2>
+					{tr('Review {count} {value}', {
+						count: rows.length,
+						value: rows.length === 1 ? tr('team') : tr('teams')
+					})}
+				</h2>
+				<table aria-label={tr('Public results')}>
 					<thead>
 						<tr>
-							<th scope="col">Rank</th><th scope="col">Team alias</th><th scope="col">Score</th>
+							<th scope="col">{tr('Rank')}</th><th scope="col">{tr('Team alias')}</th><th
+								scope="col"
+							>
+								{tr('Score')}
+							</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -130,19 +144,20 @@
 					</tbody>
 				</table>
 				<p>
-					Check each value. Use public aliases, not real names or contact details. Nothing will be
-					posted.
+					{tr(
+						'Check each value. Use public aliases, not real names or contact details. Nothing will be posted.'
+					)}
 				</p>
 				{#if approved === rows}
-					<h2 bind:this={heading} tabindex="-1">Results card preview</h2>
+					<h2 bind:this={heading} tabindex="-1">{tr('Results card preview')}</h2>
 					<CardPreview
 						draw={(canvas: HTMLCanvasElement) => drawStandings(canvas, rows)}
 						name="ctf-results"
-						label="Final standings matching the public results table"
+						label={tr('Final standings matching the public results table')}
 					/>
 				{:else}
 					<Button variant="primary" onclick={() => approve(rows)}>
-						Approve results & make card
+						{tr('Approve results & make card')}
 					</Button>
 				{/if}
 			{/if}
@@ -166,7 +181,7 @@
 	td {
 		padding: var(--s-2);
 		border-bottom: 1px solid var(--line);
-		text-align: left;
+		text-align: start;
 	}
 	th:first-child {
 		width: 24%;
@@ -176,7 +191,7 @@
 	}
 	th:last-child,
 	td:last-child {
-		text-align: right;
+		text-align: end;
 	}
 	thead {
 		background-color: var(--tile);

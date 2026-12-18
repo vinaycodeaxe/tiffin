@@ -1,4 +1,4 @@
-import { maxPixels, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
+import { phrase, maxPixels, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
 import { imageSizeFromHeader } from './imagesize';
 
 export type ImageFormat = 'jpeg' | 'png' | 'webp' | 'avif';
@@ -75,7 +75,11 @@ export async function decodeImage(file: TFile, device: DeviceInfo): Promise<Imag
 	const cap = maxPixels(device.platform);
 	if (size && size.width * size.height > cap) {
 		throw new ToolError(
-			`“${file.name}” is ${size.width}×${size.height} pixels — too large to open safely on this device.`,
+			phrase('“{name}” is {width}×{height} pixels — too large to open safely on this device.', {
+				name: file.name,
+				width: size.width,
+				height: size.height
+			}),
 			'Try a smaller image, or use a desktop computer.'
 		);
 	}
@@ -85,7 +89,7 @@ export async function decodeImage(file: TFile, device: DeviceInfo): Promise<Imag
 	} catch (e) {
 		if (isHeic) return decodeHeic(file, cap);
 		throw new ToolError(
-			`Couldn't open “${file.name}” as an image.`,
+			phrase("Couldn't open “{name}” as an image.", { name: file.name }),
 			'The format may not be supported in this browser, or the file is damaged.'
 		);
 	}
@@ -109,13 +113,13 @@ async function decodeHeic(file: TFile, cap: number): Promise<ImageBitmap> {
 	const decoder = new libheif.HeifDecoder();
 	const images = decoder.decode(new Uint8Array(await file.blob.arrayBuffer()));
 	const image = images[0];
-	if (!image) throw new ToolError(`Couldn't read “${file.name}” as a HEIC photo.`);
+	if (!image) throw new ToolError(phrase("Couldn't read “{name}” as a HEIC photo.", { name: file.name }));
 	const width = image.get_width();
 	const height = image.get_height();
-	if (width * height > cap) throw new ToolError(`“${file.name}” is too large to open safely on this device.`);
+	if (width * height > cap) throw new ToolError(phrase('“{name}” is too large to open safely on this device.', { name: file.name }));
 	const imageData = new ImageData(width, height);
 	await new Promise<void>((resolve, reject) =>
-		image.display(imageData, (d) => (d ? resolve() : reject(new ToolError(`Couldn't decode “${file.name}”.`))))
+		image.display(imageData, (d) => (d ? resolve() : reject(new ToolError(phrase("Couldn't decode “{name}”.", { name: file.name })))))
 	);
 	for (const img of images) img.free?.();
 	return createImageBitmap(imageData);

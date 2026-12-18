@@ -1,5 +1,8 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
+
 	import { duplexPlan, interleave, type Unpaired } from '@tiffin/tools/lib/pdf-duplex';
 	import type { ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import Button from '#lib/ui/Button.svelte';
@@ -15,8 +18,8 @@
 	let unpaired = $state<Unpaired>('');
 	let start = $state(0);
 	let job = $state.raw<AbortController>();
-	let error = $state('');
-	let status = $state('');
+	let error = $state<UiMessage>('');
+	let status = $state<UiMessage>('');
 	const front = $derived(documents[0]);
 	const back = $derived(documents[1]);
 	const plan = $derived(
@@ -45,7 +48,9 @@
 			const out = await interleave(front, back, reverse, unpaired, signal);
 			if (!signal.aborted) {
 				downloads.save(out);
-				status = `Reopened and checked ${plan.order.length} pages in preview order.`;
+				status = phrase('Reopened and checked {count} pages in preview order.', {
+					count: plan.order.length
+				});
 			}
 		} catch (e) {
 			if (!signal.aborted) {
@@ -69,7 +74,7 @@
 					reset();
 				}}
 			>
-				Swap stacks
+				{tr('Swap stacks')}
 			</Button>
 			<label class="row toggle">
 				<input
@@ -82,21 +87,22 @@
 						status = error = '';
 					}}
 				/>
-				Reverse backs
+				{tr('Reverse backs')}
 			</label>
-			<p class="muted">Reverse if the last back was scanned first.</p>
+			<p class="muted">{tr('Reverse if the last back was scanned first.')}</p>
 		</div>
 		{#if plan.extra}
 			<div class="unequal">
 				<p role="status">
-					The stacks have different lengths. {plan.extra} unpaired {plan.extra === 1
-						? 'page'
-						: 'pages'}
-					in {front.doc.getPageCount() > back.doc.getPageCount() ? 'fronts' : 'backs'}.
-					{plan.pending ? 'Only complete pairs are shown until you choose.' : ''}
+					{tr('The stacks have different lengths. {extra} unpaired {value} in {value2}. {value3}', {
+						extra: plan.extra,
+						value: plan.extra === 1 ? tr('page') : tr('pages'),
+						value2: front.doc.getPageCount() > back.doc.getPageCount() ? tr('fronts') : tr('backs'),
+						value3: plan.pending ? tr('Only complete pairs are shown until you choose.') : ''
+					})}
 				</p>
 				<label class="row">
-					Unpaired pages
+					{tr('Unpaired pages')}
 					<select
 						class="input"
 						required
@@ -107,31 +113,31 @@
 							status = error = '';
 						}}
 					>
-						<option value="">Choose an action</option>
-						<option value="append">Keep at the end</option>
-						<option value="pairs">Omit {plan.extra} · pairs only</option>
+						<option value="">{tr('Choose an action')}</option>
+						<option value="append">{tr('Keep at the end')}</option>
+						<option value="pairs">{tr('Omit {extra} · pairs only', { extra: plan.extra })}</option>
 					</select>
 				</label>
 			</div>
 		{/if}
-		<h2>Preview order · {plan.order.length} pages</h2>
-		<div class="order" role="group" aria-label="Output page order">
+		<h2>{tr('Preview order · {count} pages', { count: plan.order.length })}</h2>
+		<div class="order" role="group" aria-label={tr('Output page order')}>
 			{#each plan.order as step, i (i)}
 				<button
 					type="button"
 					aria-pressed={i === start || i === start + 1}
 					onclick={() => (start = i - (i % 2))}
 				>
-					{i + 1}. {step.side === 'front' ? 'Front' : 'Back'}
+					{i + 1}. {step.side === 'front' ? tr('Front') : tr('Back')}
 					{step.index + 1}
 				</button>
 			{/each}
 		</div>
 		<div class="previews">
 			{#each plan.order.slice(start, start + 2) as step, i (i)}
-				{@const label = `${step.side === 'front' ? 'Front' : 'Back'} ${step.index + 1}`}
+				{@const label = `${step.side === 'front' ? tr('Front') : tr('Back')} ${step.index + 1}`}
 				<figure>
-					<figcaption>Output {start + i + 1} · {label}</figcaption>
+					<figcaption>{tr('Output {value} · {label}', { value: start + i + 1, label })}</figcaption>
 					<PdfSheet
 						file={step.side === 'front' ? front.file : back.file}
 						page={step.index + 1}
@@ -149,7 +155,7 @@
 				disabled={!!job || plan.pending}
 				onclick={save}
 			>
-				Download PDF
+				{tr('Download PDF')}
 			</Button>
 			{#if job}
 				<Button
@@ -159,15 +165,16 @@
 						status = 'Cancelled. No PDF downloaded.';
 					}}
 				>
-					Cancel
+					{tr('Cancel')}
 				</Button>
 			{/if}
-			<p role="status">{status}</p>
+			<p role="status">{tr(status)}</p>
 		</div>
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		<p class="muted">
-			For scanned pages. Document-level bookmarks, interactive forms and attachments may not carry
-			over.
+			{tr(
+				'For scanned pages. Document-level bookmarks, interactive forms and attachments may not carry over.'
+			)}
 		</p>
 	{/if}
 </PdfIntake>

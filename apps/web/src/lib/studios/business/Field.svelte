@@ -18,6 +18,7 @@
 	{label}
 	{#if kind === 'notes'}
 		<textarea
+			dir="auto"
 			class="input"
 			rows="3"
 			maxlength={limit}

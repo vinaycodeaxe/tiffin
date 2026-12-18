@@ -1,4 +1,4 @@
-import { baseName, extOf, ToolError, type TFile } from '@tiffin/core';
+import { phrase, baseName, extOf, ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 import { hashBlob } from '../security/checksum.run';
 import { throwIfAborted, tick } from './util';
 
@@ -69,7 +69,7 @@ export async function sameBytes(a: Blob, b: Blob, signal: AbortSignal): Promise<
 	return true;
 }
 
-export async function findDuplicates(files: SelectedFile[], signal: AbortSignal, progress: (message: string) => void) {
+export async function findDuplicates(files: SelectedFile[], signal: AbortSignal, progress: (message: UiMessage) => void) {
 	throwIfAborted(signal);
 	const sizes = new Map<number, number>();
 	for (const { blob } of files) sizes.set(blob.size, (sizes.get(blob.size) ?? 0) + 1);
@@ -79,14 +79,14 @@ export async function findDuplicates(files: SelectedFile[], signal: AbortSignal,
 		if (i % 25 === 0) await tick();
 		throwIfAborted(signal);
 		try {
-			const label = `Checking ${i + 1} of ${candidates.length} size matches`;
+			const label = phrase('Checking {index} of {count} size matches', { index: i + 1, count: candidates.length });
 			progress(label);
-			const digest = await hashBlob(f.blob, 'sha256', (p) => progress(`${label} · ${Math.floor(100 * p)}%`), signal);
+			const digest = await hashBlob(f.blob, 'sha256', (p) => progress(phrase('{label} · {percent}%', { label, percent: Math.floor(100 * p) })), signal);
 			const key = `${f.blob.size}:${digest}`;
 			const groups = buckets.get(key) ?? [];
 			let match: SelectedFile[] | undefined;
 			for (const group of groups) {
-				progress(`Comparing bytes · ${i + 1} of ${candidates.length}`);
+				progress(phrase('Comparing bytes · {index} of {count}', { index: i + 1, count: candidates.length }));
 				if (await sameBytes(group[0]!.blob, f.blob, signal)) {
 					match = group;
 					break;
@@ -98,7 +98,10 @@ export async function findDuplicates(files: SelectedFile[], signal: AbortSignal,
 		} catch (e) {
 			throwIfAborted(signal);
 			if (e instanceof ToolError || e instanceof TypeError) throw e;
-			throw new ToolError(`Comparison incomplete at “${f.path}”.`, 'Check that the files are readable and choose them again.');
+			throw new ToolError(
+				phrase('Comparison incomplete at “{path}”.', { path: f.path }),
+				'Check that the files are readable and choose them again.'
+			);
 		}
 	}
 	throwIfAborted(signal);
@@ -130,8 +133,8 @@ export function storageReport(files: SelectedFile[]) {
 		total += blob.size;
 		if (!Number.isSafeInteger(total)) throw new ToolError('This selection is too large to total exactly.');
 		const ext = extOf(path.slice(path.lastIndexOf('/') + 1));
-		add(types, ext ? `.${ext}` : 'No extension', blob.size);
-		if (!path.includes('/')) add(folders, 'Folder unavailable', blob.size);
+		add(types, ext ? `.${ext}` : uiLabel('No extension'), blob.size);
+		if (!path.includes('/')) add(folders, uiLabel('Folder unavailable'), blob.size);
 		for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
 			add(folders, path.slice(0, i + 1), blob.size);
 		}

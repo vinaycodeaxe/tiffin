@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { untrack } from 'svelte';
-	import { resolveParams, ToolError, type Params, type ParamSpec, type TFile } from '@tiffin/core';
+	import {
+		resolveParams,
+		ToolError,
+		type Params,
+		type ParamSpec,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import { faviconSet } from '@tiffin/tools/image/favicon.run';
 	import { graphemes } from '@tiffin/tools/lib/wrap';
 	import { fontFor } from '@tiffin/tools/lib/watermark';
@@ -17,8 +26,8 @@
 	let canvas = $state<HTMLCanvasElement>();
 	let results = $state.raw<TFile[]>([]);
 	let job = $state.raw<AbortController>();
-	let error = $state('');
-	let exportError = $state('');
+	let error = $state<UiMessage>('');
+	let exportError = $state<UiMessage>('');
 	const mark = $derived(text.trim());
 
 	function cancel() {
@@ -77,39 +86,45 @@
 
 <Workspace>
 	<div class="split">
-		<section class="card panel" aria-label="Icon artwork">
-			<h2>Initials or emoji</h2>
+		<section class="card panel" aria-label={tr('Icon artwork')}>
+			<h2>{tr('Initials or emoji')}</h2>
 			<div class="pair">
 				<label>
-					Icon text<input class="input" maxlength="48" autocomplete="off" bind:value={text} />
+					{tr('Icon text')}<input
+						class="input"
+						maxlength="48"
+						autocomplete="off"
+						bind:value={text}
+					/>
 				</label>
-				<label>Letter colour<input class="input" type="color" bind:value={ink} /></label>
+				<label>{tr('Letter colour')}<input class="input" type="color" bind:value={ink} /></label>
 			</div>
 			<div class="stage">
 				<canvas
 					bind:this={canvas}
-					aria-label="Icon artwork before padding"
+					aria-label={tr('Icon artwork before padding')}
 					style:background={String(options.background)}
 				></canvas>
 			</div>
 			<p class="hint">
-				Artwork on the launcher background, before padding. Emoji use your device’s fonts and may
-				keep their own colours. Check the preview for missing characters. Nothing goes to the shelf.
+				{tr(
+					'Artwork on the launcher background, before padding. Emoji use your device’s fonts and may keep their own colours. Check the preview for missing characters. Nothing goes to the shelf.'
+				)}
 			</p>
-			{#if error || exportError}<p role="alert">{error || exportError}</p>{/if}
+			{#if error || exportError}<p role="alert">{tr(error || exportError)}</p>{/if}
 			{#if job}
-				<Button onclick={cancel}>Cancel</Button>
+				<Button onclick={cancel}>{tr('Cancel')}</Button>
 			{:else if results.length}
 				{#each results as file (file.name)}
-					<PrivateDownload {file} label="Download {file.name}" />
+					<PrivateDownload {file} label={tr('Download {name}', { name: file.name })} />
 				{/each}
 			{:else}
 				<Button variant="primary" disabled={!canvas || !!error} onclick={generate}>
-					Generate icons
+					{tr('Generate icons')}
 				</Button>
 			{/if}
 		</section>
-		<section class="card panel" aria-label="Icon options">
+		<section class="card panel" aria-label={tr('Icon options')}>
 			<ParamsForm {specs} bind:values={options} idPrefix="initials" />
 		</section>
 	</div>

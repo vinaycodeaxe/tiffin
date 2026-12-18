@@ -1,4 +1,5 @@
-import { ToolError } from '@tiffin/core';
+import { ToolError, uiLabel } from '@tiffin/core';
+
 
 const regexLimit = 5000;
 const resultLimit = 2_000_000;
@@ -23,8 +24,8 @@ export interface RegexMatch {
 export const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function sizeError({ pattern, text, replacement }: RegexOptions) {
-	if (pattern.length > 4096 || replacement.length > 4096) return 'Use up to 4,096 characters for the pattern and replacement.';
-	if (text.length > 1_000_000) return 'Use up to 1,000,000 characters of test text.';
+	if (pattern.length > 4096 || replacement.length > 4096) return uiLabel('Use up to 4,096 characters for the pattern and replacement.');
+	if (text.length > 1_000_000) return uiLabel('Use up to 1,000,000 characters of test text.');
 	return null;
 }
 

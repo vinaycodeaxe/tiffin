@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Icon from './Icon.svelte';
 
@@ -10,20 +11,25 @@
 	} as const;
 </script>
 
-<div class="toasts" role="region" aria-label="Notifications" aria-live="polite">
+<div class="toasts" role="region" aria-label={tr('Notifications')} aria-live="polite">
 	{#each toasts.items as t (t.id)}
 		<div class="toast {t.kind}" role={t.kind === 'error' ? 'alert' : 'status'}>
 			<span class="ic"><Icon name={ICON[t.kind]} size={18} /></span>
 			<div class="body">
-				<strong>{t.title}</strong>
-				{#if t.body}<p>{t.body}</p>{/if}
+				<strong>{tr(t.title)}</strong>
+				{#if t.body}<p>{tr(t.body)}</p>{/if}
 			</div>
 			{#if t.action}
 				<button class="act" type="button" onclick={() => (t.action!.run(), toasts.dismiss(t.id))}>
-					{t.action.label}
+					{tr(t.action.label)}
 				</button>
 			{/if}
-			<button class="x" type="button" aria-label="Dismiss" onclick={() => toasts.dismiss(t.id)}>
+			<button
+				class="x"
+				type="button"
+				aria-label={tr('Dismiss')}
+				onclick={() => toasts.dismiss(t.id)}
+			>
 				<Icon name="x" size={16} />
 			</button>
 		</div>
@@ -34,7 +40,7 @@
 	.toasts {
 		position: fixed;
 		z-index: 60;
-		right: 16px;
+		inset-inline-end: 16px;
 		bottom: calc(16px + env(safe-area-inset-bottom));
 		display: grid;
 		gap: 8px;

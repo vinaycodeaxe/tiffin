@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel, type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		adjustPhoto,
 		drawLayer,
@@ -15,14 +17,14 @@
 	let { image, format }: { image: ImageBitmap; format: 'png' | 'jpeg' } = $props();
 	const effects = [
 		['none', 'None'],
-		['mono', 'Black and white'],
-		['sepia', 'Sepia'],
-		['negative', 'Negative']
+		['mono', uiLabel('Black and white')],
+		['sepia', uiLabel('Sepia')],
+		['negative', uiLabel('Negative')]
 	] as const;
 	const sliders = [
-		['exposure', 'Exposure', -2, 2, 0.1, ' EV'],
-		['saturation', 'Saturation', 0, 200, 1, '%'],
-		['warmth', 'Warmth', -60, 60, 1, '']
+		['exposure', uiLabel('Exposure'), -2, 2, 0.1, ' EV'],
+		['saturation', uiLabel('Saturation'), 0, 200, 1, '%'],
+		['warmth', uiLabel('Warmth'), -60, 60, 1, '']
 	] as const;
 	type Edit = { tone: Adjustments; layers: Layer[] };
 	let edit = $state.raw<Edit>({ tone: original, layers: [] });
@@ -31,8 +33,8 @@
 	const tone = $derived(draft ?? edit.tone);
 	let base = $state.raw<HTMLCanvasElement>();
 	let canvas = $state<HTMLCanvasElement>();
-	let renderError = $state('');
-	let layerError = $state('');
+	let renderError = $state<UiMessage>('');
+	let layerError = $state<UiMessage>('');
 	let mode = $state<'text' | 'draw'>('text');
 	let text = $state('');
 	let colour = $state('#ffffff');
@@ -184,10 +186,10 @@
 
 {#snippet position(label: string, value: number, set: (v: number) => void, min = 0, max = 100)}
 	<label>
-		<span class="row between">{label}<span class="mono hint">{value}%</span></span>
+		<span class="row between">{tr(label)}<span class="mono hint">{value}%</span></span>
 		<input
 			type="range"
-			aria-label={label}
+			aria-label={tr(label)}
 			{min}
 			{max}
 			{value}
@@ -198,12 +200,18 @@
 {/snippet}
 
 <div class="split">
-	<section class="card panel" aria-label="Photo preview">
+	<section class="card panel" aria-label={tr('Photo preview')}>
 		<div class="row between">
-			<h2>Live preview</h2>
-			<span class="mono hint">{image.width} × {image.height} px</span>
+			<h2>{tr('Live preview')}</h2>
+			<span class="mono hint">
+				{tr('{width} × {height} px', { width: image.width, height: image.height })}
+			</span>
 		</div>
-		<div class="stage grid-bg" role="img" aria-label="Edited photo with {layerCount}">
+		<div
+			class="stage grid-bg"
+			role="img"
+			aria-label={tr('Edited photo with {layerCount}', { layerCount })}
+		>
 			<canvas
 				bind:this={canvas}
 				class:draw={mode === 'draw' && ready && !full}
@@ -216,24 +224,32 @@
 		</div>
 		<div class="row between">
 			<p role="status" class="hint">
-				{#if !ready && !renderError}Adjusting…{:else}
-					{layerCount} · {history.length} {history.length === 1 ? 'edit' : 'edits'} to undo
+				{#if !ready && !renderError}{tr('Adjusting…')}{:else}
+					{tr('{layerCount} · {count} {value} to undo', {
+						layerCount,
+						count: history.length,
+						value: history.length === 1 ? tr('edit') : tr('edits')
+					})}
 				{/if}
 			</p>
-			<Button icon="undo-2" disabled={!history.length || !!stroke} onclick={undo}>Undo</Button>
+			<Button icon="undo-2" disabled={!history.length || !!stroke} onclick={undo}>
+				{tr('Undo')}
+			</Button>
 			<CanvasDownload {canvas} name="edited-photo" {format} disabled={!ready || !!stroke} />
 		</div>
-		{#if renderError}<p role="alert">{renderError}</p>{/if}
+		{#if renderError}<p role="alert">{tr(renderError)}</p>{/if}
 	</section>
 	<div class="fields">
-		<section class="card panel" aria-label="Photo adjustments">
-			<h2>Light & colour</h2>
+		<section class="card panel" aria-label={tr('Photo adjustments')}>
+			<h2>{tr('Light & colour')}</h2>
 			{#each sliders as [key, label, min, max, step, unit] (key)}
 				<label>
-					<span class="row between">{label}<span class="mono hint">{tone[key]}{unit}</span></span>
+					<span class="row between">
+						{tr(label)}<span class="mono hint">{tone[key]}{unit}</span>
+					</span>
 					<input
 						type="range"
-						aria-label={label}
+						aria-label={tr(label)}
 						{min}
 						{max}
 						{step}
@@ -246,7 +262,7 @@
 				</label>
 			{/each}
 			<label>
-				Effect
+				{tr('Effect')}
 				<select
 					class="input"
 					value={tone.effect}
@@ -256,15 +272,15 @@
 							tone: { ...tone, effect: effects[e.currentTarget.selectedIndex]![0] }
 						})}
 				>
-					{#each effects as [value, label] (value)}<option {value}>{label}</option>{/each}
+					{#each effects as [value, label] (value)}<option {value}>{tr(label)}</option>{/each}
 				</select>
 			</label>
 		</section>
-		<section class="card panel" aria-label="Add a layer">
+		<section class="card panel" aria-label={tr('Add a layer')}>
 			<div class="row between">
-				<h2>Layers</h2>
+				<h2>{tr('Layers')}</h2>
 				<Segmented
-					label="Layer type"
+					label={tr('Layer type')}
 					bind:value={mode}
 					options={[
 						{ value: 'text', label: 'Text' },
@@ -272,45 +288,57 @@
 					]}
 				/>
 			</div>
-			<label class="row">Ink colour <input type="color" bind:value={colour} /></label>
+			<label class="row">{tr('Ink colour')} <input type="color" bind:value={colour} /></label>
 			{#if mode === 'text'}
 				<label>
-					Text layer
+					{tr('Text layer')}
 					<input
 						class="input"
 						autocomplete="off"
 						spellcheck="false"
-						placeholder="Add a label"
+						placeholder={tr('Add a label')}
 						bind:value={text}
 					/>
 				</label>
 				{@render position('Text size', textSize, (n) => (textSize = n), 2, 60)}
-				<p class="hint">Centre the label with X and Y. Anything outside the photo is clipped.</p>
+				<p class="hint">
+					{tr('Centre the label with X and Y. Anything outside the photo is clipped.')}
+				</p>
 			{:else}
-				{@render position('Brush width', brush, (n) => (brush = n), 1, 25)}
-				<p class="hint">Drag on the photo, or set the start and end points to draw a line.</p>
+				{@render position(uiLabel('Brush width'), brush, (n) => (brush = n), 1, 25)}
+				<p class="hint">
+					{tr('Drag on the photo, or set the start and end points to draw a line.')}
+				</p>
 			{/if}
 			<div class="coords">
-				{@render position(mode === 'text' ? 'Text X' : 'Start X', x, (n) => (x = n))}
-				{@render position(mode === 'text' ? 'Text Y' : 'Start Y', y, (n) => (y = n))}
+				{@render position(
+					mode === 'text' ? uiLabel('Text X') : uiLabel('Start X'),
+					x,
+					(n) => (x = n)
+				)}
+				{@render position(
+					mode === 'text' ? uiLabel('Text Y') : uiLabel('Start Y'),
+					y,
+					(n) => (y = n)
+				)}
 				{#if mode === 'draw'}
-					{@render position('End X', endX, (n) => (endX = n))}
-					{@render position('End Y', endY, (n) => (endY = n))}
+					{@render position(uiLabel('End X'), endX, (n) => (endX = n))}
+					{@render position(uiLabel('End Y'), endY, (n) => (endY = n))}
 				{/if}
 			</div>
 			{#if mode === 'text'}
-				<Button icon="plus" disabled={!ready || full} onclick={addText}>Add text</Button>
+				<Button icon="plus" disabled={!ready || full} onclick={addText}>{tr('Add text')}</Button>
 			{:else}
 				<Button
 					icon="pen-line"
 					disabled={!ready || full || !!stroke}
 					onclick={() => add(drawing([point(x, y), point(endX, endY)]))}
 				>
-					Add line
+					{tr('Add line')}
 				</Button>
 			{/if}
-			{#if full}<p role="status">At the 60-layer limit. Undo to remove a layer.</p>{/if}
-			{#if layerError}<p role="alert">{layerError}</p>{/if}
+			{#if full}<p role="status">{tr('At the 60-layer limit. Undo to remove a layer.')}</p>{/if}
+			{#if layerError}<p role="alert">{tr(layerError)}</p>{/if}
 		</section>
 	</div>
 </div>

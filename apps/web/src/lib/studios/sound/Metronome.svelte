@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
@@ -110,19 +111,21 @@
 />
 
 <Workspace>
-	<section class="card panel" aria-label="Practice clock">
+	<section class="card panel" aria-label={tr('Practice clock')}>
 		<div class="row between">
 			<div role="timer">
 				{#if current < 0}
-					{running ? 'Starting…' : 'Stopped'}
+					{running ? tr('Starting…') : tr('Stopped')}
 				{:else}
-					Bar {bar} · Beat {current + 1} of {beats}
+					{tr('Bar {bar} · Beat {value} of {beats}', { bar, value: current + 1, beats })}
 				{/if}
 			</div>
 			{#if running}
-				<Button variant="primary" icon="square" onclick={stop}>Stop</Button>
+				<Button variant="primary" icon="square" onclick={stop}>{tr('Stop')}</Button>
 			{:else}
-				<Button variant="primary" icon="play" onclick={start} disabled={!valid}>Start</Button>
+				<Button variant="primary" icon="play" onclick={start} disabled={!valid}>
+					{tr('Start')}
+				</Button>
 			{/if}
 		</div>
 		<div class="count" aria-hidden="true">
@@ -136,14 +139,14 @@
 				</span>
 			{/each}
 		</div>
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		<div class="pair">
 			<label>
-				Beats per minute
+				{tr('Beats per minute')}
 				<input class="input" type="number" min="30" max="240" bind:value={bpm} oninput={stop} />
 			</label>
 			<label>
-				Beats per bar
+				{tr('Beats per bar')}
 				<select class="input" bind:value={beats} onchange={stop}>
 					{#each Array.from({ length: 12 }, (_, i) => i + 1) as count (count)}
 						<option value={count}>{count}</option>
@@ -151,32 +154,32 @@
 				</select>
 			</label>
 			<label>
-				Adjust tempo
+				{tr('Adjust tempo')}
 				<input type="range" min="30" max="240" bind:value={bpm} aria-valuetext="{bpm} BPM" />
 			</label>
 			<label>
-				Volume: {volume}%
+				{tr('Volume: {volume}%', { volume })}
 				<input type="range" min="0" max="100" bind:value={volume} aria-valuetext="{volume}%" />
 			</label>
 		</div>
-		{#if !valid}<p role="alert">Enter a whole number from 30 to 240 BPM.</p>{/if}
-		<h2>Beat pattern</h2>
+		{#if !valid}<p role="alert">{tr('Enter a whole number from 30 to 240 BPM.')}</p>{/if}
+		<h2>{tr('Beat pattern')}</h2>
 		<div class="pattern">
 			{#each pattern.slice(0, beats) as _, i (i)}
 				<label>
-					Beat {i + 1}
+					{tr('Beat {index}', { index: i + 1 })}
 					<select class="input" bind:value={pattern[i]}>
-						<option value="accent">Accent</option>
-						<option value="normal">Normal</option>
-						<option value="rest">Rest</option>
+						<option value="accent">{tr('Accent')}</option>
+						<option value="normal">{tr('Normal')}</option>
+						<option value="rest">{tr('Rest')}</option>
 					</select>
 				</label>
 			{/each}
 		</div>
 		<p class="hint">
-			Accents are higher and louder. Rests count silently. Move the sliders while playing, or set
-			volume to zero for a visual beat. Typing a tempo, changing the bar length or leaving this tab
-			stops the clock.
+			{tr(
+				'Accents are higher and louder. Rests count silently. Move the sliders while playing, or set volume to zero for a visual beat. Typing a tempo, changing the bar length or leaving this tab stops the clock.'
+			)}
 		</p>
 	</section>
 </Workspace>

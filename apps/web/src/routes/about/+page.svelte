@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import copyleft from '#lib/copyleft.json';
 	import { licenceParts } from '#lib/licence-ids.js';
 	import { link, packsOrigin } from '#lib/paths.js';
@@ -213,7 +214,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{pageTitle('About & licences')}</title>
+	<title>{pageTitle(tr('About & licences'))}</title>
 	<meta name="description" content={description} />
 	<link rel="canonical" href={publicUrl('/about')} />
 </svelte:head>
@@ -222,52 +223,56 @@
 	<header class="head">
 		<TiffinBot mood="happy" size={96} />
 		<div>
-			<h1>About Tiffin</h1>
+			<h1>{tr('About Tiffin')}</h1>
 			<p class="muted lede">
-				A <em>tiffin</em> is a stacked lunchbox: separate tins that travel together. Tiffin brings
-				{TOOL_COUNT} small tools to your device instead of sending your files to someone else's server.
-				You can stack compatible tools into recipes.
+				{tr(
+					"A tiffin is a stacked lunchbox: separate tins that travel together. Tiffin brings {TOOL_COUNT} small tools to your device instead of sending your files to someone else's server. You can stack compatible tools into recipes.",
+					{ TOOL_COUNT }
+				)}
 			</p>
 		</div>
 	</header>
 
 	<section class="card block">
-		<h2>Principles</h2>
+		<h2>{tr('Principles')}</h2>
 		<ul>
 			<li>
-				<strong>Private by construction.</strong> No uploads, no accounts, no tracking — enforced by the
-				browser, not just promised.
+				<strong>{tr('Private by construction.')}</strong>
+				{tr('No uploads, no accounts, no tracking — enforced by the browser, not just promised.')}
 			</li>
 			<li>
-				<strong>Works offline.</strong> Tools you've used keep working without a connection; download
-				the rest in Settings.
+				<strong>{tr('Works offline.')}</strong>
+				{tr("Tools you've used keep working without a connection; download the rest in Settings.")}
 			</li>
 			<li>
-				<strong>Respectful design.</strong> No streaks, nagging or dark patterns. Calm mode switches off
-				every engagement feature.
+				<strong>{tr('Respectful design.')}</strong>
+				{tr(
+					'No streaks, nagging or dark patterns. Calm mode switches off every engagement feature.'
+				)}
 			</li>
 			<!-- Only while the source is published (SOURCE_URL). -->
 			{#if SITE.source}
 				<li>
-					<strong>Open source.</strong> Licensed under the
+					<strong>{tr('Open source.')}</strong>
+					{tr('Licensed under the')}
 					<a href={link('/licenses/texts/AGPL-3.0-only.txt')}>GNU AGPL-3.0</a>.
-					<a href={SITE.source} rel="noopener noreferrer">Read the code</a>.
+					<a href={SITE.source} rel="noopener noreferrer">{tr('Read the code')}</a>.
 				</li>
 			{/if}
 		</ul>
 	</section>
 
 	<section class="card block" aria-labelledby="credits-h">
-		<h2 id="credits-h">Built on open source</h2>
-		<p class="muted">Tiffin stands on the work of these projects. Thank you.</p>
+		<h2 id="credits-h">{tr('Built on open source')}</h2>
+		<p class="muted">{tr('Tiffin stands on the work of these projects. Thank you.')}</p>
 		<div class="table-wrap">
 			<table>
 				<thead>
 					<tr>
-						<th scope="col">Project</th><th scope="col">By</th><th scope="col">Licence</th><th
-							scope="col"
-						>
-							Used for
+						<th scope="col">{tr('Project')}</th><th scope="col">{tr('By')}</th><th scope="col">
+							{tr('Licence')}
+						</th><th scope="col">
+							{tr('Used for')}
 						</th>
 					</tr>
 				</thead>
@@ -277,7 +282,7 @@
 							<th scope="row">{c.name}</th><td>{c.by}</td><td class="mono">
 								{@render licence(c.license)}
 							</td><td class="muted">
-								{c.use}
+								{tr(c.use)}
 							</td>
 						</tr>
 					{/each}
@@ -285,32 +290,43 @@
 			</table>
 		</div>
 		<p class="muted small">
-			Each licence links to its full text, and the
-			<a href={link('/licenses/notices.txt')}>third-party notices</a> reproduce the licence files and
-			copyright notices of everything Tiffin includes.
+			{tr('Each licence links to its full text, and the')}
+			<a href={link('/licenses/notices.txt')}>{tr('third-party notices')}</a>
+			{tr('reproduce the licence files and copyright notices of everything Tiffin includes.')}
 		</p>
 		<p class="muted small">
-			Model files are downloaded from {packsOrigin
-				? `Tiffin's own model host, ${new URL(packsOrigin).host}`
-				: "Tiffin's own server"}, never from third parties at runtime. Each is pinned by SHA-256
-			hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads
-			and manages itself.
+			{tr(
+				'Model files are downloaded from {value}, never from third parties at runtime. Each is pinned by SHA-256 hash. Translate and Summarize use the model built into Google Chrome, which Chrome downloads and manages itself.',
+				{
+					value: packsOrigin
+						? tr("Tiffin's own model host, {value}", { value: new URL(packsOrigin).host })
+						: tr("Tiffin's own server")
+				}
+			)}
 		</p>
 	</section>
 
 	<section class="card block" aria-labelledby="sources-h">
-		<h2 id="sources-h">Source code of copyleft components</h2>
+		<h2 id="sources-h">{tr('Source code of copyleft components')}</h2>
 		<p class="muted">
-			These components are under copyleft licences, which give you the right to their source code.
-			Here it is, at the versions Tiffin ships{COPYLEFT.some((c) => c.patches?.length)
-				? ', with the changes Tiffin made to them'
-				: ''}.
+			{tr(
+				'These components are under copyleft licences, which give you the right to their source code. Here it is, at the versions Tiffin ships{value}.',
+				{
+					value: COPYLEFT.some((c) => c.patches?.length)
+						? tr(', with the changes Tiffin made to them')
+						: ''
+				}
+			)}
 		</p>
 		<div class="table-wrap">
 			<table>
 				<thead>
 					<tr>
-						<th scope="col">Component</th><th scope="col">Licence</th><th scope="col">Source</th>
+						<th scope="col">{tr('Component')}</th><th scope="col">{tr('Licence')}</th><th
+							scope="col"
+						>
+							{tr('Source')}
+						</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -319,20 +335,23 @@
 						{@const build = c.build && sourceLink(c.build, 'build')}
 						<tr>
 							<th scope="row">
-								{c.name} <span class="muted small">in {c.in ?? `the ${c.pack} pack`}</span>
+								{c.name}
+								<span class="muted small">
+									{tr('in {value}', { value: c.in ?? tr('the {pack} pack', { pack: c.pack }) })}
+								</span>
 							</th>
 							<td class="mono">{@render licence(c.license)}</td>
 							<td>
 								<a href={source.href} rel={source.rel}>{source.text}</a>
 								{#if build}
-									· built with <a href={build.href} rel={build.rel}>{build.text}</a>
+									{tr('· built with')} <a href={build.href} rel={build.rel}>{build.text}</a>
 								{/if}
 								{#each c.patches ?? [] as patch (patch)}
 									· <a href={link(`/licenses/patches/${patch.split('/').pop()}`)}>
-										Tiffin's changes
+										{tr("Tiffin's changes")}
 									</a>
 								{/each}
-								{#if c.note}<br /><span class="muted small">{c.note}</span>{/if}
+								{#if c.note}<br /><span class="muted small">{tr(c.note)}</span>{/if}
 							</td>
 						</tr>
 					{/each}
@@ -379,7 +398,7 @@
 	}
 	ul {
 		margin: 0;
-		padding-left: 1.2em;
+		padding-inline-start: 1.2em;
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-2);
@@ -394,7 +413,7 @@
 	}
 	th,
 	td {
-		text-align: left;
+		text-align: start;
 		padding: 10px 12px 10px 0;
 		border-bottom: 1px solid var(--line);
 		vertical-align: top;

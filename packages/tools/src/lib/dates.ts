@@ -67,8 +67,8 @@ export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** "15 August 1995" */
-export function formatLongDate(d: YMD): string {
-	return `${d.d} ${MONTHS[d.m - 1]} ${d.y}`;
+export function formatLongDate(d: YMD, translate: (month: string) => string = (s) => s): string {
+	return `${d.d} ${translate(MONTHS[d.m - 1]!)} ${d.y}`;
 }
 
 export interface Age {

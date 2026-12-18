@@ -1,4 +1,4 @@
-import { parsePageRanges, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, parsePageRanges, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { autoMargins, contentBounds, cropBox, displaySize, MM, parseArea, areaMargins, type Margins } from '../lib/pdf-crop';
 import { pageGeometry } from '../lib/pdf-edit';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
@@ -14,13 +14,11 @@ export const run: RunFn = async (files, params, ctx) => {
 	const password = str(params.password) || undefined;
 	const doc = await loadPdf(bytes, f.name, password);
 	const pages = doc.getPages();
-	let indices: number[];
-	try {
-		indices = parsePageRanges(str(params.pages, 'all'), pages.length);
-	} catch (e) {
-		throw new ToolError((e as Error).message);
-	}
-	if (!indices.length) throw new ToolError('None of those pages exist in this PDF.', `It has ${pages.length} page(s).`);
+	const indices = parsePageRanges(str(params.pages, 'all'), pages.length);
+	if (!indices.length) throw new ToolError(
+		'None of those pages exist in this PDF.',
+		phrase('It has {count} page(s).', { count: pages.length })
+	);
 	const mode = str(params.mode, 'margins');
 	const area = parseArea(str(params.area));
 	if (mode === 'area' && !area) throw new ToolError('Draw the area to keep on the page preview first.', 'Or switch to Margins and type the sizes.');
@@ -32,7 +30,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		let blank = 0;
 		for (const [k, i] of indices.entries()) {
 			throwIfAborted(ctx.signal);
-			ctx.progress(k / indices.length, `Cropping page ${i + 1}`);
+			ctx.progress(k / indices.length, phrase('Cropping page {index}', { index: i + 1 }));
 			const page = pages[i]!;
 			const g = pageGeometry(page);
 			const box = { x: g.x, y: g.y, width: g.width, height: g.height };
@@ -60,13 +58,22 @@ export const run: RunFn = async (files, params, ctx) => {
 			}
 			const next = cropBox(box, g.rotation, m);
 			if (next.width < MIN_SIDE || next.height < MIN_SIDE) {
-				throw new ToolError(`Page ${i + 1} would be smaller than half an inch.`, 'Use smaller margins or a bigger area.');
+				throw new ToolError(
+					phrase('Page {index} would be smaller than half an inch.', { index: i + 1 }),
+					'Use smaller margins or a bigger area.'
+				);
 			}
 			page.setCropBox(next.x, next.y, next.width, next.height);
 			cropped++;
 		}
 		if (!cropped) throw new ToolError('Nothing to crop — the selected pages are blank.');
-		ctx.log(`${f.name}: cropped ${cropped} page${cropped === 1 ? '' : 's'}${blank ? `; ${blank} blank page(s) left as they were` : ''}`);
+		ctx.log(
+			phrase(cropped === 1 ? '{name}: cropped {cropped} page{value2}' : '{name}: cropped {cropped} pages{value2}', {
+				name: f.name,
+				cropped,
+				value2: blank ? phrase('; {blank} blank page(s) left as they were', { blank }) : ''
+			})
+		);
 		return [makeFile(renameFile(f.name, { suffix: 'cropped' }), PDF_MIME, u8Part(await savePdf(doc)))];
 	} finally {
 		if (pdfjs) await closePdfjs(pdfjs);

@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, renderMessage, ToolError, uiLabel } from '@tiffin/core';
 import { basisPoints, checkedTotal, divide, requireCurrency, units, whole } from './amounts';
 import { whatPercent } from './percent';
 import { category } from './units';
@@ -25,21 +25,21 @@ export interface Pack {
 
 export function comparePacks(code: string, packs: Pack[]) {
 	const { decimals } = requireCurrency(code);
-	if (packs.length < 2 || packs.length > MAX_PACKS) throw new ToolError(`Compare 2 to ${MAX_PACKS} packs.`);
+	if (packs.length < 2 || packs.length > MAX_PACKS) throw new ToolError(phrase('Compare 2 to {MAX_PACKS} packs.', { MAX_PACKS }));
 	const rows = packs.map((pack, i) => {
-		const name = `Pack ${i + 1}`;
+		const name = phrase('Pack {index}', { index: i + 1 });
 		const u = PACK_UNITS.find((u) => u.id === pack.unit);
-		if (!u) throw new ToolError(`${name}: choose a unit.`);
-		const size = units(pack.size, u.base === 'item' ? 0 : 3, `${name} size`);
-		if (!size) throw new ToolError(`${name}: enter a size greater than zero.`);
-		const price = units(pack.price, decimals, `${name} price`);
-		const first = basisPoints(pack.discount, `${name} discount`);
-		const second = basisPoints(pack.extra, `${name} extra discount`);
+		if (!u) throw new ToolError(phrase('{name}: choose a unit.', { name }));
+		const size = units(pack.size, u.base === 'item' ? 0 : 3, phrase('{name} size', { name }));
+		if (!size) throw new ToolError(phrase('{name}: enter a size greater than zero.', { name }));
+		const price = units(pack.price, decimals, phrase('{name} price', { name }));
+		const first = basisPoints(pack.discount, phrase('{name} discount', { name }));
+		const second = basisPoints(pack.extra, phrase('{name} extra discount', { name }));
 		const net = divide(BigInt(price) * BigInt(10000 - first) * BigInt(10000 - second), 10000n ** 2n);
 		// All supported factors, including ounces, have at most 12 decimal places.
 		const quantity = BigInt(size) * BigInt(Math.round(u.factor * 1e12)) * (u.base === 'item' ? 1000n : 1n);
 		const perUnit = checkedTotal(net * 1e15 / Number(quantity));
-		return { name, base: u.base, net, saving: price - net, quantity, perUnit };
+		return { name: renderMessage(name), base: u.base, net, saving: price - net, quantity, perUnit };
 	});
 	const base = rows[0]!.base;
 	if (rows.some((row) => row.base !== base))
@@ -60,7 +60,7 @@ export interface PriceInput {
 
 export function pricing(code: string, input: PriceInput) {
 	const { decimals } = requireCurrency(code);
-	let cost = input.solve === 'cost' ? 0 : units(input.cost, decimals, 'Cost');
+	let cost = input.solve === 'cost' ? 0 : units(input.cost, decimals, uiLabel('Cost'));
 	let price = input.solve === 'price' ? 0 : units(input.price, decimals, 'Selling price');
 	if (input.solve !== 'rates') {
 		const margin = input.basis === 'margin';
@@ -86,9 +86,9 @@ export function breakEven(code: string, fixedCost: string, sellingPrice: string,
 	const { decimals } = requireCurrency(code);
 	const fixed = units(fixedCost, decimals, 'Fixed costs');
 	const price = units(sellingPrice, decimals, 'Selling price');
-	const contribution = price - units(variableCost, decimals, 'Variable cost');
+	const contribution = price - units(variableCost, decimals, uiLabel('Variable cost'));
 	const required = !fixed ? 0 : contribution <= 0 ? null : divide(BigInt(fixed), BigInt(contribution), 'up');
-	const plan = planned.trim() ? whole(planned, 'Planned sales', 0, 9999999999) : null;
+	const plan = planned.trim() ? whole(planned, uiLabel('Planned sales'), 0, 9999999999) : null;
 	return {
 		contribution,
 		ratio: whatPercent(contribution, price),

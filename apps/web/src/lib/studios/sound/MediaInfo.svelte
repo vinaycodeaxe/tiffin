@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { MediaReport } from '@tiffin/tools/media/recording';
 	import type { Intake } from './job.svelte.js';
 	import RecordingInput from './RecordingInput.svelte';
@@ -10,56 +11,65 @@
 
 <RecordingInput {takeFiles} {accept}>
 	{#snippet report(info: MediaReport)}
-		<section class="card panel" aria-label="Media details">
+		<section class="card panel" aria-label={tr('Media details')}>
 			<h2>{info.format} · {duration(info.seconds)}</h2>
 			<p class="hint">
-				Read-only · {info.streams.length} recognised stream{info.streams.length === 1 ? '' : 's'}.
-				Values come from the file, not your playback device.
+				{tr(
+					info.streams.length === 1
+						? 'Read-only · {count} recognised stream. Values come from the file, not your playback device.'
+						: 'Read-only · {count} recognised streams. Values come from the file, not your playback device.',
+					{ count: info.streams.length }
+				)}
 			</p>
 			<div class="pair">
 				{#each info.streams as stream, i (i)}
 					<section class="tile">
-						<h3>Stream {i + 1} · {stream.type}</h3>
+						<h3>{tr('Stream {index} · {type}', { index: i + 1, type: tr(stream.type) })}</h3>
 						<dl>
-							<dt>Codec</dt>
-							<dd>{stream.codec ?? 'Unavailable'}</dd>
-							<dt>Duration</dt>
+							<dt>{tr('Codec')}</dt>
+							<dd>{stream.codec ?? tr('Unavailable')}</dd>
+							<dt>{tr('Duration')}</dt>
 							<dd>{duration(stream.seconds)}</dd>
 							{#if stream.type === 'audio'}
-								<dt>Channels</dt>
-								<dd>{stream.channels ?? 'Unavailable'}</dd>
-								<dt>Source sample rate</dt>
-								<dd>{stream.rate ? `${stream.rate.toLocaleString('en')} Hz` : 'Unavailable'}</dd>
+								<dt>{tr('Channels')}</dt>
+								<dd>{stream.channels ?? tr('Unavailable')}</dd>
+								<dt>{tr('Source sample rate')}</dt>
+								<dd>
+									{stream.rate ? `${stream.rate.toLocaleString('en')} Hz` : tr('Unavailable')}
+								</dd>
 							{:else if stream.type === 'video'}
-								<dt>Display dimensions</dt>
+								<dt>{tr('Display dimensions')}</dt>
 								<dd>
 									{stream.width && stream.height
-										? `${stream.width} × ${stream.height} px`
-										: 'Unavailable'}
+										? tr('{width} × {height} px', { width: stream.width, height: stream.height })
+										: tr('Unavailable')}
 								</dd>
 							{/if}
 						</dl>
 					</section>
 				{:else}
-					<p>Stream details unavailable.</p>
+					<p>{tr('Stream details unavailable.')}</p>
 				{/each}
 			</div>
 		</section>
-		<section class="card panel" aria-label="Text tags">
-			<h2>Text tags</h2>
+		<section class="card panel" aria-label={tr('Text tags')}>
+			<h2>{tr('Text tags')}</h2>
 			{#if info.tags?.length}
 				<dl>
 					{#each info.tags as [key, value], i (i)}
-						<dt><bdi>{key}</bdi></dt>
+						<dt><bdi>{tr(key)}</bdi></dt>
 						<dd><bdi>{value}</bdi></dd>
 					{/each}
 				</dl>
 			{:else}
-				<p>{info.tags ? 'No recognised text tags found.' : 'Tags unavailable for this file.'}</p>
+				<p>
+					{info.tags ? tr('No recognised text tags found.') : tr('Tags unavailable for this file.')}
+				</p>
 			{/if}
 			<p class="hint">
-				Up to 40 text values, 512 characters each. Artwork, binary attachments and unrecognised
-				fields aren’t shown. This does not prove the file is free of metadata.
+				{tr(
+					'Up to 40 text values, 512 characters each. Artwork, binary attachments and unrecognised fields aren’t shown. This does not prove the file is free of metadata.'
+				)}
 			</p>
 		</section>
 	{/snippet}

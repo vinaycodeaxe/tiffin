@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { context, limits, StillSlot, type Intake } from './stills.svelte.js';
@@ -12,7 +15,7 @@
 	let index = $state(0);
 	let zoom = $state(0);
 	let canvas = $state<HTMLCanvasElement>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	const maxMB = 96;
 
 	function clear(message = '') {
@@ -34,12 +37,12 @@
 	function choose(list: (File | TFile)[]) {
 		clear();
 		if (!list.length || list.length > maxFiles) {
-			error = `Choose between 1 and ${maxFiles} images at a time.`;
+			error = phrase('Choose between 1 and {maxFiles} images at a time.', { maxFiles });
 			return;
 		}
 		const bytes = list.reduce((sum, f) => sum + ('blob' in f ? f.blob.size : f.size), 0);
 		if (bytes > maxMB * 1e6) {
-			error = `Keep the selected images under ${maxMB} MB combined.`;
+			error = phrase('Keep the selected images under {maxMB} MB combined.', { maxMB });
 			return;
 		}
 		files = list;
@@ -103,19 +106,25 @@
 	<DropZone
 		{accept}
 		paste
-		title={files.length ? 'Replace this set' : 'Drop or paste images'}
-		hint={`Up to ${maxFiles} images · ${maxMB} MB combined`}
+		title={files.length ? tr('Replace this set') : tr('Drop or paste images')}
+		hint={tr('Up to {maxFiles} images · {maxMB} MB combined', { maxFiles, maxMB })}
 		onfiles={choose}
 		onreject={clear}
 	/>
-	<p class="hint">{limits()}. One image opens at a time. No recent files are saved.</p>
+	<p class="hint">
+		{tr('{value}. One image opens at a time. No recent files are saved.', { value: limits() })}
+	</p>
 	{#if files.length || error}
-		<section class="card panel" aria-label="Selected images">
+		<section class="card panel" aria-label={tr('Selected images')}>
 			<div class="row between">
 				{#if files.length}
-					<h2 aria-live="polite">Image {index + 1} of {files.length}</h2>
+					<h2 aria-live="polite">
+						{tr('Image {index} of {count}', { index: index + 1, count: files.length })}
+					</h2>
 				{/if}
-				<Button size="sm" icon="x" variant="ghost" onclick={() => clear()}>Clear set</Button>
+				<Button size="sm" icon="x" variant="ghost" onclick={() => clear()}>
+					{tr('Clear set')}
+				</Button>
 			</div>
 			{#if files.length}
 				<div class="row">
@@ -124,38 +133,53 @@
 						disabled={current.loading || index === 0}
 						onclick={() => show(index - 1)}
 					>
-						Previous
+						{tr('Previous')}
 					</Button>
 					<Button
 						iconRight="chevron-right"
 						disabled={current.loading || index === files.length - 1}
 						onclick={() => show(index + 1)}
 					>
-						Next
+						{tr('Next')}
 					</Button>
-					<span class="hint">Use Left and Right to browse. Each new image starts at Fit.</span>
+					<span class="hint">
+						{tr('Use Left and Right to browse. Each new image starts at Fit.')}
+					</span>
 				</div>
 				<p class="identity" role="status">
 					<bdi>{files[index]!.name}</bdi>
 					{#if current.loading}
-						· Opening…{:else if current.image}
-						· {current.image.width} × {current.image.height} px · {zoom ? `${zoom}%` : 'Fit'}
+						{tr('· Opening…')}{:else if current.image}
+						{tr('· {width} × {height} px · {value}', {
+							width: current.image.width,
+							height: current.image.height,
+							value: zoom ? `${zoom}%` : tr('Fit')
+						})}
 					{/if}
 				</p>
 			{/if}
-			{#if error || current.error}<p role="alert">{error || current.error}</p>{/if}
+			{#if error || current.error}<p role="alert">{tr(error || current.error)}</p>{/if}
 			{#if current.image}
 				<div class="row">
-					<Button size="sm" disabled={zoom === 1} onclick={() => scale(0.5)}>Zoom out</Button>
-					<Button size="sm" disabled={zoom === 800} onclick={() => scale(2)}>Zoom in</Button>
-					<Button size="sm" onclick={() => (zoom = 100)}>Actual size</Button>
-					<Button size="sm" onclick={() => (zoom = 0)}>Fit</Button>
+					<Button size="sm" disabled={zoom === 1} onclick={() => scale(0.5)}>
+						{tr('Zoom out')}
+					</Button>
+					<Button size="sm" disabled={zoom === 800} onclick={() => scale(2)}>
+						{tr('Zoom in')}
+					</Button>
+					<Button size="sm" onclick={() => (zoom = 100)}>{tr('Actual size')}</Button>
+					<Button size="sm" onclick={() => (zoom = 0)}>{tr('Fit')}</Button>
 				</div>
 				{#if zoom}<p class="hint">
-						Scroll to pan, or focus the picture and use the arrow keys.
+						{tr('Scroll to pan, or focus the picture and use the arrow keys.')}
 					</p>{/if}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard panning when zoomed) -->
-				<div class="viewport" role="region" aria-label="Picture viewport" tabindex={zoom ? 0 : -1}>
+				<div
+					class="viewport"
+					role="region"
+					aria-label={tr('Picture viewport')}
+					tabindex={zoom ? 0 : -1}
+				>
 					<canvas
 						bind:this={canvas}
 						class:fit={!zoom}

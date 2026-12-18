@@ -1,5 +1,5 @@
 import { PDFArray, PDFBool, PDFDict, PDFName, PDFNumber, PDFRawStream } from '@cantoo/pdf-lib';
-import { ToolError, type TFile } from '@tiffin/core';
+import { phrase, ToolError, type TFile } from '@tiffin/core';
 import { imageSizeFromHeader } from './imagesize';
 import { unpredict } from './pdf-pixels';
 import { requireEditable, type ReviewPdf } from './pdf-review';
@@ -49,7 +49,7 @@ export function imageObjects(pdf: ReviewPdf) {
 			seen.add(resources);
 			const objects = resources.lookup(n('XObject'));
 			if (!objects) return;
-			if (!(objects instanceof PDFDict)) throw new ToolError(`Page ${i + 1} has unreadable image resources.`);
+			if (!(objects instanceof PDFDict)) throw new ToolError(phrase('Page {index} has unreadable image resources.', { index: i + 1 }));
 			for (const key of objects.keys()) {
 				if (++visited > 50_000) throw new ToolError('Too many PDF resources to inspect.');
 				const object = objects.lookup(key);
@@ -192,7 +192,7 @@ export async function exportImages(pdf: ReviewPdf, limitKiB: number, signal: Abo
 			const blob = await encode(stream, info, signal);
 			throwIfAborted(signal);
 			if (bytes + blob.size > limitKiB * 1024)
-				throw new ToolError(`${blob.size.toLocaleString()} bytes would exceed the total output limit.`);
+				throw new ToolError(phrase('{size} bytes would exceed the total output limit.', { size: blob.size.toLocaleString() }));
 			bytes += blob.size;
 			const ext = blob.type === 'image/jpeg' ? 'jpg' : 'png';
 			files.push({ ...info, file: makeFile(`image-${info.id}.${ext}`, blob.type, blob) });

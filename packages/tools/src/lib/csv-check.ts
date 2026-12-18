@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, renderMessage, ToolError, type Phrase } from '@tiffin/core';
 import type { Table } from './table';
 
 export const MAX_INPUT = 1024 * 1024;
@@ -8,7 +8,7 @@ export const MAX_CELLS = 100_000;
 
 export type Delimiter = ',' | '\t' | ';';
 export interface CheckedTable extends Table {
-	problems: { record: number; message: string }[];
+	problems: { record: number; message: string; detail: Phrase }[];
 	problemCount: number;
 }
 
@@ -27,9 +27,9 @@ export function checkCsv(input: string, delimiter: Delimiter): CheckedTable {
 	const result: CheckedTable = { headers: [], rows: [], problems: [], problemCount: 0 };
 	let record = 1;
 	let cells = 0;
-	const issue = (message: string) => {
+	const issue = (detail: Phrase) => {
 		result.problemCount++;
-		if (result.problems.length < 100) result.problems.push({ record, message });
+		if (result.problems.length < 100) result.problems.push({ record, message: renderMessage(detail), detail });
 	};
 
 	let i = 0;
@@ -56,8 +56,10 @@ export function checkCsv(input: string, delimiter: Delimiter): CheckedTable {
 				else if (closed || ch === '"') badQuote = true;
 				i++;
 			}
-			if (quoted && !closed) issue(`Column ${col}: unclosed quote.`);
-			if (badQuote) issue(`Column ${col}: ${closed ? 'text after a closing quote' : 'quote in an unquoted field'}.`);
+			if (quoted && !closed) issue(phrase('Column {col}: unclosed quote.', { col }));
+			if (badQuote) issue(phrase(closed ? 'Column {col}: text after a closing quote.' : 'Column {col}: quote in an unquoted field.', {
+				col
+			}));
 			const value = text.slice(start, closed && !badQuote ? i - 1 : i);
 			row.push(quoted ? value.replace(/""/g, '"') : value);
 			if (text[i] !== delimiter) break;
@@ -69,12 +71,15 @@ export function checkCsv(input: string, delimiter: Delimiter): CheckedTable {
 			row.forEach((heading, index) => {
 				const name = heading.trim();
 				const first = seen.get(name);
-				if (!name) issue(`Column ${index + 1}: empty heading.`);
-				else if (first) issue(`Column ${index + 1}: duplicate heading (first in column ${first}).`);
+				if (!name) issue(phrase('Column {col}: empty heading.', { col: index + 1 }));
+				else if (first) issue(phrase('Column {col}: duplicate heading (first in column {first}).', { col: index + 1, first }));
 				else seen.set(name, index + 1);
 			});
 		} else {
-			if (row.length !== result.headers.length) issue(`Expected ${result.headers.length} fields, found ${row.length}.`);
+			if (row.length !== result.headers.length) issue(phrase('Expected {expected} fields, found {count}.', {
+				expected: result.headers.length,
+				count: row.length
+			}));
 			result.rows.push(row);
 		}
 		if (text[i] === '\r') i++;

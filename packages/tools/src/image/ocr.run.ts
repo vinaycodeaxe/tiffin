@@ -1,4 +1,4 @@
-import { renameFile, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { getOcrWorker } from '../lib/ocr';
 import { decodeImage, toCanvas } from '../lib/image';
 import { makeFile, str } from '../lib/util';
@@ -17,6 +17,10 @@ export const run: RunFn = async (files, params, ctx) => {
 	const result = await worker.recognize(png);
 	const text = result.data.text.trim();
 	const words = text ? text.split(/\s+/).length : 0;
-	ctx.log(words ? `Found ${words} words (confidence ${Math.round(result.data.confidence)}%)` : 'No text found in this image.');
+	ctx.log(
+		words
+			? phrase('Found {words} words (confidence {confidence}%)', { words, confidence: Math.round(result.data.confidence) })
+			: 'No text found in this image.'
+	);
 	return [makeFile(renameFile(f.name, { ext: 'txt' }), 'text/plain', text + '\n')];
 };

@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { direction, isLocale, languages, locales } from '#lib/i18n/languages.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { version } from '$app/env';
-	import { formatBytes } from '@tiffin/core';
+	import { formatBytes, messageDetail, type UiMessage } from '@tiffin/core';
 	import { officeEnvironment, officeSupport } from '@tiffin/tools/lib/office-support';
 	import {
 		cachedBytes,
@@ -30,9 +32,9 @@
 		pack: Pack;
 		cached: number;
 		progress: number | null;
-		error?: string;
+		error?: UiMessage;
 		/** Why this pack can't run on this device (then it isn't offered for download). */
-		unavailable?: string | null;
+		unavailable?: UiMessage | null;
 	};
 	let rows = $state<Row[]>([]);
 	let usage = $state<{ used: number; quota: number } | null>(null);
@@ -106,7 +108,7 @@
 			await downloadPack(row.pack, (f) => (row.progress = f), controller.signal);
 			row.cached = packBytes(row.pack);
 		} catch (e) {
-			if ((e as Error).name !== 'AbortError') row.error = (e as Error).message;
+			if ((e as Error).name !== 'AbortError') row.error = messageDetail(e);
 		} finally {
 			row.progress = null;
 			await storage();
@@ -164,7 +166,7 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle('Settings & offline')}</title>
+	<title>{pageTitle(tr('Settings & offline'))}</title>
 	<meta
 		name="description"
 		content="Theme, calm mode, readable font, and offline downloads for Tiffin's engines and on-device AI models."
@@ -173,30 +175,54 @@
 </svelte:head>
 
 <div class="container page">
-	<h1>Settings</h1>
+	<h1>{tr('Settings')}</h1>
 
 	<section class="card block" aria-labelledby="look-h">
-		<h2 id="look-h">Look &amp; feel</h2>
+		<h2 id="look-h">{tr('Look & feel')}</h2>
 		<div class="setting">
 			<div>
-				<strong>Theme</strong>
-				<p class="muted">Night Lab is easiest on the eyes; Day Lab for bright rooms.</p>
+				<label for="locale"><strong>{tr('Interface language')}</strong></label>
+				<p class="muted">
+					{tr(
+						'Languages are downloaded only when selected and kept on this device for offline use.'
+					)}
+				</p>
+			</div>
+			<select
+				id="locale"
+				class="input"
+				value={language.pending ?? language.current}
+				aria-busy={!!language.pending}
+				onchange={(event) => {
+					const locale = event.currentTarget.value;
+					if (isLocale(locale)) void prefs.selectLanguage(locale);
+				}}
+			>
+				{#each locales as locale (locale)}
+					<option value={locale} lang={locale} dir={direction(locale)}>{languages[locale]}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="setting">
+			<div>
+				<strong>{tr('Theme')}</strong>
+				<p class="muted">{tr('Night Lab is easiest on the eyes; Day Lab for bright rooms.')}</p>
 			</div>
 			<Segmented
-				label="Theme"
+				label={tr('Theme')}
 				bind:value={() => prefs.theme, (v: Theme) => ((prefs.theme = v), save())}
 				options={[
-					{ value: 'dark', label: 'Night', icon: 'moon' },
-					{ value: 'light', label: 'Day', icon: 'sun' },
+					{ value: 'dark', label: language.current === 'en' ? 'Night' : 'Dark', icon: 'moon' },
+					{ value: 'light', label: language.current === 'en' ? 'Day' : 'Light', icon: 'sun' },
 					{ value: 'system', label: 'Auto', icon: 'monitor' }
 				]}
 			/>
 		</div>
 		<label class="setting">
 			<div>
-				<strong>Calm mode</strong>
+				<strong>{tr('Calm mode')}</strong>
 				<p class="muted">
-					No celebrations, counters or tips — just the tools. Motion is reduced too.
+					{tr('No celebrations, counters or tips — just the tools. Motion is reduced too.')}
 				</p>
 			</div>
 			<input
@@ -207,8 +233,8 @@
 		</label>
 		<label class="setting">
 			<div>
-				<strong>Extra-readable font</strong>
-				<p class="muted">Atkinson Hyperlegible — designed for low vision and dyslexia.</p>
+				<strong>{tr('Extra-readable font')}</strong>
+				<p class="muted">{tr('Atkinson Hyperlegible — designed for low vision and dyslexia.')}</p>
 			</div>
 			<input
 				type="checkbox"
@@ -218,8 +244,8 @@
 		</label>
 		<label class="setting">
 			<div>
-				<strong>Show my impact on the home page</strong>
-				<p class="muted">Counts files handled and space saved — only in this browser.</p>
+				<strong>{tr('Show my impact on the home page')}</strong>
+				<p class="muted">{tr('Counts files handled and space saved — only in this browser.')}</p>
 			</div>
 			<input
 				type="checkbox"
@@ -230,13 +256,14 @@
 	</section>
 
 	<section class="card block" aria-labelledby="files-h">
-		<h2 id="files-h">Files</h2>
+		<h2 id="files-h">{tr('Files')}</h2>
 		<label class="setting">
 			<div>
-				<strong>Keep my shelf between visits</strong>
+				<strong>{tr('Keep my shelf between visits')}</strong>
 				<p class="muted">
-					Off by default: files are forgotten when you close the tab. When on, they're stored only
-					in this browser.
+					{tr(
+						"Off by default: files are forgotten when you close the tab. When on, they're stored only in this browser."
+					)}
 				</p>
 			</div>
 			<input
@@ -252,47 +279,59 @@
 
 	<section class="card block" aria-labelledby="off-h">
 		<div class="row">
-			<h2 id="off-h">Offline</h2>
-			{#if usage}<Chip>{formatBytes(usage.used)} of {formatBytes(usage.quota)} used</Chip>{/if}
+			<h2 id="off-h">{tr('Offline')}</h2>
+			{#if usage}<Chip>
+					{tr('{used} of {quota} used', {
+						used: formatBytes(usage.used),
+						quota: formatBytes(usage.quota)
+					})}
+				</Chip>{/if}
 		</div>
 		<p class="muted">
-			Tools you've used work offline; download the rest here. Every page is already saved, and each
-			tool's code, engines and AI models download the first time you use it.
+			{tr(
+				"Tools you've used work offline; download the rest here. Every page is already saved, and each tool's code, engines and AI models download the first time you use it."
+			)}
 		</p>
 
 		<div class="setting" data-testid="tool-files">
 			<div>
-				<strong>Every tool's code</strong>
+				<strong>{tr("Every tool's code")}</strong>
 				<p class="muted">
-					{#if toolFiles}{toolFiles.cached} of {toolFiles.total} files on this device{toolFiles.missing
-							? ` · ${formatBytes(toolFiles.missing)} to download`
-							: ''}{:else}The code, workers and codecs (AVIF, WebP, HEIC, SQLite…) tools load when
-						you use them.{/if}
+					{#if toolFiles}{tr('{cached} of {total} files on this device{value}', {
+							cached: toolFiles.cached,
+							total: toolFiles.total,
+							value: toolFiles.missing
+								? ' ' + tr('· {missing} to download', { missing: formatBytes(toolFiles.missing) })
+								: ''
+						})}{:else}{tr(
+							'The code, workers and codecs (AVIF, WebP, HEIC, SQLite…) tools load when you use them.'
+						)}{/if}
 				</p>
 				{#if toolProgress !== null}<progress
 						max="1"
 						value={toolProgress}
-						aria-label="Downloading every tool's code"
+						aria-label={tr("Downloading every tool's code")}
 					></progress>{/if}
 			</div>
 			{#if toolProgress !== null}
 				<span class="mono">{Math.round(toolProgress * 100)}%</span>
 			{:else if toolsReady}
-				<Chip tone="local" icon="circle-check">Ready</Chip>
+				<Chip tone="local" icon="circle-check">{tr('Ready')}</Chip>
 			{:else if toolFiles}
 				<Button size="sm" icon="download" onclick={getTools}>
-					Get{toolFiles.cached ? ' rest' : ''}
+					{tr('Get{value}', { value: toolFiles.cached ? ' ' + tr('rest') : '' })}
 				</Button>
 			{:else}
-				<span class="muted small">Available after the first load</span>
+				<span class="muted small">{tr('Available after the first load')}</span>
 			{/if}
 		</div>
 		<label class="setting">
 			<div>
-				<strong>Download tools in the background on Wi-Fi</strong>
+				<strong>{tr('Download tools in the background on Wi-Fi')}</strong>
 				<p class="muted">
-					Off by default. On later visits, download the rest of the tool code only when your browser
-					reports fast Wi-Fi or Ethernet and Data Saver is off. Otherwise, use Get above.
+					{tr(
+						'Off by default. On later visits, download the rest of the tool code only when your browser reports fast Wi-Fi or Ethernet and Data Saver is off. Otherwise, use Get above.'
+					)}
 				</p>
 			</div>
 			<input
@@ -309,39 +348,44 @@
 				{@const ready = r.cached >= size}
 				<li>
 					<div class="info">
-						<strong>{r.pack.title}</strong>
-						<span class="muted">{r.pack.summary}</span>
+						<strong>{tr(r.pack.title)}</strong>
+						<span class="muted">{tr(r.pack.summary)}</span>
 						<span class="mono small muted">
 							{transfer < size
-								? `${formatBytes(transfer)} download · ${formatBytes(size)} on this device`
+								? tr('{transfer} download · {size} on this device', {
+										transfer: formatBytes(transfer),
+										size: formatBytes(size)
+									})
 								: formatBytes(size)}{r.pack.license ? ` · ${r.pack.license}` : ''}{r.pack.optional
-								? ' · optional, downloads when first used'
+								? ' ' + tr('· optional, downloads when first used')
 								: ''}
 						</span>
-						{#if r.error}<span class="err">{r.error}</span>{/if}
-						{#if r.unavailable && !ready}<span class="muted small">{r.unavailable}</span>{/if}
+						{#if r.error}<span class="err">{tr(r.error)}</span>{/if}
+						{#if r.unavailable && !ready}<span class="muted small">{tr(r.unavailable)}</span>{/if}
 						{#if r.progress !== null}<progress
 								max="1"
 								value={r.progress}
-								aria-label="Downloading {r.pack.title}"
+								aria-label={tr('Downloading {title}', { title: tr(r.pack.title) })}
 							></progress>{/if}
 					</div>
 					{#if r.progress !== null}
-						<Button size="sm" variant="ghost" onclick={() => controller?.abort()}>Cancel</Button>
+						<Button size="sm" variant="ghost" onclick={() => controller?.abort()}>
+							{tr('Cancel')}
+						</Button>
 					{:else if ready}
 						<div class="state">
-							<Chip tone="local" icon="circle-check">Offline</Chip>
+							<Chip tone="local" icon="circle-check">{tr('Offline')}</Chip>
 							<Button
 								size="sm"
 								variant="ghost"
 								icon="trash"
 								onclick={() => drop(r)}
-								aria-label="Remove {r.pack.title}"
+								aria-label={tr('Remove {title}', { title: tr(r.pack.title) })}
 							></Button>
 						</div>
 					{:else if !r.unavailable}
 						<Button size="sm" icon="download" onclick={() => get(r)}>
-							Get{r.cached ? ' rest' : ''}
+							{tr('Get{value}', { value: r.cached ? ' ' + tr('rest') : '' })}
 						</Button>
 					{/if}
 				</li>
@@ -349,41 +393,51 @@
 		</ul>
 		<div class="actions">
 			<Button variant="primary" icon="download" onclick={getAll} disabled={!missing && toolsReady}>
-				Make all tools work offline{missing ? ` · ≈ ${formatBytes(missing)}` : ''}
+				{tr('Make all tools work offline{value}', {
+					value: missing ? ` · ≈ ${formatBytes(missing)}` : ''
+				})}
 			</Button>
 			{#if persisted === false}<Button variant="ghost" icon="shield" onclick={persist}>
-					Protect offline files
+					{tr('Protect offline files')}
 				</Button>{/if}
 		</div>
 	</section>
 
 	<section class="card block" aria-labelledby="app-h">
-		<h2 id="app-h">App</h2>
+		<h2 id="app-h">{tr('App')}</h2>
 		{#if install.standalone}
-			<p><Chip tone="local" icon="circle-check">Installed</Chip> You're using the installed app.</p>
+			<p>
+				<Chip tone="local" icon="circle-check">{tr('Installed')}</Chip>
+				{tr("You're using the installed app.")}
+			</p>
 		{:else if install.canPrompt}
 			<div class="setting">
 				<div>
-					<strong>Install Tiffin</strong>
+					<strong>{tr('Install Tiffin')}</strong>
 					<p class="muted">
-						Opens in its own window, works offline, and appears in “Open with…” for PDFs and images.
+						{tr(
+							'Opens in its own window, works offline, and appears in “Open with…” for PDFs and images.'
+						)}
 					</p>
 				</div>
-				<Button variant="primary" icon="download" onclick={() => install.prompt()}>Install</Button>
+				<Button variant="primary" icon="download" onclick={() => install.prompt()}>
+					{tr('Install')}
+				</Button>
 			</div>
 		{:else if install.platform === 'ios'}
 			<p class="muted">
-				To install on iPhone or iPad: tap <strong>Share</strong>
-				<Icon name="share-2" size={14} /> then <strong>Add to Home Screen</strong>.
+				{tr('To install on iPhone or iPad: tap')} <strong>{tr('Share')}</strong>
+				<Icon name="share-2" size={14} />
+				{tr('then')} <strong>{tr('Add to Home Screen')}</strong>.
 			</p>
 		{:else}
 			<p class="muted">
-				Use your browser's menu → <strong>Install Tiffin</strong> (or “Add to Home screen”) to get the
-				app.
+				{tr("Use your browser's menu →")} <strong>{tr('Install Tiffin')}</strong>
+				{tr('(or “Add to Home screen”) to get the app.')}
 			</p>
 		{/if}
 		<p class="muted small">
-			Version {version} · <a href={link('/about')}>About &amp; licences</a>
+			{tr('Version {version} ·', { version })} <a href={link('/about')}>{tr('About & licences')}</a>
 		</p>
 	</section>
 </div>
@@ -428,7 +482,10 @@
 	}
 	.setting > div {
 		flex: 1;
-		min-width: 240px;
+		min-width: min(240px, 100%);
+	}
+	#locale {
+		width: min(100%, 220px);
 	}
 	.setting p {
 		font-size: var(--fs-14);
@@ -442,6 +499,7 @@
 		position: relative;
 		cursor: pointer;
 		flex: none;
+		direction: ltr;
 		transition: background var(--t-micro) var(--ease);
 	}
 	input[role='switch']::after {
@@ -473,6 +531,7 @@
 	}
 	.packs li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--s-3);

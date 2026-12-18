@@ -17,6 +17,7 @@
 <label>
 	{label}
 	<input
+		dir="ltr"
 		class="input mono"
 		{id}
 		{inputmode}

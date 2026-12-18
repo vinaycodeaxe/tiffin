@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { report, type Rule, type Preset } from '@tiffin/tools/lib/application';
 	import { kbReview } from '@tiffin/tools/lib/byte-limits';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -11,7 +12,7 @@
 		preset,
 		title
 	}: { checked: CheckedFile; rule: Rule; preset: Preset; title: string } = $props();
-	const checks = $derived(report(rule, checked.reading, preset));
+	const checks = $derived(report(rule, checked.reading, preset, tr));
 	const pdf = $derived(checked.reading.format === 'pdf');
 	const names = { pass: 'Meets checked limits', review: 'Review manually', fail: 'Needs a fix' };
 	const icons = { pass: 'check', review: 'info', fail: 'x' };
@@ -19,26 +20,30 @@
 
 <section aria-label={title}>
 	<div class="caption">
-		<h4>{title}{pdf ? ' · Page 1' : ''}</h4>
-		<strong class={checks.result}>{names[checks.result]}</strong>
+		<h4>{title}{pdf ? ' ' + tr('· Page 1') : ''}</h4>
+		<strong class={checks.result}>{tr(names[checks.result])}</strong>
 	</div>
 	<img
 		{@attach previewUrl(checked.preview)}
-		alt="{title}{pdf ? ', first PDF page' : ' image'}"
+		alt="{title}{pdf ? tr(', first PDF page') : ' ' + tr('image')}"
 		class:pdf
 	/>
 	<table>
 		<thead>
-			<tr><th scope="col">Check</th><th scope="col">Actual</th><th scope="col">Required</th></tr>
+			<tr>
+				<th scope="col">{tr('Check')}</th><th scope="col">{tr('Actual')}</th><th scope="col">
+					{tr('Required')}
+				</th>
+			</tr>
 		</thead>
 		<tbody>
 			{#each checks.rows as row (row.label)}
 				<tr>
-					<th scope="row">{row.label}</th>
+					<th scope="row">{tr(row.label)}</th>
 					<td class={row.verdict}>
 						<Icon name={icons[row.verdict]} size={14} /><span class="visually-hidden">
-							{row.verdict === 'pass' ? 'Pass' : names[row.verdict]}:
-						</span>{row.actual}
+							{row.verdict === 'pass' ? tr('Pass') : tr(names[row.verdict])}:
+						</span><bdi>{row.actual}</bdi>
 					</td>
 					<td>{row.required}</td>
 				</tr>
@@ -46,16 +51,17 @@
 		</tbody>
 	</table>
 	{#if checks.rows.some((row) => row.label === 'Size' && row.verdict === 'review')}
-		<p class="review">{kbReview}</p>
+		<p class="review">{tr(kbReview)}</p>
 	{/if}
 	{#if checked.reading.format === 'pdf' && checked.reading.signed}
 		<p class="review">
-			Digital signature detected. Check only: rewriting may invalidate the signature. Keep the
-			original.
+			{tr(
+				'Digital signature detected. Check only: rewriting may invalidate the signature. Keep the original.'
+			)}
 		</p>
 	{:else if checked.reading.format !== 'pdf' && (checked.reading.width < (rule.minWidth ?? 0) || checked.reading.height < (rule.minHeight ?? 0) || checked.reading.bytes < (rule.minKB ?? 0) * 1000)}
 		<p class="review">
-			Try a higher-resolution source. Stretching or padding cannot recover missing detail.
+			{tr('Try a higher-resolution source. Stretching or padding cannot recover missing detail.')}
 		</p>
 	{/if}
 </section>
@@ -93,7 +99,7 @@
 	}
 	th,
 	td {
-		text-align: left;
+		text-align: start;
 		vertical-align: top;
 		border-bottom: 1px solid var(--line);
 		padding: 7px 4px;
@@ -107,7 +113,7 @@
 	}
 	td :global(svg) {
 		display: inline-block;
-		margin-right: 3px;
+		margin-inline-end: 3px;
 		vertical-align: middle;
 	}
 	.review {

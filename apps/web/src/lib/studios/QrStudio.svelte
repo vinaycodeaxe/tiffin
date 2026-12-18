@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import {
 		qrPng,
 		qrSvg,
@@ -152,7 +155,7 @@
 	type Found = { format: string; value: string; source: string };
 	let found = $state<Found[]>([]);
 	let scanning = $state(false);
-	let scanError = $state<string | null>(null);
+	let scanError = $state<UiMessage | null>(null);
 	let video: HTMLVideoElement | undefined = $state();
 	let stream: MediaStream | null = null;
 	let camera = $state(false);
@@ -169,10 +172,13 @@
 				const r = await scanImage(bitmap, assetUrl);
 				bitmap.close();
 				if (!r.length)
-					scanError = `No QR code or barcode found in “${f.name}”. Try a sharper, closer photo.`;
+					scanError = phrase(
+						'No QR code or barcode found in “{name}”. Try a sharper, closer photo.',
+						{ name: f.name }
+					);
 				next.push(...r.map((x) => ({ ...x, source: f.name })));
 			} catch {
-				scanError = `Couldn't read “${f.name}” as an image.`;
+				scanError = phrase("Couldn't read “{name}” as an image.", { name: f.name });
 			}
 		}
 		found = [...next, ...found];
@@ -232,7 +238,7 @@
 
 <div class="studio">
 	<Segmented
-		label="Mode"
+		label={tr('Mode')}
 		bind:value={tab}
 		options={[
 			{ value: 'create', label: 'Create', icon: 'qr-code' },
@@ -244,7 +250,7 @@
 		<div class="grid">
 			<div class="card pane">
 				<Segmented
-					label="Content"
+					label={tr('Content')}
 					size="sm"
 					bind:value={kind}
 					options={[
@@ -256,41 +262,46 @@
 				/>
 				{#if kind === 'text'}
 					<label class="field">
-						<span class="label">Link or text</span><textarea
+						<span class="label">{tr('Link or text')}</span><textarea
+							dir="auto"
 							class="input"
 							rows="3"
 							bind:value={text}></textarea>
 					</label>
 				{:else if kind === 'wifi'}
 					<label class="field">
-						<span class="label">Network name (SSID)</span><input
+						<span class="label">{tr('Network name (SSID)')}</span><input
 							class="input"
 							bind:value={ssid}
 							autocomplete="off"
 						/>
 					</label>
 					<label class="field">
-						<span class="label">Security</span>
+						<span class="label">{tr('Security')}</span>
 						<select class="input" bind:value={security}>
 							<option value="WPA">WPA / WPA2 / WPA3</option>
-							<option value="WEP">WEP (old)</option>
-							<option value="nopass">None (open network)</option>
+							<option value="WEP">{tr('WEP (old)')}</option>
+							<option value="nopass">{tr('None (open network)')}</option>
 						</select>
 					</label>
 					{#if security !== 'nopass'}<label class="field">
-							<span class="label">Password</span><input
+							<span class="label">{tr('Password')}</span><input
+								dir="ltr"
 								class="input mono"
 								bind:value={wifiPass}
 								autocomplete="off"
 							/>
 						</label>{/if}
 					<label class="check">
-						<input type="checkbox" bind:checked={hidden} /> Hidden network
+						<input type="checkbox" bind:checked={hidden} />
+						{tr('Hidden network')}
 					</label>
-					<p class="muted small">Guests scan it with their phone camera to join — no typing.</p>
+					<p class="muted small">
+						{tr('Guests scan it with their phone camera to join — no typing.')}
+					</p>
 				{:else if kind === 'contact'}
 					<label class="field">
-						<span class="label">Name</span><input
+						<span class="label">{tr('Name')}</span><input
 							class="input"
 							bind:value={contact.name}
 							autocomplete="off"
@@ -298,7 +309,7 @@
 					</label>
 					<div class="two">
 						<label class="field">
-							<span class="label">Phone</span><input
+							<span class="label">{tr('Phone')}</span><input
 								class="input"
 								type="tel"
 								bind:value={contact.phone}
@@ -306,7 +317,7 @@
 							/>
 						</label>
 						<label class="field">
-							<span class="label">Email</span><input
+							<span class="label">{tr('Email')}</span><input
 								class="input"
 								type="email"
 								bind:value={contact.email}
@@ -316,14 +327,14 @@
 					</div>
 					<div class="two">
 						<label class="field">
-							<span class="label">Company</span><input
+							<span class="label">{tr('Company')}</span><input
 								class="input"
 								bind:value={contact.org}
 								autocomplete="off"
 							/>
 						</label>
 						<label class="field">
-							<span class="label">Website</span><input
+							<span class="label">{tr('Website')}</span><input
 								class="input"
 								type="url"
 								bind:value={contact.url}
@@ -333,7 +344,7 @@
 					</div>
 				{:else}
 					<label class="field">
-						<span class="label">To</span><input
+						<span class="label">{tr('To')}</span><input
 							class="input"
 							type="email"
 							bind:value={mailTo}
@@ -341,49 +352,48 @@
 						/>
 					</label>
 					<label class="field">
-						<span class="label">Subject</span><input class="input" bind:value={mailSubject} />
+						<span class="label">{tr('Subject')}</span><input
+							class="input"
+							bind:value={mailSubject}
+						/>
 					</label>
 					<label class="field">
-						<span class="label">Message</span><textarea class="input" rows="3" bind:value={mailBody}
-						></textarea>
+						<span class="label">{tr('Message')}</span><textarea
+							dir="auto"
+							class="input"
+							rows="3"
+							bind:value={mailBody}></textarea>
 					</label>
 				{/if}
 
 				<details class="style">
-					<summary>Style &amp; size</summary>
+					<summary>{tr('Style & size')}</summary>
 					<div class="two">
 						<label class="field">
-							<span class="label">Foreground</span><input type="color" bind:value={dark} />
+							<span class="label">{tr('Foreground')}</span><input type="color" bind:value={dark} />
 						</label>
 						<label class="field">
-							<span class="label">Background</span><input type="color" bind:value={light} />
+							<span class="label">{tr('Background')}</span><input type="color" bind:value={light} />
 						</label>
 					</div>
 					<label class="field">
-						<span class="label">Error correction</span>
+						<span class="label">{tr('Error correction')}</span>
 						<select class="input" bind:value={ecc}>
-							<option value="L">Low (7%) — smallest code</option>
-							<option value="M">Medium (15%) — recommended</option>
-							<option value="Q">Quartile (25%)</option>
-							<option value="H">High (30%) — survives logos and damage</option>
+							<option value="L">{tr('Low (7%) — smallest code')}</option>
+							<option value="M">{tr('Medium (15%) — recommended')}</option>
+							<option value="Q">{tr('Quartile (25%)')}</option>
+							<option value="H">{tr('High (30%) — survives logos and damage')}</option>
 						</select>
 					</label>
 					<label class="field">
-						<span class="label">Export size <output class="mono">{size}px</output></span><input
-							type="range"
-							min="256"
-							max="2048"
-							step="64"
-							bind:value={size}
-						/>
+						<span class="label">
+							{tr('Export size')} <output class="mono">{size}px</output>
+						</span><input type="range" min="256" max="2048" step="64" bind:value={size} />
 					</label>
 					<label class="field">
-						<span class="label">Quiet zone <output class="mono">{margin}</output></span><input
-							type="range"
-							min="0"
-							max="8"
-							bind:value={margin}
-						/>
+						<span class="label">
+							{tr('Quiet zone')} <output class="mono">{margin}</output>
+						</span><input type="range" min="0" max="8" bind:value={margin} />
 					</label>
 				</details>
 			</div>
@@ -392,24 +402,25 @@
 				<div class="qr" class:empty={!payload}>
 					<canvas bind:this={canvas} aria-hidden="true"></canvas>
 					<span class="visually-hidden">
-						{payload ? `QR code for: ${payload}` : 'Empty QR code preview'}
+						{payload ? tr('QR code for: {payload}', { payload }) : tr('Empty QR code preview')}
 					</span>
-					{#if !payload}<p class="muted">Fill in the details to see your code.</p>{/if}
+					{#if !payload}<p class="muted">{tr('Fill in the details to see your code.')}</p>{/if}
 				</div>
 				{#if error}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
-						{error}
+						{tr(error)}
 					</p>{/if}
 				{#if contrast.inverted}
 					<p class="warn">
-						<Icon name="triangle-exclamation-point" size={16} /> Light-on-dark codes don't scan on many
-						phones. Keep the foreground darker.
+						<Icon name="triangle-exclamation-point" size={16} />
+						{tr("Light-on-dark codes don't scan on many phones. Keep the foreground darker.")}
 					</p>
 				{:else if contrast.ratio < 4}
 					<p class="warn">
-						<Icon name="triangle-exclamation-point" size={16} /> Low contrast ({contrast.ratio.toFixed(
-							1
-						)}:1) — some scanners will struggle.
+						<Icon name="triangle-exclamation-point" size={16} />
+						{tr('Low contrast ({ratio}:1) — some scanners will struggle.', {
+							ratio: contrast.ratio.toFixed(1)
+						})}
 					</p>
 				{/if}
 				<div class="actions">
@@ -423,10 +434,10 @@
 					</Button>
 					<Button icon="download" onclick={saveSvg} disabled={!payload || !!error}>SVG</Button>
 					<Button variant="ghost" icon="copy" onclick={copyImage} disabled={!payload || !!error}>
-						Copy image
+						{tr('Copy image')}
 					</Button>
 				</div>
-				<p class="muted small">Static code — it never expires and doesn't track scans.</p>
+				<p class="muted small">{tr("Static code — it never expires and doesn't track scans.")}</p>
 			</div>
 		</div>
 	{:else}
@@ -435,30 +446,32 @@
 				<DropZone
 					onfiles={(f: File[]) => void scanFiles(f)}
 					accept={['image/*']}
-					title="Drop a photo or screenshot of a code"
-					hint="QR, Data Matrix, Aztec, PDF417 and common barcodes"
+					title={tr('Drop a photo or screenshot of a code')}
+					hint={tr('QR, Data Matrix, Aztec, PDF417 and common barcodes')}
 					paste
 				/>
 				<div class="actions">
 					{#if camera}
-						<Button icon="square" onclick={stopCamera}>Stop camera</Button>
+						<Button icon="square" onclick={stopCamera}>{tr('Stop camera')}</Button>
 					{:else}
-						<Button icon="scan-text" onclick={startCamera}>Use camera</Button>
+						<Button icon="scan-text" onclick={startCamera}>{tr('Use camera')}</Button>
 					{/if}
 				</div>
 				{#if camera}
 					<video bind:this={video} class="cam" playsinline muted></video>
 				{/if}
-				{#if scanning}<p class="muted">Scanning…</p>{/if}
+				{#if scanning}<p class="muted">{tr('Scanning…')}</p>{/if}
 				{#if scanError}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
-						{scanError}
+						{tr(scanError)}
 					</p>{/if}
 			</div>
 			<div class="card pane">
-				<h2 class="h">Results</h2>
+				<h2 class="h">{tr('Results')}</h2>
 				{#if !found.length}
-					<p class="muted">Decoded codes appear here. Images are read on this device only.</p>
+					<p class="muted">
+						{tr('Decoded codes appear here. Images are read on this device only.')}
+					</p>
 				{:else}
 					<ul class="found">
 						{#each found as f, i (i)}
@@ -470,7 +483,7 @@
 								{#if wifi}
 									<p>
 										Wi-Fi <strong>{wifi.ssid}</strong>{#if wifi.password}
-											· password <code>{wifi.password}</code>{/if}
+											{tr('· password')} <code>{wifi.password}</code>{/if}
 									</p>
 								{:else}
 									<p class="val">{f.value}</p>
@@ -478,7 +491,7 @@
 								<div class="actions">
 									<CopyButton
 										text={wifi?.password || f.value}
-										label={wifi?.password ? 'Copy password' : 'Copy'}
+										label={wifi?.password ? tr('Copy password') : tr('Copy')}
 									/>
 									{#if isLink(f.value)}<Button
 											size="sm"
@@ -488,7 +501,7 @@
 											target="_blank"
 											rel="noopener noreferrer"
 										>
-											Open link
+											{tr('Open link')}
 										</Button>{/if}
 								</div>
 							</li>

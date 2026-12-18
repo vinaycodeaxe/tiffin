@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 
 	let { label, text }: { label: string; text: string } = $props();
@@ -7,7 +8,7 @@
 <div class="tile">
 	<div class="row between">
 		<strong>{label}</strong>
-		<CopyButton {text} label="Copy {label.toLowerCase()}" />
+		<CopyButton {text} label={tr('Copy {label}', { label: label.toLowerCase() })} />
 	</div>
 	<code dir="auto">{text}</code>
 </div>

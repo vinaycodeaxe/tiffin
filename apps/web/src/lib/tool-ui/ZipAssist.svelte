@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { formatBytes } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { formatBytes, type UiMessage } from '@tiffin/core';
+
 	import { parseSelection, selectionParam } from '@tiffin/tools/lib/archive-tree';
 	import { listZip, zipSystemFile, type ListedZipFile } from '@tiffin/tools/lib/zip';
 	import { fileError } from '#lib/files.js';
@@ -9,7 +11,7 @@
 	let { files, params, onparams }: AssistProps = $props();
 	const file = $derived(files.length === 1 ? files[0] : undefined);
 	let entries = $state.raw<ListedZipFile[]>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let offset = $state(0);
 	const limit = 100;
 	const visible = $derived(
@@ -55,26 +57,32 @@
 	}
 </script>
 
-<section class="card list" aria-label="ZIP contents">
-	<h2 class="eyebrow">ZIP contents</h2>
+<section class="card list" aria-label={tr('ZIP contents')}>
+	<h2 class="eyebrow">{tr('ZIP contents')}</h2>
 	{#if !file}
-		<p>Batch mode extracts all eligible files. Open one ZIP to choose individual paths.</p>
+		<p>{tr('Batch mode extracts all eligible files. Open one ZIP to choose individual paths.')}</p>
 	{:else if error}
-		<p role="alert">{error}</p>
+		<p role="alert">{tr(error)}</p>
 	{:else if !entries}
-		<p role="status">Listing files…</p>
+		<p role="status">{tr('Listing files…')}</p>
 	{:else}
 		<p role="status">
-			{chosen.length} of {visible.length} files selected · {formatBytes(bytes)} expanded
+			{tr('{count} of {count2} files selected · {bytes} expanded', {
+				count: chosen.length,
+				count2: visible.length,
+				bytes: formatBytes(bytes)
+			})}
 			{#if entries.length > visible.length}
-				· {entries.length - visible.length} system files hidden{/if}
+				{tr('· {value} system files hidden', { value: entries.length - visible.length })}{/if}
 		</p>
 		{#if visible.length}
 			<div class="actions">
-				<Button size="sm" onclick={() => select(visible.map((e) => e.path))}>Select all</Button>
-				<Button size="sm" onclick={() => select([])}>Select none</Button>
+				<Button size="sm" onclick={() => select(visible.map((e) => e.path))}>
+					{tr('Select all')}
+				</Button>
+				<Button size="sm" onclick={() => select([])}>{tr('Select none')}</Button>
 			</div>
-			<ul aria-label="Files in ZIP">
+			<ul aria-label={tr('Files in ZIP')}>
 				{#each visible.slice(start, start + limit) as entry (entry.path)}
 					<li>
 						<label>
@@ -86,7 +94,7 @@
 							/>
 							<bdi>{entry.path}</bdi>
 							<span class="muted">
-								{formatBytes(entry.size)}{entry.encrypted ? ' · protected' : ''}
+								{formatBytes(entry.size)}{entry.encrypted ? ' ' + tr('· protected') : ''}
 							</span>
 						</label>
 					</li>
@@ -95,7 +103,7 @@
 			{#if visible.length > limit}
 				<div class="actions">
 					<Button size="sm" disabled={!start} onclick={() => (offset = start - limit)}>
-						Previous
+						{tr('Previous')}
 					</Button>
 					<span>{start + 1}–{Math.min(start + limit, visible.length)}</span>
 					<Button
@@ -103,17 +111,18 @@
 						disabled={start + limit >= visible.length}
 						onclick={() => (offset = start + limit)}
 					>
-						Next
+						{tr('Next')}
 					</Button>
 				</div>
 			{/if}
-			{#if !chosen.length}<p>Tick at least one file before extracting.</p>{/if}
+			{#if !chosen.length}<p>{tr('Tick at least one file before extracting.')}</p>{/if}
 			<p class="muted">
-				Names and sizes only. Selected files are checked when extracted. The selection is not saved
-				in recipes.
+				{tr(
+					'Names and sizes only. Selected files are checked when extracted. The selection is not saved in recipes.'
+				)}
 			</p>
 		{:else}
-			<p>No files are listed. Check the system files option or choose another ZIP.</p>
+			<p>{tr('No files are listed. Check the system files option or choose another ZIP.')}</p>
 		{/if}
 	{/if}
 </section>

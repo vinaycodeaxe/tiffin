@@ -1,4 +1,4 @@
-import { maxPixels, renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, maxPixels, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, encodeImage, FORMAT_EXT, FORMAT_MIME } from '../lib/image';
 import { formatTime, frameTimes, openMedia } from '../lib/media';
 import { makeFile, num, str, throwIfAborted } from '../lib/util';
@@ -8,15 +8,24 @@ export const run: RunFn = async (files, params, ctx) => {
 	const { M, input } = await openMedia(f);
 	try {
 		const track = await input.getPrimaryVideoTrack();
-		if (!track) throw new ToolError(`“${f.name}” has no video.`);
+		if (!track) throw new ToolError(phrase('“{name}” has no video.', { name: f.name }));
 		if (!(await track.canDecode())) {
-			throw new ToolError(`This browser can't read the video in “${f.name}”${track.codec ? ` (${track.codec.toUpperCase()})` : ''}.`, 'Try Chrome, Edge or Safari, or convert it to MP4 first.');
+			throw new ToolError(
+				phrase("This browser can't read the video in “{name}”{value}.", {
+					name: f.name,
+					value: track.codec ? ` (${track.codec.toUpperCase()})` : ''
+				}),
+				'Try Chrome, Edge or Safari, or convert it to MP4 first.'
+			);
 		}
 		const duration = await input.computeDuration();
 		const mode = str(params.mode, 'interval') as 'interval' | 'times' | 'sheet';
 		const times = frameTimes(mode, duration, { every: num(params.every, 5), times: str(params.times), count: num(params.count, 12) });
 		if (!times.length) {
-			throw new ToolError(mode === 'times' ? 'Add at least one time within the video.' : `“${f.name}” is too short.`, `It is ${formatTime(duration)} long.`);
+			throw new ToolError(
+				mode === 'times' ? 'Add at least one time within the video.' : phrase('“{name}” is too short.', { name: f.name }),
+				phrase('It is {duration} long.', { duration: formatTime(duration) })
+			);
 		}
 		const sheet = mode === 'sheet';
 		const wanted = Math.round(num(params.width, 0));
@@ -57,9 +66,9 @@ export const run: RunFn = async (files, params, ctx) => {
 					g.fillText(text, x + 6, y + height - 3);
 				}
 				i++;
-				ctx.progress(0.1 + 0.85 * (i / times.length), `Frame ${i} of ${times.length}`);
+				ctx.progress(0.1 + 0.85 * (i / times.length), phrase('Frame {index} of {count}', { index: i, count: times.length }));
 			}
-			ctx.log(`Contact sheet: ${times.length} frames, ${out.width}×${out.height}`);
+			ctx.log(phrase('Contact sheet: {count} frames, {width}×{height}', { count: times.length, width: out.width, height: out.height }));
 			return [makeFile(renameFile(f.name, { ext, suffix: 'contact-sheet' }), mime, await encodeImage(out, format, quality))];
 		}
 
@@ -74,9 +83,15 @@ export const run: RunFn = async (files, params, ctx) => {
 			if (!canvas) ctx2d(frame).drawImage(wc.canvas, 0, 0);
 			const stamp = `${String(i).padStart(3, '0')}-${t.toFixed(1)}s`;
 			results.push(makeFile(renameFile(f.name, { ext, suffix: `frame-${stamp}` }), mime, await encodeImage(frame, format, quality)));
-			ctx.progress(0.1 + 0.85 * (i / times.length), `Frame ${i} of ${times.length}`);
+			ctx.progress(0.1 + 0.85 * (i / times.length), phrase('Frame {index} of {count}', { index: i, count: times.length }));
 		}
-		ctx.log(`${results.length} frame${results.length === 1 ? '' : 's'} at ${width}×${height}`);
+		ctx.log(
+			phrase(results.length === 1 ? '{count} frame at {width}×{height}' : '{count} frames at {width}×{height}', {
+				count: results.length,
+				width,
+				height
+			})
+		);
 		return results;
 	} finally {
 		input.dispose();

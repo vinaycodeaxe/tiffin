@@ -1,4 +1,4 @@
-import { ToolError, type TFile } from '@tiffin/core';
+import { phrase, ToolError, uiLabel, type TFile } from '@tiffin/core';
 import { makeFile, throwIfAborted, tick } from '../lib/util';
 import { hashBlob } from './checksum.run';
 import { readUtf8 } from './private-text';
@@ -26,7 +26,7 @@ export interface BackupReport {
 
 function checkPaths(entries: { path: string }[]) {
 	if (!entries.length || entries.length > maxBackupFiles)
-		throw new ToolError(`Choose from 1 to ${maxBackupFiles} files.`);
+		throw new ToolError(phrase('Choose from 1 to {maxBackupFiles} files.', { maxBackupFiles }));
 	const seen = new Set<string>();
 	for (const { path } of entries) {
 		if (typeof path !== 'string' || path.length > 1024 || /[\\:\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(path) ||
@@ -110,14 +110,14 @@ export async function checkBackup(
 			sha256 = await hashBlob(blob, 'sha256', (p) => progress(index, p), signal);
 		} catch {
 			throwIfAborted(signal);
-			rows.push({ path, status: 'Unreadable' });
+			rows.push({ path, status: uiLabel('Unreadable') });
 		}
 		if (sha256) {
 			if (!manifest) {
 				entries.push({ path, bytes: blob.size, sha256 });
-				rows.push({ path, status: 'Recorded' });
+				rows.push({ path, status: uiLabel('Recorded') });
 			} else {
-				const status = !expected ? 'Extra' : expected.bytes === blob.size && expected.sha256 === sha256 ? 'Unchanged' : 'Changed';
+				const status = !expected ? uiLabel('Extra') : expected.bytes === blob.size && expected.sha256 === sha256 ? uiLabel('Unchanged') : 'Changed';
 				rows.push({ path, status });
 			}
 		}

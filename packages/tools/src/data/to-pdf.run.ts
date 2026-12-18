@@ -1,5 +1,5 @@
 import { PDFDocument, rgb } from '@cantoo/pdf-lib';
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { messageDetail, phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { readTable } from '../lib/data';
 import { PDF_MIME, savePdf } from '../lib/pdf';
 import { pdfTextFonts } from '../lib/pdf-text';
@@ -18,9 +18,9 @@ export const run: RunFn = async (files, params, ctx) => {
 	try {
 		table = await readTable(f);
 	} catch (e) {
-		throw new ToolError(`Couldn’t read “${f.name}” as a table.`, (e as Error).message);
+		throw new ToolError(phrase('Couldn’t read “{name}” as a table.', { name: f.name }), messageDetail(e));
 	}
-	if (!table.headers.length) throw new ToolError(`“${f.name}” has no rows to print.`);
+	if (!table.headers.length) throw new ToolError(phrase('“{name}” has no rows to print.', { name: f.name }));
 	const doc = await PDFDocument.create({ updateMetadata: false });
 	const headers = table.headers;
 	const rows = table.rows.slice(0, MAX_ROWS).map((r) => table.headers.map((h) => cellText(r[h])));
@@ -50,7 +50,7 @@ export const run: RunFn = async (files, params, ctx) => {
 
 	layout.pages.forEach((body, pi) => {
 		throwIfAborted(ctx.signal);
-		ctx.progress(pi / total, `Page ${pi + 1} of ${total}`);
+		ctx.progress(pi / total, phrase('Page {value} of {total}', { value: pi + 1, total }));
 		const page = doc.addPage([pw, ph]);
 		let y = ph - MARGIN;
 		if (pi === 0 && title) {
@@ -85,8 +85,28 @@ export const run: RunFn = async (files, params, ctx) => {
 		const label = `Page ${pi + 1} of ${total}`;
 		fonts.draw(page, label, { x: pw / 2, y: MARGIN / 2, size: 8, align: 'center', color: rgb(0.45, 0.45, 0.5) });
 	});
-	ctx.log(`${f.name}: ${rows.length.toLocaleString()} rows × ${headers.length} columns → ${total} page${total === 1 ? '' : 's'} (${landscape ? 'landscape' : 'portrait'})`);
-	if (table.rows.length > MAX_ROWS) ctx.log(`Only the first ${MAX_ROWS.toLocaleString()} rows were printed.`);
-	if (missing.length) ctx.log(`Tiffin’s fonts don’t have ${missing.slice(0, 10).join(' ')}${missing.length > 10 ? ' …' : ''}: printed as empty boxes.`);
+	ctx.log(
+		phrase(
+			total === 1
+				? '{name}: {count} rows × {count2} columns → {total} page ({value2})'
+				: '{name}: {count} rows × {count2} columns → {total} pages ({value2})',
+			{
+				name: f.name,
+				count: rows.length.toLocaleString(),
+				count2: headers.length,
+				total,
+				value2: landscape ? phrase('landscape') : phrase('portrait')
+			}
+		)
+	);
+	if (table.rows.length > MAX_ROWS) ctx.log(
+		phrase('Only the first {MAX_ROWS} rows were printed.', { MAX_ROWS: MAX_ROWS.toLocaleString() })
+	);
+	if (missing.length) ctx.log(
+		phrase('Tiffin’s fonts don’t have {value}{value2}: printed as empty boxes.', {
+			value: missing.slice(0, 10).join(' '),
+			value2: missing.length > 10 ? ' …' : ''
+		})
+	);
 	return [makeFile(renameFile(f.name, { ext: 'pdf' }), PDF_MIME, u8Part(await savePdf(doc)))];
 };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { clearLanguages, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
 	import { R2_PACKS } from '../../../security.config.js';
@@ -68,14 +69,17 @@
 		if (what === 'shelf' || what === 'all') await shelf.clear();
 		if (what === 'recipes' || what === 'all') recipes.clear();
 		if (what === 'stats' || what === 'all') stats.reset();
-		if (what === 'packs' || what === 'all') await caches.delete(PACK_CACHE);
 		try {
+			if ((what === 'packs' || what === 'all') && 'caches' in globalThis)
+				await caches.delete(PACK_CACHE);
 			if (what === 'settings') clearToolSettings();
 			if (what === 'checklists') removeCode();
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
 			if (what === 'all') {
 				for (const k of Object.keys(localStorage))
 					if (k.startsWith('tiffin:')) localStorage.removeItem(k);
+				prefs.reset();
+				await clearLanguages();
 			}
 		} catch {
 			toasts.show({
@@ -88,14 +92,6 @@
 		}
 		if (what === 'all') {
 			indexedDB.deleteDatabase('tiffin');
-			prefs.theme = 'dark';
-			prefs.calm = false;
-			prefs.hyperlegible = false;
-			prefs.keepShelf = false;
-			prefs.showUpdated = false;
-			prefs.backgroundTools = false;
-			prefs.offlineAll = false;
-			prefs.apply();
 		}
 		toasts.show({
 			kind: 'success',
@@ -106,7 +102,7 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle('Privacy center — proof that nothing is uploaded')}</title>
+	<title>{pageTitle(tr('Privacy center — proof that nothing is uploaded'))}</title>
 	<meta
 		name="description"
 		content="See live evidence that Tiffin never uploads your files: a request ledger, the enforced security policy, and every byte stored on your device — with one-tap erase."
@@ -116,11 +112,12 @@
 
 <div class="container page">
 	<header class="head">
-		<p class="eyebrow">Privacy center</p>
-		<h1>Don't trust us. Check.</h1>
+		<p class="eyebrow">{tr('Privacy center')}</p>
+		<h1>{tr("Don't trust us. Check.")}</h1>
 		<p class="muted lede">
-			Tiffin is built so your files can't leave your device: the tools run in this tab, and the
-			browser limits downloads to Tiffin's own sites. Here's the live evidence.
+			{tr(
+				"Tiffin is built so your files can't leave your device: the tools run in this tab, and the browser limits downloads to Tiffin's own sites. Here's the live evidence."
+			)}
 		</p>
 	</header>
 
@@ -129,37 +126,47 @@
 			<Icon name={clean ? 'shield-check' : 'triangle-exclamation-point'} size={28} />
 			<div>
 				<h2 id="ledger-h">
-					{clean ? 'Nothing has left this device' : 'Unexpected network activity'}
+					{clean ? tr('Nothing has left this device') : tr('Unexpected network activity')}
 				</h2>
-				<p class="muted">Live, since this tab opened{ledger.online ? '' : ' · you are offline'}.</p>
+				<p class="muted">
+					{tr('Live, since this tab opened{value}.', {
+						value: ledger.online ? '' : ' ' + tr('· you are offline')
+					})}
+				</p>
 			</div>
 		</div>
 		<dl class="nums">
 			<div>
-				<dt>Uploads</dt>
+				<dt>{tr('Uploads')}</dt>
 				<dd class="mono">{ledger.uploads}</dd>
 			</div>
 			<div>
-				<dt>Requests to other sites</dt>
+				<dt>{tr('Requests to other sites')}</dt>
 				<dd class="mono">{crossRequests}</dd>
 			</div>
 			<div>
-				<dt>Blocked by policy</dt>
+				<dt>{tr('Blocked by policy')}</dt>
 				<dd class="mono">{ledger.blocked}</dd>
 			</div>
 			<div>
-				<dt>Loads from tiffin itself</dt>
+				<dt>{tr('Loads from tiffin itself')}</dt>
 				<dd class="mono">
 					{ledger.sameOrigin}
-					<span class="muted small">· {formatBytes(ledger.sameOriginBytes)} down</span>
+					<span class="muted small">
+						{tr('· {sameOriginBytes} down', {
+							sameOriginBytes: formatBytes(ledger.sameOriginBytes)
+						})}
+					</span>
 				</dd>
 			</div>
 			{#if packHost}
 				<div>
-					<dt>Models from Tiffin's model host</dt>
+					<dt>{tr("Models from Tiffin's model host")}</dt>
 					<dd class="mono">
 						{ledger.packHost}
-						<span class="muted small">· {formatBytes(ledger.packHostBytes)} down</span>
+						<span class="muted small">
+							{tr('· {packHostBytes} down', { packHostBytes: formatBytes(ledger.packHostBytes) })}
+						</span>
 					</dd>
 				</div>
 			{/if}
@@ -167,102 +174,140 @@
 		{#if ledger.crossOrigin.length}
 			<ul class="origins">
 				{#each ledger.crossOrigin as c (c.origin)}<li class="mono">
-						{c.origin} — {c.requests} request(s)
+						{tr('{origin} — {requests} request(s)', { origin: c.origin, requests: c.requests })}
 					</li>{/each}
 			</ul>
 		{/if}
-		{#if ledger.lastBlocked}<p class="muted small mono">Last blocked: {ledger.lastBlocked}</p>{/if}
+		{#if ledger.lastBlocked}<p class="muted small mono">
+				{tr('Last blocked: {lastBlocked}', { lastBlocked: ledger.lastBlocked })}
+			</p>{/if}
 		<p class="muted small">
-			“Loads from tiffin itself” are the app's own code, engines{packHost ? '' : ' and AI models'} being
-			<em>downloaded</em>
-			to you{packHost
-				? `; AI models and the Office engine come from Tiffin's own model host (${packHost}) the first time you use them`
-				: ''}. Nothing goes the other way.
+			{tr("“Loads from tiffin itself” are the app's own code, engines{value} being", {
+				value: packHost ? '' : ' ' + tr('and AI models')
+			})}
+			<em>{tr('downloaded')}</em>
+			{tr('to you{value}. Nothing goes the other way.', {
+				value: packHost
+					? tr(
+							"; AI models and the Office engine come from Tiffin's own model host ({packHost}) the first time you use them",
+							{ packHost }
+						)
+					: ''
+			})}
 		</p>
 	</section>
 
 	<div class="grid">
 		<section class="card block" aria-labelledby="enf-h">
-			<h2 id="enf-h"><Icon name="lock" size={20} /> How it's enforced</h2>
+			<h2 id="enf-h"><Icon name="lock" size={20} /> {tr("How it's enforced")}</h2>
 			<ul class="list">
 				<li>
-					<strong>Security policy:</strong> every page is served with
-					<code>connect-src 'self'{packsOrigin ? ` ${packsOrigin}` : ''}</code> — the browser blocks
-					any fetch, upload or beacon to any other server, even if our code tried.{packHost
-						? ` The one extra entry is Tiffin's read-only model host.`
-						: ''}
+					<strong>{tr('Security policy:')}</strong>
+					{tr('every page is served with')}
+					<code>connect-src 'self'{packsOrigin ? ` ${packsOrigin}` : ''}</code>
+					{tr(
+						'— the browser blocks any fetch, upload or beacon to any other server, even if our code tried.{value}',
+						{
+							value: packHost
+								? ' ' + tr("The one extra entry is Tiffin's read-only model host.")
+								: ''
+						}
+					)}
 				</li>
 				<li>
-					<strong>No tracking:</strong> no analytics, ads or trackers. Tiffin hosts its own fonts,
-					engines and AI models{packHost
-						? ` (AI models from ${packHost}, the Office engine too)`
-						: ''}. Model and engine downloads are pinned by SHA-256.
+					<strong>{tr('No tracking:')}</strong>
+					{tr(
+						'no analytics, ads or trackers. Tiffin hosts its own fonts, engines and AI models{value}. Model and engine downloads are pinned by SHA-256.',
+						{
+							value: packHost
+								? ' ' + tr('(AI models from {packHost}, the Office engine too)', { packHost })
+								: ''
+						}
+					)}
 					{#if packsOrigin === new URL(R2_PACKS).origin}
-						Cloudflare delivers these public files for Tiffin. It sees ordinary download requests,
-						including your IP address, not the files you open.
+						{tr(
+							'Cloudflare delivers these public files for Tiffin. It sees ordinary download requests, including your IP address, not the files you open.'
+						)}
 					{/if}
-					The Office engine opens your documents on this device.
+					{tr('The Office engine opens your documents on this device.')}
 				</li>
 				<li>
-					<strong>No cookies, no accounts.</strong> There is nothing to log in to and no server-side database.
+					<strong>{tr('No cookies, no accounts.')}</strong>
+					{tr('There is nothing to log in to and no server-side database.')}
 				</li>
 				<li>
-					<strong>Isolated workers:</strong> heavy tools run in sandboxed workers; untrusted patterns
-					(regex, SQL) can be stopped at any time.
+					<strong>{tr('Isolated workers:')}</strong>
+					{tr(
+						'heavy tools run in sandboxed workers; untrusted patterns (regex, SQL) can be stopped at any time.'
+					)}
 				</li>
 				{#if SITE.source}
 					<li>
-						<strong>Open source:</strong> the code is
-						<a href={SITE.source} rel="noopener noreferrer">public</a> under AGPL-3.0, so anyone can audit
-						it.
+						<strong>{tr('Open source:')}</strong>
+						{tr('the code is')}
+						<a href={SITE.source} rel="noopener noreferrer">{tr('public')}</a>
+						{tr('under AGPL-3.0, so anyone can audit it.')}
 					</li>
 				{/if}
 			</ul>
 		</section>
 
 		<section class="card block" aria-labelledby="check-h">
-			<h2 id="check-h"><Icon name="search" size={20} /> Verify it yourself</h2>
+			<h2 id="check-h"><Icon name="search" size={20} /> {tr('Verify it yourself')}</h2>
 			<ol class="list">
 				<li>
-					Open your browser's developer tools → <em>Network</em> tab, then use any tool. You'll only
-					see downloads from this site{packHost
-						? ` and, for AI models and Office, Tiffin's model host (${packHost})`
-						: ''}.
+					{tr("Open your browser's developer tools →")} <em>{tr('Network')}</em>
+					{tr("tab, then use any tool. You'll only see downloads from this site{value}.", {
+						value: packHost
+							? ' ' +
+								tr("and, for AI models and Office, Tiffin's model host ({packHost})", { packHost })
+							: ''
+					})}
 				</li>
-				<li>Use a tool once, then turn on airplane mode. It keeps working.</li>
+				<li>{tr('Use a tool once, then turn on airplane mode. It keeps working.')}</li>
 				<li>
-					Install Tiffin (Add to Home Screen), make all tools work offline in Settings, and use it
-					with no connection at all.
+					{tr(
+						'Install Tiffin (Add to Home Screen), make all tools work offline in Settings, and use it with no connection at all.'
+					)}
 				</li>
 			</ol>
 		</section>
 
 		<section class="card block wide" aria-labelledby="chrome-ai-h">
-			<h2 id="chrome-ai-h"><Icon name="cpu" size={20} /> AI built into Chrome</h2>
+			<h2 id="chrome-ai-h"><Icon name="cpu" size={20} /> {tr('AI built into Chrome')}</h2>
 			<p class="muted">
-				<strong>Translate text</strong> and <strong>Summarize text</strong> use models that are part of
-				Google Chrome (Translator, Language Detector and Gemini Nano). Chrome itself downloads, updates
-				and stores those models — that download is between Chrome and Google, not this page, so it doesn't
-				appear in the ledger above. Your text stays on this device: it's processed by Chrome locally and
-				never sent anywhere. In other browsers these two tools simply aren't available.
+				<strong>{tr('Translate text')}</strong>
+				{tr('and')} <strong>{tr('Summarize text')}</strong>
+				{tr(
+					"use models that are part of Google Chrome (Translator, Language Detector and Gemini Nano). Chrome itself downloads, updates and stores those models — that download is between Chrome and Google, not this page, so it doesn't appear in the ledger above. Your text stays on this device: it's processed by Chrome locally and never sent anywhere. In other browsers these two tools simply aren't available."
+				)}
 			</p>
 		</section>
 	</div>
 
 	<section class="card block" aria-labelledby="data-h">
 		<div class="row">
-			<h2 id="data-h"><Icon name="hard-drive" size={20} /> What's stored on this device</h2>
-			{#if usage}<Chip>{formatBytes(usage.used)} used{persisted ? ' · protected' : ''}</Chip>{/if}
+			<h2 id="data-h"><Icon name="hard-drive" size={20} /> {tr("What's stored on this device")}</h2>
+			{#if usage}<Chip>
+					{tr('{used} used{value}', {
+						used: formatBytes(usage.used),
+						value: persisted ? ' ' + tr('· protected') : ''
+					})}
+				</Chip>{/if}
 		</div>
-		<p class="muted">Only you can see this data, and you can erase it at any time.</p>
+		<p class="muted">{tr('Only you can see this data, and you can erase it at any time.')}</p>
 		<ul class="stored">
 			<li>
 				<span>
-					<strong>Shelf</strong>
+					<strong>{tr('Shelf')}</strong>
 					<span class="muted">
-						— files you opened or made ({shelf.items.length}, {formatBytes(shelf.bytes)}). {prefs.keepShelf
-							? 'Kept between visits.'
-							: 'Forgotten when you close the tab.'}
+						{tr('— files you opened or made ({count}, {bytes}). {value}', {
+							count: shelf.items.length,
+							bytes: formatBytes(shelf.bytes),
+							value: prefs.keepShelf
+								? tr('Kept between visits.')
+								: tr('Forgotten when you close the tab.')
+						})}
 					</span>
 				</span>
 				<Button
@@ -271,13 +316,15 @@
 					onclick={() => clear('shelf')}
 					disabled={!shelf.items.length}
 				>
-					Clear
+					{tr('Clear')}
 				</Button>
 			</li>
 			<li>
 				<span>
-					<strong>Your recipes</strong>
-					<span class="muted">— {recipes.items.length} saved. Passwords are never stored.</span>
+					<strong>{tr('Your recipes')}</strong>
+					<span class="muted">
+						{tr('— {count} saved. Passwords are never stored.', { count: recipes.items.length })}
+					</span>
 				</span>
 				<Button
 					size="sm"
@@ -285,50 +332,60 @@
 					onclick={() => clear('recipes')}
 					disabled={!recipes.items.length}
 				>
-					Clear
+					{tr('Clear')}
 				</Button>
 			</li>
 			<li>
 				<span>
-					<strong>Application requirements</strong>
+					<strong>{tr('Application requirements')}</strong>
 					<span class="muted">
-						— {savedRequirements === null ? 'Storage unavailable' : `${savedRequirements} saved`}.
-						No files or readings.
+						{tr('— {value}. No files or readings.', {
+							value:
+								savedRequirements === null
+									? tr('Storage unavailable')
+									: tr('{savedRequirements} saved', { savedRequirements })
+						})}
 					</span>
 				</span>
 				<Button
 					size="sm"
 					variant="ghost"
-					aria-label="Clear saved requirements"
+					aria-label={tr('Clear saved requirements')}
 					onclick={() => clear('checklists')}
 					disabled={savedRequirements === 0}
 				>
-					Clear
+					{tr('Clear')}
 				</Button>
 			</li>
 			<li>
 				<span>
-					<strong>Saved tool settings</strong>
+					<strong>{tr('Saved tool settings')}</strong>
 					<span class="muted">
-						— {savedSettings === null ? 'Storage unavailable' : `${savedSettings} saved`}. Only
-						display and export choices you saved, never file contents.
+						{tr('— {value}. Only display and export choices you saved, never file contents.', {
+							value:
+								savedSettings === null
+									? tr('Storage unavailable')
+									: tr('{savedSettings} saved', { savedSettings })
+						})}
 					</span>
 				</span>
 				<Button
 					size="sm"
 					variant="ghost"
-					aria-label="Clear saved tool settings"
+					aria-label={tr('Clear saved tool settings')}
 					onclick={() => clear('settings')}
 					disabled={savedSettings === 0}
 				>
-					Clear
+					{tr('Clear')}
 				</Button>
 			</li>
 			<li>
 				<span>
-					<strong>Impact counters, pins and recent tools</strong>
+					<strong>{tr('Impact counters, pins and recent tools')}</strong>
 					<span class="muted">
-						— {stats.data.runs} runs. Shortcuts remember tool IDs, not file names.
+						{tr('— {runs} runs. Shortcuts remember tool IDs, not file names.', {
+							runs: stats.data.runs
+						})}
 					</span>
 				</span>
 				<Button
@@ -339,39 +396,48 @@
 						!stats.data.pinnedTools.length &&
 						!stats.data.recentTools.length}
 				>
-					Reset
+					{tr('Reset')}
 				</Button>
 			</li>
 			<li>
 				<span>
-					<strong>Offline engines & AI models</strong>
-					<span class="muted">— {formatBytes(packsBytes)} downloaded for offline use.</span>
+					<strong>{tr('Offline engines & AI models')}</strong>
+					<span class="muted">
+						{tr('— {packsBytes} downloaded for offline use.', {
+							packsBytes: formatBytes(packsBytes)
+						})}
+					</span>
 				</span>
 				<Button size="sm" variant="ghost" onclick={() => clear('packs')} disabled={!packsBytes}>
-					Remove
+					{tr('Remove')}
 				</Button>
 			</li>
 			<li>
 				<span>
-					<strong>2FA accounts</strong>
+					<strong>{tr('2FA accounts')}</strong>
 					<span class="muted">
-						— {otpAccounts} remembered{otpAccounts
-							? ' (secret keys, unencrypted, because you turned on “Remember”)'
-							: '. Keys are only saved if you choose to.'}
+						{tr('— {otpAccounts} remembered{value}', {
+							otpAccounts,
+							value: otpAccounts
+								? ' ' + tr('(secret keys, unencrypted, because you turned on “Remember”)')
+								: tr('. Keys are only saved if you choose to.')
+						})}
 					</span>
 				</span>
 				<Button size="sm" variant="ghost" onclick={() => clear('otp')} disabled={!otpAccounts}>
-					Remove
+					{tr('Remove')}
 				</Button>
 			</li>
 			<li>
 				<span>
-					<strong>Settings</strong>
-					<span class="muted">— theme, calm mode and other preferences.</span>
+					<strong>{tr('Settings')}</strong>
+					<span class="muted">{tr('— theme, calm mode and other preferences.')}</span>
 				</span>
 			</li>
 		</ul>
-		<Button variant="danger" icon="trash" onclick={() => clear('all')}>Erase everything</Button>
+		<Button variant="danger" icon="trash" onclick={() => clear('all')}>
+			{tr('Erase everything')}
+		</Button>
 	</section>
 </div>
 
@@ -443,11 +509,12 @@
 	}
 	.grid {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);
 	}
 	@media (min-width: 900px) {
 		.grid {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.grid > .wide {
 			grid-column: 1 / -1;
@@ -469,7 +536,7 @@
 	}
 	.list {
 		margin: 0;
-		padding-left: 1.2em;
+		padding-inline-start: 1.2em;
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-2);
@@ -494,6 +561,7 @@
 	}
 	.stored li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--s-3);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { ToolError } from '@tiffin/core';
 	import { contrastRatio, formatRatio, parseColor } from '@tiffin/tools/lib/color';
 	import { fontFor } from '@tiffin/tools/lib/watermark';
@@ -56,27 +57,29 @@
 
 <DesignBoard {takeFiles} reset={() => (options = { ...defaults })}>
 	<div class="split">
-		<section class="card panel" aria-label="Placeholder preview">
-			<h2>Size-labelled image</h2>
+		<section class="card panel" aria-label={tr('Placeholder preview')}>
+			<h2>{tr('Size-labelled image')}</h2>
 			<BitmapPreview
 				width={options.width}
 				height={options.height}
 				{draw}
 				name="placeholder-{options.width}x{options.height}"
-				label="Size label and optional caption"
+				label={tr('Size label and optional caption')}
 			/>
 			{#if valid}
 				<p class="hint">
-					Label contrast · {formatRatio(
-						contrastRatio(parseColor(options.ink)!, parseColor(options.paper)!)
-					)}. Aim for at least 4.5:1.
+					{tr('Label contrast · {contrastRatio}. Aim for at least 4.5:1.', {
+						contrastRatio: formatRatio(
+							contrastRatio(parseColor(options.ink)!, parseColor(options.paper)!)
+						)
+					})}
 				</p>
 			{/if}
 		</section>
-		<section class="card panel" aria-label="Placeholder settings">
+		<section class="card panel" aria-label={tr('Placeholder settings')}>
 			<div class="pair">
 				<label>
-					Width (px)<input
+					{tr('Width (px)')}<input
 						type="number"
 						class="input"
 						min="1"
@@ -85,7 +88,7 @@
 					/>
 				</label>
 				<label>
-					Height (px)<input
+					{tr('Height (px)')}<input
 						type="number"
 						class="input"
 						min="1"
@@ -95,7 +98,7 @@
 				</label>
 			</div>
 			<label>
-				Caption (optional)<input
+				{tr('Caption (optional)')}<input
 					class="input"
 					maxlength="80"
 					autocomplete="off"
@@ -104,13 +107,17 @@
 				/>
 			</label>
 			<label>
-				Local type<select class="input" bind:value={options.font}>
-					<option value="sans-bold">Bold sans</option><option value="sans">Sans</option>
-					<option value="serif">Serif</option><option value="mono">Monospace</option>
+				{tr('Local type')}<select class="input" bind:value={options.font}>
+					<option value="sans-bold">{tr('Bold sans')}</option><option value="sans">
+						{tr('Sans')}
+					</option>
+					<option value="serif">{tr('Serif')}</option><option value="mono">
+						{tr('Monospace')}
+					</option>
 				</select>
 			</label>
-			<ColourField label="Background" bind:value={options.paper} />
-			<ColourField label="Text" bind:value={options.ink} />
+			<ColourField label={tr('Background')} bind:value={options.paper} />
+			<ColourField label={tr('Text')} bind:value={options.ink} />
 		</section>
 	</div>
 </DesignBoard>

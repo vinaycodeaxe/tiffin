@@ -1,3 +1,4 @@
+import { phrase, ToolError } from '@tiffin/core';
 import packsJson from '@tiffin/tools/ai/packs.json';
 import { packFileUrl } from '@tiffin/tools/lib/packs';
 import { VENDOR_MANIFEST, vendorPath } from '@tiffin/tools/lib/vendor';
@@ -159,7 +160,12 @@ export async function downloadPack(
 		}
 		const res = await fetch(url, { signal, cache: 'no-store' });
 		if (!res.ok || !res.body)
-			throw new Error(`Couldn't download ${f.path.split('/').pop()} (HTTP ${res.status}).`);
+			throw new ToolError(
+				phrase("Couldn't download {value} (HTTP {status}).", {
+					value: f.path.split('/').pop(),
+					status: res.status
+				})
+			);
 		const reader = res.body.getReader();
 		const chunks: Uint8Array[] = [];
 		for (;;) {
@@ -176,7 +182,11 @@ export async function downloadPack(
 			f.sha256 &&
 			hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())) !== f.sha256
 		) {
-			throw new Error(`${f.path.split('/').pop()} failed its integrity check — try again.`);
+			throw new ToolError(
+				phrase('{value} failed its integrity check — try again.', {
+					value: f.path.split('/').pop()
+				})
+			);
 		}
 		// With the host's headers: a worker script needs its Cross-Origin-Embedder-Policy (Chromium refuses
 		// one without it on a cross-origin isolated page), and its CSP. The body is already decoded.

@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { untrack } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import { ASPECTS, aspectRatio, cropRect, fitAspect, type Box } from '@tiffin/tools/lib/crop';
 	import {
 		COVER_PAD,
@@ -83,7 +85,8 @@
 		const url = URL.createObjectURL(file.blob.slice(0, file.blob.size, clip.type));
 		el.src = url;
 		const timer = setTimeout(() => {
-			if (!ready) onerror('This video didn’t load for preview. Try another file or browser.');
+			if (!ready)
+				onerror(uiLabel('This video didn’t load for preview. Try another file or browser.'));
 		}, 30_000);
 		return () => {
 			clearTimeout(timer);
@@ -108,7 +111,9 @@
 			!(Math.abs(el.duration - clip.duration) <= 0.1)
 		) {
 			onerror(
-				'The original preview and decoded picture or timing don’t match. Choose another clip.'
+				uiLabel(
+					'The original preview and decoded picture or timing don’t match. Choose another clip.'
+				)
 			);
 			return;
 		}
@@ -125,7 +130,7 @@
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError' && el.paused) return;
 			if (player === el && editing)
-				onerror('Could not play this video. Try another clip or browser.');
+				onerror(uiLabel('Could not play this video. Try another clip or browser.'));
 		}
 	}
 
@@ -218,7 +223,7 @@
 {#snippet position(box: VideoBox)}
 	<div class="numbers">
 		<label>
-			Left (px)<input
+			{tr('Left (px)')}<input
 				class="input"
 				type="number"
 				min="0"
@@ -227,7 +232,7 @@
 			/>
 		</label>
 		<label>
-			Top (px)<input
+			{tr('Top (px)')}<input
 				class="input"
 				type="number"
 				min="0"
@@ -238,7 +243,7 @@
 		{#each ['width', 'height'] as side (side)}
 			{@const key = side === 'width' ? 'width' : 'height'}
 			<label>
-				{key === 'width' ? 'Width' : 'Height'} (px)
+				{tr('{value} (px)', { value: key === 'width' ? tr('Width') : tr('Height') })}
 				<input
 					class="input"
 					type="number"
@@ -255,7 +260,7 @@
 {#snippet interval(span: Span, label: string)}
 	<div class="numbers">
 		<label>
-			{label} start (s)<input
+			{tr('{label} start (s)', { label: tr(label) })}<input
 				class="input"
 				type="number"
 				min="0"
@@ -265,7 +270,7 @@
 			/>
 		</label>
 		<label>
-			{label} end (s)<input
+			{tr('{label} end (s)', { label: tr(label) })}<input
 				class="input"
 				type="number"
 				min="0"
@@ -278,23 +283,26 @@
 			size="sm"
 			onclick={() => (span.start = Math.floor(Math.min(now, clip.duration) * 1000) / 1000)}
 		>
-			Start here
+			{tr('Start here')}
 		</Button>
 		<Button
 			size="sm"
 			onclick={() => (span.end = Math.min(clip.duration, Math.ceil(now * 1000) / 1000))}
 		>
-			End here
+			{tr('End here')}
 		</Button>
 	</div>
 {/snippet}
 
 {#if editing}
 	<div class="split">
-		<section class="card panel" aria-label="Original video">
+		<section class="card panel" aria-label={tr('Original video')}>
 			<div class="row between">
-				<h2>{original ? 'Original video' : 'Edit preview'}</h2>
-				<label class="check"><input type="checkbox" bind:checked={original} /> Show original</label>
+				<h2>{original ? tr('Original video') : tr('Edit preview')}</h2>
+				<label class="check">
+					<input type="checkbox" bind:checked={original} />
+					{tr('Show original')}
+				</label>
 			</div>
 			<div class="stage">
 				<div
@@ -306,14 +314,16 @@
 						bind:this={player}
 						bind:currentTime={now}
 						bind:paused
-						aria-label="Original clip"
+						aria-label={tr('Original clip')}
 						playsinline
 						preload="auto"
 						muted={!listen || muted}
 						onloadeddata={(e) => loaded(e.currentTarget)}
 						onerror={() =>
 							onerror(
-								'This browser can’t preview the original video. Try another clip or browser.'
+								uiLabel(
+									'This browser can’t preview the original video. Try another clip or browser.'
+								)
 							)}
 					>
 						<track kind="captions" />
@@ -347,7 +357,7 @@
 			</div>
 			<input
 				type="range"
-				aria-label="Seek in original"
+				aria-label={tr('Seek in original')}
 				min="0"
 				max={clip.duration}
 				step="0.001"
@@ -357,40 +367,51 @@
 			/>
 			<div class="row">
 				<Button icon={paused ? 'play' : 'pause'} disabled={!ready} onclick={play}>
-					{paused ? 'Play' : 'Pause'}
+					{paused ? tr('Play') : tr('Pause')}
 				</Button>
 				<Button
 					icon="chevron-left"
-					aria-label="Previous frame"
+					aria-label={tr('Previous frame')}
 					disabled={!ready || frame === 0}
 					onclick={() => step(frame - 1)}
 				/>
 				<Button
 					icon="chevron-right"
-					aria-label="Next frame"
+					aria-label={tr('Next frame')}
 					disabled={!ready || frame === clip.times.length - 1}
 					onclick={() => step(frame + 1)}
 				/>
-				<span class="mono">{time.toFixed(3)} / {clip.duration} s</span>
+				<span class="mono">
+					{tr('{time} / {duration} s', { time: time.toFixed(3), duration: clip.duration })}
+				</span>
 			</div>
 			{#if clip.audio}
 				<div class="row">
-					<label class="check"><input type="checkbox" bind:checked={listen} /> Preview sound</label>
-					{#if muted}<strong>Mute range</strong>{/if}
+					<label class="check">
+						<input type="checkbox" bind:checked={listen} />
+						{tr('Preview sound')}
+					</label>
+					{#if muted}<strong>{tr('Mute range')}</strong>{/if}
 				</div>
 			{/if}
 			<p class="hint">
-				Preview uses the original. {mode === 'redact'
-					? 'The boxes and sound here are timing guides only. Review the actual export before sharing.'
-					: 'Check the new file after export.'}
+				{tr('Preview uses the original. {value}', {
+					value:
+						mode === 'redact'
+							? tr(
+									'The boxes and sound here are timing guides only. Review the actual export before sharing.'
+								)
+							: tr('Check the new file after export.')
+				})}
 			</p>
 		</section>
-		<section class="card panel" aria-label="Video edits">
+		<section class="card panel" aria-label={tr('Video edits')}>
 			{#if mode === 'redact'}
-				<h2>Black covers</h2>
+				<h2>{tr('Black covers')}</h2>
 				<p class="hint">
-					Drag across the preview or add a box and type its position. Each box stays fixed; add more
-					if something moves.
+					{tr(
+						'Drag across the preview or add a box and type its position. Each box stays fixed; add more if something moves.'
+					)}
 				</p>
 				<Button
 					icon="plus"
@@ -403,22 +424,28 @@
 							height: Math.floor(clip.height / 3)
 						})}
 				>
-					Add cover
+					{tr('Add cover')}
 				</Button>
 				{#if covers.length}
 					<label>
-						Edit cover
+						{tr('Edit cover')}
 						<select class="input" bind:value={selected}>
 							{#each covers as c, i (i)}
-								<option value={i}>Cover {i + 1} · {c.start ?? '—'}–{c.end ?? '—'} s</option>
+								<option value={i}>
+									{tr('Cover {index} · {value}–{value2} s', {
+										index: i + 1,
+										value: c.start ?? '—',
+										value2: c.end ?? '—'
+									})}
+								</option>
 							{/each}
 						</select>
 					</label>
 					{@const cover = covers[selected]!}
 					{@render position(cover.box)}
-					{@render interval(cover, 'Cover')}
+					{@render interval(cover, uiLabel('Cover'))}
 					<div class="row">
-						<Button size="sm" onclick={() => seek(cover.start)}>Go to start</Button>
+						<Button size="sm" onclick={() => seek(cover.start)}>{tr('Go to start')}</Button>
 						<Button
 							variant="ghost"
 							size="sm"
@@ -428,21 +455,23 @@
 								selected = Math.max(0, selected - 1);
 							}}
 						>
-							Remove cover
+							{tr('Remove cover')}
 						</Button>
 					</div>
 				{/if}
 				<p class="hint">
-					Every overlapping frame is covered, with {COVER_PAD} extra pixels around the box. No automatic
-					detection.
+					{tr(
+						'Every overlapping frame is covered, with {COVER_PAD} extra pixels around the box. No automatic detection.',
+						{ COVER_PAD }
+					)}
 				</p>
 				{#if clip.audio}
-					<h2>Mute sound</h2>
+					<h2>{tr('Mute sound')}</h2>
 					{#each mutes as span, i (i)}
 						<div class="tile fields">
 							{@render interval(span, `Mute ${i + 1}`)}
 							<Button variant="ghost" size="sm" icon="trash" onclick={() => mutes.splice(i, 1)}>
-								Remove mute {i + 1}
+								{tr('Remove mute {index}', { index: i + 1 })}
 							</Button>
 						</div>
 					{/each}
@@ -451,29 +480,33 @@
 						disabled={mutes.length >= MAX_RANGES}
 						onclick={() => mutes.push({ start: 0, end: clip.duration })}
 					>
-						Add mute range
+						{tr('Add mute range')}
 					</Button>
 					<p class="hint">
-						Sound stays unless muted. Mutes extend {MUTE_PAD * 1000} ms on each side to protect the boundaries.
+						{tr(
+							'Sound stays unless muted. Mutes extend {value} ms on each side to protect the boundaries.',
+							{ value: MUTE_PAD * 1000 }
+						)}
 					</p>
 				{/if}
 			{:else if mode === 'reframe'}
-				<h2>Crop the picture</h2>
+				<h2>{tr('Crop the picture')}</h2>
 				<p class="hint">
-					Drag a box or enter its edges and size in the upright frame. Only the area inside the
-					outline stays.
+					{tr(
+						'Drag a box or enter its edges and size in the upright frame. Only the area inside the outline stays.'
+					)}
 				</p>
 				<label>
-					Aspect ratio
+					{tr('Aspect ratio')}
 					<select class="input" value={aspect} onchange={(e) => setAspect(e.currentTarget.value)}>
 						{#each ['free', 'original', '1:1', '4:5', '16:9', '9:16'] as option (option)}
-							<option value={option}>{ASPECTS[option]!.label}</option>
+							<option value={option}>{tr(ASPECTS[option]!.label)}</option>
 						{/each}
 					</select>
 				</label>
 				{@render position(crop)}
 				<label>
-					Output width (px)
+					{tr('Output width (px)')}
 					<input
 						class="input"
 						type="number"
@@ -484,32 +517,38 @@
 						oninput={(e) => (width = e.currentTarget.valueAsNumber)}
 					/>
 				</label>
-				<Button size="sm" onclick={() => (width = undefined)}>Use crop size</Button>
+				<Button size="sm" onclick={() => (width = undefined)}>{tr('Use crop size')}</Button>
 				<p class="hint">
-					Height follows the crop. Both output dimensions are rounded to even pixels.
+					{tr('Height follows the crop. Both output dimensions are rounded to even pixels.')}
 				</p>
 			{:else}
-				<h2>Change speed</h2>
+				<h2>{tr('Change speed')}</h2>
 				<label>
-					Playback rate (×)
+					{tr('Playback rate (×)')}
 					<input class="input" type="number" min="0.25" max="4" step="0.05" bind:value={rate} />
 				</label>
 				<p class="hint">
-					0.25× to 4× · 1× is the original speed. The exported sound changes pitch with speed. Slow
-					motion holds frames longer.
+					{tr(
+						'0.25× to 4× · 1× is the original speed. The exported sound changes pitch with speed. Slow motion holds frames longer.'
+					)}
 				</p>
 			{/if}
 			{#if issue}
 				{#if mode === 'redact' && !covers.length}
-					<p class="hint">{issue}</p>
+					<p class="hint">{tr(issue)}</p>
 				{:else}
-					<p role="alert">{issue}</p>
+					<p role="alert">{tr(issue)}</p>
 				{/if}
 			{:else}
 				<p class="hint" aria-live="polite">
-					Output: {size.width} × {size.height} px · {(
-						clip.duration / (mode === 'speed' ? rate : 1)
-					).toFixed(3)} s · MP4 or WebM, depending on browser support.
+					{tr(
+						'Output: {width} × {height} px · {value} s · MP4 or WebM, depending on browser support.',
+						{
+							width: size.width,
+							height: size.height,
+							value: (clip.duration / (mode === 'speed' ? rate : 1)).toFixed(3)
+						}
+					)}
 				</p>
 			{/if}
 			<Button
@@ -518,7 +557,7 @@
 				disabled={!ready || !!issue}
 				onclick={() => onexport(edit)}
 			>
-				Export video
+				{tr('Export video')}
 			</Button>
 		</section>
 	</div>

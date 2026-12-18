@@ -1,5 +1,5 @@
 /** Numbers in words, in the Indian (lakh/crore) and international (million/billion) systems. */
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -107,7 +107,7 @@ export function numberForms(text: string) {
 	if (!digits && input !== roman) throw new ToolError('Use standard Roman numeral order, e.g. IV for 4 and IX for 9.');
 	const teens = n % 100 >= 11 && n % 100 <= 13;
 	const suffix = teens ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
-	if (digits?.[2] && digits[2] !== suffix.toUpperCase()) throw new ToolError(`Use ${n}${suffix} for this ordinal.`);
+	if (digits?.[2] && digits[2] !== suffix.toUpperCase()) throw new ToolError(phrase('Use {count}{suffix} for this ordinal.', { count: n, suffix }));
 	return { number: n, roman, ordinal: `${n}${suffix}` };
 }
 

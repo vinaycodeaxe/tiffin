@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { formatBytes, type TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { phrase, formatBytes, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
+
 	import { findDuplicates, type SelectedFile } from '@tiffin/tools/lib/file-set';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -11,8 +13,8 @@
 	let { takeFiles, maxFiles }: { takeFiles: () => TFile[]; maxFiles: number } = $props();
 	let job = $state.raw<AbortController>();
 	let result = $state.raw<Awaited<ReturnType<typeof findDuplicates>>>();
-	let status = $state('');
-	let error = $state('');
+	let status = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
 	let sort = $state<'name' | 'size'>('size');
 	const groups = $derived(
 		[...(result?.groups ?? [])].sort(
@@ -45,7 +47,7 @@
 		} catch (e) {
 			if (!signal.aborted) {
 				status = '';
-				error = `No comparison result. ${fileError(e)}`;
+				error = phrase('No comparison result. {value}', { value: phrase(fileError(e)) });
 			}
 		} finally {
 			if (!signal.aborted) job = undefined;
@@ -56,8 +58,9 @@
 <FileSet {takeFiles} limit={maxFiles} onreset={reset}>
 	{#snippet children(files: SelectedFile[], incomplete: boolean)}
 		<p>
-			Equal sizes narrow the search. Tiffin streams SHA-256 checksums, then compares matching files
-			byte for byte. Nothing is deleted.
+			{tr(
+				'Equal sizes narrow the search. Tiffin streams SHA-256 checksums, then compares matching files byte for byte. Nothing is deleted.'
+			)}
 		</p>
 		<div class="row">
 			<Button
@@ -67,7 +70,7 @@
 				busy={!!job}
 				onclick={() => compare(files)}
 			>
-				Find duplicates
+				{tr('Find duplicates')}
 			</Button>
 			{#if job}<Button
 					onclick={() => {
@@ -75,56 +78,68 @@
 						status = 'Cancelled. No comparison result.';
 					}}
 				>
-					Cancel
+					{tr('Cancel')}
 				</Button>{/if}
-			<p role="status">{files.length < 2 ? 'Add at least one more file.' : status}</p>
+			<p role="status">{files.length < 2 ? tr('Add at least one more file.') : tr(status)}</p>
 		</div>
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		{#if result}
 			{@const copies = groups.reduce((n, g) => n + g.length - 1, 0)}
 			{@const bytes = groups.reduce((n, g) => n + (g.length - 1) * g[0]!.blob.size, 0)}
 			<div role="status">
 				<h2>
-					{incomplete ? 'Partial results · ' : ''}{groups.length
-						? `${groups.length} identical ${groups.length === 1 ? 'group' : 'groups'} · ${copies} extra ${copies === 1 ? 'copy' : 'copies'} (${formatBytes(bytes)})`
-						: 'No identical files among included files'}
+					{incomplete ? tr('Partial results ·') + ' ' : ''}{groups.length
+						? tr('{count} identical {value} · {copies} extra {value2} ({bytes})', {
+								count: groups.length,
+								value: groups.length === 1 ? tr('group') : tr('groups'),
+								copies,
+								value2: copies === 1 ? tr('copy') : tr('copies'),
+								bytes: formatBytes(bytes)
+							})
+						: tr('No identical files among included files')}
 				</h2>
 			</div>
 			<p>
-				{result.uniqueSizes} with a unique size · {result.unmatched.length} same-size files without a
-				byte match · {files.filter((f) => f.blob.size === 0).length} empty
+				{tr(
+					'{uniqueSizes} with a unique size · {count} same-size files without a byte match · {value} empty',
+					{
+						uniqueSizes: result.uniqueSizes,
+						count: result.unmatched.length,
+						value: files.filter((f) => f.blob.size === 0).length
+					}
+				)}
 			</p>
 			{#if groups.length}
 				<label class="row">
-					Sort groups
+					{tr('Sort groups')}
 					<select class="input" bind:value={sort}>
-						<option value="size">Largest first</option>
-						<option value="name">First path A–Z</option>
+						<option value="size">{tr('Largest first')}</option>
+						<option value="name">{tr('First path A–Z')}</option>
 					</select>
 				</label>
 				<FileRows
-					label="Identical files"
-					columns={['Group', 'File', 'Size each']}
+					label={tr('Identical files')}
+					columns={[uiLabel('Group'), uiLabel('File'), uiLabel('Size each')]}
 					rows={groups.flatMap((group, i) =>
 						group.map((f) => [
 							i + 1,
 							f.path,
-							f.blob.size ? formatBytes(f.blob.size) : 'Empty (0 B)'
+							f.blob.size ? formatBytes(f.blob.size) : tr('Empty (0 B)')
 						])
 					)}
 				/>
 			{/if}
 			{#if result.unmatched.length}
 				<FileRows
-					label="Same size, different contents"
-					columns={['Same size, different contents', 'Bytes']}
+					label={tr('Same size, different contents')}
+					columns={['Same size, different contents', uiLabel('Bytes')]}
 					rows={result.unmatched.map((f) => [f.path, f.blob.size])}
 				/>
 			{/if}
 			{#if groups.length}
 				<ToolSettings
 					tool="archive.duplicates"
-					label="sort order"
+					label={tr('sort order')}
 					values={{ sort }}
 					onrestore={(s: SafeSettings) => {
 						if (s.sort === 'name' || s.sort === 'size') sort = s.sort;
@@ -133,8 +148,8 @@
 			{/if}
 		{:else}
 			<FileRows
-				label="Files to compare"
-				columns={['File', 'Bytes']}
+				label={tr('Files to compare')}
+				columns={[uiLabel('File'), uiLabel('Bytes')]}
 				rows={files.map((f) => [f.path, f.blob.size])}
 			/>
 		{/if}

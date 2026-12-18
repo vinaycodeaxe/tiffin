@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		componentCss,
 		componentTheme,
@@ -41,45 +42,55 @@
 
 <DesignBoard {takeFiles} {reset}>
 	<div class="pair">
-		<section class="card panel" aria-label="Component preview">
+		<section class="card panel" aria-label={tr('Component preview')}>
 			<div class="pair">
 				<label>
-					Component<select class="input" bind:value={kind}>
-						<option>Button</option><option>Surface</option>
+					{tr('Component')}<select class="input" bind:value={kind}>
+						<option value="Button">{tr('Button')}</option><option value="Surface">
+							{tr('Surface')}
+						</option>
 					</select>
 				</label>
 				<label>
-					Edit state<select class="input" bind:value={selected}>
-						{#each states as choice (choice)}<option>{choice}</option>{/each}
+					{tr('Edit state')}<select class="input" bind:value={selected}>
+						{#each states as choice (choice)}<option value={choice}>{tr(choice)}</option>{/each}
 					</select>
 				</label>
 			</div>
 			{#if output.error !== undefined}
-				<p role="alert">{output.error}</p>
+				<p role="alert">{tr(output.error)}</p>
 			{:else}
-				<div class="demo grid-bg" role="img" aria-label="{kind} in {selected} state">
+				<div
+					class="demo grid-bg"
+					role="img"
+					aria-label={tr('{kind} in {selected} state', { kind: tr(kind), selected: tr(selected) })}
+				>
 					<div style={output.preview}>
-						{#if model.surface}<strong>Project card</strong><br />Last edited today{:else}Save
-							changes{/if}
+						{#if model.surface}<strong>{tr('Project card')}</strong><br />{tr(
+								'Last edited today'
+							)}{:else}{tr('Save changes')}{/if}
 					</div>
 				</div>
 				<p role="status">
-					Text contrast {output.contrast} · {output.passes
-						? 'Passes AA for normal text'
-						: 'Below 4.5:1 for normal text'}
+					{tr('Text contrast {contrast} · {value}', {
+						contrast: output.contrast,
+						value: output.passes
+							? tr('Passes AA for normal text')
+							: tr('Below 4.5:1 for normal text')
+					})}
 				</p>
 			{/if}
-			<h2>{selected} colours</h2>
+			<h2>{tr('{selected} colours', { selected: tr(selected) })}</h2>
 			<div class="row">
-				<label>Text<input type="color" bind:value={paint.ink} /></label>
-				<label>Fill<input type="color" bind:value={paint.fill} /></label>
-				<label>Border<input type="color" bind:value={paint.border} /></label>
+				<label>{tr('Text')}<input type="color" bind:value={paint.ink} /></label>
+				<label>{tr('Fill')}<input type="color" bind:value={paint.fill} /></label>
+				<label>{tr('Border')}<input type="color" bind:value={paint.border} /></label>
 			</div>
-			<h2>All states · corners (px)</h2>
+			<h2>{tr('All states · corners (px)')}</h2>
 			<div class="quad">
 				{#each edges as edge, i (edge)}
 					<label>
-						{edge}<input
+						{tr(edge)}<input
 							class="input"
 							type="number"
 							min="0"
@@ -91,7 +102,7 @@
 			</div>
 			<div class="row">
 				<label>
-					Padding X<input
+					{tr('Padding X')}<input
 						class="input"
 						type="number"
 						min="0"
@@ -100,7 +111,7 @@
 					/>
 				</label>
 				<label>
-					Padding Y<input
+					{tr('Padding Y')}<input
 						class="input"
 						type="number"
 						min="0"
@@ -109,7 +120,7 @@
 					/>
 				</label>
 				<label>
-					Border width<input
+					{tr('Border width')}<input
 						class="input"
 						type="number"
 						min="0"
@@ -119,28 +130,30 @@
 				</label>
 			</div>
 		</section>
-		<section class="card panel" aria-label="Shadow editor">
+		<section class="card panel" aria-label={tr('Shadow editor')}>
 			<div class="row between">
-				<h2>{selected} shadows</h2>
+				<h2>{tr('{selected} shadows', { selected: tr(selected) })}</h2>
 				<Button
 					size="sm"
 					icon="plus"
 					disabled={paint.shadows.length >= 4}
 					onclick={() => paint.shadows.push(newShadow())}
 				>
-					Add shadow
+					{tr('Add shadow')}
 				</Button>
 			</div>
 			<p class="hint">
-				Up to four layers per state. The first layer is on top. Negative spread shrinks a shadow.
+				{tr(
+					'Up to four layers per state. The first layer is on top. Negative spread shrinks a shadow.'
+				)}
 			</p>
 			{#each paint.shadows as shadow, i (shadow)}
 				<fieldset class="tile fields">
-					<legend>Layer {i + 1}</legend>
+					<legend>{tr('Layer {index}', { index: i + 1 })}</legend>
 					<div class="quad">
 						{#each lengths as key (key)}
 							<label>
-								{key}<input
+								{key === 'blur' ? tr('blur') : key === 'spread' ? tr('spread') : key}<input
 									type="number"
 									class="input"
 									min={key === 'blur' ? 0 : -64}
@@ -151,7 +164,7 @@
 						{/each}
 					</div>
 					<label>
-						Opacity · {shadow.opacity}%<input
+						{tr('Opacity · {opacity}%', { opacity: shadow.opacity })}<input
 							type="range"
 							min="0"
 							max="100"
@@ -159,34 +172,39 @@
 						/>
 					</label>
 					<div class="row">
-						<label>Colour<input type="color" bind:value={shadow.ink} /></label>
-						<label class="check"><input type="checkbox" bind:checked={shadow.inset} />Inset</label>
+						<label>{tr('Colour')}<input type="color" bind:value={shadow.ink} /></label>
+						<label class="check">
+							<input type="checkbox" bind:checked={shadow.inset} />{tr('Inset')}
+						</label>
 						<Button
 							size="sm"
 							variant="ghost"
 							icon="trash"
-							aria-label="Remove layer {i + 1}"
+							aria-label={tr('Remove layer {index}', { index: i + 1 })}
 							onclick={() => paint.shadows.splice(i, 1)}
 						>
-							Remove
+							{tr('Remove')}
 						</Button>
 					</div>
 				</fieldset>
 			{:else}
-				<p>No shadow in this state.</p>
+				<p>{tr('No shadow in this state.')}</p>
 			{/each}
 		</section>
 	</div>
 	{#if output.css}
-		<section class="card panel" aria-label="Component styles">
+		<section class="card panel" aria-label={tr('Component styles')}>
 			<TextOutput
 				format="CSS"
 				name="{kind.toLowerCase()}.css"
-				label="{kind} CSS · all states"
+				label={tr('{kind} CSS · all states', { kind: tr(kind) })}
 				text={output.css}
 			/>
 			<p class="hint">
-				Apply .{kind.toLowerCase()} to your element. CSS doesn’t add keyboard behaviour or disable actions.
+				{tr(
+					'Apply .{kind} to your element. CSS doesn’t add keyboard behaviour or disable actions.',
+					{ kind: kind.toLowerCase() }
+				)}
 			</p>
 		</section>
 	{/if}

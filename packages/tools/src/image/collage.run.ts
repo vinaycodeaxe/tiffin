@@ -1,4 +1,4 @@
-import { type RunFn } from '@tiffin/core';
+import { phrase, type RunFn } from '@tiffin/core';
 import { collageLayout } from '../lib/collage';
 import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, type ImageFormat } from '../lib/image';
 import { makeFile, num, str, throwIfAborted } from '../lib/util';
@@ -10,7 +10,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const cap = Math.min(width, Math.max(256, (2.5 * width) / Math.sqrt(files.length)));
 	const photos: OffscreenCanvas[] = [];
 	for (const [i, f] of files.entries()) {
-		ctx.progress((i / files.length) * 0.7, `Reading ${f.name}`);
+		ctx.progress((i / files.length) * 0.7, phrase('Reading {name}', { name: f.name }));
 		const bitmap = await decodeImage(f, ctx.device);
 		throwIfAborted(ctx.signal);
 		const k = Math.min(1, cap / Math.max(bitmap.width, bitmap.height));
@@ -43,7 +43,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const choice = str(params.format, 'jpeg');
 	const format: ImageFormat = choice === 'png' || choice === 'webp' ? choice : 'jpeg';
 	const blob = await encodeImage(out, format, 90, str(params.background, '#ffffff'));
-	if (plan.W < width) ctx.log(`Scaled to ${plan.W} px wide to stay within this browser's image size limit.`);
-	ctx.log(`${files.length} photos → ${plan.W}×${plan.H} px`);
+	if (plan.W < width) ctx.log(phrase("Scaled to {W} px wide to stay within this browser's image size limit.", { W: plan.W }));
+	ctx.log(phrase('{count} photos → {W}×{H} px', { count: files.length, W: plan.W, H: plan.H }));
 	return [makeFile(`collage.${FORMAT_EXT[format]}`, FORMAT_MIME[format], blob)];
 };

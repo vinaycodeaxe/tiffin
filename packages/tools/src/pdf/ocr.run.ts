@@ -12,7 +12,7 @@ import {
 	TextRenderingMode,
 	type PDFFont
 } from '@cantoo/pdf-lib';
-import { renameFile, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import type { Word } from 'tesseract.js';
 import { getOcrWorker } from '../lib/ocr';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
@@ -50,7 +50,10 @@ export const run: RunFn = async (files, params, ctx) => {
 		let words = 0;
 		for (let n = 1; n <= pdfjsDoc.numPages; n++) {
 			throwIfAborted(ctx.signal);
-			ctx.progress(0.05 + ((n - 1) / pdfjsDoc.numPages) * 0.95, `Reading page ${n} of ${pdfjsDoc.numPages}`);
+			ctx.progress(
+				0.05 + ((n - 1) / pdfjsDoc.numPages) * 0.95,
+				phrase('Reading page {count} of {numPages}', { count: n, numPages: pdfjsDoc.numPages })
+			);
 			if (skipText) {
 				const page = await pdfjsDoc.getPage(n);
 				const content = await page.getTextContent();
@@ -105,7 +108,11 @@ export const run: RunFn = async (files, params, ctx) => {
 		}
 		ctx.log(
 			recognised
-				? `Recognised ${words.toLocaleString()} words on ${recognised} page(s)${skipped ? `; ${skipped} page(s) already had text` : ''}`
+				? phrase('Recognised {words} words on {recognised} page(s){value}', {
+						words: words.toLocaleString(),
+						recognised,
+						value: skipped ? phrase('; {skipped} page(s) already had text', { skipped }) : ''
+					})
 				: 'Every page already has text — nothing to OCR.'
 		);
 		return [makeFile(renameFile(f.name, { suffix: 'ocr' }), PDF_MIME, u8Part(await savePdf(doc)))];

@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { checkedTotal, divide, requireCurrency, units, whole } from './amounts';
 import { parseISODate } from './dates';
 import { formatAmount } from './invoice';
@@ -23,32 +23,34 @@ export interface BusinessDocument {
 	notes: [string, string][];
 }
 
-function text(raw: string, label: string, limit: number, optional = false) {
+function text(raw: string, label: UiMessage, limit: number, optional = false) {
 	const value = raw.trim();
-	if (!value && !optional) throw new ToolError(`Enter ${label}.`);
+	if (!value && !optional) throw new ToolError(phrase('Enter {label}.', { label: phrase(label) }));
 	if (value.length > limit || value.split(/\r\n?|\n/).length > 6)
-		throw new ToolError(`Shorten ${label} to ${limit} characters and at most six lines.`);
+		throw new ToolError(phrase('Shorten {label} to {limit} characters and at most six lines.', { label: phrase(label), limit }));
 	return value;
 }
 
-function date(raw: string, label: string, earliest?: string) {
+function date(raw: string, label: UiMessage, earliest?: string) {
 	const value = raw.trim();
-	if (!parseISODate(value)) throw new ToolError(`Enter a valid ${label}.`);
-	if (earliest && value < earliest) throw new ToolError(`The ${label} must be on or after ${earliest}.`);
+	if (!parseISODate(value)) throw new ToolError(phrase('Enter a valid {label}.', { label: phrase(label) }));
+	if (earliest && value < earliest) throw new ToolError(
+		phrase('The {label} must be on or after {earliest}.', { label: phrase(label), earliest })
+	);
 	return value;
 }
 
 function details(header: Heading, reference: string, from: string, to: string): [string, string][] {
 	return [
 		[reference, text(header.reference, reference.toLowerCase(), 60)],
-		['Date', date(header.date, 'document date')],
+		['Date', date(header.date, uiLabel('document date'))],
 		[from, text(header.from, from.toLowerCase(), 300)],
 		[to, text(header.to, to.toLowerCase(), 300)]
 	];
 }
 
 function checkLines(lines: unknown[]) {
-	if (!lines.length || lines.length > MAX_LINES) throw new ToolError(`Enter 1 to ${MAX_LINES} lines.`);
+	if (!lines.length || lines.length > MAX_LINES) throw new ToolError(phrase('Enter 1 to {MAX_LINES} lines.', { MAX_LINES }));
 }
 
 interface Item {
@@ -58,11 +60,11 @@ interface Item {
 }
 
 function item(line: Item, index: number) {
-	const label = `item ${index + 1}`;
-	const description = text(line.description, `a description for ${label}`, 160);
-	const quantity = units(line.quantity, 3, `Quantity for ${label}`);
-	if (!quantity) throw new ToolError(`Enter a positive quantity for ${label}.`);
-	const unit = text(line.unit, `the unit for ${label}`, 16);
+	const label = phrase('item {index}', { index: index + 1 });
+	const description = text(line.description, phrase('a description for {label}', { label }), 160);
+	const quantity = units(line.quantity, 3, phrase('Quantity for {label}', { label }));
+	if (!quantity) throw new ToolError(phrase('Enter a positive quantity for {label}.', { label: phrase(label) }));
+	const unit = text(line.unit, phrase('the unit for {label}', { label }), 16);
 	return { description, quantity, display: `${quantity / 1000} ${unit}` };
 }
 
@@ -76,13 +78,13 @@ export function packingList(header: Heading, lines: PackingLine[], notes: string
 	checkLines(lines);
 	const rows = lines.map((line, i) => {
 		const { description, display } = item(line, i);
-		return [description, display, text(line.parcel, 'parcel number', 24, true), line.packed ? '[x]' : '[ ]'];
+		return [description, display, text(line.parcel, uiLabel('parcel number'), 24, true), line.packed ? '[x]' : '[ ]'];
 	});
 	return {
 		title: 'Packing list', details: shipment,
 		columns: ['Item / SKU', 'Quantity', 'Parcel', 'Packed'], widths: [47, 21, 19, 13], rows,
 		totals: [['Lines packed', `${lines.filter((line) => line.packed).length} of ${lines.length}`]],
-		notes: notes.trim() ? [['Packing notes', text(notes, 'packing notes', 500)]] : []
+		notes: notes.trim() ? [['Packing notes', text(notes, uiLabel('packing notes'), 500)]] : []
 	};
 }
 
@@ -100,13 +102,13 @@ export interface Delivery {
 export function purchaseOrder(code: string, header: Heading, lines: PurchaseLine[], delivery: Delivery): BusinessDocument {
 	const cur = requireCurrency(code);
 	const order = details(header, 'Purchase order number', 'Buyer', 'Supplier');
-	const address = text(delivery.address, 'a delivery address', 300);
-	const requested = date(delivery.requested, 'requested delivery date', header.date);
+	const address = text(delivery.address, uiLabel('a delivery address'), 300);
+	const requested = date(delivery.requested, uiLabel('requested delivery date'), header.date);
 	checkLines(lines);
 	let subtotal = 0;
 	const rows = lines.map((line, i) => {
 		const { description, quantity, display } = item(line, i);
-		const price = units(line.price, cur.decimals, `Unit price for item ${i + 1}`);
+		const price = units(line.price, cur.decimals, phrase('Unit price for item {index}', { index: i + 1 }));
 		const amount = divide(BigInt(quantity) * BigInt(price), 1000n);
 		subtotal = checkedTotal(subtotal + amount);
 		return [description, display, formatAmount(price, cur), formatAmount(amount, cur)];
@@ -122,7 +124,7 @@ export function purchaseOrder(code: string, header: Heading, lines: PurchaseLine
 			['Subtotal', formatAmount(subtotal, cur)], ['Freight', formatAmount(freight, cur)],
 			['Tax', formatAmount(tax, cur)], ['Order total', formatAmount(total, cur)]
 		],
-		notes: [['Terms', text(delivery.terms, 'order terms', 500)], ['Purchase request', 'Please confirm prices, availability and delivery before dispatch.']]
+		notes: [['Terms', text(delivery.terms, uiLabel('order terms'), 500)], ['Purchase request', 'Please confirm prices, availability and delivery before dispatch.']]
 	};
 }
 
@@ -143,12 +145,14 @@ export function hourlyInvoice(code: string, header: Heading, lines: TimeEntry[],
 	let total = 0;
 	let minutes = 0;
 	const rows = lines.map((line, i) => {
-		const label = `entry ${i + 1}`;
-		const day = date(line.date, `work date for ${label}`);
-		const description = text(line.description, `work for ${label}`, 160);
-		const time = 60 * whole(line.hours, `Hours for ${label}`, 0, 24) + whole(line.minutes, `Minutes for ${label}`, 0, 59);
-		if (time < 1 || time > 1440) throw new ToolError(`Enter between 1 minute and 24 hours for ${label}.`);
-		const rate = units(line.rate, cur.decimals, `Hourly rate for ${label}`);
+		const label = phrase('entry {index}', { index: i + 1 });
+		const day = date(line.date, phrase('work date for {label}', { label }));
+		const description = text(line.description, phrase('work for {label}', { label }), 160);
+		const time = 60 * whole(line.hours, phrase('Hours for {label}', { label }), 0, 24) + whole(line.minutes, phrase('Minutes for {label}', { label }), 0, 59);
+		if (time < 1 || time > 1440) throw new ToolError(
+			phrase('Enter between 1 minute and 24 hours for {label}.', { label: phrase(label) })
+		);
+		const rate = units(line.rate, cur.decimals, phrase('Hourly rate for {label}', { label }));
 		const amount = divide(BigInt(rate) * BigInt(time), 60n);
 		total = checkedTotal(total + amount);
 		minutes += time;
@@ -158,7 +162,7 @@ export function hourlyInvoice(code: string, header: Heading, lines: TimeEntry[],
 		title: 'Hourly invoice', details: [...invoice, ['Currency', cur.code]],
 		columns: ['Date', 'Work', 'Time', 'Hourly rate', 'Amount'], widths: [14, 30, 13, 20, 23], rows,
 		totals: [['Entries', String(lines.length)], ['Total time', duration(minutes)], ['Amount due', formatAmount(total, cur)]],
-		notes: terms.trim() ? [['Payment terms', text(terms, 'payment terms', 500)]] : []
+		notes: terms.trim() ? [['Payment terms', text(terms, uiLabel('payment terms'), 500)]] : []
 	};
 }
 
@@ -176,18 +180,18 @@ export interface CreditLine {
 export function creditNote(code: string, header: Heading, original: OriginalInvoice, lines: CreditLine[]): BusinessDocument {
 	const cur = requireCurrency(code);
 	const note = details(header, 'Credit note number', 'Business', 'Customer');
-	const number = text(original.number, 'the original invoice number', 80);
+	const number = text(original.number, uiLabel('the original invoice number'), 80);
 	if (number === header.reference.trim()) throw new ToolError('Give the credit note its own number, different from the invoice number.');
-	const issued = date(original.date, 'original invoice date');
-	date(header.date, 'credit note date', issued);
+	const issued = date(original.date, uiLabel('original invoice date'));
+	date(header.date, uiLabel('credit note date'), issued);
 	const total = units(original.total, cur.decimals, 'Original invoice total');
 	const previous = units(original.previous, cur.decimals, 'Previous credits');
 	checkLines(lines);
 	let credit = 0;
 	const rows = lines.map((line, i) => {
-		const reason = text(line.reason, `a reason for credit ${i + 1}`, 160);
-		const amount = units(line.amount, cur.decimals, `Credit ${i + 1}`);
-		if (!amount) throw new ToolError(`Credit ${i + 1} must be a positive reduction.`);
+		const reason = text(line.reason, phrase('a reason for credit {index}', { index: i + 1 }), 160);
+		const amount = units(line.amount, cur.decimals, phrase('Credit {index}', { index: i + 1 }));
+		if (!amount) throw new ToolError(phrase('Credit {index} must be a positive reduction.', { index: i + 1 }));
 		credit += amount;
 		return [reason, formatAmount(-amount, cur)];
 	});

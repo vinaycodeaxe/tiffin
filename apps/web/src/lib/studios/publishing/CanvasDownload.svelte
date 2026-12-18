@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { studioDownloads } from '#lib/studios/downloads.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -16,7 +18,7 @@
 		disabled?: boolean;
 	} = $props();
 	let saving = $state(false);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let job = 0;
 	const downloads = studioDownloads();
 
@@ -63,7 +65,7 @@
 	disabled={!canvas || disabled || saving}
 	onclick={save}
 >
-	Download {format.toUpperCase()}
+	{tr('Download {format}', { format: format.toUpperCase() })}
 </Button>
-{#if saving}<Button onclick={cancel}>Cancel</Button>{/if}
-{#if error}<p role="alert">{error}</p>{/if}
+{#if saving}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
+{#if error}<p role="alert">{tr(error)}</p>{/if}

@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import { clockText } from '@tiffin/tools/lib/duration';
 	import { clockPlan, clockReading, type ClockMode } from '@tiffin/tools/lib/time-plans';
 	import Button from '#lib/ui/Button.svelte';
@@ -22,8 +24,8 @@
 	const plan = $derived(
 		evaluate(() => clockPlan(mode, mode === 'countdown' ? countdown : focus, rest, rounds))
 	);
-	const reading = $derived(plan.result ? clockReading(plan.result, Math.floor(elapsed)) : null);
-	const runState = $derived(!started ? 'Ready' : running ? 'Running' : 'Paused');
+	const reading = $derived(plan.result ? clockReading(plan.result, Math.floor(elapsed), tr) : null);
+	const runState = $derived(!started ? 'Ready' : running ? uiLabel('Running') : 'Paused');
 
 	function update() {
 		if (!running) return;
@@ -68,11 +70,11 @@
 	}
 </script>
 
-<Desk {takeFiles} title="Clock" output="Time" onreset={reset}>
+<Desk {takeFiles} title={tr('Clock')} output={tr('Time')} onreset={reset}>
 	<fieldset disabled={started}>
-		<legend class="visually-hidden">Clock settings</legend>
+		<legend class="visually-hidden">{tr('Clock settings')}</legend>
 		<Segmented
-			label="Mode"
+			label={tr('Mode')}
 			bind:value={mode}
 			options={[
 				{ value: 'stopwatch', label: 'Stopwatch' },
@@ -81,22 +83,24 @@
 			]}
 		/>
 		{#if mode === 'countdown'}
-			<Entry label="Countdown duration" bind:value={countdown} />
+			<Entry label={tr('Countdown duration')} bind:value={countdown} />
 		{:else if mode === 'rounds'}
 			<div class="fields">
-				<Entry label="Focus duration" bind:value={focus} />
-				<Entry label="Rest duration" bind:value={rest} />
-				<Entry label="Rounds (1–100)" inputmode="numeric" bind:value={rounds} />
+				<Entry label={tr('Focus duration')} bind:value={focus} />
+				<Entry label={tr('Rest duration')} bind:value={rest} />
+				<Entry label={tr('Rounds (1–100)')} inputmode="numeric" bind:value={rounds} />
 			</div>
-			<p class="hint muted">Each round starts with focus. There is no rest after the last round.</p>
+			<p class="hint muted">
+				{tr('Each round starts with focus. There is no rest after the last round.')}
+			</p>
 		{/if}
 		{#if mode !== 'stopwatch'}
 			<p class="hint muted">
-				Use H:MM:SS, M:SS, 20min or 30s. Each duration can be up to 168 hours.
+				{tr('Use H:MM:SS, M:SS, 20min or 30s. Each duration can be up to 168 hours.')}
 			</p>
 		{/if}
 	</fieldset>
-	{#if plan.error}<p role="alert">{plan.error}</p>{/if}
+	{#if plan.error}<p role="alert">{tr(plan.error)}</p>{/if}
 	{#snippet actions()}
 		<Button
 			variant="primary"
@@ -104,34 +108,48 @@
 			disabled={!reading}
 			onclick={toggle}
 		>
-			{running ? 'Pause' : reading?.done ? 'Start again' : started ? 'Resume' : 'Start'}
+			{running
+				? tr('Pause')
+				: reading?.done
+					? tr('Start again')
+					: started
+						? tr('Resume')
+						: tr('Start')}
 		</Button>
 		{#if mode === 'stopwatch'}
-			<Button disabled={!running || laps.length >= 100} onclick={lap}>Lap</Button>
+			<Button disabled={!running || laps.length >= 100} onclick={lap}>{tr('Lap')}</Button>
 		{/if}
 	{/snippet}
 	{#snippet results()}
 		{#if reading}
-			<p role="status">{reading.done ? reading.label : `${runState} · ${reading.label}`}</p>
-			<p class="answer mono" role="timer" aria-live="off" aria-label={reading.label}>
+			<p role="status">
+				{reading.done ? tr(reading.label) : `${tr(runState)} · ${tr(reading.label)}`}
+			</p>
+			<p class="answer mono" role="timer" aria-live="off" aria-label={tr(reading.label)}>
 				{clockText(reading.ms)}
 			</p>
 		{/if}
 		<p class="hint muted">
-			Silent, only in this tab. Closing the page clears the clock. Timing while the device sleeps or
-			in the background isn't guaranteed.
+			{tr(
+				"Silent, only in this tab. Closing the page clears the clock. Timing while the device sleeps or in the background isn't guaranteed."
+			)}
 		</p>
-		{#if started}<p class="hint">Reset to change settings or start over.</p>{/if}
+		{#if started}<p class="hint">{tr('Reset to change settings or start over.')}</p>{/if}
 		{#if laps.length}
-			<p role="status">Lap {laps.length} of 100 · {clockText(laps[laps.length - 1]!)}</p>
+			<p role="status">
+				{tr('Lap {count} of 100 · {value}', {
+					count: laps.length,
+					value: clockText(laps[laps.length - 1]!)
+				})}
+			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="scroll" role="region" aria-label="Lap details" tabindex="0">
-				<table aria-label="Laps">
+			<div class="scroll" role="region" aria-label={tr('Lap details')} tabindex="0">
+				<table aria-label={tr('Laps')}>
 					<thead>
 						<tr>
-							<th scope="col">Lap</th>
-							<th scope="col" class="num">Time</th>
-							<th scope="col" class="num">Elapsed</th>
+							<th scope="col">{tr('Lap')}</th>
+							<th scope="col" class="num">{tr('Time')}</th>
+							<th scope="col" class="num">{tr('Elapsed')}</th>
 						</tr>
 					</thead>
 					<tbody>

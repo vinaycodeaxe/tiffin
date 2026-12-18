@@ -1,4 +1,4 @@
-import { ToolError, type DeviceInfo } from '@tiffin/core';
+import { ToolError, type DeviceInfo, type UiMessage } from '@tiffin/core';
 import { vendorPath } from '../lib/vendor';
 import type { CancelRequest, EspeakConnect, SpeakEvent, SpeakRequest } from './tts.worker';
 
@@ -13,7 +13,7 @@ export interface SpeakOptions {
 	/** PACKS_URL, when optional packs live on another host. */
 	packs?: string;
 	signal?: AbortSignal;
-	onProgress?: (fraction: number, message: string) => void;
+	onProgress?: (fraction: number, message: UiMessage) => void;
 	/** Sentences arrive in order as soon as each is spoken (24 kHz mono). */
 	onAudio?: (samples: Float32Array, index: number, total: number) => void;
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Snippet } from 'svelte';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Icon from './Icon.svelte';
@@ -88,7 +90,7 @@
 			deliver(out, true);
 		} else {
 			if (dt.files.length < items.length) {
-				const message = 'Could not read every file. Choose the files again.';
+				const message = uiLabel('Could not read every file. Choose the files again.');
 				if (onreject) onreject(message);
 				else toasts.show({ kind: 'error', title: message });
 				return;
@@ -148,7 +150,7 @@
 	class:over
 	class:plop
 	role="region"
-	aria-label={title ?? 'File drop zone'}
+	aria-label={title ?? tr('File drop zone')}
 	ondragenter={(e) => {
 		e.preventDefault();
 		depth++;
@@ -169,8 +171,8 @@
 				<Icon name="upload" size={variant === 'hero' ? 28 : 22} />
 			</div>
 			<div class="text">
-				<p class="title">{title ?? (over ? 'Drop to add' : 'Drop files here')}</p>
-				<p class="hint">{hint ?? 'or choose files · paste with ⌘V'}</p>
+				<p class="title">{title ?? (over ? tr('Drop to add') : tr('Drop files here'))}</p>
+				<p class="hint">{hint ?? tr('or choose files · paste with ⌘V')}</p>
 			</div>
 			<Button
 				variant={variant === 'hero' ? 'primary' : 'secondary'}
@@ -178,7 +180,7 @@
 				icon="folder-open"
 				onclick={choose}
 			>
-				Choose files
+				{tr('Choose files')}
 			</Button>
 		</div>
 	{/if}

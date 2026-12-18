@@ -1,12 +1,12 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFObject } from '@cantoo/pdf-lib';
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 
 async function probePdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
 	try {
 		return await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
 	} catch {
 		throw new ToolError(
-			`Couldn't read “${name}” as a PDF.`,
+			phrase("Couldn't read “{name}” as a PDF.", { name }),
 			'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.'
 		);
 	}
@@ -31,7 +31,7 @@ export async function loadPdf(bytes: Uint8Array, name: string, password?: string
 		return await PDFDocument.load(bytes, { password: password ?? '', updateMetadata: false });
 	} catch {
 		throw new ToolError(
-			`“${name}” is password-protected.`,
+			phrase('“{name}” is password-protected.', { name }),
 			password ? "That password didn't work — check it and try again." : 'Add its password in Options to open it.'
 		);
 	}

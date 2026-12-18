@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import { integerProperties, INTEGER_LIMIT } from '@tiffin/tools/lib/algebra';
 	import { evaluate } from '../data/desk';
@@ -15,27 +16,34 @@
 	}
 </script>
 
-<Desk {takeFiles} title="Whole numbers" output="Integer properties" onreset={reset}>
-	<Entry label="First integer" bind:value={first} placeholder="e.g. -72" />
-	<Entry label="Second integer (optional)" bind:value={second} placeholder="e.g. 42" />
+<Desk {takeFiles} title={tr('Whole numbers')} output={tr('Integer properties')} onreset={reset}>
+	<Entry label={tr('First integer')} bind:value={first} placeholder={tr('e.g. -72')} />
+	<Entry label={tr('Second integer (optional)')} bind:value={second} placeholder={tr('e.g. 42')} />
 	<p class="muted hint">
-		Use integers from -{INTEGER_LIMIT} to {INTEGER_LIMIT}. Enter both for the greatest common
-		divisor (GCD) and least common multiple (LCM).
+		{tr(
+			'Use integers from -{INTEGER_LIMIT} to {INTEGER_LIMIT2}. Enter both for the greatest common divisor (GCD) and least common multiple (LCM).',
+			{ INTEGER_LIMIT, INTEGER_LIMIT2: INTEGER_LIMIT }
+		)}
 	</p>
 	{#snippet results()}
 		{#if answer.result}
 			<div role="status">
 				{#each answer.result.items as item, i (i)}
 					<h3>
-						{item.value} · {item.prime ? 'Prime' : item.value > 1 ? 'Composite' : 'Not prime'}
+						{item.value} · {item.prime
+							? tr('Prime')
+							: item.value > 1
+								? tr('Composite')
+								: tr('Not prime')}
 					</h3>
 					{#if !item.value}
-						<p>Zero has no prime factorisation.</p>
+						<p>{tr('Zero has no prime factorisation.')}</p>
 					{:else if !item.factors.length}
-						<p>A unit has no prime factors.</p>
+						<p>{tr('A unit has no prime factors.')}</p>
 					{:else}
 						<p>
-							Factorisation: <strong>
+							{tr('Factorisation:')}
+							<strong>
 								{item.value < 0 ? '-1 × ' : ''}{item.factors.join(' × ')}
 							</strong>
 						</p>
@@ -55,13 +63,14 @@
 				{/if}
 			</div>
 			<p class="hint muted">
-				Only positive integers above 1 can be prime. GCD and LCM use magnitudes. Here GCD(0, 0) is 0
-				by convention, and any LCM with zero is 0.
+				{tr(
+					'Only positive integers above 1 can be prime. GCD and LCM use magnitudes. Here GCD(0, 0) is 0 by convention, and any LCM with zero is 0.'
+				)}
 			</p>
 		{:else if first || second}
-			<p role="alert">{answer.error}</p>
+			<p role="alert">{tr(answer.error)}</p>
 		{:else}
-			<p>Enter a number to check whether it is prime.</p>
+			<p>{tr('Enter a number to check whether it is prime.')}</p>
 		{/if}
 	{/snippet}
 </Desk>

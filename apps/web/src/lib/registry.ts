@@ -1,8 +1,8 @@
 import {
 	accepts,
-	describeParams,
+	parameterLabels,
 	mimeFromName,
-	missingSecrets,
+	secretFields,
 	ToolRegistry,
 	validateRecipe,
 	type Recipe,
@@ -71,13 +71,17 @@ export const FEATURED = [
 ];
 
 /** A category query gets the whole category, popular tools first. Only fuzzy matches are capped. */
-export function searchTools(query: string, limit: number): ToolMeta[] {
+export function searchTools(
+	query: string,
+	limit: number,
+	translate?: (source: string) => string
+): ToolMeta[] {
 	const term = query.trim().toLowerCase().replace(/\s+/g, ' ');
 	// Rank exact size examples first, then tools that take a KB target of any size.
 	const compact = term.replace(/(\d)\s+kb\b/g, '$1kb').replace(/\bto\s+(?=\d+kb\b)/g, '');
 	const general = compact.replace(/\b(?:\d+\s*[-–]\s*)?\d+kb\b/g, 'kb');
 	const pair = /^([a-z0-9]+) to ([a-z0-9]+)$/.exec(compact);
-	const hits = registry.search(compact, pair ? tools.length : limit);
+	const hits = registry.search(compact, pair ? tools.length : limit, translate);
 	if (pair) {
 		// Prefer a named direction, then a dedicated converter. An editor may list both
 		// MIME types but only return a file in its original format.
@@ -93,8 +97,11 @@ export function searchTools(query: string, limit: number): ToolMeta[] {
 		return [...new Set([...named, ...converters, ...hits])].slice(0, limit);
 	}
 	if (general !== compact)
-		return [...new Set([...hits, ...registry.search(general, limit)])].slice(0, limit);
-	const category = CATEGORIES.find((c) => c.id === term || c.title.toLowerCase() === term);
+		return [...new Set([...hits, ...registry.search(general, limit, translate)])].slice(0, limit);
+	const category = CATEGORIES.find(
+		(c) =>
+			c.id === term || c.title.toLowerCase() === term || translate?.(c.title).toLowerCase() === term
+	);
 	if (!category) return hits;
 	const group = registry.byCategory(category.id);
 	const featured = FEATURED.map((id) => registry.get(id)).filter(
@@ -227,11 +234,11 @@ export function recipeInfo(recipe: Recipe) {
 				title: tool?.title ?? s.tool,
 				icon: tool?.icon ?? 'file',
 				href: tool ? toolHref(tool) : null,
-				options: describeParams(s.tool, s.params, registry)
+				options: parameterLabels(s.tool, s.params, registry)
 			};
 		}),
 		errors: validateRecipe(recipe, registry).filter((issue) => issue.level === 'error'),
-		asks: missingSecrets(recipe, registry),
+		asks: secretFields(recipe, registry),
 		packs: [...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))]
 	};
 }

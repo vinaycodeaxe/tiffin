@@ -1,4 +1,4 @@
-import { baseName, ToolError, type Params, type RunContext, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, baseName, ToolError, type Params, type RunContext, type RunFn, type TFile } from '@tiffin/core';
 import { zipSync, type Zippable } from 'fflate';
 import { encodeIco, faviconHtml, placeArtwork, webManifest } from '../lib/favicon';
 import { createCanvas, ctx2d, decodeImage, resizeTo } from '../lib/image';
@@ -15,7 +15,7 @@ async function loadSvg(file: TFile): Promise<{ art: Art; cleanup: () => void }> 
 		await img.decode();
 	} catch {
 		URL.revokeObjectURL(url);
-		throw new ToolError(`Couldn't render “${file.name}”.`, 'The SVG may be invalid.');
+		throw new ToolError(phrase("Couldn't render “{name}”.", { name: file.name }), 'The SVG may be invalid.');
 	}
 	const w = img.naturalWidth || 512;
 	const h = img.naturalHeight || 512;
@@ -52,7 +52,12 @@ export const run: RunFn = async (files, params, ctx) => {
 		cleanup = () => bitmap.close();
 	}
 	try {
-		if (!svg && Math.min(art.width, art.height) < 64) ctx.log(`${f.name} is only ${art.width}×${art.height} — larger icons will look soft. A 512 px or SVG logo works best.`);
+		if (!svg && Math.min(art.width, art.height) < 64) ctx.log(
+			phrase(
+				'{name} is only {width}×{height} — larger icons will look soft. A 512 px or SVG logo works best.',
+				{ name: f.name, width: art.width, height: art.height }
+			)
+		);
 		ctx.progress(0.2, 'Drawing icons');
 		return await faviconSet(art, params, ctx, f);
 	} finally {
@@ -99,7 +104,7 @@ export async function faviconSet(art: Art, params: Params, ctx: Pick<RunContext,
 	ctx.progress?.(0.9, 'Packing');
 	const type = (name: string) =>
 		name.endsWith('.ico') ? 'image/x-icon' : name.endsWith('.png') ? 'image/png' : name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.html') ? 'text/html' : 'application/manifest+json';
-	if (file) ctx.log?.(`${file.name}: ${entries.length} icon files`);
+	if (file) ctx.log?.(phrase('{name}: {count} icon files', { name: file.name, count: entries.length }));
 	if (str(params.output, 'zip') === 'files') return entries.map(([name, data]) => makeFile(name, type(name), u8Part(data)));
 	const tree: Zippable = {};
 	for (const [name, data] of entries) tree[name] = [data, { level: /\.(png|ico)$/.test(name) ? 0 : 6 }];

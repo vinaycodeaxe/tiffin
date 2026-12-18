@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import { formatTime } from '@tiffin/tools/lib/media-time';
 	import { executor } from '#lib/engine/executor.js';
 	import { releaseMedia } from '#lib/files.js';
@@ -24,7 +27,7 @@
 	let source = $state<Source>('camera');
 	let withMic = $state(true);
 	let phase = $state<Phase>('idle');
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let elapsed = $state(0);
 	let result = $state.raw<{ file: TFile; url: string; video: boolean; shape: string } | null>(null);
 	let live: HTMLVideoElement | undefined = $state();
@@ -97,22 +100,34 @@
 		return new MediaStream([...video, ...dest.stream.getAudioTracks()]);
 	}
 
-	function explain(e: unknown, what: string): string {
+	function explain(e: unknown, what: string): UiMessage {
 		const name = (e as DOMException)?.name;
 		if (name === 'NotAllowedError' || name === 'SecurityError')
-			return `Access to the ${what} was blocked. Allow it in your browser’s site settings, then try again.`;
+			return phrase(
+				'Access to the {what} was blocked. Allow it in your browser’s site settings, then try again.',
+				{ what: phrase(what) }
+			);
 		if (name === 'NotFoundError' || name === 'OverconstrainedError')
-			return `No ${what} was found on this device.`;
+			return phrase('No {what} was found on this device.', { what: phrase(what) });
 		if (name === 'NotReadableError')
-			return `The ${what} is in use by another app. Close it and try again.`;
-		return `Couldn’t start recording: ${(e as Error)?.message ?? String(e)}`;
+			return phrase('The {what} is in use by another app. Close it and try again.', {
+				what: phrase(what)
+			});
+		return phrase('Couldn’t start recording: {value}', {
+			value: (e as Error)?.message ?? String(e)
+		});
 	}
 
 	async function start() {
 		if (phase !== 'idle' || source === 'photo') return;
 		error = null;
 		phase = 'starting';
-		const what = source === 'screen' ? 'screen' : source === 'camera' ? 'camera' : 'microphone';
+		const what =
+			source === 'screen'
+				? uiLabel('screen')
+				: source === 'camera'
+					? uiLabel('camera')
+					: uiLabel('microphone');
 		try {
 			if (source === 'screen') {
 				const display = await navigator.mediaDevices.getDisplayMedia({
@@ -327,12 +342,12 @@
 <div class="recorder">
 	{#if !canRecord}
 		<p class="err" role="alert">
-			<Icon name="triangle-exclamation-point" size={16} /> This browser can’t record. Try a recent Chrome,
-			Edge, Firefox or Safari.
+			<Icon name="triangle-exclamation-point" size={16} />
+			{tr('This browser can’t record. Try a recent Chrome, Edge, Firefox or Safari.')}
 		</p>
 		{#if canPhoto}<CameraStill />{/if}
 	{:else if phase === 'done' && result}
-		<section class="card" aria-label="Your recording">
+		<section class="card" aria-label={tr('Your recording')}>
 			{#if result.video}
 				<video
 					bind:this={player}
@@ -347,33 +362,35 @@
 				<audio bind:this={player} src={result.url} controls></audio>
 			{/if}
 			<p class="muted">
-				{result.file.name} · {(result.file.blob.size / 1024 / 1024).toFixed(1)} MB · {formatTime(
-					elapsed
-				)} — saved nowhere until you download it.
+				{tr('{name} · {value} MB · {elapsed} — saved nowhere until you download it.', {
+					name: result.file.name,
+					value: (result.file.blob.size / 1024 / 1024).toFixed(1),
+					elapsed: formatTime(elapsed)
+				})}
 			</p>
 			<div class="row">
 				<Button icon="download" onclick={() => result && downloads.save(result.file)}>
-					Download
+					{tr('Download')}
 				</Button>
-				<Button variant="ghost" icon="rotate-ccw" onclick={again}>Record again</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={again}>{tr('Record again')}</Button>
 			</div>
 			{#if next.length}
-				<p class="eyebrow">Next step — no re-upload</p>
+				<p class="eyebrow">{tr('Next step — no re-upload')}</p>
 				<div class="row">
 					{#each next as t (t.id)}
 						<button type="button" class="chip" onclick={() => continueWith(t.id)}>
 							<Icon name={t.icon} size={16} />
-							{t.title}
+							{tr(t.title)}
 						</button>
 					{/each}
 				</div>
 			{/if}
 		</section>
 	{:else}
-		<section class="card" aria-label="Recorder">
+		<section class="card" aria-label={tr('Recorder')}>
 			{#if phase === 'idle'}
 				<Segmented
-					label="Record"
+					label={tr('Record')}
 					bind:value={source}
 					options={[
 						...(canScreen ? [{ value: 'screen', label: 'Screen', icon: 'monitor' }] : []),
@@ -389,7 +406,7 @@
 				{#if source !== 'mic'}
 					<label class="check">
 						<input type="checkbox" bind:checked={withMic} disabled={phase !== 'idle'} />
-						Include my microphone
+						{tr('Include my microphone')}
 					</label>
 				{/if}
 				<video
@@ -404,11 +421,11 @@
 				<div class="row">
 					{#if phase === 'idle' || phase === 'starting'}
 						<Button icon="circle-dot" onclick={start} disabled={phase === 'starting'}>
-							{phase === 'starting' ? 'Waiting for permission…' : 'Record'}
+							{phase === 'starting' ? tr('Waiting for permission…') : tr('Record')}
 						</Button>
 					{:else}
 						<Button icon="square" onclick={stop} disabled={phase === 'saving'}>
-							{phase === 'saving' ? 'Saving…' : 'Stop'}
+							{phase === 'saving' ? tr('Saving…') : tr('Stop')}
 						</Button>
 						<Button
 							variant="secondary"
@@ -416,23 +433,25 @@
 							onclick={pause}
 							disabled={phase === 'saving'}
 						>
-							{phase === 'paused' ? 'Resume' : 'Pause'}
+							{phase === 'paused' ? tr('Resume') : tr('Pause')}
 						</Button>
-						<span class="mono time" role="timer" aria-label="Recording time">
+						<span class="mono time" role="timer" aria-label={tr('Recording time')}>
 							<span class="dot" class:paused={phase === 'paused'} aria-hidden="true"></span>
 							{formatTime(Math.floor(elapsed))}
 						</span>
 					{/if}
 				</div>
 				<p class="sr-only" aria-live="polite">
-					{phase === 'recording' ? 'Recording' : phase === 'paused' ? 'Paused' : ''}
+					{phase === 'recording' ? tr('Recording') : phase === 'paused' ? tr('Paused') : ''}
 				</p>
 				{#if error}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
-						{error}
+						{tr(error)}
 					</p>{/if}
 				{#if !canScreen}<p class="muted small">
-						Screen recording needs a desktop browser; you can record the camera and microphone here.
+						{tr(
+							'Screen recording needs a desktop browser; you can record the camera and microphone here.'
+						)}
 					</p>{/if}
 			{/if}
 		</section>
@@ -477,7 +496,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--s-2);
-		margin-left: auto;
+		margin-inline-start: auto;
 		font-size: var(--fs-20);
 	}
 	.dot {

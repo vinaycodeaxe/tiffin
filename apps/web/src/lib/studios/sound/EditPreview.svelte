@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { EditSettings, Recording, TrimSettings } from '@tiffin/tools/lib/sound';
 	import { releaseMedia } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -25,55 +27,73 @@
 
 {#if job.busy}
 	<div class="row">
-		<span role="status">{trim ? 'Finding pauses…' : 'Rendering edits…'}</span>
-		<Button onclick={() => job.clear('Cancelled. Your original is unchanged.')}>
-			Cancel preview
+		<span role="status">{trim ? tr('Finding pauses…') : tr('Rendering edits…')}</span>
+		<Button onclick={() => job.clear(uiLabel('Cancelled. Your original is unchanged.'))}>
+			{tr('Cancel preview')}
 		</Button>
 	</div>
 {:else if preview}
 	<div class="tile fields">
-		<h3>Preview</h3>
+		<h3>{tr('Preview')}</h3>
 		<p role="status">
-			{seconds(clip.frames)} s → {seconds(preview.frames)} s ·
-			{preview.channels === 1 ? 'Mono' : 'Stereo'} · {clip.rate.toLocaleString('en')} Hz · 16-bit WAV
+			{tr('{value} s → {value2} s · {value3} · {rate} Hz · 16-bit WAV', {
+				value: seconds(clip.frames),
+				value2: seconds(preview.frames),
+				value3: preview.channels === 1 ? tr('Mono') : tr('Stereo'),
+				rate: clip.rate.toLocaleString('en')
+			})}
 		</p>
 		{#if trim}
 			<details>
 				<summary>
-					{preview.cuts.length} cut{preview.cuts.length === 1 ? '' : 's'} · {seconds(
-						clip.frames - preview.frames
-					)} s removed
+					{tr(
+						preview.cuts.length === 1
+							? '{count} cut · {value2} s removed'
+							: '{count} cuts · {value2} s removed',
+						{
+							count: preview.cuts.length,
+							value2: seconds(clip.frames - preview.frames)
+						}
+					)}
 				</summary>
-				<p class="hint">Removed ranges in the original, after allowing for margins (first 50):</p>
+				<p class="hint">
+					{tr('Removed ranges in the original, after allowing for margins (first 50):')}
+				</p>
 				<ol>
 					{#each preview.cuts.slice(0, 50) as cut (cut.start)}
-						<li>{seconds(cut.start)}–{seconds(cut.end)} s</li>
+						<li>
+							{tr('{value}–{value2} s', { value: seconds(cut.start), value2: seconds(cut.end) })}
+						</li>
 					{/each}
 				</ol>
 			</details>
 		{/if}
 		{#if preview.clipped}
-			<p role="alert">{preview.clipped} samples clipped. Reduce the gain for a cleaner result.</p>
+			<p role="alert">
+				{tr('{clipped} samples clipped. Reduce the gain for a cleaner result.', {
+					clipped: preview.clipped
+				})}
+			</p>
 		{/if}
 		<audio
 			controls
 			preload="metadata"
-			aria-label="WAV preview"
+			aria-label={tr('WAV preview')}
 			bind:this={player}
 			onerror={() => (playbackError = true)}
 		></audio>
 		{#if playbackError}
 			<p role="alert">
-				This browser can’t preview the WAV. You can still save it and play it locally.
+				{tr('This browser can’t preview the WAV. You can still save it and play it locally.')}
 			</p>
 		{/if}
 		<p class="hint">
-			The download is this preview, without source tags. Changing a setting clears it.
+			{tr('The download is this preview, without source tags. Changing a setting clears it.')}
 		</p>
 		<div class="row">
 			<PrivateDownload
 				file={{ name: trim ? 'trimmed.wav' : 'edited.wav', type: 'audio/wav', blob: preview.wav }}
-				label="Download WAV"
+				label={tr('Download WAV')}
 			/>
 			<Button
 				onclick={() => {
@@ -81,18 +101,18 @@
 					playbackError = false;
 				}}
 			>
-				Discard preview
+				{tr('Discard preview')}
 			</Button>
 		</div>
 	</div>
 {:else}
 	<div class="row">
 		<Button variant="primary" onclick={() => job.run({ kind: 'render', clip, settings })}>
-			{trim ? 'Find pauses & preview' : 'Build preview'}
+			{trim ? tr('Find pauses & preview') : tr('Build preview')}
 		</Button>
 		<Audition {clip} />
 	</div>
-	{#if job.error}<p role="alert">{job.error}</p>{/if}
+	{#if job.error}<p role="alert">{tr(job.error)}</p>{/if}
 {/if}
 
 <style>

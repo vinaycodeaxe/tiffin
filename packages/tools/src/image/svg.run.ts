@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { bool, makeFile, num } from '../lib/util';
 
 /**
@@ -14,7 +14,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		img.decoding = 'async';
 		img.src = url;
 		await img.decode().catch(() => {
-			throw new ToolError(`Couldn't render “${f.name}”.`, 'The SVG may be invalid.');
+			throw new ToolError(phrase("Couldn't render “{name}”.", { name: f.name }), 'The SVG may be invalid.');
 		});
 		const ratio = img.naturalHeight && img.naturalWidth ? img.naturalHeight / img.naturalWidth : 1;
 		const canvas = document.createElement('canvas');
@@ -27,7 +27,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		}
 		g.drawImage(img, 0, 0, canvas.width, canvas.height);
 		const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new ToolError('Encoding failed.'))), 'image/png'));
-		ctx.log(`${f.name} → ${canvas.width}×${canvas.height} PNG`);
+		ctx.log(phrase('{name} → {width}×{height} PNG', { name: f.name, width: canvas.width, height: canvas.height }));
 		return [makeFile(renameFile(f.name, { ext: 'png' }), 'image/png', blob)];
 	} finally {
 		URL.revokeObjectURL(url);

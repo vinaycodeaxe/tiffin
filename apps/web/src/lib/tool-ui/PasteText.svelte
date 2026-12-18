@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { formatBytes } from '@tiffin/core';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -20,22 +21,24 @@
 	const bytes = $derived(new TextEncoder().encode(value).length);
 </script>
 
-<section class="card paste" aria-label="Text input">
+<section class="card paste" aria-label={tr('Text input')}>
 	<header>
-		<label class="label" for="paste-text">Your text</label>
+		<label class="label" for="paste-text">{tr('Your text')}</label>
 		{#if value}
 			<span class="meta">
 				<span class="mono muted">{formatBytes(bytes)}</span>
-				<Button size="sm" variant="ghost" icon="trash" onclick={() => (value = '')}>Clear</Button>
+				<Button size="sm" variant="ghost" icon="trash" onclick={() => (value = '')}>
+					{tr('Clear')}
+				</Button>
 			</span>
 		{/if}
 	</header>
-	<textarea id="paste-text" class="input" bind:value {placeholder} rows="10"></textarea>
+	<textarea dir="auto" id="paste-text" class="input" bind:value {placeholder} rows="10"></textarea>
 	<DropZone
 		{onfiles}
 		{accept}
-		title="Or drop text files"
-		hint=".txt, .md or .csv — they stay on this device"
+		title={tr('Or drop text files')}
+		hint={tr('.txt, .md or .csv — they stay on this device')}
 	/>
 </section>
 

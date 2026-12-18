@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { extractPages, looksScanned } from '../lib/pdf-extract';
 import { cellValue, pdfLines, pdfTables, toCsv, type PdfTable } from '../lib/pdf-tables';
 import { closePdfjs, openPdfjs } from '../lib/pdfjs';
@@ -13,7 +13,10 @@ export const run: RunFn = async (files, params, ctx) => {
 	try {
 		const pages = await extractPages(doc, ctx);
 		if (looksScanned(pages)) {
-			throw new ToolError(`“${f.name}” has no text to read — it looks like a scan.`, 'Run “OCR PDF” on it first, then convert the result.');
+			throw new ToolError(
+				phrase('“{name}” has no text to read — it looks like a scan.', { name: f.name }),
+				'Run “OCR PDF” on it first, then convert the result.'
+			);
 		}
 		const everything = str(params.content, 'tables') === 'all';
 		tables = everything ? pdfLines(pages) : pdfTables(pages);
@@ -25,9 +28,15 @@ export const run: RunFn = async (files, params, ctx) => {
 		await closePdfjs(doc);
 	}
 	tables = tables.filter((t) => t.rows.length);
-	if (!tables.length) throw new ToolError(`“${f.name}” has no text to export.`);
+	if (!tables.length) throw new ToolError(phrase('“{name}” has no text to export.', { name: f.name }));
 	const rows = tables.reduce((n, t) => n + t.rows.length, 0);
-	ctx.log(`${f.name}: ${tables.length} table${tables.length === 1 ? '' : 's'}, ${rows.toLocaleString()} rows`);
+	ctx.log(
+		phrase(tables.length === 1 ? '{name}: {count} table, {rows} rows' : '{name}: {count} tables, {rows} rows', {
+			name: f.name,
+			count: tables.length,
+			rows: rows.toLocaleString()
+		})
+	);
 
 	if (str(params.format, 'xlsx') === 'csv') {
 		return tables.map((t, i) =>

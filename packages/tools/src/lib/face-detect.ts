@@ -1,5 +1,5 @@
 /** YuNet face detection on any image, shared by the face tools. */
-import type { RunContext } from '@tiffin/core';
+import { uiLabel, type RunContext } from '@tiffin/core';
 import { createCanvas, ctx2d } from './image';
 import { decodeYunet, type FaceBox } from './faces';
 import { getOrt, getSession, toPlanar } from './ort';
@@ -12,7 +12,7 @@ export async function detectFaces(
 	ctx: RunContext,
 	threshold: number
 ): Promise<FaceBox[]> {
-	const [ort, session] = await Promise.all([getOrt(ctx), getSession(ctx, '/models/yunet-2023mar.onnx', 'face detection')]);
+	const [ort, session] = await Promise.all([getOrt(ctx), getSession(ctx, '/models/yunet-2023mar.onnx', uiLabel('face detection'))]);
 	const W = source.width;
 	const H = source.height;
 	// Letterbox into the model's fixed 640×640 input.

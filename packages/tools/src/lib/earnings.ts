@@ -1,7 +1,7 @@
-import { ToolError } from '@tiffin/core';
+import { ToolError, uiLabel } from '@tiffin/core';
 import { basisPoints, checkedTotal, divide, requireCurrency, units, whole } from './amounts';
 
-export const PAY_PERIODS = ['Hour', 'Week', 'Fortnight', 'Month', 'Year'] as const;
+export const PAY_PERIODS = ['Hour', 'Week', uiLabel('Fortnight'), 'Month', 'Year'] as const;
 
 export interface PayInput {
 	base: string;
@@ -17,9 +17,9 @@ export interface PayInput {
 }
 
 function workYear(hours: string, weeks: string) {
-	const hundredths = units(hours, 2, 'Hours per week');
+	const hundredths = units(hours, 2, uiLabel('Hours per week'));
 	if (!hundredths || hundredths > 16800) throw new ToolError('Enter more than 0 and at most 168 hours a week.');
-	return { hundredths, weeks: whole(weeks, 'Weeks per year', 1, 52) };
+	return { hundredths, weeks: whole(weeks, uiLabel('Weeks per year'), 1, 52) };
 }
 
 export function grossPay(code: string, input: PayInput) {
@@ -34,7 +34,7 @@ export function grossPay(code: string, input: PayInput) {
 		const count = whole(input.count, 'Annual sales count', 0, 9999999999);
 		commission = checkedTotal(count * units(input.fee, decimals, 'Commission per sale'));
 	} else if (input.commission !== 'none') {
-		const sales = units(input.sales, decimals, 'Annual sales');
+		const sales = units(input.sales, decimals, uiLabel('Annual sales'));
 		const threshold = input.commission === 'above' ? units(input.threshold, decimals, 'Annual threshold') : 0;
 		commission = divide(BigInt(Math.max(0, sales - threshold)) * BigInt(basisPoints(input.rate, 'Commission')), 10000n);
 	}
@@ -57,10 +57,10 @@ export interface FreelanceInput {
 
 export function freelanceRate(code: string, input: FreelanceInput) {
 	const { decimals } = requireCurrency(code);
-	const income = units(input.income, decimals, 'Annual income target');
+	const income = units(input.income, decimals, uiLabel('Annual income target'));
 	const costs = units(input.expenses, decimals, 'Other annual expenses') + 12 * units(input.overhead, decimals, 'Monthly overhead');
 	const { hundredths, weeks } = workYear(input.hours, input.weeks);
-	const billable = hundredths - units(input.nonBillable, 2, 'Non-billable hours');
+	const billable = hundredths - units(input.nonBillable, 2, uiLabel('Non-billable hours'));
 	if (billable <= 0) throw new ToolError('Leave some billable hours. Non-billable hours must be less than total hours per week.');
 	const revenue = income + costs;
 	const hourly = divide(BigInt(revenue) * 100n, BigInt(billable * weeks), 'up');

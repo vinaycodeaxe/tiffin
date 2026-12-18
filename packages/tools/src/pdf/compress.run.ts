@@ -7,7 +7,7 @@ import {
 	PDFRawStream,
 	PDFRef
 } from '@cantoo/pdf-lib';
-import { formatBytes, renameFile, ToolError, type RunContext, type RunFn } from '@tiffin/core';
+import { phrase, formatBytes, renameFile, ToolError, type RunContext, type RunFn } from '@tiffin/core';
 import { unzlibSync } from 'fflate';
 import { createCanvas, ctx2d, resizeTo } from '../lib/image';
 import { loadPdf, mayBeSigned, PDF_MIME, savePdf, stripPdfMetadata } from '../lib/pdf';
@@ -124,7 +124,7 @@ async function compressImages(doc: PDFDocument, preset: Preset, ctx: RunContext)
 			stats.skipped++;
 			continue;
 		}
-		ctx.progress(i / candidates.length, `Image ${i + 1} of ${candidates.length}`);
+		ctx.progress(i / candidates.length, phrase('Image {index} of {count}', { index: i + 1, count: candidates.length }));
 		const bitmap = await decodeStreamImage(doc, stream, width, height, comps);
 		if (!bitmap) {
 			stats.skipped++;
@@ -175,7 +175,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const pass = async (preset: Preset | null) => {
 		const doc = await loadPdf(original, f.name, password);
 		if (doc.isEncrypted && !password) {
-			throw new ToolError(`“${f.name}” is password-protected.`, 'Add its password in Options.');
+			throw new ToolError(phrase('“{name}” is password-protected.', { name: f.name }), 'Add its password in Options.');
 		}
 		if (mayBeSigned(doc)) {
 			throw new ToolError('This PDF may be digitally signed.', 'Rewriting can invalidate a signature. Keep the original or obtain an unsigned copy.');
@@ -189,16 +189,16 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (mode === 'target' || mode === 'target-kb') {
 		const target = mode === 'target-kb' ? num(params.targetKB, 200) * 1000 : num(params.targetMB, 18) * 1024 * 1024;
 		result = await pass(null);
-		ctx.log(`Lossless pass: ${formatBytes(result.bytes.length)}`);
+		ctx.log(phrase('Lossless pass: {count}', { count: formatBytes(result.bytes.length) }));
 		for (const preset of TARGET_LADDER) {
 			if (result.bytes.length <= target) break;
 			throwIfAborted(ctx.signal);
-			ctx.log(`Trying quality ${preset.quality}, max ${preset.maxSide}px…`);
+			ctx.log(phrase('Trying quality {quality}, max {maxSide}px…', { quality: preset.quality, maxSide: preset.maxSide }));
 			const attempt = await pass(preset);
 			if (attempt.bytes.length < result.bytes.length) result = attempt;
 		}
 		if (result.bytes.length > target && (strip || original.length > target)) {
-			ctx.log(`Couldn't reach ${target} bytes. Text-heavy PDFs shrink less.`);
+			ctx.log(phrase("Couldn't reach {target} bytes. Text-heavy PDFs shrink less.", { target }));
 		}
 	} else {
 		result = await pass(mode === 'lossless' ? null : (PRESETS[mode] ?? PRESETS.balanced!));
@@ -209,7 +209,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		ctx.log('This PDF is already well compressed — keeping the original.');
 		bytes = original;
 	}
-	if (result.stats.recompressed) ctx.log(`Recompressed ${result.stats.recompressed} image(s)`);
+	if (result.stats.recompressed) ctx.log(phrase('Recompressed {recompressed} image(s)', { recompressed: result.stats.recompressed }));
 	ctx.log(`${formatBytes(original.length)} → ${formatBytes(bytes.length)}`);
 	return [makeFile(renameFile(f.name, { suffix: 'compressed' }), PDF_MIME, u8Part(bytes))];
 };

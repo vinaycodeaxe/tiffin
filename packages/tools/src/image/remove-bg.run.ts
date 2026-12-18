@@ -1,4 +1,4 @@
-import { renameFile, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, toCanvas } from '../lib/image';
 import { applyMask, subjectMask } from '../lib/matting';
 import { bool, makeFile, str, throwIfAborted } from '../lib/util';
@@ -49,10 +49,10 @@ export const run: RunFn = async (files, params, ctx) => {
 
 	if (str(params.output, 'transparent') === 'color') {
 		const blob = await encodeImage(result, 'jpeg', 92, str(params.color, '#ffffff'));
-		ctx.log(`${f.name}: background replaced`);
+		ctx.log(phrase('{name}: background replaced', { name: f.name }));
 		return [makeFile(renameFile(f.name, { ext: 'jpg', suffix: 'cutout' }), 'image/jpeg', blob)];
 	}
 	const blob = await encodeImage(result, 'png');
-	ctx.log(`${f.name}: background removed`);
+	ctx.log(phrase('{name}: background removed', { name: f.name }));
 	return [makeFile(renameFile(f.name, { ext: 'png', suffix: 'cutout' }), 'image/png', blob)];
 };

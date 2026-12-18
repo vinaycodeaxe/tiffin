@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { messageDetail, phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import { blocksToDocx, DOCX_MIME } from '@tiffin/tools/lib/docx';
 	import {
 		countWords,
@@ -41,7 +44,7 @@ Write on the left and see the result on the right. **Bold**, *italic*, \`code\` 
 	let convertPaste = $state(true);
 	// A TrustedHTML where the browser enforces Trusted Types, so it must not be proxied.
 	let preview = $state.raw('');
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let busy = $state(false);
 	let editor: HTMLTextAreaElement | undefined = $state();
 	let article: HTMLElement | undefined = $state();
@@ -124,7 +127,10 @@ Write on the left and see the result on the right. **Bold**, *italic*, \`code\` 
 			text = /\.html?$/i.test(fileName) || blob.type === 'text/html' ? await toMarkdown(raw) : raw;
 			name = `${fileName.replace(/\.[^.]+$/, '')}.md`;
 		} catch (e) {
-			error = `Couldn’t open “${fileName}”: ${(e as Error).message}`;
+			error = phrase('Couldn’t open “{fileName}”: {value}', {
+				fileName,
+				value: phrase(messageDetail(e))
+			});
 		}
 	}
 
@@ -211,7 +217,7 @@ ${body}
 			const blob = await blocksToDocx(await markdownToBlocks(text), { title });
 			download({ name: `${base()}.docx`, type: DOCX_MIME, blob });
 		} catch (e) {
-			error = `Couldn’t make the Word file: ${(e as Error).message}`;
+			error = phrase('Couldn’t make the Word file: {value}', { value: phrase(messageDetail(e)) });
 		} finally {
 			busy = false;
 		}
@@ -243,7 +249,7 @@ ${body}
 		<div class="actions">
 			<label class="file-btn">
 				<Icon name="folder-open" size={16} />
-				<span>Open</span>
+				<span>{tr('Open')}</span>
 				<input
 					class="visually-hidden"
 					type="file"
@@ -254,26 +260,28 @@ ${body}
 					}}
 				/>
 			</label>
-			<Button size="sm" variant="ghost" icon="trash" onclick={() => (text = '')}>Clear</Button>
+			<Button size="sm" variant="ghost" icon="trash" onclick={() => (text = '')}>
+				{tr('Clear')}
+			</Button>
 			<label class="check">
 				<input type="checkbox" bind:checked={convertPaste} />
-				Paste web pages as Markdown
+				{tr('Paste web pages as Markdown')}
 			</label>
 		</div>
-		<div class="actions" role="group" aria-label="Save">
+		<div class="actions" role="group" aria-label={tr('Save')}>
 			<Button size="sm" icon="download" onclick={saveMarkdown}>Markdown</Button>
 			<Button size="sm" icon="download" onclick={saveHtml}>HTML</Button>
-			<Button size="sm" icon="download" onclick={saveWord} {busy}>Word</Button>
-			<Button size="sm" icon="printer" onclick={printPdf}>Print or PDF</Button>
+			<Button size="sm" icon="download" onclick={saveWord} {busy}>{tr('Word')}</Button>
+			<Button size="sm" icon="printer" onclick={printPdf}>{tr('Print or PDF')}</Button>
 		</div>
 	</div>
 
 	<details class="card guide" bind:open={showGuide}>
-		<summary>Outline &amp; links</summary>
+		<summary>{tr('Outline & links')}</summary>
 		{#if showGuide}
 			<div class="guide-grid">
-				<nav aria-label="Document outline">
-					<h2>Jump to a heading</h2>
+				<nav aria-label={tr('Document outline')}>
+					<h2>{tr('Jump to a heading')}</h2>
 					{#if headings.length}
 						<ol>
 							{#each headings as heading (heading)}
@@ -284,33 +292,35 @@ ${body}
 										<bdi>
 											{heading.textContent.trim() ||
 												heading.querySelector('img')?.alt ||
-												'Untitled'}
+												tr('Untitled')}
 										</bdi>
 									</button>
 								</li>
 							{/each}
 						</ol>
 					{:else}
-						<p class="muted">No headings in the preview.</p>
+						<p class="muted">{tr('No headings in the preview.')}</p>
 					{/if}
 				</nav>
-				<section aria-label="Document links">
-					<h2>Link destinations</h2>
+				<section aria-label={tr('Document links')}>
+					<h2>{tr('Link destinations')}</h2>
 					{#if links.length}
-						<p class="muted">Shown as text only. No destinations are fetched.</p>
+						<p class="muted">{tr('Shown as text only. No destinations are fetched.')}</p>
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling for long link lists) -->
-						<ol tabindex="0" aria-label="Links in document order">
+						<ol tabindex="0" aria-label={tr('Links in document order')}>
 							{#each links as link (link)}
 								<li>
 									<bdi>
-										{link.textContent.trim() || link.querySelector('img')?.alt || 'Unlabelled link'}
+										{link.textContent.trim() ||
+											link.querySelector('img')?.alt ||
+											tr('Unlabelled link')}
 									</bdi>
-									<code dir="ltr">{link.getAttribute('href') || '(empty destination)'}</code>
+									<code dir="ltr">{link.getAttribute('href') || tr('(empty destination)')}</code>
 								</li>
 							{/each}
 						</ol>
 					{:else}
-						<p class="muted">No links in the preview.</p>
+						<p class="muted">{tr('No links in the preview.')}</p>
 					{/if}
 				</section>
 			</div>
@@ -319,7 +329,7 @@ ${body}
 
 	<div class="switch">
 		<Segmented
-			label="Show"
+			label={tr('Show')}
 			bind:value={view}
 			options={[
 				{ value: 'write', label: 'Write' },
@@ -332,6 +342,7 @@ ${body}
 		<div class="card pane" class:hidden-small={view !== 'write'}>
 			<label class="label" for="md-in">Markdown <span class="mono muted">· {name}</span></label>
 			<textarea
+				dir="ltr"
 				id="md-in"
 				class="mono"
 				bind:this={editor}
@@ -341,10 +352,15 @@ ${body}
 				spellcheck="true"
 				autocomplete="off"></textarea>
 			<p class="status muted" aria-live="polite">
-				{words.toLocaleString()} word{words === 1 ? '' : 's'} · stays on this device
+				{tr(
+					words === 1
+						? '{words} word · stays on this device'
+						: '{words} words · stays on this device',
+					{ words: words.toLocaleString() }
+				)}
 			</p>
 		</div>
-		<section class="card pane" class:hidden-small={view !== 'preview'} aria-label="Preview">
+		<section class="card pane" class:hidden-small={view !== 'preview'} aria-label={tr('Preview')}>
 			<article class="md-doc" bind:this={article}>
 				<!-- Sanitised by DOMPurify (safe-html.ts); pictures from other sites are not loaded. -->
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -354,7 +370,7 @@ ${body}
 	</div>
 	{#if error}<p class="err" role="alert">
 			<Icon name="triangle-exclamation-point" size={16} />
-			{error}
+			{tr(error)}
 		</p>{/if}
 </div>
 
@@ -551,7 +567,7 @@ ${body}
 	:global(.md-doc blockquote) {
 		margin: 1em 0;
 		padding: 0 1em;
-		border-left: 4px solid var(--line);
+		border-inline-start: 4px solid var(--line);
 		color: var(--muted);
 	}
 	:global(.md-doc table) {

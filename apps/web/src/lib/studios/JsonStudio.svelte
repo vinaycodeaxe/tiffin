@@ -1,7 +1,16 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { formatBytes, ToolError, type TFile } from '@tiffin/core';
+	import {
+		formatBytes,
+		messageDetail,
+		ToolError,
+		uiLabel,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import {
 		jsonToRows,
 		parseDelimited,
@@ -89,8 +98,8 @@
 		} catch (e) {
 			return {
 				ok: false as const,
-				error: (e as Error).message,
-				hint: (e as { hint?: string }).hint ?? null
+				error: messageDetail(e),
+				hint: e instanceof ToolError ? e.advice : null
 			};
 		}
 	});
@@ -120,7 +129,7 @@
 		});
 	});
 
-	const output = $derived.by((): { text: string; ext: string; type: string; error?: string } => {
+	const output = $derived.by((): { text: string; ext: string; type: string; error?: UiMessage } => {
 		if (view === 'actions') {
 			const format =
 				action === 'unescape'
@@ -130,7 +139,7 @@
 				return { text: jsonAction(input, action, path), ...format };
 			} catch (e) {
 				if (!(e instanceof ToolError)) throw e;
-				return { text: '', ...format, error: e.message };
+				return { text: '', ...format, error: e.detail };
 			}
 		}
 		if (!parsed.ok) return { text: '', ext: 'json', type: 'application/json' };
@@ -141,7 +150,7 @@
 				const rows = jsonToRows(parsed.value);
 				return { text: rowsToDelimited(rows, ',', true), ext: 'csv', type: 'text/csv' };
 			} catch (e) {
-				return { text: '', ext: 'csv', type: 'text/csv', error: (e as Error).message };
+				return { text: '', ext: 'csv', type: 'text/csv', error: messageDetail(e) };
 			}
 		}
 		const space = indent === 'min' ? undefined : indent === 'tab' ? '\t' : Number(indent);
@@ -173,7 +182,7 @@
 		}
 		const active = new FileReader();
 		reader = active;
-		active.onerror = () => clear('Could not read this file.');
+		active.onerror = () => clear(uiLabel('Could not read this file.'));
 		active.onload = () => {
 			if (reader !== active || !(active.result instanceof ArrayBuffer)) return;
 			reader = undefined;
@@ -182,7 +191,7 @@
 				name = n;
 			} catch (e) {
 				if (!(e instanceof TypeError)) throw e;
-				clear('Use a UTF-8 text file.');
+				clear(uiLabel('Use a UTF-8 text file.'));
 			}
 		};
 		active.readAsArrayBuffer(blob);
@@ -192,7 +201,7 @@
 		const f = e.dataTransfer?.files[0];
 		if (!f) return;
 		e.preventDefault();
-		if (e.dataTransfer?.files.length !== 1) clear('Drop one file at a time.');
+		if (e.dataTransfer?.files.length !== 1) clear(uiLabel('Drop one file at a time.'));
 		else loadFile(f, f.name);
 	}
 
@@ -277,7 +286,7 @@
 					type="button"
 					class="tog"
 					aria-expanded={open}
-					aria-label="{open ? 'Collapse' : 'Expand'} {label ?? 'root'}"
+					aria-label="{open ? tr('Collapse') : tr('Expand')} {label ?? tr('root')}"
 					onclick={() => toggle(path, depth)}
 				>
 					<Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
@@ -294,11 +303,11 @@
 						{entries.length}
 						{t === 'array'
 							? entries.length === 1
-								? 'item'
-								: 'items'
+								? tr('item')
+								: tr('items')
 							: entries.length === 1
-								? 'key'
-								: 'keys'}
+								? tr('key')
+								: tr('keys')}
 					</span><span class="brace">{t === 'array' ? ']' : '}'}</span>{/if}
 			</div>
 			{#if open}
@@ -309,7 +318,10 @@
 					{#if entries.length > limit}
 						<li>
 							<button type="button" class="more" onclick={() => limits.set(path, limit + PAGE)}>
-								Show {Math.min(PAGE, entries.length - limit)} more of {entries.length - limit}…
+								{tr('Show {PAGE} more of {value}…', {
+									PAGE: Math.min(PAGE, entries.length - limit),
+									value: entries.length - limit
+								})}
 							</button>
 						</li>
 					{/if}
@@ -338,11 +350,13 @@
 <div class="studio">
 	<div class="card pane">
 		<div class="row">
-			<label class="label" for="json-in">Input <span class="mono muted">· {name}</span></label>
+			<label class="label" for="json-in">
+				{tr('Input')} <span class="mono muted">· {name}</span>
+			</label>
 			<div class="actions">
 				<label class="file-btn">
 					<Icon name="folder-open" size={16} />
-					<span>Open</span>
+					<span>{tr('Open')}</span>
 					<input
 						class="visually-hidden"
 						type="file"
@@ -362,13 +376,16 @@
 						input = sample(initial);
 					}}
 				>
-					Sample
+					{tr('Sample')}
 				</Button>
-				<Button size="sm" variant="ghost" icon="trash" onclick={() => clear()}>Clear</Button>
+				<Button size="sm" variant="ghost" icon="trash" onclick={() => clear()}>
+					{tr('Clear')}
+				</Button>
 			</div>
 		</div>
 		<textarea
 			id="json-in"
+			dir="ltr"
 			class="input"
 			bind:value={input}
 			disabled={!!reader}
@@ -380,22 +397,26 @@
 			}}
 			spellcheck="false"
 			placeholder={initial === 'csv'
-				? 'Paste CSV or JSON, or drop a .csv or .json file here'
-				: 'Paste JSON or YAML, or drop a .json or .yaml file here'}
+				? tr('Paste CSV or JSON, or drop a .csv or .json file here')
+				: tr('Paste JSON or YAML, or drop a .json or .yaml file here')}
 			ondragover={(e) => e.preventDefault()}
 			ondrop={drop}></textarea>
 		<p class="status" aria-live="polite">
-			{#if readError}<span role="alert" class="err">{readError}</span>
-			{:else if reader}Reading…
+			{#if readError}<span role="alert" class="err">{tr(readError)}</span>
+			{:else if reader}{tr('Reading…')}
 			{:else if parsed.ok && stats}
-				<Chip tone="local" icon="circle-check">Valid</Chip>
+				<Chip tone="local" icon="circle-check">{tr('Valid')}</Chip>
 				<span class="muted">
-					{formatBytes(new Blob([input]).size)} · {stats.nodes.toLocaleString()} values · depth {stats.depth}
+					{tr('{new} · {nodes} values · depth {depth}', {
+						new: formatBytes(new Blob([input]).size),
+						nodes: stats.nodes.toLocaleString(),
+						depth: stats.depth
+					})}
 				</span>
 			{:else if parsed.error}
 				<Icon name="triangle-exclamation-point" size={16} />
 				<span class="err">
-					{parsed.error}{#if parsed.hint}<span class="muted"> — {parsed.hint}</span>{/if}
+					{tr(parsed.error)}{#if parsed.hint}<span class="muted"> — {tr(parsed.hint)}</span>{/if}
 				</span>
 			{/if}
 		</p>
@@ -404,7 +425,7 @@
 	<div class="card pane">
 		<div class="row">
 			<Segmented
-				label="View"
+				label={tr('View')}
 				bind:value={view}
 				options={[
 					{ value: 'tree', label: 'Tree', icon: 'git-branch' },
@@ -415,25 +436,27 @@
 				]}
 			/>
 			{#if view !== 'actions'}<label class="check">
-					<input type="checkbox" bind:checked={sortKeys} /> Sort keys
+					<input type="checkbox" bind:checked={sortKeys} />
+					{tr('Sort keys')}
 				</label>{/if}
 		</div>
 
 		{#if view === 'actions'}
 			<label>
-				JSON action
+				{tr('JSON action')}
 				<select class="input" bind:value={action}>
-					<option value="flatten">Flatten to paths</option>
-					<option value="expand">Expand paths</option>
-					<option value="query">Query values</option>
-					<option value="escape">Escape as a JSON string</option>
-					<option value="unescape">Unescape a JSON string</option>
+					<option value="flatten">{tr('Flatten to paths')}</option>
+					<option value="expand">{tr('Expand paths')}</option>
+					<option value="query">{tr('Query values')}</option>
+					<option value="escape">{tr('Escape as a JSON string')}</option>
+					<option value="unescape">{tr('Unescape a JSON string')}</option>
 				</select>
 			</label>
 			{#if action === 'query'}
 				<label>
-					Query path
+					{tr('Query path')}
 					<input
+						dir="ltr"
 						class="input mono"
 						bind:value={path}
 						maxlength="1024"
@@ -442,30 +465,34 @@
 					/>
 				</label>
 				<p class="muted">
-					Start with $. Use .key, ["a.b"], [0] or [*] for array items. Wildcards return up to 1,000
-					matching values. No code or filters.
+					{tr(
+						'Start with $. Use .key, ["a.b"], [0] or [*] for array items. Wildcards return up to 1,000 matching values. No code or filters.'
+					)}
 				</p>
 			{:else if action === 'flatten' || action === 'expand'}
 				<p class="muted">
-					Each key is a path from $. Quoted keys stay distinct from indexes and nested fields. Empty
-					arrays, objects and exact number tokens are kept. Use the result as input to reverse
-					Flatten.
+					{tr(
+						'Each key is a path from $. Quoted keys stay distinct from indexes and nested fields. Empty arrays, objects and exact number tokens are kept. Use the result as input to reverse Flatten.'
+					)}
 				</p>
 			{:else}
 				<p class="muted">
-					Escape wraps the input text in double quotes. Unescape decodes one JSON string as plain
-					text.
+					{tr(
+						'Escape wraps the input text in double quotes. Unescape decodes one JSON string as plain text.'
+					)}
 				</p>
 			{/if}
-			<p class="muted">Works on the original input, up to 1 MiB, 48 levels and 100,000 values.</p>
+			<p class="muted">
+				{tr('Works on the original input, up to 1 MiB, 48 levels and 100,000 values.')}
+			</p>
 		{/if}
 		{#if view !== 'actions' && !parsed.ok}
-			<p class="muted empty">Fix the input to see the result.</p>
+			<p class="muted empty">{tr('Fix the input to see the result.')}</p>
 		{:else if view === 'tree' && parsed.ok}
 			<div class="row">
-				<div class="path mono" title="Path of the selected value">{selected}</div>
+				<div class="path mono" dir="ltr" title={tr('Path of the selected value')}>{selected}</div>
 				<div class="actions">
-					<CopyButton text={selected} label="Copy path" />
+					<CopyButton text={selected} label={tr('Copy path')} />
 					{#if initial === 'json'}
 						<Button
 							size="sm"
@@ -475,7 +502,7 @@
 								view = 'actions';
 							}}
 						>
-							Query path
+							{tr('Query path')}
 						</Button>
 					{/if}
 					{#if selectedValue !== null && selectedValue !== undefined}<CopyButton
@@ -483,19 +510,19 @@
 								typeof selectedValue === 'string'
 									? selectedValue
 									: JSON.stringify(selectedValue, null, 2)}
-							label="Copy value"
+							label={tr('Copy value')}
 						/>{/if}
-					<Button size="sm" variant="ghost" onclick={expandAll}>Expand all</Button>
-					<Button size="sm" variant="ghost" onclick={collapseAll}>Collapse</Button>
+					<Button size="sm" variant="ghost" onclick={expandAll}>{tr('Expand all')}</Button>
+					<Button size="sm" variant="ghost" onclick={collapseAll}>{tr('Collapse')}</Button>
 				</div>
 			</div>
-			<ul class="tree mono" aria-label="JSON tree">
+			<ul class="tree mono" dir="ltr" aria-label={tr('JSON tree')}>
 				{@render node(null, parsed.value, '$', 0)}
 			</ul>
 		{:else}
 			{#if view === 'text'}
 				<Segmented
-					label="Indent"
+					label={tr('Indent')}
 					size="sm"
 					bind:value={indent}
 					options={[
@@ -507,14 +534,15 @@
 				/>
 			{/if}
 			{#if view === 'csv'}<p class="muted">
-					CSV is a flat table. Nested keys or arrays may lose structure. Use Transform on JSON
-					Studio for reversible paths.
+					{tr(
+						'CSV is a flat table. Nested keys or arrays may lose structure. Use Transform on JSON Studio for reversible paths.'
+					)}
 				</p>{/if}
 			{#if output.error}
-				<p class="err" role="alert">{output.error}</p>
+				<p class="err" role="alert">{tr(output.error)}</p>
 			{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
-				<pre class="out" role="region" aria-label="Output preview" tabindex="0">{output.text
+				<pre class="out" role="region" aria-label={tr('Output preview')} tabindex="0">{output.text
 						.length > 400_000
 						? output.text.slice(0, 400_000) + '\n…'
 						: output.text}</pre>
@@ -528,7 +556,7 @@
 						icon="undo-2"
 						onclick={apply}
 					>
-						Use as input
+						{tr('Use as input')}
 					</Button>{/if}
 				<CopyButton
 					text={() =>
@@ -537,7 +565,7 @@
 							: output.text}
 				/>
 				<Button size="sm" icon="download" onclick={save}>
-					Download .{view === 'tree' ? 'json' : output.ext}
+					{tr('Download .{value}', { value: view === 'tree' ? 'json' : output.ext })}
 				</Button>
 			</div>
 		{/if}
@@ -659,9 +687,9 @@
 		line-height: 1.75;
 	}
 	.tree ul {
-		padding-left: 14px;
-		border-left: 1px dashed var(--line);
-		margin-left: 11px;
+		padding-inline-start: 14px;
+		border-inline-start: 1px dashed var(--line);
+		margin-inline-start: 11px;
 	}
 	.line {
 		display: flex;
@@ -675,7 +703,7 @@
 		background: var(--primary-soft);
 	}
 	.line.close {
-		padding-left: 4px;
+		padding-inline-start: 4px;
 	}
 	.tog,
 	.key,
@@ -710,7 +738,7 @@
 	.p,
 	.brace {
 		color: var(--muted);
-		padding-right: 4px;
+		padding-inline-end: 4px;
 	}
 	.count {
 		color: var(--muted);

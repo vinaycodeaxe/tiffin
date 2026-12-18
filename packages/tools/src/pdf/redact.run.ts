@@ -1,5 +1,5 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { renameFile, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage, toViewportRect } from '../lib/pdfjs';
 import { loadPdf, PDF_MIME, savePdf, stripPdfMetadata } from '../lib/pdf';
 import { findPagePii, parseBoxes, type PdfRect } from '../lib/textmap';
@@ -25,7 +25,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		}
 		for (let n = 1; n <= pdfjsDoc.numPages; n++) {
 			throwIfAborted(ctx.signal);
-			ctx.progress((n - 1) / pdfjsDoc.numPages / 2, `Scanning page ${n}`);
+			ctx.progress((n - 1) / pdfjsDoc.numPages / 2, phrase('Scanning page {count}', { count: n }));
 			const found = await findPagePii(pdfjsDoc, n, opts);
 			for (const r of found) counts.set(r.kind ?? 'manual', (counts.get(r.kind ?? 'manual') ?? 0) + 1);
 			if (found.length) byPage.set(n, [...(byPage.get(n) ?? []), ...found]);
@@ -43,7 +43,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				out.addPage(copied!);
 				continue;
 			}
-			ctx.progress(0.5 + (k++ / Math.max(1, byPage.size)) / 2, `Redacting page ${n}`);
+			ctx.progress(0.5 + k++ / Math.max(1, byPage.size) / 2, phrase('Redacting page {count}', { count: n }));
 			const { canvas, ctx: g, viewport, base, page } = await renderPage(pdfjsDoc, n, dpi);
 			g.fillStyle = '#000';
 			for (const r of rects) {
@@ -59,7 +59,11 @@ export const run: RunFn = async (files, params, ctx) => {
 		}
 		stripPdfMetadata(out);
 		const summary = [...counts.entries()].map(([kind, c]) => `${c} ${kind}`).join(', ');
-		ctx.log(summary ? `Redacted ${summary} on ${byPage.size} page(s)` : 'Nothing found to redact — metadata removed.');
+		ctx.log(
+			summary
+				? phrase('Redacted {summary} on {size} page(s)', { summary, size: byPage.size })
+				: 'Nothing found to redact — metadata removed.'
+		);
 		return [makeFile(renameFile(f.name, { suffix: 'redacted' }), PDF_MIME, u8Part(await savePdf(out)))];
 	} finally {
 		await closePdfjs(pdfjsDoc);

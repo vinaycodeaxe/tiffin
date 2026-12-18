@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import { openStill } from '@tiffin/tools/lib/stills';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
 	import { getDevice } from '#lib/engine/executor.js';
@@ -26,8 +29,8 @@
 	} = $props();
 	let items = $state.raw<Artwork[]>([]);
 	let job = $state.raw<AbortController>();
-	let error = $state('');
-	let status = $state('');
+	let error = $state<UiMessage>('');
+	let status = $state<UiMessage>('');
 	const maxMB = 96;
 
 	function cancel() {
@@ -47,7 +50,7 @@
 		next.splice(i, 1);
 		next.splice(to, 0, items[i]!);
 		items = next;
-		status = `Moved image ${i + 1} to ${to + 1}.`;
+		status = phrase('Moved image {index} to {value}.', { index: i + 1, value: to + 1 });
 	}
 
 	async function add(list: (File | TFile)[]) {
@@ -57,14 +60,20 @@
 			items.reduce((n, item) => n + item.file.blob.size, 0) +
 			list.reduce((n, f) => n + ('blob' in f ? f.blob.size : f.size), 0);
 		if (!list.length || items.length + list.length > maxFiles || bytes > maxMB * 1e6) {
-			error = `Choose up to ${maxFiles} images and ${maxMB} MB total. No images added.`;
+			error = phrase('Choose up to {maxFiles} images and {maxMB} MB total. No images added.', {
+				maxFiles,
+				maxMB
+			});
 			return;
 		}
 		const { signal } = (job = new AbortController());
 		const added: Artwork[] = [];
 		try {
 			for (const input of list) {
-				status = `Opening image ${added.length + 1} of ${list.length}…`;
+				status = phrase('Opening image {value} of {count}…', {
+					value: added.length + 1,
+					count: list.length
+				});
 				const { file, image } = await openStill(input, getDevice(), signal);
 				try {
 					const thumb = await thumbnail(image, 256);
@@ -79,7 +88,10 @@
 		} catch (e) {
 			if (!signal.aborted) {
 				status = '';
-				error = `Image ${added.length + 1}: ${problem(e, 'Could not open this image.')} No new images added.`;
+				error = phrase('Image {value}: {value2} No new images added.', {
+					value: added.length + 1,
+					value2: phrase(problem(e, 'Could not open this image.'))
+				});
 			}
 		} finally {
 			if (!signal.aborted) job = undefined;
@@ -97,8 +109,11 @@
 	<DropZone
 		{accept}
 		paste
-		title={items.length ? 'Add images' : 'Drop or paste images'}
-		hint={`Up to ${maxFiles} images · ${maxMB} MB combined · Not saved to your shelf`}
+		title={items.length ? tr('Add images') : tr('Drop or paste images')}
+		hint={tr('Up to {maxFiles} images · {maxMB} MB combined · Not saved to your shelf', {
+			maxFiles,
+			maxMB
+		})}
 		onfiles={add}
 		onreject={(message: string) => {
 			error = message;
@@ -107,42 +122,46 @@
 	/>
 {/if}
 <p class="hint">{limits()}.</p>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p role="alert">{tr(error)}</p>{/if}
 <div class="row">
-	<p role="status">{status || `${items.length} selected`}</p>
-	{#if job}<Button onclick={cancel}>Cancel</Button>{/if}
-	{#if items.length || error}<Button icon="trash" onclick={clear}>Clear all</Button>{/if}
+	<p role="status">{status ? tr(status) : `${tr('Selected images')}: ${items.length}`}</p>
+	{#if job}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
+	{#if items.length || error}<Button icon="trash" onclick={clear}>{tr('Clear all')}</Button>{/if}
 </div>
 {#if items.length && !job}
 	{#key items}
 		{@render children(items)}
 	{/key}
-	<section class="card panel" aria-label="Selected images">
-		<h2>Image order</h2>
+	<section class="card panel" aria-label={tr('Selected images')}>
+		<h2>{tr('Image order')}</h2>
 		<ol>
 			{#each items as item, i (item)}
 				<li>
 					<FileThumb file={item.thumb} />
-					<span>{i + 1}. {item.name}<br /><small>{item.width} × {item.height} px</small></span>
+					<span>
+						{i + 1}. {item.name}<br /><small>
+							{tr('{width} × {height} px', { width: item.width, height: item.height })}
+						</small>
+					</span>
 					<div class="row">
 						<Button
 							size="sm"
 							icon="arrow-up"
 							disabled={!i}
-							aria-label="Move image {i + 1} up"
+							aria-label={tr('Move image {index} up', { index: i + 1 })}
 							onclick={() => move(i, i - 1)}
 						/>
 						<Button
 							size="sm"
 							icon="arrow-down"
 							disabled={i === items.length - 1}
-							aria-label="Move image {i + 1} down"
+							aria-label={tr('Move image {index} down', { index: i + 1 })}
 							onclick={() => move(i, i + 1)}
 						/>
 						<Button
 							size="sm"
 							icon="x"
-							aria-label="Remove image {i + 1}"
+							aria-label={tr('Remove image {index}', { index: i + 1 })}
 							onclick={() => {
 								items = items.filter((f) => f !== item);
 								status = error = '';

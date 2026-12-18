@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
 	import { STILL_IMAGE_TYPES, type TFile } from '@tiffin/core';
 	import type { Framing } from './screenshot';
@@ -28,14 +29,19 @@
 </script>
 
 <Workspace>
-	<section class="card panel" aria-label="Private screenshot review">
-		<h2 tabindex="-1" bind:this={heading}>Private screenshot review</h2>
+	<section class="card panel" aria-label={tr('Private screenshot review')}>
+		<h2 tabindex="-1" bind:this={heading}>{tr('Private screenshot review')}</h2>
 		<p>
-			Paste, drop or choose one screenshot. No upload or shelf copy. Replacing it or leaving this
-			editor discards your work.
+			{tr(
+				'Paste, drop or choose one screenshot. No upload or shelf copy. Replacing it or leaving this editor discards your work.'
+			)}
 		</p>
-		<StillPicker {source} accept={STILL_IMAGE_TYPES} label="screenshot" />
-		<p class="hint">{limits()}. The PNG has a white background behind transparent pixels.</p>
+		<StillPicker {source} accept={STILL_IMAGE_TYPES} label={tr('screenshot')} />
+		<p class="hint">
+			{tr('{value}. The PNG has a white background behind transparent pixels.', {
+				value: limits()
+			})}
+		</p>
 	</section>
 	{#if source.image}
 		{#key source.image}

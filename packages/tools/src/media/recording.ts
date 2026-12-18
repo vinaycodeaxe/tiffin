@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import type { Input, InputTrack, MetadataTags } from 'mediabunny';
 import { openMedia, samplePlanes } from '../lib/media';
 import { soundLimits, type Recording } from '../lib/sound';
@@ -96,13 +96,22 @@ async function decode({ M, input }: Awaited<ReturnType<typeof openMedia>>, mobil
 		throw new ToolError('Choose mono or stereo audio with a source rate of 8,000 to 96,000 Hz.');
 	const limits = soundLimits(mobile);
 	const maxFrames = Math.min(rate * limits.seconds, Math.floor(limits.samples / channels));
-	const tooLong = () => new ToolError(`Too long for this device at ${rate} Hz and ${channels} channel(s). Try a clip under ${Math.floor(maxFrames / rate)} seconds.`);
+	const tooLong = () => new ToolError(
+		phrase(
+			'Too long for this device at {rate} Hz and {channels} channel(s). Try a clip under {maxFrames} seconds.',
+			{ rate, channels, maxFrames: Math.floor(maxFrames / rate) }
+		)
+	);
 	const origin = Math.max(0, await track.getFirstTimestamp());
 	const duration = await track.getDurationFromMetadata();
 	if (duration !== null && duration - origin > maxFrames / rate + 0.1) throw tooLong();
 	const codec = await track.getCodec();
 	if (!codec || !(await track.canDecode()))
-		throw new ToolError(`This browser cannot decode ${codec ?? 'this audio'} here. Try a PCM WAV file or another browser.`);
+		throw new ToolError(
+			phrase('This browser cannot decode {value} here. Try a PCM WAV file or another browser.', {
+				value: codec ?? uiLabel('this audio')
+			})
+		);
 	const parts = Array.from({ length: channels }, (): BlobPart[] => []);
 	let frames = 0;
 	let packets = 0;
@@ -136,7 +145,12 @@ export async function openRecording(blob: Blob, inspect: boolean, mobile: boolea
 	const limits = soundLimits(mobile);
 	const mb = inspect ? limits.mediaMB : limits.audioMB;
 	if (!blob.size || blob.size > mb * 1_000_000)
-		throw new ToolError(`Choose a non-empty ${inspect ? 'media file' : 'recording'} up to ${mb} MB on this device.`);
+		throw new ToolError(
+			phrase('Choose a non-empty {value} up to {mb} MB on this device.', {
+				value: inspect ? phrase('media file') : phrase('recording'),
+				mb
+			})
+		);
 	const media = await openMedia({ name: 'selection', type: blob.type, blob });
 	try {
 		if (inspect) return { kind: 'report', report: await report(media.input) } as const;

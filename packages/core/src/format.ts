@@ -1,3 +1,5 @@
+import { phrase } from './message';
+import { ToolError } from './types';
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
 /** 1536 → "1.5 KB" (base 1024, like Finder/Explorer show for files). */
@@ -66,7 +68,7 @@ export function parsePageRanges(input: string, pageCount: number): number[] {
 		}
 		const n = parseInt(part, 10);
 		if (!Number.isNaN(n)) add(n - 1);
-		else throw new Error(`Couldn't read page range "${part}". Try something like 1-3, 5, 8-.`);
+		else throw new ToolError(phrase('Couldn\'t read page range "{part}". Try something like 1-3, 5, 8-.', { part }));
 	}
 	return out;
 }

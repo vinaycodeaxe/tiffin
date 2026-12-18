@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { mimeFromName } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { mimeFromName, uiLabel } from '@tiffin/core';
 
 	const titles = {
-		http: 'HTTP status codes',
-		mime: 'Common MIME labels',
+		http: uiLabel('HTTP status codes'),
+		mime: uiLabel('Common MIME labels'),
 		ascii: 'ASCII values',
-		git: 'Version control terms'
+		git: uiLabel('Version control terms')
 	};
 	let { topic }: { topic: keyof typeof titles } = $props();
 	let open = $state(false);
@@ -28,53 +29,53 @@
 			}
 			case 'git':
 				return [
-					['Repository', 'A project and its recorded history.'],
-					['Working tree', 'The files you can edit now.'],
-					['Stage', 'Select changes to include in the next commit.'],
-					['Commit', 'A recorded snapshot with a description.'],
-					['Branch', 'A movable label for a line of work.'],
-					['Diff', 'The changes between two versions.'],
-					['Patch', 'A text representation of a set of changes.'],
-					['Merge', 'Combine lines of work.'],
-					['Tag', 'A name for a specific revision, often a release.']
+					[uiLabel('Repository'), uiLabel('A project and its recorded history.')],
+					[uiLabel('Working tree'), uiLabel('The files you can edit now.')],
+					[uiLabel('Stage'), uiLabel('Select changes to include in the next commit.')],
+					[uiLabel('Commit'), uiLabel('A recorded snapshot with a description.')],
+					['Branch', uiLabel('A movable label for a line of work.')],
+					[uiLabel('Diff'), uiLabel('The changes between two versions.')],
+					[uiLabel('Patch'), uiLabel('A text representation of a set of changes.')],
+					[uiLabel('Merge'), uiLabel('Combine lines of work.')],
+					[uiLabel('Tag'), uiLabel('A name for a specific revision, often a release.')]
 				];
 			case 'http':
 				return [
-					['100', 'Continue'],
+					['100', uiLabel('Continue')],
 					['200', 'OK'],
-					['201', 'Created'],
-					['202', 'Accepted'],
-					['204', 'No content'],
-					['206', 'Partial content'],
-					['301', 'Moved permanently'],
-					['302', 'Found'],
-					['304', 'Not modified'],
-					['307', 'Temporary redirect'],
-					['308', 'Permanent redirect'],
-					['400', 'Bad request'],
-					['403', 'Forbidden'],
-					['404', 'Not found'],
-					['409', 'Conflict'],
-					['413', 'Content too large'],
-					['415', 'Unsupported media type'],
-					['422', 'Unprocessable content'],
-					['429', 'Too many requests'],
-					['500', 'Internal server error'],
-					['502', 'Bad gateway'],
-					['503', 'Service unavailable'],
-					['504', 'Gateway timeout']
+					['201', uiLabel('Created')],
+					['202', uiLabel('Accepted')],
+					['204', uiLabel('No content')],
+					['206', uiLabel('Partial content')],
+					['301', uiLabel('Moved permanently')],
+					['302', uiLabel('Found')],
+					['304', uiLabel('Not modified')],
+					['307', uiLabel('Temporary redirect')],
+					['308', uiLabel('Permanent redirect')],
+					['400', uiLabel('Bad request')],
+					['403', uiLabel('Forbidden')],
+					['404', uiLabel('Not found')],
+					['409', uiLabel('Conflict')],
+					['413', uiLabel('Content too large')],
+					['415', uiLabel('Unsupported media type')],
+					['422', uiLabel('Unprocessable content')],
+					['429', uiLabel('Too many requests')],
+					['500', uiLabel('Internal server error')],
+					['502', uiLabel('Bad gateway')],
+					['503', uiLabel('Service unavailable')],
+					['504', uiLabel('Gateway timeout')]
 				];
 		}
 	}
 </script>
 
 <details bind:open>
-	<summary>{titles[topic]} · offline reference</summary>
+	<summary>{tr('{value} · offline reference', { value: tr(titles[topic]) })}</summary>
 	{#if open}
 		<dl>
 			{#each entries() as [term, meaning] (term)}
-				<dt>{term}</dt>
-				<dd>{meaning}</dd>
+				<dt>{topic === 'git' ? tr(term) : term}</dt>
+				<dd>{tr(meaning)}</dd>
 			{/each}
 		</dl>
 	{/if}

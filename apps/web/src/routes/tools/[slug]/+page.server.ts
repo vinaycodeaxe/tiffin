@@ -1,3 +1,4 @@
+import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
 import packs from '@tiffin/tools/ai/packs.json';
 import { link } from '#lib/paths.js';
@@ -581,7 +582,7 @@ function guideLink(id: string) {
  */
 export const load: PageServerLoad = ({ params }) => {
 	const tool = toolBySlug(params.slug);
-	if (!tool) error(404, 'Tool not found');
+	if (!tool) error(404, uiLabel('Tool not found'));
 	const next = registry.nextSteps(tool).filter((t) => t.id !== tool.id);
 	const same = registry
 		.byCategory(tool.category)

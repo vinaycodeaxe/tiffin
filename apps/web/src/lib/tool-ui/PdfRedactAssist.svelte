@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { Params, TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { messageDetail, type Params, type TFile, type UiMessage } from '@tiffin/core';
+
 	import { closePdfjs, openPdfjs, toViewportRect } from '@tiffin/tools/lib/pdfjs';
 	import { findPagePii, parseBoxes, type PdfRect } from '@tiffin/tools/lib/textmap';
 	import type { PDFDocumentProxy, PageViewport } from '@tiffin/tools/lib/pdfjs';
@@ -20,7 +22,7 @@
 	}
 	let pages = $state<PageView[]>([]);
 	let total = $state(0);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let draft = $state<{ page: number; x0: number; y0: number; x1: number; y1: number } | null>(null);
 
 	const manual = $derived(parseBoxes(String(params.boxes ?? '')));
@@ -74,7 +76,7 @@
 					if (!cancelled) pages = [...next];
 				}
 			} catch (e) {
-				error = (e as Error).message;
+				error = messageDetail(e);
 			}
 		})();
 		return () => {
@@ -123,14 +125,16 @@
 	const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 </script>
 
-<section class="card assist" aria-label="Redaction preview">
+<section class="card assist" aria-label={tr('Redaction preview')}>
 	<header>
-		<h2 class="eyebrow">Preview · {foundCount} found · {manual.length} marked</h2>
+		<h2 class="eyebrow">
+			{tr('Preview · {foundCount} found · {count} marked', { foundCount, count: manual.length })}
+		</h2>
 		<span class="muted small">
-			Drag on a page to black out an area. Tap a marked box to remove it.
+			{tr('Drag on a page to black out an area. Tap a marked box to remove it.')}
 		</span>
 	</header>
-	{#if error}<p class="err">{error}</p>{/if}
+	{#if error}<p class="err">{tr(error)}</p>{/if}
 	<div class="pages">
 		{#each pages as p (p.n)}
 			<figure>
@@ -149,12 +153,12 @@
 					}}
 					onpointerup={() => finish(p)}
 				>
-					<img src={p.url} alt="Page {p.n}" draggable="false" />
+					<img src={p.url} alt={tr('Page {count}', { count: p.n })} draggable="false" />
 					{#each p.found as r, i (i)}
 						{@const b = toViewportRect(p.viewport, r.x, r.y, r.x + r.w, r.y + r.h)}
 						<span
 							class="box auto"
-							title={r.kind}
+							title={tr(r.kind)}
 							style:left={pct(b.x, p.viewport.width)}
 							style:top={pct(b.y, p.viewport.height)}
 							style:width={pct(b.w, p.viewport.width)}
@@ -167,7 +171,7 @@
 							<button
 								type="button"
 								class="box manual"
-								aria-label="Remove marked area"
+								aria-label={tr('Remove marked area')}
 								onpointerdown={(e) => e.stopPropagation()}
 								onclick={() => removeManual(i)}
 								style:left={pct(b.x, p.viewport.width)}
@@ -188,13 +192,16 @@
 					{/if}
 				</div>
 				<figcaption class="mono">
-					Page {p.n}{p.found.length ? ` · ${p.found.length} found` : ''}
+					{tr('Page {count}{value}', {
+						count: p.n,
+						value: p.found.length ? ' ' + tr('· {count} found', { count: p.found.length }) : ''
+					})}
 				</figcaption>
 			</figure>
 		{/each}
 	</div>
 	{#if total > 30}<p class="muted small">
-			Previewing the first 30 of {total} pages — detection runs on every page.
+			{tr('Previewing the first 30 of {total} pages — detection runs on every page.', { total })}
 		</p>{/if}
 </section>
 

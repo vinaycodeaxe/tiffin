@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { ToolError } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ToolError, messageDetail, type UiMessage } from '@tiffin/core';
+
 	import { encodeChecklist, type Checklist } from '@tiffin/tools/lib/application';
 	import { download } from '#lib/files.js';
 	import { pageUrl } from '#lib/paths.js';
@@ -14,7 +16,7 @@
 	const url = $derived(code ? `${pageUrl('/tools/application-file-checker')}#check=${code}` : '');
 	let sharing = $state(false);
 	let saved = $state(false);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let qr = $state.raw<Blob>();
 	let busy = $state(false);
 
@@ -28,7 +30,7 @@
 			saved = false;
 			error =
 				e instanceof ToolError
-					? e.message
+					? messageDetail(e)
 					: 'Could not save. Device storage may be blocked or full. You can keep checking files.';
 		}
 	}
@@ -48,46 +50,50 @@
 </script>
 
 <div class="actions">
-	<h2>Reuse these requirements</h2>
-	<p class="muted">Only rules are saved or shared, never files.</p>
+	<h2>{tr('Reuse these requirements')}</h2>
+	<p class="muted">{tr('Only rules are saved or shared, never files.')}</p>
 	{#if !code}
-		<p role="status">Include a role and check the limits first.</p>
+		<p role="status">{tr('Include a role and check the limits first.')}</p>
 	{/if}
-	<Button disabled={!code} onclick={save}>Save on this device</Button>
-	{#if saved}<p class="saved" role="status">Requirements saved. Reopen or delete on Home.</p>{/if}
+	<Button disabled={!code} onclick={save}>{tr('Save on this device')}</Button>
+	{#if saved}<p class="saved" role="status">
+			{tr('Requirements saved. Reopen or delete on Home.')}
+		</p>{/if}
 	<Button
 		icon="share-2"
 		disabled={!code}
 		aria-expanded={sharing}
 		onclick={() => (sharing = !sharing)}
 	>
-		{sharing ? 'Close sharing' : 'Share checklist'}
+		{sharing ? tr('Close sharing') : tr('Share checklist')}
 	</Button>
 	{#if sharing && url}
 		<BlankChecklist {sheet} />
 		<label>
-			Link preview<input
+			{tr('Link preview')}<input
 				class="input"
 				readonly
 				value={url}
 				onclick={(e) => e.currentTarget.select()}
 			/>
 		</label>
-		<CopyButton text={url} label="Copy checklist link" />
+		<CopyButton text={url} label={tr('Copy checklist link')} />
 		{#if qr}
-			<img {@attach previewUrl(qr)} alt="QR code for the blank checklist link" />
+			<img {@attach previewUrl(qr)} alt={tr('QR code for the blank checklist link')} />
 			<Button
 				size="sm"
 				icon="download"
 				onclick={() => qr && download({ name: 'checklist.png', type: 'image/png', blob: qr })}
 			>
-				Download QR
+				{tr('Download QR')}
 			</Button>
 		{:else}
-			<Button size="sm" icon="qr-code" {busy} disabled={busy} onclick={makeQR}>Make QR code</Button>
+			<Button size="sm" icon="qr-code" {busy} disabled={busy} onclick={makeQR}>
+				{tr('Make QR code')}
+			</Button>
 		{/if}
 	{/if}
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if error}<p class="error" role="alert">{tr(error)}</p>{/if}
 </div>
 
 <style>

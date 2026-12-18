@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Snippet } from 'svelte';
 	import { flushQuery } from '#lib/url-state.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -13,10 +14,12 @@
 </script>
 
 <div class="actions no-print">
-	<CopyButton text={link} label="Copy link" size="md" />
-	<Button icon="printer" onclick={() => print()}>Print</Button>
+	<CopyButton text={link} label={tr('Copy link')} size="md" />
+	<Button icon="printer" onclick={() => print()}>{tr('Print')}</Button>
 	{@render children?.()}
-	{#if onreset}<Button variant="ghost" icon="rotate-ccw" onclick={onreset}>Reset</Button>{/if}
+	{#if onreset}<Button variant="ghost" icon="rotate-ccw" onclick={onreset}>
+			{tr('Reset')}
+		</Button>{/if}
 </div>
 
 <style>

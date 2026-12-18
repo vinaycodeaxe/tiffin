@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import { ToolError, type TFile } from '@tiffin/core';
+	import { phrase, ToolError, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
+
 	import {
 		gifFileMB,
 		gifFrameLimit,
@@ -23,7 +25,12 @@
 	let { takeFiles, accept }: Intake = $props();
 	const device = getDevice();
 	const downloads = studioDownloads();
-	const disposals = ['Unspecified (keep)', 'Keep', 'Restore background', 'Restore previous'];
+	const disposals = [
+		uiLabel('Unspecified (keep)'),
+		'Keep',
+		uiLabel('Restore background'),
+		uiLabel('Restore previous')
+	];
 	let gif = $state.raw<Animation>();
 	let canvas = $state<HTMLCanvasElement>();
 	let name = $state('');
@@ -32,8 +39,8 @@
 	const frame = $derived(gif?.frames[index]);
 	let playing = $state(false);
 	let job = $state.raw<AbortController>();
-	let status = $state('');
-	let error = $state('');
+	let status = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
 
 	function clear(message = '') {
 		job?.abort();
@@ -112,7 +119,10 @@
 			const g = context(output, width, height);
 			const files: TFile[] = [];
 			for (let i = all ? 0 : index; i < (all ? frames.length : index + 1); i++) {
-				status = `Preparing PNG ${i + 1} of ${frames.length}…`;
+				status = phrase('Preparing PNG {index} of {count}…', {
+					index: i + 1,
+					count: frames.length
+				});
 				g.putImageData(new ImageData(frames[i]!.rgba, width, height), 0, 0);
 				const blob = await canvasToBlob(output, 'image/png');
 				throwIfAborted(signal);
@@ -151,64 +161,80 @@
 		{accept}
 		paste
 		multiple={false}
-		title="Drop or paste one GIF"
-		hint={`${gifFileMB} MB · ${gifFrameLimit} frames · ${gifPixelBudget(device)} megapixels combined here`}
+		title={tr('Drop or paste one GIF')}
+		hint={tr('{gifFileMB} MB · {gifFrameLimit} frames · {value} megapixels combined here', {
+			gifFileMB,
+			gifFrameLimit,
+			value: gifPixelBudget(device)
+		})}
 		onfiles={open}
 		onreject={clear}
 	/>
 	<div class="row">
-		<Button icon="sparkles" onclick={() => open('practice')}>Try a practice puzzle</Button>
+		<Button icon="sparkles" onclick={() => open('practice')}>{tr('Try a practice puzzle')}</Button>
 		<Button icon="x" variant="ghost" onclick={() => clear()}>
-			{job ? 'Cancel and clear' : 'Clear'}
+			{job ? tr('Cancel and clear') : tr('Clear')}
 		</Button>
 	</div>
 	{#if example}
 		<div class="card panel">
-			<h2>Slow letters</h2>
+			<h2>{tr('Slow letters')}</h2>
 			<p>
-				Read only the letters that stay for at least half a second, in frame order. Each letter is
-				also written below the image.
+				{tr(
+					'Read only the letters that stay for at least half a second, in frame order. Each letter is also written below the image.'
+				)}
 			</p>
 			<details>
-				<summary>Hint</summary>
-				Step through the frames without playing. Half a second is 500 ms.
+				<summary>{tr('Hint')}</summary>
+				{tr('Step through the frames without playing. Half a second is 500 ms.')}
 			</details>
 			<details>
-				<summary>Show answer</summary>
-				SUN. Frames 1, 3 and 5 last 700, 600 and 800 ms.
+				<summary>{tr('Show answer')}</summary>
+				{tr('SUN. Frames 1, 3 and 5 last 700, 600 and 800 ms.')}
 			</details>
 		</div>
 	{/if}
 	{#if gif && frame}
-		<section class="card panel" aria-label="GIF frames">
+		<section class="card panel" aria-label={tr('GIF frames')}>
 			<div class="row between">
-				<h2 aria-live={playing ? 'off' : 'polite'}>Frame {index + 1} of {gif.frames.length}</h2>
-				<span class="hint">{name} · {gif.width} × {gif.height} px</span>
+				<h2 aria-live={playing ? 'off' : 'polite'}>
+					{tr('Frame {index} of {count}', { index: index + 1, count: gif.frames.length })}
+				</h2>
+				<span class="hint">
+					{tr('{name} · {width} × {height} px', { name, width: gif.width, height: gif.height })}
+				</span>
 			</div>
 			<div class="stage">
 				<canvas
 					bind:this={canvas}
 					aria-label={example
-						? `Letter ${practiceLetters[index]}`
-						: `Composited frame ${index + 1} of ${name}`}
+						? tr('Letter {value}', { value: practiceLetters[index] })
+						: tr('Composited frame {index} of {name}', { index: index + 1, name })}
 				>
-					{example ? `Letter ${practiceLetters[index]}` : `Frame ${index + 1}`}
+					{example
+						? tr('Letter {value}', { value: practiceLetters[index] })
+						: tr('Frame {index}', { index: index + 1 })}
 				</canvas>
 			</div>
 			<div class="row">
-				{#if example}<strong>Letter {practiceLetters[index]}</strong>{/if}
-				<span>Original delay: {frame.delay} ms</span>
-				<span>Disposal {frame.disposal}: {disposals[frame.disposal]}</span>
+				{#if example}<strong>{tr('Letter {value}', { value: practiceLetters[index] })}</strong>{/if}
+				<span>{tr('Original delay: {delay} ms', { delay: frame.delay })}</span>
+				<span>
+					{tr('Disposal {disposal}: {value}', {
+						disposal: frame.disposal,
+						value: tr(disposals[frame.disposal])
+					})}
+				</span>
 				<span>
 					{frame.transparent === null
-						? 'No transparent index'
-						: `Transparent index: ${frame.transparent}`}
+						? tr('No transparent index')
+						: tr('Transparent index: {transparent}', { transparent: frame.transparent })}
 				</span>
 			</div>
 			{#if gif.frames.length > 1}
 				<input
 					type="range"
-					aria-label="Frame number"
+					aria-label={tr('Frame number')}
 					min="1"
 					max={gif.frames.length}
 					step="1"
@@ -218,14 +244,14 @@
 				/>
 				<div class="row">
 					<Button icon="chevron-left" disabled={!!job || !index} onclick={() => select(index - 1)}>
-						Previous frame
+						{tr('Previous frame')}
 					</Button>
 					<Button
 						iconRight="chevron-right"
 						disabled={!!job || index === gif.frames.length - 1}
 						onclick={() => select(index + 1)}
 					>
-						Next frame
+						{tr('Next frame')}
 					</Button>
 					<Button
 						icon={playing ? 'pause' : 'play'}
@@ -235,26 +261,27 @@
 							playing = !playing;
 						}}
 					>
-						{playing ? 'Pause' : 'Play once'}
+						{playing ? tr('Pause') : tr('Play once')}
 					</Button>
 				</div>
 				<p class="hint">
-					Plays from this frame. Zero delays use 100 ms for preview. Very short frames may play more
-					slowly. Step instead if sensitive to flashing.
+					{tr(
+						'Plays from this frame. Zero delays use 100 ms for preview. Very short frames may play more slowly. Step instead if sensitive to flashing.'
+					)}
 				</p>
 			{/if}
 			<div class="row">
 				<Button variant="primary" icon="download" disabled={!!job} onclick={() => save(false)}>
-					Download PNG
+					{tr('Download PNG')}
 				</Button>
 				<Button icon="folder-down" disabled={!!job} onclick={() => save(true)}>
-					Download all as ZIP
+					{tr('Download all as ZIP')}
 				</Button>
 			</div>
 		</section>
 	{/if}
-	<p role="status">{status}</p>
-	{#if error}<p role="alert">{error}</p>{/if}
+	<p role="status">{tr(status)}</p>
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 </Workspace>
 
 <style>

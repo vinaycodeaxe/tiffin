@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import { freelanceRate, grossPay, PAY_PERIODS, type PayInput } from '@tiffin/tools/lib/earnings';
 	import { evaluate } from '../data/desk';
 	import Desk from './Desk.svelte';
@@ -41,63 +43,69 @@
 	<Desk
 		{takeFiles}
 		bind:code
-		heading="Pay arrangement"
-		output="Gross pay"
+		heading={tr('Pay arrangement')}
+		output={tr('Gross pay')}
 		error={employee.error}
 		onreset={() => (pay = basePay())}
 	>
 		{#snippet fields()}
 			<div class="fields">
-				<Field label="Base pay" bind:value={pay.base} />
+				<Field label={tr('Base pay')} bind:value={pay.base} />
 				<label>
-					Pay per
+					{tr('Pay per')}
 					<select class="input" bind:value={pay.period}>
-						{#each PAY_PERIODS as period (period)}<option>{period}</option>{/each}
+						{#each PAY_PERIODS as period (period)}<option value={period}>
+								{tr(period)}
+							</option>{/each}
 					</select>
 				</label>
-				<Field label="Paid hours per week" bind:value={pay.hours} />
-				<Field label="Paid weeks per year" kind="numeric" bind:value={pay.weeks} />
+				<Field label={tr('Paid hours per week')} bind:value={pay.hours} />
+				<Field label={tr('Paid weeks per year')} kind="numeric" bind:value={pay.weeks} />
 			</div>
 			<p class="hint muted">
-				For commission only, enter 0 base pay. A month is one twelfth of a year; a fortnight is two
-				paid weeks.
+				{tr(
+					'For commission only, enter 0 base pay. A month is one twelfth of a year; a fortnight is two paid weeks.'
+				)}
 			</p>
 			<label>
-				Commission
+				{tr('Commission')}
 				<select class="input" bind:value={pay.commission}>
-					<option value="none">None</option>
-					<option value="sales">Percentage of all sales</option>
-					<option value="above">Percentage above a threshold</option>
-					<option value="flat">Fixed amount per sale</option>
+					<option value="none">{tr('None')}</option>
+					<option value="sales">{tr('Percentage of all sales')}</option>
+					<option value="above">{tr('Percentage above a threshold')}</option>
+					<option value="flat">{tr('Fixed amount per sale')}</option>
 				</select>
 			</label>
 			{#if pay.commission === 'flat'}
-				<Field label="Annual sales count" kind="numeric" bind:value={pay.count} />
-				<Field label="Commission per sale" bind:value={pay.fee} />
+				<Field label={tr('Annual sales count')} kind="numeric" bind:value={pay.count} />
+				<Field label={tr('Commission per sale')} bind:value={pay.fee} />
 			{:else if pay.commission !== 'none'}
-				<Field label="Annual sales amount" bind:value={pay.sales} />
+				<Field label={tr('Annual sales amount')} bind:value={pay.sales} />
 				{#if pay.commission === 'above'}
-					<Field label="Annual threshold" bind:value={pay.threshold} />
+					<Field label={tr('Annual threshold')} bind:value={pay.threshold} />
 				{/if}
-				<Field label="Commission rate (%)" bind:value={pay.rate} />
+				<Field label={tr('Commission rate (%)')} bind:value={pay.rate} />
 			{/if}
 		{/snippet}
 		{#if employee.result}
 			{@const r = employee.result}
-			<p class="answer" role="status">{fmt.amount(r.gross)} per year</p>
+			<p class="answer" role="status">{tr('{value} per year', { value: fmt.amount(r.gross) })}</p>
 			<p>
-				{fmt.number(r.hours)} paid hours over {pay.weeks} weeks. Gross pay is base plus commission, before
-				any deductions.
+				{tr(
+					'{value} paid hours over {weeks} weeks. Gross pay is base plus commission, before any deductions.',
+					{ value: fmt.number(r.hours), weeks: pay.weeks }
+				)}
 			</p>
 			<Table
 				{code}
-				label="Gross pay by period"
-				columns={['Period', 'Base', 'Commission', 'Gross']}
+				label={tr('Gross pay by period')}
+				columns={['Period', 'Base', 'Commission', uiLabel('Gross')]}
 				rows={r.rows.map((row) => [row.period, row.salary, row.commission, row.gross])}
 			/>
 			<p class="hint muted">
-				These are averages, rounded separately from the yearly amounts. No tax, overtime or benefit
-				rules are applied.
+				{tr(
+					'These are averages, rounded separately from the yearly amounts. No tax, overtime or benefit rules are applied.'
+				)}
 			</p>
 		{/if}
 	</Desk>
@@ -105,39 +113,46 @@
 	<Desk
 		{takeFiles}
 		bind:code
-		heading="Income and time"
-		output="Minimum billable rate"
+		heading={tr('Income and time')}
+		output={tr('Minimum billable rate')}
 		error={freelance.error}
 		onreset={() => (work = independent())}
 	>
 		{#snippet fields()}
-			<Field label="Annual income target before tax" bind:value={work.income} />
-			<Field label="Monthly overhead" bind:value={work.overhead} />
-			<Field label="Other annual expenses" bind:value={work.expenses} />
-			<p class="hint muted">Exclude overhead from annual expenses to avoid counting it twice.</p>
+			<Field label={tr('Annual income target before tax')} bind:value={work.income} />
+			<Field label={tr('Monthly overhead')} bind:value={work.overhead} />
+			<Field label={tr('Other annual expenses')} bind:value={work.expenses} />
+			<p class="hint muted">
+				{tr('Exclude overhead from annual expenses to avoid counting it twice.')}
+			</p>
 			<div class="fields">
-				<Field label="Working weeks per year" kind="numeric" bind:value={work.weeks} />
-				<Field label="Total hours per week" bind:value={work.hours} />
+				<Field label={tr('Working weeks per year')} kind="numeric" bind:value={work.weeks} />
+				<Field label={tr('Total hours per week')} bind:value={work.hours} />
 			</div>
-			<Field label="Non-billable hours per week" bind:value={work.nonBillable} />
-			<p class="hint muted">Include admin, proposals and other time clients do not pay for.</p>
+			<Field label={tr('Non-billable hours per week')} bind:value={work.nonBillable} />
+			<p class="hint muted">
+				{tr('Include admin, proposals and other time clients do not pay for.')}
+			</p>
 		{/snippet}
 		{#if freelance.result}
 			{@const r = freelance.result}
-			<p class="answer" role="status">{fmt.amount(r.hourly)} per billable hour</p>
+			<p class="answer" role="status">
+				{tr('{value} per billable hour', { value: fmt.amount(r.hourly) })}
+			</p>
 			<Facts
 				items={[
-					['Billable hours per year', fmt.number(r.hours)],
-					['Annual overhead and expenses', fmt.amount(r.costs)],
-					['Required annual billing', fmt.amount(r.revenue)],
-					['Average billing per month', fmt.amount(r.monthly)],
-					['Billing per working week', fmt.amount(r.weekly)],
-					['Annual income at this rate, after costs', fmt.amount(r.afterCosts)]
+					[uiLabel('Billable hours per year'), fmt.number(r.hours)],
+					[uiLabel('Annual overhead and expenses'), fmt.amount(r.costs)],
+					[uiLabel('Required annual billing'), fmt.amount(r.revenue)],
+					[uiLabel('Average billing per month'), fmt.amount(r.monthly)],
+					[uiLabel('Billing per working week'), fmt.amount(r.weekly)],
+					[uiLabel('Annual income at this rate, after costs'), fmt.amount(r.afterCosts)]
 				]}
 			/>
 			<p class="hint muted">
-				The hourly rate rounds up to cover income and costs if all billable hours are sold and paid.
-				It does not include taxes.
+				{tr(
+					'The hourly rate rounds up to cover income and costs if all billable hours are sold and paid. It does not include taxes.'
+				)}
 			</p>
 		{/if}
 	</Desk>

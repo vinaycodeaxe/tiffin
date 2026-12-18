@@ -1,10 +1,12 @@
+import type { UiMessage } from '@tiffin/core';
+
 export type ToastKind = 'info' | 'success' | 'error' | 'celebrate';
 
 export interface Toast {
 	id: number;
 	kind: ToastKind;
-	title: string;
-	body?: string;
+	title: UiMessage;
+	body?: UiMessage;
 	action?: { label: string; run: () => void };
 }
 

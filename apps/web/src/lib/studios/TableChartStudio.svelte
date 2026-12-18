@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { ToolError, type TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ToolError, messageDetail, type TFile, type UiMessage } from '@tiffin/core';
+
 	import type { Table } from '@tiffin/tools/lib/table';
 	import { chartSeries, MAX_POINTS } from '@tiffin/tools/lib/table-analysis';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -25,8 +27,8 @@
 	let canvas = $state<HTMLCanvasElement>();
 	let previewWidth = $state(0);
 	const compact = $derived(previewWidth < 480);
-	let drawingError = $state('');
-	let exportError = $state('');
+	let drawingError = $state<UiMessage>('');
+	let exportError = $state<UiMessage>('');
 	let saving = $state(false);
 	let generation = 0;
 
@@ -53,7 +55,7 @@
 			drawChart(target, series, chart, title, compact);
 		} catch (e) {
 			if (!(e instanceof ToolError)) throw e;
-			drawingError = e.message;
+			drawingError = messageDetail(e);
 		}
 		return () => {
 			generation++;
@@ -83,7 +85,7 @@
 	<TableInput
 		{takeFiles}
 		{accept}
-		action="Make chart"
+		action={tr('Make chart')}
 		{example}
 		ontable={load}
 		onclear={() => {
@@ -93,10 +95,10 @@
 		}}
 	/>
 	<section class="card pane" aria-labelledby="chart-heading">
-		<h2 id="chart-heading">Chart preview</h2>
+		<h2 id="chart-heading">{tr('Chart preview')}</h2>
 		<div class="actions no-print">
 			<Segmented
-				label="Chart style"
+				label={tr('Chart style')}
 				bind:value={chart}
 				options={[
 					{ value: 'bar', label: 'Bar' },
@@ -107,14 +109,14 @@
 		{#if table}
 			<div class="fields no-print">
 				<label>
-					Label column
+					{tr('Label column')}
 					<select class="input" bind:value={label}>
-						<option value={-1}>Row number</option>
+						<option value={-1}>{tr('Row number')}</option>
 						{#each table.headers as name, i (i)}<option value={i}>{name}</option>{/each}
 					</select>
 				</label>
 				<label>
-					Value column
+					{tr('Value column')}
 					<select class="input" bind:value>
 						{#each table.headers as name, i (i)}<option value={i}>{name}</option>{/each}
 					</select>
@@ -122,37 +124,45 @@
 			</div>
 		{/if}
 		{#if plot?.error}
-			<p role="alert">{plot.error}</p>
+			<p role="alert">{tr(plot.error)}</p>
 		{:else if table && plot?.result}
 			{@const series = plot.result}
 			<p role="status" class="hint">
-				{series.points.length - series.missing} of {series.points.length} rows plotted.
-				{series.missing}
-				{series.missing === 1 ? 'gap' : 'gaps'} for blank, non-numeric or out-of-range values. A dot at
-				zero means zero.
+				{tr(
+					'{value} of {count} rows plotted. {missing} {value2} for blank, non-numeric or out-of-range values. A dot at zero means zero.',
+					{
+						value: series.points.length - series.missing,
+						count: series.points.length,
+						missing: series.missing,
+						value2: series.missing === 1 ? tr('gap') : tr('gaps')
+					}
+				)}
 			</p>
 			<div
 				bind:clientWidth={previewWidth}
 				hidden={!!drawingError}
 				role="img"
-				aria-label="{chart === 'bar' ? 'Bar' : 'Line'} chart: {title}. Values in the table below."
+				aria-label={tr('{value} chart: {title}. Values in the table below.', {
+					value: chart === 'bar' ? tr('Bar') : tr('Line'),
+					title
+				})}
 			>
 				<canvas bind:this={canvas} aria-hidden="true"></canvas>
 			</div>
 			{#if drawingError}
-				<p role="alert">{drawingError}</p>
+				<p role="alert">{tr(drawingError)}</p>
 			{:else}
 				<div class="actions no-print">
 					<Button variant="primary" icon="download" onclick={save} disabled={saving} busy={saving}>
-						Download PNG
+						{tr('Download PNG')}
 					</Button>
 				</div>
-				{#if exportError}<p role="alert">{exportError}</p>{/if}
+				{#if exportError}<p role="alert">{tr(exportError)}</p>{/if}
 			{/if}
-			<h3>Chart values</h3>
+			<h3>{tr('Chart values')}</h3>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="scroll" role="region" aria-label="Plotted data" tabindex="0">
-				<table aria-label="Chart values">
+			<div class="scroll" role="region" aria-label={tr('Plotted data')} tabindex="0">
+				<table aria-label={tr('Chart values')}>
 					<thead>
 						<tr>
 							<th scope="col">{labelName}</th><th class="num" scope="col">
@@ -162,25 +172,29 @@
 					</thead>
 					<tbody>
 						{#each series.points as point, i (i)}
-							<tr><th scope="row">{point.label}</th><td class="num">{point.value ?? 'Gap'}</td></tr>
+							<tr>
+								<th scope="row">{point.label}</th><td class="num">{point.value ?? tr('Gap')}</td>
+							</tr>
 						{/each}
 					</tbody>
 				</table>
 			</div>
 		{:else}
 			<p>
-				Choose a label and a numeric column to plot up to {MAX_POINTS} rows. Negative values appear below
-				zero. Blank and non-numeric cells leave gaps.
+				{tr(
+					'Choose a label and a numeric column to plot up to {MAX_POINTS} rows. Negative values appear below zero. Blank and non-numeric cells leave gaps.',
+					{ MAX_POINTS }
+				)}
 			</p>
 		{/if}
 		<p class="hint muted">
-			Use plain decimal or scientific notation (nonzero magnitudes 1e-100 to 1e100). The image
-			shortens or spaces out labels to fit. The table shows them in full, using row numbers for
-			empty labels.
+			{tr(
+				'Use plain decimal or scientific notation (nonzero magnitudes 1e-100 to 1e100). The image shortens or spaces out labels to fit. The table shows them in full, using row numbers for empty labels.'
+			)}
 		</p>
 		<ToolSettings
 			tool="data.table-chart"
-			label="chart style"
+			label={tr('chart style')}
 			values={{ chart }}
 			onrestore={(s: SafeSettings) => (chart = s.chart ?? chart)}
 		/>

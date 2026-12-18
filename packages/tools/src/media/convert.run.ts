@@ -1,4 +1,4 @@
-import { renameFile, ToolError, extOf, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, extOf, type RunFn } from '@tiffin/core';
 import type { QualityLevel } from 'mediabunny';
 import { CONTAINERS, isContainer, transcode, videoOrientation } from '../lib/media';
 import { makeFile, str, u8Part } from '../lib/util';
@@ -9,7 +9,7 @@ const MP3_KBPS: Record<string, number> = { high: 192, medium: 128, low: 96 };
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
 	const to = str(params.to, 'mp4');
-	if (!isContainer(to)) throw new ToolError(`Unknown output format “${to}”.`);
+	if (!isContainer(to)) throw new ToolError(phrase('Unknown output format “{to}”.', { to }));
 	const q = str(params.quality, 'high');
 	const quality: QualityLevel = q === 'low' || q === 'medium' ? q : 'high';
 	const out = await transcode(
@@ -25,7 +25,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const info = CONTAINERS[to];
 	ctx.log(
 		out.copied
-			? `${f.name}: repackaged without re-encoding.`
+			? phrase('{name}: repackaged without re-encoding.', { name: f.name })
 			: `${f.name}: ${[out.videoCodec, out.audioCodec].filter(Boolean).join(' + ').toUpperCase()}`
 	);
 	const same = extOf(f.name).toLowerCase() === info.ext;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import { readMetadata, type ExifSummary } from '@tiffin/tools/lib/exif';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -20,8 +21,8 @@
 		`${Math.abs(n).toFixed(4)}° ${n >= 0 ? pos : neg}`;
 </script>
 
-<section class="card assist" aria-label="Metadata found">
-	<h2 class="eyebrow">What these photos reveal</h2>
+<section class="card assist" aria-label={tr('Metadata found')}>
+	<h2 class="eyebrow">{tr('What these photos reveal')}</h2>
 	<ul>
 		{#each rows as r (r.name)}
 			{@const i = r.info}
@@ -30,32 +31,39 @@
 				<div class="facts">
 					{#if i.gps}
 						<span class="fact danger">
-							<Icon name="map-pin-off" size={14} /> Location {fmt(i.gps.lat, 'N', 'S')}, {fmt(
-								i.gps.lon,
-								'E',
-								'W'
-							)}
+							<Icon name="map-pin-off" size={14} />
+							{tr('Location {value}, {value2}', {
+								value: fmt(i.gps.lat, 'N', 'S'),
+								value2: fmt(i.gps.lon, 'E', 'W')
+							})}
 						</span>
 					{/if}
 					{#if i.camera}<span class="fact">
 							<Icon name="scan-face" size={14} />
 							{i.camera}
 						</span>{/if}
-					{#if i.serial}<span class="fact warn">Serial {i.serial}</span>{/if}
-					{#if i.date}<span class="fact">Taken {i.date}</span>{/if}
+					{#if i.serial}<span class="fact warn">
+							{tr('Serial {serial}', { serial: i.serial })}
+						</span>{/if}
+					{#if i.date}<span class="fact">{tr('Taken {date}', { date: i.date })}</span>{/if}
 					{#if i.software}<span class="fact">{i.software}</span>{/if}
-					{#if i.xmp}<span class="fact">XMP data</span>{/if}
-					{#if i.iptc}<span class="fact">IPTC data</span>{/if}
-					{#if i.textChunks.length}<span class="fact">Text: {i.textChunks.join(', ')}</span>{/if}
+					{#if i.xmp}<span class="fact">{tr('XMP data')}</span>{/if}
+					{#if i.iptc}<span class="fact">{tr('IPTC data')}</span>{/if}
+					{#if i.textChunks.length}<span class="fact">
+							{tr('Text: {value}', { value: i.textChunks.join(', ') })}
+						</span>{/if}
 					{#if !i.gps && !i.camera && !i.date && !i.software && !i.xmp && !i.iptc && !i.textChunks.length}
-						<span class="fact ok"><Icon name="check" size={14} /> Nothing personal found</span>
+						<span class="fact ok">
+							<Icon name="check" size={14} />
+							{tr('Nothing personal found')}
+						</span>
 					{/if}
 				</div>
 			</li>
 		{/each}
 	</ul>
 	{#if files.length > 8}<p class="muted small">
-			Showing 8 of {files.length}. All files will be cleaned.
+			{tr('Showing 8 of {count}. All files will be cleaned.', { count: files.length })}
 		</p>{/if}
 </section>
 

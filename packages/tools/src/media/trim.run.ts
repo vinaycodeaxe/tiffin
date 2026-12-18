@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { CONTAINERS, containerFor, formatTime, openMedia, parseTime, transcode, videoOrientation, type Container } from '../lib/media';
 import { makeFile, str, u8Part } from '../lib/util';
 
@@ -17,8 +17,17 @@ export const run: RunFn = async (files, params, ctx) => {
 	}
 	const start = Math.max(0, parseTime(str(params.start)) ?? 0);
 	const end = Math.min(duration, parseTime(str(params.end)) ?? duration);
-	if (start >= duration) throw new ToolError(`The start (${formatTime(start)}) is after the end of “${f.name}” (${formatTime(duration)}).`);
-	if (end - start < 0.1) throw new ToolError('The end must come after the start.', `“${f.name}” is ${formatTime(duration)} long.`);
+	if (start >= duration) throw new ToolError(
+		phrase('The start ({start}) is after the end of “{name}” ({duration}).', {
+			start: formatTime(start),
+			name: f.name,
+			duration: formatTime(duration)
+		})
+	);
+	if (end - start < 0.1) throw new ToolError(
+		'The end must come after the start.',
+		phrase('“{name}” is {duration} long.', { name: f.name, duration: formatTime(duration) })
+	);
 
 	const resize = str(params.resize, 'original');
 	const out = await transcode(
@@ -36,7 +45,15 @@ export const run: RunFn = async (files, params, ctx) => {
 		},
 		ctx
 	);
-	ctx.log(`${f.name}: ${formatTime(start)}–${formatTime(end)} (${formatTime(out.duration)})${out.copied ? ', no re-encoding' : ''}`);
+	ctx.log(
+		phrase('{name}: {start}–{end} ({duration}){value}', {
+			name: f.name,
+			start: formatTime(start),
+			end: formatTime(end),
+			duration: formatTime(out.duration),
+			value: out.copied ? phrase(', no re-encoding') : ''
+		})
+	);
 	const info = CONTAINERS[container];
 	return [makeFile(renameFile(f.name, { ext: info.ext, suffix: 'trimmed' }), info.mime, u8Part(out.bytes))];
 };

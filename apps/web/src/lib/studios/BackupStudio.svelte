@@ -1,7 +1,10 @@
 <script lang="ts">
+	import { phrase, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import type { TFile } from '@tiffin/core';
+
 	import {
 		backupSelection,
 		checkBackup,
@@ -22,17 +25,17 @@
 	let report = $state.raw<BackupReport>();
 	let folderInput = $state<HTMLInputElement>();
 	let manifestInput = $state<HTMLInputElement>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let progress = $state<{ index: number; fraction: number }>();
 	let job: AbortController | undefined;
 	const folderSupport = 'webkitdirectory' in HTMLInputElement.prototype;
 	const summary = $derived.by(() => {
 		const counts = new SvelteMap<string, number>();
 		for (const row of report?.rows ?? []) counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
-		return [...counts].map(([name, count]) => `${name}: ${count}`).join(' · ');
+		return [...counts].map(([name, count]) => `${tr(name)}: ${count}`).join(' · ');
 	});
 
-	function resetReport(message = '') {
+	function resetReport(message: UiMessage = '') {
 		job?.abort();
 		job = progress = report = undefined;
 		error = message;
@@ -44,7 +47,7 @@
 		manifest = undefined;
 	}
 
-	function resetFiles(message = '') {
+	function resetFiles(message: UiMessage = '') {
 		files = [];
 		resetReport(message);
 	}
@@ -87,16 +90,17 @@
 			);
 			if (!signal.aborted) report = result;
 		} catch (e) {
-			if (!signal.aborted) error = `Check incomplete. ${fileError(e)}`;
+			if (!signal.aborted)
+				error = phrase('Check incomplete. {value}', { value: phrase(fileError(e)) });
 		} finally {
 			if (!signal.aborted) job = progress = undefined;
 		}
 	}
 </script>
 
-<PrivacyPanel label="Backup file set" onclear={clear}>
+<PrivacyPanel label={tr('Backup file set')} onclear={clear}>
 	<label class="task-field">
-		Operation
+		{tr('Operation')}
 		<select
 			class="input"
 			bind:value={mode}
@@ -105,8 +109,8 @@
 				manifest = undefined;
 			}}
 		>
-			<option value="create">Create a manifest</option>
-			<option value="verify">Verify against a manifest</option>
+			<option value="create">{tr('Create a manifest')}</option>
+			<option value="verify">{tr('Verify against a manifest')}</option>
 		</select>
 	</label>
 	{#if mode === 'verify'}
@@ -132,14 +136,19 @@
 					manifestInput?.click();
 				}}
 			>
-				Choose manifest
+				{tr('Choose manifest')}
 			</Button>
-			<span>{manifest?.name ?? 'Choose a trusted manifest separately from the files below.'}</span>
+			<span>
+				{manifest?.name ?? tr('Choose a trusted manifest separately from the files below.')}
+			</span>
 		</div>
 	{/if}
 	<DropZone
-		title="Drop individual files"
-		hint="Choose up to {maxBackupFiles} files together. A new selection replaces the previous one."
+		title={tr('Drop individual files')}
+		hint={tr(
+			'Choose up to {maxBackupFiles} files together. A new selection replaces the previous one.',
+			{ maxBackupFiles }
+		)}
 		paste
 		onchoose={resetFiles}
 		onfiles={(list: File[]) => select(list.map((blob) => ({ name: blob.name, blob })))}
@@ -170,36 +179,42 @@
 					folderInput?.click();
 				}}
 			>
-				Choose folder
+				{tr('Choose folder')}
 			</Button>
-			<span class="muted">Keeps subfolders, not the name of the selected root.</span>
+			<span class="muted">{tr('Keeps subfolders, not the name of the selected root.')}</span>
 		</div>
 	{:else}
-		<p class="muted">This browser cannot select folders. Choose files with distinct names.</p>
+		<p class="muted">
+			{tr('This browser cannot select folders. Choose files with distinct names.')}
+		</p>
 	{/if}
 	<p class="muted">
-		Only files supplied by your browser are checked. Empty folders, permissions and omitted files
-		are not recorded. Names are compared exactly. Keep manifests private and separate from the
-		backup.
+		{tr(
+			'Only files supplied by your browser are checked. Empty folders, permissions and omitted files are not recorded. Names are compared exactly. Keep manifests private and separate from the backup.'
+		)}
 	</p>
 	{#if files.length}
 		<details>
-			<summary>{files.length} files selected</summary>
+			<summary>{tr('{count} files selected', { count: files.length })}</summary>
 			<ul class="review-list">
 				{#each files as f (f.path)}<li><bdi>{f.path}</bdi></li>{/each}
 			</ul>
 		</details>
 	{/if}
 	{#if progress}
-		<p role="status">Checking file {progress.index + 1} of {files.length}…</p>
+		<p role="status">
+			{tr('Checking file {value} of {count}…', { value: progress.index + 1, count: files.length })}
+		</p>
 		<progress
-			aria-label="File set progress"
+			aria-label={tr('File set progress')}
 			value={progress.index + progress.fraction}
 			max={files.length}
 		></progress>
 		<div class="task-actions">
-			<Button onclick={() => resetReport('Cancelled. Check incomplete; no result was approved.')}>
-				Cancel
+			<Button
+				onclick={() => resetReport(uiLabel('Cancelled. Check incomplete; no result was approved.'))}
+			>
+				{tr('Cancel')}
 			</Button>
 		</div>
 	{:else}
@@ -209,35 +224,38 @@
 				disabled={!files.length || (mode === 'verify' && !manifest)}
 				onclick={run}
 			>
-				{mode === 'verify' ? 'Verify files' : 'Create manifest'}
+				{mode === 'verify' ? tr('Verify files') : tr('Create manifest')}
 			</Button>
 		</div>
 	{/if}
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if report}
 		{#if report.outcome === 'incomplete'}
 			<p role="alert">
-				Incomplete check. Some files could not be read or hashed. Check file access and make sure
-				the tool is available offline.
+				{tr(
+					'Incomplete check. Some files could not be read or hashed. Check file access and make sure the tool is available offline.'
+				)}
 			</p>
 		{:else if report.outcome === 'different'}
-			<p role="status"><strong>Differences found</strong></p>
+			<p role="status"><strong>{tr('Differences found')}</strong></p>
 		{:else if report.outcome === 'match'}
-			<p role="status"><strong>All selected files match the manifest</strong></p>
+			<p role="status"><strong>{tr('All selected files match the manifest')}</strong></p>
 		{:else if report.manifest}
-			<p role="status"><strong>Manifest ready</strong></p>
+			<p role="status"><strong>{tr('Manifest ready')}</strong></p>
 			<p>
-				Includes relative file names, byte counts and SHA-256 checksums. It is not digitally signed.
+				{tr(
+					'Includes relative file names, byte counts and SHA-256 checksums. It is not digitally signed.'
+				)}
 			</p>
-			<PrivateDownload file={report.manifest} label="Download manifest" />
+			<PrivateDownload file={report.manifest} label={tr('Download manifest')} />
 		{/if}
 		<p>{summary}</p>
-		<ul class="review-list" aria-label="File results">
+		<ul class="review-list" aria-label={tr('File results')}>
 			{#each report.rows as row (row.path)}
 				<li class="review-row">
 					<bdi>{row.path}</bdi>
 					<strong class:warn={row.status !== 'Unchanged' && row.status !== 'Recorded'}>
-						{row.status}
+						{tr(row.status)}
 					</strong>
 				</li>
 			{/each}

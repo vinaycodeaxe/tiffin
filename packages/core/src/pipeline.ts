@@ -2,12 +2,13 @@ import { accepts } from './mime';
 import type { ToolRegistry } from './registry';
 import { resolveParams } from './registry';
 import type { Params, TFile, ToolMeta } from './types';
-import { CancelledError } from './types';
+import { CancelledError, ToolError } from './types';
+import { phrase, type UiMessage } from './message';
 
 export interface JobHooks {
 	signal: AbortSignal;
-	onProgress: (fraction: number, message?: string) => void;
-	onLog: (message: string) => void;
+	onProgress: (fraction: number, message?: UiMessage) => void;
+	onLog: (message: UiMessage) => void;
 }
 
 /** Runs one tool invocation (in a worker, on the main thread, or in-process for tests). */
@@ -30,22 +31,22 @@ export interface ItemState {
 	/** Step currently running (index into steps). */
 	step: number;
 	fraction: number;
-	message?: string;
-	error?: string;
+	message?: UiMessage;
+	error?: UiMessage;
 }
 
 export interface PipelineEvents {
 	onItem?: (state: ItemState) => void;
 	onStep?: (stepIndex: number, phase: 'start' | 'done', tool: ToolMeta) => void;
 	onProgress?: (overall: number) => void;
-	onLog?: (message: string) => void;
+	onLog?: (message: UiMessage) => void;
 }
 
 export interface PipelineError {
 	step: number;
 	tool: string;
 	file?: string;
-	message: string;
+	message: UiMessage;
 }
 
 export interface PipelineResult {
@@ -94,7 +95,8 @@ function segment(steps: ResolvedStep[]): Segment[] {
 
 const sizeOf = (files: TFile[]) => files.reduce((n, f) => n + f.blob.size, 0);
 
-function errorMessage(e: unknown): string {
+function errorMessage(e: unknown): UiMessage {
+	if (e instanceof ToolError) return e.description;
 	if (e instanceof Error) {
 		const hint = (e as { hint?: string }).hint;
 		return hint ? `${e.message} ${hint}` : e.message;
@@ -198,10 +200,13 @@ export async function runPipeline(
 	async function runBarrier(step: ResolvedStep, files: TFile[]): Promise<TFile[]> {
 		const take = files.filter((f) => accepts(step.tool.accepts, f.type));
 		const pass = files.filter((f) => !accepts(step.tool.accepts, f.type));
-		if (pass.length) events.onLog?.(`${step.tool.title}: ${pass.length} file(s) passed through unchanged`);
+		if (pass.length) events.onLog?.(phrase('{title}: {count} file(s) passed through unchanged', {
+			title: phrase(step.tool.title),
+			count: pass.length
+		}));
 		const min = step.minFiles ?? step.tool.minFiles ?? 1;
 		if (take.length < min) {
-			events.onLog?.(`${step.tool.title} skipped: needs at least ${min} matching file(s)`);
+			events.onLog?.(phrase('{title} skipped: needs at least {min} matching file(s)', { title: phrase(step.tool.title), min }));
 			return files;
 		}
 		events.onStep?.(step.index, 'start', step.tool);

@@ -1,4 +1,4 @@
-import { formatBytes, renameFile, type RunFn } from '@tiffin/core';
+import { phrase, formatBytes, renameFile, type RunFn } from '@tiffin/core';
 import {
 	decodeImage,
 	encodeImage,
@@ -35,15 +35,24 @@ export const run: RunFn = async (files, params, ctx) => {
 			if (png.size <= target) blob = png;
 			else {
 				format = alpha ? 'webp' : 'jpeg';
-				ctx.log(`PNG can't reach ${formatBytes(target)} losslessly — switching to ${format.toUpperCase()}.`);
+				ctx.log(
+					phrase("PNG can't reach {target} losslessly — switching to {format}.", {
+						target: formatBytes(target),
+						format: format.toUpperCase()
+					})
+				);
 				blob = (await encodeToTarget(canvas, format, target, background)).blob;
 			}
 		} else {
 			const res = await encodeToTarget(canvas, format, target, background, (q, bytes) =>
-				ctx.progress(0.5, `Quality ${q} → ${formatBytes(bytes)}`)
+				ctx.progress(0.5, phrase('Quality {q} → {bytes}', { q, bytes: formatBytes(bytes) }))
 			);
 			blob = res.blob;
-			ctx.log(res.fits ? `Fits ${formatBytes(target)} at quality ${res.quality}` : `Smallest possible is ${formatBytes(blob.size)} — try a smaller max width.`);
+			ctx.log(
+				res.fits
+					? phrase('Fits {target} at quality {quality}', { target: formatBytes(target), quality: res.quality })
+					: phrase('Smallest possible is {size} — try a smaller max width.', { size: formatBytes(blob.size) })
+			);
 		}
 	} else {
 		const quality = num(params.quality, 78);

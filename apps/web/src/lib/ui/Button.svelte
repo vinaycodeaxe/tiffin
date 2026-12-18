@@ -85,7 +85,8 @@
 		letter-spacing: -0.005em;
 		line-height: 1;
 		cursor: pointer;
-		white-space: nowrap;
+		max-inline-size: 100%;
+		text-align: center;
 		text-decoration: none;
 		user-select: none;
 		transition:
@@ -129,6 +130,10 @@
 	}
 	.full {
 		width: 100%;
+	}
+	:global(html:not([lang='en'])) .btn {
+		padding-block: 5px;
+		line-height: 1.3;
 	}
 	.primary {
 		background: var(--primary);

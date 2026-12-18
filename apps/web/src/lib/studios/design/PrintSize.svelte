@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { papers, printPlan, type PrintInput } from '@tiffin/tools/lib/print';
 	import Button from '#lib/ui/Button.svelte';
 	import { limits, useStill, type Intake } from '../publishing/stills.svelte.js';
@@ -70,9 +71,9 @@
 
 <Workspace>
 	<div class="split" onfocusin={revealField} oninput={revealField}>
-		<section class="card panel" aria-label="Print calculation">
+		<section class="card panel" aria-label={tr('Print calculation')}>
 			<div class="row between">
-				<h2>Start with a size</h2>
+				<h2>{tr('Start with a size')}</h2>
 				<Button
 					size="sm"
 					onclick={() => {
@@ -80,27 +81,29 @@
 						reset();
 					}}
 				>
-					Reset
+					{tr('Reset')}
 				</Button>
 			</div>
-			<StillPicker {accept} {source} label="reference image" />
-			<p class="hint">Optional: read the upright pixels, or type your own. {limits()}.</p>
+			<StillPicker {accept} {source} label={tr('reference image')} />
+			<p class="hint">
+				{tr('Optional: read the upright pixels, or type your own. {value}.', { value: limits() })}
+			</p>
 			<label>
-				Calculate
+				{tr('Calculate')}
 				<select
 					class="input"
 					value={mode}
 					onchange={(e) => switchMode(e.currentTarget.value as PrintInput['mode'])}
 				>
-					<option value="pixels">Print size from pixels</option>
-					<option value="paper">Pixels for a print</option>
-					<option value="density">Density from pixels and print width</option>
+					<option value="pixels">{tr('Print size from pixels')}</option>
+					<option value="paper">{tr('Pixels for a print')}</option>
+					<option value="density">{tr('Density from pixels and print width')}</option>
 				</select>
 			</label>
 			{#if mode !== 'paper'}
 				<div class="pair">
 					<label>
-						Pixel width<input
+						{tr('Pixel width')}<input
 							class="input"
 							type="number"
 							min="1"
@@ -109,7 +112,7 @@
 						/>
 					</label>
 					<label>
-						Pixel height<input
+						{tr('Pixel height')}<input
 							class="input"
 							type="number"
 							min="1"
@@ -121,7 +124,7 @@
 			{/if}
 			{#if mode !== 'pixels'}
 				<label>
-					Length unit
+					{tr('Length unit')}
 					<select
 						class="input"
 						value={unit}
@@ -133,16 +136,16 @@
 							unit = next;
 						}}
 					>
-						<option value="mm">Millimetres</option><option value="cm">Centimetres</option><option
-							value="in"
-						>
-							Inches
+						<option value="mm">{tr('Millimetres')}</option><option value="cm">
+							{tr('Centimetres')}
+						</option><option value="in">
+							{tr('Inches')}
 						</option>
 					</select>
 				</label>
 				<div class="pair">
 					<label>
-						Print width ({unit})<input
+						{tr('Print width ({unit})', { unit })}<input
 							class="input"
 							type="number"
 							min="0"
@@ -152,7 +155,7 @@
 					</label>
 					{#if mode === 'paper'}
 						<label>
-							Print height ({unit})<input
+							{tr('Print height ({unit})', { unit })}<input
 								class="input"
 								type="number"
 								min="0"
@@ -165,7 +168,7 @@
 			{/if}
 			{#if mode !== 'density'}
 				<label>
-					Pixels per inch (PPI)<input
+					{tr('Pixels per inch (PPI)')}<input
 						class="input"
 						type="number"
 						min="1"
@@ -176,32 +179,51 @@
 				</label>
 			{/if}
 			{#if 'error' in plan}
-				<p role="alert">{plan.error}</p>
+				<p role="alert">{tr(plan.error)}</p>
 			{:else}
 				<div class="tile fields" role="status">
-					<strong>{plan.width} × {plan.height} px · {plan.ratio} · {fmt(plan.ppi)} PPI</strong>
+					<strong>
+						{tr('{width} × {height} px · {ratio} · {value} PPI', {
+							width: plan.width,
+							height: plan.height,
+							ratio: plan.ratio,
+							value: fmt(plan.ppi)
+						})}
+					</strong>
 					<p>
-						{fmt(plan.mmWidth)} × {fmt(plan.mmHeight)} mm<br />
-						{fmt(plan.mmWidth / 10)} × {fmt(plan.mmHeight / 10)} cm<br />
-						{fmt(plan.mmWidth / 25.4)} × {fmt(plan.mmHeight / 25.4)} in
+						{tr('{value} × {value2} mm', {
+							value: fmt(plan.mmWidth),
+							value2: fmt(plan.mmHeight)
+						})}<br />
+						{tr('{value} × {value2} cm', {
+							value: fmt(plan.mmWidth / 10),
+							value2: fmt(plan.mmHeight / 10)
+						})}<br />
+						{tr('{value} × {value2} in', {
+							value: fmt(plan.mmWidth / 25.4),
+							value2: fmt(plan.mmHeight / 25.4)
+						})}
 					</p>
 				</div>
 			{/if}
 			<p class="hint">
-				Pixels round to whole numbers. PPI describes image detail, not printer ink dots. The
-				original file isn’t changed.
+				{tr(
+					'Pixels round to whole numbers. PPI describes image detail, not printer ink dots. The original file isn’t changed.'
+				)}
 			</p>
 		</section>
-		<section class="card panel" aria-label="Paper fit">
-			<h2>Fit without cropping</h2>
+		<section class="card panel" aria-label={tr('Paper fit')}>
+			<h2>{tr('Fit without cropping')}</h2>
 			<label>
-				Paper size<select class="input" bind:value={paper}>
-					{#each papers as size (size.label)}<option value={size}>{size.label}</option>{/each}
+				{tr('Paper size')}<select class="input" bind:value={paper}>
+					{#each papers as size (size.label)}<option value={size}>{tr(size.label)}</option>{/each}
 				</select>
 			</label>
-			<label class="check"><input type="checkbox" bind:checked={landscape} />Landscape</label>
+			<label class="check">
+				<input type="checkbox" bind:checked={landscape} />{tr('Landscape')}
+			</label>
 			<label>
-				Margin per side (mm)<input
+				{tr('Margin per side (mm)')}<input
 					class="input"
 					type="number"
 					min="0"
@@ -214,7 +236,7 @@
 					class="page"
 					style:aspect-ratio="{plan.sheet.w}/{plan.sheet.h}"
 					role="img"
-					aria-label="Largest image inside the printable area"
+					aria-label={tr('Largest image inside the printable area')}
 				>
 					<div
 						style:width="{(plan.fit.width / plan.sheet.w) * 100}%"
@@ -222,14 +244,23 @@
 					></div>
 				</div>
 				<p>
-					{fmt(plan.sheet.w)} × {fmt(plan.sheet.h)} mm · {plan.fits
-						? 'Fits at the requested size'
-						: 'Too large at the requested size'}
+					{tr('{value} × {value2} mm · {value3}', {
+						value: fmt(plan.sheet.w),
+						value2: fmt(plan.sheet.h),
+						value3: plan.fits
+							? tr('Fits at the requested size')
+							: tr('Too large at the requested size')
+					})}
 				</p>
 				<p class="tile">
-					Largest fit: <strong>{fmt(plan.fit.width)} × {fmt(plan.fit.height)} mm</strong> at {fmt(
-						plan.fitPpi
-					)} PPI
+					{tr('Largest fit:')}
+					<strong>
+						{tr('{value} × {value2} mm', {
+							value: fmt(plan.fit.width),
+							value2: fmt(plan.fit.height)
+						})}
+					</strong>
+					{tr('at {value} PPI', { value: fmt(plan.fitPpi) })}
 				</p>
 			{/if}
 		</section>

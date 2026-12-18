@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ToolError } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { phrase, ToolError, type UiMessage } from '@tiffin/core';
 	import { spriteAtlas } from '@tiffin/tools/lib/image-grid';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { openStill, stillArea } from '@tiffin/tools/lib/stills';
@@ -21,7 +22,7 @@
 		items: Artwork[],
 		plan: Exclude<ReturnType<typeof spriteAtlas>, { error: string }>,
 		signal: AbortSignal,
-		progress: (note: string) => void
+		progress: (note: UiMessage) => void
 	) {
 		const canvas = document.createElement('canvas');
 		try {
@@ -29,7 +30,12 @@
 			g.imageSmoothingEnabled = false;
 			for (const sprite of plan.sprites) {
 				throwIfAborted(signal);
-				progress(`Placing sprite ${sprite.index + 1} of ${items.length}…`);
+				progress(
+					phrase('Placing sprite {value} of {count}…', {
+						value: sprite.index + 1,
+						count: items.length
+					})
+				);
 				const { image } = await openStill(items[sprite.index]!.file, device, signal);
 				try {
 					if (image.width !== sprite.width || image.height !== sprite.height)
@@ -60,11 +66,11 @@
 <Workspace>
 	<ArtworkSet {takeFiles} {accept} {maxFiles}>
 		{#snippet children(items: Artwork[])}
-			{@const plan = spriteAtlas(items, limit, gap, stillArea(device))}
-			<section class="card panel" aria-label="Sprite packing">
+			{@const plan = spriteAtlas(items, limit, gap, stillArea(device), tr)}
+			<section class="card panel" aria-label={tr('Sprite packing')}>
 				<div class="pair">
 					<label>
-						Maximum atlas width (px)<input
+						{tr('Maximum atlas width (px)')}<input
 							type="number"
 							class="input"
 							min="1"
@@ -73,7 +79,7 @@
 						/>
 					</label>
 					<label>
-						Transparent gap (px)<input
+						{tr('Transparent gap (px)')}<input
 							type="number"
 							class="input"
 							min="0"
@@ -83,9 +89,9 @@
 					</label>
 				</div>
 				{#if plan.error !== undefined}
-					<p role="alert">{plan.error}</p>
+					<p role="alert">{tr(plan.error)}</p>
 				{:else}
-					<h2>Atlas · {plan.width} × {plan.height} px</h2>
+					<h2>{tr('Atlas · {width} × {height} px', { width: plan.width, height: plan.height })}</h2>
 					<div
 						class="checker sheet"
 						style:aspect-ratio="{plan.width}/{plan.height}"
@@ -94,7 +100,7 @@
 						{#each plan.sprites as s (items[s.index])}
 							<img
 								{@attach previewUrl(items[s.index]!.thumb.blob)}
-								alt="Sprite {s.index + 1}: {s.name}"
+								alt={tr('Sprite {value}: {name}', { value: s.index + 1, name: s.name })}
 								style:width="{(100 * s.width) / plan.width}%"
 								style:height="{(100 * s.height) / plan.height}%"
 								style:left="{(100 * s.x) / plan.width}%"
@@ -103,23 +109,25 @@
 						{/each}
 					</div>
 					<p class="hint">
-						Packed tallest first, no trimming or scaling. The ZIP includes atlas.png and atlas.json.
-						Indexes start at zero in selection order; x and y count pixels from the top left.
+						{tr(
+							'Packed tallest first, no trimming or scaling. The ZIP includes atlas.png and atlas.json. Indexes start at zero in selection order; x and y count pixels from the top left.'
+						)}
 					</p>
 					{#key plan}
 						<BuildDownload
-							label="Download atlas ZIP"
-							build={(signal: AbortSignal, progress: (note: string) => void) =>
+							label={tr('Download atlas ZIP')}
+							build={(signal: AbortSignal, progress: (note: UiMessage) => void) =>
 								pack(items, plan, signal, progress)}
 						/>
 					{/key}
 					<details>
-						<summary>View JSON index</summary>
+						<summary>{tr('View JSON index')}</summary>
 						<textarea
+							dir="ltr"
 							class="input mono"
 							rows="10"
 							readonly
-							aria-label="JSON index"
+							aria-label={tr('JSON index')}
 							value={JSON.stringify(plan, null, 2)}></textarea>
 					</details>
 				{/if}

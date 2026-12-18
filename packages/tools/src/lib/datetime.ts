@@ -1,5 +1,5 @@
 /** Timestamps and time zones: nanosecond-exact epoch values, ISO/RFC formats and calendar maths (Intl only). */
-import { ToolError } from '@tiffin/core';
+import { english, phrase, ToolError, uiLabel, type Translator } from '@tiffin/core';
 import { addDays, dayNumber, parseISODate, toISODate, weekday } from './dates';
 
 export type EpochUnit = 's' | 'ms' | 'us' | 'ns';
@@ -140,7 +140,7 @@ const ISO = /^([+-]?\d{4,6})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?
 const UNIT_NAMES: Record<EpochUnit, string> = { s: 'Unix seconds', ms: 'Unix milliseconds', us: 'Unix microseconds', ns: 'Unix nanoseconds' };
 
 /** Understand epoch numbers, ISO 8601 / RFC 3339, RFC 2822 and "now". Times without an offset use `zone`. */
-export function parseInstant(input: string, opts: { unit?: EpochUnit | 'auto'; zone: string; now?: number }): Parsed | null {
+export function parseInstant(input: string, opts: { unit?: EpochUnit | 'auto'; zone: string; now?: number }, tr: Translator = english): Parsed | null {
 	const s = input.trim();
 	const now = opts.now ?? Date.now();
 	if (!s || /^now$/i.test(s)) return { ns: BigInt(now) * 1_000_000n, as: 'Now' };
@@ -166,15 +166,15 @@ export function parseInstant(input: string, opts: { unit?: EpochUnit | 'auto'; z
 		if (off) {
 			const offMs = /^(z|utc|gmt)$/i.test(off) ? 0 : (off[0] === '-' ? -1 : 1) * (Number(off.slice(1, 3)) * 60 + Number(off.replace(':', '').slice(3, 5) || 0)) * 60000;
 			ms = base - offMs;
-			as = 'ISO 8601 with offset';
+			as = uiLabel('ISO 8601 with offset');
 		} else {
 			({ ms, gap } = wallToInstant(base, opts.zone));
-			as = `${m[4] ? 'Date and time' : 'Date'} in ${opts.zone}`;
+			as = tr(m[4] ? 'Date and time in {zone}' : 'Date in {zone}', { zone: opts.zone });
 		}
 		return { ns: BigInt(ms) * 1_000_000n + fracNs, as, gap };
 	}
 	const t = Date.parse(s);
-	if (Number.isFinite(t)) return { ns: BigInt(t) * 1_000_000n, as: /^[a-z]{3},/i.test(s) ? 'RFC 2822' : 'Date text' };
+	if (Number.isFinite(t)) return { ns: BigInt(t) * 1_000_000n, as: /^[a-z]{3},/i.test(s) ? 'RFC 2822' : uiLabel('Date text') };
 	return null;
 }
 
@@ -264,7 +264,7 @@ export function workingDays(start: string, end: string, includeEnd: boolean, hol
 	const excluded = new Set<number>();
 	for (const [i, text] of dates.entries()) {
 		const date = parseISODate(text);
-		if (!date) throw new ToolError(`Holiday ${i + 1}: use a valid YYYY-MM-DD date.`);
+		if (!date) throw new ToolError(phrase('Holiday {index}: use a valid YYYY-MM-DD date.', { index: i + 1 }));
 		const n = dayNumber(date);
 		const wd = weekday(date);
 		if (n >= first && n < stop && wd >= 1 && wd <= 5) excluded.add(n);

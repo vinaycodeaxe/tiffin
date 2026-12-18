@@ -1,3 +1,5 @@
+import { MessageError, phrase, renderMessage, type UiMessage } from './message';
+
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export type Params = Record<string, Json>;
@@ -162,9 +164,9 @@ export interface DeviceInfo {
 export interface RunContext {
 	signal: AbortSignal;
 	/** fraction in [0,1]. */
-	progress: (fraction: number, message?: string) => void;
+	progress: (fraction: number, message?: UiMessage) => void;
 	/** Human-readable line for the on-device work feed. */
-	log: (message: string) => void;
+	log: (message: UiMessage) => void;
 	device: DeviceInfo;
 	/**
 	 * Absolute URL for a site asset given as a root-style path such as `/vendor/ort/` or `/models/x.onnx`.
@@ -187,14 +189,28 @@ export interface ToolModule {
 
 export type RunnerLoader = () => Promise<ToolModule>;
 
-export class ToolError extends Error {
-	/** Message safe to show to users, with a suggested fix. */
+export class ToolError extends MessageError {
+	/** Keep Error.message and hint in English for diagnostics and programmatic checks. */
 	readonly hint?: string;
-	constructor(message: string, hint?: string) {
-		super(message);
+	constructor(detail: UiMessage, readonly advice?: UiMessage) {
+		super(detail);
 		this.name = 'ToolError';
-		this.hint = hint;
+		this.hint = advice && renderMessage(advice);
 	}
+
+	get description(): UiMessage {
+		return this.advice
+			? phrase('{detail} {advice}', { detail: phrase(this.detail), advice: phrase(this.advice) })
+			: this.detail;
+	}
+}
+
+export function messageDetail(error: unknown): UiMessage {
+	return error instanceof MessageError ? error.detail : error instanceof Error ? error.message : String(error);
+}
+
+export function messageDescription(error: unknown): UiMessage {
+	return error instanceof ToolError ? error.description : messageDetail(error);
 }
 
 export class CancelledError extends Error {

@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import { decodeRecipe, encodeRecipe, normalizeRecipe, type Recipe } from '@tiffin/core';
+	import {
+		decodeRecipe,
+		encodeRecipe,
+		normalizeRecipe,
+		messageDetail,
+		type Recipe,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import { link } from '#lib/paths.js';
 	import { recipeInfo, registry } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
@@ -14,7 +23,7 @@
 	let recipe = $state.raw<Recipe | null>(null);
 	let savedId = $state<string | undefined>(undefined);
 	let shared = $state(false);
-	let problem = $state<string | null>(null);
+	let problem = $state<UiMessage | null>(null);
 	let loaded = $state(false);
 
 	async function read() {
@@ -40,7 +49,7 @@
 				throw new Error('No recipe in this link.');
 			}
 		} catch (e) {
-			problem = (e as Error).message;
+			problem = messageDetail(e);
 		} finally {
 			loaded = true;
 		}
@@ -66,43 +75,49 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle(recipe ? `${recipe.name} — recipe` : 'Run a recipe')}</title>
+	<title
+		>{pageTitle(recipe ? tr('{name} — recipe', { name: recipe.name }) : tr('Run a recipe'))}</title
+	>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <div class="container page">
 	{#if recipe}
-		<nav class="crumbs" aria-label="Breadcrumb"><a href={link('/recipes')}>Recipes</a></nav>
+		<nav class="crumbs" aria-label={tr('Breadcrumb')}>
+			<a href={link('/recipes')}>{tr('Recipes')}</a>
+		</nav>
 		<header class="head">
 			<span class="emoji" aria-hidden="true">{recipe.emoji ?? '🍱'}</span>
 			<div class="titles">
 				<h1>{recipe.name}</h1>
 				{#if recipe.description}<p class="muted">{recipe.description}</p>{/if}
 				{#if shared}<p>
-						<Chip tone="accent" icon="link">Shared with you</Chip>
+						<Chip tone="accent" icon="link">{tr('Shared with you')}</Chip>
 						<span class="muted small">
-							The link holds only steps and settings. Check them before running.
+							{tr('The link holds only steps and settings. Check them before running.')}
 						</span>
 					</p>{/if}
 			</div>
-			<Button icon="pencil" onclick={edit}>{savedId ? 'Edit' : 'Customize'}</Button>
+			<Button icon="pencil" onclick={edit}>{savedId ? tr('Edit') : tr('Customize')}</Button>
 		</header>
 		{#key savedId ?? recipe}
 			<RecipeRunner {recipe} info={recipeInfo(recipe)} {savedId} />
 		{/key}
 		{#if savedId && recipes.get(savedId)?.runs === 0}
 			<p class="muted small tip">
-				Tip: pin this page or install Tiffin to run this recipe from your home screen.
+				{tr('Tip: pin this page or install Tiffin to run this recipe from your home screen.')}
 			</p>
 		{/if}
 	{:else if loaded}
 		<section class="empty">
 			<TiffinBot mood="oops" size={110} />
-			<h1>Can't open this recipe</h1>
-			<p class="muted">{problem}</p>
+			<h1>{tr("Can't open this recipe")}</h1>
+			<p class="muted">{tr(problem)}</p>
 			<div class="actions">
-				<Button variant="primary" href={link('/recipes')} icon="layers">Browse recipes</Button>
-				<Button href={link('/recipes/new')} icon="plus">Build one</Button>
+				<Button variant="primary" href={link('/recipes')} icon="layers">
+					{tr('Browse recipes')}
+				</Button>
+				<Button href={link('/recipes/new')} icon="plus">{tr('Build one')}</Button>
 			</div>
 		</section>
 	{/if}

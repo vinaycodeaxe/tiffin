@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { segmenter } from './text';
 
 export const threadBytes = 64_000;
@@ -49,7 +49,9 @@ export function splitThread(text: string, limit: number): string[] {
 		const bodies: string[] = [];
 		let start = 0;
 		while (start < parts.length) {
-			if (bodies.length === maxPosts) throw new ToolError(`More than ${maxPosts} posts. Raise the limit or shorten the text.`);
+			if (bodies.length === maxPosts) throw new ToolError(
+				phrase('More than {maxPosts} posts. Raise the limit or shorten the text.', { maxPosts })
+			);
 			const prefix = postPrefix(bodies.length + 1, total).length;
 			let room = limit - prefix;
 			if (room < 1) throw new ToolError('Numbering leaves no room for text. Raise the character limit.');
@@ -63,7 +65,12 @@ export function splitThread(text: string, limit: number): string[] {
 				else if (content) wordBreak = end;
 			}
 			if (start === end) {
-				throw new ToolError(`A link cannot fit in one post. It needs ${prefix + parts[start]!.length} characters including numbering. Raise the limit or shorten the link.`);
+				throw new ToolError(
+					phrase(
+						'A link cannot fit in one post. It needs {value} characters including numbering. Raise the limit or shorten the link.',
+						{ value: prefix + parts[start]!.length }
+					)
+				);
 			}
 			if (end < parts.length && !parts[end]!.link && !parts[end]!.space && wordBreak > start)
 				end = wordBreak;

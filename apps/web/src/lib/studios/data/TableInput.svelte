@@ -1,6 +1,16 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
-	import { sniffMime, ToolError, type TFile } from '@tiffin/core';
+	import {
+		phrase,
+		sniffMime,
+		ToolError,
+		uiLabel,
+		messageDetail,
+		type UiMessage,
+		type TFile
+	} from '@tiffin/core';
+
 	import {
 		checkCsv,
 		MAX_INPUT,
@@ -39,9 +49,15 @@
 	let text = $state('');
 	let weights = $state('');
 	let reader = $state.raw<FileReader>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let status = $state('');
-	const formats = $derived(onlist ? 'CSV, TSV or TXT' : onjson ? 'CSV, TSV or JSON' : 'CSV or TSV');
+	const formats = $derived(
+		onlist
+			? uiLabel('CSV, TSV or TXT')
+			: onjson
+				? uiLabel('CSV, TSV or JSON')
+				: uiLabel('CSV or TSV')
+	);
 
 	function invalidate() {
 		onclear();
@@ -75,7 +91,10 @@
 					const first = table.problems[0];
 					if (first)
 						throw new ToolError(
-							`Record ${first.record}: ${first.message} Check the separator or use CSV validator.`
+							phrase('Record {record}: {message} Check the separator or use CSV validator.', {
+								record: first.record,
+								message: first.detail
+							})
 						);
 					if (!table.rows.length)
 						throw new ToolError('Include at least one row below the headings.');
@@ -84,7 +103,7 @@
 			}
 		} catch (e) {
 			if (!(e instanceof ToolError)) throw e;
-			error = e.message;
+			error = messageDetail(e);
 		}
 	}
 
@@ -92,7 +111,7 @@
 		reset();
 		const file = files[0];
 		if (!file || files.length !== 1) {
-			error = `Choose just one ${formats} file.`;
+			error = phrase('Choose just one {formats} file.', { formats: phrase(formats) });
 			return;
 		}
 		const blob = 'blob' in file ? file.blob : file;
@@ -118,7 +137,7 @@
 			const sniffed = sniffMime(bytes.subarray(0, 512), file.name);
 			const type = sniffed === 'text/plain' && accept.includes(file.type) ? file.type : sniffed;
 			if (!accept.includes(type)) {
-				error = `Choose a UTF-8 ${formats} file.`;
+				error = phrase('Choose a UTF-8 {formats} file.', { formats: phrase(formats) });
 				return;
 			}
 			try {
@@ -148,8 +167,8 @@
 	});
 </script>
 
-<section class="card pane no-print" aria-label="Input data">
-	<h2>{onlist ? 'Numbers or table' : 'Your table'}</h2>
+<section class="card pane no-print" aria-label={tr('Input data')}>
+	<h2>{onlist ? tr('Numbers or table') : tr('Your table')}</h2>
 	<DropZone
 		accept={['.csv', '.tsv', ...(onlist ? ['.txt'] : []), ...(onjson ? ['.json'] : []), ...accept]}
 		onfiles={open}
@@ -158,11 +177,11 @@
 			error = message;
 		}}
 		paste
-		title="Drop one {formats} file"
-		hint="UTF-8 · up to 1 MiB · not saved"
+		title={tr('Drop one {formats} file', { formats: tr(formats) })}
+		hint={tr('UTF-8 · up to 1 MiB · not saved')}
 	/>
 	<label>
-		Input format
+		{tr('Input format')}
 		<select
 			class="input"
 			bind:value={format}
@@ -172,16 +191,21 @@
 				invalidate();
 			}}
 		>
-			{#if onlist}<option value="list">Number list</option>{/if}
-			<option value=",">Comma (CSV)</option>
-			<option value={tab}>Tab (TSV)</option>
-			<option value=";">Semicolon</option>
-			{#if onjson}<option value="json">JSON array of objects</option>{/if}
+			{#if onlist}<option value="list">{tr('Number list')}</option>{/if}
+			<option value=",">{tr('Comma (CSV)')}</option>
+			<option value={tab}>{tr('Tab (TSV)')}</option>
+			<option value=";">{tr('Semicolon')}</option>
+			{#if onjson}<option value="json">{tr('JSON array of objects')}</option>{/if}
 		</select>
 	</label>
 	<label>
-		{format === 'list' ? 'Values' : format === 'json' ? 'JSON table' : 'Table with headings'}
+		{format === 'list'
+			? tr('Values')
+			: format === 'json'
+				? tr('JSON table')
+				: tr('Table with headings')}
 		<textarea
+			dir="ltr"
 			class="input"
 			rows="6"
 			autocomplete="off"
@@ -191,36 +215,41 @@
 				? '13, -2, 7'
 				: format === 'json'
 					? '[{"id":"001","amount":10}]'
-					: 'Paste a table, including the first row'}
+					: tr('Paste a table, including the first row')}
 			bind:value={text}
 			disabled={!!reader}
 			oninput={invalidate}></textarea>
 	</label>
 	{#if format === 'list'}
 		<label>
-			Weights (optional)
+			{tr('Weights (optional)')}
 			<textarea
+				dir="ltr"
 				class="input"
 				rows="2"
 				spellcheck="false"
 				autocomplete="off"
-				placeholder="One per value, in the same order"
+				placeholder={tr('One per value, in the same order')}
 				bind:value={weights}
 				disabled={!!reader}
 				oninput={invalidate}></textarea>
 		</label>
 		<p class="muted hint">
-			Separate up to 10,000 numbers with commas, spaces or line breaks. Use a dot for decimals, no
-			thousands separators.
+			{tr(
+				'Separate up to 10,000 numbers with commas, spaces or line breaks. Use a dot for decimals, no thousands separators.'
+			)}
 		</p>
 	{:else if format === 'json'}
 		<p class="muted hint">
-			Up to 10,000 flat objects, 128 fields and 100,000 cells. Use the same keys in each row.
+			{tr(
+				'Up to 10,000 flat objects, 128 fields and 100,000 cells. Use the same keys in each row.'
+			)}
 		</p>
 	{:else}
 		<p class="muted hint">
-			Up to 10,000 data rows, 128 columns and 100,000 cells. Use double quotes around fields with
-			separators or line breaks.
+			{tr(
+				'Up to 10,000 data rows, 128 columns and 100,000 cells. Use double quotes around fields with separators or line breaks.'
+			)}
 		</p>
 	{/if}
 	<div class="actions">
@@ -231,7 +260,7 @@
 					status = 'Reading cancelled.';
 				}}
 			>
-				Cancel
+				{tr('Cancel')}
 			</Button>
 		{:else}
 			<Button variant="primary" onclick={submit}>{action}</Button>
@@ -242,11 +271,11 @@
 					submit();
 				}}
 			>
-				Try example
+				{tr('Try example')}
 			</Button>
 		{/if}
-		<Button variant="ghost" icon="rotate-ccw" onclick={reset}>Reset</Button>
+		<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Reset')}</Button>
 	</div>
-	{#if reader || status}<p role="status">{reader ? 'Reading file…' : status}</p>{/if}
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if reader || status}<p role="status">{reader ? tr('Reading file…') : tr(status)}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 </section>

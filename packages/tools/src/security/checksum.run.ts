@@ -1,4 +1,4 @@
-import { formatBytes, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, formatBytes, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { bool, makeFile, str, throwIfAborted, tick } from '../lib/util';
 
 const LABEL: Record<string, string> = { sha256: 'SHA-256', sha512: 'SHA-512', sha1: 'SHA-1', md5: 'MD5', blake3: 'BLAKE3' };
@@ -57,10 +57,15 @@ export async function hashBlob(blob: Blob, algorithm: string, onProgress?: (f: n
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
 	const algorithm = str(params.algorithm, 'sha256');
-	const hex = await hashBlob(f.blob, algorithm, (p) => ctx.progress(p, `Hashing ${formatBytes(f.blob.size * p)}`), ctx.signal);
+	const hex = await hashBlob(f.blob, algorithm, (p) => ctx.progress(p, phrase('Hashing {size}', { size: formatBytes(f.blob.size * p) })), ctx.signal);
 	const expected = str(params.expected).trim().toLowerCase().replace(/\s+/g, '');
 	if (expected) {
-		ctx.log(expected === hex ? `✓ ${f.name}: ${LABEL[algorithm]} matches` : `✗ ${f.name}: ${LABEL[algorithm]} does NOT match the expected value`);
+		ctx.log(
+			phrase(expected === hex ? '✓ {name}: {value} matches' : '✗ {name}: {value} does NOT match the expected value', {
+				name: f.name,
+				value: LABEL[algorithm]
+			})
+		);
 	} else {
 		ctx.log(`${f.name}: ${LABEL[algorithm]} ${hex}`);
 	}

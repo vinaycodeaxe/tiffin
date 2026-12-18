@@ -1,5 +1,5 @@
 import { PDFDocument, rgb } from '@cantoo/pdf-lib';
-import { baseName, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, baseName, ToolError, type RunFn } from '@tiffin/core';
 import { ADDED, pixelDiff, REMOVED, textChanges } from '../lib/pdf-compare';
 import { PDF_MIME, savePdf } from '../lib/pdf';
 import { pdfTextFonts } from '../lib/pdf-text';
@@ -45,7 +45,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const overlays: { page: number; jpg: Uint8Array; w: number; h: number; ratio: number }[] = [];
 		for (let i = 1; i <= shared; i++) {
 			throwIfAborted(ctx.signal);
-			ctx.progress(0.1 + ((i - 1) / shared) * 0.8, `Comparing page ${i} of ${shared}`);
+			ctx.progress(0.1 + ((i - 1) / shared) * 0.8, phrase('Comparing page {index} of {shared}', { index: i, shared }));
 			const ra = await renderPage(a, i, dpi);
 			const rb = await renderPage(b, i, dpi);
 			const w = Math.max(ra.canvas.width, rb.canvas.width);
@@ -108,7 +108,12 @@ export const run: RunFn = async (files, params, ctx) => {
 		const base = `${baseName(fa.name)}-vs-${baseName(fb.name)}`;
 		ctx.log(
 			overlays.length || text.added || text.removed
-				? `Changes on page${overlays.length === 1 ? '' : 's'} ${overlays.map((o) => o.page).join(', ') || '—'}; text: ${text.removed} removed, ${text.added} added`
+				? phrase(
+						overlays.length === 1
+							? 'Changes on page {value2}; text: {removed} removed, {added} added'
+							: 'Changes on pages {value2}; text: {removed} removed, {added} added',
+						{ value2: overlays.map((o) => o.page).join(', ') || '—', removed: text.removed, added: text.added }
+					)
 				: 'The two PDFs look the same'
 		);
 		return [makeFile(`${base}.pdf`, PDF_MIME, u8Part(await savePdf(report))), makeFile(`${base}-changes.txt`, 'text/plain', text.text)];

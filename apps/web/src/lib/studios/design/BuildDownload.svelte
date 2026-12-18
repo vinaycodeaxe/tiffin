@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import Button from '#lib/ui/Button.svelte';
 	import { studioDownloads } from '../downloads.js';
 	import { problem } from '../publishing/stills.svelte.js';
@@ -10,12 +13,12 @@
 		build
 	}: {
 		label: string;
-		build: (signal: AbortSignal, progress: (message: string) => void) => Promise<TFile>;
+		build: (signal: AbortSignal, progress: (message: UiMessage) => void) => Promise<TFile>;
 	} = $props();
 	const downloads = studioDownloads();
 	let job = $state.raw<AbortController>();
-	let status = $state('');
-	let error = $state('');
+	let status = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
 
 	function cancel() {
 		job?.abort();
@@ -35,7 +38,7 @@
 			});
 			if (!signal.aborted) {
 				downloads.save(file);
-				status = `Download started: ${file.name}`;
+				status = phrase('Download started: {name}', { name: file.name });
 			}
 		} catch (e) {
 			if (!signal.aborted) {
@@ -50,7 +53,7 @@
 
 <div class="row">
 	<Button variant="primary" icon="download" disabled={!!job} onclick={save}>{label}</Button>
-	{#if job}<Button onclick={cancel}>Cancel</Button>{/if}
-	<span role="status" class="hint">{status}</span>
+	{#if job}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
+	<span role="status" class="hint">{tr(status)}</span>
 </div>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p role="alert">{tr(error)}</p>{/if}

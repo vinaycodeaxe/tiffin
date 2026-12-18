@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { phrase, type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		readToolSettings,
@@ -23,7 +25,7 @@
 
 	let saved = $state(false);
 	let status = $state('');
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	onMount(() => {
 		let previous;
@@ -49,19 +51,27 @@
 			error = '';
 			status = remove ? 'Saved settings removed.' : 'Settings saved on this device.';
 		} catch {
-			error = `Could not ${remove ? 'remove' : 'save'} settings. Check your browser storage settings.`;
+			error = phrase('Could not {value} settings. Check your browser storage settings.', {
+				value: remove ? phrase('remove') : phrase('save')
+			});
 		}
 	}
 </script>
 
 <div class="settings no-print">
-	<span class="muted">Save {label} only on this device. No files or content.</span>
-	<Button size="sm" onclick={() => update(false)}>{saved ? 'Update' : 'Save'} settings</Button>
+	<span class="muted">
+		{tr('Save {label} only on this device. No files or content.', { label })}
+	</span>
+	<Button size="sm" onclick={() => update(false)}>
+		{tr('{value} settings', { value: saved ? tr('Update') : tr('Save') })}
+	</Button>
 	{#if saved || error}
-		<Button size="sm" variant="ghost" onclick={() => update(true)}>Remove saved settings</Button>
+		<Button size="sm" variant="ghost" onclick={() => update(true)}>
+			{tr('Remove saved settings')}
+		</Button>
 	{/if}
-	<span role="status">{status}</span>
-	{#if error}<span role="alert">{error}</span>{/if}
+	<span role="status">{tr(status)}</span>
+	{#if error}<span role="alert">{tr(error)}</span>{/if}
 </div>
 
 <style>

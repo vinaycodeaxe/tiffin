@@ -1,3 +1,4 @@
+import { english, type Translator } from '@tiffin/core';
 import { MAX_SIDE } from './creator';
 
 interface Size { width: number; height: number }
@@ -25,15 +26,18 @@ export function tileGrid({ width, height }: Size, columns: number, rows: number)
 }
 
 /** Tallest first, then first available shelf. Keep the index in selection order, including duplicate names. */
-export function spriteAtlas(items: (Size & { name: string })[], limit: number, gap: number, maxPixels: number) {
+export function spriteAtlas(items: (Size & { name: string })[], limit: number, gap: number, maxPixels: number, tr: Translator = english) {
 	if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SIDE || !Number.isInteger(gap) || gap < 0 || gap > 64)
-		return { error: `Use a width of 1–${MAX_SIDE} px and 0–64 px between sprites.` } as const;
+		return { error: tr('Use a width of 1–{MAX_SIDE} px and 0–64 px between sprites.', { MAX_SIDE }) } as const;
 	const shelves: { x: number; y: number; height: number }[] = [];
 	const sprites = items.map(({ name, width, height }, index) => ({ index, name, width, height, x: 0, y: 0 }));
 	let width = 0;
 	let height = 0;
 	for (const sprite of [...sprites].sort((a, b) => b.height - a.height || b.width - a.width)) {
-		if (sprite.width > limit) return { error: `Sprite ${sprite.index + 1} needs at least ${sprite.width} px of width.` } as const;
+		if (sprite.width > limit) return { error: tr('Sprite {value} needs at least {width} px of width.', {
+			value: sprite.index + 1,
+			width: sprite.width
+		}) } as const;
 		let row = shelves.find(s => s.x + sprite.width <= limit && s.height >= sprite.height);
 		if (!row) {
 			row = { x: 0, y: height ? height + gap : 0, height: sprite.height };
@@ -46,6 +50,9 @@ export function spriteAtlas(items: (Size & { name: string })[], limit: number, g
 		row.x += sprite.width + gap;
 	}
 	if (!width || !height || height > MAX_SIDE || width * height > maxPixels)
-		return { error: `The sheet must fit ${MAX_SIDE} px per side and ${maxPixels / 1e6} megapixels. Change the width or gap, or remove some art.` } as const;
+		return { error: tr(
+			'The sheet must fit {MAX_SIDE} px per side and {value} megapixels. Change the width or gap, or remove some art.',
+			{ MAX_SIDE, value: maxPixels / 1e6 }
+		) } as const;
 	return { image: 'atlas.png', width, height, origin: 'top-left', unit: 'px', gap, sprites };
 }

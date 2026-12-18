@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { pageTitle } from '#lib/site.js';
@@ -18,7 +19,7 @@
 				.then((c) => (cat = c))
 				.catch(() => {});
 	});
-	const hits = $derived(q.trim() && cat ? cat.searchTools(q, 50).map(cat.toolCard) : null);
+	const hits = $derived(q.trim() && cat ? cat.searchTools(q, 50, tr).map(cat.toolCard) : null);
 	const groups = $derived(data.groups);
 	const icons = $derived([...new Set(groups.flatMap((g) => g.tools.map((t) => t.icon)))]);
 	const TOOL_COUNT = $derived(data.total);
@@ -26,7 +27,7 @@
 
 <PublicHead
 	path="/tools"
-	title={pageTitle(`All ${TOOL_COUNT} file tools and calculators`)}
+	title={pageTitle(tr('All {TOOL_COUNT} file tools and calculators', { TOOL_COUNT }))}
 	description="Search for a task like splitting a PDF, resizing a photo or converting audio. Browse free file tools and calculators that run in your browser without uploads."
 />
 
@@ -40,45 +41,49 @@
 		</defs>
 	</svg>
 	<header class="head">
-		<h1>All tools</h1>
+		<h1>{tr('All tools')}</h1>
 		<p class="muted">
-			{TOOL_COUNT} tools that run entirely in your browser. Combine compatible tools into a
-			<a href={link('/recipes')}>recipe</a>.
+			{tr('{TOOL_COUNT} tools that run entirely in your browser. Combine compatible tools into a', {
+				TOOL_COUNT
+			})}
+			<a href={link('/recipes')}>{tr('recipe')}</a>.
 		</p>
 		<label class="search">
 			<Icon name="search" size={18} />
-			<span class="visually-hidden">Filter tools</span>
+			<span class="visually-hidden">{tr('Filter tools')}</span>
 			<input
 				class="input"
 				type="search"
 				bind:value={q}
-				placeholder="What do you need to do? e.g. “shrink a pdf”"
+				placeholder={tr('What do you need to do? e.g. “shrink a pdf”')}
 				autocomplete="off"
 			/>
 		</label>
 		{#if !hits}
-			<nav class="jump" aria-label="Categories">
-				{#each groups as g (g.id)}<a href="#{g.id}">{g.title}</a>{/each}
+			<nav class="jump" aria-label={tr('Categories')}>
+				{#each groups as g (g.id)}<a href="#{g.id}">{tr(g.title)}</a>{/each}
 			</nav>
 		{/if}
 	</header>
 
 	{#if hits}
-		<section aria-live="polite" aria-label="Search results">
+		<section aria-live="polite" aria-label={tr('Search results')}>
 			{#if hits.length}
 				<div class="grid">
 					{#each hits as t (t.id)}<ToolTile tool={t} sharedIcon />{/each}
 				</div>
 			{:else}
-				<p class="muted">No tool matches “{q}”. Try a simpler word like “pdf”, “photo” or “csv”.</p>
+				<p class="muted">
+					{tr('No tool matches “{q}”. Try a simpler word like “pdf”, “photo” or “csv”.', { q })}
+				</p>
 			{/if}
 		</section>
 	{:else}
 		{#each groups as g (g.id)}
 			<section class="cat" id={g.id} aria-labelledby="h-{g.id}">
 				<div class="cat-head">
-					<h2 id="h-{g.id}">{g.title}</h2>
-					<p class="muted">{g.blurb}</p>
+					<h2 id="h-{g.id}">{tr(g.title)}</h2>
+					<p class="muted">{tr(g.blurb)}</p>
 				</div>
 				<div class="grid">
 					{#each g.tools as t (t.id)}<ToolTile tool={t} sharedIcon />{/each}

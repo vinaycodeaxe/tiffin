@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import { scientific, type Angle } from '@tiffin/tools/lib/scientific';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -11,17 +13,17 @@
 	const keys =
 		'sin( cos( tan( π sqrt( root( ^ ! ln( log( % e ( ) , ÷ 7 8 9 × 4 5 6 − 1 2 3 + 0 .'.split(' ');
 	const names: Record<string, string> = {
-		'^': 'Power (^)',
-		'!': 'Factorial (!)',
-		'%': 'Modulo (%)',
+		'^': uiLabel('Power (^)'),
+		'!': uiLabel('Factorial (!)'),
+		'%': uiLabel('Modulo (%)'),
 		'÷': 'Divide (÷)',
 		'×': 'Multiply (×)',
 		'−': 'Subtract (−)',
 		'+': 'Add (+)',
-		'.': 'Decimal point (.)',
-		',': 'Separate arguments (,)',
-		'(': 'Open parenthesis (',
-		')': 'Close parenthesis )'
+		'.': uiLabel('Decimal point (.)'),
+		',': uiLabel('Separate arguments (,)'),
+		'(': uiLabel('Open parenthesis ('),
+		')': uiLabel('Close parenthesis )')
 	};
 	let field: HTMLInputElement;
 	let expression = $state('');
@@ -44,9 +46,9 @@
 	}
 </script>
 
-<Desk {takeFiles} title="Settings" output="Calculator" onreset={reset}>
+<Desk {takeFiles} title={tr('Settings')} output={tr('Calculator')} onreset={reset}>
 	<Segmented
-		label="Angle unit"
+		label={tr('Angle unit')}
 		bind:value={angle}
 		options={[
 			{ value: 'degrees', label: 'Degrees' },
@@ -54,7 +56,7 @@
 		]}
 	/>
 	<label>
-		Significant digits
+		{tr('Significant digits')}
 		<select class="input" bind:value={precision}>
 			{#each Array.from({ length: 15 }, (_, i) => i + 1) as n (n)}
 				<option value={n}>{n}</option>
@@ -62,72 +64,73 @@
 		</select>
 	</label>
 	<details>
-		<summary>Functions & examples</summary>
+		<summary>{tr('Functions & examples')}</summary>
 		<dl class="facts">
 			<div>
-				<dt>Constants</dt>
-				<dd>pi (π), e</dd>
+				<dt>{tr('Constants')}</dt>
+				<dd>{tr('pi (π), e')}</dd>
 			</div>
 			<div>
-				<dt>Roots</dt>
-				<dd>sqrt(9), cbrt(8), root(32, 5)</dd>
+				<dt>{tr('Roots')}</dt>
+				<dd>{tr('sqrt(9), cbrt(8), root(32, 5)')}</dd>
 			</div>
 			<div>
-				<dt>Logs</dt>
-				<dd>ln(e), log(100), log2(8), log(9, 3)</dd>
+				<dt>{tr('Logs')}</dt>
+				<dd>{tr('ln(e), log(100), log2(8), log(9, 3)')}</dd>
 			</div>
 			<div>
-				<dt>Angles</dt>
-				<dd>sin, cos, tan, asin, acos, atan</dd>
+				<dt>{tr('Angles')}</dt>
+				<dd>{tr('sin, cos, tan, asin, acos, atan')}</dd>
 			</div>
 			<div>
-				<dt>Other functions</dt>
-				<dd>abs(-3), exp(2), 5!</dd>
+				<dt>{tr('Other functions')}</dt>
+				<dd>{tr('abs(-3), exp(2), 5!')}</dd>
 			</div>
 		</dl>
 		<p class="hint muted">
-			Use * or × for multiplication and / or ÷ for division. Powers associate right: 2^3^2 means
-			2^(3^2); -2^2 is -4. Both % and mod give a non-negative modulo, not a percentage. Factorials
-			take whole numbers from 0 to 170.
+			{tr(
+				'Use * or × for multiplication and / or ÷ for division. Powers associate right: 2^3^2 means 2^(3^2); -2^2 is -4. Both % and mod give a non-negative modulo, not a percentage. Factorials take whole numbers from 0 to 170.'
+			)}
 		</p>
 		<p class="hint muted">
-			Floating-point results. Up to 512 characters, 256 tokens and 32 levels of nesting.
+			{tr('Floating-point results. Up to 512 characters, 256 tokens and 32 levels of nesting.')}
 		</p>
 	</details>
 	{#snippet results()}
 		<label>
-			Calculation
+			{tr('Calculation')}
 			<input
+				dir="ltr"
 				class="input mono"
 				autocomplete="off"
 				spellcheck="false"
 				autocapitalize="off"
 				bind:this={field}
 				bind:value={expression}
-				placeholder="e.g. 2^3 + sin(30)"
+				placeholder={tr('e.g. 2^3 + sin(30)')}
 			/>
 		</label>
 		<div class="screen">
 			{#if !expression}
-				<p class="hint muted">Type or use the keypad. The answer updates as you go.</p>
+				<p class="hint muted">{tr('Type or use the keypad. The answer updates as you go.')}</p>
 			{:else if answer.result !== null}
 				<p class="answer mono" role="status">{answer.result}</p>
 			{:else}
-				<p role="alert">{answer.error}</p>
+				<p role="alert">{tr(answer.error)}</p>
 			{/if}
 		</div>
-		<div class="keys no-print" role="group" aria-label="Keypad">
+		<div class="keys no-print" role="group" aria-label={tr('Keypad')}>
 			{#each keys as key (key)}
-				<Button aria-label={names[key]} onclick={() => insert(key)}>{key}</Button>
+				<Button aria-label={tr(names[key])} onclick={() => insert(key)}>{key}</Button>
 			{/each}
-			<Button onclick={() => insert('')} disabled={!expression}>Delete</Button>
-			<Button onclick={() => (expression = '')}>Clear</Button>
+			<Button onclick={() => insert('')} disabled={!expression}>{tr('Delete')}</Button>
+			<Button onclick={() => (expression = '')}>{tr('Clear')}</Button>
 		</div>
 		{#if answer.result !== null}
 			{@const result = answer.result}
 			<div class="actions no-print">
-				<CopyButton label="Copy result" text={result} />
-				<Button size="sm" onclick={() => (expression = result)}>Use rounded result</Button>
+				<CopyButton label={tr('Copy result')} text={result} />
+				<Button size="sm" onclick={() => (expression = result)}>{tr('Use rounded result')}</Button>
 			</div>
 		{/if}
 	{/snippet}
@@ -136,7 +139,7 @@
 <style>
 	.screen {
 		min-height: 4rem;
-		text-align: right;
+		text-align: end;
 	}
 	.keys {
 		display: grid;

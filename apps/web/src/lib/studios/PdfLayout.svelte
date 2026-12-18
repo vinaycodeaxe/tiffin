@@ -1,5 +1,14 @@
 <script lang="ts">
-	import { formatBytes, ToolError, type TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import {
+		phrase,
+		formatBytes,
+		ToolError,
+		uiLabel,
+		type UiMessage,
+		type TFile
+	} from '@tiffin/core';
+
 	import { layoutPdf, type PaperOptions } from '@tiffin/tools/lib/pdf-paper';
 	import type { ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
@@ -16,8 +25,8 @@
 	let result = $state.raw<Awaited<ReturnType<typeof layoutPdf>>>();
 	let images = $state.raw<Blob[]>([]);
 	let job = $state.raw<AbortController>();
-	let status = $state('');
-	let error = $state('');
+	let status = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
 
 	function discard() {
 		job?.abort();
@@ -43,13 +52,19 @@
 				const thumbs: Blob[] = [];
 				for (let n = 1; n <= doc.numPages; n++) {
 					throwIfAborted(signal);
-					status = `Previewing page ${n} of ${doc.numPages}…`;
+					status = phrase('Previewing page {count} of {numPages}…', {
+						count: n,
+						numPages: doc.numPages
+					});
 					thumbs.push(await pagePreview(doc, n, 400));
 				}
 				throwIfAborted(signal);
 				images = thumbs;
 				result = output;
-				status = `Reopened and previewed all ${thumbs.length} pages · ${formatBytes(output.copy.blob.size)}`;
+				status = phrase('Reopened and previewed all {count} pages · {size}', {
+					count: thumbs.length,
+					size: formatBytes(output.copy.blob.size)
+				});
 			} finally {
 				await close();
 			}
@@ -73,24 +88,26 @@
 		options = { ...defaults };
 	}}
 >
-	<h2>Fit the visible page</h2>
+	<h2>{tr('Fit the visible page')}</h2>
 	<p class="muted">
-		Every page keeps its own portrait or landscape orientation. Margins shrink the content to fit,
-		without trimming or stretching it. Print copy only: comments and interactive features are not
-		carried over. Hidden content is not redacted.
+		{tr(
+			'Every page keeps its own portrait or landscape orientation. Margins shrink the content to fit, without trimming or stretching it. Print copy only: comments and interactive features are not carried over. Hidden content is not redacted.'
+		)}
 	</p>
 	<div class="fields">
 		<label>
-			Paper size
+			{tr('Paper size')}
 			<select class="input" bind:value={options.paper} onchange={discard}>
-				<option value="original">Keep each page size</option>
-				{#each ['A3', 'A4', 'A5', 'Letter', 'Legal'] as size (size)}<option value={size}>
-						{size}
+				<option value="original">{tr('Keep each page size')}</option>
+				{#each ['A3', 'A4', 'A5', uiLabel('Letter'), uiLabel('Legal')] as size (size)}<option
+						value={size}
+					>
+						{tr(size)}
 					</option>{/each}
 			</select>
 		</label>
 		<label>
-			Margin (mm)<input
+			{tr('Margin (mm)')}<input
 				class="input"
 				type="number"
 				min="0"
@@ -101,7 +118,7 @@
 			/>
 		</label>
 		<label>
-			Extra binding (mm)<input
+			{tr('Extra binding (mm)')}<input
 				class="input"
 				type="number"
 				min="0"
@@ -112,11 +129,11 @@
 			/>
 		</label>
 		<label>
-			Binding edge
+			{tr('Binding edge')}
 			<select class="input" bind:value={options.side} onchange={discard}>
-				<option value="left">Left</option>
-				<option value="right">Right</option>
-				<option value="mirror">Odd left, even right</option>
+				<option value="left">{tr('Left')}</option>
+				<option value="right">{tr('Right')}</option>
+				<option value="mirror">{tr('Odd left, even right')}</option>
 			</select>
 		</label>
 	</div>
@@ -127,31 +144,38 @@
 			disabled={!!job}
 			onclick={preview}
 		>
-			Preview all pages
+			{tr('Preview all pages')}
 		</Button>
-		{#if job}<Button onclick={discard}>Cancel</Button>{/if}
-		<p role="status">{status}</p>
+		{#if job}<Button onclick={discard}>{tr('Cancel')}</Button>{/if}
+		<p role="status">{tr(status)}</p>
 	</div>
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if result}
 		{@const ready = result}
-		<div class="sheets" role="group" aria-label="Reopened pages">
+		<div class="sheets" role="group" aria-label={tr('Reopened pages')}>
 			{#each ready.sheets as sheet, index (index)}
 				<figure>
-					<img {@attach previewUrl(images[index]!)} alt="Output page {index + 1}" />
+					<img
+						{@attach previewUrl(images[index]!)}
+						alt={tr('Output page {index}', { index: index + 1 })}
+					/>
 					<figcaption>
-						Page {index + 1} · {Math.round(sheet.sourceWidth)} × {Math.round(sheet.sourceHeight)} → {Math.round(
-							sheet.width
-						)} × {Math.round(sheet.height)} pt
+						{tr('Page {index} · {sourceWidth} × {sourceHeight} → {width} × {height} pt', {
+							index: index + 1,
+							sourceWidth: Math.round(sheet.sourceWidth),
+							sourceHeight: Math.round(sheet.sourceHeight),
+							width: Math.round(sheet.width),
+							height: Math.round(sheet.height)
+						})}
 						<br />{Math.round(sheet.scale * 100)}%{#if options.binding}
-							· binding {sheet.left ? 'left' : 'right'}{/if}
+							{tr('· binding {value}', { value: sheet.left ? tr('left') : tr('right') })}{/if}
 					</figcaption>
 				</figure>
 			{/each}
 		</div>
 		<div class="row">
 			<Button variant="primary" icon="download" onclick={() => downloads.save(ready.copy)}>
-				Download PDF
+				{tr('Download PDF')}
 			</Button>
 		</div>
 	{/if}

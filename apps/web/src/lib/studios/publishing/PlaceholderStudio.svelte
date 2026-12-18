@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { placeholderCopy } from '@tiffin/tools/lib/writing';
 	import { evaluate } from '#lib/studios/data/desk.js';
@@ -11,7 +13,7 @@
 	let words = $state(120);
 	let paragraphs = $state(3);
 	let text = $state('');
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	onMount(() => {
 		if (takeFiles().length) error = 'This generator does not read files. Choose counts instead.';
@@ -29,11 +31,11 @@
 </script>
 
 <Workspace>
-	<section class="card panel" aria-label="Generate sample text">
+	<section class="card panel" aria-label={tr('Generate sample text')}>
 		<div class="pair">
 			<div class="fields">
 				<label>
-					Total words
+					{tr('Total words')}
 					<input
 						class="input"
 						type="number"
@@ -45,7 +47,7 @@
 					/>
 				</label>
 				<label>
-					Paragraphs
+					{tr('Paragraphs')}
 					<input
 						class="input"
 						type="number"
@@ -57,16 +59,17 @@
 					/>
 				</label>
 				<p class="hint">
-					1–3,000 words, divided evenly across 1–50 paragraphs. The fictional scenes repeat in
-					longer samples.
+					{tr(
+						'1–3,000 words, divided evenly across 1–50 paragraphs. The fictional scenes repeat in longer samples.'
+					)}
 				</p>
 				<div class="row">
-					<Button variant="primary" onclick={generate}>Generate copy</Button>
-					<Button variant="ghost" icon="x" onclick={clear}>Clear</Button>
+					<Button variant="primary" onclick={generate}>{tr('Generate copy')}</Button>
+					<Button variant="ghost" icon="x" onclick={clear}>{tr('Clear')}</Button>
 				</div>
-				{#if error}<p role="alert">{error}</p>{/if}
+				{#if error}<p role="alert">{tr(error)}</p>{/if}
 			</div>
-			<TextResult label="Placeholder text" {text} name="placeholder.txt" />
+			<TextResult label={tr('Placeholder text')} {text} name="placeholder.txt" />
 		</div>
 	</section>
 </Workspace>

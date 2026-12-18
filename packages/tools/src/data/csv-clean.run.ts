@@ -1,4 +1,4 @@
-import { renameFile, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import Papa from 'papaparse';
 import { parseDelimited, safeCell } from '../lib/table';
 import { bool, makeFile, str } from '../lib/util';
@@ -41,6 +41,13 @@ export const run: RunFn = async (files, params, ctx) => {
 		});
 	}
 	const csv = Papa.unparse({ fields: headers, data: rows.map((r) => r.map(safeCell)) }, { newline: '\n' }) + '\n';
-	ctx.log(`${rows.length.toLocaleString()} rows kept · ${emptyRemoved} empty and ${dupes} duplicate removed${drop.size ? ` · ${table.headers.length - headers.length} column(s) dropped` : ''}`);
+	ctx.log(
+		phrase('{count} rows kept · {emptyRemoved} empty and {dupes} duplicate removed{value}', {
+			count: rows.length.toLocaleString(),
+			emptyRemoved,
+			dupes,
+			value: drop.size ? phrase(' · {value} column(s) dropped', { value: table.headers.length - headers.length }) : ''
+		})
+	);
 	return [makeFile(renameFile(f.name, { ext: 'csv', suffix: 'clean' }), 'text/csv', csv)];
 };

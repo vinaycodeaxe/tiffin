@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import Button from '#lib/ui/Button.svelte';
 	import { studioDownloads } from './downloads';
@@ -20,6 +21,6 @@
 <div class="task-actions">
 	<Button icon="download" variant="primary" onclick={save}>{label}</Button>
 	{#if failed}<p role="alert">
-			Could not start the download. Check the browser’s download settings.
+			{tr('Could not start the download. Check the browser’s download settings.')}
 		</p>{/if}
 </div>

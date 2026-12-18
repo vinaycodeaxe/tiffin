@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
 import { locateJsonError } from './json-locate';
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 
 export type Row = Record<string, unknown>;
 
@@ -17,7 +17,12 @@ export function parseDelimited(text: string, delimiter?: string): Table {
 	const data = result.data.filter((r) => r.length > 1 || (r[0] ?? '') !== '');
 	if (!data.length) return { headers: [], rows: [] };
 	const fatal = result.errors.find((e) => e.type === 'Quotes');
-	if (fatal && data.length < 2) throw new ToolError(`CSV error on row ${(fatal.row ?? 0) + 1}: ${fatal.message}`);
+	if (fatal && data.length < 2) throw new ToolError(
+		phrase('CSV error on row {value}: {message}', {
+			value: (fatal.row ?? 0) + 1,
+			message: fatal.message
+		})
+	);
 	const headers = (data[0] ?? []).map((h, i) => h.trim() || `column_${i + 1}`);
 	return { headers: dedupeHeaders(headers), rows: data.slice(1) };
 }
@@ -104,8 +109,11 @@ export function parseJson(text: string, name: string): unknown {
 		return JSON.parse(clean);
 	} catch (e) {
 		const at = locateJsonError(clean);
-		if (at) throw new ToolError(`“${name}” isn't valid JSON (line ${at.line}, column ${at.column}).`, `Expected ${at.expected}.`);
-		throw new ToolError(`“${name}” isn't valid JSON.`, (e as Error).message);
+		if (at) throw new ToolError(
+			phrase("“{name}” isn't valid JSON (line {line}, column {column}).", { name, line: at.line, column: at.column }),
+			phrase('Expected {expected}.', { expected: phrase(at.expected) })
+		);
+		throw new ToolError(phrase("“{name}” isn't valid JSON.", { name }), (e as Error).message);
 	}
 }
 

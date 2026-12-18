@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ToolRegistry } from '../src/registry';
+import { renderMessage } from '../src/message';
 import { runPipeline, type Executor, type ItemState } from '../src/pipeline';
 import type { TFile, ToolMeta } from '../src/types';
 
@@ -120,7 +121,7 @@ describe('runPipeline', () => {
 		const result = await runPipeline([{ tool: 'pdf.only' }], [txt('a', 'x')], {
 			registry,
 			executor: executor(),
-			events: { onLog: (m) => logs.push(m) }
+			events: { onLog: (m) => logs.push(renderMessage(m)) }
 		});
 		expect(result.files.map((f) => f.name)).toEqual(['a']);
 		expect(logs.some((l) => l.includes('skipped'))).toBe(true);
@@ -196,7 +197,7 @@ describe('runPipeline', () => {
 		const single = await runPipeline(
 			[{ tool: 'img.upper-then-join', params: { join: true } }],
 			[txt('a', 'x')],
-			{ registry, executor: executor(), events: { onLog: (m) => logs.push(m) } }
+			{ registry, executor: executor(), events: { onLog: (m) => logs.push(renderMessage(m)) } }
 		);
 		expect(single.files.map((f) => f.name)).toEqual(['a']);
 		expect(logs.some((l) => /Join skipped: needs at least 2/.test(l))).toBe(true);

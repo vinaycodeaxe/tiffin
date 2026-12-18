@@ -1,4 +1,5 @@
-import { ToolError } from '@tiffin/core';
+import { ToolError, uiLabel } from '@tiffin/core';
+
 import type { Selection } from '@tiffin/tools/lib/sound';
 import type { Spectrum } from '@tiffin/tools/lib/spectrum';
 
@@ -94,8 +95,8 @@ export function drawGraph(
 	g.putImageData(heatmap(g, plot, w * scale, h * scale), left * scale, top * scale);
 	g.fillStyle = '#eff5ff';
 	g.font = wide ? '600 16px sans-serif' : '600 13px sans-serif';
-	g.fillText('Waveform · amplitude', left, wave - 11);
-	g.fillText('Spectrogram · Hz', left, top - 11);
+	g.fillText(uiLabel('Waveform · amplitude'), left, wave - 11);
+	g.fillText(uiLabel('Spectrogram · Hz'), left, top - 11);
 	g.font = wide ? '14px sans-serif' : '12px sans-serif';
 	g.textAlign = 'right';
 	g.fillStyle = '#ccd7e7';
@@ -111,7 +112,7 @@ export function drawGraph(
 		g.fillText(time.toFixed(digits), left + (w * i) / ticks, bottom + 19);
 	}
 	g.textAlign = 'center';
-	g.fillText('Time (s)', left + w / 2, bottom + 40);
+	g.fillText(uiLabel('Time (s)'), left + w / 2, bottom + 40);
 	if (wide) {
 		g.textAlign = 'right';
 		g.fillText('−90', left + w - 148, top - 11);

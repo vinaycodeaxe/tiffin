@@ -1,4 +1,4 @@
-import { formatBytes, ToolError, uniqueNames, type RunFn } from '@tiffin/core';
+import { phrase, formatBytes, ToolError, uniqueNames, type RunFn } from '@tiffin/core';
 import { makeFile, str, throwIfAborted } from '../lib/util';
 import { writeProtectedZip } from '../lib/zip';
 
@@ -16,9 +16,16 @@ export const run: RunFn = async (files, params, ctx) => {
 		zipCrypto,
 		level: (str(params.level, 'auto') as 'auto' | 'store' | 'max') || 'auto',
 		signal: ctx.signal,
-		onProgress: (fraction, file) => ctx.progress(fraction, `Encrypting ${file}`)
+		onProgress: (fraction, file) => ctx.progress(fraction, phrase('Encrypting {file}', { file }))
 	});
-	ctx.log(`${entries.length} file(s) → ${name} (${formatBytes(blob.size)}, ${zipCrypto ? 'ZipCrypto — weak' : 'AES-256'})`);
+	ctx.log(
+		phrase('{count} file(s) → {name} ({size}, {value})', {
+			count: entries.length,
+			name,
+			size: formatBytes(blob.size),
+			value: zipCrypto ? phrase('ZipCrypto — weak') : 'AES-256'
+		})
+	);
 	if (zipCrypto) ctx.log('ZipCrypto can be cracked in minutes; use it only when the receiver’s tool can’t open AES.');
 	return [makeFile(name, 'application/zip', blob)];
 };

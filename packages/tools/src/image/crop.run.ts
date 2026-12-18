@@ -1,4 +1,4 @@
-import { renameFile, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { cropRect, frameSize } from '../lib/crop';
 import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, hasAlpha, keepFormat, percentageSize, resizeTo, roundCorners, type ImageFormat } from '../lib/image';
 import { bool, makeFile, num, str } from '../lib/util';
@@ -40,6 +40,14 @@ export const run: RunFn = async (files, params, ctx) => {
 	const chosen = str(params.format, 'keep');
 	const format: ImageFormat = circle || rounded ? 'png' : chosen === 'keep' ? keepFormat(f.type, hasAlpha(out, out.width, out.height)) : (chosen as ImageFormat);
 	const blob = await encodeImage(out, format, num(params.quality, 90));
-	ctx.log(`${f.name}: ${srcSize} → ${out.width}×${out.height}${circle ? ' circle' : ''}`);
+	ctx.log(
+		phrase('{name}: {srcSize} → {width}×{height}{value}', {
+			name: f.name,
+			srcSize,
+			width: out.width,
+			height: out.height,
+			value: circle ? phrase(' circle') : ''
+		})
+	);
 	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: 'cropped' }), FORMAT_MIME[format], blob)];
 };

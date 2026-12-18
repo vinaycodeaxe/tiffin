@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+
 	import {
 		formats,
 		invalidRule,
@@ -52,7 +54,7 @@
 
 	const label = $derived(roleNames[role]);
 	const isPDF = $derived(role === 'pdf');
-	const issue = $derived(invalidRule(rule));
+	const issue = $derived(invalidRule(rule, tr));
 	const icon = { photo: 'user-round', signature: 'signature', pdf: 'file-text' };
 	const outputs = ['jpeg', 'png', 'webp'] as const;
 	let original = $state.raw<CheckedFile>();
@@ -62,8 +64,8 @@
 	const after = $derived(candidate && report(rule, candidate.reading, preset).result);
 	let image = $state<ImageFix>();
 	let job = $state.raw<AbortController>();
-	let progress = $state('');
-	let error = $state('');
+	let progress = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
 	let note = $state('');
 	let retry = $state.raw<TFile>();
 	let reports: HTMLDivElement | undefined = $state();
@@ -118,7 +120,7 @@
 	async function select(input?: TFile) {
 		clear();
 		occupied(true);
-		await run('Opening and checking…', async (signal) => {
+		await run(uiLabel('Opening and checking…'), async (signal) => {
 			const file = input ?? (await exampleSignature());
 			if (signal.aborted) return;
 			retry = file;
@@ -128,7 +130,9 @@
 			retry = undefined;
 			note = input
 				? ''
-				: 'Example only: these lines are a PNG and too wide. Preview a smaller JPEG below.';
+				: uiLabel(
+						'Example only: these lines are a PNG and too wide. Preview a smaller JPEG below.'
+					);
 		});
 	}
 
@@ -137,7 +141,7 @@
 		const source = original;
 		const limits = rule;
 		candidate = undefined;
-		void run('Preparing a copy…', async (signal) => {
+		void run(uiLabel('Preparing a copy…'), async (signal) => {
 			const file = await fixCopy(
 				source,
 				rule,
@@ -152,7 +156,7 @@
 			const result = await inspect(file, role, signal);
 			if (signal.aborted) return;
 			if (limits !== rule) {
-				note = 'Requirements changed. Preview the fix again.';
+				note = uiLabel('Requirements changed. Preview the fix again.');
 				return;
 			}
 			candidate = result;
@@ -161,16 +165,16 @@
 
 	function apply(file: TFile) {
 		const limits = rule;
-		void run('Reopening the final file…', async (signal) => {
+		void run(uiLabel('Reopening the final file…'), async (signal) => {
 			const checked = await inspect(file, role, signal);
 			if (signal.aborted) return;
 			if (limits !== rule) {
-				note = 'Requirements changed. Preview the fix again.';
+				note = uiLabel('Requirements changed. Preview the fix again.');
 				return;
 			}
 			applied = checked;
 			candidate = undefined;
-			note = 'Copy applied and rechecked. Your original is unchanged.';
+			note = uiLabel('Copy applied and rechecked. Your original is unchanged.');
 		});
 	}
 </script>
@@ -178,38 +182,49 @@
 {#if active}
 	<section class="card slot" aria-labelledby="slot-{role}">
 		<header>
-			<h3 id="slot-{role}"><Icon name={icon[role]} size={21} />{label}</h3>
+			<h3 id="slot-{role}"><Icon name={icon[role]} size={21} />{tr(label)}</h3>
 			{#if !current && !job}
-				<Chip tone={error ? 'danger' : 'neutral'}>{error ? 'Needs a fix' : 'Missing'}</Chip>
+				<Chip tone={error ? 'danger' : 'neutral'}>{error ? tr('Needs a fix') : tr('Missing')}</Chip>
 			{/if}
 			{#if current || retry || job || error}
-				<Button size="sm" variant="ghost" icon="x" onclick={clear} aria-label="Reset {label}">
-					Reset
+				<Button
+					size="sm"
+					variant="ghost"
+					icon="x"
+					onclick={clear}
+					aria-label={tr('Reset {label}', { label: tr(label) })}
+				>
+					{tr('Reset')}
 				</Button>
 			{/if}
 		</header>
 		<div>
-			<p class="limits">{issue ? 'Review manually' : ruleSummary(rule)}</p>
+			<p class="limits">{issue ? tr('Review manually') : ruleSummary(rule, tr)}</p>
 			<Requirements {rule} {change} />
-			{#if issue}<p class="warning" role="alert">{issue}</p>{/if}
+			{#if issue}<p class="warning" role="alert">{tr(issue)}</p>{/if}
 		</div>
 
 		{#if preset === 'gate-2027'}
 			<p class="manual">
-				<strong>Review manually:</strong>
+				<strong>{tr('Review manually:')}</strong>
 				{#if role === 'photo'}
-					White background, clear front view, no glare and 60–70% face coverage.
+					{tr('White background, clear front view, no glare and 60–70% face coverage.')}
 				{:else if role === 'signature'}
-					Use your own handwriting in black or dark blue ink. Check 70–80% coverage and all strokes.
+					{tr(
+						'Use your own handwriting in black or dark blue ink. Check 70–80% coverage and all strokes.'
+					)}
 				{:else}
-					Optional. Only for the named files in guideline 6. Check the exact name and GATE2027
-					folder in DigiLocker.
+					{tr(
+						'Optional. Only for the named files in guideline 6. Check the exact name and GATE2027 folder in DigiLocker.'
+					)}
 				{/if}
 			</p>
 		{:else if preset === 'ssc-chsl-2026'}
 			<p class="manual">
-				<strong>Review manually:</strong> Scan your own signature. The notice gives conflicting physical
-				widths, so no width or pixel limit is assumed.
+				<strong>{tr('Review manually:')}</strong>
+				{tr(
+					'Scan your own signature. The notice gives conflicting physical widths, so no width or pixel limit is assumed.'
+				)}
 			</p>
 		{/if}
 
@@ -223,11 +238,11 @@
 						void select(file);
 					}}
 				>
-					Use “{file.name}” as {label.toLowerCase()}
+					{tr('Use “{name}” as {label}', { name: file.name, label: tr(label).toLowerCase() })}
 				</button>
 			{/each}
 			<DropZone
-				title="Add {label}"
+				title={tr('Add {label}', { label: tr(label) })}
 				accept={isPDF ? ['application/pdf'] : ['image/jpeg', 'image/png', 'image/webp']}
 				multiple={false}
 				onfiles={([file]: File[]) => {
@@ -236,33 +251,37 @@
 			>
 				{#snippet children(choose)}
 					<div class="picker">
-						<Button icon="folder-open" onclick={choose}>Choose {isPDF ? 'PDF' : role}</Button>
-						<span class="muted">or drop one {isPDF ? 'PDF' : 'JPEG, PNG or WebP'}</span>
+						<Button icon="folder-open" onclick={choose}>
+							{tr('Choose {value}', { value: isPDF ? 'PDF' : role })}
+						</Button>
+						<span class="muted">
+							{tr('or drop one {value}', { value: isPDF ? 'PDF' : tr('JPEG, PNG or WebP') })}
+						</span>
 					</div>
 				{/snippet}
 			</DropZone>
 		{/if}
-		{#if error}<p class="error" role="alert">{error}</p>{/if}
+		{#if error}<p class="error" role="alert">{tr(error)}</p>{/if}
 		{#if retry && !job}
 			<div>
-				<Button size="sm" icon="refresh-cw" onclick={() => select(retry)}>Try again</Button>
+				<Button size="sm" icon="refresh-cw" onclick={() => select(retry)}>{tr('Try again')}</Button>
 			</div>
 		{/if}
 		<div class="row status" role="status">
 			{#if job}
-				<span>{progress}</span>
-				<Button size="sm" onclick={cancel}>Cancel</Button>
+				<span>{tr(progress)}</span>
+				<Button size="sm" onclick={cancel}>{tr('Cancel')}</Button>
 			{:else if note}
-				<span>{note}</span>
+				<span>{tr(note)}</span>
 			{/if}
 			{#if current && !issue}
 				{@const outcome = after ?? report(rule, current.reading, preset).result}
 				<span class="visually-hidden">
-					{label}{candidate ? ' preview' : ''}: {outcome === 'pass'
-						? 'Meets checked limits'
+					{tr(label)}{candidate ? ' ' + tr('preview') : ''}: {outcome === 'pass'
+						? tr('Meets checked limits')
 						: outcome === 'review'
-							? 'Review manually'
-							: 'Needs a fix'}
+							? tr('Review manually')
+							: tr('Needs a fix')}
 				</span>
 			{/if}
 		</div>
@@ -271,7 +290,7 @@
 				class="reports"
 				class:comparing={candidate}
 				role="group"
-				aria-label="{label} measurements"
+				aria-label={tr('{label} measurements', { label: tr(label) })}
 				tabindex="-1"
 				bind:this={reports}
 			>
@@ -279,23 +298,26 @@
 					checked={current}
 					{rule}
 					{preset}
-					title={candidate ? 'Before' : applied ? 'Rechecked copy' : 'Original'}
+					title={candidate ? tr('Before') : applied ? tr('Rechecked copy') : tr('Original')}
 				/>
 				{#if candidate}
-					<Measurements checked={candidate} {rule} {preset} title="After · Preview" />
+					<Measurements checked={candidate} {rule} {preset} title={tr('After · Preview')} />
 				{/if}
 			</div>
 			{#if !job && candidate}
 				{#if after === 'fail'}
 					<p class="warning" role="status">
-						This copy still misses a requirement above. Try other dimensions, a different format or
-						a better source.
+						{tr(
+							'This copy still misses a requirement above. Try other dimensions, a different format or a better source.'
+						)}
 					</p>
 				{:else}
 					<p class="manual">
-						Review the preview for clarity{isPDF
-							? ' and check every page of the download'
-							: ' and cropped edges'} before using it.
+						{tr('Review the preview for clarity{value} before using it.', {
+							value: isPDF
+								? ' ' + tr('and check every page of the download')
+								: ' ' + tr('and cropped edges')
+						})}
 					</p>
 				{/if}
 				<div class="row">
@@ -305,14 +327,14 @@
 						disabled={after === 'fail'}
 						onclick={() => candidate && apply(candidate.file)}
 					>
-						Apply copy & recheck
+						{tr('Apply copy & recheck')}
 					</Button>
-					<Button onclick={() => (candidate = undefined)}>Discard preview</Button>
+					<Button onclick={() => (candidate = undefined)}>{tr('Discard preview')}</Button>
 				</div>
 			{:else if !job}
 				<div class="row">
 					<Button icon="download" onclick={() => download(current.file)}>
-						{applied ? 'Download copy' : 'Download original'}
+						{applied ? tr('Download copy') : tr('Download original')}
 					</Button>
 					{#if applied}
 						<Button
@@ -320,10 +342,10 @@
 							variant="ghost"
 							onclick={() => {
 								applied = undefined;
-								note = 'Original restored.';
+								note = uiLabel('Original restored.');
 							}}
 						>
-							Restore original
+							{tr('Restore original')}
 						</Button>
 					{/if}
 				</div>
@@ -332,14 +354,14 @@
 						{#if image}
 							<div class="fields">
 								<label>
-									Layout
+									{tr('Layout')}
 									<select class="input" bind:value={image.fit}>
-										<option value="contain">Fit inside</option>
-										<option value="cover">Centre crop</option>
+										<option value="contain">{tr('Fit inside')}</option>
+										<option value="cover">{tr('Centre crop')}</option>
 									</select>
 								</label>
 								<label>
-									Width (px)<input
+									{tr('Width (px)')}<input
 										type="number"
 										class="input"
 										min="1"
@@ -349,7 +371,7 @@
 									/>
 								</label>
 								<label>
-									Height (px)<input
+									{tr('Height (px)')}<input
 										type="number"
 										class="input"
 										min="1"
@@ -359,33 +381,40 @@
 									/>
 								</label>
 								<label>
-									Save as
+									{tr('Save as')}
 									<select class="input" bind:value={image.format}>
 										{#each outputs as format (format)}
-											<option value={format}>{formats[format]}</option>
+											<option value={format}>{tr(formats[format])}</option>
 										{/each}
 									</select>
 								</label>
 							</div>
 							<p class="muted">
-								{image.fit === 'cover'
-									? 'Crops edges to this ratio. Check that nothing important is cut off.'
-									: 'Fits the whole image inside this box. To change the ratio, choose Centre crop.'}
-								No stretching, enlargement or byte padding. {image.format === 'jpeg'
-									? 'JPEG puts transparent areas on white.'
-									: image.format === 'png'
-										? 'For a smaller PNG, reduce dimensions.'
-										: ''}
+								{tr('{value} No stretching, enlargement or byte padding. {value2}', {
+									value:
+										image.fit === 'cover'
+											? tr('Crops edges to this ratio. Check that nothing important is cut off.')
+											: tr(
+													'Fits the whole image inside this box. To change the ratio, choose Centre crop.'
+												),
+									value2:
+										image.format === 'jpeg'
+											? tr('JPEG puts transparent areas on white.')
+											: image.format === 'png'
+												? tr('For a smaller PNG, reduce dimensions.')
+												: ''
+								})}
 							</p>
 						{:else if isPDF}
 							<p class="warning">
-								Check only unless you can rewrite this PDF. Compression can reduce detail and
-								invalidate digital signatures. Keep the original.
+								{tr(
+									'Check only unless you can rewrite this PDF. Compression can reduce detail and invalidate digital signatures. Keep the original.'
+								)}
 							</p>
 						{/if}
 						<div>
 							<Button variant="primary" icon="eye" onclick={preview}>
-								{isPDF ? 'Preview compression' : 'Preview fix'}
+								{isPDF ? tr('Preview compression') : tr('Preview fix')}
 							</Button>
 						</div>
 					</div>

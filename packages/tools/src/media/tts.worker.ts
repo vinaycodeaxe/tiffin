@@ -3,7 +3,7 @@
 // at a time. Phonemes come from eSpeak NG, which runs as a separate program in its own worker
 // (/vendor/phonemizer/worker.js): this worker asks it over a MessagePort, with plain data only.
 // Every file loads from Tiffin's own hosts.
-import type { DeviceInfo, RunContext } from '@tiffin/core';
+import { phrase, ToolError, type UiMessage, type DeviceInfo, type RunContext } from '@tiffin/core';
 import { getOrt, getSession } from '../lib/ort';
 import { loadPackFile } from '../lib/packs';
 import { vendorPath } from '../lib/vendor';
@@ -39,12 +39,12 @@ export type CancelRequest = { type: 'cancel'; id: number };
 export type EspeakConnect = { type: 'espeak'; port: MessagePort };
 
 export type SpeakEvent =
-	| { type: 'progress'; id: number; fraction: number; message: string }
+	| { type: 'progress'; id: number; fraction: number; message: UiMessage }
 	| { type: 'plan'; id: number; total: number }
 	| { type: 'audio'; id: number; index: number; total: number; samples: Float32Array }
 	| { type: 'done'; id: number }
 	| { type: 'cancelled'; id: number }
-	| { type: 'error'; id: number; message: string; hint?: string };
+	| { type: 'error'; id: number; message: UiMessage; hint?: UiMessage };
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const post = (m: SpeakEvent, transfer: Transferable[] = []) => scope.postMessage(m, transfer);
@@ -109,7 +109,7 @@ function loadVoice(ctx: RunContext, id: string): Promise<Float32Array> {
 		v = loadPackFile(ctx, voicePath(id), 'voice', [0.92, 0.95]).then((bytes) => {
 			const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 			const data = new Float32Array(copy);
-			if (data.length < STYLE_DIM) throw new Error(`The ${id} voice file is damaged.`);
+			if (data.length < STYLE_DIM) throw new ToolError(phrase('The {id} voice file is damaged.', { id }));
 			return data;
 		});
 		voices.set(id, v);
@@ -133,7 +133,7 @@ async function speak(msg: SpeakRequest) {
 	const speed = new ort.Tensor('float32', new Float32Array([Math.min(2, Math.max(0.5, msg.speed))]), [1]);
 	for (let i = 0; i < sentences.length; i++) {
 		if (cancelled.has(id)) return post({ type: 'cancelled', id });
-		post({ type: 'progress', id, fraction: i / sentences.length, message: `Speaking sentence ${i + 1} of ${sentences.length}` });
+		post({ type: 'progress', id, fraction: i / sentences.length, message: phrase('Speaking sentence {index} of {count}', { index: i + 1, count: sentences.length }) });
 		const phonemes = await phonemize(sentences[i]!, voice.lang, espeak);
 		const parts: Float32Array[] = [];
 		for (const piece of splitTokens(phonemes, table)) {
@@ -170,8 +170,7 @@ scope.onmessage = async (e: MessageEvent<SpeakRequest | CancelRequest | EspeakCo
 	try {
 		await speak(msg);
 	} catch (err) {
-		const error = err as Error & { hint?: string };
-		post({ type: 'error', id: msg.id, message: error?.message ?? String(err), hint: error?.hint });
+		post({ type: 'error', id: msg.id, message: err instanceof ToolError ? err.description : err instanceof Error ? err.message : String(err) });
 	} finally {
 		cancelled.delete(msg.id);
 	}

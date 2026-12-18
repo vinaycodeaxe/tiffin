@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { ToolError, uiLabel } from '@tiffin/core';
 import Papa from 'papaparse';
 import { safeCell } from '../lib/table';
 import { jsonTree, type JsonNode } from '../lib/json-tree';
@@ -46,7 +46,7 @@ function csvRows(text: string) {
 function csvDocument(text: string) {
 	const [header, ...rows] = csvRows(text);
 	// Column identity is positional: repeated and empty headings must not collapse into one.
-	const fields = header!.map((name, i) => ({ id: String(i), label: `Column ${i + 1}: ${name || '(blank)'}`, canDrop: true }));
+	const fields = header!.map((name, i) => ({ id: String(i), label: `Column ${i + 1}: ${name || uiLabel('(blank)')}`, canDrop: true }));
 	return { kind: 'csv' as const, fields, count: rows.length, header: header!, rows };
 }
 

@@ -1,3 +1,4 @@
+import { uiLabel } from '@tiffin/core';
 import { contrastRatio, formatRatio, hslToRgb, oklchToRgbInGamut, parseColor, rgbToHsl, rgbToOklch, toHex, wcagResults } from './color';
 
 export const harmonies = {
@@ -32,7 +33,7 @@ export function buildPalette(seed: string, harmony: keyof typeof harmonies, step
 			const ratio = contrastRatio(colour, background);
 			const wcag = wcagResults(ratio);
 			return { token: `--palette-${index+1}-${(i+1)*100}`, hex, rgb, ratio: formatRatio(ratio),
-				grade: wcag.aaa ? 'AAA' : wcag.aa ? 'AA' : wcag['aa-large'] ? 'Large only' : 'Low' };
+				grade: wcag.aaa ? 'AAA' : wcag.aa ? 'AA' : wcag['aa-large'] ? uiLabel('Large only') : uiLabel('Low') };
 		});
 		return { base: toHex(base), shades };
 	});

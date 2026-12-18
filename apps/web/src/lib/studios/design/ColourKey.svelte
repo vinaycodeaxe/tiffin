@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { parseColor, toHex } from '@tiffin/tools/lib/color';
 	import { colourKey } from '@tiffin/tools/lib/image-pixels';
 	import Button from '#lib/ui/Button.svelte';
@@ -26,8 +28,8 @@
 	let feather = $state(3);
 	let backdrop = $state('checker');
 	let ready = $state(false);
-	let sourceError = $state('');
-	let error = $state('');
+	let sourceError = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
 	let job = $state.raw<AbortController>();
 	const pickable = $derived(
 		source.image &&
@@ -113,22 +115,26 @@
 </script>
 
 <Workspace>
-	<StillPicker {source} {accept} label="image" />
-	<p class="hint">{limits()}. All matching pixels are affected, including inside your subject.</p>
+	<StillPicker {source} {accept} label={tr('image')} />
+	<p class="hint">
+		{tr('{value}. All matching pixels are affected, including inside your subject.', {
+			value: limits()
+		})}
+	</p>
 	{#if source.image}
 		<div class="pair">
-			<section class="card panel" aria-label="Sample background">
-				<h2>Pick from the original</h2>
+			<section class="card panel" aria-label={tr('Sample background')}>
+				<h2>{tr('Pick from the original')}</h2>
 				<div class="stage checker">
 					<button
 						class="sample"
-						aria-label="Sample image colour at selected coordinates"
+						aria-label={tr('Sample image colour at selected coordinates')}
 						onclick={pick}
 					>
 						<canvas bind:this={original}></canvas>
 					</button>
 				</div>
-				<p class="hint">Click a flat area, or enter a pixel from the top left (0, 0).</p>
+				<p class="hint">{tr('Click a flat area, or enter a pixel from the top left (0, 0).')}</p>
 				<div class="coords">
 					<label>
 						X<input
@@ -148,22 +154,36 @@
 							bind:value={y}
 						/>
 					</label>
-					<Button disabled={!pickable || !!sourceError} onclick={() => sample(x, y)}>Sample</Button>
+					<Button disabled={!pickable || !!sourceError} onclick={() => sample(x, y)}>
+						{tr('Sample')}
+					</Button>
 				</div>
-				<ColourField label="Background" bind:value={key} />
-				{#if !colour}<p role="alert">Enter a six-digit HEX colour, such as #00ff00.</p>{/if}
+				<ColourField label={tr('Background')} bind:value={key} />
+				{#if !colour}<p role="alert">{tr('Enter a six-digit HEX colour, such as #00ff00.')}</p>{/if}
 				<label>
-					Tolerance · {tolerance}%<input type="range" min="0" max="100" bind:value={tolerance} />
+					{tr('Tolerance · {tolerance}%', { tolerance })}<input
+						type="range"
+						min="0"
+						max="100"
+						bind:value={tolerance}
+					/>
 				</label>
 				<label>
-					Soften edge · {feather}%<input type="range" min="0" max="30" bind:value={feather} />
+					{tr('Soften edge · {feather}%', { feather })}<input
+						type="range"
+						min="0"
+						max="30"
+						bind:value={feather}
+					/>
 				</label>
 				<p class="hint">
-					Set both to zero for an exact match. Softening fades nearby colours towards transparency.
+					{tr(
+						'Set both to zero for an exact match. Softening fades nearby colours towards transparency.'
+					)}
 				</p>
 			</section>
-			<section class="card panel" aria-label="Cutout preview">
-				<h2>Check the edges</h2>
+			<section class="card panel" aria-label={tr('Cutout preview')}>
+				<h2>{tr('Check the edges')}</h2>
 				<div
 					class="stage"
 					class:checker={backdrop === 'checker'}
@@ -176,26 +196,28 @@
 					<canvas
 						bind:this={result}
 						class:mask={backdrop === 'mask'}
-						aria-label="Cutout preview"
+						aria-label={tr('Cutout preview')}
 						style:visibility={ready ? 'visible' : 'hidden'}
 					></canvas>
 				</div>
 				<label>
-					Preview background
+					{tr('Preview background')}
 					<select class="input" bind:value={backdrop}>
-						<option value="checker">Checkerboard</option><option value="light">White</option>
-						<option value="dark">Black</option><option value="mask">
-							Alpha mask · white is opaque
+						<option value="checker">{tr('Checkerboard')}</option><option value="light">
+							{tr('White')}
+						</option>
+						<option value="dark">{tr('Black')}</option><option value="mask">
+							{tr('Alpha mask · white is opaque')}
 						</option>
 					</select>
 				</label>
 				<p class="hint" role="status">
 					{job
-						? 'Removing colour…'
-						: 'The preview background and mask are never included in the PNG.'}
+						? tr('Removing colour…')
+						: tr('The preview background and mask are never included in the PNG.')}
 				</p>
-				{#if sourceError || error}<p role="alert">{sourceError || error}</p>{/if}
-				{#if job}<Button onclick={() => source.clear()}>Cancel and clear</Button>{/if}
+				{#if sourceError || error}<p role="alert">{tr(sourceError || error)}</p>{/if}
+				{#if job}<Button onclick={() => source.clear()}>{tr('Cancel and clear')}</Button>{/if}
 				<CanvasDownload canvas={result} name="cutout" disabled={!ready} />
 			</section>
 		</div>

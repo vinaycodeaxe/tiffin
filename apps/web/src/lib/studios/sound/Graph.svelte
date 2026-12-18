@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { fileError } from '#lib/files.js';
@@ -13,7 +15,7 @@
 	let column = $state(0);
 	let bin = $state(0);
 	let note = $state('');
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let saving = $state(false);
 	let disposed = false;
 	const downloads = studioDownloads();
@@ -85,9 +87,15 @@
 	class="chart"
 	bind:clientWidth={width}
 	role="img"
-	aria-label="{channelLabel} waveform and spectrogram, {(range.start / rate).toFixed(3)} to {(
-		range.end / rate
-	).toFixed(3)} seconds, 0 to {rate / 2} Hz"
+	aria-label={tr(
+		'{channelLabel} waveform and spectrogram, {value} to {value2} seconds, 0 to {value3} Hz',
+		{
+			channelLabel,
+			value: (range.start / rate).toFixed(3),
+			value2: (range.end / rate).toFixed(3),
+			value3: rate / 2
+		}
+	)}
 >
 	<canvas
 		bind:this={canvas}
@@ -114,43 +122,49 @@
 <div class="tile fields">
 	<strong>{readout}</strong>
 	<p class="hint">
-		Waveform: {plot.low[column]!.toFixed(3)} to {plot.high[column]!.toFixed(3)} ·
-		{peak === null
-			? 'No visible peak here'
-			: `Peak here: ${((peak * rate) / plot.size).toFixed(1)} Hz`}. Tap the graph or move the
-		sliders with the arrow keys.
+		{tr(
+			'Waveform: {value} to {value2} · {value3}. Tap the graph or move the sliders with the arrow keys.',
+			{
+				value: plot.low[column]!.toFixed(3),
+				value2: plot.high[column]!.toFixed(3),
+				value3:
+					peak === null
+						? tr('No visible peak here')
+						: tr('Peak here: {value} Hz', { value: ((peak * rate) / plot.size).toFixed(1) })
+			}
+		)}
 	</p>
 	<div class="pair">
 		<label>
-			Marker time
+			{tr('Marker time')}
 			<input
 				type="range"
 				min="0"
 				max={plot.width - 1}
 				bind:value={column}
-				aria-valuetext="{time.toFixed(4)} seconds"
+				aria-valuetext={tr('{time} seconds', { time: time.toFixed(4) })}
 			/>
 		</label>
 		<label>
-			Marker frequency
+			{tr('Marker frequency')}
 			<input
 				type="range"
 				min="0"
 				max={plot.bins - 1}
 				bind:value={bin}
-				aria-valuetext="{hz.toFixed(1)} hertz, {db} dBFS"
+				aria-valuetext={tr('{hz} hertz, {db} dBFS', { hz: hz.toFixed(1), db })}
 			/>
 		</label>
 	</div>
 </div>
 <div class="row">
 	<label class="note">
-		PNG annotation (optional)
+		{tr('PNG annotation (optional)')}
 		<input class="input" maxlength="64" autocomplete="off" spellcheck="false" bind:value={note} />
 	</label>
-	<Button icon="download" onclick={save} disabled={saving || !bounds}>Download PNG</Button>
+	<Button icon="download" onclick={save} disabled={saving || !bounds}>{tr('Download PNG')}</Button>
 </div>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p role="alert">{tr(error)}</p>{/if}
 
 <style>
 	.chart {

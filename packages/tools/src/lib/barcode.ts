@@ -1,5 +1,5 @@
 /** Barcodes: input validation and naming (pure, unit-tested) plus the self-hosted zxing-wasm writer. */
-import { ToolError } from '@tiffin/core';
+import { phrase, renderMessage, ToolError, type Phrase } from '@tiffin/core';
 
 export type BarcodeFormat = 'Code128' | 'EAN13' | 'UPCA' | 'Code39' | 'ITF' | 'DataMatrix' | 'PDF417' | 'QRCode';
 
@@ -43,6 +43,7 @@ export interface PreparedCode {
 	/** What gets encoded (normalised, check digit added). */
 	value: string;
 	error?: string;
+	detail?: Phrase;
 	note?: string;
 }
 
@@ -52,6 +53,7 @@ const MAX_BYTES: Partial<Record<BarcodeFormat, number>> = { QRCode: 2900, PDF417
 export function prepareValue(line: string, format: BarcodeFormat): PreparedCode {
 	const input = line;
 	const raw = line.trim();
+	const invalid = (value: string, detail: Phrase) => ({ input, value, error: renderMessage(detail), detail });
 	if (!raw) return { input, value: '', error: 'Nothing to encode' };
 	switch (format) {
 		case 'EAN13':
@@ -59,15 +61,21 @@ export function prepareValue(line: string, format: BarcodeFormat): PreparedCode 
 			const name = format === 'EAN13' ? 'EAN-13' : 'UPC-A';
 			const len = format === 'EAN13' ? 13 : 12;
 			const digits = raw.replace(/[\s-]/g, '');
-			if (!/^\d+$/.test(digits)) return { input, value: digits, error: `${name} uses digits only` };
+			if (!/^\d+$/.test(digits)) return invalid(digits, phrase('{name} uses digits only', { name }));
 			if (digits.length === len - 1) {
 				const check = eanCheckDigit(digits);
-				return { input, value: `${digits}${check}`, note: `check digit ${check} added` };
+				const detail = phrase('check digit {check} added', { check });
+				return { input, value: `${digits}${check}`, note: renderMessage(detail), detail };
 			}
-			if (digits.length !== len) return { input, value: digits, error: `${name} needs ${len - 1} or ${len} digits, not ${digits.length}` };
+			if (digits.length !== len) return invalid(digits, phrase('{name} needs {min} or {max} digits, not {count}', {
+				name,
+				min: len - 1,
+				max: len,
+				count: digits.length
+			}));
 			const check = eanCheckDigit(digits.slice(0, -1));
 			if (digits.endsWith(String(check))) return { input, value: digits };
-			return { input, value: digits, error: `Wrong check digit — the last digit should be ${check}` };
+			return invalid(digits, phrase('Wrong check digit — the last digit should be {check}', { check }));
 		}
 		case 'Code39': {
 			const upper = raw.toUpperCase();
@@ -87,7 +95,10 @@ export function prepareValue(line: string, format: BarcodeFormat): PreparedCode 
 		}
 		default: {
 			const max = MAX_BYTES[format] ?? 1500;
-			if (new TextEncoder().encode(raw).length > max) return { input, value: raw, error: `Too long for one ${formatLabel(format)} (about ${max} bytes at most)` };
+			if (new TextEncoder().encode(raw).length > max) return invalid(raw, phrase('Too long for one {format} (about {max} bytes at most)', {
+				format: formatLabel(format),
+				max
+			}));
 			return { input, value: raw };
 		}
 	}
@@ -155,6 +166,12 @@ export async function writeCode(
 	} catch {
 		throw new ToolError('The barcode engine couldn’t start.', 'If you’re offline, open this tool once while online so it’s saved for offline use.');
 	}
-	if (out.error || !out.image) throw new ToolError(`Couldn’t make a ${formatLabel(format)} for “${value.slice(0, 40)}”.`, out.error || 'Try a shorter value.');
+	if (out.error || !out.image) throw new ToolError(
+		phrase('Couldn’t make a {format} for “{value}”.', {
+			format: phrase(formatLabel(format)),
+			value: value.slice(0, 40)
+		}),
+		out.error || 'Try a shorter value.'
+	);
 	return { svg: out.svg, png: out.image };
 }

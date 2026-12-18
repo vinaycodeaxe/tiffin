@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test';
-import { captureClipboard, downloaded, expect, inReach, pngFile, test } from './fixtures';
+import {
+	captureClipboard,
+	downloaded,
+	expect,
+	inReach,
+	pngFile,
+	showToolShortcuts,
+	test
+} from './fixtures';
 import { expectAccessible, icoImages, imagePixels, pixelPng, pngSize, readZip } from './formats';
 
 const BLUE: [number, number, number, number] = [30, 120, 200, 255];
@@ -100,6 +108,7 @@ test.describe('creator tools', () => {
 		await expect(page.getByRole('button', { name: 'Copy CSS' })).toBeDisabled();
 		await page.getByLabel('Start HEX').fill('#142cff');
 		await page.getByRole('slider', { name: 'Stop position' }).press('ArrowLeft');
+		await showToolShortcuts(page);
 		await expectAccessible(page);
 		for (const kind of ['linear', 'radial', 'mesh']) {
 			if (kind === 'radial') {

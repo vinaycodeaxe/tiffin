@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, tick } from 'svelte';
 	import type { TFile } from '@tiffin/core';
 	import { grade, scenes } from '@tiffin/tools/security/practice';
@@ -45,47 +46,53 @@
 </script>
 
 <Workspace>
-	<section class="card panel" aria-label="Privacy practice">
+	<section class="card panel" aria-label={tr('Privacy practice')}>
 		<div class="row between">
-			<span class="eyebrow">Scene {round + 1} of {scenes.length} · fictional examples</span>
+			<span class="eyebrow">
+				{tr('Scene {value} of {count} · fictional examples', {
+					value: round + 1,
+					count: scenes.length
+				})}
+			</span>
 			<Button size="sm" onclick={() => changeRound(0)}>
-				{finished ? 'Play again' : 'Reset practice'}
+				{finished ? tr('Play again') : tr('Reset practice')}
 			</Button>
 		</div>
 		{#if rejected}<p role="alert">
-				This activity only uses invented examples. No file was opened.
+				{tr('This activity only uses invented examples. No file was opened.')}
 			</p>{/if}
-		<h2 tabindex="-1" bind:this={heading}>{scene.title}</h2>
-		<p>{scene.task}</p>
+		<h2 tabindex="-1" bind:this={heading}>{tr(scene.title)}</h2>
+		<p>{tr(scene.task)}</p>
 		<p class="hint">
-			Earn one point for each personal detail marked. Each unnecessary mark costs a point, down to
-			zero per scene. Hints are free.
+			{tr(
+				'Earn one point for each personal detail marked. Each unnecessary mark costs a point, down to zero per scene. Hints are free.'
+			)}
 		</p>
 		{#key attempt}
 			{#if !round}
-				<div class="mock" role="group" aria-label="Fictional club screenshot">
+				<div class="mock" role="group" aria-label={tr('Fictional club screenshot')}>
 					<div class="bar"><span aria-hidden="true">● ● ●</span> Corner Club</div>
 					<div class="tiles">
 						{#each scene.fields as field, i (field.name)}
 							<label class="check tile" class:marked={selected.includes(i)}>
 								<input type="checkbox" value={i} bind:group={selected} disabled={!!checked} />
 								<span>
-									<span class="hint">{field.name}</span><strong>{field.values[0]}</strong>
+									<span class="hint">{tr(field.name)}</span><strong>{field.values[0]}</strong>
 								</span>
 							</label>
 						{/each}
 					</div>
 				</div>
 			{:else}
-				<table aria-label="Fictional volunteer spreadsheet">
-					<caption>Fair rota · mark columns to omit</caption>
+				<table aria-label={tr('Fictional volunteer spreadsheet')}>
+					<caption>{tr('Fair rota · mark columns to omit')}</caption>
 					<thead>
 						<tr>
 							{#each scene.fields as field, i (field.name)}
 								<th scope="col" class:marked={selected.includes(i)}>
 									<label>
 										<input type="checkbox" value={i} bind:group={selected} disabled={!!checked} />
-										{field.name}
+										{tr(field.name)}
 									</label>
 								</th>
 							{/each}
@@ -104,29 +111,33 @@
 			{/if}
 			{#if !checked}
 				<details>
-					<summary>Show a hint</summary>
-					<p>{scene.hint}</p>
+					<summary>{tr('Show a hint')}</summary>
+					<p>{tr(scene.hint)}</p>
 				</details>
 				<div class="row">
-					<Button variant="primary" onclick={check}>Check choices</Button>
-					<span class="hint">Graded on this device. No score is stored.</span>
+					<Button variant="primary" onclick={check}>{tr('Check choices')}</Button>
+					<span class="hint">{tr('Graded on this device. No score is stored.')}</span>
 				</div>
 			{:else}
-				<h2 bind:this={feedback} tabindex="-1">Score: {score} / {total}</h2>
+				<h2 bind:this={feedback} tabindex="-1">
+					{tr('Score: {score} / {total}', { score, total })}
+				</h2>
 				<ul>
 					{#each scene.fields as field, i (field.name)}
-						<li><strong>{field.name} · {checked.feedback[i]}.</strong> {field.why}</li>
+						<li><strong>{tr(field.name)} · {tr(checked.feedback[i])}.</strong> {tr(field.why)}</li>
 					{/each}
 				</ul>
 				{#if finished}
-					<p>The image includes only your score, not your choices or the answers.</p>
+					<p>{tr('The image includes only your score, not your choices or the answers.')}</p>
 					<CardPreview
 						draw={(canvas: HTMLCanvasElement) => drawScore(canvas, score, total)}
-						label="Privacy practice score: {score} out of {total}"
+						label={tr('Privacy practice score: {score} out of {total}', { score, total })}
 						name="privacy-score"
 					/>
 				{:else}
-					<Button variant="primary" onclick={() => changeRound(round + 1)}>Next scene</Button>
+					<Button variant="primary" onclick={() => changeRound(round + 1)}>
+						{tr('Next scene')}
+					</Button>
 				{/if}
 			{/if}
 		{/key}
@@ -148,13 +159,13 @@
 		color: #ffffff;
 		padding: var(--s-3);
 		font-weight: 650;
-		text-align: left;
+		text-align: start;
 	}
 	.bar span {
 		color: #73f6d3;
 		letter-spacing: 2px;
 		font-size: var(--fs-12);
-		margin-right: 12px;
+		margin-inline-end: 12px;
 	}
 	.tiles {
 		display: grid;
@@ -219,7 +230,7 @@
 	}
 	ul {
 		margin: 0;
-		padding-left: var(--s-4);
+		padding-inline-start: var(--s-4);
 	}
 	li + li {
 		margin-top: var(--s-2);

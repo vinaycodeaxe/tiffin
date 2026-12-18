@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { cleanLink } from '@tiffin/tools/security/clean-link';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import PrivacyPanel from './PrivacyPanel.svelte';
@@ -13,10 +14,11 @@
 	}
 </script>
 
-<PrivacyPanel label="Clean a link" onclear={() => edit('')}>
+<PrivacyPanel label={tr('Clean a link')} onclear={() => edit('')}>
 	<label class="task-field">
-		Original link
+		{tr('Original link')}
 		<textarea
+			dir="auto"
 			class="input"
 			rows="3"
 			placeholder="https://example.org/article?utm_source=letter"
@@ -28,37 +30,44 @@
 			autocorrect="off"></textarea>
 	</label>
 	<p class="muted">
-		Links stay as text. Tiffin never visits them. Do not change access, payment or signed links.
+		{tr(
+			'Links stay as text. Tiffin never visits them. Do not change access, payment or signed links.'
+		)}
 	</p>
 	{#if result.fields.length}
-		<h2>Fields to remove</h2>
+		<h2>{tr('Fields to remove')}</h2>
 		<ul class="review-list">
 			{#each result.fields as field (field.index)}
 				<li>
 					<label class="review-row">
 						<input type="checkbox" bind:group={selected} value={field.index} />
-						<span>Field {field.index + 1} · <code>{field.raw}</code></span>
+						<span>
+							{tr('Field {value} ·', { value: field.index + 1 })} <code>{field.raw}</code>
+						</span>
 					</label>
 				</li>
 			{/each}
 		</ul>
 	{/if}
 	<p role="status">
-		{result.reason ||
+		{tr(result.reason) ||
 			(input
-				? `${selected.length} selected for removal. Other fields and the fragment stay unchanged.`
-				: 'Enter one HTTP or HTTPS link.')}
+				? tr('{count} selected for removal. Other fields and the fragment stay unchanged.', {
+						count: selected.length
+					})
+				: tr('Enter one HTTP or HTTPS link.'))}
 	</p>
 	{#if input}
 		<label class="task-field">
-			{selected.length ? 'Cleaned link' : 'Unchanged link'}
-			<textarea class="input" rows="3" readonly value={result.output} spellcheck="false"></textarea>
+			{selected.length ? tr('Cleaned link') : tr('Unchanged link')}
+			<textarea dir="auto" class="input" rows="3" readonly value={result.output} spellcheck="false"
+			></textarea>
 		</label>
 		{#if selected.length}
 			<div class="task-actions">
 				{#key result.output}<CopyButton
 						text={result.output}
-						label="Copy cleaned link"
+						label={tr('Copy cleaned link')}
 						variant="primary"
 						size="md"
 					/>{/key}

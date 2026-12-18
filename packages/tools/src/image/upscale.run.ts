@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type DeviceInfo, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type DeviceInfo, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, hasAlpha, keepFormat, toCanvas, type ImageFormat } from '../lib/image';
 import { getOrt, getSession } from '../lib/ort';
 import { bleedTransparent, planarRegion, planTiles, writeTile } from '../lib/tiles';
@@ -27,7 +27,12 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (outW * outH > maxOutputPixels(ctx.device.platform)) {
 		bitmap.close();
 		throw new ToolError(
-			`At ${scale}× “${f.name}” would be ${outW.toLocaleString()}×${outH.toLocaleString()} pixels — more than this device can build safely.`,
+			phrase('At {scale}× “{name}” would be {outW}×{outH} pixels — more than this device can build safely.', {
+				scale,
+				name: f.name,
+				outW: outW.toLocaleString(),
+				outH: outH.toLocaleString()
+			}),
 			scale === 4 ? 'Try 2×, or make the image smaller first.' : 'Make the image smaller first, or use a computer.'
 		);
 	}
@@ -44,7 +49,12 @@ export const run: RunFn = async (files, params, ctx) => {
 	const tiles = planTiles(W, H, TILE, PAD);
 	const inputName = session.inputNames[0]!;
 	const outputName = session.outputNames[0]!;
-	ctx.log(`Upscaling ${W}×${H} → ${outW}×${outH} in ${tiles.length} tile${tiles.length === 1 ? '' : 's'}`);
+	ctx.log(
+		phrase(
+			tiles.length === 1 ? 'Upscaling {W}×{H} → {outW}×{outH} in {count} tile' : 'Upscaling {W}×{H} → {outW}×{outH} in {count} tiles',
+			{ W, H, outW, outH, count: tiles.length }
+		)
+	);
 	for (let i = 0; i < tiles.length; i++) {
 		throwIfAborted(ctx.signal);
 		const t = tiles[i]!;
@@ -54,7 +64,10 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (tensor.dims[2] !== t.ph * FACTOR || tensor.dims[3] !== t.pw * FACTOR)
 			throw new ToolError('The upscaler model returned an unexpected size.', 'Try downloading the model again from Settings.');
 		writeTile(out.data, outW, tensor.data as Float32Array, t, FACTOR, scale);
-		ctx.progress(0.5 + (0.45 * (i + 1)) / tiles.length, `Upscaling tile ${i + 1} of ${tiles.length}`);
+		ctx.progress(
+			0.5 + (0.45 * (i + 1)) / tiles.length,
+			phrase('Upscaling tile {index} of {count}', { index: i + 1, count: tiles.length })
+		);
 	}
 
 	if (alpha) {

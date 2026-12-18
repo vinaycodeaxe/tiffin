@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import type { AudioSample } from 'mediabunny';
 import {
 	CONTAINERS,
@@ -36,22 +36,38 @@ export const run: RunFn = async (files, params, ctx) => {
 	let gain = 1;
 	try {
 		const track = await input.getPrimaryAudioTrack();
-		if (!track) throw new ToolError(`“${f.name}” has no sound.`);
+		if (!track) throw new ToolError(phrase('“{name}” has no sound.', { name: f.name }));
 		if (channels !== 'keep' && track.numberOfChannels !== 2 && !(channels === 'mix' && track.numberOfChannels === 1))
 			throw new ToolError('Choose a stereo recording for this channel operation.', 'Or choose Keep mono or stereo.');
 		const duration = await input.computeDuration();
 		start = Math.max(0, Math.min(duration, parseTime(str(params.start)) ?? 0));
 		end = Math.min(duration, parseTime(str(params.end)) ?? duration);
-		if (end - start < 0.1) throw new ToolError('The end must come after the start.', `“${f.name}” is ${formatTime(duration)} long.`);
+		if (end - start < 0.1) throw new ToolError(
+			'The end must come after the start.',
+			phrase('“{name}” is {duration} long.', { name: f.name, duration: formatTime(duration) })
+		);
 		if (ringtone && end - start > RINGTONE_MAX) {
 			end = start + 30;
-			ctx.log(`iPhone ringtones can be up to ${RINGTONE_MAX} seconds — kept ${formatTime(start)}–${formatTime(end)}. Pick another part with Start and End.`);
+			ctx.log(
+				phrase('iPhone ringtones can be up to {RINGTONE_MAX} seconds — kept {start}–{end}. Pick another part with Start and End.', {
+					RINGTONE_MAX,
+					start: formatTime(start),
+					end: formatTime(end)
+				})
+			);
 		}
 		if (params.normalize === true) {
 			ctx.progress(0.05, 'Measuring the volume');
 			const peak = await measurePeak(M, track, start, end, ctx.signal, channels);
 			gain = normalizeGain(peak);
-			ctx.log(peak ? `Loudest peak ${(20 * Math.log10(peak)).toFixed(1)} dB → ${(20 * Math.log10(peak * gain)).toFixed(1)} dB` : 'The clip is silent.');
+			ctx.log(
+				peak
+					? phrase('Loudest peak {value} dB → {value2} dB', {
+							value: (20 * Math.log10(peak)).toFixed(1),
+							value2: (20 * Math.log10(peak * gain)).toFixed(1)
+						})
+					: 'The clip is silent.'
+			);
 		}
 	} finally {
 		input.dispose();
@@ -99,7 +115,13 @@ export const run: RunFn = async (files, params, ctx) => {
 		ctx
 	);
 	if (clipped) ctx.log('Some peaks clipped. Reduce the gain for a cleaner result.');
-	ctx.log(`${f.name}: ${formatTime(out.duration)} as ${ringtone ? 'iPhone ringtone' : CONTAINERS[container].label}`);
+	ctx.log(
+		phrase('{name}: {duration} as {value}', {
+			name: f.name,
+			duration: formatTime(out.duration),
+			value: ringtone ? phrase('iPhone ringtone') : CONTAINERS[container].label
+		})
+	);
 	const info = CONTAINERS[container];
 	const same = !ringtone && f.name.toLowerCase().endsWith(`.${info.ext}`);
 	return [

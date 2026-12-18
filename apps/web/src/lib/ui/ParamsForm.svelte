@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { paramActive, type Json, type ParamSpec, type Params } from '@tiffin/core';
 	import Icon from './Icon.svelte';
 
@@ -47,18 +48,18 @@
 					onchange={(e) => set(s.id, e.currentTarget.checked)}
 				/>
 				<span class="track" aria-hidden="true"><span class="knob"></span></span>
-				<span>{s.label}</span>
+				<span>{tr(s.label)}</span>
 			</label>
 		{:else}
 			<label for={id}>
-				{s.label}
+				{tr(s.label)}
 				{#if (s.type === 'range' || s.type === 'number') && s.unit}<span class="unit mono">
 						{s.unit}
 					</span>{/if}
 			</label>
 			{#if s.type === 'select'}
 				{#if s.options.length <= 4 && !compact}
-					<div class="segmented" role="radiogroup" aria-label={s.label}>
+					<div class="segmented" role="radiogroup" aria-label={tr(s.label)}>
 						{#each s.options as o (o.value)}
 							<button
 								type="button"
@@ -67,7 +68,7 @@
 								class:on={values[s.id] === o.value}
 								onclick={() => set(s.id, o.value)}
 							>
-								{o.label}
+								{tr(o.label)}
 							</button>
 						{/each}
 					</div>
@@ -78,7 +79,7 @@
 						value={String(values[s.id] ?? s.default)}
 						onchange={(e) => set(s.id, e.currentTarget.value)}
 					>
-						{#each s.options as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
+						{#each s.options as o (o.value)}<option value={o.value}>{tr(o.label)}</option>{/each}
 					</select>
 				{/if}
 			{:else if s.type === 'range'}
@@ -125,14 +126,14 @@
 						type={reveal[s.id] ? 'text' : 'password'}
 						autocomplete="new-password"
 						spellcheck="false"
-						placeholder={s.placeholder ?? ''}
+						placeholder={tr(s.placeholder ?? '')}
 						value={String(values[s.id] ?? '')}
 						oninput={(e) => set(s.id, e.currentTarget.value)}
 					/>
 					<button
 						type="button"
 						class="reveal"
-						aria-label={reveal[s.id] ? 'Hide password' : 'Show password'}
+						aria-label={reveal[s.id] ? tr('Hide password') : tr('Show password')}
 						onclick={() => (reveal = { ...reveal, [s.id]: !reveal[s.id] })}
 					>
 						<Icon name={reveal[s.id] ? 'eye-off' : 'eye'} size={16} />
@@ -140,10 +141,11 @@
 				</div>
 			{:else if s.type === 'text' && s.multiline}
 				<textarea
+					dir="auto"
 					{id}
 					class="input"
 					rows="4"
-					placeholder={s.placeholder ?? ''}
+					placeholder={tr(s.placeholder ?? '')}
 					value={String(values[s.id] ?? '')}
 					oninput={(e) => set(s.id, e.currentTarget.value)}></textarea>
 			{:else}
@@ -153,13 +155,13 @@
 					type="text"
 					autocomplete={live ? 'off' : undefined}
 					spellcheck={live ? false : undefined}
-					placeholder={s.placeholder ?? ''}
+					placeholder={tr(s.placeholder ?? '')}
 					value={String(values[s.id] ?? '')}
 					oninput={(e) => set(s.id, e.currentTarget.value)}
 				/>
 			{/if}
 		{/if}
-		{#if s.help}<p class="help">{s.help}</p>{/if}
+		{#if s.help}<p class="help">{tr(s.help)}</p>{/if}
 	</div>
 {/snippet}
 
@@ -173,7 +175,7 @@
 			onclick={() => (showMore = !showMore)}
 		>
 			<Icon name={showMore ? 'chevron-down' : 'chevron-right'} size={16} />
-			{showMore ? 'Fewer options' : `More options (${advanced.length})`}
+			{showMore ? tr('Fewer options') : tr('More options ({count})', { count: advanced.length })}
 		</button>
 		{#if showMore}
 			<div class="advanced">
@@ -193,6 +195,7 @@
 	}
 	.field {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 6px;
 	}
 	label {
@@ -223,6 +226,7 @@
 	.segmented button {
 		flex: 1 1 auto;
 		min-height: 36px;
+		max-inline-size: 100%;
 		padding: 0 12px;
 		border-radius: 9px;
 		border: 0;
@@ -251,12 +255,13 @@
 	}
 	.range input {
 		flex: 1;
+		min-inline-size: 0;
 		accent-color: var(--accent);
 		height: 28px;
 	}
 	.range output {
 		min-width: 4ch;
-		text-align: right;
+		text-align: end;
 		font-size: var(--fs-14);
 	}
 	.color {
@@ -276,11 +281,11 @@
 		position: relative;
 	}
 	.pw .input {
-		padding-right: 44px;
+		padding-inline-end: 44px;
 	}
 	.reveal {
 		position: absolute;
-		right: 4px;
+		inset-inline-end: 4px;
 		top: 50%;
 		transform: translateY(-50%);
 		width: 36px;
@@ -309,6 +314,7 @@
 	}
 	.track {
 		position: relative;
+		direction: ltr;
 		width: 38px;
 		height: 22px;
 		flex: none;
@@ -361,8 +367,8 @@
 	.advanced {
 		display: grid;
 		gap: var(--s-4);
-		padding-left: var(--s-3);
-		border-left: 2px solid var(--line);
+		padding-inline-start: var(--s-3);
+		border-inline-start: 2px solid var(--line);
 	}
 	/* Fingers get 44 px targets. */
 	@media (pointer: coarse) {

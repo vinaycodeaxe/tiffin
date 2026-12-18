@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, type PDFPage } from '@cantoo/pdf-lib';
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import type { BusinessDocument } from './business-docs';
 import { pdfTextFonts, type AssetContext } from './pdf-text';
 
@@ -12,7 +12,11 @@ export async function businessPdf(sheet: BusinessDocument, assets: AssetContext)
 		...sheet.totals.flat(), ...sheet.notes.flat(), 'Page 1234567890 of'];
 	const fonts = await pdfTextFonts(doc, assets, texts, { bold: true });
 	const missing = fonts.unsupported(texts);
-	if (missing.length) throw new ToolError(`The PDF fonts cannot print "${missing.slice(0, 6).join(' ')}". Change those characters or use Print.`);
+	if (missing.length) throw new ToolError(
+		phrase('The PDF fonts cannot print "{value}". Change those characters or use Print.', {
+			value: missing.slice(0, 6).join(' ')
+		})
+	);
 
 	const ink = rgb(0.08, 0.13, 0.2);
 	const accent = rgb(0.04, 0.32, 0.33);

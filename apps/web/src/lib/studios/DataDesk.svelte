@@ -102,7 +102,7 @@
 			width: 100%;
 			font-size: var(--fs-14);
 			font-variant-numeric: tabular-nums;
-			text-align: left;
+			text-align: start;
 		}
 		.scroll th,
 		.scroll td {
@@ -117,7 +117,7 @@
 			background: var(--tile);
 		}
 		.scroll .num {
-			text-align: right;
+			text-align: end;
 			white-space: nowrap;
 		}
 		tfoot,

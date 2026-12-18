@@ -1,4 +1,4 @@
-import { formatBytes, OFFICE_TYPES, renameFile, resolveParams, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, formatBytes, OFFICE_TYPES, renameFile, resolveParams, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
 import { INDIC_SCRIPTS, fontPath } from '../lib/fonts';
 import { paperForLocale, type Fit, type Orientation, type PageSetup, type Paper } from '../lib/office-layout';
 import { cacheStore, chunkUrl, downloadChunks, downloadOffice, freeSpace, memoryStore, missingChunks, officeChunks, officeSize, pruneOldChunks, type ChunkStore, type PackChunk } from '../lib/office-pack';
@@ -177,11 +177,11 @@ class Engine {
 	}
 }
 
-function engineError(code: string, message: string): Error {
+function engineError(code: string, message: UiMessage): Error {
 	return Object.assign(engineMessage(code, message), { code });
 }
 
-function engineMessage(code: string, message: string): Error {
+function engineMessage(code: string, message: UiMessage): Error {
 	switch (code) {
 		case 'memory':
 			return new ToolError("There isn't enough memory to run the Office engine.", 'Close other tabs or apps and try again, or use a computer with more memory.');
@@ -223,7 +223,7 @@ async function store(): Promise<{ store: ChunkStore; persistent: boolean }> {
 /** Downloads whatever the engine still needs. Returns false when it was all there. */
 export async function ensureOfficePack(
 	ctx: Pick<RunContext, 'assetUrl' | 'packsUrl' | 'signal'>,
-	onProgress: (fraction: number, message: string) => void
+	onProgress: (fraction: number, message: UiMessage) => void
 ): Promise<boolean> {
 	const { store: s, persistent } = await store();
 	const missing = await missingChunks(ctx, s);
@@ -233,14 +233,20 @@ export async function ensureOfficePack(
 	if (free !== null && free < need * 1.1)
 		unavailable(
 			new ToolError(
-				`The Office engine needs ${formatBytes(need)} of storage, and this browser has ${formatBytes(free)} free for Tiffin.`,
+				phrase('The Office engine needs {need} of storage, and this browser has {free} free for Tiffin.', {
+					need: formatBytes(need),
+					free: formatBytes(free)
+				}),
 				'Free up disk space, or remove other offline downloads in Settings.'
 			)
 		);
 	await downloadOffice(ctx, s, {
 		signal: ctx.signal,
 		onProgress: (p) =>
-			onProgress(p.done / p.total, `Downloading the Office engine · ${formatBytes(p.transferred)} of ${formatBytes(p.transferTotal)}`)
+			onProgress(p.done / p.total, phrase('Downloading the Office engine · {transferred} of {total}', {
+				transferred: formatBytes(p.transferred),
+				total: formatBytes(p.transferTotal)
+			}))
 	}).catch(unavailable);
 	const chunks = officeChunks();
 	await pruneOldChunks(s, new Set([...chunks.wasm, ...chunks.data].map((f) => chunkUrl(ctx, f))));
@@ -294,7 +300,13 @@ async function directChunks(ctx: RunContext, s: ChunkStore, files: PackChunk[]):
 	await downloadChunks(ctx, temp, {
 		signal: ctx.signal,
 		onProgress: (p) =>
-			ctx.progress(0.7 * (p.done / p.total), `Downloading the Office engine · ${formatBytes(p.transferred)} of ${formatBytes(p.transferTotal)}`)
+			ctx.progress(
+				0.7 * (p.done / p.total),
+				phrase('Downloading the Office engine · {transferred} of {transferTotal}', {
+					transferred: formatBytes(p.transferred),
+					transferTotal: formatBytes(p.transferTotal)
+				})
+			)
 	}, files).catch(unavailable);
 	for (const f of files) out[chunkUrl(ctx, f)] = (await temp.get(chunkUrl(ctx, f)))!.buffer as ArrayBuffer;
 	return out;
@@ -325,12 +337,16 @@ export interface OfficeOptions {
 export async function convertWithEngine(file: TFile, opts: OfficeOptions, ctx: RunContext): Promise<TFile> {
 	const support = officeSupport(officeEnvironment(ctx.device.platform));
 	if (!support.ok) throw new ToolError(support.message, support.hint);
-	if (await ensureOfficePack(ctx, (f, m) => ctx.progress(f * 0.7, m))) ctx.log(`Office engine downloaded (${formatBytes(officeSize().download)}, kept for offline use)`);
+	if (await ensureOfficePack(ctx, (f, m) => ctx.progress(f * 0.7, m))) ctx.log(
+		phrase('Office engine downloaded ({officeSize}, kept for offline use)', {
+			officeSize: formatBytes(officeSize().download)
+		})
+	);
 	throwIfAborted(ctx.signal);
 	const fresh = !engine || engine.dead;
 	const e = await startEngine(ctx);
 	if (fresh) ctx.log('Office engine ready — LibreOffice is running on this device');
-	ctx.progress(0.85, `Converting ${file.name}…`);
+	ctx.progress(0.85, phrase('Converting {name}…', { name: file.name }));
 	const job = async () => ({ name: file.name, input: await file.blob.arrayBuffer(), to: opts.to, layout: opts.layout, pdf: opts.pdf });
 	let result: { bytes: ArrayBuffer; kind: string };
 	try {
@@ -357,7 +373,7 @@ function layoutFrom(params: Record<string, unknown>): PageSetup {
 	};
 }
 
-type Fallback = (file: TFile, params: Record<string, unknown>, ctx: RunContext, why: string) => Promise<TFile[]>;
+type Fallback = (file: TFile, params: Record<string, unknown>, ctx: RunContext, why: UiMessage) => Promise<TFile[]>;
 
 /** A runner: LibreOffice when it can run here, else the tool's fallback (if it has one) with the reason logged. */
 function office(to: OutputFormat, fallback?: Fallback): RunFn {
@@ -379,14 +395,14 @@ function office(to: OutputFormat, fallback?: Fallback): RunFn {
 			return [out];
 		} catch (e) {
 			if (!fallback || !isUnavailable(e)) throw e;
-			return fallback(file, params, ctx, (e as Error).message);
+			return fallback(file, params, ctx, e instanceof ToolError ? e.detail : (e as Error).message);
 		}
 	};
 }
 
 /** Word to PDF falls back to the lite engine (no download, layout approximated in the browser). */
 const wordLite: Fallback = async (file, params, ctx, why) => {
-	if (why) ctx.log(`${why} Using the lite engine instead.`);
+	if (why) ctx.log(phrase('{why} Using the lite engine instead.', { why: phrase(why) }));
 	const { wordToPdfLite } = await import('./word-lite');
 	return [await wordToPdfLite(file, params, ctx)];
 };
@@ -398,7 +414,7 @@ const sheetTables: Fallback = async (file, params, ctx, why) => {
 		const support = officeSupport(officeEnvironment(ctx.device.platform));
 		throw new ToolError(why || "The Office engine can't run here.", support.ok ? undefined : support.hint);
 	}
-	ctx.log(`${why} Printing the sheet's table instead (values only, without its formatting).`);
+	ctx.log(phrase("{why} Printing the sheet's table instead (values only, without its formatting).", { why: phrase(why) }));
 	// The CSV to PDF tool's code, run here on the page (Office tools do), not in its usual worker.
 	const [mod, { tools }] = await Promise.all([import('../data/to-pdf.run'), import('../index')]);
 	const meta = tools.find((t) => t.id === 'data.to-pdf')!;

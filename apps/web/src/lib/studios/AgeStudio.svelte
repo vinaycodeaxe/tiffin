@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		age,
@@ -54,14 +55,15 @@
 	);
 
 	const n = (v: number) => formatNumber(v, 'en-IN', 0);
-	const plural = (v: number, word: string) => `${n(v)} ${word}${v === 1 ? '' : 's'}`;
-	const long = (d: YMD) => `${WEEKDAYS[weekday(d)]}, ${formatLongDate(d)}`;
+	const plural = (v: number, word: string) =>
+		`${n(v)} ${word === 'week' ? tr(v === 1 ? 'week' : 'weeks') : tr(v === 1 ? word : word + 's')}`;
+	const long = (d: YMD) => `${tr(WEEKDAYS[weekday(d)])}, ${formatLongDate(d, tr)}`;
 
-	const presets = [
-		{ label: 'Today', value: todayIso },
-		{ label: `1 Jan ${now.y}`, value: `${now.y}-01-01` },
-		{ label: `1 Aug ${now.y}`, value: `${now.y}-08-01` }
-	];
+	const presets = $derived([
+		{ label: tr('Today'), value: todayIso },
+		{ label: tr('1 Jan {y}', { y: now.y }), value: `${now.y}-01-01` },
+		{ label: tr('1 Aug {y}', { y: now.y }), value: `${now.y}-08-01` }
+	]);
 
 	function reset() {
 		dob = '';
@@ -73,16 +75,16 @@
 
 <div class="calc">
 	<section class="card pane" aria-labelledby="age-in-h">
-		<h2 id="age-in-h" class="h">Dates</h2>
+		<h2 id="age-in-h" class="h">{tr('Dates')}</h2>
 		<label class="field">
-			<span class="label">Date of birth</span>
+			<span class="label">{tr('Date of birth')}</span>
 			<input class="input" type="date" bind:value={dob} max="9999-12-31" />
 		</label>
 		<div class="field">
-			<label class="label" for="age-on">Age on</label>
+			<label class="label" for="age-on">{tr('Age on')}</label>
 			<input id="age-on" class="input" type="date" bind:value={on} />
-			<div class="presets no-print" role="group" aria-label="Quick dates">
-				{#each presets as p (p.label)}
+			<div class="presets no-print" role="group" aria-label={tr('Quick dates')}>
+				{#each presets as p, i (i)}
 					<button
 						type="button"
 						class="preset"
@@ -95,36 +97,38 @@
 			</div>
 		</div>
 		<fieldset class="limits">
-			<legend class="label">Age limit (optional)</legend>
+			<legend class="label">{tr('Age limit (optional)')}</legend>
 			<div class="two">
 				<label class="field">
-					<span class="sub">Minimum age</span>
+					<span class="sub">{tr('Minimum age')}</span>
 					<input
+						dir="ltr"
 						class="input mono"
 						type="text"
 						inputmode="numeric"
 						bind:value={minAge}
-						placeholder="e.g. 21"
+						placeholder={tr('e.g. 21')}
 						autocomplete="off"
 					/>
 				</label>
 				<label class="field">
-					<span class="sub">Maximum age</span>
+					<span class="sub">{tr('Maximum age')}</span>
 					<input
+						dir="ltr"
 						class="input mono"
 						type="text"
 						inputmode="numeric"
 						bind:value={maxAge}
-						placeholder="e.g. 32"
+						placeholder={tr('e.g. 32')}
 						autocomplete="off"
 					/>
 				</label>
 			</div>
 			{#if badLimits}
-				<p class="err" role="alert">Use whole years, with the minimum below the maximum.</p>
+				<p class="err" role="alert">{tr('Use whole years, with the minimum below the maximum.')}</p>
 			{:else}
 				<p class="muted small">
-					In completed years on the “age on” date — as written in exam and job notices.
+					{tr('In completed years on the “age on” date — as written in exam and job notices.')}
 				</p>
 			{/if}
 		</fieldset>
@@ -132,48 +136,70 @@
 	</section>
 
 	<section class="card pane result" aria-labelledby="age-out-h">
-		<h2 id="age-out-h" class="h">Age</h2>
+		<h2 id="age-out-h" class="h">{tr('Age')}</h2>
 		<div aria-live="polite">
 			{#if !birth}
-				<p class="muted">Enter a date of birth to see the exact age.</p>
+				<p class="muted">{tr('Enter a date of birth to see the exact age.')}</p>
 			{:else if !cutoff}
-				<p class="muted">Pick the date to calculate the age on.</p>
+				<p class="muted">{tr('Pick the date to calculate the age on.')}</p>
 			{:else if !result}
-				<p class="err">The date of birth is after {formatLongDate(cutoff)}.</p>
+				<p class="err">
+					{tr('The date of birth is after {cutoff}.', { cutoff: formatLongDate(cutoff, tr) })}
+				</p>
 			{:else}
 				<p class="big" data-testid="age-result">
-					<span><strong>{result.years}</strong> {result.years === 1 ? 'year' : 'years'}</span>
-					<span><strong>{result.months}</strong> {result.months === 1 ? 'month' : 'months'}</span>
-					<span><strong>{result.days}</strong> {result.days === 1 ? 'day' : 'days'}</span>
+					<span>
+						<strong>{result.years}</strong>
+						{result.years === 1 ? tr('year') : tr('years')}
+					</span>
+					<span>
+						<strong>{result.months}</strong>
+						{result.months === 1 ? tr('month') : tr('months')}
+					</span>
+					<span><strong>{result.days}</strong> {result.days === 1 ? tr('day') : tr('days')}</span>
 				</p>
-				<p class="muted">on {long(cutoff)}</p>
+				<p class="muted">{tr('on {value}', { value: long(cutoff) })}</p>
 			{/if}
 		</div>
 		{#if result && cutoff}
 			<dl class="facts">
 				<div>
-					<dt>In months</dt>
-					<dd>{plural(result.totalMonths, 'month')} and {plural(result.days, 'day')}</dd>
+					<dt>{tr('In months')}</dt>
+					<dd>
+						{tr('{value} and {value2}', {
+							value: plural(result.totalMonths, 'month'),
+							value2: plural(result.days, 'day')
+						})}
+					</dd>
 				</div>
 				<div>
-					<dt>In weeks</dt>
-					<dd>{plural(result.totalWeeks, 'week')} and {plural(result.weekDays, 'day')}</dd>
+					<dt>{tr('In weeks')}</dt>
+					<dd>
+						{tr('{value} and {value2}', {
+							value: plural(result.totalWeeks, 'week'),
+							value2: plural(result.weekDays, 'day')
+						})}
+					</dd>
 				</div>
 				<div>
-					<dt>In days</dt>
+					<dt>{tr('In days')}</dt>
 					<dd>{plural(result.totalDays, 'day')}</dd>
 				</div>
 				<div>
-					<dt>Born on a</dt>
-					<dd>{WEEKDAYS[result.birthWeekday]}</dd>
+					<dt>{tr('Born on a')}</dt>
+					<dd>{tr(WEEKDAYS[result.birthWeekday])}</dd>
 				</div>
 				<div>
-					<dt>Next birthday</dt>
+					<dt>{tr('Next birthday')}</dt>
 					<dd>
 						{#if result.isBirthday}
-							Today — happy birthday! 🎂
+							{tr('Today — happy birthday! 🎂')}
 						{:else}
-							{long(result.nextBirthday)} · in {plural(result.daysToBirthday, 'day')} (turning {result.turning})
+							{tr('{value} · in {value2} (turning {turning})', {
+								value: long(result.nextBirthday),
+								value2: plural(result.daysToBirthday, 'day'),
+								turning: result.turning
+							})}
 						{/if}
 					</dd>
 				</div>
@@ -184,34 +210,41 @@
 			<div class="verdict" class:ok={check.eligible}>
 				<p>
 					{#if check.eligible}
-						<Chip tone="local" icon="circle-check">Within the age limit</Chip>
+						<Chip tone="local" icon="circle-check">{tr('Within the age limit')}</Chip>
 					{:else}
-						<Chip tone="danger" icon="triangle-exclamation-point">Outside the age limit</Chip>
+						<Chip tone="danger" icon="triangle-exclamation-point">
+							{tr('Outside the age limit')}
+						</Chip>
 					{/if}
 				</p>
 				{#if check.tooYoung}
 					<p>
-						Reaches the minimum age in {plural(check.daysShort, 'day')}.
+						{tr('Reaches the minimum age in {value}.', { value: plural(check.daysShort, 'day') })}
 					</p>
 				{:else if check.tooOld}
-					<p>Above the maximum age on {formatLongDate(cutoff)}.</p>
+					<p>{tr('Above the maximum age on {cutoff}.', { cutoff: formatLongDate(cutoff, tr) })}</p>
 				{/if}
 				<p class="muted small">
 					{#if check.bornOnOrAfter && check.bornOnOrBefore}
-						Qualifying dates of birth: {formatLongDate(check.bornOnOrAfter)} to {formatLongDate(
-							check.bornOnOrBefore
-						)} (both included).
+						{tr('Qualifying dates of birth: {bornOnOrAfter} to {bornOnOrBefore} (both included).', {
+							bornOnOrAfter: formatLongDate(check.bornOnOrAfter, tr),
+							bornOnOrBefore: formatLongDate(check.bornOnOrBefore, tr)
+						})}
 					{:else if check.bornOnOrBefore}
-						Born on or before {formatLongDate(check.bornOnOrBefore)}.
+						{tr('Born on or before {bornOnOrBefore}.', {
+							bornOnOrBefore: formatLongDate(check.bornOnOrBefore, tr)
+						})}
 					{:else if check.bornOnOrAfter}
-						Born on or after {formatLongDate(check.bornOnOrAfter)}.
+						{tr('Born on or after {bornOnOrAfter}.', {
+							bornOnOrAfter: formatLongDate(check.bornOnOrAfter, tr)
+						})}
 					{/if}
 				</p>
 			</div>
 		{/if}
 		<p class="muted small note">
-			<Icon name="info" size={14} /> Born on 29 February? Your birthday counts as 28 February in other
-			years.
+			<Icon name="info" size={14} />
+			{tr('Born on 29 February? Your birthday counts as 28 February in other years.')}
 		</p>
 	</section>
 </div>

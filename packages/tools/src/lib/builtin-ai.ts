@@ -1,3 +1,4 @@
+import { uiLabel } from '@tiffin/core';
 /**
  * Chrome's built-in AI (Translator, LanguageDetector and Summarizer APIs, Chrome 138+).
  * Chrome downloads and runs the models itself; text never leaves the device. Everything here works on
@@ -84,12 +85,12 @@ export const TRANSLATOR_LANGUAGES = [
 	'ja', 'ko', 'lt', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'th', 'tr', 'uk', 'vi', 'zh', 'zh-Hant'
 ];
 
-/** "Hindi · हिन्दी" — the English name plus the language's own name. */
-export function languageLabel(code: string): string {
+/** "Hindi · हिन्दी" — the interface name plus the language's own name. */
+export function languageLabel(code: string, locale = 'en'): string {
 	try {
-		const en = new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code;
+		const translated = new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? code;
 		const own = new Intl.DisplayNames([code], { type: 'language' }).of(code);
-		return own && own.toLowerCase() !== en.toLowerCase() ? `${en} · ${own}` : en;
+		return own && own.toLowerCase() !== translated.toLowerCase() ? `${translated} · ${own}` : translated;
 	} catch {
 		return code;
 	}
@@ -267,11 +268,11 @@ export function subtitlesToText(text: string): string {
 /** A plain-language explanation for errors thrown by Chrome's built-in AI APIs. */
 export function explainAiError(e: unknown): string {
 	const name = (e as { name?: string } | null)?.name;
-	if (name === 'NotAllowedError') return 'Chrome needs a click to start downloading the model — press the button again.';
-	if (name === 'NotSupportedError') return 'Chrome can’t do that for this language or with these options on this device.';
-	if (name === 'QuotaExceededError') return 'This text is too long for the model in one go — try a shorter part.';
-	if (name === 'NetworkError') return 'Chrome couldn’t download the model. Check your connection and try again.';
-	if (name === 'InvalidStateError') return 'The model isn’t ready yet. Try again in a moment.';
+	if (name === 'NotAllowedError') return uiLabel('Chrome needs a click to start downloading the model — press the button again.');
+	if (name === 'NotSupportedError') return uiLabel('Chrome can’t do that for this language or with these options on this device.');
+	if (name === 'QuotaExceededError') return uiLabel('This text is too long for the model in one go — try a shorter part.');
+	if (name === 'NetworkError') return uiLabel('Chrome couldn’t download the model. Check your connection and try again.');
+	if (name === 'InvalidStateError') return uiLabel('The model isn’t ready yet. Try again in a moment.');
 	const message = e instanceof Error ? e.message : String(e ?? '');
 	return message || 'Something went wrong.';
 }

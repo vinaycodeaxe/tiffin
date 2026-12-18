@@ -1,5 +1,5 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { ToolError, type RunFn } from '@tiffin/core';
+import { phrase, ToolError, type RunFn } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { bytesOf, makeFile, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -10,12 +10,17 @@ export const run: RunFn = async (files, params, ctx) => {
 	for (let i = 0; i < files.length; i++) {
 		throwIfAborted(ctx.signal);
 		const f = files[i]!;
-		ctx.progress(i / files.length, `Adding ${f.name}`);
+		ctx.progress(i / files.length, phrase('Adding {name}', { name: f.name }));
 		const src = await loadPdf(await bytesOf(f), f.name, password);
 		const copied = await out.copyPages(src, src.getPageIndices());
 		for (const page of copied) out.addPage(page);
 		total += copied.length;
-		ctx.log(`Added ${copied.length} page${copied.length === 1 ? '' : 's'} from ${f.name}`);
+		ctx.log(
+			phrase(copied.length === 1 ? 'Added {count} page from {name}' : 'Added {count} pages from {name}', {
+				count: copied.length,
+				name: f.name
+			})
+		);
 	}
 	if (total === 0) throw new ToolError('Those PDFs have no pages to merge.');
 	ctx.progress(0.95, 'Writing merged PDF');

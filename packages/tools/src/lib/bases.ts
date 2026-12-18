@@ -1,3 +1,5 @@
+import { english, uiLabel, type Translator } from '@tiffin/core';
+
 /** Integer base conversion with BigInt: any base 2–36, prefixes, two's complement and bit views. */
 
 export type ParseResult = { ok: true; value: bigint; base: number } | { ok: false; error: string };
@@ -5,13 +7,13 @@ export type ParseResult = { ok: true; value: bigint; base: number } | { ok: fals
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';
 const PREFIX: Record<string, number> = { '0x': 16, '0o': 8, '0b': 2 };
 
-export const BASE_NAMES: Record<number, string> = { 2: 'binary', 8: 'octal', 10: 'decimal', 16: 'hexadecimal', 36: 'base 36' };
+export const BASE_NAMES: Record<number, string> = { 2: uiLabel('binary'), 8: uiLabel('octal'), 10: uiLabel('decimal'), 16: uiLabel('hexadecimal'), 36: uiLabel('base 36') };
 
 /**
  * Parse an integer written in `base` (or detect 0x/0o/0b prefixes with `auto`, else decimal).
  * Spaces, underscores and (in decimal) thousands commas are ignored.
  */
-export function parseInteger(input: string, base: number | 'auto' = 'auto'): ParseResult {
+export function parseInteger(input: string, base: number | 'auto' = 'auto', tr: Translator = english): ParseResult {
 	let s = input.trim().replace(/[\s_]/g, '');
 	if (!s) return { ok: false, error: 'Type a number.' };
 	let negative = false;
@@ -35,7 +37,14 @@ export function parseInteger(input: string, base: number | 'auto' = 'auto'): Par
 	const B = BigInt(b);
 	for (const ch of s.toLowerCase()) {
 		const d = allowed.indexOf(ch);
-		if (d < 0) return { ok: false, error: `“${ch}” isn't a ${BASE_NAMES[b] ?? `base-${b}`} digit${b <= 10 ? ` (use 0–${b - 1})` : ` (use 0–9 and a–${DIGITS[b - 1]})`}.` };
+		if (d < 0) return { ok: false, error: tr("“{ch}” isn't a {base} digit ({hint}).", {
+			ch,
+			base: tr(BASE_NAMES[b] ?? `base-${b}`),
+			hint:
+				b <= 10
+					? tr('use 0–{max}', { max: b - 1 })
+					: tr('use 0–9 and a–{max}', { max: DIGITS[b - 1] })
+		}) };
 		value = value * B + BigInt(d);
 	}
 	return { ok: true, value: negative ? -value : value, base: b };

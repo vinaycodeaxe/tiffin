@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { ToolError, type TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { phrase, ToolError, type UiMessage, type TFile } from '@tiffin/core';
+
 	import {
 		annotatePdf,
 		MARK_LIMIT,
@@ -29,8 +31,8 @@
 	let marks = $state.raw<Mark[]>([]);
 	let job = $state.raw<AbortController>();
 	let output = $state.raw<TFile>();
-	let error = $state('');
-	let status = $state('');
+	let error = $state<UiMessage>('');
+	let status = $state<UiMessage>('');
 	let pointer: number | undefined;
 	let stroke = $state.raw<Point[]>([]);
 	let cursor = $state<Point>();
@@ -73,7 +75,7 @@
 		cursor = undefined;
 		page = last.page;
 		marks = marks.slice(0, -1);
-		status = `Undid the last mark on page ${page}.`;
+		status = phrase('Undid the last mark on page {page}.', { page });
 	}
 
 	function drawing(points: Point[], tool: 'highlight' | 'pen'): Mark {
@@ -108,7 +110,9 @@
 		const points = stroke;
 		stopStroke();
 		if (marks.length >= MARK_LIMIT) {
-			error = `Up to ${MARK_LIMIT} marks per copy. Undo a mark to add another.`;
+			error = phrase('Up to {MARK_LIMIT} marks per copy. Undo a mark to add another.', {
+				MARK_LIMIT
+			});
 			return;
 		}
 		if (mode === 'note') {
@@ -181,7 +185,10 @@
 		else return;
 		e.preventDefault();
 		move(clamp(x, y));
-		status = `Cursor ${Math.round(position.x)}, ${Math.round(position.y)} from top left.`;
+		status = phrase('Cursor {x}, {y} from top left.', {
+			x: Math.round(position.x),
+			y: Math.round(position.y)
+		});
 	}
 
 	function keyboardPlace() {
@@ -212,7 +219,9 @@
 		} catch (e) {
 			if (!signal.aborted) {
 				error =
-					e instanceof ToolError ? fileError(e) : `Could not make a checked copy. ${fileError(e)}`;
+					e instanceof ToolError
+						? fileError(e)
+						: phrase('Could not make a checked copy. {value}', { value: phrase(fileError(e)) });
 				status = '';
 			}
 		} finally {
@@ -224,13 +233,15 @@
 <PdfIntake {takeFiles} bind:documents onreset={reset}>
 	{#if source}
 		<p>
-			<strong>Annotations are not redaction.</strong> Marks are drawn onto a copy. Text underneath
-			is still available. To remove information, use
-			<a href={link('/tools/redact-pdf')}>Redact PDF</a>.
+			<strong>{tr('Annotations are not redaction.')}</strong>
+			{tr(
+				'Marks are drawn onto a copy. Text underneath is still available. To remove information, use'
+			)}
+			<a href={link('/tools/redact-pdf')}>{tr('Redact PDF')}</a>.
 		</p>
 		<div class="row">
 			<label class="row">
-				Page
+				{tr('Page')}
 				<select
 					class="input"
 					disabled={!!job}
@@ -242,11 +253,19 @@
 					}}
 				>
 					{#each source.doc.getPages() as _, i (i)}
-						<option value={i + 1}>{i + 1} of {source.doc.getPageCount()}</option>
+						<option value={i + 1}>
+							{tr('{index} of {value}', { index: i + 1, value: source.doc.getPageCount() })}
+						</option>
 					{/each}
 				</select>
 			</label>
-			<span role="status">{marks.length} of {MARK_LIMIT} marks · {onPage.length} on this page</span>
+			<span role="status">
+				{tr('{count} of {MARK_LIMIT} marks · {count2} on this page', {
+					count: marks.length,
+					MARK_LIMIT,
+					count2: onPage.length
+				})}
+			</span>
 		</div>
 		{#if output}
 			<div class="row">
@@ -257,14 +276,14 @@
 						status = '';
 					}}
 				>
-					Edit again
+					{tr('Edit again')}
 				</Button>
-				<PrivateDownload file={output} label="Download PDF" />
+				<PrivateDownload file={output} label={tr('Download PDF')} />
 			</div>
 		{:else}
 			<div class="row">
 				<Segmented
-					label="Mark type"
+					label={tr('Mark type')}
 					options={[
 						{ value: 'highlight', label: 'Highlight' },
 						{ value: 'pen', label: 'Pen' },
@@ -279,62 +298,70 @@
 						}
 					}
 				/>
-				<Button icon="undo-2" disabled={!marks.length || !!job} onclick={undo}>Undo</Button>
+				<Button icon="undo-2" disabled={!marks.length || !!job} onclick={undo}>{tr('Undo')}</Button>
 				<Button
 					variant="primary"
 					disabled={!marks.length || !!stroke.length || !!job}
 					onclick={review}
 				>
-					Review PDF
+					{tr('Review PDF')}
 				</Button>
 			</div>
 			{#if mode === 'note'}
 				<label>
-					Note text
+					{tr('Note text')}
 					<input
 						class="input"
 						autocomplete="off"
 						spellcheck="false"
 						maxlength="120"
 						disabled={!!job}
-						placeholder="One line, then select its position"
+						placeholder={tr('One line, then select its position')}
 						bind:value={note}
 					/>
 				</label>
 			{/if}
 			<p class="muted" id="mark-help">
-				{mode === 'highlight'
-					? 'Drag between opposite corners of the highlight.'
-					: mode === 'pen'
-						? 'Drag to draw a freehand stroke. Up to 2,000 points per stroke and 30,000 in total.'
-						: 'Click to place your note. Latin and Indian scripts are supported; no emoji.'}
-				Keyboard: focus the page and move with arrow keys (Shift for larger steps). Enter places a note
-				or starts and finishes a mark. Escape cancels the current mark.
+				{tr(
+					'{value} Keyboard: focus the page and move with arrow keys (Shift for larger steps). Enter places a note or starts and finishes a mark. Escape cancels the current mark.',
+					{
+						value:
+							mode === 'highlight'
+								? tr('Drag between opposite corners of the highlight.')
+								: mode === 'pen'
+									? tr(
+											'Drag to draw a freehand stroke. Up to 2,000 points per stroke and 30,000 in total.'
+										)
+									: tr(
+											'Click to place your note. Latin and Indian scripts are supported; no emoji.'
+										)
+					}
+				)}
 			</p>
 		{/if}
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		<div class="row">
-			<span role="status">{status}</span>
+			<span role="status">{tr(status)}</span>
 			{#if job}<Button
 					onclick={() => {
 						cancel();
 						status = 'Cancelled. No changes applied.';
 					}}
 				>
-					Cancel
+					{tr('Cancel')}
 				</Button>{/if}
 		</div>
 		<div class="mat">
 			{#if output}
-				<PdfSheet file={output} {page} alt="Checked copy, page {page}" />
+				<PdfSheet file={output} {page} alt={tr('Checked copy, page {page}', { page })} />
 			{:else if view}
-				<PdfSheet file={source.file} {page} alt="Page {page}">
+				<PdfSheet file={source.file} {page} alt={tr('Page {page}', { page })}>
 					{#snippet children(image: Blob)}
 						<div class="drawing">
 							<button
 								type="button"
 								class="paper"
-								aria-label="Mark page {page}"
+								aria-label={tr('Mark page {page}', { page })}
 								aria-describedby="mark-help mark-list"
 								disabled={!!job}
 								onpointerdown={start}
@@ -403,10 +430,10 @@
 								{onPage
 									.map((m) =>
 										m.kind === 'note'
-											? `Note: ${m.text}`
+											? tr('Note: {text}', { text: m.text })
 											: m.kind === 'pen'
-												? 'Pen stroke'
-												: 'Highlight'
+												? tr('Pen stroke')
+												: tr('Highlight')
 									)
 									.join('. ')}
 							</span>
@@ -415,7 +442,7 @@
 				</PdfSheet>
 			{:else}
 				<p role="alert">
-					The visible page area or rotation is unavailable. Choose a different page.
+					{tr('The visible page area or rotation is unavailable. Choose a different page.')}
 				</p>
 			{/if}
 		</div>

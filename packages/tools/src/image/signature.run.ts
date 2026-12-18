@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, encodeToTarget } from '../lib/image';
 import { padJpeg } from '../lib/jpeg';
 import { compose, hexColour, inkAlpha, inkBounds, inkColour, luminance, paperLevel, removeSpecks } from '../lib/signature';
@@ -29,7 +29,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	throwIfAborted(ctx.signal);
 	if (params.specks !== false) {
 		const n = removeSpecks(alpha, W, H, Math.max(8, Math.round(W * H * 0.00002)));
-		if (n) ctx.log(`Removed ${n} speck${n === 1 ? '' : 's'}.`);
+		if (n) ctx.log(phrase(n === 1 ? 'Removed {count} speck.' : 'Removed {count} specks.', { count: n }));
 	}
 	const box = inkBounds(alpha, W, H);
 	if (!box) {
@@ -69,7 +69,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const fit = await encodeToTarget(card, 'jpeg', maxKb * 1000, '#ffffff');
 		let bytes = new Uint8Array(await fit.blob.arrayBuffer());
 		if (output === 'form' && bytes.length < minKb * 1024) bytes = padJpeg(bytes, minKb * 1024);
-		ctx.log(`${w}×${h} px, ${bytes.length} bytes`);
+		ctx.log(phrase('{w}×{h} px, {count} bytes', { w, h, count: bytes.length }));
 		return [makeFile(renameFile(f.name, { ext: 'jpg', suffix: 'signature' }), 'image/jpeg', u8Part(bytes))];
 	}
 
@@ -81,7 +81,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		sg.drawImage(sig, 0, 0, small.width, small.height);
 		sig = small;
 	}
-	ctx.log(`${sig.width}×${sig.height} px, ink rgb(${colour.join(', ')})`);
+	ctx.log(phrase('{width}×{height} px, ink rgb({value})', { width: sig.width, height: sig.height, value: colour.join(', ') }));
 	if (output === 'jpg') {
 		const blob = await encodeImage(sig, 'jpeg', 92, '#ffffff');
 		return [makeFile(renameFile(f.name, { ext: 'jpg', suffix: 'signature' }), 'image/jpeg', blob)];

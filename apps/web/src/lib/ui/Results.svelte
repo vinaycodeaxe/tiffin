@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
-	import { extOf, formatBytes, formatDelta, type TFile, type ToolMeta } from '@tiffin/core';
+	import {
+		extOf,
+		formatBytes,
+		formatDelta,
+		uiLabel,
+		type TFile,
+		type ToolMeta
+	} from '@tiffin/core';
+
 	import { checkKB, kbReview, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
 	import {
 		canSaveToFolder,
@@ -20,6 +29,7 @@
 	import CompareSlider from './CompareSlider.svelte';
 	import FileThumb from './FileThumb.svelte';
 	import Icon from './Icon.svelte';
+	import InstallPrompt from './InstallPrompt.svelte';
 	import MoreStudios from './MoreStudios.svelte';
 	import SupportLink from './SupportLink.svelte';
 
@@ -63,9 +73,9 @@
 	);
 	const warning = $derived(
 		verdicts?.includes('fail')
-			? 'Size target missed'
+			? uiLabel('Size target missed')
 			: verdicts?.includes('review')
-				? 'Review size manually'
+				? uiLabel('Review size manually')
 				: ''
 	);
 	const shrink = $derived(!warning && outputBytes < inputBytes && results.length > 0);
@@ -140,12 +150,22 @@
 	}
 </script>
 
-<section class="results card" class:sample aria-label="Results" bind:this={panel} tabindex="-1">
+<InstallPrompt />
+<section
+	class="results card"
+	class:sample
+	aria-label={tr('Results')}
+	bind:this={panel}
+	tabindex="-1"
+>
 	<header>
 		<div>
-			<p class="eyebrow">Result</p>
+			<p class="eyebrow">{tr('Result')}</p>
 			<h2 class:miss={!!warning}>
-				{#if warning}{warning}{:else}{results.length} file{results.length === 1 ? '' : 's'} ready{/if}
+				{#if warning}{tr(warning)}{:else}{tr(
+						results.length === 1 ? '{count} file ready' : '{count} files ready',
+						{ count: results.length }
+					)}{/if}
 			</h2>
 		</div>
 		<div class="sizes mono">
@@ -181,7 +201,7 @@
 	{#if textPreview}
 		<div class="text-preview">
 			<pre>{text}</pre>
-			<Button size="sm" icon="copy" onclick={copyText}>Copy text</Button>
+			<Button size="sm" icon="copy" onclick={copyText}>{tr('Copy text')}</Button>
 		</div>
 	{/if}
 
@@ -195,15 +215,19 @@
 					{#if target && verdicts}
 						{@const verdict = verdicts[i]}
 						<span class="limit" class:miss={verdict !== 'pass'}>
-							{f.blob.size.toLocaleString('en-US')} bytes · {target.min
-								? `${target.min}–`
-								: 'Max '}{target.max} KB — {verdict === 'pass'
-								? 'Meets size limit'
-								: verdict === 'review'
-									? kbReview
-									: f.blob.size < target.min * 1000
-										? 'Below minimum. Try a higher-resolution scan.'
-										: 'Still too large. Try a smaller source.'}
+							{tr('{size} bytes · {value}{max} KB — {value2}', {
+								size: f.blob.size.toLocaleString('en-US'),
+								value: target.min ? `${target.min}–` : tr('Max') + ' ',
+								max: target.max,
+								value2:
+									verdict === 'pass'
+										? tr('Meets size limit')
+										: verdict === 'review'
+											? tr(kbReview)
+											: f.blob.size < target.min * 1000
+												? tr('Below minimum. Try a higher-resolution scan.')
+												: tr('Still too large. Try a smaller source.')
+							})}
 						</span>
 					{/if}
 				</span>
@@ -212,9 +236,9 @@
 						size="sm"
 						icon="download"
 						onclick={() => download(f, lifetime?.signal)}
-						aria-label="Download {f.name}"
+						aria-label={tr('Download {name}', { name: f.name })}
 					>
-						Download
+						{tr('Download')}
 					</Button>
 				{/if}
 			</li>
@@ -223,24 +247,28 @@
 
 	<div class="actions">
 		{#if results.length > 1}
-			<Button variant="primary" icon="download" onclick={downloadZip}>Download all (.zip)</Button>
+			<Button variant="primary" icon="download" onclick={downloadZip}>
+				{tr('Download all (.zip)')}
+			</Button>
 		{:else if results.length === 1}
 			<Button
 				variant="primary"
 				icon="download"
 				onclick={() => download(results[0]!, lifetime?.signal)}
 			>
-				Download
+				{tr('Download')}
 			</Button>
 		{/if}
 		{#if canShare(results)}
-			<Button icon="share-2" onclick={() => share(results)}>Share</Button>
+			<Button icon="share-2" onclick={() => share(results)}>{tr('Share')}</Button>
 		{/if}
 		{#if results.length > 1 && canSaveToFolder()}
-			<Button icon="folder-down" onclick={() => saveToFolder(results)}>Save to folder</Button>
+			<Button icon="folder-down" onclick={() => saveToFolder(results)}>
+				{tr('Save to folder')}
+			</Button>
 		{/if}
 		{#if onsaverecipe}
-			<Button variant="ghost" icon="layers" onclick={onsaverecipe}>Save as recipe</Button>
+			<Button variant="ghost" icon="layers" onclick={onsaverecipe}>{tr('Save as recipe')}</Button>
 		{/if}
 		{#if results.length && complete && !warning && !tool?.privateWorkspace && !prefs.calm}
 			<SupportLink afterResult />
@@ -249,12 +277,12 @@
 
 	{#if nextTools.length}
 		<div class="next">
-			<p class="eyebrow">Next step — no re-upload</p>
+			<p class="eyebrow">{tr('Next step — no re-upload')}</p>
 			<div class="chips">
 				{#each nextTools as t (t.id)}
 					<button type="button" class="next-chip" onclick={() => continueWith(t)}>
 						<Icon name={t.icon} size={16} />
-						{t.title}
+						{tr(t.title)}
 					</button>
 				{/each}
 			</div>

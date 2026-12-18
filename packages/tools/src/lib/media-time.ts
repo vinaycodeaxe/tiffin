@@ -2,13 +2,16 @@
  * Times in media, read and written the way people type them. No Mediabunny here: pages import this (the trim
  * range assist, the recorder), and Mediabunny stays in the workers that convert media.
  */
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 
 /** "1:23", "01:02:03.5", "83.2" or "90s" → seconds; empty → null. Throws on nonsense. */
 export function parseTime(text: string): number | null {
 	const s = text.trim().toLowerCase().replace(/s$/, '');
 	if (!s) return null;
-	if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(s)) throw new ToolError(`“${text}” isn't a time.`, 'Use seconds (90) or minutes:seconds (1:30).');
+	if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(s)) throw new ToolError(
+		phrase("“{text}” isn't a time.", { text }),
+		'Use seconds (90) or minutes:seconds (1:30).'
+	);
 	return s.split(':').reduce((acc, part) => acc * 60 + Number(part), 0);
 }
 

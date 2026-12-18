@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import type { TFile, UiMessage } from '@tiffin/core';
 	import { CURRENCIES } from '@tiffin/tools/lib/invoice';
 	import Button from '#lib/ui/Button.svelte';
 	import DataDesk from '../DataDesk.svelte';
@@ -19,7 +20,7 @@
 		heading: string;
 		output: string;
 		code?: string;
-		error: string;
+		error: UiMessage;
 		onreset: () => void;
 		fields: Snippet;
 		children: Snippet;
@@ -49,39 +50,47 @@
 		>
 			<h2 id="inputs-heading">{heading}</h2>
 			<p class="hint muted">
-				On this page only. Reset or leave to discard your entries. No drafts or values in links.
+				{tr(
+					'On this page only. Reset or leave to discard your entries. No drafts or values in links.'
+				)}
 			</p>
 			{#if unexpectedFiles}
-				<p role="alert">Enter the details below. This tool does not read files.</p>
+				<p role="alert">{tr('Enter the details below. This tool does not read files.')}</p>
 			{/if}
 			{#if code !== undefined}
 				<label>
-					Currency
+					{tr('Currency')}
 					<select class="input" autocomplete="off" bind:value={code}>
 						{#each CURRENCIES as cur (cur.code)}
-							<option value={cur.code}>{cur.code} · {cur.major[1]}</option>
+							<option value={cur.code}>{cur.code} · {tr(cur.major[1])}</option>
 						{/each}
 					</select>
 				</label>
 				<p class="hint muted">
-					{code === 'JPY' ? 'Enter whole yen' : 'Enter amounts with up to two decimal places'},
-					without grouping marks. Changing currency does not convert amounts.
+					{tr('{value}, without grouping marks. Changing currency does not convert amounts.', {
+						value:
+							code === 'JPY'
+								? tr('Enter whole yen')
+								: tr('Enter amounts with up to two decimal places')
+					})}
 				</p>
 			{/if}
 			{@render fields()}
-			{#if error && edited}<p role="alert">{error}</p>{/if}
+			{#if error && edited}<p role="alert">{tr(error)}</p>{/if}
 			<div class="actions">
-				<Button variant="ghost" icon="rotate-ccw" onclick={reset}>Reset</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Reset')}</Button>
 			</div>
 		</section>
 		<section class="pane card result" aria-labelledby="output-heading">
 			<h2 id="output-heading">{output}{code ? ` · ${code}` : ''}</h2>
 			{#if error}
-				<p class="muted">Complete the details to see {output.toLowerCase()} here.</p>
+				<p class="muted">
+					{tr('Complete the details to see {output} here.', { output: output.toLowerCase() })}
+				</p>
 			{:else}
 				{@render children()}
 				<div class="actions no-print">
-					<Button icon="printer" onclick={() => window.print()}>Print</Button>
+					<Button icon="printer" onclick={() => window.print()}>{tr('Print')}</Button>
 				</div>
 			{/if}
 		</section>

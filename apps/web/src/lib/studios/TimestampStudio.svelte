@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		addDuration,
@@ -45,11 +47,15 @@
 	let zoneIn = $state(here);
 	const zoneOk = $derived(isValidZone(zoneIn));
 	const parsed = $derived(
-		parseInstant(input, {
-			unit,
-			zone: zoneOk ? zoneIn : 'UTC',
-			now: input.trim() ? undefined : now
-		})
+		parseInstant(
+			input,
+			{
+				unit,
+				zone: zoneOk ? zoneIn : 'UTC',
+				now: input.trim() ? undefined : now
+			},
+			tr
+		)
 	);
 	const ms = $derived(parsed ? nsToMs(parsed.ns) : 0);
 	const wall = $derived(parsed ? wallTime(ms, 'UTC') : null);
@@ -63,7 +69,7 @@
 			{ label: 'Unix nanoseconds', value: nsToEpoch(parsed.ns, 'ns') },
 			{ label: 'ISO 8601 (UTC)', value: toIso(parsed.ns, 'UTC') },
 			...(zoneOk && zoneIn !== 'UTC'
-				? [{ label: `ISO 8601 (${zoneIn})`, value: toIso(parsed.ns, zoneIn) }]
+				? [{ label: tr('ISO 8601 ({zoneIn})', { zoneIn }), value: toIso(parsed.ns, zoneIn) }]
 				: []),
 			{ label: 'RFC 2822', value: toRfc2822(ms, zoneOk ? zoneIn : 'UTC') },
 			{ label: 'HTTP date', value: new Date(ms).toUTCString() },
@@ -126,7 +132,7 @@
 <div class="studio">
 	<div class="top">
 		<Segmented
-			label="Mode"
+			label={tr('Mode')}
 			bind:value={tab}
 			options={[
 				{ value: 'convert', label: 'Convert' },
@@ -137,8 +143,9 @@
 		/>
 		{#if tab !== 'calendar'}
 			<label class="zone">
-				<span class="label">Time zone for dates without an offset</span>
+				<span class="label">{tr('Time zone for dates without an offset')}</span>
 				<input
+					dir="ltr"
 					class="input mono"
 					list="tz-list"
 					bind:value={zoneIn}
@@ -149,79 +156,88 @@
 		{/if}
 	</div>
 	{#if tab !== 'calendar' && !zoneOk}<p class="err" role="alert">
-			Unknown time zone “{zoneIn}” — using UTC.
+			{tr('Unknown time zone “{zoneIn}” — using UTC.', { zoneIn })}
 		</p>{/if}
 
 	{#if tab === 'calendar'}
 		<Calendar />
 	{:else if tab === 'convert'}
-		<section class="card pane" aria-label="Convert a timestamp">
+		<section class="card pane" aria-label={tr('Convert a timestamp')}>
 			<div class="row">
 				<label class="field grow">
-					<span class="label">Timestamp or date</span>
+					<span class="label">{tr('Timestamp or date')}</span>
 					<input
+						dir="ltr"
 						id="ts-input"
 						class="input mono"
 						bind:value={input}
-						placeholder="{Math.floor(now / 1000)} · 2025-03-14 09:30 · 2025-03-14T04:00:00Z"
+						placeholder={tr('{now} · 2025-03-14 09:30 · 2025-03-14T04:00:00Z', {
+							now: Math.floor(now / 1000)
+						})}
 						spellcheck="false"
 						autocomplete="off"
 					/>
 				</label>
 				<label class="field">
-					<span class="label">Unit</span>
+					<span class="label">{tr('Unit')}</span>
 					<select class="input" bind:value={unit}>
-						<option value="auto">Auto-detect</option>
-						<option value="s">Seconds</option>
-						<option value="ms">Milliseconds</option>
-						<option value="us">Microseconds</option>
-						<option value="ns">Nanoseconds</option>
+						<option value="auto">{tr('Auto-detect')}</option>
+						<option value="s">{tr('Seconds')}</option>
+						<option value="ms">{tr('Milliseconds')}</option>
+						<option value="us">{tr('Microseconds')}</option>
+						<option value="ns">{tr('Nanoseconds')}</option>
 					</select>
 				</label>
 				<Button icon="clock" onclick={() => (input = String(Math.floor(Date.now() / 1000)))}>
-					Now
+					{tr('Now')}
 				</Button>
 			</div>
 			{#if parsed}
 				<p class="muted small" aria-live="polite">
-					Read as <strong>{parsed.as}</strong>{parsed.gap
-						? ' — that time is skipped by a clock change, shown just after it'
+					{tr('Read as')} <strong>{tr(parsed.as)}</strong>{parsed.gap
+						? ' ' + tr('— that time is skipped by a clock change, shown just after it')
 						: ''}.
-					{#if !input.trim()}Showing the current time.{/if}
+					{#if !input.trim()}{tr('Showing the current time.')}{/if}
 				</p>
 				<dl class="kv">
 					{#each outputs as o (o.label)}
 						<div>
-							<dt>{o.label}</dt>
+							<dt>{tr(o.label)}</dt>
 							<dd>
 								<code>{o.value}</code>
-								<CopyButton text={o.value} variant="ghost" ariaLabel="Copy {o.label}" />
+								<CopyButton
+									text={o.value}
+									variant="ghost"
+									ariaLabel={tr('Copy {label}', { label: tr(o.label) })}
+								/>
 							</dd>
 						</div>
 					{/each}
 				</dl>
 			{:else}
 				<p class="err" role="alert">
-					<Icon name="triangle-exclamation-point" size={16} /> Couldn't read that as a time. Try seconds,
-					milliseconds or a date like 2025-03-14 09:30.
+					<Icon name="triangle-exclamation-point" size={16} />
+					{tr(
+						"Couldn't read that as a time. Try seconds, milliseconds or a date like 2025-03-14 09:30."
+					)}
 				</p>
 			{/if}
 		</section>
 
 		{#if parsed}
 			<section class="card pane" aria-labelledby="zones-h">
-				<h2 id="zones-h" class="h">Around the world</h2>
+				<h2 id="zones-h" class="h">{tr('Around the world')}</h2>
 				<ul class="zones">
 					{#each shown as z (z)}
 						<li>
-							<span class="zname">{z}{z === here ? ' (you)' : ''}</span>
-							<span class="ztime">{toHuman(ms, z)}</span>
+							<span class="zname">{z}{z === here ? ' ' + tr('(you)') : ''}</span>
+							<span class="ztime">{toHuman(ms, z, language.current)}</span>
 							<code class="muted">{toIso(parsed.ns, z)}</code>
 							<Button
 								size="sm"
 								variant="ghost"
 								icon="x"
-								aria-label="Remove {z}"
+								aria-label={tr('Remove {z}', { z })}
 								onclick={() => (shown = shown.filter((x) => x !== z))}
 							></Button>
 						</li>
@@ -229,98 +245,115 @@
 				</ul>
 				<div class="row">
 					<label class="field grow">
-						<span class="label">Add a time zone</span>
+						<span class="label">{tr('Add a time zone')}</span>
 						<input
+							dir="ltr"
 							class="input mono"
 							list="tz-list"
 							bind:value={newZone}
-							placeholder="e.g. Europe/Berlin"
+							placeholder={tr('e.g. Europe/Berlin')}
 							spellcheck="false"
 							onkeydown={(e) => e.key === 'Enter' && addZone()}
 						/>
 					</label>
-					<Button icon="plus" onclick={addZone} disabled={!isValidZone(newZone.trim())}>Add</Button>
+					<Button icon="plus" onclick={addZone} disabled={!isValidZone(newZone.trim())}>
+						{tr('Add')}
+					</Button>
 				</div>
 			</section>
 		{/if}
 	{:else if tab === 'diff'}
-		<section class="card pane" aria-label="Difference between two dates">
+		<section class="card pane" aria-label={tr('Difference between two dates')}>
 			<div class="two">
 				<label class="field">
-					<span class="label">From</span>
+					<span class="label">{tr('From')}</span>
 					<input
+						dir="ltr"
 						id="diff-from"
 						class="input mono"
 						bind:value={fromText}
-						placeholder="2025-01-01 or a timestamp"
+						placeholder={tr('2025-01-01 or a timestamp')}
 						spellcheck="false"
 					/>
 				</label>
 				<label class="field">
-					<span class="label">To</span>
+					<span class="label">{tr('To')}</span>
 					<input
+						dir="ltr"
 						id="diff-to"
 						class="input mono"
 						bind:value={toText}
-						placeholder="now"
+						placeholder={tr('now')}
 						spellcheck="false"
 					/>
 				</label>
 			</div>
 			<p class="muted small">
-				Weekdays include the earlier date and exclude the later date. Use Weeks & working days to
-				deduct holidays.
+				{tr(
+					'Weekdays include the earlier date and exclude the later date. Use Weeks & working days to deduct holidays.'
+				)}
 			</p>
 			{#if diff}
 				<p class="big" aria-live="polite">
-					{diff.sign < 0 ? '−' : ''}{diff.years} years, {diff.months} months, {diff.days} days,
-					{diff.hours} h {diff.minutes} min {diff.seconds} s
+					{tr(
+						'{value}{years} years, {months} months, {days} days, {hours} h {minutes} min {seconds} s',
+						{
+							value: diff.sign < 0 ? '−' : '',
+							years: diff.years,
+							months: diff.months,
+							days: diff.days,
+							hours: diff.hours,
+							minutes: diff.minutes,
+							seconds: diff.seconds
+						}
+					)}
 				</p>
 				<dl class="kv">
 					<div>
-						<dt>Total days</dt>
+						<dt>{tr('Total days')}</dt>
 						<dd><code>{fmt(diff.totalDays)}</code></dd>
 					</div>
 					<div>
-						<dt>Weeks</dt>
+						<dt>{tr('Weeks')}</dt>
 						<dd><code>{fmt(diff.totalDays / 7)}</code></dd>
 					</div>
 					<div>
-						<dt>Weekdays (Mon–Fri)</dt>
+						<dt>{tr('Weekdays (Mon–Fri)')}</dt>
 						<dd><code>{diff.weekdays}</code></dd>
 					</div>
 					<div>
-						<dt>Total hours</dt>
+						<dt>{tr('Total hours')}</dt>
 						<dd><code>{fmt(diff.totalHours)}</code></dd>
 					</div>
 					<div>
-						<dt>Total minutes</dt>
+						<dt>{tr('Total minutes')}</dt>
 						<dd><code>{fmt(diff.totalMinutes, 0)}</code></dd>
 					</div>
 					<div>
-						<dt>Total seconds</dt>
+						<dt>{tr('Total seconds')}</dt>
 						<dd><code>{fmt(diff.totalSeconds, 3)}</code></dd>
 					</div>
 				</dl>
 			{:else}
-				<p class="muted">Enter two dates or timestamps (empty means now).</p>
+				<p class="muted">{tr('Enter two dates or timestamps (empty means now).')}</p>
 			{/if}
 		</section>
 	{:else}
-		<section class="card pane" aria-label="Add or subtract time">
+		<section class="card pane" aria-label={tr('Add or subtract time')}>
 			<label class="field">
-				<span class="label">Start</span>
+				<span class="label">{tr('Start')}</span>
 				<input
+					dir="ltr"
 					id="add-base"
 					class="input mono"
 					bind:value={baseText}
-					placeholder="now"
+					placeholder={tr('now')}
 					spellcheck="false"
 				/>
 			</label>
 			<div class="row">
 				<Segmented
-					label="Operation"
+					label={tr('Operation')}
 					size="sm"
 					bind:value={sign}
 					options={[
@@ -329,14 +362,14 @@
 					]}
 				/>
 				<label class="field">
-					<span class="label">Amount</span>
+					<span class="label">{tr('Amount')}</span>
 					<input id="add-amount" class="input mono" type="number" bind:value={amount} />
 				</label>
 				<label class="field">
-					<span class="label">Unit</span>
+					<span class="label">{tr('Unit')}</span>
 					<select class="input" bind:value={addUnit}>
-						{#each ['seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'] as u (u)}
-							<option value={u}>{u}</option>
+						{#each [uiLabel('seconds'), uiLabel('minutes'), uiLabel('hours'), 'days', uiLabel('weeks'), 'months', 'years'] as u (u)}
+							<option value={u}>{tr(u)}</option>
 						{/each}
 					</select>
 				</label>
@@ -344,8 +377,8 @@
 			{#if added !== null}
 				<dl class="kv" aria-live="polite">
 					<div>
-						<dt>Result ({zoneOk ? zoneIn : 'UTC'})</dt>
-						<dd>{toHuman(added, zoneOk ? zoneIn : 'UTC')}</dd>
+						<dt>{tr('Result ({value})', { value: zoneOk ? zoneIn : 'UTC' })}</dt>
+						<dd>{toHuman(added, zoneOk ? zoneIn : 'UTC', language.current)}</dd>
 					</div>
 					<div>
 						<dt>ISO 8601</dt>
@@ -354,24 +387,24 @@
 							<CopyButton
 								text={toIso(BigInt(added) * 1_000_000n, zoneOk ? zoneIn : 'UTC')}
 								variant="ghost"
-								ariaLabel="Copy ISO 8601"
+								ariaLabel={tr('Copy ISO 8601')}
 							/>
 						</dd>
 					</div>
 					<div>
-						<dt>Unix seconds</dt>
+						<dt>{tr('Unix seconds')}</dt>
 						<dd>
 							<code>{Math.floor(added / 1000)}</code>
 							<CopyButton
 								text={String(Math.floor(added / 1000))}
 								variant="ghost"
-								ariaLabel="Copy Unix seconds"
+								ariaLabel={tr('Copy Unix seconds')}
 							/>
 						</dd>
 					</div>
 				</dl>
 			{:else}
-				<p class="err" role="alert">Enter a valid start date and amount.</p>
+				<p class="err" role="alert">{tr('Enter a valid start date and amount.')}</p>
 			{/if}
 		</section>
 	{/if}

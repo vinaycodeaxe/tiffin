@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { phrase, messageDetail, type UiMessage } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import {
 		base32Decode,
@@ -38,8 +41,8 @@
 	let digits = $state(6);
 	let period = $state(30);
 	let algorithm = $state<OtpAlgorithm>('SHA-1');
-	let error = $state<string | null>(null);
-	let notice = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
+	let notice = $state<UiMessage | null>(null);
 
 	const newId = () => crypto.randomUUID();
 	const title = (a: OtpAccount) => a.issuer || a.label || 'Account';
@@ -125,15 +128,20 @@
 					: { ...a, label: a.label || fallbackName.trim() }
 			}));
 			entries = [...entries, ...fresh];
-			notice =
-				`Added ${fresh.length} account${fresh.length === 1 ? '' : 's'}.` +
-				(skipped
-					? ` ${skipped} couldn't be imported (MD5 codes aren't supported by browsers).`
-					: '');
+			const added = phrase(
+				fresh.length === 1 ? 'Added {count} account.' : 'Added {count} accounts.',
+				{ count: fresh.length }
+			);
+			notice = skipped
+				? phrase(
+						"{added} {skipped} couldn't be imported (MD5 codes aren't supported by browsers).",
+						{ added, skipped }
+					)
+				: added;
 			input = '';
 			name = '';
 		} catch (e) {
-			error = (e as Error).message;
+			error = messageDetail(e);
 		}
 	}
 
@@ -183,7 +191,7 @@
 			for (const f of files) {
 				const bitmap = await createImageBitmap(f).catch(() => null);
 				if (!bitmap) {
-					error = `Couldn't read “${f.name}” as an image.`;
+					error = phrase("Couldn't read “{name}” as an image.", { name: f.name });
 					continue;
 				}
 				const found = await scanImage(bitmap, assetUrl);
@@ -193,7 +201,7 @@
 				else
 					error = found.length
 						? 'That QR code isn’t a 2FA setup code.'
-						: `No QR code found in “${f.name}”.`;
+						: phrase('No QR code found in “{name}”.', { name: f.name });
 			}
 		} finally {
 			scanning = false;
@@ -245,7 +253,7 @@
 
 <div class="studio">
 	<section class="card pane" aria-labelledby="totp-add-h">
-		<h2 id="totp-add-h" class="h">Add an account</h2>
+		<h2 id="totp-add-h" class="h">{tr('Add an account')}</h2>
 		<form
 			class="add"
 			onsubmit={(e) => {
@@ -254,8 +262,9 @@
 			}}
 		>
 			<label class="field">
-				<span class="label">Secret key or otpauth:// link</span>
+				<span class="label">{tr('Secret key or otpauth:// link')}</span>
 				<input
+					dir="ltr"
 					class="input mono"
 					bind:value={input}
 					autocomplete="off"
@@ -265,21 +274,26 @@
 				/>
 			</label>
 			<label class="field">
-				<span class="label">Name (optional)</span>
-				<input class="input" bind:value={name} autocomplete="off" placeholder="e.g. Work email" />
+				<span class="label">{tr('Name (optional)')}</span>
+				<input
+					class="input"
+					bind:value={name}
+					autocomplete="off"
+					placeholder={tr('e.g. Work email')}
+				/>
 			</label>
 			<details class="adv">
-				<summary>Settings for a bare secret key</summary>
+				<summary>{tr('Settings for a bare secret key')}</summary>
 				<div class="grid4">
 					<label class="field">
-						<span class="sub">Type</span>
+						<span class="sub">{tr('Type')}</span>
 						<select class="input" bind:value={type}>
-							<option value="totp">Time-based (TOTP)</option>
-							<option value="hotp">Counter (HOTP)</option>
+							<option value="totp">{tr('Time-based (TOTP)')}</option>
+							<option value="hotp">{tr('Counter (HOTP)')}</option>
 						</select>
 					</label>
 					<label class="field">
-						<span class="sub">Digits</span>
+						<span class="sub">{tr('Digits')}</span>
 						<select class="input" bind:value={digits}>
 							<option value={6}>6</option>
 							<option value={7}>7</option>
@@ -287,14 +301,14 @@
 						</select>
 					</label>
 					<label class="field">
-						<span class="sub">Period</span>
+						<span class="sub">{tr('Period')}</span>
 						<select class="input" bind:value={period}>
 							<option value={30}>30 s</option>
 							<option value={60}>60 s</option>
 						</select>
 					</label>
 					<label class="field">
-						<span class="sub">Algorithm</span>
+						<span class="sub">{tr('Algorithm')}</span>
 						<select class="input" bind:value={algorithm}>
 							<option value="SHA-1">SHA-1</option>
 							<option value="SHA-256">SHA-256</option>
@@ -302,10 +316,12 @@
 						</select>
 					</label>
 				</div>
-				<p class="muted small">Links and QR codes carry their own settings.</p>
+				<p class="muted small">{tr('Links and QR codes carry their own settings.')}</p>
 			</details>
 			<div class="actions">
-				<Button type="submit" variant="primary" icon="plus" disabled={!input.trim()}>Add</Button>
+				<Button type="submit" variant="primary" icon="plus" disabled={!input.trim()}>
+					{tr('Add')}
+				</Button>
 			</div>
 		</form>
 
@@ -313,40 +329,41 @@
 			<DropZone
 				onfiles={(f: File[]) => void scanFiles(f)}
 				accept={['image/*']}
-				title="Or drop a screenshot of the QR code"
-				hint="Setup QR codes and Google Authenticator exports"
+				title={tr('Or drop a screenshot of the QR code')}
+				hint={tr('Setup QR codes and Google Authenticator exports')}
 				paste
 			/>
 			<div class="actions">
 				{#if camera}
-					<Button icon="square" onclick={stopCamera}>Stop camera</Button>
+					<Button icon="square" onclick={stopCamera}>{tr('Stop camera')}</Button>
 				{:else}
-					<Button icon="camera" onclick={startCamera}>Scan with camera</Button>
+					<Button icon="camera" onclick={startCamera}>{tr('Scan with camera')}</Button>
 				{/if}
 			</div>
 			{#if camera}<video bind:this={video} class="cam" playsinline muted></video>{/if}
-			{#if scanning}<p class="muted">Reading the code…</p>{/if}
+			{#if scanning}<p class="muted">{tr('Reading the code…')}</p>{/if}
 		</div>
 		<div aria-live="polite">
 			{#if error}<p class="err">
 					<Icon name="triangle-exclamation-point" size={16} />
-					{error}
+					{tr(error)}
 				</p>{/if}
-			{#if notice}<p class="ok"><Icon name="circle-check" size={16} /> {notice}</p>{/if}
+			{#if notice}<p class="ok"><Icon name="circle-check" size={16} /> {tr(notice)}</p>{/if}
 		</div>
 	</section>
 
 	<section class="card pane" aria-labelledby="totp-list-h">
 		<div class="row">
-			<h2 id="totp-list-h" class="h">Codes</h2>
-			<span class="muted small mono" title="Codes depend on this clock being right">
-				Device time {deviceTime}
+			<h2 id="totp-list-h" class="h">{tr('Codes')}</h2>
+			<span class="muted small mono" title={tr('Codes depend on this clock being right')}>
+				{tr('Device time {deviceTime}', { deviceTime })}
 			</span>
 		</div>
 		{#if !entries.length}
 			<p class="muted">
-				Your codes appear here. Keys stay in this tab — nothing is sent or saved unless you choose
-				to remember them below.
+				{tr(
+					'Your codes appear here. Keys stay in this tab — nothing is sent or saved unless you choose to remember them below.'
+				)}
 			</p>
 		{:else}
 			<ul class="accounts">
@@ -359,7 +376,11 @@
 							{#if a.issuer && a.label}<span class="muted small">{a.label}</span>{/if}
 						</div>
 						<div class="code-row">
-							<output class="code mono" data-testid="otp-code" aria-label="Code for {title(a)}">
+							<output
+								class="code mono"
+								data-testid="otp-code"
+								aria-label={tr('Code for {value}', { value: title(a) })}
+							>
 								{codes[e.id] ? groupCode(codes[e.id]!) : '•••'}
 							</output>
 							{#if a.type === 'totp'}
@@ -372,9 +393,11 @@
 							{/if}
 						</div>
 						<div class="actions">
-							<CopyButton text={codes[e.id] ?? ''} label="Copy code" />
+							<CopyButton text={codes[e.id] ?? ''} label={tr('Copy code')} />
 							{#if a.type === 'hotp'}
-								<Button size="sm" icon="refresh-cw" onclick={() => next(e.id)}>Next code</Button>
+								<Button size="sm" icon="refresh-cw" onclick={() => next(e.id)}>
+									{tr('Next code')}
+								</Button>
 							{/if}
 							<Button
 								size="sm"
@@ -383,13 +406,13 @@
 								aria-expanded={qrFor === e.id}
 								onclick={() => (qrFor = qrFor === e.id ? null : e.id)}
 							>
-								{qrFor === e.id ? 'Hide QR' : 'Show QR'}
+								{qrFor === e.id ? tr('Hide QR') : tr('Show QR')}
 							</Button>
 							<Button
 								size="sm"
 								variant="ghost"
 								icon="trash"
-								aria-label="Remove {title(a)}"
+								aria-label={tr('Remove {value}', { value: title(a) })}
 								onclick={() => remove(e.id)}
 							></Button>
 						</div>
@@ -397,8 +420,9 @@
 							<div class="qr">
 								<canvas bind:this={qrCanvas} width="240" height="240" aria-hidden="true"></canvas>
 								<p class="muted small">
-									Scan with your phone's authenticator to move this account. The code contains the
-									secret key — don't share it.
+									{tr(
+										"Scan with your phone's authenticator to move this account. The code contains the secret key — don't share it."
+									)}
 								</p>
 							</div>
 						{/if}
@@ -408,12 +432,13 @@
 		{/if}
 		<label class="check remember">
 			<input type="checkbox" bind:checked={remember} />
-			<span>Remember these accounts on this device</span>
+			<span>{tr('Remember these accounts on this device')}</span>
 		</label>
 		<p class="warn small" class:on={remember}>
-			<Icon name="triangle-exclamation-point" size={14} /> Saved keys are stored unencrypted in this browser.
-			Anyone who can use this browser profile could copy them. For important accounts, keep a dedicated
-			authenticator app or password manager.
+			<Icon name="triangle-exclamation-point" size={14} />
+			{tr(
+				'Saved keys are stored unencrypted in this browser. Anyone who can use this browser profile could copy them. For important accounts, keep a dedicated authenticator app or password manager.'
+			)}
 		</p>
 	</section>
 </div>

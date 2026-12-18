@@ -1,5 +1,5 @@
 import { rgb } from '@cantoo/pdf-lib';
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { parseISODate, toISODate } from '../lib/dates';
 import { loadUnlockedPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { displayToPdf, visiblePage } from '../lib/pdf-edit';
@@ -55,7 +55,10 @@ export const run: RunFn = async (files, params, ctx) => {
 	const text = watermark ? await pdfTextFonts(doc, ctx, [watermark], { bold: true }) : null;
 	const missing = text?.unsupported([watermark], { bold: true }) ?? [];
 	if (missing.length)
-		throw new ToolError(`The watermark contains characters Tiffin’s fonts can’t draw: “${missing.slice(0, 8).join('')}”.`, 'Use letters in Latin or India’s scripts, numbers and common punctuation.');
+		throw new ToolError(
+			phrase('The watermark contains characters Tiffin’s fonts can’t draw: “{value}”.', { value: missing.slice(0, 8).join('') }),
+			'Use letters in Latin or India’s scripts, numbers and common punctuation.'
+		);
 
 	pages.forEach((page, i) => {
 		throwIfAborted(ctx.signal);
@@ -80,7 +83,10 @@ export const run: RunFn = async (files, params, ctx) => {
 			const top = index === 0;
 			const inset = margin + (numbers && topNumber === top ? size * 1.6 : 0);
 			if (font.measure(line, size) > width - 2 * margin || inset + size > height / 2)
-				throw new ToolError(`The header or footer does not fit on page ${i + 1}.`, 'Shorten the text or reduce Number size.');
+				throw new ToolError(
+					phrase('The header or footer does not fit on page {index}.', { index: i + 1 }),
+					'Shorten the text or reduce Number size.'
+				);
 			font.draw(page, line, { ...displayToPdf(geometry, margin, top ? inset : height - inset + size / 2), size, color: ink, rotate: rotation });
 		}
 		if (numbers) {
@@ -92,7 +98,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			font.draw(page, label, { ...displayToPdf(geometry, x, y), size, color: ink, rotate: rotation });
 		}
 	});
-	ctx.log(`Stamped ${total} page(s)`);
+	ctx.log(phrase('Stamped {total} page(s)', { total }));
 	const name = renameFile(f.name, { suffix: 'stamped' });
 	return [fields ? await checkedPdf(doc, pages, name, ctx.signal) : makeFile(name, PDF_MIME, u8Part(await savePdf(doc)))];
 };

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from './Button.svelte';
 
 	interface Props {
@@ -8,11 +10,11 @@
 		label?: string;
 	}
 
-	let { onfiles, facing = 'environment', label = 'Take a photo' }: Props = $props();
+	let { onfiles, facing = 'environment', label = uiLabel('Take a photo') }: Props = $props();
 	let input: HTMLInputElement | undefined = $state();
 </script>
 
-<Button icon="camera" onclick={() => input?.click()}>{label}</Button>
+<Button icon="camera" onclick={() => input?.click()}>{tr(label)}</Button>
 <input
 	bind:this={input}
 	class="visually-hidden"

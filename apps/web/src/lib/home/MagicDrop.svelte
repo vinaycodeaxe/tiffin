@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { tick } from 'svelte';
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
@@ -92,7 +93,7 @@
 
 <div class="magic">
 	{#if !dropped.length}
-		<DropZone {onfiles} variant="hero" paste title="Drop or paste files here">
+		<DropZone {onfiles} variant="hero" paste title={tr('Drop or paste files here')}>
 			{#snippet children(choose)}
 				<div class="landing">
 					<div class="art" aria-hidden="true">
@@ -101,23 +102,23 @@
 						<span class="sound"><Icon name="audio-lines" size={24} /></span>
 					</div>
 					<div>
-						<p class="title">Drop or paste files here</p>
+						<p class="title">{tr('Drop or paste files here')}</p>
 						<p class="hint muted" role="status">
-							{busy ? 'Preparing…' : "We'll suggest tools that fit."}
+							{busy ? tr('Preparing…') : tr("We'll suggest tools that fit.")}
 						</p>
 					</div>
 					<div class="actions">
 						<Button variant="primary" icon="folder-open" disabled={busy} onclick={choose}>
-							Choose files
+							{tr('Choose files')}
 						</Button>
 						{#if sampleHref}
 							<Button
 								icon="play"
 								disabled={busy}
 								onclick={trySample}
-								title="Try Compress image with the sunset illustration"
+								title={tr('Try Compress image with the sunset illustration')}
 							>
-								Try a sample
+								{tr('Try a sample')}
 							</Button>
 						{/if}
 					</div>
@@ -133,34 +134,39 @@
 				</div>
 				<div class="meta">
 					<h2 id="magic-h" tabindex="-1" bind:this={heading}>
-						What should we do with {dropped.length === 1
-							? `“${dropped[0]!.name}”`
-							: `${dropped.length} files`}?
+						{tr('What should we do with {value}?', {
+							value:
+								dropped.length === 1
+									? `“${dropped[0]!.name}”`
+									: tr('{count} files', { count: dropped.length })
+						})}
 					</h2>
-					<p class="muted mono small">{formatBytes(total)} · still only on this device</p>
+					<p class="muted mono small">
+						{tr('{total} · still only on this device', { total: formatBytes(total) })}
+					</p>
 				</div>
 				<Button size="sm" variant="ghost" icon="x" onclick={() => (dropped = [])}>
-					Start over
+					{tr('Start over')}
 				</Button>
 			</header>
 
 			{#if cat && suggestions?.repick.length}
-				<section class="repick" aria-label="Open a folder directly">
+				<section class="repick" aria-label={tr('Open a folder directly')}>
 					<p>
-						Home lists individual files without folder paths. It can skip hidden or unreadable
-						entries. Select individual files for a sequence. For a folder check or rename, open a
-						tool and choose the folder there.
+						{tr(
+							'Home lists individual files without folder paths. It can skip hidden or unreadable entries. Select individual files for a sequence. For a folder check or rename, open a tool and choose the folder there.'
+						)}
 					</p>
 					<div class="actions">
 						{#each suggestions.repick as tool (tool.id)}
-							<Button size="sm" href={cat.toolHref(tool)}>{tool.title}</Button>
+							<Button size="sm" href={cat.toolHref(tool)}>{tr(tool.title)}</Button>
 						{/each}
 					</div>
 				</section>
 			{/if}
 
 			{#if suggestions?.tools.length}
-				<h3 class="eyebrow">Suggested tools</h3>
+				<h3 class="eyebrow">{tr('Suggested tools')}</h3>
 				<div class="grid tools">
 					{#each shown as t (t.id)}
 						<button
@@ -170,7 +176,7 @@
 						>
 							<span class="ic"><Icon name={t.icon} size={20} /></span>
 							<span class="txt">
-								<strong>{t.title}</strong><span class="muted">{t.summary}</span>
+								<strong>{tr(t.title)}</strong><span class="muted">{tr(t.summary)}</span>
 							</span>
 						</button>
 					{/each}
@@ -181,7 +187,7 @@
 						tools={suggestions.tools.slice(shown.length)}
 					/>{/if}
 				{#if suggestions.recipes.length}
-					<h3 class="eyebrow">Recipes · several steps in one click</h3>
+					<h3 class="eyebrow">{tr('Recipes · several steps in one click')}</h3>
 					<div class="grid">
 						{#each suggestions.recipes.slice(0, 4) as r (r.id)}
 							<button
@@ -191,8 +197,11 @@
 							>
 								<span class="emoji" aria-hidden="true">{r.emoji}</span>
 								<span class="txt">
-									<strong>{r.name}</strong><span class="muted">
-										{r.steps.length} steps · {r.description}
+									<strong>{tr(r.name)}</strong><span class="muted">
+										{tr('{count} steps · {description}', {
+											count: r.steps.length,
+											description: tr(r.description)
+										})}
 									</span>
 								</span>
 								<Icon name="arrow-right" size={18} />
@@ -202,14 +211,15 @@
 				{/if}
 			{:else if !cat}
 				<p class="muted">
-					Couldn't load the suggestions. <a href={link('/tools')}>Browse all tools</a> instead.
+					{tr("Couldn't load the suggestions.")}
+					<a href={link('/tools')}>{tr('Browse all tools')}</a>
+					{tr('instead.')}
 				</p>
 			{:else}
 				<p class="muted">
-					No tool takes this exact mix of files. Try dropping one kind at a time, or <a
-						href={link('/tools')}
-					>
-						browse all tools
+					{tr('No tool takes this exact mix of files. Try dropping one kind at a time, or')}
+					<a href={link('/tools')}>
+						{tr('browse all tools')}
 					</a>.
 				</p>
 			{/if}
@@ -308,7 +318,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-3);
-		text-align: left;
+		text-align: start;
 		animation: rise var(--t-panel) var(--ease-spring);
 	}
 	@keyframes rise {
@@ -329,7 +339,7 @@
 		gap: 4px;
 	}
 	.more {
-		margin-left: 6px;
+		margin-inline-start: 6px;
 		font-size: var(--fs-12);
 		color: var(--muted);
 	}
@@ -364,7 +374,7 @@
 		gap: var(--s-3);
 		min-height: 64px;
 		padding: var(--s-3);
-		text-align: left;
+		text-align: start;
 		border: 1px solid var(--line);
 		border-radius: var(--r-tile);
 		background: var(--tile);

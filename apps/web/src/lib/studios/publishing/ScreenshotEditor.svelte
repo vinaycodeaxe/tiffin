@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import {
 		paintScreenshot,
@@ -28,15 +30,15 @@
 	let origin: { id: number; x: number; y: number } | undefined;
 	let marks = $state.raw<Mark[]>([]);
 	let canvas = $state<HTMLCanvasElement>();
-	let renderError = $state('');
+	let renderError = $state<UiMessage>('');
 	let scan = $state.raw<AbortController>();
-	let message = $state('');
+	let message = $state<UiMessage>('');
 	let pending = $state.raw<Suggestion[]>([]);
 	let framed = $state(false);
 	let preparing = $state(false);
 	let result = $state.raw<Awaited<ReturnType<typeof flatten>>>();
 	let url = $state('');
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let decoded = $state(false);
 	let checked = $state(false);
 	let originalSize = $state(false);
@@ -175,30 +177,41 @@
 {/snippet}
 
 {#if result}
-	<section class="card panel" aria-label="Reopened PNG">
+	<section class="card panel" aria-label={tr('Reopened PNG')}>
 		<div class="row between">
-			<h2 tabindex="-1" bind:this={heading}>Review the flattened PNG</h2>
-			<Button onclick={edit}>Back to editing</Button>
+			<h2 tabindex="-1" bind:this={heading}>{tr('Review the flattened PNG')}</h2>
+			<Button onclick={edit}>{tr('Back to editing')}</Button>
 		</div>
 		<p>
-			Reopened from the exact file you'll download · {result.width} × {result.height} px · metadata removed.
-			{covers
-				? `${covers} opaque ${covers === 1 ? 'cover' : 'covers'}.`
-				: 'No opaque covers applied.'}
-			Check every detail, including edges and notifications.
+			{tr(
+				"Reopened from the exact file you'll download · {width} × {height} px · metadata removed. {value} Check every detail, including edges and notifications.",
+				{
+					width: result.width,
+					height: result.height,
+					value: covers
+						? tr('{covers} opaque {value}.', {
+								covers,
+								value: covers === 1 ? tr('cover') : tr('covers')
+							})
+						: tr('No opaque covers applied.')
+				}
+			)}
 		</p>
-		<label class="check"><input type="checkbox" bind:checked={originalSize} /> Actual size</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={originalSize} />
+			{tr('Actual size')}
+		</label>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
 			class="inspection"
 			class:actual={originalSize}
 			tabindex="0"
 			role="region"
-			aria-label="Inspect PNG pixels"
+			aria-label={tr('Inspect PNG pixels')}
 		>
 			<img
 				src={url}
-				alt="Reopened flattened screenshot"
+				alt={tr('Reopened flattened screenshot')}
 				onload={(e) => {
 					const img = e.currentTarget;
 					if (!result || !(img instanceof HTMLImageElement) || img.src !== url) return;
@@ -214,21 +227,25 @@
 		</div>
 		{#if decoded}
 			<label class="check">
-				<input type="checkbox" bind:checked /> I checked the reopened PNG for private details
+				<input type="checkbox" bind:checked />
+				{tr('I checked the reopened PNG for private details')}
 			</label>
-			{#if checked}<PrivateDownload file={result.file} label="Download reviewed PNG" />{/if}
+			{#if checked}<PrivateDownload file={result.file} label={tr('Download reviewed PNG')} />{/if}
 		{/if}
 	</section>
 {:else}
 	<div class="split">
-		<section class="card panel" aria-label="Screenshot markup">
+		<section class="card panel" aria-label={tr('Screenshot markup')}>
 			<div class="row between">
-				<h2 tabindex="-1" bind:this={heading}>Mark private areas</h2>
+				<h2 tabindex="-1" bind:this={heading}>{tr('Mark private areas')}</h2>
 				<span class="hint" role="status">
-					{covers} opaque covers · {marks.length - covers} annotations
+					{tr('{covers} opaque covers · {value} annotations', {
+						covers,
+						value: marks.length - covers
+					})}
 				</span>
 			</div>
-			<div class="stage" role="img" aria-label="Screenshot with applied marks">
+			<div class="stage" role="img" aria-label={tr('Screenshot with applied marks')}>
 				<div class="sheet" style:--ratio={image.width / image.height}>
 					<canvas
 						bind:this={canvas}
@@ -245,23 +262,29 @@
 					{#if draft && valid}{@render guide(box, false)}{/if}
 				</div>
 			</div>
-			{#if renderError}<p role="alert">{renderError}</p>{/if}
+			{#if renderError}<p role="alert">{tr(renderError)}</p>{/if}
 			<p class="hint">
-				Drag a box or enter pixel coordinates, then add it. Dashed guides are not saved. Only a
-				solid black cover hides details.
+				{tr(
+					'Drag a box or enter pixel coordinates, then add it. Dashed guides are not saved. Only a solid black cover hides details.'
+				)}
 			</p>
-			<h2>Optional text recognition</h2>
+			<h2>{tr('Optional text recognition')}</h2>
 			<p class="hint">
-				Uses only a saved English OCR pack on this device. Suggestions can be wrong or miss details.
-				Nothing is covered automatically.
+				{tr(
+					'Uses only a saved English OCR pack on this device. Suggestions can be wrong or miss details. Nothing is covered automatically.'
+				)}
 			</p>
 			{#if pending[0]}
 				<p role="status">
-					Possible {pending[0].kind} at {position(pending[0].box)} · orange guide · {pending.length} left
+					{tr('Possible {value} at {value2} · orange guide · {count} left', {
+						value: tr(pending[0].kind),
+						value2: position(pending[0].box),
+						count: pending.length
+					})}
 				</p>
 				<div class="row">
-					<Button onclick={() => decide(true)}>Approve cover</Button>
-					<Button onclick={() => decide(false)}>Dismiss</Button>
+					<Button onclick={() => decide(true)}>{tr('Approve cover')}</Button>
+					<Button onclick={() => decide(false)}>{tr('Dismiss')}</Button>
 				</div>
 			{:else}
 				<div class="row">
@@ -271,7 +294,7 @@
 						busy={!!scan}
 						onclick={suggest}
 					>
-						Suggest details with OCR
+						{tr('Suggest details with OCR')}
 					</Button>
 					{#if scan}
 						<Button
@@ -281,25 +304,25 @@
 								message = 'OCR cancelled. You can still add covers manually.';
 							}}
 						>
-							Cancel OCR
+							{tr('Cancel OCR')}
 						</Button>
 					{/if}
 				</div>
-				<p role="status">{message}</p>
+				<p role="status">{tr(message)}</p>
 			{/if}
 		</section>
-		<fieldset class="card panel" disabled={preparing || !!scan} aria-label="Manual marks">
+		<fieldset class="card panel" disabled={preparing || !!scan} aria-label={tr('Manual marks')}>
 			<label>
-				Mark type
+				{tr('Mark type')}
 				<select class="input" bind:value={kind}>
-					<option value="cover">Solid black cover</option>
-					<option value="outline">Outline annotation</option>
-					<option value="label">Text annotation</option>
+					<option value="cover">{tr('Solid black cover')}</option>
+					<option value="outline">{tr('Outline annotation')}</option>
+					<option value="label">{tr('Text annotation')}</option>
 				</select>
 			</label>
 			{#if kind === 'label'}
 				<label>
-					Annotation text<input
+					{tr('Annotation text')}<input
 						class="input"
 						autocomplete="off"
 						spellcheck="false"
@@ -312,7 +335,7 @@
 			<div class="coords">
 				{#each coordinates as [key, title] (key)}
 					<label>
-						{title} (px)
+						{tr('{title} (px)', { title: tr(title) })}
 						<input
 							class="input"
 							type="number"
@@ -324,10 +347,12 @@
 					</label>
 				{/each}
 			</div>
-			{#if !valid}<p role="alert">Use whole pixels and keep the box inside the screenshot.</p>{/if}
+			{#if !valid}<p role="alert">
+					{tr('Use whole pixels and keep the box inside the screenshot.')}
+				</p>{/if}
 			<div class="row">
 				<Button disabled={!valid || (kind === 'label' && !label.trim())} icon="plus" onclick={add}>
-					Add {kind}
+					{tr('Add {kind}', { kind: tr(kind) })}
 				</Button>
 				{#if draft}
 					<Button
@@ -336,21 +361,21 @@
 							label = '';
 						}}
 					>
-						Discard selection
+						{tr('Discard selection')}
 					</Button>
 				{/if}
 			</div>
 			{#if marks.length}
-				<ol aria-label="Applied marks">
+				<ol aria-label={tr('Applied marks')}>
 					{#each marks as mark, i (mark)}
 						<li class="row between tile">
-							<span>{i + 1}. {mark.kind} · {position(mark.box)}</span>
+							<span>{i + 1}. {tr(mark.kind)} · {position(mark.box)}</span>
 							<Button
 								size="sm"
-								aria-label="Remove {mark.kind} {i + 1}"
+								aria-label={tr('Remove {kind} {index}', { kind: tr(mark.kind), index: i + 1 })}
 								onclick={() => (marks = marks.filter((m) => m !== mark))}
 							>
-								Remove
+								{tr('Remove')}
 							</Button>
 						</li>
 					{/each}
@@ -358,23 +383,24 @@
 			{/if}
 			{#if design}
 				<label class="check">
-					<input type="checkbox" bind:checked={framed} /> Include frame and background
+					<input type="checkbox" bind:checked={framed} />
+					{tr('Include frame and background')}
 				</label>
 				{#if framed}{@render design()}{/if}
-				{#if frameError}<p role="alert">{frameError}</p>{/if}
+				{#if frameError}<p role="alert">{tr(frameError)}</p>{/if}
 			{/if}
 			{#if draft || pending.length}
 				<p class="hint">
-					Finish your selection and review each suggestion before preparing the PNG.
+					{tr('Finish your selection and review each suggestion before preparing the PNG.')}
 				</p>
 			{/if}
 			<Button variant="primary" disabled={!canPrepare} busy={preparing} onclick={prepare}>
-				Review PNG
+				{tr('Review PNG')}
 			</Button>
 		</fieldset>
 	</div>
 {/if}
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p role="alert">{tr(error)}</p>{/if}
 
 <style>
 	fieldset,

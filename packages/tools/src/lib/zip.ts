@@ -1,5 +1,5 @@
 /** ZIP helpers: a tiny central-directory scanner plus AES/ZipCrypto archives via zip.js (lazy). */
-import { ToolError, type TFile } from '@tiffin/core';
+import { phrase, ToolError, type TFile } from '@tiffin/core';
 import type { FileEntry, ZipReader } from '@zip.js/zip.js';
 import { sameBytes } from './file-set';
 import { throwIfAborted } from './util';
@@ -185,7 +185,7 @@ async function zipDirectory(reader: ZipReader<Blob>, name: string, limits: ZipRe
 	} catch (err) {
 		limits.signal?.throwIfAborted();
 		if (err instanceof ToolError) throw err;
-		throw new ToolError(`Couldn't open “${name}”.`, 'The ZIP may be damaged or contain unsafe paths.');
+		throw new ToolError(phrase("Couldn't open “{name}”.", { name }), 'The ZIP may be damaged or contain unsafe paths.');
 	}
 	return files;
 }
@@ -212,7 +212,7 @@ export async function readProtectedZip(blob: Blob, name: string, password: strin
 		const files = entries.filter(({ path }) => !limits.only || limits.only.has(path));
 		if (limits.only && files.length !== limits.only.size) throw new ToolError('The ZIP selection no longer matches. Select the files again.');
 		if (files.some(({ entry }) => entry.encrypted) && !password) {
-			throw new ToolError(`“${name}” is password-protected.`, 'Enter its password in Options, then press Run again.');
+			throw new ToolError(phrase('“{name}” is password-protected.', { name }), 'Enter its password in Options, then press Run again.');
 		}
 		for (const { entry: e, path } of files) {
 			limits.signal?.throwIfAborted();
@@ -225,17 +225,30 @@ export async function readProtectedZip(blob: Blob, name: string, password: strin
 				const local = e.localDirectory;
 				const streaming = !e.encrypted && local?.dataDescriptor && e.rawBitFlag !== undefined && local.rawBitFlag === (e.rawBitFlag | 8);
 				if (e.warnings?.some((w) => !streaming || w.reason !== WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG))
-					throw new ToolError(`“${path}” has inconsistent ZIP headers.`);
-				if (data.length !== e.uncompressedSize) throw new ToolError(`“${path}” has an incorrect size.`);
+					throw new ToolError(phrase('“{path}” has inconsistent ZIP headers.', { path }));
+				if (data.length !== e.uncompressedSize) throw new ToolError(phrase('“{path}” has an incorrect size.', { path }));
 				out.push({ name: path, data });
 			} catch (err) {
 				limits.signal?.throwIfAborted();
 				if (err instanceof ToolError) throw err;
 				const msg = (err as Error).message ?? '';
-				if (/password/i.test(msg)) throw new ToolError(`Wrong password for “${name}”.`, 'Check the password (it is case-sensitive) and try again.');
-				if (/signature|crc|authentication/i.test(msg)) throw new ToolError(`“${e.filename}” failed its integrity check.`, 'Check the ZIP and, if needed, the password.');
-				if (/compression method/i.test(msg)) throw new ToolError(`“${e.filename}” uses a compression method this browser can't read.`);
-				throw new ToolError(`Couldn't extract “${e.filename}” from “${name}”.`, 'The ZIP may be damaged.');
+				if (/password/i.test(msg)) throw new ToolError(
+					phrase('Wrong password for “{name}”.', { name }),
+					'Check the password (it is case-sensitive) and try again.'
+				);
+				if (/signature|crc|authentication/i.test(msg)) throw new ToolError(
+					phrase('“{filename}” failed its integrity check.', { filename: e.filename }),
+					'Check the ZIP and, if needed, the password.'
+				);
+				if (/compression method/i.test(msg)) throw new ToolError(
+					phrase("“{filename}” uses a compression method this browser can't read.", {
+						filename: e.filename
+					})
+				);
+				throw new ToolError(
+					phrase("Couldn't extract “{filename}” from “{name}”.", { filename: e.filename, name }),
+					'The ZIP may be damaged.'
+				);
 			}
 		}
 	} finally {

@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import { ToolError, type TFile } from '@tiffin/core';
+	import { phrase, ToolError, type TFile, type UiMessage } from '@tiffin/core';
+
 	import { checkCsv, MAX_INPUT, type Delimiter } from '@tiffin/tools/lib/csv-check';
 	import { editColumns, exportColumns, type ColumnEdit } from '@tiffin/tools/lib/csv-columns';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -13,7 +15,7 @@
 	const downloads = studioDownloads();
 	const tab = '\t';
 	let text = $state('');
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let input = $state<Delimiter>(',');
 	let delimiter = $state<Delimiter | '|'>(',');
 	let quotes = $state(false);
@@ -31,7 +33,10 @@
 					const issue = checked.problems[0];
 					if (issue)
 						throw new ToolError(
-							`Record ${issue.record}: ${issue.message} Check the delimiter or use CSV validator.`
+							phrase('Record {record}: {message} Check the delimiter or use CSV validator.', {
+								record: issue.record,
+								message: issue.detail
+							})
 						);
 					return checked;
 				})
@@ -69,17 +74,18 @@
 	});
 </script>
 
-<section class="card editor" aria-label="Column editor">
-	<h2>Columns and export</h2>
+<section class="card editor" aria-label={tr('Column editor')}>
+	<h2>{tr('Columns and export')}</h2>
 	<p class="muted">
-		Uses the original CSV or TSV, before type detection, filtering or sorting. Up to 1 MiB, 10,000
-		rows, 128 columns and 100,000 cells.
+		{tr(
+			'Uses the original CSV or TSV, before type detection, filtering or sorting. Up to 1 MiB, 10,000 rows, 128 columns and 100,000 cells.'
+		)}
 	</p>
-	{#if error}<p role="alert">{error}</p>
-	{:else if !original}<p role="status">Reading original fields…</p>
+	{#if error}<p role="alert">{tr(error)}</p>
+	{:else if !original}<p role="status">{tr('Reading original fields…')}</p>
 	{:else}
 		<label>
-			Input delimiter
+			{tr('Input delimiter')}
 			<select
 				class="input"
 				bind:value={input}
@@ -88,34 +94,41 @@
 					edit.second = 1;
 				}}
 			>
-				<option value=",">Comma</option><option value={tab}>Tab</option><option value=";">
-					Semicolon
+				<option value=",">{tr('Comma')}</option><option value={tab}>{tr('Tab')}</option><option
+					value=";"
+				>
+					{tr('Semicolon')}
 				</option>
 			</select>
 		</label>
-		{#if original.error}<p role="alert">{original.error}</p>
+		{#if original.error}<p role="alert">{tr(original.error)}</p>
 		{:else if original.result}
 			{@const data = original.result}
-			<h3>Original fields</h3>
-			<DataTable columns={data.headers} rows={data.rows} label="Original fields" height={170} />
+			<h3>{tr('Original fields')}</h3>
+			<DataTable
+				columns={data.headers}
+				rows={data.rows}
+				label={tr('Original fields')}
+				height={170}
+			/>
 			<div class="fields">
 				<label>
-					Operation
+					{tr('Operation')}
 					<select class="input" bind:value={edit.action}>
-						<option value="keep">Keep or rename</option>
-						<option value="split">Split column</option>
-						<option value="join">Join columns</option>
+						<option value="keep">{tr('Keep or rename')}</option>
+						<option value="split">{tr('Split column')}</option>
+						<option value="join">{tr('Join columns')}</option>
 					</select>
 				</label>
 				<label>
-					Source column
+					{tr('Source column')}
 					<select class="input" bind:value={edit.column}>
 						{#each data.headers as header, i (i)}<option value={i}>{header}</option>{/each}
 					</select>
 				</label>
 				{#if edit.action === 'join'}
 					<label>
-						Join with
+						{tr('Join with')}
 						<select class="input" bind:value={edit.second}>
 							{#each data.headers as header, i (i)}<option value={i}>{header}</option>{/each}
 						</select>
@@ -123,7 +136,8 @@
 				{/if}
 				{#if edit.action !== 'keep'}
 					<label>
-						Literal separator<input
+						{tr('Literal separator')}<input
+							dir="ltr"
 							class="input"
 							bind:value={edit.separator}
 							autocomplete="off"
@@ -132,7 +146,8 @@
 					</label>
 				{/if}
 				<label>
-					New heading (optional)<input
+					{tr('New heading (optional)')}<input
+						dir="ltr"
 						class="input"
 						placeholder={data.headers[edit.column]}
 						autocomplete="off"
@@ -141,39 +156,53 @@
 					/>
 				</label>
 				<label>
-					Export delimiter
+					{tr('Export delimiter')}
 					<select class="input" bind:value={delimiter}>
-						<option value=",">Comma</option><option value={tab}>Tab</option>
-						<option value=";">Semicolon</option><option value="|">Pipe</option>
+						<option value=",">{tr('Comma')}</option><option value={tab}>{tr('Tab')}</option>
+						<option value=";">{tr('Semicolon')}</option><option value="|">{tr('Pipe')}</option>
 					</select>
 				</label>
 				<label>
-					Quoting
+					{tr('Quoting')}
 					<select class="input" bind:value={quotes}>
-						<option value={false}>As needed</option><option value={true}>Every field</option>
+						<option value={false}>{tr('As needed')}</option><option value={true}>
+							{tr('Every field')}
+						</option>
 					</select>
 				</label>
 			</div>
 			{#if edit.action === 'split'}<p class="muted">
-					Split at every match. Shorter rows get empty fields; headings are numbered.
+					{tr('Split at every match. Shorter rows get empty fields; headings are numbered.')}
 				</p>
 			{:else if edit.action === 'join'}<p class="muted">
-					The joined field replaces both columns. Separators inside values may make this
-					irreversible.
+					{tr(
+						'The joined field replaces both columns. Separators inside values may make this irreversible.'
+					)}
 				</p>{/if}
 			{#if result && result.error}
-				<p role="alert">{result.error}</p>
+				<p role="alert">{tr(result.error)}</p>
 			{:else if result && result.result}
 				{@const output = result.result}
 				{@const tsv = delimiter === tab}
 				<label>
-					Export preview
-					<textarea class="input mono" rows="5" readonly spellcheck="false" value={output.text}
-					></textarea>
+					{tr('Export preview')}
+					<textarea
+						dir="ltr"
+						class="input mono"
+						rows="5"
+						readonly
+						spellcheck="false"
+						value={output.text}></textarea>
 				</label>
 				<p role="status">
-					{output.table.rows.length} rows · {output.table.headers.length} columns · {output.guarded} fields
-					prefixed to guard against formulas
+					{tr(
+						'{count} rows · {count2} columns · {guarded} fields prefixed to guard against formulas',
+						{
+							count: output.table.rows.length,
+							count2: output.table.headers.length,
+							guarded: output.guarded
+						}
+					)}
 				</p>
 				<Button
 					variant="primary"
@@ -187,7 +216,7 @@
 							)
 						)}
 				>
-					Download edited {tsv ? 'TSV' : 'CSV'}
+					{tr('Download edited {value}', { value: tsv ? 'TSV' : 'CSV' })}
 				</Button>
 			{/if}
 		{/if}

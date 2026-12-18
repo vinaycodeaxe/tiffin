@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { parse as parseYaml, stringify as toYaml } from 'yaml';
 import { jsonToRows, parseDelimited, parseJson, rowsToDelimited, tableToObjects, type Row } from '../lib/table';
 import { bool, makeFile, str, u8Part } from '../lib/util';
@@ -25,7 +25,7 @@ async function readRows(f: TFile, types: boolean, allSheets: boolean): Promise<{
 		try {
 			raw = parseYaml(text);
 		} catch (e) {
-			throw new ToolError(`“${f.name}” isn't valid YAML.`, (e as Error).message);
+			throw new ToolError(phrase("“{name}” isn't valid YAML.", { name: f.name }), (e as Error).message);
 		}
 		return [{ name: f.name, rows: jsonToRows(raw), raw }];
 	}
@@ -69,9 +69,11 @@ export const run: RunFn = async (files, params, ctx) => {
 				break;
 			}
 			default:
-				throw new ToolError(`Unknown format "${to}".`);
+				throw new ToolError(phrase('Unknown format "{to}".', { to }));
 		}
-		ctx.log(`${sheet.name}: ${sheet.rows.length.toLocaleString()} rows → ${to.toUpperCase()}`);
+		ctx.log(
+			phrase('{name}: {count} rows → {to}', { name: sheet.name, count: sheet.rows.length.toLocaleString(), to: to.toUpperCase() })
+		);
 	}
 	return out;
 };

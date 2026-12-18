@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { channelModes, type EditSettings, type Recording } from '@tiffin/tools/lib/sound';
 	import type { Intake } from './job.svelte.js';
 	import RecordingInput from './RecordingInput.svelte';
@@ -21,23 +22,23 @@
 
 <RecordingInput {takeFiles} {accept} onreset={() => (edit = { ...defaults })}>
 	{#snippet children(clip: Recording)}
-		<section class="card panel" aria-label="Audio edits">
-			<h2>Timing & pitch</h2>
+		<section class="card panel" aria-label={tr('Audio edits')}>
+			<h2>{tr('Timing & pitch')}</h2>
 			<div class="pair">
 				<label>
-					Speed (timing and pitch)
+					{tr('Speed (timing and pitch)')}
 					<select class="input" bind:value={edit.speed}>
 						{#each rates as rate (rate)}<option value={rate}>{rate}×</option>{/each}
 					</select>
 				</label>
 				<label>
-					Tempo (timing only)
+					{tr('Tempo (timing only)')}
 					<select class="input" bind:value={edit.tempo}>
 						{#each rates as rate (rate)}<option value={rate}>{rate}×</option>{/each}
 					</select>
 				</label>
 				<label>
-					Pitch (semitones)
+					{tr('Pitch (semitones)')}
 					<select class="input" bind:value={edit.pitch}>
 						{#each Array.from({ length: 25 }, (_, i) => i - 12) as step (step)}
 							<option value={step}>{step > 0 ? '+' : ''}{step}</option>
@@ -46,26 +47,29 @@
 				</label>
 				{#if clip.planes.length === 2}
 					<label>
-						Channels
+						{tr('Channels')}
 						<select class="input" bind:value={edit.channels}>
 							{#each channelModes as mode (mode.value)}
-								<option value={mode.value}>{mode.label}</option>
+								<option value={mode.value}>{tr(mode.label)}</option>
 							{/each}
 						</select>
 					</label>
 				{/if}
 			</div>
 			<p class="hint">
-				Speed and tempo multiply. Pitch adds a separate shift: +12 is one octave up. Estimated
-				length: {(clip.frames / clip.rate / (edit.speed * edit.tempo)).toFixed(3)} s.
+				{tr(
+					'Speed and tempo multiply. Pitch adds a separate shift: +12 is one octave up. Estimated length: {value} s.',
+					{ value: (clip.frames / clip.rate / (edit.speed * edit.tempo)).toFixed(3) }
+				)}
 			</p>
 			<div class="pair">
 				<label>
-					Gain: {edit.gain} dB
+					{tr('Gain: {gain} dB', { gain: edit.gain })}
 					<input type="range" min="-24" max="12" bind:value={edit.gain} />
 				</label>
 				<label class="check">
-					<input type="checkbox" bind:checked={edit.reverse} /> Reverse audio
+					<input type="checkbox" bind:checked={edit.reverse} />
+					{tr('Reverse audio')}
 				</label>
 			</div>
 			{#key settings}<EditPreview {clip} {settings} />{/key}

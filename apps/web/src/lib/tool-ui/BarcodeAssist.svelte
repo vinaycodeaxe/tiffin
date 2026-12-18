@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { messageDetail, type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import {
 		barcodeInputs,
@@ -16,7 +18,7 @@
 	let { files, params, text }: AssistProps = $props();
 
 	const LIMIT = 12;
-	type Item = PreparedCode & { url?: string; fail?: string };
+	type Item = PreparedCode & { url?: string; fail?: UiMessage };
 	let items = $state<Item[]>([]);
 	let total = $state(0);
 	const label = $derived(formatLabel(normalizeFormat(String(params.format ?? 'Code128'))));
@@ -59,7 +61,7 @@
 						const code = await writeCode(prep.value, format, opts, assetUrl);
 						next.push({ ...prep, url: URL.createObjectURL(code.png) });
 					} catch (e) {
-						next.push({ ...prep, fail: (e as Error).message });
+						next.push({ ...prep, fail: messageDetail(e) });
 					}
 					if (stale) break;
 				}
@@ -80,28 +82,28 @@
 	onDestroy(() => show([]));
 </script>
 
-<section class="card assist" aria-label="Barcode preview">
+<section class="card assist" aria-label={tr('Barcode preview')}>
 	<header>
-		<h2 class="eyebrow">Preview</h2>
+		<h2 class="eyebrow">{tr('Preview')}</h2>
 		<span class="muted small">
 			{total > LIMIT
-				? `First ${LIMIT} of ${total} codes`
-				: `${total} code${total === 1 ? '' : 's'}`}
+				? tr('First {LIMIT} of {total} codes', { LIMIT, total })
+				: tr(total === 1 ? '{total} code' : '{total} codes', { total })}
 		</span>
 	</header>
 	<ul class="codes">
 		{#each items as it, i (i)}
 			<li class:bad={!!(it.error || it.fail)}>
 				{#if it.url}
-					<img src={it.url} alt="{label} for {it.value}" />
+					<img src={it.url} alt={tr('{label} for {value}', { label, value: it.value })} />
 				{:else}
 					<span class="x"><Icon name="triangle-exclamation-point" size={18} /></span>
 				{/if}
 				<span class="val mono">{it.value || it.input}</span>
 				{#if it.error || it.fail}
-					<span class="msg">{it.error ?? it.fail}</span>
+					<span class="msg">{tr(it.fail ?? it.detail ?? it.error)}</span>
 				{:else if it.note}
-					<span class="note">{it.note}</span>
+					<span class="note">{tr(it.detail ?? it.note)}</span>
 				{/if}
 			</li>
 		{/each}

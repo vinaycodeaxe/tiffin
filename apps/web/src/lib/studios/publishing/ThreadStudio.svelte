@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { ToolError } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { ToolError, messageDetail, type UiMessage } from '@tiffin/core';
+
 	import { graphemeCount } from '@tiffin/tools/lib/text';
 	import { postPrefix, splitThread, threadBytes } from '@tiffin/tools/lib/thread';
 	import Button from '#lib/ui/Button.svelte';
@@ -12,7 +14,7 @@
 	let text = $state('');
 	let limit = $state(280);
 	let posts = $state<string[]>([]);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	const tooLong = $derived(
 		text.length > threadBytes || new TextEncoder().encode(text).length > threadBytes
 	);
@@ -34,7 +36,9 @@
 			posts = splitThread(text, limit);
 		} catch (e) {
 			error =
-				e instanceof ToolError ? e.message : 'Could not split this text. Try a shorter draft.';
+				e instanceof ToolError
+					? messageDetail(e)
+					: 'Could not split this text. Try a shorter draft.';
 		}
 	}
 	function edit(index: number, content: string) {
@@ -44,19 +48,19 @@
 </script>
 
 <Workspace>
-	<section class="card panel" aria-label="Prepare a thread">
+	<section class="card panel" aria-label={tr('Prepare a thread')}>
 		<div class="pair">
 			<TextSource
 				{takeFiles}
 				{accept}
 				value={text}
 				onvalue={reset}
-				label="Thread text"
+				label={tr('Thread text')}
 				maxBytes={threadBytes}
 			/>
 			<div class="fields">
 				<label>
-					Character limit per post
+					{tr('Character limit per post')}
 					<input
 						class="input"
 						type="number"
@@ -70,33 +74,41 @@
 					/>
 				</label>
 				<p>
-					Includes numbering like <code>1/3 </code> and the space after it. Each visible character, including
-					a joined emoji, counts once.
+					{tr('Includes numbering like')} <code>1/3 </code>
+					{tr(
+						'and the space after it. Each visible character, including a joined emoji, counts once.'
+					)}
 				</p>
 				<p class="hint">
-					HTTP, HTTPS and www. links stay together through the next space. Platforms can count
-					differently. Nothing is posted or saved.
+					{tr(
+						'HTTP, HTTPS and www. links stay together through the next space. Platforms can count differently. Nothing is posted or saved.'
+					)}
 				</p>
-				<Button variant="primary" onclick={split} disabled={!text || tooLong}>Split thread</Button>
-				{#if tooLong}<p role="alert">Use up to 64 KB of UTF-8 text.</p>{/if}
-				{#if error}<p role="alert">{error}</p>{/if}
+				<Button variant="primary" onclick={split} disabled={!text || tooLong}>
+					{tr('Split thread')}
+				</Button>
+				{#if tooLong}<p role="alert">{tr('Use up to 64 KB of UTF-8 text.')}</p>{/if}
+				{#if error}<p role="alert">{tr(error)}</p>{/if}
 			</div>
 		</div>
 		<p role="status">
-			{#if posts.length}{posts.length} numbered {posts.length === 1 ? 'post' : 'posts'} · {valid
-					? 'All within limit'
-					: 'Review posts before copying'}{/if}
+			{#if posts.length}{tr('{count} numbered {value} · {value2}', {
+					count: posts.length,
+					value: posts.length === 1 ? tr('post') : tr('posts'),
+					value2: valid ? tr('All within limit') : tr('Review posts before copying')
+				})}{/if}
 		</p>
 	</section>
 	{#if posts.length}
-		<section class="card panel" aria-label="Numbered posts">
+		<section class="card panel" aria-label={tr('Numbered posts')}>
 			<div class="row between">
-				<h2>Edit & copy</h2>
-				<CopyButton label="Copy all" text={valid ? numbered.join('\n\n') : ''} />
+				<h2>{tr('Edit & copy')}</h2>
+				<CopyButton label={tr('Copy all')} text={valid ? numbered.join('\n\n') : ''} />
 			</div>
 			<p class="hint">
-				Edits also update the source. Split again to rebalance the posts. Copy includes the number
-				and a space.
+				{tr(
+					'Edits also update the source. Split again to rebalance the posts. Copy includes the number and a space.'
+				)}
 			</p>
 			{#each posts as body, i (i)}
 				{@const used = counts[i]}
@@ -107,26 +119,33 @@
 							<span class="mono hint">{used} / {limit}</span>
 						{/if}
 						<CopyButton
-							label="Copy post"
-							ariaLabel="Copy post {i + 1}"
+							label={tr('Copy post')}
+							ariaLabel={tr('Copy post {index}', { index: i + 1 })}
 							text={copyable[i] ? numbered[i]! : ''}
 						/>
 					</div>
 					<textarea
+						dir="auto"
 						class="input"
 						rows="4"
 						autocomplete="off"
 						spellcheck="false"
-						aria-label="Post {i + 1} text"
+						aria-label={tr('Post {index} text', { index: i + 1 })}
 						value={body}
 						oninput={(e) => edit(i, e.currentTarget.value)}></textarea>
 					{#if !body.trim()}
 						<p role="alert">
-							Post {i + 1} is blank or only whitespace. Add text or raise the limit and split again.
+							{tr(
+								'Post {index} is blank or only whitespace. Add text or raise the limit and split again.',
+								{ index: i + 1 }
+							)}
 						</p>
 					{:else if used !== undefined && used > limit}
 						<p role="alert">
-							Post {i + 1} is {used - limit} over the limit. Shorten it or split again.
+							{tr('Post {index} is {value} over the limit. Shorten it or split again.', {
+								index: i + 1,
+								value: used - limit
+							})}
 						</p>
 					{/if}
 				</div>

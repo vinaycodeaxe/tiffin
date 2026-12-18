@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
@@ -22,7 +23,7 @@
 <DropZone
 	{accept}
 	{paste}
-	title="{label} input"
+	title={tr('{label} input', { label })}
 	onfiles={onfiles ?? ((list: File[]) => void source.open(list))}
 	onreject={(message: string) => {
 		source.clear();
@@ -33,28 +34,32 @@
 		<div class="row pick">
 			{#if source.preview}<FileThumb file={source.preview} />{/if}
 			<Button icon="image-plus" onclick={choose}>
-				{source.image ? 'Replace' : 'Choose'}
+				{source.image ? tr('Replace') : tr('Choose')}
 				{label}
 			</Button>
 			<span role="status" class="hint">
 				{#if source.loading}
-					Opening…
+					{tr('Opening…')}
 				{:else if source.image}
-					{source.name} · {source.image.width} × {source.image.height} px
+					{tr('{name} · {width} × {height} px', {
+						name: source.name,
+						width: source.image.width,
+						height: source.image.height
+					})}
 				{:else}
-					{paste ? 'Drop or paste here' : 'Drop here'}
+					{paste ? tr('Drop or paste here') : tr('Drop here')}
 				{/if}
 			</span>
 			{#if source.loading || source.image || source.error}
 				<Button size="sm" variant="ghost" icon="x" onclick={() => source.clear()}>
-					{source.loading ? 'Cancel' : 'Clear'}
+					{source.loading ? tr('Cancel') : tr('Clear')}
 					{label}
 				</Button>
 			{/if}
 		</div>
 	{/snippet}
 </DropZone>
-{#if source.error}<p role="alert">{source.error}</p>{/if}
+{#if source.error}<p role="alert">{tr(source.error)}</p>{/if}
 
 <style>
 	.pick {

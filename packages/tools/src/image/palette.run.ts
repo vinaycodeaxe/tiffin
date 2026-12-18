@@ -1,4 +1,4 @@
-import { baseName, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, baseName, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { readableOn } from '../lib/color';
 import { createCanvas, ctx2d, decodeImage, samplePixels } from '../lib/image';
 import { extractPalette, paletteAse, paletteCss, paletteGpl, paletteJson, toRgba, type Swatch } from '../lib/palette';
@@ -35,7 +35,9 @@ export const run: RunFn = async (files, params, ctx) => {
 	const { data } = samplePixels(bitmap);
 	bitmap.close();
 	const swatches = extractPalette(data, num(params.count, 6));
-	if (!swatches.length) throw new ToolError(`“${f.name}” is fully transparent — there are no colours to pick.`);
+	if (!swatches.length) throw new ToolError(
+		phrase('“{name}” is fully transparent — there are no colours to pick.', { name: f.name })
+	);
 	const base = `${baseName(f.name) || 'image'}-palette`;
 	const want = str(params.export, 'all');
 	const has = (k: string) => want === 'all' || want === k;

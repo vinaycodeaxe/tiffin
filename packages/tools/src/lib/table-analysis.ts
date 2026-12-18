@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { checkText, MAX_ROWS } from './csv-check';
 import type { Table } from './table';
 
@@ -17,7 +17,12 @@ export function numberList(text: string, weights: string): Table {
 	const values = list(text);
 	if (!weights.trim()) return { headers: ['Value'], rows: values.map((v) => [v]) };
 	const w = list(weights);
-	if (w.length !== values.length) throw new ToolError(`Enter one weight per value (${values.length} values, ${w.length} weights).`);
+	if (w.length !== values.length) throw new ToolError(
+		phrase('Enter one weight per value ({count} values, {count2} weights).', {
+			count: values.length,
+			count2: w.length
+		})
+	);
 	return { headers: ['Value', 'Weight'], rows: values.map((v, i) => [v, w[i]!]) };
 }
 
@@ -33,7 +38,9 @@ function numeric(text: string): number | null {
 export const MAX_POINTS = 200;
 
 export function chartSeries(table: Table, label: number, value: number) {
-	if (table.rows.length > MAX_POINTS) throw new ToolError(`Plot up to ${MAX_POINTS} rows. Choose a smaller table.`);
+	if (table.rows.length > MAX_POINTS) throw new ToolError(
+		phrase('Plot up to {MAX_POINTS} rows. Choose a smaller table.', { MAX_POINTS })
+	);
 	const points = table.rows.map((row, i) => ({
 		label: row[label]?.trim() || `Row ${i + 1}`,
 		value: numeric(row[value] ?? '')

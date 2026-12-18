@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { parsePageRanges } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { parsePageRanges, messageDetail, type UiMessage } from '@tiffin/core';
+
 	import {
 		areaMargins,
 		autoMargins,
@@ -25,7 +27,7 @@
 		auto: { x: number; y: number; w: number; h: number; iw: number; ih: number } | null;
 	}
 	let thumbs = $state<Thumb[]>([]);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let count = $state(0);
 	const mode = $derived(String(params.mode ?? 'margins'));
 	const requestedPages = $derived(String(params.pages ?? 'all'));
@@ -100,7 +102,7 @@
 				}
 				if (!signal.aborted) thumbs = next;
 			} catch (e) {
-				if (!signal.aborted) error = (e as Error).message;
+				if (!signal.aborted) error = messageDetail(e);
 			}
 		})();
 		return () => {
@@ -188,17 +190,22 @@
 	);
 </script>
 
-<section class="card assist" aria-label={region ? 'Region preview' : 'Crop preview'}>
+<section class="card assist" aria-label={region ? tr('Region preview') : tr('Crop preview')}>
 	<header>
 		<h2 class="eyebrow">
-			{count ? `Preview · ${count} page${count === 1 ? '' : 's'}` : 'Preview'}
+			{count
+				? tr(count === 1 ? 'Preview · {count} page' : 'Preview · {count} pages', { count })
+				: tr('Preview')}
 		</h2>
 		<span class="muted small">
-			{#if mode === 'area'}Drag on the first page to choose what to keep{:else if mode === 'auto'}White
-				space around the content is trimmed{:else}Grey areas are cut off{/if}
+			{#if mode === 'area'}{tr(
+					'Drag on the first page to choose what to keep'
+				)}{:else if mode === 'auto'}{tr('White space around the content is trimmed')}{:else}{tr(
+					'Grey areas are cut off'
+				)}{/if}
 		</span>
 	</header>
-	{#if error}<p class="err" role="alert">{error}</p>{/if}
+	{#if error}<p class="err" role="alert">{tr(error)}</p>{/if}
 	<ol class="pages">
 		{#each thumbs as t, i (t.page)}
 			{@const keep = i === 0 && dragInset ? dragInset : inset(t)}
@@ -207,7 +214,7 @@
 					<button
 						type="button"
 						class="page draw"
-						aria-label="Page {t.page}: drag to draw the area to keep"
+						aria-label={tr('Page {page}: drag to draw the area to keep', { page: t.page })}
 						onpointerdown={down}
 						onpointermove={move}
 						onpointerup={up}
@@ -222,18 +229,21 @@
 						{#if keep}<span class="keep" style:inset={keep}></span>{/if}
 					</div>
 				{/if}
-				<span class="num mono">Page {t.page}</span>
+				<span class="num mono">{tr('Page {page}', { page: t.page })}</span>
 			</li>
 		{/each}
 	</ol>
 	{#if region && !area}
-		<p role="alert">Keep the entire region inside the page.</p>
+		<p role="alert">{tr('Keep the entire region inside the page.')}</p>
 	{:else if mode === 'area' && !area}
-		<p class="muted small">No area yet — drag a box over the part of the page you want to keep.</p>
+		<p class="muted small">
+			{tr('No area yet — drag a box over the part of the page you want to keep.')}
+		</p>
 	{/if}
 	{#if region}<p class="muted small">
-			Preview shows up to four selected pages of the first PDF. The same percentages apply to every
-			selected page.
+			{tr(
+				'Preview shows up to four selected pages of the first PDF. The same percentages apply to every selected page.'
+			)}
 		</p>{/if}
 </section>
 

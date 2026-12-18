@@ -1,8 +1,9 @@
 /// <reference lib="webworker" />
 // Runs Whisper via Transformers.js in its own worker. The model's files come from the site or Tiffin's
 // pack host (PACKS_URL), checked against their pinned SHA-256 (packs.json) before use.
+import { messageDescription, phrase, type RunContext } from '@tiffin/core';
 import { env, pipeline } from '@huggingface/transformers';
-import type { RunContext } from '@tiffin/core';
+
 import { loadPackFile, packFile, packFilesIn } from '../lib/packs';
 import { vendorPath } from '../lib/vendor';
 
@@ -34,7 +35,7 @@ function packContext(base: string, packs: string | undefined, path: string, mode
 		progress: (fraction: number) => {
 			loadedBytes.set(path, fraction * (packFile(path)?.bytes ?? 0));
 			const done = Math.min(1, [...loadedBytes.values()].reduce((n, b) => n + b, 0) / total);
-			self.postMessage({ type: 'progress', fraction: done * 0.3, message: `Loading speech model (${Math.round(done * 100)}%)` });
+			self.postMessage({ type: 'progress', fraction: done * 0.3, message: phrase('Loading speech model ({done}%)', { done: Math.round(done * 100) }) });
 		},
 		log: () => {},
 		signal: new AbortController().signal
@@ -80,7 +81,7 @@ self.onmessage = async (e: MessageEvent<Job>) => {
 				dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' },
 				progress_callback: (p: { status: string; progress?: number; file?: string }) => {
 					if (p.status === 'progress' && typeof p.progress === 'number') {
-						self.postMessage({ type: 'progress', fraction: Math.min(0.3, (p.progress / 100) * 0.3), message: `Loading speech model (${Math.round(p.progress)}%)` });
+						self.postMessage({ type: 'progress', fraction: Math.min(0.3, (p.progress / 100) * 0.3), message: phrase('Loading speech model ({progress}%)', { progress: Math.round(p.progress) }) });
 					}
 				}
 			}) as unknown as Promise<Asr>;
@@ -98,6 +99,6 @@ self.onmessage = async (e: MessageEvent<Job>) => {
 		self.postMessage({ type: 'done', text: out.text, chunks: out.chunks ?? [] });
 	} catch (err) {
 		loaded.delete(model);
-		self.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+		self.postMessage({ type: 'error', message: messageDescription(err) });
 	}
 };

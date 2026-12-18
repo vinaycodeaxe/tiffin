@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { messageDetail, type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { AssistProps } from './assist';
 	import type { Finding } from '@tiffin/tools/lib/scrub';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -7,7 +9,7 @@
 
 	const SHOW = 8;
 	const MAX_BYTES = 60 * 1024 * 1024;
-	type Row = { name: string; findings: Finding[] | null; note?: string };
+	type Row = { name: string; findings: Finding[] | null; note?: UiMessage };
 	let rows = $state<Row[]>([]);
 
 	const RISKY = /GPS|Author|edited|Company|Manager|serial|Comment/i;
@@ -31,7 +33,7 @@
 					const bytes = new Uint8Array(await f.blob.arrayBuffer());
 					next.push({ name: f.name, findings: await inspectBytes(bytes, f.type, f.name) });
 				} catch (e) {
-					next.push({ name: f.name, findings: null, note: (e as Error).message });
+					next.push({ name: f.name, findings: null, note: messageDetail(e) });
 				}
 			}
 			if (!stale) rows = next;
@@ -42,31 +44,31 @@
 	});
 </script>
 
-<section class="card assist" aria-label="Hidden metadata found">
-	<h2 class="eyebrow">What these files reveal</h2>
+<section class="card assist" aria-label={tr('Hidden metadata found')}>
+	<h2 class="eyebrow">{tr('What these files reveal')}</h2>
 	<ul>
 		{#each rows as r, i (i)}
 			<li>
 				<strong class="name" title={r.name}>{r.name}</strong>
 				{#if r.findings === null}
-					<p class="muted small">{r.note}</p>
+					<p class="muted small">{tr(r.note)}</p>
 				{:else if r.findings.length}
 					<dl>
 						{#each r.findings as f, j (j)}
 							<div class:risky={RISKY.test(f.label)}>
-								<dt>{f.label}</dt>
+								<dt>{tr(f.label)}</dt>
 								<dd>{f.value}</dd>
 							</div>
 						{/each}
 					</dl>
 				{:else}
-					<p class="ok"><Icon name="check" size={14} /> Nothing hidden found</p>
+					<p class="ok"><Icon name="check" size={14} /> {tr('Nothing hidden found')}</p>
 				{/if}
 			</li>
 		{/each}
 	</ul>
 	{#if files.length > SHOW}<p class="muted small">
-			Showing {SHOW} of {files.length}. All files will be cleaned.
+			{tr('Showing {SHOW} of {count}. All files will be cleaned.', { SHOW, count: files.length })}
 		</p>{/if}
 </section>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { formatCaption, writingBytes, type Spacing } from '@tiffin/tools/lib/writing';
 	import type { Intake } from './stills.svelte.js';
 	import TextSource from './TextSource.svelte';
@@ -14,41 +15,44 @@
 </script>
 
 <Workspace>
-	<section class="card panel" aria-label="Format a caption">
+	<section class="card panel" aria-label={tr('Format a caption')}>
 		<div class="pair">
 			<label>
-				Line spacing
+				{tr('Line spacing')}
 				<select class="input" bind:value={spacing}>
-					<option value="keep">Keep line breaks</option>
-					<option value="compact">Remove blank lines</option>
-					<option value="spaced">Blank line between lines</option>
+					<option value="keep">{tr('Keep line breaks')}</option>
+					<option value="compact">{tr('Remove blank lines')}</option>
+					<option value="spaced">{tr('Blank line between lines')}</option>
 				</select>
 			</label>
 			<div>
 				<label class="check">
-					<input type="checkbox" bind:checked={readable} />Make hashtags readable
+					<input type="checkbox" bind:checked={readable} />{tr('Make hashtags readable')}
 				</label>
 				<label class="check">
-					<input type="checkbox" bind:checked={dedupe} />Remove duplicate hashtags
+					<input type="checkbox" bind:checked={dedupe} />{tr('Remove duplicate hashtags')}
 				</label>
 			</div>
 		</div>
 		<p class="hint">
-			Extra spaces are trimmed. Start tags after whitespace and mark words with underscores or
-			capitals: #river_walk becomes #RiverWalk. Repeats ignore case.
+			{tr(
+				'Extra spaces are trimmed. Start tags after whitespace and mark words with underscores or capitals: #river_walk becomes #RiverWalk. Repeats ignore case.'
+			)}
 		</p>
 		<div class="pair">
 			<TextSource
 				{takeFiles}
 				{accept}
-				label="Original caption"
+				label={tr('Original caption')}
 				value={text}
 				onvalue={(value: string) => (text = value)}
 				maxBytes={writingBytes}
 				limitInput
 			/>
-			<TextResult label="Formatted caption" text={output.text} name="caption.txt" />
+			<TextResult label={tr('Formatted caption')} text={output.text} name="caption.txt" />
 		</div>
-		<p role="status">Duplicate hashtags removed: {output.removed}. Nothing is posted.</p>
+		<p role="status">
+			{tr('Duplicate hashtags removed: {removed}. Nothing is posted.', { removed: output.removed })}
+		</p>
 	</section>
 </Workspace>

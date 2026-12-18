@@ -1,5 +1,5 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, type UiMessage } from '@tiffin/core';
 import { savePdf } from '@tiffin/tools/lib/pdf';
 import { graphemes, pdfTextFonts } from '@tiffin/tools/lib/pdf-text';
 import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
@@ -15,7 +15,7 @@ export async function contactPdf(
 	layout: ContactLayout,
 	labels: string[],
 	signal: AbortSignal,
-	progress: (message: string) => void
+	progress: (message: UiMessage) => void
 ) {
 	throwIfAborted(signal);
 	const doc = await PDFDocument.create();
@@ -41,7 +41,14 @@ export async function contactPdf(
 			});
 			for (const cell of cells.slice(i * capacity, (i + 1) * capacity)) {
 				throwIfAborted(signal);
-				progress(`Page ${i + 1} of ${pages} · Photo ${cell.index + 1} of ${items.length}…`);
+				progress(
+					phrase('Page {index} of {pages} · Photo {value} of {count}…', {
+						index: i + 1,
+						pages,
+						value: cell.index + 1,
+						count: items.length
+					})
+				);
 				const item = items[cell.index]!;
 				const { image } = await openStill(item.file, getDevice(), signal);
 				const fit = contain(item.width, item.height, cell.width, cell.height);

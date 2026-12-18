@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import type { Recording } from '@tiffin/tools/lib/sound';
 	import type { MediaReport } from '@tiffin/tools/media/recording';
 	import Button from '#lib/ui/Button.svelte';
@@ -33,7 +35,7 @@
 
 	function open(files: TFile[]) {
 		clear();
-		if (files.length !== 1) return clear('Choose just one recording at a time.');
+		if (files.length !== 1) return clear(uiLabel('Choose just one recording at a time.'));
 		const { blob } = files[0]!;
 		job.run({ kind: report ? 'report' : 'open', blob: blob.slice(0, blob.size, blob.type) });
 	}
@@ -52,7 +54,7 @@
 <svelte:window onpagehide={() => clear()} />
 <Workspace>
 	<DropZone
-		title={report ? 'Media input' : 'Audio input'}
+		title={report ? tr('Media input') : tr('Audio input')}
 		{accept}
 		paste
 		multiple={false}
@@ -62,49 +64,59 @@
 		{#snippet children(choose)}
 			<div class="row picker">
 				<div class="prompt">
-					<h2>{report ? 'Drop or paste audio or video' : 'Drop or paste a recording'}</h2>
+					<h2>{report ? tr('Drop or paste audio or video') : tr('Drop or paste a recording')}</h2>
 					<p class="hint">
-						{report
-							? `Up to ${limits.mediaMB} MB and 32 streams`
-							: `Up to ${limits.audioMB} MB · Mono or stereo`}
-						· Not saved to the shelf
+						{tr('{value} · Not saved to the shelf', {
+							value: report
+								? tr('Up to {mediaMB} MB and 32 streams', { mediaMB: limits.mediaMB })
+								: tr('Up to {audioMB} MB · Mono or stereo', { audioMB: limits.audioMB })
+						})}
 					</p>
 				</div>
 				<Button variant="primary" icon="folder-open" onclick={choose}>
-					{job.result ? 'Replace' : 'Choose'}
-					{report ? 'media' : 'audio'}
+					{job.result ? tr('Replace') : tr('Choose')}
+					{report ? tr('media') : tr('audio')}
 				</Button>
 				{#if puzzle}
 					<Button icon="audio-lines" onclick={tryPuzzle}>
-						{practice && job.result ? 'Reset puzzle' : 'Try a puzzle'}
+						{practice && job.result ? tr('Reset puzzle') : tr('Try a puzzle')}
 					</Button>
 				{/if}
 				{#if job.busy}
-					<Button onclick={() => clear('Cancelled. No recording kept.')}>Cancel</Button>
+					<Button onclick={() => clear(uiLabel('Cancelled. No recording kept.'))}>
+						{tr('Cancel')}
+					</Button>
 				{:else if job.result || job.error}
-					<Button icon="x" onclick={() => clear()}>Clear</Button>
+					<Button icon="x" onclick={() => clear()}>{tr('Clear')}</Button>
 				{/if}
 			</div>
 		{/snippet}
 	</DropZone>
 	{#if job.busy}
-		<p role="status">{report ? 'Reading streams…' : 'Opening recording…'}</p>
+		<p role="status">{report ? tr('Reading streams…') : tr('Opening recording…')}</p>
 	{:else if job.error}
-		<p role="alert">{job.error}</p>
+		<p role="alert">{tr(job.error)}</p>
 	{:else if job.result?.kind === 'report' && report}
 		{@render report(job.result.report)}
 	{:else if job.result?.kind === 'audio' && children}
 		{@const clip = job.result.clip}
 		<p role="status" class="hint">
-			{practice ? 'Practice recording · ' : ''}{clip.format} · {clip.codec} ·
-			{(clip.frames / clip.rate).toFixed(3)} s · {clip.planes.length === 1 ? 'Mono' : 'Stereo'} ·
-			{clip.rate.toLocaleString('en')} Hz source
+			{tr('{value}{format} · {codec} · {value2} s · {value3} · {rate} Hz source', {
+				value: practice ? tr('Practice recording ·') + ' ' : '',
+				format: clip.format,
+				codec: clip.codec,
+				value2: (clip.frames / clip.rate).toFixed(3),
+				value3: clip.planes.length === 1 ? tr('Mono') : tr('Stereo'),
+				rate: clip.rate.toLocaleString('en')
+			})}
 		</p>
 		{#key clip}{@render children(clip, practice)}{/key}
 	{:else if !report}
 		<p class="hint">
-			PCM WAV works best. Other formats depend on your browser. Primary audio stream, 8–96 kHz, up
-			to 5 minutes and {limits.samples / 1e6} million samples across channels on this device.
+			{tr(
+				'PCM WAV works best. Other formats depend on your browser. Primary audio stream, 8–96 kHz, up to 5 minutes and {value} million samples across channels on this device.',
+				{ value: limits.samples / 1e6 }
+			)}
 		</p>
 	{/if}
 </Workspace>

@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { closePdfjs, openPdfjs } from '../lib/pdfjs';
 import { htmlEncode } from '../lib/codec';
@@ -57,7 +57,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		let chars = 0;
 		for (let n = 1; n <= doc.numPages; n++) {
 			throwIfAborted(ctx.signal);
-			ctx.progress((n - 1) / doc.numPages, `Reading page ${n} of ${doc.numPages}`);
+			ctx.progress((n - 1) / doc.numPages, phrase('Reading page {count} of {numPages}', { count: n, numPages: doc.numPages }));
 			const { lines, sizes } = await pageText(doc, n);
 			const text = lines.join('\n');
 			chars += lines.join('').length;
@@ -83,7 +83,9 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (chars === 0) {
 			ctx.log('No text layer found — this looks like a scan. Try “OCR PDF” first.');
 		} else {
-			ctx.log(`Extracted ${chars.toLocaleString()} characters from ${doc.numPages} page(s)`);
+			ctx.log(
+				phrase('Extracted {chars} characters from {numPages} page(s)', { chars: chars.toLocaleString(), numPages: doc.numPages })
+			);
 		}
 		throwIfAborted(ctx.signal);
 		if (count) {

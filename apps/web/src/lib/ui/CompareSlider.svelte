@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 
 	let { before, after }: { before: TFile; after: TFile } = $props();
@@ -29,11 +30,14 @@
 		bind:this={box}
 		role="slider"
 		tabindex="0"
-		aria-label="Before and after comparison"
+		aria-label={tr('Before and after comparison')}
 		aria-valuemin="0"
 		aria-valuemax="100"
 		aria-valuenow={Math.round(pos)}
-		aria-valuetext="{Math.round(pos)}% before, {100 - Math.round(pos)}% after"
+		aria-valuetext={tr('{pos}% before, {value}% after', {
+			pos: Math.round(pos),
+			value: 100 - Math.round(pos)
+		})}
 		onpointerdown={(e) => {
 			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 			move(e.clientX);
@@ -54,15 +58,15 @@
 			class="after"
 			style:clip-path="inset(0 0 0 {pos}%)"
 			src={urls[1]}
-			alt="After"
+			alt={tr('After')}
 			draggable="false"
 		/>
 		<div class="before" style:clip-path="inset(0 {100 - pos}% 0 0)">
-			<img src={urls[0]} alt="Before" draggable="false" />
+			<img src={urls[0]} alt={tr('Before')} draggable="false" />
 		</div>
 		<div class="handle" style:left="{pos}%" aria-hidden="true"><span></span></div>
-		<span class="label l mono">Before</span>
-		<span class="label r mono">After</span>
+		<span class="label l mono">{tr('Before')}</span>
+		<span class="label r mono">{tr('After')}</span>
 	</div>
 {/if}
 

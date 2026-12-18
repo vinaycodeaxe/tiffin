@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Params, TFile } from '@tiffin/core';
 	import {
 		applyAreas,
@@ -181,12 +182,12 @@
 	const count = $derived(areas.rects.length + areas.strokes.length);
 </script>
 
-<section class="card assist" aria-label="Areas to hide">
+<section class="card assist" aria-label={tr('Areas to hide')}>
 	<header>
-		<h2 class="eyebrow">Areas to hide · {count}</h2>
+		<h2 class="eyebrow">{tr('Areas to hide · {count}', { count })}</h2>
 		<div class="tools">
 			<Segmented
-				label="Drawing tool"
+				label={tr('Drawing tool')}
 				size="sm"
 				bind:value={mode}
 				options={[
@@ -196,12 +197,14 @@
 			/>
 			{#if mode === 'brush'}
 				<label class="brush">
-					<span>Brush</span>
-					<input type="range" min="1" max="20" bind:value={brush} aria-label="Brush size" />
+					<span>{tr('Brush')}</span>
+					<input type="range" min="1" max="20" bind:value={brush} aria-label={tr('Brush size')} />
 				</label>
 			{/if}
-			<Button size="sm" variant="ghost" icon="plus" onclick={addBox}>Add box</Button>
-			<Button size="sm" variant="ghost" icon="undo-2" onclick={undo} disabled={!count}>Undo</Button>
+			<Button size="sm" variant="ghost" icon="plus" onclick={addBox}>{tr('Add box')}</Button>
+			<Button size="sm" variant="ghost" icon="undo-2" onclick={undo} disabled={!count}>
+				{tr('Undo')}
+			</Button>
 			<Button
 				size="sm"
 				variant="ghost"
@@ -209,13 +212,13 @@
 				onclick={() => save({ rects: [], strokes: [] })}
 				disabled={!count}
 			>
-				Clear
+				{tr('Clear')}
 			</Button>
 		</div>
 	</header>
 
 	{#if files.length > 1}
-		<div class="picker" role="radiogroup" aria-label="Preview image">
+		<div class="picker" role="radiogroup" aria-label={tr('Preview image')}>
 			{#each files.slice(0, 12) as f, i (i)}
 				<button
 					type="button"
@@ -227,10 +230,12 @@
 					{i + 1}
 				</button>
 			{/each}
-			<span class="muted small">The same areas apply to all {files.length} images.</span>
+			<span class="muted small">
+				{tr('The same areas apply to all {count} images.', { count: files.length })}
+			</span>
 		</div>
 	{/if}
-	{#if error}<p class="err" role="alert">{error}</p>{/if}
+	{#if error}<p class="err" role="alert">{tr(error)}</p>{/if}
 
 	<div class="wrap" bind:clientWidth={width}>
 		<div
@@ -251,8 +256,10 @@
 					type="button"
 					class="rect"
 					class:on={selected === i}
-					aria-label="Box {i +
-						1}. Arrow keys move it, Shift with arrows resizes, Delete removes it."
+					aria-label={tr(
+						'Box {index}. Arrow keys move it, Shift with arrows resizes, Delete removes it.',
+						{ index: i + 1 }
+					)}
 					style:left={pct(r[0])}
 					style:top={pct(r[1])}
 					style:width={pct(r[2])}
@@ -278,9 +285,11 @@
 	</div>
 	<p class="muted small">
 		{mode === 'box'
-			? 'Drag over anything private to cover it. Tab to a box and use the arrow keys to adjust it.'
-			: 'Paint over the parts to hide. Undo removes the last stroke.'}
-		{#if style === 'pixelate'}For text such as card numbers, Solid fill is safest.{/if}
+			? tr(
+					'Drag over anything private to cover it. Tab to a box and use the arrow keys to adjust it.'
+				)
+			: tr('Paint over the parts to hide. Undo removes the last stroke.')}
+		{#if style === 'pixelate'}{tr('For text such as card numbers, Solid fill is safest.')}{/if}
 	</p>
 </section>
 

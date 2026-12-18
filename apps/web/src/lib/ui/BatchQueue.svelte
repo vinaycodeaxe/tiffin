@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { ItemState } from '@tiffin/core';
 	import Icon from './Icon.svelte';
 
@@ -7,10 +8,16 @@
 	const failed = $derived(items.filter((i) => i.status === 'error').length);
 </script>
 
-<section class="batch card" aria-label="Batch queue">
+<section class="batch card" aria-label={tr('Batch queue')}>
 	<header>
-		<strong>Batch</strong>
-		<span class="muted mono">{done}/{items.length} done{failed ? ` · ${failed} failed` : ''}</span>
+		<strong>{tr('Batch')}</strong>
+		<span class="muted mono">
+			{tr('{done}/{count} done{value}', {
+				done,
+				count: items.length,
+				value: failed ? ' ' + tr('· {failed} failed', { failed }) : ''
+			})}
+		</span>
 	</header>
 	<ol>
 		{#each items as it (it.index)}
@@ -23,11 +30,11 @@
 				</span>
 				<span class="name" title={it.name}>{it.name}</span>
 				<span class="detail mono">
-					{#if it.status === 'error'}{it.error}
-					{:else if it.status === 'running'}{steps[it.step] ?? ''}{it.message
-							? ` · ${it.message}`
+					{#if it.status === 'error'}{tr(it.error)}
+					{:else if it.status === 'running'}{tr(steps[it.step] ?? '')}{it.message
+							? ` · ${tr(it.message)}`
 							: ''}
-					{:else if it.status === 'done'}done{:else}queued{/if}
+					{:else if it.status === 'done'}{tr('done')}{:else}{tr('queued')}{/if}
 				</span>
 				{#if it.status === 'running'}
 					<span class="bar" style:width="{Math.round(it.fraction * 100)}%"></span>

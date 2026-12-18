@@ -1,3 +1,4 @@
+import { phrase, renderMessage, type UiMessage } from './message';
 import { overlaps } from './mime';
 import type { ToolRegistry } from './registry';
 import { resolveParams } from './registry';
@@ -26,7 +27,7 @@ export interface Recipe {
 export interface RecipeIssue {
 	step: number;
 	level: 'error' | 'warning';
-	message: string;
+	message: UiMessage;
 }
 
 const MAX_STEPS = 12;
@@ -39,29 +40,37 @@ export function validateRecipe(recipe: Recipe, registry: ToolRegistry): RecipeIs
 		return issues;
 	}
 	if (recipe.steps.length > MAX_STEPS) {
-		issues.push({ step: -1, level: 'error', message: `Recipes can have at most ${MAX_STEPS} steps.` });
+		issues.push({ step: -1, level: 'error', message: phrase('Recipes can have at most {MAX_STEPS} steps.', { MAX_STEPS }) });
 	}
 	let prevProduces: string[] | null = null;
 	recipe.steps.forEach((step, i) => {
 		const tool = registry.get(step.tool);
 		if (!tool) {
-			issues.push({ step: i, level: 'error', message: `Unknown tool "${step.tool}". It may come from a newer version of Tiffin.` });
+			issues.push({ step: i, level: 'error', message: phrase('Unknown tool "{tool}". It may come from a newer version of Tiffin.', {
+				tool: step.tool
+			}) });
 			prevProduces = null;
 			return;
 		}
 		if (tool.kind !== 'transform') {
-			issues.push({ step: i, level: 'error', message: `${tool.title} is interactive and can't run inside a recipe.` });
+			issues.push({ step: i, level: 'error', message: phrase("{title} is interactive and can't run inside a recipe.", {
+				title: phrase(tool.title)
+			}) });
 			prevProduces = null;
 			return;
 		}
 		if (step.v > tool.version) {
-			issues.push({ step: i, level: 'warning', message: `${tool.title} was saved with a newer version; some settings may be ignored.` });
+			issues.push({ step: i, level: 'warning', message: phrase('{title} was saved with a newer version; some settings may be ignored.', {
+				title: phrase(tool.title)
+			}) });
 		}
 		if (prevProduces && !overlaps(prevProduces, tool.accepts)) {
 			issues.push({
 				step: i,
 				level: 'warning',
-				message: `${tool.title} can't use the files from the previous step; they'll pass through unchanged.`
+				message: phrase("{title} can't use the files from the previous step; they'll pass through unchanged.", {
+					title: phrase(tool.title)
+				})
 			});
 		}
 		prevProduces = tool.produces;
@@ -98,15 +107,23 @@ export function stripSecrets(recipe: Recipe, registry: ToolRegistry): Recipe {
 }
 
 /** Params that must be asked for when a shared recipe is run (secrets are never shared). */
-export function missingSecrets(recipe: Recipe, registry: ToolRegistry): { step: number; param: string; label: string; required: boolean }[] {
-	const out: { step: number; param: string; label: string; required: boolean }[] = [];
+export function secretFields(recipe: Recipe, registry: ToolRegistry) {
+	const out: { step: number; param: string; label: UiMessage; required: boolean }[] = [];
 	recipe.steps.forEach((s, i) => {
 		const tool = registry.get(s.tool);
-		for (const p of tool?.params ?? []) {
-			if (p.secret && !s.params[p.id]) out.push({ step: i, param: p.id, label: `${tool!.title}: ${p.label}`, required: !!p.required });
+		if (!tool) return;
+		for (const p of tool.params) {
+			if (p.secret && !s.params[p.id]) out.push({
+				step: i, param: p.id, required: !!p.required,
+				label: phrase('{tool}: {field}', { tool: phrase(tool.title), field: phrase(p.label) })
+			});
 		}
 	});
 	return out;
+}
+
+export function missingSecrets(recipe: Recipe, registry: ToolRegistry) {
+	return secretFields(recipe, registry).map((field) => ({ ...field, label: renderMessage(field.label) }));
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -186,9 +203,13 @@ function isParams(v: unknown): v is Params {
 
 /** Human summary of a step's non-default params, e.g. "Target 18 MB · Strip metadata". */
 export function describeParams(toolId: string, params: Params, registry: ToolRegistry): string {
+	return parameterLabels(toolId, params, registry).map((message) => renderMessage(message)).join(' · ');
+}
+
+export function parameterLabels(toolId: string, params: Params, registry: ToolRegistry): UiMessage[] {
 	const tool = registry.get(toolId);
-	if (!tool) return '';
-	const parts: string[] = [];
+	if (!tool) return [];
+	const parts: UiMessage[] = [];
 	for (const spec of tool.params) {
 		if (spec.secret || spec.advanced || spec.hidden) continue;
 		const v: Json | undefined = params[spec.id];
@@ -196,12 +217,12 @@ export function describeParams(toolId: string, params: Params, registry: ToolReg
 		if (spec.type === 'boolean') {
 			if (v) parts.push(spec.label);
 		} else if (spec.type === 'select') {
-			parts.push(spec.options.find((o) => o.value === v)?.label ?? String(v));
+			parts.push(spec.options.find((o) => o.value === v)?.label ?? phrase('{value}', { value: String(v) }));
 		} else if (spec.type === 'number' || spec.type === 'range') {
-			parts.push(`${spec.label} ${String(v)}${spec.unit ? ` ${spec.unit}` : ''}`);
+			parts.push(phrase('{label} {value}', { label: phrase(spec.label), value: `${String(v)}${spec.unit ? ` ${spec.unit}` : ''}` }));
 		} else if (typeof v === 'string' && v) {
-			parts.push(`${spec.label}: ${v.length > 24 ? v.slice(0, 24) + '…' : v}`);
+			parts.push(phrase('{label}: {value}', { label: phrase(spec.label), value: v.length > 24 ? v.slice(0, 24) + '…' : v }));
 		}
 	}
-	return parts.join(' · ');
+	return parts;
 }

@@ -1,3 +1,4 @@
+import { MessageError, phrase, uiLabel, type UiMessage } from '@tiffin/core';
 import { csvFilterOptions, sniffCsv, type CsvOptions } from '../lib/office-csv';
 import { changesLayout, patchOdf, xlsxHasPaperSize, type PageSetup } from '../lib/office-layout';
 
@@ -107,11 +108,11 @@ const SAVES_FROM: Record<OutputFormat, DocKind[]> = {
 };
 
 const KIND_NAMES: Record<DocKind, string> = {
-	text: 'a text document',
-	spreadsheet: 'a spreadsheet',
-	presentation: 'a presentation',
-	drawing: 'a drawing',
-	other: 'an unsupported document'
+	text: uiLabel('a text document'),
+	spreadsheet: uiLabel('a spreadsheet'),
+	presentation: uiLabel('a presentation'),
+	drawing: uiLabel('a drawing'),
+	other: uiLabel('an unsupported document')
 };
 
 export interface PdfOptions {
@@ -136,10 +137,10 @@ export interface ConvertJob {
 /** 'missing': the engine's own files aren't where they should be (e.g. the browser dropped them from its cache). */
 export type OfficeErrorCode = 'unreadable' | 'password' | 'wrong-kind' | 'failed' | 'missing';
 
-export class OfficeError extends Error {
+export class OfficeError extends MessageError {
 	readonly code: OfficeErrorCode;
 	readonly kind?: DocKind;
-	constructor(code: OfficeErrorCode, message: string, kind?: DocKind) {
+	constructor(code: OfficeErrorCode, message: UiMessage, kind?: DocKind) {
 		super(message);
 		this.name = 'OfficeError';
 		this.code = code;
@@ -241,7 +242,7 @@ export class Lok {
 			const error = this.lastError();
 			if (/password|encrypt/i.test(error))
 				throw new OfficeError('password', 'This document is protected with a password.');
-			throw new OfficeError('unreadable', "LibreOffice couldn't open this file — it may be damaged or not an Office document.");
+			throw new OfficeError('unreadable', uiLabel("LibreOffice couldn't open this file — it may be damaged or not an Office document."));
 		}
 		return doc;
 	}
@@ -250,7 +251,7 @@ export class Lok {
 		const ok = this.withStrings([`file://${path}`, format, options], ([u, f, o]) =>
 			this.M._lok_documentSaveAs(doc, u!, f!, o!)
 		);
-		if (!ok) throw new OfficeError('failed', `LibreOffice couldn't save the ${format.toUpperCase()} file.`);
+		if (!ok) throw new OfficeError('failed', phrase("LibreOffice couldn't save the {format} file.", { format: format.toUpperCase() }));
 	}
 
 	private remove(dir: string) {
@@ -279,7 +280,10 @@ export class Lok {
 			if (!SAVES_FROM[job.to].includes(kind))
 				throw new OfficeError(
 					'wrong-kind',
-					`This file is ${KIND_NAMES[kind]}, which can't be saved as ${job.to.toUpperCase()}.`,
+					phrase("This file is {kind}, which can't be saved as {format}.", {
+						kind: phrase(KIND_NAMES[kind]),
+						format: job.to.toUpperCase()
+					}),
 					kind
 				);
 
@@ -305,7 +309,10 @@ export class Lok {
 			const output = `${dir}/output.${job.to}`;
 			this.save(doc, output, job.to, job.to === 'pdf' ? pdfFilterOptions(kind, job.pdf) : '');
 			const bytes = FS.readFile(output);
-			if (!bytes.length) throw new OfficeError('failed', `LibreOffice wrote an empty ${job.to.toUpperCase()} file.`);
+			if (!bytes.length) throw new OfficeError(
+				'failed',
+				phrase('LibreOffice wrote an empty {format} file.', { format: job.to.toUpperCase() })
+			);
 			// A copy that outlives the engine's file system (and can be transferred).
 			return { bytes: bytes.slice(), kind };
 		} finally {

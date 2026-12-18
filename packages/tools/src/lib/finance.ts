@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { basisPoints, checkedTotal, divide, requireCurrency, units, whole } from './amounts';
 import { addMonths, compareDates, dayNumber, parseISODate } from './dates';
 import { cagr, MAX_YEARS, presentValue } from './invest';
@@ -15,7 +15,7 @@ export interface Plan {
 function assumptions(code: string, input: Plan) {
 	const { decimals } = requireCurrency(code);
 	const initial = units(input.initial, decimals, 'Starting balance');
-	const rate = basisPoints(input.rate, `Rate per ${input.period}`, -100, 100);
+	const rate = basisPoints(input.rate, phrase('Rate per {period}', { period: phrase(input.period) }), -100, 100);
 	const frequency = PERIODS[input.period];
 	return { initial, rate, decimals, frequency, early: input.timing === 'start', limit: MAX_YEARS * frequency };
 }
@@ -80,8 +80,8 @@ export interface InvestmentInput extends Plan {
 
 export function investment(code: string, input: InvestmentInput) {
 	const plan = assumptions(code, input);
-	const count = whole(input.periods, 'Periods', 1, plan.limit);
-	const payment = units(input.payment, plan.decimals, 'Deposit');
+	const count = whole(input.periods, uiLabel('Periods'), 1, plan.limit);
+	const payment = units(input.payment, plan.decimals, uiLabel('Deposit'));
 	let exposure = 0n;
 	const rows = schedule(plan, count, payment).map((row) => {
 		// Simple interest accrues only on capital actually held for this period.
@@ -101,7 +101,7 @@ export function investment(code: string, input: InvestmentInput) {
 	});
 	return {
 		rows, paid, simple: returns(simple), compound: returns(compound, compoundRate),
-		actual: input.actual.trim() ? returns(units(input.actual, plan.decimals, 'Actual ending value')) : null
+		actual: input.actual.trim() ? returns(units(input.actual, plan.decimals, uiLabel('Actual ending value'))) : null
 	};
 }
 
@@ -119,14 +119,14 @@ export function savingsGoal(code: string, input: SavingsInput) {
 	let payment: number;
 	let count: number;
 	if (input.solve === 'payment') {
-		count = whole(input.periods, 'Periods', 1, plan.limit);
+		count = whole(input.periods, uiLabel('Periods'), 1, plan.limit);
 		const f = factors(plan, count);
 		const shortfall = gap(f);
 		if (shortfall > 0n && !f.deposits)
 			throw new ToolError('Unreachable goal: the loss consumes every deposit. Change the rate or deposit at the end.');
 		payment = shortfall <= 0n ? 0 : divide(shortfall, f.deposits, 'up');
 	} else {
-		payment = units(input.payment, plan.decimals, 'Deposit');
+		payment = units(input.payment, plan.decimals, uiLabel('Deposit'));
 		const reaches = (n: number) => {
 			const f = factors(plan, n);
 			return BigInt(payment) * f.deposits >= gap(f);
@@ -138,7 +138,7 @@ export function savingsGoal(code: string, input: SavingsInput) {
 				if ((!payment && (!plan.initial || plan.rate <= 0)) ||
 					(plan.rate < 0 && addition <= BigInt(goal) * BigInt(-plan.rate)))
 					throw new ToolError('Unreachable goal: the balance cannot grow to that amount. Increase the deposit or change the rate.');
-				throw new ToolError(`This would take more than ${MAX_YEARS} years. Try a larger deposit or a lower goal.`);
+				throw new ToolError(phrase('This would take more than {MAX_YEARS} years. Try a larger deposit or a lower goal.', { MAX_YEARS }));
 			}
 			// Look for the first closing balance at or above the goal, not a rounded estimate of time.
 			let low = 1;
@@ -161,7 +161,7 @@ export function purchasingPower(code: string, cost: string, start: string, end: 
 	const from = parseISODate(start);
 	const to = parseISODate(end);
 	if (!from || !to) throw new ToolError('Enter valid dates for both the original cost and comparison.');
-	const rate = basisPoints(inflation, 'Annual inflation', -99.99, 100) / 100;
+	const rate = basisPoints(inflation, uiLabel('Annual inflation'), -99.99, 100) / 100;
 	const reverse = compareDates(from, to) > 0;
 	const [a, b] = reverse ? [to, from] : [from, to];
 	let wholeYears = b.y - a.y;

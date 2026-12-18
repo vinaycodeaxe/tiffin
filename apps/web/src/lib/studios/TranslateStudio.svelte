@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, ToolError, messageDetail, type TFile, type UiMessage } from '@tiffin/core';
+
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import {
 		builtinAi,
 		detectLanguage,
@@ -22,8 +25,11 @@
 
 	let { files = [] }: { files?: TFile[] } = $props();
 
-	const LANGS = TRANSLATOR_LANGUAGES.map((code) => ({ code, label: languageLabel(code) })).sort(
-		(a, b) => a.label.localeCompare(b.label)
+	const displayLanguage = (code: string) => languageLabel(code, language.current);
+	const langs = $derived(
+		TRANSLATOR_LANGUAGES.map((code) => ({ code, label: displayLanguage(code) })).sort((a, b) =>
+			a.label.localeCompare(b.label, language.current)
+		)
 	);
 
 	let ai = $state.raw<BuiltinAi | null>(null);
@@ -39,7 +45,7 @@
 	let busy = $state(false);
 	let progress = $state<Progress | null>(null);
 	let downloading = $state<number | null>(null);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let reading = $state(false);
 	let controller: AbortController | null = null;
 	/** Translators already created, by language pair (not rendered, so not reactive). */
@@ -89,7 +95,7 @@
 			output = '';
 			detected = null;
 		} catch (e) {
-			error = (e as Error).message;
+			error = messageDetail(e);
 		} finally {
 			reading = false;
 		}
@@ -114,7 +120,10 @@
 				if (!found) throw new Error('Couldn’t tell which language this is — please pick it.');
 				src = detected = found.detectedLanguage;
 			}
-			if (src === tgt) throw new Error(`The text is already in ${languageLabel(tgt)}.`);
+			if (src === tgt)
+				throw new ToolError(
+					phrase('The text is already in {value}.', { value: displayLanguage(tgt) })
+				);
 			const key = `${src}>${tgt}`;
 			let translator = translators[key];
 			if (!translator) {
@@ -134,7 +143,8 @@
 			outputLang = tgt;
 			output = translated;
 		} catch (e) {
-			if ((e as Error).name !== 'AbortError') error = explainAiError(e);
+			if ((e as Error).name !== 'AbortError')
+				error = e instanceof ToolError ? e.description : explainAiError(e);
 		} finally {
 			busy = false;
 			progress = null;
@@ -170,12 +180,11 @@
 		<div class="card notice" role="note">
 			<Icon name="info" size={20} />
 			<div>
-				<p><strong>Translation needs Google Chrome.</strong></p>
+				<p><strong>{tr('Translation needs Google Chrome.')}</strong></p>
 				<p class="muted">
-					This tool uses the translation model built into Chrome 138 or newer (on Windows, macOS,
-					Linux and ChromeOS, and newer Android). This browser doesn't include one — and Tiffin
-					never sends your text to an online translator — so translating isn't possible here. Open
-					this page in Chrome to use it.
+					{tr(
+						"This tool uses the translation model built into Chrome 138 or newer (on Windows, macOS, Linux and ChromeOS, and newer Android). This browser doesn't include one — and Tiffin never sends your text to an online translator — so translating isn't possible here. Open this page in Chrome to use it."
+					)}
 				</p>
 			</div>
 		</div>
@@ -183,49 +192,52 @@
 
 	<div class="langs card">
 		<label class="field">
-			<span class="label">From</span>
+			<span class="label">{tr('From')}</span>
 			<select class="input" bind:value={source}>
 				<option value="auto">
-					{detected ? `Detected: ${languageLabel(detected)}` : 'Detect language'}
+					{detected
+						? tr('Detected: {value}', { value: displayLanguage(detected) })
+						: tr('Detect language')}
 				</option>
-				{#each LANGS as l (l.code)}<option value={l.code}>{l.label}</option>{/each}
+				{#each langs as l (l.code)}<option value={l.code}>{l.label}</option>{/each}
 			</select>
 		</label>
 		<Button
 			variant="ghost"
 			icon="arrow-left-right"
-			aria-label="Swap languages"
+			aria-label={tr('Swap languages')}
 			onclick={swap}
 			disabled={!sourceLang}
 		></Button>
 		<label class="field">
-			<span class="label">To</span>
+			<span class="label">{tr('To')}</span>
 			<select class="input" bind:value={target}>
-				{#each LANGS as l (l.code)}<option value={l.code}>{l.label}</option>{/each}
+				{#each langs as l (l.code)}<option value={l.code}>{l.label}</option>{/each}
 			</select>
 		</label>
 	</div>
 
 	<div class="grid">
 		<section class="card pane" aria-labelledby="tr-in-h">
-			<h2 id="tr-in-h" class="h">Text</h2>
+			<h2 id="tr-in-h" class="h">{tr('Text')}</h2>
 			<label class="field">
-				<span class="visually-hidden">Text to translate</span>
+				<span class="visually-hidden">{tr('Text to translate')}</span>
 				<textarea
+					dir="auto"
 					class="input"
 					rows="10"
 					bind:value={input}
-					placeholder="Type or paste text…"
+					placeholder={tr('Type or paste text…')}
 					spellcheck="false"></textarea>
 			</label>
 			<DropZone
 				onfiles={(f: File[]) => f[0] && void load(f[0])}
 				accept={TEXT_ACCEPT}
 				multiple={false}
-				title="Or drop a document"
-				hint=".txt, .md, .srt, .vtt or PDF"
+				title={tr('Or drop a document')}
+				hint={tr('.txt, .md, .srt, .vtt or PDF')}
 			/>
-			{#if fileName}<p class="muted small">From {fileName}</p>{/if}
+			{#if fileName}<p class="muted small">{tr('From {fileName}', { fileName })}</p>{/if}
 			<div class="actions">
 				<Button
 					variant="primary"
@@ -234,59 +246,73 @@
 					{busy}
 					disabled={!ai?.translator || !input.trim() || busy || reading}
 				>
-					Translate
+					{tr('Translate')}
 				</Button>
 				{#if busy}<Button variant="ghost" icon="square" onclick={() => controller?.abort()}>
-						Stop
+						{tr('Stop')}
 					</Button>{/if}
 			</div>
 			<div class="status" aria-live="polite">
 				{#if reading}
-					<p class="muted">Reading the file…</p>
+					<p class="muted">{tr('Reading the file…')}</p>
 				{:else if downloading !== null}
 					<p class="muted">
-						Chrome is downloading the language model… {Math.round(downloading * 100)}%
+						{tr('Chrome is downloading the language model… {downloading}%', {
+							downloading: Math.round(downloading * 100)
+						})}
 					</p>
 				{:else if progress && progress.total > 1}
-					<p class="muted">Translated {progress.done} of {progress.total} parts…</p>
+					<p class="muted">
+						{tr('Translated {done} of {total} parts…', {
+							done: progress.done,
+							total: progress.total
+						})}
+					</p>
 				{:else if pair === 'downloadable'}
 					<p class="muted small">
-						Chrome will download the {languageLabel(sourceLang ?? '')} → {languageLabel(target)} model
-						the first time (once).
+						{tr('Chrome will download the {value} → {value2} model the first time (once).', {
+							value: displayLanguage(sourceLang ?? ''),
+							value2: displayLanguage(target)
+						})}
 					</p>
 				{:else if pair === 'unavailable'}
 					<p class="err">
-						Chrome can't translate {languageLabel(sourceLang ?? '')} to {languageLabel(target)} on this
-						device.
+						{tr("Chrome can't translate {value} to {value2} on this device.", {
+							value: displayLanguage(sourceLang ?? ''),
+							value2: displayLanguage(target)
+						})}
 					</p>
 				{/if}
 				{#if error}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
-						{error}
+						{tr(error)}
 					</p>{/if}
 			</div>
 		</section>
 
 		<section class="card pane" aria-labelledby="tr-out-h">
-			<h2 id="tr-out-h" class="h">Translation</h2>
+			<h2 id="tr-out-h" class="h">{tr('Translation')}</h2>
 			<label class="field">
-				<span class="visually-hidden">Translated text</span>
+				<span class="visually-hidden">{tr('Translated text')}</span>
 				<textarea
+					dir="auto"
 					class="input"
 					rows="10"
 					readonly
 					value={output}
 					lang={output ? outputLang : undefined}
-					placeholder="The translation appears here."
+					placeholder={tr('The translation appears here.')}
 					data-testid="translation"></textarea>
 			</label>
 			<div class="actions">
-				<CopyButton text={output} label="Copy" size="md" />
-				<Button icon="download" onclick={save} disabled={!output}>Download</Button>
+				<CopyButton text={output} label={tr('Copy')} size="md" />
+				<Button icon="download" onclick={save} disabled={!output}>{tr('Download')}</Button>
 			</div>
 			<p class="muted small">
-				<Icon name="shield-check" size={14} /> Translated by Chrome on this device. Chrome downloads and
-				manages its language models itself; your text is never sent anywhere.
+				<Icon name="shield-check" size={14} />
+				{tr(
+					'Translated by Chrome on this device. Chrome downloads and manages its language models itself; your text is never sent anywhere.'
+				)}
 			</p>
 		</section>
 	</div>

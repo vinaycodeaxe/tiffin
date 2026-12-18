@@ -1,4 +1,4 @@
-import { renameFile, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, keepFormat, toCanvas } from '../lib/image';
 import { thresholdFor, type FaceBox } from '../lib/faces';
 import { detectFaces } from '../lib/face-detect';
@@ -82,6 +82,12 @@ export const run: RunFn = async (files, params, ctx) => {
 	}
 	const format = keepFormat(f.type, false);
 	const blob = await encodeImage(canvas, format, 90);
-	ctx.log(`${f.name}: ${detected.length} face(s) found${boxes.length > detected.length ? `, ${boxes.length - detected.length} extra area(s)` : ''}`);
+	ctx.log(
+		phrase('{name}: {count} face(s) found{value}', {
+			name: f.name,
+			count: detected.length,
+			value: boxes.length > detected.length ? phrase(', {value} extra area(s)', { value: boxes.length - detected.length }) : ''
+		})
+	);
 	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: 'blurred' }), FORMAT_MIME[format], blob)];
 };

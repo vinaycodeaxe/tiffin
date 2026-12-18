@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // Computes text-tool previews off the main thread. The page terminates this worker when a request
 // takes too long (e.g. a catastrophic regular expression), so typing can never freeze the UI.
+import { messageDetail, type UiMessage } from '@tiffin/core';
 import {
 	cleanText,
 	convertCase,
@@ -21,7 +22,7 @@ export type PreviewResponse =
 	| { id: number; ok: true; kind: 'count'; stats: TextStats }
 	| { id: number; ok: true; kind: 'case'; text: string }
 	| { id: number; ok: true; kind: 'clean'; result: CleanResult }
-	| { id: number; ok: false; error: string };
+	| { id: number; ok: false; error: UiMessage };
 
 self.onmessage = (e: MessageEvent<PreviewRequest>) => {
 	const req = e.data;
@@ -36,7 +37,7 @@ self.onmessage = (e: MessageEvent<PreviewRequest>) => {
 			res = { id: req.id, ok: true, kind: 'clean', result: cleanText(req.text, req.options) };
 		}
 	} catch (err) {
-		res = { id: req.id, ok: false, error: (err as Error).message };
+		res = { id: req.id, ok: false, error: messageDetail(err) };
 	}
 	postMessage(res);
 };

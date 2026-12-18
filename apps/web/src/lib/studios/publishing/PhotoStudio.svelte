@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
 	import ToolSettings from '#lib/ui/ToolSettings.svelte';
@@ -19,31 +20,33 @@
 </script>
 
 <Workspace>
-	<StillPicker {source} {accept} label="photo" />
-	<p class="hint">{limits()}. Replacing or clearing the photo also clears your edits.</p>
+	<StillPicker {source} {accept} label={tr('photo')} />
+	<p class="hint">
+		{tr('{value}. Replacing or clearing the photo also clears your edits.', { value: limits() })}
+	</p>
 	{#if source.image}
 		{#key source.image}
 			<PhotoEditor image={source.image} {format} />
 		{/key}
 	{/if}
-	<section class="card panel" aria-label="Export settings">
+	<section class="card panel" aria-label={tr('Export settings')}>
 		<div class="row">
 			<label>
-				Flattened format
+				{tr('Flattened format')}
 				<select class="input" bind:value={format}>
-					<option value="png">PNG · lossless</option>
-					<option value="jpeg">JPEG · smaller</option>
+					<option value="png">{tr('PNG · lossless')}</option>
+					<option value="jpeg">{tr('JPEG · smaller')}</option>
 				</select>
 			</label>
 			<p class="hint">
 				{format === 'png'
-					? 'Keep transparency and the exact preview pixels.'
-					: 'White behind transparency. JPEG compression can change pixels.'}
+					? tr('Keep transparency and the exact preview pixels.')
+					: tr('White behind transparency. JPEG compression can change pixels.')}
 			</p>
 		</div>
 		<ToolSettings
 			tool="image.photo-editor"
-			label="the export format"
+			label={tr('the export format')}
 			values={{ format }}
 			onrestore={(s: SafeSettings) => {
 				if (s.format === 'png' || s.format === 'jpeg') format = s.format;

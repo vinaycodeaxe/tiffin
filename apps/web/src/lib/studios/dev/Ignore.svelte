@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { ignoreTemplates, ignoreFile, type Template } from '@tiffin/tools/lib/changes';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import Button from '#lib/ui/Button.svelte';
@@ -18,64 +19,70 @@
 
 <Workspace>
 	<div class="pair">
-		<section class="card panel" aria-label="Ignore templates">
+		<section class="card panel" aria-label={tr('Ignore templates')}>
 			<div class="row between">
-				<h2>Templates</h2>
-				<Button size="sm" variant="ghost" onclick={() => (selected = [])}>Clear templates</Button>
+				<h2>{tr('Templates')}</h2>
+				<Button size="sm" variant="ghost" onclick={() => (selected = [])}>
+					{tr('Clear templates')}
+				</Button>
 			</div>
 			<div class="row">
 				{#each choices as name (name)}
 					<label class="check">
-						<input type="checkbox" value={name} bind:group={selected} />{name}
+						<input type="checkbox" value={name} bind:group={selected} />{name === 'Editor backups'
+							? tr('Editor backups')
+							: name}
 					</label>
 				{/each}
 			</div>
 			<TextSource
 				{takeFiles}
 				{accept}
-				label="Additional rules (optional)"
+				label={tr('Additional rules (optional)')}
 				value={extra}
 				onvalue={(value: string) => (extra = value)}
 				maxBytes={32_000}
 				limitInput
 			/>
 		</section>
-		<section class="card panel" aria-label="Ignore file review">
-			<h2>Review before saving</h2>
+		<section class="card panel" aria-label={tr('Ignore file review')}>
+			<h2>{tr('Review before saving')}</h2>
 			<p class="hint">
-				Overlapping template lines appear once. Your own rules stay in order at the end, including
-				repetitions and ! exceptions. Already tracked files are not affected.
+				{tr(
+					'Overlapping template lines appear once. Your own rules stay in order at the end, including repetitions and ! exceptions. Already tracked files are not affected.'
+				)}
 			</p>
 			{#if result.ok}
 				<label>
-					.gitignore preview
+					{tr('.gitignore preview')}
 					<textarea
+						dir="ltr"
 						class="input"
 						rows="15"
 						value={result.value}
 						readonly
 						autocomplete="off"
 						spellcheck="false"
-						placeholder="Choose a template or enter rules"></textarea>
+						placeholder={tr('Choose a template or enter rules')}></textarea>
 				</label>
 				{#if result.value}
 					<p class="hint">
-						Some browsers remove the leading dot or add .txt. If so, rename the downloaded file to <code>
-							.gitignore
-						</code>.
+						{tr(
+							'Some browsers remove the leading dot or add .txt. If so, rename the downloaded file to'
+						)} <code> .gitignore </code>.
 					</p>
 					<div class="row">
 						{#key result.value}
 							<PrivateDownload
 								file={makeFile('.gitignore', 'text/plain', result.value)}
-								label="Download .gitignore"
+								label={tr('Download .gitignore')}
 							/>
-							<CopyButton text={result.value} label="Copy rules" />
+							<CopyButton text={result.value} label={tr('Copy rules')} />
 						{/key}
 					</div>
 				{/if}
 			{:else}
-				<p role="alert">{result.error}</p>
+				<p role="alert">{tr(result.error)}</p>
 			{/if}
 		</section>
 	</div>

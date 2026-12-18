@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
 	import '@fontsource/atkinson-hyperlegible-next/400.css';
@@ -18,6 +19,7 @@
 	import { SITE } from '#lib/site.js';
 	import TiffinMark from '#lib/ui/TiffinMark.svelte';
 	import PrivacyMeter from '#lib/ui/PrivacyMeter.svelte';
+	import LanguagePicker from '#lib/ui/LanguagePicker.svelte';
 	import CommandPalette from '#lib/ui/CommandPalette.svelte';
 	import SupportLink from '#lib/ui/SupportLink.svelte';
 	import Toasts from '#lib/ui/Toasts.svelte';
@@ -34,7 +36,7 @@
 	onMount(() => {
 		// Signals that the app is interactive (used by end-to-end tests).
 		document.documentElement.dataset.ready = 'true';
-		prefs.apply();
+		prefs.restore();
 		ledger.start();
 		install.init();
 		void shelf.load();
@@ -130,6 +132,9 @@
 		{ path: '/recipes', label: 'Recipes', icon: 'layers' },
 		{ path: '/privacy', label: 'Privacy', icon: 'shield' }
 	] as const;
+	const themeAction = $derived(
+		prefs.resolvedTheme === 'dark' ? tr('Switch to light theme') : tr('Switch to dark theme')
+	);
 	/** Marks the current section. Route IDs, unlike URLs, never include the base path. */
 	const current = (path: string) => {
 		const id = page.route.id ?? '';
@@ -141,17 +146,17 @@
 	<meta property="og:site_name" content={SITE.name} />
 </svelte:head>
 
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{tr('Skip to content')}</a>
 
 <header class="top">
 	<div class="container bar">
-		<a href={link('/')} class="brand" aria-label="{SITE.name} — home">
+		<a href={link('/')} class="brand" aria-label={tr('{name} — home', { name: SITE.name })}>
 			<TiffinMark size={28} />
 			<span class="word">Tiffin</span>
 		</a>
-		<nav class="nav" aria-label="Main">
+		<nav class="nav" aria-label={tr('Main')}>
 			{#each NAV as n (n.path)}
-				<a href={link(n.path)} aria-current={current(n.path)}>{n.label}</a>
+				<a href={link(n.path)} aria-current={current(n.path)}>{tr(n.label)}</a>
 			{/each}
 		</nav>
 		<span class="grow"></span>
@@ -159,20 +164,32 @@
 			type="button"
 			class="search"
 			onclick={() => (ui.paletteOpen = true)}
+			title={tr('Search tools…')}
 			aria-keyshortcuts="Meta+K Control+K /"
 		>
 			<Icon name="search" size={16} />
-			<span class="ph">Search tools…</span>
+			<span class="ph">{tr('Search tools…')}</span>
 			<kbd class="mono">⌘K</kbd>
 		</button>
 		<PrivacyMeter />
+		<LanguagePicker />
+		<button
+			type="button"
+			class="icon-btn"
+			aria-label={themeAction}
+			title={themeAction}
+			onclick={() => prefs.toggleTheme()}
+		>
+			<Icon name="sun" />
+			<Icon name="moon" />
+		</button>
 		{#if page.route.id === '/' && !prefs.calm}
 			<SupportLink header />
 		{/if}
 		<a
 			class="icon-btn"
 			href={link('/settings')}
-			aria-label="Settings"
+			aria-label={tr('Settings')}
 			aria-current={current('/settings')}
 		>
 			<Icon name="settings" size={20} />
@@ -183,9 +200,14 @@
 {#if ui.updateReady}
 	<div class="update" role="status">
 		<Icon name="sparkles" size={16} />
-		<span>A new version of Tiffin is ready.</span>
-		<button type="button" onclick={applyUpdate}>Refresh</button>
-		<button type="button" class="later" onclick={() => (ui.updateReady = false)} aria-label="Later">
+		<span>{tr('A new version of Tiffin is ready.')}</span>
+		<button type="button" onclick={applyUpdate}>{tr('Refresh')}</button>
+		<button
+			type="button"
+			class="later"
+			onclick={() => (ui.updateReady = false)}
+			aria-label={tr('Later')}
+		>
 			<Icon name="x" size={14} />
 		</button>
 	</div>
@@ -202,52 +224,58 @@
 				<TiffinMark size={22} /><span class="word">Tiffin</span>
 			</a>
 			<p class="muted">
-				Your files never leave your device. Every tool runs in your browser, and tools you've used
-				work offline.
+				{tr(
+					"Your files never leave your device. Every tool runs in your browser, and tools you've used work offline."
+				)}
 			</p>
 		</div>
-		<nav aria-label="Footer">
-			<a href={link('/tools')}>All tools</a>
-			<a href={link('/recipes')}>Recipes</a>
-			<a href={link('/privacy')}>Privacy center</a>
-			<a href={link('/settings')}>Settings &amp; offline</a>
-			<a href={link('/about')}>About &amp; licences</a>
-			{#if SITE.source}<a href={SITE.source} rel="noopener noreferrer">Source code</a>{/if}
+		<nav aria-label={tr('Footer')}>
+			<a href={link('/tools')}>{tr('All tools')}</a>
+			<a href={link('/recipes')}>{tr('Recipes')}</a>
+			<a href={link('/privacy')}>{tr('Privacy center')}</a>
+			<a href={link('/settings')}>{tr('Settings & offline')}</a>
+			<a href={link('/about')}>{tr('About & licences')}</a>
+			{#if SITE.source}<a href={SITE.source} rel="noopener noreferrer">{tr('Source code')}</a>{/if}
 			<SupportLink />
 		</nav>
 	</div>
 	<p class="container legal muted">
-		{SITE.source ? 'Free and open source (AGPL-3.0).' : 'Free to use.'} No accounts, no ads, no tracking,
-		no uploads.
+		{tr('{value} No accounts, no ads, no tracking, no uploads.', {
+			value: SITE.source ? tr('Free and open source (AGPL-3.0).') : tr('Free to use.')
+		})}
 	</p>
 	{#if prefs.showUpdated}
 		<p class="container legal muted">
-			Last updated:
+			{tr('Last updated:')}
 			{#if updated}
 				<time datetime={updated.toISOString()}>
-					{updated.toLocaleString(undefined, {
+					{updated.toLocaleString(language.current, {
 						dateStyle: 'medium',
 						timeStyle: 'long'
 					})}
 				</time>
 			{:else}
-				{!ledger.online ? 'offline' : updated === null ? 'unavailable for this version' : '…'}
+				{!ledger.online
+					? tr('offline')
+					: updated === null
+						? tr('unavailable for this version')
+						: '…'}
 			{/if}
 		</p>
 	{/if}
 </footer>
 
-<nav class="tabbar" aria-label="Quick">
+<nav class="tabbar" aria-label={tr('Quick')}>
 	<a href={link('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>
-		<Icon name="house" size={20} /><span>Home</span>
+		<Icon name="house" size={20} /><span>{tr('Home')}</span>
 	</a>
 	{#each NAV.slice(0, 2) as n (n.path)}
 		<a href={link(n.path)} aria-current={current(n.path)}>
-			<Icon name={n.icon} size={20} /><span>{n.label}</span>
+			<Icon name={n.icon} size={20} /><span>{tr(n.label)}</span>
 		</a>
 	{/each}
 	<button type="button" onclick={() => (ui.paletteOpen = true)}>
-		<Icon name="search" size={20} /><span>Search</span>
+		<Icon name="search" size={20} /><span>{tr('Search')}</span>
 	</button>
 </nav>
 
@@ -257,7 +285,7 @@
 <style>
 	.skip {
 		position: absolute;
-		left: 8px;
+		inset-inline-start: 8px;
 		top: -48px;
 		z-index: 100;
 		padding: 8px 12px;
@@ -281,7 +309,12 @@
 		height: 100%;
 		display: flex;
 		align-items: center;
-		gap: var(--s-3);
+		gap: var(--s-2);
+	}
+	.bar .brand,
+	.nav {
+		flex: none;
+		white-space: nowrap;
 	}
 	.brand {
 		display: inline-flex;
@@ -304,9 +337,12 @@
 	.nav {
 		display: none;
 		gap: 4px;
-		margin-left: var(--s-3);
+		margin-inline-start: var(--s-2);
 	}
 	.nav a {
+		display: flex;
+		align-items: center;
+		min-height: 40px;
 		padding: 8px 12px;
 		border-radius: var(--r-btn);
 		color: var(--muted);
@@ -328,9 +364,12 @@
 	.search {
 		display: none;
 		align-items: center;
+		justify-content: center;
 		gap: 8px;
 		height: 38px;
-		min-width: 220px;
+		flex: 0 1 220px;
+		min-width: 44px;
+		container-type: inline-size;
 		padding: 0 10px 0 12px;
 		border-radius: var(--r-btn);
 		border: 1px solid var(--line);
@@ -345,7 +384,10 @@
 	}
 	.search .ph {
 		flex: 1;
-		text-align: left;
+		text-align: start;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.search kbd {
 		font-size: var(--fs-12);
@@ -353,10 +395,27 @@
 		border-radius: 6px;
 		border: 1px solid var(--line);
 	}
+	/* Reserve space for the brand and translated navigation before the optional shortcut. */
+	@container (width < 145px) {
+		.search kbd {
+			display: none;
+		}
+	}
+	@container (width < 95px) {
+		.search .ph {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			clip-path: inset(50%);
+		}
+	}
 	.icon-btn {
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
+		cursor: pointer;
+		border: none;
+		background: none;
 		width: 40px;
 		height: 40px;
 		border-radius: var(--r-btn);
@@ -367,24 +426,36 @@
 		color: var(--text);
 		background: var(--tile);
 	}
+	/* The pre-paint script sets the theme before hydration. Keep both SVG trees stable. */
+	:global([data-theme='dark']) .icon-btn :global(.lucide-moon),
+	:global([data-theme='light']) .icon-btn :global(.lucide-sun) {
+		display: none;
+	}
 	@media (min-width: 800px) {
 		.nav,
 		.search {
 			display: flex;
 		}
 	}
-	@media (width < 480px), (800px <= width < 1000px) {
+	@media (width < 600px), (800px <= width < 1100px) {
 		.bar {
-			gap: 6px;
-			padding-inline: 10px;
+			gap: 2px;
+			padding-inline: 8px;
 		}
 	}
-	@media (800px <= width < 1000px) {
-		.search {
-			min-width: 0;
-		}
-		.search kbd {
+	@media (width < 375px), (800px <= width < 940px) {
+		.bar .word {
 			display: none;
+		}
+	}
+	@media (800px <= width < 1100px) {
+		.search {
+			height: 44px;
+			padding: 0;
+			flex: none;
+		}
+		.nav a {
+			padding-inline: 6px;
 		}
 	}
 	.update {
@@ -402,7 +473,9 @@
 		border: 1px solid var(--line-strong);
 		box-shadow: var(--shadow-2);
 		font-size: var(--fs-14);
-		white-space: nowrap;
+		width: max-content;
+		max-width: calc(100% - 16px);
+		flex-wrap: wrap;
 	}
 	.update button {
 		height: 32px;
@@ -468,8 +541,12 @@
 	}
 	/* Fingers get 44 px targets in the header and footer. */
 	@media (pointer: coarse) {
-		.brand {
+		.brand,
+		.nav a,
+		.search {
+			min-width: 44px;
 			min-height: 44px;
+			justify-content: center;
 		}
 		.icon-btn {
 			width: 44px;
@@ -495,7 +572,7 @@
 		right: 0;
 		bottom: 0;
 		display: grid;
-		grid-template-columns: repeat(4, 1fr);
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		padding-bottom: env(safe-area-inset-bottom);
 		background: var(--surface);
 		border-top: 1px solid var(--line);
@@ -506,6 +583,10 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
+		overflow-wrap: anywhere;
+		text-align: center;
+		padding-inline: 2px;
+		min-width: 0;
 		gap: 2px;
 		min-height: 56px;
 		border: 0;

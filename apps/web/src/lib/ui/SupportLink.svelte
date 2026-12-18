@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { SITE } from '#lib/site.js';
 	import Icon from './Icon.svelte';
 
@@ -15,11 +16,11 @@
 		rel="noopener noreferrer"
 		referrerpolicy="no-referrer"
 		data-sveltekit-preload-data="off"
-		aria-label="Buy me a coffee"
-		title="Opens Buy Me a Coffee in a new tab"
+		aria-label={tr('Buy me a coffee')}
+		title={tr('Opens Buy Me a Coffee in a new tab')}
 	>
 		{#if afterResult || header}<Icon name="coffee" size={header ? 19 : 17} />{/if}
-		<span>Buy me a coffee</span>
+		<span>{tr('Buy me a coffee')}</span>
 		{#if !header}<Icon name="external-link" size={14} />{/if}
 	</a>
 {/snippet}
@@ -27,7 +28,7 @@
 {#if SITE.coffee}
 	{#if afterResult}
 		<p class="thanks">
-			<span>Saved you time? A coffee helps keep Tiffin free.</span>
+			<span>{tr('Saved you time? A coffee helps keep Tiffin free.')}</span>
 			{@render profile()}
 		</p>
 	{:else}
@@ -76,13 +77,14 @@
 		text-wrap: balance;
 	}
 	.header {
+		flex: none;
 		justify-content: center;
 		white-space: nowrap;
 	}
 	:global([data-calm='true']) .header {
 		display: none;
 	}
-	@media (375px <= width < 480px) {
+	@media (375px <= width < 600px) {
 		.header {
 			padding-inline: 8px;
 		}
@@ -94,10 +96,9 @@
 			text-wrap: balance;
 		}
 	}
-	@media (width < 375px), (800px <= width < 1000px) {
+	@media (width < 375px), (800px <= width < 1100px) {
 		.header {
 			width: 44px;
-			flex-shrink: 0;
 			padding: 0;
 		}
 		.header span {
@@ -106,7 +107,16 @@
 	}
 	@media (min-width: 720px) {
 		.thanks {
-			margin-left: auto;
+			margin-inline-start: auto;
+		}
+	}
+	@media (width < 1320px) {
+		:global(html:not([lang='en'])) .header {
+			width: 44px;
+			padding: 0;
+		}
+		:global(html:not([lang='en'])) .header span {
+			display: none;
 		}
 	}
 	@media (pointer: coarse) {

@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import { formatBytes, ToolError, type TFile, type ToolMeta } from '@tiffin/core';
+	import {
+		formatBytes,
+		ToolError,
+		uiLabel,
+		type TFile,
+		type ToolMeta,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import {
 		outputSize,
 		videoLimits,
@@ -30,8 +39,8 @@
 	let source = $state.raw<{ file: TFile; info: ClipInfo }>();
 	let job = $state.raw<AbortController>();
 	let progress = $state(0);
-	let status = $state('');
-	let error = $state('');
+	let status = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
 	let result = $state.raw<{
 		file: TFile;
 		url: string;
@@ -72,7 +81,7 @@
 		source = undefined;
 	}
 
-	function reject(message: string) {
+	function reject(message: UiMessage) {
 		clear();
 		error = message;
 	}
@@ -112,7 +121,7 @@
 		const controller = new AbortController();
 		job = controller;
 		const { signal } = controller;
-		function update(fraction: number, message?: string) {
+		function update(fraction: number, message?: UiMessage) {
 			if (signal.aborted) return;
 			progress = fraction;
 			if (message) status = message;
@@ -124,7 +133,7 @@
 					'The video stopped responding. Nothing was saved. Try a shorter clip or another browser.';
 			}, 60_000);
 		}
-		update(0, edit ? 'Starting export…' : 'Checking the video and sound…');
+		update(0, edit ? uiLabel('Starting export…') : uiLabel('Checking the video and sound…'));
 		try {
 			const files = await executor.run(
 				tool,
@@ -177,7 +186,7 @@
 		accept={tool.accepts}
 		multiple={false}
 		paste
-		title="Local video"
+		title={tr('Local video')}
 		onchoose={() => {
 			if (result) discard();
 		}}
@@ -187,29 +196,35 @@
 		{#snippet children(choose)}
 			<div class="row pick">
 				<Button icon="folder-open" disabled={!!job} onclick={choose}>
-					{source ? 'Replace video' : 'Choose video'}
+					{source ? tr('Replace video') : tr('Choose video')}
 				</Button>
 				<span class="hint">
 					{#if source}
-						Original: {source.file.name} · {source.info.width} × {source.info.height} px · {source
-							.info.duration} s · {source.info.audio ? 'With sound' : 'No sound'}
+						{tr('Original: {name} · {width} × {height} px · {value} s · {value2}', {
+							name: source.file.name,
+							width: source.info.width,
+							height: source.info.height,
+							value: source.info.duration,
+							value2: source.info.audio ? tr('With sound') : tr('No sound')
+						})}
 					{:else}
-						Drop or paste one MP4, MOV or WebM. Nothing is recorded or uploaded.
+						{tr('Drop or paste one MP4, MOV or WebM. Nothing is recorded or uploaded.')}
 					{/if}
 				</span>
 				{#if source || error}
-					<Button icon="x" variant="ghost" onclick={clear}>Clear video</Button>
+					<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear video')}</Button>
 				{/if}
 			</div>
 		{/snippet}
 	</DropZone>
 	<p class="hint">
-		Up to {limits.mb} MB, {limits.seconds} seconds and {(limits.pixels / 1e6).toFixed(2)} megapixels here.
-		One video track and at most one mono or stereo soundtrack. Clearing, replacing or leaving discards
-		your work. Your original stays unchanged.
+		{tr(
+			'Up to {mb} MB, {seconds} seconds and {value} megapixels here. One video track and at most one mono or stereo soundtrack. Clearing, replacing or leaving discards your work. Your original stays unchanged.',
+			{ mb: limits.mb, seconds: limits.seconds, value: (limits.pixels / 1e6).toFixed(2) }
+		)}
 	</p>
-	{#if status}<p role="status">{status}</p>{/if}
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if status}<p role="status">{tr(status)}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if source}
 		{#key source}
 			<VideoEditor
@@ -224,19 +239,27 @@
 	{/if}
 	{#if job}
 		<div class="row">
-			<progress max="1" value={progress} aria-label="Video progress"></progress>
-			<Button icon="x" onclick={cancel}>{source ? 'Cancel export' : 'Cancel'}</Button>
+			<progress max="1" value={progress} aria-label={tr('Video progress')}></progress>
+			<Button icon="x" onclick={cancel}>{source ? tr('Cancel export') : tr('Cancel')}</Button>
 		</div>
 	{:else if result}
-		<section class="card panel" aria-label="Review output">
-			<h2>Review the exported video</h2>
+		<section class="card panel" aria-label={tr('Review output')}>
+			<h2>{tr('Review the exported video')}</h2>
 			<p class="hint">
-				New file: {result.file.name} · {formatBytes(result.file.blob.size)} · {result.width} × {result.height}
-				px · {result.duration.toFixed(3)} s. This player uses the new file, not the original or an overlay.
+				{tr(
+					'New file: {name} · {size} · {width} × {height} px · {duration} s. This player uses the new file, not the original or an overlay.',
+					{
+						name: result.file.name,
+						size: formatBytes(result.file.blob.size),
+						width: result.width,
+						height: result.height,
+						duration: result.duration.toFixed(3)
+					}
+				)}
 			</p>
 			<video
 				bind:this={review}
-				aria-label="Exported video"
+				aria-label={tr('Exported video')}
 				src={result.url}
 				controls
 				controlslist="nodownload"
@@ -247,16 +270,19 @@
 			>
 				<track kind="captions" />
 			</video>
-			{#if !ready}<p role="status">Opening the new file…</p>{/if}
+			{#if !ready}<p role="status">{tr('Opening the new file…')}</p>{/if}
 			{#if mode === 'redact'}
 				<p>
-					Watch the whole clip{source?.info.audio ? ' with sound on' : ''}. Check the edges and
-					times of each cover. Anything you didn’t mark, including moving details and other sounds,
-					may still be present.
+					{tr(
+						'Watch the whole clip{value}. Check the edges and times of each cover. Anything you didn’t mark, including moving details and other sounds, may still be present.',
+						{ value: source?.info.audio ? ' ' + tr('with sound on') : '' }
+					)}
 				</p>
 				<label class="check">
 					<input type="checkbox" disabled={!ready} bind:checked={reviewed} />
-					I reviewed the exported video{source?.info.audio ? ' and its sound' : ''}
+					{tr('I reviewed the exported video{value}', {
+						value: source?.info.audio ? ' ' + tr('and its sound') : ''
+					})}
 				</label>
 			{/if}
 			<div class="row">
@@ -266,9 +292,9 @@
 					disabled={!ready || (mode === 'redact' && !reviewed)}
 					onclick={save}
 				>
-					Download video
+					{tr('Download video')}
 				</Button>
-				<Button icon="pencil" onclick={discard}>Edit again</Button>
+				<Button icon="pencil" onclick={discard}>{tr('Edit again')}</Button>
 			</div>
 		</section>
 	{/if}

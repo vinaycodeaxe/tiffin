@@ -1,5 +1,8 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
+
 	import { tileGrid } from '@tiffin/tools/lib/image-grid';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { makeFile, throwIfAborted } from '@tiffin/tools/lib/util';
@@ -14,7 +17,7 @@
 	let columns = $state(3);
 	let rows = $state(2);
 	let canvas = $state<HTMLCanvasElement>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	const plan = $derived(source.image && tileGrid(source.image, columns, rows));
 
 	$effect(() => {
@@ -37,7 +40,7 @@
 		};
 	});
 
-	async function split(signal: AbortSignal, progress: (message: string) => void) {
+	async function split(signal: AbortSignal, progress: (message: UiMessage) => void) {
 		const image = source.image!;
 		const tiles = plan!.tiles!;
 		const tileCanvas = document.createElement('canvas');
@@ -45,7 +48,12 @@
 		try {
 			for (const tile of tiles) {
 				throwIfAborted(signal);
-				progress(`Cutting tile ${files.length + 1} of ${tiles.length}…`);
+				progress(
+					phrase('Cutting tile {value} of {count}…', {
+						value: files.length + 1,
+						count: tiles.length
+					})
+				);
 				const g = context(tileCanvas, tile.width, tile.height);
 				g.drawImage(image, -tile.x, -tile.y);
 				files.push(makeFile(tile.name, 'image/png', await canvasToBlob(tileCanvas, 'image/png')));
@@ -64,17 +72,21 @@
 </script>
 
 <Workspace>
-	<StillPicker {source} {accept} label="image" />
+	<StillPicker {source} {accept} label={tr('image')} />
 	<p class="hint">
-		{limits()}. Tiles run left to right, then top to bottom. Extra pixels go to the first columns
-		and rows.
+		{tr(
+			'{value}. Tiles run left to right, then top to bottom. Extra pixels go to the first columns and rows.',
+			{ value: limits() }
+		)}
 	</p>
-	<section class="card panel" aria-label="Tile grid">
+	<section class="card panel" aria-label={tr('Tile grid')}>
 		<div class="pair">
 			<label>
-				Columns<input class="input" type="number" min="1" max="32" bind:value={columns} />
+				{tr('Columns')}<input class="input" type="number" min="1" max="32" bind:value={columns} />
 			</label>
-			<label>Rows<input class="input" type="number" min="1" max="32" bind:value={rows} /></label>
+			<label>
+				{tr('Rows')}<input class="input" type="number" min="1" max="32" bind:value={rows} />
+			</label>
 		</div>
 		{#if source.image && plan}
 			{@const image = source.image}
@@ -83,7 +95,7 @@
 				style:aspect-ratio="{image.width}/{image.height}"
 				style:max-width="min(100%, {Math.min(880, (500 * image.width) / image.height)}px)"
 			>
-				<canvas bind:this={canvas} aria-label="Original image with tile boundaries"></canvas>
+				<canvas bind:this={canvas} aria-label={tr('Original image with tile boundaries')}></canvas>
 				{#each plan.tiles ?? [] as tile, i (tile.name)}
 					<span
 						aria-hidden="true"
@@ -97,19 +109,28 @@
 				{/each}
 			</div>
 			{#if plan.error || error}
-				<p role="alert">{plan.error || error}</p>
+				<p role="alert">{tr(plan.error || error)}</p>
 			{:else if plan.tiles}
 				<p role="status">
-					{plan.tiles.length} tiles · all {image.width * image.height} pixels included
+					{tr('{count} tiles · all {value} pixels included', {
+						count: plan.tiles.length,
+						value: image.width * image.height
+					})}
 				</p>
 				{#key plan}
-					<BuildDownload label="Download tile ZIP" build={split} />
+					<BuildDownload label={tr('Download tile ZIP')} build={split} />
 				{/key}
 				<details>
-					<summary>Tile sizes and top-left coordinates</summary>
+					<summary>{tr('Tile sizes and top-left coordinates')}</summary>
 					{#each plan.tiles as tile (tile.name)}
 						<p class="hint mono">
-							{tile.name} · {tile.width} × {tile.height} px · ({tile.x}, {tile.y})
+							{tr('{name} · {width} × {height} px · ({x}, {y})', {
+								name: tile.name,
+								width: tile.width,
+								height: tile.height,
+								x: tile.x,
+								y: tile.y
+							})}
 						</p>
 					{/each}
 				</details>

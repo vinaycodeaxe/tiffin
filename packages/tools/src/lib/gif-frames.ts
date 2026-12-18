@@ -1,4 +1,4 @@
-import { ToolError, type DeviceInfo } from '@tiffin/core';
+import { phrase, ToolError, type DeviceInfo } from '@tiffin/core';
 import { GIFEncoder } from 'gifenc';
 import { MAX_SIDE } from './creator';
 import { throwIfAborted, tick, u8Part } from './util';
@@ -87,7 +87,7 @@ const sequential = [[0, 1]] as const;
 /** Retain full logical screens, not deltas. No browser animation clock or WebCodecs required. */
 export async function openGif(blob: Blob, device: DeviceInfo, signal: AbortSignal): Promise<Animation> {
 	throwIfAborted(signal);
-	if (blob.size > gifFileMB * 1e6) throw new ToolError(`Choose a GIF up to ${gifFileMB} MB.`);
+	if (blob.size > gifFileMB * 1e6) throw new ToolError(phrase('Choose a GIF up to {gifFileMB} MB.', { gifFileMB }));
 	const bytes = new Uint8Array(await blob.arrayBuffer());
 	throwIfAborted(signal);
 	let at = 0;
@@ -120,7 +120,7 @@ export async function openGif(blob: Blob, device: DeviceInfo, signal: AbortSigna
 	const area = width * height;
 	if (!area) damaged();
 	if (width > MAX_SIDE || height > MAX_SIDE || area > 4_000_000)
-		throw new ToolError(`GIF too large. Use up to ${MAX_SIDE} px per side and 4 megapixels per frame.`);
+		throw new ToolError(phrase('GIF too large. Use up to {MAX_SIDE} px per side and 4 megapixels per frame.', { MAX_SIDE }));
 	const budget = gifPixelBudget(device);
 	const flags = byte();
 	const backgroundIndex = byte();
@@ -153,9 +153,9 @@ export async function openGif(blob: Blob, device: DeviceInfo, signal: AbortSigna
 			continue;
 		}
 		if (block !== 0x2c) damaged();
-		if (frames.length >= gifFrameLimit) throw new ToolError(`Use a GIF with at most ${gifFrameLimit} frames.`);
+		if (frames.length >= gifFrameLimit) throw new ToolError(phrase('Use a GIF with at most {gifFrameLimit} frames.', { gifFrameLimit }));
 		if ((frames.length + 1) * area > budget * 1e6)
-			throw new ToolError(`Use up to ${budget} megapixels across all full GIF frames on this device.`);
+			throw new ToolError(phrase('Use up to {budget} megapixels across all full GIF frames on this device.', { budget }));
 		if (frames.length && (area > 100_000 || frames.length % 8 === 0)) await tick();
 		throwIfAborted(signal);
 		const left = word();

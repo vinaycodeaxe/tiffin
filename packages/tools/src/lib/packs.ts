@@ -1,4 +1,4 @@
-import { formatBytes, ToolError, type RunContext } from '@tiffin/core';
+import { phrase, formatBytes, ToolError, type RunContext } from '@tiffin/core';
 import manifest from '../ai/packs.json' with { type: 'json' };
 
 /**
@@ -95,7 +95,7 @@ async function download(ctx: RunContext, url: string, label: string, range: [num
 	if (!res || !res.ok || !res.body) {
 		const online = typeof navigator === 'undefined' || navigator.onLine;
 		throw new ToolError(
-			`The ${label} model isn't available${online ? '' : ' offline yet'}.`,
+			phrase("The {label} model isn't available{value}.", { label: phrase(label), value: online ? '' : phrase(' offline yet') }),
 			online ? 'Please try again in a moment.' : 'Connect once to download it — afterwards it works offline.'
 		);
 	}
@@ -108,7 +108,14 @@ async function download(ctx: RunContext, url: string, label: string, range: [num
 		if (done) break;
 		chunks.push(value);
 		loaded += value.length;
-		if (total) ctx.progress(range[0] + Math.min(1, loaded / total) * (range[1] - range[0]), `Loading ${label} model ${formatBytes(loaded)} / ${formatBytes(total)}`);
+		if (total) ctx.progress(
+			range[0] + Math.min(1, loaded / total) * (range[1] - range[0]),
+			phrase('Loading {label} model {loaded} / {total}', {
+				label: phrase(label),
+				loaded: formatBytes(loaded),
+				total: formatBytes(total)
+			})
+		);
 	}
 	const out = new Uint8Array(loaded);
 	let o = 0;
@@ -134,5 +141,8 @@ export async function loadPackFile(ctx: RunContext, path: string, label: string,
 	if (typeof caches !== 'undefined') await caches.open(PACK_CACHE).then((c) => c.delete(url)).catch(() => false);
 	bytes = await download(ctx, url, label, range, true);
 	if (await verified(bytes, info)) return bytes;
-	throw new ToolError(`The ${label} model failed its integrity check.`, 'The download was damaged or changed — please try again later.');
+	throw new ToolError(
+		phrase('The {label} model failed its integrity check.', { label: phrase(label) }),
+		'The download was damaged or changed — please try again later.'
+	);
 }

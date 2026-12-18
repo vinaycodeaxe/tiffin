@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import { clockText } from '@tiffin/tools/lib/duration';
 	import { pacePlan } from '@tiffin/tools/lib/time-plans';
@@ -21,9 +22,9 @@
 	}
 </script>
 
-<Desk {takeFiles} title="Your pace" output="Even splits" onreset={reset}>
+<Desk {takeFiles} title={tr('Your pace')} output={tr('Even splits')} onreset={reset}>
 	<Segmented
-		label="Distance unit"
+		label={tr('Distance unit')}
 		bind:value={unit}
 		options={[
 			{ value: 'km', label: 'Kilometres' },
@@ -31,38 +32,45 @@
 		]}
 	/>
 	<Entry
-		label="Total distance ({unit})"
+		label={tr('Total distance ({unit})', { unit })}
 		inputmode="decimal"
 		bind:value={distance}
-		placeholder="e.g. 10.5"
+		placeholder={tr('e.g. 10.5')}
 	/>
-	<Entry label="Elapsed time" bind:value={elapsed} placeholder="e.g. 55:00" />
-	<p class="muted hint">Use H:MM:SS, M:SS or a value like 55min. Include milliseconds if needed.</p>
-	<Entry label="Split distance ({unit})" inputmode="decimal" bind:value={interval} />
+	<Entry label={tr('Elapsed time')} bind:value={elapsed} placeholder={tr('e.g. 55:00')} />
 	<p class="muted hint">
-		Up to 500 splits. Changing units changes the labels, not the numbers you entered.
+		{tr('Use H:MM:SS, M:SS or a value like 55min. Include milliseconds if needed.')}
+	</p>
+	<Entry
+		label={tr('Split distance ({unit})', { unit })}
+		inputmode="decimal"
+		bind:value={interval}
+	/>
+	<p class="muted hint">
+		{tr('Up to 500 splits. Changing units changes the labels, not the numbers you entered.')}
 	</p>
 	{#snippet results()}
 		{#if answer.result}
 			{@const plan = answer.result}
 			<div role="status">
 				<p class="answer mono">{clockText(plan.paceMs)} / {unit}</p>
-				<p>Exact pace: {plan.seconds} seconds per {unit}</p>
+				<p>{tr('Exact pace: {seconds} seconds per {unit}', { seconds: plan.seconds, unit })}</p>
 			</div>
 			<p class="hint muted">
-				Each split ends at the next mark or the finish. Times are rounded at each mark to the
-				nearest millisecond.
+				{tr(
+					'Each split ends at the next mark or the finish. Times are rounded at each mark to the nearest millisecond.'
+				)}
 			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="scroll" role="region" aria-label="Split details" tabindex="0">
-				<table aria-label="Split times">
+			<div class="scroll" role="region" aria-label={tr('Split details')} tabindex="0">
+				<table aria-label={tr('Split times')}>
 					<thead>
 						<tr>
-							<th scope="col">Split</th>
-							<th scope="col" class="num">Length ({unit})</th>
-							<th scope="col" class="num">Mark ({unit})</th>
-							<th scope="col" class="num">Time</th>
-							<th scope="col" class="num">Cumulative</th>
+							<th scope="col">{tr('Split')}</th>
+							<th scope="col" class="num">{tr('Length ({unit})', { unit })}</th>
+							<th scope="col" class="num">{tr('Mark ({unit})', { unit })}</th>
+							<th scope="col" class="num">{tr('Time')}</th>
+							<th scope="col" class="num">{tr('Cumulative')}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -79,9 +87,9 @@
 				</table>
 			</div>
 		{:else if distance || elapsed || interval !== '1'}
-			<p role="alert">{answer.error}</p>
+			<p role="alert">{tr(answer.error)}</p>
 		{:else}
-			<p>Enter distance and time to see your average pace and split table.</p>
+			<p>{tr('Enter distance and time to see your average pace and split table.')}</p>
 		{/if}
 	{/snippet}
 </Desk>

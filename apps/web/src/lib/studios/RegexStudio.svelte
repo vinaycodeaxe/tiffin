@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel, type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { sizeError, type RegexOptions } from '@tiffin/tools/lib/regex';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -15,12 +17,12 @@
 	const RENDER_LIMIT = 200_000;
 
 	const FLAGS = [
-		{ f: 'g', name: 'global', hint: 'Find every match, not just the first' },
-		{ f: 'i', name: 'ignore case', hint: 'A matches a' },
-		{ f: 'm', name: 'multiline', hint: '^ and $ match at line breaks' },
-		{ f: 's', name: 'dot all', hint: '. also matches line breaks' },
-		{ f: 'u', name: 'unicode', hint: 'Full Unicode, \\p{…} classes' },
-		{ f: 'y', name: 'sticky', hint: 'Match only at lastIndex' }
+		{ f: 'g', name: uiLabel('global'), hint: 'Find every match, not just the first' },
+		{ f: 'i', name: uiLabel('ignore case'), hint: 'A matches a' },
+		{ f: 'm', name: uiLabel('multiline'), hint: '^ and $ match at line breaks' },
+		{ f: 's', name: uiLabel('dot all'), hint: '. also matches line breaks' },
+		{ f: 'u', name: uiLabel('unicode'), hint: 'Full Unicode, \\p{…} classes' },
+		{ f: 'y', name: uiLabel('sticky'), hint: 'Match only at lastIndex' }
 	] as const;
 
 	const PRESETS = [
@@ -62,7 +64,7 @@
 	let literal = $state(false);
 
 	let result = $state.raw<Extract<RegexResponse, { ok: true }> | null>(null);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let timedOut = $state(false);
 	let busy = $state(false);
 
@@ -161,10 +163,11 @@
 <div class="studio">
 	<div class="card pane">
 		<label class="field">
-			<span class="label">Pattern</span>
+			<span class="label">{tr('Pattern')}</span>
 			<div class="pattern" class:bad={!!error || timedOut}>
 				<span class="slash" aria-hidden="true">/</span>
 				<input
+					dir="ltr"
 					class="mono"
 					bind:value={pattern}
 					spellcheck="false"
@@ -172,7 +175,7 @@
 					autocapitalize="off"
 					aria-invalid={!!error || timedOut}
 					aria-describedby="regex-status"
-					placeholder="type a pattern…"
+					placeholder={tr('type a pattern…')}
 				/>
 				<span class="slash" aria-hidden="true">/{flagStr}</span>
 			</div>
@@ -180,33 +183,34 @@
 
 		<div class="row">
 			<label class="literal">
-				<input type="checkbox" bind:checked={literal} /> Literal text (escape pattern)
+				<input type="checkbox" bind:checked={literal} />
+				{tr('Literal text (escape pattern)')}
 			</label>
 			<Button size="sm" variant="ghost" onclick={() => (pattern = text = replacement = '')}>
-				Clear
+				{tr('Clear')}
 			</Button>
 		</div>
 
 		<fieldset class="flags">
-			<legend class="label">Flags</legend>
+			<legend class="label">{tr('Flags')}</legend>
 			{#each FLAGS as x (x.f)}
 				<button
 					type="button"
 					class="flag"
 					aria-pressed={flags[x.f]}
-					title={x.hint}
+					title={tr(x.hint)}
 					onclick={() => (flags[x.f] = !flags[x.f])}
 				>
 					<span class="mono">{x.f}</span>
-					{x.name}
+					{tr(x.name)}
 				</button>
 			{/each}
 		</fieldset>
 
-		<div class="presets" aria-label="Common patterns">
-			<span class="label">Try</span>
+		<div class="presets" aria-label={tr('Common patterns')}>
+			<span class="label">{tr('Try')}</span>
 			{#each PRESETS as p (p.label)}
-				<button type="button" class="preset" onclick={() => usePreset(p)}>{p.label}</button>
+				<button type="button" class="preset" onclick={() => usePreset(p)}>{tr(p.label)}</button>
 			{/each}
 		</div>
 
@@ -214,37 +218,51 @@
 			{#if timedOut}
 				<Icon name="triangle-exclamation-point" size={16} />
 				<span>
-					Stopped after {TIME_LIMIT / 1000}s — this pattern backtracks catastrophically on this text
-					(look for nested quantifiers like <code>(a+)+</code>). Your page stayed responsive because
-					it runs in a sandboxed worker.
+					{tr(
+						'Stopped after {value}s — this pattern backtracks catastrophically on this text (look for nested quantifiers like',
+						{ value: TIME_LIMIT / 1000 }
+					)} <code>(a+)+</code>{tr(
+						'). Your page stayed responsive because it runs in a sandboxed worker.'
+					)}
 				</span>
 			{:else if error}
 				<Icon name="triangle-exclamation-point" size={16} />
-				<span>{error}</span>
+				<span>{tr(error)}</span>
 			{:else if result}
 				<Icon name="circle-check" size={16} />
 				<span>
-					{result.matches.length.toLocaleString()}{result.truncated ? '+' : ''} match{result.matches
-						.length === 1
-						? ''
-						: 'es'} · {result.ms < 1 ? '<1' : Math.round(result.ms)} ms
+					{tr(
+						result.matches.length === 1
+							? '{count}{value} match · {value3} ms'
+							: '{count}{value} matches · {value3} ms',
+						{
+							count: result.matches.length.toLocaleString(),
+							value: result.truncated ? '+' : '',
+							value3: result.ms < 1 ? '<1' : Math.round(result.ms)
+						}
+					)}
 				</span>
 			{:else if busy}
-				<span>Matching…</span>
+				<span>{tr('Matching…')}</span>
 			{/if}
 		</p>
 
 		<label class="field grow">
-			<span class="label">Test text</span>
-			<textarea class="input" bind:value={text} rows="10" autocomplete="off" spellcheck="false"
-			></textarea>
+			<span class="label">{tr('Test text')}</span>
+			<textarea
+				dir="ltr"
+				class="input"
+				bind:value={text}
+				rows="10"
+				autocomplete="off"
+				spellcheck="false"></textarea>
 		</label>
 	</div>
 
 	<div class="card pane">
 		<div class="row">
 			<Segmented
-				label="Result view"
+				label={tr('Result view')}
 				bind:value={view}
 				options={[
 					{ value: 'highlight', label: 'Highlight', icon: 'eye' },
@@ -253,44 +271,50 @@
 					{ value: 'split', label: 'Split', icon: 'scissors' }
 				]}
 			/>
-			<CopyButton text={result?.source ?? ''} label="Copy regex" />
+			<CopyButton text={result?.source ?? ''} label={tr('Copy regex')} />
 		</div>
 		{#if literal && result}
 			<code class="val">{result.source}</code>
 		{/if}
 		{#if result?.truncated}
 			<p role="status">
-				Only the first 5,000 matches are shown. Shorten the input to replace or export all matches.
+				{tr(
+					'Only the first 5,000 matches are shown. Shorten the input to replace or export all matches.'
+				)}
 			</p>
 		{/if}
 
 		{#if view === 'highlight'}
 			<pre
 				class="out"
-				aria-label="Text with matches highlighted">{#each segments as s, i (i)}{#if s.match !== null}<mark
-							class:alt={s.match % 2 === 1}>{s.text}</mark
+				aria-label={tr(
+					'Text with matches highlighted'
+				)}>{#each segments as s, i (i)}{#if s.match !== null}<mark class:alt={s.match % 2 === 1}
+							>{s.text}</mark
 						>{:else}{s.text}{/if}{/each}</pre>
 			{#if text.length > RENDER_LIMIT}<p class="muted small">
-					Showing the first {RENDER_LIMIT.toLocaleString()} characters.
+					{tr('Showing the first {RENDER_LIMIT} characters.', {
+						RENDER_LIMIT: RENDER_LIMIT.toLocaleString()
+					})}
 				</p>{/if}
 		{:else if view === 'list'}
 			{#if result?.matches.length}
 				{#if result.list}
 					<PrivateDownload
 						file={makeFile('matches.json', 'application/json', result.list)}
-						label="Download matches JSON"
+						label={tr('Download matches JSON')}
 					/>
 					<p class="muted small">
-						All matches and groups. Offsets count UTF-16 units from zero, excluding the end.
+						{tr('All matches and groups. Offsets count UTF-16 units from zero, excluding the end.')}
 					</p>
 				{/if}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
-				<ol class="matches" tabindex="0" aria-label="Matched groups">
+				<ol class="matches" tabindex="0" aria-label={tr('Matched groups')}>
 					{#each result.matches.slice(0, 500) as m, i (i)}
 						<li>
 							<div class="m-head">
 								<span class="mono idx">#{i + 1}</span>
-								<code class="val">{m.value || '(empty)'}</code>
+								<code class="val">{m.value || tr('(empty)')}</code>
 								<span class="muted mono small">@{m.index}</span>
 							</div>
 							{#if m.named}
@@ -308,38 +332,48 @@
 					{/each}
 				</ol>
 				{#if result.matches.length > 500}<p class="muted small">
-						Showing 500 of {result.matches.length.toLocaleString()}.
+						{tr('Showing 500 of {count}.', { count: result.matches.length.toLocaleString() })}
 					</p>{/if}
 			{:else}
-				<p class="muted">No matches yet.</p>
+				<p class="muted">{tr('No matches yet.')}</p>
 			{/if}
 		{:else if view === 'split'}
 			<p class="muted small">
-				JavaScript split uses every separator, even without g. Captures are included; unmatched
-				captures appear as null. Up to 5,001 items.
+				{tr(
+					'JavaScript split uses every separator, even without g. Captures are included; unmatched captures appear as null. Up to 5,001 items.'
+				)}
 			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
-			<pre class="out" role="region" tabindex="0" aria-label="Split output">{result?.split ??
+			<pre class="out" role="region" tabindex="0" aria-label={tr('Split output')}>{result?.split ??
 					''}</pre>
 			<div class="row end">
-				<CopyButton text={result?.split ?? ''} label="Copy split JSON" />
+				<CopyButton text={result?.split ?? ''} label={tr('Copy split JSON')} />
 			</div>
 		{:else}
 			<label class="field">
 				<span class="label">
-					Replace with <span class="muted">— use $1, $&lt;name&gt;, $&amp;</span>
+					{tr('Replace with')} <span class="muted">{tr('— use $1, $<name>, $&')}</span>
 				</span>
-				<input class="input mono" bind:value={replacement} spellcheck="false" autocomplete="off" />
+				<input
+					dir="ltr"
+					class="input mono"
+					bind:value={replacement}
+					spellcheck="false"
+					autocomplete="off"
+				/>
 			</label>
 			<pre class="out">{result?.replaced ?? ''}</pre>
 			<div class="row end">
-				<CopyButton text={result?.replaced ?? ''} label="Copy output" />
+				<CopyButton text={result?.replaced ?? ''} label={tr('Copy output')} />
 			</div>
 		{/if}
 
 		<p class="muted small note">
-			<Chip tone="local" icon="shield-check">Sandboxed</Chip> Patterns run in an isolated worker with
-			a {TIME_LIMIT / 1000}-second limit. Nothing is sent anywhere.
+			<Chip tone="local" icon="shield-check">{tr('Sandboxed')}</Chip>
+			{tr(
+				'Patterns run in an isolated worker with a {value}-second limit. Nothing is sent anywhere.',
+				{ value: TIME_LIMIT / 1000 }
+			)}
 		</p>
 	</div>
 </div>

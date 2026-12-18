@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
@@ -7,10 +8,12 @@
 		normalizeRecipe,
 		resolveParams,
 		validateRecipe,
+		messageDetail,
 		type Recipe,
 		type RecipeStep,
 		type ToolMeta
 	} from '@tiffin/core';
+
 	import { link, pageUrl } from '#lib/paths.js';
 	import { CATEGORIES, registry } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
@@ -22,7 +25,11 @@
 
 	const EMOJI = ['🍱', '📧', '🔎', '🖼️', '🗜️', '🔒', '🧾', '🎙️', '📊', '🪪', '✨', '🚀'];
 
-	let name = $state('My recipe');
+	let defaultName = $state('My recipe');
+	let name = $state<string>();
+	const displayName = $derived(
+		name ?? (defaultName === 'My recipe' ? tr('My recipe') : tr(defaultName))
+	);
 	let emoji = $state('🍱');
 	let description = $state('');
 	let steps = $state<RecipeStep[]>([]);
@@ -33,7 +40,7 @@
 
 	const recipe = $derived<Recipe>({
 		schema: 'recipe/1',
-		name: name.trim() || 'Untitled recipe',
+		name: (name ?? defaultName).trim() || 'Untitled recipe',
 		emoji,
 		description: description.trim() || undefined,
 		steps
@@ -69,7 +76,7 @@
 			toasts.show({
 				kind: 'error',
 				title: "Couldn't read that recipe link",
-				body: (e as Error).message
+				body: messageDetail(e)
 			});
 		}
 	});
@@ -88,7 +95,8 @@
 		open = steps.length - 1;
 		picking = false;
 		showAll = false;
-		if (steps.length === 1 && name === 'My recipe') name = t.title;
+		if (steps.length === 1 && name === undefined && defaultName === 'My recipe')
+			defaultName = t.title;
 	}
 
 	function remove(i: number) {
@@ -142,18 +150,22 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle(editingId ? `Edit “${name}”` : 'New recipe')}</title>
+	<title
+		>{pageTitle(editingId ? tr('Edit “{name}”', { name: displayName }) : tr('New recipe'))}</title
+	>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <div class="container page">
-	<nav class="crumbs" aria-label="Breadcrumb"><a href={link('/recipes')}>Recipes</a></nav>
-	<h1>{editingId ? 'Edit recipe' : 'New recipe'}</h1>
+	<nav class="crumbs" aria-label={tr('Breadcrumb')}>
+		<a href={link('/recipes')}>{tr('Recipes')}</a>
+	</nav>
+	<h1>{editingId ? tr('Edit recipe') : tr('New recipe')}</h1>
 
 	<div class="layout">
 		<div class="main">
-			<section class="card meta" aria-label="Name and icon">
-				<div class="emojis" role="radiogroup" aria-label="Icon">
+			<section class="card meta" aria-label={tr('Name and icon')}>
+				<div class="emojis" role="radiogroup" aria-label={tr('Icon')}>
 					{#each EMOJI as e (e)}
 						<button
 							type="button"
@@ -166,19 +178,23 @@
 					{/each}
 				</div>
 				<label class="field">
-					<span>Name</span><input class="input" bind:value={name} maxlength="60" />
+					<span>{tr('Name')}</span><input
+						class="input"
+						bind:value={() => displayName, (v) => (name = v)}
+						maxlength="60"
+					/>
 				</label>
 				<label class="field">
-					<span>What it's for <span class="muted">(optional)</span></span><input
+					<span>{tr("What it's for")} <span class="muted">{tr('(optional)')}</span></span><input
 						class="input"
 						bind:value={description}
 						maxlength="160"
-						placeholder="e.g. Shrink scans before emailing them to the bank"
+						placeholder={tr('e.g. Shrink scans before emailing them to the bank')}
 					/>
 				</label>
 			</section>
 
-			<ol class="steps" aria-label="Steps">
+			<ol class="steps" aria-label={tr('Steps')}>
 				{#each steps as s, i (i)}
 					{@const t = registry.get(s.tool)}
 					{@const probs = stepIssues(i)}
@@ -192,7 +208,7 @@
 								aria-expanded={open === i}
 								onclick={() => (open = open === i ? -1 : i)}
 							>
-								<strong>{t?.title ?? s.tool}</strong>
+								<strong>{t ? tr(t.title) : s.tool}</strong>
 								<Icon name={open === i ? 'chevron-down' : 'chevron-right'} size={16} />
 							</button>
 							<div class="tools">
@@ -202,7 +218,7 @@
 									icon="arrow-up"
 									onclick={() => move(i, -1)}
 									disabled={i === 0}
-									aria-label="Move up"
+									aria-label={tr('Move up')}
 								></Button>
 								<Button
 									size="sm"
@@ -210,14 +226,14 @@
 									icon="arrow-down"
 									onclick={() => move(i, 1)}
 									disabled={i === steps.length - 1}
-									aria-label="Move down"
+									aria-label={tr('Move down')}
 								></Button>
 								<Button
 									size="sm"
 									variant="ghost"
 									icon="trash"
 									onclick={() => remove(i)}
-									aria-label="Remove step"
+									aria-label={tr('Remove step')}
 								></Button>
 							</div>
 						</div>
@@ -227,7 +243,7 @@
 									name={p.level === 'error' ? 'triangle-exclamation-point' : 'info'}
 									size={14}
 								/>
-								{p.message}
+								{tr(p.message)}
 							</p>
 						{/each}
 						{#if open === i && t}
@@ -240,15 +256,18 @@
 									compact
 								/>
 								{#if t.params.some((p) => p.secret)}<p class="muted small">
-										<Icon name="key-round" size={14} /> Passwords are asked for each time the recipe runs
-										— never stored or shared.
+										<Icon name="key-round" size={14} />
+										{tr(
+											'Passwords are asked for each time the recipe runs — never stored or shared.'
+										)}
 									</p>{/if}
 								<label class="check">
 									<input
 										type="checkbox"
 										checked={s.onError === 'skip'}
 										onchange={(e) => (s.onError = e.currentTarget.checked ? 'skip' : undefined)}
-									/> If a file fails here, skip it and keep going
+									/>
+									{tr('If a file fails here, skip it and keep going')}
 								</label>
 							</div>
 						{/if}
@@ -259,61 +278,77 @@
 			{#if picking}
 				<section class="card picker" aria-labelledby="pick-h">
 					<div class="pick-head">
-						<h2 id="pick-h">{steps.length ? 'Add the next step' : 'Pick the first step'}</h2>
+						<h2 id="pick-h">
+							{steps.length ? tr('Add the next step') : tr('Pick the first step')}
+						</h2>
 						{#if steps.length}<Button
 								size="sm"
 								variant="ghost"
 								icon="x"
 								onclick={() => (picking = false)}
 							>
-								Done
+								{tr('Done')}
 							</Button>{/if}
 					</div>
 					{#if last}
-						<p class="muted small">Showing tools that can take what “{last.title}” produces.</p>
+						<p class="muted small">
+							{tr('Showing tools that can take what “{title}” produces.', {
+								title: tr(last.title)
+							})}
+						</p>
 					{/if}
 					{#each grouped as g (g.id)}
-						<h3 class="eyebrow">{g.title}</h3>
+						<h3 class="eyebrow">{tr(g.title)}</h3>
 						<div class="opts">
 							{#each g.tools as t (t.id)}
 								<button type="button" class="opt" onclick={() => add(t)}>
 									<Icon name={t.icon} size={18} />
-									<span><strong>{t.title}</strong><span class="muted">{t.summary}</span></span>
+									<span>
+										<strong>{tr(t.title)}</strong><span class="muted">{tr(t.summary)}</span>
+									</span>
 								</button>
 							{/each}
 						</div>
 					{:else}
-						<p class="muted">Nothing can follow “{last?.title}” directly.</p>
+						<p class="muted">
+							{tr('Nothing can follow “{title}” directly.', { title: tr(last?.title) })}
+						</p>
 					{/each}
 					{#if last && fits.length < transforms.length - 1}
 						<label class="check">
-							<input type="checkbox" bind:checked={showAll} /> Show every tool
+							<input type="checkbox" bind:checked={showAll} />
+							{tr('Show every tool')}
 						</label>
 					{/if}
 				</section>
 			{:else}
 				<button type="button" class="add" onclick={() => (picking = true)}>
-					<Icon name="plus" size={18} /> Add a step
+					<Icon name="plus" size={18} />
+					{tr('Add a step')}
 				</button>
 			{/if}
 		</div>
 
 		<aside class="side">
 			<section class="card panel">
-				<h2 class="eyebrow">Ready?</h2>
+				<h2 class="eyebrow">{tr('Ready?')}</h2>
 				<p class="summary">
 					<span aria-hidden="true">{emoji}</span>
-					<strong>{name || 'Untitled'}</strong>
-					<span class="muted">{steps.length} step{steps.length === 1 ? '' : 's'}</span>
+					<strong>{displayName || tr('Untitled')}</strong>
+					<span class="muted">
+						{tr(steps.length === 1 ? '{count} step' : '{count} steps', { count: steps.length })}
+					</span>
 				</p>
 				{#if errors.length}
 					<p class="issue error">
 						<Icon name="triangle-exclamation-point" size={14} />
-						{errors.length} problem{errors.length === 1 ? '' : 's'} to fix
+						{tr(errors.length === 1 ? '{count} problem to fix' : '{count} problems to fix', {
+							count: errors.length
+						})}
 					</p>
 				{/if}
 				<Button variant="primary" full icon="play" onclick={saveAndRun} disabled={!steps.length}>
-					Save &amp; run
+					{tr('Save & run')}
 				</Button>
 				<Button
 					full
@@ -327,14 +362,15 @@
 						})}
 					disabled={!steps.length}
 				>
-					Save
+					{tr('Save')}
 				</Button>
 				<Button full variant="ghost" icon="link" onclick={copyLink} disabled={!steps.length}>
-					Copy share link
+					{tr('Copy share link')}
 				</Button>
 				<p class="muted small">
-					Recipes are saved only in this browser. Share links carry steps and settings in the part
-					of the URL after “#”, which browsers never send to any server.
+					{tr(
+						'Recipes are saved only in this browser. Share links carry steps and settings in the part of the URL after “#”, which browsers never send to any server.'
+					)}
 				</p>
 			</section>
 		</aside>
@@ -457,7 +493,7 @@
 		min-height: 40px;
 		border: 0;
 		background: none;
-		text-align: left;
+		text-align: start;
 		cursor: pointer;
 		min-width: 0;
 	}
@@ -524,7 +560,7 @@
 		border: 1px solid var(--line);
 		border-radius: var(--r-input);
 		background: var(--tile);
-		text-align: left;
+		text-align: start;
 		cursor: pointer;
 		color: var(--accent);
 	}

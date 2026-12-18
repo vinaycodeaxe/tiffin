@@ -1,3 +1,4 @@
+import { phrase, type UiMessage, MessageError } from '@tiffin/core';
 /** Code formatting and minifying: Prettier (lazy plugins), sql-formatter, terser, csso, plus XML/HTML helpers. */
 
 export type Lang = 'javascript' | 'typescript' | 'json' | 'css' | 'scss' | 'less' | 'html' | 'vue' | 'markdown' | 'yaml' | 'graphql' | 'sql' | 'xml';
@@ -48,9 +49,9 @@ export interface FormatOptions {
 export const DEFAULT_OPTIONS: FormatOptions = { indent: '2', printWidth: 80, semi: true, singleQuote: false, trailingComma: 'all', sqlDialect: 'sql', keywordCase: 'upper' };
 
 /** An error with an optional 1-based position, safe to show. */
-export class CodeError extends Error {
+export class CodeError extends MessageError {
 	constructor(
-		message: string,
+		message: UiMessage,
 		readonly line?: number,
 		readonly column?: number
 	) {
@@ -92,7 +93,7 @@ export async function loadEngines(action: 'format' | 'minify', lang: Lang): Prom
 
 export async function formatCode(lang: Lang, code: string, o: FormatOptions = DEFAULT_OPTIONS): Promise<string> {
 	const spec = LANGS.find((l) => l.id === lang);
-	if (!spec) throw new CodeError(`Unknown language “${lang}”.`);
+	if (!spec) throw new CodeError(phrase('Unknown language “{lang}”.', { lang }));
 	const indentWidth = o.indent === '4' ? 4 : 2;
 	if (lang === 'sql') {
 		const { format } = await import('sql-formatter');
@@ -142,7 +143,11 @@ export async function minifyCode(lang: Lang, code: string): Promise<string> {
 			} catch (e) {
 				const { locateJsonError } = await import('./json-locate');
 				const at = locateJsonError(code);
-				throw new CodeError(at ? `Expected ${at.expected}` : (e as Error).message, at?.line, at?.column);
+				throw new CodeError(
+					at ? phrase('Expected {expected}', { expected: phrase(at.expected) }) : (e as Error).message,
+					at?.line,
+					at?.column
+				);
 			}
 		case 'css':
 			return minifyCss(code);
@@ -153,7 +158,11 @@ export async function minifyCode(lang: Lang, code: string): Promise<string> {
 		case 'sql':
 			return minifySql(code);
 		default:
-			throw new CodeError(`Minifying ${LANGS.find((l) => l.id === lang)?.label ?? lang} isn't supported — format it instead.`);
+			throw new CodeError(
+				phrase("Minifying {value} isn't supported — format it instead.", {
+					value: LANGS.find((l) => l.id === lang)?.label ?? lang
+				})
+			);
 	}
 }
 
@@ -244,7 +253,7 @@ function nameAt(value: string, at: number) {
 	return xmlName.exec(value)?.[0] ?? '';
 }
 
-type XmlFailure = (message: string, index: number) => never;
+type XmlFailure = (message: UiMessage, index: number) => never;
 
 function checkReferences(text: string, offset: number, fail: XmlFailure) {
 	const entity = /&(?:amp|apos|gt|lt|quot|#(\d+)|#x([0-9A-Fa-f]+));/y;
@@ -271,7 +280,7 @@ function checkAttributes(text: string, offset: number, fail: XmlFailure) {
 		if (i === text.length) break;
 		const key = nameAt(text, i);
 		if (!key) fail('Invalid attribute name.', offset + i);
-		if (names.has(key)) fail(`Duplicate attribute "${key}".`, offset + i);
+		if (names.has(key)) fail(phrase('Duplicate attribute "{key}".', { key }), offset + i);
 		names.add(key);
 		i += key.length;
 		space();
@@ -303,7 +312,7 @@ export function parseXml(src: string, check = false): XNode[] {
 	const start = check && src.startsWith('\ufeff') ? 1 : 0;
 	let i = start;
 	let seenRoot = false;
-	const fail = (msg: string, at: number): never => {
+	const fail = (msg: UiMessage, at: number): never => {
 		const { line, column } = lineCol(src, at);
 		throw new CodeError(msg, line, column);
 	};
@@ -357,8 +366,8 @@ export function parseXml(src: string, check = false): XNode[] {
 			const name = src.slice(i + 2, end).trim();
 			if (check && (!name || nameAt(src, i + 2) !== name || nonSpace.test(src.slice(i + 2 + name.length, end))))
 				fail('Invalid closing tag.', i);
-			if (top === root) fail(`Unexpected closing tag </${name}>.`, i);
-			if (name !== top.name) fail(`Expected </${top.name}> but found </${name}>.`, i);
+			if (top === root) fail(phrase('Unexpected closing tag </{name}>.', { name }), i);
+			if (name !== top.name) fail(phrase('Expected </{name}> but found </{name2}>.', { name: top.name, name2: name }), i);
 			stack.pop();
 			i = end + 1;
 		} else if (src[i] === '<') {
@@ -398,7 +407,7 @@ export function parseXml(src: string, check = false): XNode[] {
 			i = end < 0 ? src.length : end;
 		}
 	}
-	if (stack.length > 1) fail(`<${stack[stack.length - 1]!.name}> is never closed.`, src.length);
+	if (stack.length > 1) fail(phrase('<{value}> is never closed.', { value: stack[stack.length - 1]!.name }), src.length);
 	if (check && !seenRoot) fail('An XML document needs a root element.', src.length);
 	return root.children;
 }

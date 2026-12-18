@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { unzipSync } from 'fflate';
 import { crc32 } from 'hash-wasm';
 import { parseXml } from '../lib/format';
@@ -19,8 +19,8 @@ export interface SpreadsheetReview {
 
 type Element = Extract<ReturnType<typeof parseXml>[number], { kind: 'el' }>;
 const MiB = 1024 * 1024;
-const incomplete = (reason: string): never => { throw new ToolError(`Incomplete review. ${reason}`); };
-const broken = (): never => incomplete('A required XLSX part is missing, damaged or unsupported. Export a fresh .xlsx copy.');
+const incomplete = (reason: string): never => { throw new ToolError(phrase('Incomplete review. {reason}', { reason: phrase(reason) })); };
+const broken = (): never => incomplete(uiLabel('A required XLSX part is missing, damaged or unsupported. Export a fresh .xlsx copy.'));
 
 function elements(parent: Element, name: string) {
 	return parent.children.filter((child): child is Element => child.kind === 'el' && child.name.split(':').at(-1) === name);
@@ -59,7 +59,7 @@ function countFilters(node: Element, result: SpreadsheetReview) {
 
 function countSheet(sheet: Element, result: SpreadsheetReview) {
 	if (elements(sheet, 'sheetFormatPr').some((e) => flag(attributes(e).get('zeroHeight'))))
-		incomplete('Rows are hidden by default in this workbook. Their visibility cannot be counted reliably.');
+		incomplete(uiLabel('Rows are hidden by default in this workbook. Their visibility cannot be counted reliably.'));
 	let previous = 0;
 	for (const row of elements(one(sheet, 'sheetData'), 'row')) {
 		const attrs = attributes(row);
@@ -117,15 +117,15 @@ const relevant = (name: string) => name === '[Content_Types].xml' ||
 
 /** Only counts leave the worker; cell values, formulas, sheet names and comments do not. */
 export async function reviewSpreadsheet(blob: Blob): Promise<SpreadsheetReview> {
-	if (blob.size > 12 * MiB) incomplete('Choose an XLSX file up to 12 MiB.');
+	if (blob.size > 12 * MiB) incomplete(uiLabel('Choose an XLSX file up to 12 MiB.'));
 	const bytes = new Uint8Array(await blob.arrayBuffer());
 	const entries = scanZip(bytes);
 	if (!entries || entries.some((e) => e.encrypted))
-		return incomplete('Choose a readable XLSX file. Encrypted, old-format or damaged workbooks cannot be reviewed.');
+		return incomplete(uiLabel('Choose a readable XLSX file. Encrypted, old-format or damaged workbooks cannot be reviewed.'));
 	const directory = new Map(entries.filter((e) => relevant(e.name)).map((e) => [e.name, e]));
 	if (entries.length > 5000 || directory.size > 1000 || [...directory.values()].some((e) => e.size > 8 * MiB) ||
 		[...directory.values()].reduce((sum, e) => sum + e.size, 0) > 24 * MiB)
-		incomplete('The workbook has too many parts or expands beyond the review limit. Try a smaller copy.');
+		incomplete(uiLabel('The workbook has too many parts or expands beyond the review limit. Try a smaller copy.'));
 	if (directory.size !== entries.filter((e) => relevant(e.name)).length) return broken();
 	try {
 		const files = unzipSync(bytes, { filter: (f) => directory.has(f.name) });
@@ -137,18 +137,18 @@ export async function reviewSpreadsheet(blob: Blob): Promise<SpreadsheetReview> 
 			if (/<!DOCTYPE|<!ENTITY|<(?:\w+:)?AlternateContent\b/i.test(xml)) return broken();
 			let tags = 0;
 			for (let i = 0; i < xml.length; i++)
-				if (xml[i] === '<' && ++tags > 400_000) incomplete('A worksheet is too complex to review on this device.');
+				if (xml[i] === '<' && ++tags > 400_000) incomplete(uiLabel('A worksheet is too complex to review on this device.'));
 			const roots = parseXml(xml).filter((n): n is Element => n.kind === 'el');
 			if (roots.length !== 1 || roots[0]!.name.split(':').at(-1) !== root) return broken();
 			return roots[0]!;
 		};
 		const types = elements(await read('[Content_Types].xml', 'Types'), 'Override').map(attributes);
 		if (!types.some((t) => t.get('PartName') === '/xl/workbook.xml' && t.get('ContentType')?.endsWith('spreadsheetml.sheet.main+xml')))
-			return incomplete('Only standard .xlsx workbooks are supported, not templates or macro-enabled files.');
+			return incomplete(uiLabel('Only standard .xlsx workbooks are supported, not templates or macro-enabled files.'));
 		const workbook = await read('xl/workbook.xml', 'workbook');
 		const links = relationships(await read('xl/_rels/workbook.xml.rels', 'Relationships'), 'xl/workbook.xml');
 		const sheets = elements(one(workbook, 'sheets'), 'sheet');
-		if (!sheets.length || sheets.length > 200) return incomplete('Choose a workbook with 1 to 200 worksheets.');
+		if (!sheets.length || sheets.length > 200) return incomplete(uiLabel('Choose a workbook with 1 to 200 worksheets.'));
 		const result: SpreadsheetReview = { sheets: sheets.length, hiddenSheets: 0, veryHidden: 0, hiddenRows: 0, hiddenColumns: 0, filters: 0, filtered: 0, comments: 0, threaded: 0 };
 		const visited = new Set<string>();
 		for (const item of sheets) {
@@ -158,7 +158,7 @@ export async function reviewSpreadsheet(blob: Blob): Promise<SpreadsheetReview> 
 			if (state === 'veryHidden') result.veryHidden++;
 			const link = links.get(relationshipId(item));
 			if (link?.type !== 'worksheet' || visited.has(link.path))
-				return incomplete('A sheet is missing or not a standard worksheet. No complete count is available.');
+				return incomplete(uiLabel('A sheet is missing or not a standard worksheet. No complete count is available.'));
 			visited.add(link.path);
 			const sheet = await read(link.path, 'worksheet');
 			countSheet(sheet, result);

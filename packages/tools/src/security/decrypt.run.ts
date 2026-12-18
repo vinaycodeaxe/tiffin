@@ -1,4 +1,4 @@
-import { mimeFromName, sniffBlob, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, mimeFromName, sniffBlob, ToolError, type RunFn } from '@tiffin/core';
 import { Decrypter } from 'age-encryption';
 import { makeFile, str } from '../lib/util';
 
@@ -15,12 +15,14 @@ export const run: RunFn = async (files, params, ctx) => {
 	} catch (e) {
 		const msg = (e as Error).message ?? '';
 		throw new ToolError(
-			/passphrase|identity|stanza|unwrap|decrypt/i.test(msg) ? "That passphrase didn't unlock the file." : `“${f.name}” isn't a valid age file.`,
+			/passphrase|identity|stanza|unwrap|decrypt/i.test(msg)
+				? "That passphrase didn't unlock the file."
+				: phrase("“{name}” isn't a valid age file.", { name: f.name }),
 			msg
 		);
 	}
 	const name = f.name.replace(/\.age$/i, '') || 'decrypted';
 	const type = mimeFromName(name) !== 'application/octet-stream' ? mimeFromName(name) : await sniffBlob(blob, name);
-	ctx.log(`${f.name} decrypted`);
+	ctx.log(phrase('{name} decrypted', { name: f.name }));
 	return [makeFile(name, type, new Blob([blob], { type }))];
 };

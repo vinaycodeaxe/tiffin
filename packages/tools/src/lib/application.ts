@@ -1,4 +1,4 @@
-import { extOf } from '@tiffin/core';
+import { english, extOf, type Translator } from '@tiffin/core';
 import { checkKB, type Verdict } from './byte-limits';
 
 export const roles = ['photo', 'signature', 'pdf'] as const;
@@ -55,33 +55,33 @@ export function limits(rule: Rule): readonly Limit[] {
 	return rule.format === 'live' ? [] : rule.format === 'pdf' ? pdfLimits : imageLimits;
 }
 
-export function invalidRule(rule: Rule): string | undefined {
+export function invalidRule(rule: Rule, tr: Translator = english): string | undefined {
 	for (const { min, max, label, cap } of limits(rule)) {
 		const low = rule[min];
 		const high = rule[max];
 		for (const n of [low, high]) {
 			if (n === undefined) continue;
 			if (min === 'minRatio') {
-				if (!(n > 0 && n <= cap && Number(n.toFixed(4)) === n)) return `Use a ratio above 0 and up to ${cap}, with at most four decimal places.`;
-			} else if (!Number.isInteger(n) || n < 1 || n > cap) return `${label}: use whole numbers from 1 to ${cap}, or leave blank.`;
+				if (!(n > 0 && n <= cap && Number(n.toFixed(4)) === n)) return tr('Use a ratio above 0 and up to {cap}, with at most four decimal places.', { cap });
+			} else if (!Number.isInteger(n) || n < 1 || n > cap) return tr('{label}: use whole numbers from 1 to {cap}, or leave blank.', { label: tr(label), cap });
 		}
-		if (low !== undefined && high !== undefined && low > high) return `${label}: the minimum cannot be greater than the maximum.`;
+		if (low !== undefined && high !== undefined && low > high) return tr('{label}: the minimum cannot be greater than the maximum.', { label: tr(label) });
 	}
 }
 
-function range(rule: Rule, { min, max, unit }: Limit): string {
+function range(rule: Rule, { min, max, unit }: Limit, tr: Translator): string {
 	const lo = rule[min];
 	const hi = rule[max];
 	if (lo === undefined && hi === undefined) return '';
-	const text = lo === hi ? `${lo}` : lo === undefined ? `up to ${hi}` : hi === undefined ? `at least ${lo}` : `${lo}–${hi}`;
+	const text = lo === hi ? `${lo}` : lo === undefined ? tr('up to {hi}', { hi }) : hi === undefined ? tr('at least {lo}', { lo }) : `${lo}–${hi}`;
 	return unit ? `${text} ${unit}` : text;
 }
 
-export function ruleSummary(rule: Rule): string {
-	const parts = [formats[rule.format]];
+export function ruleSummary(rule: Rule, tr: Translator = english): string {
+	const parts = [tr(formats[rule.format])];
 	for (const field of limits(rule)) {
-		const value = range(rule, field);
-		if (value) parts.push(field === size ? value : `${field.label} ${value}`);
+		const value = range(rule, field, tr);
+		if (value) parts.push(field === size ? value : `${tr(field.label)} ${value}`);
 	}
 	return parts.join(' · ');
 }
@@ -98,23 +98,23 @@ export interface Check {
 }
 
 /** Compare decoded measurements, never formatted/rounded display values. */
-export function report(rule: Rule, reading: Reading, preset: Preset) {
+export function report(rule: Rule, reading: Reading, preset: Preset, tr: Translator = english) {
 	const { name, bytes, format } = reading;
 	const pdf = format === 'pdf';
 	const extensions = format === 'jpeg' ? ['jpg', 'jpeg'] : [format];
 	const gateDocument = pdf && preset === 'gate-2027';
 	const rows: Check[] = [
 		{
-			label: 'Format', actual: formats[format], required: formats[rule.format],
+			label: 'Format', actual: tr(formats[format]), required: tr(formats[rule.format]),
 			verdict: rule.format === format || (rule.format === 'image' && !pdf) ? 'pass' : 'fail'
 		},
 		{
 			label: 'Filename', actual: name,
-			required: gateDocument ? gateNames.join(' / ') : extensions.map((ext) => `.${ext}`).join(' or '),
+			required: gateDocument ? gateNames.join(' / ') : extensions.map((ext) => `.${ext}`).join(` ${tr('or')} `),
 			verdict: (gateDocument ? gateNames.includes(name) : extensions.includes(extOf(name))) ? 'pass' : 'fail'
 		},
 		{
-			label: 'Size', actual: `${bytes.toLocaleString('en-US')} bytes`, required: range(rule, size) || 'No limit',
+			label: 'Size', actual: tr('{count} bytes', { count: bytes.toLocaleString('en-US') }), required: range(rule, size, tr) || tr('No limit'),
 			verdict: checkKB(bytes, rule.minKB, rule.maxKB)
 		}
 	];
@@ -123,12 +123,12 @@ export function report(rule: Rule, reading: Reading, preset: Preset) {
 		const max = rule[field.max] ?? Infinity;
 		rows.push({
 			label: field.label, actual: field.unit ? `${value} ${field.unit}` : `${Number(value.toFixed(5))}`,
-			required: range(rule, field) || 'No limit',
+			required: range(rule, field, tr) || tr('No limit'),
 			verdict: value >= min && value <= max ? 'pass' : 'fail'
 		});
 	}
 	if (pdf) {
-		rows.push({ label: 'PDF', actual: reading.signed ? 'Opens · check only' : 'Opens', required: 'Readable', verdict: reading.signed ? 'review' : 'pass' });
+		rows.push({ label: 'PDF', actual: reading.signed ? tr('Opens · check only') : tr('Opens'), required: tr('Readable'), verdict: reading.signed ? 'review' : 'pass' });
 		measure(pdfLimits[1], reading.pages);
 	} else {
 		measure(imageLimits[1], reading.width);

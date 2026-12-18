@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import { storageReport, type FileTotal, type SelectedFile } from '@tiffin/tools/lib/file-set';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
 	import ToolSettings from '#lib/ui/ToolSettings.svelte';
@@ -35,7 +37,7 @@
 		try {
 			return storageReport(files);
 		} catch (e) {
-			return { error: e instanceof Error ? e.message : 'Could not total this selection.' };
+			return { error: e instanceof Error ? e.message : tr('Could not total this selection.') };
 		}
 	}
 </script>
@@ -44,48 +46,58 @@
 	{#snippet children(files: SelectedFile[], incomplete: boolean)}
 		{@const data = report(files)}
 		{#if 'error' in data}
-			<p role="alert">{data.error}</p>
+			<p role="alert">{tr(data.error)}</p>
 		{:else}
 			<div role="status">
 				<h2>
-					{incomplete ? 'Partial total' : 'Selected files'} · {data.total.toLocaleString('en')} bytes
+					{tr('{value} · {total} bytes', {
+						value: incomplete ? tr('Partial total') : tr('Selected files'),
+						total: data.total.toLocaleString('en')
+					})}
 				</h2>
 			</div>
 			<div class="row">
 				<label>
-					Display sizes
+					{tr('Display sizes')}
 					<select class="input" bind:value={units}>
-						<option value="bytes">Exact bytes</option>
-						<option value="decimal">Decimal (kB, MB)</option>
-						<option value="binary">Binary (KiB, MiB)</option>
+						<option value="bytes">{tr('Exact bytes')}</option>
+						<option value="decimal">{tr('Decimal (kB, MB)')}</option>
+						<option value="binary">{tr('Binary (KiB, MiB)')}</option>
 					</select>
 				</label>
 				<label>
-					Sort totals
+					{tr('Sort totals')}
 					<select class="input" bind:value={sort}>
-						<option value="size">Largest first</option>
-						<option value="name">Name A–Z</option>
+						<option value="size">{tr('Largest first')}</option>
+						<option value="name">{tr('Name A–Z')}</option>
 					</select>
 				</label>
 			</div>
 			<p class="muted">
-				File sizes, not allocated disk space. Types are based on the last extension, not file
-				contents.
+				{tr(
+					'File sizes, not allocated disk space. Types are based on the last extension, not file contents.'
+				)}
 			</p>
 			<FileRows
-				label="Storage by type"
-				columns={['File type', 'Files', units === 'bytes' ? 'Bytes' : 'Size']}
+				label={tr('Storage by type')}
+				columns={[uiLabel('File type'), 'Files', units === 'bytes' ? uiLabel('Bytes') : 'Size']}
 				rows={rows(data.types)}
 			/>
-			<p class="muted">Each folder includes its subfolders, so parent and child totals overlap.</p>
+			<p class="muted">
+				{tr('Each folder includes its subfolders, so parent and child totals overlap.')}
+			</p>
 			<FileRows
-				label="Storage by folder"
-				columns={['Relative folder', 'Files', units === 'bytes' ? 'Bytes' : 'Size']}
+				label={tr('Storage by folder')}
+				columns={[
+					uiLabel('Relative folder'),
+					'Files',
+					units === 'bytes' ? uiLabel('Bytes') : 'Size'
+				]}
 				rows={rows(data.folders)}
 			/>
 			<ToolSettings
 				tool="archive.storage"
-				label="sort order and units"
+				label={tr('sort order and units')}
 				values={{ sort, units }}
 				onrestore={(s: SafeSettings) => {
 					units = s.units ?? units;

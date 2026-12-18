@@ -1,6 +1,6 @@
 import fontkit from '@cantoo/fontkit';
 import { PDFDocument, rgb, type PDFPage } from '@cantoo/pdf-lib';
-import { renameFile, ToolError, type RunContext, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunContext, type TFile } from '@tiffin/core';
 import {
 	fontPath,
 	latinFamilyFor,
@@ -588,8 +588,19 @@ async function draw(sections: Section[], book: FontBook, ctx: RunContext): Promi
 			}
 		}
 	}
-	if (skipped) ctx.log(`${skipped} picture${skipped === 1 ? '' : 's'} in a format browsers can't show (such as EMF) left out.`);
-	if (missing.length) ctx.log(`Tiffin’s fonts don’t have ${missing.slice(0, 10).join(' ')}: printed as empty boxes.`);
+	if (skipped) ctx.log(
+		phrase(
+			skipped === 1
+				? "{skipped} picture in a format browsers can't show (such as EMF) left out."
+				: "{skipped} pictures in a format browsers can't show (such as EMF) left out.",
+			{ skipped }
+		)
+	);
+	if (missing.length) ctx.log(
+		phrase('Tiffin’s fonts don’t have {value}: printed as empty boxes.', {
+			value: missing.slice(0, 10).join(' ')
+		})
+	);
 	pdf.setProducer('Tiffin (lite engine)');
 	return pdf.save();
 }
@@ -597,9 +608,12 @@ async function draw(sections: Section[], book: FontBook, ctx: RunContext): Promi
 export async function wordToPdfLite(file: TFile, params: Record<string, unknown>, ctx: RunContext): Promise<TFile> {
 	const ext = extensionOf(file.name);
 	if (!LITE_EXTENSIONS.has(ext))
-		throw new ToolError(`The lite engine reads .docx and .txt files, not .${ext}.`, 'Use a computer to convert this file with the Office engine.');
+		throw new ToolError(
+			phrase('The lite engine reads .docx and .txt files, not .{ext}.', { ext }),
+			'Use a computer to convert this file with the Office engine.'
+		);
 	if (typeof document === 'undefined') throw new ToolError('The lite engine needs a browser page.');
-	ctx.progress(0.1, `Laying out ${file.name}…`);
+	ctx.progress(0.1, phrase('Laying out {name}…', { name: file.name }));
 	const root = document.createElement('div');
 	root.setAttribute('aria-hidden', 'true');
 	// Laid out far off-screen (not hidden: hidden text is skipped). Word's default font applies until the
@@ -622,7 +636,7 @@ export async function wordToPdfLite(file: TFile, params: Record<string, unknown>
 		if (!sections.length) throw new ToolError('This document has no pages to convert.');
 		ctx.progress(0.7, 'Writing the PDF…');
 		const pdf = await draw(sections, book, ctx);
-		ctx.log(`${file.name}: converted by the lite engine (layout approximated in the browser)`);
+		ctx.log(phrase('{name}: converted by the lite engine (layout approximated in the browser)', { name: file.name }));
 		return makeFile(renameFile(file.name, { ext: 'pdf' }), 'application/pdf', u8Part(pdf));
 	} finally {
 		root.remove();

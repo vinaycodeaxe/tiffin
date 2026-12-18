@@ -3,6 +3,7 @@
 // chunks from the pack cache (or takes them from the page), starts LibreOffice with Tiffin's fonts, then
 // converts one document per message. Everything stays in this worker; it fetches nothing but its own glue
 // and fonts (same origin) — the page's content security policy forbids anything else, eval included.
+import { messageDetail, uiLabel, type UiMessage } from '@tiffin/core';
 import { PACK_CACHE } from '../lib/packs';
 import { ENGINE_ENV, Lok, OfficeError, reserveThreads, watchThreads, type ConvertJob, type Soffice } from './lok';
 
@@ -32,7 +33,7 @@ export type EngineReply =
 	| { type: 'done'; id: number; bytes: ArrayBuffer; kind: string }
 	/** LibreOffice asked for a thread with none started in reserve while converting this document. */
 	| { type: 'short'; id: number }
-	| { type: 'error'; id?: number; code: string; message: string };
+	| { type: 'error'; id?: number; code: string; message: UiMessage };
 
 type Factory = (module: Record<string, unknown>) => Soffice;
 
@@ -51,7 +52,7 @@ async function chunk(cache: Cache | null, init: EngineInit, url: string): Promis
 	const given = init.chunks?.[url];
 	if (given) return new Response(given);
 	const hit = await cache?.match(url);
-	if (!hit) throw new OfficeError('missing', 'Part of the Office engine is missing — download it again.');
+	if (!hit) throw new OfficeError('missing', uiLabel('Part of the Office engine is missing — download it again.'));
 	return hit;
 }
 
@@ -79,7 +80,7 @@ async function assemble(cache: Cache | null, init: EngineInit): Promise<ArrayBuf
 		out.set(bytes, at);
 		at += bytes.length;
 	}
-	if (at !== out.length) throw new OfficeError('missing', 'Part of the Office engine is damaged — download it again.');
+	if (at !== out.length) throw new OfficeError('missing', uiLabel('Part of the Office engine is damaged — download it again.'));
 	return out.buffer;
 }
 
@@ -186,7 +187,7 @@ async function handle(msg: EngineInit | EngineConvert) {
 			post({
 				type: 'error',
 				code: isMemoryError(err) ? 'memory' : err instanceof OfficeError ? err.code : 'start',
-				message: err instanceof Error ? err.message : String(err)
+				message: messageDetail(err)
 			});
 		}
 		return;
@@ -198,7 +199,7 @@ async function handle(msg: EngineInit | EngineConvert) {
 		const { bytes, kind } = lok.convert({ ...msg, input: new Uint8Array(msg.input) });
 		post({ type: 'done', id: msg.id, bytes: bytes.buffer as ArrayBuffer, kind }, [bytes.buffer as ArrayBuffer]);
 	} catch (err) {
-		if (err instanceof OfficeError) post({ type: 'error', id: msg.id, code: err.code, message: err.message });
+		if (err instanceof OfficeError) post({ type: 'error', id: msg.id, code: err.code, message: err.detail });
 		else
 			post({
 				type: 'error',

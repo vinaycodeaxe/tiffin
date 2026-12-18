@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { untrack } from 'svelte';
 	import { compactIndian, formatNumber, parseAmount } from '@tiffin/tools/lib/money';
 
@@ -75,6 +76,7 @@
 	<div class="box" class:bad={invalid || outOfRange}>
 		{#if prefix}<span class="affix" aria-hidden="true">{prefix}</span>{/if}
 		<input
+			dir="ltr"
 			{id}
 			class="num mono"
 			type="text"
@@ -97,16 +99,19 @@
 			{step}
 			value={sliderValue}
 			oninput={(e) => (value = Number(e.currentTarget.value))}
-			aria-label="{label} (slider)"
+			aria-label={tr('{label} (slider)', { label })}
 		/>
 	{/if}
 	<p class="hint" id="{id}-hint" class:err={invalid || outOfRange}>
 		{#if invalid}
-			Type a number, e.g. 5,00,000 or 50 lakh.
+			{tr('Type a number, e.g. 5,00,000 or 50 lakh.')}
 		{:else if outOfRange}
-			Use a value from {formatNumber(min ?? -Infinity)} to {formatNumber(max ?? Infinity)}.
+			{tr('Use a value from {min} to {max}.', {
+				min: formatNumber(min ?? -Infinity),
+				max: formatNumber(max ?? Infinity)
+			})}
 		{:else if lakh && Number.isFinite(value) && Math.abs(value) >= 1e5}
-			= {compactIndian(value)}
+			= {compactIndian(value, 2, tr)}
 		{:else if help}
 			{help}
 		{/if}
@@ -158,10 +163,10 @@
 		font-weight: 600;
 	}
 	.affix:first-child {
-		padding-right: 0;
+		padding-inline-end: 0;
 	}
 	.num + .affix {
-		padding-left: 0;
+		padding-inline-start: 0;
 	}
 	.slider {
 		width: 100%;

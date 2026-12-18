@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from './Button.svelte';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 
@@ -41,6 +42,6 @@
 	disabled={typeof text === 'string' && !text}
 	aria-label={ariaLabel}
 >
-	{done ? 'Copied' : label}
+	{done ? tr('Copied') : tr(label)}
 </Button>
-<span class="visually-hidden" aria-live="polite">{done ? 'Copied to clipboard' : ''}</span>
+<span class="visually-hidden" aria-live="polite">{done ? tr('Copied to clipboard') : ''}</span>

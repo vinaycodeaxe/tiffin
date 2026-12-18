@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { compareVersions, increments, parseVersion, satisfies } from '@tiffin/tools/lib/semver';
 	import Button from '#lib/ui/Button.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
@@ -15,29 +16,31 @@
 
 <Workspace>
 	<div class="pair">
-		<section class="card panel" aria-label="Version inputs">
+		<section class="card panel" aria-label={tr('Version inputs')}>
 			<div class="row between">
-				<h2>Compare versions</h2>
+				<h2>{tr('Compare versions')}</h2>
 				<Button size="sm" variant="ghost" onclick={() => (candidate = other = range = '')}>
-					Clear
+					{tr('Clear')}
 				</Button>
 			</div>
 			<label>
-				Candidate version
+				{tr('Candidate version')}
 				<input
+					dir="ltr"
 					class="input mono"
 					bind:value={candidate}
 					autocomplete="off"
 					autocapitalize="off"
 					spellcheck="false"
-					placeholder="1.0.0-rc.2+build.7"
+					placeholder={tr('1.0.0-rc.2+build.7')}
 					aria-invalid={!!candidate && !parsed.ok}
 				/>
 			</label>
-			{#if !parsed.ok && candidate}<p role="alert">{parsed.error}</p>{/if}
+			{#if !parsed.ok && candidate}<p role="alert">{tr(parsed.error)}</p>{/if}
 			<label>
-				Compare with
+				{tr('Compare with')}
 				<input
+					dir="ltr"
 					class="input mono"
 					bind:value={other}
 					autocomplete="off"
@@ -47,10 +50,11 @@
 					aria-invalid={!!other && !comparison.ok}
 				/>
 			</label>
-			{#if other && !comparison.ok}<p role="alert">{comparison.error}</p>{/if}
+			{#if other && !comparison.ok}<p role="alert">{tr(comparison.error)}</p>{/if}
 			<label>
-				Dependency range
+				{tr('Dependency range')}
 				<input
+					dir="ltr"
 					class="input mono"
 					bind:value={range}
 					autocomplete="off"
@@ -60,60 +64,69 @@
 					aria-invalid={!!range && compatible?.ok === false}
 				/>
 			</label>
-			{#if range && compatible && !compatible.ok}<p role="alert">{compatible.error}</p>{/if}
+			{#if range && compatible && !compatible.ok}<p role="alert">{tr(compatible.error)}</p>{/if}
 			<p class="hint">
-				Use an exact version, comparison, <code>^1.2.3</code>, <code>~1.2</code>, <code>1.x</code>,
-				<code>*</code> or <code>1.2 - 2.0</code>. Spaces mean AND; <code>||</code> means OR. No package
-				registry is consulted.
+				{tr('Use an exact version, comparison,')} <code>^1.2.3</code>, <code>~1.2</code>,
+				<code>1.x</code>,
+				<code>*</code>
+				{tr('or')} <code>1.2 - 2.0</code>{tr('. Spaces mean AND;')} <code>||</code>
+				{tr('means OR. No package registry is consulted.')}
 			</p>
 		</section>
-		<section class="card panel" aria-label="Version results">
-			<h2>Precedence &amp; compatibility</h2>
+		<section class="card panel" aria-label={tr('Version results')}>
+			<h2>{tr('Precedence & compatibility')}</h2>
 			{#if parsed.ok}
 				{@const v = parsed.value}
 				<div class="tile" role="status">
 					{#if comparison.ok}
 						{@const order = compareVersions(v, comparison.value)}
 						<p>
-							Candidate has <strong>
-								{order > 0 ? 'higher' : order < 0 ? 'lower' : 'equal'} precedence
+							{tr('Candidate has')}
+							<strong>
+								{tr('{value} precedence', {
+									value: order > 0 ? tr('higher') : order < 0 ? tr('lower') : tr('equal')
+								})}
 							</strong>.
 						</p>
 					{/if}
 					{#if range && compatible?.ok}
 						<p>
-							Candidate <strong>
-								{compatible.value ? 'satisfies' : 'does not satisfy'} this range
+							{tr('Candidate')}
+							<strong>
+								{tr('{value} this range', {
+									value: compatible.value ? tr('satisfies') : tr('does not satisfy')
+								})}
 							</strong>.
 						</p>
 					{/if}
 				</div>
 				<dl>
-					<dt>Major / minor / patch</dt>
+					<dt>{tr('Major / minor / patch')}</dt>
 					<dd>{v.major.toString()} / {v.minor.toString()} / {v.patch.toString()}</dd>
-					<dt>Prerelease</dt>
-					<dd>{v.prerelease.join('.') || 'None'}</dd>
-					<dt>Build</dt>
-					<dd>{v.build || 'None'}</dd>
+					<dt>{tr('Prerelease')}</dt>
+					<dd>{v.prerelease.join('.') || tr('None')}</dd>
+					<dt>{tr('Build')}</dt>
+					<dd>{v.build || tr('None')}</dd>
 				</dl>
 				<p class="hint">
-					Build labels do not affect precedence. A prerelease only qualifies if the same alternative
-					explicitly includes a prerelease comparator for its major.minor.patch.
+					{tr(
+						'Build labels do not affect precedence. A prerelease only qualifies if the same alternative explicitly includes a prerelease comparator for its major.minor.patch.'
+					)}
 				</p>
 			{:else}
-				<p class="hint">Enter a candidate like 1.0.0 or 1.0.0-rc.2+build.7.</p>
+				<p class="hint">{tr('Enter a candidate like 1.0.0 or 1.0.0-rc.2+build.7.')}</p>
 			{/if}
 		</section>
 	</div>
 	{#if parsed.ok}
-		<section class="card panel" aria-label="Increments">
-			<h2>Next versions</h2>
+		<section class="card panel" aria-label={tr('Increments')}>
+			<h2>{tr('Next versions')}</h2>
 			<p class="hint">
-				A release increment can promote a matching prerelease. Build labels are dropped.
+				{tr('A release increment can promote a matching prerelease. Build labels are dropped.')}
 			</p>
 			<div class="pair">
 				{#each Object.entries(increments(parsed.value)) as [label, text] (label)}
-					<Result {label} {text} />
+					<Result label={tr(label)} {text} />
 				{/each}
 			</div>
 		</section>

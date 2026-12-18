@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack, type Component } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
@@ -23,11 +24,9 @@
 	import ParamsForm from '#lib/ui/ParamsForm.svelte';
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
 	import BatchQueue from '#lib/ui/BatchQueue.svelte';
-	import Results from '#lib/ui/Results.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import InstallPrompt from '#lib/ui/InstallPrompt.svelte';
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
@@ -75,7 +74,9 @@
 	const inputs = $derived(pastedFile ? [pastedFile] : files);
 	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !run.running && !officeBusy);
 	const runLabel = $derived(
-		inputs.length > 1 && !reduce ? `${tool.title} · ${inputs.length} files` : tool.title
+		inputs.length > 1 && !reduce
+			? tr('{title} · {count} files', { title: tr(tool.title), count: inputs.length })
+			: tr(tool.title)
 	);
 
 	// Editing the text makes earlier results stale.
@@ -223,7 +224,7 @@
 		disabled={!canRun}
 		onclick={start}
 	>
-		{run.running ? 'Working…' : (officeRunLabel ?? runLabel)}
+		{run.running ? tr('Working…') : (officeRunLabel ?? runLabel)}
 	</Button>
 {/snippet}
 
@@ -231,20 +232,23 @@
 	<div class="col main">
 		{#if noCodecs}
 			<p class="codecs" role="note">
-				<Icon name="triangle-exclamation-point" size={16} /> This browser can’t process video on the device.
-				Use a recent Chrome, Edge or Safari (17 or later).
+				<Icon name="triangle-exclamation-point" size={16} />
+				{tr(
+					'This browser can’t process video on the device. Use a recent Chrome, Edge or Safari (17 or later).'
+				)}
 			</p>
 		{/if}
 		{#if tool.ui === 'image-areas' && !files.length}
 			<div class="card inputs">
 				{#if reviewing}
 					<Button icon="trash" onclick={() => (reviewing = false)}>
-						Clear & return to batch tools
+						{tr('Clear & return to batch tools')}
 					</Button>
 				{:else}
 					<p>
-						For a single screenshot, start here before adding files. The batch tool below uses your
-						shelf.
+						{tr(
+							'For a single screenshot, start here before adding files. The batch tool below uses your shelf.'
+						)}
 					</p>
 					<Button
 						icon="shield"
@@ -254,7 +258,7 @@
 							reviewing = true;
 						}}
 					>
-						Private screenshot review
+						{tr('Private screenshot review')}
 					</Button>
 				{/if}
 			</div>
@@ -268,32 +272,34 @@
 						initials = !initials;
 					}}
 				>
-					{initials ? 'Clear & return to logos' : 'Use initials or emoji'}
+					{initials ? tr('Clear & return to logos') : tr('Use initials or emoji')}
 				</Button>
 			</div>
 		{/if}
 		{#if initials}
 			{#await import('./FaviconAssist.svelte')}
-				<p role="status">Opening icon editor…</p>
+				<p role="status">{tr('Opening icon editor…')}</p>
 			{:then { default: Editor }}
 				<Editor specs={tool.params} {params} />
 			{:catch}
-				<p role="alert">Could not open the editor. Open it once while online to use it offline.</p>
+				<p role="alert">
+					{tr('Could not open the editor. Open it once while online to use it offline.')}
+				</p>
 			{/await}
 		{:else if reviewing}
 			{#await import('#lib/studios/publishing/ScreenshotReview.svelte')}
-				<p role="status">Opening private review…</p>
+				<p role="status">{tr('Opening private review…')}</p>
 			{:then { default: Review }}
 				<Review />
 			{:catch}
 				<p role="alert">
-					Could not open review. Open it once while online to save it for offline use.
+					{tr('Could not open review. Open it once while online to save it for offline use.')}
 				</p>
 			{/await}
 		{:else if !files.length && tool.textInput}
 			<PasteText
 				bind:value={pasted}
-				placeholder={tool.textInput.placeholder}
+				placeholder={tr(tool.textInput.placeholder)}
 				accept={tool.accepts}
 				{onfiles}
 			/>
@@ -304,28 +310,30 @@
 				multiple={tool.maxFiles !== 1}
 				paste
 				{onfiles}
-				title={reduce ? 'Drop the files to combine' : 'Drop your files'}
+				title={reduce ? tr('Drop the files to combine') : tr('Drop your files')}
 				hint={tool.privateWorkspace
-					? 'Temporary · no automatic shelf saves'
-					: 'They stay on this device · paste with ⌘V'}
+					? tr('Temporary · no automatic shelf saves')
+					: tr('They stay on this device · paste with ⌘V')}
 			/>
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
 		{:else}
-			<section class="card inputs" aria-label="Input files">
+			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
 					<strong>
-						{sample ? 'Sample' : `${files.length} file${files.length === 1 ? '' : 's'}`} · {formatBytes(
-							files.reduce((n, f) => n + f.blob.size, 0)
-						)}
+						{sample
+							? tr('Sample')
+							: tr(files.length === 1 ? '{count} file' : '{count} files', { count: files.length })} ·
+						{formatBytes(files.reduce((n, f) => n + f.blob.size, 0))}
 					</strong>
 					<div class="row-actions">
 						<Button size="sm" variant="ghost" icon="trash" onclick={clearAll}>
-							{sample ? 'Clear sample' : 'Clear'}
+							{sample ? tr('Clear sample') : tr('Clear')}
 						</Button>
 					</div>
 				</header>
 				{#if reduce && files.length > 1}<p class="hint">
-						<Icon name="grip-vertical" size={14} /> Drag to set the order
+						<Icon name="grip-vertical" size={14} />
+						{tr('Drag to set the order')}
 					</p>{/if}
 				<FileList
 					{files}
@@ -341,12 +349,17 @@
 				{#if sample && !runs}
 					{@render runButton()}
 				{:else if zipSelection}
-					<p class="hint">Select all entries before adding another ZIP.</p>
+					<p class="hint">{tr('Select all entries before adding another ZIP.')}</p>
 				{:else if !sample}
-					<DropZone {onfiles} accept={tool.accepts} title="Add more" hint="Drop or choose" />
+					<DropZone
+						{onfiles}
+						accept={tool.accepts}
+						title={tr('Add more')}
+						hint={tr('Drop or choose')}
+					/>
 				{/if}
 				{#if tool.camera}
-					<CameraButton facing={tool.camera} {onfiles} label="Take another photo" />
+					<CameraButton facing={tool.camera} {onfiles} label={tr('Take another photo')} />
 				{/if}
 			</section>
 		{/if}
@@ -354,16 +367,20 @@
 		{#if rejected.length}
 			<p class="warn" role="status">
 				<Icon name="info" size={16} />
-				{tool.title} can't use {rejected.slice(0, 3).join(', ')}{rejected.length > 3
-					? ` and ${rejected.length - 3} more`
-					: ''}.
+				{tr("{title} can't use {value}{value2}.", {
+					title: tr(tool.title),
+					value: rejected.slice(0, 3).join(', '),
+					value2:
+						rejected.length > 3 ? ' ' + tr('and {value} more', { value: rejected.length - 3 }) : ''
+				})}
 			</p>
 		{/if}
 
 		{#if !privateMode && !sample && !zipSelection && shelfCandidates.length && !run.running}
 			<details class="shelf-pick">
 				<summary>
-					<Icon name="layers" size={16} /> Use files from your shelf ({shelfCandidates.length})
+					<Icon name="layers" size={16} />
+					{tr('Use files from your shelf ({count})', { count: shelfCandidates.length })}
 				</summary>
 				<ul>
 					{#each shelfCandidates.slice(-12).reverse() as f (f.id)}
@@ -399,31 +416,35 @@
 			<section class="card oops" role="alert">
 				<TiffinBot mood="oops" size={72} />
 				<div>
-					<strong>That didn't work</strong>
-					<p>{run.error}</p>
-					<Button size="sm" icon="refresh-cw" onclick={start}>Try again</Button>
+					<strong>{tr("That didn't work")}</strong>
+					<p>{tr(run.error)}</p>
+					<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
 				</div>
 			</section>
 		{/if}
 
 		{#if run.status === 'done' && run.results.length}
-			<InstallPrompt />
-			<Results
-				{sample}
-				{target}
-				results={run.results}
-				{inputs}
-				inputBytes={run.inputBytes}
-				outputBytes={run.outputBytes}
-				complete={!run.errors.length && !rejected.length && run.metSizeTargets}
-				{tool}
-				zipName={`${tool.id.split('.')[1]}-results.zip`}
-				onsaverecipe={privateChoices ? undefined : saveAsRecipe}
-			/>
+			<!-- RecipeRunner imports this directly, so the offline shell already has it. -->
+			{#await import('#lib/ui/Results.svelte') then { default: Results }}
+				<Results
+					{sample}
+					{target}
+					results={run.results}
+					{inputs}
+					inputBytes={run.inputBytes}
+					outputBytes={run.outputBytes}
+					complete={!run.errors.length && !rejected.length && run.metSizeTargets}
+					{tool}
+					zipName={`${tool.id.split('.')[1]}-results.zip`}
+					onsaverecipe={privateChoices ? undefined : saveAsRecipe}
+				/>
+			{:catch}
+				<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
+			{/await}
 			{#if run.errors.length}
 				<p class="warn">
 					<Icon name="info" size={16} />
-					{run.errors.length} file(s) failed — see the batch list above.
+					{tr('{count} file(s) failed — see the batch list above.', { count: run.errors.length })}
 				</p>
 			{/if}
 		{/if}
@@ -431,8 +452,8 @@
 
 	{#if !privateMode}
 		<aside class="col side">
-			<section class="card options" aria-label="Options">
-				<h2 class="eyebrow">Options</h2>
+			<section class="card options" aria-label={tr('Options')}>
+				<h2 class="eyebrow">{tr('Options')}</h2>
 				<ParamsForm
 					specs={tool.params}
 					live={tool.privateWorkspace}
@@ -449,21 +470,31 @@
 					/>
 				{:else if tool.packs?.length && !tool.packs.includes('office')}
 					<p class="pack">
-						<Icon name="cpu" size={16} /> Runs an AI model on your device. {packSize
-							? `First use downloads ${formatBytes(packSize)} once — then it works offline.`
-							: ''}
+						<Icon name="cpu" size={16} />
+						{tr('Runs an AI model on your device. {value}', {
+							value: packSize
+								? tr('First use downloads {packSize} once — then it works offline.', {
+										packSize: formatBytes(packSize)
+									})
+								: ''
+						})}
 					</p>
 				{/if}
 				{#if !sample || runs}{@render runButton()}{/if}
 				{#if !inputs.length}<p class="hint center">
 						{tool.textInput
-							? 'Type some text or add a file to start'
-							: `Add ${tool.minFiles && tool.minFiles > 1 ? `${tool.minFiles}+ files` : 'a file'} to start`}
+							? tr('Type some text or add a file to start')
+							: tr('Add {value} to start', {
+									value:
+										tool.minFiles && tool.minFiles > 1
+											? tr('{minFiles}+ files', { minFiles: tool.minFiles })
+											: tr('a file')
+								})}
 					</p>{/if}
 				<div class="assure">
-					<Chip tone="local" icon="shield">No upload</Chip>
-					{#if tool.offlineReady}<Chip icon="wifi-off">Works offline</Chip>{/if}
-					<Chip icon="zap">No limits</Chip>
+					<Chip tone="local" icon="shield">{tr('No upload')}</Chip>
+					{#if tool.offlineReady}<Chip icon="wifi-off">{tr('Works offline')}</Chip>{/if}
+					<Chip icon="zap">{tr('No limits')}</Chip>
 				</div>
 			</section>
 		</aside>

@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import { locateJsonError } from '@tiffin/tools/lib/json-locate';
 	import { inferModel, LANGUAGES, printModel, type Language } from '@tiffin/tools/lib/json-types';
 	import { download } from '#lib/files.js';
@@ -61,7 +64,7 @@
 	});
 
 	const result = $derived.by(
-		(): { ok: true; code: string; samples: number } | { ok: false; error: string } => {
+		(): { ok: true; code: string; samples: number } | { ok: false; error: UiMessage } => {
 			if (!source.trim()) return { ok: false, error: 'Paste some JSON to start.' };
 			try {
 				const { model, samples } = inferModel(source, rootName.trim() || 'Root');
@@ -71,7 +74,11 @@
 				return {
 					ok: false,
 					error: at
-						? `Invalid JSON at line ${at.line}, column ${at.column}: expected ${at.expected}.`
+						? phrase('Invalid JSON at line {line}, column {column}: expected {expected}.', {
+								line: at.line,
+								column: at.column,
+								expected: phrase(at.expected)
+							})
 						: 'Invalid JSON.'
 				};
 			}
@@ -87,22 +94,28 @@
 </script>
 
 <div class="studio">
-	<section class="card pane" aria-label="JSON input">
+	<section class="card pane" aria-label={tr('JSON input')}>
 		<div class="row">
 			<label class="field grow">
-				<span class="label">Root type name</span>
-				<input class="input" bind:value={rootName} spellcheck="false" autocomplete="off" />
+				<span class="label">{tr('Root type name')}</span>
+				<input
+					dir="ltr"
+					class="input"
+					bind:value={rootName}
+					spellcheck="false"
+					autocomplete="off"
+				/>
 			</label>
 			<label class="field">
-				<span class="label">Language</span>
+				<span class="label">{tr('Language')}</span>
 				<select id="types-lang" class="input" bind:value={lang}>
-					{#each LANGUAGES as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+					{#each LANGUAGES as l (l.id)}<option value={l.id}>{tr(l.label)}</option>{/each}
 				</select>
 			</label>
 		</div>
 		{#if lang === 'typescript'}
 			<Segmented
-				label="TypeScript style"
+				label={tr('TypeScript style')}
 				size="sm"
 				bind:value={style}
 				options={[
@@ -112,36 +125,47 @@
 			/>
 		{/if}
 		<label class="field">
-			<span class="label">JSON (one sample, an array, or JSON Lines)</span>
-			<textarea id="types-in" class="input code" bind:value={input} rows="18" spellcheck="false"
-			></textarea>
+			<span class="label">{tr('JSON (one sample, an array, or JSON Lines)')}</span>
+			<textarea
+				dir="ltr"
+				id="types-in"
+				class="input code"
+				bind:value={input}
+				rows="18"
+				spellcheck="false"></textarea>
 		</label>
 	</section>
 
-	<section class="card pane" aria-label="Generated code">
+	<section class="card pane" aria-label={tr('Generated code')}>
 		<div class="row between">
-			<h2 class="h">{LANGUAGES.find((l) => l.id === lang)?.label}</h2>
+			<h2 class="h">{tr(LANGUAGES.find((l) => l.id === lang)?.label)}</h2>
 			<div class="actions">
 				<CopyButton text={() => (result.ok ? result.code : '')} />
 				<Button size="sm" icon="download" onclick={save} disabled={!result.ok}>
-					Download .{ext}
+					{tr('Download .{ext}', { ext })}
 				</Button>
 			</div>
 		</div>
 		{#if result.ok}
 			<p class="muted small" aria-live="polite">
-				Inferred from {result.samples > 1 ? `${result.samples} JSON Lines samples` : 'your sample'} —
-				keys missing from some objects become optional.
+				{tr('Inferred from {value} — keys missing from some objects become optional.', {
+					value:
+						result.samples > 1
+							? tr('{samples} JSON Lines samples', { samples: result.samples })
+							: tr('your sample')
+				})}
 			</p>
 			<!-- Focusable so keyboard users can scroll long lines (WCAG 2.1.1). -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<pre class="out" role="region" tabindex="0" aria-label="Generated {lang} code"><code
-					>{result.code}</code
-				></pre>
+			<pre
+				class="out"
+				role="region"
+				tabindex="0"
+				aria-label={tr('Generated {lang} code', { lang })}><code>{result.code}</code></pre>
 		{:else}
 			<p class="err" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
-				{result.error}
+				{tr(result.error)}
 			</p>
 		{/if}
 	</section>

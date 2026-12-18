@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import PrivateDownload from '../PrivateDownload.svelte';
@@ -21,6 +22,7 @@
 	<label>
 		{label}
 		<textarea
+			dir="ltr"
 			class="input mono"
 			rows={format === 'TXT' ? 15 : 7}
 			wrap="off"
@@ -31,8 +33,11 @@
 	</label>
 	<div class="row">
 		{#key text}
-			<CopyButton {text} label="Copy {format}" size="md" />
-			<PrivateDownload file={makeFile(name, type[format], text)} label="Download {format}" />
+			<CopyButton {text} label={tr('Copy {format}', { format })} size="md" />
+			<PrivateDownload
+				file={makeFile(name, type[format], text)}
+				label={tr('Download {format}', { format })}
+			/>
 		{/key}
 	</div>
 </div>

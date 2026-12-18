@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 import { createCanvas, ctx2d, decodeImage } from '../lib/image';
 import { gifPlan, type GifRequest, type GifUpdate } from '../lib/still-gif';
@@ -20,7 +20,7 @@ self.onmessage = async ({ data }: MessageEvent<GifRequest>) => {
 			const image = await decodeImage(frame.file, device);
 			try {
 				if (image.width !== frame.width || image.height !== frame.height)
-					throw new ToolError(`Frame ${i + 1} changed size. Choose the images again.`);
+					throw new ToolError(phrase('Frame {index} changed size. Choose the images again.', { index: i + 1 }));
 				const scale = Math.min(width / image.width, height / image.height);
 				const w = Math.max(1, Math.round(image.width * scale));
 				const h = Math.max(1, Math.round(image.height * scale));

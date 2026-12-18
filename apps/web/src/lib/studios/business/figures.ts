@@ -1,3 +1,4 @@
+import { tr } from '#lib/i18n/messages.svelte.js';
 import { currency } from '@tiffin/tools/lib/invoice';
 import { formatNumber } from '@tiffin/tools/lib/money';
 
@@ -14,7 +15,7 @@ export function figures(code: string) {
 		scale,
 		amount: (n: number) => format.format(Math.abs(n) < 0.5 ? 0 : n / scale),
 		number: (n: number) => formatNumber(n, locale, 4),
-		percent: (n: number | null, unavailable = 'Not defined') =>
-			n === null ? unavailable : `${formatNumber(n, locale, 4)}%`
+		percent: (n: number | null, unavailable?: string) =>
+			n === null ? tr(unavailable ?? 'Not defined') : `${formatNumber(n, locale, 4)}%`
 	};
 }

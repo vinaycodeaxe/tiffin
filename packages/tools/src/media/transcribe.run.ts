@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
 import { bool, makeFile, str } from '../lib/util';
 
 const SAMPLE_RATE = 16000;
@@ -11,7 +11,7 @@ async function decodeAudio(file: TFile): Promise<Float32Array> {
 	try {
 		decoded = await ctx.decodeAudioData(await file.blob.arrayBuffer());
 	} catch {
-		throw new ToolError(`Couldn't read the audio in “${file.name}”.`, 'Try MP3, M4A, WAV, MP4 or WebM.');
+		throw new ToolError(phrase("Couldn't read the audio in “{name}”.", { name: file.name }), 'Try MP3, M4A, WAV, MP4 or WebM.');
 	} finally {
 		void ctx.close();
 	}
@@ -53,7 +53,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	ctx.log('Decoding audio on this device…');
 	const audio = await decodeAudio(f);
 	const minutes = audio.length / SAMPLE_RATE / 60;
-	ctx.log(`${minutes.toFixed(1)} min of audio`);
+	ctx.log(phrase('{minutes} min of audio', { minutes: minutes.toFixed(1) }));
 	const model = `onnx-community/whisper-${str(params.model, 'tiny') === 'base' ? 'base' : 'tiny'}`;
 	const lang = str(params.language, 'auto');
 	const worker = new Worker(new URL('./asr.worker.ts', import.meta.url), { type: 'module' });
@@ -62,7 +62,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	try {
 		const result = await new Promise<{ text: string; chunks: { timestamp: [number, number | null]; text: string }[] }>((resolve, reject) => {
 			worker.onmessage = (e) => {
-				const m = e.data as { type: string; fraction?: number; message?: string; text?: string; chunks?: never[] };
+				const m = e.data as { type: string; fraction?: number; message?: UiMessage; text?: string; chunks?: never[] };
 				if (m.type === 'progress') ctx.progress(m.fraction ?? 0, m.message);
 				else if (m.type === 'done') resolve({ text: m.text ?? '', chunks: m.chunks ?? [] });
 				else if (m.type === 'error') reject(new ToolError('Transcription failed.', m.message));
@@ -88,7 +88,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			text: c.text
 		}));
 		const text = result.text.trim();
-		ctx.log(text ? `Transcribed ${text.split(/\s+/).length} words` : 'No speech detected.');
+		ctx.log(text ? phrase('Transcribed {value} words', { value: text.split(/\s+/).length }) : 'No speech detected.');
 		const outputs = str(params.outputs, 'txt+srt');
 		const out: TFile[] = [];
 		if (outputs.includes('txt')) out.push(makeFile(renameFile(f.name, { ext: 'txt' }), 'text/plain', text + '\n'));

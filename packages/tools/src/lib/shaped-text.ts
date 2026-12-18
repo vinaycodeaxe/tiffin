@@ -44,7 +44,7 @@ import {
 	type PDFPage,
 	type PDFRef
 } from '@cantoo/pdf-lib';
-import { ToolError } from '@tiffin/core';
+import { messageDetail, phrase, ToolError } from '@tiffin/core';
 import type * as HB from 'harfbuzzjs';
 import { fontPath, loadFont, scriptOf, scriptsIn, type FontStyle, type IndicScript, type LatinFamily, type Script } from './fonts';
 import {
@@ -389,7 +389,12 @@ export class ShapedFonts implements PdfTextFonts {
 		try {
 			hb = await loadHarfBuzz(ctx);
 		} catch (e) {
-			throw new ToolError("Couldn't load the text shaper.", `Check your connection and try again; it downloads once, then works offline. (${(e as Error).message})`);
+			throw new ToolError(
+				"Couldn't load the text shaper.",
+				phrase('Check your connection and try again; it downloads once, then works offline. ({value})', {
+					value: phrase(messageDetail(e))
+				})
+			);
 		}
 		const fonts = new ShapedFonts(doc, ctx, hb, opts.family ?? 'sans');
 		const all = [...texts];
@@ -415,7 +420,10 @@ export class ShapedFonts implements PdfTextFonts {
 					try {
 						this.loaded.set(p, await fontFile(this.ctx, this.hb, p));
 					} catch {
-						throw new ToolError(`Couldn't load the font ${p.split('/').pop()}.`, 'Check your connection and try again; fonts download once, then work offline.');
+						throw new ToolError(
+							phrase("Couldn't load the font {value}.", { value: p.split('/').pop() }),
+							'Check your connection and try again; fonts download once, then work offline.'
+						);
 					}
 				})
 		);

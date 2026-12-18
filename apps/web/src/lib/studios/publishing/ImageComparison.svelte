@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { type TFile, type UiMessage } from '@tiffin/core';
+
 	import { differenceMask } from '@tiffin/tools/lib/photo';
 	import CompareSlider from '#lib/ui/CompareSlider.svelte';
 	import CanvasDownload from './CanvasDownload.svelte';
@@ -14,7 +16,7 @@
 	const needFirst = $derived(!before.image && !before.loading);
 	let mask = $state<HTMLCanvasElement>();
 	let result = $state<{ count: number; first: number }>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	function choose(files: (TFile | File)[], slot: StillSlot) {
 		if (files.length === 2) {
@@ -66,13 +68,15 @@
 </script>
 
 <Workspace>
-	<p class="hint">{limits()}. Choose separately or drop two together, before first.</p>
+	<p class="hint">
+		{tr('{value}. Choose separately or drop two together, before first.', { value: limits() })}
+	</p>
 	<div class="pair">
 		<div class="fields">
 			<StillPicker
 				source={before}
 				{accept}
-				label="before"
+				label={tr('before')}
 				paste={needFirst}
 				onfiles={(list: File[]) => choose(list, before)}
 			/>
@@ -81,7 +85,7 @@
 			<StillPicker
 				source={after}
 				{accept}
-				label="after"
+				label={tr('after')}
 				paste={!needFirst}
 				onfiles={(list: File[]) => choose(list, after)}
 			/>
@@ -91,48 +95,57 @@
 		{@const { width, height } = before.image}
 		{#if width !== after.image.width || height !== after.image.height}
 			<p role="alert">
-				Different dimensions: before is {width} × {height} px; after is {after.image.width} × {after
-					.image.height} px. Choose matching sizes to compare. Nothing was scaled or cropped to match.
+				{tr(
+					'Different dimensions: before is {width} × {height} px; after is {width2} × {value} px. Choose matching sizes to compare. Nothing was scaled or cropped to match.',
+					{ width, height, width2: after.image.width, value: after.image.height }
+				)}
 			</p>
 		{:else}
-			<section class="card panel" aria-label="Compare images">
+			<section class="card panel" aria-label={tr('Compare images')}>
 				<div class="row between">
-					<h2>Before & after</h2>
-					<span class="hint">Drag or use arrow keys. Home shows after, End shows before.</span>
+					<h2>{tr('Before & after')}</h2>
+					<span class="hint">
+						{tr('Drag or use arrow keys. Home shows after, End shows before.')}
+					</span>
 				</div>
 				<CompareSlider before={before.preview} after={after.preview} />
 			</section>
-			<section class="card panel" aria-label="Pixel differences">
+			<section class="card panel" aria-label={tr('Pixel differences')}>
 				<div class="row between">
-					<h2>Pixel differences</h2>
-					<span class="mono hint">{width} × {height} px</span>
+					<h2>{tr('Pixel differences')}</h2>
+					<span class="mono hint">{tr('{width} × {height} px', { width, height })}</span>
 				</div>
 				<p role="status">
 					{#if result}
 						<strong>
-							{result.count.toLocaleString('en-US')} of {(width * height).toLocaleString('en-US')} pixels
-							changed.
+							{tr('{count} of {value} pixels changed.', {
+								count: result.count.toLocaleString('en-US'),
+								value: (width * height).toLocaleString('en-US')
+							})}
 						</strong>
 						{#if result.first >= 0}
-							First difference: x={result.first % width}, y={Math.floor(result.first / width)} (zero-based,
-							from top left).
+							{tr('First difference: x={value}, y={first} (zero-based, from top left).', {
+								value: result.first % width,
+								first: Math.floor(result.first / width)
+							})}
 						{:else}
-							The decoded pixels match.
+							{tr('The decoded pixels match.')}
 						{/if}
 					{:else if !error}
-						Checking every pixel…
+						{tr('Checking every pixel…')}
 					{/if}
 				</p>
-				{#if error}<p role="alert">{error}</p>{/if}
+				{#if error}<p role="alert">{tr(error)}</p>{/if}
 				<p class="hint">
-					White marks a difference in any decoded sRGB or alpha channel. Black means unchanged. This
-					checks original dimensions, not the scaled preview or file metadata.
+					{tr(
+						'White marks a difference in any decoded sRGB or alpha channel. Black means unchanged. This checks original dimensions, not the scaled preview or file metadata.'
+					)}
 				</p>
 				<div
 					class="stage"
 					class:pending={!result}
 					role="img"
-					aria-label="Changed pixels in white on black"
+					aria-label={tr('Changed pixels in white on black')}
 				>
 					<canvas bind:this={mask}></canvas>
 				</div>

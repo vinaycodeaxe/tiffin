@@ -1,4 +1,4 @@
-import { formatBytes, mimeFromName, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, formatBytes, mimeFromName, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { encryptedZip, openArchive, prepareArchive } from '../lib/archive';
 import { parseSelection } from '../lib/archive-tree';
 import { bool, makeFile, str, u8Part } from '../lib/util';
@@ -38,13 +38,19 @@ export const run: RunFn = async (files, params, ctx) => {
 			const wanted = archive.entries.filter((e) => !skip(e.path));
 			if (wanted.length > MAX_ENTRIES) throw new ToolError('This archive has too many files to open safely.');
 			if (wanted.reduce((n, e) => n + e.size, 0) > MAX_TOTAL) throw new ToolError('This archive expands to more than 2 GB — too large to open safely here.', 'Pick fewer files, or use a desktop tool.');
-			ctx.progress(0.15, `Extracting ${wanted.length} file${wanted.length === 1 ? '' : 's'}`);
+			ctx.progress(
+				0.15,
+				phrase(wanted.length === 1 ? 'Extracting {count} file' : 'Extracting {count} files', { count: wanted.length })
+			);
 			const keep = new Set(wanted.map((e) => e.path));
 			extracted = await archive.extract((path) => keep.has(path), { maxTotal: MAX_TOTAL });
 			if (!extracted.length) {
-				if (only) throw new ToolError(`None of the selected files are in “${f.name}”.`);
+				if (only) throw new ToolError(phrase('None of the selected files are in “{name}”.', { name: f.name }));
 				// libarchive reports some damage as an early end, so "no files" may mean either.
-				throw new ToolError(`No files could be read from “${f.name}”.`, archive.entries.length ? 'It only holds folders or system files.' : 'The archive is empty or damaged.');
+				throw new ToolError(
+					phrase('No files could be read from “{name}”.', { name: f.name }),
+					archive.entries.length ? 'It only holds folders or system files.' : 'The archive is empty or damaged.'
+				);
 			}
 		} finally {
 			archive.close();
@@ -56,7 +62,16 @@ export const run: RunFn = async (files, params, ctx) => {
 		const name = safeEntryName(e.path);
 		if (name) out.push(makeFile(name, mimeFromName(name), u8Part(e.data)));
 	}
-	if (!out.length) throw new ToolError(`No files could be read from “${f.name}”.`, 'The archive is empty or damaged.');
-	ctx.log(`${f.name}: ${out.length} file(s), ${formatBytes(out.reduce((n, x) => n + x.blob.size, 0))}`);
+	if (!out.length) throw new ToolError(
+		phrase('No files could be read from “{name}”.', { name: f.name }),
+		'The archive is empty or damaged.'
+	);
+	ctx.log(
+		phrase('{name}: {count} file(s), {reduce}', {
+			name: f.name,
+			count: out.length,
+			reduce: formatBytes(out.reduce((n, x) => n + x.blob.size, 0))
+		})
+	);
 	return out;
 };

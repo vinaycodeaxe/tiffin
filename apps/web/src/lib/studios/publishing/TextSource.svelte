@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import { accepts, ToolError, type TFile } from '@tiffin/core';
+	import {
+		phrase,
+		accepts,
+		ToolError,
+		messageDetail,
+		type UiMessage,
+		type TFile
+	} from '@tiffin/core';
+
 	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -26,7 +35,7 @@
 		onvalue: (content: string) => void;
 	} = $props();
 	let loading = $state(false);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let version = 0;
 
 	function change(text: string) {
@@ -44,7 +53,9 @@
 		) {
 			input.value = value;
 			change(value);
-			error = `Text unchanged. Use up to ${maxBytes / 1000} KB of UTF-8 text.`;
+			error = phrase('Text unchanged. Use up to {value} KB of UTF-8 text.', {
+				value: maxBytes / 1000
+			});
 			return;
 		}
 		change(text);
@@ -61,7 +72,9 @@
 			if (!accepts(accept, file.type))
 				throw new ToolError('Choose a UTF-8 text file or paste plain text.');
 			if (file.blob.size > maxBytes)
-				throw new ToolError(`Use up to ${maxBytes / 1000} KB of UTF-8 text.`);
+				throw new ToolError(
+					phrase('Use up to {value} KB of UTF-8 text.', { value: maxBytes / 1000 })
+				);
 			const data = await file.blob.arrayBuffer();
 			if (id !== version) return;
 			// The inspector must also be able to show the BOM and whitespace-only files.
@@ -72,7 +85,8 @@
 			onvalue(text);
 		} catch (e) {
 			if (version === id)
-				error = e instanceof ToolError ? e.message : 'Could not read this file as UTF-8 text.';
+				error =
+					e instanceof ToolError ? messageDetail(e) : 'Could not read this file as UTF-8 text.';
 		} finally {
 			if (version === id) loading = false;
 		}
@@ -98,12 +112,13 @@
 	<label>
 		{label}
 		<textarea
+			dir="auto"
 			class="input"
 			rows="9"
 			autocomplete="off"
 			autocapitalize="off"
 			spellcheck="false"
-			placeholder="Type or paste plain text here"
+			placeholder={tr('Type or paste plain text here')}
 			{value}
 			oninput={(e) => edit(e.currentTarget)}
 			ondragover={(e) => {
@@ -115,7 +130,7 @@
 	<DropZone
 		{accept}
 		paste
-		title="Text file"
+		title={tr('Text file')}
 		onfiles={read}
 		onreject={limitInput
 			? (message: string) => {
@@ -126,22 +141,26 @@
 	>
 		{#snippet children(choose)}
 			<div class="row">
-				<Button icon="file-text" onclick={choose}>Open text file</Button>
+				<Button icon="file-text" onclick={choose}>{tr('Open text file')}</Button>
 				{#if example}
-					<Button icon="sparkles" onclick={() => change(example)}>Try a practice puzzle</Button>
+					<Button icon="sparkles" onclick={() => change(example)}>
+						{tr('Try a practice puzzle')}
+					</Button>
 				{/if}
 				<Button variant="ghost" icon="x" onclick={() => change('')}>
-					{loading ? 'Cancel' : 'Clear'}
+					{loading ? tr('Cancel') : tr('Clear')}
 				</Button>
 				<span class="hint" role="status">
 					{loading
-						? 'Opening…'
-						: `Drop a UTF-8 file to replace the text · ${maxBytes / 1000} KB maximum`}
+						? tr('Opening…')
+						: tr('Drop a UTF-8 file to replace the text · {value} KB maximum', {
+								value: maxBytes / 1000
+							})}
 				</span>
 			</div>
 		{/snippet}
 	</DropZone>
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 </div>
 
 <style>

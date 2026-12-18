@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { type TFile, type UiMessage } from '@tiffin/core';
+
 	import { MAX_PEOPLE, splitBill } from '@tiffin/tools/lib/daily-money';
 	import { CURRENCIES, formatAmount } from '@tiffin/tools/lib/invoice';
 	import Button from '#lib/ui/Button.svelte';
@@ -16,7 +18,7 @@
 	let people = $state(3);
 	let mode = $state<'equal' | 'custom'>('equal');
 	let shares = $state(Array<string>(MAX_PEOPLE).fill('1'));
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	const count = $derived(Number(people));
 	const custom = $derived(
 		mode === 'custom' && Number.isInteger(count) && count >= 2 && count <= MAX_PEOPLE
@@ -42,16 +44,16 @@
 
 <DataDesk>
 	<section class="card pane no-print" aria-labelledby="bill-heading">
-		<h2 id="bill-heading">Bill details</h2>
+		<h2 id="bill-heading">{tr('Bill details')}</h2>
 		<div class="fields">
 			<label>
-				Currency
+				{tr('Currency')}
 				<select class="input" bind:value={currency}>
 					{#each CURRENCIES as cur (cur.code)}<option value={cur.code}>{cur.code}</option>{/each}
 				</select>
 			</label>
 			<label>
-				People (2–{MAX_PEOPLE})
+				{tr('People (2–{MAX_PEOPLE})', { MAX_PEOPLE })}
 				<input
 					class="input"
 					type="number"
@@ -64,8 +66,9 @@
 			</label>
 		</div>
 		<label>
-			Subtotal before tax and tip
+			{tr('Subtotal before tax and tip')}
 			<input
+				dir="ltr"
 				class="input mono"
 				inputmode="decimal"
 				autocomplete="off"
@@ -76,8 +79,9 @@
 		</label>
 		<div class="fields">
 			<label>
-				Tax amount
+				{tr('Tax amount')}
 				<input
+					dir="ltr"
 					class="input mono"
 					inputmode="decimal"
 					autocomplete="off"
@@ -86,8 +90,9 @@
 				/>
 			</label>
 			<label>
-				Tip amount
+				{tr('Tip amount')}
 				<input
+					dir="ltr"
 					class="input mono"
 					inputmode="decimal"
 					autocomplete="off"
@@ -97,12 +102,13 @@
 			</label>
 		</div>
 		<p class="muted hint">
-			Use {currency === 'JPY' ? 'whole yen' : 'up to two decimal places'}, without thousands
-			separators. Tax and tip are amounts, not percentages.
+			{tr('Use {value}, without thousands separators. Tax and tip are amounts, not percentages.', {
+				value: currency === 'JPY' ? tr('whole yen') : tr('up to two decimal places')
+			})}
 		</p>
 		<div class="actions">
 			<Segmented
-				label="Split method"
+				label={tr('Split method')}
 				bind:value={mode}
 				options={[
 					{ value: 'equal', label: 'Equal' },
@@ -112,14 +118,16 @@
 		</div>
 		{#if custom}
 			<p class="hint">
-				A share of 2 pays twice as much as a share of 1. Use up to three decimal places. A share of
-				zero pays nothing.
+				{tr(
+					'A share of 2 pays twice as much as a share of 1. Use up to three decimal places. A share of zero pays nothing.'
+				)}
 			</p>
 			<div class="fields">
 				{#each shares.slice(0, count) as _, i (i)}
 					<label>
-						Person {i + 1} share
+						{tr('Person {index} share', { index: i + 1 })}
 						<input
+							dir="ltr"
 							class="input mono"
 							inputmode="decimal"
 							autocomplete="off"
@@ -130,30 +138,33 @@
 				{/each}
 			</div>
 		{/if}
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		<div class="actions">
-			<Button variant="ghost" icon="rotate-ccw" onclick={reset}>Reset</Button>
+			<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Reset')}</Button>
 		</div>
 	</section>
 	<section class="card pane" aria-labelledby="split-heading">
-		<h2 id="split-heading">Who pays what</h2>
+		<h2 id="split-heading">{tr('Who pays what')}</h2>
 		{#if bill.result}
 			{@const result = bill.result}
 			{@const amount = (n: number) => formatAmount(n, result.currency)}
 			<p class="answer" role="status">
-				{currency}
-				{amount(result.totals.total)} for {count} people
+				{tr('{currency} {value} for {count} people', {
+					currency,
+					value: amount(result.totals.total),
+					count
+				})}
 			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="scroll" role="region" aria-label="Split details" tabindex="0">
-				<table aria-label="Shares in {currency}">
+			<div class="scroll" role="region" aria-label={tr('Split details')} tabindex="0">
+				<table aria-label={tr('Shares in {currency}', { currency })}>
 					<thead>
 						<tr>
-							<th scope="col">Person</th>
-							<th scope="col" class="num">To pay</th>
-							<th scope="col" class="num">Subtotal</th>
-							<th scope="col" class="num">Tax</th>
-							<th scope="col" class="num">Tip</th>
+							<th scope="col">{tr('Person')}</th>
+							<th scope="col" class="num">{tr('To pay')}</th>
+							<th scope="col" class="num">{tr('Subtotal')}</th>
+							<th scope="col" class="num">{tr('Tax')}</th>
+							<th scope="col" class="num">{tr('Tip')}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -169,7 +180,7 @@
 					</tbody>
 					<tfoot>
 						<tr>
-							<th scope="row">Total</th>
+							<th scope="row">{tr('Total')}</th>
 							<td class="num">{amount(result.totals.total)}</td>
 							<td class="num">{amount(result.totals.subtotal)}</td>
 							<td class="num">{amount(result.totals.tax)}</td>
@@ -179,17 +190,18 @@
 				</table>
 			</div>
 		{:else if base || tax !== '0' || tip !== '0' || people !== 3}
-			<p role="alert">{bill.error}</p>
+			<p role="alert">{tr(bill.error)}</p>
 		{:else}
 			<p>
-				Enter the subtotal to see each person's share. The bill stays on this page only. No names
-				are needed.
+				{tr(
+					"Enter the subtotal to see each person's share. The bill stays on this page only. No names are needed."
+				)}
 			</p>
 		{/if}
 		<p class="muted hint">
-			Final shares are rounded in the smallest currency unit first. The subtotal and tax are divided
-			against the remaining balances, leaving the tip. Spare units go to the largest remainders,
-			with ties in person order.
+			{tr(
+				'Final shares are rounded in the smallest currency unit first. The subtotal and tax are divided against the remaining balances, leaving the tip. Spare units go to the largest remainders, with ties in person order.'
+			)}
 		</p>
 	</section>
 </DataDesk>

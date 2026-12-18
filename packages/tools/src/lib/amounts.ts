@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, type UiMessage } from '@tiffin/core';
 import { CURRENCIES } from './invoice';
 
 export function requireCurrency(code: string) {
@@ -9,26 +9,31 @@ export function requireCurrency(code: string) {
 
 // Parse digits, never round a floating-point price. The ten-digit limit also keeps
 // 100 accumulated expenses well within the range of exact integer arithmetic.
-export function units(text: string, digits: number, label: string): number {
+export function units(text: string, digits: number, label: UiMessage): number {
 	const s = text.trim();
 	const [whole, fraction = ''] = s.split('.', 2);
 	if (!/^(?:\d{1,10}|\d{0,10}\.\d+)$/.test(s) || fraction.length > digits)
-		throw new ToolError(`${label}: enter a non-negative amount with up to 10 whole digits and ${digits ? `at most ${digits} decimal places` : 'no decimals'}.`);
+		throw new ToolError(
+			phrase('{label}: enter a non-negative amount with up to 10 whole digits and {value}.', {
+				label: phrase(label),
+				value: digits ? phrase('at most {digits} decimal places', { digits }) : phrase('no decimals')
+			})
+		);
 	return Number(whole) * 10 ** digits + Number(fraction.padEnd(digits, '0'));
 }
 
-export function whole(text: string, label: string, min: number, max: number) {
+export function whole(text: string, label: UiMessage, min: number, max: number) {
 	const n = Number(text);
 	if (!/^\d{1,10}$/.test(text.trim()) || n < min || n > max)
-		throw new ToolError(`${label}: enter a whole number from ${min} to ${max}.`);
+		throw new ToolError(phrase('{label}: enter a whole number from {min} to {max}.', { label: phrase(label), min, max }));
 	return n;
 }
 
 /** Percent inputs carried as hundredths of a percentage point. */
-export function basisPoints(text: string, label: string, min = 0, max = 100) {
+export function basisPoints(text: string, label: UiMessage, min = 0, max = 100) {
 	const s = text.trim();
 	if (!/^-?(?:\d{1,6}|\d{0,6}\.\d{1,2})$/.test(s) || Number(s) < min || Number(s) > max)
-		throw new ToolError(`${label}: enter ${min}% to ${max}% with up to two decimal places.`);
+		throw new ToolError(phrase('{label}: enter {min}% to {max}% with up to two decimal places.', { label: phrase(label), min, max }));
 	return Math.round(Number(s) * 100);
 }
 

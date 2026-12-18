@@ -1,4 +1,4 @@
-import { sniffMime, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, sniffMime, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
 import type { AudioCodec, AudioSampleSource, Input, InputAudioTrack, InputVideoTrack, VideoCodec, VideoSampleSource } from 'mediabunny';
 import { createCanvas, ctx2d } from '../lib/image';
 import { AUDIO_PREFS, CONTAINERS, openMedia, outputFormat, planarSample, samplePlanes, VIDEO_PREFS, type Mediabunny } from '../lib/media';
@@ -368,7 +368,7 @@ function editor(mode: VideoEdit['mode']): RunFn {
 		const file = files[0];
 		if (!file || files.length !== 1) throw new ToolError('Choose one video at a time.');
 		const { mb } = videoLimits(ctx.device);
-		if (file.blob.size > mb * 1e6) throw new ToolError(`Use a clip up to ${mb} MB on this device.`);
+		if (file.blob.size > mb * 1e6) throw new ToolError(phrase('Use a clip up to {mb} MB on this device.', { mb }));
 		// Reject playlists and renamed non-video files before opening a player or any demuxer.
 		const mime = sniffMime(new Uint8Array(await file.blob.slice(0, 32).arrayBuffer()));
 		const declared = file.blob.type.split(';')[0]!;

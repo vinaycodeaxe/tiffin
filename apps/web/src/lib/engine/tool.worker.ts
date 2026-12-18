@@ -1,5 +1,14 @@
 /// <reference lib="webworker" />
-import { ToolError, type DeviceInfo, type Params, type TFile } from '@tiffin/core';
+import {
+	phrase,
+	ToolError,
+	uiLabel,
+	type DeviceInfo,
+	type Params,
+	type TFile,
+	type UiMessage
+} from '@tiffin/core';
+
 import { vendorPath } from '@tiffin/tools/lib/vendor';
 import type { SoundRequest, SoundResult } from '@tiffin/tools/media/sound';
 import { workerRunners } from '@tiffin/tools/runners.worker';
@@ -19,7 +28,7 @@ type RunMessage = {
 };
 type CancelMessage = { type: 'cancel'; id: number };
 export type SoundMessage = { type: 'sound'; request: SoundRequest; mobile: boolean };
-export type SoundReply = SoundResult | { kind: 'error'; message: string };
+export type SoundReply = SoundResult | { kind: 'error'; message: UiMessage };
 
 const controllers = new Map<number, AbortController>();
 const post = (m: unknown) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
@@ -34,8 +43,8 @@ self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage | SoundMessag
 			const error = err instanceof Error && isLoadFailure(err.message) ? loadFailure() : err;
 			const message =
 				error instanceof ToolError
-					? [error.message, error.hint].filter(Boolean).join(' ')
-					: 'Could not process this recording. Try a shorter file or another format.';
+					? error.description
+					: uiLabel('Could not process this recording. Try a shorter file or another format.');
 			post({ kind: 'error', message } satisfies SoundReply);
 		}
 		return;
@@ -50,7 +59,7 @@ self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage | SoundMessag
 	let lastProgress = 0;
 	try {
 		const load = workerRunners[msg.tool];
-		if (!load) throw new Error(`Unknown tool ${msg.tool}`);
+		if (!load) throw new ToolError(phrase('Unknown tool {tool}', { tool: msg.tool }));
 		const mod = await load();
 		const files = await mod.run(msg.files, msg.params, {
 			signal: controller.signal,
@@ -72,7 +81,12 @@ self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage | SoundMessag
 		post({
 			type: 'error',
 			id,
-			error: { name: e2?.name ?? 'Error', message: e2?.message ?? String(err), hint: e2?.hint }
+			error: {
+				name: e2?.name ?? 'Error',
+				message: e2?.message ?? String(err),
+				detail: err instanceof ToolError ? err.detail : undefined,
+				hint: err instanceof ToolError ? err.advice : e2?.hint
+			}
 		});
 	} finally {
 		controllers.delete(id);

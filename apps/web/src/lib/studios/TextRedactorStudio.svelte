@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
-	import { extOf, type TFile, ToolError } from '@tiffin/core';
+	import { extOf, ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+
 	import { readUtf8 } from '@tiffin/tools/security/private-text';
 	import {
 		redact,
@@ -26,7 +28,7 @@
 	let dismissed = $state<number[]>([]);
 	let marks = $state<Span[]>([]);
 	let result = $state.raw<Awaited<ReturnType<typeof redact>>>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let progress = $state('');
 	let job = 0;
 	const selected = $derived([...marks, ...matches.filter((_, i) => !dismissed.includes(i))]);
@@ -50,7 +52,7 @@
 	async function load(file: TFile) {
 		edit('');
 		const id = job;
-		progress = 'Reading text…';
+		progress = uiLabel('Reading text…');
 		try {
 			if (file.type !== 'text/plain' && !['txt', 'log'].includes(extOf(file.name)))
 				throw new ToolError('Choose a plain-text file or paste text below.');
@@ -87,7 +89,7 @@
 	async function prepare() {
 		invalidate();
 		const id = job;
-		progress = 'Reopening the redacted copy…';
+		progress = uiLabel('Reopening the redacted copy…');
 		try {
 			const out = await redact(text, selected, marker);
 			if (id === job) result = out;
@@ -99,11 +101,11 @@
 	}
 </script>
 
-<PrivacyPanel label="Redaction review" onclear={() => edit('')}>
+<PrivacyPanel label={tr('Redaction review')} onclear={() => edit('')}>
 	<PrivateFile
 		{takeFiles}
-		title="Drop a plain-text file"
-		hint="UTF-8, up to 128 KiB. Or paste text below."
+		title={tr('Drop a plain-text file')}
+		hint={tr('UTF-8, up to 128 KiB. Or paste text below.')}
 		accept={['text/plain', '.txt']}
 		onfile={load}
 		onreject={(message: string) => {
@@ -112,8 +114,9 @@
 		}}
 	/>
 	<label class="task-field">
-		Original text
+		{tr('Original text')}
 		<textarea
+			dir="auto"
 			class="input"
 			rows="7"
 			bind:this={area}
@@ -126,21 +129,28 @@
 			aria-describedby="redact-hint"></textarea>
 	</label>
 	<p class="muted" id="redact-hint">
-		Review possible emails, phone numbers and IDs. Select any other passage here and mark it.
-		Editing the original clears all marks.
+		{tr(
+			'Review possible emails, phone numbers and IDs. Select any other passage here and mark it. Editing the original clears all marks.'
+		)}
 	</p>
 	<div class="task-actions">
-		<Button icon="text-search" disabled={!text || reviewed} onclick={find}>Find suggestions</Button>
-		<Button icon="plus" disabled={!text} onclick={mark}>Mark selection</Button>
+		<Button icon="text-search" disabled={!text || reviewed} onclick={find}>
+			{tr('Find suggestions')}
+		</Button>
+		<Button icon="plus" disabled={!text} onclick={mark}>{tr('Mark selection')}</Button>
 	</div>
 	{#if reviewed || marks.length}
 		<p role="status">
-			Suggestions: {matches.length} · Dismissed: {dismissed.length} · Manual selections: {marks.length}
+			{tr('Suggestions: {count} · Dismissed: {count2} · Manual selections: {count3}', {
+				count: matches.length,
+				count2: dismissed.length,
+				count3: marks.length
+			})}
 		</p>
 		<ul class="review-list">
 			{#each matches as match, i (match.start)}
 				<li class="review-row">
-					<span>{match.kind} · <code>{match.text}</code></span>
+					<span>{tr(match.kind)} · <code>{match.text}</code></span>
 					<Button
 						size="sm"
 						onclick={() => {
@@ -150,13 +160,16 @@
 								: [...dismissed, i];
 						}}
 					>
-						{dismissed.includes(i) ? 'Restore' : 'Dismiss'} suggestion {i + 1}
+						{tr('{value} suggestion {index}', {
+							value: dismissed.includes(i) ? tr('Restore') : tr('Dismiss'),
+							index: i + 1
+						})}
 					</Button>
 				</li>
 			{/each}
 			{#each marks as span, i (span)}
 				<li class="review-row">
-					<span>Manual · <code>{text.slice(span.start, span.end)}</code></span>
+					<span>{tr('Manual ·')} <code>{text.slice(span.start, span.end)}</code></span>
 					<Button
 						size="sm"
 						onclick={() => {
@@ -164,43 +177,48 @@
 							marks = marks.filter((m) => m !== span);
 						}}
 					>
-						Remove mark {i + 1}
+						{tr('Remove mark {index}', { index: i + 1 })}
 					</Button>
 				</li>
 			{/each}
 		</ul>
 	{/if}
 	<label class="task-field">
-		Replacement
+		{tr('Replacement')}
 		<select class="input" bind:value={marker} onchange={invalidate}>
-			<option value="label">[REDACTED]</option>
-			<option value="block">Four solid blocks</option>
+			<option value="label">{tr('[REDACTED]')}</option>
+			<option value="block">{tr('Four solid blocks')}</option>
 		</select>
 	</label>
 	<ToolSettings
 		tool="security.text-redactor"
-		label="the replacement style"
+		label={tr('the replacement style')}
 		values={{ marker }}
 		onrestore={(s: SafeSettings) => (marker = s.marker ?? marker)}
 	/>
 	<div class="task-actions">
 		<Button variant="primary" disabled={!selected.length || !!progress} onclick={prepare}>
-			Prepare redacted copy
+			{tr('Prepare redacted copy')}
 		</Button>
 	</div>
-	{#if progress}<p role="status">{progress}</p>{/if}
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if progress}<p role="status">{tr(progress)}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if result}
-		<h2>Rechecked copy</h2>
+		<h2>{tr('Rechecked copy')}</h2>
 		<p role="status">
-			Passages replaced: {result.count}. Remaining suggestions: {result.remaining}, including
-			dismissed matches.
+			{tr(
+				'Passages replaced: {count}. Remaining suggestions: {remaining}, including dismissed matches.',
+				{ count: result.count, remaining: result.remaining }
+			)}
 		</p>
 		<label class="task-field">
-			Exported text
-			<textarea class="input" rows="6" readonly spellcheck="false" value={result.copy}></textarea>
+			{tr('Exported text')}
+			<textarea dir="auto" class="input" rows="6" readonly spellcheck="false" value={result.copy}
+			></textarea>
 		</label>
-		<p class="muted">Check the whole copy before sharing. Suggestions can miss personal details.</p>
-		<PrivateDownload file={result.file} label="Download redacted text" />
+		<p class="muted">
+			{tr('Check the whole copy before sharing. Suggestions can miss personal details.')}
+		</p>
+		<PrivateDownload file={result.file} label={tr('Download redacted text')} />
 	{/if}
 </PrivacyPanel>

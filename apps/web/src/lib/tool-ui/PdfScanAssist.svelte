@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import {
 		cornerKey,
@@ -129,10 +130,10 @@
 	const polygon = (q: Quad) => q.map(([x, y]) => `${x * 100},${y * 100}`).join(' ');
 </script>
 
-<section class="card assist" aria-label="Page corners">
+<section class="card assist" aria-label={tr('Page corners')}>
 	<header>
-		<h2 class="eyebrow">Pages</h2>
-		<span class="muted small">Drag the corners (or focus one and use the arrow keys)</span>
+		<h2 class="eyebrow">{tr('Pages')}</h2>
+		<span class="muted small">{tr('Drag the corners (or focus one and use the arrow keys)')}</span>
 	</header>
 	<ul class="photos">
 		{#each photos as p, i (p.key + i)}
@@ -150,7 +151,7 @@
 								class="handle"
 								style:left="{c[0] * 100}%"
 								style:top="{c[1] * 100}%"
-								aria-label="{LABELS[k]} corner of {p.name}"
+								aria-label={tr('{value} corner of {name}', { value: LABELS[k], name: p.name })}
 								onpointerdown={(e) => start(e, p, k)}
 								onpointermove={move}
 								onpointerup={end}
@@ -160,23 +161,32 @@
 						{/each}
 					</div>
 				{:else}
-					<p class="muted small">No preview for this format — the page is found automatically.</p>
+					<p class="muted small">
+						{tr('No preview for this format — the page is found automatically.')}
+					</p>
 				{/if}
 				<div class="row">
 					<span class="name" title={p.name}>{i + 1}. {p.name}</span>
 					<span class="badge">
-						{saved[p.key] ? 'Adjusted' : p.detected ? 'Page found' : 'Whole photo'}
+						{saved[p.key] ? tr('Adjusted') : p.detected ? tr('Page found') : tr('Whole photo')}
 					</span>
 				</div>
 				<div class="row">
-					<Button size="sm" variant="ghost" onclick={() => commit(p.key, null)}>Auto</Button>
-					<Button size="sm" variant="ghost" onclick={() => commit(p.key, FULL)}>Whole photo</Button>
+					<Button size="sm" variant="ghost" onclick={() => commit(p.key, null)}>
+						{tr('Auto')}
+					</Button>
+					<Button size="sm" variant="ghost" onclick={() => commit(p.key, FULL)}>
+						{tr('Whole photo')}
+					</Button>
 				</div>
 			</li>
 		{/each}
 	</ul>
 	{#if files.length > LIMIT}<p class="muted small">
-			Showing {LIMIT} of {files.length}. The others are found automatically.
+			{tr('Showing {LIMIT} of {count}. The others are found automatically.', {
+				LIMIT,
+				count: files.length
+			})}
 		</p>{/if}
 </section>
 

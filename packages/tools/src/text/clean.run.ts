@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { messageDetail, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { cleanOptions, cleanText, readText, type CleanResult } from '../lib/text';
 import { makeFile } from '../lib/util';
 
@@ -9,7 +9,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		res = cleanText(await readText(f), cleanOptions(params));
 	} catch (e) {
 		if (e instanceof ToolError) throw e;
-		throw new ToolError((e as Error).message, 'Check the Find pattern, or turn off “Find is a regular expression”.');
+		throw new ToolError(messageDetail(e), 'Check the Find pattern, or turn off “Find is a regular expression”.');
 	}
 	const parts = [
 		res.duplicates && `${res.duplicates.toLocaleString()} duplicate${res.duplicates === 1 ? '' : 's'}`,

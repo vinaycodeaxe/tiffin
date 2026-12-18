@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import type { Signature } from './signature';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -211,12 +212,17 @@
 
 <dialog bind:this={dialog} class="sheet" aria-labelledby="sig-title" {onclose}>
 	<div class="head">
-		<h2 id="sig-title">Your signature</h2>
-		<Button variant="ghost" size="sm" icon="x" onclick={() => dialog?.close()} aria-label="Close"
+		<h2 id="sig-title">{tr('Your signature')}</h2>
+		<Button
+			variant="ghost"
+			size="sm"
+			icon="x"
+			onclick={() => dialog?.close()}
+			aria-label={tr('Close')}
 		></Button>
 	</div>
 	<Segmented
-		label="How to sign"
+		label={tr('How to sign')}
 		bind:value={tab}
 		options={[
 			{ value: 'draw', label: 'Draw', icon: 'pen-line' },
@@ -234,19 +240,19 @@
 				onpointermove={move}
 				onpointerup={up}
 				onpointercancel={up}
-				aria-label="Signature drawing area — draw with your mouse, finger or pen"
+				aria-label={tr('Signature drawing area — draw with your mouse, finger or pen')}
 			></canvas>
 			<span class="line" aria-hidden="true"></span>
-			{#if drawn}<button type="button" class="clear" onclick={clear}>Clear</button>{/if}
+			{#if drawn}<button type="button" class="clear" onclick={clear}>{tr('Clear')}</button>{/if}
 		</div>
 		{#if tab === 'type'}
 			<input
 				class="input"
 				bind:value={typed}
-				placeholder="Type your full name"
-				aria-label="Your name"
+				placeholder={tr('Type your full name')}
+				aria-label={tr('Your name')}
 			/>
-			<div class="fonts" role="radiogroup" aria-label="Style">
+			<div class="fonts" role="radiogroup" aria-label={tr('Style')}>
 				{#each FONTS as f, i (f.label)}
 					<button
 						type="button"
@@ -257,26 +263,26 @@
 						style:color={ink}
 						onclick={() => (font = i)}
 					>
-						{typed || 'Your name'}
+						{typed || tr('Your name')}
 					</button>
 				{/each}
 			</div>
 		{:else if tab === 'upload'}
 			<label class="file">
-				<span>Choose a photo of your signature on white paper</span>
+				<span>{tr('Choose a photo of your signature on white paper')}</span>
 				<input
 					type="file"
 					accept="image/*"
 					onchange={(e) => pickImage(e.currentTarget.files?.[0])}
 				/>
 			</label>
-			{#if upload}<img class="preview" src={upload.src} alt="Uploaded signature" />{/if}
-			<p class="muted small">The white paper becomes transparent automatically.</p>
+			{#if upload}<img class="preview" src={upload.src} alt={tr('Uploaded signature')} />{/if}
+			<p class="muted small">{tr('The white paper becomes transparent automatically.')}</p>
 		{/if}
 	</div>
 
 	<div class="foot">
-		<div class="inks" role="radiogroup" aria-label="Ink colour">
+		<div class="inks" role="radiogroup" aria-label={tr('Ink colour')}>
 			<button
 				type="button"
 				role="radio"
@@ -284,7 +290,7 @@
 				class="ink"
 				style:--c="#1d3fbf"
 				onclick={() => (ink = '#1d3fbf')}
-				aria-label="Blue ink"
+				aria-label={tr('Blue ink')}
 			></button>
 			<button
 				type="button"
@@ -293,14 +299,16 @@
 				class="ink"
 				style:--c="#111827"
 				onclick={() => (ink = '#111827')}
-				aria-label="Black ink"
+				aria-label={tr('Black ink')}
 			></button>
 		</div>
-		{#if error}<p class="err" role="alert">{error}</p>{/if}
-		<Button variant="primary" icon="check" onclick={save} disabled={!ready}>Use signature</Button>
+		{#if error}<p class="err" role="alert">{tr(error)}</p>{/if}
+		<Button variant="primary" icon="check" onclick={save} disabled={!ready}>
+			{tr('Use signature')}
+		</Button>
 	</div>
 	<p class="muted small">
-		Your signature stays on this device and is forgotten when you close the tab.
+		{tr('Your signature stays on this device and is forgotten when you close the tab.')}
 	</p>
 </dialog>
 
@@ -379,7 +387,7 @@
 	.font {
 		min-height: 64px;
 		padding: 0 var(--s-4);
-		text-align: left;
+		text-align: start;
 		background: #fff;
 		border: 2px solid transparent;
 		border-radius: var(--r-tile);

@@ -1,5 +1,5 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { ToolError, type RunFn } from '@tiffin/core';
+import { phrase, ToolError, type RunFn } from '@tiffin/core';
 import { createCanvas, ctx2d, decodeImage, encodeImage, hasAlpha, resizeTo } from '../lib/image';
 import { PDF_MIME, savePdf } from '../lib/pdf';
 import { makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
@@ -17,7 +17,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	for (let i = 0; i < files.length; i++) {
 		throwIfAborted(ctx.signal);
 		const f = files[i]!;
-		ctx.progress(i / files.length, `Adding ${f.name}`);
+		ctx.progress(i / files.length, phrase('Adding {name}', { name: f.name }));
 		const bitmap = await decodeImage(f, ctx.device);
 		const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
 		const w = Math.round(bitmap.width * scale);
@@ -55,7 +55,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			const dh = image.height * fit;
 			doc.addPage([pw, ph]).drawImage(image, { x: (pw - dw) / 2, y: (ph - dh) / 2, width: dw, height: dh });
 		}
-		ctx.log(`Page ${i + 1}: ${f.name}`);
+		ctx.log(phrase('Page {index}: {name}', { index: i + 1, name: f.name }));
 	}
 	if (doc.getPageCount() === 0) throw new ToolError('No images to add.');
 	let name = str(params.name, 'images.pdf').trim() || 'images.pdf';

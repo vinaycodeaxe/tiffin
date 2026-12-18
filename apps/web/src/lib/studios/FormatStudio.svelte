@@ -1,6 +1,17 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
-	import { accepts, extOf, formatBytes, ToolError, type TFile } from '@tiffin/core';
+	import {
+		phrase,
+		accepts,
+		extOf,
+		formatBytes,
+		ToolError,
+		uiLabel,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import {
 		DEFAULT_OPTIONS,
 		LANGS,
@@ -95,7 +106,7 @@
 	let output = $state('');
 	let checked = $state(false);
 	let showPreview = $state(false);
-	let error = $state<{ message: string; line?: number; column?: number } | null>(null);
+	let error = $state<{ message: UiMessage; line?: number; column?: number } | null>(null);
 	let busy = $state(false);
 	let ms = $state(0);
 	let fileName = $state('');
@@ -140,7 +151,11 @@
 		showPreview = false;
 		if (!input.trim()) return;
 		if (action === 'minify' && !canMinify) {
-			error = { message: `Minifying ${spec.label} isn't supported — use Format instead.` };
+			error = {
+				message: phrase("Minifying {label} isn't supported — use Format instead.", {
+					label: phrase(spec.label)
+				})
+			};
 			return;
 		}
 		if (action === 'check-xml') choice = 'xml';
@@ -158,7 +173,9 @@
 			invalidate();
 			error = { message };
 		};
-		const loadError = "Couldn't start the formatter. Open the tool online once, then try again.";
+		const loadError = uiLabel(
+			"Couldn't start the formatter. Open the tool online once, then try again."
+		);
 		try {
 			worker ??= new Worker(new URL('./format.worker.ts', import.meta.url), {
 				type: 'module',
@@ -218,7 +235,7 @@
 		} catch (e) {
 			if (id === seq)
 				error = {
-					message: e instanceof ToolError ? e.message : 'Could not open this file as UTF-8 text.'
+					message: e instanceof ToolError ? e.detail : 'Could not open this file as UTF-8 text.'
 				};
 			return;
 		}
@@ -274,14 +291,16 @@
 <div class="studio">
 	<div class="bar card">
 		<label class="field">
-			<span class="label">Language</span>
+			<span class="label">{tr('Language')}</span>
 			<select id="fmt-lang" class="input" bind:value={choice} onchange={invalidate}>
-				<option value="auto">Auto ({LANGS.find((l) => l.id === detected)?.label})</option>
-				{#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+				<option value="auto">
+					{tr('Auto ({value})', { value: tr(LANGS.find((l) => l.id === detected)?.label) })}
+				</option>
+				{#each LANGS as l (l.id)}<option value={l.id}>{tr(l.label)}</option>{/each}
 			</select>
 		</label>
 		<Segmented
-			label="Action"
+			label={tr('Action')}
 			bind:value={
 				() => mode,
 				(value) => {
@@ -296,16 +315,16 @@
 		/>
 		{#if mode === 'format'}
 			<label class="field">
-				<span class="label">Indent</span>
+				<span class="label">{tr('Indent')}</span>
 				<select class="input" bind:value={options.indent}>
-					<option value="2">2 spaces</option>
-					<option value="4">4 spaces</option>
-					<option value="tab">Tabs</option>
+					<option value="2">{tr('2 spaces')}</option>
+					<option value="4">{tr('4 spaces')}</option>
+					<option value="tab">{tr('Tabs')}</option>
 				</select>
 			</label>
 			{#if lang !== 'sql' && lang !== 'xml'}
 				<label class="field narrow">
-					<span class="label">Line width</span>
+					<span class="label">{tr('Line width')}</span>
 					<input
 						class="input mono"
 						type="number"
@@ -317,33 +336,35 @@
 			{/if}
 			{#if isJsLike}
 				<label class="check">
-					<input type="checkbox" bind:checked={options.semi} /> Semicolons
+					<input type="checkbox" bind:checked={options.semi} />
+					{tr('Semicolons')}
 				</label>
 				<label class="check">
-					<input type="checkbox" bind:checked={options.singleQuote} /> Single quotes
+					<input type="checkbox" bind:checked={options.singleQuote} />
+					{tr('Single quotes')}
 				</label>
 				<label class="field">
-					<span class="label">Trailing commas</span>
+					<span class="label">{tr('Trailing commas')}</span>
 					<select class="input" bind:value={options.trailingComma}>
-						<option value="all">All</option>
+						<option value="all">{tr('All')}</option>
 						<option value="es5">ES5</option>
-						<option value="none">None</option>
+						<option value="none">{tr('None')}</option>
 					</select>
 				</label>
 			{/if}
 			{#if lang === 'sql'}
 				<label class="field">
-					<span class="label">Dialect</span>
+					<span class="label">{tr('Dialect')}</span>
 					<select class="input" bind:value={options.sqlDialect}>
-						{#each SQL_DIALECTS as d (d.value)}<option value={d.value}>{d.label}</option>{/each}
+						{#each SQL_DIALECTS as d (d.value)}<option value={d.value}>{tr(d.label)}</option>{/each}
 					</select>
 				</label>
 				<label class="field">
-					<span class="label">Keywords</span>
+					<span class="label">{tr('Keywords')}</span>
 					<select class="input" bind:value={options.keywordCase}>
 						<option value="upper">UPPERCASE</option>
-						<option value="lower">lowercase</option>
-						<option value="preserve">As typed</option>
+						<option value="lower">{tr('lowercase')}</option>
+						<option value="preserve">{tr('As typed')}</option>
 					</select>
 				</label>
 			{/if}
@@ -355,25 +376,29 @@
 			onclick={() => run()}
 			disabled={!input.trim()}
 		>
-			{mode === 'format' ? 'Format' : 'Minify'}
+			{mode === 'format' ? tr('Format') : tr('Minify')}
 		</Button>
-		<Button disabled={!input.trim() || busy} onclick={() => run('check-xml')}>Check XML</Button>
+		<Button disabled={!input.trim() || busy} onclick={() => run('check-xml')}>
+			{tr('Check XML')}
+		</Button>
 	</div>
 	{#if lang === 'xml'}
 		<p class="muted small">
-			Check XML verifies one XML 1.0 document up to 1,000,000 characters. No DTDs, external
-			entities, namespace or schema checks. Format and Minify also accept fragments.
+			{tr(
+				'Check XML verifies one XML 1.0 document up to 1,000,000 characters. No DTDs, external entities, namespace or schema checks. Format and Minify also accept fragments.'
+			)}
 		</p>
 	{/if}
 
 	<div class="panes">
-		<section class="card pane" aria-label="Input">
+		<section class="card pane" aria-label={tr('Input')}>
 			<div class="row between">
-				<h2 class="h">Input{fileName ? ` · ${fileName}` : ''}</h2>
+				<h2 class="h">{tr('Input{value}', { value: fileName ? ` · ${fileName}` : '' })}</h2>
 				<span class="muted mono small">{formatBytes(before)}</span>
-				<Button size="sm" variant="ghost" onclick={clear}>Clear</Button>
+				<Button size="sm" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
 			</div>
 			<textarea
+				dir="ltr"
 				id="fmt-in"
 				class="input code"
 				bind:this={editor}
@@ -388,7 +413,7 @@
 				}}
 				rows="20"
 				spellcheck="false"
-				aria-label="Code to {mode}"
+				aria-label={tr('Code to {mode}', { mode })}
 				onkeydown={(e) => {
 					if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
 						e.preventDefault();
@@ -403,58 +428,71 @@
 				}}
 				paste
 				multiple={false}
-				title="Open a file"
-				hint="JS, TS, CSS, HTML, JSON, SQL, XML, YAML, Markdown…"
+				title={tr('Open a file')}
+				hint={tr('JS, TS, CSS, HTML, JSON, SQL, XML, YAML, Markdown…')}
 			/>
 		</section>
 
-		<section class="card pane" aria-label="Result">
+		<section class="card pane" aria-label={tr('Result')}>
 			<div class="row between">
-				<h2 class="h">Result</h2>
+				<h2 class="h">{tr('Result')}</h2>
 				<Button
 					size="sm"
 					icon="eye"
 					aria-pressed={showPreview}
 					onclick={() => (showPreview = !showPreview)}
 				>
-					{showPreview ? 'Back to result' : 'Static preview'}
+					{showPreview ? tr('Back to result') : tr('Static preview')}
 				</Button>
 				{#if !showPreview && !checked}
 					<div class="actions">
 						<CopyButton text={output} />
-						<Button size="sm" icon="download" onclick={save} disabled={!output}>Download</Button>
+						<Button size="sm" icon="download" onclick={save} disabled={!output}>
+							{tr('Download')}
+						</Button>
 					</div>
 				{/if}
 			</div>
 			{#if showPreview}
 				<StaticPreview {input} {lang} />
 			{:else if checked}
-				<p role="status">Well-formed XML 1.0 document.</p>
+				<p role="status">{tr('Well-formed XML 1.0 document.')}</p>
 			{:else}
 				{#if error}
 					<div class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
 						<span>
-							{error.message}{#if error.line}
-								— line {error.line}{error.column ? `, column ${error.column}` : ''}{/if}
+							{tr(error.message)}{#if error.line}
+								{tr('— line {line}{value}', {
+									line: error.line,
+									value: error.column ? tr(', column {column}', { column: error.column }) : ''
+								})}{/if}
 						</span>
 						{#if error.line}
 							<Button size="sm" variant="ghost" onclick={() => goTo(error!.line!, error!.column)}>
-								Show
+								{tr('Show')}
 							</Button>
 						{/if}
 					</div>
 				{/if}
 				{#if output}
 					<p class="muted small" aria-live="polite">
-						{formatBytes(before)} → {formatBytes(after)}{mode === 'minify' && before
-							? ` (${Math.round((1 - after / before) * 100)}% smaller)`
-							: ''} · {Math.max(1, Math.round(ms))} ms
+						{tr('{before} → {after}{value} · {value2} ms', {
+							before: formatBytes(before),
+							after: formatBytes(after),
+							value:
+								mode === 'minify' && before
+									? ' ' +
+										tr('({value}% smaller)', { value: Math.round((1 - after / before) * 100) })
+									: '',
+							value2: Math.max(1, Math.round(ms))
+						})}
 					</p>
 				{/if}
 				<!-- Focusable so keyboard users can scroll long lines (WCAG 2.1.1). -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<pre class="out" role="region" tabindex="0" aria-label="Formatted code"><code>{output}</code
+				<pre class="out" role="region" tabindex="0" aria-label={tr('Formatted code')}><code
+						>{output}</code
 					></pre>
 			{/if}
 		</section>

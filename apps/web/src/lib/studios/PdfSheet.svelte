@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Snippet } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { type TFile, type UiMessage } from '@tiffin/core';
+
 	import type { PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
 	import { fileError, openDocument, pagePreview, previewUrl } from './applicants/pdf';
 
@@ -20,7 +22,7 @@
 
 	let pdf = $state.raw<PDFDocumentProxy>();
 	let image = $state.raw<Blob>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	$effect(() => {
 		const controller = new AbortController();
@@ -58,7 +60,7 @@
 </script>
 
 {#if error}
-	<p role="alert">Preview unavailable. {error}</p>
+	<p role="alert">{tr('Preview unavailable. {error}', { error: tr(error) })}</p>
 {:else if image}
 	{#if children}
 		{@render children(image)}
@@ -66,7 +68,7 @@
 		<img {@attach previewUrl(image)} {alt} />
 	{/if}
 {:else}
-	<p role="status">Rendering {alt}…</p>
+	<p role="status">{tr('Rendering {alt}…', { alt })}</p>
 {/if}
 
 <style>

@@ -3,7 +3,8 @@
 // - `pack`: one content-addressed download of the prerendered HTML and __data.json responses;
 // - `install`: the JS and CSS those pages load (with everything it imports) and small static files;
 // - `tools`: every other build file (tool code, workers, WebAssembly, fonts) with its size, saved when a
-//   tool first uses it or when Settings → "Make all tools work offline" asks for all of them.
+//   tool first uses it or when Settings → "Make all tools work offline" asks for all of them;
+// - `languages`: keep previously selected translations across updates, never bulk download them.
 // Sizes include an estimate of the download: Azure Static Web Apps sends text with brotli (quality 4
 // matches what it serves) and WebAssembly uncompressed. budget.mjs checks the first visit stays small.
 import { createHash } from 'node:crypto';
@@ -12,6 +13,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { HOST_FILES } from '../security.config.js';
+import { isLanguagePath } from '../src/lib/cache-names.ts';
 import { pageFiles } from './first-load.mjs';
 
 const build = fileURLToPath(new URL('../build', import.meta.url));
@@ -95,9 +97,10 @@ writeFileSync(join(build, pack.path), packed);
 
 const install = [...loaded, ...statics];
 const onFirstVisit = new Set(loaded);
+const languages = files.filter(isLanguagePath);
 /** @type {[string, number, number][]} */
 const tools = files
-	.filter((p) => p.startsWith('/_app/immutable/') && !onFirstVisit.has(p))
+	.filter((p) => p.startsWith('/_app/immutable/') && !onFirstVisit.has(p) && !languages.includes(p))
 	.sort()
 	.map((p) => [p, ...sizes(p)]);
 const sum = (/** @type {number[]} */ ns) => ns.reduce((a, b) => a + b, 0);
@@ -111,7 +114,7 @@ const bytes = {
 
 writeFileSync(
 	join(build, '_app/offline.json'),
-	JSON.stringify({ version, pack, install, tools, bytes })
+	JSON.stringify({ version, pack, install, tools, languages, bytes })
 );
 const mb = (/** @type {number} */ n) => `${(n / 1048576).toFixed(2)} MiB`;
 console.log(

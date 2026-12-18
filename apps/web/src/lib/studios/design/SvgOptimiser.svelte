@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
-	import { ToolError, type TFile } from '@tiffin/core';
+	import { ToolError, type TFile, type UiMessage } from '@tiffin/core';
+
 	import { optimiseGeometry, svgBytes } from '@tiffin/tools/lib/static-svg';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { makeFile, throwIfAborted } from '@tiffin/tools/lib/util';
@@ -21,7 +23,7 @@
 	let text = $state('');
 	let comparison = $state.raw<Comparison>();
 	let job = $state.raw<AbortController>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	function reset(value = '', issue = '') {
 		job?.abort();
@@ -94,82 +96,96 @@
 	<PrivateFile
 		{takeFiles}
 		{accept}
-		title="Choose a static SVG"
-		hint="Drop or paste one UTF-8 SVG · up to 512 KB"
+		title={tr('Choose a static SVG')}
+		hint={tr('Drop or paste one UTF-8 SVG · up to 512 KB')}
 		onfile={compare}
 		onreject={(message: string) => reset('', message)}
 	/>
-	<section class="card panel" aria-label="Static SVG input">
+	<section class="card panel" aria-label={tr('Static SVG input')}>
 		<label>
-			SVG source
+			{tr('SVG source')}
 			<textarea
+				dir="ltr"
 				class="input mono"
 				rows="5"
 				autocomplete="off"
 				spellcheck="false"
 				value={text}
 				oninput={(e) => reset(e.currentTarget.value)}
-				placeholder="Paste static SVG geometry"></textarea>
+				placeholder={tr('Paste static SVG geometry')}></textarea>
 		</label>
 		<p class="hint">
-			Use standalone SVG with a namespace, simple shapes, paths and groups. No CSS, external
-			references, animation, scripts or embedded images. This is an optimiser, not a security check.
+			{tr(
+				'Use standalone SVG with a namespace, simple shapes, paths and groups. No CSS, external references, animation, scripts or embedded images. This is an optimiser, not a security check.'
+			)}
 		</p>
 		<div class="row">
 			{#if job}
-				<span role="status">Comparing renders…</span>
-				<Button onclick={() => reset(text)}>Cancel</Button>
+				<span role="status">{tr('Comparing renders…')}</span>
+				<Button onclick={() => reset(text)}>{tr('Cancel')}</Button>
 			{:else}
 				<Button variant="primary" disabled={!text.trim()} onclick={() => compare()}>
-					Optimise and compare
+					{tr('Optimise and compare')}
 				</Button>
 			{/if}
-			<Button icon="trash" onclick={() => reset()}>Clear SVG</Button>
+			<Button icon="trash" onclick={() => reset()}>{tr('Clear SVG')}</Button>
 		</div>
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 	</section>
 	{#if comparison}
 		{@const result = comparison}
-		<section class="card panel" aria-label="Rendering comparison">
+		<section class="card panel" aria-label={tr('Rendering comparison')}>
 			<h2>
 				{result.width} × {result.height}
-				{result.hasSize ? 'px' : 'viewBox units'} · {result.shapes}
-				{result.shapes === 1 ? 'shape' : 'shapes'}
+				{result.hasSize ? 'px' : tr('viewBox units')} · {result.shapes}
+				{result.shapes === 1 ? tr('shape') : tr('shapes')}
 			</h2>
-			{#if result.viewBox}<p class="hint mono">viewBox: {result.viewBox}</p>{/if}
+			{#if result.viewBox}<p class="hint mono">
+					{tr('viewBox: {viewBox}', { viewBox: result.viewBox })}
+				</p>{/if}
 			<div class="pair">
 				{#each [result.original, result.candidate] as png, i (png)}
 					<div class="fields">
-						<strong>{i ? 'After' : 'Before'} · {i ? result.after : result.bytes} bytes</strong>
+						<strong>
+							{tr('{value} · {value2} bytes', {
+								value: i ? tr('After') : tr('Before'),
+								value2: i ? result.after : result.bytes
+							})}
+						</strong>
 						<div class="stage checker">
 							<img
 								{@attach previewUrl(png)}
-								alt={i ? 'After simplification' : 'Original rendering'}
+								alt={i ? tr('After simplification') : tr('Original rendering')}
 							/>
 						</div>
 					</div>
 				{/each}
 			</div>
 			<p class="hint">
-				Compared at {result.previewWidth} × {result.previewHeight} px in this browser. Comments, redundant
-				spacing, bare groups and redundant digits can be removed. Other scales are not checked.
+				{tr(
+					'Compared at {previewWidth} × {previewHeight} px in this browser. Comments, redundant spacing, bare groups and redundant digits can be removed. Other scales are not checked.',
+					{ previewWidth: result.previewWidth, previewHeight: result.previewHeight }
+				)}
 			</p>
 			{#if !result.same || result.after >= result.bytes}
 				<p role="status">
-					No safe savings. {result.same
-						? 'The result isn’t smaller.'
-						: 'The rendered pixels differ.'} Keep the original.
+					{tr('No safe savings. {value} Keep the original.', {
+						value: result.same ? tr('The result isn’t smaller.') : tr('The rendered pixels differ.')
+					})}
 				</p>
 			{:else}
-				<p role="status">Preview pixels match · {result.bytes - result.after} bytes saved</p>
+				<p role="status">
+					{tr('Preview pixels match · {value} bytes saved', { value: result.bytes - result.after })}
+				</p>
 				<PrivateDownload
 					file={makeFile('optimised.svg', mime, result.output)}
-					label="Download optimised SVG"
+					label={tr('Download optimised SVG')}
 				/>
 				<details>
-					<summary>View simplified geometry</summary>
+					<summary>{tr('View simplified geometry')}</summary>
 					<textarea
-						aria-label="Optimised SVG"
+						dir="ltr"
+						aria-label={tr('Optimised SVG')}
 						class="input mono"
 						readonly
 						rows="5"

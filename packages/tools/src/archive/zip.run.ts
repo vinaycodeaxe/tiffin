@@ -1,4 +1,4 @@
-import { formatBytes, uniqueNames, type RunFn } from '@tiffin/core';
+import { phrase, formatBytes, uniqueNames, type RunFn } from '@tiffin/core';
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { makeFile, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -18,7 +18,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	for (let i = 0; i < entries.length; i++) {
 		throwIfAborted(ctx.signal);
 		const f = entries[i]!;
-		ctx.progress(i / entries.length, `Adding ${f.name}`);
+		ctx.progress(i / entries.length, phrase('Adding {name}', { name: f.name }));
 		const store = level === 'store' || (level === 'auto' && STORED.test(f.type));
 		const entry = store ? new ZipPassThrough(f.name) : new ZipDeflate(f.name, { level: level === 'max' ? 9 : 6 });
 		entry.mtime = new Date();
@@ -35,6 +35,6 @@ export const run: RunFn = async (files, params, ctx) => {
 	zip.end();
 	if (failed) throw failed;
 	const blob = new Blob(chunks.map(u8Part), { type: 'application/zip' });
-	ctx.log(`${entries.length} file(s) → ${name} (${formatBytes(blob.size)})`);
+	ctx.log(phrase('{count} file(s) → {name} ({size})', { count: entries.length, name, size: formatBytes(blob.size) }));
 	return [makeFile(name, 'application/zip', blob)];
 };

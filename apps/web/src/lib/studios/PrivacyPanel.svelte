@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Snippet } from 'svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -16,8 +17,8 @@
 
 <section class="card review" aria-label={label}>
 	<header>
-		<span><Icon name="shield" size={16} /> Not saved to shelf</span>
-		<Button size="sm" variant="ghost" icon="trash" onclick={onclear}>Clear</Button>
+		<span><Icon name="shield" size={16} /> {tr('Not saved to shelf')}</span>
+		<Button size="sm" variant="ghost" icon="trash" onclick={onclear}>{tr('Clear')}</Button>
 	</header>
 	{@render children()}
 </section>

@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, type UiMessage } from '@tiffin/core';
 
 export interface Rational {
 	n: bigint;
@@ -40,13 +40,18 @@ export function decimal(value: Rational, places: number, fixed = false): string 
 }
 
 /** Strict decimal input in the requested smallest unit, without rounding extra places. */
-export function scaled(text: string, places: number, label: string): bigint {
-	if (text.length > 32) throw new ToolError(`${label}: limit this number to 32 characters.`);
+export function scaled(text: string, places: number, label: UiMessage): bigint {
+	if (text.length > 32) throw new ToolError(phrase('{label}: limit this number to 32 characters.', { label: phrase(label) }));
 	const s = text.trim();
 	const match = /^([+-]?)(\d{0,9})(?:\.(\d+))?$/.exec(s);
 	const tail = match?.[3] ?? '';
 	if (!match || (!match[2] && !tail) || tail.length > places)
-		throw new ToolError(`${label}: use up to 9 whole digits${places ? ` and up to ${places} decimal places` : ', no decimals'}.`);
+		throw new ToolError(
+			phrase('{label}: use up to 9 whole digits{value}.', {
+				label: phrase(label),
+				value: places ? phrase(' and up to {places} decimal places', { places }) : phrase(', no decimals')
+			})
+		);
 	return BigInt(`${match[1]}${match[2] || '0'}${tail.padEnd(places, '0')}`);
 }
 
@@ -90,7 +95,7 @@ export function proportion(terms: string[]) {
 	const denominator = unknown === 1 || unknown === 3;
 	const other = unknown === 0 || unknown === 3 ? multiply(values[1]!, values[2]!) : multiply(values[0]!, values[3]!);
 	if (!factor.n) {
-		if (!other.n) throw new ToolError(`Many solutions: any ${denominator ? 'non-zero ' : ''}value works.`);
+		if (!other.n) throw new ToolError(phrase('Many solutions: any {value}value works.', { value: denominator ? 'non-zero ' : '' }));
 		throw new ToolError('No solution: zero times the missing term cannot equal a non-zero value.');
 	}
 	if (denominator && !other.n) throw new ToolError('No solution: the missing denominator would have to be zero.');

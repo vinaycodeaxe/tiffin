@@ -1,5 +1,5 @@
 import { PageSizes, PDFDocument, PDFName, PDFNumber } from '@cantoo/pdf-lib';
-import { ToolError, type TFile } from '@tiffin/core';
+import { phrase, ToolError, type TFile } from '@tiffin/core';
 import { MM } from './pdf-crop';
 import { drawFit, printPages } from './pdf-print';
 import { checkedPdf, requireEditable, reviewPdf } from './pdf-review';
@@ -25,7 +25,7 @@ export async function layoutPdf(file: TFile, options: PaperOptions, signal: Abor
 		if (i % 5 === 0) await tick();
 		throwIfAborted(signal);
 		const unit = pdf.doc.getPage(i).node.lookupMaybe(PDFName.of('UserUnit'), PDFNumber)?.asNumber() ?? 1;
-		if (!(unit > 0 && unit <= 75_000)) throw new ToolError(`Page ${i + 1} has an invalid unit size.`);
+		if (!(unit > 0 && unit <= 75_000)) throw new ToolError(phrase('Page {index} has an invalid unit size.', { index: i + 1 }));
 		const sourceWidth = view.width * unit;
 		const sourceHeight = view.height * unit;
 		const landscape = sourceWidth > sourceHeight;
@@ -37,8 +37,15 @@ export async function layoutPdf(file: TFile, options: PaperOptions, signal: Abor
 			x: (margin + (left ? binding : 0)) * MM, y: margin * MM,
 			width: width - (2 * margin + binding) * MM, height: height - 2 * margin * MM
 		};
-		if (Math.max(width, height) > 14400) throw new ToolError(`Page ${i + 1} is too large. Choose a standard paper size.`);
-		if (Math.min(box.width, box.height) < 1) throw new ToolError(`No printable area left on page ${i + 1}. Reduce the margins or choose larger paper.`);
+		if (Math.max(width, height) > 14400) throw new ToolError(
+			phrase('Page {index} is too large. Choose a standard paper size.', { index: i + 1 })
+		);
+		if (Math.min(box.width, box.height) < 1) throw new ToolError(
+			phrase(
+				'No printable area left on page {index}. Reduce the margins or choose larger paper.',
+				{ index: i + 1 }
+			)
+		);
 		const scale = drawFit(out.addPage([width, height]), embedded[i]!, view, box);
 		sheets.push({ width, height, sourceWidth, sourceHeight, left, scale: scale / unit });
 	}

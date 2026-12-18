@@ -1,8 +1,8 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 
 /** Refuse lossy decoding: a replacement character could change the data being reviewed. */
 export async function readUtf8(blob: Blob, limit: number): Promise<string> {
-	if (blob.size > limit) throw new ToolError(`Choose a file no larger than ${limit / 1024} KiB.`);
+	if (blob.size > limit) throw new ToolError(phrase('Choose a file no larger than {value} KiB.', { value: limit / 1024 }));
 	const bytes = await blob.arrayBuffer();
 	if (bytes.byteLength !== blob.size) throw new ToolError('The file could not be read in full.');
 	let text;

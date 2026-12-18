@@ -1,5 +1,8 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
+
 	import type { PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
 	import type { ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import { pageText } from '@tiffin/tools/pdf/to-text.run';
@@ -17,9 +20,9 @@
 	let query = $state('');
 	let hit = $state(0);
 	let zoom = $state(100);
-	let status = $state('');
-	let error = $state('');
-	let previewError = $state('');
+	let status = $state<UiMessage>('');
+	let error = $state<UiMessage>('');
+	let previewError = $state<UiMessage>('');
 	let stage = $state<HTMLDialogElement>();
 	let slides = $state<HTMLDivElement>();
 	let presenting = $state(false);
@@ -50,7 +53,10 @@
 			const text: string[] = [];
 			let length = 0;
 			for (let n = 1; n <= doc.numPages; n++) {
-				status = `Reading text layer · ${n} of ${doc.numPages}`;
+				status = phrase('Reading text layer · {count} of {numPages}', {
+					count: n,
+					numPages: doc.numPages
+				});
 				const { lines } = await pageText(doc, n);
 				if (signal.aborted) return;
 				const content = lines.join('\n').trim();
@@ -197,58 +203,64 @@
 		icon="chevron-left"
 		disabled={page <= 1}
 		onclick={() => go(page - 1)}
-		aria-label="Previous page"
+		aria-label={tr('Previous page')}
 	>
-		Previous
+		{tr('Previous')}
 	</Button>
-	<span role="status">Page {page} of {count}</span>
+	<span role="status">{tr('Page {page} of {count}', { page, count })}</span>
 	<Button
 		size="sm"
 		iconRight="chevron-right"
 		disabled={page >= count}
 		onclick={() => go(page + 1)}
-		aria-label="Next page"
+		aria-label={tr('Next page')}
 	>
-		Next
+		{tr('Next')}
 	</Button>
 {/snippet}
 
 {#snippet slide()}
-	{#if previewError}<p role="alert">Could not display page {page}. {previewError}</p>
-	{:else if image}<img {@attach previewUrl(image)} alt="PDF page {page}" />
-	{:else}<p role="status">Rendering page {page}…</p>{/if}
+	{#if previewError}<p role="alert">
+			{tr('Could not display page {page}. {previewError}', {
+				page,
+				previewError: tr(previewError)
+			})}
+		</p>
+	{:else if image}<img {@attach previewUrl(image)} alt={tr('PDF page {page}', { page })} />
+	{:else}<p role="status">{tr('Rendering page {page}…', { page })}</p>{/if}
 {/snippet}
 
 <PdfIntake {takeFiles} bind:documents readOnly onreset={clear}>
 	<p class="muted">
-		Read-only page images and selectable text. No interactive forms, links or scripts. Use the arrow
-		keys, Page Up, Page Down, Home and End. Escape exits presentation.
+		{tr(
+			'Read-only page images and selectable text. No interactive forms, links or scripts. Use the arrow keys, Page Up, Page Down, Home and End. Escape exits presentation.'
+		)}
 	</p>
-	{#if error}<p role="alert">{error}</p>{/if}
-	{#if status}<p role="status">{status}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
+	{#if status}<p role="status">{tr(status)}</p>{/if}
 	{#if pdf}
 		<div class="row">
 			{@render controls()}
 			<label>
-				Go to page
+				{tr('Go to page')}
 				<select class="input" bind:value={page}>
 					{#each Array(count) as _, i (i)}<option value={i + 1}>{i + 1}</option>{/each}
 				</select>
 			</label>
 			<label>
-				Zoom
+				{tr('Zoom')}
 				<select class="input" bind:value={zoom}>
 					{#each [75, 100, 125, 150, 200] as size (size)}<option value={size}>
 							{size}%
 						</option>{/each}
 				</select>
 			</label>
-			<Button variant="primary" icon="presentation" onclick={present}>Present</Button>
+			<Button variant="primary" icon="presentation" onclick={present}>{tr('Present')}</Button>
 		</div>
 		{#if pages.some(Boolean)}
 			<div class="row">
 				<label class="search">
-					Find in text
+					{tr('Find in text')}
 					<input
 						class="input"
 						type="search"
@@ -271,14 +283,19 @@
 				{#if term}
 					<p role="status">
 						{matches.length
-							? `Match ${hit + 1} of ${matches.length}${matches.length === 1000 ? ' (limit)' : ''} · page ${current?.page}`
-							: 'No matches'}
+							? tr('Match {value} of {count}{value2} · page {page}', {
+									value: hit + 1,
+									count: matches.length,
+									value2: matches.length === 1000 ? ' ' + tr('(limit)') : '',
+									page: current?.page
+								})
+							: tr('No matches')}
 					</p>
 					<Button size="sm" disabled={!matches.length} onclick={() => find(hit - 1)}>
-						Previous match
+						{tr('Previous match')}
 					</Button>
 					<Button size="sm" disabled={!matches.length} onclick={() => find(hit + 1)}>
-						Next match
+						{tr('Next match')}
 					</Button>
 				{/if}
 			</div>
@@ -292,22 +309,28 @@
 			</p>
 		{/if}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable page at higher zoom) -->
-		<div class="viewer" role="region" aria-label="Page preview" tabindex="0" style:--zoom="{zoom}%">
+		<div
+			class="viewer"
+			role="region"
+			aria-label={tr('Page preview')}
+			tabindex="0"
+			style:--zoom="{zoom}%"
+		>
 			{#if !presenting}{@render slide()}{/if}
 		</div>
 		{#if text}<details>
-				<summary>Page {page} text</summary>
+				<summary>{tr('Page {page} text', { page })}</summary>
 				<pre>{text}</pre>
 			</details>
-		{:else if text === ''}<p class="muted">No selectable text on this page.</p>{/if}
-		<dialog aria-label="PDF presentation" bind:this={stage} onclose={exit}>
+		{:else if text === ''}<p class="muted">{tr('No selectable text on this page.')}</p>{/if}
+		<dialog aria-label={tr('PDF presentation')} bind:this={stage} onclose={exit}>
 			<div class="slides" bind:this={slides}>
 				{#if presenting}
 					<div class="screen">{@render slide()}</div>
 					<div class="row">
 						{@render controls()}
-						<Button size="sm" onclick={exit}>Exit presentation</Button>
-						{#if fallback}<span>In-window view · full screen unavailable</span>{/if}
+						<Button size="sm" onclick={exit}>{tr('Exit presentation')}</Button>
+						{#if fallback}<span>{tr('In-window view · full screen unavailable')}</span>{/if}
 					</div>
 				{/if}
 			</div>

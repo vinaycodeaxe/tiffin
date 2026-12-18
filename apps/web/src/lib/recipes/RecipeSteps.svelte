@@ -1,20 +1,23 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { RecipeInfo } from '#lib/registry.js';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let { steps, active = -1 }: { steps: RecipeInfo['steps']; active?: number } = $props();
 </script>
 
-<ol class="chain" aria-label="Recipe steps">
+<ol class="chain" aria-label={tr('Recipe steps')}>
 	{#each steps as s, i (i)}
 		<li class:active={active === i} class:done={active > i}>
 			<span class="n mono" aria-hidden="true">{i + 1}</span>
 			<span class="ic" aria-hidden="true"><Icon name={s.icon} size={18} /></span>
 			<span class="txt">
-				{#if s.href}<a href={s.href}>{s.title}</a>{:else}<span class="missing">
-						Unknown tool “{s.title}”
+				{#if s.href}<a href={s.href}>{tr(s.title)}</a>{:else}<span class="missing">
+						{tr('Unknown tool “{title}”', { title: s.title })}
 					</span>{/if}
-				{#if s.options}<span class="muted p">{s.options}</span>{/if}
+				{#if s.options.length}<span class="muted p">
+						{s.options.map((option) => tr(option)).join(' · ')}
+					</span>{/if}
 			</span>
 		</li>
 	{/each}
@@ -40,10 +43,10 @@
 	li + li::before {
 		content: '';
 		position: absolute;
-		left: 11px;
+		inset-inline-start: 11px;
 		top: -10px;
 		height: 20px;
-		border-left: 2px dashed var(--line-strong);
+		border-inline-start: 2px dashed var(--line-strong);
 	}
 	.n {
 		display: grid;

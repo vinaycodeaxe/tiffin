@@ -1,4 +1,4 @@
-import { extOf, mimeFromName, sniffMime, type TFile } from '@tiffin/core';
+import { extOf, mimeFromName, sniffMime, uiLabel, type TFile } from '@tiffin/core';
 import { imageSizeFromHeader } from '../lib/imagesize';
 
 function specific(type: string) {
@@ -40,10 +40,10 @@ export async function inspectFile({ name, blob }: Pick<TFile, 'name' | 'blob'>) 
 	// TFile.type is inferred during Magic Drop. Only the original blob carries the declaration.
 	const declared = specific(blob.type);
 	const conflicts: string[] = [];
-	if (bytes.type && expected && expected !== bytes.type) conflicts.push('extension');
-	if (bytes.type && declared && declared !== bytes.type) conflicts.push('declared type');
-	const status = bytes.unknown ? 'Unknown' : !bytes.type ? 'Ambiguous' : conflicts.length ? 'Mismatch' :
-		expected || declared ? 'No mismatch found' : 'Signature only';
+	if (bytes.type && expected && expected !== bytes.type) conflicts.push(uiLabel('extension'));
+	if (bytes.type && declared && declared !== bytes.type) conflicts.push(uiLabel('declared type'));
+	const status = bytes.unknown ? uiLabel('Unknown') : !bytes.type ? uiLabel('Ambiguous') : conflicts.length ? uiLabel('Mismatch') :
+		expected || declared ? uiLabel('No mismatch found') : uiLabel('Signature only');
 	const dimensions = bytes.type?.startsWith('image/') ? imageSizeFromHeader(head) : null;
 	return {
 		name, size: blob.size, extension, expected, declared: blob.type, evidence: bytes.hint, status, conflicts,

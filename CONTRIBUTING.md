@@ -32,6 +32,14 @@ CI splits the desktop suite across four Playwright shards, each with two workers
 
 New file types need an entry in `contentTypes` (`apps/web/security.config.js`), or the build fails: Azure doesn't serve extensions it doesn't know. Parallel end-to-end runs on one machine need different ports: `E2E_PORT=4174 pnpm test:e2e`.
 
+## Interface languages
+
+Use `tr('Remove {name}', { name: file.name })` from `#lib/i18n/messages.svelte.js` where Svelte renders app-owned text, including accessible names. English copy is the key. Keep user input, file names, output data, commands, option values and route slugs out of lookups. Translate metadata at display time, not by changing the tool or recipe object. Use `uiLabel('…')` from `@tiffin/core` to mark deferred labels outside the usual metadata fields.
+
+For dynamic errors, hints and progress that can cross worker boundaries or outlive a language change, send `phrase('Page {index} of {count}', { index, count })` from `@tiffin/core`. Only nested `phrase()` values are translated; other arguments are inserted verbatim. Keep `Error.message` for diagnostics and use `messageDetail(error)` or `messageDescription(error)` (including a tool hint) for display.
+
+Run `pnpm --filter web messages /tmp/tiffin-en.json` to generate a flat UTF-8 English inventory. Update the matching keys in `apps/web/src/lib/i18n/locales/<locale>.json`. Preserve each `{placeholder}` exactly, reordering as needed. `pnpm check` audits the templates and compares every pack's keys, values and placeholders to the extracted inventory. English is not a runtime pack. Run `pnpm test:e2e tests/language.e2e.ts` after a build to check switching, offline use and RTL.
+
 ## Adding a tool
 
 1. Describe it in the category's `meta.ts` in `packages/tools/src/<category>/` with `defineTool({...})` — id, params, accepted/produced MIME types, SEO copy.

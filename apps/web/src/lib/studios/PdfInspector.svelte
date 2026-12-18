@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import { inspectPdf, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import FileRows from './FileRows.svelte';
 	import PdfIntake from './PdfIntake.svelte';
@@ -14,38 +16,46 @@
 <PdfIntake {takeFiles} bind:documents readOnly onreset={() => (index = 0)}>
 	{#if report && page}
 		<div class="facts" role="status">
-			<strong>Attachments: {report.attachments ?? 'Unavailable'}</strong>
-			<strong>Font resources: {report.fonts?.length ?? 'Unavailable'}</strong>
 			<strong>
-				Signature: {report.signed === null
-					? 'Unavailable'
-					: report.signed
-						? 'Detected, not verified'
-						: 'None detected'}
+				{tr('Attachments: {value}', { value: report.attachments ?? tr('Unavailable') })}
+			</strong>
+			<strong>
+				{tr('Font resources: {value}', { value: report.fonts?.length ?? tr('Unavailable') })}
+			</strong>
+			<strong>
+				{tr('Signature: {value}', {
+					value:
+						report.signed === null
+							? tr('Unavailable')
+							: report.signed
+								? tr('Detected, not verified')
+								: tr('None detected')
+				})}
 			</strong>
 		</div>
 		<p class="muted">
-			Read-only. Counts named embedded files, document and page associations, and file attachment
-			annotations. Attachments are not opened and scripts do not run.
+			{tr(
+				'Read-only. Counts named embedded files, document and page associations, and file attachment annotations. Attachments are not opened and scripts do not run.'
+			)}
 		</p>
 		<div class="panels">
-			<section aria-label="Page details">
+			<section aria-label={tr('Page details')}>
 				<div class="row">
-					<h2>Page geometry</h2>
+					<h2>{tr('Page geometry')}</h2>
 					<label class="row">
-						Page
+						{tr('Page')}
 						<select class="input" bind:value={index}>
 							{#each report.pages as _, i (i)}<option value={i}>
-									{i + 1} of {report.pages.length}
+									{tr('{index} of {count}', { index: i + 1, count: report.pages.length })}
 								</option>{/each}
 						</select>
 					</label>
 				</div>
 				<p>
-					Rotation: {page.rotation === null ? 'Unavailable' : `${page.rotation}°`} · User unit: {page.unit ===
-					null
-						? 'Unavailable'
-						: `${page.unit} pt`}
+					{tr('Rotation: {value} · User unit: {value2}', {
+						value: page.rotation === null ? tr('Unavailable') : `${page.rotation}°`,
+						value2: page.unit === null ? tr('Unavailable') : `${page.unit} pt`
+					})}
 				</p>
 				<dl>
 					{#each Object.entries(page.boxes) as [label, box] (label)}
@@ -56,42 +66,44 @@
 								<span class="muted">
 									[{box.x}, {box.y}, {box.x + box.width}, {box.y + box.height}]
 								</span>
-							{:else}Unavailable{/if}
+							{:else}{tr('Unavailable')}{/if}
 						</dd>
 					{/each}
 				</dl>
 				<p class="muted">
-					Effective boxes before rotation, in PDF user units: width × height and [left, bottom,
-					right, top]. Missing boxes use PDF defaults.
+					{tr(
+						'Effective boxes before rotation, in PDF user units: width × height and [left, bottom, right, top]. Missing boxes use PDF defaults.'
+					)}
 				</p>
 			</section>
-			<section aria-label="Document properties">
-				<h2>Document properties</h2>
+			<section aria-label={tr('Document properties')}>
+				<h2>{tr('Document properties')}</h2>
 				<dl>
 					{#each Object.entries(report.properties) as [label, value] (label)}
 						<dt>{label}</dt>
-						<dd><bdi>{value === null ? 'Unavailable' : value || 'Not set'}</bdi></dd>
+						<dd><bdi>{value === null ? tr('Unavailable') : value || tr('Not set')}</bdi></dd>
 					{/each}
 				</dl>
 			</section>
 		</div>
-		<h2>Page and form fonts</h2>
+		<h2>{tr('Page and form fonts')}</h2>
 		{#if report.fonts?.length}
 			<FileRows
-				label="Font details"
-				columns={['Base font', 'Type', 'Embedded']}
+				label={tr('Font details')}
+				columns={[uiLabel('Base font'), 'Type', uiLabel('Embedded')]}
 				rows={report.fonts.map((f) => [
-					f.name || 'Unavailable',
+					f.name || tr('Unavailable'),
 					f.subtype || 'Unavailable',
-					f.embedded === null ? 'Unavailable' : f.embedded ? 'Yes' : 'No'
+					f.embedded === null ? tr('Unavailable') : f.embedded ? tr('Yes') : tr('No')
 				])}
 			/>
 		{:else}
-			<p>{report.fonts ? 'No font resources listed.' : 'Font details unavailable.'}</p>
+			<p>{report.fonts ? tr('No font resources listed.') : tr('Font details unavailable.')}</p>
 		{/if}
 		<p class="muted">
-			Listed resources may not appear in the visible text. Fonts used only in annotation appearances
-			are not counted.
+			{tr(
+				'Listed resources may not appear in the visible text. Fonts used only in annotation appearances are not counted.'
+			)}
 		</p>
 	{/if}
 </PdfIntake>

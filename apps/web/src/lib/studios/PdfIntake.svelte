@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
-	import { formatBytes, type TFile } from '@tiffin/core';
+	import { formatBytes, type TFile, type UiMessage } from '@tiffin/core';
+
 	import { reviewPdf, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import { link } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -25,7 +27,7 @@
 	} = $props();
 
 	let job = $state.raw<AbortController>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	const missingBacks = $derived(pair && documents.length === 1);
 	const checkOnly = $derived(!readOnly && documents.some((d) => d.signed !== false));
 
@@ -74,9 +76,9 @@
 	}
 </script>
 
-<section class="card workspace" aria-label="PDF workspace">
+<section class="card workspace" aria-label={tr('PDF workspace')}>
 	<DropZone
-		title={pair ? 'Select scan stacks' : 'Select a PDF'}
+		title={pair ? tr('Select scan stacks') : tr('Select a PDF')}
 		accept={['application/pdf']}
 		multiple={pair}
 		paste
@@ -89,21 +91,21 @@
 					<h2>
 						{pair
 							? missingBacks
-								? 'Add the back stack'
-								: 'Fronts first, then backs'
-							: 'Drop or paste a PDF'}
+								? tr('Add the back stack')
+								: tr('Fronts first, then backs')
+							: tr('Drop or paste a PDF')}
 					</h2>
-					<p class="muted">Up to 25 MB and 100 pages per PDF · Not saved to the shelf</p>
+					<p class="muted">{tr('Up to 25 MB and 100 pages per PDF · Not saved to the shelf')}</p>
 				</div>
 				{#if job}
-					<span role="status">Opening PDF…</span>
+					<span role="status">{tr('Opening PDF…')}</span>
 					<Button
 						onclick={() => {
 							clear();
 							error = 'Cancelled. No files changed.';
 						}}
 					>
-						Cancel
+						{tr('Cancel')}
 					</Button>
 				{:else}
 					<Button
@@ -113,41 +115,44 @@
 					>
 						{pair
 							? missingBacks
-								? 'Choose backs'
+								? tr('Choose backs')
 								: documents.length
-									? 'New stacks'
-									: 'Choose PDFs'
+									? tr('New stacks')
+									: tr('Choose PDFs')
 							: documents.length
-								? 'Replace PDF'
-								: 'Choose PDF'}
+								? tr('Replace PDF')
+								: tr('Choose PDF')}
 					</Button>
 					{#if documents.length || error}<Button icon="x" variant="ghost" onclick={clear}>
-							Clear
+							{tr('Clear')}
 						</Button>{/if}
 				{/if}
 			</div>
 		{/snippet}
 	</DropZone>
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if documents.length}
 		<div class="sources" role="status">
 			{#each documents as pdf, i (pdf)}
 				{@const count = pdf.doc.getPageCount()}
 				<p>
-					{#if pair}<strong>{i === 0 ? 'Fronts' : 'Backs'}:</strong>{/if}
+					{#if pair}<strong>{i === 0 ? tr('Fronts') : tr('Backs')}:</strong>{/if}
 					<bdi>{pdf.file.name}</bdi> · {count}
-					{count === 1 ? 'page' : 'pages'} · {formatBytes(pdf.file.blob.size)}
+					{count === 1 ? tr('page') : tr('pages')} · {formatBytes(pdf.file.blob.size)}
 				</p>
 			{/each}
 		</div>
 		{#if checkOnly}
 			<p role="alert">
-				{documents.some((d) => d.signed)
-					? 'This PDF may be digitally signed.'
-					: 'Digital signature status unavailable.'}
-				Check only. Rewriting can invalidate a signature. Choose an unsigned copy or open the original
-				in
-				<a href={link('/tools/pdf-inspector')}>PDF inspector</a>.
+				{tr(
+					'{value} Check only. Rewriting can invalidate a signature. Choose an unsigned copy or open the original in',
+					{
+						value: documents.some((d) => d.signed)
+							? tr('This PDF may be digitally signed.')
+							: tr('Digital signature status unavailable.')
+					}
+				)}
+				<a href={link('/tools/pdf-inspector')}>{tr('PDF inspector')}</a>.
 			</p>
 		{:else if !missingBacks}
 			{@render children()}

@@ -1,3 +1,4 @@
+import { uiLabel } from '@tiffin/core';
 export type Verdict = 'pass' | 'fail' | 'review';
 
 /** Notices often say KB without defining it. Compare the entire interval under each convention. */
@@ -7,7 +8,7 @@ export function checkKB(bytes: number, min = 0, max = Infinity): Verdict {
 	return decimal !== fits(1024) ? 'review' : decimal ? 'pass' : 'fail';
 }
 
-export const kbReview = 'Review manually: this depends on whether the form counts 1 KB as 1,000 or 1,024 bytes.';
+export const kbReview = uiLabel('Review manually: this depends on whether the form counts 1 KB as 1,000 or 1,024 bytes.');
 
 export interface SizeTarget {
 	min: number;

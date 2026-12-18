@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { buildPalette, harmonies } from '@tiffin/tools/lib/design-palette';
 	import { paletteAse, paletteGpl } from '@tiffin/tools/lib/palette';
 	import { makeFile, u8Part } from '@tiffin/tools/lib/util';
@@ -14,7 +16,7 @@
 		seed: '#5146de',
 		against: '#ffffff',
 		steps: 5,
-		harmony: 'Triadic' as keyof typeof harmonies
+		harmony: uiLabel('Triadic') as keyof typeof harmonies
 	};
 	let model = $state({ ...defaults });
 	let format = $state<'CSS' | 'JSON'>('CSS');
@@ -28,74 +30,87 @@
 </script>
 
 <DesignBoard {takeFiles} {reset}>
-	<section class="card panel" aria-label="Colour harmony">
+	<section class="card panel" aria-label={tr('Colour harmony')}>
 		<div class="pair">
-			<ColourField label="Seed" bind:value={model.seed} />
-			<ColourField label="Compare against" bind:value={model.against} />
+			<ColourField label={tr('Seed')} bind:value={model.seed} />
+			<ColourField label={tr('Compare against')} bind:value={model.against} />
 			<label>
-				Harmony<select class="input" bind:value={model.harmony}>
-					{#each Object.keys(harmonies) as name (name)}<option>{name}</option>{/each}
+				{tr('Harmony')}<select class="input" bind:value={model.harmony}>
+					{#each Object.keys(harmonies) as name (name)}<option value={name}>
+							{tr(name)}
+						</option>{/each}
 				</select>
 			</label>
 			<label>
-				Shade steps · {model.steps}<input type="range" min="3" max="9" bind:value={model.steps} />
+				{tr('Shade steps · {steps}', { steps: model.steps })}<input
+					type="range"
+					min="3"
+					max="9"
+					bind:value={model.steps}
+				/>
 			</label>
 		</div>
 		<p class="hint">
-			HSL hue rotations with light and dark OKLCH steps. Contrast is against {model.against}. Normal
-			text needs 4.5:1 for AA, 7:1 for AAA. Large text needs 3:1 for AA.
+			{tr(
+				'HSL hue rotations with light and dark OKLCH steps. Contrast is against {against}. Normal text needs 4.5:1 for AA, 7:1 for AAA. Large text needs 3:1 for AA.',
+				{ against: model.against }
+			)}
 		</p>
 		{#if palette.error !== undefined}
-			<p role="alert">{palette.error}</p>
+			<p role="alert">{tr(palette.error)}</p>
 		{:else}
 			{#if palette.groups.length === 1 && model.harmony !== 'Monochrome'}<p role="status">
-					A neutral seed has no hue to rotate. Showing one ramp.
+					{tr('A neutral seed has no hue to rotate. Showing one ramp.')}
 				</p>{/if}
 			{#each palette.groups as group, i (i)}
-				<h2>{i === 0 ? 'Seed' : `Harmony ${i + 1}`} · {group.base}</h2>
+				<h2>{i === 0 ? tr('Seed') : tr('Harmony {index}', { index: i + 1 })} · {group.base}</h2>
 				<div class="swatches">
 					{#each group.shades as shade (shade.token)}
 						<div>
 							<button
 								type="button"
 								style:background-color={shade.hex}
-								aria-label="Compare against {shade.hex}"
-								title="Use {shade.hex} as comparison colour"
+								aria-label={tr('Compare against {hex}', { hex: shade.hex })}
+								title={tr('Use {hex} as comparison colour', { hex: shade.hex })}
 								onclick={() => (model.against = shade.hex)}
 							></button>
 							<div class="row">
 								<code>{shade.hex}</code>
-								<CopyButton text={shade.hex} variant="ghost" ariaLabel="Copy {shade.hex}" />
+								<CopyButton
+									text={shade.hex}
+									variant="ghost"
+									ariaLabel={tr('Copy {hex}', { hex: shade.hex })}
+								/>
 							</div>
-							<p class="hint">{shade.ratio} · {shade.grade}</p>
+							<p class="hint">{shade.ratio} · {tr(shade.grade)}</p>
 						</div>
 					{/each}
 				</div>
 			{/each}
-			<p class="hint">Select a swatch to compare the entire palette against it.</p>
+			<p class="hint">{tr('Select a swatch to compare the entire palette against it.')}</p>
 		{/if}
 	</section>
 	{#if palette.groups}
-		<section class="card panel" aria-label="Export palette">
+		<section class="card panel" aria-label={tr('Export palette')}>
 			<div class="row">
 				<label>
-					Text format<select class="input" bind:value={format}>
+					{tr('Text format')}<select class="input" bind:value={format}>
 						<option>CSS</option><option>JSON</option>
 					</select>
 				</label>
 				{#key palette}
 					<PrivateDownload
 						file={makeFile('palette.ase', 'application/octet-stream', u8Part(paletteAse(colours)))}
-						label="Download ASE"
+						label={tr('Download ASE')}
 					/>
 					<PrivateDownload
 						file={makeFile('palette.gpl', 'text/plain', paletteGpl(colours, 'Colour palette'))}
-						label="Download GPL"
+						label={tr('Download GPL')}
 					/>
 				{/key}
 			</div>
 			<TextOutput
-				label="Palette · {colours.length} colours"
+				label={tr('Palette · {count} colours', { count: colours.length })}
 				{format}
 				name="palette.{format.toLowerCase()}"
 				text={format === 'CSS'

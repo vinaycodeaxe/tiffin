@@ -1,4 +1,5 @@
 import words from './eff-wordlist.txt?raw';
+import { phrase, type UiMessage } from '@tiffin/core';
 
 const LIST = words.split('\n').map((w) => w.trim()).filter(Boolean);
 
@@ -74,7 +75,7 @@ export function generatePassphrase(o: PassphraseOptions): { value: string; bits:
 export const WORDLIST_SIZE = LIST.length;
 
 /** Crack-time estimate for a typed password (zxcvbn-ts, loaded on demand). */
-export async function strength(password: string): Promise<{ score: 0 | 1 | 2 | 3 | 4; crackTime: string; warning: string; suggestions: string[] }> {
+export async function strength(password: string): Promise<{ score: 0 | 1 | 2 | 3 | 4; crackTime: string; estimate: UiMessage; warning: string; suggestions: string[] }> {
 	const [{ ZxcvbnFactory }, common, en] = await Promise.all([
 		import('@zxcvbn-ts/core'),
 		import('@zxcvbn-ts/language-common'),
@@ -86,9 +87,11 @@ export async function strength(password: string): Promise<{ score: 0 | 1 | 2 | 3
 		translations: en.translations
 	});
 	const r = zxcvbn.check(password);
+	const { base, display } = r.crackTimes.offlineSlowHashingXPerSecond;
 	return {
 		score: r.score,
-		crackTime: r.crackTimes.offlineSlowHashingXPerSecond.display,
+		crackTime: display,
+		estimate: base === null ? display : phrase(display.replace(String(base), '{base}'), { base }),
 		warning: r.feedback.warning ?? '',
 		suggestions: r.feedback.suggestions
 	};

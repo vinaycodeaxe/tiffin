@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		presets,
 		roleNames,
@@ -11,14 +12,16 @@
 </script>
 
 <div class="preview">
-	<strong>{presets[sheet.preset]}</strong>
+	<strong>{tr(presets[sheet.preset])}</strong>
 	{#each roles as role (role)}
 		{@const rule = sheet.rules[role]}
 		{#if rule}
-			<p><strong>{roleNames[role]}</strong> · {ruleSummary(rule)}</p>
+			<p><strong>{tr(roleNames[role])}</strong> · {ruleSummary(rule, tr)}</p>
 		{/if}
 	{/each}
-	<p class="muted">Blank checklist only. No files, filenames, personal details or results.</p>
+	<p class="muted">
+		{tr('Blank checklist only. No files, filenames, personal details or results.')}
+	</p>
 </div>
 
 <style>

@@ -1,4 +1,4 @@
-import type { DeviceInfo, RunContext, TFile } from '@tiffin/core';
+import { renderMessage, type DeviceInfo, type RunContext, type TFile } from '@tiffin/core';
 import { assetUrl, serveFonts } from './assets';
 
 export const device: DeviceInfo = { platform: 'desktop', memoryBudget: 2 ** 31, poolSize: 2, webgpu: false, threads: false, opfs: false };
@@ -9,7 +9,7 @@ export function ctx(logs: string[] = []): RunContext {
 	return {
 		signal: new AbortController().signal,
 		progress: () => {},
-		log: (m) => logs.push(m),
+		log: (m) => logs.push(renderMessage(m)),
 		device,
 		assetUrl
 	};

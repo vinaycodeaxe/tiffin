@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import {
 		calculateFraction,
@@ -38,33 +39,36 @@
 	}
 </script>
 
-<Desk {takeFiles} title="Calculation" output="Exact answer" onreset={reset}>
+<Desk {takeFiles} title={tr('Calculation')} output={tr('Exact answer')} onreset={reset}>
 	<label>
-		Operation
+		{tr('Operation')}
 		<select class="input" bind:value={operation}>
-			<option value="simplify">Simplify</option>
-			<option value="add">Add (+)</option>
-			<option value="subtract">Subtract (−)</option>
-			<option value="multiply">Multiply (×)</option>
-			<option value="divide">Divide (÷)</option>
-			<option value="proportion">Solve a proportion</option>
+			<option value="simplify">{tr('Simplify')}</option>
+			<option value="add">{tr('Add (+)')}</option>
+			<option value="subtract">{tr('Subtract (−)')}</option>
+			<option value="multiply">{tr('Multiply (×)')}</option>
+			<option value="divide">{tr('Divide (÷)')}</option>
+			<option value="proportion">{tr('Solve a proportion')}</option>
 		</select>
 	</label>
 	{#if solving}
-		<p><strong>A : B = C : D</strong> · Leave one box blank. B and D cannot be zero.</p>
+		<p>
+			<strong>{tr('A : B = C : D')}</strong>
+			{tr('· Leave one box blank. B and D cannot be zero.')}
+		</p>
 		<div class="fields">
 			{#each letters as letter (letter)}
-				<Entry label="Term {letter}" bind:value={terms[letter]} />
+				<Entry label={tr('Term {letter}', { letter })} bind:value={terms[letter]} />
 			{/each}
 		</div>
 	{:else}
-		<Entry label="First value" bind:value={left} placeholder="e.g. 2/3" />
+		<Entry label={tr('First value')} bind:value={left} placeholder={tr('e.g. 2/3')} />
 		{#if operation !== 'simplify'}
-			<Entry label="Second value" bind:value={right} placeholder="e.g. 7/9" />
+			<Entry label={tr('Second value')} bind:value={right} placeholder={tr('e.g. 7/9')} />
 		{/if}
 	{/if}
 	<p class="muted hint">
-		Use signed fractions, whole numbers or decimals. Up to 60 digits per part.
+		{tr('Use signed fractions, whole numbers or decimals. Up to 60 digits per part.')}
 	</p>
 	{#snippet results()}
 		{#if answer.result}
@@ -73,16 +77,16 @@
 				{answer.result.name ? `${answer.result.name} = ` : ''}{exact(value)}
 			</p>
 			{#if value.d !== 1n}
-				<p>Decimal (rounded to 12 places): <strong>{decimal(value, 12)}</strong></p>
+				<p>{tr('Decimal (rounded to 12 places):')} <strong>{decimal(value, 12)}</strong></p>
 			{/if}
-			<div class="actions"><CopyButton label="Copy exact value" text={exact(value)} /></div>
+			<div class="actions"><CopyButton label={tr('Copy exact value')} text={exact(value)} /></div>
 		{:else if started}
-			<p role="alert">{answer.error}</p>
+			<p role="alert">{tr(answer.error)}</p>
 		{:else}
 			<p>
 				{solving
-					? 'Fill three boxes to find the fourth term.'
-					: 'Enter the values to see the result in lowest terms.'}
+					? tr('Fill three boxes to find the fourth term.')
+					: tr('Enter the values to see the result in lowest terms.')}
 			</p>
 		{/if}
 	{/snippet}

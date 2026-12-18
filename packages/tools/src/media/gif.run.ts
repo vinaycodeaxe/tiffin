@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { formatTime, openMedia, parseTime } from '../lib/media';
 import { makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -10,16 +10,28 @@ export const run: RunFn = async (files, params, ctx) => {
 	const { M, input } = await openMedia(f);
 	try {
 		const track = await input.getPrimaryVideoTrack();
-		if (!track) throw new ToolError(`“${f.name}” has no video.`);
+		if (!track) throw new ToolError(phrase('“{name}” has no video.', { name: f.name }));
 		if (!(await track.canDecode())) {
-			throw new ToolError(`This browser can't read the video in “${f.name}”${track.codec ? ` (${track.codec.toUpperCase()})` : ''}.`, 'Try Chrome, Edge or Safari, or convert it to MP4 first.');
+			throw new ToolError(
+				phrase("This browser can't read the video in “{name}”{value}.", {
+					name: f.name,
+					value: track.codec ? ` (${track.codec.toUpperCase()})` : ''
+				}),
+				'Try Chrome, Edge or Safari, or convert it to MP4 first.'
+			);
 		}
 		const duration = await input.computeDuration();
 		const start = Math.max(0, Math.min(duration, parseTime(str(params.start)) ?? 0));
 		const end = Math.min(duration, parseTime(str(params.end)) ?? Math.min(duration, start + 5));
-		if (end - start < 0.1) throw new ToolError('The end must come after the start.', `“${f.name}” is ${formatTime(duration)} long.`);
+		if (end - start < 0.1) throw new ToolError(
+			'The end must come after the start.',
+			phrase('“{name}” is {duration} long.', { name: f.name, duration: formatTime(duration) })
+		);
 		if (end - start > MAX_SECONDS) {
-			throw new ToolError(`GIFs longer than ${MAX_SECONDS} seconds get huge.`, `Pick up to ${MAX_SECONDS} seconds with Start and End.`);
+			throw new ToolError(
+				phrase('GIFs longer than {MAX_SECONDS} seconds get huge.', { MAX_SECONDS }),
+				phrase('Pick up to {MAX_SECONDS} seconds with Start and End.', { MAX_SECONDS })
+			);
 		}
 		const fps = Math.min(30, Math.max(2, num(params.fps, 12)));
 		const width = Math.min(1080, Math.max(80, Math.round(num(params.width, 480))));
@@ -38,7 +50,13 @@ export const run: RunFn = async (files, params, ctx) => {
 		const sampleAt = [0, 0.33, 0.66, 0.99].map((t) => times[Math.min(count - 1, Math.floor(t * count))]!);
 		const samples: Uint8ClampedArray[] = [];
 		for await (const wc of sink.canvasesAtTimestamps(sampleAt)) if (wc) samples.push(await read(wc.canvas));
-		if (!samples.length) throw new ToolError(`No frames found in “${f.name}” between ${formatTime(start)} and ${formatTime(end)}.`);
+		if (!samples.length) throw new ToolError(
+			phrase('No frames found in “{name}” between {start} and {end}.', {
+				name: f.name,
+				start: formatTime(start),
+				end: formatTime(end)
+			})
+		);
 		const joined = new Uint8ClampedArray(samples.reduce((n, s) => n + s.length, 0));
 		let at = 0;
 		for (const s of samples) {
@@ -56,11 +74,13 @@ export const run: RunFn = async (files, params, ctx) => {
 			const index = applyPalette(await read(wc.canvas), palette);
 			gif.writeFrame(index, w, h, i === 0 ? { palette, delay, repeat: params.loop === false ? -1 : 0 } : { delay });
 			i++;
-			if (i % 5 === 0) ctx.progress(0.1 + 0.85 * (i / count), `Frame ${i} of ${count}`);
+			if (i % 5 === 0) ctx.progress(0.1 + 0.85 * (i / count), phrase('Frame {index} of {count}', { index: i, count }));
 		}
 		gif.finish();
 		const bytes = gif.bytes();
-		ctx.log(`${i} frames, ${w}×${h}, ${fps} fps, ${(bytes.length / 1024 / 1024).toFixed(1)} MB`);
+		ctx.log(
+			phrase('{index} frames, {w}×{h}, {fps} fps, {value} MB', { index: i, w, h, fps, value: (bytes.length / 1024 / 1024).toFixed(1) })
+		);
 		return [makeFile(renameFile(f.name, { ext: 'gif' }), 'image/gif', u8Part(bytes))];
 	} finally {
 		input.dispose();

@@ -1,3 +1,4 @@
+import { phrase, type UiMessage, MessageError } from '@tiffin/core';
 /**
  * Encrypted note links: AES-256-GCM via Web Crypto, carried entirely in the URL #fragment (which browsers never
  * send to servers). Either a random key travels in the link itself, or the key is derived from a passphrase with
@@ -8,9 +9,9 @@
  * byte (bit 0: deflate-raw compressed).
  */
 
-export class NoteError extends Error {
+export class NoteError extends MessageError {
 	constructor(
-		message: string,
+		message: UiMessage,
 		readonly code: 'format' | 'passphrase' | 'damaged' | 'unsupported'
 	) {
 		super(message);
@@ -78,7 +79,12 @@ export interface SealOptions {
 /** Encrypt a note; returns the text to put after `#` in the link. */
 export async function sealNote(text: string, opts: SealOptions = {}): Promise<string> {
 	if (!text.trim()) throw new NoteError('Write a note first.', 'format');
-	if (text.length > MAX_NOTE_CHARS) throw new NoteError(`Notes can be up to ${MAX_NOTE_CHARS.toLocaleString('en-IN')} characters.`, 'format');
+	if (text.length > MAX_NOTE_CHARS) throw new NoteError(
+		phrase('Notes can be up to {MAX_NOTE_CHARS} characters.', {
+			MAX_NOTE_CHARS: MAX_NOTE_CHARS.toLocaleString('en-IN')
+		}),
+		'format'
+	);
 	const utf8 = new TextEncoder().encode(text);
 	let body: Uint8Array = utf8;
 	let flags = 0;

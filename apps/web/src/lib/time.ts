@@ -1,5 +1,4 @@
-const rtf =
-	typeof Intl !== 'undefined' ? new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }) : null;
+import { language } from '#lib/i18n/messages.svelte.js';
 
 const STEPS: [number, Intl.RelativeTimeFormatUnit][] = [
 	[60, 'second'],
@@ -26,5 +25,5 @@ export function relativeTime(when: Date | number, now = Date.now()): string {
 	const abs = Math.abs(s);
 	const [, unit] = STEPS.find(([limit]) => abs < limit)!;
 	const value = Math.round(s / SIZE[unit]!);
-	return rtf ? rtf.format(value, unit) : `${value} ${unit}s`;
+	return new Intl.RelativeTimeFormat(language.current, { numeric: 'auto' }).format(value, unit);
 }

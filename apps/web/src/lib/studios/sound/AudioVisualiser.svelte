@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Recording } from '@tiffin/tools/lib/sound';
 	import type { Intake } from './job.svelte.js';
 	import RecordingInput from './RecordingInput.svelte';
@@ -12,7 +13,9 @@
 	{#snippet children(clip: Recording, practice: boolean)}
 		{#if practice}
 			<p>
-				Find the four-letter word in the spectrogram. You can solve it without playing any sound.
+				{tr(
+					'Find the four-letter word in the spectrogram. You can solve it without playing any sound.'
+				)}
 			</p>
 		{/if}
 		<Plot {clip} />

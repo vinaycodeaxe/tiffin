@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { untrack } from 'svelte';
-	import { formatBytes } from '@tiffin/core';
+	import { formatBytes, phrase } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
@@ -27,7 +28,7 @@
 	const FAQ = $derived([
 		...(tool.seo.faq ?? []),
 		{
-			q: `Is ${tool.title} really free and private?`,
+			q: phrase('Is {title} really free and private?', { title: phrase(tool.title) }),
 			a: 'Yes. It runs entirely in your browser, so your files are never uploaded — there is no server that could see them. No sign-up, no watermarks, no daily limits.'
 		},
 		{
@@ -72,31 +73,31 @@
 
 <PublicHead
 	path={data.path}
-	title={pageTitle(tool.seo.title ?? tool.title)}
+	title={pageTitle(tr(tool.seo.title ?? tool.title))}
 	breadcrumb={{ parent: '/tools', name: tool.title }}
-	description={tool.seo.answer}
+	description={tr(tool.seo.answer)}
 />
 
 <div class="container page">
 	<div class="toolbar no-print">
-		<nav class="crumbs" aria-label="Breadcrumb">
-			<a href={link('/tools')}>Tools</a>
+		<nav class="crumbs" aria-label={tr('Breadcrumb')}>
+			<a href={link('/tools')}>{tr('Tools')}</a>
 			<Icon name="chevron-right" size={14} />
-			<a href={link(`/tools#${tool.category}`)}>{category?.title}</a>
+			<a href={link(`/tools#${tool.category}`)}>{tr(category?.title)}</a>
 		</nav>
 		<div class="shortcuts">
 			<Button
 				size="sm"
 				variant="ghost"
 				icon="link"
-				aria-label="Copy tool link"
-				title="Copy tool link without files or settings"
+				aria-label={tr('Copy tool link')}
+				title={tr('Copy tool link without files or settings')}
 				onclick={copyToolLink}
 			>
-				<span class="copy-label">Copy tool link</span>
+				<span class="copy-label">{tr('Copy tool link')}</span>
 			</Button>
 			<Button size="sm" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
-				{pinned ? 'Unpin from home' : 'Pin to home'}
+				{pinned ? tr('Unpin from home') : tr('Pin to home')}
 			</Button>
 		</div>
 	</div>
@@ -104,15 +105,15 @@
 	<header class="head">
 		<span class="ic" aria-hidden="true"><Icon name={tool.icon} size={28} /></span>
 		<div class="titles">
-			<h1>{tool.title}</h1>
-			<p class="muted">{tool.seo.lead ?? tool.summary}</p>
+			<h1>{tr(tool.title)}</h1>
+			<p class="muted">{tr(tool.seo.lead ?? tool.summary)}</p>
 		</div>
 		<div class="chips no-print">
-			<Chip tone="local" icon="shield-check">Runs on your device</Chip>
-			{#if tool.offlineReady}<Chip icon="wifi-off">Offline</Chip>{/if}
+			<Chip tone="local" icon="shield-check">{tr('Runs on your device')}</Chip>
+			{#if tool.offlineReady}<Chip icon="wifi-off">{tr('Offline')}</Chip>{/if}
 			{#if tool.packs?.length}<Chip tone="accent" icon={office ? 'package' : 'cpu'}>
-					{office ? 'Office engine' : 'On-device AI'}{packBytes
-						? ` · ${formatBytes(packBytes)} once`
+					{office ? tr('Office engine') : tr('On-device AI')}{packBytes
+						? ' ' + tr('· {packBytes} once', { packBytes: formatBytes(packBytes) })
 						: ''}
 				</Chip>{/if}
 		</div>
@@ -128,28 +129,28 @@
 
 	<div class="info no-print">
 		<section class="card about" aria-labelledby="how-h">
-			<h2 id="how-h">How to use {tool.title}</h2>
-			<p>{tool.seo.answer}</p>
+			<h2 id="how-h">{tr('How to use {title}', { title: tr(tool.title) })}</h2>
+			<p>{tr(tool.seo.answer)}</p>
 			<ol>
-				{#each tool.seo.steps as s, i (i)}<li>{s}</li>{/each}
+				{#each tool.seo.steps as s, i (i)}<li>{tr(s)}</li>{/each}
 			</ol>
 			{#if tool.seo.limits?.length}
-				<h3>Good to know</h3>
+				<h3>{tr('Good to know')}</h3>
 				<ul>
-					{#each tool.seo.limits as l, i (i)}<li>{l}</li>{/each}
+					{#each tool.seo.limits as l, i (i)}<li>{tr(l)}</li>{/each}
 				</ul>
 			{/if}
 			{#if data.guide}
-				<p><a href={data.guide.href}>{data.guide.label}</a></p>
+				<p><a href={data.guide.href}>{tr(data.guide.label)}</a></p>
 			{/if}
 		</section>
 
 		<section class="card faq" aria-labelledby="faq-h">
-			<h2 id="faq-h">Questions</h2>
+			<h2 id="faq-h">{tr('Questions')}</h2>
 			{#each FAQ as f (f.q)}
 				<details>
-					<summary>{f.q}</summary>
-					<p class="muted">{f.a}</p>
+					<summary>{tr(f.q)}</summary>
+					<p class="muted">{tr(f.a)}</p>
 				</details>
 			{/each}
 		</section>
@@ -157,14 +158,14 @@
 
 	{#if inRecipes.length || tool.kind === 'transform'}
 		<section class="block no-print" aria-labelledby="recipes-h">
-			<h2 id="recipes-h">Use it in a recipe</h2>
+			<h2 id="recipes-h">{tr('Use it in a recipe')}</h2>
 			<div class="recipes">
 				{#each inRecipes as r (r.id)}
 					<a class="card recipe" href={link(`/recipes/${r.id}`)}>
 						<span class="emoji" aria-hidden="true">{r.emoji}</span>
 						<span>
-							<strong>{r.name}</strong><span class="muted">
-								{r.steps.map((s) => s.title).join(' → ')}
+							<strong>{tr(r.name)}</strong><span class="muted">
+								{r.steps.map((s) => tr(s.title)).join(' → ')}
 							</span>
 						</span>
 					</a>
@@ -173,8 +174,8 @@
 					<a class="card recipe new" href={link(`/recipes/new?tool=${tool.id}`)}>
 						<span class="emoji" aria-hidden="true">＋</span>
 						<span>
-							<strong>Build your own</strong><span class="muted">
-								Start a recipe with {tool.title}
+							<strong>{tr('Build your own')}</strong><span class="muted">
+								{tr('Start a recipe with {title}', { title: tr(tool.title) })}
 							</span>
 						</span>
 					</a>
@@ -185,7 +186,7 @@
 
 	{#if related.length}
 		<section class="block no-print" aria-labelledby="related-h">
-			<h2 id="related-h">Related tools</h2>
+			<h2 id="related-h">{tr('Related tools')}</h2>
 			<div class="grid">
 				{#each related as t (t.id)}<ToolTile tool={t} />{/each}
 			</div>
@@ -207,7 +208,7 @@
 	.shortcuts {
 		display: flex;
 		gap: var(--s-1);
-		margin-left: auto;
+		margin-inline-start: auto;
 	}
 	@media (max-width: 559px) {
 		.copy-label {
@@ -255,12 +256,13 @@
 	}
 	.info {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);
 		margin-top: var(--s-7);
 	}
 	@media (min-width: 900px) {
 		.info {
-			grid-template-columns: 3fr 2fr;
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 			align-items: start;
 		}
 	}
@@ -281,7 +283,7 @@
 	ol,
 	ul {
 		margin: 0;
-		padding-left: 1.3em;
+		padding-inline-start: 1.3em;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;

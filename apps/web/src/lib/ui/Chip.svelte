@@ -23,7 +23,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		height: 26px;
+		min-height: 26px;
 		padding: 0 10px;
 		border-radius: 999px;
 		font-size: var(--fs-12);
@@ -33,7 +33,7 @@
 		border: 1px solid var(--line);
 		background: var(--tile);
 		color: var(--muted);
-		white-space: nowrap;
+		max-inline-size: 100%;
 	}
 	.local {
 		color: var(--local);

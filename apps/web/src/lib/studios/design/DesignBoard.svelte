@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import type { Intake } from '../publishing/stills.svelte.js';
@@ -22,7 +23,7 @@
 
 <Workspace>
 	<div class="row between">
-		<p class="hint">Local preview · Your design isn’t saved when you leave.</p>
+		<p class="hint">{tr('Local preview · Your design isn’t saved when you leave.')}</p>
 		<Button
 			size="sm"
 			icon="rotate-ccw"
@@ -32,9 +33,9 @@
 				unexpected = false;
 			}}
 		>
-			Reset design
+			{tr('Reset design')}
 		</Button>
 	</div>
-	{#if unexpected}<p role="alert">This tool creates a design without input files.</p>{/if}
+	{#if unexpected}<p role="alert">{tr('This tool creates a design without input files.')}</p>{/if}
 	{#key revision}{@render children()}{/key}
 </Workspace>

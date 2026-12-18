@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 
 	let {
@@ -18,17 +19,21 @@
 <div>
 	{#if rows.length > pageSize}
 		<div class="row">
-			<Button size="sm" disabled={!start} onclick={() => (start -= pageSize)}>Previous</Button>
-			<span role="status">{start + 1}–{end} of {rows.length}</span>
+			<Button size="sm" disabled={!start} onclick={() => (start -= pageSize)}>
+				{tr('Previous')}
+			</Button>
+			<span role="status">
+				{tr('{value}–{end} of {count}', { value: start + 1, end, count: rows.length })}
+			</span>
 			<Button size="sm" disabled={end >= rows.length} onclick={() => (start += pageSize)}>
-				Next
+				{tr('Next')}
 			</Button>
 		</div>
 	{/if}
 	<table aria-label={label}>
 		<thead>
 			<tr>
-				{#each columns as column (column)}<th scope="col">{column}</th>{/each}
+				{#each columns as column (column)}<th scope="col">{tr(column)}</th>{/each}
 			</tr>
 		</thead>
 		<tbody>
@@ -47,7 +52,7 @@
 		table-layout: fixed;
 		border-collapse: collapse;
 		font-size: var(--fs-14);
-		text-align: left;
+		text-align: start;
 	}
 	th,
 	td {

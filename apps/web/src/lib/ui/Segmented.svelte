@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Icon from './Icon.svelte';
 
 	interface Option {
@@ -16,9 +17,11 @@
 
 	function onkeydown(e: KeyboardEvent) {
 		const i = options.findIndex((o) => o.value === value);
+		const rtl = document.dir === 'rtl';
 		let j: number;
-		if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % options.length;
-		else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+		if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') || e.key === 'ArrowDown')
+			j = (i + 1) % options.length;
+		else if (e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') || e.key === 'ArrowUp')
 			j = (i - 1 + options.length) % options.length;
 		else if (e.key === 'Home') j = 0;
 		else if (e.key === 'End') j = options.length - 1;
@@ -41,7 +44,7 @@
 			onclick={() => (value = o.value)}
 		>
 			{#if o.icon}<Icon name={o.icon} size={16} />{/if}
-			<span>{o.label}</span>
+			<span>{tr(o.label)}</span>
 		</button>
 	{/each}
 </div>
@@ -65,6 +68,7 @@
 		align-items: center;
 		gap: 6px;
 		min-height: 38px;
+		max-inline-size: 100%;
 		padding: 0 12px;
 		border: 0;
 		border-radius: var(--r-btn);

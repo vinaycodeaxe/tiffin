@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		beforeChange,
@@ -97,12 +98,24 @@
 
 <div class="grid">
 	<section class="card q" aria-labelledby="p-of">
-		<h2 id="p-of" class="h">Percent of a number</h2>
+		<h2 id="p-of" class="h">{tr('Percent of a number')}</h2>
 		<p class="sentence">
-			What is
-			<input class="inl mono" inputmode="decimal" bind:value={of[0]} aria-label="Percentage" />
-			% of
-			<input class="inl mono" inputmode="decimal" bind:value={of[1]} aria-label="Number" />?
+			{tr('What is')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={of[0]}
+				aria-label={tr('Percentage')}
+			/>
+			{tr('% of')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={of[1]}
+				aria-label={tr('Number')}
+			/>?
 		</p>
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-of">{tidy(rOf)}</output>
@@ -111,41 +124,70 @@
 	</section>
 
 	<section class="card q" aria-labelledby="p-is">
-		<h2 id="p-is" class="h">What percent is it?</h2>
+		<h2 id="p-is" class="h">{tr('What percent is it?')}</h2>
 		<p class="sentence">
-			<input class="inl mono" inputmode="decimal" bind:value={is[0]} aria-label="Part" />
-			is what % of
-			<input class="inl mono" inputmode="decimal" bind:value={is[1]} aria-label="Whole" />?
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={is[0]}
+				aria-label={tr('Part')}
+			/>
+			{tr('is what % of')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={is[1]}
+				aria-label={tr('Whole')}
+			/>?
 		</p>
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-is">{tidy(rIs)}%</output>
 		</p>
-		<p class="how mono">{is[0] || '?'} ÷ {is[1] || '?'} × 100 · e.g. marks out of total</p>
+		<p class="how mono">
+			{tr('{value} ÷ {value2} × 100 · e.g. marks out of total', {
+				value: is[0] || '?',
+				value2: is[1] || '?'
+			})}
+		</p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-ch">
-		<h2 id="p-ch" class="h">Percentage change</h2>
+		<h2 id="p-ch" class="h">{tr('Percentage change')}</h2>
 		<p class="sentence">
-			From
-			<input class="inl mono" inputmode="decimal" bind:value={ch[0]} aria-label="Old value" />
-			to
-			<input class="inl mono" inputmode="decimal" bind:value={ch[1]} aria-label="New value" />
+			{tr('From')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={ch[0]}
+				aria-label={tr('Old value')}
+			/>
+			{tr('to')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={ch[1]}
+				aria-label={tr('New value')}
+			/>
 		</p>
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-change">
 				{rCh === null ? '—' : `${rCh > 0 ? '+' : ''}${tidy(rCh)}%`}
 			</output>
 			{#if rCh !== null && rCh !== 0}<span class="tag" class:down={rCh < 0}>
-					{rCh > 0 ? 'increase' : 'decrease'}
+					{rCh > 0 ? tr('increase') : tr('decrease')}
 				</span>{/if}
 		</p>
 		<p class="how mono">({ch[1] || '?'} − {ch[0] || '?'}) ÷ |{ch[0] || '?'}| × 100</p>
 	</section>
 
 	<section class="card q" aria-labelledby="p-ad">
-		<h2 id="p-ad" class="h">Add or take off a percentage</h2>
+		<h2 id="p-ad" class="h">{tr('Add or take off a percentage')}</h2>
 		<Segmented
-			label="Direction"
+			label={tr('Direction')}
 			size="sm"
 			bind:value={adDir}
 			options={[
@@ -154,10 +196,22 @@
 			]}
 		/>
 		<p class="sentence">
-			{adDir === 'up' ? 'Increase' : 'Decrease'}
-			<input class="inl mono" inputmode="decimal" bind:value={ad[0]} aria-label="Number" />
-			by
-			<input class="inl mono" inputmode="decimal" bind:value={ad[1]} aria-label="Percentage" />%
+			{adDir === 'up' ? tr('Increase') : tr('Decrease')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={ad[0]}
+				aria-label={tr('Number')}
+			/>
+			{tr('by')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={ad[1]}
+				aria-label={tr('Percentage')}
+			/>%
 		</p>
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-add">{tidy(rAd)}</output>
@@ -169,12 +223,23 @@
 	</section>
 
 	<section class="card q" aria-labelledby="p-wh">
-		<h2 id="p-wh" class="h">Find the whole</h2>
+		<h2 id="p-wh" class="h">{tr('Find the whole')}</h2>
 		<p class="sentence">
-			<input class="inl mono" inputmode="decimal" bind:value={wh[0]} aria-label="Part" />
-			is
-			<input class="inl mono" inputmode="decimal" bind:value={wh[1]} aria-label="Percentage" />% of
-			what?
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={wh[0]}
+				aria-label={tr('Part')}
+			/>
+			{tr('is')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={wh[1]}
+				aria-label={tr('Percentage')}
+			/>{tr('% of what?')}
 		</p>
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-whole">{tidy(rWh)}</output>
@@ -183,9 +248,9 @@
 	</section>
 
 	<section class="card q" aria-labelledby="p-be">
-		<h2 id="p-be" class="h">Reverse percentage</h2>
+		<h2 id="p-be" class="h">{tr('Reverse percentage')}</h2>
 		<Segmented
-			label="The value went"
+			label={tr('The value went')}
 			size="sm"
 			bind:value={beDir}
 			options={[
@@ -194,11 +259,21 @@
 			]}
 		/>
 		<p class="sentence">
-			After {beDir === 'up' ? 'adding' : 'taking off'}
-			<input class="inl mono" inputmode="decimal" bind:value={be[1]} aria-label="Percentage" />% it
-			is
-			<input class="inl mono" inputmode="decimal" bind:value={be[0]} aria-label="Final value" />.
-			What was it before?
+			{tr('After {value}', { value: beDir === 'up' ? tr('adding') : tr('taking off') })}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={be[1]}
+				aria-label={tr('Percentage')}
+			/>{tr('% it is')}
+			<input
+				dir="ltr"
+				class="inl mono"
+				inputmode="decimal"
+				bind:value={be[0]}
+				aria-label={tr('Final value')}
+			/>{tr('. What was it before?')}
 		</p>
 		<p class="answer" aria-live="polite">
 			= <output class="mono" data-testid="pct-before">{tidy(rBe)}</output>

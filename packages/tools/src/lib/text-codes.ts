@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { base32Decode, base32Encode } from './totp';
 
 export const textCodes = {
@@ -7,13 +7,13 @@ export const textCodes = {
 	octal: 'UTF-8 octal',
 	ascii: 'ASCII values',
 	base32: 'Base32',
-	morse: 'Morse text',
+	morse: uiLabel('Morse text'),
 	rot13: 'ROT13'
 };
 
 export type TextCode = keyof typeof textCodes;
 const bytesLimit = 16_384;
-const tooLarge = 'Use at most 16,384 bytes of decoded text.';
+const tooLarge = uiLabel('Use at most 16,384 bytes of decoded text.');
 const byteFormats = {
 	hex: { radix: 16, width: 2, digits: /^[a-f0-9]+$/i },
 	binary: { radix: 2, width: 8, digits: /^[01]+$/ },
@@ -36,7 +36,11 @@ function morse(input: string, encode: boolean) {
 	if (parts.length > bytesLimit) throw new ToolError(tooLarge);
 	return parts.map((p, i) => {
 		const letter = letters[signals.indexOf(p)];
-		if (!letter) throw new ToolError(`Unknown Morse signal at position ${i + 1}. Use spaces between letters and / between words.`);
+		if (!letter) throw new ToolError(
+			phrase('Unknown Morse signal at position {index}. Use spaces between letters and / between words.', {
+				index: i + 1
+			})
+		);
 		return letter;
 	}).join('');
 }
@@ -56,15 +60,17 @@ function decodeBytes(code: keyof typeof byteFormats | 'ascii' | 'base32', input:
 		if (!field) continue;
 		if (code === 'ascii') {
 			if (!/^\d{1,3}$/.test(field) || Number(field) > 127)
-				throw new ToolError(`ASCII value ${bytes.length + 1} must be a decimal number from 0 to 127.`);
+				throw new ToolError(phrase('ASCII value {value} must be a decimal number from 0 to 127.', { value: bytes.length + 1 }));
 			bytes.push(Number(field));
 		} else {
 			const { radix, width, digits } = byteFormats[code];
 			if (field.length % width || !digits.test(field))
-				throw new ToolError(`Use complete ${width}-digit ${code} bytes starting at byte ${bytes.length + 1}.`);
+				throw new ToolError(
+					phrase('Use complete {width}-digit {code} bytes starting at byte {value}.', { width, code, value: bytes.length + 1 })
+				);
 			for (let i = 0; i < field.length; i += width) {
 				const byte = parseInt(field.slice(i, i + width), radix);
-				if (byte > 255) throw new ToolError(`Octal byte ${bytes.length + 1} exceeds 377.`);
+				if (byte > 255) throw new ToolError(phrase('Octal byte {value} exceeds 377.', { value: bytes.length + 1 }));
 				bytes.push(byte);
 			}
 		}

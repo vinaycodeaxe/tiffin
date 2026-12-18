@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
-	import { extFromMime, sniffMime } from '@tiffin/core';
+	import { extFromMime, sniffMime, uiLabel, messageDetail, type UiMessage } from '@tiffin/core';
+
 	import {
 		base64ToBytes,
 		bytesToBase64,
@@ -140,12 +142,12 @@
 	);
 	let secret = $state('');
 	let verified = $state<boolean | null>(null);
-	let verifyError = $state<string | null>(null);
+	let verifyError = $state<UiMessage | null>(null);
 	const jwtParts = $derived.by(() => {
 		try {
 			return { ok: true as const, ...decodeJwt(jwt) };
 		} catch (e) {
-			return { ok: false as const, error: (e as Error).message };
+			return { ok: false as const, error: messageDetail(e) };
 		}
 	});
 	$effect(() => {
@@ -158,7 +160,7 @@
 		try {
 			verified = await verifyJwtHmac(jwt, secret);
 		} catch (e) {
-			verifyError = (e as Error).message;
+			verifyError = messageDetail(e);
 		}
 	}
 	const claim = (v: unknown) => (typeof v === 'number' ? new Date(v * 1000) : null);
@@ -222,23 +224,26 @@
 	);
 </script>
 
-{#snippet output(label: string, value: string, error: string | null = null)}
+{#snippet output(label: string, value: string, error: UiMessage | null = null)}
 	<div class="field">
 		<div class="row">
-			<span class="label">{label}</span>
+			<span class="label">{tr(label)}</span>
 			<CopyButton text={value} />
 		</div>
 		{#if error}
-			<p class="err" role="alert"><Icon name="triangle-exclamation-point" size={16} /> {error}</p>
+			<p class="err" role="alert">
+				<Icon name="triangle-exclamation-point" size={16} />
+				{tr(error)}
+			</p>
 		{:else}
-			<pre class="out" aria-label={label}>{value}</pre>
+			<pre class="out" aria-label={tr(label)}>{value}</pre>
 		{/if}
 	</div>
 {/snippet}
 
 {#snippet direction(get: () => 'encode' | 'decode', set: (v: 'encode' | 'decode') => void)}
 	<Segmented
-		label="Direction"
+		label={tr('Direction')}
 		bind:value={get, set}
 		options={[
 			{ value: 'encode', label: 'Encode' },
@@ -248,7 +253,7 @@
 {/snippet}
 
 <div class="studio">
-	<div class="tabs"><Segmented label="Converter" bind:value={tab} options={TABS} /></div>
+	<div class="tabs"><Segmented label={tr('Converter')} bind:value={tab} options={TABS} /></div>
 
 	<div class="card pane">
 		{#if tab === 'base64'}
@@ -258,18 +263,19 @@
 					(v) => (b64Dir = v)
 				)}
 				{#if b64Dir === 'encode'}<label class="check">
-						<input type="checkbox" bind:checked={b64Url} /> URL-safe
+						<input type="checkbox" bind:checked={b64Url} />
+						{tr('URL-safe')}
 					</label>{/if}
 			</div>
 			<label class="field">
-				<span class="label">{b64Dir === 'encode' ? 'Text' : 'Base64'}</span>
-				<textarea class="input" bind:value={b64In} rows="5" spellcheck="false"></textarea>
+				<span class="label">{b64Dir === 'encode' ? tr('Text') : 'Base64'}</span>
+				<textarea dir="ltr" class="input" bind:value={b64In} rows="5" spellcheck="false"></textarea>
 			</label>
 			{#if b64.binary}
 				<div class="note">
 					<Icon name="file" size={18} />
-					<span>This decodes to binary data, not text.</span>
-					<Button size="sm" icon="download" onclick={saveDecoded}>Save as file</Button>
+					<span>{tr('This decodes to binary data, not text.')}</span>
+					<Button size="sm" icon="download" onclick={saveDecoded}>{tr('Save as file')}</Button>
 				</div>
 			{:else}
 				{@render output(b64Dir === 'encode' ? 'Base64' : 'Text', b64.value, b64.error)}
@@ -277,7 +283,7 @@
 			<div class="sub">
 				<label class="file-btn">
 					<Icon name="file-down" size={16} />
-					<span>Encode a file as a data URL</span>
+					<span>{tr('Encode a file as a data URL')}</span>
 					<input
 						class="visually-hidden"
 						type="file"
@@ -287,12 +293,18 @@
 				{#if b64File}
 					{#if b64File.dataUrl}
 						{@render output(
-							`Data URL · ${b64File.name} · ${b64File.dataUrl.length.toLocaleString()} chars`,
+							tr('Data URL · {name} · {count} chars', {
+								name: b64File.name,
+								count: b64File.dataUrl.length.toLocaleString()
+							}),
 							b64File.dataUrl
 						)}
 					{:else}
 						<p class="err">
-							“{b64File.name}” is over 10 MB — data URLs that big will hurt any page that uses them.
+							{tr(
+								'“{name}” is over 10 MB — data URLs that big will hurt any page that uses them.',
+								{ name: b64File.name }
+							)}
 						</p>
 					{/if}
 				{/if}
@@ -305,28 +317,29 @@
 					(v) => (urlDir = v)
 				)}
 				<label class="check">
-					<input type="checkbox" bind:checked={urlWhole} /> Whole URL
-					<span class="muted">(keep :/?&amp;=)</span>
+					<input type="checkbox" bind:checked={urlWhole} />
+					{tr('Whole URL')}
+					<span class="muted">{tr('(keep :/?&=)')}</span>
 				</label>
 			</div>
 			<label class="field">
-				<span class="label">Input</span>
-				<textarea class="input" bind:value={urlIn} rows="3" spellcheck="false"></textarea>
+				<span class="label">{tr('Input')}</span>
+				<textarea dir="ltr" class="input" bind:value={urlIn} rows="3" spellcheck="false"></textarea>
 			</label>
 			{@render output('Output', urlOut.value, urlOut.error)}
 			{#if urlParts}
 				<div class="field">
-					<span class="label">URL parts</span>
+					<span class="label">{tr('URL parts')}</span>
 					<dl class="kv">
-						<dt>Protocol</dt>
+						<dt>{tr('Protocol')}</dt>
 						<dd><code>{urlParts.protocol}</code></dd>
-						<dt>Host</dt>
+						<dt>{tr('Host')}</dt>
 						<dd><code>{urlParts.host}</code></dd>
-						<dt>Path</dt>
+						<dt>{tr('Path')}</dt>
 						<dd><code>{urlParts.path}</code></dd>
 						{#each urlParts.params as [k, v], i (i)}<dt class="param">?{k}</dt>
 							<dd><code>{v}</code></dd>{/each}
-						{#if urlParts.hash}<dt>Fragment</dt>
+						{#if urlParts.hash}<dt>{tr('Fragment')}</dt>
 							<dd><code>#{urlParts.hash}</code></dd>{/if}
 					</dl>
 				</div>
@@ -335,10 +348,10 @@
 		{:else if tab === 'text'}
 			<div class="row">
 				<label class="field">
-					<span class="label">Text format</span>
+					<span class="label">{tr('Text format')}</span>
 					<select class="input" bind:value={code}>
 						{#each Object.entries(textCodes) as [id, label] (id)}
-							<option value={id}>{label}</option>
+							<option value={id}>{tr(label)}</option>
 						{/each}
 					</select>
 				</label>
@@ -349,23 +362,28 @@
 			</div>
 			<p class="muted small">
 				{#if code === 'morse'}
-					Letters decode to uppercase. Use A-Z, digits, spaces and . , ? / -. Separate signals with
-					spaces and words with /.
+					{tr(
+						'Letters decode to uppercase. Use A-Z, digits, spaces and . , ? / -. Separate signals with spaces and words with /.'
+					)}
 				{:else if code === 'ascii'}
-					Space-separated decimal values from 0 to 127. Control characters may be invisible.
+					{tr('Space-separated decimal values from 0 to 127. Control characters may be invisible.')}
 				{:else if code === 'base32'}
-					RFC 4648 with optional trailing = padding on input. Decodes to UTF-8 text.
+					{tr('RFC 4648 with optional trailing = padding on input. Decodes to UTF-8 text.')}
 				{:else if code === 'rot13'}
-					Shifts A-Z and a-z by 13 places. The same operation reverses it.
+					{tr('Shifts A-Z and a-z by 13 places. The same operation reverses it.')}
 				{:else}
-					Each UTF-8 byte uses {code === 'binary' ? 8 : code === 'octal' ? 3 : 2} digits. Spaces between
-					bytes are optional.
+					{tr('Each UTF-8 byte uses {value} digits. Spaces between bytes are optional.', {
+						value: code === 'binary' ? 8 : code === 'octal' ? 3 : 2
+					})}
 				{/if}
-				Up to 16,384 decoded bytes.
+				{tr('Up to 16,384 decoded bytes.')}
 			</p>
 			<label class="field">
-				<span class="label">{codeDir === 'encode' ? 'Text' : textCodes[code]} input</span>
+				<span class="label">
+					{tr('{value} input', { value: codeDir === 'encode' ? tr('Text') : textCodes[code] })}
+				</span>
 				<textarea
+					dir="ltr"
 					class="input"
 					rows="5"
 					bind:value={codeIn}
@@ -383,12 +401,12 @@
 						codeDir = codeDir === 'encode' ? 'decode' : 'encode';
 					}}
 				>
-					Use output and reverse
+					{tr('Use output and reverse')}
 				</Button>
-				<Button size="sm" variant="ghost" onclick={() => (codeIn = '')}>Clear</Button>
+				<Button size="sm" variant="ghost" onclick={() => (codeIn = '')}>{tr('Clear')}</Button>
 			</div>
 			{@render output(
-				codeDir === 'encode' ? textCodes[code] : 'Decoded text',
+				codeDir === 'encode' ? textCodes[code] : uiLabel('Decoded text'),
 				converted.ok ? converted.value : '',
 				converted.ok ? null : converted.error
 			)}
@@ -401,14 +419,16 @@
 				)}
 			</div>
 			<label class="field">
-				<span class="label">Input</span>
-				<textarea class="input" bind:value={htmlIn} rows="4" spellcheck="false"></textarea>
+				<span class="label">{tr('Input')}</span>
+				<textarea dir="ltr" class="input" bind:value={htmlIn} rows="4" spellcheck="false"
+				></textarea>
 			</label>
 			{@render output('Output', htmlOut)}
 		{:else if tab === 'jwt'}
 			<label class="field">
-				<span class="label">JSON Web Token</span>
+				<span class="label">{tr('JSON Web Token')}</span>
 				<textarea
+					dir="ltr"
 					class="input"
 					bind:value={jwt}
 					rows="4"
@@ -418,70 +438,78 @@
 			{#if !jwtParts.ok}
 				<p class="err" role="alert">
 					<Icon name="triangle-exclamation-point" size={16} />
-					{jwtParts.error}
+					{tr(jwtParts.error)}
 				</p>
 			{:else}
 				<div class="chips">
-					<Chip tone="accent">{String(jwtParts.header.alg ?? 'no alg')}</Chip>
+					<Chip tone="accent">{String(jwtParts.header.alg ?? tr('no alg'))}</Chip>
 					{#if jwtParts.expiresAt}
 						<Chip
 							tone={jwtParts.expired ? 'danger' : 'local'}
 							icon={jwtParts.expired ? 'triangle-exclamation-point' : 'circle-check'}
 						>
-							{jwtParts.expired ? 'Expired' : 'Expires'}
+							{jwtParts.expired ? tr('Expired') : tr('Expires')}
 							{relativeTime(jwtParts.expiresAt)}
 						</Chip>
 					{:else}
-						<Chip>No expiry</Chip>
+						<Chip>{tr('No expiry')}</Chip>
 					{/if}
 				</div>
 				<div class="split">
 					{@render output('Header', JSON.stringify(jwtParts.header, null, 2))}
-					{@render output('Payload', JSON.stringify(jwtParts.payload, null, 2))}
+					{@render output(uiLabel('Payload'), JSON.stringify(jwtParts.payload, null, 2))}
 				</div>
 				<dl class="kv">
 					{#each ['iat', 'nbf', 'exp'] as k (k)}
 						{@const d = claim(jwtParts.payload[k])}
 						{#if d}
-							<dt>{k === 'iat' ? 'Issued' : k === 'nbf' ? 'Not before' : 'Expires'}</dt>
-							<dd>{d.toLocaleString()} <span class="muted">({relativeTime(d)})</span></dd>
+							<dt>{k === 'iat' ? tr('Issued') : k === 'nbf' ? tr('Not before') : tr('Expires')}</dt>
+							<dd>
+								{d.toLocaleString(language.current)} <span class="muted">({relativeTime(d)})</span>
+							</dd>
 						{/if}
 					{/each}
 				</dl>
 				<div class="field">
-					<span class="label">Verify signature (HS256/384/512)</span>
+					<span class="label">{tr('Verify signature (HS256/384/512)')}</span>
 					<div class="row nowrap">
 						<input
 							class="input mono"
 							type="password"
 							bind:value={secret}
-							placeholder="Shared secret"
+							placeholder={tr('Shared secret')}
 							autocomplete="off"
-							aria-label="Shared secret"
+							aria-label={tr('Shared secret')}
 						/>
-						<Button icon="badge-check" onclick={verify} disabled={!secret}>Verify</Button>
+						<Button icon="badge-check" onclick={verify} disabled={!secret}>{tr('Verify')}</Button>
 					</div>
 					<p aria-live="polite" class="verify">
-						{#if verifyError}<span class="err-text">{verifyError}</span>
+						{#if verifyError}<span class="err-text">{tr(verifyError)}</span>
 						{:else if verified === true}<Chip tone="local" icon="circle-check">
-								Signature valid
+								{tr('Signature valid')}
 							</Chip>
 						{:else if verified === false}<Chip tone="danger" icon="triangle-exclamation-point">
-								Signature does not match
+								{tr('Signature does not match')}
 							</Chip>{/if}
 					</p>
 				</div>
 				<p class="muted small">
-					<Icon name="shield-check" size={14} /> Decoding and verifying happen on this device. Still,
-					treat production secrets with care everywhere.
+					<Icon name="shield-check" size={14} />
+					{tr(
+						'Decoding and verifying happen on this device. Still, treat production secrets with care everywhere.'
+					)}
 				</p>
 			{/if}
 		{:else if tab === 'hash'}
 			<label class="field">
-				<span class="label">Text</span>
-				<textarea class="input" bind:value={hashIn} rows="4" spellcheck="false"></textarea>
+				<span class="label">{tr('Text')}</span>
+				<textarea dir="ltr" class="input" bind:value={hashIn} rows="4" spellcheck="false"
+				></textarea>
 			</label>
-			<label class="check"><input type="checkbox" bind:checked={hashUpper} /> Uppercase</label>
+			<label class="check">
+				<input type="checkbox" bind:checked={hashUpper} />
+				{tr('Uppercase')}
+			</label>
 			<div class="hashes">
 				{#each ALGOS as a (a)}
 					{@const h = hashes[a]}
@@ -494,53 +522,61 @@
 				{/each}
 			</div>
 			<p class="muted small">
-				Need a file checksum? Use <a href={toolHref('security.checksum')}>the checksum tool</a> — it streams
-				files of any size. MD5 and SHA-1 are fine for integrity checks but not for security.
+				{tr('Need a file checksum? Use')}
+				<a href={toolHref('security.checksum')}>{tr('the checksum tool')}</a>
+				{tr(
+					'— it streams files of any size. MD5 and SHA-1 are fine for integrity checks but not for security.'
+				)}
 			</p>
 		{:else if tab === 'time'}
 			<label class="field">
-				<span class="label">Timestamp or date</span>
+				<span class="label">{tr('Timestamp or date')}</span>
 				<input
+					dir="ltr"
 					class="input mono"
 					bind:value={timeIn}
-					placeholder="{Math.floor(now / 1000)} — or 2025-03-14 09:30, or 1700000000000"
+					placeholder={tr('{now} — or 2025-03-14 09:30, or 1700000000000', {
+						now: Math.floor(now / 1000)
+					})}
 					spellcheck="false"
 				/>
 			</label>
 			<p class="muted small">
-				Now: <code>{Math.floor(now / 1000)}</code> · {new Date(now).toLocaleString()}
+				{tr('Now:')} <code>{Math.floor(now / 1000)}</code> · {new Date(now).toLocaleString(
+					language.current
+				)}
 			</p>
 			{#if parsed}
 				<dl class="kv">
-					<dt>Unix seconds</dt>
+					<dt>{tr('Unix seconds')}</dt>
 					<dd>
 						<code>{Math.floor(parsed.getTime() / 1000)}</code>
 						<CopyButton text={String(Math.floor(parsed.getTime() / 1000))} />
 					</dd>
-					<dt>Unix ms</dt>
+					<dt>{tr('Unix ms')}</dt>
 					<dd><code>{parsed.getTime()}</code> <CopyButton text={String(parsed.getTime())} /></dd>
 					<dt>ISO 8601</dt>
 					<dd><code>{parsed.toISOString()}</code> <CopyButton text={parsed.toISOString()} /></dd>
-					<dt>Your time</dt>
+					<dt>{tr('Your time')}</dt>
 					<dd>
-						{parsed.toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' })}
+						{parsed.toLocaleString(language.current, { dateStyle: 'full', timeStyle: 'long' })}
 						<span class="muted">({zone})</span>
 					</dd>
 					<dt>UTC</dt>
 					<dd>{parsed.toUTCString()}</dd>
-					<dt>Relative</dt>
+					<dt>{tr('Relative')}</dt>
 					<dd>{relativeTime(parsed, now)}</dd>
 				</dl>
 			{:else}
 				<p class="err" role="alert">
-					<Icon name="triangle-exclamation-point" size={16} /> Couldn't read that as a time. Try seconds,
-					milliseconds or an ISO date.
+					<Icon name="triangle-exclamation-point" size={16} />
+					{tr("Couldn't read that as a time. Try seconds, milliseconds or an ISO date.")}
 				</p>
 			{/if}
 		{:else}
 			<div class="row">
 				<Segmented
-					label="UUID version"
+					label={tr('UUID version')}
 					bind:value={uuidVersion}
 					options={[
 						{ value: 'v7', label: 'v7 · time-sortable' },
@@ -549,22 +585,18 @@
 					]}
 				/>
 				<label class="count">
-					How many <input
-						class="input mono"
-						type="number"
-						min="1"
-						max="1000"
-						bind:value={uuidCount}
-					/>
+					{tr('How many')}
+					<input class="input mono" type="number" min="1" max="1000" bind:value={uuidCount} />
 				</label>
 			</div>
 			{#if uuidVersion === 'sample'}
 				<div class="row">
 					<label class="count">
-						Length <input class="input mono" type="number" min="3" max="16" bind:value={length} />
+						{tr('Length')}
+						<input class="input mono" type="number" min="3" max="16" bind:value={length} />
 					</label>
 					<label class="field">
-						<span class="label">Alphabet</span>
+						<span class="label">{tr('Alphabet')}</span>
 						<select class="input" bind:value={alphabet}>
 							{#each Object.keys(sampleAlphabets) as key (key)}
 								<option>{key}</option>
@@ -573,22 +605,30 @@
 					</label>
 				</div>
 				<p class="muted small">
-					Sequential labels for sample data only. Each batch restarts with the first symbol of
-					<code>{sampleAlphabets[alphabet]}</code>. Not UUIDs or globally unique.
+					{tr(
+						'Sequential labels for sample data only. Each batch restarts with the first symbol of'
+					)}
+					<code>{sampleAlphabets[alphabet]}</code>{tr('. Not UUIDs or globally unique.')}
 				</p>
 				{#if samples.ok}
-					<CopyButton text={samples.value} label="Copy all" />
+					<CopyButton text={samples.value} label={tr('Copy all')} />
 					<pre class="out uuids">{samples.value}</pre>
 				{:else}
-					<p role="alert" class="err">{samples.error}</p>
+					<p role="alert" class="err">{tr(samples.error)}</p>
 				{/if}
 			{:else}
 				<div class="row">
-					<label class="check"><input type="checkbox" bind:checked={uuidUpper} /> Uppercase</label>
-					<label class="check"><input type="checkbox" bind:checked={uuidHyphens} /> Hyphens</label>
+					<label class="check">
+						<input type="checkbox" bind:checked={uuidUpper} />
+						{tr('Uppercase')}
+					</label>
+					<label class="check">
+						<input type="checkbox" bind:checked={uuidHyphens} />
+						{tr('Hyphens')}
+					</label>
 					<span class="grow"></span>
-					<Button size="sm" icon="refresh-cw" onclick={generate}>Regenerate</Button>
-					<CopyButton text={uuidText.join('\n')} label="Copy all" />
+					<Button size="sm" icon="refresh-cw" onclick={generate}>{tr('Regenerate')}</Button>
+					<CopyButton text={uuidText.join('\n')} label={tr('Copy all')} />
 				</div>
 				<pre class="out uuids">{uuidText.join('\n')}</pre>
 			{/if}

@@ -1,5 +1,12 @@
 <script lang="ts">
-	import { formatBytes, type Params, type TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import {
+		messageDescription,
+		type UiMessage,
+		formatBytes,
+		type Params,
+		type TFile
+	} from '@tiffin/core';
 	import {
 		encryptedZip,
 		openArchive,
@@ -29,7 +36,7 @@
 	let single = $state<{ name: string; size: number } | null>(null);
 	let encrypted = $state(false);
 	let loading = $state(false);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	const open = new SvelteSet<string>();
 
 	const visible = $derived(
@@ -89,8 +96,7 @@
 				if (archive.entries.length <= 300) for (const p of folders) open.add(p);
 			} catch (e) {
 				if (controller.signal.aborted) return;
-				const x = e as Error & { hint?: string };
-				error = x.hint ? `${x.message} ${x.hint}` : x.message;
+				error = messageDescription(e);
 			} finally {
 				if (!controller.signal.aborted) loading = false;
 			}
@@ -138,7 +144,7 @@
 					type="button"
 					class="tw"
 					aria-expanded={open.has(n.path)}
-					aria-label="{open.has(n.path) ? 'Collapse' : 'Expand'} {n.name}"
+					aria-label="{open.has(n.path) ? tr('Collapse') : tr('Expand')} {n.name}"
 					onclick={() => expand(n.path)}
 				>
 					<Icon name={open.has(n.path) ? 'chevron-down' : 'chevron-right'} size={16} />
@@ -158,7 +164,9 @@
 				<span class="name" title={n.path}>{n.name}</span>
 			</label>
 			<span class="meta mono">
-				{n.children ? `${n.files} file${n.files === 1 ? '' : 's'} · ` : ''}{formatBytes(n.size)}
+				{n.children
+					? tr(n.files === 1 ? '{files} file ·' : '{files} files ·', { files: n.files }) + ' '
+					: ''}{formatBytes(n.size)}
 			</span>
 		</div>
 		{#if n.children && open.has(n.path)}
@@ -169,56 +177,70 @@
 	</li>
 {/snippet}
 
-<section class="card assist" aria-label="Archive contents">
+<section class="card assist" aria-label={tr('Archive contents')}>
 	<header>
 		<h2 class="eyebrow">
 			{#if single}
-				Contents
+				{tr('Contents')}
 			{:else}
-				Contents · {selected.size} of {allPaths.length} file{allPaths.length === 1 ? '' : 's'} ·
-				{formatBytes(selectedBytes)}
+				{tr(
+					allPaths.length === 1
+						? 'Contents · {size} of {count} file · {selectedBytes}'
+						: 'Contents · {size} of {count} files · {selectedBytes}',
+					{
+						size: selected.size,
+						count: allPaths.length,
+						selectedBytes: formatBytes(selectedBytes)
+					}
+				)}
 			{/if}
 		</h2>
 		{#if !single && allPaths.length}
 			<div class="tools">
-				<Button size="sm" variant="ghost" onclick={() => setSelection(allPaths)}>Select all</Button>
-				<Button size="sm" variant="ghost" onclick={() => setSelection([])}>Select none</Button>
+				<Button size="sm" variant="ghost" onclick={() => setSelection(allPaths)}>
+					{tr('Select all')}
+				</Button>
+				<Button size="sm" variant="ghost" onclick={() => setSelection([])}>
+					{tr('Select none')}
+				</Button>
 			</div>
 		{/if}
 	</header>
 	{#if files.length > 1}
 		<p class="muted small">
-			Showing “{file?.name}”. Other archives are extracted in full.
+			{tr('Showing “{name}”. Other archives are extracted in full.', { name: file?.name })}
 		</p>
 	{/if}
-	{#if loading}<p class="muted" aria-live="polite">Reading the archive…</p>{/if}
-	{#if error}<p class="err" role="alert">{error}</p>{/if}
+	{#if loading}<p class="muted" aria-live="polite">{tr('Reading the archive…')}</p>{/if}
+	{#if error}<p class="err" role="alert">{tr(error)}</p>{/if}
 	{#if encrypted}
 		<p class="note" role="status">
 			<Icon name="lock" size={16} />
-			This archive is password-protected — enter its password in Options.
+			{tr('This archive is password-protected — enter its password in Options.')}
 		</p>
 	{/if}
 	{#if single}
 		<p>
-			This gzip file holds one file: <strong>{single.name}</strong>
+			{tr('This gzip file holds one file:')} <strong>{single.name}</strong>
 			<span class="muted mono">({formatBytes(single.size)})</span>
 		</p>
 	{:else if tree.children?.length}
-		<ul class="tree" aria-label="Files in the archive">
+		<ul class="tree" aria-label={tr('Files in the archive')}>
 			{#each tree.children as c (c.path)}{@render node(c, 0)}{/each}
 		</ul>
 		{#if selected.size === 0}
-			<p class="note">Nothing is selected — tick at least one file to extract.</p>
+			<p class="note">{tr('Nothing is selected — tick at least one file to extract.')}</p>
 		{/if}
 	{:else if !loading && !error}
 		{#if entries.length}
 			<p class="muted">
-				This archive only holds folders{params.skipHidden === false ? '' : ' or system files'}.
+				{tr('This archive only holds folders{value}.', {
+					value: params.skipHidden === false ? '' : ' ' + tr('or system files')
+				})}
 			</p>
 		{:else}
 			<p class="err" role="alert">
-				No files could be read from “{file?.name}” — it is empty or damaged.
+				{tr('No files could be read from “{name}” — it is empty or damaged.', { name: file?.name })}
 			</p>
 		{/if}
 	{/if}
@@ -319,6 +341,6 @@
 		flex: none;
 		font-size: var(--fs-12);
 		color: var(--muted);
-		padding-right: 6px;
+		padding-inline-end: 6px;
 	}
 </style>

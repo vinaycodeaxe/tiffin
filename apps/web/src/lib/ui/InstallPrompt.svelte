@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { install } from '#lib/stores/install.svelte.js';
 	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
@@ -6,24 +7,31 @@
 </script>
 
 {#if install.suggest}
-	<aside class="install card" aria-label="Install Tiffin">
+	<aside class="install card" aria-label={tr('Install Tiffin')}>
 		<span class="mark"><TiffinMark size={30} /></span>
 		<div class="body">
-			<strong>Keep Tiffin on your {install.platform === 'desktop' ? 'dock' : 'home screen'}</strong>
+			<strong>
+				{tr('Keep Tiffin on your {value}', {
+					value: install.platform === 'desktop' ? tr('dock') : tr('home screen')
+				})}
+			</strong>
 			{#if install.platform === 'ios' && !install.canPrompt}
 				<p>
-					Tap <Icon name="share-2" size={14} /> Share, then <b>Add to Home Screen</b>. Installed,
-					the tools you've used work offline, safe from Safari's 7-day cleanup.
+					{tr('Tap')}
+					<Icon name="share-2" size={14} />
+					{tr('Share, then')} <b>{tr('Add to Home Screen')}</b>{tr(
+						". Installed, the tools you've used work offline, safe from Safari's 7-day cleanup."
+					)}
 				</p>
 			{:else}
-				<p>One tap, no app store. Opens like an app, and tools you've used work offline.</p>
+				<p>{tr("One tap, no app store. Opens like an app, and tools you've used work offline.")}</p>
 			{/if}
 		</div>
 		<div class="act">
 			{#if install.canPrompt}<Button size="sm" variant="primary" onclick={() => install.prompt()}>
-					Install
+					{tr('Install')}
 				</Button>{/if}
-			<Button size="sm" variant="ghost" onclick={() => install.dismiss()}>Not now</Button>
+			<Button size="sm" variant="ghost" onclick={() => install.dismiss()}>{tr('Not now')}</Button>
 		</div>
 	</aside>
 {/if}

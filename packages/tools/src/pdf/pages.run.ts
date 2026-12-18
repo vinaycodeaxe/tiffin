@@ -1,16 +1,8 @@
 import { degrees, PDFDocument } from '@cantoo/pdf-lib';
-import { parsePageRanges, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, parsePageRanges as ranges, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { checkedPdf, requireEditable, reviewedDocument, reviewPdf } from '../lib/pdf-review';
 import { bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
-
-function ranges(text: string, count: number): number[] {
-	try {
-		return parsePageRanges(text, count);
-	} catch (e) {
-		throw new ToolError((e as Error).message);
-	}
-}
 
 async function subset(src: PDFDocument, indices: number[]): Promise<Uint8Array> {
 	const out = await PDFDocument.create({ updateMetadata: false });
@@ -42,7 +34,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			const out = await PDFDocument.create({ updateMetadata: false });
 			const pages = await out.copyPages(doc, order);
 			for (const page of pages) out.addPage(page);
-			ctx.log(`Added ${order.length - count} page(s) after their originals.`);
+			ctx.log(phrase('Added {value} page(s) after their originals.', { value: order.length - count }));
 			return [await checkedPdf(out, pages, renameFile(f.name, { suffix: 'duplicated', ext: 'pdf' }), ctx.signal)];
 		}
 		case 'rotate': {
@@ -52,20 +44,20 @@ export const run: RunFn = async (files, params, ctx) => {
 				const page = doc.getPage(i);
 				page.setRotation(degrees((page.getRotation().angle + angle) % 360));
 			}
-			ctx.log(`Rotated ${idx.length} page(s) by ${angle}°`);
+			ctx.log(phrase('Rotated {count} page(s) by {angle}°', { count: idx.length, angle }));
 			return [result(await savePdf(doc), 'rotated')];
 		}
 		case 'delete': {
 			const idx = new Set(ranges(pagesText, count));
 			if (idx.size >= count) throw new ToolError("That would delete every page.", 'Leave at least one page.');
 			const keep = doc.getPageIndices().filter((i) => !idx.has(i));
-			ctx.log(`Removed ${idx.size} page(s), kept ${keep.length}`);
+			ctx.log(phrase('Removed {size} page(s), kept {count}', { size: idx.size, count: keep.length }));
 			return [result(await subset(doc, keep), 'edited')];
 		}
 		case 'extract': {
 			const idx = ranges(pagesText, count);
 			if (!idx.length) throw new ToolError('No pages matched that range.');
-			ctx.log(`Extracted ${idx.length} page(s)`);
+			ctx.log(phrase('Extracted {count} page(s)', { count: idx.length }));
 			return [result(await subset(doc, idx), 'extract')];
 		}
 		case 'reorder': {
@@ -98,15 +90,15 @@ export const run: RunFn = async (files, params, ctx) => {
 			const out: TFile[] = [];
 			for (let g = 0; g < groups.length; g++) {
 				throwIfAborted(ctx.signal);
-				ctx.progress(g / groups.length, `Writing part ${g + 1} of ${groups.length}`);
+				ctx.progress(g / groups.length, phrase('Writing part {value} of {count}', { value: g + 1, count: groups.length }));
 				const idx = groups[g]!;
 				const label = idx.length === 1 ? `p${idx[0]! + 1}` : `p${idx[0]! + 1}-${idx[idx.length - 1]! + 1}`;
 				out.push(result(await subset(doc, idx), label));
 			}
-			ctx.log(`Split into ${out.length} file(s)`);
+			ctx.log(phrase('Split into {count} file(s)', { count: out.length }));
 			return out;
 		}
 		default:
-			throw new ToolError(`Unknown action "${op}".`);
+			throw new ToolError(phrase('Unknown action "{op}".', { op }));
 	}
 };

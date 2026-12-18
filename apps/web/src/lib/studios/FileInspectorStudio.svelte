@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import { type TFile, type UiMessage } from '@tiffin/core';
+
 	import { inspectFile } from '@tiffin/tools/security/inspect';
 	import { fileError } from '#lib/files.js';
 	import PrivacyPanel from './PrivacyPanel.svelte';
@@ -9,7 +11,7 @@
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	let report = $state.raw<Awaited<ReturnType<typeof inspectFile>>>();
 	let loading = $state(false);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let current = 0;
 
 	function clear(message = '') {
@@ -35,63 +37,71 @@
 	}
 </script>
 
-<PrivacyPanel label="File evidence" onclear={() => clear()}>
+<PrivacyPanel label={tr('File evidence')} onclear={() => clear()}>
 	<PrivateFile
 		{takeFiles}
-		title="Drop or paste a file"
-		hint="Only the first 128 KiB are read, even for large files."
+		title={tr('Drop or paste a file')}
+		hint={tr('Only the first 128 KiB are read, even for large files.')}
 		onfile={inspect}
 		onreject={clear}
 	/>
-	{#if loading}<p role="status">Reading the header…</p>{/if}
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if loading}<p role="status">{tr('Reading the header…')}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if report}
 		<h2>{report.name}</h2>
 		<p role="status" class:warning={report.status !== 'No mismatch found'}>
-			<strong>{report.status}</strong>
+			<strong>{tr(report.status)}</strong>
 			{#if report.conflicts.length}
-				— the header disagrees with the {report.conflicts.join(' and ')}.
+				{tr('— the header disagrees with the {value}.', {
+					value: report.conflicts.map((c) => tr(c)).join(' ' + tr('and') + ' ')
+				})}
 			{:else if report.status === 'Ambiguous' || report.status === 'Unknown'}
-				— the header alone cannot establish a specific format.
-				{#if report.labelsDiffer}The extension and declared type also disagree.{/if}
+				{tr('— the header alone cannot establish a specific format.')}
+				{#if report.labelsDiffer}{tr('The extension and declared type also disagree.')}{/if}
 			{/if}
 		</p>
 		<dl class="readings">
 			<div>
-				<dt>Extension</dt>
+				<dt>{tr('Extension')}</dt>
 				<dd>
-					{report.extension ? `.${report.extension}` : 'None'}{report.expected
+					{report.extension ? `.${report.extension}` : tr('None')}{report.expected
 						? ` (${report.expected})`
 						: ''}
 				</dd>
 			</div>
 			<div>
-				<dt>Declared MIME type</dt>
-				<dd>{report.declared || 'Not supplied'}</dd>
+				<dt>{tr('Declared MIME type')}</dt>
+				<dd>{report.declared || tr('Not supplied')}</dd>
 			</div>
 			<div>
-				<dt>Byte evidence</dt>
-				<dd>{report.evidence}</dd>
+				<dt>{tr('Byte evidence')}</dt>
+				<dd>{tr(report.evidence)}</dd>
 			</div>
 			<div>
-				<dt>Exact size</dt>
-				<dd>{report.size.toLocaleString('en-US')} bytes</dd>
+				<dt>{tr('Exact size')}</dt>
+				<dd>{tr('{size} bytes', { size: report.size.toLocaleString('en-US') })}</dd>
 			</div>
 			{#if report.dimensions}
 				<div>
-					<dt>Stored dimensions</dt>
-					<dd>{report.dimensions.width} × {report.dimensions.height} px</dd>
+					<dt>{tr('Stored dimensions')}</dt>
+					<dd>
+						{tr('{width} × {height} px', {
+							width: report.dimensions.width,
+							height: report.dimensions.height
+						})}
+					</dd>
 				</div>
 			{/if}
 			{#if report.pdfVersion}<div>
-					<dt>PDF header version</dt>
+					<dt>{tr('PDF header version')}</dt>
 					<dd>{report.pdfVersion}</dd>
 				</div>{/if}
 		</dl>
 	{/if}
 	<p class="muted">
-		Browsers may infer a type from the name. Header clues do not verify the full file. This is not a
-		safety check or malware scan.
+		{tr(
+			'Browsers may infer a type from the name. Header clues do not verify the full file. This is not a safety check or malware scan.'
+		)}
 	</p>
 </PrivacyPanel>
 

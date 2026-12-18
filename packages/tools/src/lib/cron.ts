@@ -1,9 +1,12 @@
 /** Cron expressions: parse (5, 6 or 7 fields, Quartz extras), explain in plain English, list next runs. */
+import { english, phrase, MessageError, uiLabel, type Translator, type UiMessage } from '@tiffin/core';
+import { MONTHS, WEEKDAYS } from './dates';
+
 import { wallTime, wallToInstant } from './datetime';
 
-export class CronError extends Error {
+export class CronError extends MessageError {
 	constructor(
-		message: string,
+		message: UiMessage,
 		readonly field?: string
 	) {
 		super(message);
@@ -65,26 +68,54 @@ function value(token: string, spec: FieldSpec): number {
 		if (i >= 0) return spec === MONTH ? i + 1 : i;
 	}
 	if (!/^\d+$/.test(token)) {
-		throw new CronError(`“${token}” isn't a valid ${spec.name}${spec.names ? ` (use ${spec.min}–${spec.max} or ${spec.names[0]}–${spec.names[spec.names.length - 1]})` : ` (use ${spec.min}–${spec.max})`}.`, spec.name);
+		throw new CronError(
+			phrase("“{token}” isn't a valid {name}{value}.", {
+				token,
+				name: phrase(spec.name),
+				value: spec.names
+					? phrase(' (use {min}–{max} or {value}–{value2})', {
+							min: spec.min,
+							max: spec.max,
+							value: spec.names[0],
+							value2: spec.names[spec.names.length - 1]
+						})
+					: phrase(' (use {min}–{max})', { min: spec.min, max: spec.max })
+			}),
+			spec.name
+		);
 	}
 	const n = parseInt(token, 10);
-	if (n < spec.min || n > spec.max) throw new CronError(`${cap(spec.name)} ${n} is out of range — use ${spec.min}–${spec.max}.`, spec.name);
+	if (n < spec.min || n > spec.max) throw new CronError(
+		phrase('{value} {count} is out of range — use {min}–{max}.', {
+			value: phrase(cap(spec.name)),
+			count: n,
+			min: spec.min,
+			max: spec.max
+		}),
+		spec.name
+	);
 	return n;
 }
 
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 function parseField(text: string, spec: FieldSpec): Field {
-	if (!text) throw new CronError(`The ${spec.name} field is empty.`, spec.name);
+	if (!text) throw new CronError(phrase('The {name} field is empty.', { name: phrase(spec.name) }), spec.name);
 	const out = new Set<number>();
 	let any = false;
 	for (const part of text.split(',')) {
-		if (!part) throw new CronError(`The ${spec.name} field has an empty item (check the commas).`, spec.name);
+		if (!part) throw new CronError(
+			phrase('The {name} field has an empty item (check the commas).', { name: phrase(spec.name) }),
+			spec.name
+		);
 		const [range, stepText, extra] = part.split('/');
-		if (extra !== undefined) throw new CronError(`“${part}” has more than one “/”.`, spec.name);
+		if (extra !== undefined) throw new CronError(phrase('“{part}” has more than one “/”.', { part }), spec.name);
 		let step = 1;
 		if (stepText !== undefined) {
-			if (!/^\d+$/.test(stepText) || parseInt(stepText, 10) < 1) throw new CronError(`The step in “${part}” must be a whole number of at least 1.`, spec.name);
+			if (!/^\d+$/.test(stepText) || parseInt(stepText, 10) < 1) throw new CronError(
+				phrase('The step in “{part}” must be a whole number of at least 1.', { part }),
+				spec.name
+			);
 			step = parseInt(stepText, 10);
 		}
 		let lo: number;
@@ -95,7 +126,10 @@ function parseField(text: string, spec: FieldSpec): Field {
 			if (step === 1 && text.split(',').length === 1) any = true;
 		} else if (range!.includes('-')) {
 			const [a, b, more] = range!.split('-');
-			if (more !== undefined || !a || !b) throw new CronError(`“${part}” isn't a valid range (use start-end, like 1-5).`, spec.name);
+			if (more !== undefined || !a || !b) throw new CronError(
+				phrase("“{part}” isn't a valid range (use start-end, like 1-5).", { part }),
+				spec.name
+			);
 			lo = value(a, spec);
 			hi = value(b, spec);
 		} else {
@@ -144,7 +178,7 @@ function parseDow(text: string): Cron['dow'] {
 		let m: RegExpExecArray | null;
 		if ((m = /^(\w+)#(\d)$/.exec(part))) {
 			const k = parseInt(m[2]!, 10);
-			if (k < 1 || k > 5) throw new CronError(`“${part}”: the week number after # must be 1–5.`, DOW.name);
+			if (k < 1 || k > 5) throw new CronError(phrase('“{part}”: the week number after # must be 1–5.', { part }), DOW.name);
 			nth.push([value(m[1]!, DOW) % 7, k]);
 		} else if ((m = /^(\w+)L$/.exec(part)) && part !== 'L') last.push(value(m[1]!, DOW) % 7);
 		else if (part === 'L') last.push(6);
@@ -168,13 +202,18 @@ export function parseCron(input: string): Cron {
 	let macro: string | undefined;
 	if (lower.startsWith('@')) {
 		const m = MACROS[lower];
-		if (!m) throw new CronError(`Unknown shortcut “${source}”. Try @hourly, @daily, @weekly, @monthly or @yearly.`);
+		if (!m) throw new CronError(phrase('Unknown shortcut “{source}”. Try @hourly, @daily, @weekly, @monthly or @yearly.', { source }));
 		macro = lower;
 		text = m;
 	}
 	const parts = text.split(' ');
 	if (parts.length < 5 || parts.length > 7) {
-		throw new CronError(`Expected 5 fields (minute hour day month weekday)${parts.length > 4 ? ', 6 with seconds or 7 with a year' : ''} — got ${parts.length}.`);
+		throw new CronError(
+			phrase('Expected 5 fields (minute hour day month weekday){value} — got {count}.', {
+				value: parts.length > 4 ? phrase(', 6 with seconds or 7 with a year') : '',
+				count: parts.length
+			})
+		);
 	}
 	const hasSeconds = parts.length >= 6;
 	const [s, mi, h, dom, mo, dow, y] = hasSeconds ? parts : ['0', ...parts];
@@ -192,13 +231,11 @@ export function parseCron(input: string): Cron {
 	};
 }
 
-// ── Plain English ────────────────────────────────────────────────
+// Schedule descriptions
+const ORD = ['', uiLabel('first'), uiLabel('second'), uiLabel('third'), uiLabel('fourth'), uiLabel('fifth')];
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth'];
-
-const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const list = (items: string[], tr: Translator) => items.length <= 1 ? items.join('') :
+	tr('{items} and {last}', { items: items.slice(0, -1).join(', '), last: items.at(-1) });
 const ordinal = (n: number) => {
 	const s = ['th', 'st', 'nd', 'rd'];
 	const v = n % 100;
@@ -228,92 +265,142 @@ function timeOfDay(h: number, m: number, s: number | null) {
 	return `${two(h)}:${two(m)}${s !== null ? `:${two(s)}` : ''}`;
 }
 
-function describeTime(c: Cron): string {
+function describeTime(c: Cron, tr: Translator): string {
 	const sec = c.hasSeconds ? c.second : null;
 	const { minute: mi, hour: h } = c;
 	const single = (f: Field) => !f.any && f.values.length === 1;
 	const secPart = () => {
 		if (!sec || (single(sec) && sec.values[0] === 0)) return '';
-		if (sec.any) return 'every second';
+		if (sec.any) return tr('every second');
 		const st = stepOf(sec, SECOND);
-		if (st && st.from === 0 && st.to === 59) return `every ${st.step} seconds`;
-		return `at second ${list(sec.values.map(String))}`;
+		if (st && st.from === 0 && st.to === 59) return tr('every {step} seconds', { step: st.step });
+		return tr('at second {seconds}', { seconds: list(sec.values.map(String), tr) });
 	};
 	// Fixed time(s) of day.
 	if (single(mi) && !h.any && h.values.length <= 6 && (!sec || single(sec))) {
 		const s = sec ? sec.values[0]! : null;
-		return `At ${list(h.values.map((hh) => timeOfDay(hh, mi.values[0]!, s)))}`;
+		return tr('At {times}', {
+			times: list(
+				h.values.map((hh) => timeOfDay(hh, mi.values[0]!, s)),
+				tr
+			)
+		});
 	}
 	const minuteText = (() => {
-		if (mi.any) return 'every minute';
+		if (mi.any) return tr('every minute');
 		const st = stepOf(mi, MINUTE);
-		if (st && st.from === 0 && st.to === 59) return `every ${st.step} minutes`;
-		if (st) return `every ${st.step} minutes from minute ${st.from} to ${st.to}`;
-		if (single(mi)) return `at minute ${mi.values[0]}`;
-		return `at minutes ${list(runs(mi.values).map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)))}`;
+		if (st && st.from === 0 && st.to === 59) return tr('every {step} minutes', { step: st.step });
+		if (st) return tr('every {step} minutes from minute {from} to {to}', st);
+		if (single(mi)) return tr('at minute {minute}', { minute: mi.values[0] });
+		return tr('at minutes {minutes}', {
+			minutes: list(
+				runs(mi.values).map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)),
+				tr
+			)
+		});
 	})();
+	let past = false;
 	const hourText = (() => {
-		if (h.any) return mi.any || stepOf(mi, MINUTE) ? '' : 'past every hour';
+		if (h.any) {
+			past = true;
+			return mi.any || stepOf(mi, MINUTE) ? '' : tr('past every hour');
+		}
 		const st = stepOf(h, HOUR);
-		if (st && st.from === 0 && st.to === 23) return `past every ${ordinal(st.step)} hour`;
+		if (st && st.from === 0 && st.to === 23) {
+			past = true;
+			return tr('past every {step} hour', { step: tr === english ? ordinal(st.step) : st.step });
+		}
 		const r = runs(h.values);
-		if (r.length === 1 && r[0]![0] !== r[0]![1]) return `between ${two(r[0]![0])}:00 and ${two(r[0]![1])}:59`;
-		if (single(h)) return `during the ${two(h.values[0]!)}:00 hour`;
-		return `during hours ${list(h.values.map((x) => `${two(x)}:00`))}`;
+		if (r.length === 1 && r[0]![0] !== r[0]![1]) return tr('between {from}:00 and {to}:59', { from: two(r[0]![0]), to: two(r[0]![1]) });
+		if (single(h)) return tr('during the {hour}:00 hour', { hour: two(h.values[0]!) });
+		return tr('during hours {hours}', {
+			hours: list(
+				h.values.map((x) => `${two(x)}:00`),
+				tr
+			)
+		});
 	})();
 	const s = secPart();
-	const main = s && minuteText === 'every minute' ? s : [s, minuteText].filter(Boolean).join(', ');
+	const main = s && mi.any ? s : [s, minuteText].filter(Boolean).join(', ');
 	if (!hourText) return cap(main);
-	return cap(hourText.startsWith('past') ? `${main} ${hourText}` : `${main}, ${hourText}`);
+	return cap(past ? `${main} ${hourText}` : `${main}, ${hourText}`);
 }
 
-function describeDays(c: Cron): string {
+function describeDays(c: Cron, tr: Translator): string {
 	const { dom, dow } = c;
 	const domParts: string[] = [];
 	if (!dom.any) {
 		if (dom.values.length) {
 			const st = stepOf(dom, DOM);
-			if (st && st.step > 1) domParts.push(`every ${ordinal(st.step)} day of the month${st.from > 1 ? ` starting on day ${st.from}` : ''}`);
+			if (st && st.step > 1) domParts.push(tr('every {step} day of the month', { step: tr === english ? ordinal(st.step) : st.step }) + (st.from > 1 ? ` ${tr('starting on day {from}', { from: st.from })}` : ''));
 			else {
 				const r = runs(dom.values);
-				const items = r.map(([a, b]) => (a === b ? String(a) : `${a} through ${b}`));
-				domParts.push(`on day${dom.values.length > 1 ? 's' : ''} ${list(items)} of the month`);
+				const items = r.map(([a, b]) => (a === b ? String(a) : tr('{from} through {to}', { from: a, to: b })));
+				domParts.push(tr(dom.values.length > 1 ? 'on days {days} of the month' : 'on day {days} of the month', {
+					days: list(items, tr)
+				}));
 			}
 		}
-		if (dom.last) domParts.push(dom.lastOffset ? `${dom.lastOffset} day${dom.lastOffset > 1 ? 's' : ''} before the last day of the month` : 'on the last day of the month');
-		if (dom.lastWeekday) domParts.push('on the last weekday of the month');
-		for (const n of dom.nearest) domParts.push(`on the weekday nearest day ${n} of the month`);
+		if (dom.last) domParts.push(dom.lastOffset ? tr(
+			dom.lastOffset > 1
+				? '{count} days before the last day of the month'
+				: '{count} day before the last day of the month',
+			{ count: dom.lastOffset }
+		) : tr('on the last day of the month'));
+		if (dom.lastWeekday) domParts.push(tr('on the last weekday of the month'));
+		for (const n of dom.nearest) domParts.push(tr('on the weekday nearest day {day} of the month', { day: n }));
 	}
 	const dowParts: string[] = [];
 	if (!dow.any) {
 		if (dow.values.length) {
 			const r = runs(dow.values);
-			if (r.length === 1 && r[0]![1] - r[0]![0] >= 2) dowParts.push(`${DAY_NAMES[r[0]![0]]} through ${DAY_NAMES[r[0]![1]]}`);
-			else dowParts.push(`on ${list(dow.values.map((d) => DAY_NAMES[d]!))}`);
+			if (r.length === 1 && r[0]![1] - r[0]![0] >= 2) dowParts.push(tr('{from} through {to}', { from: tr(WEEKDAYS[r[0]![0]]!), to: tr(WEEKDAYS[r[0]![1]]!) }));
+			else dowParts.push(tr('on {days}', {
+				days: list(
+					dow.values.map((d) => tr(WEEKDAYS[d]!)),
+					tr
+				)
+			}));
 		}
-		for (const [d, k] of dow.nth) dowParts.push(`on the ${ORD[k]} ${DAY_NAMES[d]} of the month`);
-		for (const d of dow.last) dowParts.push(`on the last ${DAY_NAMES[d]} of the month`);
+		for (const [d, k] of dow.nth) dowParts.push(tr('on the {ordinal} {weekday} of the month', {
+			ordinal: tr(ORD[k]!),
+			weekday: tr(WEEKDAYS[d]!)
+		}));
+		for (const d of dow.last) dowParts.push(tr('on the last {weekday} of the month', { weekday: tr(WEEKDAYS[d]!) }));
 	}
-	const a = list(domParts);
-	const b = list(dowParts);
-	if (a && b) return `${a}, or ${b}`;
+	const a = list(domParts, tr);
+	const b = list(dowParts, tr);
+	if (a && b) return tr('{days}, or {weekdays}', { days: a, weekdays: b });
 	return a || b;
 }
 
-function describeMonths(c: Cron): string {
+function describeMonths(c: Cron, tr: Translator): string {
 	const m = c.month;
 	if (m.any) return '';
 	const st = stepOf(m, MONTH);
-	if (st && st.step > 1) return `every ${st.step} months${st.from > 1 ? ` starting in ${MONTH_NAMES[st.from - 1]}` : ''}`;
+	if (st && st.step > 1) return tr('every {step} months', { step: st.step }) + (st.from > 1 ? ` ${tr('starting in {month}', { month: tr(MONTHS[st.from - 1]!) })}` : '');
 	const r = runs(m.values);
-	if (r.length === 1 && r[0]![1] - r[0]![0] >= 2) return `from ${MONTH_NAMES[r[0]![0] - 1]} through ${MONTH_NAMES[r[0]![1] - 1]}`;
-	return `in ${list(m.values.map((v) => MONTH_NAMES[v - 1]!))}`;
+	if (r.length === 1 && r[0]![1] - r[0]![0] >= 2) return tr('from {from} through {to}', {
+		from: tr(MONTHS[r[0]![0] - 1]!),
+		to: tr(MONTHS[r[0]![1] - 1]!)
+	});
+	return tr('in {months}', {
+		months: list(
+			m.values.map((v) => tr(MONTHS[v - 1]!)),
+			tr
+		)
+	});
 }
 
-export function describeCron(c: Cron): string {
-	if (c.reboot) return 'Once, when the system starts up';
-	const parts = [describeTime(c), describeDays(c), describeMonths(c)];
-	if (c.year && !c.year.any) parts.push(`in ${list(runs(c.year.values).map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)))}`);
+export function describeCron(c: Cron, tr: Translator = english): string {
+	if (c.reboot) return tr('Once, when the system starts up');
+	const parts = [describeTime(c, tr), describeDays(c, tr), describeMonths(c, tr)];
+	if (c.year && !c.year.any) parts.push(tr('in {years}', {
+		years: list(
+			runs(c.year.values).map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)),
+			tr
+		)
+	}));
 	return parts.filter(Boolean).join(', ');
 }
 

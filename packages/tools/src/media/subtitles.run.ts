@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
 import type { VideoSample } from 'mediabunny';
 import { loadFonts, scriptsIn, type Script } from '../lib/fonts';
 import { createCanvas, ctx2d } from '../lib/image';
@@ -119,11 +119,14 @@ export const run: RunFn = async (files, params, ctx) => {
 		// Pair by name (clip.mp4 + clip.srt); a single subtitle file goes with every video.
 		const sub = subs.find((s) => stem(s.name) === stem(v.name)) ?? (subs.length === 1 ? subs[0] : subs[i]);
 		if (!sub) {
-			ctx.log(`No subtitles for “${v.name}” — skipped.`);
+			ctx.log(phrase('No subtitles for “{name}” — skipped.', { name: v.name }));
 			continue;
 		}
 		const cues: Cue[] = parseSubtitles(await sub.blob.text());
-		if (!cues.length) throw new ToolError(`No subtitles found in “${sub.name}”.`, 'Use an .srt or .vtt file with timed lines.');
+		if (!cues.length) throw new ToolError(
+			phrase('No subtitles found in “{name}”.', { name: sub.name }),
+			'Use an .srt or .vtt file with timed lines.'
+		);
 		const font = await captionFonts(cues.map((c) => c.text).join(' '), ctx);
 		if (!textDraws(font)) {
 			throw new ToolError(
@@ -171,8 +174,16 @@ export const run: RunFn = async (files, params, ctx) => {
 			return new M.VideoSample(pixels.data, { format: 'RGBA', codedWidth: w, codedHeight: h, timestamp: sample.timestamp, duration: sample.duration });
 		};
 		const out = await transcode(v, { container, video: { process, forceTranscode: true } }, ctx);
-		if (!burned) throw new ToolError(`None of the subtitles in “${sub.name}” fall within “${v.name}”.`, 'Check that the times match the video.');
-		ctx.log(`${v.name}: ${cues.length} subtitle${cues.length === 1 ? '' : 's'} burned in from ${sub.name}`);
+		if (!burned) throw new ToolError(
+			phrase('None of the subtitles in “{name}” fall within “{name2}”.', { name: sub.name, name2: v.name }),
+			'Check that the times match the video.'
+		);
+		ctx.log(
+			phrase(
+				cues.length === 1 ? '{name}: {count} subtitle burned in from {name2}' : '{name}: {count} subtitles burned in from {name2}',
+				{ name: v.name, count: cues.length, name2: sub.name }
+			)
+		);
 		const info = CONTAINERS[container];
 		results.push(makeFile(renameFile(v.name, { ext: info.ext, suffix: 'subtitled' }), info.mime, u8Part(out.bytes)));
 	}

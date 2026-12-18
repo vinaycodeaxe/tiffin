@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import { durationTotal, elapsedText } from '@tiffin/tools/lib/duration';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -14,10 +15,16 @@
 	const answer = $derived(evaluate(() => durationTotal(input)));
 </script>
 
-<Desk {takeFiles} title="Add or subtract" output="Total duration" onreset={() => (input = '')}>
+<Desk
+	{takeFiles}
+	title={tr('Add or subtract')}
+	output={tr('Total duration')}
+	onreset={() => (input = '')}
+>
 	<label>
-		Durations
+		{tr('Durations')}
 		<textarea
+			dir="auto"
 			class="input"
 			autocomplete="off"
 			spellcheck="false"
@@ -26,43 +33,44 @@
 			bind:value={input}></textarea>
 	</label>
 	<p class="muted hint">
-		Use H:MM:SS or M:SS, or a number with d, h, min, s, ms, us or ns. Use one duration per line or
-		join them with + and −. Prefix a duration with − to subtract it.
+		{tr(
+			'Use H:MM:SS or M:SS, or a number with d, h, min, s, ms, us or ns. Use one duration per line or join them with + and −. Prefix a duration with − to subtract it.'
+		)}
 	</p>
 	<p class="muted hint">
-		Up to 100 durations, with up to 9 decimal places and nanosecond precision.
+		{tr('Up to 100 durations, with up to 9 decimal places and nanosecond precision.')}
 	</p>
 	{#snippet actions()}
-		<Button onclick={() => (input = example)}>Try example</Button>
+		<Button onclick={() => (input = example)}>{tr('Try example')}</Button>
 	{/snippet}
 	{#snippet results()}
 		{#if answer.result}
 			{@const sum = answer.result}
 			<p class="answer mono" role="status">{elapsedText(sum.total)}</p>
-			<p class="muted hint">Hours : minutes : seconds, without wrapping at 24 hours.</p>
+			<p class="muted hint">{tr('Hours : minutes : seconds, without wrapping at 24 hours.')}</p>
 			<dl class="facts">
 				<div>
-					<dt>Total seconds</dt>
+					<dt>{tr('Total seconds')}</dt>
 					<dd>{sum.seconds}</dd>
 				</div>
 				<div>
-					<dt>ISO 8601 duration</dt>
+					<dt>{tr('ISO 8601 duration')}</dt>
 					<dd class="mono">{sum.iso}</dd>
 				</div>
 			</dl>
 			<div class="actions">
-				<CopyButton label="Copy ISO duration" text={sum.iso} />
+				<CopyButton label={tr('Copy ISO duration')} text={sum.iso} />
 				{#key input}
 					<PrivateDownload
-						label="Download ISO text"
+						label={tr('Download ISO text')}
 						file={makeFile('duration.txt', 'text/plain', sum.iso)}
 					/>
 				{/key}
 			</div>
 		{:else if input}
-			<p role="alert">{answer.error}</p>
+			<p role="alert">{tr(answer.error)}</p>
 		{:else}
-			<p>Enter elapsed times to see the sum. No dates or time zones are involved.</p>
+			<p>{tr('Enter elapsed times to see the sum. No dates or time zones are involved.')}</p>
 		{/if}
 	{/snippet}
 </Desk>

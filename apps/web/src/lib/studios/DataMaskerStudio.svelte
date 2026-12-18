@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { extOf, ToolError, type TFile } from '@tiffin/core';
+	import { extOf, ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+
 	import {
 		maskData,
 		maskDocument,
@@ -22,7 +24,7 @@
 	let doc = $state.raw<ReturnType<typeof maskDocument>>();
 	const actions = new SvelteMap<string, MaskAction>();
 	let result = $state.raw<Awaited<ReturnType<typeof maskData>>>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let progress = $state('');
 	let current = 0;
 
@@ -36,7 +38,7 @@
 		doc = undefined;
 		actions.clear();
 	}
-	function clear(message = '') {
+	function clear(message: UiMessage = '') {
 		clearFields();
 		source = '';
 		format = 'auto';
@@ -57,7 +59,7 @@
 	async function load(file: TFile) {
 		clear();
 		const id = current;
-		progress = 'Opening data…';
+		progress = uiLabel('Opening data…');
 		try {
 			const ext = extOf(file.name);
 			if (ext === 'csv' || ext === 'json') format = ext;
@@ -82,7 +84,7 @@
 		if (!doc) return;
 		invalidate();
 		const id = current;
-		progress = 'Preparing and reopening the copy…';
+		progress = uiLabel('Preparing and reopening the copy…');
 		try {
 			const out = await maskData(doc, actions);
 			if (id === current) result = out;
@@ -94,18 +96,19 @@
 	}
 </script>
 
-<PrivacyPanel label="Mask data" onclear={() => clear()}>
+<PrivacyPanel label={tr('Mask data')} onclear={() => clear()}>
 	<PrivateFile
 		{takeFiles}
-		title="Drop a CSV or JSON file"
-		hint="UTF-8, up to 512 KiB. For CSV, include a header and use commas."
+		title={tr('Drop a CSV or JSON file')}
+		hint={tr('UTF-8, up to 512 KiB. For CSV, include a header and use commas.')}
 		accept={['.csv', '.json', 'text/csv', 'application/json']}
 		onfile={load}
 		onreject={clear}
 	/>
 	<label class="task-field">
-		Original data
+		{tr('Original data')}
 		<textarea
+			dir="auto"
 			class="input"
 			rows="5"
 			bind:value={source}
@@ -116,23 +119,26 @@
 			autocapitalize="off"></textarea>
 	</label>
 	<div class="task-actions">
-		<select class="input" aria-label="Data format" bind:value={format} onchange={clearFields}>
-			<option value="auto">Detect format</option>
+		<select class="input" aria-label={tr('Data format')} bind:value={format} onchange={clearFields}>
+			<option value="auto">{tr('Detect format')}</option>
 			<option value="csv">CSV</option>
 			<option value="json">JSON</option>
 		</select>
-		<Button onclick={review} disabled={!source || !!progress}>Review fields</Button>
+		<Button onclick={review} disabled={!source || !!progress}>{tr('Review fields')}</Button>
 	</div>
 	{#if doc}
-		<h2>Choose what to change</h2>
+		<h2>{tr('Choose what to change')}</h2>
 		<p role="status">
-			{doc.count}
-			{doc.kind === 'csv' ? 'data rows' : 'top-level records'} · {doc.fields.length} fields
+			{tr('{count} {value} · {count2} fields', {
+				count: doc.count,
+				value: doc.kind === 'csv' ? tr('data rows') : tr('top-level records'),
+				count2: doc.fields.length
+			})}
 		</p>
 		<p class="muted">
-			Equal values get matching labels for this copy only.
-			{#if doc.kind === 'json'}<code>[*]</code> means every array item. You can drop properties, not array
-				entries.{/if}
+			{tr('Equal values get matching labels for this copy only.')}
+			{#if doc.kind === 'json'}<code>[*]</code>
+				{tr('means every array item. You can drop properties, not array entries.')}{/if}
 		</p>
 		<ul class="review-list">
 			{#each doc.fields as field (field.id)}
@@ -144,9 +150,9 @@
 							value={actions.get(field.id) ?? 'keep'}
 							onchange={(e) => choose(field.id, e.currentTarget.value)}
 						>
-							<option value="keep">Keep</option>
-							<option value="replace">Replace</option>
-							{#if field.canDrop}<option value="drop">Drop</option>{/if}
+							<option value="keep">{tr('Keep')}</option>
+							<option value="replace">{tr('Replace')}</option>
+							{#if field.canDrop}<option value="drop">{tr('Drop')}</option>{/if}
 						</select>
 					</label>
 				</li>
@@ -154,32 +160,43 @@
 		</ul>
 		<div class="task-actions">
 			<Button variant="primary" onclick={prepare} disabled={!actions.size || !!progress}>
-				Prepare masked copy
+				{tr('Prepare masked copy')}
 			</Button>
 		</div>
 	{/if}
-	{#if progress}<p role="status">{progress}</p>{/if}
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if progress}<p role="status">{tr(progress)}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if result}
-		<h2>Rechecked copy</h2>
+		<h2>{tr('Rechecked copy')}</h2>
 		<p role="status">
-			Reopened {result.rows}
-			{doc?.kind === 'csv' ? 'data rows' : 'top-level records'}. Review the copy before sharing.
-			Masking does not guarantee anonymity.
+			{tr(
+				'Reopened {rows} {value}. Review the copy before sharing. Masking does not guarantee anonymity.',
+				{
+					rows: result.rows,
+					value: doc?.kind === 'csv' ? tr('data rows') : tr('top-level records')
+				}
+			)}
 		</p>
 		{#if result.protectedCells}
 			<p>
-				Prefixed {result.protectedCells} possible formula cells with an apostrophe for spreadsheet use.
+				{tr(
+					'Prefixed {protectedCells} possible formula cells with an apostrophe for spreadsheet use.',
+					{ protectedCells: result.protectedCells }
+				)}
 			</p>
 		{/if}
 		<textarea
+			dir="auto"
 			class="input"
 			readonly
 			rows="6"
-			aria-label="Masked data"
+			aria-label={tr('Masked data')}
 			value={result.copy}
 			spellcheck="false"></textarea>
-		<PrivateDownload file={result.file} label="Download masked {doc?.kind.toUpperCase()}" />
+		<PrivateDownload
+			file={result.file}
+			label={tr('Download masked {kind}', { kind: doc?.kind.toUpperCase() })}
+		/>
 	{/if}
 </PrivacyPanel>
 

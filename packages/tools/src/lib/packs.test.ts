@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { RunContext } from '@tiffin/core';
+import { renderMessage, type RunContext } from '@tiffin/core';
 
 // sha256("abc")
 const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
@@ -25,7 +25,9 @@ const assetUrl = (p: string) => `https://site.example/base${p}`;
 
 function context(packsUrl?: string) {
 	const progress = vi.fn();
-	const ctx = { assetUrl, packsUrl, progress, log: () => {}, signal: new AbortController().signal } as unknown as RunContext;
+	const notify: RunContext['progress'] = (fraction, message) =>
+		progress(fraction, message && renderMessage(message));
+	const ctx = { assetUrl, packsUrl, progress: notify, log: () => {}, signal: new AbortController().signal } as unknown as RunContext;
 	return { ctx, progress };
 }
 

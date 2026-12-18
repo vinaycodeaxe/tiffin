@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
-	import { maxPixels, ToolError, type TFile } from '@tiffin/core';
+	import {
+		maxPixels,
+		ToolError,
+		uiLabel,
+		messageDetail,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+
 	import {
 		cardInsets,
 		drawCard,
@@ -44,11 +53,11 @@
 		{ id: 'compact', label: 'Square thumbnail', width: 800, height: 800 }
 	];
 	const palettes = [
-		{ name: 'Daybreak', start: '#ffd18e', middle: '#f37e98', end: '#7054df' },
-		{ name: 'Deep sea', start: '#101a39', middle: '#154775', end: '#13a695' },
-		{ name: 'Orchid', start: '#5120b0', middle: '#c64191', end: '#ffa150' },
-		{ name: 'Lagoon', start: '#bcf792', middle: '#53dcce', end: '#4263dd' },
-		{ name: 'Graphite', start: '#171b23', middle: '#363e4f', end: '#78839b' }
+		{ name: uiLabel('Daybreak'), start: '#ffd18e', middle: '#f37e98', end: '#7054df' },
+		{ name: uiLabel('Deep sea'), start: '#101a39', middle: '#154775', end: '#13a695' },
+		{ name: uiLabel('Orchid'), start: '#5120b0', middle: '#c64191', end: '#ffa150' },
+		{ name: uiLabel('Lagoon'), start: '#bcf792', middle: '#53dcce', end: '#4263dd' },
+		{ name: uiLabel('Graphite'), start: '#171b23', middle: '#363e4f', end: '#78839b' }
 	];
 	const channels = ['start', 'middle', 'end'] as const;
 	const hex = /^#[0-9a-f]{6}$/i;
@@ -61,11 +70,11 @@
 	let guide = $state(false);
 	let image = $state.raw<ImageBitmap | null>(null);
 	let loading = $state(false);
-	let loadError = $state('');
-	let intakeError = $state('');
+	let loadError = $state<UiMessage>('');
+	let intakeError = $state<UiMessage>('');
 	let canvas: HTMLCanvasElement | undefined = $state();
-	let renderError = $state('');
-	let saveError = $state('');
+	let renderError = $state<UiMessage>('');
+	let saveError = $state<UiMessage>('');
 	let saving = $state(false);
 
 	let sizeId = $state(untrack(() => (isShot ? 'fit' : 'link')));
@@ -122,8 +131,12 @@
 			sizeId === 'custom' &&
 			(![w, h].every((n) => Number.isInteger(n) && n >= 256 && n <= MAX_SIDE) || w * h > MAX_AREA)
 		)
-			return 'Use whole pixels from 256 to 4,096 on each side, up to 8 megapixels in total.';
-		return validColours ? '' : 'Enter each colour as a six-digit HEX code, for example #4050ff.';
+			return uiLabel(
+				'Use whole pixels from 256 to 4,096 on each side, up to 8 megapixels in total.'
+			);
+		return validColours
+			? ''
+			: uiLabel('Enter each colour as a six-digit HEX code, for example #4050ff.');
 	});
 
 	onMount(() => {
@@ -182,7 +195,7 @@
 				if (cancelled) return;
 				loadError =
 					error instanceof ToolError
-						? error.message
+						? messageDetail(error)
 						: 'Could not read that image. Try another file.';
 				loading = false;
 			}
@@ -221,7 +234,7 @@
 		} catch (error) {
 			renderError =
 				error instanceof ToolError
-					? error.message
+					? messageDetail(error)
 					: 'Could not draw the preview. Try a smaller size.';
 		}
 		const target = canvas;
@@ -244,7 +257,9 @@
 				downloads.save({ name: `${name}.png`, type: blob.type, blob });
 		} catch (error) {
 			saveError =
-				error instanceof ToolError ? error.message : 'Could not download the PNG. Try again.';
+				error instanceof ToolError
+					? messageDetail(error)
+					: 'Could not download the PNG. Try again.';
 		} finally {
 			saving = false;
 		}
@@ -265,10 +280,10 @@
 	min = 0
 )}
 	<label class="slider">
-		<span>{label}</span>
+		<span>{tr(label)}</span>
 		<input
 			type="range"
-			aria-label={label}
+			aria-label={tr(label)}
 			{min}
 			{max}
 			{value}
@@ -282,20 +297,24 @@
 {#if isShot && !reviewing}
 	<div class="card row review-mode">
 		<div>
-			<h2>Screenshot privacy review</h2>
+			<h2>{tr('Screenshot privacy review')}</h2>
 			<p class="muted">
-				Screenshots aren't added to your shelf. Cover details, add annotations and inspect the PNG.
+				{tr(
+					"Screenshots aren't added to your shelf. Cover details, add annotations and inspect the PNG."
+				)}
 			</p>
 		</div>
-		<Button icon="shield" onclick={() => (reviewing = true)}>Private review & markup</Button>
+		<Button icon="shield" onclick={() => (reviewing = true)}>
+			{tr('Private review & markup')}
+		</Button>
 	</div>
 {/if}
 {#if reviewing}
 	<div class="actions review-mode">
-		<Button icon="trash" onclick={exitReview}>Clear & return to framing</Button>
+		<Button icon="trash" onclick={exitReview}>{tr('Clear & return to framing')}</Button>
 	</div>
 	{#await import('./publishing/ScreenshotReview.svelte')}
-		<p role="status">Opening private review…</p>
+		<p role="status">{tr('Opening private review…')}</p>
 	{:then { default: Review }}
 		<Review
 			takeFiles={takeScreenshot}
@@ -303,24 +322,28 @@
 			framing={{ frame, gradient, size: sizeId === 'fit' ? undefined : size, error: designError }}
 		/>
 	{:catch}
-		<p role="alert">Could not open review. Open it once while online to save it for offline use.</p>
+		<p role="alert">
+			{tr('Could not open review. Open it once while online to save it for offline use.')}
+		</p>
 	{/await}
 {:else}
 	<div class="studio">
-		<section class="card preview" aria-label="Live preview">
+		<section class="card preview" aria-label={tr('Live preview')}>
 			<div class="row">
-				<h2>{isShot && !source ? 'Sample screenshot' : 'Live preview'}</h2>
-				{#if !renderError}<span class="mono muted">{size.width} × {size.height} px</span>{/if}
+				<h2>{isShot && !source ? tr('Sample screenshot') : tr('Live preview')}</h2>
+				{#if !renderError}<span class="mono muted">
+						{tr('{width} × {height} px', { width: size.width, height: size.height })}
+					</span>{/if}
 			</div>
 			<div
 				class="stage grid-bg"
 				class:invalid={!!renderError || loading || !!loadError}
 				role="img"
 				aria-label={isShot
-					? 'Framed screenshot'
+					? tr('Framed screenshot')
 					: isCard
-						? `Card: ${card.headline}`
-						: `Gradient: ${css}`}
+						? tr('Card: {headline}', { headline: card.headline })
+						: tr('Gradient: {css}', { css })}
 			>
 				<div class="art" style:--ratio={size.width / size.height}>
 					<canvas bind:this={canvas}></canvas>
@@ -335,7 +358,7 @@
 					{accept}
 					multiple={false}
 					paste
-					title={isShot ? 'Screenshot input' : 'Photo input'}
+					title={isShot ? tr('Screenshot input') : tr('Photo input')}
 					onfiles={([file]: File[]) => {
 						intakeError = '';
 						source = file;
@@ -355,17 +378,17 @@
 								onclick={choose}
 								variant={isShot && !source ? 'primary' : 'secondary'}
 							>
-								{source ? 'Replace' : isShot ? 'Choose screenshot' : 'Add photo'}
+								{source ? tr('Replace') : isShot ? tr('Choose screenshot') : tr('Add photo')}
 							</Button>
 							<span class="muted" role="status">
-								{loading ? 'Opening…' : (source?.name ?? 'Drop or paste an image')}
+								{loading ? tr('Opening…') : (source?.name ?? tr('Drop or paste an image'))}
 							</span>
 							{#if source}
 								<Button
 									size="sm"
 									variant="ghost"
 									icon="x"
-									aria-label="Remove image"
+									aria-label={tr('Remove image')}
 									onclick={() => (source = undefined)}
 								/>
 							{/if}
@@ -375,9 +398,9 @@
 			{:else}
 				<code>{css}</code>
 			{/if}
-			{#if problem}<p class="error" role="alert">{problem}</p>{/if}
+			{#if problem}<p class="error" role="alert">{tr(problem)}</p>{/if}
 			<div class="actions">
-				{#if mode === 'gradient'}<CopyButton text={css} label="Copy CSS" size="md" />{/if}
+				{#if mode === 'gradient'}<CopyButton text={css} label={tr('Copy CSS')} size="md" />{/if}
 				<Button
 					variant="primary"
 					icon="download"
@@ -385,7 +408,7 @@
 					disabled={saving || loading || !!loadError || !!renderError || (isShot && !image)}
 					onclick={save}
 				>
-					Download PNG
+					{tr('Download PNG')}
 				</Button>
 			</div>
 		</section>
@@ -395,21 +418,21 @@
 {/if}
 
 {#snippet design()}
-	<section class="card controls" aria-label="Design">
+	<section class="card controls" aria-label={tr('Design')}>
 		<label>
-			Output size
+			{tr('Output size')}
 			<select class="input" bind:value={sizeId}>
-				{#if isShot}<option value="fit">Fit screenshot</option>{/if}
+				{#if isShot}<option value="fit">{tr('Fit screenshot')}</option>{/if}
 				{#each presets as s (s.id)}
-					<option value={s.id}>{s.label} · {s.width} × {s.height}</option>
+					<option value={s.id}>{tr(s.label)} · {s.width} × {s.height}</option>
 				{/each}
-				<option value="custom">Custom size</option>
+				<option value="custom">{tr('Custom size')}</option>
 			</select>
 		</label>
 		{#if sizeId === 'custom'}
 			<div class="pair">
 				<label>
-					Width (px)<input
+					{tr('Width (px)')}<input
 						class="input"
 						type="number"
 						min="256"
@@ -418,7 +441,7 @@
 					/>
 				</label>
 				<label>
-					Height (px)<input
+					{tr('Height (px)')}<input
 						class="input"
 						type="number"
 						min="256"
@@ -431,9 +454,9 @@
 
 		{#if isShot}
 			<div class="choice">
-				<span>Window frame</span>
+				<span>{tr('Window frame')}</span>
 				<Segmented
-					label="Window frame"
+					label={tr('Window frame')}
 					bind:value={frame.style}
 					options={[
 						{ value: 'dark', label: 'Dark' },
@@ -445,29 +468,37 @@
 				/>
 			</div>
 			{@render slider('Padding', frame.padding, 40, '%', (n) => (frame.padding = n))}
-			{@render slider('Corners', frame.radius, 64, ' px', (n) => (frame.radius = n))}
-			{@render slider('Shadow', frame.shadow, 100, '%', (n) => (frame.shadow = n))}
+			{@render slider(uiLabel('Corners'), frame.radius, 64, ' px', (n) => (frame.radius = n))}
+			{@render slider(uiLabel('Shadow'), frame.shadow, 100, '%', (n) => (frame.shadow = n))}
 		{:else if isCard}
 			<label>
-				Headline<textarea class="input" rows="2" maxlength="160" bind:value={card.headline}
-				></textarea>
+				{tr('Headline')}<textarea
+					dir="auto"
+					class="input"
+					rows="2"
+					maxlength="160"
+					bind:value={card.headline}></textarea>
 			</label>
 			<label>
-				Supporting line (optional)<input class="input" maxlength="120" bind:value={card.detail} />
+				{tr('Supporting line (optional)')}<input
+					class="input"
+					maxlength="120"
+					bind:value={card.detail}
+				/>
 			</label>
 			<div class="pair">
 				<label>
-					Typeface
+					{tr('Typeface')}
 					<select class="input" bind:value={card.font}>
-						<option value="sans-bold">Bold</option>
-						<option value="serif">Serif</option>
-						<option value="mono">Mono</option>
+						<option value="sans-bold">{tr('Bold')}</option>
+						<option value="serif">{tr('Serif')}</option>
+						<option value="mono">{tr('Mono')}</option>
 					</select>
 				</label>
-				<label>Text colour<input type="color" bind:value={card.colour} /></label>
+				<label>{tr('Text colour')}<input type="color" bind:value={card.colour} /></label>
 			</div>
 			<Segmented
-				label="Text alignment"
+				label={tr('Text alignment')}
 				bind:value={card.align}
 				options={[
 					{ value: 'left', label: 'Left' },
@@ -476,34 +507,42 @@
 				]}
 			/>
 			{#if image}
-				{@render slider('Photo overlay', card.overlay, 100, '%', (n) => (card.overlay = n))}
+				{@render slider(
+					uiLabel('Photo overlay'),
+					card.overlay,
+					100,
+					'%',
+					(n) => (card.overlay = n)
+				)}
 			{:else}
 				<label class="check">
-					<input type="checkbox" bind:checked={card.accents} /> Circle accents
+					<input type="checkbox" bind:checked={card.accents} />
+					{tr('Circle accents')}
 				</label>
 			{/if}
 			<label>
-				Caption placement
+				{tr('Caption placement')}
 				<select class="input" bind:value={card.placement}>
-					<option value="top">Top</option>
-					<option value="middle">Middle</option>
-					<option value="bottom">Bottom</option>
+					<option value="top">{tr('Top')}</option>
+					<option value="middle">{tr('Middle')}</option>
+					<option value="bottom">{tr('Bottom')}</option>
 				</select>
 			</label>
 			<label>
-				Safe area
+				{tr('Safe area')}
 				<select class="input" bind:value={card.safeArea}>
-					<option value="standard">Standard · 8% sides, 10% ends</option>
-					<option value="wide">Extra room · 14% all round</option>
-					<option value="vertical">Story · 10% sides, 20% ends</option>
+					<option value="standard">{tr('Standard · 8% sides, 10% ends')}</option>
+					<option value="wide">{tr('Extra room · 14% all round')}</option>
+					<option value="vertical">{tr('Story · 10% sides, 20% ends')}</option>
 				</select>
 			</label>
 			<label class="check">
-				<input type="checkbox" bind:checked={guide} /> Show safe area (preview only)
+				<input type="checkbox" bind:checked={guide} />
+				{tr('Show safe area (preview only)')}
 			</label>
 		{:else}
 			<Segmented
-				label="Gradient type"
+				label={tr('Gradient type')}
 				bind:value={kind}
 				options={[
 					{ value: 'linear', label: 'Linear' },
@@ -514,15 +553,17 @@
 		{/if}
 
 		<div class="row divider">
-			<h2>Background</h2>
-			<Button size="sm" variant="ghost" icon="arrow-left-right" onclick={reverse}>Reverse</Button>
+			<h2>{tr('Background')}</h2>
+			<Button size="sm" variant="ghost" icon="arrow-left-right" onclick={reverse}>
+				{tr('Reverse')}
+			</Button>
 		</div>
 		<div class="palettes">
 			{#each palettes as p (p.name)}
 				<button
 					type="button"
-					title={p.name}
-					aria-label="{p.name} palette"
+					title={tr(p.name)}
+					aria-label={tr('{name} palette', { name: tr(p.name) })}
 					aria-pressed={middle && stop === 50 && channels.every((key) => colours[key] === p[key])}
 					style:background="linear-gradient(125deg, {p.start}, {p.middle}, {p.end})"
 					onclick={() => {
@@ -539,17 +580,18 @@
 					{@const label = key === 'start' ? 'Start' : key === 'end' ? 'End' : 'Middle'}
 					<div>
 						<label>
-							{label}
+							{tr(label)}
 							<input
 								type="color"
-								aria-label="{label} colour"
+								aria-label={tr('{label} colour', { label: tr(label) })}
 								value={hex.test(colours[key]) ? colours[key] : '#000000'}
 								oninput={(e) => (colours[key] = e.currentTarget.value)}
 							/>
 						</label>
 						<input
+							dir="ltr"
 							class="input mono"
-							aria-label="{label} HEX"
+							aria-label="{tr(label)} HEX"
 							aria-invalid={!hex.test(colours[key])}
 							maxlength="7"
 							autocomplete="off"
@@ -561,21 +603,31 @@
 			{/each}
 		</div>
 		{#if mode === 'gradient' && kind !== 'mesh'}
-			<label class="check"><input type="checkbox" bind:checked={middle} /> Middle stop</label>
-			{#if middle}{@render slider('Stop position', stop, 99, '%', (n) => (stop = n), 1)}{/if}
+			<label class="check">
+				<input type="checkbox" bind:checked={middle} />
+				{tr('Middle stop')}
+			</label>
+			{#if middle}{@render slider(
+					uiLabel('Stop position'),
+					stop,
+					99,
+					'%',
+					(n) => (stop = n),
+					1
+				)}{/if}
 		{/if}
 		{#if kind === 'linear'}
-			{@render slider('Angle', angle, 360, '°', (n) => (angle = n))}
+			{@render slider(uiLabel('Angle'), angle, 360, '°', (n) => (angle = n))}
 		{:else if kind === 'mesh'}
-			<p>Blend Start and Middle over the End colour.</p>
-			{@render slider('Start X', firstX, 100, '%', (n) => (firstX = n))}
-			{@render slider('Start Y', firstY, 100, '%', (n) => (firstY = n))}
-			{@render slider('Middle X', secondX, 100, '%', (n) => (secondX = n))}
-			{@render slider('Middle Y', secondY, 100, '%', (n) => (secondY = n))}
+			<p>{tr('Blend Start and Middle over the End colour.')}</p>
+			{@render slider(uiLabel('Start X'), firstX, 100, '%', (n) => (firstX = n))}
+			{@render slider(uiLabel('Start Y'), firstY, 100, '%', (n) => (firstY = n))}
+			{@render slider(uiLabel('Middle X'), secondX, 100, '%', (n) => (secondX = n))}
+			{@render slider(uiLabel('Middle Y'), secondY, 100, '%', (n) => (secondY = n))}
 			{@render slider('Spread', spread, 150, '%', (n) => (spread = n), 10)}
 		{:else}
-			{@render slider('Centre X', centreX, 100, '%', (n) => (centreX = n))}
-			{@render slider('Centre Y', centreY, 100, '%', (n) => (centreY = n))}
+			{@render slider(uiLabel('Centre X'), centreX, 100, '%', (n) => (centreX = n))}
+			{@render slider(uiLabel('Centre Y'), centreY, 100, '%', (n) => (centreY = n))}
 		{/if}
 	</section>
 {/snippet}
@@ -733,7 +785,7 @@
 		min-width: 0;
 	}
 	.slider .mono {
-		text-align: right;
+		text-align: end;
 		white-space: nowrap;
 	}
 	.divider {

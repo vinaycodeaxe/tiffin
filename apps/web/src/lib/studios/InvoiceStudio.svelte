@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
-	import { formatBytes } from '@tiffin/core';
+	import { messageDescription, phrase, type UiMessage, formatBytes } from '@tiffin/core';
 	import {
 		amountInWords,
 		computeTotals,
@@ -44,7 +45,7 @@
 	let drafts = $state<Draft[]>([]);
 	let signing = $state(false);
 	let preview: HTMLCanvasElement | undefined = $state();
-	let previewError = $state('');
+	let previewError = $state<UiMessage>('');
 	let pages = $state(0);
 	let rendering = $state(false);
 	let dirty = $state(false);
@@ -74,8 +75,8 @@
 	const words = $derived(
 		amountInWords(doc.kind === 'receipt' ? totals.paid : totals.total, cur, doc.words)
 	);
-	const sellerGst = $derived(validateGstin(doc.seller.gstin));
-	const buyerGst = $derived(validateGstin(doc.buyer.gstin));
+	const sellerGst = $derived(validateGstin(doc.seller.gstin, tr));
+	const buyerGst = $derived(validateGstin(doc.buyer.gstin, tr));
 	const upiOk = $derived(!doc.upi.trim() || validUpi(doc.upi));
 	const fileName = $derived(
 		`${docTitle(doc).replace(/\s+/g, '-')}-${doc.number.replace(/[^\w.-]+/g, '-') || 'draft'}.pdf`
@@ -150,8 +151,7 @@
 				await closePdfjs(pdf);
 			}
 		} catch (e) {
-			if (seq === previewSeq)
-				previewError = `${(e as Error).message}${(e as { hint?: string }).hint ? ` ${(e as { hint?: string }).hint}` : ''}`;
+			if (seq === previewSeq) previewError = messageDescription(e);
 		} finally {
 			if (seq === previewSeq) rendering = false;
 		}
@@ -181,7 +181,7 @@
 			toasts.show({
 				kind: 'error',
 				title: "Couldn't create the PDF",
-				body: `${(e as Error).message} ${(e as { hint?: string }).hint ?? ''}`
+				body: messageDescription(e)
 			});
 		}
 	}
@@ -221,7 +221,7 @@
 		toasts.show({
 			kind: 'success',
 			title: 'Copied into a new document',
-			body: `Number ${copy.number}`
+			body: phrase('Number {number}', { number: copy.number })
 		});
 	}
 
@@ -250,7 +250,7 @@
 			toasts.show({
 				kind: 'error',
 				title: "Couldn't import that file",
-				body: (e as Error).message
+				body: messageDescription(e)
 			});
 		}
 	}
@@ -322,13 +322,15 @@
 </script>
 
 <datalist id="gst-rates">
-	{#each gstRatesFor(doc.date) as r (r.rate)}<option value={r.rate} label="{r.label} · {r.note}"
+	{#each gstRatesFor(doc.date) as r (r.rate)}<option
+			value={r.rate}
+			label="{tr(r.label)} · {tr(r.note)}"
 		></option>{/each}
 </datalist>
 
 <div class="workspaces no-print">
 	<Segmented
-		label="Invoice workspace"
+		label={tr('Invoice workspace')}
 		bind:value={workspace}
 		options={[
 			{ value: 'standard', label: 'Standard documents' },
@@ -338,11 +340,13 @@
 	/>
 	<p class="muted">
 		{#if workspace === 'standard'}
-			Standard documents save drafts and business details in this browser. Choose Hourly invoice or
-			Credit note before entering private work.
+			{tr(
+				'Standard documents save drafts and business details in this browser. Choose Hourly invoice or Credit note before entering private work.'
+			)}
 		{:else}
-			Private workspace: no draft, profile or number is saved. Download or print before switching
-			views or leaving. Your standard document is unchanged.
+			{tr(
+				'Private workspace: no draft, profile or number is saved. Download or print before switching views or leaving. Your standard document is unchanged.'
+			)}
 		{/if}
 	</p>
 </div>
@@ -357,74 +361,90 @@
 	<div class="form">
 		<section class="card pane" aria-labelledby="inv-doc-h">
 			<div class="row between">
-				<h2 id="inv-doc-h" class="h">Document</h2>
+				<h2 id="inv-doc-h" class="h">{tr('Document')}</h2>
 				<div class="row">
-					<Button size="sm" variant="ghost" icon="plus" onclick={() => start(doc.kind)}>New</Button>
-					<Button size="sm" variant="ghost" icon="copy" onclick={duplicate}>Duplicate</Button>
+					<Button size="sm" variant="ghost" icon="plus" onclick={() => start(doc.kind)}>
+						{tr('New')}
+					</Button>
+					<Button size="sm" variant="ghost" icon="copy" onclick={duplicate}>
+						{tr('Duplicate')}
+					</Button>
 				</div>
 			</div>
 			<Segmented
-				label="Document type"
+				label={tr('Document type')}
 				bind:value={() => doc.kind, (v) => setKind(v)}
 				options={KINDS}
 			/>
 			<div class="grid3">
 				<label class="field">
 					<span class="label">
-						{doc.kind === 'quotation'
-							? 'Quotation'
-							: doc.kind === 'receipt'
-								? 'Receipt'
-								: 'Invoice'} number
+						{tr('{value} number', {
+							value:
+								doc.kind === 'quotation'
+									? tr('Quotation')
+									: doc.kind === 'receipt'
+										? tr('Receipt')
+										: tr('Invoice')
+						})}
 					</span>
-					<input id="inv-number" class="input mono" bind:value={doc.number} autocomplete="off" />
+					<input
+						dir="ltr"
+						id="inv-number"
+						class="input mono"
+						bind:value={doc.number}
+						autocomplete="off"
+					/>
 				</label>
 				<label class="field">
-					<span class="label">Date</span>
+					<span class="label">{tr('Date')}</span>
 					<input class="input" type="date" bind:value={doc.date} />
 				</label>
 				{#if doc.kind !== 'receipt'}
 					<label class="field">
-						<span class="label">{doc.kind === 'quotation' ? 'Valid until' : 'Due date'}</span>
+						<span class="label">
+							{doc.kind === 'quotation' ? tr('Valid until') : tr('Due date')}
+						</span>
 						<input class="input" type="date" bind:value={doc.dueDate} />
 					</label>
 				{/if}
 				<label class="field">
-					<span class="label">Currency</span>
+					<span class="label">{tr('Currency')}</span>
 					<select class="input" bind:value={() => doc.currency, setCurrency}>
 						{#each CURRENCIES as c (c.code)}<option value={c.code}>
-								{c.code} · {c.major[1]}
+								{c.code} · {tr(c.major[1])}
 							</option>{/each}
 					</select>
 				</label>
 				<label class="field">
-					<span class="label">Amount in words</span>
+					<span class="label">{tr('Amount in words')}</span>
 					<select class="input" bind:value={doc.words}>
-						<option value="indian">Lakh / crore</option>
-						<option value="international">Million / billion</option>
+						<option value="indian">{tr('Lakh / crore')}</option>
+						<option value="international">{tr('Million / billion')}</option>
 					</select>
 				</label>
 				<label class="field">
-					<span class="label">Accent colour</span>
+					<span class="label">{tr('Accent colour')}</span>
 					<input class="color" type="color" bind:value={doc.accent} />
 				</label>
 			</div>
 			<label class="check">
-				<input type="checkbox" bind:checked={doc.gst} /> Indian GST (CGST/SGST/IGST, GSTIN, HSN/SAC)
+				<input type="checkbox" bind:checked={doc.gst} />
+				{tr('Indian GST (CGST/SGST/IGST, GSTIN, HSN/SAC)')}
 			</label>
 			{#if !doc.gst}
 				<label class="field narrow">
-					<span class="label">Tax name</span>
+					<span class="label">{tr('Tax name')}</span>
 					<input class="input" bind:value={doc.taxLabel} placeholder="VAT" />
 				</label>
 			{/if}
 		</section>
 
 		<section class="card pane" aria-labelledby="inv-seller-h">
-			<h2 id="inv-seller-h" class="h">Your business</h2>
+			<h2 id="inv-seller-h" class="h">{tr('Your business')}</h2>
 			<div class="grid2">
 				<label class="field">
-					<span class="label">Business name</span>
+					<span class="label">{tr('Business name')}</span>
 					<input
 						id="inv-seller-name"
 						class="input"
@@ -436,43 +456,46 @@
 					<label class="field">
 						<span class="label">GSTIN</span>
 						<input
+							dir="ltr"
 							class="input mono"
 							bind:value={doc.seller.gstin}
 							aria-invalid={!sellerGst.ok}
 							aria-describedby="seller-gst-msg"
 							autocomplete="off"
 						/>
-						<span id="seller-gst-msg" class="msg">{sellerGst.message ?? ''}</span>
+						<span id="seller-gst-msg" class="msg">{tr(sellerGst.message ?? '')}</span>
 					</label>
 				{/if}
 			</div>
 			<label class="field">
-				<span class="label">Address</span>
-				<textarea class="input" rows="3" bind:value={doc.seller.address}></textarea>
+				<span class="label">{tr('Address')}</span>
+				<textarea dir="auto" class="input" rows="3" bind:value={doc.seller.address}></textarea>
 			</label>
 			<div class="grid3">
 				{#if doc.gst}
 					<label class="field">
-						<span class="label">State</span>
+						<span class="label">{tr('State')}</span>
 						<select class="input" bind:value={doc.seller.state}>
-							<option value="">Choose…</option>
-							{#each STATES as s (s.code)}<option value={s.code}>{s.code} · {s.name}</option>{/each}
+							<option value="">{tr('Choose…')}</option>
+							{#each STATES as s (s.code)}<option value={s.code}>
+									{s.code} · {tr(s.name)}
+								</option>{/each}
 						</select>
 					</label>
 				{/if}
 				<label class="field">
-					<span class="label">Phone</span>
+					<span class="label">{tr('Phone')}</span>
 					<input class="input" type="tel" bind:value={doc.seller.phone} autocomplete="tel" />
 				</label>
 				<label class="field">
-					<span class="label">Email</span>
+					<span class="label">{tr('Email')}</span>
 					<input class="input" type="email" bind:value={doc.seller.email} autocomplete="email" />
 				</label>
 			</div>
 			<div class="row">
 				<label class="file-btn">
 					<Icon name="image-plus" size={16} />
-					<span>{doc.logo ? 'Change logo' : 'Add logo'}</span>
+					<span>{doc.logo ? tr('Change logo') : tr('Add logo')}</span>
 					<input
 						class="visually-hidden"
 						type="file"
@@ -481,90 +504,97 @@
 					/>
 				</label>
 				{#if doc.logo}
-					<img class="logo" src={doc.logo} alt="Logo preview" />
+					<img class="logo" src={doc.logo} alt={tr('Logo preview')} />
 					<Button size="sm" variant="ghost" icon="x" onclick={() => (doc.logo = '')}>
-						Remove logo
+						{tr('Remove logo')}
 					</Button>
 				{/if}
 			</div>
 		</section>
 
 		<section class="card pane" aria-labelledby="inv-buyer-h">
-			<h2 id="inv-buyer-h" class="h">{doc.kind === 'receipt' ? 'Received from' : 'Customer'}</h2>
+			<h2 id="inv-buyer-h" class="h">
+				{doc.kind === 'receipt' ? tr('Received from') : tr('Customer')}
+			</h2>
 			<div class="grid2">
 				<label class="field">
-					<span class="label">Customer name</span>
+					<span class="label">{tr('Customer name')}</span>
 					<input id="inv-buyer-name" class="input" bind:value={doc.buyer.name} autocomplete="off" />
 				</label>
 				{#if doc.gst}
 					<label class="field">
-						<span class="label">Customer GSTIN (optional)</span>
+						<span class="label">{tr('Customer GSTIN (optional)')}</span>
 						<input
+							dir="ltr"
 							class="input mono"
 							bind:value={doc.buyer.gstin}
 							aria-invalid={!buyerGst.ok}
 							aria-describedby="buyer-gst-msg"
 							autocomplete="off"
 						/>
-						<span id="buyer-gst-msg" class="msg">{buyerGst.message ?? ''}</span>
+						<span id="buyer-gst-msg" class="msg">{tr(buyerGst.message ?? '')}</span>
 					</label>
 				{/if}
 			</div>
 			<label class="field">
-				<span class="label">Address</span>
-				<textarea class="input" rows="3" bind:value={doc.buyer.address}></textarea>
+				<span class="label">{tr('Address')}</span>
+				<textarea dir="auto" class="input" rows="3" bind:value={doc.buyer.address}></textarea>
 			</label>
 			<div class="grid3">
 				{#if doc.gst}
 					<label class="field">
-						<span class="label">Customer state</span>
+						<span class="label">{tr('Customer state')}</span>
 						<select class="input" bind:value={doc.buyer.state}>
-							<option value="">Choose…</option>
-							{#each STATES as s (s.code)}<option value={s.code}>{s.code} · {s.name}</option>{/each}
+							<option value="">{tr('Choose…')}</option>
+							{#each STATES as s (s.code)}<option value={s.code}>
+									{s.code} · {tr(s.name)}
+								</option>{/each}
 						</select>
 					</label>
 					<label class="field">
-						<span class="label">Place of supply</span>
+						<span class="label">{tr('Place of supply')}</span>
 						<select id="inv-pos" class="input" bind:value={doc.placeOfSupply}>
-							<option value="">Same as customer state</option>
-							{#each STATES as s (s.code)}<option value={s.code}>{s.code} · {s.name}</option>{/each}
+							<option value="">{tr('Same as customer state')}</option>
+							{#each STATES as s (s.code)}<option value={s.code}>
+									{s.code} · {tr(s.name)}
+								</option>{/each}
 						</select>
 					</label>
 				{/if}
 				<label class="field">
-					<span class="label">Phone</span>
+					<span class="label">{tr('Phone')}</span>
 					<input class="input" type="tel" bind:value={doc.buyer.phone} autocomplete="off" />
 				</label>
 				<label class="field">
-					<span class="label">Email</span>
+					<span class="label">{tr('Email')}</span>
 					<input class="input" type="email" bind:value={doc.buyer.email} autocomplete="off" />
 				</label>
 			</div>
 			<details>
-				<summary>Different shipping address</summary>
+				<summary>{tr('Different shipping address')}</summary>
 				<label class="field">
-					<span class="label">Ship to</span>
-					<textarea class="input" rows="3" bind:value={doc.shipTo}></textarea>
+					<span class="label">{tr('Ship to')}</span>
+					<textarea dir="auto" class="input" rows="3" bind:value={doc.shipTo}></textarea>
 				</label>
 			</details>
 			{#if doc.gst}
 				<p class="muted small" aria-live="polite">
 					{totals.split === 'intra'
-						? 'Same state: GST is split into CGST + SGST.'
-						: 'Different state or export: IGST applies.'}
+						? tr('Same state: GST is split into CGST + SGST.')
+						: tr('Different state or export: IGST applies.')}
 				</p>
 			{/if}
 		</section>
 
 		<section class="card pane" aria-labelledby="inv-items-h">
-			<h2 id="inv-items-h" class="h">Items</h2>
+			<h2 id="inv-items-h" class="h">{tr('Items')}</h2>
 			<ol class="items">
 				{#each doc.items as it, i (i)}
 					<li class="item">
 						<div class="item-head">
 							<span class="n mono">{i + 1}</span>
 							<label class="field grow">
-								<span class="label">Description</span>
+								<span class="label">{tr('Description')}</span>
 								<input
 									id="inv-item-{i}-desc"
 									class="input"
@@ -576,7 +606,7 @@
 								<Button
 									size="sm"
 									variant="ghost"
-									aria-label="Move item {i + 1} up"
+									aria-label={tr('Move item {index} up', { index: i + 1 })}
 									onclick={() => moveItem(i, -1)}
 									disabled={i === 0}
 								>
@@ -585,7 +615,7 @@
 								<Button
 									size="sm"
 									variant="ghost"
-									aria-label="Move item {i + 1} down"
+									aria-label={tr('Move item {index} down', { index: i + 1 })}
 									onclick={() => moveItem(i, 1)}
 									disabled={i === doc.items.length - 1}
 								>
@@ -595,7 +625,7 @@
 									size="sm"
 									variant="ghost"
 									icon="trash"
-									aria-label="Remove item {i + 1}"
+									aria-label={tr('Remove item {index}', { index: i + 1 })}
 									onclick={() => removeItem(i)}
 								></Button>
 							</div>
@@ -605,6 +635,7 @@
 								<label class="field">
 									<span class="label">HSN/SAC</span>
 									<input
+										dir="ltr"
 										class="input mono"
 										bind:value={it.hsn}
 										inputmode="numeric"
@@ -613,7 +644,7 @@
 								</label>
 							{/if}
 							<label class="field">
-								<span class="label">Qty</span>
+								<span class="label">{tr('Qty')}</span>
 								<input
 									id="inv-item-{i}-qty"
 									class="input mono"
@@ -624,11 +655,16 @@
 								/>
 							</label>
 							<label class="field">
-								<span class="label">Unit</span>
-								<input class="input" bind:value={it.unit} placeholder="pcs" autocomplete="off" />
+								<span class="label">{tr('Unit')}</span>
+								<input
+									class="input"
+									bind:value={it.unit}
+									placeholder={tr('pcs')}
+									autocomplete="off"
+								/>
 							</label>
 							<label class="field">
-								<span class="label">Rate ({cur.code})</span>
+								<span class="label">{tr('Rate ({code})', { code: cur.code })}</span>
 								<input
 									id="inv-item-{i}-rate"
 									class="input mono"
@@ -639,7 +675,7 @@
 								/>
 							</label>
 							<label class="field">
-								<span class="label">Disc. %</span>
+								<span class="label">{tr('Disc. %')}</span>
 								<input
 									class="input mono"
 									type="number"
@@ -650,7 +686,7 @@
 								/>
 							</label>
 							<label class="field">
-								<span class="label">{doc.gst ? 'GST' : doc.taxLabel || 'Tax'} %</span>
+								<span class="label">{doc.gst ? 'GST' : doc.taxLabel || tr('Tax')} %</span>
 								<input
 									id="inv-item-{i}-tax"
 									class="input mono"
@@ -663,39 +699,40 @@
 								/>
 							</label>
 							<p class="line-total">
-								<span class="label">Amount</span>
+								<span class="label">{tr('Amount')}</span>
 								<span class="mono">{fmt(totals.lines[i]?.total ?? 0)}</span>
 							</p>
 						</div>
 						{#if doc.gst && gstRateNote(Number(it.tax) || 0, doc.date)}
 							<p class="rate-warn" role="status">
 								<Icon name="info" size={14} />
-								{gstRateNote(Number(it.tax) || 0, doc.date)}
+								{gstRateNote(Number(it.tax) || 0, doc.date, undefined, tr)}
 							</p>
 						{/if}
 					</li>
 				{/each}
 			</ol>
-			<Button icon="plus" onclick={addItem}>Add item</Button>
+			<Button icon="plus" onclick={addItem}>{tr('Add item')}</Button>
 
 			<div class="grid3">
 				<label class="field">
-					<span class="label">Other charges label</span>
+					<span class="label">{tr('Other charges label')}</span>
 					<input class="input" bind:value={doc.chargesLabel} />
 				</label>
 				<label class="field">
-					<span class="label">Other charges ({cur.code})</span>
+					<span class="label">{tr('Other charges ({code})', { code: cur.code })}</span>
 					<input class="input mono" type="number" step="any" bind:value={doc.charges} />
 				</label>
 				<label class="check">
-					<input type="checkbox" bind:checked={doc.roundOff} /> Round off the total
+					<input type="checkbox" bind:checked={doc.roundOff} />
+					{tr('Round off the total')}
 				</label>
 			</div>
 			{#if doc.kind !== 'quotation'}
 				<div class="grid3">
 					<label class="field">
 						<span class="label">
-							{doc.kind === 'receipt' ? 'Amount received (blank = full)' : 'Already paid'} ({cur.code})
+							{doc.kind === 'receipt' ? tr('Amount received (blank = full)') : tr('Already paid')} ({cur.code})
 						</span>
 						<input
 							class="input mono"
@@ -707,19 +744,20 @@
 					</label>
 					{#if doc.kind === 'receipt'}
 						<label class="field">
-							<span class="label">Paid by</span>
+							<span class="label">{tr('Paid by')}</span>
 							<input
 								class="input"
 								bind:value={doc.paymentMethod}
-								placeholder="UPI, cash, bank transfer…"
+								placeholder={tr('UPI, cash, bank transfer…')}
 							/>
 						</label>
 						<label class="field">
-							<span class="label">Reference</span>
+							<span class="label">{tr('Reference')}</span>
 							<input
+								dir="ltr"
 								class="input mono"
 								bind:value={doc.paymentRef}
-								placeholder="UTR / cheque no."
+								placeholder={tr('UTR / cheque no.')}
 							/>
 						</label>
 					{/if}
@@ -728,32 +766,32 @@
 
 			<dl class="totals" aria-live="polite">
 				<div>
-					<dt>Subtotal</dt>
+					<dt>{tr('Subtotal')}</dt>
 					<dd>{fmt(totals.subtotal)}</dd>
 				</div>
 				{#if totals.discount}<div>
-						<dt>Discount</dt>
+						<dt>{tr('Discount')}</dt>
 						<dd>-{fmt(totals.discount)}</dd>
 					</div>{/if}
 				{#each totals.taxes as t (t.label)}<div>
-						<dt>{t.label}</dt>
+						<dt>{tr(t.label)}</dt>
 						<dd>{fmt(t.amount)}</dd>
 					</div>{/each}
 				{#if totals.charges}<div>
-						<dt>{doc.chargesLabel || 'Other charges'}</dt>
+						<dt>{doc.chargesLabel || tr('Other charges')}</dt>
 						<dd>{fmt(totals.charges)}</dd>
 					</div>{/if}
 				{#if totals.roundOff}<div>
-						<dt>Round off</dt>
+						<dt>{tr('Round off')}</dt>
 						<dd>{fmt(totals.roundOff)}</dd>
 					</div>{/if}
 				<div class="grand">
-					<dt>Total</dt>
+					<dt>{tr('Total')}</dt>
 					<dd id="inv-total">{fmt(totals.total)}</dd>
 				</div>
 				{#if totals.paid && doc.kind !== 'receipt'}
 					<div>
-						<dt>Balance due</dt>
+						<dt>{tr('Balance due')}</dt>
 						<dd>{fmt(totals.balance)}</dd>
 					</div>
 				{/if}
@@ -762,15 +800,16 @@
 		</section>
 
 		<section class="card pane" aria-labelledby="inv-pay-h">
-			<h2 id="inv-pay-h" class="h">Payment details</h2>
+			<h2 id="inv-pay-h" class="h">{tr('Payment details')}</h2>
 			<div class="grid3">
 				<label class="field">
-					<span class="label">Account name</span>
+					<span class="label">{tr('Account name')}</span>
 					<input class="input" bind:value={doc.bank.name} autocomplete="off" />
 				</label>
 				<label class="field">
-					<span class="label">Account number</span>
+					<span class="label">{tr('Account number')}</span>
 					<input
+						dir="ltr"
 						class="input mono"
 						bind:value={doc.bank.account}
 						inputmode="numeric"
@@ -779,19 +818,19 @@
 				</label>
 				<label class="field">
 					<span class="label">IFSC</span>
-					<input class="input mono" bind:value={doc.bank.ifsc} autocomplete="off" />
+					<input dir="ltr" class="input mono" bind:value={doc.bank.ifsc} autocomplete="off" />
 				</label>
 				<label class="field">
-					<span class="label">Bank</span>
+					<span class="label">{tr('Bank')}</span>
 					<input class="input" bind:value={doc.bank.bank} autocomplete="off" />
 				</label>
 				<label class="field">
-					<span class="label">Branch</span>
+					<span class="label">{tr('Branch')}</span>
 					<input class="input" bind:value={doc.bank.branch} autocomplete="off" />
 				</label>
 				<label class="field">
-					<span class="label">SWIFT (international)</span>
-					<input class="input mono" bind:value={doc.bank.swift} autocomplete="off" />
+					<span class="label">{tr('SWIFT (international)')}</span>
+					<input dir="ltr" class="input mono" bind:value={doc.bank.swift} autocomplete="off" />
 				</label>
 			</div>
 			{#if cur.code === 'INR'}
@@ -799,6 +838,7 @@
 					<label class="field">
 						<span class="label">UPI ID</span>
 						<input
+							dir="ltr"
 							id="inv-upi"
 							class="input mono"
 							bind:value={doc.upi}
@@ -807,74 +847,85 @@
 							aria-describedby="upi-msg"
 							autocomplete="off"
 						/>
-						<span id="upi-msg" class="msg">{upiOk ? '' : 'A UPI ID looks like name@bank.'}</span>
+						<span id="upi-msg" class="msg">
+							{upiOk ? '' : tr('A UPI ID looks like name@bank.')}
+						</span>
 					</label>
 					<label class="check">
-						<input type="checkbox" bind:checked={doc.showUpiQr} /> Print a “scan to pay” UPI QR code
+						<input type="checkbox" bind:checked={doc.showUpiQr} />
+						{tr('Print a “scan to pay” UPI QR code')}
 					</label>
 				</div>
 			{/if}
 		</section>
 
 		<section class="card pane" aria-labelledby="inv-notes-h">
-			<h2 id="inv-notes-h" class="h">Notes, terms & signature</h2>
+			<h2 id="inv-notes-h" class="h">{tr('Notes, terms & signature')}</h2>
 			<label class="field">
-				<span class="label">Notes</span>
+				<span class="label">{tr('Notes')}</span>
 				<textarea
+					dir="auto"
 					class="input"
 					rows="2"
 					bind:value={doc.notes}
-					placeholder="Thank you for your business!"></textarea>
+					placeholder={tr('Thank you for your business!')}></textarea>
 			</label>
 			<label class="field">
-				<span class="label">Terms & conditions</span>
+				<span class="label">{tr('Terms & conditions')}</span>
 				<textarea
+					dir="auto"
 					class="input"
 					rows="3"
 					bind:value={doc.terms}
-					placeholder="Payment due within 15 days."></textarea>
+					placeholder={tr('Payment due within 15 days.')}></textarea>
 			</label>
 			<div class="row">
 				<Button icon="pen-line" onclick={() => (signing = true)}>
-					{doc.signature ? 'Change signature' : 'Add signature'}
+					{doc.signature ? tr('Change signature') : tr('Add signature')}
 				</Button>
 				{#if doc.signature}
-					<img class="sig" src={doc.signature} alt="Signature preview" />
+					<img class="sig" src={doc.signature} alt={tr('Signature preview')} />
 					<Button size="sm" variant="ghost" icon="x" onclick={() => (doc.signature = '')}>
-						Remove
+						{tr('Remove')}
 					</Button>
 				{/if}
 				<label class="field grow">
-					<span class="label">Signatory name</span>
-					<input class="input" bind:value={doc.signatory} placeholder="Authorised signatory" />
+					<span class="label">{tr('Signatory name')}</span>
+					<input
+						class="input"
+						bind:value={doc.signatory}
+						placeholder={tr('Authorised signatory')}
+					/>
 				</label>
 			</div>
 		</section>
 	</div>
 
 	<aside class="side">
-		<section class="card pane sticky" aria-label="Preview and download">
+		<section class="card pane sticky" aria-label={tr('Preview and download')}>
 			<div class="row between">
-				<h2 class="h">{docTitle(doc)}</h2>
+				<h2 class="h">{tr(docTitle(doc))}</h2>
 				<span class="muted small" aria-live="polite">
-					{rendering ? 'Updating…' : pages > 1 ? `Page 1 of ${pages}` : ''}
+					{rendering ? tr('Updating…') : pages > 1 ? tr('Page 1 of {pages}', { pages }) : ''}
 				</span>
 			</div>
-			<div class="paper" role="img" aria-label="Preview of page 1 of the PDF">
+			<div class="paper" role="img" aria-label={tr('Preview of page 1 of the PDF')}>
 				<canvas bind:this={preview} aria-hidden="true"></canvas>
 			</div>
 			{#if previewError}<p class="err" role="alert">
 					<Icon name="triangle-exclamation-point" size={16} />
-					{previewError}
+					{tr(previewError)}
 				</p>{/if}
 			<Button variant="primary" size="lg" full icon="download" onclick={downloadPdf}>
-				Download PDF
+				{tr('Download PDF')}
 			</Button>
 			<div class="row">
-				<Button size="sm" variant="ghost" icon="file-down" onclick={exportJson}>Export JSON</Button>
+				<Button size="sm" variant="ghost" icon="file-down" onclick={exportJson}>
+					{tr('Export JSON')}
+				</Button>
 				<label class="file-btn small-btn">
 					<Icon name="upload" size={16} />
-					<span>Import JSON</span>
+					<span>{tr('Import JSON')}</span>
 					<input
 						class="visually-hidden"
 						type="file"
@@ -885,24 +936,27 @@
 			</div>
 			<p class="muted small">
 				<Icon name="shield-check" size={14} />
-				{dirty ? 'Saving…' : 'Saved in this browser only.'} Your business details are remembered for the
-				next document.
+				{tr('{value} Your business details are remembered for the next document.', {
+					value: dirty ? tr('Saving…') : tr('Saved in this browser only.')
+				})}
 			</p>
 			{#if drafts.length}
 				<details class="drafts">
-					<summary>Saved documents ({drafts.length})</summary>
+					<summary>{tr('Saved documents ({count})', { count: drafts.length })}</summary>
 					<ul>
 						{#each drafts as d (d.id)}
 							<li class:current={d.id === draftId}>
 								<button type="button" class="open" onclick={() => open(d)}>
-									<strong>{d.doc.number || 'Untitled'}</strong>
-									<span class="muted">{d.doc.buyer.name || 'No customer'} · {ago(d.updated)}</span>
+									<strong>{d.doc.number || tr('Untitled')}</strong>
+									<span class="muted">
+										{d.doc.buyer.name || tr('No customer')} · {ago(d.updated)}
+									</span>
 								</button>
 								<Button
 									size="sm"
 									variant="ghost"
 									icon="trash"
-									aria-label="Delete {d.doc.number}"
+									aria-label={tr('Delete {number}', { number: d.doc.number })}
 									onclick={() => remove(d)}
 								></Button>
 							</li>
@@ -911,7 +965,9 @@
 				</details>
 			{/if}
 			<p class="muted small">
-				{formatBytes(new Blob([JSON.stringify(doc)]).size)} of data · nothing is uploaded
+				{tr('{new} of data · nothing is uploaded', {
+					new: formatBytes(new Blob([JSON.stringify(doc)]).size)
+				})}
 			</p>
 		</section>
 	</aside>
@@ -1073,6 +1129,7 @@
 	}
 	.item {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 		padding: var(--s-3);
 		border: 1px solid var(--line);
@@ -1083,6 +1140,17 @@
 		display: flex;
 		align-items: end;
 		gap: 8px;
+	}
+	@media (width < 400px) {
+		.item-head {
+			flex-wrap: wrap;
+		}
+		.item-head .grow {
+			flex-basis: 70%;
+		}
+		.move {
+			margin-inline-start: auto;
+		}
 	}
 	.n {
 		align-self: center;
@@ -1106,7 +1174,7 @@
 	.line-total {
 		display: grid;
 		gap: 4px;
-		text-align: right;
+		text-align: end;
 		font-weight: 600;
 		min-height: 44px;
 		align-content: end;
@@ -1151,7 +1219,7 @@
 	.words {
 		font-size: var(--fs-14);
 		font-style: italic;
-		text-align: right;
+		text-align: end;
 	}
 	.paper {
 		background: #fff;
@@ -1194,7 +1262,7 @@
 	.open {
 		flex: 1;
 		display: grid;
-		text-align: left;
+		text-align: start;
 		gap: 2px;
 		padding: 6px 10px;
 		border: 0;

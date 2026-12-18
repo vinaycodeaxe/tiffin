@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { buildQuery, maxFields, type QueryField } from '@tiffin/tools/lib/query-string';
 	import Button from '#lib/ui/Button.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
@@ -20,9 +21,9 @@
 </script>
 
 <Workspace>
-	<section class="card panel" aria-label="Query fields">
+	<section class="card panel" aria-label={tr('Query fields')}>
 		<div class="row between">
-			<h2>Build a query</h2>
+			<h2>{tr('Build a query')}</h2>
 			<Button
 				size="sm"
 				variant="ghost"
@@ -31,12 +32,13 @@
 					fields = [];
 				}}
 			>
-				Clear all
+				{tr('Clear all')}
 			</Button>
 		</div>
 		<label>
-			Base link (optional)
+			{tr('Base link (optional)')}
 			<input
+				dir="ltr"
 				class="input mono"
 				autocomplete="off"
 				spellcheck="false"
@@ -46,14 +48,16 @@
 			/>
 		</label>
 		<p class="hint">
-			Enter unencoded names and values. Repeated and blank fields are kept in order, after any
-			existing query and before the fragment. Links stay plain text and are never opened.
+			{tr(
+				'Enter unencoded names and values. Repeated and blank fields are kept in order, after any existing query and before the fragment. Links stay plain text and are never opened.'
+			)}
 		</p>
 		{#each fields as field, i (field)}
 			<div class="entry">
 				<label>
-					Name {i + 1}
+					{tr('Name {index}', { index: i + 1 })}
 					<input
+						dir="ltr"
 						class="input"
 						autocomplete="off"
 						spellcheck="false"
@@ -62,8 +66,9 @@
 					/>
 				</label>
 				<label>
-					Value {i + 1}
+					{tr('Value {index}', { index: i + 1 })}
 					<input
+						dir="ltr"
 						class="input"
 						autocomplete="off"
 						spellcheck="false"
@@ -75,14 +80,14 @@
 					<Button
 						size="sm"
 						icon="arrow-up"
-						aria-label="Move field {i + 1} up"
+						aria-label={tr('Move field {index} up', { index: i + 1 })}
 						disabled={!i}
 						onclick={() => move(i, i - 1)}
 					/>
 					<Button
 						size="sm"
 						icon="arrow-down"
-						aria-label="Move field {i + 1} down"
+						aria-label={tr('Move field {index} down', { index: i + 1 })}
 						disabled={i === fields.length - 1}
 						onclick={() => move(i, i + 1)}
 					/>
@@ -90,7 +95,7 @@
 						size="sm"
 						variant="ghost"
 						icon="trash"
-						aria-label="Remove field {i + 1}"
+						aria-label={tr('Remove field {index}', { index: i + 1 })}
 						onclick={() => fields.splice(i, 1)}
 					/>
 				</div>
@@ -103,12 +108,14 @@
 				disabled={fields.length >= maxFields}
 				onclick={() => add()}
 			>
-				Add field
+				{tr('Add field')}
 			</Button>
-			<span class="hint">{fields.length} of {maxFields} fields</span>
+			<span class="hint">
+				{tr('{count} of {maxFields} fields', { count: fields.length, maxFields })}
+			</span>
 		</div>
 		<details>
-			<summary>Add a campaign field</summary>
+			<summary>{tr('Add a campaign field')}</summary>
 			<div class="row">
 				{#each presets as name (name)}
 					<Button size="sm" disabled={fields.length >= maxFields} onclick={() => add(name)}>
@@ -118,14 +125,15 @@
 			</div>
 		</details>
 	</section>
-	<section class="card panel" aria-label="Query preview">
-		<h2>Preview</h2>
+	<section class="card panel" aria-label={tr('Query preview')}>
+		<h2>{tr('Preview')}</h2>
 		{#if !result.ok}
-			<p role="alert">{result.error}</p>
+			<p role="alert">{tr(result.error)}</p>
 		{:else if result.value.encoded || result.value.link}
 			<label>
-				Plain query (for reading only)
+				{tr('Plain query (for reading only)')}
 				<textarea
+					dir="ltr"
 					class="input"
 					readonly
 					rows="2"
@@ -134,14 +142,14 @@
 					value={result.value.plain}></textarea>
 			</label>
 			{#if result.value.encoded}
-				<Result label="Encoded query" text={result.value.encoded} />
+				<Result label={tr('Encoded query')} text={result.value.encoded} />
 			{/if}
 			{#if result.value.link}
-				<Result label="Encoded link" text={result.value.link} />
+				<Result label={tr('Encoded link')} text={result.value.link} />
 			{/if}
-			<p class="hint">Form encoding uses + for a space and %2B for a literal plus sign.</p>
+			<p class="hint">{tr('Form encoding uses + for a space and %2B for a literal plus sign.')}</p>
 		{:else}
-			<p class="hint">Add a field or a base link to see a preview.</p>
+			<p class="hint">{tr('Add a field or a base link to see a preview.')}</p>
 		{/if}
 	</section>
 </Workspace>

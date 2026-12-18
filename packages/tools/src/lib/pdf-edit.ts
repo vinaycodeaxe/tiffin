@@ -17,7 +17,7 @@ import {
 	type PDFDocument,
 	type PDFPage
 } from '@cantoo/pdf-lib';
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { loadPdf, savePdf } from './pdf';
 import { isWinAnsi, pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 
@@ -80,7 +80,10 @@ export function visiblePage(page: PDFPage, index: number) {
 	const top = Math.min(crop.y + crop.height, media.y + media.height);
 	const { rotation } = crop;
 	if (![left, bottom, right, top].every(Number.isFinite) || right <= left || top <= bottom || rotation % 90 !== 0) {
-		throw new ToolError(`Page ${index + 1} has an invalid printable area or rotation.`, 'Try re-saving this PDF.');
+		throw new ToolError(
+			phrase('Page {index} has an invalid printable area or rotation.', { index: index + 1 }),
+			'Try re-saving this PDF.'
+		);
 	}
 	const geometry = { x: left, y: bottom, width: right - left, height: top - bottom, rotation };
 	return { box: { left, bottom, right, top }, rotation, geometry, ...displaySize(geometry) };
@@ -240,7 +243,7 @@ export async function applyEdits(
 	const missing = fonts.unsupported(texts);
 	if (missing.length)
 		throw new ToolError(
-			`Tiffin’s fonts can’t write “${missing.slice(0, 8).join('')}”.`,
+			phrase('Tiffin’s fonts can’t write “{value}”.', { value: missing.slice(0, 8).join('') }),
 			fonts.shaped
 				? 'Typed text and form answers can use Latin letters, India’s scripts and common symbols. Use a drawn or uploaded signature for anything else.'
 				: 'Typed text and form answers currently support Latin characters. Use a drawn or uploaded signature for other scripts.'

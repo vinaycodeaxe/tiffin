@@ -1,6 +1,15 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { formatBytes, type Params, type ToolMeta } from '@tiffin/core';
+	import {
+		messageDescription,
+		formatBytes,
+		uiLabel,
+		type UiMessage,
+		type Params,
+		type ToolMeta
+	} from '@tiffin/core';
+
 	import {
 		cacheStore,
 		downloadOffice,
@@ -45,7 +54,7 @@
 	let status = $state<Status>('checking');
 	let support = $state<OfficeSupport>({ ok: true });
 	let progress = $state<DownloadProgress | null>(null);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let controller: AbortController | null = null;
 	let store: ChunkStore | null = null;
 	/** Checks of what's on the device under way (they read the pack cache): the card is busy meanwhile. */
@@ -56,9 +65,11 @@
 	const lite = $derived(tool.id === 'office.word-to-pdf' && params.engine === 'lite');
 	const fallback = $derived(
 		tool.id === 'office.word-to-pdf'
-			? 'Word files are converted by the lite engine instead; their layout may differ a little.'
+			? uiLabel(
+					'Word files are converted by the lite engine instead; their layout may differ a little.'
+				)
 			: tool.id === 'office.excel-to-pdf'
-				? 'Excel and CSV files are printed as plain tables instead.'
+				? uiLabel('Excel and CSV files are printed as plain tables instead.')
 				: ''
 	);
 	const ctx = () => ({ assetUrl, packsUrl: packsUrl() });
@@ -102,7 +113,7 @@
 			const err = e as Error & { hint?: string };
 			if (err.name === 'AbortError') status = 'missing';
 			else {
-				error = err.hint ? `${err.message} ${err.hint}` : err.message;
+				error = messageDescription(e);
 				status = 'error';
 			}
 		} finally {
@@ -122,7 +133,8 @@
 	$effect(() => {
 		// Without a fallback, a tool that can't run here would only fail: hold its Run button (this card says why).
 		busy = status === 'downloading' || (status === 'unsupported' && !fallback);
-		runLabel = status === 'missing' && !lite ? `Download ${download} & convert` : null;
+		runLabel =
+			status === 'missing' && !lite ? tr('Download {download} & convert', { download }) : null;
 	});
 
 	const pct = $derived(
@@ -141,56 +153,67 @@
 >
 	<h3 id="office-engine-h">
 		<Icon name={status === 'ready' && !lite ? 'circle-check' : 'package'} size={16} />
-		{lite ? 'Lite engine' : 'Office engine'}
+		{lite ? tr('Lite engine') : tr('Office engine')}
 	</h3>
 	{#if lite}
 		<p>
-			No download: the document is laid out in your browser, so its layout may differ. Choose the
-			Office engine for the exact layout ({download} once).
+			{tr(
+				'No download: the document is laid out in your browser, so its layout may differ. Choose the Office engine for the exact layout ({download} once).',
+				{ download }
+			)}
 		</p>
 	{:else if status === 'unsupported' && !support.ok}
-		<p class="warn"><strong>{support.message}</strong> {support.hint}</p>
-		{#if fallback}<p>{fallback}</p>{/if}
+		<p class="warn"><strong>{tr(support.message)}</strong> {tr(support.hint)}</p>
+		{#if fallback}<p>{tr(fallback)}</p>{/if}
 	{:else if status === 'checking'}
-		<p class="muted">Checking for the Office engine…</p>
+		<p class="muted">{tr('Checking for the Office engine…')}</p>
 	{:else if status === 'ready'}
 		<p>
-			LibreOffice is on this device and works offline. <a href={link('/settings')}>
-				Manage downloads
+			{tr('LibreOffice is on this device and works offline.')}
+			<a href={link('/settings')}>
+				{tr('Manage downloads')}
 			</a>
 		</p>
 	{:else if status === 'no-cache'}
 		<p>
-			LibreOffice for your browser: {download} each time, because this browser can’t keep downloads (private
-			browsing?).
+			{tr(
+				'LibreOffice for your browser: {download} each time, because this browser can’t keep downloads (private browsing?).',
+				{ download }
+			)}
 		</p>
 	{:else if status === 'downloading' && progress}
 		<p>
-			Downloading LibreOffice · {formatBytes(progress.transferred)} of {formatBytes(
-				progress.transferTotal
-			)}
+			{tr('Downloading LibreOffice · {transferred} of {transferTotal}', {
+				transferred: formatBytes(progress.transferred),
+				transferTotal: formatBytes(progress.transferTotal)
+			})}
 		</p>
-		<progress max="100" value={pct} aria-label="Office engine download">{pct}%</progress>
+		<progress max="100" value={pct} aria-label={tr('Office engine download')}>{pct}%</progress>
 		<Button size="sm" variant="ghost" icon="pause" onclick={() => controller?.abort()}>
-			Pause
+			{tr('Pause')}
 		</Button>
 	{:else}
 		<p>
-			LibreOffice for your browser: {download} to download once ({formatBytes(size.disk)} on this device),
-			then it works offline. Your files never leave your device.
+			{tr(
+				'LibreOffice for your browser: {download} to download once ({disk} on this device), then it works offline. Your files never leave your device.',
+				{ download, disk: formatBytes(size.disk) }
+			)}
 		</p>
 		{#if partial && progress}
 			<p class="muted small">
-				{formatBytes(progress.transferred)} of {download} already downloaded.
+				{tr('{transferred} of {download} already downloaded.', {
+					transferred: formatBytes(progress.transferred),
+					download
+				})}
 			</p>
 		{/if}
-		{#if status === 'error'}<p class="err" role="alert">{error}</p>{/if}
+		{#if status === 'error'}<p class="err" role="alert">{tr(error)}</p>{/if}
 		<Button size="sm" icon={status === 'error' ? 'refresh-cw' : 'download'} onclick={get}>
 			{status === 'error'
-				? 'Try again'
+				? tr('Try again')
 				: partial
-					? 'Resume download'
-					: `Download now · ${download}`}
+					? tr('Resume download')
+					: tr('Download now · {download}', { download })}
 		</Button>
 	{/if}
 </section>

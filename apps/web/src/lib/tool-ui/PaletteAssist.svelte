@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Params, TFile } from '@tiffin/core';
 	import { readableOn, toHslString, toRgbString } from '@tiffin/tools/lib/color';
 	import { decodeImage, samplePixels } from '@tiffin/tools/lib/image';
@@ -34,24 +35,27 @@
 	});
 </script>
 
-<section class="card assist" aria-label="Colour palette">
+<section class="card assist" aria-label={tr('Colour palette')}>
 	<header>
 		<h2 class="eyebrow">
-			Palette{files.length > 1 ? ` · ${file?.name}` : ''}
+			{tr('Palette{value}', { value: files.length > 1 ? ` · ${file?.name}` : '' })}
 		</h2>
 		{#if swatches.length}
 			<div class="copy-all">
-				<CopyButton text={() => swatches.map((s) => s.hex).join(', ')} label="Copy HEX list" />
-				<CopyButton text={() => paletteCss(swatches)} label="Copy CSS" />
+				<CopyButton
+					text={() => swatches.map((s) => s.hex).join(', ')}
+					label={tr('Copy HEX list')}
+				/>
+				<CopyButton text={() => paletteCss(swatches)} label={tr('Copy CSS')} />
 			</div>
 		{/if}
 	</header>
-	{#if error}<p class="err" role="alert">{error}</p>{/if}
-	{#if !pixels && !error}<p class="muted">Finding colours…</p>{/if}
+	{#if error}<p class="err" role="alert">{tr(error)}</p>{/if}
+	{#if !pixels && !error}<p class="muted">{tr('Finding colours…')}</p>{/if}
 	{#if pixels && !swatches.length}
-		<p class="muted">This image is fully transparent — there are no colours to pick.</p>
+		<p class="muted">{tr('This image is fully transparent — there are no colours to pick.')}</p>
 	{/if}
-	<ul class="swatches" aria-label="Dominant colours">
+	<ul class="swatches" aria-label={tr('Dominant colours')}>
 		{#each swatches as s (s.hex)}
 			{@const c = toRgba(s.rgb)}
 			<li>
@@ -67,18 +71,23 @@
 					<dd class="mono">{toHslString(c)}</dd>
 				</dl>
 				<div class="copies">
-					<CopyButton text={s.hex} label="HEX" variant="ghost" ariaLabel="Copy HEX {s.hex}" />
+					<CopyButton
+						text={s.hex}
+						label="HEX"
+						variant="ghost"
+						ariaLabel={tr('Copy HEX {hex}', { hex: s.hex })}
+					/>
 					<CopyButton
 						text={toRgbString(c)}
 						label="RGB"
 						variant="ghost"
-						ariaLabel="Copy RGB {toRgbString(c)}"
+						ariaLabel={tr('Copy RGB {value}', { value: toRgbString(c) })}
 					/>
 					<CopyButton
 						text={toHslString(c)}
 						label="HSL"
 						variant="ghost"
-						ariaLabel="Copy HSL {toHslString(c)}"
+						ariaLabel={tr('Copy HSL {value}', { value: toHslString(c) })}
 					/>
 				</div>
 			</li>

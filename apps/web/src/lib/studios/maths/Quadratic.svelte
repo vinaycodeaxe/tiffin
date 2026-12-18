@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { uiLabel, type TFile } from '@tiffin/core';
+
 	import { solveQuadratic, type Solution } from '@tiffin/tools/lib/algebra';
 	import { significant } from '@tiffin/tools/lib/units';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -17,9 +19,9 @@
 	function describe(solution: Solution) {
 		switch (solution.kind) {
 			case 'all':
-				return { label: 'Identity', result: 'Every value of x works.' };
+				return { label: 'Identity', result: uiLabel('Every value of x works.') };
 			case 'none':
-				return { label: 'Constant equation', result: 'No solution.' };
+				return { label: 'Constant equation', result: uiLabel('No solution.') };
 			case 'linear':
 				return { label: 'Linear equation', result: `x = ${number(solution.root)}` };
 			case 'repeated':
@@ -42,25 +44,27 @@
 	}
 </script>
 
-<Desk {takeFiles} title="ax² + bx + c = 0" output="Solutions" onreset={reset}>
-	<Entry label="a (quadratic)" bind:value={a} placeholder="e.g. 1" />
-	<Entry label="b (linear)" bind:value={b} placeholder="e.g. -3" />
-	<Entry label="c (constant)" bind:value={c} placeholder="e.g. 2" />
+<Desk {takeFiles} title="ax² + bx + c = 0" output={tr('Solutions')} onreset={reset}>
+	<Entry label={tr('a (quadratic)')} bind:value={a} placeholder={tr('e.g. 1')} />
+	<Entry label={tr('b (linear)')} bind:value={b} placeholder={tr('e.g. -3')} />
+	<Entry label={tr('c (constant)')} bind:value={c} placeholder={tr('e.g. 2')} />
 	<p class="muted hint">
-		Include zero coefficients. Enter up to 15 digits, with an optional exponent like 1e-6.
+		{tr('Include zero coefficients. Enter up to 15 digits, with an optional exponent like 1e-6.')}
 	</p>
 	{#snippet results()}
 		{#if answer.result}
 			<div role="status">
-				<strong>{answer.result.label}</strong>
-				<p class="answer mono">{answer.result.result}</p>
+				<strong>{tr(answer.result.label)}</strong>
+				<p class="answer mono">{tr(answer.result.result)}</p>
 			</div>
-			<p class="hint muted">Numbers are approximate, shown to 15 significant digits.</p>
-			<div class="actions"><CopyButton label="Copy answer" text={answer.result.result} /></div>
+			<p class="hint muted">{tr('Numbers are approximate, shown to 15 significant digits.')}</p>
+			<div class="actions">
+				<CopyButton label={tr('Copy answer')} text={answer.result.result} />
+			</div>
 		{:else if a || b || c}
-			<p role="alert">{answer.error}</p>
+			<p role="alert">{tr(answer.error)}</p>
 		{:else}
-			<p>Enter all three coefficients to classify and solve the equation.</p>
+			<p>{tr('Enter all three coefficients to classify and solve the equation.')}</p>
 		{/if}
 	{/snippet}
 </Desk>

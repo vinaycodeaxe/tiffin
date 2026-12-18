@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { scaled } from './rational';
 
 export type Draw =
@@ -24,7 +24,7 @@ function index(size: number) {
 
 function sample(size: number, count: number, unique: boolean) {
 	if (unique && count > size)
-		throw new ToolError(`Only ${size} distinct choices. Draw fewer or allow repeats.`);
+		throw new ToolError(phrase('Only {size} distinct choices. Draw fewer or allow repeats.', { size }));
 	// Sparse Fisher–Yates: store just the positions that changed, even for a billion choices.
 	const swaps = new Map<number, number>();
 	return Array.from({ length: count }, (_, i) => {
@@ -42,7 +42,7 @@ export function draw(request: Draw, amount: string, unique: boolean): string[] {
 	if (count < 1 || count > 1000) throw new ToolError('Draw between 1 and 1000 values.');
 	switch (request.mode) {
 		case 'coin':
-			return sample(2, count, false).map((n) => n ? 'Heads' : 'Tails');
+			return sample(2, count, false).map((n) => n ? uiLabel('Heads') : uiLabel('Tails'));
 		case 'dice':
 			if (!DICE.includes(request.sides)) throw new ToolError('Choose a supported die.');
 			return sample(request.sides, count, false).map((n) => String(n + 1));

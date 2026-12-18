@@ -6,6 +6,7 @@ import type { BrowserContext, Download, Page, Worker } from '@playwright/test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { detectPlatform } from '../../../packages/core/src/device';
 import { officeSupport, type OfficeSupport } from '../../../packages/tools/src/lib/office-support';
+import { renderMessage } from '../../../packages/core/src/message';
 import { makeDocx, makePptx, makeXlsx } from '../../../packages/tools/test/office-fixtures';
 import { packsUrl } from '../site.config.js';
 import { downloaded, expect, readZip, test } from './fixtures';
@@ -163,7 +164,7 @@ test.describe('Office engine (LibreOffice)', () => {
 	test.beforeEach(async ({ page }) => {
 		await page.goto('');
 		const support = await engineSupport(page);
-		test.skip(!support.ok, support.ok ? '' : support.message);
+		test.skip(!support.ok, support.ok ? '' : renderMessage(support.message));
 	});
 
 	test('Word to PDF downloads the engine once, then converts on this device', async ({
@@ -529,7 +530,7 @@ test.describe('Word to PDF without the Office engine', () => {
 			if (support.ok) return;
 			// Without host headers the page can't be isolated, so that's the reason given there.
 			if (!hostHeaders) expect(support.reason).toBe('isolation');
-			await expect(card(page)).toContainText(support.message);
+			await expect(card(page)).toContainText(renderMessage(support.message));
 			await expect(card(page)).toContainText('lite engine instead');
 			await addFiles(page, [await docxFile('note.docx', ['Note', 'Converted anyway.'])]);
 			await page.getByRole('button', { name: 'Word to PDF', exact: true }).click();

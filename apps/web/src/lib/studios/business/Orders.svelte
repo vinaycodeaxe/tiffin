@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { TFile } from '@tiffin/core';
 	import {
 		MAX_LINES,
@@ -40,29 +41,49 @@
 </script>
 
 {#snippet stock(line: PackingLine | PurchaseLine)}
-	<Field label="Item description or SKU" kind="text" limit={160} bind:value={line.description} />
+	<Field
+		label={tr('Item description or SKU')}
+		kind="text"
+		limit={160}
+		bind:value={line.description}
+	/>
 	<div class="fields">
-		<Field label="Quantity" bind:value={line.quantity} />
-		<Field label="Unit" kind="text" limit={16} bind:value={line.unit} />
+		<Field label={tr('Quantity')} bind:value={line.quantity} />
+		<Field label={tr('Unit')} kind="text" limit={16} bind:value={line.unit} />
 	</div>
 {/snippet}
 
 {#if mode === 'packing'}
-	<Desk {takeFiles} heading="Shipment" output="Packing list" error={packing.error} onreset={reset}>
+	<Desk
+		{takeFiles}
+		heading={tr('Shipment')}
+		output={tr('Packing list')}
+		error={packing.error}
+		onreset={reset}
+	>
 		{#snippet fields()}
-			<Parties bind:header reference="Shipment reference" from="Sender" to="Ship to" />
+			<Parties
+				bind:header
+				reference={tr('Shipment reference')}
+				from={tr('Sender')}
+				to={tr('Ship to')}
+			/>
 			<p class="hint">
-				Use up to three decimal places for quantities. Leave the boxes empty for a paper checklist
-				or tick them as you pack.
+				{tr(
+					'Use up to three decimal places for quantities. Leave the boxes empty for a paper checklist or tick them as you pack.'
+				)}
 			</p>
-			<Rows bind:items={shipment} label="Item" max={MAX_LINES} create={packingLine}>
+			<Rows bind:items={shipment} label={tr('Item')} max={MAX_LINES} create={packingLine}>
 				{#snippet children(line: PackingLine)}
 					{@render stock(line)}
-					<Field label="Parcel (optional)" kind="text" limit={24} bind:value={line.parcel} />
-					<label class="check"><input type="checkbox" bind:checked={line.packed} /> Packed</label>
+					<Field label={tr('Parcel (optional)')} kind="text" limit={24} bind:value={line.parcel} />
+					<label class="check">
+						<input type="checkbox" bind:checked={line.packed} />
+						{tr('Packed')}
+					</label>
 				{/snippet}
 			</Rows>
-			<Field label="Packing notes (optional)" kind="notes" limit={500} bind:value={notes} />
+			<Field label={tr('Packing notes (optional)')} kind="notes" limit={500} bind:value={notes} />
 		{/snippet}
 		{#if packing.result}<DocumentPreview sheet={packing.result} />{/if}
 	</Desk>
@@ -70,39 +91,46 @@
 	<Desk
 		{takeFiles}
 		bind:code
-		heading="Purchase request"
-		output="Purchase order"
+		heading={tr('Purchase request')}
+		output={tr('Purchase order')}
 		error={purchase.error}
 		onreset={reset}
 	>
 		{#snippet fields()}
-			<Parties bind:header reference="Purchase order number" from="Buyer" to="Supplier" />
-			<Field label="Deliver to" kind="notes" limit={300} bind:value={delivery.address} />
-			<Field label="Requested delivery date" kind="date" bind:value={delivery.requested} />
+			<Parties
+				bind:header
+				reference={tr('Purchase order number')}
+				from={tr('Buyer')}
+				to={tr('Supplier')}
+			/>
+			<Field label={tr('Deliver to')} kind="notes" limit={300} bind:value={delivery.address} />
+			<Field label={tr('Requested delivery date')} kind="date" bind:value={delivery.requested} />
 			<p class="hint">
-				Use up to three decimal places for quantities. Line amounts round once before they are
-				added.
+				{tr(
+					'Use up to three decimal places for quantities. Line amounts round once before they are added.'
+				)}
 			</p>
-			<Rows bind:items={order} label="Item" max={MAX_LINES} create={purchaseLine}>
+			<Rows bind:items={order} label={tr('Item')} max={MAX_LINES} create={purchaseLine}>
 				{#snippet children(line: PurchaseLine)}
 					{@render stock(line)}
-					<Field label="Unit price" bind:value={line.price} />
+					<Field label={tr('Unit price')} bind:value={line.price} />
 				{/snippet}
 			</Rows>
 			<div class="fields">
-				<Field label="Freight" bind:value={delivery.freight} />
-				<Field label="Tax amount" bind:value={delivery.tax} />
+				<Field label={tr('Freight')} bind:value={delivery.freight} />
+				<Field label={tr('Tax amount')} bind:value={delivery.tax} />
 			</div>
 			<Field
-				label="Order terms"
+				label={tr('Order terms')}
 				kind="notes"
 				limit={500}
-				placeholder="Payment terms, delivery instructions…"
+				placeholder={tr('Payment terms, delivery instructions…')}
 				bind:value={delivery.terms}
 			/>
 			<p class="hint muted">
-				This is a purchase request, not an invoice. Download or print a copy to send to the supplier
-				yourself.
+				{tr(
+					'This is a purchase request, not an invoice. Download or print a copy to send to the supplier yourself.'
+				)}
 			</p>
 		{/snippet}
 		{#if purchase.result}<DocumentPreview sheet={purchase.result} />{/if}

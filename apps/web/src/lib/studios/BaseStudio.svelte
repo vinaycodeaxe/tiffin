@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		allBases,
 		bitLength,
@@ -23,7 +24,7 @@
 	let width = $state<'8' | '16' | '32' | '64' | '128'>('32');
 	let signed = $state(true);
 
-	const parsed = $derived(parseInteger(input, base === 'auto' ? 'auto' : Number(base)));
+	const parsed = $derived(parseInteger(input, base === 'auto' ? 'auto' : Number(base), tr));
 	const value = $derived(parsed.ok ? parsed.value : 0n);
 	const bits = $derived(Number(width));
 	const all = $derived(allBases(value, upper));
@@ -37,7 +38,7 @@
 		{ id: 'b36', label: 'Base 36', base: 36, text: all.b36 },
 		{
 			id: 'custom',
-			label: `Base ${custom}`,
+			label: tr('Base {custom}', { custom }),
 			base: custom,
 			text: toBase(value, Math.max(2, Math.min(36, Math.round(custom) || 2)), upper)
 		}
@@ -52,11 +53,12 @@
 </script>
 
 <div class="studio">
-	<section class="card pane" aria-label="Number">
+	<section class="card pane" aria-label={tr('Number')}>
 		<div class="row">
 			<label class="field grow">
-				<span class="label">Number</span>
+				<span class="label">{tr('Number')}</span>
 				<input
+					dir="ltr"
 					id="base-input"
 					class="input mono big"
 					bind:value={input}
@@ -67,58 +69,77 @@
 				/>
 			</label>
 			<label class="field">
-				<span class="label">Written in</span>
+				<span class="label">{tr('Written in')}</span>
 				<select class="input" bind:value={base}>
-					<option value="auto">Auto (0x, 0o, 0b or decimal)</option>
-					<option value="2">Binary (2)</option>
-					<option value="8">Octal (8)</option>
-					<option value="10">Decimal (10)</option>
-					<option value="16">Hex (16)</option>
-					<option value="36">Base 36</option>
+					<option value="auto">{tr('Auto (0x, 0o, 0b or decimal)')}</option>
+					<option value="2">{tr('Binary (2)')}</option>
+					<option value="8">{tr('Octal (8)')}</option>
+					<option value="10">{tr('Decimal (10)')}</option>
+					<option value="16">{tr('Hex (16)')}</option>
+					<option value="36">{tr('Base 36')}</option>
 					{#each Array.from({ length: 35 }, (_, i) => i + 2).filter((b) => ![2, 8, 10, 16, 36].includes(b)) as b (b)}
-						<option value={String(b)}>Base {b}</option>
+						<option value={String(b)}>{tr('Base {b}', { b })}</option>
 					{/each}
 				</select>
 			</label>
 		</div>
 		<p id="base-status" class="status" aria-live="polite">
 			{#if !parsed.ok}
-				<span class="err"><Icon name="triangle-exclamation-point" size={16} /> {parsed.error}</span>
+				<span class="err">
+					<Icon name="triangle-exclamation-point" size={16} />
+					{tr(parsed.error)}
+				</span>
 			{:else}
 				<span class="muted">
-					{bitLength(value)} significant bit{bitLength(value) === 1 ? '' : 's'}{smallestWidth(
-						value,
-						value < 0n
-					)
-						? ` · fits in ${smallestWidth(value, value < 0n)}-bit ${value < 0n ? 'signed' : 'unsigned'}`
-						: ''}
+					{tr(
+						bitLength(value) === 1
+							? '{value} significant bit{value3}'
+							: '{value} significant bits{value3}',
+						{
+							value: bitLength(value),
+							value3: smallestWidth(value, value < 0n)
+								? ' ' +
+									tr('· fits in {value}-bit {value2}', {
+										value: smallestWidth(value, value < 0n),
+										value2: value < 0n ? tr('signed') : tr('unsigned')
+									})
+								: ''
+						}
+					)}
 				</span>
 			{/if}
 		</p>
-		<label class="check"><input type="checkbox" bind:checked={upper} /> Uppercase letters</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={upper} />
+			{tr('Uppercase letters')}
+		</label>
 		<dl class="kv">
 			{#each rows as r (r.id)}
 				<div>
 					<dt>
 						{#if r.id === 'custom'}
 							<label class="custom">
-								Base
+								{tr('Base')}
 								<input
 									class="input mono"
 									type="number"
 									min="2"
 									max="36"
 									bind:value={custom}
-									aria-label="Custom base"
+									aria-label={tr('Custom base')}
 								/>
 							</label>
 						{:else}
-							{r.label}
+							{tr(r.label)}
 						{/if}
 					</dt>
 					<dd>
 						<code>{r.text}</code>
-						<CopyButton text={plain(r.text)} variant="ghost" ariaLabel="Copy {r.label}" />
+						<CopyButton
+							text={plain(r.text)}
+							variant="ghost"
+							ariaLabel={tr('Copy {label}', { label: tr(r.label) })}
+						/>
 					</dd>
 				</div>
 			{/each}
@@ -126,10 +147,10 @@
 	</section>
 
 	<section class="card pane" aria-labelledby="bits-h">
-		<h2 id="bits-h" class="h">Bits & two’s complement</h2>
+		<h2 id="bits-h" class="h">{tr('Bits & two’s complement')}</h2>
 		<div class="row">
 			<Segmented
-				label="Bit width"
+				label={tr('Bit width')}
 				size="sm"
 				bind:value={width}
 				options={[
@@ -140,26 +161,28 @@
 					{ value: '128', label: '128' }
 				]}
 			/>
-			<label class="check"><input type="checkbox" bind:checked={signed} /> Signed</label>
+			<label class="check"><input type="checkbox" bind:checked={signed} /> {tr('Signed')}</label>
 		</div>
 		{#if parsed.ok && !inRange}
 			<p class="warn">
 				<Icon name="triangle-exclamation-point" size={16} />
-				{value} doesn't fit in {bits}-bit {signed ? 'signed' : 'unsigned'} — the pattern below keeps the
-				low {bits} bits.
+				{tr(
+					"{value} doesn't fit in {bits}-bit {value2} — the pattern below keeps the low {bits2} bits.",
+					{ value, bits, value2: signed ? tr('signed') : tr('unsigned'), bits2: bits }
+				)}
 			</p>
 		{/if}
 		<dl class="kv">
 			<div>
-				<dt>Unsigned</dt>
+				<dt>{tr('Unsigned')}</dt>
 				<dd><code>{pattern.toString(10)}</code></dd>
 			</div>
 			<div>
-				<dt>Signed (two’s complement)</dt>
+				<dt>{tr('Signed (two’s complement)')}</dt>
 				<dd><code>{toSigned(pattern, bits).toString(10)}</code></dd>
 			</div>
 			<div>
-				<dt>Hex pattern</dt>
+				<dt>{tr('Hex pattern')}</dt>
 				<dd>
 					<code>0x{groupDigits(toBase(pattern, 16, upper).padStart(bits / 4, '0'), 4, '_')}</code>
 				</dd>
@@ -169,7 +192,7 @@
 			<div
 				class="bits"
 				role="group"
-				aria-label="{bits} bits, most significant first. Press a bit to flip it."
+				aria-label={tr('{bits} bits, most significant first. Press a bit to flip it.', { bits })}
 			>
 				{#each bitsOf(pattern, bits) as b, i (i)}
 					{@const index = bits - 1 - i}
@@ -179,16 +202,18 @@
 						class:one={b === 1}
 						class:gap={index % 4 === 3 && i !== 0}
 						aria-pressed={b === 1}
-						title="Bit {index}"
+						title={tr('Bit {index}', { index })}
 						onclick={() => setFromPattern(flipBit(pattern, index))}
 					>
-						<span class="visually-hidden">Bit {index}:</span>
+						<span class="visually-hidden">{tr('Bit {index}:', { index })}</span>
 						{b}
 					</button>
 				{/each}
 			</div>
 		{:else}
-			<p class="muted small">The bit grid shows up to 64 bits; 128-bit values are listed above.</p>
+			<p class="muted small">
+				{tr('The bit grid shows up to 64 bits; 128-bit values are listed above.')}
+			</p>
 		{/if}
 	</section>
 </div>
@@ -323,7 +348,7 @@
 		font-weight: 700;
 	}
 	.bit.gap {
-		margin-left: 8px;
+		margin-inline-start: 8px;
 	}
 	.small {
 		font-size: var(--fs-12);

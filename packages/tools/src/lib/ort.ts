@@ -1,4 +1,4 @@
-import { formatBytes, type RunContext } from '@tiffin/core';
+import { phrase, formatBytes, type RunContext } from '@tiffin/core';
 import type * as Ort from 'onnxruntime-web';
 import { loadPackFile } from './packs';
 
@@ -31,7 +31,7 @@ export function getSession(ctx: RunContext, path: string, label: string, range?:
 		s = (async () => {
 			const ort = await getOrt(ctx);
 			const bytes = await fetchModel(ctx, path, label, range);
-			ctx.log(`${label} model ready (${formatBytes(bytes.length)}, runs on this device)`);
+			ctx.log(phrase('{label} model ready ({count}, runs on this device)', { label: phrase(label), count: formatBytes(bytes.length) }));
 			return ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
 		})();
 		sessions.set(path, s);

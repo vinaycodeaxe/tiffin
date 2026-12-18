@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { TFile } from '@tiffin/core';
@@ -84,70 +85,73 @@
 </script>
 
 {#if incoming !== undefined}
-	<section class="card setup review" aria-label="Checklist review">
+	<section class="card setup review" aria-label={tr('Checklist review')}>
 		{#if incoming}
-			<h2>Review shared requirements</h2>
+			<h2>{tr('Review shared requirements')}</h2>
 			<BlankChecklist sheet={incoming} />
 			<p>
-				Compare these limits with the current notice before using them. Applying starts with empty
-				file slots.
+				{tr(
+					'Compare these limits with the current notice before using them. Applying starts with empty file slots.'
+				)}
 			</p>
 			<Button variant="primary" onclick={() => incoming && accept(incoming)}>
-				Apply requirements
+				{tr('Apply requirements')}
 			</Button>
 		{:else}
 			<p role="alert">
-				This checklist link is invalid, outdated or no longer saved. No requirements have been
-				applied.
+				{tr(
+					'This checklist link is invalid, outdated or no longer saved. No requirements have been applied.'
+				)}
 			</p>
 		{/if}
-		<Button onclick={() => accept(checklist('custom'))}>Start blank</Button>
+		<Button onclick={() => accept(checklist('custom'))}>{tr('Start blank')}</Button>
 		{#if hasFiles}
-			<Button variant="ghost" onclick={() => accept()}>Keep current checklist</Button>
+			<Button variant="ghost" onclick={() => accept()}>{tr('Keep current checklist')}</Button>
 		{/if}
 	</section>
 {/if}
-{#if linkError}<p role="alert">{linkError}</p>{/if}
+{#if linkError}<p role="alert">{tr(linkError)}</p>{/if}
 <div class="workspace" hidden={incoming !== undefined}>
-	<aside class="card setup" aria-label="Checklist settings">
-		<h2>Choose requirements</h2>
+	<aside class="card setup" aria-label={tr('Checklist settings')}>
+		<h2>{tr('Choose requirements')}</h2>
 		<label class="source">
-			Form or example
+			{tr('Form or example')}
 			<select
 				class="input"
 				value={sheet.preset}
 				onchange={(e) => (sheet = checklist(e.currentTarget.value as Preset))}
 			>
 				{#each Object.entries(presets) as [id, name] (id)}
-					<option value={id}>{name}</option>
+					<option value={id}>{tr(name)}</option>
 				{/each}
 			</select>
 		</label>
 		{#if sheet.preset === 'custom'}
 			<p>
-				Use the latest notice. Edit the limits for each file you need, or just inspect its format
-				and size.
+				{tr(
+					'Use the latest notice. Edit the limits for each file you need, or just inspect its format and size.'
+				)}
 			</p>
 		{:else}
 			<div class="reference">
-				<p>Cycle example only · Reviewed 16 December 2026</p>
+				<p>{tr('Cycle example only · Reviewed 16 December 2026')}</p>
 				{#if sheet.preset === 'gate-2027'}
 					<a href={sources.gate} target="_blank" rel="noopener noreferrer">
-						GATE photograph and signature specifications
+						{tr('GATE photograph and signature specifications')}
 					</a>
 					<a href={sources.documents} target="_blank" rel="noopener noreferrer">
-						Supporting PDFs · guideline 6
+						{tr('Supporting PDFs · guideline 6')}
 					</a>
 				{:else}
 					<a href={sources.ssc} target="_blank" rel="noopener noreferrer">
-						SSC CHSL notice · section 9.6, pages 11–12 and 53 (PDF)
+						{tr('SSC CHSL notice · section 9.6, pages 11–12 and 53 (PDF)')}
 					</a>
 				{/if}
-				<p>Review manually against the current notice. This is not a registration link.</p>
+				<p>{tr('Review manually against the current notice. This is not a registration link.')}</p>
 			</div>
 		{/if}
 		<fieldset>
-			<legend>Include in this checklist</legend>
+			<legend>{tr('Include in this checklist')}</legend>
 			{#each roles as role (role)}
 				<label>
 					<input
@@ -156,53 +160,59 @@
 						disabled={sheet.preset === 'ssc-chsl-2026' && role === 'photo'}
 						onchange={(e) => change(role, e.currentTarget.checked ? defaults[role] : undefined)}
 					/>
-					{roleNames[role]}{sheet.rules[role]?.format === 'live' ? ' · live' : ''}
+					{tr(roleNames[role])}{sheet.rules[role]?.format === 'live' ? ' ' + tr('· live') : ''}
 				</label>
 			{/each}
 		</fieldset>
 		<p class="muted">
-			Partial sets are fine. Switching requirements changes the checks, not your files.
+			{tr('Partial sets are fine. Switching requirements changes the checks, not your files.')}
 		</p>
 		{#if !hasFiles}
 			<Button icon="play" onclick={() => start(checklist('gate-2027'), true)}>
-				Try example mismatch
+				{tr('Try example mismatch')}
 			</Button>
 		{/if}
 		<Button variant="ghost" icon="refresh-cw" onclick={() => start(checklist('custom'))}>
-			Reset checklist
+			{tr('Reset checklist')}
 		</Button>
 	</aside>
 	<div class="slots">
 		<div>
-			<h2>Check your files</h2>
+			<h2>{tr('Check your files')}</h2>
 			<p class="muted">
-				Choose a role for each file. Only the listed limits are checked, not identity, visual
-				quality or acceptance.
+				{tr(
+					'Choose a role for each file. Only the listed limits are checked, not identity, visual quality or acceptance.'
+				)}
 			</p>
 		</div>
 		{#if pending.length}
 			<p class="notice" role="status">
-				Assign your selected files below. Files already on the shelf stay there separately.
+				{tr('Assign your selected files below. Files already on the shelf stay there separately.')}
 			</p>
 		{/if}
 		{#if !enabled.length}
-			<p class="notice" role="status">Include a photo, signature or PDF to start.</p>
+			<p class="notice" role="status">{tr('Include a photo, signature or PDF to start.')}</p>
 		{/if}
 		{#if hiddenFiles}
 			<p class="notice" role="status">
-				Files for hidden roles are still in memory. Switch back to see them or reset the checklist
-				to clear all files.
+				{tr(
+					'Files for hidden roles are still in memory. Switch back to see them or reset the checklist to clear all files.'
+				)}
 			</p>
 		{/if}
 		{#key generation}
 			{#each roles as role (role)}
 				{@const rule = sheet.rules[role]}
 				{#if rule?.format === 'live'}
-					<section class="card live" aria-label="Live photo">
-						<h3><Icon name="camera" size={20} /> Photo · Complete on the official portal</h3>
+					<section class="card live" aria-label={tr('Live photo')}>
+						<h3>
+							<Icon name="camera" size={20} />
+							{tr('Photo · Complete on the official portal')}
+						</h3>
 						<p>
-							Take a live photo inside the official form. Do not upload a prepared photo for this
-							step.
+							{tr(
+								'Take a live photo inside the official form. Do not upload a prepared photo for this step.'
+							)}
 						</p>
 					</section>
 				{/if}
@@ -223,11 +233,12 @@
 			{/each}
 		{/key}
 		<p class="muted">
-			Files chosen here stay in memory, off the shelf. Download what you need before resetting or
-			leaving.
+			{tr(
+				'Files chosen here stay in memory, off the shelf. Download what you need before resetting or leaving.'
+			)}
 		</p>
 	</div>
-	<section class="card setup" aria-label="Save or share requirements">
+	<section class="card setup" aria-label={tr('Save or share requirements')}>
 		{#key sheet}
 			<ChecklistActions {sheet} />
 		{/key}

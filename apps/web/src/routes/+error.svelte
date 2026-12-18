@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { page } from '$app/state';
 	import { link } from '#lib/paths.js';
 	import { pageTitle } from '#lib/site.js';
@@ -10,23 +11,23 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle(notFound ? 'Page not found' : 'Something went wrong')}</title>
+	<title>{pageTitle(notFound ? tr('Page not found') : tr('Something went wrong'))}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <section class="container err">
 	<TiffinBot mood="oops" size={120} />
-	<h1>{notFound ? "This page isn't on the menu" : 'Something went wrong'}</h1>
+	<h1>{notFound ? tr("This page isn't on the menu") : tr('Something went wrong')}</h1>
 	<p class="muted">
 		{notFound
-			? 'The link may be old, or the tool has a new name.'
-			: (page.error?.message ?? 'Please try again.')}
+			? tr('The link may be old, or the tool has a new name.')
+			: tr(page.error?.message ?? 'Please try again.')}
 	</p>
 	<div class="actions">
 		<Button variant="primary" icon="search" onclick={() => (ui.paletteOpen = true)}>
-			Search tools
+			{tr('Search tools')}
 		</Button>
-		<Button href={link('/')} icon="house">Home</Button>
+		<Button href={link('/')} icon="house">{tr('Home')}</Button>
 	</div>
 </section>
 

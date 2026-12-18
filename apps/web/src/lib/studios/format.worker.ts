@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { messageDetail, type UiMessage } from '@tiffin/core';
 // Formats and minifies code off the main thread; Prettier plugins, terser and csso load on demand.
 import {
 	checkXml,
@@ -21,7 +22,7 @@ export interface FormatRequest {
 export type FormatResponse =
 	| { id: number; started: true }
 	| { id: number; ok: true; code: string; ms: number }
-	| { id: number; ok: false; error: string; line?: number; column?: number };
+	| { id: number; ok: false; error: UiMessage; line?: number; column?: number };
 
 const post = (m: FormatResponse) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
@@ -39,6 +40,6 @@ self.onmessage = async (e: MessageEvent<FormatRequest>) => {
 		post({ id, ok: true, code: out, ms: performance.now() - started });
 	} catch (err) {
 		const e2 = err as Error & { line?: number; column?: number };
-		post({ id, ok: false, error: e2?.message ?? String(err), line: e2?.line, column: e2?.column });
+		post({ id, ok: false, error: messageDetail(err), line: e2?.line, column: e2?.column });
 	}
 };

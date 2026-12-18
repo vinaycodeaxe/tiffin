@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { changeTypes, describeChange } from '@tiffin/tools/lib/changes';
 	import Button from '#lib/ui/Button.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
@@ -15,38 +16,39 @@
 
 <Workspace>
 	<div class="pair">
-		<section class="card panel" aria-label="Change details">
-			<h2>Describe one change</h2>
+		<section class="card panel" aria-label={tr('Change details')}>
+			<h2>{tr('Describe one change')}</h2>
 			<div class="pair">
 				<label>
-					Type
+					{tr('Type')}
 					<select class="input" bind:value={type}>
-						{#each changeTypes as choice (choice)}<option>{choice}</option>{/each}
+						{#each changeTypes as choice (choice)}<option value={choice}>{choice}</option>{/each}
 					</select>
 				</label>
 				<label>
-					Scope (optional)
+					{tr('Scope (optional)')}
 					<input
 						class="input"
 						autocomplete="off"
 						spellcheck="false"
 						bind:value={scope}
-						placeholder="menu"
+						placeholder={tr('menu')}
 					/>
 				</label>
 			</div>
 			<label>
-				Description
+				{tr('Description')}
 				<input
 					class="input"
 					autocomplete="off"
 					spellcheck="false"
 					bind:value={words}
-					placeholder="show seasonal items"
+					placeholder={tr('show seasonal items')}
 				/>
 			</label>
 			<label class="check">
-				<input type="checkbox" bind:checked={breaking} /> Breaking change (!)
+				<input type="checkbox" bind:checked={breaking} />
+				{tr('Breaking change (!)')}
 			</label>
 			<div class="row">
 				<Button
@@ -58,7 +60,7 @@
 						breaking = false;
 					}}
 				>
-					Use example
+					{tr('Use example')}
 				</Button>
 				<Button
 					size="sm"
@@ -69,22 +71,24 @@
 						breaking = false;
 					}}
 				>
-					Clear
+					{tr('Clear')}
 				</Button>
 			</div>
 		</section>
-		<section class="card panel" aria-label="Change preview">
-			<h2>Suggested wording</h2>
+		<section class="card panel" aria-label={tr('Change preview')}>
+			<h2>{tr('Suggested wording')}</h2>
 			{#if result.ok}
-				<Result label="Commit subject" text={result.value.subject} />
-				<Result label="Branch label" text={result.value.branch} />
+				<Result label={tr('Commit subject')} text={result.value.subject} />
+				<Result label={tr('Branch label')} text={result.value.branch} />
 			{:else if words || scope}
-				<p role="alert">{result.error}</p>
+				<p role="alert">{tr(result.error)}</p>
 			{:else}
-				<p class="hint">Use a short verb phrase like “show seasonal items”.</p>
+				<p class="hint">{tr('Use a short verb phrase like “show seasonal items”.')}</p>
 			{/if}
 			<p class="hint">
-				Only your words are used. This does not read a repository or create a branch or commit.
+				{tr(
+					'Only your words are used. This does not read a repository or create a branch or commit.'
+				)}
 			</p>
 			<Reference topic="git" />
 		</section>

@@ -1,6 +1,6 @@
 /** Render an InvoiceDoc to a tidy A4 PDF with pdf-lib (works in browsers, workers and Node). */
 import { LineCapStyle, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage, type RGB } from '@cantoo/pdf-lib';
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import QRCode from 'qrcode';
 import { amountInWords, computeTotals, currency, docTexts, docTitle, money, stateName, upiLink, validUpi, type InvoiceDoc, type Party } from './invoice';
 import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
@@ -181,10 +181,13 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 		shaped = await pdfTextFonts(pdf, assets, texts, { mode: 'shaped', bold: true });
 		const missing = shaped.unsupported(texts);
 		if (missing.length)
-			throw new ToolError(`Tiffin’s fonts can’t print “${missing.slice(0, 8).join(' ')}”.`, 'Invoices can use Latin letters, India’s scripts and common symbols such as ₹.');
+			throw new ToolError(
+				phrase('Tiffin’s fonts can’t print “{value}”.', { value: missing.slice(0, 8).join(' ') }),
+				'Invoices can use Latin letters, India’s scripts and common symbols such as ₹.'
+			);
 	} else if (bad.length) {
 		throw new ToolError(
-			`The PDF font can't print “${bad.slice(0, 8).join(' ')}”.`,
+			phrase("The PDF font can't print “{value}”.", { value: bad.slice(0, 8).join(' ') }),
 			'Invoices support Latin letters (including accents like é and ü) and the ₹ sign. Please write names and addresses in English script.'
 		);
 	}

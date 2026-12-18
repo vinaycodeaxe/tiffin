@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { goto } from '$app/navigation';
 	import { encodeRecipe } from '@tiffin/core';
 	import { catalogue } from '#lib/catalogue.js';
@@ -40,34 +41,38 @@
 
 <PublicHead
 	path={`/recipes/${recipe.id}`}
-	title={pageTitle(`${recipe.name} — one-click recipe`)}
+	title={pageTitle(tr('{name} — one-click recipe', { name: tr(recipe.name) }))}
 	breadcrumb={{ parent: '/recipes', name: recipe.name }}
 	description="{recipe.description} Steps: {chain}. Runs privately in your browser."
 />
 
 <div class="container page">
-	<nav class="crumbs" aria-label="Breadcrumb"><a href={link('/recipes')}>Recipes</a></nav>
+	<nav class="crumbs" aria-label={tr('Breadcrumb')}>
+		<a href={link('/recipes')}>{tr('Recipes')}</a>
+	</nav>
 	<header class="head">
 		<span class="emoji" aria-hidden="true">{recipe.emoji}</span>
 		<div class="titles">
-			<h1>{recipe.name}</h1>
-			<p class="muted">{recipe.description}</p>
-			<p class="muted mono small">For: {recipe.audience}</p>
+			<h1>{tr(recipe.name)}</h1>
+			<p class="muted">{tr(recipe.description)}</p>
+			<p class="muted mono small">{tr('For: {audience}', { audience: tr(recipe.audience) })}</p>
 			{#if data.checker}
 				<p>
-					Upload or live photo? Check your notice with <a href={data.checker}>
-						Application file checker
-					</a> first.
+					{tr('Upload or live photo? Check your notice with')}
+					<a href={data.checker}>
+						{tr('Application file checker')}
+					</a>
+					{tr('first.')}
 				</p>
 			{/if}
 		</div>
 		<div class="actions">
-			<Button icon="pencil" onclick={customize}>Customize</Button>
-			<Button variant="ghost" icon="share-2" onclick={share}>Share</Button>
+			<Button icon="pencil" onclick={customize}>{tr('Customize')}</Button>
+			<Button variant="ghost" icon="share-2" onclick={share}>{tr('Share')}</Button>
 		</div>
 	</header>
 	{#key recipe.id}
-		<RecipeRunner {recipe} info={data.info} />
+		<RecipeRunner starter {recipe} info={data.info} />
 	{/key}
 </div>
 

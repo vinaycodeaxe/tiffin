@@ -1,4 +1,4 @@
-import { activeDownloads, expect, pngFile, test } from './fixtures';
+import { activeDownloads, expect, pngFile, showToolShortcuts, test } from './fixtures';
 import { imagePixels, pixelPng } from './formats';
 import { accessibleStudio, narrow, red, saveImage } from './publishing';
 
@@ -66,6 +66,7 @@ test(
 		await expect(page.getByText(/GIF ready · 3 frames/)).toBeVisible();
 		const preview = page.getByRole('img', { name: /Animated preview/ });
 		await expect(preview).toHaveCount(0);
+		await showToolShortcuts(page);
 		await accessibleStudio(page);
 		const active = await activeDownloads(page);
 		const result = readFrames(await saveImage(page, 'Download GIF'));
@@ -146,8 +147,10 @@ test('rejects a whole folder or a partial drop without silently changing frame o
 			},
 			{ folder, data: green.buffer.toString('base64') }
 		);
-		await expect(page.getByRole('alert')).toContainText(
-			folder ? /No frames added.*folder/ : /No frames added.*every file/
+		await expect(page.getByRole('alert')).toHaveText(
+			folder
+				? 'Drop individual files, not a folder. No frames added.'
+				: 'Could not read every file. Choose the files again. No frames added.'
 		);
 		await expect(page.getByRole('listitem').filter({ hasText: /\.png/ })).toHaveText([
 			/1\. red\.png/,

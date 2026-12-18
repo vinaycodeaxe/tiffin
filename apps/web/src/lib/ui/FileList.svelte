@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { extOf, formatBytes, type TFile } from '@tiffin/core';
 	import FileThumb from './FileThumb.svelte';
 	import Icon from './Icon.svelte';
@@ -13,7 +14,7 @@
 	let dragging = $state<number | null>(null);
 </script>
 
-<ol class="list" aria-label="Selected files">
+<ol class="list" aria-label={tr('Selected files')}>
 	{#each files as f, i (f)}
 		<li
 			class="row"
@@ -48,7 +49,7 @@
 				<button
 					class="icon-btn"
 					type="button"
-					aria-label="Move {f.name} up"
+					aria-label={tr('Move {name} up', { name: f.name })}
 					disabled={i === 0}
 					onclick={() => onmove?.(i, i - 1)}
 				>
@@ -57,7 +58,7 @@
 				<button
 					class="icon-btn"
 					type="button"
-					aria-label="Move {f.name} down"
+					aria-label={tr('Move {name} down', { name: f.name })}
 					disabled={i === files.length - 1}
 					onclick={() => onmove?.(i, i + 1)}
 				>
@@ -68,7 +69,7 @@
 				<button
 					class="icon-btn"
 					type="button"
-					aria-label="Remove {f.name}"
+					aria-label={tr('Remove {name}', { name: f.name })}
 					onclick={() => onremove(i)}
 				>
 					<Icon name="x" size={16} />
@@ -110,7 +111,7 @@
 	}
 	.num {
 		width: 1.6em;
-		text-align: right;
+		text-align: end;
 		color: var(--muted);
 		font-size: var(--fs-12);
 	}

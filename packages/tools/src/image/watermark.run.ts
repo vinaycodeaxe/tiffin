@@ -1,4 +1,4 @@
-import { renameFile, ToolError, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { ctx2d, decodeImage, encodeImage, FORMAT_EXT, FORMAT_MIME, keepFormat, toCanvas, type ImageFormat } from '../lib/image';
 import { drawWatermark, watermarkOptions } from '../lib/watermark';
 import { makeFile, str, throwIfAborted } from '../lib/util';
@@ -30,6 +30,6 @@ export const run: RunFn = async (files, params, ctx) => {
 	const choice = str(params.format, 'keep');
 	const format: ImageFormat = choice === 'jpeg' || choice === 'png' || choice === 'webp' ? choice : keepFormat(f.type, false);
 	const blob = await encodeImage(canvas, format, 90);
-	ctx.log(`${f.name}: ${logo ? 'logo' : `“${options.text.trim()}”`} added`);
+	ctx.log(phrase('{name}: {value} added', { name: f.name, value: logo ? phrase('logo') : `“${options.text.trim()}”` }));
 	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: 'watermarked' }), FORMAT_MIME[format], blob)];
 };

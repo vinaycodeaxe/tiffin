@@ -1,4 +1,4 @@
-import { sniffMime, STILL_IMAGE_TYPES, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
+import { phrase, sniffMime, STILL_IMAGE_TYPES, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
 import { MAX_AREA, MAX_SIDE } from './creator';
 import { decodeImage } from './image';
 import { imageSizeFromHeader } from './imagesize';
@@ -14,7 +14,12 @@ function checkSize(size: { width: number; height: number } | null, device: Devic
 	if (!size?.width || !size.height) throw new ToolError('Could not read the image dimensions. Try another still image.');
 	const max = stillArea(device);
 	if (Math.max(size.width, size.height) > MAX_SIDE || size.width * size.height > max)
-		throw new ToolError(`Image too large. Use up to ${MAX_SIDE} px per side and ${max / 1e6} megapixels on this device.`);
+		throw new ToolError(
+			phrase('Image too large. Use up to {MAX_SIDE} px per side and {value} megapixels on this device.', {
+				MAX_SIDE,
+				value: max / 1e6
+			})
+		);
 }
 
 /** APNG must place acTL before the first IDAT. Don't silently take just frame one. */
@@ -30,7 +35,7 @@ function animatedPng(head: Uint8Array) {
 
 export async function openStill(input: File | TFile, device: DeviceInfo, signal: AbortSignal) {
 	const blob = 'blob' in input ? input.blob : input;
-	if (blob.size > stillMB * 1e6) throw new ToolError(`Use images up to ${stillMB} MB each.`);
+	if (blob.size > stillMB * 1e6) throw new ToolError(phrase('Use images up to {stillMB} MB each.', { stillMB }));
 	const head = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer());
 	throwIfAborted(signal);
 	const type = sniffMime(head);

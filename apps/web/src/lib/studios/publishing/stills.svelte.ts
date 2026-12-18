@@ -1,5 +1,7 @@
+import { tr } from '#lib/i18n/messages.svelte.js';
 import { onMount } from 'svelte';
-import { ToolError, type TFile } from '@tiffin/core';
+import { ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+
 import { MAX_SIDE } from '@tiffin/tools/lib/creator';
 import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 import { stillMB } from '@tiffin/tools/lib/still-limits';
@@ -17,11 +19,14 @@ export interface Artwork {
 }
 
 export function limits() {
-	return `Still JPEG, PNG or WebP · ${stillMB} MB each · up to ${MAX_SIDE} px per side and ${stillArea(getDevice()) / 1e6} megapixels here`;
+	return tr(
+		'Still JPEG, PNG or WebP · {stillMB} MB each · up to {MAX_SIDE} px per side and {value} megapixels here',
+		{ stillMB, MAX_SIDE, value: stillArea(getDevice()) / 1e6 }
+	);
 }
 
 export function problem(error: unknown, fallback: string) {
-	return error instanceof ToolError ? error.message : fallback;
+	return error instanceof ToolError ? error.detail : fallback;
 }
 
 export function context(canvas: HTMLCanvasElement, width: number, height: number) {
@@ -55,7 +60,7 @@ export class StillSlot {
 	preview = $state.raw<TFile>();
 	name = $state('');
 	loading = $state(false);
-	error = $state('');
+	error = $state<UiMessage>('');
 	private controller?: AbortController;
 
 	constructor(private previewSide?: number) {}
@@ -71,7 +76,7 @@ export class StillSlot {
 	async open(files: (File | TFile)[]) {
 		this.clear();
 		if (files.length !== 1) {
-			this.error = 'Choose one image for this slot.';
+			this.error = uiLabel('Choose one image for this slot.');
 			return;
 		}
 		const { signal } = (this.controller = new AbortController());

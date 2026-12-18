@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { phrase, ToolError } from '@tiffin/core';
 import { epochToNs, nsToEpoch } from './datetime';
 
 const SECOND = 1_000_000_000n;
@@ -9,7 +9,7 @@ const unitNs = new Map([
 
 /** Unsigned elapsed time, not a date. Two fields mean minutes and seconds. */
 export function durationNs(text: string, label = 'Duration'): bigint {
-	if (text.length > 64) throw new ToolError(`${label}: use at most 64 characters per duration.`);
+	if (text.length > 64) throw new ToolError(phrase('{label}: use at most 64 characters per duration.', { label: phrase(label) }));
 	const s = text.trim();
 	const clock = /^(\d{1,12}):(?:([0-5]\d):)?([0-5]\d(?:\.\d{1,9})?)$/.exec(s);
 	if (clock) {
@@ -19,11 +19,18 @@ export function durationNs(text: string, label = 'Duration'): bigint {
 	const match = /^(\d{0,12})(?:\.(\d{1,9}))?\s*([a-z]+)$/.exec(s);
 	const unit = match && unitNs.get(match[3]!);
 	if (!match || (!match[1] && !match[2]) || !unit)
-		throw new ToolError(`${label}: use H:MM:SS, M:SS or a value like 1.5h or 100ms. Use 00–59 after a colon and up to 9 fractional digits.`);
+		throw new ToolError(
+			phrase(
+				'{label}: use H:MM:SS, M:SS or a value like 1.5h or 100ms. Use 00–59 after a colon and up to 9 fractional digits.',
+				{ label: phrase(label) }
+			)
+		);
 	const part = match[2] ?? '';
 	const numerator = BigInt(`${match[1]}${part}`) * unit;
 	const divisor = 10n ** BigInt(part.length);
-	if (numerator % divisor) throw new ToolError(`${label}: the smallest supported unit is one nanosecond.`);
+	if (numerator % divisor) throw new ToolError(
+		phrase('{label}: the smallest supported unit is one nanosecond.', { label: phrase(label) })
+	);
 	return numerator / divisor;
 }
 
@@ -61,6 +68,8 @@ export const clockText = (ms: number | bigint) => elapsedText(BigInt(ms) * 1_000
 export function durationMs(text: string, label: string, limitHours: number) {
 	const ns = durationNs(text, label);
 	if (!ns || ns % 1_000_000n || ns > BigInt(limitHours) * 3600n * SECOND)
-		throw new ToolError(`${label}: use 1 millisecond to ${limitHours} hours, in whole milliseconds.`);
+		throw new ToolError(
+			phrase('{label}: use 1 millisecond to {limitHours} hours, in whole milliseconds.', { label: phrase(label), limitHours })
+		);
 	return Number(ns / 1_000_000n);
 }

@@ -1,4 +1,4 @@
-import { ToolError, type DeviceInfo } from '@tiffin/core';
+import { phrase, ToolError, type DeviceInfo } from '@tiffin/core';
 
 export type Size = { width: number; height: number };
 export type VideoBox = Size & { left: number; top: number };
@@ -53,13 +53,19 @@ export function checkEdit(edit: unknown, clip: ClipInfo, device: DeviceInfo): as
 	if (edit.mode === 'redact') {
 		if (!Array.isArray(edit.covers) || !edit.covers.length) throw new ToolError('Add at least one cover before exporting.');
 		if (!Array.isArray(edit.mutes) || edit.covers.length > MAX_RANGES || edit.mutes.length > MAX_RANGES)
-			throw new ToolError(`Use up to ${MAX_RANGES} covers and ${MAX_RANGES} mute ranges.`);
+			throw new ToolError(
+				phrase('Use up to {MAX_RANGES} covers and {MAX_RANGES2} mute ranges.', { MAX_RANGES, MAX_RANGES2: MAX_RANGES })
+			);
 		if (!clip.audio && edit.mutes.length) throw new ToolError('This video has no sound to mute.');
 		for (const cover of edit.covers) {
 			if (!object(cover) || !inFrame(cover.box, clip)) throw new ToolError('Keep every cover inside the picture. Use whole pixels and a positive width and height.');
 		}
 		for (const span of [...edit.covers, ...edit.mutes]) {
-			if (!inClip(span, clip.duration)) throw new ToolError(`Each range must start before it ends, between 0 and ${clip.duration} seconds.`);
+			if (!inClip(span, clip.duration)) throw new ToolError(
+				phrase('Each range must start before it ends, between 0 and {duration} seconds.', {
+					duration: clip.duration
+				})
+			);
 		}
 	} else if (edit.mode === 'reframe') {
 		if (!inFrame(edit.crop, clip)) throw new ToolError('Keep the crop inside the picture. Use whole pixels and a positive width and height.');

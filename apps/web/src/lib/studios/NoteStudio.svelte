@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { messageDetail, type UiMessage } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
@@ -26,7 +28,7 @@
 	/** The link on show, only while the form still matches it: a link always says what it seems to. */
 	const shown = $derived(made?.from === form ? made : null);
 	let busy = $state(false);
-	let error = $state<string | null>(null);
+	let error = $state<UiMessage | null>(null);
 	let qr = $state(false);
 	let qrCanvas: HTMLCanvasElement | undefined = $state();
 
@@ -35,7 +37,7 @@
 	let needPass = $state(false);
 	let readPass = $state('');
 	let opened = $state<string | null>(null);
-	let readError = $state<string | null>(null);
+	let readError = $state<UiMessage | null>(null);
 	let opening = $state(false);
 
 	function readHash() {
@@ -66,7 +68,7 @@
 			made = { link: `${location.origin}${location.pathname}#${frag}`, from, withPass };
 			qr = false;
 		} catch (e) {
-			error = (e as Error).message;
+			error = messageDetail(e);
 		} finally {
 			busy = false;
 		}
@@ -78,7 +80,7 @@
 		try {
 			opened = await openNote(incoming, needPass ? readPass : undefined);
 		} catch (e) {
-			readError = (e as Error).message;
+			readError = messageDetail(e);
 		} finally {
 			opening = false;
 		}
@@ -112,11 +114,13 @@
 {#if incoming}
 	<section class="card pane read" aria-labelledby="note-read-h">
 		<h2 id="note-read-h" class="h">
-			<Icon name="lock" size={18} /> Someone sent you an encrypted note
+			<Icon name="lock" size={18} />
+			{tr('Someone sent you an encrypted note')}
 		</h2>
 		<p class="muted">
-			It's decrypted here, on your device. The note and its key are in the link itself — nothing is
-			fetched from or sent to a server.
+			{tr(
+				"It's decrypted here, on your device. The note and its key are in the link itself — nothing is fetched from or sent to a server."
+			)}
 		</p>
 		{#if opened === null}
 			<form
@@ -128,7 +132,7 @@
 			>
 				{#if needPass}
 					<label class="field">
-						<span class="label">Passphrase</span>
+						<span class="label">{tr('Passphrase')}</span>
 						<input
 							class="input"
 							type="password"
@@ -146,51 +150,56 @@
 						busy={opening}
 						disabled={needPass && !readPass}
 					>
-						Show the note
+						{tr('Show the note')}
 					</Button>
 				</div>
 			</form>
 			{#if readError}<p class="err" role="alert">
 					<Icon name="triangle-exclamation-point" size={16} />
-					{readError}
+					{tr(readError)}
 				</p>{/if}
 		{:else}
 			<pre class="note" data-testid="note-text">{opened}</pre>
 			<div class="actions">
-				<CopyButton text={opened} label="Copy note" size="md" />
-				<Button variant="ghost" icon="eye-off" onclick={forget}>Hide and forget the link</Button>
+				<CopyButton text={opened} label={tr('Copy note')} size="md" />
+				<Button variant="ghost" icon="eye-off" onclick={forget}>
+					{tr('Hide and forget the link')}
+				</Button>
 			</div>
 			<p class="muted small">
-				Tip: “Hide and forget” removes the note and key from this tab's address bar. The link may
-				still be in your chat app and browser history.
+				{tr(
+					"Tip: “Hide and forget” removes the note and key from this tab's address bar. The link may still be in your chat app and browser history."
+				)}
 			</p>
 		{/if}
 		<div class="actions">
 			<Button variant="ghost" size="sm" icon="pen-line" onclick={forget}>
-				Write your own note
+				{tr('Write your own note')}
 			</Button>
 		</div>
 	</section>
 {:else}
 	<div class="studio">
 		<section class="card pane" aria-labelledby="note-write-h">
-			<h2 id="note-write-h" class="h">Your note</h2>
+			<h2 id="note-write-h" class="h">{tr('Your note')}</h2>
 			<label class="field">
-				<span class="visually-hidden">Note</span>
+				<span class="visually-hidden">{tr('Note')}</span>
 				<textarea
+					dir="auto"
 					class="input"
 					rows="8"
 					bind:value={text}
 					maxlength={MAX_NOTE_CHARS}
-					placeholder="A password, an address, a private message…"
+					placeholder={tr('A password, an address, a private message…')}
 					spellcheck="false"></textarea>
 			</label>
 			<label class="check">
-				<input type="checkbox" bind:checked={usePass} /> Also require a passphrase
+				<input type="checkbox" bind:checked={usePass} />
+				{tr('Also require a passphrase')}
 			</label>
 			{#if usePass}
 				<div class="field">
-					<label class="label" for="note-pass">Passphrase</label>
+					<label class="label" for="note-pass">{tr('Passphrase')}</label>
 					<div class="row">
 						<input
 							id="note-pass"
@@ -204,13 +213,14 @@
 						<Button
 							variant="ghost"
 							icon={showPass ? 'eye-off' : 'eye'}
-							aria-label={showPass ? 'Hide passphrase' : 'Show passphrase'}
+							aria-label={showPass ? tr('Hide passphrase') : tr('Show passphrase')}
 							onclick={() => (showPass = !showPass)}
 						></Button>
 					</div>
 					<p id="note-pass-help" class="muted small" class:err={pass.length > 0 && !passOk}>
-						At least 8 characters — 4 random words is best. Share it another way (say, a phone
-						call).
+						{tr(
+							'At least 8 characters — 4 random words is best. Share it another way (say, a phone call).'
+						)}
 					</p>
 				</div>
 			{/if}
@@ -222,21 +232,22 @@
 					{busy}
 					disabled={!text.trim() || !passOk}
 				>
-					Create encrypted link
+					{tr('Create encrypted link')}
 				</Button>
 			</div>
 			{#if error}<p class="err" role="alert">
 					<Icon name="triangle-exclamation-point" size={16} />
-					{error}
+					{tr(error)}
 				</p>{/if}
 		</section>
 
 		<section class="card pane" aria-labelledby="note-link-h">
-			<h2 id="note-link-h" class="h">Link to share</h2>
+			<h2 id="note-link-h" class="h">{tr('Link to share')}</h2>
 			{#if shown}
 				<label class="field">
-					<span class="visually-hidden">Encrypted link</span>
+					<span class="visually-hidden">{tr('Encrypted link')}</span>
 					<textarea
+						dir="ltr"
 						class="input mono linkbox"
 						rows="4"
 						readonly
@@ -244,48 +255,57 @@
 						data-testid="note-link"></textarea>
 				</label>
 				<div class="actions">
-					<CopyButton text={shown.link} label="Copy link" size="md" variant="primary" />
+					<CopyButton text={shown.link} label={tr('Copy link')} size="md" variant="primary" />
 					{#if shown.link.length <= QR_LIMIT}
 						<Button icon="qr-code" onclick={() => (qr = !qr)} aria-expanded={qr}>
-							{qr ? 'Hide QR' : 'QR code'}
+							{qr ? tr('Hide QR') : tr('QR code')}
 						</Button>
 					{/if}
 				</div>
 				{#if qr}
 					<figure class="qrbox">
 						<canvas class="qr" bind:this={qrCanvas} aria-hidden="true"></canvas>
-						<figcaption class="muted small">Scan to open the note on a phone.</figcaption>
+						<figcaption class="muted small">{tr('Scan to open the note on a phone.')}</figcaption>
 					</figure>
 				{/if}
 				<ul class="facts">
 					<li>
 						<Icon name="shield-check" size={16} />
 						{shown.withPass
-							? 'Anyone with the full link and the passphrase can read the note.'
-							: 'Anyone with the full link can read the note — treat it like the secret itself.'}
+							? tr('Anyone with the full link and the passphrase can read the note.')
+							: tr(
+									'Anyone with the full link can read the note — treat it like the secret itself.'
+								)}
 					</li>
 					<li>
-						<Icon name="wifi-off" size={16} /> Encrypted with AES-256 on this device. The part after “#”
-						is never sent to any server, including Tiffin's.
+						<Icon name="wifi-off" size={16} />
+						{tr(
+							"Encrypted with AES-256 on this device. The part after “#” is never sent to any server, including Tiffin's."
+						)}
 					</li>
 					{#if shown.link.length > LONG_LINK}
 						<li class="warn">
 							<Icon name="triangle-exclamation-point" size={16} />
-							{shown.link.length.toLocaleString('en-IN')} characters — some apps cut long links. For long
-							text, encrypt a file instead.
+							{tr(
+								'{count} characters — some apps cut long links. For long text, encrypt a file instead.',
+								{ count: shown.link.length.toLocaleString('en-IN') }
+							)}
 						</li>
 					{/if}
 				</ul>
 			{:else if made}
 				<p class="muted">
-					The note or passphrase changed since the link was made. Press <strong>
-						Create encrypted link
-					</strong> for a link with what's there now.
+					{tr('The note or passphrase changed since the link was made. Press')}
+					<strong>
+						{tr('Create encrypted link')}
+					</strong>
+					{tr("for a link with what's there now.")}
 				</p>
 			{:else}
 				<p class="muted">
-					Write a note and press <strong>Create encrypted link</strong>. The note travels inside the
-					link, locked with a key that's also in the link (or derived from your passphrase).
+					{tr('Write a note and press')} <strong>{tr('Create encrypted link')}</strong>{tr(
+						". The note travels inside the link, locked with a key that's also in the link (or derived from your passphrase)."
+					)}
 				</p>
 			{/if}
 		</section>

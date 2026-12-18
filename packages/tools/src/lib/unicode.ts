@@ -1,6 +1,7 @@
+import { uiLabel } from '@tiffin/core';
 import { segmenter } from './text';
 
-const scripts = (
+export const scripts = (
 	'Latin Common Inherited Han Devanagari Arabic Cyrillic Greek Hiragana Katakana Hangul Hebrew Bengali Tamil Telugu ' +
 	'Gujarati Gurmukhi Kannada Malayalam Myanmar Oriya Sinhala Thai Khmer Lao Tibetan Armenian Georgian Ethiopic ' +
 	'Syriac Thaana Nko Tifinagh Bopomofo Mongolian Cherokee Canadian_Aboriginal Braille Yi Balinese Javanese ' +
@@ -8,35 +9,35 @@ const scripts = (
 ).split(' ').map((script) => ({ name: script.replaceAll('_', ' '), pattern: new RegExp(`\\p{Script=${script}}`, 'u') }));
 
 const labels = new Map<number, string>([
-	[0, 'Null'], [9, 'Tab'], [10, 'Line feed'], [13, 'Carriage return'], [32, 'Space'],
-	[0xa0, 'No-break space'], [0xad, 'Soft hyphen'], [0x301, 'Combining acute accent'],
-	[0x307, 'Combining dot above'], [0x34f, 'Combining grapheme joiner'], [0x61c, 'Arabic letter mark'],
-	[0x2002, 'En space'], [0x2003, 'Em space'], [0x2009, 'Thin space'], [0x200a, 'Hair space'],
-	[0x200b, 'Zero width space'], [0x200c, 'Zero width non-joiner'], [0x200d, 'Zero width joiner'],
-	[0x200e, 'Left-to-right mark'], [0x200f, 'Right-to-left mark'],
-	[0x2028, 'Line separator'], [0x2029, 'Paragraph separator'], [0x202a, 'Left-to-right embedding'],
-	[0x202b, 'Right-to-left embedding'], [0x202c, 'Pop directional formatting'],
-	[0x202d, 'Left-to-right override'], [0x202e, 'Right-to-left override'], [0x202f, 'Narrow no-break space'],
-	[0x2060, 'Word joiner'], [0x2066, 'Left-to-right isolate'], [0x2067, 'Right-to-left isolate'],
-	[0x2068, 'First strong isolate'], [0x2069, 'Pop directional isolate'],
-	[0x3000, 'Ideographic space'], [0xfeff, 'BOM / zero width no-break space']
+	[0, uiLabel('Null')], [9, 'Tab'], [10, uiLabel('Line feed')], [13, uiLabel('Carriage return')], [32, uiLabel('Space')],
+	[0xa0, uiLabel('No-break space')], [0xad, uiLabel('Soft hyphen')], [0x301, uiLabel('Combining acute accent')],
+	[0x307, uiLabel('Combining dot above')], [0x34f, uiLabel('Combining grapheme joiner')], [0x61c, uiLabel('Arabic letter mark')],
+	[0x2002, uiLabel('En space')], [0x2003, uiLabel('Em space')], [0x2009, uiLabel('Thin space')], [0x200a, uiLabel('Hair space')],
+	[0x200b, uiLabel('Zero width space')], [0x200c, uiLabel('Zero width non-joiner')], [0x200d, uiLabel('Zero width joiner')],
+	[0x200e, uiLabel('Left-to-right mark')], [0x200f, uiLabel('Right-to-left mark')],
+	[0x2028, uiLabel('Line separator')], [0x2029, uiLabel('Paragraph separator')], [0x202a, uiLabel('Left-to-right embedding')],
+	[0x202b, uiLabel('Right-to-left embedding')], [0x202c, uiLabel('Pop directional formatting')],
+	[0x202d, uiLabel('Left-to-right override')], [0x202e, uiLabel('Right-to-left override')], [0x202f, uiLabel('Narrow no-break space')],
+	[0x2060, uiLabel('Word joiner')], [0x2066, uiLabel('Left-to-right isolate')], [0x2067, uiLabel('Right-to-left isolate')],
+	[0x2068, uiLabel('First strong isolate')], [0x2069, uiLabel('Pop directional isolate')],
+	[0x3000, uiLabel('Ideographic space')], [0xfeff, 'BOM / zero width no-break space']
 ]);
 
 function category(ch: string) {
-	if (/\p{Lu}/u.test(ch)) return 'Uppercase letter';
-	if (/\p{Ll}/u.test(ch)) return 'Lowercase letter';
-	if (/\p{L}/u.test(ch)) return 'Letter';
-	if (/\p{M}/u.test(ch)) return 'Combining mark';
-	if (/\p{Nd}/u.test(ch)) return 'Decimal digit';
+	if (/\p{Lu}/u.test(ch)) return uiLabel('Uppercase letter');
+	if (/\p{Ll}/u.test(ch)) return uiLabel('Lowercase letter');
+	if (/\p{L}/u.test(ch)) return uiLabel('Letter');
+	if (/\p{M}/u.test(ch)) return uiLabel('Combining mark');
+	if (/\p{Nd}/u.test(ch)) return uiLabel('Decimal digit');
 	if (/\p{N}/u.test(ch)) return 'Number';
-	if (/\p{P}/u.test(ch)) return 'Punctuation';
-	if (/\p{S}/u.test(ch)) return 'Symbol';
+	if (/\p{P}/u.test(ch)) return uiLabel('Punctuation');
+	if (/\p{S}/u.test(ch)) return uiLabel('Symbol');
 	if (/\p{Z}/u.test(ch)) return 'Separator';
-	if (/\p{Cc}/u.test(ch)) return 'Control';
-	if (/\p{Cf}/u.test(ch)) return 'Format control';
-	if (/\p{Co}/u.test(ch)) return 'Private use';
-	if (/\p{Cs}/u.test(ch)) return 'Unpaired surrogate';
-	return 'Unassigned';
+	if (/\p{Cc}/u.test(ch)) return uiLabel('Control');
+	if (/\p{Cf}/u.test(ch)) return uiLabel('Format control');
+	if (/\p{Co}/u.test(ch)) return uiLabel('Private use');
+	if (/\p{Cs}/u.test(ch)) return uiLabel('Unpaired surrogate');
+	return uiLabel('Unassigned');
 }
 
 function pointInfo(ch: string) {
@@ -44,12 +45,12 @@ function pointInfo(ch: string) {
 	const hex = value.toString(16).toUpperCase().padStart(4, '0');
 	const hidden = /[\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/u.test(ch);
 	const mark = /\p{M}/u.test(ch);
-	const label = labels.get(value) ?? (/\p{Variation_Selector}/u.test(ch) ? 'Variation selector' : category(ch));
+	const label = labels.get(value) ?? (/\p{Variation_Selector}/u.test(ch) ? uiLabel('Variation selector') : category(ch));
 	return {
 		value,
 		code: `U+${hex}`,
 		escape: value > 0xffff ? `\\u{${hex}}` : `\\u${hex}`,
-		script: scripts.find((s) => s.pattern.test(ch))?.name ?? 'Other',
+		script: scripts.find((s) => s.pattern.test(ch))?.name ?? uiLabel('Other'),
 		label,
 		special: hidden || mark,
 		glyph: hidden ? '' : mark ? `◌${ch}` : ch

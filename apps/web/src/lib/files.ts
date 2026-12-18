@@ -1,13 +1,14 @@
-import { formatBytes, ToolError, type TFile } from '@tiffin/core';
+import { phrase, formatBytes, ToolError, uiLabel, type TFile } from '@tiffin/core';
+
 import { executor } from '#lib/engine/executor.js';
 import { catalogue } from '#lib/catalogue.js';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
 import { toasts } from '#lib/stores/toasts.svelte.js';
 
-export function fileError(error: unknown): string {
+export function fileError(error: unknown) {
 	if (error instanceof Error && isLoadFailure(error.message)) error = loadFailure();
-	if (error instanceof ToolError) return [error.message, error.hint].filter(Boolean).join(' ');
-	return 'Could not read this file. Try exporting a new copy from the original app.';
+	if (error instanceof ToolError) return error.description;
+	return uiLabel('Could not read this file. Try exporting a new copy from the original app.');
 }
 
 /** Save one file via a temporary object URL. Short-lived studios can release it on reset. */
@@ -116,7 +117,10 @@ export async function saveToFolder(files: TFile[]): Promise<void> {
 	}
 	toasts.show({
 		kind: 'success',
-		title: `Saved ${files.length} file${files.length === 1 ? '' : 's'}`,
+		title:
+			files.length === 1
+				? phrase('Saved {count} file', { count: files.length })
+				: phrase('Saved {count} files', { count: files.length }),
 		body: formatBytes(bytes)
 	});
 }

@@ -1,5 +1,7 @@
 <script lang="ts">
-	import type { TFile } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { type TFile, type UiMessage } from '@tiffin/core';
+
 	import { exportImages, MAX_IMAGE_KIB } from '@tiffin/tools/lib/pdf-images';
 	import type { ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import Button from '#lib/ui/Button.svelte';
@@ -13,7 +15,7 @@
 	let limit = $state(16384);
 	let job = $state.raw<AbortController>();
 	let result = $state.raw<Awaited<ReturnType<typeof exportImages>>>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 
 	function discard() {
 		job?.abort();
@@ -47,19 +49,20 @@
 		limit = 16384;
 	}}
 >
-	<h2>Original image objects</h2>
+	<h2>{tr('Original image objects')}</h2>
 	<p>
-		Full embedded images can reveal cropped or hidden content. JPEG files keep their original
-		metadata. Only export images you have permission to use.
+		{tr(
+			'Full embedded images can reveal cropped or hidden content. JPEG files keep their original metadata. Only export images you have permission to use.'
+		)}
 	</p>
 	<p class="muted">
-		Shared images appear once. Page numbers refer to resources, not necessarily visible pictures.
-		Inline images, drawings and page screenshots are not collected. Up to 256 objects, 8 megapixels
-		each, 32 megapixels total.
+		{tr(
+			'Shared images appear once. Page numbers refer to resources, not necessarily visible pictures. Inline images, drawings and page screenshots are not collected. Up to 256 objects, 8 megapixels each, 32 megapixels total.'
+		)}
 	</p>
 	<div class="row">
 		<label>
-			Total output limit (KiB)
+			{tr('Total output limit (KiB)')}
 			<input
 				class="input"
 				type="number"
@@ -70,23 +73,27 @@
 			/>
 		</label>
 		<Button variant="primary" busy={!!job} disabled={!!job} onclick={extract}>
-			Extract images
+			{tr('Extract images')}
 		</Button>
-		{#if job}<Button onclick={discard}>Cancel</Button>{/if}
+		{#if job}<Button onclick={discard}>{tr('Cancel')}</Button>{/if}
 	</div>
-	{#if error}<p role="alert">{error}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if result}
 		<p role="status">
-			{result.files.length} of {result.count} image objects ready · {result.bytes.toLocaleString()} bytes
+			{tr('{count} of {count2} image objects ready · {bytes} bytes', {
+				count: result.files.length,
+				count2: result.count,
+				bytes: result.bytes.toLocaleString()
+			})}
 		</p>
 		{#if !result.files.length}<p>
-				No supported images within this limit. Use PDF to images for page snapshots.
+				{tr('No supported images within this limit. Use PDF to images for page snapshots.')}
 			</p>{/if}
 		{#if result.warnings.length}
-			<section class="skipped" aria-label="Skipped objects">
-				<h3>Skipped objects</h3>
+			<section class="skipped" aria-label={tr('Skipped objects')}>
+				<h3>{tr('Skipped objects')}</h3>
 				<ul>
-					{#each result.warnings as warning, i (i)}<li>{warning}</li>{/each}
+					{#each result.warnings as warning, i (i)}<li>{tr(warning)}</li>{/each}
 				</ul>
 			</section>
 		{/if}
@@ -94,14 +101,20 @@
 			{#each result.files as item (item.id)}
 				<figure>
 					<figcaption>
-						<strong>{item.width} × {item.height} px</strong> · {item.file.blob.size.toLocaleString()}
-						bytes
-						<br />{item.pages.length > 1 ? 'Pages' : 'Page'}
+						<strong>
+							{tr('{width} × {height} px', { width: item.width, height: item.height })}
+						</strong>
+						{tr('· {size} bytes', { size: item.file.blob.size.toLocaleString() })}
+						<br />{item.pages.length > 1 ? tr('Pages') : tr('Page')}
 						{item.pages.join(', ')}
 					</figcaption>
-					<img {@attach previewUrl(item.file.blob)} alt="Image object {item.id}" loading="lazy" />
+					<img
+						{@attach previewUrl(item.file.blob)}
+						alt={tr('Image object {id}', { id: item.id })}
+						loading="lazy"
+					/>
 					<Button icon="download" onclick={() => downloads.save(item.file)}>
-						Download {item.file.name}
+						{tr('Download {name}', { name: item.file.name })}
 					</Button>
 				</figure>
 			{/each}
@@ -139,7 +152,7 @@
 	}
 	.skipped ul {
 		margin: var(--s-2) 0 0;
-		padding-left: var(--s-4);
+		padding-inline-start: var(--s-4);
 	}
 	label {
 		display: grid;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { lumpsum, MAX_YEARS, presentValue, sip, type Growth } from '@tiffin/tools/lib/invest';
 	import { compactIndian, formatMoney } from '@tiffin/tools/lib/money';
@@ -129,9 +130,9 @@
 
 <div class="calc">
 	<section class="card pane" aria-labelledby="sip-in-h">
-		<h2 id="sip-in-h" class="h">Investment</h2>
+		<h2 id="sip-in-h" class="h">{tr('Investment')}</h2>
 		<Segmented
-			label="Investment type"
+			label={tr('Investment type')}
 			bind:value={mode}
 			options={[
 				{ value: 'sip', label: 'SIP' },
@@ -142,7 +143,7 @@
 		{#if mode === 'lump'}
 			<CalcField
 				id="sip-lump"
-				label="One-time investment (₹)"
+				label={tr('One-time investment (₹)')}
 				prefix="₹"
 				bind:value={lump}
 				min={0}
@@ -155,7 +156,7 @@
 		{:else}
 			<CalcField
 				id="sip-monthly"
-				label="Monthly investment (₹)"
+				label={tr('Monthly investment (₹)')}
 				prefix="₹"
 				bind:value={monthly}
 				min={0}
@@ -169,7 +170,7 @@
 		{#if mode === 'step'}
 			<CalcField
 				id="sip-step"
-				label="Increase every year (%)"
+				label={tr('Increase every year (%)')}
 				suffix="%"
 				bind:value={stepUp}
 				min={0}
@@ -178,12 +179,12 @@
 				sliderMin={0}
 				sliderMax={50}
 				step={1}
-				help="For example, 10% raises ₹10,000 to ₹11,000 a month in year two."
+				help={tr('For example, 10% raises ₹10,000 to ₹11,000 a month in year two.')}
 			/>
 		{/if}
 		<CalcField
 			id="sip-rate"
-			label="Expected return (% a year)"
+			label={tr('Expected return (% a year)')}
 			suffix="%"
 			bind:value={rate}
 			min={-50}
@@ -195,8 +196,8 @@
 		/>
 		<CalcField
 			id="sip-years"
-			label="Time period (years)"
-			suffix="years"
+			label={tr('Time period (years)')}
+			suffix={tr('years')}
 			bind:value={years}
 			min={1}
 			max={MAX_YEARS}
@@ -207,12 +208,13 @@
 			decimals={0}
 		/>
 		<label class="check">
-			<input type="checkbox" bind:checked={adjust} /> Show the value in today's money
+			<input type="checkbox" bind:checked={adjust} />
+			{tr("Show the value in today's money")}
 		</label>
 		{#if adjust}
 			<CalcField
 				id="sip-inflation"
-				label="Inflation (% a year)"
+				label={tr('Inflation (% a year)')}
 				suffix="%"
 				bind:value={inflation}
 				min={0}
@@ -223,34 +225,39 @@
 	</section>
 
 	<section class="card pane result" aria-labelledby="sip-out-h">
-		<h2 id="sip-out-h" class="h">Estimated value</h2>
+		<h2 id="sip-out-h" class="h">{tr('Estimated value')}</h2>
 		<div aria-live="polite">
 			{#if calc.error}
-				<p class="err">{calc.error}</p>
+				<p class="err">{tr(calc.error)}</p>
 			{:else if !g}
-				<p class="muted">Enter an amount, a return and a period.</p>
+				<p class="muted">{tr('Enter an amount, a return and a period.')}</p>
 			{:else}
 				<p class="big mono" data-testid="sip-value">{money(g.value)}</p>
-				<p class="muted">after {Math.round(years)} years · {compactIndian(g.value)}</p>
+				<p class="muted">
+					{tr('after {years} years · {value}', {
+						years: Math.round(years),
+						value: compactIndian(g.value, 2, tr)
+					})}
+				</p>
 			{/if}
 		</div>
 		{#if g}
 			<dl class="facts">
 				<div>
-					<dt><span class="dot inv" aria-hidden="true"></span>Invested</dt>
+					<dt><span class="dot inv" aria-hidden="true"></span>{tr('Invested')}</dt>
 					<dd class="mono" data-testid="sip-invested">{money(g.invested)}</dd>
 				</div>
 				<div>
-					<dt><span class="dot gain" aria-hidden="true"></span>Estimated returns</dt>
+					<dt><span class="dot gain" aria-hidden="true"></span>{tr('Estimated returns')}</dt>
 					<dd class="mono">{money(g.gains)}</dd>
 				</div>
 				<div>
-					<dt>Total value</dt>
+					<dt>{tr('Total value')}</dt>
 					<dd class="mono">{money(g.value)}</dd>
 				</div>
 				{#if real !== null}
 					<div>
-						<dt>In today's money ({inflation}% inflation)</dt>
+						<dt>{tr("In today's money ({inflation}% inflation)", { inflation })}</dt>
 						<dd class="mono">{money(real)}</dd>
 					</div>
 				{/if}
@@ -260,13 +267,16 @@
 
 	{#if g && chart}
 		<section class="card pane wide" aria-labelledby="sip-chart-h">
-			<h2 id="sip-chart-h" class="h">Year by year</h2>
+			<h2 id="sip-chart-h" class="h">{tr('Year by year')}</h2>
 			<svg class="chart" viewBox="0 0 {W} {H}" role="img" aria-labelledby="sip-chart-t sip-chart-d">
-				<title id="sip-chart-t">Growth of the investment over {g.yearly.length} years</title>
+				<title id="sip-chart-t">
+					{tr('Growth of the investment over {count} years', { count: g.yearly.length })}
+				</title>
 				<desc id="sip-chart-d">
-					Bars show the amount invested and the estimated value at the end of each year, rising from
-					{money(g.yearly[0]!.value)} after year 1 to {money(g.value)} after year {g.yearly.length}.
-					The table below lists every year.
+					{tr(
+						'Bars show the amount invested and the estimated value at the end of each year, rising from {value} after year 1 to {value2} after year {count}. The table below lists every year.',
+						{ value: money(g.yearly[0]!.value), value2: money(g.value), count: g.yearly.length }
+					)}
 				</desc>
 				{#each chart.ticks as t (t.v)}
 					<line class="grid" x1={PL} x2={W - PR} y1={t.y} y2={t.y} />
@@ -287,21 +297,21 @@
 				{/each}
 			</svg>
 			<p class="legend muted small">
-				<span><span class="dot inv" aria-hidden="true"></span>Invested</span>
-				<span><span class="dot gain" aria-hidden="true"></span>Estimated returns</span>
-				<span>Year →</span>
+				<span><span class="dot inv" aria-hidden="true"></span>{tr('Invested')}</span>
+				<span><span class="dot gain" aria-hidden="true"></span>{tr('Estimated returns')}</span>
+				<span>{tr('Year →')}</span>
 			</p>
 			<details class="table" open>
-				<summary>Table</summary>
+				<summary>{tr('Table')}</summary>
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div class="table-wrap" role="region" aria-label="Year-by-year values" tabindex="0">
+				<div class="table-wrap" role="region" aria-label={tr('Year-by-year values')} tabindex="0">
 					<table>
 						<thead>
 							<tr>
-								<th scope="col">Year</th>
-								<th scope="col">Invested</th>
-								<th scope="col">Value</th>
-								<th scope="col">Returns</th>
+								<th scope="col">{tr('Year')}</th>
+								<th scope="col">{tr('Invested')}</th>
+								<th scope="col">{tr('Value')}</th>
+								<th scope="col">{tr('Returns')}</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -318,10 +328,12 @@
 				</div>
 			</details>
 			<p class="muted small">
-				{mode === 'lump'
-					? 'Compounded once a year.'
-					: 'Instalments are invested at the start of each month and compounded monthly.'} Returns are
-				assumed constant; real returns vary and are not guaranteed.
+				{tr('{value} Returns are assumed constant; real returns vary and are not guaranteed.', {
+					value:
+						mode === 'lump'
+							? tr('Compounded once a year.')
+							: tr('Instalments are invested at the start of each month and compounded monthly.')
+				})}
 			</p>
 		</section>
 	{/if}
@@ -396,7 +408,7 @@
 		width: 10px;
 		height: 10px;
 		border-radius: 50%;
-		margin-right: 8px;
+		margin-inline-end: 8px;
 	}
 	.dot.inv {
 		background: var(--local);
@@ -458,13 +470,13 @@
 	th,
 	td {
 		padding: 8px 12px;
-		text-align: right;
+		text-align: end;
 		white-space: nowrap;
 		border-bottom: 1px solid var(--line);
 	}
 	th[scope='row'],
 	thead th:first-child {
-		text-align: left;
+		text-align: start;
 	}
 	thead th {
 		position: sticky;

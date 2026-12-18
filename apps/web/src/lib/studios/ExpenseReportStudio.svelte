@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, tick } from 'svelte';
-	import { ToolError, type TFile } from '@tiffin/core';
+	import { phrase, ToolError, messageDetail, type UiMessage, type TFile } from '@tiffin/core';
+
 	import {
 		expenseCsv,
 		expenseReport,
@@ -25,7 +27,7 @@
 		currency: last?.currency ?? 'INR'
 	});
 	let items = $state([blank()]);
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let status = $state('');
 	let saving = $state(false);
 	let generation = 0;
@@ -79,8 +81,10 @@
 			if (id === generation)
 				error =
 					e instanceof ToolError
-						? e.message
-						: `Could not save the ${format.toUpperCase()}. Try again or use the other format.`;
+						? messageDetail(e)
+						: phrase('Could not save the {format}. Try again or use the other format.', {
+								format: format.toUpperCase()
+							});
 		} finally {
 			if (id === generation) saving = false;
 		}
@@ -89,32 +93,33 @@
 
 <DataDesk>
 	<section class="card pane no-print" aria-labelledby="expense-editor">
-		<h2 id="expense-editor">Expenses</h2>
+		<h2 id="expense-editor">{tr('Expenses')}</h2>
 		<p class="hint muted">
-			Enter amounts with a decimal point and no grouping marks. Use whole yen for JPY. No receipts
-			or drafts are saved.
+			{tr(
+				'Enter amounts with a decimal point and no grouping marks. Use whole yen for JPY. No receipts or drafts are saved.'
+			)}
 		</p>
 		{#each items as item, i (item)}
 			<fieldset disabled={saving}>
-				<legend>Expense {i + 1}</legend>
+				<legend>{tr('Expense {index}', { index: i + 1 })}</legend>
 				<div class="fields">
 					<label>
-						Date
+						{tr('Date')}
 						<input class="input" type="date" autocomplete="off" bind:value={item.date} />
 					</label>
 					<label>
-						Category
+						{tr('Category')}
 						<input
 							id="expense-category-{i + 1}"
 							class="input"
 							autocomplete="off"
 							spellcheck="false"
-							placeholder="e.g. Travel"
+							placeholder={tr('e.g. Travel')}
 							bind:value={item.category}
 						/>
 					</label>
 					<label>
-						Currency
+						{tr('Currency')}
 						<select class="input" bind:value={item.currency}>
 							{#each CURRENCIES as cur (cur.code)}<option value={cur.code}>
 									{cur.code}
@@ -122,8 +127,9 @@
 						</select>
 					</label>
 					<label>
-						Amount
+						{tr('Amount')}
 						<input
+							dir="ltr"
 							class="input mono"
 							autocomplete="off"
 							inputmode="decimal"
@@ -138,29 +144,31 @@
 						size="sm"
 						variant="ghost"
 						icon="trash"
-						aria-label="Remove expense {i + 1}"
+						aria-label={tr('Remove expense {index}', { index: i + 1 })}
 						onclick={() => items.splice(i, 1)}
 					>
-						Remove
+						{tr('Remove')}
 					</Button>
 				{/if}
 			</fieldset>
 		{/each}
-		{#if started && report.error}<p role="alert">{report.error}</p>{/if}
+		{#if started && report.error}<p role="alert">{tr(report.error)}</p>{/if}
 		<div class="actions">
 			<Button
 				icon="plus"
 				disabled={saving || !report.result || items.length >= MAX_EXPENSES}
 				onclick={add}
 			>
-				Add expense
+				{tr('Add expense')}
 			</Button>
-			<Button variant="ghost" icon="rotate-ccw" onclick={reset}>Reset</Button>
+			<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Reset')}</Button>
 		</div>
-		<p class="hint muted">{items.length} of {MAX_EXPENSES} available lines</p>
+		<p class="hint muted">
+			{tr('{count} of {MAX_EXPENSES} available lines', { count: items.length, MAX_EXPENSES })}
+		</p>
 	</section>
 	<section class="card pane" aria-labelledby="expense-totals">
-		<h2 id="expense-totals">Totals by currency</h2>
+		<h2 id="expense-totals">{tr('Totals by currency')}</h2>
 		{#if report.result}
 			{@const result = report.result}
 			<div role="status">
@@ -169,15 +177,19 @@
 				{/each}
 			</div>
 			<p class="muted hint">
-				Day and category totals are two views of the same expenses. No exchange rates are applied.
+				{tr(
+					'Day and category totals are two views of the same expenses. No exchange rates are applied.'
+				)}
 			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="scroll" role="region" aria-label="Report details" tabindex="0">
-				<table aria-label="Expenses and subtotals">
+			<div class="scroll" role="region" aria-label={tr('Report details')} tabindex="0">
+				<table aria-label={tr('Expenses and subtotals')}>
 					<thead>
 						<tr>
 							{#each result.columns as column, i (column)}
-								<th scope="col" class:num={i === 4} class:wide={i === 1 || i === 2}>{column}</th>
+								<th scope="col" class:num={i === 4} class:wide={i === 1 || i === 2}>
+									{tr(column)}
+								</th>
 							{/each}
 						</tr>
 					</thead>
@@ -185,7 +197,7 @@
 						{#each result.rows as row, i (i)}
 							<tr class:total={row[0] === 'Total'}>
 								<th scope="row">
-									{row[0]}
+									{tr(row[0])}
 									<span class="compact muted">{[row[1], row[2]].filter(Boolean).join(' · ')}</span>
 								</th>
 								<td class="wide">{row[1]}</td><td class="wide">{row[2]}</td>
@@ -197,26 +209,28 @@
 			</div>
 			<div class="actions no-print">
 				<Button icon="download" variant="primary" disabled={saving} onclick={() => save('csv')}>
-					Download CSV
+					{tr('Download CSV')}
 				</Button>
 				{#if saving}
-					<Button onclick={cancel}>Cancel PDF</Button>
+					<Button onclick={cancel}>{tr('Cancel PDF')}</Button>
 				{:else}
-					<Button icon="download" onclick={() => save('pdf')}>Download PDF</Button>
+					<Button icon="download" onclick={() => save('pdf')}>{tr('Download PDF')}</Button>
 				{/if}
 			</div>
 			<p class="muted hint">
-				The PDF may shorten long categories to fit. CSV keeps the full text and prefixes
-				formula-like cells with an apostrophe.
+				{tr(
+					'The PDF may shorten long categories to fit. CSV keeps the full text and prefixes formula-like cells with an apostrophe.'
+				)}
 			</p>
 		{:else}
 			<p>
-				Complete every expense to see the report. Each currency has its own total, daily breakdown
-				and category breakdown.
+				{tr(
+					'Complete every expense to see the report. Each currency has its own total, daily breakdown and category breakdown.'
+				)}
 			</p>
 		{/if}
-		{#if saving || status}<p role="status">{saving ? 'Preparing PDF…' : status}</p>{/if}
-		{#if error}<p role="alert">{error}</p>{/if}
+		{#if saving || status}<p role="status">{saving ? tr('Preparing PDF…') : tr(status)}</p>{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
 	</section>
 </DataDesk>
 
@@ -230,7 +244,7 @@
 	}
 	legend {
 		font-weight: 650;
-		padding-right: var(--s-2);
+		padding-inline-end: var(--s-2);
 	}
 	.compact {
 		display: none;

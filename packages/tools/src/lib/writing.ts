@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { ToolError, uiLabel } from '@tiffin/core';
 import { findPii } from './pii';
 import { segmenter, splitWords } from './text';
 
@@ -152,7 +152,7 @@ export function placeholderCopy(words: number, paragraphs: number) {
 	}).join('\n\n');
 }
 
-export const noteCategories = ['Hashtags', 'Email addresses', 'Web links', 'ISO dates'] as const;
+export const noteCategories = [uiLabel('Hashtags'), 'Email addresses', uiLabel('Web links'), 'ISO dates'] as const;
 export type NoteCategory = (typeof noteCategories)[number];
 
 function linkKey(value: string) {
@@ -173,10 +173,10 @@ export function noteList(text: string, categories: NoteCategory[]) {
 		if (token[0].length > 2048) continue;
 		const value = token[0].replace(/^[(<["']+|[)>\].,;:!"']+$/g, '');
 		let key: string | undefined;
-		if (/^#[\p{L}\p{N}][\p{L}\p{M}\p{N}_]*$/u.test(value) && categories.includes('Hashtags')) {
+		if (/^#[\p{L}\p{N}][\p{L}\p{M}\p{N}_]*$/u.test(value) && categories.includes(uiLabel('Hashtags'))) {
 			key = value.normalize('NFC').toLowerCase();
 		} else if (value.includes('://')) {
-			if (categories.includes('Web links')) key = linkKey(value);
+			if (categories.includes(uiLabel('Web links'))) key = linkKey(value);
 		} else if (value.includes('@') && categories.includes('Email addresses')) {
 			if (findPii(value, { emails: true })[0]?.text === value) key = value.toLowerCase();
 		} else if (/^\d{4}-\d{2}-\d{2}$/.test(value) && categories.includes('ISO dates')) {

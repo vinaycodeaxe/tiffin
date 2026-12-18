@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel, messageDetail, type UiMessage } from '@tiffin/core';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		CronError,
 		describeCron,
@@ -18,19 +20,21 @@
 	const zoneOk = $derived(isValidZone(zone));
 
 	const result = $derived.by(
-		(): { ok: true; cron: Cron } | { ok: false; error: string; field?: string } => {
+		(): { ok: true; cron: Cron } | { ok: false; error: UiMessage; field?: string } => {
 			try {
 				return { ok: true, cron: parseCron(expr) };
 			} catch (e) {
 				return {
 					ok: false,
-					error: (e as Error).message,
+					error: messageDetail(e),
 					field: e instanceof CronError ? e.field : undefined
 				};
 			}
 		}
 	);
-	const text = $derived(result.ok ? describeCron(result.cron) : '');
+	const text = $derived(
+		result.ok ? describeCron(result.cron, language.current === 'en' ? undefined : tr) : ''
+	);
 	const runs = $derived(
 		result.ok ? nextRuns(result.cron, new Date(), count, zoneOk ? zone : 'UTC') : []
 	);
@@ -47,9 +51,9 @@
 			second: 'Second',
 			minute: 'Minute',
 			hour: 'Hour',
-			'day-of-month': 'Day of month',
+			'day-of-month': uiLabel('Day of month'),
 			month: 'Month',
-			'day-of-week': 'Day of week',
+			'day-of-week': uiLabel('Day of week'),
 			year: 'Year'
 		};
 		return names
@@ -63,11 +67,12 @@
 </datalist>
 
 <div class="studio">
-	<section class="card pane" aria-label="Cron expression">
+	<section class="card pane" aria-label={tr('Cron expression')}>
 		<label class="field">
-			<span class="label">Cron expression</span>
+			<span class="label">{tr('Cron expression')}</span>
 			<span class="exprrow">
 				<input
+					dir="ltr"
 					id="cron-input"
 					class="input mono expr"
 					bind:value={expr}
@@ -79,11 +84,11 @@
 				<CopyButton text={expr} />
 			</span>
 		</label>
-		<div class="fields" role="list" aria-label="Fields">
+		<div class="fields" role="list" aria-label={tr('Fields')}>
 			{#each fields as f (f.name)}
 				<div class="f" role="listitem" class:bad={!result.ok && result.field === f.name}>
 					<code>{f.text || '·'}</code>
-					<span>{f.label}</span>
+					<span>{tr(f.label)}</span>
 				</div>
 			{/each}
 		</div>
@@ -92,21 +97,22 @@
 				<p class="say">“{text}”</p>
 				{#if !result.cron.dom.any && !result.cron.dow.any}
 					<p class="muted small">
-						<Icon name="info" size={14} /> Both day fields are set, so it runs when <em>either</em> matches
-						(standard cron behaviour).
+						<Icon name="info" size={14} />
+						{tr('Both day fields are set, so it runs when')} <em>{tr('either')}</em>
+						{tr('matches (standard cron behaviour).')}
 					</p>
 				{/if}
 			{:else}
 				<p class="err" role="alert">
 					<Icon name="triangle-exclamation-point" size={16} />
-					{result.error}
+					{tr(result.error)}
 				</p>
 			{/if}
 		</div>
-		<div class="presets" aria-label="Presets" role="group">
+		<div class="presets" aria-label={tr('Presets')} role="group">
 			{#each PRESETS as p (p.expr)}
 				<button type="button" class:on={p.expr === expr.trim()} onclick={() => (expr = p.expr)}>
-					{p.label}
+					{tr(p.label)}
 				</button>
 			{/each}
 		</div>
@@ -114,10 +120,11 @@
 
 	<section class="card pane" aria-labelledby="runs-h">
 		<div class="runs-head">
-			<h2 id="runs-h" class="h">Next runs</h2>
+			<h2 id="runs-h" class="h">{tr('Next runs')}</h2>
 			<label class="field tz">
-				<span class="label">Time zone</span>
+				<span class="label">{tr('Time zone')}</span>
 				<input
+					dir="ltr"
 					class="input mono"
 					list="cron-tz"
 					bind:value={zone}
@@ -126,7 +133,7 @@
 				/>
 			</label>
 			<label class="field">
-				<span class="label">How many</span>
+				<span class="label">{tr('How many')}</span>
 				<select class="input" bind:value={count}>
 					<option value={5}>5</option>
 					<option value={10}>10</option>
@@ -134,19 +141,21 @@
 				</select>
 			</label>
 		</div>
-		{#if !zoneOk}<p class="err">Unknown time zone — showing UTC.</p>{/if}
+		{#if !zoneOk}<p class="err">{tr('Unknown time zone — showing UTC.')}</p>{/if}
 		{#if result.ok && result.cron.reboot}
 			<p class="muted">
-				@reboot runs once when the machine (or cron daemon) starts — it has no schedule.
+				{tr('@reboot runs once when the machine (or cron daemon) starts — it has no schedule.')}
 			</p>
 		{:else if result.ok && !runs.length}
-			<p class="err">This schedule never runs in the next 10 years (for example 30 February).</p>
+			<p class="err">
+				{tr('This schedule never runs in the next 10 years (for example 30 February).')}
+			</p>
 		{:else if result.ok}
 			<ol class="runs">
 				{#each runs as r, i (r.getTime())}
 					<li>
 						<span class="n mono">{i + 1}</span>
-						<span>{toHuman(r.getTime(), zoneOk ? zone : 'UTC')}</span>
+						<span>{toHuman(r.getTime(), zoneOk ? zone : 'UTC', language.current)}</span>
 						<code class="muted">
 							{toIso(BigInt(r.getTime()) * 1_000_000n, zoneOk ? zone : 'UTC')}
 						</code>
@@ -157,31 +166,33 @@
 	</section>
 
 	<details class="card pane help">
-		<summary>Syntax cheat sheet</summary>
+		<summary>{tr('Syntax cheat sheet')}</summary>
 		<table>
-			<caption class="visually-hidden">Cron syntax</caption>
+			<caption class="visually-hidden">{tr('Cron syntax')}</caption>
 			<tbody>
-				<tr><th scope="row"><code>*</code></th><td>every value</td></tr>
-				<tr><th scope="row"><code>5,10</code></th><td>a list</td></tr>
-				<tr><th scope="row"><code>1-5</code></th><td>a range (MON-FRI works too)</td></tr>
-				<tr><th scope="row"><code>*/15</code></th><td>every 15th value</td></tr>
+				<tr><th scope="row"><code>*</code></th><td>{tr('every value')}</td></tr>
+				<tr><th scope="row"><code>5,10</code></th><td>{tr('a list')}</td></tr>
+				<tr><th scope="row"><code>1-5</code></th><td>{tr('a range (MON-FRI works too)')}</td></tr>
+				<tr><th scope="row"><code>*/15</code></th><td>{tr('every 15th value')}</td></tr>
 				<tr>
 					<th scope="row"><code>L</code></th><td>
-						last day of the month (day field) · <code>5L</code> last Friday
+						{tr('last day of the month (day field) ·')} <code>5L</code>
+						{tr('last Friday')}
 					</td>
 				</tr>
-				<tr><th scope="row"><code>15W</code></th><td>weekday nearest the 15th</td></tr>
-				<tr><th scope="row"><code>1#2</code></th><td>second Monday of the month</td></tr>
+				<tr><th scope="row"><code>15W</code></th><td>{tr('weekday nearest the 15th')}</td></tr>
+				<tr><th scope="row"><code>1#2</code></th><td>{tr('second Monday of the month')}</td></tr>
 				<tr>
 					<th scope="row"><code>@daily</code></th><td>
-						also @hourly, @weekly, @monthly, @yearly, @reboot
+						{tr('also @hourly, @weekly, @monthly, @yearly, @reboot')}
 					</td>
 				</tr>
 			</tbody>
 		</table>
 		<p class="muted small">
-			5 fields: minute hour day month weekday. 6 fields add seconds first (Quartz, Spring,
-			node-cron); a 7th is the year.
+			{tr(
+				'5 fields: minute hour day month weekday. 6 fields add seconds first (Quartz, Spring, node-cron); a 7th is the year.'
+			)}
 		</p>
 	</details>
 </div>
@@ -333,7 +344,7 @@
 	}
 	th,
 	td {
-		text-align: left;
+		text-align: start;
 		padding: 4px 10px 4px 0;
 		border-top: 1px solid var(--line);
 	}

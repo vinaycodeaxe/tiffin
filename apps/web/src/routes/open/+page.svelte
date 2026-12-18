@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { uiLabel } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { SHARE_CACHE } from '#lib/cache-names.js';
 	import { pageTitle } from '#lib/site.js';
@@ -27,7 +29,9 @@
 		}
 		await caches.delete(SHARE_CACHE);
 		if (!files.length)
-			note = 'Nothing arrived from the share sheet. Share the file again, or drop it below.';
+			note = uiLabel(
+				'Nothing arrived from the share sheet. Share the file again, or drop it below.'
+			);
 		return files;
 	}
 
@@ -45,14 +49,14 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle('Open files')}</title>
+	<title>{pageTitle(tr('Open files'))}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 <div class="container page">
-	<h1>Open with Tiffin</h1>
-	<p class="muted">Your files are here on your device. Pick what to do with them.</p>
-	{#if note}<p class="note" role="status">{note}</p>{/if}
+	<h1>{tr('Open with Tiffin')}</h1>
+	<p class="muted">{tr('Your files are here on your device. Pick what to do with them.')}</p>
+	{#if note}<p class="note" role="status">{tr(note)}</p>{/if}
 	<MagicDrop bind:this={drop} />
 </div>
 

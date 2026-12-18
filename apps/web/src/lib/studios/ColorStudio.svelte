@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		contrastRatio,
 		formatAll,
@@ -78,7 +79,7 @@
 
 <div class="studio">
 	<section class="card pane" aria-labelledby="conv-h">
-		<h2 id="conv-h" class="h">Convert a colour</h2>
+		<h2 id="conv-h" class="h">{tr('Convert a colour')}</h2>
 		<div class="convert">
 			<div class="swatch" aria-hidden="true">
 				<span style:background={css(color)}></span>
@@ -86,9 +87,10 @@
 			<div class="fields">
 				<label class="field">
 					<span class="label">
-						Colour (HEX, rgb(), hsl(), hsv(), color(), oklch(), cmyk(), name…)
+						{tr('Colour (HEX, rgb(), hsl(), hsv(), color(), oklch(), cmyk(), name…)')}
 					</span>
 					<input
+						dir="ltr"
 						id="color-input"
 						class="input mono"
 						bind:value={input}
@@ -109,10 +111,12 @@
 										? toHex({ ...parseColor(e.currentTarget.value)!, alpha: color.alpha }, true)
 										: e.currentTarget.value)}
 						/>
-						<span>Pick</span>
+						<span>{tr('Pick')}</span>
 					</label>
 					<label class="alpha">
-						<span>Opacity <output class="mono">{Math.round(color.alpha * 100)}%</output></span>
+						<span>
+							{tr('Opacity')} <output class="mono">{Math.round(color.alpha * 100)}%</output>
+						</span>
 						<input
 							type="range"
 							min="0"
@@ -124,11 +128,11 @@
 				</div>
 				<p id="color-status" class="status" aria-live="polite">
 					{#if !parsed}
-						<Icon name="triangle-exclamation-point" size={16} /> That isn't a colour yet — showing the
-						last valid one.
+						<Icon name="triangle-exclamation-point" size={16} />
+						{tr("That isn't a colour yet — showing the last valid one.")}
 					{:else if outside}
-						<Icon name="info" size={16} /> Outside the sRGB gamut; screen formats show the nearest displayable
-						colour.
+						<Icon name="info" size={16} />
+						{tr('Outside the sRGB gamut; screen formats show the nearest displayable colour.')}
 					{/if}
 				</p>
 			</div>
@@ -136,10 +140,14 @@
 		<dl class="formats">
 			{#each rows as r (r.label)}
 				<div>
-					<dt>{r.label}</dt>
+					<dt>{tr(r.label)}</dt>
 					<dd>
 						<code>{r.value}</code>
-						<CopyButton text={r.value} variant="ghost" ariaLabel="Copy {r.label} {r.value}" />
+						<CopyButton
+							text={r.value}
+							variant="ghost"
+							ariaLabel={tr('Copy {label} {value}', { label: tr(r.label), value: r.value })}
+						/>
 					</dd>
 				</div>
 			{/each}
@@ -147,18 +155,19 @@
 	</section>
 
 	<section class="card pane" aria-labelledby="contrast-h">
-		<h2 id="contrast-h" class="h">Contrast checker (WCAG 2.2)</h2>
+		<h2 id="contrast-h" class="h">{tr('Contrast checker (WCAG 2.2)')}</h2>
 		<div class="pair">
 			<label class="field">
-				<span class="label">Text colour</span>
+				<span class="label">{tr('Text colour')}</span>
 				<span class="combo">
 					<input
 						type="color"
-						aria-label="Pick text colour"
+						aria-label={tr('Pick text colour')}
 						value={fg ? toHex(fg, false) : '#000000'}
 						oninput={(e) => (fgText = e.currentTarget.value)}
 					/>
 					<input
+						dir="ltr"
 						id="fg-input"
 						class="input mono"
 						bind:value={fgText}
@@ -172,20 +181,21 @@
 				variant="ghost"
 				icon="arrow-left-right"
 				onclick={swap}
-				aria-label="Swap text and background"
+				aria-label={tr('Swap text and background')}
 			>
-				Swap
+				{tr('Swap')}
 			</Button>
 			<label class="field">
-				<span class="label">Background</span>
+				<span class="label">{tr('Background')}</span>
 				<span class="combo">
 					<input
 						type="color"
-						aria-label="Pick background colour"
+						aria-label={tr('Pick background colour')}
 						value={bg ? toHex(bg, false) : '#ffffff'}
 						oninput={(e) => (bgText = e.currentTarget.value)}
 					/>
 					<input
+						dir="ltr"
 						id="bg-input"
 						class="input mono"
 						bind:value={bgText}
@@ -200,25 +210,25 @@
 		{#if ratio && results && fg && bg}
 			<div class="result">
 				<div class="sample" style:background={css(bg)} style:color={css(fg)}>
-					<p class="big">Large text 24px</p>
-					<p>Normal body text at 16 pixels reads like this.</p>
+					<p class="big">{tr('Large text 24px')}</p>
+					<p>{tr('Normal body text at 16 pixels reads like this.')}</p>
 					<span class="ui" style:border-color={css(fg)}>UI</span>
 				</div>
 				<div class="score">
 					<p class="ratio mono" aria-live="polite">
-						<span class="visually-hidden">Contrast ratio</span>{formatRatio(ratio)}
+						<span class="visually-hidden">{tr('Contrast ratio')}</span>{formatRatio(ratio)}
 					</p>
 					<table>
-						<caption class="visually-hidden">WCAG results</caption>
+						<caption class="visually-hidden">{tr('WCAG results')}</caption>
 						<tbody>
 							{#each WCAG as w (w.id)}
 								<tr class:pass={results[w.id]}>
-									<th scope="row">{w.label}</th>
+									<th scope="row">{tr(w.label)}</th>
 									<td class="mono">{w.min}:1</td>
 									<td>
 										<span class="verdict">
 											<Icon name={results[w.id] ? 'circle-check' : 'x'} size={16} />
-											{results[w.id] ? 'Pass' : 'Fail'}
+											{results[w.id] ? tr('Pass') : tr('Fail')}
 										</span>
 									</td>
 								</tr>
@@ -231,7 +241,7 @@
 			<div class="fix">
 				<div class="row">
 					<Segmented
-						label="Target"
+						label={tr('Target')}
 						size="sm"
 						bind:value={target}
 						options={[
@@ -241,7 +251,7 @@
 						]}
 					/>
 					<Segmented
-						label="Adjust"
+						label={tr('Adjust')}
 						size="sm"
 						bind:value={adjust}
 						options={[
@@ -252,11 +262,14 @@
 				</div>
 				{#if Math.floor(ratio * 100) / 100 >= Number(target)}
 					<p class="ok">
-						<Icon name="circle-check" size={16} /> These colours already reach {target}:1.
+						<Icon name="circle-check" size={16} />
+						{tr('These colours already reach {target}:1.', { target })}
 					</p>
 				{:else if suggestions.length}
 					<p class="muted small">
-						Closest colours that reach {target}:1 (same hue, only lightness changes):
+						{tr('Closest colours that reach {target}:1 (same hue, only lightness changes):', {
+							target
+						})}
 					</p>
 					<ul class="suggest">
 						{#each suggestions as s (s.hex)}
@@ -265,21 +278,29 @@
 									Aa
 								</span>
 								<code>{s.hex}</code>
-								<span class="muted small">{s.direction} · {formatRatio(s.ratio)}</span>
-								<Button size="sm" onclick={() => useSuggestion(s.hex)}>Use</Button>
-								<CopyButton text={s.hex} variant="ghost" ariaLabel="Copy {s.hex}" />
+								<span class="muted small">{tr(s.direction)} · {formatRatio(s.ratio)}</span>
+								<Button size="sm" onclick={() => useSuggestion(s.hex)}>{tr('Use')}</Button>
+								<CopyButton
+									text={s.hex}
+									variant="ghost"
+									ariaLabel={tr('Copy {hex}', { hex: s.hex })}
+								/>
 							</li>
 						{/each}
 					</ul>
 				{:else}
 					<p class="muted">
-						No colour with this hue reaches {target}:1 here — try adjusting the other colour.
+						{tr(
+							'No colour with this hue reaches {target}:1 here — try adjusting the other colour.',
+							{ target }
+						)}
 					</p>
 				{/if}
 			</div>
 		{:else}
 			<p class="err" role="alert">
-				<Icon name="triangle-exclamation-point" size={16} /> Enter two valid colours to compare.
+				<Icon name="triangle-exclamation-point" size={16} />
+				{tr('Enter two valid colours to compare.')}
 			</p>
 		{/if}
 	</section>
@@ -478,7 +499,7 @@
 		font-size: var(--fs-14);
 	}
 	th {
-		text-align: left;
+		text-align: start;
 		font-weight: 500;
 	}
 	td,

@@ -1,4 +1,11 @@
-import { renameFile, sniffBlob, ToolError, type Params, type TFile } from '@tiffin/core';
+import {
+	renameFile,
+	sniffBlob,
+	ToolError,
+	type Params,
+	type TFile,
+	type UiMessage
+} from '@tiffin/core';
 import type { ImageType, Preset, Reading, Role, Rule } from '@tiffin/tools/lib/application';
 import { decodeImage, formatFromMime, FORMAT_EXT } from '@tiffin/tools/lib/image';
 import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
@@ -94,7 +101,7 @@ export async function fixCopy(
 	preset: Preset,
 	image: ImageFix | undefined,
 	signal: AbortSignal,
-	progress: (message: string) => void
+	progress: (message: UiMessage) => void
 ): Promise<TFile> {
 	const { file, reading } = original;
 	const { registry } = await catalogue();

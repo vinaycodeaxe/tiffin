@@ -1,6 +1,16 @@
 <script lang="ts">
+	import {
+		messageDetail,
+		phrase,
+		MessageError,
+		uiLabel,
+		type UiMessage,
+		type TFile
+	} from '@tiffin/core';
+
+	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+
 	import {
 		createTwoFilesPatch,
 		diffChars,
@@ -40,15 +50,18 @@
 	let changes = $state<Change[] | null>(null);
 	let left = $state('');
 	let right = $state('');
-	let problem = $state<string | null>(null);
+	let problem = $state<UiMessage | null>(null);
 	let expanded = $state<Set<number>>(new Set());
 
 	function normalizeJson(s: string, which: string): string {
 		try {
 			return JSON.stringify(sortKeysDeep(JSON.parse(s)), null, 2) + '\n';
 		} catch (e) {
-			throw new Error(
-				`The ${which} text isn't valid JSON (${(e as Error).message}). Turn off “Compare as JSON” to diff it as text.`,
+			throw new MessageError(
+				phrase(
+					"The {which} text isn't valid JSON ({value}). Turn off “Compare as JSON” to diff it as text.",
+					{ which: phrase(which), value: phrase(messageDetail(e)) }
+				),
 				{ cause: e }
 			);
 		}
@@ -58,10 +71,10 @@
 		problem = null;
 		expanded = new Set();
 		try {
-			left = j ? normalizeJson(A, 'original') : A;
-			right = j ? normalizeJson(B, 'changed') : B;
+			left = j ? normalizeJson(A, uiLabel('original')) : A;
+			right = j ? normalizeJson(B, uiLabel('changed')) : B;
 		} catch (e) {
-			problem = (e as Error).message;
+			problem = messageDetail(e);
 			changes = null;
 			return;
 		}
@@ -146,7 +159,7 @@
 		return {
 			added,
 			removed,
-			unit: mode === 'lines' ? 'line' : mode === 'words' ? 'char' : 'char',
+			unit: mode === 'lines' ? 'line' : mode === 'words' ? uiLabel('char') : uiLabel('char'),
 			same: !!changes && added === 0 && removed === 0
 		};
 	});
@@ -166,7 +179,10 @@
 	async function load(file: File | undefined, side: 'a' | 'b') {
 		if (!file) return;
 		if (file.size > MAX_BYTES) {
-			problem = `“${file.name}” is larger than 20 MB — too big to diff comfortably in a browser tab.`;
+			problem = phrase(
+				'“{name}” is larger than 20 MB — too big to diff comfortably in a browser tab.',
+				{ name: file.name }
+			);
 			return;
 		}
 		const text = await file.text();
@@ -211,11 +227,11 @@
 			<div class="card pane">
 				<div class="row">
 					<label class="label" for="diff-{p.side}">
-						{p.title} <span class="mono muted">· {p.side === 'a' ? nameA : nameB}</span>
+						{tr(p.title)} <span class="mono muted">· {p.side === 'a' ? nameA : nameB}</span>
 					</label>
 					<label class="file-btn">
 						<Icon name="folder-open" size={16} />
-						<span>Open file</span>
+						<span>{tr('Open file')}</span>
 						<input
 							class="visually-hidden"
 							type="file"
@@ -225,6 +241,7 @@
 				</div>
 				{#if p.side === 'a'}
 					<textarea
+						dir="auto"
 						id="diff-a"
 						class="input"
 						bind:value={a}
@@ -234,6 +251,7 @@
 						ondrop={(e) => drop(e, 'a')}></textarea>
 				{:else}
 					<textarea
+						dir="auto"
 						id="diff-b"
 						class="input"
 						bind:value={b}
@@ -248,7 +266,7 @@
 
 	<div class="toolbar">
 		<Segmented
-			label="Compare by"
+			label={tr('Compare by')}
 			bind:value={mode}
 			options={[
 				{ value: 'lines', label: 'Lines' },
@@ -257,33 +275,35 @@
 			]}
 		/>
 		<label class="check">
-			<input type="checkbox" bind:checked={json} /> Compare as JSON
-			<span class="muted">(ignores key order)</span>
+			<input type="checkbox" bind:checked={json} />
+			{tr('Compare as JSON')}
+			<span class="muted">{tr('(ignores key order)')}</span>
 		</label>
 		{#if mode === 'lines'}<label class="check">
-				<input type="checkbox" bind:checked={ignoreWs} /> Ignore whitespace
+				<input type="checkbox" bind:checked={ignoreWs} />
+				{tr('Ignore whitespace')}
 			</label>{/if}
 		<span class="spacer"></span>
-		<Button size="sm" variant="ghost" icon="arrow-left-right" onclick={swap}>Swap</Button>
+		<Button size="sm" variant="ghost" icon="arrow-left-right" onclick={swap}>{tr('Swap')}</Button>
 	</div>
 
 	<section class="card result" aria-labelledby="diff-result">
 		<div class="row">
 			<h2 id="diff-result" class="h">
 				{#if problem}
-					Can't compare yet
+					{tr("Can't compare yet")}
 				{:else if stats.same}
-					<Icon name="circle-check" size={18} /> No differences
+					<Icon name="circle-check" size={18} /> {tr('No differences')}
 				{:else}
 					<span class="add">+{stats.added.toLocaleString()}</span>
 					<span class="del">−{stats.removed.toLocaleString()}</span>
-					<span class="muted small">{stats.unit}s</span>
+					<span class="muted small">{tr(stats.unit)}s</span>
 				{/if}
 			</h2>
 			{#if changes && !stats.same}
 				<div class="actions">
-					<CopyButton text={patch} label="Copy patch" />
-					<Button size="sm" icon="download" onclick={savePatch}>Download .patch</Button>
+					<CopyButton text={patch} label={tr('Copy patch')} />
+					<Button size="sm" icon="download" onclick={savePatch}>{tr('Download .patch')}</Button>
 				</div>
 			{/if}
 		</div>
@@ -291,16 +311,17 @@
 		{#if problem}
 			<p class="problem" role="alert">
 				<Icon name="triangle-exclamation-point" size={16} />
-				{problem}
+				{tr(problem)}
 			</p>
 		{:else if changes && mode === 'lines'}
-			<div class="lines" role="table" aria-label="Line differences">
+			<div class="lines" role="table" aria-label={tr('Line differences')}>
 				{#each rows as r, i (i)}
 					{#if r.type === 'fold'}
 						<button type="button" class="fold" onclick={() => unfold(r.id)}>
-							<Icon name="chevron-down" size={14} /> Show {r.count} unchanged line{r.count === 1
-								? ''
-								: 's'}
+							<Icon name="chevron-down" size={14} />
+							{tr(r.count === 1 ? 'Show {count} unchanged line' : 'Show {count} unchanged lines', {
+								count: r.count
+							})}
 						</button>
 					{:else}
 						<div class="ln {r.line.kind}" role="row">
@@ -310,10 +331,10 @@
 								class="sign"
 								role="cell"
 								aria-label={r.line.kind === 'add'
-									? 'added'
+									? tr('added')
 									: r.line.kind === 'del'
-										? 'removed'
-										: 'unchanged'}
+										? tr('removed')
+										: tr('unchanged')}
 							>
 								{r.line.kind === 'add' ? '+' : r.line.kind === 'del' ? '−' : ' '}
 							</span>
@@ -456,13 +477,13 @@
 	}
 	.ln [role='cell'] code {
 		white-space: pre;
-		padding-right: var(--s-3);
+		padding-inline-end: var(--s-3);
 		font-size: inherit;
 	}
 	.num {
 		color: var(--muted);
-		text-align: right;
-		padding-right: 8px;
+		text-align: end;
+		padding-inline-end: 8px;
 		user-select: none;
 		opacity: 0.7;
 	}

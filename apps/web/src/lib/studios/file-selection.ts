@@ -1,4 +1,5 @@
-import type { TFile } from '@tiffin/core';
+import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+
 import type { SelectedFile } from '@tiffin/tools/lib/file-set';
 import { throwIfAborted } from '@tiffin/tools/lib/util';
 
@@ -30,16 +31,16 @@ export async function readSelection(
 	progress: (count: number) => void
 ) {
 	const files: SelectedFile[] = [];
-	const skipped: string[] = [];
+	const skipped: UiMessage[] = [];
 	let stopped = false;
 	let visited = 0;
 
 	function add(f: TFile, relative?: string) {
 		const path = relative || (f.blob instanceof File && f.blob.webkitRelativePath) || f.name;
 		if (path.length > 4096 || path.split('/').length > 64) {
-			skipped.push(`${f.name}: path exceeds 64 levels or 4,096 characters.`);
+			skipped.push(phrase('{name}: path exceeds 64 levels or 4,096 characters.', { name: f.name }));
 		} else if (!Number.isSafeInteger(f.blob.size) || f.blob.size < 0) {
-			skipped.push(`${path}: file size unavailable.`);
+			skipped.push(phrase('{path}: file size unavailable.', { path }));
 		} else {
 			files.push({ name: f.name, type: f.type, blob: f.blob, path });
 			if (files.length % 50 === 0) progress(files.length);
@@ -51,11 +52,15 @@ export async function readSelection(
 		const path = parent + entry.name;
 		if (++visited > 20_000 || files.length >= limit) {
 			stopped = true;
-			skipped.push(`${path}: stopped at the selection limit. Further entries were not counted.`);
+			skipped.push(
+				phrase('{path}: stopped at the selection limit. Further entries were not counted.', {
+					path
+				})
+			);
 			return;
 		}
 		if (path.length > 4096 || path.split('/').length > 64) {
-			skipped.push(`${path}: path too long or too deep. Contents not counted.`);
+			skipped.push(phrase('{path}: path too long or too deep. Contents not counted.', { path }));
 		} else if (entry.isFile) {
 			try {
 				const file = await new Promise<File>((ok, fail) =>
@@ -63,7 +68,7 @@ export async function readSelection(
 				);
 				add(picked(file), path);
 			} catch {
-				skipped.push(`${path}: file could not be read.`);
+				skipped.push(phrase('{path}: file could not be read.', { path }));
 			}
 		} else if (entry.isDirectory) {
 			try {
@@ -81,9 +86,11 @@ export async function readSelection(
 				}
 			} catch {
 				throwIfAborted(signal);
-				skipped.push(`${path}/: could not list all contents. Missing file count unknown.`);
+				skipped.push(
+					phrase('{path}/: could not list all contents. Missing file count unknown.', { path })
+				);
 			}
-		} else skipped.push(`${path}: unsupported entry.`);
+		} else skipped.push(phrase('{path}: unsupported entry.', { path }));
 	}
 
 	const list = Array.isArray(input) ? input : roots(input);
@@ -91,11 +98,13 @@ export async function readSelection(
 		throwIfAborted(signal);
 		if (files.length >= limit) {
 			skipped.push(
-				`${list.length - i} more selection(s) exceeded the file limit. Contents not counted.`
+				phrase('{value} more selection(s) exceeded the file limit. Contents not counted.', {
+					value: list.length - i
+				})
 			);
 			break;
 		}
-		if (!item) skipped.push(`Entry ${i + 1}: access unavailable.`);
+		if (!item) skipped.push(phrase('Entry {index}: access unavailable.', { index: i + 1 }));
 		else if ('isFile' in item) await visit(item, '');
 		else add('blob' in item ? item : picked(item));
 		if (stopped) break;

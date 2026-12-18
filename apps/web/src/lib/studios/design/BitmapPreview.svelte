@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ToolError } from '@tiffin/core';
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { phrase, type UiMessage, ToolError } from '@tiffin/core';
 	import { MAX_SIDE } from '@tiffin/tools/lib/creator';
 	import { stillArea } from '@tiffin/tools/lib/stills';
 	import { getDevice } from '#lib/engine/executor.js';
@@ -23,7 +24,7 @@
 	} = $props();
 	let canvas = $state<HTMLCanvasElement>();
 	let sample = $state<HTMLCanvasElement>();
-	let error = $state('');
+	let error = $state<UiMessage>('');
 	let ready = $state.raw<{ width: number; height: number }>();
 	const limit = stillArea(getDevice());
 
@@ -37,7 +38,10 @@
 			![width, height].every((n) => Number.isInteger(n) && n >= 1 && n <= MAX_SIDE) ||
 			width * height > limit
 		) {
-			error = `Use whole pixels up to ${MAX_SIDE} per side and ${limit / 1e6} megapixels on this device.`;
+			error = phrase(
+				'Use whole pixels up to {MAX_SIDE} per side and {value} megapixels on this device.',
+				{ MAX_SIDE, value: limit / 1e6 }
+			);
 			return;
 		}
 		try {
@@ -64,13 +68,17 @@
 
 <div class="stage" style:display={ready ? undefined : 'none'}>
 	<canvas bind:this={canvas} hidden={repeat} aria-label={label}></canvas>
-	{#if repeat}<canvas bind:this={sample} aria-label="Repeated tile preview"></canvas>{/if}
+	{#if repeat}<canvas bind:this={sample} aria-label={tr('Repeated tile preview')}></canvas>{/if}
 </div>
-{#if error}<p role="alert">{error}</p>{/if}
+{#if error}<p role="alert">{tr(error)}</p>{/if}
 {#if ready}
 	<div class="row between">
 		<p role="status" class="hint">
-			{repeat ? 'One tile' : 'PNG'} · {ready.width} × {ready.height} px
+			{tr('{value} · {width} × {height} px', {
+				value: repeat ? tr('One tile') : 'PNG',
+				width: ready.width,
+				height: ready.height
+			})}
 		</p>
 		{#key ready}<CanvasDownload {name} {canvas} />{/key}
 	</div>
