@@ -268,6 +268,33 @@ test('compresses a certificate to a real KB limit and leaves an impossible attem
 	await expect(slot.getByRole('table')).toContainText('revised.pdf');
 });
 
+test(
+	'the 200 KB example on home leads to a working PDF target',
+	{ tag: '@base' },
+	async ({ page }) => {
+		await page.goto('./');
+		await page.getByRole('link', { name: /^Compress PDF/ }).click();
+		await expect(page.locator('main header.head')).toContainText(
+			/200 KB.*Fit a target size \(KB\)/
+		);
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles(pdfFile('scan.pdf', await certificate()));
+		const mode = page.getByLabel('Compression');
+		await expect(mode).toHaveValue('balanced');
+		await mode.selectOption({ label: 'Fit a target size (KB)' });
+		await expect(page.getByLabel('Target size KB')).toHaveValue('200');
+		await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+		const out = await save(page, 'Download');
+		expect(out.length).toBeLessThanOrEqual(200000);
+		expect((await PDFDocument.load(out)).getPageCount()).toBe(1);
+		await expect(page.getByRole('region', { name: 'Results' })).toContainText(
+			`${out.length.toLocaleString('en-US')} bytes`
+		);
+	}
+);
+
 test('accepts editable signature and certificate limits in the existing transforms', async ({
 	page
 }) => {

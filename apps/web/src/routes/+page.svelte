@@ -119,7 +119,7 @@
 	);
 	const showImpact = $derived(prefs.stats && !prefs.calm && stats.data.runs > 0);
 	const description = $derived(
-		`${total} free tools and one-click Recipes for PDFs, images, audio and data. Everything runs on your device — no uploads, works offline.`
+		`Compress a PDF with a 200 KB target, resize a photo or prepare a signature. ${total} free tools run on your device without uploading your files.`
 	);
 </script>
 
@@ -135,7 +135,7 @@
 		<div class:visually-hidden={dropped.length > 0}>
 			<h1>Quick fixes for <span>your files.</span></h1>
 			<p class="lede">
-				Compress, convert and merge PDFs, images and more. Everything runs on your device.
+				Compress a PDF with a 200 KB target, resize a photo or convert audio. No uploads.
 			</p>
 			<ul class="proof" aria-label="Guarantees">
 				<li><Icon name="wifi-off" size={16} /> Works offline</li>
@@ -148,11 +148,19 @@
 </section>
 
 {#if !dropped.length}
+	<svg width="0" height="0" aria-hidden="true" style="position: absolute">
+		<defs><g id="home-arrow"><Icon name="arrow-right" size={24} /></g></defs>
+	</svg>
+	{#snippet arrow(size: number)}
+		<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+			<use href="#home-arrow" />
+		</svg>
+	{/snippet}
 	<section class="container block shortcuts" aria-labelledby="tools-h">
 		<div class="head">
 			<h2 id="tools-h">{pinned.length || recent.length ? 'Your tools' : 'Popular tools'}</h2>
 			<a href={link('/tools')} class="see">
-				All {total} tools <Icon name="arrow-right" size={16} />
+				All {total} tools {@render arrow(16)}
 			</a>
 		</div>
 		{#if unavailable}
@@ -177,7 +185,7 @@
 				{#each featured.slice(0, 4) as t (t.id)}
 					<a href={t.href} class="card">
 						<span class="icon"><Icon name={t.icon} size={22} /></span>
-						<Icon name="arrow-right" size={18} />
+						{@render arrow(18)}
 						<strong>{t.title}</strong>
 						<span class="summary">{t.summary}</span>
 					</a>
@@ -191,6 +199,10 @@
 				{/each}
 			</div>
 		{/if}
+		<p class="more muted">
+			No file handy? Open <a href={data.puzzleHref}>Audio visualiser</a> and choose
+			<strong>Try a puzzle</strong> to find a word in a spectrogram.
+		</p>
 	</section>
 
 	<section class="container apply" aria-labelledby="apply-h">
@@ -199,7 +211,7 @@
 			<div class="chips">
 				{#each data.applicants as t (t.id)}
 					<a href={t.href}>
-						<Icon name={t.icon} size={18} />{t.title}<Icon name="arrow-right" size={16} />
+						<Icon name={t.icon} size={18} />{t.title}{@render arrow(16)}
 					</a>
 				{/each}
 			</div>
@@ -256,7 +268,7 @@
 			{/each}
 		</div>
 		<p class="more">
-			<a href={link('/recipes')}>All recipes <Icon name="arrow-right" size={14} /></a>
+			<a href={link('/recipes')}>All recipes {@render arrow(14)}</a>
 		</p>
 	</section>
 {/if}
@@ -307,9 +319,10 @@
 		<div>
 			<h2 id="how-h">How can it work without uploading?</h2>
 			<p class="muted">
-				Tiffin ships the tools to you instead of shipping your files to a server. PDF engines, image
-				codecs, OCR and AI models run inside your browser tab using WebAssembly. See the security
-				policy and live request counter in the Privacy center.
+				Tiffin downloads the tools to your device. In <a href={data.redactorHref}>
+					Screen recording redactor
+				</a>, you can hide a notification and mute a spoken name without uploading the clip. See the
+				security policy and live request counter in the Privacy center.
 			</p>
 		</div>
 		<Button href={link('/privacy')} icon="shield">See the proof</Button>
@@ -424,6 +437,8 @@
 	}
 	.apply .chips a {
 		min-height: 44px;
+		padding-inline: 10px;
+		gap: 6px;
 	}
 	.saved {
 		border-top: 1px solid var(--line);

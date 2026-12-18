@@ -1,16 +1,19 @@
 <script lang="ts">
-	import { publicUrl } from '#lib/site.js';
+	import { link } from '#lib/paths.js';
+	import { publicUrl, SITE } from '#lib/site.js';
 
 	let {
 		path,
 		title,
 		description,
-		socialTitle
+		socialTitle,
+		breadcrumb
 	}: {
 		path: `/${string}`;
 		title: string;
 		description: string;
 		socialTitle?: string;
+		breadcrumb?: { parent: '/tools' | '/recipes'; name: string };
 	} = $props();
 
 	const url = $derived(publicUrl(path));
@@ -37,3 +40,24 @@
 	<meta name="twitter:image" content={image} />
 	<meta name="twitter:image:alt" content={alt} />
 </svelte:head>
+
+<!-- Microdata needs no inline script. A subdirectory isn't a separate site in Search. -->
+{#if path === '/' && link('/') === '/'}
+	<div itemscope itemtype="https://schema.org/WebSite">
+		<meta itemprop="name" content={SITE.name} />
+		<link itemprop="url" href={url} />
+	</div>
+{:else if breadcrumb}
+	<div itemscope itemtype="https://schema.org/BreadcrumbList">
+		<div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+			<meta itemprop="position" content="1" />
+			<meta itemprop="name" content={breadcrumb.parent === '/tools' ? 'Tools' : 'Recipes'} />
+			<link itemprop="item" href={publicUrl(breadcrumb.parent)} />
+		</div>
+		<div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+			<meta itemprop="position" content="2" />
+			<meta itemprop="name" content={breadcrumb.name} />
+			<link itemprop="item" href={url} />
+		</div>
+	</div>
+{/if}

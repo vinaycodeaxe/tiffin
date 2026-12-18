@@ -119,6 +119,19 @@ test(
 );
 
 test(
+	'home links to a working spectrogram puzzle without a file',
+	{ tag: '@base' },
+	async ({ page, baseURL }) => {
+		await page.goto('./');
+		await page.getByRole('link', { name: 'Audio visualiser', exact: true }).click();
+		await expect(page).toHaveURL(`${baseURL}${visualiser}`);
+		await button(page, 'Try a puzzle').click();
+		await expect(page.getByRole('img', { name: /Mono waveform and spectrogram/ })).toBeVisible();
+		await expect(page.getByLabel('Puzzle flag')).toBeVisible();
+	}
+);
+
+test(
 	'the home handoff and local flag puzzle leave no media or answers behind',
 	{ tag: '@base' },
 	async ({ page, context, baseURL }) => {

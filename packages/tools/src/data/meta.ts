@@ -305,6 +305,7 @@ export const ctfResults = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'CTF results cards — scoreboard CSV to PNG',
 		answer: 'Make a results card locally from an organiser’s final CSV. Choose and approve the three public columns; no other fields go on the card. Nothing is uploaded or published.',
 		steps: ['Choose a completed CSV with headings or use fictional results.', 'Map rank, team alias and score to distinct columns.', 'Check the aliases, ranks and scores, approve the preview and download the PNG.'],
 		limits: ['Use a comma-separated UTF-8 file up to 1 MiB. Tied teams keep their supplied ranks.', 'Only use public aliases you have permission to share.']

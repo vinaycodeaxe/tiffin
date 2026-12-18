@@ -56,6 +56,7 @@ const skip = new Set([
 	'/service-worker.js',
 	'/robots.txt',
 	'/sitemap.xml',
+	'/favicon.ico',
 	'/tiffin-preview.png',
 	'/.well-known/security.txt',
 	'/icons/maskable.svg'
@@ -68,19 +69,20 @@ const statics = files.filter(
 		!skip.has(p)
 );
 
-// Most documents are larger than gzip's 32 KiB window. Share repeated markup across them before
-// compression. Splitting and joining on '<' is lossless, including the exact scripts hashed by CSP.
+// Most documents are larger than gzip's 32 KiB window. Quotes split both HTML attributes and JSON
+// strings into reusable parts. Use a new field for the indices so a '<'-only worker can't decode them.
+const separator = '"';
 const parts = new Map();
 let pageBytes = 0;
-const documents = [...html, ...data].map((p) => {
+const indices = [...html, ...data].map((p) => {
 	const text = readFileSync(join(build, p), 'utf8');
 	pageBytes += Buffer.byteLength(text);
-	return text.split('<').map((part) => {
+	return text.split(separator).map((part) => {
 		if (!parts.has(part)) parts.set(part, parts.size);
 		return parts.get(part);
 	});
 });
-const packed = gzipSync(JSON.stringify({ version, parts: [...parts.keys()], documents }), {
+const packed = gzipSync(JSON.stringify({ version, separator, parts: [...parts.keys()], indices }), {
 	level: 9
 });
 const hash = createHash('sha256').update(packed).digest();

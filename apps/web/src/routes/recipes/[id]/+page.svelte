@@ -41,6 +41,7 @@
 <PublicHead
 	path={`/recipes/${recipe.id}`}
 	title={pageTitle(`${recipe.name} — one-click recipe`)}
+	breadcrumb={{ parent: '/recipes', name: recipe.name }}
 	description="{recipe.description} Steps: {chain}. Runs privately in your browser."
 />
 

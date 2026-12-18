@@ -505,10 +505,16 @@ export const compress = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
-		answer: 'Compress scanned and photo-heavy PDFs by re-encoding their images on your device; text stays sharp and selectable.',
-		steps: ['Drop a PDF.', 'Choose a target like 200 KB for a certificate or 2 MB for email.', 'Run and compare the final size with your limit.'],
-		limits: ['PDFs that are mostly text are already small and shrink less.'],
-		faq: [{ q: 'Will text stay selectable?', a: 'Yes. Only embedded images are re-encoded; text and vectors are untouched.' }]
+		title: 'Compress PDF — set a target like 200 KB',
+		lead: 'For a 200 KB limit, choose “Fit a target size (KB)” under Compression. Keep signed originals.',
+		answer: 'Set a target like 200 KB or 2 MB for a scanned certificate or photo-heavy PDF. Check the final size: the compressed copy may still exceed your limit.',
+		steps: [
+			'Choose an unsigned PDF. Keep digitally signed originals: rewriting a PDF can invalidate its signature.',
+			'Under Compression, choose “Fit a target size (KB)”. Enter 200 for a 200 KB limit (200,000 bytes).',
+			'Select “Compress PDF”. Check the final size and zoom in on small print before submitting the copy.'
+		],
+		limits: ['Mostly text? There may be little to shrink. For a large scan, try scanning at a lower resolution if the form allows it.'],
+		faq: [{ q: 'Will text stay selectable?', a: 'Existing text stays selectable. A picture of text is still a picture; use OCR PDF to make a scan searchable.' }]
 	}
 });
 
@@ -630,13 +636,14 @@ export const resume = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
-		answer: 'Check whether your résumé PDF contains readable text. Compare the visible CV with the extracted text on each page, privately in your browser.',
+		title: 'Resume readability checker — PDF text and reading order',
+		answer: 'Compare each page of your résumé PDF with its extracted text. Spot missing contact details, scanned pages and mixed-up columns without uploading your CV.',
 		steps: [
-			'Choose one PDF or compare the readable and scanned examples.',
-			'Look for missing contact details, headings and mixed-up columns. A scan can look sharp but contain no selectable text.',
-			'Correct the source document or use OCR for a scan, then check the revised PDF. Copy or save the extracted text if needed.'
+			'Choose a PDF or compare the readable and scanned examples.',
+			'Read the extracted text in order. Does each date still follow the right job? If columns run together, try a single-column layout in the source document.',
+			'If a page looks sharp but has no text, it may be a scan. Try OCR, then check the revised PDF.'
 		],
-		limits: ['This shows one extraction, not how every hiring system reads a file. It does not score applicants or rewrite a résumé.', 'PDF only, up to 50 MB and 100 pages. Export Word documents as PDF first.']
+		limits: ['This is one text extraction, not an ATS score or a prediction of how a hiring system will read your résumé.', 'PDF only, up to 50 MB and 100 pages. Export Word documents as PDF first.']
 	}
 });
 

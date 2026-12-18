@@ -270,6 +270,7 @@ export const privacyCtf = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Privacy mini-CTF — spot personal details before sharing',
 		answer: 'Try two short privacy puzzles with invented examples. Pick what to cover before sharing, see explanations and make a score-only PNG. No files, accounts or public leaderboard.',
 		steps: ['Inspect each fictional scene and mark the personal details.', 'Use a hint if needed and check your choices locally.', 'Replay or download just your score.'],
 		limits: ['These examples are for practice. Real files may contain other details too.']

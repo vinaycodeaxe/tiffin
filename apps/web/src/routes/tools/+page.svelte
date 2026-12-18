@@ -20,16 +20,25 @@
 	});
 	const hits = $derived(q.trim() && cat ? cat.searchTools(q, 50).map(cat.toolCard) : null);
 	const groups = $derived(data.groups);
+	const icons = $derived([...new Set(groups.flatMap((g) => g.tools.map((t) => t.icon)))]);
 	const TOOL_COUNT = $derived(data.total);
 </script>
 
 <PublicHead
 	path="/tools"
-	title={pageTitle(`All ${TOOL_COUNT} tools`)}
-	description="Every Tiffin tool: PDF, image, text, on-device AI, data, developer, security and file tools. Free, private and offline — nothing is uploaded."
+	title={pageTitle(`All ${TOOL_COUNT} file tools and calculators`)}
+	description="Search for a task like splitting a PDF, resizing a photo or converting audio. Browse free file tools and calculators that run in your browser without uploads."
 />
 
 <div class="container page">
+	<!-- Keep one copy of each icon in the document, including while the list is filtered. -->
+	<svg width="0" height="0" aria-hidden="true" style="position: absolute">
+		<defs>
+			{#each icons as name (name)}
+				<g id="tile-icon-{name}"><Icon {name} size={24} /></g>
+			{/each}
+		</defs>
+	</svg>
 	<header class="head">
 		<h1>All tools</h1>
 		<p class="muted">
@@ -58,7 +67,7 @@
 		<section aria-live="polite" aria-label="Search results">
 			{#if hits.length}
 				<div class="grid">
-					{#each hits as t (t.id)}<ToolTile tool={t} />{/each}
+					{#each hits as t (t.id)}<ToolTile tool={t} sharedIcon />{/each}
 				</div>
 			{:else}
 				<p class="muted">No tool matches “{q}”. Try a simpler word like “pdf”, “photo” or “csv”.</p>
@@ -72,7 +81,7 @@
 					<p class="muted">{g.blurb}</p>
 				</div>
 				<div class="grid">
-					{#each g.tools as t (t.id)}<ToolTile tool={t} />{/each}
+					{#each g.tools as t (t.id)}<ToolTile tool={t} sharedIcon />{/each}
 				</div>
 			</section>
 		{/each}

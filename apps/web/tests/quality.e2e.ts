@@ -1,9 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { sep } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { AZURE_PACKS, R2_PACKS, securityHeaders } from '../security.config.js';
 import { connectOrigins, packsUrl } from '../site.config.js';
-import { PACK_CACHE } from '../src/lib/cache-names';
+import { PACK_CACHE, SHELL_PREFIX } from '../src/lib/cache-names';
 import {
 	downloaded,
 	expect,
@@ -47,6 +49,43 @@ async function offline(page: Page) {
 	await page.context().setOffline(true);
 }
 
+/** Compare the worker's actual responses, including CSP-hashed scripts, with the independent build tree. */
+async function checkPackedPages(page: Page) {
+	const { version, pack } = JSON.parse(readFileSync('build/_app/offline.json', 'utf8')) as {
+		version: string;
+		pack: { paths: string[] };
+	};
+	const files = readdirSync('build', { recursive: true, encoding: 'utf8' })
+		.map((f) => '/' + f.split(sep).join('/'))
+		.filter((f) => f !== '/404.html' && /(\.html|\/__data\.json)$/.test(f))
+		.map((f) => ({
+			path: f === '/index.html' ? '/' : f.replace(/\.html$/, ''),
+			hash: createHash('sha256')
+				.update(readFileSync(`build${f}`))
+				.digest('base64')
+		}));
+	expect(pack.paths.toSorted()).toEqual(files.map((f) => f.path).sort());
+	const mismatches = await page.evaluate(
+		async ({ shell, files }) => {
+			const cache = await caches.open(shell);
+			const wrong: string[] = [];
+			for (const { path, hash } of files) {
+				const hit = await cache.match(new URL(path.slice(1), location.href));
+				const type = path.endsWith('/__data.json') ? 'application/json' : 'text/html';
+				if (!hit || !hit.headers.get('content-type')?.startsWith(type)) {
+					wrong.push(path);
+					continue;
+				}
+				const digest = await crypto.subtle.digest('SHA-256', await hit.arrayBuffer());
+				if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== hash) wrong.push(path);
+			}
+			return wrong;
+		},
+		{ shell: SHELL_PREFIX + version, files }
+	);
+	expect(mismatches).toEqual([]);
+}
+
 /** Waits until the service worker is active and controls the page, as on any visit after the first. */
 async function controlled(page: Page) {
 	await page.evaluate(async () => {
@@ -79,6 +118,7 @@ test(
 
 		// Pages never opened before come from what the first visit saved: every page and the code it loads.
 		await offline(page);
+		await checkPackedPages(page);
 		const data = await page.evaluate(async () => {
 			const res = await fetch('tools/merge-pdf/__data.json');
 			return { type: res.headers.get('content-type'), body: await res.text() };

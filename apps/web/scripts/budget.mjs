@@ -84,13 +84,17 @@ if (fingerprints.length < 10) {
 		`  ✓ no tool metadata in the home, catalogue, recipe list and tool pages' first loads (${fingerprints.length} tools checked)`
 	);
 
-const offline = JSON.parse(readFileSync(join(build, '_app/offline.json'), 'utf8'));
+const manifest = readFileSync(join(build, '_app/offline.json'));
+const offline = JSON.parse(manifest.toString('utf8'));
 const visitOk = offline.bytes.installDownload <= FIRST_VISIT;
 failed ||= !visitOk;
 console.log('\nFirst visit (saved for offline use by the service worker, as downloaded):');
 console.log(
 	`  ${visitOk ? '✓' : '✗'} ${offline.install.length + 1} files including the page pack, ${(offline.bytes.installDownload / MiB).toFixed(2)} MiB ` +
 		`(budget ${FIRST_VISIT / MiB} MiB; ${(offline.bytes.install / MiB).toFixed(1)} MiB on the device)`
+);
+console.log(
+	`  · Separate from that estimate: offline.json ${manifest.length} B, service-worker.js ${statSync(join(build, 'service-worker.js')).size} B before compression`
 );
 console.log(
 	`  · ${offline.tools.length} tool files, ${(offline.bytes.toolsDownload / MiB).toFixed(1)} MiB, saved as tools are used ` +

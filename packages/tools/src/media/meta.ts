@@ -168,8 +168,14 @@ export const recordingRedactor = defineTool({
 	icon: 'eye-off',
 	mode: 'redact',
 	seo: {
-		answer: 'Burn opaque boxes into a local screen recording and silence selected audio ranges without uploading or changing the original.',
-		steps: ['Choose an existing recording.', 'Draw a cover or set its position in pixels. Set the start and end for each cover and any muted sound.', 'Export, then watch and listen to the new video before downloading it.'],
+		title: 'Screen recording redactor — hide details and mute audio',
+		answer: 'Add timed black boxes and mute parts of a short screen recording without uploading it. Review the exported copy before sharing. The original stays unchanged.',
+		steps: [
+			'Choose a short recording. Preview and export depend on the codecs your browser supports.',
+			'Drag over a name or notification, or choose “Add cover” and enter its position in pixels. Set the start and end times. Each box stays fixed, so add another if the detail moves.',
+			'For a spoken name, choose “Add mute range” and set its times separately. A black box does not mute sound.',
+			'Select “Export video”. Watch the whole new clip with sound on. Choose “Edit again” if you missed anything, or confirm your review to download.'
+		],
 		limits: [clipLimit, 'No automatic detection or tracking. Check for movement, reflections, sounds and anything outside the chosen areas and times.', 'Each overlapping frame is covered. Small margins protect the edges of boxes and muted sound.', 'Only newly encoded picture and sound are saved. Source tags, attachments and separate subtitle tracks are not copied.']
 	}
 });
@@ -595,8 +601,13 @@ export const audioVisualiser = defineTool({
 	icon: 'audio-lines',
 	produces: ['image/png'],
 	seo: {
-		answer: 'Explore a recording at its original sample rate. Compare the waveform with the frequencies in the sound, or find the word in a practice spectrogram.',
-		steps: ['Choose a recording or try the built-in puzzle.', 'Select a channel or a time range. Play it forward, loop it or listen in reverse.', 'Inspect a point and save the annotated graph as a PNG.'],
+		title: 'Audio visualiser — waveform and spectrogram puzzle',
+		answer: 'Explore a recording as a waveform and spectrogram. Choose “Try a puzzle” to find a hidden word without a file or any sound playback.',
+		steps: [
+			'Choose a recording or select “Try a puzzle” for the built-in clip.',
+			'Read time from left to right. Brighter bands show stronger frequencies. For the puzzle, use Full clip and enter the four-letter word in Puzzle flag.',
+			'To inspect a passage, set Start and End, then choose Apply range. Loop it or save the graph as a PNG.'
+		],
 		limits: [soundLimit, 'The spectrogram shows peak levels in overlapping time windows, not instantaneous pitches.']
 	}
 });

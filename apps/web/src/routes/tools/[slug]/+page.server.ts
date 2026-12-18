@@ -1,12 +1,14 @@
 import { error } from '@sveltejs/kit';
 import packs from '@tiffin/tools/ai/packs.json';
+import { link } from '#lib/paths.js';
 import {
 	CATEGORIES,
+	homeRecipes,
 	recipeCard,
 	registry,
-	starterRecipes,
 	toolBySlug,
 	toolCard,
+	toolHref,
 	toolPath,
 	toolSlug
 } from '#lib/registry.js';
@@ -34,6 +36,7 @@ const related: Record<string, string[]> = {
 		'image.screenshot',
 		'security.spreadsheet',
 		'security.text-redactor',
+		'media.visualiser',
 		'data.ctf-results'
 	],
 	'security.clean-link': ['dev.url', 'security.text-redactor', 'security.mask'],
@@ -239,8 +242,8 @@ const related: Record<string, string[]> = {
 		'image.signature',
 		'image.passport',
 		'pdf.compress',
-		'image.resize',
-		'pdf.ocr'
+		'image.compress',
+		'image.resize'
 	],
 	'pdf.resume': [
 		'pdf.ocr',
@@ -262,6 +265,14 @@ const related: Record<string, string[]> = {
 		'image.passport',
 		'image.resize',
 		'pdf.compress'
+	],
+	'image.compress': [
+		'utility.application',
+		'image.resize',
+		'image.convert',
+		'image.crop',
+		'image.passport',
+		'image.compare'
 	],
 	'image.resize': [
 		'image.print-size',
@@ -525,6 +536,45 @@ const related: Record<string, string[]> = {
 	]
 };
 
+function guideLink(id: string) {
+	switch (id) {
+		case 'pdf.compress':
+			return {
+				href: toolHref('utility.application'),
+				label: 'Check a signed PDF without rewriting it'
+			};
+		case 'image.signature':
+			return {
+				href: toolHref('utility.application'),
+				label: 'Check a signature scan without changing the ink'
+			};
+		case 'image.compress':
+			return {
+				href: toolHref('utility.application'),
+				label: 'Check the exact bytes and pixels against your form'
+			};
+		case 'utility.application':
+			return {
+				href: link('/recipes/form-upload-photo'),
+				label: 'For uploads only: crop a photo to a 35 × 45 mm ratio and target 100 KB'
+			};
+		case 'pdf.resume':
+			return { href: toolHref('pdf.ocr'), label: 'Add searchable text to a scanned PDF' };
+		case 'media.redact':
+			return {
+				href: toolHref('media.info'),
+				label: 'Check the recording’s video and audio tracks before editing'
+			};
+		case 'media.visualiser':
+			return {
+				href: toolHref('security.privacy-ctf'),
+				label: 'Try another puzzle: spot private details in a fictional screenshot'
+			};
+		default:
+			return null;
+	}
+}
+
 /**
  * Runs at build time: each tool page carries only its own tool's metadata and what it shows about others
  * (related tiles, recipes), serialized into its HTML — not the whole catalogue in its JavaScript.
@@ -540,11 +590,12 @@ export const load: PageServerLoad = ({ params }) => {
 	return {
 		tool,
 		path: toolPath(tool),
+		guide: guideLink(tool.id),
 		category: category ? { id: category.id, title: category.title } : null,
 		related: (
 			related[tool.id]?.map((id) => registry.require(id)) ?? [...next, ...same].slice(0, 6)
 		).map(toolCard),
-		recipes: starterRecipes
+		recipes: homeRecipes
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)
 			.map(recipeCard),

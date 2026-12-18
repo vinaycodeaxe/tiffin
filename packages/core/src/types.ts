@@ -70,7 +70,11 @@ export type ParamSpec =
 	| (ParamBase & { type: 'color'; default: string });
 
 export interface SeoContent {
-	/** One-sentence direct answer shown above the fold. */
+	/** Optional page title, without the site name. Never used for search in the app or for URLs. */
+	title?: string;
+	/** Short prompt above the controls when a visitor needs more than the catalogue summary. */
+	lead?: string;
+	/** The description and the opening of the tool's visible guide. */
 	answer: string;
 	steps: string[];
 	limits?: string[];

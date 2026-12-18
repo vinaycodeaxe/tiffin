@@ -2,12 +2,25 @@
 	import type { ToolCard } from '#lib/registry.js';
 	import Icon from './Icon.svelte';
 
-	let { tool, size = 'sm' }: { tool: ToolCard; size?: 'sm' | 'lg' } = $props();
+	let {
+		tool,
+		size = 'sm',
+		sharedIcon = false
+	}: { tool: ToolCard; size?: 'sm' | 'lg'; sharedIcon?: boolean } = $props();
 	const ai = $derived(tool.ai);
+	const pixels = $derived(size === 'lg' ? 26 : 20);
 </script>
 
 <a class="tile {size}" href={tool.href}>
-	<span class="ic" class:ai><Icon name={tool.icon} size={size === 'lg' ? 26 : 20} /></span>
+	<span class="ic" class:ai>
+		{#if sharedIcon}
+			<svg width={pixels} height={pixels} viewBox="0 0 24 24" aria-hidden="true">
+				<use href="#tile-icon-{tool.icon}" />
+			</svg>
+		{:else}
+			<Icon name={tool.icon} size={pixels} />
+		{/if}
+	</span>
 	<span class="body">
 		<span class="title">{tool.title}</span>
 		<span class="sum">{tool.summary}</span>
@@ -16,7 +29,6 @@
 		{#if ai}<span class="tag ai">AI · on-device</span>{/if}
 		{#if tool.offlineReady}<span class="tag">offline</span>{/if}
 	</span>
-	<span class="go" aria-hidden="true"><Icon name="arrow-right" size={16} /></span>
 </a>
 
 <style>
@@ -114,19 +126,30 @@
 		color: var(--local);
 		background: var(--local-soft);
 	}
-	.go {
+	.tile::before,
+	.tile::after {
+		content: '';
 		position: absolute;
-		top: var(--s-4);
-		right: var(--s-4);
-		color: var(--muted);
+		top: calc(var(--s-4) + 8px);
+		right: calc(var(--s-4) + 3px);
+		width: 10px;
+		border-top: 1px solid var(--muted);
 		opacity: 0;
-		transform: translateX(-4px);
+		translate: -4px 0;
 		transition:
 			opacity var(--t-state) var(--ease),
-			transform var(--t-state) var(--ease);
+			translate var(--t-state) var(--ease);
 	}
-	.tile:hover .go {
+	.tile::after {
+		width: 7px;
+		height: 7px;
+		margin: -3px 1px 0 0;
+		border-right: 1px solid var(--muted);
+		transform: rotate(45deg);
+	}
+	.tile:hover::before,
+	.tile:hover::after {
 		opacity: 1;
-		transform: none;
+		translate: none;
 	}
 </style>

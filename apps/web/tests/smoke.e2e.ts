@@ -3,9 +3,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import type { Route } from '@playwright/test';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
-import { connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
+import { basePath, connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
 import { captureClipboard, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
-import { pngSize } from './formats';
+import { icoImages, pngSize } from './formats';
 import { baseURL, hostHeaders, server, vendorFile } from './hosting';
 
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
@@ -101,7 +101,70 @@ test(
 			expect(html).toContain(`name="twitter:title" content="${title}"`);
 			expect(html).toContain(`property="og:description" content="${description}"`);
 			expect(html).toContain(`name="twitter:description" content="${description}"`);
+			expect(html.includes('itemtype="https://schema.org/WebSite"')).toBe(!path && !basePath);
+			if (path.includes('/')) {
+				expect(html).toContain('itemtype="https://schema.org/BreadcrumbList"');
+				expect([...html.matchAll(/itemprop="item" href="([^"]+)"/g)].map((m) => m[1])).toEqual([
+					`${siteUrl}/${path.split('/')[0]}`,
+					url
+				]);
+			}
 		}
+	}
+);
+
+test(
+	'public guides describe real jobs and link to the next task before hydration',
+	BASE,
+	async ({ request }) => {
+		const home = await (await request.get('./')).text();
+		for (const slug of ['signature-extractor', 'audio-visualiser', 'screen-recording-redactor'])
+			expect(home).toContain(`href="${basePath}/tools/${slug}"`);
+		for (const [slug, topic, next] of [
+			['compress-pdf', /200 KB/, 'tools/application-file-checker'],
+			['compress-image', /100 KB/, 'recipes/form-upload-photo'],
+			['signature-extractor', /10–20 KB.*transparent PNG/, 'tools/application-file-checker'],
+			['application-file-checker', /photo, signature and PDF/, 'recipes/form-upload-photo'],
+			['resume-readability-checker', /reading order/, 'tools/ocr-pdf'],
+			[
+				'screen-recording-redactor',
+				/hide details and mute audio/,
+				'tools/media-information-report'
+			],
+			['audio-visualiser', /spectrogram/, 'tools/privacy-mini-ctf']
+		] as const) {
+			const html = await (await request.get(`tools/${slug}`)).text();
+			expect(html.match(/<title>([^<]+)<\/title>/)?.[1], slug).toMatch(topic);
+			const description = html.match(/name="description" content="([^"]+)"/)?.[1];
+			const guide = html.match(/aria-labelledby="how-h"[^>]*>(.*?)<\/section>/s)?.[1];
+			expect(guide, slug).toContain(description);
+			expect(html, slug).toContain(`href="${basePath}/${next}"`);
+		}
+	}
+);
+
+test(
+	'the catalogue links every tool and keeps its icons when filtered',
+	BASE,
+	async ({ page, request }) => {
+		const html = await (await request.get('tools')).text();
+		const links = new Set([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]));
+		expect(TOOLS.filter((path) => !links.has(`${basePath}/${path}`))).toEqual([]);
+		await page.goto('tools');
+		const icons = page.locator('a.tile .ic svg[aria-hidden="true"]');
+		const empty = () =>
+			icons.evaluateAll((nodes) =>
+				nodes
+					.filter((node) => !(node instanceof SVGSVGElement) || !node.getBBox().width)
+					.map((node) => node.closest('a')?.href)
+			);
+		await expect(icons).toHaveCount(TOOLS.length);
+		expect(await empty()).toEqual([]);
+		await page.getByRole('searchbox', { name: 'Filter tools' }).fill('spectrogram');
+		const first = page.getByRole('region', { name: 'Search results' }).getByRole('link').first();
+		await expect(first).toHaveAttribute('href', `${basePath}/tools/audio-visualiser`);
+		await expect(first.locator('svg')).toBeVisible();
+		expect(await empty()).toEqual([]);
 	}
 );
 
@@ -115,6 +178,10 @@ test('copy tool link leaves out input, query and fragment', BASE, async ({ page 
 	expect(await clipboard()).toBe(`${siteUrl}/${path}`);
 	await expect(page.locator('meta[property="og:url"]')).toHaveAttribute(
 		'content',
+		`${siteUrl}/${path}`
+	);
+	await expect(page.locator('link[itemprop="item"]').last()).toHaveAttribute(
+		'href',
 		`${siteUrl}/${path}`
 	);
 	await expect(page.locator('meta[content*="A private draft"]')).toHaveCount(0);
@@ -218,6 +285,32 @@ test.describe('static hosting rules', SMOKE, () => {
 		}
 	});
 
+	test('only the worker and offline list opt into compression among revalidated install files', async ({
+		request
+	}) => {
+		const { version } = JSON.parse(readFileSync('build/_app/version.json', 'utf8')) as {
+			version: string;
+		};
+		for (const [file, type] of [
+			['service-worker.js', 'text/javascript'],
+			['_app/offline.json', 'application/json']
+		] as const) {
+			const res = await request.get(file === 'service-worker.js' ? file : `${file}?v=${version}`);
+			expect(res.status(), file).toBe(200);
+			expect(mediaType(res.headers()['content-type']), file).toBe(type);
+			expect(res.headers()['cache-control'], file).toBe(
+				server === 'cloudflare' ? 'public, no-cache' : 'public, no-cache, no-transform'
+			);
+			for (const [name, value] of Object.entries(securityHeaders(connectOrigins)))
+				expect(res.headers()[name.toLowerCase()], `${file}: ${name}`).toBe(value);
+			expect(sha256(await res.body()), file).toBe(sha256(readFileSync(`build/${file}`)));
+		}
+		for (const file of ['_app/version.json', 'manifest.webmanifest'])
+			expect((await request.head(file)).headers()['cache-control'], file).toBe(
+				'public, no-cache, no-transform'
+			);
+	});
+
 	test('caching, trailing slashes and the 404 page', async ({ request }) => {
 		// Cloudflare can inject a beacon on a browser navigation but not on an Accept: */* request.
 		for (const [path, file] of [
@@ -274,6 +367,24 @@ test('a page opened with a trailing slash still works', SMOKE, async ({ page }) 
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
 });
+
+test(
+	'the favicon fallback serves real icons without another offline download',
+	BASE,
+	async ({ request }) => {
+		const icon = await request.get('favicon.ico', { maxRedirects: 0 });
+		expect(icon.status()).toBe(200);
+		expect(icon.headers()['content-type']).toMatch(/^image\/(x-icon|vnd\.microsoft\.icon)\b/);
+		const images = icoImages(await icon.body());
+		expect(images.map((i) => pngSize(i.data))).toEqual([
+			{ width: 16, height: 16 },
+			{ width: 32, height: 32 }
+		]);
+		const offline = await (await request.get('_app/offline.json')).text();
+		expect(offline).toContain('/favicon.svg');
+		expect(offline).not.toContain('/favicon.ico');
+	}
+);
 
 test('the web app manifest stays inside the site', BASE_SMOKE, async ({ request }) => {
 	const res = await request.get('manifest.webmanifest');

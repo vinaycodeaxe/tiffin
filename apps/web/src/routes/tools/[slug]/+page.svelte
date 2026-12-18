@@ -72,8 +72,8 @@
 
 <PublicHead
 	path={data.path}
-	title={pageTitle(`${tool.title} — free, private, works offline`)}
-	socialTitle="{tool.title} — Tiffin"
+	title={pageTitle(tool.seo.title ?? tool.title)}
+	breadcrumb={{ parent: '/tools', name: tool.title }}
 	description={tool.seo.answer}
 />
 
@@ -105,7 +105,7 @@
 		<span class="ic" aria-hidden="true"><Icon name={tool.icon} size={28} /></span>
 		<div class="titles">
 			<h1>{tool.title}</h1>
-			<p class="muted">{tool.summary}</p>
+			<p class="muted">{tool.seo.lead ?? tool.summary}</p>
 		</div>
 		<div class="chips no-print">
 			<Chip tone="local" icon="shield-check">Runs on your device</Chip>
@@ -138,6 +138,9 @@
 				<ul>
 					{#each tool.seo.limits as l, i (i)}<li>{l}</li>{/each}
 				</ul>
+			{/if}
+			{#if data.guide}
+				<p><a href={data.guide.href}>{data.guide.label}</a></p>
 			{/if}
 		</section>
 

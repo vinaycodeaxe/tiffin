@@ -19,13 +19,14 @@ export const application = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
-		answer: 'Check application files on your device: compare exact bytes, image dimensions, width-to-height ratio and PDF pages with your own limits or a dated example.',
+		title: 'Application file checker — photo, signature and PDF',
+		answer: 'Check a photo, signature or PDF against your application form without uploading it. Compare exact bytes, image dimensions, aspect ratio and PDF page count.',
 		steps: [
-			'Use your current notice or review the GATE 2027 and SSC CHSL 2026 examples. For SSC CHSL 2026, take the live photo inside the official form.',
-			'Choose one file per role. A 140 × 60 px signature can fit 10–20 KB yet fall below the GATE 2027 minimum of 250 × 80 px.',
-			'Preview a crop, conversion or compressed copy. Apply it to check the actual output, then download individual files.'
+			'Start with the current notice. If it requires live capture, as in the SSC CHSL 2026 example, take the photo inside the official form instead of preparing an upload.',
+			'Choose one file per role or select “Try example mismatch”. A 140 × 60 px signature can fit 10–20 KB but miss the GATE 2027 example’s 250 × 80 px minimum.',
+			'Check the size and dimensions separately. Preview any fix, then apply it to recheck the copy before downloading.'
 		],
-		limits: ['These checks cannot confirm identity, eligibility, visual quality or acceptance. Follow the latest official instructions.', 'Save or share a blank checklist, never your files. Copies stay in memory until you clear them or leave.']
+		limits: ['Near a size boundary, check whether the form counts 1 KB as 1,000 or 1,024 bytes. A different result under the two conventions means “Review manually”.', 'These checks cannot confirm identity, eligibility, visual quality or acceptance. Save or share a blank checklist, never your files.']
 	}
 });
 

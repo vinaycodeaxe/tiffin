@@ -46,8 +46,18 @@ export const compress = defineTool({
 		{ id: 'background', label: 'Background for JPG', type: 'color', default: '#ffffff', advanced: true }
 	],
 	seo: {
-		answer: 'Compress JPG, PNG, WebP and HEIC photos on your device — choose a quality or a target like “under 100 KB”, with no 5 MB limit.',
-		steps: ['Drop one or many images.', 'Pick a quality or a target size.', 'Press Run and compare sizes.'],
+		title: 'Compress image — target 100 KB for a photo',
+		lead: 'To target 100 KB, choose “Fit a target size” under Compression and enter 100.',
+		answer: 'Shrink a JPG, PNG, WebP or HEIC photo in your browser. Choose a quality or set a target like 100 KB, then compare the result with the original.',
+		steps: [
+			'Choose a photo. Under Compression, select “Fit a target size” and enter 100 for a 100 KB target.',
+			'Choose the format your form accepts, then select “Compress image”. Check the size, format and fine detail.',
+			'Still too large? In More options, lower Max width/height only if the form allows fewer pixels.'
+		],
+		limits: [
+			'Here 100 KB targets 102,400 bytes. For a strict 100,000-byte limit, try 97 KB and check the final size.',
+			'If a PNG cannot fit losslessly, the result may be JPG or WebP instead.'
+		],
 		faq: [{ q: 'Do my photos get uploaded?', a: 'No. Compression runs in your browser using WebAssembly encoders (MozJPEG, libwebp, libavif).' }]
 	}
 });
@@ -441,6 +451,7 @@ export const passport = defineTool({
 		}
 	],
 	seo: {
+		title: 'Passport photo maker — ID photos and print sheets',
 		answer:
 			'Make a passport-size photo on your device. Choose the dimensions and background, then check the result against the latest notice.',
 		steps: [
@@ -522,11 +533,17 @@ export const signature = defineTool({
 		{ id: 'specks', label: 'Remove specks', type: 'boolean', default: true, advanced: true }
 	],
 	seo: {
-		answer: 'Photograph your signature on white paper and get a crisp, tightly cropped transparent PNG for signing PDFs — made on your device, never uploaded.',
-		steps: ['Sign on plain white paper with a dark pen and take a photo in good light.', 'Choose Custom form JPG for editable dimensions and limits, for example 10–20 KB.', 'Run and inspect the ink and final size before downloading.'],
-		limits: ['Extraction cleans and may recolour ink. To check or resize an unaltered scan, use Application file checker instead.', 'The fixed bank exam example pads small JPEGs. Always check the specific notice.'],
+		title: 'Signature extractor — 10–20 KB JPG or transparent PNG',
+		lead: 'Choose “Custom form JPG” for a target like 10–20 KB, or PNG for a transparent background.',
+		answer: 'Make a transparent PNG for signing a PDF or set pixel dimensions and a size range, such as 10–20 KB, for a handwritten signature JPG.',
+		steps: [
+			'Photograph your signature on plain white paper in good light.',
+			'Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.',
+			'Check the final bytes and look for missing dots or thin strokes. Raise Sensitivity for faint ink.'
+		],
+		limits: ['Extraction cleans and may recolour ink. The custom JPG is never padded and may fall below the minimum. Only the fixed bank exam example pads small JPGs.'],
 		faq: [
-			{ q: 'How do I put the signature on a PDF?', a: 'After Run, choose “Fill & sign PDF”: your signature is ready there — open the PDF and click where it goes.' },
+			{ q: 'How do I put the signature on a PDF?', a: 'Save as a transparent PNG, then choose “Fill & sign PDF” in the results. Open the PDF and click where the signature goes.' },
 			{ q: 'Is my signature stored anywhere?', a: 'Processing stays in your browser. The shelf keeps files between visits only if you enable that in Settings.' }
 		]
 	}

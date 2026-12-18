@@ -125,14 +125,16 @@ async function savePages(shell: Cache, pack: OfflineList['pack']) {
 	const stream = res.body.pipeThrough(new DecompressionStream('gzip'));
 	const {
 		version: build,
+		separator,
 		parts,
-		documents
+		indices
 	} = (await new Response(stream).json()) as {
 		version: string;
+		separator: string;
 		parts: string[];
-		documents: number[][];
+		indices: number[][];
 	};
-	if (build !== version || documents.length !== pack.paths.length)
+	if (build !== version || separator !== '"' || indices.length !== pack.paths.length)
 		throw new Error(`${pack.path} does not match the offline manifest`);
 	// The host applies the same security headers to every file. Don't copy the pack's content headers,
 	// validators or immutable caching rules, or invent cross-origin isolation on a headerless host.
@@ -141,9 +143,9 @@ async function savePages(shell: Cache, pack: OfflineList['pack']) {
 		const value = res.headers.get(name);
 		if (value) headers.set(name, value);
 	}
-	await each(documents, 6, async (ids, i) => {
+	await each(indices, 6, async (ids, i) => {
 		const path = pack.paths[i];
-		const body = ids.map((id) => parts[id]).join('<');
+		const body = ids.map((id) => parts[id]).join(separator);
 		headers.set('Content-Type', path.endsWith('/__data.json') ? 'application/json' : 'text/html');
 		await shell.put(pageKey(abs(path), BASE), new Response(body, { headers }));
 	});
