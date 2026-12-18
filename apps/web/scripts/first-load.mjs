@@ -41,19 +41,30 @@ const unescape = (s) =>
 		.replace(/&amp;/g, '&');
 
 /**
- * A fingerprint of every tool's metadata: the start of its description (seo.answer), read from the
- * prerendered tool pages. Finding one in a page's first-load JavaScript means tool metadata ships with
- * that page, so its first load grows with every tool added.
+ * Check both halves of the catalogue: descriptions in the prerendered tool guides and the shorter
+ * summaries in the searchable projection. Finding either in first-load JS means the page grows with
+ * every tool added.
  */
 export function toolFingerprints(build) {
 	const dir = join(build, 'tools');
 	if (!existsSync(dir)) return [];
+	const directory = readFileSync(join(build, 'tools.html'), 'utf8');
+	const summaries = new Map();
+	for (const [, slug, tile] of directory.matchAll(
+		/<a [^>]*href="[^"]*\/tools\/([\w-]+)"[^>]*>(.*?)<\/a>/gs
+	)) {
+		const text = tile.match(/<span class="sum(?: [^"]*)?">([^<]+)<\/span>/)?.[1];
+		if (text) summaries.set(slug, unescape(text));
+	}
 	return readdirSync(dir)
 		.filter((f) => f.endsWith('.html'))
 		.flatMap((f) => {
 			const html = readFileSync(join(dir, f), 'utf8');
 			const m = /<meta name="description" content="([^"]{40,})"/.exec(html);
-			return m ? [{ tool: f.replace(/\.html$/, ''), text: unescape(m[1]).slice(0, 48) }] : [];
+			const tool = f.replace(/\.html$/, '');
+			const summary = summaries.get(tool);
+			if (!summary) throw new Error(`No catalogue summary for ${tool}`);
+			return m ? [{ tool, text: unescape(m[1]).slice(0, 48), summary }] : [];
 		});
 }
 
@@ -63,5 +74,7 @@ export function leakedTools(files, fingerprints) {
 		.filter((f) => f.endsWith('.js'))
 		.map((f) => readFileSync(f, 'utf8'))
 		.join('\n');
-	return fingerprints.filter((f) => code.includes(f.text)).map((f) => f.tool);
+	return fingerprints
+		.filter((f) => code.includes(f.text) || code.includes(f.summary))
+		.map((f) => f.tool);
 }

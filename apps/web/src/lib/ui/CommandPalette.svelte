@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { goto } from '$app/navigation';
 	import { tick } from 'svelte';
 	import { link } from '#lib/paths.js';
@@ -72,42 +72,46 @@
 	let dialog: HTMLDialogElement | undefined = $state();
 	let list: HTMLUListElement | undefined = $state();
 
-	const results = $derived.by((): Item[] => {
-		const query = q.trim().toLowerCase();
-		const tools = (cat?.searchTools(query, query ? 12 : 8, tr) ?? []).map((t) => ({
-			kind: 'tool' as const,
-			title: tr(t.title),
-			sub: tr(t.summary),
-			icon: t.icon,
-			href: cat!.toolHref(t)
-		}));
-		const all = [
-			...recipes.items.map((r) => ({
-				kind: 'recipe' as const,
-				title: `${r.emoji ?? '🍱'} ${r.name}`,
-				sub: tr('Your recipe · {count} steps', { count: r.steps.length }),
-				english: `Your recipe · ${r.steps.length} steps`,
-				icon: 'layers',
-				href: link(`/recipes/run?id=${r.id}`)
-			})),
-			...(cat?.starterRecipes ?? []).map((r) => ({
-				kind: 'recipe' as const,
-				title: `${r.emoji} ${tr(r.name)}`,
-				sub: tr(r.description),
-				english: `${r.name} ${r.description ?? ''}`,
-				icon: 'layers',
-				href: link(`/recipes/${r.id}`)
-			}))
-		];
-		const matches = (item: Item & { english: string }) =>
-			`${item.title} ${item.sub} ${item.english}`.toLowerCase().includes(query);
-		const recipeHits = query ? all.filter(matches).slice(0, 5) : all.slice(0, 3);
-		const pages = PAGES.map((item) => ({
+	const recipeItems = $derived([
+		...recipes.items.map((r) => ({
+			kind: 'recipe' as const,
+			title: `${r.emoji ?? '🍱'} ${r.name}`,
+			sub: tr('Your recipe · {count} steps', { count: r.steps.length }),
+			english: `Your recipe · ${r.steps.length} steps`,
+			icon: 'layers',
+			href: link(`/recipes/run?id=${r.id}`)
+		})),
+		...(cat?.starterRecipes ?? []).map((r) => ({
+			kind: 'recipe' as const,
+			title: `${r.emoji} ${tr(r.name)}`,
+			sub: tr(r.description),
+			english: `${r.name} ${r.description ?? ''}`,
+			icon: 'layers',
+			href: link(`/recipes/${r.id}`)
+		}))
+	]);
+	const pages = $derived(
+		PAGES.map((item) => ({
 			...item,
 			title: tr(item.title),
 			sub: tr(item.sub),
 			english: `${item.title} ${item.sub}`
-		}));
+		}))
+	);
+	const results = $derived.by((): Item[] => {
+		const query = q.trim().toLowerCase();
+		const tools = (cat?.searchTools(query, query ? 12 : 8, language.messages?.lookup) ?? []).map(
+			(t) => ({
+				kind: 'tool' as const,
+				title: tr(t.title),
+				sub: tr(t.summary),
+				icon: t.icon,
+				href: cat!.toolHref(t)
+			})
+		);
+		const matches = (item: Item & { english: string }) =>
+			`${item.title} ${item.sub} ${item.english}`.toLowerCase().includes(query);
+		const recipeHits = query ? recipeItems.filter(matches).slice(0, 5) : recipeItems.slice(0, 3);
 		const pageHits = query ? pages.filter(matches) : pages.slice(0, 2);
 		return [...tools, ...recipeHits, ...pageHits];
 	});
@@ -176,67 +180,73 @@
 	onclose={() => (ui.paletteOpen = false)}
 	onclick={(e) => e.target === dialog && (ui.paletteOpen = false)}
 >
-	<div class="box">
-		<div class="search">
-			<Icon name="search" size={18} />
-			<input
-				bind:this={input}
-				bind:value={q}
-				onkeydown={listKey}
-				placeholder={tr('Search tools, recipes and settings…')}
-				aria-label={tr('Search')}
-				role="combobox"
-				aria-expanded="true"
-				aria-controls="palette-list"
-				aria-activedescendant={results[active] ? `pal-${active}` : undefined}
-				autocomplete="off"
-				spellcheck="false"
-			/>
-			<kbd>esc</kbd>
+	{#if ui.paletteOpen}
+		<div class="box">
+			<div class="search">
+				<Icon name="search" size={18} />
+				<input
+					bind:this={input}
+					bind:value={q}
+					onkeydown={listKey}
+					placeholder={tr('Search tools, recipes and settings…')}
+					aria-label={tr('Search')}
+					role="combobox"
+					aria-expanded="true"
+					aria-controls="palette-list"
+					aria-activedescendant={results[active] ? `pal-${active}` : undefined}
+					autocomplete="off"
+					spellcheck="false"
+				/>
+				<kbd>esc</kbd>
+			</div>
+			<ul bind:this={list} id="palette-list" role="listbox" aria-label={tr('Search results')}>
+				{#each results as r, i (r.href)}
+					<!-- Keyboard selection is handled on the combobox input (aria-activedescendant). -->
+					<!-- svelte-ignore a11y_click_events_have_key_events -->
+					<li
+						id="pal-{i}"
+						role="option"
+						aria-selected={i === active}
+						class:active={i === active}
+						onpointermove={() => (active = i)}
+						onclick={() => choose(r)}
+					>
+						<span class="ic"><Icon name={r.icon} size={18} /></span>
+						<span class="txt">
+							<span class="t">{r.title}</span>
+							<span class="s">{r.sub}</span>
+						</span>
+						<span class="kind mono">
+							{r.kind === 'tool' ? tr('tool') : r.kind === 'recipe' ? tr('recipe') : tr('page')}
+						</span>
+					</li>
+				{/each}
+			</ul>
+			<p class="status" role="status">
+				{#if failed}
+					{tr("Couldn't load the tool list. Check your connection, then press Enter to try again.")}
+				{:else if !cat}
+					{tr('Loading tools…')}
+				{:else if !results.length}
+					{tr('No matches. Try “compress”, “heic”, “sign” or “zip”.')}
+				{/if}
+			</p>
+			<footer class="mono">
+				<span><kbd>↑</kbd><kbd>↓</kbd> {tr('move')}</span><span>
+					<kbd>↵</kbd>
+					{tr('open')}
+				</span><span>
+					<kbd>⌘K</kbd>
+					{tr('toggle')}
+				</span>
+			</footer>
 		</div>
-		<ul bind:this={list} id="palette-list" role="listbox" aria-label={tr('Search results')}>
-			{#each results as r, i (r.href)}
-				<!-- Keyboard selection is handled on the combobox input (aria-activedescendant). -->
-				<!-- svelte-ignore a11y_click_events_have_key_events -->
-				<li
-					id="pal-{i}"
-					role="option"
-					aria-selected={i === active}
-					class:active={i === active}
-					onpointermove={() => (active = i)}
-					onclick={() => choose(r)}
-				>
-					<span class="ic"><Icon name={r.icon} size={18} /></span>
-					<span class="txt">
-						<span class="t">{r.title}</span>
-						<span class="s">{r.sub}</span>
-					</span>
-					<span class="kind mono">
-						{r.kind === 'tool' ? tr('tool') : r.kind === 'recipe' ? tr('recipe') : tr('page')}
-					</span>
-				</li>
-			{/each}
-		</ul>
-		<p class="status" role="status">
-			{#if failed}
-				{tr("Couldn't load the tool list. Check your connection, then press Enter to try again.")}
-			{:else if !cat}
-				{tr('Loading tools…')}
-			{:else if !results.length}
-				{tr('No matches. Try “compress”, “heic”, “sign” or “zip”.')}
-			{/if}
-		</p>
-		<footer class="mono">
-			<span><kbd>↑</kbd><kbd>↓</kbd> {tr('move')}</span><span><kbd>↵</kbd> {tr('open')}</span><span>
-				<kbd>⌘K</kbd>
-				{tr('toggle')}
-			</span>
-		</footer>
-	</div>
+	{/if}
 </dialog>
 
 <style>
 	.palette {
+		--font-mono: var(--font-label-mono);
 		padding: 0;
 		border: 0;
 		background: transparent;

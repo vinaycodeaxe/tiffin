@@ -1,4 +1,4 @@
-import type { ToolMeta } from '@tiffin/core';
+import type { ToolDefinition, ToolMeta } from '@tiffin/core';
 import * as pdf from './pdf/meta';
 import * as office from './office/meta';
 import * as image from './image/meta';
@@ -13,22 +13,17 @@ import * as calculators from './utility/calculators';
 import * as business from './utility/business';
 import * as ai from './ai/meta';
 
-/** Every tool's lightweight metadata (no heavy code). */
-export const tools: ToolMeta[] = [
-	...Object.values(pdf),
-	...Object.values(office),
-	...Object.values(image),
-	...Object.values(media),
-	...Object.values(text),
-	...Object.values(ai),
-	...Object.values(data),
-	...Object.values(dev),
-	...Object.values(security),
-	...Object.values(archive),
-	...Object.values(utility),
-	...Object.values(calculators),
-	...Object.values(business)
+// Preserve native module namespace order even in Vite's build-time evaluator, which enumerates
+// exports in declaration order. This order also breaks ties in search and related-tool suggestions.
+const groups: Record<string, ToolDefinition>[] = [
+	pdf, office, image, media, text, ai, data, dev, security, archive, utility, calculators, business
 ];
+export const tools = groups.flatMap((group) => Object.keys(group).sort().map((key) => group[key]!));
+
+/** Keep the complete runnable schema, but send the guide only on its own prerendered page. */
+export function catalogueTools(definitions: ToolDefinition[]): ToolMeta[] {
+	return definitions.map(({ seo: _guide, ...tool }) => tool);
+}
 
 export const CATEGORIES: { id: ToolMeta['category']; title: string; blurb: string }[] = [
 	{ id: 'pdf', title: 'PDF', blurb: 'Merge, compress, sign, print, redact and OCR' },

@@ -437,6 +437,7 @@
 		}
 	}
 	.block {
+		--font-mono: var(--font-label-mono);
 		margin-top: var(--s-7);
 	}
 	.apply {

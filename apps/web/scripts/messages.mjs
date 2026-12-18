@@ -1,13 +1,25 @@
 #!/usr/bin/env node
 // The build never consumes a second copy of the English UI. Recreate the translator's inventory
 // from the same templates, tool/recipe schema, option labels and message constructors as the app.
-import { globSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { globSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { parse } from 'svelte/compiler';
 import ts from 'typescript-eslint';
 import { createServer } from 'vite';
+import { guideCopy } from '../src/lib/i18n/guide.ts';
+import { placeholderTools } from './budget-placeholders.mjs';
 
 const messages = new Set();
+const compile = process.argv[2] === '--build';
+const output = '.svelte-kit/tiffin';
+// Only literal tr() calls and prerendered guides can bypass a string lookup. Anything also used
+// indirectly (including worker messages) keeps its exact English key in the on-demand index.
+const dynamic = new Set();
+const bindings = new Map();
+const guides = new Map();
+const direct = new WeakSet();
+let calls;
 const literals = new Set([
 	'Tiffin',
 	'WebP',
@@ -56,10 +68,20 @@ const literals = new Set([
 	'yourname@okbank',
 	'[x]'
 ]);
+function isCopy(text) {
+	return (
+		typeof text === 'string' &&
+		/[a-z]/.test(text.replace(/\{[a-zA-Z]\w*\}/g, '')) &&
+		!literals.has(text)
+	);
+}
 function add(text) {
 	if (typeof text !== 'string') return;
 	text = text.trim();
-	if (/[a-z]/.test(text.replace(/\{[a-zA-Z]\w*\}/g, '')) && !literals.has(text)) messages.add(text);
+	if (isCopy(text)) {
+		messages.add(text);
+		dynamic.add(text);
+	}
 }
 
 function collect(node) {
@@ -112,6 +134,11 @@ function visit(node, file) {
 		node.forEach((item) => visit(item, file));
 		return;
 	}
+	if (compile && node.type === 'Property' && node.key.name === 'seo') return; // read from the live catalogue below
+	if (compile && node.type === 'Literal' && typeof node.value === 'string' && !direct.has(node))
+		dynamic.add(node.value.trim());
+	if (node.type === 'TemplateLiteral' && !node.expressions.length)
+		dynamic.add(node.quasis[0].value.cooked?.trim());
 	if (node.type === 'Fragment' || (node.type === 'Attribute' && copyAttributes.has(node.name))) {
 		const children = node.nodes ?? node.value;
 		if (Array.isArray(children))
@@ -136,7 +163,21 @@ function visit(node, file) {
 	}
 	if (node.type === 'CallExpression') {
 		const name = node.callee.name ?? node.callee.property?.name;
-		if (['tr', 'phrase', 'uiLabel', 'onreject', 'onLog', 'log', 'fail', 'stop'].includes(name))
+		const first = node.arguments[0];
+		if (
+			calls &&
+			node.callee.name === 'tr' &&
+			first?.type === 'Literal' &&
+			isCopy(first.value) &&
+			first.value === first.value.trim() &&
+			node.arguments.length <= 2
+		) {
+			messages.add(first.value);
+			direct.add(first);
+			calls.push([node.arguments.at(-1).end, first.value, node.arguments.length]);
+		} else if (
+			['tr', 'phrase', 'uiLabel', 'onreject', 'onLog', 'log', 'fail', 'stop'].includes(name)
+		)
 			collect(node.arguments[0]);
 		if (name === 'problem') collect(node.arguments[1]);
 		if (name === 'progress') collect(node.arguments.at(-1));
@@ -155,14 +196,28 @@ function visit(node, file) {
 }
 
 for (const dir of ['src', '../../packages/core/src', '../../packages/tools/src']) {
-	for (const file of globSync('**/*.{ts,svelte}', { cwd: dir })) {
+	for (const path of globSync('**/*.{ts,svelte}', { cwd: dir })) {
+		const file = path.replaceAll('\\', '/');
 		if (/\.(test|spec|d)\.ts$|^service-worker\/|(?:^|\/)meta\.ts$/.test(file)) continue;
 		const source = readFileSync(`${dir}/${file}`, 'utf8');
 		if (file.endsWith('.svelte')) {
 			const root = parse(source, { modern: true });
+			if (
+				compile &&
+				root.instance?.content.body.some(
+					(n) =>
+						n.type === 'ImportDeclaration' &&
+						n.source.value === '#lib/i18n/messages.svelte.js' &&
+						n.specifiers.some((s) => s.local.name === 'tr')
+				)
+			) {
+				calls = [];
+				bindings.set(file, { hash: createHash('sha256').update(source).digest('hex'), calls });
+			}
 			visit(root.instance?.content, file);
 			visit(root.module?.content, file);
 			visit(root.fragment, file);
+			calls = undefined;
 		} else {
 			visit(ts.parser.parseForESLint(source, { sourceType: 'module' }).ast, file);
 		}
@@ -178,7 +233,19 @@ const server = await createServer({
 let locales;
 try {
 	({ locales } = await server.ssrLoadModule('/src/lib/i18n/languages.ts'));
-	const { tools, CATEGORIES, starterRecipes } = await server.ssrLoadModule('@tiffin/tools');
+	const { tools, catalogueTools, CATEGORIES, starterRecipes } =
+		await server.ssrLoadModule('@tiffin/tools');
+	if (compile) {
+		// Precompute the projection: importing the authoring modules just to strip guides at run
+		// time would still download every guide a second time on search or offline installation.
+		const extra = placeholderTools(Number(process.env.BUDGET_EXTRA_TOOLS) || 0);
+		const metadata = catalogueTools([...tools, ...extra]);
+		mkdirSync(output, { recursive: true });
+		writeFileSync(
+			`${output}/catalogue.json`,
+			JSON.stringify({ tools: metadata, CATEGORIES, starterRecipes })
+		);
+	}
 	for (const category of CATEGORIES) {
 		add(category.title);
 		add(category.blurb);
@@ -186,6 +253,7 @@ try {
 	for (const tool of tools) {
 		// Every heading is searchable in every language, even an all-caps one like OCR PDF.
 		messages.add(tool.title);
+		dynamic.add(tool.title);
 		add(tool.summary);
 		add(tool.textInput?.placeholder);
 		for (const param of tool.params) {
@@ -194,12 +262,9 @@ try {
 			add(param.placeholder);
 			param.options?.forEach((o) => add(o.label));
 		}
-		const { title, lead, answer, steps, limits, faq } = tool.seo;
-		[title, lead, answer, ...steps, ...(limits ?? [])].forEach(add);
-		for (const { q, a } of faq ?? []) {
-			add(q);
-			add(a);
-		}
+		const guide = guideCopy(tool.seo);
+		guides.set(tool.id, guide);
+		for (const text of guide) if (isCopy(text.trim())) messages.add(text.trim());
 	}
 	for (const recipe of starterRecipes) {
 		add(recipe.name);
@@ -252,7 +317,8 @@ const keys = [...messages].sort();
 const inventory = Object.fromEntries(keys.map((text) => [text, text]));
 const placeholders = (text) => (text.match(/\{[a-zA-Z]\w*\}/g) ?? []).sort().join(' ');
 if (unmarked.length) throw new Error(`Untranslated template copy:\n${unmarked.join('\n')}`);
-if (process.argv[2] === '--check') {
+if (['--check', '--build', '--dev'].includes(process.argv[2])) {
+	const emit = process.argv[2] !== '--check';
 	const dir = 'src/lib/i18n/locales';
 	const expected = locales
 		.filter((code) => code !== 'en')
@@ -263,6 +329,28 @@ if (process.argv[2] === '--check') {
 		.sort();
 	if (actual.join() !== expected.join())
 		throw new Error(`Expected language packs: ${expected.join(', ')}`);
+	const names = compile ? keys.filter((k) => dynamic.has(k)) : keys;
+	const ordered = compile ? [...names, ...keys.filter((k) => !dynamic.has(k))] : keys;
+	const slots = new Map(ordered.map((key, i) => [key, i]));
+	const schema = createHash('sha256').update(JSON.stringify(ordered)).digest('hex');
+	const hashes = {};
+	if (emit) {
+		mkdirSync(`${output}/languages`, { recursive: true });
+		const edits = {};
+		const reachable = new Set(names);
+		for (const texts of guides.values()) for (const text of texts) reachable.add(text.trim());
+		for (const [file, { hash, calls }] of bindings) {
+			for (const [, key] of calls) reachable.add(key);
+			const inserts = calls
+				.filter(([, key]) => !dynamic.has(key))
+				.map(([at, key, args]) => [at, slots.get(key), args === 1])
+				.sort(([a], [b]) => b - a);
+			if (inserts.length) edits[file] = { hash, inserts };
+		}
+		const unbound = keys.filter((key) => !reachable.has(key));
+		if (unbound.length) throw new Error(`Unbound language keys: ${unbound.join(', ')}`);
+		writeFileSync(`${output}/language-slots.json`, JSON.stringify(edits));
+	}
 	for (const file of expected) {
 		const pack = JSON.parse(readFileSync(`${dir}/${file}`, 'utf8'));
 		const extra = Object.keys(pack).filter((key) => !messages.has(key));
@@ -278,6 +366,23 @@ if (process.argv[2] === '--check') {
 				`${file}: ${invalid.length} missing, empty or malformed; ${extra.length} extra.\n` +
 					[...invalid, ...extra].slice(0, 10).join('\n')
 			);
+		if (emit) {
+			const values = ordered.map((key) => pack[key]);
+			const locale = file.slice(0, -5);
+			const json = JSON.stringify({ schema, locale, values });
+			hashes[locale] = createHash('sha256').update(json).digest('base64');
+			writeFileSync(`${output}/languages/${file}`, json);
+		}
+	}
+	if (emit) {
+		const guideSlots = Object.fromEntries(
+			[...guides].map(([id, texts]) => [id, texts.map((text) => slots.get(text.trim()) ?? -1)])
+		);
+		const index = JSON.stringify({ schema, count: ordered.length, names, guideSlots, hashes });
+		writeFileSync(`${output}/languages/keys.json`, index);
+		console.log(
+			`${names.length} exact lookup keys; ${keys.length - names.length} indexed directly`
+		);
 	}
 	console.log(`${expected.length} complete language packs`);
 } else if (process.argv[2]) {

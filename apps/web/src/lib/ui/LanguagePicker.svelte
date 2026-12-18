@@ -161,6 +161,8 @@
 		gap: var(--s-1);
 	}
 	.choices button {
+		/* Showing the language list mustn't fetch fonts for unselected scripts. */
+		font-family: system-ui, sans-serif;
 		justify-content: space-between;
 		padding-inline: var(--s-3);
 		text-align: start;

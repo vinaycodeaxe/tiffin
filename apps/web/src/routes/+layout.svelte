@@ -306,6 +306,7 @@
 		border-bottom: 1px solid var(--line);
 	}
 	.bar {
+		--font-mono: var(--font-label-mono);
 		height: 100%;
 		display: flex;
 		align-items: center;

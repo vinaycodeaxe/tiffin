@@ -127,6 +127,14 @@ test(
 		expect(data.body).toBe(readFileSync('build/tools/merge-pdf/__data.json', 'utf8'));
 		await page.goto('tools');
 		await expect(page.locator('h1')).toBeVisible();
+		await expect
+			.poll(() =>
+				page
+					.locator('a.tile .ic svg')
+					.first()
+					.evaluate((el: SVGSVGElement) => el.getBBox().width)
+			)
+			.toBeGreaterThan(0);
 		const doc = await page.goto('tools/merge-pdf');
 		expect(doc?.headers()['content-type']).toContain('text/html');
 		expect(doc?.headers()['cache-control']).toBe('public, no-cache, no-transform');

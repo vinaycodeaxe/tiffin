@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
@@ -6,7 +7,7 @@ import { CODE_CACHE } from '../src/lib/cache-names';
 import { languages, locales, type Locale } from '../src/lib/i18n/languages';
 
 const base = { tag: ['@base', '@smoke'] };
-const pack = /\/_app\/immutable\/assets\/([a-z]{2}(?:-[A-Z]{2})?)\.[^.]+\.json$/;
+const pack = /\/_app\/immutable\/assets\/(keys|[a-z]{2}(?:-[A-Z]{2})?)\.[^.]+\.json$/;
 const messages = (locale: Locale) =>
 	JSON.parse(readFileSync(`src/lib/i18n/locales/${locale}.json`, 'utf8')) as Record<string, string>;
 const picker = (page: Page) => page.getByRole('banner').locator('button[aria-haspopup="dialog"]');
@@ -117,7 +118,7 @@ test.describe('display preferences', () => {
 			await choose(page, 'en');
 			await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 			await expect(editor).toHaveValue(input);
-			expect(downloads).toEqual(['ar']);
+			expect(downloads.sort()).toEqual(['ar', 'keys']);
 		}
 	);
 
@@ -134,10 +135,14 @@ test.describe('display preferences', () => {
 		const root = page.locator('html');
 		await expect(page.getByRole('radio', { name: 'Auto' })).toBeChecked();
 		await expect(root).toHaveAttribute('data-theme', 'light');
-		// A moon hydrated over the prerendered sun's circle shows only a tiny dot.
+		// Check the visible symbol has real geometry, not just a label or an empty SVG.
 		const toggle = page.getByRole('button', { name: 'Switch to dark theme' });
 		await expect(toggle.locator('svg:visible')).toHaveCount(1);
-		await expect(toggle.locator('.lucide-moon path')).toBeVisible();
+		const moon = toggle.locator('.lucide-moon use');
+		await expect(moon).toHaveAttribute('href', /#moon$/);
+		await expect
+			.poll(() => moon.evaluate((el: SVGUseElement) => el.getBBox().width))
+			.toBeGreaterThan(12);
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await expect(root).toHaveAttribute('data-theme', 'dark');
 		await page.getByRole('button', { name: 'Switch to light theme' }).click();
@@ -250,6 +255,30 @@ test.describe('display preferences', () => {
 		expect(await saved()).toMatchObject({ language: 'ar', theme: 'light' });
 	});
 
+	test('a mismatched cached index cannot silently swap translations', async ({ page, baseURL }) => {
+		await page.goto('tools/merge-pdf');
+		// Private WebKit may discard Cache Storage across reloads. Seed it before the first choice.
+		const { languages: assets } = JSON.parse(readFileSync('build/_app/offline.json', 'utf8')) as {
+			languages: string[];
+		};
+		const path = assets.find((p) => pack.exec(p)?.[1] === 'keys')!;
+		await page.evaluate(
+			async ({ name, url }) => {
+				const cache = await caches.open(name);
+				const index = (await (await fetch(url)).json()) as { names: string[] };
+				index.names.reverse();
+				await cache.put(url, Response.json(index));
+			},
+			{ name: CODE_CACHE, url: new URL(path.slice(1), baseURL).href }
+		);
+		await picker(page).click();
+		await page.getByRole('dialog').getByRole('button', { name: languages.de }).click();
+		await expect(page.getByRole('alert')).toContainText('Could not load this language');
+		await expect(page.locator('h1')).toHaveText('Merge PDF');
+		await choose(page, 'de');
+		await expect(page.locator('h1')).toHaveText(messages('de')['Merge PDF']!);
+	});
+
 	test('blocked preference storage leaves theme and language usable for this tab', async ({
 		page
 	}) => {
@@ -336,6 +365,10 @@ test.describe('display preferences', () => {
 			const link = page.getByRole('main').locator('a[href$="/tools/ocr-pdf"]');
 			await filter.fill(de['OCR PDF']!);
 			await expect(link).toContainText(de['OCR PDF']!);
+			await choose(page, 'en');
+			await expect(link).toHaveCount(0);
+			await choose(page, 'de');
+			await expect(link).toContainText(de['OCR PDF']!);
 			await filter.fill('ocr pdf');
 			await expect(link).toBeVisible();
 			await page.keyboard.press('ControlOrMeta+k');
@@ -361,10 +394,35 @@ test(
 			tools: [string, number, number][];
 			languages: string[];
 		};
-		expect(manifest.languages).toHaveLength(locales.length - 1);
+		expect(manifest.languages.map((path) => pack.exec(path)?.[1]).sort()).toEqual(
+			['keys', ...locales.filter((code) => code !== 'en')].sort()
+		);
 		expect(
 			[...manifest.install, ...manifest.tools.map(([path]) => path)].filter((p) => pack.test(p))
 		).toEqual([]);
+		const asset = (code: string) =>
+			readFileSync(`build${manifest.languages.find((path) => pack.exec(path)?.[1] === code)}`);
+		const index = JSON.parse(asset('keys').toString()) as {
+			names: string[];
+			hashes: Record<string, string>;
+			schema: string;
+		};
+		const named = new Set(index.names);
+		const order = [
+			...index.names,
+			...Object.keys(de)
+				.filter((k) => !named.has(k))
+				.sort()
+		];
+		expect(createHash('sha256').update(JSON.stringify(order)).digest('hex')).toBe(index.schema);
+		for (const locale of locales) {
+			if (locale === 'en') continue;
+			const bytes = asset(locale);
+			expect(createHash('sha256').update(bytes).digest('base64')).toBe(index.hashes[locale]);
+			const data = JSON.parse(bytes.toString()) as { values: string[] };
+			const source = messages(locale);
+			expect(data.values, locale).toEqual(order.map((key) => source[key]));
+		}
 		const requests = new Set<string>();
 		context.on('request', (request) => {
 			const locale = pack.exec(request.url())?.[1];
@@ -382,7 +440,7 @@ test(
 		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 		await choose(page, 'en');
 		await choose(page, 'de');
-		expect([...requests]).toEqual(['de']);
+		expect([...requests].sort()).toEqual(['de', 'keys']);
 		await context.setOffline(false);
 	}
 );

@@ -17,7 +17,9 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { icons as lucide } from 'lucide';
 import { licenseOf, VENDORED_FILE } from '../licenses.config.js';
+import { icons } from '../src/lib/ui/icons.ts';
 import { patchGlue, esmGlue, officeNotice } from './office-glue.mjs';
 import { check as checkOfficePack } from './office-pack.mjs';
 
@@ -56,6 +58,33 @@ const pkgDir = (name, req = requireFromTools) => {
 
 rmSync(vendor, { recursive: true, force: true });
 mkdirSync(vendor, { recursive: true });
+
+// Generate a Vite asset (not an optional engine pack) so every route shares one immutable SVG.
+pkgDir('lucide', requireFromWeb);
+const symbols = [...icons].map((name) => {
+	const key = name.replace(/(^|-)([a-z0-9])/g, (_, prefix, letter) => letter.toUpperCase());
+	const nodes = lucide[key];
+	if (!nodes) throw new Error(`Unknown Lucide icon: ${name}`);
+	const shapes = nodes.map(([tag, fields]) => {
+		if (!/^(path|rect|ellipse|circle|line|polyline)$/.test(tag))
+			throw new Error(`Unexpected shape in ${name}: ${tag}`);
+		const attributes = Object.entries(fields).map(([attr, value]) => {
+			if (
+				!/^(d|x|y|width|height|rx|cx|cy|ry|r|fill|x1|x2|y1|y2|points)$/.test(attr) ||
+				/[<>"&]/.test(value)
+			)
+				throw new Error(`Unexpected attribute in ${name}: ${attr}`);
+			return `${attr}="${value}"`;
+		});
+		return `<${tag} ${attributes.join(' ')}/>`;
+	});
+	return `<symbol id="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${shapes.join('')}</symbol>`;
+});
+mkdirSync(dirname(VENDORED_FILE), { recursive: true });
+writeFileSync(
+	join(dirname(VENDORED_FILE), 'ui.svg'),
+	`<svg xmlns="http://www.w3.org/2000/svg">${symbols.join('')}</svg>`
+);
 
 // pdf.js: CMaps, standard fonts, wasm decoders, ICC profiles.
 const pdfjs = pkgDir('pdfjs-dist');
@@ -287,5 +316,4 @@ const manifestJson = JSON.stringify(manifest);
 writeFileSync(join(vendor, `manifest-${sha256(manifestJson).slice(0, 8)}.json`), manifestJson);
 const total = manifest.reduce((n, f) => n + f.bytes, 0);
 console.log(`vendor: ${manifest.length} files, ${(total / 1048576).toFixed(1)} MB → static/vendor`);
-mkdirSync(dirname(VENDORED_FILE), { recursive: true });
 writeFileSync(VENDORED_FILE, JSON.stringify([...vendored.values()], null, '\t'));

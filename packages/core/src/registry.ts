@@ -1,8 +1,12 @@
 import { accepts, overlaps } from './mime';
 import type { Category, Json, ParamSpec, Params, ToolMeta } from './types';
 
+type Lookup = (source: string) => string;
+const original: Lookup = (s) => s;
+
 export class ToolRegistry {
 	private tools = new Map<string, ToolMeta>();
+	private indexes?: WeakMap<Lookup, SearchEntry[]>;
 
 	constructor(metas: ToolMeta[] = []) {
 		for (const m of metas) this.register(m);
@@ -17,6 +21,7 @@ export class ToolRegistry {
 			ids.add(p.id);
 		}
 		this.tools.set(meta.id, meta);
+		this.indexes = undefined;
 	}
 
 	get(id: string): ToolMeta | undefined {
@@ -49,36 +54,50 @@ export class ToolRegistry {
 		);
 	}
 
-	/** Small fuzzy search over titles, ids, keywords and summaries. */
-	search(query: string, limit = 20, translate?: (source: string) => string): ToolMeta[] {
+	/** A language pack supplies a stable lookup function. Don't retain it after a switch. */
+	search(query: string, limit = 20, translate: Lookup = original): ToolMeta[] {
 		const q = query.trim().toLowerCase();
 		if (!q) return this.all().slice(0, limit);
+		const indexes = (this.indexes ??= new WeakMap<Lookup, SearchEntry[]>());
+		let index = indexes.get(translate);
+		if (!index) {
+			index = this.all().map((tool) => searchEntry(tool, translate));
+			indexes.set(translate, index);
+		}
 		const terms = q.split(/\s+/);
-		const scored = this.all()
-			.map((t) => ({ t, score: scoreTool(t, q, terms, translate) }))
+		const scored = index
+			.map((entry) => ({ t: entry.tool, score: scoreTool(entry, q, terms) }))
 			.filter((x) => x.score > 0)
 			.sort((a, b) => b.score - a.score);
 		return scored.slice(0, limit).map((x) => x.t);
 	}
 }
 
-function scoreTool(t: ToolMeta, query: string, terms: string[], translate?: (source: string) => string): number {
-	const titles = [t.title.toLowerCase()];
-	const hay = [t.id, t.summary.toLowerCase(), ...t.keywords.map((k) => k.toLowerCase())];
-	if (translate) {
-		titles.push(translate(t.title).toLowerCase());
-		hay.push(translate(t.summary).toLowerCase());
+function searchEntry(tool: ToolMeta, translate: Lookup) {
+	const titles = [tool.title.toLowerCase()];
+	const keywords = tool.keywords.map((k) => k.toLowerCase());
+	const hay = [tool.id, tool.summary.toLowerCase(), ...keywords];
+	if (translate !== original) {
+		titles.push(translate(tool.title).toLowerCase());
+		hay.push(translate(tool.summary).toLowerCase());
 	}
-	// Opposite conversion directions can have exactly the same words in either language.
-	if (titles.some((title) => title.replace(/\s+/g, ' ') === query)) return 12 * terms.length + 1;
 	hay.push(...titles);
+	const words = titles.flatMap((title) => title.split(/[\s-]/));
+	const exact = titles.map((title) => title.replace(/\s+/g, ' '));
+	return { tool, titles, keywords, hay, words, exact };
+}
+type SearchEntry = ReturnType<typeof searchEntry>;
+
+function scoreTool({ titles, keywords, hay, words, exact }: SearchEntry, query: string, terms: string[]): number {
+	// Opposite conversion directions can have exactly the same words in either language.
+	if (exact.includes(query)) return 12 * terms.length + 1;
 	let score = 0;
 	for (const term of terms) {
 		let best = 0;
 		if (titles.includes(term)) best = 12;
 		else if (titles.some((title) => title.startsWith(term))) best = 9;
-		else if (titles.some((title) => title.split(/[\s-]/).some((w) => w.startsWith(term)))) best = 7;
-		else if (t.keywords.some((k) => k.toLowerCase() === term)) best = 6;
+		else if (words.some((w) => w.startsWith(term))) best = 7;
+		else if (keywords.includes(term)) best = 6;
 		else if (hay.some((h) => h.includes(term))) best = 3;
 		else if (titles.some((title) => subsequence(term, title))) best = 1;
 		if (best === 0) return 0;

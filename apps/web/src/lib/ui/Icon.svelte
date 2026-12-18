@@ -1,4 +1,5 @@
 <script lang="ts">
+	import sprite from '../../../.svelte-kit/tiffin/ui.svg';
 	import { icons } from './icons';
 
 	let {
@@ -7,19 +8,17 @@
 		stroke = 1.75,
 		label
 	}: { name: string; size?: number; stroke?: number; label?: string } = $props();
-	const Cmp = $derived(icons[name] ?? icons['file']!);
+	const id = $derived(icons.has(name) ? name : 'file');
 </script>
 
-{#if label}
-	<span class="icon" role="img" aria-label={label}>
-		<Cmp {size} strokeWidth={stroke} aria-hidden="true" />
-	</span>
-{:else}
-	<Cmp {size} strokeWidth={stroke} aria-hidden="true" />
-{/if}
-
-<style>
-	.icon {
-		display: inline-flex;
-	}
-</style>
+<svg
+	class="lucide-{id}"
+	width={size}
+	height={size}
+	stroke-width={stroke}
+	role={label ? 'img' : undefined}
+	aria-label={label}
+	aria-hidden={label ? undefined : true}
+>
+	<use href="{sprite}#{id}" />
+</svg>

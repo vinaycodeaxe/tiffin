@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { guideCopy } from '#lib/i18n/guide.js';
 	import { untrack } from 'svelte';
-	import { formatBytes, phrase } from '@tiffin/core';
+	import { formatBytes, phrase, type UiMessage } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
@@ -24,6 +25,13 @@
 	const related = $derived(data.related);
 	const inRecipes = $derived(data.recipes);
 	const office = $derived(tool.packs?.includes('office') ?? false);
+	const guideSlots = $derived.by(() => {
+		const slots = language.messages?.index.guideSlots[tool.id];
+		return slots && new Map(guideCopy(tool.seo).map((text, i) => [text, slots[i]]));
+	});
+	function guide(text: UiMessage) {
+		return tr(text, undefined, typeof text === 'string' ? guideSlots?.get(text) : undefined);
+	}
 
 	const FAQ = $derived([
 		...(tool.seo.faq ?? []),
@@ -73,9 +81,9 @@
 
 <PublicHead
 	path={data.path}
-	title={pageTitle(tr(tool.seo.title ?? tool.title))}
+	title={pageTitle(guide(tool.seo.title ?? tool.title))}
 	breadcrumb={{ parent: '/tools', name: tool.title }}
-	description={tr(tool.seo.answer)}
+	description={guide(tool.seo.answer)}
 />
 
 <div class="container page">
@@ -106,7 +114,7 @@
 		<span class="ic" aria-hidden="true"><Icon name={tool.icon} size={28} /></span>
 		<div class="titles">
 			<h1>{tr(tool.title)}</h1>
-			<p class="muted">{tr(tool.seo.lead ?? tool.summary)}</p>
+			<p class="muted">{guide(tool.seo.lead ?? tool.summary)}</p>
 		</div>
 		<div class="chips no-print">
 			<Chip tone="local" icon="shield-check">{tr('Runs on your device')}</Chip>
@@ -130,14 +138,14 @@
 	<div class="info no-print">
 		<section class="card about" aria-labelledby="how-h">
 			<h2 id="how-h">{tr('How to use {title}', { title: tr(tool.title) })}</h2>
-			<p>{tr(tool.seo.answer)}</p>
+			<p>{guide(tool.seo.answer)}</p>
 			<ol>
-				{#each tool.seo.steps as s, i (i)}<li>{tr(s)}</li>{/each}
+				{#each tool.seo.steps as s, i (i)}<li>{guide(s)}</li>{/each}
 			</ol>
 			{#if tool.seo.limits?.length}
 				<h3>{tr('Good to know')}</h3>
 				<ul>
-					{#each tool.seo.limits as l, i (i)}<li>{tr(l)}</li>{/each}
+					{#each tool.seo.limits as l, i (i)}<li>{guide(l)}</li>{/each}
 				</ul>
 			{/if}
 			{#if data.guide}
@@ -149,8 +157,8 @@
 			<h2 id="faq-h">{tr('Questions')}</h2>
 			{#each FAQ as f (f.q)}
 				<details>
-					<summary>{tr(f.q)}</summary>
-					<p class="muted">{tr(f.a)}</p>
+					<summary>{guide(f.q)}</summary>
+					<p class="muted">{guide(f.a)}</p>
 				</details>
 			{/each}
 		</section>

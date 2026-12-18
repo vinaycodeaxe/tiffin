@@ -19,7 +19,7 @@ const words = (n) => Array.from({ length: n }, word).join(' ');
 
 /**
  * @param {number} count
- * @returns {import('@tiffin/core').ToolMeta[]}
+ * @returns {import('@tiffin/core').ToolDefinition[]}
  */
 export function placeholderTools(count) {
 	seed = 0x2f6b9d1;

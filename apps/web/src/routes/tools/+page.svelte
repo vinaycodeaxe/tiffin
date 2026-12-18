@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { pageTitle } from '#lib/site.js';
@@ -19,9 +19,10 @@
 				.then((c) => (cat = c))
 				.catch(() => {});
 	});
-	const hits = $derived(q.trim() && cat ? cat.searchTools(q, 50, tr).map(cat.toolCard) : null);
+	const hits = $derived(
+		q.trim() && cat ? cat.searchTools(q, 50, language.messages?.lookup).map(cat.toolCard) : null
+	);
 	const groups = $derived(data.groups);
-	const icons = $derived([...new Set(groups.flatMap((g) => g.tools.map((t) => t.icon)))]);
 	const TOOL_COUNT = $derived(data.total);
 </script>
 
@@ -32,14 +33,6 @@
 />
 
 <div class="container page">
-	<!-- Keep one copy of each icon in the document, including while the list is filtered. -->
-	<svg width="0" height="0" aria-hidden="true" style="position: absolute">
-		<defs>
-			{#each icons as name (name)}
-				<g id="tile-icon-{name}"><Icon {name} size={24} /></g>
-			{/each}
-		</defs>
-	</svg>
 	<header class="head">
 		<h1>{tr('All tools')}</h1>
 		<p class="muted">
@@ -70,7 +63,7 @@
 		<section aria-live="polite" aria-label={tr('Search results')}>
 			{#if hits.length}
 				<div class="grid">
-					{#each hits as t (t.id)}<ToolTile tool={t} sharedIcon />{/each}
+					{#each hits as t (t.id)}<ToolTile tool={t} />{/each}
 				</div>
 			{:else}
 				<p class="muted">
@@ -86,7 +79,7 @@
 					<p class="muted">{tr(g.blurb)}</p>
 				</div>
 				<div class="grid">
-					{#each g.tools as t (t.id)}<ToolTile tool={t} sharedIcon />{/each}
+					{#each g.tools as t (t.id)}<ToolTile tool={t} />{/each}
 				</div>
 			</section>
 		{/each}

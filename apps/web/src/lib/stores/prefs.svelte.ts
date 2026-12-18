@@ -75,6 +75,7 @@ class Prefs {
 			const saved = read();
 			this.theme = saved.theme ?? 'dark';
 			const locale = saved.language ?? 'en';
+			if (event.newValue === null) language.forget();
 			if (locale !== this.savedLanguage || event.newValue === null) {
 				this.savedLanguage = locale;
 				void this.selectLanguage(locale, false);

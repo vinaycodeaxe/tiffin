@@ -4,9 +4,9 @@ export const PACK_CACHE = 'tiffin-packs-v1';
 export const SHELL_PREFIX = 'tiffin-shell-';
 /** Build files (/_app/immutable/), named by their content: shared by versions, pruned on update. */
 export const CODE_CACHE = 'tiffin-code';
-/** Vite emits locale JSON as content-addressed assets. Never include them in offline-all. */
+/** The shared index and locale JSON are cached only on selection, never by offline-all. */
 export const isLanguagePath = (path: string) =>
-	/^\/_app\/immutable\/assets\/[a-z]{2}(-[A-Z]{2})?\.[^.]+\.json$/.test(path);
+	/^\/_app\/immutable\/assets\/(keys|[a-z]{2}(-[A-Z]{2})?)\.[^.]+\.json$/.test(path);
 /** Files shared to Tiffin from the OS share sheet, held until /open picks them up. */
 export const SHARE_CACHE = 'tiffin-share';
 

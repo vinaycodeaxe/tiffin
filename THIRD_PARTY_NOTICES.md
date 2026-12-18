@@ -43,7 +43,6 @@ the full licence texts and every package's licence files and copyright notices a
 | @jsquash/oxipng | 2.3.0 | Apache-2.0 |  |
 | @jsquash/png | 3.1.1 | Apache-2.0 | <https://github.com/jamsinclair/jSquash#readme> |
 | @jsquash/webp | 1.5.0 | Apache-2.0 | <https://github.com/jamsinclair/jSquash#readme> |
-| @lucide/svelte | 1.91.0 | ISC | <https://lucide.dev> |
 | @matbee/libreoffice-converter | 2.7.2 | MPL-2.0 | <https://github.com/matbeedotcom/libreoffice-document-converter#readme> |
 | @mediabunny/mp3-encoder | 1.66.7 | MPL-2.0 | <https://mediabunny.dev/guide/extensions/mp3-encoder> |
 | @mixmark-io/domino | 2.3.0 | (BSD-2-Clause AND MIT) | <https://github.com/mixmark-io/domino#readme> |
@@ -146,6 +145,7 @@ the full licence texts and every package's licence files and copyright notices a
 | locate-character | 3.0.0 | MIT | <https://gitlab.com/Rich-Harris/locate-character#README> |
 | locate-path | 5.0.0 | MIT | <https://github.com/sindresorhus/locate-path#readme> |
 | long | 5.3.2 | Apache-2.0 | <https://github.com/dcodeIO/long.js#readme> |
+| lucide | 1.91.0 | ISC | <https://lucide.dev> |
 | magic-string | 0.30.21 | MIT | <https://github.com/Rich-Harris/magic-string#readme> |
 | marked | 18.4.1 | MIT | <https://marked.js.org> |
 | matcher | 4.0.0 | MIT | <https://github.com/sindresorhus/matcher#readme> |

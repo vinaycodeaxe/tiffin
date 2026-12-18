@@ -1,6 +1,6 @@
-import { CancelledError, type TFile, type ToolMeta } from '@tiffin/core';
+import { CancelledError, type TFile, type ToolDefinition } from '@tiffin/core';
 
-export function defineTool<T extends ToolMeta>(meta: T): T {
+export function defineTool<T extends ToolDefinition>(meta: T): T {
 	return meta;
 }
 

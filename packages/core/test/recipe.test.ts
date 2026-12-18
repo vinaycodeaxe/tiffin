@@ -8,11 +8,11 @@ import {
 	validateRecipe,
 	type Recipe
 } from '../src/recipe';
-import type { ToolMeta } from '../src/types';
+import type { ToolDefinition } from '../src/types';
 
 const seo = { answer: 'x', steps: [] };
 
-const tools: ToolMeta[] = [
+const tools: ToolDefinition[] = [
 	{
 		id: 'pdf.merge',
 		version: 1,
@@ -100,6 +100,22 @@ describe('registry', () => {
 		expect(registry.search('password')[0]?.id).toBe('pdf.protect');
 		expect(registry.search('rsz')[0]?.id).toBe('image.resize');
 		expect(registry.search('nothing-like-this')).toEqual([]);
+	});
+
+	it('reuses a language index while typing but refreshes it for new tools and languages', () => {
+		const index = new ToolRegistry([tools[0]!]);
+		let lookups = 0;
+		const fr = (text: string) => {
+			lookups++;
+			return text === tools[0]!.title ? 'Fusionner PDF' : text;
+		};
+		expect(index.search('fus', 1, fr)[0]).toBe(tools[0]);
+		const first = lookups;
+		expect(index.search('fusionner', 1, fr)[0]).toBe(tools[0]);
+		expect(lookups).toBe(first);
+		expect(index.search('fusionner')).toEqual([]);
+		index.register(tools[1]!);
+		expect(index.search(tools[1]!.title, 1, fr)[0]).toBe(tools[1]);
 	});
 
 	it('suggests tools for a MIME type and next steps', () => {

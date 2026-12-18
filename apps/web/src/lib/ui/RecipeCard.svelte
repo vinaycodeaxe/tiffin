@@ -45,6 +45,7 @@
 
 <style>
 	.recipe {
+		--font-mono: var(--font-label-mono);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;

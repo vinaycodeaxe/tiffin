@@ -28,7 +28,7 @@
 		border-radius: 999px;
 		font-size: var(--fs-12);
 		font-weight: 550;
-		font-family: var(--font-mono);
+		font-family: var(--font-label-mono);
 		letter-spacing: 0.01em;
 		border: 1px solid var(--line);
 		background: var(--tile);

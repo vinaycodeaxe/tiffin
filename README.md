@@ -10,7 +10,7 @@ The catalogue has 196 tasks: 75 file transformations and 121 interactive studios
 
 Tools and AI models run on your device. Your browser saves them for offline use as you work, or you can download them in advance from [Settings](https://tiffin.tools/settings).
 
-Use the language button in the header to choose from 23 interface languages. You can still search in English. Only the language you choose downloads, from this site, and it works offline once saved. Switching changes the interface, not your files, text, recipe links or exports.
+Use the language button in the header to choose from 23 interface languages. You can still search in English. The first non-English choice downloads a shared index and just that language from this site. Saved languages work offline. Switching changes the interface, not your files, text, recipe links or exports.
 
 The sun or moon button switches between light and dark. Choose **Auto** in Settings to follow your device instead. Tiffin starts in English and dark mode and remembers your choices in this browser. **Erase everything** in the Privacy center restores the defaults.
 

@@ -7,6 +7,8 @@ declare global {
 	const __BUY_ME_A_COFFEE_URL__: string;
 	/** PACKS_URL: '' (this site's /models/), a path on this site, or https://… on another site. Read it via #lib/paths.js. */
 	const __PACKS_URL__: string;
+	/** Digest of the optional lookup index emitted by scripts/messages.mjs. */
+	const __LANGUAGE_INDEX_HASH__: string;
 
 	namespace App {
 		// interface Error {}

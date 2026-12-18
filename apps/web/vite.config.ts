@@ -1,6 +1,8 @@
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defaultClientConditions } from 'vite';
+import { defaultClientConditions, normalizePath } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -35,6 +37,39 @@ function gitVersion(): string {
 		return 'dev';
 	}
 }
+
+/** Bind literal tr() calls to the slots found by the same AST pass that checks the dictionaries. */
+function languageSlots(): Plugin {
+	const root = normalizePath(fileURLToPath(new URL('./src/', import.meta.url)));
+	let files: Record<string, { hash: string; inserts: [number, number, boolean][] }> | undefined;
+	return {
+		name: 'tiffin-language-slots',
+		apply: 'build',
+		enforce: 'pre',
+		transform(source, id) {
+			if (!id.startsWith(root) || !id.endsWith('.svelte')) return;
+			files ??= JSON.parse(
+				readFileSync(new URL('./.svelte-kit/tiffin/language-slots.json', import.meta.url), 'utf8')
+			) as NonNullable<typeof files>;
+			const entry = files[id.slice(root.length)];
+			if (!entry) return;
+			if (createHash('sha256').update(source).digest('hex') !== entry.hash)
+				throw new Error(`Stale translation slots for ${id}. Rebuild with pnpm build.`);
+			// Insert right to left so source offsets remain valid for nested calls.
+			for (const [at, slot, noValues] of entry.inserts) {
+				if (!Number.isSafeInteger(slot)) throw new Error(`Invalid translation slot in ${id}`);
+				source = source.slice(0, at) + (noValues ? ',undefined,' : ',') + slot + source.slice(at);
+			}
+			return { code: source, map: null };
+		}
+	};
+}
+
+// The initial type and unit checks on a fresh checkout run before the assets exist.
+const languageIndex = new URL('./.svelte-kit/tiffin/languages/keys.json', import.meta.url);
+const indexHash = existsSync(languageIndex)
+	? createHash('sha256').update(readFileSync(languageIndex)).digest('base64')
+	: '';
 
 /** Adds headers in front of SvelteKit's own dev/preview handlers (Vite's `headers` options don't reach them). */
 function headersPlugin(dev: Record<string, string>, preview: Record<string, string>): Plugin {
@@ -109,6 +144,7 @@ export default defineConfig(({ command }) => ({
 		bundleGraphs(),
 		sharedWorkerAssets(),
 		noSqliteWorker1(),
+		languageSlots(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -146,6 +182,7 @@ export default defineConfig(({ command }) => ({
 		__BUY_ME_A_COFFEE_URL__: JSON.stringify(buyMeACoffeeUrl),
 		// Where model and Office packs download from (#lib/paths.js packsUrl(); the service worker caches them).
 		__PACKS_URL__: JSON.stringify(packsUrl),
+		__LANGUAGE_INDEX_HASH__: JSON.stringify(indexHash),
 		// For the service worker's fallback on hosts that send no headers.
 		__SECURITY_HEADERS__: JSON.stringify(productionHeaders),
 		// Where scripts/copy-vendor.mjs put each vendored package (vendorPath() in @tiffin/tools/lib/vendor).
@@ -158,6 +195,16 @@ export default defineConfig(({ command }) => ({
 		conditions: ['onnxruntime-web-use-extern-wasm', ...defaultClientConditions],
 		alias: [
 			{ find: /^onnxruntime-web\/webgpu$/, replacement: 'onnxruntime-web/wasm' },
+			...(command === 'build'
+				? [
+						{
+							find: /^@tiffin\/tools\/catalogue$/,
+							replacement: fileURLToPath(
+								new URL('./.svelte-kit/tiffin/catalogue.json', import.meta.url)
+							)
+						}
+					]
+				: []),
 			...(extraTools
 				? [
 						{

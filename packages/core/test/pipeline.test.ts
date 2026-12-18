@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ToolRegistry } from '../src/registry';
 import { renderMessage } from '../src/message';
 import { runPipeline, type Executor, type ItemState } from '../src/pipeline';
-import type { TFile, ToolMeta } from '../src/types';
+import type { TFile, ToolDefinition, ToolMeta } from '../src/types';
 
 const seo = { answer: 'x', steps: [] };
 const base: Pick<
-	ToolMeta,
+	ToolDefinition,
 	'version' | 'summary' | 'category' | 'keywords' | 'icon' | 'kind' | 'env' | 'params' | 'seo'
 > = {
 	version: 1,

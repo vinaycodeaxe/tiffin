@@ -1,5 +1,6 @@
 import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
+import { tools } from '@tiffin/tools';
 import packs from '@tiffin/tools/ai/packs.json';
 import { link } from '#lib/paths.js';
 import {
@@ -7,7 +8,6 @@ import {
 	homeRecipes,
 	recipeCard,
 	registry,
-	toolBySlug,
 	toolCard,
 	toolHref,
 	toolPath,
@@ -15,7 +15,8 @@ import {
 } from '#lib/registry.js';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
-export const entries: EntryGenerator = () => registry.all().map((t) => ({ slug: toolSlug(t) }));
+const pages = new Map(tools.map((tool) => [toolSlug(tool), tool]));
+export const entries: EntryGenerator = () => [...pages.keys()].map((slug) => ({ slug }));
 
 // Public links can start a different task with a new file. Results handoffs cannot.
 const related: Record<string, string[]> = {
@@ -581,7 +582,7 @@ function guideLink(id: string) {
  * (related tiles, recipes), serialized into its HTML — not the whole catalogue in its JavaScript.
  */
 export const load: PageServerLoad = ({ params }) => {
-	const tool = toolBySlug(params.slug);
+	const tool = pages.get(params.slug);
 	if (!tool) error(404, uiLabel('Tool not found'));
 	const next = registry.nextSteps(tool).filter((t) => t.id !== tool.id);
 	const same = registry

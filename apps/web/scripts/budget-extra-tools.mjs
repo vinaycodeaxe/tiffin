@@ -6,5 +6,5 @@ import { tools as real } from '@tiffin/tools/index';
 export * from '@tiffin/tools/index';
 
 /* global __BUDGET_EXTRA_TOOLS__ */
-/** @type {import('@tiffin/core').ToolMeta[]} */
+/** @type {import('@tiffin/core').ToolDefinition[]} */
 export const tools = [...real, ...__BUDGET_EXTRA_TOOLS__];

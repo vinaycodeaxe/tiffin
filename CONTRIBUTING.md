@@ -40,14 +40,16 @@ For dynamic errors, hints and progress that can cross worker boundaries or outli
 
 Run `pnpm --filter web messages /tmp/tiffin-en.json` to generate a flat UTF-8 English inventory. Update the matching keys in `apps/web/src/lib/i18n/locales/<locale>.json`. Preserve each `{placeholder}` exactly, reordering as needed. `pnpm check` audits the templates and compares every pack's keys, values and placeholders to the extracted inventory. English is not a runtime pack. Run `pnpm test:e2e tests/language.e2e.ts` after a build to check switching, offline use and RTL.
 
+`pnpm build` generates value-only language files and a shared index in `apps/web/.svelte-kit/tiffin/`. Only a non-English selection loads them. Literal `tr()` calls get their slots from the Svelte syntax tree, and tool guides from `guideCopy()`; indirect labels use exact string matching. Don't pass slot numbers yourself or edit generated files. Restart `pnpm dev` after changing a dictionary.
+
 ## Adding a tool
 
-1. Describe it in the category's `meta.ts` in `packages/tools/src/<category>/` with `defineTool({...})` — id, params, accepted/produced MIME types, SEO copy.
+1. Describe it in the category's `meta.ts` in `packages/tools/src/<category>/` with `defineTool({...})` — id, params, accepted/produced MIME types, SEO copy. New Lucide names go in `apps/web/src/lib/ui/icons.ts`; the build generates one offline SVG sprite.
 2. Implement `run(files, params, ctx)` in a `*.run.ts` file and register it where the tool runs: `packages/tools/src/runners.worker.ts`, or `runners.main.ts` for tools with `env: 'main'` (studios with a custom UI set `kind: 'studio'` and a `ui` key instead).
 3. Add focused unit tests in `packages/tools/test/` for the behaviour you add.
 4. Check search terms and link the task from a relevant existing tool in `apps/web/src/routes/tools/[slug]/+page.server.ts`. The catalogue and sitemap include shortcuts, but only distinct tasks count. Magic Drop uses file compatibility; only transforms can be recipe steps.
 
-Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.server.ts` and use `catalogue()` on demand. Run `pnpm --filter web budget:growth` to compare first loads with ten extra placeholder tools. Only the real build generates the offline pack and checks the hosting configuration.
+Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.server.ts` and use `catalogue()` on demand. The full `ToolDefinition` includes the guide for prerendering; `@tiffin/tools/catalogue` provides just the runtime `ToolMeta` for search, recipes and handoffs. Run `pnpm --filter web budget:growth` to compare first loads with ten extra placeholder tools. Only the real build generates the offline pack and checks the hosting configuration.
 
 For a memory-only studio, set `kind: 'studio'`, `temporary: true` and accurate `accepts` and file limits. Register its lazy `ui` loader in `StudioHost.svelte`. Call the `takeFiles: () => TFile[]` prop once on mount for Home/result handoffs (`blob.type` is the original declaration, `type` may be inferred). Check direct picks, pastes and drops too. Don't use `shelf.add`, automatic drafts, URL state or recipe parameters. Release inputs, results, workers and previews on reset and unmount. The source tool's existing shelf items are not removed.
 

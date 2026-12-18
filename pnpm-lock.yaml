@@ -244,9 +244,6 @@ importers:
       '@fontsource/atkinson-hyperlegible-next':
         specifier: ^5.3.1
         version: 5.3.1
-      '@lucide/svelte':
-        specifier: ^1.91.0
-        version: 1.91.0(svelte@5.60.2(@typescript-eslint/types@8.75.0))
       '@matbee/libreoffice-converter':
         specifier: 2.7.2
         version: 2.7.2(jszip@3.10.2)(sharp@0.35.6(@types/node@26.6.12))
@@ -259,6 +256,12 @@ importers:
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
+      lucide:
+        specifier: 1.91.0
+        version: 1.91.0
+      svelte:
+        specifier: ^5.57.3
+        version: 5.60.2(@typescript-eslint/types@8.75.0)
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.14.1
@@ -311,9 +314,6 @@ importers:
       prettier-plugin-svelte:
         specifier: ^4.1.1
         version: 4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.75.0))
-      svelte:
-        specifier: ^5.57.3
-        version: 5.60.2(@typescript-eslint/types@8.75.0)
       svelte-check:
         specifier: ^4.7.8
         version: 4.8.0(picomatch@4.0.7)(svelte@5.60.2(@typescript-eslint/types@8.75.0))(typescript@6.0.3)
@@ -1227,11 +1227,6 @@ packages:
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
-
-  '@lucide/svelte@1.91.0':
-    resolution: {integrity: sha512-o/xI0YhNkMQrsvfRsYpIvIqYa62Z/1R5nXnsHISLUBJGKG47esEPv5wssKdEuqB06Lb0l47ivXxoY/qYamUAHQ==}
-    peerDependencies:
-      svelte: ^5
 
   '@matbee/libreoffice-converter@2.7.2':
     resolution: {integrity: sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==}
@@ -2472,6 +2467,9 @@ packages:
 
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
+
+  lucide@1.91.0:
+    resolution: {integrity: sha512-vcZX8qHr3ppmi33Nq7ut+YGtsaFhq2fjMldrOkgpfyt5UAU8v/oqcnCWe4z92y9epDa66DiIHwtt/bJ6OfBNxQ==}
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -3735,10 +3733,6 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@lucide/svelte@1.91.0(svelte@5.60.2(@typescript-eslint/types@8.75.0))':
-    dependencies:
-      svelte: 5.60.2(@typescript-eslint/types@8.75.0)
-
   '@matbee/libreoffice-converter@2.7.2(jszip@3.10.2)(sharp@0.35.6(@types/node@26.6.12))':
     dependencies:
       zod: 4.6.6
@@ -4868,6 +4862,8 @@ snapshots:
       p-locate: 5.0.0
 
   long@5.3.2: {}
+
+  lucide@1.91.0: {}
 
   magic-string@0.30.21:
     dependencies:

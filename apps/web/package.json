@@ -8,8 +8,8 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "node scripts/copy-vendor.mjs && node scripts/write-licenses.mjs && node scripts/write-host-files.mjs && vite dev",
-		"build:pages": "node scripts/copy-vendor.mjs && node scripts/write-licenses.mjs && node scripts/write-host-files.mjs && vite build",
+		"dev": "node scripts/copy-vendor.mjs && node scripts/write-licenses.mjs && node scripts/write-host-files.mjs && node scripts/messages.mjs --dev && vite dev",
+		"build:pages": "node scripts/copy-vendor.mjs && node scripts/write-licenses.mjs && node scripts/write-host-files.mjs && node scripts/messages.mjs --build && vite build",
 		"build": "pnpm run build:pages && node scripts/prune-packs.mjs && node scripts/write-offline.mjs && node scripts/write-swa-config.mjs",
 		"preview": "vite preview",
 		"serve": "node scripts/serve.mjs",
@@ -45,7 +45,6 @@
 		"pdfjs-dist": "^6.5.438",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
-		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.72.2",
@@ -71,10 +70,11 @@
 		"@fontsource-variable/geist": "^5.3.1",
 		"@fontsource-variable/geist-mono": "^5.3.1",
 		"@fontsource/atkinson-hyperlegible-next": "^5.3.1",
-		"@lucide/svelte": "^1.91.0",
 		"@matbee/libreoffice-converter": "2.7.2",
 		"@tiffin/core": "workspace:*",
 		"@tiffin/tools": "workspace:*",
-		"dompurify": "^3.5.1"
+		"dompurify": "^3.5.1",
+		"lucide": "1.91.0",
+		"svelte": "^5.57.3"
 	}
 }

@@ -416,7 +416,7 @@ const sheetTables: Fallback = async (file, params, ctx, why) => {
 	}
 	ctx.log(phrase("{why} Printing the sheet's table instead (values only, without its formatting).", { why: phrase(why) }));
 	// The CSV to PDF tool's code, run here on the page (Office tools do), not in its usual worker.
-	const [mod, { tools }] = await Promise.all([import('../data/to-pdf.run'), import('../index')]);
+	const [mod, { tools }] = await Promise.all([import('../data/to-pdf.run'), import('@tiffin/tools/catalogue')]);
 	const meta = tools.find((t) => t.id === 'data.to-pdf')!;
 	const paper = str(params.paper, 'auto');
 	const pageSize = paper === 'a4' ? 'a4' : paper === 'auto' ? paperForLocale(globalThis.navigator?.language) : 'letter';

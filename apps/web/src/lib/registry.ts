@@ -9,7 +9,7 @@ import {
 	type TFile,
 	type ToolMeta
 } from '@tiffin/core';
-import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools';
+import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools/catalogue';
 import { link } from '#lib/paths.js';
 
 /*
@@ -37,10 +37,8 @@ export function toolSlug(tool: ToolMeta): string {
 	return slugify(tool.title);
 }
 
-const bySlug = new Map(tools.map((t) => [toolSlug(t), t]));
-
 export function toolBySlug(slug: string): ToolMeta | undefined {
-	return bySlug.get(slug);
+	return tools.find((tool) => toolSlug(tool) === slug);
 }
 
 /** Site path of a tool's page, without the base path: '/tools/merge-pdf'. */

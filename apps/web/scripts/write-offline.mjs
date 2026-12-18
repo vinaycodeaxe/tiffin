@@ -41,12 +41,13 @@ function sizes(path) {
 const html = files.filter((p) => p.endsWith('.html') && p !== '/404.html');
 const pages = html.map((p) => (p === '/index.html' ? '/' : p.slice(0, -'.html'.length)));
 const data = files.filter((p) => p.endsWith('/__data.json'));
-// SvelteKit also awaits its root error node (1) on every startup. It and the two default fonts
+// SvelteKit also awaits its root error node (1) on every startup. It, the sprite and default fonts
 // aren't linked in prerendered HTML. Include them even if the HTTP cache is cleared before adoption.
 const startup = files.filter(
 	(p) =>
 		p.startsWith('/_app/immutable/nodes/1.') ||
 		p.startsWith('/_app/immutable/assets/1.') ||
+		/^\/_app\/immutable\/assets\/ui\.[^.]+\.svg$/.test(p) ||
 		/\/geist-(mono-)?latin-wght-normal\.[^.]+\.woff2$/.test(p)
 );
 const loaded = [
@@ -71,22 +72,52 @@ const statics = files.filter(
 		!skip.has(p)
 );
 
-// Most documents are larger than gzip's 32 KiB window. Quotes split both HTML attributes and JSON
-// strings into reusable parts. Use a new field for the indices so a '<'-only worker can't decode them.
-const separator = '"';
-const parts = new Map();
+// Keep recurring markup together so changes in the text and attributes don't break gzip matches
+// between pages. Tokens include their original punctuation; never reserialize CSP-hashed scripts.
+const frequency = new Map();
 let pageBytes = 0;
-const indices = [...html, ...data].map((p) => {
+const documents = [...html, ...data].map((p) => {
 	const text = readFileSync(join(build, p), 'utf8');
 	pageBytes += Buffer.byteLength(text);
-	return text.split(separator).map((part) => {
-		if (!parts.has(part)) parts.set(part, parts.size);
-		return parts.get(part);
-	});
+	const tokens = text.match(/[^"<>]+|["<>]/g) ?? [];
+	for (const token of tokens) frequency.set(token, (frequency.get(token) ?? 0) + 1);
+	return tokens;
 });
-const packed = gzipSync(JSON.stringify({ version, separator, parts: [...parts.keys()], indices }), {
-	level: 9
-});
+const markup = new Map();
+const values = new Map();
+function intern(table, text) {
+	if (!table.has(text)) table.set(text, table.size);
+	return table.get(text);
+}
+const templates = [];
+const slots = [];
+for (const tokens of documents) {
+	const template = [];
+	const fields = [];
+	let run = '';
+	for (const token of tokens) {
+		// Tokens seen at least once per two pages usually belong to the shared layout.
+		if (frequency.get(token) >= pages.length / 2) run += token;
+		else {
+			template.push(intern(markup, run));
+			fields.push(intern(values, token));
+			run = '';
+		}
+	}
+	template.push(intern(markup, run));
+	templates.push(template);
+	slots.push(fields);
+}
+const packed = gzipSync(
+	JSON.stringify({
+		version,
+		markup: [...markup.keys()],
+		values: [...values.keys()],
+		templates,
+		slots
+	}),
+	{ level: 9 }
+);
 const hash = createHash('sha256').update(packed).digest();
 const pack = {
 	path: `/_app/immutable/pages-${hash.toString('hex').slice(0, 16)}.bin`,

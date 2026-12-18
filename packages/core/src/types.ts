@@ -147,6 +147,10 @@ export interface ToolMeta {
 	 * the follow-up tool's own minimum (it's skipped, with a log line, below it).
 	 */
 	then?: { when: string; tool: string; params?: Params; minFiles?: number };
+}
+
+/** Required when authoring a tool. The searchable runtime catalogue doesn't carry page guides. */
+export interface ToolDefinition extends ToolMeta {
 	seo: SeoContent;
 }
 

@@ -3,24 +3,14 @@
 	import type { ToolCard } from '#lib/registry.js';
 	import Icon from './Icon.svelte';
 
-	let {
-		tool,
-		size = 'sm',
-		sharedIcon = false
-	}: { tool: ToolCard; size?: 'sm' | 'lg'; sharedIcon?: boolean } = $props();
+	let { tool, size = 'sm' }: { tool: ToolCard; size?: 'sm' | 'lg' } = $props();
 	const ai = $derived(tool.ai);
 	const pixels = $derived(size === 'lg' ? 26 : 20);
 </script>
 
 <a class="tile {size}" href={tool.href}>
 	<span class="ic" class:ai>
-		{#if sharedIcon}
-			<svg width={pixels} height={pixels} viewBox="0 0 24 24" aria-hidden="true">
-				<use href="#tile-icon-{tool.icon}" />
-			</svg>
-		{:else}
-			<Icon name={tool.icon} size={pixels} />
-		{/if}
+		<Icon name={tool.icon} size={pixels} />
 	</span>
 	<span class="body">
 		<span class="title">{tr(tool.title)}</span>
@@ -34,6 +24,7 @@
 
 <style>
 	.tile {
+		--font-mono: var(--font-label-mono);
 		position: relative;
 		display: grid;
 		grid-template-columns: auto 1fr;
@@ -66,7 +57,8 @@
 		padding: var(--s-5);
 		grid-template-columns: 1fr;
 	}
-	.ic {
+	/* Scope the whole tile once, not each child of every prerendered catalogue entry. */
+	.tile :global(.ic) {
 		display: grid;
 		place-items: center;
 		width: 40px;
@@ -76,54 +68,54 @@
 		border: 1px solid var(--line);
 		color: var(--accent);
 	}
-	.lg .ic {
+	.lg :global(.ic) {
 		width: 52px;
 		height: 52px;
 		border-radius: 14px;
 	}
-	.ic.ai {
+	.tile :global(.ic.ai) {
 		color: var(--local);
 		background: var(--local-soft);
 		border-color: color-mix(in srgb, var(--local) 25%, transparent);
 	}
-	.body {
+	.tile :global(.body) {
 		display: grid;
 		gap: 4px;
 		align-content: start;
 		grid-column: 2;
 		grid-row: 1 / 3;
 	}
-	.lg .body {
+	.lg :global(.body) {
 		grid-column: 1;
 		grid-row: auto;
 	}
-	.title {
+	.tile :global(.title) {
 		font-weight: 650;
 		font-size: var(--fs-16);
 		letter-spacing: -0.01em;
 	}
-	.lg .title {
+	.lg :global(.title) {
 		font-size: var(--fs-20);
 	}
-	.sum {
+	.tile :global(.sum) {
 		color: var(--muted);
 		font-size: var(--fs-14);
 		line-height: 1.4;
 	}
-	.tags {
+	.tile :global(.tags) {
 		grid-column: 1 / -1;
 		display: flex;
 		gap: 6px;
 		flex-wrap: wrap;
 		font-size: 11px;
 	}
-	.tag {
+	.tile :global(.tag) {
 		padding: 2px 7px;
 		border-radius: 6px;
 		background: var(--tile);
 		color: var(--muted);
 	}
-	.tag.ai {
+	.tile :global(.tag.ai) {
 		color: var(--local);
 		background: var(--local-soft);
 	}

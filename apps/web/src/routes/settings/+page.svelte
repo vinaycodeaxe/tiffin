@@ -444,6 +444,7 @@
 
 <style>
 	.page {
+		--font-mono: var(--font-label-mono);
 		padding-top: var(--s-6);
 		display: flex;
 		flex-direction: column;
@@ -486,6 +487,7 @@
 	}
 	#locale {
 		width: min(100%, 220px);
+		font-family: system-ui, sans-serif;
 	}
 	.setting p {
 		font-size: var(--fs-14);
