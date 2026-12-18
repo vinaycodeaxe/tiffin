@@ -55,7 +55,7 @@ class Prefs {
 	showUpdated = $state(false);
 	/** Explicit opt-in: the old autoOffline flag was saved as true even on unrelated changes. */
 	backgroundTools = $state(false);
-	/** The user made every tool work offline (Settings): keep it that way after updates. */
+	/** The user chose the combined download in Settings: keep the tool code up to date. */
 	offlineAll = $state(false);
 
 	constructor() {

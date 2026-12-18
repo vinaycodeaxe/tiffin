@@ -20,7 +20,7 @@ export interface Pack {
 	summary: string;
 	kind: 'engine' | 'model';
 	license?: string;
-	/** Large extra downloaded on first use (or here); not part of "make everything work offline". */
+	/** Downloaded separately on demand; excluded from the combined download in Settings. */
 	optional?: boolean;
 	files: AssetFile[];
 }

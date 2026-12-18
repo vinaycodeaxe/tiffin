@@ -267,7 +267,7 @@
 				<li>{tr('Use a tool once, then turn on airplane mode. It keeps working.')}</li>
 				<li>
 					{tr(
-						'Install Tiffin (Add to Home Screen), make all tools work offline in Settings, and use it with no connection at all.'
+						'Install Tiffin (Add to Home Screen). Download the code and packs you need in Settings → Offline, then disconnect.'
 					)}
 				</li>
 			</ol>

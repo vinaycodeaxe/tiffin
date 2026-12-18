@@ -10,7 +10,7 @@ export interface ConnectionInfo {
 
 /** The offline preferences that decide whether tools download in the background. */
 export interface OfflinePrefs {
-	/** The user asked for every tool to work offline (Settings): keep it complete after updates. */
+	/** The user chose the combined download in Settings: keep the tool code up to date. */
 	all: boolean;
 	/** Download every tool in the background on a fast connection that isn't mobile data. */
 	auto: boolean;
@@ -50,7 +50,7 @@ export function loadFailure(online = navigator.onLine): ToolError {
 			)
 		: new ToolError(
 				"This tool isn't saved for offline use yet.",
-				"Use it once while you're online and it works offline from then on, or make all tools work offline in Settings."
+				'Use this tool once online, or download its code and packs in Settings → Offline.'
 			);
 }
 

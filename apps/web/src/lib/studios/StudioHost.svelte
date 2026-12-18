@@ -167,9 +167,8 @@
 	<div class="card state" role="alert">
 		<Icon name="triangle-exclamation-point" size={24} />
 		<p>
-			{tr(
-				"This studio couldn't load. If you're offline, open it once while online so it's saved for offline use, or make all tools work offline in"
-			)} <a href={link('/settings')}>{tr('Settings')}</a>.
+			{tr("This studio couldn't load. Try again online, or download the tool code here:")}
+			<a href={link('/settings')}>{tr('Settings & offline')}</a>
 		</p>
 	</div>
 {:else}

@@ -242,7 +242,9 @@
 			</li>
 			<li>
 				<strong>{tr('Works offline.')}</strong>
-				{tr("Tools you've used keep working without a connection; download the rest in Settings.")}
+				{tr(
+					'Tools are saved as you use them. You can also download code and packs in Settings → Offline.'
+				)}
 			</li>
 			<li>
 				<strong>{tr('Respectful design.')}</strong>

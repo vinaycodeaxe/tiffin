@@ -9,7 +9,7 @@
 //   (250 MB and 15,000 files, the stricter file count), with a margin.
 // - Nothing big ships twice: no two identical files, and no package bundled into both the pages and a worker
 //   (or two workers) unless DUPLICATES_ALLOWED says why. A session that uses both downloads a second copy, and
-//   so does making every tool work offline (Settings).
+//   so does downloading all tool code (Settings).
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -98,7 +98,7 @@ console.log(
 );
 console.log(
 	`  · ${offline.tools.length} tool files, ${(offline.bytes.toolsDownload / MiB).toFixed(1)} MiB, saved as tools are used ` +
-		'or from Settings → Make all tools work offline'
+		'or from Settings → Offline → Download all tool code'
 );
 
 function* walk(dir) {

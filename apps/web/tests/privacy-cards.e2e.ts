@@ -334,7 +334,7 @@ test(
 	async ({ page, context, browserName }) => {
 		await page.goto('settings');
 		const pack = page.getByRole('listitem').filter({ hasText: 'Text recognition (OCR)' });
-		await pack.getByRole('button', { name: /^Get/ }).click();
+		await pack.getByRole('button', { name: 'Download', exact: true }).click();
 		await expect(pack.getByText('Offline', { exact: true })).toBeVisible({ timeout: 60_000 });
 		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 		await openPrivate(page);

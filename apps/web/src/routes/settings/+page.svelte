@@ -60,7 +60,8 @@
 			if (m.saving) toolProgress ??= 0;
 			else if (toolProgress !== null) {
 				toolProgress = null;
-				if (!m.tools.missing) toasts.show({ kind: 'success', title: 'Every tool works offline' });
+				if (!m.tools.missing) toasts.show({ kind: 'success', title: 'All tool code saved' });
+				void storage();
 			}
 		}
 	}
@@ -156,13 +157,22 @@
 		prefs.save();
 	}
 
+	// Keep each size on one line, with the number before the unit even in RTL.
+	function displayBytes(bytes: number) {
+		const size = formatBytes(bytes).replace(' ', '\u00a0');
+		return direction(language.current) === 'rtl' ? `\u200e${size}` : size;
+	}
+
 	const missing = $derived(
 		rows.reduce(
 			(n, r) => n + (r.pack.optional ? 0 : Math.max(0, packBytes(r.pack) - r.cached)),
 			0
 		) + (toolFiles?.missing ?? 0)
 	);
-	const toolsReady = $derived(!!toolFiles && toolFiles.cached === toolFiles.total);
+	const codeReady = $derived(!!toolFiles && toolFiles.cached === toolFiles.total);
+	// Model sizes alone are not a total if the engine manifest isn't available offline.
+	const packsKnown = $derived(rows.some((r) => r.pack.kind === 'engine'));
+	const allReady = $derived(codeReady && packsKnown && !missing);
 </script>
 
 <svelte:head>
@@ -280,57 +290,84 @@
 	<section class="card block" aria-labelledby="off-h">
 		<div class="row">
 			<h2 id="off-h">{tr('Offline')}</h2>
-			{#if usage}<Chip>
-					{tr('{used} of {quota} used', {
-						used: formatBytes(usage.used),
-						quota: formatBytes(usage.quota)
+			{#if usage}
+				<p class="muted storage">
+					{tr('Browser storage used by Tiffin: ≈ {used} · Limit: {quota}', {
+						used: displayBytes(usage.used),
+						quota: displayBytes(usage.quota)
 					})}
-				</Chip>{/if}
+				</p>
+			{/if}
 		</div>
 		<p class="muted">
-			{tr(
-				"Tools you've used work offline; download the rest here. Every page is already saved, and each tool's code, engines and AI models download the first time you use it."
-			)}
+			{tr('By default, Tiffin downloads tools as you use them, not all at once on the home page.')}
 		</p>
 
 		<div class="setting" data-testid="tool-files">
 			<div>
-				<strong>{tr("Every tool's code")}</strong>
-				<p class="muted">
-					{#if toolFiles}{tr('{cached} of {total} files on this device{value}', {
+				<strong>{tr('Tool code only')}</strong>
+				<p class="muted" id="code-size">
+					{#if toolFiles}
+						{tr('{cached} of {total} code files saved', {
 							cached: toolFiles.cached,
-							total: toolFiles.total,
-							value: toolFiles.missing
-								? ' ' + tr('· {missing} to download', { missing: formatBytes(toolFiles.missing) })
-								: ''
-						})}{:else}{tr(
-							'The code, workers and codecs (AVIF, WebP, HEIC, SQLite…) tools load when you use them.'
-						)}{/if}
+							total: toolFiles.total
+						})}
+						{#if toolFiles.missing}
+							· {tr('≈ {missing} to download', { missing: displayBytes(toolFiles.missing) })}
+						{/if}
+					{:else}
+						{tr('Available after the first load')}
+					{/if}
 				</p>
 				{#if toolProgress !== null}<progress
 						max="1"
 						value={toolProgress}
-						aria-label={tr("Downloading every tool's code")}
+						aria-label={tr('Downloading tool code')}
 					></progress>{/if}
 			</div>
 			{#if toolProgress !== null}
 				<span class="mono">{Math.round(toolProgress * 100)}%</span>
-			{:else if toolsReady}
-				<Chip tone="local" icon="circle-check">{tr('Ready')}</Chip>
+			{:else if codeReady}
+				<Chip tone="local" icon="circle-check">{tr('All tool code saved')}</Chip>
 			{:else if toolFiles}
-				<Button size="sm" icon="download" onclick={getTools}>
-					{tr('Get{value}', { value: toolFiles.cached ? ' ' + tr('rest') : '' })}
+				<Button size="sm" icon="download" onclick={getTools} aria-describedby="code-size">
+					{toolFiles.cached ? tr('Download remaining code') : tr('Download all tool code')}
 				</Button>
-			{:else}
-				<span class="muted small">{tr('Available after the first load')}</span>
 			{/if}
+		</div>
+		<div class="setting">
+			<div id="download-total">
+				{#if toolFiles && packsKnown && missing}
+					<strong>{tr('Total left to download: ≈ {size}', { size: displayBytes(missing) })}</strong>
+				{/if}
+				<p class="muted">
+					{tr(
+						'Includes any remaining tool code plus required engines, fonts and AI models. Office and extra voices are separate.'
+					)}
+				</p>
+			</div>
+			<Button
+				variant="primary"
+				icon={allReady ? 'circle-check' : 'download'}
+				onclick={getAll}
+				disabled={!missing && codeReady}
+				aria-describedby="download-total"
+			>
+				{#if allReady}
+					{tr('Tool code and required packs saved')}
+				{:else if codeReady}
+					{tr('Download required packs')}
+				{:else}
+					{tr('Download tools and required packs')}
+				{/if}
+			</Button>
 		</div>
 		<label class="setting">
 			<div>
-				<strong>{tr('Download tools in the background on Wi-Fi')}</strong>
+				<strong>{tr('Download tool code in the background on Wi-Fi')}</strong>
 				<p class="muted">
 					{tr(
-						'Off by default. On later visits, download the rest of the tool code only when your browser reports fast Wi-Fi or Ethernet and Data Saver is off. Otherwise, use Get above.'
+						'Off by default. On later visits, this runs only if your browser reports fast Wi-Fi or Ethernet and Data Saver is off.'
 					)}
 				</p>
 			</div>
@@ -341,66 +378,80 @@
 			/>
 		</label>
 
-		<ul class="packs">
-			{#each rows as r (r.pack.id)}
-				{@const size = packBytes(r.pack)}
-				{@const transfer = packTransfer(r.pack)}
-				{@const ready = r.cached >= size}
-				<li>
-					<div class="info">
-						<strong>{tr(r.pack.title)}</strong>
-						<span class="muted">{tr(r.pack.summary)}</span>
-						<span class="mono small muted">
-							{transfer < size
-								? tr('{transfer} download · {size} on this device', {
-										transfer: formatBytes(transfer),
-										size: formatBytes(size)
-									})
-								: formatBytes(size)}{r.pack.license ? ` · ${r.pack.license}` : ''}{r.pack.optional
-								? ' ' + tr('· optional, downloads when first used')
-								: ''}
-						</span>
-						{#if r.error}<span class="err">{tr(r.error)}</span>{/if}
-						{#if r.unavailable && !ready}<span class="muted small">{tr(r.unavailable)}</span>{/if}
-						{#if r.progress !== null}<progress
-								max="1"
-								value={r.progress}
-								aria-label={tr('Downloading {title}', { title: tr(r.pack.title) })}
-							></progress>{/if}
-					</div>
-					{#if r.progress !== null}
-						<Button size="sm" variant="ghost" onclick={() => controller?.abort()}>
-							{tr('Cancel')}
-						</Button>
-					{:else if ready}
-						<div class="state">
-							<Chip tone="local" icon="circle-check">{tr('Offline')}</Chip>
-							<Button
-								size="sm"
-								variant="ghost"
-								icon="trash"
-								onclick={() => drop(r)}
-								aria-label={tr('Remove {title}', { title: tr(r.pack.title) })}
-							></Button>
-						</div>
-					{:else if !r.unavailable}
-						<Button size="sm" icon="download" onclick={() => get(r)}>
-							{tr('Get{value}', { value: r.cached ? ' ' + tr('rest') : '' })}
-						</Button>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		<div class="actions">
-			<Button variant="primary" icon="download" onclick={getAll} disabled={!missing && toolsReady}>
-				{tr('Make all tools work offline{value}', {
-					value: missing ? ` · ≈ ${formatBytes(missing)}` : ''
-				})}
-			</Button>
-			{#if persisted === false}<Button variant="ghost" icon="shield" onclick={persist}>
+		{#each [false, true] as optional (optional)}
+			{@const packs = rows.filter((r) => !!r.pack.optional === optional)}
+			{@const heading = optional ? tr('Optional packs') : tr('Required packs')}
+			{#if packs.length}
+				<h3>{heading}</h3>
+				{#if optional}
+					<p class="muted">
+						{tr('Not included in the total. Download individually here or on first use.')}
+					</p>
+				{/if}
+				<ul class="packs" aria-label={heading}>
+					{#each packs as r (r.pack.id)}
+						{@const size = packBytes(r.pack)}
+						{@const transfer = packTransfer(r.pack)}
+						{@const ready = r.cached >= size}
+						<li>
+							<div class="info">
+								<strong id="pack-{r.pack.id}">{tr(r.pack.title)}</strong>
+								<span class="muted">{tr(r.pack.summary)}</span>
+								<span class="mono small muted">
+									{transfer < size
+										? tr('{transfer} download · {size} on this device', {
+												transfer: displayBytes(transfer),
+												size: displayBytes(size)
+											})
+										: displayBytes(size)}{r.pack.license ? ` · ${r.pack.license}` : ''}
+								</span>
+								{#if r.error}<span class="err">{tr(r.error)}</span>{/if}
+								{#if r.unavailable && !ready}<span class="muted small">
+										{tr(r.unavailable)}
+									</span>{/if}
+								{#if r.progress !== null}<progress
+										max="1"
+										value={r.progress}
+										aria-label={tr('Downloading {title}', { title: tr(r.pack.title) })}
+									></progress>{/if}
+							</div>
+							{#if r.progress !== null}
+								<Button size="sm" variant="ghost" onclick={() => controller?.abort()}>
+									{tr('Cancel')}
+								</Button>
+							{:else if ready}
+								<div class="state">
+									<Chip tone="local" icon="circle-check">{tr('Offline')}</Chip>
+									<Button
+										size="sm"
+										variant="ghost"
+										icon="trash"
+										onclick={() => drop(r)}
+										aria-label={tr('Remove {title}', { title: tr(r.pack.title) })}
+									></Button>
+								</div>
+							{:else if !r.unavailable}
+								<Button
+									size="sm"
+									icon="download"
+									onclick={() => get(r)}
+									aria-describedby="pack-{r.pack.id}"
+								>
+									{r.cached ? tr('Resume download') : tr('Download')}
+								</Button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{/each}
+		{#if persisted === false}
+			<div class="actions">
+				<Button variant="ghost" icon="shield" onclick={persist}>
 					{tr('Protect offline files')}
-				</Button>{/if}
-		</div>
+				</Button>
+			</div>
+		{/if}
 	</section>
 
 	<section class="card block" aria-labelledby="app-h">
@@ -489,8 +540,15 @@
 		width: min(100%, 220px);
 		font-family: system-ui, sans-serif;
 	}
-	.setting p {
+	.setting p,
+	.storage {
 		font-size: var(--fs-14);
+	}
+	.storage,
+	#code-size,
+	#download-total strong {
+		display: block;
+		text-wrap: balance;
 	}
 	input[role='switch'] {
 		appearance: none;
@@ -544,7 +602,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		min-width: 0;
+		min-width: min(240px, 100%);
 		flex: 1;
 	}
 	.info .muted {
@@ -569,7 +627,5 @@
 	}
 	.actions {
 		display: flex;
-		gap: var(--s-2);
-		flex-wrap: wrap;
 	}
 </style>

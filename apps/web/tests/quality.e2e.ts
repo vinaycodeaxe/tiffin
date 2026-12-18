@@ -150,7 +150,7 @@ test(
 		await expect(page.locator('h1')).toBeVisible();
 		await page.goto('settings');
 		await expect(
-			page.getByRole('switch', { name: /Download tools in the background/ })
+			page.getByRole('switch', { name: /Download tool code in the background/ })
 		).toBeVisible();
 		await expect(page.getByTestId('tool-files')).toContainText(/to download/);
 		await context.setOffline(false);
@@ -278,15 +278,43 @@ test('a pack host switch reuses offline downloads without replacing newer copies
 	await context.setOffline(false);
 });
 
-test('Settings saves every tool for offline use', async ({ page, context, browserName }) => {
+test('Settings distinguishes saved tool code from required and optional packs', async ({
+	page,
+	context,
+	browserName
+}) => {
 	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
 	test.setTimeout(90_000);
 	await page.goto('settings');
 	await controlled(page);
+	const section = page.getByRole('region', { name: 'Offline', exact: true });
+	await expect(section).toContainText(/Browser storage used by Tiffin: ≈ .+ · Limit: .+/);
 	const row = page.getByTestId('tool-files');
-	await expect(row).toContainText(/of \d+ files on this device · .+ to download/);
-	await row.getByRole('button', { name: /^Get/ }).click();
-	await expect(row.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
+	await expect(row).toContainText(/of \d+ code files saved · ≈ .+ to download/);
+	await expect(row.getByRole('button', { name: 'Download all tool code' })).toBeVisible();
+	await expect(
+		section.getByRole('button', { name: 'Download tools and required packs' })
+	).toHaveAccessibleDescription(/Total left to download: ≈ .+ Includes any remaining tool code/);
+	const total = section.getByText(/^Total left to download:/);
+	const withCode = await total.innerText();
+	await expect(section.getByRole('list', { name: 'Required packs' })).toContainText('AI runtime');
+	const extras = section.getByRole('list', { name: 'Optional packs' });
+	await expect(extras).toContainText('Office engine');
+	await expect(extras).toContainText('Hindi voices');
+
+	// Using one studio saves part of the code, not the engines or models.
+	await page.goto('tools/json-studio');
+	await expect(page.locator('#json-in')).toBeVisible();
+	await page.goto('settings');
+	await row.getByRole('button', { name: 'Download remaining code' }).click();
+	await expect(row.getByText('All tool code saved', { exact: true })).toBeVisible({
+		timeout: 60_000
+	});
+	await expect(row).not.toContainText('to download');
+	await expect(section.getByRole('button', { name: 'Download required packs' })).toBeEnabled();
+	await expect(total).toBeVisible();
+	await expect(total).not.toHaveText(withCode);
+	await expect(extras.getByText('Offline', { exact: true })).toHaveCount(0);
 
 	// A tool never used before, offline.
 	await offline(page);
@@ -308,7 +336,7 @@ test('fast Wi-Fi downloads all tools only after explicit consent, not the old de
 	});
 	await page.goto('settings');
 	const row = page.getByTestId('tool-files');
-	const wifi = page.getByRole('switch', { name: /Download tools in the background/ });
+	const wifi = page.getByRole('switch', { name: /Download tool code in the background/ });
 	await expect(wifi).not.toBeChecked();
 	// Older versions saved the default true whenever someone changed an unrelated preference.
 	await page.evaluate(() => {
@@ -321,13 +349,17 @@ test('fast Wi-Fi downloads all tools only after explicit consent, not the old de
 	await expect(row).toContainText(/to download/, { timeout: 30_000 });
 	await page.waitForTimeout(8000);
 	await expect(row).toContainText(/to download/);
-	await expect(row.getByRole('button', { name: /^Get/ })).toBeVisible();
+	await expect(
+		row.getByRole('button', { name: /^Download (all tool|remaining) code$/ })
+	).toBeVisible();
 
 	await page.locator('label').filter({ has: wifi }).click();
 	await expect(wifi).toBeChecked();
 	await page.reload();
 	await expect(wifi).toBeChecked();
-	await expect(row.getByText('Ready', { exact: true })).toBeVisible({ timeout: 60_000 });
+	await expect(row.getByText('All tool code saved', { exact: true })).toBeVisible({
+		timeout: 60_000
+	});
 });
 
 /** Reads a line of text with Image to text (OCR) on the current page. */
@@ -440,7 +472,7 @@ test(
 		test.setTimeout(240_000);
 		await page.goto('settings');
 		const pack = page.getByRole('listitem').filter({ hasText: 'Text recognition (OCR)' });
-		await pack.getByRole('button', { name: /^Get/ }).click();
+		await pack.getByRole('button', { name: 'Download', exact: true }).click();
 		// Each file is checked against the SHA-256 in the vendor manifest before it's kept.
 		await expect(pack.getByText('Offline', { exact: true })).toBeVisible({ timeout: 150_000 });
 		await expect(pack.locator('.err')).toHaveCount(0);

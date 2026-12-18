@@ -3,7 +3,7 @@
 // - `pack`: one content-addressed download of the prerendered HTML and __data.json responses;
 // - `install`: the JS and CSS those pages load (with everything it imports) and small static files;
 // - `tools`: every other build file (tool code, workers, WebAssembly, fonts) with its size, saved when a
-//   tool first uses it or when Settings → "Make all tools work offline" asks for all of them;
+//   tool first uses it or when the user downloads tool code in Settings → Offline;
 // - `languages`: keep previously selected translations across updates, never bulk download them.
 // Sizes include an estimate of the download: Azure Static Web Apps sends text with brotli (quality 4
 // matches what it serves) and WebAssembly uncompressed. budget.mjs checks the first visit stays small.

@@ -8,7 +8,7 @@ The catalogue has 196 tasks: 75 file transformations and 121 interactive studios
 
 [Application file checker](https://tiffin.tools/tools/application-file-checker) checks photo, signature and PDF requirements. Save a blank checklist on your device or share just the rules by link or QR code. [Resume readability checker](https://tiffin.tools/tools/resume-readability-checker) shows each résumé PDF page alongside its extracted text.
 
-Tools and AI models run on your device. Your browser saves them for offline use as you work, or you can download them in advance from [Settings](https://tiffin.tools/settings).
+Tools and AI models run on your device. By default, your browser saves them as you use them. In [Settings → Offline](https://tiffin.tools/settings), browser storage shows space the site already uses, not download size. The combined download includes the remaining tool code plus required engines, fonts and AI models. Optional packs such as Office and extra voices download separately.
 
 Use the language button in the header to choose from 23 interface languages. You can still search in English. The first non-English choice downloads a shared index and just that language from this site. Saved languages work offline. Switching changes the interface, not your files, text, recipe links or exports.
 

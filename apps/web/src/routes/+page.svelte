@@ -340,7 +340,7 @@
 		<div>
 			<h2 id="how-h">{tr('How can it work without uploading?')}</h2>
 			<p class="muted">
-				{tr('Tiffin downloads the tools to your device. In')}
+				{tr('Tiffin downloads tools as you use them. In')}
 				<a href={data.redactorHref}>
 					{tr('Screen recording redactor')}
 				</a>{tr(
