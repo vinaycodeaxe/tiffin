@@ -1,8 +1,9 @@
 import { buyMeACoffeeUrl } from '../site.config.js';
-import { downloaded, expect, inReach, jpegSize, test } from './fixtures';
+import { downloaded, expect, inReach, jpegSize, pngFile, pngFrom, test } from './fixtures';
 import { server } from './hosting';
 
 const support = { name: 'Buy me a coffee', exact: true };
+const thanks = /A coffee helps keep Tiffin free/;
 const configured = Number(!!buyMeACoffeeUrl);
 
 // Keep these short visits independent of cache installation and let the test see every request.
@@ -111,7 +112,7 @@ test('the picker and paste both hand off just the current selection', async ({ p
 test(
 	'a local sample needs one explicit run, and support never replaces the download',
 	{ tag: ['@base', '@smoke'] },
-	async ({ page, context, browserName }) => {
+	async ({ page, context, browserName, isMobile }) => {
 		const visits: { url: string; referer: string | null; method: string }[] = [];
 		// Intercept the new tab's very first request, not just requests by the original page.
 		await context.route(/^https:\/\/(?:www\.)?buymeacoffee\.com\//i, async (route) => {
@@ -159,16 +160,27 @@ test(
 		await inReach(save);
 		const tip = results.getByRole('link', support);
 		await expect(tip).toHaveCount(configured);
+		await expect(page.getByText(thanks)).toHaveCount(configured);
 		expect(visits).toEqual([]);
 		if (buyMeACoffeeUrl) {
+			if (isMobile) {
+				await page.setViewportSize({ width: 320, height: 720 });
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+				expect((await tip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+			}
 			for (const link of [footer, tip]) {
 				await expect(link).toHaveAttribute('href', buyMeACoffeeUrl);
 				await expect(link).toHaveAttribute('target', '_blank');
 				await expect(link).toHaveAttribute('rel', /noopener noreferrer/);
+				await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
+				await expect(link).toHaveAttribute('data-sveltekit-preload-data', 'off');
 			}
 			// WebKit opens a socket on activation even when Playwright fulfils the navigation locally.
 			if (browserName === 'chromium') {
-				const [profile] = await Promise.all([context.waitForEvent('page'), tip.click()]);
+				const [profile] = await Promise.all([
+					context.waitForEvent('page'),
+					isMobile ? tip.tap() : tip.press('Enter')
+				]);
 				await expect(profile).toHaveTitle('Local profile stand-in');
 				expect(await profile.evaluate(() => window.opener === null && !document.referrer)).toBe(
 					true
@@ -249,6 +261,29 @@ test('pinned and recent tools survive a return without duplicates and reset even
 	expect(await page.evaluate(() => localStorage.getItem('tiffin:stats'))).toBeNull();
 });
 
+test('a best-effort JPEG that misses its target is downloadable without a support prompt', async ({
+	page
+}) => {
+	await page.goto('tools/compress-image');
+	const pattern = pngFrom(1200, 900, (x, y) => {
+		const shade = ((x >> 3) + (y >> 3)) % 2 ? 255 : 0;
+		return [shade, shade, shade];
+	});
+	await page.locator('input[type=file]').first().setInputFiles(pngFile('checks.png', pattern));
+	await page.getByRole('radio', { name: 'Fit a target size' }).click();
+	await page.getByLabel('Target size KB').fill('5');
+	await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption('jpeg');
+	await page.getByRole('button', { name: 'Compress image', exact: true }).click();
+	const results = page.getByRole('region', { name: 'Results' });
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		results.getByRole('button', { name: 'Download', exact: true }).click()
+	]);
+	expect((await downloaded(download)).length).toBeGreaterThan(5 * 1024);
+	await expect(results.getByRole('link', support)).toHaveCount(0);
+	await expect(results.getByText(thanks)).toHaveCount(0);
+});
+
 test('no result support prompt on failure, partial results or in Calm mode', async ({ page }) => {
 	await page.goto('tools/format-json');
 	const file = page.locator('input[type=file]').first();
@@ -263,6 +298,7 @@ test('no result support prompt on failure, partial results or in Calm mode', asy
 	await expect(page.getByText(/1 file\(s\) failed/)).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Results' })).toContainText('1 file ready');
 	await expect(link).toHaveCount(0);
+	await expect(page.getByText(thanks)).toHaveCount(0);
 
 	await page.getByRole('link', { name: 'Settings', exact: true }).click();
 	const calm = page.getByRole('switch', { name: /Calm mode/ });
@@ -274,6 +310,7 @@ test('no result support prompt on failure, partial results or in Calm mode', asy
 	await page.getByRole('button', { name: 'Compress image', exact: true }).click();
 	await expect(page.getByRole('region', { name: 'Results' })).toContainText('1 file ready');
 	await expect(link).toHaveCount(0);
+	await expect(page.getByText(thanks)).toHaveCount(0);
 	await expect(
 		page.getByRole('navigation', { name: 'Footer' }).getByRole('link', support)
 	).toHaveCount(configured);

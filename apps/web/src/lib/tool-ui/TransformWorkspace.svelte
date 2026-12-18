@@ -415,7 +415,7 @@
 				{inputs}
 				inputBytes={run.inputBytes}
 				outputBytes={run.outputBytes}
-				hasErrors={run.errors.length > 0}
+				complete={!run.errors.length && !rejected.length && run.metSizeTargets}
 				{tool}
 				zipName={`${tool.id.split('.')[1]}-results.zip`}
 				onsaverecipe={privateChoices ? undefined : saveAsRecipe}

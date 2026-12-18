@@ -196,7 +196,7 @@
 				inputs={files}
 				inputBytes={run.inputBytes}
 				outputBytes={run.outputBytes}
-				hasErrors={run.errors.length > 0}
+				complete={!run.errors.length && !rejected.length && run.metSizeTargets}
 				zipName="{recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip"
 			/>
 		{/if}

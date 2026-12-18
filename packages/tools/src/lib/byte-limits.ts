@@ -21,3 +21,12 @@ export function sizeTarget(tool: string, params: Record<string, unknown>): SizeT
 		if (params.output === 'custom-form') return { min: Number(params.minKB), max: Number(params.maxKB) };
 	}
 }
+
+/** A compressor can return its best attempt even when it missed the requested size. */
+export function meetsSizeTarget(tool: string, params: Record<string, unknown>, bytes: number): boolean {
+	if (tool === 'image.compress' && params.mode === 'target') return bytes <= Number(params.targetKB) * 1024;
+	if (tool === 'pdf.compress' && params.mode === 'target') return bytes <= Number(params.targetMB) * 1024 * 1024;
+	if (tool === 'image.passport' && Number(params.maxKb) > 0) return bytes <= Number(params.maxKb) * 1000;
+	const target = sizeTarget(tool, params);
+	return !target || checkKB(bytes, target.min, target.max) === 'pass';
+}

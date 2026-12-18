@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ToolRegistry, resolveParams, validateRecipe } from '@tiffin/core';
 import { tools } from '../src';
 import { checklist, decodeChecklist, encodeChecklist, invalidRule, report, type Reading } from '../src/lib/application';
-import { checkKB, sizeTarget } from '../src/lib/byte-limits';
+import { checkKB, meetsSizeTarget, sizeTarget } from '../src/lib/byte-limits';
 
 describe('application checks', () => {
 	it('never rounds a file across either end of an ambiguous KB interval', () => {
@@ -11,6 +11,16 @@ describe('application checks', () => {
 		expect([200000, 200001, 204800, 204801].map((bytes) => checkKB(bytes, 0, 200)))
 			.toEqual(['pass', 'review', 'review', 'fail']);
 		expect(checkKB(20100, 20, 20)).toBe('fail');
+	});
+
+	it('distinguishes a completed file from a missed or uncertain size target', () => {
+		expect(meetsSizeTarget('image.compress', { mode: 'target', targetKB: 100 }, 102400)).toBe(true);
+		expect(meetsSizeTarget('image.compress', { mode: 'target', targetKB: 100 }, 102401)).toBe(false);
+		expect(meetsSizeTarget('image.compress', { mode: 'quality', targetKB: 100 }, 102401)).toBe(true);
+		expect(meetsSizeTarget('pdf.compress', { mode: 'target-kb', targetKB: 100 }, 102400)).toBe(false);
+		expect(meetsSizeTarget('pdf.compress', { mode: 'target', targetMB: 1 }, 1048577)).toBe(false);
+		expect(meetsSizeTarget('image.passport', { maxKb: 20 }, 20001)).toBe(false);
+		expect(meetsSizeTarget('image.signature', { output: 'form' }, 9999)).toBe(false);
 	});
 
 	it('checks oriented pixels independently from size, extension and the unrounded ratio', () => {

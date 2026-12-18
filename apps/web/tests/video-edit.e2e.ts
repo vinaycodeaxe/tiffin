@@ -280,6 +280,9 @@ test(
 		await page.getByLabel('Show original').uncheck();
 		await expectAccessible(page);
 		const data = await save(page, true);
+		await expect(page.getByRole('main').getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(
+			0
+		);
 		expect(data.includes('PrivateOrchid')).toBe(false);
 		expect(data.includes('Do not copy these tags')).toBe(false);
 		const input = new Input({ source: new BufferSource(source), formats: ALL_FORMATS });

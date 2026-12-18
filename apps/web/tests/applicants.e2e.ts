@@ -284,6 +284,9 @@ test('accepts editable signature and certificate limits in the existing transfor
 	expect(out.length).toBeLessThan(18000);
 	await expect(page.getByRole('region', { name: 'Results' })).toContainText('Below minimum');
 	await expect(page.getByRole('heading', { name: 'Size target missed' })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(
+		0
+	);
 	const doc = await certificate();
 	await page.goto('tools/compress-pdf');
 	await page.locator('input[type=file]').first().setInputFiles(pdfFile('test.pdf', doc));

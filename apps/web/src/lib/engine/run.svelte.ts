@@ -7,6 +7,7 @@ import {
 	type TFile,
 	type ToolRegistry
 } from '@tiffin/core';
+import { meetsSizeTarget } from '@tiffin/tools/lib/byte-limits';
 import { executor } from './executor';
 import { catalogue } from '#lib/catalogue.js';
 import { stats } from '#lib/stores/stats.svelte.js';
@@ -26,6 +27,7 @@ export class RunState {
 	log = $state<{ t: number; text: string }[]>([]);
 	// Replaced wholesale, never mutated: raw state keeps the files plain, so they can go to workers (Download all).
 	results = $state.raw<TFile[]>([]);
+	metSizeTargets = $state(true);
 	errors = $state<PipelineError[]>([]);
 	error = $state<string | null>(null);
 	inputBytes = $state(0);
@@ -69,9 +71,18 @@ export class RunState {
 		);
 		try {
 			const registry = opts.registry ?? (await catalogue()).registry;
+			let metSizeTargets = true;
 			const result = await runPipeline(steps, files, {
 				registry,
-				executor,
+				executor: {
+					// Check each primary output before later recipe steps (e.g. ZIP) change its size.
+					async run(tool, inputs, params, hooks) {
+						const out = await executor.run(tool, inputs, params, hooks);
+						if (out[0] && !meetsSizeTarget(tool.id, params, out[0].blob.size))
+							metSizeTargets = false;
+						return out;
+					}
+				},
 				signal: this.controller.signal,
 				concurrency: 2,
 				events: {
@@ -93,6 +104,7 @@ export class RunState {
 				}
 			});
 			this.results = result.files;
+			this.metSizeTargets = metSizeTargets;
 			this.errors = result.errors;
 			this.outputBytes = result.outputBytes;
 			this.durationMs = result.durationMs;
@@ -147,6 +159,7 @@ export class RunState {
 		this.items = [];
 		this.log = [];
 		this.results = [];
+		this.metSizeTargets = true;
 		this.errors = [];
 		this.error = null;
 		this.inputBytes = 0;

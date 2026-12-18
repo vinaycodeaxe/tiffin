@@ -28,7 +28,7 @@
 		inputs: TFile[];
 		inputBytes: number;
 		outputBytes: number;
-		hasErrors: boolean;
+		complete: boolean;
 		sample?: boolean;
 		tool?: ToolMeta;
 		target?: SizeTarget;
@@ -40,7 +40,7 @@
 		inputs,
 		inputBytes,
 		outputBytes,
-		hasErrors,
+		complete,
 		sample = false,
 		tool,
 		target,
@@ -242,7 +242,7 @@
 		{#if onsaverecipe}
 			<Button variant="ghost" icon="layers" onclick={onsaverecipe}>Save as recipe</Button>
 		{/if}
-		{#if results.length && !hasErrors && !prefs.calm}
+		{#if results.length && complete && !warning && !tool?.privateWorkspace && !prefs.calm}
 			<SupportLink afterResult />
 		{/if}
 	</div>
