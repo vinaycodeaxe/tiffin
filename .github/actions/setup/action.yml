@@ -1,6 +1,14 @@
 name: Set up
 description: pnpm, Node.js, the workspace's dependencies and the verified AI models (cached).
 
+inputs:
+  browsers:
+    description: Check the browsers in the Playwright image
+    default: 'true'
+  models:
+    description: Prepare local model fixtures
+    default: 'true'
+
 runs:
   using: composite
   steps:
@@ -15,12 +23,14 @@ runs:
       shell: bash
 
     - name: Cache AI models
+      if: inputs.models == 'true'
       uses: actions/cache@v6
       with:
         path: apps/web/static/models
         key: models-${{ hashFiles('packages/tools/src/ai/packs.json') }}
 
     - name: Download and verify AI models
+      if: inputs.models == 'true'
       run: |
         pnpm --filter web models
         node apps/web/scripts/upload-models.mjs check
@@ -29,6 +39,7 @@ runs:
     # The Playwright image ships the browsers for its version: this is a no-op while the image tag in
     # the workflow matches @playwright/test, and downloads the right ones (with a warning) if not.
     - name: Check the browsers
+      if: inputs.browsers == 'true'
       shell: bash
       run: |
         out="$(pnpm --filter web exec playwright install chromium webkit 2>&1)"

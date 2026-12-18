@@ -21,32 +21,33 @@ defaults:
   run:
     shell: bash
 
+env:
+  SITE_URL: https://tiffin.tools
+  SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
+  BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
+  # Unset provider: exercise Cloudflare locally but leave both deployments untouched.
+  PACKS_URL: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'https://filekitpacks.blob.core.windows.net/packs/' || 'https://packs.tiffin.tools/' }}
+
 jobs:
-  # One job, because GitHub bills each job's time rounded up to whole minutes: a single container start,
-  # install and production build serve the checks, both test runs and the deployment. The whole suite
-  # under a base path, and on phone-sized screens, runs weekly instead (weekly.yml).
-  ci:
+  # Run these independently of the production build and its desktop shards.
+  checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 30
     # The browsers and their system libraries, preinstalled. Keep the tag at the @playwright/test version
     # in apps/web/package.json (the setup action warns when they differ).
-    container:
+    container: &playwright
       image: mcr.microsoft.com/playwright:v1.66.0-noble
       options: --ipc=host
-    permissions:
-      contents: read
-      issues: write
     env:
-      # Production (README → Deploy): the root of https://tiffin.tools.
-      SITE_URL: https://tiffin.tools
-      # The public repository: the app links it, claims open source and ships security.txt.
-      SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
-      BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
-      # Unset: exercise the Cloudflare release locally but leave both deployments untouched.
-      DEPLOY_PROVIDER: ${{ vars.DEPLOY_PROVIDER }}
-      PACKS_URL: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'https://filekitpacks.blob.core.windows.net/packs/' || 'https://packs.tiffin.tools/' }}
+      SUITE: base
+    outputs:
+      failure: ${{ steps.failure.outputs.failure }}
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        id: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - id: setup
         uses: ./.github/actions/setup
@@ -60,6 +61,9 @@ jobs:
       - id: unit
         run: pnpm test
 
+      - id: ci-tests
+        run: node --test .github/scripts/ci-results.test.mjs
+
       # Base-path guard: the site under /tiffin on a host that sends no headers, where the page-level CSP
       # and the service worker have to provide them. Every push runs the tests tagged @base.
       - id: subpath-build
@@ -71,7 +75,7 @@ jobs:
           SITE_URL: ''
           PACKS_URL: ''
 
-      - id: subpath-e2e
+      - id: e2e
         name: Base-path tests (@base) under /tiffin without host headers (Chromium)
         working-directory: apps/web
         run: pnpm exec playwright test --project=chromium --grep @base
@@ -83,16 +87,61 @@ jobs:
           PACKS_URL: ''
 
       # Tests that only passed on their retry (playwright.config.ts) don't fail the job, but are listed.
-      - name: List flaky base-path tests
-        if: ${{ !cancelled() && (steps.subpath-e2e.outcome == 'success' || steps.subpath-e2e.outcome == 'failure') }}
-        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'base path'
+      - &flaky
+        id: flaky
+        name: List flaky tests
+        if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
+        run: |
+          report=apps/web/test-results/results.json
+          if [[ -s "$report" ]]; then
+            node .github/scripts/flaky.mjs "$report" "$SUITE"
+          elif [[ "${{ steps.e2e.outcome }}" == success ]]; then
+            echo '::error::Playwright did not write its report'
+            exit 1
+          fi
+
+      # Pass only short failure details to the issue job, not entire reports or traces.
+      - &failure
+        name: Record failed steps and tests
+        id: failure
+        if: ${{ failure() && !cancelled() }}
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          node .github/scripts/ci-results.mjs failure
+          if [[ -f apps/web/test-results/results.json ]]; then
+            mv apps/web/test-results/results.json "apps/web/test-results/results-$SUITE-$GITHUB_RUN_ATTEMPT.json"
+          fi
+
+      - &traces
+        name: Keep the failed run's report and traces
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-${{ env.SUITE }}-${{ github.run_attempt }}
+          path: apps/web/test-results
+          retention-days: 7
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      failure: ${{ steps.failure.outputs.failure }}
+    steps:
+      - *checkout
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          browsers: 'false'
 
       - id: build
         name: Build for https://tiffin.tools
         run: pnpm build
         timeout-minutes: 5
 
-      # Licences, and the sources of the copyleft components this build ships (README → Licences).
+      # Licences and sources of the copyleft components this build ships.
       - id: licenses
         run: pnpm licenses:check
 
@@ -100,49 +149,161 @@ jobs:
         name: Size budget (Workers Static Assets Free and Azure rollback)
         run: pnpm --filter web budget
 
-      # The tests answer pack requests from local copies (apps/web/tests/pack-host.ts).
-      - name: Block the pack host
-        run: node .github/scripts/block-pack-host.mjs
+      # Archive just the public site, including .assetsignore and .well-known/security.txt.
+      - id: pack
+        name: Verify and pack the production build
+        working-directory: apps/web/build
+        run: |
+          test "$(node -p "require('./_app/version.json').version")" = "${GITHUB_SHA:0:7}"
+          for file in .assetsignore .well-known/security.txt _headers staticwebapp.config.json; do
+            test -s "$file"
+          done
+          tar -czf "$RUNNER_TEMP/site.tar.gz" .
+          checksum="$(sha256sum "$RUNNER_TEMP/site.tar.gz")"
+          echo "sha256=${checksum%% *}" >> "$GITHUB_OUTPUT"
 
-      # The whole suite in desktop Chromium and WebKit; phone-sized screens and the whole suite under /tiffin run
-      # weekly (weekly.yml).
-      - id: e2e
-        name: End-to-end tests on the local production host (Chromium + WebKit)
-        run: pnpm test:e2e
-        # About 21 minutes; retried tests can add several.
-        timeout-minutes: 40
-        env:
-          E2E_SERVER: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'swa' || 'cloudflare' }}
-          E2E_TIMEOUT_MINUTES: 37
-
-      - name: List flaky end-to-end tests
-        if: ${{ !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure') }}
-        run: node .github/scripts/flaky.mjs apps/web/test-results/results.json 'end to end'
-
-      # A failed run stops the job, so test-results holds the run that failed.
-      - name: Keep the traces of failed tests
-        if: ${{ failure() && (steps.subpath-e2e.outcome == 'failure' || steps.e2e.outcome == 'failure') }}
+      - id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-traces
-          path: apps/web/test-results
-          retention-days: 7
+          name: production-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/site.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - *failure
+
+  desktop:
+    needs: build
+    if: needs.build.outputs.artifact != '' && needs.build.outputs.sha256 != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: *playwright
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      SHARD: ${{ matrix.shard }}
+      SUITE: desktop-${{ matrix.shard }}
+    # Matrix outputs are merged by key. Each shard identifies the exact build it passed.
+    outputs:
+      shard1: ${{ steps.e2e.outputs.shard1 }}
+      shard2: ${{ steps.e2e.outputs.shard2 }}
+      shard3: ${{ steps.e2e.outputs.shard3 }}
+      shard4: ${{ steps.e2e.outputs.shard4 }}
+      failure1: ${{ steps.failure.outputs.failure1 }}
+      failure2: ${{ steps.failure.outputs.failure2 }}
+      failure3: ${{ steps.failure.outputs.failure3 }}
+      failure4: ${{ steps.failure.outputs.failure4 }}
+    steps:
+      - *checkout
+      - id: setup
+        uses: ./.github/actions/setup
+
+      # Use the producing job's immutable ID, also on "re-run failed jobs".
+      - &download
+        id: download
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/production
+          digest-mismatch: error
+
+      - &restore
+        id: restore
+        name: Verify and unpack the production build
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          archive="$RUNNER_TEMP/production/site.tar.gz"
+          printf '%s  %s\n' "$SHA256" "$archive" | sha256sum -c -
+          mkdir apps/web/build
+          tar -xzf "$archive" -C apps/web/build
+          test "$(node -p "require('./apps/web/build/_app/version.json').version")" = "${GITHUB_SHA:0:7}"
+
+      # The tests answer pack requests from local copies (apps/web/tests/pack-host.ts).
+      - id: block-packs
+        name: Block the pack host
+        run: node .github/scripts/block-pack-host.mjs
+
+      # No project or grep filters. Phones and the full /tiffin suite run separately in weekly.yml.
+      - id: e2e
+        name: Desktop Chromium + WebKit (${{ matrix.shard }}/4)
+        working-directory: apps/web
+        timeout-minutes: 20
+        env:
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+          E2E_SERVER: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'swa' || 'cloudflare' }}
+          E2E_TIMEOUT_MINUTES: 17
+        run: |
+          pnpm exec playwright test --workers=2 --shard=${{ matrix.shard }}/4
+          echo "shard$SHARD=$ARTIFACT" >> "$GITHUB_OUTPUT"
+
+      - *flaky
+      - *failure
+      - *traces
+
+  # Keep the required check named "ci". An upstream failure or skip must not skip this check.
+  ci:
+    needs: [checks, build, desktop]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      provider: ${{ steps.release.outputs.provider }}
+    steps:
+      - &scripts
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Require all checks and four passing shards of this build
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: node .github/scripts/ci-results.mjs check
 
       # Secrets alone never turn on deployment. Keep the previous Azure release intact at cutover.
       - name: Select the deployment provider
         id: release
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        if: >-
+          github.repository == 'vinaycodeaxe/tiffin' && github.event.repository.default_branch == 'main' &&
+          github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          DEPLOY_PROVIDER: ${{ vars.DEPLOY_PROVIDER }}
         run: |
           case "$DEPLOY_PROVIDER" in
             cloudflare|azure) echo "provider=$DEPLOY_PROVIDER" >> "$GITHUB_OUTPUT" ;;
-            '') echo 'Not deployed: DEPLOY_PROVIDER is unset (README → Deploy).' >> "$GITHUB_STEP_SUMMARY" ;;
+            '') echo 'Not deployed: DEPLOY_PROVIDER is unset.' >> "$GITHUB_STEP_SUMMARY" ;;
             *) echo '::error::DEPLOY_PROVIDER must be cloudflare, azure or unset'; exit 1 ;;
           esac
+
+  deploy:
+    needs: [build, ci]
+    if: >-
+      !cancelled() && github.repository == 'vinaycodeaxe/tiffin' && github.event.repository.default_branch == 'main' &&
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.build.result == 'success' && needs.ci.result == 'success' &&
+      (needs.ci.outputs.provider == 'cloudflare' || needs.ci.outputs.provider == 'azure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      failure: ${{ steps.failure.outputs.failure }}
+    steps:
+      - *checkout
+      - id: setup
+        if: needs.ci.outputs.provider == 'cloudflare'
+        uses: ./.github/actions/setup
+        with:
+          browsers: 'false'
+          models: 'false'
+      - *download
+      - *restore
 
       # Static assets only. No R2 writes, route changes, or second build.
       - name: Deploy to Workers Static Assets
         id: cloudflare
-        if: steps.release.outputs.provider == 'cloudflare'
+        if: needs.ci.outputs.provider == 'cloudflare'
         timeout-minutes: 10
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -163,7 +324,8 @@ jobs:
           pnpm --filter web run deploy:cloudflare
 
       - name: Prepare the Azure rollback upload
-        if: steps.release.outputs.provider == 'azure'
+        id: azure
+        if: needs.ci.outputs.provider == 'azure'
         env:
           TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
         run: |
@@ -174,7 +336,7 @@ jobs:
       # same files deploy a little later: one more try, after a pause, before the job fails.
       - name: Deploy to Azure Static Web Apps
         id: deploy
-        if: steps.release.outputs.provider == 'azure'
+        if: needs.ci.outputs.provider == 'azure'
         continue-on-error: true
         uses: Azure/static-web-apps-deploy@v1
         timeout-minutes: 10
@@ -209,7 +371,6 @@ jobs:
 
       - name: Check that the site serves this build
         id: live
-        if: steps.release.outputs.provider != ''
         timeout-minutes: 6
         env:
           AZURE_HOST: ${{ steps.deploy.outputs.static_web_app_url || steps.deploy-again.outputs.static_web_app_url }}
@@ -245,41 +406,38 @@ jobs:
           done
           echo "Live: $SITE_URL/ serves $want" >> "$GITHUB_STEP_SUMMARY"
 
-      # A red main isn't deployed, so it mustn't go unnoticed: open an issue (or add to the open one), and
-      # close it once main passes again. Superseded (cancelled) runs don't count; long steps have their own
-      # timeouts so that a hung step fails rather than cancels the job.
+      - *failure
+
+  # Superseded runs don't count. Only this job needs issue access, never a test or release job.
+  incident:
+    needs: [checks, build, desktop, ci, deploy]
+    if: >-
+      !cancelled() && github.repository == 'vinaycodeaxe/tiffin' && github.event.repository.default_branch == 'main' &&
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - *scripts
       - name: Open, update or close the "main is red" issue
-        if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
         uses: actions/github-script@v9
         env:
-          STEPS: ${{ toJSON(steps) }}
-          JOB_STATUS: ${{ job.status }}
+          JOBS: ${{ toJSON(needs) }}
         with:
           script: |
             const ws = process.env.GITHUB_WORKSPACE;
-            const { ciIssue, failedTests } = await import(`${ws}/.github/scripts/ci-issue.mjs`);
-            const names = {
-              'subpath-build': 'build under /tiffin',
-              'subpath-e2e': 'base-path tests',
-              e2e: 'end-to-end tests',
-              live: 'live check',
-              unit: 'unit tests',
-              check: 'type check'
-            };
-            const report = `${ws}/apps/web/test-results/results.json`;
-            const failed = Object.entries(JSON.parse(process.env.STEPS))
-              .filter(([, step]) => step.outcome === 'failure')
-              // A run stopped by its timeout writes no report.
-              .map(([id]) => (names[id] ?? id) + (/e2e$/.test(id) && !require('fs').existsSync(report) ? " (didn't finish)" : ''));
-            if (!failed.length && process.env.JOB_STATUS !== 'success') failed.push('the job (see the run)');
+            const { ciIssue } = await import(`${ws}/.github/scripts/ci-issue.mjs`);
+            const { results } = await import(`${ws}/.github/scripts/ci-results.mjs`);
+            const { failed, tests } = results(JSON.parse(process.env.JOBS));
+            if (failed.length) core.setFailed(failed.join(', '));
             await ciIssue({
               github,
               context,
               prefix: 'main is red:',
               failed,
-              // A failed test run stops the job, so the report is the run that failed.
-              tests: failedTests(report),
+              tests,
               intro: 'CI failed on `main` at',
-              outro: 'The next passing run closes this issue. Deployment requires DEPLOY_PROVIDER (README → Deploy).'
+              outro: 'The next passing run closes this issue. Deployment requires DEPLOY_PROVIDER.'
             });
