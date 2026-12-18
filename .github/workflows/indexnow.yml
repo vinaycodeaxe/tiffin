@@ -1,0 +1,37 @@
+name: Notify IndexNow
+
+# Run once after the revision is live. Receipt does not guarantee indexing.
+# Offline checks: node --test .github/scripts/indexnow.test.mjs
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: '1–250 distinct changed sitemap paths, comma or newline separated (e.g. /,/tools/compress-pdf)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: >-
+      github.repository == 'vinaycodeaxe/tiffin' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.default_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Read paths from the dispatch event, not a shell expression or a logged environment variable.
+      - name: Verify the public deployment and notify once
+        env:
+          INDEXNOW_PUBLIC_KEY: ${{ secrets.INDEXNOW_PUBLIC_KEY }}
+        run: node .github/scripts/indexnow.mjs
