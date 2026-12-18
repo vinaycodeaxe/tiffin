@@ -402,8 +402,22 @@ test.describe('opt-in release time', () => {
 		await expect(page).toHaveURL(baseURL!);
 		await expect(footer).toContainText('unavailable for this version');
 		await expect(footer.locator('time')).toHaveCount(0);
+
+		// Routing disables the HTTP cache and this suite blocks service workers.
+		const sprites: string[] = [];
+		page.on('request', (request) => {
+			if (new URL(request.url()).pathname.endsWith('.svg')) sprites.push(request.url());
+		});
+		const meter = page.getByRole('link', { name: /Open the Privacy center/ });
+		const checkMeter = async (label: RegExp, icon: string) => {
+			await expect(meter).toHaveAccessibleName(label);
+			const glyph = meter.locator(`svg.lucide-${icon}`);
+			await expect(glyph).toBeVisible();
+			expect(await glyph.evaluate((el: SVGSVGElement) => el.getBBox().width)).toBeGreaterThan(0);
+		};
 		await context.setOffline(true);
 		await expect(footer).toContainText('Last updated: offline');
+		await checkMeter(/^Offline ✓/, 'plane');
 		await page.evaluate(() => {
 			location.hash = 'hide-updated';
 		});
@@ -411,6 +425,8 @@ test.describe('opt-in release time', () => {
 		await expect(footer).not.toContainText('Last updated');
 		expect(loads).toBe(0);
 		await context.setOffline(false);
+		await checkMeter(/^0 B sent/, 'shield');
+		expect(sprites).toEqual([]);
 		await page.goto('tools');
 		await expect(footer).not.toContainText('Last updated');
 		expect(checks).toBe(1);
