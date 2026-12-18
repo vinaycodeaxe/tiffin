@@ -5,10 +5,12 @@ import {
 	activeDownloads,
 	downloaded,
 	expect,
+	inReach,
 	makePdf,
 	makePng,
 	makeZip,
 	pdfFile,
+	showToolShortcuts,
 	test
 } from './fixtures';
 import { expectAccessible, imagePixels, pdfjsText, pixelPng, readZip } from './formats';
@@ -238,7 +240,7 @@ async function read(page: Page, pdf: Awaited<ReturnType<typeof sheets>>) {
 test(
 	'reader searches a real text layer and presents with native and fallback navigation, without active links',
 	{ tag: '@base' },
-	async ({ page }) => {
+	async ({ page, isMobile }) => {
 		await read(page, await sheets());
 		await expect(page.getByRole('link', { name: /LocalOnly/ })).toHaveCount(0);
 		await page.getByText('Page 2 text', { exact: true }).click();
@@ -246,11 +248,14 @@ test(
 		await page.getByLabel('Find in text').fill('.*');
 		await expect(page.getByText('No matches')).toBeVisible();
 		await fits(page);
-		// A search can leave the presentation controls partly behind the sticky header on phones.
-		await button(page, 'Present').evaluate((el) =>
-			el.scrollIntoView({ block: 'center', behavior: 'instant' })
-		);
+		// Centering Present on desktop can leave the shortcuts half behind the sticky header.
+		if (isMobile) {
+			await button(page, 'Present').evaluate((el) =>
+				el.scrollIntoView({ block: 'center', behavior: 'instant' })
+			);
+		} else await showToolShortcuts(page);
 		await expect(button(page, 'Present')).toBeInViewport({ ratio: 1 });
+		await inReach(button(page, 'Present'));
 		await expectAccessible(page);
 		await button(page, 'Present').click();
 		const stage = page.getByRole('dialog', { name: 'PDF presentation' });
