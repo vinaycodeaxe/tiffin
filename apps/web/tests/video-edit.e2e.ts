@@ -807,6 +807,29 @@ async function largeReview(page: Page, limit: number, fault?: 'overshoot' | 'sta
 
 test.describe('fail closed', () => {
 	test.use({ serviceWorkers: 'block' });
+	test('guided review can wait for Play without timing out or approving the copy', async ({
+		page
+	}) => {
+		await page.clock.install();
+		await page.goto(redactor);
+		await guide(page).check();
+		await pick(page).setInputFiles(file(clip()));
+		await ready(page);
+		await button(page, 'Add cover').click();
+		await button(page, 'Export video').click();
+		const player = exported(page);
+		await inReach(player);
+		const url = await player.getAttribute('src');
+		await expect(player).toHaveJSProperty('paused', true);
+		// Advance only the idle deadline. Playback below runs on the native player.
+		await page.clock.fastForward(31_000);
+		await expect(player).toHaveAttribute('src', url!);
+		await expect(player).toHaveJSProperty('paused', true);
+		await expect(button(page, 'Download video')).toBeDisabled();
+		await watch(page);
+		await expect(button(page, 'Download video')).toBeEnabled();
+	});
+
 	test('exactly 10 MB needs compression and a fresh review of the final bytes with sound', async ({
 		page
 	}) => {

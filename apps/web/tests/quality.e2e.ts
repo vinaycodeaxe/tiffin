@@ -452,6 +452,7 @@ test.describe('a returning visitor, whose browser has the files cached', () => {
 			await navigator.serviceWorker.ready;
 		});
 		await page.reload();
+		await expect(page.locator('html')).toHaveAttribute('data-ready', 'true');
 		expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
 		await readText(page);
 		await page

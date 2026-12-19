@@ -74,6 +74,14 @@
 		return clear;
 	});
 
+	// The editor collapses on export. Bring the controls into view even on browsers
+	// which wait for the user to press Play before decoding the first frame.
+	$effect(() => {
+		if (!review) return;
+		review.focus({ preventScroll: true });
+		review.scrollIntoView({ block: 'start', behavior: 'instant' });
+	});
+
 	function discard() {
 		clearTimeout(timeout);
 		downloads.reset();
@@ -114,7 +122,11 @@
 	// An acknowledgement applies to one file only. Pausing is fine; skipping ahead
 	// or silencing the player requires another pass from the start in guided mode.
 	function trackReview(event: Event) {
-		if (!report || !review || event.currentTarget !== review || watched) return;
+		if (!report || !result || !review || event.currentTarget !== review || watched) return;
+		if (!ready && (event.type === 'play' || event.type === 'pause')) {
+			clearTimeout(timeout);
+			if (event.type === 'play') timeout = setTimeout(reviewFailed, 30_000);
+		}
 		if (source?.info.audio && (review.muted || review.volume === 0)) watching = false;
 		else if (event.type === 'seeking') watching = review.currentTime === 0;
 		else if (event.type === 'play' && review.currentTime < 0.05) watching = true;
@@ -137,7 +149,8 @@
 	}
 
 	function loaded(player: HTMLVideoElement) {
-		if (!result || player !== review) return;
+		if (!result || player !== review || player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA)
+			return;
 		if (
 			player.videoWidth !== result.width ||
 			player.videoHeight !== result.height ||
@@ -147,11 +160,7 @@
 			return;
 		}
 		clearTimeout(timeout);
-		if (ready) return;
 		ready = true;
-		// Removing the tall editor can leave the new player entirely above the viewport.
-		player.focus({ preventScroll: true });
-		player.scrollIntoView({ block: 'center', behavior: 'instant' });
 	}
 
 	async function clipInfo(file?: TFile) {
@@ -242,7 +251,8 @@
 				job = undefined;
 				status = '';
 				clearTimeout(timeout);
-				if (result) timeout = setTimeout(reviewFailed, 30_000);
+				// Guided review starts its first-frame deadline on Play, not while waiting for input.
+				if (result && !report) timeout = setTimeout(reviewFailed, 30_000);
 			}
 		}
 	}
@@ -364,9 +374,11 @@
 					}
 				)}
 			</p>
+			<!-- Avoid WebKitGTK's auto-preload ring buffer for large guided exports (WebKit 328164). -->
 			<video
 				bind:this={review}
 				aria-label={tr('Exported video')}
+				preload={report ? 'metadata' : 'auto'}
 				src={result.url}
 				controls
 				controlslist="nodownload"
@@ -375,19 +387,18 @@
 					if (mode === 'redact' && (!confirmed || needsCompression)) e.preventDefault();
 				}}
 				playsinline
-				preload="auto"
 				onloadeddata={(e) => loaded(e.currentTarget)}
+				onplaying={(e) => loaded(e.currentTarget)}
 				onerror={(e) => e.currentTarget === review && reviewFailed()}
 				onplay={trackReview}
+				onpause={trackReview}
 				onseeking={trackReview}
 				onvolumechange={trackReview}
 				onended={trackReview}
 			>
 				<track kind="captions" />
 			</video>
-			{#if !ready}
-				<p role="status">{tr('Opening the new file…')}</p>
-			{:else if report}
+			{#if report}
 				<p class="tile" role="status">
 					{needsCompression
 						? tr('10 MB or more. Review this copy before compressing it.')
@@ -396,6 +407,8 @@
 						{tr('Play from start to finish without skipping to enable confirmation.')}
 					{/if}
 				</p>
+			{:else if !ready}
+				<p role="status">{tr('Opening the new file…')}</p>
 			{/if}
 			{#if mode === 'redact'}
 				<p>
