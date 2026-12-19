@@ -164,7 +164,7 @@ export const recordingRedactor = defineTool({
 	id: 'media.redact',
 	title: 'Screen recording redactor',
 	summary: 'Cover private areas of a video with solid black and mute selected moments. Review the new clip before saving.',
-	keywords: ['redact video', 'video redaction', 'recording redaction', 'mask video', 'hide faces', 'hide passwords', 'black out', 'cover screen', 'mute part of video', 'privacy'],
+	keywords: ['redact video', 'video redaction', 'recording redaction', 'mask video', 'hide faces', 'hide passwords', 'black out', 'cover screen', 'mute part of video', 'privacy', 'github issue', 'bug report', 'demo recording', 'github 10mb'],
 	icon: 'eye-off',
 	mode: 'redact',
 	seo: {

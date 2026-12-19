@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
@@ -93,7 +94,7 @@
 					title: tr(t.title),
 					sub: tr(t.summary),
 					icon: t.icon,
-					href: cat!.toolHref(t)
+					href: cat!.toolHref(t, page.params.lang)
 				};
 			}
 			const r = hit.recipe;

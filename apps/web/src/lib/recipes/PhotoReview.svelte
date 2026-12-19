@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import { kbReview } from '@tiffin/tools/lib/byte-limits';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { isPreviewableImage } from '#lib/files.js';
 	import { previewUrl } from '#lib/studios/applicants/pdf.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -54,7 +54,7 @@
 						<strong>{tr('Preview')} <bdi>{file.name}</bdi></strong>
 						<span class:warn={sizes[i] !== 'pass'}>
 							{tr('{size} bytes · {value}{max} KB — {value2}', {
-								size: file.blob.size.toLocaleString('en-US'),
+								size: file.blob.size.toLocaleString(language.current),
 								value: tr('Max') + ' ',
 								max: limit,
 								value2:

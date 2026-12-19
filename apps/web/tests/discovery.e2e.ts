@@ -1,9 +1,19 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { recipes } from '../../../packages/tools/src/recipes';
+import { siteUrl } from '../site.config.js';
 import { languages, type Locale } from '../src/lib/i18n/languages';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
-import { expect, inReach, makePng, pngFile, test } from './fixtures';
+import {
+	captureClipboard,
+	expect,
+	inReach,
+	makePdf,
+	makePng,
+	pdfFile,
+	pngFile,
+	test
+} from './fixtures';
 import { expectAccessible } from './formats';
 
 test.use({ serviceWorkers: 'block' });
@@ -112,6 +122,38 @@ test(
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(`${baseURL}recipes/email-ready-pdf`);
 		await expect(page.getByRole('list', { name: 'Recipe steps' }).getByRole('link')).toHaveCount(3);
+	}
+);
+
+test(
+	'the menu keeps translated tool paths, shares only the public page and finds the bug report editor',
+	{ tag: '@base' },
+	async ({ page, baseURL }) => {
+		const es = messages('es');
+		const path = 'es/tools/compress-pdf';
+		await page.goto(`${path}?draft=omit#main`);
+		const clipboard = await captureClipboard(page);
+		const main = page.getByRole('main');
+		await main
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles(pdfFile('private.pdf', await makePdf(['Not part of the link'])));
+		await main.getByRole('button', { name: es['Compress PDF']!, exact: true }).click();
+		await main.getByRole('button', { name: es['Copy public tool link']! }).click();
+		expect(await clipboard()).toBe(`${siteUrl}/${path}`);
+
+		const check = await menu(page);
+		expect((await check(es['Check application files']!))[0]).toBe(es['Application file checker']);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(`${baseURL}es/tools/application-file-checker`);
+		await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+		await expect(main).not.toContainText('private.pdf');
+
+		const report = await menu(page);
+		expect((await report('GitHub bug report'))[0]).toBe(es['Screen recording redactor']);
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(`${baseURL}tools/screen-recording-redactor`);
+		await expect(page.getByRole('checkbox', { name: /GitHub bug report/ })).not.toBeChecked();
 	}
 );
 
