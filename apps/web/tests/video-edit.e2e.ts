@@ -249,12 +249,12 @@ async function watch(page: Page) {
 	await expect(check).not.toBeChecked();
 	const player = exported(page);
 	await inReach(player);
-	await player.evaluate((v: HTMLVideoElement) => {
+	await player.evaluate(async (v: HTMLVideoElement) => {
 		v.muted = false;
-		if (v.currentTime || v.ended) v.currentTime = 0;
+		// Native play restarts an ended clip. A separate paused seek can stall at EOS in WebKitGTK.
+		await v.play();
 	});
 	await expect(player).toHaveJSProperty('seeking', false);
-	await player.evaluate((v: HTMLVideoElement) => v.play());
 	await expect(player).toHaveJSProperty('ended', true);
 	await expect(check).toBeEnabled();
 	await check.check();
@@ -748,16 +748,35 @@ async function largeReview(page: Page, limit: number, fault?: 'overshoot' | 'sta
 					const file = new Blob(...args);
 					if (!pad || !file.type.startsWith('video/')) return file;
 					pad = ${fault === 'overshoot'};
-					const bytes = new Uint8Array(${limit} - file.size);
+					const bytes = new Uint8Array(${limit});
+					const padding = bytes.length - file.size;
+					const media = new Uint8Array(args[0][0]);
+					if (media.length !== file.size || padding < 8) throw new Error('Unexpected muxer output');
+					bytes.set(media);
 					const view = new DataView(bytes.buffer);
 					if (file.type === 'video/webm') {
-						bytes[0] = 0xec;
-						view.setUint32(1, 0x10000000 + bytes.length - 5);
+						// Keep the Void inside the Segment and Cues at EOF. Moving only Cues leaves
+						// every cluster offset intact. Check the muxer's six-byte size and five-byte seek field.
+						const segment = 5 + (bytes[4] & 0x7f);
+						const start = segment + 10;
+						const entry = bytes.indexOf(0x1c, start);
+						if (!(bytes[4] & 0x80) || view.getUint32(segment) !== 0x18538067 ||
+							view.getUint16(segment + 4) !== 0x0400 || view.getUint32(start - 4) !== media.length - start ||
+							entry < 0 || view.getUint32(entry) !== 0x1c53bb6b || view.getUint32(entry + 4) !== 0x53ac8500)
+							throw new Error('Unexpected WebM index');
+						const cues = start + view.getUint32(entry + 8);
+						if (view.getUint32(cues) !== 0x1c53bb6b) throw new Error('Missing WebM cues');
+						bytes.copyWithin(cues + padding, cues, media.length);
+						bytes.fill(0, cues, cues + padding);
+						bytes[cues] = 0xec;
+						view.setUint32(cues + 1, 0x10000000 + padding - 5);
+						view.setUint32(start - 4, bytes.length - start);
+						view.setUint32(entry + 8, cues + padding - start);
 					} else {
-						view.setUint32(0, bytes.length);
-						bytes.set([102, 114, 101, 101], 4);
+						view.setUint32(media.length, padding);
+						bytes.set([102, 114, 101, 101], media.length + 4);
 					}
-					return new Blob([file, bytes], {type:file.type});
+					return new Blob([bytes], {type:file.type});
 				}
 			});
 			self.addEventListener('message', ({data}) => {
