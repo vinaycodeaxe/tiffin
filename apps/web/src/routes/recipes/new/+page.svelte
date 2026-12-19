@@ -1,21 +1,25 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount } from 'svelte';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
 		decodeRecipe,
 		encodeRecipe,
-		normalizeRecipe,
-		resolveParams,
-		validateRecipe,
+		extFromMime,
 		messageDetail,
+		normalizeRecipe,
+		phrase,
+		resolveParams,
+		stripSecrets,
+		ToolError,
+		validateRecipe,
 		type Recipe,
 		type RecipeStep,
 		type ToolMeta
 	} from '@tiffin/core';
 
 	import { link, pageUrl } from '#lib/paths.js';
-	import { CATEGORIES, registry } from '#lib/registry.js';
+	import { CATEGORIES, FEATURED, registry, searchTools } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -25,22 +29,30 @@
 
 	const EMOJI = ['🍱', '📧', '🔎', '🖼️', '🗜️', '🔒', '🧾', '🎙️', '📊', '🪪', '✨', '🚀'];
 
-	let defaultName = $state('My recipe');
 	let name = $state<string>();
-	const displayName = $derived(
-		name ?? (defaultName === 'My recipe' ? tr('My recipe') : tr(defaultName))
-	);
 	let emoji = $state('🍱');
 	let description = $state('');
 	let steps = $state<RecipeStep[]>([]);
-	let editingId = $state<string | undefined>(undefined);
-	let picking = $state(true);
+	let editingId = $state<string>();
+	let open = $state(-1);
+	let picking = $state(false);
+	let query = $state('');
 	let showAll = $state(false);
-	let open = $state(0);
+	let pickHeading = $state<HTMLHeadingElement>();
+	let search = $state<HTMLInputElement>();
+	let options = $state<HTMLDivElement>();
+	let addButton = $state<HTMLButtonElement>();
+	const stepTitles: HTMLButtonElement[] = [];
 
+	const first = $derived(registry.get(steps[0]?.tool ?? ''));
+	const last = $derived(registry.get(steps.at(-1)?.tool ?? ''));
+	const displayName = $derived(name ?? (first ? tr(first.title) : tr('My recipe')));
+	const stepCount = $derived(
+		tr(steps.length === 1 ? '{count} step' : '{count} steps', { count: steps.length })
+	);
 	const recipe = $derived<Recipe>({
 		schema: 'recipe/1',
-		name: (name ?? defaultName).trim() || 'Untitled recipe',
+		name: (name ?? first?.title ?? 'My recipe').trim() || 'Untitled recipe',
 		emoji,
 		description: description.trim() || undefined,
 		steps
@@ -49,15 +61,47 @@
 	const errors = $derived(
 		issues.filter((i) => i.level === 'error' && !(i.step === -1 && !steps.length))
 	);
-	const last = $derived(steps.length ? registry.get(steps[steps.length - 1]!.tool) : undefined);
-	const transforms = registry.all().filter((t) => t.kind === 'transform');
-	const fits = $derived(last ? registry.nextSteps(last) : transforms);
-	const candidates = $derived(showAll || !last ? transforms : fits);
-	const grouped = $derived(
-		CATEGORIES.map((c) => ({ ...c, tools: candidates.filter((t) => t.category === c.id) })).filter(
-			(g) => g.tools.length
-		)
+	const tools = [...new Set([...FEATURED.map((id) => registry.require(id)), ...registry.all()])];
+	const transforms = tools.filter((t) => t.kind === 'transform');
+	const previous = $derived(last?.kind === 'transform' ? last : undefined);
+	const fits = $derived(previous ? registry.nextSteps(previous) : transforms);
+	const candidates = $derived(new Set(showAll ? transforms : fits));
+	// A compatible result can rank below many studios or tools for other file types.
+	const matches = $derived(
+		query.trim()
+			? searchTools(query, tools.length, language.messages?.lookup).filter((t) => candidates.has(t))
+			: null
 	);
+	const grouped = $derived(
+		CATEGORIES.map((c) => ({
+			...c,
+			tools: transforms.filter((t) => t.category === c.id && candidates.has(t))
+		})).filter((g) => g.tools.length)
+	);
+
+	function format(type: string) {
+		if (type === '*/*') return tr('Any file type');
+		if (type === 'image/*') return tr('Images');
+		if (type === 'video/*') return tr('video');
+		if (type === 'audio/*') return tr('audio');
+		const ext = type.startsWith('.') ? type.slice(1) : extFromMime(type);
+		return ext === 'bin' ? '' : ext === 'webp' ? 'WebP' : ext.toUpperCase();
+	}
+
+	function formats(types: string[]) {
+		const names = [...new Set(types.map(format))];
+		const shown = names.filter(Boolean).slice(0, 4);
+		if (!shown.length) return tr('Depends on the input');
+		return shown.join(', ') + (shown.length < names.length ? '…' : '');
+	}
+
+	function inputs(tool: ToolMeta) {
+		const types = formats(tool.accepts);
+		const { minFiles: min, maxFiles: max } = tool;
+		if (!min || min <= 1) return types;
+		const count = tr('{count} files', { count: max && max !== min ? `${min}–${max}` : min });
+		return `${types} · ${max ? count : tr('at least {lo}', { lo: count })}`;
+	}
 
 	onMount(async () => {
 		const params = new URLSearchParams(location.search);
@@ -66,11 +110,24 @@
 		try {
 			if (location.hash.length > 1) {
 				load(normalizeRecipe(await decodeRecipe(location.hash.slice(1)), registry));
-			} else if (id && recipes.get(id)) {
-				load(recipes.get(id)!);
+			} else if (id) {
+				const saved = recipes.get(id);
+				if (!saved)
+					throw new Error(
+						"This recipe isn't saved in this browser. Recipes live on the device where they were made — ask for a share link instead."
+					);
+				load(saved);
 				editingId = id;
-			} else if (tool && registry.get(tool)) {
-				add(registry.get(tool)!);
+			} else if (tool) {
+				const t = registry.get(tool);
+				if (!t) throw new Error('Tool not found');
+				if (t.kind !== 'transform')
+					throw new ToolError(
+						phrase("{title} is interactive and can't run inside a recipe.", {
+							title: phrase(t.title)
+						})
+					);
+				add(t, false);
 			}
 		} catch (e) {
 			toasts.show({
@@ -82,27 +139,75 @@
 	});
 
 	function load(r: Recipe) {
+		steps = r.steps.map((s) => ({ ...s, params: { ...s.params } }));
 		name = r.name;
 		emoji = r.emoji ?? '🍱';
 		description = r.description ?? '';
-		steps = r.steps.map((s) => ({ ...s, params: { ...s.params } }));
-		picking = false;
 		open = -1;
+		resetPicker();
 	}
 
-	function add(t: ToolMeta) {
+	function resetPicker() {
+		picking = false;
+		query = '';
+		showAll = false;
+	}
+
+	async function pick(event: MouseEvent) {
+		const focusSearch = event.detail === 0 || !matchMedia('(pointer: coarse)').matches;
+		picking = true;
+		await tick();
+		(focusSearch ? search : pickHeading)?.focus({ preventScroll: true });
+		pickHeading?.scrollIntoView({ block: 'start', behavior: 'instant' });
+	}
+
+	async function done() {
+		resetPicker();
+		await tick();
+		addButton?.focus({ preventScroll: true });
+		addButton?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+	}
+
+	function clearSearch() {
+		query = '';
+		search?.focus();
+	}
+
+	function searchKey(event: KeyboardEvent) {
+		if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+			return;
+		if (event.key === 'Escape' && (query || steps.length)) {
+			event.preventDefault();
+			if (query) clearSearch();
+			else void done();
+		} else if (event.key === 'Enter' && matches?.[0]) {
+			event.preventDefault();
+			add(matches[0]);
+		} else if (event.key === 'ArrowDown') {
+			event.preventDefault();
+			options?.querySelector('button')?.focus();
+		}
+	}
+
+	async function focusStep(index: number) {
+		await tick();
+		const target = index < 0 ? pickHeading : stepTitles[index];
+		target?.focus({ preventScroll: true });
+		target?.scrollIntoView({ block: 'center', behavior: 'instant' });
+	}
+
+	function add(t: ToolMeta, focus = true) {
 		steps.push({ tool: t.id, v: t.version, params: resolveParams(t.params, {}) });
 		open = steps.length - 1;
-		picking = false;
-		showAll = false;
-		if (steps.length === 1 && name === undefined && defaultName === 'My recipe')
-			defaultName = t.title;
+		resetPicker();
+		if (focus) void focusStep(open);
 	}
 
 	function remove(i: number) {
 		steps.splice(i, 1);
 		open = -1;
-		if (!steps.length) picking = true;
+		resetPicker();
+		void focusStep(Math.min(i, steps.length - 1));
 	}
 
 	function move(i: number, d: number) {
@@ -111,6 +216,8 @@
 		const [s] = steps.splice(i, 1);
 		steps.splice(j, 0, s!);
 		open = j;
+		resetPicker();
+		void focusStep(j);
 	}
 
 	function save(): string | null {
@@ -118,7 +225,8 @@
 			toasts.show({ kind: 'error', title: 'Fix the highlighted steps first' });
 			return null;
 		}
-		const saved = recipes.save(normalizeRecipe($state.snapshot(recipe), registry), editingId);
+		const normalized = normalizeRecipe($state.snapshot(recipe), registry);
+		const saved = recipes.save(stripSecrets(normalized, registry), editingId);
 		editingId = saved.id;
 		return saved.id;
 	}
@@ -133,7 +241,13 @@
 			toasts.show({ kind: 'error', title: 'Fix the highlighted steps first' });
 			return;
 		}
-		const url = pageUrl(`/recipes/run#${await encodeRecipe($state.snapshot(recipe), registry)}`);
+		let url: string;
+		try {
+			url = pageUrl(`/recipes/run#${await encodeRecipe($state.snapshot(recipe), registry)}`);
+		} catch {
+			toasts.show({ kind: 'error', title: "Couldn't create a share link for this recipe" });
+			return;
+		}
 		try {
 			await navigator.clipboard.writeText(url);
 			toasts.show({
@@ -156,6 +270,19 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
+{#snippet toolOptions(list: ToolMeta[])}
+	<div class="opts">
+		{#each list as t (t.id)}
+			<button type="button" class="opt" onclick={() => add(t)}>
+				<Icon name={t.icon} size={18} />
+				<span>
+					<strong>{tr(t.title)}</strong><span class="muted">{tr(t.summary)}</span>
+				</span>
+			</button>
+		{/each}
+	</div>
+{/snippet}
+
 <div class="container page">
 	<nav class="crumbs" aria-label={tr('Breadcrumb')}>
 		<a href={link('/recipes')}>{tr('Recipes')}</a>
@@ -164,36 +291,32 @@
 
 	<div class="layout">
 		<div class="main">
-			<section class="card meta" aria-label={tr('Name and icon')}>
-				<div class="emojis" role="radiogroup" aria-label={tr('Icon')}>
-					{#each EMOJI as e (e)}
-						<button
-							type="button"
-							role="radio"
-							aria-checked={emoji === e}
-							onclick={() => (emoji = e)}
-						>
-							{e}
-						</button>
-					{/each}
+			{#if first && last && !issues.length}
+				<div class="flow card" role="status">
+					<div>
+						<span class="muted">{tr('Input files')}</span>
+						<strong><bdi>{inputs(first)}</bdi></strong>
+					</div>
+					<div class="through muted small">
+						{stepCount}
+						<Icon name="arrow-right" size={20} />
+					</div>
+					<div>
+						<span class="muted">{tr('Possible output')}</span>
+						<strong>
+							<bdi>
+								{last.produces.includes('*/*')
+									? tr('Depends on the input')
+									: formats(last.produces)}
+							</bdi>
+						</strong>
+					</div>
 				</div>
-				<label class="field">
-					<span>{tr('Name')}</span><input
-						class="input"
-						bind:value={() => displayName, (v) => (name = v)}
-						maxlength="60"
-					/>
-				</label>
-				<label class="field">
-					<span>{tr("What it's for")} <span class="muted">{tr('(optional)')}</span></span><input
-						class="input"
-						bind:value={description}
-						maxlength="160"
-						placeholder={tr('e.g. Shrink scans before emailing them to the bank')}
-					/>
-				</label>
-			</section>
+			{/if}
 
+			{#each errors.filter((issue) => issue.step === -1) as issue, i (i)}
+				<p class="issue {issue.level}" role="alert">{tr(issue.message)}</p>
+			{/each}
 			<ol class="steps" aria-label={tr('Steps')}>
 				{#each steps as s, i (i)}
 					{@const t = registry.get(s.tool)}
@@ -205,7 +328,9 @@
 							<button
 								type="button"
 								class="title"
+								bind:this={stepTitles[i]}
 								aria-expanded={open === i}
+								aria-describedby={probs.length ? `issues-${i}` : undefined}
 								onclick={() => (open = open === i ? -1 : i)}
 							>
 								<strong>{t ? tr(t.title) : s.tool}</strong>
@@ -237,15 +362,19 @@
 								></Button>
 							</div>
 						</div>
-						{#each probs as p, k (k)}
-							<p class="issue {p.level}">
-								<Icon
-									name={p.level === 'error' ? 'triangle-exclamation-point' : 'info'}
-									size={14}
-								/>
-								{tr(p.message)}
-							</p>
-						{/each}
+						{#if probs.length}
+							<div id="issues-{i}">
+								{#each probs as p, k (k)}
+									<p class="issue {p.level}">
+										<Icon
+											name={p.level === 'error' ? 'triangle-exclamation-point' : 'info'}
+											size={14}
+										/>
+										{tr(p.message)}
+									</p>
+								{/each}
+							</div>
+						{/if}
 						{#if open === i && t}
 							<div class="params">
 								<ParamsForm
@@ -275,57 +404,124 @@
 				{/each}
 			</ol>
 
-			{#if picking}
+			{#if !steps.length || picking}
 				<section class="card picker" aria-labelledby="pick-h">
 					<div class="pick-head">
-						<h2 id="pick-h">
-							{steps.length ? tr('Add the next step') : tr('Pick the first step')}
+						<h2 id="pick-h" tabindex="-1" bind:this={pickHeading}>
+							{steps.length ? tr('Add the next step') : tr('What should happen first?')}
 						</h2>
-						{#if steps.length}<Button
-								size="sm"
+						{#if steps.length}
+							<Button size="sm" variant="ghost" icon="x" onclick={done}>
+								{tr('Done')}
+							</Button>
+						{/if}
+					</div>
+					<div class="search">
+						<Icon name="search" size={18} />
+						<input
+							type="search"
+							dir="auto"
+							bind:this={search}
+							bind:value={query}
+							aria-label={tr('Search steps')}
+							aria-controls="step-options"
+							aria-describedby={previous ? 'pick-note' : undefined}
+							placeholder={tr('Search steps')}
+							autocomplete="off"
+							autocapitalize="off"
+							autocorrect="off"
+							spellcheck="false"
+							onkeydown={searchKey}
+						/>
+						{#if query}
+							<Button
 								variant="ghost"
 								icon="x"
-								onclick={() => (picking = false)}
-							>
-								{tr('Done')}
-							</Button>{/if}
+								aria-label={tr('Clear search')}
+								onclick={clearSearch}
+							/>
+						{/if}
 					</div>
-					{#if last}
-						<p class="muted small">
-							{tr('Showing tools that can take what “{title}” produces.', {
-								title: tr(last.title)
-							})}
-						</p>
-					{/if}
-					{#each grouped as g (g.id)}
-						<h3 class="eyebrow">{tr(g.title)}</h3>
-						<div class="opts">
-							{#each g.tools as t (t.id)}
-								<button type="button" class="opt" onclick={() => add(t)}>
-									<Icon name={t.icon} size={18} />
-									<span>
-										<strong>{tr(t.title)}</strong><span class="muted">{tr(t.summary)}</span>
-									</span>
-								</button>
-							{/each}
+					{#if previous}
+						<div class="compatibility">
+							<p class="muted small" id="pick-note">
+								{showAll
+									? tr('Incompatible files pass through unchanged.')
+									: tr('Showing tools that can take what “{title}” produces.', {
+											title: tr(previous.title)
+										})}
+							</p>
+							{#if fits.length < transforms.length - 1}
+								<label class="check">
+									<input type="checkbox" bind:checked={showAll} />
+									{tr('Show every tool')}
+								</label>
+							{/if}
 						</div>
-					{:else}
-						<p class="muted">
-							{tr('Nothing can follow “{title}” directly.', { title: tr(last?.title) })}
-						</p>
-					{/each}
-					{#if last && fits.length < transforms.length - 1}
-						<label class="check">
-							<input type="checkbox" bind:checked={showAll} />
-							{tr('Show every tool')}
-						</label>
 					{/if}
+					<p
+						role="status"
+						class="muted"
+						class:visually-hidden={!matches}
+						class:eyebrow={matches?.length}
+					>
+						{#if matches?.length}
+							{tr('Search results')} · {matches.length}
+							<span class="visually-hidden"> · {tr(matches[0]?.title)}</span>
+						{:else if matches}
+							{tr('No matching steps. Try another search.')}
+						{/if}
+					</p>
+					<div id="step-options" bind:this={options}>
+						{#if matches}
+							{#if matches.length}{@render toolOptions(matches)}{/if}
+						{:else}
+							{#each grouped as g (g.id)}
+								<h3 class="eyebrow">{tr(g.title)}</h3>
+								{@render toolOptions(g.tools)}
+							{:else}
+								<p class="muted">
+									{tr('Nothing can follow “{title}” directly.', { title: tr(previous?.title) })}
+								</p>
+							{/each}
+						{/if}
+					</div>
 				</section>
 			{:else}
-				<button type="button" class="add" onclick={() => (picking = true)}>
+				<button type="button" class="add" bind:this={addButton} onclick={pick}>
 					<Icon name="plus" size={18} />
 					{tr('Add a step')}
 				</button>
+			{/if}
+
+			{#if steps.length}
+				<section class="card meta" aria-label={tr('Name and icon')}>
+					<label class="field">
+						<span>{tr('Name')}</span><input
+							class="input"
+							dir="auto"
+							bind:value={() => displayName, (v) => (name = v)}
+							maxlength="60"
+						/>
+					</label>
+					<div class="emojis" role="radiogroup" aria-label={tr('Icon')}>
+						{#each EMOJI as e (e)}
+							<label>
+								<input type="radio" name="recipe-icon" value={e} bind:group={emoji} />
+								<span>{e}</span>
+							</label>
+						{/each}
+					</div>
+					<label class="field">
+						<span>{tr("What it's for")} <span class="muted">{tr('(optional)')}</span></span><input
+							class="input"
+							dir="auto"
+							bind:value={description}
+							maxlength="160"
+							placeholder={tr('e.g. Shrink scans before emailing them to the bank')}
+						/>
+					</label>
+				</section>
 			{/if}
 		</div>
 
@@ -334,10 +530,8 @@
 				<h2 class="eyebrow">{tr('Ready?')}</h2>
 				<p class="summary">
 					<span aria-hidden="true">{emoji}</span>
-					<strong>{displayName || tr('Untitled')}</strong>
-					<span class="muted">
-						{tr(steps.length === 1 ? '{count} step' : '{count} steps', { count: steps.length })}
-					</span>
+					<strong><bdi>{displayName.trim() || tr('Untitled')}</bdi></strong>
+					<span class="muted">{stepCount}</span>
 				</p>
 				{#if errors.length}
 					<p class="issue error">
@@ -393,6 +587,7 @@
 	}
 	.layout {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-5);
 		align-items: start;
 	}
@@ -424,18 +619,35 @@
 		flex-wrap: wrap;
 		gap: 4px;
 	}
-	.emojis button {
-		width: 40px;
-		height: 40px;
+	.emojis label {
+		position: relative;
+	}
+	.emojis input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.emojis span {
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
 		font-size: 20px;
 		border-radius: 10px;
 		border: 1px solid transparent;
 		background: var(--tile);
-		cursor: pointer;
 	}
-	.emojis button[aria-checked='true'] {
+	.emojis input:checked + span {
 		border-color: var(--primary);
 		background: var(--primary-soft);
+	}
+	.emojis input:focus-visible + span {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
 	}
 	.field {
 		display: flex;
@@ -444,6 +656,32 @@
 		font-size: var(--fs-14);
 		font-weight: 550;
 	}
+	.field .input {
+		font-size: var(--fs-16);
+	}
+	.flow {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		align-items: center;
+		gap: var(--s-3);
+		padding: var(--s-3) var(--s-4);
+		font-size: var(--fs-14);
+	}
+	.flow strong {
+		display: block;
+	}
+	.through {
+		display: grid;
+		justify-items: center;
+		text-align: center;
+	}
+	.flow :global(svg) {
+		color: var(--accent);
+	}
+	.flow:dir(rtl) :global(svg),
+	.title:dir(rtl) :global(.lucide-chevron-right) {
+		scale: -1 1;
+	}
 	.steps {
 		list-style: none;
 		margin: 0;
@@ -451,6 +689,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-2);
+	}
+	.steps:empty {
+		display: none;
 	}
 	.step {
 		padding: var(--s-3);
@@ -461,6 +702,7 @@
 	}
 	.step-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s-2);
 	}
@@ -486,11 +728,12 @@
 		flex: none;
 	}
 	.title {
-		flex: 1;
+		flex: 1 1 128px;
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		min-height: 40px;
+		min-height: 44px;
+		padding: 0;
 		border: 0;
 		background: none;
 		text-align: start;
@@ -500,6 +743,12 @@
 	.tools {
 		display: flex;
 		gap: 2px;
+		margin-inline-start: auto;
+	}
+	@media (width < 440px) {
+		.ic {
+			display: none;
+		}
 	}
 	.params {
 		margin-top: var(--s-3);
@@ -509,10 +758,13 @@
 		flex-direction: column;
 		gap: var(--s-3);
 	}
+	.params .small,
 	.issue {
 		display: flex;
 		align-items: center;
 		gap: 6px;
+	}
+	.issue {
 		font-size: var(--fs-14);
 		margin-top: 6px;
 	}
@@ -539,18 +791,59 @@
 		color: var(--text);
 		border-color: var(--primary);
 	}
-	.pick-head {
+	.pick-head,
+	.compatibility {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--s-2);
+	}
+	.compatibility {
+		flex-wrap: wrap;
+		row-gap: 0;
 	}
 	.picker h2 {
 		font-size: var(--fs-20);
+		scroll-margin-block-start: var(--s-6);
+	}
+	.search {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		padding-inline-start: var(--s-3);
+		background: var(--tile);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-input);
+		color: var(--muted);
+	}
+	.search:focus-within {
+		border-color: var(--focus);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent);
+	}
+	.search input {
+		flex: 1;
+		min-width: 0;
+		min-height: 46px;
+		background: none;
+		color: var(--text);
+		border: 0;
+		outline: none;
+		appearance: none;
+	}
+	.search input::placeholder {
+		color: var(--muted);
+	}
+	.search input::-webkit-search-cancel-button {
+		display: none;
+	}
+	#step-options {
+		display: grid;
+		gap: var(--s-3);
 	}
 	.opts {
 		display: grid;
 		gap: var(--s-2);
-		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
 	}
 	.opt {
 		display: flex;
@@ -568,11 +861,18 @@
 		border-color: var(--line-strong);
 		background: var(--tile-hover);
 	}
-	.opt span {
+	.opt > span {
 		display: flex;
 		flex-direction: column;
+		min-width: 0;
 		gap: 2px;
 		color: var(--text);
+	}
+	.opt :global(svg),
+	.params :global(svg),
+	.issue :global(svg),
+	.title :global(svg) {
+		flex: none;
 	}
 	.opt .muted {
 		font-size: var(--fs-12);
@@ -582,9 +882,10 @@
 		align-items: center;
 		gap: 8px;
 		font-size: var(--fs-14);
-		min-height: 40px;
+		min-height: 44px;
 	}
 	.check input {
+		flex: none;
 		width: 18px;
 		height: 18px;
 		accent-color: var(--primary);

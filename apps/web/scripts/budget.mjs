@@ -46,6 +46,7 @@ const PAGES = [
 	'tools/compress-image.html',
 	'tools/json-studio.html',
 	'recipes.html',
+	'recipes/new.html',
 	'recipes/email-ready-pdf.html',
 	'privacy.html'
 ];

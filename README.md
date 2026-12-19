@@ -4,7 +4,7 @@
 
 The catalogue has 196 tasks: 75 file transformations and 121 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
-[Recipes](https://tiffin.tools/recipes) combine compatible file transformations. For example, [Email-ready PDF](https://tiffin.tools/recipes/email-ready-pdf) merges PDFs, compresses the result and adds page numbers. A shared recipe link contains the steps and settings, not your files.
+[Recipes](https://tiffin.tools/recipes) combine compatible file transformations. For example, [Email-ready PDF](https://tiffin.tools/recipes/email-ready-pdf) merges PDFs, compresses the result and adds page numbers. In **New recipe**, search for the first step before naming the recipe. **Add a step** searches compatible tools by default. The builder shows input and possible output types without running the tools. A shared recipe link contains the steps and settings, not your files.
 
 [Application file checker](https://tiffin.tools/tools/application-file-checker) checks photo, signature and PDF requirements. Save a blank checklist on your device or share just the rules by link or QR code. [Resume readability checker](https://tiffin.tools/tools/resume-readability-checker) shows each résumé PDF page alongside its extracted text.
 

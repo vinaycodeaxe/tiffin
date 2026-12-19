@@ -3,6 +3,7 @@ import {
 	captureClipboard,
 	downloaded,
 	expect,
+	inReach,
 	makePdf,
 	pageCount,
 	pdfFile,
@@ -75,23 +76,161 @@ test.describe('studios', () => {
 });
 
 test.describe('recipes', () => {
+	test('step search keeps compatible matches, with an explicit override and a fresh picker each time', async ({
+		page,
+		isMobile
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto('recipes/new');
+		const first = page.getByRole('region', { name: 'What should happen first?' });
+		const search = page.getByRole('searchbox', { name: 'Search steps' });
+		const name = page.getByRole('textbox', { name: 'Name', exact: true });
+		const steps = page.getByRole('list', { name: 'Steps', exact: true });
+		const add = page.getByRole('button', { name: 'Add a step' });
+		const next = page.getByRole('region', { name: 'Add the next step' });
+		const override = next.getByRole('checkbox', { name: 'Show every tool' });
+		await expect(name).toHaveCount(0);
+		await expect(search).not.toBeFocused();
+		await inReach(search);
+		await inReach(first.getByRole('button', { name: /^Merge PDF/ }));
+		await inReach(first.getByRole('button', { name: /^Compress PDF/ }));
+		await search.press('/');
+		await expect(search).toHaveValue('/');
+		await search.press('ControlOrMeta+k');
+		await expect(page.getByRole('dialog', { name: 'Search tools and recipes' })).toBeVisible();
+		await page.keyboard.press('Escape');
+		await search.fill('JSON Studio');
+		await search.press('Enter');
+		await expect(first.getByRole('status')).toContainText('No matching steps');
+		await first.getByRole('button', { name: 'Clear search' }).click();
+		await expect(search).toBeFocused();
+		await expect(first.getByRole('heading', { name: 'Images' })).toBeVisible();
+		await search.fill('shrink');
+		await search.press('ArrowDown');
+		await expect(first.getByRole('button', { name: /^Compress PDF/ })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(name).toHaveValue('Compress PDF');
+		await name.fill('Keep my name');
+		if (isMobile) {
+			await add.tap();
+			await expect(next.getByRole('heading', { name: 'Add the next step' })).toBeFocused();
+		} else {
+			await add.press('Enter');
+			await expect(search).toBeFocused();
+		}
+		await inReach(search);
+		await expect(search).toHaveValue('');
+		await search.fill('page numbers');
+		await expect(next.getByRole('button', { name: /^Watermark & page numbers/ })).toBeVisible();
+		await search.press('Escape');
+		await expect(search).toHaveValue('');
+		// This compatible tool ranks below the first 30 catalogue hits for "file".
+		await search.fill('file');
+		await expect(next.getByRole('button', { name: /^Create ZIP/ })).toBeVisible();
+		await search.fill('Compress image');
+		await expect(next.getByRole('status')).toContainText('No matching steps');
+		await override.check();
+		await next.getByRole('button', { name: /^Compress image/ }).click();
+		await expect(steps.getByRole('button', { name: 'Compress image' })).toHaveAccessibleDescription(
+			/can't use the files from the previous step/
+		);
+		await expect(page.getByText('Possible output')).toHaveCount(0);
+		const remove = steps.getByRole('button', { name: 'Remove step' });
+		await remove.last().click();
+		await expect(steps.getByRole('button', { name: 'Compress PDF' })).toBeFocused();
+		await add.click();
+		await expect(override).not.toBeChecked();
+		await search.fill('page numbers');
+		await next.getByRole('button', { name: 'Done' }).click();
+		await expect(add).toBeFocused();
+		await remove.click();
+		await expect(first.getByRole('heading', { name: 'What should happen first?' })).toBeFocused();
+		await expect(page.getByRole('button', { name: 'Save & run' })).toBeDisabled();
+		await search.fill('PDF to images');
+		await search.press('Enter');
+		await expect(name).toHaveValue('Keep my name');
+		await expect(page.getByRole('status').filter({ hasText: 'Possible output' })).toContainText(
+			'PNG, JPG, WebP'
+		);
+	});
+
+	test('recovering from invalid input and reordering steps updates the file type guidance', async ({
+		page
+	}) => {
+		const search = page.getByRole('searchbox', { name: 'Search steps' });
+		await page.goto('recipes/new?tool=data.json-studio');
+		await expect(page.getByRole('alert')).toContainText("can't run inside a recipe");
+		await expect(search).toBeVisible();
+		await page.goto('recipes/new#r1.broken');
+		await expect(page.getByRole('alert')).toContainText(
+			'This recipe link is damaged or incomplete.'
+		);
+		await search.fill('Create ZIP');
+		await search.press('Enter');
+		const flow = page.getByRole('status').filter({ hasText: 'Possible output' });
+		await expect(flow).toContainText('Any file type');
+		await page.getByRole('button', { name: 'Add a step' }).click();
+		await search.fill('Extract ZIP');
+		await search.press('Enter');
+		await expect(flow).toContainText('Depends on the input');
+		await page.getByRole('button', { name: 'Move up' }).last().click();
+		await expect(flow).not.toContainText('Depends on the input');
+		await expect(flow).toContainText(/Input files\s*ZIP\s*2 steps\s*Possible output\s*ZIP/);
+	});
+
 	test(
 		'saved recipes run, reopen, edit and share offline without including files or passwords',
 		{ tag: '@base' },
 		async ({ page, context, browserName, isMobile, baseURL }) => {
 			const requests: string[] = [];
 			context.on('request', (r) => {
-				if (r.method() !== 'GET' || /PrivateBatch|local-only|\.pdf#|#r1\./i.test(r.url()))
+				if (
+					r.method() !== 'GET' ||
+					/PrivateBatch|local-only|private-query|\.pdf#|#r1\./i.test(r.url())
+				)
 					requests.push(r.url());
 			});
-			await page.goto('recipes/new?tool=pdf.merge');
+			await page.goto('recipes/new');
+			const search = page.getByRole('searchbox', { name: 'Search steps' });
+			await search.fill('  MERGE  pdf ');
+			await search.press('Enter');
 			const name = page.getByRole('textbox', { name: 'Name', exact: true });
+			await expect(name).toHaveValue('Merge PDF');
 			await page.getByLabel('Output name').fill('packet.pdf');
+			await page.getByRole('button', { name: 'Add a step' }).press('Enter');
+			await search.fill('shrink');
+			await search.press('Enter');
+			const mode = page.getByRole('combobox', { name: 'Compression', exact: true });
+			await mode.selectOption('lossless');
+			const skip = page.getByRole('checkbox', { name: /If a file fails/ });
+			await skip.check();
 			await name.fill('PrivateBatch');
+			const description = page.getByRole('textbox', { name: /What it's for/ });
+			await description.fill('Combine for review');
+			const icon = page.getByRole('radio', { name: '📧' });
+			await icon.check();
+			await page.getByRole('button', { name: 'Add a step' }).click();
+			await search.fill('private-query');
+			await expect(page).toHaveURL(`${baseURL}recipes/new`);
 			const save = page.getByRole('button', { name: 'Save & run' });
 			await save.click();
 			await expect(page.getByRole('heading', { name: 'PrivateBatch' })).toBeVisible();
+			expect(await page.evaluate(() => localStorage.getItem('tiffin:recipes'))).not.toMatch(
+				/private-query|password/i
+			);
 			const saved = page.url();
+			await page
+				.locator('input[type=file]')
+				.first()
+				.setInputFiles({
+					name: 'wrong.txt',
+					mimeType: 'text/plain',
+					buffer: Buffer.from('not a PDF')
+				});
+			await expect(page.getByRole('status').filter({ hasText: 'wrong.txt' })).toContainText(
+				"The first step (Merge PDF) can't use"
+			);
+			await expect(page.getByRole('button', { name: 'Run recipe' })).toBeDisabled();
 			await page
 				.locator('input[type=file]')
 				.first()
@@ -104,7 +243,7 @@ test.describe('recipes', () => {
 				page.waitForEvent('download'),
 				page.getByRole('button', { name: 'Download', exact: true }).click()
 			]);
-			expect(file.suggestedFilename()).toBe('packet.pdf');
+			expect(file.suggestedFilename()).toBe('packet-compressed.pdf');
 			expect(await pageCount(await downloaded(file))).toBe(2);
 
 			await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -136,10 +275,17 @@ test.describe('recipes', () => {
 			const link = (await clipboard())!;
 			expect(link.startsWith(`${baseURL}recipes/run#r1.`)).toBe(true);
 			const wire = inflateRawSync(Buffer.from(new URL(link).hash.slice(4), 'base64url')).toString();
-			expect(wire).not.toMatch(/password|local-only|second\.pdf|data:|blob:/i);
+			expect(wire).not.toMatch(
+				/password|private-query|local-only|wrong\.txt|second\.pdf|data:|blob:/i
+			);
 			expect(JSON.parse(wire)).toMatchObject({
 				n: 'PrivateBatch',
-				s: [['pdf.merge', 1, { name: 'packet.pdf' }]]
+				e: '📧',
+				d: 'Combine for review',
+				s: [
+					['pdf.merge', 1, { name: 'packet.pdf' }],
+					['pdf.compress', 2, { mode: 'lossless' }, 'skip']
+				]
 			});
 			await page.goto(link);
 			await expect(page.getByText('Shared with you')).toBeVisible();
@@ -147,7 +293,23 @@ test.describe('recipes', () => {
 			await page.goto('recipes');
 			await mine.getByRole('link', { name: 'Edit', exact: true }).click();
 			await expect(name).toHaveValue('PrivateBatch');
+			await expect(icon).toBeChecked();
+			await expect(description).toHaveValue('Combine for review');
+			await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+			await expect(mode).toHaveValue('lossless');
+			await expect(skip).toBeChecked();
+			await page.getByRole('button', { name: 'Add a step' }).press('Enter');
+			await expect(search).toHaveValue('');
+			await search.fill('page numbers');
+			await expect(page.getByRole('button', { name: /^Watermark & page numbers/ })).toBeVisible();
+			await search.press('Escape');
+			await search.press('Escape');
+			await expect(page.getByRole('button', { name: 'Add a step' })).toBeFocused();
 			await name.fill('PrivateBatch edited');
+			await page.getByRole('button', { name: 'Save', exact: true }).click();
+			await expect(page.getByText('Recipe saved')).toBeVisible();
+			await page.reload();
+			await expect(name).toHaveValue('PrivateBatch edited');
 			await save.click();
 			await expect(page).toHaveURL(saved);
 			await page.goto('recipes');
@@ -184,23 +346,32 @@ test.describe('recipes', () => {
 		'build, share by link, and open a recipe',
 		{ tag: '@base' },
 		async ({ page, context, browserName, baseURL }) => {
-			test.skip(
-				browserName !== 'chromium',
-				'clipboard permissions are Chromium-only in Playwright'
-			);
-			await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+			if (browserName === 'chromium')
+				await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 			await page.goto('recipes/new?tool=pdf.merge');
+			const clipboard =
+				browserName === 'chromium'
+					? () => page.evaluate(() => navigator.clipboard.readText())
+					: await captureClipboard(page);
 			await page.getByRole('button', { name: 'Add a step' }).click();
 			await page.getByRole('button', { name: /Compress PDF/ }).click();
 			await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Merge & shrink');
 			await page.getByRole('button', { name: 'Copy share link' }).click();
 			await expect(page.getByText('Share link copied')).toBeVisible();
-			const link = await page.evaluate(() => navigator.clipboard.readText());
+			const link = (await clipboard())!;
 			expect(link.startsWith(`${baseURL}recipes/run#r1.`), link).toBe(true);
 			await page.goto(link);
 			await expect(page.getByRole('heading', { name: 'Merge & shrink' })).toBeVisible();
 			await expect(page.getByText('Shared with you')).toBeVisible();
 			await expect(page.getByRole('list', { name: 'Recipe steps' })).toContainText('Compress PDF');
+			await page.getByRole('button', { name: 'Customize' }).click();
+			await expect(page).toHaveURL(`${baseURL}recipes/new${new URL(link).hash}`);
+			await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
+				'Merge & shrink'
+			);
+			await expect(page.getByRole('list', { name: 'Steps', exact: true })).toContainText(
+				/Merge PDF.*Compress PDF/
+			);
 		}
 	);
 });

@@ -351,6 +351,55 @@ test.describe('display preferences', () => {
 	});
 
 	test(
+		'recipe step search follows the active language, accepts English and keeps the draft in RTL',
+		base,
+		async ({ page, baseURL }) => {
+			const ar = messages('ar');
+			await page.setViewportSize({ width: 320, height: 740 });
+			await page.goto('recipes/new');
+			const search = page.getByRole('searchbox');
+			const choices = page.locator('#step-options').getByRole('button');
+			await choose(page, 'ar');
+			await expect(
+				page.getByRole('heading', { name: ar['What should happen first?']! })
+			).toBeVisible();
+			await expect(search).toHaveAccessibleName(ar['Search steps']!);
+			await search.fill(ar['Merge PDF']!);
+			await expect(choices.first()).toContainText(ar['Merge PDF']!);
+			await choose(page, 'en');
+			await expect(search).toHaveValue(ar['Merge PDF']!);
+			await expect(choices).toHaveCount(0);
+			await choose(page, 'ar');
+			await search.press('Enter');
+			const name = page.getByRole('textbox', { name: ar.Name!, exact: true });
+			await expect(name).toHaveValue(ar['Merge PDF']!);
+			await name.fill('My draft');
+			await page.getByRole('button', { name: ar['Add a step']! }).click();
+			await expect(search).toHaveValue('');
+			await search.fill('Compress image');
+			await expect(page.getByText(ar['No matching steps. Try another search.']!)).toBeVisible();
+			await page.getByRole('button', { name: ar['Clear search']! }).click();
+			await expect(search).toBeFocused();
+			await search.fill('Compress PDF');
+			await expect(choices.first()).toContainText(ar['Compress PDF']!);
+			await search.fill(ar['Watermark & page numbers']!);
+			await expect(choices.first()).toContainText(ar['Watermark & page numbers']!);
+			await choices.first().click();
+			await expect(page.getByText(ar['Possible output']!)).toBeVisible();
+			await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+			await choose(page, 'en');
+			await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
+				'My draft'
+			);
+			await expect(
+				page.getByRole('button', { name: 'Watermark & page numbers', exact: true })
+			).toBeVisible();
+			await expect(page).toHaveURL(`${baseURL}recipes/new`);
+		}
+	);
+
+	test(
 		'catalogue and command search match both languages and keep canonical destinations',
 		base,
 		async ({ page }) => {
