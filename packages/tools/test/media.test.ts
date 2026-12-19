@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectDevice } from '@tiffin/core';
-import { audioOverlap, checkEdit, checkFrame, coversFrame, frameAt, outputSize, padded, silence, type ClipInfo } from '../src/lib/video-edit';
+import { audioOverlap, checkEdit, checkFrame, coversFrame, fitsBugReport, frameAt, outputSize, padded, scaleCover, silence, type ClipInfo } from '../src/lib/video-edit';
 import { Resampler } from '../src/lib/merge';
 import {
 	autoShortSide,
@@ -27,6 +27,19 @@ describe('video edits', () => {
 	const box = { left: 8, top: 2, width: 100, height: 50 };
 	const span = { start: 0.55, end: 0.70 };
 	const edit = { mode: 'redact', covers: [{ ...span, box }], mutes: [span] };
+
+	it('requires a non-empty bug report strictly below the decimal byte limit', () => {
+		expect(fitsBugReport(9_999_999)).toBe(true);
+		for (const size of [0, -1, NaN, 10_000_000, 10_000_001, 10 * 1024 * 1024])
+			expect(fitsBugReport(size)).toBe(false);
+	});
+
+	it('rounds covers outwards when a reviewed copy shrinks, including a single corner pixel', () => {
+		const size = { width: 142, height: 106 };
+		expect(scaleCover(box, clip, size)).toEqual({ left: 3, top: 0, width: 45, height: 23 });
+		expect(scaleCover({ left: 319, top: 239, width: 1, height: 1 }, clip, size))
+			.toEqual({ left: 141, top: 105, width: 1, height: 1 });
+	});
 
 	it('covers the whole held frame, even when neither endpoint falls on a frame boundary', () => {
 		expect(frameAt(clip.times, 0.6)).toBe(1);

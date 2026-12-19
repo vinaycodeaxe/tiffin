@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import {
 		formatBytes,
+		phrase,
+		renameFile,
 		ToolError,
 		uiLabel,
 		type TFile,
@@ -11,6 +13,7 @@
 	} from '@tiffin/core';
 
 	import {
+		fitsBugReport,
 		outputSize,
 		videoLimits,
 		type ClipInfo,
@@ -36,7 +39,12 @@
 	} = $props();
 	const limits = videoLimits(getDevice());
 	const downloads = studioDownloads();
-	let source = $state.raw<{ file: TFile; info: ClipInfo }>();
+	type Work =
+		| { action: 'demo' }
+		| { action: 'inspect'; file: TFile }
+		| { action: 'export' | 'compress'; file: TFile; edit: VideoEdit };
+	let source = $state.raw<{ file: TFile; info: ClipInfo; demo: boolean }>();
+	let report = $state(false);
 	let job = $state.raw<AbortController>();
 	let progress = $state(0);
 	let status = $state<UiMessage>('');
@@ -47,10 +55,17 @@
 		width: number;
 		height: number;
 		duration: number;
+		edit: VideoEdit;
+		compressed: boolean;
 	}>();
 	let review = $state<HTMLVideoElement>();
 	let ready = $state(false);
+	let watching = false;
+	let watched = $state(false);
 	let reviewed = $state(false);
+	const canConfirm = $derived(ready && (!report || watched));
+	const confirmed = $derived(canConfirm && (mode !== 'redact' || reviewed));
+	const needsCompression = $derived(report && !!result && !fitsBugReport(result.file.blob.size));
 	let timeout: ReturnType<typeof setTimeout> | undefined;
 
 	onMount(() => {
@@ -64,7 +79,7 @@
 		downloads.reset();
 		releaseMedia(review, result?.url);
 		result = undefined;
-		reviewed = ready = false;
+		reviewed = watched = watching = ready = false;
 		status = error = '';
 	}
 
@@ -75,14 +90,19 @@
 		status = 'Cancelled. Nothing was saved.';
 	}
 
-	function clear() {
+	function resetClip() {
 		cancel();
 		discard();
 		source = undefined;
 	}
 
+	function clear() {
+		resetClip();
+		report = false;
+	}
+
 	function reject(message: UiMessage) {
-		clear();
+		resetClip();
 		error = message;
 	}
 
@@ -91,8 +111,23 @@
 		error = 'This browser couldn’t reopen the new clip for review. No download is available.';
 	}
 
+	// An acknowledgement applies to one file only. Pausing is fine; skipping ahead
+	// or silencing the player requires another pass from the start in guided mode.
+	function trackReview(event: Event) {
+		if (!report || !review || event.currentTarget !== review || watched) return;
+		if (source?.info.audio && (review.muted || review.volume === 0)) watching = false;
+		else if (event.type === 'seeking') watching = review.currentTime === 0;
+		else if (event.type === 'play' && review.currentTime < 0.05) watching = true;
+		else if (event.type === 'ended' && watching && review.ended) watched = true;
+	}
+
+	function compress() {
+		if (!result || !confirmed || !needsCompression || result.compressed) return;
+		void run({ action: 'compress', file: result.file, edit: result.edit });
+	}
+
 	function save() {
-		if (!result || !ready || (mode === 'redact' && !reviewed)) return;
+		if (!result || !confirmed || needsCompression) return;
 		try {
 			downloads.save(result.file);
 			error = '';
@@ -115,7 +150,12 @@
 		ready = true;
 	}
 
-	async function run(file: TFile, edit?: VideoEdit) {
+	async function clipInfo(file?: TFile) {
+		if (file?.type !== 'application/json') throw new ToolError('Could not check this clip.');
+		return JSON.parse(await file.blob.text()) as ClipInfo;
+	}
+
+	async function run(work: Work) {
 		if (job) return;
 		discard();
 		const controller = new AbortController();
@@ -133,30 +173,61 @@
 					'The video stopped responding. Nothing was saved. Try a shorter clip or another browser.';
 			}, 60_000);
 		}
-		update(0, edit ? uiLabel('Starting export…') : uiLabel('Checking the video and sound…'));
+		const hooks = { signal, onProgress: update, onLog: () => {} };
 		try {
+			let file: TFile;
+			if (work.action === 'demo') {
+				update(0, uiLabel('Creating the demo recording…'));
+				const demo = await executor.run(tool, [], { action: 'demo' }, hooks);
+				if (signal.aborted) return;
+				if (demo.length !== 1 || !demo[0]?.blob.size || !tool.produces.includes(demo[0].type))
+					throw new ToolError('No usable result was returned.');
+				file = demo[0];
+			} else file = work.file;
+
+			const compressed = work.action === 'compress';
+			update(
+				0,
+				compressed
+					? uiLabel('Compressing the reviewed copy…')
+					: 'edit' in work
+						? uiLabel('Starting export…')
+						: uiLabel('Checking the video and sound…')
+			);
 			const files = await executor.run(
 				tool,
 				[file],
-				edit ? { action: 'export', edit: $state.snapshot(edit) } : { action: 'inspect' },
-				{ signal, onProgress: update, onLog: () => {} }
+				'edit' in work ? { action: work.action, edit: work.edit } : { action: 'inspect' },
+				hooks
 			);
 			if (signal.aborted) return;
 			const out = files[0];
-			if (files.length !== 1 || !out?.blob.size)
+			if (files.length !== (compressed ? 2 : 1) || !out?.blob.size)
 				throw new ToolError('No usable result was returned.');
-			if (!edit) {
-				if (out.type !== 'application/json') throw new ToolError('Could not check this clip.');
-				const info = JSON.parse(await out.blob.text()) as ClipInfo;
+			if (!('edit' in work)) {
+				const info = await clipInfo(out);
 				if (signal.aborted) return;
-				source = { file, info };
+				source = { file, info, demo: work.action === 'demo' };
 			} else {
+				const { edit } = work;
+				const info = compressed ? await clipInfo(files[1]) : undefined;
+				if (signal.aborted) return;
 				if (!source || !tool.produces.includes(out.type) || out.blob.type !== out.type)
 					throw new ToolError('No verified video was returned.');
+				if (compressed && !fitsBugReport(out.blob.size))
+					throw new ToolError(
+						phrase('Still too large ({size} bytes). Trim the recording and try again.', {
+							size: out.blob.size
+						})
+					);
+				const size = info ?? outputSize(source.info, edit);
 				result = {
-					file: out,
+					file: source.demo ? { ...out, name: renameFile(out.name, { suffix: 'demo' }) } : out,
 					url: URL.createObjectURL(out.blob),
-					...outputSize(source.info, edit),
+					edit,
+					compressed,
+					width: size.width,
+					height: size.height,
 					duration: source.info.duration / (edit.mode === 'speed' ? edit.rate : 1)
 				};
 			}
@@ -173,9 +244,9 @@
 	}
 
 	async function open(files: TFile[]) {
-		clear();
+		resetClip();
 		if (files.length !== 1) return reject('Choose one video at a time.');
-		await run(files[0]!);
+		await run({ action: 'inspect', file: files[0]! });
 	}
 </script>
 
@@ -198,8 +269,17 @@
 				<Button icon="folder-open" disabled={!!job} onclick={choose}>
 					{source ? tr('Replace video') : tr('Choose video')}
 				</Button>
+				{#if mode === 'redact' && !source && !job}
+					<Button icon="video" onclick={() => void run({ action: 'demo' })}>
+						{tr('Try a demo recording')}
+					</Button>
+				{/if}
 				<span class="hint">
-					{#if source}
+					{#if source?.demo}
+						<strong>{tr('Fictional demo · notification and chime')}</strong>
+					{:else if source && mode === 'redact' && (result || job)}
+						{tr('Local video')}
+					{:else if source}
 						{tr('Original: {name} · {width} × {height} px · {value} s · {value2}', {
 							name: source.file.name,
 							width: source.info.width,
@@ -223,17 +303,34 @@
 			{ mb: limits.mb, seconds: limits.seconds, value: (limits.pixels / 1e6).toFixed(2) }
 		)}
 	</p>
+	{#if mode === 'redact' && !job && !result}
+		<div class="tile">
+			<label class="check">
+				<input type="checkbox" bind:checked={report} />
+				<span>{tr('GitHub bug report · under 10 MB')}</span>
+			</label>
+			{#if report}
+				<p class="hint">
+					{tr(
+						'Cover and mute private details, then review. If needed, compress the edited copy for GitHub Free (9 MB target). Nothing is uploaded.'
+					)}
+				</p>
+			{/if}
+		</div>
+	{/if}
 	{#if status}<p role="status">{tr(status)}</p>{/if}
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if source}
 		{#key source}
 			<VideoEditor
 				{mode}
+				demo={source.demo}
 				file={source.file}
 				clip={source.info}
 				editing={!job && !result}
 				onerror={reject}
-				onexport={(edit: VideoEdit) => source && void run(source.file, edit)}
+				onexport={(edit: VideoEdit) =>
+					source && void run({ action: 'export', file: source.file, edit: $state.snapshot(edit) })}
 			/>
 		{/key}
 	{/if}
@@ -244,13 +341,19 @@
 		</div>
 	{:else if result}
 		<section class="card panel" aria-label={tr('Review output')}>
-			<h2>{tr('Review the exported video')}</h2>
+			<h2>
+				{result.compressed
+					? tr('Review the compressed video again')
+					: tr('Review the exported video')}
+			</h2>
 			<p class="hint">
 				{tr(
 					'New file: {name} · {size} · {width} × {height} px · {duration} s. This player uses the new file, not the original or an overlay.',
 					{
 						name: result.file.name,
-						size: formatBytes(result.file.blob.size),
+						size: report
+							? tr('{size} bytes', { size: result.file.blob.size.toLocaleString(language.current) })
+							: formatBytes(result.file.blob.size),
 						width: result.width,
 						height: result.height,
 						duration: result.duration.toFixed(3)
@@ -263,14 +366,33 @@
 				src={result.url}
 				controls
 				controlslist="nodownload"
+				disableremoteplayback={mode === 'redact'}
+				oncontextmenu={(e) => {
+					if (mode === 'redact' && (!confirmed || needsCompression)) e.preventDefault();
+				}}
 				playsinline
 				preload="auto"
 				onloadeddata={(e) => loaded(e.currentTarget)}
-				onerror={reviewFailed}
+				onerror={(e) => e.currentTarget === review && reviewFailed()}
+				onplay={trackReview}
+				onseeking={trackReview}
+				onvolumechange={trackReview}
+				onended={trackReview}
 			>
 				<track kind="captions" />
 			</video>
-			{#if !ready}<p role="status">{tr('Opening the new file…')}</p>{/if}
+			{#if !ready}
+				<p role="status">{tr('Opening the new file…')}</p>
+			{:else if report}
+				<p class="tile" role="status">
+					{needsCompression
+						? tr('10 MB or more. Review this copy before compressing it.')
+						: tr('Under 10 MB for GitHub Free.')}
+					{#if !watched}
+						{tr('Play from start to finish without skipping to enable confirmation.')}
+					{/if}
+				</p>
+			{/if}
 			{#if mode === 'redact'}
 				<p>
 					{tr(
@@ -279,21 +401,24 @@
 					)}
 				</p>
 				<label class="check">
-					<input type="checkbox" disabled={!ready} bind:checked={reviewed} />
-					{tr('I reviewed the exported video{value}', {
-						value: source?.info.audio ? ' ' + tr('and its sound') : ''
-					})}
+					<input type="checkbox" disabled={!canConfirm} bind:checked={reviewed} />
+					<span>
+						{tr('I reviewed the exported video{value}', {
+							value: source?.info.audio ? ' ' + tr('and its sound') : ''
+						})}
+					</span>
 				</label>
 			{/if}
 			<div class="row">
-				<Button
-					icon="download"
-					variant="primary"
-					disabled={!ready || (mode === 'redact' && !reviewed)}
-					onclick={save}
-				>
-					{tr('Download video')}
-				</Button>
+				{#if needsCompression}
+					<Button variant="primary" disabled={!confirmed} onclick={compress}>
+						{tr('Compress reviewed copy')}
+					</Button>
+				{:else}
+					<Button icon="download" variant="primary" disabled={!confirmed} onclick={save}>
+						{tr('Download video')}
+					</Button>
+				{/if}
 				<Button icon="pencil" onclick={discard}>{tr('Edit again')}</Button>
 			</div>
 		</section>
@@ -305,6 +430,7 @@
 		padding: var(--s-3);
 	}
 	.pick span,
+	.check span,
 	progress {
 		flex: 1 1 10rem;
 		min-width: 0;

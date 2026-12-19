@@ -15,6 +15,7 @@ import {
 } from 'mediabunny';
 import { activeDownloads, downloaded, expect, stubWorkers, test } from './fixtures';
 import { expectAccessible } from './formats';
+import { keepShelf, narrow } from './publishing';
 
 const redactor = 'tools/screen-recording-redactor';
 const clip = (ext = 'webm') => readFileSync(new URL(`./media/clip.${ext}`, import.meta.url));
@@ -27,6 +28,9 @@ const pick = (page: Page) => page.locator('main input[type=file]').first();
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const alert = (page: Page) => page.getByRole('main').getByRole('alert');
 const number = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true });
+const guide = (page: Page) => page.getByRole('checkbox', { name: /GitHub bug report/ });
+const confirmReview = (page: Page) => page.getByRole('checkbox', { name: /I reviewed/ });
+const exported = (page: Page) => page.getByLabel('Exported video', { exact: true });
 
 test.beforeEach(({ guard }) => guard.allow(/Button failed to load, iconName = [\w-]+-placard/));
 
@@ -238,6 +242,111 @@ async function save(page: Page, redaction = false) {
 	const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
 	return downloaded(download);
 }
+
+async function watch(page: Page) {
+	const check = confirmReview(page);
+	await expect(check).toBeDisabled();
+	await expect(check).not.toBeChecked();
+	await exported(page).evaluate(async (v: HTMLVideoElement) => {
+		v.muted = false;
+		v.currentTime = 0;
+		await v.play();
+	});
+	await expect(check).toBeEnabled();
+	await check.check();
+}
+
+async function expectTemporary(page: Page) {
+	expect(
+		await page.evaluate(() =>
+			JSON.stringify([localStorage, sessionStorage, history.state, location.href])
+		)
+	).not.toMatch(
+		/shelf-write|private-orchid|demo-recording|redacted-recording|redacted-bug-report|blob:|tiffin:stats|media\.redact/
+	);
+}
+
+test('the on-demand demo uses the real covers, audio ranges and guided download @smoke', async ({
+	page,
+	isMobile
+}) => {
+	await narrow({ page, isMobile });
+	await keepShelf(page);
+	const requests: string[] = [];
+	page.on('request', (r) => {
+		if (r.method() !== 'GET' || /\.(?:mp4|webm|mov)($|\?)/i.test(r.url())) requests.push(r.url());
+	});
+	await page.goto(redactor);
+	const active = await activeDownloads(page);
+	const original = await page.evaluateHandle(() => {
+		const create = URL.createObjectURL.bind(URL);
+		let clip: Blob | undefined;
+		URL.createObjectURL = (blob) => {
+			if (blob instanceof Blob && blob.type.startsWith('video/')) clip ??= blob;
+			return create(blob);
+		};
+		return () => clip;
+	});
+	await expect(guide(page)).not.toBeChecked();
+	await expect(page.locator('video')).toHaveCount(0);
+	await guide(page).check();
+	await button(page, 'Try a demo recording').click();
+	await ready(page);
+	await expect(page.getByText(/Fictional demo/)).toBeVisible();
+	await expect(page.locator('video')).toHaveJSProperty('paused', true);
+	await expect(button(page, 'Export video')).toBeDisabled();
+	const bytes = await original.evaluate(async (get) =>
+		Array.from(new Uint8Array(await get()!.arrayBuffer()))
+	);
+	const boxes: Box[] = [[340, 60, 255, 60]];
+	const windows: [number, number][] = [
+		[1, 2],
+		[3, 3.3]
+	];
+	const before = await decode(page, Buffer.from(bytes), boxes, windows);
+	expect(before.frames[0]!.pixels[0]!.max).toBeGreaterThan(180);
+	expect(before.sound[0]!.peak).toBeGreaterThan(0.05);
+	await button(page, 'Cover notification').press('Enter');
+	await button(page, 'Mute chime').click();
+	await expect(number(page, 'Cover end (s)')).toHaveValue('2.5');
+	await expect(number(page, 'Mute 1 start (s)')).toHaveValue('1');
+	await button(page, 'Export video').click();
+	await expect(page.getByText(/Under 10 MB for GitHub Free/)).toBeVisible();
+	await expect(page.locator('video')).toHaveCount(1);
+	await expect(button(page, 'Compress reviewed copy')).toHaveCount(0);
+	const download = button(page, 'Download video');
+	await expect(download).toBeDisabled();
+	await watch(page);
+	expect(await active()).toBe(0);
+	const [saved] = await Promise.all([page.waitForEvent('download'), download.click()]);
+	expect(saved.suggestedFilename()).toMatch(/-demo\.(mp4|webm)$/);
+	const data = await downloaded(saved);
+	expect(data.length).toBeLessThan(10_000_000);
+	await expect(page.getByText(/New file:/)).toContainText(
+		`${data.length.toLocaleString('en')} bytes`
+	);
+	const after = await decode(page, data, boxes, windows);
+	expect(after.duration).toBeCloseTo(4, 2);
+	for (const frame of after.frames) {
+		if (frame.at < 2.5) expect(frame.pixels[0]!.max).toBeLessThanOrEqual(32);
+		else expect(frame.pixels[0]!.max).toBeGreaterThan(40);
+	}
+	expect(after.sound[0]!.peak).toBeLessThan(0.005);
+	expect(after.sound[1]!.peak).toBeGreaterThan(0.05);
+
+	// Even a user file with the same name is not a demo and inherits no ranges or approval.
+	await pick(page).setInputFiles({ ...file(clip()), name: 'demo-recording.webm' });
+	await ready(page);
+	await expect.poll(active).toBe(0);
+	await expect(page.getByText(/Fictional demo/)).toHaveCount(0);
+	await expect(button(page, 'Cover notification')).toHaveCount(0);
+	await expect(button(page, 'Export video')).toBeDisabled();
+	await expect(download).toHaveCount(0);
+	await button(page, 'Clear video').click();
+	await expect(guide(page)).not.toBeChecked();
+	await expectTemporary(page);
+	expect(requests).toEqual([]);
+});
 
 test(
 	'covers a held frame, silences partial audio buffers and reopens only the export @smoke',
@@ -574,15 +683,7 @@ test(
 	'Magic Drop is temporary and a cached editor can export again offline',
 	{ tag: '@base' },
 	async ({ page, browserName, context }) => {
-		await page.addInitScript(() => {
-			localStorage.setItem('tiffin:prefs', JSON.stringify({ keepShelf: true, calm: true }));
-			// eslint-disable-next-line @typescript-eslint/unbound-method -- rebound to the original store
-			const put = IDBObjectStore.prototype.put;
-			IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
-				if (this.name === 'shelf') sessionStorage.setItem('test:shelf-write', 'yes');
-				return key === undefined ? put.call(this, value) : put.call(this, value, key);
-			};
-		});
+		await keepShelf(page);
 		const sent: string[] = [];
 		page.on('request', (r) => {
 			if (r.method() !== 'GET' || r.url().includes('private-orchid')) sent.push(r.url());
@@ -613,6 +714,10 @@ test(
 			await button(page, 'Add cover').click();
 			const after = await decode(page, await save(page, true), [[105, 105, 40, 30]]);
 			expect(after.frames.every((f) => f.pixels[0]!.max < 32)).toBe(true);
+			await button(page, 'Clear video').click();
+			await button(page, 'Try a demo recording').click();
+			await ready(page);
+			await expect(button(page, 'Mute chime')).toBeEnabled();
 			await context.setOffline(false);
 		}
 		await page
@@ -621,15 +726,143 @@ test(
 			.click();
 		await expect(page).toHaveURL(/\/tools\/video-reframer$/);
 		await expect(button(page, 'Choose video')).toBeVisible();
-		expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
-			/shelf-write|private-orchid|blob:|tiffin:stats|media\.redact/
-		);
+		await expectTemporary(page);
 		expect(sent).toEqual([]);
 	}
 );
 
+/** Pad a real muxed clip with a WebM Void or MP4 free box, not a fake size getter. Both
+ * the worker and the player must still reopen it. No 10 MB fixture or long playback. */
+async function largeReview(page: Page, limit: number, fault?: 'overshoot' | 'stall') {
+	await keepShelf(page);
+	await stubWorkers(
+		page,
+		`(() => {
+			let pad = true;
+			self.Blob = new Proxy(Blob, {
+				construct(Blob, args) {
+					const file = new Blob(...args);
+					if (!pad || !file.type.startsWith('video/')) return file;
+					pad = ${fault === 'overshoot'};
+					const bytes = new Uint8Array(${limit} - file.size);
+					const view = new DataView(bytes.buffer);
+					if (file.type === 'video/webm') {
+						bytes[0] = 0xec;
+						view.setUint32(1, 0x10000000 + bytes.length - 5);
+					} else {
+						view.setUint32(0, bytes.length);
+						bytes.set([102, 114, 101, 101], 4);
+					}
+					return new Blob([file, bytes], {type:file.type});
+				}
+			});
+			self.addEventListener('message', ({data}) => {
+				if (data.params?.action !== 'compress') return;
+				const [input] = data.files;
+				if (data.files.length !== 1 || input.blob.size !== ${limit} || !input.name.startsWith('redacted-recording.'))
+					throw new Error('Compression did not receive just the reviewed copy');
+				if (${fault === 'stall'}) Blob.prototype.arrayBuffer = () => new Promise(() => {});
+			});
+		})();`
+	);
+	await page.goto(redactor);
+	await guide(page).check();
+	await pick(page).setInputFiles(file(await recording()));
+	await ready(page);
+	await button(page, 'Add cover').click();
+	await button(page, 'Add mute range').click();
+	await number(page, 'Mute 1 start (s)').fill('0.4');
+	await number(page, 'Mute 1 end (s)').fill('0.7');
+	await button(page, 'Export video').click();
+	await expect(page.getByText(/10 MB or more/)).toBeVisible();
+	await expect(page.getByText(/New file:/)).toContainText(`${limit.toLocaleString('en')} bytes`);
+	await expect(page.getByText(/private-orchid/i)).toHaveCount(0);
+	await expect(button(page, 'Download video')).toHaveCount(0);
+	await expect(button(page, 'Compress reviewed copy')).toBeDisabled();
+}
+
 test.describe('fail closed', () => {
 	test.use({ serviceWorkers: 'block' });
+	test('exactly 10 MB needs compression and a fresh review of the final bytes with sound', async ({
+		page
+	}) => {
+		await largeReview(page, 10_000_000);
+		const first = await exported(page).getAttribute('src');
+		await exported(page).evaluate(async (v: HTMLVideoElement) => {
+			v.muted = true;
+			await v.play();
+		});
+		await expect(exported(page)).toHaveJSProperty('ended', true);
+		await expect(confirmReview(page)).toBeDisabled();
+		await watch(page);
+		await button(page, 'Compress reviewed copy').click();
+		await expect(page.getByText('Review the compressed video again')).toBeVisible();
+		await expect(page.getByText(/Under 10 MB for GitHub Free/)).toBeVisible();
+		await expect(page.locator('video')).toHaveCount(1);
+		expect(await exported(page).getAttribute('src')).not.toBe(first);
+		const download = button(page, 'Download video');
+		await expect(download).toBeDisabled();
+		await exported(page).evaluate(async (v: HTMLVideoElement) => {
+			await v.play();
+			v.currentTime = v.duration - 0.1;
+		});
+		await expect(exported(page)).toHaveJSProperty('ended', true);
+		await watch(page);
+		const [saved] = await Promise.all([page.waitForEvent('download'), download.click()]);
+		const data = await downloaded(saved);
+		expect(data.length).toBeLessThan(10_000_000);
+		await expect(page.getByText(/New file:/)).toContainText(
+			`${data.length.toLocaleString('en')} bytes`
+		);
+		expect(data.includes('PrivateOrchid')).toBe(false);
+		expect(data.includes('Do not copy these tags')).toBe(false);
+		const result = await decode(
+			page,
+			data,
+			[[80, 80, 160, 80]],
+			[
+				[0.4, 0.7],
+				[0.9, 1.15]
+			]
+		);
+		expect(result.frames).toHaveLength(30);
+		expect(result.frames.every((f) => f.pixels[0]!.max <= 32 && f.pixels[0]!.opaque)).toBe(true);
+		expect(result.sound[0]!.peak).toBeLessThan(0.005);
+		expect(result.sound[1]!.peak).toBeGreaterThan(0.15);
+		await expectTemporary(page);
+	});
+
+	test('an encoder that stays over the limit offers shortening advice, not a download', async ({
+		page
+	}) => {
+		await largeReview(page, 10_000_001, 'overshoot');
+		await watch(page);
+		await button(page, 'Compress reviewed copy').click();
+		await expect(alert(page)).toContainText('Trim the recording and try again.');
+		await expect(exported(page)).toHaveCount(0);
+		await expect(button(page, 'Download video')).toHaveCount(0);
+		await expect(button(page, 'Export video')).toBeEnabled();
+	});
+
+	test('cancelling compression discards the review and never offers the oversized file', async ({
+		page
+	}) => {
+		await largeReview(page, 10_000_001, 'stall');
+		await watch(page);
+		await button(page, 'Compress reviewed copy').click();
+		await button(page, 'Cancel export').click();
+		await expect(page.getByText('Cancelled. Nothing was saved.')).toBeVisible();
+		await ready(page);
+		await expect(exported(page)).toHaveCount(0);
+		await expect(button(page, 'Download video')).toHaveCount(0);
+		await button(page, 'Export video').click();
+		await expect(confirmReview(page)).not.toBeChecked();
+		await expect(button(page, 'Compress reviewed copy')).toBeDisabled();
+		await button(page, 'Clear video').click();
+		await expect(page.locator('video')).toHaveCount(0);
+		await expectTemporary(page);
+	});
+
 	test('rejects sound reintroduced by the encoder inside a mute', async ({ page }) => {
 		await stubWorkers(
 			page,
@@ -705,6 +938,9 @@ test.describe('fail closed', () => {
 			`if (self.VideoEncoder) VideoEncoder.isConfigSupported = () => new Promise(() => {});`
 		);
 		await page.goto(redactor);
+		await button(page, 'Try a demo recording').click();
+		await button(page, 'Cancel').click();
+		await expect(page.locator('video')).toHaveCount(0);
 		await pick(page).setInputFiles(file(clip()));
 		await ready(page);
 		await button(page, 'Add cover').click();

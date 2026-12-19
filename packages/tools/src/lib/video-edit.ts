@@ -4,8 +4,9 @@ export type Size = { width: number; height: number };
 export type VideoBox = Size & { left: number; top: number };
 export type Span = { start: number; end: number };
 export type Cover = Span & { box: VideoBox };
+export type Redaction = { mode: 'redact'; covers: Cover[]; mutes: Span[] };
 export type VideoEdit =
-	| { mode: 'redact'; covers: Cover[]; mutes: Span[] }
+	| Redaction
 	| { mode: 'reframe'; crop: VideoBox; width: number }
 	| { mode: 'speed'; rate: number };
 
@@ -16,6 +17,25 @@ export const MAX_RANGES = 32;
 export const MUTE_PAD = 0.06;
 export const COVER_PAD = 8;
 export const AUDIO_RATE = 48_000;
+
+export const DEMO_NOTIFICATION: Cover = { box: { left: 324, top: 48, width: 296, height: 84 }, start: 0, end: 2.5 };
+export const DEMO_CHIME: Span = { start: 1, end: 2 };
+
+/** GitHub Free attachment limit, in decimal bytes. Never decide from rounded display units. */
+export function fitsBugReport(bytes: number) {
+	return Number.isSafeInteger(bytes) && bytes > 0 && bytes < 10_000_000;
+}
+
+/** Include every destination pixel touched by the original box, even after uneven rounding. */
+export function scaleCover(box: VideoBox, from: Size, to: Size): VideoBox {
+	const left = Math.floor(box.left * to.width / from.width);
+	const top = Math.floor(box.top * to.height / from.height);
+	return {
+		left, top,
+		width: Math.ceil((box.left + box.width) * to.width / from.width) - left,
+		height: Math.ceil((box.top + box.height) * to.height / from.height) - top
+	};
+}
 
 export function videoLimits(device: DeviceInfo) {
 	const small = device.memoryBudget <= 256 * 1024 * 1024;

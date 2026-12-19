@@ -6,6 +6,8 @@
 	import { ASPECTS, aspectRatio, cropRect, fitAspect, type Box } from '@tiffin/tools/lib/crop';
 	import {
 		COVER_PAD,
+		DEMO_CHIME,
+		DEMO_NOTIFICATION,
 		MAX_RANGES,
 		MUTE_PAD,
 		checkEdit,
@@ -26,6 +28,7 @@
 
 	let {
 		mode,
+		demo,
 		file,
 		clip,
 		editing,
@@ -33,6 +36,7 @@
 		onexport
 	}: {
 		mode: VideoEdit['mode'];
+		demo: boolean;
 		file: TFile;
 		clip: ClipInfo;
 		editing: boolean;
@@ -145,8 +149,8 @@
 		seek((clip.times[index]! + (clip.times[index + 1] ?? clip.duration)) / 2);
 	}
 
-	function addCover(box: VideoBox) {
-		covers.push({ box, start: 0, end: clip.duration });
+	function addCover(box: VideoBox, end = clip.duration) {
+		covers.push({ box, start: 0, end });
 		selected = covers.length - 1;
 		original = false;
 	}
@@ -260,7 +264,7 @@
 {#snippet interval(span: Span, label: string)}
 	<div class="numbers">
 		<label>
-			{tr('{label} start (s)', { label: tr(label) })}<input
+			{tr('{label} start (s)', { label })}<input
 				class="input"
 				type="number"
 				min="0"
@@ -270,7 +274,7 @@
 			/>
 		</label>
 		<label>
-			{tr('{label} end (s)', { label: tr(label) })}<input
+			{tr('{label} end (s)', { label })}<input
 				class="input"
 				type="number"
 				min="0"
@@ -394,6 +398,29 @@
 					{#if muted}<strong>{tr('Mute range')}</strong>{/if}
 				</div>
 			{/if}
+			{#if demo}
+				<div class="row tile">
+					<Button
+						disabled={!ready || !!covers.length}
+						onclick={() => {
+							seek(DEMO_NOTIFICATION.start);
+							addCover({ ...DEMO_NOTIFICATION.box }, DEMO_NOTIFICATION.end);
+						}}
+					>
+						{tr('Cover notification')}
+					</Button>
+					<Button
+						disabled={!ready || !!mutes.length}
+						onclick={() => {
+							seek(DEMO_CHIME.start);
+							original = false;
+							mutes.push({ ...DEMO_CHIME });
+						}}
+					>
+						{tr('Mute chime')}
+					</Button>
+				</div>
+			{/if}
 			<p class="hint">
 				{tr('Preview uses the original. {value}', {
 					value:
@@ -443,7 +470,7 @@
 					</label>
 					{@const cover = covers[selected]!}
 					{@render position(cover.box)}
-					{@render interval(cover, uiLabel('Cover'))}
+					{@render interval(cover, tr('Cover'))}
 					<div class="row">
 						<Button size="sm" onclick={() => seek(cover.start)}>{tr('Go to start')}</Button>
 						<Button
@@ -469,7 +496,7 @@
 					<h2>{tr('Mute sound')}</h2>
 					{#each mutes as span, i (i)}
 						<div class="tile fields">
-							{@render interval(span, `Mute ${i + 1}`)}
+							{@render interval(span, tr('Mute {index}', { index: i + 1 }))}
 							<Button variant="ghost" size="sm" icon="trash" onclick={() => mutes.splice(i, 1)}>
 								{tr('Remove mute {index}', { index: i + 1 })}
 							</Button>
