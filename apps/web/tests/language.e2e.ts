@@ -177,6 +177,8 @@ test.describe('display preferences', () => {
 			await expect(table).toContainText('private.png');
 			await expect(page).toHaveURL(`${baseURL}hi/${app}`);
 			await page.reload();
+			// The prerendered lang is already correct before the client router is ready.
+			await expect(root).toHaveAttribute('data-ready', 'true');
 			await expect(root).toHaveAttribute('lang', 'hi');
 			await page.locator('header.top .brand').click();
 			await expect(root).toHaveAttribute('lang', 'ur');

@@ -147,7 +147,11 @@
 			return;
 		}
 		clearTimeout(timeout);
+		if (ready) return;
 		ready = true;
+		// Removing the tall editor can leave the new player entirely above the viewport.
+		player.focus({ preventScroll: true });
+		player.scrollIntoView({ block: 'center', behavior: 'instant' });
 	}
 
 	async function clipInfo(file?: TFile) {

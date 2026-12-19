@@ -13,7 +13,7 @@ import {
 	WebMOutputFormat,
 	type InputTrack
 } from 'mediabunny';
-import { activeDownloads, downloaded, expect, stubWorkers, test } from './fixtures';
+import { activeDownloads, downloaded, expect, inReach, stubWorkers, test } from './fixtures';
 import { expectAccessible } from './formats';
 import { keepShelf, narrow } from './publishing';
 
@@ -247,11 +247,15 @@ async function watch(page: Page) {
 	const check = confirmReview(page);
 	await expect(check).toBeDisabled();
 	await expect(check).not.toBeChecked();
-	await exported(page).evaluate(async (v: HTMLVideoElement) => {
+	const player = exported(page);
+	await inReach(player);
+	await player.evaluate((v: HTMLVideoElement) => {
 		v.muted = false;
-		v.currentTime = 0;
-		await v.play();
+		if (v.currentTime || v.ended) v.currentTime = 0;
 	});
+	await expect(player).toHaveJSProperty('seeking', false);
+	await player.evaluate((v: HTMLVideoElement) => v.play());
+	await expect(player).toHaveJSProperty('ended', true);
 	await expect(check).toBeEnabled();
 	await check.check();
 }
@@ -775,6 +779,7 @@ async function largeReview(page: Page, limit: number, fault?: 'overshoot' | 'sta
 	await number(page, 'Mute 1 end (s)').fill('0.7');
 	await button(page, 'Export video').click();
 	await expect(page.getByText(/10 MB or more/)).toBeVisible();
+	await inReach(exported(page));
 	await expect(page.getByText(/New file:/)).toContainText(`${limit.toLocaleString('en')} bytes`);
 	await expect(page.getByText(/private-orchid/i)).toHaveCount(0);
 	await expect(button(page, 'Download video')).toHaveCount(0);
