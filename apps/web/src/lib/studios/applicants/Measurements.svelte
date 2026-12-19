@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { report, type Rule, type Preset } from '@tiffin/tools/lib/application';
 	import { kbReview } from '@tiffin/tools/lib/byte-limits';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -12,7 +12,7 @@
 		preset,
 		title
 	}: { checked: CheckedFile; rule: Rule; preset: Preset; title: string } = $props();
-	const checks = $derived(report(rule, checked.reading, preset, tr));
+	const checks = $derived(report(rule, checked.reading, preset, tr, language.current));
 	const pdf = $derived(checked.reading.format === 'pdf');
 	const names = { pass: 'Meets checked limits', review: 'Review manually', fail: 'Needs a fix' };
 	const icons = { pass: 'check', review: 'info', fail: 'x' };
@@ -52,6 +52,11 @@
 	</table>
 	{#if checks.rows.some((row) => row.label === 'Size' && row.verdict === 'review')}
 		<p class="review">{tr(kbReview)}</p>
+	{/if}
+	{#if checks.rows.some((row) => row.label === 'Pages' && row.verdict === 'fail')}
+		<p class="review">
+			{tr('Compression cannot change the page count. Export the required pages from the original.')}
+		</p>
 	{/if}
 	{#if checked.reading.format === 'pdf' && checked.reading.signed}
 		<p class="review">

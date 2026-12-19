@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { captureClipboard, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
 import { CODE_CACHE } from '../src/lib/cache-names';
 import { languages, locales, type Locale } from '../src/lib/i18n/languages';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
-import { buyMeACoffeeUrl, siteUrl } from '../site.config.js';
+import { basePath, buyMeACoffeeUrl, siteUrl } from '../site.config.js';
 
 const base = { tag: ['@base', '@smoke'] };
 const pack = /\/_app\/immutable\/assets\/(keys|[a-z]{2}(?:-[A-Z]{2})?)\.[^.]+\.json$/;
@@ -22,8 +22,214 @@ async function choose(page: Page, locale: Locale) {
 	await expect(page.locator('html')).toHaveAttribute('lang', locale);
 }
 
+test(
+	'translated tasks have reciprocal, crawlable public pages before hydration',
+	base,
+	async ({ request }) => {
+		const socialLocales = { en: 'en_US', hi: 'hi_IN', es: 'es_ES' };
+		for (const [slug, heading] of [
+			['application-file-checker', 'Application file checker'],
+			['compress-pdf', 'Compress PDF']
+		] as const) {
+			const paths = { en: `/tools/${slug}`, hi: `/hi/tools/${slug}`, es: `/es/tools/${slug}` };
+			for (const locale of ['en', 'hi', 'es'] as const) {
+				const path = paths[locale];
+				const response = await request.get(path.slice(1));
+				expect(response.status()).toBe(200);
+				const html = await response.text();
+				const url = `${siteUrl}${path}`;
+				expect(html).toContain(`<html lang="${locale}" dir="ltr"`);
+				expect(html).toContain('http-equiv="content-security-policy"');
+				expect(html).not.toContain('noindex');
+				expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+				expect(html).toContain(`rel="canonical" href="${url}"`);
+				expect(html).toContain(`property="og:url" content="${url}"`);
+				expect(html).toContain(`property="og:locale" content="${socialLocales[locale]}"`);
+				expect(html).toContain(`itemprop="item" href="${url}"`);
+				expect(html.match(/rel="alternate"/g)).toHaveLength(4);
+				for (const [lang, target] of Object.entries({ ...paths, 'x-default': paths.en })) {
+					expect(html).toContain(`rel="alternate" hreflang="${lang}" href="${siteUrl}${target}"`);
+					if (lang !== 'x-default' && lang !== locale)
+						expect(html).toContain(`href="${basePath}${target}" lang="${lang}" hreflang="${lang}"`);
+				}
+				if (locale === 'en') continue;
+				const title = html.match(/<title>(.*?)<\/title>/)?.[1];
+				const description = html.match(/name="description" content="([^"]+)"/)?.[1];
+				const main = html.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1] ?? '';
+				expect(title).toMatch(locale === 'es' ? /Comprobar|Comprimir/ : /जाँचें|घटाएँ/);
+				expect(main).toContain(`>${messages(locale)[heading]}</h1>`);
+				expect(main).not.toMatch(/How to use|Related tools|Choose files|Check your files/);
+				expect(main).toContain('200 KB');
+				expect(main).toMatch(
+					locale === 'es' ? /firma digital|firmados digitalmente/ : /डिजिटल हस्ताक्षर/
+				);
+				expect(description).toMatch(locale === 'es' ? /tamaño/ : /आकार/);
+				expect(main).toContain(description);
+				const alt = html.match(/property="og:image:alt" content="([^"]+)"/)?.[1];
+				expect(alt).toMatch(locale === 'hi' ? /ऑफ़लाइन/ : /Sin conexión/);
+				for (const social of ['property="og:', 'name="twitter:']) {
+					expect(html).toContain(`${social}title" content="${title}"`);
+					expect(html).toContain(`${social}description" content="${description}"`);
+					expect(html).toContain(
+						`${social}image" content="${siteUrl}/previews/${locale}-${slug}.png"`
+					);
+					expect(html).toContain(`${social}image:alt" content="${alt}"`);
+				}
+				expect(
+					(await request.get(`previews/${locale}-${slug}.png`)).headers()['content-type']
+				).toContain('image/png');
+				const other = slug === 'compress-pdf' ? 'application-file-checker' : 'compress-pdf';
+				expect(main).toContain(`href="${basePath}/${locale}/tools/${other}"`);
+			}
+		}
+		for (const path of [
+			'en/tools/compress-pdf',
+			'hi/tools/merge-pdf',
+			'es/recipes/run',
+			'fr/tools/compress-pdf'
+		])
+			expect((await request.get(path)).status(), path).toBe(404);
+	}
+);
+
 test.describe('display preferences', () => {
 	test.use({ serviceWorkers: 'block' });
+
+	test(
+		'a translated URL hydrates in place and language links and the picker preserve input',
+		base,
+		async ({ page, baseURL }) => {
+			const es = messages('es');
+			const hi = messages('hi');
+			const app = 'tools/application-file-checker';
+			await page.setViewportSize({ width: 320, height: 740 });
+			await page.addInitScript(() => {
+				if (!localStorage.getItem('tiffin:prefs'))
+					localStorage.setItem('tiffin:prefs', JSON.stringify({ language: 'ar', theme: 'light' }));
+			});
+			const requests: string[] = [];
+			const warnings: string[] = [];
+			page.on('request', (r) => {
+				const lang = pack.exec(r.url())?.[1];
+				if (lang) requests.push(lang);
+			});
+			page.on('console', (m) => {
+				if (/hydrat/i.test(m.text())) warnings.push(m.text());
+			});
+			let release!: () => void;
+			const wait = new Promise<void>((done) => (release = done));
+			await page.route('**/assets/es.*.json', async (route) => {
+				await wait;
+				await route.continue();
+			});
+			const loading = page.waitForRequest('**/assets/es.*.json');
+			const opening = page.goto(`es/${app}?private=omit#main`);
+			await loading;
+			const root = page.locator('html');
+			const heading = page.locator('h1');
+			try {
+				await expect(heading).toHaveText(es['Application file checker']!);
+				await expect(root).toHaveAttribute('lang', 'es');
+				await expect(root).not.toHaveAttribute('data-ready', 'true');
+			} finally {
+				release();
+			}
+			await opening;
+			await expect(heading).toHaveText(es['Application file checker']!);
+			await expect(root).toHaveAttribute('data-theme', 'light');
+			await expect(root).toHaveAttribute('dir', 'ltr');
+			await expect(picker(page)).toContainText('Español');
+			expect(requests.sort()).toEqual(['es', 'keys']);
+			const clipboard = await captureClipboard(page);
+			await page.getByRole('button', { name: es['Copy tool link']! }).click();
+			expect(await clipboard()).toBe(`${siteUrl}/es/${app}`);
+			const photo = page.getByRole('region', { name: es.Photo!, exact: true });
+			await photo
+				.locator('input[type=file]')
+				.setInputFiles(pngFile('private.png', makePng(420, 480)));
+			const table = page.getByRole('table');
+			await expect(table).toContainText('private.png');
+			await page.locator('main a[hreflang=hi]').click();
+			await expect(page).toHaveURL(`${baseURL}hi/${app}`);
+			await expect(root).toHaveAttribute('lang', 'hi');
+			await expect(heading).toHaveText(hi['Application file checker']!);
+			await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+				'href',
+				`${siteUrl}/hi/${app}`
+			);
+			await expect(table).toContainText('private.png');
+			await expect(table).toContainText(hi.Filename!);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+			await page.goBack();
+			await expect(heading).toHaveText(es['Application file checker']!);
+			await expect(table).toContainText('private.png');
+			expect(await page.evaluate(() => localStorage.getItem('tiffin:prefs'))).toContain(
+				'"language":"ar"'
+			);
+			await page.locator('main a[hreflang=en]').click();
+			await expect(page).toHaveURL(`${baseURL}${app}`);
+			await expect(heading).toHaveText('Application file checker');
+			await expect(table).toContainText('private.png');
+			await page.locator('main a[hreflang=hi]').click();
+			await expect(root).toHaveAttribute('lang', 'hi');
+			await choose(page, 'ur');
+			await expect(root).toHaveAttribute('dir', 'rtl');
+			await expect(table).toContainText('private.png');
+			await expect(page).toHaveURL(`${baseURL}hi/${app}`);
+			await page.reload();
+			await expect(root).toHaveAttribute('lang', 'hi');
+			await page.locator('header.top .brand').click();
+			await expect(root).toHaveAttribute('lang', 'ur');
+			await expect(page).toHaveURL(baseURL!);
+			expect(warnings).toEqual([]);
+		}
+	);
+
+	test('a missing translation never traps the picker or changes the public URL', async ({
+		page
+	}) => {
+		await page.route('**/assets/es.*.json', (route) => route.fulfill({ json: {} }));
+		await page.goto('es/tools/compress-pdf');
+		await expect(page.getByRole('alert')).toContainText('Could not load this language');
+		await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+		await expect(page.locator('h1')).toHaveText('Compress PDF');
+		await page.unroute('**/assets/es.*.json');
+		await choose(page, 'es');
+		await expect(page.locator('h1')).toHaveText(messages('es')['Compress PDF']!);
+		await expect(page).toHaveURL(/\/es\/tools\/compress-pdf$/);
+	});
+
+	test(
+		'Hindi PDF compression shows localized errors and hands a result to the Hindi checker',
+		base,
+		async ({ page, baseURL }) => {
+			const hi = messages('hi');
+			await page.goto('hi/tools/compress-pdf');
+			const main = page.getByRole('main');
+			const run = main.getByRole('button', { name: hi['Compress PDF']!, exact: true });
+			const pick = main.locator('input[type=file]').first();
+			await pick.setInputFiles(pdfFile('bad.pdf', Buffer.from('%PDF-1.7 broken')));
+			await run.click();
+			await expect(main.getByRole('alert')).toContainText(
+				hi["Couldn't read “{name}” as a PDF."]!.replace('{name}', 'bad.pdf')
+			);
+			await main.getByRole('button', { name: hi.Clear!, exact: true }).click();
+			await pick.setInputFiles(pdfFile('form.pdf', await makePdf(['Local'])));
+			await page
+				.getByRole('combobox', { name: hi.Compression! })
+				.selectOption({ label: hi['Fit a target size (KB)']! });
+			await expect(main.getByRole('spinbutton')).toHaveValue('200');
+			await run.click();
+			const result = main.getByRole('region', { name: hi.Results!, exact: true });
+			await expect(result).toContainText(hi['Meets size limit']!);
+			await result.getByRole('button', { name: hi['Application file checker']! }).click();
+			await expect(page).toHaveURL(`${baseURL}hi/tools/application-file-checker`);
+			const pdf = page.getByRole('region', { name: hi['Supporting PDF']!, exact: true });
+			await pdf.getByRole('button', { name: /form-compressed.pdf/ }).click();
+			await expect(pdf.getByRole('table')).toContainText('form-compressed.pdf');
+			await expect(pdf).toContainText(hi['Meets checked limits']!);
+		}
+	);
 
 	test('every picker choice updates the page without wrapping the header', async ({
 		page,

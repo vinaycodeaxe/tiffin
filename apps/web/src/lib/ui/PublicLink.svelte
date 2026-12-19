@@ -5,7 +5,7 @@
 	import Button from './Button.svelte';
 
 	let { path, afterResult = false }: { path: PublicTaskPath; afterResult?: boolean } = $props();
-	const tool = $derived(path.startsWith('/tools/'));
+	const tool = $derived(!path.startsWith('/recipes/'));
 	const label = $derived.by(() => {
 		if (afterResult) return tool ? tr('Copy public tool link') : tr('Copy public recipe link');
 		return tool ? tr('Copy tool link') : tr('Copy recipe link');

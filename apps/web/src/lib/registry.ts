@@ -10,6 +10,7 @@ import {
 	type ToolMeta
 } from '@tiffin/core';
 import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools/catalogue';
+import { taskPath } from '#lib/i18n/tool-pages.js';
 import { link } from '#lib/paths.js';
 import { recipeFilters, starterTask } from './recipes/tasks';
 import {
@@ -60,9 +61,9 @@ export function toolPath(tool: ToolMeta): `/tools/${string}` {
 }
 
 /** Link to a tool's page (base-aware), or to the catalogue for an unknown id. */
-export function toolHref(tool: ToolMeta | string): string {
+export function toolHref(tool: ToolMeta | string, locale?: string): string {
 	const t = typeof tool === 'string' ? registry.get(tool) : tool;
-	return link(t ? toolPath(t) : '/tools');
+	return link(t ? taskPath(toolSlug(t), locale) : '/tools');
 }
 
 /** The first four are the primary home shortcuts. Prefer everyday jobs to model downloads. */

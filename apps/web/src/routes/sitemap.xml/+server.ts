@@ -1,4 +1,5 @@
 import { starterRecipes, tools } from '@tiffin/tools';
+import { taskPath, toolLocales, translatedSlugs } from '#lib/i18n/tool-pages.js';
 import { toolPath } from '#lib/registry.js';
 import { publicUrl } from '#lib/site.js';
 
@@ -12,6 +13,7 @@ export function GET(): Response {
 		'/privacy',
 		'/about',
 		...tools.map((t) => toolPath(t)),
+		...translatedSlugs.flatMap((slug) => toolLocales.map((locale) => taskPath(slug, locale))),
 		...starterRecipes.map((r) => `/recipes/${r.id}` as const)
 	];
 	const urls = paths.map((p) => `\t<url><loc>${publicUrl(p)}</loc></url>`).join('\n');

@@ -103,10 +103,9 @@ class Prefs {
 		this.save();
 	}
 
-	/** Hydrate the English prerender first. Never replace an active editor to change its language. */
-	restore(): void {
-		this.apply();
-		void this.selectLanguage(this.savedLanguage, false);
+	/** Explicit language links never replace the saved interface preference. */
+	restoreLanguage(): Promise<void> {
+		return this.selectLanguage(this.savedLanguage, false);
 	}
 
 	async selectLanguage(locale: Locale, save = true): Promise<void> {

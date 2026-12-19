@@ -13,18 +13,20 @@
 		type Role,
 		type Rule
 	} from '@tiffin/tools/lib/application';
-	import { download } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import { studioDownloads } from '../downloads.js';
 	import {
+		examplePdf,
 		exampleSignature,
 		fixCopy,
 		initialFix,
 		inspect,
 		type CheckedFile,
-		type ImageFix
+		type ImageFix,
+		type SlotStatus
 	} from './check';
 	import { fileError } from './pdf';
 	import Measurements from './Measurements.svelte';
@@ -39,7 +41,7 @@
 		sample,
 		choices,
 		take,
-		occupied
+		showStatus
 	}: {
 		role: Role;
 		rule: Rule;
@@ -49,7 +51,7 @@
 		sample: boolean;
 		choices: TFile[];
 		take: (file: TFile) => void;
-		occupied: (value: boolean) => void;
+		showStatus: () => void;
 	} = $props();
 
 	const label = $derived(roleNames[role]);
@@ -57,11 +59,23 @@
 	const issue = $derived(invalidRule(rule, tr));
 	const icon = { photo: 'user-round', signature: 'signature', pdf: 'file-text' };
 	const outputs = ['jpeg', 'png', 'webp'] as const;
+	const downloads = studioDownloads();
+	let isSample = $state(false);
 	let original = $state.raw<CheckedFile>();
 	let applied = $state.raw<CheckedFile>();
 	let candidate = $state.raw<CheckedFile>();
 	const current = $derived(applied ?? original);
-	const after = $derived(candidate && report(rule, candidate.reading, preset).result);
+	const checked = $derived(current && report(rule, current.reading, preset));
+	const previewed = $derived(candidate && report(rule, candidate.reading, preset));
+	const after = $derived(previewed?.result);
+	const pageMismatch = $derived(
+		checked?.rows.some((r) => r.label === 'Pages' && r.verdict === 'fail')
+	);
+	const chooseLabel = $derived(
+		tr('Choose {value}', {
+			value: isPDF ? 'PDF' : (role === 'photo' ? tr('Photo') : tr('Signature')).toLowerCase()
+		})
+	);
 	let image = $state<ImageFix>();
 	let job = $state.raw<AbortController>();
 	let progress = $state<UiMessage>('');
@@ -70,12 +84,54 @@
 	let retry = $state.raw<TFile>();
 	let reports: HTMLDivElement | undefined = $state();
 
+	export function hasInput() {
+		return !!(current || retry || job);
+	}
+
+	// The overview gets only display labels, never a file, name or measurement.
+	export function status(): SlotStatus {
+		if (issue)
+			return { tone: 'fail', label: tr('Review manually'), action: tr('Edit requirements') };
+		if (job) return { tone: 'busy', label: tr('Working…'), action: tr('Cancel') };
+		if (error) return { tone: 'fail', label: tr('Needs a fix'), action: tr('Try again') };
+		if (!checked) return { tone: 'missing', label: tr('Missing'), action: chooseLabel };
+		const outcome = previewed ?? checked;
+		if (outcome.result !== 'pass') {
+			const fields = outcome.rows.filter((r) => r.verdict !== 'pass').map((r) => tr(r.label));
+			const fix = applied
+				? tr('Restore original')
+				: isPDF
+					? tr('Preview compression')
+					: tr('Preview fix');
+			if (
+				outcome.result === 'fail' &&
+				!previewed &&
+				!pageMismatch &&
+				!(current?.reading.format === 'pdf' && current.reading.signed)
+			)
+				fields.push(fix);
+			return {
+				tone: outcome.result,
+				label: outcome.result === 'fail' ? tr('Needs a fix') : tr('Review manually'),
+				action: fields.join(' · ')
+			};
+		}
+		if (previewed)
+			return { tone: 'review', label: tr('Preview'), action: tr('Apply copy & recheck') };
+		return {
+			tone: 'pass',
+			label: tr('Meets checked limits'),
+			action: applied ? tr('Download copy') : tr('Download original')
+		};
+	}
+
 	function clear() {
 		job?.abort();
 		job = undefined;
+		downloads.reset();
+		isSample = false;
 		retry = original = applied = candidate = undefined;
 		error = note = '';
-		occupied(false);
 	}
 	onDestroy(clear);
 	onMount(() => {
@@ -93,7 +149,7 @@
 	function cancel() {
 		job?.abort();
 		job = undefined;
-		if (!current && !retry) occupied(false);
+		if (!current && !retry) isSample = false;
 		note = 'Cancelled. No changes applied.';
 	}
 
@@ -117,22 +173,25 @@
 		}
 	}
 
-	async function select(input?: TFile) {
+	async function select(input?: TFile, example = !input) {
 		clear();
-		occupied(true);
+		isSample = example;
 		await run(uiLabel('Opening and checking…'), async (signal) => {
-			const file = input ?? (await exampleSignature());
+			const file = input ?? (await (isPDF ? examplePdf() : exampleSignature()));
 			if (signal.aborted) return;
 			retry = file;
 			const result = await inspect(file, role, signal);
 			if (signal.aborted) return;
 			original = result;
 			retry = undefined;
-			note = input
-				? ''
-				: uiLabel(
-						'Example only: these lines are a PNG and too wide. Preview a smaller JPEG below.'
-					);
+			if (example)
+				note = isPDF
+					? uiLabel(
+							'This sample scan exceeds 200 KB. Preview compression, then apply the copy to recheck it.'
+						)
+					: uiLabel(
+							'Example only: these lines are a PNG and too wide. Preview a smaller JPEG below.'
+						);
 		});
 	}
 
@@ -182,7 +241,8 @@
 {#if active}
 	<section class="card slot" aria-labelledby="slot-{role}">
 		<header>
-			<h3 id="slot-{role}"><Icon name={icon[role]} size={21} />{tr(label)}</h3>
+			<h3 id="slot-{role}" tabindex="-1"><Icon name={icon[role]} size={21} />{tr(label)}</h3>
+			{#if isSample}<Chip tone="accent">{tr('Sample')}</Chip>{/if}
 			{#if !current && !job}
 				<Chip tone={error ? 'danger' : 'neutral'}>{error ? tr('Needs a fix') : tr('Missing')}</Chip>
 			{/if}
@@ -228,7 +288,7 @@
 			</p>
 		{/if}
 
-		{#if !current && !job}
+		{#if (!current || isSample) && !job}
 			{#each choices as file, i (i)}
 				<button
 					class="assign"
@@ -245,6 +305,7 @@
 				title={tr('Add {label}', { label: tr(label) })}
 				accept={isPDF ? ['application/pdf'] : ['image/jpeg', 'image/png', 'image/webp']}
 				multiple={false}
+				onreject={(message: string) => (error = message)}
 				onfiles={([file]: File[]) => {
 					if (file) void select({ name: file.name, type: file.type, blob: file });
 				}}
@@ -252,7 +313,7 @@
 				{#snippet children(choose)}
 					<div class="picker">
 						<Button icon="folder-open" onclick={choose}>
-							{tr('Choose {value}', { value: isPDF ? 'PDF' : role })}
+							{isSample ? tr('Use my own file') : chooseLabel}
 						</Button>
 						<span class="muted">
 							{tr('or drop one {value}', { value: isPDF ? 'PDF' : tr('JPEG, PNG or WebP') })}
@@ -264,7 +325,9 @@
 		{#if error}<p class="error" role="alert">{tr(error)}</p>{/if}
 		{#if retry && !job}
 			<div>
-				<Button size="sm" icon="refresh-cw" onclick={() => select(retry)}>{tr('Try again')}</Button>
+				<Button size="sm" icon="refresh-cw" onclick={() => select(retry, isSample)}>
+					{tr('Try again')}
+				</Button>
 			</div>
 		{/if}
 		<div class="row status" role="status">
@@ -275,7 +338,7 @@
 				<span>{tr(note)}</span>
 			{/if}
 			{#if current && !issue}
-				{@const outcome = after ?? report(rule, current.reading, preset).result}
+				{@const outcome = after ?? checked?.result}
 				<span class="visually-hidden">
 					{tr(label)}{candidate ? ' ' + tr('preview') : ''}: {outcome === 'pass'
 						? tr('Meets checked limits')
@@ -333,7 +396,7 @@
 				</div>
 			{:else if !job}
 				<div class="row">
-					<Button icon="download" onclick={() => download(current.file)}>
+					<Button icon="download" onclick={() => downloads.save(current.file)}>
 						{applied ? tr('Download copy') : tr('Download original')}
 					</Button>
 					{#if applied}
@@ -349,7 +412,7 @@
 						</Button>
 					{/if}
 				</div>
-				{#if !applied && !(current.reading.format === 'pdf' && current.reading.signed)}
+				{#if !applied && !pageMismatch && !(current.reading.format === 'pdf' && current.reading.signed)}
 					<div class="fix">
 						{#if image}
 							<div class="fields">
@@ -420,6 +483,13 @@
 					</div>
 				{/if}
 			{/if}
+		{/if}
+		{#if current || error || issue}
+			<div class="row">
+				<Button variant="ghost" size="sm" icon="arrow-up" onclick={showStatus}>
+					{tr('Back to file status')}
+				</Button>
+			</div>
 		{/if}
 	</section>
 {/if}

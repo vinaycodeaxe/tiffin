@@ -1,56 +1,94 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { taskPath } from '#lib/i18n/tool-pages.js';
 	import type { TFile } from '@tiffin/core';
 	import {
 		checklist,
 		decodeChecklist,
 		presets,
+		formats,
 		roleNames,
 		roles,
 		sources,
 		type Checklist,
 		type Preset,
 		type Role,
-		type Rule
+		type Rule,
+		type Rules
 	} from '@tiffin/tools/lib/application';
 	import { savedCodes } from '#lib/stores/checklists.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import BlankChecklist from './applicants/BlankChecklist.svelte';
+	import type { SlotStatus } from './applicants/check';
 	import ChecklistActions from './applicants/ChecklistActions.svelte';
 	import FileSlot from './applicants/FileSlot.svelte';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	let pending = $state.raw<TFile[]>([]);
 	let sheet = $state.raw(checklist('custom'));
-	let occupied = $state<Partial<Record<Role, boolean>>>({});
+	type Slot = { hasInput(): boolean; status(): SlotStatus };
+	let slots = $state<Partial<Record<Role, Slot>>>({});
 	let generation = $state(0);
-	let sample = $state(false);
+	let sample = $state<'signature' | 'pdf'>();
 	let incoming = $state.raw<Checklist | null>();
 	let linkError = $state('');
+	let omitted: Rules = {};
+	let upload: Rule | undefined;
 	const defaults = checklist('custom').rules;
 	const enabled = $derived(roles.filter((role) => sheet.rules[role]));
-	const hasFiles = $derived(pending.length || roles.some((role) => occupied[role]));
+	const hasFiles = $derived(pending.length || roles.some((role) => slots[role]?.hasInput()));
 	const hiddenFiles = $derived(
 		roles.some(
-			(role) => occupied[role] && (!sheet.rules[role] || sheet.rules[role]?.format === 'live')
+			(role) =>
+				slots[role]?.hasInput() && (!sheet.rules[role] || sheet.rules[role]?.format === 'live')
 		)
 	);
+	const path = $derived(taskPath('application-file-checker', page.params.lang));
 
-	function start(next: Checklist, example = false) {
-		generation++;
+	function setRules(next: Checklist) {
+		omitted = {};
+		upload = undefined;
 		sheet = next;
+	}
+
+	function jump(id: string) {
+		const heading = document.getElementById(id);
+		heading?.focus({ preventScroll: true });
+		heading?.scrollIntoView({ block: 'start', behavior: 'instant' });
+	}
+
+	function start(example?: 'signature' | 'pdf') {
+		if (example && hasFiles) return;
+		generation++;
 		pending = [];
 		sample = example;
+		setRules(
+			example === 'pdf'
+				? { preset: 'custom', rules: { pdf: { format: 'pdf', maxKB: 200, maxPages: 1 } } }
+				: checklist(example ? 'gate-2027' : 'custom')
+		);
+		if (example) void tick().then(() => jump(`slot-${example}`));
 	}
 	function change(role: Role, rule?: Rule) {
 		sheet = { preset: 'custom', rules: { ...sheet.rules, [role]: rule } };
 	}
 
+	function include(role: Role, enabled: boolean) {
+		if (!enabled) omitted[role] = sheet.rules[role];
+		change(role, enabled ? (omitted[role] ?? defaults[role]) : undefined);
+	}
+
+	function livePhoto(live: boolean) {
+		if (live) upload = sheet.rules.photo;
+		change('photo', live ? { format: 'live' } : (upload ?? defaults.photo));
+	}
+
 	function accept(next?: Checklist) {
-		if (next) start(next);
+		if (next) setRules(next);
 		incoming = undefined;
 		void goto(location.pathname, { shallow: true, replace: true, reset: false }).catch(() => {
 			linkError = 'Could not clear the link. Reloading will reopen it.';
@@ -90,9 +128,13 @@
 			<h2>{tr('Review shared requirements')}</h2>
 			<BlankChecklist sheet={incoming} />
 			<p>
-				{tr(
-					'Compare these limits with the current notice before using them. Applying starts with empty file slots.'
-				)}
+				{hasFiles
+					? tr(
+							'Compare these limits with the current notice. Applying them keeps your files in place.'
+						)
+					: tr(
+							'Compare these limits with the current notice before using them. Applying starts with empty file slots.'
+						)}
 			</p>
 			<Button variant="primary" onclick={() => incoming && accept(incoming)}>
 				{tr('Apply requirements')}
@@ -104,9 +146,10 @@
 				)}
 			</p>
 		{/if}
-		<Button onclick={() => accept(checklist('custom'))}>{tr('Start blank')}</Button>
 		{#if hasFiles}
 			<Button variant="ghost" onclick={() => accept()}>{tr('Keep current checklist')}</Button>
+		{:else}
+			<Button onclick={() => accept(checklist('custom'))}>{tr('Start blank')}</Button>
 		{/if}
 	</section>
 {/if}
@@ -119,13 +162,28 @@
 			<select
 				class="input"
 				value={sheet.preset}
-				onchange={(e) => (sheet = checklist(e.currentTarget.value as Preset))}
+				onchange={(e) => setRules(checklist(e.currentTarget.value as Preset))}
 			>
 				{#each Object.entries(presets) as [id, name] (id)}
 					<option value={id}>{tr(name)}</option>
 				{/each}
 			</select>
 		</label>
+		{#if !hasFiles}
+			<div class="examples">
+				<Button icon="file-text" onclick={() => start('pdf')}>
+					{tr('Try a sample PDF · 1 page, 200 KB limit')}
+				</Button>
+				<Button icon="signature" onclick={() => start('signature')}>
+					{tr('Try example mismatch')}
+				</Button>
+			</div>
+		{/if}
+		<section class="reuse" aria-label={tr('Save or share requirements')}>
+			{#key [sheet, path]}
+				<ChecklistActions {sheet} {path} />
+			{/key}
+		</section>
 		{#if sheet.preset === 'custom'}
 			<p>
 				{tr(
@@ -158,33 +216,59 @@
 						type="checkbox"
 						checked={!!sheet.rules[role]}
 						disabled={sheet.preset === 'ssc-chsl-2026' && role === 'photo'}
-						onchange={(e) => change(role, e.currentTarget.checked ? defaults[role] : undefined)}
+						onchange={(e) => include(role, e.currentTarget.checked)}
 					/>
 					{tr(roleNames[role])}{sheet.rules[role]?.format === 'live' ? ' ' + tr('· live') : ''}
 				</label>
 			{/each}
+			{#if sheet.preset === 'custom' && sheet.rules.photo}
+				<label>
+					<input
+						type="checkbox"
+						role="switch"
+						checked={sheet.rules.photo.format === 'live'}
+						onchange={(e) => livePhoto(e.currentTarget.checked)}
+					/>
+					{tr(formats.live)}
+				</label>
+			{/if}
 		</fieldset>
 		<p class="muted">
 			{tr('Partial sets are fine. Switching requirements changes the checks, not your files.')}
 		</p>
-		{#if !hasFiles}
-			<Button icon="play" onclick={() => start(checklist('gate-2027'), true)}>
-				{tr('Try example mismatch')}
-			</Button>
-		{/if}
-		<Button variant="ghost" icon="refresh-cw" onclick={() => start(checklist('custom'))}>
+		<Button variant="ghost" icon="refresh-cw" onclick={() => start()}>
 			{tr('Reset checklist')}
 		</Button>
 	</aside>
 	<div class="slots">
 		<div>
-			<h2>{tr('Check your files')}</h2>
+			<h2 id="file-status" tabindex="-1">{tr('Check your files')}</h2>
 			<p class="muted">
 				{tr(
 					'Choose a role for each file. Only the listed limits are checked, not identity, visual quality or acceptance.'
 				)}
 			</p>
 		</div>
+		{#if enabled.length}
+			<nav class="overview" aria-label={tr('File status')}>
+				{#each enabled as role (role)}
+					{@const state =
+						sheet.rules[role]?.format === 'live'
+							? { tone: 'review', label: tr('Live photo'), action: tr(formats.live) }
+							: slots[role]?.status()}
+					{#if state}
+						<a href="#slot-{role}" class={state.tone}>
+							<span>
+								<strong>{tr(roleNames[role])}</strong>
+								<span class="outcome">{state.label}</span>
+							</span>
+							<span class="muted">{state.action}</span>
+							<Icon name="arrow-down" size={16} />
+						</a>
+					{/if}
+				{/each}
+			</nav>
+		{/if}
 		{#if pending.length}
 			<p class="notice" role="status">
 				{tr('Assign your selected files below. Files already on the shelf stay there separately.')}
@@ -205,7 +289,7 @@
 				{@const rule = sheet.rules[role]}
 				{#if rule?.format === 'live'}
 					<section class="card live" aria-label={tr('Live photo')}>
-						<h3>
+						<h3 id="slot-{role}" tabindex="-1">
 							<Icon name="camera" size={20} />
 							{tr('Photo · Complete on the official portal')}
 						</h3>
@@ -217,18 +301,16 @@
 					</section>
 				{/if}
 				<FileSlot
+					bind:this={slots[role]}
 					{role}
 					rule={rule ?? defaults[role]!}
 					active={!!rule && rule.format !== 'live'}
 					preset={sheet.preset}
 					change={(r: Rule) => change(role, r)}
-					sample={sample && role === 'signature'}
+					sample={sample === role}
 					choices={pending.filter((f) => (f.type === 'application/pdf') === (role === 'pdf'))}
 					take={(file: TFile) => (pending = pending.filter((f) => f !== file))}
-					occupied={(value: boolean) => {
-						occupied[role] = value;
-						if (value && role === 'signature') sample = false;
-					}}
+					showStatus={() => jump('file-status')}
 				/>
 			{/each}
 		{/key}
@@ -238,17 +320,14 @@
 			)}
 		</p>
 	</div>
-	<section class="card setup" aria-label={tr('Save or share requirements')}>
-		{#key sheet}
-			<ChecklistActions {sheet} />
-		{/key}
-	</section>
 </div>
 
 <style>
 	.workspace,
 	.slots,
 	.setup,
+	.examples,
+	.overview,
 	.reference,
 	.source {
 		display: grid;
@@ -261,10 +340,75 @@
 		gap: var(--s-3);
 		grid-template-columns: minmax(0, 1fr);
 	}
+	.examples {
+		gap: var(--s-2);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+	}
+	.reuse {
+		border-block: 1px solid var(--line);
+		padding-block: var(--s-3);
+	}
+	.overview {
+		gap: var(--s-2);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+		align-items: stretch;
+	}
+	.overview a {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-content: start;
+		gap: 4px;
+		padding: var(--s-3);
+		text-align: start;
+		border-radius: var(--r-input);
+		border: 1px solid var(--line);
+		background: var(--surface);
+		color: var(--text);
+		font-size: var(--fs-14);
+		overflow-wrap: anywhere;
+	}
+	.overview a:hover {
+		border-color: var(--accent);
+	}
+	.overview a > span {
+		grid-column: 1;
+	}
+	.overview :global(svg) {
+		grid-area: 1 / 2;
+		color: var(--accent);
+	}
+	.outcome {
+		display: block;
+	}
+	.fail .outcome {
+		color: var(--danger);
+	}
+	.review .outcome {
+		color: var(--warning);
+	}
+	.pass .outcome {
+		color: var(--success);
+	}
+	@media (max-width: 620px) {
+		.overview {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.overview a {
+			grid-template-columns: 1fr 0.9fr auto;
+			align-items: center;
+			padding-block: var(--s-2);
+		}
+		.overview a > span + span {
+			grid-column: 2;
+		}
+		.overview :global(svg) {
+			grid-area: 1 / 3;
+		}
+	}
 	.workspace[hidden] {
 		display: none;
 	}
-	.review {
+	.setup.review {
 		max-width: 640px;
 		margin-inline: auto;
 	}
@@ -333,12 +477,7 @@
 	@media (min-width: 880px) {
 		.workspace {
 			grid-template-columns: 304px minmax(0, 1fr);
-			grid-template-rows: auto 1fr;
 			gap: var(--s-5);
-		}
-		.slots {
-			grid-column: 2;
-			grid-row: 1 / span 2;
 		}
 	}
 	@media (max-width: 879px) {

@@ -14,6 +14,14 @@ export const previewText: Partial<Record<PublicTaskPath, [string, string, string
 		'Pick moments or capture frames at intervals.'
 	],
 	'/tools/compress-pdf': ['Compress', 'a PDF.', 'Set a target like 200 KB. Check the final size.'],
+	'/es/tools/compress-pdf': ['Comprime', 'tu PDF.', 'Elige un límite y comprueba el tamaño final.'],
+	'/hi/tools/compress-pdf': ['PDF का आकार', 'घटाएँ', '200 KB का लक्ष्य रखें और नतीजा जाँचें।'],
+	'/es/tools/application-file-checker': [
+		'Tus archivos',
+		'de solicitud.',
+		'Revisa tu foto, tu firma y el PDF.'
+	],
+	'/hi/tools/application-file-checker': ['आवेदन की', 'फ़ाइलें जाँचें', 'फ़ोटो, हस्ताक्षर और PDF की जाँच करें।'],
 	'/tools/screen-recording-redactor': [
 		'Redact screen',
 		'recordings.',
@@ -36,11 +44,20 @@ export const previewText: Partial<Record<PublicTaskPath, [string, string, string
 	]
 };
 
+export const benefits = {
+	en: ['No uploads', 'No sign-up', 'Works offline'],
+	es: ['Sin subidas', 'Sin registro', 'Sin conexión'],
+	hi: ['अपलोड नहीं', 'पंजीकरण नहीं', 'ऑफ़लाइन भी']
+};
+
 export function previewFor(path: PublicTaskPath) {
 	const lines = previewText[path];
 	if (!lines) return;
+	const locale = path.startsWith('/hi/') ? 'hi' : path.startsWith('/es/') ? 'es' : 'en';
+	const prefix = locale === 'en' ? '' : `${locale}-`;
+	const end = locale === 'hi' ? '।' : '.';
 	return {
-		path: `/previews/${path.split('/').pop()}.png` as const,
-		alt: `Tiffin — ${lines.join(' ')} No uploads. No sign-up. Works offline.`
+		path: `/previews/${prefix}${path.split('/').pop()}.png` as const,
+		alt: `Tiffin — ${lines.join(' ')} ${benefits[locale].join(`${end} `)}${end}`
 	};
 }

@@ -2,6 +2,14 @@ import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
 import { tools } from '@tiffin/tools';
 import packs from '@tiffin/tools/ai/packs.json';
+import {
+	hasTranslation,
+	isToolLocale,
+	taskPath,
+	toolLocales,
+	versions,
+	type ToolLocale
+} from '#lib/i18n/tool-pages.js';
 import { link } from '#lib/paths.js';
 import { previewFor } from '#lib/previews.server.js';
 import {
@@ -11,13 +19,16 @@ import {
 	registry,
 	toolCard,
 	toolHref,
-	toolPath,
 	toolSlug
 } from '#lib/registry.js';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
 const pages = new Map(tools.map((tool) => [toolSlug(tool), tool]));
-export const entries: EntryGenerator = () => [...pages.keys()].map((slug) => ({ slug }));
+export const entries: EntryGenerator = () =>
+	[...pages.keys()].flatMap((slug) => [
+		{ slug },
+		...(hasTranslation(slug) ? toolLocales.map((lang) => ({ lang, slug })) : [])
+	]);
 
 // Public links can start a different task with a new file. Results handoffs cannot.
 const related: Record<string, string[]> = {
@@ -539,11 +550,11 @@ const related: Record<string, string[]> = {
 	]
 };
 
-function guideLink(id: string) {
+function guideLink(id: string, locale?: ToolLocale) {
 	switch (id) {
 		case 'pdf.compress':
 			return {
-				href: toolHref('utility.application'),
+				href: toolHref('utility.application', locale),
 				label: 'Check a signed PDF without rewriting it'
 			};
 		case 'image.signature':
@@ -583,23 +594,30 @@ function guideLink(id: string) {
  * (related tiles, recipes), serialized into its HTML — not the whole catalogue in its JavaScript.
  */
 export const load: PageServerLoad = ({ params }) => {
-	const tool = pages.get(params.slug);
-	if (!tool) error(404, uiLabel('Tool not found'));
+	const { slug, lang } = params;
+	const tool = pages.get(slug);
+	if (!tool || (lang !== undefined && (!isToolLocale(lang) || !hasTranslation(slug))))
+		error(404, uiLabel('Tool not found'));
 	const next = registry.nextSteps(tool).filter((t) => t.id !== tool.id);
 	const same = registry
 		.byCategory(tool.category)
 		.filter((t) => t.id !== tool.id && !next.includes(t));
 	const category = CATEGORIES.find((c) => c.id === tool.category);
-	const path = toolPath(tool);
+	const path = taskPath(slug, lang);
 	return {
 		tool,
 		path,
+		versions: versions(slug),
+		locale: lang,
 		preview: previewFor(path),
-		guide: guideLink(tool.id),
+		guide: guideLink(tool.id, lang),
 		category: category ? { id: category.id, title: category.title } : null,
 		related: (
 			related[tool.id]?.map((id) => registry.require(id)) ?? [...next, ...same].slice(0, 6)
-		).map(toolCard),
+		).map((related) => ({
+			...toolCard(related),
+			href: toolHref(related, lang)
+		})),
 		recipes: homeRecipes
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)

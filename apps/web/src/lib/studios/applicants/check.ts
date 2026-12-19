@@ -7,9 +7,10 @@ import {
 	type UiMessage
 } from '@tiffin/core';
 import type { ImageType, Preset, Reading, Role, Rule } from '@tiffin/tools/lib/application';
+import type { Verdict } from '@tiffin/tools/lib/byte-limits';
 import { decodeImage, formatFromMime, FORMAT_EXT } from '@tiffin/tools/lib/image';
 import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
-import { throwIfAborted } from '@tiffin/tools/lib/util';
+import { throwIfAborted, u8Part } from '@tiffin/tools/lib/util';
 import { catalogue } from '#lib/catalogue.js';
 import { executor, getDevice } from '#lib/engine/executor.js';
 import { openDocument, pagePreview } from './pdf';
@@ -18,6 +19,12 @@ export interface CheckedFile {
 	file: TFile;
 	reading: Reading;
 	preview: Blob;
+}
+
+export interface SlotStatus {
+	tone: Verdict | 'busy' | 'missing';
+	label: string;
+	action: string;
 }
 
 export async function inspect(input: TFile, role: Role, signal: AbortSignal): Promise<CheckedFile> {
@@ -176,4 +183,38 @@ export async function exampleSignature(): Promise<TFile> {
 		type: 'image/png',
 		blob: await canvasToBlob(canvas, 'image/png')
 	};
+}
+
+/** A single illustrated scan. Paper grain makes the lossless image genuinely compressible. */
+export async function examplePdf(): Promise<TFile> {
+	const { PDFDocument } = await import('@cantoo/pdf-lib');
+	const canvas = document.createElement('canvas');
+	canvas.width = 760;
+	canvas.height = 960;
+	const g = canvas.getContext('2d');
+	if (!g) throw new ToolError('Could not draw the sample scan.');
+	const paper = g.createImageData(canvas.width, canvas.height);
+	let seed = 42;
+	for (let i = 0; i < paper.data.length; i += 4) {
+		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+		paper.data[i] = paper.data[i + 1] = paper.data[i + 2] = 224 + (seed >>> 27);
+		paper.data[i + 3] = 255;
+	}
+	g.putImageData(paper, 0, 0);
+	g.fillStyle = '#17396f';
+	g.fillRect(64, 68, 632, 10);
+	g.font = 'bold 86px sans-serif';
+	g.fillText('PDF', 64, 202);
+	g.font = '36px sans-serif';
+	g.fillText('1 / 1', 596, 200);
+	for (let i = 0; i < 12; i++) {
+		g.fillStyle = i % 4 === 0 ? '#116563' : '#728190';
+		g.fillRect(64, 284 + i * 48, i % 4 === 0 ? 264 : 632 - (i % 3) * 52, 14);
+	}
+	const scan = await canvasToBlob(canvas, 'image/png');
+	const pdf = await PDFDocument.create();
+	const image = await pdf.embedPng(await scan.arrayBuffer());
+	pdf.addPage([380, 480]).drawImage(image, { width: 380, height: 480 });
+	const type = 'application/pdf';
+	return { name: 'example-scan.pdf', type, blob: new Blob([u8Part(await pdf.save())], { type }) };
 }

@@ -3,17 +3,19 @@
 	import { ToolError, messageDetail, type UiMessage } from '@tiffin/core';
 
 	import { encodeChecklist, type Checklist } from '@tiffin/tools/lib/application';
-	import { download } from '#lib/files.js';
+	import type { ToolPath } from '#lib/i18n/tool-pages.js';
 	import { pageUrl } from '#lib/paths.js';
 	import { saveCode } from '#lib/stores/checklists.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import { studioDownloads } from '../downloads.js';
 	import BlankChecklist from './BlankChecklist.svelte';
 	import { previewUrl } from './pdf';
 
-	let { sheet }: { sheet: Checklist } = $props();
+	let { sheet, path }: { sheet: Checklist; path: ToolPath } = $props();
+	const downloads = studioDownloads();
 	const code = $derived(encodeChecklist(sheet));
-	const url = $derived(code ? `${pageUrl('/tools/application-file-checker')}#check=${code}` : '');
+	const url = $derived(code ? `${pageUrl(path)}#check=${code}` : '');
 	let sharing = $state(false);
 	let saved = $state(false);
 	let error = $state<UiMessage>('');
@@ -50,17 +52,12 @@
 </script>
 
 <div class="actions">
-	<h2>{tr('Reuse these requirements')}</h2>
-	<p class="muted">{tr('Only rules are saved or shared, never files.')}</p>
+	<h3>{tr('Reuse these requirements')}</h3>
 	{#if !code}
 		<p role="status">{tr('Include a role and check the limits first.')}</p>
 	{/if}
-	<Button disabled={!code} onclick={save}>{tr('Save on this device')}</Button>
-	{#if saved}<p class="saved" role="status">
-			{tr('Requirements saved. Reopen or delete on Home.')}
-		</p>{/if}
 	<Button
-		icon="share-2"
+		icon="qr-code"
 		disabled={!code}
 		aria-expanded={sharing}
 		onclick={() => (sharing = !sharing)}
@@ -72,6 +69,7 @@
 		<label>
 			{tr('Link preview')}<input
 				class="input"
+				dir="ltr"
 				readonly
 				value={url}
 				onclick={(e) => e.currentTarget.select()}
@@ -83,7 +81,7 @@
 			<Button
 				size="sm"
 				icon="download"
-				onclick={() => qr && download({ name: 'checklist.png', type: 'image/png', blob: qr })}
+				onclick={() => qr && downloads.save({ name: 'checklist.png', type: 'image/png', blob: qr })}
 			>
 				{tr('Download QR')}
 			</Button>
@@ -92,7 +90,15 @@
 				{tr('Make QR code')}
 			</Button>
 		{/if}
+	{:else}
+		<p class="muted">{tr('Only rules are saved or shared, never files.')}</p>
 	{/if}
+	<Button size="sm" variant="ghost" disabled={!code} onclick={save}>
+		{tr('Save on this device')}
+	</Button>
+	{#if saved}<p class="saved" role="status">
+			{tr('Requirements saved. Reopen or delete on Home.')}
+		</p>{/if}
 	{#if error}<p class="error" role="alert">{tr(error)}</p>{/if}
 </div>
 
@@ -103,7 +109,7 @@
 		gap: var(--s-2);
 		font-size: var(--fs-14);
 	}
-	h2 {
+	h3 {
 		font-size: var(--fs-16);
 	}
 	img {

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { page } from '$app/state';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import {
 		extOf,
@@ -139,7 +140,7 @@
 
 	function continueWith(next: ToolMeta) {
 		if (!cat) return;
-		void ui.openWithFiles(cat.toolHref(next), results, next, tool?.id);
+		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, tool?.id);
 	}
 
 	async function copyText() {
@@ -228,7 +229,7 @@
 						{@const verdict = verdicts[i]}
 						<span class="limit" class:miss={verdict !== 'pass'}>
 							{tr('{size} bytes · {value}{max} KB — {value2}', {
-								size: f.blob.size.toLocaleString('en-US'),
+								size: f.blob.size.toLocaleString(language.current),
 								value: target.min ? `${target.min}–` : tr('Max') + ' ',
 								max: target.max,
 								value2:

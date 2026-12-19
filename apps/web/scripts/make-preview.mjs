@@ -1,11 +1,18 @@
 // Render once with `node scripts/make-preview.mjs`. Only the PNGs ship, not the artwork or a new font.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { previewFor, previewText } from '../src/lib/previews.server.ts';
+import { benefits, previewFor, previewText } from '../src/lib/previews.server.ts';
 
 const font = readFileSync(
 	new URL(import.meta.resolve('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'))
 ).toString('base64');
+const devanagari = ['500Medium', '700Bold']
+	.map((weight) => {
+		const file = `@expo-google-fonts/noto-sans-devanagari/${weight}/NotoSansDevanagari_${weight}.ttf`;
+		const ttf = readFileSync(new URL(import.meta.resolve(file))).toString('base64');
+		return `@font-face { font-family: Noto; font-weight: ${weight.slice(0, 3)}; src: url(data:font/ttf;base64,${ttf}) }`;
+	})
+	.join('\n');
 const icon = readFileSync(new URL('../static/icons/icon.svg', import.meta.url), 'base64');
 const logo = readFileSync(new URL('../src/lib/recipes/sample-logo.svg', import.meta.url), 'base64');
 const bars = [20, 52, 38, 90, 124, 58, 24, 74, 110, 44, 66, 24, 36];
@@ -92,6 +99,21 @@ const art = {
 			<path d="M-45 -45L-10 -10H-46M-10 -10V-46M45 45L10 10H46M10 10V46"
 				fill="none" stroke="#172000" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
 		</g>`,
+	'/tools/application-file-checker': `
+		<g transform="translate(903 116) rotate(9)" filter="url(#lift)">${pdf}</g>
+		<g transform="translate(709 178) rotate(-8)" filter="url(#lift)">
+			<rect width="188" height="218" rx="20" fill="#67e8f9"/>
+			<circle cx="94" cy="76" r="45" fill="#19273f"/>
+			<path d="M22 198Q22 132 94 132T166 198Z" fill="#19273f"/>
+		</g>
+		<g transform="translate(802 364) rotate(6)" filter="url(#lift)">
+			<rect width="242" height="106" rx="16" fill="#f5f6fa"/>
+			<path d="M20 68Q105 -26 66 58T106 54Q122 37 115 57T135 51Q151 70 212 35M33 86L202 67" stroke="#174ba0" stroke-width="5" stroke-linecap="round" fill="none"/>
+		</g>
+		<g transform="translate(1065 430)" filter="url(#lift)">
+			<circle r="65" fill="#c6f432"/>
+			<path d="M-30 0L-9 22L31 -22" stroke="#172000" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+		</g>`,
 	'/tools/screen-recording-redactor': `
 		<g transform="translate(711 169) rotate(-5)" filter="url(#lift)">
 			<rect width="386" height="286" rx="22" fill="#f5f6fa"/>
@@ -149,14 +171,16 @@ const art = {
 const browser = await chromium.launch();
 try {
 	const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-	async function render(path, [first, second, caption], illustration) {
+	async function render(path, [first, second, caption], illustration, locale = 'en') {
 		if (!illustration) throw new Error(`No illustration for ${path}`);
+		const [uploads, signup, offline] = benefits[locale];
 		await page.setContent(`<!doctype html>
 		<style>
 			@font-face { font-family: Geist; font-weight: 100 900; src: url(data:font/woff2;base64,${font}) }
 			body { margin: 0; background: #0e0f12; font: 500 26px Geist; color: #f2f3f5 }
 			svg { display: block }
 			.headline { font-size: 86px; font-weight: 720; letter-spacing: -4.5px }
+			${locale === 'hi' ? `${devanagari} body { font-family: Geist, Noto } .headline { font-size: 80px; letter-spacing: normal }` : ''}
 		</style>
 		<svg viewBox="0 0 1200 630" fill="currentColor">
 			<defs>
@@ -179,7 +203,7 @@ try {
 			<text x="72" y="425" fill="#d2d7df" font-size="27">${caption}</text>
 			<g transform="translate(73 531)" fill="#67e8f9" font-size="25" font-weight="600">
 				<path d="m0 -9 7 7 15 -16m183 9 7 7 15 -16m177 9 7 7 15 -16" stroke="#67e8f9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-				<text x="36">No uploads</text><text x="241">No sign-up</text><text x="440">Works offline</text>
+				<text x="36">${uploads}</text><text x="241">${signup}</text><text x="440">${offline}</text>
 			</g>
 			<g fill="none" stroke="#7eacbc" stroke-opacity=".55">
 				<circle cx="918" cy="312" r="231" stroke-dasharray="3 9"/>
@@ -205,7 +229,8 @@ try {
 	);
 	mkdirSync(new URL('../static/previews/', import.meta.url), { recursive: true });
 	for (const [path, lines] of Object.entries(previewText)) {
-		await render(previewFor(path).path, lines, art[path]);
+		const locale = path.match(/^\/(hi|es)\//)?.[1];
+		await render(previewFor(path).path, lines, art[locale ? path.slice(3) : path], locale);
 	}
 } finally {
 	await browser.close();

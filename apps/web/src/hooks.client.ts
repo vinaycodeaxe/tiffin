@@ -1,5 +1,17 @@
-import type { HandleClientError } from '@sveltejs/kit/hooks';
+import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { navigating } from '$app/state';
+import { language } from '#lib/i18n/messages.svelte.js';
+import { isToolLocale } from '#lib/i18n/tool-pages.js';
+import { prefs } from '#lib/stores/prefs.svelte.js';
+
+// Leave the translated HTML visible until its matching pack is ready to hydrate.
+export const init: ClientInit = async () => {
+	const root = document.documentElement;
+	if (!isToolLocale(root.lang)) return;
+	await prefs.selectLanguage(root.lang, false);
+	// An uncached or invalid pack leaves the English controls and a retryable language picker.
+	root.lang = language.current;
+};
 
 /** The page a URL shows: its path and query. */
 const pageOf = (url: URL) => url.pathname + url.search;

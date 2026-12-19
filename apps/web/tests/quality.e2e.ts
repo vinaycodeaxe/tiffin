@@ -213,6 +213,40 @@ test(
 	}
 );
 
+test(
+	'the Hindi checklist and its PDF example restart offline without downloading other languages',
+	{ tag: '@base' },
+	async ({ page, context, browserName }) => {
+		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		const languages = new Set<string>();
+		context.on('request', (req) => {
+			const match = /\/assets\/(keys|[a-z]{2}(?:-[A-Z]{2})?)\.[^.]+\.json$/.exec(req.url());
+			if (match?.[1]) languages.add(match[1]);
+		});
+		await page.goto('tools/merge-pdf');
+		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+		expect([...languages]).toEqual([]);
+		await page.goto('hi/tools/application-file-checker');
+		async function useExample() {
+			await expect(page.locator('h1')).toHaveText('आवेदन की फ़ाइलें जाँचें');
+			await page.getByRole('button', { name: /नमूना PDF.*200 KB/ }).click();
+			await page.getByRole('button', { name: 'छोटी की गई कॉपी देखें' }).click();
+			await page.getByRole('button', { name: 'कॉपी लागू करें और दोबारा जाँचें' }).click();
+			await expect(page.getByRole('button', { name: 'कॉपी डाउनलोड करें' })).toBeVisible();
+		}
+		await useExample();
+		expect([...languages].sort()).toEqual(['hi', 'keys']);
+		await offline(page);
+		await page.reload();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+		await useExample();
+		await page.locator('main a[hreflang=en]').click();
+		await expect(page.locator('h1')).toHaveText('Application file checker');
+		await expect(page.getByRole('button', { name: 'Download copy' })).toBeVisible();
+		await context.setOffline(false);
+	}
+);
+
 test('creator and print downloads work after use with only the offline cache', async ({
 	page,
 	context,
@@ -499,6 +533,8 @@ for (const path of [
 	'tools',
 	'tools/merge-pdf',
 	'tools/application-file-checker',
+	'es/tools/application-file-checker',
+	'hi/tools/compress-pdf',
 	'tools/resume-readability-checker',
 	'tools/json-studio',
 	'tools/word-counter',

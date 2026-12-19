@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { hasTranslation, isToolLocale } from '#lib/i18n/tool-pages.js';
 	import '@fontsource-variable/geist';
 	import '@fontsource-variable/geist-mono';
 	import '@fontsource/atkinson-hyperlegible-next/400.css';
@@ -7,6 +8,7 @@
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { browser, dev, version } from '$app/env';
+	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { installTrustedTypes } from '#lib/trusted-types.js';
 	import { offlineUpkeep } from '#lib/offline.js';
@@ -32,11 +34,29 @@
 	if (browser) installTrustedTypes();
 
 	let waiting: ServiceWorker | null = null;
+	let englishLink = false;
+
+	// Wait for real navigations, never for hover preloads. Reusing the same tool route keeps
+	// the files and ongoing work in memory while following a language link.
+	onNavigate(({ from, to }) => {
+		if (!from?.params || !to?.params || from.url.pathname === to.url.pathname) return;
+		const { lang, slug } = to.params;
+		const restore = englishLink || isToolLocale(from.params.lang);
+		englishLink = false;
+		if (isToolLocale(lang) && slug && hasTranslation(slug))
+			return prefs.selectLanguage(lang, false);
+		if (isToolLocale(from.params.lang) && slug === from.params.slug) {
+			englishLink = true;
+			return prefs.selectLanguage('en', false);
+		}
+		if (restore) return prefs.restoreLanguage();
+	});
 
 	onMount(() => {
 		// Signals that the app is interactive (used by end-to-end tests).
 		document.documentElement.dataset.ready = 'true';
-		prefs.restore();
+		prefs.apply();
+		if (!isToolLocale(page.params.lang)) void prefs.restoreLanguage();
 		ledger.start();
 		install.init();
 		void shelf.load();
@@ -138,6 +158,7 @@
 	/** Marks the current section. Route IDs, unlike URLs, never include the base path. */
 	const current = (path: string) => {
 		const id = page.route.id ?? '';
+		if (path === '/tools' && page.params.slug) return 'page';
 		return id === path || id.startsWith(`${path}/`) ? 'page' : undefined;
 	};
 </script>

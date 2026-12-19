@@ -203,6 +203,10 @@ test(
 			'privacy',
 			'about',
 			...TOOLS,
+			'hi/tools/application-file-checker',
+			'es/tools/application-file-checker',
+			'hi/tools/compress-pdf',
+			'es/tools/compress-pdf',
 			...recipes.map((r) => `recipes/${r.id}`)
 		];
 		expect([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]).sort()).toEqual(

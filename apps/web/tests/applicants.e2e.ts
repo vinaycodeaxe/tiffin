@@ -1,5 +1,6 @@
 import { PDFDocument, PDFHexString, PDFName } from '@cantoo/pdf-lib';
 import type { Page } from '@playwright/test';
+import es from '../src/lib/i18n/locales/es.json' with { type: 'json' };
 import {
 	captureClipboard,
 	downloaded,
@@ -40,6 +41,166 @@ async function save(page: Page, name: string) {
 	]);
 	return downloaded(file);
 }
+
+test(
+	'prepares all three files, tracks outstanding checks and preserves uploads through live capture',
+	{ tag: ['@base', '@smoke'] },
+	async ({ page }) => {
+		await page.goto(app);
+		const status = page.getByRole('navigation', { name: 'File status' });
+		const photo = page.getByRole('region', { name: 'Photo', exact: true });
+		const photoStatus = status.getByRole('link', { name: /^Photo/ });
+		await expect(status.getByRole('link', { name: /Missing/ })).toHaveCount(3);
+		await photoStatus.click();
+		await expect(photo.getByRole('heading')).toBeFocused();
+		for (const [slot, name, width, height] of [
+			[photo, 'portrait', 400, 500],
+			[signature(page), 'ink', 510, 170]
+		] as const) {
+			await slot.getByText('Edit requirements').click();
+			await slot.getByRole('combobox', { name: 'Required format' }).selectOption('jpeg');
+			await slot.getByLabel('Max width px').fill(String(width));
+			await slot
+				.locator('input[type=file]')
+				.setInputFiles(pngFile(`${name}.png`, makePng(width, height)));
+			await expect(slot.getByRole('row', { name: /^Format/ })).toContainText('Needs a fix');
+			await expect(status.getByRole('link', { name: /Needs a fix Format/ })).toHaveCount(1);
+			await slot.getByRole('button', { name: 'Preview fix' }).click();
+			await expect(status).toContainText('Apply copy & recheck');
+			await slot.getByRole('button', { name: 'Apply copy & recheck' }).click();
+			await expect(slot.getByRole('region', { name: 'Rechecked copy' })).toContainText(
+				'Meets checked limits'
+			);
+			const [download] = await Promise.all([
+				page.waitForEvent('download'),
+				slot.getByRole('button', { name: 'Download copy' }).click()
+			]);
+			expect(jpegSize(await downloaded(download))).toEqual({ width, height });
+		}
+		await expect(status.getByRole('link', { name: /Meets checked limits/ })).toHaveCount(2);
+		await expect(
+			page.getByRole('button', { name: /Try a sample PDF|Try example mismatch/ })
+		).toHaveCount(0);
+		const live = page.getByRole('switch', { name: 'Live photo in the official form' });
+		await live.check();
+		await expect(photoStatus).toContainText('Live photo');
+		await expect(photo).toHaveCount(0);
+		await live.uncheck();
+		await expect(photo.getByRole('table')).toContainText('portrait-checked.jpg');
+		await expect(photo.getByLabel('Max width px')).toHaveValue('400');
+		const pdf = supporting(page);
+		await pdf.getByText('Edit requirements').click();
+		await pdf.getByLabel('Max pages').fill('1');
+		await pdf.getByLabel('Max size KB').fill('200');
+		await pdf.locator('input[type=file]').setInputFiles(pdfFile('scan.pdf', await certificate()));
+		await expect(status.getByRole('link', { name: /Supporting PDF/ })).toContainText('Size');
+		await pdf.getByRole('button', { name: 'Preview compression' }).click();
+		await pdf.getByRole('button', { name: 'Apply copy & recheck' }).click();
+		await pdf.getByRole('button', { name: 'Back to file status' }).click();
+		await expect(page.getByRole('heading', { name: 'Check your files' })).toBeFocused();
+		await expect(status.getByRole('link', { name: /Meets checked limits/ })).toHaveCount(3);
+		await page.getByRole('button', { name: 'Reset checklist' }).click();
+		await expect(status.getByRole('link', { name: /Missing/ })).toHaveCount(3);
+		await expect(page.locator('main img[src^="blob:"]')).toHaveCount(0);
+	}
+);
+
+test(
+	'the Spanish sample rechecks a real scan and shares only blank rules, even after replacement',
+	{ tag: '@base' },
+	async ({ page, baseURL }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(`es/${app}?from=private`);
+		const clipboard = await captureClipboard(page);
+		const pdf = page.getByRole('region', { name: es['Supporting PDF'], exact: true });
+		const share = page.getByRole('button', { name: es['Share checklist'] });
+		const demo = page.getByRole('button', { name: es['Try a sample PDF · 1 page, 200 KB limit'] });
+		await expect(demo).toBeInViewport();
+		await expect(share).toBeInViewport({ ratio: 1 });
+		const tabs = await page.locator('nav.tabbar').boundingBox();
+		if (tabs)
+			expect(
+				await share.evaluate((button) => button.getBoundingClientRect().bottom)
+			).toBeLessThanOrEqual(tabs.y);
+		await demo.click();
+		await expect(pdf.getByRole('region', { name: es.Original })).toContainText(es['Needs a fix']);
+		const original = await save(page, es['Download original']);
+		expect(original.length).toBeGreaterThan(204800);
+		await pdf.getByRole('button', { name: es['Preview compression'] }).click();
+		await pdf.getByRole('button', { name: es['Apply copy & recheck'] }).click();
+		const copy = await save(page, es['Download copy']);
+		expect(copy.length).toBeLessThanOrEqual(200000);
+		expect((await PDFDocument.load(copy)).getPageCount()).toBe(1);
+		await expect(pdf).toContainText(es['Meets checked limits']);
+		const [picker] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			pdf.getByRole('button', { name: es['Use my own file'] }).click()
+		]);
+		await picker.setFiles(pdfFile('private-person.pdf', await makePdf(['Private A', 'Private B'])));
+		await expect(pdf.getByRole('table')).toContainText('private-person.pdf');
+		await expect(pdf).toContainText(
+			es['Compression cannot change the page count. Export the required pages from the original.']
+		);
+		await expect(pdf.getByRole('button', { name: es['Preview compression'] })).toHaveCount(0);
+		await expect(demo).toHaveCount(0);
+		await share.click();
+		const link = `${baseURL}es/${app}#check=1~d,pdf,,200,,1`;
+		const actions = page.getByRole('region', { name: es['Save or share requirements'] });
+		await expect(actions.getByLabel(es['Link preview'])).toHaveValue(link);
+		await expect(actions).not.toContainText(/private-person|Private A|example-scan/);
+		await actions.getByRole('button', { name: es['Copy checklist link'] }).click();
+		expect(await clipboard()).toBe(link);
+		await actions.getByRole('button', { name: es['Save on this device'] }).click();
+		expect(await page.evaluate(() => localStorage.getItem('tiffin:checklists'))).toBe(
+			'["1~d,pdf,,200,,1"]'
+		);
+		await actions.getByRole('button', { name: es['Make QR code'] }).click();
+		const qr = await save(page, es['Download QR']);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+		expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(
+			/private-person|Private A|example-scan/
+		);
+		await page.goto('tools/qr-codes');
+		await page.getByRole('radio', { name: 'Scan' }).click();
+		await page.locator('input[type=file]').first().setInputFiles(pngFile('code.png', qr));
+		await expect(page.getByText(link).last()).toBeVisible();
+		await page.goto(link);
+		await expect(page.getByRole('region', { name: es['Checklist review'] })).toContainText(
+			'200 KB'
+		);
+		await page.getByRole('button', { name: es['Apply requirements'] }).click();
+		await expect(page).toHaveURL(`${baseURL}es/${app}`);
+		await expect(pdf).toContainText(es.Missing);
+		await expect(page.locator('input[type=file]')).toHaveCount(1);
+		await expect(page.getByRole('table')).toHaveCount(0);
+	}
+);
+
+test('a shared rule change keeps the original and flags an ambiguous 200 KB size', async ({
+	page
+}) => {
+	await page.goto(app);
+	const slot = supporting(page);
+	const source = await makePdf(['Local only']);
+	const marker = source.lastIndexOf('startxref');
+	const input = Buffer.concat([
+		source.subarray(0, marker),
+		Buffer.alloc(200001 - source.length, 32),
+		source.subarray(marker)
+	]);
+	await slot.locator('input[type=file]').setInputFiles(pdfFile('kept.pdf', input));
+	await expect(slot.getByRole('table')).toContainText('kept.pdf');
+	await page.goto(`${app}#check=1~d,pdf,,200,,1`);
+	await expect(page.getByRole('region', { name: 'Checklist review' })).toContainText(
+		'keeps your files in place'
+	);
+	await page.getByRole('button', { name: 'Apply requirements' }).click();
+	await expect(slot).toContainText('1,000 or 1,024 bytes');
+	await expect(page.getByRole('navigation', { name: 'File status' })).toContainText(
+		'Review manually'
+	);
+	expect((await save(page, 'Download original')).equals(input)).toBe(true);
+});
 
 test('checks, previews and reopens a GATE signature without changing the original @smoke', async ({
 	page

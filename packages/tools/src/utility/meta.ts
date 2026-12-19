@@ -24,6 +24,7 @@ export const application = defineTool({
 		steps: [
 			'Start with the current notice. If it requires live capture, as in the SSC CHSL 2026 example, take the photo inside the official form instead of preparing an upload.',
 			'Choose one file per role or select “Try example mismatch”. A 140 × 60 px signature can fit 10–20 KB but miss the GATE 2027 example’s 250 × 80 px minimum.',
+			'Try the sample PDF with a one-page, 200 KB limit. Compression can reduce the file size, not the page count. Keep digitally signed originals.',
 			'Check the size and dimensions separately. Preview any fix, then apply it to recheck the copy before downloading.'
 		],
 		limits: ['Near a size boundary, check whether the form counts 1 KB as 1,000 or 1,024 bytes. A different result under the two conventions means “Review manually”.', 'These checks cannot confirm identity, eligibility, visual quality or acceptance. Save or share a blank checklist, never your files.']

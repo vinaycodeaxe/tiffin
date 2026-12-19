@@ -1,4 +1,5 @@
 import { CODE_CACHE } from '#lib/cache-names.js';
+import { page } from '$app/state';
 import { phrase, renderMessage, type MessageValues, type UiMessage } from '@tiffin/core';
 import { direction, type Locale } from './languages';
 
@@ -120,7 +121,10 @@ export async function clearLanguages(): Promise<void> {
 }
 
 class Language {
-	current = $state<Locale>('en');
+	get current(): Locale {
+		if (import.meta.env.SSR) return page.data.prerendered?.locale ?? 'en';
+		return this.messages?.locale ?? 'en';
+	}
 	pending = $state<Locale>();
 	messages = $state.raw<Awaited<ReturnType<typeof load>>>();
 	// Keep at most one decoded pack, even when toggling between English and a translation.
@@ -151,7 +155,6 @@ class Language {
 			if (signal.aborted) return;
 			if (next) this.last = next;
 			this.messages = next;
-			this.current = locale;
 			document.documentElement.lang = locale;
 			document.documentElement.dir = direction(locale);
 			onSelected?.();
@@ -173,6 +176,15 @@ export function tr(
 	slot?: number
 ): string {
 	if (!source) return '';
+	if (import.meta.env.SSR) {
+		const copy = page.data.prerendered?.copy;
+		return renderMessage(values ? phrase(source, values) : source, (key) => {
+			const trimmed = key.trim();
+			return copy && Object.hasOwn(copy, trimmed)
+				? key.replace(trimmed, () => copy[trimmed]!)
+				: key;
+		});
+	}
 	const dict = language.messages;
 	if (typeof source === 'string' && !values) {
 		if (!dict) return source;

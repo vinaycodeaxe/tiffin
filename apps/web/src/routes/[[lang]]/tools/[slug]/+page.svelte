@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { languages } from '#lib/i18n/languages.js';
 	import { guideCopy } from '#lib/i18n/guide.js';
 	import { untrack } from 'svelte';
 	import { formatBytes, phrase, type UiMessage } from '@tiffin/core';
@@ -67,18 +68,28 @@
 <PublicHead
 	path={data.path}
 	preview={data.preview}
+	versions={data.versions}
 	title={pageTitle(guide(tool.seo.title ?? tool.title))}
-	breadcrumb={{ parent: '/tools', name: tool.title }}
+	breadcrumb={{ parent: '/tools', name: tr(tool.title) }}
 	description={guide(tool.seo.answer)}
 />
 
-<div class="container page">
+<div class="container page" class:translated={!!data.versions}>
 	<div class="toolbar no-print">
 		<nav class="crumbs" aria-label={tr('Breadcrumb')}>
 			<a href={link('/tools')}>{tr('Tools')}</a>
 			<Icon name="chevron-right" size={14} />
 			<a href={link(`/tools#${tool.category}`)}>{tr(category?.title)}</a>
 		</nav>
+		{#if data.versions}
+			<nav class="versions" aria-label={tr('Language')} data-sveltekit-preload-data="off">
+				{#each data.versions as { lang, path } (lang)}
+					{#if path !== data.path}
+						<a href={link(path)} {lang} hreflang={lang}>{languages[lang]}</a>
+					{/if}
+				{/each}
+			</nav>
+		{/if}
 		<div class="shortcuts">
 			<PublicLink path={data.path} />
 			<Button size="sm" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
@@ -192,8 +203,29 @@
 	}
 	.shortcuts {
 		display: flex;
+		flex-wrap: wrap;
+		min-width: 0;
 		gap: var(--s-1);
 		margin-inline-start: auto;
+	}
+	.versions {
+		display: flex;
+		flex-wrap: wrap;
+		font:
+			var(--fs-14) system-ui,
+			sans-serif;
+	}
+	.versions a {
+		display: inline-flex;
+		align-items: center;
+		padding: 0 var(--s-2);
+		min-height: 36px;
+		text-decoration: underline;
+	}
+	@media (pointer: coarse) {
+		.versions a {
+			min-height: 44px;
+		}
 	}
 	.crumbs {
 		display: flex;
@@ -233,6 +265,24 @@
 		display: flex;
 		gap: 6px;
 		flex-wrap: wrap;
+	}
+	@media (max-width: 559px) {
+		.translated .toolbar {
+			gap: 4px;
+		}
+		.versions a {
+			padding-inline: 5px;
+		}
+		.translated .head {
+			margin: var(--s-2) 0 var(--s-4);
+			gap: var(--s-2);
+		}
+		.translated .ic {
+			display: none;
+		}
+		.translated .chips {
+			--font-label-mono: var(--font-ui);
+		}
 	}
 	.info {
 		display: grid;

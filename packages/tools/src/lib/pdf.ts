@@ -3,13 +3,16 @@ import { phrase, ToolError } from '@tiffin/core';
 
 async function probePdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
 	try {
-		return await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+		const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+		// A truncated PDF can parse without a catalog. Let encrypted documents take the password path.
+		if (doc.isEncrypted || doc.catalog instanceof PDFDict) return doc;
 	} catch {
-		throw new ToolError(
-			phrase("Couldn't read “{name}” as a PDF.", { name }),
-			'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.'
-		);
+		// The same localized read error applies to an outright parse failure.
 	}
+	throw new ToolError(
+		phrase("Couldn't read “{name}” as a PDF.", { name }),
+		'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.'
+	);
 }
 
 /** Review studios do not attempt decryption, even with an empty user password. */

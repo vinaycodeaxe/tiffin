@@ -1,3 +1,5 @@
+import type { ToolPath } from './i18n/tool-pages';
+
 export const SITE = {
 	name: 'Tiffin',
 	/** Public URL including the base path, without a trailing slash (build setting SITE_URL). */
@@ -10,7 +12,7 @@ export const SITE = {
 } as const;
 
 /** Supplied by the prerendered tool or starter page, never by a saved recipe or the address bar. */
-export type PublicTaskPath = `/tools/${string}` | `/recipes/${string}`;
+export type PublicTaskPath = ToolPath | `/recipes/${string}`;
 
 /** Public absolute URL of an app path, for canonical links and the sitemap: publicUrl('/tools'). */
 export function publicUrl(path: `/${string}`): string {

@@ -13,7 +13,12 @@ declare global {
 	namespace App {
 		// interface Error {}
 		// interface Locals {}
-		// interface PageData {}
+		interface PageData {
+			prerendered?: {
+				locale: import('./lib/i18n/tool-pages').ToolLocale;
+				copy: Record<string, string>;
+			};
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}

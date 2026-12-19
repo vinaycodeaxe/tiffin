@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
+	import type { ToolPath } from '#lib/i18n/tool-pages.js';
 	import { onMount, untrack, type Component } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
@@ -36,7 +37,7 @@
 		tool,
 		packBytes = 0,
 		path
-	}: { tool: ToolMeta; packBytes?: number; path: `/tools/${string}` } = $props();
+	}: { tool: ToolMeta; packBytes?: number; path: ToolPath } = $props();
 	/** Running and saving a recipe need only this tool, not the whole catalogue. */
 	const registry = $derived(new ToolRegistry([tool]));
 

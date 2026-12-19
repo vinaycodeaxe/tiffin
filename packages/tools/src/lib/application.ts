@@ -98,7 +98,7 @@ export interface Check {
 }
 
 /** Compare decoded measurements, never formatted/rounded display values. */
-export function report(rule: Rule, reading: Reading, preset: Preset, tr: Translator = english) {
+export function report(rule: Rule, reading: Reading, preset: Preset, tr: Translator = english, locale = 'en-US') {
 	const { name, bytes, format } = reading;
 	const pdf = format === 'pdf';
 	const extensions = format === 'jpeg' ? ['jpg', 'jpeg'] : [format];
@@ -114,7 +114,7 @@ export function report(rule: Rule, reading: Reading, preset: Preset, tr: Transla
 			verdict: (gateDocument ? gateNames.includes(name) : extensions.includes(extOf(name))) ? 'pass' : 'fail'
 		},
 		{
-			label: 'Size', actual: tr('{count} bytes', { count: bytes.toLocaleString('en-US') }), required: range(rule, size, tr) || tr('No limit'),
+			label: 'Size', actual: tr('{count} bytes', { count: bytes.toLocaleString(locale) }), required: range(rule, size, tr) || tr('No limit'),
 			verdict: checkKB(bytes, rule.minKB, rule.maxKB)
 		}
 	];
