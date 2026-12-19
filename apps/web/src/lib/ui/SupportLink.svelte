@@ -7,7 +7,7 @@
 		$props();
 </script>
 
-{#snippet profile()}
+{#if SITE.coffee}
 	<a
 		class:tip={afterResult || header}
 		class:header
@@ -23,17 +23,6 @@
 		<span>{tr('Buy me a coffee')}</span>
 		{#if !header}<Icon name="external-link" size={14} />{/if}
 	</a>
-{/snippet}
-
-{#if SITE.coffee}
-	{#if afterResult}
-		<p class="thanks">
-			<span>{tr('Saved you time? A coffee helps keep Tiffin free.')}</span>
-			{@render profile()}
-		</p>
-	{:else}
-		{@render profile()}
-	{/if}
 {/if}
 
 <style>
@@ -64,18 +53,6 @@
 	.tip:hover {
 		border-color: var(--warning);
 	}
-	.thanks {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 6px 12px;
-		color: var(--muted);
-		font-size: var(--fs-14);
-	}
-	.thanks > span {
-		max-width: 26ch;
-		text-wrap: balance;
-	}
 	.header {
 		flex: none;
 		justify-content: center;
@@ -103,11 +80,6 @@
 		}
 		.header span {
 			display: none;
-		}
-	}
-	@media (min-width: 720px) {
-		.thanks {
-			margin-inline-start: auto;
 		}
 	}
 	@media (width < 1320px) {

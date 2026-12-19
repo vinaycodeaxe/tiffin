@@ -23,6 +23,7 @@
 		ontransfer?: (data: DataTransfer) => void;
 		/** Custom drop surface with the same file picker, drag and paste handling. */
 		children?: Snippet<[choose: () => void]>;
+		alternate?: Snippet;
 	}
 
 	let {
@@ -36,7 +37,8 @@
 		hint,
 		paste = false,
 		ontransfer,
-		children
+		children,
+		alternate
 	}: Props = $props();
 
 	let over = $state(false);
@@ -166,7 +168,7 @@
 	{#if children}
 		{@render children(choose)}
 	{:else}
-		<div class="inner">
+		<div class="inner" class:paired={!!alternate}>
 			<div class="glyph" aria-hidden="true">
 				<Icon name="upload" size={variant === 'hero' ? 28 : 22} />
 			</div>
@@ -174,14 +176,24 @@
 				<p class="title">{title ?? (over ? tr('Drop to add') : tr('Drop files here'))}</p>
 				<p class="hint">{hint ?? tr('or choose files · paste with ⌘V')}</p>
 			</div>
-			<Button
-				variant={variant === 'hero' ? 'primary' : 'secondary'}
-				size={variant === 'hero' ? 'lg' : 'md'}
-				icon="folder-open"
-				onclick={choose}
-			>
-				{tr('Choose files')}
-			</Button>
+			{#snippet picker()}
+				<Button
+					variant={variant === 'hero' ? 'primary' : 'secondary'}
+					size={variant === 'hero' ? 'lg' : 'md'}
+					icon="folder-open"
+					onclick={choose}
+				>
+					{tr('Choose files')}
+				</Button>
+			{/snippet}
+			{#if alternate}
+				<div class="choices">
+					{@render picker()}
+					{@render alternate()}
+				</div>
+			{:else}
+				{@render picker()}
+			{/if}
 		</div>
 	{/if}
 	<input
@@ -228,6 +240,12 @@
 		padding: clamp(28px, 6vw, 56px) var(--s-5);
 		gap: var(--s-5);
 	}
+	.choices {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--s-2);
+	}
 	.compact .text {
 		flex: 1;
 		min-width: 0;
@@ -254,6 +272,18 @@
 	}
 	.hero .title {
 		font-size: var(--fs-20);
+	}
+	@media (width < 600px) {
+		.hero .paired {
+			gap: var(--s-3);
+			padding: var(--s-4);
+		}
+		.paired .glyph {
+			display: none;
+		}
+		.paired .title {
+			font-size: var(--fs-16);
+		}
 	}
 	.hint {
 		color: var(--muted);

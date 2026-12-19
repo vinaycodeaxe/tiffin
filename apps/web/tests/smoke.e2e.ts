@@ -73,11 +73,19 @@ test(
 	'public pages have static, absolute sharing cards outside the offline install',
 	BASE,
 	async ({ request }) => {
-		const image = 'tiffin-preview.png';
-		const png = await request.get(image);
-		expect(png.headers()['content-type']).toContain('image/png');
-		expect(pngSize(await png.body())).toEqual({ width: 1200, height: 630 });
-		expect(await (await request.get('_app/offline.json')).text()).not.toContain(image);
+		const featured = new Map([
+			['recipes/brand-kit', /brand kit/i],
+			['tools/organize-pages', /organize PDF pages/i],
+			['tools/extract-frames-from-video', /video to still images/i],
+			['tools/compress-pdf', /compress a PDF/i],
+			['tools/screen-recording-redactor', /redact screen recordings/i],
+			['tools/percentage-calculator', /reverse a percentage/i],
+			['tools/duration-calculator', /durations/i],
+			['tools/watermark-page-numbers', /watermarks/i]
+		]);
+		const images = new Set<string>();
+		const offline = await (await request.get('_app/offline.json')).text();
+		expect(offline).not.toMatch(/tiffin-preview\.png|\/previews\//);
 		const sitemap = await (await request.get('sitemap.xml')).text();
 		const starters = new Map(recipes.map((recipe) => [`recipes/${recipe.id}`, recipe]));
 		const hub = await (await request.get('recipes')).text();
@@ -89,6 +97,7 @@ test(
 			'tools/application-file-checker',
 			'tools/resume-readability-checker',
 			'tools/gradient-generator',
+			...[...featured.keys()].filter((path) => path.startsWith('tools/')),
 			'recipes',
 			...starters.keys()
 		]) {
@@ -97,9 +106,21 @@ test(
 			const html = await (await request.get(path || './')).text();
 			expect(html).toContain(`rel="canonical" href="${url}"`);
 			expect(html).toContain(`property="og:url" content="${url}"`);
+			const topic = featured.get(path);
+			const image = topic ? `previews/${path.split('/')[1]}.png` : 'tiffin-preview.png';
 			expect(html).toContain(`property="og:image" content="${siteUrl}/${image}"`);
 			expect(html).toContain(`name="twitter:image" content="${siteUrl}/${image}"`);
 			expect(html).toContain('name="twitter:card" content="summary_large_image"');
+			const alt = html.match(/property="og:image:alt" content="([^"]+)"/)?.[1];
+			expect(alt, path).toMatch(topic ?? /private tools/i);
+			expect(html).toContain(`name="twitter:image:alt" content="${alt}"`);
+			if (topic || !path) {
+				const png = await request.get(image);
+				expect(png.headers()['content-type']).toContain('image/png');
+				const bytes = await png.body();
+				expect(pngSize(bytes)).toEqual({ width: 1200, height: 630 });
+				images.add(createHash('sha256').update(bytes).digest('hex'));
+			}
 			const title = html.match(/property="og:title" content="([^"]+)"/)?.[1];
 			const description = html.match(/name="description" content="([^"]+)"/)?.[1];
 			expect(title).toContain('Tiffin');
@@ -158,6 +179,7 @@ test(
 				})
 			);
 		}
+		expect(images.size).toBe(featured.size + 1);
 		expect(titles.size).toBe(starters.size);
 		expect(descriptions.size).toBe(starters.size);
 	}
@@ -207,6 +229,21 @@ test(
 		const home = await (await request.get('./')).text();
 		for (const slug of ['signature-extractor', 'audio-visualiser', 'screen-recording-redactor'])
 			expect(home).toContain(`href="${basePath}/tools/${slug}"`);
+		for (const [slug, title, description] of [
+			['organize-pages', /Organize PDF pages/, /thumbnail or range/],
+			['watermark-page-numbers', /page numbers and watermarks to a PDF/, /Bates numbers/],
+			['extract-frames-from-video', /JPG, PNG or WebP/, /Capture stills from video/],
+			['duration-calculator', /add or subtract hours and minutes/, /beyond 24 hours/],
+			['percentage-calculator', /original price/, /reverse percentage calculator/]
+		] as const) {
+			const html = await (await request.get(`tools/${slug}`)).text();
+			expect(html.match(/<title>([^<]+)<\/title>/)?.[1], slug).toMatch(title);
+			const copy = html.match(/name="description" content="([^"]+)"/)?.[1];
+			expect(copy, slug).toMatch(description);
+			expect(html.match(/aria-labelledby="how-h"[^>]*>(.*?)<\/section>/s)?.[1], slug).toContain(
+				copy
+			);
+		}
 		for (const [slug, topic, next] of [
 			['compress-pdf', /200 KB/, 'tools/application-file-checker'],
 			['compress-image', /100 KB/, 'recipes/form-upload-photo'],

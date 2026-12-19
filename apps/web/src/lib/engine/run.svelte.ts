@@ -23,6 +23,14 @@ import { install } from '#lib/stores/install.svelte.js';
 export type RunStatus = 'idle' | 'running' | 'done' | 'error' | 'cancelled';
 
 const COMPRESSORS = new Set(['pdf.compress', 'image.compress', 'image.resize', 'archive.zip']);
+const SENSITIVE = new Set([
+	'pdf.unlock',
+	'pdf.redact',
+	'image.signature',
+	'image.passport',
+	'image.areas',
+	'image.blur-faces'
+]);
 
 export class RunState {
 	status = $state<RunStatus>('idle');
@@ -33,7 +41,7 @@ export class RunState {
 	log = $state<{ t: number; text: UiMessage }[]>([]);
 	// Replaced wholesale, never mutated: raw state keeps the files plain, so they can go to workers (Download all).
 	results = $state.raw<TFile[]>([]);
-	metSizeTargets = $state(true);
+	canRecommend = $state(false);
 	errors = $state<PipelineError[]>([]);
 	error = $state<UiMessage | null>(null);
 	inputBytes = $state(0);
@@ -55,7 +63,7 @@ export class RunState {
 		steps: PipelineStep[],
 		files: TFile[],
 		/** registry: the tools the steps use (default: the whole catalogue, loaded on demand). */
-		opts: { recipe?: boolean; recipeName?: string; registry?: ToolRegistry } = {}
+		opts: { recipe?: boolean; recipeName?: string; registry?: ToolRegistry; sample?: boolean } = {}
 	): Promise<boolean> {
 		// Svelte state proxies can't be structured-cloned into workers — hand the engine plain copies.
 		steps = $state.snapshot(steps);
@@ -123,7 +131,18 @@ export class RunState {
 				}
 			});
 			this.results = result.files;
-			this.metSizeTargets = metSizeTargets;
+			// Check the steps that actually ran, not the current (possibly edited) form fields.
+			this.canRecommend =
+				metSizeTargets &&
+				!result.errors.length &&
+				!steps.some(({ tool: id, params }) => {
+					const tool = registry.require(id);
+					return (
+						tool.category === 'security' ||
+						SENSITIVE.has(id) ||
+						tool.params.some((p) => p.secret && (p.required || params?.[p.id]))
+					);
+				});
 			this.errors = result.errors;
 			this.outputBytes = result.outputBytes;
 			this.durationMs = result.durationMs;
@@ -132,7 +151,11 @@ export class RunState {
 			if (this.status === 'error')
 				this.error = result.errors[0]?.message ?? uiLabel('Nothing was produced.');
 			this.push(phrase('Done in {seconds} s', { seconds: (result.durationMs / 1000).toFixed(1) }));
-			if (this.status === 'done' && !opts.registry?.get(steps[0]?.tool ?? '')?.privateWorkspace)
+			if (
+				this.status === 'done' &&
+				!opts.sample &&
+				!opts.registry?.get(steps[0]?.tool ?? '')?.privateWorkspace
+			)
 				this.celebrate(steps, files.length, opts);
 			return this.status === 'done';
 		} catch (e) {
@@ -179,7 +202,7 @@ export class RunState {
 		this.items = [];
 		this.log = [];
 		this.results = [];
-		this.metSizeTargets = true;
+		this.canRecommend = false;
 		this.errors = [];
 		this.error = null;
 		this.inputBytes = 0;

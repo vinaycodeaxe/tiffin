@@ -1,14 +1,19 @@
 import { inflateRawSync } from 'node:zlib';
+import { buyMeACoffeeUrl, siteUrl } from '../site.config.js';
 import {
 	captureClipboard,
 	downloaded,
 	expect,
 	inReach,
 	makePdf,
+	makePng,
 	pageCount,
 	pdfFile,
+	pngFile,
+	readZip,
 	test
 } from './fixtures';
+import { expectAccessible, icoImages, pngSize } from './formats';
 
 test.describe('studios', () => {
 	test('regex: a catastrophic pattern is stopped and the page stays responsive', async ({
@@ -245,6 +250,9 @@ test.describe('recipes', () => {
 			]);
 			expect(file.suggestedFilename()).toBe('packet-compressed.pdf');
 			expect(await pageCount(await downloaded(file))).toBe(2);
+			const results = page.getByRole('region', { name: 'Results' });
+			await expect(results.getByRole('button', { name: /Copy public/ })).toHaveCount(0);
+			await expect(results.getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(0);
 
 			await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 			if (browserName === 'chromium') {
@@ -343,16 +351,92 @@ test.describe('recipes', () => {
 	});
 
 	test(
+		'Brand Kit runs the sample through palette, favicon and ZIP, then accepts a real logo',
+		{ tag: ['@base', '@smoke'] },
+		async ({ page, isMobile }) => {
+			if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+			const unexpected: string[] = [];
+			page.on('request', (req) => {
+				if (req.method() !== 'GET' || /\/previews\/|\/models\/|sample-logo|my-mark/.test(req.url()))
+					unexpected.push(req.url());
+			});
+			let downloads = 0;
+			page.on('download', () => downloads++);
+			const path = 'recipes/brand-kit';
+			await page.goto(`${path}?file=secret#local-only`);
+			const clipboard = await captureClipboard(page);
+			const demo = page.getByRole('button', { name: 'Try a sample logo' });
+			const run = page.getByRole('button', { name: 'Run recipe' });
+			const results = page.getByRole('region', { name: 'Results', exact: true });
+			const selected = page.getByRole('list', { name: 'Selected files' });
+			const downloadKit = async () => {
+				const [zip] = await Promise.all([
+					page.waitForEvent('download'),
+					results.getByRole('button', { name: 'Download', exact: true }).click()
+				]);
+				expect(zip.suggestedFilename()).toBe('brand-kit.zip');
+				return readZip(await downloaded(zip));
+			};
+			await expect(run).toBeDisabled();
+			await expect(selected).toHaveCount(0);
+			await expect(results).toHaveCount(0);
+			await inReach(demo);
+			await demo.press('Enter');
+			await expect(selected).toContainText('sample-logo.png');
+			await expect(results).toBeFocused();
+			await inReach(results.getByRole('button', { name: 'Download', exact: true }));
+			await expect(page.getByRole('complementary', { name: 'Install Tiffin' })).toHaveCount(0);
+			expect(await page.evaluate(() => localStorage.getItem('tiffin:stats'))).toBeNull();
+			await expect(results.getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(
+				Number(!!buyMeACoffeeUrl)
+			);
+			await expectAccessible(page);
+			expect(downloads).toBe(0);
+			const files = await downloadKit();
+			expect(files['sample-logo-palette.css']!.toString()).toContain('--palette-4:');
+			expect(files['sample-logo-palette.ase']!.toString('ascii', 0, 4)).toBe('ASEF');
+			expect(files['sample-logo-palette.gpl']!.toString()).toContain('GIMP Palette');
+			expect(JSON.parse(files['sample-logo-palette.json']!.toString())).toMatchObject({
+				source: 'sample-logo.png'
+			});
+			expect(icoImages(files['favicon.ico']!).map((i) => i.width)).toEqual([16, 32, 48]);
+			expect(pngSize(files['icon-512.png']!)).toEqual({ width: 512, height: 512 });
+
+			await run.press('Enter');
+			await expect(results).toBeFocused();
+			await page.getByRole('button', { name: 'Clear sample' }).press('Enter');
+			await expect(demo).toBeEnabled();
+			await expect(results).toHaveCount(0);
+			await page
+				.locator('main input[type=file]')
+				.setInputFiles(pngFile('my-mark.png', makePng(512, 512)));
+			await expect(selected).toContainText('my-mark.png');
+			await expect(demo).toHaveCount(0);
+			await expect(results).toHaveCount(0);
+			await run.click();
+			const real = await downloadKit();
+			expect(Object.keys(real)).not.toContain('sample-logo-palette.css');
+			expect(real['my-mark-palette.json']!.toString()).toContain('my-mark.png');
+			await results.getByRole('button', { name: 'Copy public recipe link' }).press('Enter');
+			await expect(page.getByText('Link copied', { exact: true })).toBeVisible();
+			expect(await clipboard()).toBe(`${siteUrl}/${path}`);
+			expect(downloads).toBe(2);
+			expect(unexpected).toEqual([]);
+		}
+	);
+
+	test(
 		'sharing and customizing a starter keep the public guide out of the saved recipe',
 		{ tag: '@base' },
-		async ({ page, baseURL }) => {
+		async ({ page }) => {
 			await page.setViewportSize({ width: 390, height: 844 });
 			const path = 'recipes/meeting-transcript';
 			await page.goto(`${path}?source=private-query#local-only`);
 			await inReach(page.getByRole('button', { name: 'Choose files' }));
 			const clipboard = await captureClipboard(page);
-			await page.getByRole('button', { name: 'Share', exact: true }).click();
-			await expect.poll(clipboard).toBe(`${baseURL}${path}`);
+			await expect(page.getByRole('button', { name: 'Try a sample logo' })).toHaveCount(0);
+			await page.getByRole('button', { name: 'Copy recipe link', exact: true }).click();
+			await expect.poll(clipboard).toBe(`${siteUrl}/${path}`);
 			await page.getByRole('button', { name: 'Customize' }).click();
 			await expect(page).toHaveURL(/\/recipes\/new#r1\./);
 			await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex');

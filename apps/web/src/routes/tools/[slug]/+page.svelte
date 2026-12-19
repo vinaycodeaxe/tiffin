@@ -4,12 +4,13 @@
 	import { untrack } from 'svelte';
 	import { formatBytes, phrase, type UiMessage } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
-	import { pageTitle, publicUrl } from '#lib/site.js';
+	import { pageTitle } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import TransformWorkspace from '#lib/tool-ui/TransformWorkspace.svelte';
 	import StudioHost from '#lib/studios/StudioHost.svelte';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
+	import PublicLink from '#lib/ui/PublicLink.svelte';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -61,24 +62,11 @@
 				body: 'This change only applies in this tab.'
 			});
 	}
-
-	async function copyToolLink() {
-		const url = publicUrl(data.path);
-		try {
-			await navigator.clipboard.writeText(url);
-			toasts.show({
-				kind: 'success',
-				title: 'Tool link copied',
-				body: 'No files or settings included.'
-			});
-		} catch {
-			toasts.show({ kind: 'info', title: 'Copy this public tool link', body: url }, 0);
-		}
-	}
 </script>
 
 <PublicHead
 	path={data.path}
+	preview={data.preview}
 	title={pageTitle(guide(tool.seo.title ?? tool.title))}
 	breadcrumb={{ parent: '/tools', name: tool.title }}
 	description={guide(tool.seo.answer)}
@@ -92,16 +80,7 @@
 			<a href={link(`/tools#${tool.category}`)}>{tr(category?.title)}</a>
 		</nav>
 		<div class="shortcuts">
-			<Button
-				size="sm"
-				variant="ghost"
-				icon="link"
-				aria-label={tr('Copy tool link')}
-				title={tr('Copy tool link without files or settings')}
-				onclick={copyToolLink}
-			>
-				<span class="copy-label">{tr('Copy tool link')}</span>
-			</Button>
+			<PublicLink path={data.path} />
 			<Button size="sm" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
 				{pinned ? tr('Unpin from home') : tr('Pin to home')}
 			</Button>
@@ -129,7 +108,7 @@
 		{#if tool.kind === 'studio'}
 			<StudioHost {tool} />
 		{:else}
-			<TransformWorkspace {tool} {packBytes} />
+			<TransformWorkspace {tool} {packBytes} path={data.path} />
 		{/if}
 	{/key}
 
@@ -215,11 +194,6 @@
 		display: flex;
 		gap: var(--s-1);
 		margin-inline-start: auto;
-	}
-	@media (max-width: 559px) {
-		.copy-label {
-			display: none;
-		}
 	}
 	.crumbs {
 		display: flex;

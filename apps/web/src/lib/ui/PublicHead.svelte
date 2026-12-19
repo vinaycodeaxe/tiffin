@@ -7,18 +7,23 @@
 		title,
 		description,
 		socialTitle,
+		preview,
 		breadcrumb
 	}: {
 		path: `/${string}`;
 		title: string;
 		description: string;
 		socialTitle?: string;
+		preview?: { path: `/${string}`; alt: string };
 		breadcrumb?: { parent: '/tools' | '/recipes'; name: string };
 	} = $props();
 
 	const url = $derived(publicUrl(path));
-	const image = publicUrl('/tiffin-preview.png');
-	const alt = 'Tiffin — private tools for PDFs, images, audio and more. No uploads. Works offline.';
+	const image = $derived(publicUrl(preview?.path ?? '/tiffin-preview.png'));
+	const alt = $derived(
+		preview?.alt ??
+			'Tiffin — private tools for PDFs, images, audio and more. No uploads. Works offline.'
+	);
 </script>
 
 <svelte:head>

@@ -53,6 +53,8 @@ Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.
 
 For each public starter in `packages/tools/src/recipes.ts`, add its title, summary, practical tip and related starter IDs to `apps/web/src/routes/recipes/[id]/guides.server.ts`. Keep this copy separate from the recipe itself so it stays out of saved settings, share codes and the runtime catalogue.
 
+Use the prerendered tool or starter path for public links, never the current address or a saved recipe. For a featured sharing card, add the text in `apps/web/src/lib/previews.server.ts` and the illustration in `apps/web/scripts/make-preview.mjs`. Run `node apps/web/scripts/make-preview.mjs` and commit the generated PNG. These images are for link previews only, not page content or offline downloads.
+
 For a memory-only studio, set `kind: 'studio'`, `temporary: true` and accurate `accepts` and file limits. Register its lazy `ui` loader in `StudioHost.svelte`. Call the `takeFiles: () => TFile[]` prop once on mount for Home/result handoffs (`blob.type` is the original declaration, `type` may be inferred). Check direct picks, pastes and drops too. Don't use `shelf.add`, automatic drafts, URL state or recipe parameters. Release inputs, results, workers and previews on reset and unmount. The source tool's existing shelf items are not removed.
 
 For a transform that should skip automatic shelf saves on direct use, set `privateWorkspace: true` instead. Keep file-specific choices out of recipe links. Running a recipe still follows the normal shelf workflow.

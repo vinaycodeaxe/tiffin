@@ -6,7 +6,7 @@ import { expect, test } from './fixtures';
 import { CODE_CACHE } from '../src/lib/cache-names';
 import { languages, locales, type Locale } from '../src/lib/i18n/languages';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
-import { siteUrl } from '../site.config.js';
+import { buyMeACoffeeUrl, siteUrl } from '../site.config.js';
 
 const base = { tag: ['@base', '@smoke'] };
 const pack = /\/_app\/immutable\/assets\/(keys|[a-z]{2}(?:-[A-Z]{2})?)\.[^.]+\.json$/;
@@ -350,6 +350,27 @@ test.describe('display preferences', () => {
 		const output = page.getByRole('region', { name: ar['GIF output']!, exact: true });
 		const sequence = page.getByRole('region', { name: ar['Frame sequence']!, exact: true });
 		expect((await output.boundingBox())!.y).toBeLessThan((await sequence.boundingBox())!.y);
+	});
+
+	test('Brand Kit keeps public actions and sample controls usable in RTL', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 740 });
+		const ar = messages('ar');
+		await page.goto('recipes/brand-kit');
+		await choose(page, 'ar');
+		await page.getByRole('button', { name: ar['Try a sample logo']! }).click();
+		const results = page.getByRole('region', { name: ar.Results!, exact: true });
+		await expect(
+			results.getByRole('button', { name: ar['Copy public recipe link']! })
+		).toBeVisible();
+		await expect(results).toContainText(ar['No files or settings included.']!);
+		if (buyMeACoffeeUrl)
+			await expect(results).toContainText(
+				ar['An optional tip helps me fix bugs and keep Tiffin free.']!
+			);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+		await page.getByRole('button', { name: ar['Clear sample']! }).click();
+		await expect(results).toHaveCount(0);
+		await expect(page.getByRole('button', { name: ar['Try a sample logo']! })).toBeEnabled();
 	});
 
 	test(

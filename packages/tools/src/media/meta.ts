@@ -470,7 +470,7 @@ export const extractFrames = defineTool({
 	title: 'Extract frames from video',
 	summary: 'Save stills from a video — every few seconds, at the moments you pick, or as a contact sheet.',
 	category: 'media',
-	keywords: ['video to images', 'extract frames', 'video to jpg', 'screenshot video', 'thumbnail', 'video thumbnails', 'contact sheet', 'still from video', 'frame grabber'],
+	keywords: ['video to images', 'extract frames', 'video to jpg', 'screenshot video', 'thumbnail', 'video thumbnails', 'contact sheet', 'still from video', 'frame grabber', 'capture stills', 'get frames'],
 	icon: 'images',
 	kind: 'transform',
 	accepts: ['video/*'],
@@ -516,7 +516,8 @@ export const extractFrames = defineTool({
 		{ id: 'background', label: 'Sheet background', type: 'color', default: '#111111', advanced: true, showIf: sheet }
 	],
 	seo: {
-		answer: 'Grab still images from a video on your device — one every few seconds, exactly the moments you pick, or a contact sheet of the whole clip.',
+		title: 'Extract frames from video as JPG, PNG or WebP',
+		answer: 'Capture stills from video at chosen times or regular intervals. Save up to 300 frames as individual images or combine them into a contact sheet.',
 		steps: ['Drop a video.', 'Pick how to take frames (or play it and press “Add this moment”).', 'Choose JPG, PNG or WebP. For a sheet you can also change the spaces, background and timestamps.', 'Press Run, then save the images (all at once as a ZIP).'],
 		limits: ['Up to 300 frames per run.']
 	}

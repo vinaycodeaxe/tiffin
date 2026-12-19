@@ -32,7 +32,11 @@
 	import type { AssistProps } from './assist';
 
 	/** packBytes: size of the AI model packs the tool downloads on first use. */
-	let { tool, packBytes = 0 }: { tool: ToolMeta; packBytes?: number } = $props();
+	let {
+		tool,
+		packBytes = 0,
+		path
+	}: { tool: ToolMeta; packBytes?: number; path: `/tools/${string}` } = $props();
 	/** Running and saving a recipe need only this tool, not the whole catalogue. */
 	const registry = $derived(new ToolRegistry([tool]));
 
@@ -433,7 +437,7 @@
 					{inputs}
 					inputBytes={run.inputBytes}
 					outputBytes={run.outputBytes}
-					complete={!run.errors.length && !rejected.length && run.metSizeTargets}
+					publicPath={run.canRecommend && !rejected.length ? path : undefined}
 					{tool}
 					zipName={`${tool.id.split('.')[1]}-results.zip`}
 					onsaverecipe={privateChoices ? undefined : saveAsRecipe}

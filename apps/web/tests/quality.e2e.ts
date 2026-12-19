@@ -114,7 +114,7 @@ test(
 			downloads.filter((p) => /\/_app\/immutable\/pages-[a-f0-9]+\.bin$/.test(p))
 		).toHaveLength(1);
 		expect(downloads.filter((p) => /\/(__data\.json|tools\/[^/]+)$/.test(p))).toEqual([]);
-		expect(downloads.some((p) => p.endsWith('/tiffin-preview.png'))).toBe(false);
+		expect(downloads.filter((p) => /\/(?:tiffin-preview\.png|previews\/)/.test(p))).toEqual([]);
 
 		// Pages never opened before come from what the first visit saved: every page and the code it loads.
 		await offline(page);

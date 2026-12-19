@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import { tools } from '@tiffin/tools';
 import packs from '@tiffin/tools/ai/packs.json';
 import { link } from '#lib/paths.js';
+import { previewFor } from '#lib/previews.server.js';
 import {
 	CATEGORIES,
 	homeRecipes,
@@ -589,9 +590,11 @@ export const load: PageServerLoad = ({ params }) => {
 		.byCategory(tool.category)
 		.filter((t) => t.id !== tool.id && !next.includes(t));
 	const category = CATEGORIES.find((c) => c.id === tool.category);
+	const path = toolPath(tool);
 	return {
 		tool,
-		path: toolPath(tool),
+		path,
+		preview: previewFor(path),
 		guide: guideLink(tool.id),
 		category: category ? { id: category.id, title: category.title } : null,
 		related: (

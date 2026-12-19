@@ -21,15 +21,20 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import RecipeSteps from './RecipeSteps.svelte';
 
-	let {
-		recipe,
-		info,
-		savedId,
-		starter = false
-	}: { recipe: Recipe; info: RecipeInfo; savedId?: string; starter?: boolean } = $props();
+	interface Props {
+		recipe: Recipe;
+		info: RecipeInfo;
+		savedId?: string;
+		starterPath?: `/recipes/${string}`;
+		sampleLogo?: string;
+	}
+	let { recipe, info, savedId, starterPath, sampleLogo }: Props = $props();
 
-	const run = new RunState();
+	let run = $state.raw(new RunState());
 	let files = $state<TFile[]>([]);
+	let sample = $state(false);
+	let preparing = $state(false);
+	let reading = $state(0);
 	let secrets = $state<Record<string, string>>({});
 	let rejected = $state<string[]>([]);
 
@@ -60,7 +65,20 @@
 			add(shelf.get(ui.handoff));
 			ui.handoff = [];
 		}
+		return () => {
+			preparing = false;
+			if (sample) run.reset();
+		};
 	});
+
+	function clear() {
+		files = [];
+		sample = false;
+		rejected = [];
+		run.reset();
+		// An aborted run can still settle after the next selection.
+		run = new RunState();
+	}
 
 	function add(list: TFile[]) {
 		if (!first) return;
@@ -71,9 +89,56 @@
 	}
 
 	async function onfiles(list: File[]) {
-		const t = await Promise.all(list.map((f) => toTFile(f)));
-		shelf.add(t);
-		add(t);
+		reading++;
+		try {
+			const t = await Promise.all(list.map((f) => toTFile(f)));
+			if (sample) clear();
+			shelf.add(t);
+			add(t);
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't read the files",
+				body: 'Try choosing them again.'
+			});
+		} finally {
+			reading--;
+		}
+	}
+
+	async function tryLogo() {
+		if (!sampleLogo || preparing || reading || files.length) return;
+		const job = run;
+		preparing = true;
+		try {
+			const image = new Image();
+			image.src = sampleLogo;
+			await image.decode();
+			const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+			const ctx = canvas.getContext('2d');
+			if (!ctx) throw new Error('Canvas unavailable');
+			ctx.drawImage(image, 0, 0);
+			const blob = await canvas.convertToBlob({ type: 'image/png' });
+			// A real selection made while the logo rendered always takes precedence.
+			if (!preparing || job !== run || reading || files.length) return;
+			add([{ name: 'sample-logo.png', type: blob.type, blob }]);
+			sample = true;
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't create the sample image",
+				body: 'Try again or choose a file from your device.'
+			});
+			return;
+		} finally {
+			preparing = false;
+		}
+		await start();
+	}
+
+	function remove(index: number) {
+		if (files.length === 1) clear();
+		else files = files.filter((_, i) => i !== index);
 	}
 
 	function move(from: number, to: number) {
@@ -91,8 +156,9 @@
 				if (a.step === i) extra[a.param] = secrets[`${a.step}.${a.param}`] ?? '';
 			return { tool: s.tool, params: { ...s.params, ...extra }, onError: s.onError };
 		});
-		const ok = await run.start(steps, files, { recipe: true, recipeName: recipe.name });
-		if (ok && run.results.length) {
+		const job = run;
+		const ok = await job.start(steps, files, { recipe: true, recipeName: recipe.name, sample });
+		if (job === run && !sample && ok && run.results.length) {
 			shelf.add(run.results, 'recipe');
 			if (savedId) recipes.markRun(savedId);
 		}
@@ -108,6 +174,18 @@
 		void goto(link(`/recipes/run?id=${saved.id}`), { replace: true });
 	}
 </script>
+
+{#snippet trySample()}
+	<Button
+		size="lg"
+		icon="play"
+		onclick={tryLogo}
+		disabled={preparing || reading > 0}
+		busy={preparing}
+	>
+		{preparing ? tr('Preparing…') : tr('Try a sample logo')}
+	</Button>
+{/snippet}
 
 <div class="runner">
 	<div class="col main">
@@ -131,39 +209,41 @@
 				accept={first?.accepts ?? []}
 				paste
 				{onfiles}
-				title={tr('Drop files to run “{name}”', { name: starter ? tr(recipe.name) : recipe.name })}
+				alternate={sampleLogo && !errors.length ? trySample : undefined}
+				title={tr('Drop files to run “{name}”', {
+					name: starterPath ? tr(recipe.name) : recipe.name
+				})}
 				hint={tr('Runs every step on this device · nothing is uploaded')}
 			/>
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
 					<strong>
-						{tr(files.length === 1 ? '{count} file · {reduce}' : '{count} files · {reduce}', {
-							count: files.length,
-							reduce: formatBytes(files.reduce((n, f) => n + f.blob.size, 0))
-						})}
+						{sample
+							? tr('Sample')
+							: tr(files.length === 1 ? '{count} file · {reduce}' : '{count} files · {reduce}', {
+									count: files.length,
+									reduce: formatBytes(files.reduce((n, f) => n + f.blob.size, 0))
+								})}
 					</strong>
-					<Button
-						size="sm"
-						variant="ghost"
-						icon="trash"
-						onclick={() => ((files = []), run.reset())}
-					>
-						{tr('Clear')}
+					<Button size="sm" variant="ghost" icon="trash" onclick={clear}>
+						{sample ? tr('Clear sample') : tr('Clear')}
 					</Button>
 				</header>
 				<FileList
 					{files}
 					orderable={reduceFirst}
-					onremove={(i) => (files = files.filter((_, j) => j !== i))}
+					onremove={sample ? undefined : remove}
 					onmove={move}
 				/>
-				<DropZone
-					{onfiles}
-					accept={first?.accepts ?? []}
-					title={tr('Add more')}
-					hint={tr('Drop or choose')}
-				/>
+				{#if !sample}
+					<DropZone
+						{onfiles}
+						accept={first?.accepts ?? []}
+						title={tr('Add more')}
+						hint={tr('Drop or choose')}
+					/>
+				{/if}
 			</section>
 		{/if}
 
@@ -199,11 +279,12 @@
 
 		{#if run.status === 'done' && run.results.length}
 			<Results
+				{sample}
 				results={run.results}
 				inputs={files}
 				inputBytes={run.inputBytes}
 				outputBytes={run.outputBytes}
-				complete={!run.errors.length && !rejected.length && run.metSizeTargets}
+				publicPath={run.canRecommend && !rejected.length ? starterPath : undefined}
 				zipName="{recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip"
 			/>
 		{/if}

@@ -108,7 +108,7 @@ export const pages = defineTool({
 	id: 'pdf.pages',
 	version: 2,
 	title: 'Organize pages',
-	summary: 'Reorder, duplicate, rotate, delete, extract or split pages.',
+	summary: 'Reorder, duplicate, rotate, delete, extract or split PDF pages.',
 	category: 'pdf',
 	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'duplicate PDF pages', 'copy page', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
 	icon: 'layout-grid',
@@ -192,7 +192,8 @@ export const pages = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder', 'reverse', 'split'] } }
 	],
 	seo: {
-		answer: 'See every page as a thumbnail, then rotate, delete, duplicate, extract, reorder or split — all on your device, with no upload.',
+		title: 'Organize PDF pages — reorder, rotate, delete or split',
+		answer: 'Select PDF pages by thumbnail or range. Reorder, rotate, duplicate, delete or extract pages, or split the PDF into separate files without uploading it.',
 		steps: ['Drop a PDF.', 'Pick an action and select pages (or type ranges like 1-3, 5).', 'Press Run and save.'],
 		faq: [{ q: 'Will rotating reduce quality?', a: 'No. Rotation only changes how the page is displayed; content is untouched.' }]
 	}
@@ -353,7 +354,7 @@ export const stamp = defineTool({
 	id: 'pdf.stamp',
 	version: 2,
 	title: 'Watermark & page numbers',
-	summary: 'Add watermarks, page numbers, headers, footers, dates and Bates numbers.',
+	summary: 'Add a text watermark, page numbers, headers or footers to a PDF.',
 	category: 'pdf',
 	keywords: ['watermark', 'page numbers', 'numbering', 'stamp', 'confidential', 'header', 'footer', 'date', 'sequence', 'bates numbering'],
 	icon: 'stamp',
@@ -401,7 +402,8 @@ export const stamp = defineTool({
 		{ id: 'fontSize', label: 'Number size', type: 'number', default: 10, min: 6, max: 36, unit: 'pt', advanced: true }
 	],
 	seo: {
-		answer: 'Add “Page 1 of 9” numbering and a diagonal watermark like CONFIDENTIAL to every page, privately on your device.',
+		title: 'Add page numbers and watermarks to a PDF',
+		answer: 'Choose where PDF page numbers appear and which number to start with. Add a diagonal text watermark or put dates and Bates numbers in headers and footers.',
 		steps: ['Drop an unsigned PDF.', 'Choose the number style or watermark. Optionally add a header or footer such as “Record {bates} · {date}”.', 'Press Run and save.'],
 		limits: ['Watermarks in Latin and India’s scripts (Hindi, Marathi, Bengali, Tamil, Telugu and more); the first in a script downloads its font once, then it works offline. Emoji aren’t supported.']
 	}

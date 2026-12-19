@@ -1,6 +1,8 @@
 import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
 import { link } from '#lib/paths.js';
+import { previewFor } from '#lib/previews.server.js';
+import sampleLogo from '#lib/recipes/sample-logo.svg?inline';
 import { recipeInfo, starterRecipes, toolHref } from '#lib/registry.js';
 import { starterGuide } from './guides.server.js';
 import type { EntryGenerator, PageServerLoad } from './$types';
@@ -11,8 +13,12 @@ export const load: PageServerLoad = ({ params }) => {
 	const recipe = starterRecipes.find((r) => r.id === params.id);
 	if (!recipe) error(404, uiLabel('Recipe not found'));
 	const { related, ...guide } = starterGuide(recipe.id);
+	const path = `/recipes/${recipe.id}` as const;
 	return {
 		recipe,
+		path,
+		preview: previewFor(path),
+		sampleLogo: recipe.id === 'brand-kit' ? sampleLogo : undefined,
 		info: recipeInfo(recipe),
 		guide,
 		related: related.map((id) => ({ href: link(`/recipes/${id}`), title: starterGuide(id).title })),

@@ -1,9 +1,21 @@
-import { buyMeACoffeeUrl } from '../site.config.js';
-import { downloaded, expect, inReach, jpegSize, pngFile, pngFrom, test } from './fixtures';
+import { buyMeACoffeeUrl, siteUrl } from '../site.config.js';
+import {
+	captureClipboard,
+	downloaded,
+	expect,
+	inReach,
+	jpegSize,
+	makePdf,
+	pdfFile,
+	pngFile,
+	pngFrom,
+	test
+} from './fixtures';
 import { server } from './hosting';
 
 const support = { name: 'Buy me a coffee', exact: true };
-const thanks = /A coffee helps keep Tiffin free/;
+const thanks = /An optional tip helps me fix bugs and keep Tiffin free/;
+const publicTool = { name: 'Copy public tool link', exact: true };
 const configured = Number(!!buyMeACoffeeUrl);
 
 // Keep these short visits independent of cache installation and let the test see every request.
@@ -81,6 +93,7 @@ test.describe('home on a phone', () => {
 			const results = page.getByRole('region', { name: 'Results' });
 			await expect(results).toContainText('1 file ready');
 			await expect(results.getByRole('link', support)).toHaveCount(configured);
+			await expect(results.getByRole('button', { name: 'Copy public recipe link' })).toBeVisible();
 		}
 	);
 });
@@ -261,6 +274,69 @@ test('pinned and recent tools survive a return without duplicates and reset even
 	expect(await page.evaluate(() => localStorage.getItem('tiffin:stats'))).toBeNull();
 });
 
+test(
+	'copying the public page is separate from sharing the result file',
+	{ tag: '@base' },
+	async ({ page }) => {
+		const path = 'tools/format-json';
+		await page.goto(`${path}?private=notes#draft`);
+		const clipboard = await captureClipboard(page);
+		await page.evaluate(() => {
+			Object.defineProperties(navigator, {
+				canShare: { value: () => true },
+				share: {
+					value: (data: ShareData) => {
+						document.documentElement.dataset.shared = data.files?.[0]?.name;
+						return Promise.resolve();
+					}
+				}
+			});
+		});
+		const copy = page.getByRole('button', publicTool);
+		await expect(copy).toHaveCount(0);
+		await page
+			.locator('main input[type=file]')
+			.first()
+			.setInputFiles({
+				name: 'private-notes.json',
+				mimeType: 'application/json',
+				buffer: Buffer.from('{"private":"do not copy"}')
+			});
+		await page.getByRole('button', { name: 'Format JSON', exact: true }).click();
+		const results = page.getByRole('region', { name: 'Results' });
+		await expect(results).toContainText('No files or settings included.');
+		const share = results.getByRole('button', { name: 'Share file', exact: true });
+		await expect(share).toBeVisible();
+		await copy.press('Enter');
+		await expect(page.getByText('Tool link copied')).toBeVisible();
+		expect(await clipboard()).toBe(`${siteUrl}/${path}`);
+		expect(await page.locator('html').getAttribute('data-shared')).toBeNull();
+		await share.press('Enter');
+		await expect(page.locator('html')).toHaveAttribute('data-shared', /private-notes.*\.json/);
+
+		await page.evaluate(() => {
+			navigator.clipboard.writeText = () => Promise.reject(new DOMException('Not allowed'));
+		});
+		await copy.press('Enter');
+		const fallback = page.getByRole('status').filter({ hasText: "Couldn't copy" });
+		await expect(fallback.getByText(`${siteUrl}/${path}`, { exact: true })).toBeVisible();
+		await expect(fallback).not.toContainText('private');
+	}
+);
+
+test('a direct private PDF run keeps the download but skips result prompts', async ({ page }) => {
+	await page.goto('tools/organize-pages');
+	await page
+		.locator('main input[type=file]')
+		.first()
+		.setInputFiles(pdfFile('private.pdf', await makePdf(['Local only'])));
+	await page.getByRole('button', { name: 'Organize pages', exact: true }).click();
+	const results = page.getByRole('region', { name: 'Results' });
+	await expect(results.getByRole('button', { name: 'Download', exact: true })).toBeVisible();
+	await expect(results.getByRole('button', publicTool)).toHaveCount(0);
+	await expect(results.getByRole('link', support)).toHaveCount(0);
+});
+
 test('a best-effort JPEG that misses its target is downloadable without a support prompt', async ({
 	page
 }) => {
@@ -281,6 +357,7 @@ test('a best-effort JPEG that misses its target is downloadable without a suppor
 	]);
 	expect((await downloaded(download)).length).toBeGreaterThan(5 * 1024);
 	await expect(results.getByRole('link', support)).toHaveCount(0);
+	await expect(results.getByRole('button', publicTool)).toHaveCount(0);
 	await expect(results.getByText(thanks)).toHaveCount(0);
 });
 
@@ -293,11 +370,13 @@ test('no result support prompt on failure, partial results or in Calm mode', asy
 	await page.getByRole('button', { name: 'Format JSON', exact: true }).click();
 	await expect(page.getByRole('alert')).toContainText("That didn't work");
 	await expect(link).toHaveCount(0);
+	await expect(page.getByRole('button', publicTool)).toHaveCount(0);
 	await file.setInputFiles({ name: 'good.json', mimeType, buffer: Buffer.from('{"x":1}') });
 	await page.getByRole('button', { name: 'Format JSON · 2 files' }).click();
 	await expect(page.getByText(/1 file\(s\) failed/)).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Results' })).toContainText('1 file ready');
 	await expect(link).toHaveCount(0);
+	await expect(page.getByRole('button', publicTool)).toHaveCount(0);
 	await expect(page.getByText(thanks)).toHaveCount(0);
 
 	await page.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -310,6 +389,7 @@ test('no result support prompt on failure, partial results or in Calm mode', asy
 	await page.getByRole('button', { name: 'Compress image', exact: true }).click();
 	await expect(page.getByRole('region', { name: 'Results' })).toContainText('1 file ready');
 	await expect(link).toHaveCount(0);
+	await expect(page.getByRole('button', publicTool)).toHaveCount(0);
 	await expect(page.getByText(thanks)).toHaveCount(0);
 	await expect(
 		page.getByRole('navigation', { name: 'Footer' }).getByRole('link', support)

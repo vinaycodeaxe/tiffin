@@ -3,11 +3,12 @@
 	import { goto } from '$app/navigation';
 	import { encodeRecipe } from '@tiffin/core';
 	import { catalogue } from '#lib/catalogue.js';
-	import { link, pageUrl } from '#lib/paths.js';
+	import { link } from '#lib/paths.js';
 	import { pageTitle } from '#lib/site.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
+	import PublicLink from '#lib/ui/PublicLink.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import type { PageProps } from './$types';
 
@@ -28,20 +29,11 @@
 			});
 		}
 	}
-
-	async function share() {
-		const url = pageUrl(`/recipes/${recipe.id}`);
-		try {
-			await navigator.clipboard.writeText(url);
-			toasts.show({ kind: 'success', title: 'Link copied' });
-		} catch {
-			toasts.show({ kind: 'info', title: 'Link', body: url });
-		}
-	}
 </script>
 
 <PublicHead
-	path={`/recipes/${recipe.id}`}
+	path={data.path}
+	preview={data.preview}
 	title={pageTitle(title)}
 	breadcrumb={{ parent: '/recipes', name: title }}
 	{description}
@@ -70,11 +62,11 @@
 		</div>
 		<div class="actions">
 			<Button icon="pencil" onclick={customize}>{tr('Customize')}</Button>
-			<Button variant="ghost" icon="share-2" onclick={share}>{tr('Share')}</Button>
+			<PublicLink path={data.path} />
 		</div>
 	</header>
 	{#key recipe.id}
-		<RecipeRunner starter {recipe} info={data.info} />
+		<RecipeRunner starterPath={data.path} sampleLogo={data.sampleLogo} {recipe} info={data.info} />
 	{/key}
 	<div class="more">
 		<section aria-labelledby="tip-h">
@@ -171,6 +163,9 @@
 		.heading {
 			align-items: flex-start;
 			gap: var(--s-2);
+		}
+		.actions :global(.btn) {
+			padding-inline: var(--s-2);
 		}
 	}
 </style>

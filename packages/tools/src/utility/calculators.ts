@@ -74,13 +74,14 @@ export const percentage = defineTool({
 	id: 'calc.percentage',
 	version: 1,
 	title: 'Percentage calculator',
-	summary: 'X% of Y, percentage change, increase/decrease by %, and reverse percentages.',
+	summary: 'Calculate percentages, compare two values or reverse a discount.',
 	category: 'calculator',
 	keywords: ['percent', 'percentage', 'percent change', 'percentage increase', 'discount', 'marks percentage', 'reverse percentage', 'what percent'],
 	icon: 'percent',
 	ui: 'calc-percentage',
 	seo: {
-		answer: 'Answer every everyday percentage question instantly: what is X% of Y, X is what percent of Y, the percentage change between two numbers, adding or removing a percentage, and finding the original value.',
+		title: 'Percentage calculator — find the original price',
+		answer: 'Use the reverse percentage calculator to find a price before tax or a discount. You can also find a percentage of a number or the change between two values.',
 		steps: ['Pick the question you have.', 'Type the two numbers — the answer updates as you type.', 'Copy the result, or share a link with the numbers filled in.']
 	}
 });
@@ -164,12 +165,13 @@ export const duration = defineTool({
 	title: 'Duration calculator',
 	summary: 'Add or subtract elapsed hours, minutes, seconds and fractions, even past 24 hours.',
 	category: 'calculator',
-	keywords: ['add time', 'subtract time', 'time calculator', 'sum durations', 'total hours', 'time sheet', 'milliseconds', 'ISO 8601 duration'],
+	keywords: ['add time', 'subtract time', 'time calculator', 'sum durations', 'total hours', 'time sheet', 'milliseconds', 'ISO 8601 duration', 'duration calculation'],
 	icon: 'clock',
 	ui: 'calc-duration',
 	produces: ['text/plain'],
 	seo: {
-		answer: 'Total multiple durations exactly without wrapping at midnight. Copy or save the result as an ISO 8601 duration.',
+		title: 'Duration calculator — add or subtract hours and minutes',
+		answer: 'Add elapsed times and subtract breaks. See the total in hours, minutes and seconds, even beyond 24 hours. Copy or save the ISO 8601 duration.',
 		steps: ['Enter a duration per line or join them with + and −.', 'Use a minus sign to deduct a break.', 'Check the total in hours or seconds and export it if needed.'],
 		limits: ['A day is exactly 24 hours here. Use the timestamp converter for calendar dates and time zones.']
 	}

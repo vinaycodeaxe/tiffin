@@ -42,6 +42,10 @@ it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('split PDF', 1)[0]?.id).toBe('pdf.pages');
 	expect(searchTools('PDF splitter', 1)[0]?.id).toBe('pdf.pages');
 	expect(searchTools('pdf', 1)[0]?.id).toBe('pdf.merge');
+	expect(searchTools('capture stills from video', 1)[0]?.id).toBe('media.frames');
+	expect(searchTools('get frames from video', 1)[0]?.id).toBe('media.frames');
+	expect(searchTools('duration calculation', 1)[0]?.id).toBe('calc.duration');
+	expect(searchTools('reverse percentage calculator', 1)[0]?.id).toBe('calc.percentage');
 	expect(searchTools('clean link', 1)[0]?.id).toBe('security.clean-link');
 });
 

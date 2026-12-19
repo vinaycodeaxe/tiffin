@@ -53,7 +53,7 @@ const startup = files.filter(
 const loaded = [
 	...new Set([...startup, ...html.flatMap((p) => pageFiles(build, p.slice(1)).map(site))])
 ].sort();
-// Small files pages use (icons, the web app manifest, theme.js), not packs, licences or host settings.
+// Small files pages use (icons, the web app manifest, theme.js), not packs, social cards or host settings.
 const skip = new Set([
 	...HOST_FILES,
 	'/service-worker.js',
@@ -66,7 +66,7 @@ const skip = new Set([
 ]);
 const statics = files.filter(
 	(p) =>
-		!/^\/(_app|vendor|models|licenses)\//.test(p) &&
+		!/^\/(_app|vendor|models|licenses|previews)\//.test(p) &&
 		!p.endsWith('.html') &&
 		!p.endsWith('/__data.json') &&
 		!skip.has(p)

@@ -22,6 +22,7 @@
 		share
 	} from '#lib/files.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
+	import { SITE, type PublicTaskPath } from '#lib/site.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -31,6 +32,7 @@
 	import Icon from './Icon.svelte';
 	import InstallPrompt from './InstallPrompt.svelte';
 	import MoreStudios from './MoreStudios.svelte';
+	import PublicLink from './PublicLink.svelte';
 	import SupportLink from './SupportLink.svelte';
 
 	interface Props {
@@ -38,7 +40,7 @@
 		inputs: TFile[];
 		inputBytes: number;
 		outputBytes: number;
-		complete: boolean;
+		publicPath?: PublicTaskPath;
 		sample?: boolean;
 		tool?: ToolMeta;
 		target?: SizeTarget;
@@ -50,7 +52,7 @@
 		inputs,
 		inputBytes,
 		outputBytes,
-		complete,
+		publicPath,
 		sample = false,
 		tool,
 		target,
@@ -260,7 +262,9 @@
 			</Button>
 		{/if}
 		{#if canShare(results)}
-			<Button icon="share-2" onclick={() => share(results)}>{tr('Share')}</Button>
+			<Button icon="share-2" onclick={() => share(results)}>
+				{results.length === 1 ? tr('Share file') : tr('Share files')}
+			</Button>
 		{/if}
 		{#if results.length > 1 && canSaveToFolder()}
 			<Button icon="folder-down" onclick={() => saveToFolder(results)}>
@@ -270,10 +274,22 @@
 		{#if onsaverecipe}
 			<Button variant="ghost" icon="layers" onclick={onsaverecipe}>{tr('Save as recipe')}</Button>
 		{/if}
-		{#if results.length && complete && !warning && !tool?.privateWorkspace && !prefs.calm}
-			<SupportLink afterResult />
-		{/if}
 	</div>
+
+	{#if publicPath && results.length && !warning && !tool?.privateWorkspace && !prefs.calm}
+		<div class="extras no-print">
+			<div>
+				<PublicLink path={publicPath} afterResult />
+				<p>{tr('No files or settings included.')}</p>
+			</div>
+			{#if SITE.coffee}
+				<div>
+					<SupportLink afterResult />
+					<p>{tr('An optional tip helps me fix bugs and keep Tiffin free.')}</p>
+				</div>
+			{/if}
+		</div>
+	{/if}
 
 	{#if nextTools.length}
 		<div class="next">
@@ -386,6 +402,20 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
+	}
+	.extras {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+		gap: var(--s-3);
+		padding-top: var(--s-3);
+		border-top: 1px solid var(--line);
+		color: var(--muted);
+		font-size: var(--fs-14);
+		overflow-wrap: anywhere;
+	}
+	.extras p {
+		margin-top: var(--s-1);
+		text-wrap: pretty;
 	}
 	.text-preview {
 		display: grid;

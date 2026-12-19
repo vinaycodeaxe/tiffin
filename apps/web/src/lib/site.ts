@@ -9,6 +9,9 @@ export const SITE = {
 	coffee: __BUY_ME_A_COFFEE_URL__
 } as const;
 
+/** Supplied by the prerendered tool or starter page, never by a saved recipe or the address bar. */
+export type PublicTaskPath = `/tools/${string}` | `/recipes/${string}`;
+
 /** Public absolute URL of an app path, for canonical links and the sitemap: publicUrl('/tools'). */
 export function publicUrl(path: `/${string}`): string {
 	return SITE.url + path;
