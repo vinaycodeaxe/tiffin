@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import {
 		extOf,
 		formatBytes,
@@ -42,6 +42,8 @@
 		outputBytes: number;
 		publicPath?: PublicTaskPath;
 		sample?: boolean;
+		review?: Snippet;
+		replaceSample?: Snippet;
 		tool?: ToolMeta;
 		target?: SizeTarget;
 		zipName?: string;
@@ -54,6 +56,8 @@
 		outputBytes,
 		publicPath,
 		sample = false,
+		review,
+		replaceSample,
 		tool,
 		target,
 		zipName = 'tiffin-results.zip',
@@ -61,7 +65,10 @@
 	}: Props = $props();
 
 	let panel: HTMLElement;
-	const lifetime = untrack(() => (tool?.privateWorkspace ? new AbortController() : undefined));
+	const recipeSample = $derived(sample && !tool);
+	const lifetime = untrack(() =>
+		tool?.privateWorkspace || recipeSample ? new AbortController() : undefined
+	);
 	onMount(() => {
 		if (sample) {
 			panel.focus({ preventScroll: true });
@@ -121,7 +128,8 @@
 	// Next-step suggestions need the whole catalogue: loaded once there are results, not with the page.
 	let cat = $state.raw<Catalogue | null>(null);
 	$effect(() => {
-		if (results.length && !cat)
+		// A recipe demo must not become a normal, shelf-backed handoff.
+		if (results.length && !cat && !recipeSample)
 			void catalogue()
 				.then((c) => (cat = c))
 				.catch(() => {});
@@ -152,7 +160,7 @@
 	}
 </script>
 
-<InstallPrompt />
+{#if !recipeSample}<InstallPrompt />{/if}
 <section
 	class="results card"
 	class:sample
@@ -177,6 +185,8 @@
 			{#if shrink}<span class="delta">{formatDelta(inputBytes, outputBytes)}</span>{/if}
 		</div>
 	</header>
+
+	{@render review?.()}
 
 	{#if compare}
 		<CompareSlider before={compare.before} after={compare.after} />
@@ -261,6 +271,7 @@
 				{tr('Download')}
 			</Button>
 		{/if}
+		{@render replaceSample?.()}
 		{#if canShare(results)}
 			<Button icon="share-2" onclick={() => share(results)}>
 				{results.length === 1 ? tr('Share file') : tr('Share files')}
@@ -317,6 +328,7 @@
 	.results {
 		padding: var(--s-5);
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--s-4);
 		animation: reveal 420ms var(--ease-spring) both;
 	}

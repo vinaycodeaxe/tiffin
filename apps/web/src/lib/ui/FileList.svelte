@@ -150,4 +150,18 @@
 		opacity: 0.3;
 		cursor: default;
 	}
+	@media (width < 480px) {
+		.row[draggable='true'] {
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+		.row[draggable='true'] .meta {
+			flex-basis: calc(100% - 110px);
+			overflow-wrap: anywhere;
+		}
+		.row[draggable='true'] .icon-btn {
+			flex-grow: 1;
+			height: 44px;
+		}
+	}
 </style>

@@ -8,6 +8,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	if (bool(params.sortKeys)) value = sortKeysDeep(value);
 	const indent = str(params.indent, '2');
 	const text = str(params.style, 'pretty') === 'minify' ? JSON.stringify(value) : JSON.stringify(value, null, indent === 'tab' ? '\t' : Number(indent));
-	ctx.log(phrase('Valid JSON · {size} → {new}', { size: formatBytes(f.blob.size), new: formatBytes(new Blob([text]).size) }));
-	return [makeFile(f.name, 'application/json', text + '\n')];
+	const out = makeFile(f.name, 'application/json', text + '\n');
+	ctx.log(phrase('Valid JSON · {size} → {new}', { size: formatBytes(f.blob.size), new: formatBytes(out.blob.size) }));
+	return [out];
 };

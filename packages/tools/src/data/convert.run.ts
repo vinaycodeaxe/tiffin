@@ -5,6 +5,19 @@ import { bool, makeFile, str, u8Part } from '../lib/util';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
+/** A column of codes like 0042 and 42 will not have one JSON type after inference. */
+function mixedColumns(rows: Row[]): string[] {
+	const strings = new Set<string>();
+	const numbers = new Set<string>();
+	for (const row of rows) {
+		for (const [key, value] of Object.entries(row)) {
+			if (typeof value === 'string') strings.add(key);
+			if (typeof value === 'number' && Number.isFinite(value)) numbers.add(key);
+		}
+	}
+	return [...strings].filter((key) => numbers.has(key));
+}
+
 async function readRows(f: TFile, types: boolean, allSheets: boolean): Promise<{ name: string; rows: Row[]; raw?: unknown }[]> {
 	if (f.type === XLSX_MIME || /\.xlsx?$/i.test(f.name)) {
 		const XLSX = await import('xlsx');
@@ -46,6 +59,12 @@ export const run: RunFn = async (files, params, ctx) => {
 		switch (to) {
 			case 'json':
 				out.push(makeFile(renameFile(base, { ext: 'json' }), 'application/json', JSON.stringify(structured, null, 2) + '\n'));
+				if (types && (f.type === 'text/csv' || f.type === 'text/tab-separated-values')) {
+					const mixed = mixedColumns(sheet.rows);
+					if (mixed.length) ctx.log(phrase('Check before import: mixed strings and numbers in {fields}.', {
+						fields: mixed.slice(0, 5).join(', ') + (mixed.length > 5 ? '…' : '')
+					}));
+				}
 				break;
 			case 'yaml':
 				out.push(makeFile(renameFile(base, { ext: 'yaml' }), 'application/yaml', toYaml(structured)));

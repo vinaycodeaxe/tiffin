@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRecipe, ToolRegistry, validateRecipe, type Recipe } from '@tiffin/core';
+import { normalizeRecipe, runPipeline, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
@@ -12,6 +12,7 @@ import { run as checksum } from '../src/security/checksum.run';
 import { run as convert } from '../src/data/convert.run';
 import { run as clean } from '../src/data/csv-clean.run';
 import { run as jsonFormat } from '../src/data/json-format.run';
+import { withBrandKits } from '../src/lib/brand-kit';
 
 const registry = new ToolRegistry(tools);
 
@@ -104,6 +105,61 @@ describe('catalog integrity', () => {
 	});
 });
 
+describe('brand kit routing', () => {
+	const logo = file('my-palette.png', 'image/png', 'artwork');
+	const swatch = file('my-palette-palette.png', 'image/png', 'colours');
+	const executor: Executor = {
+		async run(tool, inputs, params) {
+			if (tool.id === 'pdf.to-images') return [logo, logo];
+			if (tool.id === 'image.palette') return params.keep ? [swatch, ...inputs] : [swatch];
+			if (tool.id === 'image.favicon') return [file('icon.png', 'image/png', `${params.path}${await inputs[0]!.blob.text()}`)];
+			return inputs;
+		}
+	};
+	const run = async (steps: PipelineStep[], count = 1) => {
+		const inputs = Array.from({ length: count }, () => ({ ...logo }));
+		const result = await runPipeline(steps, inputs, { registry, executor: withBrandKits(steps, executor) });
+		expect(result.errors).toEqual([]);
+		return Promise.all(result.files.map(async (f) => [f.name, await f.blob.text()]));
+	};
+
+	it('uses the kept artwork in a customised stack and nests both links and files under the configured path', async () => {
+		const steps: PipelineStep[] = [
+			{ tool: 'image.resize' },
+			{ tool: 'image.palette', params: { keep: true, export: 'png' } },
+			{ tool: 'image.favicon', params: { output: 'files', path: 'assets/icons' } },
+			{ tool: 'archive.zip' }
+		];
+		const expected = [
+			['logo-1/my-palette-palette.png', 'colours'], ['logo-1/icon.png', '/assets/icons/logo-1/artwork'],
+			['logo-2/my-palette-palette.png', 'colours'], ['logo-2/icon.png', '/assets/icons/logo-2/artwork']
+		];
+		expect(await run(steps, 2)).toEqual(expected);
+		expect(await run(steps.slice(0, -1), 2)).toEqual(expected);
+	});
+
+	it('keeps separate site roots when a preceding step expands a single file', async () => {
+		const steps: PipelineStep[] = [
+			{ tool: 'pdf.to-images' },
+			{ tool: 'image.palette', params: { keep: true } },
+			{ tool: 'image.favicon', params: { output: 'files' } },
+			{ tool: 'archive.zip' }
+		];
+		const result = await runPipeline(steps, [file('marks.pdf', 'application/pdf', 'marks')], {
+			registry, executor: withBrandKits(steps, executor)
+		});
+		const icons = result.files.filter((f) => f.name.endsWith('/icon.png'));
+		expect(icons.map((f) => f.name)).toEqual(['logo-1-1/icon.png', 'logo-1-2/icon.png']);
+	});
+
+	it('does not hide a swatch-only input or change other follow-up steps', async () => {
+		expect(await run([{ tool: 'image.palette' }, { tool: 'image.favicon' }])).toEqual([['icon.png', '/colours']]);
+		expect(await run([{ tool: 'image.palette', params: { keep: true } }, { tool: 'image.resize' }])).toEqual([
+			[swatch.name, 'colours'], [logo.name, 'artwork']
+		]);
+	});
+});
+
 describe('archive tools', () => {
 	it('zips and unzips round-trip, de-duplicating names', async () => {
 		const [archive] = await zip([file('a.txt', 'text/plain', 'alpha'), file('a.txt', 'text/plain', 'beta'), file('p.png', 'image/png', new Uint8Array([1, 2, 3]))], { name: 'out', level: 'auto' }, ctx());
@@ -152,6 +208,19 @@ describe('data tools', () => {
 		expect(logs[0]).toMatch(/1 empty and 1 duplicate/);
 	});
 
+	it('warns only about mixed string and numeric fields in the exported JSON', async () => {
+		const input = file('codes.csv', 'text/csv', 'id,zone,active\n0042,1,true\n42,,false\n');
+		const logs: string[] = [];
+		const [json] = await convert([input], { to: 'json', types: true }, ctx(logs));
+		expect(JSON.parse(await json!.blob.text())).toEqual([
+			{ id: '0042', zone: 1, active: true }, { id: 42, zone: null, active: false }
+		]);
+		expect(logs).toContain('Check before import: mixed strings and numbers in id.');
+		const untyped: string[] = [];
+		await convert([input], { to: 'json', types: false }, ctx(untyped));
+		expect(untyped.join()).not.toContain('mixed strings');
+	});
+
 	it('converts CSV → JSON → YAML → CSV and to XLSX and back', async () => {
 		const [json] = await convert([file('d.csv', 'text/csv', 'a,b\n1,x\n2,y\n')], { to: 'json', types: true }, ctx());
 		expect(JSON.parse(await json!.blob.text())).toEqual([{ a: 1, b: 'x' }, { a: 2, b: 'y' }]);
@@ -166,8 +235,10 @@ describe('data tools', () => {
 	});
 
 	it('formats JSON and reports exact syntax errors', async () => {
-		const [out] = await jsonFormat([file('x.json', 'application/json', '{"b":1,"a":[1,2]}')], { style: 'pretty', indent: '2', sortKeys: true }, ctx());
+		const logs: string[] = [];
+		const [out] = await jsonFormat([file('x.json', 'application/json', '{"b":1,"a":[1,2]}')], { style: 'pretty', indent: '2', sortKeys: true }, ctx(logs));
 		expect(await out!.blob.text()).toBe('{\n  "a": [\n    1,\n    2\n  ],\n  "b": 1\n}\n');
+		expect(logs[0]).toContain(`→ ${out!.blob.size} B`);
 		await expect(jsonFormat([file('bad.json', 'application/json', '{\n  "a": 1,\n}')], {}, ctx())).rejects.toThrow(/isn't valid JSON/);
 	});
 

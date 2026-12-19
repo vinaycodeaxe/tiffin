@@ -9,6 +9,8 @@ export interface JobHooks {
 	signal: AbortSignal;
 	onProgress: (fraction: number, message?: UiMessage) => void;
 	onLog: (message: UiMessage) => void;
+	/** Position in the current map segment, independent of completion order and duplicate names. */
+	item?: { index: number; count: number; step: number; part?: number };
 }
 
 /** Runs one tool invocation (in a worker, on the main thread, or in-process for tests). */
@@ -246,7 +248,7 @@ export async function runPipeline(
 				for (const s of segSteps) {
 					state.step = s.index;
 					const nextBatch: TFile[] = [];
-					for (const f of batch) {
+					for (const [part, f] of batch.entries()) {
 						if (!accepts(s.tool.accepts, f.type)) {
 							nextBatch.push(f);
 							continue;
@@ -254,6 +256,7 @@ export async function runPipeline(
 						try {
 							const out = await executor.run(s.tool, [f], s.params, {
 								signal,
+								item: { index: i, count: files.length, step: s.index, part: batch.length > 1 ? part : undefined },
 								onProgress: (fr, m) => {
 									state.fraction = fr;
 									state.message = m;

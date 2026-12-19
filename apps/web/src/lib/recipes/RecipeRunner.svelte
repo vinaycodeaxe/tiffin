@@ -2,15 +2,27 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { accepts, formatBytes, type PipelineStep, type Recipe, type TFile } from '@tiffin/core';
+	import {
+		accepts,
+		CancelledError,
+		formatBytes,
+		type PipelineStep,
+		type Recipe,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+	import { withBrandKits } from '@tiffin/tools/lib/brand-kit';
 	import type { RecipeInfo } from '#lib/registry.js';
 	import { MODEL_PACKS, packTransfer, type Pack } from '#lib/packs.js';
 	import { link } from '#lib/paths.js';
+	import { executor } from '#lib/engine/executor.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
+	import { studioDownloads } from '#lib/studios/downloads.js';
+	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileList from '#lib/ui/FileList.svelte';
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
@@ -20,6 +32,8 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import RecipeSteps from './RecipeSteps.svelte';
+	import type { PhotoPack } from './photo-pack.js';
+	import type { Example } from './samples.js';
 
 	interface Props {
 		recipe: Recipe;
@@ -37,7 +51,39 @@
 	let reading = $state(0);
 	let secrets = $state<Record<string, string>>({});
 	let rejected = $state<string[]>([]);
+	let revision = 0;
+	let entries = $state.raw<TFile[]>([]);
+	let reports = $state.raw<UiMessage[][]>([]);
+	let photos = $state.raw<PhotoPack>();
+	let pack = $state<(() => void) | undefined>();
+	let scanChecked = $state(false);
+	const saves = studioDownloads();
 
+	const example = $derived<Example | undefined>(
+		sampleLogo
+			? 'logo'
+			: starterPath === '/recipes/csv-to-api-json'
+				? 'csv'
+				: starterPath === '/recipes/product-photo-pack'
+					? 'photos'
+					: starterPath === '/recipes/scan-to-searchable-pdf'
+						? 'pages'
+						: undefined
+	);
+	const background = MODEL_PACKS.find((p) => p.id === 'bg-fast');
+	const cost = $derived(
+		example === 'photos' && background
+			? tr('First run downloads the background model ({model}) and AI engine (about 15 MB).', {
+					model: formatBytes(packTransfer(background))
+				})
+			: example === 'pages'
+				? tr('Printed English only. The first run downloads about 7 MB for OCR, plus PDF tools.')
+				: ''
+	);
+	const photoLimit = $derived(
+		Number(recipe.steps.find((s) => s.tool === 'image.compress')?.params.targetKB)
+	);
+	const reviewOK = $derived((example !== 'pages' || scanChecked) && !photos?.warnings);
 	const first = $derived(info.first);
 	const errors = $derived(info.errors);
 	const asks = $derived(info.asks);
@@ -47,6 +93,8 @@
 		!errors.length &&
 			files.length > 0 &&
 			asks.every((a) => !a.required || secrets[`${a.step}.${a.param}`]) &&
+			!reading &&
+			!preparing &&
 			!run.running
 	);
 	const reduceFirst = $derived(first?.batch === 'reduce');
@@ -59,6 +107,7 @@
 	const activeStep = $derived(
 		run.running ? run.step : run.status === 'done' ? recipe.steps.length : -1
 	);
+	const completed = $derived(run.items.filter((item) => item.status === 'done'));
 
 	onMount(() => {
 		if (ui.handoff.length) {
@@ -66,36 +115,53 @@
 			ui.handoff = [];
 		}
 		return () => {
+			revision++;
 			preparing = false;
-			if (sample) run.reset();
+			run.reset();
 		};
 	});
 
-	function clear() {
-		files = [];
-		sample = false;
-		rejected = [];
+	function resetRun() {
 		run.reset();
 		// An aborted run can still settle after the next selection.
 		run = new RunState();
+		saves.reset();
+		entries = [];
+		reports = [];
+		photos = undefined;
+		pack = undefined;
+		scanChecked = false;
+	}
+
+	function clear() {
+		revision++;
+		files = [];
+		sample = false;
+		rejected = [];
+		secrets = {};
+		resetRun();
 	}
 
 	function add(list: TFile[]) {
 		if (!first) return;
+		if (run.status !== 'idle') resetRun();
 		const ok = list.filter((f) => accepts(first.accepts, f.type));
 		rejected = list.filter((f) => !accepts(first.accepts, f.type)).map((f) => f.name);
 		files = [...files, ...ok];
-		if (!run.running && run.status !== 'idle') run.reset();
 	}
 
 	async function onfiles(list: File[]) {
+		if (sample) clear();
+		if (preparing) revision++;
+		const started = revision;
 		reading++;
 		try {
 			const t = await Promise.all(list.map((f) => toTFile(f)));
-			if (sample) clear();
+			if (started !== revision) return;
 			shelf.add(t);
 			add(t);
 		} catch {
+			if (started !== revision) return;
 			toasts.show({
 				kind: 'error',
 				title: "Couldn't read the files",
@@ -106,50 +172,76 @@
 		}
 	}
 
-	async function tryLogo() {
-		if (!sampleLogo || preparing || reading || files.length) return;
-		const job = run;
+	async function tryExample() {
+		if (!example || preparing || reading || files.length) return;
+		const started = revision;
 		preparing = true;
 		try {
-			const image = new Image();
-			image.src = sampleLogo;
-			await image.decode();
-			const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
-			const ctx = canvas.getContext('2d');
-			if (!ctx) throw new Error('Canvas unavailable');
-			ctx.drawImage(image, 0, 0);
-			const blob = await canvas.convertToBlob({ type: 'image/png' });
-			// A real selection made while the logo rendered always takes precedence.
-			if (!preparing || job !== run || reading || files.length) return;
-			add([{ name: 'sample-logo.png', type: blob.type, blob }]);
+			const { sampleFiles } = await import('./samples.js');
+			const inputs = await sampleFiles(example, sampleLogo);
+			// A real selection made while an example rendered always takes precedence.
+			if (started !== revision || reading || files.length) return;
+			add(inputs);
 			sample = true;
 		} catch {
+			if (started !== revision) return;
 			toasts.show({
 				kind: 'error',
-				title: "Couldn't create the sample image",
+				title: "Couldn't prepare the sample",
 				body: 'Try again or choose a file from your device.'
 			});
 			return;
 		} finally {
 			preparing = false;
 		}
-		await start();
+		// Loading sample pages or products is local. Only Run may fetch the model and engine.
+		if (example === 'logo' || example === 'csv') await start();
 	}
 
 	function remove(index: number) {
 		if (files.length === 1) clear();
-		else files = files.filter((_, i) => i !== index);
+		else {
+			resetRun();
+			files = files.filter((_, i) => i !== index);
+		}
 	}
 
 	function move(from: number, to: number) {
-		if (to < 0 || to >= files.length) return;
+		if (to < 0 || to >= files.length || from === to) return;
+		resetRun();
 		const next = [...files];
 		const [m] = next.splice(from, 1);
 		next.splice(to, 0, m!);
 		files = next;
 	}
 
+	function waitForZip(signal: AbortSignal) {
+		signal.throwIfAborted();
+		return new Promise<void>((resolve, reject) => {
+			const cancel = () => reject(new CancelledError());
+			signal.addEventListener('abort', cancel, { once: true });
+			pack = () => {
+				signal.removeEventListener('abort', cancel);
+				pack = undefined;
+				resolve();
+			};
+		});
+	}
+
+	function save(file: TFile) {
+		try {
+			saves.save(file);
+		} catch {
+			toasts.show({
+				kind: 'error',
+				title: 'Could not start the download. Check the browser’s download settings.'
+			});
+		}
+	}
+
 	async function start() {
+		if (!ready) return;
+		resetRun();
 		const steps: PipelineStep[] = recipe.steps.map((s, i) => {
 			const extra: Record<string, string> = {};
 			for (const a of asks)
@@ -157,11 +249,54 @@
 			return { tool: s.tool, params: { ...s.params, ...extra }, onError: s.onError };
 		});
 		const job = run;
-		const ok = await job.start(steps, files, { recipe: true, recipeName: recipe.name, sample });
-		if (job === run && !sample && ok && run.results.length) {
+		const checks: UiMessage[][] = [];
+		let zipRequested = false;
+		const runner = withBrandKits(steps, {
+			async run(tool, inputs, params, hooks) {
+				if (example === 'csv' && hooks.item && tool.id !== 'data.json-format') {
+					const report = (checks[hooks.item.index] ??= []);
+					return executor.run(tool, inputs, params, {
+						...hooks,
+						onLog(message) {
+							report.push(message);
+							hooks.onLog(message);
+						}
+					});
+				}
+				if (tool.id === 'archive.zip' && example === 'photos') {
+					const { photoPack } = await import('./photo-pack.js');
+					hooks.signal.throwIfAborted();
+					photos = photoPack(inputs, photoLimit);
+					inputs = photos.entries;
+					await waitForZip(hooks.signal);
+					zipRequested = true;
+				} else if (tool.id === 'archive.zip' && example === 'logo') {
+					hooks.signal.throwIfAborted();
+					entries = inputs;
+				}
+				return executor.run(tool, inputs, params, hooks);
+			}
+		});
+		const ok = await job.start(steps, files, {
+			recipe: true,
+			recipeName: recipe.name,
+			sample,
+			executor: runner
+		});
+		if (job !== run) return;
+		pack = undefined;
+		if (run.status === 'cancelled') {
+			saves.reset();
+			entries = [];
+			photos = undefined;
+		}
+		if (!ok || !run.results.length) return;
+		reports = checks;
+		if (!sample) {
 			shelf.add(run.results, 'recipe');
 			if (savedId) recipes.markRun(savedId);
 		}
+		if (zipRequested) save(run.results[0]!);
 	}
 
 	function saveCopy() {
@@ -179,12 +314,58 @@
 	<Button
 		size="lg"
 		icon="play"
-		onclick={tryLogo}
+		onclick={tryExample}
 		disabled={preparing || reading > 0}
 		busy={preparing}
 	>
-		{preparing ? tr('Preparing…') : tr('Try a sample logo')}
+		{preparing
+			? tr('Preparing…')
+			: example === 'logo'
+				? tr('Try a sample logo')
+				: example === 'csv'
+					? tr('Try a sample CSV')
+					: tr('Load sample files')}
 	</Button>
+{/snippet}
+
+{#snippet ownFiles()}
+	<DropZone
+		variant="hero"
+		{onfiles}
+		accept={first?.accepts ?? []}
+		title={tr('Use my own files')}
+		paste
+	>
+		{#snippet children(choose)}
+			<Button icon="folder-open" onclick={choose}>{tr('Use my own files')}</Button>
+		{/snippet}
+	</DropZone>
+{/snippet}
+
+{#snippet review()}
+	{#if example === 'logo'}
+		{#await import('./BrandPreview.svelte') then { default: BrandPreview }}
+			<BrandPreview {entries} />
+		{:catch}
+			<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
+		{/await}
+	{:else if example === 'csv'}
+		{#await import('./CsvReview.svelte') then { default: CsvReview }}
+			<CsvReview
+				inputs={completed.map((item) => files[item.index]!)}
+				checks={completed.map((item) => reports[item.index] ?? [])}
+				outputs={run.results}
+			/>
+		{:catch}
+			<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
+		{/await}
+	{:else if example === 'pages'}
+		{#await import('./ScanReview.svelte') then { default: ScanReview }}
+			<ScanReview file={run.results[0]!} inputs={files} bind:checked={scanChecked} />
+		{:catch}
+			<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
+		{/await}
+	{/if}
 {/snippet}
 
 <div class="runner">
@@ -209,12 +390,14 @@
 				accept={first?.accepts ?? []}
 				paste
 				{onfiles}
-				alternate={sampleLogo && !errors.length ? trySample : undefined}
+				alternate={example && !errors.length ? trySample : undefined}
 				title={tr('Drop files to run “{name}”', {
 					name: starterPath ? tr(recipe.name) : recipe.name
 				})}
-				hint={tr('Runs every step on this device · nothing is uploaded')}
+				hint={tr('Runs every step on this device · nothing is uploaded') +
+					(cost ? ` · ${cost}` : '')}
 			/>
+			{#if example === 'pages'}<CameraButton {onfiles} />{/if}
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
@@ -230,6 +413,9 @@
 						{sample ? tr('Clear sample') : tr('Clear')}
 					</Button>
 				</header>
+				{#if example === 'pages'}
+					<strong>{tr('Preview order · {count} pages', { count: files.length })}</strong>
+				{/if}
 				<FileList
 					{files}
 					orderable={reduceFirst}
@@ -239,10 +425,14 @@
 				{#if !sample}
 					<DropZone
 						{onfiles}
+						paste
 						accept={first?.accepts ?? []}
 						title={tr('Add more')}
 						hint={tr('Drop or choose')}
 					/>
+					{#if example === 'pages'}<CameraButton {onfiles} />{/if}
+				{:else if run.status !== 'done'}
+					{@render ownFiles()}
 				{/if}
 			</section>
 		{/if}
@@ -260,10 +450,25 @@
 		{/if}
 
 		{#if run.status !== 'idle'}
-			<WorkFeed {run} />
+			{#if !pack}<WorkFeed {run} />{/if}
 			{#if run.items.length > 1 && !reduceFirst}
 				<BatchQueue items={run.items} steps={info.steps.map((s) => s.title)} />
 			{/if}
+		{/if}
+
+		{#if photos}
+			{#await import('./PhotoReview.svelte') then { default: PhotoReview }}
+				<PhotoReview
+					{photos}
+					inputs={completed.map((item) => files[item.index]!)}
+					total={files.length + rejected.length}
+					onsave={save}
+					{pack}
+				/>
+			{:catch}
+				<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
+				{#if pack}<Button icon="download" onclick={pack}>{tr('Download ZIP')}</Button>{/if}
+			{/await}
 		{/if}
 
 		{#if run.status === 'error'}
@@ -278,13 +483,20 @@
 		{/if}
 
 		{#if run.status === 'done' && run.results.length}
+			{#if run.errors.length}
+				<p class="warn" role="status">
+					{tr('{count} file(s) failed — see the batch list above.', { count: run.errors.length })}
+				</p>
+			{/if}
 			<Results
 				{sample}
+				{review}
+				replaceSample={sample ? ownFiles : undefined}
 				results={run.results}
 				inputs={files}
 				inputBytes={run.inputBytes}
 				outputBytes={run.outputBytes}
-				publicPath={run.canRecommend && !rejected.length ? starterPath : undefined}
+				publicPath={run.canRecommend && !rejected.length && reviewOK ? starterPath : undefined}
 				zipName="{recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip"
 			/>
 		{/if}
@@ -348,21 +560,28 @@
 				</details>
 			{/if}
 
-			<Button
-				variant="primary"
-				size="lg"
-				full
-				icon={run.running ? undefined : 'play'}
-				busy={run.running}
-				disabled={!ready}
-				onclick={start}
-			>
-				{run.running
-					? tr(run.stepLabel) || tr('Working…')
-					: files.length > 1
-						? tr('Run on {count} files', { count: files.length })
-						: tr('Run recipe')}
-			</Button>
+			{#if cost && files.length}
+				<p class="muted cost"><Icon name="download" size={16} /> {cost}</p>
+			{/if}
+			{#if pack}
+				<strong>{tr('Review before saving')}</strong>
+			{:else}
+				<Button
+					variant="primary"
+					size="lg"
+					full
+					icon={run.running ? undefined : 'play'}
+					busy={run.running}
+					disabled={!ready}
+					onclick={start}
+				>
+					{run.running
+						? tr(run.stepLabel) || tr('Working…')
+						: files.length > 1
+							? tr('Run on {count} files', { count: files.length })
+							: tr('Run recipe')}
+				</Button>
+			{/if}
 			{#if run.running}<Button variant="ghost" full icon="square" onclick={() => run.cancel()}>
 					{tr('Cancel')}
 				</Button>{/if}
@@ -404,9 +623,13 @@
 	}
 	.inputs header {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
 		gap: var(--s-2);
+	}
+	.cost {
+		font-size: var(--fs-14);
 	}
 	.problems,
 	.oops {

@@ -4,6 +4,7 @@ import {
 	ToolError,
 	runPipeline,
 	uiLabel,
+	type Executor,
 	type UiMessage,
 	type ItemState,
 	type PipelineError,
@@ -63,7 +64,13 @@ export class RunState {
 		steps: PipelineStep[],
 		files: TFile[],
 		/** registry: the tools the steps use (default: the whole catalogue, loaded on demand). */
-		opts: { recipe?: boolean; recipeName?: string; registry?: ToolRegistry; sample?: boolean } = {}
+		opts: {
+			recipe?: boolean;
+			recipeName?: string;
+			registry?: ToolRegistry;
+			sample?: boolean;
+			executor?: Executor;
+		} = {}
 	): Promise<boolean> {
 		// Svelte state proxies can't be structured-cloned into workers — hand the engine plain copies.
 		steps = $state.snapshot(steps);
@@ -72,6 +79,7 @@ export class RunState {
 		this.status = 'running';
 		this.started = performance.now();
 		this.controller = new AbortController();
+		const { signal } = this.controller;
 		this.items = files.map((f, index) => ({
 			index,
 			name: f.name,
@@ -97,13 +105,14 @@ export class RunState {
 				executor: {
 					// Check each primary output before later recipe steps (e.g. ZIP) change its size.
 					async run(tool, inputs, params, hooks) {
-						const out = await executor.run(tool, inputs, params, hooks);
+						const out = await (opts.executor ?? executor).run(tool, inputs, params, hooks);
+						signal.throwIfAborted();
 						if (out[0] && !meetsSizeTarget(tool.id, params, out[0].blob.size))
 							metSizeTargets = false;
 						return out;
 					}
 				},
-				signal: this.controller.signal,
+				signal,
 				concurrency: 2,
 				events: {
 					onProgress: (p) => (this.progress = Math.max(this.progress, p)),
@@ -130,6 +139,7 @@ export class RunState {
 					}
 				}
 			});
+			signal.throwIfAborted();
 			this.results = result.files;
 			// Check the steps that actually ran, not the current (possibly edited) form fields.
 			this.canRecommend =

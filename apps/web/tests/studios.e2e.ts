@@ -13,7 +13,7 @@ import {
 	readZip,
 	test
 } from './fixtures';
-import { expectAccessible, icoImages, pngSize } from './formats';
+import { expectAccessible, icoImages, imagePixels, pngSize } from './formats';
 
 test.describe('studios', () => {
 	test('regex: a catastrophic pattern is stopped and the page stays responsive', async ({
@@ -384,6 +384,11 @@ test.describe('recipes', () => {
 			await demo.press('Enter');
 			await expect(selected).toContainText('sample-logo.png');
 			await expect(results).toBeFocused();
+			await expect(results.getByRole('list', { name: 'Dominant colours' })).toContainText(
+				'#19273f'
+			);
+			await expect(results.getByRole('img', { name: 'favicon.ico · 16 px' })).toBeVisible();
+			await expect(results.getByRole('img', { name: 'icon-192.png' })).toBeVisible();
 			await inReach(results.getByRole('button', { name: 'Download', exact: true }));
 			await expect(page.getByRole('complementary', { name: 'Install Tiffin' })).toHaveCount(0);
 			expect(await page.evaluate(() => localStorage.getItem('tiffin:stats'))).toBeNull();
@@ -393,13 +398,29 @@ test.describe('recipes', () => {
 			await expectAccessible(page);
 			expect(downloads).toBe(0);
 			const files = await downloadKit();
+			expect(Object.keys(files)).toHaveLength(12);
+			expect(pngSize(files['sample-logo-palette.png']!).height).toBe(260);
 			expect(files['sample-logo-palette.css']!.toString()).toContain('--palette-4:');
 			expect(files['sample-logo-palette.ase']!.toString('ascii', 0, 4)).toBe('ASEF');
 			expect(files['sample-logo-palette.gpl']!.toString()).toContain('GIMP Palette');
 			expect(JSON.parse(files['sample-logo-palette.json']!.toString())).toMatchObject({
 				source: 'sample-logo.png'
 			});
-			expect(icoImages(files['favicon.ico']!).map((i) => i.width)).toEqual([16, 32, 48]);
+			const favicon = icoImages(files['favicon.ico']!);
+			expect(favicon.map((i) => i.width)).toEqual([16, 32, 48]);
+			// The cyan and coral petals occupy opposite corners, unlike a horizontal swatch strip.
+			for (const icon of [favicon[0]!.data, files['icon-512.png']!]) {
+				const { width } = pngSize(icon);
+				const near = width / 4;
+				const { pixels } = await imagePixels(page, icon, [
+					[near, near],
+					[width - near - 1, near]
+				]);
+				expect(pixels[0]![2]).toBeGreaterThan(220);
+				expect(pixels[0]![0]).toBeLessThan(140);
+				expect(pixels[1]![0]).toBeGreaterThan(220);
+				expect(pixels[1]![2]).toBeLessThan(140);
+			}
 			expect(pngSize(files['icon-512.png']!)).toEqual({ width: 512, height: 512 });
 
 			await run.press('Enter');
@@ -416,6 +437,13 @@ test.describe('recipes', () => {
 			await run.click();
 			const real = await downloadKit();
 			expect(Object.keys(real)).not.toContain('sample-logo-palette.css');
+			expect(Object.keys(real)).toHaveLength(12);
+			for (const icon of [icoImages(real['favicon.ico']!)[0]!.data, real['icon-192.png']!]) {
+				const middle = pngSize(icon).width / 2;
+				expect((await imagePixels(page, icon, [[middle, middle]])).pixels[0]).toEqual([
+					220, 60, 40, 255
+				]);
+			}
 			expect(real['my-mark-palette.json']!.toString()).toContain('my-mark.png');
 			await results.getByRole('button', { name: 'Copy public recipe link' }).press('Enter');
 			await expect(page.getByText('Link copied', { exact: true })).toBeVisible();
