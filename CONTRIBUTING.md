@@ -51,7 +51,7 @@ Run `pnpm --filter web messages /tmp/tiffin-en.json` to generate a flat UTF-8 En
 
 Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.server.ts` and use `catalogue()` on demand. The full `ToolDefinition` includes the guide for prerendering; `@tiffin/tools/catalogue` provides just the runtime `ToolMeta` for search, recipes and handoffs. Run `pnpm --filter web budget:growth` to compare first loads with ten extra placeholder tools. Only the real build generates the offline pack and checks the hosting configuration.
 
-For each public starter in `packages/tools/src/recipes.ts`, add its title, summary, practical tip and related starter IDs to `apps/web/src/routes/recipes/[id]/guides.server.ts`. Keep this copy separate from the recipe itself so it stays out of saved settings, share codes and the runtime catalogue.
+For each public starter in `packages/tools/src/recipes.ts`, add its searchable page title and task groups to `apps/web/src/lib/recipes/tasks.ts`. Add the summary, practical tip and related starter IDs to `apps/web/src/routes/recipes/[id]/guides.server.ts` so only that page gets the full guide. Keep both separate from the recipe itself and out of saved settings and share codes.
 
 Use the prerendered tool or starter path for public links, never the current address or a saved recipe. For a featured sharing card, add the text in `apps/web/src/lib/previews.server.ts` and the illustration in `apps/web/scripts/make-preview.mjs`. Run `node apps/web/scripts/make-preview.mjs` and commit the generated PNG. These images are for link previews only, not page content or offline downloads.
 

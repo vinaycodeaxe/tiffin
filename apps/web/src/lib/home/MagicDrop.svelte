@@ -22,7 +22,7 @@
 	let heading: HTMLHeadingElement | undefined = $state();
 	/** Which tools take which files: the whole catalogue, loaded with the first drop. */
 	let cat = $state.raw<Catalogue | null>(null);
-	const suggestions = $derived(cat?.fileSuggestions(dropped, flattenedFolder));
+	const suggestions = $derived(cat?.dropChoices(dropped, flattenedFolder));
 	const shown = $derived(suggestions?.tools.slice(0, 9) ?? []);
 
 	/** Pre-fill from the OS (file handler / share sheet). */
@@ -165,7 +165,47 @@
 				</section>
 			{/if}
 
-			{#if suggestions?.tools.length}
+			{#if suggestions && (suggestions.goals.length || suggestions.tools.length)}
+				{#if suggestions.goals.length}
+					<section aria-label={tr('Browse by task')} class="goals">
+						{#each suggestions.goals as goal (goal.id)}
+							{#if 'title' in goal}
+								<button
+									type="button"
+									class="opt"
+									onclick={() => ui.openWithFiles(cat!.toolHref(goal), dropped, goal)}
+								>
+									<Icon name={goal.icon} size={18} />
+									<strong>
+										{#if goal.id === 'pdf.from-images'}
+											{tr('Combine into one PDF')}
+										{:else if goal.id === 'image.compress' && dropped.length > 1}
+											{tr('Smaller photos')}
+										{:else}
+											{tr(goal.title)}
+										{/if}
+									</strong>
+								</button>
+							{:else}
+								<button
+									type="button"
+									class="opt recipe"
+									onclick={() => ui.openWithFiles(link(`/recipes/${goal.id}`), dropped)}
+								>
+									<Icon name="layers" size={18} />
+									<span class="txt">
+										<strong>{tr(goal.name)}</strong>
+										<span class="muted">
+											{tr(goal.steps.length === 1 ? '{count} step' : '{count} steps', {
+												count: goal.steps.length
+											})}
+										</span>
+									</span>
+								</button>
+							{/if}
+						{/each}
+					</section>
+				{/if}
 				<h3 class="eyebrow">{tr('Suggested tools')}</h3>
 				<div class="grid tools">
 					{#each shown as t (t.id)}
@@ -198,10 +238,14 @@
 								<span class="emoji" aria-hidden="true">{r.emoji}</span>
 								<span class="txt">
 									<strong>{tr(r.name)}</strong><span class="muted">
-										{tr('{count} steps · {description}', {
-											count: r.steps.length,
-											description: tr(r.description)
-										})}
+										{#if r.steps.length === 1}
+											{tr('{count} step', { count: 1 })} · {tr(r.description)}
+										{:else}
+											{tr('{count} steps · {description}', {
+												count: r.steps.length,
+												description: tr(r.description)
+											})}
+										{/if}
 									</span>
 								</span>
 								<Icon name="arrow-right" size={18} />
@@ -292,15 +336,11 @@
 		margin-top: var(--s-2);
 	}
 	@media (max-width: 380px) {
-		.landing {
-			padding-block: var(--s-4);
-			gap: var(--s-3);
-		}
 		.actions :global(svg) {
 			display: none;
 		}
 	}
-	@media (max-width: 719px) and (max-height: 680px) {
+	@media (max-width: 719px) {
 		.landing {
 			padding-block: var(--s-3);
 			gap: var(--s-2);
@@ -393,6 +433,40 @@
 	}
 	.opt.recipe {
 		border-color: color-mix(in srgb, var(--primary) 40%, var(--line));
+	}
+	.goals {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--s-2);
+	}
+	.goals .opt {
+		min-inline-size: 0;
+		min-block-size: 52px;
+		gap: var(--s-2);
+		padding: var(--s-2);
+		font-size: var(--fs-14);
+		line-height: 1.3;
+		background: var(--primary-soft);
+	}
+	.goals .opt:hover {
+		border-color: var(--accent);
+	}
+	.goals :global(svg) {
+		color: var(--accent);
+		flex: none;
+	}
+	@media (min-width: 800px) {
+		.goals {
+			grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+		}
+		.goals .opt {
+			padding: var(--s-3);
+		}
+	}
+	@media (max-width: 380px) {
+		.goals :global(svg) {
+			display: none;
+		}
 	}
 	.ic {
 		display: grid;

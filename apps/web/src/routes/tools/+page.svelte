@@ -4,6 +4,9 @@
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { pageTitle } from '#lib/site.js';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import SearchField from '#lib/ui/SearchField.svelte';
+	import TaskLinks from '#lib/ui/TaskLinks.svelte';
 	import ToolTile from '#lib/ui/ToolTile.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
@@ -13,14 +16,19 @@
 	let q = $state('');
 	// Searching needs the whole catalogue: loaded when the visitor starts typing.
 	let cat = $state.raw<Catalogue | null>(null);
+	let failed = $state(false);
+	function load() {
+		failed = false;
+		void catalogue().then(
+			(c) => (cat = c),
+			() => (failed = true)
+		);
+	}
 	$effect(() => {
-		if (q.trim() && !cat)
-			void catalogue()
-				.then((c) => (cat = c))
-				.catch(() => {});
+		if (q.trim() && !cat) load();
 	});
 	const hits = $derived(
-		q.trim() && cat ? cat.searchTools(q, 50, language.messages?.lookup).map(cat.toolCard) : null
+		q.trim() && cat ? cat.searchCatalogue(q, 50, language.messages?.lookup) : null
 	);
 	const groups = $derived(data.groups);
 	const TOOL_COUNT = $derived(data.total);
@@ -41,29 +49,50 @@
 			})}
 			<a href={link('/recipes')}>{tr('recipe')}</a>.
 		</p>
-		<label class="search">
-			<Icon name="search" size={18} />
-			<span class="visually-hidden">{tr('Filter tools')}</span>
-			<input
-				class="input"
-				type="search"
-				bind:value={q}
-				placeholder={tr('What do you need to do? e.g. “shrink a pdf”')}
-				autocomplete="off"
-			/>
-		</label>
-		{#if !hits}
+		<SearchField
+			bind:value={q}
+			label={tr('Filter tools')}
+			placeholder={tr('Search tools and recipes')}
+			hint={tr('What do you need to do? e.g. “shrink a pdf”')}
+		/>
+		{#if !q.trim()}
+			<TaskLinks tasks={data.tasks} />
 			<nav class="jump" aria-label={tr('Categories')}>
 				{#each groups as g (g.id)}<a href="#{g.id}">{tr(g.title)}</a>{/each}
 			</nav>
 		{/if}
 	</header>
 
-	{#if hits}
+	{#if q.trim() && !cat}
+		<p role="status" class="muted">
+			{#if failed}
+				{tr("Couldn't load the suggestions.")}
+				<Button onclick={load}>{tr('Try again')}</Button>
+			{:else}
+				{tr('Loading tools…')}
+			{/if}
+		</p>
+	{:else if hits && cat}
 		<section aria-live="polite" aria-label={tr('Search results')}>
 			{#if hits.length}
 				<div class="grid">
-					{#each hits as t (t.id)}<ToolTile tool={t} />{/each}
+					{#each hits as hit (hit.kind === 'tool' ? hit.tool.id : hit.recipe.id)}
+						{#if hit.kind === 'tool'}
+							<ToolTile tool={cat.toolCard(hit.tool)} />
+						{:else}
+							{@const r = hit.recipe}
+							<a class="card workflow" href={link(`/recipes/${r.id}`)}>
+								<span class="kind">
+									<Icon name="layers" size={16} />{tr('recipe')} ·
+									{tr(r.steps.length === 1 ? '{count} step' : '{count} steps', {
+										count: r.steps.length
+									})}
+								</span>
+								<strong>{tr(r.name)}</strong>
+								<span class="muted">{r.steps.map((s) => tr(s.title)).join(' · ')}</span>
+							</a>
+						{/if}
+					{/each}
 				</div>
 			{:else}
 				<p class="muted">
@@ -71,6 +100,9 @@
 				</p>
 			{/if}
 		</section>
+		{#if !hits.length}
+			<TaskLinks tasks={data.tasks} />
+		{/if}
 	{:else}
 		{#each groups as g (g.id)}
 			<section class="cat" id={g.id} aria-labelledby="h-{g.id}">
@@ -99,15 +131,28 @@
 	h1 {
 		font-size: var(--fs-40);
 	}
-	.search {
+	.workflow {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-2);
+		padding: var(--s-4);
+		color: var(--text);
+		font-size: var(--fs-14);
+		box-shadow: none;
+	}
+	.workflow:hover {
+		background: var(--tile);
+		border-color: var(--line-strong);
+		text-decoration: none;
+	}
+	.kind {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		max-width: 560px;
-		color: var(--muted);
+		gap: 6px;
+		color: var(--accent);
+		font-size: var(--fs-12);
 	}
-	.search .input {
-		min-height: 48px;
+	.workflow strong {
 		font-size: var(--fs-16);
 	}
 	.jump {
@@ -144,7 +189,7 @@
 	.grid {
 		display: grid;
 		gap: var(--s-3);
-		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
 	}
 	@media (pointer: coarse) {
 		.jump a {

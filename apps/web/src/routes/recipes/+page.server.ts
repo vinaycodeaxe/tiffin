@@ -1,6 +1,9 @@
-import { recipeCard, starterRecipes } from '#lib/registry.js';
+import { recipeFilters } from '#lib/recipes/tasks.js';
+import { recipeDirectory, taskLinks } from '#lib/registry.js';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => ({
-	starters: starterRecipes.map(recipeCard)
+	starters: recipeDirectory,
+	tasks: taskLinks(),
+	filters: recipeFilters
 });

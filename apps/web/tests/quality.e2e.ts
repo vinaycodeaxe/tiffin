@@ -148,6 +148,13 @@ test(
 			.click();
 		await expect(page).toHaveURL(/\/recipes$/);
 		await expect(page.locator('h1')).toBeVisible();
+		await page.getByRole('searchbox', { name: 'Search recipes' }).fill('study notes');
+		await expect(page.getByRole('link', { name: /Scan → searchable PDF/ })).toBeVisible();
+		await page.keyboard.press('ControlOrMeta+k');
+		const search = page.getByRole('dialog').getByRole('combobox');
+		await search.fill('clean csv to json');
+		await search.press('Enter');
+		await expect(page).toHaveURL(/\/recipes\/csv-to-api-json$/);
 		await page.goto('settings');
 		await expect(
 			page.getByRole('switch', { name: /Download tool code in the background/ })

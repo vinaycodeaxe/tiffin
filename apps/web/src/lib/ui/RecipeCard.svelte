@@ -18,9 +18,9 @@
 <a class="recipe" {href}>
 	<div class="top">
 		<span class="emoji" aria-hidden="true">{recipe.emoji ?? '🍱'}</span>
+		<h3>{starter ? tr(recipe.name) : recipe.name}</h3>
 		{#if badge}<span class="badge mono">{badge}</span>{/if}
 	</div>
-	<h3>{starter ? tr(recipe.name) : recipe.name}</h3>
 	{#if recipe.description}<p class="desc">
 			{starter ? tr(recipe.description) : recipe.description}
 		</p>{/if}
@@ -69,7 +69,7 @@
 	.top {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		gap: var(--s-3);
 	}
 	.emoji {
 		font-size: 28px;
@@ -83,6 +83,7 @@
 		color: var(--accent);
 	}
 	h3 {
+		flex: 1;
 		font-size: var(--fs-20);
 	}
 	.desc {
@@ -124,13 +125,21 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		gap: var(--s-2);
 		font-size: var(--fs-12);
 	}
 	.run {
 		display: inline-flex;
+		flex-shrink: 0;
+		max-inline-size: 45%;
 		align-items: center;
 		gap: 4px;
 		font-weight: 650;
 		color: var(--accent);
+	}
+	@media (max-width: 480px) {
+		.recipe {
+			padding: var(--s-4);
+		}
 	}
 </style>

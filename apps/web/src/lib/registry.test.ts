@@ -1,7 +1,77 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { locales } from './i18n/languages';
-import { fileSuggestions, registry, resultSuggestions, searchTools, toolSlug } from './registry';
+import {
+	dropChoices,
+	fileSuggestions,
+	registry,
+	resultSuggestions,
+	searchCatalogue,
+	searchTools,
+	taskLinks,
+	toolSlug
+} from './registry';
+
+const results = (query: string) =>
+	searchCatalogue(query, 12).map((hit) => (hit.kind === 'tool' ? hit.tool.id : hit.recipe.id));
+
+it('keeps exact tool names and single steps ahead of broader workflows', () => {
+	for (const t of registry.all()) expect(results(t.title)[0], t.title).toBe(t.id);
+	for (const [query, first] of [
+		['how can I shrink my PDF to 1.5 megabytes?', 'pdf.compress'],
+		['make this JPG smaller than 75 kilobytes', 'image.compress'],
+		['fit a clip under 9 MiB', 'media.compress'],
+		['remove a page from my PDF', 'pdf.pages'],
+		['cover a notification in a video', 'media.redact'],
+		['remove location from pictures', 'image.exif'],
+		['combine PDFs then shrink them', 'email-ready-pdf'],
+		['merge PDF workflow', 'email-ready-pdf'],
+		['searchable study notes', 'scan-to-searchable-pdf'],
+		['convert photos into a searchable PDF', 'scan-to-searchable-pdf'],
+		['seller pack', 'product-photo-pack'],
+		['colour palette favicon generator', 'brand-kit']
+	] as const)
+		expect(results(query)[0], query).toBe(first);
+});
+
+it('preserves direction through punctuation, qualifiers and reversed phrasing, even in recovery', () => {
+	for (const [query, first, wrong] of [
+		['how to convert a PNG to a PDF', 'pdf.from-images', 'pdf.to-images'],
+		['turn photos into one PDF', 'pdf.from-images', 'pdf.to-images'],
+		['save a JPEG from my PDF', 'pdf.to-images', 'pdf.from-images'],
+		['convert a HEIC photo into JPG', 'image.convert', 'pdf.from-images'],
+		['PDF → Word', 'pdf.to-word', 'office.word-to-pdf'],
+		['make a spreadsheet from CSV', 'office.csv-to-excel', 'office.excel-to-pdf'],
+		['JSON -> CSV', 'data.csv-json', 'csv-to-api-json'],
+		['convert CSV into JSON online', 'data.csv-json', 'data.to-pdf'],
+		['clean up a CSV and create JSON', 'csv-to-api-json', 'data.to-pdf']
+	] as const) {
+		const ids = results(query);
+		expect(ids[0], query).toBe(first);
+		expect(ids, query).not.toContain(wrong);
+	}
+	expect(results('please convert JPG to HEIC')).toEqual([]);
+	expect(results('CSV to MP3')).toEqual([]);
+	expect(results('video to audio')).not.toContain('auto-caption-video');
+});
+
+it('finds the task shortcuts by their visible label in every language', () => {
+	const tasks = taskLinks();
+	for (const locale of locales) {
+		const pack =
+			locale === 'en'
+				? undefined
+				: (JSON.parse(readFileSync(`src/lib/i18n/locales/${locale}.json`, 'utf8')) as Record<
+						string,
+						string
+					>);
+		const lookup = (text: string) => pack?.[text] ?? text;
+		for (const { title, id } of tasks) {
+			const hit = searchCatalogue(lookup(title), 12, lookup)[0]!;
+			expect(hit.kind === 'tool' ? hit.tool.id : hit.recipe.id, `${locale}: ${title}`).toBe(id);
+		}
+	}
+});
 
 it('includes every catalogue heading, including shortcuts and uppercase titles, in every pack', () => {
 	const titles = registry.all().map((tool) => tool.title);
@@ -146,6 +216,31 @@ function suggest(...types: string[]) {
 }
 
 describe('file suggestions', () => {
+	it('promotes goals once, only for the complete compatible selection', () => {
+		const goals = (...types: string[]) => {
+			const { goals, tools, recipes } = dropChoices(types.map((type) => ({ type })));
+			const all = [...goals, ...tools, ...recipes].map((item) => item.id);
+			expect(new Set(all).size).toBe(all.length);
+			return goals.map((item) => item.id);
+		};
+		expect(goals('image/png')).toContain('brand-kit');
+		expect(goals('image/jpeg', 'image/jpeg')).toEqual(
+			expect.arrayContaining(['pdf.from-images', 'scan-to-searchable-pdf', 'image.compress'])
+		);
+		expect(goals('text/csv')).toEqual(
+			expect.arrayContaining([
+				'data.csv-clean',
+				'data.csv-json',
+				'office.csv-to-excel',
+				'csv-to-api-json'
+			])
+		);
+		expect(goals('text/csv', 'text/csv')).not.toContain('data.csv-json');
+		expect(goals('image/png', 'application/pdf')).toEqual([]);
+		expect(goals('video/mp4')).toContain('media.redact');
+		expect(goals('video/mp4', 'video/webm')).not.toContain('media.redact');
+	});
+
 	it('keeps generic checks available after specific tools and excludes incomplete folder handoffs', () => {
 		const type = 'image/png';
 		const images = suggest(type).tools;

@@ -6,6 +6,7 @@
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
+	import Button from './Button.svelte';
 	import Icon from './Icon.svelte';
 
 	interface Item {
@@ -72,24 +73,6 @@
 	let dialog: HTMLDialogElement | undefined = $state();
 	let list: HTMLUListElement | undefined = $state();
 
-	const recipeItems = $derived([
-		...recipes.items.map((r) => ({
-			kind: 'recipe' as const,
-			title: `${r.emoji ?? '🍱'} ${r.name}`,
-			sub: tr('Your recipe · {count} steps', { count: r.steps.length }),
-			english: `Your recipe · ${r.steps.length} steps`,
-			icon: 'layers',
-			href: link(`/recipes/run?id=${r.id}`)
-		})),
-		...(cat?.starterRecipes ?? []).map((r) => ({
-			kind: 'recipe' as const,
-			title: `${r.emoji} ${tr(r.name)}`,
-			sub: tr(r.description),
-			english: `${r.name} ${r.description ?? ''}`,
-			icon: 'layers',
-			href: link(`/recipes/${r.id}`)
-		}))
-	]);
 	const pages = $derived(
 		PAGES.map((item) => ({
 			...item,
@@ -100,20 +83,40 @@
 	);
 	const results = $derived.by((): Item[] => {
 		const query = q.trim().toLowerCase();
-		const tools = (cat?.searchTools(query, query ? 12 : 8, language.messages?.lookup) ?? []).map(
-			(t) => ({
-				kind: 'tool' as const,
-				title: tr(t.title),
-				sub: tr(t.summary),
-				icon: t.icon,
-				href: cat!.toolHref(t)
-			})
-		);
+		const catalogueHits =
+			cat?.searchCatalogue(query, query ? 12 : 8, language.messages?.lookup, recipes.items) ?? [];
+		const items = catalogueHits.map((hit): Item => {
+			if (hit.kind === 'tool') {
+				const t = hit.tool;
+				return {
+					kind: 'tool',
+					title: tr(t.title),
+					sub: tr(t.summary),
+					icon: t.icon,
+					href: cat!.toolHref(t)
+				};
+			}
+			const r = hit.recipe;
+			const count = r.steps.length;
+			const label = r.heading
+				? tr(count === 1 ? '{count} step' : '{count} steps', { count })
+				: count === 1
+					? tr('Yours')
+					: tr('Your recipe · {count} steps', { count });
+			return {
+				kind: 'recipe',
+				title: `${r.emoji ?? '🍱'} ${r.heading ? tr(r.name) : r.name}`,
+				sub: r.heading
+					? `${label} · ${tr(r.heading)}`
+					: [label, ...r.steps.map((s) => tr(s.title))].join(' · '),
+				icon: 'layers',
+				href: link(r.heading ? `/recipes/${r.id}` : `/recipes/run?id=${r.id}`)
+			};
+		});
 		const matches = (item: Item & { english: string }) =>
 			`${item.title} ${item.sub} ${item.english}`.toLowerCase().includes(query);
-		const recipeHits = query ? recipeItems.filter(matches).slice(0, 5) : recipeItems.slice(0, 3);
 		const pageHits = query ? pages.filter(matches) : pages.slice(0, 2);
-		return [...tools, ...recipeHits, ...pageHits];
+		return [...items, ...pageHits];
 	});
 
 	$effect(() => {
@@ -153,6 +156,7 @@
 	}
 
 	function listKey(e: KeyboardEvent) {
+		if (e.isComposing) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
 			const step = e.key === 'ArrowDown' ? 1 : -1;
@@ -166,7 +170,7 @@
 			else
 				void load()
 					.then(() => tick())
-					.then(() => ui.paletteOpen && choose(results[active]));
+					.then(() => cat && ui.paletteOpen && choose(results[active]));
 		}
 	}
 </script>
@@ -187,6 +191,7 @@
 				<input
 					bind:this={input}
 					bind:value={q}
+					dir="auto"
 					onkeydown={listKey}
 					placeholder={tr('Search tools, recipes and settings…')}
 					aria-label={tr('Search')}
@@ -195,9 +200,23 @@
 					aria-controls="palette-list"
 					aria-activedescendant={results[active] ? `pal-${active}` : undefined}
 					autocomplete="off"
+					autocorrect="off"
+					autocapitalize="off"
 					spellcheck="false"
 				/>
-				<kbd>esc</kbd>
+				{#if q}
+					<Button
+						variant="ghost"
+						icon="x"
+						aria-label={tr('Clear search')}
+						onclick={() => {
+							q = '';
+							input?.focus();
+						}}
+					/>
+				{:else}
+					<kbd>esc</kbd>
+				{/if}
 			</div>
 			<ul bind:this={list} id="palette-list" role="listbox" aria-label={tr('Search results')}>
 				{#each results as r, i (r.href)}
@@ -214,7 +233,7 @@
 						<span class="ic"><Icon name={r.icon} size={18} /></span>
 						<span class="txt">
 							<span class="t">{r.title}</span>
-							<span class="s">{r.sub}</span>
+							<span class="s" class:steps={r.kind === 'recipe'}>{r.sub}</span>
 						</span>
 						<span class="kind mono">
 							{r.kind === 'tool' ? tr('tool') : r.kind === 'recipe' ? tr('recipe') : tr('page')}
@@ -337,6 +356,9 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.steps {
+		white-space: normal;
 	}
 	.kind {
 		max-inline-size: 28%;

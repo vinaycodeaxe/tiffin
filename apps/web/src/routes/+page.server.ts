@@ -4,6 +4,7 @@ import {
 	homeRecipes,
 	recipeCard,
 	registry,
+	taskLinks,
 	TOOL_COUNT,
 	toolCard,
 	toolHref
@@ -13,6 +14,7 @@ import type { PageServerLoad } from './$types';
 /** Runs at build time: the home page carries the tiles it shows, not the whole catalogue. */
 export const load: PageServerLoad = () => ({
 	total: TOOL_COUNT,
+	tasks: taskLinks(),
 	sampleHref: toolHref('image.compress'),
 	puzzleHref: toolHref('media.visualiser'),
 	redactorHref: toolHref('media.redact'),

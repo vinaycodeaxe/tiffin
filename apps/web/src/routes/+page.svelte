@@ -13,6 +13,7 @@
 	import MagicDrop from '#lib/home/MagicDrop.svelte';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import RecipeCard from '#lib/ui/RecipeCard.svelte';
+	import TaskLinks from '#lib/ui/TaskLinks.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
@@ -161,6 +162,9 @@
 			<use href="#home-arrow" />
 		</svg>
 	{/snippet}
+	<div class="container">
+		<TaskLinks tasks={data.tasks} />
+	</div>
 	<section class="container block shortcuts" aria-labelledby="tools-h">
 		<div class="head">
 			<h2 id="tools-h">
@@ -400,12 +404,12 @@
 	.proof :global(svg) {
 		color: var(--local);
 	}
-	@media (max-width: 380px), (max-width: 719px) and (max-height: 760px) {
+	@media (max-width: 719px) {
 		.hero {
-			padding-block: var(--s-4);
+			padding-block: var(--s-3);
 		}
 		.intro {
-			gap: var(--s-4);
+			gap: var(--s-3);
 		}
 		.lede {
 			font-size: var(--fs-14);
@@ -611,7 +615,13 @@
 	.summary {
 		display: none;
 	}
-	@media (max-width: 380px), (max-width: 719px) and (max-height: 800px) {
+	@media (max-width: 719px) {
+		.shortcuts {
+			margin-top: var(--s-3);
+		}
+		.shortcuts .head {
+			margin-bottom: var(--s-2);
+		}
 		.quick {
 			gap: var(--s-2);
 		}
@@ -635,20 +645,6 @@
 		:global(html:not([lang='en'])) .quick a {
 			flex-direction: column;
 			align-items: start;
-		}
-	}
-	@media (max-width: 719px) and (max-height: 680px) {
-		.hero {
-			padding-block: var(--s-3);
-		}
-		.intro {
-			gap: var(--s-3);
-		}
-		.shortcuts {
-			margin-top: var(--s-3);
-		}
-		.shortcuts .head {
-			margin-bottom: var(--s-2);
 		}
 	}
 	@media (min-width: 720px) {

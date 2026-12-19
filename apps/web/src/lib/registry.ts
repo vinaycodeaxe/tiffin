@@ -1,7 +1,7 @@
 import {
 	accepts,
+	overlaps,
 	parameterLabels,
-	mimeFromName,
 	secretFields,
 	ToolRegistry,
 	validateRecipe,
@@ -11,6 +11,19 @@ import {
 } from '@tiffin/core';
 import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools/catalogue';
 import { link } from '#lib/paths.js';
+import { recipeFilters, starterTask } from './recipes/tasks';
+import {
+	formatType,
+	normalized,
+	personalCard,
+	rankRecipes,
+	taskQuery,
+	words,
+	type Lookup,
+	type SearchRecipe,
+	type TaskQuery
+} from './search';
+import type { SavedRecipe } from './stores/recipes.svelte';
 
 /*
  * The whole tool catalogue: every tool's metadata, search and the starter recipes. Pages get what they
@@ -68,44 +81,142 @@ export const FEATURED = [
 	'utility.qr'
 ];
 
-/** A category query gets the whole category, popular tools first. Only fuzzy matches are capped. */
-export function searchTools(
-	query: string,
-	limit: number,
-	translate?: (source: string) => string
-): ToolMeta[] {
-	const term = query.trim().toLowerCase().replace(/\s+/g, ' ');
-	// Rank exact size examples first, then tools that take a KB target of any size.
-	const compact = term.replace(/(\d)\s+kb\b/g, '$1kb').replace(/\bto\s+(?=\d+kb\b)/g, '');
-	const general = compact.replace(/\b(?:\d+\s*[-–]\s*)?\d+kb\b/g, 'kb');
-	const pair = /^([a-z0-9]+) to ([a-z0-9]+)$/.exec(compact);
-	const hits = registry.search(compact, pair ? tools.length : limit, translate);
-	if (pair) {
-		// Prefer a named direction, then a dedicated converter. An editor may list both
-		// MIME types but only return a file in its original format.
-		const from = mimeFromName(`file.${pair[1]}`);
-		const to = mimeFromName(`file.${pair[2]}`);
-		const named = hits.filter(
-			(t) =>
-				t.title.toLowerCase() === compact || t.keywords.some((k) => k.toLowerCase() === compact)
-		);
-		const converters = tools.filter(
-			(t) => t.id.endsWith('.convert') && t.accepts.includes(from) && t.produces.includes(to)
-		);
-		return [...new Set([...named, ...converters, ...hits])].slice(0, limit);
-	}
-	if (general !== compact)
-		return [...new Set([...hits, ...registry.search(general, limit, translate)])].slice(0, limit);
+// Use the same task labels for public links and search, including after a language change.
+const tasks = [
+	{ id: 'brand-kit', icon: 'palette' },
+	{ id: 'utility.application', icon: 'badge-check', title: 'Check application files' },
+	{ id: 'scan-to-searchable-pdf', icon: 'book-open', title: 'Searchable study notes' },
+	{ id: 'product-photo-pack', icon: 'images' },
+	{ id: 'csv-to-api-json', icon: 'braces' },
+	{ id: 'media.redact', icon: 'eye-off', title: 'Redact a recording' }
+];
+
+export function taskLinks() {
+	return tasks.map(({ id, title, icon }) => {
+		const tool = registry.get(id);
+		if (tool) return { id, title: title ?? tool.title, icon, href: toolHref(tool) };
+		const recipe = starterRecipes.find((r) => r.id === id);
+		if (!recipe) throw new Error(`Unknown featured task: ${id}`);
+		return { id, title: title ?? recipe.name, icon, href: link(`/recipes/${id}`) };
+	});
+}
+
+function toolMatches(q: TaskQuery, limit: number, translate?: Lookup) {
+	const search = (s: string) => registry.search(s, tools.length, translate);
+	const result = (
+		hits: ToolMeta[],
+		strength: 'exact' | 'match' | 'partial' = 'match',
+		count = limit
+	) => ({
+		hits: [...new Set(hits)].slice(0, count),
+		strength
+	});
+	if (!q.text) return result(tools);
+	// A category query gets the whole category, popular tools first.
 	const category = CATEGORIES.find(
 		(c) =>
-			c.id === term || c.title.toLowerCase() === term || translate?.(c.title).toLowerCase() === term
+			c.id === q.text ||
+			normalized(c.title) === q.text ||
+			translate?.(c.title).toLowerCase() === q.text
 	);
-	if (!category) return hits;
-	const group = registry.byCategory(category.id);
-	const featured = FEATURED.map((id) => registry.get(id)).filter(
-		(t): t is ToolMeta => t?.category === category.id
+	const direct = search(q.term);
+	if (category) {
+		const group = registry.byCategory(category.id);
+		const featured = FEATURED.map((id) => registry.get(id)).filter(
+			(t): t is ToolMeta => t?.category === category.id
+		);
+		return result([...featured, ...group, ...direct], 'exact', Math.max(limit, group.length));
+	}
+	const named = (tool: ToolMeta, term: string) =>
+		normalized(tool.title) === term ||
+		translate?.(tool.title).toLowerCase() === term ||
+		tool.keywords.some((k) => k.toLowerCase() === term);
+	const exact = direct.filter((t) => named(t, q.term));
+	const shortcut = tasks.find(
+		({ title }) =>
+			title &&
+			(normalized(title) === q.text || (translate && normalized(translate(title)) === q.text))
 	);
-	return [...new Set([...featured, ...group, ...hits])].slice(0, Math.max(limit, group.length));
+	const destination = shortcut && registry.get(shortcut.id);
+	if (destination) exact.unshift(destination);
+	const strength = exact.length ? 'exact' : 'match';
+	if (q.pair) {
+		// Never relax a format or reverse a conversion. Editors that list both MIME types
+		// may only return the original format, so use named directions and converters.
+		const { from, to } = q.pair;
+		const direction = `${from.word} to ${to.word}`;
+		const matches = search(direction).filter((t) => named(t, direction));
+		const converters = tools.filter(
+			(t) =>
+				(t.id.endsWith('.convert') ||
+					(!t.alias && t.title.includes(' to ')) ||
+					['media.frames', 'media.extract-audio', 'media.transcribe'].includes(t.id)) &&
+				overlaps([from.type], t.accepts) &&
+				overlaps(t.produces, [to.type])
+		);
+		return result([...exact, ...matches, ...converters], strength);
+	}
+
+	const terms = q.size
+		? q.terms.filter((w) => !/^\d+$/.test(w)).map((w) => w.replace(/^\d+([km]b)$/, '$1'))
+		: q.terms;
+	const general = terms.join(' ');
+	// Size targets aren't file conversions. Preserve specific presets (e.g. a signature)
+	// and match arbitrary limits against the input format, not just example numbers.
+	const targets = q.size
+		? tools.filter(
+				(t) =>
+					t.id.endsWith('.compress') &&
+					terms.some((w) => {
+						const type = formatType(w);
+						return type && accepts(t.accepts, type);
+					})
+			)
+		: [];
+	if (targets.length) return result([...exact, ...targets, ...direct], strength);
+	const natural = general && general !== q.term ? search(general) : [];
+	const hits = [...new Set([...natural, ...direct])];
+	if (exact.length) return result([...exact, ...hits], 'exact');
+	if (hits.length) {
+		// "Remove pages" is stronger than "remove margins" and "page" in separate fields.
+		const phrases =
+			terms.length > 1
+				? hits.filter((t) =>
+						t.keywords.some(
+							(key) =>
+								key.includes(' ') &&
+								` ${general} `.includes(` ${words(key.toLowerCase()).join(' ')} `)
+						)
+					)
+				: [];
+		const best = phrases[0] ?? hits[0]!;
+		const text = [
+			best.id,
+			best.title,
+			best.summary,
+			...best.keywords,
+			translate?.(best.title),
+			translate?.(best.summary)
+		]
+			.join(' ')
+			.toLowerCase();
+		return result(
+			[...phrases, ...hits],
+			terms.every((w) => text.includes(w)) ? 'match' : 'partial'
+		);
+	}
+	if (terms.length < 3 || terms.length > 8 || q.size) return result([]);
+
+	// A subject like “notification” may not be named in the tool copy. Recover one
+	// missing word only when the remaining task still matches, keeping every format.
+	const related = terms.flatMap((word, i) =>
+		formatType(word) ? [] : search(terms.filter((_, j) => i !== j).join(' '))
+	);
+	return result(related, 'partial');
+}
+
+export function searchTools(query: string, limit: number, translate?: Lookup): ToolMeta[] {
+	return toolMatches(taskQuery(query), limit, translate).hits;
 }
 
 /** Put the lightweight form-photo workflow first without changing the Recipes catalogue. */
@@ -161,6 +272,33 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		return tools.some((t) => t.id === r.steps[0]?.tool);
 	});
 	return { tools: tools.sort((a, b) => rank(a) - rank(b)), recipes, repick };
+}
+
+/** Promote a few goals from the already compatible set. No names, dimensions or contents. */
+export function dropChoices(files: Pick<TFile, 'type'>[], flattenedFolder = false) {
+	const { tools, recipes, repick } = fileSuggestions(files, flattenedFolder);
+	const choices = new Map([...tools, ...recipes].map((item) => [item.id, item]));
+	const single = files.length === 1;
+	let ids: string[] = [];
+	if (choices.has('image.compress')) {
+		ids = single
+			? ['image.compress', 'brand-kit', 'form-upload-photo', 'product-photo-pack']
+			: ['pdf.from-images', 'scan-to-searchable-pdf', 'image.compress', 'product-photo-pack'];
+	} else if (choices.has('data.csv-clean')) {
+		ids = ['data.csv-clean', 'data.csv-json', 'office.csv-to-excel', 'csv-to-api-json'];
+	} else if (choices.has('pdf.compress')) {
+		ids = single
+			? ['pdf.compress', 'pdf.pages', 'pdf.ocr', 'redact-and-share']
+			: ['pdf.merge', 'email-ready-pdf', 'pdf.compress', 'locked-documents-zip'];
+	} else if (choices.has('media.compress')) {
+		ids = ['media.compress', 'media.redact', 'media.frames', 'auto-caption-video'];
+	}
+	return {
+		goals: ids.map((id) => choices.get(id)).filter((item) => !!item),
+		tools: tools.filter((t) => !ids.includes(t.id)),
+		recipes: recipes.filter((r) => !ids.includes(r.id)),
+		repick
+	};
 }
 
 /** Executable handoffs, unlike related links, must use every selected output. */
@@ -261,4 +399,47 @@ export function recipeCard(r: (typeof starterRecipes)[number]): RecipeCardInfo {
 		audience: r.audience,
 		steps: recipeSteps(r)
 	};
+}
+
+export const recipeDirectory = starterRecipes.map((r) => {
+	const task = starterTask(r.id);
+	return {
+		...recipeCard(r),
+		heading: task.title,
+		goal: tasks.find((t) => t.id === r.id)?.title,
+		topics: recipeFilters.filter((f) => task.groups.includes(f.value)).map((f) => f.label)
+	};
+});
+
+/** Tools and workflows share the same first results in the directory and the command menu. */
+export function searchCatalogue(
+	query: string,
+	limit: number,
+	translate?: Lookup,
+	saved: SavedRecipe[] = []
+) {
+	const q = taskQuery(query);
+	const { hits, strength } = toolMatches(q, limit, translate);
+	const actions = hits.map((tool) => ({ kind: 'tool' as const, tool }));
+	const recipes = rankRecipes<SearchRecipe>(
+		q,
+		[...saved.map((r) => personalCard(r, registry)), ...recipeDirectory],
+		translate
+	).slice(0, q.text ? 5 : 3);
+	const best = recipes[0];
+	const workflows = recipes.map(({ recipe }) => ({ kind: 'recipe' as const, recipe }));
+	// A plain conversion or a single action comes first. Prefer a recipe when it
+	// covers the whole task but a converter or a partial tool match covers only part.
+	const qualified = q.pair && q.terms.some((w) => !formatType(w));
+	const lead =
+		best &&
+		strength !== 'exact' &&
+		(best.exact || q.workflow || strength === 'partial' || qualified);
+	if (!q.text) return [...actions, ...workflows];
+	return [
+		...workflows.slice(0, lead ? 1 : 0),
+		...actions.slice(0, 2),
+		...workflows.slice(lead ? 1 : 0),
+		...actions.slice(2)
+	];
 }
