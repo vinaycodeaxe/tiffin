@@ -5,6 +5,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { CODE_CACHE } from '../src/lib/cache-names';
 import { languages, locales, type Locale } from '../src/lib/i18n/languages';
+import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
+import { siteUrl } from '../site.config.js';
 
 const base = { tag: ['@base', '@smoke'] };
 const pack = /\/_app\/immutable\/assets\/(keys|[a-z]{2}(?:-[A-Z]{2})?)\.[^.]+\.json$/;
@@ -349,6 +351,46 @@ test.describe('display preferences', () => {
 		const sequence = page.getByRole('region', { name: ar['Frame sequence']!, exact: true });
 		expect((await output.boundingBox())!.y).toBeLessThan((await sequence.boundingBox())!.y);
 	});
+
+	test(
+		'public starter guides and related links retranslate without changing canonical paths',
+		base,
+		async ({ page, baseURL }) => {
+			await page.setViewportSize({ width: 320, height: 740 });
+			const ar = messages('ar');
+			const start = 'meeting-transcript';
+			const next = 'auto-caption-video';
+			await page.goto(`recipes/${start}`);
+			await choose(page, 'ar');
+			for (const id of [start, next]) {
+				const guide = starterGuide(id);
+				const title = ar[guide.title]!;
+				const summary = ar[guide.summary]!;
+				await expect(page.locator('h1')).toHaveText(title);
+				await expect(page).toHaveTitle(`${title} | Tiffin`);
+				await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
+					'content',
+					summary
+				);
+				await expect(page.getByText(summary, { exact: true })).toBeVisible();
+				await expect(page.getByText(ar[guide.hint]!, { exact: true })).toBeVisible();
+				await expect(page.locator('link[rel=canonical]')).toHaveAttribute(
+					'href',
+					`${siteUrl}/recipes/${id}`
+				);
+				await expect(page).toHaveURL(`${baseURL}recipes/${id}`);
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+				if (id === start) {
+					await page
+						.getByRole('navigation', { name: ar['Related recipes']! })
+						.getByRole('link', { name: ar[starterGuide(next).title]! })
+						.click();
+				}
+			}
+			await choose(page, 'en');
+			await expect(page.locator('h1')).toHaveText(starterGuide(next).title);
+		}
+	);
 
 	test(
 		'recipe step search follows the active language, accepts English and keeps the draft in RTL',

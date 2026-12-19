@@ -211,7 +211,11 @@
 
 	<aside class="col side">
 		<section class="card panel" aria-labelledby="steps-h">
-			<h2 id="steps-h" class="eyebrow">{tr('{count} steps', { count: recipe.steps.length })}</h2>
+			<h2 id="steps-h" class="eyebrow">
+				{tr(recipe.steps.length === 1 ? '{count} step' : '{count} steps', {
+					count: recipe.steps.length
+				})}
+			</h2>
 			<RecipeSteps steps={info.steps} active={activeStep} />
 			{#each downloads as p (p.id)}
 				<p class="muted small">

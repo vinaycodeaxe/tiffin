@@ -7,6 +7,8 @@ import { basePath, connectOrigins, siteUrl, sourceUrl } from '../site.config.js'
 import { captureClipboard, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
 import { icoImages, pngSize } from './formats';
 import { baseURL, hostHeaders, server, vendorFile } from './hosting';
+import { recipes } from '../../../packages/tools/src/recipes';
+import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
 
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
 // what a base path can break (links, asset and worker URLs, the manifest, the service worker): CI runs
@@ -77,6 +79,10 @@ test(
 		expect(pngSize(await png.body())).toEqual({ width: 1200, height: 630 });
 		expect(await (await request.get('_app/offline.json')).text()).not.toContain(image);
 		const sitemap = await (await request.get('sitemap.xml')).text();
+		const starters = new Map(recipes.map((recipe) => [`recipes/${recipe.id}`, recipe]));
+		const hub = await (await request.get('recipes')).text();
+		const titles = new Set<string>();
+		const descriptions = new Set<string>();
 		for (const path of [
 			'',
 			'tools',
@@ -84,7 +90,7 @@ test(
 			'tools/resume-readability-checker',
 			'tools/gradient-generator',
 			'recipes',
-			'recipes/email-ready-pdf'
+			...starters.keys()
 		]) {
 			const url = `${siteUrl}/${path}`;
 			expect(sitemap).toContain(`<loc>${url}</loc>`);
@@ -109,6 +115,87 @@ test(
 					url
 				]);
 			}
+			const starter = starters.get(path);
+			if (!starter) continue;
+			const guide = starterGuide(starter.id);
+			expect(hub).toContain(`href="${basePath}/${path}"`);
+			expect(html, path).not.toMatch(
+				/noindex|schema\.org\/Recipe\b|one-click recipe|\/recipes\/(?:run|new)[?#]/
+			);
+			expect(title).toBe(`${guide.title} | Tiffin`);
+			expect(html).toContain(`<title>${title}</title>`);
+			expect(description).toBe(guide.summary);
+			expect(html).toContain(`itemprop="name" content="${guide.title}"`);
+			titles.add(guide.title);
+			descriptions.add(guide.summary);
+
+			const main = html.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1] ?? '';
+			expect([...main.matchAll(/<h1\b[^>]*>(.*?)<\/h1>/gs)].map((m) => m[1])).toEqual([
+				guide.title
+			]);
+			expect(main).toContain(guide.summary);
+			expect(main).toContain(guide.hint);
+			const count = starter.steps.length;
+			expect(main).toContain(`>${count} ${count === 1 ? 'step' : 'steps'}</h2>`);
+			const steps = main.match(/aria-label="Recipe steps"[^>]*>(.*?)<\/ol>/s)?.[1] ?? '';
+			expect(steps.match(/<a\b/g), path).toHaveLength(count);
+			if (['form-upload-photo', 'exam-form-photo'].includes(starter.id))
+				expect(main).toContain(`href="${basePath}/tools/application-file-checker"`);
+
+			const related = main.match(/<nav aria-labelledby="related-h"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
+			const links = [...related.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)];
+			expect(links.length, path).toBeGreaterThanOrEqual(1);
+			expect(links.length, path).toBeLessThanOrEqual(2);
+			expect(new Set(links.map((m) => m[1])).size).toBe(links.length);
+			expect(
+				links.map((m) => m.slice(1)),
+				path
+			).toEqual(
+				guide.related.map((id) => {
+					expect(starters.has(`recipes/${id}`), id).toBe(true);
+					expect(id).not.toBe(starter.id);
+					return [`${basePath}/recipes/${id}`, starterGuide(id).title];
+				})
+			);
+		}
+		expect(titles.size).toBe(starters.size);
+		expect(descriptions.size).toBe(starters.size);
+	}
+);
+
+test(
+	'crawlers can read noindex on both private recipe shells, not personal drafts',
+	BASE,
+	async ({ request }) => {
+		const robots = await (await request.get('robots.txt')).text();
+		expect(robots.trim().split(/\n+/)).toEqual([
+			'User-agent: *',
+			`Disallow: ${basePath}/open`,
+			`Sitemap: ${siteUrl}/sitemap.xml`
+		]);
+		const sitemap = await (await request.get('sitemap.xml')).text();
+		const paths = [
+			'',
+			'tools',
+			'recipes',
+			'privacy',
+			'about',
+			...TOOLS,
+			...recipes.map((r) => `recipes/${r.id}`)
+		];
+		expect([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]).sort()).toEqual(
+			paths.map((p) => `${siteUrl}/${p}`).sort()
+		);
+		for (const path of ['recipes/new', 'recipes/run']) {
+			const response = await request.get(path);
+			expect(response.status()).toBe(200);
+			const html = await response.text();
+			expect(html).toContain('name="robots" content="noindex"');
+			expect(html).not.toMatch(
+				/rel="canonical"|property="og:(title|description|url)"|name="twitter:|schema\.org\//
+			);
+			const variant = await request.get(`${path}?id=private-draft#r1.local-only`);
+			expect(await variant.text()).toBe(html);
 		}
 	}
 );

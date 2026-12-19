@@ -343,6 +343,39 @@ test.describe('recipes', () => {
 	});
 
 	test(
+		'sharing and customizing a starter keep the public guide out of the saved recipe',
+		{ tag: '@base' },
+		async ({ page, baseURL }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			const path = 'recipes/meeting-transcript';
+			await page.goto(`${path}?source=private-query#local-only`);
+			await inReach(page.getByRole('button', { name: 'Choose files' }));
+			const clipboard = await captureClipboard(page);
+			await page.getByRole('button', { name: 'Share', exact: true }).click();
+			await expect.poll(clipboard).toBe(`${baseURL}${path}`);
+			await page.getByRole('button', { name: 'Customize' }).click();
+			await expect(page).toHaveURL(/\/recipes\/new#r1\./);
+			await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex');
+			const wire = inflateRawSync(
+				Buffer.from(new URL(page.url()).hash.slice(4), 'base64url')
+			).toString();
+			expect(wire).not.toMatch(/private-query|local-only|Transcribe a meeting|related|hint/);
+			expect(JSON.parse(wire)).toMatchObject({
+				n: 'Meeting → transcript',
+				s: [['media.transcribe', 1, { model: 'tiny', language: 'auto', outputs: 'txt+srt' }]]
+			});
+			await page.getByRole('button', { name: 'Save & run' }).click();
+			await expect(page).toHaveURL(/\/recipes\/run\?id=/);
+			await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex');
+			await expect(page.locator('h1')).toHaveText('Meeting → transcript');
+			await expect(page.getByRole('heading', { name: '1 step', exact: true })).toBeVisible();
+			expect(await page.evaluate(() => localStorage.getItem('tiffin:recipes'))).not.toMatch(
+				/private-query|local-only|Transcribe a meeting|related|hint/
+			);
+		}
+	);
+
+	test(
 		'build, share by link, and open a recipe',
 		{ tag: '@base' },
 		async ({ page, context, browserName, baseURL }) => {

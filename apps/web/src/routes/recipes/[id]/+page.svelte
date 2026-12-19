@@ -13,7 +13,8 @@
 
 	let { data }: PageProps = $props();
 	const recipe = $derived(data.recipe);
-	const chain = $derived(data.info.steps.map((s) => s.title).join(' → '));
+	const title = $derived(tr(data.guide.title));
+	const description = $derived(tr(data.guide.summary));
 
 	async function customize() {
 		try {
@@ -41,9 +42,9 @@
 
 <PublicHead
 	path={`/recipes/${recipe.id}`}
-	title={pageTitle(tr('{name} — one-click recipe', { name: tr(recipe.name) }))}
-	breadcrumb={{ parent: '/recipes', name: recipe.name }}
-	description="{recipe.description} Steps: {chain}. Runs privately in your browser."
+	title={pageTitle(title)}
+	breadcrumb={{ parent: '/recipes', name: title }}
+	{description}
 />
 
 <div class="container page">
@@ -51,11 +52,12 @@
 		<a href={link('/recipes')}>{tr('Recipes')}</a>
 	</nav>
 	<header class="head">
-		<span class="emoji" aria-hidden="true">{recipe.emoji}</span>
 		<div class="titles">
-			<h1>{tr(recipe.name)}</h1>
-			<p class="muted">{tr(recipe.description)}</p>
-			<p class="muted mono small">{tr('For: {audience}', { audience: tr(recipe.audience) })}</p>
+			<div class="heading">
+				<span class="emoji" aria-hidden="true">{recipe.emoji}</span>
+				<h1>{title}</h1>
+			</div>
+			<p class="muted">{description}</p>
 			{#if data.checker}
 				<p>
 					{tr('Upload or live photo? Check your notice with')}
@@ -74,6 +76,19 @@
 	{#key recipe.id}
 		<RecipeRunner starter {recipe} info={data.info} />
 	{/key}
+	<div class="more">
+		<section aria-labelledby="tip-h">
+			<h2 id="tip-h">{tr('What to check')}</h2>
+			<p>{tr(data.guide.hint)}</p>
+			<p class="muted small">{tr('For: {audience}', { audience: tr(recipe.audience) })}</p>
+		</section>
+		<nav aria-labelledby="related-h">
+			<h2 id="related-h">{tr('Related recipes')}</h2>
+			{#each data.related as other (other.href)}
+				<a href={other.href}>{tr(other.title)}</a>
+			{/each}
+		</nav>
+	</div>
 </div>
 
 <style>
@@ -93,24 +108,69 @@
 		flex-wrap: wrap;
 		margin: var(--s-4) 0 var(--s-5);
 	}
-	.emoji {
-		font-size: 48px;
-	}
 	.titles {
-		flex: 1;
-		min-width: 260px;
+		flex: 1 1 480px;
+		min-width: 0;
+		display: grid;
+		gap: var(--s-2);
+	}
+	.heading {
 		display: flex;
-		flex-direction: column;
-		gap: 4px;
+		align-items: center;
+		gap: var(--s-3);
+	}
+	.emoji {
+		font-size: clamp(1.75rem, 4vw, var(--fs-40));
+		line-height: 1;
 	}
 	h1 {
-		font-size: clamp(1.75rem, 4vw, var(--fs-40));
+		font-size: clamp(var(--fs-24), 3.5vw, var(--fs-40));
 	}
-	.small {
-		font-size: var(--fs-12);
+	.titles p {
+		max-width: 72ch;
 	}
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--s-2);
+	}
+	.more {
+		display: grid;
+		gap: var(--s-5);
+		margin-top: var(--s-6);
+		padding-top: var(--s-5);
+		border-top: 1px solid var(--line);
+	}
+	@media (min-width: 960px) {
+		.more {
+			grid-template-columns: minmax(0, 1fr) 360px;
+		}
+	}
+	h2 {
+		font-size: var(--fs-20);
+	}
+	.more p {
+		margin-top: var(--s-2);
+		max-width: 65ch;
+	}
+	.more a {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		padding-block: var(--s-2);
+	}
+	.small {
+		font-size: var(--fs-14);
+	}
+	@media (width < 600px) {
+		.head {
+			margin-block: var(--s-3) var(--s-4);
+			gap: var(--s-3);
+			font-size: var(--fs-14);
+		}
+		.heading {
+			align-items: flex-start;
+			gap: var(--s-2);
+		}
 	}
 </style>

@@ -7,7 +7,8 @@ export const prerender = true;
 export function GET(): Response {
 	const body = [
 		'User-agent: *',
-		...(['/recipes/run', '/recipes/new', '/open'] as const).map((p) => `Disallow: ${link(p)}`),
+		// Crawlers need to fetch the recipe builder and runner to see their HTML noindex.
+		`Disallow: ${link('/open')}`,
 		'',
 		`Sitemap: ${publicUrl('/sitemap.xml')}`,
 		''
