@@ -632,6 +632,7 @@
 		list-style: none;
 	}
 	.decks li {
+		flex-wrap: nowrap;
 		padding: var(--s-1) 0;
 		overflow-wrap: anywhere;
 	}

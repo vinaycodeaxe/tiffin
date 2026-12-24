@@ -256,7 +256,14 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 	await button(page, 'Go over the 1 you don’t know yet').click();
 	await expect(card).toContainText('cat');
 
-	await page.getByRole('radio', { name: 'Print' }).click();
+	// Moving along the tabs by keyboard passes Study without being pulled into it.
+	const tab = (name: string) => page.getByRole('radio', { name, exact: true });
+	await tab('Cards').click();
+	await tab('Cards').press('ArrowRight');
+	await expect(card).toContainText('cat');
+	await expect(tab('Study')).toBeFocused();
+	await tab('Study').press('ArrowRight');
+	await expect(tab('Print')).toBeFocused();
 	await choice(page, 'Paper size').selectOption({ label: 'A4' });
 	await expect(region(page, 'Print preview')).toContainText('1 sheet, printed on both sides');
 	await fits(page);

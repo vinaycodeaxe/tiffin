@@ -628,11 +628,10 @@
 		font-size: var(--fs-20);
 		font-weight: 650;
 	}
-	.unread {
+	div.fields.unread {
+		grid-template-rows: 1fr auto;
 		align-self: stretch;
-	}
-	.unread .stage {
-		height: 100%;
+		align-content: stretch;
 	}
 	.table {
 		overflow-x: auto;

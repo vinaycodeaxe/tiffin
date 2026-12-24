@@ -61,8 +61,8 @@
 		// Pick up where an earlier session stopped, unless it was finished.
 		begin(known === 0 || known === cards.length);
 		await tick();
-		// The button that opened this may be gone.
-		if (document.activeElement === document.body) face?.focus();
+		// The arrow keys work from the card. Someone moving along the tabs by keyboard stays on them.
+		if (!document.activeElement?.matches(':focus-visible')) face?.focus();
 	});
 </script>
 

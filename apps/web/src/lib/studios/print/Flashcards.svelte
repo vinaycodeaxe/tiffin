@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { baseName, messageDescription, phrase, type TFile, type UiMessage } from '@tiffin/core';
 	import {
@@ -36,7 +36,9 @@
 	const sample = 'dog - कुत्ता\ncapital of France - Paris';
 	const tab: CardSeparator = '\t';
 
-	let mode = $state<'cards' | 'study' | 'print'>('cards');
+	type Mode = 'cards' | 'study' | 'print';
+	let mode = $state<Mode>('cards');
+	let tabs = $state<HTMLElement>();
 	let text = $state('');
 	let separator = $state<CardSeparator>('auto');
 	let name = $state('');
@@ -55,6 +57,13 @@
 	let status = $state<UiMessage>('');
 	let error = $state<UiMessage>('');
 	let turn = 0;
+
+	/** The button that was pressed isn't in the next view, so its tab takes the focus. Study puts it on the card. */
+	async function go(next: Mode) {
+		mode = next;
+		await tick();
+		if (next !== 'study') tabs?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+	}
 
 	function show(next: Card[]) {
 		known.clear();
@@ -165,7 +174,7 @@
 </script>
 
 <Workspace>
-	<div class="row">
+	<div class="row" bind:this={tabs}>
 		<Segmented
 			label={tr('What to do with the cards')}
 			bind:value={mode}
@@ -180,7 +189,7 @@
 		<div class="card panel">
 			<p>{tr('Add a few cards first.')}</p>
 			<div class="row">
-				<Button variant="primary" onclick={() => (mode = 'cards')}>{tr('Add cards')}</Button>
+				<Button variant="primary" onclick={() => go('cards')}>{tr('Add cards')}</Button>
 			</div>
 		</div>
 	{:else if mode === 'study'}
@@ -239,8 +248,8 @@
 				{/if}
 				{#if cards.length}
 					<div class="row">
-						<Button variant="primary" onclick={() => (mode = 'study')}>{tr('Study them')}</Button>
-						<Button icon="printer" onclick={() => (mode = 'print')}>{tr('Print them')}</Button>
+						<Button variant="primary" onclick={() => go('study')}>{tr('Study them')}</Button>
+						<Button icon="printer" onclick={() => go('print')}>{tr('Print them')}</Button>
 						<Button icon="download" onclick={exportCsv}>{tr('Export CSV')}</Button>
 					</div>
 				{/if}
