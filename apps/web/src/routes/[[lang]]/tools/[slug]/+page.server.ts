@@ -105,6 +105,7 @@ const related: Record<string, string[]> = {
 		'data.table-chart',
 		'calc.statistics',
 		'data.csv-clean',
+		'utility.certificates',
 		'data.convert',
 		'data.sql'
 	],
@@ -152,8 +153,30 @@ const related: Record<string, string[]> = {
 	'dev.timestamp': ['calc.duration', 'utility.timer', 'calc.age', 'dev.cron'],
 	'dev.base': ['calc.integers', 'calc.units', 'calc.scientific'],
 	'calc.duration': ['utility.timer', 'calc.pace', 'dev.timestamp', 'calc.units'],
-	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome'],
-	'utility.draw': ['calc.statistics', 'text.list', 'calc.integers'],
+	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome', 'utility.flashcards'],
+	'utility.draw': ['calc.statistics', 'text.list', 'calc.integers', 'utility.word-search'],
+	'utility.paper': ['utility.word-search', 'utility.flashcards', 'pdf.layout', 'pdf.nup'],
+	'utility.word-search': [
+		'utility.flashcards',
+		'utility.paper',
+		'utility.certificates',
+		'utility.draw',
+		'text.list'
+	],
+	'utility.certificates': [
+		'data.csv-studio',
+		'utility.flashcards',
+		'utility.word-search',
+		'image.social-card',
+		'pdf.edit-sign'
+	],
+	'utility.flashcards': [
+		'utility.word-search',
+		'utility.paper',
+		'utility.certificates',
+		'utility.timer',
+		'data.csv-studio'
+	],
 	'calc.scientific': ['calc.quadratic', 'calc.fractions', 'calc.integers', 'calc.statistics'],
 	'calc.fractions': ['calc.integers', 'calc.percentage', 'calc.scientific', 'calc.quadratic'],
 	'calc.integers': ['calc.fractions', 'calc.scientific', 'dev.base', 'utility.draw'],
@@ -226,7 +249,15 @@ const related: Record<string, string[]> = {
 		'pdf.reader'
 	],
 	'pdf.reader': ['pdf.inspect', 'pdf.to-text', 'pdf.embedded-images', 'pdf.layout', 'pdf.ocr'],
-	'pdf.layout': ['pdf.pages', 'pdf.crop', 'pdf.nup', 'pdf.booklet', 'pdf.reader', 'pdf.stamp'],
+	'pdf.layout': [
+		'pdf.pages',
+		'pdf.crop',
+		'pdf.nup',
+		'pdf.poster',
+		'pdf.booklet',
+		'pdf.reader',
+		'pdf.stamp'
+	],
 	'pdf.embedded-images': ['pdf.to-images', 'pdf.reader', 'pdf.inspect', 'image.viewer'],
 	'pdf.to-images': [
 		'pdf.embedded-images',
@@ -236,7 +267,8 @@ const related: Record<string, string[]> = {
 		'image.convert'
 	],
 	'pdf.to-text': ['pdf.reader', 'pdf.ocr', 'pdf.to-markdown', 'pdf.embedded-images', 'pdf.resume'],
-	'pdf.nup': ['pdf.layout', 'pdf.booklet', 'pdf.pages', 'pdf.stamp'],
+	'pdf.nup': ['pdf.layout', 'pdf.booklet', 'pdf.poster', 'pdf.pages', 'pdf.stamp'],
+	'pdf.poster': ['image.print-size', 'image.tile-splitter', 'pdf.nup', 'pdf.crop', 'pdf.layout'],
 	'pdf.crop': ['pdf.layout', 'pdf.to-images', 'pdf.redact', 'pdf.pages', 'pdf.inspect'],
 	'pdf.stamp': ['pdf.layout', 'pdf.pages', 'pdf.annotate', 'pdf.reader', 'pdf.edit-sign'],
 	'pdf.annotate': ['pdf.inspect', 'pdf.edit-sign', 'pdf.redact', 'pdf.pages', 'pdf.compare'],
@@ -298,12 +330,19 @@ const related: Record<string, string[]> = {
 	],
 	'image.print-size': [
 		'image.resize',
+		'pdf.poster',
 		'image.crop',
 		'image.passport',
 		'image.contact-sheet',
 		'pdf.from-images'
 	],
-	'image.tile-splitter': ['image.sprite-atlas', 'image.crop', 'image.resize', 'image.collage'],
+	'image.tile-splitter': [
+		'pdf.poster',
+		'image.sprite-atlas',
+		'image.crop',
+		'image.resize',
+		'image.collage'
+	],
 	'image.contact-sheet': ['image.print-size', 'image.collage', 'pdf.from-images', 'image.viewer'],
 	'image.colour-key': [
 		'image.remove-bg',

@@ -38,12 +38,14 @@
 
 	async function answer(isKnown: boolean) {
 		if (!card) return;
+		const holding = document.activeElement === face;
 		onknown(card, isKnown);
 		turn++;
 		flipped = false;
-		if (turn < order.length) return;
 		await tick();
-		done?.focus();
+		// The next card is a new button, and the arrow keys only work with focus in here.
+		if (turn === order.length) done?.focus();
+		else if (holding) face?.focus();
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -55,8 +57,13 @@
 		}
 	}
 
-	// Pick up where an earlier session stopped, unless it was finished.
-	onMount(() => begin(known === 0 || known === cards.length));
+	onMount(async () => {
+		// Pick up where an earlier session stopped, unless it was finished.
+		begin(known === 0 || known === cards.length);
+		await tick();
+		// The button that opened this may be gone.
+		if (document.activeElement === document.body) face?.focus();
+	});
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the buttons do the same) -->

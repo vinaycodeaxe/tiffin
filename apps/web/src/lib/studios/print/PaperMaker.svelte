@@ -156,7 +156,7 @@
 				{#if fontError}
 					<p role="alert">{tr(fontError)}</p>
 				{:else}
-					{#key [layout, pages]}
+					{#key [full, pages]}
 						<BuildDownload label={tr('Download paper PDF')} {build} />
 					{/key}
 				{/if}

@@ -224,7 +224,7 @@
 						{tr('These squares are small for young children. Use fewer columns or larger paper.')}
 					</p>
 				{/if}
-				{#key sheets}
+				{#key [puzzle, style]}
 					<BuildDownload label={tr('Download puzzle and answers')} {build} />
 				{/key}
 				<ActualSize />

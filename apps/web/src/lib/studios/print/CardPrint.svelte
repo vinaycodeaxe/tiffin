@@ -104,7 +104,7 @@
 					)}
 				</p>
 			{:else}
-				{#key pages}
+				{#key [cards, name, style]}
 					<BuildDownload label={tr('Download cards PDF')} {build} />
 				{/key}
 			{/if}

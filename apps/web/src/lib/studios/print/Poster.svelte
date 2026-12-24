@@ -227,7 +227,7 @@
 							)}
 						</p>
 					{/if}
-					{#key [plan, marks, guide]}
+					{#key [art, plan, unit, marks, guide]}
 						<BuildDownload label={tr('Download poster PDF')} {build} />
 					{/key}
 					<ActualSize />
