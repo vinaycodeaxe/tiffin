@@ -106,6 +106,9 @@ test('records the camera and hands the recording to another tool @smoke', async 
 	await done.getByRole('button', { name: /Trim video & audio/ }).click();
 	await expect(page).toHaveURL(/\/tools\/trim-video-audio$/);
 	await expect(page.getByText(/^recording-.*\.(webm|mp4)$/).first()).toBeVisible();
+	// The recorder promises that a recording is saved nowhere until it's downloaded.
+	await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
+	await expect(page.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('(0,');
 });
 
 test('opens the camera and captures one PNG only on separate requests, then releases it', async ({

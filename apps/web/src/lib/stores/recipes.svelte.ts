@@ -16,6 +16,14 @@ class Recipes {
 
 	constructor() {
 		if (!browser) return;
+		this.restore();
+		// Saving writes the whole list, so another tab's changes must be in it, erasing them included.
+		window.addEventListener('storage', (event) => {
+			if (event.key === KEY || event.key === null) this.restore();
+		});
+	}
+
+	private restore() {
 		try {
 			this.items = JSON.parse(localStorage.getItem(KEY) ?? '[]') as SavedRecipe[];
 		} catch {

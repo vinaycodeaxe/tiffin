@@ -325,7 +325,7 @@
 	function continueWith(id: string) {
 		const tool = registry.get(id);
 		if (!result || !tool) return;
-		void ui.openWithFiles(toolHref(tool), [result.file], tool, 'media.record');
+		void ui.openWithFiles(toolHref(tool), [result.file], tool, registry.get('media.record'));
 	}
 </script>
 

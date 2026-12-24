@@ -62,32 +62,38 @@ export const idb = {
 	delete: (store: StoreName, id: string) => tx(store, 'readwrite', (s) => s.delete(id)),
 	clear: (store: StoreName) => tx(store, 'readwrite', (s) => s.clear()),
 	/**
-	 * Empties every store, then deletes the database. A tab that keeps it open (as older versions of the app
-	 * do) holds up the deletion, but not the emptying. Fails if anything may be left.
+	 * Empties every store, whatever other tabs have open. Only if that isn't possible does it delete the
+	 * database: a tab that keeps it open (as older versions of the app do) would hold up the deletion, and
+	 * every later request with it. Fails if anything may be left.
 	 */
 	async destroy(): Promise<void> {
-		(await dbPromise?.catch(() => null))?.close();
+		void dbPromise?.then(
+			(db) => db.close(),
+			() => {}
+		);
 		dbPromise = null;
-		let emptied = false;
 		try {
-			const db = await connect();
+			// Opening waits for a deletion in another tab, which can take until that tab closes.
+			const db = await Promise.race([
+				connect(),
+				new Promise<never>((_, reject) => setTimeout(() => reject(new Error()), 10_000))
+			]);
 			const stores = [...db.objectStoreNames];
 			try {
 				await transact(db, stores, 'readwrite', (t) =>
 					stores.forEach((s) => t.objectStore(s).clear())
 				);
-				emptied = true;
+				return;
 			} finally {
 				db.close();
 			}
 		} catch {
 			// Deleting it may still work.
 		}
-		const deleted = await new Promise<boolean>((resolve) => {
+		await new Promise<void>((resolve, reject) => {
 			const req = indexedDB.deleteDatabase(DB);
-			req.onsuccess = () => resolve(true);
-			req.onerror = req.onblocked = () => resolve(false);
+			req.onsuccess = () => resolve();
+			req.onerror = req.onblocked = () => reject(new Error('Could not erase browser storage'));
 		});
-		if (!emptied && !deleted) throw new Error('Could not erase browser storage');
 	}
 };

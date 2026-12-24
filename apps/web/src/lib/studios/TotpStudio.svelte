@@ -73,6 +73,12 @@
 		stopCamera();
 	});
 
+	/** Erased in another tab: keep the accounts on the screen, but don't store them again. */
+	function forgotten(event: StorageEvent) {
+		if ((event.key === STORE || event.key === null) && !localStorage.getItem(STORE))
+			remember = false;
+	}
+
 	// Persist only when the user opted in; turning it off erases the copy.
 	$effect(() => {
 		const list = entries;
@@ -274,6 +280,8 @@
 
 	const deviceTime = $derived(new Date(now).toLocaleTimeString());
 </script>
+
+<svelte:window onstorage={forgotten} />
 
 <div class="studio">
 	<section class="card pane" aria-labelledby="totp-add-h">

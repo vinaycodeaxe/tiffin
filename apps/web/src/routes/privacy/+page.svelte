@@ -94,8 +94,7 @@
 
 	/** One part failing doesn't stop the others, but then this fails too: something may be left. */
 	async function eraseAll() {
-		// Takes the files off the screen. Erasing the database covers the stored ones.
-		await shelf.clear().catch(() => {});
+		shelf.hide();
 		recipes.clear();
 		stats.reset();
 		prefs.reset();

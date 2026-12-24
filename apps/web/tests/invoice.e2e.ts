@@ -156,8 +156,8 @@ test.describe('invoice generator', () => {
 		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(page.getByText('Everything erased from this browser')).toBeVisible();
 		expect(await older.drafts()).toBe(0);
-		await older.tab.close();
 
+		// Nothing waits for the older tab to close: saving works again at once.
 		await page.goBack();
 		await expect(page.locator('#inv-seller-name')).toHaveValue('');
 		await saveInvoice(page, 'Asha Rao');
@@ -167,6 +167,36 @@ test.describe('invoice generator', () => {
 		await saved(other, 2).click();
 		await expect(other.getByRole('button', { name: /Asha Rao|Meera Iyer/ })).toHaveCount(2);
 		await expect(other.getByRole('button', { name: /Rahul Menon/ })).toHaveCount(0);
+	});
+
+	test('nothing comes back from another tab after “Erase everything”', async ({
+		page,
+		context
+	}) => {
+		const kept = () => page.evaluate(() => Object.keys(localStorage).sort());
+		const recipe = { v: 1, id: 'a', name: 'Lunch', steps: [], created: 1, updated: 1, runs: 0 };
+		await page.goto('tools/2fa-code-generator');
+		await page.evaluate((recipe) => {
+			localStorage.setItem('tiffin:prefs', JSON.stringify({ theme: 'dark', keepShelf: true }));
+			localStorage.setItem('tiffin:recipes', JSON.stringify([recipe]));
+		}, recipe);
+		await page.reload();
+		await page.getByLabel(/^Secret key/).fill('JBSW Y3DP EHPK 3PXP');
+		await page.getByText('Settings for a bare secret key').click();
+		await page.getByLabel('Type', { exact: true }).selectOption('hotp');
+		await page.getByRole('button', { name: 'Add', exact: true }).click();
+		await page.getByRole('checkbox', { name: /Remember/ }).check();
+		await expect.poll(kept).toEqual(expect.arrayContaining(['tiffin:totp', 'tiffin:recipes']));
+
+		const other = await context.newPage();
+		await other.goto('privacy');
+		await other.getByRole('button', { name: 'Erase everything' }).click();
+		await expect(other.getByText('Everything erased from this browser')).toBeVisible();
+		await page.getByRole('button', { name: 'Next code' }).click();
+		await page.getByRole('button', { name: /^Switch to/ }).click();
+		await expect.poll(kept).toEqual(['tiffin:prefs']);
+		const prefs = await page.evaluate(() => localStorage.getItem('tiffin:prefs'));
+		expect(JSON.parse(prefs!)).toMatchObject({ keepShelf: false });
 	});
 
 	test('“Erase everything” says so when saved documents could not be erased', async ({

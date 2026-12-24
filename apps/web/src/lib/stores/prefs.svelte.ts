@@ -62,28 +62,18 @@ class Prefs {
 	constructor() {
 		if (!browser) return;
 		const s = read();
-		this.theme = s.theme ?? 'system';
 		this.savedLanguage = s.language ?? 'en';
-		this.calm = s.calm === true;
-		this.hyperlegible = s.hyperlegible === true;
-		this.keepShelf = s.keepShelf === true;
-		this.stats = s.stats !== false;
-		this.showUpdated = s.showUpdated === true;
-		this.backgroundTools = s.backgroundTools === true;
-		this.offlineAll = s.offlineAll === true;
+		this.adopt(s);
 		window.addEventListener('storage', (event) => {
 			if (event.key !== KEY && event.key !== null) return;
 			const saved = read();
-			this.theme = saved.theme ?? 'system';
 			const locale = saved.language ?? 'en';
 			if (event.newValue === null) language.forget();
 			if (locale !== this.savedLanguage || event.newValue === null) {
 				this.savedLanguage = locale;
 				void this.selectLanguage(locale, false);
 			}
-			this.showUpdated = saved.showUpdated === true;
-			this.backgroundTools = saved.backgroundTools === true;
-			this.offlineAll = saved.offlineAll === true;
+			this.adopt(saved);
 			this.apply();
 		});
 		const scheme = matchMedia('(prefers-color-scheme: light)');
@@ -92,6 +82,18 @@ class Prefs {
 			this.systemLight = event.matches;
 			this.apply();
 		});
+	}
+
+	/** Everything but the language, which has to load first. Saving writes all of it, so other tabs keep up. */
+	private adopt(saved: Partial<Saved>): void {
+		this.theme = saved.theme ?? 'system';
+		this.calm = saved.calm === true;
+		this.hyperlegible = saved.hyperlegible === true;
+		this.keepShelf = saved.keepShelf === true;
+		this.stats = saved.stats !== false;
+		this.showUpdated = saved.showUpdated === true;
+		this.backgroundTools = saved.backgroundTools === true;
+		this.offlineAll = saved.offlineAll === true;
 	}
 
 	get resolvedTheme(): 'dark' | 'light' {
