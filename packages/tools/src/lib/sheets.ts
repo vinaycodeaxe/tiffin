@@ -107,7 +107,7 @@ const unreadable = (name: string) =>
 function tooLarge(name: string, maxCells: number) {
 	return new ToolError(
 		phrase('“{name}” takes this past {count} cells, the most this device can work with at once.', { name, count: maxCells.toLocaleString('en-US') }),
-		'Choose fewer sheets, or split the file first.'
+		'Use fewer files, or save part of this one as a file of its own and open that.'
 	);
 }
 

@@ -4,6 +4,7 @@
  * file too, for apps that don't know it by name.
  */
 import { phrase, ToolError, uiLabel, type Phrase, type UiMessage } from '@tiffin/core';
+import { foldLine } from './content-lines';
 import { addDays, addMonths, dayNumber, daysInMonth, MONTHS, parseISODate, toISODate, weekday, WEEKDAYS, type YMD } from './dates';
 import { isValidZone, wallTime, wallToInstant, zoneOffset } from './datetime';
 
@@ -279,27 +280,6 @@ export function repeatText(repeat: Repeat, start: YMD): Phrase {
 	if (repeat.count !== undefined) return phrase(repeat.count === 1 ? '{text}, once' : '{text}, {count} times', { text, count: repeat.count });
 	const until = repeat.until && parseISODate(repeat.until);
 	return until ? phrase('{text}, until {day} {month} {year}', { text, day: until.d, month: phrase(MONTHS[until.m - 1]!), year: until.y }) : text;
-}
-
-const encoder = new TextEncoder();
-
-/** Lines of at most 75 bytes, never cut inside a letter. */
-export function foldLine(line: string): string {
-	if (encoder.encode(line).length <= 75) return line;
-	const lines: string[] = [];
-	let part = '';
-	let size = 0;
-	for (const ch of line) {
-		const bytes = encoder.encode(ch).length;
-		if (size + bytes > 75) {
-			lines.push(part);
-			part = ' ';
-			size = 1;
-		}
-		part += ch;
-		size += bytes;
-	}
-	return [...lines, part].join('\r\n');
 }
 
 const escapeText = (text: string) => text.trim().replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n').replace(/([,;])/g, '\\$1').replace(/[\0-\x08\x0b-\x1f\x7f]/g, '');

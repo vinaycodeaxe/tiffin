@@ -207,7 +207,7 @@ export async function saveMerged({
 	...plan
 }: MergePlan & { format: TableFormat; safe: boolean; cells: number }) {
 	const { tabled, columns } = planned(plan);
-	checkMergeSize(tabled, columns.length, cells);
+	checkMergeSize(tabled, columns.length + (plan.source === undefined ? 0 : 1), cells);
 	const { headers, rows } = mergeTables(tabled, columns, {
 		source: plan.source,
 		types: format === 'xlsx'

@@ -63,6 +63,10 @@ describe('merge', () => {
 			'Pune',
 			'+91 98765 43210'
 		]);
+		// The column with each row's source counts too.
+		await expect(
+			sheets.saveMerged({ ...plan, format: 'csv', safe: true, cells: 35 })
+		).rejects.toThrow('would have 36 cells');
 		const together = await cells(await sheets.saveTogether({ sources }));
 		expect(together.map(([sheet]) => sheet)).toEqual(['january.csv', 'february.csv']);
 	});

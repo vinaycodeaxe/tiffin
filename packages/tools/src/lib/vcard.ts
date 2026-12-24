@@ -1,5 +1,6 @@
 /** vCard files (.vcf), versions 2.1, 3.0 and 4.0, read as contacts and written back as any of them. */
 import { ToolError } from '@tiffin/core';
+import { foldLine } from './content-lines';
 
 export interface Labelled {
 	value: string;
@@ -365,25 +366,6 @@ export function parseVcards(bytes: Uint8Array): VcardFile {
 
 const encoder = new TextEncoder();
 
-/** Lines of at most 75 bytes, never cut inside a letter. */
-function fold(line: string): string {
-	if (encoder.encode(line).length <= 75) return line;
-	const lines: string[] = [];
-	let part = '';
-	let size = 0;
-	for (const ch of line) {
-		const bytes = encoder.encode(ch).length;
-		if (size + bytes > 75) {
-			lines.push(part);
-			part = ' ';
-			size = 1;
-		}
-		part += ch;
-		size += bytes;
-	}
-	return [...lines, part].join('\r\n');
-}
-
 /** Version 2.1 knows only ASCII, so everything else is spelt out in UTF-8 bytes. */
 function quoted(head: string, value: string): string {
 	let line = `${head};CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:`;
@@ -405,7 +387,7 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 	const old = version === '2.1';
 	const lines = ['BEGIN:VCARD', `VERSION:${version}`];
 	const escape = (text: string) => (old ? text.replace(/;/g, '\\;') : text.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1'));
-	const add = (head: string, value: string) => lines.push(old ? (/^[\x20-\x7e]*$/.test(value) ? `${head}:${value}` : quoted(head, value)) : fold(`${head}:${value}`));
+	const add = (head: string, value: string) => lines.push(old ? (/^[\x20-\x7e]*$/.test(value) ? `${head}:${value}` : quoted(head, value)) : foldLine(`${head}:${value}`));
 	const list = (values: string[]) => values.map(escape).join(';').replace(/;+$/, '');
 	let items = 0;
 	const typed = (name: string, type: string, preferred: boolean, value: string, extra: string[] = []) => {
@@ -449,9 +431,9 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 		else {
 			const { type, data } = contact.photo;
 			const kind = type.replace(/^image\//, '').toUpperCase();
-			if (version === '4.0') lines.push(fold(`PHOTO:data:${type};base64,${data}`));
+			if (version === '4.0') lines.push(foldLine(`PHOTO:data:${type};base64,${data}`));
 			else if (old) lines.push(`PHOTO;ENCODING=BASE64;${kind}:`, ...(data.match(/.{1,74}/g) ?? []).map((part) => ` ${part}`), '');
-			else lines.push(fold(`PHOTO;ENCODING=b;TYPE=${kind}:${data}`));
+			else lines.push(foldLine(`PHOTO;ENCODING=b;TYPE=${kind}:${data}`));
 		}
 	}
 	for (const { name: other, params, raw, label } of contact.other) {

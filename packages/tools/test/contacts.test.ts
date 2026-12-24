@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { read } from 'xlsx';
+import { foldLine } from '../src/lib/content-lines';
 import { contactRows, contactTable, contactsFromTable, findDuplicateContacts, guessColumns, mergeContacts, phoneKey, safeContactCell, sampleVcf } from '../src/lib/contacts';
 import { cellText, readBook, tableOf, writeWorkbook } from '../src/lib/sheets';
 import { emptyContact, parseVcards, writeVcard, writeVcards, type Contact, type VcardVersion } from '../src/lib/vcard';
@@ -56,6 +57,15 @@ describe('reading vCards', () => {
 });
 
 describe('writing vCards', () => {
+	it('folds long lines without changing them, and large photos without taking long', () => {
+		for (const text of ['A'.repeat(76), 'Ab9+/'.repeat(1_000_000), 'धन्यवाद 🧺 '.repeat(500), `${'x'.repeat(74)}é`]) {
+			const lines = foldLine(text).split('\r\n');
+			expect(Math.max(...lines.map((line) => Buffer.byteLength(line)))).toBeLessThanOrEqual(75);
+			expect(lines.map((line, i) => (i ? line.slice(1) : line)).join('') === text).toBe(true);
+			expect(lines.slice(1).every((line) => line.startsWith(' '))).toBe(true);
+		}
+	});
+
 	const contact = make({
 		name: 'Dr. अनीता; Sharma, Jr.', prefix: 'Dr.', given: 'अनीता', middle: 'के', family: 'Sharma; Rao', suffix: 'Jr.', nickname: 'Anu', company: 'A, B & C; Ltd', department: 'R&D', title: 'Doctor',
 		phones: [{ value: '+91 98765 43210', type: 'mobile', preferred: true }, { value: '0020 1234', type: 'work fax' }, { value: '100', type: 'Front desk' }], emails: [{ value: 'a+b@example.com', type: 'home' }],
