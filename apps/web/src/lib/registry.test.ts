@@ -162,6 +162,20 @@ it('distinguishes timed covers, spatial crops, retiming and trim for single supp
 	}
 });
 
+it('finds the video and music studios by what people want to do', () => {
+	for (const [id, queries] of [
+		['media.add-music', ['add audio to video', 'background music', 'put a song on my video']],
+		['media.slideshow', ['photos to video', 'make a video from pictures', 'slideshow']],
+		['media.split', ['split video for status', 'cut video into parts', '30 second parts']],
+		['media.subtitle-editor', ['edit subtitles', 'subtitle sync', 'SRT to VTT', 'VTT to SRT']],
+		['media.tuner', ['guitar tuner', 'tune ukulele', 'what note is this']],
+		['media.tone', ['frequency generator', 'white noise', '440 Hz']],
+		['media.teleprompter', ['autocue', 'auto scroll text']]
+	] as const) {
+		for (const query of queries) expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	}
+});
+
 it('ranks conversion direction before loose format mentions, even for pairs not listed in keywords', () => {
 	for (const [query, id] of [
 		['BMP to PNG', 'image.convert'],
@@ -317,5 +331,17 @@ describe('file suggestions', () => {
 		expect(suggest('video/mp4', 'audio/mpeg').recipes).not.toContain('auto-caption-video');
 		expect(suggest('video/mp4', 'video/webm').tools).not.toContain('media.subtitles');
 		expect(suggest('video/mp4', 'text/vtt').tools).toContain('media.subtitles');
+	});
+
+	it('offers a studio for one video, or photos, with at most one file to go with it', () => {
+		const [mp4, mp3, srt, jpg] = ['video/mp4', 'audio/mpeg', 'application/x-subrip', 'image/jpeg'];
+		for (const [id, fits, misfits] of [
+			['media.add-music', [[mp4], [mp4, mp3]], [[mp3], [mp4, mp4], [mp4, mp3, mp3]]],
+			['media.subtitle-editor', [[srt], [srt, mp4]], [[mp4], [srt, srt], [mp4, mp4]]],
+			['media.slideshow', [[jpg], [jpg, jpg, mp3]], [[mp3], [jpg, mp3, mp3], [jpg, mp4]]]
+		] as const) {
+			for (const types of fits) expect(suggest(...types).tools, types.join()).toContain(id);
+			for (const types of misfits) expect(suggest(...types).tools, types.join()).not.toContain(id);
+		}
 	});
 });

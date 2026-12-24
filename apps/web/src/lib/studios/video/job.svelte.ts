@@ -1,5 +1,12 @@
 import { onDestroy } from 'svelte';
-import { ToolError, type Params, type TFile, type ToolMeta, type UiMessage } from '@tiffin/core';
+import {
+	ToolError,
+	uiLabel,
+	type Params,
+	type TFile,
+	type ToolMeta,
+	type UiMessage
+} from '@tiffin/core';
 import { executor } from '#lib/engine/executor.js';
 import { fileError } from '#lib/files.js';
 
@@ -37,8 +44,9 @@ export class MediaJob {
 			clearTimeout(this.watchdog);
 			this.watchdog = setTimeout(() => {
 				this.stop();
-				this.error =
-					'This stopped responding, so nothing was saved. Try a shorter file or another browser.';
+				this.error = uiLabel(
+					'This stopped responding, so nothing was saved. Try a shorter file or another browser.'
+				);
 			}, 60_000);
 		};
 		alive();

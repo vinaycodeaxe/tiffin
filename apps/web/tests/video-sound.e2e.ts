@@ -24,7 +24,7 @@ async function save(page: Page, name: string) {
 async function makeVideo(page: Page) {
 	await button(page, 'Make video').click();
 	const ready = page.getByRole('heading', { name: 'Your video is ready' });
-	await expect(ready.or(page.getByRole('alert'))).toBeVisible({ timeout: 90_000 });
+	await expect(ready.or(page.getByRole('alert')).first()).toBeVisible({ timeout: 90_000 });
 	await expect(ready).toBeFocused();
 	return save(page, 'Download video');
 }

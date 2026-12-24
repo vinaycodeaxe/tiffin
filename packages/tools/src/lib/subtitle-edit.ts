@@ -135,9 +135,9 @@ export function openSubtitles(source: string): SubtitleFile {
 
 	if (unread)
 		notes.push(phrase('{count} time(s) could not be read, so that text was left out. The first is on line {line} of the file.', { count: unread, line: firstUnread }));
-	if (dropped) notes.push('Comments between the subtitles are not kept.');
+	if (dropped) notes.push(uiLabel('Comments between the subtitles are not kept.'));
 	const sorted = byTime(cues);
-	if (sorted.some((cue, i) => cue !== cues[i])) notes.push('Some lines were out of order. They are now sorted by time.');
+	if (sorted.some((cue, i) => cue !== cues[i])) notes.push(uiLabel('Some lines were out of order. They are now sorted by time.'));
 	return { format: vtt ? 'vtt' : 'srt', cues: sorted, header: header.join('\n\n'), notes };
 }
 
