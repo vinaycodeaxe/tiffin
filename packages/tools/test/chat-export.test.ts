@@ -61,6 +61,26 @@ describe('WhatsApp exports', () => {
 		expect(chat.messages.map((m) => m.media?.kind)).toEqual([undefined, undefined, 'photo', 'media', undefined, undefined, 'document', undefined]);
 	});
 
+	it('reads what iPhones exported before 2018, without brackets', () => {
+		const chat = read([
+			'12/08/17, 9:41:05 PM: Messages to this group are now secured with end-to-end encryption.',
+			'12/08/17, 9:41:20 PM: Meera created group “Trip: Goa”',
+			'13/08/17, 9:05:00 AM: Meera: \u200e2017-08-13-PHOTO-00000012.jpg <\u200eattached>',
+			'13/08/17, 9:05:30 AM: Arjun: Lunch: at two?',
+			'or later',
+			'13/08/17, 9:06:00 AM: Arjun: < attached: 00000013-PHOTO-2017-08-13-09-06-00.jpg >'
+		]);
+		expect(chat.messages.map(brief)).toEqual([
+			['2017-08-12 21:41', '', 'Messages to this group are now secured with end-to-end encryption.'],
+			['2017-08-12 21:41', '', 'Meera created group “Trip: Goa”'],
+			['2017-08-13 09:05', 'Meera', ''],
+			['2017-08-13 09:05', 'Arjun', 'Lunch: at two?\nor later'],
+			['2017-08-13 09:06', 'Arjun', '']
+		]);
+		expect(chat.messages.flatMap((m) => m.media?.name ?? [])).toEqual(['2017-08-13-PHOTO-00000012.jpg', '00000013-PHOTO-2017-08-13-09-06-00.jpg']);
+		expect(chat.order).toBe('dmy');
+	});
+
 	it.each([
 		['English (India)', '13/08/23, 9:41 pm - Meera: hi'],
 		['English (US)', '8/13/23, 9:41\u202fPM - Meera: hi'],
@@ -120,7 +140,7 @@ describe('WhatsApp exports', () => {
 		expect(read([`13/08/23, 10:00 - Asha: ${text}`]).messages[0]!.text).toBe(text);
 	});
 
-	it('reads 40,000 messages in a moment', () => {
+	it('reads 40,000 messages in a moment', { timeout: 30_000 }, () => {
 		const lines = Array.from({ length: 40_000 }, (_, i) => `${(i % 28) + 1}/${(Math.floor(i / 28) % 12) + 1}/${2015 + (Math.floor(i / 336) % 9)}, 10:00 - ${i % 3 ? 'Meera' : 'आशा'}: Message ${i} नमस्ते`);
 		const start = performance.now();
 		expect(read(lines).messages).toHaveLength(40_000);

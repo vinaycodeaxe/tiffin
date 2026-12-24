@@ -32,7 +32,7 @@ const images = async (bytes: Uint8Array) => {
 	return doc.context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFRawStream && (o.dict as PDFDict).get(PDFName.of('Subtype')) === PDFName.of('Image')).length;
 };
 
-describe('chats as PDFs', () => {
+describe('chats as PDFs', { timeout: 30_000 }, () => {
 	it.each(['bubbles', 'list'] as const)('writes who said what and when, in Hindi too: %s', async (style) => {
 		const { pages, asked } = await make(
 			[

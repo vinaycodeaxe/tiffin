@@ -3,6 +3,7 @@
  * documented and changes with the phone, its language and its clock:
  *
  *   iPhone   [12/08/23, 9:41:05 PM] Meera: See you at five
+ *            12/08/17, 9:41:05 PM: Meera: See you at five (before 2018)
  *   Android  12/08/23, 9:41 pm - Meera: See you at five
  *
  * so this goes by the shape of the lines. Nothing here keeps or sends anything: text in, messages out.
@@ -55,6 +56,7 @@ const TIME = '(\\d{1,2})[:.](\\d{2})(?:[:.](\\d{2}))?';
 /** AM or PM in any language, before or after the time, or a word such as “at”. */
 const WORD = '[^\\d\\[\\]<>:,-]{1,16}?';
 const IPHONE = new RegExp(`^\\[${DATE},?\\s?(?:(${WORD})\\s?)?${TIME}\\s?(${WORD})?\\]\\s?`, 'u');
+const OLD_IPHONE = new RegExp(`^${DATE},?\\s?(?:(${WORD})\\s?)?${TIME}(?:\\s?(${WORD}))?:\\s`, 'u');
 const ANDROID = new RegExp(`^${DATE}(?:,|\\s)\\s?(?:(${WORD})\\s?)?${TIME}(?:\\s?(${WORD}))?\\s-\\s`, 'u');
 
 /** Direction marks and other characters that don't show. */
@@ -213,8 +215,8 @@ function dateOrder(entries: Entry[], locale: string): { order: DateOrder; unsure
 /** “omitted” in the languages phones say it in. */
 const LEFT_OUT = /omit|weggelassen|ausgeschlossen|absent|omis|ocult|omess|छोड़|वगळ|বাদ|અવગણ|தவிர்|మినహా|ಬಿಡಲಾ|ഒഴിവാ|ਛੱਡ|پوشیده|محذوف|пропущ|已忽略|略過|省略|생략/i;
 const ATTACHED = /attach|adjunt|angehängt|joint|anex|allegat|संलग्न|अटैच|जोड़|সংযুক্ত|જોડ|இணைக்க|జోడిం|ಲಗತ್ತ|ചേർത്ത|ਨੱਥੀ|منسلک|مرفق|прикреп|附件|添付|첨부/i;
-/** WhatsApp's own names: IMG-20230812-WA0001.jpg, 00000012-PHOTO-2023-08-12-21-41-05.jpg. */
-const OWN_NAME = /-WA\d{4}\.\w+$|^\d{8}-[A-Z]+-\d{4}-\d{2}-\d{2}/;
+/** WhatsApp's own names: IMG-20230812-WA0001.jpg, 00000012-PHOTO-2023-08-12-21-41-05.jpg, 2017-08-12-PHOTO-00000012.jpg. */
+const OWN_NAME = /-WA\d{4}\.\w+$|^\d{8}-[A-Z]+-\d{4}-\d{2}-\d{2}|^\d{4}-\d{2}-\d{2}-[A-Z]+-\d{8}\./;
 
 function kindOf(name: string): MediaKind {
 	const extension = /\.(\w+)$/.exec(name)?.[1]?.toLowerCase() ?? '';
@@ -237,13 +239,13 @@ const NAMED_KINDS: [RegExp, MediaKind][] = [
  */
 function readMedia(text: string, files: ReadonlySet<string>, noted: boolean): { media?: ChatMedia; text: string } {
 	// iPhone: “<attached: 00000012-PHOTO-….jpg>”, with a caption or the document's title around it.
-	const tag = /<[^<>:\n]{1,40}\s?:\s?([^<>\n]+\.\w{1,5})>/.exec(text);
+	const tag = /<[^<>:\n]{1,40}\s?:\s?([^<>\n]+\.\w{1,5})\s?>/.exec(text);
 	if (tag && (files.has(tag[1]!) || OWN_NAME.test(tag[1]!) || ATTACHED.test(tag[0]))) {
 		const left = `${text.slice(0, tag.index)}${text.slice(tag.index + tag[0].length)}`.trim();
 		return { media: { kind: kindOf(tag[1]!), name: tag[1]! }, text: left };
 	}
-	// Android: “IMG-20230812-WA0001.jpg (file attached)”, with a caption on the next line.
-	const line = /^([^\n]+?\.\w{1,5}) \(([^()\n]{3,60})\)(?:\n|$)/.exec(text);
+	// Android: “IMG-20230812-WA0001.jpg (file attached)”, with a caption on the next line. Old iPhones: “….jpg <attached>”.
+	const line = /^([^\n]+?\.\w{1,5}) [(<]([^()<>\n]{3,60})[)>](?:\n|$)/.exec(text);
 	if (line && (files.has(line[1]!) || OWN_NAME.test(line[1]!) || ATTACHED.test(line[2]!))) return { media: { kind: kindOf(line[1]!), name: line[1]! }, text: text.slice(line[0].length).trim() };
 	// Exported without media.
 	if (text.length <= 120 && !text.includes('\n') && LEFT_OUT.test(text) && (noted || /^<[^<>]+>$/.test(text))) {
@@ -262,8 +264,8 @@ export function readChat(text: string, { order: wanted, files = [], locale = '' 
 	const lines = text.replace(/^\ufeff/, '').split(/\r\n|\r|\n/);
 	const sample = lines.slice(0, 400);
 	const count = (pattern: RegExp) => sample.filter((l) => readEntry(l, pattern)).length;
-	const iphone = count(IPHONE) >= count(ANDROID);
-	const pattern = iphone ? IPHONE : ANDROID;
+	const pattern = [IPHONE, ANDROID, OLD_IPHONE].reduce((best, other) => (count(other) > count(best) ? other : best));
+	const iphone = pattern !== ANDROID;
 
 	const entries: Entry[] = [];
 	for (const line of lines) {
@@ -308,7 +310,7 @@ export function readChat(text: string, { order: wanted, files = [], locale = '' 
 		const marked = iphone && body.startsWith('\u200e');
 		const bare = unmarked(body).trimEnd();
 		const edit = /\s*<[^<>:\n]{6,60}>$/.exec(bare);
-		const edited = !!edit && edit.index > 0 && (/edit/i.test(edit[0]) || /\u200e<[^<>]*>\s*$/.test(body));
+		const edited = !!edit && edit.index > 0 && !ATTACHED.test(edit[0]) && (/edit/i.test(edit[0]) || /\u200e<[^<>]*>\s*$/.test(body));
 		const { media, text: words } = readMedia(edited ? bare.slice(0, edit!.index) : bare, known, body.includes('\u200e'));
 		if (!name || quoted || (marked && !media && !SENT.test(bare))) return { at, text: quoted ? unmarked(`${name}: ${body}`) : words };
 		const sender = senders.get(name) ?? { name, count: 0 };
