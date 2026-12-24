@@ -2,6 +2,7 @@ import { degrees, PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
 import { renderMessage, ToolError } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
 import { repairPdf, type RepairOptions } from '../src/lib/pdf-repair';
+import { sampleDamagedPdf } from '../src/lib/pdf-samples';
 import { pdfLines } from './helpers';
 
 interface Sample {
@@ -105,6 +106,13 @@ describe('repairing PDFs', () => {
 		expect(states).toEqual(['blank', 'whole', 'whole', 'whole']);
 		expect(renderMessage(report.pages[0]!.notes[0]!)).toMatch(/gone/);
 		expect(lines).toEqual([[], ...PAGES.slice(1)]);
+	});
+
+	it('has an example with a lost index and one page beyond saving', async () => {
+		const { report, states, lines } = await repair(await sampleDamagedPdf());
+		expect(report).toMatchObject({ outcome: 'repaired', listed: 6 });
+		expect(states.filter((state) => state === 'whole')).toHaveLength(5);
+		expect(lines.filter((page) => page.length > 3)).toHaveLength(5);
 	});
 
 	it('uses the newest version of an updated file', async () => {

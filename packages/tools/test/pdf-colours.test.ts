@@ -1,0 +1,217 @@
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
+import { describe, expect, it } from 'vitest';
+import { contrastRatio } from '../src/lib/color';
+import { looksDrawn, pageTone, PrintRecolourer, recolourPixels, swapLight, toGrey, type PictureCodec, type PrintMode, type Rgb } from '../src/lib/pdf-colours';
+import { decodeStream, joinContents } from '../src/lib/pdf-content';
+import { pdfFunction } from '../src/lib/pdf-functions';
+import { sampleSlides } from '../src/lib/pdf-samples';
+import { pdfLines } from './helpers';
+
+const n = PDFName.of;
+const text = (page: PDFPage) => new TextDecoder().decode(joinContents(page.node.Contents()).bytes).replace(/\s+/g, ' ');
+const stream = (doc: PDFDocument, content: string, dict: Record<string, unknown> = {}) => doc.context.register(doc.context.stream(content, dict as never));
+
+/** One page drawn by the given operators. */
+async function drawn(content: string, resources: (doc: PDFDocument) => Record<string, unknown> = () => ({})) {
+	const doc = await PDFDocument.create({ updateMetadata: false });
+	const page = doc.addPage([200, 200]);
+	page.node.set(PDFName.Contents, stream(doc, content));
+	page.node.set(PDFName.Resources, doc.context.obj(resources(doc) as never) as unknown as PDFDict);
+	return { doc, page };
+}
+
+async function recolour(doc: PDFDocument, mode: PrintMode, { swap = mode === 'invert', base = 0, paper = false, keepPhotos = false } = {}, codec?: PictureCodec) {
+	const work = new PrintRecolourer(doc, mode, keepPhotos);
+	for (const [i, page] of doc.getPages().entries()) work.page(page, i, { swap, base, paper });
+	await work.finish(codec);
+	return work.report;
+}
+
+const picture = (doc: PDFDocument, page: PDFPage, name = 'Pic') => {
+	const found = page.node.Resources()!.lookup(n('XObject'), PDFDict).lookup(n(name));
+	if (!(found instanceof PDFRawStream)) throw new Error('No picture');
+	return found;
+};
+const pixels = (doc: PDFDocument, page: PDFPage) => [...decodeStream(picture(doc, page))!.bytes];
+
+describe('the colours themselves', () => {
+	it('turns the background white and keeps every contrast with it', () => {
+		const navy: Rgb = [0.05, 0.08, 0.2];
+		const linear = pageTone([13, 20, 51, 255]).base;
+		expect(swapLight(navy, linear).map((v) => Math.round(v * 255))).toEqual([255, 255, 255]);
+		for (const colour of [[1, 1, 1], [1, 0.76, 0.3], [0.18, 0.78, 0.74], [0.5, 0.5, 0.9]] as Rgb[]) {
+			const rgba = ([r, g, b]: Rgb) => ({ r, g, b, alpha: 1 });
+			expect(contrastRatio(rgba(swapLight(colour, linear)), rgba([1, 1, 1]))).toBeCloseTo(contrastRatio(rgba(colour), rgba(navy)), 0);
+		}
+	});
+
+	it('changes pixels exactly as it changes single colours', () => {
+		for (const base of [null, 0, 0.01]) {
+			for (const grey of [false, true]) {
+				const data = new Uint8ClampedArray([255, 194, 77, 255, 13, 20, 51, 128, 127, 127, 127, 0]);
+				const before = [...data];
+				recolourPixels(data, base, grey);
+				for (let i = 0; i < 12; i += 4) {
+					const colour = before.slice(i, i + 3).map((v) => v / 255) as Rgb;
+					const next = base === null ? colour : swapLight(colour, base);
+					for (let k = 0; k < 3; k++) expect(Math.abs(data[i + k]! - (grey ? toGrey(next) : next[k]!) * 255)).toBeLessThan(1.6);
+					expect(data[i + 3]).toBe(before[i + 3]);
+				}
+			}
+		}
+	});
+
+	it('knows a dark page and a slide saved as a picture from a light page and a photo', () => {
+		const fill = (pixel: (x: number, y: number) => number[]) => {
+			const data = new Uint8ClampedArray(64 * 64 * 4);
+			for (let i = 0; i < 64 * 64; i++) data.set([...pixel(i % 64, Math.floor(i / 64)), 255], i * 4);
+			return data;
+		};
+		const slide = fill((x, y) => (y > 20 && y < 30 && x > 10 && x < 40 ? [255, 255, 255] : [13, 20, 51]));
+		const noise = fill((x, y) => [(x * 7919 + y * 31) % 200, (x * 104729 + y * 17) % 180, (y * 7907 + x * 13) % 220]);
+		expect(pageTone(slide).dark).toBeGreaterThan(0.9);
+		expect(pageTone(fill(() => [250, 250, 250])).dark).toBe(0);
+		expect(looksDrawn({ width: 64, height: 64, data: slide })).toBe(true);
+		expect(looksDrawn({ width: 64, height: 64, data: noise })).toBe(false);
+	});
+});
+
+describe('PDF functions', () => {
+	const evaluate = async (make: (doc: PDFDocument) => unknown, input: number[]) => {
+		const doc = await PDFDocument.create();
+		return pdfFunction(doc.context.lookup(make(doc) as never) as never)(input).map((v) => Number(v.toFixed(3)));
+	};
+
+	it('works out exponential, joined, sampled and calculator functions', async () => {
+		const fade = { FunctionType: 2, Domain: [0, 1], C0: [0, 1], C1: [1, 0], N: 2 };
+		expect(await evaluate((doc) => doc.context.obj(fade), [0.5])).toEqual([0.25, 0.75]);
+		expect(await evaluate((doc) => doc.context.obj({ FunctionType: 3, Domain: [0, 1], Functions: [fade, fade], Bounds: [0.5], Encode: [0, 1, 1, 0] }), [0.75])).toEqual([0.25, 0.75]);
+		expect(await evaluate((doc) => stream(doc, '\u0000\u0040\u007f', { FunctionType: 0, Domain: [0, 1], Range: [0, 1], Size: [3], BitsPerSample: 8 }), [0.25])).toEqual([0.125]);
+		expect(await evaluate((doc) => stream(doc, '{ dup 0.5 gt { 1 exch sub } { 2 mul } ifelse 360 mul sin abs dup 3 1 roll }', { FunctionType: 4, Domain: [0, 1], Range: [0, 1, 0, 1] }), [0.125])).toEqual([1, 1]);
+	});
+
+	it('refuses programs that are broken or never end', async () => {
+		await expect(evaluate((doc) => stream(doc, '{ pop pop }', { FunctionType: 4, Domain: [0, 1], Range: [0, 1] }), [0.5])).rejects.toThrow(/underflow/);
+		await expect(evaluate((doc) => stream(doc, '{ 1 ', { FunctionType: 4, Domain: [0, 1], Range: [0, 1] }), [0.5])).rejects.toThrow(/Unfinished/);
+	});
+});
+
+describe('PDF print colours', () => {
+	it('swaps a dark page, keeps its text as text and leaves the photo alone', async () => {
+		const source = await sampleSlides();
+		const doc = await PDFDocument.load(source);
+		const photo = picture(doc, doc.getPage(1), 'Hills');
+		const report = await recolour(doc, 'invert', { base: 0.009, keepPhotos: true });
+		expect(report).toEqual({ photos: 1, pictures: 0, unchanged: 0 });
+		expect(picture(doc, doc.getPage(1), 'Hills')).toBe(photo);
+		// The navy background is white and the white title is almost black.
+		expect(text(doc.getPage(1))).toMatch(/\b1 g\b/);
+		expect(text(doc.getPage(1))).toMatch(/\b0\.0\d* g\b/);
+		expect(await pdfLines(await doc.save())).toEqual(await pdfLines(source));
+	});
+
+	it('leaves no colour at all in greyscale: text, spot colours, gradients, pictures and notes', async () => {
+		const { doc, page } = await drawn('1 0 0 rg 0 0 50 50 re f 0 1 1 0 K 0 0 m 9 9 l S /Spot cs 1 scn 0 60 9 9 re f /Fade sh /Pic Do /Pattern cs /Hatch scn 0 0 9 9 re f', (made) => ({
+			ColorSpace: { Spot: ['Separation', 'Coral', 'DeviceCMYK', { FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0, 0], C1: [0, 0.6, 0.5, 0], N: 1 }] },
+			Shading: { Fade: { ShadingType: 2, ColorSpace: 'DeviceRGB', Coords: [0, 0, 200, 0], Function: { FunctionType: 2, Domain: [0, 1], C0: [1, 0, 0], C1: [0, 0, 1], N: 1 } } },
+			Pattern: { Hatch: stream(made, '0 0 1 rg 0 0 1 1 re f', { PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 2, 2], XStep: 2, YStep: 2, Resources: {} }) },
+			XObject: { Pic: stream(made, '\u00ff\u0000\u0000\u0000\u0000\u00ff', { Type: 'XObject', Subtype: 'Image', Width: 2, Height: 1, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' }) }
+		}));
+		page.node.set(n('Annots'), doc.context.obj([{ Type: 'Annot', Subtype: 'Square', Rect: [0, 0, 9, 9], C: [1, 0, 0], IC: [0, 1, 0], DA: PDFString.of('/Helv 9 Tf 0 0 1 rg') } as never]));
+		expect((await recolour(doc, 'grey')).unchanged).toBe(0);
+
+		const content = text(page);
+		expect(content).not.toMatch(/\b(?:rg|RG|k|K|scn?)\b(?<!Hatch scn)/);
+		expect(content).toMatch(/0\.4984? g/);
+		const resources = page.node.Resources()!;
+		const pattern = resources.lookup(n('Pattern'), PDFDict).lookup(n('Hatch')) as PDFRawStream;
+		expect(new TextDecoder().decode(decodeStream(pattern)!.bytes)).toMatch(/0\.2\d* g 0 0 1 1 re f/);
+		const fade = resources.lookup(n('Shading'), PDFDict).lookup(n('Fade'), PDFDict);
+		expect(fade.lookup(n('ColorSpace'))).toBe(n('DeviceGray'));
+		expect(picture(doc, page).dict.lookup(n('ColorSpace'))).toBe(n('DeviceGray'));
+		expect(pixels(doc, page)).toEqual([127, 76]);
+		const note = page.node.Annots()!.lookup(0, PDFDict);
+		expect([note.lookup(n('C'), PDFArray).size(), note.lookup(n('IC'), PDFArray).size()]).toEqual([1, 1]);
+		expect(String(note.lookup(n('DA')))).toMatch(/0\.2\d* g/);
+	});
+
+	it('leaves nothing but outlines in black and white, and hidden text stays hidden', async () => {
+		const { doc, page } = await drawn('0 0 0.4 rg 0 0 200 200 re f 1 1 1 rg BT /F 12 Tf 20 150 Td (Title) Tj ET 1 0.8 0 rg 20 20 60 80 re f 0 0 0.4 rg BT /F 12 Tf 20 120 Td (Secret) Tj ET', () => ({ Font: { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } } }));
+		await recolour(doc, 'bw');
+		const content = text(page);
+		expect(content).toMatch(/^0 g 0 G 1 g 0 0 200 200 re f 0 g/);
+		expect(content).toMatch(/20 150 Td \(Title\) Tj/);
+		expect(content).toMatch(/q 1 g 0\.5 w 20 20 60 80 re B Q 0 g/);
+		expect(content).toMatch(/1 g \(Secret\) Tj 0 g/);
+	});
+
+	it('keeps text on a gradient or a picture visible in black and white', async () => {
+		const { doc, page } = await drawn('/Fade sh 1 g BT /F 12 Tf 20 150 Td (Title) Tj ET', () => ({
+			Font: { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } },
+			Shading: { Fade: { ShadingType: 2, ColorSpace: 'DeviceRGB', Coords: [0, 0, 200, 0], Function: { FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0.3], C1: [0.3, 0, 0.3], N: 1 } } }
+		}));
+		await recolour(doc, 'bw');
+		expect(text(page)).not.toMatch(/sh|1 g \(Title\)/);
+	});
+
+	it('changes a picture that text sits on, even when photos are kept, but not elsewhere', async () => {
+		const photo = (made: PDFDocument) => {
+			let data = '';
+			for (let i = 0, seed = 7; i < 64 * 64 * 3; i++) {
+				seed = (seed * 16807) % 2147483647;
+				data += String.fromCharCode(seed % 61);
+			}
+			return stream(made, data, { Type: 'XObject', Subtype: 'Image', Width: 64, Height: 64, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' });
+		};
+		const font = { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } };
+		const lines = Array.from({ length: 4 }, (_, i) => `BT /F 12 Tf 20 ${150 - i * 20} Td (Line) Tj ET`).join(' ');
+		const behind = await drawn(`q 200 0 0 200 0 0 cm /Pic Do Q 1 g ${lines}`, (made) => ({ Font: font, XObject: { Pic: photo(made) } }));
+		expect(await recolour(behind.doc, 'invert', { keepPhotos: true })).toMatchObject({ photos: 0, pictures: 1 });
+		expect(Math.min(...pixels(behind.doc, behind.page))).toBeGreaterThan(120);
+
+		const beside = await drawn(`q 60 0 0 60 130 130 cm /Pic Do Q 1 g ${lines}`, (made) => ({ Font: font, XObject: { Pic: photo(made) } }));
+		expect(await recolour(beside.doc, 'invert', { keepPhotos: true })).toMatchObject({ photos: 1, pictures: 0 });
+		// In greyscale the same photo loses its colour but isn't turned into a negative.
+		await recolour(beside.doc, 'grey', { swap: true });
+		expect(Math.max(...pixels(beside.doc, beside.page))).toBeLessThan(70);
+	});
+
+	it('hands photo formats to the browser and says when one can’t be read', async () => {
+		const jpeg = (made: PDFDocument) => ({ XObject: { Pic: stream(made, 'not really a photo', { Type: 'XObject', Subtype: 'Image', Width: 2, Height: 1, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'DCTDecode' }) } });
+		const codec = (data: number[] | null): PictureCodec => ({
+			open: async () => ({ read: async () => data && { width: 2, height: 1, data: new Uint8ClampedArray(data) }, close: async () => {} }),
+			jpeg: async (image, grey) => new Uint8Array([grey ? 1 : 3, ...image.data])
+		});
+		const readable = await drawn('q 40 0 0 40 0 0 cm /Pic Do Q', jpeg);
+		expect(await recolour(readable.doc, 'grey', {}, codec([255, 0, 0, 255, 255, 255, 255, 255]))).toEqual({ photos: 0, pictures: 1, unchanged: 0 });
+		const next = picture(readable.doc, readable.page);
+		expect([next.dict.lookup(n('ColorSpace')), next.dict.lookup(n('Filter'))]).toEqual([n('DeviceGray'), n('DCTDecode')]);
+		expect([...next.contents]).toEqual([1, 127, 127, 127, 255, 255, 255, 255, 255]);
+
+		const broken = await drawn('q 40 0 0 40 0 0 cm /Pic Do Q', jpeg);
+		expect(await recolour(broken.doc, 'grey', {}, codec(null))).toEqual({ photos: 0, pictures: 0, unchanged: 1 });
+	});
+
+	it('gives light pages dark paper when they are swapped on purpose, and copes with an empty page', async () => {
+		const { doc, page } = await drawn('');
+		doc.addPage().node.delete(PDFName.Contents);
+		await recolour(doc, 'invert', { paper: true });
+		expect(text(page)).toMatch(/^q 0 g 0 0 200 200 re f Q 1 g 1 G/);
+		expect((await PDFDocument.load(await doc.save())).getPageCount()).toBe(2);
+	});
+
+	it('shares changed parts between pages instead of copying them for each one', async () => {
+		const doc = await PDFDocument.create();
+		const logo = stream(doc, '1 0 0 rg 0 0 5 5 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 5, 5] });
+		for (let i = 0; i < 3; i++) {
+			const page = doc.addPage([100, 100]);
+			page.node.set(PDFName.Contents, stream(doc, '/Logo Do'));
+			page.node.set(PDFName.Resources, doc.context.obj({ XObject: { Logo: logo } }));
+		}
+		await recolour(doc, 'grey');
+		const refs = doc.getPages().map((page) => String(page.node.Resources()!.lookup(n('XObject'), PDFDict).get(n('Logo'))));
+		expect(new Set(refs).size).toBe(1);
+		expect(refs[0]).not.toBe(String(logo));
+	});
+});
+
