@@ -1,13 +1,15 @@
 <script lang="ts">
+	import { formatBytes } from '@tiffin/core';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { pageTitle } from '#lib/site.js';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import CategoryBar from '#lib/ui/CategoryBar.svelte';
 	import SearchField from '#lib/ui/SearchField.svelte';
 	import TaskLinks from '#lib/ui/TaskLinks.svelte';
-	import ToolTile from '#lib/ui/ToolTile.svelte';
+	import ToolList from '#lib/ui/ToolList.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
 
@@ -27,11 +29,36 @@
 	$effect(() => {
 		if (q.trim() && !cat) load();
 	});
-	const hits = $derived(
-		q.trim() && cat ? cat.searchCatalogue(q, 50, language.messages?.lookup) : null
-	);
-	const groups = $derived(data.groups);
+	const hits = $derived.by(() => {
+		const found = cat;
+		if (!q.trim() || !found) return null;
+		return found.searchCatalogue(q, 50, language.messages?.lookup).map((hit) => {
+			if (hit.kind === 'tool') return found.toolCard(hit.tool);
+			const { id, name, icon, steps } = hit.recipe;
+			const count = tr(steps.length === 1 ? '{count} step' : '{count} steps', {
+				count: steps.length
+			});
+			return {
+				id,
+				title: name,
+				summary: steps.map((s) => tr(s.title)).join(' · '),
+				icon,
+				href: link(`/recipes/${id}`),
+				note: `${tr('recipe')} · ${count}`
+			};
+		});
+	});
 	const TOOL_COUNT = $derived(data.total);
+	const bar = $derived([
+		{ id: 'popular', title: 'Popular', icon: 'star', href: '#popular' },
+		...data.groups.map(({ id, title, icon }) => ({ id, title, icon, href: `#${id}` }))
+	]);
+	// In the order of the language being read.
+	const all = $derived(
+		data.all
+			.map(({ title, href }) => ({ title: tr(title), href }))
+			.sort((a, b) => a.title.localeCompare(b.title, language.current))
+	);
 </script>
 
 <PublicHead
@@ -40,162 +67,213 @@
 	description="Search for a task like splitting a PDF, resizing a photo or converting audio. Browse free file tools and calculators that run in your browser without uploads."
 />
 
-<div class="container page">
-	<header class="head">
-		<h1>{tr('All tools')}</h1>
-		<p class="muted">
-			{tr('{TOOL_COUNT} tools that run entirely in your browser. Combine compatible tools into a', {
-				TOOL_COUNT
-			})}
-			<a href={link('/recipes')}>{tr('recipe')}</a>.
-		</p>
-		<SearchField
-			bind:value={q}
-			label={tr('Filter tools')}
-			placeholder={tr('Search tools and recipes')}
-			hint={tr('What do you need to do? e.g. “shrink a pdf”')}
-		/>
-		{#if !q.trim()}
-			<TaskLinks tasks={data.tasks} />
-			<nav class="jump" aria-label={tr('Categories')}>
-				{#each groups as g (g.id)}<a href="#{g.id}">{tr(g.title)}</a>{/each}
-			</nav>
-		{/if}
-	</header>
+<header class="container head">
+	<h1>{tr('All tools')}</h1>
+	<p class="muted">
+		{tr('{TOOL_COUNT} tools that run entirely in your browser. Combine compatible tools into a', {
+			TOOL_COUNT
+		})}
+		<a href={link('/recipes')}>{tr('recipe')}</a>.
+	</p>
+	<SearchField
+		bind:value={q}
+		label={tr('Filter tools')}
+		placeholder={tr('Search tools and recipes')}
+		hint={tr('What do you need to do? e.g. “shrink a pdf”')}
+	/>
+</header>
 
-	{#if q.trim() && !cat}
-		<p role="status" class="muted">
-			{#if failed}
-				{tr("Couldn't load the suggestions.")}
-				<Button onclick={load}>{tr('Try again')}</Button>
-			{:else}
-				{tr('Loading tools…')}
+{#if q.trim()}
+	<div class="container results">
+		{#if !cat}
+			<p role="status" class="muted">
+				{#if failed}
+					{tr("Couldn't load the suggestions.")}
+					<Button onclick={load}>{tr('Try again')}</Button>
+				{:else}
+					{tr('Loading tools…')}
+				{/if}
+			</p>
+		{:else if hits}
+			<section aria-live="polite" aria-label={tr('Search results')}>
+				{#if hits.length}
+					<ToolList tools={hits} />
+				{:else}
+					<p class="muted">
+						{tr('No tool matches “{q}”. Try a simpler word like “pdf”, “photo” or “csv”.', { q })}
+					</p>
+				{/if}
+			</section>
+			{#if !hits.length}
+				<TaskLinks tasks={data.tasks} />
 			{/if}
-		</p>
-	{:else if hits && cat}
-		<section aria-live="polite" aria-label={tr('Search results')}>
-			{#if hits.length}
-				<div class="grid">
-					{#each hits as hit (hit.kind === 'tool' ? hit.tool.id : hit.recipe.id)}
-						{#if hit.kind === 'tool'}
-							<ToolTile tool={cat.toolCard(hit.tool)} />
-						{:else}
-							{@const r = hit.recipe}
-							<a class="card workflow" href={link(`/recipes/${r.id}`)}>
-								<span class="kind">
-									<Icon name="layers" size={16} />{tr('recipe')} ·
-									{tr(r.steps.length === 1 ? '{count} step' : '{count} steps', {
-										count: r.steps.length
-									})}
-								</span>
-								<strong>{tr(r.name)}</strong>
-								<span class="muted">{r.steps.map((s) => tr(s.title)).join(' · ')}</span>
-							</a>
-						{/if}
-					{/each}
-				</div>
-			{:else}
-				<p class="muted">
-					{tr('No tool matches “{q}”. Try a simpler word like “pdf”, “photo” or “csv”.', { q })}
-				</p>
-			{/if}
-		</section>
-		{#if !hits.length}
-			<TaskLinks tasks={data.tasks} />
 		{/if}
-	{:else}
-		{#each groups as g (g.id)}
-			<section class="cat" id={g.id} aria-labelledby="h-{g.id}">
-				<div class="cat-head">
-					<h2 id="h-{g.id}">{tr(g.title)}</h2>
-					<p class="muted">{tr(g.blurb)}</p>
+	</div>
+{:else}
+	<CategoryBar items={bar} spy />
+	<div class="container">
+		<section id="popular" aria-labelledby="h-popular">
+			<div class="section-head">
+				<h2 id="h-popular">
+					<span class="symbol"><Icon name="star" size={18} /></span>{tr('Popular tools')}
+				</h2>
+			</div>
+			<ToolList tools={data.popular} brief columns={4} />
+		</section>
+		{#each data.groups as g (g.id)}
+			<section id={g.id} data-cat={g.id} aria-labelledby="h-{g.id}">
+				<div class="section-head">
+					<h2 id="h-{g.id}">
+						<span class="symbol"><Icon name={g.icon} size={18} /></span>{tr(g.title)}
+					</h2>
+					<a
+						class="see-all"
+						href={g.href}
+						aria-label="{tr('See all {count}', { count: g.count })} · {tr(g.title)}"
+					>
+						{tr('See all {count}', { count: g.count })}<Icon name="arrow-right" size={16} />
+					</a>
 				</div>
-				<div class="grid">
-					{#each g.tools as t (t.id)}<ToolTile tool={t} />{/each}
-				</div>
+				<p class="blurb muted">
+					<span class="about">{tr(g.blurb)}</span>
+					{#if g.shared}<span>
+							{tr('One {size} download runs them all.', { size: formatBytes(g.shared, 0) })}
+						</span>{/if}
+				</p>
+				<ToolList tools={g.tools} brief label={!g.shared} />
 			</section>
 		{/each}
-	{/if}
-</div>
+		<!-- Closed, but in the page: one plain link to every tool, for find-in-page and search engines. -->
+		<details class="card">
+			<summary><Icon name="list" size={18} />{tr('Every tool from A to Z')}</summary>
+			<ul class="links">
+				{#each all as t (t.href)}<li><a href={t.href}>{t.title}</a></li>{/each}
+			</ul>
+		</details>
+	</div>
+{/if}
 
 <style>
-	.page {
-		padding-top: var(--s-6);
-	}
 	.head {
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		justify-items: start;
 		gap: var(--s-3);
-		margin-bottom: var(--s-6);
+		padding-block: var(--s-5) var(--s-4);
+	}
+	.head :global(.search) {
+		inline-size: 100%;
 	}
 	h1 {
-		font-size: var(--fs-40);
+		font-size: clamp(1.75rem, 5vw, var(--fs-40));
 	}
-	.workflow {
-		display: flex;
-		flex-direction: column;
-		gap: var(--s-2);
-		padding: var(--s-4);
-		color: var(--text);
-		font-size: var(--fs-14);
-		box-shadow: none;
+	.results {
+		padding-block-start: var(--s-2);
 	}
-	.workflow:hover {
-		background: var(--tile);
-		border-color: var(--line-strong);
-		text-decoration: none;
+	section {
+		padding-block-start: var(--s-5);
+		/* The category bar, on top of the header's own share (app.css). */
+		scroll-margin-block-start: 42px;
 	}
-	.kind {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--accent);
-		font-size: var(--fs-12);
+	.results section {
+		padding: 0;
 	}
-	.workflow strong {
-		font-size: var(--fs-16);
-	}
-	.jump {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	.jump a {
-		padding: 6px 12px;
-		border-radius: 999px;
-		border: 1px solid var(--line);
-		color: var(--muted);
-		font-size: var(--fs-14);
-	}
-	.jump a:hover {
-		color: var(--text);
-		text-decoration: none;
-		border-color: var(--line-strong);
-	}
-	.cat {
-		margin-bottom: var(--s-7);
-		scroll-margin-top: calc(var(--header-h) + 16px);
-	}
-	.cat-head {
-		display: flex;
-		align-items: baseline;
-		gap: var(--s-3);
-		flex-wrap: wrap;
-		margin-bottom: var(--s-3);
+	.section-head {
+		margin-block-end: var(--s-2);
 	}
 	h2 {
-		font-size: var(--fs-24);
+		display: flex;
+		align-items: center;
+		gap: 10px;
 	}
-	.grid {
-		display: grid;
-		gap: var(--s-3);
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+	h2 .symbol {
+		inline-size: 34px;
+		block-size: 34px;
+		border-radius: 10px;
+	}
+	.blurb {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--s-3);
+		margin-block-end: var(--s-3);
+		font-size: var(--fs-14);
+	}
+	@media (width < 640px) {
+		.blurb {
+			margin-block-end: var(--s-2);
+		}
+		/* The rows below say as much. */
+		.about {
+			display: none;
+		}
+	}
+	@media (width >= 640px) {
+		section {
+			padding-block-start: var(--s-6);
+		}
+	}
+	/* The bar has two rows here. */
+	@media (800px <= width < 1180px) {
+		section {
+			scroll-margin-block-start: 80px;
+		}
+	}
+	details {
+		margin-block-start: var(--s-6);
+		box-shadow: none;
+	}
+	summary {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-block-size: 56px;
+		padding-inline: var(--s-4);
+		border-radius: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	summary::after {
+		content: '';
+		inline-size: 8px;
+		block-size: 8px;
+		margin-inline: auto 4px;
+		border: solid var(--muted);
+		border-width: 0 2px 2px 0;
+		rotate: 45deg;
+		translate: 0 -2px;
+	}
+	details[open] summary::after {
+		rotate: 225deg;
+		translate: 0 2px;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	ul {
+		columns: 210px;
+		column-gap: var(--s-5);
+		list-style: none;
+		margin: 0;
+		padding: 0 var(--s-4) var(--s-4);
+	}
+	li {
+		break-inside: avoid;
+	}
+	li a {
+		display: flex;
+		align-items: center;
+		min-block-size: 32px;
+		padding-block: 4px;
+		color: var(--text);
+		font-size: var(--fs-14);
+		line-height: 1.35;
+	}
+	li a:hover {
+		color: var(--accent);
+		text-decoration: underline;
 	}
 	@media (pointer: coarse) {
-		.jump a {
-			display: inline-flex;
-			align-items: center;
-			min-height: 44px;
+		li a {
+			min-block-size: 44px;
 		}
 	}
 </style>

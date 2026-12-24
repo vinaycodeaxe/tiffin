@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { downloaded, expect, pngFile } from './fixtures';
+import { downloaded, expect, openMore, pngFile } from './fixtures';
 import { expectAccessible, pixelPng } from './formats';
 
 export const red = pngFile(
@@ -14,7 +14,10 @@ export async function narrow({ page, isMobile }: { page: Page; isMobile: boolean
 export async function choose(panel: Locator, name: string) {
 	const action = panel.locator('button').filter({ hasText: name });
 	await expect(action).toHaveCount(1);
-	if (!(await action.isVisible())) await panel.getByText('More tools for these files').click();
+	if (!(await action.isVisible())) {
+		if (await panel.locator('details.after').count()) await openMore(panel);
+		else await panel.getByText('More tools for these files').click();
+	}
 	await action.click();
 }
 

@@ -29,7 +29,7 @@ async function sampleStayedLocal(page: Page) {
 			localStorage.getItem('tiffin:stats')
 		])
 	).toEqual([null, null]);
-	await expect(results(page).getByText('Next step — no re-upload')).toHaveCount(0);
+	await expect(results(page).getByText('Next step')).toHaveCount(0);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -140,7 +140,7 @@ test(
 		const downloads: string[] = [];
 		page.on('download', (d) => downloads.push(d.suggestedFilename()));
 		await page.goto('recipes/product-photo-pack');
-		await expect(page.getByRole('main')).toContainText('background model (4.4 MB)');
+		await expect(page.getByRole('main')).toContainText('The first run downloads 7.6 MB once.');
 		await page.getByRole('button', { name: 'Load sample files' }).click();
 		await expect(selected(page)).toContainText('berry.png');
 		expect(engines).toEqual([]);

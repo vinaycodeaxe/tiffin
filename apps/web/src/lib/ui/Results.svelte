@@ -32,7 +32,6 @@
 	import FileThumb from './FileThumb.svelte';
 	import Icon from './Icon.svelte';
 	import InstallPrompt from './InstallPrompt.svelte';
-	import MoreStudios from './MoreStudios.svelte';
 	import PublicLink from './PublicLink.svelte';
 	import SupportLink from './SupportLink.svelte';
 
@@ -43,6 +42,8 @@
 		outputBytes: number;
 		publicPath?: PublicTaskPath;
 		sample?: boolean;
+		/** Its number, where downloading is one of the page's steps. */
+		step?: number;
 		review?: Snippet;
 		replaceSample?: Snippet;
 		tool?: ToolMeta;
@@ -57,6 +58,7 @@
 		outputBytes,
 		publicPath,
 		sample = false,
+		step,
 		review,
 		replaceSample,
 		tool,
@@ -136,7 +138,16 @@
 				.catch(() => {});
 	});
 
-	const nextTools = $derived(cat?.resultSuggestions(results, tool) ?? []);
+	const suggested = $derived(cat?.resultSuggestions(results, tool) ?? []);
+	const nextTools = $derived(suggested.slice(0, 3));
+	/** The rest of the tools that take these files, studios included, for whoever opens More. */
+	const otherTools = $derived([
+		...suggested.slice(3),
+		...(cat?.compatibleTools(results) ?? []).filter((t) => t.temporary && !suggested.includes(t))
+	]);
+	const recommend = $derived(
+		!!publicPath && results.length > 0 && !warning && !tool?.privateWorkspace && !prefs.calm
+	);
 
 	function continueWith(next: ToolMeta) {
 		if (!cat) return;
@@ -161,7 +172,6 @@
 	}
 </script>
 
-{#if !recipeSample}<InstallPrompt />{/if}
 <section
 	class="results card"
 	class:sample
@@ -170,22 +180,39 @@
 	tabindex="-1"
 >
 	<header>
-		<div>
-			<p class="eyebrow">{tr('Result')}</p>
-			<h2 class:miss={!!warning}>
-				{#if warning}{tr(warning)}{:else}{tr(
-						results.length === 1 ? '{count} file ready' : '{count} files ready',
-						{ count: results.length }
-					)}{/if}
-			</h2>
-		</div>
-		<div class="sizes mono">
+		<h2 class:miss={!!warning}>
+			{#if step}<span class="step-n" aria-hidden="true">{step}</span>{/if}
+			{#if warning}{tr(warning)}{:else}{tr(
+					results.length === 1 ? '{count} file ready' : '{count} files ready',
+					{ count: results.length }
+				)}{/if}
+		</h2>
+		<p class="sizes">
 			<span>{formatBytes(inputBytes)}</span>
 			<Icon name="arrow-right" size={14} />
 			<span class:good={shrink}>{formatBytes(outputBytes)}</span>
-			{#if shrink}<span class="delta">{formatDelta(inputBytes, outputBytes)}</span>{/if}
-		</div>
+			{#if shrink}<span class="delta" dir="ltr">{formatDelta(inputBytes, outputBytes)}</span>{/if}
+		</p>
 	</header>
+
+	<!-- First after the heading for keyboards and screen readers. Phones keep it above the tab bar. -->
+	<div class="get">
+		{#if results.length > 1}
+			<Button variant="primary" size="lg" full icon="download" onclick={downloadZip}>
+				{tr('Download all (.zip)')}
+			</Button>
+		{:else if results.length === 1}
+			<Button
+				variant="primary"
+				size="lg"
+				full
+				icon="download"
+				onclick={() => download(results[0]!, lifetime?.signal)}
+			>
+				{tr('Download')}
+			</Button>
+		{/if}
+	</div>
 
 	{@render review?.()}
 
@@ -224,7 +251,7 @@
 				<FileThumb file={f} size={40} />
 				<span class="meta">
 					<span class="name" title={f.name}>{f.name}</span>
-					<span class="sub mono">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
+					<span class="sub">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
 					{#if target && verdicts}
 						{@const verdict = verdicts[i]}
 						<span class="limit" class:miss={verdict !== 'pass'}>
@@ -244,7 +271,8 @@
 						</span>
 					{/if}
 				</span>
-				{#if !sample}
+				<!-- With one file, the main button downloads it. -->
+				{#if results.length > 1 && !sample}
 					<Button
 						size="sm"
 						icon="download"
@@ -258,57 +286,19 @@
 		{/each}
 	</ul>
 
-	<div class="actions">
-		{#if results.length > 1}
-			<Button variant="primary" icon="download" onclick={downloadZip}>
-				{tr('Download all (.zip)')}
-			</Button>
-		{:else if results.length === 1}
-			<Button
-				variant="primary"
-				icon="download"
-				onclick={() => download(results[0]!, lifetime?.signal)}
-			>
-				{tr('Download')}
-			</Button>
-		{/if}
-		{@render replaceSample?.()}
-		{#if canShare(results)}
-			<Button icon="share-2" onclick={() => share(results)}>
-				{results.length === 1 ? tr('Share file') : tr('Share files')}
-			</Button>
-		{/if}
-		{#if results.length > 1 && canSaveToFolder()}
-			<Button icon="folder-down" onclick={() => saveToFolder(results)}>
-				{tr('Save to folder')}
-			</Button>
-		{/if}
-		{#if onsaverecipe}
-			<Button variant="ghost" icon="layers" onclick={onsaverecipe}>{tr('Save as recipe')}</Button>
-		{/if}
-	</div>
-
-	{#if publicPath && results.length && !warning && !tool?.privateWorkspace && !prefs.calm}
-		<div class="extras no-print">
-			<div>
-				<PublicLink path={publicPath} afterResult />
-				<p>{tr('No files or settings included.')}</p>
-			</div>
-			{#if SITE.coffee}
-				<div>
-					<SupportLink afterResult />
-					<p>{tr('An optional tip helps me fix bugs and keep Tiffin free.')}</p>
-				</div>
-			{/if}
-		</div>
-	{/if}
+	{#if replaceSample}<div class="after">{@render replaceSample()}</div>{/if}
 
 	{#if nextTools.length}
-		<div class="next">
-			<p class="eyebrow">{tr('Next step — no re-upload')}</p>
+		<div class="next after">
+			<h3>{tr('Next step')}</h3>
 			<div class="chips">
 				{#each nextTools as t (t.id)}
-					<button type="button" class="next-chip" onclick={() => continueWith(t)}>
+					<button
+						type="button"
+						class="next-chip"
+						data-cat={t.category}
+						onclick={() => continueWith(t)}
+					>
 						<Icon name={t.icon} size={16} />
 						{tr(t.title)}
 					</button>
@@ -316,22 +306,59 @@
 			</div>
 		</div>
 	{/if}
-	{#if cat && results.length}
-		<MoreStudios
-			{cat}
-			files={results}
-			tools={cat.compatibleTools(results).filter((t) => !nextTools.includes(t))}
-		/>
+
+	{#if recommend && SITE.coffee}
+		<div class="tip after no-print">
+			<SupportLink afterResult />
+			<p>{tr('An optional tip helps me fix bugs and keep Tiffin free.')}</p>
+		</div>
+	{/if}
+
+	{#if canShare(results) || (results.length > 1 && canSaveToFolder()) || onsaverecipe || recommend || otherTools.length}
+		<details class="after no-print">
+			<summary>{tr('More')}<Icon name="chevron-down" size={16} /></summary>
+			<div class="more">
+				{#if canShare(results)}
+					<Button size="sm" icon="share-2" onclick={() => share(results)}>
+						{results.length === 1 ? tr('Share file') : tr('Share files')}
+					</Button>
+				{/if}
+				{#if results.length > 1 && canSaveToFolder()}
+					<Button size="sm" icon="folder-down" onclick={() => saveToFolder(results)}>
+						{tr('Save to folder')}
+					</Button>
+				{/if}
+				{#if onsaverecipe}
+					<Button size="sm" icon="layers" onclick={onsaverecipe}>{tr('Save as recipe')}</Button>
+				{/if}
+				{#if recommend && publicPath}
+					<PublicLink path={publicPath} afterResult />
+					<p>{tr('No files or settings included.')}</p>
+				{/if}
+			</div>
+			{#if otherTools.length}
+				<h3>{tr('More tools for these files')}</h3>
+				<div class="more">
+					{#each otherTools as t (t.id)}
+						<Button size="sm" icon={t.icon} onclick={() => continueWith(t)}>{tr(t.title)}</Button>
+					{/each}
+				</div>
+			{/if}
+		</details>
 	{/if}
 </section>
+{#if !recipeSample}<InstallPrompt />{/if}
 
 <style>
 	.results {
 		padding: var(--s-5);
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: var(--s-4);
 		animation: reveal 420ms var(--ease-spring) both;
+	}
+	.results > :global(*) {
+		grid-column: 1 / -1;
 	}
 	.results.sample {
 		animation: none;
@@ -342,33 +369,46 @@
 			transform: translateY(8px) scale(0.99);
 		}
 	}
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		align-items: end;
-		gap: 12px;
+	.results > header {
+		grid-column: 1;
 	}
 	h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
 		font-size: var(--fs-24);
+	}
+	h3 {
+		font-size: var(--fs-14);
 	}
 	.sizes {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
+		gap: 2px 8px;
+		margin-block-start: 6px;
 		font-size: var(--fs-14);
+		font-variant-numeric: tabular-nums;
 		color: var(--muted);
+	}
+	:global([dir='rtl']) .sizes > :global(svg) {
+		scale: -1 1;
 	}
 	.good {
 		color: var(--text);
 		font-weight: 600;
 	}
 	.delta {
-		padding: 2px 8px;
+		padding: 1px 9px;
 		border-radius: 999px;
 		background: var(--primary-soft);
 		color: var(--accent);
 		font-weight: 700;
+	}
+	.results > .get {
+		grid-column: 2;
+		align-self: center;
+		min-inline-size: 200px;
 	}
 	.files {
 		list-style: none;
@@ -410,26 +450,6 @@
 	.miss {
 		color: var(--warning);
 	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-	}
-	.extras {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-		gap: var(--s-3);
-		padding-top: var(--s-3);
-		border-top: 1px solid var(--line);
-		color: var(--muted);
-		font-size: var(--fs-14);
-		overflow-wrap: anywhere;
-	}
-	.extras p {
-		margin-top: var(--s-1);
-		text-wrap: pretty;
-	}
 	.text-preview {
 		display: grid;
 		gap: 8px;
@@ -448,45 +468,6 @@
 		white-space: pre-wrap;
 		word-break: break-word;
 	}
-	.next {
-		display: grid;
-		gap: 8px;
-		padding-top: var(--s-3);
-		border-top: 1px solid var(--line);
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	.next-chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 36px;
-		padding: 0 12px;
-		border-radius: 999px;
-		border: 1px solid var(--line);
-		background: var(--tile);
-		color: var(--text);
-		font-size: var(--fs-14);
-		font-weight: 550;
-		cursor: pointer;
-		transition:
-			border-color var(--t-micro) var(--ease),
-			transform var(--t-press) var(--ease);
-	}
-	.next-chip:hover {
-		border-color: var(--accent);
-	}
-	.next-chip:active {
-		transform: scale(0.97);
-	}
-	@media (pointer: coarse) {
-		.next-chip {
-			min-height: 44px;
-		}
-	}
 	.media-preview {
 		width: 100%;
 		max-height: 50vh;
@@ -494,5 +475,124 @@
 	}
 	video.media-preview {
 		background: #000;
+	}
+	.next {
+		display: grid;
+		gap: var(--s-2);
+		padding-block-start: var(--s-4);
+		border-block-start: 1px solid var(--line);
+	}
+	.chips,
+	.more {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-2);
+	}
+	.next-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 38px;
+		padding: 4px 14px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: var(--tile);
+		color: var(--text);
+		font-size: var(--fs-14);
+		font-weight: 550;
+		line-height: 1.25;
+		text-align: start;
+		cursor: pointer;
+		transition:
+			border-color var(--t-micro) var(--ease),
+			transform var(--t-press) var(--ease);
+	}
+	.next-chip > :global(svg) {
+		flex: none;
+		color: var(--cat);
+	}
+	.next-chip:hover {
+		border-color: var(--cat);
+	}
+	.next-chip:active {
+		transform: scale(0.97);
+	}
+	.tip {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-2) var(--s-3);
+		color: var(--muted);
+		font-size: var(--fs-14);
+	}
+	summary {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-block-size: 36px;
+		margin-inline-start: -10px;
+		padding-inline: 10px;
+		border-radius: var(--r-btn);
+		color: var(--muted);
+		font-size: var(--fs-14);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	summary:hover {
+		background: var(--tile);
+		color: var(--text);
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	details[open] summary > :global(svg) {
+		rotate: 180deg;
+	}
+	.more {
+		margin-block-start: var(--s-2);
+	}
+	.more p {
+		color: var(--muted);
+		font-size: var(--fs-14);
+	}
+	.more :global(.btn) {
+		white-space: normal;
+		line-height: 1.25;
+	}
+	details h3 {
+		margin-block-start: var(--s-4);
+	}
+	@media (pointer: coarse) {
+		.next-chip,
+		summary {
+			min-height: 44px;
+		}
+	}
+	@media (width < 600px) {
+		.results {
+			padding: var(--s-4);
+			gap: var(--s-3);
+		}
+		h2 {
+			font-size: var(--fs-20);
+		}
+		.results > header {
+			grid-column: 1 / -1;
+		}
+		/* Drawn after the preview, stuck above the tab bar while any of the result is on screen. */
+		.results > .get {
+			position: sticky;
+			z-index: 5;
+			bottom: calc(57px + env(safe-area-inset-bottom));
+			grid-column: 1 / -1;
+			order: 1;
+			margin: -4px calc(-1 * var(--s-4));
+			padding: var(--s-2) var(--s-4);
+			background: linear-gradient(transparent, var(--surface) 10px);
+		}
+		.after {
+			order: 2;
+		}
 	}
 </style>

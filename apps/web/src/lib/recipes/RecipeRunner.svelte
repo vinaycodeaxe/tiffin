@@ -70,15 +70,17 @@
 						? 'pages'
 						: undefined
 	);
-	const background = MODEL_PACKS.find((p) => p.id === 'bg-fast');
 	const cost = $derived(
-		example === 'photos' && background
-			? tr('First run downloads the background model ({model}) and AI engine (about 15 MB).', {
-					model: formatBytes(packTransfer(background))
-				})
-			: example === 'pages'
-				? tr('Printed English only. The first run downloads about 7 MB for OCR, plus PDF tools.')
+		[
+			example === 'pages' ? tr('Printed English only.') : '',
+			info.download
+				? tr('The first run downloads {size} once. After that it works offline.', {
+						size: formatBytes(info.download)
+					})
 				: ''
+		]
+			.filter(Boolean)
+			.join(' ')
 	);
 	const photoLimit = $derived(
 		Number(recipe.steps.find((s) => s.tool === 'image.compress')?.params.targetKB)
@@ -394,8 +396,7 @@
 				title={tr('Drop files to run “{name}”', {
 					name: starterPath ? tr(recipe.name) : recipe.name
 				})}
-				hint={tr('Runs every step on this device · nothing is uploaded') +
-					(cost ? ` · ${cost}` : '')}
+				hint={cost || undefined}
 			/>
 			{#if example === 'pages'}<CameraButton {onfiles} />{/if}
 		{:else}
@@ -447,58 +448,6 @@
 						rejected.length > 3 ? ' ' + tr('and {value} more', { value: rejected.length - 3 }) : ''
 				})}
 			</p>
-		{/if}
-
-		{#if run.status !== 'idle'}
-			{#if !pack}<WorkFeed {run} />{/if}
-			{#if run.items.length > 1 && !reduceFirst}
-				<BatchQueue items={run.items} steps={info.steps.map((s) => s.title)} />
-			{/if}
-		{/if}
-
-		{#if photos}
-			{#await import('./PhotoReview.svelte') then { default: PhotoReview }}
-				<PhotoReview
-					{photos}
-					inputs={completed.map((item) => files[item.index]!)}
-					total={files.length + rejected.length}
-					onsave={save}
-					{pack}
-				/>
-			{:catch}
-				<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
-				{#if pack}<Button icon="download" onclick={pack}>{tr('Download ZIP')}</Button>{/if}
-			{/await}
-		{/if}
-
-		{#if run.status === 'error'}
-			<section class="card oops" role="alert">
-				<TiffinBot mood="oops" size={72} />
-				<div>
-					<strong>{tr('The recipe stopped')}</strong>
-					<p>{tr(run.error)}</p>
-					<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
-				</div>
-			</section>
-		{/if}
-
-		{#if run.status === 'done' && run.results.length}
-			{#if run.errors.length}
-				<p class="warn" role="status">
-					{tr('{count} file(s) failed — see the batch list above.', { count: run.errors.length })}
-				</p>
-			{/if}
-			<Results
-				{sample}
-				{review}
-				replaceSample={sample ? ownFiles : undefined}
-				results={run.results}
-				inputs={files}
-				inputBytes={run.inputBytes}
-				outputBytes={run.outputBytes}
-				publicPath={run.canRecommend && !rejected.length && reviewOK ? starterPath : undefined}
-				zipName="{recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip"
-			/>
 		{/if}
 	</div>
 
@@ -566,8 +515,9 @@
 			{#if pack}
 				<strong>{tr('Review before saving')}</strong>
 			{:else}
+				<!-- Once there is a result, downloading it is the main action. -->
 				<Button
-					variant="primary"
+					variant={run.status === 'done' && run.results.length ? 'secondary' : 'primary'}
 					size="lg"
 					full
 					icon={run.running ? undefined : 'play'}
@@ -592,6 +542,64 @@
 			{/if}
 		</section>
 	</aside>
+
+	{#if run.status !== 'idle'}
+		<div class="col output">
+			{#if photos}
+				{#await import('./PhotoReview.svelte') then { default: PhotoReview }}
+					<PhotoReview
+						{photos}
+						inputs={completed.map((item) => files[item.index]!)}
+						total={files.length + rejected.length}
+						onsave={save}
+						{pack}
+					/>
+				{:catch}
+					<p role="alert">
+						{tr('Could not open the results. Check your connection and run again.')}
+					</p>
+					{#if pack}<Button icon="download" onclick={pack}>{tr('Download ZIP')}</Button>{/if}
+				{/await}
+			{/if}
+
+			{#if run.status === 'error'}
+				<section class="card oops" role="alert">
+					<TiffinBot mood="oops" size={72} />
+					<div>
+						<strong>{tr('The recipe stopped')}</strong>
+						<p>{tr(run.error)}</p>
+						<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
+					</div>
+				</section>
+			{/if}
+
+			{#if run.status === 'done' && run.results.length}
+				<Results
+					{sample}
+					{review}
+					replaceSample={sample ? ownFiles : undefined}
+					results={run.results}
+					inputs={files}
+					inputBytes={run.inputBytes}
+					outputBytes={run.outputBytes}
+					publicPath={run.canRecommend && !rejected.length && reviewOK ? starterPath : undefined}
+					zipName="{recipe.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zip"
+				/>
+				{#if run.errors.length}
+					<p class="warn" role="status">
+						{tr('{count} file(s) failed. The batch list below says why.', {
+							count: run.errors.length
+						})}
+					</p>
+				{/if}
+			{/if}
+
+			{#if !pack}<WorkFeed {run} />{/if}
+			{#if run.items.length > 1 && !reduceFirst}
+				<BatchQueue items={run.items} steps={info.steps.map((s) => s.title)} />
+			{/if}
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -603,10 +611,17 @@
 	@media (min-width: 960px) {
 		.runner {
 			grid-template-columns: minmax(0, 1fr) 360px;
+			grid-template-rows: auto 1fr;
+			gap: var(--s-4) var(--s-5);
 		}
 		.side {
+			grid-row: 1 / 3;
+			grid-column: 2;
 			position: sticky;
 			top: calc(var(--header-h) + 16px);
+		}
+		.output {
+			grid-column: 1;
 		}
 	}
 	.col {

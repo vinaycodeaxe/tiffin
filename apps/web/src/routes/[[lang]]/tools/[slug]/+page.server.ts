@@ -1,7 +1,6 @@
 import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
 import { tools } from '@tiffin/tools';
-import packs from '@tiffin/tools/ai/packs.json';
 import {
 	hasTranslation,
 	isToolLocale,
@@ -14,6 +13,8 @@ import { link } from '#lib/paths.js';
 import { previewFor } from '#lib/previews.server.js';
 import {
 	CATEGORIES,
+	categoryPath,
+	firstDownload,
 	homeRecipes,
 	recipeCard,
 	registry,
@@ -656,7 +657,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const same = registry
 		.byCategory(tool.category)
 		.filter((t) => t.id !== tool.id && !next.includes(t));
-	const category = CATEGORIES.find((c) => c.id === tool.category);
+	const category = CATEGORIES.find((c) => c.id === tool.category)!;
 	const path = taskPath(slug, lang);
 	return {
 		tool,
@@ -665,7 +666,7 @@ export const load: PageServerLoad = ({ params }) => {
 		locale: lang,
 		preview: previewFor(path),
 		guide: guideLink(tool.id, lang),
-		category: category ? { id: category.id, title: category.title } : null,
+		category: { title: category.title, path: categoryPath(category.id) },
 		related: (
 			related[tool.id]?.map((id) => registry.require(id)) ?? [...next, ...same].slice(0, 6)
 		).map((related) => ({
@@ -676,14 +677,6 @@ export const load: PageServerLoad = ({ params }) => {
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)
 			.map(recipeCard),
-		// What the packs cost to download (the Office engine's chunks are brotli-encoded: `transfer`).
-		packBytes: (tool.packs ?? []).reduce(
-			(n, id) =>
-				n +
-				(packs
-					.find((p) => p.id === id)
-					?.files.reduce((m, f) => m + (('transfer' in f ? f.transfer : f.bytes) || 0), 0) ?? 0),
-			0
-		)
+		download: firstDownload(tool.packs)
 	};
 };

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { recipes } from '../../../packages/tools/src/recipes';
 import { siteUrl } from '../site.config.js';
 import { languages, type Locale } from '../src/lib/i18n/languages';
@@ -10,6 +10,7 @@ import {
 	inReach,
 	makePdf,
 	makePng,
+	openMore,
 	pdfFile,
 	pngFile,
 	test
@@ -52,7 +53,7 @@ test('all 63 starter headings and 63 card names find their recipe in the first t
 			const missing: string[] = [];
 			for (const r of recipes) {
 				const query = label(field === 'name' ? r.name : starterGuide(r.id).title);
-				if (!(await top(query)).includes(`${r.emoji} ${label(r.name)}`)) missing.push(r.id);
+				if (!(await top(query)).includes(label(r.name))) missing.push(r.id);
 			}
 			expect.soft(missing, `${locale} ${field}`).toEqual([]);
 		}
@@ -69,10 +70,10 @@ const tasks = [
 	['remove gps from photos', 'Remove photo metadata'],
 	['hide email in screen recording', 'Screen recording redactor'],
 	['check photo and signature size', 'Application file checker'],
-	['logo to favicons and palette', '🎨 Brand kit from a logo'],
-	['merge and compress pdf', '📧 Email-ready PDF'],
+	['logo to favicons and palette', 'Brand kit from a logo'],
+	['merge and compress pdf', 'Email-ready PDF'],
 	['make a video under 10 mb', 'Compress video'],
-	['clean csv to json', '🧹 CSV → clean JSON']
+	['clean csv to json', 'CSV → clean JSON']
 ] as const;
 const observed = [
 	['duration calculator', 'Duration calculator'],
@@ -139,6 +140,7 @@ test(
 			.first()
 			.setInputFiles(pdfFile('private.pdf', await makePdf(['Not part of the link'])));
 		await main.getByRole('button', { name: es['Compress PDF']!, exact: true }).click();
+		await openMore(main);
 		await main.getByRole('button', { name: es['Copy public tool link']! }).click();
 		expect(await clipboard()).toBe(`${siteUrl}/${path}`);
 
@@ -154,6 +156,57 @@ test(
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(`${baseURL}tools/screen-recording-redactor`);
 		await expect(page.getByRole('checkbox', { name: /GitHub bug report/ })).not.toBeChecked();
+	}
+);
+
+test(
+	'the category bar follows the page, keeps old links working and leads to a page for each category',
+	{ tag: '@base' },
+	async ({ page, baseURL }) => {
+		await page.goto('tools#office');
+		const bar = page.getByRole('navigation', { name: 'Categories' });
+		const current = bar.locator('[aria-current]');
+		const heading = page.getByRole('heading', { name: 'Office', exact: true });
+		const below = (el: Locator) =>
+			expect
+				.poll(async () => {
+					const top = (await el.boundingBox())!.y;
+					const { y, height } = (await bar.boundingBox())!;
+					return top >= y + height && top < y + height + 120;
+				})
+				.toBe(true);
+		await below(heading);
+		await expect(current).toHaveText('Office');
+		await bar.getByRole('link', { name: 'Security' }).click();
+		await expect(page).toHaveURL(`${baseURL}tools#security`);
+		await below(page.getByRole('heading', { name: 'Security', exact: true }));
+		await expect(current).toHaveText('Security');
+		// The last section can't scroll to the top, but it is the one that was asked for.
+		await bar.getByRole('link', { name: 'Calculators' }).press('Enter');
+		await expect(page.getByRole('heading', { name: 'Calculators', exact: true })).toBeInViewport();
+		await expect(current).toHaveText('Calculators');
+		await expect(current).toBeInViewport({ ratio: 1 });
+
+		const more = page.getByRole('link', { name: /^See all \d+ · Office$/ });
+		const count = Number((await more.textContent())!.match(/\d+/)![0]);
+		await more.click();
+		await expect(page).toHaveURL(`${baseURL}tools/office`);
+		await expect(page.locator('h1')).toHaveText('Office file converters');
+		await expect(current).toHaveText('Office');
+		await expect(current).toHaveAttribute('aria-current', 'page');
+		const tools = page.getByRole('region', { name: `All ${count} tools` });
+		await expect(tools.locator('a.tile')).toHaveCount(count);
+		// One engine runs them all: said once, and it isn't AI.
+		await expect(tools.getByText(/48 MB/)).toHaveCount(1);
+		await expect(page.locator('.page')).not.toContainText(/\bAI\b/);
+		await bar.getByRole('link', { name: 'On-device AI' }).click();
+		await expect(page.locator('h1')).toHaveText('On-device AI tools');
+		await expect(page.locator('a.tile', { hasText: 'Translate text' })).toContainText(
+			'Chrome only'
+		);
+		await expect(page.locator('a.tile', { hasText: 'Blur faces' }).locator('.tag')).toHaveCount(0);
+		await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
+		await expect(page).toHaveURL(`${baseURL}tools`);
 	}
 );
 
@@ -201,9 +254,9 @@ test.describe('task discovery on a narrow phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 320, height: 740 }, deviceScaleFactor: 1 });
 
 	test(
-		'home and directory offer public task links before the long lists, without loading search or packs',
+		'home offers public links for every goal and the directory leads with popular tools, without loading search or packs',
 		{ tag: '@base' },
-		async ({ page, baseURL }) => {
+		async ({ page }) => {
 			const chunks = 'build/_app/immutable/chunks';
 			const catalogue = readdirSync(chunks).find((file) => {
 				const body = readFileSync(`${chunks}/${file}`, 'utf8');
@@ -216,32 +269,36 @@ test.describe('task discovery on a narrow phone', () => {
 				if (path.endsWith(`/${catalogue}`) || /\/models\/|\/assets\/[^/]+\.json$/.test(path))
 					early.push(path);
 			});
-			for (const path of ['./', 'tools']) {
-				await page.goto(path);
-				const nav = page.getByRole('navigation', { name: 'Browse by task' });
-				const destinations = [
-					'recipes/brand-kit',
-					'tools/application-file-checker',
-					'recipes/scan-to-searchable-pdf',
-					'recipes/product-photo-pack',
-					'recipes/csv-to-api-json',
-					'tools/screen-recording-redactor'
-				];
-				const links = nav.getByRole('link');
-				await expect(links).toHaveCount(destinations.length);
-				expect(
-					await links.evaluateAll((links) => links.map((a) => a.getAttribute('href')))
-				).toEqual(destinations.map((dest) => new URL(dest, baseURL).pathname));
+			const tall = (links: Locator) =>
+				links.evaluateAll((links) => links.every((a) => a.getBoundingClientRect().height >= 44));
+			await page.goto('./');
+			const goals = page.getByRole('region', { name: 'What do you want to do?' });
+			const links = goals.getByRole('link');
+			// All 24 are in the page for search engines; a phone shows one goal's at a time.
+			const all = await goals
+				.locator('a')
+				.evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
+			expect(new Set(all).size).toBe(24);
+			for (const href of all) expect(href).toMatch(/\/(tools|recipes)\/[a-z0-9-]+$/);
+			const shown: string[] = [];
+			for (const goal of await goals.getByRole('radio').all()) {
+				await goal.press('Space');
+				await expect(goal).toBeChecked();
+				await expect(links).toHaveCount(4);
+				await links.last().focus();
 				await inReach(links.last());
-				const list = page.locator(path === './' ? '.quick' : '.cat').first();
-				expect((await nav.boundingBox())!.y).toBeLessThan((await list.boundingBox())!.y);
-				expect(
-					await links.evaluateAll((links) =>
-						links.every((a) => a.getBoundingClientRect().height >= 44)
-					)
-				).toBe(true);
-				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+				expect(await tall(links)).toBe(true);
+				shown.push(...(await links.evaluateAll((a) => a.map((a) => a.getAttribute('href')!))));
 			}
+			expect(shown).toEqual(all);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+			await page.goto('tools');
+			const popular = page.getByRole('region', { name: 'Popular tools' });
+			await expect(popular.getByRole('link')).toHaveCount(8);
+			await inReach(popular.getByRole('link').first());
+			expect(await tall(popular.getByRole('link'))).toBe(true);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 			await page.goto('recipes');
 			const search = page.getByRole('searchbox', { name: 'Search recipes' });
 			await inReach(search);
@@ -267,7 +324,7 @@ test.describe('task discovery on a narrow phone', () => {
 		});
 		await page.goto('recipes');
 		const search = page.getByRole('searchbox');
-		const cards = page.locator('#starter-h + .grid a');
+		const cards = page.locator('#starter-h + .recipe-grid a');
 		await expect(cards).toHaveCount(recipes.length);
 		await page.getByRole('radio', { name: 'Study' }).press('Enter');
 		await search.fill('OCR PDF');

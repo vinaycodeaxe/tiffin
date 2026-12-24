@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
+	import { keys } from '#lib/keys.svelte.js';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
@@ -16,6 +17,8 @@
 		sub: string;
 		icon: string;
 		href: string;
+		/** A tool's category, for its colour. */
+		category?: string;
 	}
 
 	const PAGES: Item[] = [
@@ -94,6 +97,7 @@
 					title: tr(t.title),
 					sub: tr(t.summary),
 					icon: t.icon,
+					category: t.category,
 					href: cat!.toolHref(t, page.params.lang)
 				};
 			}
@@ -106,11 +110,11 @@
 					: tr('Your recipe · {count} steps', { count });
 			return {
 				kind: 'recipe',
-				title: `${r.emoji ?? '🍱'} ${r.heading ? tr(r.name) : r.name}`,
+				title: r.heading ? tr(r.name) : r.name,
 				sub: r.heading
 					? `${label} · ${tr(r.heading)}`
 					: [label, ...r.steps.map((s) => tr(s.title))].join(' · '),
-				icon: 'layers',
+				icon: r.icon,
 				href: link(r.heading ? `/recipes/${r.id}` : `/recipes/run?id=${r.id}`)
 			};
 		});
@@ -228,10 +232,11 @@
 						role="option"
 						aria-selected={i === active}
 						class:active={i === active}
+						data-cat={r.category}
 						onpointermove={() => (active = i)}
 						onclick={() => choose(r)}
 					>
-						<span class="ic"><Icon name={r.icon} size={18} /></span>
+						<span class="symbol"><Icon name={r.icon} size={18} /></span>
 						<span class="txt">
 							<span class="t">{r.title}</span>
 							<span class="s" class:steps={r.kind === 'recipe'}>{r.sub}</span>
@@ -255,10 +260,8 @@
 				<span><kbd>↑</kbd><kbd>↓</kbd> {tr('move')}</span><span>
 					<kbd>↵</kbd>
 					{tr('open')}
-				</span><span>
-					<kbd>⌘K</kbd>
-					{tr('toggle')}
 				</span>
+				{#if keys.combo('K')}<span><kbd>{keys.combo('K')}</kbd> {tr('toggle')}</span>{/if}
 			</footer>
 		</div>
 	{/if}
@@ -332,15 +335,10 @@
 	li.active {
 		background: var(--tile-hover);
 	}
-	.ic {
-		display: grid;
-		place-items: center;
-		width: 34px;
-		height: 34px;
-		flex: none;
+	li .symbol {
+		inline-size: 34px;
+		block-size: 34px;
 		border-radius: 10px;
-		background: var(--tile);
-		color: var(--accent);
 	}
 	.txt {
 		display: grid;
