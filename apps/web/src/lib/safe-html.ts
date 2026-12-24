@@ -168,6 +168,8 @@ function purify(): Promise<DOMPurify> {
 		});
 		return p;
 	});
+	// A failed download can be tried again.
+	purifier.catch(() => (purifier = null));
 	return purifier;
 }
 

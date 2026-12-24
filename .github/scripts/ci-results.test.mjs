@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { failure, results } from './ci-results.mjs';
+import { failure, results, SHARDS } from './ci-results.mjs';
 
 function passed() {
 	return {
@@ -11,12 +11,19 @@ function passed() {
 		build: { result: 'success', outputs: { artifact: '123', sha256: 'a'.repeat(64) } },
 		desktop: {
 			result: 'success',
-			outputs: { shard1: '123', shard2: '123', shard3: '123', shard4: '123' }
+			outputs: {
+				shard1: '123',
+				shard2: '123',
+				shard3: '123',
+				shard4: '123',
+				shard5: '123',
+				shard6: '123'
+			}
 		}
 	};
 }
 
-test('requires every job and four passes on the same immutable artifact', () => {
+test('requires every job and six passes on the same immutable artifact', () => {
 	assert.deepEqual(results(passed()), { failed: [], tests: [] });
 	for (const job of ['checks', 'build', 'desktop']) {
 		for (const result of ['failure', 'skipped', 'cancelled']) {
@@ -25,13 +32,32 @@ test('requires every job and four passes on the same immutable artifact', () => 
 			assert.ok(results(jobs).failed.length, `${job}: ${result}`);
 		}
 	}
-	const jobs = passed();
-	delete jobs.desktop.outputs.shard2;
-	jobs.desktop.outputs.shard4 = 'previous build';
-	assert.deepEqual(results(jobs).failed, [
-		'desktop 2/4: no matching result',
-		'desktop 4/4: no matching result'
-	]);
+	// Each shard counts, even if the matrix as a whole reported success.
+	for (let i = 1; i <= 6; i++) {
+		const verdict = (outputs) => {
+			const jobs = passed();
+			Object.assign(jobs.desktop.outputs, outputs);
+			return results(jobs).failed;
+		};
+		const unmatched = [`desktop ${i}/6: no matching result`];
+		assert.deepEqual(verdict({ [`shard${i}`]: undefined }), unmatched);
+		assert.deepEqual(verdict({ [`shard${i}`]: 'previous build' }), unmatched);
+		assert.deepEqual(verdict({ [`failure${i}`]: '{"failed":["end-to-end tests"]}' }), [
+			`desktop ${i}/6: end-to-end tests`
+		]);
+	}
+});
+
+test('the workflow runs and reports exactly the shards required here', () => {
+	const workflow = readFileSync(new URL('../workflows/ci.yml', import.meta.url), 'utf8');
+	const shards = Array.from({ length: SHARDS }, (_, i) => i + 1);
+	assert.ok(workflow.includes(`        shard: [${shards.join(', ')}]\n`), 'matrix');
+	// An output wired to another shard's would let one pass count twice.
+	for (const [output, step] of Object.entries({ shard: 'e2e', failure: 'failure' }))
+		assert.deepEqual(
+			workflow.match(new RegExp(`^ +${output}\\d+: .*$`, 'gm')).map((line) => line.trim()),
+			shards.map((i) => `${output}${i}: \${{ steps.${step}.outputs.${output}${i} }}`)
+		);
 });
 
 test('keeps unexpected test names from every failed runner despite partial or absent reports', (t) => {
@@ -50,13 +76,13 @@ test('keeps unexpected test names from every failed runner despite partial or ab
 	const failure1 = report('chromium', 5);
 	const failure3 = report('webkit', 8);
 	writeFileSync(file, '{"suites":[');
-	const failure4 = JSON.stringify(failure(steps, file));
-	jobs.desktop = { result: 'failure', outputs: { failure1, failure3, failure4 } };
+	const failure6 = JSON.stringify(failure(steps, file));
+	jobs.desktop = { result: 'failure', outputs: { failure1, failure3, failure6 } };
 	const { failed, tests } = results(jobs);
 	assert.deepEqual(tests, ['site.ts:5 › offline (chromium)', 'site.ts:8 › offline (webkit)']);
 	assert.ok(failed.some((s) => s.includes("didn't finish")));
-	assert.ok(failed.includes('desktop 2/4: no matching result'));
-	assert.ok(failed.includes('desktop 4/4: end-to-end tests (incomplete report)'));
+	assert.ok(failed.includes('desktop 2/6: no matching result'));
+	assert.ok(failed.includes('desktop 6/6: end-to-end tests (incomplete report)'));
 });
 
 test('main allows only an unrequested deployment to be skipped and honours Azure retry conclusions', () => {

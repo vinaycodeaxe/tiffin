@@ -12,6 +12,7 @@
 		wifiPayload,
 		type Ecc
 	} from '@tiffin/tools/lib/qr';
+	import { isLoadFailure, loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
 	import { publicUrl } from '#lib/site.js';
 	import { download } from '#lib/files.js';
@@ -177,8 +178,10 @@
 						{ name: f.name }
 					);
 				next.push(...r.map((x) => ({ ...x, source: f.name })));
-			} catch {
-				scanError = phrase("Couldn't read “{name}” as an image.", { name: f.name });
+			} catch (e) {
+				scanError = isLoadFailure(String(e))
+					? loadError(e)
+					: phrase("Couldn't read “{name}” as an image.", { name: f.name });
 			}
 		}
 		found = [...next, ...found];
@@ -205,7 +208,14 @@
 		const step = async () => {
 			if (!camera || !video) return;
 			if (video.readyState >= 2) {
-				const r = await scanImage(video, assetUrl).catch(() => []);
+				const r = await scanImage(video, assetUrl).catch((e: unknown) => {
+					// A frame it can't read is normal, but without its code it would never find anything.
+					if (isLoadFailure(String(e))) {
+						stopCamera();
+						scanError = loadError(e);
+					}
+					return [];
+				});
 				if (r.length) {
 					found = [...r.map((x) => ({ ...x, source: 'Camera' })), ...found];
 					stopCamera();
@@ -213,7 +223,7 @@
 					return;
 				}
 			}
-			loop = setTimeout(() => void step(), 250);
+			if (camera) loop = setTimeout(() => void step(), 250);
 		};
 		void step();
 	}
