@@ -54,6 +54,7 @@
 		'pdf-reader': () => import('./PdfReader.svelte'),
 		'pdf-duplex': () => import('./DuplexStudio.svelte'),
 		'pdf-annotator': () => import('./PdfAnnotator.svelte'),
+		'whatsapp-chat': () => import('./ChatStudio.svelte'),
 		'calc-age': () => import('./AgeStudio.svelte'),
 		'calc-emi': () => import('./EmiStudio.svelte'),
 		'calc-gst': () => import('./GstStudio.svelte'),

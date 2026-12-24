@@ -853,6 +853,44 @@ export const toPowerpoint = defineTool({
 	}
 });
 
+export const whatsapp = defineTool({
+	id: 'pdf.whatsapp',
+	version: 1,
+	category: 'pdf',
+	kind: 'studio',
+	title: 'WhatsApp chat to PDF',
+	summary: 'Turn a chat exported from WhatsApp into a PDF to read, print or keep.',
+	keywords: ['whatsapp to pdf', 'export whatsapp chat', 'print whatsapp chat', 'whatsapp chat txt to pdf', 'save whatsapp messages', 'chat backup', 'chat history', 'conversation to pdf', 'whatsapp zip'],
+	icon: 'messages-square',
+	accepts: ['text/plain', 'application/zip'],
+	produces: pdf,
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	temporary: true,
+	offlineReady: true,
+	ui: 'whatsapp-chat',
+	params: [],
+	seo: {
+		title: 'WhatsApp chat to PDF: print or save an exported chat',
+		answer: 'Make a readable PDF from a chat you exported from WhatsApp on iPhone or Android. The chat is read on your device and isn’t saved. Tiffin isn’t connected with WhatsApp.',
+		steps: [
+			'In WhatsApp, open the chat and choose Export chat. Include media if you want its pictures.',
+			'Add the .txt or .zip file here. Check that the dates are the right way round.',
+			'Choose the days and the look, make the PDF, then download it.'
+		],
+		limits: [
+			'Up to 40,000 messages and 1,000 pictures in one PDF. Choose fewer days for longer chats.',
+			'Videos, voice messages and documents are listed by name. Emoji look as they do on your device.',
+			'The PDF shows what’s in the exported file, which anyone can edit. It isn’t proof that a message was sent.'
+		],
+		faq: [
+			{ q: 'Is my chat uploaded or saved?', a: 'No. It’s read in this browser tab and forgotten when you leave the page. Nothing goes to WhatsApp, to Tiffin or onto your shelf.' },
+			{ q: 'Does it work with Hindi and other Indian languages?', a: 'Yes. Text in Indian scripts can be selected and searched in the PDF. Scripts Tiffin has no font for, such as Urdu or Chinese, are drawn as pictures.' }
+		]
+	}
+});
+
 export const toMarkdown = defineTool({
 	id: 'pdf.to-markdown',
 	version: 1,

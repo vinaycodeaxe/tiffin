@@ -37,7 +37,7 @@ Download or copy what you need before clearing the tool or leaving. Saving displ
 
 In **Screenshot beautifier**, choose **Private review & markup**, or choose **Private screenshot review** before adding files in Pixelate or blur areas. Add solid covers manually or approve individual suggestions from English OCR. Suggestions need the **Text recognition (OCR)** pack saved in Settings and can miss details. Check the reopened, flattened PNG before downloading it.
 
-Direct runs of Extract ZIP, Organize pages, Watermark & page numbers, PDF to images and PDF to text skip automatic shelf saves. Recipe runs still use the shelf, and saved recipes stay in this browser.
+Direct runs of Extract ZIP, Organize pages, Split PDF, PDF to PowerPoint, Compress Office files, Watermark & page numbers, PDF to images and PDF to text skip automatic shelf saves. Recipe runs still use the shelf, and saved recipes stay in this browser.
 
 The **Standard documents** workspace in Invoice generator saves drafts and business details locally. Choose **Hourly invoice** or **Credit note** before entering temporary work.
 

@@ -48,6 +48,8 @@ Only the public tasks in `apps/web/src/lib/i18n/tool-pages.ts` have separate tra
 
 1. Describe it in the category's `meta.ts` in `packages/tools/src/<category>/` with `defineTool({...})` — id, params, accepted/produced MIME types, SEO copy. New Lucide names go in `apps/web/src/lib/ui/icons.ts`; the build generates one offline SVG sprite.
 2. Implement `run(files, params, ctx)` in a `*.run.ts` file and register it where the tool runs: `packages/tools/src/runners.worker.ts`, or `runners.main.ts` for tools with `env: 'main'` (studios with a custom UI set `kind: 'studio'` and a `ui` key instead).
+   If just one of a worker tool's actions needs the page, for example to render a PDF, set `mainWhen: { param, equals }` and register that action in `runners.main.ts` as well.
+   To offer “Try a sample”, set `sample: true` and make the files in `apps/web/src/lib/tool-ui/samples.ts`. Samples and their results stay off the shelf and out of the local stats.
 3. Add focused unit tests in `packages/tools/test/` for the behaviour you add.
 4. Check search terms and link the task from a relevant existing tool in `apps/web/src/routes/[[lang]]/tools/[slug]/+page.server.ts`. The catalogue and sitemap include shortcuts, but only distinct tasks count. Magic Drop uses file compatibility; only transforms can be recipe steps.
 

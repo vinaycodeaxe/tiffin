@@ -694,8 +694,8 @@ test('routes applicant queries and bundled tasks on the catalogue and keyboard p
 		['extract even pages', 'Organize pages'],
 		['odd/even pages', 'Organize pages'],
 		['page-range extraction', 'Organize pages'],
-		['PDF splitter', 'Organize pages'],
-		['split PDF', 'Organize pages'],
+		['PDF splitter', 'Split PDF'],
+		['split PDF', 'Split PDF'],
 		['clean link', 'Tracking link cleaner'],
 		['pdf', 'Merge PDF']
 	] as const;

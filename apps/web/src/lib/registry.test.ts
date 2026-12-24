@@ -109,8 +109,15 @@ it('searches translated titles, descriptions and categories without changing Eng
 it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('receipt generator', 1)[0]?.id).toBe('utility.invoice');
 	expect(searchTools('receipt maker', 1)[0]?.id).toBe('utility.invoice');
-	expect(searchTools('split PDF', 1)[0]?.id).toBe('pdf.pages');
-	expect(searchTools('PDF splitter', 1)[0]?.id).toBe('pdf.pages');
+	for (const query of ['split PDF', 'PDF splitter', 'split pdf by size'])
+		expect(searchTools(query, 1)[0]?.id).toBe('pdf.split');
+	for (const query of ['pdf to ppt', 'pdf to powerpoint'])
+		expect(searchTools(query, 1)[0]?.id).toBe('pdf.to-powerpoint');
+	for (const query of ['compress ppt', 'compress word', 'reduce ppt size'])
+		expect(searchTools(query, 1)[0]?.id).toBe('office.compress');
+	expect(searchTools('whatsapp', 1)[0]?.id).toBe('pdf.whatsapp');
+	expect(searchTools('remove blank pages', 1)[0]?.id).toBe('pdf.pages');
+	expect(searchTools('compress pdf', 1)[0]?.id).toBe('pdf.compress');
 	expect(searchTools('pdf', 1)[0]?.id).toBe('pdf.merge');
 	expect(searchTools('capture stills from video', 1)[0]?.id).toBe('media.frames');
 	expect(searchTools('get frames from video', 1)[0]?.id).toBe('media.frames');

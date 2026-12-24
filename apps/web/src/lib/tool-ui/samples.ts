@@ -5,7 +5,9 @@ import { u8Part } from '@tiffin/tools/lib/util';
 /** Example files for “Try a sample”, made here when asked for: nothing to download, nothing kept. */
 export const samples: Record<string, () => Promise<TFile[]>> = {
 	'pdf.split': async () => [await handbook()],
-	'pdf.to-powerpoint': async () => [await talk()]
+	'pdf.to-powerpoint': async () => [await talk()],
+	'office.compress': async () => [await album()],
+	'pdf.whatsapp': async () => [await groupChat()]
 };
 
 export async function sampleFiles(tool: string): Promise<TFile[]> {
@@ -211,4 +213,89 @@ async function talk(): Promise<TFile> {
 	);
 	end.page.node.set(PDFName.of('Annots'), doc.context.obj([link]));
 	return pdfFile('balcony-garden-talk.pdf', await doc.save());
+}
+
+/** A presentation with pictures much larger than a slide, as cameras and screenshots make them. */
+async function album(): Promise<TFile> {
+	const { PPTX_MIME, writePptx } = await import('@tiffin/tools/lib/pptx');
+	const line = (text: string, size: number, color: string, bold = false) => ({
+		runs: [{ text, size, font: 'Arial', color, bold }]
+	});
+	const slide = async (title: string, note: string, type: 'image/jpeg' | 'image/png') => ({
+		background: { color: '#fdf7e8' },
+		items: [
+			{
+				kind: 'text' as const,
+				x: 60,
+				y: 40,
+				w: 840,
+				h: 50,
+				title: true,
+				paragraphs: [line(title, 36, '#1a6647', true)]
+			},
+			{
+				kind: 'picture' as const,
+				x: 60,
+				y: 120,
+				w: 480,
+				h: 360,
+				alt: 'A drawing of a garden with fruit trees',
+				image: { type, data: await gardenPicture(4000, 3000, type, 0.97) }
+			},
+			{
+				kind: 'text' as const,
+				x: 580,
+				y: 130,
+				w: 320,
+				h: 60,
+				paragraphs: [line(note, 20, '#1f2428')]
+			}
+		]
+	});
+	const bytes = writePptx({
+		width: 960,
+		height: 540,
+		title: 'Garden album',
+		slides: [
+			await slide('The garden in June', 'A photo at camera size', 'image/jpeg'),
+			await slide('The same view', 'A picture saved as PNG', 'image/png')
+		]
+	});
+	const type = PPTX_MIME;
+	return { name: 'garden-album.pptx', type, blob: new Blob([u8Part(bytes)], { type }) };
+}
+
+/** A short group chat as an iPhone exports it, with a picture. The people and the number are made up. */
+async function groupChat(): Promise<TFile> {
+	const { writeZip } = await import('@tiffin/tools/lib/zip');
+	const mark = '\u200e';
+	const lines = [
+		`[06/06/26, 6:02:11\u202fPM] Garden club: ${mark}Messages and calls are end-to-end encrypted.`,
+		`[06/06/26, 6:02:11\u202fPM] Garden club: ${mark}Meera created this group`,
+		'[06/06/26, 6:04:30\u202fPM] Meera: Hello everyone! 🌱 Planting day is this Saturday.',
+		'Please bring:',
+		'- gloves',
+		'- a bottle of water 💧',
+		'[06/06/26, 6:06:02\u202fPM] Arjun: नमस्ते! मैं टमाटर और मिर्च के पौधे लाऊँगा 🍅🌶️',
+		`${mark}[06/06/26, 6:07:45\u202fPM] Meera: ${mark}<attached: 00000005-PHOTO-2026-06-06-18-07-45.jpg>`,
+		'[06/06/26, 6:08:10\u202fPM] Meera: This is how the beds look today',
+		'[06/06/26, 6:15:00\u202fPM] ~\u00a0+1 202-555-0123: Can my daughter join? She loves gardening 😊',
+		'[06/06/26, 6:16:20\u202fPM] Arjun: Of course 👍🏽',
+		`[14/06/26, 9:12:00\u202fAM] Meera: The seedlings are up! Thank you all 💚 ${mark}<This message was edited>`,
+		`${mark}[14/06/26, 9:20:31\u202fAM] Arjun: ${mark}audio omitted`
+	];
+	const file = (name: string, type: string, data: BlobPart): TFile => ({
+		name,
+		type,
+		blob: new Blob([data], { type })
+	});
+	const photo = await gardenPicture(1200, 900, 'image/jpeg', 0.85);
+	const blob = await writeZip(
+		[
+			file('_chat.txt', 'text/plain', lines.join('\r\n')),
+			file('00000005-PHOTO-2026-06-06-18-07-45.jpg', 'image/jpeg', u8Part(photo))
+		],
+		{ level: 'store' }
+	);
+	return { name: 'WhatsApp Chat - Garden club.zip', type: 'application/zip', blob };
 }
