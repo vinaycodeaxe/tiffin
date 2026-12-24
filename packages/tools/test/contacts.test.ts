@@ -138,6 +138,8 @@ describe('tables', () => {
 		expect(fields(['Sr', 'House', 'Student', 'Mobile'], ['1', 'Red', 'आशा', '98'], ['2', 'Blue', 'Ravi Kumar', '97'])).toEqual(['-', '-', 'name', 'phone']);
 		expect(fields(['Code', 'Who', 'Mobile'], ['A7', 'Asha', '98'], ['B9', '', '97'])).toEqual(['-', 'name', 'phone']);
 		expect(fields(['Student', 'Name'], ['Yes', 'Asha'])).toEqual(['-', 'name']);
+		expect(fields(['Zone', 'Company', 'Employee name'], ['East', 'Clinic', 'Asha'])).toEqual(['-', 'company', 'name']);
+		expect(fields(['Zone', 'Company'], ['East', 'Clinic'])).toEqual(['-', 'company']);
 		expect(fields(['Code', 'Mobile'], ['A7', '98'])).toEqual(['-', 'phone']);
 	});
 });
