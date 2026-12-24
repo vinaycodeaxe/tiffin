@@ -374,6 +374,18 @@ export function closeContent(bytes: Uint8Array): Uint8Array {
 	return joinBytes([bytes.subarray(0, end), new TextEncoder().encode(tail)]);
 }
 
+/** The content in a drawing state of its own, so that whatever follows starts from the page's. */
+export function isolateContent(bytes: Uint8Array): Uint8Array {
+	let depth = 0;
+	let lowest = 0;
+	readContent(bytes, ({ name }) => {
+		if (name === 'q') depth++;
+		else if (name === 'Q') lowest = Math.min(lowest, --depth);
+	});
+	// Some files restore more often than they save, which would undo ours.
+	return joinBytes([new TextEncoder().encode('q\n'.repeat(1 - lowest)), closeContent(bytes), new TextEncoder().encode('Q\n')]);
+}
+
 /** A number as PDF syntax: no exponent, no more digits than readers use. */
 export function pdfNumber(value: number): string {
 	const text = value.toFixed(4).replace(/\.?0+$/, '');
