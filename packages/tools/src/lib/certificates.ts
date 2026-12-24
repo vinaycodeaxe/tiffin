@@ -136,6 +136,14 @@ const NAME = /name|student|participant|recipient|नाम|பெயர்|ప�
 const AWARD = /award|reason|achievement|event|course|subject|category|position|prize|for\b|पुरस्कार|विषय|कार्यक्रम/iu;
 const DATE = /date|day\b|दिनांक|तारीख|तिथि/iu;
 
+/** Does the first row name the columns, or is it already the first person? */
+export function looksHeaded(rows: string[][]): boolean {
+	const [first, ...rest] = rows;
+	if (!first || !rest.length) return false;
+	// A heading has no number where most of the rows below do.
+	return first.some((cell, i) => NAME.test(cell) || (!/\d/.test(cell) && rest.filter((row) => /\d/.test(row[i] ?? '')).length > rest.length / 2));
+}
+
 /** Which column is the name, the award and the date, from their headings. */
 export function guessColumns(headers: string[]) {
 	const name = headers.find((h) => NAME.test(h)) ?? headers[0];

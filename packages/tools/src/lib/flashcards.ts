@@ -5,10 +5,8 @@ import { fitText, line, textLines, type Label, type PageArt, type PathStep } fro
 import { MM } from './pdf-crop';
 import type { PdfTextFonts } from './pdf-text';
 import { pageSize, type Paper } from './print';
+import { maxCards, maxCardSide } from './print-limits';
 import { safeCell } from './table';
-
-export const MAX_CARDS = 500;
-export const MAX_SIDE = 500;
 
 export interface Card {
 	front: string;
@@ -35,9 +33,9 @@ export function guessSeparator(text: string): Exclude<CardSeparator, 'auto'> {
 }
 
 function checkCards(cards: Card[]): Card[] {
-	if (cards.length > MAX_CARDS) throw new ToolError(phrase('Use up to {most} cards in one deck. This has {count}.', { most: MAX_CARDS, count: cards.length }));
-	const long = cards.findIndex((c) => Math.max(c.front.length, c.back.length) > MAX_SIDE);
-	if (long >= 0) throw new ToolError(phrase('Card {index} is longer than {most} characters on one side. Split it into two cards.', { index: long + 1, most: MAX_SIDE }));
+	if (cards.length > maxCards) throw new ToolError(phrase('Use up to {most} cards in one deck. This has {count}.', { most: maxCards, count: cards.length }));
+	const long = cards.findIndex((c) => Math.max(c.front.length, c.back.length) > maxCardSide);
+	if (long >= 0) throw new ToolError(phrase('Card {index} is longer than {most} characters on one side. Split it into two cards.', { index: long + 1, most: maxCardSide }));
 	return cards;
 }
 

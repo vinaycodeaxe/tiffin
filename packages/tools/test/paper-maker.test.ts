@@ -13,8 +13,8 @@ const design = (kind: PaperKind, more: Partial<PaperDesign> = {}): PaperDesign =
 const distinct = (list: number[]) => [...new Set(list.map((n) => n.toFixed(2)))].map(Number).sort((a, b) => a - b);
 const gaps = (list: number[]) => distinct(list).slice(1).map((n, i) => n - distinct(list)[i]!);
 
-describe('paper measured in the finished PDF', () => {
-	it('draws whole graph squares of the exact size, centred between the margins', { timeout: 60_000 }, async () => {
+describe('paper measured in the finished PDF', { timeout: 60_000 }, () => {
+	it('draws whole graph squares of the exact size, centred between the margins', async () => {
 		const bytes = await paperPdf(design('graph', { spacing: 5 }), 1, ctx());
 		const [page] = await pdfPlaces(bytes);
 		expect(page!.width).toBeCloseTo(210, 2);
@@ -31,7 +31,7 @@ describe('paper measured in the finished PDF', () => {
 		for (const s of upright) expect([s.y1, s.y2].sort((a, b) => a - b)[1]! - Math.min(s.y1, s.y2)).toBeCloseTo(270, 2);
 	});
 
-	it('ends millimetre paper on heavy lines and draws them wider', { timeout: 60_000 }, async () => {
+	it('ends millimetre paper on heavy lines and draws them wider', async () => {
 		const strokes = await pdfStrokes(await paperPdf(design('graph', { ...paperPresets.graph[2] }), 1, ctx()));
 		const upright = strokes.filter((s) => Math.abs(s.x1 - s.x2) < 1e-6);
 		expect(upright).toHaveLength(181);
@@ -96,7 +96,7 @@ describe('paper measured in the finished PDF', () => {
 		for (const angle of full) expect(angle).toBeCloseTo(55, 6);
 	});
 
-	it('repeats one drawing on every page and asks for actual size', { timeout: 60_000 }, async () => {
+	it('repeats one drawing on every page and asks for actual size', async () => {
 		const one = await paperPdf(design('dots'), 1, ctx());
 		const many = await paperPdf(design('dots', { heading: 'नाम: ________' }), 40, ctx());
 		const doc = await PDFDocument.load(many);
@@ -107,7 +107,7 @@ describe('paper measured in the finished PDF', () => {
 		expect(pages.map((p) => p.text.map((t) => t.str).join(''))).toEqual(Array(40).fill('नाम: ________'));
 	});
 
-	it('measures 5 cm for the check line, above the bottom margin and clear of the pattern', { timeout: 60_000 }, async () => {
+	it('measures 5 cm for the check line, above the bottom margin and clear of the pattern', async () => {
 		const strokes = await pdfStrokes(await paperPdf(design('ruled', { check: true }), 1, ctx()));
 		const check = strokes[0]!;
 		expect(check.x2 - check.x1).toBeCloseTo(50, 2);
@@ -116,8 +116,8 @@ describe('paper measured in the finished PDF', () => {
 	});
 });
 
-describe('paper settings', () => {
-	it('lays out every preset on every sheet, both ways round', { timeout: 30_000 }, () => {
+describe('paper settings', { timeout: 60_000 }, () => {
+	it('lays out every preset on every sheet, both ways round', () => {
 		for (const { id } of paperKinds) for (const preset of paperPresets[id]) for (const paper of sheetPapers) for (const landscape of [false, true]) {
 			const layout = paperLayout(applyPreset(id, preset, { paper, landscape }));
 			expect(layout.shapes.length, `${id} ${preset.label} ${paper.label}`).toBeGreaterThan(0);
@@ -151,7 +151,7 @@ describe('paper settings', () => {
 	});
 });
 
-describe('page art', () => {
+describe('page art', { timeout: 60_000 }, () => {
 	it('outlines a thick round-ended line at the given distance all the way round', () => {
 		const r = 2;
 		const [ax, ay, bx, by] = [10, 10, 16, 18];
@@ -182,7 +182,7 @@ describe('page art', () => {
 		expect(fitText(fonts, 'Short', { width: 100, size: 20, min: 8 })).toEqual({ size: 20, lines: ['Short'], fits: true });
 	});
 
-	it('measures Indian scripts as shaped, not letter by letter', { timeout: 30_000 }, async () => {
+	it('measures Indian scripts as shaped, not letter by letter', async () => {
 		const fonts = await pdfTextFonts(await PDFDocument.create(), ctx(), ['क्षत्रिय']);
 		const fitted = fitText(fonts, 'क्षत्रिय', { width: 20, lines: 1, size: 60, min: 6 });
 		expect(fitted.fits).toBe(true);

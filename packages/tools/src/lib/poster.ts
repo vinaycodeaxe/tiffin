@@ -159,6 +159,30 @@ const STEPS = [
 	'    the edge meets the dashed marks.'
 ];
 
+/** Where each sheet ends and what it's called, over a picture of the poster drawn at this scale. */
+export function posterMap(plan: PosterPlan, at: { x: number; y: number }, scale: number, pen: number): Pick<PageArt, 'shapes' | 'labels'> {
+	const [w, h] = [plan.width * scale, plan.height * scale];
+	const cuts = [
+		...Array.from({ length: plan.columns - 1 }, (_, i) => line(at.x + (i + 1) * plan.stepX * scale, at.y, at.x + (i + 1) * plan.stepX * scale, at.y + h)).flat(),
+		...Array.from({ length: plan.rows - 1 }, (_, i) => line(at.x, at.y + (i + 1) * plan.stepY * scale, at.x + w, at.y + (i + 1) * plan.stepY * scale)).flat(),
+		...box(at.x, at.y, w, h)
+	];
+	// White under dark, so the lines show on any picture.
+	const shapes: Shape[] = [{ path: cuts, stroke: '#ffffff', width: pen * 2.7 }, { path: cuts, stroke: '#222222', width: pen }];
+	const labels: Label[] = [];
+	const cell = Math.min(plan.columns > 1 ? plan.stepX * scale : w, plan.rows > 1 ? plan.stepY * scale : h);
+	const r = Math.min(pen * 17, cell * 0.4);
+	for (const s of plan.sheets) {
+		const right = s.column + 1 < plan.columns ? s.x + plan.stepX : plan.width;
+		const bottom = s.row + 1 < plan.rows ? s.y + plan.stepY : plan.height;
+		const x = at.x + ((s.x + right) / 2) * scale;
+		const y = at.y + ((s.y + bottom) / 2) * scale;
+		shapes.push({ path: circle(x, y, r), fill: '#ffffff', stroke: '#222222', width: pen * 0.7 });
+		labels.push({ text: s.name, x, y: y + r * 0.3, size: r * 0.85 * MM * (s.name.length > 2 ? 0.8 : 1), align: 'center', bold: true });
+	}
+	return { shapes, labels };
+}
+
 /** A small picture of the poster with each sheet's name on it, and where to draw the picture. */
 export function guideArt(plan: PosterPlan, unit: 'cm' | 'in'): { art: PageArt; place: { x: number; y: number; width: number; height: number } } {
 	const { w, h } = plan.sheet;
@@ -174,24 +198,7 @@ export function guideArt(plan: PosterPlan, unit: 'cm' | 'in'): { art: PageArt; p
 	const room = h - m - STEPS.length * text * 0.5 - 4 - top;
 	const scale = Math.min((w - 2 * m) / plan.width, room / plan.height);
 	const place = { x: (w - plan.width * scale) / 2, y: top + (room - plan.height * scale) / 2, width: plan.width * scale, height: plan.height * scale };
-	const cuts = [
-		...Array.from({ length: plan.columns - 1 }, (_, i) => line(place.x + (i + 1) * plan.stepX * scale, place.y, place.x + (i + 1) * plan.stepX * scale, place.y + place.height)).flat(),
-		...Array.from({ length: plan.rows - 1 }, (_, i) => line(place.x, place.y + (i + 1) * plan.stepY * scale, place.x + place.width, place.y + (i + 1) * plan.stepY * scale)).flat()
-	];
-	// White under dark, so the lines show on any picture.
-	const shapes: Shape[] = [
-		{ path: [...cuts, ...box(place.x, place.y, place.width, place.height)], stroke: '#ffffff', width: 0.8 },
-		{ path: [...cuts, ...box(place.x, place.y, place.width, place.height)], stroke: '#222222', width: 0.3 }
-	];
-	const cell = Math.min(plan.stepX, plan.stepY) * scale;
-	const r = Math.min(5, cell * 0.4);
-	for (const s of plan.sheets) {
-		const right = s.column + 1 < plan.columns ? s.x + plan.stepX : plan.width;
-		const bottom = s.row + 1 < plan.rows ? s.y + plan.stepY : plan.height;
-		const x = place.x + ((s.x + right) / 2) * scale;
-		const y = place.y + ((s.y + bottom) / 2) * scale;
-		shapes.push({ path: circle(x, y, r), fill: '#ffffff', stroke: '#222222', width: 0.2 });
-		labels.push({ text: s.name, x, y: y + r * 0.3, size: r * 0.85 * MM * (s.name.length > 2 ? 0.8 : 1), align: 'center', bold: true });
-	}
-	return { art: { width: w, height: h, shapes, labels }, place };
+	const map = posterMap(plan, place, scale, 0.3);
+	labels.push(...map.labels);
+	return { art: { width: w, height: h, shapes: map.shapes, labels }, place };
 }

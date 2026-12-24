@@ -5,9 +5,9 @@ import { certificateSheet, checkJob, designShapes, fillField, usesList, type Cer
 import { renamePlan } from './file-set';
 import { requireGlyphs } from './page-art';
 import { addSheet, drawArt, printDocument } from './page-pdf';
-import { loadUnlockedPdf, PDF_MIME, savePdf } from './pdf';
+import { PDF_MIME, savePdf } from './pdf';
 import { MM } from './pdf-crop';
-import { drawFit, printPages } from './pdf-print';
+import { embedPage } from './pdf-print';
 import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 import { embedPicture } from './picture';
 import { makeFile, throwIfAborted, tick, u8Part } from './util';
@@ -34,8 +34,8 @@ async function backdrop(doc: PDFDocument, job: CertificateJob): Promise<((page: 
 	if (b.kind === 'design') return null;
 	const whole = { x: 0, y: 0, width: width * MM, height: height * MM };
 	if (b.kind === 'pdf') {
-		const { views, embedded } = await printPages(await loadUnlockedPdf(b.bytes, b.name), doc, b.page);
-		return (page) => void drawFit(page, embedded[0]!, views[0]!, whole);
+		const draw = await embedPage(b.bytes, b.name, b.page, doc);
+		return (page) => draw(page, whole);
 	}
 	const draw = await embedPicture(doc, b.picture.data);
 	const scale = Math.min(whole.width / b.picture.width, whole.height / b.picture.height);

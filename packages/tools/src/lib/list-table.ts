@@ -40,6 +40,12 @@ export function readRows(input: string, separator: Separator, most: number): str
 	return checked(data, most);
 }
 
+/** Rows as text that reads back the same, to show an opened file where it can be corrected. */
+export function rowsText(rows: string[][]): { text: string; separator: Separator } {
+	if (rows[0]!.length === 1) return { separator: 'line', text: rows.map(([cell]) => cell!.replace(/\n/g, ' ')).join('\n') };
+	return { separator: '\t', text: Papa.unparse(rows, { delimiter: '\t', newline: '\n' }) };
+}
+
 /** UTF-8 or UTF-16, or else Windows-1252, which older Excel versions write for CSV. */
 function decode(bytes: Uint8Array): string {
 	if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);

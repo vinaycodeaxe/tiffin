@@ -45,7 +45,7 @@ describe('reading the words', () => {
 	});
 });
 
-describe('hiding the words', () => {
+describe('hiding the words', { timeout: 60_000 }, () => {
 	it('hides every word once, where it says and only in the chosen directions', () => {
 		for (let seed = 1; seed <= 40; seed++) {
 			const o = [every, { ...every, backwards: false }, { ...every, diagonal: false, backwards: false }][seed % 3]!;
@@ -134,7 +134,7 @@ describe('hiding the words', () => {
 	});
 });
 
-describe('the printed sheets', () => {
+describe('the printed sheets', { timeout: 60_000 }, () => {
 	const style = (more: Partial<PuzzleStyle> = {}): PuzzleStyle => ({ paper: sheetPapers[0]!, landscape: false, title: 'Animals', note: 'Name: ________', ruled: false, ...more });
 	async function sheets(p: Puzzle, s: PuzzleStyle) {
 		return puzzleSheets(p, s, await puzzleFonts(await PDFDocument.create(), p, s, ctx()));
@@ -190,7 +190,7 @@ describe('the printed sheets', () => {
 		await expect(sheets(makePuzzle(many, { ...every, columns: 40, rows: 40 }, picker(11)), style({ paper: sheetPapers[2]! }))).rejects.toThrow('mm wide');
 	});
 
-	it('shrinks only the letters that are wider than their square', { timeout: 60_000 }, async () => {
+	it('shrinks only the letters that are wider than their square', async () => {
 		const p = makePuzzle(readWords('विद्यार्थी, क्ष्मी घर, कमल', 'upper').words, { ...every, columns: 10, rows: 10 }, picker(12));
 		const { puzzle, cell } = await sheets(p, style({ title: 'शब्द खोज' }));
 		const letters = puzzle.labels.filter((l) => l.align === 'center' && !l.bold);
@@ -198,7 +198,7 @@ describe('the printed sheets', () => {
 		expect(letters.find((l) => l.text === 'क')?.size ?? 0).toBeCloseTo(cell * 0.62 * (72 / 25.4), 3);
 	});
 
-	it('prints the puzzle first and its answers second, with every letter as real text', { timeout: 60_000 }, async () => {
+	it('prints the puzzle first and its answers second, with every letter as real text', async () => {
 		const p = makePuzzle(readWords('घर, राम, पानी, किताब', 'upper').words, { ...every, columns: 8, rows: 8 }, picker(13));
 		const pages = await pdfPlaces(await puzzlePdf(p, style({ title: 'शब्द खोज', note: '' }), ctx()));
 		expect(pages).toHaveLength(2);

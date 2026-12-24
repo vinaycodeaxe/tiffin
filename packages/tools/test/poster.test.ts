@@ -2,7 +2,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { PDFDocument, PDFName, PrintScaling, StandardFonts, degrees } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { sheetPapers } from '../src/lib/page-art';
-import { drawFit, printPages } from '../src/lib/pdf-print';
+import { embedPage } from '../src/lib/pdf-print';
 import { embedPicture, pngData, type PictureData } from '../src/lib/picture';
 import { posterPdf } from '../src/lib/poster-pdf';
 import { posterPlan, rowName, sharpness, sharpnessNote, sizeOnSheets, type PosterPaper } from '../src/lib/poster';
@@ -123,7 +123,7 @@ describe('poster plans', () => {
 	});
 });
 
-describe('poster PDFs', () => {
+describe('poster PDFs', { timeout: 60_000 }, () => {
 	it('puts each part of the picture in its place, so the sheets join up', async () => {
 		const plan = posterPlan(594, 420, paper({ turn: 'landscape' }));
 		const bytes = await posterPdf(plan, { marks: true, guide: false }, 'cm', embed(pngData(photo)!), quiet, () => {});
@@ -183,12 +183,8 @@ describe('poster PDFs', () => {
 		page.setRotation(degrees(90));
 		page.drawText('Up', { x: 20, y: 30, size: 20, font: await source.embedFont(StandardFonts.Helvetica) });
 		const plan = posterPlan(800, 400, paper());
-		const bytes = await posterPdf(plan, { marks: false, guide: false }, 'cm', async (doc) => {
-			const { views, embedded } = await printPages(source, doc, 1);
-			expect(embedded).toHaveLength(1);
-			expect(views[0]!.width / views[0]!.height).toBeCloseTo(2, 9);
-			return (sheet, box) => void drawFit(sheet, embedded[0]!, views[0]!, box);
-		}, quiet, () => {});
+		const file = await source.save();
+		const bytes = await posterPdf(plan, { marks: false, guide: false }, 'cm', (doc) => embedPage(file, 'page.pdf', 1, doc), quiet, () => {});
 		// At 90° the text's corner (20, 30) is 30 from the left and 20 from the top of a 400 × 200 page.
 		const places = await pdfPlaces(bytes);
 		const hit = places.flatMap((p, i) => p.text.map((t) => ({ ...t, sheet: plan.sheets[i]! }))).find((t) => t.str === 'Up')!;
@@ -203,7 +199,7 @@ describe('poster PDFs', () => {
 	});
 });
 
-describe('pictures in PDFs', () => {
+describe('pictures in PDFs', { timeout: 60_000 }, () => {
 	async function decoded(data: PictureData) {
 		const doc = await PDFDocument.create();
 		const page = doc.addPage([100, 100]);

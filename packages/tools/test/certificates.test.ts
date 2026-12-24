@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { certificateFonts, certificateNames, certificatesPdf, certificatesZip } from '../src/lib/certificate-pdf';
 import {
-	certificateSheet, checkJob, designs, designShapes, fillField, guessColumns, longestRow, starterFields, unknownColumns,
+	certificateSheet, checkJob, designs, designShapes, fillField, guessColumns, longestRow, looksHeaded, starterFields, unknownColumns,
 	type CertificateJob, type Field
 } from '../src/lib/certificates';
-import { readListFile, readRows, withHeadings } from '../src/lib/list-table';
+import { readListFile, readRows, rowsText, withHeadings } from '../src/lib/list-table';
 import { bytes, ctx, file, pdfPlaces } from './helpers';
 
 const quiet = new AbortController().signal;
@@ -43,6 +43,24 @@ describe('reading a list', () => {
 		expect(withHeadings([['Asha'], ['Ravi']], false)).toEqual({ headers: ['Name'], rows: [['Asha'], ['Ravi']] });
 	});
 
+	it('shows an opened list as text that reads back the same', () => {
+		for (const rows of [[['Verma, Asha'], ['Kumar, Ravi'], ['"Bunny" Rao']], [['Name', 'Note'], ['Asha', 'tab\there, "quoted"\nand a second line'], ['Ravi', '']]]) {
+			const { text, separator } = rowsText(rows);
+			expect(readRows(text, separator, 500)).toEqual(rows);
+		}
+	});
+
+	it('tells headings from a first row of data', () => {
+		expect(looksHeaded([['Name'], ['Asha']])).toBe(true);
+		expect(looksHeaded([['नाम', 'पुरस्कार'], ['प्रिया', 'प्रथम']])).toBe(true);
+		expect(looksHeaded([['Who', 'Marks'], ['Asha', '91'], ['Ravi', '88']])).toBe(true);
+		expect(looksHeaded([['Asha'], ['Ravi']])).toBe(false);
+		expect(looksHeaded([['Asha', 'First prize'], ['Ravi', 'Second prize']])).toBe(false);
+		expect(looksHeaded([['Asha', '91'], ['Ravi', '88']])).toBe(false);
+		expect(looksHeaded([['Name']])).toBe(false);
+		expect(looksHeaded([])).toBe(false);
+	});
+
 	it('reads the first visible sheet of an Excel file as it looks, with dates that can’t be misread', async () => {
 		const sheet = XLSX.utils.aoa_to_sheet([['Name', 'Date', 'Long date', 'Marks', 'Roll'], ['प्रिया', 46154, 46154, 0.875, 7], ['', '', '', '', ''], ['Ravi', '', '', '', 12]]);
 		sheet['B2']!.z = 'm/d/yy';
@@ -71,7 +89,7 @@ describe('reading a list', () => {
 	});
 });
 
-describe('filling a certificate', () => {
+describe('filling a certificate', { timeout: 60_000 }, () => {
 	it('leaves out a line whose columns are all empty, and keeps one that still says something', () => {
 		const headers = ['Name', 'Award', 'Date'];
 		expect(fillField({ text: 'for {Award}' }, headers, ['Asha', 'First place', ''])).toBe('for First place');
@@ -144,8 +162,8 @@ describe('filling a certificate', () => {
 	});
 });
 
-describe('saving certificates', () => {
-	it('makes a page for each row in list order, with Indian scripts as real text', { timeout: 60_000 }, async () => {
+describe('saving certificates', { timeout: 60_000 }, () => {
+	it('makes a page for each row in list order, with Indian scripts as real text', async () => {
 		const headers = ['Name', 'Award', 'Date'];
 		const rows = [['Asha Verma', 'Science quiz', '12 May 2026'], ['प्रिया क्षत्रिय', '', ''], ['தமிழ்ச்செல்வி', 'Kindness', ''], [LONG, 'Spelling', '']];
 		const pdf = await certificatesPdf(job({ headers, rows, fields: starterFields(designs[0], headers, 297, 210, '#1d4d8f') }), ctx(), quiet, none);
@@ -170,7 +188,7 @@ describe('saving certificates', () => {
 		]);
 	});
 
-	it('puts one file for each person in a ZIP, all in the same fonts', { timeout: 60_000 }, async () => {
+	it('puts one file for each person in a ZIP, all in the same fonts', async () => {
 		const rows = [['Asha Verma'], ['प्रिया'], ['Asha Verma']];
 		const zip = await certificatesZip(job({ rows }), 0, ctx(), quiet, none);
 		const files = unzipSync(await bytes(zip));

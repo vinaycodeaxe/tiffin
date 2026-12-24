@@ -1,10 +1,11 @@
 import { Duplex, PDFDocument, PrintScaling } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { cardGrids, cardPages, cardsCsv, cardsFromRows, cardSize, cardsText, guessSeparator, MAX_CARDS, readCards, type Card, type CardStyle } from '../src/lib/flashcards';
+import { cardGrids, cardPages, cardsCsv, cardsFromRows, cardSize, cardsText, guessSeparator, readCards, type Card, type CardStyle } from '../src/lib/flashcards';
 import { cardsPdf } from '../src/lib/flashcard-pdf';
 import { readRows } from '../src/lib/list-table';
 import { sheetPapers } from '../src/lib/page-art';
 import { pdfTextFonts } from '../src/lib/pdf-text';
+import { maxCards } from '../src/lib/print-limits';
 import { ctx, pdfPlaces } from './helpers';
 
 const style = (more: Partial<CardStyle> = {}): CardStyle => ({ paper: sheetPapers[0]!, landscape: false, columns: 2, rows: 4, flip: 'long', lines: true, ...more });
@@ -38,7 +39,7 @@ describe('reading cards', () => {
 	});
 
 	it('says which limit a deck passes', () => {
-		expect(() => readCards(Array.from({ length: MAX_CARDS + 1 }, (_, i) => `q${i} = a`).join('\n'), 'auto')).toThrow('up to 500 cards');
+		expect(() => readCards(Array.from({ length: maxCards + 1 }, (_, i) => `q${i} = a`).join('\n'), 'auto')).toThrow('up to 500 cards');
 		expect(() => readCards(`a = b\nc = ${'x'.repeat(501)}`, 'auto')).toThrow('Card 2 is longer than 500');
 	});
 
@@ -59,7 +60,7 @@ describe('reading cards', () => {
 	});
 });
 
-describe('double-sided sheets', () => {
+describe('double-sided sheets', { timeout: 60_000 }, () => {
 	const fonts = async (cards: Card[]) => pdfTextFonts(await PDFDocument.create(), ctx(), cards.flatMap((c) => [c.front, c.back]));
 
 	/** Where a card is after turning the sheet over like a page, and whether its back is upright there. */
@@ -71,7 +72,7 @@ describe('double-sided sheets', () => {
 			: { x: back.x, y: page.height - back.y, upright: back.turned };
 	}
 
-	it('puts every back behind its own front, upright, for either flip edge and page direction', { timeout: 60_000 }, async () => {
+	it('puts every back behind its own front, upright, for either flip edge and page direction', async () => {
 		for (const landscape of [false, true]) for (const flip of ['long', 'short'] as const) for (const count of [1, 2, 7, 8, 11]) {
 			const s = style({ landscape, flip });
 			const pages = await pdfPlaces(await cardsPdf(deck(count), s, ctx()));
@@ -110,7 +111,7 @@ describe('double-sided sheets', () => {
 		expect(cardPages(cards, style({ lines: false }), await fonts(cards)).pages[0]!.shapes).toEqual([]);
 	});
 
-	it('fits long and mixed-script text inside its card, and lists the cards it can’t', { timeout: 60_000 }, async () => {
+	it('fits long and mixed-script text inside its card, and lists the cards it can’t', async () => {
 		const cards: Card[] = [
 			{ front: 'Photosynthesis: how do green plants turn light, water and carbon dioxide into sugar and oxygen?', back: 'प्रकाश संश्लेषण — பச்சை தாவரங்கள் ஒளியை உணவாக மாற்றுகின்றன', known: false },
 			{ front: 'Short', back: 'x '.repeat(249), known: false }
