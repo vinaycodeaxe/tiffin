@@ -20,11 +20,31 @@
 	/** The section just asked for. The last ones can't reach the top, so scrolling alone would miss them. */
 	let chosen = $state('');
 	const active = $derived(spy ? chosen || reading : current);
-	const moveOn = () => (chosen = '');
+
+	/** Scrolling the page ends that. Using the bar doesn't: it must not move under a finger. */
+	function moveOn(event: Event) {
+		const scrolls =
+			event instanceof KeyboardEvent
+				? /^(Page|Arrow[UD]|Home|End| )/.test(event.key)
+				: !bar.contains(event.target as Node);
+		if (scrolls) chosen = '';
+	}
+
+	/** Brings a link to the middle where the bar scrolls sideways, without moving the page. */
+	function centre(link: Element | null, behavior: ScrollBehavior) {
+		if (!link) return;
+		const { left, width } = link.getBoundingClientRect();
+		const box = bar.getBoundingClientRect();
+		bar.scrollBy({ left: left + width / 2 - box.left - box.width / 2, behavior });
+	}
 
 	$effect(() => {
 		if (!spy) return;
-		chosen = items.find(({ id }) => location.hash === `#${id}`)?.id ?? '';
+		const asked = items.find(({ id }) => location.hash === `#${id}`)?.id;
+		if (asked) {
+			chosen = asked;
+			centre(bar.querySelector(`[href="#${asked}"]`), 'instant');
+		}
 		const inView = new Set<string>();
 		const observer = new IntersectionObserver(
 			(entries) => {
@@ -42,16 +62,15 @@
 		return () => observer.disconnect();
 	});
 
-	// Keep the marked link in view where the bar scrolls sideways, without moving the page.
 	$effect(() => {
-		const link = active && bar.querySelector('[aria-current]')?.getBoundingClientRect();
-		if (!link) return;
-		const { left, width } = bar.getBoundingClientRect();
-		bar.scrollBy({
-			left: link.left + link.width / 2 - left - width / 2,
-			behavior: spy ? 'auto' : 'instant'
-		});
+		if (active && !chosen) centre(bar.querySelector('[aria-current]'), spy ? 'auto' : 'instant');
 	});
+
+	function choose(event: MouseEvent & { currentTarget: Element }, id: string) {
+		// Now, not once it is marked: in Chrome that would stop the page on its way to the section.
+		centre(event.currentTarget, 'instant');
+		if (spy) chosen = id;
+	}
 </script>
 
 <svelte:window onwheel={moveOn} ontouchmove={moveOn} onpointerdown={moveOn} onkeydown={moveOn} />
@@ -63,7 +82,7 @@
 				href={item.href}
 				data-cat={item.id}
 				aria-current={active === item.id ? (spy ? 'true' : 'page') : undefined}
-				onclick={() => (chosen = item.id)}
+				onclick={(event) => choose(event, item.id)}
 			>
 				<Icon name={item.icon} size={16} />{tr(item.title)}
 			</a>

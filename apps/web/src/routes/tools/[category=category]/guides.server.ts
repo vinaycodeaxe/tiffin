@@ -114,7 +114,7 @@ export const guides: Record<Category, Guide> = {
 			uiLabel(
 				'A tool downloads its model the first time you use it, then works offline. The two marked “Chrome only” use models that Google Chrome downloads and manages itself.'
 			),
-			uiLabel('Phones can run these models, but a computer is several times faster.'),
+			uiLabel('The other tools run on phones too, but a computer is several times faster.'),
 			uiLabel(
 				'AI makes mistakes. Check cut-out edges, blurred faces and transcripts before you share them.'
 			)
@@ -237,7 +237,7 @@ export const guides: Record<Category, Guide> = {
 		],
 		notes: [
 			uiLabel(
-				'The QR codes hold your link or text itself. They don’t expire, and nobody can count or redirect the scans.'
+				'The QR codes hold your link or text itself. They don’t expire, and no service in between can count or redirect the scans.'
 			),
 			uiLabel(
 				'Barcode numbers for shops (EAN-13 and UPC-A) must come from GS1. Barcode generator draws them but can’t register them.'

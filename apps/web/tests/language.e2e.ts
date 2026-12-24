@@ -442,9 +442,10 @@ test.describe('display preferences', () => {
 	test('shortcut hints name the keys of the device, and touch screens get none', async ({
 		page,
 		browser,
-		baseURL
+		baseURL,
+		isMobile
 	}) => {
-		await page.setViewportSize({ width: 1280, height: 800 });
+		test.skip(isMobile, 'starts from a desktop and makes its own phone');
 		const pretend = (platform: string) => {
 			Object.defineProperties(Navigator.prototype, {
 				platform: { get: () => platform, configurable: true },

@@ -185,14 +185,17 @@ test(
 		await bar.getByRole('link', { name: 'Calculators' }).press('Enter');
 		await expect(page.getByRole('heading', { name: 'Calculators', exact: true })).toBeInViewport();
 		await expect(current).toHaveText('Calculators');
+		await expect(current).toBeInViewport({ ratio: 1 });
 
-		await page.getByRole('link', { name: 'See all 12 · Office' }).click();
+		const more = page.getByRole('link', { name: /^See all \d+ · Office$/ });
+		const count = Number((await more.textContent())!.match(/\d+/)![0]);
+		await more.click();
 		await expect(page).toHaveURL(`${baseURL}tools/office`);
 		await expect(page.locator('h1')).toHaveText('Office file converters');
 		await expect(current).toHaveText('Office');
 		await expect(current).toHaveAttribute('aria-current', 'page');
-		const tools = page.getByRole('region', { name: 'All 12 tools' });
-		await expect(tools.locator('a.tile')).toHaveCount(12);
+		const tools = page.getByRole('region', { name: `All ${count} tools` });
+		await expect(tools.locator('a.tile')).toHaveCount(count);
 		// One engine runs them all: said once, and it isn't AI.
 		await expect(tools.getByText(/48 MB/)).toHaveCount(1);
 		await expect(page.locator('.page')).not.toContainText(/\bAI\b/);
