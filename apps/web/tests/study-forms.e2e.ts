@@ -352,7 +352,7 @@ test('deposits: matches published recurring deposit figures and shows a schedule
 	await expect(answer).toContainText('1,09,061.66');
 	await expect(answer).toContainText('28 February 2029');
 	await expect(output(page).getByRole('table')).toContainText('2028-02-29');
-	await select(page, 'What happens to the interest').selectOption('payout');
+	await page.getByRole('radio', { name: 'Paid out to you regularly' }).click();
 	await expect(answer).toContainText('1,750.00 every quarter');
 	// 1,750 ÷ (1.0058333² + 1.0058333 + 1)
 	await select(page, 'How often it is paid out').selectOption('month');

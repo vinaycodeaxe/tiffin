@@ -116,13 +116,18 @@
 			bind:value={entry.start}
 		/>
 		{#if fixed}
-			<label>
-				{tr('What happens to the interest')}
-				<select class="input" bind:value={interest}>
-					<option value="reinvest">{tr('Added to the deposit until maturity')}</option>
-					<option value="payout">{tr('Paid out to you regularly')}</option>
-				</select>
-			</label>
+			<!-- Not a drop-down: on a narrow phone it would cut the first choice off. -->
+			<div class="choice">
+				<span aria-hidden="true">{tr('What happens to the interest')}</span>
+				<Segmented
+					label={tr('What happens to the interest')}
+					bind:value={interest}
+					options={[
+						{ value: 'reinvest', label: 'Added to the deposit until maturity' },
+						{ value: 'payout', label: 'Paid out to you regularly' }
+					]}
+				/>
+			</div>
 			{#if paysOut}
 				<label>
 					{tr('How often it is paid out')}
@@ -254,6 +259,13 @@
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: var(--s-2);
+	}
+	.choice {
+		display: grid;
+		justify-items: start;
+		gap: var(--s-1);
+		font-size: var(--fs-14);
+		font-weight: 600;
 	}
 	.basis {
 		display: grid;
