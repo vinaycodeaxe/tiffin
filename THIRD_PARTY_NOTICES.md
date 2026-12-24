@@ -25,6 +25,8 @@ the full licence texts and every package's licence files and copyright notices a
 | @fontsource-variable/geist | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/geist> |
 | @fontsource-variable/geist-mono | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/geist-mono> |
 | @fontsource/atkinson-hyperlegible-next | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/atkinson-hyperlegible-next> |
+| @fontsource/caveat | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/caveat> |
+| @fontsource/kalam | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/kalam> |
 | @huggingface/jinja | 0.5.13 | MIT | <https://github.com/huggingface/huggingface.js#readme> |
 | @huggingface/tokenizers | 0.2.0 | Apache-2.0 | <https://github.com/huggingface/tokenizers.js#readme> |
 | @huggingface/transformers | 4.3.2 | Apache-2.0 | <https://github.com/huggingface/transformers.js#readme> |

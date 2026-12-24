@@ -206,6 +206,12 @@
 			license: 'OFL-1.1',
 			use: 'Readable font option'
 		},
+		{
+			name: 'Kalam & Caveat',
+			by: 'Indian Type Foundry & the Caveat Project Authors',
+			license: 'OFL-1.1',
+			use: 'Handwriting styles'
+		},
 		{ name: 'Lucide', by: 'Lucide contributors', license: 'ISC', use: 'Icons' },
 		{ name: 'Svelte & SvelteKit', by: 'Svelte contributors', license: 'MIT', use: 'App framework' }
 	];

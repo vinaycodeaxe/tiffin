@@ -244,6 +244,12 @@ importers:
       '@fontsource/atkinson-hyperlegible-next':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/caveat':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/kalam':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@matbee/libreoffice-converter':
         specifier: 2.7.2
         version: 2.7.2(jszip@3.10.2)(sharp@0.35.6(@types/node@26.6.12))
@@ -828,6 +834,12 @@ packages:
 
   '@fontsource/atkinson-hyperlegible-next@5.3.1':
     resolution: {integrity: sha512-1rns40sm/+KEdu4BfW71d5UTU/+VzuilnIyPSs/kWNl0hzJs43MPhzD9FlUopzNWK+zLOILcYFauymy8tLJN/A==}
+
+  '@fontsource/caveat@5.3.1':
+    resolution: {integrity: sha512-iLWolDy4/kxYfQBOOfiTDNqTCKuGon5sU29GDXPyYJbR3FZABOpjQf+FTnEFhv7yCIY6klQZ1ex6oBi3umnSsQ==}
+
+  '@fontsource/kalam@5.3.1':
+    resolution: {integrity: sha512-QpaS1JPtB6h3nSMars+m4XQzTmPFzIjLbpufaRO1V3CuLLbYFkCnw2T75BoHvGsvAveIM/0FMV9K9NnayEDtZw==}
 
   '@huggingface/jinja@0.5.13':
     resolution: {integrity: sha512-jM17MqFily1iyT/1LD3r5w8/CZiyapVB0+7vOw48PfVtzyKsXStmHE4jVTyDAD05Tqv3un1xrS9ILUU1ugQAYQ==}
@@ -3442,6 +3454,10 @@ snapshots:
   '@fontsource-variable/geist@5.3.1': {}
 
   '@fontsource/atkinson-hyperlegible-next@5.3.1': {}
+
+  '@fontsource/caveat@5.3.1': {}
+
+  '@fontsource/kalam@5.3.1': {}
 
   '@huggingface/jinja@0.5.13': {}
 

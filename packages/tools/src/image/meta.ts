@@ -392,6 +392,32 @@ export const upscale = defineTool({
 	}
 });
 
+export const nameDate = defineTool({
+	id: 'image.name-date',
+	version: 1,
+	title: 'Photo name and date stamp',
+	summary: 'Add a strip with a name and date to a photo. Save a JPG within the KB range you set.',
+	category: 'image',
+	keywords: ['add name and date to photo', 'name on photo', 'date on photo', 'photo with name and date', 'write name on photo', 'photo date stamp', 'name strip', 'date of photo'],
+	icon: 'id-card',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/heic', 'image/heif'],
+	produces: ['image/jpeg'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'name-date',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Add name and date to a photo — save a JPG in KB',
+		answer: 'Add a name and date strip to a photo without uploading it. Choose where the strip goes and the date format, then save a JPG between the smallest and largest size you set in KB.',
+		steps: ['Choose a photo, or try the sample.', 'Type the name, pick the date and its format, and check the preview.', 'Enter the smallest and largest size in KB, then download the JPG.'],
+		limits: ['Add a strip only if your form asks for one. Many forms want a photo without text.', 'Large photos are saved with fewer pixels, so they stay clear at your KB size.', 'The saved copy leaves out location and camera details.']
+	}
+});
+
 export const passport = defineTool({
 	id: 'image.passport',
 	version: 1,
@@ -420,6 +446,7 @@ export const passport = defineTool({
 	packs: ['face-detect', 'bg-fast'],
 	memoryFactor: 12,
 	camera: 'user',
+	next: ['image.name-date'],
 	params: [
 		{
 			id: 'preset',

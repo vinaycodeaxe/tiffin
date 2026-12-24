@@ -87,6 +87,67 @@ export const percentage = defineTool({
 	}
 });
 
+export const cgpa = defineTool({
+	...studio(),
+	id: 'calc.cgpa',
+	version: 1,
+	title: 'CGPA calculator',
+	summary: 'SGPA and CGPA from credits and grades, a percentage by your own rule and a target planner.',
+	category: 'calculator',
+	keywords: ['cgpa to percentage', 'sgpa calculator', 'sgpa to cgpa', 'gpa calculator', 'grade point average', 'semester grades', 'credits', 'grade points', 'university marks'],
+	icon: 'graduation-cap',
+	ui: 'calc-cgpa',
+	maxFiles: 0,
+	temporary: true,
+	seo: {
+		title: 'CGPA to percentage and SGPA calculator',
+		answer: 'Enter credits and grades to get the SGPA for each semester and your overall CGPA, or start from a CGPA you already have. Convert it with your university’s percentage rule and find the SGPA you need to reach a target.',
+		steps: ['Check the grade scale and change it to match your university’s.', 'Add each subject’s credits and grade, or enter an SGPA or CGPA you already have.', 'Enter your university’s percentage rule, then a target CGPA to plan the credits ahead.'],
+		limits: ['The scale starts with the grades the UGC suggests. Your university may use others, or leave out failed subjects.', 'There’s no single rule for turning CGPA into a percentage. Use the one your university publishes.', 'This is a calculation from what you enter, not an official result.']
+	}
+});
+
+export const attendance = defineTool({
+	...studio(),
+	id: 'calc.attendance',
+	version: 1,
+	title: 'Attendance calculator',
+	summary: 'Attendance for each subject, and how many classes you can miss or must attend.',
+	category: 'calculator',
+	keywords: ['75 attendance calculator', '75 percent attendance', 'attendance percentage', 'bunk calculator', 'classes i can miss', 'classes to attend', 'short attendance', 'college attendance', 'lectures'],
+	icon: 'calendar-check',
+	ui: 'calc-attendance',
+	maxFiles: 0,
+	temporary: true,
+	seo: {
+		title: '75% attendance calculator — classes you can miss',
+		answer: 'Enter the classes held and attended to see your attendance. Find out how many you can still miss, or how many you must attend, to reach 75% or another target.',
+		steps: ['Set your target. It starts at 75%.', 'Enter the classes attended and held for each subject. Add the classes left if you know them.', 'Read what each subject needs, and your attendance across all of them.'],
+		limits: ['Colleges can treat leave, late arrival and practicals differently. Check how yours counts them.', 'Up to 20 subjects. Nothing is saved when you leave.']
+	}
+});
+
+export const numberWords = defineTool({
+	...studio(),
+	id: 'calc.number-words',
+	version: 1,
+	title: 'Number to words',
+	summary: 'Write numbers in English or Hindi words, with lakh and crore, currency or cheque wording.',
+	category: 'calculator',
+	keywords: ['amount in words', 'rupees in words', 'cheque amount in words', 'number in words', 'number to words in hindi', 'lakh crore in words', 'digits to words', 'numbers to text', 'spell number'],
+	icon: 'whole-word',
+	ui: 'calc-number-words',
+	produces: ['text/csv'],
+	maxFiles: 0,
+	temporary: true,
+	seo: {
+		title: 'Number to words converter — rupees in lakh and crore',
+		answer: 'Turn a number into words in English or Hindi. Choose lakh and crore or million and billion, and write it as a plain number, a currency amount or a cheque line. Convert a whole list at once.',
+		steps: ['Type a number, or paste a list with one number on each line.', 'Choose the language, number system and wording.', 'Copy the words, or save a list as a CSV file.'],
+		limits: ['Up to 18 digits before the decimal point and 500 numbers at a time.', 'Money amounts take up to two decimal places and are never rounded.', 'Hindi words use the Central Hindi Directorate’s standard spellings. Check your bank’s wording before you write a cheque.']
+	}
+});
+
 export const statistics = defineTool({
 	...studio(),
 	id: 'calc.statistics',
