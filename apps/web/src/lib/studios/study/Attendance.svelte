@@ -104,7 +104,14 @@
 			<Button icon="sparkles" size="sm" onclick={example}>{tr('Try a sample')}</Button>
 		</div>
 		<Field label={tr('Target attendance (%)')} bind:value={target} />
-		<Rows bind:items={courses} label={tr('Subject')} max={MAX_COURSES} create={blank}>
+		<Rows
+			bind:items={courses}
+			title={(index) => tr('Subject {index}', { index })}
+			addLabel={tr('Add subject')}
+			removeLabel={(index) => tr('Remove subject {index}', { index })}
+			max={MAX_COURSES}
+			create={blank}
+		>
 			{#snippet children(course: ClassCount)}
 				<Field
 					label={tr('Subject name (optional)')}

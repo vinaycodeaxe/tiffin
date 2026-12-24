@@ -122,7 +122,7 @@
 				<select class="input" bind:value={letters}>
 					<option value="title">{tr('Capitals at the start of each word')}</option>
 					<option value="sentence">{tr('One capital at the start')}</option>
-					<option value="upper">{tr('ALL CAPITALS')}</option>
+					<option value="upper">{tr('All capitals')}</option>
 				</select>
 			</label>
 		{/if}

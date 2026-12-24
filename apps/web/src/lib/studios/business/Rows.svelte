@@ -3,18 +3,26 @@
 	import { tick, type Snippet } from 'svelte';
 	import Button from '#lib/ui/Button.svelte';
 
+	/**
+	 * `label` is what a line is called, also within a sentence such as “Add {label}”. For a word with several
+	 * meanings, say everything in full instead with `title`, `addLabel` and `removeLabel`.
+	 */
 	let {
 		items = $bindable(),
-		label,
+		label = '',
+		title = (index) => `${label} ${index}`,
 		addLabel,
+		removeLabel = (index) => tr('Remove {label} {index}', { label: label.toLowerCase(), index }),
 		create,
 		min = 1,
 		max,
 		children
 	}: {
 		items: T[];
-		label: string;
+		label?: string;
+		title?: (index: number) => string;
 		addLabel?: string;
+		removeLabel?: (index: number) => string;
 		create: () => T;
 		min?: number;
 		max: number;
@@ -41,11 +49,11 @@
 <div class="rows" bind:this={list}>
 	{#each items as item, i (item)}
 		<fieldset>
-			<legend>{label} {i + 1}</legend>
+			<legend>{title(i + 1)}</legend>
 			{@render children(item)}
 			{#if items.length > min}
 				<Button variant="ghost" size="sm" icon="trash" onclick={() => remove(i)}>
-					{tr('Remove {label} {index}', { label: label.toLowerCase(), index: i + 1 })}
+					{removeLabel(i + 1)}
 				</Button>
 			{/if}
 		</fieldset>
