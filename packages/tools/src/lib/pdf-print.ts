@@ -3,8 +3,8 @@ import type { Box } from './pdf-crop';
 import { visiblePage } from './pdf-edit';
 
 /** Use a disposable source document. Embed together to share images and fonts across sheets. */
-export async function printPages(src: PDFDocument, out: PDFDocument) {
-	const pages = src.getPages();
+export async function printPages(src: PDFDocument, out: PDFDocument, only?: number) {
+	const pages = only === undefined ? src.getPages() : [src.getPage(only)];
 	if (src.catalog.has(PDFName.of('AcroForm'))) {
 		src.getForm().flatten();
 		await src.flush();
