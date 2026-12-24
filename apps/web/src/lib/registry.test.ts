@@ -246,6 +246,23 @@ describe('file suggestions', () => {
 		expect(goals('image/png', 'application/pdf')).toEqual([]);
 		expect(goals('video/mp4')).toContain('media.redact');
 		expect(goals('video/mp4', 'video/webm')).not.toContain('media.redact');
+		expect(goals('text/plain')).toContain('pdf.whatsapp');
+		expect(goals('text/markdown')).toEqual([]);
+	});
+
+	it('starts with what most people do with a file', () => {
+		const office = 'application/vnd.openxmlformats-officedocument.';
+		const first = (type: string) => suggest(type).tools.slice(0, 3);
+		expect(first('application/zip')).toEqual(['archive.unzip', 'archive.extract', 'pdf.whatsapp']);
+		for (const [type, id] of [
+			[`${office}wordprocessingml.document`, 'office.word-to-pdf'],
+			[`${office}presentationml.presentation`, 'office.powerpoint-to-pdf'],
+			[`${office}spreadsheetml.sheet`, 'office.excel-to-pdf']
+		] as const) {
+			expect(first(type)[0]).toBe(id);
+			expect(suggest(type).tools.slice(0, 4)).toContain('office.compress');
+		}
+		expect(suggest('application/pdf').tools.slice(0, 9)).toContain('pdf.split');
 	});
 
 	it('keeps generic checks available after specific tools and excludes incomplete folder handoffs', () => {

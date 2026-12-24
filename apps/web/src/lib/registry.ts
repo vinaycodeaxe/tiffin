@@ -281,7 +281,10 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		// An any-file studio isn't a more specific match just because it needs two files.
 		if (t.temporary && t.accepts.includes('*/*')) return 300;
 		if ((t.minFiles ?? 1) > 1) return filePriority.length;
-		return t.accepts.includes('*/*') ? 200 : 100;
+		if (t.accepts.includes('*/*')) return 200;
+		// A ZIP is more often opened than turned from a chat into a PDF.
+		const popular = popularTools[t.category].indexOf(t.id);
+		return popular === -1 ? 100 : 50 + popular;
 	};
 	const recipes = homeRecipes.filter((r) => {
 		// Transcribe accepts audio too, but this recipe burns captions into the original videos.
@@ -310,6 +313,9 @@ export function dropChoices(files: Pick<TFile, 'type'>[], flattenedFolder = fals
 			: ['pdf.merge', 'email-ready-pdf', 'pdf.compress', 'locked-documents-zip'];
 	} else if (choices.has('media.compress')) {
 		ids = ['media.compress', 'media.redact', 'media.frames', 'auto-caption-video'];
+	} else if (single && choices.has('pdf.whatsapp') && choices.has('text.count')) {
+		// Plain text: notes, or a chat a phone exported.
+		ids = ['text.count', 'text.clean', 'pdf.whatsapp', 'media.tts'];
 	}
 	return {
 		goals: ids.map((id) => choices.get(id)).filter((item) => !!item),
