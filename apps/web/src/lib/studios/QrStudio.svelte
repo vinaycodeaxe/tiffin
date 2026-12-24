@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+	import { phrase, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
 
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
@@ -12,6 +12,7 @@
 		wifiPayload,
 		type Ecc
 	} from '@tiffin/tools/lib/qr';
+	import { readUpi, upiAmount, upiLink, upiProblem } from '@tiffin/tools/lib/upi';
 	import { isLoadFailure, loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
 	import { publicUrl } from '#lib/site.js';
@@ -35,7 +36,7 @@
 	});
 
 	// ── Create ──────────────────────────────────────────────
-	type Kind = 'text' | 'wifi' | 'contact' | 'email';
+	type Kind = 'text' | 'wifi' | 'contact' | 'email' | 'upi';
 	let kind = $state<Kind>('text');
 	let text = $state(publicUrl('/'));
 	let ssid = $state('');
@@ -46,6 +47,9 @@
 	let mailTo = $state('');
 	let mailSubject = $state('');
 	let mailBody = $state('');
+	let upi = $state({ vpa: '', name: '', amount: '', note: '' });
+	const upiIdProblem = $derived(upiProblem(upi.vpa));
+	const rupees = $derived(upiAmount(upi.amount));
 
 	let ecc = $state<Ecc>('M');
 	let size = $state(1024);
@@ -73,6 +77,10 @@
 					.join('&');
 				return `mailto:${mailTo}${qs ? `?${qs}` : ''}`;
 			}
+			case 'upi':
+				return upi.vpa.trim() && !upiIdProblem && upi.name.trim() && rupees !== null
+					? upiLink({ ...upi, amount: rupees })
+					: '';
 			default:
 				return text;
 		}
@@ -117,7 +125,9 @@
 			? `wifi-${ssid || 'network'}`
 			: kind === 'contact'
 				? `contact-${contact.name || 'card'}`
-				: 'qr-code'
+				: kind === 'upi'
+					? `upi-${upi.name.trim()}`
+					: 'qr-code'
 	);
 
 	async function savePng() {
@@ -267,7 +277,8 @@
 						{ value: 'text', label: 'Link / text' },
 						{ value: 'wifi', label: 'Wi-Fi' },
 						{ value: 'contact', label: 'Contact' },
-						{ value: 'email', label: 'Email' }
+						{ value: 'email', label: 'Email' },
+						{ value: 'upi', label: uiLabel('UPI payment') }
 					]}
 				/>
 				{#if kind === 'text'}
@@ -352,6 +363,68 @@
 							/>
 						</label>
 					</div>
+				{:else if kind === 'upi'}
+					<label class="field">
+						<span class="label">{tr('UPI ID to pay')}</span><input
+							dir="ltr"
+							class="input"
+							bind:value={upi.vpa}
+							placeholder="yourname@okbank"
+							autocomplete="off"
+							autocapitalize="off"
+							spellcheck="false"
+							aria-invalid={upiIdProblem ? true : undefined}
+							aria-describedby={upiIdProblem ? 'upi-id-problem' : undefined}
+						/>
+					</label>
+					{#if upiIdProblem}
+						<p class="err" id="upi-id-problem" role="alert">{tr(upiIdProblem)}</p>
+					{/if}
+					<label class="field">
+						<span class="label">{tr('Payee name')}</span><input
+							class="input"
+							bind:value={upi.name}
+							maxlength="99"
+							autocomplete="off"
+						/>
+					</label>
+					<div class="two level">
+						<label class="field">
+							<span class="label">{tr('Amount in ₹ (optional)')}</span><input
+								dir="ltr"
+								class="input"
+								inputmode="decimal"
+								bind:value={upi.amount}
+								autocomplete="off"
+								aria-invalid={rupees === null ? true : undefined}
+								aria-describedby={rupees === null ? 'upi-amount-problem' : undefined}
+							/>
+						</label>
+						<label class="field">
+							<span class="label">{tr('Note (optional)')}</span><input
+								class="input"
+								bind:value={upi.note}
+								maxlength="50"
+								autocomplete="off"
+							/>
+						</label>
+					</div>
+					{#if rupees === null}
+						<p class="err" id="upi-amount-problem" role="alert">
+							{tr('Enter an amount such as 250 or 99.50, up to ₹99,99,999.99.')}
+						</p>
+					{/if}
+					<p class="muted small">
+						{tr('Leave the amount empty to let the person paying type it.')}
+					</p>
+					<p class="remind">
+						<Icon name="badge-check" size={18} />
+						<span>
+							{tr(
+								'Before you print or share it, scan the code with a payment app and check the payee name it shows. That name comes from the bank. We only check that the ID is written correctly, not whose it is.'
+							)}
+						</span>
+					</p>
 				{:else}
 					<label class="field">
 						<span class="label">{tr('To')}</span><input
@@ -486,6 +559,7 @@
 					<ul class="found">
 						{#each found as f, i (i)}
 							{@const wifi = wifiInfo(f.value)}
+							{@const pay = readUpi(f.value)}
 							<li>
 								<div class="meta">
 									<span class="mono small muted">{f.format} · {f.source}</span>
@@ -495,14 +569,46 @@
 										Wi-Fi <strong>{wifi.ssid}</strong>{#if wifi.password}
 											{tr('· password')} <code>{wifi.password}</code>{/if}
 									</p>
+								{:else if pay}
+									<dl class="pay">
+										<dt>{tr('UPI ID to pay')}</dt>
+										<dd class="mono">{pay.vpa}</dd>
+										{#if pay.name}
+											<dt>{tr('Payee name')}</dt>
+											<dd>{pay.name}</dd>
+										{/if}
+										{#if pay.amount}
+											<dt>{tr('Amount')}</dt>
+											<dd>₹{pay.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</dd>
+										{/if}
+										{#if pay.note}
+											<dt>{tr('Note')}</dt>
+											<dd>{pay.note}</dd>
+										{/if}
+									</dl>
+									<p class="remind">
+										<Icon name="triangle-exclamation-point" size={18} />
+										<span>
+											{tr(
+												'Anyone can write any name in a code. Before you pay, check the payee name your payment app shows.'
+											)}
+										</span>
+									</p>
 								{:else}
 									<p class="val">{f.value}</p>
 								{/if}
 								<div class="actions">
 									<CopyButton
-										text={wifi?.password || f.value}
-										label={wifi?.password ? tr('Copy password') : tr('Copy')}
+										text={wifi?.password || pay?.vpa || f.value}
+										label={wifi?.password
+											? tr('Copy password')
+											: pay
+												? tr('Copy UPI ID')
+												: tr('Copy')}
 									/>
+									{#if pay}
+										<CopyButton text={f.value} label={tr('Copy link')} variant="ghost" />
+									{/if}
 									{#if isLink(f.value)}<Button
 											size="sm"
 											variant="ghost"
@@ -563,6 +669,10 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		gap: var(--s-3);
+	}
+	/* Boxes stay in line when one label needs two lines. */
+	.level {
+		align-items: end;
 	}
 	.check {
 		display: inline-flex;
@@ -645,6 +755,32 @@
 	}
 	.small {
 		font-size: var(--fs-12);
+	}
+	.remind {
+		display: flex;
+		gap: 8px;
+		padding: var(--s-3);
+		border: 1px solid var(--line);
+		border-radius: var(--r-input);
+		background: var(--tile);
+		font-size: var(--fs-14);
+	}
+	.remind :global(svg) {
+		flex: none;
+	}
+	.pay {
+		margin: 0;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: var(--s-1) var(--s-3);
+		font-size: var(--fs-14);
+		overflow-wrap: anywhere;
+	}
+	.pay dt {
+		color: var(--muted);
+	}
+	.pay dd {
+		margin: 0;
 	}
 	.cam {
 		width: 100%;

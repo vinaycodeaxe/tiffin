@@ -29,6 +29,7 @@
 		"@mediabunny/mp3-encoder": "^1.66.7",
 		"@sqlite.org/sqlite-wasm": "3.55.0-build1",
 		"@tiffin/core": "workspace:*",
+		"@visioncortex/vtracer": "1.0.0",
 		"@zip.js/zip.js": "^2.25.1",
 		"@zxcvbn-ts/core": "^4.3.0",
 		"@zxcvbn-ts/language-common": "^4.2.0",

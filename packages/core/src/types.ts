@@ -148,6 +148,8 @@ export interface ToolMeta {
 	 * the follow-up tool's own minimum (it's skipped, with a log line, below it).
 	 */
 	then?: { when: string; tool: string; params?: Params; minFiles?: number };
+	/** A `map` tool that makes one result from all its files, like `reduce`, while the param `when` equals this value. */
+	combine?: { when: string; equals: string };
 }
 
 /** Required when authoring a tool. The searchable runtime catalogue doesn't carry page guides. */

@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		accepts,
+		combines,
 		encodeRecipe,
 		formatBytes,
 		paramActive,
@@ -59,7 +60,7 @@
 	let runs = $state(0);
 	let ran = $state.raw<{ files: TFile[]; params: string }>();
 
-	const reduce = $derived(tool.batch === 'reduce');
+	const reduce = $derived(combines(tool, params));
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
 	const privateChoices = $derived(
 		zipSelection ||
@@ -158,6 +159,7 @@
 			'image-crop': () => import('./CropAssist.svelte'),
 			'image-areas': () => import('./AreasAssist.svelte'),
 			'image-palette': () => import('./PaletteAssist.svelte'),
+			'image-trace': () => import('./TraceAssist.svelte'),
 			'zip-contents': () => import('./ZipAssist.svelte'),
 			'archive-tree': () => import('./ArchiveAssist.svelte')
 		};
@@ -180,6 +182,20 @@
 		if (privateMode || started !== revision || zipSelection) return;
 		if (!tool.privateWorkspace) shelf.add(t);
 		addTFiles(t);
+	}
+
+	/** Drawn on the device after a click, and never put on the shelf as an input. */
+	async function trySample() {
+		const started = revision;
+		const [{ sampleFiles }, { default: logo }] = await Promise.all([
+			import('#lib/recipes/samples.js'),
+			import('#lib/recipes/sample-logo.svg')
+		]);
+		const inputs = await sampleFiles('logo', logo);
+		// A file chosen meanwhile takes precedence.
+		if (started !== revision || files.length) return;
+		addTFiles(inputs);
+		sample = true;
 	}
 
 	function move(from: number, to: number) {
@@ -294,6 +310,12 @@
 				>
 					{initials ? tr('Clear & return to logos') : tr('Use initials or emoji')}
 				</Button>
+			</div>
+		{/if}
+		{#if tool.ui === 'image-trace' && !files.length}
+			<div class="card inputs">
+				<p>{tr('No picture to hand? Trace a small sample logo to see what you get.')}</p>
+				<Button icon="spline" onclick={trySample}>{tr('Try a sample logo')}</Button>
 			</div>
 		{/if}
 		{#if initials}

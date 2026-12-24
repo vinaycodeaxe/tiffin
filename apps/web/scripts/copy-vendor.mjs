@@ -22,6 +22,7 @@ import { licenseOf, VENDORED_FILE } from '../licenses.config.js';
 import { icons } from '../src/lib/ui/icons.ts';
 import { patchGlue, esmGlue, officeNotice } from './office-glue.mjs';
 import { check as checkOfficePack } from './office-pack.mjs';
+import { vtracerModule } from './vtracer-glue.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, '../static/vendor');
@@ -136,6 +137,23 @@ cpSync(join(rnnoise, 'LICENSE'), join(vendor, 'rnnoise/LICENSE-rnnoise-wasm.txt'
 cpSync(
 	join(here, 'licenses/RNNoise-BSD-3-Clause.txt'),
 	join(vendor, 'rnnoise/LICENSE-RNNoise.txt')
+);
+
+// VTracer (MIT or Apache-2.0) for Image to SVG: 0.7 MB, fetched when a picture is first traced. The package has
+// no licence file, so its own and those of the crates compiled into it come from licenses/notices/.
+const vtracer = pkgDir('@visioncortex/vtracer');
+mkdirSync(join(vendor, 'vtracer'), { recursive: true });
+writeFileSync(
+	join(vendor, 'vtracer/vtracer.mjs'),
+	vtracerModule(readFileSync(join(vtracer, 'pkg/vtracer_wasm.js'), 'utf8'))
+);
+cpSync(join(vtracer, 'pkg/vtracer_wasm_bg.wasm'), join(vendor, 'vtracer/vtracer.wasm'));
+const vtNotices = join(here, '../licenses/notices/@visioncortex/vtracer');
+writeFileSync(
+	join(vendor, 'vtracer/LICENSE.txt'),
+	['VTracer-LICENSE.txt', 'Rust-crates-LICENSES.txt']
+		.map((f) => readFileSync(join(vtNotices, f), 'utf8').trim())
+		.join('\n\n\n') + '\n'
 );
 
 // eSpeak NG (GPL-3.0-or-later) for text to speech, as a program of its own: built from release 1.52.0 by

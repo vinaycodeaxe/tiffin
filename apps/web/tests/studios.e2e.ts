@@ -69,6 +69,42 @@ test.describe('studios', () => {
 		await expect(page.getByText('https://example.org/tiffin-e2e').last()).toBeVisible();
 	});
 
+	test('QR: a UPI payment code checks the ID and scans back with a reminder to check the payee', async ({
+		page
+	}) => {
+		await page.goto('tools/qr-codes');
+		await page.getByRole('radio', { name: 'UPI payment' }).click();
+		const save = page.getByRole('button', { name: 'PNG' });
+		await page.getByLabel('UPI ID to pay').fill('chai@gmail.com');
+		await expect(page.getByRole('main').getByRole('alert')).toContainText('email address');
+		await page.getByLabel('UPI ID to pay').fill('chai.point@okhdfcbank');
+		await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+		await expect(save).toBeDisabled();
+		await page.getByLabel('Payee name').fill('चाय & Co');
+		await expect(page.getByText('check the payee name it shows')).toBeVisible();
+		const scan = async () => {
+			const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
+			const png = await downloaded(download);
+			await page.getByRole('radio', { name: 'Scan' }).click();
+			await page
+				.locator('input[type=file]')
+				.first()
+				.setInputFiles([{ name: 'upi.png', mimeType: 'image/png', buffer: png }]);
+			const found = page.locator('.found li').first();
+			await expect(found).toContainText('chai.point@okhdfcbank');
+			await expect(found).toContainText('check the payee name your payment app shows');
+			return found;
+		};
+		// The amount is optional: without one, the person paying types it.
+		const open = await scan();
+		await expect(open).toContainText('चाय & Co');
+		await expect(open).not.toContainText('₹');
+		await page.getByRole('radio', { name: 'Create' }).click();
+		await page.getByLabel('Amount in ₹ (optional)').fill('1,250.5');
+		await page.getByLabel('Note (optional)').fill('Table 4');
+		await expect(await scan()).toContainText(/₹1,250\.50\s*Note\s*Table 4/);
+	});
+
 	test('passwords are generated with the chosen length', async ({ page }) => {
 		await page.goto('tools/password-generator');
 		const value = await page.locator('output.value').textContent();

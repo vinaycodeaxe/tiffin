@@ -37,7 +37,7 @@ export const qr = defineTool({
 	title: 'QR codes',
 	summary: 'Make QR codes for links, Wi-Fi and contacts — or scan one from an image.',
 	category: 'utility',
-	keywords: ['qr code generator', 'qr scanner', 'wifi qr', 'vcard', 'barcode', 'scan qr'],
+	keywords: ['qr code generator', 'qr scanner', 'wifi qr', 'vcard', 'barcode', 'scan qr', 'upi qr code generator', 'upi payment qr', 'payment qr code', 'upi id to qr', 'bhim upi'],
 	icon: 'qr-code',
 	kind: 'studio',
 	accepts: ['image/*'],
@@ -48,10 +48,14 @@ export const qr = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
-		title: 'QR code generator — links, Wi-Fi and contacts',
+		title: 'QR code generator — UPI QR code, Wi-Fi and links',
+		lead: 'Make a code for a link, Wi-Fi, a contact, an email or a UPI payment. Or scan one from a picture.',
 		answer: 'Create permanent QR codes (no tracking redirects) for links, Wi-Fi and contacts, export PNG or SVG, and decode QR codes from images.',
 		steps: ['Pick a type and fill in the details.', 'Adjust colours and size.', 'Download PNG or SVG — or switch to Scan and drop an image.'],
-		faq: [{ q: 'Do these QR codes expire?', a: 'Never. The data is encoded directly in the code — there is no redirect service.' }]
+		faq: [
+			{ q: 'Do these QR codes expire?', a: 'Never. The data is encoded directly in the code — there is no redirect service.' },
+			{ q: 'How do I make a UPI QR code?', a: 'Choose UPI payment, then enter the UPI ID and the payee name. Add an amount, or leave it empty so the person paying types it. Any UPI app can scan the code. Scan it yourself first and check the payee name your payment app shows.' }
+		]
 	}
 });
 

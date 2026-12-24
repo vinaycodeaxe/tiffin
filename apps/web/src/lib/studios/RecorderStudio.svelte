@@ -14,6 +14,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import CameraStill from './CameraStill.svelte';
+	import { accessProblem } from './devices/access.svelte.js';
 	import { studioDownloads } from './downloads';
 
 	type Source = 'screen' | 'camera' | 'mic' | 'photo';
@@ -101,21 +102,10 @@
 	}
 
 	function explain(e: unknown, what: string): UiMessage {
-		const name = (e as DOMException)?.name;
-		if (name === 'NotAllowedError' || name === 'SecurityError')
-			return phrase(
-				'Access to the {what} was blocked. Allow it in your browser’s site settings, then try again.',
-				{ what: phrase(what) }
-			);
-		if (name === 'NotFoundError' || name === 'OverconstrainedError')
-			return phrase('No {what} was found on this device.', { what: phrase(what) });
-		if (name === 'NotReadableError')
-			return phrase('The {what} is in use by another app. Close it and try again.', {
-				what: phrase(what)
-			});
-		return phrase('Couldn’t start recording: {value}', {
-			value: (e as Error)?.message ?? String(e)
-		});
+		return (
+			accessProblem(e, what) ??
+			phrase('Couldn’t start recording: {value}', { value: (e as Error)?.message ?? String(e) })
+		);
 	}
 
 	async function start() {

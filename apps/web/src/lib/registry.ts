@@ -1,7 +1,9 @@
 import {
 	accepts,
+	combines,
 	overlaps,
 	parameterLabels,
+	resolveParams,
 	secretFields,
 	ToolRegistry,
 	validateRecipe,
@@ -411,9 +413,17 @@ export function recipeSteps(recipe: Pick<Recipe, 'steps'>): StepInfo[] {
 
 /** Only what the runner shows before a run. Starter pages get this at build time, not every tool's options and SEO. */
 export function recipeInfo(recipe: Recipe) {
-	const first = registry.get(recipe.steps[0]?.tool ?? '');
+	const start = recipe.steps[0];
+	const first = registry.get(start?.tool ?? '');
+	const together = !!first && combines(first, resolveParams(first.params, start?.params));
 	return {
-		first: first ? { title: first.title, accepts: first.accepts, batch: first.batch } : null,
+		first: first
+			? {
+					title: first.title,
+					accepts: first.accepts,
+					batch: together ? 'reduce' : first.batch
+				}
+			: null,
 		steps: recipe.steps.map((s) => {
 			const tool = registry.get(s.tool);
 			return {

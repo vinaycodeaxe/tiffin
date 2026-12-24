@@ -1,4 +1,5 @@
-import { renameFile, ToolError, type DeviceInfo, type Params, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, ToolError, type DeviceInfo, type Params, type RunFn } from '@tiffin/core';
+import { setDpi } from '../lib/dpi';
 import {
 	createCanvas,
 	ctx2d,
@@ -12,9 +13,10 @@ import {
 	percentageSize,
 	resizeTo,
 	roundCorners,
+	toCanvas,
 	type ImageFormat
 } from '../lib/image';
-import { bool, makeFile, num, str } from '../lib/util';
+import { bool, makeFile, num, str, u8Part } from '../lib/util';
 
 const PRESETS: Record<string, { w: number; h: number; fit?: string }> = {
 	'square-1080': { w: 1080, h: 1080, fit: 'cover' },
@@ -30,23 +32,55 @@ export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
 	const bitmap = await decodeImage(f, ctx.device);
 	const background = str(params.background, '#ffffff');
+	const corners = num(params.corners);
+	const chosen = str(params.format, 'keep');
+	const samePixels = params.preset === 'dpi';
+	const dpi = Math.round(num(samePixels ? params.dpi : params.printDpi));
+	const explain = ({ width, height }: { width: number; height: number }) => {
+		const cm = (px: number) => ((px / dpi) * 2.54).toFixed(1);
+		ctx.log(
+			phrase('{name}: {dpi} DPI, so {width}×{height} px print at {w}×{h} cm. DPI alone does not change the pixels.', {
+				name: f.name,
+				dpi,
+				width,
+				height,
+				w: cm(width),
+				h: cm(height)
+			})
+		);
+	};
+	// Nothing to redraw: change the header and copy the picture as it is.
+	if (samePixels && !corners && !(num(params.rotate) % 360) && !bool(params.flip) && (chosen === 'keep' || FORMAT_MIME[chosen as ImageFormat] === f.type)) {
+		const bytes = setDpi(new Uint8Array(await f.blob.arrayBuffer()), f.type, dpi);
+		if (bytes) {
+			explain(bitmap);
+			bitmap.close();
+			return [makeFile(renameFile(f.name, { suffix: `${dpi}dpi` }), f.type, u8Part(bytes))];
+		}
+	}
 	let out: OffscreenCanvas;
 	try {
 		out = resize(bitmap, params, ctx.device, background);
-		ctx.log(`${f.name}: ${bitmap.width}×${bitmap.height} → ${out.width}×${out.height}`);
+		if (!samePixels) ctx.log(`${f.name}: ${bitmap.width}×${bitmap.height} → ${out.width}×${out.height}`);
 	} finally {
 		bitmap.close();
 	}
-	const corners = num(params.corners);
 	if (corners > 0) roundCorners(out, corners);
-	const chosen = str(params.format, 'keep');
 	const format: ImageFormat = corners > 0 ? 'png' : chosen === 'keep' ? keepFormat(f.type, hasAlpha(out, out.width, out.height)) : (chosen as ImageFormat);
+	if (dpi > 0 && format !== 'jpeg' && format !== 'png')
+		throw new ToolError('Only JPG and PNG files can store a DPI here.', 'Choose one of them as the format.');
 	// The application studio requests a single encode after fitting, without a lossy intermediate.
 	const target = num(params.targetBytes);
 	const blob = target > 0 && format !== 'png'
 		? (await encodeToTarget(out, format, target, background)).blob
 		: await encodeImage(out, format, num(params.quality, 88), background);
-	return [makeFile(renameFile(f.name, { ext: FORMAT_EXT[format], suffix: `${out.width}x${out.height}` }), FORMAT_MIME[format], blob)];
+	const name = renameFile(f.name, { ext: FORMAT_EXT[format], suffix: samePixels ? `${dpi}dpi` : `${out.width}x${out.height}` });
+	if (dpi > 0) {
+		explain(out);
+		const bytes = setDpi(new Uint8Array(await blob.arrayBuffer()), FORMAT_MIME[format], dpi)!;
+		return [makeFile(name, FORMAT_MIME[format], u8Part(bytes))];
+	}
+	return [makeFile(name, FORMAT_MIME[format], blob)];
 };
 
 function resize(bitmap: ImageBitmap, params: Params, device: DeviceInfo, background: string) {
@@ -68,6 +102,7 @@ function resize(bitmap: ImageBitmap, params: Params, device: DeviceInfo, backgro
 
 	const sw = source.width;
 	const sh = source.height;
+	if (params.preset === 'dpi') return source === bitmap ? toCanvas(bitmap) : (source as OffscreenCanvas);
 	if (params.preset === 'percent') {
 		const { w, h } = percentageSize(sw, sh, num(params.percent, 100), device);
 		return resizeTo(source, w, h);

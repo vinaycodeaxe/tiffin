@@ -466,7 +466,7 @@ test('accepts editable signature and certificate limits in the existing transfor
 	await page.goto('tools/signature-extractor');
 	const sig = await signaturePhoto(page);
 	await page.locator('input[type=file]').first().setInputFiles(pngFile('sig.png', sig));
-	await page.getByRole('radio', { name: /Custom form/ }).click();
+	await page.getByLabel('Save as').selectOption('custom-form');
 	await page.getByLabel('Form width').fill('525');
 	await page.getByLabel('Form height').fill('170');
 	await page.getByLabel('Minimum size').fill('18');

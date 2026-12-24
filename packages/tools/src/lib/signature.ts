@@ -115,14 +115,14 @@ export interface Box {
 	h: number;
 }
 
-/** Bounding box of the ink, padded, or null when there is none. */
-export function inkBounds(alpha: Uint8Array, w: number, h: number, pad = 0.03): Box | null {
-	let minX = w;
-	let minY = h;
+/** The smallest box around the ink inside an area, or null when there is none. */
+function inkExtent(alpha: Uint8Array, w: number, area: Box): Box | null {
+	let minX = Infinity;
+	let minY = Infinity;
 	let maxX = -1;
 	let maxY = -1;
-	for (let y = 0; y < h; y++) {
-		for (let x = 0; x < w; x++) {
+	for (let y = area.y; y < area.y + area.h; y++) {
+		for (let x = area.x; x < area.x + area.w; x++) {
 			if (alpha[y * w + x]! > 48) {
 				if (x < minX) minX = x;
 				if (x > maxX) maxX = x;
@@ -131,11 +131,17 @@ export function inkBounds(alpha: Uint8Array, w: number, h: number, pad = 0.03): 
 			}
 		}
 	}
-	if (maxX < 0) return null;
-	const p = Math.max(4, Math.round(Math.max(maxX - minX, maxY - minY) * pad));
-	const x = Math.max(0, minX - p);
-	const y = Math.max(0, minY - p);
-	return { x, y, w: Math.min(w, maxX + p + 1) - x, h: Math.min(h, maxY + p + 1) - y };
+	return maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+/** Bounding box of the ink, padded, or null when there is none. */
+export function inkBounds(alpha: Uint8Array, w: number, h: number, pad = 0.03): Box | null {
+	const ink = inkExtent(alpha, w, { x: 0, y: 0, w, h });
+	if (!ink) return null;
+	const p = Math.max(4, Math.round((Math.max(ink.w, ink.h) - 1) * pad));
+	const x = Math.max(0, ink.x - p);
+	const y = Math.max(0, ink.y - p);
+	return { x, y, w: Math.min(w, ink.x + ink.w + p) - x, h: Math.min(h, ink.y + ink.h + p) - y };
 }
 
 /** The pen's colour: the median of solidly inked pixels, deepened a little (photos wash ink out). */
@@ -176,4 +182,103 @@ export function compose(alpha: Uint8Array, w: number, box: Box, colour: [number,
 		}
 	}
 	return out;
+}
+
+/**
+ * Exactly `count` signatures written one below the other, from top to bottom, or null when the photo doesn't
+ * clearly show them. Dots and underlines sit closer to their signature than the signatures do to each other.
+ */
+export function stackedSignatures(alpha: Uint8Array, w: number, h: number, count = 3): Box[] | null {
+	type Band = Box & { inner: number };
+	const bands: Band[] = [];
+	let band: { y: number; left: number; right: number } | null = null;
+	for (let y = 0; y <= h; y++) {
+		let left = w;
+		let right = -1;
+		if (y < h)
+			for (let x = 0; x < w; x++)
+				if (alpha[y * w + x]! > 48) {
+					left = Math.min(left, x);
+					right = x;
+				}
+		if (right >= 0) {
+			band ??= { y, left, right };
+			band.left = Math.min(band.left, left);
+			band.right = Math.max(band.right, right);
+		} else if (band) {
+			bands.push({ x: band.left, y: band.y, w: band.right - band.left + 1, h: y - band.y, inner: 0 });
+			band = null;
+		}
+	}
+	const gap = (i: number) => bands[i + 1]!.y - bands[i]!.y - bands[i]!.h;
+	const gaps = () => bands.slice(1).map((_, i) => gap(i));
+	while (bands.length > count) {
+		const i = gaps().reduce((best, g, at, all) => (g < all[best]! ? at : best), 0);
+		const [a, b] = [bands[i]!, bands[i + 1]!];
+		const x = Math.min(a.x, b.x);
+		bands.splice(i, 2, { x, y: a.y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: b.y + b.h - a.y, inner: Math.max(a.inner, b.inner, gap(i)) });
+	}
+	if (bands.length < count) return null;
+	const least = (sizes: number[]) => Math.min(...sizes) / Math.max(...sizes);
+	// A signature with a name and a date under it also makes three rows, but not of one size.
+	const alike = least(bands.map((b) => b.h)) >= 0.5 && least(bands.map((b) => b.w)) >= 0.5;
+	const clear = Math.min(...gaps());
+	if (!alike || clear < 1.5 * Math.max(...bands.map((b) => b.inner))) return null;
+	// Room for the soft edge of the strokes, without reaching into the next row.
+	const pad = Math.min(4, clear >> 1);
+	return bands.map((b) => {
+		const x = Math.max(0, b.x - pad);
+		const y = Math.max(0, b.y - pad);
+		return { x, y, w: Math.min(w, b.x + b.w + pad) - x, h: Math.min(h, b.y + b.h + pad) - y };
+	});
+}
+
+export interface Mark {
+	/** Ink coverage of the whole photo, `w` pixels wide. */
+	alpha: Uint8Array;
+	w: number;
+	/** The signature in it. */
+	box: Box;
+}
+
+/** How closely two signatures match, −1 to 1, whatever their size: a copy comes near 1, a second signing doesn't. */
+export function likeness(a: Mark, b: Mark): number {
+	const columns = 48;
+	const rows = 24;
+	const shape = ({ alpha, w, ...mark }: Mark) => {
+		const cells = new Float64Array(columns * rows);
+		// Without the margin, which isn't in proportion around a small copy.
+		const box = inkExtent(alpha, w, mark.box) ?? mark.box;
+		for (let y = 0; y < box.h; y++) {
+			const v = ((y + 0.5) * rows) / box.h - 0.5;
+			for (let x = 0; x < box.w; x++) {
+				const ink = alpha[(box.y + y) * w + box.x + x]!;
+				if (!ink) continue;
+				// Shared between the nearest cells: thin strokes in a small copy would otherwise jump from one to the next.
+				const u = ((x + 0.5) * columns) / box.w - 0.5;
+				for (let row = Math.max(0, Math.floor(v)); row <= Math.min(rows - 1, Math.floor(v) + 1); row++)
+					for (let column = Math.max(0, Math.floor(u)); column <= Math.min(columns - 1, Math.floor(u) + 1); column++)
+						cells[row * columns + column]! += ink * (1 - Math.abs(v - row)) * (1 - Math.abs(u - column));
+			}
+		}
+		const mean = cells.reduce((n, v) => n + v, 0) / cells.length;
+		const centred = cells.map((v) => v - mean);
+		const size = Math.hypot(...centred) || 1;
+		return centred.map((v) => v / size);
+	};
+	const [p, q] = [shape(a), shape(b)];
+	return p.reduce((n, v, i) => n + v * q[i]!, 0);
+}
+
+/** Where each signature goes in a form image: one row each, centred, with clear space between the rows. */
+export function stackLayout(sizes: { w: number; h: number }[], width: number, height: number, sameScale: boolean): Box[] {
+	const margin = Math.min(width, height) * 0.05;
+	const space = height * 0.07;
+	const row = (height - 2 * margin - space * (sizes.length - 1)) / sizes.length;
+	const fit = sizes.map(({ w, h }) => Math.min((width - 2 * margin) / w, row / h));
+	return sizes.map(({ w, h }, i) => {
+		const scale = sameScale ? Math.min(...fit) : fit[i]!;
+		const box = { w: w * scale, h: h * scale };
+		return { x: (width - box.w) / 2, y: margin + i * (row + space) + (row - box.h) / 2, ...box };
+	});
 }

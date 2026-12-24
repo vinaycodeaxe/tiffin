@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseColor } from '../src/lib/color';
 import { spriteAtlas, tileGrid } from '../src/lib/image-grid';
-import { artSize, characterArt, colourKey } from '../src/lib/image-pixels';
+import { artSize, averageColour, characterArt, colourKey } from '../src/lib/image-pixels';
+import { fitScale, MAX_SCALE, pixelAt, reveal, settle, zoomAt } from '../src/lib/viewport';
 import { contactLayout, papers, printPlan, type PrintInput } from '../src/lib/print';
 
 describe('printing', () => {
@@ -70,4 +71,51 @@ it('retains trailing spaces, line breaks and midtones in monospaced art', () => 
 	const gray = new Uint8ClampedArray([0, 255, 128, 64].flatMap(n => [n,n,n,255]));
 	expect(characterArt(gray, 2, '@+. ', 100)).toBe('@ \n.+');
 	expect(characterArt(gray, 2, '@+. ', 250)).toBe('@ \n.@');
+});
+
+describe('picking a colour', () => {
+	const image = { width: 400, height: 300 };
+	const box = { width: 200, height: 200 };
+	const fitted = settle({ scale: 0, x: 0, y: 0 }, image, box);
+
+	it('averages an area to one whole colour, weighing by opacity', () => {
+		const average = (...pixels: number[][]) => {
+			const { r, g, b, alpha } = averageColour(new Uint8ClampedArray(pixels.flat()));
+			return [r, g, b, alpha].map((v) => v * 255);
+		};
+		expect(average([7, 130, 255, 255])).toEqual([7, 130, 255, 255]);
+		expect(average([10, 20, 30, 255], [11, 22, 34, 255])).toEqual([11, 21, 32, 255]);
+		// A clear pixel has no colour of its own to add.
+		expect(average([200, 0, 0, 255], [0, 0, 0, 0])).toEqual([200, 0, 0, 128]);
+		expect(average([9, 9, 9, 0])).toEqual([0, 0, 0, 0]);
+	});
+
+	it('starts with the whole picture, centred, and enlarges icons', () => {
+		expect(fitted).toEqual({ scale: 0.5, x: 0, y: 25 });
+		expect(fitScale({ width: 16, height: 16 }, box)).toBe(12.5);
+		expect(fitScale({ width: 1, height: 1 }, box)).toBe(MAX_SCALE);
+		expect(pixelAt(fitted, { x: 0, y: 25 }, image)).toEqual({ x: 0, y: 0 });
+		expect(pixelAt(fitted, { x: 199.9, y: 174.9 }, image)).toEqual({ x: 399, y: 299 });
+		expect(pixelAt(fitted, { x: 100, y: 24.9 }, image)).toBeNull();
+	});
+
+	it('zooms about the pointer, never past an edge or below the whole picture', () => {
+		const at = { x: 120, y: 110 };
+		const before = pixelAt(fitted, at, image);
+		const near = zoomAt(fitted, 8, at, image, box);
+		expect(near.scale).toBe(4);
+		expect(pixelAt(near, at, image)).toEqual(before);
+		expect(zoomAt(near, 1000, at, image, box).scale).toBe(MAX_SCALE);
+		expect(zoomAt(near, 0, at, image, box)).toEqual(fitted);
+		expect(settle({ ...near, x: 5000, y: -5000 }, image, box)).toEqual({ scale: 4, x: 0, y: 200 - 1200 });
+	});
+
+	it('moves just enough to keep the picked pixel in sight', () => {
+		const near = zoomAt(fitted, 8, { x: 0, y: 25 }, image, box);
+		expect(reveal(near, { x: 30, y: 30 }, image, box)).toEqual(near);
+		const far = reveal(near, { x: 399, y: 150 }, image, box);
+		expect(far.x).toBe(200 - 1600);
+		const spot = { x: far.x + 399 * 4, y: far.y + 150 * 4 };
+		expect(spot.x >= 0 && spot.x + 4 <= 200 && spot.y >= 0 && spot.y + 4 <= 200).toBe(true);
+	});
 });

@@ -15,11 +15,11 @@
 		normalizeDoc,
 		STATES,
 		validateGstin,
-		validUpi,
 		type DocKind,
 		type InvoiceDoc,
 		type LineItem
 	} from '@tiffin/tools/lib/invoice';
+	import { validUpi } from '@tiffin/tools/lib/upi';
 	import { csvNumber } from '@tiffin/tools/lib/money';
 	import { loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
