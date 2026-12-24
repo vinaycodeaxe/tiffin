@@ -48,6 +48,46 @@ export const repetition = defineTool({
 	}
 });
 
+export const typing = defineTool({
+	...textStudio,
+	id: 'text.typing',
+	title: 'Typing test',
+	summary: 'Time your typing in English or Hindi. See speed, accuracy and key presses per hour.',
+	keywords: ['typing speed test', 'wpm test', 'words per minute', 'hindi typing test', 'mangal typing', 'unicode hindi typing', 'inscript', 'keystrokes per hour', 'kdph', 'key depressions', 'typing practice', 'net speed'],
+	icon: 'keyboard',
+	ui: 'typing-test',
+	accepts: [],
+	maxFiles: 0,
+	seo: {
+		title: 'Typing test in English and Hindi — WPM and accuracy',
+		answer: 'Time your typing in English or Hindi (Unicode Devanagari) with your own keyboard. See gross and net words per minute, accuracy and key presses per hour, with each formula shown.',
+		steps: ['Choose a language, passage and time, or paste your own passage.', 'Type in the box. The clock starts with your first key and stops when time is up or the passage ends.', 'Check your speed and the words to review, then try again.'],
+		limits: ['Exams count mistakes and key presses in their own ways, so this score won’t match a particular test.', 'Your own passage can have up to 10,000 characters. Nothing you type is saved.', 'Phone keyboards may suggest or correct words, which changes your result.'],
+		faq: [
+			{ q: 'Which Hindi keyboard does it need?', a: 'Any that types Unicode Devanagari, such as InScript or a phonetic input method. Older font-based layouts like Kruti Dev type different characters, so they won’t match.' },
+			{ q: 'How is net speed worked out?', a: 'Gross speed is key presses ÷ 5 ÷ minutes. Net speed takes off one word for each mistake: a wrong, missed or extra word.' }
+		]
+	}
+});
+
+export const handwriting = defineTool({
+	...textStudio,
+	id: 'text.handwriting',
+	title: 'Text to handwriting',
+	summary: 'Turn typed English or Hindi text into handwriting-style pages. Save a PDF or PNG.',
+	keywords: ['handwriting generator', 'text to handwriting converter', 'handwritten font', 'handwritten notes', 'typed text to handwriting', 'hindi handwriting', 'cursive writing', 'ruled paper', 'handwriting pdf'],
+	icon: 'pen-line',
+	ui: 'handwriting',
+	accepts: ['text/plain', 'text/markdown'],
+	produces: ['application/pdf', 'image/png', 'application/zip'],
+	seo: {
+		title: 'Text to handwriting converter — English and Hindi PDF',
+		answer: 'Write or paste text in English or Hindi and see it as handwriting-style pages. Choose the paper, ink and size, then save a PDF or PNG pictures.',
+		steps: ['Type or paste your text, or start with a sample.', 'Choose a writing style, ink and paper, and check each page.', 'Download all pages as a PDF, or one page as a PNG.'],
+		limits: ['The writing is made by a computer from two fonts. Don’t use it for work that must be written by hand.', 'Up to 20 pages at a time. The styles cover Latin and Devanagari letters.', 'Pages are pictures, so their text can’t be searched or read aloud. Keep your typed copy too.']
+	}
+});
+
 export const styled = defineTool({
 	...textStudio,
 	id: 'text.styled',

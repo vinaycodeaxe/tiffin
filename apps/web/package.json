@@ -70,6 +70,8 @@
 		"@fontsource-variable/geist": "^5.3.1",
 		"@fontsource-variable/geist-mono": "^5.3.1",
 		"@fontsource/atkinson-hyperlegible-next": "^5.3.1",
+		"@fontsource/caveat": "^5.3.1",
+		"@fontsource/kalam": "^5.3.1",
 		"@matbee/libreoffice-converter": "2.7.2",
 		"@tiffin/core": "workspace:*",
 		"@tiffin/tools": "workspace:*",

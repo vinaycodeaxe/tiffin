@@ -139,20 +139,49 @@ const related: Record<string, string[]> = {
 		'utility.draw',
 		'calc.scientific',
 		'calc.campaign',
-		'calc.revenue'
+		'calc.revenue',
+		'calc.cgpa'
 	],
 	'calc.percentage': [
 		'calc.fractions',
 		'calc.scientific',
 		'calc.quadratic',
 		'calc.statistics',
-		'calc.units'
+		'calc.units',
+		'calc.cgpa'
 	],
-	'calc.units': ['calc.duration', 'calc.pace', 'calc.electricity', 'calc.fuel', 'dev.base'],
+	'text.typing': ['text.count', 'utility.timer', 'text.handwriting', 'text.repetition'],
+	'text.handwriting': ['text.markdown', 'text.styled', 'text.typing', 'pdf.merge', 'pdf.compress'],
+	'image.name-date': [
+		'image.passport',
+		'utility.application',
+		'image.signature',
+		'image.compress',
+		'image.resize'
+	],
+	'calc.cgpa': ['calc.attendance', 'calc.percentage', 'calc.statistics', 'pdf.resume'],
+	'calc.attendance': ['calc.cgpa', 'calc.percentage', 'utility.timer', 'calc.age'],
+	'calc.number-words': ['calc.units', 'utility.invoice', 'utility.rent-receipt', 'calc.gst'],
+	'calc.deposits': ['calc.returns', 'calc.savings', 'calc.sip', 'calc.emi', 'calc.number-words'],
+	'utility.rent-receipt': [
+		'utility.invoice',
+		'utility.expense-report',
+		'calc.number-words',
+		'pdf.edit-sign',
+		'pdf.merge'
+	],
+	'calc.units': [
+		'calc.duration',
+		'calc.pace',
+		'calc.electricity',
+		'calc.fuel',
+		'dev.base',
+		'calc.number-words'
+	],
 	'dev.timestamp': ['calc.duration', 'utility.timer', 'calc.age', 'dev.cron'],
 	'dev.base': ['calc.integers', 'calc.units', 'calc.scientific'],
 	'calc.duration': ['utility.timer', 'calc.pace', 'dev.timestamp', 'calc.units'],
-	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome'],
+	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome', 'text.typing'],
 	'utility.draw': ['calc.statistics', 'text.list', 'calc.integers'],
 	'calc.scientific': ['calc.quadratic', 'calc.fractions', 'calc.integers', 'calc.statistics'],
 	'calc.fractions': ['calc.integers', 'calc.percentage', 'calc.scientific', 'calc.quadratic'],
@@ -167,7 +196,8 @@ const related: Record<string, string[]> = {
 		'calc.gst',
 		'calc.freelance',
 		'utility.purchase-order',
-		'utility.packing-list'
+		'utility.packing-list',
+		'utility.rent-receipt'
 	],
 	'utility.expense-report': [
 		'calc.bill-splitter',
@@ -175,7 +205,8 @@ const related: Record<string, string[]> = {
 		'data.table-chart',
 		'calc.gst',
 		'calc.pay',
-		'calc.break-even'
+		'calc.break-even',
+		'utility.rent-receipt'
 	],
 	'calc.bill-splitter': [
 		'utility.expense-report',
@@ -193,7 +224,8 @@ const related: Record<string, string[]> = {
 		'calc.bill-splitter',
 		'calc.age',
 		'calc.gst',
-		'calc.statistics'
+		'calc.statistics',
+		'calc.deposits'
 	],
 	'calc.shopping': ['calc.units', 'calc.pricing', 'calc.bill-splitter', 'calc.percentage'],
 	'calc.pricing': ['calc.break-even', 'calc.shopping', 'calc.gst', 'calc.revenue'],
@@ -202,8 +234,14 @@ const related: Record<string, string[]> = {
 	'calc.freelance': ['utility.invoice', 'calc.pay', 'utility.expense-report', 'calc.break-even'],
 	'calc.campaign': ['calc.revenue', 'calc.break-even', 'calc.statistics'],
 	'calc.revenue': ['calc.campaign', 'calc.pricing', 'calc.break-even', 'data.table-chart'],
-	'calc.returns': ['calc.sip', 'calc.savings', 'calc.purchasing-power'],
-	'calc.savings': ['calc.returns', 'calc.sip', 'calc.purchasing-power', 'calc.emi'],
+	'calc.returns': ['calc.sip', 'calc.savings', 'calc.purchasing-power', 'calc.deposits'],
+	'calc.savings': [
+		'calc.returns',
+		'calc.sip',
+		'calc.purchasing-power',
+		'calc.emi',
+		'calc.deposits'
+	],
 	'calc.purchasing-power': ['calc.savings', 'calc.returns', 'calc.sip'],
 	'utility.packing-list': ['utility.purchase-order', 'utility.invoice', 'utility.barcode'],
 	'utility.purchase-order': ['utility.packing-list', 'utility.invoice', 'calc.pricing', 'calc.gst'],
@@ -257,7 +295,8 @@ const related: Record<string, string[]> = {
 		'image.passport',
 		'pdf.compress',
 		'image.compress',
-		'image.resize'
+		'image.resize',
+		'image.name-date'
 	],
 	'pdf.resume': [
 		'pdf.ocr',
@@ -269,6 +308,7 @@ const related: Record<string, string[]> = {
 	'image.passport': [
 		'utility.application',
 		'image.signature',
+		'image.name-date',
 		'image.resize',
 		'image.compress',
 		'pdf.from-images'
@@ -313,7 +353,13 @@ const related: Record<string, string[]> = {
 	],
 	'image.remove-bg': ['image.colour-key', 'image.photo-editor', 'image.passport', 'image.resize'],
 	'image.sprite-atlas': ['image.tile-splitter', 'image.colour-key', 'image.resize', 'image.to-gif'],
-	'image.text-art': ['image.photo-editor', 'dev.code-snapshot', 'text.styled', 'image.ocr'],
+	'image.text-art': [
+		'image.photo-editor',
+		'dev.code-snapshot',
+		'text.styled',
+		'image.ocr',
+		'text.handwriting'
+	],
 	'image.photo-editor': [
 		'image.compare',
 		'image.crop',
@@ -492,7 +538,8 @@ const related: Record<string, string[]> = {
 		'text.case',
 		'text.markdown',
 		'text.unicode',
-		'text.repetition'
+		'text.repetition',
+		'text.typing'
 	],
 	'text.unicode': [
 		'image.gif-frames',
@@ -515,7 +562,13 @@ const related: Record<string, string[]> = {
 	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
 	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
 	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
-	'text.markdown': ['text.count', 'text.repetition', 'text.list', 'text.placeholder'],
+	'text.markdown': [
+		'text.count',
+		'text.repetition',
+		'text.list',
+		'text.placeholder',
+		'text.handwriting'
+	],
 	'image.social-card': [
 		'text.thread',
 		'dev.code-snapshot',

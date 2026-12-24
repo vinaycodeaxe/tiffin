@@ -28,6 +28,7 @@ These interactive tools work offline after first use. They are not recipe steps.
 - **Data and daily work:** validate and edit tables, export SQL text, chart data, generate fictional records, calculate statistics, prepare an expense report or split a bill. CTF results cards export only the ranks, team aliases and scores you review and approve.
 - **Maths and time:** calculate fractions, integer properties, roots and scientific expressions. Draw names or numbers, time laps, add durations, plan splits or estimate fuel and electricity costs.
 - **Business and finance:** compare unit prices, margins, break-even points, pay and freelance rates. Estimate campaign results, revenue, returns, savings and purchasing power, or prepare a purchase order or packing list.
+- **Study and forms:** time your typing in English or Hindi, turn text into handwriting-style pages, work out CGPA or attendance, add a name and date strip to a photo, make rent receipts, write numbers in words or plan a fixed or recurring deposit. You enter the grade scale, percentage rule and interest rate.
 
 For a practice challenge, search **Audio visualiser** in Tools and choose **Try a puzzle**. Unicode inspector and GIF frame explorer also have puzzles. Privacy mini-CTF uses fictional screenshots and tables and exports only your score.
 
