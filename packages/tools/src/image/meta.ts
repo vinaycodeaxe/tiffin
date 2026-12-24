@@ -137,6 +137,7 @@ export const resize = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 88, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
+		title: 'Resize image — by pixels or percent, crop and rotate',
 		answer: 'Resize to pixels or a percentage, crop to Instagram or passport ratios, rotate, flip and round the corners — in bulk, on your device.',
 		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press Run.']
 	}
@@ -174,6 +175,7 @@ export const convert = defineTool({
 		{ id: 'background', label: 'Background for transparency', type: 'color', default: '#ffffff', advanced: true }
 	],
 	seo: {
+		title: 'HEIC to JPG — also converts WebP, PNG and AVIF',
 		answer: 'Convert iPhone HEIC photos to JPG, and switch between JPG, PNG, WebP and AVIF — in bulk, without uploading.',
 		steps: ['Drop images (HEIC works too).', 'Choose the format.', 'Press Run and download all as a ZIP.']
 	}
@@ -851,6 +853,7 @@ export const printSize = defineTool({
 	ui: 'print-size',
 	produces: [],
 	seo: {
+		title: 'Print size & DPI calculator — pixels to cm or inches',
 		answer: 'Calculate the print size of an image at a chosen density, the pixels needed for a print, or the effective PPI at a given width.',
 		steps: ['Enter dimensions or open one still image.', 'Choose what to calculate and enter the known values.', 'Check the reduced pixel ratio, physical dimensions and largest uncropped fit inside the paper margins.'],
 		limits: ['The calculator does not resample images or change embedded DPI tags. Enter the printer margins yourself.']

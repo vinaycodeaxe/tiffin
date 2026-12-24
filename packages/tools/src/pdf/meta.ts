@@ -94,6 +94,7 @@ export const merge = defineTool({
 		}
 	],
 	seo: {
+		title: 'Merge PDF files into one, in the order you choose',
 		answer: 'Drop your PDFs, drag them into order, and press Merge — pages are copied losslessly on your device, even from password-protected PDFs.',
 		steps: ['Drop two or more PDFs.', 'Drag the files into the order you want.', 'Press Merge PDF and save the result.'],
 		limits: ['Very large merges (hundreds of MB) work best on a computer.'],
@@ -454,6 +455,7 @@ export const fromImages = defineTool({
 		{ id: 'name', label: 'Output name', type: 'text', default: 'images.pdf' }
 	],
 	seo: {
+		title: 'JPG to PDF — PNG, HEIC and WebP photos too',
 		answer: 'Drop photos or scans in any common format (including iPhone HEIC) and get one tidy PDF, sized to A4 or Letter.',
 		steps: ['Drop your images.', 'Drag them into page order.', 'Pick a page size and press Run.']
 	}
@@ -573,6 +575,7 @@ export const toImages = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'mode', equals: 'full' } }
 	],
 	seo: {
+		title: 'PDF to JPG — or save pages as PNG or WebP',
 		answer: 'Turn every page (or a range) of a PDF into crisp images at screen or print resolution, without uploading it.',
 		steps: ['Drop a PDF.', 'Pick a format and resolution. Choose whole pages or select a region on the preview.', 'Press Run to get one image per selected page.'],
 		limits: ['Selected regions: unlocked PDFs up to 25 MB and 100 pages. For original embedded pictures instead of a rendered area, use Embedded PDF image export.']
@@ -671,6 +674,7 @@ export const toWord = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'PDF to Word — convert a PDF to an editable DOCX',
 		answer: 'Convert PDFs into editable Word documents on your device: text, headings, bold and italic, lists, links, simple tables and pictures are rebuilt so you can edit them in Word, Google Docs or LibreOffice.',
 		steps: ['Drop a PDF.', 'Choose whether to keep pictures and tables.', 'Press Run and open the .docx in your word processor.'],
 		limits: [
@@ -975,6 +979,7 @@ export const editSign = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Sign a PDF — fill in forms and add your signature',
 		answer: 'Fill in PDF forms, type or draw your signature, add text and dates, then flatten — your document never leaves your device.',
 		steps: ['Drop a PDF.', 'Click to fill fields, add text, or place your signature.', 'Save a flattened copy.'],
 		limits: ['This adds a visual signature, not a certificate-based digital signature.']

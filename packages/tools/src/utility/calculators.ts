@@ -23,6 +23,7 @@ export const age = defineTool({
 	icon: 'cake',
 	ui: 'calc-age',
 	seo: {
+		title: 'Age calculator — exact age in years, months and days',
 		answer: 'Find your exact age in years, months and days on any date — such as the cut-off date of an exam or job form — plus total days, your next birthday and the weekday you were born.',
 		steps: ['Enter your date of birth.', 'Change “Age on” to the cut-off date if a form asks for age as on a date.', 'Optionally add the minimum and maximum age to check eligibility.'],
 		limits: ['If you were born on 29 February, your birthday counts as 28 February in non-leap years.'],

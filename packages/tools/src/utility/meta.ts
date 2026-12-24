@@ -48,6 +48,7 @@ export const qr = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'QR code generator — links, Wi-Fi and contacts',
 		answer: 'Create permanent QR codes (no tracking redirects) for links, Wi-Fi and contacts, export PNG or SVG, and decode QR codes from images.',
 		steps: ['Pick a type and fill in the details.', 'Adjust colours and size.', 'Download PNG or SVG — or switch to Scan and drop an image.'],
 		faq: [{ q: 'Do these QR codes expire?', a: 'Never. The data is encoded directly in the code — there is no redirect service.' }]

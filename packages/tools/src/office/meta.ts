@@ -92,6 +92,7 @@ export const wordToPdf = defineTool({
 	],
 	then: combine,
 	seo: {
+		title: 'Word to PDF — convert DOCX, DOC and ODT files',
 		answer: 'Convert Word documents to PDF with LibreOffice running in your browser: fonts, tables, images, headers and page numbers come out as in Word, and the files never leave your device.',
 		steps: ['Drop your .docx, .doc, .odt or .rtf files.', 'Choose the orientation, and whether to combine them into one PDF.', 'Press Word to PDF and save the PDFs.'],
 		limits: [...engineLimits, 'Where the Office engine can’t run (phones, older browsers), the lite engine converts DOCX files instead.'],

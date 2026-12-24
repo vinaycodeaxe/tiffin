@@ -331,6 +331,7 @@ export const tableChart = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Chart maker — bar and line charts from a CSV table',
 		answer: 'Make a bar or line chart from a CSV or TSV table. See the values beside the chart, including negative numbers and gaps, and download a PNG.',
 		steps: ['Paste a table or choose a file with headings.', 'Select the label and value columns, then choose Bar or Line.', 'Check the values and download the chart.'],
 		limits: ['Up to 200 rows. Missing and non-numeric values leave gaps instead of turning into zero.']

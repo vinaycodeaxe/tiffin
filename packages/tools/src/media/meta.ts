@@ -312,6 +312,7 @@ export const convertMedia = defineTool({
 		strip(false)
 	],
 	seo: {
+		title: 'Video converter — MOV, MKV and WebM to MP4 or MP3',
 		answer: 'Change a video or audio file’s format in your browser. When the streams already fit the new format they are copied as they are — instant and lossless.',
 		steps: ['Drop video or audio files.', 'Pick the format.', 'Press Run.'],
 		limits: ['WebM can only hold VP8/VP9/AV1 video and Opus audio, so other files are re-encoded, which takes longer.'],
@@ -352,6 +353,7 @@ export const extractAudio = defineTool({
 		quality('high', false)
 	],
 	seo: {
+		title: 'MP4 to MP3 — extract the audio from a video',
 		answer: 'Pull the soundtrack out of a video and save it as MP3, M4A, WAV or OGG — on your device, with no upload.',
 		steps: ['Drop videos.', 'Pick MP3 (works everywhere) or another format.', 'Press Run.'],
 		faq: [{ q: 'Is M4A better than MP3?', a: 'Often the video’s sound is already AAC, so M4A can copy it without any loss; MP3 is re-encoded but plays on everything.' }]

@@ -165,6 +165,7 @@ export const totp = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: '2FA code generator — TOTP from a secret key or QR',
 		answer: 'Generate the 6-digit two-factor codes for any account from its secret key, otpauth:// link or QR code (including Google Authenticator exports) — calculated on your device with nothing stored unless you choose to.',
 		steps: ['Paste the secret key or link, or scan the QR code.', 'Copy the live code before the countdown runs out.', 'Optionally remember the accounts on this device.'],
 		limits: ['Codes depend on this device’s clock being right.', 'Keep a dedicated authenticator app or password manager for important accounts.'],

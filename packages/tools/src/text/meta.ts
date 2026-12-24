@@ -58,6 +58,7 @@ export const styled = defineTool({
 	ui: 'styled-text',
 	produces: ['text/plain'],
 	seo: {
+		title: 'Plain text converter — turn fancy letters back',
 		answer: 'Preview five Unicode styles for A–Z, a–z and digits. Restore the supported styles to plain text for more accessible reading and searching.',
 		steps: ['Type, paste or choose a UTF-8 text file.', 'Choose an alphabet or Plain text to reverse the styling.', 'Review the result, then copy it or download a text file.'],
 		limits: ['Up to 64 KB. Joined characters, other scripts and punctuation are left alone. Decorative symbols can be hard to read with assistive technology.']

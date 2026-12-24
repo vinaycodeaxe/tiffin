@@ -488,6 +488,7 @@ export const gitignore = defineTool({
 	produces: ['text/plain'],
 	params: [],
 	seo: {
+		title: '.gitignore generator — templates and your own rules',
 		answer: 'Make a .gitignore from common build, editor and operating system patterns. Review the plain text before downloading a copy. No project is scanned or changed.',
 		steps: ['Select templates.', 'Optionally paste rules or open a UTF-8 text file.', 'Review each pattern, then copy or download the file.']
 	}
