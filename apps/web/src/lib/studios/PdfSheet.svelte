@@ -4,19 +4,27 @@
 	import { type TFile, type UiMessage } from '@tiffin/core';
 
 	import type { PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
-	import { fileError, openDocument, pagePreview, previewUrl } from './applicants/pdf';
+	import {
+		fileError,
+		openDocument,
+		pagePreview,
+		previewUrl,
+		type PreviewOptions
+	} from './applicants/pdf';
 
 	let {
 		file,
 		page,
 		alt,
 		maxSide = 1800,
+		options,
 		children
 	}: {
 		file: TFile;
 		page: number;
 		alt: string;
 		maxSide?: number;
+		options?: PreviewOptions;
 		children?: Snippet<[image: Blob]>;
 	} = $props();
 
@@ -29,7 +37,7 @@
 		const { signal } = controller;
 		pdf = image = undefined;
 		error = '';
-		void openDocument(file, signal).then(
+		void openDocument(file, signal, options).then(
 			({ doc }) => {
 				if (!signal.aborted) pdf = doc;
 			},

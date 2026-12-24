@@ -31,6 +31,7 @@
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
+	import { EXAMPLES } from './examples';
 
 	/** packBytes: size of the AI model packs the tool downloads on first use. */
 	let {
@@ -139,6 +140,7 @@
 			'pdf-crop': () => import('./PdfCropAssist.svelte'),
 			'pdf-region': () => import('./PdfCropAssist.svelte'),
 			'pdf-scan': () => import('./PdfScanAssist.svelte'),
+			'pdf-print-colours': () => import('./PdfColoursAssist.svelte'),
 			watermark: () => import('./WatermarkAssist.svelte'),
 			'media-range': () => import('./MediaRangeAssist.svelte'),
 			'image-crop': () => import('./CropAssist.svelte'),
@@ -166,6 +168,14 @@
 		if (privateMode || started !== revision || zipSelection) return;
 		if (!tool.privateWorkspace) shelf.add(t);
 		addTFiles(t);
+	}
+
+	async function tryExample() {
+		const started = revision;
+		const file = await EXAMPLES[tool.id]!();
+		if (started !== revision || files.length) return;
+		sample = true;
+		addTFiles([file]);
 	}
 
 	function move(from: number, to: number) {
@@ -321,6 +331,13 @@
 					: tr('They stay on this device · paste with ⌘V')}
 			/>
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
+			{#if EXAMPLES[tool.id]}
+				<p class="hint center">
+					<Button variant="ghost" icon="sparkles" onclick={tryExample}>
+						{tr('Try an example')}
+					</Button>
+				</p>
+			{/if}
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>

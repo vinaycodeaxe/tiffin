@@ -129,10 +129,9 @@ export async function printColours(bytes: Uint8Array, name: string, options: Pri
 	return { bytes: changed.length ? await savePdf(doc) : bytes, report: { ...recolourer.report, changed, light } };
 }
 
-/** A small PDF of a few pages, to try settings on. */
-export async function pagesOf(bytes: Uint8Array, name: string, password: string | undefined, indices: number[]): Promise<Uint8Array> {
-	const source = await loadPdf(bytes, name, password);
+/** One page as a PDF of its own, to try settings on without waiting for a whole document. */
+export async function singlePage(source: PDFDocument, index: number): Promise<Uint8Array> {
 	const out = await PDFDocument.create({ updateMetadata: false });
-	for (const page of await out.copyPages(source, indices)) out.addPage(page);
+	for (const page of await out.copyPages(source, [index])) out.addPage(page);
 	return savePdf(out);
 }

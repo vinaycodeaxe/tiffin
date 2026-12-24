@@ -16,6 +16,7 @@ export const workerRunners: Record<string, RunnerLoader> = {
 	'pdf.from-images': () => import('./pdf/from-images.run'),
 	'pdf.compress': () => import('./pdf/compress.run'),
 	'pdf.scan': () => import('./pdf/scan.run'),
+	'office.to-markdown': () => import('./office/to-markdown.run'),
 	'image.compress': () => import('./image/compress.run'),
 	'image.resize': () => import('./image/resize.run'),
 	'image.convert': () => import('./image/convert.run'),

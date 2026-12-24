@@ -1,5 +1,5 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream, type PDFPage } from '@cantoo/pdf-lib';
-import { sniffBlob, ToolError, type TFile } from '@tiffin/core';
+import { phrase, sniffBlob, ToolError, type TFile } from '@tiffin/core';
 import { loadUnlockedPdf, mayBeSigned, PDF_MIME, savePdf } from './pdf';
 import { bytesOf, makeFile, throwIfAborted, tick, u8Part } from './util';
 
@@ -18,16 +18,23 @@ export function available<T>(read: () => T): T | null {
 	}
 }
 
-export async function reviewPdf(file: TFile, signal: AbortSignal): Promise<ReviewPdf> {
+export interface PdfLimits {
+	megabytes: number;
+	pages: number;
+}
+
+export async function reviewPdf(file: TFile, signal: AbortSignal, limits?: PdfLimits): Promise<ReviewPdf> {
 	throwIfAborted(signal);
-	if (file.blob.size > 25_000_000) throw new ToolError('Choose a PDF no larger than 25 MB.');
+	if (file.blob.size > (limits?.megabytes ?? 25) * 1_000_000)
+		throw new ToolError(limits ? phrase('Choose a PDF no larger than {size} MB.', { size: limits.megabytes }) : 'Choose a PDF no larger than 25 MB.');
 	if (await sniffBlob(file.blob) !== PDF_MIME)
 		throw new ToolError('The file contents are not PDF.', 'Export a PDF instead of renaming a file.');
 	throwIfAborted(signal);
 	const doc = await loadUnlockedPdf(await bytesOf(file), file.name);
 	throwIfAborted(signal);
 	const count = doc.getPageCount();
-	if (!count || count > 100) throw new ToolError('Choose a PDF with 1 to 100 pages.');
+	if (!count || count > (limits?.pages ?? 100))
+		throw new ToolError(limits ? phrase('Choose a PDF with 1 to {pages} pages.', { pages: limits.pages }) : 'Choose a PDF with 1 to 100 pages.');
 	return reviewedDocument(file, doc);
 }
 

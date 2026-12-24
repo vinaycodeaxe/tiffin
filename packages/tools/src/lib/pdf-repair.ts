@@ -33,6 +33,9 @@ export interface RepairReport {
 	decrypted: boolean;
 }
 
+/** Needs its password, or another one than the one given. */
+export class LockedPdfError extends ToolError {}
+
 export interface RepairOptions {
 	password?: string;
 	signal?: AbortSignal;
@@ -804,7 +807,7 @@ async function decrypt(bytes: Uint8Array, scan: Scan, trailer: PDFDict, name: st
 	try {
 		return (await PDFDocument.load(joinBytes(parts), { password: password ?? '', updateMetadata: false })).context;
 	} catch {
-		throw new ToolError(
+		throw new LockedPdfError(
 			phrase('“{name}” is password-protected.', { name }),
 			password
 				? 'That password didn’t work. If you’re sure it’s right, the part of the file needed to unlock it is damaged.'

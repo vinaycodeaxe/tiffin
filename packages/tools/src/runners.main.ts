@@ -18,6 +18,7 @@ export const mainRunners: Record<string, RunnerLoader> = {
 	'pdf.to-excel': () => import('./pdf/to-excel.run'),
 	'pdf.crop': () => import('./pdf/crop.run'),
 	'pdf.compare': () => import('./pdf/compare.run'),
+	'pdf.print-colours': () => import('./pdf/print-colours.run'),
 	'image.svg-to-png': () => import('./image/svg.run'),
 	'image.ocr': () => import('./image/ocr.run'),
 	'media.transcribe': () => import('./media/transcribe.run'),

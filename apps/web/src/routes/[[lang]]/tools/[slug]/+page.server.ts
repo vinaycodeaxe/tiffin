@@ -219,13 +219,53 @@ const related: Record<string, string[]> = {
 	],
 	'pdf.inspect': [
 		'pdf.annotate',
+		'pdf.repair',
+		'pdf.bookmarks',
 		'pdf.pages',
 		'pdf.crop',
-		'pdf.compare',
-		'pdf.resume',
-		'pdf.reader'
+		'pdf.compare'
 	],
-	'pdf.reader': ['pdf.inspect', 'pdf.to-text', 'pdf.embedded-images', 'pdf.layout', 'pdf.ocr'],
+	'pdf.reader': [
+		'pdf.inspect',
+		'pdf.repair',
+		'pdf.to-text',
+		'pdf.embedded-images',
+		'pdf.layout',
+		'pdf.ocr'
+	],
+	'pdf.repair': ['pdf.inspect', 'pdf.reader', 'pdf.unlock', 'pdf.pages', 'pdf.compress', 'pdf.ocr'],
+	'pdf.form-maker': [
+		'pdf.edit-sign',
+		'office.word-to-pdf',
+		'pdf.annotate',
+		'pdf.letterhead',
+		'pdf.protect',
+		'pdf.inspect'
+	],
+	'pdf.print-colours': ['pdf.nup', 'pdf.booklet', 'pdf.layout', 'pdf.pages', 'pdf.compress'],
+	'pdf.letterhead': [
+		'pdf.stamp',
+		'office.word-to-pdf',
+		'pdf.merge',
+		'pdf.edit-sign',
+		'pdf.form-maker',
+		'utility.invoice'
+	],
+	'pdf.bookmarks': ['pdf.pages', 'pdf.merge', 'pdf.reader', 'pdf.stamp', 'pdf.to-markdown'],
+	'office.compare-word': [
+		'pdf.compare',
+		'dev.diff',
+		'office.to-markdown',
+		'office.word-to-pdf',
+		'office.doc-to-docx'
+	],
+	'office.to-markdown': [
+		'pdf.to-markdown',
+		'text.markdown',
+		'office.compare-word',
+		'office.word-to-pdf',
+		'pdf.from-images'
+	],
 	'pdf.layout': ['pdf.pages', 'pdf.crop', 'pdf.nup', 'pdf.booklet', 'pdf.reader', 'pdf.stamp'],
 	'pdf.embedded-images': ['pdf.to-images', 'pdf.reader', 'pdf.inspect', 'image.viewer'],
 	'pdf.to-images': [
@@ -236,21 +276,35 @@ const related: Record<string, string[]> = {
 		'image.convert'
 	],
 	'pdf.to-text': ['pdf.reader', 'pdf.ocr', 'pdf.to-markdown', 'pdf.embedded-images', 'pdf.resume'],
-	'pdf.nup': ['pdf.layout', 'pdf.booklet', 'pdf.pages', 'pdf.stamp'],
+	'pdf.nup': ['pdf.print-colours', 'pdf.layout', 'pdf.booklet', 'pdf.pages', 'pdf.stamp'],
 	'pdf.crop': ['pdf.layout', 'pdf.to-images', 'pdf.redact', 'pdf.pages', 'pdf.inspect'],
-	'pdf.stamp': ['pdf.layout', 'pdf.pages', 'pdf.annotate', 'pdf.reader', 'pdf.edit-sign'],
+	'pdf.stamp': [
+		'pdf.letterhead',
+		'pdf.layout',
+		'pdf.pages',
+		'pdf.annotate',
+		'pdf.reader',
+		'pdf.edit-sign'
+	],
 	'pdf.annotate': ['pdf.inspect', 'pdf.edit-sign', 'pdf.redact', 'pdf.pages', 'pdf.compare'],
 	'pdf.duplex': ['pdf.scan', 'pdf.pages', 'pdf.merge', 'pdf.inspect', 'pdf.ocr'],
 	'pdf.pages': [
+		'pdf.bookmarks',
 		'pdf.duplex',
 		'pdf.merge',
 		'pdf.inspect',
-		'pdf.annotate',
 		'pdf.crop',
 		'pdf.nup',
 		'pdf.layout'
 	],
-	'pdf.edit-sign': ['pdf.annotate', 'pdf.inspect', 'pdf.redact', 'pdf.pages', 'pdf.stamp'],
+	'pdf.edit-sign': [
+		'pdf.form-maker',
+		'pdf.annotate',
+		'pdf.inspect',
+		'pdf.redact',
+		'pdf.pages',
+		'pdf.stamp'
+	],
 	'utility.application': [
 		'pdf.resume',
 		'image.signature',
@@ -469,7 +523,7 @@ const related: Record<string, string[]> = {
 		'dev.font-specimen'
 	],
 	'dev.format': ['dev.code-snapshot', 'dev.diff', 'dev.regex', 'dev.json-types', 'dev.browser'],
-	'dev.diff': ['dev.change', 'dev.gitignore', 'dev.semver', 'dev.format', 'dev.regex'],
+	'dev.diff': ['office.compare-word', 'dev.change', 'dev.gitignore', 'dev.semver', 'dev.format'],
 	'dev.semver': ['dev.change', 'dev.diff', 'dev.gitignore', 'dev.json-types'],
 	'dev.change': ['dev.diff', 'dev.semver', 'dev.gitignore', 'text.case'],
 	'dev.gitignore': ['dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
@@ -515,7 +569,13 @@ const related: Record<string, string[]> = {
 	'text.list': ['text.repetition', 'text.clean', 'text.caption', 'text.markdown'],
 	'text.clean': ['text.case', 'text.list', 'text.repetition', 'text.unicode'],
 	'text.case': ['text.styled', 'text.clean', 'text.unicode', 'text.caption'],
-	'text.markdown': ['text.count', 'text.repetition', 'text.list', 'text.placeholder'],
+	'text.markdown': [
+		'office.to-markdown',
+		'text.count',
+		'text.repetition',
+		'text.list',
+		'text.placeholder'
+	],
 	'image.social-card': [
 		'text.thread',
 		'dev.code-snapshot',
@@ -542,6 +602,8 @@ const related: Record<string, string[]> = {
 	],
 	'pdf.ocr': ['pdf.resume', 'pdf.to-text', 'pdf.compress', 'utility.application', 'pdf.to-word'],
 	'office.word-to-pdf': [
+		'office.compare-word',
+		'office.to-markdown',
 		'pdf.resume',
 		'utility.application',
 		'pdf.compress',

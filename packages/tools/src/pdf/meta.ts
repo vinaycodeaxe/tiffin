@@ -1056,3 +1056,145 @@ export const annotate = defineTool({
 		limits: [reviewLimit, 'Signed PDFs are check-only. Marks are painted onto the copy, not editable comments or redactions. Underlying text remains.', 'Up to 200 marks. Notes support Latin and Indian scripts; the first use of a script loads its local font files.']
 	}
 });
+
+export const repair = defineTool({
+	...review,
+	id: 'pdf.repair',
+	title: 'Repair PDF',
+	summary: 'Rebuild a damaged PDF and save every page that can still be recovered.',
+	keywords: ['fix pdf', 'recover pdf', 'corrupt pdf', 'corrupted pdf', 'damaged pdf', 'broken pdf', 'pdf won’t open', 'failed to load pdf', 'restore pdf', 'xref'],
+	icon: 'wrench',
+	produces: pdf,
+	ui: 'pdf-repair',
+	seo: {
+		title: 'Repair a PDF that won’t open',
+		answer: 'Rebuild the structure of a damaged or half-downloaded PDF on your device. Tiffin searches the file for its pages, saves the ones it can recover and tells you exactly which parts are missing.',
+		steps: ['Choose the PDF that won’t open or shows errors.', 'Read what was found, page by page, and look at the preview.', 'Download the repaired copy. The original stays as it is.'],
+		limits: [
+			'Only what is still in the file can be saved. Missing pages, text or pictures can’t be brought back; the report lists what is gone.',
+			'Up to 200 MB, or 40 MB on devices with little memory.',
+			'Files with an opening password need that password. The copy has none, and digital signatures don’t stay valid in it.'
+		],
+		faq: [
+			{ q: 'Why did my PDF stop opening?', a: 'Most often a download, copy or email was cut short, or a disk or memory card failed. If you can get the file again from where it came from, do that first: a full copy is better than a repaired one.' },
+			{ q: 'What if the file isn’t damaged?', a: 'Tiffin says so. If it still won’t open somewhere, you can save a freshly written copy, which some older apps read more easily.' }
+		]
+	}
+});
+
+export const formMaker = defineTool({
+	...review,
+	id: 'pdf.form-maker',
+	title: 'PDF form maker',
+	summary: 'Add fillable text boxes, tick boxes, choices and drop-downs to a PDF.',
+	keywords: ['fillable pdf', 'create pdf form', 'make pdf fillable', 'form fields', 'pdf form creator', 'text field', 'checkbox', 'radio button', 'dropdown', 'acroform', 'interactive form'],
+	icon: 'text-cursor-input',
+	produces: pdf,
+	ui: 'pdf-form-maker',
+	seo: {
+		title: 'Create a fillable PDF form',
+		answer: 'Turn a flat PDF into a form people can fill in. Place text boxes, long answers, tick boxes, single choices and drop-downs, name them, mark the required ones and set the order of the Tab key.',
+		steps: ['Choose an unsigned PDF, such as a printed form saved from Word.', 'Let Tiffin find the empty boxes and lines, or place fields yourself by mouse, touch or keyboard.', 'Name each field, check the order and make the form.', 'Download it and try it once in your PDF reader.'],
+		limits: [
+			reviewLimit,
+			'Up to 400 fields. Calculations, scripts, buttons and signature fields aren’t included.',
+			'Answers that people type use the reader’s standard font, which may not show every script.',
+			'Fields that are already in the PDF stay. XFA forms from Adobe LiveCycle can’t be extended.'
+		],
+		faq: [
+			{ q: 'Which apps can fill in the form?', a: 'It uses standard PDF form fields, which Acrobat Reader, Preview on Mac, Chrome, Edge and Firefox can fill in. Tiffin’s own Fill & sign PDF works too.' },
+			{ q: 'Will it recognise every field?', a: 'It looks for empty boxes, circles and writing lines that are drawn on the page. Scanned forms are pictures, so place their fields by hand.' }
+		]
+	}
+});
+
+export const printColours = defineTool({
+	id: 'pdf.print-colours',
+	version: 1,
+	title: 'PDF print colours',
+	summary: 'Turn dark slides light, or print a PDF in greyscale or black and white, to save ink.',
+	category: 'pdf',
+	keywords: ['invert pdf colors', 'invert pdf colours', 'black and white pdf', 'grayscale pdf', 'greyscale pdf', 'save ink', 'dark slides', 'dark mode pdf', 'white background', 'print slides', 'pdf print colors'],
+	icon: 'contrast',
+	kind: 'transform',
+	accepts: pdf,
+	produces: pdf,
+	batch: 'map',
+	env: 'main',
+	offlineReady: true,
+	memoryFactor: 6,
+	ui: 'pdf-print-colours',
+	params: [
+		{
+			id: 'mode',
+			label: 'Print as',
+			type: 'select',
+			default: 'invert',
+			options: [
+				{ value: 'invert', label: 'Swap light and dark' },
+				{ value: 'grey', label: 'Greyscale' },
+				{ value: 'bw', label: 'Black and white' }
+			]
+		},
+		{ id: 'darkOnly', label: 'Only dark pages', type: 'boolean', default: true, help: 'Pages that are light already stay as they are.', showIf: { param: 'mode', equals: 'invert' } },
+		{ id: 'lighten', label: 'Also turn dark pages light', type: 'boolean', default: true, showIf: { param: 'mode', equals: 'grey' } },
+		{ id: 'keepPhotos', label: 'Leave photos as they are', type: 'boolean', default: true, help: 'A picture with text on it changes with the page, so the text stays readable.', showIf: { param: 'mode', equals: 'invert' } },
+		{ id: 'colourPhotos', label: 'Keep photos in colour', type: 'boolean', default: false, showIf: { param: 'mode', equals: ['grey', 'bw'] } },
+		{ id: 'pages', label: 'Pages', type: 'text', default: 'all', placeholder: 'e.g. 1-3, 5' },
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		title: 'Invert PDF colours or print in black and white',
+		answer: 'Make dark slides and coloured pages cheaper and clearer to print. Swap light and dark, or change a PDF to greyscale or black and white. Text stays sharp and selectable, and you see the pages before and after.',
+		steps: ['Drop a PDF.', 'Choose how to print it and which pages to change, and compare the preview.', 'Press PDF print colours, save the copy and print it.'],
+		limits: [
+			'Colours are changed inside the PDF, not painted over, so text stays text. A scan stays a picture.',
+			'Black and white leaves text and lines in black and large areas white with an outline. Pictures become grey.',
+			'Signed PDFs can’t be changed without breaking the signature. Rare colour effects may keep their colours; the result says how many.'
+		],
+		faq: [{ q: 'Is a greyscale copy cheaper to print?', a: 'Many print shops charge colour prices for every page with any colour on it. With “Keep photos in colour” off, a greyscale copy uses only shades of grey.' }]
+	}
+});
+
+export const letterhead = defineTool({
+	...review,
+	id: 'pdf.letterhead',
+	title: 'PDF letterhead',
+	summary: 'Put PDF pages on your letterhead, with a different first page if you like.',
+	keywords: ['stationery', 'company letterhead', 'pdf background', 'overlay pdf', 'underlay', 'letter paper', 'logo on pdf', 'pdf template', 'invoice background', 'add letterhead'],
+	icon: 'panel-top',
+	produces: pdf,
+	ui: 'pdf-letterhead',
+	seo: {
+		title: 'Add a letterhead to a PDF',
+		answer: 'Place the pages of a PDF on a letterhead from another PDF or a picture. Put it behind or in front of the content, use a plainer sheet from page two on, and see every page before you download.',
+		steps: ['Choose the letter or invoice as a PDF.', 'Choose your letterhead: a PDF, PNG, JPEG or WebP.', 'Set where it goes and what the following pages get, check the preview and download.'],
+		limits: [
+			'Unlocked, unsigned PDFs up to 50 MB and 500 pages. The letterhead can be up to 25 MB.',
+			'The letterhead is fitted to each page without stretching it. The page’s own text, links, form fields and bookmarks stay as they are.',
+			'If a page is a scan, a letterhead behind it can’t be seen. Put it in front or let white areas show through.'
+		]
+	}
+});
+
+export const bookmarks = defineTool({
+	...review,
+	id: 'pdf.bookmarks',
+	title: 'PDF bookmarks editor',
+	summary: 'Add, rename, reorder and nest the bookmarks of a PDF, or paste them as a list.',
+	keywords: ['add bookmarks to pdf', 'edit pdf bookmarks', 'pdf outline', 'table of contents', 'toc', 'pdf navigation', 'chapters', 'contents panel', 'bookmark pdf'],
+	icon: 'bookmark',
+	produces: pdf,
+	ui: 'pdf-bookmarks',
+	seo: {
+		title: 'Add and edit PDF bookmarks',
+		answer: 'Give a long PDF a list of contents that readers show beside the pages. Add, rename, move, nest and delete bookmarks, paste an indented list with page numbers, or start from the document’s own headings.',
+		steps: ['Choose an unsigned PDF.', 'Edit the list with the buttons or the keyboard, or paste your own.', 'Check where each bookmark leads and download the copy.'],
+		limits: [
+			'Unlocked, unsigned PDFs up to 100 MB and 3,000 pages, with up to 5,000 bookmarks.',
+			'Bookmarks you don’t change keep the exact place, colour and style they had. New ones lead to the top of a page.',
+			'Headings are found by their size, so check the suggestions. Scanned pages have no text to find; run OCR PDF first.'
+		],
+		faq: [{ q: 'How do I paste a list?', a: 'Put one bookmark on each line with its page number at the end, after a tab or a few dots, and indent a line to put it inside the one above.' }]
+	}
+});

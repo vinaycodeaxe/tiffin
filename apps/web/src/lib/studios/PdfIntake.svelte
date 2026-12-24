@@ -3,7 +3,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { formatBytes, type TFile, type UiMessage } from '@tiffin/core';
 
-	import { reviewPdf, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
+	import { reviewPdf, type PdfLimits, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import { link } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -15,6 +15,8 @@
 		documents = $bindable(),
 		pair = false,
 		readOnly = false,
+		limits,
+		example,
 		onreset,
 		children
 	}: {
@@ -22,6 +24,10 @@
 		documents: ReviewPdf[];
 		pair?: boolean;
 		readOnly?: boolean;
+		/** Instead of 25 MB and 100 pages. */
+		limits?: PdfLimits;
+		/** Makes an invented file to try the tool with. */
+		example?: () => Promise<TFile>;
 		onreset: () => void;
 		children: Snippet;
 	} = $props();
@@ -59,7 +65,7 @@
 		const { signal } = job;
 		try {
 			const picked = [...previous];
-			for (const file of files) picked.push(await reviewPdf(file, signal));
+			for (const file of files) picked.push(await reviewPdf(file, signal, limits));
 			if (!signal.aborted) documents = picked;
 		} catch (e) {
 			if (!signal.aborted) {
@@ -73,6 +79,20 @@
 
 	function onfiles(files: File[]) {
 		void select(files.map(picked));
+	}
+
+	async function tryExample() {
+		clear();
+		job = new AbortController();
+		const { signal } = job;
+		try {
+			const file = await example!();
+			if (!signal.aborted) await select([file]);
+		} catch (e) {
+			if (signal.aborted) return;
+			job = undefined;
+			error = fileError(e);
+		}
 	}
 </script>
 
@@ -95,7 +115,11 @@
 								: tr('Fronts first, then backs')
 							: tr('Drop or paste a PDF')}
 					</h2>
-					<p class="muted">{tr('Up to 25 MB and 100 pages per PDF · Not saved to the shelf')}</p>
+					<p class="muted">
+						{limits
+							? tr('Up to {megabytes} MB and {pages} pages · Not saved to the shelf', { ...limits })
+							: tr('Up to 25 MB and 100 pages per PDF · Not saved to the shelf')}
+					</p>
 				</div>
 				{#if job}
 					<span role="status">{tr('Opening PDF…')}</span>
@@ -125,6 +149,13 @@
 					</Button>
 					{#if documents.length || error}<Button icon="x" variant="ghost" onclick={clear}>
 							{tr('Clear')}
+						</Button>{/if}
+					{#if example && !documents.length}<Button
+							icon="sparkles"
+							variant="ghost"
+							onclick={tryExample}
+						>
+							{tr('Try an example')}
 						</Button>{/if}
 				{/if}
 			</div>
