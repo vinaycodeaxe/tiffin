@@ -105,13 +105,13 @@ function isWebp(b: Uint8Array) {
 	return TEXT.decode(b.subarray(0, 4)) === 'RIFF' && TEXT.decode(b.subarray(8, 12)) === 'WEBP';
 }
 
-interface JpegSegment {
+export interface JpegSegment {
 	marker: number;
 	start: number;
 	end: number;
 }
 
-function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
+export function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
 	const segments: JpegSegment[] = [];
 	let o = 2;
 	while (o + 4 <= b.length) {

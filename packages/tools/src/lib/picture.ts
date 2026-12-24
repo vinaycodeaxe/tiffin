@@ -1,13 +1,15 @@
 /**
  * Pictures for printing. JPEG and ordinary PNG files go into the PDF as they are, so nothing is compressed
- * a second time and a large photo takes no longer than a small one. Their metadata stays out.
+ * a second time and a large photo takes no longer than a small one. Their metadata stays out, apart from the
+ * colour profile: without it, photos from many phones would print duller than they look on screen.
  */
 import {
-	concatTransformationMatrix, drawObject, PDFHexString, popGraphicsState, pushGraphicsState,
+	concatTransformationMatrix, drawObject, PDFHexString, PDFName, PDFStream, popGraphicsState, pushGraphicsState,
 	type PDFDocument, type PDFPage, type PDFRef
 } from '@cantoo/pdf-lib';
 import { maxPixels, phrase, sniffMime, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
-import { readMetadata, stripMetadata } from './exif';
+import { unzlibSync } from 'fflate';
+import { jpegSegments, readMetadata, stripMetadata } from './exif';
 import { decodeImage, resizeTo } from './image';
 import type { Box } from './pdf-crop';
 import { pictureTypes } from './print-limits';
@@ -17,8 +19,8 @@ export const PICTURE_MB = 60;
 
 /** Compressed picture data a PDF can hold without decoding it. */
 export type PictureData =
-	| { type: 'jpeg'; bytes: Uint8Array; orientation: number }
-	| { type: 'flate'; bytes: Uint8Array; width: number; height: number; depth: number; channels: 1 | 3; palette?: Uint8Array; predicted: boolean };
+	| { type: 'jpeg'; bytes: Uint8Array; orientation: number; profile?: Uint8Array }
+	| { type: 'flate'; bytes: Uint8Array; width: number; height: number; depth: number; channels: 1 | 3; palette?: Uint8Array; predicted: boolean; profile?: Uint8Array };
 
 export interface Picture {
 	name: string;
@@ -31,6 +33,26 @@ export interface Picture {
 }
 
 const u32 = (b: Uint8Array, o: number) => ((b[o]! << 24) | (b[o + 1]! << 16) | (b[o + 2]! << 8) | b[o + 3]!) >>> 0;
+const ascii = (b: Uint8Array, o: number, length: number) => String.fromCharCode(...b.subarray(o, o + length));
+
+function joined(parts: Uint8Array[]): Uint8Array {
+	const all = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+	let at = 0;
+	for (const part of parts) {
+		all.set(part, at);
+		at += part.length;
+	}
+	return all;
+}
+
+/** A JPEG's colour profile, which can be split over several numbered segments. */
+export function jpegProfile(b: Uint8Array): Uint8Array | undefined {
+	const parts = jpegSegments(b).segments
+		.filter((s) => s.marker === 0xe2 && ascii(b, s.start + 4, 12) === 'ICC_PROFILE\0')
+		.sort((one, two) => b[one.start + 16]! - b[two.start + 16]!)
+		.map((s) => b.subarray(s.start + 18, s.end));
+	return parts.length ? joined(parts) : undefined;
+}
 
 /** PDF and PNG compress rows the same way, so an opaque PNG's image data fits a PDF as it is. */
 export function pngData(b: Uint8Array): PictureData | null {
@@ -39,25 +61,31 @@ export function pngData(b: Uint8Array): PictureData | null {
 	if (![0, 2, 3].includes(colour) || b[28] !== 0) return null;
 	const parts: Uint8Array[] = [];
 	let palette: Uint8Array | undefined;
+	let profile: Uint8Array | undefined;
 	for (let o = 8; o + 12 <= b.length; ) {
 		const size = u32(b, o);
-		const type = String.fromCharCode(...b.subarray(o + 4, o + 8));
+		const type = ascii(b, o + 4, 4);
 		if (o + 12 + size > b.length) return null;
 		const data = b.subarray(o + 8, o + 8 + size);
 		if (type === 'tRNS') return null;
 		if (type === 'PLTE') palette = data;
+		if (type === 'iCCP') {
+			try {
+				// Its name, a zero and the compression method come first.
+				profile = unzlibSync(data.subarray(data.indexOf(0) + 2));
+			} catch {
+				// A damaged profile is no reason to refuse the picture.
+			}
+		}
 		if (type === 'IDAT') parts.push(data);
 		if (type === 'IEND') break;
 		o += 12 + size;
 	}
 	if (!parts.length || (colour === 3 && !palette)) return null;
-	const bytes = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
-	let at = 0;
-	for (const part of parts) {
-		bytes.set(part, at);
-		at += part.length;
-	}
-	return { type: 'flate', bytes, width: u32(b, 16), height: u32(b, 20), depth, channels: colour === 2 ? 3 : 1, palette: colour === 3 ? palette : undefined, predicted: true };
+	return {
+		type: 'flate', bytes: joined(parts), width: u32(b, 16), height: u32(b, 20), depth,
+		channels: colour === 2 ? 3 : 1, palette: colour === 3 ? palette : undefined, predicted: true, profile
+	};
 }
 
 /** Pixels on white, compressed without loss a strip at a time so a big picture never needs a big canvas. */
@@ -123,8 +151,8 @@ export async function openPicture(file: TFile, device: DeviceInfo, signal: Abort
 		let data: PictureData | null = null;
 		if (Math.max(width, height) <= side) {
 			if (type === 'image/jpeg') {
-				const clean = stripMetadata(bytes);
-				if (clean) data = { type: 'jpeg', bytes: clean, orientation: readMetadata(bytes).orientation ?? 1 };
+				const clean = stripMetadata(bytes, false);
+				if (clean) data = { type: 'jpeg', bytes: clean, orientation: readMetadata(bytes).orientation ?? 1, profile: jpegProfile(bytes) };
 			} else if (type === 'image/png') data = pngData(bytes) ?? (await flatten(image, signal));
 		}
 		data ??= await jpegCopy(image, scale);
@@ -157,19 +185,34 @@ const UPRIGHT: Record<number, [number, number, number, number, number, number]> 
 
 export type DrawPicture = (page: PDFPage, box: Box) => void;
 
+/** What a picture's numbers mean: its own profile if that fits them, or else the usual colours. */
+function colours(doc: PDFDocument, channels: number | undefined, profile?: Uint8Array) {
+	const usual = channels === 3 ? 'DeviceRGB' : 'DeviceGray';
+	const fits = profile && ascii(profile, 36, 4) === 'acsp' && profile[8]! <= 4 && ascii(profile, 16, 4) === (channels === 3 ? 'RGB ' : 'GRAY');
+	return fits ? ['ICCBased', doc.context.register(doc.context.flateStream(profile, { N: channels!, Alternate: usual }))] : usual;
+}
+
 /** Put a picture in a document once. The returned function draws it, upright, wherever it's needed. */
 export async function embedPicture(doc: PDFDocument, data: PictureData): Promise<DrawPicture> {
 	let ref: PDFRef;
 	let turn = UPRIGHT[1]!;
 	if (data.type === 'jpeg') {
-		ref = (await doc.embedJpg(data.bytes)).ref;
+		const image = await doc.embedJpg(data.bytes);
+		ref = image.ref;
 		turn = UPRIGHT[data.orientation] ?? turn;
+		if (data.profile) {
+			await image.embed();
+			const { dict } = doc.context.lookup(ref, PDFStream);
+			const key = PDFName.of('ColorSpace');
+			const channels = { '/DeviceRGB': 3, '/DeviceGray': 1 }[String(dict.get(key))];
+			if (channels) dict.set(key, doc.context.obj(colours(doc, channels, data.profile)));
+		}
 	} else {
-		const { bytes, width, height, depth, channels, palette, predicted } = data;
+		const { bytes, width, height, depth, channels, palette, predicted, profile } = data;
 		const hex = palette && PDFHexString.of([...palette].map((n) => n.toString(16).padStart(2, '0')).join(''));
 		ref = doc.context.register(doc.context.stream(bytes, {
 			Type: 'XObject', Subtype: 'Image', Width: width, Height: height, BitsPerComponent: depth,
-			ColorSpace: palette ? ['Indexed', 'DeviceRGB', palette.length / 3 - 1, hex!] : channels === 3 ? 'DeviceRGB' : 'DeviceGray',
+			ColorSpace: palette ? ['Indexed', colours(doc, 3, profile), palette.length / 3 - 1, hex!] : colours(doc, channels, profile),
 			Filter: 'FlateDecode',
 			...(predicted ? { DecodeParms: { Predictor: 15, Colors: channels, BitsPerComponent: depth, Columns: width } } : {})
 		}));

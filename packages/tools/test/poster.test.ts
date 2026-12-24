@@ -1,9 +1,9 @@
 import { crc32, deflateSync } from 'node:zlib';
-import { PDFDocument, PDFName, PrintScaling, StandardFonts, degrees } from '@cantoo/pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream, PrintScaling, StandardFonts, degrees } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { sheetPapers } from '../src/lib/page-art';
 import { embedPage } from '../src/lib/pdf-print';
-import { embedPicture, pngData, type PictureData } from '../src/lib/picture';
+import { embedPicture, jpegProfile, pngData, type PictureData } from '../src/lib/picture';
 import { posterPdf } from '../src/lib/poster-pdf';
 import { posterPlan, rowName, sharpness, sharpnessNote, sizeOnSheets, type PosterPaper } from '../src/lib/poster';
 import { pdfPlaces, pdfStrokes } from './helpers';
@@ -12,19 +12,20 @@ const [a4, a3, a5, letter] = sheetPapers;
 const paper = (more: Partial<PosterPaper> = {}): PosterPaper => ({ paper: a4!, turn: 'auto', margin: 10, overlap: 10, ...more });
 const quiet = new AbortController().signal;
 
-/** Colour type 2 or 6, 8 bits a channel, unfiltered rows. */
-function png(width: number, height: number, pixel: (x: number, y: number) => number[], colour = 2, interlace = 0): Uint8Array {
+function chunk(type: string, data: Uint8Array) {
+	const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+	const out = Buffer.alloc(body.length + 8);
+	out.writeUInt32BE(data.length, 0);
+	body.copy(out, 4);
+	out.writeUInt32BE(crc32(body), body.length + 4);
+	return out;
+}
+
+/** 8 bits a channel, unfiltered rows. */
+function png(width: number, height: number, pixel: (x: number, y: number) => number[], colour = 2, interlace = 0, profile?: Uint8Array): Uint8Array {
 	const channels = pixel(0, 0).length;
 	const raw = new Uint8Array((width * channels + 1) * height);
 	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) raw.set(pixel(x, y), y * (width * channels + 1) + 1 + x * channels);
-	const chunk = (type: string, data: Uint8Array) => {
-		const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
-		const out = Buffer.alloc(body.length + 8);
-		out.writeUInt32BE(data.length, 0);
-		body.copy(out, 4);
-		out.writeUInt32BE(crc32(body), body.length + 4);
-		return out;
-	};
 	const head = Buffer.alloc(13);
 	head.writeUInt32BE(width, 0);
 	head.writeUInt32BE(height, 4);
@@ -33,6 +34,7 @@ function png(width: number, height: number, pixel: (x: number, y: number) => num
 	// Two data chunks, as larger files have.
 	return Buffer.concat([
 		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head),
+		...(profile ? [chunk('iCCP', Buffer.concat([Buffer.from('own\0\0', 'latin1'), deflateSync(profile)]))] : []),
 		...(colour === 3 ? [chunk('PLTE', new Uint8Array([200, 10, 20, 10, 200, 30, 20, 30, 200]))] : []),
 		chunk('IDAT', data.subarray(0, 7)), chunk('IDAT', data.subarray(7)), chunk('IEND', new Uint8Array())
 	]);
@@ -43,16 +45,15 @@ const embed = (data: PictureData) => (doc: PDFDocument) => embedPicture(doc, dat
 /** Where the poster's top left corner is on each page, in millimetres, from the matrix that places the picture. */
 async function placements(bytes: Uint8Array) {
 	const doc = await PDFDocument.load(bytes);
-	const { decodePDFRawStream, PDFArray, PDFRawStream } = await import('@cantoo/pdf-lib');
 	const mm = (n: number) => (n * 25.4) / 72;
 	return doc.getPages().map((page) => {
-		const contents = page.node.Contents() as InstanceType<typeof PDFArray>;
-		const text = contents.asArray().map((ref) => new TextDecoder().decode(decodePDFRawStream(doc.context.lookup(ref) as InstanceType<typeof PDFRawStream>).decode())).join('\n');
+		const contents = page.node.Contents() as PDFArray;
+		const text = contents.asArray().map((ref) => new TextDecoder().decode(decodePDFRawStream(doc.context.lookup(ref) as PDFRawStream).decode())).join('\n');
 		const [a, b, c, d, e, f] = /([-\d. ]+) cm\n\/Picture/.exec(text)![1]!.trim().split(/\s+/).map(Number) as [number, number, number, number, number, number];
 		const clip = /([-\d. ]+) re\nW\nn/.exec(text)?.[1]!.trim().split(/\s+/).map(Number);
 		const tall = page.getHeight();
 		return {
-			matrix: [a, b, c, d, e, f],
+			matrix: [a, b, c, d, e, f] as const,
 			picture: { x: mm(e), y: mm(tall - f - d), width: mm(a), height: mm(d) },
 			clip: clip && { x: mm(clip[0]!), y: mm(tall - clip[1]! - clip[3]!), width: mm(clip[2]!), height: mm(clip[3]!) },
 			width: mm(page.getWidth()), height: mm(tall)
@@ -224,6 +225,50 @@ describe('pictures in PDFs', { timeout: 60_000 }, () => {
 		expect([0, 1, 2].map((x) => palette.pixel(x, 0))).toEqual([[200, 10, 20], [10, 200, 30], [20, 30, 200]]);
 	});
 
+	it('states a picture’s own colour profile, but never one that doesn’t fit it', async () => {
+		const profile = (space: string) => {
+			const b = Buffer.alloc(200, 7);
+			b.writeUInt32BE(200, 0);
+			b[8] = 4;
+			b.write(`${space}XYZ `, 16, 'latin1');
+			b.write('acsp', 36, 'latin1');
+			return b;
+		};
+		const [rgb, gray] = [profile('RGB '), profile('GRAY')];
+		async function stated(data: PictureData | null) {
+			const doc = await PDFDocument.create();
+			(await embedPicture(doc, data!))(doc.addPage([100, 100]), { x: 0, y: 0, width: 100, height: 100 });
+			const saved = await PDFDocument.load(await doc.save());
+			const name = (text: string) => PDFName.of(text);
+			const [image] = saved.context.enumerateIndirectObjects().flatMap(([, o]) => (o instanceof PDFRawStream && o.dict.get(name('Subtype')) === name('Image') ? [o] : []));
+			let space = image!.dict.lookup(name('ColorSpace'));
+			if (space instanceof PDFArray && space.get(0) === name('Indexed')) space = space.lookup(1);
+			if (!(space instanceof PDFArray)) return String(space);
+			const own = space.lookup(1) as PDFRawStream;
+			return [String(space.get(0)), String(own.dict.get(name('N'))), Buffer.from(decodePDFRawStream(own).decode())];
+		}
+		const colour = (x: number) => [x, 9, 9];
+		expect(await stated(pngData(png(2, 2, colour, 2, 0, rgb)))).toEqual(['/ICCBased', '3', rgb]);
+		expect(await stated(pngData(png(2, 2, (x) => [x], 3, 0, rgb)))).toEqual(['/ICCBased', '3', rgb]);
+		expect(await stated(pngData(png(2, 2, (x) => [x], 0, 0, gray)))).toEqual(['/ICCBased', '1', gray]);
+		// Common in practice, and a PDF that says so doesn't open everywhere.
+		expect(await stated(pngData(png(2, 2, (x) => [x], 0, 0, rgb)))).toBe('/DeviceGray');
+		expect(await stated(pngData(png(2, 2, colour, 2, 0, Buffer.from('not a profile'))))).toBe('/DeviceRGB');
+		expect(await stated(pngData(png(2, 2, colour)))).toBe('/DeviceRGB');
+
+		const segment = (marker: number, data: Uint8Array) => Buffer.concat([Buffer.from([0xff, marker, 0, data.length + 2]), data]);
+		const part = (n: number, data: Uint8Array) => segment(0xe2, Buffer.concat([Buffer.from(`ICC_PROFILE\0${String.fromCharCode(n, 2)}`, 'latin1'), data]));
+		const jpeg = (channels: number) => new Uint8Array(Buffer.concat([
+			Buffer.from([0xff, 0xd8]), part(2, rgb.subarray(120)), part(1, rgb.subarray(0, 120)),
+			segment(0xc0, new Uint8Array([8, 0, 8, 0, 8, channels, ...Array.from({ length: channels }, (_, i) => [i + 1, 0x11, 0]).flat()])),
+			Buffer.from([0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9])
+		]));
+		const photo = (channels: number): PictureData => ({ type: 'jpeg', bytes: jpeg(channels), orientation: 1, profile: jpegProfile(jpeg(channels)) });
+		expect(await stated(photo(3))).toEqual(['/ICCBased', '3', rgb]);
+		expect(await stated(photo(1))).toBe('/DeviceGray');
+		expect(await stated(photo(4))).toBe('/DeviceCMYK');
+	});
+
 	it('leaves transparent and interlaced PNG files to be redrawn', () => {
 		expect(pngData(png(2, 2, () => [1, 2, 3, 128], 6))).toBeNull();
 		expect(pngData(png(2, 2, () => [1, 2, 3], 2, 1))).toBeNull();
@@ -242,8 +287,7 @@ describe('pictures in PDFs', { timeout: 60_000 }, () => {
 			const doc = await PDFDocument.create();
 			const page = doc.addPage([400, 200]);
 			(await embedPicture(doc, { type: 'jpeg', bytes: jpeg, orientation: Number(orientation) }))(page, { x: 50, y: 20, width: 300, height: 150 });
-			const [{ matrix }] = await placements(await doc.save()) as [{ matrix: number[] }];
-			const [a, b, c, d, e, f] = matrix as [number, number, number, number, number, number];
+			const [a, b, c, d, e, f] = (await placements(await doc.save()))[0]!.matrix;
 			const at = (u: number, v: number) => [a * u + c * v + e, b * u + d * v + f] as const;
 			// A stored picture's first pixel is at (0, 1) in the PDF's unit square.
 			const [x, y] = at(0, 1);
