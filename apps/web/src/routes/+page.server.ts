@@ -1,33 +1,34 @@
+import { categoryIcons } from '#lib/categories.js';
+import { goalLinks } from '#lib/home/goals.server.js';
+import { link } from '#lib/paths.js';
 import {
 	CATEGORIES,
+	categoryPath,
 	FEATURED,
-	homeRecipes,
 	recipeCard,
 	registry,
-	taskLinks,
+	starterRecipes,
 	TOOL_COUNT,
 	toolCard,
 	toolHref
 } from '#lib/registry.js';
 import type { PageServerLoad } from './$types';
 
+/** The recipes shown to people who haven't saved their own. Different jobs from the goals above them. */
+const starters = ['form-upload-photo', 'email-ready-pdf', 'privacy-clean-photos'];
+
 /** Runs at build time: the home page carries the tiles it shows, not the whole catalogue. */
 export const load: PageServerLoad = () => ({
 	total: TOOL_COUNT,
-	tasks: taskLinks(),
 	sampleHref: toolHref('image.compress'),
-	puzzleHref: toolHref('media.visualiser'),
-	redactorHref: toolHref('media.redact'),
-	applicants: ['utility.application', 'image.signature', 'pdf.resume'].map((id) => {
-		const { title, icon, href } = toolCard(registry.require(id));
-		return { id, title, icon, href };
-	}),
-	featured: FEATURED.map((id) => registry.get(id))
-		.filter((t) => !!t)
-		.map(toolCard),
-	categories: CATEGORIES.map((c) => ({
-		...c,
-		count: registry.byCategory(c.id).filter((t) => !t.alias).length
-	})).filter((c) => c.count),
-	starters: homeRecipes.slice(0, 3).map(recipeCard)
+	goals: goalLinks(),
+	featured: FEATURED.map((id) => toolCard(registry.require(id))),
+	categories: CATEGORIES.map(({ id, title }) => ({
+		id,
+		title,
+		icon: categoryIcons[id],
+		href: link(categoryPath(id)),
+		count: registry.byCategory(id).filter((t) => !t.alias).length
+	})),
+	starters: starters.map((id) => recipeCard(starterRecipes.find((r) => r.id === id)!))
 });

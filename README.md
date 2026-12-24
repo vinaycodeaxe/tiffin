@@ -4,7 +4,7 @@
 
 The catalogue has 203 tasks: 77 file transformations and 126 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
-Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
+Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. Each category has a page of its own, such as [PDF tools](https://tiffin.tools/tools/pdf). **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
 
 [Recipes](https://tiffin.tools/recipes) combine compatible file transformations. For example, [Email-ready PDF](https://tiffin.tools/recipes/email-ready-pdf) merges PDFs, compresses the result and adds page numbers. In **New recipe**, search for the first step before naming the recipe. **Add a step** searches compatible tools by default. The builder shows input and possible output types without running the tools. A shared recipe link contains the steps and settings, not your files.
 
@@ -14,7 +14,7 @@ Tools and AI models run on your device. By default, your browser saves them as y
 
 Use the language button in the header to choose from 23 interface languages. You can still search in English. The first non-English choice downloads a shared index and just that language from this site. Saved languages work offline. Switching changes the interface, not your files, text, recipe links or exports.
 
-The sun or moon button switches between light and dark. Choose **Auto** in Settings to follow your device instead. Tiffin starts in English and dark mode and remembers your choices in this browser. **Erase everything** in the Privacy center restores the defaults.
+Tiffin follows your device's light or dark setting. The sun or moon button switches between the two; on phones the choice is in Settings, where **Auto** follows the device again. Tiffin starts in English and remembers your choices in this browser. **Erase everything** in the Privacy center restores the defaults.
 
 ## Temporary studios
 

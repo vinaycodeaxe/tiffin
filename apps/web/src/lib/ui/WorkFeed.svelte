@@ -1,10 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { formatBytes } from '@tiffin/core';
 	import type { RunState } from '#lib/engine/run.svelte.js';
-	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import ProgressRibbon from './ProgressRibbon.svelte';
-	import Chip from './Chip.svelte';
 	import Button from './Button.svelte';
 
 	/** "Show the work": visible, honest processing (labor-illusion research, Buell & Norton 2011). */
@@ -28,18 +25,14 @@
 			</strong>
 			<span class="muted mono pct">{Math.round(run.progress * 100)}%</span>
 		</div>
-		<div class="chips">
-			<Chip tone="local" icon="cpu">{tr('On this device')}</Chip>
-			<Chip tone="local" icon="shield">
-				{tr('{uploadedBytes} sent', { uploadedBytes: formatBytes(ledger.uploadedBytes) })}
-			</Chip>
-		</div>
 	</header>
-	<ProgressRibbon
-		value={run.progress}
-		active={run.running}
-		label={tr(run.stepLabel) || tr('Progress')}
-	/>
+	{#if run.status !== 'done'}
+		<ProgressRibbon
+			value={run.progress}
+			active={run.running}
+			label={tr(run.stepLabel) || tr('Progress')}
+		/>
+	{/if}
 	<ol class="log mono">
 		{#each lines as l (l)}
 			<li><span class="t">{(l.t / 1000).toFixed(1)}s</span>{tr(l.text)}</li>
@@ -79,11 +72,6 @@
 	}
 	.pct {
 		font-size: var(--fs-14);
-	}
-	.chips {
-		display: flex;
-		gap: 6px;
-		flex-wrap: wrap;
 	}
 	.dot {
 		width: 8px;

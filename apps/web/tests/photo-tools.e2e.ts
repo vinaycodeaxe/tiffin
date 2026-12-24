@@ -32,7 +32,7 @@ test.describe('signature extractor', () => {
 		const out = await save(page);
 		expect(out.name).toBe('sig-signature.png');
 		const results = page.getByRole('region', { name: 'Results' });
-		await expect(results.getByRole('button', { name: 'Copy public tool link' })).toHaveCount(0);
+		await expect(results.getByText('Copy public tool link')).toHaveCount(0);
 		await expect(results.getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(0);
 		const img = await inspectImage(page, out.data, 'image/png', [[1, 1]]);
 		// The strokes span about 670 × 230 px of the 900 × 500 photo; the dust speck is gone.

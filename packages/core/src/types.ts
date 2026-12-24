@@ -25,7 +25,8 @@ export interface TFile {
 	blob: Blob;
 }
 
-export type Capability = 'webgpu' | 'opfs' | 'webcodecs' | 'threads' | 'offscreen-canvas';
+/** `chrome-ai`: the translation and summary models that only Google Chrome includes. */
+export type Capability = 'webgpu' | 'opfs' | 'webcodecs' | 'threads' | 'offscreen-canvas' | 'chrome-ai';
 
 interface ParamBase {
 	id: string;
@@ -126,7 +127,7 @@ export interface ToolMeta {
 	privateWorkspace?: true;
 	/** Has its own folder intake. Never offer a flattened directory as a complete file set. */
 	folderInput?: true;
-	/** Shown on the "Works offline" chip: true when no pack download is needed. */
+	/** No model or engine pack to download first: it works offline once its page has been used. */
 	offlineReady?: boolean;
 	/**
 	 * Catalogue entry (own page, search and sitemap entry) that opens another tool, e.g.

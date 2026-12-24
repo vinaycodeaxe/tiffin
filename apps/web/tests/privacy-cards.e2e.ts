@@ -149,7 +149,7 @@ test('switching into and out of private editors discards a pending batch intake'
 		await button(page, close).click();
 		await finish.evaluate((release) => release());
 		await finish.dispose();
-		await expect(page.getByRole('region', { name: 'Drop your files' })).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Add your files' })).toBeVisible();
 		await expect(page.getByRole('region', { name: 'Input files' })).toHaveCount(0);
 	}
 });

@@ -2,7 +2,17 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { captureClipboard, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
+import {
+	captureClipboard,
+	expect,
+	makePdf,
+	makePng,
+	openMore,
+	openToolMenu,
+	pdfFile,
+	pngFile,
+	test
+} from './fixtures';
 import { CODE_CACHE } from '../src/lib/cache-names';
 import { languages, locales, type Locale } from '../src/lib/i18n/languages';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
@@ -141,6 +151,7 @@ test.describe('display preferences', () => {
 			await expect(picker(page)).toContainText('Español');
 			expect(requests.sort()).toEqual(['es', 'keys']);
 			const clipboard = await captureClipboard(page);
+			await openToolMenu(page);
 			await page.getByRole('button', { name: es['Copy tool link']! }).click();
 			expect(await clipboard()).toBe(`${siteUrl}/es/${app}`);
 			const photo = page.getByRole('region', { name: es.Photo!, exact: true });
@@ -323,6 +334,8 @@ test.describe('display preferences', () => {
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 				320
 			);
+			// Phones have the choice in Settings instead.
+			await page.setViewportSize({ width: 640, height: 740 });
 			await page.getByRole('button', { name: ar['Switch to light theme']! }).click();
 			await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 			await choose(page, 'en');
@@ -336,6 +349,7 @@ test.describe('display preferences', () => {
 		page
 	}) => {
 		const de = messages('de');
+		await page.setViewportSize({ width: 1024, height: 768 });
 		await page.goto('./');
 		await page.evaluate(() =>
 			localStorage.setItem('tiffin:prefs', JSON.stringify({ theme: 'system', calm: true }))
@@ -382,6 +396,89 @@ test.describe('display preferences', () => {
 				return (await cache.keys()).filter((key) => key.url.endsWith('.json')).length;
 			}, CODE_CACHE)
 		).toBe(0);
+	});
+
+	test(
+		"the first paint follows the device's theme, unless the visitor has chosen one",
+		base,
+		async ({ page }) => {
+			// Every theme the page has had, and whether there was anything to paint yet.
+			await page.addInitScript(() => {
+				const seen: [string | undefined, boolean][] = [];
+				Object.assign(window, { themes: seen });
+				new MutationObserver(() =>
+					seen.push([document.documentElement.dataset.theme, !!document.body])
+				).observe(document, { attributeFilter: ['data-theme'], subtree: true });
+			});
+			const themes = () =>
+				page.evaluate(() => (window as unknown as { themes: [string, boolean][] }).themes);
+			const root = page.locator('html');
+			for (const colorScheme of ['light', 'dark'] as const) {
+				await page.emulateMedia({ colorScheme });
+				await page.goto('tools/merge-pdf');
+				await expect(root).toHaveAttribute('data-theme', colorScheme);
+				const [first, ...later] = await themes();
+				expect(first).toEqual([colorScheme, false]);
+				for (const [theme] of later) expect(theme).toBe(colorScheme);
+				await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+					'content',
+					colorScheme === 'light' ? /#f7f8fa/i : /#0e0f12/i
+				);
+			}
+			// What an earlier version of the site saved, along with a language, stays.
+			await page.evaluate(() =>
+				localStorage.setItem('tiffin:prefs', JSON.stringify({ language: 'en', theme: 'dark' }))
+			);
+			await page.emulateMedia({ colorScheme: 'light' });
+			await page.goto('settings');
+			await expect(root).toHaveAttribute('data-theme', 'dark');
+			await expect(page.getByRole('radio', { name: 'Night' })).toBeChecked();
+			expect((await themes()).every(([theme]) => theme === 'dark')).toBe(true);
+			await page.getByRole('radio', { name: 'Auto' }).click();
+			await expect(root).toHaveAttribute('data-theme', 'light');
+		}
+	);
+
+	test('shortcut hints name the keys of the device, and touch screens get none', async ({
+		page,
+		browser,
+		baseURL,
+		isMobile
+	}) => {
+		test.skip(isMobile, 'starts from a desktop and makes its own phone');
+		const pretend = (platform: string) => {
+			Object.defineProperties(Navigator.prototype, {
+				platform: { get: () => platform, configurable: true },
+				userAgentData: { get: () => undefined, configurable: true }
+			});
+		};
+		for (const [platform, find, paste] of [
+			['Win32', 'Ctrl+K', 'Ctrl+V'],
+			['MacIntel', '⌘K', '⌘V']
+		] as const) {
+			await page.addInitScript(pretend, platform);
+			await page.goto('tools/merge-pdf');
+			await expect(page.getByRole('banner').locator('kbd')).toHaveText(find);
+			await expect(page.getByRole('region', { name: 'Add the files' })).toContainText(paste);
+			await page.keyboard.press('ControlOrMeta+k');
+			await expect(page.getByRole('dialog')).toContainText(find);
+			await page.keyboard.press('Escape');
+		}
+		const phone = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			hasTouch: true,
+			...(browser.browserType().name() === 'firefox' ? {} : { isMobile: true }),
+			serviceWorkers: 'block'
+		});
+		const touch = await phone.newPage();
+		await touch.goto(`${baseURL}tools/merge-pdf`);
+		await touch.locator('html[data-ready]').waitFor({ state: 'attached' });
+		await expect(touch.getByRole('main')).not.toContainText(/⌘|Ctrl/);
+		await expect(touch.getByRole('banner').getByRole('button', { name: /theme/ })).toHaveCount(0);
+		await touch.getByRole('button', { name: 'Search' }).tap();
+		await expect(touch.getByRole('dialog').getByRole('combobox')).toBeFocused();
+		await expect(touch.getByRole('dialog')).not.toContainText(/⌘|Ctrl/);
+		await phone.close();
 	});
 
 	test('the open language picker has no detectable accessibility violations', async ({ page }) => {
@@ -499,6 +596,7 @@ test.describe('display preferences', () => {
 				}
 			});
 		});
+		await page.setViewportSize({ width: 1024, height: 768 });
 		await page.goto('tools/merge-pdf');
 		await page.getByRole('button', { name: 'Switch to light theme' }).click();
 		await choose(page, 'de');
@@ -567,10 +665,11 @@ test.describe('display preferences', () => {
 		await choose(page, 'ar');
 		await page.getByRole('button', { name: ar['Try a sample logo']! }).click();
 		const results = page.getByRole('region', { name: ar.Results!, exact: true });
+		await openMore(results);
 		await expect(
 			results.getByRole('button', { name: ar['Copy public recipe link']! })
 		).toBeVisible();
-		await expect(results).toContainText(ar['No files or settings included.']!);
+		await expect(results.getByText(ar['No files or settings included.']!)).toBeVisible();
 		if (buyMeACoffeeUrl)
 			await expect(results).toContainText(
 				ar['An optional tip helps me fix bugs and keep Tiffin free.']!

@@ -19,7 +19,7 @@ import { firstLoad, leakedTools, toolFingerprints } from './first-load.mjs';
 
 const build = join(dirname(fileURLToPath(import.meta.url)), '../build');
 const FIRST_LOAD_KB = 160;
-/** The pages everyone lands on: the home page, the catalogue and every tool page. */
+/** The pages everyone lands on: the home page, the catalogue and every category and tool page. */
 const LANDING_KB = 130;
 const isLanding = (page) => /^(index|tools|tools\/[^/]+)\.html$/.test(page);
 const MiB = 1024 * 1024;
@@ -42,6 +42,7 @@ const DUPLICATES_ALLOWED = {
 const PAGES = [
 	'index.html',
 	'tools.html',
+	'tools/pdf.html',
 	'tools/merge-pdf.html',
 	'tools/compress-image.html',
 	'tools/json-studio.html',
@@ -82,7 +83,7 @@ if (fingerprints.length < 10) {
 	);
 } else if (!leaks)
 	console.log(
-		`  ✓ no tool metadata in the home, catalogue, recipe list and tool pages' first loads (${fingerprints.length} tools checked)`
+		`  ✓ no tool metadata in the home, catalogue, category, recipe list and tool pages' first loads (${fingerprints.length} tools checked)`
 	);
 
 const manifest = readFileSync(join(build, '_app/offline.json'));

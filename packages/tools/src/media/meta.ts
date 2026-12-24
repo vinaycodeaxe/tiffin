@@ -312,6 +312,7 @@ export const convertMedia = defineTool({
 		strip(false)
 	],
 	seo: {
+		title: 'Video converter — MOV, MKV and WebM to MP4 or MP3',
 		answer: 'Change a video or audio file’s format in your browser. When the streams already fit the new format they are copied as they are — instant and lossless.',
 		steps: ['Drop video or audio files.', 'Pick the format.', 'Press Run.'],
 		limits: ['WebM can only hold VP8/VP9/AV1 video and Opus audio, so other files are re-encoded, which takes longer.'],
@@ -326,7 +327,7 @@ export const extractAudio = defineTool({
 	summary: 'Save the sound of a video as MP3, M4A, WAV or OGG.',
 	category: 'media',
 	keywords: ['video to mp3', 'mp4 to mp3', 'extract audio', 'rip audio', 'audio from video', 'convert video to audio', 'save song from video'],
-	icon: 'music',
+	icon: 'headphones',
 	kind: 'transform',
 	accepts: ['video/*'],
 	produces: AUDIO_OUT,
@@ -352,6 +353,7 @@ export const extractAudio = defineTool({
 		quality('high', false)
 	],
 	seo: {
+		title: 'MP4 to MP3 — extract the audio from a video',
 		answer: 'Pull the soundtrack out of a video and save it as MP3, M4A, WAV or OGG — on your device, with no upload.',
 		steps: ['Drop videos.', 'Pick MP3 (works everywhere) or another format.', 'Press Run.'],
 		faq: [{ q: 'Is M4A better than MP3?', a: 'Often the video’s sound is already AAC, so M4A can copy it without any loss; MP3 is re-encoded but plays on everything.' }]
@@ -637,7 +639,7 @@ export const silenceTrimmer = defineTool({
 	title: 'Silence trimmer',
 	summary: 'Shorten quiet pauses inside a recording while keeping space around the words.',
 	keywords: ['remove silence', 'trim silence', 'remove pauses', 'shorten pauses', 'silence detection', 'dead air', 'podcast editing', 'voice notes'],
-	icon: 'scissors',
+	icon: 'fold-horizontal',
 	produces: ['audio/wav'],
 	seo: {
 		answer: 'Remove pauses longer than a minimum duration, keeping a margin on each side of the sound. Preview the exact WAV before saving.',
@@ -669,7 +671,7 @@ export const metronome = defineTool({
 	title: 'Metronome',
 	summary: 'Practise to a steady beat with custom accents, rests and a visual count.',
 	keywords: ['bpm', 'beats per minute', 'click track', 'music practice', 'beat counter', 'rhythm', 'tempo trainer', 'accent pattern'],
-	icon: 'timer',
+	icon: 'metronome',
 	accepts: [],
 	minFiles: 0,
 	maxFiles: 0,
@@ -775,7 +777,7 @@ export const mergeMedia = defineTool({
 	summary: 'Put clips or recordings one after another in a single file — sizes and formats can differ.',
 	category: 'media',
 	keywords: ['merge videos', 'join videos', 'combine videos', 'merge audio', 'join mp3', 'combine audio', 'video joiner', 'concatenate video', 'stitch videos', 'merge clips'],
-	icon: 'layers',
+	icon: 'combine',
 	kind: 'transform',
 	accepts: ['video/*', 'audio/*'],
 	produces: [...VIDEO_OUT, ...AUDIO_OUT],

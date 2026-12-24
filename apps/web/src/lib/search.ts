@@ -1,4 +1,5 @@
 import { mimeFromName, type ToolRegistry } from '@tiffin/core';
+import { recipeIcon } from './recipes/icons';
 import type { SavedRecipe } from './stores/recipes.svelte';
 
 export type Lookup = (source: string) => string;
@@ -108,7 +109,7 @@ export type TaskQuery = ReturnType<typeof taskQuery>;
 export interface SearchRecipe {
 	id: string;
 	name: string;
-	emoji?: string;
+	icon: string;
 	description?: string;
 	heading?: string;
 	goal?: string;
@@ -123,7 +124,7 @@ export function personalCard(r: SavedRecipe, registry?: ToolRegistry) {
 		id,
 		name,
 		description,
-		emoji,
+		icon: recipeIcon(emoji),
 		updated,
 		runs,
 		pinned,

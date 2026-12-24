@@ -1,6 +1,6 @@
-import { starterRecipes, tools } from '@tiffin/tools';
+import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools';
 import { taskPath, toolLocales, translatedSlugs } from '#lib/i18n/tool-pages.js';
-import { toolPath } from '#lib/registry.js';
+import { categoryPath, toolPath } from '#lib/registry.js';
 import { publicUrl } from '#lib/site.js';
 
 export const prerender = true;
@@ -12,6 +12,7 @@ export function GET(): Response {
 		'/recipes',
 		'/privacy',
 		'/about',
+		...CATEGORIES.map((c) => categoryPath(c.id)),
 		...tools.map((t) => toolPath(t)),
 		...translatedSlugs.flatMap((slug) => toolLocales.map((locale) => taskPath(slug, locale))),
 		...starterRecipes.map((r) => `/recipes/${r.id}` as const)

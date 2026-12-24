@@ -7,6 +7,7 @@ import {
 	inReach,
 	makePdf,
 	makePng,
+	openMore,
 	pageCount,
 	pdfFile,
 	pngFile,
@@ -212,7 +213,7 @@ test.describe('recipes', () => {
 			await name.fill('PrivateBatch');
 			const description = page.getByRole('textbox', { name: /What it's for/ });
 			await description.fill('Combine for review');
-			const icon = page.getByRole('radio', { name: '📧' });
+			const icon = page.getByRole('radio', { name: 'Email', exact: true });
 			await icon.check();
 			await page.getByRole('button', { name: 'Add a step' }).click();
 			await search.fill('private-query');
@@ -251,7 +252,7 @@ test.describe('recipes', () => {
 			expect(file.suggestedFilename()).toBe('packet-compressed.pdf');
 			expect(await pageCount(await downloaded(file))).toBe(2);
 			const results = page.getByRole('region', { name: 'Results' });
-			await expect(results.getByRole('button', { name: /Copy public/ })).toHaveCount(0);
+			await expect(results.getByText(/Copy public/)).toHaveCount(0);
 			await expect(results.getByRole('link', { name: 'Buy me a coffee' })).toHaveCount(0);
 
 			await page.waitForFunction(() => !!navigator.serviceWorker.controller);
@@ -445,6 +446,7 @@ test.describe('recipes', () => {
 				]);
 			}
 			expect(real['my-mark-palette.json']!.toString()).toContain('my-mark.png');
+			await openMore(results);
 			await results.getByRole('button', { name: 'Copy public recipe link' }).press('Enter');
 			await expect(page.getByText('Link copied', { exact: true })).toBeVisible();
 			expect(await clipboard()).toBe(`${siteUrl}/${path}`);

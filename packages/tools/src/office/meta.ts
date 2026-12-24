@@ -92,6 +92,7 @@ export const wordToPdf = defineTool({
 	],
 	then: combine,
 	seo: {
+		title: 'Word to PDF — convert DOCX, DOC and ODT files',
 		answer: 'Convert Word documents to PDF with LibreOffice running in your browser: fonts, tables, images, headers and page numbers come out as in Word, and the files never leave your device.',
 		steps: ['Drop your .docx, .doc, .odt or .rtf files.', 'Choose the orientation, and whether to combine them into one PDF.', 'Press Word to PDF and save the PDFs.'],
 		limits: [...engineLimits, 'Where the Office engine can’t run (phones, older browsers), the lite engine converts DOCX files instead.'],
@@ -109,7 +110,7 @@ export const excelToPdf = defineTool({
 	title: 'Excel to PDF',
 	summary: 'Print Excel, ODS and CSV sheets to PDF — fit wide sheets to the page, landscape or portrait.',
 	keywords: ['xlsx to pdf', 'xls to pdf', 'spreadsheet to pdf', 'ods to pdf', 'csv to pdf', 'sheet to pdf', 'convert excel', 'workbook to pdf', 'fit to page'],
-	icon: 'table',
+	icon: 'file-spreadsheet',
 	accepts: SHEETS,
 	produces: PDF,
 	params: [
@@ -204,7 +205,7 @@ export const docToDocx = conversion({
 	keywords: ['doc to docx', 'convert doc', 'word 97', 'old word file', 'upgrade word', 'rtf to docx'],
 	accepts: [T.doc, T.dot, T.rtf, T.docm, T.dotx, T.dotm],
 	produces: T.docx,
-	icon: 'file-text',
+	icon: 'file-clock',
 	answer: 'Convert old Word 97–2003 .doc (and RTF) files to .docx on your device, keeping their text, tables, pictures and formatting.',
 	from: '.doc or .rtf',
 	to: '.docx'
@@ -217,7 +218,7 @@ export const xlsToXlsx = conversion({
 	keywords: ['xls to xlsx', 'convert xls', 'excel 97', 'old excel file', 'upgrade excel', 'xlsb to xlsx'],
 	accepts: [T.xls, T.xlt, T.xlsb, T.xlsm, T.xltx],
 	produces: T.xlsx,
-	icon: 'table',
+	icon: 'table-2',
 	answer: 'Convert old Excel 97–2003 .xls workbooks to .xlsx on your device, with every sheet, formula and format.',
 	from: '.xls',
 	to: '.xlsx'
@@ -230,7 +231,7 @@ export const pptToPptx = conversion({
 	keywords: ['ppt to pptx', 'convert ppt', 'pps to pptx', 'powerpoint 97', 'old powerpoint file', 'upgrade powerpoint'],
 	accepts: [T.ppt, T.pps, T.pot, T.pptm, T.ppsx, T.potx],
 	produces: T.pptx,
-	icon: 'presentation',
+	icon: 'projector',
 	answer: 'Convert old PowerPoint 97–2003 .ppt and .pps files to .pptx on your device, with their slides, pictures and notes.',
 	from: '.ppt or .pps',
 	to: '.pptx'
@@ -243,7 +244,7 @@ export const wordToOdt = conversion({
 	keywords: ['docx to odt', 'doc to odt', 'opendocument text', 'libreoffice writer', 'convert word'],
 	accepts: [T.docx, T.doc, T.docm, T.dotx, T.rtf],
 	produces: T.odt,
-	icon: 'arrow-left-right',
+	icon: 'file-output',
 	answer: 'Convert Word documents to OpenDocument Text (.odt) on your device — the open format LibreOffice and many governments use.',
 	from: '.docx or .doc',
 	to: '.odt'
@@ -256,7 +257,7 @@ export const odtToWord = conversion({
 	keywords: ['odt to docx', 'odt to word', 'opendocument to word', 'libreoffice to word', 'ott to docx'],
 	accepts: [T.odt, T.ott],
 	produces: T.docx,
-	icon: 'arrow-left-right',
+	icon: 'file-pen',
 	answer: 'Convert OpenDocument Text (.odt) files to Word .docx on your device, ready to open in Microsoft Word.',
 	from: '.odt',
 	to: '.docx'
@@ -269,7 +270,7 @@ export const excelToOds = conversion({
 	keywords: ['xlsx to ods', 'xls to ods', 'opendocument spreadsheet', 'libreoffice calc', 'convert excel'],
 	accepts: [T.xlsx, T.xls, T.xlsm, T.xltx],
 	produces: T.ods,
-	icon: 'arrow-left-right',
+	icon: 'grid-3x3',
 	answer: 'Convert Excel workbooks to OpenDocument Spreadsheet (.ods) on your device, with every sheet and formula.',
 	from: '.xlsx or .xls',
 	to: '.ods'
@@ -282,7 +283,7 @@ export const odsToExcel = conversion({
 	keywords: ['ods to xlsx', 'ods to excel', 'opendocument to excel', 'libreoffice to excel', 'calc to excel'],
 	accepts: [T.ods, T.ots],
 	produces: T.xlsx,
-	icon: 'arrow-left-right',
+	icon: 'sheet',
 	answer: 'Convert OpenDocument Spreadsheets (.ods) to Excel .xlsx on your device, ready for Microsoft Excel.',
 	from: '.ods',
 	to: '.xlsx'
@@ -295,7 +296,7 @@ export const odpToPowerpoint = conversion({
 	keywords: ['odp to pptx', 'odp to powerpoint', 'impress to powerpoint', 'opendocument presentation'],
 	accepts: [T.odp, T.otp],
 	produces: T.pptx,
-	icon: 'arrow-left-right',
+	icon: 'monitor-play',
 	answer: 'Convert OpenDocument presentations (.odp) to PowerPoint .pptx on your device, slide for slide.',
 	from: '.odp',
 	to: '.pptx'
@@ -308,7 +309,7 @@ export const csvToExcel = conversion({
 	keywords: ['csv to xlsx', 'csv to excel', 'tsv to xlsx', 'convert csv', 'semicolon csv', 'open csv in excel'],
 	accepts: ['text/csv', 'text/tab-separated-values'],
 	produces: T.xlsx,
-	icon: 'table',
+	icon: 'table-properties',
 	answer: 'Convert CSV and TSV files to Excel .xlsx on your device; the separator (comma, semicolon, tab or pipe) and the encoding are detected for you.',
 	from: '.csv or .tsv',
 	to: '.xlsx'

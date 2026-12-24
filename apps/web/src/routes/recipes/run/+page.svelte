@@ -14,9 +14,12 @@
 	import { recipeInfo, registry } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
+	import { recipeIcon } from '#lib/recipes/icons.js';
 	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import PrivacyLine from '#lib/ui/PrivacyLine.svelte';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import { goto } from '$app/navigation';
 
@@ -87,10 +90,11 @@
 			<a href={link('/recipes')}>{tr('Recipes')}</a>
 		</nav>
 		<header class="head">
-			<span class="emoji" aria-hidden="true">{recipe.emoji ?? '🍱'}</span>
+			<span class="symbol"><Icon name={recipeIcon(recipe.emoji)} size={26} /></span>
 			<div class="titles">
 				<h1>{recipe.name}</h1>
 				{#if recipe.description}<p class="muted">{recipe.description}</p>{/if}
+				<PrivacyLine />
 				{#if shared}<p>
 						<Chip tone="accent" icon="link">{tr('Shared with you')}</Chip>
 						<span class="muted small">
@@ -140,8 +144,11 @@
 		flex-wrap: wrap;
 		margin: var(--s-4) 0 var(--s-5);
 	}
-	.emoji {
-		font-size: 48px;
+	.head .symbol {
+		align-self: flex-start;
+		inline-size: 52px;
+		block-size: 52px;
+		border-radius: 14px;
 	}
 	.titles {
 		flex: 1;

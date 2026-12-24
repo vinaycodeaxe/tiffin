@@ -21,7 +21,7 @@ export const shopping = defineTool({
 	title: 'Shopping comparison',
 	summary: 'Compare pack sizes by unit price after two successive discounts.',
 	keywords: ['unit price', 'price per kg', 'price per litre', 'grocery', 'best deal', 'stacked discounts', 'compare prices'],
-	icon: 'scale',
+	icon: 'shopping-basket',
 	ui: 'shopping',
 	seo: {
 		answer: 'Compare the cost per kilogram, litre, metre or item after discounts, including ties between different pack sizes.',
@@ -36,7 +36,7 @@ export const pricing = defineTool({
 	title: 'Pricing calculator',
 	summary: 'Find profit, margin and markup, or work back to a selling price or cost.',
 	keywords: ['profit margin', 'markup', 'mark up', 'cost price', 'selling price', 'gross margin', 'target profit'],
-	icon: 'percent',
+	icon: 'tag',
 	ui: 'pricing',
 	mode: 'pricing',
 	seo: {
@@ -67,7 +67,7 @@ export const pay = defineTool({
 	title: 'Pay and commission calculator',
 	summary: 'Convert gross pay between hours and pay periods, with optional sales commission.',
 	keywords: ['salary', 'hourly wage', 'annual pay', 'monthly salary', 'gross income', 'commission', 'sales incentive'],
-	icon: 'clock',
+	icon: 'banknote',
 	ui: 'earnings',
 	mode: 'pay',
 	seo: {
@@ -83,7 +83,7 @@ export const freelance = defineTool({
 	title: 'Freelance rate planner',
 	summary: 'Turn an income goal, overhead and billable hours into an hourly rate.',
 	keywords: ['freelancer', 'consulting rate', 'hourly rate', 'contract rate', 'billable hours', 'self employed'],
-	icon: 'timer',
+	icon: 'briefcase',
 	ui: 'earnings',
 	mode: 'freelance',
 	seo: {
@@ -98,7 +98,7 @@ export const campaign = defineTool({
 	title: 'Campaign metrics',
 	summary: 'Measure ad costs, acquisition and return from your own totals. No tracking.',
 	keywords: ['advertising', 'marketing', 'CPC', 'CPM', 'CPA', 'CAC', 'CTR', 'ROAS', 'campaign ROI', 'conversion rate'],
-	icon: 'gauge',
+	icon: 'megaphone',
 	ui: 'sales',
 	mode: 'campaign',
 	seo: {
@@ -114,7 +114,7 @@ export const revenue = defineTool({
 	title: 'Revenue projection',
 	summary: 'Compare monthly sales, growth and cumulative revenue across scenarios.',
 	keywords: ['sales forecast', 'volume growth', 'revenue scenarios', 'business plan', 'monthly sales'],
-	icon: 'trending-up',
+	icon: 'chart-column-increasing',
 	ui: 'sales',
 	mode: 'revenue',
 	produces: ['text/csv'],
@@ -147,7 +147,7 @@ export const savings = defineTool({
 	title: 'Savings goal planner',
 	summary: 'Find the deposit required to reach a goal or how long it could take.',
 	keywords: ['savings target', 'save money', 'monthly contribution', 'recurring deposit', 'time to goal', 'sinking fund'],
-	icon: 'landmark',
+	icon: 'piggy-bank',
 	ui: 'finance',
 	mode: 'savings',
 	produces: ['text/csv'],
@@ -164,7 +164,7 @@ export const purchasingPower = defineTool({
 	title: 'Purchasing power calculator',
 	summary: 'Compare costs between dates using your own inflation or deflation rate.',
 	keywords: ['inflation calculator', 'cost of living', 'deflation', 'real value', 'purchasing power'],
-	icon: 'calendar-clock',
+	icon: 'coins',
 	ui: 'finance',
 	mode: 'purchasing-power',
 	seo: {
@@ -201,7 +201,7 @@ export const purchase = defineTool({
 	title: 'Purchase order',
 	summary: 'Request goods from a supplier with line totals, delivery details and terms.',
 	keywords: ['PO', 'purchase request', 'purchase order maker', 'procurement', 'supplier order', 'order form'],
-	icon: 'notebook-pen',
+	icon: 'shopping-cart',
 	mode: 'purchase',
 	seo: {
 		answer: 'Make a purchase request with its own order number, buyer and supplier details, itemised prices and delivery requirements.',
