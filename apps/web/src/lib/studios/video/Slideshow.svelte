@@ -82,6 +82,12 @@
 		status = '';
 	}
 
+	/** One batch after another, so more photos can be added while the first are still opening. */
+	let line = Promise.resolve();
+	function queue(work: () => Promise<void>) {
+		line = line.then(work);
+	}
+
 	async function add(files: TFile[]) {
 		error = status = '';
 		const song = files.find((f) => f.type.startsWith('audio/'));
@@ -220,7 +226,7 @@
 
 	onMount(() => {
 		const files = takeFiles();
-		if (files.length) void add(files);
+		if (files.length) queue(() => add(files));
 	});
 </script>
 
@@ -245,7 +251,7 @@
 				)}
 			</p>
 		{/if}
-		<div inert={job.busy}>
+		<div inert={making}>
 			<DropZone
 				accept={images}
 				paste
@@ -254,12 +260,12 @@
 					photos: limits.photos,
 					minutes: limits.minutes
 				})}
-				onfiles={(files: File[]) => void add(files.map(picked))}
+				onfiles={(files: File[]) => queue(() => add(files.map(picked)))}
 				onreject={fail}
 			>
 				{#snippet alternate()}
 					{#if !photos.length}
-						<Button icon="play" onclick={sample}>{tr('Try sample photos')}</Button>
+						<Button icon="play" onclick={() => queue(sample)}>{tr('Try sample photos')}</Button>
 					{/if}
 				{/snippet}
 			</DropZone>
@@ -458,7 +464,6 @@
 							musicSeconds = 0;
 							music = file;
 						}}
-						onreject={fail}
 						onremove={() => {
 							music = undefined;
 							musicSeconds = 0;

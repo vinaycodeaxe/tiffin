@@ -721,6 +721,13 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			shows: (page) => page.getByRole('region', { name: 'Crop area' })
 		},
 		{
+			what: 'cutting plan',
+			path: 'tools/split-video-into-parts',
+			code: 'Where it will be cut',
+			// The sample loads with the plan, and needs no file.
+			shows: (page) => page.getByRole('button', { name: 'Try a sample video' })
+		},
+		{
 			what: 'Office engine card',
 			path: 'tools/excel-to-pdf',
 			code: OFFICE,

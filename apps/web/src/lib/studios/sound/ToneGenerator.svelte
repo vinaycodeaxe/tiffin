@@ -333,7 +333,7 @@
 						})}
 					/>
 					<span class="hint" aria-hidden="true">
-						{percent ? `−${(-level).toFixed(0)} dBFS` : tr('Silent')}
+						{#if percent}<bdi dir="ltr">−{(-level).toFixed(0)} dBFS</bdi>{:else}{tr('Silent')}{/if}
 					</span>
 				</label>
 				<label>

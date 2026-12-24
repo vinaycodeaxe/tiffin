@@ -492,7 +492,6 @@
 					disabled={job.busy}
 					bind:player
 					onfile={(file: TFile) => (video = file)}
-					onreject={fail}
 					onremove={() => (video = undefined)}
 				>
 					{#snippet overlay()}

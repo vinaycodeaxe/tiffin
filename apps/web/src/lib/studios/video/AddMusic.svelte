@@ -34,7 +34,7 @@
 	/** Untouched, the music is quiet under speech and at its own level when it stands alone. */
 	let volume = $state<number>();
 	let result = $state.raw<{ file: TFile; copied: boolean }>();
-	let error = $state<UiMessage>('');
+	let problems = $state<{ video: UiMessage; music: UiMessage }>({ video: '', music: '' });
 	let film = $state<HTMLMediaElement>();
 	let song = $state<HTMLMediaElement>();
 	let make = $state<HTMLElement>();
@@ -52,39 +52,39 @@
 		)
 	);
 
-	function fail(message: UiMessage) {
-		job.stop();
-		job.error = '';
-		error = message;
+	/** Files are checked one after another, so the second can be chosen before the first is ready. */
+	let line = Promise.resolve();
+	function queue(work: () => Promise<void>) {
+		line = line.then(work);
 	}
 
-	async function inspect(file: TFile): Promise<MediaFacts | undefined> {
+	async function inspect(slot: keyof typeof problems, file: TFile) {
+		problems[slot] = '';
 		if (file.blob.size > limit * 1e6) {
-			error = phrase('Use files up to {limit} MB on this device.', { limit });
+			problems[slot] = phrase('Use files up to {limit} MB on this device.', { limit });
 			return;
 		}
 		const out = await job.run([file], { action: 'inspect' }, uiLabel('Checking the file…'));
+		problems[slot] = job.error;
+		job.error = '';
 		return out && (JSON.parse(await out[0]!.blob.text()) as MediaFacts);
 	}
 
 	async function openVideo(file: TFile) {
-		error = '';
-		const facts = await inspect(file);
+		const facts = await inspect('video', file);
 		if (!facts) return;
-		if (!facts.picture) {
+		if (facts.picture) {
+			video = { file, facts };
+			settings.at = 0;
 			// A sound file dropped on the wrong side is still the music.
-			if (facts.sound && !music) useMusic(file, facts);
-			else error = phrase('“{name}” has no video.', { name: file.name });
-			return;
-		}
-		video = { file, facts };
-		settings.at = 0;
+		} else if (facts.sound && !music) useMusic(file, facts);
+		else problems.video = phrase('“{name}” has no video.', { name: file.name });
 	}
 
 	function useMusic(file: TFile, facts: MediaFacts) {
-		if (!facts.sound) error = phrase('“{name}” has no sound.', { name: file.name });
+		if (!facts.sound) problems.music = phrase('“{name}” has no sound.', { name: file.name });
 		else if (!facts.playable)
-			error = phrase(
+			problems.music = phrase(
 				'This browser can’t read the sound in “{name}”. Convert it to MP3 or WAV first.',
 				{ name: file.name }
 			);
@@ -95,8 +95,7 @@
 	}
 
 	async function openMusic(file: TFile) {
-		error = '';
-		const facts = await inspect(file);
+		const facts = await inspect('music', file);
 		if (facts) useMusic(file, facts);
 	}
 
@@ -104,11 +103,10 @@
 		const picture = files.find((f) => f.type.startsWith('video/'));
 		if (picture) await openVideo(picture);
 		const sound = files.find((f) => f !== picture);
-		if (sound && !error && !job.error) await openMusic(sound);
+		if (sound) await openMusic(sound);
 	}
 
 	async function sample() {
-		error = '';
 		const files = await job.run([], { action: 'sample' }, uiLabel('Making the sample…'));
 		if (files) await open(files);
 	}
@@ -117,7 +115,6 @@
 		if (!video || !music) return;
 		film?.pause();
 		song?.pause();
-		error = '';
 		making = true;
 		const mode = keeps ? 'mix' : 'replace';
 		const [file, report] =
@@ -141,14 +138,15 @@
 	function clear() {
 		job.stop();
 		video = music = result = undefined;
-		error = job.error = '';
+		problems = { video: '', music: '' };
+		job.error = '';
 		settings = { ...MUSIC_DEFAULTS };
 		volume = undefined;
 	}
 
 	onMount(() => {
 		const files = takeFiles();
-		if (files.length) void open(files);
+		if (files.length) queue(() => open(files));
 	});
 </script>
 
@@ -171,7 +169,7 @@
 		{/if}
 		{#if !video && !music && !job.busy}
 			<div class="row">
-				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
+				<Button icon="play" onclick={() => queue(sample)}>{tr('Try a sample')}</Button>
 				<span class="hint">{tr('A short video and an original tune')}</span>
 			</div>
 		{/if}
@@ -190,10 +188,10 @@
 						})
 					: ''}
 				accept={['video/*']}
-				disabled={job.busy}
+				error={problems.video}
+				disabled={making}
 				bind:player={film}
-				onfile={openVideo}
-				onreject={fail}
+				onfile={(file: TFile) => queue(() => openVideo(file))}
 			>
 				{#snippet tools()}
 					{#if music}
@@ -224,10 +222,10 @@
 				file={music?.file}
 				facts={music ? formatTime(music.facts.seconds) : ''}
 				accept={['audio/*', 'video/*']}
-				disabled={job.busy}
+				error={problems.music}
+				disabled={making}
 				bind:player={song}
-				onfile={openMusic}
-				onreject={fail}
+				onfile={(file: TFile) => queue(() => openMusic(file))}
 			>
 				{#snippet tools()}
 					<div class="row">
@@ -248,7 +246,6 @@
 				{/snippet}
 			</Clip>
 		</div>
-		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		{#if video && music}
 			<section class="card panel" aria-label={tr('Sound settings')}>
 				<h2>{tr('Sound settings')}</h2>

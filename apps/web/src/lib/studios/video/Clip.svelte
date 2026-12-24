@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Snippet } from 'svelte';
-	import type { TFile } from '@tiffin/core';
+	import type { TFile, UiMessage } from '@tiffin/core';
 	import { releaseMedia } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -18,10 +18,10 @@
 		file,
 		facts = '',
 		accept,
+		error = '',
 		disabled = false,
 		player = $bindable(),
 		onfile,
-		onreject,
 		onremove,
 		ontime,
 		onlength,
@@ -38,10 +38,11 @@
 		file: TFile | undefined;
 		facts?: string;
 		accept: string[];
+		/** What is wrong with the last file chosen here. */
+		error?: UiMessage;
 		disabled?: boolean;
 		player?: HTMLMediaElement;
 		onfile: (file: TFile) => void;
-		onreject: (message: string) => void;
 		onremove?: () => void;
 		ontime?: () => void;
 		onlength?: (seconds: number) => void;
@@ -53,6 +54,7 @@
 
 	let url = $state('');
 	let unplayable = $state(false);
+	let rejected = $state('');
 
 	$effect(() => {
 		unplayable = false;
@@ -109,8 +111,12 @@
 		{accept}
 		multiple={false}
 		{title}
-		onfiles={(files: File[]) => !disabled && onfile(picked(files[0]!))}
-		{onreject}
+		onfiles={(files: File[]) => {
+			if (disabled) return;
+			rejected = '';
+			onfile(picked(files[0]!));
+		}}
+		onreject={(message: string) => (rejected = message)}
 	>
 		{#snippet children(pick)}
 			<div class="row pick">
@@ -128,6 +134,7 @@
 			</div>
 		{/snippet}
 	</DropZone>
+	{#if rejected || error}<p role="alert">{tr(rejected || error)}</p>{/if}
 	{#if file}{@render tools?.()}{/if}
 </div>
 

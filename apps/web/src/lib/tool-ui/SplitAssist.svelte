@@ -90,7 +90,7 @@
 								onclick={() => watch(part.start)}
 							>
 								<strong>{i + 1}</strong>
-								<span class="mono">{times}</span>
+								<span class="mono" dir="ltr">{times}</span>
 							</button>
 						</li>
 					{/each}

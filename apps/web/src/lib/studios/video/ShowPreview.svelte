@@ -241,7 +241,9 @@
 			cue();
 		}}
 	/>
-	<span class="hint clock" aria-hidden="true">{formatTime(at)} / {formatTime(plan.duration)}</span>
+	<span class="hint clock" dir="ltr" aria-hidden="true">
+		{formatTime(at)} / {formatTime(plan.duration)}
+	</span>
 </div>
 {#if calm.current && settings.transition !== 'cut'}
 	<p class="hint">

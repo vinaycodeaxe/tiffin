@@ -76,12 +76,16 @@ test.describe('videos', () => {
 		await slot('Video')
 			.locator('input[type=file]')
 			.setInputFiles({ name: `clip.${clip}`, mimeType: MIME[clip!]!, buffer: source });
-		await expect(slot('Video')).toContainText('With sound');
-		// Much shorter than the video, so it has to repeat.
+		// Straight away, while the video is still being checked. Much shorter than it, so it has to repeat.
 		await slot('Music or voice')
 			.locator('input[type=file]')
 			.setInputFiles({ name: 'tune.wav', mimeType: 'audio/wav', buffer: sine(880, 0.4) });
+		await expect(slot('Video')).toContainText('With sound');
 
+		// Times count while they are typed. Waiting until the field is left could move the button being clicked.
+		await page.getByLabel('Bring it in at').fill('0.6');
+		await expect(page.getByText(/^Music plays from 0:00\.6 to/)).toBeVisible();
+		await page.getByLabel('Bring it in at').fill('0');
 		await page.getByRole('radio', { name: 'Music only' }).click();
 		await expect(page.getByLabel(/^Music volume: 100%/)).toBeVisible();
 		await page.getByLabel('Fade in (seconds)').fill('0');
