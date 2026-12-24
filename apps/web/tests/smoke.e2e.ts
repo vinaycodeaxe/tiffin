@@ -625,6 +625,51 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		}
 	);
 
+	/** The build file with hash-wasm, which the encode, decode & hash tool loads in the background. */
+	function hashLibrary() {
+		const chunks = 'build/_app/immutable/chunks';
+		const file = readdirSync(chunks).find((f) =>
+			readFileSync(join(chunks, f), 'utf8').includes('createWhirlpool')
+		);
+		expect(file, 'hash-wasm in the build').toBeTruthy();
+		return `**/_app/immutable/chunks/${file}`;
+	}
+
+	// WebKit reported this one too. The library never arrives, so the page is always left while it loads.
+	test(
+		'leaving the encode tool while its hash library loads reports no error',
+		SMOKE,
+		async ({ page }) => {
+			const library = hashLibrary();
+			await page.route(library, () => {});
+			const loading = page.waitForRequest(library);
+			await page.goto('tools/encode-decode-hash#text');
+			await page.getByLabel('Text input').fill('Z');
+			await expect(page.locator('pre.out')).toHaveText('5a');
+			await loading;
+			await page.goto('privacy');
+			await expect(page.locator('h1')).toBeVisible();
+		}
+	);
+
+	test("the Hash tab says so when it can't load its library, and recovers", async ({
+		page,
+		guard
+	}) => {
+		const library = hashLibrary();
+		const tab = (name: string) => page.getByRole('radio', { name, exact: true });
+		guard.allow(/^Failed to load resource/);
+		await page.route(library, (route) => route.abort());
+		await page.goto('tools/encode-decode-hash');
+		await tab('Hash').click();
+		await expect(page.getByRole('alert')).toContainText("This tool couldn't load.");
+		await page.unroute(library);
+		await tab('UUID').click();
+		await tab('Hash').click();
+		await expect(page.getByText('9e107d9d372bb6826bd81d3542a419d6')).toBeVisible();
+		await expect(page.getByRole('alert')).toHaveCount(0);
+	});
+
 	test("Download all says so when it can't load the ZIP tool", async ({ page, guard }) => {
 		await page.goto('tools/compress-image');
 		// The full catalogue (the ZIP tool's way in) never arrives; nothing else is held back.
