@@ -17,6 +17,7 @@ export interface SizeTarget {
 
 export function sizeTarget(tool: string, params: Record<string, unknown>): SizeTarget | undefined {
 	if (tool === 'pdf.compress' && params.mode === 'target-kb') return { min: 0, max: Number(params.targetKB) };
+	if (tool === 'pdf.split' && params.mode === 'size') return { min: 0, max: Math.round(Number(params.maxMB) * 1000) };
 	if (tool === 'image.signature') {
 		if (params.output === 'form') return { min: 10, max: 20 };
 		if (params.output === 'custom-form') return { min: Number(params.minKB), max: Number(params.maxKB) };

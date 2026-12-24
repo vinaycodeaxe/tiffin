@@ -8,6 +8,7 @@ import type { RunnerLoader } from '@tiffin/core';
 export const workerRunners: Record<string, RunnerLoader> = {
 	'pdf.merge': () => import('./pdf/merge.run'),
 	'pdf.pages': () => import('./pdf/pages.run'),
+	'pdf.split': () => import('./pdf/split.run'),
 	'pdf.nup': async () => ({ run: (await import('./pdf/print.run')).pagesPerSheet }),
 	'pdf.booklet': async () => ({ run: (await import('./pdf/print.run')).booklet }),
 	'pdf.protect': () => import('./pdf/protect.run'),

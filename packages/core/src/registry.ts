@@ -112,6 +112,11 @@ function subsequence(needle: string, hay: string): boolean {
 	return i === needle.length;
 }
 
+/** Does this run belong on the page rather than in a worker? */
+export function runsOnPage(tool: Pick<ToolMeta, 'env' | 'mainWhen'>, params: Params): boolean {
+	return tool.env === 'main' || (!!tool.mainWhen && params[tool.mainWhen.param] === tool.mainWhen.equals);
+}
+
 /** Fill defaults and coerce values to the declared param types. Unknown keys are dropped. */
 export function resolveParams(specs: ParamSpec[], given: Params = {}): Params {
 	const out: Params = {};

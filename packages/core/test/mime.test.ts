@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accepts, kindOf, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
-import { formatBytes, parsePageRanges } from '../src/format';
+import { formatBytes, formatPageRanges, parsePageRanges } from '../src/format';
 import { detectDevice, detectPlatform } from '../src/device';
 
 const bytes = (...xs: (number | string)[]) =>
@@ -84,12 +84,15 @@ describe('format', () => {
 	it('parses page ranges', () => {
 		expect(parsePageRanges('1-3, 5', 10)).toEqual([0, 1, 2, 4]);
 		expect(parsePageRanges('8-', 10)).toEqual([7, 8, 9]);
+		expect(parsePageRanges('3-', 2)).toEqual([]);
 		expect(parsePageRanges('3-1', 5)).toEqual([2, 1, 0]);
 		expect(parsePageRanges('odd', 5)).toEqual([0, 2, 4]);
 		expect(parsePageRanges('', 3)).toEqual([0, 1, 2]);
 		expect(parsePageRanges('2, 2, 99', 3)).toEqual([1]);
 		expect(parsePageRanges('99999999999999999-2,1-99999999999999999', 3)).toEqual([2, 1, 0]);
 		expect(() => parsePageRanges('abc', 3)).toThrow(/page range/);
+		expect(formatPageRanges([6, 1, 4, 5, 5, 9])).toBe('2, 5-7, 10');
+		expect(formatPageRanges([])).toBe('');
 	});
 });
 

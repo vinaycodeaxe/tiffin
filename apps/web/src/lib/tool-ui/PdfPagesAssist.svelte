@@ -1,17 +1,23 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
+		formatPageRanges,
 		parsePageRanges,
+		phrase,
 		messageDetail,
+		uiLabel,
 		type Params,
 		type TFile,
 		type UiMessage
 	} from '@tiffin/core';
 
+	import { findBlankPages, type BlankCheck } from '@tiffin/tools/lib/pdf-blank';
 	import { openPdfjs, closePdfjs } from '@tiffin/tools/lib/pdfjs';
 	import type { PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
 	import { assetUrl } from '#lib/paths.js';
+	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import { drawThumbs } from './pdf-thumbs';
 
 	let {
 		files,
@@ -29,6 +35,11 @@
 	const duplicate = $derived(op === 'duplicate');
 	const secret = $derived(String(params.password ?? '') || undefined);
 	const selectable = $derived(['rotate', 'delete', 'extract', 'duplicate'].includes(op));
+	const removing = $derived(op === 'delete' || op === 'blank');
+	const blankCheck = $derived(String(params.blankCheck ?? 'scans') as BlankCheck);
+	/** Undefined while looking for them. */
+	let blank = $state.raw<number[]>();
+	let looking = $state<UiMessage>('');
 
 	/** Order (reorder mode) or selection (other modes) as zero-based indices. */
 	const chosen = $derived.by(() => {
@@ -106,20 +117,7 @@
 				);
 				if (cancelled) return void closePdfjs(doc);
 				count = doc.numPages;
-				const limit = Math.min(doc.numPages, 300);
-				for (let n = 1; n <= limit && !cancelled; n++) {
-					const page = await doc.getPage(n);
-					const vp = page.getViewport({ scale: 1 });
-					const viewport = page.getViewport({ scale: Math.min(140 / vp.width, 240 / vp.height) });
-					const canvas = document.createElement('canvas');
-					canvas.width = Math.ceil(viewport.width);
-					canvas.height = Math.ceil(viewport.height);
-					await page.render({ canvas, viewport }).promise;
-					const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.7));
-					page.cleanup();
-					canvas.width = canvas.height = 0;
-					if (blob && !cancelled) thumbs = [...thumbs, URL.createObjectURL(blob)];
-				}
+				await drawThumbs(doc, controller.signal, (url) => (thumbs = [...thumbs, url]));
 			} catch (e) {
 				if (!cancelled) error = messageDetail(e);
 			}
@@ -132,10 +130,42 @@
 		};
 	});
 
+	// Mark the pages “Remove blank pages” would take out, found the same way.
+	$effect(() => {
+		const f = files[0];
+		const [password, check] = [secret, blankCheck];
+		blank = undefined;
+		looking = '';
+		if (!f || op !== 'blank') return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		looking = uiLabel('Looking for blank pages…');
+		void findBlankPages(f, {
+			check,
+			password,
+			assetUrl,
+			signal,
+			onpage: (count, numPages) =>
+				(looking = phrase('Checking page {count} of {numPages}', { count, numPages }))
+		})
+			.then((found) => {
+				if (!signal.aborted) blank = found.blank;
+			})
+			.catch((e: unknown) => {
+				if (!signal.aborted) error = messageDetail(e);
+			})
+			.finally(() => {
+				if (!signal.aborted) looking = '';
+			});
+		return () => controller.abort();
+	});
+
 	const isChosen = (i: number) =>
-		String(params.pages ?? 'all')
-			.trim()
-			.toLowerCase() !== 'all' && chosen.includes(i);
+		op === 'blank'
+			? !!blank?.includes(i)
+			: String(params.pages ?? 'all')
+					.trim()
+					.toLowerCase() !== 'all' && chosen.includes(i);
 </script>
 
 <section class="card assist" aria-label={tr('Pages')}>
@@ -156,6 +186,34 @@
 			})}
 		</p>
 	{/if}
+	{#if op === 'blank' && count}
+		<div class="found">
+			<p role="status">
+				{#if looking}
+					{tr(looking)}
+				{:else if blank?.length === count}
+					{tr('Every page looks blank, so none would be removed.')}
+				{:else if blank?.length}
+					{tr('{count} blank page(s) to remove: {pages}', {
+						count: blank.length,
+						pages: formatPageRanges(blank)
+					})}
+				{:else if blank}
+					{tr('No blank pages found.')}
+				{/if}
+			</p>
+			{#if blank?.length && blank.length < count}
+				{@const pages = formatPageRanges(blank)}
+				<Button
+					size="sm"
+					icon="pencil"
+					onclick={() => onparams({ ...params, operation: 'delete', pages })}
+				>
+					{tr('Change the selection')}
+				</Button>
+			{/if}
+		</div>
+	{/if}
 	{#if error}<p class="err">{tr(error)}</p>{/if}
 	<ol class="grid">
 		{#each op === 'reorder' ? order : Array.from({ length: thumbs.length }, (_, i) => i) as i, pos (i)}
@@ -165,7 +223,7 @@
 						type="button"
 						class="page"
 						class:sel={isChosen(i)}
-						class:del={op === 'delete' && isChosen(i)}
+						class:del={removing && isChosen(i)}
 						draggable={op === 'reorder'}
 						ondragstart={() => (dragFrom = pos)}
 						ondragover={(e) => op === 'reorder' && e.preventDefault()}
@@ -182,7 +240,7 @@
 							alt=""
 							style:transform={op === 'rotate' && isChosen(i) ? `rotate(${angle}deg)` : undefined}
 						/>
-						{#if op === 'delete' && isChosen(i)}<span class="x">
+						{#if removing && isChosen(i)}<span class="x">
 								<Icon name="trash" size={18} />
 							</span>{/if}
 					</button>
@@ -211,6 +269,14 @@
 	}
 	.err {
 		color: var(--danger);
+		font-size: var(--fs-14);
+	}
+	.found {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
 		font-size: var(--fs-14);
 	}
 	.grid {

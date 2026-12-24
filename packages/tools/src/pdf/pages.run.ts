@@ -2,14 +2,8 @@ import { degrees, PDFDocument } from '@cantoo/pdf-lib';
 import { phrase, parsePageRanges as ranges, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { checkedPdf, requireEditable, reviewedDocument, reviewPdf } from '../lib/pdf-review';
+import { PageCopier } from '../lib/pdf-split';
 import { bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
-
-async function subset(src: PDFDocument, indices: number[]): Promise<Uint8Array> {
-	const out = await PDFDocument.create({ updateMetadata: false });
-	const pages = await out.copyPages(src, indices);
-	for (const p of pages) out.addPage(p);
-	return savePdf(out);
-}
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
@@ -20,6 +14,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	requireEditable(pdf);
 	const { doc } = pdf;
 	const count = doc.getPageCount();
+	const copier = new PageCopier(doc);
 	const pagesText = str(params.pages, 'all');
 	const result = (bytes: Uint8Array, suffix: string, name = f.name): TFile =>
 		makeFile(renameFile(name, { suffix }), PDF_MIME, u8Part(bytes));
@@ -52,24 +47,24 @@ export const run: RunFn = async (files, params, ctx) => {
 			if (idx.size >= count) throw new ToolError("That would delete every page.", 'Leave at least one page.');
 			const keep = doc.getPageIndices().filter((i) => !idx.has(i));
 			ctx.log(phrase('Removed {size} page(s), kept {count}', { size: idx.size, count: keep.length }));
-			return [result(await subset(doc, keep), 'edited')];
+			return [result(await copier.save(keep), 'edited')];
 		}
 		case 'extract': {
 			const idx = ranges(pagesText, count);
 			if (!idx.length) throw new ToolError('No pages matched that range.');
 			ctx.log(phrase('Extracted {count} page(s)', { count: idx.length }));
-			return [result(await subset(doc, idx), 'extract')];
+			return [result(await copier.save(idx), 'extract')];
 		}
 		case 'reorder': {
 			const idx = ranges(pagesText, count);
 			// Pages not mentioned keep their relative order at the end.
 			const rest = doc.getPageIndices().filter((i) => !idx.includes(i));
 			ctx.log('Reordered pages');
-			return [result(await subset(doc, [...idx, ...rest]), 'reordered')];
+			return [result(await copier.save([...idx, ...rest]), 'reordered')];
 		}
 		case 'reverse': {
 			ctx.log('Reversed page order');
-			return [result(await subset(doc, doc.getPageIndices().reverse()), 'reversed')];
+			return [result(await copier.save(doc.getPageIndices().reverse()), 'reversed')];
 		}
 		case 'split': {
 			const mode = str(params.splitMode, 'each');
@@ -93,7 +88,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				ctx.progress(g / groups.length, phrase('Writing part {value} of {count}', { value: g + 1, count: groups.length }));
 				const idx = groups[g]!;
 				const label = idx.length === 1 ? `p${idx[0]! + 1}` : `p${idx[0]! + 1}-${idx[idx.length - 1]! + 1}`;
-				out.push(result(await subset(doc, idx), label));
+				out.push(result(await copier.save(idx), label));
 			}
 			ctx.log(phrase('Split into {count} file(s)', { count: out.length }));
 			return out;

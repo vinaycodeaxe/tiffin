@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRecipe, runPipeline, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { normalizeRecipe, runPipeline, runsOnPage, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
@@ -31,7 +31,13 @@ describe('catalog integrity', () => {
 		// The page and the tool worker each load only their own table, so neither carries the other's code.
 		for (const t of tools) {
 			const [own, other] = t.env === 'main' ? [mainRunners, workerRunners] : [workerRunners, mainRunners];
-			expect(other[t.id], `${t.id} (env: ${t.env ?? 'worker'}) is in the other table`).toBeUndefined();
+			if (t.mainWhen) {
+				// One action of a worker tool that needs the page: a choice the tool offers, with a runner there.
+				const { param, equals } = t.mainWhen;
+				const spec = t.params.find((p) => p.id === param);
+				expect(spec?.type === 'select' && spec.options.some((o) => o.value === equals), `${t.id}: ${param} can be ${equals}`).toBe(true);
+				expect(other[t.id], `${t.id}'s runner on the page`).toBeTypeOf('function');
+			} else expect(other[t.id], `${t.id} (env: ${t.env ?? 'worker'}) is in the other table`).toBeUndefined();
 			if (t.kind === 'transform') expect(own[t.id], `${t.id}'s runner, for where it runs`).toBeTypeOf('function');
 		}
 		expect(tools.length).toBeGreaterThanOrEqual(30);
@@ -87,6 +93,14 @@ describe('catalog integrity', () => {
 			{ params: { preset: 'thumb-320', corners: 0, upscale: false } },
 			{ params: { output: 'files', launchers: false } }
 		]);
+	});
+
+	it('runs only the actions that need the page there', () => {
+		const pages = registry.require('pdf.pages');
+		expect(runsOnPage(pages, { operation: 'blank' })).toBe(true);
+		expect(runsOnPage(pages, { operation: 'delete' })).toBe(false);
+		expect(runsOnPage(registry.require('pdf.crop'), {})).toBe(true);
+		expect(runsOnPage(registry.require('pdf.merge'), {})).toBe(false);
 	});
 
 	it('keeps original PDF and ZIP recipe options and opts out of new modes by default', () => {

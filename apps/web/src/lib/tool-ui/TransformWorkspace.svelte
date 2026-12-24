@@ -18,6 +18,7 @@
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
+	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -44,6 +45,9 @@
 	let files = $state<TFile[]>([]);
 	let target = $state<SizeTarget>();
 	let sample = $state(false);
+	/** The sample was made here: neither it nor its result goes on the shelf or into the stats. */
+	let example = $state(false);
+	let preparing = $state(false);
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
@@ -131,6 +135,8 @@
 	async function loadAssist() {
 		const map: Record<string, () => Promise<{ default: Component<AssistProps> }>> = {
 			'pdf-pages': () => import('./PdfPagesAssist.svelte'),
+			'pdf-split': () => import('./PdfSplitAssist.svelte'),
+			'pdf-slides': () => import('./PdfSlidesAssist.svelte'),
 			'pdf-redact': () => import('./PdfRedactAssist.svelte'),
 			'image-exif': () => import('./ExifAssist.svelte'),
 			text: () => import('./TextAssist.svelte'),
@@ -159,7 +165,30 @@
 		if (run.status !== 'idle' && !run.running) run.reset();
 	}
 
+	async function trySample() {
+		const started = revision;
+		preparing = true;
+		try {
+			const { sampleFiles } = await import('./samples');
+			const made = await sampleFiles(tool.id);
+			// The visitor's own files take precedence over a sample still being made.
+			if (started !== revision || files.length) return;
+			sample = example = true;
+			addTFiles(made);
+		} catch {
+			if (started !== revision) return;
+			toasts.show({
+				kind: 'error',
+				title: "Couldn't prepare the sample",
+				body: 'Try again or choose a file from your device.'
+			});
+		} finally {
+			preparing = false;
+		}
+	}
+
 	async function onfiles(list: File[]) {
+		if (preparing) revision++;
 		const started = revision;
 		const t = await Promise.all(list.map((f) => toTFile(f)));
 		// A switch to private intake discards even a batch still being identified.
@@ -180,9 +209,13 @@
 		target = sizeTarget(tool.id, resolveParams(tool.params, params));
 		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
 		// catalogue for it, on demand.
-		const ok = await run.start([{ tool: tool.id, params }], inputs, tool.then ? {} : { registry });
+		const ok = await run.start([{ tool: tool.id, params }], inputs, {
+			...(tool.then ? {} : { registry }),
+			sample: example
+		});
 		runs++;
-		if (!tool.privateWorkspace && ok && run.results.length) shelf.add(run.results, tool.id);
+		if (!tool.privateWorkspace && !example && ok && run.results.length)
+			shelf.add(run.results, tool.id);
 	}
 
 	async function saveAsRecipe() {
@@ -205,7 +238,7 @@
 	function clearAll() {
 		revision++;
 		files = [];
-		sample = false;
+		sample = example = false;
 		rejected = [];
 		run.reset();
 		if (tool.privateWorkspace) {
@@ -218,6 +251,12 @@
 		shelf.items.filter((f) => accepts(tool.accepts, f.type) && !files.includes(f))
 	);
 </script>
+
+{#snippet sampleButton()}
+	<Button size="lg" icon="play" busy={preparing} disabled={preparing} onclick={trySample}>
+		{preparing ? tr('Preparing…') : tr('Try a sample')}
+	</Button>
+{/snippet}
 
 {#snippet runButton()}
 	<Button
@@ -315,6 +354,7 @@
 				multiple={tool.maxFiles !== 1}
 				paste
 				{onfiles}
+				alternate={tool.sample ? sampleButton : undefined}
 				title={reduce ? tr('Drop the files to combine') : tr('Drop your files')}
 				hint={tool.privateWorkspace
 					? tr('Temporary · no automatic shelf saves')
