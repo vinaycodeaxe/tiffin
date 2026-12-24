@@ -26,10 +26,12 @@
 		type View
 	} from '@tiffin/tools/lib/viewport';
 	import { getDevice } from '#lib/engine/executor.js';
+	import { loadError } from '#lib/offline.js';
 	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import { context, problem, type Intake } from '../publishing/stills.svelte.js';
 	import Workspace from '../publishing/Workspace.svelte';
@@ -52,6 +54,7 @@
 	let sample = $state(false);
 	let loading = $state(false);
 	let error = $state<UiMessage>('');
+	let sampleError = $state<UiMessage | null>(null);
 	let request = 0;
 
 	let area = $state('1');
@@ -107,6 +110,7 @@
 		image?.close();
 		image = screen = undefined;
 		name = error = said = '';
+		sampleError = null;
 		loading = sample = false;
 		point = { x: 0, y: 0 };
 	}
@@ -136,10 +140,18 @@
 	}
 
 	async function trySample() {
-		const { sampleFiles } = await import('#lib/recipes/samples.js');
-		const [picture] = await sampleFiles('photos');
-		await open([picture!]);
-		sample = !!image;
+		clear();
+		const mine = request;
+		try {
+			const { sampleFiles } = await import('#lib/recipes/samples.js');
+			const [picture] = await sampleFiles('photos');
+			// A picture opened meanwhile takes precedence.
+			if (mine !== request) return;
+			await open([picture!]);
+			sample = !!image;
+		} catch (e) {
+			if (mine === request) sampleError = loadError(e, uiLabel("Couldn't prepare the sample"));
+		}
 	}
 
 	function choose(to: Point) {
@@ -425,6 +437,7 @@
 		{/snippet}
 	</DropZone>
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
+	<LoadFailed bind:error={sampleError} onretry={trySample} />
 	{#if colour && formats}
 		<div class="split">
 			{#if image}

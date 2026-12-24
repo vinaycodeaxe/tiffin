@@ -112,6 +112,11 @@ export interface ToolMeta {
 	params: ParamSpec[];
 	/** Where `run` executes. `main` is for tools needing DOM APIs (e.g. <img> decoding). */
 	env: 'worker' | 'main';
+	/**
+	 * A worker tool with one action that needs the page, e.g. to render PDF pages: while this param has this
+	 * value it runs there instead, with the runner registered for the tool in `runners.main.ts`.
+	 */
+	mainWhen?: { param: string; equals: string };
 	needs?: Capability[];
 	/** Heavy tools (WASM/AI) run with concurrency 1 and are terminated on cancel. */
 	heavy?: boolean;
@@ -138,6 +143,8 @@ export interface ToolMeta {
 	mode?: string;
 	/** Offer a text box as input: typed or pasted text becomes a file with this name. */
 	textInput?: { name: string; placeholder?: string };
+	/** Offer “Try a sample”: example files made in the browser by the app's `tool-ui/samples.ts`, under this tool's id. */
+	sample?: true;
 	/** Offer a "Take a photo" button that opens this camera on phones. */
 	camera?: 'environment' | 'user';
 	/** Tools to suggest after a run besides those that accept the output (e.g. a studio). */

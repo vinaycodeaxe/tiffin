@@ -17,6 +17,21 @@ const review = {
 } as const;
 const reviewLimit = 'Unlocked PDFs only, up to 25 MB and 100 pages each.';
 
+/** What Split PDF and Organize pages take for a blank page (lib/pdf-blank.ts). */
+const blankCheck = (showIf: ParamSpec['showIf']): ParamSpec => ({
+	id: 'blankCheck',
+	label: 'Count as blank',
+	type: 'select',
+	default: 'scans',
+	advanced: true,
+	options: [
+		{ value: 'scans', label: 'Empty pages and scans of empty sheets' },
+		{ value: 'strict', label: 'Completely empty pages' }
+	],
+	help: 'Dust, shadows and punch holes on scans are ignored. Page numbers and notes are not.',
+	showIf
+});
+
 export const layout = defineTool({
 	...review,
 	id: 'pdf.layout',
@@ -107,17 +122,18 @@ export const merge = defineTool({
 
 export const pages = defineTool({
 	id: 'pdf.pages',
-	version: 2,
+	version: 3,
 	title: 'Organize pages',
 	summary: 'Reorder, duplicate, rotate, delete, extract or split PDF pages.',
 	category: 'pdf',
-	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'duplicate PDF pages', 'copy page', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
+	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'duplicate PDF pages', 'copy page', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'reverse', 'sort', 'remove blank pages', 'delete blank pages', 'blank page remover', 'empty pages'],
 	icon: 'layout-grid',
 	kind: 'transform',
 	accepts: pdf,
 	produces: pdf,
 	batch: 'map',
 	env: 'worker',
+	mainWhen: { param: 'operation', equals: 'blank' },
 	ui: 'pdf-pages',
 	privateWorkspace: true,
 	next: ['pdf.layout', 'pdf.reader'],
@@ -131,6 +147,7 @@ export const pages = defineTool({
 			options: [
 				{ value: 'rotate', label: 'Rotate pages' },
 				{ value: 'delete', label: 'Delete pages' },
+				{ value: 'blank', label: 'Remove blank pages' },
 				{ value: 'extract', label: 'Extract pages' },
 				{ value: 'reorder', label: 'Reorder pages' },
 				{ value: 'duplicate', label: 'Duplicate pages' },
@@ -190,13 +207,106 @@ export const pages = defineTool({
 			help: 'Each comma-separated range becomes its own file.',
 			showIf: { param: 'splitMode', equals: 'ranges' }
 		},
-		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder', 'reverse', 'split'] } }
+		blankCheck({ param: 'operation', equals: 'blank' }),
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'operation', equals: ['rotate', 'delete', 'blank', 'extract', 'reorder', 'reverse', 'split'] } }
 	],
 	seo: {
 		title: 'Organize PDF pages — reorder, rotate, delete or split',
 		answer: 'Select PDF pages by thumbnail or range. Reorder, rotate, duplicate, delete or extract pages, or split the PDF into separate files without uploading it.',
 		steps: ['Drop a PDF.', 'Pick an action and select pages (or type ranges like 1-3, 5).', 'Press Run and save.'],
-		faq: [{ q: 'Will rotating reduce quality?', a: 'No. Rotation only changes how the page is displayed; content is untouched.' }]
+		faq: [
+			{ q: 'Will rotating reduce quality?', a: 'No. Rotation only changes how the page is displayed; content is untouched.' },
+			{ q: 'Can it find blank pages for me?', a: 'Yes. Choose “Remove blank pages”: the pages it would remove are marked before you run it and listed afterwards. A page with only a page number is kept, and a PDF is never emptied.' }
+		]
+	}
+});
+
+export const split = defineTool({
+	id: 'pdf.split',
+	version: 1,
+	title: 'Split PDF',
+	summary: 'Cut a PDF into files by page range, file size, bookmarks or blank separator pages.',
+	category: 'pdf',
+	keywords: ['PDF splitter', 'split pdf by size', 'split pdf by bookmarks', 'split by chapter', 'separate pdf pages', 'divide pdf', 'cut pdf', 'break up pdf', 'pdf into parts', 'separator sheets', 'split scans', 'email limit', 'single pages'],
+	icon: 'scissors',
+	kind: 'transform',
+	accepts: pdf,
+	produces: pdf,
+	batch: 'map',
+	env: 'worker',
+	mainWhen: { param: 'mode', equals: 'blank' },
+	ui: 'pdf-split',
+	privateWorkspace: true,
+	sample: true,
+	offlineReady: true,
+	memoryFactor: 5,
+	params: [
+		{
+			id: 'mode',
+			label: 'Split by',
+			type: 'select',
+			default: 'ranges',
+			options: [
+				{ value: 'ranges', label: 'Page ranges' },
+				{ value: 'every', label: 'Every N pages' },
+				{ value: 'size', label: 'File size' },
+				{ value: 'bookmarks', label: 'Bookmarks' },
+				{ value: 'blank', label: 'Blank pages' }
+			]
+		},
+		{
+			id: 'ranges',
+			label: 'Ranges',
+			type: 'text',
+			default: '1-2, 3-',
+			placeholder: '1-3, 4-6, 7-',
+			help: 'Each comma-separated range becomes its own file.',
+			showIf: { param: 'mode', equals: 'ranges' }
+		},
+		{ id: 'every', label: 'Pages per file', type: 'number', default: 1, min: 1, max: 5000, showIf: { param: 'mode', equals: 'every' } },
+		{
+			id: 'maxMB',
+			label: 'Maximum size per file',
+			type: 'number',
+			default: 5,
+			min: 0.01,
+			max: 2000,
+			step: 0.01,
+			unit: 'MB',
+			help: 'Each file gets as many pages as fit. 5 MB is at most 5,000,000 bytes; for a limit of 500 KB enter 0.5.',
+			showIf: { param: 'mode', equals: 'size' }
+		},
+		{
+			id: 'blankRun',
+			label: 'Blank pages in a row',
+			type: 'number',
+			default: 1,
+			min: 1,
+			max: 10,
+			help: 'A new file starts after them, and they’re left out. If sheets were scanned on both sides, use 2 so the empty back of a page doesn’t split a document.',
+			showIf: { param: 'mode', equals: 'blank' }
+		},
+		blankCheck({ param: 'mode', equals: 'blank' }),
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		title: 'Split PDF by pages, size or bookmarks',
+		answer: 'Split a PDF into smaller files by page ranges, a size limit such as 5 MB, its top-level bookmarks, or the blank sheets between scanned documents. The PDF stays on your device.',
+		steps: [
+			'Drop a PDF and choose how to split it.',
+			'For page ranges, select the pages where a new file should start, or type ranges like 1-3, 4-6.',
+			'Press Split PDF, then save the files one by one or together as a ZIP.'
+		],
+		limits: [
+			'Pages stay whole. If one page alone is over the size limit, it becomes a file of its own and the results say so.',
+			'Links within a file keep working. Bookmarks, fillable form fields and attachments aren’t carried over.',
+			'Use an unsigned PDF. Files split from a password-protected PDF are saved without its password.',
+			'Up to 1,000 files at a time.'
+		],
+		faq: [
+			{ q: 'How do I split a PDF to fit an email or upload limit?', a: 'Choose “File size” and enter the limit. Each file gets as many pages as fit under it.' },
+			{ q: 'What if the PDF has a single bookmark with chapters inside it?', a: 'It’s split at the chapters. Otherwise only top-level bookmarks start a new file, and pages before the first one get a file of their own.' }
+		]
 	}
 });
 
@@ -621,6 +731,7 @@ export const toText = defineTool({
 });
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 export const resume = defineTool({
 	id: 'pdf.resume',
@@ -682,6 +793,105 @@ export const toWord = defineTool({
 			'Scanned PDFs are pictures of text: run “OCR PDF” first.'
 		],
 		faq: [{ q: 'Will it look exactly like the PDF?', a: 'The words, structure and pictures carry over; exact fonts, spacing and positions are not copied, so it’s easy to edit rather than pixel-perfect.' }]
+	}
+});
+
+export const toPowerpoint = defineTool({
+	id: 'pdf.to-powerpoint',
+	version: 1,
+	title: 'PDF to PowerPoint',
+	summary: 'Turn PDF pages into slides with text you can edit, or exact page pictures.',
+	category: 'pdf',
+	keywords: ['pdf to ppt', 'pdf to pptx', 'convert pdf to powerpoint', 'pdf to slides', 'pdf to google slides', 'pdf to keynote', 'editable slides', 'presentation', 'pdf converter'],
+	icon: 'presentation',
+	kind: 'transform',
+	accepts: pdf,
+	produces: [PPTX],
+	batch: 'map',
+	env: 'main',
+	ui: 'pdf-slides',
+	sample: true,
+	privateWorkspace: true,
+	next: ['office.powerpoint-to-pdf'],
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{
+			id: 'mode',
+			label: 'Slides',
+			type: 'select',
+			default: 'editable',
+			options: [
+				{ value: 'editable', label: 'Editable text and pictures' },
+				{ value: 'pictures', label: 'Exact page pictures' }
+			],
+			help: 'Editable slides look close to the page. Page pictures look the same, but their text can’t be changed.'
+		},
+		{
+			id: 'dpi',
+			label: 'Picture quality',
+			type: 'select',
+			default: '150',
+			options: [
+				{ value: '72', label: 'Screen (72 dpi)' },
+				{ value: '150', label: 'Standard (150 dpi)' },
+				{ value: '300', label: 'Print (300 dpi)' }
+			]
+		},
+		{ id: 'pages', label: 'Pages', type: 'text', default: 'all', placeholder: 'e.g. 1-3, 5' },
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		title: 'PDF to PPT: convert PDF to editable PowerPoint slides',
+		answer: 'Convert a PDF to a PowerPoint file on your device. Each page becomes one slide in the page’s own proportions, with text boxes you can edit and pictures you can move, or an exact picture of the page.',
+		steps: ['Drop a PDF.', 'Choose editable text and pictures, or exact page pictures.', 'Press Run and open the .pptx in PowerPoint, Google Slides, Keynote or LibreOffice.'],
+		limits: [
+			'Up to 300 pages at a time.',
+			'Charts, tables, lines and shapes stay in a picture behind the text. Fonts missing on your device are replaced, so line breaks can differ slightly.',
+			'Scans have no text to edit until you run “OCR PDF” on them. Animations and speaker notes aren’t stored in a PDF.'
+		],
+		faq: [
+			{ q: 'Can I edit the text on the slides?', a: 'Yes. With “Editable text and pictures”, headings, paragraphs and lists become normal text boxes. Text in a scan needs “OCR PDF” first.' },
+			{ q: 'Why does a slide look different from the PDF page?', a: 'PowerPoint sets the text again with the fonts on your device. Choose “Exact page pictures” when the look matters more than editing.' }
+		]
+	}
+});
+
+export const whatsapp = defineTool({
+	id: 'pdf.whatsapp',
+	version: 1,
+	category: 'pdf',
+	kind: 'studio',
+	title: 'WhatsApp chat to PDF',
+	summary: 'Turn a chat exported from WhatsApp into a PDF to read, print or keep.',
+	keywords: ['whatsapp to pdf', 'export whatsapp chat', 'print whatsapp chat', 'whatsapp chat txt to pdf', 'save whatsapp messages', 'chat backup', 'chat history', 'conversation to pdf', 'whatsapp zip'],
+	icon: 'messages-square',
+	accepts: ['text/plain', 'application/zip'],
+	produces: pdf,
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	temporary: true,
+	offlineReady: true,
+	ui: 'whatsapp-chat',
+	params: [],
+	seo: {
+		title: 'WhatsApp chat to PDF: print or save an exported chat',
+		answer: 'Make a readable PDF from a chat you exported from WhatsApp on iPhone or Android. The chat is read on your device and isn’t saved. Tiffin isn’t connected with WhatsApp.',
+		steps: [
+			'In WhatsApp, open the chat and choose Export chat. Include media if you want its pictures.',
+			'Add the .txt or .zip file here. Check that the dates are the right way round.',
+			'Choose the days and the look, make the PDF, then download it.'
+		],
+		limits: [
+			'Up to 40,000 messages and 1,000 pictures in one PDF. Choose fewer days for longer chats.',
+			'Videos, voice messages and documents are listed by name. Emoji look as they do on your device.',
+			'The PDF shows what’s in the exported file, which anyone can edit. It isn’t proof that a message was sent.'
+		],
+		faq: [
+			{ q: 'Is my chat uploaded or saved?', a: 'No. It’s read in this browser tab and forgotten when you leave the page. Nothing goes to WhatsApp, to Tiffin or onto your shelf.' },
+			{ q: 'Does it work with Hindi and other Indian languages?', a: 'Yes. Text in Indian scripts can be selected and searched in the PDF. Scripts Tiffin has no font for, such as Urdu or Chinese, are drawn as pictures.' }
+		]
 	}
 });
 

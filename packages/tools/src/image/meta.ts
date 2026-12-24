@@ -768,6 +768,7 @@ export const toSvg = defineTool({
 	batch: 'map',
 	env: 'worker',
 	ui: 'image-trace',
+	sample: true,
 	heavy: true,
 	offlineReady: true,
 	memoryFactor: 12,

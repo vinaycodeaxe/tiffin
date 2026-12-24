@@ -137,7 +137,9 @@
 				<p class="blurb muted">
 					<span class="about">{tr(g.blurb)}</span>
 					{#if g.shared}<span>
-							{tr('One {size} download runs them all.', { size: formatBytes(g.shared, 0) })}
+							{tr('One {size} download runs all the converters.', {
+								size: formatBytes(g.shared, 0)
+							})}
 						</span>{/if}
 				</p>
 				<ToolList tools={g.tools} brief label={!g.shared} />

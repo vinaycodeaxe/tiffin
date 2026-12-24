@@ -54,9 +54,12 @@ export function loadFailure(online = navigator.onLine): ToolError {
 			);
 }
 
-/** What to tell the visitor when a part of a tool that loads after the page, with `import()`, couldn't. */
-export function loadError(error: unknown): UiMessage {
-	return messageDescription(isLoadFailure(String(error)) ? loadFailure() : error);
+/**
+ * What to tell the visitor when a part of a tool that loads after the page, with `import()`, couldn't.
+ * `other` is for errors that aren't about loading, where their own message wouldn't help.
+ */
+export function loadError(error: unknown, other = messageDescription(error)): UiMessage {
+	return isLoadFailure(String(error)) ? loadFailure().description : other;
 }
 
 type Connection = Navigator & { connection?: ConnectionInfo };

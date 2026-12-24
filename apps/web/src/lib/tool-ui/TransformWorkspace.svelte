@@ -11,6 +11,7 @@
 		paramActive,
 		resolveParams,
 		ToolRegistry,
+		uiLabel,
 		type Params,
 		type TFile,
 		type ToolMeta,
@@ -42,6 +43,10 @@
 	let files = $state<TFile[]>([]);
 	let target = $state<SizeTarget>();
 	let sample = $state(false);
+	/** The sample was made here: neither it nor its result goes on the shelf or into the stats. */
+	let example = $state(false);
+	let preparing = $state(false);
+	let sampleError = $state<UiMessage | null>(null);
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
@@ -146,6 +151,9 @@
 	async function loadAssist() {
 		const map: Record<string, () => Promise<{ default: Component<AssistProps> }>> = {
 			'pdf-pages': () => import('./PdfPagesAssist.svelte'),
+			'pdf-split': () => import('./PdfSplitAssist.svelte'),
+			'pdf-slides': () => import('./PdfSlidesAssist.svelte'),
+			'office-size': () => import('./OfficeSizeAssist.svelte'),
 			'pdf-redact': () => import('./PdfRedactAssist.svelte'),
 			'image-exif': () => import('./ExifAssist.svelte'),
 			text: () => import('./TextAssist.svelte'),
@@ -172,30 +180,36 @@
 		rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
 		const max = tool.maxFiles ?? Infinity;
 		files = [...files, ...ok].slice(0, max);
+		sampleError = null;
 		if (run.status !== 'idle' && !run.running) run.reset();
 	}
 
+	async function trySample() {
+		const started = revision;
+		preparing = true;
+		sampleError = null;
+		try {
+			const { sampleFiles } = await import('./samples');
+			const made = await sampleFiles(tool.id);
+			// The visitor's own files take precedence over a sample still being made.
+			if (started !== revision || files.length) return;
+			sample = example = true;
+			addTFiles(made);
+		} catch (e) {
+			if (started === revision) sampleError = loadError(e, uiLabel("Couldn't prepare the sample"));
+		} finally {
+			preparing = false;
+		}
+	}
+
 	async function onfiles(list: File[]) {
+		if (preparing) revision++;
 		const started = revision;
 		const t = await Promise.all(list.map((f) => toTFile(f)));
 		// A switch to private intake discards even a batch still being identified.
 		if (privateMode || started !== revision || zipSelection) return;
 		if (!tool.privateWorkspace) shelf.add(t);
 		addTFiles(t);
-	}
-
-	/** Drawn on the device after a click, and never put on the shelf as an input. */
-	async function trySample() {
-		const started = revision;
-		const [{ sampleFiles }, { default: logo }] = await Promise.all([
-			import('#lib/recipes/samples.js'),
-			import('#lib/recipes/sample-logo.svg')
-		]);
-		const inputs = await sampleFiles('logo', logo);
-		// A file chosen meanwhile takes precedence.
-		if (started !== revision || files.length) return;
-		addTFiles(inputs);
-		sample = true;
 	}
 
 	function move(from: number, to: number) {
@@ -211,9 +225,13 @@
 		ran = { files: inputs, params: JSON.stringify(params) };
 		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
 		// catalogue for it, on demand.
-		const ok = await run.start([{ tool: tool.id, params }], inputs, tool.then ? {} : { registry });
+		const ok = await run.start([{ tool: tool.id, params }], inputs, {
+			...(tool.then ? {} : { registry }),
+			sample: example
+		});
 		runs++;
-		if (!tool.privateWorkspace && ok && run.results.length) shelf.add(run.results, tool.id);
+		if (!tool.privateWorkspace && !example && ok && run.results.length)
+			shelf.add(run.results, tool.id);
 	}
 
 	async function saveAsRecipe() {
@@ -236,7 +254,7 @@
 	function clearAll() {
 		revision++;
 		files = [];
-		sample = false;
+		sample = example = false;
 		rejected = [];
 		run.reset();
 		if (tool.privateWorkspace) {
@@ -249,6 +267,12 @@
 		shelf.items.filter((f) => accepts(tool.accepts, f.type) && !files.includes(f))
 	);
 </script>
+
+{#snippet sampleButton()}
+	<Button size="lg" icon="play" busy={preparing} disabled={preparing} onclick={trySample}>
+		{preparing ? tr('Preparing…') : tr('Try a sample')}
+	</Button>
+{/snippet}
 
 {#snippet runButton()}
 	<Button
@@ -312,12 +336,6 @@
 				</Button>
 			</div>
 		{/if}
-		{#if tool.ui === 'image-trace' && !files.length}
-			<div class="card inputs">
-				<p>{tr('No picture to hand? Trace a small sample logo to see what you get.')}</p>
-				<Button icon="spline" onclick={trySample}>{tr('Try a sample logo')}</Button>
-			</div>
-		{/if}
 		{#if initials}
 			{#await import('./FaviconAssist.svelte')}
 				<p role="status">{tr('Opening icon editor…')}</p>
@@ -353,8 +371,10 @@
 				multiple={tool.maxFiles !== 1}
 				paste
 				{onfiles}
+				alternate={tool.sample ? sampleButton : undefined}
 				title={reduce ? tr('Add the files to combine') : tr('Add your files')}
 			/>
+			<LoadFailed bind:error={sampleError} onretry={trySample} />
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>

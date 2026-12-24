@@ -79,6 +79,23 @@ const related: Record<string, string[]> = {
 	],
 	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
 	'security.note': ['security.encrypt', 'security.decrypt', 'archive.zip-encrypt'],
+	'pdf.split': ['pdf.pages', 'pdf.merge', 'pdf.compress', 'pdf.crop', 'pdf.layout'],
+	'pdf.to-powerpoint': [
+		'office.powerpoint-to-pdf',
+		'pdf.ocr',
+		'pdf.to-word',
+		'pdf.to-images',
+		'office.compress'
+	],
+	'office.compress': [
+		'pdf.compress',
+		'image.compress',
+		'security.scrub',
+		'office.powerpoint-to-pdf',
+		'office.word-to-pdf',
+		'archive.zip'
+	],
+	'pdf.whatsapp': ['pdf.merge', 'pdf.protect', 'pdf.redact', 'security.text-redactor'],
 	'pdf.protect': ['pdf.unlock', 'pdf.inspect', 'pdf.redact', 'security.encrypt'],
 	'pdf.unlock': ['pdf.protect', 'pdf.inspect', 'security.decrypt', 'archive.unzip'],
 	'archive.unzip': ['archive.zip', 'archive.zip-encrypt', 'archive.extract', 'security.checksum'],
@@ -289,6 +306,7 @@ const related: Record<string, string[]> = {
 	'pdf.annotate': ['pdf.inspect', 'pdf.edit-sign', 'pdf.redact', 'pdf.pages', 'pdf.compare'],
 	'pdf.duplex': ['pdf.scan', 'pdf.pages', 'pdf.merge', 'pdf.inspect', 'pdf.ocr'],
 	'pdf.pages': [
+		'pdf.split',
 		'pdf.duplex',
 		'pdf.merge',
 		'pdf.inspect',

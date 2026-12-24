@@ -48,7 +48,7 @@ test.describe('image to SVG', () => {
 		page
 	}) => {
 		await page.goto('tools/image-to-svg');
-		await button(page, 'Try a sample logo').click();
+		await button(page, 'Try a sample').click();
 		const preview = page.getByRole('region', { name: 'Tracing preview' });
 		await expect(preview.getByRole('status')).toContainText('shapes: 6, colours: 6');
 		await expect(preview.getByRole('img')).toHaveCount(2);

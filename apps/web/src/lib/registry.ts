@@ -391,10 +391,11 @@ export function toolCard(t: ToolMeta): ToolCard {
 	};
 }
 
-/** What every one of these tools downloads, if it's the same for all: said once, not on each card. */
+/** What most of these tools download, if that's one and the same: said once, not on each card. */
 export function sharedDownload(tools: ToolCard[]): number {
-	const size = tools[0]?.download ?? 0;
-	return tools.every((t) => t.download === size) ? size : 0;
+	const sizes = tools.flatMap((t) => t.download ?? []);
+	const [size = 0] = sizes;
+	return sizes.length > tools.length / 2 && sizes.every((s) => s === size) ? size : 0;
 }
 
 /** A recipe step as a recipe card shows it. */

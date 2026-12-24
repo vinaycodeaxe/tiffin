@@ -5,6 +5,7 @@ import { Lok, OfficeError, reserveThreads, SPARE_THREADS, watchThreads, type Con
 import type { PageSetup } from '../src/lib/office-layout';
 import { loadSoffice } from './office-runtime';
 import { makeDocx, makePptx, makeXlsx } from './office-fixtures';
+import { writePptx } from '../src/lib/pptx';
 
 // LibreOffice itself (the runtime the app downloads), driven like the browser worker drives it.
 
@@ -87,6 +88,22 @@ describe('LibreOffice engine', { timeout: 120_000 }, () => {
 		const deck = convert({ name: 'deck.pptx', input: pptx, to: 'pdf' });
 		expect(deck.kind).toBe('presentation');
 		expect(await pdfText(deck.bytes)).toEqual(['First slide', 'Second slide']);
+	});
+
+	it('opens the presentations PDF to PowerPoint writes, at the size of the page', async () => {
+		const run = (text: string, more = {}) => ({ text, size: 20, font: 'Arial', color: '#112233', ...more });
+		const text = (y: number, runs: ReturnType<typeof run>[], more = {}) => ({ kind: 'text' as const, x: 40, y, w: 500, h: 30, paragraphs: [{ runs }], ...more });
+		const image = { type: 'image/png' as const, data: Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0)) };
+		const input = writePptx({
+			width: 595, height: 842,
+			slides: [
+				{ background: { image }, items: [text(40, [run('A & B'), run(' link', { link: 'https://example.org/' })], { title: true }), { kind: 'picture', x: 40, y: 200, w: 100, h: 80, image, alt: 'Red' }] },
+				{ background: { color: '#ffeecc' }, items: [text(300, [run('Turned', { spacing: 1, underline: true })], { rotate: 90 })] }
+			]
+		});
+		const out = convert({ name: 'from-pdf.pptx', input, to: 'pdf' });
+		expect(await pdfText(out.bytes)).toEqual(['A & B link', 'Turned']);
+		expect(await pageSizes(out.bytes)).toEqual([A4, A4]);
 	});
 
 	it('applies orientation, paper and fit-to-width to documents and sheets', async () => {
