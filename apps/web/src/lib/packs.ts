@@ -60,6 +60,12 @@ const ENGINES = [
 		summary: 'RNNoise, which takes hum, fans and traffic out of voice recordings.'
 	},
 	{
+		id: 'trace',
+		prefix: '/vendor/vtracer/',
+		title: 'Picture tracing',
+		summary: 'VTracer, which turns logos, drawings and photos into SVG shapes.'
+	},
+	{
 		id: 'speech',
 		prefix: '/vendor/phonemizer/',
 		title: 'Speech engine',

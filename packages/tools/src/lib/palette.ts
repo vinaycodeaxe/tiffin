@@ -28,9 +28,10 @@ const d2 = (a: Lab, b: Lab) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] -
  * Extract up to `count` dominant colours. `data` is RGBA (canvas ImageData); transparent pixels
  * (alpha < 128) are ignored. Colours are grouped in the perceptual OKLab space: the most common
  * colour seeds the first group, then the most distinct well-represented colours seed the rest
- * (a deterministic k-means++), refined with k-means. Same pixels, same palette.
+ * (a deterministic k-means++), refined with k-means. Same pixels, same palette. Colours covering less than
+ * `minShare` are dropped as edges and specks; lower it when the pixels given exclude those already.
  */
-export function extractPalette(data: Uint8ClampedArray | Uint8Array, count: number): Swatch[] {
+export function extractPalette(data: Uint8ClampedArray | Uint8Array, count: number, minShare = MIN_SHARE): Swatch[] {
 	const k = Math.max(1, Math.min(32, Math.round(count)));
 	// 1) Histogram at 5 bits per channel, keeping exact RGB sums per bin.
 	const bins = new Map<number, { n: number; r: number; g: number; b: number }>();
@@ -136,9 +137,9 @@ export function extractPalette(data: Uint8ClampedArray | Uint8Array, count: numb
 		twin.share = n;
 	}
 	// 6) Specks and edges aren't dominant colours: their pixels count towards the nearest colour that is.
-	const kept = merged.filter((c) => c.share >= MIN_SHARE);
+	const kept = merged.filter((c) => c.share >= minShare);
 	for (const c of merged) {
-		if (c.share >= MIN_SHARE) continue;
+		if (c.share >= minShare) continue;
 		let best = kept[0]!;
 		for (const k of kept) if (distance(k.rgb, c.rgb) < distance(best.rgb, c.rgb)) best = k;
 		best.share += c.share;

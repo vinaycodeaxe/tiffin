@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { editAudio, removeCuts, silenceCuts } from '../src/lib/audio-edit';
+import { frameRate, isBlack, Listener, meter, sideTone } from '../src/lib/device-test';
 import { type EditSettings, type TrimSettings } from '../src/lib/sound';
 import { spectrum, type Spectrum } from '../src/lib/spectrum';
 import { pcmWav } from '../src/lib/wav';
@@ -128,5 +129,50 @@ describe('audio edits', () => {
 		expect(out.planes[1]![2]).toBeCloseTo(0.9976);
 		expect(() => editAudio(input, 44100, { ...edit, tempo: 0.5 }, 6)).toThrow(/working limit/);
 		expect(() => editAudio(input.slice(0, 1), 44100, { ...edit, channels: 'right' }, 6)).toThrow(/stereo/);
+	});
+});
+
+describe('microphone, speaker and camera checks', () => {
+	it('puts the meter on a decibel scale', () => {
+		expect(meter(new Float32Array(480))).toEqual({ peak: 0, level: 0 });
+		const half = meter(tone(48000, 480));
+		expect(half.peak).toBeCloseTo(0.5, 3);
+		// A sine peaking at −6 dB has a power of −9 dB.
+		expect(half.level).toBe(Math.round((1 - 9.03 / 60) * 100));
+		expect(meter(new Float32Array(480).fill(-1))).toEqual({ peak: 1, level: 100 });
+	});
+
+	it('gives a steady verdict: waits, then settles, and reports clipping while it lasts', () => {
+		const verdicts = (...readings: [ms: number, peak: number][]) => {
+			const listener = new Listener();
+			return readings.map(([ms, peak]) => listener.hear(peak, 5000 + ms));
+		};
+		expect(verdicts([0, 0], [3999, 0], [4000, 0])).toEqual(['waiting', 'waiting', 'silent']);
+		expect(verdicts([0, 0.01], [4500, 0.002])).toEqual(['waiting', 'quiet']);
+		// A pause between words doesn't take it back.
+		expect(verdicts([0, 0.2], [9000, 0.0001])).toEqual(['good', 'good']);
+		expect(verdicts([0, 0.2], [100, 1], [2000, 0.2], [2200, 0.2])).toEqual(['good', 'loud', 'loud', 'good']);
+	});
+
+	it('plays on one side only', () => {
+		const channel = (side: 'left' | 'right' | 'both', offset: number) => {
+			const bytes = sideTone(side);
+			const view = new DataView(bytes.buffer);
+			let peak = 0;
+			for (let at = 44 + offset; at < bytes.length; at += 4) peak = Math.max(peak, Math.abs(view.getInt16(at, true)));
+			return peak / 32768;
+		};
+		expect(channel('left', 0)).toBeGreaterThan(0.2);
+		expect(channel('left', 2)).toBe(0);
+		expect(channel('right', 0)).toBe(0);
+		expect(channel('right', 2)).toBeGreaterThan(0.2);
+		expect(channel('both', 0)).toBe(channel('both', 2));
+	});
+
+	it('counts frames that arrived and notices a covered lens', () => {
+		expect(frameRate(Array.from({ length: 31 }, (_, i) => i * (1000 / 30)))).toBe(30);
+		expect(frameRate([0, 33])).toBe(0);
+		expect(isBlack(new Uint8ClampedArray([3, 2, 4, 255, 9, 9, 9, 255]))).toBe(true);
+		expect(isBlack(new Uint8ClampedArray([3, 2, 4, 255, 40, 40, 40, 255]))).toBe(false);
 	});
 });

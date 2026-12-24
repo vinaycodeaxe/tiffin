@@ -681,6 +681,31 @@ export const metronome = defineTool({
 	}
 });
 
+export const deviceTest = defineTool({
+	...soundStudio,
+	id: 'media.device-test',
+	ui: 'device-test',
+	title: 'Mic and camera test',
+	summary: 'Check your microphone, camera and speakers before a call, and hear how you sound.',
+	keywords: ['mic test', 'microphone test', 'webcam test', 'camera test', 'speaker test', 'headphone test', 'left right audio test', 'test my mic', 'is my camera working', 'webcam resolution', 'mic not working', 'before a meeting'],
+	icon: 'webcam',
+	accepts: [],
+	minFiles: 0,
+	maxFiles: 0,
+	produces: [],
+	seo: {
+		title: 'Mic test, webcam test and speaker test — online, private',
+		lead: 'See your microphone level, hear a short recording, check your camera and test each speaker.',
+		answer: 'Test your microphone, webcam and speakers in your browser. Watch the level as you speak, play back a few seconds, see the camera’s real picture size and check the left and right speakers. Nothing is recorded to a file or sent.',
+		steps: ['Press Test microphone and allow access. Speak, then record a few seconds and listen.', 'Press Test camera to see the live picture with its real size and frame rate.', 'Play a sound on the left and on the right. If you have several devices, choose another one from its list.'],
+		limits: ['The test recording is 5 seconds long and stays in memory. It is gone when you leave the page.', 'The picture size is what your browser gets from the camera. Another app may use a different size.', 'Choosing the speakers works in browsers that allow it. Others use the system’s choice.'],
+		faq: [
+			{ q: 'Can anyone see or hear me?', a: 'No. The picture and sound go from your camera and microphone to this page and nowhere else. Turn a device off with its button, or leave the page.' },
+			{ q: 'It works here but not in my meeting. Why?', a: 'Then the device is fine. In the meeting app, choose the same microphone and camera, check that you aren’t muted, and close other apps that may be using them.' }
+		]
+	}
+});
+
 export const denoise = defineTool({
 	id: 'media.denoise',
 	version: 1,

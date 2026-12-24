@@ -71,6 +71,7 @@ the full licence texts and every package's licence files and copyright notices a
 | @types/node | 26.6.12 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node> |
 | @types/trusted-types | 2.0.7 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types> |
 | @typescript-eslint/types | 8.75.0 | MIT | <https://typescript-eslint.io> |
+| @visioncortex/vtracer | 1.0.0 | MIT OR Apache-2.0 | <http://www.visioncortex.org/vtracer> |
 | @zip.js/zip.js | 2.25.1 | BSD-3-Clause | <https://gildas-lormeau.github.io/zip.js> |
 | @zxcvbn-ts/core | 4.3.0 | MIT | <https://github.com/zxcvbn-ts/zxcvbn> |
 | @zxcvbn-ts/dictionary-compression | 3.0.1 | MIT | <https://github.com/zxcvbn-ts/dictionary-compression> |

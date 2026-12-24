@@ -380,6 +380,9 @@ importers:
       '@tiffin/core':
         specifier: workspace:*
         version: link:../core
+      '@visioncortex/vtracer':
+        specifier: 1.0.0
+        version: 1.0.0
       '@zip.js/zip.js':
         specifier: ^2.25.1
         version: 2.25.1
@@ -1671,6 +1674,10 @@ packages:
   '@typescript-eslint/visitor-keys@8.75.0':
     resolution: {integrity: sha512-uuz/zMKujKQzgU4k5ehS/H85l1tWgRq6W4Lk2YsQqPeNwM4YuiP1ri/jlhow3UZvGOdbVuphzKLojMml5YTEJQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@visioncortex/vtracer@1.0.0':
+    resolution: {integrity: sha512-KA3IvAGpKeMFCLo3BxsQRlBrHKjlBUnn497uWS/sUwbrOyHEtbqROPdoPq15v3lkACt3WK7zLMp6pmHUbEebIg==}
+    engines: {node: '>=16'}
 
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
@@ -4104,6 +4111,8 @@ snapshots:
     dependencies:
       '@typescript-eslint/types': 8.75.0
       eslint-visitor-keys: 5.0.1
+
+  '@visioncortex/vtracer@1.0.0': {}
 
   '@vitest/mocker@5.1.2(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(terser@5.51.4)(yaml@2.9.1))':
     dependencies:

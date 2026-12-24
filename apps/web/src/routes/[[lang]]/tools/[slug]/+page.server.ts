@@ -152,8 +152,10 @@ const related: Record<string, string[]> = {
 	'dev.timestamp': ['calc.duration', 'utility.timer', 'calc.age', 'dev.cron'],
 	'dev.base': ['calc.integers', 'calc.units', 'calc.scientific'],
 	'calc.duration': ['utility.timer', 'calc.pace', 'dev.timestamp', 'calc.units'],
-	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome'],
-	'utility.draw': ['calc.statistics', 'text.list', 'calc.integers'],
+	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome', 'utility.wheel'],
+	'utility.draw': ['utility.wheel', 'calc.statistics', 'text.list', 'calc.integers'],
+	'utility.wheel': ['utility.draw', 'utility.timer', 'text.list', 'text.clean'],
+	'utility.qr': ['utility.barcode', 'utility.invoice', 'image.to-svg', 'image.svg-to-png'],
 	'calc.scientific': ['calc.quadratic', 'calc.fractions', 'calc.integers', 'calc.statistics'],
 	'calc.fractions': ['calc.integers', 'calc.percentage', 'calc.scientific', 'calc.quadratic'],
 	'calc.integers': ['calc.fractions', 'calc.scientific', 'dev.base', 'utility.draw'],
@@ -384,13 +386,29 @@ const related: Record<string, string[]> = {
 		'media.denoise',
 		'media.metronome'
 	],
-	'media.record': ['media.redact', 'media.trim', 'media.reframe', 'media.speed', 'media.compress'],
+	'media.record': [
+		'media.device-test',
+		'media.redact',
+		'media.trim',
+		'media.reframe',
+		'media.speed',
+		'media.compress'
+	],
+	'media.device-test': ['media.record', 'media.visualiser', 'media.denoise', 'media.transcribe'],
 	'media.trim': ['media.reframe', 'media.speed', 'media.redact', 'media.merge', 'media.compress'],
 	'media.redact': ['media.trim', 'media.reframe', 'media.frames', 'media.compress'],
 	'media.reframe': ['media.redact', 'media.speed', 'media.trim', 'media.merge'],
 	'media.speed': ['media.reframe', 'media.trim', 'media.merge', 'media.compress'],
 	'image.colour-vision': ['image.palette', 'dev.color', 'image.photo-editor', 'image.compare'],
+	'image.colour-picker': [
+		'image.palette',
+		'dev.color',
+		'image.palette-builder',
+		'image.colour-vision',
+		'image.gradient'
+	],
 	'image.palette': [
+		'image.colour-picker',
 		'image.colour-vision',
 		'dev.color',
 		'image.gradient',
@@ -406,6 +424,7 @@ const related: Record<string, string[]> = {
 		'dev.component'
 	],
 	'dev.color': [
+		'image.colour-picker',
 		'image.palette-builder',
 		'image.gradient',
 		'image.colour-vision',
@@ -427,13 +446,28 @@ const related: Record<string, string[]> = {
 		'image.palette-builder'
 	],
 	'dev.font-specimen': ['dev.fluid-scale', 'dev.component', 'text.unicode', 'image.placeholder'],
+	'image.to-svg': [
+		'image.svg-optimiser',
+		'image.svg-to-png',
+		'image.favicon',
+		'image.remove-bg',
+		'image.palette',
+		'image.signature'
+	],
 	'image.svg-optimiser': [
+		'image.to-svg',
 		'image.svg-to-png',
 		'image.favicon',
 		'image.palette-builder',
 		'dev.component'
 	],
-	'image.svg-to-png': ['image.svg-optimiser', 'image.favicon', 'image.resize', 'image.compress'],
+	'image.svg-to-png': [
+		'image.to-svg',
+		'image.svg-optimiser',
+		'image.favicon',
+		'image.resize',
+		'image.compress'
+	],
 	'image.favicon': [
 		'image.svg-optimiser',
 		'image.svg-to-png',

@@ -193,6 +193,28 @@ export const draw = defineTool({
 	}
 });
 
+export const wheel = defineTool({
+	...local(),
+	id: 'utility.wheel',
+	title: 'Spin the wheel',
+	summary: 'Spin a wheel of names for a fair pick. Give entries more chances or take winners off.',
+	category: 'utility',
+	keywords: ['wheel of names', 'spinner wheel', 'random name picker', 'name wheel', 'prize wheel', 'wheel spinner', 'classroom name picker', 'student picker', 'decision wheel', 'weighted random', 'raffle wheel', 'lucky draw'],
+	icon: 'loader-pinwheel',
+	ui: 'wheel',
+	seo: {
+		title: 'Spin the wheel — wheel of names, random name picker',
+		lead: 'Enter names, spin and see who is picked. The winner is drawn fairly before the wheel moves.',
+		answer: 'Spin a wheel of names or choices and get a fair winner. Give some entries more chances, take winners off between rounds, and use the large view for a class or an audience.',
+		steps: ['Type one name or choice per line. Sample names are there to try.', 'Choose whether some entries get more chances, and whether winners leave the wheel.', 'Press Spin. Use Large view to fill the screen.'],
+		limits: ['Up to 200 entries, each with 1 to 1000 chances. Names and winners are cleared when you leave.'],
+		faq: [
+			{ q: 'Is the wheel fair?', a: 'Yes. The winner is drawn with your browser’s secure random numbers before the wheel moves. Every chance is equally likely, so an entry with 3 chances is picked three times as often as an entry with 1.' },
+			{ q: 'Can I turn the animation off?', a: 'Yes. If your device is set to reduce motion, the result appears without a spin. You can also press Show the result while the wheel is turning.' }
+		]
+	}
+});
+
 export const fractions = defineTool({
 	...local(),
 	id: 'calc.fractions',

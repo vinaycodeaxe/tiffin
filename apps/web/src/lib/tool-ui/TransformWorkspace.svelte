@@ -145,6 +145,7 @@
 			'image-areas': () => import('./AreasAssist.svelte'),
 			'image-palette': () => import('./PaletteAssist.svelte'),
 			'zip-contents': () => import('./ZipAssist.svelte'),
+			'image-trace': () => import('./TraceAssist.svelte'),
 			'archive-tree': () => import('./ArchiveAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
@@ -169,6 +170,20 @@
 	}
 
 	function move(from: number, to: number) {
+	/** Drawn on the device after a click, and never put on the shelf as an input. */
+	async function trySample() {
+		const started = revision;
+		const [{ sampleFiles }, { default: logo }] = await Promise.all([
+			import('#lib/recipes/samples.js'),
+			import('#lib/recipes/sample-logo.svg')
+		]);
+		const inputs = await sampleFiles('logo', logo);
+		// A file chosen meanwhile takes precedence.
+		if (started !== revision || files.length) return;
+		addTFiles(inputs);
+		sample = true;
+	}
+
 		if (to < 0 || to >= files.length) return;
 		const next = [...files];
 		const [m] = next.splice(from, 1);
@@ -282,6 +297,12 @@
 			</div>
 		{/if}
 		{#if initials}
+		{#if tool.ui === 'image-trace' && !files.length}
+			<div class="card inputs">
+				<p>{tr('No picture to hand? Trace a small sample logo to see what you get.')}</p>
+				<Button icon="spline" onclick={trySample}>{tr('Try a sample logo')}</Button>
+			</div>
+		{/if}
 			{#await import('./FaviconAssist.svelte')}
 				<p role="status">{tr('Opening icon editor…')}</p>
 			{:then { default: Editor }}

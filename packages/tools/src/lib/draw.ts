@@ -10,7 +10,8 @@ export type Draw =
 const RANGE = 2 ** 32;
 export const DICE = [4, 6, 8, 10, 12, 20, 100];
 
-function index(size: number) {
+/** A fair whole number from 0 up to, but not including, `size`. */
+export function randomIndex(size: number) {
 	if (!globalThis.crypto?.getRandomValues) throw new ToolError('This browser cannot supply random draws.');
 	// Reject the partial bucket at the top instead of biasing smaller indices.
 	const limit = RANGE - RANGE % size;
@@ -28,9 +29,9 @@ function sample(size: number, count: number, unique: boolean) {
 	// Sparse Fisher–Yates: store just the positions that changed, even for a billion choices.
 	const swaps = new Map<number, number>();
 	return Array.from({ length: count }, (_, i) => {
-		if (!unique) return index(size);
+		if (!unique) return randomIndex(size);
 		const last = size - 1 - i;
-		const picked = index(last + 1);
+		const picked = randomIndex(last + 1);
 		const value = swaps.get(picked) ?? picked;
 		swaps.set(picked, swaps.get(last) ?? last);
 		return value;

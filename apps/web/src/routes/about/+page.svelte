@@ -121,6 +121,12 @@
 			use: 'JPEG, PNG, WebP and AVIF encoders'
 		},
 		{
+			name: 'VTracer',
+			by: 'Vision Cortex',
+			license: 'MIT / Apache-2.0',
+			use: 'Tracing pictures into SVG shapes'
+		},
+		{
 			name: 'libheif-js',
 			by: 'Strukturag & Catdad',
 			license: 'LGPL-3.0',

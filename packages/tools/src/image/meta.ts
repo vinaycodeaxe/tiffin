@@ -1,6 +1,7 @@
 import { STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
 import { maxGifFrames } from '../lib/still-limits';
+import { MAX_COLOURS } from '../lib/trace-limits';
 import { defineTool } from '../lib/util';
 
 const formatOptions = [
@@ -725,6 +726,63 @@ export const screenshot = defineTool({
 	maxFiles: 1,
 	temporary: true,
 	seo: {
+export const toSvg = defineTool({
+	id: 'image.to-svg',
+	version: 1,
+	title: 'Image to SVG',
+	summary: 'Trace a PNG, JPG or WebP into real vector shapes that stay sharp at any size.',
+	category: 'image',
+	keywords: ['png to svg', 'jpg to svg', 'webp to svg', 'vectorize', 'vectorise', 'vectorizer', 'vector converter', 'image tracer', 'trace image', 'raster to vector', 'logo to svg', 'signature to svg', 'cut file'],
+	icon: 'spline',
+	kind: 'transform',
+	accepts: raster,
+	produces: ['image/svg+xml'],
+	batch: 'map',
+	env: 'worker',
+	ui: 'image-trace',
+	heavy: true,
+	offlineReady: true,
+	memoryFactor: 12,
+	next: ['image.svg-optimiser'],
+	params: [
+		{
+			id: 'style',
+			label: 'Picture type',
+			type: 'select',
+			default: 'logo',
+			options: [
+				{ value: 'logo', label: 'Logo or flat colours' },
+				{ value: 'lines', label: 'Line art' },
+				{ value: 'photo', label: 'Photo' }
+			]
+		},
+		{ id: 'detail', label: 'Detail', type: 'range', default: 50, min: 1, max: 100, unit: '%', help: 'Raise it to keep small or faint parts. Lower it for fewer, smoother shapes.' },
+		{ id: 'colours', label: 'Most colours', type: 'number', default: 0, min: 0, max: MAX_COLOURS, help: '0 finds the colours for you.', showIf: { param: 'style', equals: ['logo', 'photo'] } },
+		{ id: 'ink', label: 'Line colour', type: 'color', default: '#000000', showIf: { param: 'style', equals: 'lines' } },
+		{ id: 'clear', label: 'Leave out the background colour', type: 'boolean', default: false, showIf: { param: 'style', equals: 'logo' } }
+	],
+	seo: {
+		title: 'PNG to SVG converter — trace logos and line art',
+		lead: 'Get editable shapes, not a picture inside an SVG file. Add a picture to compare the tracing with the original.',
+		answer: 'Turn a PNG, JPG or WebP into an SVG made of real vector paths. Flat logos, icons and line drawings trace best. A photo becomes a poster-style illustration.',
+		steps: [
+			'Add a picture and choose logo, line art or photo.',
+			'Compare the tracing with the original. Adjust Detail or the number of colours.',
+			'Press “Image to SVG” and download the file. Open it in any vector editor to change shapes and colours.'
+		],
+		limits: [
+			'Photos trace poorly. Soft shading and fine texture turn into flat patches, and the SVG is often larger than the photo.',
+			'Lettering becomes shapes, not text you can type in. Gradients become bands of flat colour.',
+			'Large pictures are scaled down before tracing: to 4 megapixels for logos, 6 for line art and 1 for photos, or half that on phones. The SVG keeps the original dimensions.'
+		],
+		faq: [
+			{ q: 'Is the SVG a real vector?', a: 'Yes. It contains only paths filled with solid colours, so it stays sharp at any size and you can edit each shape. No picture is embedded.' },
+			{ q: 'Which picture gives the best result?', a: 'A clean PNG with flat colours, at least a few hundred pixels wide. Small pictures are enlarged along their edges first, but detail that isn’t there can’t be recovered.' },
+			{ q: 'How do I trace a pencil drawing or a signature?', a: 'Choose “Line art”. Shadows and yellowed paper drop out, the paper becomes transparent and you can pick the line colour. Raise Detail for faint lines.' }
+		]
+	}
+});
+
 		answer: 'Paste or drop a screenshot, add a window frame and a custom background, then save a polished PNG without uploading your screen. Private review lets you cover details and annotate a still image without adding it to the shelf.',
 		steps: ['Paste a screenshot or choose an image.', 'Choose a frame, padding, corner radius, shadow and background.', 'Fit the canvas to the screenshot or choose a post size, then download the PNG.', 'For private review, add opaque covers by hand or approve individual suggestions, then inspect the reopened PNG before downloading.'],
 		limits: ['The whole image fits inside the frame. For batch effects use Pixelate or blur areas.', 'Large frames scale down to fit 4,096 pixels per side and 8 megapixels.', 'Private review accepts still PNG, JPEG and WebP. Optional English OCR needs the cached Text recognition pack and can miss details. Check the entire image.']
@@ -930,6 +988,29 @@ export const textArt = defineTool({
 	keywords: ['ascii art generator', 'image to ascii', 'photo to text art', 'character art', 'text picture', 'unicode blocks'],
 	icon: 'type',
 	ui: 'text-art',
+export const colourPicker = defineTool({
+	...stillStudio,
+	accepts: raster,
+	id: 'image.colour-picker',
+	title: 'Colour picker',
+	summary: 'Zoom in on a picture, pick an exact pixel or a small average, and copy HEX, RGB, HSL or OKLCH.',
+	keywords: ['color picker', 'color picker from image', 'image color picker', 'eyedropper', 'pick color from photo', 'pixel color', 'hex from image', 'color code finder', 'colour code', 'rgb from image', 'screen color picker', 'oklch'],
+	icon: 'pipette',
+	ui: 'colour-picker',
+	produces: ['text/plain'],
+	seo: {
+		title: 'Color picker from image — HEX, RGB, HSL and OKLCH',
+		lead: 'Open or paste a picture, then click the colour you want. Zoom in to pick a single pixel.',
+		answer: 'Pick a colour from any picture in your browser. Zoom in to a single pixel or average a small area, then copy it as HEX, RGB, HSL or OKLCH.',
+		steps: ['Open, drop or paste a picture, or start with the sample.', 'Click or tap a colour. Zoom in and use the arrow keys to move one pixel at a time.', 'Copy the format you need. Keep several colours to compare them.'],
+		limits: ['Up to 100 megapixels on a computer or 36 on a phone. Animated pictures show their first frame.', 'Picking from anywhere on the screen works in Chrome, Edge and other browsers with an eyedropper, on a computer.', 'Colours are read as sRGB. A wide-gamut photo is converted first, so its strongest colours can differ from other apps.'],
+		faq: [
+			{ q: 'Why average a small area?', a: 'Photos have noise, so neighbouring pixels differ slightly. A 3 × 3 or 5 × 5 average gives the colour you see. For a logo or screenshot, use a single pixel.' },
+			{ q: 'How is this different from the colour palette tool?', a: 'Colour palette from image finds the main colours for you. Here you choose the exact spot.' }
+		]
+	}
+});
+
 	produces: ['text/plain'],
 	seo: {
 		answer: 'Represent brightness with characters, from dark to light. The result is plain text for a monospaced editor, not OCR.',

@@ -57,5 +57,6 @@ export const workerRunners: Record<string, RunnerLoader> = {
 	'archive.zip-encrypt': () => import('./archive/zip-encrypt.run'),
 	'image.crop': () => import('./image/crop.run'),
 	'image.areas': () => import('./image/areas.run'),
-	'image.palette': () => import('./image/palette.run')
+	'image.palette': () => import('./image/palette.run'),
+	'image.to-svg': () => import('./image/to-svg.run')
 };
