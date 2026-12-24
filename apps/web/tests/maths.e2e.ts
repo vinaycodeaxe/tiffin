@@ -414,8 +414,8 @@ test(
 	async ({ page }) => {
 		await page.goto(`${timestamp}#diff`);
 		await expect(radio(page, 'Difference')).toBeChecked();
-		await field(page, 'From').fill('2020-12-28');
-		await field(page, 'To').fill('2021-01-04');
+		await field(page, 'Start date').fill('2020-12-28');
+		await field(page, 'End date').fill('2021-01-04');
 		await expect(
 			page.locator('dl div').filter({ hasText: 'Weekdays (Mon–Fri)' }).locator('dd')
 		).toHaveText('5');
@@ -450,7 +450,7 @@ test(
 		await expect(radio(page, 'Add / subtract')).toBeChecked();
 		await field(page, 'Time zone for dates without an offset').fill('UTC');
 		await field(page, 'Start').fill('2024-01-31');
-		await field(page, 'Amount').fill('1');
+		await field(page, 'How many').fill('1');
 		await select(page, 'Unit').selectOption('months');
 		await expect(page.getByRole('region', { name: 'Add or subtract time' })).toContainText(
 			'2024-02-29T00:00:00.000Z'

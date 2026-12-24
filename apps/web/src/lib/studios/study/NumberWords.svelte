@@ -57,7 +57,13 @@
 	}
 </script>
 
-<Desk {takeFiles} heading={tr('Numbers')} output={tr('Words')} error={result.error} onreset={reset}>
+<Desk
+	{takeFiles}
+	heading={tr('Numbers')}
+	output={tr('Numbers in words')}
+	error={result.error}
+	onreset={reset}
+>
 	{#snippet fields()}
 		<label>
 			{tr('Numbers, one on each line')}
@@ -157,7 +163,7 @@
 					<thead>
 						<tr>
 							<th scope="col">{tr('Number')}</th>
-							<th scope="col">{tr('Words')}</th>
+							<th scope="col">{tr('In words')}</th>
 						</tr>
 					</thead>
 					<tbody>
