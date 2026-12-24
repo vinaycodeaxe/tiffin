@@ -21,7 +21,7 @@
 	} from '@tiffin/tools/lib/handwriting';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { makeFile, throwIfAborted, u8Part } from '@tiffin/tools/lib/util';
-	import { writeZip } from '@tiffin/tools/lib/zip';
+	import { writeZip, zipjs } from '@tiffin/tools/lib/zip';
 	import Button from '#lib/ui/Button.svelte';
 	import { evaluate } from '../data/desk';
 	import BuildDownload from '../design/BuildDownload.svelte';
@@ -54,6 +54,7 @@
 	let measure = $state.raw<MeasureInk>();
 	let fontError = $state<UiMessage>('');
 	let canvas = $state<HTMLCanvasElement>();
+	const pdfWriter = () => import('@tiffin/tools/lib/handwriting-pdf');
 	/** Room for the preview, in CSS pixels. */
 	let room = $state(0);
 
@@ -72,7 +73,10 @@
 		fontError = '';
 		try {
 			await loadHandwritingFonts();
-			if (open()) measure = measureInk(context(document.createElement('canvas'), 1, 1));
+			if (!open()) return;
+			measure = measureInk(context(document.createElement('canvas'), 1, 1));
+			// Fetched now, so that saving also works offline after one visit. A failure is shown when saving.
+			void Promise.all([pdfWriter(), zipjs()]).catch(() => {});
 		} catch (e) {
 			if (open())
 				fontError = problem(
@@ -113,7 +117,7 @@
 		const target = document.createElement('canvas');
 		const width = Math.round(sheet.width * scale);
 		const height = Math.round(sheet.height * scale);
-		const pdf = save === 'pdf' ? await import('@tiffin/tools/lib/handwriting-pdf') : undefined;
+		const pdf = save === 'pdf' ? await pdfWriter() : undefined;
 		try {
 			const masks = [];
 			const pictures: TFile[] = [];

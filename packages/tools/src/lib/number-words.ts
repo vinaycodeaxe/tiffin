@@ -64,15 +64,17 @@ export function readNumber(text: string): PlainNumber {
 	if (text.length > 80) throw new ToolError('This line is too long for one number.');
 	const s = text
 		.replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x966))
-		.replace(/\s+/g, '')
-		.replace(/^([-−–]?)(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|aed)/i, '$1')
-		.replace(/\/[-−–=]*$/, '');
+		.trim()
+		.replace(/^([-−–+]?)\s*(?:₹|rs\.?|inr|\$|usd|€|eur|£|gbp|aed)?\s*/i, '$1')
+		.replace(/\s*\/[-−–=]*$/, '')
+		// A space between digits can only stand for a comma: "1 1500" is two numbers, not 11,500.
+		.replace(/(\d)[ \u00a0\u2009\u202f](?=\d)/g, '$1,');
 	const m = /^([-−–+]?)([\d,]*)(?:\.(\d*))?$/.exec(s);
 	const digits = m?.[2] ?? '';
 	const fraction = m?.[3] ?? '';
+	const grouped = !digits.includes(',') || INDIAN_COMMAS.test(digits) || WESTERN_COMMAS.test(digits);
+	if (!grouped || /\d\.?\s+\d/.test(s)) throw new ToolError('Check the commas, or put each number on its own line.');
 	if (!m || (!digits && !fraction)) throw new ToolError('Enter digits, e.g. 1,25,000 or 1250.75.');
-	if (digits.includes(',') && !INDIAN_COMMAS.test(digits) && !WESTERN_COMMAS.test(digits))
-		throw new ToolError('Check the commas, or put each number on its own line.');
 	const whole = digits.replace(/,/g, '').replace(/^0+(?=\d)/, '') || '0';
 	if (whole.length > MAX_WHOLE) throw new ToolError(phrase('Use up to {count} digits before the decimal point.', { count: MAX_WHOLE }));
 	if (fraction.length > MAX_DECIMALS) throw new ToolError(phrase('Use up to {count} digits after the decimal point.', { count: MAX_DECIMALS }));

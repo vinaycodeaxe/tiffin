@@ -63,22 +63,27 @@
 					{ count: count(o.attend), goal }
 				);
 			case 'plan':
+				if (!o.left) return tr('No classes are left, and you have reached {goal}.', { goal });
 				if (!o.attend)
-					return tr('You stay at {goal} or above even if you miss all {left} classes left.', {
-						goal,
-						left: count(o.left)
-					});
+					return tr(
+						o.left === 1
+							? 'You stay at {goal} or above even if you miss the last class.'
+							: 'You stay at {goal} or above even if you miss all {left} classes left.',
+						{ goal, left: count(o.left) }
+					);
+				if (o.left === 1)
+					return tr('Attend the last class to finish at {goal} or above.', { goal });
 				return tr(
 					'Attend at least {attend} of the {left} classes left to finish at {goal}. You can miss {miss}.',
 					{ attend: count(o.attend), left: count(o.left), goal, miss: count(o.miss) }
 				);
 			case 'out':
-				return o.best === null
-					? tr('A target of 100% is out of reach once a class is missed.')
-					: tr('{goal} is out of reach. Attending every class left would give {best}%.', {
-							goal,
-							best: formatNumber(Math.floor(o.best * 100) / 100)
-						});
+				if (o.best === null) return tr('A target of 100% is out of reach once a class is missed.');
+				if (!o.left) return tr('No classes are left, and you have not reached {goal}.', { goal });
+				return tr('{goal} is out of reach. Attending every class left would give {best}%.', {
+					goal,
+					best: formatNumber(o.best)
+				});
 			default:
 				return tr('No classes have been held yet.');
 		}

@@ -19,7 +19,7 @@ export type Outlook =
 	| { kind: 'behind'; attend: number; held: number }
 	/** Of a known number left, attend at least `attend`. */
 	| { kind: 'plan'; attend: number; miss: number; left: number }
-	/** Not reachable, even by attending everything (left is null for a 100% target already missed). */
+	/** Not reachable: attending everything gives `best`, rounded down to 0.01. Both are null for a 100% target already missed. */
 	| { kind: 'out'; best: number | null; left: number | null }
 	| { kind: 'none' };
 
@@ -43,7 +43,7 @@ export function standing(attended: number, held: number, left: number | null, ta
 		const total = held + left;
 		if (!total) return { ...base, outlook: { kind: 'none' } };
 		const attend = Math.max(0, Math.ceil((target * total) / FULL) - attended);
-		if (attend > left) return { ...base, outlook: { kind: 'out', best: share(attended + left, total), left } };
+		if (attend > left) return { ...base, outlook: { kind: 'out', best: Math.floor((FULL * (attended + left)) / total) / 100, left } };
 		return { ...base, outlook: { kind: 'plan', attend, miss: left - attend, left } };
 	}
 	if (!held) return { ...base, outlook: { kind: 'none' } };

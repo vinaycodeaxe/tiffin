@@ -1,7 +1,7 @@
 /** Monthly rent receipts from one set of details (the PDF is drawn by rent-receipt-pdf.ts). */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { units, whole } from './amounts';
-import { daysInMonth, formatLongDate, MONTHS } from './dates';
+import { daysInMonth, formatLongDate, MONTHS, type YMD } from './dates';
 import { amountInWords, currency, formatAmount } from './invoice';
 
 export const MAX_RECEIPTS = 36;
@@ -52,6 +52,8 @@ export interface RentReceipts {
 	amount: string;
 	words: string;
 	total: string;
+	/** The date of the last payment. */
+	until: YMD;
 	receipts: RentReceipt[];
 }
 
@@ -91,8 +93,9 @@ export function rentReceipts(input: RentDetails): RentReceipts {
 			paidOn: formatLongDate({ y, m, d: Math.min(day, last) })
 		};
 	});
+	const until = { y: input.toYear, m: input.toMonth, d: Math.min(day, daysInMonth(input.toYear, input.toMonth)) };
 	return {
-		tenant, landlord, address, pan, method: input.method, stamp: input.stamp,
+		tenant, landlord, address, pan, method: input.method, stamp: input.stamp, until,
 		amount: formatAmount(rent, cur), words: amountInWords(rent, cur, 'indian'), total: formatAmount(rent * count, cur), receipts
 	};
 }

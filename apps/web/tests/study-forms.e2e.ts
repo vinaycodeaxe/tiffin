@@ -97,6 +97,18 @@ test('typing: times a test, scores it with the formulas shown and waits for inpu
 	// Typing the whole passage ends the test by itself.
 	await box.fill(text);
 	await expect(result.locator('dd').nth(2)).toHaveText('100%');
+
+	// Time runs out while a phonetic keyboard still shows Latin letters for the word being typed.
+	await select(page, 'Time').selectOption('1');
+	await box.pressSequentially(`${text.split(/\s+/)[0]} `);
+	await box.evaluate((el: HTMLTextAreaElement) => {
+		el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+		el.value += 'ph';
+		el.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+	});
+	await page.clock.fastForward(60_000);
+	await expect(result.locator('dd').nth(2)).toHaveText('100%');
+	await expect(page.getByRole('region', { name: 'Words to review' })).toHaveCount(0);
 });
 
 test('CGPA: matches the UGC example, follows an edited scale and rule, and plans a target', async ({
@@ -138,6 +150,9 @@ test('CGPA: matches the UGC example, follows an edited scale and rule, and plans
 	const copied = await captureClipboard(page);
 	await button(page, 'Copy result').click();
 	expect(await copied()).toBe('CGPA 8.25\n8.25 × 10 − 7.5 = 75.00%');
+	// Shown as typed: rounded to 8.00, the sum wouldn't add up.
+	await field(page, 'CGPA').fill('7.996');
+	await expect(answer).toContainText('7.996 × 10 − 7.5 = 72.46%');
 	await button(page, 'Reset').click();
 	await expect(answer).toHaveCount(0);
 });
@@ -168,6 +183,16 @@ test('attendance: says how many classes can be missed or must be attended for a 
 	);
 	await expect(answer).toContainText('All subjects together.');
 	await check(page, '81.25');
+	const last = output(page).getByRole('listitem').last();
+	for (const [left, words] of [
+		['1', 'Attend the last class to finish at 75% or above.'],
+		['0', 'No classes are left, and you have not reached 75%.']
+	] as const) {
+		await maths.getByLabel('Classes held').fill('29');
+		await maths.getByLabel('Classes attended').fill(left === '1' ? '22' : '21');
+		await maths.getByLabel('Classes left (optional)').fill(left);
+		await expect(last).toContainText(words);
+	}
 	await maths.getByLabel('Classes attended').fill('31');
 	await expect(page.getByRole('alert')).toContainText('cannot be more than classes held');
 });
@@ -281,6 +306,7 @@ test('rent receipts: makes one PDF for a range of months and keeps the details o
 	await field(page, 'Landlord’s PAN (optional)').fill('abcde1234');
 	await expect(page.getByRole('alert')).toContainText('five letters, four digits');
 	await field(page, 'Landlord’s PAN (optional)').fill('abcde1234f');
+	await expect(page.getByText('payment dates are still to come')).toHaveCount(0);
 	await page.getByLabel('Leave space for a revenue stamp').check();
 	await expect(output(page).getByRole('status')).toContainText('4 receipts');
 	await expect(output(page).getByRole('status')).toContainText('₹50,002.00 in total.');
@@ -408,11 +434,16 @@ test('all eight reopen and work offline after one visit', async ({
 		await page.goto('tools/photo-name-and-date-stamp');
 		await button(page, 'Try a sample').click();
 		await save(page, 'Download JPG', 'sample-photo-name-date.jpg');
-		// The first visit uses one style. Offline, the other one has to be there too.
+		// The first visit only writes a page. Offline, the other style and both kinds of file have to be there too.
 		await page.goto('tools/text-to-handwriting');
 		await button(page, 'English sample').click();
-		if (offline) await select(page, 'Writing style').selectOption('flowing');
-		expect(await pageCount(await save(page, 'Download', 'handwriting.pdf'))).toBe(1);
+		await expect(page.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible();
+		if (offline) {
+			await select(page, 'Writing style').selectOption('flowing');
+			expect(await pageCount(await save(page, 'Download', 'handwriting.pdf'))).toBe(1);
+			await select(page, 'Save as').selectOption('pages');
+			await save(page, 'Download', 'handwriting-pages.zip');
+		}
 		await page.waitForLoadState('networkidle');
 	}
 	await context.setOffline(false);

@@ -32,6 +32,7 @@
 		<input
 			class="input"
 			class:mono={kind !== 'text'}
+			dir={kind === 'text' ? 'auto' : undefined}
 			inputmode={kind}
 			autocomplete="off"
 			spellcheck="false"

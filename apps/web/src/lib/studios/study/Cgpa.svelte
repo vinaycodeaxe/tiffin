@@ -18,6 +18,7 @@
 		type Semester,
 		type Subject
 	} from '@tiffin/tools/lib/grades';
+	import { decimal } from '@tiffin/tools/lib/rational';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -82,11 +83,19 @@
 			? evaluate(() => neededSgpa(record.result, target, remaining))
 			: undefined
 	);
+	/** As worked out, or exactly as typed: three decimals would turn into another CGPA with two. */
+	const cgpa = $derived(
+		!record.result
+			? ''
+			: from === 'cgpa'
+				? decimal(record.result.cgpa, 3)
+				: gradeText(record.result.cgpa)
+	);
 	/** The rule with this CGPA in it, e.g. "8.34 × 9.5". */
 	const sum = $derived.by(() => {
 		if (!record.result) return '';
 		const plus = add.trim().replace('-', '−');
-		const start = `${gradeText(record.result.cgpa)} × ${multiply.trim()}`;
+		const start = `${cgpa} × ${multiply.trim()}`;
 		if (!Number(add)) return start;
 		return plus.startsWith('−') ? `${start} − ${plus.slice(1)}` : `${start} + ${plus}`;
 	});
@@ -183,7 +192,13 @@
 					>
 						<label>
 							<span class:visually-hidden={i > 0}>{tr('Grade')}</span>
-							<input class="input" maxlength="12" autocomplete="off" bind:value={grade.name} />
+							<input
+								class="input"
+								dir="auto"
+								maxlength="12"
+								autocomplete="off"
+								bind:value={grade.name}
+							/>
 						</label>
 						<label>
 							<span class:visually-hidden={i > 0}>{tr('Grade points')}</span>
@@ -272,7 +287,7 @@
 									<select class="input" bind:value={row.grade}>
 										<option value="">{tr('Choose')}</option>
 										{#each scale as grade (grade.id)}
-											<option value={grade.id}>{grade.name} ({grade.points})</option>
+											<option value={grade.id} dir="auto">{grade.name} ({grade.points})</option>
 										{/each}
 										<option value={OWN_POINTS}>{tr('Other points')}</option>
 									</select>
@@ -396,12 +411,13 @@
 		{@const r = record.result}
 		<div role="status">
 			<p class="answer">
-				{from === 'cgpa' && percent?.result
-					? `${gradeText(percent.result)}%`
-					: `CGPA ${gradeText(r.cgpa)}`}
+				{from === 'cgpa' && percent?.result ? `${gradeText(percent.result)}%` : `CGPA ${cgpa}`}
 			</p>
 			{#if percent?.result}
-				<p>{tr('Percentage')}: {sum} = <strong>{gradeText(percent.result)}%</strong></p>
+				<p>
+					{tr('Percentage')}:
+					<bdi dir="ltr">{sum} = <strong>{gradeText(percent.result)}%</strong></bdi>
+				</p>
 			{/if}
 		</div>
 		{#if percent?.error}<p role="alert">{tr(percent.error)}</p>{/if}
@@ -481,8 +497,8 @@
 			<CopyButton
 				size="md"
 				text={percent?.result
-					? `CGPA ${gradeText(r.cgpa)}\n${sum} = ${gradeText(percent.result)}%`
-					: `CGPA ${gradeText(r.cgpa)}`}
+					? `CGPA ${cgpa}\n${sum} = ${gradeText(percent.result)}%`
+					: `CGPA ${cgpa}`}
 				label={tr('Copy result')}
 			/>
 		</div>

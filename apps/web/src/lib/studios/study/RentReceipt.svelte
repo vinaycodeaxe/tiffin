@@ -2,7 +2,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { messageDetail, ToolError, type TFile, type UiMessage } from '@tiffin/core';
 	import { onDestroy } from 'svelte';
-	import { MONTHS, today } from '@tiffin/tools/lib/dates';
+	import { compareDates, MONTHS, today } from '@tiffin/tools/lib/dates';
 	import {
 		MAX_RECEIPTS,
 		PAYMENT_METHODS,
@@ -39,7 +39,7 @@
 	});
 	let details = $state(blank());
 	const sheet = $derived(evaluate(() => rentReceipts(details)));
-	const ahead = $derived(details.toYear * 12 + details.toMonth > now.y * 12 + now.m);
+	const ahead = $derived(!!sheet.result && compareDates(sheet.result.until, now) > 0);
 
 	const downloads = studioDownloads();
 	let saving = $state(false);
@@ -173,7 +173,9 @@
 		</div>
 		{#if ahead}
 			<p class="note no-print">
-				{tr('Some of these months are still to come. Make a receipt only after the rent is paid.')}
+				{tr(
+					'Some of these payment dates are still to come. Make a receipt only after the rent is paid.'
+				)}
 			</p>
 		{/if}
 		<div class="actions no-print">

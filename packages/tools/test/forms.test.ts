@@ -22,6 +22,7 @@ describe('rent receipts', () => {
 			[3, 'January 2026', '31 January 2026'], [4, 'February 2026', '28 February 2026']
 		]);
 		expect(sheet.receipts[3]!.period).toBe('1 February 2026 to 28 February 2026');
+		expect(sheet.until).toEqual({ y: 2026, m: 2, d: 28 });
 		expect(sheet).toMatchObject({ amount: '15,000.00', words: 'Rupees Fifteen Thousand Only', total: '60,000.00' });
 		expect(rent({ fromYear: 2028, fromMonth: 2, toYear: 2028, toMonth: 2 }).receipts[0]!.paidOn).toBe('29 February 2028');
 	});
@@ -74,6 +75,12 @@ describe('photo name and date', () => {
 	it('writes the date in the order the form asks for', () => {
 		expect(['DD-MM-YYYY', 'DD/MM/YYYY', 'DD.MM.YYYY', 'D Month YYYY'].map((f) => dateText('2028-02-09', f as never))).toEqual(['09-02-2028', '09/02/2028', '09.02.2028', '9 February 2028']);
 		expect(dateText('2027-02-29', 'DD-MM-YYYY')).toBe('');
+	});
+
+	it('fits a long name on a small photo at the whole-pixel size it is drawn at', () => {
+		const line = strip({ name: 'MOHAMMAD RAJENDRA DESHMUKH' }, 160, 200).lines[0]!;
+		expect(line.text).toHaveLength(26);
+		expect(measure(line.text, Math.round(line.px), true)).toBeLessThanOrEqual(160);
 	});
 
 	it('covers the bottom without changing the photo size, or adds the strip below', () => {

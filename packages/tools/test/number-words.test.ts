@@ -57,8 +57,10 @@ describe('number to words', () => {
 			const { negative, whole, fraction } = readNumber(text);
 			return `${negative ? '-' : ''}${whole}${fraction && '.' + fraction}`;
 		};
-		for (const [text, value] of [['₹ 12,34,567.50', '1234567.50'], ['Rs. 5,000/-', '5000'], ['1,234,567', '1234567'], ['−१२,३४५', '-12345'], ['12 34 567', '1234567'], ['$0.99', '0.99'], ['5.', '5']])
+		for (const [text, value] of [['₹ 12,34,567.50', '1234567.50'], ['Rs. 5,000/-', '5000'], ['1,234,567', '1234567'], ['−१२,३४५', '-12345'], ['12 34 567', '1234567'], ['$0.99', '0.99'], ['5.', '5'], ['1 500', '1500'], ['- 12', '-12'], ['Rs 1,250 /-', '1250']])
 			expect(read(text!), text).toBe(value);
+		// Two numbers on one line, as pasted from a table or a numbered list, never become one amount.
+		for (const text of ['1\t1500', '1500 2500', '1. 1500', '1\t500', '12  500']) expect(() => readNumber(text), text).toThrow(/own line/);
 		for (const text of ['1, 2, 3', '12,34', '1,2345', '12.3.4', 'ten', '', '-', '1e5', '0x10']) expect(() => readNumber(text), text).toThrow();
 	});
 

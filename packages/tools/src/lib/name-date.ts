@@ -50,7 +50,8 @@ export function stripLayout(width: number, height: number, o: StripOptions, meas
 	if (!name && !date) throw new ToolError('Enter a name, a date or both.');
 	const base = Math.min(width, height) * SCALE[o.size];
 	const room = width * 0.94;
-	const fit = (text: string, px: number, bold: boolean) => Math.min(px, (px * room) / Math.max(1, measure(text, px, bold)));
+	// Letters are drawn at whole-pixel sizes. Rounding up could push a long name past the edges.
+	const fit = (text: string, px: number, bold: boolean) => Math.floor(Math.min(px, (px * room) / Math.max(1, measure(text, px, bold))));
 
 	const rows: { text: string; px: number; bold: boolean }[] = [];
 	if (name) {

@@ -64,6 +64,8 @@
 
 	function finish() {
 		clearInterval(timer);
+		// Phonetic input methods show Latin letters until a word is converted. Cut off by the clock, that isn't a mistake.
+		if (composing && reading.astray) typed = typed.replace(/\S+$/, '');
 		phase = 'done';
 		composing = false;
 		spoken = '';

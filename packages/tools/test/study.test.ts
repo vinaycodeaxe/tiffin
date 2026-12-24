@@ -92,6 +92,8 @@ describe('attendance', () => {
 		expect(standing(19, 20, null, 10000).outlook).toEqual({ kind: 'out', best: null, left: null });
 		expect(standing(0, 0, null, 7500)).toMatchObject({ percent: null, met: false, outlook: { kind: 'none' } });
 		expect(standing(0, 0, 40, 7500).outlook).toEqual({ kind: 'plan', attend: 30, miss: 10, left: 40 });
+		// Exactly 73.6%, which floating point puts just below.
+		expect(standing(62, 95, 30, 9000).outlook).toEqual({ kind: 'out', best: 73.6, left: 30 });
 	});
 
 	it('plans the classes left and combines subjects', () => {
