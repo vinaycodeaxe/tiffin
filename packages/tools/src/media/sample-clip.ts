@@ -57,16 +57,17 @@ export function sampleSound(at: number): number {
 }
 
 export async function sampleClip(M: Mediabunny, ctx: RunContext): Promise<TFile> {
-	const chosen = await chooseCodecs(M, 'video/mp4', SIZE, 2);
+	// Safari had no sound encoder before version 26. A silent sample still shows how a tool works.
+	const chosen = await chooseCodecs(M, 'video/mp4', SIZE, 2).catch(() => chooseCodecs(M, 'video/mp4', SIZE));
 	const output = new M.Output({ format: chosen.format, target: new M.BufferTarget() });
 	const quality = new M.Quality('medium');
 	const video = new M.VideoSampleSource({ codec: chosen.video, quality, keyFrameInterval: 2 });
-	const audio = new M.AudioSampleSource({ codec: chosen.audio!, quality });
+	const audio = chosen.audio ? new M.AudioSampleSource({ codec: chosen.audio, quality }) : null;
 	output.addVideoTrack(video);
-	output.addAudioTrack(audio);
+	if (audio) output.addAudioTrack(audio);
 	const canvas = createCanvas(SIZE.width, SIZE.height);
 	const g = ctx2d(canvas);
-	const sound = new SoundWriter(M, audio, AUDIO_RATE, (first) => audioBlock(chosen.audio!, first));
+	const sound = audio && new SoundWriter(M, audio, AUDIO_RATE, (first) => audioBlock(chosen.audio!, first));
 	try {
 		await output.start();
 		for (let i = 0; i < FPS * SAMPLE_SECONDS; i++) {
@@ -75,10 +76,10 @@ export async function sampleClip(M: Mediabunny, ctx: RunContext): Promise<TFile>
 			await writeFrame(M, video, g.getImageData(0, 0, SIZE.width, SIZE.height), i / FPS, (i + 1) / FPS);
 			const from = Math.round((i * AUDIO_RATE) / FPS);
 			const plane = Float32Array.from({ length: Math.round(((i + 1) * AUDIO_RATE) / FPS) - from }, (_, j) => sampleSound((from + j) / AUDIO_RATE));
-			await sound.write([plane, plane]);
+			await sound?.write([plane, plane]);
 			ctx.progress((i + 1) / (FPS * SAMPLE_SECONDS), phrase('Drawing the sample video'));
 		}
-		await sound.finish();
+		await sound?.finish();
 		video.close();
 		await output.finalize();
 	} finally {

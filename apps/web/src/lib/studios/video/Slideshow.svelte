@@ -238,11 +238,18 @@
 			onback={back}
 		/>
 	{:else}
+		{#if typeof VideoEncoder === 'undefined'}
+			<p class="tile" role="note">
+				{tr(
+					'This browser can’t process video on the device. Use a recent Chrome, Edge or Safari (17 or later).'
+				)}
+			</p>
+		{/if}
 		<div inert={job.busy}>
 			<DropZone
 				accept={images}
 				paste
-				title={photos.length ? tr('Add more photos') : tr('Drop or paste photos')}
+				title={photos.length ? tr('Add more photos') : tr('Add your photos')}
 				hint={tr('Up to {photos} photos and {minutes} minutes on this device', {
 					photos: limits.photos,
 					minutes: limits.minutes
@@ -259,7 +266,100 @@
 		</div>
 		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		{#if photos.length}
-			<div class="split">
+			<div class="board">
+				<section class="card panel" aria-label={tr('Photos')}>
+					<div class="row between">
+						<h2>{tr('Photos ({count})', { count: photos.length })}</h2>
+						<Button size="sm" variant="ghost" icon="x" disabled={job.busy} onclick={clear}>
+							{tr('Clear all')}
+						</Button>
+					</div>
+					{#if photos.length > 1}
+						<div class="row">
+							<Button
+								size="sm"
+								disabled={job.busy}
+								onclick={() =>
+									order(
+										photos.slice().sort((a, b) => collator.compare(a.file.name, b.file.name)),
+										uiLabel('Photos sorted by name.')
+									)}
+							>
+								{tr('Sort by name')}
+							</Button>
+							<Button
+								size="sm"
+								disabled={job.busy}
+								onclick={() => order(photos.slice().reverse(), uiLabel('Photo order reversed.'))}
+							>
+								{tr('Reverse order')}
+							</Button>
+						</div>
+					{/if}
+					<p role="status" class="hint outcome">{tr(status)}</p>
+					<ol bind:this={list} class:long={photos.length > 6}>
+						{#each photos as photo, i (photo.id)}
+							<li class="tile" onfocusin={() => preview?.show(i)}>
+								<div class="photo">
+									<FileThumb file={photo.thumb} size={64} />
+									<strong>{i + 1}. <span dir="auto">{photo.file.name}</span></strong>
+									<div class="row controls">
+										<label>
+											{tr('Seconds')}
+											<input
+												class="input"
+												type="number"
+												min={SLIDE_SECONDS.min}
+												max={SLIDE_SECONDS.max}
+												step="0.5"
+												disabled={job.busy}
+												aria-label={tr('Seconds to show photo {index}', { index: i + 1 })}
+												value={Number.isNaN(photo.seconds) ? '' : photo.seconds}
+												oninput={(e) => change(i, { seconds: e.currentTarget.valueAsNumber })}
+											/>
+										</label>
+										<div class="row moves">
+											<Button
+												size="sm"
+												icon="arrow-up"
+												disabled={job.busy || !i}
+												aria-label={tr('Move photo {index} earlier', { index: i + 1 })}
+												onclick={() => move(i, -1)}
+											/>
+											<Button
+												size="sm"
+												icon="arrow-down"
+												disabled={job.busy || i === photos.length - 1}
+												aria-label={tr('Move photo {index} later', { index: i + 1 })}
+												onclick={() => move(i, 1)}
+											/>
+											<Button
+												size="sm"
+												variant="ghost"
+												icon="trash"
+												disabled={job.busy}
+												aria-label={tr('Remove photo {index}', { index: i + 1 })}
+												onclick={() => remove(i)}
+											/>
+										</div>
+									</div>
+								</div>
+								<input
+									class="input"
+									type="text"
+									maxlength={MAX_CAPTION}
+									autocomplete="off"
+									dir="auto"
+									disabled={job.busy}
+									placeholder={tr('Caption (optional)')}
+									aria-label={tr('Caption for photo {index}', { index: i + 1 })}
+									value={photo.caption}
+									oninput={(e) => change(i, { caption: e.currentTarget.value })}
+								/>
+							</li>
+						{/each}
+					</ol>
+				</section>
 				<div class="fields">
 					{#if shown}
 						<section class="card panel" aria-label={tr('Preview')}>
@@ -366,6 +466,13 @@
 						onlength={(seconds: number) => (musicSeconds = Number.isFinite(seconds) ? seconds : 0)}
 					>
 						{#snippet tools()}
+							{#if typeof AudioEncoder === 'undefined'}
+								<p class="tile" role="note">
+									{tr(
+										'This browser can’t make sound for videos. Use a recent Chrome or Edge, or Safari 26 or later.'
+									)}
+								</p>
+							{/if}
 							<label>
 								{tr('Music volume: {volume}%', { volume })}
 								<input
@@ -424,99 +531,6 @@
 					</div>
 					<Progress {job} label={tr('Video progress')} focus={making} oncancel={back} />
 				</div>
-				<section class="card panel" aria-label={tr('Photos')}>
-					<div class="row between">
-						<h2>{tr('Photos ({count})', { count: photos.length })}</h2>
-						<Button size="sm" variant="ghost" icon="x" disabled={job.busy} onclick={clear}>
-							{tr('Clear all')}
-						</Button>
-					</div>
-					{#if photos.length > 1}
-						<div class="row">
-							<Button
-								size="sm"
-								disabled={job.busy}
-								onclick={() =>
-									order(
-										photos.slice().sort((a, b) => collator.compare(a.file.name, b.file.name)),
-										uiLabel('Photos sorted by name.')
-									)}
-							>
-								{tr('Sort by name')}
-							</Button>
-							<Button
-								size="sm"
-								disabled={job.busy}
-								onclick={() => order(photos.slice().reverse(), uiLabel('Photo order reversed.'))}
-							>
-								{tr('Reverse order')}
-							</Button>
-						</div>
-					{/if}
-					<p role="status" class="hint outcome">{tr(status)}</p>
-					<ol bind:this={list}>
-						{#each photos as photo, i (photo.id)}
-							<li class="tile" onfocusin={() => preview?.show(i)}>
-								<div class="photo">
-									<FileThumb file={photo.thumb} size={64} />
-									<strong>{i + 1}. <span dir="auto">{photo.file.name}</span></strong>
-									<div class="row controls">
-										<label>
-											{tr('Seconds')}
-											<input
-												class="input"
-												type="number"
-												min={SLIDE_SECONDS.min}
-												max={SLIDE_SECONDS.max}
-												step="0.5"
-												disabled={job.busy}
-												aria-label={tr('Seconds to show photo {index}', { index: i + 1 })}
-												value={Number.isNaN(photo.seconds) ? '' : photo.seconds}
-												oninput={(e) => change(i, { seconds: e.currentTarget.valueAsNumber })}
-											/>
-										</label>
-										<div class="row moves">
-											<Button
-												size="sm"
-												icon="arrow-up"
-												disabled={job.busy || !i}
-												aria-label={tr('Move photo {index} earlier', { index: i + 1 })}
-												onclick={() => move(i, -1)}
-											/>
-											<Button
-												size="sm"
-												icon="arrow-down"
-												disabled={job.busy || i === photos.length - 1}
-												aria-label={tr('Move photo {index} later', { index: i + 1 })}
-												onclick={() => move(i, 1)}
-											/>
-											<Button
-												size="sm"
-												variant="ghost"
-												icon="trash"
-												disabled={job.busy}
-												aria-label={tr('Remove photo {index}', { index: i + 1 })}
-												onclick={() => remove(i)}
-											/>
-										</div>
-									</div>
-								</div>
-								<input
-									class="input"
-									type="text"
-									maxlength={MAX_CAPTION}
-									autocomplete="off"
-									dir="auto"
-									disabled={job.busy}
-									placeholder={tr('Caption (optional)')}
-									aria-label={tr('Caption for photo {index}', { index: i + 1 })}
-									value={photo.caption}
-									oninput={(e) => change(i, { caption: e.currentTarget.value })}
-								/>
-							</li>
-						{/each}
-					</ol>
-				</section>
 			</div>
 		{:else}
 			<Progress {job} label={tr('Progress')} />
@@ -585,11 +599,21 @@
 	.outcome:empty {
 		position: absolute;
 	}
+	/* Photos first, then the video made from them: the same order on a phone and for a keyboard. */
+	.board {
+		display: grid;
+		gap: var(--s-4);
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+	}
+	ol.long {
+		max-height: 70vh;
+		overflow: auto;
+		padding: 2px;
+	}
 	@media (min-width: 900px) {
-		ol {
-			max-height: 78vh;
-			overflow: auto;
-			padding: 2px;
+		.board {
+			grid-template-columns: minmax(320px, 36%) minmax(0, 1fr);
 		}
 	}
 </style>

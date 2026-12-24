@@ -89,7 +89,7 @@
 
 	function act(action: PrompterAction) {
 		if (action === 'toggle') return playing ? pause() : play();
-		if (action === 'exit') return close();
+		if (action === 'exit') return void close();
 		wake();
 		if (action === 'restart') position = 0;
 		else if (action === 'back') {
@@ -136,15 +136,19 @@
 		}
 	}
 
-	function close() {
+	async function close() {
 		if (closed) return;
 		closed = true;
 		cancelAnimationFrame(frame);
 		clearTimeout(rest);
 		void lock?.release().catch(() => {});
-		if (entered && document.fullscreenElement === panel)
-			void document.exitFullscreen().catch(() => {});
 		if (dialog.open) dialog.close();
+		// Nothing outside can take the focus until full screen has ended. Don't wait for ever, though.
+		if (document.fullscreenElement === panel)
+			await Promise.race([
+				document.exitFullscreen().catch(() => {}),
+				new Promise((resolve) => setTimeout(resolve, 1000))
+			]);
 		onclose();
 	}
 
@@ -175,7 +179,7 @@
 		})();
 		return () => {
 			sizes.disconnect();
-			close();
+			void close();
 		};
 	});
 
@@ -190,7 +194,7 @@
 
 <svelte:document
 	onfullscreenchange={() => {
-		if (entered && document.fullscreenElement !== panel) close();
+		if (entered && document.fullscreenElement !== panel) void close();
 	}}
 	onvisibilitychange={() => {
 		if (document.hidden) pause();
@@ -252,44 +256,40 @@
 				<div class="set">
 					<Button
 						size="sm"
+						icon="minus"
 						aria-label={tr('Slower')}
 						disabled={speed <= PROMPTER_SPEED.min}
 						onclick={press('slower')}
-					>
-						−
-					</Button>
+					/>
 					<span class="value">{tr('{speed} words/min', { speed })}</span>
 					<Button
 						size="sm"
+						icon="plus"
 						aria-label={tr('Faster')}
 						disabled={speed >= PROMPTER_SPEED.max}
 						onclick={press('faster')}
-					>
-						+
-					</Button>
+					/>
 				</div>
 				<div class="set">
 					<Button
 						size="sm"
+						icon="a-arrow-down"
 						aria-label={tr('Smaller text')}
 						disabled={size <= PROMPTER_SIZE.min}
 						onclick={press('smaller')}
-					>
-						A−
-					</Button>
+					/>
 					<Button
 						size="sm"
+						icon="a-arrow-up"
 						aria-label={tr('Larger text')}
 						disabled={size >= PROMPTER_SIZE.max}
 						onclick={press('larger')}
-					>
-						A+
-					</Button>
+					/>
 				</div>
 				<Button size="sm" aria-pressed={mirror} onclick={press('mirror')}>{tr('Mirror')}</Button>
 				<Button size="sm" icon="x" onclick={press('exit')}>{tr('Close')}</Button>
 				<span class="value" role="timer">
-					{tr('{time} left', { time: formatTime(Math.ceil(seconds * (1 - done))) })}
+					{tr('{time} left', { time: formatTime(Math.round(seconds * (1 - done))) })}
 				</span>
 			</div>
 			{#if fallback}<p>{tr('In-window view · full screen unavailable')}</p>{/if}
@@ -364,7 +364,7 @@
 		display: grid;
 		gap: var(--s-2);
 		padding: var(--s-3);
-		background: rgb(0 0 0 / 85%);
+		background: #000;
 		font-size: var(--fs-14);
 		text-align: center;
 		transition: opacity var(--t-panel) var(--ease);

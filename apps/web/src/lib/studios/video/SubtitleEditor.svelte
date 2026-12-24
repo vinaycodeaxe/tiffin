@@ -465,7 +465,7 @@
 			accept={TEXTS}
 			multiple={false}
 			paste
-			title={tr('Drop or choose a subtitle file')}
+			title={tr('Open a subtitle file')}
 			hint={tr('SRT or VTT, up to 5 MB and {count} lines', { count: most })}
 			onfiles={(files: File[]) => void open(files.map(picked))}
 			onreject={fail}
@@ -486,7 +486,7 @@
 					choose={tr('Choose video')}
 					replace={tr('Replace video')}
 					remove={tr('Remove video')}
-					hint={tr('Watch your subtitles as you edit. The video stays on your device.')}
+					hint={tr('Watch your subtitles as you edit')}
 					file={video}
 					accept={accept.filter((type) => type.startsWith('video/'))}
 					disabled={job.busy}
@@ -687,32 +687,15 @@
 									<Button
 										size="sm"
 										disabled={cue.start + step * 1000 < 0}
-										aria-label={step < 0
-											? tr('Move this line {seconds} seconds earlier', { seconds: -step })
-											: tr('Move this line {seconds} seconds later', { seconds: step })}
 										onclick={() =>
 											edit({ start: cue.start + step * 1000, end: cue.end + step * 1000 })}
 									>
-										{step < 0 ? '−' : '+'}{Math.abs(step)} s
+										{step < 0
+											? tr('{seconds} s earlier', { seconds: -step })
+											: tr('{seconds} s later', { seconds: step })}
 									</Button>
 								{/each}
 							</div>
-							<p class="hint">
-								{tr('{seconds} s · {speed} characters a second', {
-									seconds: Math.max(0, (cue.end - cue.start) / 1000).toFixed(1),
-									speed: cue.end > cue.start ? Math.round(readingSpeed(cue)) : '–'
-								})}
-							</p>
-							{#if issues.get(cue.id)}
-								<p class="tile check-this">
-									<Icon name="triangle-exclamation-point" size={18} />
-									<span>
-										{#each issues.get(cue.id) ?? [] as issue (issue)}
-											<span>{tr(issueLabels[issue])}</span>
-										{/each}
-									</span>
-								</p>
-							{/if}
 							<div class="row">
 								<Button size="sm" icon="scissors" onclick={split}>
 									{tr('Split at the cursor')}
@@ -730,6 +713,22 @@
 									{tr('Delete line')}
 								</Button>
 							</div>
+							<p class="hint">
+								{tr('{seconds} s · {speed} characters a second', {
+									seconds: Math.max(0, (cue.end - cue.start) / 1000).toFixed(1),
+									speed: cue.end > cue.start ? Math.round(readingSpeed(cue)) : '–'
+								})}
+							</p>
+							{#if issues.get(cue.id)}
+								<p class="tile check-this">
+									<Icon name="triangle-exclamation-point" size={18} />
+									<span>
+										{#each issues.get(cue.id) ?? [] as issue (issue)}
+											<span>{tr(issueLabels[issue])}</span>
+										{/each}
+									</span>
+								</p>
+							{/if}
 							{@render outcome('line')}
 						</section>
 					{/if}
@@ -778,6 +777,7 @@
 									<div class="fields time">
 										<TimeField
 											label={tr('First line should start at')}
+											live
 											value={first ?? a.start}
 											example={stamp(65_500, point)}
 											format={(ms: number) => stamp(ms, point)}
@@ -790,6 +790,7 @@
 									<div class="fields time">
 										<TimeField
 											label={tr('Last line should start at')}
+											live
 											value={last ?? z.start}
 											example={stamp(65_500, point)}
 											format={(ms: number) => stamp(ms, point)}

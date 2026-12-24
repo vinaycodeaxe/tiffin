@@ -162,6 +162,13 @@
 			</p>
 		</Finished>
 	{:else}
+		{#if typeof AudioEncoder === 'undefined'}
+			<p class="tile" role="note">
+				{tr(
+					'This browser can’t make sound for videos. Use a recent Chrome or Edge, or Safari 26 or later.'
+				)}
+			</p>
+		{/if}
 		{#if !video && !music && !job.busy}
 			<div class="row">
 				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
@@ -293,12 +300,14 @@
 					<div class="times">
 						<TimeField
 							label={tr('Start the music from')}
+							live
 							value={settings.from}
 							max={Math.max(0, music.facts.seconds - 0.1)}
 							onset={(time: number) => (settings.from = time)}
 						/>
 						<TimeField
 							label={tr('Bring it in at')}
+							live
 							value={settings.at}
 							max={Math.max(0, video.facts.seconds - 0.1)}
 							onset={(time: number) => (settings.at = time)}

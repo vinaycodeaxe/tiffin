@@ -16,6 +16,7 @@
 				return null;
 			}
 		},
+		live = false,
 		disabled = false,
 		onset
 	}: {
@@ -25,6 +26,8 @@
 		example?: string;
 		format?: (value: number) => string;
 		parse?: (text: string) => number | null;
+		/** Report times while they are typed. Otherwise only when the field is left. */
+		live?: boolean;
 		disabled?: boolean;
 		onset: (value: number) => void;
 	} = $props();
@@ -33,20 +36,27 @@
 	let typed = $state<string>();
 	let wrong = $state(false);
 
+	let reported: number | undefined;
+
 	// A value set elsewhere, such as by a button beside the field, replaces what was being typed.
 	$effect(() => {
-		void value;
+		if (value === reported) return;
 		typed = undefined;
 		wrong = false;
 	});
 
-	function commit() {
+	function report() {
+		const time = typed === undefined ? null : parse(typed);
+		if (time === null || time > max) return false;
+		reported = time;
+		if (time !== value) onset(time);
+		return true;
+	}
+
+	function leave() {
 		if (typed === undefined) return;
-		const time = parse(typed);
-		wrong = time === null || time > max;
-		if (time === null || wrong) return;
-		typed = undefined;
-		onset(time);
+		wrong = !report();
+		if (!wrong) typed = reported = undefined;
 	}
 </script>
 
@@ -66,8 +76,9 @@
 			oninput={(e) => {
 				typed = e.currentTarget.value;
 				wrong = false;
+				if (live) report();
 			}}
-			onchange={commit}
+			onchange={leave}
 		/>
 	</label>
 	{#if wrong}

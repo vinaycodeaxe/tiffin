@@ -54,7 +54,8 @@
 	let Assist = $state<Component<AssistProps> | null>(null);
 	/** Office tools: the engine card (download, readiness, or why it can't run here). */
 	let OfficeCard = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
-	/** Why the tool's own controls (Assist or OfficeCard) couldn't load. */
+	let SampleVideo = $state<typeof import('./SampleVideo.svelte').default | null>(null);
+	/** Why the tool's own controls (Assist, OfficeCard or SampleVideo) couldn't load. */
 	let controlsError = $state<UiMessage | null>(null);
 	let officeRunLabel = $state<string | null>(null);
 	let officeBusy = $state(false);
@@ -139,6 +140,7 @@
 			await loadAssist();
 			if (tool.packs?.includes('office'))
 				OfficeCard = (await import('#lib/studios/OfficeEngine.svelte')).default;
+			if (tool.ui === 'split-plan') SampleVideo = (await import('./SampleVideo.svelte')).default;
 		} catch (e) {
 			controlsError = loadError(e);
 		}
@@ -339,23 +341,17 @@
 				title={reduce ? tr('Add the files to combine') : tr('Add your files')}
 			/>
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
-			{#if tool.ui === 'split-plan'}
-				{#await import('./SampleVideo.svelte') then { default: SampleVideo }}
-					<SampleVideo
-						{tool}
-						onfiles={(made: TFile[]) => {
-							// The sample is shorter than the usual parts, so show equal ones.
-							usual = params;
-							params = { ...params, by: 'parts' };
-							sample = true;
-							addTFiles(made);
-						}}
-					/>
-				{:catch}
-					<p role="alert">
-						{tr('Could not open the editor. Open it once while online to use it offline.')}
-					</p>
-				{/await}
+			{#if SampleVideo}
+				<SampleVideo
+					{tool}
+					onfiles={(made: TFile[]) => {
+						// The sample is shorter than the usual parts, so show equal ones.
+						usual = params;
+						params = { ...params, by: 'parts' };
+						sample = true;
+						addTFiles(made);
+					}}
+				/>
 			{/if}
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
@@ -454,7 +450,7 @@
 				<h2><span class="step-n" aria-hidden="true">2</span>{tr('Options')}</h2>
 				<ParamsForm
 					specs={tool.params}
-					live={tool.privateWorkspace}
+					live={tool.privateWorkspace || tool.ui === 'split-plan'}
 					bind:values={params}
 					idPrefix={tool.id.replace('.', '-')}
 				/>

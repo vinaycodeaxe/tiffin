@@ -23,7 +23,6 @@ export const icons = new Set(
 	music scissors film circle-dot mic captions cake landmark receipt-indian-rupee percent trending-up
 	ruler printer timer notebook-pen languages scroll-text image-upscale speech volume-2 scaling grid-2x2
 	palette app-window folder-lock package-open contrast clock calendar-clock file-code code receipt-text
-	presentation disc-3 gallery-horizontal-end square-split-horizontal text-cursor-input guitar waves redo-2`.split(
-		/\s+/
-	)
+	presentation disc-3 gallery-horizontal-end text-cursor-input guitar waves redo-2
+	minus a-arrow-down a-arrow-up`.split(/\s+/)
 );

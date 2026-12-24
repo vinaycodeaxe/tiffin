@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { ToolError } from '@tiffin/core';
+	import { resolveParams, ToolError } from '@tiffin/core';
 	import { formatTime } from '@tiffin/tools/lib/media-time';
 	import { exactCuts, partsOf, splitChoice } from '@tiffin/tools/lib/split-plan';
 	import { releaseMedia } from '#lib/files.js';
 	import type { AssistProps } from './assist';
 
 	/** Shows where the parts will begin and end before anything runs. */
-	let { files, params }: AssistProps = $props();
+	let { files, params, tool }: AssistProps = $props();
 
 	const SHOWN = 12;
 	const file = $derived(files[0]);
@@ -27,7 +27,9 @@
 
 	const plan = $derived.by(() => {
 		try {
-			return { parts: partsOf(duration, exactCuts(duration, splitChoice(params))) };
+			// The same limits as a run, so an empty or huge number shows what it would really do.
+			const choice = splitChoice(tool ? resolveParams(tool.params, params) : params);
+			return { parts: partsOf(duration, exactCuts(duration, choice)) };
 		} catch (e) {
 			return { error: e instanceof ToolError ? e.description : '' };
 		}
@@ -63,7 +65,7 @@
 		</video>
 		{#if duration}
 			{#if 'error' in plan}
-				<p class="error" role="alert">{tr(plan.error)}</p>
+				<p class="error" role="status">{tr(plan.error)}</p>
 			{:else}
 				<div class="bar" aria-hidden="true">
 					{#each plan.parts as part, i (i)}
@@ -78,38 +80,31 @@
 								count: plan.parts.length
 							})}
 				</p>
-				{#if plan.parts.length > 1}
-					<ol>
-						{#each plan.parts.slice(0, SHOWN) as part, i (i)}
-							<li>
-								<button
-									type="button"
-									aria-label={tr('Play part {index}, {start} to {end}', {
-										index: i + 1,
-										start: formatTime(part.start),
-										end: formatTime(part.end)
-									})}
-									onclick={() => watch(part.start)}
-								>
-									<strong>{i + 1}</strong>
-									<span class="mono">{formatTime(part.start)}–{formatTime(part.end)}</span>
-								</button>
-							</li>
-						{/each}
-						{#if plan.parts.length > SHOWN}
-							<li class="muted">
-								{tr('and {value} more', { value: plan.parts.length - SHOWN })}
-							</li>
-						{/if}
-					</ol>
-					{#if quick}
-						<p class="muted small">
-							{tr(
-								'Quick keeps the original quality, but each part may start slightly early. Choose Exact to start at these times.'
-							)}
-						</p>
+				<ol>
+					{#each plan.parts.slice(0, SHOWN) as part, i (i)}
+						{@const times = `${formatTime(part.start)}–${formatTime(part.end)}`}
+						<li>
+							<button
+								type="button"
+								aria-label={tr('Play part {part}', { part: `${i + 1} ${times}` })}
+								onclick={() => watch(part.start)}
+							>
+								<strong>{i + 1}</strong>
+								<span class="mono">{times}</span>
+							</button>
+						</li>
+					{/each}
+					{#if plan.parts.length > SHOWN}
+						<li class="muted">
+							{tr('and {value} more', { value: plan.parts.length - SHOWN })}
+						</li>
 					{/if}
-				{/if}
+				</ol>
+				<p class="muted small">
+					{quick
+						? tr('Quick keeps the original quality, but parts may start slightly early.')
+						: tr('Exact starts each part at these times. It re-encodes the video.')}
+				</p>
 			{/if}
 		{/if}
 		{#if files.length > 1}
@@ -142,14 +137,17 @@
 		background: var(--accent);
 		opacity: 0.75;
 	}
+	/* One row however many parts there are. If the height changed while a number is entered, the options
+	   beside it would move and the next click would miss. */
 	ol {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s-2);
 		margin: 0;
-		padding: 0;
+		padding: 3px;
+		overflow-x: auto;
 		list-style: none;
+		white-space: nowrap;
 	}
 	button {
 		display: inline-flex;
