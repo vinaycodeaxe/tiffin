@@ -17,7 +17,8 @@ import {
 } from '../src/lib/office-pack';
 import { officeSupport, type OfficeEnvironment } from '../src/lib/office-support';
 import { allFontPaths, fontPath, latinFamilyFor, scriptsIn, splitByScript } from '../src/lib/fonts';
-import { bulletText, dataUrlBlob, formatListNumber, pageStarts } from '../src/office/word-lite';
+import { formatListNumber } from '../src/lib/list-number';
+import { bulletText, dataUrlBlob, pageStarts } from '../src/office/word-lite';
 import { sha256Hex } from '../src/lib/packs';
 import packs from '../src/ai/packs.json';
 import type { EngineReply } from '../src/office/engine.worker';
