@@ -12,7 +12,8 @@
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
-	import { PACK_CACHE } from '#lib/cache-names.js';
+	import { PACK_CACHE, SHARE_CACHE } from '#lib/cache-names.js';
+	import { idb } from '#lib/storage/idb.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -66,21 +67,15 @@
 	async function clear(
 		what: 'shelf' | 'recipes' | 'checklists' | 'settings' | 'stats' | 'packs' | 'otp' | 'all'
 	) {
-		if (what === 'shelf' || what === 'all') await shelf.clear();
-		if (what === 'recipes' || what === 'all') recipes.clear();
-		if (what === 'stats' || what === 'all') stats.reset();
 		try {
-			if ((what === 'packs' || what === 'all') && 'caches' in globalThis)
-				await caches.delete(PACK_CACHE);
+			if (what === 'all') await eraseAll();
+			if (what === 'shelf') await shelf.clear();
+			if (what === 'recipes') recipes.clear();
+			if (what === 'stats') stats.reset();
+			if (what === 'packs') await deleteCaches(PACK_CACHE);
 			if (what === 'settings') clearToolSettings();
 			if (what === 'checklists') removeCode();
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
-			if (what === 'all') {
-				for (const k of Object.keys(localStorage))
-					if (k.startsWith('tiffin:')) localStorage.removeItem(k);
-				prefs.reset();
-				await clearLanguages();
-			}
 		} catch {
 			toasts.show({
 				kind: 'error',
@@ -90,14 +85,36 @@
 			await refresh();
 			return;
 		}
-		if (what === 'all') {
-			indexedDB.deleteDatabase('tiffin');
-		}
 		toasts.show({
 			kind: 'success',
 			title: what === 'all' ? 'Everything erased from this browser' : 'Cleared'
 		});
 		await refresh();
+	}
+
+	/** One part failing doesn't stop the others, but then this fails too: something may be left. */
+	async function eraseAll() {
+		// Takes the files off the screen. Erasing the database covers the stored ones.
+		await shelf.clear().catch(() => {});
+		recipes.clear();
+		stats.reset();
+		prefs.reset();
+		const parts = await Promise.allSettled([
+			idb.destroy(),
+			deleteCaches(PACK_CACHE, SHARE_CACHE),
+			clearLanguages(),
+			new Promise<void>((done) => {
+				for (const k of Object.keys(localStorage))
+					if (k.startsWith('tiffin:')) localStorage.removeItem(k);
+				done();
+			})
+		]);
+		const failed = parts.find((part) => part.status === 'rejected');
+		if (failed) throw failed.reason;
+	}
+
+	async function deleteCaches(...names: string[]) {
+		if ('caches' in globalThis) for (const name of names) await caches.delete(name);
 	}
 </script>
 

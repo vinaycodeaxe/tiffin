@@ -91,10 +91,11 @@ class Shelf {
 		this.items = next;
 	}
 
+	/** Fails if files kept from earlier visits may still be stored. */
 	async clear(): Promise<void> {
 		this.items = [];
 		this.selected = [];
-		await idb.clear('shelf').catch(() => {});
+		await idb.clear('shelf');
 	}
 
 	/** Called when the "keep files" preference changes. */
