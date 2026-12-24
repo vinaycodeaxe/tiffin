@@ -164,8 +164,11 @@ export function staticWebAppConfig({ pages, extensions, headers }) {
 			// Vendored engines, in folders named after their content (vendor.config.js): never revalidated, as
 			// Azure answers revalidations with a bare 304 that WebKit refuses for worker scripts.
 			{ route: '/vendor/*', headers: { 'Cache-Control': CACHE_IMMUTABLE } },
-			// Each page is a prerendered x.html. Spelled out, because '/tools' is also a folder.
-			...pages.map((page) => ({ route: page, rewrite: `${page}.html` }))
+			// Azure serves a prerendered x.html at '/x' itself. Spell out only pages that are also a folder of
+			// other pages ('/tools'): a rule for each page would take this file past Azure's 20 KB limit.
+			...pages
+				.filter((page) => pages.some((other) => other.startsWith(`${page}/`)))
+				.map((page) => ({ route: page, rewrite: `${page}.html` }))
 		],
 		// Unknown URLs get the app's own "not on the menu" page, still with status 404.
 		responseOverrides: { 404: { rewrite: '/404.html', statusCode: 404 } },
