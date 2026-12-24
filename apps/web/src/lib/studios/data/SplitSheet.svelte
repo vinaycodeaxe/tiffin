@@ -9,6 +9,7 @@
 	import DataDesk from '../DataDesk.svelte';
 	import { studioDownloads } from '../downloads';
 	import PrivateFile from '../PrivateFile.svelte';
+	import { focusOn } from './focus';
 	import { sheetLimits } from './limits';
 	import { splitSample } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
@@ -109,6 +110,11 @@
 		all = false;
 	}
 
+	function startAgain() {
+		reset();
+		void focusOn('split-file');
+	}
+
 	$effect(() => {
 		const now = request;
 		if (!now) return;
@@ -138,7 +144,7 @@
 
 <DataDesk single={!file}>
 	<section class="card pane" aria-labelledby="split-file">
-		<h2 id="split-file">{tr('File to split')}</h2>
+		<h2 id="split-file" tabindex="-1">{tr('File to split')}</h2>
 		<PrivateFile
 			{takeFiles}
 			title={file ? tr('Choose another file') : tr('Drop an Excel, ODS or CSV file')}
@@ -234,7 +240,7 @@
 				</label>
 			{/if}
 			<div class="actions">
-				<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Start again')}</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start again')}</Button>
 			</div>
 		{/if}
 	</section>

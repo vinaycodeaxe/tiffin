@@ -18,6 +18,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import DataDesk from './DataDesk.svelte';
+	import { focusOn } from './data/focus';
 	import { Task } from './data/task.svelte.js';
 	import TaskStatus from './data/TaskStatus.svelte';
 	import { studioDownloads } from './downloads';
@@ -126,11 +127,23 @@
 		refused = '';
 	}
 
+	function close() {
+		reset();
+		void focusOn('mail-file');
+	}
+
+	/** An email that came attached to this one. */
+	async function inside(file: TFile) {
+		await read(file, stack);
+		await focusOn('mail-subject');
+	}
+
 	function back() {
 		downloads.reset();
 		saving.clear();
 		stack = stack.slice(0, -1);
 		view = stack.at(-1)?.html ? 'html' : 'text';
+		void focusOn('mail-subject');
 	}
 
 	/** What a copy says: the cleaned HTML if there is any, as the page shows it. */
@@ -173,7 +186,7 @@
 <svelte:window onpagehide={reset} />
 
 <DataDesk single>
-	<section class="card pane" aria-label={tr('Email file')}>
+	<section id="mail-file" class="card pane" aria-label={tr('Email file')} tabindex="-1">
 		<PrivateFile
 			{takeFiles}
 			title={message ? tr('Open another email') : tr('Drop an .eml or .msg file')}
@@ -184,7 +197,7 @@
 		/>
 		<div class="actions">
 			{#if message}
-				<Button variant="ghost" icon="x" onclick={reset}>{tr('Close')}</Button>
+				<Button variant="ghost" icon="x" onclick={close}>{tr('Close')}</Button>
 			{:else}
 				<Button icon="sparkles" onclick={() => read(emailSample())}>{tr('Try an example')}</Button>
 			{/if}
@@ -204,7 +217,7 @@
 					</Button>
 				</div>
 			{/if}
-			<h2 id="mail-subject"><bdi>{message.subject || tr('No subject')}</bdi></h2>
+			<h2 id="mail-subject" tabindex="-1"><bdi>{message.subject || tr('No subject')}</bdi></h2>
 			<dl class="who">
 				{#each people as [label, list] (label)}
 					{#if list.length}
@@ -324,7 +337,7 @@
 									<Button
 										size="sm"
 										aria-label={tr('Open {name}', { name: file.name })}
-										onclick={() => read(file, stack)}
+										onclick={() => inside(file)}
 									>
 										{tr('Open')}
 									</Button>

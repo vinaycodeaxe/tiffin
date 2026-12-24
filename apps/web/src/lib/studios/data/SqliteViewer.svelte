@@ -14,6 +14,7 @@
 	import { studioDownloads } from '../downloads';
 	import { picked } from '../file-selection';
 	import { createSqlWorker } from '../sql-client';
+	import { focusOn } from './focus';
 	import Pager from './Pager.svelte';
 	import { rowCount, shownCell } from './shown';
 	import { Task } from './task.svelte.js';
@@ -128,6 +129,11 @@
 		view = 'rows';
 	}
 
+	function close() {
+		reset();
+		void focusOn('db-file');
+	}
+
 	function choose(next: TableInfo) {
 		clearTimeout(pause);
 		downloads.reset();
@@ -230,7 +236,7 @@
 
 <DataDesk single={!info} aside>
 	<section class="card pane" aria-labelledby="db-file">
-		<h2 id="db-file">{tr('Database')}</h2>
+		<h2 id="db-file" tabindex="-1">{tr('Database')}</h2>
 		<DropZone
 			paste
 			onreject={(message: string) => (refused = message)}
@@ -315,7 +321,7 @@
 				{/each}
 			</nav>
 			<div class="actions">
-				<Button variant="ghost" icon="x" onclick={reset}>{tr('Close')}</Button>
+				<Button variant="ghost" icon="x" onclick={close}>{tr('Close')}</Button>
 			</div>
 		{/if}
 	</section>

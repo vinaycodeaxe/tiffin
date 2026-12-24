@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { phrase, uiLabel, uniqueNames, type TFile, type UiMessage } from '@tiffin/core';
 	import { sourceLabels } from '@tiffin/tools/lib/names';
 	import type { OddColumn, SheetInfo, TableFormat } from '#lib/engine/jobs/sheets.js';
@@ -13,6 +13,7 @@
 	import DataDesk from '../DataDesk.svelte';
 	import { studioDownloads } from '../downloads';
 	import { picked } from '../file-selection';
+	import { focusOn } from './focus';
 	import { sheetLimits } from './limits';
 	import { mergeSamples } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
@@ -166,8 +167,7 @@
 		worker.forget(String(book.id));
 		void worker.run('close', { id: book.id }).catch(() => undefined);
 		books = books.filter((other) => other !== book);
-		await tick();
-		document.getElementById('merge-files')?.focus();
+		await focusOn('merge-files');
 	}
 
 	function reset() {
@@ -178,6 +178,11 @@
 		failed = [];
 		choices = {};
 		matched = preview = undefined;
+	}
+
+	function startAgain() {
+		reset();
+		void focusOn('merge-files');
 	}
 
 	$effect(() => {
@@ -347,7 +352,7 @@
 				{/each}
 			</ol>
 			<div class="actions">
-				<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Start again')}</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start again')}</Button>
 			</div>
 		{/if}
 	</section>

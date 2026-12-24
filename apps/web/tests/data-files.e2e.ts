@@ -115,8 +115,9 @@ test('merges Excel and CSV files by column name and keeps every digit @smoke', a
 
 	await picker(page).setInputFiles(upload('broken.xlsx', 'PK\u0003\u0004 not a workbook'));
 	await expect(page.getByRole('alert')).toContainText('Couldn’t read “broken.xlsx”');
-	await button(page, 'Start again').click();
+	await button(page, 'Start again').press('Enter');
 	await expect(page.getByRole('heading', { name: 'Merged result' })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Files to merge' })).toBeFocused();
 });
 
 test('compares two tables by an ID and lists repeated keys instead of guessing @smoke', async ({
@@ -395,7 +396,7 @@ test('shows a hostile email without running, sending or fetching anything @smoke
 	expect(Object.keys(readZip(zip))).toEqual(['invoice.pdf.js', 'forwarded.eml']);
 
 	await button(page, 'Open forwarded.eml').click();
-	await expect(page.getByRole('heading', { name: 'Inside' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Inside' })).toBeFocused();
 	await expect(message).toHaveText('Second message');
 	await button(page, 'Back to “Your account”').click();
 	await expect(message).toContainText('Visible words');
@@ -524,7 +525,7 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 	await picker(page).setInputFiles(upload('old.ics', old, 'text/calendar'));
 	await expect(page.getByText(/put America\/New_York at UTC-05:00 on 2026-03-09/)).toBeVisible();
 	await settled(page);
-	await page.reload();
+	await page.goto('tools/calendar-file-maker');
 	await tab(page, 'Check a file').click();
 	await button(page, 'Try an example').click();
 	await expect(page.getByRole('heading', { name: 'Team calendar' })).toBeVisible();

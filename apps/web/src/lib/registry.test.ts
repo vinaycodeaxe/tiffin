@@ -264,6 +264,14 @@ describe('file suggestions', () => {
 				'csv-to-api-json'
 			])
 		);
+		const xlsx = registry
+			.require('data.convert')
+			.accepts.find((type) => /spreadsheetml/.test(type))!;
+		expect(goals('text/csv', xlsx)).toEqual(['data.merge-sheets', 'data.compare-sheets']);
+		expect(goals('text/csv', 'text/csv', 'text/csv').slice(0, 2)).toEqual([
+			'data.merge-sheets',
+			'data.csv-clean'
+		]);
 		expect(goals('text/csv', 'text/csv')).not.toContain('data.csv-json');
 		expect(goals('image/png', 'application/pdf')).toEqual([]);
 		expect(goals('video/mp4')).toContain('media.redact');
@@ -316,6 +324,15 @@ describe('file suggestions', () => {
 		expect(next(jpg)).not.toContain('pdf.edit-sign');
 		expect(next('image/png')[0]).toBe('pdf.edit-sign');
 	});
+	it('leads databases, emails, contacts and calendars to the tools that open them', () => {
+		const sqlite = 'application/vnd.sqlite3';
+		expect(suggest(sqlite, sqlite).tools[0]).toBe('data.sqlite');
+		expect(suggest('application/vnd.apache.parquet').tools[0]).toBe('data.parquet');
+		expect(suggest('application/vnd.ms-outlook').tools[0]).toBe('archive.email');
+		expect(suggest('text/vcard', 'text/vcard').tools[0]).toBe('data.contacts');
+		expect(suggest('text/calendar').tools[0]).toBe('utility.calendar');
+	});
+
 	it('respects both file count limits and does not send batches to a single-file studio', () => {
 		const pdf = 'application/pdf';
 		const single = suggest(pdf);

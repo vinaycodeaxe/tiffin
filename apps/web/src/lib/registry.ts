@@ -264,7 +264,10 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		// An any-file studio isn't a more specific match just because it needs two files.
 		if (t.temporary && t.accepts.includes('*/*')) return 300;
 		if ((t.minFiles ?? 1) > 1) return filePriority.length;
-		return t.accepts.includes('*/*') ? 200 : 100;
+		if (t.accepts.includes('*/*')) return 200;
+		// Calendars and contacts are text too, but a tool made for them is a better match.
+		const anyText = t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type));
+		return anyText ? 150 : 100;
 	};
 	const recipes = homeRecipes.filter((r) => {
 		// Transcribe accepts audio too, but this recipe burns captions into the original videos.
@@ -285,6 +288,8 @@ export function dropChoices(files: Pick<TFile, 'type'>[], flattenedFolder = fals
 		ids = single
 			? ['image.compress', 'brand-kit', 'form-upload-photo', 'product-photo-pack']
 			: ['pdf.from-images', 'scan-to-searchable-pdf', 'image.compress', 'product-photo-pack'];
+	} else if (!single && choices.has('data.merge-sheets')) {
+		ids = ['data.merge-sheets', 'data.compare-sheets', 'data.csv-clean', 'office.csv-to-excel'];
 	} else if (choices.has('data.csv-clean')) {
 		ids = ['data.csv-clean', 'data.csv-json', 'office.csv-to-excel', 'csv-to-api-json'];
 	} else if (choices.has('pdf.compress')) {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { baseName, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ColumnUse, DuplicateGroup, TableLayout } from '@tiffin/tools/lib/contacts';
 	import { displayName, type Contact, type VcardVersion } from '@tiffin/tools/lib/vcard';
@@ -17,6 +17,7 @@
 	import { studioDownloads } from '../downloads';
 	import { picked } from '../file-selection';
 	import { choiceOf, choices } from './contact-uses';
+	import { focusOn } from './focus';
 	import { sheetLimits } from './limits';
 	import SheetChoice from './SheetChoice.svelte';
 	import { Task } from './task.svelte.js';
@@ -101,6 +102,11 @@
 		refused = '';
 		notes = sheets = columns = uses = [];
 		show([]);
+	}
+
+	function close() {
+		reset();
+		void focusOn('contacts-file');
 	}
 
 	/** A new list: nothing that was decided about the last one applies. */
@@ -262,10 +268,7 @@
 	}
 
 	/** The button that was pressed is gone, so carry on from the next thing to check. */
-	async function refocus() {
-		await tick();
-		(document.getElementById('duplicates') ?? document.getElementById('contacts-list'))?.focus();
-	}
+	const refocus = () => focusOn('duplicates', 'contacts-list');
 
 	/** Puts one contact where the first of its duplicates was. */
 	async function merge(members: number[]) {
@@ -381,7 +384,7 @@
 
 <DataDesk single={!source}>
 	<section class="card pane" aria-labelledby="contacts-file">
-		<h2 id="contacts-file">{tr('Contacts')}</h2>
+		<h2 id="contacts-file" tabindex="-1">{tr('Contacts')}</h2>
 		<DropZone
 			accept={['.vcf', '.vcard', '.xlsx', '.xls', '.xlsm', '.ods', '.csv', '.tsv', ...accept]}
 			paste
@@ -392,7 +395,7 @@
 		/>
 		<div class="actions">
 			{#if source}
-				<Button variant="ghost" icon="x" onclick={reset}>{tr('Close')}</Button>
+				<Button variant="ghost" icon="x" onclick={close}>{tr('Close')}</Button>
 			{:else}
 				<Button icon="sparkles" onclick={sample}>{tr('Try an example')}</Button>
 			{/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import { parseISODate } from '@tiffin/tools/lib/dates';
 	import { MAX_EVENTS, repeatText, writeCalendar, type CalendarEvent } from '@tiffin/tools/lib/ics';
@@ -14,6 +14,7 @@
 	import { reminderWords } from './calendar/draft.js';
 	import { spanWords } from './calendar/times.js';
 	import { evaluate } from './data/desk';
+	import { focusOn } from './data/focus';
 	import DataDesk from './DataDesk.svelte';
 	import { studioDownloads } from './downloads';
 
@@ -72,26 +73,20 @@
 		} else add([event]);
 		if (!loaded) return;
 		loaded = undefined;
-		await focus('calendar-form');
+		await focusOn('calendar-form');
 	}
 
 	async function load(event: CalendarEvent, copy: boolean) {
 		mode = 'form';
 		loaded = { event: copy ? { ...event, uid: crypto.randomUUID() } : event, copy };
-		await focus('calendar-form');
+		await focusOn('calendar-form');
 	}
 
 	async function remove(event: CalendarEvent) {
 		downloads.reset();
 		events = events.filter((other) => other !== event);
 		if (changing === event) loaded = undefined;
-		await focus('calendar-list');
-	}
-
-	/** What had the focus is gone or somewhere else now. */
-	async function focus(id: string) {
-		await tick();
-		document.getElementById(id)?.focus();
+		await focusOn('calendar-list');
 	}
 
 	function save() {

@@ -297,6 +297,8 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 		return ext in OFFICE_TYPES || ext === 'msg' ? EXT_TO_MIME[ext]! : 'application/octet-stream';
 	}
 	if (ascii(head, 0, 16) === 'SQLite format 3\0') return 'application/vnd.sqlite3';
+	// Its write-ahead log, which belongs with a database and opens where that does.
+	if (startsWith(head, [0x37, 0x7f, 0x06, 0x82]) || startsWith(head, [0x37, 0x7f, 0x06, 0x83])) return 'application/vnd.sqlite3';
 	if (ascii(head, 0, 4) === 'PAR1' || ascii(head, 0, 4) === 'PARE') return 'application/vnd.apache.parquet';
 	if (ascii(head, 0, 5) === '{\\rtf') return 'application/rtf';
 	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';

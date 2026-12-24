@@ -19,6 +19,7 @@
 	import DataDesk from '../DataDesk.svelte';
 	import { studioDownloads } from '../downloads';
 	import { picked } from '../file-selection';
+	import { focusOn } from './focus';
 	import { sheetLimits } from './limits';
 	import Pager from './Pager.svelte';
 	import { compareSamples } from './samples';
@@ -191,6 +192,11 @@
 		keys = [];
 	}
 
+	function startAgain() {
+		reset();
+		void focusOn('compare-files');
+	}
+
 	$effect(() => {
 		const { before, after } = chosen;
 		if (!before || !after) return;
@@ -277,7 +283,7 @@
 
 <DataDesk single={!chosen.before && !chosen.after}>
 	<section class="card pane" aria-labelledby="compare-files">
-		<h2 id="compare-files">{tr('Tables to compare')}</h2>
+		<h2 id="compare-files" tabindex="-1">{tr('Tables to compare')}</h2>
 		{#each sides as { side, label, drop } (side)}
 			{@const now = chosen[side]}
 			{@const from = other(side)}
@@ -291,7 +297,10 @@
 							variant="ghost"
 							icon="x"
 							aria-label={tr('Remove {name}', { name: now.name })}
-							onclick={() => letGo(side)}
+							onclick={() => {
+								letGo(side);
+								void focusOn('compare-files');
+							}}
 						/>
 					</div>
 					<SheetChoice
@@ -331,7 +340,7 @@
 				{#if chosen.before && chosen.after}
 					<Button icon="arrow-left-right" onclick={swap}>{tr('Swap')}</Button>
 				{/if}
-				<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Start again')}</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start again')}</Button>
 			{/if}
 		</div>
 

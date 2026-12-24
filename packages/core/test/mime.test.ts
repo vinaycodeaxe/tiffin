@@ -53,6 +53,7 @@ describe('sniffMime', () => {
 
 	it('detects databases, Parquet, email, contacts and calendars', () => {
 		expect(sniffMime(bytes('SQLite format 3', 0), 'backup.bin')).toBe('application/vnd.sqlite3');
+		expect(sniffMime(bytes(0x37, 0x7f, 0x06, 0x82, 0, 0x2d), 'app.db-wal')).toBe('application/vnd.sqlite3');
 		expect(sniffMime(bytes('PAR1', 0x15), 'part-0001')).toBe('application/vnd.apache.parquet');
 		expect(sniffMime(bytes('Return-Path: <a@example.com>\r\n'), 'mail.eml')).toBe('message/rfc822');
 		expect(sniffMime(bytes('BEGIN:VCARD\r\n'))).toBe('text/vcard');

@@ -10,6 +10,7 @@
 	import DataDesk from '../DataDesk.svelte';
 	import { studioDownloads } from '../downloads';
 	import PrivateFile from '../PrivateFile.svelte';
+	import { focusOn } from './focus';
 	import Pager from './Pager.svelte';
 	import { shownCell } from './shown';
 	import { Task } from './task.svelte.js';
@@ -73,6 +74,11 @@
 		wanted = 1;
 	}
 
+	function close() {
+		reset();
+		void focusOn('pq-file');
+	}
+
 	$effect(() => {
 		const columns = shown;
 		const start = first;
@@ -119,7 +125,7 @@
 
 <DataDesk single={!info} aside>
 	<section class="card pane" aria-labelledby="pq-file">
-		<h2 id="pq-file">{tr('Parquet file')}</h2>
+		<h2 id="pq-file" tabindex="-1">{tr('Parquet file')}</h2>
 		<PrivateFile
 			{takeFiles}
 			title={info ? tr('Open another file') : tr('Drop a .parquet file')}
@@ -188,7 +194,7 @@
 				{/if}
 			</fieldset>
 			<div class="actions">
-				<Button variant="ghost" icon="x" onclick={reset}>{tr('Close')}</Button>
+				<Button variant="ghost" icon="x" onclick={close}>{tr('Close')}</Button>
 			</div>
 		{/if}
 	</section>
