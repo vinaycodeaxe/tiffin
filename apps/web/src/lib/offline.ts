@@ -1,4 +1,4 @@
-import { ToolError } from '@tiffin/core';
+import { messageDescription, ToolError, type UiMessage } from '@tiffin/core';
 
 /** What the Network Information API says about the connection (Chromium only; Safari and Firefox lack it). */
 export interface ConnectionInfo {
@@ -52,6 +52,11 @@ export function loadFailure(online = navigator.onLine): ToolError {
 				"This tool isn't saved for offline use yet.",
 				'Use this tool once online, or download its code and packs in Settings → Offline.'
 			);
+}
+
+/** What to tell the visitor when a part of a tool that loads after the page, with `import()`, couldn't. */
+export function loadError(error: unknown): UiMessage {
+	return messageDescription(isLoadFailure(String(error)) ? loadFailure() : error);
 }
 
 type Connection = Navigator & { connection?: ConnectionInfo };

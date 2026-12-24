@@ -4,6 +4,9 @@ import { appendFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { failedTests } from './ci-issue.mjs';
 
+/** The desktop shards in ci.yml's matrix, each with its own shard<n> and failure<n> output there. */
+export const SHARDS = 6;
+
 export function failure(steps, report) {
 	const names = {
 		check: 'type check',
@@ -45,11 +48,11 @@ export function results({ checks, build, desktop, ci, deploy }) {
 	else {
 		const { artifact, sha256 } = build.outputs ?? {};
 		if (!artifact || !sha256) failed.push('missing build artifact or checksum');
-		// Matrix result alone cannot attest that all four shards passed on this artifact.
-		for (let i = 1; i <= 4; i++) {
+		// Matrix result alone cannot attest that every shard passed on this artifact.
+		for (let i = 1; i <= SHARDS; i++) {
 			const detail = desktop.outputs?.[`failure${i}`];
 			if (desktop.outputs?.[`shard${i}`] !== artifact || detail)
-				add(`desktop ${i}/4`, 'no matching result', detail);
+				add(`desktop ${i}/${SHARDS}`, 'no matching result', detail);
 		}
 	}
 	if (desktop.result !== 'success') failed.push(`desktop: ${desktop.result}`);

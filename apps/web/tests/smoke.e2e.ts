@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
-import type { Route } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { basePath, connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
 import {
@@ -662,6 +662,215 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			await expect(page.locator('h1')).toBeVisible();
 		}
 	);
+
+	/** The build file with this text in it: code that a tool loads after its page. */
+	function codeWith(text: string) {
+		const chunks = 'build/_app/immutable/chunks';
+		const file = readdirSync(chunks).find((f) =>
+			readFileSync(join(chunks, f), 'utf8').includes(text)
+		);
+		expect(file, `"${text}" in the build`).toBeTruthy();
+		return `**/_app/immutable/chunks/${file}`;
+	}
+	/** Every build file, for code that's asked for once a page is open. */
+	const LATER = /\/_app\/immutable\/.+\.js$/;
+	const HASHES = 'createWhirlpool';
+	const CROP = 'Rotate left';
+	const OFFICE = 'LibreOffice for your browser';
+	const MARKDOWN = 'SAFE_FOR_TEMPLATES';
+	const PDFJS = 'InvalidPDFException';
+
+	// WebKit reported these too. The code never arrives, so each page is always left while it loads.
+	test(
+		'leaving a tool while its controls or libraries load reports no error',
+		SMOKE,
+		async ({ page }) => {
+			for (const [path, text] of [
+				['tools/encode-decode-hash', HASHES],
+				['tools/crop-image', CROP],
+				['tools/excel-to-pdf', OFFICE],
+				['tools/markdown-editor', MARKDOWN],
+				['tools/invoice-generator', PDFJS]
+			] as const) {
+				const code = codeWith(text);
+				await page.route(code, () => {});
+				const loading = page.waitForRequest(code);
+				// Code that never arrives can hold back WebKit's load event.
+				await page.goto(path, { waitUntil: 'commit' });
+				await loading;
+				await page.goto('privacy');
+				await expect(page.locator('h1')).toBeVisible();
+			}
+		}
+	);
+
+	const png = pngFile('a.png', makePng(90, 60));
+	const PARTS: {
+		what: string;
+		path: string;
+		/** Code that loads with the page. Without it, the part loads when `use` asks for it. */
+		code?: string;
+		use?: (page: Page) => Promise<unknown>;
+		shows: (page: Page) => Locator;
+	}[] = [
+		{
+			what: 'crop area',
+			path: 'tools/crop-image',
+			code: CROP,
+			use: (page) => page.locator('input[type=file]').first().setInputFiles(png),
+			shows: (page) => page.getByRole('region', { name: 'Crop area' })
+		},
+		{
+			what: 'Office engine card',
+			path: 'tools/excel-to-pdf',
+			code: OFFICE,
+			shows: (page) => page.getByText('Office engine', { exact: true })
+		},
+		{
+			what: 'Markdown preview',
+			path: 'tools/markdown-editor',
+			code: MARKDOWN,
+			// Phones show one side at a time.
+			use: async (page) => {
+				await expect(page.locator('#md-in')).toBeVisible();
+				const preview = page.getByRole('radio', { name: 'Preview' });
+				if (await preview.isVisible()) await preview.click();
+			},
+			shows: (page) => page.locator('article').getByRole('heading', { name: 'Lists' })
+		},
+		{
+			what: 'invoice preview',
+			path: 'tools/invoice-generator',
+			code: PDFJS,
+			shows: (page) => page.locator('canvas[width]')
+		},
+		{
+			what: 'password check',
+			path: 'tools/password-generator',
+			use: (page) => page.getByLabel('Password to check').fill('correct horse'),
+			shows: (page) => page.getByText(/cracked in/)
+		},
+		{
+			what: 'metadata list',
+			path: 'tools/remove-hidden-metadata',
+			use: (page) => page.locator('input[type=file]').first().setInputFiles(png),
+			shows: (page) => page.getByText('Nothing hidden found')
+		},
+		{
+			what: 'note QR code',
+			path: 'tools/encrypted-note',
+			use: async (page) => {
+				await page.getByRole('textbox', { name: 'Note' }).fill('Lunch at one');
+				await page.getByRole('button', { name: 'Create encrypted link' }).click();
+				await page.getByRole('button', { name: 'QR code' }).click();
+			},
+			// The library sizes the canvas it draws on.
+			shows: (page) => page.locator('canvas[style]')
+		},
+		{
+			what: '2FA QR code',
+			path: 'tools/2fa-code-generator',
+			use: async (page) => {
+				await page.getByLabel(/^Secret key/).fill('JBSW Y3DP EHPK 3PXP');
+				await page.getByRole('button', { name: 'Add', exact: true }).click();
+				await page.getByRole('button', { name: 'Show QR' }).click();
+			},
+			shows: (page) => page.locator('canvas[style]')
+		},
+		{
+			what: 'way from a table to SQL',
+			path: 'tools/csv-studio',
+			use: async (page) => {
+				await page.getByRole('button', { name: 'Try with sample data' }).click();
+				await page.getByRole('button', { name: 'Query with SQL' }).click();
+			},
+			shows: (page) => page.getByRole('heading', { level: 1, name: /SQL/ })
+		}
+	];
+	for (const { what, path, code, use, shows } of PARTS)
+		test(`the ${what} says so when its code can't load, and recovers`, async ({ page, guard }) => {
+			guard.allow(/^Failed to load resource/);
+			const missing = code ? codeWith(code) : LATER;
+			if (code) await page.route(missing, (route) => route.abort());
+			await page.goto(path);
+			if (!code) {
+				await page.waitForLoadState('networkidle');
+				await page.route(missing, (route) => route.abort());
+			}
+			await use?.(page);
+			const failed = page.getByRole('alert').filter({ hasText: "This tool couldn't load." });
+			await expect(failed).toBeVisible();
+			await page.unroute(missing);
+			await failed.getByRole('button', { name: 'Try again' }).click();
+			await expect(shows(page)).toBeVisible();
+			await expect(failed).toHaveCount(0);
+		});
+
+	test("a 2FA image scan says so when its scanner can't load, and recovers", async ({
+		page,
+		guard
+	}) => {
+		guard.allow(/^Failed to load resource/);
+		await page.goto('tools/2fa-code-generator');
+		const image = page.locator('input[type=file]').first();
+		await expect(image).toBeAttached();
+		await page.route(LATER, (route) => route.abort());
+		await image.setInputFiles(png);
+		await expect(page.getByText("This tool couldn't load.")).toBeVisible();
+		await expect(page.getByText('Reading the code…')).toHaveCount(0);
+		await page.unroute(LATER);
+		await image.setInputFiles(png);
+		await expect(page.getByText('No QR code found in “a.png”.')).toBeVisible();
+	});
+
+	test("camera scans stop and say so when their scanner can't load", async ({
+		page,
+		guard,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'Not every WebKit build can play a canvas as a camera.');
+		guard.allow(/^Failed to load resource/);
+		await page.addInitScript(() => {
+			const camera = () => {
+				const canvas = document.createElement('canvas');
+				const g = canvas.getContext('2d')!;
+				setInterval(() => g.fillRect(0, 0, 300, 150), 50);
+				return Promise.resolve(canvas.captureStream(20));
+			};
+			Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: camera });
+		});
+		await page.route(codeWith('micro_qr_code'), (route) => route.abort());
+		for (const [path, name] of [
+			['tools/qr-codes', 'Use camera'],
+			['tools/2fa-code-generator', 'Scan with camera']
+		] as const) {
+			await page.goto(path);
+			if (path === 'tools/qr-codes') await page.getByRole('radio', { name: 'Scan' }).click();
+			const start = page.getByRole('button', { name });
+			await start.click();
+			await expect(page.getByText("This tool couldn't load.")).toBeVisible();
+			await expect(start).toBeVisible();
+			await expect(page.locator('video')).toHaveCount(0);
+		}
+	});
+
+	test("the Hash tab says so when it can't load its library, and recovers", async ({
+		page,
+		guard
+	}) => {
+		const library = codeWith(HASHES);
+		const tab = (name: string) => page.getByRole('radio', { name, exact: true });
+		guard.allow(/^Failed to load resource/);
+		await page.route(library, (route) => route.abort());
+		await page.goto('tools/encode-decode-hash');
+		await tab('Hash').click();
+		await expect(page.getByRole('alert')).toContainText("This tool couldn't load.");
+		await page.unroute(library);
+		await tab('UUID').click();
+		await tab('Hash').click();
+		await expect(page.getByText('9e107d9d372bb6826bd81d3542a419d6')).toBeVisible();
+		await expect(page.getByRole('alert')).toHaveCount(0);
+	});
 
 	test("Download all says so when it can't load the ZIP tool", async ({ page, guard }) => {
 		await page.goto('tools/compress-image');
