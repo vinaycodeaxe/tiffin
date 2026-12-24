@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes build/staticwebapp.config.json for Azure Static Web Apps after `vite build`, from
-// security.config.js: security headers and caching, a rewrite for every prerendered page, a content type
-// for every file extension in the build, and the 404 page. Fails on anything SWA can't serve.
+// security.config.js: security headers and caching, a rewrite for pages that are also folders, a content
+// type for every file extension in the build, and the 404 page. Fails on anything SWA can't serve.
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
