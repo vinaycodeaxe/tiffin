@@ -17,11 +17,11 @@ export const guides: Record<Category, Guide> = {
 			'Merge, shrink, sign, convert and tidy up PDFs in your browser. Bank statements, certificates and contracts stay on your device while you work on them.',
 		jobs: [
 			{ label: 'Get a PDF under 200 KB', tool: 'pdf.compress' },
-			{ label: 'Put several PDFs into one file', tool: 'pdf.merge' },
-			{ label: 'Delete, rotate or split pages', tool: 'pdf.pages' },
-			{ label: 'Sign a form without printing it', tool: 'pdf.edit-sign' },
-			{ label: 'Edit a PDF in Word', tool: 'pdf.to-word' },
-			{ label: 'Make a scan searchable', tool: 'pdf.ocr' }
+			{ label: 'Split a PDF to fit an upload limit', tool: 'pdf.split' },
+			{ label: 'Delete, rotate or reorder pages', tool: 'pdf.pages' },
+			{ label: 'Turn a PDF into slides you can edit', tool: 'pdf.to-powerpoint' },
+			{ label: 'Make a scan searchable', tool: 'pdf.ocr' },
+			{ label: 'Save a WhatsApp chat as a PDF', tool: 'pdf.whatsapp' }
 		],
 		notes: [
 			uiLabel(
@@ -45,7 +45,7 @@ export const guides: Record<Category, Guide> = {
 			{ label: 'Share slides as a PDF', tool: 'office.powerpoint-to-pdf' },
 			{ label: 'Open a CSV in Excel with the right columns', tool: 'office.csv-to-excel' },
 			{ label: 'Update an old .doc file', tool: 'office.doc-to-docx' },
-			{ label: 'Edit an OpenDocument text in Word', tool: 'office.odt-to-word' }
+			{ label: 'Make a presentation small enough to email', tool: 'office.compress' }
 		],
 		notes: [
 			uiLabel(
@@ -63,10 +63,10 @@ export const guides: Record<Category, Guide> = {
 		jobs: [
 			{ label: 'Get a photo under 100 KB', tool: 'image.compress' },
 			{ label: 'Open iPhone photos as JPG', tool: 'image.convert' },
-			{ label: 'Make a passport or exam photo', tool: 'image.passport' },
-			{ label: 'Lift a signature off paper', tool: 'image.signature' },
-			{ label: 'Remove the location from photos', tool: 'image.exif' },
-			{ label: 'Hide names in a screenshot', tool: 'image.areas' }
+			{ label: 'Add your name and the date to a photo', tool: 'image.name-date' },
+			{ label: 'Turn a logo into an SVG', tool: 'image.to-svg' },
+			{ label: 'Find the exact colour in a picture', tool: 'image.colour-picker' },
+			{ label: 'Remove the location from photos', tool: 'image.exif' }
 		],
 		notes: [
 			uiLabel(
@@ -84,7 +84,7 @@ export const guides: Record<Category, Guide> = {
 		jobs: [
 			{ label: 'Send a video on WhatsApp or by email', tool: 'media.compress' },
 			{ label: 'Save a video’s sound as MP3', tool: 'media.extract-audio' },
-			{ label: 'Cut the start and end off a clip', tool: 'media.trim' },
+			{ label: 'Test your microphone and camera before a call', tool: 'media.device-test' },
 			{ label: 'Record your screen', tool: 'media.record' },
 			{ label: 'Hide part of a screen recording', tool: 'media.redact' },
 			{ label: 'Take hum and hiss out of a recording', tool: 'media.denoise' }
@@ -123,12 +123,12 @@ export const guides: Record<Category, Guide> = {
 	text: {
 		title: 'Text tools',
 		summary:
-			'Count words, change case, tidy up lists, write Markdown and split long posts. Paste your text or open a file.',
+			'Count words, test your typing speed, turn notes into handwriting, change case and tidy up lists. Paste your text or open a file.',
 		jobs: [
 			{ label: 'Check the word count of an essay', tool: 'text.count' },
-			{ label: 'Fix text typed in capitals', tool: 'text.case' },
+			{ label: 'Practise for a typing exam', tool: 'text.typing' },
+			{ label: 'Turn typed notes into handwriting', tool: 'text.handwriting' },
 			{ label: 'Remove duplicate lines from a list', tool: 'text.clean' },
-			{ label: 'Turn fancy letters back into plain text', tool: 'text.styled' },
 			{ label: 'Find words you repeat too often', tool: 'text.repetition' },
 			{ label: 'Pull email addresses out of notes', tool: 'text.list' }
 		],
@@ -231,8 +231,8 @@ export const guides: Record<Category, Guide> = {
 			{ label: 'Share your Wi-Fi with a QR code', tool: 'utility.qr' },
 			{ label: 'Make a GST invoice', tool: 'utility.invoice' },
 			{ label: 'Check photos and PDFs for an exam form', tool: 'utility.application' },
-			{ label: 'Print barcodes for products', tool: 'utility.barcode' },
-			{ label: 'Pick a winner at random', tool: 'utility.draw' },
+			{ label: 'Make rent receipts for the whole year', tool: 'utility.rent-receipt' },
+			{ label: 'Pick a winner at random', tool: 'utility.wheel' },
 			{ label: 'Time study sessions and breaks', tool: 'utility.timer' }
 		],
 		notes: [
@@ -247,14 +247,14 @@ export const guides: Record<Category, Guide> = {
 	calculator: {
 		title: 'Calculators',
 		summary:
-			'Work out a percentage, a loan payment, GST, an exact age or a unit conversion. Your income, loan and savings figures stay on your device.',
+			'Work out a percentage, a CGPA, a loan payment, GST or an exact age. Your marks, income, loan and savings figures stay on your device.',
 		jobs: [
-			{ label: 'Find the price before a discount', tool: 'calc.percentage' },
-			{ label: 'See what a loan really costs', tool: 'calc.emi' },
+			{ label: 'Turn a CGPA into a percentage', tool: 'calc.cgpa' },
+			{ label: 'See how many classes you can miss', tool: 'calc.attendance' },
 			{ label: 'Check the age limit for an exam', tool: 'calc.age' },
-			{ label: 'Add or remove GST', tool: 'calc.gst' },
-			{ label: 'Convert lakh and crore to millions', tool: 'calc.units' },
-			{ label: 'Split a bill with a tip', tool: 'calc.bill-splitter' }
+			{ label: 'See what a loan really costs', tool: 'calc.emi' },
+			{ label: 'Work out what a fixed deposit pays', tool: 'calc.deposits' },
+			{ label: 'Write an amount in words', tool: 'calc.number-words' }
 		],
 		notes: [
 			uiLabel(

@@ -24,18 +24,18 @@ export const popularTools: Record<Category, string[]> = {
 	pdf: [
 		'pdf.compress',
 		'pdf.merge',
+		'pdf.split',
 		'pdf.to-word',
 		'pdf.from-images',
-		'pdf.edit-sign',
-		'pdf.pages'
+		'pdf.edit-sign'
 	],
 	office: [
 		'office.word-to-pdf',
 		'office.excel-to-pdf',
 		'office.powerpoint-to-pdf',
+		'office.compress',
 		'office.csv-to-excel',
-		'office.doc-to-docx',
-		'office.odt-to-word'
+		'office.doc-to-docx'
 	],
 	image: [
 		'image.compress',
@@ -61,7 +61,14 @@ export const popularTools: Record<Category, string[]> = {
 		'media.tts',
 		'ai.translate'
 	],
-	text: ['text.count', 'text.case', 'text.clean', 'text.markdown', 'text.list', 'text.thread'],
+	text: [
+		'text.count',
+		'text.typing',
+		'text.handwriting',
+		'text.case',
+		'text.clean',
+		'text.markdown'
+	],
 	data: [
 		'data.csv-json',
 		'data.csv-clean',
@@ -91,16 +98,9 @@ export const popularTools: Record<Category, string[]> = {
 		'utility.qr',
 		'utility.invoice',
 		'utility.application',
-		'utility.barcode',
-		'utility.timer',
-		'utility.expense-report'
+		'utility.rent-receipt',
+		'utility.wheel',
+		'utility.barcode'
 	],
-	calculator: [
-		'calc.percentage',
-		'calc.age',
-		'calc.emi',
-		'calc.gst',
-		'calc.units',
-		'calc.scientific'
-	]
+	calculator: ['calc.percentage', 'calc.age', 'calc.emi', 'calc.gst', 'calc.cgpa', 'calc.units']
 };

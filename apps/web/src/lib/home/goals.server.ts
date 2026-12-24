@@ -11,13 +11,13 @@ const goals = [
 		id: 'form',
 		title: 'Fill in a form',
 		icon: 'clipboard-check',
-		links: ['utility.application', 'image.passport', 'image.signature', 'pdf.resume']
+		links: ['utility.application', 'image.passport', 'image.signature', 'image.name-date']
 	},
 	{
 		id: 'study',
 		title: 'Study',
 		icon: 'graduation-cap',
-		links: ['scan-to-searchable-pdf', 'media.transcribe', 'text.count', 'calc.scientific']
+		links: ['text.typing', 'calc.cgpa', 'text.handwriting', 'scan-to-searchable-pdf']
 	},
 	{
 		id: 'sell',
@@ -29,7 +29,7 @@ const goals = [
 		id: 'office',
 		title: 'Office work',
 		icon: 'briefcase-business',
-		links: ['office.word-to-pdf', 'office.excel-to-pdf', 'pdf.pages', 'pdf.to-excel']
+		links: ['office.word-to-pdf', 'office.compress', 'pdf.split', 'pdf.to-powerpoint']
 	},
 	{
 		id: 'video',

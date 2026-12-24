@@ -738,9 +738,9 @@ test(
 			'href',
 			new RegExp(`/${app}$`)
 		);
-		await expect(launch.getByRole('link', { name: 'Resume readability checker' })).toHaveAttribute(
+		await expect(launch.getByRole('link', { name: 'Photo name and date stamp' })).toHaveAttribute(
 			'href',
-			new RegExp(`/${resume}$`)
+			/\/tools\/photo-name-and-date-stamp$/
 		);
 		const pdf = pdfFile('private-cv.pdf', await makePdf(['HiddenText']));
 		await main
