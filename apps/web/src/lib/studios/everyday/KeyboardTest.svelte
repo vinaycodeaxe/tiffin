@@ -112,7 +112,15 @@
 		<div class="row between">
 			<div class="row" bind:this={toggle}>
 				{#if testing}
-					<Button variant="primary" icon="x" onclick={() => stop()}>{tr('Stop')}</Button>
+					<!-- Keep focus on the keys until the click ends, or this button would be replaced halfway. -->
+					<Button
+						variant="primary"
+						icon="x"
+						onmousedown={(e: MouseEvent) => e.preventDefault()}
+						onclick={() => stop()}
+					>
+						{tr('Stop')}
+					</Button>
 				{:else}
 					<Button variant="primary" icon="play" onclick={begin}>
 						{seen.tested.size ? tr('Continue') : tr('Start')}

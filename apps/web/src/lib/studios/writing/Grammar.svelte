@@ -538,9 +538,11 @@
 	}
 	.marks span,
 	mark {
-		text-decoration: underline wavy 1.5px;
-		text-underline-offset: 4px;
+		text-decoration-line: underline;
+		text-decoration-style: wavy;
+		text-decoration-thickness: 1.5px;
 		text-decoration-skip-ink: none;
+		text-underline-offset: 4px;
 	}
 	mark {
 		background: none;
@@ -548,16 +550,16 @@
 		font-weight: 650;
 	}
 	.spelling {
-		text-decoration-color: var(--danger) !important;
+		text-decoration-color: var(--danger);
 	}
 	.grammar {
-		text-decoration-color: var(--warning) !important;
+		text-decoration-color: var(--warning);
 	}
 	.punctuation {
-		text-decoration-color: var(--local) !important;
+		text-decoration-color: var(--local);
 	}
 	.style {
-		text-decoration-color: var(--success) !important;
+		text-decoration-color: var(--success);
 	}
 	.marks .active {
 		border-radius: 3px;

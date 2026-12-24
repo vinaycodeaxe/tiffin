@@ -327,7 +327,7 @@ export const certificate = defineTool({
 		answer: 'Read certificates, chains and signing requests on your device. See the sites they cover, when they end, the key, the fingerprints and whether each signature matches the next certificate. No website is contacted.',
 		steps: ['Paste a certificate or choose .pem, .crt, .cer, .der, .csr or .p7b files.', 'Check the dates, the names it covers and any warnings.', 'For a chain, see whether the order is right and download it in the order a server needs.'],
 		limits: ['Reading a certificate doesn’t prove it’s trusted. It can’t tell whether the issuer has cancelled it or whether a site really uses it.', 'Password-protected .pfx and .p12 files aren’t opened, because they usually hold a private key.', 'Never paste a private key into a website. If you do it here, it’s removed from the page and not kept.'],
-		faq: [{ q: 'Can it check the certificate on my website?', a: 'No, because it never contacts a site. Save the certificate from your browser’s padlock menu, or run openssl s_client, and open that file here.' }]
+		faq: [{ q: 'Can it check the certificate on my website?', a: 'No, because it never contacts a site. Save the certificate from your browser’s site information, or run openssl s_client, and open that file here.' }]
 	}
 });
 

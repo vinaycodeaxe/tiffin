@@ -48,7 +48,8 @@
 	let changed = 0;
 	let area = $state({ width: 0, height: 0 });
 	const touched = new SvelteSet<number>();
-	let from: [number, number] | null = null;
+	/** Where each finger last was. Sharing one would join two fingers with a line nobody touched. */
+	let trails: Record<number, [number, number]> = {};
 
 	const pattern = $derived(SCREEN_PATTERNS[index]!);
 	const grid = $derived(touchGrid(area.width, area.height));
@@ -59,6 +60,7 @@
 		changed = performance.now();
 		controls = true;
 		touched.clear();
+		trails = {};
 		open = true;
 		dialog.showModal();
 		stage.focus();
@@ -69,6 +71,11 @@
 		if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
 		dialog.close();
 	}
+	function showControls(shown: boolean) {
+		controls = shown;
+		// Keys only work inside the dialog, and the focused button may be about to disappear.
+		if (!shown) stage.focus();
+	}
 	function step(by: 1 | -1) {
 		const now = performance.now();
 		const next = stepPattern(index, by, now, changed);
@@ -78,11 +85,11 @@
 		touched.clear();
 	}
 	function key(e: KeyboardEvent) {
-		if (!open || e.altKey || e.ctrlKey || e.metaKey) return;
+		if (!open || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
 		const onButton = (e.target as Element).closest('button');
 		if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !onButton)) step(1);
 		else if (e.key === 'ArrowLeft' || e.key === 'PageUp') step(-1);
-		else if (e.key.toLowerCase() === 'h') controls = !controls;
+		else if (e.key.toLowerCase() === 'h') showControls(!controls);
 		else return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -97,16 +104,17 @@
 		if (e.type === 'pointermove' && !e.buttons) return;
 		const to = point(e);
 		if (e.type === 'pointerdown') {
-			from = to;
+			trails[e.pointerId] = to;
 			stage.setPointerCapture(e.pointerId);
 		}
-		for (const cell of touchedCells(grid, area.width, area.height, from ?? to, to))
-			touched.add(cell);
-		from = to;
+		const from = trails[e.pointerId] ?? to;
+		for (const cell of touchedCells(grid, area.width, area.height, from, to)) touched.add(cell);
+		trails[e.pointerId] = to;
 	}
+	const lift = (e: PointerEvent) => delete trails[e.pointerId];
 	function tap(e: MouseEvent) {
 		if (pattern.kind === 'touch' || (e.target as Element).closest('.bar')) return;
-		controls = !controls;
+		showControls(!controls);
 	}
 </script>
 
@@ -176,6 +184,8 @@
 		onclick={tap}
 		onpointerdown={touch}
 		onpointermove={touch}
+		onpointerup={lift}
+		onpointercancel={lift}
 	>
 		{#if cells}
 			<div
@@ -210,7 +220,9 @@
 				{#if cells}
 					<Button icon="rotate-ccw" aria-label={tr('Clear')} onclick={() => touched.clear()} />
 				{:else}
-					<Button icon="eye-off" onclick={() => (controls = false)}>{tr('Hide')}</Button>
+					<Button icon="eye-off" onclick={() => showControls(false)}>
+						{tr('Hide')}
+					</Button>
 				{/if}
 				<Button variant="primary" icon="x" onclick={hide}>{tr('Exit')}</Button>
 			</div>

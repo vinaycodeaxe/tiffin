@@ -52,7 +52,7 @@
 			kept = (await navigator.storage?.persisted?.()) ?? null;
 			const files = takeFiles();
 			if (files.length) await add(files.map((f) => ({ name: f.name, blob: f.blob })));
-			else if (!book.notes.length) await create();
+			else if (!book.notes.length) await book.create();
 			else if (matchMedia('(min-width: 800px)').matches) await book.select(book.notes[0]!.id);
 		})();
 		return () => {
