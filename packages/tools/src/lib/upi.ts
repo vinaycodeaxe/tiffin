@@ -41,12 +41,20 @@ export function upiAmount(text: string): number | null {
 	return /^\d{1,7}(\.\d{1,2})?$/.test(typed) && Number(typed) > 0 ? Number(typed) : null;
 }
 
-/** What a scanned UPI code asks for, or null for anything else. */
-export function readUpi(text: string): UpiPayment | null {
+/** What a scanned UPI code asks for, or null for anything else. `asks` is an amount that isn't plain rupees, as written. */
+export function readUpi(text: string): (UpiPayment & { asks?: string }) | null {
 	if (!/^upi:\/\/pay\b/i.test(text)) return null;
 	const query = new URLSearchParams(text.slice(text.indexOf('?') + 1));
 	const vpa = query.get('pa')?.trim();
 	if (!vpa) return null;
-	const amount = Number(query.get('am'));
-	return { vpa, name: query.get('pn')?.trim() ?? '', amount: amount > 0 ? amount : 0, note: query.get('tn')?.trim() ?? '' };
+	const amount = query.get('am')?.trim() ?? '';
+	const currency = query.get('cu')?.trim().toUpperCase() || 'INR';
+	const plain = /^\d+(\.\d+)?$/.test(amount) && currency === 'INR';
+	return {
+		vpa,
+		name: query.get('pn')?.trim() ?? '',
+		amount: plain ? Number(amount) : 0,
+		note: query.get('tn')?.trim() ?? '',
+		...(amount && !plain ? { asks: currency === 'INR' ? amount : `${amount} ${currency}` } : {})
+	};
 }

@@ -511,7 +511,7 @@
 						<div>
 							<dt>{label}</dt>
 							<dd>
-								<span class="mono">{value}</span>
+								<bdi dir="ltr" class="mono">{value}</bdi>
 								<CopyButton text={value} ariaLabel={tr('Copy {label}', { label })} />
 							</dd>
 						</div>
@@ -583,7 +583,7 @@
 						<span class="dot checker" aria-hidden="true">
 							<span style:background={toRgbString(c)}></span>
 						</span>
-						<span class="mono">{hex}</span>
+						<bdi dir="ltr" class="mono">{hex}</bdi>
 						<CopyButton text={hex} variant="ghost" ariaLabel={tr('Copy {label}', { label: hex })} />
 						<Button
 							size="sm"

@@ -596,7 +596,7 @@ export const signature = defineTool({
 		limits: ['Extraction cleans and may recolour ink. The custom JPG is never padded and may fall below the minimum. Only the fixed bank exam example pads small JPGs.'],
 		faq: [
 			{ q: 'How do I put the signature on a PDF?', a: 'Save as a transparent PNG, then choose “Fill & sign PDF” in the results. Open the PDF and click where the signature goes.' },
-			{ q: 'My form wants three signatures in one image. How do I make it?', a: 'Sign three times with a black pen on plain white paper, one below the other. Under Save as, choose “Three signatures in one JPG”. Add one photo of all three, or three separate photos in order. Enter the pixel and KB limits from your notice. Copies of one signature are refused, because such forms want each one signed.' },
+			{ q: 'My form wants three signatures in one image. How do I make it?', a: 'Sign three times with a black pen on plain white paper, one below the other. Under Save as, choose “Three signatures in one JPG”. Add one photo of all three, or three separate photos in order. Enter the pixel and KB limits from your notice. Using one picture more than once is refused, because such forms want each one signed.' },
 			{ q: 'Is my signature stored anywhere?', a: 'Processing stays in your browser. The shelf keeps files between visits only if you enable that in Settings.' }
 		]
 	}

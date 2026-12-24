@@ -7,7 +7,13 @@
 	import { pcmWav } from '@tiffin/tools/lib/wav';
 	import { releaseMedia } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
-	import { accessProblem, isBlocked, turnOff, type DeviceList } from './access.svelte.js';
+	import {
+		accessProblem,
+		isBlocked,
+		openDevice,
+		turnOff,
+		type DeviceList
+	} from './access.svelte.js';
 	import Choice from './Choice.svelte';
 	import Problem from './Problem.svelte';
 
@@ -69,6 +75,12 @@
 		level = left = 0;
 	}
 
+	/** It turned off without being asked to: unplugged, or the page went out of sight. */
+	function lost() {
+		stop();
+		error = 'The microphone was unplugged or turned off. Start it again to go on.';
+	}
+
 	function forget() {
 		releaseMedia(player, clip?.url);
 		clip = undefined;
@@ -90,9 +102,7 @@
 				throw new ToolError('This browser can’t open a microphone or camera. Try a recent one.');
 			// Made while the press still counts as permission to use sound.
 			const context = (audio = new AudioContext());
-			const opened = await navigator.mediaDevices.getUserMedia({
-				audio: chosen ? { deviceId: { exact: chosen } } : true
-			});
+			const opened = await openDevice('audio', chosen);
 			// The permission prompt can outlive this page, or a press on Turn off.
 			if (signal.aborted) return turnOff(opened);
 			stream = opened;
@@ -101,20 +111,15 @@
 			const settings = track.getSettings();
 			chosen = settings.deviceId ?? chosen;
 			rate = settings.sampleRate ?? context.sampleRate;
-			track.addEventListener(
-				'ended',
-				() => {
-					stop();
-					error = 'The microphone was unplugged or turned off. Start it again to go on.';
-				},
-				{ signal }
-			);
+			track.addEventListener('ended', lost, { signal });
 			const analyser = context.createAnalyser();
 			analyser.fftSize = 2048;
 			context.createMediaStreamSource(opened).connect(analyser);
 			// Not awaited: the microphone is on from here, so the page has to say so and offer to turn it off.
 			void context.resume().catch(() => {});
 			canRecord = typeof MediaRecorder !== 'undefined';
+			// The page can also go out of sight while the browser asks for permission.
+			if (document.hidden) return lost();
 			phase = 'on';
 			void devices.refresh();
 			listen(analyser);
@@ -218,6 +223,7 @@
 </script>
 
 <svelte:window onpagehide={leave} />
+<svelte:document onvisibilitychange={() => document.hidden && phase === 'on' && lost()} />
 
 <section class="card panel" aria-labelledby="mic-title">
 	<h2 id="mic-title">{tr('Microphone')}</h2>
@@ -233,12 +239,15 @@
 			<div class:cut={hearing === 'loud'} style:width="{level}%"></div>
 		</div>
 		<p role="status">{words}</p>
-		<Choice
-			label={tr('Microphone')}
-			options={devices.of('audioinput')}
-			bind:value={chosen}
-			onchange={start}
-		/>
+	{/if}
+	<!-- Also while the microphone is off, for when the one that was chosen won't start. -->
+	<Choice
+		label={tr('Microphone')}
+		options={devices.of('audioinput')}
+		bind:value={chosen}
+		onchange={() => phase === 'on' && start()}
+	/>
+	{#if phase === 'on'}
 		{#if rate}<p class="hint">
 				{tr('Sample rate: {value} kHz', { value: Number((rate / 1000).toFixed(1)) })}
 			</p>{/if}

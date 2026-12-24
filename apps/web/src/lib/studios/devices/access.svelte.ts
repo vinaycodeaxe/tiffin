@@ -3,6 +3,9 @@ import { phrase, type UiMessage } from '@tiffin/core';
 
 const nameOf = (error: unknown) => (error as DOMException | undefined)?.name;
 
+const isMissing = (error: unknown) =>
+	['NotFoundError', 'OverconstrainedError'].includes(nameOf(error) ?? '');
+
 /** The person, the browser or the system said no. */
 export const isBlocked = (error: unknown) =>
 	['NotAllowedError', 'SecurityError'].includes(nameOf(error) ?? '');
@@ -15,7 +18,7 @@ export function accessProblem(error: unknown, what: string): UiMessage | null {
 			'Access to the {what} was blocked. Allow it in your browser’s site settings, then try again.',
 			{ what: phrase(what) }
 		);
-	if (name === 'NotFoundError' || name === 'OverconstrainedError')
+	if (isMissing(error))
 		return phrase('No {what} was found on this device.', { what: phrase(what) });
 	if (name === 'NotReadableError')
 		return phrase('The {what} is in use by another app. Close it and try again.', {
@@ -25,6 +28,27 @@ export function accessProblem(error: unknown, what: string): UiMessage | null {
 }
 
 export const turnOff = (stream?: MediaStream) => stream?.getTracks().forEach((t) => t.stop());
+
+/** Opens the chosen device, or another one if that has been unplugged since. */
+export async function openDevice(
+	kind: 'audio' | 'video',
+	chosen: string,
+	wishes: MediaTrackConstraints = {}
+): Promise<MediaStream> {
+	const open = (id: string) =>
+		navigator.mediaDevices.getUserMedia({
+			[kind]:
+				id || Object.keys(wishes).length
+					? { ...(id && { deviceId: { exact: id } }), ...wishes }
+					: true
+		});
+	try {
+		return await open(chosen);
+	} catch (e) {
+		if (!chosen || !isMissing(e)) throw e;
+		return open('');
+	}
+}
 
 /** The microphones, cameras and speakers on this device. Browsers name them only after permission. */
 export class DeviceList {

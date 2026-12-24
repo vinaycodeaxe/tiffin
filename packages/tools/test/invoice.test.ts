@@ -191,6 +191,9 @@ describe('document helpers', () => {
 		const payment = { vpa: 'chai@okhdfc', name: 'चाय & Co', amount: 99.5, note: 'Table 4 + tip' };
 		expect(readUpi(upiLink(payment))).toEqual(payment);
 		expect(readUpi('UPI://pay?pa=a.b@ybl')).toEqual({ vpa: 'a.b@ybl', name: '', amount: 0, note: '' });
+		// Amounts in a form payment apps may read differently are shown, not interpreted.
+		for (const [query, asks] of [['am=1,500', '1,500'], ['am=0x10', '0x10'], ['am=1e3', '1e3'], ['am=20&cu=usd', '20 USD']])
+			expect(readUpi(`upi://pay?pa=a.b@ybl&${query}`)).toMatchObject({ amount: 0, asks });
 		for (const text of ['https://example.com?pa=a@ybl', 'upi://pay?pn=Nobody', 'upi://payday?pa=a@ybl']) expect(readUpi(text)).toBeNull();
 	});
 });

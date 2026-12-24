@@ -46,7 +46,24 @@ function photoshopDpi(b: Uint8Array, dpi: number) {
 	}
 }
 
-function jpegDpi(bytes: Uint8Array<ArrayBuffer>, dpi: number): Uint8Array<ArrayBuffer> {
+/** A JPEG that stores red, green and blue says so by having no JFIF header: one would change its colours. */
+function isRgb(bytes: Uint8Array): boolean {
+	let adobe = false;
+	let channels = 0;
+	for (const { marker, start } of jpegSegments(bytes).segments) {
+		if (marker === 0xe0 && startsWithAscii(bytes, start + 4, 'JFIF\0')) return false;
+		if (marker === 0xee && startsWithAscii(bytes, start + 4, 'Adobe')) adobe = bytes[start + 15] === 0;
+		if (marker >= 0xc0 && marker <= 0xc2) channels = bytes[start + 9]!;
+	}
+	return adobe && channels === 3;
+}
+
+function jpegDpi(bytes: Uint8Array<ArrayBuffer>, dpi: number): Uint8Array<ArrayBuffer> | null {
+	try {
+		if (isRgb(bytes)) return null;
+	} catch {
+		// Damaged further on: the header can still be set.
+	}
 	const out = setJpegDpi(bytes, dpi).slice();
 	try {
 		for (const { marker, start, end } of jpegSegments(out).segments) {
@@ -106,7 +123,7 @@ function pngDpi(bytes: Uint8Array<ArrayBuffer>, dpi: number): Uint8Array<ArrayBu
 	return out;
 }
 
-/** The same file with another print resolution, or null if this format has no place for one. */
+/** The same file with another print resolution, or null if it has no place for one. */
 export function setDpi(bytes: Uint8Array<ArrayBuffer>, type: string, dpi: number): Uint8Array<ArrayBuffer> | null {
 	if (type === 'image/jpeg') return jpegDpi(bytes, dpi);
 	if (type === 'image/png') return pngDpi(bytes, dpi);

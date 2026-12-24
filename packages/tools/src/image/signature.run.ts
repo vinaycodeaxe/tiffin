@@ -91,6 +91,7 @@ function checkForm(sizes: number[], minKb: number, maxKb: number) {
 async function threeSignatures(files: TFile[], params: Params, ctx: RunContext): Promise<TFile[]> {
 	const [w, h, minKb, maxKb] = [num(params.threeWidth, 400), num(params.threeHeight, 500), num(params.threeMinKB, 20), num(params.threeMaxKB, 100)];
 	checkForm([w, h], minKb, maxKb);
+	if (minKb * 1024 > maxKb * 1000) throw new ToolError('Leave more room between the minimum and the maximum.');
 	if (files.length !== 1 && files.length !== 3)
 		throw new ToolError(
 			phrase('Add three photos, or one photo that shows all three signatures. You added {count}.', { count: files.length }),
@@ -127,10 +128,14 @@ async function threeSignatures(files: TFile[], params: Params, ctx: RunContext):
 		const sig = resizeTo(cutOut(signatures[i]!), Math.max(1, Math.round(place.w)), Math.max(1, Math.round(place.h)));
 		ctx2d(card).drawImage(sig, Math.round(place.x), Math.round(place.y));
 	});
-	const { blob } = await encodeToRange(card, 'jpeg', minKb * 1024, maxKb * 1000, '#ffffff');
+	const { blob, quality } = await encodeToRange(card, 'jpeg', minKb * 1024, maxKb * 1000, '#ffffff');
 	ctx.log(phrase('Three signatures, top to bottom. {w}×{h} px, {count} bytes. Check that each one is complete.', { w, h, count: blob.size }));
 	if (blob.size < minKb * 1024)
-		ctx.log(phrase('This is below {min} KB even at full quality. Use a larger form width and height if your form allows it.', { min: minKb }));
+		ctx.log(
+			quality < 100
+				? phrase('This is below {min} KB, and a higher quality would go over {max} KB. Allow a wider range.', { min: minKb, max: maxKb })
+				: phrase('This is below {min} KB even at full quality. Use a larger form width and height if your form allows it.', { min: minKb })
+		);
 	return [makeFile('signature.jpg', 'image/jpeg', blob)];
 }
 

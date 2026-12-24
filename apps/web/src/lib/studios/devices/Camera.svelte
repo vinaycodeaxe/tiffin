@@ -5,7 +5,13 @@
 
 	import { frameRate, isBlack } from '@tiffin/tools/lib/device-test';
 	import Button from '#lib/ui/Button.svelte';
-	import { accessProblem, isBlocked, turnOff, type DeviceList } from './access.svelte.js';
+	import {
+		accessProblem,
+		isBlocked,
+		openDevice,
+		turnOff,
+		type DeviceList
+	} from './access.svelte.js';
 	import Choice from './Choice.svelte';
 	import Problem from './Problem.svelte';
 
@@ -17,7 +23,6 @@
 	let width = $state(0);
 	let height = $state(0);
 	let fps = $state(0);
-	let most = $state.raw<{ width: number; height: number }>();
 	let black = $state(false);
 	let error = $state<UiMessage>('');
 	let blocked = $state(false);
@@ -35,7 +40,12 @@
 		phase = 'off';
 		width = height = fps = 0;
 		black = false;
-		most = undefined;
+	}
+
+	/** It turned off without being asked to: unplugged, or the page went out of sight. */
+	function lost() {
+		stop();
+		error = 'The camera was unplugged or turned off. Start it again to go on.';
 	}
 
 	async function start() {
@@ -47,13 +57,10 @@
 		try {
 			if (!navigator.mediaDevices?.getUserMedia)
 				throw new ToolError('This browser can’t open a microphone or camera. Try a recent one.');
-			const opened = await navigator.mediaDevices.getUserMedia({
-				// Browsers settle for less without a high wish. The camera gives what it can.
-				video: {
-					...(chosen && { deviceId: { exact: chosen } }),
-					width: { ideal: 3840 },
-					height: { ideal: 2160 }
-				}
+			// Browsers settle for less without a high wish. The camera gives what it can.
+			const opened = await openDevice('video', chosen, {
+				width: { ideal: 3840 },
+				height: { ideal: 2160 }
 			});
 			// The permission prompt can outlive this page, or a press on Turn off.
 			if (signal.aborted) return turnOff(opened);
@@ -63,22 +70,12 @@
 			const settings = track.getSettings();
 			chosen = settings.deviceId ?? chosen;
 			mirrored = settings.facingMode !== 'environment';
-			const can = track.getCapabilities?.();
-			most =
-				can?.width?.max && can.height?.max
-					? { width: can.width.max, height: can.height.max }
-					: undefined;
-			track.addEventListener(
-				'ended',
-				() => {
-					stop();
-					error = 'The camera was unplugged or turned off. Start it again to go on.';
-				},
-				{ signal }
-			);
+			track.addEventListener('ended', lost, { signal });
 			video.srcObject = opened;
 			await video.play();
 			if (signal.aborted) return;
+			// The page can also go out of sight while the browser asks for permission.
+			if (document.hidden) return lost();
 			phase = 'on';
 			void devices.refresh();
 			measure(video, settings.frameRate ?? 0, signal);
@@ -127,6 +124,7 @@
 </script>
 
 <svelte:window onpagehide={stop} />
+<svelte:document onvisibilitychange={() => document.hidden && phase === 'on' && lost()} />
 
 <section class="card panel" aria-labelledby="camera-title">
 	<h2 id="camera-title">{tr('Camera')}</h2>
@@ -151,23 +149,20 @@
 				{tr('The camera works.')}
 			{/if}
 		</p>
-		<Choice
-			label={tr('Camera')}
-			options={devices.of('videoinput')}
-			bind:value={chosen}
-			onchange={start}
-		/>
+	{/if}
+	<!-- Also while the camera is off, for when the one that was chosen won't start. -->
+	<Choice
+		label={tr('Camera')}
+		options={devices.of('videoinput')}
+		bind:value={chosen}
+		onchange={() => phase === 'on' && start()}
+	/>
+	{#if phase === 'on'}
 		<dl>
 			<div>
 				<dt>{tr('Picture size now')}</dt>
 				<dd class="mono">{width ? `${width} × ${height}` : '–'}</dd>
 			</div>
-			{#if most}
-				<div>
-					<dt>{tr('Largest this camera offers')}</dt>
-					<dd class="mono">{most.width} × {most.height}</dd>
-				</div>
-			{/if}
 			<div>
 				<dt>{tr('Frames per second')}</dt>
 				<dd class="mono">{fps || tr('Measuring…')}</dd>

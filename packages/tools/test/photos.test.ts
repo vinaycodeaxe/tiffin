@@ -116,6 +116,14 @@ describe('jpeg container edits', () => {
 		expect([...out.subarray(13, 18)]).toEqual([1, 1, 44, 1, 44]);
 	});
 
+	it('finds the JFIF header after the EXIF block an Android phone puts first', () => {
+		const exif = [0xff, 0xe1, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0];
+		const src = new Uint8Array([0xff, 0xd8, ...exif, ...jfif().subarray(2)]);
+		const out = setJpegDpi(src, 300);
+		expect(out.length).toBe(src.length);
+		expect([...out.subarray(13 + exif.length, 18 + exif.length)]).toEqual([1, 1, 44, 1, 44]);
+	});
+
 	it('inserts a JFIF header when there is none', () => {
 		const bare = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 4, 1, 2, 0xff, 0xd9]);
 		const out = setJpegDpi(bare, 600);
@@ -194,6 +202,14 @@ describe('print resolution', () => {
 		now.splice(62, 16, ...be(300, 4), ...be(1, 4), ...be(300, 4), ...be(1, 4));
 		now[10 + 3 * 12 + 9] = 2;
 		expect(write(header, chunk('eXIf', old), data, end)).toEqual([signature, header, phys, chunk('eXIf', now), data, end].flat());
+	});
+
+	it('does not add a header that would change the colours of an RGB JPEG', () => {
+		const adobe = (transform: number) => segment(0xee, [...ascii('Adobe'), 0, 100, 0, 0, 0, 0, transform]);
+		const frame = segment(0xc0, [8, 0, 2, 0, 2, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]);
+		const file = (transform: number) => new Uint8Array([0xff, 0xd8, ...adobe(transform), ...frame, ...picture]);
+		expect(setDpi(file(0), 'image/jpeg', 300)).toBeNull();
+		expect([...setDpi(file(1), 'image/jpeg', 300)!.subarray(6, 11)]).toEqual(ascii('JFIF\0'));
 	});
 
 	it('leaves other formats and damaged EXIF alone', () => {

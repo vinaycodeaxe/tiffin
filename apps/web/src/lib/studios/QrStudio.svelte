@@ -2,7 +2,7 @@
 	import { phrase, uiLabel, type UiMessage, type TFile } from '@tiffin/core';
 
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 
 	import {
 		qrPng,
@@ -169,6 +169,8 @@
 	let scanError = $state<UiMessage | null>(null);
 	let video: HTMLVideoElement | undefined = $state();
 	let stream: MediaStream | null = null;
+	/** Goes up with every start and stop: a camera that opens later than that is turned off again. */
+	let asked = 0;
 	let camera = $state(false);
 	let loop: ReturnType<typeof setTimeout> | undefined;
 
@@ -199,16 +201,22 @@
 	}
 
 	async function startCamera() {
+		stopCamera();
 		scanError = null;
+		const mine = asked;
+		let opened: MediaStream;
 		try {
-			stream = await navigator.mediaDevices.getUserMedia({
+			opened = await navigator.mediaDevices.getUserMedia({
 				video: { facingMode: 'environment' },
 				audio: false
 			});
 		} catch {
-			scanError = 'Camera permission was denied or no camera is available.';
+			if (mine === asked) scanError = 'Camera permission was denied or no camera is available.';
 			return;
 		}
+		// The permission prompt can outlive this page, or the Scan tab.
+		if (mine !== asked) return opened.getTracks().forEach((t) => t.stop());
+		stream = opened;
 		camera = true;
 		await tick();
 		if (!video) return;
@@ -239,12 +247,16 @@
 	}
 
 	function stopCamera() {
+		asked++;
 		camera = false;
 		clearTimeout(loop);
 		stream?.getTracks().forEach((t) => t.stop());
 		stream = null;
 	}
 
+	$effect(() => {
+		if (tab === 'create') untrack(stopCamera);
+	});
 	onDestroy(stopCamera);
 
 	const isLink = (v: string) => /^https?:\/\//i.test(v);
@@ -427,7 +439,7 @@
 					</p>
 				{:else}
 					<label class="field">
-						<span class="label">{tr('To')}</span><input
+						<span class="label">{tr('Recipient')}</span><input
 							class="input"
 							type="email"
 							bind:value={mailTo}
@@ -572,7 +584,7 @@
 								{:else if pay}
 									<dl class="pay">
 										<dt>{tr('UPI ID to pay')}</dt>
-										<dd class="mono">{pay.vpa}</dd>
+										<dd><bdi dir="ltr" class="mono">{pay.vpa}</bdi></dd>
 										{#if pay.name}
 											<dt>{tr('Payee name')}</dt>
 											<dd>{pay.name}</dd>
@@ -580,6 +592,9 @@
 										{#if pay.amount}
 											<dt>{tr('Amount')}</dt>
 											<dd>₹{pay.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</dd>
+										{:else if pay.asks}
+											<dt>{tr('Amount')}</dt>
+											<dd><bdi>{pay.asks}</bdi></dd>
 										{/if}
 										{#if pay.note}
 											<dt>{tr('Note')}</dt>

@@ -443,6 +443,8 @@
 	text {
 		fill: var(--text);
 		font-weight: 600;
+		/* "end" would be the other side in a right-to-left page, and names would run off the wheel. */
+		direction: ltr;
 		text-anchor: end;
 		dominant-baseline: central;
 	}

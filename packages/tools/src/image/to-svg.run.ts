@@ -21,6 +21,8 @@ export const run: RunFn = async (files, params, ctx) => {
 		bitmap.close();
 	}
 	throwIfAborted(ctx.signal);
+	// Before the slow part, so the preview can say it while tracing.
+	if (photo) ctx.log(photoNote);
 	ctx.progress(0.2, 'Finding the shapes');
 	const job = prepareTrace(
 		ctx2d(canvas).getImageData(0, 0, canvas.width, canvas.height),
@@ -51,6 +53,5 @@ export const run: RunFn = async (files, params, ctx) => {
 	);
 	if (job.inverted) ctx.log('Light lines on a dark background: traced the lines, not the background.');
 	if (style === 'logo' && bool(params.clear) && !job.cleared) ctx.log('No single background colour to leave out.');
-	if (photo) ctx.log(photoNote);
 	return [out];
 };

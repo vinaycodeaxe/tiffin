@@ -236,11 +236,19 @@ test.describe('mic and camera test', () => {
 				['audioinput', 'mic-2', 'Headset'],
 				['videoinput', 'cam-1', 'Webcam']
 			].map(([kind, deviceId, label]) => ({ kind, deviceId, label }));
-			const state = { tracks: [] as MediaStreamTrack[], asked: [] as unknown[], deny: '' };
+			const state = {
+				tracks: [] as MediaStreamTrack[],
+				asked: [] as unknown[],
+				deny: '',
+				/** Errors for single devices, by ID. */
+				broken: {} as Record<string, string>
+			};
 			Object.assign(window, { media: state });
 			const open = (wanted: MediaStreamConstraints) => {
 				state.asked.push(wanted);
-				if (state.deny) return Promise.reject(new DOMException('No', state.deny));
+				const id = /"exact":"(.+?)"/.exec(JSON.stringify(wanted))?.[1];
+				const problem = state.deny || (id && state.broken[id]);
+				if (problem) return Promise.reject(new DOMException('No', problem));
 				const stream = new MediaStream();
 				if (wanted.audio) {
 					const context = new AudioContext();
@@ -265,7 +273,12 @@ test.describe('mic and camera test', () => {
 					}, 33);
 					stream.addTrack(track);
 				}
-				state.tracks.push(...stream.getTracks());
+				for (const track of stream.getTracks()) {
+					const settings = track.getSettings();
+					const deviceId = id ?? (track.kind === 'audio' ? 'mic-1' : 'cam-1');
+					track.getSettings = () => ({ ...settings, deviceId });
+					state.tracks.push(track);
+				}
 				return Promise.resolve(stream);
 			};
 			// On the prototype: WebKit creates navigator.mediaDevices after init scripts run.
@@ -355,5 +368,42 @@ test.describe('mic and camera test', () => {
 		});
 		await expect(camera.getByRole('alert')).toContainText('unplugged or turned off');
 		await expect(button(page, 'Test camera')).toBeVisible();
+	});
+
+	test('another microphone takes over from a broken or missing one, and both turn off out of sight', async ({
+		page
+	}) => {
+		const breaks = (broken: Record<string, string>) =>
+			page.evaluate(
+				(broken) => Object.assign((window as unknown as { media: object }).media, { broken }),
+				broken
+			);
+		const mic = page.getByRole('region', { name: 'Microphone', exact: true });
+		const choice = mic.getByRole('combobox', { name: 'Microphone' });
+		await button(page, 'Test microphone').click();
+		await breaks({ 'mic-2': 'NotReadableError' });
+		await choice.selectOption({ label: 'Headset' });
+		await expect(mic.getByRole('alert')).toContainText('in use by another app');
+		await choice.selectOption({ label: 'Desk microphone' });
+		await button(page, 'Test microphone').click();
+		await expect(mic.getByRole('status')).toHaveText('We can hear you.');
+
+		await breaks({});
+		await choice.selectOption({ label: 'Headset' });
+		await expect(mic.getByRole('status')).toHaveText('We can hear you.');
+		await breaks({ 'mic-2': 'OverconstrainedError' });
+		await button(page, 'Turn off microphone').click();
+		await button(page, 'Test microphone').click();
+		await expect(mic.getByRole('status')).toHaveText('We can hear you.');
+		await expect(choice).toHaveValue('mic-1');
+
+		await button(page, 'Test camera').click();
+		await expect.poll(() => live(page)).toBe(2);
+		await page.evaluate(() => {
+			Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+			document.dispatchEvent(new Event('visibilitychange'));
+		});
+		await expect(page.getByRole('alert')).toHaveText([/turned off/, /turned off/]);
+		expect(await live(page)).toBe(0);
 	});
 });

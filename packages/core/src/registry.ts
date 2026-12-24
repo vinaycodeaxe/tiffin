@@ -145,6 +145,11 @@ function coerce(spec: ParamSpec, raw: Json | undefined): Json {
 			const s = String(raw);
 			return spec.options.some((o) => o.value === s) ? s : spec.default;
 		}
+		case 'color': {
+			// Tools write colours into files as they are, and a shared recipe can say anything.
+			const s = String(raw);
+			return /^#(?:[0-9a-f]{3,4}){1,2}$/i.test(s) ? s : spec.default;
+		}
 		default:
 			return typeof raw === 'string' ? raw : String(raw);
 	}

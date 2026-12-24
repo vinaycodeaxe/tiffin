@@ -105,6 +105,48 @@ test.describe('studios', () => {
 		await expect(await scan()).toContainText(/₹1,250\.50\s*Note\s*Table 4/);
 	});
 
+	test('QR and 2FA: a camera allowed only after moving on is turned off again', async ({
+		page
+	}) => {
+		await page.addInitScript(() => {
+			const media = { allow: () => {}, tracks: [] as MediaStreamTrack[] };
+			Object.assign(window, { media });
+			if (typeof MediaDevices === 'undefined') return;
+			const ask = () =>
+				new Promise((resolve) => {
+					media.allow = () => {
+						const stream = document.createElement('canvas').captureStream(1);
+						media.tracks.push(...stream.getTracks());
+						resolve(stream);
+					};
+				});
+			Object.defineProperty(MediaDevices.prototype, 'getUserMedia', { value: ask });
+		});
+		const allow = () =>
+			page.evaluate(async () => {
+				const { media } = window as unknown as {
+					media: { allow: () => void; tracks: MediaStreamTrack[] };
+				};
+				media.allow();
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				return media.tracks.map((t) => t.readyState);
+			});
+		await page.goto('tools/qr-codes');
+		test.skip(
+			!(await page.evaluate(() => !!navigator.mediaDevices?.getUserMedia)),
+			'No camera API'
+		);
+		await page.getByRole('radio', { name: 'Scan' }).click();
+		await page.getByRole('button', { name: 'Use camera' }).click();
+		await page.getByRole('radio', { name: 'Create' }).click();
+		expect(await allow()).toEqual(['ended']);
+		await page.goto('tools/2fa-code-generator');
+		await page.getByRole('button', { name: 'Scan with camera' }).click();
+		await page.getByRole('link', { name: 'Tiffin', exact: true }).first().click();
+		await expect(page.locator('h1')).not.toContainText('2FA');
+		expect(await allow()).toEqual(['ended']);
+	});
+
 	test('passwords are generated with the chosen length', async ({ page }) => {
 		await page.goto('tools/password-generator');
 		const value = await page.locator('output.value').textContent();

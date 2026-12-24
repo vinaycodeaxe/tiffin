@@ -63,18 +63,24 @@
 		const controller = new AbortController();
 		const { signal } = controller;
 		const log: UiMessage[] = [];
+		let photo = false;
 		busy = true;
 		const timer = setTimeout(() => {
 			void executor
 				.run(runner, [{ name, type, blob }], resolveParams(runner.params, settings), {
 					signal,
 					onProgress: () => {},
-					onLog: (message) => log.push(message)
+					onLog: (message) => {
+						if (message !== photoNote) return void log.push(message);
+						// Said while a photo is still being traced, which can take a while.
+						photo = true;
+						if (!signal.aborted) notes = [photoNote];
+					}
 				})
 				.then(([out]) => {
 					if (signal.aborted || !out) return;
 					traced = URL.createObjectURL(out.blob);
-					[summary = null, ...notes] = log;
+					[summary = null, ...notes] = photo ? [...log, photoNote] : log;
 					error = null;
 				})
 				.catch((e: unknown) => {
