@@ -168,7 +168,7 @@
 			<ul class="mine">
 				{#each mine as r (r.id)}
 					<li class="card row">
-						<span class="emoji" aria-hidden="true">{r.emoji ?? '🍱'}</span>
+						<span class="symbol"><Icon name={r.icon} size={20} /></span>
 						<a class="name" href={link(`/recipes/run?id=${r.id}`)}>
 							<strong>{r.name}</strong>
 							<span class="muted small">
@@ -232,11 +232,12 @@
 	{#if starters.length}
 		<section aria-labelledby="starter-h" class="block">
 			<h2 id="starter-h">{tr('Starter recipes')}</h2>
-			<div class="grid">
+			<div class="recipe-grid">
 				{#each starters as r (r.id)}
 					<RecipeCard
 						starter
 						recipe={r}
+						icon={r.icon}
 						steps={r.steps}
 						href={link(`/recipes/${r.id}`)}
 						meta={tr(r.audience)}
@@ -255,16 +256,19 @@
 		</p>
 		<ol>
 			<li>
-				<Icon name="plus" size={16} />
+				<span class="step-n" aria-hidden="true">1</span>
 				{tr("Pick tools in order — Tiffin only offers steps that fit the previous step's output.")}
 			</li>
-			<li><Icon name="settings" size={16} /> {tr("Set each step's options once.")}</li>
 			<li>
-				<Icon name="play" size={16} />
+				<span class="step-n" aria-hidden="true">2</span>
+				{tr("Set each step's options once.")}
+			</li>
+			<li>
+				<span class="step-n" aria-hidden="true">3</span>
 				{tr('Drop one file or a hundred; every step runs on your device.')}
 			</li>
 			<li>
-				<Icon name="link" size={16} />
+				<span class="step-n" aria-hidden="true">4</span>
 				{tr('Share the link. Passwords are stripped and asked for at run time.')}
 			</li>
 		</ol>
@@ -341,9 +345,6 @@
 		flex-wrap: wrap;
 		box-shadow: none;
 	}
-	.emoji {
-		font-size: 28px;
-	}
 	.name {
 		flex: 1;
 		min-width: min(100%, 220px);
@@ -359,11 +360,6 @@
 		display: flex;
 		gap: 4px;
 		flex-wrap: wrap;
-	}
-	.grid {
-		display: grid;
-		gap: var(--s-3);
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
 	}
 	.explain {
 		padding: var(--s-5);

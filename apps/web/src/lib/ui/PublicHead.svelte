@@ -19,10 +19,24 @@
 		socialTitle?: string;
 		preview?: { path: `/${string}`; alt: string };
 		versions?: ReturnType<typeof toolVersions>;
-		breadcrumb?: { parent: '/tools' | '/recipes'; name: string };
+		breadcrumb?: {
+			parent: '/tools' | '/recipes';
+			category?: { path: `/${string}`; name: string };
+			name: string;
+		};
 	} = $props();
 
 	const url = $derived(publicUrl(path));
+	const crumbs = $derived(
+		breadcrumb && [
+			{
+				path: breadcrumb.parent,
+				name: breadcrumb.parent === '/tools' ? tr('Tools') : tr('Recipes')
+			},
+			...(breadcrumb.category ? [breadcrumb.category] : []),
+			{ path, name: breadcrumb.name }
+		]
+	);
 	const locales = { en: 'en_US', hi: 'hi_IN', es: 'es_ES' };
 	const image = $derived(publicUrl(preview?.path ?? '/tiffin-preview.png'));
 	const alt = $derived(
@@ -70,20 +84,14 @@
 		<meta itemprop="name" content={SITE.name} />
 		<link itemprop="url" href={url} />
 	</div>
-{:else if breadcrumb}
+{:else if crumbs}
 	<div itemscope itemtype="https://schema.org/BreadcrumbList">
-		<div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-			<meta itemprop="position" content="1" />
-			<meta
-				itemprop="name"
-				content={breadcrumb.parent === '/tools' ? tr('Tools') : tr('Recipes')}
-			/>
-			<link itemprop="item" href={publicUrl(breadcrumb.parent)} />
-		</div>
-		<div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
-			<meta itemprop="position" content="2" />
-			<meta itemprop="name" content={breadcrumb.name} />
-			<link itemprop="item" href={url} />
-		</div>
+		{#each crumbs as crumb, i (crumb.path)}
+			<div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">
+				<meta itemprop="position" content={String(i + 1)} />
+				<meta itemprop="name" content={crumb.name} />
+				<link itemprop="item" href={publicUrl(crumb.path)} />
+			</div>
+		{/each}
 	</div>
 {/if}

@@ -10,6 +10,7 @@ import {
 	expect,
 	makePng,
 	makeZip,
+	openMore,
 	test
 } from './fixtures';
 
@@ -433,7 +434,7 @@ test(
 			.setInputFiles(file('example.json', '{"key":1}', 'application/json'));
 		await button(page, 'Format JSON').click();
 		const results = page.getByRole('region', { name: 'Results' });
-		await results.getByText('More tools for these files').click();
+		await openMore(results);
 		await expect(page.getByText('Use files from your shelf (2)')).toBeVisible();
 		const before = await shelfKeys(page);
 		// WebKit's ephemeral contexts can reject all Blob writes. Check the live shelf too.
@@ -457,7 +458,7 @@ test(
 		await page.locator('main input[type=file]').first().setInputFiles(workbook());
 		await button(page, 'Remove hidden metadata').click();
 		const results = page.getByRole('region', { name: 'Results' });
-		await results.getByText('More tools for these files').click();
+		await openMore(results);
 		await expect(
 			results.getByRole('button', {
 				name: /CSV validator|Table chart maker|Statistics calculator|Structured data masker/

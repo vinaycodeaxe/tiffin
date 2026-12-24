@@ -4,10 +4,20 @@ import { extname, join, relative, sep } from 'node:path';
 import type { Route } from '@playwright/test';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { basePath, connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
-import { captureClipboard, expect, makePdf, makePng, pdfFile, pngFile, test } from './fixtures';
+import {
+	captureClipboard,
+	expect,
+	makePdf,
+	makePng,
+	openToolMenu,
+	pdfFile,
+	pngFile,
+	test
+} from './fixtures';
 import { icoImages, pngSize } from './formats';
 import { baseURL, hostHeaders, server, vendorFile } from './hosting';
 import { recipes } from '../../../packages/tools/src/recipes';
+import { categoryLinks } from '../src/lib/nav';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
 
 // Paths are relative to baseURL, so the suite also runs under a base path. Tests tagged @base guard
@@ -20,6 +30,7 @@ const BASE_SMOKE = { tag: ['@base', '@smoke'] };
 const PAGES = [
 	'',
 	'tools',
+	'tools/pdf',
 	'recipes',
 	'recipes/email-ready-pdf',
 	'recipes/new',
@@ -27,10 +38,12 @@ const PAGES = [
 	'settings',
 	'about'
 ];
-// Prerendered tool pages (build/tools also holds their __data.json files).
+const CATEGORIES: string[] = categoryLinks.map(({ path }) => path.slice(1));
+// Prerendered tool pages (build/tools also holds the categories' pages, and __data.json files).
 const TOOLS = readdirSync('build/tools')
 	.filter((f) => f.endsWith('.html'))
-	.map((f) => `tools/${f.replace(/\.html$/, '')}`);
+	.map((f) => `tools/${f.replace(/\.html$/, '')}`)
+	.filter((path) => !CATEGORIES.includes(path));
 // Tool pages in a few tests, which run in parallel: each page waits for the network to go quiet.
 const TOOL_GROUPS = 4;
 
@@ -55,6 +68,7 @@ test.describe('pages', () => {
 				await expect(page.locator('h1')).toBeVisible();
 				await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 				await expect(page.getByRole('heading', { name: /How to use/ })).toBeVisible();
+				await expect(page.getByText('Runs on your device · No upload')).toHaveCount(1);
 				// Let lazy chunks finish: leaving mid-download makes WebKit report the aborted import.
 				if (browserName === 'webkit') await page.waitForLoadState('networkidle');
 			}
@@ -94,6 +108,7 @@ test(
 		for (const path of [
 			'',
 			'tools',
+			...CATEGORIES,
 			'tools/application-file-checker',
 			'tools/resume-readability-checker',
 			'tools/gradient-generator',
@@ -131,10 +146,18 @@ test(
 			expect(html.includes('itemtype="https://schema.org/WebSite"')).toBe(!path && !basePath);
 			if (path.includes('/')) {
 				expect(html).toContain('itemtype="https://schema.org/BreadcrumbList"');
-				expect([...html.matchAll(/itemprop="item" href="([^"]+)"/g)].map((m) => m[1])).toEqual([
-					`${siteUrl}/${path.split('/')[0]}`,
-					url
-				]);
+				const trail = [...html.matchAll(/itemprop="item" href="([^"]+)"/g)].map((m) => m[1]!);
+				expect(trail[0]).toBe(`${siteUrl}/${path.split('/')[0]}`);
+				expect(trail.at(-1)).toBe(url);
+				// A tool's trail goes through the category that lists it.
+				const between = trail.slice(1, -1).map((step) => step.slice(siteUrl.length + 1));
+				expect(between).toHaveLength(TOOLS.includes(path) ? 1 : 0);
+				for (const category of between) {
+					expect(CATEGORIES).toContain(category);
+					expect(await (await request.get(category)).text()).toContain(
+						`href="${basePath}/${path}"`
+					);
+				}
 			}
 			const starter = starters.get(path);
 			if (!starter) continue;
@@ -202,6 +225,7 @@ test(
 			'recipes',
 			'privacy',
 			'about',
+			...CATEGORIES,
 			...TOOLS,
 			'hi/tools/application-file-checker',
 			'es/tools/application-file-checker',
@@ -231,7 +255,7 @@ test(
 	BASE,
 	async ({ request }) => {
 		const home = await (await request.get('./')).text();
-		for (const slug of ['signature-extractor', 'audio-visualiser', 'screen-recording-redactor'])
+		for (const slug of ['signature-extractor', 'invoice-generator', 'screen-recording-redactor'])
 			expect(home).toContain(`href="${basePath}/tools/${slug}"`);
 		for (const [slug, title, description] of [
 			['organize-pages', /Organize PDF pages/, /thumbnail or range/],
@@ -272,21 +296,33 @@ test(
 );
 
 test(
-	'the catalogue links every tool and keeps its icons when filtered',
+	'the catalogue and its categories link every tool and keep their icons when filtered',
 	BASE,
 	async ({ page, request }) => {
-		const html = await (await request.get('tools')).text();
-		const links = new Set([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]));
-		expect(TOOLS.filter((path) => !links.has(`${basePath}/${path}`))).toEqual([]);
+		const links = async (path: string, pattern = /<a [^>]*href="([^"]+)"/g) =>
+			new Set([...(await (await request.get(path)).text()).matchAll(pattern)].map((m) => m[1]));
+		const directory = await links('tools');
+		expect(
+			[...CATEGORIES, ...TOOLS].filter((path) => !directory.has(`${basePath}/${path}`))
+		).toEqual([]);
+		// Each tool has its card on a category's page; every page's footer leads to the categories.
+		const cards = new Set<string | undefined>();
+		for (const path of CATEGORIES)
+			for (const href of await links(path, /<a class="tile[^>]*href="([^"]+)"/g)) cards.add(href);
+		expect(TOOLS.filter((path) => !cards.has(`${basePath}/${path}`))).toEqual([]);
+		const footer = await links('privacy');
+		expect(CATEGORIES.filter((path) => !footer.has(`${basePath}/${path}`))).toEqual([]);
+
 		await page.goto('tools');
-		const icons = page.locator('a.tile .ic svg[aria-hidden="true"]');
+		const icons = page.locator('a.tile .symbol svg[aria-hidden="true"]');
 		const empty = () =>
 			icons.evaluateAll((nodes) =>
 				nodes
 					.filter((node) => !(node instanceof SVGSVGElement) || !node.getBBox().width)
 					.map((node) => node.closest('a')?.href)
 			);
-		await expect(icons).toHaveCount(TOOLS.length);
+		// Eight popular tools, then six from each category.
+		await expect(icons).toHaveCount(8 + 6 * CATEGORIES.length);
 		expect(await empty()).toEqual([]);
 		await page.getByRole('searchbox', { name: 'Filter tools' }).fill('spectrogram');
 		const first = page.getByRole('region', { name: 'Search results' }).getByRole('link').first();
@@ -301,6 +337,7 @@ test('copy tool link leaves out input, query and fragment', BASE, async ({ page 
 	await page.goto(`${path}?name=private#local-settings`);
 	const clipboard = await captureClipboard(page);
 	await page.getByLabel('Headline', { exact: true }).fill('A private draft');
+	await openToolMenu(page);
 	await page.getByRole('button', { name: 'Copy tool link' }).press('Enter');
 	await expect(page.getByText('Tool link copied')).toBeVisible();
 	expect(await clipboard()).toBe(`${siteUrl}/${path}`);

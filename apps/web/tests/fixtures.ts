@@ -115,14 +115,29 @@ export async function inReach(control: Locator) {
 		.toBe(true);
 }
 
-/** Let focus scrolling start before measuring shortcuts partly covered by the sticky header. */
+async function open(details: Locator) {
+	if (!(await details.evaluate((el: HTMLDetailsElement) => el.open)))
+		await details.locator('summary').click();
+}
+
+/** Pinning and copying the link are in the menu beside a tool's breadcrumbs. */
+export async function openToolMenu(page: Page) {
+	await open(page.locator('main .toolbar details'));
+}
+
+/** Sharing, saving as a recipe, the public link and other tools are under More in the results. */
+export async function openMore(results: Locator) {
+	await open(results.locator('details.after'));
+}
+
+/** Let focus scrolling start before measuring a tool's menu, partly covered by the sticky header. */
 export async function showToolShortcuts(page: Page) {
 	await page.evaluate(async () => {
 		await document.fonts.ready;
 		await new Promise(requestAnimationFrame);
 		scrollTo({ top: 0, behavior: 'instant' });
 	});
-	await inReach(page.getByRole('button', { name: 'Pin to home' }));
+	await inReach(page.locator('main .toolbar summary'));
 }
 
 /** Track only URLs actually used for downloads, not thumbnails or test image decoders. */

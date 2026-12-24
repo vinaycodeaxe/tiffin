@@ -6,6 +6,8 @@ import {
 	inReach,
 	jpegSize,
 	makePdf,
+	openMore,
+	openToolMenu,
 	pdfFile,
 	pngFile,
 	pngFrom,
@@ -15,7 +17,8 @@ import { server } from './hosting';
 
 const support = { name: 'Buy me a coffee', exact: true };
 const thanks = /An optional tip helps me fix bugs and keep Tiffin free/;
-const publicTool = { name: 'Copy public tool link', exact: true };
+// Hidden too: it sits under More, and where it must not be offered it must not be there either.
+const publicTool = { name: 'Copy public tool link', exact: true, includeHidden: true };
 const configured = Number(!!buyMeACoffeeUrl);
 
 // Keep these short visits independent of cache installation and let the test see every request.
@@ -61,7 +64,7 @@ test.describe('home on a phone', () => {
 	});
 
 	test(
-		'common tasks fit above the tabs and a JPEG drop leads with compression before recipes',
+		'every goal fits above the tabs and a JPEG drop leads with compression before recipes',
 		{ tag: '@base' },
 		async ({ page }) => {
 			await page.goto('./');
@@ -69,9 +72,15 @@ test.describe('home on a phone', () => {
 			const main = page.getByRole('main');
 			await inReach(main.getByRole('button', { name: 'Choose files' }));
 			await inReach(main.getByRole('button', { name: 'Try a sample' }));
-			await inReach(main.getByRole('link', { name: /All \d+ tools/ }));
+			const goals = main.getByRole('region', { name: 'What do you want to do?' });
+			await expect(goals.getByRole('radio')).toHaveCount(6);
+			for (const label of await goals.locator('label').all()) await inReach(label);
+			await inReach(goals.locator('a[href$="/tools/application-file-checker"]'));
+			await goals.locator('label', { hasText: 'Sell online' }).tap();
+			await expect(goals.getByRole('link')).toHaveCount(4);
+			await inReach(goals.locator('a[href$="/recipes/product-photo-pack"]'));
 			for (const slug of ['compress-image', 'merge-pdf', 'compress-pdf', 'pdf-to-word'])
-				await inReach(main.locator(`a[href$="/tools/${slug}"]`));
+				await expect(main.locator(`.tools a[href$="/tools/${slug}"]`)).toBeVisible();
 
 			await main.getByRole('region', { name: /Drop or paste/ }).evaluate(async (zone) => {
 				const canvas = document.createElement('canvas');
@@ -93,9 +102,44 @@ test.describe('home on a phone', () => {
 			const results = page.getByRole('region', { name: 'Results' });
 			await expect(results).toContainText('1 file ready');
 			await expect(results.getByRole('link', support)).toHaveCount(configured);
+			await openMore(results);
 			await expect(results.getByRole('button', { name: 'Copy public recipe link' })).toBeVisible();
 		}
 	);
+});
+
+test.describe('results on a small phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 360, height: 600 }, deviceScaleFactor: 1 });
+
+	test('Download stays above the tabs for a long result, clear of the notice', async ({ page }) => {
+		await page.goto('tools/format-json');
+		await page
+			.locator('main input[type=file]')
+			.first()
+			.setInputFiles({
+				name: 'long.json',
+				mimeType: 'application/json',
+				buffer: Buffer.from(JSON.stringify(Array.from({ length: 300 }, (_, i) => ({ i }))))
+			});
+		await page.getByRole('button', { name: 'Format JSON', exact: true }).tap();
+		const results = page.getByRole('region', { name: 'Results' });
+		const save = results.getByRole('button', { name: 'Download', exact: true });
+		await expect(page.getByText('First file done')).toBeVisible();
+		for (const at of ['start', 'center'] as const) {
+			await results.evaluate((el, block) => el.scrollIntoView({ block, behavior: 'instant' }), at);
+			await inReach(save);
+			const onTop = await save.evaluate((button) => {
+				const { x, y, width, height } = button.getBoundingClientRect();
+				return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+			});
+			expect(onTop).toBe(true);
+		}
+		// It is still the first control after the heading for keyboards and screen readers.
+		await results.focus();
+		await page.keyboard.press('Tab');
+		await expect(save).toBeFocused();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+	});
 });
 
 test('the picker and paste both hand off just the current selection', async ({ page }) => {
@@ -173,6 +217,9 @@ test(
 		await inReach(save);
 		const tip = results.getByRole('link', support);
 		await expect(tip).toHaveCount(configured);
+		// Three next steps, the tip and More.
+		const choices = results.locator('.after :is(button, a, summary)').filter({ visible: true });
+		await expect(choices).toHaveCount(4 + configured);
 		await expect(page.getByText(thanks)).toHaveCount(configured);
 		expect(visits).toEqual([]);
 		if (buyMeACoffeeUrl) {
@@ -217,6 +264,7 @@ test(
 		expect(stats.runs).toBe(1);
 		expect(stats.saved).toBeGreaterThan(0);
 		expect(stats.saved).toBe(stats.keptLocal - jpeg.length);
+		await openMore(results);
 		await results.getByRole('button', { name: 'Save as recipe' }).click();
 		await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
 			'Compress image'
@@ -232,6 +280,7 @@ test('pinned and recent tools survive a return without duplicates and reset even
 	const pin = page.getByRole('button', { name: 'Pin to home', exact: true });
 	const unpin = page.getByRole('button', { name: 'Unpin from home' });
 	await merge.click();
+	await openToolMenu(page);
 	await pin.press('Enter');
 	await expect(unpin).toBeVisible();
 	// A client-side hop between tools reuses the same page component.
@@ -239,6 +288,7 @@ test('pinned and recent tools survive a return without duplicates and reset even
 		.getByRole('region', { name: 'Related tools' })
 		.locator('a[href$="/tools/compress-pdf"]')
 		.click();
+	await openToolMenu(page);
 	await expect(pin).toBeVisible();
 	await page.goto('./');
 	const pinned = page.getByRole('region', { name: 'Pinned' });
@@ -248,9 +298,11 @@ test('pinned and recent tools survive a return without duplicates and reset even
 	await expect(merge).toHaveCount(1);
 	await expect(page.locator('main a[href$="/tools/compress-pdf"]')).toHaveCount(1);
 	await merge.click();
+	await openToolMenu(page);
 	await unpin.click();
 	await page.reload();
 	await page.locator('html[data-ready]').waitFor();
+	await openToolMenu(page);
 	await pin.click();
 	await expect(unpin).toBeVisible();
 	const privacy = await page.context().newPage();
@@ -304,7 +356,8 @@ test(
 			});
 		await page.getByRole('button', { name: 'Format JSON', exact: true }).click();
 		const results = page.getByRole('region', { name: 'Results' });
-		await expect(results).toContainText('No files or settings included.');
+		await openMore(results);
+		await expect(results.getByText('No files or settings included.')).toBeVisible();
 		const share = results.getByRole('button', { name: 'Share file', exact: true });
 		await expect(share).toBeVisible();
 		await copy.press('Enter');

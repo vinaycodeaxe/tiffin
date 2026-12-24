@@ -9,6 +9,7 @@ import {
 	makePdf,
 	makePng,
 	makeZip,
+	openMore,
 	pdfFile,
 	showToolShortcuts,
 	test
@@ -477,7 +478,7 @@ test('page duplication, sequence fields and dated headers reopen with rotated pa
 	expect(text).toContain('LocalOnly 2024-02-29');
 	expect(text).toContain('FILE-000101');
 	expect((await PDFDocument.load(stamped)).getPage(2).getRotation().angle).toBe(90);
-	await expect(button(page, 'Save as recipe')).toHaveCount(0);
+	await expect(results(page).getByText('Save as recipe')).toHaveCount(0);
 	await button(page, 'Clear').click();
 	await expect(page.getByLabel('Header', { exact: true })).toHaveValue('');
 });
@@ -503,7 +504,7 @@ test('PDF workflows export a displayed region and inert text-layer HTML and coun
 	expect(snapshot).toMatchObject({ width: 265, height: 200 });
 	expect(snapshot.pixels[0]![0]).toBeGreaterThan(170);
 	expect(snapshot.pixels[0]![1]).toBeLessThan(90);
-	await expect(button(page, 'Save as recipe')).toHaveCount(0);
+	await expect(results(page).getByText('Save as recipe')).toHaveCount(0);
 	await fits(page);
 	await page.waitForLoadState('networkidle');
 	await page.goto('tools/pdf-to-text');
@@ -529,6 +530,7 @@ test('switching back to whole pages leaves the previous private region out of th
 	await page.getByRole('radio', { name: 'Whole page' }).click();
 	await page.getByRole('radio', { name: 'Screen (72 dpi)' }).click();
 	await button(page, 'PDF to images').click();
+	await openMore(results(page));
 	await button(page, 'Save as recipe').click();
 	await expect(page).toHaveURL(/\/recipes\/new#r1\./);
 	const wire = inflateRawSync(

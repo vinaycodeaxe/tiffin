@@ -46,9 +46,15 @@
 		gap: 8px;
 		width: min(380px, calc(100vw - 32px));
 	}
-	@media (max-width: 720px) {
+	@media (width < 800px) {
 		.toasts {
 			bottom: calc(84px + env(safe-area-inset-bottom));
+		}
+	}
+	/* Clear of a result's Download button, which stays above the tab bar (Results). */
+	@media (width < 600px) {
+		:global(body:has(.results > .get)) .toasts {
+			bottom: calc(136px + env(safe-area-inset-bottom));
 		}
 	}
 	.toast {

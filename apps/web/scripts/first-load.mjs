@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { categoryLinks } from '../src/lib/nav.ts';
 
 function deps(file, seen) {
 	if (seen.has(file)) return;
@@ -48,22 +49,25 @@ const unescape = (s) =>
 export function toolFingerprints(build) {
 	const dir = join(build, 'tools');
 	if (!existsSync(dir)) return [];
-	const directory = readFileSync(join(build, 'tools.html'), 'utf8');
+	const read = (/** @type {string} */ slug) => readFileSync(join(dir, `${slug}.html`), 'utf8');
+	// Between them, the category pages have a tile for every tool.
+	const categories = categoryLinks.map(({ path }) => path.slice('/tools/'.length));
 	const summaries = new Map();
-	for (const [, slug, tile] of directory.matchAll(
-		/<a [^>]*href="[^"]*\/tools\/([\w-]+)"[^>]*>(.*?)<\/a>/gs
-	)) {
-		const text = tile.match(/<span class="sum(?: [^"]*)?">([^<]+)<\/span>/)?.[1];
-		if (text) summaries.set(slug, unescape(text));
-	}
+	for (const category of categories)
+		for (const [, slug, tile] of read(category).matchAll(
+			/<a [^>]*href="[^"]*\/tools\/([\w-]+)"[^>]*>(.*?)<\/a>/gs
+		)) {
+			const text = tile.match(/<span class="sum(?: [^"]*)?">([^<]+)<\/span>/)?.[1];
+			if (text) summaries.set(slug, unescape(text));
+		}
 	return readdirSync(dir)
 		.filter((f) => f.endsWith('.html'))
-		.flatMap((f) => {
-			const html = readFileSync(join(dir, f), 'utf8');
-			const m = /<meta name="description" content="([^"]{40,})"/.exec(html);
-			const tool = f.replace(/\.html$/, '');
+		.map((f) => f.slice(0, -'.html'.length))
+		.filter((slug) => !categories.includes(slug))
+		.flatMap((tool) => {
+			const m = /<meta name="description" content="([^"]{40,})"/.exec(read(tool));
 			const summary = summaries.get(tool);
-			if (!summary) throw new Error(`No catalogue summary for ${tool}`);
+			if (!summary) throw new Error(`No category page lists ${tool}`);
 			return m ? [{ tool, text: unescape(m[1]).slice(0, 48), summary }] : [];
 		});
 }

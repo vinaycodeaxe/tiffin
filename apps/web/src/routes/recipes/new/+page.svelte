@@ -21,13 +21,13 @@
 	import { link, pageUrl } from '#lib/paths.js';
 	import { CATEGORIES, FEATURED, registry, searchTools } from '#lib/registry.js';
 	import { pageTitle } from '#lib/site.js';
+	import { recipeIcon, recipeIconChoices } from '#lib/recipes/icons.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import ParamsForm from '#lib/ui/ParamsForm.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-
-	const EMOJI = ['🍱', '📧', '🔎', '🖼️', '🗜️', '🔒', '🧾', '🎙️', '📊', '🪪', '✨', '🚀'];
+	import SearchField from '#lib/ui/SearchField.svelte';
 
 	let name = $state<string>();
 	let emoji = $state('🍱');
@@ -39,7 +39,7 @@
 	let query = $state('');
 	let showAll = $state(false);
 	let pickHeading = $state<HTMLHeadingElement>();
-	let search = $state<HTMLInputElement>();
+	let search = $state<{ focus(options?: FocusOptions): void; clear(): void }>();
 	let options = $state<HTMLDivElement>();
 	let addButton = $state<HTMLButtonElement>();
 	const stepTitles: HTMLButtonElement[] = [];
@@ -168,17 +168,12 @@
 		addButton?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 	}
 
-	function clearSearch() {
-		query = '';
-		search?.focus();
-	}
-
 	function searchKey(event: KeyboardEvent) {
 		if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
 			return;
 		if (event.key === 'Escape' && (query || steps.length)) {
 			event.preventDefault();
-			if (query) clearSearch();
+			if (query) search?.clear();
 			else void done();
 		} else if (event.key === 'Enter' && matches?.[0]) {
 			event.preventDefault();
@@ -273,7 +268,7 @@
 {#snippet toolOptions(list: ToolMeta[])}
 	<div class="opts">
 		{#each list as t (t.id)}
-			<button type="button" class="opt" onclick={() => add(t)}>
+			<button type="button" class="opt" data-cat={t.category} onclick={() => add(t)}>
 				<Icon name={t.icon} size={18} />
 				<span>
 					<strong>{tr(t.title)}</strong><span class="muted">{tr(t.summary)}</span>
@@ -321,10 +316,14 @@
 				{#each steps as s, i (i)}
 					{@const t = registry.get(s.tool)}
 					{@const probs = stepIssues(i)}
-					<li class="card step" class:bad={probs.some((p) => p.level === 'error')}>
+					<li
+						class="card step"
+						class:bad={probs.some((p) => p.level === 'error')}
+						data-cat={t?.category}
+					>
 						<div class="step-head">
 							<span class="n mono">{i + 1}</span>
-							<span class="ic"><Icon name={t?.icon ?? 'file'} size={18} /></span>
+							<span class="symbol"><Icon name={t?.icon ?? 'file'} size={18} /></span>
 							<button
 								type="button"
 								class="title"
@@ -416,32 +415,15 @@
 							</Button>
 						{/if}
 					</div>
-					<div class="search">
-						<Icon name="search" size={18} />
-						<input
-							type="search"
-							dir="auto"
-							bind:this={search}
-							bind:value={query}
-							aria-label={tr('Search steps')}
-							aria-controls="step-options"
-							aria-describedby={previous ? 'pick-note' : undefined}
-							placeholder={tr('Search steps')}
-							autocomplete="off"
-							autocapitalize="off"
-							autocorrect="off"
-							spellcheck="false"
-							onkeydown={searchKey}
-						/>
-						{#if query}
-							<Button
-								variant="ghost"
-								icon="x"
-								aria-label={tr('Clear search')}
-								onclick={clearSearch}
-							/>
-						{/if}
-					</div>
+					<SearchField
+						bind:this={search}
+						bind:value={query}
+						label={tr('Search steps')}
+						placeholder={tr('Search steps')}
+						controls="step-options"
+						describedby={previous ? 'pick-note' : undefined}
+						onkeydown={searchKey}
+					/>
 					{#if previous}
 						<div class="compatibility">
 							<p class="muted small" id="pick-note">
@@ -504,11 +486,17 @@
 							maxlength="60"
 						/>
 					</label>
-					<div class="emojis" role="radiogroup" aria-label={tr('Icon')}>
-						{#each EMOJI as e (e)}
-							<label>
-								<input type="radio" name="recipe-icon" value={e} bind:group={emoji} />
-								<span>{e}</span>
+					<div class="icons" role="radiogroup" aria-label={tr('Icon')}>
+						{#each recipeIconChoices as choice (choice.emoji)}
+							<label title={tr(choice.label)}>
+								<input
+									type="radio"
+									name="recipe-icon"
+									value={choice.emoji}
+									aria-label={tr(choice.label)}
+									bind:group={emoji}
+								/>
+								<span><Icon name={recipeIcon(choice.emoji)} size={20} /></span>
 							</label>
 						{/each}
 					</div>
@@ -529,7 +517,7 @@
 			<section class="card panel">
 				<h2 class="eyebrow">{tr('Ready?')}</h2>
 				<p class="summary">
-					<span aria-hidden="true">{emoji}</span>
+					<span class="symbol"><Icon name={recipeIcon(emoji)} size={20} /></span>
 					<strong><bdi>{displayName.trim() || tr('Untitled')}</bdi></strong>
 					<span class="muted">{stepCount}</span>
 				</p>
@@ -614,15 +602,15 @@
 		flex-direction: column;
 		gap: var(--s-3);
 	}
-	.emojis {
+	.icons {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px;
 	}
-	.emojis label {
+	.icons label {
 		position: relative;
 	}
-	.emojis input {
+	.icons input {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -631,21 +619,22 @@
 		opacity: 0;
 		cursor: pointer;
 	}
-	.emojis span {
+	.icons span {
 		display: grid;
 		place-items: center;
 		width: 44px;
 		height: 44px;
-		font-size: 20px;
 		border-radius: 10px;
 		border: 1px solid transparent;
 		background: var(--tile);
+		color: var(--muted);
 	}
-	.emojis input:checked + span {
-		border-color: var(--primary);
+	.icons input:checked + span {
+		border-color: var(--accent);
 		background: var(--primary-soft);
+		color: var(--accent);
 	}
-	.emojis input:focus-visible + span {
+	.icons input:focus-visible + span {
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}
@@ -717,15 +706,10 @@
 		color: var(--muted);
 		flex: none;
 	}
-	.ic {
-		display: grid;
-		place-items: center;
-		width: 34px;
-		height: 34px;
+	.step .symbol {
+		inline-size: 34px;
+		block-size: 34px;
 		border-radius: 10px;
-		background: var(--primary-soft);
-		color: var(--accent);
-		flex: none;
 	}
 	.title {
 		flex: 1 1 128px;
@@ -746,7 +730,7 @@
 		margin-inline-start: auto;
 	}
 	@media (width < 440px) {
-		.ic {
+		.step .symbol {
 			display: none;
 		}
 	}
@@ -806,36 +790,6 @@
 		font-size: var(--fs-20);
 		scroll-margin-block-start: var(--s-6);
 	}
-	.search {
-		display: flex;
-		align-items: center;
-		gap: var(--s-2);
-		padding-inline-start: var(--s-3);
-		background: var(--tile);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-input);
-		color: var(--muted);
-	}
-	.search:focus-within {
-		border-color: var(--focus);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent);
-	}
-	.search input {
-		flex: 1;
-		min-width: 0;
-		min-height: 46px;
-		background: none;
-		color: var(--text);
-		border: 0;
-		outline: none;
-		appearance: none;
-	}
-	.search input::placeholder {
-		color: var(--muted);
-	}
-	.search input::-webkit-search-cancel-button {
-		display: none;
-	}
 	#step-options {
 		display: grid;
 		gap: var(--s-3);
@@ -855,7 +809,7 @@
 		background: var(--tile);
 		text-align: start;
 		cursor: pointer;
-		color: var(--accent);
+		color: var(--cat);
 	}
 	.opt:hover {
 		border-color: var(--line-strong);

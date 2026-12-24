@@ -27,6 +27,20 @@
 	--shadow-1: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 1px 2px rgb(0 0 0 / 0.4);
 	--shadow-2: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 8px 24px rgb(0 0 0 / 0.45);
 	--glass: rgb(21 23 28 / 0.78);
+	/* One colour per category, for its glyphs. Checked in contrast.test.ts. */
+	--cat-pdf: #fb817a;
+	--cat-office: #91b7fe;
+	--cat-image: #fe8dc5;
+	--cat-media: #bda7fe;
+	--cat-ai: #0acee6;
+	--cat-text: #f9b73f;
+	--cat-data: #62d286;
+	--cat-dev: #60c2fe;
+	--cat-security: #0fd4bb;
+	--cat-archive: #ff9a5f;
+	--cat-utility: #d6c841;
+	--cat-calculator: #e495f0;
+	--tint: 14%;
 }
 
 [data-theme='light'] {
@@ -56,6 +70,20 @@
 	--shadow-1: 0 1px 2px rgb(14 15 18 / 0.06);
 	--shadow-2: 0 8px 24px rgb(14 15 18 / 0.1);
 	--glass: rgb(255 255 255 / 0.82);
+	/* One colour per category, for its glyphs. Checked in contrast.test.ts. */
+	--cat-pdf: #c51d28;
+	--cat-office: #2261dd;
+	--cat-image: #b8217c;
+	--cat-media: #7241c9;
+	--cat-ai: #036d7b;
+	--cat-text: #835a01;
+	--cat-data: #037439;
+	--cat-dev: #036b9a;
+	--cat-security: #046d5f;
+	--cat-archive: #a94e00;
+	--cat-utility: #6b6203;
+	--cat-calculator: #9b31ab;
+	--tint: 10%;
 }
 
 :root {
@@ -93,6 +121,43 @@
 	--t-panel: 280ms;
 	--max: 1180px;
 	--header-h: 60px;
+}
+
+[data-cat='pdf'] {
+	--cat: var(--cat-pdf);
+}
+[data-cat='office'] {
+	--cat: var(--cat-office);
+}
+[data-cat='image'] {
+	--cat: var(--cat-image);
+}
+[data-cat='media'] {
+	--cat: var(--cat-media);
+}
+[data-cat='ai'] {
+	--cat: var(--cat-ai);
+}
+[data-cat='text'] {
+	--cat: var(--cat-text);
+}
+[data-cat='data'] {
+	--cat: var(--cat-data);
+}
+[data-cat='dev'] {
+	--cat: var(--cat-dev);
+}
+[data-cat='security'] {
+	--cat: var(--cat-security);
+}
+[data-cat='archive'] {
+	--cat: var(--cat-archive);
+}
+[data-cat='utility'] {
+	--cat: var(--cat-utility);
+}
+[data-cat='calculator'] {
+	--cat: var(--cat-calculator);
 }
 
 [data-font='hyper'] {
@@ -177,8 +242,9 @@ a:hover {
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
-/* Links inside running text must not rely on colour alone (WCAG 1.4.1). */
-:where(p, li, dd, td) > a:not(.btn) {
+/* Links inside running text must not rely on colour alone (WCAG 1.4.1). Lists of nothing but links
+   (.links) look like links by their layout. */
+:where(p, li, dd, td) > a:not(.btn, :where(.links *)) {
 	text-decoration: underline;
 	text-decoration-thickness: 1px;
 	text-underline-offset: 3px;
@@ -274,6 +340,93 @@ pre,
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	color: var(--muted);
+}
+
+/* A tool's, category's or recipe's glyph on a tint of its colour, which only repeats what the glyph and
+   the name beside it say. Without a category (recipes, for one) it takes the accent. */
+.symbol {
+	--tone: var(--cat, var(--accent));
+	display: grid;
+	place-items: center;
+	flex: none;
+	inline-size: 40px;
+	block-size: 40px;
+	border-radius: 12px;
+	color: var(--tone);
+	background: color-mix(in srgb, var(--tone) var(--tint), transparent);
+}
+
+/* Add a file, choose options, download: the number of each step on a tool's screen. */
+.step-n {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	inline-size: 24px;
+	block-size: 24px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--accent) var(--tint), transparent);
+	color: var(--accent);
+	font-size: 0.8125rem;
+	font-weight: 700;
+	line-height: 1;
+}
+
+/* Names in narrow tiles: a long word that has to break gets a hyphen, in the languages browsers know. */
+@media (width < 480px) {
+	html:not([lang='en']) .narrow {
+		hyphens: auto;
+		hyphenate-limit-chars: 10 4 4;
+	}
+}
+
+/* A section's heading, with the way to the rest of it at the end of the line, or below a long one. */
+.section-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-2) var(--s-4);
+	margin-block-end: var(--s-3);
+}
+.section-head h2 {
+	font-size: clamp(var(--fs-20), 3vw, var(--fs-24));
+}
+.see-all {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	gap: 4px;
+	min-block-size: 32px;
+	font-size: var(--fs-14);
+	font-weight: 600;
+}
+[dir='rtl'] .see-all svg {
+	scale: -1 1;
+}
+@media (pointer: coarse) {
+	.see-all {
+		min-block-size: 44px;
+	}
+}
+
+/* A RecipeCard spans five rows, so the space between cards is their margin: gaps would add up inside. */
+.recipe-grid {
+	display: grid;
+	column-gap: var(--s-3);
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+	margin-block-end: calc(-1 * var(--s-3));
+}
+/* A selection of three keeps to one row where three fit. */
+.recipe-grid.three {
+	grid-template-columns: repeat(
+		auto-fill,
+		minmax(min(100%, max(220px, (100% - 2 * var(--s-3)) / 3.01)), 1fr)
+	);
+}
+@media (width < 640px) {
+	.recipe-grid {
+		margin-block-end: calc(-1 * var(--s-2));
+	}
 }
 
 .grid-bg {

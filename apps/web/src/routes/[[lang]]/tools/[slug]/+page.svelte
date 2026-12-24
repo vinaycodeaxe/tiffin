@@ -10,11 +10,12 @@
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import TransformWorkspace from '#lib/tool-ui/TransformWorkspace.svelte';
 	import StudioHost from '#lib/studios/StudioHost.svelte';
+	import Menu from '#lib/ui/Menu.svelte';
+	import PrivacyLine from '#lib/ui/PrivacyLine.svelte';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import PublicLink from '#lib/ui/PublicLink.svelte';
-	import ToolTile from '#lib/ui/ToolTile.svelte';
+	import ToolList from '#lib/ui/ToolList.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
 
@@ -23,10 +24,19 @@
 	// Everything comes from the build-time load (+page.server.ts): this page ships no other tool's metadata.
 	const tool = $derived(data.tool);
 	const category = $derived(data.category);
-	const packBytes = $derived(data.packBytes);
 	const related = $derived(data.related);
-	const inRecipes = $derived(data.recipes);
-	const office = $derived(tool.packs?.includes('office') ?? false);
+	const inRecipes = $derived(
+		data.recipes.map(({ id, name, description = '', icon, steps }) => ({
+			id,
+			title: name,
+			summary: description,
+			icon,
+			href: link(`/recipes/${id}`),
+			note: tr(steps.length === 1 ? '{count} step' : '{count} steps', { count: steps.length })
+		}))
+	);
+	/** Models and engines a first run downloads. The Office tools' own card has theirs, and its progress. */
+	const download = $derived(tool.packs?.includes('office') ? 0 : data.download);
 	const guideSlots = $derived.by(() => {
 		const slots = language.messages?.index.guideSlots[tool.id];
 		return slots && new Map(guideCopy(tool.seo).map((text, i) => [text, slots[i]]));
@@ -70,7 +80,11 @@
 	preview={data.preview}
 	versions={data.versions}
 	title={pageTitle(guide(tool.seo.title ?? tool.title))}
-	breadcrumb={{ parent: '/tools', name: tr(tool.title) }}
+	breadcrumb={{
+		parent: '/tools',
+		category: { path: category.path, name: tr(category.title) },
+		name: tr(tool.title)
+	}}
 	description={guide(tool.seo.answer)}
 />
 
@@ -79,7 +93,7 @@
 		<nav class="crumbs" aria-label={tr('Breadcrumb')}>
 			<a href={link('/tools')}>{tr('Tools')}</a>
 			<Icon name="chevron-right" size={14} />
-			<a href={link(`/tools#${tool.category}`)}>{tr(category?.title)}</a>
+			<a href={link(category.path)}>{tr(category.title)}</a>
 		</nav>
 		{#if data.versions}
 			<nav class="versions" aria-label={tr('Language')} data-sveltekit-preload-data="off">
@@ -90,36 +104,34 @@
 				{/each}
 			</nav>
 		{/if}
-		<div class="shortcuts">
-			<PublicLink path={data.path} />
-			<Button size="sm" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
+		<Menu label={tr('Tool options')}>
+			<Button variant="ghost" icon={pinned ? 'pin-off' : 'pin'} onclick={togglePin}>
 				{pinned ? tr('Unpin from home') : tr('Pin to home')}
 			</Button>
-		</div>
+			<PublicLink path={data.path} />
+		</Menu>
 	</div>
 
-	<header class="head">
-		<span class="ic" aria-hidden="true"><Icon name={tool.icon} size={28} /></span>
-		<div class="titles">
-			<h1>{tr(tool.title)}</h1>
-			<p class="muted">{guide(tool.seo.lead ?? tool.summary)}</p>
-		</div>
-		<div class="chips no-print">
-			<Chip tone="local" icon="shield-check">{tr('Runs on your device')}</Chip>
-			{#if tool.offlineReady}<Chip icon="wifi-off">{tr('Offline')}</Chip>{/if}
-			{#if tool.packs?.length}<Chip tone="accent" icon={office ? 'package' : 'cpu'}>
-					{office ? tr('Office engine') : tr('On-device AI')}{packBytes
-						? ' ' + tr('· {packBytes} once', { packBytes: formatBytes(packBytes) })
-						: ''}
-				</Chip>{/if}
-		</div>
+	<header class="head" data-cat={tool.category}>
+		<span class="symbol"><Icon name={tool.icon} size={26} /></span>
+		<h1>{tr(tool.title)}</h1>
+		<p class="lead muted">{guide(tool.seo.lead ?? tool.summary)}</p>
+		<div class="privacy"><PrivacyLine /></div>
+		{#if download}
+			<p class="download no-print">
+				<Icon name="download" size={16} />
+				{tr('The first run downloads {size} once. After that it works offline.', {
+					size: formatBytes(download, download < 10_000_000 ? 1 : 0)
+				})}
+			</p>
+		{/if}
 	</header>
 
 	{#key tool.id}
 		{#if tool.kind === 'studio'}
 			<StudioHost {tool} />
 		{:else}
-			<TransformWorkspace {tool} {packBytes} path={data.path} />
+			<TransformWorkspace {tool} path={data.path} />
 		{/if}
 	{/key}
 
@@ -154,63 +166,43 @@
 
 	{#if inRecipes.length || tool.kind === 'transform'}
 		<section class="block no-print" aria-labelledby="recipes-h">
-			<h2 id="recipes-h">{tr('Use it in a recipe')}</h2>
-			<div class="recipes">
-				{#each inRecipes as r (r.id)}
-					<a class="card recipe" href={link(`/recipes/${r.id}`)}>
-						<span class="emoji" aria-hidden="true">{r.emoji}</span>
-						<span>
-							<strong>{tr(r.name)}</strong><span class="muted">
-								{r.steps.map((s) => tr(s.title)).join(' → ')}
-							</span>
-						</span>
-					</a>
-				{/each}
+			<div class="section-head">
+				<h2 id="recipes-h">{tr('Use it in a recipe')}</h2>
 				{#if tool.kind === 'transform'}
-					<a class="card recipe new" href={link(`/recipes/new?tool=${tool.id}`)}>
-						<span class="emoji" aria-hidden="true">＋</span>
-						<span>
-							<strong>{tr('Build your own')}</strong><span class="muted">
-								{tr('Start a recipe with {title}', { title: tr(tool.title) })}
-							</span>
-						</span>
+					<a class="see-all" href={link(`/recipes/new?tool=${tool.id}`)}>
+						<Icon name="plus" size={16} />{tr('Build your own')}
 					</a>
 				{/if}
 			</div>
+			{#if inRecipes.length}
+				<ToolList tools={inRecipes} brief />
+			{:else}
+				<p class="muted">{tr('Start a recipe with {title}', { title: tr(tool.title) })}</p>
+			{/if}
 		</section>
 	{/if}
 
 	{#if related.length}
 		<section class="block no-print" aria-labelledby="related-h">
-			<h2 id="related-h">{tr('Related tools')}</h2>
-			<div class="grid">
-				{#each related as t (t.id)}<ToolTile tool={t} />{/each}
-			</div>
+			<div class="section-head"><h2 id="related-h">{tr('Related tools')}</h2></div>
+			<ToolList tools={related} brief />
 		</section>
 	{/if}
 </div>
 
 <style>
 	.page {
-		padding-top: var(--s-4);
+		padding-top: var(--s-3);
 	}
 	.toolbar {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-3);
-		flex-wrap: wrap;
-	}
-	.shortcuts {
-		display: flex;
-		flex-wrap: wrap;
-		min-width: 0;
-		gap: var(--s-1);
-		margin-inline-start: auto;
+		gap: var(--s-2);
 	}
 	.versions {
 		display: flex;
-		flex-wrap: wrap;
+		flex: none;
+		margin-inline-start: auto;
 		font:
 			var(--fs-14) system-ui,
 			sans-serif;
@@ -222,6 +214,9 @@
 		min-height: 36px;
 		text-decoration: underline;
 	}
+	.crumbs + :global(details) {
+		margin-inline-start: auto;
+	}
 	@media (pointer: coarse) {
 		.versions a {
 			min-height: 44px;
@@ -230,7 +225,8 @@
 	.crumbs {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		flex-wrap: wrap;
+		gap: 0 6px;
 		font-size: var(--fs-14);
 		color: var(--muted);
 	}
@@ -239,49 +235,56 @@
 		color: var(--muted);
 	}
 	.head {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--s-3) var(--s-4);
-		margin: var(--s-4) 0 var(--s-5);
-	}
-	.ic {
 		display: grid;
-		place-items: center;
-		width: 56px;
-		height: 56px;
-		border-radius: 16px;
-		background: var(--primary-soft);
-		color: var(--accent);
-	}
-	.titles {
-		flex: 1;
-		min-width: 240px;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 0 var(--s-3);
+		margin: var(--s-2) 0 var(--s-4);
 	}
 	h1 {
-		font-size: clamp(1.75rem, 4vw, var(--fs-40));
+		font-size: clamp(1.625rem, 4vw, var(--fs-40));
 	}
-	.chips {
+	.lead,
+	.privacy,
+	.download {
+		grid-column: 1 / -1;
+	}
+	.lead {
+		margin-block-start: var(--s-2);
+		max-inline-size: 72ch;
+	}
+	.privacy,
+	.download {
+		margin-block-start: 6px;
+	}
+	.download {
 		display: flex;
-		gap: 6px;
-		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 7px;
+		color: var(--muted);
+		font-size: var(--fs-14);
 	}
-	@media (max-width: 559px) {
-		.translated .toolbar {
-			gap: 4px;
+	.download > :global(svg) {
+		flex: none;
+		translate: 0 3px;
+	}
+	@media (width >= 720px) {
+		.head {
+			gap: 0 var(--s-4);
+			margin: var(--s-3) 0 var(--s-5);
 		}
-		.versions a {
-			padding-inline: 5px;
+		.head .symbol {
+			grid-row: 1 / span 4;
+			align-self: start;
+			inline-size: 56px;
+			block-size: 56px;
+			border-radius: var(--r-tile);
 		}
-		.translated .head {
-			margin: var(--s-2) 0 var(--s-4);
-			gap: var(--s-2);
-		}
-		.translated .ic {
-			display: none;
-		}
-		.translated .chips {
-			--font-label-mono: var(--font-ui);
+		h1,
+		.lead,
+		.privacy,
+		.download {
+			grid-column: 2;
 		}
 	}
 	.info {
@@ -304,7 +307,7 @@
 		gap: var(--s-3);
 		box-shadow: none;
 	}
-	h2 {
+	.info h2 {
 		font-size: var(--fs-20);
 	}
 	h3 {
@@ -318,66 +321,34 @@
 		flex-direction: column;
 		gap: 6px;
 	}
-	details {
+	.faq details {
 		border-top: 1px solid var(--line);
 		padding: var(--s-3) 0 0;
 	}
-	summary {
+	.faq summary {
 		cursor: pointer;
 		font-weight: 600;
 		min-height: 28px;
 	}
 	@media (pointer: coarse) {
-		summary {
+		.faq summary {
 			padding-block: 10px;
 		}
 	}
-	details p {
+	.faq details p {
 		margin-top: var(--s-2);
 	}
 	.block {
 		margin-top: var(--s-7);
 	}
-	.block h2 {
-		margin-bottom: var(--s-3);
-	}
-	.recipes {
-		display: grid;
-		gap: var(--s-3);
-		grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-	}
-	.recipe {
-		display: flex;
-		align-items: center;
-		gap: var(--s-3);
-		padding: var(--s-4);
-		color: var(--text);
-		box-shadow: none;
-	}
-	.recipe:hover {
-		border-color: var(--line-strong);
-		text-decoration: none;
-	}
-	.recipe > span:last-child {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.recipe .muted {
-		font-size: var(--fs-12);
-	}
-	.recipe.new {
-		border-style: dashed;
-	}
-	.emoji {
-		font-size: 28px;
-		width: 36px;
-		text-align: center;
-	}
-	.grid {
-		display: grid;
-		gap: var(--s-3);
-		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	@media (width < 600px) {
+		.about,
+		.faq {
+			padding: var(--s-4);
+		}
+		.info,
+		.block {
+			margin-top: var(--s-6);
+		}
 	}
 </style>

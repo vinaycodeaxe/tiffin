@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { uiLabel } from '@tiffin/core';
 	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { keys } from '#lib/keys.svelte.js';
 	import type { Snippet } from 'svelte';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Icon from './Icon.svelte';
@@ -17,8 +18,10 @@
 		variant?: 'hero' | 'compact';
 		title?: string;
 		hint?: string;
-		/** Listen for ⌘V / Ctrl+V anywhere on the page. */
+		/** Listen for a paste anywhere on the page. */
 		paste?: boolean;
+		/** Its number, where adding files is one of the page's steps. */
+		step?: number;
 		/** Folder-aware studios need the original entries, including read errors. */
 		ontransfer?: (data: DataTransfer) => void;
 		/** Custom drop surface with the same file picker, drag and paste handling. */
@@ -36,10 +39,17 @@
 		title,
 		hint,
 		paste = false,
+		step,
 		ontransfer,
 		children,
 		alternate
 	}: Props = $props();
+	/** Without a hint of its own, the zone says what else works here. Touch screens can only choose. */
+	const ways = $derived.by(() => {
+		const combo = keys.combo('V');
+		if (!combo) return '';
+		return paste ? tr('Drop here or paste with {keys}', { keys: combo }) : tr('Drop or choose');
+	});
 
 	let over = $state(false);
 	let plop = $state(false);
@@ -173,8 +183,11 @@
 				<Icon name="upload" size={variant === 'hero' ? 28 : 22} />
 			</div>
 			<div class="text">
-				<p class="title">{title ?? (over ? tr('Drop to add') : tr('Drop files here'))}</p>
-				<p class="hint">{hint ?? tr('or choose files · paste with ⌘V')}</p>
+				<p class="title">
+					{#if step}<span class="step-n" aria-hidden="true">{step}</span>{/if}
+					{title ?? (over ? tr('Drop to add') : tr('Drop files here'))}
+				</p>
+				<p class="hint" class:ways={hint === undefined}>{hint ?? ways}</p>
 			</div>
 			{#snippet picker()}
 				<Button
@@ -271,23 +284,41 @@
 		font-size: var(--fs-16);
 	}
 	.hero .title {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--s-2);
 		font-size: var(--fs-20);
-	}
-	@media (width < 600px) {
-		.hero .paired {
-			gap: var(--s-3);
-			padding: var(--s-4);
-		}
-		.paired .glyph {
-			display: none;
-		}
-		.paired .title {
-			font-size: var(--fs-16);
-		}
 	}
 	.hint {
 		color: var(--muted);
 		font-size: var(--fs-14);
+	}
+	/* Filled in once the page knows the platform's keys: keep its line. */
+	.ways {
+		min-block-size: 1.5em;
+	}
+	@media (hover: none) and (pointer: coarse) {
+		.ways {
+			display: none;
+		}
+	}
+	/* Phones have nothing to drop: the button is what matters, so it comes first and full width. */
+	@media (width < 600px) {
+		.hero .inner {
+			align-items: stretch;
+			gap: var(--s-3);
+			padding: var(--s-4);
+		}
+		.hero .glyph {
+			display: none;
+		}
+		.hero .title {
+			font-size: var(--fs-16);
+		}
+		.hero .inner :global(.btn) {
+			inline-size: 100%;
+		}
 	}
 	.over {
 		border-color: var(--accent);

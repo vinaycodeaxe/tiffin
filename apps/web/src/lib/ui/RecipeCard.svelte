@@ -4,52 +4,52 @@
 	import Icon from './Icon.svelte';
 
 	interface Props {
-		recipe: { name: string; emoji?: string; description?: string };
+		recipe: { name: string; description?: string };
+		icon: string;
 		/** Each step's tool, as recipeSteps() describes it. */
 		steps: StepInfo[];
 		href: string;
 		badge?: string;
 		meta?: string;
 		starter?: boolean;
+		/** No description on phones, for a short selection that leads to all recipes. */
+		brief?: boolean;
 	}
-	let { recipe, steps, href, badge, meta, starter = false }: Props = $props();
+	let { recipe, icon, steps, href, badge, meta, starter = false, brief = false }: Props = $props();
 </script>
 
-<a class="recipe" {href}>
+<a class="recipe" class:brief {href}>
 	<div class="top">
-		<span class="emoji" aria-hidden="true">{recipe.emoji ?? '🍱'}</span>
+		<span class="symbol"><Icon name={icon} size={20} /></span>
 		<h3>{starter ? tr(recipe.name) : recipe.name}</h3>
-		{#if badge}<span class="badge mono">{badge}</span>{/if}
+		{#if badge}<span class="badge">{badge}</span>{/if}
 	</div>
-	{#if recipe.description}<p class="desc">
-			{starter ? tr(recipe.description) : recipe.description}
-		</p>{/if}
-	<ol class="tiers" aria-label={tr('Steps')}>
-		{#each steps as t, i (i)}
-			<li style:--i={i}>
-				<Icon name={t.icon} size={14} />
-				<span>{tr(t.title)}</span>
+	<p class="desc">{starter ? tr(recipe.description) : recipe.description}</p>
+	<ol class="steps" aria-label={tr('Steps')}>
+		{#each steps as s, i (i)}
+			<li data-cat={s.category}>
+				<span class="symbol"><Icon name={s.icon} size={16} /></span>
+				<span class="visually-hidden">{tr(s.title)}</span>
 			</li>
 		{/each}
 	</ol>
+	<p class="names" aria-hidden="true">{steps.map((s) => tr(s.title)).join(' · ')}</p>
 	<div class="foot">
-		<span class="mono muted">
-			{tr(steps.length === 1 ? '{count} step{value2}' : '{count} steps{value2}', {
-				count: steps.length,
-				value2: meta ? ` · ${meta}` : ''
-			})}
-		</span>
+		<span class="muted">{meta}</span>
 		<span class="run"><Icon name="play" size={14} /> {tr('Run')}</span>
 	</div>
 </a>
 
 <style>
+	/* Cards side by side share these rows (.recipe-grid), so names, steps and actions line up whatever
+	   the text's length. */
 	.recipe {
-		--font-mono: var(--font-label-mono);
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: var(--s-5);
+		display: grid;
+		grid-row: span 5;
+		grid-template-rows: subgrid;
+		grid-template-columns: minmax(0, 1fr);
+		margin-block-end: var(--s-3);
+		padding: var(--s-4);
 		border-radius: var(--r-tile);
 		background: var(--surface);
 		border: 1px solid var(--line);
@@ -62,7 +62,7 @@
 	}
 	.recipe:hover {
 		text-decoration: none;
-		border-color: var(--line-strong);
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
 		transform: translateY(-2px);
 		box-shadow: var(--shadow-2);
 	}
@@ -71,75 +71,107 @@
 		align-items: center;
 		gap: var(--s-3);
 	}
-	.emoji {
-		font-size: 28px;
-		line-height: 1;
-	}
 	.badge {
-		font-size: 11px;
-		padding: 3px 8px;
+		font-size: var(--fs-12);
+		font-weight: 600;
+		padding: 2px 8px;
 		border-radius: 999px;
 		background: var(--primary-soft);
 		color: var(--accent);
 	}
 	h3 {
 		flex: 1;
-		font-size: var(--fs-20);
+		font-size: 1.0625rem;
+		line-height: 1.25;
 	}
 	.desc {
+		margin-block-start: var(--s-3);
 		color: var(--muted);
 		font-size: var(--fs-14);
+		line-height: 1.45;
 	}
-	.tiers {
+	.desc:empty {
+		margin: 0;
+	}
+	/* The steps as a chain, first to last. */
+	.steps {
+		display: flex;
+		flex-wrap: wrap;
+		row-gap: 6px;
 		list-style: none;
-		margin: 4px 0 0;
+		margin: var(--s-4) 0 0;
 		padding: 0;
-		display: grid;
-		gap: 4px;
 	}
-	.tiers li {
+	.steps li {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 6px 10px;
-		border-radius: 9px;
-		background: var(--tile);
-		border: 1px solid var(--line);
-		font-size: var(--fs-12);
-		font-family: var(--font-mono);
+	}
+	.steps li + li::before {
+		content: '';
+		inline-size: 12px;
+		border-block-start: 2px solid var(--line-strong);
+	}
+	.steps .symbol {
+		inline-size: 32px;
+		block-size: 32px;
+		border-radius: 10px;
+	}
+	.names {
+		margin-block-start: var(--s-2);
 		color: var(--muted);
-		margin-inline: calc(var(--i) * 3px);
-		transition: transform var(--t-state) var(--ease-spring);
-		transition-delay: calc(var(--i) * 30ms);
-	}
-	.tiers li :global(svg) {
-		color: var(--accent);
-		flex: none;
-	}
-	.recipe:hover .tiers li {
-		transform: translateY(calc(var(--i) * -1px));
+		font-size: 0.8125rem;
+		line-height: 1.4;
 	}
 	.foot {
-		margin-top: auto;
-		padding-top: 6px;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		gap: var(--s-2);
-		font-size: var(--fs-12);
+		gap: var(--s-3);
+		margin-block-start: var(--s-3);
+		padding-block-start: var(--s-3);
+		border-block-start: 1px solid var(--line);
+		font-size: 0.8125rem;
+		line-height: 1.35;
 	}
 	.run {
 		display: inline-flex;
-		flex-shrink: 0;
-		max-inline-size: 45%;
+		flex: none;
 		align-items: center;
 		gap: 4px;
+		font-size: var(--fs-14);
 		font-weight: 650;
 		color: var(--accent);
 	}
-	@media (max-width: 480px) {
+	/* One card to a row: nothing to line up, so the steps and the action share a line. */
+	@media (width < 640px) {
 		.recipe {
-			padding: var(--s-4);
+			grid-row: auto;
+			grid-template-rows: none;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			column-gap: var(--s-3);
+			margin-block-end: var(--s-2);
+			padding-block: var(--s-3);
+		}
+		.top,
+		.desc {
+			grid-column: 1 / -1;
+		}
+		.desc {
+			margin-block-start: var(--s-2);
+		}
+		.steps {
+			margin-block-start: 10px;
+		}
+		.foot {
+			margin-block-start: 10px;
+			padding: 0;
+			border: 0;
+		}
+		.names,
+		.foot .muted,
+		.brief .desc {
+			display: none;
 		}
 	}
 </style>

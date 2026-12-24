@@ -11,6 +11,8 @@
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { installTrustedTypes } from '#lib/trusted-types.js';
+	import { keys } from '#lib/keys.svelte.js';
+	import { categoryLinks, popularLinks } from '#lib/nav.js';
 	import { offlineUpkeep } from '#lib/offline.js';
 	import { assetUrl, link } from '#lib/paths.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
@@ -56,6 +58,7 @@
 		// Signals that the app is interactive (used by end-to-end tests).
 		document.documentElement.dataset.ready = 'true';
 		prefs.apply();
+		keys.init();
 		if (!isToolLocale(page.params.lang)) void prefs.restoreLanguage();
 		ledger.start();
 		install.init();
@@ -190,13 +193,14 @@
 		>
 			<Icon name="search" size={16} />
 			<span class="ph">{tr('Search tools…')}</span>
-			<kbd class="mono">⌘K</kbd>
+			{#if keys.combo('K')}<kbd class="mono">{keys.combo('K')}</kbd>{/if}
 		</button>
 		<PrivacyMeter />
 		<LanguagePicker />
+		<!-- Phones follow the device; Settings has the choice. -->
 		<button
 			type="button"
-			class="icon-btn"
+			class="icon-btn theme"
 			aria-label={themeAction}
 			title={themeAction}
 			onclick={() => prefs.toggleTheme()}
@@ -250,14 +254,21 @@
 				)}
 			</p>
 		</div>
-		<nav aria-label={tr('Footer')}>
+		{#each [{ id: 'foot-tools', title: 'Tools', links: categoryLinks }, { id: 'foot-popular', title: 'Popular tools', links: popularLinks }] as group (group.id)}
+			<nav class="narrow" aria-labelledby={group.id}>
+				<h2 id={group.id}>{tr(group.title)}</h2>
+				{#each group.links as l (l.path)}<a href={link(l.path)}>{tr(l.title)}</a>{/each}
+			</nav>
+		{/each}
+		<nav class="narrow" aria-label={tr('Footer')}>
+			<h2>{SITE.name}</h2>
 			<a href={link('/tools')}>{tr('All tools')}</a>
 			<a href={link('/recipes')}>{tr('Recipes')}</a>
 			<a href={link('/privacy')}>{tr('Privacy center')}</a>
 			<a href={link('/settings')}>{tr('Settings & offline')}</a>
 			<a href={link('/about')}>{tr('About & licences')}</a>
 			{#if SITE.source}<a href={SITE.source} rel="noopener noreferrer">{tr('Source code')}</a>{/if}
-			<SupportLink />
+			<span class="wide"><SupportLink /></span>
 		</nav>
 	</div>
 	<p class="container legal muted">
@@ -465,6 +476,14 @@
 			padding-inline: 8px;
 		}
 	}
+	@media (width < 600px) {
+		.bar {
+			padding-inline-start: var(--s-4);
+		}
+		.theme {
+			display: none;
+		}
+	}
 	@media (width < 375px), (800px <= width < 940px) {
 		.bar .word {
 			display: none;
@@ -519,7 +538,7 @@
 	}
 	main {
 		min-height: calc(100dvh - var(--header-h) - 160px);
-		padding-bottom: calc(var(--s-8) + 64px);
+		padding-bottom: var(--s-7);
 		outline: none;
 	}
 	@media (min-width: 800px) {
@@ -527,39 +546,74 @@
 			padding-bottom: var(--s-8);
 		}
 	}
+	/* Its end stays clear of the tab bar on phones. */
 	.foot {
 		border-top: 1px solid var(--line);
-		padding: var(--s-6) 0 calc(var(--s-6) + 72px + env(safe-area-inset-bottom));
+		padding: var(--s-5) 0 calc(var(--s-4) + 57px + env(safe-area-inset-bottom));
+		background: color-mix(in srgb, var(--surface) 55%, var(--bg));
 		font-size: var(--fs-14);
 	}
 	@media (min-width: 800px) {
 		.foot {
-			padding-bottom: var(--s-6);
+			padding: var(--s-7) 0 var(--s-6);
 		}
 	}
 	.cols {
 		display: grid;
-		gap: var(--s-5);
-	}
-	@media (min-width: 720px) {
-		.cols {
-			grid-template-columns: 1fr auto;
-		}
+		gap: var(--s-4);
 	}
 	.about {
 		display: flex;
 		flex-direction: column;
+		align-items: flex-start;
 		gap: var(--s-2);
 		max-width: 420px;
 	}
+	.foot h2 {
+		grid-column: 1 / -1;
+		font-size: var(--fs-14);
+		letter-spacing: -0.01em;
+	}
 	.foot nav {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, auto));
-		gap: 6px var(--s-6);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		align-content: start;
+		gap: 0 var(--s-2);
+	}
+	.wide {
+		grid-column: span 2;
 	}
 	.foot nav a {
-		min-height: 24px;
+		display: flex;
+		align-items: center;
+		min-height: 32px;
+		padding-block: 4px;
+		line-height: 1.3;
 		color: var(--muted);
+	}
+	@media (min-width: 720px) {
+		.cols {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: var(--s-6);
+		}
+		.about {
+			grid-column: 1 / -1;
+		}
+		.foot nav {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.foot h2 {
+			margin-block-end: var(--s-1);
+		}
+	}
+	@media (min-width: 1040px) {
+		.cols {
+			grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1.3fr);
+		}
+		.about {
+			grid-column: auto;
+			padding-inline-end: var(--s-5);
+		}
 	}
 	/* Fingers get 44 px targets in the header and footer. */
 	@media (pointer: coarse) {
@@ -575,8 +629,6 @@
 			height: 44px;
 		}
 		.foot nav a {
-			display: flex;
-			align-items: center;
 			min-height: 44px;
 		}
 	}
