@@ -111,7 +111,7 @@ interface JpegSegment {
 	end: number;
 }
 
-function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
+export function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
 	const segments: JpegSegment[] = [];
 	let o = 2;
 	while (o + 4 <= b.length) {
@@ -130,7 +130,7 @@ function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: numb
 	return { segments, scanStart: b.length };
 }
 
-const startsWithAscii = (b: Uint8Array, at: number, s: string) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
+export const startsWithAscii = (b: Uint8Array, at: number, s: string) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
 
 export function readMetadata(b: Uint8Array): ExifSummary {
 	const sum = emptySummary();

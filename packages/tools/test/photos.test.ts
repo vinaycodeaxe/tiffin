@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { crc32 } from 'node:zlib';
 import { collageLayout } from '../src/lib/collage';
+import { setDpi } from '../src/lib/dpi';
 import { padJpeg, setJpegDpi } from '../src/lib/jpeg';
 import {
 	customSpec,
@@ -15,7 +17,7 @@ import {
 	uncoveredEdges,
 	unmapPoint
 } from '../src/lib/passport';
-import { compose, hexColour, inkAlpha, inkBounds, inkColour, luminance, paperLevel, removeSpecks } from '../src/lib/signature';
+import { compose, hexColour, inkAlpha, inkBounds, inkColour, likeness, luminance, paperLevel, removeSpecks, stackedSignatures, stackLayout } from '../src/lib/signature';
 import { anchor, rotatedBounds, tileGrid, watermarkOptions } from '../src/lib/watermark';
 
 describe('passport geometry', () => {
@@ -134,6 +136,70 @@ describe('jpeg container edits', () => {
 		while (out[pos + 1] === 0xfe) pos += 2 + ((out[pos + 2]! << 8) | out[pos + 3]!);
 		expect([...out.subarray(pos)]).toEqual([...src.subarray(20)]);
 		expect(padJpeg(src, 10)).toBe(src);
+	});
+});
+
+describe('print resolution', () => {
+	const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+	const be = (n: number, size: number) => Array.from({ length: size }, (_, i) => (n >>> (8 * (size - 1 - i))) & 255);
+	const picture = [0xff, 0xdb, 0, 4, 1, 2, 0xff, 0xda, 0, 2, 9, 8, 7, 0xff, 0xd9];
+	const segment = (marker: number, body: number[]) => [0xff, marker, ...be(body.length + 2, 2), ...body];
+
+	/** A TIFF block with an orientation and a resolution of 72 per centimetre. */
+	function exif(le: boolean) {
+		const n = (value: number, size: number) => (le ? be(value, size).reverse() : be(value, size));
+		const entry = (tag: number, type: number, value: number[]) => [...n(tag, 2), ...n(type, 2), ...n(1, 4), ...value];
+		return [
+			...ascii(le ? 'II' : 'MM'), ...n(42, 2), ...n(8, 4), ...n(4, 2),
+			...entry(0x0112, 3, [...n(6, 2), 0, 0]),
+			...entry(0x011a, 5, n(62, 4)),
+			...entry(0x011b, 5, n(70, 4)),
+			...entry(0x0128, 3, [...n(3, 2), 0, 0]),
+			...n(0, 4), ...n(720, 4), ...n(10, 4), ...n(720, 4), ...n(10, 4)
+		];
+	}
+
+	it.each([true, false])('keeps the EXIF copy in a photo in step, little-endian: %s', (le) => {
+		const src = new Uint8Array([0xff, 0xd8, ...segment(0xe1, [...ascii('Exif\0\0'), ...exif(le)]), ...picture]);
+		const out = setDpi(src, 'image/jpeg', 300)!;
+		expect([...out.subarray(6, 18)]).toEqual([...ascii('JFIF\0'), 1, 1, 1, ...be(300, 2), ...be(300, 2)]);
+		const view = new DataView(out.buffer, 20 + 10);
+		const resolution = [62, 70].map((at) => view.getUint32(at, le) / view.getUint32(at + 4, le));
+		expect([...resolution, view.getUint16(10 + 3 * 12 + 8, le)]).toEqual([300, 300, 2]);
+		expect(view.getUint16(10 + 8, le)).toBe(6);
+		expect([...out.subarray(-picture.length)]).toEqual(picture);
+		// The file handed in is not touched.
+		expect([...src.subarray(12, 12 + 78)]).toEqual(exif(le));
+	});
+
+	it('corrects the resolution Photoshop saved for itself', () => {
+		const block = (id: number, name: string, data: number[]) => [...ascii('8BIM'), ...be(id, 2), name.length, ...ascii(name), ...(name.length % 2 ? [] : [0]), ...be(data.length, 4), ...data, ...(data.length % 2 ? [0] : [])];
+		const old = [...be(72 * 65536, 4), 0, 2, 0, 1, ...be(72 * 65536, 4), 0, 2, 0, 1];
+		const src = new Uint8Array([0xff, 0xd8, ...segment(0xed, [...ascii('Photoshop 3.0\0'), ...block(0x0404, 'odd', [1, 2, 3]), ...block(0x03ed, '', old)]), ...picture]);
+		const out = [...setDpi(src, 'image/jpeg', 200)!];
+		expect(out.slice(-picture.length - 16, -picture.length)).toEqual([...be(200 * 65536, 4), 0, 1, 0, 1, ...be(200 * 65536, 4), 0, 1, 0, 1]);
+	});
+
+	it('writes one valid pHYs chunk before the picture data of a PNG', () => {
+		const chunk = (type: string, data: number[]) => [...be(data.length, 4), ...ascii(type), ...data, ...be(crc32(new Uint8Array([...ascii(type), ...data])), 4)];
+		const signature = [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10];
+		const [header, data, end] = [chunk('IHDR', [0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0]), chunk('IDAT', [5, 6, 7]), chunk('IEND', [])];
+		const phys = chunk('pHYs', [...be(11811, 4), ...be(11811, 4), 1]);
+		const write = (...parts: number[][]) => [...setDpi(new Uint8Array([signature, ...parts].flat()), 'image/png', 300)!];
+		expect(write(header, data, end)).toEqual([signature, header, phys, data, end].flat());
+		expect(write(header, chunk('gAMA', [0, 0, 177, 143]), chunk('pHYs', [0, 0, 11, 19, 0, 0, 11, 19, 1]), data, end)).toEqual([signature, header, phys, chunk('gAMA', [0, 0, 177, 143]), data, end].flat());
+		// macOS screenshots carry an EXIF copy: it changes too, with a new checksum.
+		const old = exif(false);
+		const now = exif(false);
+		now.splice(62, 16, ...be(300, 4), ...be(1, 4), ...be(300, 4), ...be(1, 4));
+		now[10 + 3 * 12 + 9] = 2;
+		expect(write(header, chunk('eXIf', old), data, end)).toEqual([signature, header, phys, chunk('eXIf', now), data, end].flat());
+	});
+
+	it('leaves other formats and damaged EXIF alone', () => {
+		expect(setDpi(new Uint8Array([1, 2, 3]), 'image/webp', 300)).toBeNull();
+		const cut = new Uint8Array([0xff, 0xd8, ...segment(0xe1, [...ascii('Exif\0\0'), ...exif(true).slice(0, 30)]), ...picture]);
+		expect([...setDpi(cut, 'image/jpeg', 300)!.subarray(-picture.length)]).toEqual(picture);
 	});
 });
 
@@ -281,5 +347,66 @@ describe('collage layout', () => {
 		const c = collageLayout(many, { layout: 'column', columns: 0, width: 4000, gap: 20, fit: 'fill', maxPixels: 16_000_000 });
 		expect(c.W * c.H).toBeLessThanOrEqual(16_000_000);
 		expect(c.W).toBeLessThan(4000);
+	});
+});
+
+describe('three signatures', () => {
+	const W = 300;
+	const H = 400;
+	/** Ink on a page: zigzags that fill boxes, like signatures, and solid bars, like underlines. */
+	function ink(marks: [x: number, y: number, w: number, h: number, shape?: 'bar' | number][]) {
+		const alpha = new Uint8Array(W * H);
+		for (const [x, y, w, h, shape = 5] of marks)
+			for (let i = 0; i < w; i++) {
+				const at = shape === 'bar' ? null : Math.round(((Math.sin((i / w) * Math.PI * shape) + 1) / 2) * (h - 3));
+				for (let j = at ?? 0; j < (at === null ? h : at + 3); j++) alpha[(y + j) * W + x + i] = 255;
+			}
+		return alpha;
+	}
+	const rows = (marks: Parameters<typeof ink>[0]) => stackedSignatures(ink(marks), W, H)?.map((b) => [b.x, b.y, b.w, b.h]);
+
+	it('finds three stacked signatures, each with its own dots and underline', () => {
+		expect(rows([[40, 20, 200, 60], [60, 150, 180, 70], [50, 290, 190, 60]])).toEqual([[36, 16, 208, 68], [56, 146, 188, 78], [46, 286, 198, 68]]);
+		const underlined = [20, 150, 280].flatMap((y) => [[40, y, 200, 60], [60, y + 70, 150, 3, 'bar'], [90, y - 8, 4, 4, 'bar']] as Parameters<typeof ink>[0]);
+		expect(rows(underlined)).toEqual([[36, 8, 208, 89], [36, 138, 208, 89], [36, 268, 208, 89]]);
+	});
+
+	it('refuses anything else: one, two or four signatures, or one with a name and date under it', () => {
+		expect(rows([[40, 150, 200, 80]])).toBeUndefined();
+		expect(rows([[40, 20, 200, 60], [40, 200, 200, 60]])).toBeUndefined();
+		expect(rows([20, 110, 200, 290].map((y) => [40, y, 200, 50]))).toBeUndefined();
+		expect(rows([[40, 40, 220, 120], [60, 200, 160, 24], [60, 260, 110, 22]])).toBeUndefined();
+	});
+
+	it('tells a copy from a second signing', () => {
+		const mark = (x: number, y: number, w: number, h: number, waves: number) => {
+			const alpha = ink([[x, y, w, h, waves]]);
+			return { alpha, w: W, box: inkBounds(alpha, W, H, 0)! };
+		};
+		const first = mark(20, 20, 200, 60, 5);
+		expect(likeness(first, first)).toBeCloseTo(1, 6);
+		// The same photo saved at half the size.
+		const [w, h] = [W / 2, H / 2];
+		const alpha = Uint8Array.from({ length: w * h }, (_, i) => {
+			const at = 2 * (Math.floor(i / w) * W + (i % w));
+			return (first.alpha[at]! + first.alpha[at + 1]! + first.alpha[at + W]! + first.alpha[at + W + 1]!) / 4;
+		});
+		expect(likeness(first, { alpha, w, box: inkBounds(alpha, w, h, 0)! })).toBeGreaterThan(0.965);
+		expect(likeness(first, mark(20, 20, 200, 60, 5.6))).toBeLessThan(0.9);
+	});
+
+	it('gives each signature its own row, inside the form and apart from the next', () => {
+		for (const sameScale of [true, false]) {
+			const boxes = stackLayout([{ w: 900, h: 300 }, { w: 1200, h: 200 }, { w: 300, h: 280 }], 400, 500, sameScale);
+			boxes.forEach((b, i) => {
+				expect(b.x).toBeGreaterThanOrEqual(19.9);
+				expect(b.x + b.w).toBeLessThanOrEqual(380.1);
+				if (i) expect(b.y - boxes[i - 1]!.y - boxes[i - 1]!.h).toBeGreaterThanOrEqual(34.9);
+				expect(b.w / b.h).toBeCloseTo([3, 6, 300 / 280][i]!, 6);
+			});
+			expect(boxes[0]!.y).toBeGreaterThanOrEqual(19.9);
+			expect(boxes[2]!.y + boxes[2]!.h).toBeLessThanOrEqual(480.1);
+			expect(boxes[0]!.w / 900 === boxes[2]!.w / 300).toBe(sameScale);
+		}
 	});
 });

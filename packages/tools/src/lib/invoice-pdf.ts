@@ -2,7 +2,8 @@
 import { LineCapStyle, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage, type RGB } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 import QRCode from 'qrcode';
-import { amountInWords, computeTotals, currency, docTexts, docTitle, money, stateName, upiLink, validUpi, type InvoiceDoc, type Party } from './invoice';
+import { amountInWords, computeTotals, currency, docTexts, docTitle, money, stateName, type InvoiceDoc, type Party } from './invoice';
+import { upiLink, validUpi } from './upi';
 import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 
 const PAGE: [number, number] = [595.28, 841.89];

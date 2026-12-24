@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		accepts,
+		combines,
 		encodeRecipe,
 		formatBytes,
 		paramActive,
@@ -59,7 +60,7 @@
 	let officeBusy = $state(false);
 	let runs = $state(0);
 
-	const reduce = $derived(tool.batch === 'reduce');
+	const reduce = $derived(combines(tool, params));
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
 	const privateChoices = $derived(
 		zipSelection ||
@@ -144,8 +145,8 @@
 			'image-crop': () => import('./CropAssist.svelte'),
 			'image-areas': () => import('./AreasAssist.svelte'),
 			'image-palette': () => import('./PaletteAssist.svelte'),
-			'zip-contents': () => import('./ZipAssist.svelte'),
 			'image-trace': () => import('./TraceAssist.svelte'),
+			'zip-contents': () => import('./ZipAssist.svelte'),
 			'archive-tree': () => import('./ArchiveAssist.svelte')
 		};
 		const load = tool.ui ? map[tool.ui] : undefined;
@@ -169,7 +170,6 @@
 		addTFiles(t);
 	}
 
-	function move(from: number, to: number) {
 	/** Drawn on the device after a click, and never put on the shelf as an input. */
 	async function trySample() {
 		const started = revision;
@@ -184,6 +184,7 @@
 		sample = true;
 	}
 
+	function move(from: number, to: number) {
 		if (to < 0 || to >= files.length) return;
 		const next = [...files];
 		const [m] = next.splice(from, 1);
@@ -296,13 +297,13 @@
 				</Button>
 			</div>
 		{/if}
-		{#if initials}
 		{#if tool.ui === 'image-trace' && !files.length}
 			<div class="card inputs">
 				<p>{tr('No picture to hand? Trace a small sample logo to see what you get.')}</p>
 				<Button icon="spline" onclick={trySample}>{tr('Try a sample logo')}</Button>
 			</div>
 		{/if}
+		{#if initials}
 			{#await import('./FaviconAssist.svelte')}
 				<p role="status">{tr('Opening icon editor…')}</p>
 			{:then { default: Editor }}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRecipe, runPipeline, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { combines, normalizeRecipe, runPipeline, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
@@ -72,6 +72,21 @@ describe('catalog integrity', () => {
 		expect(step).toMatchObject({ v: 2, params: { ...params, gain: 0, channels: 'keep' } });
 		const podcast = starterRecipes.find((recipe) => recipe.id === 'podcast-ready-audio')!;
 		expect(podcast.steps.at(-1)).toEqual({ tool: step.tool, v: step.v, params });
+	});
+
+	it('leaves saved compress, resize and signature steps as they were before minimum sizes, DPI and three signatures', () => {
+		const steps: Recipe['steps'] = [
+			{ tool: 'image.compress', v: 1, params: { mode: 'target', targetKB: 100 } },
+			{ tool: 'image.resize', v: 2, params: { preset: 'custom', width: 800, height: 0 } },
+			{ tool: 'image.signature', v: 2, params: { output: 'custom-form', minKB: 10, maxKB: 20 } }
+		];
+		const recipe: Recipe = { schema: 'recipe/1', name: 'Form', steps };
+		expect(validateRecipe(recipe, registry)).toEqual([]);
+		const [compress, resize, signature] = normalizeRecipe(recipe, registry).steps;
+		expect(compress!.params).toMatchObject({ targetKB: 100, minKB: 0 });
+		expect(resize!.params).toMatchObject({ width: 800, printDpi: 0 });
+		expect(signature!.params).toMatchObject({ output: 'custom-form', minKB: 10, maxKB: 20 });
+		expect(combines(registry.require('image.signature'), signature!.params)).toBe(false);
 	});
 
 	it('preserves v1 crop sizing, resize presets and the original favicon files', () => {

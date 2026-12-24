@@ -43,6 +43,27 @@ const tools: ToolMeta[] = [
 		batch: 'map',
 		params: [{ id: 'join', label: 'Join', type: 'boolean', default: false }],
 		then: { when: 'join', tool: 'zip', minFiles: 2 }
+	},
+	{
+		...base,
+		id: 'img.one-or-all',
+		title: 'One or all',
+		accepts: ['text/plain'],
+		produces: ['text/plain'],
+		batch: 'map',
+		params: [
+			{
+				id: 'output',
+				label: 'Output',
+				type: 'select',
+				default: 'each',
+				options: [
+					{ value: 'each', label: 'Each' },
+					{ value: 'all', label: 'All' }
+				]
+			}
+		],
+		combine: { when: 'output', equals: 'all' }
 	}
 ];
 const registry = new ToolRegistry(tools);
@@ -201,5 +222,16 @@ describe('runPipeline', () => {
 		);
 		expect(single.files.map((f) => f.name)).toEqual(['a']);
 		expect(logs.some((l) => /Join skipped: needs at least 2/.test(l))).toBe(true);
+	});
+
+	it('hands a per-file tool all its files at once while ToolMeta.combine says so', async () => {
+		const files = [txt('a', 'x'), txt('b', 'y'), txt('c', 'z')];
+		const run = async (params?: Record<string, string>) => {
+			const calls: string[] = [];
+			await runPipeline([{ tool: 'img.upper' }, { tool: 'img.one-or-all', params }], files, { registry, executor: executor(calls), concurrency: 1 });
+			return calls.filter((c) => c.startsWith('img.one'));
+		};
+		expect(await run({ output: 'all' })).toEqual(['img.one-or-all:a+b+c']);
+		expect(await run()).toEqual(['img.one-or-all:a', 'img.one-or-all:b', 'img.one-or-all:c']);
 	});
 });

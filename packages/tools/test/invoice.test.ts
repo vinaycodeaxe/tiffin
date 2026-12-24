@@ -15,12 +15,11 @@ import {
 	money,
 	nextSequence,
 	normalizeDoc,
-	upiLink,
 	validateGstin,
-	validUpi,
 	type InvoiceDoc
 } from '../src/lib/invoice';
 import { invoicePdf, prettyDate } from '../src/lib/invoice-pdf';
+import { readUpi, upiAmount, upiLink, upiProblem, validUpi } from '../src/lib/upi';
 import { ctx, pdfLines } from './helpers';
 
 /** Text drawn with pdf-lib (`<hex> Tj` inside Flate streams), enough to check what a PDF says. */
@@ -176,6 +175,23 @@ describe('document helpers', () => {
 		expect(upiLink({ vpa: 'chai@okhdfc', name: 'Chai & Co', amount: 1234.5, note: 'Invoice INV-1' })).toBe('upi://pay?pa=chai@okhdfc&pn=Chai%20%26%20Co&am=1234.50&cu=INR&tn=Invoice%20INV-1');
 		expect(validUpi('chai@okhdfc')).toBe(true);
 		expect(validUpi('not a vpa')).toBe(false);
+		// Without an amount the payer types one, so the link leaves it out rather than asking for ₹0.
+		expect(upiLink({ vpa: ' chai@okhdfc ', name: 'Chai', amount: 0, note: '' })).toBe('upi://pay?pa=chai@okhdfc&pn=Chai&cu=INR');
+		// The note stops at 50 characters, here in the middle of an emoji.
+		expect(upiLink({ vpa: 'a.b@ybl', name: 'B', amount: 0, note: `${'x'.repeat(49)}😀` })).toMatch(/&tn=x{49}$/);
+	});
+
+	it('checks UPI IDs and amounts, and reads codes back', () => {
+		expect(upiProblem('')).toBe('');
+		for (const id of ['chai@okhdfcbank', '9876543210@ybl', '0001234567@HDFC0000001.ifsc.npci']) expect(upiProblem(id)).toBe('');
+		expect(upiProblem('chai@gmail.com')).toMatch(/email/);
+		for (const id of ['chai', 'chai@', '@ybl', 'chai shop@ybl']) expect(upiProblem(id)).toMatch(/name@bank/);
+		expect(['', '250', '99.5', '₹1,50,000.75'].map(upiAmount)).toEqual([0, 250, 99.5, 150000.75]);
+		expect(['0', '-5', '1.234', '1e3', 'ten', '100000000'].map(upiAmount)).toEqual(Array(6).fill(null));
+		const payment = { vpa: 'chai@okhdfc', name: 'चाय & Co', amount: 99.5, note: 'Table 4 + tip' };
+		expect(readUpi(upiLink(payment))).toEqual(payment);
+		expect(readUpi('UPI://pay?pa=a.b@ybl')).toEqual({ vpa: 'a.b@ybl', name: '', amount: 0, note: '' });
+		for (const text of ['https://example.com?pa=a@ybl', 'upi://pay?pn=Nobody', 'upi://payday?pa=a@ybl']) expect(readUpi(text)).toBeNull();
 	});
 });
 

@@ -107,10 +107,16 @@
 	const mediaPreview = $derived(
 		results.length === 1 && /^(video|audio)\//.test(results[0]!.type) ? results[0]! : null
 	);
+	/** One picture made from several: nothing to compare it with, but it still needs a look. */
+	const combined = $derived(
+		results.length === 1 && inputs.length > 1 && isPreviewableImage(results[0]!.type)
+			? results[0]!
+			: null
+	);
 	let mediaUrl = $state<string | null>(null);
 	let mediaEl: HTMLMediaElement | undefined = $state();
 	$effect(() => {
-		const f = mediaPreview;
+		const f = mediaPreview ?? combined;
 		if (!f) return;
 		const u = URL.createObjectURL(f.blob);
 		mediaUrl = u;
@@ -191,6 +197,10 @@
 
 	{#if compare}
 		<CompareSlider before={compare.before} after={compare.after} />
+	{/if}
+
+	{#if combined && mediaUrl}
+		<img class="combined" src={mediaUrl} alt={tr('Result')} />
 	{/if}
 
 	{#if mediaPreview && mediaUrl}
@@ -429,6 +439,13 @@
 	.extras p {
 		margin-top: var(--s-1);
 		text-wrap: pretty;
+	}
+	.combined {
+		justify-self: center;
+		max-width: 100%;
+		max-height: min(60vh, 520px);
+		border: 1px solid var(--line);
+		border-radius: var(--r-input);
 	}
 	.text-preview {
 		display: grid;

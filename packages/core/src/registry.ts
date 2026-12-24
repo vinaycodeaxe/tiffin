@@ -145,6 +145,11 @@ function coerce(spec: ParamSpec, raw: Json | undefined): Json {
 	}
 }
 
+/** With these settings, does the tool make one result from all its files instead of one per file? */
+export function combines({ batch, combine }: Pick<ToolMeta, 'batch' | 'combine'>, params: Params): boolean {
+	return batch === 'reduce' || (!!combine && params[combine.when] === combine.equals);
+}
+
 /** Is this param currently visible/active given the other values? */
 export function paramActive(spec: ParamSpec, values: Params): boolean {
 	if (!spec.showIf) return true;
