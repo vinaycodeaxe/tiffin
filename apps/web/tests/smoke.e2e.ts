@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
 import type { Locator, Page, Route } from '@playwright/test';
 import { HOST_FILES, securityHeaders } from '../security.config.js';
-import { basePath, connectOrigins, siteUrl, sourceUrl } from '../site.config.js';
+import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from '../site.config.js';
 import {
 	captureClipboard,
 	expect,
@@ -17,6 +17,7 @@ import {
 import { icoImages, pngSize } from './formats';
 import { baseURL, hostHeaders, server, vendorFile } from './hosting';
 import { recipes } from '../../../packages/tools/src/recipes';
+import { PACK_CACHE } from '../src/lib/cache-names';
 import { categoryLinks } from '../src/lib/nav';
 import { starterGuide } from '../src/routes/recipes/[id]/guides.server';
 
@@ -785,6 +786,18 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 				await page.getByRole('button', { name: 'Query with SQL' }).click();
 			},
 			shows: (page) => page.getByRole('heading', { level: 1, name: /SQL/ })
+		},
+		{
+			what: 'sample for a tool',
+			path: 'tools/image-to-svg',
+			use: (page) => page.getByRole('button', { name: 'Try a sample' }).click(),
+			shows: (page) => page.getByRole('region', { name: 'Input files' })
+		},
+		{
+			what: 'sample picture for the colour picker',
+			path: 'tools/colour-picker',
+			use: (page) => page.getByRole('button', { name: 'Try a sample picture' }).click(),
+			shows: (page) => page.getByRole('application')
 		}
 	];
 	for (const { what, path, code, use, shows } of PARTS)
@@ -805,6 +818,47 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			await expect(shows(page)).toBeVisible();
 			await expect(failed).toHaveCount(0);
 		});
+
+	test("Settings says so when it can't remove the Office engine, and then removes it", async ({
+		page,
+		guard
+	}) => {
+		guard.allow(/^Failed to load resource/);
+		const packs = JSON.parse(readFileSync('../../packages/tools/src/ai/packs.json', 'utf8')) as {
+			id: string;
+			files: { path: string }[];
+		}[];
+		const from = new URL(packsUrl ? packsUrl.replace(/\/?$/, '/') : 'models/', baseURL).href;
+		const urls = packs
+			.find((pack) => pack.id === 'office')!
+			.files.map(({ path }) => from + path.slice('/models/'.length));
+		// Settings goes by the addresses that are saved, so empty files stand in for the real ones.
+		await page.goto('about');
+		await page.evaluate(
+			async ([name, urls]) => {
+				const cache = await caches.open(name);
+				for (const url of urls) await cache.put(url, new Response(''));
+			},
+			[PACK_CACHE, urls] as const
+		);
+		await page.getByRole('link', { name: 'Settings', exact: true }).click();
+		const engine = page.getByRole('listitem').filter({ hasText: 'LibreOffice' });
+		const remove = engine.getByRole('button', { name: 'Remove Office engine' });
+		await expect(remove).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		await page.route(LATER, (route) => route.abort());
+		await remove.click();
+		await expect(engine).toContainText("This tool couldn't load.");
+		await page.unroute(LATER);
+		await remove.click();
+		await expect(remove).toHaveCount(0);
+		await expect(engine).not.toContainText("This tool couldn't load.");
+		const left = await page.evaluate(
+			async (name) => (await (await caches.open(name)).keys()).map((request) => request.url),
+			PACK_CACHE
+		);
+		expect(left.filter((url) => urls.includes(url))).toEqual([]);
+	});
 
 	test("a 2FA image scan says so when its scanner can't load, and recovers", async ({
 		page,
