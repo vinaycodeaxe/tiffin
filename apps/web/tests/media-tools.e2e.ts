@@ -12,57 +12,10 @@ import {
 	MkvOutputFormat,
 	Output
 } from 'mediabunny';
+import { CLIP_SECONDS, clipFor, copiedFrom, media, MIME, probe } from './clips';
 import { downloaded, expect, jpegSize, readZip, stubWorkers, test } from './fixtures';
 import { imagePixels } from './formats';
 import { crossings, makeWav, wavSamples } from './wav';
-
-const media = (name: string) => readFileSync(new URL(`./media/${name}`, import.meta.url));
-const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', wav: 'audio/wav' };
-const CLIP_SECONDS = 1.25;
-
-/** Container, duration and tracks of a produced file, read in Node. */
-async function probe(data: Buffer) {
-	const input = new Input({ source: new BufferSource(data), formats: ALL_FORMATS });
-	const video = await input.getPrimaryVideoTrack();
-	const audio = await input.getPrimaryAudioTrack();
-	return {
-		mime: (await input.getMimeType()).split(';')[0],
-		duration: await input.computeDuration(),
-		video: video
-			? { codec: video.codec, width: video.displayWidth, height: video.displayHeight }
-			: null,
-		audio: audio ? { codec: audio.codec, channels: audio.numberOfChannels } : null
-	};
-}
-
-/** The first encoded packets of each track, as base64. */
-async function firstPackets(data: Buffer, count: number): Promise<Record<string, string[]>> {
-	const input = new Input({ source: new BufferSource(data), formats: ALL_FORMATS });
-	const out: Record<string, string[]> = {};
-	for (const track of [await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()]) {
-		if (!track) continue;
-		const list: string[] = [];
-		for await (const packet of new EncodedPacketSink(track).packets()) {
-			list.push(Buffer.from(packet.data).toString('base64'));
-			if (list.length === count) break;
-		}
-		out[track.type] = list;
-	}
-	return out;
-}
-
-/** Whether each track of `out` starts with packets byte-identical to a run of `source`'s: copied, not re-encoded. */
-async function copiedFrom(out: Buffer, source: Buffer): Promise<Record<string, boolean>> {
-	const ours = await firstPackets(out, 4);
-	// A copy may start a packet or two later (e.g. without AAC's priming packets), never earlier.
-	const theirs = await firstPackets(source, 12);
-	return Object.fromEntries(
-		Object.entries(ours).map(([type, list]) => {
-			const from = theirs[type]?.indexOf(list[0]!) ?? -1;
-			return [type, from >= 0 && list.every((p, i) => theirs[type]![from + i] === p)];
-		})
-	);
-}
 
 const peak = (a: Float32Array) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 const rms = (a: Float32Array) =>
@@ -180,26 +133,6 @@ function gifFrames(gif: Buffer): { frames: number; loops: boolean } {
 		} else throw new Error(`Unexpected GIF block 0x${gif[at]!.toString(16)} at ${at}`);
 	}
 	return { frames, loops };
-}
-
-/** A fixture clip this browser can decode (open codecs first), or null when it has no usable decoder. */
-async function clipFor(page: Page): Promise<'webm' | 'mp4' | null> {
-	return page.evaluate(async () => {
-		if (typeof VideoDecoder === 'undefined' || typeof AudioDecoder === 'undefined') return null;
-		const can = async (video: string, audio: string, rate: number) =>
-			(await VideoDecoder.isConfigSupported({ codec: video, codedWidth: 320, codedHeight: 240 }))
-				.supported &&
-			(
-				await AudioDecoder.isConfigSupported({
-					codec: audio,
-					sampleRate: rate,
-					numberOfChannels: 2
-				})
-			).supported;
-		if (await can('vp09.00.10.08', 'opus', 48000)) return 'webm';
-		if (await can('avc1.42001f', 'mp4a.40.2', 48000)) return 'mp4';
-		return null;
-	});
 }
 
 /** Open a tool page and add a fixture; `'clip'` picks whichever clip this browser can decode. */

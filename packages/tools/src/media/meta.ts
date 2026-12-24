@@ -18,6 +18,7 @@ export const transcribe = defineTool({
 	heavy: true,
 	packs: ['asr-tiny'],
 	memoryFactor: 6,
+	next: ['media.subtitle-editor'],
 	params: [
 		{
 			id: 'model',
@@ -822,5 +823,273 @@ export const mergeMedia = defineTool({
 		steps: ['Drop the clips and put them in order.', 'Pick MP4, or a sound-only format such as MP3.', 'Press Run, then save the joined file.'],
 		limits: ['Clips are re-encoded, which takes about as long as playing them on a fast computer.', 'Clips without sound get silence; sound-only files get a black picture in a video.'],
 		faq: [{ q: 'Can I join an MP4 and a WebM?', a: 'Yes — any formats your browser can play can be joined; the result uses one format throughout.' }]
+	}
+});
+
+const mediaStudio = {
+	version: 1,
+	category: 'media',
+	kind: 'studio',
+	temporary: true,
+	batch: 'none',
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	params: []
+} satisfies Partial<ToolMeta>;
+
+export const addMusic = defineTool({
+	...mediaStudio,
+	id: 'media.add-music',
+	title: 'Add music to video',
+	summary: 'Replace a video’s sound or put music underneath, with volume, fades and looping.',
+	keywords: ['add audio to video', 'add song to video', 'add sound to video', 'replace audio in video', 'change video sound', 'background music', 'voice over video', 'put music on video', 'soundtrack', 'mix audio and video'],
+	icon: 'disc-3',
+	accepts: ['video/*', 'audio/*'],
+	produces: VIDEO_OUT,
+	maxFiles: 2,
+	needs: ['webcodecs'],
+	ui: 'add-music',
+	seo: {
+		title: 'Add audio to video — music, voice-over or a new soundtrack',
+		answer: 'Put a song, voice-over or any other sound on a video in your browser. Replace the original sound or keep it with the music underneath. The picture stays as it was.',
+		steps: [
+			'Choose a video, then a music or voice file. “Try a sample” brings both.',
+			'Choose whether to keep the video’s own sound. Set the volumes, where the music starts and the fades.',
+			'Select “Make video”, listen to the result, then download it.'
+		],
+		limits: [
+			'Use music you have the right to use. Adding a song here doesn’t give you permission to publish it.',
+			'The picture is copied without re-encoding whenever the file type allows, which is nearly always. Only the sound is new.',
+			'The size limit depends on your device and is shown in the tool.',
+			'Titles, places and subtitle tracks stored inside the video are not copied.'
+		],
+		faq: [
+			{ q: 'How do I keep people talking and add quiet music?', a: 'Choose “Keep the video’s sound” and lower the music volume. Around 20 to 30% usually sits well under speech.' },
+			{ q: 'What if the music is shorter than the video?', a: 'Turn on “Repeat the music until the video ends” to loop it. Leave it off and the rest of the video plays without music.' }
+		]
+	}
+});
+
+export const photoSlideshow = defineTool({
+	...mediaStudio,
+	id: 'media.slideshow',
+	title: 'Photo slideshow',
+	summary: 'Turn photos into a video with captions, transitions and music, in landscape, portrait or square.',
+	keywords: ['slideshow', 'slideshow maker', 'photo to video', 'photos to video', 'image to video', 'images to video', 'jpg to video', 'photo video maker', 'photo movie', 'birthday video', 'memories video', 'photo montage', 'slide show with music'],
+	icon: 'gallery-horizontal-end',
+	accepts: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/heic', 'image/heif', 'audio/*'],
+	produces: ['video/mp4', 'video/webm'],
+	maxFiles: 101,
+	needs: ['webcodecs', 'offscreen-canvas'],
+	ui: 'slideshow',
+	seo: {
+		title: 'Photo slideshow maker — photos to video with music',
+		answer: 'Make a video from your photos on your device. Set the order, how long each one shows, captions and a transition, then add music if you like. No watermark.',
+		steps: [
+			'Add your photos and put them in order. “Try sample photos” shows how it works.',
+			'Set the time for each photo, write captions and choose a transition and shape.',
+			'Play the preview. Add music if you want it, then select “Make video” and download the result.'
+		],
+		limits: [
+			'Up to 100 photos and 10 minutes on a computer, or 40 photos and 5 minutes on a phone or tablet.',
+			'Animated images show their first frame only.',
+			'The video is an MP4 where your browser can make one, otherwise a WebM.',
+			'Use photos and music you have the right to use.'
+		],
+		faq: [
+			{ q: 'Which shape should I choose?', a: 'Portrait fills a phone screen for stories and reels, landscape suits TVs and computers, and square works in most feeds.' },
+			{ q: 'Will my photos be cropped?', a: 'Not unless you ask. “Show the whole photo” keeps every edge and fills the space around it. “Fill the frame and crop the edges” does what it says.' }
+		]
+	}
+});
+
+export const splitVideo = defineTool({
+	id: 'media.split',
+	version: 1,
+	title: 'Split video into parts',
+	summary: 'Cut a long video into numbered parts of 30, 60 or 90 seconds, any length, or equal shares.',
+	category: 'media',
+	keywords: ['split video', 'video splitter', 'cut video into parts', 'divide video', 'split video for status', 'whatsapp status', 'story splitter', '30 second parts', 'split mp4', 'long video to short parts'],
+	icon: 'square-split-horizontal',
+	kind: 'transform',
+	accepts: ['video/*'],
+	produces: VIDEO_OUT,
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	offlineReady: true,
+	needs: ['webcodecs'],
+	memoryFactor: 3,
+	ui: 'split-plan',
+	next: ['media.compress', 'media.merge'],
+	params: [
+		{
+			id: 'by',
+			label: 'Length of each part',
+			type: 'select',
+			default: '30',
+			options: [
+				{ value: '30', label: '30 seconds' },
+				{ value: '60', label: '60 seconds' },
+				{ value: '90', label: '90 seconds' },
+				{ value: 'custom', label: 'A length I choose' },
+				{ value: 'parts', label: 'Equal parts' }
+			]
+		},
+		{ id: 'seconds', label: 'Seconds in each part', type: 'number', default: 45, min: 1, max: 3600, unit: 's', showIf: { param: 'by', equals: 'custom' } },
+		{ id: 'parts', label: 'Number of parts', type: 'number', default: 3, min: 2, max: 100, showIf: { param: 'by', equals: 'parts' } },
+		{
+			id: 'method',
+			label: 'How to cut',
+			type: 'select',
+			default: 'quick',
+			options: [
+				{ value: 'quick', label: 'Quick' },
+				{ value: 'exact', label: 'Exact' }
+			],
+			help: 'Quick cuts without re-encoding, so nothing loses quality, but parts may start slightly early. Exact re-encodes to start each part on time, which takes longer.'
+		},
+		strip(true)
+	],
+	seo: {
+		title: 'Split video for status — 30, 60 or 90 second parts',
+		answer: 'Split a long video into numbered parts for a status, a story or a chat. Choose 30, 60 or 90 seconds, your own length, or a number of equal parts. It all happens on your device.',
+		steps: [
+			'Drop a video, or select “Try a sample video”.',
+			'Choose the length of each part, or how many equal parts you want.',
+			'Press Run, then save the parts one by one or all at once as a ZIP.'
+		],
+		limits: [
+			'A quick cut can only start where the video stores a whole picture, usually every few seconds. Parts start there, slightly early, and none is longer than you asked unless the video has no closer place to cut.',
+			'An exact cut re-encodes the video, which can take as long as playing it.',
+			'Up to 100 parts. A leftover under half a second joins the last part.'
+		],
+		faq: [
+			{ q: 'Is anything missing between the parts?', a: 'No. Each part begins where the one before it ended. To put them back together, use “Join videos & audio”.' },
+			{ q: 'How is this different from Trim?', a: 'Trim keeps one piece of a video. This keeps all of it, in several files.' }
+		]
+	}
+});
+
+export const subtitleEditor = defineTool({
+	...mediaStudio,
+	id: 'media.subtitle-editor',
+	title: 'Subtitle editor',
+	summary: 'Open SRT or VTT subtitles, fix the text and timing beside your video, and save either format.',
+	keywords: ['subtitles', 'srt editor', 'vtt editor', 'edit subtitles', 'subtitle sync', 'shift subtitles', 'subtitle delay', 'fix subtitle timing', 'srt to vtt', 'vtt to srt', 'subtitle converter', 'caption editor', 'overlapping subtitles', 'create subtitles'],
+	icon: 'text-cursor-input',
+	accepts: ['application/x-subrip', 'text/vtt', '.srt', '.vtt', 'video/*'],
+	produces: ['application/x-subrip', 'text/vtt'],
+	maxFiles: 2,
+	ui: 'subtitle-editor',
+	seo: {
+		title: 'Subtitle editor — sync, fix and convert SRT and VTT',
+		answer: 'Correct subtitles in your browser. Edit the words and times, move everything earlier or later, stretch subtitles that drift, fix overlaps, and save as SRT or VTT.',
+		steps: [
+			'Open an .srt or .vtt file, start a new one, or select “Try an example”.',
+			'Open the video too if you have it. It stays on your device and shows the subtitles as you edit.',
+			'Choose a line to change its text or times. Use “Fix timing” to move or stretch them all, then save as SRT or VTT.'
+		],
+		limits: [
+			'Up to 5,000 lines and 5 MB. Your work is not saved automatically, so download it before you leave.',
+			'Some video formats don’t play in every browser. You can still edit the subtitles without a preview.',
+			'Colours and fonts in SRT files are not kept when saving as VTT. Comments between VTT lines are not kept.'
+		],
+		faq: [
+			{ q: 'My subtitles are always two seconds late. What do I do?', a: 'Open “Fix timing”, enter −2 under “Move all lines” and apply. If they are right at the start but drift later, use “Match two times” or “Change frame rate” instead.' },
+			{ q: 'How do I put the subtitles on the video itself?', a: 'Save the file, then use “Burn subtitles into video”. To make subtitles from speech, start with “Transcribe audio & video”.' }
+		]
+	}
+});
+
+export const instrumentTuner = defineTool({
+	...soundStudio,
+	id: 'media.tuner',
+	ui: 'tuner',
+	title: 'Instrument tuner',
+	summary: 'Tune a guitar, bass, ukulele, violin or anything else by microphone, with clear directions.',
+	keywords: ['guitar tuner', 'bass tuner', 'ukulele tuner', 'violin tuner', 'chromatic tuner', 'online tuner', 'tune guitar', 'pitch detector', 'note finder', 'a440', 'what note is this'],
+	icon: 'guitar',
+	accepts: [],
+	minFiles: 0,
+	maxFiles: 0,
+	produces: [],
+	seo: {
+		title: 'Guitar tuner — bass, ukulele, violin and any note',
+		answer: 'Play one string and see its note, how far off it is and whether to tighten or loosen it. The sound is measured on your device and never recorded.',
+		steps: [
+			'Choose your instrument, or “Any note”.',
+			'Select “Start tuning” and allow the microphone. Play one string at a time and let it ring.',
+			'Turn the peg the way the tuner says until it reads “In tune”. Select Stop when you finish.'
+		],
+		limits: [
+			'It hears one note at a time, not chords. A quiet room and a device close to the instrument help.',
+			'Strings are matched to standard tuning. For any other tuning, choose “Any note”.',
+			'The microphone turns off when you stop, leave the page or switch tabs, and after two minutes without a note.'
+		],
+		faq: [
+			{ q: 'Can I see how it works without an instrument?', a: 'Yes. “Try a sample note” runs the tuner on a generated string that is slightly flat. It needs no microphone and makes no sound.' },
+			{ q: 'What is the reference pitch?', a: 'The frequency of the A above middle C. Most music uses 440 Hz. Change it to match an orchestra, a recording or an instrument that can’t be retuned.' }
+		]
+	}
+});
+
+export const toneGenerator = defineTool({
+	...soundStudio,
+	id: 'media.tone',
+	ui: 'tone',
+	title: 'Tone generator',
+	summary: 'Play a tone, a sweep or noise at any frequency from 20 to 20,000 Hz, or save it as a WAV.',
+	keywords: ['frequency generator', 'sine wave generator', 'test tone', 'sound frequency', 'frequency sweep', 'white noise generator', 'pink noise', 'brown noise', 'speaker test', '440 hz', 'signal generator', 'beep'],
+	icon: 'waves',
+	accepts: [],
+	minFiles: 0,
+	maxFiles: 0,
+	produces: ['audio/wav'],
+	seo: {
+		title: 'Tone generator — sine waves, sweeps and noise',
+		answer: 'Play a steady tone, a rising or falling sweep, or white, pink or brown noise in your browser. Check speakers, tune by ear or save the sound as a WAV file.',
+		steps: [
+			'Turn your device’s volume down, then choose a tone, a sweep or noise.',
+			'Set the frequency and select Play. It starts quietly and fades in. Raise the level slowly if you need to.',
+			'To keep the sound, set a length and select “Save WAV”.'
+		],
+		limits: [
+			'The level stops at half of full volume, but your device can still make it loud. Take headphones off before trying high levels, and stop if it hurts.',
+			'This is not a hearing test. Speakers and headphones play some frequencies weakly or not at all, so not hearing a tone says nothing about your ears.',
+			'Saved sounds are 1 to 60 seconds long, 48 kHz and 16-bit.'
+		]
+	}
+});
+
+export const teleprompter = defineTool({
+	...soundStudio,
+	id: 'media.teleprompter',
+	ui: 'teleprompter',
+	title: 'Teleprompter',
+	summary: 'Read a script that scrolls at your speaking speed, mirrored for prompter glass if you need it.',
+	keywords: ['autocue', 'online teleprompter', 'scrolling script', 'auto scroll text', 'mirrored text', 'speech prompter', 'script reader', 'video script', 'presentation notes', 'read while recording'],
+	icon: 'scroll-text',
+	accepts: ['text/plain', 'text/markdown'],
+	minFiles: 0,
+	produces: ['text/plain'],
+	seo: {
+		title: 'Teleprompter — scroll and mirror your script',
+		answer: 'Paste a script and read it as it scrolls, full screen and at a speed set in words a minute. It works with a keyboard or a presentation remote and keeps the screen awake where the browser can.',
+		steps: [
+			'Paste or type your script, open a text file, or select “Try an example”.',
+			'Set your speaking speed and text size. Turn on the mirrored view for a glass prompter.',
+			'Select “Open prompter”, then press Space or the next button on your remote to start and pause.'
+		],
+		limits: [
+			'Your script is private: it stays in this tab and is not saved automatically. Download it to keep your changes.',
+			'Up to 100,000 characters.',
+			'Some browsers can’t keep the screen awake. The tool tells you, so you can change your device’s sleep setting first.'
+		],
+		faq: [
+			{ q: 'Which keys can I use?', a: 'Space, Enter or Page Down starts and pauses. Page Up or the left arrow goes back a paragraph. The up and down arrows change the speed, plus and minus change the text size, M mirrors the text, Home starts over and Escape closes the prompter.' },
+			{ q: 'How fast should it scroll?', a: 'Around 130 words a minute suits most people. Slow down for complicated subjects or new listeners.' }
+		]
 	}
 });

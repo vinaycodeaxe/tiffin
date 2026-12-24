@@ -375,7 +375,55 @@ const related: Record<string, string[]> = {
 	'media.info': ['media.visualiser', 'media.extract-audio', 'media.convert', 'media.audio'],
 	'media.silence': ['media.visualiser', 'media.editor', 'media.trim', 'media.denoise'],
 	'media.editor': ['media.visualiser', 'media.silence', 'media.audio', 'media.trim', 'media.merge'],
-	'media.metronome': ['media.record', 'media.visualiser', 'media.editor', 'media.audio'],
+	'media.metronome': [
+		'media.tuner',
+		'media.tone',
+		'media.record',
+		'media.visualiser',
+		'media.editor',
+		'media.audio'
+	],
+	'media.tuner': ['media.metronome', 'media.tone', 'media.visualiser', 'media.record'],
+	'media.tone': ['media.tuner', 'media.visualiser', 'media.metronome', 'media.editor'],
+	'media.teleprompter': ['media.record', 'text.count', 'media.tts', 'media.subtitle-editor'],
+	'media.add-music': [
+		'media.slideshow',
+		'media.editor',
+		'media.audio',
+		'media.extract-audio',
+		'media.trim',
+		'media.compress'
+	],
+	'media.slideshow': [
+		'media.add-music',
+		'image.to-gif',
+		'image.collage',
+		'media.merge',
+		'media.compress',
+		'image.photo-editor'
+	],
+	'media.split': ['media.trim', 'media.merge', 'media.compress', 'media.convert', 'media.reframe'],
+	'media.subtitle-editor': [
+		'media.subtitles',
+		'media.transcribe',
+		'media.teleprompter',
+		'media.convert'
+	],
+	'media.subtitles': [
+		'media.subtitle-editor',
+		'media.transcribe',
+		'media.compress',
+		'media.trim',
+		'media.convert'
+	],
+	'media.transcribe': ['media.subtitle-editor', 'media.subtitles', 'media.tts', 'ai.summarize'],
+	'media.merge': [
+		'media.split',
+		'media.add-music',
+		'media.trim',
+		'media.compress',
+		'media.convert'
+	],
 	'media.audio': [
 		'media.visualiser',
 		'media.editor',
@@ -384,8 +432,22 @@ const related: Record<string, string[]> = {
 		'media.denoise',
 		'media.metronome'
 	],
-	'media.record': ['media.redact', 'media.trim', 'media.reframe', 'media.speed', 'media.compress'],
-	'media.trim': ['media.reframe', 'media.speed', 'media.redact', 'media.merge', 'media.compress'],
+	'media.record': [
+		'media.teleprompter',
+		'media.redact',
+		'media.trim',
+		'media.reframe',
+		'media.speed',
+		'media.compress'
+	],
+	'media.trim': [
+		'media.split',
+		'media.reframe',
+		'media.speed',
+		'media.redact',
+		'media.merge',
+		'media.compress'
+	],
 	'media.redact': ['media.trim', 'media.reframe', 'media.frames', 'media.compress'],
 	'media.reframe': ['media.redact', 'media.speed', 'media.trim', 'media.merge'],
 	'media.speed': ['media.reframe', 'media.trim', 'media.merge', 'media.compress'],

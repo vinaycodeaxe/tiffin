@@ -44,6 +44,8 @@
 	let files = $state<TFile[]>([]);
 	let target = $state<SizeTarget>();
 	let sample = $state(false);
+	/** The settings a sample replaced, to put back when it is cleared. */
+	let usual: Params | undefined;
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
@@ -141,6 +143,7 @@
 			'pdf-scan': () => import('./PdfScanAssist.svelte'),
 			watermark: () => import('./WatermarkAssist.svelte'),
 			'media-range': () => import('./MediaRangeAssist.svelte'),
+			'split-plan': () => import('./SplitAssist.svelte'),
 			'image-crop': () => import('./CropAssist.svelte'),
 			'image-areas': () => import('./AreasAssist.svelte'),
 			'image-palette': () => import('./PaletteAssist.svelte'),
@@ -206,6 +209,8 @@
 		revision++;
 		files = [];
 		sample = false;
+		if (usual) params = usual;
+		usual = undefined;
 		rejected = [];
 		run.reset();
 		if (tool.privateWorkspace) {
@@ -321,6 +326,24 @@
 					: tr('They stay on this device · paste with ⌘V')}
 			/>
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
+			{#if tool.ui === 'split-plan'}
+				{#await import('./SampleVideo.svelte') then { default: SampleVideo }}
+					<SampleVideo
+						{tool}
+						onfiles={(made: TFile[]) => {
+							// The sample is shorter than the usual parts, so show equal ones.
+							usual = params;
+							params = { ...params, by: 'parts' };
+							sample = true;
+							addTFiles(made);
+						}}
+					/>
+				{:catch}
+					<p role="alert">
+						{tr('Could not open the editor. Open it once while online to use it offline.')}
+					</p>
+				{/await}
+			{/if}
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
