@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { uiLabel } from '@tiffin/core';
+	import { uiLabel, type UiMessage } from '@tiffin/core';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import {
 		generatePassphrase,
@@ -7,11 +7,13 @@
 		strength,
 		WORDLIST_SIZE
 	} from '@tiffin/tools/lib/passwords';
+	import { loadError } from '#lib/offline.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 
 	let mode = $state<'password' | 'passphrase'>('password');
 	let length = $state(20);
@@ -89,17 +91,27 @@
 	let check = $state('');
 	let showCheck = $state(false);
 	let checked = $state<Awaited<ReturnType<typeof strength>> | null>(null);
+	let checkError = $state<UiMessage | null>(null);
+	let retries = $state(0);
 	$effect(() => {
+		void retries;
 		const pw = check;
 		if (!pw) {
-			checked = null;
+			checked = checkError = null;
 			return;
 		}
 		let stale = false;
 		const t = setTimeout(() => {
-			void strength(pw).then((r) => {
-				if (!stale) checked = r;
-			});
+			strength(pw).then(
+				(r) => {
+					if (stale) return;
+					checked = r;
+					checkError = null;
+				},
+				(e: unknown) => {
+					if (!stale) checkError = loadError(e);
+				}
+			);
 		}, 200);
 		return () => {
 			stale = true;
@@ -247,6 +259,7 @@
 				aria-label={showCheck ? tr('Hide password') : tr('Show password')}
 			></Button>
 		</div>
+		<LoadFailed bind:error={checkError} onretry={() => retries++} />
 		{#if checked}
 			<div class="score" aria-live="polite">
 				<div class="pips" aria-hidden="true">

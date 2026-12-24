@@ -10,9 +10,11 @@
 		openNote,
 		sealNote
 	} from '@tiffin/tools/lib/note-crypto';
+	import { loadError } from '#lib/offline.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 
 	const LONG_LINK = 2000;
 	const QR_LIMIT = 1800;
@@ -30,6 +32,7 @@
 	let busy = $state(false);
 	let error = $state<UiMessage | null>(null);
 	let qr = $state(false);
+	let qrError = $state<UiMessage | null>(null);
 	let qrCanvas: HTMLCanvasElement | undefined = $state();
 
 	// Read
@@ -99,14 +102,16 @@
 		const canvas = qrCanvas;
 		const value = shown?.link;
 		if (!qr || !canvas || !value) return;
-		void import('@tiffin/tools/lib/qr').then(({ qrToCanvas }) =>
-			qrToCanvas(canvas, value, {
-				ecc: 'L',
-				margin: 2,
-				dark: '#0e0f12',
-				light: '#ffffff',
-				width: 320
-			}).catch(() => (qr = false))
+		import('@tiffin/tools/lib/qr').then(
+			({ qrToCanvas }) =>
+				qrToCanvas(canvas, value, {
+					ecc: 'L',
+					margin: 2,
+					dark: '#0e0f12',
+					light: '#ffffff',
+					width: 320
+				}).catch(() => (qr = false)),
+			(e: unknown) => (qrError = loadError(e))
 		);
 	});
 </script>
@@ -262,7 +267,9 @@
 						</Button>
 					{/if}
 				</div>
-				{#if qr}
+				{#if qr && qrError}
+					<LoadFailed bind:error={qrError} />
+				{:else if qr}
 					<figure class="qrbox">
 						<canvas class="qr" bind:this={qrCanvas} aria-hidden="true"></canvas>
 						<figcaption class="muted small">{tr('Scan to open the note on a phone.')}</figcaption>

@@ -13,8 +13,10 @@
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import DataTable from '#lib/ui/DataTable.svelte';
+	import { loadError } from '#lib/offline.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 
 	let { takeFiles, accept }: { takeFiles: () => TFile[]; accept: string[] } = $props();
 	const downloads = studioDownloads();
@@ -182,8 +184,11 @@
 
 	async function openInSql() {
 		const job = revision;
-		const cat = await catalogue();
-		if (!table || job !== revision) return;
+		error = null;
+		const cat = await catalogue().catch((e: unknown) => {
+			if (job === revision) error = loadError(e);
+		});
+		if (!cat || !table || job !== revision) return;
 		const target = cat.registry.require('data.sql');
 		await ui.openWithFiles(cat.toolHref(target), [table.source], target, 'data.csv-studio');
 	}
@@ -272,6 +277,7 @@
 				'This view is temporary. Query with SQL sends the original to SQL on files and adds it to your shelf.'
 			)}
 		</p>
+		<LoadFailed bind:error onretry={openInSql} />
 		{#if editing}<CsvColumns source={table.source} />{/if}
 
 		{#if showStats && profileLimit}

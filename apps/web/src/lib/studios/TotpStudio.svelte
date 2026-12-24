@@ -15,11 +15,13 @@
 		type OtpAccount,
 		type OtpAlgorithm
 	} from '@tiffin/tools/lib/totp';
+	import { isLoadFailure, loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 
 	const STORE = 'tiffin:totp';
 
@@ -158,21 +160,24 @@
 
 	// ── QR to move an account to a phone app ──
 	let qrFor = $state<string | null>(null);
+	let qrError = $state<UiMessage | null>(null);
 	let qrCanvas: HTMLCanvasElement | undefined = $state();
 	$effect(() => {
 		const id = qrFor;
 		const canvas = qrCanvas;
 		const e = entries.find((x) => x.id === id);
 		if (!e || !canvas) return;
-		void import('@tiffin/tools/lib/qr').then(({ qrToCanvas }) =>
-			qrToCanvas(canvas, toOtpauth(e.account), {
-				ecc: 'M',
-				margin: 2,
-				dark: '#0e0f12',
-				light: '#ffffff',
-				width: 240
-			})
-		);
+		import('@tiffin/tools/lib/qr')
+			.then(({ qrToCanvas }) =>
+				qrToCanvas(canvas, toOtpauth(e.account), {
+					ecc: 'M',
+					margin: 2,
+					dark: '#0e0f12',
+					light: '#ffffff',
+					width: 240
+				})
+			)
+			.catch((e: unknown) => (qrError = loadError(e)));
 	});
 
 	// ── Scan a QR code (image or camera) ──
@@ -186,8 +191,8 @@
 		error = null;
 		notice = null;
 		scanning = true;
-		const { scanImage } = await import('@tiffin/tools/lib/qr');
 		try {
+			const { scanImage } = await import('@tiffin/tools/lib/qr');
 			for (const f of files) {
 				const bitmap = await createImageBitmap(f).catch(() => null);
 				if (!bitmap) {
@@ -203,6 +208,8 @@
 						? 'That QR code isn’t a 2FA setup code.'
 						: phrase('No QR code found in “{name}”.', { name: f.name });
 			}
+		} catch (e) {
+			error = loadError(e);
 		} finally {
 			scanning = false;
 		}
@@ -224,11 +231,12 @@
 		if (!video) return;
 		video.srcObject = stream;
 		await video.play().catch(() => {});
-		const { scanImage } = await import('@tiffin/tools/lib/qr');
+		const lib = await import('@tiffin/tools/lib/qr').catch(scannerFailed);
+		if (!lib) return;
 		const step = async () => {
 			if (!camera || !video) return;
 			if (video.readyState >= 2) {
-				const found = await scanImage(video, assetUrl).catch(() => []);
+				const found = (await lib.scanImage(video, assetUrl).catch(scannerFailed)) ?? [];
 				const otp = found.find((x) => /^otpauth/i.test(x.value));
 				if (otp) {
 					stopCamera();
@@ -236,9 +244,16 @@
 					return;
 				}
 			}
-			loop = setTimeout(() => void step(), 250);
+			if (camera) loop = setTimeout(() => void step(), 250);
 		};
 		void step();
+	}
+
+	/** A frame the camera scan can't read is normal, but without its code it would never find anything. */
+	function scannerFailed(e: unknown): undefined {
+		if (!isLoadFailure(String(e))) return;
+		stopCamera();
+		error = loadError(e);
 	}
 
 	function stopCamera() {
@@ -416,7 +431,9 @@
 								onclick={() => remove(e.id)}
 							></Button>
 						</div>
-						{#if qrFor === e.id}
+						{#if qrFor === e.id && qrError}
+							<LoadFailed bind:error={qrError} />
+						{:else if qrFor === e.id}
 							<div class="qr">
 								<canvas bind:this={qrCanvas} width="240" height="240" aria-hidden="true"></canvas>
 								<p class="muted small">

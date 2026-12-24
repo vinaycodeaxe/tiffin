@@ -21,6 +21,7 @@
 		type LineItem
 	} from '@tiffin/tools/lib/invoice';
 	import { csvNumber } from '@tiffin/tools/lib/money';
+	import { loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
 	import { download } from '#lib/files.js';
 	import {
@@ -36,6 +37,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import Billing from './business/Billing.svelte';
 	import SignaturePad from './SignaturePad.svelte';
 	import type { Signature } from './signature';
@@ -45,7 +47,7 @@
 	let drafts = $state<Draft[]>([]);
 	let signing = $state(false);
 	let preview: HTMLCanvasElement | undefined = $state();
-	let previewError = $state<UiMessage>('');
+	let previewError = $state<UiMessage | null>(null);
 	let pages = $state(0);
 	let rendering = $state(false);
 	let dirty = $state(false);
@@ -146,12 +148,12 @@
 				canvas.width = Math.ceil(viewport.width);
 				canvas.height = Math.ceil(viewport.height);
 				await page.render({ canvas, viewport }).promise;
-				previewError = '';
+				previewError = null;
 			} finally {
 				await closePdfjs(pdf);
 			}
 		} catch (e) {
-			if (seq === previewSeq) previewError = messageDescription(e);
+			if (seq === previewSeq) previewError = loadError(e);
 		} finally {
 			if (seq === previewSeq) rendering = false;
 		}
@@ -912,10 +914,10 @@
 			<div class="paper" role="img" aria-label={tr('Preview of page 1 of the PDF')}>
 				<canvas bind:this={preview} aria-hidden="true"></canvas>
 			</div>
-			{#if previewError}<p class="err" role="alert">
-					<Icon name="triangle-exclamation-point" size={16} />
-					{tr(previewError)}
-				</p>{/if}
+			<LoadFailed
+				bind:error={previewError}
+				onretry={() => preview && void renderPreview($state.snapshot(doc), preview)}
+			/>
 			<Button variant="primary" size="lg" full icon="download" onclick={downloadPdf}>
 				{tr('Download PDF')}
 			</Button>
@@ -1232,13 +1234,6 @@
 		width: 100%;
 		height: 100%;
 		object-fit: contain;
-	}
-	.err {
-		display: flex;
-		gap: 6px;
-		align-items: flex-start;
-		color: var(--danger);
-		font-size: var(--fs-14);
 	}
 	.drafts ul {
 		list-style: none;
