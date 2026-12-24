@@ -112,6 +112,8 @@ interface Line {
 
 const paramsOf = (text: string) => text.slice(0, text.indexOf(':') + 1 || undefined);
 const isQuoted = (text: string) => /[;=]quoted-printable[;:]/i.test(paramsOf(text));
+/** Some phones end a quoted-printable value with a stray =, right before the next property. */
+const STARTS = /^(?:[\w-]+\.)?(?:BEGIN|END|N|FN|TEL|EMAIL|ADR|ORG|TITLE|ROLE|URL|NOTE|BDAY|PHOTO|LABEL|REV|UID|CATEGORIES|NICKNAME|SOUND|X-[A-Z-]+)(?:;[^:]*)?:/;
 const isBase64 = (text: string) => /[;=](?:base64|b)[;:]/i.test(paramsOf(text));
 
 /** Join folded lines. Version 2.1 folds at a space that stays, later ones insert the space, and Base64 in 2.1 may not indent at all. */
@@ -120,7 +122,7 @@ function unfold(text: string): Line[] {
 	let old = false;
 	text.split(/\r\n|\n|\r/).forEach((line, i) => {
 		const last = lines.at(-1);
-		if (last && isQuoted(last.text) && last.text.endsWith('=')) last.text = last.text.slice(0, -1) + line.replace(/^[ \t](?==)/, '');
+		if (last && isQuoted(last.text) && last.text.endsWith('=') && !STARTS.test(line)) last.text = last.text.slice(0, -1) + line.replace(/^[ \t](?==)/, '');
 		else if (last && /^[ \t]/.test(line)) last.text += isBase64(last.text) ? line.trim() : old && !isQuoted(last.text) ? line : line.slice(1);
 		else if (last && line && isBase64(last.text) && /^[A-Za-z0-9+/]+=*$/.test(line)) last.text += line;
 		else if (line.trim()) {
@@ -181,12 +183,13 @@ function readProperty(line: string): Property | null {
 		if (name === 'ENCODING' || (!name && /^(?:quoted-printable|base64|b|7bit|8bit)$/i.test(value))) encoding = value.toLowerCase();
 		else if (name === 'CHARSET') charset = value.replace(/"/g, '');
 		else
-			for (const item of split(value, ','))
+			// TYPE="voice,cell" is two types, but quotes keep the commas of anything else.
+			for (const item of name === 'TYPE' ? value.replace(/"/g, '').split(',') : split(value, ','))
 				params.push([name || 'TYPE', decodeBytes(toBytes(item.replace(/^"|"$/g, '')), undefined).replace(/\^([n^'])/g, (_, c: string) => (c === 'n' ? '\n' : c === '^' ? '^' : '"'))]);
 	}
 	const raw = line.slice(colon + 1);
 	const binary = encoding === 'base64' || encoding === 'b';
-	const value = binary ? raw.replace(/\s+/g, '') : decodeBytes(encoding === 'quoted-printable' ? quotedPrintable(raw) : toBytes(raw), charset);
+	const value = binary ? raw.replace(/\s+/g, '') : decodeBytes(encoding === 'quoted-printable' ? quotedPrintable(raw.replace(/=$/, '')) : toBytes(raw), charset).replace(/\r\n?/g, '\n');
 	return { group: (match[1] ?? '').toLowerCase(), name: match[2]!.toUpperCase(), params, value, binary };
 }
 
@@ -206,9 +209,6 @@ function fields(text: string, old: boolean, at = ';'): string[] {
 	}
 	return [...parts, part].map((value) => unescape(value, old));
 }
-/** A part can itself be a list: middle names, or several titles. */
-const joined = (text: string | undefined) => text ?? '';
-
 function dateText(value: string, omitYear: string | undefined): string {
 	const text = value.trim();
 	const m = /^(\d{4})-?(\d\d)-?(\d\d)(?:[T ].*)?$/.exec(text);
@@ -249,14 +249,14 @@ function toContact(card: Property[], old: boolean): Contact {
 		switch (p.name) {
 			case 'FN': contact.name ||= text(p).replace(/\s+/g, ' '); break;
 			case 'N': {
-				const [family, given, middle, prefix, suffix] = fields(p.value, old).map((part) => part.replace(/\s+/g, ' '));
-				Object.assign(contact, { family: joined(family), given: joined(given), middle: joined(middle), prefix: joined(prefix), suffix: joined(suffix) });
+				const [family = '', given = '', middle = '', prefix = '', suffix = ''] = fields(p.value, old).map((part) => part.replace(/\s+/g, ' '));
+				Object.assign(contact, { family, given, middle, prefix, suffix });
 				break;
 			}
 			case 'NICKNAME': case 'X-NICKNAME': contact.nickname ||= text(p); break;
 			case 'ORG': {
-				const [company, ...rest] = fields(p.value, old);
-				contact.company ||= joined(company);
+				const [company = '', ...rest] = fields(p.value, old);
+				contact.company ||= company;
 				contact.department ||= rest.filter(Boolean).join(', ');
 				break;
 			}
@@ -434,7 +434,7 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 	for (const { value, type, preferred } of contact.emails) typed('EMAIL', type, !!preferred, escape(value), version === '4.0' ? [] : ['INTERNET']);
 	for (const a of contact.addresses) typed('ADR', a.type, false, [a.box, a.extra, a.street, a.city, a.region, a.postcode, a.country].map(escape).join(';'));
 	for (const { value, type } of contact.urls) typed('URL', type, false, version === '2.1' ? value : value.replace(/([,;])/g, '\\$1'));
-	const date = (text: string) => (version === '4.0' ? text.replace(/^(\d{4}|-)-(\d\d)-(\d\d)$/, '$1$2$3') : text);
+	const date = (text: string) => (version === '4.0' ? text.replace(/^(\d{4}|-)-(\d\d)-(\d\d)$/, (_, year: string, month: string, day: string) => `${year === '-' ? '--' : year}${month}${day}`) : text);
 	if (contact.birthday) {
 		// Before 4.0 a birthday needs a year. Apple's marker says that this one isn't real.
 		const noYear = /^--(\d\d-\d\d)$/.exec(contact.birthday);
