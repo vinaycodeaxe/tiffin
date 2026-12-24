@@ -59,14 +59,16 @@
 	});
 	/** A sweep lasts as long as it is set to. Other sounds only have a length when saved. */
 	const seconds = $derived(kind === 'sweep' ? sweepSeconds : length);
-	const problem = $derived.by((): UiMessage => {
+	const check = (lasts: number): UiMessage => {
 		try {
-			checkTone(sound, seconds);
+			checkTone(sound, lasts);
 			return '';
 		} catch (e) {
 			return e instanceof ToolError ? e.description : '';
 		}
-	});
+	};
+	const problem = $derived(check(kind === 'sweep' ? sweepSeconds : TONE_SECONDS.min));
+	const lengthProblem = $derived(problem ? '' : check(seconds));
 	const level = $derived(decibels(peakOf(percent)));
 	const passing = $derived(
 		curve === 'log'
@@ -184,7 +186,7 @@
 	});
 
 	async function save() {
-		if (problem) return;
+		if (problem || lengthProblem) return;
 		saving = true;
 		error = status = '';
 		// Let the button show that it is working before the page is busy.
@@ -202,7 +204,7 @@
 	}
 
 	const shown = (value: number) => value.toLocaleString(language.current);
-	const clock = (t: number) =>
+	const minutes = (t: number) =>
 		`${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 	onDestroy(stop);
@@ -372,7 +374,7 @@
 					{#if playing}
 						<Button variant="primary" size="lg" icon="square" onclick={stop}>{tr('Stop')}</Button>
 						<span class="now" role="timer">
-							{clock(elapsed)}
+							{minutes(elapsed)}
 							{#if kind === 'sweep'}· {tr('{hz} Hz', { hz: shown(Math.round(passing)) })}{/if}
 						</span>
 					{:else}
@@ -398,8 +400,14 @@
 						/>
 					</label>
 				{/if}
+				{#if lengthProblem}<p role="alert">{tr(lengthProblem)}</p>{/if}
 				<div class="row">
-					<Button icon="download" busy={saving} disabled={!!problem || saving} onclick={save}>
+					<Button
+						icon="download"
+						busy={saving}
+						disabled={!!problem || !!lengthProblem || saving}
+						onclick={save}
+					>
 						{tr('Save WAV')}
 					</Button>
 				</div>

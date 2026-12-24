@@ -104,7 +104,7 @@
 		const picture = files.find((f) => f.type.startsWith('video/'));
 		if (picture) await openVideo(picture);
 		const sound = files.find((f) => f !== picture);
-		if (sound && !error) await openMusic(sound);
+		if (sound && !error && !job.error) await openMusic(sound);
 	}
 
 	async function sample() {

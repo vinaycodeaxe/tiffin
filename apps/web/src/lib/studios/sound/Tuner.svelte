@@ -153,6 +153,8 @@
 			// Safari only starts an audio clock during the click itself.
 			const clock = (context = new AudioContext());
 			const resumed = clock.resume();
+			// Stopping while the browser still asks for permission closes the clock under this promise.
+			resumed.catch(() => {});
 			// Clean-up meant for speech bends and hides musical notes.
 			const mic = await navigator.mediaDevices.getUserMedia({
 				audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
