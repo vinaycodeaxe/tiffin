@@ -138,6 +138,8 @@ export interface ToolMeta {
 	mode?: string;
 	/** Offer a text box as input: typed or pasted text becomes a file with this name. */
 	textInput?: { name: string; placeholder?: string };
+	/** Offer “Try a sample”: example files made in the browser by the app's `tool-ui/samples.ts`, under this tool's id. */
+	sample?: true;
 	/** Offer a "Take a photo" button that opens this camera on phones. */
 	camera?: 'environment' | 'user';
 	/** Tools to suggest after a run besides those that accept the output (e.g. a studio). */

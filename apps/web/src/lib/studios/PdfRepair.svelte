@@ -157,7 +157,7 @@
 		/>
 		<div class="task-actions">
 			<Button icon="sparkles" variant="ghost" onclick={example}>
-				{tr('Try a damaged example')}
+				{tr('Try a damaged sample')}
 			</Button>
 		</div>
 	{:else}

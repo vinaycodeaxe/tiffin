@@ -366,6 +366,7 @@ export const toMarkdown = defineTool({
 	env: 'worker',
 	offlineReady: true,
 	memoryFactor: 8,
+	sample: true,
 	params: [
 		{ id: 'pictures', label: 'Save pictures', type: 'boolean', default: true, help: 'A file with pictures becomes a ZIP with the Markdown and an images folder.' },
 		{ id: 'notes', label: 'Speaker notes', type: 'boolean', default: true, help: 'Adds the notes under each PowerPoint slide.' },

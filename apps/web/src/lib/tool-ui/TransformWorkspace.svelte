@@ -33,7 +33,6 @@
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
-	import { EXAMPLES } from './examples';
 
 	let { tool, path }: { tool: ToolMeta; path: ToolPath } = $props();
 	/** Running and saving a recipe need only this tool, not the whole catalogue. */
@@ -42,6 +41,10 @@
 	let files = $state<TFile[]>([]);
 	let target = $state<SizeTarget>();
 	let sample = $state(false);
+	/** The sample was made here: neither it nor its result goes on the shelf or into the stats. */
+	let example = $state(false);
+	let preparing = $state(false);
+	let sampleError = $state<UiMessage | null>(null);
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
@@ -172,10 +175,12 @@
 		rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
 		const max = tool.maxFiles ?? Infinity;
 		files = [...files, ...ok].slice(0, max);
+		sampleError = null;
 		if (run.status !== 'idle' && !run.running) run.reset();
 	}
 
 	async function onfiles(list: File[]) {
+		if (preparing) revision++;
 		const started = revision;
 		const t = await Promise.all(list.map((f) => toTFile(f)));
 		// A switch to private intake discards even a batch still being identified.
@@ -184,12 +189,22 @@
 		addTFiles(t);
 	}
 
-	async function tryExample() {
+	async function trySample() {
 		const started = revision;
-		const file = await EXAMPLES[tool.id]!();
-		if (started !== revision || files.length) return;
-		sample = true;
-		addTFiles([file]);
+		preparing = true;
+		sampleError = null;
+		try {
+			const { sampleFiles } = await import('./samples');
+			const made = await sampleFiles(tool.id);
+			// The visitor's own files take precedence over a sample still being made.
+			if (started !== revision || files.length) return;
+			sample = example = true;
+			addTFiles(made);
+		} catch (e) {
+			if (started === revision) sampleError = loadError(e);
+		} finally {
+			preparing = false;
+		}
 	}
 
 	function move(from: number, to: number) {
@@ -205,9 +220,13 @@
 		ran = { files: inputs, params: JSON.stringify(params) };
 		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
 		// catalogue for it, on demand.
-		const ok = await run.start([{ tool: tool.id, params }], inputs, tool.then ? {} : { registry });
+		const ok = await run.start([{ tool: tool.id, params }], inputs, {
+			...(tool.then ? {} : { registry }),
+			sample: example
+		});
 		runs++;
-		if (!tool.privateWorkspace && ok && run.results.length) shelf.add(run.results, tool.id);
+		if (!tool.privateWorkspace && !example && ok && run.results.length)
+			shelf.add(run.results, tool.id);
 	}
 
 	async function saveAsRecipe() {
@@ -230,7 +249,7 @@
 	function clearAll() {
 		revision++;
 		files = [];
-		sample = false;
+		sample = example = false;
 		rejected = [];
 		run.reset();
 		if (tool.privateWorkspace) {
@@ -243,6 +262,12 @@
 		shelf.items.filter((f) => accepts(tool.accepts, f.type) && !files.includes(f))
 	);
 </script>
+
+{#snippet sampleButton()}
+	<Button size="lg" icon="play" busy={preparing} disabled={preparing} onclick={trySample}>
+		{preparing ? tr('Preparing…') : tr('Try a sample')}
+	</Button>
+{/snippet}
 
 {#snippet runButton()}
 	<Button
@@ -341,16 +366,11 @@
 				multiple={tool.maxFiles !== 1}
 				paste
 				{onfiles}
+				alternate={tool.sample ? sampleButton : undefined}
 				title={reduce ? tr('Add the files to combine') : tr('Add your files')}
 			/>
+			<LoadFailed bind:error={sampleError} onretry={trySample} />
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
-			{#if EXAMPLES[tool.id]}
-				<p class="hint center">
-					<Button variant="ghost" icon="sparkles" onclick={tryExample}>
-						{tr('Try an example')}
-					</Button>
-				</p>
-			{/if}
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>

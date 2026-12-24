@@ -1128,6 +1128,7 @@ export const printColours = defineTool({
 	env: 'main',
 	offlineReady: true,
 	memoryFactor: 6,
+	sample: true,
 	ui: 'pdf-print-colours',
 	params: [
 		{

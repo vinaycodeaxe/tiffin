@@ -52,7 +52,7 @@
 			<p class="note muted">
 				<Icon name="download" size={16} />
 				{tr(
-					'They share one engine: {size}, downloaded the first time you convert a file. After that it works offline.',
+					'The converters share one engine: {size}, downloaded the first time you convert a file. After that it works offline.',
 					{ size: formatBytes(data.shared, 0) }
 				)}
 			</p>

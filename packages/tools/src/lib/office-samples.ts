@@ -1,4 +1,4 @@
-/** Small invented Office documents for "Try an example", put together on the spot. */
+/** Small invented Office documents for "Try a sample", put together on the spot. */
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { base64ToBytes } from './codec';
 

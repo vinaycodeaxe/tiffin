@@ -155,7 +155,7 @@
 							variant="ghost"
 							onclick={tryExample}
 						>
-							{tr('Try an example')}
+							{tr('Try a sample')}
 						</Button>{/if}
 				{/if}
 			</div>

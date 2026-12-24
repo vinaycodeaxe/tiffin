@@ -1,4 +1,4 @@
-/** Small invented PDFs for "Try an example", made on the spot so that they add nothing to the download. */
+/** Small invented PDFs for "Try a sample", made on the spot so that they add nothing to the download. */
 import { PDFDocument, PDFHexString, PDFName, PDFOperator, PDFOperatorNames, rgb, StandardFonts, type PDFFont, type PDFPage, type PDFRef } from '@cantoo/pdf-lib';
 
 const n = PDFName.of;
