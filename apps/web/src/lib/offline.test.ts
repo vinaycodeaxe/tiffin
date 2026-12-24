@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isLoadFailure, loadFailure, shouldSaveAllTools } from './offline';
+import { ToolError } from '@tiffin/core';
+import { isLoadFailure, loadError, loadFailure, shouldSaveAllTools } from './offline';
 
 describe('downloading every tool in the background', () => {
 	const auto = { all: false, auto: true };
@@ -61,5 +62,13 @@ describe('a tool that cannot load its code', () => {
 		expect(loadFailure(false).message).toMatch(/isn't saved for offline use yet/);
 		expect(loadFailure(false).hint).toMatch(/Settings/);
 		expect(loadFailure(true).hint).toMatch(/refresh the page/);
+	});
+
+	it('explains failed imports that way, and describes any other error as it is', () => {
+		const imported = new TypeError('Importing a module script failed.');
+		expect(loadError(imported)).toEqual(loadFailure().description);
+		const tooBig = new ToolError('This file is too big.', 'Choose a smaller one.');
+		expect(loadError(tooBig)).toEqual(tooBig.description);
+		expect(loadError(new Error('No canvas'))).toBe('No canvas');
 	});
 });
