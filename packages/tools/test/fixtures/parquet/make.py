@@ -43,3 +43,26 @@ duckdb.sql("""COPY (SELECT i AS n, 'row ' || i AS label, INTERVAL (i) DAY AS spa
     {'a': i, 'b': CASE WHEN i % 2 = 0 THEN 'x' END} AS s, TIMESTAMP '2025-01-01' + INTERVAL (i) MINUTE AS t,
     (CASE WHEN i % 2 = 0 THEN 'low' ELSE 'high' END)::ENUM('low', 'high') AS level
     FROM range(2100) r(i)) TO 'duckdb.parquet' (FORMAT parquet, COMPRESSION zstd, ROW_GROUP_SIZE 2048)""")
+
+# The viewer's own example, small enough to ship as text: a week of made-up trips in three row groups.
+import base64
+import io
+
+cities = ['Pune', 'Mumbai', 'Nashik', 'नागपुर']
+trips = pa.table({
+    'trip_id': pa.array([f'{n:05d}' for n in range(1, 301)]),
+    'started_at': pa.array([1767225600000 + n * 1_980_000 for n in range(300)], pa.timestamp('ms', 'UTC')),
+    'city': pa.array([cities[n * 7 % 4] for n in range(300)]).dictionary_encode(),
+    'distance_km': pa.array([round(1.5 + (n * 37 % 211) / 10, 1) for n in range(300)], pa.float32()),
+    'fare': pa.array([None if n % 41 == 40 else Decimal(4000 + n * 53 % 9000) / 100 for n in range(300)], pa.decimal128(8, 2)),
+    'stops': pa.array([[cities[(n + k) % 4] for k in range(n % 3)] for n in range(300)], pa.list_(pa.string())),
+    'rider': pa.array([{'rating': 3 + n % 3, 'member': n % 4 == 0} for n in range(300)], pa.struct([('rating', pa.int8()), ('member', pa.bool_())])),
+})
+buffer = io.BytesIO()
+pq.write_table(trips, buffer, row_group_size=100, compression='zstd', store_schema=False)
+text = base64.b64encode(buffer.getvalue()).decode()
+with open('../../../src/lib/parquet-sample.ts', 'w') as file:
+    file.write('/** A small made-up Parquet file for trying the viewer. Made by test/fixtures/parquet/make.py. */\n')
+    file.write(f"const DATA =\n\t'{text}';\n\n")
+    file.write("export const sampleParquet = (): Blob => new Blob([Uint8Array.from(atob(DATA), (ch) => ch.charCodeAt(0))], { type: 'application/vnd.apache.parquet' });\n")
+print('example:', len(buffer.getvalue()), 'bytes')

@@ -174,6 +174,43 @@ export const extract = defineTool({
 	}
 });
 
+export const email = defineTool({
+	id: 'archive.email',
+	version: 1,
+	title: 'Email file viewer',
+	summary: 'Open .eml and Outlook .msg files with their attachments. No email app needed.',
+	category: 'archive',
+	keywords: ['open eml file', 'open msg file', 'eml viewer', 'msg viewer', 'outlook message', 'eml to pdf', 'msg to pdf', 'msg to eml', 'email attachments', 'extract attachments', 'saved email', 'emlx'],
+	icon: 'mail-open',
+	kind: 'studio',
+	accepts: ['message/rfc822', 'application/vnd.ms-outlook'],
+	produces: ['application/pdf', 'text/plain', 'message/rfc822', 'application/zip'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'email',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Open EML and MSG files: email file viewer',
+		answer: 'Read an email saved as .eml or .msg on any computer or phone, without Outlook. Scripts and forms are removed and remote pictures stay blocked, so the sender can’t see that you opened it.',
+		steps: [
+			'Choose an .eml or .msg file.',
+			'Read the message and its details. Check attachments that are marked before opening them.',
+			'Save the attachments, or a copy of the message as PDF, text or .eml.'
+		],
+		limits: [
+			'Up to 100 MB. The PDF and text copies have the details and the text, not the pictures or the sender’s layout.',
+			'Encrypted messages (S/MIME or PGP) need the email app that has the key. Signatures are pointed out but not checked.',
+			'Attachments aren’t scanned for viruses. Nothing is saved or remembered until you choose to.'
+		],
+		faq: [
+			{ q: 'Why are some pictures missing?', a: 'They’re stored on the sender’s server. Loading them would tell the sender when, and roughly where, you opened the email. Pictures inside the file are shown.' }
+		]
+	}
+});
+
 export const rename = defineTool({
 	id: 'archive.rename',
 	version: 1,

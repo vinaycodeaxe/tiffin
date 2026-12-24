@@ -99,11 +99,6 @@ export function mergeTables(sources: readonly MergeSource[], columns: readonly M
 	return { headers: label === undefined ? headers : [label, ...headers], rows };
 }
 
-/** How each source is named in the source column and as a sheet: only as much as tells them apart. */
-export function sourceLabels(sources: readonly { file: string; sheet: string; sheets: number }[]): string[] {
-	return sources.map(({ file, sheet, sheets }) => (sheets > 1 ? `${file} – ${sheet}` : file));
-}
-
 /** One workbook, a sheet for each source, rows as they were. */
 export function collectSheets(sources: readonly { name: string; sheet: Sheet }[]): SheetOutput[] {
 	return sources.map(({ name, sheet }) => ({ name, rows: sheet.untyped ? typeColumns(sheet.rows) : sheet.rows }));

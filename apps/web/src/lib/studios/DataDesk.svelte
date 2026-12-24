@@ -1,9 +1,19 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	let { children }: { children: Snippet } = $props();
+	let {
+		children,
+		single = false,
+		aside = false
+	}: {
+		children: Snippet;
+		/** One column, until there's something to put beside the input. */
+		single?: boolean;
+		/** A narrow first column, for a list that chooses what the second one shows. */
+		aside?: boolean;
+	} = $props();
 </script>
 
-<div class="data-desk">
+<div class="data-desk" class:single class:aside>
 	{@render children()}
 </div>
 
@@ -16,8 +26,11 @@
 		overflow-wrap: anywhere;
 	}
 	@media (min-width: 900px) {
-		.data-desk {
+		.data-desk:not(.single) {
 			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		}
+		.data-desk.aside:not(.single) {
+			grid-template-columns: 17rem minmax(0, 1fr);
 		}
 	}
 	.data-desk :global {
@@ -45,6 +58,24 @@
 			min-width: 0;
 			font-size: var(--fs-16);
 			font-weight: 400;
+		}
+		.check {
+			display: flex;
+			align-items: center;
+			gap: var(--s-2);
+			min-height: 44px;
+			font-weight: 400;
+			cursor: pointer;
+		}
+		.check input {
+			flex: none;
+			width: 22px;
+			height: 22px;
+			margin: 0;
+			accent-color: var(--accent);
+		}
+		.warning {
+			color: var(--warning);
 		}
 		.fields {
 			display: grid;

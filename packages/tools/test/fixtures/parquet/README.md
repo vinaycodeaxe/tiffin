@@ -7,3 +7,5 @@ Made by [`make.py`](make.py), so the reader is checked against files it didn't w
   two row groups, a page index and Snappy, gzip, Brotli, Zstandard and LZ4 columns.
 - `legacy.parquet` (PyArrow) has INT96 times and text that isn't marked as text, as Hive and Impala wrote them.
 - `duckdb.parquet` (DuckDB) has 2,100 rows in two row groups, with intervals, an enum, a list and a struct.
+
+The script also writes the viewer's own example, `packages/tools/src/lib/parquet-sample.ts`.

@@ -35,7 +35,8 @@ describe('sniffMime', () => {
 		expect(sniffMime(cfb, 'talk.pps')).toBe('application/vnd.ms-powerpoint');
 		// Password-protected OOXML files are compound files too.
 		expect(sniffMime(cfb, 'locked.docx')).toContain('wordprocessingml');
-		expect(sniffMime(cfb, 'mail.msg')).toBe('application/octet-stream');
+		expect(sniffMime(cfb, 'mail.msg')).toBe('application/vnd.ms-outlook');
+		expect(sniffMime(cfb, 'Thumbs.db')).toBe('application/octet-stream');
 		expect(sniffMime(bytes('{\\rtf1\\ansi'), 'notes.txt')).toBe('application/rtf');
 		expect(kindOf('application/msword')).toBe('document');
 		expect(kindOf('application/vnd.oasis.opendocument.spreadsheet')).toBe('data');
@@ -48,6 +49,16 @@ describe('sniffMime', () => {
 		expect(sniffMime(bytes('{"a":1}'))).toBe('application/json');
 		expect(sniffMime(bytes('hello world'))).toBe('text/plain');
 		expect(sniffMime(bytes(0, 1, 2, 3, 0))).toBe('application/octet-stream');
+	});
+
+	it('detects databases, Parquet, email, contacts and calendars', () => {
+		expect(sniffMime(bytes('SQLite format 3', 0), 'backup.bin')).toBe('application/vnd.sqlite3');
+		expect(sniffMime(bytes('PAR1', 0x15), 'part-0001')).toBe('application/vnd.apache.parquet');
+		expect(sniffMime(bytes('Return-Path: <a@example.com>\r\n'), 'mail.eml')).toBe('message/rfc822');
+		expect(sniffMime(bytes('BEGIN:VCARD\r\n'))).toBe('text/vcard');
+		expect(sniffMime(bytes('BEGIN:VCALENDAR\r\n'), 'invite.ics')).toBe('text/calendar');
+		// An encrypted database has no signature. Its name still leads to the tool that can say so.
+		expect(sniffMime(bytes(0x9c, 0x11, 0xe7, 0), 'msgstore.db')).toBe('application/vnd.sqlite3');
 	});
 });
 

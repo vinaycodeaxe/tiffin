@@ -6,6 +6,7 @@
 import { extOf, phrase, ToolError, type TFile } from '@tiffin/core';
 import Papa from 'papaparse';
 import { sniffCsv } from './office-csv';
+import { MAX_SHEET_BYTES, MAX_SHEET_CELLS } from './sheet-limits';
 import { safeCell } from './table';
 import { scanZip } from './zip';
 
@@ -46,8 +47,6 @@ export interface SheetTable {
 }
 
 export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-export const MAX_SHEET_CELLS = 2_000_000;
-export const MAX_SHEET_BYTES = 100 * 1024 * 1024;
 const MAX_EXPANDED = 1024 * 1024 * 1024;
 const EXCEL_ROWS = 1_048_576;
 const EXCEL_COLUMNS = 16_384;
@@ -119,7 +118,7 @@ interface RawCell {
 
 const ERRORS: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A' };
 
-async function readWorkbook(name: string, bytes: Uint8Array, maxCells: number): Promise<Sheet[]> {
+async function readWorkbook(name: string, bytes: Uint8Array, maxCells: number, used: number): Promise<Sheet[]> {
 	const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b;
 	const entries = zipped ? scanZip(bytes) : null;
 	if (zipped && !entries) throw unreadable(name);
@@ -138,7 +137,7 @@ async function readWorkbook(name: string, bytes: Uint8Array, maxCells: number): 
 	}
 	const format = formatter(XLSX);
 	const date1904 = !!book.Workbook?.WBProps?.date1904;
-	let cells = 0;
+	let cells = used;
 	const sheets = book.SheetNames.flatMap((sheetName, index): Sheet[] => {
 		const sheet = book.Sheets[sheetName];
 		// Charts, macros and dialogs are listed as sheets too.
@@ -197,11 +196,11 @@ function decodeTable(name: string, bytes: Uint8Array): string {
 	return text;
 }
 
-function readDelimited(name: string, bytes: Uint8Array, maxCells: number): Sheet[] {
+function readDelimited(name: string, bytes: Uint8Array, maxCells: number, used: number): Sheet[] {
 	const text = decodeTable(name, bytes);
 	const { separator } = sniffCsv(bytes, name);
 	const rows: string[][] = [];
-	let cells = 0;
+	let cells = used;
 	Papa.parse<string[]>(text, {
 		delimiter: String.fromCharCode(separator),
 		step: ({ data, errors }) => {
@@ -221,11 +220,19 @@ function readDelimited(name: string, bytes: Uint8Array, maxCells: number): Sheet
 	return [{ name: name.replace(/\.[^.]+$/, ''), hidden: false, rows, uncalculated: 0, untyped: true }];
 }
 
+export interface BookLimits {
+	bytes?: number;
+	/** For everything open at once. `used` is what other books take. */
+	cells?: number;
+	used?: number;
+}
+
 /** Excel (.xlsx, .xlsm, .xlsb, .xls), OpenDocument (.ods), CSV and TSV, told apart by content. */
-export async function readBook(file: TFile, limits: { bytes?: number; cells?: number } = {}): Promise<Book> {
+export async function readBook(file: TFile, limits: BookLimits = {}): Promise<Book> {
 	const { name, blob } = file;
 	const maxBytes = limits.bytes ?? MAX_SHEET_BYTES;
 	const maxCells = limits.cells ?? MAX_SHEET_CELLS;
+	const used = limits.used ?? 0;
 	if (blob.size > maxBytes)
 		throw new ToolError(phrase('“{name}” is larger than {count} MB, the most this device can open here.', { name, count: Math.round(maxBytes / 1048576) }));
 	if (!blob.size) throw new ToolError(phrase('“{name}” is empty.', { name }));
@@ -233,7 +240,7 @@ export async function readBook(file: TFile, limits: { bytes?: number; cells?: nu
 	const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf);
 	// Many "Excel" downloads from websites are really a web page or an XML file with a table in it.
 	const markup = /^\s*(?:\uFEFF)?\s*<(?:\?xml|!doctype|html|table|meta|head|body|style|div)/i.test(new TextDecoder('latin1').decode(bytes.subarray(0, 512)).replace(/^ï»¿/, ''));
-	const sheets = binary || markup || (extOf(name) === 'xls' && bytes[0] === 0x09) ? await readWorkbook(name, bytes, maxCells) : readDelimited(name, bytes, maxCells);
+	const sheets = binary || markup || (extOf(name) === 'xls' && bytes[0] === 0x09) ? await readWorkbook(name, bytes, maxCells, used) : readDelimited(name, bytes, maxCells, used);
 	if (sheets.every((sheet) => !sheet.rows.length)) throw new ToolError(phrase('“{name}” has no data in it.', { name }));
 	return { name, sheets };
 }
