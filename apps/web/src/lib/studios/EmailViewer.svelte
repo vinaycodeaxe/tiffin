@@ -73,7 +73,10 @@
 					timeStyle: 'short'
 				});
 	});
-	const base = $derived(portableName(message?.subject.slice(0, 80) || baseName(open?.file ?? '')));
+	const base = $derived(
+		// Cut between characters, not inside an emoji.
+		portableName([...(message?.subject ?? '')].slice(0, 80).join('') || baseName(open?.file ?? ''))
+	);
 
 	onMount(() => () => worker.close());
 	onDestroy(release);
@@ -166,6 +169,8 @@
 		downloads.save({ name, type, blob });
 	};
 </script>
+
+<svelte:window onpagehide={reset} />
 
 <DataDesk single>
 	<section class="card pane" aria-label={tr('Email file')}>

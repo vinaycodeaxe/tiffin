@@ -12,6 +12,7 @@
 	import { sheetLimits } from './limits';
 	import { splitSample } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
+	import { rowCount } from './shown';
 	import { Task } from './task.svelte.js';
 	import TaskStatus from './TaskStatus.svelte';
 
@@ -180,7 +181,7 @@
 							/>
 							<span>
 								<bdi>{hidden ? tr('{name} (hidden)', { name }) : name}</bdi>
-								<span class="muted">· {tr('{count} rows', { count: rows.toLocaleString() })}</span>
+								<span class="muted">· {rowCount(rows)}</span>
 							</span>
 						</label>
 					{/each}
@@ -266,9 +267,7 @@
 							<span>
 								<strong><bdi>{part.name}</bdi></strong>
 								<span class="hint muted">
-									{part.rows === 1
-										? tr('One row')
-										: tr('{count} rows', { count: part.rows.toLocaleString() })}
+									{rowCount(part.rows)}
 									{#if by === 'column' && !part.label}· {tr('The column is blank here')}{/if}
 								</span>
 							</span>

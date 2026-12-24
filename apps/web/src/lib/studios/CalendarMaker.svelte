@@ -12,7 +12,7 @@
 	import EventForm from './calendar/EventForm.svelte';
 	import EventTable from './calendar/EventTable.svelte';
 	import { reminderWords } from './calendar/draft.js';
-	import { clockWords } from './calendar/times.js';
+	import { spanWords } from './calendar/times.js';
 	import { evaluate } from './data/desk';
 	import DataDesk from './DataDesk.svelte';
 	import { studioDownloads } from './downloads';
@@ -23,7 +23,8 @@
 	const worker = new StudioWorker('calendar');
 	const downloads = studioDownloads();
 	let mode = $state<'form' | 'table' | 'check'>('form');
-	let file = $state.raw<TFile>();
+	/** From the home page, for whichever tab it belongs to. */
+	let given: TFile | undefined;
 	let events = $state.raw<CalendarEvent[]>([]);
 	/** What the form starts from: an event in the list, or a copy that isn't in it yet. */
 	let loaded = $state.raw<{ event: CalendarEvent; copy: boolean }>();
@@ -36,11 +37,17 @@
 		const files = takeFiles();
 		if (files.length > 1) error = uiLabel('Choose just one file at a time.');
 		else if (files[0]) {
-			file = files[0];
+			given = files[0];
 			mode = /\.(?:csv|tsv|xlsx?|xlsm|ods)$/i.test(files[0].name) ? 'table' : 'check';
 		}
 	});
 	onDestroy(() => worker.close());
+
+	function take() {
+		const file = given;
+		given = undefined;
+		return file;
+	}
 
 	function add(list: CalendarEvent[]) {
 		downloads.reset();
@@ -94,16 +101,10 @@
 		if (result) downloads.save(makeFile('events.ics', 'text/calendar', result));
 	}
 
-	const when = (event: CalendarEvent) => {
-		const start = clockWords(
-			event.allDay ? event.startDate : `${event.startDate} ${event.startTime}`
-		);
-		if (event.allDay)
-			return event.endDate === event.startDate ? start : `${start} – ${clockWords(event.endDate)}`;
-		return event.endDate === event.startDate
-			? `${start} – ${event.endTime}`
-			: `${start} – ${clockWords(`${event.endDate} ${event.endTime}`)}`;
-	};
+	const when = (event: CalendarEvent) =>
+		event.allDay
+			? spanWords(event.startDate, event.endDate)
+			: spanWords(`${event.startDate} ${event.startTime}`, `${event.endDate} ${event.endTime}`);
 </script>
 
 <DataDesk single={mode === 'check'}>
@@ -138,12 +139,12 @@
 		{:else if mode === 'table'}
 			<EventTable
 				{worker}
-				{file}
+				{take}
 				onadd={(list: CalendarEvent[]) => add(list)}
 				ontemplate={(template: TFile) => downloads.save(template)}
 			/>
 		{:else}
-			<CalendarCheck {worker} {file} />
+			<CalendarCheck {worker} {take} />
 		{/if}
 	</section>
 

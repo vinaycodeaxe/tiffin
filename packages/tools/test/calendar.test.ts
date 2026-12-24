@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderMessage } from '@tiffin/core';
-import { zoneOffset } from '../src/lib/datetime';
+import { wallToInstant, zoneOffset } from '../src/lib/datetime';
 import { checkCalendar } from '../src/lib/ics-check';
 import { dateOrder, eventsFromTable, guessEventColumns, readTime, sampleEventsCsv } from '../src/lib/ics-table';
-import { clockText, eventProblem, newEvent, occurrences, repeatRule, repeatText, writeCalendar, zoneLines, type CalendarEvent, type Repeat } from '../src/lib/ics';
+import { clockChanges, clockText, eventProblem, newEvent, occurrences, repeatRule, repeatText, writeCalendar, zoneClock, zoneLines, type CalendarEvent, type Repeat } from '../src/lib/ics';
 import { parseISODate } from '../src/lib/dates';
 import { cellText, readBook, tableOf } from '../src/lib/sheets';
 import { file } from './helpers';
@@ -34,6 +34,15 @@ describe('repeating events', () => {
 		expect(at('2026-04-05', '01:45', 'Australia/Lord_Howe')).toMatchObject({ skipped: false, twice: true });
 		expect(at('2026-07-01', '02:30', 'Europe/Berlin')).toMatchObject({ skipped: false, twice: false });
 	});
+
+	it('works out times near a clock change exactly as looking each one up does', () => {
+		for (const zone of ['America/New_York', 'Europe/London', 'Africa/Casablanca', 'Australia/Lord_Howe', 'Pacific/Chatham', 'America/St_Johns', 'Africa/Cairo', 'Pacific/Apia'])
+			for (const { wall } of clockChanges(zone, Date.UTC(zone === 'Pacific/Apia' ? 2011 : 2026, 0, 1), Date.UTC(zone === 'Pacific/Apia' ? 2012 : 2027, 0, 1)))
+				for (let time = Math.floor(wall / 86_400_000 - 1) * 86_400_000; time < wall + 2 * 86_400_000; time += 1_500_000) {
+					const slow = wallToInstant(time, zone);
+					expect(zoneClock(zone)(time), `${zone} ${new Date(time).toISOString()}`).toMatchObject({ ...slow, offset: zoneOffset(slow.ms, zone) });
+				}
+	}, 60_000);
 
 	it('follows the calendar: short months, last days, numbered weekdays, leap years and Monday weeks', () => {
 		const from = (startDate: string, repeat: Partial<Repeat>) => event({ allDay: true, startDate, endDate: startDate, zone: '', repeat: { every: 'month', interval: 1, days: [], on: 'date', ...repeat } });
@@ -167,10 +176,15 @@ describe('checking an .ics file', () => {
 
 	it('checks thousands of daily events without looking every date up again', () => {
 		const events = Array.from({ length: 2000 }, (_, i) => event({ uid: String(i), repeat: { every: 'day', interval: 1, days: [], on: 'date' } }));
-		const report = check(writeCalendar(events, NOW));
+		const text = writeCalendar(events, NOW);
+		// Each lookup is slow, and there are 120,000 dates here on about 60 different days.
+		const lookups = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+		const report = check(text);
+		expect(lookups.mock.calls.length).toBeLessThan(1000);
+		lookups.mockRestore();
 		expect(report.said).toEqual([]);
 		expect(report.events).toHaveLength(2000);
-	});
+	}, 60_000);
 
 	it('refuses other files', () => {
 		expect(() => check('name,date\nx,1')).toThrow(/isn’t a calendar file/);
@@ -187,7 +201,7 @@ describe('events from a table', () => {
 		expect(problems).toEqual([]);
 		expect(events).toMatchObject([
 			{ title: 'Team call', zone: 'America/New_York', startTime: '09:00', endTime: '09:30', repeat: { every: 'week', days: [1], until: '2026-06-29' }, reminders: [15] },
-			{ title: 'Yoga class', location: 'Studio 4, Pune', repeat: { every: 'week', days: [2, 4] }, reminders: [60] }, { title: 'Rent due', allDay: true, repeat: { every: 'month' }, reminders: [1440] }
+			{ title: 'Yoga class', location: 'Studio 4, Pune', repeat: { every: 'week', days: [2, 4] }, reminders: [60] }, { title: 'Rent due', allDay: true, repeat: { every: 'month' }, reminders: [900] }
 		]);
 		expect(check(writeCalendar(events, NOW)).said).toEqual([]);
 	});

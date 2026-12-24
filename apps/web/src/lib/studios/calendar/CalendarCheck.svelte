@@ -11,9 +11,10 @@
 	import TaskStatus from '../data/TaskStatus.svelte';
 	import PrivateFile from '../PrivateFile.svelte';
 	import { calendarSample } from './sample.js';
-	import { clockWords, here, localWords } from './times.js';
+	import { clockWords, here, localWords, spanWords } from './times.js';
 
-	let { worker, file }: { worker: StudioWorker<'calendar'>; file?: TFile } = $props();
+	let { worker, take }: { worker: StudioWorker<'calendar'>; take: () => TFile | undefined } =
+		$props();
 
 	const SHOWN = 100;
 	const tones = { error: 'danger', warning: 'warning', note: 'neutral' } as const;
@@ -26,6 +27,7 @@
 	const serious = $derived(report?.problems.filter(({ level }) => level === 'error').length ?? 0);
 
 	onMount(() => {
+		const file = take();
 		if (file) void open(file);
 	});
 
@@ -106,10 +108,7 @@
 				<li>
 					<strong><bdi>{event.title || tr('No title')}</bdi></strong>
 					<span>
-						{event.start ? clockWords(event.start) : tr('No readable date')}
-						{#if event.end && event.end !== event.start}
-							– {clockWords(event.end)}
-						{/if}
+						{event.start ? spanWords(event.start, event.end) : tr('No readable date')}
 						{#if event.zone}<span class="muted">· <bdi>{event.zone}</bdi></span>{/if}
 					</span>
 					{#if event.from !== null && event.zone !== here}

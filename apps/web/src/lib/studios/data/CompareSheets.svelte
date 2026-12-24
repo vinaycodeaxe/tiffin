@@ -23,6 +23,7 @@
 	import Pager from './Pager.svelte';
 	import { compareSamples } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
+	import { rowCount } from './shown';
 	import { Task } from './task.svelte.js';
 	import TaskStatus from './TaskStatus.svelte';
 
@@ -124,13 +125,7 @@
 		refused = '';
 		const book = nextId++;
 		await opening.run(phrase('Reading {name}…', { name: file.name }), async () => {
-			const old = chosen[side]?.book;
-			if (old !== undefined && other(side)?.book !== old) {
-				worker.forget(String(old));
-				await worker.run('close', { id: old });
-			}
-			chosen = { ...chosen, [side]: undefined };
-			forget();
+			letGo(side);
 			const sheets = await worker.run(
 				'open',
 				{ id: book, file, limits: sheetLimits() },
@@ -140,6 +135,17 @@
 		});
 	}
 	const other = (side: Side) => chosen[side === 'before' ? 'after' : 'before'];
+
+	/** Lets go of a table, and of its file unless the other table is from the same one. */
+	function letGo(side: Side) {
+		const book = chosen[side]?.book;
+		if (book !== undefined && other(side)?.book !== book) {
+			worker.forget(String(book));
+			void worker.run('close', { id: book }).catch(() => undefined);
+		}
+		chosen = { ...chosen, [side]: undefined };
+		forget();
+	}
 
 	/** Two files at once: the one that was changed longest ago is the earlier one. */
 	async function add(files: TFile[], side?: Side) {
@@ -190,6 +196,13 @@
 		void comparing.run(uiLabel('Matching columns…'), async () => {
 			const found = await worker.run('pair', { before: refOf(before), after: refOf(after) });
 			columns = found.columns;
+			// A choice that still makes sense, as after a swap, stays.
+			if (
+				keys.some((key) =>
+					found.columns.some((c) => c.key === key && c.before >= 0 && c.after >= 0)
+				)
+			)
+				return;
 			keys = found.suggested ? [found.suggested] : [];
 			match = found.suggested ? 'key' : 'position';
 		});
@@ -276,10 +289,7 @@
 							variant="ghost"
 							icon="x"
 							aria-label={tr('Remove {name}', { name: now.name })}
-							onclick={() => {
-								forget();
-								chosen = { ...chosen, [side]: undefined };
-							}}
+							onclick={() => letGo(side)}
 						/>
 					</div>
 					<SheetChoice
@@ -288,7 +298,7 @@
 						onpick={(sheet: number, header: number) => pick(side, sheet, header)}
 					/>
 					<p class="hint muted">
-						{tr('{count} rows', { count: now.sheets[now.sheet]!.rows.toLocaleString() })}
+						{rowCount(now.sheets[now.sheet]!.rows)}
 					</p>
 				{:else}
 					<DropZone

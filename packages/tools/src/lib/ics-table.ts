@@ -176,7 +176,8 @@ export function eventsFromTable(rows: readonly (readonly string[])[], fields: re
 		if (get('reminder') && !/^(?:no|none|-)$/i.test(get('reminder'))) {
 			const minutes = readReminder(get('reminder'));
 			if (minutes === null) return void fail(phrase('The reminder “{value}” can’t be read. Use minutes, or 1 hour or 2 days.', { value: get('reminder') }));
-			event.reminders = [minutes];
+			// "1 day before" an all-day event would be at midnight. Nine in the morning is what people mean.
+			event.reminders = [allDay && minutes % 1440 === 0 ? minutes - 540 : minutes];
 		}
 		const problem = eventProblem(event);
 		if (problem) fail(problem);

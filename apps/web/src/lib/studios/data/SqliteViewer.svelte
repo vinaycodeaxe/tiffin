@@ -15,7 +15,7 @@
 	import { picked } from '../file-selection';
 	import { createSqlWorker } from '../sql-client';
 	import Pager from './Pager.svelte';
-	import { shownCell } from './shown';
+	import { rowCount, shownCell } from './shown';
 	import { Task } from './task.svelte.js';
 	import TaskStatus from './TaskStatus.svelte';
 
@@ -367,9 +367,7 @@
 								? tr('The first {count} rows. Saving keeps all of them.', {
 										count: result.rows.length.toLocaleString()
 									})
-								: result.rows.length === 1
-									? tr('One row')
-									: tr('{count} rows', { count: result.rows.length.toLocaleString() }),
+								: rowCount(result.rows.length),
 							ms: result.ms < 1 ? '<1' : Math.round(result.ms).toLocaleString()
 						})}
 					</p>

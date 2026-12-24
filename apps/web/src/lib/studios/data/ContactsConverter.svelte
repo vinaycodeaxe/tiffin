@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+	import { baseName, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { ColumnUse, DuplicateGroup, TableLayout } from '@tiffin/tools/lib/contacts';
 	import { displayName, type Contact, type VcardVersion } from '@tiffin/tools/lib/vcard';
 	import { makeFile } from '@tiffin/tools/lib/util';
@@ -34,7 +34,10 @@
 	const opening = new Task();
 	const checking = new Task();
 	const saving = new Task();
+	/** What was opened, for the page. */
 	let source = $state('');
+	/** The start of a saved file's name. */
+	let base = 'contacts';
 	let refused = $state<UiMessage>('');
 	let notes = $state.raw<UiMessage[]>([]);
 	let sheets = $state.raw<SheetInfo[]>([]);
@@ -130,6 +133,7 @@
 		await opening.run(doing, async () => {
 			const read = await worker.run('read', { files });
 			source = files.length > 1 ? tr('{count} .vcf files', { count: files.length }) : first.name;
+			base = files.length > 1 ? 'contacts' : baseName(first.name);
 			notes = [
 				...(read.versions.length
 					? [phrase('Read as vCard {versions}.', { versions: read.versions.join(', ') })]
@@ -143,10 +147,12 @@
 					: []),
 				...(read.unread.length
 					? [
-							phrase('{count} lines couldn’t be read, starting with line {line}.', {
-								count: read.unread.length.toLocaleString('en-US'),
-								line: read.unread[0]!
-							})
+							phrase(
+								read.unread.length === 1
+									? 'Line {line} couldn’t be read.'
+									: '{count} lines couldn’t be read, starting with line {line}.',
+								{ count: read.unread.length.toLocaleString('en-US'), line: read.unread[0]! }
+							)
 						]
 					: [])
 			];
@@ -157,13 +163,14 @@
 	}
 
 	async function openTable(file: TFile) {
-		await opening.run(phrase('Reading {name}…', { name: file.name }), async () => {
+		const done = await opening.run(phrase('Reading {name}…', { name: file.name }), async () => {
 			const opened = await worker.run(
 				'open',
 				{ id: 0, file, limits: sheetLimits() },
 				{ keep: 'file' }
 			);
 			source = file.name;
+			base = baseName(file.name);
 			sheets = opened;
 			format = 'vcf';
 			await pick(
@@ -173,7 +180,7 @@
 				)
 			);
 		});
-		if (!opening.error) await convert();
+		if (done) await convert();
 	}
 
 	async function pick(next: number) {
@@ -187,12 +194,12 @@
 	}
 
 	async function pickHeader(next: number, header: number) {
-		await opening.run(uiLabel('Reading…'), async () => {
+		const done = await opening.run(uiLabel('Reading…'), async () => {
 			const info = await worker.run('look', { book: 0, sheet: next, header });
 			sheets = sheets.map((old, i) => (i === next ? info : old));
 			await pick(next);
 		});
-		if (!opening.error) await convert();
+		if (done) await convert();
 	}
 
 	/** Contacts from the table, as its columns are described now. */
@@ -209,7 +216,9 @@
 				...(made.shortened.length
 					? [
 							phrase(
-								'A spreadsheet has rounded phone numbers in {count} rows, such as row {row}, and the last digits are gone. Set that column to Text in the original table and export it again.',
+								made.shortened.length === 1
+									? 'A spreadsheet has rounded the phone number in row {row}, and its last digits are gone. Set that column to Text in the original table and export it again.'
+									: 'A spreadsheet has rounded phone numbers in {count} rows, such as row {row}, and the last digits are gone. Set that column to Text in the original table and export it again.',
 								{
 									count: made.shortened.length.toLocaleString('en-US'),
 									row: made.shortened[0]!
@@ -219,9 +228,12 @@
 					: []),
 				...(made.skipped
 					? [
-							phrase('{count} rows have nothing in the chosen columns.', {
-								count: made.skipped.toLocaleString('en-US')
-							})
+							phrase(
+								made.skipped === 1
+									? 'One row has nothing in the chosen columns.'
+									: '{count} rows have nothing in the chosen columns.',
+								{ count: made.skipped.toLocaleString('en-US') }
+							)
 						]
 					: [])
 			];
@@ -348,7 +360,6 @@
 	async function save() {
 		downloads.reset();
 		const list = contacts;
-		const base = source.replace(/\.[^.]+$/, '') || 'contacts';
 		await saving.run(uiLabel('Making the file…'), async () => {
 			if (format === 'vcf') {
 				const blob = await worker.run('saveVcards', { contacts: list, version });

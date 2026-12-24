@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { phrase, uiLabel, uniqueNames, type TFile, type UiMessage } from '@tiffin/core';
 	import { sourceLabels } from '@tiffin/tools/lib/names';
 	import type { OddColumn, SheetInfo, TableFormat } from '#lib/engine/jobs/sheets.js';
@@ -16,6 +16,7 @@
 	import { sheetLimits } from './limits';
 	import { mergeSamples } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
+	import { rowCount } from './shown';
 	import { Task } from './task.svelte.js';
 	import TaskStatus from './TaskStatus.svelte';
 
@@ -94,7 +95,7 @@
 	const plain = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
 
 	/** Tick the first table of each file, and the sheets that look like the first table of all. */
-	function tick(sheets: SheetInfo[]): OpenSheet[] {
+	function tickLikely(sheets: SheetInfo[]): OpenSheet[] {
 		const usable = (sheet: SheetInfo) => !sheet.hidden && sheet.rows > 0;
 		const first = Math.max(0, sheets.findIndex(usable));
 		const model = new Set((used[0] ? sheetOf(used[0]) : sheets[first]!).headers.map(plain));
@@ -129,7 +130,7 @@
 					{ id, file, limits: sheetLimits() },
 					{ keep: String(id) }
 				);
-				books = [...books, { id, file, sheets: tick(sheets) }];
+				books = [...books, { id, file, sheets: tickLikely(sheets) }];
 			});
 			if (!opened && !opening.error) return;
 			if (opening.error) failed = [...failed, opening.error];
@@ -160,10 +161,12 @@
 		books = list;
 	}
 
-	function remove(book: OpenBook) {
+	async function remove(book: OpenBook) {
 		worker.forget(String(book.id));
 		void worker.run('close', { id: book.id }).catch(() => undefined);
 		books = books.filter((other) => other !== book);
+		await tick();
+		document.getElementById('merge-files')?.focus();
 	}
 
 	function reset() {
@@ -244,7 +247,7 @@
 
 <DataDesk single={!books.length}>
 	<section class="card pane" aria-labelledby="merge-files">
-		<h2 id="merge-files">{tr('Files to merge')}</h2>
+		<h2 id="merge-files" tabindex="-1">{tr('Files to merge')}</h2>
 		<DropZone
 			accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
 			paste
@@ -311,13 +314,13 @@
 											{sheet.hidden ? tr('{name} (hidden)', { name: sheet.name }) : sheet.name}
 										</bdi>
 										<span class="muted">
-											· {tr('{count} rows', { count: sheet.rows.toLocaleString() })}
+											· {rowCount(sheet.rows)}
 										</span>
 									</span>
 								</label>
 							{:else}
 								<p class="hint muted">
-									{tr('{count} rows', { count: sheet.rows.toLocaleString() })}
+									{rowCount(sheet.rows)}
 								</p>
 							{/if}
 							{#if sheet.use}

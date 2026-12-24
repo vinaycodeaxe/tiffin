@@ -155,9 +155,19 @@ interface Moment {
 
 const clocks = new Map<string, (wall: number) => Moment>();
 
+/** The first moment between two others when a zone's offset is no longer `offset`. */
+function changeBetween(zone: string, low: number, high: number, offset: number): number {
+	while (high - low > 1000) {
+		const middle = Math.floor((low + high) / 2000) * 1000;
+		if (zoneOffset(middle, zone) === offset) low = middle;
+		else high = middle;
+	}
+	return high;
+}
+
 /**
- * When a clock time happens in a zone: `wallToInstant`, but each day is looked up once however many events are
- * on it. Clocks never change twice in three days, so a day between two equal offsets needs nothing more.
+ * When a clock time happens in a zone, as `wallToInstant` says, but quickly for thousands of events: each day's
+ * offset and each clock change is looked up once. Clocks never change twice in three days.
  */
 export function zoneClock(zone: string): (wall: number) => Moment {
 	const known = clocks.get(zone);
@@ -171,14 +181,18 @@ export function zoneClock(zone: string): (wall: number) => Moment {
 		}
 		return offset;
 	};
+	const changes = new Map<number, number>();
 	const clock = (wall: number): Moment => {
 		const day = Math.floor(wall / DAY);
-		const offset = offsetOn(day - 1);
-		if (offset === offsetOn(day + 2)) return { ms: wall - offset, offset, gap: false, twice: false };
-		const { ms, gap } = wallToInstant(wall, zone);
-		const now = zoneOffset(ms, zone);
-		const later = ms + now - zoneOffset(ms + DAY / 4, zone);
-		return { ms, offset: now, gap, twice: !gap && later > ms && later + zoneOffset(later, zone) === wall };
+		const from = offsetOn(day - 1);
+		const to = offsetOn(day + 2);
+		if (from === to) return { ms: wall - from, offset: from, gap: false, twice: false };
+		let at = changes.get(day);
+		if (at === undefined) changes.set(day, (at = changeBetween(zone, (day - 1) * DAY, (day + 2) * DAY, from)));
+		if (wall < at + Math.min(from, to)) return { ms: wall - from, offset: from, gap: false, twice: false };
+		if (wall >= at + Math.max(from, to)) return { ms: wall - to, offset: to, gap: false, twice: false };
+		// The clocks jump over this time, or show it twice. Either way it's read by the offset before the change.
+		return { ms: wall - from, offset: to > from ? to : from, gap: to > from, twice: to < from };
 	};
 	clocks.set(zone, clock);
 	return clock;
@@ -318,13 +332,8 @@ export function clockChanges(zone: string, start: number, end: number): Change[]
 	for (let t = start; t < end; t += step) {
 		const next = zoneOffset(t + step, zone);
 		if (next === offset) continue;
-		let [low, high] = [t, t + step];
-		while (high - low > 1000) {
-			const middle = Math.floor((low + high) / 2000) * 1000;
-			if (zoneOffset(middle, zone) === offset) low = middle;
-			else high = middle;
-		}
-		changes.push({ at: high, wall: high + offset, from: offset, to: next });
+		const at = changeBetween(zone, t, t + step, offset);
+		changes.push({ at, wall: at + offset, from: offset, to: next });
 		offset = next;
 	}
 	return changes;

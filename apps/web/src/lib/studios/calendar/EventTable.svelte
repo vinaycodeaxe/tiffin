@@ -25,13 +25,13 @@
 
 	let {
 		worker,
-		file,
+		take,
 		onadd,
 		ontemplate
 	}: {
 		worker: StudioWorker<'calendar'>;
-		/** One that was already chosen, such as on the home page. */
-		file?: TFile;
+		/** A file that was already chosen, such as on the home page. */
+		take: () => TFile | undefined;
 		onadd: (events: CalendarEvent[]) => void;
 		ontemplate: (file: TFile) => void;
 	} = $props();
@@ -51,13 +51,14 @@
 	let made = $state.raw<TableEvents>();
 
 	onMount(() => {
+		const file = take();
 		if (file) void open(file);
 	});
 
 	async function open(next: TFile) {
 		refused = '';
 		clear();
-		await task.run(phrase('Reading {name}…', { name: next.name }), async () => {
+		const done = await task.run(phrase('Reading {name}…', { name: next.name }), async () => {
 			const opened = await worker.run(
 				'open',
 				{ id: 0, file: next, limits: sheetLimits() },
@@ -72,7 +73,7 @@
 				)
 			);
 		});
-		if (!task.error) await convert();
+		if (done) await convert();
 	}
 
 	function clear() {
@@ -91,12 +92,12 @@
 	}
 
 	async function pickHeader(next: number, header: number) {
-		await task.run(uiLabel('Reading…'), async () => {
+		const done = await task.run(uiLabel('Reading…'), async () => {
 			const info = await worker.run('look', { book: 0, sheet: next, header });
 			sheets = sheets.map((old, i) => (i === next ? info : old));
 			await pick(next);
 		});
-		if (!task.error) await convert();
+		if (done) await convert();
 	}
 
 	function setField(index: number, value: string) {

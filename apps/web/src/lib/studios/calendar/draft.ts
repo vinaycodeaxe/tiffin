@@ -62,7 +62,10 @@ export const reminders = {
 /** A reminder in words, also when it came from a table and isn't one of the choices. */
 export function reminderWords(minutes: number, allDay: boolean): UiMessage {
 	const known = reminders[allDay ? 'allDay' : 'timed'].find((choice) => choice.minutes === minutes);
-	return known?.label ?? phrase('{count} minutes before', { count: minutes });
+	if (known) return known.label;
+	if (minutes % 1440 === 0) return phrase('{count} days before', { count: minutes / 1440 });
+	if (minutes % 60 === 0) return phrase('{count} hours before', { count: minutes / 60 });
+	return phrase('{count} minutes before', { count: minutes });
 }
 
 export function blank(): Draft {

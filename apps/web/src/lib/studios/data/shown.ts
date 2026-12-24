@@ -9,3 +9,6 @@ export const shownCell = (value: ShownValue): string | number | null =>
 		: value !== null && typeof value === 'object'
 			? tr('{size} of binary data', { size: formatBytes(value.bytes) })
 			: value;
+
+export const rowCount = (count: number): string =>
+	count === 1 ? tr('One row') : tr('{count} rows', { count: count.toLocaleString() });
