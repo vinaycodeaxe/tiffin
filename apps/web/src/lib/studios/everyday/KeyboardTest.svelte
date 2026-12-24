@@ -46,10 +46,10 @@
 		return () => clearInterval(timer);
 	});
 
-	async function begin() {
-		testing = true;
-		await tick();
+	function begin() {
+		// Focus moves first: when the button in focus is replaced by Stop, browsers report that focus left.
 		pad.focus();
+		testing = true;
 	}
 	async function stop(focus = true) {
 		testing = false;

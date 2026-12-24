@@ -53,7 +53,7 @@ export interface Issue extends Span {
 
 const GROUPS: Record<string, IssueGroup> = {
 	Spelling: 'spelling', Typo: 'spelling', Capitalization: 'punctuation', Punctuation: 'punctuation', Formatting: 'punctuation',
-	Enhancement: 'style', Readability: 'style', Redundancy: 'style', Style: 'style', Regionalism: 'style', Miscellaneous: 'style'
+	Enhancement: 'style', Readability: 'style', Redundancy: 'style', Style: 'style', Regionalism: 'style'
 };
 
 /**

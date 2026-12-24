@@ -136,8 +136,14 @@
 	}
 	function typed(value: string) {
 		text = value;
-		if (value.trim()) void read([value]);
-		else forget();
+		if (value.trim()) {
+			void read([value]);
+			return;
+		}
+		// The box may be empty because a private key was taken out of it, so that warning stays.
+		const warned = privateKey;
+		forget();
+		privateKey = warned;
 	}
 
 	interface Row {
@@ -439,7 +445,8 @@
 		{#each items as item, i (i)}
 			{@const period = periodOf(item, now)}
 			{@const problems = concerns(item)}
-			<details class="item" open={items.length < 4}>
+			<!-- The site's own certificate first. The others open when asked, or the page would be very long. -->
+			<details class="item" open={item === leaf()}>
 				<summary>
 					<h2>
 						<span class="number mono">{i + 1}</span>
@@ -454,6 +461,11 @@
 									days: period.days.toLocaleString(language.current)
 								})}
 							</Chip>
+							{#if problems.length}
+								<Chip tone="warning">
+									{tr('Things to check: {count}', { count: problems.length })}
+								</Chip>
+							{/if}
 							{#if item.ca}<Chip>{tr('Certificate authority')}</Chip>{/if}
 							{#if isSelfIssued(item)}<Chip>{tr('Issued by itself')}</Chip>{/if}
 						{/if}
@@ -486,7 +498,7 @@
 						{/each}
 					</dl>
 				{/each}
-				<div class="task-actions">
+				<div class="task-actions save">
 					<CopyButton text={() => details(item, i)} label={tr('Copy details')} />
 					<Button
 						size="sm"
@@ -586,6 +598,7 @@
 	}
 	dl div {
 		display: grid;
+		align-items: baseline;
 		gap: 2px var(--s-4);
 		padding: var(--s-2) 0;
 		border-bottom: 1px solid var(--line);
@@ -595,13 +608,16 @@
 			grid-template-columns: 13rem minmax(0, 1fr);
 		}
 	}
-	dd {
+	.item dl dd {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 2px var(--s-3);
 		margin: 0;
 		font-weight: 500;
+	}
+	.save {
+		margin-top: var(--s-3);
 	}
 	dd.mono {
 		font-size: var(--fs-14);

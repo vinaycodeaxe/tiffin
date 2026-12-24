@@ -37,6 +37,9 @@ const MAC_FACE: Record<string, string> = {
 	Delete: 'del', NumpadEnter: 'enter'
 };
 
+/** Short enough for the narrow keys beside the space bar. */
+const MAC_CAP: Record<string, string> = { ControlLeft: 'ctrl', ControlRight: 'ctrl', AltLeft: 'opt', AltRight: 'opt', MetaLeft: 'cmd', MetaRight: 'cmd' };
+
 export function keyFace(code: string, labels: KeyboardLabels): string {
 	const mac = labels === 'mac' ? MAC_FACE[code] : undefined;
 	return mac ?? FACE[code] ?? code.replace(/^(?:Key|Digit|Numpad)(?=.$)/, '');
@@ -79,7 +82,7 @@ export function keyboardLayout(size: KeyboardSize, shape: KeyboardShape, labels:
 	const caps = (rows: Spec[][]) =>
 		rows.map((row) => row.map((spec): KeyCap => {
 			const [code, width = 1, gap = 0] = typeof spec === 'string' ? [spec] : spec;
-			return { code, label: keyFace(code, labels), width, gap };
+			return { code, label: (labels === 'mac' && MAC_CAP[code]) || keyFace(code, labels), width, gap };
 		}));
 	const navigation: Spec[][] = [
 		labels === 'mac' ? ['F13', 'F14', 'F15'] : ['PrintScreen', 'ScrollLock', 'Pause'],

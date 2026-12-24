@@ -188,6 +188,9 @@
 		color: var(--text);
 		font-size: var(--fs-16);
 	}
+	.warning .check {
+		flex-wrap: nowrap;
+	}
 	.warning :global(svg) {
 		flex: none;
 		color: var(--warning);

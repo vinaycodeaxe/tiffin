@@ -8,7 +8,8 @@
 		MAX_LINKS,
 		sampleSignature,
 		SIGNATURE_FONTS,
-		type SignatureLink
+		type SignatureLink,
+		type SignaturePart
 	} from '@tiffin/tools/lib/email-signature';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -65,6 +66,19 @@
 		}
 	}
 </script>
+
+{#snippet draw(part: SignaturePart)}
+	{#if typeof part === 'string'}{part}{:else}
+		<!-- Links only look like links here. A stray tap would leave the page and lose what was typed. -->
+		{@const link = part.tag === 'a'}
+		<svelte:element
+			this={link ? 'span' : part.tag}
+			{...link ? { style: part.attrs.style } : part.attrs}
+		>
+			{#each part.inside as inner, i (i)}{@render draw(inner)}{/each}
+		</svelte:element>
+	{/if}
+{/snippet}
 
 <Desk
 	{takeFiles}
@@ -244,11 +258,10 @@
 	{#snippet results()}
 		{#if made.result}
 			{@const { html, preview, text, readable } = made.result}
-			<!-- Every value in this markup was escaped by makeSignature(). Emails are white by default. -->
+			<!-- Emails are white by default. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div class="paper" role="region" aria-label={tr('Preview')} tabindex="0">
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-				{@html preview}
+				{@render draw(preview)}
 			</div>
 			{#if !readable}
 				<p role="alert">{tr('This colour is hard to read on white. Choose a darker one.')}</p>
@@ -279,7 +292,11 @@
 						'Open the signature settings in Gmail, Outlook or Apple Mail, and paste. In Apple Mail, turn off “Always match my default message font” first.'
 					)}
 				</li>
-				<li>{tr('Send yourself a test and open it on a phone and a computer.')}</li>
+				<li>
+					{tr(
+						'Links don’t open in this preview. Send yourself a test, and try them on a phone and a computer.'
+					)}
+				</li>
 			</ol>
 			<details>
 				<summary>{tr('HTML code')}</summary>
@@ -308,6 +325,14 @@
 		border-radius: var(--r-input);
 		background: #fff;
 	}
+	textarea.input:not(.mono) {
+		font-family: var(--font-ui);
+		font-size: var(--fs-16);
+	}
+	.links :global(legend) {
+		padding: 0 var(--s-1);
+		font-weight: 650;
+	}
 	.links {
 		display: grid;
 		gap: var(--s-3);
@@ -324,9 +349,6 @@
 	.colour {
 		padding: 4px;
 		min-height: 44px;
-	}
-	textarea {
-		width: 100%;
 	}
 	ol {
 		display: grid;

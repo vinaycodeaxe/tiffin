@@ -594,6 +594,10 @@
 		padding: 0;
 		width: 100%;
 	}
+	.stored a {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
 	.stored li {
 		display: flex;
 		flex-wrap: wrap;

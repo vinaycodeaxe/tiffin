@@ -63,7 +63,22 @@ export const sampleSignature = (): SignatureDetails => ({
 	logo: 'https://example.com/logo.png'
 });
 
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** A piece of a signature: text, or an element. Kept as data, so a page can draw it without raw HTML. */
+export type SignaturePart = string | { tag: string; attrs: Record<string, string>; inside: SignaturePart[] };
+
+const part = (tag: string, attrs: Record<string, string>, ...inside: SignaturePart[]): SignaturePart => ({ tag, attrs, inside });
+/** The parts with something between each two. */
+const between = (parts: SignaturePart[], separator: SignaturePart) => parts.flatMap((p, i) => (i ? [separator, p] : [p]));
+const GAP = '\u00a0|\u00a0';
+
+/** Markup, and the characters beyond ASCII that the layout adds, as numbers. */
+const escape = (s: string) => s.replace(/[&<>"'\u00a0\u00b7]/g, (c) => `&#${c.charCodeAt(0)};`);
+function toHtml(piece: SignaturePart): string {
+	if (typeof piece === 'string') return escape(piece);
+	const { tag, attrs, inside } = piece;
+	const open = `<${tag}${Object.entries(attrs).map(([name, value]) => ` ${name}="${escape(value)}"`).join('')}>`;
+	return /^(?:img|br)$/.test(tag) ? open : `${open}${inside.map(toHtml).join('')}</${tag}>`;
+}
 const lines = (s: string) => s.split(/\r\n?|\n/).map((l) => l.trim()).filter(Boolean);
 
 /** A web address people can open, or an error that says which field to fix. */
@@ -141,8 +156,8 @@ function check(d: SignatureDetails): Checked {
 
 export interface Signature {
 	html: string;
-	/** The same markup with the logo as an empty box, so showing it never contacts the logo's site. */
-	preview: string;
+	/** The same with the logo as an empty box, so showing it never contacts the logo's site. */
+	preview: SignaturePart;
 	text: string;
 	/** Whether the accent is readable on white (4.5:1). */
 	readable: boolean;
@@ -151,35 +166,36 @@ export interface Signature {
 export function makeSignature(details: SignatureDetails): Signature {
 	const d = check(details);
 	const font = SIGNATURE_FONTS[d.font];
-	const table = (style: string, rows: string) =>
-		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${style}">${rows}</table>`;
-	const row = (html: string, { size = 13, line = 19, colour = '#333333', more = '' } = {}) =>
-		`<tr><td style="font-family:${escape(font)};font-size:${size}px;line-height:${line}px;color:${colour};${more}">${html}</td></tr>`;
+	const table = (...rows: SignaturePart[]) => part('table', { role: 'presentation', cellpadding: '0', cellspacing: '0', border: '0', style: 'border-collapse:collapse;' }, ...rows);
+	const row = (inside: SignaturePart[], { size = 13, line = 19, colour = '#333333', more = '' } = {}) =>
+		part('tr', {}, part('td', { style: `font-family:${font};font-size:${size}px;line-height:${line}px;color:${colour};${more}` }, ...inside));
 	// A new tab suits websites. For mail and phone links it can leave an empty one behind.
 	const anchor = (href: string, label: string) =>
-		`<a href="${escape(href)}"${/^http/.test(href) ? ' target="_blank"' : ''} style="color:${d.accent};text-decoration:none;">${escape(label)}</a>`;
+		part('a', { href, ...(/^http/.test(href) ? { target: '_blank' } : {}), style: `color:${d.accent};text-decoration:none;` }, label);
+	const broken = (text: string) => between(lines(text), part('br', {}));
 
-	const rows = [row(escape(d.name), { size: 16, line: 22, colour: d.accent, more: 'font-weight:bold;' })];
-	const job = [d.role, d.company].filter(Boolean).map(escape).join(' &middot; ');
-	if (job) rows.push(row(job, { more: 'padding-bottom:6px;' }));
-	const contact = [
-		d.phone && (d.tel ? anchor(`tel:${d.tel}`, d.phone) : escape(d.phone)),
-		d.email && anchor(`mailto:${d.email.replace(/[%?&#]/g, encodeURIComponent)}`, d.email)
-	].filter(Boolean);
-	if (contact.length) rows.push(row(contact.join(' &nbsp;|&nbsp; ')));
-	if (d.website) rows.push(row(anchor(d.website, d.websiteText)));
-	if (d.address.trim()) rows.push(row(lines(d.address).map(escape).join('<br>')));
-	if (d.links.length) rows.push(row(d.links.map((l) => anchor(l.url, l.label)).join(' &nbsp;|&nbsp; '), { more: 'padding-top:6px;' }));
-	if (d.note.trim()) rows.push(row(lines(d.note).map(escape).join('<br>'), { size: 11, line: 15, colour: '#666666', more: 'padding-top:10px;' }));
-	const body = table('', rows.join(''));
+	const rows = [row([d.name], { size: 16, line: 22, colour: d.accent, more: 'font-weight:bold;' })];
+	const job = [d.role, d.company].filter(Boolean);
+	if (job.length) rows.push(row([job.join(' \u00b7 ')], { more: 'padding-bottom:6px;' }));
+	const contact: SignaturePart[] = [];
+	if (d.phone) contact.push(d.tel ? anchor(`tel:${d.tel}`, d.phone) : d.phone);
+	if (d.email) contact.push(anchor(`mailto:${d.email.replace(/[%?&#]/g, encodeURIComponent)}`, d.email));
+	if (contact.length) rows.push(row(between(contact, ` ${GAP} `)));
+	if (d.website) rows.push(row([anchor(d.website, d.websiteText)]));
+	if (d.address.trim()) rows.push(row(broken(d.address)));
+	if (d.links.length) rows.push(row(between(d.links.map((l) => anchor(l.url, l.label)), ` ${GAP} `), { more: 'padding-top:6px;' }));
+	if (d.note.trim()) rows.push(row(broken(d.note), { size: 11, line: 15, colour: '#666666', more: 'padding-top:10px;' }));
+	const body = table(...rows);
 
 	const alt = d.company || d.name;
-	const image = `<img src="${escape(d.logo)}" alt="${escape(alt)}" width="${d.logoWidth}" border="0" style="display:block;width:${d.logoWidth}px;height:auto;border:0;">`;
-	const box = `<div style="box-sizing:border-box;width:${d.logoWidth}px;height:${Math.round(d.logoWidth / 2)}px;border:1px dashed #767676;font:11px/1.2 ${escape(font)};color:#555555;text-align:center;overflow:hidden;padding-top:${Math.max(0, Math.round(d.logoWidth / 4) - 8)}px;">${escape(alt)}</div>`;
-	const whole = (logo: string) => {
+	const image = part('img', { src: d.logo, alt, width: String(d.logoWidth), border: '0', style: `display:block;width:${d.logoWidth}px;height:auto;border:0;` });
+	const box = part('div', { style: `box-sizing:border-box;width:${d.logoWidth}px;height:${Math.round(d.logoWidth / 2)}px;border:1px dashed #767676;font:11px/1.2 ${font};color:#555555;text-align:center;overflow:hidden;padding-top:${Math.max(0, Math.round(d.logoWidth / 4) - 8)}px;` }, alt);
+	const whole = (logo: SignaturePart) => {
 		if (!d.logo) return body;
-		if (d.layout === 'stacked') return table('', `<tr><td style="padding-bottom:10px;">${logo}</td></tr><tr><td>${body}</td></tr>`);
-		return table('', `<tr><td valign="top" style="padding-right:16px;">${logo}</td><td valign="top" style="padding-left:16px;border-left:2px solid ${d.accent};">${body}</td></tr>`);
+		if (d.layout === 'stacked') return table(part('tr', {}, part('td', { style: 'padding-bottom:10px;' }, logo)), part('tr', {}, part('td', {}, body)));
+		return table(part('tr', {},
+			part('td', { valign: 'top', style: 'padding-right:16px;' }, logo),
+			part('td', { valign: 'top', style: `padding-left:16px;border-left:2px solid ${d.accent};` }, body)));
 	};
 
 	const plain = [
@@ -194,7 +210,7 @@ export function makeSignature(details: SignatureDetails): Signature {
 	];
 	const accent = parseColor(d.accent)!;
 	return {
-		html: whole(image),
+		html: toHtml(whole(image)),
 		preview: whole(box),
 		text: plain.filter((line, i) => line || i >= plain.length - lines(d.note).length - 1).join('\n').trim(),
 		readable: contrastRatio(accent, parseColor('#ffffff')!) >= 4.5

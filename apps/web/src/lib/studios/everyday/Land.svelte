@@ -132,7 +132,7 @@
 	{/snippet}
 	{#if answer.result && main && start}
 		<div role="status">
-			<p class="answer mono">{formatValue(main.value)} {tr(main.label)}</p>
+			<p class="answer">{formatValue(main.value)} {tr(main.label)}</p>
 			<p>{amount.trim()} {tr(start.label)} · {where}</p>
 		</div>
 		<p>
@@ -163,7 +163,7 @@
 			</table>
 		</div>
 		<div class="actions no-print">
-			<CopyButton text={summary} label={tr('Copy with the sizes used')} />
+			<CopyButton text={summary} size="md" label={tr('Copy with the sizes used')} />
 		</div>
 	{/if}
 </Desk>
@@ -179,5 +179,6 @@
 	}
 	tbody th {
 		font-weight: inherit;
+		overflow-wrap: normal;
 	}
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
+	import { untrack } from 'svelte';
 	import { phrase, ToolError, type TFile } from '@tiffin/core';
 	import { parseISODate, toISODate } from '@tiffin/tools/lib/dates';
 	import { formatOffset, localZone, timeZones, wallTime } from '@tiffin/tools/lib/datetime';
@@ -125,6 +126,17 @@
 				return `${place.name}: ${format(at, place.zone, 'day')}, ${range(at, place.zone)} (${utc(local.offset)})`;
 			})
 		].join('\n');
+	});
+
+	let table = $state<HTMLElement>();
+	// Show the suggested time first, not midnight. Choosing another row doesn't move the table.
+	$effect(() => {
+		if (!plan.result || !table) return;
+		const near = plan.result.day.hours.findLastIndex((ms) => ms <= untrack(() => at));
+		const row = table.querySelectorAll<HTMLElement>('tbody tr')[near];
+		if (!row) return;
+		const above = row.getBoundingClientRect().top - table.getBoundingClientRect().top;
+		table.scrollTop += above - table.clientHeight / 2;
 	});
 
 	function reset() {
@@ -256,7 +268,9 @@
 				</div>
 			{/each}
 		</dl>
-		<div class="actions no-print"><CopyButton text={summary} label={tr('Copy this time')} /></div>
+		<div class="actions no-print">
+			<CopyButton text={summary} size="md" label={tr('Copy this time')} />
+		</div>
 
 		<h3>{tr('The whole day')}</h3>
 		<p class="hint muted">
@@ -264,7 +278,13 @@
 			{tr('Weekends and public holidays aren’t checked.')}
 		</p>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div class="scroll" role="region" aria-label={tr('The whole day')} tabindex="0">
+		<div
+			class="scroll"
+			role="region"
+			aria-label={tr('The whole day')}
+			tabindex="0"
+			bind:this={table}
+		>
 			<table>
 				<thead>
 					<tr>
@@ -317,8 +337,13 @@
 		white-space: nowrap;
 	}
 	.fit {
+		align-items: baseline;
+		margin-inline-start: var(--s-1);
 		font-weight: 400;
 		color: var(--muted);
+	}
+	.fit :global(svg) {
+		translate: 0 2px;
 	}
 	.fit.yes,
 	.works :global(svg) {

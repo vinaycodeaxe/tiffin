@@ -164,13 +164,11 @@
 		<div>
 			<p>
 				<strong>{tr('Your notes stay only in this browser, on this device.')}</strong>
-				{tr(
-					'Clearing browsing data or closing a private window deletes notes, and nobody can recover them. Safari can also remove them if you don’t open Tiffin for a week, unless it’s on your Home Screen.'
-				)}
+				{tr('Clearing browsing data deletes them, and nobody can recover them.')}
 			</p>
 			{#if kept === false}
 				<Button size="sm" variant="ghost" icon="shield" onclick={protect}>
-					{tr('Ask the browser to keep them')}
+					{tr('Protect my notes')}
 				</Button>
 			{/if}
 		</div>
@@ -285,6 +283,11 @@
 		<h2 id="backup-title">{tr('Back up or move your notes')}</h2>
 		<p class="muted">
 			{tr(
+				'Closing a private window also deletes notes. Safari can remove them if you don’t open Tiffin for a week, unless it’s on your Home Screen.'
+			)}
+		</p>
+		<p class="muted">
+			{tr(
 				'The backup is a plain file that anyone can read. Open it here in another browser to get your notes back.'
 			)}
 		</p>
@@ -392,12 +395,11 @@
 		align-items: center;
 		gap: var(--s-2);
 	}
-	textarea {
-		width: 100%;
+	textarea.input {
 		min-height: 52vh;
+		font-family: var(--font-ui);
 		font-size: var(--fs-16);
 		line-height: 1.6;
-		resize: vertical;
 	}
 	.foot {
 		display: flex;

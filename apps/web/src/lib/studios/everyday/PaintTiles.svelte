@@ -11,7 +11,7 @@
 		type Rectangle,
 		type TileInput
 	} from '@tiffin/tools/lib/covering';
-	import { currency } from '@tiffin/tools/lib/invoice';
+	import { CURRENCIES, currency } from '@tiffin/tools/lib/invoice';
 	import { fraction, multiply, rounded, type Rational } from '@tiffin/tools/lib/rational';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
@@ -132,6 +132,7 @@
 		job = 'paint';
 		unit = 'ft';
 		volume = 'litre';
+		code = 'INR';
 	}
 </script>
 
@@ -143,11 +144,21 @@
 	</div>
 {/snippet}
 
+{#snippet money()}
+	<label>
+		{tr('Currency')}
+		<select class="input" bind:value={code}>
+			{#each CURRENCIES as cur (cur.code)}
+				<option value={cur.code}>{cur.code} · {tr(cur.major[1])}</option>
+			{/each}
+		</select>
+	</label>
+{/snippet}
+
 <Desk
 	{takeFiles}
 	heading={tr('Your room')}
 	output={tr('What to buy')}
-	bind:code
 	error={plan.error}
 	onreset={reset}
 >
@@ -212,6 +223,7 @@
 					<Field label={tr('Can size')} bind:value={paint.can} />
 					<Field label={tr('Extra (%)')} bind:value={paint.extra} />
 					<Field label={tr('Price per can (optional)')} bind:value={paint.price} />
+					{@render money()}
 				</div>
 			</fieldset>
 		{:else}
@@ -233,6 +245,7 @@
 					<Field label={tr('Tiles in a box')} kind="numeric" bind:value={tile.perBox} />
 					<Field label={tr('Extra (%)')} bind:value={tile.extra} />
 					<Field label={tr('Price per box (optional)')} bind:value={tile.price} />
+					{@render money()}
 				</div>
 				<p class="hint muted">
 					{tr(
@@ -257,6 +270,8 @@
 				? tr('An estimate. New, rough or dark walls need more paint.')
 				: tr('Tiles are counted by area. It doesn’t plan the layout or take off grout gaps.')}
 		</p>
-		<div class="actions no-print"><CopyButton text={summary} label={tr('Copy the list')} /></div>
+		<div class="actions no-print">
+			<CopyButton text={summary} size="md" label={tr('Copy the list')} />
+		</div>
 	{/if}
 </Desk>

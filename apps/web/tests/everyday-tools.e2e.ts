@@ -19,10 +19,10 @@ test('land converter uses the state’s size, accepts a corrected one and copies
 		.getByLabel('Size used there')
 		.selectOption('Small bigha: Meerut, Agra and other western districts');
 	await expect(answer).toHaveText('0.15625 Acre');
-	await page.getByLabel('State', { exact: true }).selectOption('West Bengal');
+	await page.getByRole('combobox', { name: 'State', exact: true }).selectOption('West Bengal');
 	await expect(answer).toHaveText('0.3305785124 Acre');
 	await expect(page.getByRole('row', { name: /^Katha/ })).toContainText('20');
-	await expect(page.getByText('This isn’t an official conversion.')).toBeVisible();
+	await expect(page.getByText('This isn’t an official conversion.', { exact: true })).toBeVisible();
 
 	const size = page.getByLabel('Square feet in one Bigha');
 	await size.fill('21780');
@@ -57,7 +57,7 @@ test('paint and tile estimator takes off openings and buys whole cans and boxes'
 	await radio(page, 'Tiles').click();
 	await button(page, 'Try example').click();
 	await expect(result.locator('.answer')).toHaveText('Boxes: 9');
-	await expect(result).toContainText('Tiles needed, with extra35');
+	await expect(result).toContainText(/Tiles needed, with extra\s*35/);
 	await layout(page);
 	await page.getByLabel('Tile width').fill('0');
 	await expect(page.getByRole('alert')).toContainText('Tile width');
@@ -121,7 +121,7 @@ test('keyboard tester lights keys, counts several together and always lets go', 
 	await keyboard.up('s');
 	await keyboard.up('d');
 	const counts = page.locator('.counts');
-	await expect(counts).toContainText('Most together3');
+	await expect(counts).toContainText(/Most together\s*3/);
 	// Keys that move focus or open search elsewhere on the site only count here.
 	for (const press of ['Tab', '/', 'Space', 'Control+k']) await keyboard.press(press);
 	await expect(key('Tab')).toHaveClass(/tested/);
@@ -140,10 +140,11 @@ test('keyboard tester lights keys, counts several together and always lets go', 
 	await button(page, 'Stop').click();
 	await expect(button(page, 'Continue')).toBeFocused();
 	await page.getByText(/^Not pressed yet/).click();
-	await expect(page.locator('details p')).toContainText('Left Shift');
+	const panel = page.getByRole('region', { name: 'Keyboard test' });
+	await expect(panel.locator('details p')).toContainText('Left Shift');
 	await nothingStored(page, /KeyA|"a","s"/);
 	await button(page, 'Start over').click();
-	await expect(counts).toContainText('Most together0');
+	await expect(counts).toContainText(/Most together\s*0/);
 });
 
 test('screen test fills the screen, never changes fast and has a way out', async ({ page }) => {
@@ -200,6 +201,9 @@ test('email signature copies formatted text, escapes everything and never loads 
 	await expect(preview).toContainText('Asha Rao');
 	// The example has a logo address. The fixture fails this test if anything is loaded from it.
 	await expect(preview.locator('img')).toHaveCount(0);
+	// A tap on a link in the preview would lose what was typed.
+	await expect(preview).toContainText('LinkedIn');
+	await expect(preview.getByRole('link')).toHaveCount(0);
 	await button(page, 'Copy signature').click();
 	await expect(root).toHaveAttribute('data-html', /<img src="https:&#47;|<img src="https:\/\//);
 	await expect(root).toHaveAttribute('data-text', /Asha Rao\nHead of Design, Example Studio/);

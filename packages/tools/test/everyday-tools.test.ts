@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderMessage, ToolError } from '@tiffin/core';
 import { parseISODate } from '../src/lib/dates';
 import { coveredArea, paintPlan, shown, tilePlan, type Rectangle } from '../src/lib/covering';
-import { blankSignature, makeSignature, sampleSignature, webAddress, type SignatureDetails } from '../src/lib/email-signature';
+import { blankSignature, makeSignature, sampleSignature, webAddress, type SignatureDetails, type SignaturePart } from '../src/lib/email-signature';
 import { STATES } from '../src/lib/invoice';
 import { allUp, keyboardLayout, keyDown, keyName, keyUp, layoutCodes, nothingSeen, stuckKeys } from '../src/lib/keyboard';
 import { convertLand, editable, FIXED_UNITS, LAND_PLACES, landPlace } from '../src/lib/land';
@@ -247,6 +247,9 @@ describe('meeting times', () => {
 
 describe('email signatures', () => {
 	const make = (changes: Partial<SignatureDetails> = {}) => makeSignature({ ...sampleSignature(), ...changes });
+	/** Every element in a preview, and all its text. */
+	const elements = (part: SignaturePart): Exclude<SignaturePart, string>[] => (typeof part === 'string' ? [] : [part, ...part.inside.flatMap(elements)]);
+	const words = (part: SignaturePart): string => (typeof part === 'string' ? part : part.inside.map(words).join(''));
 
 	it('uses only tables and inline styles, and never puts the logo in the preview', () => {
 		const { html, preview, text } = make();
@@ -254,8 +257,12 @@ describe('email signatures', () => {
 		expect(html).toContain('<img src="https://example.com/logo.png" alt="Example Studio" width="96"');
 		expect(html).toContain('href="tel:+919876543210"');
 		expect(html).toContain('href="mailto:asha@example.com"');
-		expect(preview).not.toMatch(/<img|logo\.png/);
-		expect(preview).toContain('>Example Studio</div>');
+		const shown = elements(preview);
+		expect(shown.map((e) => e.tag)).not.toContain('img');
+		expect(JSON.stringify(shown)).not.toContain('logo.png');
+		expect(words(shown.find((e) => e.tag === 'div')!)).toBe('Example Studio');
+		// Apart from the logo, people see exactly what they copy.
+		expect(html.replace(/<img[^>]*>/, '').match(/<[a-z]+/g)).toEqual(shown.filter((e) => e.tag !== 'div').map((e) => `<${e.tag}`));
 		expect(text.split('\n')).toEqual([
 			'Asha Rao', 'Head of Design, Example Studio', '+91 98765 43210', 'asha@example.com', 'example.com', '12 Lake Road, Pune 411001',
 			'LinkedIn: https://www.linkedin.com/in/example'
@@ -275,11 +282,11 @@ describe('email signatures', () => {
 	it('shows markup and quotes as text in every field', () => {
 		const attack = '"><img src=x onerror=alert(1)>\'';
 		const { html, preview } = make({ name: attack, role: attack, company: attack, address: attack, note: attack, phone: attack, links: [{ label: attack, url: 'https://example.com/?a="onclick=x' }] });
-		for (const markup of [html, preview]) {
-			expect(markup).not.toContain('<img src=x');
-			expect(markup.match(/onerror=/g)?.length).toBe(markup.match(/&#60;img src=x onerror=/g)?.length);
-			expect(markup).not.toMatch(/"onclick/);
-		}
+		expect(html).not.toContain('<img src=x');
+		expect(html.match(/onerror=/g)?.length).toBe(html.match(/&#60;img src=x onerror=/g)?.length);
+		expect(html).not.toMatch(/"onclick/);
+		expect(new Set(elements(preview).map((e) => e.tag))).toEqual(new Set(['table', 'tr', 'td', 'div', 'a']));
+		expect(new Set(elements(preview).flatMap((e) => Object.keys(e.attrs)))).toEqual(new Set(['role', 'cellpadding', 'cellspacing', 'border', 'style', 'valign', 'href', 'target']));
 	});
 
 	it('refuses addresses that run code, carry a login or point at this device', () => {

@@ -1,27 +1,35 @@
 import { generateKeyPairSync, X509Certificate } from 'node:crypto';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { captureClipboard, downloaded, expect, test } from './fixtures';
 import { layout, nothingStored } from './layout';
 import { narrow } from './publishing';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+/** As one change, like a real paste. fill() inserts line by line. */
+const paste = (box: Locator, text: string) =>
+	box.evaluate((el: HTMLTextAreaElement, value) => {
+		el.focus();
+		el.value = value;
+		el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
+	}, text);
 
 test.beforeEach(narrow);
 
 test('cURL becomes code, with a warning and placeholders for secrets', async ({ page }) => {
 	await page.goto('tools/curl-to-code');
 	const clipboard = await captureClipboard(page);
-	const command = page.getByLabel('cURL command', { exact: true });
+	const command = page.getByRole('textbox', { name: 'cURL command' });
 	await command.fill(
 		`curl 'https://api.curl-canary.invalid/v1/items?api_key=k3y-canary-9' \\\n  -H 'Authorization: Bearer t0ken-canary-12345678' \\\n  -d '{"name":"Asha"}' --output saved.json`
 	);
 	const code = page.locator('pre');
 	await expect(code).toContainText("await fetch('https://api.curl-canary.invalid/v1/items");
-	await page.getByLabel('Language').selectOption('python');
+	await page.getByRole('combobox', { name: 'Language', exact: true }).selectOption('python');
 	await expect(code).toContainText('requests.post(');
 	await expect(page.getByRole('alert')).toContainText('sign-in details');
 	await expect(page.getByText('The Authorization header: Sign-in token')).toBeVisible();
-	await expect(page.getByText(/prints the response instead of saving/)).toBeVisible();
+	const result = page.getByRole('region', { name: 'Code', exact: true });
+	await expect(result.getByText(/prints the response instead of saving/)).toBeVisible();
 	await page.getByLabel('Replace them with placeholders').check();
 	await expect(code).not.toContainText(/canary-9|t0ken/);
 	await button(page, 'Copy code').click();
@@ -104,7 +112,7 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 	expect(await save()).not.toContain('north');
 
 	// Keeping what the site sent back leaves a name in the file, which searching finds and removes.
-	await page.getByLabel(/^Also remove what the websites sent back/).uncheck();
+	await page.getByRole('checkbox', { name: /^Also remove what the websites sent back/ }).uncheck();
 	const search = page.getByLabel('Your name, email or account number');
 	await search.fill('asha canary');
 	await button(page, 'Search').click();
@@ -152,10 +160,12 @@ test('certificate decoder reads a chain, checks a name and refuses private keys'
 	});
 	// A key on its own, in an empty box, has nothing to leave behind.
 	await button(page, 'Clear').click();
-	await box.fill(privateKey);
-	await expect(page.getByRole('alert').first()).toContainText('private key');
+	await paste(box, privateKey);
+	await expect(page.getByRole('alert')).toContainText('private key');
 	await expect(box).toHaveValue('');
-	await box.fill(privateKey + leaf.toString());
+	await button(page, 'Clear').click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await paste(box, privateKey + leaf.toString());
 	await expect(page.getByRole('alert')).toContainText('private key');
 	await expect(box).toHaveValue(/^-----BEGIN CERTIFICATE-----/);
 	await expect(box).not.toHaveValue(/PRIVATE KEY/);
