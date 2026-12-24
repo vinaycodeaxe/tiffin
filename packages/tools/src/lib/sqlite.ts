@@ -12,14 +12,14 @@ interface Db {
 	close(): void;
 }
 
-interface Sqlite {
+export interface Sqlite {
 	oo1: { DB: new (name: string, mode?: string) => Db };
 	version: { libVersion: string };
 }
 
 let sqlitePromise: Promise<Sqlite> | null = null;
 
-async function loadSqlite(): Promise<Sqlite> {
+export async function loadSqlite(): Promise<Sqlite> {
 	sqlitePromise ??= import('@sqlite.org/sqlite-wasm').then((m) =>
 		(m.default as unknown as (o: object) => Promise<Sqlite>)({ print: () => {}, printErr: () => {} })
 	);
@@ -35,7 +35,7 @@ export function tableName(file: string, taken: Set<string>): string {
 	return name;
 }
 
-const quote = (id: string) => `"${id.replace(/"/g, '""')}"`;
+export const quote = (id: string) => `"${id.replace(/"/g, '""')}"`;
 
 export class SqlSession {
 	private constructor(
