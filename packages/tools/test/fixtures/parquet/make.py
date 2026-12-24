@@ -39,6 +39,12 @@ pq.write_table(pa.table({
     'city': pa.array(['पुणे'.encode(), b'Leh'], pa.binary()),
 }), 'legacy.parquet', use_deprecated_int96_timestamps=True, version='1.0', compression='gzip', store_schema=False)
 
+# One name for several columns, which PyArrow allows.
+pq.write_table(pa.Table.from_arrays([
+    pa.array([1, 2]), pa.array(['a', 'b']), pa.array([True, False]),
+    pa.StructArray.from_arrays([pa.array([10, 20]), pa.array(['c', 'd'])], names=['n', 'n']),
+], names=['x', 'x', 'x 2', 's']), 'repeated.parquet', row_group_size=1, store_schema=False)
+
 duckdb.sql("""COPY (SELECT i AS n, 'row ' || i AS label, INTERVAL (i) DAY AS span, (i % 3 = 0) AS third, [i, i + 1] AS pair,
     {'a': i, 'b': CASE WHEN i % 2 = 0 THEN 'x' END} AS s, TIMESTAMP '2025-01-01' + INTERVAL (i) MINUTE AS t,
     (CASE WHEN i % 2 = 0 THEN 'low' ELSE 'high' END)::ENUM('low', 'high') AS level

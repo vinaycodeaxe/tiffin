@@ -63,9 +63,15 @@
 		].filter(({ list }) => list.length);
 	});
 	const parts = $derived(
-		(info?.schema ?? []).filter((item) => item.table === table?.name && item.name !== table?.name)
+		(info?.schema ?? []).filter(
+			({ type, table: on }) => (type === 'index' || type === 'trigger') && on === table?.name
+		)
 	);
-	const definition = $derived(info?.schema.find((item) => item.name === table?.name)?.sql ?? '');
+	const definition = $derived(
+		info?.schema.find(
+			({ type, name }) => (type === 'table' || type === 'view') && name === table?.name
+		)?.sql ?? ''
+	);
 
 	onMount(() => {
 		const files = takeFiles();
@@ -457,7 +463,7 @@
 					</div>
 					<pre dir="ltr">{definition}</pre>
 				{/if}
-				{#each parts as part (part.name)}
+				{#each parts as part (`${part.type} ${part.name}`)}
 					<h3>
 						{part.type === 'index' ? tr('Index') : tr('Trigger')}
 						<bdi>{part.name}</bdi>

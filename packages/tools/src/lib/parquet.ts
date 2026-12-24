@@ -243,6 +243,38 @@ function generic(value: unknown): Json {
 	return value as Json;
 }
 
+/**
+ * A file can use one name for several columns, and hyparquet finds columns by name: it would read the first one
+ * every time. A number after the name tells them apart. Stored columns come in the order of the schema's leaves.
+ */
+function distinctNames(metadata: FileMetaData): FileMetaData {
+	const names = new Map<SchemaElement, string>();
+	const paths: string[][] = [];
+	let repeated = false;
+	const visit = (node: SchemaTree, path: string[]) => {
+		const taken = new Set<string>();
+		for (const child of node.children) {
+			const { name } = child.element;
+			let own = name;
+			for (let n = 2; taken.has(own); n++) own = `${name} ${n}`;
+			repeated ||= own !== name;
+			taken.add(own);
+			names.set(child.element, own);
+			if (child.element.type) paths.push([...path, own]);
+			else visit(child, [...path, own]);
+		}
+	};
+	visit(parquetSchema(metadata), []);
+	if (!repeated) return metadata;
+	return {
+		...metadata,
+		schema: metadata.schema.map((e) => ({ ...e, name: names.get(e) ?? e.name })),
+		row_groups: metadata.row_groups.map((group) => ({
+			...group, columns: group.columns.map((column, i) => (column.meta_data && paths[i] ? { ...column, meta_data: { ...column.meta_data, path_in_schema: paths[i] } } : column))
+		}))
+	};
+}
+
 /** The same schema without the annotations in RAW, except on map keys, which must already be text. */
 function rawSchema(metadata: FileMetaData): FileMetaData {
 	const keep = new Set<SchemaElement>();
@@ -312,6 +344,7 @@ export class ParquetFile {
 		}
 		const hidden = metadata.row_groups.flatMap((group) => group.columns).filter((column) => !column.meta_data);
 		if (hidden.length) throw new ToolError(phrase('Some columns of “{name}” are encrypted, so it can’t be opened here.', { name }), 'Save an unencrypted copy with the tool that holds its keys.');
+		metadata = distinctNames(metadata);
 		const { compressors } = await import('hyparquet-compressors');
 		const scan = await parquetScan({ file, metadata: rawSchema(metadata), compressors, parsers, utf8: false });
 		return new ParquetFile(metadata, parquetSchema(metadata), scan);

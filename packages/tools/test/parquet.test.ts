@@ -35,6 +35,15 @@ describe('exact values', () => {
 		expect(await column(file, 'key')).toEqual(['00000000-0000-0000-0000-000000000001', '550e8400-e29b-41d4-a716-446655440000', null, '00000000-0000-0000-0000-000000000000']);
 	});
 
+	it('tells columns with the same name apart, also inside a struct', async () => {
+		const file = await open('repeated');
+		const { columns, schema, stored } = file.info();
+		expect(columns).toEqual(['x', 'x 2', 'x 2 2', 's']);
+		expect(schema.map((row) => row.name)).toEqual(['x', 'x 2', 'x 2 2', 's', 'n', 'n 2']);
+		expect(stored.map((column) => column.path)).toEqual(['x', 'x 2', 'x 2 2', 's.n', 's.n 2']);
+		expect((await file.rows(columns, 0, 5)).rows).toEqual([[1, 'a', 'true', '{"n":10,"n 2":"c"}'], [2, 'b', 'false', '{"n":20,"n 2":"d"}']]);
+	});
+
 	it('keeps lists, maps and structs with the same exact values inside', async () => {
 		const file = await open('types');
 		expect(await column(file, 'tags')).toEqual(['["a",null,"b"]', '[]', null, '["c"]']);

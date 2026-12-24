@@ -119,6 +119,7 @@
 		columns = [];
 		comparing.clear();
 		saving.clear();
+		worker.forget('comparison');
 	}
 
 	async function open(side: Side, file: TFile) {
@@ -216,11 +217,12 @@
 			return;
 		}
 		void comparing.run(uiLabel('Comparing…'), async () => {
-			const found = await worker.run('compare', {
-				before: refOf(before),
-				after: refOf(after),
-				options
-			});
+			// Pages and reports come from the last comparison, so it has to survive a cancel too.
+			const found = await worker.run(
+				'compare',
+				{ before: refOf(before), after: refOf(after), options },
+				{ keep: 'comparison' }
+			);
 			first = 0;
 			kind =
 				(['changed', 'added', 'removed'] as const).find((id) => found[id]) ??
