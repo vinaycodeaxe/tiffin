@@ -12,9 +12,11 @@
 		ToolRegistry,
 		type Params,
 		type TFile,
-		type ToolMeta
+		type ToolMeta,
+		type UiMessage
 	} from '@tiffin/core';
 	import { sizeTarget, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
+	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
@@ -28,6 +30,7 @@
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import CameraButton from '#lib/ui/CameraButton.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
 	import { EXAMPLES } from './examples';
@@ -50,6 +53,8 @@
 	let Assist = $state<Component<AssistProps> | null>(null);
 	/** Office tools: the engine card (download, readiness, or why it can't run here). */
 	let OfficeCard = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
+	/** Why the tool's own controls (Assist or OfficeCard) couldn't load. */
+	let controlsError = $state<UiMessage | null>(null);
 	let officeRunLabel = $state<string | null>(null);
 	let officeBusy = $state(false);
 	let runs = $state(0);
@@ -121,14 +126,22 @@
 			addTFiles(picked);
 			ui.handoff = [];
 		}
-		void loadAssist();
-		if (tool.packs?.includes('office'))
-			void import('#lib/studios/OfficeEngine.svelte').then((m) => (OfficeCard = m.default));
+		void loadControls();
 		return () => {
 			revision++;
 			if (tool.privateWorkspace) run.reset();
 		};
 	});
+
+	async function loadControls() {
+		try {
+			await loadAssist();
+			if (tool.packs?.includes('office'))
+				OfficeCard = (await import('#lib/studios/OfficeEngine.svelte')).default;
+		} catch (e) {
+			controlsError = loadError(e);
+		}
+	}
 
 	async function loadAssist() {
 		const map: Record<string, () => Promise<{ default: Component<AssistProps> }>> = {
@@ -439,6 +452,9 @@
 					bind:values={params}
 					idPrefix={tool.id.replace('.', '-')}
 				/>
+				{#if tool.ui !== 'pdf-region' || params.mode === 'area'}
+					<LoadFailed bind:error={controlsError} onretry={loadControls} />
+				{/if}
 				{#if OfficeCard}
 					<OfficeCard
 						{tool}

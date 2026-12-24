@@ -18,6 +18,8 @@ export function loadPdfjs(): Promise<Pdfjs> {
 		lib.GlobalWorkerOptions.workerSrc = worker.default;
 		return lib;
 	})();
+	// A failed download can be tried again.
+	loading.catch(() => (loading = null));
 	return loading;
 }
 

@@ -12,10 +12,12 @@
 		renderMarkdown
 	} from '@tiffin/tools/lib/markdown';
 	import { download } from '#lib/files.js';
+	import { loadError } from '#lib/offline.js';
 	import { safeFragment, safeHtml, trustedHtml } from '#lib/safe-html.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 
 	let { files = [] }: { files?: TFile[] } = $props();
 
@@ -44,6 +46,7 @@ Write on the left and see the result on the right. **Bold**, *italic*, \`code\` 
 	let convertPaste = $state(true);
 	// A TrustedHTML where the browser enforces Trusted Types, so it must not be proxied.
 	let preview = $state.raw('');
+	let previewError = $state<UiMessage | null>(null);
 	let error = $state<UiMessage | null>(null);
 	let busy = $state(false);
 	let editor: HTMLTextAreaElement | undefined = $state();
@@ -58,16 +61,23 @@ Write on the left and see the result on the right. **Bold**, *italic*, \`code\` 
 
 	// The latest edit wins when renders overlap.
 	let renderId = 0;
-	$effect(() => {
-		const md = text;
+	function render() {
 		const id = ++renderId;
 		// The page has its own h1, so the document's headings show a level down (looking the same).
-		void renderMarkdown(md, { headingOffset: 1 })
+		renderMarkdown(text, { headingOffset: 1 })
 			.then(trustedHtml)
-			.then((html) => {
-				if (id === renderId) preview = html;
-			});
-	});
+			.then(
+				(html) => {
+					if (id !== renderId) return;
+					preview = html;
+					previewError = null;
+				},
+				(e: unknown) => {
+					if (id === renderId) previewError = loadError(e);
+				}
+			);
+	}
+	$effect(render);
 
 	// Index the sanitised preview itself. This handles references and duplicate headings without
 	// generating URL fragments or turning the list of destinations into another set of live links.
@@ -175,8 +185,15 @@ Write on the left and see the result on the right. **Bold**, *italic*, \`code\` 
 	}
 
 	async function saveHtml() {
-		// Exported pages keep pictures from other sites; only Tiffin's own preview leaves them out.
-		const body = await safeHtml(await renderMarkdown(text));
+		error = null;
+		let body: string;
+		try {
+			// Exported pages keep pictures from other sites; only Tiffin's own preview leaves them out.
+			body = await safeHtml(await renderMarkdown(text));
+		} catch (e) {
+			error = loadError(e);
+			return;
+		}
 		const page = `<!doctype html>
 <html lang="en">
 <head>
@@ -361,6 +378,7 @@ ${body}
 			</p>
 		</div>
 		<section class="card pane" class:hidden-small={view !== 'preview'} aria-label={tr('Preview')}>
+			<LoadFailed bind:error={previewError} onretry={render} />
 			<article class="md-doc" bind:this={article}>
 				<!-- Sanitised by DOMPurify (safe-html.ts); pictures from other sites are not loaded. -->
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
