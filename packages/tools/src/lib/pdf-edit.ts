@@ -99,6 +99,14 @@ export function displayToPdf(g: PageGeometry, dx: number, dy: number): { x: numb
 	return { x: g.x + px, y: g.y + py };
 }
 
+/** PDF user-space point → display point, the other way round. */
+export function pdfToDisplay(g: PageGeometry, x: number, y: number): { x: number; y: number } {
+	const px = x - g.x;
+	const py = y - g.y;
+	const [dx, dy] = g.rotation === 0 ? [px, g.height - py] : g.rotation === 90 ? [py, px] : g.rotation === 180 ? [g.width - px, py] : [g.height - py, g.width - px];
+	return { x: dx, y: dy };
+}
+
 function hexColor(hex = '#000000') {
 	const n = parseInt(hex.replace('#', ''), 16) || 0;
 	return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
