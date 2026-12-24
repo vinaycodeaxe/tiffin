@@ -27,6 +27,8 @@
 	const downloads = studioDownloads();
 	let query = $state('');
 	let error = $state<UiMessage>('');
+	/** No notes when the page opened, so where they're kept is said before anything else. Later it's by Export. */
+	let first = $state(false);
 	/** Whether the browser promised not to clear this site's data when space runs low. */
 	let kept = $state<boolean | null>(null);
 	let editor = $state<HTMLTextAreaElement>();
@@ -49,6 +51,7 @@
 		const stop = book.follow();
 		void (async () => {
 			await book.load();
+			first = !book.notes.length;
 			kept = (await navigator.storage?.persisted?.()) ?? null;
 			const files = takeFiles();
 			if (files.length) await add(files.map((f) => ({ name: f.name, blob: f.blob })));
@@ -158,27 +161,26 @@
 	}}
 />
 
+{#snippet where()}
+	<p>
+		<strong>{tr('Your notes stay only in this browser, on this device.')}</strong>
+		{tr('Clearing browsing data deletes them, and nobody can recover them.')}
+	</p>
+{/snippet}
+
 <div class="notepad">
-	<section class="card notice" aria-label={tr('Where notes are kept')}>
-		<Icon name="hard-drive" size={20} />
-		<div>
-			<p>
-				<strong>{tr('Your notes stay only in this browser, on this device.')}</strong>
-				{tr('Clearing browsing data deletes them, and nobody can recover them.')}
-			</p>
-			{#if kept === false}
-				<Button size="sm" variant="ghost" icon="shield" onclick={protect}>
-					{tr('Protect my notes')}
-				</Button>
-			{/if}
-		</div>
-	</section>
+	{#if first}
+		<section class="card notice" aria-label={tr('Where notes are kept')}>
+			<Icon name="hard-drive" size={20} />
+			{@render where()}
+		</section>
+	{/if}
 
 	{#if error || book.problem}<p role="alert">{tr(error || book.problem)}</p>{/if}
 	{#if book.notice}<p class="moved" role="status">{tr(book.notice)}</p>{/if}
 
 	<div class="desk" class:editing={book.openId}>
-		<section class="card side" aria-label={tr('Notes')} bind:this={list}>
+		<section class="card side" aria-label={tr('Your notes')} bind:this={list}>
 			<Button variant="primary" icon="plus" full onclick={create}>{tr('New note')}</Button>
 			<label class="visually-hidden" for="note-search">{tr('Search notes')}</label>
 			<input
@@ -220,36 +222,12 @@
 
 		<section class="card main" aria-label={tr('Open note')}>
 			{#if book.openId}
-				<div class="tools">
-					<span class="back">
-						<Button size="sm" variant="ghost" icon="chevron-left" onclick={back}>
-							{tr('All notes')}
-						</Button>
-					</span>
-					{#if book.open}
-						{@const note = book.open}
-						<Button
-							size="sm"
-							variant="ghost"
-							icon={note.pinned ? 'pin-off' : 'pin'}
-							onclick={() => book.pin(note)}
-						>
-							{note.pinned ? tr('Unpin') : tr('Pin')}
-						</Button>
-					{/if}
-					<CopyButton text={book.text} variant="ghost" />
-					<Button
-						size="sm"
-						variant="ghost"
-						icon="download"
-						disabled={!book.text}
-						onclick={() => save(noteFileName(book), 'text/plain', book.text)}
-					>
-						{tr('Save as text')}
+				<div class="back">
+					<Button size="sm" variant="ghost" icon="chevron-left" onclick={back}>
+						{tr('All notes')}
 					</Button>
-					<Button size="sm" variant="ghost" icon="trash" onclick={remove}>{tr('Delete')}</Button>
 				</div>
-				<label class="visually-hidden" for="note-text">{tr('Note')}</label>
+				<label class="visually-hidden" for="note-text">{tr('Your note')}</label>
 				<textarea
 					id="note-text"
 					class="input"
@@ -270,6 +248,29 @@
 						})}
 					</span>
 				</p>
+				<div class="tools">
+					<CopyButton text={book.text} />
+					<Button
+						size="sm"
+						icon="download"
+						disabled={!book.text}
+						onclick={() => save(noteFileName(book), 'text/plain', book.text)}
+					>
+						{tr('Save as text')}
+					</Button>
+					{#if book.open}
+						{@const note = book.open}
+						<Button
+							size="sm"
+							variant="ghost"
+							icon={note.pinned ? 'pin-off' : 'pin'}
+							onclick={() => book.pin(note)}
+						>
+							{note.pinned ? tr('Unpin') : tr('Pin')}
+						</Button>
+					{/if}
+					<Button size="sm" variant="ghost" icon="trash" onclick={remove}>{tr('Delete')}</Button>
+				</div>
 			{:else}
 				<div class="empty">
 					<Icon name="notepad-text" size={32} />
@@ -281,6 +282,7 @@
 
 	<section class="card backup" aria-labelledby="backup-title">
 		<h2 id="backup-title">{tr('Back up or move your notes')}</h2>
+		{#if !first}{@render where()}{/if}
 		<p class="muted">
 			{tr(
 				'Closing a private window also deletes notes. Safari can remove them if you don’t open Tiffin for a week, unless it’s on your Home Screen.'
@@ -296,6 +298,9 @@
 				{tr('Export all notes')}
 			</Button>
 			<Button icon="upload" onclick={() => picker.click()}>{tr('Import notes')}</Button>
+			{#if kept === false}
+				<Button variant="ghost" icon="shield" onclick={protect}>{tr('Protect my notes')}</Button>
+			{/if}
 			<input
 				bind:this={picker}
 				type="file"

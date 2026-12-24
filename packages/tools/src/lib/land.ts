@@ -8,6 +8,7 @@
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { scaled } from './rational';
+import { formatValue } from './units';
 
 export type LandSource = 'common' | 'glossary' | 'tripura';
 
@@ -133,12 +134,12 @@ const SQ_M = 1 / 0.09290304;
 
 /** The same everywhere, so never edited. A cent, decimal or dismil is a hundredth of an acre. */
 export const FIXED_UNITS: LandUnit[] = [
-	{ id: 'sqft', label: uiLabel('Square foot'), sqft: 1 },
-	{ id: 'sqyd', label: uiLabel('Square yard (gaj)'), sqft: 9 },
+	{ id: 'sqft', label: uiLabel('Square foot (sq ft)'), sqft: 1 },
+	{ id: 'sqyd', label: uiLabel('Square yard or gaj'), sqft: 9 },
 	{ id: 'sqm', label: uiLabel('Square metre'), sqft: SQ_M },
 	{ id: 'cent', label: uiLabel('Cent, decimal or dismil'), sqft: 435.6 },
 	{ id: 'acre', label: uiLabel('Acre'), sqft: 43_560 },
-	{ id: 'are', label: uiLabel('Are'), sqft: 100 * SQ_M },
+	{ id: 'are', label: uiLabel('Are (100 square metres)'), sqft: 100 * SQ_M },
 	{ id: 'hectare', label: uiLabel('Hectare'), sqft: 10_000 * SQ_M }
 ];
 
@@ -155,6 +156,12 @@ function amount(text: string, label: UiMessage, places: number): number {
 	const n = Number(scaled(text, places, label)) / 10 ** places;
 	if (n <= 0) throw new ToolError(phrase('{label}: enter a number above zero.', { label: phrase(label) }));
 	return n;
+}
+
+/** Finer than anyone measures land. More digits would only suggest a precision these sizes don't have. */
+export function areaText(value: number): string {
+	if (value < 0.001) return formatValue(value);
+	return value.toLocaleString('en-IN', { maximumFractionDigits: value >= 1000 ? 2 : value >= 1 ? 4 : 6 });
 }
 
 export interface LandRow {
@@ -181,6 +188,6 @@ export function convertLand(place: LandPlace, text: string, from: string, sizes:
 	}
 	const size = known.get(from);
 	if (!size) throw new ToolError('Choose an option from the list.');
-	const area = amount(text, uiLabel('Area'), 6) * size;
+	const area = amount(text, uiLabel('Land area'), 6) * size;
 	return units.map(({ id, label }) => ({ id, label, size: known.get(id)!, value: area / known.get(id)! }));
 }

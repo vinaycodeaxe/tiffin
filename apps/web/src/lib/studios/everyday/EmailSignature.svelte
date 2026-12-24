@@ -236,7 +236,7 @@
 			</select>
 		</label>
 		<label>
-			{tr('Accent colour')}
+			{tr('Main colour')}
 			<input class="input colour" type="color" bind:value={details.accent} />
 		</label>
 	</div>

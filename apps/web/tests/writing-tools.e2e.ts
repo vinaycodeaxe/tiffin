@@ -10,7 +10,7 @@ test.beforeEach(narrow);
 test.describe('private notepad', () => {
 	const open = async (page: Page) => {
 		await page.goto('tools/private-notepad');
-		await expect(page.getByRole('region', { name: 'Notes', exact: true })).not.toContainText(
+		await expect(page.getByRole('region', { name: 'Your notes' })).not.toContainText(
 			'Opening your notes'
 		);
 	};
@@ -24,7 +24,7 @@ test.describe('private notepad', () => {
 	test('keeps notes between visits, finds them, and moves them in a backup', async ({ page }) => {
 		await open(page);
 		await expect(page.getByText('stay only in this browser')).toBeVisible();
-		const note = page.getByLabel('Note', { exact: true });
+		const note = page.getByLabel('Your note', { exact: true });
 		await note.fill('Shopping list\nrice, dal');
 		await saved(page);
 		await showList(page);
@@ -39,7 +39,7 @@ test.describe('private notepad', () => {
 		await page.reload();
 		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 		await showList(page);
-		const list = page.getByRole('region', { name: 'Notes', exact: true });
+		const list = page.getByRole('region', { name: 'Your notes' });
 		await expect(list.getByRole('listitem')).toHaveCount(2);
 		await page.getByLabel('Search notes').fill('RESUME canary');
 		await expect(list.getByRole('listitem')).toHaveCount(1);
@@ -72,7 +72,7 @@ test.describe('private notepad', () => {
 
 	test('undoes a deletion, and never overwrites another tab', async ({ page, context }) => {
 		await open(page);
-		const note = page.getByLabel('Note', { exact: true });
+		const note = page.getByLabel('Your note', { exact: true });
 		await note.fill('From the first tab');
 		await saved(page);
 		await button(page, 'Delete').click();
@@ -86,7 +86,7 @@ test.describe('private notepad', () => {
 		await other.locator('html[data-ready]').waitFor({ state: 'attached' });
 		await showList(other);
 		await other.getByRole('button', { name: /^From the first tab/ }).click();
-		const twin = other.getByLabel('Note', { exact: true });
+		const twin = other.getByLabel('Your note', { exact: true });
 		await twin.fill('Changed in the second tab');
 		await saved(other);
 		await expect(note).toHaveValue('Changed in the second tab');
@@ -95,7 +95,7 @@ test.describe('private notepad', () => {
 
 	test('is listed in the Privacy center, where erasing takes a second tap', async ({ page }) => {
 		await open(page);
-		await page.getByLabel('Note', { exact: true }).fill('erase-me-canary');
+		await page.getByLabel('Your note', { exact: true }).fill('erase-me-canary');
 		await saved(page);
 		await page.goto('privacy');
 		const row = page.getByRole('listitem').filter({ hasText: 'Private notepad' });

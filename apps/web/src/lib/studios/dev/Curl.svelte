@@ -43,7 +43,7 @@
 			const request = parseCurl(command);
 			const { found, hidden } = hideSecrets(request);
 			const { code, notes } = generateCode(hide ? hidden : request, language);
-			return { request, secrets: secretSummary(found), code, notes: [...request.notes, ...notes] };
+			return { request, secrets: secretSummary(found), code, notes };
 		})
 	);
 	const target = $derived(CURL_LANGUAGES.find((l) => l.id === language)!);
@@ -188,7 +188,7 @@
 		color: var(--text);
 		font-size: var(--fs-16);
 	}
-	.warning .check {
+	.tile.warning .check {
 		flex-wrap: nowrap;
 	}
 	.warning :global(svg) {

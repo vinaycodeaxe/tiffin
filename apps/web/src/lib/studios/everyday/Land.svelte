@@ -2,6 +2,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { uiLabel, type TFile } from '@tiffin/core';
 	import {
+		areaText,
 		convertLand,
 		editable,
 		FIXED_UNITS,
@@ -57,7 +58,7 @@
 			`${amount.trim()} ${tr(start!.label)} (${where})`,
 			...answer
 				.result!.filter((r) => r.id !== from)
-				.map((r) => `= ${formatValue(r.value)} ${tr(r.label)}`),
+				.map((r) => `= ${areaText(r.value)} ${tr(r.label)}`),
 			'',
 			...own.map((u) =>
 				tr('Based on {size} sq ft to one {unit}.', {
@@ -78,7 +79,7 @@
 >
 	{#snippet fields()}
 		<label>
-			{tr('State')}
+			{tr('State or union territory')}
 			<select
 				class="input"
 				value={place.state}
@@ -96,7 +97,7 @@
 			</label>
 		{/if}
 		<div class="fields">
-			<Field label={tr('Area')} bind:value={amount} />
+			<Field label={tr('Land area')} bind:value={amount} />
 			<label>
 				{tr('Unit')}
 				<select class="input" bind:value={from}>
@@ -132,7 +133,7 @@
 	{/snippet}
 	{#if answer.result && main && start}
 		<div role="status">
-			<p class="answer">{formatValue(main.value)} {tr(main.label)}</p>
+			<p class="answer">{areaText(main.value)} {tr(main.label)}</p>
 			<p>{amount.trim()} {tr(start.label)} · {where}</p>
 		</div>
 		<p>
@@ -155,8 +156,8 @@
 					{#each answer.result as row (row.id)}
 						<tr class:total={row.id === from}>
 							<th scope="row">{tr(row.label)}</th>
-							<td class="num">{formatValue(row.value)}</td>
-							<td class="num">{formatValue(row.size)}</td>
+							<td class="num">{areaText(row.value)}</td>
+							<td class="num">{areaText(row.size)}</td>
 						</tr>
 					{/each}
 				</tbody>

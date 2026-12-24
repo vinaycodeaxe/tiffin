@@ -140,7 +140,7 @@ function check(d: SignatureDetails): Checked {
 		if (!l.label.trim() || l.label.length > 60) throw new ToolError(phrase('{label}: enter a name of up to 60 characters.', { label }));
 		return { label: l.label.trim(), url: webAddress(l.url, label) };
 	});
-	if (!/^#[0-9a-f]{6}$/i.test(d.accent)) throw new ToolError('Accent colour: use a six-digit code, like #0b57d0.');
+	if (!/^#[0-9a-f]{6}$/i.test(d.accent)) throw new ToolError('Main colour: use a six-digit code, like #0b57d0.');
 	if (!Number.isInteger(d.logoWidth) || d.logoWidth < 16 || d.logoWidth > 400) throw new ToolError('Logo width: use 16 to 400 pixels.');
 	if (!Object.hasOwn(SIGNATURE_FONTS, d.font)) throw new ToolError('Choose an option from the list.');
 	return {
@@ -163,25 +163,33 @@ export interface Signature {
 	readable: boolean;
 }
 
+/** Hebrew, Arabic and related scripts. */
+const RIGHT_TO_LEFT = /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u;
+
 export function makeSignature(details: SignatureDetails): Signature {
 	const d = check(details);
 	const font = SIGNATURE_FONTS[d.font];
-	const table = (...rows: SignaturePart[]) => part('table', { role: 'presentation', cellpadding: '0', cellspacing: '0', border: '0', style: 'border-collapse:collapse;' }, ...rows);
+	// The name decides, whatever the direction of the page or of the email around it.
+	const rtl = RIGHT_TO_LEFT.test(d.name);
+	const [near, far] = rtl ? ['right', 'left'] : ['left', 'right'];
+	const table = (...rows: SignaturePart[]) => part('table', { role: 'presentation', dir: rtl ? 'rtl' : 'ltr', cellpadding: '0', cellspacing: '0', border: '0', style: 'border-collapse:collapse;' }, ...rows);
 	const row = (inside: SignaturePart[], { size = 13, line = 19, colour = '#333333', more = '' } = {}) =>
 		part('tr', {}, part('td', { style: `font-family:${font};font-size:${size}px;line-height:${line}px;color:${colour};${more}` }, ...inside));
 	// A new tab suits websites. For mail and phone links it can leave an empty one behind.
 	const anchor = (href: string, label: string) =>
 		part('a', { href, ...(/^http/.test(href) ? { target: '_blank' } : {}), style: `color:${d.accent};text-decoration:none;` }, label);
+	/** Numbers and addresses read left to right in every language. */
+	const code = (inside: SignaturePart) => (rtl ? part('span', { dir: 'ltr' }, inside) : inside);
 	const broken = (text: string) => between(lines(text), part('br', {}));
 
 	const rows = [row([d.name], { size: 16, line: 22, colour: d.accent, more: 'font-weight:bold;' })];
 	const job = [d.role, d.company].filter(Boolean);
 	if (job.length) rows.push(row([job.join(' \u00b7 ')], { more: 'padding-bottom:6px;' }));
 	const contact: SignaturePart[] = [];
-	if (d.phone) contact.push(d.tel ? anchor(`tel:${d.tel}`, d.phone) : d.phone);
-	if (d.email) contact.push(anchor(`mailto:${d.email.replace(/[%?&#]/g, encodeURIComponent)}`, d.email));
+	if (d.phone) contact.push(code(d.tel ? anchor(`tel:${d.tel}`, d.phone) : d.phone));
+	if (d.email) contact.push(code(anchor(`mailto:${d.email.replace(/[%?&#]/g, encodeURIComponent)}`, d.email)));
 	if (contact.length) rows.push(row(between(contact, ` ${GAP} `)));
-	if (d.website) rows.push(row([anchor(d.website, d.websiteText)]));
+	if (d.website) rows.push(row([code(anchor(d.website, d.websiteText))]));
 	if (d.address.trim()) rows.push(row(broken(d.address)));
 	if (d.links.length) rows.push(row(between(d.links.map((l) => anchor(l.url, l.label)), ` ${GAP} `), { more: 'padding-top:6px;' }));
 	if (d.note.trim()) rows.push(row(broken(d.note), { size: 11, line: 15, colour: '#666666', more: 'padding-top:10px;' }));
@@ -194,8 +202,8 @@ export function makeSignature(details: SignatureDetails): Signature {
 		if (!d.logo) return body;
 		if (d.layout === 'stacked') return table(part('tr', {}, part('td', { style: 'padding-bottom:10px;' }, logo)), part('tr', {}, part('td', {}, body)));
 		return table(part('tr', {},
-			part('td', { valign: 'top', style: 'padding-right:16px;' }, logo),
-			part('td', { valign: 'top', style: `padding-left:16px;border-left:2px solid ${d.accent};` }, body)));
+			part('td', { valign: 'top', style: `padding-${far}:16px;` }, logo),
+			part('td', { valign: 'top', style: `padding-${near}:16px;border-${near}:2px solid ${d.accent};` }, body)));
 	};
 
 	const plain = [

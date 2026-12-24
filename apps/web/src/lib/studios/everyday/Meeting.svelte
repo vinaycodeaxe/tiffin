@@ -32,8 +32,8 @@
 	const suggestions = [...Object.keys(CITIES), ...zones].sort();
 
 	const row = (place = ''): Row => ({ place, from: '09:00', to: '17:00' });
-	const start = () =>
-		[here, ...['London', 'New York', 'Singapore'].filter((c) => c !== here)].slice(0, 3).map(row);
+	/** Two places usually share some working hours, so people see an answer first. */
+	const start = () => [here, here === 'London' ? 'New York' : 'London'].map(row);
 	const today = () => {
 		const { year, month, day } = wallTime(Date.now(), localZone());
 		return toISODate({ y: year, m: month, d: day });

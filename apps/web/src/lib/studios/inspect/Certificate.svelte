@@ -193,7 +193,7 @@
 			{ title: tr('Issued to'), rows: parts(item.subject) },
 			{ title: tr('Issued by'), rows: parts(item.issuer) },
 			{
-				title: tr('Dates'),
+				title: tr('When it’s valid'),
 				rows: [
 					...row(tr('Valid from'), [date(item.from)]),
 					...row(tr('Valid until'), [date(item.to)])
@@ -223,13 +223,15 @@
 							.join(' · ')
 					]),
 					...row(tr('Exponent'), [key.exponent], { code: true }),
-					...row(tr('Signature'), [[signature.scheme, signature.hash].filter(Boolean).join(' · ')]),
+					...row(tr('Signature algorithm'), [
+						[signature.scheme, signature.hash].filter(Boolean).join(' · ')
+					]),
 					...row(tr('Signature check'), [checked]),
 					...row(tr('Same key as'), [twins[i]?.join(', ')])
 				]
 			},
 			{
-				title: tr('Use'),
+				title: tr('What it’s for'),
 				rows: [
 					...row(tr('Can issue certificates'), [
 						item.ca === null
@@ -449,6 +451,7 @@
 			<details class="item" open={item === leaf()}>
 				<summary>
 					<h2>
+						<span class="toggle"><Icon name="chevron-down" size={18} /></span>
 						<span class="number mono">{i + 1}</span>
 						<span dir="auto">{titleOf(item) || tr('No name')}</span>
 					</h2>
@@ -484,8 +487,10 @@
 						{#each section.rows as r, j (j)}
 							<div>
 								<dt>{r.name}</dt>
-								<dd class:mono={r.code} dir={r.code ? 'ltr' : 'auto'}>
-									{#each r.values as value, k (k)}<span>{value}</span>{/each}
+								<dd class:mono={r.code}>
+									{#each r.values as value, k (k)}
+										<span dir={r.code ? 'ltr' : 'auto'}>{value}</span>
+									{/each}
 									{#if r.copy}
 										<CopyButton
 											text={r.values[0]!}
@@ -581,8 +586,16 @@
 		gap: var(--s-2);
 		min-width: 0;
 	}
-	.number {
+	.number,
+	.toggle {
 		color: var(--muted);
+	}
+	.toggle {
+		align-self: center;
+		height: 18px;
+	}
+	.item[open] .toggle {
+		rotate: 180deg;
 	}
 	.chips {
 		display: flex;

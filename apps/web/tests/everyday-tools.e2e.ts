@@ -19,8 +19,10 @@ test('land converter uses the state’s size, accepts a corrected one and copies
 		.getByLabel('Size used there')
 		.selectOption('Small bigha: Meerut, Agra and other western districts');
 	await expect(answer).toHaveText('0.15625 Acre');
-	await page.getByRole('combobox', { name: 'State', exact: true }).selectOption('West Bengal');
-	await expect(answer).toHaveText('0.3305785124 Acre');
+	await page
+		.getByRole('combobox', { name: 'State or union territory' })
+		.selectOption('West Bengal');
+	await expect(answer).toHaveText('0.330579 Acre');
 	await expect(page.getByRole('row', { name: /^Katha/ })).toContainText('20');
 	await expect(page.getByText('This isn’t an official conversion.', { exact: true })).toBeVisible();
 
@@ -34,8 +36,8 @@ test('land converter uses the state’s size, accepts a corrected one and copies
 	await button(page, 'Use 14,400 again').click();
 	await expect(size).toHaveValue('14400');
 
-	await page.getByLabel('Area', { exact: true }).fill('-2');
-	await expect(page.getByRole('alert')).toContainText('Area');
+	await page.getByLabel('Land area').fill('-2');
+	await expect(page.getByRole('alert')).toContainText('Land area');
 	await button(page, 'Reset').click();
 	await expect(answer).toHaveText('0.625 Acre');
 	await layout(page);
@@ -69,10 +71,9 @@ test('meeting planner finds the overlap, shows clock changes and copies every lo
 	await page.goto('tools/meeting-time-planner');
 	const clipboard = await captureClipboard(page);
 	const places = page.getByLabel('City or time zone');
-	await expect(places).toHaveCount(3);
+	await expect(places).toHaveCount(2);
 	await places.nth(0).fill('London');
 	await places.nth(1).fill('EST');
-	await button(page, 'Remove place 3').click();
 	await page.getByLabel('Date', { exact: true }).fill('2026-03-17');
 	// New York has changed its clocks by then and London hasn't, so they're four hours apart, not five.
 	const answer = page.locator('.answer');
@@ -101,6 +102,8 @@ test('meeting planner finds the overlap, shows clock changes and copies every lo
 	await expect(answer).toHaveText('No time suits everyone');
 	await places.nth(2).fill('Atlantis');
 	await expect(page.getByRole('alert')).toContainText('Atlantis');
+	await button(page, 'Remove place 3').click();
+	await expect(places).toHaveCount(2);
 });
 
 test('keyboard tester lights keys, counts several together and always lets go', async ({
@@ -141,7 +144,7 @@ test('keyboard tester lights keys, counts several together and always lets go', 
 	await expect(button(page, 'Continue')).toBeFocused();
 	await page.getByText(/^Not pressed yet/).click();
 	const panel = page.getByRole('region', { name: 'Keyboard test' });
-	await expect(panel.locator('details p')).toContainText('Left Shift');
+	await expect(panel.locator('details p')).toContainText(/Left shift/i);
 	await nothingStored(page, /KeyA|"a","s"/);
 	await button(page, 'Start over').click();
 	await expect(counts).toContainText(/Most together\s*0/);

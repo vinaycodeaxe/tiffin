@@ -35,6 +35,7 @@
 	} from '@tiffin/tools/lib/grammar';
 	import { readUtf8 } from '@tiffin/tools/security/private-text';
 	import { fileError } from '#lib/files.js';
+	import { keepFocus } from '#lib/focus.js';
 	import { GuardedWorker } from '#lib/guarded-worker.js';
 	import {
 		cachedBytes,
@@ -95,12 +96,6 @@
 		runner.dispose();
 	});
 
-	/** When the control in use goes away, carry on from what replaced it instead of the top of the page. */
-	async function keepFocus(next: () => HTMLElement | null | undefined) {
-		await tick();
-		if (document.activeElement === document.body) next()?.focus({ preventScroll: true });
-	}
-
 	async function findEngine() {
 		try {
 			pack = (await enginePacks()).find((p) => p.id === 'engine-grammar') ?? null;
@@ -118,7 +113,7 @@
 		}
 		if (engine === 'ready') return;
 		engine = 'downloading';
-		void keepFocus(() => offer?.querySelector('button'));
+		void keepFocus(() => offer?.querySelector('button'), { preventScroll: true });
 		fetched = 0;
 		download = new AbortController();
 		try {
@@ -131,7 +126,7 @@
 					? messageDetail(e)
 					: uiLabel('You’re offline. Connect once to download the checker.');
 		}
-		void keepFocus(() => offer?.querySelector('button') ?? list);
+		void keepFocus(() => offer?.querySelector('button') ?? list, { preventScroll: true });
 	}
 	async function start() {
 		await getEngine();
@@ -381,7 +376,7 @@
 						</Button>
 					</div>
 				</div>
-				<div class="sheet" bind:this={sheet}>
+				<div class="sheet" dir="ltr" bind:this={sheet}>
 					<!-- The same text behind the box, so words can be underlined where they are. -->
 					<div class="marks" aria-hidden="true">
 						{#each marks(text, issues) as part, i (i)}{#if part.issue}<span
@@ -395,7 +390,6 @@
 						id="grammar-text"
 						class="input"
 						lang={GRAMMAR_DIALECTS.find((d) => d.id === dialect)!.tag}
-						dir="ltr"
 						spellcheck="false"
 						autocomplete="off"
 						maxlength={GRAMMAR_LIMIT}

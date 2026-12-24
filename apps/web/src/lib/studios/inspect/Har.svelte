@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import { formatBytes, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import {
 		cleanedName,
@@ -10,6 +10,7 @@
 		tooLarge,
 		type HarReport
 	} from '@tiffin/tools/security/har';
+	import { keepFocus } from '#lib/focus.js';
 	import { GuardedWorker } from '#lib/guarded-worker.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -103,9 +104,7 @@
 		if (kind === 'name') names = [...names, value];
 		else phrases = [...phrases, value];
 		await clean();
-		await tick();
-		if (document.activeElement === document.body)
-			(buttons()[Math.min(at, buttons().length - 1)] ?? rest)?.focus();
+		await keepFocus(() => buttons()[Math.min(at, buttons().length - 1)] ?? rest);
 	}
 	const total = $derived(
 		result?.report.removed.reduce(

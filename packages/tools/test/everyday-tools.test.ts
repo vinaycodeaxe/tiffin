@@ -5,7 +5,7 @@ import { coveredArea, paintPlan, shown, tilePlan, type Rectangle } from '../src/
 import { blankSignature, makeSignature, sampleSignature, webAddress, type SignatureDetails, type SignaturePart } from '../src/lib/email-signature';
 import { STATES } from '../src/lib/invoice';
 import { allUp, keyboardLayout, keyDown, keyName, keyUp, layoutCodes, nothingSeen, stuckKeys } from '../src/lib/keyboard';
-import { convertLand, editable, FIXED_UNITS, LAND_PLACES, landPlace } from '../src/lib/land';
+import { areaText, convertLand, editable, FIXED_UNITS, LAND_PLACES, landPlace } from '../src/lib/land';
 import { timeZones } from '../src/lib/datetime';
 import { CITIES, clock, findZone, localTime, planMeeting, zoneCity, type MeetingPlace } from '../src/lib/meeting';
 import { decimal } from '../src/lib/rational';
@@ -45,6 +45,11 @@ describe('land area', () => {
 		['kl', 'acre', 'cent', 100]
 	])('%s: 1 %s is the usual number of %s', (place, from, to, expected) => {
 		expect(convert(place, '1', from, to)).toBeCloseTo(expected, 9);
+	});
+
+	it('shows no more digits than a survey has, but never a small area as zero', () => {
+		expect([27_225, 4046.8564224, 107_639.1042, 435.6, 10.76391, 0.3305785124, 0.625].map(areaText)).toEqual(['27,225', '4,046.86', '1,07,639.1', '435.6', '10.7639', '0.330579', '0.625']);
+		expect(areaText(0.0000229568)).toBe('0.0000229568');
 	});
 
 	it('uses exact metric definitions', () => {
@@ -286,7 +291,7 @@ describe('email signatures', () => {
 		expect(html.match(/onerror=/g)?.length).toBe(html.match(/&#60;img src=x onerror=/g)?.length);
 		expect(html).not.toMatch(/"onclick/);
 		expect(new Set(elements(preview).map((e) => e.tag))).toEqual(new Set(['table', 'tr', 'td', 'div', 'a']));
-		expect(new Set(elements(preview).flatMap((e) => Object.keys(e.attrs)))).toEqual(new Set(['role', 'cellpadding', 'cellspacing', 'border', 'style', 'valign', 'href', 'target']));
+		expect(new Set(elements(preview).flatMap((e) => Object.keys(e.attrs)))).toEqual(new Set(['role', 'dir', 'cellpadding', 'cellspacing', 'border', 'style', 'valign', 'href', 'target']));
 	});
 
 	it('refuses addresses that run code, carry a login or point at this device', () => {
@@ -297,6 +302,17 @@ describe('email signatures', () => {
 		for (const logo of ['data:image/png;base64,AAAA', 'file:///Users/me/logo.png', 'C:\\logo.png', '/home/me/logo.png']) expect(() => make({ logo }), logo).toThrow(/only on your device/);
 		expect(() => make({ logo: 'http://example.com/logo.png' })).toThrow(/https/);
 		for (const logo of ['https://192.168.1.4/logo.png', 'https://nas.local/logo.png']) expect(() => make({ logo }), logo).toThrow(/own network/);
+	});
+
+	it('runs right to left only for a name that does', () => {
+		const { html } = make({ name: 'سارة علي', role: 'مهندسة' });
+		expect(html).toMatch(/^<table role="presentation" dir="rtl"/);
+		expect(html).toContain('style="padding-left:16px;"><img');
+		expect(html).toContain('style="padding-right:16px;border-right:2px solid');
+		// A phone number would otherwise be shown back to front.
+		expect(html).toMatch(/<span dir="ltr"><a href="tel:\+919876543210"[^>]*>\+91 98765 43210<\/a><\/span>/);
+		expect(make().html).toMatch(/^<table role="presentation" dir="ltr"/);
+		expect(make({ name: '1. Asha (سارة)' }).html).not.toContain('rtl');
 	});
 
 	it('leaves out empty lines and works with only a name', () => {
@@ -320,7 +336,7 @@ describe('email signatures', () => {
 		expect(() => make({ name: ' ' })).toThrow(/name/);
 		expect(() => make({ email: 'asha@example' })).toThrow(/Email/);
 		expect(() => make({ role: 'x'.repeat(121) })).toThrow(/Job title: use up to 120/);
-		expect(() => make({ accent: 'red' })).toThrow(/Accent/);
+		expect(() => make({ accent: 'red' })).toThrow(/Main colour/);
 		expect(() => make({ logoWidth: 401 })).toThrow(/Logo width/);
 		expect(() => make({ links: Array(7).fill({ label: 'A', url: 'example.com' }) })).toThrow(/Limit reached: 6/);
 		expect(() => make({ links: [{ label: '', url: 'example.com' }] })).toThrow(/Link 1/);

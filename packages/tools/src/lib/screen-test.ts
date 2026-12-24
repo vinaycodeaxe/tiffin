@@ -34,7 +34,7 @@ export const SCREEN_PATTERNS: ScreenPattern[] = [
 	solid('cyan', uiLabel('Cyan'), '#0ff', true),
 	solid('magenta', uiLabel('Magenta'), '#f0f', true),
 	solid('yellow', uiLabel('Yellow'), '#ff0', true),
-	uniform('grey-75', uiLabel('Light grey'), '#bfbfbf', true),
+	uniform('grey-75', uiLabel('Pale grey'), '#bfbfbf', true),
 	uniform('grey-50', uiLabel('Middle grey'), '#808080', true),
 	uniform('grey-10', uiLabel('Dark grey'), '#1a1a1a', false),
 	ramp('ramp-grey', uiLabel('Grey gradient'), '#fff'),

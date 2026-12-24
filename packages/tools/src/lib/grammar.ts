@@ -24,7 +24,7 @@ export type IssueGroup = 'spelling' | 'grammar' | 'punctuation' | 'style';
 export const ISSUE_GROUPS: Record<IssueGroup, string> = {
 	spelling: uiLabel('Spelling'),
 	grammar: uiLabel('Grammar'),
-	punctuation: uiLabel('Punctuation'),
+	punctuation: uiLabel('Punctuation marks'),
 	style: uiLabel('Style')
 };
 

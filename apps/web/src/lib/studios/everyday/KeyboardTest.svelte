@@ -165,8 +165,9 @@
 			aria-label={tr('Keyboard')}
 			aria-describedby="keyboard-help"
 			tabindex="0"
+			dir="ltr"
 		>
-			<div class="keys" dir="ltr" aria-hidden="true">
+			<div class="keys" aria-hidden="true">
 				{#each blocks as block (block.id)}
 					<div class="block">
 						{#each block.rows as row, i (i)}
