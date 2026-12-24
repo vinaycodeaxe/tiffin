@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { TFile, UiMessage } from '@tiffin/core';
+	import type { TFile } from '@tiffin/core';
 	import {
 		applyPreset,
 		paperKinds,
@@ -17,12 +17,13 @@
 	import { evaluate } from '../data/desk.js';
 	import BuildDownload from '../design/BuildDownload.svelte';
 	import ColourField from '../design/ColourField.svelte';
-	import { problem } from '../publishing/stills.svelte.js';
 	import Workspace from '../publishing/Workspace.svelte';
 	import ActualSize from './ActualSize.svelte';
 	import { homePaper } from './home-paper.js';
 	import PageView from './PageView.svelte';
 	import { showPrintFonts } from './preview-fonts.js';
+	import { previewProblem, type PreviewProblem as Problem } from './preview-problem.js';
+	import PreviewProblem from './PreviewProblem.svelte';
 	import { settle } from './settle.js';
 	import SheetFields from './SheetFields.svelte';
 
@@ -34,7 +35,8 @@
 	let recoloured = $state(false);
 	let pages = $state(1);
 	let fonts = $state.raw<PdfTextFonts>();
-	let fontError = $state<UiMessage>('');
+	let problem = $state.raw<Problem>();
+	let tries = $state(0);
 
 	function start(kind: PaperKind, index: number, keep: Partial<PaperDesign> = {}) {
 		return applyPreset(kind, paperPresets[kind][index]!, { ...keep, paper, landscape });
@@ -85,10 +87,10 @@
 
 	// A heading is the only text to measure, so the PDF library waits until there is one.
 	$effect(() => {
+		void tries;
 		const text = design.heading.trim();
 		if (!text) {
-			fonts = undefined;
-			fontError = '';
+			fonts = problem = undefined;
 			return;
 		}
 		return settle(async (current) => {
@@ -103,9 +105,9 @@
 				await showPrintFonts([text]);
 				if (!current()) return;
 				fonts = set;
-				fontError = '';
+				problem = undefined;
 			} catch (e) {
-				if (current()) fontError = problem(e, 'Could not load the fonts for this heading.');
+				if (current()) problem = previewProblem(e);
 			}
 		});
 	});
@@ -144,18 +146,16 @@
 		</fieldset>
 	</section>
 	<div class="split">
-		<section class="card panel" aria-label={tr('Paper preview')}>
+		<section class="card panel follow" aria-label={tr('Paper preview')}>
 			{#if layout.result}
-				<div class="sheet">
-					<PageView
-						art={layout.result}
-						label={tr('{kind} paper preview', { kind: tr(kind.label) })}
-					/>
-				</div>
+				<PageView
+					whole
+					art={layout.result}
+					label={tr('{kind} paper preview', { kind: tr(kind.label) })}
+				/>
 				<p role="status">{tr(layout.result.note)}</p>
-				{#if fontError}
-					<p role="alert">{tr(fontError)}</p>
-				{:else}
+				<PreviewProblem bind:problem onretry={() => tries++} />
+				{#if !problem}
 					{#key [full, pages]}
 						<BuildDownload label={tr('Download paper PDF')} {build} />
 					{/key}
@@ -242,22 +242,20 @@
 						</select>
 					</label>
 				{:else if design.kind === 'latin'}
-					<div class="pair">
-						<label>
-							{tr('Guide lines')}
-							<select class="input" bind:value={design.guide}>
-								<option value="dashed">{tr('Dashed middle line')}</option>
-								<option value="solid">{tr('Four solid lines')}</option>
-							</select>
-						</label>
-						<label>
-							{tr('Slant lines')}
-							<select class="input" bind:value={design.slant}>
-								<option value={0}>{tr('None')}</option>
-								{#each [80, 70, 55] as n (n)}<option value={n}>{n}°</option>{/each}
-							</select>
-						</label>
-					</div>
+					<label>
+						{tr('Guide lines')}
+						<select class="input" bind:value={design.guide}>
+							<option value="dashed">{tr('Dashed middle line')}</option>
+							<option value="solid">{tr('Four solid lines')}</option>
+						</select>
+					</label>
+					<label>
+						{tr('Slant lines')}
+						<select class="input" bind:value={design.slant}>
+							<option value={0}>{tr('None')}</option>
+							{#each [80, 70, 55] as n (n)}<option value={n}>{n}°</option>{/each}
+						</select>
+					</label>
 				{/if}
 				<fieldset>
 					<legend>{tr('Margins (mm)')}</legend>
@@ -391,13 +389,13 @@
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}
-	.sheet {
-		width: min(100%, 620px);
-		margin: auto;
+	/* Inputs stay level when one label takes two lines. */
+	.fields div.pair {
+		align-items: end;
 	}
 	.quad {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--s-3);
 	}
 </style>

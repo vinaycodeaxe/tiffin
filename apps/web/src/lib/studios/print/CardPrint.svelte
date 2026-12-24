@@ -8,16 +8,16 @@
 	} from '@tiffin/tools/lib/flashcards';
 	import type { PageArt } from '@tiffin/tools/lib/page-art';
 	import { makeFile, u8Part } from '@tiffin/tools/lib/util';
-	import type { UiMessage } from '@tiffin/core';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { assetUrl } from '#lib/paths.js';
 	import BuildDownload from '../design/BuildDownload.svelte';
-	import { problem } from '../publishing/stills.svelte.js';
 	import ActualSize from './ActualSize.svelte';
 	import { fileStem } from './file-stem.js';
 	import { homePaper } from './home-paper.js';
 	import PageView from './PageView.svelte';
 	import { showPrintFonts } from './preview-fonts.js';
+	import { previewProblem, type PreviewProblem as Problem } from './preview-problem.js';
+	import PreviewProblem from './PreviewProblem.svelte';
 	import { settle } from './settle.js';
 	import SheetFields from './SheetFields.svelte';
 
@@ -32,9 +32,11 @@
 	const sheets = $derived(Math.ceil(cards.length / (style.columns * style.rows)));
 	let pages = $state.raw<PageArt[]>();
 	let long = $state.raw<number[]>([]);
-	let error = $state<UiMessage>('');
+	let problem = $state.raw<Problem>();
+	let tries = $state(0);
 
 	$effect(() => {
+		void tries;
 		const [deck, s] = [cards, style];
 		return settle(async (current) => {
 			const texts = deck.flatMap((c) => [c.front, c.back]);
@@ -52,11 +54,11 @@
 				await showPrintFonts(texts);
 				if (!current()) return;
 				({ pages, long } = cardPages(deck, s, fonts));
-				error = '';
+				problem = undefined;
 			} catch (e) {
 				if (!current()) return;
 				pages = undefined;
-				error = problem(e, 'Could not lay out the cards. Check your connection and try again.');
+				problem = previewProblem(e);
 			}
 		}, 150);
 	});
@@ -69,8 +71,8 @@
 </script>
 
 <div class="split">
-	<section class="card panel" aria-label={tr('Print preview')}>
-		{#if error}<p role="alert">{tr(error)}</p>{/if}
+	<section class="card panel follow" aria-label={tr('Print preview')}>
+		<PreviewProblem bind:problem onretry={() => tries++} />
 		{#if pages?.length}
 			<div class="sides">
 				<figure>
@@ -109,7 +111,7 @@
 				{/key}
 			{/if}
 			<ActualSize />
-		{:else if !error}
+		{:else if !problem}
 			<div class="stage" aria-busy="true"><p class="hint">{tr('Preparing the preview…')}</p></div>
 		{/if}
 	</section>

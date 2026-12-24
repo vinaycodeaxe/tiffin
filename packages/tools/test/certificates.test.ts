@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { certificateFonts, certificateNames, certificatesPdf, certificatesZip } from '../src/lib/certificate-pdf';
 import {
-	certificateSheet, checkJob, designs, designShapes, fillField, guessColumns, longestRow, looksHeaded, starterFields, unknownColumns,
+	certificateSheet, checkJob, designs, designShapes, fillField, guessColumns, longestRow, looksHeaded, refit, starterFields, unknownColumns,
 	type CertificateJob, type Field
 } from '../src/lib/certificates';
 import { readListFile, readRows, rowsText, withHeadings } from '../src/lib/list-table';
+import type { PathStep } from '../src/lib/page-art';
 import { bytes, ctx, file, pdfPlaces } from './helpers';
 
 const quiet = new AbortController().signal;
@@ -19,6 +20,23 @@ const job = (more: Partial<CertificateJob> = {}): CertificateJob => ({
 	fields: [field()], headers: ['Name'], rows: [['Asha Verma']], ...more
 });
 const LONG = 'Venkatanarasimharajuvaripeta Subrahmanyeswara Rao';
+
+/** Whether a filled path covers a point, taking curves as straight. */
+function covers(path: PathStep[], x: number, y: number): boolean {
+	let inside = false;
+	let from: number[] = [];
+	let start: number[] = [];
+	const cross = ([ax, ay]: number[], [bx, by]: number[]) => {
+		if (ay! > y !== by! > y && x < ax! + ((y - ay!) / (by! - ay!)) * (bx! - ax!)) inside = !inside;
+	};
+	for (const step of path) {
+		const to = step[0] === 'Z' ? start : (step.slice(-2) as number[]);
+		if (step[0] === 'M') start = to;
+		else cross(from, to);
+		from = to;
+	}
+	return inside;
+}
 
 describe('reading a list', () => {
 	it('reads names one per line, and tables pasted from a spreadsheet', () => {
@@ -114,21 +132,21 @@ describe('filling a certificate', { timeout: 60_000 }, () => {
 		const sheet = (row: string[]) => certificateSheet({ width: 297, height: 210 }, [], fields, ['Name'], row, fonts);
 		expect(sheet(rows[0]!).art.labels).toMatchObject([{ text: 'Asha', size: 36, x: 148.5, y: 100, align: 'center' }]);
 		const long = sheet(rows[1]!);
-		expect(long.tight).toEqual([]);
+		expect(long.misfits).toEqual([]);
 		expect(long.art.labels).toHaveLength(1);
 		expect(long.art.labels[0]!.size).toBeLessThan(36);
 		expect(long.art.labels[0]!.width!).toBeLessThanOrEqual(237 + 1e-6);
 		expect(longestRow(fields, ['Name'], rows, fonts)).toBe(1);
 		// Too long even at the smallest size: reported, never cut.
-		expect(sheet([`${LONG} ${LONG} ${LONG} ${LONG}`]).tight).toEqual(fields);
+		expect(sheet([`${LONG} ${LONG} ${LONG} ${LONG}`]).misfits).toEqual([{ field: fields[0], off: false }]);
 	});
 
 	it('wraps onto the lines it’s allowed, aligned to its own box', async () => {
 		const text = 'for outstanding work in the inter-school science, mathematics and environment exhibition';
 		const f = field({ text, x: 40, width: 120, size: 18, lines: 3, align: 'right' });
 		const fonts = await certificateFonts(await PDFDocument.create(), [f], ['Name'], [['A']], ctx());
-		const { art, tight } = certificateSheet({ width: 297, height: 210 }, [], [f], ['Name'], ['A'], fonts);
-		expect(tight).toEqual([]);
+		const { art, misfits } = certificateSheet({ width: 297, height: 210 }, [], [f], ['Name'], ['A'], fonts);
+		expect(misfits).toEqual([]);
 		expect(art.labels.length).toBeGreaterThan(1);
 		expect(art.labels.map((l) => l.text).join(' ')).toBe(text);
 		expect(art.labels.every((l) => l.x === 160 && l.x - l.width! >= 40 - 1e-6)).toBe(true);
@@ -140,17 +158,48 @@ describe('filling a certificate', { timeout: 60_000 }, () => {
 		for (const design of designs) for (const [w, h] of [[297, 210], [210, 297], [279.4, 215.9], [215.9, 279.4], [210, 148]] as const) {
 			const fields = starterFields(design, headers, w, h, '#1d4d8f');
 			const fonts = await certificateFonts(await PDFDocument.create(), fields, headers, [row], ctx());
-			const { art, tight } = certificateSheet({ width: w, height: h }, design.shapes(w, h, '#1d4d8f'), fields, headers, row, fonts);
-			expect(tight, `${design.id} ${w}×${h}`).toEqual([]);
+			const { art, misfits } = certificateSheet({ width: w, height: h }, design.shapes(w, h, '#1d4d8f'), fields, headers, row, fonts);
+			expect(misfits, `${design.id} ${w}×${h}`).toEqual([]);
 			for (const l of art.labels) {
 				const left = l.align === 'center' ? l.x - l.width! / 2 : l.x;
 				expect(left, `${design.id} ${l.text}`).toBeGreaterThan(20);
 				expect(left + l.width!, `${design.id} ${l.text}`).toBeLessThan(w - 12);
 				expect(l.y).toBeLessThan(h - 14);
+				// Text in dark colours can't be read on the design's own dark shapes.
+				const dark = art.shapes.filter((s) => s.fill === '#1d4d8f').flatMap((s) => s.path);
+				for (let i = 0; i <= 20; i++) for (const y of [l.y - l.size * 0.25, l.y + l.size * 0.08])
+					expect(covers(dark, left + (l.width! * i) / 20, y), `${design.id} ${w}×${h} ${l.text}`).toBe(false);
 			}
 			const outside = art.shapes.flatMap((s) => s.path).filter((p) => p[0] !== 'Z' && (p.slice(1) as number[]).some((n, i) => n < 0 || n > (i % 2 ? h : w)));
 			expect(outside).toEqual([]);
 		}
+	});
+
+	it('keeps texts in their place on a page of another size, and says when one runs off it', async () => {
+		const [a4, own] = [{ width: 297, height: 210 }, { width: 141.1, height: 197.6 }];
+		const fields = starterFields(designs[0], ['Name', 'Award', 'Date'], a4.width, a4.height, '#1d4d8f');
+		const moved = refit(fields, a4, own);
+		for (const [i, f] of moved.entries()) {
+			expect(f.x / own.width).toBeCloseTo(fields[i]!.x / a4.width, 2);
+			expect((f.x + f.width) / own.width).toBeCloseTo((fields[i]!.x + fields[i]!.width) / a4.width, 2);
+			expect(f.y / own.height).toBeCloseTo(fields[i]!.y / a4.height, 2);
+			expect(f.size).toBeLessThan(fields[i]!.size);
+		}
+		const turned = { width: 210, height: 297 };
+		for (const [i, f] of refit(refit(fields, a4, turned), turned, a4).entries()) {
+			expect(f.size).toBe(fields[i]!.size);
+			expect(Math.abs(f.x - fields[i]!.x)).toBeLessThan(0.11);
+		}
+
+		const row = ['Asha Verma', 'first place', '14 November 2026'];
+		const headers = ['Name', 'Award', 'Date'];
+		const fonts = await certificateFonts(await PDFDocument.create(), fields, headers, [row], ctx());
+		const misfits = (list: Field[]) => certificateSheet(own, [], list, headers, row, fonts).misfits.map(({ field: { id }, off }) => `${id} ${off}`);
+		expect(misfits(fields)).toContain('name true');
+		expect(misfits(moved)).toEqual([]);
+		expect(misfits([field({ y: 2 })])).toEqual(['name true']);
+		expect(misfits([field({ x: 0.1, width: 141, align: 'right' })])).toEqual([]);
+		await expect(certificatesPdf(job({ ...own, headers, rows: [row], fields }), ctx(), quiet, none)).rejects.toThrow('Row 1: “Certificate of Achievement” runs off the page.');
 	});
 
 	it('checks a job before starting on hundreds of pages', () => {

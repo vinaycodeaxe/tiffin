@@ -84,7 +84,7 @@ export function puzzleSheets(p: Puzzle, style: PuzzleStyle, fonts: PdfTextFonts)
 		const cell = Math.min(w / p.columns, h / p.rows, 14);
 		return { size, beside, columns, rows, row, column, cell, listWidth, fits: widest <= inner };
 	}
-	const choices = [12, 11, 10, 9, 8].map((size) => [arrange(size, false), arrange(size, true)].sort((a, b) => b.cell - a.cell)[0]!);
+	const choices = [14, 12, 11, 10, 9, 8].map((size) => [arrange(size, false), arrange(size, true)].sort((a, b) => b.cell - a.cell)[0]!);
 	// Shrink the word list only while that makes a crowded grid easier to read.
 	const plan = choices.find((c) => c.fits && c.cell >= 7) ?? choices.filter((c) => c.fits).sort((a, b) => b.cell - a.cell)[0];
 	if (!plan) throw new ToolError('A word is too long to list on this paper. Choose larger paper.');

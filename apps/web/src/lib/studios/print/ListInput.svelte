@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { phrase, ToolError, type TFile, type UiMessage } from '@tiffin/core';
 	import { readListFile, readRows, rowsText, type Separator } from '@tiffin/tools/lib/list-table';
 	import { tr } from '#lib/i18n/messages.svelte.js';
@@ -15,7 +15,8 @@
 		label,
 		placeholder,
 		text = $bindable(''),
-		onrows
+		onrows,
+		children
 	}: {
 		takeFiles: () => TFile[];
 		accept: string[];
@@ -26,6 +27,8 @@
 		text?: string;
 		/** Rows as they're typed or opened, or none while the list is empty or can't be read. */
 		onrows: (rows: string[][]) => void;
+		/** Buttons for the list. */
+		children: Snippet;
 	} = $props();
 	const tab: Separator = '\t';
 	let separator = $state<Separator>('auto');
@@ -96,18 +99,21 @@
 		bind:value={text}
 		oninput={() => (status = '')}></textarea>
 </label>
-<label>
-	{tr('Between columns')}
-	<select class="input" bind:value={separator}>
-		<option value="auto">{tr('Detect automatically')}</option>
-		<option value="line">{tr('Nothing, one value on each line')}</option>
-		<option value=",">{tr('Comma')}</option>
-		<option value={tab}>{tr('Tab')}</option>
-		<option value=";">{tr('Semicolon')}</option>
-	</select>
-</label>
+<div class="row">{@render children()}</div>
 {#if error}
 	<p role="alert">{tr(error)}</p>
 {:else if status}
 	<p role="status" class="hint">{tr(status)}</p>
+{/if}
+{#if text.trim()}
+	<label>
+		{tr('Between columns')}
+		<select class="input" bind:value={separator}>
+			<option value="auto">{tr('Detect automatically')}</option>
+			<option value="line">{tr('Nothing, one value on each line')}</option>
+			<option value=",">{tr('Comma')}</option>
+			<option value={tab}>{tr('Tab')}</option>
+			<option value=";">{tr('Semicolon')}</option>
+		</select>
+	</label>
 {/if}

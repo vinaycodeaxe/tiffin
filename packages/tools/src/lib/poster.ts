@@ -175,8 +175,9 @@ export function posterMap(plan: PosterPlan, at: { x: number; y: number }, scale:
 	for (const s of plan.sheets) {
 		const right = s.column + 1 < plan.columns ? s.x + plan.stepX : plan.width;
 		const bottom = s.row + 1 < plan.rows ? s.y + plan.stepY : plan.height;
-		const x = at.x + ((s.x + right) / 2) * scale;
-		const y = at.y + ((s.y + bottom) / 2) * scale;
+		// In the middle of the sheet, but whole even where the last one shows only a narrow strip.
+		const x = Math.min(at.x + ((s.x + right) / 2) * scale, at.x + w - r - pen);
+		const y = Math.min(at.y + ((s.y + bottom) / 2) * scale, at.y + h - r - pen);
 		shapes.push({ path: circle(x, y, r), fill: '#ffffff', stroke: '#222222', width: pen * 0.7 });
 		labels.push({ text: s.name, x, y: y + r * 0.3, size: r * 0.85 * MM * (s.name.length > 2 ? 0.8 : 1), align: 'center', bold: true });
 	}

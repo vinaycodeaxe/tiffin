@@ -165,15 +165,17 @@
 </script>
 
 <Workspace>
-	<Segmented
-		label={tr('What to do with the cards')}
-		bind:value={mode}
-		options={[
-			{ value: 'cards', label: 'Cards' },
-			{ value: 'study', label: 'Study' },
-			{ value: 'print', label: 'Print' }
-		]}
-	/>
+	<div class="row">
+		<Segmented
+			label={tr('What to do with the cards')}
+			bind:value={mode}
+			options={[
+				{ value: 'cards', label: 'Cards' },
+				{ value: 'study', label: 'Study' },
+				{ value: 'print', label: 'Print' }
+			]}
+		/>
+	</div>
 	{#if mode !== 'cards' && !cards.length}
 		<div class="card panel">
 			<p>{tr('Add a few cards first.')}</p>
@@ -207,10 +209,8 @@
 						bind:value={text}
 						oninput={() => (status = '')}></textarea>
 				</label>
-				<div class="row">
-					{#if text}
-						<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear cards')}</Button>
-					{:else}
+				<div class="row between">
+					{#if !text}
 						<Button onclick={() => (text = example)}>{tr('Try an example')}</Button>
 					{/if}
 					<p role="status">
@@ -220,6 +220,9 @@
 							{cards.length === 1 ? tr('1 card') : tr('{count} cards', { count: cards.length })}
 						{/if}
 					</p>
+					{#if text}
+						<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear cards')}</Button>
+					{/if}
 				</div>
 				{#if read.error || error}<p role="alert">{tr(read.error || error)}</p>{/if}
 				{#if incomplete.length}
@@ -242,7 +245,7 @@
 					</div>
 				{/if}
 			</section>
-			<div class="panel side">
+			<div class="fields">
 				<section class="card panel" aria-label={tr('Reading the cards')}>
 					<DropZone
 						accept={['.csv', '.tsv', '.txt', '.xlsx', '.xls', ...accept]}
@@ -383,9 +386,6 @@
 </Workspace>
 
 <style>
-	.side {
-		padding: 0;
-	}
 	ul {
 		display: grid;
 		gap: var(--s-2);

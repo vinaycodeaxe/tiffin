@@ -5,11 +5,14 @@
 	let {
 		art,
 		label,
+		whole = false,
 		behind,
 		children
 	}: {
 		art: PageArt;
 		label: string;
+		/** Fit the page's height on the screen too, with room for the download under it. */
+		whole?: boolean;
 		/** Under the lines and text, such as the person's own picture. */
 		behind?: Snippet;
 		/** Controls over the page, placed in percentages of it. */
@@ -18,7 +21,7 @@
 	const anchors = { left: 'start', center: 'middle', right: 'end' };
 </script>
 
-<div class="page-view" style:aspect-ratio="{art.width}/{art.height}">
+<div class="page-view" class:whole style:--shape={art.width / art.height}>
 	{@render behind?.()}
 	<svg viewBox="0 0 {art.width} {art.height}" role="img" aria-label={label}>
 		<g transform={art.turned ? `rotate(180 ${art.width / 2} ${art.height / 2})` : undefined}>
@@ -58,9 +61,14 @@
 	.page-view {
 		position: relative;
 		width: 100%;
+		aspect-ratio: var(--shape);
 		background: #fff;
 		border: 1px solid var(--line-strong);
 		direction: ltr;
+	}
+	.whole {
+		width: min(100%, 60vh * var(--shape));
+		margin-inline: auto;
 	}
 	svg {
 		position: absolute;

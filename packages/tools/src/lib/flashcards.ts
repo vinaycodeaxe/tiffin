@@ -126,7 +126,7 @@ export function cardPages(cards: Pick<Card, 'front' | 'back'>[], style: CardStyl
 	const page = pageSize(style.paper, landscape);
 	const { width, height } = cardSize(style);
 	const each = columns * rows;
-	const most = Math.min(30, height * 0.42);
+	const most = Math.min(40, height * 0.55);
 	const long = new Set<number>();
 	const pages: PageArt[] = [];
 

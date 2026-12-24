@@ -785,6 +785,12 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 				await page.getByRole('button', { name: 'Query with SQL' }).click();
 			},
 			shows: (page) => page.getByRole('heading', { level: 1, name: /SQL/ })
+		},
+		{
+			what: 'puzzle preview',
+			path: 'tools/word-search-maker',
+			use: (page) => page.getByRole('button', { name: 'Hindi example' }).click(),
+			shows: (page) => page.getByRole('img', { name: 'Puzzle with 10 hidden words' })
 		}
 	];
 	for (const { what, path, code, use, shows } of PARTS)

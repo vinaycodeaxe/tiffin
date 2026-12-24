@@ -95,7 +95,7 @@ export const certificates = defineTool({
 			'The designs have no seals, crests or signatures. Only add a logo or signature you’re allowed to use.',
 			'Excel dates in the standard format print as 14 November 2026. Type a date as text to show it another way.'
 		],
-		faq: [{ q: 'Is the list uploaded?', a: 'No. The names and your background stay in this tab and are cleared when you leave.' }]
+		faq: [{ q: 'How do I give each person their own file?', a: 'Download the ZIP. It holds one PDF for each row, named after the column you choose, such as the person’s name.' }]
 	}
 });
 

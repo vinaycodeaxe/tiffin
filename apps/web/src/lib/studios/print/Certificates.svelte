@@ -11,6 +11,7 @@
 		looksHeaded,
 		MAX_FIELDS,
 		MAX_ROWS,
+		refit,
 		starterFields,
 		unknownColumns,
 		type Background,
@@ -30,7 +31,6 @@
 	import BuildDownload from '../design/BuildDownload.svelte';
 	import ColourField from '../design/ColourField.svelte';
 	import { picked } from '../file-selection.js';
-	import { problem } from '../publishing/stills.svelte.js';
 	import Workspace from '../publishing/Workspace.svelte';
 	import { openArtwork, type Artwork } from './artwork.js';
 	import { exampleList } from './certificate-example.js';
@@ -39,6 +39,8 @@
 	import ListInput from './ListInput.svelte';
 	import PageView from './PageView.svelte';
 	import { showPrintFonts } from './preview-fonts.js';
+	import { previewProblem, type PreviewProblem as Problem } from './preview-problem.js';
+	import PreviewProblem from './PreviewProblem.svelte';
 	import { settle } from './settle.js';
 	import SheetFields from './SheetFields.svelte';
 
@@ -107,10 +109,16 @@
 		started = JSON.stringify(fields);
 	}
 
+	/** The page size the texts were placed on. */
+	let placed = { width: 0, height: 0 };
 	$effect(() => {
-		void [design, people.headers, page, ink];
+		void [design, people.headers, ink];
+		const size = page;
 		untrack(() => {
 			if (!edited || !started) start();
+			else if (size.width !== placed.width || size.height !== placed.height)
+				fields = refit($state.snapshot(fields), placed, size);
+			placed = size;
 		});
 	});
 
@@ -128,7 +136,9 @@
 			colour: '#1f2530',
 			lines: 1,
 			rule: 'none',
-			family: 'sans'
+			family: 'sans',
+			bold: false,
+			italic: false
 		});
 		selected = id;
 	}
@@ -137,8 +147,10 @@
 	let index = $state(0);
 	let ready = $state.raw<{ fonts: PdfTextFonts; people: typeof empty }>();
 	const fonts = $derived(ready?.fonts);
-	let fontError = $state<UiMessage>('');
-	let tight = $state.raw<number[]>([]);
+	let problem = $state.raw<Problem>();
+	let tries = $state(0);
+	/** Rows with a text that can't be printed whole. */
+	let crowded = $state.raw<number[]>([]);
 	const row = $derived(people.rows[index] ?? people.headers.map((name) => `{${name}}`));
 	const missing = $derived(unknownColumns(fields, people.headers));
 	const sheet = $derived(
@@ -150,7 +162,7 @@
 	$effect(() => {
 		const everyone = people;
 		const { headers, rows } = everyone;
-		void wording;
+		void [wording, tries];
 		const texts = untrack(() => $state.snapshot(fields));
 		const all = rows.length ? rows : [headers.map((name) => `{${name}}`)];
 		return settle(async (current) => {
@@ -164,10 +176,9 @@
 				await showPrintFonts([...texts.map((f) => f.text), ...all.flat()], true);
 				if (!current()) return;
 				ready = { fonts: set, people: everyone };
-				fontError = '';
+				problem = undefined;
 			} catch (e) {
-				if (current())
-					fontError = problem(e, 'Could not load the fonts. Check your connection and try again.');
+				if (current()) problem = previewProblem(e);
 			}
 		});
 	});
@@ -188,7 +199,7 @@
 	$effect(() => {
 		const [set, size, texts, { headers, rows }] = [fonts, page, $state.snapshot(fields), people];
 		if (!set || !rows.length) {
-			tight = [];
+			crowded = [];
 			return;
 		}
 		return settle(async (current) => {
@@ -196,14 +207,13 @@
 			for (const [i, values] of rows.entries()) {
 				if (i % 40 === 39) await new Promise((done) => setTimeout(done));
 				if (!current()) return;
-				if (certificateSheet(size, [], texts, headers, values, set).tight.length) found.push(i);
+				if (certificateSheet(size, [], texts, headers, values, set).misfits.length) found.push(i);
 			}
-			tight = found;
+			crowded = found;
 		}, 500);
 	});
 
 	// Moving a text with a mouse, pen or finger. The number fields do the same from the keyboard.
-	let stage = $state<HTMLElement>();
 	let grabbed: { x: number; y: number; from: Field } | undefined;
 	let centred = $state(false);
 
@@ -231,8 +241,8 @@
 
 	function drag(e: PointerEvent) {
 		const f = fields[at];
-		if (!grabbed || !f || !stage) return;
-		const scale = page.width / stage.getBoundingClientRect().width;
+		if (!grabbed || !f) return;
+		const scale = page.width / (e.currentTarget as HTMLElement).parentElement!.clientWidth;
 		const { from } = grabbed;
 		const clamp = (n: number, most: number) => Math.min(most, Math.max(0, Math.round(n * 2) / 2));
 		let x = from.x + (e.clientX - grabbed.x) * scale;
@@ -303,54 +313,67 @@
 <Workspace>
 	<section class="card panel" aria-labelledby="list-title">
 		<h2 id="list-title">{tr('Your list')}</h2>
-		<div class="intake">
-			<ListInput
-				{takeFiles}
-				{accept}
-				most={MAX_ROWS}
-				label={tr('Names, or a table with a column for each detail')}
-				placeholder={names}
-				bind:text
-				onrows={(next: string[][]) => {
-					if (!next.length) headed = undefined;
-					rows = next;
-				}}
-			/>
-		</div>
-		<div class="row">
-			<Button onclick={() => (text = exampleList)}>{tr('Try an example list')}</Button>
-			{#if text}
-				<Button variant="ghost" icon="x" onclick={() => (text = '')}>{tr('Clear list')}</Button>
-			{/if}
-		</div>
-		{#if list}
-			<label class="check">
-				<input type="checkbox" bind:checked={() => firstRow, (value) => (headed = value)} />
-				{tr('The first row is headings')}
-			</label>
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="table" role="region" aria-label={tr('Start of your list')} tabindex="0">
-				<table>
-					<thead>
-						<tr>
-							{#each list.headers as name (name)}<th scope="col"><bdi>{name}</bdi></th>{/each}
-						</tr>
-					</thead>
-					<tbody>
-						{#each list.rows.slice(0, 3) as values, i (i)}
-							<tr>
-								{#each values as value, j (j)}<td><bdi>{value}</bdi></td>{/each}
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+		<div class="pair">
+			<div class="fields">
+				<ListInput
+					{takeFiles}
+					{accept}
+					most={MAX_ROWS}
+					label={tr('Names, or a table with a column for each detail')}
+					placeholder={names}
+					bind:text
+					onrows={(next: string[][]) => {
+						if (!next.length) headed = undefined;
+						rows = next;
+					}}
+				>
+					<Button onclick={() => (text = exampleList)}>{tr('Try an example list')}</Button>
+					{#if text}
+						<Button variant="ghost" icon="x" onclick={() => (text = '')}>
+							{tr('Clear list')}
+						</Button>
+					{/if}
+				</ListInput>
 			</div>
-			<p role="status">
-				{list.rows.length === 1
-					? tr('1 certificate')
-					: tr('{count} certificates', { count: list.rows.length })}
-			</p>
-		{/if}
+			<div class="fields" class:unread={!list}>
+				{#if list}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<div class="table" role="region" aria-label={tr('Start of your list')} tabindex="0">
+						<table>
+							<thead>
+								<tr>
+									{#each list.headers as name (name)}
+										<th scope="col"><bdi>{name}</bdi></th>
+									{/each}
+								</tr>
+							</thead>
+							<tbody>
+								{#each list.rows.slice(0, 4) as values, i (i)}
+									<tr>
+										{#each values as value, j (j)}<td><bdi>{value}</bdi></td>{/each}
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+					<label class="check">
+						<input type="checkbox" bind:checked={() => firstRow, (value) => (headed = value)} />
+						{tr('The first row is headings')}
+					</label>
+				{:else}
+					<div class="stage">
+						<p class="hint">{tr('Add names or a table to see how it’s read.')}</p>
+					</div>
+				{/if}
+				<p role="status">
+					{#if list}
+						{list.rows.length === 1
+							? tr('1 certificate')
+							: tr('{count} certificates', { count: list.rows.length })}
+					{/if}
+				</p>
+			</div>
+		</div>
 	</section>
 
 	<section class="card panel" aria-labelledby="look-title">
@@ -423,7 +446,7 @@
 	</section>
 
 	<div class="split">
-		<section class="card panel" aria-labelledby="preview-title">
+		<section class="card panel follow" aria-labelledby="preview-title">
 			<div class="row between">
 				<h2 id="preview-title">{tr('Preview')}</h2>
 				{#if people.rows.length > 1}
@@ -451,7 +474,7 @@
 					</div>
 				{/if}
 			</div>
-			{#if fontError}<p role="alert">{tr(fontError)}</p>{/if}
+			<PreviewProblem bind:problem onretry={() => tries++} />
 			{#if missing[0]}
 				<p role="alert">
 					{tr('Your list has no column called “{name}”. Choose one of its columns.', {
@@ -460,61 +483,61 @@
 				</p>
 			{/if}
 			{#if sheet}
-				<div class="stage-area" bind:this={stage}>
-					<PageView
-						art={sheet.art}
-						label={tr('Certificate for {name}', {
-							name: fillField(
-								{ text: `{${guessColumns(people.headers).name}}` },
-								people.headers,
-								row
-							)
-						})}
-					>
-						{#snippet behind()}
-							{#if own && art}<img {@attach previewUrl(art.preview)} alt="" />{/if}
-						{/snippet}
-						{#if centred}<span class="centre" aria-hidden="true"></span>{/if}
-						{#each fields as f (f.id)}
-							{@const place = box(f)}
-							<div
-								class="spot"
-								class:on={f.id === fields[at]?.id}
-								role="presentation"
-								style:left="{place.left}%"
-								style:top="{place.top}%"
-								style:width="{place.width}%"
-								style:height="{place.height}%"
-								onpointerdown={(e) => grab(e, f)}
-								onpointermove={drag}
-								onpointerup={drop}
-								onpointercancel={drop}
-							></div>
-						{/each}
-					</PageView>
-				</div>
-				{#if sheet.tight.length}
+				{@const misfit = sheet.misfits[0]}
+				<PageView
+					whole
+					art={sheet.art}
+					label={tr('Certificate for {name}', {
+						name: fillField({ text: `{${guessColumns(people.headers).name}}` }, people.headers, row)
+					})}
+				>
+					{#snippet behind()}
+						{#if own && art}<img {@attach previewUrl(art.preview)} alt="" />{/if}
+					{/snippet}
+					{#if centred}<span class="centre" aria-hidden="true"></span>{/if}
+					{#each fields as f (f.id)}
+						{@const place = box(f)}
+						<div
+							class="spot"
+							class:on={f.id === fields[at]?.id}
+							role="presentation"
+							style:left="{place.left}%"
+							style:top="{place.top}%"
+							style:width="{place.width}%"
+							style:height="{place.height}%"
+							onpointerdown={(e) => grab(e, f)}
+							onpointermove={drag}
+							onpointerup={drop}
+							onpointercancel={drop}
+						></div>
+					{/each}
+				</PageView>
+				{#if misfit}
+					{@const text = fillField(misfit.field, people.headers, row).slice(0, 60)}
 					<p role="alert">
-						{tr('“{text}” is too long for its place. Widen it, allow more lines or shorten it.', {
-							text: fillField(sheet.tight[0]!, people.headers, row).slice(0, 60)
-						})}
+						{misfit.off
+							? tr('“{text}” runs off the page. Move it, or make its box narrower.', { text })
+							: tr(
+									'“{text}” is too long for its place. Widen it, allow more lines or shorten it.',
+									{ text }
+								)}
 					</p>
-				{:else if tight.length}
+				{:else if crowded.length}
 					<p role="alert">
-						{tr('Too long to fit in row {rows}.', {
-							rows: tight
+						{tr('Something doesn’t fit in row {rows}.', {
+							rows: crowded
 								.slice(0, 6)
 								.map((i) => i + 1)
 								.join(', ')
 						})}
-						<Button size="sm" onclick={() => (index = tight[0]!)}>{tr('Show it')}</Button>
+						<Button size="sm" onclick={() => (index = crowded[0]!)}>{tr('Show it')}</Button>
 					</p>
 				{:else}
 					<p class="hint">
 						{tr('Drag a text to move it, or select it and change its numbers.')}
 					</p>
 				{/if}
-			{:else if !fontError}
+			{:else if !problem}
 				<div class="stage" aria-busy="true"><p class="hint">{tr('Preparing the preview…')}</p></div>
 			{/if}
 			{#if people.rows.length}
@@ -526,24 +549,27 @@
 						build={(signal: AbortSignal, progress: Progress) => save('pdf', signal, progress)}
 					/>
 				{/key}
-				<div class="zip">
-					<label>
-						{tr('Name separate files by')}
-						<select
-							class="input"
-							value={people.headers[nameColumn]}
-							onchange={(e) => (namedBy = e.currentTarget.value)}
-						>
-							{#each people.headers as name (name)}<option value={name}>{name}</option>{/each}
-						</select>
-					</label>
-					{#key [job, nameColumn]}
-						<BuildDownload
-							label={tr('Download ZIP of separate PDFs')}
-							build={(signal: AbortSignal, progress: Progress) => save('zip', signal, progress)}
-						/>
-					{/key}
-				</div>
+				{#if people.rows.length > 1}
+					<div class="zip">
+						<label>
+							{tr('Or a file for each person, named by')}
+							<select
+								class="input"
+								value={people.headers[nameColumn]}
+								onchange={(e) => (namedBy = e.currentTarget.value)}
+							>
+								{#each people.headers as name (name)}<option value={name}>{name}</option>{/each}
+							</select>
+						</label>
+						{#key [job, nameColumn]}
+							<BuildDownload
+								variant="secondary"
+								label={tr('Download ZIP, {count} PDFs', { count: people.rows.length })}
+								build={(signal: AbortSignal, progress: Progress) => save('zip', signal, progress)}
+							/>
+						{/key}
+					</div>
+				{/if}
 			{:else}
 				<p class="hint">{tr('Add your list above to make the certificates.')}</p>
 			{/if}
@@ -602,9 +628,11 @@
 		font-size: var(--fs-20);
 		font-weight: 650;
 	}
-	.intake {
-		display: grid;
-		gap: var(--s-4);
+	.unread {
+		align-self: stretch;
+	}
+	.unread .stage {
+		height: 100%;
 	}
 	.table {
 		overflow-x: auto;
@@ -621,8 +649,10 @@
 		padding: var(--s-2) var(--s-3);
 		border-bottom: 1px solid var(--line);
 		text-align: start;
-		vertical-align: top;
-		min-width: 6rem;
+		max-width: 14rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	thead {
 		background: var(--tile);
@@ -631,6 +661,11 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
 		gap: var(--s-2);
+	}
+	@media (width < 480px) {
+		.designs {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.design {
 		position: relative;
@@ -670,10 +705,6 @@
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 		gap: var(--s-4);
 		align-items: end;
-	}
-	.stage-area {
-		width: min(100%, 760px);
-		margin: auto;
 	}
 	img {
 		position: absolute;

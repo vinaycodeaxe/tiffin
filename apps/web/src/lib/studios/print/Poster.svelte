@@ -63,11 +63,13 @@
 	const sharp = $derived(
 		art?.picture && plan.result ? sharpnessNote(art.picture, plan.result) : undefined
 	);
+	/** The preview's width on the screen, so its lines and names are as easy to read at any size. */
+	let shown = $state(0);
 	const map = $derived.by(() => {
 		const p = plan.result;
 		if (!p) return;
-		const side = Math.max(p.width, p.height);
-		return { width: p.width, height: p.height, ...posterMap(p, { x: 0, y: 0 }, 1, side / 700) };
+		const pen = p.width / (shown || 640);
+		return { width: p.width, height: p.height, ...posterMap(p, { x: 0, y: 0 }, 1, pen) };
 	});
 
 	function follow(side: 'wide' | 'tall') {
@@ -192,17 +194,18 @@
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if art}
 		<div class="split">
-			<section class="card panel" aria-label={tr('Poster preview')}>
+			<section class="card panel follow" aria-label={tr('Poster preview')}>
 				{#if plan.result && map}
 					{@const p = plan.result}
-					<div class="poster" style:max-width="min(100%, {(560 * p.width) / p.height}px)">
-						<PageView
-							art={map}
-							label={tr('The poster, cut into {count} sheets', { count: p.sheets.length })}
-						>
-							{#snippet behind()}<img {@attach previewUrl(art!.preview)} alt="" />{/snippet}
-						</PageView>
-					</div>
+					<PageView
+						whole
+						art={map}
+						label={tr('The poster, cut into {count} sheets', { count: p.sheets.length })}
+					>
+						{#snippet behind()}
+							<img bind:clientWidth={shown} {@attach previewUrl(art!.preview)} alt="" />
+						{/snippet}
+					</PageView>
 					<p role="status">
 						<strong>
 							{p.sheets.length === 1
@@ -265,14 +268,16 @@
 						/>
 					</label>
 				{/if}
-				<Segmented
-					label={tr('Set the size by')}
-					bind:value={by}
-					options={[
-						{ value: 'size', label: 'Finished size' },
-						{ value: 'sheets', label: 'Number of sheets' }
-					]}
-				/>
+				<div class="row">
+					<Segmented
+						label={tr('Set the size by')}
+						bind:value={by}
+						options={[
+							{ value: 'size', label: 'Finished size' },
+							{ value: 'sheets', label: 'Number of sheets' }
+						]}
+					/>
+				</div>
 				{#if by === 'size'}
 					<div class="row" role="group" aria-label={tr('Standard sizes')}>
 						{#each standard as [name, w, h] (name)}
@@ -376,10 +381,6 @@
 	.pick span {
 		flex: 1 1 12rem;
 		overflow-wrap: anywhere;
-	}
-	.poster {
-		width: 100%;
-		margin: auto;
 	}
 	img {
 		position: absolute;

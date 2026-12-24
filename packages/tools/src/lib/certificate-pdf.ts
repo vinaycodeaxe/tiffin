@@ -1,7 +1,7 @@
 /** Certificates as one PDF, or a ZIP with a PDF for each person. */
 import { PDFDocument, type PDFPage } from '@cantoo/pdf-lib';
 import { phrase, ToolError, type TFile, type UiMessage } from '@tiffin/core';
-import { certificateSheet, checkJob, designShapes, fillField, usesList, type CertificateJob, type Field } from './certificates';
+import { certificateSheet, checkJob, designShapes, fillField, usesList, type CertificateJob, type Field, type Misfit } from './certificates';
 import { renamePlan } from './file-set';
 import { requireGlyphs } from './page-art';
 import { addSheet, drawArt, printDocument } from './page-pdf';
@@ -44,11 +44,11 @@ async function backdrop(doc: PDFDocument, job: CertificateJob): Promise<((page: 
 	return (page) => draw(page, { x: (whole.width - w) / 2, y: (whole.height - h) / 2, width: w, height: h });
 }
 
-function tooLong(row: number, f: Field, headers: string[], values: string[]) {
-	return new ToolError(
-		phrase('Row {row}: “{text}” is too long for its place.', { row: row + 1, text: fillField(f, headers, values).slice(0, 60) }),
-		'Widen that text, allow more lines or shorten the entry.'
-	);
+function misfitError(row: number, { field, off }: Misfit, headers: string[], values: string[]) {
+	const where = { row: row + 1, text: fillField(field, headers, values).slice(0, 60) };
+	return off
+		? new ToolError(phrase('Row {row}: “{text}” runs off the page.', where), 'Move that text, or make its box narrower.')
+		: new ToolError(phrase('Row {row}: “{text}” is too long for its place.', where), 'Widen that text, allow more lines or shorten the entry.');
 }
 
 async function drawRows(doc: PDFDocument, job: CertificateJob, from: number, to: number, fonts: PdfTextFonts, each: (done: number) => Promise<void>) {
@@ -57,8 +57,8 @@ async function drawRows(doc: PDFDocument, job: CertificateJob, from: number, to:
 	for (let i = from; i < to; i++) {
 		await each(i);
 		const row = job.rows[i]!;
-		const { art, tight } = certificateSheet(job, shapes, job.fields, job.headers, row, fonts);
-		if (tight[0]) throw tooLong(i, tight[0], job.headers, row);
+		const { art, misfits } = certificateSheet(job, shapes, job.fields, job.headers, row, fonts);
+		if (misfits[0]) throw misfitError(i, misfits[0], job.headers, row);
 		const page = addSheet(doc, art);
 		behind?.(page);
 		drawArt(page, art, fonts);

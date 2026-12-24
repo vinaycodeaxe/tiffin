@@ -68,38 +68,15 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the buttons do the same) -->
 <section class="card panel" aria-label={tr('Study')} {onkeydown}>
-	<div class="row between">
-		<p role="status">
-			{#if card}
-				<strong>
-					{tr('Card {index} of {count}', { index: turn + 1, count: order.length })}
-				</strong>
-				·
-			{/if}
-			{tr('{known} of {count} known', { known, count: cards.length })}
-		</p>
-		<div class="row">
-			<label class="check">
-				<input
-					type="checkbox"
-					bind:checked={shuffle}
-					onchange={() => {
-						const rest = order.slice(turn);
-						order = [
-							...order.slice(0, turn),
-							...(shuffle ? shuffled(rest) : rest.sort((a, b) => a - b))
-						];
-						flipped = false;
-					}}
-				/>
-				{tr('Shuffle')}
-			</label>
-			<label class="check">
-				<input type="checkbox" bind:checked={backFirst} onchange={() => (flipped = false)} />
-				{tr('Show the back first')}
-			</label>
-		</div>
-	</div>
+	<p role="status">
+		{#if card}
+			<strong>
+				{tr('Card {index} of {count}', { index: turn + 1, count: order.length })}
+			</strong>
+			·
+		{/if}
+		{tr('{known} of {count} known', { known, count: cards.length })}
+	</p>
 	<progress max={order.length || 1} value={turn} aria-label={tr('Cards done in this round')}
 	></progress>
 	{#if card}
@@ -151,6 +128,27 @@
 			</div>
 		</div>
 	{/if}
+	<div class="row options">
+		<label class="check">
+			<input
+				type="checkbox"
+				bind:checked={shuffle}
+				onchange={() => {
+					const rest = order.slice(turn);
+					order = [
+						...order.slice(0, turn),
+						...(shuffle ? shuffled(rest) : rest.sort((a, b) => a - b))
+					];
+					flipped = false;
+				}}
+			/>
+			{tr('Shuffle')}
+		</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={backFirst} onchange={() => (flipped = false)} />
+			{tr('Show the back first')}
+		</label>
+	</div>
 	<span class="visually-hidden" aria-live="polite">
 		{card ? `${back ? tr('Back') : tr('Front')}: ${shown}` : ''}
 	</span>
@@ -234,8 +232,16 @@
 		width: min(100%, 640px);
 		margin: auto;
 	}
+	.answers :global(.btn) {
+		padding-inline: var(--s-2);
+		white-space: nowrap;
+	}
 	.keys {
 		text-align: center;
+	}
+	div.options {
+		justify-content: center;
+		column-gap: var(--s-5);
 	}
 	@media (hover: none) {
 		.keys {

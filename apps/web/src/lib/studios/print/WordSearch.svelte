@@ -19,13 +19,14 @@
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import BuildDownload from '../design/BuildDownload.svelte';
-	import { problem } from '../publishing/stills.svelte.js';
 	import Workspace from '../publishing/Workspace.svelte';
 	import ActualSize from './ActualSize.svelte';
 	import { fileStem } from './file-stem.js';
 	import { homePaper } from './home-paper.js';
 	import PageView from './PageView.svelte';
 	import { showPrintFonts } from './preview-fonts.js';
+	import { previewProblem, type PreviewProblem as Problem } from './preview-problem.js';
+	import PreviewProblem from './PreviewProblem.svelte';
 	import { settle } from './settle.js';
 	import SheetFields from './SheetFields.svelte';
 
@@ -62,7 +63,8 @@
 	let made = $state.raw<{ puzzle: Puzzle; repeated: string[]; short: string[]; size: number }>();
 	let sheets = $state.raw<PuzzleSheets>();
 	let error = $state<UiMessage>('');
-	let sheetError = $state<UiMessage>('');
+	let problem = $state.raw<Problem>();
+	let tries = $state(0);
 	const puzzle = $derived(made?.puzzle.words.length ? made.puzzle : undefined);
 	const style = $derived<PuzzleStyle>({ paper, landscape, title, note, ruled });
 	const roomier = $derived(!!made && Math.min(columns, rows) < made.size);
@@ -101,10 +103,10 @@
 	}
 
 	$effect(() => {
+		void tries;
 		const [p, s] = [puzzle, style];
 		if (!p) {
-			sheets = undefined;
-			sheetError = '';
+			sheets = problem = undefined;
 			return;
 		}
 		return settle(async (current) => {
@@ -114,14 +116,11 @@
 				await showPrintFonts(puzzleTexts(p, s), true);
 				if (!current()) return;
 				sheets = puzzleSheets(p, s, fonts);
-				sheetError = '';
+				problem = undefined;
 			} catch (e) {
 				if (!current()) return;
 				sheets = undefined;
-				sheetError = problem(
-					e,
-					'Could not lay out the puzzle. Check your connection and try again.'
-				);
+				problem = previewProblem(e);
 			}
 		}, 120);
 	});
@@ -143,8 +142,60 @@
 </script>
 
 <Workspace>
+	<section class="card panel" aria-label={tr('Words and title')}>
+		<div class="pair">
+			<div class="fields">
+				<label>
+					{tr('Words, one on each line')}
+					<textarea
+						class="input"
+						dir="auto"
+						rows="8"
+						autocomplete="off"
+						autocapitalize="off"
+						spellcheck="false"
+						placeholder={tr('Type or paste up to {most} words', { most: MAX_WORDS })}
+						bind:value={text}></textarea>
+				</label>
+				<div class="row">
+					{#each examples as sample, i (sample.label)}
+						<Button size="sm" onclick={() => example(i)}>{tr(sample.label)}</Button>
+					{/each}
+					{#if text}
+						<Button size="sm" variant="ghost" icon="x" onclick={() => (text = '')}>
+							{tr('Clear words')}
+						</Button>
+					{/if}
+				</div>
+			</div>
+			<div class="fields">
+				<label>
+					{tr('Title (optional)')}
+					<input class="input" dir="auto" maxlength="120" autocomplete="off" bind:value={title} />
+				</label>
+				<label>
+					{tr('Line under the title (optional)')}
+					<input
+						class="input"
+						dir="auto"
+						maxlength="200"
+						autocomplete="off"
+						placeholder={tr('Name: ________  Date: ________')}
+						bind:value={note}
+					/>
+				</label>
+				<label>
+					{tr('Letters')}
+					<select class="input" bind:value={letters}>
+						<option value="upper">{tr('Capital letters')}</option>
+						<option value="lower">{tr('Small letters')}</option>
+					</select>
+				</label>
+			</div>
+		</div>
+	</section>
 	<div class="split">
-		<section class="card panel" aria-label={tr('Puzzle preview')}>
+		<section class="card panel follow" aria-label={tr('Puzzle preview')}>
 			{#if puzzle}
 				<div class="row between">
 					<Segmented
@@ -158,7 +209,8 @@
 					<Button icon="refresh-cw" onclick={() => shuffle++}>{tr('New puzzle')}</Button>
 				</div>
 			{/if}
-			{#if error || sheetError}<p role="alert">{tr(error || sheetError)}</p>{/if}
+			{#if error}<p role="alert">{tr(error)}</p>{/if}
+			<PreviewProblem bind:problem onretry={() => tries++} />
 			{#if made}
 				{@const { missing, notes } = made.puzzle}
 				{#if missing.length}
@@ -203,21 +255,21 @@
 				{/if}
 			{/if}
 			{#if sheets && puzzle}
-				<div class="sheet">
-					<PageView
-						art={sheets[view]}
-						label={view === 'puzzle'
-							? tr('Puzzle with {count} hidden words', { count: puzzle.words.length })
-							: tr('Answers, with each word circled')}
-					/>
-				</div>
+				<PageView
+					whole
+					art={sheets[view]}
+					label={view === 'puzzle'
+						? tr('Puzzle with {count} hidden words', { count: puzzle.words.length })
+						: tr('Answers, with each word circled')}
+				/>
 				<p role="status">
 					{tr('{count} words hidden in {columns} × {rows} letters, {size} mm squares', {
 						count: puzzle.words.length,
 						columns: puzzle.columns,
 						rows: puzzle.rows,
-						size: sheets.cell.toFixed(1)
+						size: Number(sheets.cell.toFixed(1))
 					})}
+					· {tr('answers on page 2')}
 				</p>
 				{#if sheets.cell < 5}
 					<p class="hint">
@@ -225,7 +277,7 @@
 					</p>
 				{/if}
 				{#key [puzzle, style]}
-					<BuildDownload label={tr('Download puzzle and answers')} {build} />
+					<BuildDownload label={tr('Download puzzle PDF')} {build} />
 				{/key}
 				<ActualSize />
 				<details>
@@ -243,35 +295,15 @@
 					</ul>
 					<CopyButton label={tr('Copy puzzle as text')} text={() => puzzleText(puzzle)} />
 				</details>
-			{:else if !error && !sheetError}
+			{:else if puzzle && !problem}
+				<div class="stage" aria-busy="true"><p class="hint">{tr('Preparing the preview…')}</p></div>
+			{:else if !made && !error}
 				<div class="stage">
 					<p class="hint">{tr('Add a few words to see your puzzle here.')}</p>
 				</div>
 			{/if}
 		</section>
 		<section class="card panel" aria-label={tr('Puzzle settings')}>
-			<label>
-				{tr('Words, one on each line')}
-				<textarea
-					class="input"
-					dir="auto"
-					rows="9"
-					autocomplete="off"
-					autocapitalize="off"
-					spellcheck="false"
-					placeholder={tr('Type or paste up to {most} words', { most: MAX_WORDS })}
-					bind:value={text}></textarea>
-			</label>
-			<div class="row">
-				{#each examples as sample, i (sample.label)}
-					<Button size="sm" onclick={() => example(i)}>{tr(sample.label)}</Button>
-				{/each}
-				{#if text}
-					<Button size="sm" variant="ghost" icon="x" onclick={() => (text = '')}>
-						{tr('Clear words')}
-					</Button>
-				{/if}
-			</div>
 			<div class="pair">
 				<label>
 					{tr('Columns')}
@@ -299,28 +331,6 @@
 					<input type="checkbox" bind:checked={backwards} />{tr('Backwards too')}
 				</label>
 			</fieldset>
-			<label>
-				{tr('Letters')}
-				<select class="input" bind:value={letters}>
-					<option value="upper">{tr('Capital letters')}</option>
-					<option value="lower">{tr('Small letters')}</option>
-				</select>
-			</label>
-			<label>
-				{tr('Title (optional)')}
-				<input class="input" dir="auto" maxlength="120" autocomplete="off" bind:value={title} />
-			</label>
-			<label>
-				{tr('Line under the title (optional)')}
-				<input
-					class="input"
-					dir="auto"
-					maxlength="200"
-					autocomplete="off"
-					placeholder={tr('Name: ________  Date: ________')}
-					bind:value={note}
-				/>
-			</label>
 			<SheetFields bind:paper bind:landscape />
 			<label class="check">
 				<input type="checkbox" bind:checked={ruled} />{tr('Lines between the letters')}
@@ -330,9 +340,10 @@
 </Workspace>
 
 <style>
-	.sheet {
-		width: min(100%, 620px);
-		margin: auto;
+	.tile {
+		display: grid;
+		justify-items: start;
+		gap: var(--s-2);
 	}
 	ul {
 		margin: 0;

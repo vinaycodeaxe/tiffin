@@ -34,7 +34,7 @@ async function save(page: Page, label: string) {
 
 /** What each page says, and its size to the nearest millimetre. */
 async function printed(data: Buffer) {
-	return (await pdfPlaces(data)).map(({ width, height, text }) => ({
+	return (await pdfPlaces(new Uint8Array(data))).map(({ width, height, text }) => ({
 		size: `${Math.round(width)} × ${Math.round(height)}`,
 		says: text.map((t) => t.str).join(' '),
 		text
@@ -71,7 +71,7 @@ test('graph and Hindi writing paper print at their true size @smoke', async ({ p
 	await expect(preview.locator('svg text')).toHaveText('नाम: ________');
 	await fits(page);
 	const hindi = await save(page, 'Download paper PDF');
-	expect(hindi.name).toBe('devanagari-paper-14mm-a4.pdf');
+	expect(hindi.name).toBe('devanagari-handwriting-paper-14mm-a4.pdf');
 	expect((await printed(hindi.data))[0]!.says).toContain('नाम');
 });
 
@@ -111,13 +111,13 @@ test('a word search hides each word where its answers say @smoke', async ({ page
 	await button(page, 'Use a 14 × 14 grid').click();
 	await expect(preview).toContainText('3 words hidden in 14 × 14 letters');
 	await expect(preview).not.toContainText('doesn’t fit');
-	await page.getByLabel('Title (optional)').fill('Big animals');
+	await page.getByLabel('Title (optional)', { exact: true }).fill('Big animals');
 	await page.getByRole('radio', { name: 'Answers' }).click();
 	await expect(
 		preview.getByRole('img', { name: 'Answers, with each word circled' }).locator('text').first()
 	).toHaveText('Big animals — Answers');
 	await fits(page);
-	const puzzle = await save(page, 'Download puzzle and answers');
+	const puzzle = await save(page, 'Download puzzle PDF');
 	expect(puzzle.name).toBe('Big animals.pdf');
 	const pages = await printed(puzzle.data);
 	expect(pages.map((p) => p.size)).toEqual(['210 × 297', '210 × 297']);
@@ -193,6 +193,13 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	await button(page, 'Previous certificate').click();
 	await expect(preview.getByRole('img', { name: 'Certificate for प्रिया क्षत्रिय' })).toBeVisible();
 
+	// Until a text is changed, each design lays the texts out its own way.
+	await expect(button(page, 'Start again')).toHaveCount(0);
+	const look = (name: string) => page.locator('label').filter({ hasText: name }).click();
+	await look('Side band');
+	await expect(number(page, 'From left (mm)')).toHaveValue('58');
+	await look('Classic frame');
+	await expect(number(page, 'From left (mm)')).toHaveValue('26');
 	await region(page, 'Texts').getByRole('button', { name: '{Name}', exact: true }).click();
 	const top = Number(await number(page, 'From top (mm)').inputValue());
 	await dragAcross(page, preview.locator('.spot.on'), [0.5, 0.5], [0.5, 1]);
@@ -208,16 +215,19 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	expect(pages[0]!.says).toContain('Asha Verma');
 	expect(pages[1]!.says).toContain('प्रिया क्षत्रिय');
 	expect(pages[2]!.says).toContain('neat handwriting');
-	const zip = readZip((await save(page, 'Download ZIP of separate PDFs')).data);
+	const zip = readZip((await save(page, 'Download ZIP, 3 PDFs')).data);
 	expect(Object.keys(zip)).toEqual(['Asha Verma.pdf', 'प्रिया क्षत्रिय.pdf', `${long}.pdf`]);
 
-	await page.locator('label').filter({ hasText: 'Your own picture or PDF' }).click();
+	// The moved texts keep their places on a page of another size.
+	await look('Your own picture or PDF');
 	const design = pdfFile('design.pdf', await makePdf(['Award of merit']));
 	await picker(page, 'Drop your certificate as a picture or PDF').setInputFiles(design);
 	await expect(region(page, 'Using design.pdf')).toBeVisible();
 	const own = await printed((await save(page, 'Download one PDF, 3 pages')).data);
 	expect(own[0]).toMatchObject({ size: '141 × 198' });
-	expect(own[0]!.says).toMatch(/Award of merit.*Asha Verma|Asha Verma.*Award of merit/);
+	for (const text of ['Award of merit', 'Certificate of Achievement', 'Asha Verma', 'first place'])
+		expect(own[0]!.says).toContain(text);
+	for (const { x, width } of own[2]!.text) expect(x + width).toBeLessThan(141);
 });
 
 test('flashcards are studied by keyboard, printed in pairs and kept only on request @smoke', async ({
@@ -255,9 +265,9 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 		const found = side!.text.find((t) => t.str.includes(word))!;
 		return { x: found.x + found.width / 2, y: found.y };
 	};
-	// Turned over on its long edge, a sheet's left becomes its right.
+	// Turned over on its long edge, a sheet's left becomes its right. (pdf.js reports कुत्ता narrower than it is.)
+	expect(middle(backs, 'कुत्ता').x).toBeGreaterThan(105);
 	for (const [front, back] of [
-		['dog', 'कुत्ता'],
 		['cat', 'बिल्ली'],
 		['water', 'पानी']
 	] as const) {
@@ -296,7 +306,7 @@ const tools: Record<string, (page: Page) => Promise<unknown>> = {
 	'word-search-maker': async (page) => {
 		await button(page, 'Hindi example').click();
 		await expect(region(page, 'Puzzle preview')).toContainText('10 words hidden');
-		await save(page, 'Download puzzle and answers');
+		await save(page, 'Download puzzle PDF');
 	},
 	'poster-print-splitter': async (page) => {
 		await button(page, 'Try a sample').click();

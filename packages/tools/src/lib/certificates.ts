@@ -87,7 +87,8 @@ export const designs: Design[] = [
 		id: 'corners', label: 'Bold corners', family: 'sans',
 		shapes: (w, h, c) => {
 			const reach = Math.min(w, h) * 0.42;
-			const turned = (path: [number, number][]): [number, number][] => path.map(([x, y]) => [w - x, h - y]);
+			// Turned to the opposite corner, and smaller so a signature stays clear of it.
+			const turned = (path: [number, number][]): [number, number][] => path.map(([x, y]) => [w - 8 - (x - 8) * 0.62, h - 8 - (y - 8) * 0.46]);
 			const wide: [number, number][] = [[8, 8], [8 + reach, 8], [8, 8 + reach * 0.72]];
 			const steep: [number, number][] = [[8, 8], [8 + reach * 0.62, 8], [8, 8 + reach * 1.15]];
 			return [
@@ -153,15 +154,18 @@ export function guessColumns(headers: string[]) {
 	return { name, award, date };
 }
 
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
 export function starterFields(design: Design | undefined, headers: string[], w: number, h: number, colour: string): Field[] {
 	const { name, award, date } = guessColumns(headers);
 	const family = design?.family ?? 'sans';
-	const scale = Math.min(1, w / 297, h / 190);
+	const scale = Math.min(1, w / 240, h / 190);
 	const left = design?.left ?? 26;
 	const width = w - left - (design?.left ? 22 : 26);
 	const align = design?.left ? 'left' : 'center';
 	const field = (id: string, text: string, y: number, size: number, more: Partial<Field> = {}): Field => ({
-		id, text, x: left, y: h * y, width, size: Math.round(size * scale), align, colour: dark, lines: 1, rule: 'none', family, ...more
+		id, text, x: left, y: tenth(h * y), width: tenth(width), size: Math.round(size * scale), align,
+		colour: dark, lines: 1, rule: 'none', family, bold: false, italic: false, ...more
 	});
 	const who = `{${name}}`;
 	// On the person's own page, only what the list supplies. The page already says the rest.
@@ -170,15 +174,32 @@ export function starterFields(design: Design | undefined, headers: string[], w: 
 		...(award ? [field('award', `{${award}}`, 0.64, 18, { lines: 2 })] : []),
 		...(date ? [field('date', `{${date}}`, 0.82, 14)] : [])
 	];
-	const third = width * 0.32;
+	const third = tenth(width * 0.32);
 	return [
 		field('title', 'Certificate of Achievement', 0.27, 36, { bold: true, colour }),
 		field('intro', 'This certificate is presented to', 0.4, 15),
 		field('name', who, 0.53, 38, { bold: true, rule: 'below' }),
 		field('award', award ? `for {${award}}` : 'for outstanding work and effort', 0.66, 17, { lines: 2 }),
 		field('date', date ? `{${date}}` : 'Date', 0.85, 13, { width: third, align: 'center', rule: 'above' }),
-		field('signature', 'Signature', 0.85, 13, { x: left + width - third, width: third, align: 'center', rule: 'above' })
+		field('signature', 'Signature', 0.85, 13, { x: tenth(left + width - third), width: third, align: 'center', rule: 'above' })
 	];
+}
+
+interface PageSize {
+	width: number;
+	height: number;
+}
+
+/** Texts in the same part of a page of another size, such as the person's own PDF after an A4 design. */
+export function refit(fields: Field[], from: PageSize, to: PageSize): Field[] {
+	const across = to.width / from.width;
+	const down = to.height / from.height;
+	// By area, so turning the page and turning it back leaves the text as big as it was.
+	const scale = Math.sqrt(across * down);
+	return fields.map((f) => ({
+		...f, x: tenth(f.x * across), y: tenth(f.y * down), width: Math.max(5, tenth(f.width * across)),
+		size: Math.min(200, Math.max(6, Math.round(f.size * scale * 2) / 2))
+	}));
 }
 
 const column = /\{([^{}]+)\}/g;
@@ -209,14 +230,20 @@ export function fillField(field: Pick<Field, 'text'>, headers: string[], row: st
 	return columns && !filled ? '' : text.trim();
 }
 
+export interface Misfit {
+	field: Field;
+	/** It fits its place, but that runs off the page. Otherwise it's too long, even at the smallest size. */
+	off: boolean;
+}
+
 export interface CertificateSheet {
 	art: PageArt;
-	/** Fields too long for their place even at the smallest size. */
-	tight: Field[];
+	/** Texts that can't be printed whole. */
+	misfits: Misfit[];
 }
 
 export function certificateSheet(
-	size: { width: number; height: number },
+	size: PageSize,
 	shapes: Shape[],
 	fields: Field[],
 	headers: string[],
@@ -225,7 +252,7 @@ export function certificateSheet(
 ): CertificateSheet {
 	const labels: Label[] = [];
 	const rules: PathStep[] = [];
-	const tight: Field[] = [];
+	const misfits: Misfit[] = [];
 	for (const f of fields) {
 		const text = fillField(f, headers, row);
 		const line1 = f.size / MM;
@@ -233,13 +260,19 @@ export function certificateSheet(
 		if (f.rule === 'above') rules.push(...line(f.x, f.y - line1 * 1.25, f.x + f.width, f.y - line1 * 1.25));
 		if (!text) continue;
 		const fitted = fitText(fonts, text, { ...f, min: Math.max(6, f.size * 0.4), leading: LEADING });
-		if (!fitted.fits) tight.push(f);
-		const x = f.align === 'center' ? f.x + f.width / 2 : f.align === 'right' ? f.x + f.width : f.x;
-		labels.push(...textLines(fonts, fitted, { x, y: f.y, align: f.align, colour: f.colour, bold: f.bold, italic: f.italic, family: f.family }, LEADING));
+		const side = { left: 0, center: 0.5, right: 1 }[f.align];
+		const own = textLines(fonts, fitted, { x: f.x + f.width * side, y: f.y, align: f.align, colour: f.colour, bold: f.bold, italic: f.italic, family: f.family }, LEADING);
+		const off = own.some((l) => {
+			const left = l.x - l.width! * side;
+			const beyond = Math.max(-left, left + l.width! - size.width, (l.size * 0.7) / MM - l.y, l.y - size.height);
+			return beyond > 0.05;
+		});
+		if (off || !fitted.fits) misfits.push({ field: f, off: fitted.fits });
+		labels.push(...own);
 	}
 	return {
 		art: { ...size, shapes: rules.length ? [...shapes, { path: rules, stroke: '#6b7280', width: 0.3 }] : shapes, labels },
-		tight
+		misfits
 	};
 }
 

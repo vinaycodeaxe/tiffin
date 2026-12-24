@@ -68,15 +68,17 @@
 	<label class="check"><input type="checkbox" bind:checked={field.bold} />{tr('Bold')}</label>
 	<label class="check"><input type="checkbox" bind:checked={field.italic} />{tr('Italic')}</label>
 </div>
-<Segmented
-	label={tr('Align text')}
-	bind:value={field.align}
-	options={[
-		{ value: 'left', label: 'Left' },
-		{ value: 'center', label: 'Centre' },
-		{ value: 'right', label: 'Right' }
-	]}
-/>
+<div class="row">
+	<Segmented
+		label={tr('Align text')}
+		bind:value={field.align}
+		options={[
+			{ value: 'left', label: 'Left' },
+			{ value: 'center', label: 'Centre' },
+			{ value: 'right', label: 'Right' }
+		]}
+	/>
+</div>
 <ColourField label={tr('Text colour')} bind:value={field.colour} />
 <div class="places">
 	<label>

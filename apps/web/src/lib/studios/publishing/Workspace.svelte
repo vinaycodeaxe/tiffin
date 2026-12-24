@@ -51,6 +51,11 @@
 		.publishing :global(.split) {
 			grid-template-columns: minmax(0, 1fr) minmax(320px, 36%);
 		}
+		/* Keeps a preview and its download in view beside longer settings. */
+		.publishing :global(.follow) {
+			position: sticky;
+			top: calc(var(--header-h) + var(--s-3));
+		}
 	}
 	.publishing :global(.stage) {
 		display: grid;
@@ -97,11 +102,14 @@
 		width: 100%;
 		margin: 0;
 	}
+	/* A long label wraps beside its box, not under it. */
 	.publishing :global(.check) {
+		flex-wrap: nowrap;
 		cursor: pointer;
 		min-height: 44px;
 	}
 	.publishing :global(.check input) {
+		flex: none;
 		width: 24px;
 		height: 24px;
 		margin: 0;
