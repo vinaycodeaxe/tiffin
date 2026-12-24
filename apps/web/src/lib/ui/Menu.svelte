@@ -13,7 +13,10 @@
 	}
 
 	function leave(event: Event) {
-		if (!menu.contains(event.target as Node)) close();
+		const target = event.target as Node;
+		// Pressing a button in Safari focuses not the button but the closest focusable element around it.
+		if (menu.contains(target) || (event.type === 'focusin' && target.contains(menu))) return;
+		close();
 	}
 
 	function onKey(event: KeyboardEvent) {

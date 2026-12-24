@@ -328,7 +328,8 @@ test(
 		const first = page.getByRole('region', { name: 'Search results' }).getByRole('link').first();
 		await expect(first).toHaveAttribute('href', `${basePath}/tools/audio-visualiser`);
 		await expect(first.locator('svg')).toBeVisible();
-		expect(await empty()).toEqual([]);
+		// WebKit draws a symbol that wasn't on the page before a moment after its element.
+		await expect.poll(empty).toEqual([]);
 	}
 );
 

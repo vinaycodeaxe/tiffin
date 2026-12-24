@@ -111,7 +111,10 @@ test.describe('home on a phone', () => {
 test.describe('results on a small phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 360, height: 600 }, deviceScaleFactor: 1 });
 
-	test('Download stays above the tabs for a long result, clear of the notice', async ({ page }) => {
+	test('Download stays above the tabs for a long result, clear of the notice', async ({
+		page,
+		browserName
+	}) => {
 		await page.goto('tools/format-json');
 		await page
 			.locator('main input[type=file]')
@@ -134,10 +137,12 @@ test.describe('results on a small phone', () => {
 			});
 			expect(onTop).toBe(true);
 		}
-		// It is still the first control after the heading for keyboards and screen readers.
-		await results.focus();
-		await page.keyboard.press('Tab');
-		await expect(save).toBeFocused();
+		// It is still the first control after the heading. Tab skips buttons in Safari's default settings.
+		if (browserName === 'chromium') {
+			await results.focus();
+			await page.keyboard.press('Tab');
+			await expect(save).toBeFocused();
+		}
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 	});
 });

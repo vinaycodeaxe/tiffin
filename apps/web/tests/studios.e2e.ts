@@ -213,7 +213,7 @@ test.describe('recipes', () => {
 			await name.fill('PrivateBatch');
 			const description = page.getByRole('textbox', { name: /What it's for/ });
 			await description.fill('Combine for review');
-			const icon = page.getByRole('radio', { name: '📧' });
+			const icon = page.getByRole('radio', { name: 'Email', exact: true });
 			await icon.check();
 			await page.getByRole('button', { name: 'Add a step' }).click();
 			await search.fill('private-query');

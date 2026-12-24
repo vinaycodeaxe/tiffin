@@ -447,8 +447,8 @@ test.describe('display preferences', () => {
 		await page.setViewportSize({ width: 1280, height: 800 });
 		const pretend = (platform: string) => {
 			Object.defineProperties(Navigator.prototype, {
-				platform: { get: () => platform },
-				userAgentData: { get: () => undefined }
+				platform: { get: () => platform, configurable: true },
+				userAgentData: { get: () => undefined, configurable: true }
 			});
 		};
 		for (const [platform, find, paste] of [
