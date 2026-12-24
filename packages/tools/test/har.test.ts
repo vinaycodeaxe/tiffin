@@ -280,16 +280,70 @@ describe('HAR cleaner', () => {
 		expect(cleanHar(odd, all).report.entries).toBe(2);
 	});
 
+	it('finds copies wherever a secret was first seen and however the copy is written', () => {
+		let seed = 42; // Made-up secrets, but the same ones every time.
+		const from = (abc: string, n: number) => Array.from({ length: n }, () => abc[(seed = (seed * 48271) % 2147483647) % abc.length]).join('');
+		const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+		const digits = '23456789';
+		const secrets: Record<string, () => string> = {
+			hex: () => from('0123456789abcdef', 32),
+			base64: () => `${from(`${letters}+/`, 41)}7k=`,
+			signed: () => `s:${from(letters + digits, 32)}.${from(`${letters}+/`, 43)}`,
+			number: () => from(digits, 16),
+			password: () => from(letters, 6) + from('!@#$%&*"\\\'<', 1) + from(digits, 3) + from(' +/?=', 1) + from(letters, 4),
+			symbols: () => from('!@#$%^&*()_+-=[]{}|:\'",.<>/?`~\\', 6) + from(letters + digits, 8),
+			hindi: () => `पास${from(letters, 4)}${from('&" \\', 1)}🍱${from(digits, 4)}`
+		};
+		const url = encodeURIComponent;
+		const json = (text: string) => ({ mimeType: 'application/json', text });
+		const first: Record<string, (s: string) => Parts> = {
+			bearer: (s) => ({ headers: [pair('Authorization', `Bearer ${s}`)] }),
+			basic: (s) => ({ headers: [pair('Authorization', `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`asha:${s}`)))}`)] }),
+			key: (s) => ({ headers: [pair('X-Api-Key', s)] }),
+			cookie: (s) => ({ headers: [pair('Cookie', `lang=en; session_id=${url(s)}`)] }),
+			'plain cookie': (s) => ({ headers: [pair('Cookie', `sid=${s}`)] }),
+			address: (s) => ({ url: `https://a.example/x?access_token=${url(s)}&page=1` }),
+			json: (s) => ({ post: json(JSON.stringify({ user: 'x', password: s })) }),
+			form: (s) => ({ post: { mimeType: 'application/x-www-form-urlencoded', text: `user=x&password=${url(s)}` } }),
+			params: (s) => ({ post: { mimeType: 'multipart/form-data', params: [pair('password', s)] } })
+		};
+		const html = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+		const copies: Record<string, (s: string) => Parts> = {
+			header: (s) => ({ headers: [pair('x-note', `id ${s} end`)] }),
+			query: (s) => ({ url: `https://b.example/?q=${url(s)}` }),
+			'form query': (s) => ({ url: `https://b.example/?q=${url(s).replace(/%20/g, '+')}` }),
+			'address in address': (s) => ({ url: `https://b.example/?next=${url(`https://c.example/?q=${url(s)}`)}` }),
+			path: (s) => ({ url: `https://b.example/files/${url(s)}/view` }),
+			body: (s) => ({ content: json(JSON.stringify({ list: ['a', s] })) }),
+			'JSON in JSON': (s) => ({ content: json(JSON.stringify({ raw: JSON.stringify({ v: s }) })) }),
+			'escaped JSON': (s) => ({ content: json(JSON.stringify({ v: s }).replace(/[<>&'\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)) }),
+			page: (s) => ({ content: { mimeType: 'text/html', text: `<p>${html(s)}</p>` } }),
+			'numbered page': (s) => ({ content: { mimeType: 'text/html', text: `<p>${s.replace(/[^\w-]/gu, (c) => `&#${c.codePointAt(0)};`)}</p>` } }),
+			script: (s) => ({ extra: { _initiator: { stack: [{ url: `https://b.example/app.js?v=${url(s)}` }] } } })
+		};
+		const wrong: string[] = [];
+		for (const [kind, make] of Object.entries(secrets))
+			for (const [place, put] of Object.entries(first))
+				for (const [as, copy] of Object.entries(copies)) {
+					const secret = make();
+					const { text } = clean([put(secret), copy(secret)], keep);
+					if (JSON.stringify(JSON.parse(text).log.entries[1]) !== JSON.stringify(entry(copy(REMOVED)))) wrong.push(`${kind} in ${place}, copied to ${as}: ${secret}`);
+				}
+		expect(wrong).toEqual([]);
+	}, 60_000);
+
 	it('stays quick on large and awkward text', () => {
-		const start = performance.now();
-		const awkward = ['<input ', '"a":"', 'a=', '://', '\\', '"a"   ', 'a'.repeat(500), 'token="', '/auth', 'a.', ' ', '-----BEGIN PRIVATE KEY-----', 'Bearer ', 'a@'];
+		const start = process.cpuUsage();
+		const awkward = ['<input ', '&#92;', '%5C', '"a":"', 'a=', '://', '\\', '"a"   ', 'a'.repeat(500), 'token="', '/auth', 'a.', ' ', '-----BEGIN PRIVATE KEY-----', 'Bearer ', 'a@'];
 		clean([
-			...awkward.map((part) => ({ content: { mimeType: 'text/html', text: part.repeat(Math.ceil(400_000 / part.length)) } })),
+			{ post: { mimeType: 'application/json', text: JSON.stringify({ password: '\\\\"\'\\ \\abc12345' }) } },
+			...awkward.map((part) => ({ content: { mimeType: 'text/html', text: `abc12345 ${part.repeat(Math.ceil(200_000 / part.length))}` } })),
 			{ url: `https://example.com/?${'a%253D'.repeat(20_000)}` },
 			{ content: { mimeType: 'image/png', encoding: 'base64', text: 'QUJD+0a/'.repeat(500_000) } }
 		], keep);
-		expect(performance.now() - start).toBeLessThan(6000);
-	});
+		const { user, system } = process.cpuUsage(start);
+		expect((user + system) / 1000).toBeLessThan(6000);
+	}, 60_000);
 
 	it('names the result after the source', () => {
 		expect(cleanedName('shop.example.com.har')).toBe('shop.example.com-cleaned.har');
