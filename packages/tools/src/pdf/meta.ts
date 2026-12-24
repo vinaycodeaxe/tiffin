@@ -885,7 +885,7 @@ export const whatsapp = defineTool({
 		],
 		limits: [
 			'Up to 40,000 messages and 1,000 pictures in one PDF. Choose fewer days for longer chats.',
-			'Documents and contact cards are listed by name, videos and voice messages only as such. Emoji look as they do on your device.',
+			'Documents and contact cards are listed by name. Videos and voice messages are only mentioned. Emoji look as they do on your device.',
 			'The PDF shows what’s in the exported file, which anyone can edit. It isn’t proof that a message was sent.'
 		],
 		faq: [

@@ -441,6 +441,8 @@ test('all eight reopen and work offline after one visit', async ({
 		if (offline) {
 			await select(page, 'Writing style').selectOption('flowing');
 			expect(await pageCount(await save(page, 'Download', 'handwriting.pdf'))).toBe(1);
+			await field(page, 'Text to write').fill('The river is quiet today. '.repeat(160));
+			await expect(page.getByText('Page 1 of 2', { exact: true })).toBeVisible();
 			await select(page, 'Save as').selectOption('pages');
 			await save(page, 'Download', 'handwriting-pages.zip');
 		}
