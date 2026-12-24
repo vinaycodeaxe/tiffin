@@ -3,6 +3,7 @@ import { ToolError, type TFile } from '@tiffin/core';
 import {
 	cellText,
 	findHeader,
+	loadXlsx,
 	readBook,
 	tableOf,
 	writeCsv,
@@ -42,8 +43,10 @@ import {
 	type SplitBy,
 	type SplitPart
 } from '@tiffin/tools/lib/sheet-split';
-import { writeZip } from '@tiffin/tools/lib/zip';
+import { writeZip, zipjs } from '@tiffin/tools/lib/zip';
 import type { WorkContext } from '../work.js';
+
+export const rest = () => Promise.all([loadXlsx(), zipjs()]);
 
 export interface SheetRef {
 	/** The number its file was opened under. */

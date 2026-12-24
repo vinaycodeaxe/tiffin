@@ -55,6 +55,8 @@ const EXCEL_TEXT = 32_767;
 export const cellText = (cell: Cell | undefined): string => (cell === undefined ? '' : typeof cell === 'string' ? cell : cell.t);
 
 type Xlsx = typeof import('xlsx');
+/** Reads and writes Excel and ODS files. CSV does without it. */
+export const loadXlsx = (): Promise<Xlsx> => import('xlsx');
 type Format = (value: number, format: string, date1904: boolean) => string;
 
 const bare = (format: string) => format.split(';')[0]!.replace(/"[^"]*"|\\.|_.|\*.|\[(?!h+\]|m+\]|s+\])[^\]]*\]/gi, '');
@@ -123,7 +125,7 @@ async function readWorkbook(name: string, bytes: Uint8Array, maxCells: number, u
 	const entries = zipped ? scanZip(bytes) : null;
 	if (zipped && !entries) throw unreadable(name);
 	if (entries && entries.reduce((sum, entry) => sum + entry.size, 0) > MAX_EXPANDED) throw tooLarge(name, maxCells);
-	const XLSX = await import('xlsx');
+	const XLSX = await loadXlsx();
 	let book: import('xlsx').WorkBook;
 	try {
 		// raw: web pages saved as .xls hold text. Reading "007" as 7 would lose the zeros.
@@ -358,7 +360,7 @@ export function sheetNames(wanted: readonly string[]): string[] {
 }
 
 export async function writeWorkbook(sheets: readonly SheetOutput[]): Promise<Blob> {
-	const XLSX = await import('xlsx');
+	const XLSX = await loadXlsx();
 	const book = XLSX.utils.book_new();
 	const names = sheetNames(sheets.map((sheet) => sheet.name));
 	sheets.forEach(({ rows }, index) => {

@@ -4,6 +4,8 @@ import { readCompound, type CfbEntry } from './cfb';
 import { portableName } from './names';
 import { codePage, localeCharset, readRtf, unpackRtf } from './rtf-body';
 
+/** Reads .eml files. Outlook's .msg does without it. */
+export const loadPostalMime = () => import('postal-mime');
 export const MAX_EMAIL_BYTES = 100 * 1024 * 1024;
 
 export interface Person {
@@ -116,7 +118,7 @@ const isoDate = (text: string | undefined) => {
 };
 
 async function parseEml(bytes: Uint8Array): Promise<EmailMessage> {
-	const { default: PostalMime } = await import('postal-mime');
+	const { default: PostalMime } = await loadPostalMime();
 	// Forwarded emails stay whole, as files that can be opened, instead of being mixed into this one's text.
 	const mail = await PostalMime.parse(bytes, { forceRfc822Attachments: true, maxNestingDepth: 100, maxPartCount: 5000 });
 	const attachments = mail.attachments.map((part, i) => {
@@ -126,7 +128,7 @@ async function parseEml(bytes: Uint8Array): Promise<EmailMessage> {
 	for (const [i, file] of attachments.entries())
 		if (file.type === 'message/rfc822' && !mail.attachments[i]!.filename) {
 			const subject = /^subject:[ \t]*(.+(?:\r?\n[ \t].+)*)/im.exec(await file.blob.slice(0, 65_536).text())?.[1];
-			const { decodeWords } = await import('postal-mime');
+			const { decodeWords } = await loadPostalMime();
 			file.name = attachmentName(`${subject ? decodeWords(subject.replace(/\r?\n[ \t]/g, ' ')).slice(0, 80) : `message-${i + 1}`}.eml`, file.type, i);
 		}
 	return {
@@ -238,7 +240,7 @@ async function parseMsg(folder: CfbEntry, header = 32, depth = 0, charset?: stri
 	const of = (type: number) => recipients.filter((r) => r.type === type).map(({ name, address }) => ({ name: plainName(name, address), address }));
 
 	const transport = message.text(0x007d);
-	const { default: PostalMime } = await import('postal-mime');
+	const { default: PostalMime } = await loadPostalMime();
 	const mail = transport ? await PostalMime.parse(`${transport.replace(/^Microsoft Mail Internet Headers.*\r?\n/i, '').trimEnd()}\r\n\r\n`).catch(() => undefined) : undefined;
 
 	const attachments: EmailAttachment[] = [];

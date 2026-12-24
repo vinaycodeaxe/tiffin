@@ -353,11 +353,11 @@
 	}
 
 	async function sample() {
-		reset();
-		await opening.run(uiLabel('Reading…'), async () => {
-			const text = await worker.run('sample', undefined);
-			await add([makeFile('example.vcf', 'text/vcard', text)]);
+		let text = '';
+		await opening.run(uiLabel('Making an example…'), async () => {
+			text = await worker.run('sample', undefined);
 		});
+		if (text) await add([makeFile('example.vcf', 'text/vcard', text)]);
 	}
 
 	async function save() {
@@ -390,8 +390,8 @@
 			paste
 			onreject={(message: string) => (refused = message)}
 			onfiles={(files: File[]) => add(files.map(picked))}
-			title={source ? tr('Open other contacts') : tr('Drop .vcf files, or an Excel or CSV table')}
-			hint={source || tr('Nothing is uploaded, saved or remembered')}
+			title={source ? tr('Open other contacts') : tr('Add .vcf files, or an Excel or CSV table')}
+			hint={source || tr('Nothing is saved or remembered')}
 		/>
 		<div class="actions">
 			{#if source}

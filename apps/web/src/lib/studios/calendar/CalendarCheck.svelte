@@ -44,7 +44,7 @@
 
 <PrivateFile
 	takeFiles={() => []}
-	title={report ? tr('Check another file') : tr('Drop an .ics file')}
+	title={report ? tr('Check another file') : tr('Add an .ics file')}
 	hint={report ? name : tr('Shows its events, and what calendar apps may get wrong')}
 	accept={['.ics', '.ical', '.ifb', 'text/calendar']}
 	onfile={open}

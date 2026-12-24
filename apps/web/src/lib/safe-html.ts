@@ -190,6 +190,9 @@ function emailPicture(node: Element, { picture }: NonNullable<typeof email>): vo
 	node.removeAttribute('src');
 }
 
+/** Loads what cleaning needs ahead of the first HTML. */
+export const prepareSafeHtml = (): void => void purify().catch(() => undefined);
+
 const config = () => ({
 	ALLOWED_TAGS: TAGS,
 	ALLOWED_ATTR: ATTRS,

@@ -12,7 +12,7 @@
 	import { portableName } from '@tiffin/tools/lib/names';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
-	import { safeEmail, type SafeEmail } from '#lib/safe-html.js';
+	import { prepareSafeHtml, safeEmail, type SafeEmail } from '#lib/safe-html.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -95,6 +95,7 @@
 			release();
 			stack = [];
 		}
+		prepareSafeHtml();
 		await opening.run(phrase('Opening {name}…', { name: file.name }), async () => {
 			const next = await worker.run('read', { file });
 			const byId = new Map(
@@ -189,8 +190,8 @@
 	<section id="mail-file" class="card pane" aria-label={tr('Email file')} tabindex="-1">
 		<PrivateFile
 			{takeFiles}
-			title={message ? tr('Open another email') : tr('Drop an .eml or .msg file')}
-			hint={tr('Nothing is uploaded, saved or remembered')}
+			title={message ? tr('Open another email') : tr('Add an .eml or .msg file')}
+			hint={tr('Nothing is saved or remembered')}
 			accept={['.eml', '.emlx', '.msg', ...accept]}
 			onfile={(file: TFile) => read(file)}
 			onreject={(text: string) => (refused = text)}

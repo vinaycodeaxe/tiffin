@@ -122,7 +122,7 @@
 
 <PrivateFile
 	takeFiles={() => []}
-	title={name ? tr('Choose another table') : tr('Drop a CSV or Excel table')}
+	title={name ? tr('Choose another table') : tr('Add a CSV or Excel table')}
 	hint={name || tr('One row for each event')}
 	accept={['.csv', '.tsv', '.xlsx', '.xls', '.xlsm', '.ods']}
 	onfile={open}

@@ -1,5 +1,4 @@
 import { CancelledError, ToolError, uiLabel } from '@tiffin/core';
-import { loadFailure } from '#lib/offline.js';
 import { assetUrl } from '#lib/paths.js';
 import { createToolWorker } from './executor.js';
 import type { WorkMessage, WorkReply } from './work.js';
@@ -22,6 +21,9 @@ interface Waiting {
 	reject: (error: Error) => void;
 	progress?: (fraction: number) => void;
 }
+
+/** In a browser's words, which isLoadFailure() knows: the page then offers to try again. */
+const notLoaded = () => new Error('Load failed');
 
 /** The page's side of a studio's own worker. See work.ts. */
 export class StudioWorker<G extends keyof Groups> {
@@ -69,6 +71,8 @@ export class StudioWorker<G extends keyof Groups> {
 			const waiting = this.waiting.get(data.id);
 			if (!waiting) return;
 			if ('progress' in data) return waiting.progress?.(data.progress);
+			// A worker doesn't fetch code again that it couldn't get once. The next job starts a new one.
+			if ('unloaded' in data) return this.end(notLoaded());
 			this.waiting.delete(data.id);
 			if ('result' in data) waiting.resolve(data.result as never);
 			else waiting.reject(new ToolError(data.error.detail, data.error.advice));
@@ -82,7 +86,7 @@ export class StudioWorker<G extends keyof Groups> {
 							uiLabel('The tool stopped unexpectedly.'),
 							uiLabel('The file may be too large for this device. Try a smaller one or a computer.')
 						)
-					: loadFailure()
+					: notLoaded()
 			);
 		};
 		for (const { job, input } of this.opened.values())

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
+	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import ProgressRibbon from '#lib/ui/ProgressRibbon.svelte';
 	import type { Task } from './task.svelte.js';
 
@@ -15,6 +16,8 @@
 			<div class="bar"><ProgressRibbon value={task.progress} label={tr('Progress')} /></div>
 		{/if}
 	</div>
+{:else if task.unloaded}
+	<LoadFailed error={task.unloaded} onretry={task.retry} />
 {:else if task.error}
 	<p role="alert">{tr(task.error)}</p>
 {:else if task.said}

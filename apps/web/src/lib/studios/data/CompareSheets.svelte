@@ -41,8 +41,8 @@
 
 	const PAGE = 100;
 	const sides: { side: Side; label: string; drop: string }[] = [
-		{ side: 'before', label: uiLabel('Earlier table'), drop: uiLabel('Drop the earlier file') },
-		{ side: 'after', label: uiLabel('Later table'), drop: uiLabel('Drop the later file') }
+		{ side: 'before', label: uiLabel('Earlier table'), drop: uiLabel('Add the earlier file') },
+		{ side: 'after', label: uiLabel('Later table'), drop: uiLabel('Add the later file') }
 	];
 	const worker = new StudioWorker('sheets');
 	const downloads = studioDownloads();
@@ -126,7 +126,7 @@
 	async function open(side: Side, file: TFile) {
 		refused = '';
 		const book = nextId++;
-		await opening.run(phrase('Reading {name}…', { name: file.name }), async () => {
+		return opening.run(phrase('Reading {name}…', { name: file.name }), async () => {
 			letGo(side);
 			const sheets = await worker.run(
 				'open',
@@ -155,8 +155,7 @@
 		if (files.length === 2) {
 			const age = ({ blob }: TFile) => (blob instanceof File ? blob.lastModified : 0);
 			const [earlier, later] = age(files[0]!) <= age(files[1]!) ? files : files.toReversed();
-			await open('before', earlier!);
-			if (!opening.error) await open('after', later!);
+			if (await open('before', earlier!)) await open('after', later!);
 			return;
 		}
 		await open(side ?? (chosen.before && !chosen.after ? 'after' : 'before'), files[0]!);

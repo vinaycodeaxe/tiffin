@@ -147,8 +147,8 @@
 		<h2 id="split-file" tabindex="-1">{tr('File to split')}</h2>
 		<PrivateFile
 			{takeFiles}
-			title={file ? tr('Choose another file') : tr('Drop an Excel, ODS or CSV file')}
-			hint={file?.name ?? tr('Nothing is uploaded')}
+			title={file ? tr('Choose another file') : tr('Add an Excel, ODS or CSV file')}
+			hint={file?.name}
 			accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
 			onfile={open}
 			onreject={(message: string) => (opening.error = message)}

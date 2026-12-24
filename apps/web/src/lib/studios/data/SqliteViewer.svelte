@@ -4,6 +4,7 @@
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { DatabaseInfo, Rows, TableInfo } from '@tiffin/tools/lib/sqlite-file';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
+	import { keys } from '#lib/keys.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import DataTable from '#lib/ui/DataTable.svelte';
@@ -113,10 +114,11 @@
 	}
 
 	async function sample() {
+		let blob: Blob | undefined;
 		await opening.run(uiLabel('Making an example…'), async () => {
-			const blob = await worker.run('sample', undefined);
-			await open({ name: 'example-orders.sqlite', type: blob.type, blob });
+			blob = await worker.run('sample', undefined);
 		});
+		if (blob) await open({ name: 'example-orders.sqlite', type: blob.type, blob });
 	}
 
 	function reset() {
@@ -241,7 +243,7 @@
 			paste
 			onreject={(message: string) => (refused = message)}
 			onfiles={(files: File[]) => add(files.map(picked))}
-			title={info ? tr('Open another file') : tr('Drop a .db or .sqlite file')}
+			title={info ? tr('Open another file') : tr('Add a .db or .sqlite file')}
 			hint={tr('With its -wal file, if there is one. Only read, never changed.')}
 		/>
 		{#if !info}
@@ -368,7 +370,8 @@
 						disabled={querying.busy || !sql.trim()}
 						onclick={run}
 					>
-						{tr('Run')} <kbd class="kbd">⌘↵</kbd>
+						{tr('Run')}
+						{#if keys.combo('Enter')}<kbd class="kbd">{keys.combo('Enter')}</kbd>{/if}
 					</Button>
 				</div>
 				<TaskStatus task={querying} oncancel={() => worker.cancel()} />

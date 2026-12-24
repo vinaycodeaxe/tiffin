@@ -92,9 +92,14 @@ describe('a studio’s worker', () => {
 		const studio = make();
 		const job = studio.run('close', { id: 1 });
 		FakeWorker.all[0]!.onerror!(new Event('error', { cancelable: true }));
-		await expect(job).rejects.toThrow(/saved for offline use|couldn't load/);
-		void studio.run('close', { id: 2 }).catch(() => undefined);
+		await expect(job).rejects.toThrow('Load failed');
+		// The same goes for code that a job only asks for later.
+		const second = studio.run('close', { id: 2 });
 		expect(FakeWorker.all).toHaveLength(2);
+		FakeWorker.all[1]!.reply(0, { unloaded: true });
+		await expect(second).rejects.toThrow('Load failed');
+		void studio.run('close', { id: 3 }).catch(() => undefined);
+		expect(FakeWorker.all).toHaveLength(3);
 	});
 });
 
@@ -115,7 +120,9 @@ describe('jobs in the worker', () => {
 			},
 			refused: () => {
 				throw new ToolError('No.', 'Try this.');
-			}
+			},
+			missing: () => Promise.reject(new TypeError('Importing a module script failed.')),
+			rest: vi.fn(() => Promise.resolve())
 		};
 		const send = (id: number, job: string) =>
 			work({ type: 'work', id, group: 'x', job, input: {}, assets: 'https://tiffin.test/' }, () =>
@@ -125,13 +132,17 @@ describe('jobs in the worker', () => {
 		send(2, 'quick');
 		send(3, 'memory');
 		send(4, 'refused');
-		await vi.waitFor(() => expect(posted).toHaveLength(4));
+		send(5, 'missing');
+		await vi.waitFor(() => expect(posted).toHaveLength(5));
+		// What the other jobs need is loaded once, after the first one that worked.
+		expect(jobs.rest).toHaveBeenCalledOnce();
 		expect(order).toEqual(['slow', 'quick']);
 		expect(posted).toMatchObject([
 			{ id: 1, result: 1 },
 			{ id: 2, result: 2 },
 			{ id: 3, error: { detail: 'This device ran out of memory.' } },
-			{ id: 4, error: { detail: 'No.', advice: 'Try this.' } }
+			{ id: 4, error: { detail: 'No.', advice: 'Try this.' } },
+			{ id: 5, unloaded: true }
 		]);
 	});
 });

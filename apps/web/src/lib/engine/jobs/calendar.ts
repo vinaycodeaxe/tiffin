@@ -8,10 +8,14 @@ import {
 	type DateOrder,
 	type EventField
 } from '@tiffin/tools/lib/ics-table';
-import { cellText } from '@tiffin/tools/lib/sheets';
+import { cellText, loadXlsx } from '@tiffin/tools/lib/sheets';
 import { tableAt, type SheetRef } from './sheets.js';
 
 export { close, look, open } from './sheets.js';
+export { loadXlsx as rest };
+
+/** Has the worker loaded before there's a file for it. */
+export const ready = () => undefined;
 
 export async function check({ file }: { file: TFile }) {
 	return checkCalendar(new Uint8Array(await file.blob.arrayBuffer()));

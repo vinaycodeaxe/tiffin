@@ -63,7 +63,7 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 /** Files that are already compressed gain nothing from deflate. */
 export const STORED = /^(image\/(jpeg|png|webp|avif|gif|heic|heif)|video\/|audio\/(mpeg|mp4|aac|ogg)|application\/(zip|pdf|x-age-encrypted|gzip|x-7z-compressed|vnd\.rar|x-xz|x-bzip2))/;
 
-async function zipjs() {
+export async function zipjs() {
 	// The "native" build uses the browser's CompressionStream (with a JS fallback): no WASM, no inline
 	// workers. Neither the tool worker nor the batch rename studio needs another worker.
 	const lib = await import('@zip.js/zip.js/lib/zip-core-native.js');

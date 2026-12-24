@@ -57,9 +57,12 @@
 	}
 
 	async function sample() {
-		const { sampleParquet } = await import('@tiffin/tools/lib/parquet-sample');
-		const blob = sampleParquet();
-		await open({ name: 'example-trips.parquet', type: blob.type, blob });
+		let blob: Blob | undefined;
+		await opening.run(uiLabel('Making an example…'), async () => {
+			const { sampleParquet } = await import('@tiffin/tools/lib/parquet-sample');
+			blob = sampleParquet();
+		});
+		if (blob) await open({ name: 'example-trips.parquet', type: blob.type, blob });
 	}
 
 	function reset() {
@@ -128,8 +131,8 @@
 		<h2 id="pq-file" tabindex="-1">{tr('Parquet file')}</h2>
 		<PrivateFile
 			{takeFiles}
-			title={info ? tr('Open another file') : tr('Drop a .parquet file')}
-			hint={file?.name ?? tr('Nothing is uploaded')}
+			title={info ? tr('Open another file') : tr('Add a .parquet file')}
+			hint={file?.name}
 			onfile={open}
 			onreject={(message: string) => (refused = message)}
 		/>

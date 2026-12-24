@@ -57,6 +57,8 @@
 			return void (error = phrase('A file here can hold up to {count} events.', {
 				count: MAX_EVENTS.toLocaleString('en-US')
 			}));
+		// The other ways in should work offline too, once one of them has been used.
+		if (!events.length) void worker.run('ready', undefined).catch(() => undefined);
 		events = [...events, ...list];
 		said =
 			list.length === 1

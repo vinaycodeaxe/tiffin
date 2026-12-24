@@ -269,8 +269,8 @@
 			paste
 			onreject={(message: string) => (failed = [message])}
 			onfiles={(files: File[]) => add(files.map(picked))}
-			title={books.length ? tr('Add more files') : tr('Drop Excel, ODS or CSV files')}
-			hint={tr('Up to {count} files · nothing is uploaded', { count: maxFiles })}
+			title={books.length ? tr('Add more files') : tr('Add Excel, ODS or CSV files')}
+			hint={tr('Up to {count} files', { count: maxFiles })}
 		/>
 		{#if !books.length}
 			<div class="actions">

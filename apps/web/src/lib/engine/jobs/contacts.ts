@@ -12,7 +12,7 @@ import {
 	type ColumnUse,
 	type TableLayout
 } from '@tiffin/tools/lib/contacts';
-import { cellText, writeCsv, writeWorkbook } from '@tiffin/tools/lib/sheets';
+import { cellText, loadXlsx, writeCsv, writeWorkbook } from '@tiffin/tools/lib/sheets';
 import {
 	MAX_CONTACTS,
 	parseVcards,
@@ -24,6 +24,7 @@ import {
 import { tableAt, type SheetRef } from './sheets.js';
 
 export { close, look, open } from './sheets.js';
+export { loadXlsx as rest };
 
 const MAX_BYTES = 200 * 1024 * 1024;
 
