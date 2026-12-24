@@ -169,7 +169,7 @@ describe('notebook', () => {
 	});
 
 	it('doesn’t bring notes back after another tab erases everything', async () => {
-		const { tab, texts } = browser();
+		const { tab, texts, hold } = browser();
 		const [one, two] = [tab(), tab()];
 		await one.create();
 		one.edit('secret');
@@ -180,6 +180,21 @@ describe('notebook', () => {
 		await settle();
 		expect(texts()).toEqual([]);
 		expect(two).toMatchObject({ notes: [], text: '', openId: null, unsaved: false });
+
+		// Not even when that tab was about to save.
+		await one.create();
+		one.edit('another secret');
+		await settle();
+		await two.select(two.notes[0]!.id);
+		two.edit('another secret, just typed');
+		const release = hold();
+		const erasing = one.removeAll();
+		const saving = two.flush();
+		release();
+		await Promise.all([erasing, saving]);
+		await settle();
+		expect(texts()).toEqual([]);
+		expect(two).toMatchObject({ text: '', openId: null, unsaved: false });
 	});
 
 	it('holds on to text it couldn’t save, and tries again', async () => {

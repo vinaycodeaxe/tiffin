@@ -110,17 +110,30 @@ export const notesStore = {
 			return () => req.result;
 		});
 	},
-	/** Delete every note here and close them in other tabs. */
+	/**
+	 * Close the notes in other tabs, empty the database, then delete it. A tab that hasn't let go yet holds up the
+	 * deletion, but not the emptying. Fails if any note could be left.
+	 */
 	async erase(): Promise<void> {
 		tell('erased');
+		let emptied = true;
+		try {
+			await transact('readwrite', (store) => {
+				store.clear();
+				return () => {};
+			});
+		} catch {
+			// Deleting it may still work.
+			emptied = false;
+		}
 		(await opening?.catch(() => null))?.close();
 		opening = null;
-		await new Promise<void>((resolve, reject) => {
+		const deleted = await new Promise<boolean>((resolve) => {
 			const req = indexedDB.deleteDatabase(DB);
-			// "Blocked" only means another tab is still letting go.
-			req.onsuccess = () => resolve();
-			req.onerror = () => reject(req.error ?? new Error('Browser storage request failed.'));
+			req.onsuccess = () => resolve(true);
+			req.onerror = req.onblocked = () => resolve(false);
 		});
+		if (!emptied && !deleted) throw new Error('Could not erase browser storage.');
 	},
 	onChange(listener: (change: Change) => void): () => void {
 		const receive = (e: MessageEvent<Change>) => listener(e.data);

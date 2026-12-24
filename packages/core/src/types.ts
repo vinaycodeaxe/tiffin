@@ -115,7 +115,7 @@ export interface ToolMeta {
 	needs?: Capability[];
 	/** Heavy tools (WASM/AI) run with concurrency 1 and are terminated on cancel. */
 	heavy?: boolean;
-	/** AI/WASM packs this tool requires (ids from the asset manifest). */
+	/** AI/WASM packs this tool requires (ids from the asset manifest, or an engine's from the app's packs.ts). */
 	packs?: string[];
 	/** Rough multiplier of input bytes needed at peak (memory admission). Default 3. */
 	memoryFactor?: number;

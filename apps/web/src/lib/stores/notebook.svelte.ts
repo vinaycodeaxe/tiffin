@@ -20,6 +20,8 @@ export class Notebook {
 	#draft = newNote();
 	#dirty = $state(false);
 	#timer: ReturnType<typeof setTimeout> | undefined;
+	/** How often everything was erased, so a save already on its way doesn't bring a note back. */
+	#erased = 0;
 	/** Storage steps run one at a time, so a save never overlaps opening another note. */
 	#queue: Promise<unknown> = Promise.resolve();
 
@@ -44,6 +46,7 @@ export class Notebook {
 	follow(): () => void {
 		return this.#store.onChange((change) => {
 			if (change === 'erased') {
+				this.#erased++;
 				this.#close();
 				this.notes = [];
 			} else void this.#run(() => this.#refresh());
@@ -106,9 +109,11 @@ export class Notebook {
 		const note: Note = { ...(this.open ?? this.#draft), id, text, updated: Date.now() };
 		const problem = overLimit([...this.notes.filter((n) => n.id !== id), note]);
 		if (problem) throw problem;
+		const erased = this.#erased;
 		this.#dirty = false;
 		try {
 			let saved = await this.#store.save(note, base);
+			if (erased !== this.#erased) return;
 			if (!saved) {
 				saved = newNote(text);
 				await this.#store.add([saved]);

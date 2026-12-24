@@ -3,6 +3,7 @@ import packsJson from '@tiffin/tools/ai/packs.json';
 import { packFileUrl } from '@tiffin/tools/lib/packs';
 import { VENDOR_MANIFEST, vendorPath } from '@tiffin/tools/lib/vendor';
 import { PACK_CACHE } from './cache-names';
+import { ENGINE_BYTES } from './engine-bytes';
 import { assetUrl, packsUrl } from './paths';
 
 export interface AssetFile {
@@ -10,7 +11,7 @@ export interface AssetFile {
 	path: string;
 	bytes: number;
 	sha256?: string;
-	/** Bytes on the wire when the host compresses the file (the Office engine's chunks). */
+	/** Bytes on the wire when the host compresses the file (the Office engine's chunks, and Harper). */
 	transfer?: number;
 }
 
@@ -34,6 +35,8 @@ const ENGINES: {
 	title: string;
 	summary: string;
 	optional?: boolean;
+	/** Download size of its one large file. */
+	transfer?: number;
 }[] = [
 	{
 		id: 'pdf',
@@ -76,7 +79,8 @@ const ENGINES: {
 		prefix: '/vendor/harper/',
 		title: 'English grammar',
 		summary: 'Harper, for the Grammar checker. Downloads only when you ask for it.',
-		optional: true
+		optional: true,
+		transfer: ENGINE_BYTES.harper
 	},
 	{
 		id: 'fonts',
@@ -114,7 +118,9 @@ export async function enginePacks(): Promise<Pack[]> {
 		summary: g.summary,
 		kind: 'engine' as const,
 		optional: !!g.optional,
-		files: files.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(vendorPath(p))))
+		files: files
+			.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(vendorPath(p))))
+			.map((f) => (g.transfer ? { ...f, transfer: g.transfer } : f))
 	})).filter((p) => p.files.length);
 }
 

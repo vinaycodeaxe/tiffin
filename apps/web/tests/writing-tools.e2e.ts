@@ -119,7 +119,7 @@ test(
 		});
 		await page.goto('tools/grammar-checker');
 		await page.waitForLoadState('networkidle');
-		await expect(page.getByText(/downloads once: up to 19\.4 MB/)).toBeVisible();
+		await expect(page.getByText('7.5 MB download · 19.4 MB on this device')).toBeVisible();
 		expect(engine).toEqual([]);
 
 		await button(page, 'Try example').click();

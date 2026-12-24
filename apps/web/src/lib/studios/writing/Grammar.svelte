@@ -42,6 +42,7 @@
 		enginePacks,
 		fileUrl,
 		packBytes,
+		packTransfer,
 		type Pack
 	} from '#lib/packs.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -323,9 +324,14 @@
 				<p>
 					{#if pack}
 						{tr(
-							'The checker downloads once: up to {size}. After that it works offline, and you can remove it in Settings.',
-							{ size: formatBytes(packBytes(pack)) }
+							'The checker downloads once. After that it works offline, and you can remove it in Settings.'
 						)}
+						<span class="size mono">
+							{tr('{transfer} download · {size} on this device', {
+								transfer: formatBytes(packTransfer(pack)),
+								size: formatBytes(packBytes(pack))
+							})}
+						</span>
 					{:else if engine === 'missing'}
 						{tr('You’re offline. Connect once to download the checker.')}
 					{/if}
@@ -518,6 +524,12 @@
 	.engine {
 		display: grid;
 		gap: var(--s-3);
+	}
+	.size {
+		display: block;
+		margin-top: var(--s-1);
+		color: var(--muted);
+		font-size: var(--fs-14);
 	}
 	progress {
 		width: 100%;

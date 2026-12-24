@@ -149,12 +149,13 @@ export const grammar = defineTool({
 	icon: 'spell-check',
 	ui: 'grammar',
 	accepts: ['text/plain', 'text/markdown'],
+	packs: ['engine-grammar'],
 	offlineReady: false,
 	seo: {
 		title: 'Grammar checker — check English without uploading it',
 		answer: 'Find spelling, grammar and punctuation mistakes in English. The checker downloads once, when you ask for it, and then works offline. Accept or ignore each suggestion yourself.',
 		steps: ['Paste your text and choose American, British, Indian, Australian or Canadian English.', 'Download the checker the first time. It shows the size before it starts.', 'Read each suggestion, then accept it or ignore it. Copy the text when you’re done.'],
-		limits: ['English only. It misses some mistakes and can suggest wrong changes, so it can’t replace a careful read.', 'Up to 50,000 characters at a time. The first use downloads up to 19.4 MB.', 'Names and new words are often marked as mistakes. Ignored words are forgotten when you leave.'],
+		limits: ['English only. It misses some mistakes and can suggest wrong changes, so it can’t replace a careful read.', 'Up to 50,000 characters at a time. The first use downloads about 7.5 MB.', 'Names and new words are often marked as mistakes. Ignored words are forgotten when you leave.'],
 		faq: [{ q: 'Who makes the checker?', a: 'It’s Harper, an open-source English checker from Automattic. It runs inside your browser, so your text isn’t sent to anyone.' }]
 	}
 });
