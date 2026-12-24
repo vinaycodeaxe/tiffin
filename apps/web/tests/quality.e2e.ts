@@ -247,6 +247,48 @@ test(
 	}
 );
 
+/** Answers as an earlier version's service worker does until the visitor refreshes: with the page data it saved. */
+const OLD_WORKER = `
+addEventListener('install', () => skipWaiting());
+addEventListener('activate', (event) => event.waitUntil(clients.claim()));
+addEventListener('fetch', (event) => {
+	if (!new URL(event.request.url).pathname.endsWith('/__data.json')) return;
+	const nodes = [null, { type: 'data', data: [{}], uses: {} }];
+	const headers = { 'Content-Type': 'application/json' };
+	event.respondWith(new Response(JSON.stringify({ type: 'data', nodes }), { headers }));
+});`;
+
+test(
+	'a page newer than the service worker in control still opens the others',
+	{ tag: '@base' },
+	async ({ page, browserName, isMobile }) => {
+		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		await page
+			.context()
+			.route('**/service-worker.js', (route) =>
+				route.fulfill({ contentType: 'text/javascript', body: OLD_WORKER })
+			);
+		await page.goto('tools/pdf');
+		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+		const old = await page.evaluate(async () => (await fetch('merge-pdf/__data.json')).text());
+		expect(old).toContain('"data":[{}]');
+		await page
+			.getByRole('main')
+			.getByRole('link', { name: /^Merge PDF/ })
+			.first()
+			.click();
+		await expect(page.locator('h1')).toHaveText('Merge PDF');
+		await expect(page.locator('main input[type=file]').first()).toBeAttached();
+		const nav = page.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' });
+		await nav.getByRole('link', { name: 'Tools', exact: true }).click();
+		await expect(page.getByRole('main').getByRole('link', { name: /^Crop PDF/ })).toBeVisible();
+		await page.getByRole('link', { name: /home$/ }).click();
+		await expect(page.getByRole('region', { name: 'What do you want to do?' })).toContainText(
+			'Compress'
+		);
+	}
+);
+
 test('creator and print downloads work after use with only the offline cache', async ({
 	page,
 	context,

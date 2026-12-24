@@ -14,7 +14,9 @@ import {
 	pageKey,
 	SHARE_CACHE,
 	SHELL_PREFIX,
-	sitePath
+	isVersionedData,
+	sitePath,
+	unversionedData
 } from '../lib/cache-names';
 
 /** securityHeaders(connectOrigins) from security.config.js, set at build time by vite.config.ts. */
@@ -52,7 +54,7 @@ interface OfflineList {
 	tools: [string, number, number][];
 }
 const LIST = abs('/_app/offline.json');
-const isCode = (p: string) => p.startsWith('/_app/immutable/');
+const isCode = (p: string) => p.startsWith('/_app/immutable/') && !isVersionedData(p);
 
 let uploads = 0;
 // Same-origin only, so Vary (e.g. `Vary: Origin` on module scripts) must not cause offline misses.
@@ -475,7 +477,9 @@ async function packFirst(req: Request): Promise<Response> {
 async function shellFirst(req: Request, url: URL, path: string): Promise<Response> {
 	const code = isCode(path);
 	const cache = await caches.open(code ? CODE_CACHE : SHELL);
-	const key = req.mode === 'navigate' ? pageKey(url.pathname, BASE) : req;
+	// Pages ask for the data of their own version (lib/page-data.ts). Another version's comes from the network.
+	const data = unversionedData(path, version);
+	const key = data ? abs(data) : req.mode === 'navigate' ? pageKey(url.pathname, BASE) : req;
 	const hit = await cache.match(key, MATCH);
 	if (hit) return hit;
 	try {

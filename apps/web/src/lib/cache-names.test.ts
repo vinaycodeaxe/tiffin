@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageKey, sitePath } from './cache-names';
+import { pageKey, sitePath, unversionedData, versionedData } from './cache-names';
 
 describe('service worker paths under a base path', () => {
 	it('strips the base, and rejects paths outside it', () => {
@@ -16,6 +16,22 @@ describe('service worker paths under a base path', () => {
 		expect(pageKey('/tiffin/tools/', '/tiffin/')).toBe('/tiffin/tools');
 		expect(pageKey('/', '/')).toBe('/');
 		expect(pageKey('/tools/merge-pdf', '/')).toBe('/tools/merge-pdf');
+	});
+});
+
+describe('page data by version', () => {
+	it('has an address of its own in each version, which only that version understands', () => {
+		for (const path of [
+			'/__data.json',
+			'/tools/merge-pdf/__data.json',
+			'/hi/tools/merge-pdf/__data.json'
+		]) {
+			const copy = versionedData(path, 'abc1234')!;
+			expect(copy).toMatch(/^\/_app\/immutable\/data\/abc1234\/.+\.json$/);
+			expect(unversionedData(copy, 'abc1234')).toBe(path);
+			expect(unversionedData(copy, 'def5678')).toBeNull();
+		}
+		expect(versionedData('/tools/merge-pdf', 'abc1234')).toBeNull();
 	});
 });
 
