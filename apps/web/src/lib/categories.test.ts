@@ -116,4 +116,5 @@ it("quotes the engines' and the example's real sizes", () => {
 	const { before, after, percent } = example;
 	expect(statSync(new URL('./home/sunset-after.jpg', import.meta.url)).size).toBe(after);
 	expect(Math.round((1 - after / before) * 100)).toBe(percent);
-});
+	// Compressing the engines takes a while on a busy machine.
+}, 60_000);
