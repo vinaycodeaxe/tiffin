@@ -263,6 +263,8 @@ export interface DuplicateGroup {
 	/** Positions in the list. */
 	members: number[];
 	shared: ('name' | 'phone' | 'email')[];
+	/** Copies of one contact, down to the last detail. */
+	identical: boolean;
 }
 
 /** Contacts that share a number, an email address or a full name. Suggestions only: families share phones. */
@@ -276,7 +278,8 @@ export function findDuplicateContacts(contacts: readonly Contact[]): DuplicateGr
 	const links: [number, DuplicateGroup['shared'][number]][] = [];
 	contacts.forEach((contact, i) => {
 		const keys: [DuplicateGroup['shared'][number], string][] = [
-			['name', nameKey(contact)], ...contact.phones.map((p): ['phone', string] => ['phone', phoneKey(p.value)]), ...contact.emails.map((e): ['email', string] => ['email', emailKey(e.value)])
+			// The same card twice, however little is on it. Photos are long, so their start will do here.
+			['name', JSON.stringify(contact, (key, value: unknown) => (key === 'data' ? String(value).slice(0, 100) : value))], ['name', nameKey(contact)], ...contact.phones.map((p): ['phone', string] => ['phone', phoneKey(p.value)]), ...contact.emails.map((e): ['email', string] => ['email', emailKey(e.value)])
 		];
 		for (const [kind, key] of keys) {
 			if (!key) continue;
@@ -293,10 +296,11 @@ export function findDuplicateContacts(contacts: readonly Contact[]): DuplicateGr
 	for (const [i, kind] of links) {
 		const at = root(i);
 		let group = groups.get(at);
-		if (!group) groups.set(at, (group = { members: [], shared: [] }));
+		if (!group) groups.set(at, (group = { members: [], shared: [], identical: false }));
 		if (!group.shared.includes(kind)) group.shared.push(kind);
 	}
 	contacts.forEach((_, i) => groups.get(root(i))?.members.push(i));
+	for (const group of groups.values()) group.identical = new Set(group.members.map((i) => JSON.stringify(contacts[i]))).size === 1;
 	return [...groups.values()].sort((a, b) => a.members[0]! - b.members[0]!);
 }
 

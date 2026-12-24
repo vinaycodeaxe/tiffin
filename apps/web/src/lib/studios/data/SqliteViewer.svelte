@@ -107,7 +107,7 @@
 
 	async function sample() {
 		await opening.run(uiLabel('Making an example…'), async () => {
-			const blob = await worker.run('sample', undefined as never);
+			const blob = await worker.run('sample', undefined);
 			await open({ name: 'example-orders.sqlite', type: blob.type, blob });
 		});
 	}
@@ -362,14 +362,16 @@
 				<TaskStatus task={querying} oncancel={() => worker.cancel()} />
 				{#if result}
 					<p class="hint" role="status">
-						{result.more
-							? tr('The first {count} rows. Saving keeps all of them.', {
-									count: result.rows.length.toLocaleString()
-								})
-							: result.rows.length === 1
-								? tr('One row')
-								: tr('{count} rows', { count: result.rows.length.toLocaleString() })}
-						· {result.ms < 1 ? '<1' : Math.round(result.ms).toLocaleString()} ms
+						{tr('{rows} · {ms} ms', {
+							rows: result.more
+								? tr('The first {count} rows. Saving keeps all of them.', {
+										count: result.rows.length.toLocaleString()
+									})
+								: result.rows.length === 1
+									? tr('One row')
+									: tr('{count} rows', { count: result.rows.length.toLocaleString() }),
+							ms: result.ms < 1 ? '<1' : Math.round(result.ms).toLocaleString()
+						})}
 					</p>
 					<DataTable
 						label={tr('Query result')}
@@ -400,7 +402,7 @@
 							label={tr('Rows of {name}', { name: table.name })}
 							columns={page.columns}
 							rows={rows.map((row) => row.map(shownCell))}
-							numberOf={(index) => first + index + 1}
+							numberOf={(index: number) => first + index + 1}
 							height={480}
 						/>
 						<Pager

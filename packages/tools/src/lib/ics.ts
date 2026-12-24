@@ -54,6 +54,18 @@ export function newEvent(part: Partial<CalendarEvent> = {}): CalendarEvent {
  */
 export const isNamedZone = (zone: string) => /^(?:UTC|GMT|[a-z]\w*\/[\w+/-]+)$/i.test(zone) && isValidZone(zone);
 
+/** Browsers keep some names that the time zone database has since changed. Calendar apps know the new ones best. */
+const RENAMED: Record<string, string> = {
+	'Africa/Asmera': 'Africa/Asmara', 'America/Buenos_Aires': 'America/Argentina/Buenos_Aires', 'America/Catamarca': 'America/Argentina/Catamarca', 'America/Coral_Harbour': 'America/Atikokan', 'America/Cordoba': 'America/Argentina/Cordoba',
+	'America/Godthab': 'America/Nuuk', 'America/Indianapolis': 'America/Indiana/Indianapolis', 'America/Jujuy': 'America/Argentina/Jujuy', 'America/Louisville': 'America/Kentucky/Louisville', 'America/Mendoza': 'America/Argentina/Mendoza',
+	'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu', 'Asia/Rangoon': 'Asia/Yangon', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Atlantic/Faeroe': 'Atlantic/Faroe', 'Europe/Kiev': 'Europe/Kyiv',
+	'Pacific/Enderbury': 'Pacific/Kanton', 'Pacific/Ponape': 'Pacific/Pohnpei', 'Pacific/Truk': 'Pacific/Chuuk'
+};
+export const currentZone = (zone: string): string => {
+	const name = RENAMED[zone];
+	return name && isValidZone(name) ? name : zone;
+};
+
 const minutesOf = (time: string): number | null => {
 	const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(time);
 	return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -380,13 +392,14 @@ export function writeCalendar(events: readonly CalendarEvent[], now = Date.now()
 		else {
 			const from = wallMs(start, minutesOf(event.startTime)!);
 			const to = wallMs(end, minutesOf(event.endTime)!);
-			if (event.zone && event.zone !== 'UTC') {
+			const zone = currentZone(event.zone);
+			if (zone && zone !== 'UTC') {
 				const until = event.repeat?.until ? dayNumber(parseISODate(event.repeat.until)!) * DAY : event.repeat ? from + 10 * 365 * DAY : to;
-				const [first, last] = zones.get(event.zone) ?? [Infinity, -Infinity];
-				zones.set(event.zone, [Math.min(first, from), Math.max(last, to, Math.min(until, from + 50 * 365 * DAY))]);
-				body.push(`DTSTART;TZID=${event.zone}:${wallValue(from)}`, `DTEND;TZID=${event.zone}:${wallValue(to)}`);
+				const [first, last] = zones.get(zone) ?? [Infinity, -Infinity];
+				zones.set(zone, [Math.min(first, from), Math.max(last, to, Math.min(until, from + 50 * 365 * DAY))]);
+				body.push(`DTSTART;TZID=${zone}:${wallValue(from)}`, `DTEND;TZID=${zone}:${wallValue(to)}`);
 			} else {
-				const z = event.zone ? 'Z' : '';
+				const z = zone ? 'Z' : '';
 				body.push(`DTSTART:${wallValue(from)}${z}`, `DTEND:${wallValue(to)}${z}`);
 			}
 		}

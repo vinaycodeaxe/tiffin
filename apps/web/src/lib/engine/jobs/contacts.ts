@@ -6,7 +6,9 @@ import {
 	contactTable,
 	findDuplicateContacts,
 	guessColumns,
+	mergeContacts,
 	safeContactCell,
+	sampleVcf,
 	type ColumnUse,
 	type TableLayout
 } from '@tiffin/tools/lib/contacts';
@@ -69,6 +71,10 @@ export function fromTable({ ref, uses }: { ref: SheetRef; uses: (ColumnUse | nul
 
 export const duplicates = ({ contacts }: { contacts: Contact[] }) =>
 	findDuplicateContacts(contacts);
+
+export const merge = ({ contacts }: { contacts: Contact[] }) => mergeContacts(contacts);
+
+export const sample = () => sampleVcf;
 
 export async function saveTable({
 	contacts,

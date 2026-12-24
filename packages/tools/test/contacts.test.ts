@@ -141,7 +141,9 @@ describe('duplicates', () => {
 			make({ name: 'Anita Sharma', phones: [{ value: '+91 98765 43210', type: 'mobile' }] }), make({ name: 'Ravi', phones: [{ value: '100', type: 'other' }] }), make({ name: 'Dr Anita', phones: [{ value: '09876543210', type: 'other' }], emails: [{ value: 'A@Example.com', type: 'work' }] }),
 			make({ name: 'Ravi', phones: [{ value: '100', type: 'other' }] }), make({ name: 'Someone', emails: [{ value: 'a@example.com', type: 'other' }] }), make({ name: 'Meera  Rao' }), make({ name: 'meera rao' })
 		];
-		expect(findDuplicateContacts(list)).toEqual([{ members: [0, 2, 4], shared: ['phone', 'email'] }, { members: [5, 6], shared: ['name'] }]);
+		expect(findDuplicateContacts(list)).toEqual([
+			{ members: [0, 2, 4], shared: ['phone', 'email'], identical: false }, { members: [1, 3], shared: ['name'], identical: true }, { members: [5, 6], shared: ['name'], identical: false }
+		]);
 	});
 
 	it('merges without losing anything', () => {

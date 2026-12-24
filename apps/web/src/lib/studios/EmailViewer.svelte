@@ -174,7 +174,7 @@
 			title={message ? tr('Open another email') : tr('Drop an .eml or .msg file')}
 			hint={tr('Nothing is uploaded, saved or remembered')}
 			accept={['.eml', '.emlx', '.msg', ...accept]}
-			onfile={(file) => read(file)}
+			onfile={(file: TFile) => read(file)}
 			onreject={(text: string) => (refused = text)}
 		/>
 		<div class="actions">
@@ -281,7 +281,12 @@
 					{@const { fragment } = open.html}
 					{#key fragment}
 						<!-- Sanitised by DOMPurify (safe-html.ts). Nothing in it is fetched from another site. -->
-						<div class="mail" {@attach (node) => node.append(fragment.cloneNode(true))}></div>
+						<div
+							class="mail"
+							{@attach (node: HTMLElement) => {
+								node.append(fragment.cloneNode(true));
+							}}
+						></div>
 					{/key}
 				{:else if message.text.trim()}
 					<pre class="plain">{message.text}</pre>
@@ -352,7 +357,9 @@
 					{tr('Text')}
 				</Button>
 				{#if message.format === 'msg'}
-					<Button icon="mail-open" disabled={saving.busy} onclick={() => save('eml')}>.eml</Button>
+					<Button icon="mail-open" disabled={saving.busy} onclick={() => save('eml')}>
+						{tr('Email (.eml)')}
+					</Button>
 				{/if}
 				{#if files.length > 1}
 					<Button icon="folder-down" disabled={saving.busy} onclick={() => save('zip')}>

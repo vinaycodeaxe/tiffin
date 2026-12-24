@@ -110,19 +110,11 @@
 		});
 	}
 
-	const pick = (name: string, on: boolean) => {
-		const next = new Set(left);
-		if (on) next.delete(name);
-		else next.add(name);
-		left = next;
-	};
-	const pickAll = (on: boolean) => {
-		const next = new Set(left);
-		for (const name of listed)
-			if (on) next.delete(name);
-			else next.add(name);
-		left = next;
-	};
+	/** Ticks or unticks columns. */
+	function pick(names: string[], on: boolean) {
+		const these = new Set(names);
+		left = new Set(on ? [...left].filter((name) => !these.has(name)) : [...left, ...names]);
+	}
 </script>
 
 <DataDesk single={!info} aside>
@@ -169,8 +161,8 @@
 				</label>
 			{/if}
 			<div class="actions">
-				<Button size="sm" onclick={() => pickAll(true)}>{tr('All')}</Button>
-				<Button size="sm" onclick={() => pickAll(false)}>{tr('None')}</Button>
+				<Button size="sm" onclick={() => pick(listed, true)}>{tr('All')}</Button>
+				<Button size="sm" onclick={() => pick(listed, false)}>{tr('None')}</Button>
 				<span class="hint muted" aria-live="polite">
 					{tr('{count} of {total}', {
 						count: chosen.length.toLocaleString(),
@@ -184,7 +176,7 @@
 						<input
 							type="checkbox"
 							checked={!left.has(name)}
-							onchange={(e) => pick(name, e.currentTarget.checked)}
+							onchange={(e) => pick([name], e.currentTarget.checked)}
 						/>
 						<bdi>{name}</bdi>
 					</label>
@@ -230,7 +222,7 @@
 							label={tr('Rows of {name}', { name: file.name })}
 							columns={page.columns}
 							rows={page.rows.map((row) => row.map(shownCell))}
-							numberOf={(index) => first + index + 1}
+							numberOf={(index: number) => first + index + 1}
 							height={480}
 						/>
 						<Pager

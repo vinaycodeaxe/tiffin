@@ -72,6 +72,13 @@ describe('writing .ics', () => {
 		expect(() => writeCalendar([event({ title: '' })])).toThrow(/title/);
 	});
 
+	it('names zones as calendars do now, not as browsers used to', () => {
+		const text = writeCalendar([event({ zone: 'Asia/Calcutta' }), event({ uid: 'u2', zone: 'Asia/Kolkata' })], NOW);
+		expect(text).not.toContain('Calcutta');
+		expect(text.match(/TZID:Asia\/Kolkata/g)).toHaveLength(1);
+		expect(text.match(/DTSTART;TZID=Asia\/Kolkata:20260302T090000/g)).toHaveLength(2);
+	});
+
 	it('describes each zone so that an app without its name gets every hour right', () => {
 		const from = Date.UTC(2026, 0, 15);
 		expect(zoneLines('America/New_York', from, from).join('\n')).toBe([

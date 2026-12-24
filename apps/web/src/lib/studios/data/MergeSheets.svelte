@@ -324,7 +324,7 @@
 								<SheetChoice
 									sheets={[sheet]}
 									sheet={0}
-									onpick={(_, header) => pickHeader(book, i, header)}
+									onpick={(_: number, header: number) => pickHeader(book, i, header)}
 								/>
 							{/if}
 						{/each}

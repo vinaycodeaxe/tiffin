@@ -1,0 +1,236 @@
+import { describe, expect, it, vi } from 'vitest';
+import { renderMessage, type TFile } from '@tiffin/core';
+import { cellText, readBook } from '@tiffin/tools/lib/sheets';
+import { listZip } from '@tiffin/tools/lib/zip';
+import { sampleParquet } from '@tiffin/tools/lib/parquet-sample';
+import { compareSamples, mergeSamples, splitSample } from '#lib/studios/data/samples.js';
+import * as calendar from './calendar';
+import * as contacts from './contacts';
+import * as parquet from './parquet';
+import * as sheets from './sheets';
+
+const file = (name: string, text: string): TFile => ({
+	name,
+	type: 'text/csv',
+	blob: new Blob([text])
+});
+const ctx = { progress: vi.fn(), assetUrl: (path: string) => path };
+const limits = {};
+/** Every cell of a saved spreadsheet, as text. */
+const cells = async (blob: Blob, name = 'x.xlsx') =>
+	(await readBook({ name, type: blob.type, blob })).sheets.map((sheet) => [
+		sheet.name,
+		sheet.rows.map((row) => row.map(cellText))
+	]);
+
+describe('merge', () => {
+	it('matches columns by name, applies the choices and saves what the preview shows', async () => {
+		const files = mergeSamples();
+		for (const [id, next] of files.entries()) await sheets.open({ id, file: next, limits });
+		const sources = files.map(({ name }, book) => ({ book, sheet: 0, header: 1, label: name }));
+		const { matched, odd } = sheets.match({ sources });
+		expect(matched).toEqual(['Order ID', 'Date', 'Amount']);
+		expect(odd.map(({ name, has, lacks }) => [name, has, lacks])).toEqual([
+			['City', [0], [1]],
+			['Phone', [0], [1]],
+			['Town', [1], [0]],
+			['Discount', [1], [0]]
+		]);
+		const town = odd[2]!;
+		expect(town.into.map(({ name }) => name)).toContain('City');
+		const plan = {
+			sources,
+			choices: { [town.key]: odd[0]!.key, [odd[3]!.key]: null },
+			source: 'File'
+		};
+		const preview = sheets.preview({ ...plan, each: 1 });
+		expect(preview).toMatchObject({
+			headers: ['File', 'Order ID', 'Date', 'City', 'Phone', 'Amount'],
+			total: 6
+		});
+		expect(preview.rows).toEqual([
+			['january.csv', '00017', '2026-01-04', 'Pune', '+91 98765 43210', '1250.00'],
+			['february.csv', '00020', '2026-02-02', 'Pune', '', '760.00']
+		]);
+		const excel = await sheets.saveMerged({ ...plan, format: 'xlsx', safe: true, cells: 1e6 });
+		expect(excel.rows).toBe(6);
+		const [[name, rows]] = (await cells(excel.blob)) as [[string, string[][]]];
+		expect(name).toBe('Merged');
+		expect(rows).toHaveLength(7);
+		expect(rows[1]!.slice(0, 5)).toEqual([
+			'january.csv',
+			'00017',
+			'2026-01-04',
+			'Pune',
+			'+91 98765 43210'
+		]);
+		const together = await cells(await sheets.saveTogether({ sources }));
+		expect(together.map(([sheet]) => sheet)).toEqual(['january.csv', 'february.csv']);
+	});
+
+	it('counts every open file towards the limit, and lets go of closed ones', async () => {
+		for (const id of [0, 1]) sheets.close({ id });
+		await sheets.open({ id: 0, file: file('a.csv', 'x,y\n1,2\n3,4'), limits: { cells: 10 } });
+		await expect(
+			sheets.open({ id: 1, file: file('b.csv', 'x,y\n1,2\n3,4'), limits: { cells: 10 } })
+		).rejects.toThrow('“b.csv” takes this past 10 cells');
+		sheets.close({ id: 0 });
+		const [info] = await sheets.open({ id: 1, file: file('b.csv', 'x,y\n1,2'), limits });
+		expect(info).toMatchObject({
+			headers: ['x', 'y'],
+			rows: 1,
+			header: 1,
+			top: ['x · y', '1 · 2']
+		});
+		expect(sheets.look({ book: 1, sheet: 0, header: 0 })).toMatchObject({
+			headers: ['Column 1', 'Column 2'],
+			rows: 2
+		});
+		expect(() => sheets.look({ book: 0, sheet: 0, header: 1 })).toThrow(/no longer open/);
+	});
+});
+
+describe('compare', () => {
+	it('pages through what changed, by the row numbers a spreadsheet shows', async () => {
+		for (const [id, next] of compareSamples().entries())
+			await sheets.open({ id, file: next, limits });
+		const [before, after] = [0, 1].map((book) => ({ book, sheet: 0, header: 1 }));
+		const pair = { before: before!, after: after! };
+		const { suggested } = sheets.pair(pair);
+		expect(suggested).toBe('sku');
+		const options = { keys: ['sku'], ignoreCase: false, ignoreSpaces: false, numbers: true };
+		expect(sheets.compare({ ...pair, options })).toEqual({
+			changed: 2,
+			cells: 3,
+			added: 1,
+			removed: 1,
+			unchanged: 2,
+			repeated: 0,
+			unkeyed: 0
+		});
+		expect(sheets.changes({ from: 1, count: 5 })).toEqual([
+			{
+				before: 4,
+				after: 4,
+				key: ['0043'],
+				cells: [{ column: 'In stock', before: '112', after: '97' }]
+			}
+		]);
+		expect(sheets.rowsOf({ kind: 'removed', from: 0, count: 5 }).rows).toEqual([
+			{ side: 'before', number: 5, cells: ['0044', 'Spoon set', '120', '0'] }
+		]);
+		const names = { before: 'monday', after: 'friday' };
+		const report = await cells(await sheets.saveComparison({ format: 'xlsx', names, safe: true }));
+		expect(report.map(([sheet]) => sheet)).toEqual([
+			'Summary',
+			'Changed cells',
+			'Added rows',
+			'Removed rows'
+		]);
+		const csv = await (await sheets.saveComparison({ format: 'csv', names, safe: true })).text();
+		expect(csv).toContain('Changed,2,3,0041,Price,899,949');
+	});
+});
+
+describe('split', () => {
+	it('makes the parts it promised, headings first', async () => {
+		await sheets.open({ id: 0, file: splitSample(), limits });
+		const request = {
+			from: { book: 0, sheet: 0, header: 1 },
+			by: { by: 'column' as const, column: 2, ignoreCase: true },
+			base: 'visits',
+			format: 'csv' as const,
+			header: true,
+			safe: true
+		};
+		expect(sheets.split(request)).toEqual([
+			{ name: 'visits-Pune.csv', label: 'Pune', rows: 3 },
+			{ name: 'visits-Delhi.csv', label: 'Delhi', rows: 2 },
+			{ name: 'visits-Chennai.csv', label: 'Chennai', rows: 2 }
+		]);
+		const one = await sheets.savePart({ ...request, index: 1 });
+		expect(one.name).toBe('visits-Delhi.csv');
+		expect(await one.blob.text()).toBe(
+			'Visit,Date,City,Officer\r\n0102,2026-03-02,Delhi,Imran\r\n0105,2026-03-04,Delhi,Imran\r\n'
+		);
+		const zip = await sheets.saveParts({ ...request, format: 'xlsx' }, ctx);
+		const list = await listZip(
+			{ name: 'parts.zip', type: 'application/zip', blob: zip },
+			new AbortController().signal
+		);
+		expect(list.map(({ path }) => path)).toEqual([
+			'visits-Pune.xlsx',
+			'visits-Delhi.xlsx',
+			'visits-Chennai.xlsx'
+		]);
+	});
+});
+
+describe('Parquet', () => {
+	it('reads the example a page at a time and saves chosen columns', async () => {
+		const blob = sampleParquet();
+		const info = await parquet.open({ file: { name: 'trips.parquet', type: blob.type, blob } });
+		expect(info).toMatchObject({
+			rows: 300,
+			groups: [{ rows: 100 }, { rows: 100 }, { rows: 100 }]
+		});
+		const page = await parquet.rows({ columns: ['trip_id', 'fare'], start: 99, count: 2 });
+		expect(page.rows).toEqual([
+			['00100', '92.47'],
+			['00101', '93.00']
+		]);
+		const saved = await parquet.save({ columns: ['trip_id', 'city'], format: 'csv' }, ctx);
+		const lines = (await saved.blob.text()).split('\r\n');
+		expect(lines.slice(0, 3)).toEqual(['trip_id,city', '00001,Pune', '00002,नागपुर']);
+		expect(saved.rows).toBe(300);
+	});
+});
+
+describe('contacts', () => {
+	it('goes from vCard to a table and back without losing a digit', async () => {
+		const vcf = file('a.vcf', contacts.sample());
+		const read = await contacts.read({ files: [vcf, vcf] });
+		expect(read).toMatchObject({ versions: ['2.1', '3.0', '4.0'], unread: [], cut: false });
+		expect(read.contacts).toHaveLength(6);
+		expect(contacts.duplicates({ contacts: read.contacts }).map((g) => g.members)).toEqual([
+			[0, 2, 3, 5],
+			[1, 4]
+		]);
+		const { blob } = await contacts.saveTable({
+			contacts: read.contacts.slice(0, 3),
+			layout: 'plain',
+			format: 'csv'
+		});
+		await contacts.open({ id: 0, file: { name: 'c.csv', type: 'text/csv', blob }, limits });
+		const ref = { book: 0, sheet: 0, header: 1 };
+		const uses = contacts.columns(ref).map(({ use }) => use);
+		const back = contacts.fromTable({ ref, uses });
+		expect(back.contacts.map(({ phones }) => phones.map(({ value }) => value))).toEqual(
+			read.contacts.slice(0, 3).map(({ phones }) => phones.map(({ value }) => value))
+		);
+		expect(back.contacts[1]!.name).toBe(read.contacts[1]!.name);
+		const cards = contacts.saveVcards({ contacts: back.contacts, version: '3.0' });
+		expect((await contacts.read({ files: [{ ...vcf, blob: cards }] })).contacts).toHaveLength(3);
+	});
+});
+
+describe('calendar', () => {
+	it('asks about dates that could be either way round, then reads them the way it’s told', async () => {
+		const table = file('e.csv', 'Event,Date,Time\nCall,03/04/2026,9:00\nParty,,\n');
+		await calendar.open({ id: 0, file: table, limits });
+		const ref = { book: 0, sheet: 0, header: 1 };
+		const fields = calendar.columns(ref).map(({ field }) => field);
+		expect(fields).toEqual(['title', 'startDate', 'startTime']);
+		expect(calendar.order({ ref, fields })).toBe('unclear');
+		for (const [order, date] of [
+			['dmy', '2026-04-03'],
+			['mdy', '2026-03-04']
+		] as const) {
+			const made = calendar.fromTable({ ref, fields, order, zone: 'Asia/Kolkata' });
+			expect(made.events[0]).toMatchObject({ startDate: date, startTime: '09:00' });
+			expect(made.problems.map(({ row, message }) => [row, renderMessage(message)])).toEqual([
+				[3, 'There is no start date.']
+			]);
+		}
+	});
+});

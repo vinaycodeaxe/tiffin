@@ -285,7 +285,7 @@
 					<SheetChoice
 						sheets={now.sheets}
 						sheet={now.sheet}
-						onpick={(sheet, header) => pick(side, sheet, header)}
+						onpick={(sheet: number, header: number) => pick(side, sheet, header)}
 					/>
 					<p class="hint muted">
 						{tr('{count} rows', { count: now.sheets[now.sheet]!.rows.toLocaleString() })}
@@ -499,7 +499,7 @@
 									? [row.side === 'before' ? tr('Earlier') : tr('Later'), ...row.cells]
 									: row.cells
 							)}
-							numberOf={(index) => shown.rows[index]?.number ?? 0}
+							numberOf={(index: number) => shown.rows[index]?.number ?? 0}
 						/>
 					{/if}
 					{#if total > PAGE}
@@ -509,7 +509,7 @@
 							size={PAGE}
 							{total}
 							disabled={comparing.busy}
-							onturn={(to) => (first = to)}
+							onturn={(to: number) => (first = to)}
 						/>
 					{/if}
 				{/if}
