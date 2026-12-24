@@ -19,6 +19,7 @@
 	} from '@tiffin/tools/lib/codec';
 	import { convertText, textCodes, type TextCode } from '@tiffin/tools/lib/text-codes';
 	import { download } from '#lib/files.js';
+	import { loadError } from '#lib/offline.js';
 	import { toolHref } from '#lib/registry.js';
 	import { relativeTime } from '#lib/time.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -171,12 +172,24 @@
 	let hashIn = $state('The quick brown fox jumps over the lazy dog');
 	let hashUpper = $state(false);
 	let hashes = $state<Partial<Record<Algo, string>>>({});
+	let hashError = $state<UiMessage | null>(null);
+	const hashOpen = $derived(tab === 'hash');
 	$effect(() => {
+		// The hash library loads with the studio, so this tab works offline even if it was never opened.
+		// That can fail (offline, or in WebKit when the page is left meanwhile): opening the tab tries again.
+		void hashOpen;
 		const text = hashIn;
 		let stale = false;
-		void Promise.all(ALGOS.map((a) => hashText(text, a))).then((r) => {
-			if (!stale) hashes = Object.fromEntries(ALGOS.map((a, i) => [a, r[i]]));
-		});
+		Promise.all(ALGOS.map((a) => hashText(text, a))).then(
+			(r) => {
+				if (stale) return;
+				hashes = Object.fromEntries(ALGOS.map((a, i) => [a, r[i]]));
+				hashError = null;
+			},
+			(e: unknown) => {
+				if (!stale) hashError = loadError(e);
+			}
+		);
 		return () => {
 			stale = true;
 		};
@@ -510,17 +523,24 @@
 				<input type="checkbox" bind:checked={hashUpper} />
 				{tr('Uppercase')}
 			</label>
-			<div class="hashes">
-				{#each ALGOS as a (a)}
-					{@const h = hashes[a]}
-					{@const v = h ? (hashUpper ? h.toUpperCase() : h) : '…'}
-					<div class="hash">
-						<span class="mono algo">{a.toUpperCase().replace('SHA', 'SHA-')}</span>
-						<code>{v}</code>
-						<CopyButton text={v} />
-					</div>
-				{/each}
-			</div>
+			{#if hashError}
+				<p class="err" role="alert">
+					<Icon name="triangle-exclamation-point" size={16} />
+					{tr(hashError)}
+				</p>
+			{:else}
+				<div class="hashes">
+					{#each ALGOS as a (a)}
+						{@const h = hashes[a]}
+						{@const v = h ? (hashUpper ? h.toUpperCase() : h) : '…'}
+						<div class="hash">
+							<span class="mono algo">{a.toUpperCase().replace('SHA', 'SHA-')}</span>
+							<code>{v}</code>
+							<CopyButton text={v} />
+						</div>
+					{/each}
+				</div>
+			{/if}
 			<p class="muted small">
 				{tr('Need a file checksum? Use')}
 				<a href={toolHref('security.checksum')}>{tr('the checksum tool')}</a>
@@ -698,6 +718,9 @@
 		align-items: center;
 		color: var(--danger);
 		font-size: var(--fs-14);
+	}
+	.err :global(svg) {
+		flex: none;
 	}
 	.err-text {
 		color: var(--danger);

@@ -17,6 +17,7 @@
 		type Pack
 	} from '#lib/packs.js';
 	import { getDevice } from '#lib/engine/executor.js';
+	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
 	import { pageTitle, publicUrl } from '#lib/site.js';
 	import { install } from '#lib/stores/install.svelte.js';
@@ -117,8 +118,13 @@
 	}
 
 	async function drop(row: Row) {
-		await removePack(row.pack);
-		row.cached = 0;
+		row.error = undefined;
+		try {
+			await removePack(row.pack);
+			row.cached = 0;
+		} catch (e) {
+			row.error = loadError(e);
+		}
 		await storage();
 	}
 
