@@ -4,7 +4,7 @@
  */
 import { phrase, sniffMime, ToolError, uiLabel } from '@tiffin/core';
 import { loadSqlite, quote, type Sqlite } from './sqlite';
-import { safeCell } from './table';
+import { cut, rowWriter, type ShownValue } from './row-export';
 
 /** Synchronous reads: SQLite can't wait. In a worker, see blobPages(). */
 export interface PageSource {
@@ -270,9 +270,6 @@ function installReadOnly(sqlite3: Api): void {
 	});
 }
 
-/** A value as the page shows it. Big integers stay exact as text, and binary data is only described. */
-export type SqlValue = string | number | null | { bytes: number };
-
 export interface ColumnInfo {
 	name: string;
 	type: string;
@@ -314,13 +311,9 @@ export interface DatabaseInfo {
 
 export interface Rows {
 	columns: string[];
-	rows: SqlValue[][];
+	rows: ShownValue[][];
 	more: boolean;
 }
-
-/** Longer text is cut for display only. Exports always have all of it. */
-const SHOWN = 1000;
-const MAX_EXPORT = 500 * 1024 * 1024;
 
 // SQLITE_READ, SELECT, FUNCTION and RECURSIVE. Then DELETE, INSERT and UPDATE, which full-text and R-Tree tables
 // prepare for themselves just to be read: check() refuses them in a query, and the file can't be written anyway.
@@ -524,57 +517,9 @@ function names(statement: Stmt): string[] {
 	});
 }
 
-function shown(value: unknown): SqlValue {
+function shown(value: unknown): ShownValue {
 	if (value === null || value === undefined) return null;
 	if (typeof value === 'number') return value;
-	if (typeof value === 'bigint') return value.toString();
 	if (value instanceof Uint8Array) return { bytes: value.length };
-	const text = String(value);
-	return text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text;
+	return cut(String(value));
 }
-
-function base64(bytes: Uint8Array): string {
-	let text = '';
-	for (let i = 0; i < bytes.length; i += 0x6000) text += btoa(String.fromCharCode(...bytes.subarray(i, i + 0x6000)));
-	return text;
-}
-
-/** CSV or JSON, a slice at a time. Integers beyond 15–16 digits are text in JSON, and binary data is Base64. */
-export function rowWriter(format: 'csv' | 'json', maxBytes = MAX_EXPORT) {
-	const parts: string[] = [];
-	let buffer = '';
-	let size = 0;
-	let columns: string[] = [];
-	let keys: string[] = [];
-	const writer = {
-		rows: 0,
-		head(list: string[]) {
-			columns = list;
-			keys = list.map((name) => JSON.stringify(name));
-			if (format === 'csv') buffer += columns.map((name) => csvField(safeCell(name))).join(',') + '\r\n';
-			else buffer += '[';
-		},
-		row(values: readonly unknown[]) {
-			const plain = values.map((value) => (value instanceof Uint8Array ? base64(value) : typeof value === 'bigint' ? value.toString() : (value ?? null)));
-			if (format === 'csv') buffer += plain.map((value) => csvField(safeCell(value))).join(',') + '\r\n';
-			else buffer += `${writer.rows ? ',' : ''}\n\t{${plain.map((value, i) => `${keys[i]}: ${JSON.stringify(value)}`).join(', ')}}`;
-			writer.rows++;
-			if (buffer.length > 1 << 20) writer.flush();
-		},
-		flush() {
-			parts.push(buffer);
-			size += buffer.length;
-			buffer = '';
-			if (size > maxBytes)
-				throw new ToolError(phrase('This export is larger than {count} MB, the most this page can make at once.', { count: Math.round(maxBytes / 1048576) }), 'Export fewer columns or rows.');
-		},
-		end(): Blob {
-			if (format === 'json') buffer += writer.rows ? '\n]\n' : ']\n';
-			writer.flush();
-			return new Blob(parts, { type: format === 'csv' ? 'text/csv' : 'application/json' });
-		}
-	};
-	return writer;
-}
-
-const csvField = (text: string) => (/[",\r\n]|^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);

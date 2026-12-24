@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import { cachedPages, DatabaseFile, readHeader, readWal, rowWriter, type PageSource, type TableInfo } from '../src/lib/sqlite-file';
+import { rowWriter } from '../src/lib/row-export';
+import { cachedPages, DatabaseFile, readHeader, readWal, type PageSource, type TableInfo } from '../src/lib/sqlite-file';
 
 const dir = mkdtempSync(join(tmpdir(), 'tiffin-sqlite-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
