@@ -133,13 +133,13 @@ const SQ_M = 1 / 0.09290304;
 
 /** The same everywhere, so never edited. A cent, decimal or dismil is a hundredth of an acre. */
 export const FIXED_UNITS: LandUnit[] = [
-	{ id: 'sqft', label: uiLabel('Square feet'), sqft: 1 },
-	{ id: 'sqyd', label: uiLabel('Square yards (gaj)'), sqft: 9 },
-	{ id: 'sqm', label: uiLabel('Square metres'), sqft: SQ_M },
-	{ id: 'cent', label: uiLabel('Cents, decimals or dismil'), sqft: 435.6 },
-	{ id: 'acre', label: uiLabel('Acres'), sqft: 43_560 },
-	{ id: 'are', label: uiLabel('Ares'), sqft: 100 * SQ_M },
-	{ id: 'hectare', label: uiLabel('Hectares'), sqft: 10_000 * SQ_M }
+	{ id: 'sqft', label: uiLabel('Square foot'), sqft: 1 },
+	{ id: 'sqyd', label: uiLabel('Square yard (gaj)'), sqft: 9 },
+	{ id: 'sqm', label: uiLabel('Square metre'), sqft: SQ_M },
+	{ id: 'cent', label: uiLabel('Cent, decimal or dismil'), sqft: 435.6 },
+	{ id: 'acre', label: uiLabel('Acre'), sqft: 43_560 },
+	{ id: 'are', label: uiLabel('Are'), sqft: 100 * SQ_M },
+	{ id: 'hectare', label: uiLabel('Hectare'), sqft: 10_000 * SQ_M }
 ];
 
 /** Units with a size of their own, which the page shows as editable square feet. */

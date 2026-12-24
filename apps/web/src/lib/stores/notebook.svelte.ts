@@ -7,6 +7,7 @@ const DELAY = 400;
 
 /** The Private notepad's open note and list. Text is saved as it's typed, and never over another tab's changes. */
 export class Notebook {
+	#store: typeof notesStore;
 	notes = $state.raw<Note[]>([]);
 	openId = $state<string | null>(null);
 	text = $state('');
@@ -22,6 +23,10 @@ export class Notebook {
 	/** Storage steps run one at a time, so a save never overlaps opening another note. */
 	#queue: Promise<unknown> = Promise.resolve();
 
+	constructor(store = notesStore) {
+		this.#store = store;
+	}
+
 	get unsaved(): boolean {
 		return this.#dirty && (this.#base !== null || !!this.text.trim());
 	}
@@ -31,13 +36,13 @@ export class Notebook {
 
 	async load() {
 		await this.#run(async () => {
-			this.#list(await notesStore.all());
+			this.#list(await this.#store.all());
 			this.status = 'saved';
 		});
 	}
 	/** Keep up with other tabs. Returns a function that stops. */
 	follow(): () => void {
-		return notesStore.onChange((change) => {
+		return this.#store.onChange((change) => {
 			if (change === 'erased') {
 				this.#close();
 				this.notes = [];
@@ -103,17 +108,17 @@ export class Notebook {
 		if (problem) throw problem;
 		this.#dirty = false;
 		try {
-			let saved = await notesStore.save(note, base);
+			let saved = await this.#store.save(note, base);
 			if (!saved) {
 				saved = newNote(text);
-				await notesStore.add([saved]);
+				await this.#store.add([saved]);
 				this.notice = uiLabel(
 					'This note was changed or deleted in another tab, so your version was saved as a separate note.'
 				);
 			}
 			this.#base = saved.updated;
 			this.openId = saved.id;
-			this.#list(await notesStore.all());
+			this.#list(await this.#store.all());
 			this.problem = '';
 			// Typing may have gone on while this was being saved.
 			this.status = this.#dirty ? 'saving' : 'saved';
@@ -124,7 +129,7 @@ export class Notebook {
 	}
 
 	async #refresh() {
-		const notes = await notesStore.all();
+		const notes = await this.#store.all();
 		this.#list(notes);
 		// Unsaved text is compared with storage when it's saved.
 		if (!this.openId || this.#dirty || this.#base === null) return;
@@ -156,8 +161,8 @@ export class Notebook {
 	async pin(note: Note) {
 		await this.flush();
 		await this.#run(async () => {
-			await notesStore.pin(note.id, !note.pinned);
-			this.#list(await notesStore.all());
+			await this.#store.pin(note.id, !note.pinned);
+			this.#list(await this.#store.all());
 		});
 	}
 	/** Delete the open note. Returns it, so it can be put back. */
@@ -165,22 +170,22 @@ export class Notebook {
 		await this.flush();
 		const note = this.open;
 		await this.#run(async () => {
-			if (note) await notesStore.remove(note.id);
+			if (note) await this.#store.remove(note.id);
 			this.#close();
-			this.#list(await notesStore.all());
+			this.#list(await this.#store.all());
 		});
 		return note;
 	}
 	async restore(note: Note) {
 		await this.#run(async () => {
-			await notesStore.add([note]);
-			this.#list(await notesStore.all());
+			await this.#store.add([note]);
+			this.#list(await this.#store.all());
 		});
 	}
 	async removeAll() {
 		clearTimeout(this.#timer);
 		await this.#run(async () => {
-			await notesStore.erase();
+			await this.#store.erase();
 			this.#close();
 			this.notes = [];
 			this.status = 'saved';
@@ -201,8 +206,8 @@ export class Notebook {
 			skipped += found.skipped;
 		}
 		await this.#run(async () => {
-			if (added.length) await notesStore.add(added);
-			this.#list(await notesStore.all());
+			if (added.length) await this.#store.add(added);
+			this.#list(await this.#store.all());
 		});
 		return { added: added.length, skipped };
 	}

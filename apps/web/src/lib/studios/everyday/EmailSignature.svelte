@@ -238,7 +238,7 @@
 	{/if}
 	{#snippet actions()}
 		<Button icon="wand-sparkles" onclick={() => (details = sampleSignature())}>
-			{tr('Fill in an example')}
+			{tr('Try example')}
 		</Button>
 	{/snippet}
 	{#snippet results()}
@@ -295,7 +295,7 @@
 		{:else if started}
 			<p role="alert">{tr(made.error)}</p>
 		{:else}
-			<p>{tr('Enter your name to see the signature, or fill in an example.')}</p>
+			<p>{tr('Enter your name to see the signature, or try the example.')}</p>
 		{/if}
 	{/snippet}
 </Desk>

@@ -60,7 +60,7 @@
 			<h2>{tr('Paste a command')}</h2>
 			<div class="row">
 				<Button size="sm" icon="wand-sparkles" onclick={() => (command = SAMPLE)}>
-					{tr('Try an example')}
+					{tr('Try example')}
 				</Button>
 				<Button size="sm" variant="ghost" icon="trash" disabled={!command} onclick={clear}>
 					{tr('Clear')}

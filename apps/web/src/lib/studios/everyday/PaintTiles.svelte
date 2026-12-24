@@ -61,10 +61,7 @@
 		})
 	);
 	const area = (value: Rational) => `${shown(value)} ${unit === 'm' ? 'm²' : tr('sq ft')}`;
-	const liquid = (value: Rational) =>
-		volume === 'litre'
-			? tr('{amount} litres', { amount: shown(value) })
-			: tr('{amount} US gallons', { amount: shown(value) });
+	const liquid = (value: Rational) => `${shown(value)} ${volume === 'litre' ? 'L' : 'US gal'}`;
 	const cost = (value: Rational) => {
 		const { amount, scale } = figures(code);
 		return `${currency(code).symbol}${amount(Number(rounded(multiply(value, fraction(BigInt(scale))))))}`;
@@ -172,7 +169,7 @@
 			]}
 		/>
 		<div class="actions">
-			<Button size="sm" icon="wand-sparkles" onclick={example}>{tr('Fill in an example')}</Button>
+			<Button size="sm" icon="wand-sparkles" onclick={example}>{tr('Try example')}</Button>
 		</div>
 		<Rows
 			bind:items={surfaces}
@@ -195,8 +192,8 @@
 				<label>
 					{tr('Sold in')}
 					<select class="input" bind:value={volume}>
-						<option value="litre">{tr('Litres')}</option>
-						<option value="gallon">{tr('US gallons')}</option>
+						<option value="litre">{tr('Litre')}</option>
+						<option value="gallon">{tr('US gallon')}</option>
 					</select>
 				</label>
 				<div class="fields">

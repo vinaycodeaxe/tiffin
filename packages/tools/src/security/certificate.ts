@@ -172,7 +172,7 @@ const KEY_USES = [
 ];
 const PURPOSES: Record<string, string> = {
 	'1.3.6.1.5.5.7.3.1': uiLabel('Website or server'), '1.3.6.1.5.5.7.3.2': uiLabel('Signing in as a client'), '1.3.6.1.5.5.7.3.3': uiLabel('Signing software'),
-	'1.3.6.1.5.5.7.3.4': uiLabel('Email'), '1.3.6.1.5.5.7.3.8': uiLabel('Time stamps'), '1.3.6.1.5.5.7.3.9': uiLabel('Signing status answers (OCSP)'),
+	'1.3.6.1.5.5.7.3.4': uiLabel('Email'), '1.3.6.1.5.5.7.3.8': uiLabel('Timestamp'), '1.3.6.1.5.5.7.3.9': uiLabel('Signing status answers (OCSP)'),
 	'1.3.6.1.5.5.7.3.36': uiLabel('Signing documents'), '1.3.6.1.4.1.311.10.3.12': uiLabel('Signing documents'), '1.3.6.1.4.1.311.20.2.2': uiLabel('Smart card sign-in'), '2.5.29.37.0': uiLabel('Any purpose')
 };
 /** What a certificate authority says it checked, from the CA/Browser Forum's rules. */

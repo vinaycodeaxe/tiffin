@@ -1,0 +1,152 @@
+import type { Page } from '@playwright/test';
+import { downloaded, expect, test } from './fixtures';
+import { layout } from './layout';
+import { narrow } from './publishing';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+test.beforeEach(narrow);
+
+test.describe('private notepad', () => {
+	const open = async (page: Page) => {
+		await page.goto('tools/private-notepad');
+		await expect(page.getByRole('region', { name: 'Notes', exact: true })).not.toContainText(
+			'Opening your notes'
+		);
+	};
+	const saved = (page: Page) => expect(page.getByText('Saved in this browser')).toBeVisible();
+	/** On a phone the list and the open note take turns. */
+	const showList = async (page: Page) => {
+		const back = button(page, 'All notes');
+		if (await back.isVisible()) await back.click();
+	};
+
+	test('keeps notes between visits, finds them, and moves them in a backup', async ({ page }) => {
+		await open(page);
+		await expect(page.getByText('stay only in this browser')).toBeVisible();
+		const note = page.getByLabel('Note', { exact: true });
+		await note.fill('Shopping list\nrice, dal');
+		await saved(page);
+		await showList(page);
+		await button(page, 'New note').click();
+		await note.fill('Résumé draft\nkamal-canary');
+		await saved(page);
+		await layout(page);
+		expect(await page.evaluate(() => JSON.stringify([localStorage, location.href]))).not.toContain(
+			'kamal-canary'
+		);
+
+		await page.reload();
+		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+		await showList(page);
+		const list = page.getByRole('region', { name: 'Notes', exact: true });
+		await expect(list.getByRole('listitem')).toHaveCount(2);
+		await page.getByLabel('Search notes').fill('RESUME canary');
+		await expect(list.getByRole('listitem')).toHaveCount(1);
+		await list.getByRole('listitem').getByRole('button').click();
+		await expect(note).toHaveValue('Résumé draft\nkamal-canary');
+
+		const [backup] = await Promise.all([
+			page.waitForEvent('download'),
+			button(page, 'Export all notes').click()
+		]);
+		expect(backup.suggestedFilename()).toMatch(/^tiffin-notes-\d{4}-\d\d-\d\d\.json$/);
+		const file = await downloaded(backup);
+		await button(page, 'Delete all notes').click();
+		await button(page, 'Delete all').click();
+		await showList(page);
+		await expect(list).toContainText('No saved notes yet');
+		const load = () =>
+			page.locator('input[type=file]').setInputFiles({
+				name: 'backup.json',
+				mimeType: 'application/json',
+				buffer: file
+			});
+		await load();
+		await expect(list.getByRole('listitem')).toHaveCount(2);
+		// The same backup twice doesn't make copies.
+		await load();
+		await expect(page.getByText('No new notes in that file')).toBeVisible();
+		await expect(list.getByRole('listitem')).toHaveCount(2);
+	});
+
+	test('undoes a deletion, and never overwrites another tab', async ({ page, context }) => {
+		await open(page);
+		const note = page.getByLabel('Note', { exact: true });
+		await note.fill('From the first tab');
+		await saved(page);
+		await button(page, 'Delete').click();
+		await button(page, 'Undo').click();
+		await showList(page);
+		const item = page.getByRole('button', { name: /^From the first tab/ });
+		await item.click();
+
+		const other = await context.newPage();
+		await other.goto(page.url());
+		await other.locator('html[data-ready]').waitFor({ state: 'attached' });
+		await showList(other);
+		await other.getByRole('button', { name: /^From the first tab/ }).click();
+		const twin = other.getByLabel('Note', { exact: true });
+		await twin.fill('Changed in the second tab');
+		await saved(other);
+		await expect(note).toHaveValue('Changed in the second tab');
+		await other.close();
+	});
+
+	test('is listed in the Privacy center, where erasing takes a second tap', async ({ page }) => {
+		await open(page);
+		await page.getByLabel('Note', { exact: true }).fill('erase-me-canary');
+		await saved(page);
+		await page.goto('privacy');
+		const row = page.getByRole('listitem').filter({ hasText: 'Private notepad' });
+		await expect(row).toContainText('1 saved');
+		await row.getByRole('button', { name: 'Clear saved notes' }).click();
+		await expect(row).toContainText('1 saved');
+		await row.getByRole('button', { name: 'Delete for good' }).click();
+		await expect(row).toContainText('0 saved');
+		const { origins } = await page.context().storageState({ indexedDB: true });
+		expect(JSON.stringify(origins)).not.toContain('erase-me-canary');
+	});
+});
+
+test(
+	'grammar checker downloads its engine only on request, applies fixes and works offline',
+	{ tag: '@base' },
+	async ({ page, context }) => {
+		const engine: string[] = [];
+		context.on('request', (request) => {
+			if (request.url().includes('/vendor/harper')) engine.push(request.url());
+		});
+		await page.goto('tools/grammar-checker');
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByText(/downloads once: up to 19\.4 MB/)).toBeVisible();
+		expect(engine).toEqual([]);
+
+		await button(page, 'Try example').click();
+		await button(page, 'Download and check').click();
+		const list = page.getByRole('region', { name: 'Suggestions' });
+		await expect(list.getByRole('listitem').first()).toBeVisible({ timeout: 90_000 });
+		// The worker uses the copy just saved, so it isn't downloaded a second time.
+		expect(engine).toHaveLength(1);
+		await layout(page);
+
+		const text = page.getByLabel('Your text');
+		await list.getByRole('button', { name: 'received', exact: true }).click();
+		await expect(text).toHaveValue(/^I received teh parcel/);
+		await list.getByRole('button', { name: 'the', exact: true }).first().click();
+		await expect(text).toHaveValue(/^I received the parcel/);
+		await button(page, 'Undo last change').click();
+		await expect(text).toHaveValue(/^I received teh parcel/);
+
+		await context.setOffline(true);
+		await text.fill('This are a compleet sentence. Tiffinbox arrived.');
+		await expect(list.getByRole('button', { name: 'Ignore “compleet”' })).toBeVisible();
+		await list.getByRole('button', { name: 'Ignore “Tiffinbox”' }).click();
+		await expect(list.getByRole('button', { name: 'Ignore “Tiffinbox”' })).toHaveCount(0);
+		await context.setOffline(false);
+		expect(engine).toHaveLength(1);
+		expect(
+			await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, location.href]))
+		).not.toContain('Tiffinbox');
+	}
+);

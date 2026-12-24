@@ -7,13 +7,13 @@ import { uiLabel } from '@tiffin/core';
 export type SecretKind = 'token' | 'cookie' | 'password' | 'key' | 'signature' | 'session' | 'code';
 
 export const SECRET_LABELS: Record<SecretKind, string> = {
-	token: uiLabel('sign-in token'),
-	cookie: uiLabel('cookie'),
-	password: uiLabel('password'),
+	token: uiLabel('Sign-in token'),
+	cookie: uiLabel('Cookie'),
+	password: uiLabel('Password'),
 	key: uiLabel('API key'),
-	signature: uiLabel('signature'),
-	session: uiLabel('session ID'),
-	code: uiLabel('one-time code')
+	signature: uiLabel('Signature'),
+	session: uiLabel('Session ID'),
+	code: uiLabel('One-time code')
 };
 
 /** What a header, address field or JSON property with this name usually holds. */

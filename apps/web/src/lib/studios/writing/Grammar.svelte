@@ -377,7 +377,7 @@
 					</Button>
 					{#if !text}
 						<Button variant="ghost" icon="wand-sparkles" onclick={() => load(GRAMMAR_SAMPLE)}>
-							{tr('Try an example')}
+							{tr('Try example')}
 						</Button>
 					{:else}
 						<Button variant="ghost" icon="trash" onclick={() => load('')}>{tr('Clear')}</Button>

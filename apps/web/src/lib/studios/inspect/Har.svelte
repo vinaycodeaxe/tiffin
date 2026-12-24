@@ -128,7 +128,7 @@
 						blob: new Blob([sampleHar()], { type: 'application/har+json' })
 					})}
 			>
-				{tr('Try an example')}
+				{tr('Try example')}
 			</Button>
 		</div>
 	{/if}

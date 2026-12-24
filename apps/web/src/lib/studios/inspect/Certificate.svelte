@@ -321,7 +321,7 @@
 	</label>
 	{#if !text && !items.length}
 		<div class="task-actions">
-			<Button icon="wand-sparkles" onclick={() => typed(SAMPLE)}>{tr('Try an example')}</Button>
+			<Button icon="wand-sparkles" onclick={() => typed(SAMPLE)}>{tr('Try example')}</Button>
 		</div>
 	{/if}
 	{#if privateKey}
@@ -370,10 +370,10 @@
 											: 'warning'}
 								>
 									{links[i]!.signed
-										? tr('signed by the next')
+										? tr('Signed by the next')
 										: links[i]!.signed === false
-											? tr('signature doesn’t match')
-											: tr('signature not checked')}
+											? tr('Signature does not match')
+											: tr('Signature not checked')}
 								</Chip>
 							{/if}
 						</li>
