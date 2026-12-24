@@ -1,7 +1,8 @@
 import { PDFDocument, PrintScaling, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { capsule, fitText, sheetPapers, svgPath } from '../src/lib/page-art';
-import { applyPreset, paperKinds, paperLayout, paperName, paperPdf, paperPresets, type PaperDesign, type PaperKind } from '../src/lib/paper-maker';
+import { applyPreset, paperKinds, paperLayout, paperName, paperPresets, type PaperDesign, type PaperKind } from '../src/lib/paper-maker';
+import { paperPdf } from '../src/lib/paper-pdf';
 import { StandardTextFonts, pdfTextFonts } from '../src/lib/pdf-text';
 import { ctx, pdfPlaces, pdfStrokes } from './helpers';
 

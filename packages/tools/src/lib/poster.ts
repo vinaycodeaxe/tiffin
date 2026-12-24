@@ -1,13 +1,8 @@
 /** One picture or page spread over ordinary sheets at a chosen final size, to trim and join into a poster. */
-import { clip, endPath, popGraphicsState, pushGraphicsState, rectangle, type PDFDocument } from '@cantoo/pdf-lib';
 import { phrase, ToolError, type UiMessage } from '@tiffin/core';
-import { addSheet, box, circle, drawArt, line, printDocument, type Label, type PageArt, type Shape } from './page-art';
-import { savePdf } from './pdf';
+import { box, circle, line, type Label, type PageArt, type Shape } from './page-art';
 import { MM } from './pdf-crop';
-import { StandardTextFonts } from './pdf-text';
-import type { DrawPicture } from './picture';
 import { pageSize, type Paper } from './print';
-import { throwIfAborted, tick } from './util';
 
 export const MAX_SHEETS = 200;
 export const MAX_SIDE_MM = 10_000;
@@ -199,45 +194,4 @@ export function guideArt(plan: PosterPlan, unit: 'cm' | 'in'): { art: PageArt; p
 		labels.push({ text: s.name, x, y: y + r * 0.3, size: r * 0.85 * MM * (s.name.length > 2 ? 0.8 : 1), align: 'center', bold: true });
 	}
 	return { art: { width: w, height: h, shapes, labels }, place };
-}
-
-export async function posterPdf(
-	plan: PosterPlan,
-	extras: PosterExtras,
-	unit: 'cm' | 'in',
-	embed: (doc: PDFDocument) => Promise<DrawPicture>,
-	signal: AbortSignal,
-	progress: (message: UiMessage) => void
-): Promise<Uint8Array> {
-	const doc = await printDocument('Poster');
-	const draw = await embed(doc);
-	const fonts = new StandardTextFonts(doc);
-	throwIfAborted(signal);
-	if (extras.guide) {
-		const { art, place } = guideArt(plan, unit);
-		const page = addSheet(doc, art);
-		draw(page, { x: place.x * MM, y: (art.height - place.y - place.height) * MM, width: place.width * MM, height: place.height * MM });
-		drawArt(page, art, fonts);
-	}
-	for (const [i, s] of plan.sheets.entries()) {
-		if (i % 10 === 0) {
-			progress(phrase('Sheet {index} of {count}…', { index: i + 1, count: plan.sheets.length }));
-			await tick();
-			throwIfAborted(signal);
-		}
-		const art = sheetArt(plan, s, extras.marks);
-		const page = addSheet(doc, art);
-		const m = plan.margin;
-		page.pushOperators(
-			pushGraphicsState(),
-			rectangle(m * MM, (art.height - m - s.height) * MM, s.width * MM, s.height * MM),
-			clip(),
-			endPath()
-		);
-		draw(page, { x: (m - s.x) * MM, y: (art.height - m + s.y - plan.height) * MM, width: plan.width * MM, height: plan.height * MM });
-		page.pushOperators(popGraphicsState());
-		drawArt(page, art, fonts);
-	}
-	throwIfAborted(signal);
-	return savePdf(doc);
 }

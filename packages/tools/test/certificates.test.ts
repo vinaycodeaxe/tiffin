@@ -3,9 +3,10 @@ import { deflateSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
+import { certificateFonts, certificateNames, certificatesPdf, certificatesZip } from '../src/lib/certificate-pdf';
 import {
-	certificateFonts, certificateNames, certificateSheet, certificatesPdf, certificatesZip, checkJob, designs, designShapes, fillField,
-	guessColumns, longestRow, starterFields, unknownColumns, type CertificateJob, type Field
+	certificateSheet, checkJob, designs, designShapes, fillField, guessColumns, longestRow, starterFields, unknownColumns,
+	type CertificateJob, type Field
 } from '../src/lib/certificates';
 import { readListFile, readRows, withHeadings } from '../src/lib/list-table';
 import { bytes, ctx, file, pdfPlaces } from './helpers';

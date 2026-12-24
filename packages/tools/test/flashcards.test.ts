@@ -1,6 +1,7 @@
 import { Duplex, PDFDocument, PrintScaling } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { cardGrids, cardPages, cardsCsv, cardsFromRows, cardSize, cardsPdf, cardsText, guessSeparator, MAX_CARDS, readCards, type Card, type CardStyle } from '../src/lib/flashcards';
+import { cardGrids, cardPages, cardsCsv, cardsFromRows, cardSize, cardsText, guessSeparator, MAX_CARDS, readCards, type Card, type CardStyle } from '../src/lib/flashcards';
+import { cardsPdf } from '../src/lib/flashcard-pdf';
 import { readRows } from '../src/lib/list-table';
 import { sheetPapers } from '../src/lib/page-art';
 import { pdfTextFonts } from '../src/lib/pdf-text';

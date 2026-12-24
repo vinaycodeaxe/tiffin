@@ -1,9 +1,7 @@
 /** A word search as printed: the grid and its word list on one sheet, and the answers on another. */
 import { phrase, ToolError } from '@tiffin/core';
-import {
-	addSheet, box, capsule, drawArt, fitText, line, printDocument, requireGlyphs, textLines,
-	type Label, type PageArt, type Shape
-} from './page-art';
+import { box, capsule, fitText, line, requireGlyphs, textLines, type Label, type PageArt, type Shape } from './page-art';
+import { addSheet, drawArt, printDocument } from './page-pdf';
 import { savePdf } from './pdf';
 import { MM } from './pdf-crop';
 import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';

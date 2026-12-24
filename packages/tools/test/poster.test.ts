@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { sheetPapers } from '../src/lib/page-art';
 import { drawFit, printPages } from '../src/lib/pdf-print';
 import { embedPicture, pngData, type PictureData } from '../src/lib/picture';
-import { posterPdf, posterPlan, rowName, sharpness, sharpnessNote, sizeOnSheets, type PosterPaper } from '../src/lib/poster';
+import { posterPdf } from '../src/lib/poster-pdf';
+import { posterPlan, rowName, sharpness, sharpnessNote, sizeOnSheets, type PosterPaper } from '../src/lib/poster';
 import { pdfPlaces, pdfStrokes } from './helpers';
 
 const [a4, a3, a5, letter] = sheetPapers;

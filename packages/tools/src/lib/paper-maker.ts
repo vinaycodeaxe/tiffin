@@ -1,12 +1,7 @@
 /** Graph, ruled, dotted, isometric and music paper, and handwriting guides, laid out at true size. */
-import { PDFName } from '@cantoo/pdf-lib';
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import {
-	addSheet, dot, drawArt, line, printDocument, requireGlyphs, fitText, textLines,
-	type Label, type PageArt, type PathStep, type Shape
-} from './page-art';
-import { savePdf } from './pdf';
-import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
+import { dot, fitText, line, textLines, type Label, type PageArt, type PathStep, type Shape } from './page-art';
+import type { PdfTextFonts } from './pdf-text';
 import { pageSize, type Paper } from './print';
 
 export type PaperKind = 'graph' | 'ruled' | 'dots' | 'isometric' | 'music' | 'latin' | 'devanagari';
@@ -122,7 +117,7 @@ export function applyPreset(kind: PaperKind, preset: Preset, keep: Pick<PaperDes
 
 const EPS = 1e-6;
 const whole = (space: number, step: number) => Math.max(0, Math.floor(space / step + EPS));
-const tidy = (n: number) => Number(n.toFixed(2));
+export const tidy = (n: number) => Number(n.toFixed(2));
 
 /** The part of a straight line inside a rectangle (Liang–Barsky). */
 function clipLine(x1: number, y1: number, x2: number, y2: number, w: number, h: number): [number, number, number, number] | null {
@@ -371,23 +366,4 @@ export function paperLayout(d: PaperDesign, fonts?: PdfTextFonts): PaperLayout {
 export function paperName(d: PaperDesign): string {
 	const kind = d.kind === 'latin' || d.kind === 'devanagari' ? `${d.kind}-handwriting` : d.kind;
 	return `${kind}-paper-${String(tidy(d.spacing)).replace('.', '-')}mm-${d.paper.label.toLowerCase().replace(/\W+/g, '-')}.pdf`;
-}
-
-export async function paperPdf(d: PaperDesign, pages: number, assets: AssetContext): Promise<Uint8Array> {
-	if (!Number.isInteger(pages) || pages < 1 || pages > 100) throw new ToolError('Make 1 to 100 pages at a time.');
-	const kind = paperKinds.find((k) => k.id === d.kind)!;
-	const doc = await printDocument(`${kind.label} paper, ${tidy(d.spacing)} mm`);
-	const fonts = await pdfTextFonts(doc, assets, [d.heading, '5 cm']);
-	requireGlyphs(fonts, [d.heading]);
-	const art = paperLayout(d, fonts);
-	const first = addSheet(doc, art);
-	drawArt(first, art, fonts);
-	// Every page is the same, so they share one drawing instead of repeating it.
-	for (let i = 1; i < pages; i++) {
-		const page = addSheet(doc, art);
-		page.node.set(PDFName.Contents, first.node.get(PDFName.Contents)!);
-		const resources = first.node.get(PDFName.of('Resources'));
-		if (resources) page.node.set(PDFName.of('Resources'), resources);
-	}
-	return savePdf(doc);
 }

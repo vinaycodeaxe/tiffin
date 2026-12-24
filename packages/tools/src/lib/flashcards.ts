@@ -1,11 +1,9 @@
 /** Flashcards from typed text or a table, and double-sided sheets whose backs line up with their fronts. */
-import { Duplex } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 import Papa from 'papaparse';
-import { addSheet, drawArt, fitText, line, printDocument, requireGlyphs, textLines, type Label, type PageArt, type PathStep } from './page-art';
-import { savePdf } from './pdf';
+import { fitText, line, textLines, type Label, type PageArt, type PathStep } from './page-art';
 import { MM } from './pdf-crop';
-import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
+import type { PdfTextFonts } from './pdf-text';
 import { pageSize, type Paper } from './print';
 import { safeCell } from './table';
 
@@ -164,20 +162,4 @@ export function cardPages(cards: Pick<Card, 'front' | 'back'>[], style: CardStyl
 		});
 	}
 	return { pages, long: [...long].sort((a, b) => a - b) };
-}
-
-export async function cardsPdf(cards: Card[], style: CardStyle, assets: AssetContext): Promise<Uint8Array> {
-	if (!cards.length) throw new ToolError('Add at least one card with both sides.');
-	const doc = await printDocument('Flashcards');
-	doc.catalog.getOrCreateViewerPreferences().setDuplex(style.flip === 'long' ? Duplex.DuplexFlipLongEdge : Duplex.DuplexFlipShortEdge);
-	const texts = cards.flatMap((c) => [c.front, c.back]);
-	const fonts = await pdfTextFonts(doc, assets, texts);
-	requireGlyphs(fonts, texts.map((t) => t.replace(/\n/g, ' ')));
-	const { pages, long } = cardPages(cards, style, fonts);
-	if (long.length) throw new ToolError(
-		phrase('Too much text for this card size on card {cards}.', { cards: long.slice(0, 8).map((i) => i + 1).join(', ') + (long.length > 8 ? '…' : '') }),
-		'Print fewer cards on each sheet, or shorten the text.'
-	);
-	for (const art of pages) drawArt(addSheet(doc, art), art, fonts);
-	return savePdf(doc);
 }
