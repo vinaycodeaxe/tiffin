@@ -106,7 +106,7 @@
 			items = found.flatMap((f) => f.items);
 			unread = found.reduce((n, f) => n + f.unread, 0);
 			privateKey = found.some((f) => f.privateKey);
-			// Keep only what may stay on screen.
+			// Keep only what may stay on screen. The box is bound, so it shows this even if `text` was empty before.
 			if (privateKey) text = items.map(pemOf).join('');
 			const [links, digests] = await Promise.all([
 				linkChain(items),
@@ -318,8 +318,7 @@
 			autocapitalize="off"
 			spellcheck="false"
 			placeholder="-----BEGIN CERTIFICATE-----"
-			value={text}
-			oninput={(e) => typed(e.currentTarget.value)}></textarea>
+			bind:value={() => text, typed}></textarea>
 	</label>
 	{#if !text && !items.length}
 		<div class="task-actions">

@@ -1,9 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { applyFix, dialectFor, excerpt, GRAMMAR_SAMPLE, ignoreKey, marks, MAX_ISSUES, messageParts, moveIssues, passages, toIssues, type Finding, type GrammarDialect, type Issue } from '../src/lib/grammar';
+import { applyFix, dialectFor, excerpt, follow, GRAMMAR_SAMPLE, ignoreKey, marks, MAX_ISSUES, messageParts, moveIssues, passages, replaceAt, toIssues, type Change, type Finding, type GrammarDialect, type Issue } from '../src/lib/grammar';
 import { loadGrammar, type GrammarEngine } from '../src/lib/grammar-engine';
 
 const finding = (text: string, word: string, ...fixes: string[]): Finding => ({ start: text.indexOf(word), end: text.indexOf(word) + word.length, kind: 'Spelling', message: `Fix \`${word}\``, fixes: fixes.map((f) => ({ type: 'replace', text: f })) });
 const words = (text: string, issues: Issue[]) => issues.map((i) => text.slice(i.start, i.end));
+/** Apply a fix the way the page does. */
+const fixed = (state: { text: string; issues: Issue[] }, issue: Issue, fix: string) => {
+	const { text, change } = applyFix(state.text, issue, fix);
+	return { text, issues: follow(state.issues, change) };
+};
 
 describe('Grammar findings', () => {
 	const text = 'Teh cat adn teh dog.';
@@ -24,15 +29,67 @@ describe('Grammar findings', () => {
 
 	it('applies fixes one after another without drifting', () => {
 		let state = { text, issues };
-		for (const fix of ['The', 'and', 'the']) state = applyFix(state.text, state.issues, state.issues[0]!, fix);
+		for (const fix of ['The', 'and', 'the']) state = fixed(state, state.issues[0]!, fix);
 		expect(state).toMatchObject({ text: 'The cat and the dog.', issues: [] });
-		const longer = applyFix(text, issues, issues[0]!, 'Wherever the');
+		const longer = fixed({ text, issues }, issues[0]!, 'Wherever the');
 		expect(words(longer.text, longer.issues)).toEqual(['adn', 'teh']);
-		expect(longer.caret).toBe('Wherever the'.length);
+	});
+
+	it('takes back fixes in turn, and keeps what was typed since', () => {
+		let now = '';
+		let changes: Change[] = [];
+		const start = (value: string) => {
+			now = value;
+			changes = [];
+		};
+		const replace = ({ text, change }: ReturnType<typeof replaceAt>) => {
+			changes = follow(changes, change);
+			now = text;
+			return change;
+		};
+		const fix = (word: string, value: string) => {
+			const at = now.indexOf(word);
+			const change = replace(applyFix(now, { start: at, end: at + word.length }, value));
+			changes = [...changes, change];
+		};
+		const type = (value: string) => {
+			changes = moveIssues(changes, now, value);
+			now = value;
+		};
+		const undo = () => {
+			const last = changes.at(-1)!;
+			changes = changes.slice(0, -1);
+			replace(replaceAt(now, last, last.before));
+		};
+		start(text);
+		fix('adn', 'as well as');
+		fix('Teh', 'This');
+		type(`Hello. ${now}`);
+		type(`${now} It ran.`);
+		type(now.replace('cat', 'small cat'));
+		undo();
+		expect(now).toBe('Hello. Teh small cat as well as teh dog. It ran.');
+		undo();
+		expect(now).toBe('Hello. Teh small cat adn teh dog. It ran.');
+		expect(changes).toEqual([]);
+
+		// Taking a word out leaves nothing to point at, but it still goes back in the same place.
+		start('see the the box');
+		fix('the ', '');
+		type(`I ${now}`);
+		type(now.replace('see ', 'see all '));
+		type(`${now} now`);
+		undo();
+		expect(now).toBe('I see all the the box now');
+		// A word that was changed again can't be put back.
+		start('teh box');
+		fix('teh', 'the');
+		type('then box');
+		expect(changes).toEqual([]);
 	});
 
 	it('removes a doubled word with one of its spaces', () => {
-		const remove = (source: string, start: number, end: number) => applyFix(source, [], { id: 0, start, end, group: 'style', message: '', fixes: [''] }, '').text;
+		const remove = (source: string, start: number, end: number) => applyFix(source, { start, end }, '').text;
 		expect(remove('see the the box', 4, 8)).toBe('see the box');
 		expect(remove('see the the box', 8, 11)).toBe('see the box');
 		expect(remove('really good', 0, 6)).toBe('good');
@@ -114,7 +171,7 @@ describe('Grammar engine', () => {
 		expect(state.issues.length).toBeGreaterThanOrEqual(5);
 		while (state.issues.some((i) => i.fixes.length)) {
 			const issue = state.issues.find((i) => i.fixes.length)!;
-			state = applyFix(state.text, state.issues, issue, issue.fixes[0]!);
+			state = fixed(state, issue, issue.fixes[0]!);
 		}
 		expect(state.text).toContain('received the parcel');
 		expect(state.text).toContain('Could have been worse. The box');

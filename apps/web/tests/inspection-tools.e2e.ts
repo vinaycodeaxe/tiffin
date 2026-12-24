@@ -96,6 +96,13 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 	);
 	await layout(page);
 
+	// Headers with unusual names can go too, one after another, without losing the place.
+	await panel.getByText('Unusual headers still in the file').click();
+	await button(page, 'Remove x-shop').click();
+	await expect(button(page, 'Remove x-shop')).toHaveCount(0);
+	await expect(panel.getByRole('heading', { name: 'Search what’s left' })).toBeFocused();
+	expect(await save()).not.toContain('north');
+
 	// Keeping what the site sent back leaves a name in the file, which searching finds and removes.
 	await page.getByLabel(/^Also remove what the websites sent back/).uncheck();
 	const search = page.getByLabel('Your name, email or account number');
@@ -143,6 +150,11 @@ test('certificate decoder reads a chain, checks a name and refuses private keys'
 		publicKeyEncoding: { type: 'spki', format: 'pem' },
 		privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
 	});
+	// A key on its own, in an empty box, has nothing to leave behind.
+	await button(page, 'Clear').click();
+	await box.fill(privateKey);
+	await expect(page.getByRole('alert').first()).toContainText('private key');
+	await expect(box).toHaveValue('');
 	await box.fill(privateKey + leaf.toString());
 	await expect(page.getByRole('alert')).toContainText('private key');
 	await expect(box).toHaveValue(/^-----BEGIN CERTIFICATE-----/);

@@ -15,6 +15,7 @@
 		applyFix,
 		dialectFor,
 		excerpt,
+		follow,
 		GRAMMAR_DIALECTS,
 		GRAMMAR_LIMIT,
 		GRAMMAR_SAMPLE,
@@ -25,7 +26,9 @@
 		messageParts,
 		moveIssues,
 		passages,
+		replaceAt,
 		toIssues,
+		type Change,
 		type Finding,
 		type GrammarDialect,
 		type Issue
@@ -59,8 +62,8 @@
 	let skipped = $state(false);
 	let english = $state(true);
 	let error = $state<UiMessage>('');
-	/** Before each change made here, so it can be taken back. */
-	let history = $state.raw<string[]>([]);
+	/** Fixes made here and where they are now, so each can be taken back without losing what was typed since. */
+	let changes = $state.raw<Change[]>([]);
 	const ignored = new SvelteSet<string>();
 
 	// ── Engine ──
@@ -91,6 +94,12 @@
 		runner.dispose();
 	});
 
+	/** When the control in use goes away, carry on from what replaced it instead of the top of the page. */
+	async function keepFocus(next: () => HTMLElement | null | undefined) {
+		await tick();
+		if (document.activeElement === document.body) next()?.focus({ preventScroll: true });
+	}
+
 	async function findEngine() {
 		try {
 			pack = (await enginePacks()).find((p) => p.id === 'engine-grammar') ?? null;
@@ -108,6 +117,7 @@
 		}
 		if (engine === 'ready') return;
 		engine = 'downloading';
+		void keepFocus(() => offer?.querySelector('button'));
 		fetched = 0;
 		download = new AbortController();
 		try {
@@ -120,6 +130,7 @@
 					? messageDetail(e)
 					: uiLabel('You’re offline. Connect once to download the checker.');
 		}
+		void keepFocus(() => offer?.querySelector('button') ?? list);
 	}
 	async function start() {
 		await getEngine();
@@ -164,11 +175,10 @@
 					// Carry on with the rest in a fresh worker.
 					runner.dispose();
 					skipped = true;
-					findings = [];
 				}
 			}
-			if (!skipped) next[key] = findings;
-			for (const f of findings)
+			if (findings) next[key] = findings;
+			for (const f of findings ?? [])
 				found.push({ ...f, start: f.start + part.start, end: f.end + part.start });
 			progress = (i + 1) / parts.length;
 		}
@@ -190,6 +200,7 @@
 
 	function setText(value: string) {
 		issues = moveIssues(issues, text, value);
+		changes = moveIssues(changes, text, value);
 		text = value;
 		if (!value.trim()) stop();
 		else later();
@@ -201,12 +212,13 @@
 		progress = null;
 		again = checked = skipped = false;
 		english = true;
+		known = {};
 		issues = [];
 		error = '';
 	}
 	function load(value: string) {
 		stop();
-		history = [];
+		changes = [];
 		ignored.clear();
 		text = value;
 		if (engine === 'ready' && value.trim()) void check();
@@ -228,6 +240,7 @@
 
 	// ── Suggestions ──
 	let editor = $state<HTMLTextAreaElement>();
+	let offer = $state<HTMLDivElement>();
 	let sheet = $state<HTMLDivElement>();
 	let list = $state<HTMLElement>();
 	const counts = $derived(
@@ -242,13 +255,17 @@
 		const item = items?.[Math.min(index, items.length - 1)];
 		(item?.querySelector<HTMLElement>('button') ?? list)?.focus();
 	}
+	function replace(next: { text: string; change: Change }) {
+		issues = follow(issues, next.change);
+		changes = follow(changes, next.change);
+		text = next.text;
+		later();
+	}
 	function apply(issue: Issue, fix: string) {
 		const index = issues.indexOf(issue);
-		const next = applyFix(text, issues, issue, fix);
-		history = [...history.slice(-49), text];
-		text = next.text;
-		issues = next.issues;
-		later();
+		const next = applyFix(text, issue, fix);
+		replace(next);
+		changes = [...changes.slice(-49), next.change];
 		void focusNext(index);
 	}
 	function ignore(issue: Issue) {
@@ -259,10 +276,10 @@
 		void focusNext(index);
 	}
 	function undo() {
-		const before = history.at(-1);
-		if (before === undefined) return;
-		history = history.slice(0, -1);
-		setText(before);
+		const last = changes.at(-1);
+		if (!last) return;
+		changes = changes.slice(0, -1);
+		replace(replaceAt(text, last, last.before));
 	}
 	async function show(issue: Issue) {
 		active = issue.id;
@@ -293,7 +310,7 @@
 					bind:value={dialect}
 					onchange={() => {
 						issues = [];
-						if (checked) void check();
+						if (checked || progress !== null) void check();
 					}}
 				>
 					{#each GRAMMAR_DIALECTS as d (d.id)}<option value={d.id}>{tr(d.label)}</option>{/each}
@@ -302,7 +319,7 @@
 		</div>
 
 		{#if engine !== 'ready'}
-			<div class="tile engine">
+			<div class="tile engine" bind:this={offer}>
 				<p>
 					{#if pack}
 						{tr(
@@ -338,7 +355,26 @@
 
 		<div class="split">
 			<div class="fields">
-				<label for="grammar-text">{tr('Your text')}</label>
+				<div class="row between">
+					<label for="grammar-text">{tr('Your text')}</label>
+					<div class="row">
+						<Button size="sm" icon="wand-sparkles" onclick={() => load(GRAMMAR_SAMPLE)}>
+							{tr('Try example')}
+						</Button>
+						<Button
+							size="sm"
+							variant="ghost"
+							icon="trash"
+							disabled={!text}
+							onclick={() => {
+								load('');
+								editor?.focus();
+							}}
+						>
+							{tr('Clear')}
+						</Button>
+					</div>
+				</div>
 				<div class="sheet" bind:this={sheet}>
 					<!-- The same text behind the box, so words can be underlined where they are. -->
 					<div class="marks" aria-hidden="true">
@@ -376,16 +412,9 @@
 						</Button>
 					{/if}
 					<CopyButton {text} size="md" />
-					<Button variant="ghost" icon="undo-2" disabled={!history.length} onclick={undo}>
-						{tr('Undo last change')}
+					<Button variant="ghost" icon="undo-2" disabled={!changes.length} onclick={undo}>
+						{tr('Undo last fix')}
 					</Button>
-					{#if !text}
-						<Button variant="ghost" icon="wand-sparkles" onclick={() => load(GRAMMAR_SAMPLE)}>
-							{tr('Try example')}
-						</Button>
-					{:else}
-						<Button variant="ghost" icon="trash" onclick={() => load('')}>{tr('Clear')}</Button>
-					{/if}
 					<span class="hint">
 						{tr('{count} of {limit} characters', {
 							count: text.length.toLocaleString(language.current),

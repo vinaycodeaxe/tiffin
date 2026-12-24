@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { formatBytes, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import {
 		cleanedName,
@@ -34,6 +34,7 @@
 	let find = $state('');
 	let left = $state<{ text: string; count: number } | null>(null);
 	let current = 0;
+	let rest = $state<HTMLHeadingElement>();
 
 	function clear(message: UiMessage = '') {
 		current++;
@@ -86,19 +87,25 @@
 					: uiLabel('Could not clean this file. Save the recording again.');
 	}
 	async function count() {
+		if (busy) return;
 		const text = find.trim();
 		const outcome = await runner.run((id) => ({ id, type: 'count', find: text }));
 		if (outcome.status === 'done' && outcome.response.type === 'counted')
 			left = { text, count: outcome.response.count };
 	}
-	function removeText(text: string) {
-		phrases = [...phrases, text];
-		find = '';
-		void clean();
-	}
-	function removeName(name: string) {
-		names = [...names, name];
-		void clean();
+	const asked = $derived([...names, ...phrases]);
+	/** Clean again without this. Its button goes away, so focus moves to the next one, or back to the heading. */
+	async function remove(kind: 'name' | 'text', value: string, button: HTMLElement) {
+		if (asked.includes(value)) return;
+		const list = button.closest('ul');
+		const buttons = () => (list?.isConnected ? [...list.querySelectorAll('button')] : []);
+		const at = buttons().findIndex((b) => b === button);
+		if (kind === 'name') names = [...names, value];
+		else phrases = [...phrases, value];
+		await clean();
+		await tick();
+		if (document.activeElement === document.body)
+			(buttons()[Math.min(at, buttons().length - 1)] ?? rest)?.focus();
 	}
 	const total = $derived(
 		result?.report.removed.reduce(
@@ -137,7 +144,6 @@
 		<label class="choice">
 			<input
 				type="checkbox"
-				disabled={busy}
 				bind:checked={() => responses, (v) => ((responses = v), void clean())}
 			/>
 			<span>
@@ -149,21 +155,27 @@
 				</small>
 			</span>
 		</label>
-		{#if busy}<p role="status">{tr('Cleaning {name}…', { name: source.name })}</p>{/if}
 	{/if}
-	{#if result && !busy}
-		{@const { report, file } = result}
+	<!-- Earlier results stay while cleaning again, so the page doesn't jump. -->
+	{#if source && (busy || result)}
 		<h2>{tr('What was removed')}</h2>
 		<p role="status">
-			{tr(
-				'Values removed: {total}. Requests: {entries}. Sites: {sites}. Only names are shown here.',
-				{
-					total,
-					entries: report.entries,
-					sites: report.sites
-				}
-			)}
+			{#if busy}
+				{tr('Cleaning {name}…', { name: source.name })}
+			{:else if result}
+				{tr(
+					'Values removed: {total}. Requests: {entries}. Sites: {sites}. Only names are shown here.',
+					{
+						total,
+						entries: result.report.entries,
+						sites: result.report.sites
+					}
+				)}
+			{/if}
 		</p>
+	{/if}
+	{#if result}
+		{@const { report, file } = result}
 		{#if report.removed.length}
 			<ul class="groups">
 				{#each report.removed as group (group.group)}
@@ -197,7 +209,7 @@
 				)}
 			</span>
 		</p>
-		<h2>{tr('Search what’s left')}</h2>
+		<h2 tabindex="-1" bind:this={rest}>{tr('Search what’s left')}</h2>
 		<form
 			class="task-actions"
 			onsubmit={(e) => {
@@ -211,14 +223,15 @@
 				autocomplete="off"
 				spellcheck="false"
 				autocapitalize="off"
-				minlength="3"
+				pattern="\s*\S.+\S\s*"
+				title={tr('At least 3 characters')}
 				maxlength="200"
 				required
 				aria-label={tr('Your name, email or account number')}
 				placeholder={tr('Your name, email or account number')}
 				bind:value={find}
 			/>
-			<Button type="submit" icon="search">{tr('Search')}</Button>
+			<Button type="submit" icon="search" disabled={busy}>{tr('Search')}</Button>
 		</form>
 		{#if left}
 			<div class="task-actions">
@@ -232,14 +245,21 @@
 				</p>
 				{#if left.count}
 					{@const { text } = left}
-					<Button size="sm" icon="eraser" onclick={() => removeText(text)}>
+					<Button
+						size="sm"
+						icon="eraser"
+						onclick={(e: MouseEvent) => {
+							find = '';
+							void remove('text', text, e.currentTarget as HTMLElement);
+						}}
+					>
 						{tr('Remove it everywhere')}
 					</Button>
 				{/if}
 			</div>
 		{/if}
 
-		{#each [{ list: report.kept.emails, title: uiLabel('Email addresses still in the file'), remove: removeText }, { list: report.kept.headers, title: uiLabel('Unusual headers still in the file'), remove: removeName }, { list: report.kept.fields, title: uiLabel('Address fields still in the file'), remove: removeName }] as kept (kept.title)}
+		{#each [{ list: report.kept.emails, title: uiLabel('Email addresses still in the file'), kind: 'text' as const }, { list: report.kept.headers, title: uiLabel('Unusual headers still in the file'), kind: 'name' as const }, { list: report.kept.fields, title: uiLabel('Address fields still in the file'), kind: 'name' as const }] as kept (kept.title)}
 			{#if kept.list.length}
 				<details>
 					<summary>{tr(kept.title)} <span class="muted">{kept.list.length}</span></summary>
@@ -251,7 +271,9 @@
 									size="sm"
 									variant="ghost"
 									aria-label={tr('Remove {name}', { name: item.name })}
-									onclick={() => kept.remove(item.name)}
+									busy={busy && asked.includes(item.name)}
+									onclick={(e: MouseEvent) =>
+										remove(kept.kind, item.name, e.currentTarget as HTMLElement)}
 								>
 									{tr('Remove')}
 								</Button>
@@ -264,6 +286,7 @@
 
 		<PrivateDownload
 			{file}
+			disabled={busy}
 			label={tr('Download cleaned file ({size})', { size: formatBytes(file.blob.size) })}
 		/>
 		<p class="muted">

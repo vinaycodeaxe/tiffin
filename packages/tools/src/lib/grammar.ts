@@ -38,10 +38,13 @@ export interface Finding {
 	fixes: { type: 'replace' | 'remove' | 'after'; text: string }[];
 }
 
-export interface Issue {
-	id: number;
+interface Span {
 	start: number;
 	end: number;
+}
+
+export interface Issue extends Span {
+	id: number;
 	group: IssueGroup;
 	message: string;
 	/** What could stand in place of the marked text. */
@@ -92,8 +95,8 @@ export function toIssues(text: string, findings: Finding[]): Issue[] {
 		.map((issue, id) => ({ ...issue, id }));
 }
 
-/** Keep findings on the same words after the text changes, and drop those whose words changed. */
-export function moveIssues(issues: Issue[], before: string, after: string): Issue[] {
+/** Keep findings on the same words after someone types, and drop those whose words changed. */
+export function moveIssues<T extends Span>(issues: T[], before: string, after: string): T[] {
 	if (before === after) return issues;
 	const shorter = Math.min(before.length, after.length);
 	let start = 0;
@@ -105,20 +108,30 @@ export function moveIssues(issues: Issue[], before: string, after: string): Issu
 	return issues.flatMap((i) => (i.end < start || (i.end === start && !/[\p{L}\p{N}]/u.test(after[start] ?? '')) ? [i] : i.start >= end && (i.start > end || shift < 0 || !/[\p{L}\p{N}]/u.test(after[i.start + shift - 1] ?? '')) ? [{ ...i, start: i.start + shift, end: i.end + shift }] : []));
 }
 
+/** Text put in place of other text. `start` and `end` are where it is now, and `before` is what it replaced. */
+export interface Change extends Span {
+	before: string;
+}
+
+export const replaceAt = (text: string, { start, end }: Span, value: string): { text: string; change: Change } => ({
+	text: text.slice(0, start) + value + text.slice(end),
+	change: { start, end: start + value.length, before: text.slice(start, end) }
+});
+
+/** Where things are after a change. Any that overlap it are dropped. */
+export function follow<T extends Span>(spans: T[], { start, end, before }: Change): T[] {
+	const old = start + before.length;
+	return spans.flatMap((s) => (s.start < old && s.end > start ? [] : s.start >= old ? [{ ...s, start: s.start + end - old, end: s.end + end - old }] : [s]));
+}
+
 /** Apply one fix. Removing a word also removes a space it would leave doubled. */
-export function applyFix(text: string, issues: Issue[], issue: Issue, fix: string): { text: string; issues: Issue[]; caret: number } {
-	let { start } = issue;
-	let { end } = issue;
+export function applyFix(text: string, issue: Span, fix: string): { text: string; change: Change } {
+	let { start, end } = issue;
 	if (!fix) {
 		if (/\s/.test(text[start - 1] ?? ' ') && text[end] === ' ') end++;
 		else if (text[start - 1] === ' ' && (end === text.length || /[\s.,;:!?)]/.test(text[end]!))) start--;
 	}
-	const shift = fix.length - (end - start);
-	return {
-		text: text.slice(0, start) + fix + text.slice(end),
-		issues: issues.flatMap((i) => (i.id === issue.id || (i.start < end && i.end > start) ? [] : i.start >= end ? [{ ...i, start: i.start + shift, end: i.end + shift }] : [i])),
-		caret: start + fix.length
-	};
+	return replaceAt(text, { start, end }, fix);
 }
 
 /** Ignoring one finding also ignores the same words with the same message elsewhere. */

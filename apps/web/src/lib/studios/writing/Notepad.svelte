@@ -17,6 +17,7 @@
 	import { Notebook } from '#lib/stores/notebook.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
+	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { studioDownloads } from '../downloads';
@@ -26,7 +27,6 @@
 	const downloads = studioDownloads();
 	let query = $state('');
 	let error = $state<UiMessage>('');
-	let confirming = $state(false);
 	/** Whether the browser promised not to clear this site's data when space runs low. */
 	let kept = $state<boolean | null>(null);
 	let editor = $state<HTMLTextAreaElement>();
@@ -93,7 +93,6 @@
 		await back();
 	}
 	async function removeAll() {
-		confirming = false;
 		await book.removeAll();
 		if (!book.problem) toasts.show({ kind: 'success', title: 'All notes deleted' });
 		await create();
@@ -235,7 +234,6 @@
 							size="sm"
 							variant="ghost"
 							icon={note.pinned ? 'pin-off' : 'pin'}
-							aria-pressed={note.pinned}
 							onclick={() => book.pin(note)}
 						>
 							{note.pinned ? tr('Unpin') : tr('Pin')}
@@ -268,7 +266,11 @@
 					<span role="status">
 						{book.unsaved || book.open ? tr(STATUS[book.status]) : tr('Saves as you type')}
 					</span>
-					<span>{tr('{count} characters', { count: book.text.length.toLocaleString() })}</span>
+					<span>
+						{tr('{count} characters', {
+							count: book.text.length.toLocaleString(language.current)
+						})}
+					</span>
 				</p>
 			{:else}
 				<div class="empty">
@@ -305,22 +307,14 @@
 					if (files.length) void add(files);
 				}}
 			/>
-			{#if confirming}
-				<span role="alert">
-					{tr('Delete all notes for good ({count})?', { count: book.notes.length })}
-				</span>
-				<Button variant="danger" icon="trash" onclick={removeAll}>{tr('Delete all')}</Button>
-				<Button variant="ghost" onclick={() => (confirming = false)}>{tr('Cancel')}</Button>
-			{:else}
-				<Button
-					variant="ghost"
-					icon="trash"
-					disabled={!book.notes.length}
-					onclick={() => (confirming = true)}
-				>
-					{tr('Delete all notes')}
-				</Button>
-			{/if}
+			<ConfirmButton
+				icon="trash"
+				label={tr('Delete all notes')}
+				question={tr('Delete all notes for good ({count})?', { count: book.notes.length })}
+				confirm={tr('Delete all')}
+				disabled={!book.notes.length}
+				onconfirm={removeAll}
+			/>
 		</div>
 	</section>
 </div>

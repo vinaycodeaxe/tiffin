@@ -16,6 +16,7 @@
 	import { PACK_CACHE } from '#lib/cache-names.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
+	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let usage = $state<{ used: number; quota: number } | null>(null);
@@ -25,8 +26,6 @@
 	let otpAccounts = $state(0);
 	/** Notes in the Private notepad. */
 	let notes = $state<number | null>(0);
-	/** Notes have no other copy, so erasing them takes a second tap. */
-	let confirming = $state<'notes' | 'all' | null>(null);
 	let savedRequirements = $state<number | null>(0);
 	let savedSettings = $state<number | null>(0);
 
@@ -73,7 +72,6 @@
 		what:
 			'shelf' | 'notes' | 'recipes' | 'checklists' | 'settings' | 'stats' | 'packs' | 'otp' | 'all'
 	) {
-		confirming = null;
 		if (what === 'shelf' || what === 'all') await shelf.clear();
 		if (what === 'recipes' || what === 'all') recipes.clear();
 		if (what === 'stats' || what === 'all') stats.reset();
@@ -338,26 +336,14 @@
 						<a href={link('/tools/private-notepad')}>{tr('Open notes')}</a>
 					</span>
 				</span>
-				{#if confirming === 'notes'}
-					<span class="confirm">
-						<Button size="sm" variant="danger" icon="trash" onclick={() => clear('notes')}>
-							{tr('Delete for good')}
-						</Button>
-						<Button size="sm" variant="ghost" onclick={() => (confirming = null)}>
-							{tr('Cancel')}
-						</Button>
-					</span>
-				{:else}
-					<Button
-						size="sm"
-						variant="ghost"
-						aria-label={tr('Clear saved notes')}
-						onclick={() => (confirming = 'notes')}
-						disabled={notes === 0}
-					>
-						{tr('Clear')}
-					</Button>
-				{/if}
+				<ConfirmButton
+					size="sm"
+					label={tr('Clear')}
+					aria-label={tr('Clear saved notes')}
+					confirm={tr('Delete for good')}
+					disabled={notes === 0}
+					onconfirm={() => clear('notes')}
+				/>
 			</li>
 			<li>
 				<span>
@@ -475,25 +461,18 @@
 				</span>
 			</li>
 		</ul>
-		{#if confirming === 'all'}
-			<p role="alert">
-				{tr('This also deletes your saved notes: {notes}. Nobody can recover them.', { notes })}
-			</p>
-			<span class="confirm">
-				<Button variant="danger" icon="trash" onclick={() => clear('all')}>
-					{tr('Erase everything')}
-				</Button>
-				<Button variant="ghost" onclick={() => (confirming = null)}>{tr('Cancel')}</Button>
-			</span>
-		{:else}
-			<Button
-				variant="danger"
-				icon="trash"
-				onclick={() => (notes ? (confirming = 'all') : clear('all'))}
-			>
-				{tr('Erase everything')}
-			</Button>
-		{/if}
+		<!-- Notes have no other copy, so erasing them takes a second tap. -->
+		<ConfirmButton
+			variant="danger"
+			icon="trash"
+			label={tr('Erase everything')}
+			confirm={tr('Erase everything')}
+			ask={!!notes}
+			question={tr('This also deletes your saved notes: {notes}. Nobody can recover them.', {
+				notes
+			})}
+			onconfirm={() => clear('all')}
+		/>
 	</section>
 </div>
 
@@ -608,11 +587,6 @@
 		gap: var(--s-2);
 		width: 100%;
 		flex-wrap: wrap;
-	}
-	.confirm {
-		display: inline-flex;
-		flex-wrap: wrap;
-		gap: var(--s-2);
 	}
 	.stored {
 		list-style: none;

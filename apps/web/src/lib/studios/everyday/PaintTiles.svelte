@@ -254,9 +254,7 @@
 		</dl>
 		<p class="hint muted">
 			{job === 'paint'
-				? tr(
-						'An estimate. Rough or new walls soak up more paint, and rooms with many corners waste more tiles.'
-					)
+				? tr('An estimate. New, rough or dark walls need more paint.')
 				: tr('Tiles are counted by area. It doesn’t plan the layout or take off grout gaps.')}
 		</p>
 		<div class="actions no-print"><CopyButton text={summary} label={tr('Copy the list')} /></div>

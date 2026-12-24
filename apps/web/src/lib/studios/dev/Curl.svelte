@@ -32,6 +32,7 @@
 	let language = $state('javascript');
 	let hide = $state(false);
 	let unexpected = $state(false);
+	let box: HTMLTextAreaElement;
 
 	onMount(() => {
 		unexpected = takeFiles().length > 0;
@@ -51,6 +52,7 @@
 		command = '';
 		hide = unexpected = false;
 		downloads.reset();
+		box.focus();
 	}
 </script>
 
@@ -81,6 +83,7 @@
 				autocapitalize="off"
 				spellcheck="false"
 				placeholder={HINT}
+				bind:this={box}
 				bind:value={command}></textarea>
 		</label>
 		<p class="hint">

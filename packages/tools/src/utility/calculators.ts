@@ -226,7 +226,7 @@ export const paintTiles = defineTool({
 		title: 'Paint and tile calculator — cans, boxes and cost',
 		answer: 'Add up walls or floors, take off doors and windows, and see how many cans of paint or boxes of tiles to buy. Include coats, extra for waste and the price, in feet or metres.',
 		steps: ['Enter each wall or floor, then the doors and windows to take off.', 'For paint, enter the coverage printed on the can. For tiles, enter the tile and box size.', 'Read the number of cans or boxes, what’s left over and the cost.'],
-		limits: ['An estimate. Rough or new walls soak up more paint, and rooms with many corners waste more tiles.', 'Tiles are counted by area. It doesn’t plan the layout or take off grout gaps.'],
+		limits: ['An estimate. New, rough or dark walls need more paint.', 'Tiles are counted by area. It doesn’t plan the layout or take off grout gaps.'],
 		faq: [{ q: 'How much extra should I buy?', a: 'Ten percent is common for straight tile layouts and paint. Diagonal layouts and rooms with many corners often need 15% or more. A few spare tiles from the same batch help with later repairs.' }]
 	}
 });

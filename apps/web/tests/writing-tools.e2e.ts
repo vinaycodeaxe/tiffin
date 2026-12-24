@@ -135,8 +135,10 @@ test(
 		await expect(text).toHaveValue(/^I received teh parcel/);
 		await list.getByRole('button', { name: 'the', exact: true }).first().click();
 		await expect(text).toHaveValue(/^I received the parcel/);
-		await button(page, 'Undo last change').click();
-		await expect(text).toHaveValue(/^I received teh parcel/);
+		// Taking back a fix keeps what was typed after it.
+		await text.fill(`${await text.inputValue()} Thanks.`);
+		await button(page, 'Undo last fix').click();
+		await expect(text).toHaveValue(/^I received teh parcel.* Thanks\.$/s);
 
 		await context.setOffline(true);
 		await text.fill('This are a compleet sentence. Tiffinbox arrived.');
