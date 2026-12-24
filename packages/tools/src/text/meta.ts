@@ -104,7 +104,7 @@ export const list = defineTool({
 	title: 'Text list extractor',
 	summary: 'Collect selected hashtags, email addresses, web links or dates from your own notes.',
 	keywords: ['extract list', 'extract links', 'extract emails', 'email addresses', 'url list', 'extract dates', 'hashtag list', 'deduplicate notes'],
-	icon: 'text-search',
+	icon: 'list',
 	ui: 'text-list',
 	produces: ['text/plain'],
 	seo: {
@@ -121,7 +121,7 @@ export const count = defineTool({
 	summary: 'Count words, characters, sentences and reading time — and check post limits.',
 	category: 'text',
 	keywords: ['word count', 'character counter', 'letter count', 'reading time', 'keyword density', 'tweet length', 'sms length', 'essay', 'meta description length', 'line count', 'paragraph count', 'writing statistics', 'platform counts', 'bluesky length', 'threads length'],
-	icon: 'gauge',
+	icon: 'whole-word',
 	kind: 'transform',
 	accepts: textTypes,
 	produces: ['text/plain'],

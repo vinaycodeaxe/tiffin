@@ -17,6 +17,7 @@ export const translate = defineTool({
 	maxFiles: 1,
 	env: 'main',
 	ui: 'translate',
+	needs: ['chrome-ai'],
 	params: [],
 	seo: {
 		answer: 'Translate text, documents and subtitle files between 39 languages — including Hindi, Bengali, Marathi, Tamil, Telugu and Kannada — using the translation model built into Google Chrome, so your text never leaves your device.',
@@ -44,6 +45,7 @@ export const summarize = defineTool({
 	maxFiles: 1,
 	env: 'main',
 	ui: 'summarize',
+	needs: ['chrome-ai'],
 	params: [],
 	seo: {
 		answer: 'Summarize articles, notes, transcripts and PDFs into key points, a TL;DR, a teaser or a headline with the Gemini Nano model built into Google Chrome — processed entirely on your device.',
