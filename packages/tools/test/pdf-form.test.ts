@@ -1,11 +1,12 @@
 import { degrees, PDFCheckBox, PDFDict, PDFDocument, PDFDropdown, PDFName, PDFRadioGroup, PDFString, PDFTextField } from '@cantoo/pdf-lib';
 import { renderMessage } from '@tiffin/core';
-import { getDocument, Util, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { applyEdits } from '../src/lib/pdf-edit';
-import { existingForm, fieldProblems, fieldsFrom, findBlanks, freeName, makeForm, textRuns, type FieldKind, type NewField, type PageText } from '../src/lib/pdf-form';
+import { existingForm, fieldProblems, fieldsFrom, findBlanks, freeName, makeForm, textRuns, type FieldKind, type NewField } from '../src/lib/pdf-form';
 import { reviewPdf } from '../src/lib/pdf-review';
 import { sampleSignUp } from '../src/lib/pdf-samples';
+import { pageTexts } from '../src/lib/pdfjs';
 import { u8Part } from '../src/lib/util';
 import { bytes, file, pdfLines } from './helpers';
 
@@ -33,14 +34,9 @@ async function blankDoc(pages = 1) {
 /** Text and fields as pdf.js places them on the page the reader sees. */
 async function shown(data: Uint8Array, index = 0) {
 	const task = getDocument({ data: data.slice(), verbosity: VerbosityLevel.ERRORS });
+	const texts = await pageTexts((await task.promise) as never, index + 1);
 	const page = await (await task.promise).getPage(index + 1);
 	const view = page.getViewport({ scale: 1 });
-	const texts: PageText[] = [];
-	for (const item of (await page.getTextContent()).items) {
-		if (!('str' in item) || !item.str.trim()) continue;
-		const m = Util.transform(view.transform, item.transform);
-		texts.push({ text: item.str, x: m[4], y: m[5] - item.height, w: item.width, h: item.height });
-	}
 	const fields = (await page.getAnnotations()).map((a) => {
 		const [x0, y0] = view.convertToViewportPoint(a.rect[0], a.rect[1]) as [number, number];
 		const [x1, y1] = view.convertToViewportPoint(a.rect[2], a.rect[3]) as [number, number];
@@ -165,6 +161,20 @@ describe('finding places to fill in', () => {
 		const { data } = await build(sheet, fields);
 		expect((await shown(data)).fields).toHaveLength(10);
 		expect(await pdfLines(data)).toEqual(await pdfLines(sheet));
+	});
+
+	it.each([90, 180, 270])('finds the same places when the page is turned by %s° and its content is turned back', async (angle) => {
+		const upright = await PDFDocument.load(await sampleSignUp());
+		const [w, h] = [595, 842];
+		const doc = await PDFDocument.create();
+		const page = doc.addPage(angle % 180 ? [h, w] : [w, h]);
+		page.setRotation(degrees(angle));
+		const sheet = await doc.embedPage(upright.getPage(0));
+		page.drawPage(sheet, { x: angle === 90 || angle === 180 ? (angle === 90 ? h : w) : 0, y: angle === 180 ? h : angle === 270 ? w : 0, rotate: degrees(angle) });
+		const { texts } = await shown(await doc.save());
+		const blanks = findBlanks(page, 0, texts);
+		expect(blanks.map(({ kind, label }) => [kind, label]).slice(0, 5)).toEqual([['text', 'Your name'], ['text', 'Email or phone'], ['choice', 'Morning'], ['choice', 'Afternoon'], ['choice', 'All day']]);
+		expect(blanks[0]).toMatchObject({ x: expect.closeTo(60, 0), y: expect.closeTo(150, 0), w: expect.closeTo(475, 0) });
 	});
 
 	it('takes a writing line as a field, but not the rule under a heading, a box with text in it or a clip', async () => {
