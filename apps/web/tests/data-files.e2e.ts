@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +18,13 @@ const upload = (name: string, content: string | Buffer, mimeType = 'application/
 	buffer: Buffer.from(content)
 });
 const csv = (name: string, text: string) => upload(name, text, 'text/csv');
+/** The same meaningless bytes every time. Really random ones now and then look like some other kind of file. */
+const noise = (length: number) =>
+	Buffer.concat(
+		Array.from({ length: Math.ceil(length / 32) }, (_, i) =>
+			createHash('sha256').update(`noise ${i}`).digest()
+		)
+	).subarray(0, length);
 const fixture = (name: string) =>
 	readFileSync(new URL(`../../../packages/tools/test/fixtures/parquet/${name}`, import.meta.url));
 
@@ -60,7 +67,7 @@ test('merges Excel and CSV files by column name and keeps every digit @smoke', a
 			workbook({
 				Orders: [
 					['Order ID', 'City', 'Paid on', 'Amount'],
-					['00042', 'Pune', new Date(Date.UTC(2026, 2, 4)), 1250.5]
+					['00042', 'Pune', new Date(2026, 2, 4), 1250.5]
 				],
 				Notes: [['Not a table'], ['Leave me out']]
 			})
@@ -170,7 +177,7 @@ test('splits a table by a column into safely named files @smoke', async ({ page 
 		'visits-blank.csv'
 	]);
 	expect(parts['visits-Pune.csv']!.toString()).toBe(
-		"City,Code,Note\r\nPune,007,'=1+1\r\npune ,008,\r\n"
+		`City,Code,Note\r\nPune,007,'=1+1\r\n"pune ",008,\r\n`
 	);
 
 	await tab(page, 'Number of rows').click();
@@ -203,7 +210,7 @@ test('browses a SQLite database with its latest changes, and never writes to it 
 	rmSync(dir, { recursive: true, force: true });
 
 	await page.goto('tools/sqlite-viewer');
-	await picker(page).setInputFiles(upload('secret.db', randomBytes(8192)));
+	await picker(page).setInputFiles(upload('secret.db', noise(8192)));
 	await expect(page.getByRole('alert')).toContainText('looks encrypted');
 	await picker(page).setInputFiles(upload('app.db', main!));
 	const rows = page.getByRole('region', { name: 'Rows of people' });
@@ -420,7 +427,7 @@ test('opens an Outlook message and saves it as .eml', async ({ page }) => {
 	expect([name, note.toString()]).toEqual(['notes.txt', 'Hi']);
 	const [, copy] = await save(page, 'Email (.eml)');
 	expect(copy.toString()).toContain('asha@example.com');
-	await picker(page).setInputFiles(upload('photo.eml', randomBytes(600)));
+	await picker(page).setInputFiles(upload('photo.eml', noise(600)));
 	await expect(page.getByRole('alert')).toBeVisible();
 });
 
@@ -438,7 +445,7 @@ test('turns contacts into a table and back, and merges duplicates only when told
 		VCF.map((card, i) => upload(`private-file-${i}.vcf`, card, 'text/vcard'))
 	);
 	await expect(page.getByRole('heading', { name: '3 contacts' })).toBeVisible();
-	const list = page.getByRole('region', { name: 'Contacts', exact: true });
+	const list = page.getByRole('region', { name: 'Contact list' });
 	await expect(list).toContainText('रवि शर्मा');
 	await expect(list).toContainText('09876501234');
 	const group = page.getByRole('group', { name: 'Same number' });
@@ -513,16 +520,22 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 	await tab(page, 'Check a file').click();
 	await picker(page).setInputFiles(upload('events.ics', ics, 'text/calendar'));
 	await expect(page.getByText('Nothing wrong was found.')).toBeVisible();
-	await button(page, 'Choose files').click();
 	const old = text.replace(/BYMONTH=3;BYDAY=2SU/, 'BYMONTH=4;BYDAY=1SU');
 	await picker(page).setInputFiles(upload('old.ics', old, 'text/calendar'));
 	await expect(page.getByText(/put America\/New_York at UTC-05:00 on 2026-03-09/)).toBeVisible();
 	await settled(page);
+	await page.reload();
+	await tab(page, 'Check a file').click();
+	await button(page, 'Try an example').click();
+	await expect(page.getByRole('heading', { name: 'Team calendar' })).toBeVisible();
+	await expect(page.getByText('It has the same UID as the event on line')).toBeVisible();
 });
 
 test('reads events from a table and asks which way round its dates are', async ({ page }) => {
 	await page.goto('tools/calendar-file-maker');
 	await tab(page, 'From a table').click();
+	await button(page, 'Try an example').click();
+	await expect(button(page, 'Add 3 events to the list')).toBeEnabled();
 	await picker(page).setInputFiles(
 		csv('plan.csv', 'Event,Date,Time,Room\nCall,03/04/2026,9:00,A1\nExam,05/04/2026,25:00,B2\n')
 	);
@@ -533,7 +546,8 @@ test('reads events from a table and asks which way round its dates are', async (
 	await settled(page);
 	await button(page, 'Add one event to the list').click();
 	const [, ics] = await save(page, 'Save .ics file');
-	expect(ics.toString()).toMatch(/DTSTART;TZID=[^:]+:20260304T090000/);
+	// Without a zone of its own, a row happens where this browser is, which can be UTC.
+	expect(ics.toString()).toMatch(/DTSTART(?:;TZID=[^:]+)?:20260304T090000/);
 	expect(ics.toString()).toContain('LOCATION:A1');
 });
 

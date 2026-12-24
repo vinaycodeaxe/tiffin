@@ -226,6 +226,13 @@ describe('comparing', () => {
 		const a = await load('City,Order No,Name\nPune,1,A\nPune,2,B\n');
 		expect(suggestKey(a, await load('name,order no,city\nA,1,Pune\nB,2,Pune\n'))).toBe('orderno');
 		expect(suggestKey(await load('City\nPune\nPune\n'), await load('City\nPune\n'))).toBeNull();
+		// Marks are all different here, and one roll number is there twice. It's still the roll number that says who.
+		const marks = await load('Roll,Name,Marks\n007,Asha,81\n008,Imran,64\n009,Meena,90\n010,Asha,55\n010,Ravi,58\n');
+		expect(suggestKey(marks, marks)).toBe('roll');
+		const sums = await load('City,Amount\nPune,10.50\nPune,20.00\nLeh,7.25\n');
+		expect(suggestKey(sums, sums)).toBeNull();
+		const years = await load('Year,Rain\n2023,10.5\n2024,11.25\n');
+		expect(suggestKey(years, years)).toBe('year');
 		expect(comparedColumns(a, a, true)[1]!.key).toBe('Order No');
 	});
 });

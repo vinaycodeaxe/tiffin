@@ -113,24 +113,30 @@ export function compareTables(before: SheetTable, after: SheetTable, options: Co
 	return result;
 }
 
-/** The column that most likely identifies a row: filled and different in every row of both tables, IDs first. */
+/**
+ * The column that most likely identifies a row: filled and different in nearly every one, IDs first. Amounts are
+ * often all different too, by chance, and matching rows by those would show every change as a new row.
+ */
 export function suggestKey(before: SheetTable, after: SheetTable, exact = false): string | null {
 	const candidates = comparedColumns(before, after, exact).filter((column) => column.before >= 0 && column.after >= 0).map((column) => {
+		let whole = true;
+		let amount = false;
 		const spread = (table: SheetTable, at: number) => {
 			const values = new Set<string>();
 			for (const row of table.rows) {
 				const text = cellText(row[at]).trim();
-				if (text) values.add(text.toLowerCase());
+				if (!text) continue;
+				values.add(text.toLowerCase());
+				if (!/^(?:0|[1-9]\d*)$/.test(text)) whole = false;
+				if (/^-?[\d,]*\.\d+$/.test(text)) amount = true;
 			}
 			return table.rows.length ? values.size / table.rows.length : 0;
 		};
 		const unique = Math.min(spread(before, column.before), spread(after, column.after));
 		const named = /(?:^|[^\p{L}])(?:id|code|sku|key|number|no|ref|email|e-mail|phone|roll|account|isbn|gstin|pan)(?:$|[^\p{L}])/iu.test(column.name) || /(?:id|code)$/i.test(column.name);
-		return { key: column.key, unique, named };
+		return { key: column.key, usable: named ? unique > 0.5 : unique >= 0.9 && !amount, score: unique + (named ? 0.25 : whole ? -0.3 : 0) };
 	});
-	const best = candidates.filter((c) => c.unique === 1).sort((a, b) => Number(b.named) - Number(a.named))[0]
-		?? candidates.filter((c) => c.named && c.unique > 0.5).sort((a, b) => b.unique - a.unique)[0];
-	return best?.key ?? null;
+	return candidates.filter((c) => c.usable).sort((a, b) => b.score - a.score)[0]?.key ?? null;
 }
 
 export interface ReportNames {
