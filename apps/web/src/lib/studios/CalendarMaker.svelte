@@ -62,8 +62,8 @@
 		events = [...events, ...list];
 		said =
 			list.length === 1
-				? phrase('“{title}” is in the list.', { title: list[0]!.title })
-				: phrase('{count} events are in the list.', { count: list.length.toLocaleString('en-US') });
+				? phrase('Added “{title}”.', { title: list[0]!.title })
+				: phrase('Added {count} events.', { count: list.length.toLocaleString('en-US') });
 	}
 
 	async function keep(event: CalendarEvent) {
@@ -71,7 +71,7 @@
 			downloads.reset();
 			error = '';
 			events = events.map((old) => (old.uid === event.uid ? event : old));
-			said = phrase('“{title}” is changed.', { title: event.title });
+			said = phrase('Changed “{title}”.', { title: event.title });
 		} else add([event]);
 		if (!loaded) return;
 		loaded = undefined;
@@ -150,7 +150,9 @@
 			<h2 id="calendar-list" tabindex="-1">
 				{events.length === 1
 					? tr('One event')
-					: tr('{count} events', { count: events.length.toLocaleString() })}
+					: events.length
+						? tr('{count} events', { count: events.length.toLocaleString() })
+						: tr('Events')}
 			</h2>
 			{#if said}<p class="hint" role="status">{tr(said)}</p>{/if}
 			{#if error}<p role="alert">{tr(error)}</p>{/if}
@@ -167,10 +169,12 @@
 					{#each all ? events : events.slice(0, SHOWN) as event (event.uid)}
 						{@const start = parseISODate(event.startDate)}
 						<li>
+							<strong><bdi>{event.title}</bdi></strong>
 							<div>
-								<strong><bdi>{event.title}</bdi></strong>
 								<span>{when(event)}</span>
-								{#if event.zone}<span class="hint muted">{event.zone}</span>{/if}
+								{#if event.zone && !event.allDay}
+									<span class="hint muted">{event.zone}</span>
+								{/if}
 								{#if event.repeat && start}
 									<span class="hint">{tr(repeatText(event.repeat, start))}</span>
 								{/if}
@@ -231,20 +235,29 @@
 		list-style: none;
 	}
 	li {
-		display: flex;
+		display: grid;
+		grid-template: 'title actions' auto 'details actions' 1fr / minmax(0, 1fr) auto;
 		align-items: start;
-		justify-content: space-between;
-		gap: var(--s-2);
+		column-gap: var(--s-2);
 		padding: var(--s-3) 0;
 		border-top: 1px solid var(--line);
 	}
+	strong {
+		grid-area: title;
+	}
 	li > div {
 		display: grid;
-		min-width: 0;
+		grid-area: details;
 	}
 	li .actions {
-		flex: none;
+		grid-area: actions;
 		flex-wrap: nowrap;
 		gap: 0;
+	}
+	@media (max-width: 480px) {
+		li {
+			grid-template-areas: 'title actions' 'details details';
+			align-items: center;
+		}
 	}
 </style>

@@ -23,14 +23,24 @@ export function clockWords(text: string): string {
 	});
 }
 
-export const localWords = (instant: number): string => clockWords(clockText(instant, here));
+/** Only the time of day, when the date is one that was just said. */
+function wordsAfter(said: string, text: string): string {
+	const time = new Date(`1970-01-01T${text.slice(11)}Z`);
+	return said.slice(0, 10) === text.slice(0, 10) && !Number.isNaN(time.getTime())
+		? time.toLocaleTimeString(language.current, {
+				hour: 'numeric',
+				minute: '2-digit',
+				timeZone: 'UTC'
+			})
+		: clockWords(text);
+}
+
+/** What the reader's own clock shows at that moment, next to what the event's says. */
+export const localWords = (instant: number, there: string): string =>
+	wordsAfter(there, clockText(instant, here));
 
 /** From one clock time to another, with the date only once if it's the same. */
 export function spanWords(start: string, end: string): string {
 	const from = clockWords(start);
-	if (!end || end === start) return from;
-	const time = new Date(`1970-01-01T${end.slice(11)}Z`);
-	return start.slice(0, 10) === end.slice(0, 10) && !Number.isNaN(time.getTime())
-		? `${from} – ${time.toLocaleTimeString(language.current, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })}`
-		: `${from} – ${clockWords(end)}`;
+	return !end || end === start ? from : `${from} – ${wordsAfter(start, end)}`;
 }

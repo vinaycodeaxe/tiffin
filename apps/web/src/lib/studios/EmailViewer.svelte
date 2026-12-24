@@ -455,6 +455,9 @@
 		border-radius: var(--r-input);
 		background: var(--bg);
 	}
+	.scroll th {
+		overflow-wrap: break-word;
+	}
 	.plain {
 		margin: 0;
 		font-family: inherit;

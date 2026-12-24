@@ -180,7 +180,22 @@ function useOf(heading: string, all: readonly string[]): ColumnUse | null {
 	return null;
 }
 
-export const guessColumns = (headers: readonly string[]): (ColumnUse | null)[] => headers.map((heading) => useOf(heading, headers));
+const NAMING = new Set<ColumnUse['field'] | undefined>(['name', 'given', 'family', 'nickname', 'company']);
+const PEOPLE = /\b(?:student|customer|client|employee|staff|member|guest|patient|teacher|parent|person|participant|candidate|attendee|volunteer|tenant|owner|supplier|vendor|dealer)s?\b/;
+
+/** Without a heading that means a name, the first few `rows` show which column has them: a class list may say "Student". */
+export function guessColumns(headers: readonly string[], rows: readonly (readonly string[])[] = []): (ColumnUse | null)[] {
+	const uses = headers.map((heading) => useOf(heading, headers));
+	if (uses.some((use) => NAMING.has(use?.field))) return uses;
+	const wordy = headers.flatMap((_, i) => {
+		if (uses[i]) return [];
+		const values = rows.map((row) => (row[i] ?? '').trim()).filter(Boolean);
+		return values.filter((value) => /[\p{L}\p{M}]{2}/u.test(value) && !/[\p{N}@]/u.test(value)).length * 2 > values.length ? [i] : [];
+	});
+	const names = wordy.find((i) => PEOPLE.test(tidy(headers[i]!))) ?? wordy[0];
+	if (names !== undefined) uses[names] = { field: 'name' };
+	return uses;
+}
 
 /** A phone number that Excel has turned into 9.19877E+11: the last digits are gone from the file. */
 const SHORTENED = /^\d(?:[.,]\d+)?E\+?\d+$/i;

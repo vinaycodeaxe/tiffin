@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { msg, workbook } from '../../../packages/tools/test/make-files';
-import { downloaded, expect, readZip, test } from './fixtures';
+import { downloaded, expect, readZip, showToolShortcuts, test } from './fixtures';
 import { expectAccessible, pdfText } from './formats';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -43,6 +43,7 @@ function cells(xlsx: Buffer, sheet = 1): Record<string, string> {
 
 /** Readable by everyone, no wider than the screen, and nothing kept about the files. */
 async function settled(page: Page) {
+	await showToolShortcuts(page);
 	await expectAccessible(page);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 	expect(page.url()).not.toMatch(/[?#]/);
@@ -326,8 +327,11 @@ const eml = (html: string, attachments: string[][] = []) =>
 	].join('\r\n');
 
 test('shows a hostile email without running, sending or fetching anything @smoke', async ({
-	page
+	page,
+	guard
 }) => {
+	// The page's own policy stops its <base> while the HTML is parsed, before the cleaning removes it.
+	guard.allow(/base-uri/);
 	await page.goto('tools/email-file-viewer');
 	const nested = [
 		'--m',
@@ -475,13 +479,13 @@ test('turns contacts into a table and back, and merges duplicates only when told
 	await picker(page).setInputFiles(csv('class.csv', table));
 	await expect(page.getByRole('heading', { name: '2 contacts' })).toBeVisible();
 	await expect(page.getByText('rounded the phone number in row 3')).toBeVisible();
-	await page.getByRole('combobox', { name: /^Student/ }).selectOption({ label: 'Full name' });
 	await expect(list).toContainText('आशा पाटील');
+	await page.getByRole('combobox', { name: /^Blood group/ }).selectOption({ label: 'Notes' });
 	await settled(page);
 	const [card, vcard] = await save(page, 'Save contacts');
 	expect(card).toBe('class.vcf');
 	expect(vcard.toString()).toMatch(
-		/VERSION:3\.0\r\n[\s\S]*FN:आशा पाटील\r\n[\s\S]*TEL[^\r]*:\+919876500001/
+		/VERSION:3\.0\r\n[\s\S]*FN:आशा पाटील\r\n[\s\S]*TEL[^\r]*:\+919876500001[\s\S]*NOTE:O\+/
 	);
 });
 
@@ -498,7 +502,7 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 	await button(page, 'Add a reminder').click();
 	await settled(page);
 	await button(page, 'Add to the list').click();
-	await expect(page.getByText('“Team call, weekly” is in the list.')).toBeVisible();
+	await expect(page.getByText('Added “Team call, weekly”.')).toBeVisible();
 	const [name, ics] = await save(page, 'Save .ics file');
 	expect(name).toBe('events.ics');
 	const text = ics.toString();
@@ -584,6 +588,7 @@ test('once used, each file tool does the rest of its work offline too', async ({
 	for (const slug of [
 		'merge-spreadsheets',
 		'compare-spreadsheets',
+		'split-spreadsheet',
 		'sqlite-viewer',
 		'parquet-viewer',
 		'email-file-viewer',
@@ -612,7 +617,7 @@ test('once used, each file tool does the rest of its work offline too', async ({
 	expect(cells((await save(page, 'Save merged table'))[1])).toMatchObject({ C3: '0020' });
 	await page.goto('tools/compare-spreadsheets');
 	await picker(page).setInputFiles([table, csv('more.csv', 'Name,Phone\nRavi,0020\n')]);
-	expect(readZip((await save(page, 'Save Excel report'))[1])).toHaveProperty('xl/workbook.xml');
+	expect(cells((await save(page, 'Save Excel report'))[1], 3)).toMatchObject({ A1: 'Row' });
 	await page.goto('tools/split-spreadsheet');
 	await picker(page).setInputFiles(csv('visits.csv', 'City,Code\nPune,007\nDelhi,008\n'));
 	expect(Object.keys(readZip((await save(page, 'Save all as ZIP'))[1]))).toHaveLength(2);

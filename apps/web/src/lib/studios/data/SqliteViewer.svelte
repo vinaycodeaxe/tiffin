@@ -226,7 +226,12 @@
 
 {#snippet exports(disabled: boolean)}
 	<div class="actions">
-		<Button icon="download" disabled={disabled || saving.busy} onclick={() => save('csv')}>
+		<Button
+			variant={view === 'rows' ? 'primary' : 'secondary'}
+			icon="download"
+			disabled={disabled || saving.busy}
+			onclick={() => save('csv')}
+		>
 			{tr('Save as CSV')}
 		</Button>
 		<Button icon="download" disabled={disabled || saving.busy} onclick={() => save('json')}>
@@ -549,6 +554,9 @@
 	}
 	.between {
 		justify-content: space-between;
+	}
+	.scroll {
+		overflow-wrap: break-word;
 	}
 	pre {
 		margin: 0;

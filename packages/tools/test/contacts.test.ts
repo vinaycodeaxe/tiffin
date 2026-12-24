@@ -132,6 +132,14 @@ describe('tables', () => {
 		expect(result.contacts[0]!.addresses).toEqual([expect.objectContaining({ street: '1 Road', city: 'Pune', postcode: '011' })]);
 		expect(() => contactsFromTable([['x']], [null], [1])).toThrow(/at least one column/);
 	});
+
+	it('finds the names by their values when no heading says so', () => {
+		const fields = (headers: string[], ...rows: string[][]) => guessColumns(headers, rows).map((use) => use?.field ?? '-');
+		expect(fields(['Sr', 'House', 'Student', 'Mobile'], ['1', 'Red', 'आशा', '98'], ['2', 'Blue', 'Ravi Kumar', '97'])).toEqual(['-', '-', 'name', 'phone']);
+		expect(fields(['Code', 'Who', 'Mobile'], ['A7', 'Asha', '98'], ['B9', '', '97'])).toEqual(['-', 'name', 'phone']);
+		expect(fields(['Student', 'Name'], ['Yes', 'Asha'])).toEqual(['-', 'name']);
+		expect(fields(['Code', 'Mobile'], ['A7', '98'])).toEqual(['-', 'phone']);
+	});
 });
 
 describe('duplicates', () => {

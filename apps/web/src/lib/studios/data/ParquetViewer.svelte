@@ -415,7 +415,11 @@
 		border-radius: var(--r-input);
 	}
 	form .input {
-		width: 9rem;
+		flex: 1 1 4.5rem;
+		max-width: 9rem;
+	}
+	.scroll {
+		overflow-wrap: break-word;
 	}
 	.value {
 		max-width: 100%;

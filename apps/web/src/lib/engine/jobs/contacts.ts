@@ -48,7 +48,10 @@ export async function read({ files }: { files: TFile[] }): Promise<VcardFile> {
 /** What each column of a table seems to hold, with a few of its values to check that against. */
 export function columns(ref: SheetRef) {
 	const { headers, rows } = tableAt(ref);
-	const uses = guessColumns(headers);
+	const uses = guessColumns(
+		headers,
+		rows.slice(0, 50).map((row) => row.map(cellText))
+	);
 	return headers.map((name, i) => {
 		const values: string[] = [];
 		for (const row of rows) {

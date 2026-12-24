@@ -318,7 +318,7 @@
 						<span>{clockWords(date.start)}</span>
 						{#if away && date.from !== null}
 							<span class="hint muted">
-								{tr('Your time: {time}', { time: localWords(date.from) })}
+								{tr('Your time: {time}', { time: localWords(date.from, date.start) })}
 							</span>
 						{/if}
 						{#if date.skipped}
@@ -354,7 +354,7 @@
 	}
 	fieldset {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
 		gap: 0 var(--s-3);
 		min-width: 0;
 		margin: 0;

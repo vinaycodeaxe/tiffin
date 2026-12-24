@@ -113,7 +113,7 @@
 					</span>
 					{#if event.from !== null && event.zone !== here}
 						<span class="hint muted">
-							{tr('Your time: {time}', { time: localWords(event.from) })}
+							{tr('Your time: {time}', { time: localWords(event.from, event.start) })}
 						</span>
 					{/if}
 					{#if event.location}<span class="hint"><bdi>{event.location}</bdi></span>{/if}
@@ -127,7 +127,7 @@
 											{clockWords(next.start)}
 											{#if next.from !== null && event.zone !== here}
 												<span class="muted">
-													({tr('Your time: {time}', { time: localWords(next.from) })})
+													({tr('Your time: {time}', { time: localWords(next.from, next.start) })})
 												</span>
 											{/if}
 										</li>

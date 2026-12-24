@@ -534,6 +534,10 @@
 						/>
 					{/if}
 				{/if}
+				<label class="check">
+					<input type="checkbox" bind:checked={safe} />
+					{tr('Guard the CSV against spreadsheet formulas')}
+				</label>
 				<div class="actions">
 					<Button
 						variant="primary"
@@ -547,10 +551,6 @@
 						{tr('Save CSV report')}
 					</Button>
 				</div>
-				<label class="check">
-					<input type="checkbox" bind:checked={safe} />
-					{tr('Guard the CSV against spreadsheet formulas')}
-				</label>
 			{/if}
 			<TaskStatus task={comparing} oncancel={() => worker.cancel()} />
 			<TaskStatus task={saving} oncancel={() => worker.cancel()} />
