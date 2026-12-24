@@ -8,17 +8,14 @@
  */
 import type { Pixels } from './pdf-blank';
 import { multiply } from './pdf-extract';
+import { bareName, isBold, isItalic, type FontStyle } from './pdf-fonts';
 import type { Area, LinkArea } from './pdf-layout';
 import { covered, touches, type Drawing } from './pdf-ops';
 import type { SlideParagraph, SlideRun, SlideText } from './pptx';
 
-export interface PageFont {
-	/** As in the PDF, e.g. 'ABCDEF+Calibri-BoldItalic'. */
-	name: string;
+export interface PageFont extends FontStyle {
 	/** What PDF.js would use instead: 'sans-serif', 'serif' or 'monospace'. */
 	fallback?: string;
-	bold?: boolean;
-	italic?: boolean;
 	vertical?: boolean;
 }
 
@@ -81,8 +78,6 @@ const SYMBOLS: Record<string, string> = { '\uf0b7': '•', '\uf0a7': '▪', '\uf
 /** Fonts from before Unicode that draw Indian scripts in place of Latin letters: their text reads as nonsense. */
 const LEGACY = /^(kruti|devlys|chanakya|shusha|shivaji|shree-?(dev|guj|tam|tel|kan|ban|pun|ori|lipi)|akruti|walkman|aps-|dv-?tt|gopika|terafont|lmg-|sutonny|anmollipi|gurbani|nudi|bamini)/i;
 
-const bare = (font: PageFont) => font.name.replace(/^[A-Z]{6}\+/, '').trim();
-
 /** Fonts that draw pictures in place of letters. Their usual list marks have a character of their own. */
 const PICTURES = /wingding|webding|dingbat|glyphicon|awesome|icon|ornament|marlett|bullet/i;
 const WINGDINGS: Record<string, string> = { '§': '▪', Ø: '➢', ü: '✓', q: '❑', v: '❖', n: '■', l: '●', u: '◆', à: '→', è: '➔', '¨': '□', o: '□' };
@@ -115,7 +110,7 @@ export function scrambled(items: TextItem[]): Set<string> {
 }
 
 const tidy = (text: string, font?: PageFont) =>
-	[...(font && /wingdings/i.test(bare(font)) ? [...text].map((c) => WINGDINGS[c] ?? c).join('') : text)]
+	[...(font && /wingdings/i.test(bareName(font)) ? [...text].map((c) => WINGDINGS[c] ?? c).join('') : text)]
 		.map((c) => SYMBOLS[c] ?? c)
 		.join('')
 		.replace(/[\p{Co}\p{Cc}\p{Cn}\ufffd]/gu, '')
@@ -195,8 +190,8 @@ export function pageRuns(items: TextItem[], drawn: Drawing[], view: number[], fo
 	const readable = (item: TextItem, owners: Drawing[]) => {
 		const style = font(item.fontName ?? '');
 		const text = plain(item.str!);
-		if (isOdd(text) || garbled.has(item.fontName ?? '') || style.vertical || LEGACY.test(bare(style))) return false;
-		if (PICTURES.test(bare(style)) && [...text].some((c) => /[\p{L}\p{N}]/u.test(c) && !(/wingdings/i.test(bare(style)) && WINGDINGS[c]))) return false;
+		if (isOdd(text) || garbled.has(item.fontName ?? '') || style.vertical || LEGACY.test(bareName(style))) return false;
+		if (PICTURES.test(bareName(style)) && [...text].some((c) => /[\p{L}\p{N}]/u.test(c) && !(/wingdings/i.test(bareName(style)) && WINGDINGS[c]))) return false;
 		// Digits and small letters as wide as they're tall are pictures too, whatever the font is called.
 		return !/^[0-9a-ln-vx-z]+$/.test(text) || !owners.every((d) => d.advance! / d.letters! >= 0.95);
 	};
@@ -615,7 +610,7 @@ const WHOLE = /\b(Deja Vu|Jet Brains|Sim Sun|Sim Hei|Ya Hei|Fang Song|Ping Fang)
 
 /** 'ABCDEF+TimesNewRomanPS-BoldMT' → 'Times New Roman', 'OpenSans-SemiBold' → 'Open Sans'. */
 export function officeFont(font: PageFont): string {
-	const name = bare(font);
+	const name = bareName(font);
 	const key = name.toLowerCase().replace(/[^a-z]/g, '');
 	for (const [pattern, family] of KNOWN) if (pattern.test(key)) return family;
 	const family = name
@@ -628,10 +623,6 @@ export function officeFont(font: PageFont): string {
 	return font.fallback === 'serif' ? 'Times New Roman' : font.fallback === 'monospace' ? 'Courier New' : 'Arial';
 }
 
-/** 'NimbusRomNo9L-MediItal' → 'MediItal', 'HelveticaNeueLTStd-BdIt' → 'BdIt'. */
-const styleOf = (f: PageFont) => /[-,]([A-Za-z]+)$/.exec(bare(f))?.[1] ?? '';
-const isBold = (f: PageFont) => !!f.bold || /bold|black|heavy|demi|^(cmbx|cmssbx|sfbx|ptmb|phvb)/i.test(bare(f)) || /^(medi(?!um)|bd|bl[kc]?(?![a-z]{3})|hv|xb)/i.test(styleOf(f));
-const isItalic = (f: PageFont) => !!f.italic || /italic|oblique|^(cmti|cmmi|cmsl|cmbxti|sfti|ptmri|ptmbi|phvro)/i.test(bare(f)) || /(^|[a-z])(it|ital|obl|ita)$|^i$/i.test(styleOf(f));
 const isMono = (f: PageFont) => f.fallback === 'monospace' || officeFont(f) === 'Courier New';
 
 /** PowerPoint sets Indian scripts in the "complex script" font; Windows has Nirmala UI for all of them. */

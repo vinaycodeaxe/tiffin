@@ -7,7 +7,7 @@ import { bool, bytesOf, makeFile, str } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	const doc = await openPdfjs(await bytesOf(f), f.name, ctx.assetUrl, str(params.password) || undefined);
+	const doc = await openPdfjs(await bytesOf(f), f.name, ctx.assetUrl, str(params.password) || undefined, { fontNames: true });
 	try {
 		const pages = await extractPages(doc, ctx, { images: bool(params.images) });
 		if (looksScanned(pages)) throw new ToolError(

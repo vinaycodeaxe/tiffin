@@ -477,11 +477,22 @@ const escapeMd = (s: string) => s.replace(/([\\`*_[\]])/g, '\\$1');
 
 export function spansToMarkdown(spans: Span[]): string {
 	return spans
-		.map((s) => {
+		.map((s, i) => {
 			if (!s.text.trim()) return s.text;
-			const lead = /^\s*/.exec(s.text)![0];
-			const trail = /\s*$/.exec(s.text)![0];
-			const core = s.text.trim();
+			let lead = /^\s*/.exec(s.text)![0];
+			let trail = /\s*$/.exec(s.text)![0];
+			let core = s.text.trim();
+			if ((s.bold || s.italic) && !s.code && !s.link) {
+				// Between a letter and punctuation, Markdown takes a marker for a plain asterisk: “1**: Results**”.
+				// Punctuation on that side goes outside the markers: “1: **Results**”.
+				const before = !lead && /[^\s\p{P}\p{S}]$/u.test(spans[i - 1]?.text ?? '') ? /^[\s\p{P}\p{S}]*/u.exec(core)![0] : '';
+				lead += escapeMd(before);
+				core = core.slice(before.length);
+				const after = !trail && /^[^\s\p{P}\p{S}]/u.test(spans[i + 1]?.text ?? '') ? /[\s\p{P}\p{S}]*$/u.exec(core)![0] : '';
+				trail = escapeMd(after) + trail;
+				core = core.slice(0, core.length - after.length);
+				if (!core) return lead + trail;
+			}
 			let md = s.code ? `\`${core.replace(/`/g, 'ˋ')}\`` : escapeMd(core);
 			if (!s.code) {
 				if (s.bold && s.italic) md = `***${md}***`;
