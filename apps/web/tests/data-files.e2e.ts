@@ -568,3 +568,93 @@ test('each file tool explains itself with an example of its own', async ({ page 
 		await expect(page.getByRole('alert')).toHaveCount(0);
 	}
 });
+
+test('once used, each file tool does the rest of its work offline too', async ({
+	page,
+	context,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+	let last = 0;
+	context.on('request', () => (last = Date.now()));
+	await page.goto('tools/calendar-file-maker');
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+	await page.getByRole('textbox', { name: 'Title' }).fill('Call');
+	await button(page, 'Add to the list').click();
+	for (const slug of [
+		'merge-spreadsheets',
+		'compare-spreadsheets',
+		'sqlite-viewer',
+		'parquet-viewer',
+		'email-file-viewer',
+		'contacts-converter'
+	]) {
+		await page.goto(`tools/${slug}`);
+		await button(page, 'Try an example').click();
+		await expect(page.getByRole('button', { name: /^(?:Save|PDF)/ }).first()).toBeEnabled();
+		await expect.poll(() => Date.now() - last, { intervals: [500] }).toBeGreaterThan(1500);
+	}
+	// Only what the service worker saved is left, not the browser's own cache.
+	const cdp = await context.newCDPSession(page);
+	await cdp.send('Network.clearBrowserCache');
+	await cdp.detach();
+	await context.setOffline(true);
+
+	const students = workbook({
+		Students: [
+			['Name', 'Phone'],
+			['Asha', '+91 98765 43210']
+		]
+	});
+	const table = upload('students.xlsx', students);
+	await page.goto('tools/merge-spreadsheets');
+	await picker(page).setInputFiles([table, csv('more.csv', 'Name,Phone\nRavi,0020\n')]);
+	expect(cells((await save(page, 'Save merged table'))[1])).toMatchObject({ C3: '0020' });
+	await page.goto('tools/compare-spreadsheets');
+	await picker(page).setInputFiles([table, csv('more.csv', 'Name,Phone\nRavi,0020\n')]);
+	expect(readZip((await save(page, 'Save Excel report'))[1])).toHaveProperty('xl/workbook.xml');
+	await page.goto('tools/split-spreadsheet');
+	await picker(page).setInputFiles(csv('visits.csv', 'City,Code\nPune,007\nDelhi,008\n'));
+	expect(Object.keys(readZip((await save(page, 'Save all as ZIP'))[1]))).toHaveLength(2);
+	await page.goto('tools/sqlite-viewer');
+	await button(page, 'Try an example').click();
+	expect((await save(page, 'Save as CSV'))[1].toString()).toContain('\r\n');
+	await page.goto('tools/parquet-viewer');
+	await picker(page).setInputFiles(upload('duckdb.parquet', fixture('duckdb.parquet')));
+	await expect(page.getByText('Rows 1 to 100 of 2,100')).toBeVisible();
+	await page.goto('tools/email-file-viewer');
+	await picker(page).setInputFiles(upload('hi.eml', eml('<p>Offline words</p>')));
+	expect(pdfText((await save(page, 'PDF'))[1])).toMatch(/Offline words/);
+	await page.goto('tools/contacts-converter');
+	await picker(page).setInputFiles(table);
+	expect((await save(page, 'Save contacts'))[1].toString()).toContain('+91 98765 43210');
+	await page.goto('tools/calendar-file-maker');
+	await tab(page, 'Check a file').click();
+	await button(page, 'Try an example').click();
+	await expect(page.getByRole('heading', { name: 'Team calendar' })).toBeVisible();
+});
+
+test.describe('when code doesn’t arrive', () => {
+	// Without the service worker, so the route sees every request.
+	test.use({ serviceWorkers: 'block' });
+
+	for (const [slug, missing, shown] of [
+		['merge-spreadsheets', /\/_app\/immutable\/.+\.js$/, '6 rows, 8 columns'],
+		['parquet-viewer', /\/_app\/immutable\/.+\.js$/, 'example-trips.parquet'],
+		['sqlite-viewer', /\.wasm$/, 'customers']
+	] as const)
+		test(`${slug} says so, and carries on after another try`, async ({ page, guard }) => {
+			guard.allow(/^(?:Failed to load resource|Exception loading sqlite3)/);
+			await page.goto(`tools/${slug}`);
+			await expect(button(page, 'Try an example')).toBeVisible();
+			await page.waitForLoadState('networkidle');
+			await page.route(missing, (route) => route.abort());
+			await button(page, 'Try an example').click();
+			const failed = page.getByRole('alert').filter({ hasText: "This tool couldn't load." });
+			await expect(failed).toBeVisible();
+			await page.unroute(missing);
+			await failed.getByRole('button', { name: 'Try again' }).click();
+			await expect(page.getByRole('heading', { name: shown })).toBeVisible();
+			await expect(page.getByRole('alert')).toHaveCount(0);
+		});
+});

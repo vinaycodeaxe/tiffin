@@ -51,7 +51,8 @@ describe('a tool that cannot load its code', () => {
 			'Importing a module script failed.',
 			'Failed to fetch',
 			'Load failed',
-			'NetworkError when attempting to fetch resource.'
+			'NetworkError when attempting to fetch resource.',
+			'Aborted(both async and sync fetching of the wasm failed)'
 		])
 			expect(isLoadFailure(message), message).toBe(true);
 		expect(isLoadFailure('This PDF is encrypted.')).toBe(false);

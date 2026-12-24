@@ -34,9 +34,9 @@ export function shouldSaveAllTools(
 	return c.effectiveType === '4g' && (c.type === 'wifi' || c.type === 'ethernet');
 }
 
-/** Errors browsers report when code or a file can't be fetched (offline, or gone after an update). */
+/** What browsers and WebAssembly engines report when code or a file can't be fetched (offline, or gone after an update). */
 const LOAD_FAILURE =
-	/dynamically imported module|Importing a module script failed|Failed to fetch|Load failed|NetworkError/i;
+	/dynamically imported module|Importing a module script failed|Failed to fetch|Load failed|NetworkError|fetching of the wasm failed/i;
 
 export const isLoadFailure = (message: string | undefined): boolean =>
 	LOAD_FAILURE.test(message ?? '');
