@@ -35,10 +35,10 @@
 		Period,
 		{ text: string; tone: 'local' | 'warning' | 'danger' | 'neutral' }
 	> = {
-		valid: { text: uiLabel('In date: {days} days left'), tone: 'local' },
-		soon: { text: uiLabel('Ends soon: {days} days left'), tone: 'warning' },
-		future: { text: uiLabel('Not valid yet: starts in {days} days'), tone: 'warning' },
-		expired: { text: uiLabel('Expired {days} days ago'), tone: 'danger' },
+		valid: { text: uiLabel('In date. Days left: {days}'), tone: 'local' },
+		soon: { text: uiLabel('Ends soon. Days left: {days}'), tone: 'warning' },
+		future: { text: uiLabel('Not valid yet. Days to go: {days}'), tone: 'warning' },
+		expired: { text: uiLabel('Expired. Days ago: {days}'), tone: 'danger' },
 		unknown: { text: uiLabel('Dates can’t be read'), tone: 'warning' }
 	};
 	/** Enough to look through. A certificate can list tens of thousands of names. */
@@ -160,7 +160,7 @@
 		const link = chain?.links[i];
 		const print = prints[i];
 		const parts = (list: Certificate['subject']) =>
-			list.flatMap((p) => row(tr(p.label), [p.value]));
+			[...list].reverse().flatMap((p) => row(tr(p.label), [p.value]));
 		const by = link?.issuer ?? null;
 		const checked =
 			item.kind === 'request'
@@ -229,7 +229,9 @@
 								? tr('No')
 								: item.pathLength === null
 									? tr('Yes')
-									: tr('Yes, with up to {count} more levels below it', { count: item.pathLength })
+									: item.pathLength
+										? tr('Yes, with up to {count} authorities below it', { count: item.pathLength })
+										: tr('Yes, for sites but not for other authorities')
 					]),
 					...row(
 						tr('Meant for'),
@@ -338,7 +340,7 @@
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if unread}
 		<p role="alert">
-			{tr('{count} blocks couldn’t be read. They may be damaged or another kind of file.', {
+			{tr('Blocks that couldn’t be read: {count}. They may be damaged or another kind of file.', {
 				count: unread
 			})}
 		</p>
@@ -346,9 +348,7 @@
 
 	{#if items.length}
 		<p role="status">
-			{tr(items.length === 1 ? 'Read {count} item.' : 'Read {count} items.', {
-				count: items.length
-			})}
+			{tr('Items read: {count}.', { count: items.length })}
 			{tr(
 				'Reading a certificate doesn’t prove it’s trusted. It can’t tell whether the issuer has cancelled it or whether a site really uses it.'
 			)}
@@ -448,7 +448,9 @@
 							<Chip>{tr('Signing request')}</Chip>
 						{:else}
 							<Chip tone={PERIODS[period.state].tone}>
-								{tr(PERIODS[period.state].text, { days: period.days })}
+								{tr(PERIODS[period.state].text, {
+									days: period.days.toLocaleString(language.current)
+								})}
 							</Chip>
 							{#if item.ca}<Chip>{tr('Certificate authority')}</Chip>{/if}
 							{#if isSelfIssued(item)}<Chip>{tr('Issued by itself')}</Chip>{/if}

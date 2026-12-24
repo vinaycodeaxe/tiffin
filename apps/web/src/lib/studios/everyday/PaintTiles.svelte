@@ -86,7 +86,7 @@
 			);
 			if (p.cost) lines.push({ name: tr('Cost'), value: cost(p.cost) });
 			return {
-				main: tr(p.cans === 1n ? '{count} can' : '{count} cans', { count: String(p.cans) }),
+				main: tr('Cans: {count}', { count: String(p.cans) }),
 				lines
 			};
 		}
@@ -98,7 +98,7 @@
 		);
 		if (t.cost) lines.push({ name: tr('Cost'), value: cost(t.cost) });
 		return {
-			main: tr(t.boxes === 1n ? '{count} box' : '{count} boxes', { count: String(t.boxes) }),
+			main: tr('Boxes: {count}', { count: String(t.boxes) }),
 			lines
 		};
 	});

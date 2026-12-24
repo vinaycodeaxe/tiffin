@@ -225,7 +225,7 @@ describe('notebook', () => {
 				{ name: 'a.txt', text: 'keep me' },
 				{ name: 'b.txt', text: 'new' }
 			])
-		).resolves.toEqual({ added: 1, skipped: 1 });
+		).resolves.toMatchObject({ added: [{ text: 'new' }], skipped: 1 });
 		expect(texts()).toEqual(['keep me', 'new']);
 		expect(newNote('x').pinned).toBe(false);
 	});

@@ -155,11 +155,14 @@
 		{@const { report, file } = result}
 		<h2>{tr('What was removed')}</h2>
 		<p role="status">
-			{tr('{total} values from {entries} requests to {sites} sites. Only names are shown here.', {
-				total,
-				entries: report.entries,
-				sites: report.sites
-			})}
+			{tr(
+				'Values removed: {total}. Requests: {entries}. Sites: {sites}. Only names are shown here.',
+				{
+					total,
+					entries: report.entries,
+					sites: report.sites
+				}
+			)}
 		</p>
 		{#if report.removed.length}
 			<ul class="groups">
@@ -221,7 +224,10 @@
 			<div class="task-actions">
 				<p role="status">
 					{left.count
-						? tr('“{text}” is still there {count} times.', { text: left.text, count: left.count })
+						? tr('“{text}” is still in the file. Times found: {count}', {
+								text: left.text,
+								count: left.count
+							})
 						: tr('“{text}” isn’t in the cleaned file.', { text: left.text })}
 				</p>
 				{#if left.count}

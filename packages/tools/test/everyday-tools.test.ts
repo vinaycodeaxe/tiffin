@@ -289,6 +289,16 @@ describe('email signatures', () => {
 		expect(make({ note: 'One\n\nTwo' }).text).toMatch(/example\n\nOne\nTwo$/);
 	});
 
+	it('gives each style once, because Outlook doesn’t always keep the last', () => {
+		const { html } = makeSignature(sampleSignature());
+		for (const [, style] of html.matchAll(/style="([^"]*)"/g)) {
+			const names = style!.split(';').filter(Boolean).map((rule) => rule.split(':')[0]);
+			expect(new Set(names).size, style).toBe(names.length);
+		}
+		expect(html).toContain('target="_blank"');
+		expect(html).not.toMatch(/href="(?:mailto|tel):[^>]*target/);
+	});
+
 	it('checks each field, and whether the accent can be read on white', () => {
 		expect(() => make({ name: ' ' })).toThrow(/name/);
 		expect(() => make({ email: 'asha@example' })).toThrow(/Email/);

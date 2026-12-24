@@ -196,7 +196,7 @@ export class Notebook {
 	/** Add notes from files, all or none. Throws a ToolError that says why a file can't be used. */
 	async import(
 		files: { name: string; text: string }[]
-	): Promise<{ added: number; skipped: number }> {
+	): Promise<{ added: Note[]; skipped: number }> {
 		await this.flush();
 		const added: Note[] = [];
 		let skipped = 0;
@@ -209,6 +209,6 @@ export class Notebook {
 			if (added.length) await this.#store.add(added);
 			this.#list(await this.#store.all());
 		});
-		return { added: added.length, skipped };
+		return { added, skipped };
 	}
 }

@@ -50,13 +50,13 @@ test('paint and tile estimator takes off openings and buys whole cans and boxes'
 	// 440 sq ft of wall less a door and a window, two coats at 110 sq ft to a litre, and 10% extra.
 	await expect(result).toContainText('403 sq ft');
 	await expect(result).toContainText('8.06 L');
-	await expect(result.locator('.answer')).toHaveText('3 cans');
+	await expect(result.locator('.answer')).toHaveText('Cans: 3');
 	await page.getByLabel('Price per can (optional)').fill('1250.50');
 	await expect(result).toContainText('₹3,751.50');
 
 	await radio(page, 'Tiles').click();
 	await button(page, 'Try example').click();
-	await expect(result.locator('.answer')).toHaveText('9 boxes');
+	await expect(result.locator('.answer')).toHaveText('Boxes: 9');
 	await expect(result).toContainText('Tiles needed, with extra35');
 	await layout(page);
 	await page.getByLabel('Tile width').fill('0');

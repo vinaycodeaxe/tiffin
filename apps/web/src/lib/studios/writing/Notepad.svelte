@@ -108,13 +108,13 @@
 			const { added, skipped } = await book.import(texts);
 			if (book.problem) return;
 			toasts.show({
-				kind: added ? 'success' : 'info',
-				title: added
-					? phrase(added === 1 ? 'Added {count} note' : 'Added {count} notes', { count: added })
+				kind: added.length ? 'success' : 'info',
+				title: added.length
+					? phrase('Notes added: {count}', { count: added.length })
 					: 'No new notes in that file',
 				body: skipped ? 'Empty notes and notes you already have were left out.' : undefined
 			});
-			if (added === 1) await book.select(book.notes.find((n) => !n.pinned)!.id);
+			if (added.length === 1) await book.select(added[0]!.id);
 		} catch (e) {
 			error = e instanceof ToolError ? e.detail : fileError(e);
 		}
@@ -194,11 +194,9 @@
 			/>
 			<p class="muted small" role="status">
 				{#if query.trim()}
-					{tr('{count} of {total} notes', { count: found.length, total: book.notes.length })}
+					{tr('Notes: {count} of {total}', { count: found.length, total: book.notes.length })}
 				{:else if book.notes.length}
-					{tr(book.notes.length === 1 ? '{count} note' : '{count} notes', {
-						count: book.notes.length
-					})}
+					{tr('Notes: {count}', { count: book.notes.length })}
 				{:else}
 					{book.status === 'loading' ? tr(STATUS.loading) : tr('No saved notes yet')}
 				{/if}
@@ -309,7 +307,7 @@
 			/>
 			{#if confirming}
 				<span role="alert">
-					{tr('Delete all {count} notes for good?', { count: book.notes.length })}
+					{tr('Delete all notes for good ({count})?', { count: book.notes.length })}
 				</span>
 				<Button variant="danger" icon="trash" onclick={removeAll}>{tr('Delete all')}</Button>
 				<Button variant="ghost" onclick={() => (confirming = false)}>{tr('Cancel')}</Button>

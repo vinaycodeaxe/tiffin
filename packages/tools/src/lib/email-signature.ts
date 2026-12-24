@@ -145,14 +145,15 @@ export function makeSignature(details: SignatureDetails): Signature {
 	const font = SIGNATURE_FONTS[d.font];
 	const table = (style: string, rows: string) =>
 		`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${style}">${rows}</table>`;
-	const text = `font-family:${escape(font)};font-size:13px;line-height:19px;color:#333333;`;
-	const row = (html: string, style = '') => `<tr><td style="${text}${style}">${html}</td></tr>`;
+	const row = (html: string, { size = 13, line = 19, colour = '#333333', more = '' } = {}) =>
+		`<tr><td style="font-family:${escape(font)};font-size:${size}px;line-height:${line}px;color:${colour};${more}">${html}</td></tr>`;
+	// A new tab suits websites. For mail and phone links it can leave an empty one behind.
 	const anchor = (href: string, label: string) =>
-		`<a href="${escape(href)}" target="_blank" style="color:${d.accent};text-decoration:none;">${escape(label)}</a>`;
+		`<a href="${escape(href)}"${/^http/.test(href) ? ' target="_blank"' : ''} style="color:${d.accent};text-decoration:none;">${escape(label)}</a>`;
 
-	const rows = [row(escape(d.name), `font-size:16px;line-height:22px;font-weight:bold;color:${d.accent};`)];
+	const rows = [row(escape(d.name), { size: 16, line: 22, colour: d.accent, more: 'font-weight:bold;' })];
 	const job = [d.role, d.company].filter(Boolean).map(escape).join(' &middot; ');
-	if (job) rows.push(row(job, 'padding-bottom:6px;'));
+	if (job) rows.push(row(job, { more: 'padding-bottom:6px;' }));
 	const contact = [
 		d.phone && (d.tel ? anchor(`tel:${d.tel}`, d.phone) : escape(d.phone)),
 		d.email && anchor(`mailto:${d.email}`, d.email)
@@ -160,8 +161,8 @@ export function makeSignature(details: SignatureDetails): Signature {
 	if (contact.length) rows.push(row(contact.join(' &nbsp;|&nbsp; ')));
 	if (d.website) rows.push(row(anchor(d.website, d.websiteText)));
 	if (d.address.trim()) rows.push(row(lines(d.address).map(escape).join('<br>')));
-	if (d.links.length) rows.push(row(d.links.map((l) => anchor(l.url, l.label)).join(' &nbsp;|&nbsp; '), 'padding-top:6px;'));
-	if (d.note.trim()) rows.push(row(lines(d.note).map(escape).join('<br>'), 'padding-top:10px;font-size:11px;line-height:15px;color:#666666;'));
+	if (d.links.length) rows.push(row(d.links.map((l) => anchor(l.url, l.label)).join(' &nbsp;|&nbsp; '), { more: 'padding-top:6px;' }));
+	if (d.note.trim()) rows.push(row(lines(d.note).map(escape).join('<br>'), { size: 11, line: 15, colour: '#666666', more: 'padding-top:10px;' }));
 	const body = table('', rows.join(''));
 
 	const alt = d.company ? `${d.company} logo` : 'Logo';

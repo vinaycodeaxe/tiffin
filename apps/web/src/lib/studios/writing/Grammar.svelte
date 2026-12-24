@@ -304,10 +304,14 @@
 		{#if engine !== 'ready'}
 			<div class="tile engine">
 				<p>
-					{tr(
-						'The checker downloads once: up to {size}. After that it works offline, and you can remove it in Settings.',
-						{ size: pack ? formatBytes(packBytes(pack)) : '20 MB' }
-					)}
+					{#if pack}
+						{tr(
+							'The checker downloads once: up to {size}. After that it works offline, and you can remove it in Settings.',
+							{ size: formatBytes(packBytes(pack)) }
+						)}
+					{:else if engine === 'missing'}
+						{tr('You’re offline. Connect once to download the checker.')}
+					{/if}
 				</p>
 				{#if engine === 'downloading'}
 					<progress max="1" value={fetched} aria-label={tr('Downloading the checker')}></progress>
@@ -399,9 +403,7 @@
 						{tr('Suggestions will appear here.')}
 					{:else if issues.length}
 						<strong>
-							{tr(issues.length === 1 ? '{count} suggestion' : '{count} suggestions', {
-								count: issues.length
-							})}
+							{tr('Suggestions: {count}', { count: issues.length })}
 						</strong>
 					{:else}
 						{tr('Nothing found. The checker misses some mistakes, so read it through once.')}

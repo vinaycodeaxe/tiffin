@@ -101,7 +101,7 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 	const search = page.getByLabel('Your name, email or account number');
 	await search.fill('asha canary');
 	await button(page, 'Search').click();
-	await expect(panel).toContainText('“asha canary” is still there 1 times.');
+	await expect(panel).toContainText('“asha canary” is still in the file. Times found: 1');
 	await button(page, 'Remove it everywhere').click();
 	await search.fill('asha canary');
 	await button(page, 'Search').click();
