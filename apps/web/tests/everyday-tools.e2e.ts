@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { captureClipboard, expect, test } from './fixtures';
+import { expectAccessible } from './formats';
 import { layout, nothingStored } from './layout';
 import { narrow } from './publishing';
 
@@ -36,7 +37,7 @@ test('land converter uses the state’s size, accepts a corrected one and copies
 	await button(page, 'Use 14,400 again').click();
 	await expect(size).toHaveValue('14400');
 
-	await page.getByLabel('Land area').fill('-2');
+	await page.getByRole('textbox', { name: 'Land area' }).fill('-2');
 	await expect(page.getByRole('alert')).toContainText('Land area');
 	await button(page, 'Reset').click();
 	await expect(answer).toHaveText('0.625 Acre');
@@ -130,6 +131,8 @@ test('keyboard tester lights keys, counts several together and always lets go', 
 	await expect(key('Tab')).toHaveClass(/tested/);
 	await expect(key('Slash')).toHaveClass(/tested/);
 	await expect(page.getByRole('application')).toBeFocused();
+	await layout(page);
+	await expect(page.getByRole('application')).toBeFocused();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 
 	// The keyboard's own way out.
@@ -165,6 +168,7 @@ test('screen test fills the screen, never changes fast and has a way out', async
 	for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
 	await expect(dialog.getByRole('status')).toContainText('Black');
 	await expect(stage).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+	await expectAccessible(page);
 	const exit = dialog.getByRole('button', { name: 'Exit' });
 	await dialog.getByRole('button', { name: 'Hide' }).click();
 	await expect(exit).toBeHidden();

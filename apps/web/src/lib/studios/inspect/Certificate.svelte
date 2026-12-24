@@ -558,8 +558,8 @@
 		display: grid;
 		gap: var(--s-2);
 		padding: var(--s-3);
+		border: 1px solid var(--line);
 		border-radius: var(--r-input);
-		background: var(--tile);
 	}
 	.chain ol {
 		display: grid;

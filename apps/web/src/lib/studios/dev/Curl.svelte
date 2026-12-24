@@ -191,6 +191,9 @@
 	.tile.warning .check {
 		flex-wrap: nowrap;
 	}
+	.check input {
+		flex: none;
+	}
 	.warning :global(svg) {
 		flex: none;
 		color: var(--warning);

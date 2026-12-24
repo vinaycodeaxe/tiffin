@@ -115,11 +115,11 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 	await page.getByRole('checkbox', { name: /^Also remove what the websites sent back/ }).uncheck();
 	const search = page.getByLabel('Your name, email or account number');
 	await search.fill('asha canary');
-	await button(page, 'Search').click();
+	await panel.getByRole('button', { name: 'Search' }).click();
 	await expect(panel).toContainText('“asha canary” is still in the file. Times found: 1');
 	await button(page, 'Remove it everywhere').click();
 	await search.fill('asha canary');
-	await button(page, 'Search').click();
+	await panel.getByRole('button', { name: 'Search' }).click();
 	await expect(panel).toContainText('“asha canary” isn’t in the cleaned file.');
 	expect(await save()).toContain('{\\"name\\":\\"REMOVED\\"}');
 	await nothingStored(page, /canary/i);

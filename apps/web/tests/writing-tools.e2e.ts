@@ -10,7 +10,7 @@ test.beforeEach(narrow);
 test.describe('private notepad', () => {
 	const open = async (page: Page) => {
 		await page.goto('tools/private-notepad');
-		await expect(page.getByRole('region', { name: 'Your notes' })).not.toContainText(
+		await expect(page.getByRole('region', { name: 'Your notes', exact: true })).not.toContainText(
 			'Opening your notes'
 		);
 	};
@@ -39,7 +39,7 @@ test.describe('private notepad', () => {
 		await page.reload();
 		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
 		await showList(page);
-		const list = page.getByRole('region', { name: 'Your notes' });
+		const list = page.getByRole('region', { name: 'Your notes', exact: true });
 		await expect(list.getByRole('listitem')).toHaveCount(2);
 		await page.getByLabel('Search notes').fill('RESUME canary');
 		await expect(list.getByRole('listitem')).toHaveCount(1);
