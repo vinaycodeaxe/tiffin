@@ -18,7 +18,7 @@ async function olderTab(context: BrowserContext) {
 		() =>
 			new Promise<() => Promise<number>>((ready, reject) => {
 				const open = indexedDB.open('tiffin');
-				open.onerror = () => reject(open.error);
+				open.onerror = () => reject(new Error(open.error?.message));
 				open.onsuccess = () =>
 					ready(
 						() =>

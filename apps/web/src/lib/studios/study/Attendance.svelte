@@ -111,9 +111,9 @@
 		<Field label={tr('Target attendance (%)')} bind:value={target} />
 		<Rows
 			bind:items={courses}
-			title={(index) => tr('Subject {index}', { index })}
+			title={(index: number) => tr('Subject {index}', { index })}
 			addLabel={tr('Add subject')}
-			removeLabel={(index) => tr('Remove subject {index}', { index })}
+			removeLabel={(index: number) => tr('Remove subject {index}', { index })}
 			max={MAX_COURSES}
 			create={blank}
 		>

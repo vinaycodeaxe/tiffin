@@ -2,7 +2,7 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-The catalogue has 196 tasks: 75 file transformations and 121 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+The catalogue has 212 tasks: 79 file transformations and 133 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
 Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. Each category has a page of its own, such as [PDF tools](https://tiffin.tools/tools/pdf). **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
 
@@ -21,7 +21,7 @@ Tiffin follows your device's light or dark setting. The sun or moon button switc
 These interactive tools work offline after first use. They are not recipe steps. They keep inputs and results off the shelf, even if you keep the shelf between visits. Files already on your shelf stay there.
 
 - **Privacy and integrity:** inspect file types, redact text, clean tracking links, review hidden XLSX content by count, mask CSV or JSON fields, and check backups against a SHA-256 manifest. Keep manifests private: they contain names and checksums. These checks cannot guarantee safety or anonymity.
-- **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect or present PDFs, fit pages to paper, extract embedded pictures, interleave duplex scans or annotate a copy. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
+- **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect or present PDFs, fit pages to paper, extract embedded pictures, interleave duplex scans, annotate a copy or turn an exported WhatsApp chat into a PDF. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
 - **Images and design:** browse and edit photos, pick exact colours, compare pixels, animate stills or inspect GIF frames, plan prints, split tiles and make contact sheets, sprite atlases or text art. Try colour keys, palettes, textures, SVG optimisation, local fonts and responsive CSS.
 - **Audio and video:** test a microphone, camera and speakers, inspect streams and spectrograms, trim pauses, edit sound or practise with a metronome. Reframe or retime a clip, or use Screen recording redactor to cover areas and mute selected times. Review the exported clip before saving.
 - **Text and development:** inspect Unicode, find repeated phrases, format captions, split threads, extract lists or make code snapshots. Check version ranges, prepare query strings and change descriptions, build ignore files or preview browser features and shortcuts.
