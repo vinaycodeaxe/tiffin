@@ -122,10 +122,9 @@
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
 		params = resolveParams(tool.params, {});
-		if (tool.privateWorkspace) {
-			const transfer = ui.takeTemporary(tool.id);
-			if (transfer.length) addTFiles(transfer);
-		} else if (ui.handoff.length) {
+		const transfer = ui.takeTemporary(tool.id);
+		if (transfer.length) addTFiles(transfer);
+		else if (!tool.privateWorkspace && ui.handoff.length) {
 			const picked = shelf.get(ui.handoff);
 			sample = picked.length === 1 && picked[0]?.from === 'sample';
 			addTFiles(picked);

@@ -134,6 +134,22 @@ function hasDarkArea(level: Float32Array, across: number, down: number, paper: n
 	return reached < total;
 }
 
+/** A filled circle: marked all over, and clear in the corners around it. */
+function isDisc(ink: Uint8Array, width: number, x1: number, y1: number, x2: number, y2: number): boolean {
+	const [rx, ry] = [(x2 - x1 + 1) / 2, (y2 - y1 + 1) / 2];
+	let [inside, gaps, corners] = [0, 0, 0];
+	for (let y = y1; y <= y2; y++)
+		for (let x = x1; x <= x2; x++) {
+			const distance = Math.hypot((x + 0.5 - x1) / rx - 1, (y + 0.5 - y1) / ry - 1);
+			const marked = ink[y * width + x] !== 0;
+			if (distance < 0.85) {
+				inside++;
+				if (!marked) gaps++;
+			} else if (distance > 1.15 && marked) corners++;
+		}
+	return gaps <= inside * 0.08 && corners <= inside * 0.04;
+}
+
 /** True when every mark is a speck, a punch hole, a streak from the scanner's glass or part of a dark edge. */
 function onlyScannerMarks(ink: Uint8Array, width: number, height: number, unit: number): boolean {
 	const specks: { x: number; y: number; w: number; h: number }[] = [];
@@ -146,7 +162,6 @@ function onlyScannerMarks(ink: Uint8Array, width: number, height: number, unit: 
 		let y1 = height;
 		let x2 = 0;
 		let y2 = 0;
-		let size = 0;
 		/** Distance from the nearest edge, as a share of the page, of the pixel furthest in. */
 		let depth = 0;
 		ink[start] = 2;
@@ -154,7 +169,6 @@ function onlyScannerMarks(ink: Uint8Array, width: number, height: number, unit: 
 		for (let i = queue.pop(); i !== undefined; i = queue.pop()) {
 			const x = i % width;
 			const y = (i - x) / width;
-			size++;
 			if (x < x1) x1 = x;
 			if (x > x2) x2 = x;
 			if (y < y1) y1 = y;
@@ -174,7 +188,9 @@ function onlyScannerMarks(ink: Uint8Array, width: number, height: number, unit: 
 		const w = (x2 - x1 + 1) / unit;
 		const h = (y2 - y1 + 1) / unit;
 		const touches = x1 <= 1 || y1 <= 1 || x2 >= width - 2 || y2 >= height - 2;
-		if (depth <= (touches ? 0.06 : 0.025)) continue;
+		if (touches && depth <= 0.06) continue;
+		// Along the edge: bits and lines of the scanner's lid. A page number can be as close to it.
+		if (depth <= 0.025 && ((w < 5 && h < 5) || Math.max(w, h) >= 4 * Math.min(w, h))) continue;
 		if (w < 5 && h < 5) {
 			specks.push({ x: x1 / unit, y: y1 / unit, w, h });
 			if (specks.length > 60) return false;
@@ -186,7 +202,8 @@ function onlyScannerMarks(ink: Uint8Array, width: number, height: number, unit: 
 		}
 		const cx = (x1 + x2) / 2 / width;
 		const cy = (y1 + y2) / 2 / height;
-		const round = w >= 8 && w <= 30 && h >= 8 && h <= 30 && Math.abs(w - h) <= 0.25 * Math.max(w, h) && size / (unit * unit) >= w * h * 0.6;
+		// 5 to 10 mm across. The digits of a page number can run together to something as large, but not as round.
+		const round = Math.min(w, h) >= 13 && Math.max(w, h) <= 30 && Math.abs(w - h) <= 0.15 * Math.max(w, h) && isDisc(ink, width, x1, y1, x2, y2);
 		if (round && Math.min(cx, 1 - cx, cy, 1 - cy) <= 0.12 && ++holes <= 8) continue;
 		return false;
 	}

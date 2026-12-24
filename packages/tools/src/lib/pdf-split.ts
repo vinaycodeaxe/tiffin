@@ -20,6 +20,7 @@ import {
 	PDFString,
 	type PDFObject
 } from '@cantoo/pdf-lib';
+import type { RunContext } from '@tiffin/core';
 import { savePdf } from './pdf';
 import { span, type Bookmark } from './pdf-parts';
 
@@ -126,15 +127,18 @@ export function topBookmarks(doc: PDFDocument): TopBookmarks {
 	const root = attempt(() => doc.catalog.lookup(n('Outlines')));
 	if (!(root instanceof PDFDict)) return { marks: [] };
 	const to = new Destinations(doc);
-	// A bookmark that only groups others opens where the first of them does.
+	// A bookmark that only groups others opens where the first of them does. Damaged ones lead in circles, so each is looked into once.
+	const known = new Map<PDFDict, number | undefined>();
 	const opens = (item: PDFDict, depth = 0): number | undefined => {
-		const page = to.page(item);
-		if (page !== undefined || depth > 8) return page;
-		for (const below of outlineItems(item)) {
-			const first = opens(below, depth + 1);
-			if (first !== undefined) return first;
+		if (known.has(item)) return known.get(item);
+		known.set(item, undefined);
+		let page = to.page(item);
+		for (const below of page === undefined && depth < 50 ? outlineItems(item) : []) {
+			page = opens(below, depth + 1);
+			if (page !== undefined) break;
 		}
-		return undefined;
+		known.set(item, page);
+		return page;
 	};
 	const read = (items: PDFDict[]) =>
 		items.flatMap((item) => {
@@ -162,6 +166,8 @@ export function topBookmarks(doc: PDFDocument): TopBookmarks {
 
 /** Resources that content streams refer to by name. */
 const NAMED = ['XObject', 'Font', 'Pattern', 'Shading', 'ColorSpace', 'ExtGState', 'Properties'].map(n);
+/** Colour spaces that apply without being named. */
+const UNNAMED = new Set(['DefaultGray', 'DefaultRGB', 'DefaultCMYK'].map(n));
 
 /** Every name in a page's content (more than its resources: harmless), or null when it can't be read. */
 function contentNames(page: PDFPageLeaf): Set<PDFName> | null {
@@ -214,6 +220,15 @@ export class PageCopier {
 	private readonly nodes: (PDFPageLeaf | undefined)[] = [];
 	private readonly shared = new Set<PDFDict>();
 
+	/** Copies don't carry the form, so answers that readers were to draw are drawn first. */
+	static async of(doc: PDFDocument, ctx: Pick<RunContext, 'assetUrl' | 'log'>): Promise<PageCopier> {
+		if (doc.catalog.getAcroForm()) {
+			const { drawAnswers } = await import('./pdf-edit');
+			if (!(await drawAnswers(doc, ctx))) ctx.log('Some form answers can’t be drawn, so they’re missing from the new file. Print the original to PDF to keep them.');
+		}
+		return new PageCopier(doc);
+	}
+
 	constructor(private readonly src: PDFDocument) {
 		this.pages = src.getPages();
 		this.refs = new Set(this.pages.map((p) => p.ref));
@@ -254,7 +269,7 @@ export class PageCopier {
 		const kept = resources.clone(context);
 		for (const [key, group] of groups) {
 			const next = context.obj({});
-			for (const [name, item] of group.entries()) if (used.has(name)) next.set(name, item);
+			for (const [name, item] of group.entries()) if (used.has(name) || UNNAMED.has(name)) next.set(name, item);
 			kept.set(key, next);
 		}
 		if (borrowsResources(kept)) return page;
@@ -278,6 +293,9 @@ export class PageCopier {
 			dropDeadLinks(node);
 			out.addPage(PDFPage.of(node, ref, out));
 		}
+		// Which layers are hidden belongs to the document, not to its pages.
+		const layers = this.src.catalog.get(n('OCProperties'));
+		if (layers) out.catalog.set(n('OCProperties'), copier.copy(layers));
 		return savePdf(out);
 	}
 

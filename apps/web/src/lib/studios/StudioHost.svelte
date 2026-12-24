@@ -148,8 +148,8 @@
 	}
 
 	onMount(async () => {
-		if (tool.temporary) files = ui.takeTemporary(tool.id);
-		else if (ui.handoff.length) {
+		files = ui.takeTemporary(tool.id);
+		if (!files.length && !tool.temporary && ui.handoff.length) {
 			files = shelf.get(ui.handoff);
 			ui.handoff = [];
 		}

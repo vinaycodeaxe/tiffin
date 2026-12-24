@@ -14,7 +14,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	requireEditable(pdf);
 	const { doc } = pdf;
 	const count = doc.getPageCount();
-	const copier = new PageCopier(doc);
+	const save = async (pages: number[]) => (await PageCopier.of(doc, ctx)).save(pages);
 	const pagesText = str(params.pages, 'all');
 	const result = (bytes: Uint8Array, suffix: string, name = f.name): TFile =>
 		makeFile(renameFile(name, { suffix }), PDF_MIME, u8Part(bytes));
@@ -47,24 +47,24 @@ export const run: RunFn = async (files, params, ctx) => {
 			if (idx.size >= count) throw new ToolError("That would delete every page.", 'Leave at least one page.');
 			const keep = doc.getPageIndices().filter((i) => !idx.has(i));
 			ctx.log(phrase('Removed {size} page(s), kept {count}', { size: idx.size, count: keep.length }));
-			return [result(await copier.save(keep), 'edited')];
+			return [result(await save(keep), 'edited')];
 		}
 		case 'extract': {
 			const idx = ranges(pagesText, count);
 			if (!idx.length) throw new ToolError('No pages matched that range.');
 			ctx.log(phrase('Extracted {count} page(s)', { count: idx.length }));
-			return [result(await copier.save(idx), 'extract')];
+			return [result(await save(idx), 'extract')];
 		}
 		case 'reorder': {
 			const idx = ranges(pagesText, count);
 			// Pages not mentioned keep their relative order at the end.
 			const rest = doc.getPageIndices().filter((i) => !idx.includes(i));
 			ctx.log('Reordered pages');
-			return [result(await copier.save([...idx, ...rest]), 'reordered')];
+			return [result(await save([...idx, ...rest]), 'reordered')];
 		}
 		case 'reverse': {
 			ctx.log('Reversed page order');
-			return [result(await copier.save(doc.getPageIndices().reverse()), 'reversed')];
+			return [result(await save(doc.getPageIndices().reverse()), 'reversed')];
 		}
 		case 'split': {
 			const mode = str(params.splitMode, 'each');
@@ -82,6 +82,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			}
 			if (!groups.length) throw new ToolError('Nothing to split with those settings.');
 			if (groups.length > 1000) throw new ToolError('That would create more than 1000 files.', 'Use larger groups.');
+			const copier = await PageCopier.of(doc, ctx);
 			const out: TFile[] = [];
 			for (let g = 0; g < groups.length; g++) {
 				throwIfAborted(ctx.signal);

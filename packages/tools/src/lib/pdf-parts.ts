@@ -110,12 +110,17 @@ export async function packPages<T extends { length: number }>(
 			to = from + Math.min(to - from - 1, Math.max(1, share));
 			file = await make(from, to);
 		}
-		// The estimate can be high too: take more pages while they fit.
+		// The estimate can be high too: take as many more pages as should fit, then close in on the most that do.
 		while (file.length <= limit && to < count && to + 1 < tooMany) {
-			const next = await make(from, to + 1);
-			if (next.length > limit) break;
-			file = next;
-			to++;
+			const most = Math.min(count, tooMany - 1) - to;
+			const guess = Math.floor(((limit - file.length) * (to - from)) / file.length);
+			const step = Math.max(1, Math.min(most, tooMany === Infinity ? guess : most >> 1));
+			const next = await make(from, to + step);
+			if (next.length > limit) tooMany = to + step;
+			else {
+				file = next;
+				to += step;
+			}
 		}
 		out.push({ from, to, file, over: file.length > limit });
 		from = to;

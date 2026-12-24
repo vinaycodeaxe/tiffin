@@ -203,7 +203,8 @@
 					{tr('No blank pages found.')}
 				{/if}
 			</p>
-			{#if blank?.length && blank.length < count}
+			<!-- Page numbers found in one PDF would take out other pages of the next. -->
+			{#if blank?.length && blank.length < count && files.length === 1}
 				{@const pages = formatPageRanges(blank)}
 				<Button
 					size="sm"

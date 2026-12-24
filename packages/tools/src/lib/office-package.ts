@@ -178,8 +178,8 @@ export function replacePart({ parts, packed }: OfficePackage, from: string, to: 
 			if (!target || attribute(tag, 'TargetMode') === 'External' || resolve(rels, target) !== from) return tag;
 			// Same folder: only the name changes. Otherwise a path from the top of the file.
 			const near = from.replace(/[^/]+$/, '') === to.replace(/[^/]+$/, '');
-			const path = near ? target.replace(/[^/]+$/, '') + encodeURIComponent(to.split('/').at(-1)!) : `/${to.split('/').map(encodeURIComponent).join('/')}`;
-			return tag.replace(/(\sTarget\s*=\s*)(["'])[^"']*\2/, (_, name: string, quote: string) => `${name}${quote}${path}${quote}`);
+			const path = near ? target.replace(/[^/]+$/, '').replace(/"/g, '&quot;') + encodeURIComponent(to.split('/').at(-1)!) : `/${to.split('/').map(encodeURIComponent).join('/')}`;
+			return tag.replace(/(\sTarget\s*=\s*)(?:"[^"]*"|'[^']*')/, (_, name: string) => `${name}"${path}"`);
 		});
 		if (next !== xml) parts.set(rels, strToU8(next));
 	}

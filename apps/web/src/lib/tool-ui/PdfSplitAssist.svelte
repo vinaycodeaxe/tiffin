@@ -252,7 +252,7 @@
 				</li>
 			{/each}
 		</ol>
-		{#if mode !== 'ranges'}
+		{#if mode !== 'ranges' && files.length === 1}
 			<div>
 				<Button size="sm" icon="pencil" onclick={adjust}>{tr('Adjust as page ranges')}</Button>
 			</div>

@@ -13,6 +13,7 @@
 		chatName,
 		ownName,
 		readChat,
+		unmarked,
 		withoutPhones,
 		type Chat,
 		type DateOrder,
@@ -74,7 +75,7 @@
 	const read = $derived.by((): { chat?: Chat; problem?: UiMessage } => {
 		if (!source) return {};
 		try {
-			const files = source.zip?.files.map((f) => f.path.split('/').at(-1)!);
+			const files = source.zip?.files.map((f) => unmarked(f.path.split('/').at(-1)!));
 			return { chat: readChat(source.text, { order, files, locale }) };
 		} catch (e) {
 			return { problem: fileError(e) };
@@ -229,10 +230,10 @@
 				{
 					day: (at) => day.format(at),
 					time: (at) => time.format(at),
-					// A document's name says what it is; a photo's is only a number.
+					// A document's name says what it is; a photo's is only a number. iPhones put one before both.
 					media: (kind, name) =>
 						name && /^(document|contact)$/.test(kind)
-							? `${tr(KINDS[kind])}: ${clean(name)}`
+							? `${tr(KINDS[kind])}: ${clean(name.replace(/^\d{8}-/, ''))}`
 							: tr(KINDS[kind]),
 					edited: tr('edited'),
 					page: (number, count) => tr('Page {number} of {count}', { number, count }),
@@ -337,13 +338,15 @@
 				</p>
 			{/if}
 		</div>
-
+	{/if}
+	{#if chat || order}
 		<div class="fields">
+			<!-- Stays when no date fits the chosen order, to choose another one. -->
 			<label>
 				{tr('Dates are written')}
 				<select
 					class="input"
-					value={chat.order}
+					value={order ?? chat?.order}
 					onchange={(e) => {
 						discard();
 						from = to = '';
@@ -355,52 +358,56 @@
 					<option value="ymd">{tr('Year, month, day')}</option>
 				</select>
 			</label>
-			<label>
-				{tr('From')}
-				<input
-					class="input"
-					type="date"
-					min={iso(span.first)}
-					max={iso(span.last)}
-					bind:value={from}
-					onchange={discard}
-				/>
-			</label>
-			<label>
-				{tr('To')}
-				<input
-					class="input"
-					type="date"
-					min={iso(span.first)}
-					max={iso(span.last)}
-					bind:value={to}
-					onchange={discard}
-				/>
-			</label>
-			<label>
-				{tr('Your messages')}
-				<select class="input" bind:value={own} onchange={discard}>
-					<option value="">{tr('Not set')}</option>
-					{#each chat.senders as sender (sender.name)}
-						<option value={sender.name}>{sender.name}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				{tr('Look')}
-				<select class="input" bind:value={style} onchange={discard}>
-					<option value="bubbles">{tr('Chat bubbles')}</option>
-					<option value="list">{tr('Compact list')}</option>
-				</select>
-			</label>
-			<label>
-				{tr('Paper size')}
-				<select class="input" bind:value={paper} onchange={discard}>
-					<option value="a4">{tr('A4')}</option>
-					<option value="letter">{tr('US Letter')}</option>
-				</select>
-			</label>
+			{#if chat && span}
+				<label>
+					{tr('Start date')}
+					<input
+						class="input"
+						type="date"
+						min={iso(span.first)}
+						max={iso(span.last)}
+						bind:value={from}
+						onchange={discard}
+					/>
+				</label>
+				<label>
+					{tr('End date')}
+					<input
+						class="input"
+						type="date"
+						min={iso(span.first)}
+						max={iso(span.last)}
+						bind:value={to}
+						onchange={discard}
+					/>
+				</label>
+				<label>
+					{tr('Your messages')}
+					<select class="input" bind:value={own} onchange={discard}>
+						<option value="">{tr('Not set')}</option>
+						{#each chat.senders as sender (sender.name)}
+							<option value={sender.name}>{sender.name}</option>
+						{/each}
+					</select>
+				</label>
+				<label>
+					{tr('Look')}
+					<select class="input" bind:value={style} onchange={discard}>
+						<option value="bubbles">{tr('Chat bubbles')}</option>
+						<option value="list">{tr('Compact list')}</option>
+					</select>
+				</label>
+				<label>
+					{tr('Paper size')}
+					<select class="input" bind:value={paper} onchange={discard}>
+						<option value="a4">{tr('A4')}</option>
+						<option value="letter">{tr('US Letter')}</option>
+					</select>
+				</label>
+			{/if}
 		</div>
+	{/if}
+	{#if chat && span}
 		<div class="checks">
 			<label>
 				<input type="checkbox" bind:checked={hide} onchange={discard} />

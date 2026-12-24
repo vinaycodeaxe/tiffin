@@ -1,4 +1,4 @@
-import { formatBytes, phrase, renameFile, uiLabel, type RunContext, type RunFn, type UiMessage } from '@tiffin/core';
+import { formatBytes, isLoadFailure, phrase, renameFile, uiLabel, type RunContext, type RunFn, type UiMessage } from '@tiffin/core';
 import { unzlibSync } from 'fflate';
 import { jpegSegments, orientationSegment, readMetadata } from '../lib/exif';
 import { findPictures, joinDuplicates, openOffice, packOffice, partKind, setPicture, type PartKind, type PictureUse } from '../lib/office-package';
@@ -187,8 +187,9 @@ export const run: RunFn = async (files, params, ctx: RunContext) => {
 			// By what it is, not by what it's called: apps go by the content too.
 			if (data[0] === 0xff && data[1] === 0xd8) result = level && !use.exact ? await smallerJpeg(data, level, use, maxPixels) : null;
 			else if (u32(data, 0) === 0x89504e47) result = await smallerPng(data, level, use, params.photos !== false, maxPixels);
-		} catch {
-			// A picture that can't be read stays as it is.
+		} catch (e) {
+			// A picture that can't be read stays as it is. Without the code that reads them, none could be.
+			if (isLoadFailure(String(e))) throw e;
 		}
 		if (!result) continue;
 		setPicture(office, part, result.data, result.format);

@@ -50,7 +50,7 @@ export const split: RunFn = async (files, params, ctx) => {
 			blank.length ? phrase('No {run} blank pages in a row found.', { run }) : 'No blank pages found to split at.',
 			blank.length ? 'Lower “Blank pages in a row”, or split by page ranges instead.' : 'Split by page ranges, file size or bookmarks instead.'
 		);
-	const copier = new PageCopier(doc);
+	const copier = await PageCopier.of(doc, ctx);
 	const out: TFile[] = [];
 	for (const [i, part] of parts.entries()) {
 		await tick();

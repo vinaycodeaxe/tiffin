@@ -66,6 +66,8 @@ const FIRST = 0xe000;
 const LAST = 0xf8ff;
 const STANDS_FOR = /[\ue000-\uf8ff]/;
 const WIDE = 1.25;
+/** Hebrew, Arabic and the scripts between them. Only a browser puts numbers and Latin words in them in order. */
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
 /** Something on a line of its own: a line of text, or a picture. */
 interface Piece {
@@ -144,7 +146,7 @@ class Typesetter {
 				out.push({ width: 0, height: o.height * 0.6, draw() {} });
 				continue;
 			}
-			if (this.missing.size && [...paragraph].some((ch) => this.missing.has(ch) && /[\p{L}\p{M}]/u.test(ch))) {
+			if (RIGHT_TO_LEFT.test(paragraph) || (this.missing.size && [...paragraph].some((ch) => this.missing.has(ch) && /[\p{L}\p{M}]/u.test(ch)))) {
 				const painted = await this.helpers.paint(paragraph, { size, width: o.width, bold, color });
 				if (painted) {
 					for (const { data, width, height } of painted) {
@@ -209,7 +211,7 @@ export async function chatPdf(messages: ChatMessage[], look: ChatLook, helpers: 
 		yield* days.values();
 	};
 	const plain = new Set<string>();
-	for (const text of written()) plain.add(text.replace(EMOJI, ' '));
+	for (const text of written()) for (const line of text.replace(EMOJI, ' ').split('\n')) if (!RIGHT_TO_LEFT.test(line)) plain.add(line);
 	const fonts = await pdfTextFonts(doc, ctx, plain, { bold: true });
 	const missing = new Set(fonts.unsupported(plain, { bold: true }).filter((ch) => !/\s/.test(ch)));
 	const type = new Typesetter(doc, fonts, helpers, missing);

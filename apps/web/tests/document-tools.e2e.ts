@@ -66,9 +66,14 @@ test('Organize pages removes blank pages and says which', async ({ page }) => {
 	await page.goto('tools/organize-pages');
 	await input(page).setInputFiles(await withBlankPage());
 	await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('blank');
+	await expect(button(page, 'Change the selection')).toBeVisible();
 	await button(page, 'Organize pages').click();
 	await expect(page.getByText('removed 1 blank page(s), 2. Kept 2.')).toBeVisible();
 	expect(await pageCount((await save(page, 'Download')).data)).toBe(2);
+	// As fixed page numbers, the blank page of this PDF would be a written one of the next.
+	await input(page).setInputFiles(pdfFile('letter.pdf', await makePdf(['One', 'Two', 'Three'])));
+	await expect(page.getByText('1 blank page(s) to remove: 2')).toBeVisible();
+	await expect(button(page, 'Change the selection')).toHaveCount(0);
 });
 
 test('PDF to PowerPoint: text to edit, a separate picture, and word about scans', async ({
@@ -94,7 +99,10 @@ test('PDF to PowerPoint: text to edit, a separate picture, and word about scans'
 	await button(page, 'Clear sample').click();
 	await input(page).setInputFiles(pdfFile('scan.pdf', Buffer.from(await scan.save())));
 	await expect(page.getByText('This PDF has no text to edit')).toBeVisible();
-	await expect(button(page, 'Open in OCR PDF')).toBeVisible();
+	await button(page, 'Open in OCR PDF').click();
+	await expect(page).toHaveURL(/ocr-pdf$/);
+	await expect(page.getByText('scan.pdf').first()).toBeVisible();
+	expect(await shelved(page)).toBeNull();
 });
 
 test('Compress Office files: smaller pictures, the same text, signed files left alone', async ({
@@ -119,19 +127,35 @@ test('Compress Office files: smaller pictures, the same text, signed files left 
 	expect(await shelved(page)).toBeNull();
 });
 
+test('Compress Office files says so when its code for pictures can’t load', async ({
+	page,
+	guard,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'What a worker loads can only be blocked in Chromium.');
+	guard.allow(/^Failed to load resource|wasm/);
+	await page.route(/\.wasm$/, (route) => route.abort());
+	await page.goto('tools/compress-office-files');
+	await button(page, 'Try a sample').click();
+	await button(page, 'Compress Office files').click();
+	await expect(page.getByRole('alert')).toContainText("This tool couldn't load.");
+});
+
 test('WhatsApp chat to PDF: readable, without phone numbers, and gone afterwards', async ({
 	page
 }) => {
 	const chat = [
 		'12/08/2023, 21:41 - Meera created group "Trip"',
 		'13/08/2023, 09:05 - Meera: Tickets are booked! 🎉',
-		'Call me on +91 98765 43210',
+		'Call me on +91 98765 43210, or Ravi-9876543210',
 		'13/08/2023, 09:06 - +91 98765 43210: नमस्ते, मैं आ रहा हूँ',
 		'13/08/2023, 09:07 - Meera: IMG-20230813-WA0001.png (file attached)',
 		'14/08/2023, 10:00 - Meera: Another day'
 	].join('\n');
 	const buffer = makeZip({
-		'WhatsApp Chat with Trip.txt': chat,
+		// Marks around a name, and a colon in one, are fine in a ZIP that's only read.
+		'WhatsApp Chat with \u202aTrip\u202c.txt': chat,
+		'00000005-Agenda 10:30.pdf': 'x',
 		'IMG-20230813-WA0001.png': makePng(120, 90)
 	});
 	await page.goto('tools/whatsapp-chat-to-pdf');
@@ -142,9 +166,13 @@ test('WhatsApp chat to PDF: readable, without phone numbers, and gone afterwards
 		buffer
 	});
 	await expect(page.getByText('5 messages from 2 people')).toBeVisible();
+	const order = page.getByRole('combobox', { name: 'Dates are written', exact: true });
+	await order.selectOption('ymd');
+	await expect(page.getByRole('alert')).toContainText('Choose another date order');
+	await order.selectOption('dmy');
 	await page.getByRole('combobox', { name: 'Your messages', exact: true }).selectOption('Meera');
 	await page.getByRole('checkbox', { name: 'Hide phone numbers' }).check();
-	await page.getByLabel('To', { exact: true }).fill('2023-08-13');
+	await page.getByLabel('End date', { exact: true }).fill('2023-08-13');
 	await expect(page.getByText('4 messages selected')).toBeVisible();
 	await button(page, 'Make the PDF').click();
 	await expect(page.getByRole('img', { name: 'Page 1', exact: true })).toBeVisible();
@@ -152,7 +180,11 @@ test('WhatsApp chat to PDF: readable, without phone numbers, and gone afterwards
 	const pdf = await save(page, 'Download PDF');
 	expect(pdf.name).toBe('Trip.pdf');
 	const text = (await pdfjsText(pdf.data)).replace(/\s+/g, ' ');
-	for (const words of ['Tickets are booked!', 'Call me on Person 1', 'नमस्ते, मैं आ रहा हूँ'])
+	for (const words of [
+		'Tickets are booked!',
+		'Call me on Person 1, or Ravi-[number hidden]',
+		'नमस्ते, मैं आ रहा हूँ'
+	])
 		expect(text).toContain(words);
 	expect(text).not.toMatch(/98765|Another day/);
 

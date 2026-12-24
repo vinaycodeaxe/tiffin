@@ -54,6 +54,16 @@ describe('Office packages', () => {
 		expect(message(() => openOffice(good, 'a.xlsx'))).toContain('can’t be read');
 	});
 
+	it('opens spreadsheets whose sizes are written the way large files need', async () => {
+		const { ZipWriter, Uint8ArrayWriter, TextReader } = await import('@zip.js/zip.js/lib/zip-core-native.js');
+		const writer = new ZipWriter(new Uint8ArrayWriter(), { zip64: true, useWebWorkers: false });
+		await writer.add('[Content_Types].xml', new TextReader(TYPES));
+		await writer.add('xl/workbook.xml', new TextReader('<workbook/>'.repeat(50)));
+		const zip = await writer.close();
+		expect(listOffice(zip, 'export.xlsx').map((e) => e.size)).toEqual([TYPES.length, 550]);
+		expect(strFromU8(openOffice(zip, 'export.xlsx').parts.get('xl/workbook.xml')!)).toBe('<workbook/>'.repeat(50));
+	});
+
 	it('refuses a file that would unpack to more than 1 GB', () => {
 		const zip = pack({ 'word/document.xml': '<w/>' });
 		const at = strFromU8(zip, true).lastIndexOf('PK\u0001\u0002');
@@ -105,6 +115,15 @@ describe('Office packages', () => {
 		expect(text('[Content_Types].xml')).toContain('<Default Extension="jpeg" ContentType="image/jpeg"/>');
 		expect(text('[Content_Types].xml')).not.toContain('image1.png');
 		expect([...office.parts.keys()].slice(-3)).toEqual(['ppt/media/image1-2.jpeg', 'ppt/media/image1.jpeg', 'ppt/media/image2.png']);
+	});
+
+	it('renames a picture whose name has an apostrophe', () => {
+		const link = rels(['r1', "../media/Ravi's%20photo.png"]);
+		for (const quoted of [link, link.replace(/Target="([^"]*)"/, (_, target: string) => `Target='${target.replace("'", '&apos;')}'`)]) {
+			const office = openOffice(pack({ 'ppt/slides/slide1.xml': slide('<a:blip r:embed="r1"/>'), 'ppt/slides/_rels/slide1.xml.rels': quoted, "ppt/media/Ravi's photo.png": 'x' }), 'a.pptx');
+			setPicture(office, "ppt/media/Ravi's photo.png", new Uint8Array(9), 'jpeg');
+			expect([...findPictures(office).keys()], quoted).toEqual(["ppt/media/Ravi's photo.jpeg"]);
+		}
 	});
 
 	it('stores a repeated picture once', () => {

@@ -92,8 +92,14 @@ describe('WhatsApp exports', () => {
 		['Hindi digits', '१३/०८/२३, ९:४१ अपराह्न - Meera: hi'],
 		['Marathi', '13/08/23, 9:41 म.उ. - Meera: hi'],
 		['Tamil', '13/8/23, பிற்பகல் 9:41 - Meera: hi'],
-		['Urdu digits', '۱۳/۸/۲۳، ۹:۴۱ PM - Meera: hi'.replace('،', ',')],
-		['Arabic, iPhone', '[١٣\u200f/٨\u200f/٢٠٢٣، ٩:٤١:٠٥ م] Meera: hi'.replace('،', ',')],
+		['Urdu', '13/8/23، 9:41 PM - Meera: hi'],
+		['Persian digits', '۱۳/۸/۲۳، ۹:۴۱ PM - Meera: hi'],
+		['Arabic, iPhone', '[١٣\u200f/٨\u200f/٢٠٢٣، ٩:٤١:٠٥ م] Meera: hi'],
+		['Bulgarian', '13.08.23 г., 21:41 - Meera: hi'],
+		['French (Canada)', '2023-08-13 21 h 41 - Meera: hi'],
+		['French (Canada), iPhone', '[2023-08-13 21 h 41 min 5 s] Meera: hi'],
+		['Vietnamese', '21:41, 13/08/2023 - Meera: hi'],
+		['Vietnamese, iPhone', '[21:41:05 13/8/23] Meera: hi'],
 		['Japanese', '2023/08/13 21:41 - Meera: hi'],
 		['Chinese, iPhone', '[2023/8/13 下午9:41:05] Meera: hi'],
 		['Korean', '2023. 8. 13. 오후 9:41 - Meera: hi'],
@@ -104,6 +110,33 @@ describe('WhatsApp exports', () => {
 		['a long dash', '13/08/2023, 21:41 – Meera: hi']
 	])('reads dates written in %s', (_, line) => {
 		expect(read([line]).messages.map(brief)).toEqual([['2023-08-13 21:41', 'Meera', 'hi']]);
+	});
+
+	it('knows an edited message from one that ends in angle brackets', () => {
+		const chat = read([
+			'13/08/23, 10:00 - Asha: Six it is <This message was edited>',
+			'13/08/23, 10:01 - Asha: Um seis \u200e<Diese Nachricht wurde bearbeitet.>',
+			'13/08/23, 10:02 - Asha: Use <div contenteditable>',
+			'13/08/23, 10:03 - Asha: Me <asha@example.com>'
+		]);
+		expect(chat.messages.map((m) => [m.text, !!m.edited])).toEqual([['Six it is', true], ['Um seis', true], ['Use <div contenteditable>', false], ['Me <asha@example.com>', false]]);
+	});
+
+	it('says who deleted a message or sent a place, in other languages too', () => {
+		const chat = read([
+			'[13.08.23, 10:00:00] Radtour: \u200eNachrichten und Anrufe sind Ende-zu-Ende-verschlüsselt.',
+			'[13.08.23, 10:01:00] Jan: Los geht’s',
+			'[13.08.23, 10:02:00] Jan: \u200eDiese Nachricht wurde gelöscht.',
+			'[13.08.23, 10:03:00] Jan: \u200eStandort: https://maps.google.com/?q=1,2',
+			'[13.08.23, 10:04:00] Jan: \u200eJan hat Eva entfernt'
+		]);
+		expect(chat.messages.map((m) => m.sender)).toEqual([undefined, 'Jan', 'Jan', 'Jan', undefined]);
+	});
+
+	it.each(['\n', ' '])('reads a message with a very long gap in it at once: %j', (gap) => {
+		const start = performance.now();
+		expect(read([`13/08/23, 10:00 - Asha: a${gap.repeat(60_000)}b`]).messages[0]!.text).toHaveLength(60_002);
+		expect(performance.now() - start).toBeLessThan(2000);
 	});
 
 	it('knows noon from midnight', () => {
@@ -158,6 +191,29 @@ describe('who and what to show', () => {
 		expect(hidden.messages.map((m) => m.text)).toEqual(['Call Person 1 or [number]', 'Hi Person 2', 'Room 204, Rs 12,500', 'Person 1 left']);
 		expect(JSON.stringify(hidden)).not.toMatch(/98765|91234|2345/);
 		expect(isPhone('Room 204')).toBe(false);
+	});
+
+	it.each([
+		['Ravi-9876543210', 'Ravi-#'], ['9876543210- Ravi', '#- Ravi'], ['_9876543210_', '_#_'], ['call9876543210', 'call#'],
+		['+91 98765 43210\n560001 Bangalore', 'Person 1\n560001 Bangalore'], ['23456789\n23456780', '#\n#'], ['98765 43210 91234 56780', '#'],
+		['९८७६५४३२१०', '#'], ['٩٨٧٦٥٤٣٢١٠', '#'], ['𝟗𝟖𝟕𝟔𝟓𝟒𝟑𝟐𝟏𝟎', '#'], ['9️⃣8️⃣7️⃣6️⃣5️⃣4️⃣3️⃣2️⃣1️⃣0️⃣ ok', '# ok'],
+		['+1 (202) 555‑0123', '#'], ['Office: (+91) 80-2345-6789', 'Office: #'], ['(98765) 43210', '#'], ['Ravi (9876543210)', 'Ravi (#)'], ['0091\u00a098765\u00a043210', '#'],
+		['555-0123', '#'], ['9 8 7 6 5 4 3 2 1 0', '#'], ['98765 - 43210', '#'], ['https://wa.me/919876543210', 'https://wa.me/Person 1'], ['9876543210@ybl', '#@ybl'],
+		['Hi @919876543210!', 'Hi Person 1!'], ['UPI ref 412345678901234567', 'UPI ref #'], ['Rs 9876543210', 'Rs #']
+	])('leaves nothing to call in %j', (text, left) => {
+		expect(withoutPhones(chat, (n) => `Person ${n}`, '#').clean(text)).toBe(left);
+	});
+
+	it('gives people whose number is written with special dashes or digits a name too', () => {
+		const other = read(['13/08/23, 10:00 - +1 (202) 555‑0123: x', '13/08/23, 10:01 - ٩٨٧٦٥٤٣٢١٠: y']);
+		expect(withoutPhones(other, (n) => `Person ${n}`, '#').chat.senders.map((s) => s.name)).toEqual(['Person 1', 'Person 2']);
+	});
+
+	it.each([
+		'Rs 12,500', '₹1500000', 'Rs. 2500000.50', '560001', '2024-01-31', '13-08-2023 14:30', '13.08.2023 18.30', '10:30 2023-08-13', '13-08-2023 - 15-08-2023',
+		'10-12, 14-16', '18:30-19:30', 'IMG-20230812-WA0001.jpg'
+	])('keeps %j', (text) => {
+		expect(withoutPhones(chat, (n) => `Person ${n}`, '#').clean(text)).toBe(text);
 	});
 
 	it('takes a range of days, open at either end', () => {

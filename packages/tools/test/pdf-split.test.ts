@@ -1,4 +1,4 @@
-import { PDFDocument, PDFHexString, PDFName, PDFString, StandardFonts, type PDFPage, type PDFRef } from '@cantoo/pdf-lib';
+import { PDFBool, PDFDict, PDFDocument, PDFHexString, PDFName, PDFStream, PDFString, StandardFonts, type PDFPage, type PDFRef } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
 import { run as organize } from '../src/pdf/pages.run';
@@ -96,6 +96,19 @@ describe('choosing the pages of each part', () => {
 		await pack(1);
 		expect(made).toBeLessThanOrEqual(10);
 	});
+
+	it('finds the most pages that fit in a few tries when the estimate is far too high', async () => {
+		let made = 0;
+		const parts = await packPages(600, 1000, () => {
+			let sum = 0;
+			return () => (sum += 40);
+		}, async (from, to) => {
+			made++;
+			return { length: 60 + 3 * (to - from) };
+		});
+		expect(parts.map((p) => [p.from, p.to])).toEqual([[0, 313], [313, 600]]);
+		expect(made).toBeLessThan(16);
+	});
 });
 
 describe('bookmarks', () => {
@@ -147,6 +160,17 @@ describe('bookmarks', () => {
 		expect(topBookmarks(doc).marks).toEqual([]);
 	});
 
+	it('looks into bookmarks that contain each other only once', async () => {
+		const doc = await letters('AB');
+		const { context } = doc;
+		const refs = Array.from({ length: 12 }, () => context.nextRef());
+		refs.forEach((ref, i) => context.assign(ref, context.obj({ Title: PDFString.of(`${i}`), First: refs[0]!, ...(i < 11 ? { Next: refs[i + 1]! } : {}) })));
+		doc.catalog.set(n('Outlines'), context.obj({ First: refs[0]! }));
+		const start = performance.now();
+		expect(topBookmarks(doc).marks).toEqual([]);
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
 	it('turns titles into file names every system accepts', () => {
 		expect(fileTitle('1/2: “What?” <a|b> \u202e\n')).toBe('1-2- “What-” -a-b');
 		expect(fileTitle(' ..Notes.. ')).toBe('Notes');
@@ -196,6 +220,24 @@ describe('copying pages', () => {
 		for (const part of parts) expect(part.length).toBeLessThan(50_000);
 		const kept = (await PDFDocument.load(parts[3]!)).getPage(0).node.Resources()!.lookup(n('XObject')) as unknown as { keys(): PDFName[] };
 		expect(kept.keys()).toEqual([n('Im 3')]);
+	});
+
+	it('keeps hidden layers hidden and default colour spaces in force', async () => {
+		const doc = await letters('AB');
+		const { context } = doc;
+		const layer = context.register(context.obj({ Type: 'OCG', Name: PDFString.of('Draft') }));
+		doc.catalog.set(n('OCProperties'), context.obj({ OCGs: [layer], D: { OFF: [layer] } } as never));
+		const shared = context.register(context.obj({ Properties: { Draft: layer }, ColorSpace: { DefaultRGB: ['CalRGB', { WhitePoint: [1, 1, 1] }], Unused: 'DeviceRGB' } } as never));
+		for (const page of doc.getPages()) {
+			page.node.set(n('Resources'), shared);
+			page.node.set(n('Contents'), context.register(context.stream('/OC /Draft BDC 0 0 9 9 re f EMC')));
+		}
+		const part = await PDFDocument.load(await new PageCopier(await reopen(doc)).save([0]));
+		const read = (dict: unknown, ...path: string[]) => path.reduce((at, key) => (at as { lookup(k: PDFName): unknown }).lookup(n(key)), dict);
+		const off = read(part.catalog, 'OCProperties', 'D', 'OFF') as { get(i: number): unknown };
+		const resources = part.getPage(0).node.Resources();
+		expect(off.get(0)).toBe((read(resources, 'Properties') as { get(k: PDFName): unknown }).get(n('Draft')));
+		expect((read(resources, 'ColorSpace') as { keys(): PDFName[] }).keys()).toEqual([n('DefaultRGB')]);
 	});
 
 	it('leaves shared resources whole when a form draws with them', async () => {
@@ -295,6 +337,28 @@ describe('Split PDF', () => {
 		// The results check every file against the same limit.
 		expect(sizeTarget('pdf.split', params)).toEqual({ min: 0, max: 80 });
 		expect(sizeTarget('pdf.split', { mode: 'ranges', maxMB: 5 })).toBeUndefined();
+	});
+
+	it('keeps form answers that the reader was to draw, in Hindi too, and says when it can’t', async () => {
+		const doc = await letters('AB');
+		const form = doc.getForm();
+		for (const [i, answer] of ['Meera Iyer', 'मीरा अय्यर', '山田'].entries()) {
+			const field = form.createTextField(`name${i}`);
+			field.addToPage(doc.getPage(0), { x: 20, y: 40 + 40 * i, width: 200, height: 24 });
+			field.acroField.setValue(PDFHexString.fromText(answer));
+			for (const widget of field.acroField.getWidgets()) widget.dict.delete(n('AP'));
+		}
+		form.acroForm.dict.set(n('NeedAppearances'), PDFBool.True);
+		const source = file('form.pdf', 'application/pdf', (await doc.save({ updateFieldAppearances: false })) as BlobPart);
+		const logs: string[] = [];
+		const [first] = await split([source], { mode: 'every', every: 1 }, ctx(logs));
+		const page = (await PDFDocument.load(await bytes(first!))).getPage(0);
+		const drawn = page.node.Annots()!.asArray().map((_, i) => {
+			const look = page.node.Annots()!.lookup(i, PDFDict).lookup(n('AP')) as PDFDict | undefined;
+			return look?.lookup(n('N')) instanceof PDFStream;
+		});
+		expect(drawn).toEqual([true, true, false]);
+		expect(logs[0]).toContain('Some form answers can’t be drawn');
 	});
 
 	it('leaves a PDF within the limit as it is', async () => {

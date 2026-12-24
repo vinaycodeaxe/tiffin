@@ -44,6 +44,9 @@ const blank: [string, (s: ReturnType<typeof sheet>) => void][] = [
 
 const marked: [string, (s: ReturnType<typeof sheet>) => void][] = [
 	['only a page number', (s) => s.box(296, 800, 4, 7, 60)],
+	['a page number at the very edge', (s) => s.box(296, 826, 5, 7, 60)],
+	['a page number whose digits run together', (s) => s.box(290, 790, 11, 9, 60)],
+	['a bold page number about as large as a punch hole', (s) => (s.box(560, 400, 6, 14, 60), s.box(566, 403, 8, 11, 60))],
 	['a faint pencil line', (s) => s.box(200, 400, 60, 1, 205)],
 	['one line of very small print', (s) => {
 		for (let i = 0; i < 12; i++) s.box(100 + i * 4, 700, 2, 3, 80);

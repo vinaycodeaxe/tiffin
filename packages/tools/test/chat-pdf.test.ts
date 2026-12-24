@@ -60,8 +60,9 @@ describe('chats as PDFs', { timeout: 30_000 }, () => {
 	});
 
 	it('draws writing it has no font for as pictures, and only that', async () => {
-		const { asked, pages } = await make([{ at: at(12), sender: 'Meera', text: 'آپ کیسے ہیں\nI am fine' }, { at: at(12), sender: '王芳', text: 'ok' }]);
-		expect(asked.painted).toEqual(['آپ کیسے ہیں', '王芳']);
+		// Tiffin's font has Hebrew letters, but only a browser puts the time in such a line the right way round.
+		const { asked, pages } = await make([{ at: at(12), sender: 'Meera', text: 'آپ کیسے ہیں\nI am fine\nנפגשים ב-18:30' }, { at: at(12), sender: '王芳', text: 'ok' }]);
+		expect(asked.painted).toEqual(['آپ کیسے ہیں', 'נפגשים ב-18:30', '王芳']);
 		expect(pages[0]).toContain('I am fine');
 	});
 

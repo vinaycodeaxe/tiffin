@@ -9,7 +9,6 @@
  * so this goes by the shape of the lines. Nothing here keeps or sends anything: text in, messages out.
  */
 import { ToolError } from '@tiffin/core';
-import { findPii } from './pii';
 
 export type DateOrder = 'dmy' | 'mdy' | 'ymd';
 
@@ -51,34 +50,58 @@ export interface ReadOptions {
 
 // ── Lines ──────────────────────────────────────────────────────────────────
 
-const DATE = '(\\d{1,4})\\s?([./年년-])\\s?(\\d{1,2})\\s?[./月월-]\\s?(\\d{1,4})(\\s?[.日일])?';
-const TIME = '(\\d{1,2})[:.](\\d{2})(?:[:.](\\d{2}))?';
+/** Bulgarian puts “г.” behind the year. */
+const DATE = '(\\d{1,4})\\s?([./年년-])\\s?(\\d{1,2})\\s?[./月월-]\\s?(\\d{1,4})(\\s?[.日일])?(?:\\s?г\\.)?';
+/** 21:41, 21.41 or, in Canadian French, 21 h 41 min 5 s. */
+const TIME = '(\\d{1,2})(?:[:.]|\\sh\\s)(\\d{2})(?:(?:[:.]|\\smin\\s)(\\d{1,2})(?:\\ss)?)?';
 /** AM or PM in any language, before or after the time, or a word such as “at”. */
 const WORD = '[^\\d\\[\\]<>:,-]{1,16}?';
-const IPHONE = new RegExp(`^\\[${DATE},?\\s?(?:(${WORD})\\s?)?${TIME}\\s?(${WORD})?\\]\\s?`, 'u');
-const OLD_IPHONE = new RegExp(`^${DATE},?\\s?(?:(${WORD})\\s?)?${TIME}(?:\\s?(${WORD}))?:\\s`, 'u');
-const ANDROID = new RegExp(`^${DATE}(?:,|\\s)\\s?(?:(${WORD})\\s?)?${TIME}(?:\\s?(${WORD}))?\\s-\\s`, 'u');
+const WHEN = `${DATE}(?:,\\s?|\\s|)(?:(${WORD})\\s?)?${TIME}(?:\\s?(${WORD}))?`;
+/** The same in Vietnamese, with an empty group to keep the numbering. */
+const TIME_FIRST = `${TIME},?\\s()${DATE}`;
+
+interface LineShape {
+	pattern: RegExp;
+	iphone: boolean;
+	timeFirst?: true;
+}
+const SHAPES: LineShape[] = [
+	{ pattern: new RegExp(`^\\[${WHEN}\\]\\s?`, 'u'), iphone: true },
+	{ pattern: new RegExp(`^${WHEN}\\s-\\s`, 'u'), iphone: false },
+	{ pattern: new RegExp(`^${WHEN}:\\s`, 'u'), iphone: true },
+	{ pattern: new RegExp(`^\\[${TIME_FIRST}\\]\\s?`, 'u'), iphone: true, timeFirst: true },
+	{ pattern: new RegExp(`^${TIME_FIRST}\\s-\\s`, 'u'), iphone: false, timeFirst: true }
+];
 
 /** Direction marks and other characters that don't show. */
 const UNSEEN = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
-const unmarked = (text: string) => text.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+/** Without the marks that only steer the direction of writing. WhatsApp puts them around names and numbers. */
+export const unmarked = (text: string) => text.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+
+// eslint-disable-next-line no-control-regex
+const isAscii = (text: string) => /^[\x00-\x7f]*$/.test(text);
+
+/** Any script's digits, dashes and commas as ASCII ones. The length stays the same. */
+function toAscii(text: string): string {
+	if (isAscii(text)) return text;
+	return text
+		.replace(/\p{Nd}/gu, (ch) => {
+			const code = ch.codePointAt(0)!;
+			if (code < 0x80) return ch;
+			// Digits of a script are ten characters in a row.
+			let zero = code;
+			while (code - zero < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--;
+			return String(code - zero).padEnd(ch.length, '\ufe0f');
+		})
+		.replace(/[\u00ad\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g, '-')
+		.replace(/[،，]/g, ',')
+		.replace(/＋/g, '+');
+}
 
 /** The start of a line with ASCII digits and dashes and without invisible marks, to recognise dates in. */
 function plainStart(line: string): string {
 	const start = line.slice(0, 90);
-	// eslint-disable-next-line no-control-regex
-	if (/^[\x00-\x7f]*$/.test(start)) return start;
-	let out = '';
-	for (const ch of start) {
-		if (UNSEEN.test(ch)) continue;
-		if (/\p{Nd}/u.test(ch)) {
-			// Digits of a script are ten characters in a row.
-			let zero = ch.codePointAt(0)!;
-			while (/\p{Nd}/u.test(String.fromCodePoint(zero - 1)) && ch.codePointAt(0)! - zero < 9) zero--;
-			out += ch.codePointAt(0)! < 0x80 ? ch : String(ch.codePointAt(0)! - zero);
-		} else out += /[\u2010-\u2015\u2212]/.test(ch) ? '-' : ch;
-	}
-	return out;
+	return isAscii(start) ? start : toAscii([...start].filter((ch) => !UNSEEN.test(ch)).join(''));
 }
 
 /** What follows the first `count` visible characters. */
@@ -94,8 +117,8 @@ function rest(line: string, count: number): string {
 }
 
 const words = (list: string) => new Set(list.split(' '));
-const AM = words('am a पूर्वाह्न मपू সকাল পূর্বাহ্ণ முற்பகல் ಪೂರ್ವಾಹ್ನ ਪੂਦੁ ص صباحا قظ 上午 凌晨 早上 清晨 午前 오전 sa öö πμ pg ก่อนเที่ยง de ap pd fm לפנהצ добеда прхоб dop');
-const PM = words('pm p अपराह्न मउ বিকাল অপরাহ্ণ பிற்பகல் ಅಪರಾಹ್ನ ਬਾਦੁ م مساء بظ 下午 中午 晚上 午後 오후 ch ös μμ ptg หลังเที่ยง du ip md em אחהצ слоб odp');
+const AM = words('am a पूर्वाह्न मपू সকাল পূর্বাহ্ণ முற்பகல் ಪೂರ್ವಾಹ್ನ ਪੂਦੁ ጥዋት ص صباحا قظ 上午 凌晨 早上 清晨 午前 오전 sa öö πμ pg ก่อนเที่ยง de ap pd fm לפנהצ добеда прхоб dop');
+const PM = words('pm p अपराह्न मउ বিকাল অপরাহ্ণ பிற்பகல் ಅಪರಾಹ್ನ ਬਾਦੁ ከሰዓት م مساء بظ 下午 中午 晚上 午後 오후 ch ös μμ ptg หลังเที่ยง du ip md em אחהצ слоб odp');
 
 function halfOfDay(...tokens: (string | undefined)[]): 'am' | 'pm' | undefined {
 	for (const token of tokens) {
@@ -123,10 +146,11 @@ interface Entry {
 	more: string;
 }
 
-function readEntry(line: string, pattern: RegExp): Entry | null {
+function readEntry(line: string, { pattern, timeFirst }: LineShape): Entry | null {
 	const m = pattern.exec(plainStart(line));
 	if (!m) return null;
-	const [all, a, separator, b, c, closed, before, hour, minute, second, after] = m;
+	const [all, ...parts] = m;
+	const [a, separator, b, c, closed, before, hour, minute, second, after] = timeFirst ? [...parts.slice(4), undefined, ...parts.slice(0, 4)] : parts;
 	const half = halfOfDay(before, after);
 	let h = Number(hour);
 	if (half === 'pm' && h < 12) h += 12;
@@ -257,19 +281,33 @@ function readMedia(text: string, files: ReadonlySet<string>, noted: boolean): { 
 }
 
 /** iPhones mark notices and put a name in front; these are the ones about something that person sent or did. */
-const SENT = /^(this message was deleted|you deleted|poll|location|https?:|missed|silenced|(voice|video) call)/i;
+const SENT = /^(this message was deleted|you deleted|poll|location|missed|silenced|(voice|video) call)|(^|: )https?:/i;
+const DELETED = /delet|gelöscht|elimin|supprim|apagad|apagou|verwijder|usunię|usunął|raderat|slettet|डिलीट|हटा|हटव|মুছ|நீக்க|తొలగిం|ಅಳಿಸ|dihapus|menghapus|silindi|sildi|удален|удалил|διαγρ|thu hồi|xóa|xoá|حذف|削除|删除|刪除|삭제/i;
+const MESSAGE = /mess?[ae]g|nachricht|mensaj|mensagem|bericht|wiadomo|meddeland|melding|मैसेज|संदेश|মেসেজ|বার্তা|செய்தி|సందేశ|ಸಂದೇಶ|pesan|mesaj|сообщени|μήνυμα|tin nhắn|رسالة|پیام|پیغام|میسج|メッセージ|消息|訊息|메시지/i;
+/** A notice names whoever did something. A deleted message doesn't. */
+const isSent = (text: string, name: string) =>
+	SENT.test(text) || (text.length <= 80 && DELETED.test(text) && MESSAGE.test(text) && !text.includes(name));
+
+/** Where a note such as “<This message was edited>” starts at the end of a message, or 0. */
+function editNote(body: string): number {
+	const text = body.trimEnd();
+	const at = text.endsWith('>') ? text.lastIndexOf('<') : -1;
+	if (at < 1) return 0;
+	const note = unmarked(text.slice(at + 1, -1));
+	if (note.length < 6 || note.length > 60 || /[:\n]/.test(note) || ATTACHED.test(note)) return 0;
+	return text[at - 1] === '\u200e' || /(^|\s)(di)?edit/i.test(note) ? at : 0;
+}
 
 /** @throws ToolError when there's no chat in the text. */
 export function readChat(text: string, { order: wanted, files = [], locale = '' }: ReadOptions = {}): Chat {
 	const lines = text.replace(/^\ufeff/, '').split(/\r\n|\r|\n/);
 	const sample = lines.slice(0, 400);
-	const count = (pattern: RegExp) => sample.filter((l) => readEntry(l, pattern)).length;
-	const pattern = [IPHONE, ANDROID, OLD_IPHONE].reduce((best, other) => (count(other) > count(best) ? other : best));
-	const iphone = pattern !== ANDROID;
+	const count = (shape: LineShape) => sample.filter((l) => readEntry(l, shape)).length;
+	const shape = SHAPES.reduce((best, other) => (count(other) > count(best) ? other : best));
 
 	const entries: Entry[] = [];
 	for (const line of lines) {
-		const entry = readEntry(line, pattern);
+		const entry = readEntry(line, shape);
 		if (entry) entries.push(entry);
 		else if (entries.length) entries.at(-1)!.more += `\n${line}`;
 	}
@@ -307,12 +345,12 @@ export function readChat(text: string, { order: wanted, files = [], locale = '' 
 	const messages = drafts.map(({ at, name, body }): ChatMessage => {
 		// “Meera changed the subject to “Goa: day 1”” has a colon too, but nobody of that name.
 		const quoted = !!name && names.get(name) === 1 && /["“”«»„]/.test(name);
-		const marked = iphone && body.startsWith('\u200e');
-		const bare = unmarked(body).trimEnd();
-		const edit = /\s*<[^<>:\n]{6,60}>$/.exec(bare);
-		const edited = !!edit && edit.index > 0 && !ATTACHED.test(edit[0]) && (/edit/i.test(edit[0]) || /\u200e<[^<>]*>\s*$/.test(body));
-		const { media, text: words } = readMedia(edited ? bare.slice(0, edit!.index) : bare, known, body.includes('\u200e'));
-		if (!name || quoted || (marked && !media && !SENT.test(bare))) return { at, text: quoted ? unmarked(`${name}: ${body}`) : words };
+		const marked = shape.iphone && body.startsWith('\u200e');
+		const note = editNote(body);
+		const edited = note > 0;
+		const bare = unmarked(edited ? body.slice(0, note) : body).trimEnd();
+		const { media, text: words } = readMedia(bare, known, body.includes('\u200e'));
+		if (!name || quoted || (marked && !media && !isSent(bare, name))) return { at, text: quoted ? unmarked(`${name}: ${body}`) : words };
 		const sender = senders.get(name) ?? { name, count: 0 };
 		sender.count++;
 		senders.set(name, sender);
@@ -341,8 +379,37 @@ export function ownName(chat: Chat, file: string): string | undefined {
 	return named(a.name) === named(b.name) ? undefined : named(a.name) ? b.name : a.name;
 }
 
-const digitsOf = (text: string) => text.replace(/\D/g, '');
-export const isPhone = (name: string) => /^\+?[\d\s().-]+$/.test(name) && digitsOf(name).length >= 7;
+const digitsOf = (text: string) => toAscii(text).replace(/\D/g, '');
+export const isPhone = (name: string) => /^\+?[\d\s().-]+$/.test(toAscii(name)) && digitsOf(name).length >= 7;
+
+/** What can stand between two digits of a number: not a new line, but also what makes a digit an emoji. */
+const GAP = '(?:[^\\S\\r\\n]|[().\\-\\ufe0f\\u20e3]){0,3}';
+const NUMBER = new RegExp(`(?<!\\d)(?:\\+\\s?)?\\(?\\+?\\d(?:${GAP}\\d){6,}[\\ufe0f\\u20e3]*`, 'g');
+const YEAR = '(?:19|20)\\d\\d';
+const [DAYS, MONTHS] = ['(?:0?[1-9]|[12]\\d|3[01])', '(?:0?[1-9]|1[0-2])'];
+const DATED = `(?:${YEAR}([-.])${MONTHS}\\1${DAYS}|${DAYS}([-.])${MONTHS}\\2${YEAR}|${MONTHS}([-.])${DAYS}\\3${YEAR})(?:\\s\\d{1,2}(?:\\.\\d\\d)?)?`;
+const DATES = new RegExp(`^${DATED}(?:\\s?-?\\s?${DATED.replace(/\\([123])/g, (_, n: string) => `\\${Number(n) + 3}`)})?$`);
+const MONEY = /(?:[₹$€£¥]|\b(?:rs|inr|usd|eur|gbp|aed)\b)\.?\s?$/i;
+
+/** Where numbers someone could be called on stand in a text. Rather one too many: only dates and prices are left out. */
+function phonesIn(text: string): { start: number; end: number }[] {
+	const found: { start: number; end: number }[] = [];
+	const plain = toAscii(text);
+	for (const { 0: match, index } of plain.matchAll(NUMBER)) {
+		// A bracket around the whole number stays.
+		const number = match.includes(')') ? match : match.replace('(', '');
+		const end = index + match.length;
+		const start = end - number.length;
+		const [before, after] = [plain.slice(Math.max(0, start - 6), start), plain.slice(end, end + 5)];
+		// “10:30 2023-08-13” matches from the minutes on.
+		if (DATES.test(/[:.]$/.test(before) ? number.replace(/^\d\d\s/, '') : number)) continue;
+		if (MONEY.test(before) && /^\d{7,9}(?:\.\d{1,2})?$/.test(number)) continue;
+		// IMG-20230812-WA0003.jpg
+		if (/[A-Z]{3}-$/.test(before) && /^-WA\d/.test(after)) continue;
+		found.push({ start, end });
+	}
+	return found;
+}
 
 /**
  * The chat without phone numbers: people known only by a number become “Person 1” and so on, also where they're
@@ -352,11 +419,10 @@ export function withoutPhones(chat: Chat, person: (number: number) => string, re
 	const people = new Map<string, string>();
 	for (const { name } of chat.senders) if (isPhone(name)) people.set(digitsOf(name), person(people.size + 1));
 	const clean = (text: string) => {
-		if (isPhone(text)) return people.get(digitsOf(text)) ?? removed;
 		// Mentions and notices write the same number with and without spaces.
 		let out = '';
 		let at = 0;
-		for (const { start, end } of findPii(text.replace(/@(?=\d)/g, ' '), { phones: true })) {
+		for (const { start, end } of phonesIn(text)) {
 			const from = text[start - 1] === '@' ? start - 1 : start;
 			out += text.slice(at, from) + (people.get(digitsOf(text.slice(start, end))) ?? removed);
 			at = end;

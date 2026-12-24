@@ -27,7 +27,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			ctx.log(phrase('“{name}” is {size}, already within your limit, so it stays in one file.', { name: f.name, size: formatBytes(f.blob.size) }));
 			return [f];
 		}
-		const copier = new PageCopier(doc);
+		const copier = await PageCopier.of(doc, ctx);
 		const parts = await packPages(count, limit, () => copier.estimate(), async (from, to) => {
 			// Every group of pages is written to learn its real size: let a cancel in between.
 			await tick();
@@ -65,7 +65,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (missed.length) ctx.log(phrase('Not in any range, so left out: page(s) {pages}.', { pages: formatPageRanges(missed) }));
 	}
 	if (parts.length > MAX_PARTS) throw tooMany();
-	const copier = new PageCopier(doc);
+	const copier = await PageCopier.of(doc, ctx);
 	const out: TFile[] = [];
 	for (const [i, part] of parts.entries()) {
 		await tick();

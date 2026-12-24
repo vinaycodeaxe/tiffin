@@ -96,7 +96,7 @@
 		const cat = await catalogue().catch((e: unknown) => void (error = loadError(e)));
 		const ocr = cat?.registry.get('pdf.ocr');
 		if (cat && ocr)
-			void ui.openWithFiles(cat.toolHref(ocr, page.params.lang), files, ocr, tool?.id);
+			void ui.openWithFiles(cat.toolHref(ocr, page.params.lang), files, ocr, tool);
 	}
 </script>
 

@@ -157,7 +157,7 @@
 
 	function continueWith(next: ToolMeta) {
 		if (!cat) return;
-		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, tool?.id);
+		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, tool);
 	}
 
 	async function copyText() {

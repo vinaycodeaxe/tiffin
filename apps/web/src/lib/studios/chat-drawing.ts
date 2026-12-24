@@ -1,4 +1,5 @@
 /** What a chat's PDF can't draw by itself: emoji, pictures, and writing in scripts Tiffin has no font for. */
+import { unmarked } from '@tiffin/tools/lib/chat-export';
 import type { ChatHelpers, Picture } from '@tiffin/tools/lib/chat-pdf';
 import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 import { u8Part } from '@tiffin/tools/lib/util';
@@ -73,7 +74,7 @@ export const drawLines: ChatHelpers['paint'] = async (text, { size, width, bold,
 
 /** Unpacks the chat's pictures one at a time and makes them small enough for paper. */
 export function pictureReader(zip: OpenZip, signal: AbortSignal) {
-	const files = new Map(zip.files.map((file) => [file.path.split('/').at(-1)!, file]));
+	const files = new Map(zip.files.map((file) => [unmarked(file.path.split('/').at(-1)!), file]));
 	const seen = { shown: 0, missed: 0 };
 	const read: ChatHelpers['picture'] = async (name) => {
 		const file = files.get(name);
