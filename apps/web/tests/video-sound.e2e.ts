@@ -383,11 +383,34 @@ test('tunes a string by microphone, and turns the microphone off every way out @
 	await expect(page.getByRole('alert')).toContainText('The microphone is blocked');
 	await setLog(page, { blocked: '' });
 
+	// Something going wrong after permission was given.
+	await page.evaluate(() => {
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- put back untouched below
+		const real = AudioContext.prototype.createMediaStreamSource;
+		AudioContext.prototype.createMediaStreamSource = () => {
+			AudioContext.prototype.createMediaStreamSource = real;
+			throw new Error('No sound');
+		};
+	});
+	await button(page, 'Start tuning').click();
+	await expect(page.getByRole('alert')).toContainText('Could not open the microphone');
+	await expect(root).toHaveAttribute('data-off', '3');
+
+	await button(page, 'Start tuning').click();
+	await expect(dial).toContainText('Microphone on');
+	await page.evaluate(() => {
+		Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+		document.dispatchEvent(new Event('visibilitychange'));
+		Reflect.deleteProperty(document, 'hidden');
+	});
+	await expect(dial).toContainText('The microphone turned off when you left this tab.');
+	await expect(root).toHaveAttribute('data-off', '4');
+
 	await button(page, 'Start tuning').click();
 	await expect(dial).toContainText('Microphone on');
 	await page.getByRole('link', { name: 'Tools', exact: true }).first().click();
 	await expect(page).toHaveURL(/\/tools$/);
-	await expect(root).toHaveAttribute('data-off', '3');
+	await expect(root).toHaveAttribute('data-off', '5');
 });
 
 test('plays a quiet tone that fades in, and saves the same sound as a WAV @smoke', async ({
