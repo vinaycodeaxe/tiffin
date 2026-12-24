@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ToolError } from '@tiffin/core';
+import { renderMessage, ToolError } from '@tiffin/core';
 import { parseISODate } from '../src/lib/dates';
 import { coveredArea, paintPlan, shown, tilePlan, type Rectangle } from '../src/lib/covering';
 import { blankSignature, makeSignature, sampleSignature, webAddress, type SignatureDetails } from '../src/lib/email-signature';
 import { STATES } from '../src/lib/invoice';
 import { allUp, keyboardLayout, keyDown, keyName, keyUp, layoutCodes, nothingSeen, stuckKeys } from '../src/lib/keyboard';
 import { convertLand, editable, FIXED_UNITS, LAND_PLACES, landPlace } from '../src/lib/land';
-import { clock, localTime, planMeeting, zoneCity, type MeetingPlace } from '../src/lib/meeting';
+import { timeZones } from '../src/lib/datetime';
+import { CITIES, clock, findZone, localTime, planMeeting, zoneCity, type MeetingPlace } from '../src/lib/meeting';
 import { decimal } from '../src/lib/rational';
 import { SCREEN_PATTERNS, stepPattern, touchedCells, touchGrid } from '../src/lib/screen-test';
 
@@ -64,7 +65,7 @@ describe('land area', () => {
 			expect(() => convert('up', bad, 'bigha', 'acre'), bad).toThrow(ToolError);
 		expect(() => convert('other', '1', 'local', 'acre')).toThrow(/Square feet in one Local unit/);
 		expect(() => convert('up', '1', 'bigha', 'acre', { bigha: '0' })).toThrow(/Bigha: enter a number above zero/);
-		expect(() => convert('up', '1', 'kanal', 'acre')).toThrow(/unit/);
+		expect(() => convert('up', '1', 'kanal', 'acre')).toThrow(ToolError);
 		expect(() => landPlace('atlantis')).toThrow(ToolError);
 	});
 
@@ -126,8 +127,8 @@ describe('paint and tiles', () => {
 	it('refuses impossible rooms, sizes and quantities', () => {
 		expect(() => coveredArea([], [])).toThrow(/at least one/);
 		expect(() => coveredArea([box('1', '2')], [box('2', '1')])).toThrow(/doors and windows/);
-		expect(() => coveredArea([box('1', '2', '1.5')], [])).toThrow(/Surface 1 quantity/);
-		expect(() => coveredArea([box('0', '2')], [])).toThrow(/Surface 1 width: enter a number above zero/);
+		expect(() => coveredArea([box('1', '2', '1.5')], [])).toThrow(/Wall or floor 1, How many this size/);
+		expect(() => coveredArea([box('0', '2')], [])).toThrow(/Wall or floor 1, Width: enter a number above zero/);
 		expect(() => coveredArea(Array(31).fill(box('1', '1')), [])).toThrow(/30/);
 		const areas = coveredArea(room, []);
 		for (const bad of [{ coats: '0' }, { coats: '21' }, { coverage: '0' }, { extra: '101' }, { extra: '-1' }, { can: '' }, { price: '-2' }])
@@ -218,11 +219,29 @@ describe('meeting times', () => {
 
 	it('refuses hours, dates, lengths and zones it cannot plan', () => {
 		for (const bad of ['', '2026-02-30', '1999-12-31', '2101-01-01']) expect(() => planMeeting(bad, [ny, delhi], 30), bad).toThrow(ToolError);
-		for (const bad of [0, 20, 495]) expect(() => planMeeting('2026-06-10', [ny, delhi], bad)).toThrow(/length/);
-		expect(() => planMeeting('2026-06-10', [ny], 30)).toThrow(/2 to 8/);
-		expect(() => planMeeting('2026-06-10', [ny, place('Mars/Olympus')], 30)).toThrow(/Mars\/Olympus/);
+		for (const bad of [0, 20, 495]) expect(() => planMeeting('2026-06-10', [ny, delhi], bad)).toThrow(ToolError);
+		expect(() => planMeeting('2026-06-10', [ny], 30)).toThrow(ToolError);
+		expect(() => planMeeting('2026-06-10', [ny, place('Mars/Olympus')], 30)).toThrow(ToolError);
 		for (const bad of ['', '9:00', '24:00', '09:60']) expect(() => planMeeting('2026-06-10', [ny, place('Asia/Kolkata', bad)], 30), bad).toThrow(/Kolkata/);
 		expect(zoneCity('America/Argentina/Buenos_Aires')).toBe('Buenos Aires');
+		expect(zoneCity('Asia/Calcutta')).toBe('Kolkata');
+	});
+
+	it('finds places by city, zone name or abbreviation', () => {
+		const zones = timeZones();
+		const find = (text: string) => findZone(text, zones);
+		expect(find(' mumbai ')).toEqual({ name: 'Mumbai', zone: 'Asia/Kolkata' });
+		expect(find('new york')).toEqual({ name: 'New York', zone: 'America/New_York' });
+		expect(find('america/new_york')?.zone).toBe('America/New_York');
+		expect(find('Brasilia')?.name).toBe('Brasília');
+		// The zone called EST has no summer time, which isn't what people mean.
+		expect(find('EST')).toEqual({ name: 'New York', zone: 'America/New_York' });
+		expect(find('IST')?.name).toBe('Kolkata');
+		expect(find('kolkata')?.name).toBe('Kolkata');
+		expect(find('Asia/Calcutta')?.name).toBe('Kolkata');
+		expect(find('UTC')?.zone).toBe('UTC');
+		for (const bad of ['', '  ', 'Atlantis', '+05:30', 'constructor', 'Asia/Nowhere']) expect(find(bad), bad).toBeNull();
+		for (const zone of new Set(Object.values(CITIES))) expect(() => new Intl.DateTimeFormat('en', { timeZone: zone }), zone).not.toThrow();
 	});
 });
 
@@ -276,7 +295,7 @@ describe('email signatures', () => {
 		expect(() => make({ role: 'x'.repeat(121) })).toThrow(/Job title: use up to 120/);
 		expect(() => make({ accent: 'red' })).toThrow(/Accent/);
 		expect(() => make({ logoWidth: 401 })).toThrow(/Logo width/);
-		expect(() => make({ links: Array(7).fill({ label: 'A', url: 'example.com' }) })).toThrow(/6 links/);
+		expect(() => make({ links: Array(7).fill({ label: 'A', url: 'example.com' }) })).toThrow(/Limit reached: 6/);
 		expect(() => make({ links: [{ label: '', url: 'example.com' }] })).toThrow(/Link 1/);
 		// A half-filled extra row is ignored only when it is empty.
 		expect(make({ links: [{ label: ' ', url: '' }] }).html).not.toContain('LinkedIn');
@@ -300,14 +319,16 @@ describe('keyboard tester', () => {
 	});
 
 	it('names both sides and the number pad for people who cannot see the drawing', () => {
-		expect(keyName('ShiftLeft', 'pc')).toBe('Left Shift');
-		expect(keyName('MetaRight', 'mac')).toBe('Right command');
-		expect(keyName('NumpadEnter', 'pc')).toBe('Numpad Enter');
-		expect(keyName('Numpad7', 'pc')).toBe('Numpad 7');
-		expect(keyName('ArrowLeft', 'pc')).toBe('Arrow Left');
-		expect(keyName('BracketLeft', 'pc')).toBe('[');
-		expect(keyName('KeyA', 'pc')).toBe('A');
-		expect(keyName('AudioVolumeUp', 'pc')).toBe('AudioVolumeUp');
+		const name = (code: string, labels: 'pc' | 'mac' = 'pc') => renderMessage(keyName(code, labels));
+		expect(name('ShiftLeft')).toBe('Left Shift');
+		expect(name('MetaRight', 'mac')).toBe('Right command');
+		expect(name('NumpadEnter')).toBe('Number pad Enter');
+		expect(name('Numpad7')).toBe('Number pad 7');
+		expect(name('ArrowLeft')).toBe('Left arrow');
+		// Punctuation alone may not be read aloud.
+		expect(name('BracketLeft')).toBe('[ (BracketLeft)');
+		expect(name('KeyA')).toBe('A');
+		expect(name('AudioVolumeUp')).toBe('AudioVolumeUp');
 	});
 
 	it('remembers the most keys down at once and what was pressed', () => {

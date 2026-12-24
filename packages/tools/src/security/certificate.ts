@@ -137,13 +137,13 @@ const NAME_PARTS: Record<string, [short: string, label: string]> = {
 	'2.5.4.12': ['title', uiLabel('Title')],
 	'2.5.4.5': ['serialNumber', uiLabel('Registration number')],
 	'2.5.4.15': ['businessCategory', uiLabel('Type of organisation')],
-	'2.5.4.97': ['organizationIdentifier', uiLabel('Organisation number')],
+	'2.5.4.97': ['organizationIdentifier', uiLabel('Registration number')],
 	'1.2.840.113549.1.9.1': ['emailAddress', uiLabel('Email')],
 	'0.9.2342.19200300.100.1.1': ['UID', uiLabel('User ID')],
 	'0.9.2342.19200300.100.1.25': ['DC', uiLabel('Domain part')],
-	'1.3.6.1.4.1.311.60.2.1.1': ['jurisdictionL', uiLabel('Registered in (town)')],
-	'1.3.6.1.4.1.311.60.2.1.2': ['jurisdictionST', uiLabel('Registered in (state)')],
-	'1.3.6.1.4.1.311.60.2.1.3': ['jurisdictionC', uiLabel('Registered in (country)')]
+	'1.3.6.1.4.1.311.60.2.1.1': ['jurisdictionL', uiLabel('Registered in')],
+	'1.3.6.1.4.1.311.60.2.1.2': ['jurisdictionST', uiLabel('Registered in')],
+	'1.3.6.1.4.1.311.60.2.1.3': ['jurisdictionC', uiLabel('Registered in')]
 };
 
 const CURVES: Record<string, [name: string, bits: number]> = {
@@ -168,7 +168,7 @@ const SIGNATURES: Record<string, [scheme: string, hash: string]> = {
 
 const KEY_USES = [
 	uiLabel('Digital signature'), uiLabel('Non-repudiation'), uiLabel('Encrypting keys'), uiLabel('Encrypting data'), uiLabel('Key agreement'),
-	uiLabel('Signing certificates'), uiLabel('Signing revocation lists'), uiLabel('Encrypting only'), uiLabel('Decrypting only')
+	uiLabel('Signing certificates'), uiLabel('Signing revocation lists')
 ];
 const PURPOSES: Record<string, string> = {
 	'1.3.6.1.5.5.7.3.1': uiLabel('Website or server'), '1.3.6.1.5.5.7.3.2': uiLabel('Signing in as a client'), '1.3.6.1.5.5.7.3.3': uiLabel('Signing software'),
@@ -177,8 +177,7 @@ const PURPOSES: Record<string, string> = {
 };
 /** What a certificate authority says it checked, from the CA/Browser Forum's rules. */
 const CHECKS: Record<string, string> = {
-	'2.23.140.1.2.1': uiLabel('Control of the domain (DV)'), '2.23.140.1.2.2': uiLabel('The organisation (OV)'), '2.23.140.1.2.3': uiLabel('A person (IV)'), '2.23.140.1.1': uiLabel('The organisation, in more depth (EV)'),
-	'2.5.29.32.0': uiLabel('Any policy')
+	'2.23.140.1.2.1': uiLabel('Control of the domain (DV)'), '2.23.140.1.2.2': uiLabel('The organisation (OV)'), '2.23.140.1.2.3': uiLabel('A person (IV)'), '2.23.140.1.1': uiLabel('The organisation, in more depth (EV)')
 };
 
 // ── Results ───────────────────────────────────────────────────────
@@ -380,7 +379,8 @@ function read(id: string, body: Uint8Array, to: Extensions): boolean {
 			return true;
 		}
 		case '2.5.29.37': to.purposes = inside(value(), SEQUENCE).map((n) => PURPOSES[oid(n)] ?? oid(n)); return true;
-		case '2.5.29.32': to.checks = inside(value(), SEQUENCE).map((n) => { const policy = oid(inside(n, SEQUENCE)[0]); return CHECKS[policy] ?? policy; }); return true;
+		// "Any policy" says nothing about what was checked.
+		case '2.5.29.32': to.checks = inside(value(), SEQUENCE).map((n) => oid(inside(n, SEQUENCE)[0])).filter((id) => id !== '2.5.29.32.0').map((id) => CHECKS[id] ?? id); return true;
 		case '2.5.29.14': to.keyId = hex(expect(value(), OCTETS).body); return true;
 		case '2.5.29.35': {
 			const key = inside(value(), SEQUENCE).find((n) => n.tag === context(0, false));
@@ -534,8 +534,12 @@ function fromText(source: string, found: Inspection, nested = false): void {
 		}
 }
 
+export const checkCertificateSize = (bytes: number) => {
+	if (bytes > CERTIFICATE_LIMIT) throw new ToolError(phrase('Choose a certificate file of up to {limit} MB.', { limit: CERTIFICATE_LIMIT / 1024 / 1024 }));
+};
+
 export function readCertificates(input: string | Uint8Array): Inspection {
-	if (input.length > CERTIFICATE_LIMIT) throw new ToolError(phrase('Choose a certificate file of up to {limit} MB.', { limit: CERTIFICATE_LIMIT / 1024 / 1024 }));
+	checkCertificateSize(input.length);
 	const found: Inspection = { items: [], privateKey: false, unread: 0 };
 	if (typeof input === 'string') fromText(input, found);
 	else if (input[0] === SEQUENCE && (input[1]! & 0x80 || input.length < 130)) fromDer(input, found);

@@ -111,7 +111,7 @@ function check(d: SignatureDetails): Checked {
 	const email = d.email.trim();
 	if (email && !/^[^\s@<>"'(),;:\\[\]]+@[^\s@<>"'(),;:\\[\]]+\.[^\s@<>"'(),;:\\[\]]+$/.test(email)) throw new ToolError('Email: check this address. It should look like name@example.com.');
 	const tel = d.phone.replace(/[^\d+]/g, '');
-	if (d.links.length > MAX_LINKS) throw new ToolError(phrase('Use up to {MAX_LINKS} links.', { MAX_LINKS }));
+	if (d.links.length > MAX_LINKS) throw new ToolError(phrase('Limit reached: {max} lines.', { max: MAX_LINKS }));
 	const links = d.links.filter((l) => l.label.trim() || l.url.trim()).map((l, i) => {
 		const label = phrase('Link {index}', { index: i + 1 });
 		if (!l.label.trim() || l.label.length > 60) throw new ToolError(phrase('{label}: enter a name of up to 60 characters.', { label }));
@@ -119,7 +119,7 @@ function check(d: SignatureDetails): Checked {
 	});
 	if (!/^#[0-9a-f]{6}$/i.test(d.accent)) throw new ToolError('Accent colour: use a six-digit code, like #0b57d0.');
 	if (!Number.isInteger(d.logoWidth) || d.logoWidth < 16 || d.logoWidth > 400) throw new ToolError('Logo width: use 16 to 400 pixels.');
-	if (!Object.hasOwn(SIGNATURE_FONTS, d.font)) throw new ToolError('Choose a font from the list.');
+	if (!Object.hasOwn(SIGNATURE_FONTS, d.font)) throw new ToolError('Choose an option from the list.');
 	return {
 		...d,
 		name: d.name.trim(), role: d.role.trim(), company: d.company.trim(), phone: d.phone.trim(), email,

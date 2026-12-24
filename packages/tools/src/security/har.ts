@@ -36,7 +36,14 @@ export interface HarOptions {
 export interface HarCount {
 	name: string;
 	count: number;
+	/** The name is one of Tiffin's own words rather than something from the file. */
+	own?: boolean;
 }
+
+const COPIES = uiLabel('Copies of removed values');
+const TOKENS = uiLabel('Known token formats');
+const CHOSEN = uiLabel('Text you entered');
+const OWN = new Set<string>([COPIES, TOKENS, CHOSEN]);
 
 export interface HarReport {
 	entries: number;
@@ -390,7 +397,7 @@ class Cleaner {
 			const scheme = /^(?:Bearer|Basic|Token|Digest)\s+/i.exec(match)?.[0] ?? '';
 			const secret = match.slice(scheme.length);
 			if (secret === REMOVED) return match;
-			this.count('elsewhere', 'token');
+			this.count('elsewhere', TOKENS);
 			this.remember(secret);
 			return scheme + REMOVED;
 		});
@@ -454,7 +461,7 @@ class Cleaner {
 			for (let i = 0; i + PREFIX <= run.length; i++) {
 				const part = this.copies.get(run.slice(i, i + PREFIX))?.find((p) => run.startsWith(p, i));
 				if (!part) continue;
-				this.count('elsewhere', 'copy');
+				this.count('elsewhere', COPIES);
 				result += run.slice(from, i) + REMOVED;
 				from = i + part.length;
 				i = from - 1;
@@ -463,12 +470,12 @@ class Cleaner {
 		});
 		for (const value of this.whole)
 			if (out.includes(value)) {
-				this.count('elsewhere', 'copy', out.split(value).length - 1);
+				this.count('elsewhere', COPIES, out.split(value).length - 1);
 				out = out.replaceAll(value, REMOVED);
 			}
 		if (this.phrases)
 			out = out.replace(this.phrases, () => {
-				this.count('elsewhere', 'your text');
+				this.count('elsewhere', CHOSEN);
 				return REMOVED;
 			});
 		return out;
@@ -476,7 +483,7 @@ class Cleaner {
 
 	report(): HarReport['removed'] {
 		return (Object.keys(HAR_GROUPS) as HarGroup[]).flatMap((group) => {
-			const items = ranked(this.counts.get(group) ?? new Map<string, number>());
+			const items = ranked(this.counts.get(group) ?? new Map<string, number>()).map((item) => (group === 'elsewhere' && OWN.has(item.name) ? { ...item, own: true } : item));
 			return items.length ? [{ group, items }] : [];
 		});
 	}

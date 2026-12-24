@@ -535,7 +535,7 @@ const GENERATORS: Record<string, (r: CurlRequest) => GeneratedCode> = { javascri
 
 export function generateCode(request: CurlRequest, language: string): GeneratedCode {
 	const make = Object.hasOwn(GENERATORS, language) ? GENERATORS[language]! : undefined;
-	if (!make) throw new ToolError('Choose a language from the list.');
+	if (!make) throw new ToolError('Choose an option from the list.');
 	const { code, notes } = make(request);
 	return { code, notes: [...request.notes, ...notes] };
 }

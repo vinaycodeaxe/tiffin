@@ -53,7 +53,18 @@ const related: Record<string, string[]> = {
 		'media.visualiser',
 		'data.ctf-results'
 	],
-	'security.clean-link': ['dev.url', 'security.text-redactor', 'security.mask'],
+	'security.clean-link': ['dev.url', 'security.har', 'security.text-redactor', 'security.mask'],
+	'security.har': ['security.clean-link', 'security.text-redactor', 'dev.curl', 'security.mask'],
+	'security.certificate': ['security.checksum', 'security.file-type', 'dev.jwt', 'dev.base64'],
+	'dev.curl': ['security.har', 'dev.query', 'dev.format', 'dev.jwt', 'dev.url'],
+	'text.notepad': ['security.note', 'text.grammar', 'text.markdown', 'text.count'],
+	'text.grammar': ['text.count', 'text.repetition', 'text.clean', 'text.notepad'],
+	'utility.meeting': ['dev.timestamp', 'calc.duration', 'utility.timer'],
+	'utility.keyboard-test': ['utility.screen-test', 'dev.shortcut', 'dev.browser'],
+	'utility.screen-test': ['utility.keyboard-test', 'image.colour-vision', 'dev.browser'],
+	'utility.email-signature': ['utility.qr', 'image.resize', 'dev.html', 'utility.invoice'],
+	'calc.land': ['calc.units', 'calc.paint-tiles', 'calc.emi', 'calc.percentage'],
+	'calc.paint-tiles': ['calc.land', 'calc.units', 'calc.shopping', 'calc.bill-splitter'],
 	'security.spreadsheet': [
 		'security.scrub',
 		'security.mask',
@@ -68,7 +79,13 @@ const related: Record<string, string[]> = {
 		'data.json-studio'
 	],
 	'security.backup': ['security.checksum', 'security.file-type', 'archive.zip'],
-	'security.checksum': ['security.backup', 'security.file-type', 'security.encrypt', 'archive.zip'],
+	'security.checksum': [
+		'security.backup',
+		'security.file-type',
+		'security.encrypt',
+		'security.certificate',
+		'archive.zip'
+	],
 	'security.encrypt': [
 		'security.decrypt',
 		'security.note',
@@ -77,7 +94,7 @@ const related: Record<string, string[]> = {
 		'security.checksum'
 	],
 	'security.decrypt': ['security.encrypt', 'security.note', 'archive.unzip', 'pdf.unlock'],
-	'security.note': ['security.encrypt', 'security.decrypt', 'archive.zip-encrypt'],
+	'security.note': ['security.encrypt', 'security.decrypt', 'text.notepad', 'archive.zip-encrypt'],
 	'pdf.protect': ['pdf.unlock', 'pdf.inspect', 'pdf.redact', 'security.encrypt'],
 	'pdf.unlock': ['pdf.protect', 'pdf.inspect', 'security.decrypt', 'archive.unzip'],
 	'archive.unzip': ['archive.zip', 'archive.zip-encrypt', 'archive.extract', 'security.checksum'],
@@ -148,8 +165,15 @@ const related: Record<string, string[]> = {
 		'calc.statistics',
 		'calc.units'
 	],
-	'calc.units': ['calc.duration', 'calc.pace', 'calc.electricity', 'calc.fuel', 'dev.base'],
-	'dev.timestamp': ['calc.duration', 'utility.timer', 'calc.age', 'dev.cron'],
+	'calc.units': [
+		'calc.land',
+		'calc.duration',
+		'calc.pace',
+		'calc.electricity',
+		'calc.fuel',
+		'dev.base'
+	],
+	'dev.timestamp': ['utility.meeting', 'calc.duration', 'utility.timer', 'calc.age', 'dev.cron'],
 	'dev.base': ['calc.integers', 'calc.units', 'calc.scientific'],
 	'calc.duration': ['utility.timer', 'calc.pace', 'dev.timestamp', 'calc.units'],
 	'utility.timer': ['calc.duration', 'calc.pace', 'media.metronome'],
@@ -474,11 +498,17 @@ const related: Record<string, string[]> = {
 	'dev.change': ['dev.diff', 'dev.semver', 'dev.gitignore', 'text.case'],
 	'dev.gitignore': ['dev.diff', 'dev.change', 'dev.semver', 'text.clean'],
 	'dev.url': ['dev.query', 'dev.codec', 'security.clean-link', 'dev.html'],
-	'dev.query': ['dev.url', 'security.clean-link', 'dev.codec', 'dev.browser'],
+	'dev.query': ['dev.url', 'dev.curl', 'security.clean-link', 'dev.codec', 'dev.browser'],
 	'dev.codec': ['dev.query', 'dev.base', 'dev.format', 'dev.uuid', 'text.unicode'],
 	'dev.regex': ['dev.diff', 'text.clean', 'dev.format', 'dev.shortcut'],
-	'dev.browser': ['dev.shortcut', 'dev.format', 'dev.query', 'dev.color'],
-	'dev.shortcut': ['dev.browser', 'text.unicode', 'dev.regex', 'dev.format'],
+	'dev.browser': ['dev.shortcut', 'utility.screen-test', 'dev.format', 'dev.query', 'dev.color'],
+	'dev.shortcut': [
+		'utility.keyboard-test',
+		'dev.browser',
+		'text.unicode',
+		'dev.regex',
+		'dev.format'
+	],
 	'text.thread': [
 		'text.count',
 		'text.clean',
@@ -487,6 +517,7 @@ const related: Record<string, string[]> = {
 		'text.caption'
 	],
 	'text.count': [
+		'text.grammar',
 		'text.thread',
 		'text.clean',
 		'text.case',
@@ -502,7 +533,7 @@ const related: Record<string, string[]> = {
 		'text.case',
 		'text.styled'
 	],
-	'text.repetition': ['text.count', 'text.list', 'text.clean', 'text.markdown'],
+	'text.repetition': ['text.grammar', 'text.count', 'text.list', 'text.clean', 'text.markdown'],
 	'text.styled': [
 		'text.unicode',
 		'text.case',

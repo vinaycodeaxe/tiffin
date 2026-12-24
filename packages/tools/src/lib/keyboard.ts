@@ -1,5 +1,5 @@
 /** Physical keyboard layouts and what a test has seen of them. Keys are named by position (KeyboardEvent.code). */
-import { uiLabel } from '@tiffin/core';
+import { phrase, uiLabel, type UiMessage } from '@tiffin/core';
 
 export type KeyboardSize = 'full' | 'compact' | 'laptop';
 export type KeyboardShape = 'ansi' | 'iso';
@@ -42,14 +42,18 @@ export function keyFace(code: string, labels: KeyboardLabels): string {
 	return mac ?? FACE[code] ?? code.replace(/^(?:Key|Digit|Numpad)(?=.$)/, '');
 }
 
-/** A name that also tells apart left and right, and the number pad, for people who can't see the drawing. */
-export function keyName(code: string, labels: KeyboardLabels): string {
-	const face = keyFace(code, labels);
-	if (code.startsWith('Numpad') || code === 'NumLock') return `Numpad ${face}`;
-	if (code.startsWith('Arrow')) return code.replace('Arrow', 'Arrow ');
-	if (code === 'IntlBackslash') return 'Extra key by left Shift';
-	const side = /(Left|Right)$/.exec(code)?.[1];
-	return side && !code.startsWith('Bracket') ? `${side} ${face}` : face;
+const ARROWS: Record<string, string> = { ArrowUp: uiLabel('Up arrow'), ArrowDown: uiLabel('Down arrow'), ArrowLeft: uiLabel('Left arrow'), ArrowRight: uiLabel('Right arrow') };
+
+/** A name for lists and screen readers, which need left, right and the number pad told apart. */
+export function keyName(code: string, labels: KeyboardLabels): UiMessage {
+	const key = keyFace(code, labels);
+	if (ARROWS[code]) return ARROWS[code];
+	if (code === 'IntlBackslash') return uiLabel('Extra key by left Shift');
+	if (code.startsWith('Numpad') || code === 'NumLock') return phrase('Number pad {key}', { key });
+	if (/^(?:Shift|Control|Alt|Meta)Left$/.test(code)) return phrase('Left {key}', { key });
+	if (/^(?:Shift|Control|Alt|Meta)Right$/.test(code)) return phrase('Right {key}', { key });
+	// A lone comma or quote is easy to miss and often isn't read aloud, so add the browser's name for the key.
+	return /^[^\w\s]$/.test(key) ? `${key} (${code})` : key;
 }
 
 const letters = (keys: string): Spec[] => [...keys].map((c) => `Key${c}`);

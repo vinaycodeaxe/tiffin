@@ -440,6 +440,27 @@ export const semver = defineTool({
 	}
 });
 
+export const curl = defineTool({
+	...temporaryStudio,
+	id: 'dev.curl',
+	title: 'cURL to code',
+	summary: 'Turn a cURL command into JavaScript, Python, PHP, Go, Java, C# or Ruby.',
+	keywords: ['curl converter', 'curl to fetch', 'curl to python', 'curl to javascript', 'curl to requests', 'curl to php', 'curl to go', 'curl to java', 'copy as curl', 'convert curl command', 'http request code'],
+	icon: 'terminal',
+	ui: 'curl',
+	accepts: [],
+	maxFiles: 0,
+	produces: ['text/plain'],
+	params: [],
+	seo: {
+		title: 'cURL to code — convert cURL to fetch, Python and more',
+		answer: 'Paste a cURL command to get the same request in seven languages. It reads headers, bodies, forms, files and sign-in options, and lists anything it can’t convert. The request is never sent.',
+		steps: ['Paste a command from a terminal, or use Copy as cURL in your browser’s Network panel.', 'Choose a language. Replace tokens and passwords with placeholders before you share the code.', 'Read the notes under the code, then copy it.'],
+		limits: ['Only the first request in a command is converted. Options that a language’s library can’t match are listed.', 'It understands quoting from Bash, Windows Command Prompt and PowerShell. Variables such as $TOKEN stay as they are for you to fill in.', 'It looks for secrets by name and format, so it can miss some.'],
+		faq: [{ q: 'Is it safe to paste a command with a token?', a: 'The command is read in your browser and never sent or saved. Still, treat the token like a password, and replace it with a placeholder before you share the code.' }]
+	}
+});
+
 export const query = defineTool({
 	...temporaryStudio,
 	id: 'dev.query',

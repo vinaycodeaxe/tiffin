@@ -147,7 +147,7 @@ export const editable = (place: LandPlace) => place.units.filter((unit) => !unit
 
 export function landPlace(id: string): LandPlace {
 	const place = LAND_PLACES.find((p) => p.id === id);
-	if (!place) throw new ToolError('Choose a place from the list.');
+	if (!place) throw new ToolError('Choose an option from the list.');
 	return place;
 }
 
@@ -180,7 +180,7 @@ export function convertLand(place: LandPlace, text: string, from: string, sizes:
 		else known.set(unit.id, unit.sqft);
 	}
 	const size = known.get(from);
-	if (!size) throw new ToolError('Choose a unit from the list.');
+	if (!size) throw new ToolError('Choose an option from the list.');
 	const area = amount(text, uiLabel('Area'), 6) * size;
 	return units.map(({ id, label }) => ({ id, label, size: known.get(id)!, value: area / known.get(id)! }));
 }

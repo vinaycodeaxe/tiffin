@@ -32,7 +32,7 @@ export function secretName(name: string): SecretKind | null {
 }
 
 /** Names that hold a secret only when the value looks like one: OAuth's `code` is also a country or a coupon. */
-const SOMETIMES: Record<string, SecretKind> = { code: 'code', state: 'token', key: 'key', auth: 'token', id: 'session', hash: 'signature', s: 'signature', t: 'token' };
+const SOMETIMES = new Map<string, SecretKind>([['code', 'code'], ['state', 'token'], ['key', 'key'], ['auth', 'token'], ['id', 'session'], ['hash', 'signature'], ['s', 'signature'], ['t', 'token']]);
 
 /** Some part mixes letters and digits, unlike dates or words and numbers joined with hyphens and slashes. */
 export const generated = (text: string) => !/^\d{4}-\d{2}-\d{2}/.test(text) && text.split(/[-_./~%+:,;=]/).some((part) => part.length >= 6 && /\d/.test(part) && /[a-z]/i.test(part));
@@ -45,7 +45,7 @@ export function secretField(name: string, value: string): SecretKind | null {
 	if (!value) return null;
 	const kind = secretName(name);
 	if (kind) return kind;
-	const maybe = SOMETIMES[name.toLowerCase()];
+	const maybe = SOMETIMES.get(name.toLowerCase());
 	return maybe && looksRandom(value) ? maybe : null;
 }
 

@@ -28,7 +28,13 @@ export interface Pack {
 /** Where a pack file downloads from and is cached under: models and Office come from PACKS_URL. */
 export const fileUrl = (path: string) => packFileUrl({ assetUrl, packsUrl: packsUrl() }, path);
 
-const ENGINES = [
+const ENGINES: {
+	id: string;
+	prefix: string | string[];
+	title: string;
+	summary: string;
+	optional?: boolean;
+}[] = [
 	{
 		id: 'pdf',
 		prefix: '/vendor/pdfjs/',
@@ -66,6 +72,13 @@ const ENGINES = [
 		summary: 'eSpeak NG pronunciation rules that text to speech needs.'
 	},
 	{
+		id: 'grammar',
+		prefix: '/vendor/harper/',
+		title: 'English grammar',
+		summary: 'Harper, for the Grammar checker. Downloads only when you ask for it.',
+		optional: true
+	},
+	{
 		id: 'fonts',
 		prefix: ['/vendor/fonts/', '/vendor/harfbuzz/'],
 		title: 'Fonts & text shaping',
@@ -100,6 +113,7 @@ export async function enginePacks(): Promise<Pack[]> {
 		title: g.title,
 		summary: g.summary,
 		kind: 'engine' as const,
+		optional: !!g.optional,
 		files: files.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(vendorPath(p))))
 	})).filter((p) => p.files.length);
 }

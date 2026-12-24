@@ -34,7 +34,9 @@ const findPkgDir = (name, req) => {
 	try {
 		return dirname(req.resolve(`${name}/package.json`));
 	} catch {
-		let dir = dirname(req.resolve(name));
+		// Packages that only offer ES modules can't be resolved from here, so look where Node would.
+		const plain = req.resolve.paths(name).map((p) => join(p, name));
+		let dir = plain.find((d) => existsSync(join(d, 'package.json'))) ?? dirname(req.resolve(name));
 		const isRoot = (d) =>
 			existsSync(join(d, 'package.json')) &&
 			JSON.parse(readFileSync(join(d, 'package.json'), 'utf8')).name === name;
@@ -214,6 +216,21 @@ writeFileSync(
 			.flatMap((f) => ['', '', readFileSync(join(hbNotices, f), 'utf8').trim()]),
 		''
 	].join('\n')
+);
+
+// Harper, the Grammar checker's engine: its smaller build, which leaves out the Typst parser and thesaurus. The
+// npm package doesn't name the Rust crates compiled in; licenses/notices/harper.js/ does, for this version.
+const harper = pkgDir('harper.js');
+const HARPER = '3.2.0';
+const harperInstalled = JSON.parse(readFileSync(join(harper, 'package.json'), 'utf8')).version;
+if (harperInstalled !== HARPER)
+	throw new Error(
+		`harper.js ${harperInstalled} is installed, but the notices of its Rust crates are for ${HARPER}: run tools/harper/notices.mjs, update src/lib/copyleft.json and HARPER in copy-vendor.mjs`
+	);
+mkdirSync(join(vendor, 'harper'), { recursive: true });
+cpSync(
+	join(harper, 'dist/harper_wasm_slim_bg.wasm'),
+	join(vendor, 'harper/harper_wasm_slim_bg.wasm')
 );
 
 // LibreOffice's WebAssembly glue for the Office engine, without run-time code generation (office-glue.mjs).

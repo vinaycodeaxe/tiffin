@@ -422,6 +422,9 @@ importers:
       harfbuzzjs:
         specifier: 1.6.4
         version: 1.6.4
+      harper.js:
+        specifier: 3.2.0
+        version: 3.2.0
       hash-wasm:
         specifier: ^4.13.0
         version: 4.13.0
@@ -2251,6 +2254,9 @@ packages:
 
   harfbuzzjs@1.6.4:
     resolution: {integrity: sha512-T/PyfhVt1gGR2Tkf5KJUj1DQFkVBXHw552lS1iLEEDhV1Lukb3eq1pk2ov85kgbT2YUiZtJBTak9w+M7YgzUEQ==}
+
+  harper.js@3.2.0:
+    resolution: {integrity: sha512-TDsvGAavw1G0tDNzAkzDkv2Q/Z0kRSXgA4cJepdiiqJ9AJH2dr68D40W7W5uKiskZES/u3mjfgIdOEXVZCdhtA==}
 
   has-property-descriptors@1.0.2:
     resolution: {integrity: sha512-55JNKuIW+vq4Ke1BjOTjM2YctQIvCT7GFzHwmfZPGo5wnrgkid0YQtnAleFSqumZm4az3n2BS+erby5ipJdgrg==}
@@ -4699,6 +4705,10 @@ snapshots:
   guid-typescript@1.0.9: {}
 
   harfbuzzjs@1.6.4: {}
+
+  harper.js@3.2.0:
+    dependencies:
+      fflate: 0.8.4
 
   has-property-descriptors@1.0.2:
     dependencies:

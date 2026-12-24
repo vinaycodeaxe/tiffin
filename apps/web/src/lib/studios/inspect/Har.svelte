@@ -1,0 +1,330 @@
+<script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { onDestroy } from 'svelte';
+	import { formatBytes, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+	import {
+		cleanedName,
+		HAR_GROUPS,
+		HAR_LIMIT,
+		sampleHar,
+		tooLarge,
+		type HarReport
+	} from '@tiffin/tools/security/har';
+	import { GuardedWorker } from '#lib/guarded-worker.js';
+	import Button from '#lib/ui/Button.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import PrivacyPanel from '../PrivacyPanel.svelte';
+	import PrivateDownload from '../PrivateDownload.svelte';
+	import PrivateFile from '../PrivateFile.svelte';
+	import type { HarRequest, HarResponse } from './har.worker';
+
+	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	const runner = new GuardedWorker<HarRequest, HarResponse>(
+		() => new Worker(new URL('./har.worker.ts', import.meta.url), { type: 'module', name: 'har' }),
+		{ limit: 180_000 }
+	);
+	let source = $state.raw<TFile | null>(null);
+	let responses = $state(true);
+	/** Header and field names, and exact text, that someone asked to remove as well. */
+	let names = $state.raw<string[]>([]);
+	let phrases = $state.raw<string[]>([]);
+	let result = $state.raw<{ file: TFile; report: HarReport } | null>(null);
+	let busy = $state(false);
+	let error = $state<UiMessage>('');
+	let find = $state('');
+	let left = $state<{ text: string; count: number } | null>(null);
+	let current = 0;
+
+	function clear(message: UiMessage = '') {
+		current++;
+		runner.dispose();
+		source = result = null;
+		responses = true;
+		names = phrases = [];
+		busy = false;
+		find = '';
+		left = null;
+		error = message;
+	}
+	onDestroy(clear);
+
+	function open(file: TFile) {
+		clear();
+		if (file.blob.size > HAR_LIMIT) {
+			error = tooLarge().detail;
+			return;
+		}
+		source = file;
+		void clean();
+	}
+	async function clean() {
+		if (!source) return;
+		const id = ++current;
+		const { blob, name } = source;
+		busy = true;
+		error = '';
+		left = null;
+		const outcome = await runner.run((id) => ({
+			id,
+			type: 'clean',
+			source: blob,
+			options: { responses, names, phrases }
+		}));
+		if (id !== current) return;
+		busy = false;
+		if (outcome.status === 'done' && outcome.response.type === 'cleaned') {
+			const { report, blob } = outcome.response;
+			result = { report, file: { name: cleanedName(name), type: 'application/har+json', blob } };
+			return;
+		}
+		result = null;
+		error =
+			outcome.status === 'done' && outcome.response.type === 'failed'
+				? outcome.response.error
+				: outcome.status === 'timeout'
+					? uiLabel('This recording took too long to clean. Record fewer pages and try again.')
+					: uiLabel('Could not clean this file. Save the recording again.');
+	}
+	async function count() {
+		const text = find.trim();
+		const outcome = await runner.run((id) => ({ id, type: 'count', find: text }));
+		if (outcome.status === 'done' && outcome.response.type === 'counted')
+			left = { text, count: outcome.response.count };
+	}
+	function removeText(text: string) {
+		phrases = [...phrases, text];
+		find = '';
+		void clean();
+	}
+	function removeName(name: string) {
+		names = [...names, name];
+		void clean();
+	}
+	const total = $derived(
+		result?.report.removed.reduce(
+			(sum, group) => sum + group.items.reduce((n, item) => n + item.count, 0),
+			0
+		) ?? 0
+	);
+</script>
+
+<PrivacyPanel label={tr('Clean a network recording')} onclear={() => clear()}>
+	<PrivateFile
+		{takeFiles}
+		title={tr('Drop a HAR file')}
+		hint={tr('Up to {limit}. Nothing is uploaded or saved.', { limit: formatBytes(HAR_LIMIT) })}
+		accept={['.har', '.json', 'application/har+json', 'application/json']}
+		onfile={open}
+		onreject={(message: string) => clear(message)}
+	/>
+	{#if !source}
+		<div class="task-actions">
+			<Button
+				icon="wand-sparkles"
+				onclick={() =>
+					open({
+						name: 'example.har',
+						type: 'application/har+json',
+						blob: new Blob([sampleHar()], { type: 'application/har+json' })
+					})}
+			>
+				{tr('Try an example')}
+			</Button>
+		</div>
+	{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
+	{#if source}
+		<label class="choice">
+			<input
+				type="checkbox"
+				disabled={busy}
+				bind:checked={() => responses, (v) => ((responses = v), void clean())}
+			/>
+			<span>
+				{tr('Also remove what the websites sent back')}
+				<small class="muted">
+					{tr(
+						'Safest. Pages and answers often contain names, orders and tokens. Turn this off only if someone needs them, and check the file well.'
+					)}
+				</small>
+			</span>
+		</label>
+		{#if busy}<p role="status">{tr('Cleaning {name}…', { name: source.name })}</p>{/if}
+	{/if}
+	{#if result && !busy}
+		{@const { report, file } = result}
+		<h2>{tr('What was removed')}</h2>
+		<p role="status">
+			{tr('{total} values from {entries} requests to {sites} sites. Only names are shown here.', {
+				total,
+				entries: report.entries,
+				sites: report.sites
+			})}
+		</p>
+		{#if report.removed.length}
+			<ul class="groups">
+				{#each report.removed as group (group.group)}
+					<li>
+						<details open={group.items.length <= 8}>
+							<summary>
+								{tr(HAR_GROUPS[group.group])}
+								<span class="muted">
+									{group.items.reduce((n, item) => n + item.count, 0)}
+								</span>
+							</summary>
+							<ul class="names">
+								{#each group.items as item (item.name)}
+									<li>
+										{#if item.own}{tr(item.name)}{:else}<code>{item.name}</code>{/if}
+										<span class="muted">× {item.count}</span>
+									</li>
+								{/each}
+							</ul>
+						</details>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<p class="caution">
+			<Icon name="triangle-exclamation-point" size={18} />
+			<span>
+				{tr(
+					'Automatic cleaning can miss secrets, especially ones with unusual names. Check the file yourself before sharing it.'
+				)}
+			</span>
+		</p>
+		<h2>{tr('Search what’s left')}</h2>
+		<form
+			class="task-actions"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void count();
+			}}
+		>
+			<input
+				class="input"
+				type="search"
+				autocomplete="off"
+				spellcheck="false"
+				autocapitalize="off"
+				minlength="3"
+				maxlength="200"
+				required
+				aria-label={tr('Your name, email or account number')}
+				placeholder={tr('Your name, email or account number')}
+				bind:value={find}
+			/>
+			<Button type="submit" icon="search">{tr('Search')}</Button>
+		</form>
+		{#if left}
+			<div class="task-actions">
+				<p role="status">
+					{left.count
+						? tr('“{text}” is still there {count} times.', { text: left.text, count: left.count })
+						: tr('“{text}” isn’t in the cleaned file.', { text: left.text })}
+				</p>
+				{#if left.count}
+					{@const { text } = left}
+					<Button size="sm" icon="eraser" onclick={() => removeText(text)}>
+						{tr('Remove it everywhere')}
+					</Button>
+				{/if}
+			</div>
+		{/if}
+
+		{#each [{ list: report.kept.emails, title: uiLabel('Email addresses still in the file'), remove: removeText }, { list: report.kept.headers, title: uiLabel('Unusual headers still in the file'), remove: removeName }, { list: report.kept.fields, title: uiLabel('Address fields still in the file'), remove: removeName }] as kept (kept.title)}
+			{#if kept.list.length}
+				<details>
+					<summary>{tr(kept.title)} <span class="muted">{kept.list.length}</span></summary>
+					<ul class="review-list">
+						{#each kept.list as item (item.name)}
+							<li class="review-row">
+								<span><code>{item.name}</code> <span class="muted">× {item.count}</span></span>
+								<Button
+									size="sm"
+									variant="ghost"
+									aria-label={tr('Remove {name}', { name: item.name })}
+									onclick={() => kept.remove(item.name)}
+								>
+									{tr('Remove')}
+								</Button>
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
+		{/each}
+
+		<PrivateDownload
+			{file}
+			label={tr('Download cleaned file ({size})', { size: formatBytes(file.blob.size) })}
+		/>
+		<p class="muted">
+			{tr(
+				'The file you chose isn’t changed. If you shared it before, sign out of those sites and change any passwords in it.'
+			)}
+		</p>
+	{/if}
+</PrivacyPanel>
+
+<style>
+	.choice {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--s-3);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.choice input {
+		flex: none;
+		width: 24px;
+		height: 24px;
+		margin: 0;
+		accent-color: var(--accent);
+	}
+	small {
+		display: block;
+		font-size: var(--fs-14);
+		font-weight: 400;
+	}
+	.groups,
+	.names {
+		display: grid;
+		gap: var(--s-2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.groups > li {
+		padding: var(--s-2) var(--s-3);
+		border-radius: var(--r-input);
+		background: var(--tile);
+	}
+	.names {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-1) var(--s-4);
+		padding-bottom: var(--s-2);
+	}
+	summary {
+		min-height: 40px;
+		padding: var(--s-2) 0;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.caution {
+		display: flex;
+		gap: var(--s-2);
+		padding: var(--s-3);
+		border: 1px solid var(--warning);
+		border-radius: var(--r-input);
+	}
+	.caution :global(svg) {
+		flex: none;
+		color: var(--warning);
+	}
+	form .input {
+		flex: 1 1 14rem;
+	}
+</style>

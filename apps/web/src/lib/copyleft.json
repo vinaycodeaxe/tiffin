@@ -68,6 +68,30 @@
 		"note": "Version 2.10 (liblzo2), compiled into archive-wasm’s libarchive WebAssembly build."
 	},
 	{
+		"name": "cssparser",
+		"in": "harper.js@3.2.0",
+		"license": "MPL-2.0",
+		"source": "https://github.com/servo/rust-cssparser/tree/d128a90e1203fc4afb959420d6dc5e24f77a3191",
+		"build": "https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm",
+		"note": "A Rust crate compiled unmodified into Harper’s WebAssembly build, for the Grammar checker."
+	},
+	{
+		"name": "dtoa-short",
+		"in": "harper.js@3.2.0",
+		"license": "MPL-2.0",
+		"source": "https://github.com/upsuper/dtoa-short/tree/2d905cdb8b2e08163dc0d015f529877fe657b4ef",
+		"build": "https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm",
+		"note": "A Rust crate compiled unmodified into Harper’s WebAssembly build, for the Grammar checker."
+	},
+	{
+		"name": "colored",
+		"in": "harper.js@3.2.0",
+		"license": "MPL-2.0",
+		"source": "https://github.com/colored-rs/colored/tree/5204a26619e10fda0adc77f07588811d6102a40d",
+		"build": "https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm",
+		"note": "A Rust crate compiled unmodified into Harper’s WebAssembly build, for the Grammar checker."
+	},
+	{
 		"name": "LibreOffice",
 		"pack": "office",
 		"license": "MPL-2.0",

@@ -210,7 +210,7 @@ describe('generated code', () => {
 		expect(notes(generateCode(parseCurl(`curl ${url}`), 'python'))).toContain('stops at a redirect');
 		expect(notes(generateCode(parseCurl(`curl ${url}`), 'php'))).toBe('');
 		expect(() => generateCode(parseCurl(`curl ${url} -F a=b`), 'java')).toThrow(/Java/);
-		expect(() => generateCode(r, 'toString')).toThrow(/language/);
+		expect(() => generateCode(r, 'toString')).toThrow(ToolError);
 	});
 
 	it('writes addresses Java and Ruby accept', () => {

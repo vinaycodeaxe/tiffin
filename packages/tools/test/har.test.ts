@@ -114,7 +114,7 @@ describe('HAR cleaner', () => {
 			}
 		], all, { pages: [{ startedDateTime: '', id: 'page_1', title: `https://example.com/?session=${SECRET}`, pageTimings: {} }], comment: `made with ${SECRET}` });
 		expect(text).not.toContain(SECRET);
-		expect(removed(report).elsewhere?.copy).toBeGreaterThan(0);
+		expect(removed(report).elsewhere?.['Copies of removed values']).toBeGreaterThan(0);
 		// A standalone copy inside a longer word goes with the word.
 		expect(text).toContain(`https://other.example/u/${REMOVED}/avatar`);
 	});
@@ -237,7 +237,7 @@ describe('HAR cleaner', () => {
 		expect(countText(plain.text, 'asha rao')).toBe(3);
 		const { text, report } = clean(entries, { responses: false, names: ['X-Tenant', 'tenant'], phrases: [' asha rao '] });
 		expect(text).not.toMatch(/acme|asha/i);
-		expect(removed(report).elsewhere?.['your text']).toBe(3);
+		expect(removed(report).elsewhere?.['Text you entered']).toBe(3);
 		expect(countText(text, 'asha rao')).toBe(0);
 		expect(() => clean(entries, { ...keep, phrases: ['ab'] })).toThrow(ToolError);
 	});

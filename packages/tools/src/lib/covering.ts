@@ -55,15 +55,12 @@ function price(text: string): Rational | null {
 const ceil = ({ n, d }: Rational) => (n + d - 1n) / d;
 
 function total(items: Rectangle[], name: 'surface' | 'opening'): Rational {
-	if (items.length > MAX_SURFACES) throw new ToolError(phrase('Use up to {MAX_SURFACES} rows in each list.', { MAX_SURFACES }));
+	if (items.length > MAX_SURFACES) throw new ToolError(phrase('Limit reached: {max} lines.', { max: MAX_SURFACES }));
 	return items.reduce((sum, item, i) => {
-		const label = phrase(name === 'surface' ? 'Surface {index}' : 'Opening {index}', { index: i + 1 });
-		const side = (which: UiMessage) => phrase('{label} {side}', { label, side: phrase(which) });
-		const area = multiply(
-			positive(item.width, side(uiLabel('width'))),
-			positive(item.height, side(uiLabel('height or length')))
-		);
-		return add(sum, multiply(area, fraction(whole(item.count, side(uiLabel('quantity')), 999))));
+		const row = phrase(name === 'surface' ? 'Wall or floor' : 'Door or window');
+		const side = (which: UiMessage) => phrase('{row} {index}, {side}', { row, index: i + 1, side: phrase(which) });
+		const area = multiply(positive(item.width, side(uiLabel('Width'))), positive(item.height, side(uiLabel('Height or length'))));
+		return add(sum, multiply(area, fraction(whole(item.count, side(uiLabel('How many this size')), 999))));
 	}, ZERO);
 }
 

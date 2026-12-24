@@ -92,11 +92,10 @@ function runs(flags: boolean[], start: number, needed: number): MeetingSpan[] {
 export function planMeeting(date: string, places: MeetingPlace[], length: number): MeetingDay {
 	const day = parseISODate(date);
 	if (!day || day.y < 2000 || day.y > 2100) throw new ToolError('Choose a date from 2000 to 2100.');
-	if (places.length < MIN_PLACES || places.length > MAX_PLACES)
-		throw new ToolError(phrase('Compare {MIN_PLACES} to {MAX_PLACES} places.', { MIN_PLACES, MAX_PLACES }));
-	if (!Number.isInteger(length) || length < STEP || length > 480 || length % STEP)
-		throw new ToolError('Choose a meeting length from 15 minutes to 8 hours.');
-	for (const { zone } of places) if (!isValidZone(zone)) throw new ToolError(phrase('Choose a time zone from the list. “{zone}” is not one.', { zone }));
+	// The page offers nothing outside these limits.
+	const lengths = Number.isInteger(length) && length >= STEP && length <= 480 && length % STEP === 0;
+	if (places.length < MIN_PLACES || places.length > MAX_PLACES || !lengths || !places.every(({ zone }) => isValidZone(zone)))
+		throw new ToolError('Choose an option from the list.');
 	const base = places[0]!.zone;
 	const start = midnight(day, base);
 	const end = midnight(addDays(day, 1), base);
@@ -126,5 +125,67 @@ export function planMeeting(date: string, places: MeetingPlace[], length: number
 /** "09:05" from minutes since midnight. */
 export const clock = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
+/** Zone names keep old spellings, and browsers differ on which they report. */
+const RENAMED = new Map([['Calcutta', 'Kolkata'], ['Katmandu', 'Kathmandu'], ['Kiev', 'Kyiv'], ['Rangoon', 'Yangon'], ['Saigon', 'Ho Chi Minh City']]);
+
 /** "Asia/Kolkata" → "Kolkata", "America/Argentina/Buenos_Aires" → "Buenos Aires". */
-export const zoneCity = (zone: string) => zone.split('/').at(-1)!.replaceAll('_', ' ');
+export const zoneCity = (zone: string) => {
+	const city = zone.split('/').at(-1)!.replaceAll('_', ' ');
+	return RENAMED.get(city) ?? city;
+};
+
+/** Large cities that share another city's zone, so aren't zone names themselves. */
+export const CITIES: Record<string, string> = Object.fromEntries(
+	Object.entries({
+		'Asia/Kolkata': 'Ahmedabad, Bengaluru, Chennai, Delhi, Gurugram, Hyderabad, Indore, Jaipur, Kochi, Lucknow, Mumbai, Noida, Pune, Surat',
+		'America/New_York': 'Atlanta, Boston, Charlotte, Miami, Orlando, Philadelphia, Pittsburgh, Washington DC',
+		'America/Chicago': 'Austin, Dallas, Houston, Minneapolis, Nashville, San Antonio',
+		'America/Denver': 'Salt Lake City',
+		'America/Los_Angeles': 'Las Vegas, Portland, San Diego, San Francisco, San Jose, Seattle',
+		'America/Toronto': 'Montreal, Ottawa',
+		'America/Sao_Paulo': 'Brasília, Rio de Janeiro',
+		'Europe/London': 'Birmingham, Edinburgh, Glasgow, Leeds, Manchester',
+		'Europe/Berlin': 'Cologne, Frankfurt, Hamburg, Munich, Stuttgart',
+		'Europe/Zurich': 'Basel, Geneva',
+		'Europe/Paris': 'Lyon, Marseille',
+		'Europe/Madrid': 'Barcelona',
+		'Europe/Rome': 'Milan, Naples',
+		'Europe/Amsterdam': 'Rotterdam, The Hague',
+		'Europe/Moscow': 'Saint Petersburg',
+		'Asia/Dubai': 'Abu Dhabi, Sharjah',
+		'Asia/Riyadh': 'Jeddah',
+		'Asia/Qatar': 'Doha',
+		'Asia/Jerusalem': 'Tel Aviv',
+		'Asia/Karachi': 'Islamabad, Lahore',
+		'Asia/Shanghai': 'Beijing, Guangzhou, Shenzhen',
+		'Asia/Tokyo': 'Kyoto, Osaka',
+		'Australia/Sydney': 'Canberra',
+		'Pacific/Auckland': 'Wellington',
+		'Africa/Johannesburg': 'Cape Town, Durban, Pretoria',
+		'Africa/Lagos': 'Abuja'
+	}).flatMap(([zone, names]) => names.split(', ').map((name) => [name, zone]))
+);
+
+/** "EST" is also a zone that never changes its clocks. People who type it mean New York. */
+const ABBREVIATIONS = new Map(
+	Object.entries({
+		'America/New_York': 'ET EST EDT', 'America/Chicago': 'CT CST CDT', 'America/Denver': 'MT MST MDT', 'America/Los_Angeles': 'PT PST PDT', 'Asia/Kolkata': 'IST',
+		'Europe/London': 'BST UK', 'Europe/Paris': 'CET CEST', 'Asia/Dubai': 'UAE', 'Asia/Singapore': 'SGT', 'Asia/Tokyo': 'JST', 'Australia/Sydney': 'AEST AEDT'
+	}).flatMap(([zone, names]) => names.split(' ').map((name): [string, string] => [name.toLowerCase(), zone]))
+);
+
+const plain = (text: string) => text.normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[\s_]+/g, ' ').trim();
+
+/** What someone typed as a place: a city, a zone name or a common abbreviation. */
+export function findZone(text: string, zones: readonly string[]): { name: string; zone: string } | null {
+	const typed = plain(text);
+	if (!typed) return null;
+	const short = ABBREVIATIONS.get(typed);
+	if (short) return { name: zoneCity(short), zone: short };
+	const city = Object.keys(CITIES).find((name) => plain(name) === typed);
+	if (city) return { name: city, zone: CITIES[city]! };
+	const zone = zones.find((z) => plain(z) === typed) ?? zones.find((z) => plain(zoneCity(z)) === typed);
+	if (zone) return { name: zoneCity(zone), zone };
+	const exact = text.trim();
+	return /[/]|^UTC$|^GMT$/i.test(exact) && isValidZone(exact) ? { name: zoneCity(exact), zone: exact } : null;
+}

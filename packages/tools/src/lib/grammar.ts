@@ -1,0 +1,157 @@
+/** What the Grammar checker does with an engine's findings: tidy them, apply fixes and keep positions right. */
+import { uiLabel } from '@tiffin/core';
+
+/** Longer text is slow on phones, and the list of findings stops being useful. */
+export const GRAMMAR_LIMIT = 50_000;
+export const MAX_ISSUES = 300;
+
+export type GrammarDialect = 'us' | 'uk' | 'in' | 'au' | 'ca';
+export const GRAMMAR_DIALECTS: { id: GrammarDialect; label: string; tag: string }[] = [
+	{ id: 'us', label: uiLabel('American English'), tag: 'en-US' },
+	{ id: 'uk', label: uiLabel('British English'), tag: 'en-GB' },
+	{ id: 'in', label: uiLabel('Indian English'), tag: 'en-IN' },
+	{ id: 'au', label: uiLabel('Australian English'), tag: 'en-AU' },
+	{ id: 'ca', label: uiLabel('Canadian English'), tag: 'en-CA' }
+];
+
+/** The dialect of the reader's own English, or American. */
+export const dialectFor = (languages: readonly string[]): GrammarDialect => {
+	const own = languages.find((l) => /^en-/i.test(l))?.toLowerCase();
+	return GRAMMAR_DIALECTS.find((d) => d.tag.toLowerCase() === own)?.id ?? (own && !own.startsWith('en-us') ? 'uk' : languages.some((l) => /-in$/i.test(l)) ? 'in' : 'us');
+};
+
+export type IssueGroup = 'spelling' | 'grammar' | 'punctuation' | 'style';
+export const ISSUE_GROUPS: Record<IssueGroup, string> = {
+	spelling: uiLabel('Spelling'),
+	grammar: uiLabel('Grammar'),
+	punctuation: uiLabel('Punctuation'),
+	style: uiLabel('Style')
+};
+
+/** A finding as the engine reports it. Positions are UTF-16 units, as in JavaScript. */
+export interface Finding {
+	start: number;
+	end: number;
+	/** The engine's own category, such as Spelling or Agreement. */
+	kind: string;
+	message: string;
+	fixes: { type: 'replace' | 'remove' | 'after'; text: string }[];
+}
+
+export interface Issue {
+	id: number;
+	start: number;
+	end: number;
+	group: IssueGroup;
+	message: string;
+	/** What could stand in place of the marked text. */
+	fixes: string[];
+}
+
+const GROUPS: Record<string, IssueGroup> = {
+	Spelling: 'spelling', Typo: 'spelling', Capitalization: 'punctuation', Punctuation: 'punctuation', Formatting: 'punctuation',
+	Enhancement: 'style', Readability: 'style', Redundancy: 'style', Style: 'style', Regionalism: 'style', Miscellaneous: 'style'
+};
+
+/**
+ * Parts to check one at a time: whole paragraphs where possible. The engine's time grows faster than the length
+ * of a paragraph, so this keeps every step short and lets people stop.
+ */
+export function passages(text: string, max = 3000): { start: number; text: string }[] {
+	const parts: { start: number; text: string }[] = [];
+	for (let start = 0; start < text.length; ) {
+		let end = text.length;
+		if (end - start > max) {
+			const part = text.slice(start, start + max);
+			const line = part.lastIndexOf('\n') + 1;
+			const sentence = Math.max(...['. ', '? ', '! '].map((s) => part.lastIndexOf(s) + 2 * Number(part.includes(s))));
+			const space = part.lastIndexOf(' ') + 1;
+			end = start + (line > max / 4 ? line : sentence > max / 4 ? sentence : space || line || max);
+		}
+		parts.push({ start, text: text.slice(start, end) });
+		start = end;
+	}
+	return parts.filter((p) => p.text.trim());
+}
+
+export function toIssues(text: string, findings: Finding[]): Issue[] {
+	const seen = new Set<string>();
+	return findings
+		.filter(({ start, end }) => start >= 0 && start < end && end <= text.length)
+		.sort((a, b) => a.start - b.start || a.end - b.end)
+		.map(({ start, end, kind, message, fixes }): Omit<Issue, 'id'> => {
+			const marked = text.slice(start, end);
+			const options = fixes.map((f) => (f.type === 'remove' ? '' : f.type === 'after' ? marked + f.text : f.text));
+			return { start, end, group: GROUPS[kind] ?? 'grammar', message, fixes: [...new Set(options)].filter((o) => o !== marked).slice(0, 5) };
+		})
+		.filter((i) => {
+			const key = `${i.start} ${i.end} ${i.fixes.join('\n')}`;
+			return !seen.has(key) && !!seen.add(key);
+		})
+		.slice(0, MAX_ISSUES)
+		.map((issue, id) => ({ ...issue, id }));
+}
+
+/** Keep findings on the same words after the text changes, and drop those whose words changed. */
+export function moveIssues(issues: Issue[], before: string, after: string): Issue[] {
+	if (before === after) return issues;
+	const shorter = Math.min(before.length, after.length);
+	let start = 0;
+	while (start < shorter && before[start] === after[start]) start++;
+	let same = 0;
+	while (same < shorter - start && before[before.length - 1 - same] === after[after.length - 1 - same]) same++;
+	const end = before.length - same;
+	const shift = after.length - before.length;
+	return issues.flatMap((i) => (i.end < start || (i.end === start && !/[\p{L}\p{N}]/u.test(after[start] ?? '')) ? [i] : i.start >= end && (i.start > end || shift < 0 || !/[\p{L}\p{N}]/u.test(after[i.start + shift - 1] ?? '')) ? [{ ...i, start: i.start + shift, end: i.end + shift }] : []));
+}
+
+/** Apply one fix. Removing a word also removes a space it would leave doubled. */
+export function applyFix(text: string, issues: Issue[], issue: Issue, fix: string): { text: string; issues: Issue[]; caret: number } {
+	let { start } = issue;
+	let { end } = issue;
+	if (!fix) {
+		if (/\s/.test(text[start - 1] ?? ' ') && text[end] === ' ') end++;
+		else if (text[start - 1] === ' ' && (end === text.length || /[\s.,;:!?)]/.test(text[end]!))) start--;
+	}
+	const shift = fix.length - (end - start);
+	return {
+		text: text.slice(0, start) + fix + text.slice(end),
+		issues: issues.flatMap((i) => (i.id === issue.id || (i.start < end && i.end > start) ? [] : i.start >= end ? [{ ...i, start: i.start + shift, end: i.end + shift }] : [i])),
+		caret: start + fix.length
+	};
+}
+
+/** Ignoring one finding also ignores the same words with the same message elsewhere. */
+export const ignoreKey = (text: string, issue: Issue) => `${issue.group}|${text.slice(issue.start, issue.end).toLowerCase()}|${issue.message}`;
+
+/** The words around a finding, cut at word edges, so a list makes sense on its own. */
+export function excerpt(text: string, { start, end }: Pick<Issue, 'start' | 'end'>, around = 40): { before: string; marked: string; after: string } {
+	const line = text.lastIndexOf('\n', start - 1) + 1;
+	const next = text.indexOf('\n', end);
+	const stop = next < 0 ? text.length : next;
+	let from = Math.max(line, start - around);
+	if (from > line) from = Math.min(start, Math.max(from, text.slice(from, start).search(/\s/) + from + 1));
+	let to = Math.min(stop, end + around);
+	if (to < stop) to = Math.max(end, text.slice(0, to).search(/\s\S*$/));
+	return { before: (from > line ? '…' : '') + text.slice(from, start), marked: text.slice(start, end), after: text.slice(end, to) + (to < stop ? '…' : '') };
+}
+
+/** Messages quote words with Markdown code marks. */
+export const messageParts = (message: string): { text: string; quoted: boolean }[] =>
+	message.split('`').map((text, i) => ({ text, quoted: i % 2 === 1 })).filter((p) => p.text);
+
+/** Text split where findings start and end. Overlapping findings are marked once. */
+export function marks(text: string, issues: Issue[]): { text: string; issue: Issue | null }[] {
+	const parts: { text: string; issue: Issue | null }[] = [];
+	let at = 0;
+	for (const issue of issues) {
+		if (issue.start < at) continue;
+		if (issue.start > at) parts.push({ text: text.slice(at, issue.start), issue: null });
+		parts.push({ text: text.slice(issue.start, issue.end), issue });
+		at = issue.end;
+	}
+	if (at < text.length) parts.push({ text: text.slice(at), issue: null });
+	return parts;
+}
+
+export const GRAMMAR_SAMPLE = 'I recieved teh parcel yesterday, but it have a problem. Could of been worse. The the box was open and an unit was missing.';

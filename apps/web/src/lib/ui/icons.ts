@@ -5,6 +5,7 @@ export const icons = new Set(
 	images key-round layout-grid lock lock-open map-pin-off minimize-2 pen-line qr-code regex repeat
 	scan-face scan-text shapes shield-check shield-ellipsis sparkles stamp table text-search search
 	upload download share-2 x check chevron-down chevron-right chevron-left plus trash grip-vertical
+	brush-cleaning certificate globe-clock keyboard land-plot mail monitor-check notepad-text paint-roller spell-check terminal
 	settings sun moon monitor shield wifi-off plane cpu play square copy link folder-down rotate-ccw
 	info triangle-exclamation-point circle-check layers house wrench book-open zap eye pin pin-off
 	pencil external-link menu arrow-right arrow-up arrow-down heart hard-drive package refresh-cw file

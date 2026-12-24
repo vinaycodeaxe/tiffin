@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
 	import { R2_PACKS } from '../../../security.config.js';
-	import { packsOrigin } from '#lib/paths.js';
+	import { link, packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
@@ -11,6 +11,7 @@
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
+	import { notesStore } from '#lib/storage/notes.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { PACK_CACHE } from '#lib/cache-names.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -22,6 +23,10 @@
 	let packsBytes = $state(0);
 	/** 2FA accounts the user chose to remember (see the 2FA code generator). */
 	let otpAccounts = $state(0);
+	/** Notes in the Private notepad. */
+	let notes = $state<number | null>(0);
+	/** Notes have no other copy, so erasing them takes a second tap. */
+	let confirming = $state<'notes' | 'all' | null>(null);
 	let savedRequirements = $state<number | null>(0);
 	let savedSettings = $state<number | null>(0);
 
@@ -35,6 +40,7 @@
 	});
 
 	async function refresh() {
+		notes = await notesStore.count().catch(() => null);
 		try {
 			savedSettings = toolSettingKeys().length;
 		} catch {
@@ -64,12 +70,15 @@
 	}
 
 	async function clear(
-		what: 'shelf' | 'recipes' | 'checklists' | 'settings' | 'stats' | 'packs' | 'otp' | 'all'
+		what:
+			'shelf' | 'notes' | 'recipes' | 'checklists' | 'settings' | 'stats' | 'packs' | 'otp' | 'all'
 	) {
+		confirming = null;
 		if (what === 'shelf' || what === 'all') await shelf.clear();
 		if (what === 'recipes' || what === 'all') recipes.clear();
 		if (what === 'stats' || what === 'all') stats.reset();
 		try {
+			if (what === 'notes' || what === 'all') await notesStore.erase();
 			if ((what === 'packs' || what === 'all') && 'caches' in globalThis)
 				await caches.delete(PACK_CACHE);
 			if (what === 'settings') clearToolSettings();
@@ -321,6 +330,37 @@
 			</li>
 			<li>
 				<span>
+					<strong>{tr('Private notepad')}</strong>
+					<span class="muted">
+						{tr('— {value}. They exist only here, so export any you need first.', {
+							value: notes === null ? tr('Storage unavailable') : tr('{notes} saved', { notes })
+						})}
+						<a href={link('/tools/private-notepad')}>{tr('Open notes')}</a>
+					</span>
+				</span>
+				{#if confirming === 'notes'}
+					<span class="confirm">
+						<Button size="sm" variant="danger" icon="trash" onclick={() => clear('notes')}>
+							{tr('Delete for good')}
+						</Button>
+						<Button size="sm" variant="ghost" onclick={() => (confirming = null)}>
+							{tr('Cancel')}
+						</Button>
+					</span>
+				{:else}
+					<Button
+						size="sm"
+						variant="ghost"
+						aria-label={tr('Clear saved notes')}
+						onclick={() => (confirming = 'notes')}
+						disabled={notes === 0}
+					>
+						{tr('Clear')}
+					</Button>
+				{/if}
+			</li>
+			<li>
+				<span>
 					<strong>{tr('Your recipes')}</strong>
 					<span class="muted">
 						{tr('— {count} saved. Passwords are never stored.', { count: recipes.items.length })}
@@ -435,9 +475,25 @@
 				</span>
 			</li>
 		</ul>
-		<Button variant="danger" icon="trash" onclick={() => clear('all')}>
-			{tr('Erase everything')}
-		</Button>
+		{#if confirming === 'all'}
+			<p role="alert">
+				{tr('This also deletes your saved notes: {notes}. Nobody can recover them.', { notes })}
+			</p>
+			<span class="confirm">
+				<Button variant="danger" icon="trash" onclick={() => clear('all')}>
+					{tr('Erase everything')}
+				</Button>
+				<Button variant="ghost" onclick={() => (confirming = null)}>{tr('Cancel')}</Button>
+			</span>
+		{:else}
+			<Button
+				variant="danger"
+				icon="trash"
+				onclick={() => (notes ? (confirming = 'all') : clear('all'))}
+			>
+				{tr('Erase everything')}
+			</Button>
+		{/if}
 	</section>
 </div>
 
@@ -552,6 +608,11 @@
 		gap: var(--s-2);
 		width: 100%;
 		flex-wrap: wrap;
+	}
+	.confirm {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: var(--s-2);
 	}
 	.stored {
 		list-style: none;

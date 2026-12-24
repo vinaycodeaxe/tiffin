@@ -277,6 +277,60 @@ export const privacyCtf = defineTool({
 	}
 });
 
+export const har = defineTool({
+	id: 'security.har',
+	version: 1,
+	title: 'HAR cleaner',
+	summary: 'Remove cookies, tokens and sent data from a browser’s network recording before you share it.',
+	category: 'security',
+	keywords: ['HAR file sanitizer', 'har sanitizer', 'sanitize har', 'har file', 'http archive', 'network log', 'remove session cookies', 'redact har', 'support ticket', 'devtools export'],
+	icon: 'brush-cleaning',
+	kind: 'studio',
+	accepts: ['application/har+json'],
+	maxFiles: 1,
+	produces: ['application/har+json'],
+	batch: 'none',
+	env: 'main',
+	ui: 'har',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'HAR file sanitizer — remove cookies and tokens',
+		answer: 'A HAR file can let someone sign in as you. This removes cookies, sign-in headers, tokens in addresses and everything you sent, then looks for copies of those values in the rest of the file. It shows what was removed.',
+		steps: ['Choose the .har file you saved from your browser’s Network panel.', 'Leave received data out unless the person helping you needs it.', 'Search the result for your own name, email and account numbers, remove anything left, then download the copy.'],
+		limits: ['Automatic cleaning can miss secrets, especially ones with unusual names. Check the file yourself before sharing it.', 'It doesn’t look for names, addresses or other personal details unless you enter them.', 'Up to 50 MB. A large recording needs a computer rather than a phone.'],
+		faq: [{ q: 'I already shared a HAR file. What should I do?', a: 'Sign out of the sites in it, everywhere if they offer that, and change any password you typed while recording. Then ask the person to delete the file.' }]
+	}
+});
+
+export const certificate = defineTool({
+	id: 'security.certificate',
+	version: 1,
+	title: 'SSL certificate decoder',
+	summary: 'See the names, dates, key and fingerprints in a PEM or DER certificate, chain or request.',
+	category: 'security',
+	keywords: ['certificate decoder', 'decode ssl certificate', 'x509', 'x.509 decoder', 'pem decoder', 'csr decoder', 'tls certificate', 'crt file', 'cer file', 'der to pem', 'pem to der', 'certificate expiry date', 'certificate chain order', 'certificate fingerprint'],
+	icon: 'certificate',
+	kind: 'studio',
+	accepts: ['application/x-pem-file', 'application/pkix-cert', 'application/x-x509-ca-cert', 'application/pkcs10', 'application/x-pkcs7-certificates'],
+	maxFiles: 10,
+	produces: ['application/x-pem-file', 'application/pkix-cert'],
+	batch: 'none',
+	env: 'main',
+	ui: 'certificate',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'SSL certificate decoder — PEM, DER, chains and CSR',
+		answer: 'Read certificates, chains and signing requests on your device. See the sites they cover, when they end, the key, the fingerprints and whether each signature matches the next certificate. No website is contacted.',
+		steps: ['Paste a certificate or choose .pem, .crt, .cer, .der, .csr or .p7b files.', 'Check the dates, the names it covers and any warnings.', 'For a chain, see whether the order is right and download it in the order a server needs.'],
+		limits: ['Reading a certificate doesn’t prove it’s trusted. It can’t tell whether the issuer has cancelled it or whether a site really uses it.', 'Password-protected .pfx and .p12 files aren’t opened, because they usually hold a private key.', 'Never paste a private key into a website. If you do it here, it’s removed from the page and not kept.'],
+		faq: [{ q: 'Can it check the certificate on my website?', a: 'No, because it never contacts a site. Save the certificate from your browser’s padlock menu, or run openssl s_client, and open that file here.' }]
+	}
+});
+
 export const cleanLink = defineTool({
 	id: 'security.clean-link',
 	version: 1,
