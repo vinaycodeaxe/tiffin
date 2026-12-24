@@ -30,7 +30,10 @@ const MARKS: [Exclude<CardSeparator, 'auto'>, RegExp][] = [
 
 export function guessSeparator(text: string): Exclude<CardSeparator, 'auto'> {
 	const lines = text.split('\n').filter((l) => l.trim());
-	return MARKS.find(([, mark]) => lines.filter((l) => mark.test(l)).length >= lines.length * 0.6 && lines.length)?.[0] ?? '\t';
+	const uses = MARKS.map(([mark, pattern]) => ({ mark, count: lines.filter((l) => pattern.test(l)).length }));
+	// Half-typed lines have no separator yet, so without a clear choice take the one used most.
+	const best = uses.find((u) => u.count && u.count >= lines.length * 0.6) ?? uses.reduce((a, b) => (b.count > a.count ? b : a));
+	return best.mark;
 }
 
 function checkCards(cards: Card[]): Card[] {

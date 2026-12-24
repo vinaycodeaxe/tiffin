@@ -24,14 +24,19 @@ function checked(rows: string[][], most: number): string[][] {
 	return kept.map((row) => Array.from({ length: width }, (_, i) => row[i] ?? ''));
 }
 
-export function readRows(text: string, separator: Separator, most: number): string[][] {
-	if (text.length > LIST_MB * 1e6) throw new ToolError(phrase('Use a list up to {size} MB.', { size: LIST_MB }));
+/** Cells pasted from a spreadsheet have tabs between them, whatever else is in them. */
+function guess(text: string): string {
+	if (/^[^\r\n]*\t/.test(text.trimStart())) return '\t';
+	const { errors, meta } = Papa.parse(text, { preview: 100, delimitersToGuess: [',', ';', '|'], skipEmptyLines: 'greedy' });
+	// With no separator on most lines this is one column, so a stray comma belongs to the text.
+	return errors.some((e) => e.type === 'Delimiter') ? '\x1f' : meta.delimiter;
+}
+
+export function readRows(input: string, separator: Separator, most: number): string[][] {
+	if (input.length > LIST_MB * 1e6) throw new ToolError(phrase('Use a list up to {size} MB.', { size: LIST_MB }));
+	const text = input.replace(/^\ufeff/, '');
 	if (separator === 'line') return checked(text.split(/\r\n|\r|\n/).map((line) => [line]), most);
-	const { data } = Papa.parse<string[]>(text.replace(/^\ufeff/, ''), {
-		delimiter: separator === 'auto' ? '' : separator,
-		delimitersToGuess: ['\t', ',', ';', '|'],
-		skipEmptyLines: 'greedy'
-	});
+	const { data } = Papa.parse<string[]>(text, { delimiter: separator === 'auto' ? guess(text) : separator, skipEmptyLines: 'greedy' });
 	return checked(data, most);
 }
 

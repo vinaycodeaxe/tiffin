@@ -73,8 +73,8 @@ const count = (length: number, step: number, overlap: number) => Math.max(1, Mat
 
 export function posterPlan(width: number, height: number, o: PosterPaper): PosterPlan {
 	checkPaper(o);
-	if (![width, height].every((n) => Number.isFinite(n) && n >= 50 && n <= MAX_SIDE_MM))
-		throw new ToolError('Choose a finished size from 5 cm to 10 m on each side.');
+	if (![width, height].every((n) => Number.isFinite(n) && n >= 20 && n <= MAX_SIDE_MM))
+		throw new ToolError('Choose a finished size from 2 cm to 10 m on each side.');
 	const [plan] = turns(o)
 		.map((landscape) => {
 			const s = steps(o, landscape);
@@ -94,15 +94,15 @@ export function posterPlan(width: number, height: number, o: PosterPaper): Poste
 	return { width, height, columns, rows, margin: o.margin, stepX, stepY, sheet, landscape, sheets };
 }
 
-/** The largest size, in millimetres, that a picture of this shape reaches on so many sheets. */
-export function sizeOnSheets(columns: number, rows: number, aspect: number, o: PosterPaper): { width: number; height: number } {
+/** The largest size, in millimetres, that a picture of this shape reaches on so many sheets, and which way they turn. */
+export function sizeOnSheets(columns: number, rows: number, aspect: number, o: PosterPaper): { width: number; height: number; turn: 'portrait' | 'landscape' } {
 	checkPaper(o);
 	if (![columns, rows].every((n) => Number.isInteger(n) && n >= 1 && n <= 20)) throw new ToolError('Use 1 to 20 sheets across and down.');
 	const [best] = turns(o)
 		.map((landscape) => {
 			const s = steps(o, landscape);
 			const width = Math.min(columns * s.stepX + o.overlap, (rows * s.stepY + o.overlap) * aspect);
-			return { width, height: width / aspect };
+			return { width, height: width / aspect, turn: landscape ? 'landscape' as const : 'portrait' as const };
 		})
 		.sort((a, b) => b.width - a.width);
 	return best!;
