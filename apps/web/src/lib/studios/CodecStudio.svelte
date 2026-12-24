@@ -1,14 +1,7 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, untrack } from 'svelte';
-	import {
-		extFromMime,
-		sniffMime,
-		uiLabel,
-		messageDescription,
-		messageDetail,
-		type UiMessage
-	} from '@tiffin/core';
+	import { extFromMime, sniffMime, uiLabel, messageDetail, type UiMessage } from '@tiffin/core';
 
 	import {
 		base64ToBytes,
@@ -26,7 +19,7 @@
 	} from '@tiffin/tools/lib/codec';
 	import { convertText, textCodes, type TextCode } from '@tiffin/tools/lib/text-codes';
 	import { download } from '#lib/files.js';
-	import { isLoadFailure, loadFailure } from '#lib/offline.js';
+	import { loadError } from '#lib/offline.js';
 	import { toolHref } from '#lib/registry.js';
 	import { relativeTime } from '#lib/time.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -194,7 +187,7 @@
 				hashError = null;
 			},
 			(e: unknown) => {
-				if (!stale) hashError = messageDescription(isLoadFailure(String(e)) ? loadFailure() : e);
+				if (!stale) hashError = loadError(e);
 			}
 		);
 		return () => {
