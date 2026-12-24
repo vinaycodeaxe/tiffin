@@ -137,6 +137,7 @@
 			'pdf-pages': () => import('./PdfPagesAssist.svelte'),
 			'pdf-split': () => import('./PdfSplitAssist.svelte'),
 			'pdf-slides': () => import('./PdfSlidesAssist.svelte'),
+			'office-size': () => import('./OfficeSizeAssist.svelte'),
 			'pdf-redact': () => import('./PdfRedactAssist.svelte'),
 			'image-exif': () => import('./ExifAssist.svelte'),
 			text: () => import('./TextAssist.svelte'),

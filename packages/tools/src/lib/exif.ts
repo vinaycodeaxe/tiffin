@@ -111,7 +111,7 @@ interface JpegSegment {
 	end: number;
 }
 
-function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
+export function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
 	const segments: JpegSegment[] = [];
 	let o = 2;
 	while (o + 4 <= b.length) {
@@ -192,7 +192,7 @@ export function readMetadata(b: Uint8Array): ExifSummary {
 }
 
 /** Minimal EXIF APP1 segment containing only the Orientation tag (keeps photos upright). */
-function orientationSegment(orientation: number): Uint8Array {
+export function orientationSegment(orientation: number): Uint8Array {
 	const tiff = [
 		0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, // header, IFD0 at 8
 		0x01, 0x00, // 1 entry

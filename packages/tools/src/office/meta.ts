@@ -313,3 +313,65 @@ export const csvToExcel = conversion({
 	from: '.csv or .tsv',
 	to: '.xlsx'
 });
+
+const PACKAGES = [T.docx, T.docm, T.dotx, T.dotm, T.pptx, T.pptm, T.ppsx, T.potx, T.xlsx, T.xlsm, T.xltx, T.xlsb];
+
+export const compress = defineTool({
+	id: 'office.compress',
+	version: 1,
+	title: 'Compress Office files',
+	summary: 'Make Word, PowerPoint and Excel files smaller to email or upload, without changing their text.',
+	category: 'office',
+	keywords: ['compress word', 'compress docx', 'compress powerpoint', 'compress pptx', 'compress ppt', 'reduce ppt size', 'compress excel', 'compress xlsx', 'reduce file size', 'shrink presentation', 'compress pictures', 'email attachment too large'],
+	icon: 'minimize-2',
+	kind: 'transform',
+	accepts: PACKAGES,
+	produces: PACKAGES,
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	ui: 'office-size',
+	sample: true,
+	privateWorkspace: true,
+	next: ['security.scrub'],
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{
+			id: 'level',
+			label: 'Compression',
+			type: 'select',
+			default: 'balanced',
+			options: [
+				{ value: 'high', label: 'High picture quality' },
+				{ value: 'balanced', label: 'Balanced (recommended)' },
+				{ value: 'strong', label: 'Strong — smallest' },
+				{ value: 'lossless', label: 'Lossless — tidy only' }
+			],
+			help: 'Longest side of a picture: 2,560 pixels for high quality, 1,920 for balanced and 1,280 for strong.'
+		},
+		{
+			id: 'photos',
+			label: 'Save PNG photos as JPG',
+			type: 'boolean',
+			default: true,
+			advanced: true,
+			help: 'Often the biggest saving. Drawings, screenshots and pictures with transparency stay PNG.',
+			showIf: { param: 'level', equals: ['high', 'balanced', 'strong'] }
+		}
+	],
+	seo: {
+		title: 'Compress PPT, Word and Excel files',
+		answer: 'Shrink DOCX, PPTX and XLSX files on your device by making oversized pictures smaller and packing the file tighter. Text, formulas, macros and layout stay exactly as they are.',
+		steps: ['Drop Word, PowerPoint or Excel files.', 'Choose how much to compress the pictures, or leave them alone with “Lossless”.', 'Press Run, open the copy to check it, then send it.'],
+		limits: [
+			'Only pictures lose detail. Video, audio, embedded files, fonts and drawings (EMF, WMF, SVG) stay as they are, so a file made of those hardly shrinks.',
+			'Password-protected and digitally signed files are left alone. Convert older .doc, .ppt and .xls files first.',
+			'Up to 1 GB once unpacked.'
+		],
+		faq: [
+			{ q: 'How can I make a PowerPoint small enough to email?', a: 'Most of a large presentation is photos at camera size. “Balanced” reduces them to 1,920 pixels, enough for a full-screen slide. Choose “Strong” if it’s still too large.' },
+			{ q: 'Will my document look different?', a: 'Pictures keep their place, size and crop, and may look slightly softer when you zoom in. Everything else in the file is copied unchanged.' }
+		]
+	}
+});
