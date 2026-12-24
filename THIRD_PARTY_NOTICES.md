@@ -122,6 +122,7 @@ the full licence texts and every package's licence files and copyright notices a
 | fflate | 0.8.4 | MIT | <https://101arrowz.github.io/fflate> |
 | find-up | 4.1.0 | MIT | <https://github.com/sindresorhus/find-up#readme> |
 | flatbuffers | 25.9.23 | Apache-2.0 | <https://google.github.io/flatbuffers/> |
+| fzstd | 0.1.1 | MIT | <https://github.com/101arrowz/fzstd#readme> |
 | get-caller-file | 2.0.5 | ISC | <https://github.com/stefanpenner/get-caller-file#readme> |
 | gifenc | 1.0.3 | MIT | <https://github.com/mattdesl/gifenc> |
 | global-agent | 4.1.8 | BSD-3-Clause | <https://github.com/gajus/global-agent#readme> |
@@ -132,6 +133,9 @@ the full licence texts and every package's licence files and copyright notices a
 | has-property-descriptors | 1.0.2 | MIT | <https://github.com/inspect-js/has-property-descriptors#readme> |
 | hash-wasm | 4.13.0 | MIT | <https://github.com/Daninet/hash-wasm#readme> |
 | html-entities | 2.6.0 | MIT | <https://github.com/mdevils/html-entities#readme> |
+| hyparquet | 1.35.3 | MIT | <https://hyperparam.app> |
+| hyparquet-compressors | 1.1.5 | MIT | <https://hyperparam.app> |
+| hysnappy | 1.1.1 | MIT | <https://hyperparam.app> |
 | idb-keyval | 6.3.0 | Apache-2.0 | <https://github.com/jakearchibald/idb-keyval#readme> |
 | immediate | 3.0.6 | MIT | <https://github.com/calvinmetcalf/immediate#readme> |
 | inherits | 2.0.4 | ISC | <https://github.com/isaacs/inherits#readme> |
@@ -170,6 +174,7 @@ the full licence texts and every package's licence files and copyright notices a
 | pdfjs-dist | 6.5.438 | Apache-2.0 | <https://mozilla.github.io/pdf.js/> |
 | platform | 1.3.6 | MIT | <https://github.com/bestiejs/platform.js#readme> |
 | pngjs | 5.0.0 | MIT | <https://github.com/lukeapage/pngjs> |
+| postal-mime | 4.3.0 | MIT-0 | <https://postal-mime.postalsys.com> |
 | prettier | 3.10.2 | MIT | <https://prettier.io> |
 | process-nextick-args | 2.0.1 | MIT | <https://github.com/calvinmetcalf/process-nextick-args> |
 | protobufjs | 7.6.6 | BSD-3-Clause | <https://protobufjs.github.io/protobuf.js/> |
