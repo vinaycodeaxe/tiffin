@@ -119,11 +119,15 @@ test(
 );
 
 test(
-	'home links to a working spectrogram puzzle without a file',
+	'the category links to a working spectrogram puzzle without a file',
 	{ tag: '@base' },
 	async ({ page, baseURL }) => {
-		await page.goto('./');
-		await page.getByRole('link', { name: 'Audio visualiser', exact: true }).click();
+		await page.goto('tools/video-audio');
+		await page
+			.getByRole('main')
+			.getByRole('link', { name: /^Audio visualiser/ })
+			.first()
+			.click();
 		await expect(page).toHaveURL(`${baseURL}${visualiser}`);
 		await button(page, 'Try a puzzle').click();
 		await expect(page.getByRole('img', { name: /Mono waveform and spectrogram/ })).toBeVisible();
