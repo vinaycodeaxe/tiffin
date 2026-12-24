@@ -154,7 +154,7 @@ export const mergeSheets = defineTool({
 			'Check the preview and save one Excel or CSV table, or one workbook with a sheet for each table.'
 		],
 		limits: [
-			'Up to 50 files of 100 MB and 2 million cells in all. Phones with less memory: 40 MB and 500,000 cells.',
+			'Up to 50 files of 100 MB and 2 million cells in all. On phones and tablets: 40 MB and 500,000 cells.',
 			'Copies values, dates and number formats. Formulas are replaced by their last saved results. Colours, charts, merged cells and comments are left behind.',
 			'Files protected with a password have to be saved without it first.'
 		],
@@ -192,7 +192,7 @@ export const compareSheets = defineTool({
 			'Read the changes on the page, or save them as an Excel or CSV report.'
 		],
 		limits: [
-			'Up to 100 MB for each file and 2 million cells in all. Phones with less memory: 40 MB and 500,000 cells.',
+			'Up to 100 MB for each file and 2 million cells in all. On phones and tablets: 40 MB and 500,000 cells.',
 			'Compares values, not formulas, colours or comments. Columns are matched by name.',
 			'If a key appears more than once in a table, its rows are listed separately. Pairing them would be a guess.'
 		],
@@ -229,7 +229,7 @@ export const splitSheet = defineTool({
 			'Check the names and row counts, then save one part or all of them.'
 		],
 		limits: [
-			'Up to 1,000 parts from a file of 100 MB and 2 million cells. Phones with less memory: 40 MB and 500,000 cells.',
+			'Up to 1,000 parts from a file of 100 MB and 2 million cells. On phones and tablets: 40 MB and 500,000 cells.',
 			'Values that differ only in spaces, or in capitals if you choose that, go into the same file.',
 			'Formulas are replaced by their last saved results. Colours, charts and comments are left behind.'
 		]

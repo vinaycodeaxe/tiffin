@@ -28,8 +28,7 @@ describe('merge', () => {
 		const files = mergeSamples();
 		for (const [id, next] of files.entries()) await sheets.open({ id, file: next, limits });
 		const sources = files.map(({ name }, book) => ({ book, sheet: 0, header: 1, label: name }));
-		const { matched, odd } = sheets.match({ sources });
-		expect(matched).toEqual(['Order ID', 'Date', 'Amount']);
+		const odd = sheets.match({ sources });
 		expect(odd.map(({ name, has, lacks }) => [name, has, lacks])).toEqual([
 			['City', [0], [1]],
 			['Phone', [0], [1]],
@@ -143,6 +142,7 @@ describe('split', () => {
 			header: true,
 			safe: true
 		};
+		expect(sheets.suggest(request.from)).toBe(2);
 		expect(sheets.split(request)).toEqual([
 			{ name: 'visits-Pune.csv', label: 'Pune', rows: 3 },
 			{ name: 'visits-Delhi.csv', label: 'Delhi', rows: 2 },

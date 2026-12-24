@@ -60,17 +60,6 @@
 
 	onDestroy(() => worker.close());
 
-	/** The column most likely to be split by: one with few different values can't be told yet, so skip IDs and dates. */
-	const likely = (headers: string[]) =>
-		Math.max(
-			0,
-			headers.findIndex((heading) =>
-				/city|state|region|branch|department|category|customer|client|vendor|status|class|group|team|country|location|type/i.test(
-					heading
-				)
-			)
-		);
-
 	async function open(next: TFile) {
 		reset();
 		await opening.run(phrase('Reading {name}…', { name: next.name }), async () => {
@@ -79,13 +68,18 @@
 				{ id: 0, file: next, limits: sheetLimits() },
 				{ keep: 'file' }
 			);
-			file = next;
-			sheets = found;
-			sheet = Math.max(
+			const first = Math.max(
 				0,
 				found.findIndex((s) => !s.hidden && s.rows > 0)
 			);
-			column = likely(found[sheet]!.headers);
+			column = await worker.run('suggest', {
+				book: 0,
+				sheet: first,
+				header: found[first]!.header
+			});
+			file = next;
+			sheets = found;
+			sheet = first;
 			used = found.flatMap((s, i) => (s.hidden || !s.rows ? [] : [i]));
 			base = baseName(next.name);
 			format = /\.(?:csv|tsv|txt)$/i.test(next.name) ? 'csv' : 'xlsx';
@@ -96,8 +90,12 @@
 		downloads.reset();
 		await opening.run(uiLabel('Reading…'), async () => {
 			const found = await worker.run('look', { book: 0, sheet: next, header: row });
+			const kept = next === sheet && column < found.headers.length;
+			const start = kept
+				? column
+				: await worker.run('suggest', { book: 0, sheet: next, header: row });
 			sheets = sheets.map((old, i) => (i === next ? found : old));
-			if (next !== sheet || column >= found.headers.length) column = likely(found.headers);
+			column = start;
 			sheet = next;
 		});
 	}
@@ -246,7 +244,9 @@
 			<h2 id="split-parts" aria-live="polite">
 				{parts.length === 1
 					? tr('One file')
-					: tr('{count} files', { count: parts.length.toLocaleString() })}
+					: parts.length
+						? tr('{count} files', { count: parts.length.toLocaleString() })
+						: tr('Files')}
 			</h2>
 			<TaskStatus task={planning} />
 			{#if parts.length}

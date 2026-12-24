@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { read, utils, write, type BookType, type WorkSheet } from 'xlsx';
 import { compareTables, comparedColumns, comparisonRows, comparisonSheets, suggestKey, type CompareOptions } from '../src/lib/sheet-compare';
 import { applyChoices, collectSheets, combineChoices, matchColumns, mergeTables, unmatched } from '../src/lib/sheet-merge';
-import { MAX_PARTS, partNames, partRows, splitRows, typedTable } from '../src/lib/sheet-split';
+import { MAX_PARTS, partNames, partRows, splitRows, suggestColumn, typedTable } from '../src/lib/sheet-split';
 import { cellText, findHeader, numberText, readBook, sheetNames, tableOf, writeCsv, writeWorkbook, type Cell, type SheetTable } from '../src/lib/sheets';
 import { file } from './helpers';
 
@@ -241,6 +241,13 @@ describe('splitting', () => {
 		expect(() => splitRows(table, { by: 'rows', size: 0 })).toThrow(/whole number/);
 		const many = await load('v\n' + Array.from({ length: MAX_PARTS + 1 }, (_, i) => i).join('\n'));
 		expect(() => splitRows(many, { by: 'column', column: 0, ignoreCase: true })).toThrow(/1,001 files/);
+	});
+
+	it('starts with a column whose values repeat, not one that makes a file for each row', async () => {
+		const rows = Array.from({ length: 40 }, (_, i) => `${1000 + i},${i % 2 ? 'yes' : 'no'},${['Pune', 'Leh', 'Goa'][i % 3]},same`);
+		expect(suggestColumn(await load(['ID,Paid,City,Year', ...rows].join('\n')))).toBe(2);
+		expect(suggestColumn(await load(['ID,Paid,Where,Year', ...rows].join('\n')))).toBe(1);
+		expect(suggestColumn(await load('ID,Name\n1,a\n2,b\n3,c'))).toBe(0);
 	});
 
 	it('turns any cell value into a safe, distinct file name', () => {

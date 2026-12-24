@@ -37,8 +37,10 @@ import {
 	partRows,
 	sheetPart,
 	splitRows,
+	suggestColumn,
 	typedTable,
-	type SplitBy
+	type SplitBy,
+	type SplitPart
 } from '@tiffin/tools/lib/sheet-split';
 import { writeZip } from '@tiffin/tools/lib/zip';
 import type { WorkContext } from '../work.js';
@@ -109,6 +111,8 @@ export function look(ref: SheetRef): SheetInfo {
 
 export function close({ id }: { id: number }): void {
 	books.delete(id);
+	// Both hold on to whole tables.
+	compared = divided = undefined;
 	for (const key of tables.keys()) if (key.startsWith(`${id}:`)) tables.delete(key);
 }
 
@@ -156,24 +160,21 @@ export interface MergePlan {
 	source?: string;
 }
 
-/** The columns of every table, matched by name, and the ones that some tables don't have. */
+/** Matches the columns of all tables by name, and lists the ones that some tables don't have. */
 export function match({ sources }: { sources: SheetRef[] }) {
 	const columns = matchColumns(sources.map(tableAt));
-	return {
-		matched: columns.filter((column) => !column.at.includes(-1)).map((column) => column.name),
-		odd: unmatched(columns).map((column) => ({
-			key: column.key,
-			name: column.name,
-			/** Positions of the tables that have it, and of those that don't. */
-			has: column.at.flatMap((at, i) => (at < 0 ? [] : [i])),
-			lacks: column.at.flatMap((at, i) => (at < 0 ? [i] : [])),
-			into: combineChoices(columns, column)
-				.slice(0, 50)
-				.map(({ key, name }) => ({ key, name }))
-		}))
-	};
+	return unmatched(columns).map((column) => ({
+		key: column.key,
+		name: column.name,
+		/** Positions of the tables that have it, and of those that don't. */
+		has: column.at.flatMap((at, i) => (at < 0 ? [] : [i])),
+		lacks: column.at.flatMap((at, i) => (at < 0 ? [i] : [])),
+		into: combineChoices(columns, column)
+			.slice(0, 50)
+			.map(({ key, name }) => ({ key, name }))
+	}));
 }
-export type OddColumn = ReturnType<typeof match>['odd'][number];
+export type OddColumn = ReturnType<typeof match>[number];
 
 function planned({ sources, choices }: MergePlan) {
 	const tabled = sources.map((source) => ({ label: source.label, table: tableAt(source) }));
@@ -356,6 +357,18 @@ export interface SplitRequest {
 	safe: boolean;
 }
 
+/** The last split. Another file name or format doesn't change which rows go where. */
+let divided: { table: SheetTable; key: string; parts: SplitPart[] } | undefined;
+
+function divide(table: SheetTable, by: SplitBy): SplitPart[] {
+	const key = JSON.stringify(by);
+	if (divided?.table !== table || divided.key !== key)
+		divided = { table, key, parts: splitRows(table, by) };
+	return divided.parts;
+}
+
+export const suggest = (from: SheetRef) => suggestColumn(tableAt(from));
+
 /** The files a split makes, each with the rows it will have. Making one takes time, so none is made yet. */
 function parts({ from, by, base, format, header }: SplitRequest) {
 	if (by.by === 'sheet') {
@@ -374,7 +387,7 @@ function parts({ from, by, base, format, header }: SplitRequest) {
 		}));
 	}
 	const table = tableAt(from);
-	const found = splitRows(table, by);
+	const found = divide(table, by);
 	const names = partNames(
 		base,
 		found.map((part) => part.label),

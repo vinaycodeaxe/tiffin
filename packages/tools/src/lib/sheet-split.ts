@@ -40,6 +40,22 @@ export function splitRows(table: SheetTable, split: SplitBy): SplitPart[] {
 	return [...byValue.values()];
 }
 
+const TELLING = /city|state|region|branch|department|category|customer|client|vendor|status|class|group|team|country|location|type|month/i;
+
+/** The column to start with: one whose values repeat, so that it makes a few files and not one for every row. */
+export function suggestColumn(table: SheetTable): number {
+	const usable = table.headers.flatMap((heading, column) => {
+		const values = new Set<string>();
+		const most = Math.min(MAX_PARTS, table.rows.length / 2);
+		for (const row of table.rows) {
+			values.add(cellText(row[column]).trim().toLowerCase());
+			if (values.size > most) return [];
+		}
+		return values.size > 1 ? [{ column, telling: TELLING.test(heading) }] : [];
+	});
+	return (usable.find(({ telling }) => telling) ?? usable[0])?.column ?? 0;
+}
+
 const tooMany = (count: number) =>
 	new ToolError(phrase('That would make {count} files. The most is {limit}.', { count: count.toLocaleString('en-US'), limit: MAX_PARTS.toLocaleString('en-US') }), 'Choose a column with fewer different values, or more rows for each file.');
 

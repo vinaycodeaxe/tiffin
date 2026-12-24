@@ -48,7 +48,8 @@
 	let sourceName = $state(tr('Source'));
 	let format = $state<TableFormat>('xlsx');
 	let safe = $state(true);
-	let columns = $state.raw<{ matched: string[]; odd: OddColumn[] }>();
+	/** Columns that aren't in every table, and the tables they were looked for in. */
+	let matched = $state.raw<{ sources: unknown; odd: OddColumn[] }>();
 	let preview = $state.raw<{ headers: string[]; rows: string[][]; total: number }>();
 	let nextId = 0;
 
@@ -77,7 +78,7 @@
 	const sources = $derived(
 		used.map(({ book, sheet, header }, i) => ({ book, sheet, header, label: labels[i]! }))
 	);
-	const odd = $derived(columns?.odd ?? []);
+	const odd = $derived(matched?.odd ?? []);
 	const plan = $derived({
 		sources,
 		choices: Object.fromEntries(
@@ -176,21 +177,24 @@
 		books = [];
 		failed = [];
 		choices = {};
-		columns = preview = undefined;
+		matched = preview = undefined;
 	}
 
 	$effect(() => {
 		const list = sources;
 		if (result !== 'table' || list.length < 2) return;
 		void matching.run(uiLabel('Matching columns…'), async () => {
-			columns = await worker.run('match', { sources: list });
+			const found = await worker.run('match', { sources: list });
+			if (list !== sources) return;
+			matched = { sources: list, odd: found };
+			settle();
 		});
 	});
 
-	// After the columns, or when a choice changes.
+	// After the columns are matched, or when a choice changes.
 	$effect(() => {
 		const now = plan;
-		if (result !== 'table' || now.sources.length < 2 || !columns) return;
+		if (result !== 'table' || matched?.sources !== now.sources) return;
 		void matching.run(uiLabel('Making a preview…'), async () => {
 			preview = await worker.run('preview', { ...now, each: EACH });
 		});
@@ -209,6 +213,13 @@
 					(other) => other.key !== column.key && other.has.some((at) => column.has.includes(at))
 				)
 		);
+	}
+	/** Other files can rule out a choice made earlier. The column is then kept, as if it was never made. */
+	function settle() {
+		for (const column of odd) {
+			const into = choices[column.key];
+			if (into && !targets(column).some(({ key }) => key === into)) delete choices[column.key];
+		}
 	}
 	const list = (at: number[]) =>
 		at.length > 3
@@ -363,7 +374,7 @@
 				<ul class="names">
 					{#each labels as label, i (i)}<li><bdi>{label}</bdi></li>{/each}
 				</ul>
-			{:else if columns}
+			{:else if matched}
 				{#if odd.length}
 					<div>
 						<h3 id="merge-odd">
