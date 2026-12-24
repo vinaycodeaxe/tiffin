@@ -41,7 +41,7 @@ export async function loadPdf(bytes: Uint8Array, name: string, password?: string
 }
 
 /** A blank signature widget (/FT /Sig without a value) isn't a signed document. */
-export function mayBeSigned(doc: PDFDocument): boolean {
+export function mayBeSigned(doc: Pick<PDFDocument, 'catalog' | 'context'>): boolean {
 	const n = PDFName.of;
 	if (doc.catalog.lookupMaybe(n('Perms'), PDFDict)?.has(n('DocMDP'))) return true;
 	// Fields and their values can be direct dictionaries inside an array. Follow only
