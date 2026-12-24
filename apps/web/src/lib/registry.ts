@@ -9,9 +9,10 @@ import {
 	type TFile,
 	type ToolMeta
 } from '@tiffin/core';
-import { CATEGORIES, starterRecipes, tools } from '@tiffin/tools/catalogue';
+import { CATEGORIES, packDownloads, starterRecipes, tools } from '@tiffin/tools/catalogue';
 import { taskPath } from '#lib/i18n/tool-pages.js';
 import { link } from '#lib/paths.js';
+import { popularTools } from './categories';
 import { recipeFilters, starterTask } from './recipes/tasks';
 import {
 	formatType,
@@ -66,7 +67,21 @@ export function toolHref(tool: ToolMeta | string, locale?: string): string {
 	return link(t ? taskPath(toolSlug(t), locale) : '/tools');
 }
 
-/** The first four are the primary home shortcuts. Prefer everyday jobs to model downloads. */
+/** Site path of a category's page, named like a tool's: 'Video & audio' → '/tools/video-audio'. */
+export function categoryPath(id: ToolMeta['category']): `/tools/${string}` {
+	const category = CATEGORIES.find((c) => c.id === id);
+	if (!category) throw new Error(`Unknown category: ${id}`);
+	return `/tools/${slugify(category.title)}`;
+}
+
+/** Everything in a category: what most people come for, then the rest from A to Z. */
+export function categoryTools(id: ToolMeta['category']): ToolMeta[] {
+	const popular = popularTools[id].map((tool) => registry.require(tool));
+	const rest = registry.byCategory(id).filter((t) => !popular.includes(t));
+	return [...popular, ...rest.sort((a, b) => a.title.localeCompare(b.title, 'en'))];
+}
+
+/** Home's popular tools, in order; also the first results and file suggestions. Add a tool by its ID. */
 export const FEATURED = [
 	'image.compress',
 	'pdf.merge',
@@ -112,7 +127,7 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup) {
 		hits: [...new Set(hits)].slice(0, count),
 		strength
 	});
-	if (!q.text) return result(tools);
+	if (!q.text) return result([...FEATURED.map((id) => registry.require(id)), ...tools]);
 	// A category query gets the whole category, popular tools first.
 	const category = CATEGORIES.find(
 		(c) =>
@@ -122,7 +137,7 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup) {
 	);
 	const direct = search(q.term);
 	if (category) {
-		const group = registry.byCategory(category.id);
+		const group = categoryTools(category.id);
 		const featured = FEATURED.map((id) => registry.get(id)).filter(
 			(t): t is ToolMeta => t?.category === category.id
 		);
@@ -323,6 +338,25 @@ export function resultSuggestions(files: Pick<TFile, 'type'>[], tool?: ToolMeta)
 	return [...new Set([...first, ...compatible.filter((t) => t.kind === 'transform')])].slice(0, 6);
 }
 
+/**
+ * What the engine behind a model pack adds to a first download, as tiffin.tools serves it (compressed):
+ * ONNX Runtime, or Tesseract with its English model. registry.test.ts checks them against the packages.
+ */
+export const ENGINE_BYTES = { onnx: 3_400_000, tesseract: 4_400_000 };
+
+/** Bytes a tool's first run downloads before it can start. 0 for tools without a model or engine pack. */
+export function firstDownload(ids: string[] = []): number {
+	return (
+		ids.reduce((n, id) => n + (packDownloads[id] ?? 0), 0) +
+		(ids.includes('ocr-eng') ? ENGINE_BYTES.tesseract : 0) +
+		// Every other model runs on ONNX; the Office pack is its own engine.
+		(ids.some((id) => id !== 'ocr-eng' && id !== 'office') ? ENGINE_BYTES.onnx : 0)
+	);
+}
+
+/** A download worth planning for, on a phone plan say. Smaller ones aren't mentioned on cards. */
+const LARGE_DOWNLOAD = 5_000_000;
+
 /** What a tile or link needs to show a tool, without the tool's full metadata. */
 export interface ToolCard {
 	id: string;
@@ -330,34 +364,49 @@ export interface ToolCard {
 	summary: string;
 	icon: string;
 	href: string;
-	/** Runs an AI model on the device. */
-	ai: boolean;
-	offlineReady?: boolean;
+	category: ToolMeta['category'];
+	/** Only for exceptions: bytes the first run downloads once, when that's a lot. */
+	download?: number;
+	/** Only for exceptions: uses a model that just Google Chrome includes. */
+	chrome?: true;
 }
 
+/** A tool, or anything else that fits the same card, such as a recipe with a note about its steps. */
+export type Tile = Omit<ToolCard, 'category'> &
+	Partial<Pick<ToolCard, 'category'>> & { note?: string };
+
 export function toolCard(t: ToolMeta): ToolCard {
+	const download = firstDownload(t.packs);
 	return {
 		id: t.id,
 		title: t.title,
 		summary: t.summary,
 		icon: t.icon,
 		href: toolHref(t),
-		ai: t.category === 'ai' || !!t.packs?.length,
-		...(t.offlineReady ? { offlineReady: true } : {})
+		category: t.category,
+		...(download >= LARGE_DOWNLOAD ? { download } : {}),
+		...(t.needs?.includes('chrome-ai') ? { chrome: true } : {})
 	};
+}
+
+/** What every one of these tools downloads, if it's the same for all: said once, not on each card. */
+export function sharedDownload(tools: ToolCard[]): number {
+	const size = tools[0]?.download ?? 0;
+	return tools.every((t) => t.download === size) ? size : 0;
 }
 
 /** A recipe step as a recipe card shows it. */
 export interface StepInfo {
 	title: string;
 	icon: string;
+	category?: ToolMeta['category'];
 }
 
 export function recipeSteps(recipe: Pick<Recipe, 'steps'>): StepInfo[] {
 	return recipe.steps
 		.map((s) => registry.get(s.tool))
 		.filter((t) => !!t)
-		.map((t) => ({ title: t.title, icon: t.icon }));
+		.map(({ title, icon, category }) => ({ title, icon, category }));
 }
 
 /** Only what the runner shows before a run. Starter pages get this at build time, not every tool's options and SEO. */
@@ -370,14 +419,21 @@ export function recipeInfo(recipe: Recipe) {
 			return {
 				title: tool?.title ?? s.tool,
 				icon: tool?.icon ?? 'file',
+				category: tool?.category,
 				href: tool ? toolHref(tool) : null,
 				options: parameterLabels(s.tool, s.params, registry)
 			};
 		}),
 		errors: validateRecipe(recipe, registry).filter((issue) => issue.level === 'error'),
 		asks: secretFields(recipe, registry),
-		packs: [...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))]
+		...recipePacks(recipe)
 	};
+}
+
+function recipePacks(recipe: Recipe) {
+	const packs = [...new Set(recipe.steps.flatMap((s) => registry.get(s.tool)?.packs ?? []))];
+	// The runner names the Office engine and its size separately.
+	return { packs, download: firstDownload(packs.filter((id) => id !== 'office')) };
 }
 export type RecipeInfo = ReturnType<typeof recipeInfo>;
 
@@ -385,7 +441,7 @@ export type RecipeInfo = ReturnType<typeof recipeInfo>;
 export interface RecipeCardInfo {
 	id: string;
 	name: string;
-	emoji?: string;
+	icon: string;
 	description?: string;
 	audience: string;
 	steps: StepInfo[];
@@ -395,7 +451,7 @@ export function recipeCard(r: (typeof starterRecipes)[number]): RecipeCardInfo {
 	return {
 		id: r.id,
 		name: r.name,
-		...(r.emoji ? { emoji: r.emoji } : {}),
+		icon: starterTask(r.id).icon,
 		...(r.description ? { description: r.description } : {}),
 		audience: r.audience,
 		steps: recipeSteps(r)

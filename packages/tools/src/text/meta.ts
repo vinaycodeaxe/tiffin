@@ -58,6 +58,7 @@ export const styled = defineTool({
 	ui: 'styled-text',
 	produces: ['text/plain'],
 	seo: {
+		title: 'Plain text converter — turn fancy letters back',
 		answer: 'Preview five Unicode styles for A–Z, a–z and digits. Restore the supported styles to plain text for more accessible reading and searching.',
 		steps: ['Type, paste or choose a UTF-8 text file.', 'Choose an alphabet or Plain text to reverse the styling.', 'Review the result, then copy it or download a text file.'],
 		limits: ['Up to 64 KB. Joined characters, other scripts and punctuation are left alone. Decorative symbols can be hard to read with assistive technology.']
@@ -104,7 +105,7 @@ export const list = defineTool({
 	title: 'Text list extractor',
 	summary: 'Collect selected hashtags, email addresses, web links or dates from your own notes.',
 	keywords: ['extract list', 'extract links', 'extract emails', 'email addresses', 'url list', 'extract dates', 'hashtag list', 'deduplicate notes'],
-	icon: 'text-search',
+	icon: 'list',
 	ui: 'text-list',
 	produces: ['text/plain'],
 	seo: {
@@ -165,7 +166,7 @@ export const count = defineTool({
 	summary: 'Count words, characters, sentences and reading time — and check post limits.',
 	category: 'text',
 	keywords: ['word count', 'character counter', 'letter count', 'reading time', 'keyword density', 'tweet length', 'sms length', 'essay', 'meta description length', 'line count', 'paragraph count', 'writing statistics', 'platform counts', 'bluesky length', 'threads length'],
-	icon: 'gauge',
+	icon: 'whole-word',
 	kind: 'transform',
 	accepts: textTypes,
 	produces: ['text/plain'],

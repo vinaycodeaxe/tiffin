@@ -216,15 +216,15 @@
 		<div class="setting">
 			<div>
 				<strong>{tr('Theme')}</strong>
-				<p class="muted">{tr('Night Lab is easiest on the eyes; Day Lab for bright rooms.')}</p>
+				<p class="muted">{tr('Auto follows your device’s light or dark setting.')}</p>
 			</div>
 			<Segmented
 				label={tr('Theme')}
 				bind:value={() => prefs.theme, (v: Theme) => ((prefs.theme = v), save())}
 				options={[
+					{ value: 'system', label: 'Auto', icon: 'monitor' },
 					{ value: 'dark', label: language.current === 'en' ? 'Night' : 'Dark', icon: 'moon' },
-					{ value: 'light', label: language.current === 'en' ? 'Day' : 'Light', icon: 'sun' },
-					{ value: 'system', label: 'Auto', icon: 'monitor' }
+					{ value: 'light', label: language.current === 'en' ? 'Day' : 'Light', icon: 'sun' }
 				]}
 			/>
 		</div>

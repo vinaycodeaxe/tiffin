@@ -32,7 +32,7 @@ function read(): Partial<Saved> {
 	try {
 		const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Saved> | null;
 		if (!saved || typeof saved !== 'object') return {};
-		if (saved.theme !== 'system' && saved.theme !== 'light') saved.theme = 'dark';
+		if (saved.theme !== 'dark' && saved.theme !== 'light') saved.theme = 'system';
 		if (!isLocale(saved.language)) saved.language = 'en';
 		return saved;
 	} catch {
@@ -41,7 +41,8 @@ function read(): Partial<Saved> {
 }
 
 class Prefs {
-	theme = $state<Theme>('dark');
+	/** Follows the device until the visitor chooses. static/theme.js applies the same rule before paint. */
+	theme = $state<Theme>('system');
 	private systemLight = $state(false);
 	private savedLanguage: Locale = 'en';
 	/** Calm mode: no celebrations, counters or tips (the "switch off engaging features" right). */
@@ -61,7 +62,7 @@ class Prefs {
 	constructor() {
 		if (!browser) return;
 		const s = read();
-		this.theme = s.theme ?? 'dark';
+		this.theme = s.theme ?? 'system';
 		this.savedLanguage = s.language ?? 'en';
 		this.calm = s.calm === true;
 		this.hyperlegible = s.hyperlegible === true;
@@ -73,7 +74,7 @@ class Prefs {
 		window.addEventListener('storage', (event) => {
 			if (event.key !== KEY && event.key !== null) return;
 			const saved = read();
-			this.theme = saved.theme ?? 'dark';
+			this.theme = saved.theme ?? 'system';
 			const locale = saved.language ?? 'en';
 			if (event.newValue === null) language.forget();
 			if (locale !== this.savedLanguage || event.newValue === null) {
@@ -124,7 +125,7 @@ class Prefs {
 	}
 
 	reset(): void {
-		this.theme = 'dark';
+		this.theme = 'system';
 		this.savedLanguage = 'en';
 		void this.selectLanguage('en', false);
 		this.calm = this.hyperlegible = this.keepShelf = this.showUpdated = false;

@@ -1,5 +1,12 @@
 import type { Locator, Page } from '@playwright/test';
-import { activeDownloads, captureClipboard, downloaded, expect, test } from './fixtures';
+import {
+	activeDownloads,
+	captureClipboard,
+	downloaded,
+	expect,
+	openToolMenu,
+	test
+} from './fixtures';
 import { expectAccessible, pdfjsText, pdfText } from './formats';
 import { keepShelf, narrow } from './publishing';
 
@@ -138,6 +145,7 @@ test(
 		await expect(value(page, 'Cost per unit')).toHaveText('80.00');
 		await checkPrivate(page);
 		const copied = await captureClipboard(page);
+		await openToolMenu(page);
 		await button(page, 'Copy tool link').click();
 		expect(await copied()).toMatch(/\/tools\/pricing-calculator$/);
 		await reset(page, 'Cost per unit');

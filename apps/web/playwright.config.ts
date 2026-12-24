@@ -59,6 +59,8 @@ export default defineConfig({
 	globalSetup: './tests/pack-host.ts',
 	use: {
 		baseURL,
+		// New visitors follow the device. language.e2e.ts and quality.e2e.ts test light ones.
+		colorScheme: 'dark',
 		trace: 'retain-on-failure',
 		// E2E_CODECS stubs codec support in page and worker scripts (tests/fixtures.ts); a service worker
 		// would serve those scripts past the stub.

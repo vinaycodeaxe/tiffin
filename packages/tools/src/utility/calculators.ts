@@ -23,6 +23,7 @@ export const age = defineTool({
 	icon: 'cake',
 	ui: 'calc-age',
 	seo: {
+		title: 'Age calculator — exact age in years, months and days',
 		answer: 'Find your exact age in years, months and days on any date — such as the cut-off date of an exam or job form — plus total days, your next birthday and the weekday you were born.',
 		steps: ['Enter your date of birth.', 'Change “Age on” to the cut-off date if a form asks for age as on a date.', 'Optionally add the minimum and maximum age to check eligibility.'],
 		limits: ['If you were born on 29 February, your birthday counts as 28 February in non-leap years.'],
@@ -94,7 +95,7 @@ export const statistics = defineTool({
 	summary: 'Mean, median, percentiles and spread for a list or table column, with optional weights.',
 	category: 'calculator',
 	keywords: ['average', 'weighted mean', 'standard deviation', 'variance', 'quartiles', 'descriptive statistics', 'csv stats', 'sum', 'range'],
-	icon: 'gauge',
+	icon: 'sigma',
 	ui: 'calc-statistics',
 	accepts: ['text/plain', 'text/csv', 'text/tab-separated-values'],
 	maxFiles: 1,
@@ -114,7 +115,7 @@ export const billSplitter = defineTool({
 	summary: 'Divide a bill, tax and tip equally or by custom shares, down to the last cent or yen.',
 	category: 'calculator',
 	keywords: ['split bill', 'split check', 'restaurant bill', 'tip calculator', 'share expenses', 'split money', 'dinner'],
-	icon: 'scale',
+	icon: 'users-round',
 	ui: 'calc-bill',
 	maxFiles: 0,
 	temporary: true,
@@ -132,7 +133,7 @@ export const sip = defineTool({
 	summary: 'SIP, step-up SIP and lump-sum returns with a year-by-year growth chart.',
 	category: 'calculator',
 	keywords: ['sip', 'mutual fund', 'step up sip', 'lumpsum', 'lump sum', 'returns', 'investment', 'compound interest', 'future value', 'wealth'],
-	icon: 'trending-up',
+	icon: 'sprout',
 	ui: 'calc-sip',
 	seo: {
 		answer: 'Estimate what a monthly SIP, a yearly step-up SIP or a one-time lump sum could grow to, with the amount invested, estimated returns and an accessible year-by-year chart.',
@@ -184,7 +185,7 @@ export const draw = defineTool({
 	summary: 'Pick numbers or names, shuffle a list, roll dice or flip a coin.',
 	category: 'utility',
 	keywords: ['random number generator', 'random picker', 'pick a winner', 'raffle', 'sample without replacement', 'random list', 'shuffle list', 'dice roller', 'coin toss', 'coin flip', 'random decimal', 'random integer', 'leading zeros'],
-	icon: 'repeat',
+	icon: 'dices',
 	ui: 'draw',
 	seo: {
 		answer: 'Draw random numbers in an inclusive range or sample entries from a list. Choose whether picks can repeat, or shuffle the whole list.',
@@ -238,7 +239,7 @@ export const fractions = defineTool({
 	summary: 'Simplify fractions, calculate with exact ratios or solve for a missing term.',
 	category: 'calculator',
 	keywords: ['fractions and proportions', 'fraction calculator', 'simplify fractions', 'reduce fractions', 'add fractions', 'subtract fractions', 'ratio calculator', 'cross multiply', 'rule of three', 'decimal to fraction'],
-	icon: 'scale',
+	icon: 'divide',
 	ui: 'calc-fractions',
 	seo: {
 		answer: 'Reduce and combine fractions without decimal rounding, or find the missing value in an equal pair of ratios.',
@@ -269,7 +270,7 @@ export const quadratic = defineTool({
 	summary: 'Find real, repeated or complex roots and recognise linear or constant equations.',
 	category: 'calculator',
 	keywords: ['quadratic formula', 'quadratic equation calculator', 'polynomial roots', 'solve for x', 'linear equation', 'complex roots'],
-	icon: 'trending-up',
+	icon: 'square-function',
 	ui: 'calc-quadratic',
 	seo: {
 		answer: 'Solve ax² + bx + c = 0 and see whether there are two real roots, one repeated root or a complex conjugate pair.',
@@ -317,7 +318,7 @@ export const fuel = defineTool({
 	summary: 'Total kilometres, litres and fuel cost for a trip with different rates along the way.',
 	category: 'calculator',
 	keywords: ['fuel cost calculator', 'petrol cost', 'diesel cost', 'road trip', 'mileage calculator', 'km per litre', 'gas budget', 'travel cost'],
-	icon: 'gauge',
+	icon: 'fuel',
 	ui: 'calc-usage',
 	mode: 'fuel',
 	seo: {
@@ -334,7 +335,7 @@ export const pace = defineTool({
 	summary: 'Turn distance and elapsed time into pace and an even split table, including the last part.',
 	category: 'calculator',
 	keywords: ['pace calculator', 'running pace', 'split times', 'lap times', 'minutes per km', 'mile pace', '5k', 'marathon splits'],
-	icon: 'ruler',
+	icon: 'footprints',
 	ui: 'calc-pace',
 	seo: {
 		answer: 'Use your own distance and elapsed time to work out average pace per kilometre or mile and cumulative times at each split.',
@@ -350,7 +351,7 @@ export const scientific = defineTool({
 	summary: 'Evaluate powers, roots, logs, factorials, modulo and trigonometry in degrees or radians.',
 	category: 'calculator',
 	keywords: ['math calculator', 'maths calculator', 'expression calculator', 'square root', 'exponent', 'logarithm', 'factorial', 'modulo', 'trigonometry', 'sine', 'cosine', 'tangent'],
-	icon: 'grid-2x2',
+	icon: 'calculator',
 	ui: 'calc-scientific',
 	seo: {
 		answer: 'Calculate real-valued expressions with parentheses and standard operator precedence, using a keypad or your keyboard.',

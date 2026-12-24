@@ -137,6 +137,7 @@ export const resize = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 88, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
+		title: 'Resize image — by pixels or percent, crop and rotate',
 		answer: 'Resize to pixels or a percentage, crop to Instagram or passport ratios, rotate, flip and round the corners — in bulk, on your device.',
 		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press Run.']
 	}
@@ -174,6 +175,7 @@ export const convert = defineTool({
 		{ id: 'background', label: 'Background for transparency', type: 'color', default: '#ffffff', advanced: true }
 	],
 	seo: {
+		title: 'HEIC to JPG — also converts WebP, PNG and AVIF',
 		answer: 'Convert iPhone HEIC photos to JPG, and switch between JPG, PNG, WebP and AVIF — in bulk, without uploading.',
 		steps: ['Drop images (HEIC works too).', 'Choose the format.', 'Press Run and download all as a ZIP.']
 	}
@@ -233,7 +235,7 @@ export const ocr = defineTool({
 	summary: 'Copy text out of screenshots, photos and scans.',
 	category: 'image',
 	keywords: ['ocr', 'image to text', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text'],
-	icon: 'text-search',
+	icon: 'scan-text',
 	kind: 'transform',
 	accepts: ['image/*'],
 	produces: ['text/plain'],
@@ -643,7 +645,7 @@ export const collage = defineTool({
 	summary: 'Combine photos side by side, stacked or in a grid — with spacing and background you choose.',
 	category: 'image',
 	keywords: ['collage', 'combine images', 'merge photos', 'photo grid', 'side by side', 'join images', 'stitch photos', 'before after'],
-	icon: 'layout-grid',
+	icon: 'layout-dashboard',
 	kind: 'transform',
 	accepts: ['image/*'],
 	produces: ['image/jpeg', 'image/png', 'image/webp'],
@@ -719,7 +721,7 @@ export const screenshot = defineTool({
 	title: 'Screenshot beautifier',
 	summary: 'Frame a screenshot with a colourful background, rounded corners and a shadow, or review private details before sharing.',
 	keywords: ['screen shot', 'window frame', 'mockup', 'beautify', 'screenshot editor', 'padding', 'backdrop', 'privacy', 'screenshot privacy review', 'redact screenshot', 'hide personal details', 'cover names', 'email', 'OCR', 'annotate screenshot', 'markup', 'browser frame'],
-	icon: 'app-window',
+	icon: 'monitor',
 	mode: 'screenshot',
 	accepts: raster,
 	maxFiles: 1,
@@ -737,7 +739,7 @@ export const socialCard = defineTool({
 	title: 'Social card maker',
 	summary: 'Design a post or banner with a headline, colours and an optional photo.',
 	keywords: ['social media', 'og image', 'open graph', 'post maker', 'banner', 'thumbnail', 'cover', 'instagram', 'linkedin', 'video thumbnail maker', 'safe areas', 'caption placement', 'vertical thumbnail'],
-	icon: 'presentation',
+	icon: 'share-2',
 	mode: 'social',
 	accepts: raster,
 	maxFiles: 1,
@@ -755,7 +757,7 @@ export const gradient = defineTool({
 	title: 'Gradient generator',
 	summary: 'Create a linear, radial or mesh background, copy the CSS and save a matching PNG.',
 	keywords: ['css gradient', 'color', 'colour', 'mesh gradient', 'blend', 'background maker', 'wallpaper', 'linear-gradient', 'radial-gradient', 'hex'],
-	icon: 'palette',
+	icon: 'blend',
 	mode: 'gradient',
 	accepts: [],
 	seo: {
@@ -781,7 +783,7 @@ export const svgOptimiser = defineTool({
 	title: 'SVG optimiser',
 	summary: 'Compact static SVG geometry and compare file sizes and actual rendered pixels.',
 	keywords: ['svg optimizer', 'optimise svg', 'optimize svg', 'compress svg', 'minify svg', 'shrink vector', 'reduce svg size', 'svg cleaner'],
-	icon: 'shapes',
+	icon: 'spline',
 	ui: 'svg-optimiser',
 	accepts: ['image/svg+xml'],
 	minFiles: 1,
@@ -800,7 +802,7 @@ export const paletteBuilder = defineTool({
 	title: 'Palette builder',
 	summary: 'Start with one colour, build harmonies and shade ramps, and check contrast before exporting.',
 	keywords: ['color palette generator', 'colour palette generator', 'color harmony', 'complementary colors', 'analogous colours', 'triadic', 'tints and shades', 'design tokens', 'swatches', 'ase'],
-	icon: 'palette',
+	icon: 'swatch-book',
 	ui: 'palette-builder',
 	produces: ['text/css', 'application/json', 'application/octet-stream', 'text/plain'],
 	seo: {
@@ -816,7 +818,7 @@ export const pattern = defineTool({
 	title: 'Pattern and texture designer',
 	summary: 'Make repeating dots, stripes or grain. Save one tile as PNG or copy a CSS pattern.',
 	keywords: ['seamless pattern generator', 'texture maker', 'pattern maker', 'tileable background', 'css stripes', 'polka dots', 'noise texture', 'wallpaper', 'repeat tile'],
-	icon: 'grid-2x2',
+	icon: 'brick-wall',
 	ui: 'pattern',
 	produces: ['image/png', 'text/css'],
 	seo: {
@@ -851,6 +853,7 @@ export const printSize = defineTool({
 	ui: 'print-size',
 	produces: [],
 	seo: {
+		title: 'Print size & DPI calculator — pixels to cm or inches',
 		answer: 'Calculate the print size of an image at a chosen density, the pixels needed for a print, or the effective PPI at a given width.',
 		steps: ['Enter dimensions or open one still image.', 'Choose what to calculate and enter the known values.', 'Check the reduced pixel ratio, physical dimensions and largest uncropped fit inside the paper margins.'],
 		limits: ['The calculator does not resample images or change embedded DPI tags. Enter the printer margins yourself.']
@@ -896,7 +899,7 @@ export const colourKey = defineTool({
 	title: 'Colour-key cutout',
 	summary: 'Turn a flat background transparent by colour, check the edges and save a PNG.',
 	keywords: ['color key', 'colour key', 'chroma key', 'green screen', 'remove solid color', 'transparent background', 'remove white', 'make color transparent'],
-	icon: 'scissors',
+	icon: 'pipette',
 	ui: 'colour-key',
 	seo: {
 		answer: 'Remove a flat colour from a still image without downloading a model. Sample the background and check the transparency against light, dark or an alpha mask.',
@@ -911,7 +914,7 @@ export const spriteAtlas = defineTool({
 	title: 'Sprite atlas builder',
 	summary: 'Pack local sprites into a transparent PNG with a matching JSON coordinate index.',
 	keywords: ['sprite sheet', 'spritesheet', 'sprite packer', 'texture atlas', 'png atlas', 'css sprites', 'game art'],
-	icon: 'layout-grid',
+	icon: 'gamepad-2',
 	ui: 'sprite-atlas',
 	maxFiles: 64,
 	produces: ['application/zip'],
@@ -944,7 +947,7 @@ export const photoEditor = defineTool({
 	title: 'Photo editor',
 	summary: 'Adjust light and colour, apply an effect, then write or draw on your photo.',
 	keywords: ['image editor', 'edit photo', 'picture editor', 'exposure', 'brightness', 'color', 'saturation', 'warmth', 'filter', 'black and white', 'sepia', 'draw on image', 'add text to photo'],
-	icon: 'wand-sparkles',
+	icon: 'sliders-horizontal',
 	ui: 'photo-editor',
 	produces: ['image/png', 'image/jpeg'],
 	seo: {
@@ -960,7 +963,7 @@ export const comparison = defineTool({
 	title: 'Image comparison',
 	summary: 'Slide between two pictures and find every changed pixel at the original resolution.',
 	keywords: ['compare', 'images', 'compare photos', 'image diff', 'pixel difference', 'before', 'after', 'slider', 'screenshot comparison'],
-	icon: 'git-compare',
+	icon: 'square-split-horizontal',
 	ui: 'image-comparison',
 	minFiles: 2,
 	maxFiles: 2,
@@ -1123,7 +1126,7 @@ export const areas = defineTool({
 	summary: 'Hide names, numbers and faces by drawing over them — pixelate, blur or black out.',
 	category: 'image',
 	keywords: ['pixelate', 'blur', 'censor', 'redact image', 'hide', 'black out', 'mosaic', 'anonymize', 'screenshot', 'privacy', 'license plate'],
-	icon: 'grid-2x2',
+	icon: 'grid-3x3',
 	kind: 'transform',
 	accepts: raster,
 	produces: outputs,
