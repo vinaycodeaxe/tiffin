@@ -327,6 +327,7 @@
 								<SheetChoice
 									sheets={[sheet]}
 									sheet={0}
+									of={book.sheets.length > 1 ? `${book.file.name} – ${sheet.name}` : book.file.name}
 									onpick={(_: number, header: number) => pickHeader(book, i, header)}
 								/>
 							{/if}

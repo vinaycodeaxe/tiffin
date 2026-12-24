@@ -142,6 +142,35 @@ it('separates audio inspection, editing and practice from the existing converter
 	expect(sound('audio/wav', 'audio/wav')).toEqual([]);
 });
 
+it('finds the spreadsheet, database, email, contact and calendar tools by what people type', () => {
+	const jobs: Record<string, string[]> = {
+		'data.merge-sheets': [
+			'merge excel files',
+			'combine csv files',
+			'merge excel',
+			'join spreadsheets'
+		],
+		'data.compare-sheets': ['compare excel files', 'excel diff', 'compare two excel sheets'],
+		'data.split-sheet': ['split excel file', 'split csv', 'split excel sheet into multiple files'],
+		'data.sqlite': ['open db file', 'sqlite viewer', 'db viewer', 'sqlite to csv'],
+		'data.parquet': ['open parquet file', 'parquet to csv', 'parquet viewer'],
+		'data.contacts': ['vcf to csv', 'csv to vcf', 'vcf to excel', 'open vcf file'],
+		'archive.email': ['open eml file', 'open msg file', 'eml to pdf', 'msg viewer'],
+		'utility.calendar': ['ics file', 'csv to ics', 'create ics', 'open ics file']
+	};
+	for (const [id, queries] of Object.entries(jobs))
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+	// The tools that had these jobs before keep them.
+	for (const [query, id] of [
+		['csv to json', 'data.csv-json'],
+		['csv to pdf', 'data.to-pdf'],
+		['sql', 'data.sql'],
+		['merge pdf', 'pdf.merge'],
+		['split pdf', 'pdf.pages']
+	] as const)
+		expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+});
+
 it('distinguishes timed covers, spatial crops, retiming and trim for single supported clips', () => {
 	for (const [id, queries] of [
 		['media.redact', ['redact video', 'screen recording redaction', 'mask video']],

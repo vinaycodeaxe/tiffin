@@ -5,12 +5,15 @@
 	let {
 		sheets,
 		sheet,
+		of,
 		disabled = false,
 		onpick
 	}: {
 		sheets: SheetInfo[];
 		/** Position of the chosen one. */
 		sheet: number;
+		/** The table's name, where a page has several of these. */
+		of?: string;
 		disabled?: boolean;
 		/** Another sheet, or another row for its headings. */
 		onpick: (sheet: number, header: number) => void;
@@ -24,6 +27,7 @@
 			{tr('Sheet')}
 			<select
 				class="input"
+				aria-label={of && tr('Sheet of {name}', { name: of })}
 				{disabled}
 				value={sheet}
 				onchange={(e) => {
@@ -41,6 +45,7 @@
 		{tr('Headings')}
 		<select
 			class="input"
+			aria-label={of && tr('Headings of {name}', { name: of })}
 			{disabled}
 			value={info.header}
 			onchange={(e) => onpick(sheet, Number(e.currentTarget.value))}

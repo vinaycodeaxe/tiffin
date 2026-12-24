@@ -295,6 +295,7 @@
 					<SheetChoice
 						sheets={now.sheets}
 						sheet={now.sheet}
+						of={now.name}
 						onpick={(sheet: number, header: number) => pick(side, sheet, header)}
 					/>
 					<p class="hint muted">
