@@ -301,7 +301,9 @@ function publicKey(node: Node | undefined): PublicKeyInfo {
 	const info: PublicKeyInfo = { type: FIXED_KEYS[id] ?? id, bits: null, curve: null, exponent: null, der: node!.all };
 	if (id === `${RSA}.1` || id === `${RSA}.10`) {
 		const [modulus, exponent] = inside(readNode(bytes), SEQUENCE);
-		return { ...info, type: id === `${RSA}.1` ? 'RSA' : 'RSA-PSS', bits: bitLength(expect(modulus, INTEGER).body), exponent: BigInt(`0x${hex(expect(exponent, INTEGER).body, '') || '0'}`).toString() };
+		const power = expect(exponent, INTEGER).body;
+		// Nearly always 65,537. One far beyond real keys would take a long time to write out.
+		return { ...info, type: id === `${RSA}.1` ? 'RSA' : 'RSA-PSS', bits: bitLength(expect(modulus, INTEGER).body), exponent: power.length > 64 ? null : BigInt(`0x${hex(power, '') || '0'}`).toString() };
 	}
 	if (id === '1.2.840.10045.2.1') {
 		const curve = params?.tag === OID ? oid(params) : null;

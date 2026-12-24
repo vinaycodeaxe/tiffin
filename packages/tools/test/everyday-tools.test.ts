@@ -251,15 +251,25 @@ describe('email signatures', () => {
 	it('uses only tables and inline styles, and never puts the logo in the preview', () => {
 		const { html, preview, text } = make();
 		expect(html).not.toMatch(/<style|class=|<svg|flex|grid|<script/i);
-		expect(html).toContain('<img src="https://example.com/logo.png" alt="Example Studio logo" width="96"');
+		expect(html).toContain('<img src="https://example.com/logo.png" alt="Example Studio" width="96"');
 		expect(html).toContain('href="tel:+919876543210"');
 		expect(html).toContain('href="mailto:asha@example.com"');
 		expect(preview).not.toMatch(/<img|logo\.png/);
-		expect(preview).toContain('Example Studio logo');
+		expect(preview).toContain('>Example Studio</div>');
 		expect(text.split('\n')).toEqual([
 			'Asha Rao', 'Head of Design, Example Studio', '+91 98765 43210', 'asha@example.com', 'example.com', '12 Lake Road, Pune 411001',
 			'LinkedIn: https://www.linkedin.com/in/example'
 		]);
+	});
+
+	it('links a phone number only when it would call the right one', () => {
+		const link = (phone: string) => /href="tel:([^"]*)"/.exec(make({ phone }).html)?.[1] ?? null;
+		expect(link('+91 98765-43210')).toBe('+919876543210');
+		expect(link('(080) 2345 6789')).toBe('08023456789');
+		expect(link('+44 (0)20 7946 0958')).toBe('+442079460958');
+		for (const phone of ['98765 43210 / 98765 43211', '98765 43210 98765 43211', '+91 80 2345 6789 ext. 12', 'Ask Asha', '100'])
+			expect([link(phone), make({ phone }).text.includes(phone)], phone).toEqual([null, true]);
+		expect(make({ email: 'a?b&c%d@example.com' }).html).toContain('href="mailto:a%3Fb%26c%25d@example.com"');
 	});
 
 	it('shows markup and quotes as text in every field', () => {

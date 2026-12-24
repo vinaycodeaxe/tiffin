@@ -1,6 +1,6 @@
 /** Source code that makes the request described by lib/curl.ts, using each language's usual HTTP client. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { secretField, secretFormat, secretName, SECRET_LABELS, scrubFormats, type SecretKind } from '../security/secrets';
+import { replaceElements, replaceParts, secretField, secretFormat, secretName, SECRET_LABELS, scrubFormats, type SecretKind } from '../security/secrets';
 import type { BodyPart, CurlRequest, FormField } from './curl';
 
 export interface CodeLanguage {
@@ -562,6 +562,12 @@ function decoded(text: string): string {
 	}
 }
 
+/**
+ * A JSON string, and the text or long number it names if it's a property. Every string is read whole, even one that
+ * never ends, so its inside is never searched again: that would freeze the page on a large body.
+ */
+const JSON_STRING = /"((?:[^"\\]|\\[\s\S])*)(?:"(?:(\s*:\s*)("(?:[^"\\]|\\[\s\S])*"|\d{4,30}(?=\s*[,}\]])))?|\\?$)/g;
+
 /** Report each secret, and return the request with every one replaced by a placeholder. */
 export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidden: CurlRequest } {
 	const found: FoundSecret[] = [];
@@ -573,25 +579,40 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 		const scheme = /^(?:Bearer|Basic|Token|Digest)\s+/i.exec(match)?.[0] ?? '';
 		return filledIn(match.slice(scheme.length)) ? scheme + add(kind, where) : match;
 	});
-	/** name=value pairs in an address or a form body, leaving every other character alone. */
-	const pairs = (text: string, where: (name: string) => UiMessage) => text.replace(/([^?&#=;\s]+)=([^&#;\s]*)/g, (whole, name: string, value: string) => {
-		const kind = secretField(decoded(name), decoded(value)) ?? secretFormat(decoded(value));
-		return kind && filledIn(decoded(value)) ? `${name}=${add(kind, where(decoded(name)))}` : whole;
-	});
-	const json = (text: string): string => text.replace(/("((?:[^"\\]|\\.)*)"\s*:\s*)("(?:[^"\\]|\\.)*")/g, (whole, before: string, name: string, raw: string) => {
+	type Where = (name: string) => UiMessage;
+	const inBody: Where = (name) => phrase('“{name}” in the body', { name });
+	const json = (text: string, where: Where): string => text.replace(JSON_STRING, (whole, name: string, colon?: string, raw = `"${name}"`) => {
 		let value: string;
 		try {
-			value = JSON.parse(raw) as string;
+			value = String(JSON.parse(raw));
 		} catch {
 			return whole;
 		}
-		const kind = secretName(name);
-		return kind && filledIn(value) ? `${before}"${add(kind, phrase('“{name}” in the body', { name }))}"` : whole;
+		const kind = colon ? secretName(name) : null;
+		const other = kind && filledIn(value) ? add(kind, where(name)) : nested(value, where);
+		return other === null ? whole : (colon ? `"${name}"${colon}` : '') + JSON.stringify(other);
 	});
+	/** A value that is JSON itself, without its secrets. Null if there's nothing to change. */
+	const nested = (value: string, where: Where): string | null => {
+		const clean = /^\s*[[{]/.test(value) ? json(value, where) : value;
+		return clean === value ? null : clean;
+	};
+	/** name=value pairs in an address or a form body, leaving every other character alone. */
+	const pairs = (text: string, where: Where) => text.replace(/(^|[?&#;\s])([^?&#=;\s]{1,200})=([^&#;\s]*)/g, (whole, before: string, name: string, raw: string) => {
+		const value = decoded(raw);
+		const named = secretField(decoded(name), value);
+		const inner = named ? null : nested(value, where);
+		if (inner !== null) return `${before}${name}=${encodeURIComponent(inner)}`;
+		const kind = named ?? secretFormat(value);
+		return kind && filledIn(value) ? `${before}${name}=${add(kind, where(decoded(name)))}` : whole;
+	});
+	const field = (name: string, value: string) => {
+		const kind = secretName(name);
+		return kind && filledIn(value) ? add(kind, inBody(name)) : nested(value, inBody);
+	};
 	const body = (text: string) => {
-		const inBody = (name: string) => phrase('“{name}” in the body', { name });
-		const named = /^\s*[[{]/.test(text) ? json(text) : pairs(text, inBody);
-		return formats(named, uiLabel('The body'));
+		const clean = /^\s*[[{]/.test(text) ? json(text, inBody) : text.startsWith('--') ? replaceParts(text, field) : /^\s*</.test(text) ? replaceElements(text, field) : pairs(text, inBody);
+		return formats(clean, uiLabel('The body'));
 	};
 
 	const cut = request.url.search(/[?#]|$/);
@@ -610,12 +631,7 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 	const hiddenBody = request.body?.kind === 'data'
 		? { ...request.body, parts: hideParts(request.body.parts, body) }
 		: request.body?.kind === 'form'
-			? { ...request.body, fields: request.body.fields.map((f): FormField => {
-				if (f.text === undefined) return f;
-				const kind = secretName(f.name);
-				if (kind && filledIn(f.text)) return { ...f, text: add(kind, phrase('“{name}” in the body', { name: f.name })) };
-				return { ...f, text: formats(f.text, uiLabel('The body')) };
-			}) }
+			? { ...request.body, fields: request.body.fields.map((f): FormField => (f.text === undefined ? f : { ...f, text: formats(field(f.name, f.text) ?? f.text, uiLabel('The body')) })) }
 			: null;
 	return { found, hidden: { ...request, url, headers, auth, proxy, body: hiddenBody } };
 }

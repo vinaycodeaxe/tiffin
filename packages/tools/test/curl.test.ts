@@ -91,17 +91,25 @@ describe('reading a command like a shell', () => {
 		] as const) expect(() => parseCurl(command), command.slice(0, 60)).toThrow(problem);
 	});
 
-	it('stays fast on hostile input', () => {
-		const started = performance.now();
-		for (const s of ['"'.repeat(100_000), `curl ${"'a'".repeat(60_000)}`, `curl ${'$('.repeat(400)}`, `curl https://e.com ${'\\\n'.repeat(60_000)}`, `curl ^"${'\\'.repeat(90_000)}^"`]) {
+	it('stays quick on long and awkward input, which is read again as people type', () => {
+		const start = process.cpuUsage();
+		const long = (part: string) => part.repeat(100_000 / part.length);
+		for (const s of [
+			long('"'), `curl ${long("'a'")}`, `curl "${long('$(')}"`, `curl https://e.com ${long('\\\n')}`, `curl ^"${long('\\')}^"`, `curl${long('\n')}https://e.com`,
+			`curl https://e.com -H 'X: a${long(' ')}b'`, `curl 'https://e.com/${long('[{')}'`,
+			// Uploads and text without spaces, JSON that never ends, and starts of tokens and forms.
+			...['iVBORw0K', 'नमस्ते', '"', '{"a":"\\"', '["{\\"a\\":1}",', 'eyJ-', '--\r\nname="a"\r\n', '<a>b', '-----BEGIN PRIVATE KEY-----'].map((part) => `curl https://e.com --data-raw '${long(part)}'`)
+		]) {
 			try {
-				parseCurl(s);
+				const { hidden } = hideSecrets(parseCurl(s));
+				for (const { id } of CURL_LANGUAGES) generateCode(hidden, id);
 			} catch (e) {
 				expect(e).toBeInstanceOf(ToolError);
 			}
 		}
-		expect(performance.now() - started).toBeLessThan(4000);
-	});
+		const { user, system } = process.cpuUsage(start);
+		expect((user + system) / 1000).toBeLessThan(4000);
+	}, 30_000);
 });
 
 describe('options', () => {
@@ -252,6 +260,17 @@ describe('secrets in a command', () => {
 		expect(headers(hidden).Authorization).toBe('Bearer YOUR_TOKEN');
 		expect(text(hidden)).toBe('{"password":"YOUR_PASSWORD","tokens":12,"note":"YOUR_API_KEY"}');
 		expect(secretSummary(found).map((s) => renderMessage(s.where))).toEqual(expect.arrayContaining(['“api_key” in the address', 'The Authorization header', 'The Cookie header', 'The -u sign-in', 'The proxy sign-in', '“password” in the body']));
+	});
+
+	it('finds them inside forms, XML and JSON as text, and keeps everything else', () => {
+		const hidden = (body: string) => text(hideSecrets(parseCurl(`curl ${url} --data-raw $'${body.replace(/[\\']/g, '\\$&').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}'`)).hidden);
+		const form = (password: string) => `------Web\r\nContent-Disposition: form-data; name="user"\r\n\r\nasha\r\n------Web\r\nContent-Disposition: form-data; name="password"\r\nContent-Type: text/plain\r\n\r\n${password}\r\n------Web--\r\n`;
+		expect(hidden(form("hunter2 it's"))).toBe(form('YOUR_PASSWORD'));
+		expect(hidden('<s:Login a="1"><s:User>asha</s:User><s:Password Type="x">hunter2</s:Password></s:Login>')).toBe('<s:Login a="1"><s:User>asha</s:User><s:Password Type="x">YOUR_PASSWORD</s:Password></s:Login>');
+		expect(hidden('{"otp":123456, "session": 2, "body":"{\\"password\\":\\"hunter2\\",\\"n\\":1}", "list":["{\\"pin\\":4821}"]}')).toBe('{"otp":"YOUR_CODE", "session": 2, "body":"{\\"password\\":\\"YOUR_PASSWORD\\",\\"n\\":1}", "list":["{\\"pin\\":\\"YOUR_PASSWORD\\"}"]}');
+		expect(hidden(`a=1&data=${encodeURIComponent('{"password":"hunter2","page":2}')}&b=2`)).toBe(`a=1&data=${encodeURIComponent('{"password":"YOUR_PASSWORD","page":2}')}&b=2`);
+		// Text that only looks like a name and a value.
+		for (const body of ['{"note":"say \\"password\\": \\"x\\""}', '{"a":"\\\\","b":"password"}', '{"password":', '["password","hunter"]', '{"open":"never closed', '<p>password</p>']) expect(hidden(body), body).toBe(body);
 	});
 
 	it('does not cry wolf over variables, placeholders and harmless names', () => {

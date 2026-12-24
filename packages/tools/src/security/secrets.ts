@@ -52,13 +52,25 @@ export function secretField(name: string, value: string): SecretKind | null {
 /** Published token formats that stand out in any text. */
 const FORMATS: [SecretKind, string][] = [
 	['key', '-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)'],
-	['token', '\\beyJ[\\w-]{8,}\\.[\\w-]{2,}(?:\\.[\\w-]*){1,3}'],
+	['token', '\\beyJ[\\w-]{8,8000}\\.[\\w-]{2,}(?:\\.[\\w-]*){1,3}'],
 	['token', '\\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\\w{20,}|glpat-[\\w-]{16,}|npm_[A-Za-z0-9]{30,}|xox[abeoprs]-[\\w-]{10,}|xapp-[\\w-]{10,}|ya29\\.[\\w-]{16,}|bot\\d{6,}:[\\w-]{30,})'],
 	['key', '\\b(?:A(?:KIA|SIA)[A-Z0-9]{16}\\b|AIza[\\w-]{35}|[rsp]k_(?:live|test)_\\w{10,}|sk-[\\w-]{20,}|SG\\.[\\w-]{16,}\\.[\\w-]{16,})'],
 	// A scheme on its own is a word ("Basic access authentication"), so what follows must look encoded.
 	['token', '\\b(?:Bearer|Basic|Token|Digest)\\s+(?=[\\w.~+/=-]*[\\d=._-])[\\w.~+/-]{8,}=*']
 ];
 const FORMAT = new RegExp(FORMATS.map(([, source]) => `(${source})`).join('|'), 'g');
+
+/** `replace` gets each name and value, and returns what goes in the value's place, or null to leave it. */
+const replaceNamed = (pattern: RegExp) => (text: string, replace: (name: string, value: string) => string | null) =>
+	text.replace(pattern, (whole: string, before: string, name: string, value: string) => {
+		const other = replace(name, value);
+		return other === null ? whole : before + other;
+	});
+
+/** A multipart form as browsers copy it: name="…", perhaps more header lines, a blank line, then the value. */
+export const replaceParts = replaceNamed(/(\bname="([^"\r\n]{1,200})"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n){0,10}\r?\n)([\s\S]*?)(?=\r?\n--|$)/g);
+/** <Password>…</Password> in XML, with or without a prefix and attributes. */
+export const replaceElements = replaceNamed(/(<(?:[\w.-]{1,50}:)?([\w.-]{1,100})(?:\s[^<>]{0,2000})?>)([^<>]{1,20000})(?=<\\*\/)/g);
 
 /** Replace recognisable tokens in free text. `replace` gets each kind and match. */
 export function scrubFormats(text: string, replace: (kind: SecretKind, match: string) => string): string {

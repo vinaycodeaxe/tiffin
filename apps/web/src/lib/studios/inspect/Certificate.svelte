@@ -41,8 +41,9 @@
 		expired: { text: uiLabel('Expired. Days ago: {days}'), tone: 'danger' },
 		unknown: { text: uiLabel('Dates can’t be read'), tone: 'warning' }
 	};
-	/** Enough to look through. A certificate can list tens of thousands of names. */
+	/** Enough to look through. A certificate can list tens of thousands of names, or have one that's far too long. */
 	const SHOWN = 200;
+	const LONGEST = 2000;
 
 	let { takeFiles, maxFiles }: { takeFiles: () => TFile[]; maxFiles: number } = $props();
 	const downloads = studioDownloads();
@@ -151,7 +152,9 @@
 		values: (string | null | undefined)[],
 		extra: Partial<Row> = {}
 	): Row[] => {
-		const shown = values.filter((v): v is string => !!v);
+		const shown = values
+			.filter((v): v is string => !!v)
+			.map((v) => (v.length > LONGEST ? `${v.slice(0, LONGEST)}…` : v));
 		return shown.length ? [{ name, values: shown, ...extra }] : [];
 	};
 	const date = (time: number | null) => (time === null ? '' : `${when.format(time)} UTC`);

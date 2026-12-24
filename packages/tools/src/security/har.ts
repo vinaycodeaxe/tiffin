@@ -4,7 +4,7 @@
  * paths, call stacks, page titles and socket messages.
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { generated, looksRandom, scrubFormats, secretField, secretFormat, secretName } from './secrets';
+import { generated, looksRandom, replaceElements, replaceParts, scrubFormats, secretField, secretFormat, secretName } from './secrets';
 
 export const HAR_LIMIT = 50 * 1024 * 1024;
 /** Letters only, so it stays valid inside addresses, headers and JSON. */
@@ -248,10 +248,13 @@ class Cleaner {
 	/** Note secrets in a body that's about to be removed, so copies elsewhere go too. */
 	private noteBody(text: string) {
 		if (text.length > 2_000_000) return;
-		this.quoted(text, (name, value) => {
+		const note = (name: string, value: string) => {
 			if (this.named(name, value)) this.remember(value);
-			return false;
-		});
+			return null;
+		};
+		this.quoted(text, (name, value) => !!note(name, value));
+		replaceParts(text, note);
+		replaceElements(text, note);
 		for (const [, name, value] of text.matchAll(/\b([\w.%[\]-]{1,100})=([^&\s]{1,4096})/g)) if (this.named(decodePart(name!), decodePart(value!))) this.remember(value!);
 	}
 
@@ -417,6 +420,13 @@ class Cleaner {
 					this.remember(inside);
 					return before + quote + REMOVED + quote;
 				});
+			});
+		if (out.includes('</') || out.includes('<\\'))
+			out = replaceElements(out, (name, value) => {
+				if (value === REMOVED || !(secretName(name) || this.names.has(name.toLowerCase()))) return null;
+				this.count('elsewhere', name);
+				this.remember(value.trim());
+				return REMOVED;
 			});
 		// Headers copied as lines of text.
 		if (out.includes(':'))

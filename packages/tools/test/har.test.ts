@@ -175,6 +175,21 @@ describe('HAR cleaner', () => {
 		expect(log[3].request.headers[0].value).toBe(`{"clientSecret":"${REMOVED}","region":"in"}`);
 	});
 
+	it('finds secrets in XML answers and in forms with several parts', () => {
+		const form = `--x\r\nContent-Disposition: form-data; name="password"\r\n\r\nmango & lime 42\r\n--x--`;
+		const xml = '<Result xmlns="https://sts.example/"><AccessKeyId>ASIAIOSFODNN7EXAMPLE</AccessKeyId><SecretAccessKey>wJalr/XUtnFEMI+K7MDENG</SecretAccessKey><Region>ap-south-1</Region></Result>';
+		const { text, report } = clean([
+			{ post: { mimeType: 'multipart/form-data; boundary=x', text: form } },
+			{ headers: [pair('x-note', 'mango & lime 42')], content: { mimeType: 'text/xml', text: xml } },
+			{ content: { mimeType: 'application/json', text: JSON.stringify({ xml }).replaceAll('/', '\\/') } }
+		], keep);
+		expect(text).not.toMatch(/mango|EXAMPLE|wJalr|XUtnFEMI/);
+		const [, kept] = JSON.parse(text).log.entries;
+		expect(kept.response.content.text).toBe(xml.replace('ASIAIOSFODNN7EXAMPLE', REMOVED).replace('wJalr/XUtnFEMI+K7MDENG', REMOVED));
+		expect(kept.request.headers).toEqual([pair('x-note', REMOVED)]);
+		expect(removed(report).elsewhere).toMatchObject({ SecretAccessKey: 2 });
+	});
+
 	it('finds copies inside longer words and property names, but leaves dates and ordinary words', () => {
 		const { text } = clean([{
 			headers: [

@@ -80,6 +80,15 @@ export function webAddress(input: string, label: UiMessage): string {
 	return url.href;
 }
 
+/** A number to dial. Text with an extension or a second number gets no link, because it would call a wrong one. */
+function dialled(phone: string): string {
+	// +44 (0)20 … is dialled without the zero.
+	const text = phone.trim().replace(/^(\+\d{1,3})\s*\(0\)/, '$1');
+	const digits = text.replace(/\D/g, '');
+	if (!/^\+?[\d\s().–-]+$/.test(text) || digits.length < 5 || digits.length > 15) return '';
+	return text.startsWith('+') ? `+${digits}` : digits;
+}
+
 /** Why a logo address can't work in an email, judged from the address alone. */
 function logoAddress(input: string): string {
 	const text = input.trim();
@@ -110,7 +119,6 @@ function check(d: SignatureDetails): Checked {
 	if (!d.name.trim()) throw new ToolError('Enter your name first.');
 	const email = d.email.trim();
 	if (email && !/^[^\s@<>"'(),;:\\[\]]+@[^\s@<>"'(),;:\\[\]]+\.[^\s@<>"'(),;:\\[\]]+$/.test(email)) throw new ToolError('Email: check this address. It should look like name@example.com.');
-	const tel = d.phone.replace(/[^\d+]/g, '');
 	if (d.links.length > MAX_LINKS) throw new ToolError(phrase('Limit reached: {max} lines.', { max: MAX_LINKS }));
 	const links = d.links.filter((l) => l.label.trim() || l.url.trim()).map((l, i) => {
 		const label = phrase('Link {index}', { index: i + 1 });
@@ -126,7 +134,7 @@ function check(d: SignatureDetails): Checked {
 		website: d.website.trim() ? webAddress(d.website, uiLabel('Website')) : '',
 		websiteText: d.website.trim().replace(/^https?:\/\//i, '').replace(/\/$/, ''),
 		logo: d.logo.trim() ? logoAddress(d.logo) : '',
-		tel: tel.replace(/\D/g, '').length >= 5 ? tel : '',
+		tel: dialled(d.phone),
 		links
 	};
 }
@@ -156,7 +164,7 @@ export function makeSignature(details: SignatureDetails): Signature {
 	if (job) rows.push(row(job, { more: 'padding-bottom:6px;' }));
 	const contact = [
 		d.phone && (d.tel ? anchor(`tel:${d.tel}`, d.phone) : escape(d.phone)),
-		d.email && anchor(`mailto:${d.email}`, d.email)
+		d.email && anchor(`mailto:${d.email.replace(/[%?&#]/g, encodeURIComponent)}`, d.email)
 	].filter(Boolean);
 	if (contact.length) rows.push(row(contact.join(' &nbsp;|&nbsp; ')));
 	if (d.website) rows.push(row(anchor(d.website, d.websiteText)));
@@ -165,7 +173,7 @@ export function makeSignature(details: SignatureDetails): Signature {
 	if (d.note.trim()) rows.push(row(lines(d.note).map(escape).join('<br>'), { size: 11, line: 15, colour: '#666666', more: 'padding-top:10px;' }));
 	const body = table('', rows.join(''));
 
-	const alt = d.company ? `${d.company} logo` : 'Logo';
+	const alt = d.company || d.name;
 	const image = `<img src="${escape(d.logo)}" alt="${escape(alt)}" width="${d.logoWidth}" border="0" style="display:block;width:${d.logoWidth}px;height:auto;border:0;">`;
 	const box = `<div style="box-sizing:border-box;width:${d.logoWidth}px;height:${Math.round(d.logoWidth / 2)}px;border:1px dashed #767676;font:11px/1.2 ${escape(font)};color:#555555;text-align:center;overflow:hidden;padding-top:${Math.max(0, Math.round(d.logoWidth / 4) - 8)}px;">${escape(alt)}</div>`;
 	const whole = (logo: string) => {

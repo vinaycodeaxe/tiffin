@@ -102,7 +102,8 @@ function expansion(s: string, i: number): string | null {
 	if (simple) return simple[0];
 	if (s[i + 1] !== '(') return null;
 	let depth = 0;
-	for (let j = i + 1; j < s.length; j++) {
+	// Commands inside a command are short. Without a limit, many that never end would take minutes.
+	for (let j = i + 1; j < Math.min(s.length, i + 2000); j++) {
 		if (s[j] === '(') depth++;
 		else if (s[j] === ')' && --depth === 0) return s.slice(i, j + 1);
 	}
@@ -139,7 +140,7 @@ function bashWords(s: string): Shell {
 				if (!rest.startsWith('#')) only();
 				break;
 			}
-			i++;
+			i = s.length - rest.length;
 		} else if (/\s/.test(c)) {
 			end();
 			i++;
@@ -454,15 +455,16 @@ export function parseCurl(input: string): CurlRequest {
 					notes.push(phrase('Headers in the file {file} were left out. Add them yourself.', { file: value.slice(1) }));
 					break;
 				}
-				const match = /^([^:;\s]+)\s*(:|;)\s*([\s\S]*?)\s*$/.exec(value);
-				if (!match || /[\r\n]/.test(value)) {
+				const colon = value.search(/[:;]/);
+				const header = value.slice(0, Math.max(colon, 0)).trimEnd();
+				const content = value.slice(colon + 1).trim();
+				if (!header || /\s/.test(header) || /[\r\n]/.test(value)) {
 					notes.push(phrase('This header isn’t written as “Name: value”, so it was left out: {header}', { header: value.slice(0, 80) }));
 					break;
 				}
-				const [, header, colon, content = ''] = match;
 				// "Name:" stops curl adding a header of its own. "Name;" sends an empty one.
-				if (colon === ':' && !content) notes.push(phrase('“{header}” only stops curl adding that header. Check that your library doesn’t add it.', { header: value }));
-				else headers.push([header!, colon === ';' ? '' : content]);
+				if (value[colon] === ':' && !content) notes.push(phrase('“{header}” only stops curl adding that header. Check that your library doesn’t add it.', { header: value }));
+				else headers.push([header, value[colon] === ';' ? '' : content]);
 				break;
 			}
 			case 'data': case 'data-ascii': case 'data-binary':
@@ -595,7 +597,8 @@ export function parseCurl(input: string): CurlRequest {
 	} catch {
 		throw new ToolError(phrase('This address can’t be read: {url}', { url: url.slice(0, 200) }));
 	}
-	if (/[[{].*[\]}]/.test(url) && !words.some((w) => w === '-g' || w === '--globoff'))
+	const list = url.search(/[[{]/);
+	if (list >= 0 && /[\]}]/.test(url.slice(list)) && !words.some((w) => w === '-g' || w === '--globoff'))
 		notes.push(uiLabel('curl reads [ ] and { } in an address as a list of addresses. The code uses them as written.'));
 
 	// Libraries refuse or drop a sign-in inside the address, so send it the way curl does.
@@ -630,7 +633,7 @@ export function parseCurl(input: string): CurlRequest {
 /** Libraries set some headers themselves, and break or refuse when these are copied from a browser. */
 function tidyHeaders({ headers, body, compressed }: CurlRequest, notes: UiMessage[]): [string, string][] {
 	const dropped: string[] = [];
-	const out: [string, string][] = [];
+	const out = new Map<string, [string, string]>();
 	for (const [name, value] of headers) {
 		const lower = name.toLowerCase();
 		const automatic = /^(?:content-length|connection|keep-alive|transfer-encoding|te|upgrade)$/.test(lower);
@@ -640,10 +643,10 @@ function tidyHeaders({ headers, body, compressed }: CurlRequest, notes: UiMessag
 			dropped.push(name);
 			continue;
 		}
-		const same = out.find(([n]) => n.toLowerCase() === lower);
+		const same = out.get(lower);
 		if (same) same[1] += (lower === 'cookie' ? '; ' : ', ') + value;
-		else out.push([name, value]);
+		else out.set(lower, [name, value]);
 	}
 	if (dropped.length) notes.push(phrase('Left out headers that the library sets itself: {headers}.', { headers: [...new Set(dropped)].join(', ') }));
-	return out;
+	return [...out.values()];
 }
