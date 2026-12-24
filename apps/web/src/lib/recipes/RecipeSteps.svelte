@@ -8,9 +8,9 @@
 
 <ol class="chain" aria-label={tr('Recipe steps')}>
 	{#each steps as s, i (i)}
-		<li class:active={active === i} class:done={active > i}>
+		<li class:active={active === i} class:done={active > i} data-cat={s.category}>
 			<span class="n mono" aria-hidden="true">{i + 1}</span>
-			<span class="ic" aria-hidden="true"><Icon name={s.icon} size={18} /></span>
+			<span class="symbol"><Icon name={s.icon} size={18} /></span>
 			<span class="txt">
 				{#if s.href}<a href={s.href}>{tr(s.title)}</a>{:else}<span class="missing">
 						{tr('Unknown tool “{title}”', { title: s.title })}
@@ -70,15 +70,10 @@
 		border-color: var(--local);
 		color: var(--local);
 	}
-	.ic {
-		display: grid;
-		place-items: center;
-		width: 36px;
-		height: 36px;
-		flex: none;
+	.symbol {
+		inline-size: 36px;
+		block-size: 36px;
 		border-radius: 10px;
-		background: var(--primary-soft);
-		color: var(--accent);
 	}
 	.txt {
 		display: flex;

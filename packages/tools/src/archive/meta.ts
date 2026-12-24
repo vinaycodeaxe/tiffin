@@ -181,7 +181,7 @@ export const rename = defineTool({
 	summary: 'Preview new file names and download checked copies in a ZIP.',
 	category: 'archive',
 	keywords: ['rename files', 'bulk rename', 'file renamer', 'prefix', 'suffix', 'number files', 'find and replace'],
-	icon: 'type',
+	icon: 'folder-pen',
 	kind: 'studio',
 	temporary: true,
 	accepts: ['*/*'],

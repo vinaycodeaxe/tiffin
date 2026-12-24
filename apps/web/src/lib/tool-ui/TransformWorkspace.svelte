@@ -25,19 +25,13 @@
 	import ParamsForm from '#lib/ui/ParamsForm.svelte';
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
 	import BatchQueue from '#lib/ui/BatchQueue.svelte';
-	import Chip from '#lib/ui/Chip.svelte';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
 
-	/** packBytes: size of the AI model packs the tool downloads on first use. */
-	let {
-		tool,
-		packBytes = 0,
-		path
-	}: { tool: ToolMeta; packBytes?: number; path: ToolPath } = $props();
+	let { tool, path }: { tool: ToolMeta; path: ToolPath } = $props();
 	/** Running and saving a recipe need only this tool, not the whole catalogue. */
 	const registry = $derived(new ToolRegistry([tool]));
 
@@ -60,6 +54,7 @@
 	let officeRunLabel = $state<string | null>(null);
 	let officeBusy = $state(false);
 	let runs = $state(0);
+	let ran = $state.raw<{ files: TFile[]; params: string }>();
 
 	const reduce = $derived(tool.batch === 'reduce');
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
@@ -68,7 +63,6 @@
 			(tool.id === 'pdf.stamp' && !!(params.header || params.footer || params.date)) ||
 			(tool.ui === 'pdf-region' && params.mode === 'area')
 	);
-	const packSize = $derived(packBytes);
 	/** Typed or pasted text is the input until files are added. */
 	const pastedFile = $derived.by((): TFile | null => {
 		if (!tool.textInput || files.length || !pasted.trim()) return null;
@@ -80,6 +74,13 @@
 	});
 	const inputs = $derived(pastedFile ? [pastedFile] : files);
 	const canRun = $derived(inputs.length >= (tool.minFiles ?? 1) && !run.running && !officeBusy);
+	/** The result on screen is up to date, so Download is the main action until something changes. */
+	const settled = $derived(
+		run.status === 'done' &&
+			run.results.length > 0 &&
+			ran?.files === inputs &&
+			ran.params === JSON.stringify(params)
+	);
 	const runLabel = $derived(
 		inputs.length > 1 && !reduce
 			? tr('{title} · {count} files', { title: tr(tool.title), count: inputs.length })
@@ -181,6 +182,7 @@
 
 	async function start() {
 		target = sizeTarget(tool.id, resolveParams(tool.params, params));
+		ran = { files: inputs, params: JSON.stringify(params) };
 		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
 		// catalogue for it, on demand.
 		const ok = await run.start([{ tool: tool.id, params }], inputs, tool.then ? {} : { registry });
@@ -226,7 +228,7 @@
 
 {#snippet runButton()}
 	<Button
-		variant="primary"
+		variant={settled ? 'secondary' : 'primary'}
 		size="lg"
 		full
 		icon={run.running ? undefined : 'play'}
@@ -239,7 +241,7 @@
 {/snippet}
 
 <div class="workspace" class:reviewing={privateMode}>
-	<div class="col main">
+	<div class="col">
 		{#if noCodecs}
 			<p class="codecs" role="note">
 				<Icon name="triangle-exclamation-point" size={16} />
@@ -316,14 +318,12 @@
 		{:else if !files.length}
 			<DropZone
 				variant="hero"
+				step={1}
 				accept={tool.accepts}
 				multiple={tool.maxFiles !== 1}
 				paste
 				{onfiles}
-				title={reduce ? tr('Drop the files to combine') : tr('Drop your files')}
-				hint={tool.privateWorkspace
-					? tr('Temporary · no automatic shelf saves')
-					: tr('They stay on this device · paste with ⌘V')}
+				title={reduce ? tr('Add the files to combine') : tr('Add your files')}
 			/>
 			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
 			{#if tool.ui === 'split-plan'}
@@ -347,7 +347,8 @@
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
-					<strong>
+					<strong class="files-h">
+						<span class="step-n" aria-hidden="true">1</span>
 						{sample
 							? tr('Sample')
 							: tr(files.length === 1 ? '{count} file' : '{count} files', { count: files.length })} ·
@@ -432,56 +433,12 @@
 				{onfiles}
 			/>
 		{/if}
-
-		{#if run.status !== 'idle'}
-			<WorkFeed {run} />
-			{#if run.items.length > 1 && !reduce}
-				<BatchQueue items={run.items} steps={[tool.title]} />
-			{/if}
-		{/if}
-
-		{#if run.status === 'error'}
-			<section class="card oops" role="alert">
-				<TiffinBot mood="oops" size={72} />
-				<div>
-					<strong>{tr("That didn't work")}</strong>
-					<p>{tr(run.error)}</p>
-					<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
-				</div>
-			</section>
-		{/if}
-
-		{#if run.status === 'done' && run.results.length}
-			<!-- RecipeRunner imports this directly, so the offline shell already has it. -->
-			{#await import('#lib/ui/Results.svelte') then { default: Results }}
-				<Results
-					{sample}
-					{target}
-					results={run.results}
-					{inputs}
-					inputBytes={run.inputBytes}
-					outputBytes={run.outputBytes}
-					publicPath={run.canRecommend && !rejected.length ? path : undefined}
-					{tool}
-					zipName={`${tool.id.split('.')[1]}-results.zip`}
-					onsaverecipe={privateChoices ? undefined : saveAsRecipe}
-				/>
-			{:catch}
-				<p role="alert">{tr('Could not open the results. Check your connection and run again.')}</p>
-			{/await}
-			{#if run.errors.length}
-				<p class="warn">
-					<Icon name="info" size={16} />
-					{tr('{count} file(s) failed — see the batch list above.', { count: run.errors.length })}
-				</p>
-			{/if}
-		{/if}
 	</div>
 
 	{#if !privateMode}
 		<aside class="col side">
 			<section class="card options" aria-label={tr('Options')}>
-				<h2 class="eyebrow">{tr('Options')}</h2>
+				<h2><span class="step-n" aria-hidden="true">2</span>{tr('Options')}</h2>
 				<ParamsForm
 					specs={tool.params}
 					live={tool.privateWorkspace}
@@ -496,17 +453,6 @@
 						bind:runLabel={officeRunLabel}
 						bind:busy={officeBusy}
 					/>
-				{:else if tool.packs?.length && !tool.packs.includes('office')}
-					<p class="pack">
-						<Icon name="cpu" size={16} />
-						{tr('Runs an AI model on your device. {value}', {
-							value: packSize
-								? tr('First use downloads {packSize} once — then it works offline.', {
-										packSize: formatBytes(packSize)
-									})
-								: ''
-						})}
-					</p>
 				{/if}
 				{#if !sample || runs}{@render runButton()}{/if}
 				{#if !inputs.length}<p class="hint center">
@@ -519,29 +465,83 @@
 											: tr('a file')
 								})}
 					</p>{/if}
-				<div class="assure">
-					<Chip tone="local" icon="shield">{tr('No upload')}</Chip>
-					{#if tool.offlineReady}<Chip icon="wifi-off">{tr('Works offline')}</Chip>{/if}
-					<Chip icon="zap">{tr('No limits')}</Chip>
-				</div>
 			</section>
 		</aside>
+	{/if}
+
+	{#if run.status !== 'idle'}
+		<div class="col output">
+			{#if run.status === 'error'}
+				<section class="card oops" role="alert">
+					<TiffinBot mood="oops" size={72} />
+					<div>
+						<strong>{tr("That didn't work")}</strong>
+						<p>{tr(run.error)}</p>
+						<Button size="sm" icon="refresh-cw" onclick={start}>{tr('Try again')}</Button>
+					</div>
+				</section>
+			{/if}
+
+			{#if run.status === 'done' && run.results.length}
+				<!-- RecipeRunner imports this directly, so the offline shell already has it. -->
+				{#await import('#lib/ui/Results.svelte') then { default: Results }}
+					<Results
+						step={3}
+						{sample}
+						{target}
+						results={run.results}
+						{inputs}
+						inputBytes={run.inputBytes}
+						outputBytes={run.outputBytes}
+						publicPath={run.canRecommend && !rejected.length ? path : undefined}
+						{tool}
+						zipName={`${tool.id.split('.')[1]}-results.zip`}
+						onsaverecipe={privateChoices ? undefined : saveAsRecipe}
+					/>
+				{:catch}
+					<p role="alert">
+						{tr('Could not open the results. Check your connection and run again.')}
+					</p>
+				{/await}
+				{#if run.errors.length}
+					<p class="warn">
+						<Icon name="info" size={16} />
+						{tr('{count} file(s) failed. The batch list below says why.', {
+							count: run.errors.length
+						})}
+					</p>
+				{/if}
+			{/if}
+
+			<WorkFeed {run} />
+			{#if run.items.length > 1 && !reduce}
+				<BatchQueue items={run.items} steps={[tool.title]} />
+			{/if}
+		</div>
 	{/if}
 </div>
 
 <style>
+	/* Files, options, results: the same order on a phone, for a keyboard and for a screen reader. */
 	.workspace:not(.reviewing) {
 		display: grid;
-		gap: var(--s-5);
+		gap: var(--s-4);
 		align-items: start;
 	}
 	@media (min-width: 960px) {
-		.workspace {
+		.workspace:not(.reviewing) {
 			grid-template-columns: minmax(0, 1fr) 360px;
+			grid-template-rows: auto 1fr;
+			gap: var(--s-4) var(--s-5);
 		}
 		.side {
+			grid-row: 1 / 3;
+			grid-column: 2;
 			position: sticky;
 			top: calc(var(--header-h) + 16px);
+		}
+		.output {
+			grid-column: 1;
 		}
 	}
 	.col {
@@ -564,6 +564,13 @@
 	.options {
 		gap: var(--s-4);
 	}
+	.options h2,
+	.files-h {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		font-size: var(--fs-16);
+	}
 	.hint {
 		font-size: var(--fs-12);
 		color: var(--muted);
@@ -580,26 +587,6 @@
 		align-items: center;
 		font-size: var(--fs-14);
 		color: var(--warning);
-	}
-	.pack {
-		display: flex;
-		gap: 8px;
-		align-items: flex-start;
-		font-size: var(--fs-12);
-		color: var(--local);
-		padding: 10px 12px;
-		border-radius: 12px;
-		background: var(--local-soft);
-	}
-	.pack :global(svg) {
-		flex: none;
-		margin-top: 1px;
-	}
-	.assure {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		justify-content: center;
 	}
 	.oops {
 		display: flex;

@@ -7,7 +7,7 @@ export const application = defineTool({
 	summary: 'Check a photo, handwritten signature or PDF against your form. Preview fixes before saving a copy.',
 	category: 'utility',
 	keywords: ['application kit', 'exam form', 'upload requirements', 'passport photo', 'signature', 'file size', 'certificate', 'jpeg dimensions', 'aspect ratio', 'SSC', 'CHSL 2026 live photo', 'GATE', '2027', 'PDF'],
-	icon: 'notebook-pen',
+	icon: 'clipboard-check',
 	kind: 'studio',
 	accepts: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
 	produces: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
@@ -48,6 +48,7 @@ export const qr = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'QR code generator — links, Wi-Fi and contacts',
 		answer: 'Create permanent QR codes (no tracking redirects) for links, Wi-Fi and contacts, export PNG or SVG, and decode QR codes from images.',
 		steps: ['Pick a type and fill in the details.', 'Adjust colours and size.', 'Download PNG or SVG — or switch to Scan and drop an image.'],
 		faq: [{ q: 'Do these QR codes expire?', a: 'Never. The data is encoded directly in the code — there is no redirect service.' }]
@@ -138,7 +139,7 @@ export const expenseReport = defineTool({
 	summary: 'Group expenses by day and category, keep currencies separate and export a CSV or PDF.',
 	category: 'utility',
 	keywords: ['expense tracker', 'expense sheet', 'travel expenses', 'spending', 'reimbursement', 'expenses by category'],
-	icon: 'receipt-text',
+	icon: 'receipt',
 	kind: 'studio',
 	accepts: [],
 	produces: ['text/csv', 'application/pdf'],

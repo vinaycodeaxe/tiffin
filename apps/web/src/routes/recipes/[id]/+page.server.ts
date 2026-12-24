@@ -3,6 +3,7 @@ import { error } from '@sveltejs/kit';
 import { link } from '#lib/paths.js';
 import { previewFor } from '#lib/previews.server.js';
 import sampleLogo from '#lib/recipes/sample-logo.svg?inline';
+import { starterTask } from '#lib/recipes/tasks.js';
 import { recipeInfo, starterRecipes, toolHref } from '#lib/registry.js';
 import { starterGuide } from './guides.server.js';
 import type { EntryGenerator, PageServerLoad } from './$types';
@@ -16,6 +17,7 @@ export const load: PageServerLoad = ({ params }) => {
 	const path = `/recipes/${recipe.id}` as const;
 	return {
 		recipe,
+		icon: starterTask(recipe.id).icon,
 		path,
 		preview: previewFor(path),
 		sampleLogo: recipe.id === 'brand-kit' ? sampleLogo : undefined,

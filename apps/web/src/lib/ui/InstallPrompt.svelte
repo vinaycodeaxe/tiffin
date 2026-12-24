@@ -28,7 +28,7 @@
 			{/if}
 		</div>
 		<div class="act">
-			{#if install.canPrompt}<Button size="sm" variant="primary" onclick={() => install.prompt()}>
+			{#if install.canPrompt}<Button size="sm" onclick={() => install.prompt()}>
 					{tr('Install')}
 				</Button>{/if}
 			<Button size="sm" variant="ghost" onclick={() => install.dismiss()}>{tr('Not now')}</Button>

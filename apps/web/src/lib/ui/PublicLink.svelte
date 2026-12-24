@@ -27,7 +27,7 @@
 </script>
 
 <Button
-	size={tool || afterResult ? 'sm' : 'md'}
+	size={afterResult ? 'sm' : 'md'}
 	variant={afterResult ? 'secondary' : 'ghost'}
 	icon="link"
 	aria-label={label}
@@ -36,13 +36,5 @@
 		: tr('No files or settings included.')}
 	onclick={copy}
 >
-	<span class:compact={tool && !afterResult}>{label}</span>
+	{label}
 </Button>
-
-<style>
-	@media (max-width: 559px) {
-		.compact {
-			display: none;
-		}
-	}
-</style>

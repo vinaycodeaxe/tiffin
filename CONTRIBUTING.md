@@ -46,10 +46,11 @@ Only the public tasks in `apps/web/src/lib/i18n/tool-pages.ts` have separate tra
 
 ## Adding a tool
 
-1. Describe it in the category's `meta.ts` in `packages/tools/src/<category>/` with `defineTool({...})` — id, params, accepted/produced MIME types, SEO copy. New Lucide names go in `apps/web/src/lib/ui/icons.ts`; the build generates one offline SVG sprite.
+1. Describe it in the category's `meta.ts` in `packages/tools/src/<category>/` with `defineTool({...})` — id, params, accepted/produced MIME types, SEO copy. Choose an icon that no other tool in the category uses. New Lucide names go in `apps/web/src/lib/ui/icons.ts`; the build generates one offline SVG sprite. The `title` is the H1 and makes the address, so don't change it later. When people search for other words, put those in `seo.title`.
 2. Implement `run(files, params, ctx)` in a `*.run.ts` file and register it where the tool runs: `packages/tools/src/runners.worker.ts`, or `runners.main.ts` for tools with `env: 'main'` (studios with a custom UI set `kind: 'studio'` and a `ui` key instead).
 3. Add focused unit tests in `packages/tools/test/` for the behaviour you add.
 4. Check search terms and link the task from a relevant existing tool in `apps/web/src/routes/[[lang]]/tools/[slug]/+page.server.ts`. The catalogue and sitemap include shortcuts, but only distinct tasks count. Magic Drop uses file compatibility; only transforms can be recipe steps.
+5. A new tool appears on its category's page and in the A to Z list by itself. To feature it, add its ID to the category's first six in `apps/web/src/lib/categories.ts`, to Home's popular tools (`FEATURED` in `apps/web/src/lib/registry.ts`) or to one of Home's goals (`apps/web/src/lib/home/goals.server.ts`).
 
 Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.server.ts` and use `catalogue()` on demand. The full `ToolDefinition` includes the guide for prerendering; `@tiffin/tools/catalogue` provides just the runtime `ToolMeta` for search, recipes and handoffs. Run `pnpm --filter web budget:growth` to compare first loads with ten extra placeholder tools. Only the real build generates the offline pack and checks the hosting configuration.
 
@@ -66,6 +67,16 @@ For downloads, create `const downloads = studioDownloads()` from `#lib/studios/d
 For studios that need folder paths or a complete file set, set `folderInput: true`. Home links to fresh intake instead of sending its flattened directory list. Use `DropZone`'s `ontransfer` for raw entries and the studio's `maxFiles` prop for selection limits; keep file-processing code out of metadata imports.
 
 When there's a useful non-sensitive preference, use `#lib/ui/ToolSettings.svelte`, for example `<ToolSettings tool="data.example" label="chart style" values={{ chart }} onrestore={(s) => (chart = s.chart ?? chart)} />`. Use a fixed tool ID and only closed display/export choices from `stores/tool-settings.ts`. Never pass file-derived settings or free text. Saving is explicit, with per-tool removal and clearing in the Privacy center.
+
+## Look and labels
+
+Each category has one colour per theme (`--cat-<id>` in `apps/web/src/app.css`) and one icon (`categories.ts`). Set `data-cat` on an element and use the `.symbol` class for a glyph on its tint. The colour only repeats what the glyph and the name say. `categories.test.ts` and `contrast.test.ts` check the icons and both themes.
+
+Don't repeat what is true of every tool. `PrivacyLine.svelte` says once per page that a tool runs on the device. Cards name only exceptions: a first download of 5 MB or more, worked out from `packs.json`, or a model that only Google Chrome has (`needs: ['chrome-ai']`).
+
+A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. Everything else goes under **More**.
+
+A new category needs its title and blurb in `packages/tools/src/index.ts`, an icon and six popular tools in `categories.ts`, a colour in both themes, a footer link in `nav.ts`, and its page's text in `apps/web/src/routes/tools/[category=category]/guides.server.ts`.
 
 ## Dependencies, engines and packs
 

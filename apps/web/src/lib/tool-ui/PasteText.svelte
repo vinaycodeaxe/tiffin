@@ -18,12 +18,15 @@
 		onfiles
 	}: Props = $props();
 
+	const formats = '.txt · .md · .csv';
 	const bytes = $derived(new TextEncoder().encode(value).length);
 </script>
 
 <section class="card paste" aria-label={tr('Text input')}>
 	<header>
-		<label class="label" for="paste-text">{tr('Your text')}</label>
+		<label class="label" for="paste-text">
+			<span class="step-n" aria-hidden="true">1</span>{tr('Your text')}
+		</label>
 		{#if value}
 			<span class="meta">
 				<span class="mono muted">{formatBytes(bytes)}</span>
@@ -34,12 +37,7 @@
 		{/if}
 	</header>
 	<textarea dir="auto" id="paste-text" class="input" bind:value {placeholder} rows="10"></textarea>
-	<DropZone
-		{onfiles}
-		{accept}
-		title={tr('Or drop text files')}
-		hint={tr('.txt, .md or .csv — they stay on this device')}
-	/>
+	<DropZone {onfiles} {accept} title={tr('Or drop text files')} hint={formats} />
 </section>
 
 <style>
@@ -56,6 +54,9 @@
 		min-height: 36px;
 	}
 	.label {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
 		font-weight: 600;
 		font-size: var(--fs-14);
 	}
