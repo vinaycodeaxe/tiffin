@@ -130,7 +130,7 @@ test(
 		await expect
 			.poll(() =>
 				page
-					.locator('a.tile .ic svg')
+					.locator('a.tile .symbol svg')
 					.first()
 					.evaluate((el: SVGSVGElement) => el.getBBox().width)
 			)
@@ -532,6 +532,7 @@ test(
 for (const path of [
 	'',
 	'tools',
+	'tools/office',
 	'tools/merge-pdf',
 	'tools/application-file-checker',
 	'es/tools/application-file-checker',
@@ -547,17 +548,22 @@ for (const path of [
 	'tools/markdown-editor',
 	'recipes',
 	'recipes/new',
+	'recipes/email-ready-pdf',
 	'privacy',
 	'settings'
 ]) {
 	test(`/${path} has no detectable accessibility violations`, async ({ page }) => {
 		await page.goto(path || './');
 		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-		const results = await new AxeBuilder({ page })
+		const dark = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 			.analyze();
+		// Only colours differ in the other theme. No transition may be under way when they are read.
+		await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+		const light = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
 		expect(
-			results.violations.map(
+			[...dark.violations, ...light.violations].map(
 				(v) => `${v.id}: ${v.nodes.length} × ${v.help} — ${v.nodes[0]?.target.join(' ')}`
 			)
 		).toEqual([]);

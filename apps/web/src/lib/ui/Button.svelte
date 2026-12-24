@@ -102,11 +102,6 @@
 	.btn:active:not(:disabled) {
 		transform: scale(0.97);
 	}
-	.btn:disabled,
-	.btn[aria-disabled='true'] {
-		opacity: 0.45;
-		cursor: not-allowed;
-	}
 	.sm {
 		--h: 36px;
 		padding: 0 12px;
@@ -166,6 +161,24 @@
 	}
 	.danger:hover:not(:disabled) {
 		background: color-mix(in srgb, var(--danger) 18%, transparent);
+	}
+	/* Not ready yet: quiet but legible, not a faded copy of the main action. */
+	.btn:disabled,
+	.btn[aria-disabled='true'] {
+		cursor: not-allowed;
+	}
+	.btn:disabled:not(.busy, .ghost),
+	.btn[aria-disabled='true'] {
+		background: var(--tile);
+		border-color: var(--line);
+		box-shadow: none;
+		color: var(--muted);
+	}
+	.ghost:disabled {
+		opacity: 0.45;
+	}
+	.busy:disabled {
+		cursor: progress;
 	}
 	.spinner {
 		width: 16px;

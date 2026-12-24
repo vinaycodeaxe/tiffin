@@ -10,6 +10,7 @@
 	import type { SchemaTable } from './sql.worker';
 	import { SqlClient, type QueryOutput } from './sql-client';
 	import { download } from '#lib/files.js';
+	import { keys } from '#lib/keys.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import DataTable from '#lib/ui/DataTable.svelte';
@@ -287,7 +288,8 @@
 						onclick={run}
 						disabled={!sql.trim() || !tables.length}
 					>
-						{tr('Run')} <kbd class="kbd">⌘↵</kbd>
+						{tr('Run')}
+						{#if keys.combo('Enter')}<kbd class="kbd">{keys.combo('Enter')}</kbd>{/if}
 					</Button>
 				</div>
 			</div>

@@ -9,7 +9,9 @@
 	import RecipeRunner from '#lib/recipes/RecipeRunner.svelte';
 	import PublicHead from '#lib/ui/PublicHead.svelte';
 	import PublicLink from '#lib/ui/PublicLink.svelte';
+	import PrivacyLine from '#lib/ui/PrivacyLine.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -46,10 +48,11 @@
 	<header class="head">
 		<div class="titles">
 			<div class="heading">
-				<span class="emoji" aria-hidden="true">{recipe.emoji}</span>
+				<span class="symbol"><Icon name={data.icon} size={26} /></span>
 				<h1>{title}</h1>
 			</div>
 			<p class="muted">{description}</p>
+			<PrivacyLine />
 			{#if data.checker}
 				<p>
 					{tr('Upload or live photo? Check your notice with')}
@@ -111,9 +114,12 @@
 		align-items: center;
 		gap: var(--s-3);
 	}
-	.emoji {
-		font-size: clamp(1.75rem, 4vw, var(--fs-40));
-		line-height: 1;
+	@media (width >= 600px) {
+		.symbol {
+			inline-size: 52px;
+			block-size: 52px;
+			border-radius: 14px;
+		}
 	}
 	h1 {
 		font-size: clamp(var(--fs-24), 3.5vw, var(--fs-40));
@@ -159,10 +165,6 @@
 			margin-block: var(--s-3) var(--s-4);
 			gap: var(--s-3);
 			font-size: var(--fs-14);
-		}
-		.heading {
-			align-items: flex-start;
-			gap: var(--s-2);
 		}
 		.actions :global(.btn) {
 			padding-inline: var(--s-2);

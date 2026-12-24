@@ -240,10 +240,11 @@ try {
 		// time would still download every guide a second time on search or offline installation.
 		const extra = placeholderTools(Number(process.env.BUDGET_EXTRA_TOOLS) || 0);
 		const metadata = catalogueTools([...tools, ...extra]);
+		const { packDownloads } = await server.ssrLoadModule('@tiffin/tools/catalogue');
 		mkdirSync(output, { recursive: true });
 		writeFileSync(
 			`${output}/catalogue.json`,
-			JSON.stringify({ tools: metadata, CATEGORIES, starterRecipes })
+			JSON.stringify({ tools: metadata, CATEGORIES, starterRecipes, packDownloads })
 		);
 	}
 	for (const category of CATEGORIES) {

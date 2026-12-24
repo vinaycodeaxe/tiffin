@@ -3,7 +3,16 @@ import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { degrees, PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import type { Page } from '@playwright/test';
-import { activeDownloads, downloaded, expect, makePdf, pdfFile, readZip, test } from './fixtures';
+import {
+	activeDownloads,
+	downloaded,
+	expect,
+	makePdf,
+	openMore,
+	pdfFile,
+	readZip,
+	test
+} from './fixtures';
 import { pdfjsText } from './formats';
 
 const rename = 'tools/batch-rename';
@@ -423,7 +432,7 @@ test(
 		await input(page).setInputFiles(pdfFile('prior.pdf', await makePdf(['Original'])));
 		await button(page, 'Compress PDF').click();
 		const results = page.getByRole('region', { name: 'Results' });
-		await results.getByText('More tools for these files').click();
+		await openMore(results);
 		const prior = await shelfNames(page);
 		// WebKit private contexts can keep the two items in memory but deny persisting their Blobs.
 		await expect(page.getByText('Use files from your shelf (2)')).toBeVisible();

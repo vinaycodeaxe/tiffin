@@ -173,6 +173,7 @@
 								<button
 									type="button"
 									class="opt"
+									data-cat={goal.category}
 									onclick={() => ui.openWithFiles(cat!.toolHref(goal), dropped, goal)}
 								>
 									<Icon name={goal.icon} size={18} />
@@ -192,7 +193,7 @@
 									class="opt recipe"
 									onclick={() => ui.openWithFiles(link(`/recipes/${goal.id}`), dropped)}
 								>
-									<Icon name="layers" size={18} />
+									<Icon name={cat!.recipeCard(goal).icon} size={18} />
 									<span class="txt">
 										<strong>{tr(goal.name)}</strong>
 										<span class="muted">
@@ -212,9 +213,10 @@
 						<button
 							type="button"
 							class="opt"
+							data-cat={t.category}
 							onclick={() => ui.openWithFiles(cat!.toolHref(t), dropped, t)}
 						>
-							<span class="ic"><Icon name={t.icon} size={20} /></span>
+							<span class="symbol"><Icon name={t.icon} size={20} /></span>
 							<span class="txt">
 								<strong>{tr(t.title)}</strong><span class="muted">{tr(t.summary)}</span>
 							</span>
@@ -235,7 +237,7 @@
 								class="opt recipe"
 								onclick={() => ui.openWithFiles(link(`/recipes/${r.id}`), dropped)}
 							>
-								<span class="emoji" aria-hidden="true">{r.emoji}</span>
+								<span class="symbol"><Icon name={cat!.recipeCard(r).icon} size={20} /></span>
 								<span class="txt">
 									<strong>{tr(r.name)}</strong><span class="muted">
 										{#if r.steps.length === 1}
@@ -299,13 +301,13 @@
 		box-shadow: var(--shadow-1);
 	}
 	.sheet {
-		color: var(--local);
-		background: color-mix(in srgb, var(--local) 12%, var(--surface));
+		color: var(--cat-pdf);
+		background: color-mix(in srgb, var(--cat-pdf) 12%, var(--surface));
 		transform: translateY(3px) rotate(-14deg);
 	}
 	.sound {
-		color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+		color: var(--cat-media);
+		background: color-mix(in srgb, var(--cat-media) 12%, var(--surface));
 		transform: translateY(3px) rotate(14deg);
 	}
 	.art img {
@@ -452,7 +454,7 @@
 		border-color: var(--accent);
 	}
 	.goals :global(svg) {
-		color: var(--accent);
+		color: var(--cat, var(--accent));
 		flex: none;
 	}
 	@media (min-width: 800px) {
@@ -467,22 +469,6 @@
 		.goals :global(svg) {
 			display: none;
 		}
-	}
-	.ic {
-		display: grid;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		flex: none;
-		border-radius: 12px;
-		background: var(--primary-soft);
-		color: var(--accent);
-	}
-	.emoji {
-		font-size: 28px;
-		width: 40px;
-		text-align: center;
-		flex: none;
 	}
 	.txt {
 		display: flex;
@@ -508,9 +494,9 @@
 			min-height: 52px;
 			padding: var(--s-2);
 		}
-		.tools .ic {
-			width: 36px;
-			height: 36px;
+		.tools .symbol {
+			inline-size: 36px;
+			block-size: 36px;
 		}
 		.tools .muted {
 			display: none;

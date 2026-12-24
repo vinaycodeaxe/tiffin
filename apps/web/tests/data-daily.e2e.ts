@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { activeDownloads, downloaded, expect, test } from './fixtures';
+import { activeDownloads, downloaded, expect, openMore, test } from './fixtures';
 import { expectAccessible, imagePixels, pdfText } from './formats';
 
 const table =
@@ -376,7 +376,7 @@ test(
 		await picker(page).setInputFiles({ ...file, name: 'existing.csv' });
 		await button(page, 'Clean CSV').click();
 		const results = page.getByRole('region', { name: 'Results' });
-		await results.getByText('More tools for these files').click();
+		await openMore(results);
 		for (const name of ['CSV validator', 'Statistics calculator', 'Structured data masker'])
 			await expect(results.getByRole('button', { name, exact: true })).toBeVisible();
 		await expect(results.getByRole('button', { name: 'Spreadsheet privacy review' })).toHaveCount(

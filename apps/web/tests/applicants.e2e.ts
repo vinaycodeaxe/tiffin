@@ -8,6 +8,7 @@ import {
 	jpegSize,
 	makePdf,
 	makePng,
+	openToolMenu,
 	pdfFile,
 	pngFile,
 	pngFrom,
@@ -434,7 +435,10 @@ test(
 	{ tag: '@base' },
 	async ({ page }) => {
 		await page.goto('./');
-		await page.getByRole('link', { name: /^Compress PDF/ }).click();
+		await page
+			.getByRole('main')
+			.getByRole('link', { name: /^Compress PDF/ })
+			.click();
 		await expect(page.locator('main header.head')).toContainText(
 			/200 KB.*Fit a target size \(KB\)/
 		);
@@ -616,6 +620,7 @@ test(
 		await expect(page.getByRole('region', { name: 'Checklist review' })).toContainText('GATE 2027');
 		await expect(page.getByRole('button', { name: 'Choose photo' })).not.toBeVisible();
 		const generic = await captureClipboard(page);
+		await openToolMenu(page);
 		await page.getByRole('button', { name: 'Copy tool link' }).click();
 		expect(await generic()).toMatch(/\/tools\/application-file-checker$/);
 		await page.getByRole('button', { name: 'Apply requirements' }).click();
@@ -728,7 +733,7 @@ test(
 		});
 		await page.goto('./');
 		const main = page.getByRole('main');
-		const launch = main.getByRole('region', { name: 'Applying for a job or exam?' });
+		const launch = main.getByRole('list', { name: 'Fill in a form' });
 		await expect(launch.getByRole('link', { name: 'Application file checker' })).toHaveAttribute(
 			'href',
 			new RegExp(`/${app}$`)

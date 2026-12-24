@@ -24,7 +24,7 @@ export const layout = defineTool({
 	title: 'PDF page layout',
 	summary: 'Fit each page on new paper or add a binding margin without cropping.',
 	keywords: ['resize pdf', 'paper size', 'change page size', 'pdf margins', 'gutter', 'binding margins', 'fit to page', 'A4', 'letter', 'legal'],
-	icon: 'layout-grid',
+	icon: 'proportions',
 	produces: pdf,
 	ui: 'pdf-layout',
 	seo: {
@@ -40,7 +40,7 @@ export const embeddedImages = defineTool({
 	title: 'Embedded PDF image export',
 	summary: 'Extract original-size pictures from inside a PDF, not screenshots of pages.',
 	keywords: ['extract images from pdf', 'extract pdf images', 'save embedded pictures', 'image objects', 'xobject', 'original resolution'],
-	icon: 'images',
+	icon: 'image-down',
 	produces: ['image/png', 'image/jpeg'],
 	ui: 'pdf-images',
 	seo: {
@@ -123,6 +123,7 @@ export const merge = defineTool({
 		}
 	],
 	seo: {
+		title: 'Merge PDF files into one, in the order you choose',
 		answer: 'Drop your PDFs, drag them into order, and press Merge — pages are copied losslessly on your device, even from password-protected PDFs.',
 		steps: ['Drop two or more PDFs.', 'Drag the files into the order you want.', 'Press Merge PDF and save the result.'],
 		limits: ['Very large merges (hundreds of MB) work best on a computer.'],
@@ -298,7 +299,7 @@ export const booklet = defineTool({
 	summary: 'Arrange pages for a folded booklet. Print double-sided, flipping on the short edge.',
 	category: 'pdf',
 	keywords: ['print', 'duplex', 'fold', 'book', 'zine', 'imposition', 'pamphlet', 'saddle stitch'],
-	icon: 'book-open',
+	icon: 'book-copy',
 	kind: 'transform',
 	accepts: pdf,
 	produces: pdf,
@@ -483,6 +484,7 @@ export const fromImages = defineTool({
 		{ id: 'name', label: 'Output name', type: 'text', default: 'images.pdf' }
 	],
 	seo: {
+		title: 'JPG to PDF — PNG, HEIC and WebP photos too',
 		answer: 'Drop photos or scans in any common format (including iPhone HEIC) and get one tidy PDF, sized to A4 or Letter.',
 		steps: ['Drop your images.', 'Drag them into page order.', 'Pick a page size and press Run.']
 	}
@@ -495,7 +497,7 @@ export const compress = defineTool({
 	summary: 'Shrink a certificate or other PDF for upload or email with a target in KB or MB.',
 	category: 'pdf',
 	keywords: ['reduce size', 'shrink', 'optimize', 'smaller', 'email', 'mb', 'kb', 'certificate', '200kb', '200 kb'],
-	icon: 'file-down',
+	icon: 'minimize-2',
 	kind: 'transform',
 	accepts: pdf,
 	produces: pdf,
@@ -602,6 +604,7 @@ export const toImages = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'mode', equals: 'full' } }
 	],
 	seo: {
+		title: 'PDF to JPG — or save pages as PNG or WebP',
 		answer: 'Turn every page (or a range) of a PDF into crisp images at screen or print resolution, without uploading it.',
 		steps: ['Drop a PDF.', 'Pick a format and resolution. Choose whole pages or select a region on the preview.', 'Press Run to get one image per selected page.'],
 		limits: ['Selected regions: unlocked PDFs up to 25 MB and 100 pages. For original embedded pictures instead of a rendered area, use Embedded PDF image export.']
@@ -655,7 +658,7 @@ export const resume = defineTool({
 	summary: 'Compare each résumé page with the text in your PDF. Spot scans, missing details and reading-order problems.',
 	category: 'pdf',
 	keywords: ['resume', 'résumé', 'cv', 'curriculum vitae', 'job application', 'text missing', 'check if a PDF is readable', 'scan', 'text layer', 'reading order', 'extract text', 'resume preview'],
-	icon: 'scan-text',
+	icon: 'file-user',
 	kind: 'studio',
 	accepts: pdf,
 	produces: ['text/plain'],
@@ -685,7 +688,7 @@ export const toWord = defineTool({
 	summary: 'Turn PDFs into editable Word files — headings, lists, links, tables and images.',
 	category: 'pdf',
 	keywords: ['pdf to docx', 'pdf to doc', 'convert pdf to word', 'editable pdf', 'word document', 'pdf converter', 'edit pdf text'],
-	icon: 'pencil',
+	icon: 'file-pen',
 	kind: 'transform',
 	accepts: pdf,
 	produces: [DOCX],
@@ -700,6 +703,7 @@ export const toWord = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'PDF to Word — convert a PDF to an editable DOCX',
 		answer: 'Convert PDFs into editable Word documents on your device: text, headings, bold and italic, lists, links, simple tables and pictures are rebuilt so you can edit them in Word, Google Docs or LibreOffice.',
 		steps: ['Drop a PDF.', 'Choose whether to keep pictures and tables.', 'Press Run and open the .docx in your word processor.'],
 		limits: [
@@ -832,7 +836,7 @@ export const compare = defineTool({
 	summary: 'Spot every change between two versions — highlighted on the pages and listed line by line.',
 	category: 'pdf',
 	keywords: ['compare pdf', 'pdf diff', 'difference', 'what changed', 'contract changes', 'versions', 'redline'],
-	icon: 'git-compare',
+	icon: 'file-diff',
 	kind: 'transform',
 	accepts: pdf,
 	produces: ['application/pdf', 'text/plain'],
@@ -1004,6 +1008,7 @@ export const editSign = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Sign a PDF — fill in forms and add your signature',
 		answer: 'Fill in PDF forms, type or draw your signature, add text and dates, then flatten — your document never leaves your device.',
 		steps: ['Drop a PDF.', 'Click to fill fields, add text, or place your signature.', 'Save a flattened copy.'],
 		limits: ['This adds a visual signature, not a certificate-based digital signature.']
@@ -1017,7 +1022,7 @@ export const inspect = defineTool({
 	summary: 'Check page dimensions, fonts, properties and attached file counts.',
 	category: 'pdf',
 	keywords: ['pdf info', 'inspect pdf', 'metadata', 'page size', 'crop box', 'rotation', 'embedded fonts', 'attachments', 'document properties'],
-	icon: 'text-search',
+	icon: 'file-search',
 	kind: 'studio',
 	temporary: true,
 	accepts: pdf,
@@ -1042,7 +1047,7 @@ export const duplex = defineTool({
 	summary: 'Alternate front and back pages from two scanned PDFs.',
 	category: 'pdf',
 	keywords: ['duplex scan', 'interleave pdf', 'alternate pages', 'odd even pages', 'double sided', 'reverse backs', 'weave'],
-	icon: 'layers',
+	icon: 'shuffle',
 	kind: 'studio',
 	temporary: true,
 	accepts: pdf,
@@ -1068,7 +1073,7 @@ export const annotate = defineTool({
 	summary: 'Highlight, draw and add text notes to a copy of a PDF.',
 	category: 'pdf',
 	keywords: ['annotate pdf', 'pdf markup', 'highlighter', 'pen', 'freehand', 'pdf comments', 'draw on pdf', 'notes'],
-	icon: 'pencil',
+	icon: 'highlighter',
 	kind: 'studio',
 	temporary: true,
 	accepts: pdf,
