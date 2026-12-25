@@ -6,7 +6,7 @@ import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFCo
 import { parsePageRanges, ToolError, type TFile } from '@tiffin/core';
 import { zlibSync } from 'fflate';
 import { dropUnused, loadUnlockedPdf } from './pdf';
-import { decodeStream, isolateContent, joinBytes, joinContents, pdfNumber, readContent, type ContentOp } from './pdf-content';
+import { decodeStream, isolateContent, joinBytes, joinContents, meaningOf, namesIn, pdfNumber, readContent, type ContentOp } from './pdf-content';
 import { areaOf, ENDS_PATH, FILLS, IDENTITY, matrixIn, multiply, Pen, SHOWS_TEXT, type Box, type Matrix } from './pdf-drawing';
 import { visiblePage, type PageGeometry } from './pdf-edit';
 import { numbersIn } from './pdf-functions';
@@ -131,29 +131,19 @@ interface Cleared {
 	painted: boolean;
 }
 
-/** What names stand for in some resources, such as 'Font /F1' for '5 0 R'. */
-type Meanings = Map<string, string>;
-/** Where the names that go with an operator are looked up. */
-const GROUPS: Record<string, string> = { Do: 'XObject', Tf: 'Font', cs: 'ColorSpace', CS: 'ColorSpace', scn: 'Pattern', SCN: 'Pattern', sh: 'Shading', gs: 'ExtGState', BDC: 'Properties', DP: 'Properties' };
-const meaningOf = (resources: PDFDict | undefined, what: string) => {
-	const [group = '', name = ''] = what.split(' /');
-	const dict = resources?.lookup(n(group));
-	return String(dict instanceof PDFDict ? dict.get(n(name)) : undefined);
-};
-
 /** What became of the forms so far. A design shared by many pages is only changed once. */
 interface KnownForms {
 	/**
 	 * By reference and place. A form without resources of its own takes those of the page, so it can only be shared
 	 * by pages where its names mean the same.
 	 */
-	forms: Map<string, { painted: boolean; ref?: PDFRef; names: Meanings }[]>;
+	forms: Map<string, { painted: boolean; ref?: PDFRef; names: Map<string, string> }[]>;
 	/** How much may still be read for this page. Forms that draw others many times over multiply quickly. */
 	left: number;
 }
 
 /** Exporters often start with a white sheet the size of the page, which would hide a letterhead behind it. Adds the names that the result depends on to `names`. */
-function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, page: Box, known: KnownForms, names?: Meanings, depth = 0): Cleared {
+function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, page: Box, known: KnownForms, names?: Map<string, string>, depth = 0): Cleared {
 	known.left -= bytes.length + 1000;
 	const parts: Uint8Array[] = [];
 	const forms = new Map<string, PDFRef>();
@@ -162,7 +152,11 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 	let colour = { white: false, plain: true };
 	let painted = false;
 	let last = 0;
-	const others: Meanings = new Map();
+	const read = (stream: PDFStream) => {
+		const content = known.left > 0 ? decodeStream(stream)?.bytes : undefined;
+		known.left -= (content?.length ?? 0) + 1000;
+		return content;
+	};
 	const cut = (from: number, to: number) => {
 		parts.push(bytes.subarray(last, from), encode(' '));
 		last = to;
@@ -179,12 +173,11 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 	readContent(bytes, (op) => {
 		pen.apply(op);
 		const { name, args } = op;
-		const used = args.findLast((arg) => typeof arg === 'string');
-		if (names && used && GROUPS[name]) {
-			const what = `${GROUPS[name]} ${used}`;
-			(!painted && (name === 'cs' || name === 'Do') ? names : others).set(what, meaningOf(resources, what));
-		}
 		if (painted) return;
+		if (names && (name === 'cs' || name === 'Do') && typeof args[0] === 'string') {
+			const used = `${name === 'cs' ? 'ColorSpace' : 'XObject'} ${args[0]}`;
+			names.set(used, meaningOf(resources, used));
+		}
 		if (name === 'q') saved.push(colour);
 		else if (name === 'Q') colour = saved.pop() ?? colour;
 		else if (ENDS_PATH.has(name)) {
@@ -203,7 +196,7 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 			const source = objects instanceof PDFDict ? objects.get(n(name)) : undefined;
 			const key = [source, ...[...place, page.left, page.bottom, page.right, page.top].map((v) => v.toFixed(2))].join(' ');
 			const versions = known.forms.get(key) ?? [];
-			let made = versions.find((version) => [...version.names].every(([what, meaning]) => meaningOf(resources, what) === meaning));
+			let made = versions.find((version) => [...version.names].every(([used, meaning]) => meaningOf(resources, used) === meaning));
 			if (!made) {
 				const content = form instanceof PDFStream && form.dict.lookup(n('Subtype')) === n('Form') && depth < 4 && known.left > 0 ? decodeStream(form) : null;
 				made = { painted: true, names: new Map() };
@@ -214,20 +207,22 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 						const dict = copyOf(form.dict, context);
 						dict.set(n('Filter'), n('FlateDecode'));
 						dict.delete(n('DecodeParms'));
-						if (inner.forms.size) dict.set(PDFName.Resources, withForms(own instanceof PDFDict ? own : resources, inner.forms, context));
+						if (inner.forms.size) {
+							dict.set(PDFName.Resources, withForms(own instanceof PDFDict ? own : resources, inner.forms, context));
+							// With the resources of this page, everything it draws comes from this page.
+							for (const [used, meaning] of namesIn(form, resources, read)) made.names.set(used, meaning);
+						}
 						made.ref = context.register(PDFRawStream.of(dict, zlibSync(inner.bytes, { level: 6 })));
 					}
 				}
 				if (content && source instanceof PDFRef) known.forms.set(key, [...versions, made]);
 			}
-			for (const [what, meaning] of made.names) names?.set(what, meaning);
+			for (const [used, meaning] of made.names) names?.set(used, meaning);
 			painted = made.painted;
 			if (made.ref) forms.set(name, made.ref);
 		} else setColour(op);
 	});
 	parts.push(bytes.subarray(last));
-	// A copy that shows other forms gets the resources of this page, with everything it uses.
-	if (forms.size) for (const [what, meaning] of others) names?.set(what, meaning);
 	return { bytes: joinBytes(parts), forms, changed: parts.length > 1 || forms.size > 0, painted };
 }
 

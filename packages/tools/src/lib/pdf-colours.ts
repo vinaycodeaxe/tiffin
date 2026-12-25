@@ -5,7 +5,7 @@
 import { PDFArray, PDFBool, PDFDict, PDFHexString, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFStream, PDFString, type PDFContext, type PDFDocument, type PDFObject, type PDFPage } from '@cantoo/pdf-lib';
 import { zlibSync } from 'fflate';
 import { fromLinear, toLinear } from './color';
-import { decodeStream, filtersOf, joinBytes, joinContents, parseObject, pdfNumber, readContent, type ContentOp } from './pdf-content';
+import { decodeStream, filtersOf, joinBytes, joinContents, namesIn, parseObject, pdfNumber, readContent, type ContentOp } from './pdf-content';
 import { around, areaOf, cornersOf, covers, ENDS_PATH, EVERYWHERE, FILLS, heightOf, IDENTITY, inverse, matrixIn, meets, multiply, Pen, SHOWS_TEXT, UNIT, widthOf, within, type Box, type Matrix, type Path } from './pdf-drawing';
 import { visiblePage } from './pdf-edit';
 import { numbersIn, pdfFunction, type PdfFunction } from './pdf-functions';
@@ -292,9 +292,11 @@ export class PrintRecolourer {
 	/** Done for this page so far. */
 	private work = 0;
 	/** How many versions of a form there are, by what it is drawn on. */
-	private readonly versions = new Map<PDFObject, number>();
+	private readonly versions = new Map<string, number>();
 	/** The pictures that a form or a pattern draws, itself or through others. */
-	private readonly inside = new Map<PDFStream, Set<PDFStream>>();
+	private readonly inside = new Map<string, Set<PDFStream>>();
+	/** What the names in forms, patterns and fonts without resources of their own stand for, as a number for each combination. */
+	private readonly names = new Map<string, string>();
 	private readonly ids = new Map<PDFObject, number>();
 	/** Fonts whose letters have colours of their own, so the text's colour says nothing. */
 	private readonly coloured = new Set<PDFObject>();
@@ -463,15 +465,33 @@ export class PrintRecolourer {
 		return PDFRawStream.of(this.context.obj({ Filter: 'FlateDecode' }), zlibSync(bytes, { level: 6 }));
 	}
 
+	/** Tells apart what a form, a pattern or a font without resources of its own shows with those around it. The same design can have another picture on each page. */
+	private borrowed(source: PDFStream | PDFDict, outer: PDFDict | undefined): string {
+		if (!outer || (source instanceof PDFStream ? source.dict : source).lookup(PDFName.Resources) instanceof PDFDict) return '';
+		const key = `${this.idOf(source)} ${this.idOf(outer)}`;
+		const known = this.names.get(key);
+		if (known !== undefined) return known;
+		const read = (stream: PDFStream) => {
+			const content = this.contentOf(stream);
+			this.spend((content?.length ?? 0) + 400);
+			return content;
+		};
+		const names = [...namesIn(source, outer, read)].join(' ');
+		const id = this.names.get(names) ?? String(this.names.size);
+		this.names.set(names, id).set(key, id);
+		return id;
+	}
+
 	/** The pictures that a form or a pattern draws. */
 	private drawnBy(source: PDFStream, outer: PDFDict | undefined, depth = 0): Set<PDFStream> {
-		const known = this.inside.get(source);
+		const key = `${this.idOf(source)} ${this.borrowed(source, outer)}`;
+		const known = this.inside.get(key);
 		if (known) {
 			this.spend(known.size);
 			return known;
 		}
 		const found = new Set<PDFStream>();
-		this.inside.set(source, found);
+		this.inside.set(key, found);
 		const content = depth < 12 ? this.contentOf(source) : undefined;
 		const nested = source.dict.lookup(PDFName.Resources);
 		const own = nested instanceof PDFDict ? nested : outer;
@@ -576,8 +596,10 @@ export class PrintRecolourer {
 		const shapes = [...behind];
 		/** What is black so far, and how to make it light once text turns out to lie on it. */
 		const dark = new Map<Shape, () => void>();
-		/** The last small shape. */
-		let strip: { shape: Shape; box: Box; rgb: Rgb | null; whiten: (edged: boolean) => void } | undefined;
+		/** Thin shapes that each touch the one before, in nearly the same colour. */
+		let strips: { shape: Shape; box: Box; rgb: Rgb; sides: Set<Side>; fence: () => void }[] = [];
+		/** They have more than one colour: a gradient, not a line. */
+		let mixed = false;
 		const texts: Box[] = [];
 		let inked = false;
 		let bare = false;
@@ -605,7 +627,7 @@ export class PrintRecolourer {
 		const wrap = (from: number, to: number, before = '', after = '') => {
 			const at = parts.push(bytes.subarray(last, from), before, bytes.subarray(from, to), after) - 3;
 			last = to;
-			return (start: string, end: string) => {
+			return (start: string, end: string | Uint8Array) => {
 				parts[at] = start;
 				parts[at + 2] = end;
 			};
@@ -621,25 +643,29 @@ export class PrintRecolourer {
 			}
 			return shape;
 		};
-		/** What can be right behind a box: the last thing painted under all of it, or under any part, and what is behind that if it has holes. */
+		/**
+		 * What can be right behind a box: the last thing painted under all of it, or under any part, and what is behind that if
+		 * it has holes. Something as large as the box doesn't count, as the box hides it: some tables draw every line twice.
+		 */
 		const grounds = (box: Box, part = false): Shape[] => {
 			const { left, right, bottom, top } = part ? { left: box.right, right: box.left, bottom: box.top, top: box.bottom } : inset(box, 0.5);
 			const found: Shape[] = [];
 			let i = bounds.length;
 			do {
 				i -= 4;
-				while (i >= 0 && !(bounds[i]! <= left && bounds[i + 1]! >= right && bounds[i + 2]! <= bottom && bounds[i + 3]! >= top)) i -= 4;
+				while (i >= 0 && !(bounds[i]! <= left && bounds[i + 1]! >= right && bounds[i + 2]! <= bottom && bounds[i + 3]! >= top && (part || box.loose || !covers(box, shapes[i / 4]!.box)))) i -= 4;
 				found.push(shapes[i / 4] ?? SHEET);
 			} while (found.at(-1)!.box.loose === 2 && found.length < 20);
 			this.spend((bounds.length - i) / 32);
 			return found.at(-1)!.box.loose === 2 ? [UNKNOWN] : found;
 		};
 		const under = (box: Box) => grounds(box, true)[0]!;
-		/** Drawings and lines, as opposed to areas. What is clipped has the shape of the clip. */
-		const isSmall = (box: Box, steps: number) => {
+		const isThin = (box: Box) => {
 			const [short, long] = [Math.min(widthOf(box), heightOf(box)), Math.max(widthOf(box), heightOf(box))];
-			return short <= 2 || (!clear() && (long <= 15 || (short <= 6 && long / short >= 12) || (steps >= 12 && areaOf(box) < areaOf(page) * 0.02)));
+			return short <= 2 || (!clear() && short <= 6 && long / short >= 12);
 		};
+		/** Drawings and lines, as opposed to areas. What is clipped has the shape of the clip. */
+		const isSmall = (box: Box, steps: number) => isThin(box) || (!clear() && (Math.max(widthOf(box), heightOf(box)) <= 15 || (steps >= 12 && areaOf(box) < areaOf(page) * 0.02)));
 		/** On a page that turns light: what isn't an area has to stand out from whatever is behind it. */
 		const mark = (box: Box) => {
 			inked = true;
@@ -697,6 +723,30 @@ export class PrintRecolourer {
 			replace(op.start, op.end, undo ? `q ${colour} ${rectangle(around(cornersOf(areaOf(pen.clip) < Infinity ? pen.clip : page), undo))} re f Q` : '');
 		};
 
+		/**
+		 * How to turn a strip white, with its part of the outline that goes around all of them: along its `sides`, and along
+		 * any clip that isn't a rectangle. Each strip can have a clip of its own, so none can draw the outline of the others.
+		 */
+		const fenced = (name: string, redo: (start: string, end: string | Uint8Array) => void, box: Box, sides: Set<Side>) => {
+			const undo = inverse(pen.matrix);
+			const clips = edge;
+			return () => {
+				const { left, right, bottom, top } = box;
+				const lines: Record<Side, number[]> = {
+					left: [left + 0.25, bottom, left + 0.25, top], right: [right - 0.25, bottom, right - 0.25, top],
+					bottom: [left, bottom + 0.25, right, bottom + 0.25], top: [left, top - 0.25, right, top - 0.25]
+				};
+				const along = [...sides].map((side) => lines[side].map(pdfNumber)).map(([x, y, toX, toY]) => `${x} ${y} m ${toX} ${toY} l`);
+				const end = [encode(`${name} 0 g${undo ? ` q ${undo.map(exact).join(' ')} cm 0.5 w ${along.join(' ')} S` : ''}`)];
+				for (let at = clips; undo && at; at = at.outer) {
+					if (!at.box.loose) continue;
+					this.spend(at.source.length * 4 + 200);
+					end.push(encode(` q ${rectangle(box)} re W n ${at.matrix.map(exact).join(' ')} cm ${pdfNumber(1 / scaleOf(at.matrix))} w `), at.source, encode(' S Q'));
+				}
+				redo('1 g ', joinBytes([...end, encode(undo ? ' Q' : '')]));
+			};
+		};
+
 		/** Black and white: lines and small drawings in black, areas left white with a thin outline. */
 		const area = (op: ContentOp, path: Path) => {
 			const box = within(path.box, pen.clip);
@@ -722,13 +772,29 @@ export class PrintRecolourer {
 			if (small && seen) {
 				inked = true;
 				// A gradient drawn as many thin strips is an area too.
-				const beside = strip;
-				strip = { shape, box, rgb: fill.rgb, whiten };
-				if (beside?.rgb && fill.rgb && contrast(beside.rgb, fill.rgb) < 0.15 && beside.rgb.join() !== fill.rgb.join() && areaOf(union(beside.box, box)) < (areaOf(beside.box) + areaOf(box)) * 1.05) {
-					dark.delete(beside.shape);
-					beside.whiten(false);
-					whiten(false);
-					return;
+				if (fill.rgb && isThin(box)) {
+					const sides = new Set(SIDES);
+					const strip = { shape, box, rgb: fill.rgb, sides, fence: fenced(op.name, redo, box, sides) };
+					const before = strips.at(-1);
+					const side = before && contrast(before.rgb, strip.rgb) < 0.15 ? sideTowards(before.box, box) : undefined;
+					if (before && side) {
+						before.sides.delete(side);
+						sides.delete(ACROSS[side]);
+						mixed ||= before.rgb.join() !== strip.rgb.join();
+					} else {
+						strips = [];
+						mixed = false;
+					}
+					strips.push(strip);
+					if (mixed) {
+						for (const { shape: black, fence } of strips) {
+							dark.delete(black);
+							fence();
+						}
+						// Only the last one can get another neighbour.
+						strips = [strip];
+						return;
+					}
 				}
 				const ground = back[0]!;
 				const next = back[1];
@@ -1034,13 +1100,14 @@ export class PrintRecolourer {
 			this.failed.add(form);
 			return ref instanceof PDFRef ? ref : this.context.register(form);
 		}
-		const count = this.versions.get(form) ?? 0;
+		const names = this.borrowed(form, outer);
+		const count = this.versions.get(`${this.idOf(form)} ${names}`) ?? 0;
 		if (count >= 20) behind = ANYTHING;
 		// The same design can have text on its picture on one page and not on another.
 		const changed = [...this.drawnBy(form, outer)].filter((picture) => style.behindText.has(picture) || style.fullPage.has(picture)).map((picture) => `${this.idOf(picture)}${style.behindText.has(picture) ? 't' : 'f'}`);
 		// In black and white, what is a line in a thumbnail is an area at full size.
 		const size = this.mode === 'bw' ? Math.round(2 * Math.log2(Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]) || 1)) : '';
-		return this.once(`${alone ? 'appearance' : glyph ? 'glyph' : 'form'} ${behind.key} ${size} ${light} ${changed.join()}`, behind.key === undefined ? undefined : ref, style, (target) => {
+		return this.once(`${alone ? 'appearance' : glyph ? 'glyph' : 'form'} ${behind.key} ${size} ${light} ${changed.join()} ${names}`, behind.key === undefined ? undefined : ref, style, (target) => {
 			const content = this.contentOf(form);
 			if (!content) return form;
 			const own = form.dict.lookup(PDFName.Resources);
@@ -1048,7 +1115,7 @@ export class PrintRecolourer {
 			const box = this.areaOfForm(form, matrix);
 			const [a = 0, b = 0, c = 0, d = 0] = numbersIn(form.dict.lookup(n('BBox'))) ?? [];
 			const edge = box && { source: encode(`${rectangle({ left: a, bottom: b, right: c, top: d })} re `), matrix: placed, box, steps: 1 };
-			this.versions.set(form, count + 1);
+			this.versions.set(`${this.idOf(form)} ${names}`, count + 1);
 			this.depth++;
 			try {
 				const { bytes, resources, shapes, ...rest } = this.rewrite(content, own instanceof PDFDict ? own : outer, placed, style, page, { behind: behind.shapes, glyph, light, edge });
@@ -1080,7 +1147,7 @@ export class PrintRecolourer {
 
 	/** Fonts whose glyphs are little drawings. Only those that set their own colours need changing. */
 	private drawnFont(font: PDFDict, ref: PDFObject | undefined, outer: PDFDict | undefined, style: Style, page: Box): PDFRef {
-		return this.once('font', ref, style, () => {
+		return this.once(`font ${this.borrowed(font, outer)}`, ref, style, () => {
 			const glyphs = font.lookup(n('CharProcs'));
 			if (!(glyphs instanceof PDFDict)) return font;
 			const own = font.lookup(PDFName.Resources);
@@ -1366,6 +1433,17 @@ const encoder = new TextEncoder();
 const encode = (text: string) => encoder.encode(text);
 const inset = ({ left, bottom, right, top, loose }: Box, by: number): Box => ({ left: left + by, bottom: bottom + by, right: right - by, top: top - by, loose });
 const union = (a: Box, b: Box): Box => around([...cornersOf(a), ...cornersOf(b)], IDENTITY);
+const ACROSS = { left: 'right', right: 'left', bottom: 'top', top: 'bottom' } as const;
+type Side = keyof typeof ACROSS;
+const SIDES = Object.keys(ACROSS) as Side[];
+/** The side of a box where another one goes on from it, if the two look like one. */
+function sideTowards(box: Box, next: Box): Side | undefined {
+	const [one, other, both] = [areaOf(box), areaOf(next), areaOf(within(box, next))];
+	if (areaOf(union(box, next)) > (one + other - both) * 1.05 || both > Math.min(one, other) / 2) return undefined;
+	const x = next.left + next.right - box.left - box.right;
+	const y = next.bottom + next.top - box.bottom - box.top;
+	return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'top' : 'bottom';
+}
 /** As the operator that draws it wants it. */
 const rectangle = (box: Box) => [box.left, box.bottom, widthOf(box), heightOf(box)].map(pdfNumber).join(' ');
 const scaleOf = ([a, b, c, d]: Matrix) => Math.sqrt(Math.abs(a * d - b * c)) || 1;

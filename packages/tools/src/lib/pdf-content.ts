@@ -511,6 +511,39 @@ export function isolateContent(bytes: Uint8Array): Uint8Array | undefined {
 	return joinBytes([new TextEncoder().encode('q\n'.repeat(1 - lowest)), closeContent(bytes), new TextEncoder().encode('Q\n')]);
 }
 
+/** Where the names that go with an operator are looked up. */
+const GROUPS: Record<string, string> = { Do: 'XObject', Tf: 'Font', cs: 'ColorSpace', CS: 'ColorSpace', scn: 'Pattern', SCN: 'Pattern', sh: 'Shading', gs: 'ExtGState', BDC: 'Properties', DP: 'Properties' };
+
+/** What a name such as 'Font /F1' stands for in some resources, such as '5 0 R'. */
+export function meaningOf(resources: PDFDict | undefined, name: string): string {
+	const [group = '', key = ''] = name.split(' /');
+	const dict = resources?.lookup(PDFName.of(group));
+	return String(dict instanceof PDFDict ? dict.get(PDFName.of(key)) : undefined);
+}
+
+/**
+ * The names that a form, a pattern or a font takes from the resources around it because it has none of its own, with what they
+ * stand for there. What it draws can do the same, so their names are included. `read` gives the content of a stream.
+ */
+export function namesIn(item: PDFObject | undefined, resources: PDFDict | undefined, read: (stream: PDFStream) => Uint8Array | undefined, found = new Map<string, string>()): Map<string, string> {
+	const dict = item instanceof PDFStream ? item.dict : item;
+	if (!(dict instanceof PDFDict) || dict.lookup(PDFName.Resources) instanceof PDFDict || dict.lookup(PDFName.of('Subtype')) === PDFName.of('Image')) return found;
+	const letters = dict.lookup(PDFName.of('CharProcs'));
+	for (const stream of item instanceof PDFStream ? [item] : letters instanceof PDFDict ? letters.keys().map((key) => letters.lookup(key)) : []) {
+		const content = stream instanceof PDFStream ? read(stream) : undefined;
+		if (!content) continue;
+		readContent(content, ({ name, args }) => {
+			const group = GROUPS[name];
+			const used = args.findLast((arg) => typeof arg === 'string');
+			if (!group || !used || found.has(`${group} ${used}`)) return;
+			found.set(`${group} ${used}`, meaningOf(resources, `${group} ${used}`));
+			const inner = resources?.lookup(PDFName.of(group));
+			if (inner instanceof PDFDict) namesIn(inner.lookup(PDFName.of(used.slice(1))), resources, read, found);
+		});
+	}
+	return found;
+}
+
 /** A number as PDF syntax: no exponent, no more digits than readers use. */
 export function pdfNumber(value: number): string {
 	const text = value.toFixed(4).replace(/\.?0+$/, '');

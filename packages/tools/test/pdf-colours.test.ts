@@ -211,6 +211,27 @@ describe('PDF print colours', () => {
 		expect(text(ring.page)).toMatch(/w 90 90 40 40 re B Q 0 g +50 50 9 9 re f/);
 	});
 
+	it('draws one outline around thin strips that touch in black and white, and loses nothing that is drawn twice', async () => {
+		const changed = async (content: string) => {
+			const { doc, page } = await drawn(content, () => ({}));
+			await recolour(doc, 'bw');
+			return text(page);
+		};
+		const lines = (content: string) => [...content.matchAll(/\S+ \S+ m \S+ \S+ l/g)].map(([line]) => line);
+		// Along the sides of each strip, but not where the next one goes on. The colour of the middle one repeats.
+		const strips = await changed('0.1 0.3 0.7 rg 20 50 160 2 re f 20 52 160 2 re f 0.15 0.35 0.72 rg 20 54 160 2 re f');
+		expect(lines(strips)).toEqual([
+			'20.25 50 m 20.25 52 l', '179.75 50 m 179.75 52 l', '20 50.25 m 180 50.25 l',
+			'20.25 52 m 20.25 54 l', '179.75 52 m 179.75 54 l',
+			'20.25 54 m 20.25 56 l', '179.75 54 m 179.75 56 l', '20 55.75 m 180 55.75 l'
+		]);
+		expect(strips.match(/1 g \S+ \S+ 160 2 re f/g)).toHaveLength(3);
+		// Cut off by a triangle, their outline is that of the triangle.
+		expect(await changed('q 20 50 m 180 50 l 100 54 l h W n 0.1 0.3 0.7 rg 0 50 200 2 re f 0.15 0.35 0.72 rg 0 52 200 2 re f Q')).toMatch(/20 52 160 2 re W n 1 0 0 1 0 0 cm 1 w 20 50 m 180 50 l 100 54 l h W S Q/);
+		// Cells of a table aren't strips, and a line that is drawn twice is still a line.
+		for (const content of ['0.1 0.3 0.7 rg 20 50 14 14 re f 0.1 0.34 0.7 rg 34 50 14 14 re f', '0 g 20 50 160 1 re f 20 50 160 1 re f']) expect(await changed(content)).not.toContain('1 g');
+	});
+
 	it('keeps white text visible in black and white, whichever part of the page painted what is behind it', async () => {
 		const font = { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } };
 		const form = (made: PDFDocument, content: string) => stream(made, content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 40], Resources: { Font: font } });
@@ -543,6 +564,32 @@ describe('PDF print colours', () => {
 		const refs = doc.getPages().map((page) => String(page.node.Resources()!.lookup(n('XObject'), PDFDict).get(n('Logo'))));
 		expect(new Set(refs).size).toBe(1);
 		expect(refs[0]).not.toBe(String(logo));
+	});
+
+	it('shows each page its own picture and font in a design without resources that they share', async () => {
+		const doc = await PDFDocument.create();
+		const plain = (content: string) => stream(doc, content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 100] });
+		const outer = plain('/Inner Do');
+		const inner = plain('/Pic Do BT /F 9 Tf (Hi) Tj ET');
+		const own = ['a', 'b'].map((shade) => ({
+			Pic: stream(doc, shade, { Type: 'XObject', Subtype: 'Image', Width: 1, Height: 1, BitsPerComponent: 8, ColorSpace: 'DeviceGray' }),
+			F: doc.context.register(doc.context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' }))
+		}));
+		for (const { Pic, F } of [own[0]!, own[1]!, own[0]!]) {
+			const page = doc.addPage([100, 100]);
+			page.node.set(PDFName.Contents, stream(doc, '/Outer Do'));
+			page.node.set(PDFName.Resources, doc.context.obj({ Font: { F }, XObject: { Outer: outer, Inner: inner, Pic } }));
+		}
+		await recolour(doc, 'grey');
+		const design = (dict: PDFDict, name: string) => dict.lookup(n('XObject'), PDFDict).lookup(n(name), PDFRawStream).dict.lookup(PDFName.Resources, PDFDict);
+		const shown = doc.getPages().map((page) => {
+			const used = design(design(page.node.Resources()!, 'Outer'), 'Inner');
+			return { Pic: used.lookup(n('XObject'), PDFDict).get(n('Pic')), F: used.lookup(n('Font'), PDFDict).get(n('F')) };
+		});
+		expect(shown).toEqual([own[0], own[1], own[0]]);
+		// The first and the last page still share one version.
+		const refs = doc.getPages().map((page) => String(page.node.Resources()!.lookup(n('XObject'), PDFDict).get(n('Outer'))));
+		expect([refs[0] === refs[1], refs[0] === refs[2]]).toEqual([false, true]);
 	});
 });
 

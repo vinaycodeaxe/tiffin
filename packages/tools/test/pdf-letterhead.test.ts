@@ -172,6 +172,27 @@ describe('PDF letterhead', () => {
 		expect((await pdfLines(data)).every((page) => page.join().includes('Shared'))).toBe(true);
 	});
 
+	it('shows each page its own picture in a design that they share', async () => {
+		const { letterhead } = await pair();
+		const letter = await PDFDocument.create();
+		const { context } = letter;
+		const design = (content: string) => context.register(context.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 400, 600] }));
+		const outer = design('/Inner Do');
+		// The picture comes after the white sheet, and one more design draws it.
+		const inner = design('1 g 0 0 400 600 re f 0 g 10 10 5 5 re f /Last Do');
+		const last = design('q 90 0 0 90 50 50 cm /Pic Do Q');
+		for (const shade of ['a', 'b']) {
+			const page = letter.addPage([400, 600]);
+			for (const [name, ref] of Object.entries({ Outer: outer, Inner: inner, Last: last })) page.node.setXObject(n(name), ref);
+			page.node.setXObject(n('Pic'), context.register(context.stream(shade, { Type: 'XObject', Subtype: 'Image', Width: 1, Height: 1, BitsPerComponent: 8, ColorSpace: 'DeviceGray' })));
+			page.node.set(PDFName.Contents, context.register(context.stream('/Outer Do', {})));
+		}
+		const { doc, report } = await put(letter, { first: { source: { pdf: letterhead, page: 0 }, spot: 'page' }, next: { source: { pdf: letterhead, page: 0 }, spot: 'page' } });
+		expect(report).toEqual({ stamped: 2, cleared: 2 });
+		const inside = (dict: PDFDict, name: string) => dict.lookup(n('XObject'), PDFDict).lookup(n(name), PDFStream);
+		expect(doc.getPages().map((page) => new TextDecoder().decode(inside(inside(page.node.Resources()!, 'Outer').dict.lookup(PDFName.Resources, PDFDict), 'Pic').getContents()))).toEqual(['a', 'b']);
+	});
+
 	it('keeps links, fields and shared resources, and only touches the chosen pages', async () => {
 		const { letterhead, letter } = await pair();
 		for (let i = 0; i < 3; i++) letter.addPage([400, 600]);
