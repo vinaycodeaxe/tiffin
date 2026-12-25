@@ -1,4 +1,4 @@
-/** Small invented PDFs for "Try a sample", made on the spot so that they add nothing to the download. */
+/** Small invented PDFs for "Try a sample", made on the spot so that they add nothing to the download. All of their text is written here. */
 import { PDFDocument, PDFHexString, PDFName, PDFOperator, PDFOperatorNames, rgb, StandardFonts, type PDFFont, type PDFPage, type PDFRef } from '@cantoo/pdf-lib';
 
 const n = PDFName.of;
@@ -46,7 +46,7 @@ function photo(doc: PDFDocument): PDFRef {
 export async function sampleSlides(): Promise<Uint8Array> {
 	const { doc, body, bold } = await sheet('Night market plan');
 	const size: [number, number] = [960, 540];
-	const heading = (page: PDFPage, text: string) => page.drawText(text, { x: 64, y: 440, size: 38, font: bold, color: WHITE });
+	const heading = (page: PDFPage, text: string) => page.drawText(text, { x: 64, y: 440, size: 38, font: bold, color: WHITE }); // pdf-text: latin-only
 
 	const cover = doc.addPage(size);
 	const gradient = doc.context.obj({
@@ -65,8 +65,8 @@ export async function sampleSlides(): Promise<Uint8Array> {
 	for (const [i, [name, detail]] of [['Forty stalls', 'up from twenty-six'], ['Live music', 'two small stages'], ['Free water', 'three refill points'], ['Late buses', 'every ten minutes until one']].entries()) {
 		const y = 350 - i * 62;
 		list.drawCircle({ x: 76, y: y + 8, size: 7, color: AMBER });
-		list.drawText(name!, { x: 100, y, size: 26, font: bold, color: TEAL });
-		list.drawText(detail!, { x: 270, y, size: 22, font: body, color: rgb(0.86, 0.88, 0.95) });
+		list.drawText(name!, { x: 100, y, size: 26, font: bold, color: TEAL }); // pdf-text: latin-only
+		list.drawText(detail!, { x: 270, y, size: 22, font: body, color: rgb(0.86, 0.88, 0.95) }); // pdf-text: latin-only
 	}
 	list.node.normalize();
 	list.node.setXObject(n('Hills'), photo(doc));
@@ -82,11 +82,11 @@ export async function sampleSlides(): Promise<Uint8Array> {
 	heading(chart, 'Visitors by month');
 	for (let i = 0; i <= 4; i++) {
 		chart.drawLine({ start: { x: 110, y: 90 + i * 72 }, end: { x: 890, y: 90 + i * 72 }, thickness: 1, color: rgb(0.32, 0.33, 0.38) });
-		chart.drawText(i ? `${i * 2}k` : '0', { x: 66, y: 84 + i * 72, size: 18, font: body, color: rgb(0.7, 0.72, 0.78) });
+		chart.drawText(i ? `${i * 2}k` : '0', { x: 66, y: 84 + i * 72, size: 18, font: body, color: rgb(0.7, 0.72, 0.78) }); // pdf-text: ascii-only
 	}
 	for (const [i, [month, value]] of ([['May', 3.1], ['Jun', 4.4], ['Jul', 6.8], ['Aug', 7.4], ['Sep', 5.2]] as const).entries()) {
 		chart.drawRectangle({ x: 150 + i * 150, y: 90, width: 80, height: value * 36, color: [TEAL, AMBER, CORAL, TEAL, AMBER][i]! });
-		chart.drawText(month, { x: 170 + i * 150, y: 58, size: 20, font: body, color: WHITE });
+		chart.drawText(month, { x: 170 + i * 150, y: 58, size: 20, font: body, color: WHITE }); // pdf-text: latin-only
 	}
 
 	const table = doc.addPage(size);
@@ -95,7 +95,7 @@ export async function sampleSlides(): Promise<Uint8Array> {
 	for (const [row, cells] of [['Item', 'Planned', 'Spent'], ['Lighting', '2,400', '2,315'], ['Stages', '3,900', '4,120'], ['Water points', '650', '610'], ['Signs', '480', '455']].entries()) {
 		const y = 366 - row * 48;
 		if (row && row % 2 === 0) table.drawRectangle({ x: 64, y: y - 16, width: 832, height: 46, color: rgb(0.9, 0.92, 0.98) });
-		for (const [column, text] of cells.entries()) table.drawText(text, { x: [84, 520, 720][column]!, y, size: 20, font: row ? body : bold, color: row ? INK : WHITE });
+		for (const [column, text] of cells.entries()) table.drawText(text, { x: [84, 520, 720][column]!, y, size: 20, font: row ? body : bold, color: row ? INK : WHITE }); // pdf-text: latin-only
 	}
 	return doc.save();
 }
@@ -116,9 +116,9 @@ export async function sampleReport(bookmarks = false): Promise<Uint8Array> {
 		const page = doc.addPage([420, 595]);
 		page.drawRectangle({ x: 0, y: 560, width: 420, height: 35, color: LEAF });
 		page.drawText('Willow Lane garden', { x: 40, y: 572, size: 11, font: bold, color: WHITE });
-		page.drawText(title, { x: 40, y: 500, size: 24, font: bold, color: INK });
-		page.drawText(text, { x: 40, y: 466, size: 12, lineHeight: 18, maxWidth: 340, font: body, color: INK });
-		page.drawText(`${i + 1}`, { x: 206, y: 30, size: 10, font: body, color: SOFT });
+		page.drawText(title, { x: 40, y: 500, size: 24, font: bold, color: INK }); // pdf-text: latin-only
+		page.drawText(text, { x: 40, y: 466, size: 12, lineHeight: 18, maxWidth: 340, font: body, color: INK }); // pdf-text: latin-only
+		page.drawText(`${i + 1}`, { x: 206, y: 30, size: 10, font: body, color: SOFT }); // pdf-text: ascii-only
 		return page;
 	});
 	if (bookmarks) {
@@ -157,7 +157,7 @@ export async function sampleLetter(): Promise<Uint8Array> {
 	const write = (page: PDFPage, y: number, lines: string[]) => {
 		for (const line of lines) {
 			const drawn = Math.max(1, Math.ceil(body.widthOfTextAtSize(line, 11.5) / 455));
-			page.drawText(line, { x: 70, y, size: 11.5, lineHeight: 17, maxWidth: 455, font: body, color: INK });
+			page.drawText(line, { x: 70, y, size: 11.5, lineHeight: 17, maxWidth: 455, font: body, color: INK }); // pdf-text: latin-only
 			y -= drawn * 17 + 12;
 		}
 	};
@@ -196,7 +196,7 @@ export async function sampleSignUp(): Promise<Uint8Array> {
 	const page = doc.addPage([595, 842]);
 	page.drawText('Volunteer sign-up', { x: 60, y: 760, size: 26, font: bold, color: LEAF });
 	page.drawText('Willow Lane garden, open day on 21 June', { x: 60, y: 738, size: 12, font: body, color: SOFT });
-	const label = (text: string, y: number) => page.drawText(text, { x: 60, y, size: 11, font: bold, color: INK });
+	const label = (text: string, y: number) => page.drawText(text, { x: 60, y, size: 11, font: bold, color: INK }); // pdf-text: latin-only
 	const box = (y: number, height = 26, x = 60, width = 475) => page.drawRectangle({ x, y, width, height, borderColor: SOFT, borderWidth: 0.75 });
 	label('Your name', 700);
 	box(666);
@@ -205,12 +205,12 @@ export async function sampleSignUp(): Promise<Uint8Array> {
 	label('When can you help?', 572);
 	for (const [i, text] of ['Morning', 'Afternoon', 'All day'].entries()) {
 		page.drawCircle({ x: 68 + i * 130, y: 552, size: 7, borderColor: SOFT, borderWidth: 0.75 });
-		page.drawText(text, { x: 82 + i * 130, y: 548, size: 11, font: body, color: INK });
+		page.drawText(text, { x: 82 + i * 130, y: 548, size: 11, font: body, color: INK }); // pdf-text: latin-only
 	}
 	label('I would like to', 516);
 	for (const [i, text] of ['Serve tea', 'Show visitors round', 'Set up tables'].entries()) {
 		box(488, 14, 60 + i * 150, 14);
-		page.drawText(text, { x: 82 + i * 150, y: 491, size: 11, font: body, color: INK });
+		page.drawText(text, { x: 82 + i * 150, y: 491, size: 11, font: body, color: INK }); // pdf-text: latin-only
 	}
 	label('T-shirt size', 456);
 	box(422, 26, 60, 160);

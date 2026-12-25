@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import { renderMessage } from '@tiffin/core';
 import { htmlDecode } from '../src/lib/codec';
 import { renderMarkdown } from '../src/lib/markdown';
-import { paragraph, plain, type Marks } from '../src/lib/office-blocks';
+import { chartBlocks, paragraph, plain, plainText, type Marks } from '../src/lib/office-blocks';
 import { MarkdownWriter, officeToMarkdown } from '../src/lib/office-markdown';
 import { block, heading, item, run as text, sampleGuide, table, wordFile } from '../src/lib/office-samples';
 import { child, OfficePackage, parseXml, textOf } from '../src/lib/ooxml';
@@ -184,6 +184,26 @@ Fees are due a week ahead.[^1]
 	it('unfolds layout tables, joins paragraphs in cells and escapes their edges', async () => {
 		const cells = (content: string) => `<w:tbl><w:tr><w:tc>${content}</w:tc></w:tr></w:tbl>`;
 		expect(await markdown(cells(block('Just a box') + block('with two lines')) + table([['A|B', 'C'], [text('one') + '<w:r><w:br/></w:r>' + text('two'), '']]))).toBe('Just a box\n\nwith two lines\n\n| A\\|B | C |\n| --- | --- |\n| one<br>two |  |');
+	});
+
+	it('keeps words apart at page breaks and before tables, and a heading’s address with the heading', async () => {
+		const page = '<w:r><w:br w:type="page"/></w:r>';
+		expect(await markdown(block(text('End of one.') + page + text('Next.')))).toBe('End of one.\\\nNext.');
+		expect(await markdown(block(text('Prices'), `<w:rPr><w:del w:id="1" ${by}/></w:rPr>`) + table([['Hall', '40'], ['Garden', '20']]))).toBe('Prices\n\n| Hall | 40 |\n| --- | --- |\n| Garden | 20 |');
+		const place = '<w:bookmarkStart w:id="1" w:name="_Fees"/><w:bookmarkEnd w:id="1"/>';
+		const mark = '<w:r><w:footnoteReference w:id="1"/></w:r>';
+		const file = wordFile(block(`<w:hyperlink w:anchor="_Fees">${text('See fees')}</w:hyperlink>`) + heading(place + text('Fees') + mark), { footnotes: `<w:footnote w:id="1">${block('Per hour')}</w:footnote>` });
+		expect((await convert(file)).markdown).toMatch(/^\[See fees\]\(#fees\)\n\n# Fees\[\^1\]/);
+	});
+
+	it('writes a chart’s numbers as they are, and dates as dates', () => {
+		const cache = (kind: string, format: string, values: number[]) => `<c:${kind}><c:numRef><c:numCache><c:formatCode>${format}</c:formatCode>${values.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache></c:numRef></c:${kind}>`;
+		const chart = (...series: string[]) => chartBlocks(child(parseXml(`<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea>${series.map((one, i) => `<c:ser><c:tx><c:v>S${i + 1}</c:v></c:tx>${one}</c:ser>`).join('')}</c:plotArea></c:chart></c:chartSpace>`), 'c:chartSpace'))
+			.flatMap((made) => (made.kind === 'table' ? made.rows.map((row) => row.map(({ blocks }) => blocks.map((b) => (b.kind === 'paragraph' ? plainText(b.inlines) : '')).join()).join(' | ')) : []));
+		expect(chart(cache('cat', 'd/m/yyyy', [45413]) + cache('val', '&quot;USD&quot; #,##0', [45000]))).toEqual([' | S1', '2024-05-01 | 45000']);
+		expect(chart(cache('val', '0 &quot;days&quot;', [45000]), cache('val', '[Red]0', [45001]))).toEqual([' | S1 | S2', '1 | 45000 | 45001']);
+		// Each series of a scatter chart has places of its own.
+		expect(chart(cache('xVal', '0', [1, 2]) + cache('yVal', '0', [5, 6]), cache('xVal', '0', [3, 4]) + cache('yVal', '0', [7, 8]))).toEqual(['S1 (x) | S1 | S2 (x) | S2', '1 | 5 | 3 | 7', '2 | 6 | 4 | 8']);
 	});
 
 	it('stays quick with a very long document', async () => {
