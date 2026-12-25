@@ -19,10 +19,11 @@ import {
 	PDFRawStream,
 	PDFRef,
 	PDFStream,
+	type PDFDocument,
 	type PDFObject
 } from '@cantoo/pdf-lib';
 import { strFromU8 } from 'fflate';
-import { reachable } from './pdf';
+import { hasSealedObjects, reachable } from './pdf';
 
 const n = PDFName.of;
 const names = (text: string) => new Set(text.split(' ').map(n));
@@ -64,11 +65,15 @@ function drawing(item: PDFObject | undefined): Drawing | undefined {
 }
 
 export class Scissors {
-	/** Pages of the document. */
-	constructor(private readonly pages: ReadonlySet<PDFRef>) {}
-
+	private readonly pages: ReadonlySet<PDFRef>;
+	private readonly sealed: boolean;
 	private readonly trimmed = new Set<PDFDict>();
 	private readonly read = new Map<PDFObject, Set<PDFName>>();
+
+	constructor(doc: PDFDocument) {
+		this.pages = new Set(doc.getPages().map((page) => page.ref));
+		this.sealed = hasSealedObjects(doc);
+	}
 
 	/** Every name in some content, more than its resources: harmless. */
 	private namesIn(content: PDFObject): Set<PDFName> {
@@ -172,6 +177,7 @@ export class Scissors {
 
 	/** A copy of the page that shares nothing with the others, or nothing if that can't be told for sure. */
 	cut(page: PDFPageLeaf): PDFPageLeaf | undefined {
+		if (this.sealed) return undefined;
 		try {
 			const { context } = page;
 			const copy = page.clone();

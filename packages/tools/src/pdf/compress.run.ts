@@ -11,7 +11,7 @@ import { phrase, formatBytes, renameFile, ToolError, type RunContext, type RunFn
 import { unzlibSync } from 'fflate';
 import { createCanvas, ctx2d, resizeTo } from '../lib/image';
 import { dropUnused, loadPdf, mayBeSigned, PDF_MIME, savePdf } from '../lib/pdf';
-import { stripPdfMetadata } from '../lib/pdf-metadata';
+import { plainPhoto, stripPdfMetadata } from '../lib/pdf-metadata';
 import { unpredict } from '../lib/pdf-pixels';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -67,7 +67,8 @@ async function decodeStreamImage(
 	const single = filter instanceof PDFArray ? (filter.size() === 1 ? filter.get(0) : null) : filter;
 	if (single === N('DCTDecode')) {
 		try {
-			return await createImageBitmap(new Blob([u8Part(stream.contents)], { type: 'image/jpeg' }));
+			// A browser would turn a photo that says which way up it goes. PDF readers don't.
+			return await createImageBitmap(new Blob([u8Part(plainPhoto(stream.contents))], { type: 'image/jpeg' }));
 		} catch {
 			return null;
 		}

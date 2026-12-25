@@ -3,7 +3,7 @@ import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/
 import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
-import { dropUnused, loadPdf, savePdf } from './pdf';
+import { dropUnused, loadPdf, savePdf, unreadable } from './pdf';
 import { photosIn, stripPdfMetadata } from './pdf-metadata';
 import { xmlText } from './xml';
 export { xmlText } from './xml';
@@ -266,7 +266,8 @@ export async function scrubPdf(bytes: Uint8Array, name: string): Promise<Uint8Ar
 	const doc = await loadPdf(bytes, name);
 	stripPdfMetadata(doc);
 	for (const a of markupAnnots(doc)) a.delete(PDFName.of('T'));
-	await dropUnused(doc);
+	// Without that, some of it may still be in there.
+	if (!(await dropUnused(doc))) throw unreadable(name);
 	return savePdf(doc);
 }
 

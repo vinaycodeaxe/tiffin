@@ -59,6 +59,23 @@ ${more}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
 		expect(await pdfLines(await savePdf(await loadPdf(bytes, 'a.pdf')))).toEqual([['Still here']]);
 	});
 
+	it('leaves a file alone when a container in it can’t be opened, and follows references in objects that can’t be read', async () => {
+		const doc = await PDFDocument.create();
+		doc.addPage([300, 400]).drawText('Kept', { x: 20, y: 200 });
+		const packed = new TextDecoder('latin1').decode(await doc.save()).replace(/(\/Type \/ObjStm[^>]*\/Filter )\/FlateDecode|\/Filter \/FlateDecode(?=[^>]*\/Type \/ObjStm)/, (all) => all.replace('FlateDecode', 'OtherDecode'));
+		expect(packed).toContain('OtherDecode');
+		const locked = await PDFDocument.load(Uint8Array.from(packed, (c) => c.charCodeAt(0)));
+		const { length } = locked.context.enumerateIndirectObjects();
+		expect(await dropUnused(locked)).toBe(false);
+		expect(locked.context.enumerateIndirectObjects()).toHaveLength(length);
+
+		const broken = await PDFDocument.load(misnumbered(0, 0, '6 0 obj\n<< /Odd (open /Next 7 0 R >>\nendobj\n7 0 obj\n<< /Kept true >>\nendobj\n'));
+		broken.catalog.set(n('Extra'), PDFRef.of(6));
+		expect(broken.context.lookup(PDFRef.of(6))).toBeInstanceOf(PDFInvalidObject);
+		expect(await dropUnused(broken)).toBe(true);
+		expect(broken.context.lookup(PDFRef.of(7))).toBeDefined();
+	});
+
 	it('doesn’t take an object for a deleted one that had its number before', async () => {
 		const doc = await loadPdf(misnumbered(1, 1, '6 0 obj\n<< /Deleted 5 0 R >>\nendobj\n'), 'a.pdf');
 		expect(doc.context.lookup(PDFRef.of(6), PDFDict).get(n('Deleted'))).toBe(PDFRef.of(5, 0));
@@ -76,6 +93,9 @@ ${more}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
 			return [4, 7].filter((number) => doc.context.lookup(PDFRef.of(number)));
 		};
 		expect(doc.context.lookup(PDFRef.of(6))).toBeInstanceOf(PDFInvalidObject);
+		// It counts also when it's reached through an object that is only a reference to it.
+		doc.context.assign(PDFRef.of(8), PDFRef.of(6));
+		doc.getPage(0).node.set(n('Resources'), PDFRef.of(8));
 		expect(await left()).toEqual([4, 7]);
 		stripPdfMetadata(doc);
 		expect(await left()).toEqual([4]);
@@ -202,6 +222,18 @@ describe('PDF tools', () => {
 		await expect(stamp([source], { footer: '{date}', date: '2023-02-29' }, ctx())).rejects.toThrow(/valid date/);
 		await expect(stamp([source], { header: '{unknown}' }, ctx())).rejects.toThrow(/Unknown field/);
 		await expect(stamp([source], { header: 'Wide'.repeat(30) }, ctx())).rejects.toThrow(/does not fit/);
+	});
+
+	it('changes archive PDFs, which may not be packed the usual way', async () => {
+		const doc = await PDFDocument.load(await makePdf(['Archived', 'Too']));
+		const claim = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" rdf:about=""><pdfaid:part>1</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta>';
+		doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.stream(claim, { Type: 'Metadata', Subtype: 'XML' })));
+		await expect(doc.save({ useObjectStreams: true })).rejects.toThrow(/PDF\/A-1/);
+		const archived = file('archive.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+		const [turned] = await pages([archived], { action: 'rotate', pages: 'all', angle: '90' }, ctx());
+		const saved = await PDFDocument.load(await bytes(turned!));
+		expect(saved.getPages().map((page) => page.getRotation().angle)).toEqual([90, 90]);
+		expect(await pdfLines(await bytes(turned!))).toEqual([['Archived'], ['Too']]);
 	});
 
 	it('refuses signed or locked documents for added page edits', async () => {

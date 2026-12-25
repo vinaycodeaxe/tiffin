@@ -1,7 +1,6 @@
 /** What a PDF says about where it came from: its properties, XMP packets, private data of the app that made it, and photo metadata. */
-import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFStream, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib';
-import { unzlibSync, zlibSync } from 'fflate';
-import { stripMetadata } from './exif';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFHexString, PDFInvalidObject, PDFName, PDFRawStream, PDFStream, PDFString, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib';
+import { stripJpeg } from './exif';
 
 const n = PDFName.of;
 
@@ -27,21 +26,51 @@ export interface PdfPhoto {
 export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
 	for (const [ref, stream] of doc.context.enumerateIndirectObjects()) {
 		if (!(stream instanceof PDFRawStream) || stream.dict.lookup(n('Subtype')) !== n('Image')) continue;
-		const filter = stream.dict.lookup(n('Filter'));
-		const filters = filter instanceof PDFArray ? filter.asArray().map((_, i) => filter.lookup(i)) : [filter];
-		// Some programs compress the photo once more.
-		const packed = filters.length === 2 && filters[0] === n('FlateDecode');
-		if (filters.at(-1) !== n('DCTDecode') || (filters.length > 1 && !packed)) continue;
-		let jpeg = stream.contents;
-		if (packed)
-			try {
-				jpeg = unzlibSync(jpeg);
-			} catch {
-				continue;
-			}
-		yield { jpeg, replace: (next) => doc.context.assign(ref, PDFRawStream.of(stream.dict, packed ? zlibSync(next) : next)) };
+		const list = (key: string) => {
+			const value = stream.dict.lookup(n(key));
+			return value instanceof PDFArray ? value.asArray().map((_, i) => value.lookup(i)) : [value];
+		};
+		const [filters, settings] = [list('Filter'), list('DecodeParms')];
+		if (filters.at(-1) !== n('DCTDecode')) continue;
+		if (filters.length === 1) {
+			yield { jpeg: stream.contents, replace: (next) => doc.context.assign(ref, PDFRawStream.of(stream.dict, next)) };
+			continue;
+		}
+		// Some programs compress the photo once more or write it as text. Cleaned, it's stored as it is.
+		let jpeg: Uint8Array;
+		try {
+			const packing = doc.context.obj({ Filter: filters.slice(0, -1), DecodeParms: filters.slice(0, -1).map((_, i) => settings[i] ?? null) });
+			jpeg = decodePDFRawStream(PDFRawStream.of(packing, stream.contents)).decode();
+		} catch {
+			continue;
+		}
+		const replace = (next: Uint8Array) => {
+			const dict = stream.dict.clone(doc.context);
+			const setting = settings[filters.length - 1];
+			dict.set(n('Filter'), n('DCTDecode'));
+			dict.delete(n('DecodeParms'));
+			if (setting instanceof PDFDict) dict.set(n('DecodeParms'), setting);
+			doc.context.assign(ref, PDFRawStream.of(dict, next));
+		};
+		yield { jpeg, replace };
 	}
 }
+
+/** The JPEG without its metadata, or as it is if it's too damaged for that. PDF readers ignore which way up a photo says it goes. */
+export function plainPhoto(jpeg: Uint8Array): Uint8Array {
+	try {
+		return stripJpeg(jpeg, true, false);
+	} catch {
+		return jpeg;
+	}
+}
+
+/** People choose some of the names in a PDF, such as a link's target, so what a key stands for has to fit too. */
+const TELLING: [string, (value: PDFObject | undefined) => boolean][] = [
+	['Metadata', (value) => value instanceof PDFInvalidObject || (value instanceof PDFStream && !['Form', 'Image'].some((kind) => value.dict.lookup(n('Subtype')) === n(kind)))],
+	['PieceInfo', (value) => value instanceof PDFDict],
+	['LastModified', (value) => value instanceof PDFString || value instanceof PDFHexString]
+];
 
 /**
  * Removes all of it. This only unlinks what other objects refer to, and pdf-lib writes every object it holds, so call
@@ -49,12 +78,12 @@ export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
  */
 export function stripPdfMetadata(doc: PDFDocument): void {
 	doc.context.trailerInfo.Info = undefined;
-	for (const dict of dictionaries(doc)) for (const key of ['Metadata', 'PieceInfo', 'LastModified']) dict.delete(n(key));
+	for (const dict of dictionaries(doc)) for (const [key, tells] of TELLING) if (tells(dict.lookup(n(key)))) dict.delete(n(key));
 	// An object that pdf-lib couldn't parse may refer to an XMP packet too.
 	for (const [ref, object] of doc.context.enumerateIndirectObjects())
 		if (object instanceof PDFStream && object.dict.lookup(n('Type')) === n('Metadata')) doc.context.delete(ref);
 	for (const { jpeg, replace } of photosIn(doc)) {
-		const clean = stripMetadata(jpeg);
-		if (clean && clean.length < jpeg.length) replace(clean);
+		const clean = plainPhoto(jpeg);
+		if (clean.length < jpeg.length) replace(clean);
 	}
 }

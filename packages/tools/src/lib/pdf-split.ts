@@ -238,7 +238,7 @@ export class PageCopier {
 	) {
 		this.pages = src.getPages();
 		this.refs = new Set(this.pages.map((p) => p.ref));
-		if (apart) this.scissors = new Scissors(this.refs);
+		if (apart) this.scissors = new Scissors(src);
 		const seen = new Set<PDFDict>();
 		let to: Destinations | undefined;
 		for (const page of this.pages) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findPii } from '../src/lib/pii';
-import { readMetadata, stripMetadata } from '../src/lib/exif';
+import { readMetadata, stripJpeg, stripMetadata } from '../src/lib/exif';
 import { decodeYunet, nms, thresholdFor } from '../src/lib/faces';
 import { flatten, inferValue, jsonToRows, parseDelimited, rowsToDelimited, safeCell, tableToObjects } from '../src/lib/table';
 import { imageSizeFromHeader } from '../src/lib/imagesize';
@@ -96,6 +96,17 @@ describe('photo metadata', () => {
 		// Scan data copied byte-for-byte.
 		expect([...clean.subarray(-9)]).toEqual([...src.subarray(-9)]);
 		expect(imageSizeFromHeader(clean)).toEqual({ width: 32, height: 16 });
+	});
+
+	it('reads a header with stray bytes as decoders do, and refuses one that never gets to its picture', () => {
+		const photo = jpegWithExif();
+		// After the JFIF part, which is 20 bytes in.
+		const odd = u8(photo.subarray(0, 20), [0, 0, 0xff], photo.subarray(20));
+		expect(readMetadata(odd)).toEqual(readMetadata(photo));
+		expect(stripMetadata(odd)).toEqual(stripMetadata(photo));
+		// In a PDF, which way up it goes comes from the page.
+		expect(readMetadata(stripJpeg(odd, true, false)).orientation).toBeUndefined();
+		expect(() => stripMetadata(u8([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff], photo.subarray(20)))).toThrow('Corrupt JPEG');
 	});
 
 	it('ends a JPEG where its picture ends, without the comments between its scans', () => {

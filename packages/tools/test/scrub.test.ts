@@ -10,8 +10,8 @@ import { ctx, file, insidePdf } from './helpers';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-/** A tiny JPEG whose EXIF holds a camera make, orientation and GPS position. */
-function jpegWithGps(): Uint8Array {
+/** A tiny JPEG whose EXIF holds a camera make, orientation and GPS position, with some stray bytes after it if asked. */
+function jpegWithGps(stray = 0): Uint8Array {
 	const t = new Uint8Array(168);
 	const v = new DataView(t.buffer);
 	t.set([0x49, 0x49], 0);
@@ -40,7 +40,7 @@ function jpegWithGps(): Uint8Array {
 	[73, 51, 0].forEach((n, i) => (v.setUint32(124 + i * 8, n, true), v.setUint32(128 + i * 8, 1, true)));
 	const body = new Uint8Array([0x45, 0x78, 0x69, 0x66, 0, 0, ...t]);
 	const len = body.length + 2;
-	return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, len >> 8, len & 255, ...body, 0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]);
+	return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, len >> 8, len & 255, ...body, ...new Uint8Array(stray), 0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]);
 }
 
 function makeDocx(): Uint8Array {
@@ -147,7 +147,9 @@ describe('pdf metadata', () => {
 		const photo = { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8 };
 		const pictures = context.obj({
 			A: context.register(context.stream(jpegWithGps(), { ...photo, Filter: 'DCTDecode', Metadata: packet('Secret of a picture') })),
-			B: context.register(context.stream(zlibSync(jpegWithGps()), { ...photo, Filter: ['FlateDecode', 'DCTDecode'], DecodeParms: [null, { ColorTransform: 0 }] }))
+			B: context.register(context.stream(zlibSync(jpegWithGps()), { ...photo, Filter: ['FlateDecode', 'DCTDecode'], DecodeParms: [null, { ColorTransform: 0 }] })),
+			// As text, the way some programs do it. The two bytes after its first part aren't allowed, but decoders pass over them.
+			C: context.register(context.stream(`${[...jpegWithGps(2)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}>`, { ...photo, Filter: ['ASCIIHexDecode', 'DCTDecode'] }))
 		});
 		const { node } = doc.addPage([200, 200]);
 		node.set(n('Resources'), context.obj({ XObject: pictures, Properties: { MC0: { Metadata: packet('Secret of a layer') } } }));
@@ -156,6 +158,11 @@ describe('pdf metadata', () => {
 		context.lookup(context.trailerInfo.Info, PDFDict).set(n('Department'), PDFString.of('Secret department'));
 		doc.catalog.set(n('Metadata'), packet('Secret history'));
 		context.register(context.obj({ Draft: PDFString.of('Secret draft') }));
+		// Names that people chose, which only look like some of these: where links lead to, and the looks of a tick box.
+		const { ref } = doc.getPage(0);
+		doc.catalog.set(n('Dests'), context.obj({ Metadata: [ref, 'Fit'], LastModified: [ref, 'FitH', 90], PieceInfo: [ref, 'FitV', 9] }));
+		const looks = context.obj({ Metadata: context.register(context.stream('0 0 9 9 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9] })) });
+		node.set(n('Annots'), context.obj([{ Type: 'Annot', Subtype: 'Widget', FT: 'Btn', Rect: [0, 0, 9, 9], AS: 'Metadata', AP: { N: looks } }]));
 		return doc.save({ useObjectStreams: false });
 	}
 	const secrets = (text: string) => [...new Set(text.match(/Secret [a-z ]+|Author/g))];
@@ -164,12 +171,13 @@ describe('pdf metadata', () => {
 		const bytes = await telltale();
 		const all = secrets(await insidePdf(bytes));
 		expect(all).toHaveLength(8);
-		expect(await inspectPdf(bytes, 'a.pdf')).toContainEqual({ label: 'Embedded photos with metadata', value: '2 (2 with GPS location)' });
+		expect(await inspectPdf(bytes, 'a.pdf')).toContainEqual({ label: 'Embedded photos with metadata', value: '3 (3 with GPS location)' });
 		const clean = await scrubPdf(bytes, 'a.pdf');
 		const left = await insidePdf(clean);
 		expect(left).not.toMatch(/Secret|Author|Acme|Exif/);
-		// Both, in the file's bytes and among its objects.
-		expect(left.match(/\/DCTDecode/g)).toHaveLength(4);
+		// All three, in the file's bytes and among its objects.
+		expect(left.match(/\/DCTDecode/g)).toHaveLength(6);
+		for (const chosen of ['/Metadata [', '/LastModified [', '/PieceInfo [', '0 0 9 9 re f']) expect(left).toContain(chosen);
 		expect(left).toContain('/ColorTransform 0');
 		expect(await inspectPdf(clean, 'a.pdf')).toEqual([]);
 

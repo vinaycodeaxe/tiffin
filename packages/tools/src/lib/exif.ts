@@ -115,9 +115,9 @@ export function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStar
 	const segments: JpegSegment[] = [];
 	let o = 2;
 	while (o + 4 <= b.length) {
-		if (b[o] !== 0xff) throw new Error('Corrupt JPEG');
 		const marker = b[o + 1]!;
-		if (marker === 0xff) {
+		// Like decoders, pass over padding and stray bytes between the segments.
+		if (b[o] !== 0xff || marker === 0xff || marker === 0) {
 			o++;
 			continue;
 		}
@@ -244,9 +244,12 @@ function jpegPicture(b: Uint8Array, scanStart: number): { parts: Uint8Array[]; e
 	return { parts: [...parts, b.subarray(from)], end: b.length };
 }
 
-export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
+/** `keepTurn`: whether it still says which way up it goes, which is all that's left of its Exif data. */
+export function stripJpeg(b: Uint8Array, keepColor = true, keepTurn = true): Uint8Array {
 	const { segments, scanStart } = jpegSegments(b);
-	const info = readMetadata(b);
+	// Without the picture itself, what's left would only look like a cleaned one.
+	if (scanStart >= b.length) throw new Error('Corrupt JPEG');
+	const { orientation } = keepTurn ? readMetadata(b) : {};
 	const parts: Uint8Array[] = [b.subarray(0, 2)];
 	let wroteOrientation = false;
 	for (const s of segments) {
@@ -258,13 +261,13 @@ export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 			(m >= 0xc0 && m <= 0xcf) || // SOF/DHT/DAC
 			m === 0xdb || // DQT
 			m === 0xdd; // DRI
-		if (!wroteOrientation && info.orientation && info.orientation !== 1 && (m < 0xe0 || m > 0xef)) {
-			parts.push(orientationSegment(info.orientation));
+		if (!wroteOrientation && orientation && orientation !== 1 && (m < 0xe0 || m > 0xef)) {
+			parts.push(orientationSegment(orientation));
 			wroteOrientation = true;
 		}
 		if (keep) parts.push(b.subarray(s.start, s.end));
 	}
-	if (!wroteOrientation && info.orientation && info.orientation !== 1) parts.push(orientationSegment(info.orientation));
+	if (!wroteOrientation && orientation && orientation !== 1) parts.push(orientationSegment(orientation));
 	parts.push(...jpegPicture(b, scanStart).parts);
 	return concat(parts);
 }

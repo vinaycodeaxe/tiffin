@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFString, StandardFonts, type PDFObject } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString, StandardFonts, type PDFObject } from '@cantoo/pdf-lib';
 import { strFromU8, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { insidePdf, pdfLines } from './helpers';
@@ -140,5 +140,11 @@ describe('leaving a page out for good', () => {
 		const text = strFromU8(await doc.save({ useObjectStreams: false }), true).replace('/Odd /Number', '/Odd --5');
 		const copier = new PageCopier(await loadPdf(strToU8(text, true), 'a.pdf'), true);
 		expect([0, 1, 2, 3, 4, 5].map((i) => copier.canCopy(i))).toEqual([true, false, false, false, false, true]);
+
+		// Some of its objects are packed in a way that pdf-lib can't open.
+		const sealed = await PDFDocument.create({ updateMetadata: false });
+		sealed.addPage();
+		sealed.context.assign(PDFRef.of(99), PDFInvalidObject.of(strToU8('<< /Type /ObjStm /Filter /BrotliDecode >> stream')));
+		expect(new PageCopier(sealed, true).canCopy(0)).toBe(false);
 	});
 });
