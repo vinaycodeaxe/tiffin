@@ -1,6 +1,7 @@
-import { degrees, PDFDocument, PDFName, StandardFonts } from '@cantoo/pdf-lib';
+import { degrees, PDFDict, PDFDocument, PDFName, PDFString, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
+import { dropUnused, loadPdf, savePdf, stripPdfMetadata } from '../src/lib/pdf';
 import { run as merge } from '../src/pdf/merge.run';
 import { run as pages } from '../src/pdf/pages.run';
 import { booklet, pagesPerSheet } from '../src/pdf/print.run';
@@ -19,6 +20,42 @@ async function makePdf(labels: string[]): Promise<Uint8Array> {
 
 const pdfFile = async (name: string, labels: string[]) => file(name, 'application/pdf', (await makePdf(labels)) as BlobPart);
 const pageCount = async (b: Uint8Array, password?: string) => (await PDFDocument.load(b, password ? { password } : {})).getPageCount();
+
+describe('unused objects', () => {
+	const n = PDFName.of;
+
+	it('drops what nothing refers to, even in a ring, and keeps fonts and properties', async () => {
+		const doc = await PDFDocument.create();
+		const { context } = doc;
+		doc.setAuthor('Ines Varga');
+		doc.addPage([300, 400]).drawText('Kept', { x: 20, y: 200, font: await doc.embedFont(StandardFonts.Helvetica) });
+		const [picture, ring] = [context.register(context.stream('an old picture')), context.nextRef()];
+		context.assign(ring, context.obj({ Other: context.register(context.obj({ Other: ring })) }));
+		await dropUnused(doc);
+		expect([picture, ring].map((ref) => context.lookup(ref))).toEqual([undefined, undefined]);
+		const data = await savePdf(doc);
+		expect(await pdfLines(data)).toEqual([['Kept']]);
+		expect((await PDFDocument.load(data)).getAuthor()).toBe('Ines Varga');
+	});
+
+	it('leaves nothing of removed metadata in the file, nor of an earlier save', async () => {
+		const doc = await PDFDocument.create({ updateMetadata: false });
+		const { context } = doc;
+		doc.addPage([200, 200]).node.set(n('Metadata'), context.register(context.stream('Secret page packet')));
+		doc.setAuthor('Ines Varga');
+		context.lookup(context.trailerInfo.Info, PDFDict).set(n('Department'), PDFString.of('Secret department'));
+		doc.catalog.set(n('Metadata'), context.register(context.stream('Secret packet', { Type: 'Metadata', Subtype: 'XML' })));
+		context.register(context.obj({ Draft: PDFString.of('Secret draft') }));
+		const text = async (pdf: PDFDocument) => new TextDecoder().decode(await pdf.save({ useObjectStreams: false }));
+		const source = await text(doc);
+		expect(source.match(/Secret [a-z ]+/g)).toHaveLength(4);
+		const loaded = await loadPdf(new TextEncoder().encode(source), 'a.pdf');
+		stripPdfMetadata(loaded);
+		loaded.getPage(0).node.delete(n('Metadata'));
+		await dropUnused(loaded);
+		expect(await text(loaded)).not.toMatch(/Secret|Author|Department/);
+	});
+});
 
 describe('PDF print layouts', () => {
 	const sides = async (data: Uint8Array) => (await pdfLines(data)).map((lines) => lines.join('').replace(/\s/g, ''));

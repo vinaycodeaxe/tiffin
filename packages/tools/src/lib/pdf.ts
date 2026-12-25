@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFObject } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream, type PDFContext, type PDFObject } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 
 async function probePdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
@@ -70,6 +70,37 @@ export function stripPdfMetadata(doc: PDFDocument): void {
 	if (info) doc.context.trailerInfo.Info = undefined;
 	doc.catalog.delete(PDFName.of('Metadata'));
 	doc.catalog.delete(PDFName.of('PieceInfo'));
+}
+
+/** Every object that these lead to, following references. */
+export function reachable(context: PDFContext, from: (PDFObject | undefined)[]): Set<PDFRef> {
+	const refs = new Set<PDFRef>();
+	const seen = new Set<PDFObject>();
+	const queue = from.filter((item) => item !== undefined);
+	while (queue.length) {
+		let item: PDFObject | undefined = queue.pop();
+		if (item instanceof PDFRef) {
+			if (refs.has(item)) continue;
+			refs.add(item);
+			item = context.lookup(item);
+		}
+		if (item instanceof PDFStream) item = item.dict;
+		if (!item || seen.has(item)) continue;
+		if (!(item instanceof PDFArray || item instanceof PDFDict)) continue;
+		seen.add(item);
+		for (const value of item instanceof PDFArray ? item.asArray() : item.values()) queue.push(value);
+	}
+	return refs;
+}
+
+/** Drops what the document no longer uses, such as a replaced picture: pdf-lib writes every object it holds. */
+export async function dropUnused(doc: PDFDocument): Promise<void> {
+	const { context } = doc;
+	// Fonts and pictures added to the document only become objects now.
+	await doc.flush();
+	const { Root, Info, Encrypt, ID } = context.trailerInfo;
+	const used = reachable(context, [Root, Info, Encrypt, ID]);
+	for (const [ref] of context.enumerateIndirectObjects()) if (!used.has(ref)) context.delete(ref);
 }
 
 export async function savePdf(doc: PDFDocument): Promise<Uint8Array> {
