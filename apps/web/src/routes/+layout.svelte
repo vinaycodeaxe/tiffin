@@ -648,6 +648,8 @@
 		display: grid;
 		/* A long word, like “Recipes” in Tamil, takes some room from the others rather than break. */
 		grid-template-columns: repeat(4, minmax(min-content, 1fr));
+		/* The page's own setting would count a single letter as the narrowest a word can get. */
+		overflow-wrap: break-word;
 		padding-bottom: env(safe-area-inset-bottom);
 		background: var(--surface);
 		border-top: 1px solid var(--line);

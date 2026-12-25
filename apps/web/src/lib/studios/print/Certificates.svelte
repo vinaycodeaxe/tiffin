@@ -327,7 +327,7 @@
 					onrows={(next: string[][]) => (rows = next)}
 					onnew={() => (choice = undefined)}
 				>
-					{#snippet children(start)}
+					{#snippet children(start: (text: string) => void)}
 						<Button icon="play" onclick={() => start(exampleList)}>{tr('Try a sample')}</Button>
 						{#if text}
 							<Button variant="ghost" icon="x" onclick={() => start('')}>
