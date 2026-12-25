@@ -256,7 +256,7 @@ test(
 	BASE,
 	async ({ request }) => {
 		const home = await (await request.get('./')).text();
-		for (const slug of ['signature-extractor', 'invoice-generator', 'screen-recording-redactor'])
+		for (const slug of ['signature-extractor', 'invoice-generator', 'add-music-to-video'])
 			expect(home).toContain(`href="${basePath}/tools/${slug}"`);
 		for (const [slug, title, description] of [
 			['organize-pages', /Organize PDF pages/, /thumbnail or range/],
