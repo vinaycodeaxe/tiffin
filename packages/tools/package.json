@@ -44,6 +44,7 @@
 		"fflate": "^0.8.4",
 		"gifenc": "^1.0.3",
 		"harfbuzzjs": "1.6.4",
+		"harper.js": "3.2.0",
 		"hash-wasm": "^4.13.0",
 		"hyparquet": "1.35.3",
 		"hyparquet-compressors": "1.1.5",

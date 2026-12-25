@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { mimeFromName } from '@tiffin/core';
 import { locales } from './i18n/languages';
 import {
 	dropChoices,
@@ -211,6 +212,33 @@ it('ranks conversion direction before loose format mentions, even for pairs not 
 	}
 	const hits = searchTools('WebP to PNG', 12).map((t) => t.id);
 	expect(new Set(hits).size).toBe(hits.length);
+});
+
+it('finds everyday, inspection and conversion tools by the words people use', () => {
+	for (const [query, id] of [
+		['bigha to acre', 'calc.land'],
+		['katha', 'calc.land'],
+		['dead pixel test', 'utility.screen-test'],
+		['keys not working', 'utility.keyboard-test'],
+		['best time to meet', 'utility.meeting'],
+		['gmail signature', 'utility.email-signature'],
+		['how many tiles', 'calc.paint-tiles'],
+		['spell check', 'text.grammar'],
+		['notepad', 'text.notepad'],
+		['HAR file sanitizer', 'security.har'],
+		['decode ssl certificate', 'security.certificate'],
+		['der to pem', 'security.certificate'],
+		['curl to python', 'dev.curl'],
+		['convert curl command', 'dev.curl']
+	] as const)
+		expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	// A network recording is JSON, but opening it in the JSON tools isn't what people want.
+	const recording = suggest(mimeFromName('site.har')).tools;
+	expect(recording).toContain('security.har');
+	expect(recording).not.toContain('data.json-studio');
+	expect(suggest('application/json').tools).not.toContain('security.har');
+	for (const name of ['a.pem', 'a.crt', 'a.cer', 'a.der', 'a.csr', 'a.p7b'])
+		expect(suggest(mimeFromName(name)).tools, name).toContain('security.certificate');
 });
 
 it('matches applicant searches with or without a space before KB', () => {

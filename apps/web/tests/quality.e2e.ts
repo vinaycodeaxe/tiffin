@@ -214,6 +214,69 @@ test(
 );
 
 test(
+	'everyday, writing and inspection tools reopen with only the offline cache',
+	{ tag: '@base' },
+	async ({ page, context, browserName }) => {
+		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		const example = () => page.getByRole('button', { name: 'Try example', exact: true }).click();
+		const answer = page.locator('.answer');
+		const tools: Record<string, () => Promise<void>> = {
+			'land-area-converter': () => expect(answer).toHaveText('0.625 Acre'),
+			'paint-and-tile-estimator': async () => {
+				await example();
+				await expect(answer).toHaveText('Cans: 3');
+			},
+			'meeting-time-planner': () => expect(page.getByRole('table')).toBeVisible(),
+			'keyboard-tester': () => expect(page.locator('[data-code="KeyA"]')).toBeVisible(),
+			'screen-test': () => expect(page.getByRole('button', { name: 'Touch check' })).toBeVisible(),
+			'email-signature-maker': async () => {
+				await example();
+				await expect(page.getByRole('region', { name: 'Preview' })).toContainText('Asha Rao');
+			},
+			'curl-to-code': async () => {
+				await example();
+				await expect(page.locator('pre')).toContainText('await fetch(');
+			},
+			'har-cleaner': async () => {
+				await example();
+				await expect(page.getByText(/^Values removed: 14/)).toBeVisible();
+			},
+			'ssl-certificate-decoder': async () => {
+				await example();
+				await expect(page.getByRole('region', { name: 'Chain' })).toBeVisible();
+			},
+			'private-notepad': async () => {
+				const note = page.getByLabel('Your note', { exact: true });
+				await expect(note).toBeVisible();
+				if (!(await note.inputValue())) await note.fill('Kept offline');
+				await expect(note).toHaveValue('Kept offline');
+				await expect(page.getByText('Saved in this browser')).toBeVisible();
+			},
+			'grammar-checker': async () => {
+				await example();
+				const suggestions = page.getByRole('region', { name: 'Suggestions' }).getByRole('listitem');
+				const download = page.getByRole('button', { name: 'Download and check' });
+				await expect(suggestions.first().or(download)).toBeVisible({ timeout: 90_000 });
+				if (await download.isVisible()) await download.click();
+				await expect(suggestions.first()).toBeVisible({ timeout: 90_000 });
+			}
+		};
+		await page.goto('./');
+		await controlled(page);
+		for (const [slug, use] of Object.entries(tools)) {
+			await page.goto(`tools/${slug}`);
+			await use();
+		}
+		await offline(page);
+		for (const [slug, use] of Object.entries(tools)) {
+			await page.goto(`tools/${slug}`);
+			await use();
+		}
+		await context.setOffline(false);
+	}
+);
+
+test(
 	'the Hindi checklist and its PDF example restart offline without downloading other languages',
 	{ tag: '@base' },
 	async ({ page, context, browserName }) => {

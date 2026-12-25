@@ -15,6 +15,7 @@ export const icons = new Set(
 	table-properties tag terminal ticket trophy users-round whole-word
 	scan-face scan-text shapes shield-check shield-ellipsis sparkles stamp table text-search search
 	upload download share-2 x check chevron-down chevron-right chevron-left plus trash grip-vertical
+	brush-cleaning certificate globe-clock keyboard land-plot mail monitor-check notepad-text paint-roller spell-check terminal
 	settings sun moon monitor shield wifi-off plane cpu play square copy link folder-down rotate-ccw
 	table-cells-merge table-cells-split database-search columns-3 mail-open contact-round
 	calendar-plus paperclip image-off bell

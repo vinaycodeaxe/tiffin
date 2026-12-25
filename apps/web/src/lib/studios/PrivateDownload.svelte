@@ -4,7 +4,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { studioDownloads } from './downloads';
 
-	let { file, label }: { file: TFile; label: string } = $props();
+	let { file, label, disabled }: { file: TFile; label: string; disabled?: boolean } = $props();
 	const downloads = studioDownloads();
 	let failed = $state(false);
 
@@ -19,7 +19,7 @@
 </script>
 
 <div class="task-actions">
-	<Button icon="download" variant="primary" onclick={save}>{label}</Button>
+	<Button icon="download" variant="primary" {disabled} onclick={save}>{label}</Button>
 	{#if failed}<p role="alert">
 			{tr('Could not start the download. Check the browser’s download settings.')}
 		</p>{/if}

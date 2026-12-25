@@ -133,6 +133,7 @@ the full licence texts and every package's licence files and copyright notices a
 | gopd | 1.2.0 | MIT | <https://github.com/ljharb/gopd#readme> |
 | guid-typescript | 1.0.9 | ISC | <https://github.com/NicolasDeveloper/guid-typescript#readme> |
 | harfbuzzjs | 1.6.4 | MIT | <https://harfbuzz.github.io/harfbuzzjs> |
+| harper.js | 3.2.0 | Apache-2.0 | <https://writewithharper.com> |
 | has-property-descriptors | 1.0.2 | MIT | <https://github.com/inspect-js/has-property-descriptors#readme> |
 | hash-wasm | 4.13.0 | MIT | <https://github.com/Daninet/hash-wasm#readme> |
 | html-entities | 2.6.0 | MIT | <https://github.com/mdevils/html-entities#readme> |
@@ -241,6 +242,9 @@ Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinne
 - **Mediabunny MP3 encoder** in `@mediabunny/mp3-encoder@1.66.7`: MPL-2.0. Source: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder>.
 - **archive-wasm** in `archive-wasm@2.1.0`: GPL-3.0-or-later. Source: <https://github.com/HeavenVolkoff/archive-wasm/tree/39ebf4a39a6696e739b70b0577652e249d49c16e>; our changes: `patches/archive-wasm@2.1.0.patch`.
 - **LZO** in `archive-wasm@2.1.0`: GPL-2.0-or-later. Source: <https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz>; build: <https://github.com/HeavenVolkoff/archive-wasm/blob/39ebf4a39a6696e739b70b0577652e249d49c16e/wasm/Dockerfile>.
+- **cssparser** in `harper.js@3.2.0`: MPL-2.0. Source: <https://github.com/servo/rust-cssparser/tree/d128a90e1203fc4afb959420d6dc5e24f77a3191>; build: <https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm>.
+- **dtoa-short** in `harper.js@3.2.0`: MPL-2.0. Source: <https://github.com/upsuper/dtoa-short/tree/2d905cdb8b2e08163dc0d015f529877fe657b4ef>; build: <https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm>.
+- **colored** in `harper.js@3.2.0`: MPL-2.0. Source: <https://github.com/colored-rs/colored/tree/5204a26619e10fda0adc77f07588811d6102a40d>; build: <https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm>.
 - **LibreOffice** in `pack office`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>.
 - **LibreOffice WebAssembly glue** in `@matbee/libreoffice-converter@2.7.2`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>; our changes: `apps/web/scripts/office-glue.mjs`.
 - **Eigen** in `onnxruntime-web@1.31.1`: MPL-2.0. Source: <https://github.com/eigen-mirror/eigen/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33>; build: <https://github.com/microsoft/onnxruntime/tree/v1.31.1/cmake>.

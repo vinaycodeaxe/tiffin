@@ -15,6 +15,7 @@ import { CATEGORIES, packDownloads, starterRecipes, tools } from '@tiffin/tools/
 import { taskPath } from '#lib/i18n/tool-pages.js';
 import { link } from '#lib/paths.js';
 import { popularTools } from './categories';
+import { ENGINE_BYTES } from './engine-bytes';
 import { recipeFilters, starterTask } from './recipes/tasks';
 import {
 	formatType,
@@ -351,19 +352,16 @@ export function resultSuggestions(files: Pick<TFile, 'type'>[], tool?: ToolMeta)
 	return [...new Set([...first, ...compatible.filter((t) => t.kind === 'transform')])].slice(0, 6);
 }
 
-/**
- * What the engine behind a model pack adds to a first download, as tiffin.tools serves it (compressed):
- * ONNX Runtime, or Tesseract with its English model. registry.test.ts checks them against the packages.
- */
-export const ENGINE_BYTES = { onnx: 3_400_000, tesseract: 4_400_000 };
-
 /** Bytes a tool's first run downloads before it can start. 0 for tools without a model or engine pack. */
 export function firstDownload(ids: string[] = []): number {
 	return (
 		ids.reduce((n, id) => n + (packDownloads[id] ?? 0), 0) +
 		(ids.includes('ocr-eng') ? ENGINE_BYTES.tesseract : 0) +
-		// Every other model runs on ONNX; the Office pack is its own engine.
-		(ids.some((id) => id !== 'ocr-eng' && id !== 'office') ? ENGINE_BYTES.onnx : 0)
+		(ids.includes('engine-grammar') ? ENGINE_BYTES.harper : 0) +
+		// Every other model runs on ONNX; the Office and grammar packs are their own engines.
+		(ids.some((id) => !['ocr-eng', 'office', 'engine-grammar'].includes(id))
+			? ENGINE_BYTES.onnx
+			: 0)
 	);
 }
 

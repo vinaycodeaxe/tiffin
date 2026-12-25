@@ -32,7 +32,9 @@
 
 	async function focus(index: number) {
 		await tick();
-		list?.querySelectorAll('fieldset')[index]?.querySelector<HTMLInputElement>('input')?.focus();
+		const row = list.querySelectorAll('fieldset')[index];
+		// With no rows left, that's the button that adds one.
+		(row?.querySelector('input') ?? (list.nextElementSibling as HTMLElement)).focus();
 	}
 
 	function add() {

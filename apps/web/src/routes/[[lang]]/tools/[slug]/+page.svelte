@@ -35,8 +35,10 @@
 			note: tr(steps.length === 1 ? '{count} step' : '{count} steps', { count: steps.length })
 		}))
 	);
-	/** Models and engines a first run downloads. The Office tools' own card has theirs, and its progress. */
-	const download = $derived(tool.packs?.includes('office') ? 0 : data.download);
+	/** Models and engines a first run downloads. Tools with their own download button say it there. */
+	const download = $derived(
+		tool.packs?.some((id) => id === 'office' || id === 'engine-grammar') ? 0 : data.download
+	);
 	const guideSlots = $derived.by(() => {
 		const slots = language.messages?.index.guideSlots[tool.id];
 		return slots && new Map(guideCopy(tool.seo).map((text, i) => [text, slots[i]]));

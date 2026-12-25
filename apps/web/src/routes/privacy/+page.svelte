@@ -3,7 +3,7 @@
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
 	import { R2_PACKS } from '../../../security.config.js';
-	import { packsOrigin } from '#lib/paths.js';
+	import { link, packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
@@ -12,11 +12,13 @@
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
+	import { notesStore } from '#lib/storage/notes.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { PACK_CACHE, SHARE_CACHE } from '#lib/cache-names.js';
 	import { idb } from '#lib/storage/idb.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
+	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let usage = $state<{ used: number; quota: number } | null>(null);
@@ -24,6 +26,8 @@
 	let packsBytes = $state(0);
 	/** 2FA accounts the user chose to remember (see the 2FA code generator). */
 	let otpAccounts = $state(0);
+	/** Notes in the Private notepad. */
+	let notes = $state<number | null>(0);
 	let savedRequirements = $state<number | null>(0);
 	let savedSettings = $state<number | null>(0);
 	/** Flashcards kept on request, or null when they can't be read. */
@@ -39,6 +43,7 @@
 	});
 
 	async function refresh() {
+		notes = await notesStore.count().catch(() => null);
 		try {
 			savedSettings = toolSettingKeys().length;
 		} catch {
@@ -74,12 +79,22 @@
 
 	async function clear(
 		what:
-			'shelf' | 'recipes' | 'checklists' | 'settings' | 'decks' | 'stats' | 'packs' | 'otp' | 'all',
+			| 'shelf'
+			| 'notes'
+			| 'recipes'
+			| 'checklists'
+			| 'settings'
+			| 'decks'
+			| 'stats'
+			| 'packs'
+			| 'otp'
+			| 'all',
 		deck?: string
 	) {
 		try {
 			if (what === 'all') await eraseAll();
 			if (what === 'shelf') await shelf.clear();
+			if (what === 'notes') await notesStore.erase();
 			if (what === 'recipes') recipes.clear();
 			if (what === 'stats') stats.reset();
 			if (what === 'packs') await deleteCaches(PACK_CACHE);
@@ -111,6 +126,7 @@
 		prefs.reset();
 		const parts = await Promise.allSettled([
 			idb.destroy(),
+			notesStore.erase(),
 			deleteCaches(PACK_CACHE, SHARE_CACHE),
 			clearLanguages(),
 			new Promise<void>((done) => {
@@ -348,6 +364,25 @@
 			</li>
 			<li>
 				<span>
+					<strong>{tr('Private notepad')}</strong>
+					<span class="muted">
+						{tr('— {value}. They exist only here, so export any you need first.', {
+							value: notes === null ? tr('Storage unavailable') : tr('{notes} saved', { notes })
+						})}
+						<a href={link('/tools/private-notepad')}>{tr('Open notes')}</a>
+					</span>
+				</span>
+				<ConfirmButton
+					size="sm"
+					label={tr('Clear')}
+					aria-label={tr('Clear saved notes')}
+					confirm={tr('Delete for good')}
+					disabled={notes === 0}
+					onconfirm={() => clear('notes')}
+				/>
+			</li>
+			<li>
+				<span>
 					<strong>{tr('Your recipes')}</strong>
 					<span class="muted">
 						{tr('— {count} saved. Passwords are never stored.', { count: recipes.items.length })}
@@ -507,9 +542,18 @@
 				</span>
 			</li>
 		</ul>
-		<Button variant="danger" icon="trash" onclick={() => clear('all')}>
-			{tr('Erase everything')}
-		</Button>
+		<!-- Notes have no other copy, so erasing them takes a second tap. -->
+		<ConfirmButton
+			variant="danger"
+			icon="trash"
+			label={tr('Erase everything')}
+			confirm={tr('Erase everything')}
+			ask={!!notes}
+			question={tr('This also deletes your saved notes: {notes}. Nobody can recover them.', {
+				notes
+			})}
+			onconfirm={() => clear('all')}
+		/>
 	</section>
 </div>
 
@@ -630,6 +674,10 @@
 		margin: 0;
 		padding: 0;
 		width: 100%;
+	}
+	.stored a {
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	.stored li {
 		display: flex;

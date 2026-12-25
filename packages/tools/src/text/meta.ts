@@ -155,6 +155,51 @@ export const list = defineTool({
 	}
 });
 
+export const notepad = defineTool({
+	id: 'text.notepad',
+	version: 1,
+	title: 'Private notepad',
+	summary: 'Keep several notes in this browser, with search, export and import.',
+	category: 'text',
+	keywords: ['notepad', 'online notepad', 'quick notes', 'write notes', 'scratchpad', 'memo pad', 'jot down', 'note taking', 'offline notepad', 'notes app'],
+	icon: 'notepad-text',
+	kind: 'studio',
+	accepts: ['text/plain', 'text/markdown'],
+	produces: ['text/plain', 'application/json'],
+	batch: 'none',
+	env: 'main',
+	ui: 'notepad',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Private notepad — notes that stay in your browser',
+		answer: 'Write several notes without an account. They save as you type, only in this browser on this device, and work offline. Search them, export a backup, import it in another browser, or delete them all.',
+		steps: ['Write a note. Its first line becomes the title, and it saves as you type.', 'Pin the ones you use most, and search to find the rest.', 'Export all notes now and then. Import that file in another browser to move them.'],
+		limits: ['Clearing browsing data or closing a private window deletes notes, and nobody can recover them. Safari can also remove them if you don’t open Tiffin for a week, unless it’s on your Home Screen.', 'Notes aren’t encrypted. Anyone who can use this browser can read them.', 'Up to 500 notes of 100,000 characters each, and 5 million characters together.'],
+		faq: [{ q: 'Will my notes appear on my other devices?', a: 'No. Nothing is uploaded, so each browser has its own notes. Export them, move the file and import it on the other device.' }]
+	}
+});
+
+export const grammar = defineTool({
+	...textStudio,
+	id: 'text.grammar',
+	title: 'Grammar checker',
+	summary: 'Find English spelling and grammar mistakes, and choose which fixes to accept.',
+	keywords: ['grammar check', 'spell check', 'spelling checker', 'spell checker', 'english grammar', 'proofread', 'proofreading', 'punctuation checker', 'grammar correction', 'spelling mistakes', 'fix grammar'],
+	icon: 'spell-check',
+	ui: 'grammar',
+	accepts: ['text/plain', 'text/markdown'],
+	packs: ['engine-grammar'],
+	offlineReady: false,
+	seo: {
+		title: 'Grammar checker — check English without uploading it',
+		answer: 'Find spelling, grammar and punctuation mistakes in English. The checker downloads once, when you ask for it, and then works offline. Accept or ignore each suggestion yourself.',
+		steps: ['Paste your text and choose American, British, Indian, Australian or Canadian English.', 'Download the checker the first time. It shows the size before it starts.', 'Read each suggestion, then accept it or ignore it. Copy the text when you’re done.'],
+		limits: ['English only. It misses some mistakes and can suggest wrong changes, so it can’t replace a careful read.', 'Up to 50,000 characters at a time. The first use downloads about 7.5 MB.', 'Names and new words are often marked as mistakes. Ignored words are forgotten when you leave.'],
+		faq: [{ q: 'Who makes the checker?', a: 'It’s Harper, an open-source English checker from Automattic. It runs inside your browser, so your text isn’t sent to anyone.' }]
+	}
+});
+
 export const count = defineTool({
 	id: 'text.count',
 	version: 2,

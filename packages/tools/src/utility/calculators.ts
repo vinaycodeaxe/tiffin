@@ -277,6 +277,44 @@ export const wheel = defineTool({
 	}
 });
 
+export const land = defineTool({
+	...local(),
+	id: 'calc.land',
+	title: 'Land area converter',
+	summary: 'Convert bigha, katha, guntha, kanal, cent and acre with the size used in your state.',
+	category: 'calculator',
+	keywords: ['bigha to acre', 'bigha', 'biswa', 'katha', 'kattha', 'dhur', 'guntha to acre', 'gunta', 'cent to acre', 'decimal land', 'dismil', 'kanal to marla', 'marla to square feet', 'ground to square feet', 'ankanam', 'vigha', 'nali', 'hectare to bigha', 'plot size', 'land measurement'],
+	icon: 'land-plot',
+	ui: 'calc-land',
+	produces: ['text/plain'],
+	seo: {
+		title: 'Bigha to acre — land area converter by state',
+		answer: 'Convert land between bigha, biswa, katha, guntha, cent, kanal, marla, acres and square feet. Choose a state, check the square feet used for one unit, and change it to match your land record.',
+		steps: ['Choose your state, and the local size if there’s more than one.', 'Compare the square feet shown with your land record or survey office, and edit it if theirs differs.', 'Enter an area to see it in every unit. The copied result says which size it used.'],
+		limits: ['This isn’t an official conversion. A bigha or katha has no single size, and it can differ between districts and even villages. The land record decides.', 'Starting sizes are the ones quoted most often. Assam’s bigha, Gujarat’s guntha and Haryana’s kanal come from the Government of India’s Glossary of Revenue Terms, and Tripura’s kani from its land records department.'],
+		faq: [{ q: 'How many acres is one bigha?', a: 'It depends on the place. In Uttar Pradesh a pucca bigha is usually 27,225 square feet, which is 0.625 acre. A small bigha in the west of the state is about 6,806 square feet, or 0.156 acre.' }]
+	}
+});
+
+export const paintTiles = defineTool({
+	...local(),
+	id: 'calc.paint-tiles',
+	title: 'Paint and tile estimator',
+	summary: 'Work out cans of paint or boxes of tiles for a room, with doors, windows and waste.',
+	category: 'calculator',
+	keywords: ['paint calculator', 'tile calculator', 'how much paint', 'how many tiles', 'wall area', 'floor tiles', 'paint coverage', 'tile boxes', 'wastage', 'painting cost', 'flooring'],
+	icon: 'paint-roller',
+	ui: 'calc-paint-tiles',
+	produces: ['text/plain'],
+	seo: {
+		title: 'Paint and tile calculator — cans, boxes and cost',
+		answer: 'Add up walls or floors, take off doors and windows, and see how many cans of paint or boxes of tiles to buy. Include coats, extra for waste and the price, in feet or metres.',
+		steps: ['Enter each wall or floor, then the doors and windows to take off.', 'For paint, enter the coverage printed on the can. For tiles, enter the tile and box size.', 'Read the number of cans or boxes, what’s left over and the cost.'],
+		limits: ['An estimate. New, rough or dark walls need more paint.', 'Tiles are counted by area. It doesn’t plan the layout or take off grout gaps.'],
+		faq: [{ q: 'How much extra should I buy?', a: 'Ten percent is common for straight tile layouts and paint. Diagonal layouts and rooms with many corners often need 15% or more. A few spare tiles from the same batch help with later repairs.' }]
+	}
+});
+
 export const fractions = defineTool({
 	...local(),
 	id: 'calc.fractions',
