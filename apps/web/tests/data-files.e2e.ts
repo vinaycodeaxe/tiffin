@@ -810,7 +810,7 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 }) => {
 	await page.goto('tools/calendar-file-maker');
 	await page.getByRole('textbox', { name: 'Title' }).fill('Team call, weekly');
-	await page.getByLabel('Starts').fill('2026-03-02');
+	await page.getByLabel('Starts', { exact: true }).fill('2026-03-02');
 	await page.getByRole('combobox', { name: 'Time zone where it happens' }).fill('America/New_York');
 	await page.getByRole('combobox', { name: 'Repeats' }).selectOption('week');
 	const dates = page.getByRole('region', { name: 'When it happens' });
@@ -845,10 +845,10 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 	await button(page, 'Save changes').click();
 	await button(page, 'Change Team call, weekly').click();
 	// Monday stays when the event moves to another of its days, and goes along to any other.
-	await page.getByLabel('Starts').fill('2026-03-04');
+	await page.getByLabel('Starts', { exact: true }).fill('2026-03-04');
 	await expect(wednesday).toBeDisabled();
 	await expect(monday).toBeChecked();
-	await page.getByLabel('Starts').fill('2026-03-03');
+	await page.getByLabel('Starts', { exact: true }).fill('2026-03-03');
 	await expect(monday).not.toBeChecked();
 	await expect(wednesday).toBeChecked();
 	await button(page, 'Cancel').click();
