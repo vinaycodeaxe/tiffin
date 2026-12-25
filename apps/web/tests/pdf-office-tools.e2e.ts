@@ -279,13 +279,13 @@ test('PDF bookmarks editor: rename, nest and move from the keyboard, or paste a 
 	await page
 		.getByRole('region', { name: 'Paste a list' })
 		.getByRole('textbox')
-		.fill('Start ..... 1\n\tFirst part\t2\nEnd 6');
+		.fill('Start ..... 1\n\tFirst part\t2\nChapter 1  6');
 	await expect(page.getByText('3 bookmark(s) found.')).toBeVisible();
 	await button(page, 'Replace all bookmarks').click();
 	await button(page, 'Save the bookmarks').click();
 	expect(await outline((await save(page, 'Download PDF')).data)).toEqual([
 		{ title: 'Start', page: 1, inside: [{ title: 'First part', page: 2, inside: [] }] },
-		{ title: 'End', page: 6, inside: [] }
+		{ title: 'Chapter 1', page: 6, inside: [] }
 	]);
 	expect(await shelved(page)).toBeNull();
 });
