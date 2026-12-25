@@ -1,5 +1,6 @@
 /** Certificates for everyone on a list: a design or the person's own page, with fields filled from each row. */
 import { phrase, ToolError } from '@tiffin/core';
+import { readHeading } from './list-headings';
 import { box, capsule, circle, fitText, line, polygon, textLines, type Label, type PageArt, type PathStep, type Shape } from './page-art';
 import { MM } from './pdf-crop';
 import type { PdfTextFonts, TextStyle } from './pdf-text';
@@ -133,50 +134,41 @@ export const designs: Design[] = [
 	}
 ];
 
-const NAME = /name|student|participant|recipient|नाम|பெயர்|పేరు|ಹೆಸರು|നാമം|പേര്|নাম|નામ|ਨਾਮ|ନାମ/iu;
-const AWARD = /award|reason|achievement|event|course|subject|category|position|prize|for\b|पुरस्कार|विषय|कार्यक्रम/iu;
-const DATE = /date|day\b|दिनांक|तारीख|तिथि/iu;
-
-/** Words that make up headings. “Participant” can also be an award, and names such as गुरनाम contain नाम, so only whole cells count. */
-const NAMES = 'name names नाम பெயர் పేరు ಹೆಸರು നാമം പേര് নাম નામ ਨਾਮ ନାମ'.split(' ');
-const PEOPLE = 'student students participant participants recipient recipients candidate candidates pupil pupils winners who विद्यार्थी छात्र छात्रा प्रतिभागी'.split(' ');
-const HEADINGS = new Set([...NAMES, ...PEOPLE, ...[
-	'full first middle last your of in on to as per be printed certificate capital block letters and or father mother parent guardian teacher',
-	'award awards reason achievement achievements event events course courses subject subjects category position prize prizes medal activity competition topic',
-	'date day month year time timestamp birth class section std grade division batch house team group department',
-	'school college institute institution company organisation organization designation city place venue state district address',
-	'roll no number sl sr sno serial id code registration admission marks score total percentage rank result points email mobile phone contact age gender remarks',
-	'पूरा का के की बच्चे पिता माता पुरस्कार विषय कार्यक्रम प्रतियोगिता दिनांक तारीख तिथि कक्षा स्कूल विद्यालय स्थान अंक क्रमांक',
-	'முழு முழுப் மாணவர் மாணவரின் மாணவி மாணவியின் పూర్తి విద్యార్థి విద్యార్థిని ಪೂರ್ಣ ವಿದ್ಯಾರ್ಥಿ ವಿದ್ಯಾರ್ಥಿಯ മുഴുവൻ വിദ്യാർത്ഥിയുടെ കുട്ടിയുടെ',
-	'পুরো সম্পূর্ণ ছাত্রের ছাত্রীর শিক্ষার্থীর પૂરું વિદ્યાર્થીનું વિદ્યાર્થિનીનું ਪੂਰਾ ਦਾ ਵਿਦਿਆਰਥੀ ਬੱਚੇ ପୂରା ଛାତ୍ରଙ୍କ ଛାତ୍ରୀଙ୍କ'
-].flatMap((line) => line.split(' '))]);
-/** “Name of the student” but not “Name the place”, which could be a contest. */
-const wordsOf = (cell: string): string[] => cell.toLowerCase().replace(/['’]s\b|[.-]/g, '').replace(/\b(of|on|in) the\b/g, '$1').replace(/\bs no\b/g, 'sno').match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+/** Do most of these cells look like this? */
+const most = (cells: string[], look: RegExp) => cells.filter((cell) => look.test(cell)).length > cells.filter(Boolean).length / 2;
+/** 7, ₹501, 1 May, 5A, E12, MH12AB1234 or an address, but not “Quiz 2026”. */
+const NUMBERS = /^[^\p{L}]*\p{Nd}|^\p{L}{1,4}[-/ ]?\p{Nd}|@/u;
+const WORDS = /^[^\p{Nd}@]*\p{L}[^\p{Nd}@]*$/u;
 
 /** Does the first row name the columns? Only when that's certain. A person taken for headings would get no certificate. */
 export function looksHeaded(rows: string[][]): boolean {
 	const [first = [], ...rest] = rows;
-	const cells = first.flatMap((cell, i) => (cell ? [{ cell, words: wordsOf(cell), below: rest.map((row) => row[i]) }] : []));
-	const known = cells.filter(({ words }) => words.length && words.every((word) => HEADINGS.has(word)));
-	const has = (list: string[]) => known.some(({ words }) => words.some((word) => list.includes(word)));
-	return rest.length > 0
-		&& (has(NAMES) || (has(PEOPLE) && known.length === cells.length))
-		&& !known.some(({ cell, below }) => below.some((other) => other?.toLowerCase() === cell.toLowerCase()));
+	const cells = first.flatMap((cell, i) => (cell ? [{ cell, below: rest.map((row) => row[i] ?? ''), ...readHeading(cell) }] : []));
+	const certain = cells.some((c, i) => {
+		const before = cells.slice(0, i).every((b) => b.known && !b.person && !b.given);
+		// “Swimmer's name” comes first or after a roll number. After a person, “Brand name” could be what the award is for.
+		if (c.name) return c.known || before || cells.some(({ count, given }) => count && !given);
+		if (c.count && most(c.below, NUMBERS)) return true;
+		// “Participant, Event”, or “Participants” above a single column.
+		return (cells.length > 1 ? c.person && before && cells.every((other) => other.known && !other.given) : c.people) && !c.below.some((other) => readHeading(other).person);
+	});
+	// A heading stands there once. “Name of student Asha” on every line is a label.
+	return certain && rest.length > 0 && !cells.some(({ cell, known, name, below }) => (known || name) && below.some((other) => other.toLowerCase() === cell.toLowerCase() || (name && readHeading(other).name)));
 }
 
-/** Which column is the name, the award and the date, from their headings. */
-export function guessColumns(headers: string[]) {
-	const name = headers.find((h) => NAME.test(h)) ?? headers[0];
-	const rest = headers.filter((h) => h !== name);
-	const date = rest.find((h) => DATE.test(h));
-	const award = rest.find((h) => h !== date && AWARD.test(h)) ?? rest.find((h) => h !== date);
-	return { name, award, date };
+/** Which column is the name, the award and the date, as far as their headings say so. Without headings, the first two with words in them are the name and the award. */
+export function guessColumns(headers: string[], rows: string[][] = []) {
+	const columns = headers.map((header, i) => ({ header, words: most(rows.map((row) => row[i] ?? ''), WORDS), ...readHeading(header) }));
+	const name = columns.find((c) => c.name && !c.other) ?? columns.find((c) => c.person) ?? columns.find((c) => c.name) ?? columns.find((c) => c.words) ?? columns[0];
+	const rest = columns.filter((c) => c !== name);
+	const bare = headers.every((header, i) => header === `Column ${i + 1}`);
+	return { name: name?.header, award: rest.find((c) => (bare ? c.words : c.award && !c.person))?.header, date: rest.find((c) => c.date)?.header };
 }
 
 const tenth = (n: number) => Math.round(n * 10) / 10;
 
-export function starterFields(design: Design | undefined, headers: string[], w: number, h: number, colour: string): Field[] {
-	const { name, award, date } = guessColumns(headers);
+export function starterFields(design: Design | undefined, headers: string[], w: number, h: number, colour: string, rows: string[][] = []): Field[] {
+	const { name, award, date } = guessColumns(headers, rows);
 	const family = design?.family ?? 'sans';
 	const scale = Math.min(1, w / 240, h / 190);
 	const left = design?.left ?? 26;

@@ -1,6 +1,5 @@
 /** Rows from a pasted list, a CSV file or the first sheet of an Excel file, as the text a person would read. */
 import { extOf, phrase, ToolError, type TFile } from '@tiffin/core';
-import Papa from 'papaparse';
 import { decodeText } from './office-csv';
 import { bytesOf } from './util';
 import { scanZip } from './zip';
@@ -27,28 +26,54 @@ function checked(rows: string[][], most: number): string[][] {
 }
 
 /**
- * Rows and cells of text whose lines end in \n. Quotation marks around a whole cell hold it together, as in CSV.
- * Any other quotation mark is part of the text, so the ones in “"Bunny" Rao” can't swallow the rows below it.
+ * What a quotation mark with a cell to itself is. In CSV it opens a cell that starts with a line break or separator. People also
+ * write it for “same as above”, and then the next one, rows below, would close a cell with those rows in it.
+ * `text` keeps rows apart. `ditto` is for lists where people write such marks, so "," on one line is two of them, not a quoted comma.
  */
-export function splitCells(text: string, separator: string, most = Infinity): string[][] {
-	const cell = new RegExp(`(?:"([^"]*(?:""[^"]*)*)"\\s*?|([^\\n${separator}]*))(\\n|[${separator}]|$)`, 'y');
-	const rows: string[][] = [[]];
-	for (let found: RegExpExecArray | null; (found = cell.exec(text)); ) {
-		const [, quoted, plain = '', end] = found;
-		rows.at(-1)!.push(quoted?.replaceAll('""', '"') ?? plain);
-		if (!end || (end === '\n' && rows.length >= most)) break;
-		if (end === '\n') rows.push([]);
+export type LoneMark = 'csv' | 'text' | 'ditto';
+
+/**
+ * Reads one row of cells from a place in text whose lines end in \n, and says where the next one starts. Quotation marks around
+ * a whole cell hold it together. Any other is part of the text, so the ones in “"Bunny" Rao” can't swallow the rows below.
+ */
+export function rowReader(separator: string, lone: LoneMark = 'text'): (text: string, start: number) => { cells: string[]; next: number } {
+	const quoted = new RegExp(`"([^"]*(?:""[^"]*)*)"\\s*?(\\n|[${separator}]|$)`, 'y');
+	const plain = new RegExp(`([^\\n${separator}]*)(\\n|[${separator}]|$)`, 'y');
+	const first = new RegExp(`^[^\\S\\n]*[\\n${separator}]`);
+	const last = new RegExp(`[\\n${separator}][^\\S\\n]*$`);
+	const alone = (inside: string) => lone !== 'csv' && first.test(inside)
+		&& (last.test(inside) ? lone === 'ditto' || inside.includes('\n') : lone === 'ditto' && inside.includes(separator));
+	return (text, start) => {
+		const cells: string[] = [];
+		for (let next = start; ; ) {
+			quoted.lastIndex = plain.lastIndex = next;
+			const whole = text[next] === '"' ? quoted.exec(text) : null;
+			const found = whole && !alone(whole[1]!) ? whole : plain.exec(text)!;
+			cells.push(found === whole ? found[1]!.replaceAll('""', '"') : found[1]!);
+			next += found[0].length;
+			if (!found[2] || found[2] === '\n') return { cells, next };
+		}
+	};
+}
+
+function splitCells(text: string, separator: string, lone: LoneMark, most = Infinity): string[][] {
+	const read = rowReader(separator, lone);
+	const rows: string[][] = [];
+	for (let at = 0; at < text.length && rows.length < most; ) {
+		const { cells, next } = read(text, at);
+		rows.push(cells);
+		at = next;
 	}
 	return rows;
 }
 
 /** The separator that splits the first rows most evenly. Cells pasted from a spreadsheet have tabs between them, whatever else is in them. */
-function guess(text: string): string {
+function guess(text: string, lone: LoneMark): string {
 	if (/^[^\n]*\t/.test(text.trimStart())) return '\t';
 	// With no separator on most lines this is one column, so a stray comma belongs to the text.
 	let best = { separator: '\x1f', uneven: Infinity, cells: 0 };
 	for (const separator of [',', ';', '|']) {
-		const widths = splitCells(text, separator, 10).filter((row) => row.some((cell) => cell.trim())).map((row) => row.length);
+		const widths = splitCells(text, separator, lone, 10).filter((row) => row.some((cell) => cell.trim())).map((row) => row.length);
 		const cells = widths.reduce((sum, n) => sum + n, 0) / widths.length;
 		const uneven = widths.reduce((sum, n, i) => sum + Math.abs(n - (widths[i - 1] ?? n)), 0);
 		if (cells > 1.99 && (uneven < best.uneven || (uneven === best.uneven && cells > best.cells))) best = { separator, uneven, cells };
@@ -56,16 +81,18 @@ function guess(text: string): string {
 	return best.separator;
 }
 
-export function readRows(input: string, separator: Separator, most: number): string[][] {
+export function readRows(input: string, separator: Separator, most: number, lone: LoneMark = 'text'): string[][] {
 	if (input.length > LIST_MB * 1e6) throw new ToolError(phrase('Use a list up to {size} MB.', { size: LIST_MB }));
 	const text = input.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
-	return checked(separator === 'line' ? text.split('\n').map((line) => [line]) : splitCells(text, separator === 'auto' ? guess(text) : separator), most);
+	return checked(separator === 'line' ? text.split('\n').map((line) => [line]) : splitCells(text, separator === 'auto' ? guess(text, lone) : separator, lone), most);
 }
 
 /** Rows as text that reads back the same, to show an opened file where it can be corrected. */
 export function rowsText(rows: string[][]): { text: string; separator: Separator } {
 	if (rows[0]!.length === 1) return { separator: 'line', text: rows.map(([cell]) => cell!.replace(/\n/g, ' ')).join('\n') };
-	return { separator: '\t', text: Papa.unparse(rows, { delimiter: '\t', newline: '\n' }) };
+	// A quotation mark on its own reads back as it is. Quoted, it would show as four.
+	const cell = (text: string) => (text !== '"' && /["\t\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+	return { separator: '\t', text: rows.map((row) => row.map(cell).join('\t')).join('\n') };
 }
 
 // Excel shows its standard date format in each country's own order, so 5/12/26 could be read either way.
@@ -119,17 +146,20 @@ async function readSheet(bytes: Uint8Array, name: string): Promise<string[][]> {
 	return rows.filter(Boolean).map((row) => row.slice(first));
 }
 
-export async function readListFile(file: TFile, separator: Separator, most: number): Promise<string[][]> {
+export async function readListFile(file: TFile, separator: Separator, most: number, lone?: LoneMark): Promise<string[][]> {
 	if (file.blob.size > LIST_MB * 1e6) throw new ToolError(phrase('Use a list up to {size} MB.', { size: LIST_MB }));
 	const bytes = await bytesOf(file);
 	// Workbooks are ZIP files, or OLE files for the older .xls. A name such as “PK Sharma” starts with a ZIP's first two letters.
 	if ((bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) return checked(await readSheet(bytes, file.name), most);
 	const { text } = decodeText(bytes);
 	if (text.includes('\0') || text.startsWith('%PDF-')) throw new ToolError('Choose a CSV, Excel or text file.');
-	return readRows(text, separator === 'auto' && extOf(file.name) === 'tsv' ? '\t' : separator, most);
+	return readRows(text, separator === 'auto' && extOf(file.name) === 'tsv' ? '\t' : separator, most, lone);
 }
 
-/** Headings and rows. Without a heading row the columns are numbered. */
+/** How people write “same as above”. Not “Do”, which is also a name. */
+const DITTO = /^(?:["“”„″〃]|['’]{2}|do|[-–—] ?(?:[Dd][Oo]|["”〃]) ?[-–—])$/;
+
+/** Headings and rows, with the cell above in place of each ditto mark. Without a heading row the columns are numbered. */
 export function withHeadings(rows: string[][], first: boolean): { headers: string[]; rows: string[][] } {
 	const seen = new Map<string, number>();
 	const headers = (rows[0] ?? []).map((cell, i) => {
@@ -138,5 +168,7 @@ export function withHeadings(rows: string[][], first: boolean): { headers: strin
 		seen.set(base.toLowerCase(), n);
 		return n > 1 ? `${base} (${n})` : base;
 	});
-	return { headers, rows: first ? rows.slice(1) : rows };
+	const filled: string[][] = [];
+	for (const row of first ? rows.slice(1) : rows) filled.push(row.map((cell, i) => (DITTO.test(cell) ? filled.at(-1)?.[i] : undefined) ?? cell));
+	return { headers, rows: filled };
 }

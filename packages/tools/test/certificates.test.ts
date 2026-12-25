@@ -59,6 +59,24 @@ describe('reading a list', () => {
 		expect(readRows('Asha,First\r\nRavi,Second\nPriya,Third\n', 'auto', 500)).toEqual([['Asha', 'First'], ['Ravi', 'Second'], ['Priya', 'Third']]);
 	});
 
+	it('reads a quotation mark on its own as “same as above”, and never swallows the rows between two of them', () => {
+		const names = ['Asha', 'Ravi', 'Priya', 'Om', 'Sita'];
+		for (const s of ['\t', ',', ';']) {
+			const text = `Name${s}Award\nAsha${s}Participation\n${names.slice(1).map((name) => `${name}${s}"`).join('\n')}`;
+			expect(withHeadings(readRows(text, 'auto', 500, 'ditto'), true).rows, s).toEqual(names.map((name) => [name, 'Participation']));
+		}
+		// Two on a line, other ways to write it, and marks beside cells that are quoted as in CSV.
+		const list = 'Name,Award,Date\n"Verma, Asha","Quiz,\nseniors",1 May\nRavi,","\n"Bunny" Rao, " ,2 May\nPriya,\'\',〃\nOm,-do-,do\nSita,Song,"';
+		expect(withHeadings(readRows(list, 'auto', 500, 'ditto'), true).rows).toEqual([
+			['Verma, Asha', 'Quiz,\nseniors', '1 May'], ['Ravi', 'Quiz,\nseniors', '1 May'], ['"Bunny" Rao', 'Quiz,\nseniors', '2 May'],
+			['Priya', 'Quiz,\nseniors', '2 May'], ['Om', 'Quiz,\nseniors', '2 May'], ['Sita', 'Song', '2 May']
+		]);
+		// Nothing stands above the first person, and “Do” can be a name.
+		expect(withHeadings([['Name', 'Award'], ['Do', '"'], ['Asha', 'Quiz']], true).rows).toEqual([['Do', '"'], ['Asha', 'Quiz']]);
+		// A cell that really starts with a line break stays whole, and so does a height in feet and inches.
+		expect(readRows('Name,Award\nAsha,"\nFirst prize"\nRavi,5\'6"', 'auto', 500, 'ditto')).toEqual([['Name', 'Award'], ['Asha', 'First prize'], ['Ravi', '5\'6"']]);
+	});
+
 	it('drops empty rows and trailing empty columns, and says when a list is too long', () => {
 		expect(readRows('a,b,,\n,,,\nc,d,,', ',', 500)).toEqual([['a', 'b'], ['c', 'd']]);
 		expect(() => readRows(' \n \n', 'auto', 500)).toThrow('empty');
@@ -75,10 +93,17 @@ describe('reading a list', () => {
 	});
 
 	it('shows an opened list as text that reads back the same', () => {
-		for (const rows of [[['Verma, Asha'], ['Kumar, Ravi'], ['"Bunny" Rao']], [['Name', 'Note'], ['Asha', 'tab\there, "quoted"\nand a second line'], ['Ravi', '']]]) {
+		const lists = [
+			[['Verma, Asha'], ['Kumar, Ravi'], ['"Bunny" Rao']],
+			[['Name', 'Note'], ['Asha', 'tab\there, "quoted"\nand a second line'], ['Ravi', '']],
+			[['Name', 'Award', 'Date'], ['Asha', 'Quiz', '1 May'], ['Ravi', '"', '"'], ['Om', '"', '2 May']]
+		];
+		for (const rows of lists) {
 			const { text, separator } = rowsText(rows);
-			expect(readRows(text, separator, 500)).toEqual(rows);
+			expect(readRows(text, separator, 500, 'ditto')).toEqual(rows);
 		}
+		// And a ditto mark as the person typed it, not as four quotation marks.
+		expect(rowsText(lists[2]!).text).toContain('\nRavi\t"\t"\n');
 	});
 
 	it('tells headings from a first row of data', () => {
@@ -185,7 +210,7 @@ describe('filling a certificate', { timeout: 60_000 }, () => {
 	it('finds the name, award and date columns by their headings', () => {
 		expect(guessColumns(['Roll', 'Student name', 'Held on (date)', 'Event'])).toEqual({ name: 'Student name', award: 'Event', date: 'Held on (date)' });
 		expect(guessColumns(['नाम', 'दिनांक'])).toEqual({ name: 'नाम', award: undefined, date: 'दिनांक' });
-		expect(guessColumns(['Column 1', 'Column 2'])).toEqual({ name: 'Column 1', award: 'Column 2', date: undefined });
+		expect(guessColumns(['Column 1', 'Column 2'], [['Asha', 'First prize'], ['Ravi', 'Second prize']])).toEqual({ name: 'Column 1', award: 'Column 2', date: undefined });
 		expect(guessColumns(['Name'])).toEqual({ name: 'Name', award: undefined, date: undefined });
 	});
 

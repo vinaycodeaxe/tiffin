@@ -50,13 +50,15 @@
 		(read.result?.cards ?? []).map((c) => ({ ...c, known: known.has(cardKey(c)) }))
 	);
 	const incomplete = $derived(read.result?.incomplete ?? []);
+	/** Cut or damaged before the cards got here. They'd print as they show. */
+	const damaged = $derived(text.split('\ufffd').length - 1);
 
 	// An opened file, and its columns if it has any
 	let source = '';
 	let table = $state.raw<CardTable>();
-	/** What was last put here. Reading the table another way would lose any edits and marks made since. */
-	let given = '';
-	const here = () => JSON.stringify([text, cards]);
+	/** What an opened file gave. Until something is typed or marked, nothing here is lost: the file is still there. */
+	let given = $state('');
+	const here = () => JSON.stringify([text, [...known]]);
 	/** Puts other cards in place of the ones here, if the answer is yes. */
 	let replace = $state.raw<() => void>();
 	let status = $state<UiMessage>('');
@@ -74,18 +76,19 @@
 		known.clear();
 		for (const c of found.cards) if (c.known) known.add(cardKey(c));
 		({ text, separator, table } = found);
-		given = here();
+		given = '';
 		replace = undefined;
 	}
 
 	/** Show an opened file's cards, but ask first if anything here would be lost. */
-	function take(found: FoundCards, ask: boolean, opened = () => {}) {
+	function take(found: FoundCards, opened = () => {}) {
 		const use = () => {
 			opened();
 			show(found);
+			given = here();
 			status = phrase('Cards from {name}: {count}', { name: source, count: found.cards.length });
 		};
-		if (ask) replace = use;
+		if (unsaved) replace = use;
 		else use();
 	}
 
@@ -94,7 +97,7 @@
 		const { rows, front, back, headed } = { ...table!, ...change };
 		error = '';
 		try {
-			take(cardsFromRows(rows, front, back, headed), unsaved && here() !== given);
+			take(cardsFromRows(rows, front, back, headed));
 		} catch (e) {
 			error = fileError(e);
 		}
@@ -109,7 +112,7 @@
 			const found = await readCardFile(file);
 			if (id !== turn) return;
 			status = '';
-			take(found, unsaved, () => {
+			take(found, () => {
 				forget();
 				source = file.name;
 				name = baseName(source);
@@ -133,8 +136,10 @@
 	const kept = $derived(
 		!changed && decks.some((deck) => deck.id === openId && versionOf(deck) === savedAs)
 	);
-	/** Typed or opened here and in no saved deck. Only the sample can go without asking. */
-	const unsaved = $derived(!!text.trim() && text !== example && (changed || incomplete.length > 0));
+	/** Typed or marked here and in no saved deck. The sample and an untouched file can go without asking. */
+	const unsaved = $derived(
+		!!text.trim() && text !== example && here() !== given && (!kept || incomplete.length > 0)
+	);
 
 	function guard(action: () => void) {
 		deckError = '';
@@ -277,6 +282,13 @@
 					{/if}
 				</div>
 				{#if read.error || error}<p role="alert">{tr(read.error || error)}</p>{/if}
+				{#if damaged}
+					<p role="alert">
+						{tr('Letters that are damaged in this file: {count}. They show as �.', {
+							count: damaged.toLocaleString()
+						})}
+					</p>
+				{/if}
 				{#if incomplete.length}
 					<p class="hint">
 						{incomplete.length === 1

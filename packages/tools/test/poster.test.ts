@@ -5,7 +5,7 @@ import { sheetPapers } from '../src/lib/page-art';
 import { embedPage } from '../src/lib/pdf-print';
 import { embedPicture, jpegProfile, openPicture, pngData, type PictureData } from '../src/lib/picture';
 import { posterPdf } from '../src/lib/poster-pdf';
-import { posterPlan, rowName, sharpness, sharpnessNote, sizeOnSheets, type PosterPaper } from '../src/lib/poster';
+import { guideArt, posterPlan, rowName, sharpness, sharpnessNote, sizeOnSheets, type PosterPaper } from '../src/lib/poster';
 import { device, file, pdfPlaces, pdfStrokes } from './helpers';
 
 const [a4, a3, a5, letter] = sheetPapers;
@@ -160,6 +160,14 @@ describe('poster PDFs', { timeout: 60_000 }, () => {
 				for (const [x, y] of places) expect(Math.min(x!, y!, width - x!, height - y!), `${margin} mm, page ${i + 1}`).toBeGreaterThanOrEqual(margin - 0.01);
 			}
 		}
+	});
+
+	it('explains only the marks that are on the sheets', () => {
+		const says = (o: Partial<PosterPaper>) => guideArt(posterPlan(500, 400, paper(o)), 'cm').art.labels.map((l) => l.text).join(' ');
+		expect(says({ marks: true })).toMatch(/Cut along the solid marks\..*the edge meets the dashed marks\./);
+		// Without an overlap no dashed marks are drawn, and without marks nothing is.
+		expect(says({ marks: true, overlap: 0 })).toMatch(/Cut along the solid marks\..*the picture lines up\./);
+		for (const overlap of [0, 10]) expect(says({ marks: false, overlap })).not.toMatch(/solid|dashed/);
 	});
 
 	it('stores the picture once however many sheets use it, and names every sheet', async () => {

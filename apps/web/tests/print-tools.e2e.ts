@@ -140,6 +140,13 @@ test('a picture or PDF page spreads over ordinary sheets at the chosen size @smo
 	await expect(preview).toContainText('A4 landscape');
 	await expect(preview).toContainText('Sharp up close, at 183 pixels per inch.');
 	await fits(page);
+	// The steps mention only the marks that are on the sheets.
+	await expect(preview).toContainText('with its edge on the dashed marks');
+	const marks = page.getByRole('checkbox', { name: 'Cut marks and sheet names' });
+	await marks.uncheck();
+	await expect(preview).toContainText('Cut off the white edge on the left of each sheet');
+	await expect(preview).not.toContainText('dashed marks');
+	await marks.check();
 	const poster = await save(page, 'Download poster PDF');
 	expect(poster.name).toBe('poster.pdf');
 	const pages = await printed(poster.data);
@@ -193,6 +200,28 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	await expect(list).toContainText('“Name · Award” names the columns, so it gets no certificate.');
 	await headings.uncheck();
 	await expect(list).toContainText('2 certificates');
+	// Neither the row number nor the class is an award, and a ditto mark repeats the cell above.
+	const texts = region(page, 'Texts');
+	await typed.fill('Sr No,Employee Name,Class\n1,Asha Verma,5\n2,Ravi Kumar,6');
+	await expect(headings).toBeChecked();
+	await expect(texts).toContainText('{Employee Name}');
+	await expect(texts).toContainText('for outstanding work and effort');
+	await typed.fill('Name,Award\nAsha Verma,Teamwork\nRavi Kumar,"\nOm Jain,"');
+	await expect(list).toContainText('3 certificates');
+	await expect(list.getByRole('cell', { name: 'Teamwork', exact: true })).toHaveCount(3);
+	await expect(texts).toContainText('for {Award}');
+
+	// A letter that was cut in half would print as it shows.
+	await picker(page, 'Drop a CSV or Excel file').setInputFiles({
+		name: 'cut.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('प्रिया\nरवि').subarray(0, -1)
+	});
+	await expect(list).toContainText(
+		'Letters that are damaged in this file: 1. They show as \ufffd.'
+	);
+	await typed.fill('प्रिया\nरवि');
+	await expect(list).not.toContainText('damaged');
 
 	// What was chosen for one list doesn't carry over to the next.
 	const names = { name: 'names.txt', mimeType: 'text/plain', buffer: Buffer.from('Asha\nRavi') };
@@ -308,7 +337,7 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 		expect(Math.abs(a.y - b.y), front).toBeLessThan(4);
 	}
 
-	await page.getByRole('radio', { name: 'Cards' }).click();
+	await page.getByRole('radio', { name: 'Cards', exact: true }).click();
 	const csv = (await save(page, 'Export CSV')).data.toString();
 	expect(csv).toContain('Front,Back,Known\r\ndog,कुत्ता,yes\r\ncat,बिल्ली,no\r\n');
 	expect(await stored()).toBeNull();
@@ -353,6 +382,9 @@ test('flashcards ask before replacing cards, and never overwrite another tab’s
 	await button(page, 'Replace').click();
 	await expect(region(page, 'Your cards')).toContainText('Cards from words.txt: 2');
 	await expect(region(page, 'Your cards')).toContainText('so it’s left out: fish');
+	// Nothing was typed since, and that file is still there, so another can take its place.
+	await picker(page, zone).setInputFiles({ ...words, name: 'more.txt' });
+	await expect(region(page, 'Your cards')).toContainText('Cards from more.txt: 2');
 	await page.getByLabel('Deck name').fill('Animals');
 	await button(page, 'Save in this browser').click();
 
@@ -368,6 +400,18 @@ test('flashcards ask before replacing cards, and never overwrite another tab’s
 	await expect(region(page, 'Your cards')).toContainText('was saved as a separate deck');
 	await expect(button(page, 'Open Animals')).toHaveCount(2);
 	await expect(button(other, 'Open Animals')).toHaveCount(2);
+
+	// Once the other tab saves this deck with fewer cards, the only full copy is on this screen.
+	await lines(page).fill('dog - कुत्ता\nbird - चिड़िया');
+	await page.getByLabel('Deck name').fill('Birds');
+	await button(page, 'Save changes').click();
+	await button(other, 'Open Birds').click();
+	await lines(other).fill('bird\tचिड़िया');
+	await button(other, 'Save changes').click();
+	await expect(region(page, 'Saved decks')).toContainText('0 of 1 known');
+	await button(page, 'Open Animals').click();
+	await expect(region(page, 'Saved decks')).toContainText('Replace the cards you haven’t saved?');
+	await expect(lines(page)).toHaveValue(/dog/);
 });
 
 /** Fill each tool with something that needs its fonts, and save a file. */

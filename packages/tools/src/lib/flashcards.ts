@@ -1,7 +1,7 @@
 /** Flashcards from typed text or a table, and double-sided sheets whose backs line up with their fronts. */
 import { extOf, phrase, ToolError, type TFile } from '@tiffin/core';
 import Papa from 'papaparse';
-import { readListFile, rowsText, splitCells } from './list-table';
+import { readListFile, rowReader, rowsText } from './list-table';
 import { fitText, line, textLines, type Label, type PageArt, type PathStep } from './page-art';
 import { MM } from './pdf-crop';
 import type { PdfTextFonts } from './pdf-text';
@@ -41,36 +41,33 @@ function checkCards(cards: Card[]): Card[] {
 	return cards;
 }
 
-type Sides = [front: string, back?: string];
-
-/** The two sides of each line, or the whole line where this mark isn't in it. */
-function sides(text: string, mark: Mark): Sides[] {
-	if (mark === '-' || mark === '=' || mark === ':') {
-		const pattern = MARKS.find(([m]) => m === mark)![1];
-		return text.split('\n').map((l): Sides => {
-			const found = pattern.exec(l);
-			return found ? [l.slice(0, found.index), l.slice(found.index + found[0].length)] : [l];
-		});
-	}
-	// Someone typing "cat, small, furry" means everything after the first comma.
-	return splitCells(text, mark).map(([front = '', ...rest]): Sides =>
-		rest.length ? [front, rest.map((cell) => cell.trim()).filter(Boolean).join(mark === '\t' ? ' ' : `${mark} `)] : [front]
-	);
+/** A line's two sides, or all of it where this mark isn't in it. */
+function part(line: string, mark: Mark): string[] {
+	const found = MARKS.find(([m]) => m === mark)![1].exec(line);
+	return found ? [line.slice(0, found.index), line.slice(found.index + found[0].length)] : [line];
 }
 
 /** One card per line. Lines without both sides are counted, not guessed at. */
 export function readCards(input: string, separator: CardSeparator): { cards: Card[]; incomplete: string[] } {
 	const text = input.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
-	const mark = separator === 'auto' ? guessSeparator(text) : separator;
-	// Saved decks and tables are shown with tabs, which nobody can type here. So a line added to one may have another
-	// mark, and the tabs still count once another mark is chosen.
-	const lines = sides(text, mark).flatMap((l) => (l.length > 1 ? [l] : sides(l[0], mark === '\t' ? guessSeparator(l[0]) : '\t')));
+	const chosen = separator === 'auto' ? guessSeparator(text) : separator;
+	const readers = { '\t': rowReader('\t'), ',': rowReader(','), ';': rowReader(';'), '|': rowReader('|') };
 	const incomplete: string[] = [];
 	const cards: Card[] = [];
-	for (const [front, back = ''] of lines) {
-		const card = { front: clean(front), back: clean(back), known: false };
+	for (let at = 0; at < text.length; ) {
+		// Saved decks and tables are shown with tabs, which nobody can type here. So a tab always parts the two sides, whatever
+		// else is in them, and the mark is for lines added by hand. In a deck, each of those may have its own.
+		const row = readers['\t'](text, at);
+		const filled = row.cells.filter((cell) => cell.trim());
+		const mark = chosen === '\t' && row.cells.length < 2 ? guessSeparator(row.cells[0]!) : chosen;
+		const tabbed = mark === '\t' || filled.length > 1;
+		const { cells, next } = tabbed ? row : mark === '-' || mark === '=' || mark === ':' ? { cells: part(filled[0] ?? '', mark), next: row.next } : readers[mark](text, at);
+		// Someone typing "cat, small, furry" means everything after the first comma.
+		const [front = '', ...rest] = cells;
+		const card = { front: clean(front), back: clean(rest.map((cell) => cell.trim()).filter(Boolean).join(tabbed ? ' ' : `${mark} `)), known: false };
 		if (card.front && card.back) cards.push(card);
 		else if (card.front || card.back) incomplete.push((card.front || card.back).slice(0, 60));
+		at = next;
 	}
 	return { cards: checkCards(cards), incomplete };
 }
@@ -121,7 +118,9 @@ export function cardsFromRows(rows: string[][], front?: number, back?: number, h
 /** A file's cards. Only CSV and TSV files promise columns: in a text file with “dog - chien, toutou” the comma is part of the answer. */
 export async function readCardFile(file: TFile): Promise<FoundCards> {
 	const columns = /^[ct]sv$/.test(extOf(file.name)) || file.type === 'text/csv';
-	let rows = await readListFile(file, columns ? 'auto' : 'line', maxCards);
+	// Our own export is CSV to the letter, so any card comes back as it was.
+	const own = /^\ufeff?Front[,;\t]Back[,;\t]Known\s/.test(await file.blob.slice(0, 40).text());
+	let rows = await readListFile(file, columns ? 'auto' : 'line', maxCards, own ? 'csv' : undefined);
 	if (!columns && rows[0]!.length === 1 && rows[0]![0]!.includes('\t')) rows = await readListFile(file, '\t', maxCards);
 	if (rows[0]!.length > 1) return cardsFromRows(rows);
 	// A single column holds lines like the typed ones, so they're read the same way.

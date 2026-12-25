@@ -244,14 +244,22 @@
 						<summary>{tr('How to put it together')}</summary>
 						<ol>
 							<li>
-								{tr(
-									'Cut along the solid marks on the left edge of each sheet that has a neighbour on its left, and on the top edge of each that has one above.'
-								)}
+								{p.marks
+									? tr(
+											'Cut along the solid marks on the left edge of each sheet that has a neighbour on its left, and on the top edge of each that has one above.'
+										)
+									: tr(
+											'Cut off the white edge on the left of each sheet that has a neighbour on its left, and at the top of each that has one above.'
+										)}
 							</li>
 							<li>
-								{tr(
-									'Go along each row in order. Glue each sheet over the one before it, with its edge on the dashed marks.'
-								)}
+								{p.marks && p.overlap
+									? tr(
+											'Go along each row in order. Glue each sheet over the one before it, with its edge on the dashed marks.'
+										)
+									: tr(
+											'Go along each row in order. Glue each sheet over the one before it, so that the picture lines up.'
+										)}
 							</li>
 							<li>{tr('Join the rows from top to bottom the same way.')}</li>
 						</ol>

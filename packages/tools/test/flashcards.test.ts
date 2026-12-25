@@ -44,6 +44,23 @@ describe('reading cards', () => {
 		expect(readCards(lines, '=')).toMatchObject({ cards: deck(2), incomplete: ['sun - soleil'] });
 	});
 
+	it('keeps cards with line breaks whole in an opened deck, whichever mark is chosen', () => {
+		const cards = [{ front: 'traffic light', back: 'red\nyellow\nblue', known: false }, { front: 'well - known', back: '"a", b; c\n\nd: e', known: false }];
+		for (const mark of ['auto', '\t', '-', '=', ':', ',', ';', '|'] as const) {
+			expect(readCards(cardsText(cards), mark), mark).toEqual({ cards, incomplete: [] });
+			expect(readCards(`${cardsText(cards)}\nsun - soleil`, mark).cards.slice(0, 2), mark).toEqual(cards);
+		}
+	});
+
+	it('never lets one quotation mark on its own reach for another rows below', async () => {
+		const typed = 'dog,chien\nhound,"\ncat,chat\nkitty,"\nsun,soleil';
+		expect(pairs(typed).map(([front]) => front)).toEqual(['dog', 'hound', 'cat', 'kitty', 'sun']);
+		expect((await readCardFile(file('words.csv', '', typed))).cards).toHaveLength(5);
+		// But our own export is exact CSV, where a card may start with a comma.
+		const cards = [{ front: 'comma', back: ',', known: true }, { front: ', and', back: ',\nor a line,\nthen another,', known: false }];
+		expect((await readCardFile(file('deck.csv', '', `\ufeff${cardsCsv(cards)}`))).cards).toEqual(cards);
+	});
+
 	it('keeps several lines on one side when they’re quoted', () => {
 		const { cards } = readCards('Primary colours\t"red\nyellow\nblue"', 'auto');
 		expect(cards[0]!.back).toBe('red\nyellow\nblue');

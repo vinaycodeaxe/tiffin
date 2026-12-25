@@ -37,6 +37,8 @@
 	let separator = $state<Separator>('auto');
 	let error = $state<UiMessage>('');
 	let status = $state<UiMessage>('');
+	/** Cut or damaged before the list got here. They'd print as they show. */
+	const damaged = $derived(text.split('\ufffd').length - 1);
 	let turn = 0;
 
 	function renew(between: Separator = 'auto') {
@@ -61,7 +63,7 @@
 		}
 		return settle(() => {
 			try {
-				onrows(readRows(input, between, most));
+				onrows(readRows(input, between, most, 'ditto'));
 				error = '';
 			} catch (e) {
 				if (!(e instanceof ToolError)) throw e;
@@ -76,7 +78,7 @@
 		status = 'Reading the list…';
 		error = '';
 		try {
-			const rows = await readListFile(file, 'auto', most);
+			const rows = await readListFile(file, 'auto', most, 'ditto');
 			if (id !== turn) return;
 			// Shown as text, so an opened list can be corrected like a typed one.
 			const opened = rowsText(rows);
@@ -126,6 +128,13 @@
 	<p role="alert">{tr(error)}</p>
 {:else if status}
 	<p role="status" class="hint">{tr(status)}</p>
+{/if}
+{#if damaged}
+	<p role="alert">
+		{tr('Letters that are damaged in this file: {count}. They show as �.', {
+			count: damaged.toLocaleString()
+		})}
+	</p>
 {/if}
 {#if text.trim()}
 	<label>

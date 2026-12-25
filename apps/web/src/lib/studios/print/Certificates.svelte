@@ -58,6 +58,7 @@
 	const list = $derived(rows.length ? withHeadings(rows, headed) : undefined);
 	const empty = { headers: ['Name', 'Award', 'Date'], rows: [] as string[][] };
 	const people = $derived(list ?? empty);
+	const columns = $derived(guessColumns(people.headers, people.rows));
 	const brief = (line: string) => (line.length > 60 ? `${line.slice(0, 60)}…` : line);
 
 	// The page
@@ -107,7 +108,7 @@
 
 	function start() {
 		const kind = designs.find((d) => d.id === design);
-		fields = starterFields(kind, people.headers, page.width, page.height, ink);
+		fields = starterFields(kind, people.headers, page.width, page.height, ink, people.rows);
 		started = JSON.stringify(fields);
 	}
 
@@ -286,9 +287,7 @@
 
 	// Saving
 	let namedBy = $state<string>();
-	const nameColumn = $derived(
-		Math.max(0, people.headers.indexOf(namedBy ?? guessColumns(people.headers).name ?? ''))
-	);
+	const nameColumn = $derived(Math.max(0, people.headers.indexOf(namedBy ?? columns.name ?? '')));
 	const job = $derived<CertificateJob>({
 		...page,
 		background,
@@ -503,7 +502,7 @@
 					whole
 					art={sheet.art}
 					label={tr('Certificate for {name}', {
-						name: fillField({ text: `{${guessColumns(people.headers).name}}` }, people.headers, row)
+						name: fillField({ text: `{${columns.name}}` }, people.headers, row)
 					})}
 				>
 					{#snippet behind()}

@@ -40,6 +40,7 @@ export interface PosterPlan {
 	rows: number;
 	/** From the edge of the paper to the picture. */
 	margin: number;
+	overlap: number;
 	marks: boolean;
 	/** From one sheet's edge to the next one's, across and down. */
 	stepX: number;
@@ -93,7 +94,7 @@ export function posterPlan(width: number, height: number, o: PosterPaper): Poste
 		const y = row * stepY;
 		sheets.push({ name: rowName(row) + (column + 1), row, column, x, y, width: Math.min(areaX, width - x), height: Math.min(areaY, height - y) });
 	}
-	return { width, height, columns, rows, margin, marks: o.marks, stepX, stepY, sheet, landscape, sheets };
+	return { width, height, columns, rows, margin, overlap: o.overlap, marks: o.marks, stepX, stepY, sheet, landscape, sheets };
 }
 
 /** The largest size, in millimetres, that a picture of this shape reaches on so many sheets, and which way they turn. */
@@ -152,12 +153,13 @@ export function sheetArt(plan: PosterPlan, s: PosterSheet): PageArt {
 	return { width: sheet.w, height: sheet.h, shapes, labels };
 }
 
-const STEPS = [
+/** How to put the sheets together, by the marks that are on them. */
+const joining = ({ marks, overlap }: PosterPlan) => [
 	'1. Print every page at actual size (100%), on one side of the paper.',
 	'2. Trim the left edge of each sheet that has a neighbour on its left, and the top',
-	'    edge of each sheet that has a neighbour above. Cut along the solid marks.',
+	`    edge of each sheet that has a neighbour above. Cut ${marks ? 'along the solid marks' : 'off the white edge'}.`,
 	'3. Join the sheets in order. Glue each trimmed edge over the sheet before it, so',
-	'    the edge meets the dashed marks.'
+	`    ${marks && overlap ? 'the edge meets the dashed marks' : 'the picture lines up'}.`
 ];
 
 /** Where each sheet ends and what it's called, over a picture of the poster drawn at this scale. */
@@ -191,13 +193,14 @@ export function guideArt(plan: PosterPlan, unit: 'cm' | 'in'): { art: PageArt; p
 	const m = Math.max(12, plan.margin);
 	const size = (mm: number) => (unit === 'in' ? (mm / 25.4).toFixed(1) : (mm / 10).toFixed(1)).replace(/\.0$/, '');
 	const text = Math.min(9, ((w - 2 * m) / 128) * 9);
+	const how = joining(plan);
 	const labels: Label[] = [
 		{ text: `Poster guide: ${size(plan.width)} × ${size(plan.height)} ${unit}`, x: m, y: m + 5, size: 15, bold: true },
 		{ text: `${plan.columns} across × ${plan.rows} down, ${plan.sheets.length} ${plan.sheets.length === 1 ? 'sheet' : 'sheets'}`, x: m, y: m + 11, size: 10 },
-		...STEPS.map((step, i): Label => ({ text: step, x: m, y: h - m - (STEPS.length - 1 - i) * text * 0.5, size: text }))
+		...how.map((step, i): Label => ({ text: step, x: m, y: h - m - (how.length - 1 - i) * text * 0.5, size: text }))
 	];
 	const top = m + 16;
-	const room = h - m - STEPS.length * text * 0.5 - 4 - top;
+	const room = h - m - how.length * text * 0.5 - 4 - top;
 	const scale = Math.min((w - 2 * m) / plan.width, room / plan.height);
 	const place = { x: (w - plan.width * scale) / 2, y: top + (room - plan.height * scale) / 2, width: plan.width * scale, height: plan.height * scale };
 	const map = posterMap(plan, place, scale, 0.3);
