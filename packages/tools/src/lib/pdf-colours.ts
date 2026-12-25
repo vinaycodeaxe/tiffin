@@ -737,7 +737,7 @@ export class PrintRecolourer {
 					bottom: [left, bottom + 0.25, right, bottom + 0.25], top: [left, top - 0.25, right, top - 0.25]
 				};
 				const along = [...sides].map((side) => lines[side].map(pdfNumber)).map(([x, y, toX, toY]) => `${x} ${y} m ${toX} ${toY} l`);
-				const end = [encode(`${name} 0 g${undo ? ` q ${undo.map(exact).join(' ')} cm 0.5 w ${along.join(' ')} S` : ''}`)];
+				const end: Uint8Array[] = [encode(`${name} 0 g${undo ? ` q ${undo.map(exact).join(' ')} cm 0.5 w ${along.join(' ')} S` : ''}`)];
 				for (let at = clips; undo && at; at = at.outer) {
 					if (!at.box.loose) continue;
 					this.spend(at.source.length * 4 + 200);

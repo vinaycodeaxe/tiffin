@@ -1,5 +1,5 @@
 import { constants, deflateSync } from 'node:zlib';
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../src/lib/color';
 import { looksDrawn, pageTone, PrintRecolourer, recolourPixels, swapLight, toGrey, type PictureCodec, type PrintMode, type Rgb } from '../src/lib/pdf-colours';
@@ -581,7 +581,7 @@ describe('PDF print colours', () => {
 			page.node.set(PDFName.Resources, doc.context.obj({ Font: { F }, XObject: { Outer: outer, Inner: inner, Pic } }));
 		}
 		await recolour(doc, 'grey');
-		const design = (dict: PDFDict, name: string) => dict.lookup(n('XObject'), PDFDict).lookup(n(name), PDFRawStream).dict.lookup(PDFName.Resources, PDFDict);
+		const design = (dict: PDFDict, name: string) => dict.lookup(n('XObject'), PDFDict).lookup(n(name), PDFStream).dict.lookup(PDFName.Resources, PDFDict);
 		const shown = doc.getPages().map((page) => {
 			const used = design(design(page.node.Resources()!, 'Outer'), 'Inner');
 			return { Pic: used.lookup(n('XObject'), PDFDict).get(n('Pic')), F: used.lookup(n('Font'), PDFDict).get(n('F')) };
