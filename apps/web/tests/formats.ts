@@ -14,9 +14,10 @@ export const fixture = (name: string): Buffer =>
 /**
  * Fail on any WCAG 2.2 AA violation axe can detect on the page as it is now. Like the "… has no detectable
  * accessibility violations" tests, it runs in Chromium and on phones, not in desktop WebKit: axe's results
- * barely depend on the engine.
+ * barely depend on the engine. `placed`: controls that must lie where a document or picture has them, however
+ * small and close together. WCAG lets those off the size of a touch target, and axe can't tell.
  */
-export async function expectAccessible(page: Page): Promise<void> {
+export async function expectAccessible(page: Page, placed?: string): Promise<void> {
 	if (test.info().project.name === 'webkit') return;
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 	// Wait for focus scrolling to settle before axe measures targets passing under the sticky bars.
@@ -29,12 +30,21 @@ export async function expectAccessible(page: Page): Promise<void> {
 	// A target scrolled halfway under the header or the phone's tab bar isn't a small target.
 	const bars = page.locator('header.top, nav.tabbar');
 	await bars.evaluateAll((all) => all.forEach((bar) => (bar.style.position = 'static')));
-	const results = await new AxeBuilder({ page })
-		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-		.analyze();
+	const all = new AxeBuilder({ page }).withTags([
+		'wcag2a',
+		'wcag2aa',
+		'wcag21a',
+		'wcag21aa',
+		'wcag22aa'
+	]);
+	const { violations } = await (placed ? all.disableRules('target-size') : all).analyze();
+	if (placed) {
+		const others = new AxeBuilder({ page }).withRules('target-size').exclude(placed);
+		violations.push(...(await others.analyze()).violations);
+	}
 	await bars.evaluateAll((all) => all.forEach((bar) => bar.style.removeProperty('position')));
 	expect(
-		results.violations.map(
+		violations.map(
 			(v) => `${v.id}: ${v.nodes.length} × ${v.help} — ${v.nodes[0]?.target.join(' ')}`
 		)
 	).toEqual([]);

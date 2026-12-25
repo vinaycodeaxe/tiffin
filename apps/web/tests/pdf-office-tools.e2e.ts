@@ -29,12 +29,12 @@ async function save(page: Page, name = 'Download') {
 /** Nothing went onto the shelf, though the visitor keeps one. */
 const shelved = (page: Page) => page.evaluate(() => sessionStorage.getItem('test:shelf-write'));
 
-/** The page fits its width, and axe finds nothing. */
-async function tidy(page: Page) {
+/** The page fits its width, and axe finds nothing. For `placed`, see expectAccessible(). */
+async function tidy(page: Page, placed?: string) {
 	await expect
 		.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
 		.toBeLessThanOrEqual(0);
-	await expectAccessible(page);
+	await expectAccessible(page, placed);
 }
 
 /** Bookmarks as pdf.js reads them: title, page number and the bookmarks inside. */
@@ -144,7 +144,7 @@ test('PDF form maker: finds the blanks, takes a field from the keyboard, and oth
 	await details.getByLabel('Answers, one on each line').fill('North\nSouth');
 	await details.getByRole('checkbox', { name: 'Must be filled in' }).check();
 	await expect(list.getByRole('listitem')).toHaveCount(11);
-	await tidy(page);
+	await tidy(page, '.sheet .field');
 
 	await button(page, 'Make the form (11)').click();
 	await expect(page.getByRole('img', { name: 'The form, page 1' })).toBeVisible();
