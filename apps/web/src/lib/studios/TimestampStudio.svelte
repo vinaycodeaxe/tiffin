@@ -341,7 +341,7 @@
 	{:else}
 		<section class="card pane" aria-label={tr('Add or subtract time')}>
 			<label class="field">
-				<span class="label">{tr('Start')}</span>
+				<span class="label">{tr('Start date')}</span>
 				<input
 					dir="ltr"
 					id="add-base"

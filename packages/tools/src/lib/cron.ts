@@ -232,7 +232,7 @@ export function parseCron(input: string): Cron {
 }
 
 // Schedule descriptions
-const ORD = ['', uiLabel('first'), uiLabel('second'), uiLabel('third'), uiLabel('fourth'), uiLabel('fifth')];
+const ORD = ['', uiLabel('1st'), uiLabel('2nd'), uiLabel('3rd'), uiLabel('4th'), uiLabel('5th')];
 
 const list = (items: string[], tr: Translator) => items.length <= 1 ? items.join('') :
 	tr('{items} and {last}', { items: items.slice(0, -1).join(', '), last: items.at(-1) });

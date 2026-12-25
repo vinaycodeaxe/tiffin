@@ -407,7 +407,7 @@ export const format = defineTool({
 	params: [],
 	seo: {
 		answer: 'Format code with Prettier (JavaScript, TypeScript, JSON, CSS, SCSS, Less, HTML, Vue, Markdown, YAML, GraphQL), SQL in 12 dialects and XML — or minify JavaScript, CSS, HTML, JSON, SQL and XML. Your code never leaves the browser.',
-		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format or Minify, check XML, or explore a static preview and examples.', 'Copy the result or download it.'],
+		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format code or Minify, check XML, or explore a static preview and examples.', 'Copy the result or download it.'],
 		faq: [{ q: 'Is it safe to paste private code?', a: 'Yes. Formatting runs in a background worker on your device; nothing is uploaded or logged.' }]
 	}
 });

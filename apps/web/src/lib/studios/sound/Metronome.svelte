@@ -171,14 +171,14 @@
 					<select class="input" bind:value={pattern[i]}>
 						<option value="accent">{tr('Accent')}</option>
 						<option value="normal">{tr('Normal')}</option>
-						<option value="rest">{tr('Rest')}</option>
+						<option value="rest">{tr('Silent beat')}</option>
 					</select>
 				</label>
 			{/each}
 		</div>
 		<p class="hint">
 			{tr(
-				'Accents are higher and louder. Rests count silently. Move the sliders while playing, or set volume to zero for a visual beat. Typing a tempo, changing the bar length or leaving this tab stops the clock.'
+				'Accents are higher and louder. Silent beats are counted but not played. Move the sliders while playing, or set volume to zero for a visual beat. Typing a tempo, changing the bar length or leaving this tab stops the clock.'
 			)}
 		</p>
 	</section>

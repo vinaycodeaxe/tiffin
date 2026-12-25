@@ -226,7 +226,7 @@
 		bind:value={tab}
 		options={[
 			{ value: 'draw', label: 'Draw', icon: 'pen-line' },
-			{ value: 'type', label: 'Type', icon: 'type' },
+			{ value: 'type', label: 'Type it', icon: 'type' },
 			{ value: 'upload', label: 'Upload', icon: 'image-plus' }
 		]}
 	/>

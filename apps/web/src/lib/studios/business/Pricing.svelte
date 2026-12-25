@@ -88,13 +88,13 @@
 					['Cost per unit', fmt.amount(r.cost)],
 					['Selling price', fmt.amount(r.price)],
 					[uiLabel('Profit per unit'), fmt.amount(r.profit)],
-					['Margin', fmt.percent(r.margin, uiLabel('Undefined: zero price'))],
+					[uiLabel('Profit margin'), fmt.percent(r.margin, uiLabel('Undefined: zero price'))],
 					[uiLabel('Markup'), fmt.percent(r.markup, uiLabel('Undefined: zero cost'))]
 				]}
 			/>
 			<p class="hint muted">
 				{tr(
-					'Profit is selling price minus cost. Margin divides profit by selling price; markup divides it by cost.'
+					'Profit is selling price minus cost. Profit margin divides profit by selling price; markup divides it by cost.'
 				)}
 			</p>
 		{/if}

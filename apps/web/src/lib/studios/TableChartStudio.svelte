@@ -101,8 +101,8 @@
 				label={tr('Chart style')}
 				bind:value={chart}
 				options={[
-					{ value: 'bar', label: 'Bar' },
-					{ value: 'line', label: 'Line' }
+					{ value: 'bar', label: 'Bar chart' },
+					{ value: 'line', label: 'Line chart' }
 				]}
 			/>
 		</div>
@@ -142,8 +142,8 @@
 				bind:clientWidth={previewWidth}
 				hidden={!!drawingError}
 				role="img"
-				aria-label={tr('{value} chart: {title}. Values in the table below.', {
-					value: chart === 'bar' ? tr('Bar') : tr('Line'),
+				aria-label={tr('{value}: {title}. Values in the table below.', {
+					value: chart === 'bar' ? tr('Bar chart') : tr('Line chart'),
 					title
 				})}
 			>

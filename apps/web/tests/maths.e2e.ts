@@ -111,21 +111,21 @@ test('random draw: formatted inclusive samples, duplicate tickets, shuffle, dice
 	await field(page, 'Maximum').fill('2');
 	await count.fill('3');
 	await page.getByRole('checkbox', { name: 'Without replacement' }).press('Space');
-	await button(page, 'Draw').press('Enter');
+	await button(page, 'Pick at random').press('Enter');
 	await expect(alert(page)).toContainText('Only 2 distinct');
 	await count.fill('2');
-	await button(page, 'Draw').click();
+	await button(page, 'Pick at random').click();
 	expect((await results.inputValue()).split('\n').sort()).toEqual(['001', '002']);
 	await button(page, '0.00–1.00').click();
 	await expect(results).toHaveCount(0);
 	await field(page, 'Minimum').fill('0.99');
-	await button(page, 'Draw').click();
+	await button(page, 'Pick at random').click();
 	expect((await results.inputValue()).split('\n').sort()).toEqual(['0.99', '1.00']);
 	await mode.selectOption('list');
 	await expect(results).toHaveCount(0);
 	const entries = field(page, 'Entries (one per line)');
 	await entries.fill('PrivateOrchid\nFern\nFern');
-	await button(page, 'Draw').click();
+	await button(page, 'Pick at random').click();
 	expect((await results.inputValue()).split('\n').sort()).toEqual(['Fern', 'PrivateOrchid']);
 	await mode.selectOption('shuffle');
 	await button(page, 'Shuffle').click();
@@ -310,10 +310,10 @@ test('clock: explicit start, lap deltas, pause and delayed countdown and focus c
 	await field(page, 'Rounds (1–100)').fill('4');
 	await press('Start');
 	await page.clock.fastForward(5250);
-	await expect(time).toHaveAccessibleName('Rest · round 2 of 4');
+	await expect(time).toHaveAccessibleName('Rest time · round 2 of 4');
 	await expect(time).toHaveText('00:00:00.750');
 	await page.clock.fastForward(4250);
-	await expect(time).toHaveAccessibleName('Focus · round 4 of 4');
+	await expect(time).toHaveAccessibleName('Focus time · round 4 of 4');
 	await expect(time).toHaveText('00:00:01.500');
 	await page.clock.fastForward(1500);
 	await expect(time).toHaveAccessibleName('All rounds complete');
@@ -449,7 +449,7 @@ test(
 		await page.goto(`${timestamp}#add`);
 		await expect(radio(page, 'Add / subtract')).toBeChecked();
 		await field(page, 'Time zone for dates without an offset').fill('UTC');
-		await field(page, 'Start').fill('2024-01-31');
+		await field(page, 'Start date').fill('2024-01-31');
 		await field(page, 'How many').fill('1');
 		await select(page, 'Unit').selectOption('months');
 		await expect(page.getByRole('region', { name: 'Add or subtract time' })).toContainText(
@@ -539,7 +539,7 @@ test(
 		await related(page)
 			.getByRole('link', { name: /^Random draw/ })
 			.click();
-		await expect(button(page, 'Draw')).toBeVisible();
+		await expect(button(page, 'Pick at random')).toBeVisible();
 	}
 );
 
@@ -572,7 +572,7 @@ test(
 		await page.goto(draw);
 		await select(page, 'Draw from').selectOption('list');
 		await field(page, 'Entries (one per line)').fill('PrivateOrchid');
-		await button(page, 'Draw').click();
+		await button(page, 'Pick at random').click();
 		await expect(field(page, 'Results')).toHaveValue('PrivateOrchid');
 		await page.goto(fractions);
 		await field(page, 'First value').fill('10/15');

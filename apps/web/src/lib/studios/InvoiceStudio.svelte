@@ -827,7 +827,7 @@
 					<input class="input" bind:value={doc.bank.bank} autocomplete="off" />
 				</label>
 				<label class="field">
-					<span class="label">{tr('Branch')}</span>
+					<span class="label">{tr('Bank branch')}</span>
 					<input class="input" bind:value={doc.bank.branch} autocomplete="off" />
 				</label>
 				<label class="field">

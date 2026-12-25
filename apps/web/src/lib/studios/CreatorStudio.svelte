@@ -59,7 +59,11 @@
 		{ name: uiLabel('Lagoon'), start: '#bcf792', middle: '#53dcce', end: '#4263dd' },
 		{ name: uiLabel('Graphite'), start: '#171b23', middle: '#363e4f', end: '#78839b' }
 	];
-	const channels = ['start', 'middle', 'end'] as const;
+	const channels = [
+		{ key: 'start', label: 'Start colour' },
+		{ key: 'middle', label: 'Middle colour' },
+		{ key: 'end', label: 'End colour' }
+	] as const;
 	const hex = /^#[0-9a-f]{6}$/i;
 	const isShot = $derived(mode === 'screenshot');
 	const isCard = $derived(mode === 'social');
@@ -492,7 +496,7 @@
 					<select class="input" bind:value={card.font}>
 						<option value="sans-bold">{tr('Bold')}</option>
 						<option value="serif">{tr('Serif')}</option>
-						<option value="mono">{tr('Mono')}</option>
+						<option value="mono">{tr('Monospace')}</option>
 					</select>
 				</label>
 				<label>{tr('Text colour')}<input type="color" bind:value={card.colour} /></label>
@@ -564,7 +568,9 @@
 					type="button"
 					title={tr(p.name)}
 					aria-label={tr('{name} palette', { name: tr(p.name) })}
-					aria-pressed={middle && stop === 50 && channels.every((key) => colours[key] === p[key])}
+					aria-pressed={middle &&
+						stop === 50 &&
+						channels.every(({ key }) => colours[key] === p[key])}
 					style:background="linear-gradient(125deg, {p.start}, {p.middle}, {p.end})"
 					onclick={() => {
 						colours = { ...p };
@@ -575,15 +581,13 @@
 			{/each}
 		</div>
 		<div class="colours">
-			{#each channels as key (key)}
+			{#each channels as { key, label } (key)}
 				{#if key !== 'middle' || middle || kind === 'mesh'}
-					{@const label = key === 'start' ? 'Start' : key === 'end' ? 'End' : 'Middle'}
 					<div>
 						<label>
 							{tr(label)}
 							<input
 								type="color"
-								aria-label={tr('{label} colour', { label: tr(label) })}
 								value={hex.test(colours[key]) ? colours[key] : '#000000'}
 								oninput={(e) => (colours[key] = e.currentTarget.value)}
 							/>
@@ -619,7 +623,7 @@
 		{#if kind === 'linear'}
 			{@render slider(uiLabel('Angle'), angle, 360, '°', (n) => (angle = n))}
 		{:else if kind === 'mesh'}
-			<p>{tr('Blend Start and Middle over the End colour.')}</p>
+			<p>{tr('The start and middle colours blend over the end colour.')}</p>
 			{@render slider(uiLabel('Start X'), firstX, 100, '%', (n) => (firstX = n))}
 			{@render slider(uiLabel('Start Y'), firstY, 100, '%', (n) => (firstY = n))}
 			{@render slider(uiLabel('Middle X'), secondX, 100, '%', (n) => (secondX = n))}

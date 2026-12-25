@@ -35,7 +35,7 @@
 	<section class="card pane" aria-labelledby="calendar-title">
 		<h2 id="calendar-title">{tr('Calendar dates')}</h2>
 		<Segmented
-			label={tr('Range')}
+			label={tr('Dates to count')}
 			bind:value={mode}
 			options={[
 				{ value: 'week', label: 'ISO week' },

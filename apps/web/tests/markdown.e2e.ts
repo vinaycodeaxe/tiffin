@@ -115,7 +115,7 @@ test.describe('Markdown editor', () => {
 		// Saved pages keep the picture's address; only Tiffin's own preview leaves it out.
 		expect(page_).toContain('src="https://example.org/map.png"');
 
-		const word = await save(page, 'Word');
+		const word = await save(page, 'Word document');
 		expect(word.name).toBe('document.docx');
 		const xml = readZip(word.data)['word/document.xml']!.toString();
 		expect(xml).toContain('Heading1');

@@ -1,13 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import {
-		phrase,
-		formatBytes,
-		ToolError,
-		uiLabel,
-		type UiMessage,
-		type TFile
-	} from '@tiffin/core';
+	import { phrase, formatBytes, ToolError, type UiMessage, type TFile } from '@tiffin/core';
 
 	import { layoutPdf, type PaperOptions } from '@tiffin/tools/lib/pdf-paper';
 	import type { ReviewPdf } from '@tiffin/tools/lib/pdf-review';
@@ -99,11 +92,9 @@
 			{tr('Paper size')}
 			<select class="input" bind:value={options.paper} onchange={discard}>
 				<option value="original">{tr('Keep each page size')}</option>
-				{#each ['A3', 'A4', 'A5', uiLabel('Letter'), uiLabel('Legal')] as size (size)}<option
-						value={size}
-					>
-						{tr(size)}
-					</option>{/each}
+				{#each ['A3', 'A4', 'A5'] as size (size)}<option value={size}>{size}</option>{/each}
+				<option value="Letter">{tr('US Letter')}</option>
+				<option value="Legal">{tr('US Legal')}</option>
 			</select>
 		</label>
 		<label>

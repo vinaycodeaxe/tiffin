@@ -380,8 +380,8 @@ export const trimMedia = defineTool({
 	ui: 'media-range',
 	next: ['media.redact', 'media.reframe', 'media.speed'],
 	params: [
-		{ id: 'start', label: 'Start', type: 'text', default: '0:00', placeholder: '0:00' },
-		{ id: 'end', label: 'End', type: 'text', default: '', placeholder: 'End of the clip' },
+		{ id: 'start', label: 'Start time', type: 'text', default: '0:00', placeholder: '0:00' },
+		{ id: 'end', label: 'End time', type: 'text', default: '', placeholder: 'End of the clip' },
 		{ id: 'mute', label: 'Remove the sound', type: 'boolean', default: false },
 		rotate,
 		flip,
@@ -427,8 +427,8 @@ export const videoToGif = defineTool({
 	memoryFactor: 4,
 	ui: 'media-range',
 	params: [
-		{ id: 'start', label: 'Start', type: 'text', default: '0:00', placeholder: '0:00' },
-		{ id: 'end', label: 'End', type: 'text', default: '', placeholder: '5 seconds after the start' },
+		{ id: 'start', label: 'Start time', type: 'text', default: '0:00', placeholder: '0:00' },
+		{ id: 'end', label: 'End time', type: 'text', default: '', placeholder: '5 seconds after the start' },
 		{ id: 'width', label: 'Width', type: 'number', default: 480, min: 80, max: 1080, unit: 'px' },
 		{ id: 'fps', label: 'Frames per second', type: 'range', default: 12, min: 2, max: 30 },
 		{ id: 'loop', label: 'Loop forever', type: 'boolean', default: true },
@@ -460,7 +460,7 @@ export const recorder = defineTool({
 	params: [],
 	seo: {
 		answer: 'Record your screen (with your voice), your camera or just your microphone in the browser. The recording stays on your device until you save it.',
-		steps: ['Choose screen, camera or microphone. For one still image, choose Photo.', 'Press Record and allow access when your browser asks. For a photo, open the camera and press Take photo.', 'Check the result before saving. You can also send a recording straight to the screen recording redactor.'],
+		steps: ['Choose screen, camera or microphone. For one still image, choose Photo.', 'Press Start recording and allow access when your browser asks. For a photo, open the camera and press Take photo.', 'Check the result before saving. You can also send a recording straight to the screen recording redactor.'],
 		limits: ['Screen recording needs a desktop browser; phones can record the camera and microphone.'],
 		faq: [{ q: 'Is there a time limit or watermark?', a: 'No. Recordings are kept in memory on your device, so very long ones depend on your device’s memory.' }]
 	}
@@ -558,8 +558,8 @@ export const audioTool = defineTool({
 				{ value: 'm4r', label: 'iPhone ringtone (.m4r)' }
 			]
 		},
-		{ id: 'start', label: 'Start', type: 'text', default: '0:00', placeholder: '0:00' },
-		{ id: 'end', label: 'End', type: 'text', default: '', placeholder: 'End of the file' },
+		{ id: 'start', label: 'Start time', type: 'text', default: '0:00', placeholder: '0:00' },
+		{ id: 'end', label: 'End time', type: 'text', default: '', placeholder: 'End of the file' },
 		{ id: 'fadeIn', label: 'Fade in', type: 'range', default: 0, min: 0, max: 10, step: 0.5, unit: 's' },
 		{ id: 'fadeOut', label: 'Fade out', type: 'range', default: 0, min: 0, max: 10, step: 0.5, unit: 's' },
 		{ id: 'normalize', label: 'Even out the volume (peak normalise)', type: 'boolean', default: false },

@@ -62,11 +62,11 @@
 				)}
 			</p>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class="scroll" role="region" aria-label={tr('Split details')} tabindex="0">
+			<div class="scroll" role="region" aria-label={tr('Split times')} tabindex="0">
 				<table aria-label={tr('Split times')}>
 					<thead>
 						<tr>
-							<th scope="col">{tr('Split')}</th>
+							<th scope="col">{tr('Split number')}</th>
 							<th scope="col" class="num">{tr('Length ({unit})', { unit })}</th>
 							<th scope="col" class="num">{tr('Mark ({unit})', { unit })}</th>
 							<th scope="col" class="num">{tr('Time')}</th>

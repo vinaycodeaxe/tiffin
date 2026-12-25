@@ -293,7 +293,7 @@ test.describe('display preferences', () => {
 			const editor = page.locator('#json-in');
 			const input = '{"Settings":"Tools","name":"{title} <b>kept</b>"}';
 			await editor.fill(input);
-			await page.getByRole('radio', { name: 'Format', exact: true }).click();
+			await page.getByRole('radio', { name: 'Formatted', exact: true }).click();
 			const canonical = await page.locator('link[rel="canonical"]').getAttribute('href');
 			const url = page.url();
 			await expect(picker(page)).toHaveAccessibleName(/Interface language.*English/);
@@ -327,7 +327,7 @@ test.describe('display preferences', () => {
 			);
 			await expect(editor).toHaveValue(input);
 			await expect(editor).toHaveCSS('direction', 'ltr');
-			await expect(page.getByRole('radio', { name: ar.Format!, exact: true })).toBeChecked();
+			await expect(page.getByRole('radio', { name: ar.Formatted!, exact: true })).toBeChecked();
 			await expect(page.locator('pre.out')).toContainText('"Settings": "Tools"');
 			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', canonical!);
 			expect(page.url()).toBe(url);

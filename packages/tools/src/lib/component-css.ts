@@ -1,7 +1,11 @@
+import { phrase, uiLabel } from '@tiffin/core';
 import { contrastRatio, formatRatio, parseColor } from './color';
 
 export const states = ['Rest', 'Hover', 'Focus', 'Pressed', 'Disabled'] as const;
 export type State = (typeof states)[number];
+export const stateNames: Record<State, string> = {
+	Rest: uiLabel('Normal state'), Hover: uiLabel('Hover'), Focus: uiLabel('Focused'), Pressed: uiLabel('Pressed'), Disabled: uiLabel('Disabled')
+};
 export interface Shadow {
 	x: number;
 	y: number;
@@ -65,12 +69,12 @@ export function componentCss(model: ComponentStyle, selected: State) {
 	const rules: string[] = [];
 	for (const state of states) {
 		const { ink, fill, border, shadows } = model.states[state];
-		if (![ink, fill, border].every(colour)) return { error: `Use six-digit HEX colours for ${state}.` } as const;
+		if (![ink, fill, border].every(colour)) return { error: phrase('Use six-digit HEX colours for {state}.', { state: phrase(stateNames[state]) }) } as const;
 		const layers: string[] = [];
 		for (const layer of shadows) {
 			if (![layer.x,layer.y,layer.spread].every(n => valid(n,-64,64)) || !valid(layer.blur,0,128) ||
 				!valid(layer.opacity,0,100) || !colour(layer.ink))
-				return { error: `Check the ${state} shadow. Use whole pixels from −64 to 64, blur 0–128 and opacity 0–100%.` } as const;
+				return { error: phrase('Check the {state} shadow. Use whole pixels from −64 to 64, blur 0–128 and opacity 0–100%.', { state: phrase(stateNames[state]) }) } as const;
 			const alpha = Math.round(255 * layer.opacity / 100).toString(16).padStart(2,'0');
 			layers.push(`${layer.inset ? 'inset ' : ''}${layer.x}px ${layer.y}px ${layer.blur}px ${layer.spread}px ${layer.ink}${alpha}`);
 		}
