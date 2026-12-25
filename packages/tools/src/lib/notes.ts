@@ -16,6 +16,8 @@ export const NOTE_LIMITS = {
 	notes: 500,
 	/** All notes together. Every backup within this limit can be imported again. */
 	total: 5_000_000,
+	/** Undo and other tabs can take the notes this many over the limits. A backup of them still fits an empty notepad. */
+	spare: 10,
 	file: 40 * 1024 * 1024
 };
 const FORMAT = 'tiffin-notes';
@@ -50,10 +52,10 @@ export function searchNotes(notes: readonly Note[], query: string): Note[] {
 }
 
 /** Why these notes can't all be kept, or null. */
-export function overLimit(notes: readonly Note[]): ToolError | null {
-	if (notes.length > NOTE_LIMITS.notes) return new ToolError(phrase('The notepad holds up to {limit} notes. Export and delete some first.', { limit: NOTE_LIMITS.notes }));
-	if (notes.some((n) => n.text.length > NOTE_LIMITS.chars)) return new ToolError(phrase('One note can have up to {limit} characters.', { limit: NOTE_LIMITS.chars }));
-	if (notes.reduce((sum, n) => sum + n.text.length, 0) > NOTE_LIMITS.total) return new ToolError(phrase('All notes together can have up to {limit} characters. Export and delete some first.', { limit: NOTE_LIMITS.total }));
+export function overLimit(notes: readonly Note[], spare = 0): ToolError | null {
+	if (notes.length > NOTE_LIMITS.notes + spare) return new ToolError(phrase('The notepad holds up to {limit} notes. Export and delete some first.', { limit: NOTE_LIMITS.notes }));
+	if (notes.some((n) => n.text.length > NOTE_LIMITS.chars)) return new ToolError(phrase('One note can have up to {limit} characters.', { limit: NOTE_LIMITS.chars.toLocaleString('en-US') }));
+	if (notes.reduce((sum, n) => sum + n.text.length, 0) > NOTE_LIMITS.total + spare * NOTE_LIMITS.chars) return new ToolError(phrase('All notes together can have up to {limit} characters. Export and delete some first.', { limit: NOTE_LIMITS.total.toLocaleString('en-US') }));
 	return null;
 }
 
@@ -94,7 +96,7 @@ export function importNotes(existing: readonly Note[], fileName: string, source:
 	}
 	const seen = new Set(existing.map((n) => n.text));
 	const notes = found.filter((n) => n.text.trim() && !seen.has(n.text) && !!seen.add(n.text));
-	const problem = overLimit([...existing, ...notes]);
+	const problem = overLimit([...existing, ...notes], existing.length ? 0 : NOTE_LIMITS.spare);
 	if (problem) throw problem;
 	return { notes, skipped: found.length - notes.length };
 }

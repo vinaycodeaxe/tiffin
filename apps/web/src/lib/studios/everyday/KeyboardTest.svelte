@@ -71,15 +71,14 @@
 		// Before the page's own shortcuts, and before Tab or the space bar can move away.
 		e.preventDefault();
 		e.stopImmediatePropagation();
-		if (!e.code) {
-			unnamed = true;
-			return;
-		}
 		if (e.repeat) return;
 		const now = performance.now();
-		seen = keyDown(seen, e.code, now);
-		last = e.code;
-		if (e.code !== 'Escape') escaped = 0;
+		if (e.code) {
+			seen = keyDown(seen, e.code, now);
+			last = e.code;
+		} else unnamed = true;
+		// Another key, such as Caps Lock, can be set to act as Esc.
+		if (e.code !== 'Escape' && e.key !== 'Escape') escaped = 0;
 		else if (escaped && now - escaped < 700) {
 			escaped = 0;
 			void stop();

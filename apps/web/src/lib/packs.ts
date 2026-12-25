@@ -221,6 +221,8 @@ export async function downloadPack(
 		headers.set('Content-Length', String(blob.size));
 		await cache.put(url, new Response(blob, { headers }));
 	}
+	// enginePacks() needs it offline. On a first visit no service worker was there yet to save it.
+	if (p.kind === 'engine') await cache.add(assetUrl(VENDOR_MANIFEST));
 	onProgress(1);
 }
 

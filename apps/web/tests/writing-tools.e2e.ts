@@ -93,6 +93,57 @@ test.describe('private notepad', () => {
 		await other.close();
 	});
 
+	test('keeps text it can’t save, asks before losing it, and saves it once there’s room', async ({
+		page
+	}) => {
+		await open(page);
+		const note = page.getByLabel('Your note', { exact: true });
+		await note.fill('An older note');
+		await saved(page);
+		// A paste that doesn't fit is refused, not cut short.
+		await note.fill('x'.repeat(100_001));
+		await expect(page.getByRole('alert')).toContainText('Text unchanged');
+		await expect(note).toHaveValue('An older note');
+
+		await showList(page);
+		await button(page, 'New note').click();
+		await page.evaluate(() => {
+			// eslint-disable-next-line @typescript-eslint/unbound-method -- put back below
+			const put = IDBObjectStore.prototype.put;
+			IDBObjectStore.prototype.put = function () {
+				this.transaction.abort();
+				return undefined as never;
+			};
+			addEventListener('room', () => (IDBObjectStore.prototype.put = put), { once: true });
+		});
+		await note.fill('unsaved-canary');
+		await expect(page.getByText('Not saved').last()).toBeVisible();
+		let question = '';
+		page.once('dialog', (dialog) => {
+			question = dialog.message();
+			void dialog.dismiss();
+		});
+		await page.getByRole('banner').getByRole('link', { name: 'Tiffin — home' }).click();
+		await expect.poll(() => question).toContain('isn’t saved');
+		await expect(note).toHaveValue('unsaved-canary');
+		const [backup] = await Promise.all([
+			page.waitForEvent('download'),
+			button(page, 'Export all notes').click()
+		]);
+		expect(String(await downloaded(backup))).toContain('unsaved-canary');
+
+		// Other notes still open, and deleting one makes room.
+		await showList(page);
+		await page.getByRole('button', { name: /^An older note/ }).click();
+		await expect(note).toHaveValue('An older note');
+		await page.evaluate(() => dispatchEvent(new Event('room')));
+		await button(page, 'Delete').click();
+		await page.getByRole('button', { name: /^unsaved-canary/ }).click();
+		await expect(note).toHaveValue('unsaved-canary');
+		await saved(page);
+		await expect(page.getByText('Not saved')).toHaveCount(0);
+	});
+
 	test('is listed in the Privacy center, where erasing takes a second tap', async ({ page }) => {
 		await open(page);
 		await page.getByLabel('Your note', { exact: true }).fill('erase-me-canary');
@@ -122,10 +173,14 @@ test(
 		await expect(page.getByText('7.5 MB download · 19.4 MB on this device')).toBeVisible();
 		expect(engine).toEqual([]);
 
+		await button(page, 'Download the checker').click();
+		await expect(button(page, 'Check text')).toBeVisible({ timeout: 90_000 });
+		// Nothing was checked yet, but it already works offline.
+		await context.setOffline(true);
 		await button(page, 'Try a sample').click();
-		await button(page, 'Download and check').click();
 		const list = page.getByRole('region', { name: 'Suggestions' });
 		await expect(list.getByRole('listitem').first()).toBeVisible({ timeout: 90_000 });
+		await context.setOffline(false);
 		// The worker uses the copy just saved, so it isn't downloaded a second time.
 		expect(engine).toHaveLength(1);
 		await layout(page);

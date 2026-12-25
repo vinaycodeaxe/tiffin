@@ -10,12 +10,11 @@ export interface GrammarRequest {
 	engine: string;
 	text: string;
 	dialect: GrammarDialect;
-	/** Also say whether the text looks English at all. */
-	detect: boolean;
 }
 export type GrammarResponse =
-	| { id: number; ok: true; findings: Finding[]; english: boolean | null }
-	| { id: number; ok: false };
+	| { id: number; ok: true; findings: Finding[] }
+	/** `started`: the engine was running, so other text may still work. */
+	| { id: number; ok: false; started: boolean };
 
 // Harper fetches the engine by its address. Give it the copy already saved, because without a service worker in
 // charge of the page (as on a first visit) the browser would download it a second time.
@@ -30,22 +29,19 @@ self.fetch = async (input, init) => {
 let engine: Promise<GrammarEngine> | null = null;
 
 self.onmessage = async ({ data }: MessageEvent<GrammarRequest>) => {
-	const { id, text, dialect, detect } = data;
+	const { id, text, dialect } = data;
+	let started = false;
 	try {
 		engine ??= import('@tiffin/tools/lib/grammar-engine').then((m) =>
 			m.loadGrammar(data.engine, dialect)
 		);
-		const { check, isEnglish } = await engine;
-		const response: GrammarResponse = {
-			id,
-			ok: true,
-			findings: await check(text, dialect),
-			english: detect ? await isEnglish(text) : null
-		};
-		postMessage(response);
+		const { check } = await engine;
+		started = true;
+		const findings = await check(text, dialect);
+		postMessage({ id, ok: true, findings } satisfies GrammarResponse);
 	} catch {
 		// WebAssembly that has stopped can't be used again. The page starts a new worker.
-		postMessage({ id, ok: false } satisfies GrammarResponse);
+		postMessage({ id, ok: false, started } satisfies GrammarResponse);
 	}
 };
 

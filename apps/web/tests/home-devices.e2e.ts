@@ -141,6 +141,13 @@ test('keyboard tester lights keys, counts several together and always lets go', 
 	await expect(button(page, 'Continue')).toBeFocused();
 	await keyboard.press('b');
 	await expect(key('KeyB')).not.toHaveClass(/tested/);
+	// Another key can be set to act as Esc.
+	await button(page, 'Continue').click();
+	await page.evaluate(() => {
+		for (let i = 0; i < 2; i++)
+			dispatchEvent(new KeyboardEvent('keydown', { code: 'CapsLock', key: 'Escape' }));
+	});
+	await expect(button(page, 'Continue')).toBeFocused();
 	// And the mouse's or finger's.
 	await button(page, 'Continue').click();
 	await button(page, 'Stop').click();
@@ -183,6 +190,11 @@ test('screen test fills the screen, never changes fast and has a way out', async
 	await page.mouse.move(width - 10, 10, { steps: 4 });
 	await page.mouse.up();
 	await expect(dialog.getByRole('status')).toContainText(/ (?:[4-9]|\d\d+) of \d+ squares felt/);
+	// On an iPad a swipe down leaves full screen. The check goes on in the page.
+	await page.evaluate(async () => {
+		if (document.fullscreenElement) await document.exitFullscreen();
+	});
+	await expect(dialog).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 });

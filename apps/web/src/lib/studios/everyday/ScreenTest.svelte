@@ -54,6 +54,8 @@
 	const pattern = $derived(SCREEN_PATTERNS[index]!);
 	const grid = $derived(touchGrid(area.width, area.height));
 	const cells = $derived(pattern.kind === 'touch' ? grid.columns * grid.rows : 0);
+	/** Leaving full screen can take away the last row. */
+	const felt = $derived([...touched].filter((i) => i < cells).length);
 
 	async function show(i: number) {
 		index = i;
@@ -120,7 +122,8 @@
 
 <svelte:document
 	onfullscreenchange={() => {
-		if (!document.fullscreenElement && open) dialog.close();
+		// A swipe down leaves full screen on an iPad. The touch check goes on: the dialog still fills the page.
+		if (!document.fullscreenElement && open && pattern.kind !== 'touch') dialog.close();
 	}}
 />
 
@@ -203,7 +206,7 @@
 				<span class="muted">
 					{index + 1}/{SCREEN_PATTERNS.length}
 					{#if cells}
-						· {tr('{count} of {total} squares felt', { count: touched.size, total: cells })}
+						· {tr('{count} of {total} squares felt', { count: felt, total: cells })}
 					{/if}
 				</span>
 				<br />

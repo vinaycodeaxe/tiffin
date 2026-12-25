@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { newNote, type Note } from '@tiffin/tools/lib/notes';
+import { renderMessage } from '@tiffin/core';
+import { newNote, NOTE_LIMITS, type Note } from '@tiffin/tools/lib/notes';
 import type { notesStore } from '#lib/storage/notes.js';
 import { Notebook } from './notebook.svelte.js';
 
@@ -8,6 +9,8 @@ function browser() {
 	const saved = new Map<string, Note>();
 	const tabs = new Set<(change: 'changed' | 'erased') => void>();
 	let broken = false;
+	/** No room for new text, though notes can still be read and deleted. */
+	let full = false;
 	/** Holds the next save open, to act while it's running. */
 	let gate: Promise<void> | null = null;
 	const tab = () => {
@@ -17,13 +20,18 @@ function browser() {
 		};
 		const step = async <T>(use: () => T): Promise<T> => {
 			await gate;
-			if (broken) throw new DOMException('full', 'QuotaExceededError');
+			if (broken) throw new DOMException('off', 'UnknownError');
 			return use();
 		};
+		const write = <T>(use: () => T) =>
+			step(() => {
+				if (full) throw new DOMException('full', 'QuotaExceededError');
+				return use();
+			});
 		const store: typeof notesStore = {
 			all: () => step(() => [...saved.values()]),
 			save: (note, base) =>
-				step(() => {
+				write(() => {
 					if ((saved.get(note.id)?.updated ?? null) !== base) return null;
 					const written = { ...note, updated: Math.max(note.updated, (base ?? 0) + 1) };
 					saved.set(note.id, written);
@@ -31,7 +39,7 @@ function browser() {
 					return written;
 				}),
 			add: (notes) =>
-				step(() => {
+				write(() => {
 					for (const note of notes) saved.set(note.id, note);
 					tell('changed');
 				}),
@@ -66,6 +74,7 @@ function browser() {
 		tab,
 		texts: () => [...saved.values()].map((n) => n.text).sort(),
 		fail: (on: boolean) => (broken = on),
+		fill: (on: boolean) => (full = on),
 		hold: () => {
 			let open!: () => void;
 			gate = new Promise((resolve) => (open = resolve));
@@ -77,6 +86,7 @@ function browser() {
 	};
 }
 const settle = () => vi.advanceTimersByTimeAsync(1000);
+const id = (book: Notebook, text: string) => book.notes.find((n) => n.text === text)!.id;
 
 describe('notebook', () => {
 	beforeEach(() => void vi.useFakeTimers({ now: Date.UTC(2026, 0, 15) }));
@@ -110,6 +120,8 @@ describe('notebook', () => {
 		const release = hold();
 		void book.flush();
 		await vi.advanceTimersByTimeAsync(0);
+		// Closing the tab now could still lose it.
+		expect(book.unsaved).toBe(true);
 		book.edit('one two');
 		release();
 		await settle();
@@ -118,15 +130,29 @@ describe('notebook', () => {
 	});
 
 	it('saves the open note before showing another', async () => {
-		const { tab, texts } = browser();
+		const { tab, texts, hold } = browser();
 		const book = tab();
 		await book.create();
 		book.edit('first');
 		await book.create();
 		book.edit('second');
-		await book.select(book.notes.find((n) => n.text === 'first')!.id);
+		await book.select(id(book, 'first'));
 		expect(book.text).toBe('first');
 		expect(texts()).toEqual(['first', 'second']);
+
+		// Even what's typed while that save runs.
+		book.edit('first, longer');
+		const release = hold();
+		const opening = book.select(id(book, 'second'));
+		await vi.advanceTimersByTimeAsync(0);
+		book.edit('first, longer still');
+		void book.flush();
+		release();
+		await opening;
+		expect(book.text).toBe('second');
+		book.edit('second, longer');
+		await settle();
+		expect(texts()).toEqual(['first, longer still', 'second, longer']);
 	});
 
 	it('shows another tab’s change, but never overwrites it', async () => {
@@ -169,7 +195,7 @@ describe('notebook', () => {
 	});
 
 	it('doesn’t bring notes back after another tab erases everything', async () => {
-		const { tab, texts, hold } = browser();
+		const { tab, texts, hold, fill } = browser();
 		const [one, two] = [tab(), tab()];
 		await one.create();
 		one.edit('secret');
@@ -207,6 +233,18 @@ describe('notebook', () => {
 		await settle();
 		expect(texts()).toEqual([]);
 		expect(two).toMatchObject({ notes: [], text: '', openId: null, unsaved: false });
+
+		// Nor one that was waiting for room.
+		fill(true);
+		await two.create();
+		two.edit('a secret that did not fit');
+		await two.back();
+		expect(two.waiting).toHaveLength(1);
+		await one.removeAll();
+		fill(false);
+		await two.flush();
+		expect(texts()).toEqual([]);
+		expect(two).toMatchObject({ notes: [], waiting: [], problem: '', unsaved: false });
 	});
 
 	it('holds on to text it couldn’t save, and tries again', async () => {
@@ -220,14 +258,94 @@ describe('notebook', () => {
 		await settle();
 		expect(book).toMatchObject({ status: 'failed', unsaved: true });
 		expect(book.problem).toBeTruthy();
-		// Opening something else would lose it.
-		await book.create();
-		expect(book.text).toBe('important, and more');
 		fail(false);
 		book.edit('important, and more!');
 		await settle();
 		expect(texts()).toEqual(['important, and more!']);
-		expect(book).toMatchObject({ status: 'saved', problem: '' });
+		expect(book).toMatchObject({ status: 'saved', problem: '', unsaved: false });
+	});
+
+	it('lets other notes be opened, exported and deleted while one can’t be saved', async () => {
+		const { tab, texts, fill } = browser();
+		const book = tab();
+		for (const text of ['first', 'second']) {
+			await book.create();
+			book.edit(text);
+			await settle();
+		}
+		fill(true);
+		await book.create();
+		book.edit('precious');
+		await settle();
+		book.edit('precious, and more');
+		await book.select(id(book, 'first'));
+		expect(book).toMatchObject({ text: 'first', status: 'saved', unsaved: true });
+		expect(book.problem).toBeTruthy();
+		// Every export has it, and so has the list.
+		expect(book.notes.map((n) => n.text).sort()).toEqual(['first', 'precious, and more', 'second']);
+		await book.select(id(book, 'precious, and more'));
+		expect(book).toMatchObject({ text: 'precious, and more', status: 'failed' });
+
+		// Deleting another makes room, and then it saves itself.
+		await book.select(id(book, 'second'));
+		expect((await book.remove())?.text).toBe('second');
+		fill(false);
+		await book.back();
+		expect(texts()).toEqual(['first', 'precious, and more']);
+		expect(book).toMatchObject({ waiting: [], problem: '', unsaved: false });
+	});
+
+	it('says a note is deleted only when it is, and puts back what was on screen', async () => {
+		const { tab, texts, fail, fill } = browser();
+		const book = tab();
+		await book.create();
+		book.edit('stored');
+		await settle();
+		fail(true);
+		expect(await book.remove()).toBeNull();
+		expect(book).toMatchObject({ text: 'stored', notes: [{ text: 'stored' }] });
+		expect(book.problem).toBeTruthy();
+		fail(false);
+
+		// Text that never reached storage comes back too, even if it still can't be saved.
+		fill(true);
+		book.edit('stored, then changed');
+		const changed = await book.remove();
+		expect(texts()).toEqual([]);
+		expect(book).toMatchObject({ notes: [], openId: null, unsaved: false });
+		await book.restore(changed!);
+		expect(book).toMatchObject({ notes: [{ text: 'stored, then changed' }], unsaved: true });
+		fill(false);
+		await book.flush();
+		expect(texts()).toEqual(['stored, then changed']);
+	});
+
+	it('refuses text beyond the limits instead of leaving it unsaved', async () => {
+		const { tab, saved } = browser();
+		for (let i = 0; i < NOTE_LIMITS.notes; i++) {
+			const note = newNote(`note ${i}`);
+			saved.set(note.id, note);
+		}
+		const book = tab();
+		await book.load();
+		await book.select(id(book, 'note 7'));
+		await book.create();
+		expect(book).toMatchObject({ text: 'note 7', unsaved: false });
+		expect(renderMessage(book.problem)).toContain('500 notes');
+		expect(book.edit('x'.repeat(NOTE_LIMITS.chars + 1))).toBeTruthy();
+		expect(book).toMatchObject({ text: 'note 7', unsaved: false });
+
+		// Undo can bring back one more than fits. The others still save.
+		const deleted = await book.remove();
+		await book.create();
+		book.edit('one more');
+		await settle();
+		await book.restore(deleted!);
+		expect(saved.size).toBe(NOTE_LIMITS.notes + 1);
+		await book.select(id(book, 'note 8'));
+		expect(book.edit('note 8, longer')).toBeNull();
+		await settle();
+		expect(book).toMatchObject({ status: 'saved', unsaved: false });
 	});
 
 	it('puts a deleted note back, and imports all or nothing', async () => {

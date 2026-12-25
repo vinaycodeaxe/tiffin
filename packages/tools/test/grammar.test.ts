@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { applyFix, dialectFor, excerpt, follow, GRAMMAR_SAMPLE, ignoreKey, marks, MAX_ISSUES, messageParts, moveIssues, passages, replaceAt, toIssues, type Change, type Finding, type GrammarDialect, type Issue } from '../src/lib/grammar';
+import { applyFix, dialectFor, excerpt, follow, GRAMMAR_SAMPLE, ignoreKey, looksEnglish, marks, MAX_ISSUES, messageParts, moveIssues, passages, replaceAt, toIssues, type Change, type Finding, type GrammarDialect, type Issue } from '../src/lib/grammar';
 import { loadGrammar, type GrammarEngine } from '../src/lib/grammar-engine';
 
 const finding = (text: string, word: string, ...fixes: string[]): Finding => ({ start: text.indexOf(word), end: text.indexOf(word) + word.length, kind: 'Spelling', message: `Fix \`${word}\``, fixes: fixes.map((f) => ({ type: 'replace', text: f })) });
@@ -184,9 +184,25 @@ describe('Grammar engine', () => {
 		expect(await issuesIn('My re\u0301sume\u0301 is on the table.')).toEqual([]);
 	});
 
+	it('doesn’t take the words around another script for neighbours', async () => {
+		const fine = ['My name is राम.', 'We ate पोहा, and then left.', 'This is the राम the king.', 'राम is good. पोहा is tasty.', 'राम’s house is big.', 'He is an अच्छा student with a अंडा.', 'I passed 12वीं ❤️ last year.'];
+		for (const text of fine) expect(await issuesIn(text, 'in'), text).toEqual([]);
+		// Real mistakes beside them are still found where they are.
+		const text = 'I has पोहा, and teh राम .';
+		expect(words(text, await issuesIn(text, 'in'))).toEqual(['has', 'teh', ' ']);
+	});
+
 	it('knows when text isn’t English', async () => {
-		expect(await engine.isEnglish('The parcel arrived yesterday, but the box was open.')).toBe(true);
-		expect(await engine.isEnglish('Le petit déjeuner est servi dans la grande salle, où les invités discutent du voyage.')).toBe(false);
+		const english = async (text: string) => looksEnglish(text, await engine.check(text, 'in'));
+		for (const text of [
+			'See you tommorow!', 'Happy birthday Priyanka!', 'My name is Rajesh Kumar Sharma and I live in Vadodara, Gujarat.', 'Kal meeting hai, please come', 'We visited दिल्ली, आगरा and जयपुर last week.',
+			'Add jeera, haldi, dhania powder and garam masala to the kadhai, then add the chopped pyaz and tamatar.', 'i wnt to th markt yestrday and bougt som aple and banna for my mothr', '12345'
+		])
+			expect(await english(text), text).toBe(true);
+		for (const text of [
+			'Le petit déjeuner est servi dans la grande salle, où les invités discutent du voyage.', 'Mujhe kal chutti chahiye kyunki meri behen ki shaadi hai aur ghar par bahut kaam hai', 'मैं ठीक हूँ। आप कैसे हैं?', 'कल meeting है, please आना', 'aZbQ9'.repeat(40)
+		])
+			expect(await english(text), text).toBe(false);
 	});
 
 	it('follows the chosen English', async () => {

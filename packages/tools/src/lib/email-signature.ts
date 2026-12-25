@@ -95,12 +95,15 @@ export function webAddress(input: string, label: UiMessage): string {
 	return url.href;
 }
 
-/** A number to dial. Text with an extension or a second number gets no link, because it would call a wrong one. */
+/** A number to dial. Text with an extension or more than one number gets no link, because it would call a wrong one. */
 function dialled(phone: string): string {
-	// +44 (0)20 … is dialled without the zero.
-	const text = phone.trim().replace(/^(\+\d{1,3})\s*\(0\)/, '$1');
+	// +44 (0)20 … is dialled without the zero. So is +91 080 …, because no number in India starts with one.
+	const text = phone.trim().replace(/^(\+\d{1,3})[\s.–-]*\(0\)/, '$1').replace(/^(\+91[\s.(–-]*)0/, '$1');
 	const digits = text.replace(/\D/g, '');
 	if (!/^\+?[\d\s().–-]+$/.test(text) || digits.length < 5 || digits.length > 15) return '';
+	// 2222 3333-34 is two lines: a whole Indian number, then more digits.
+	const first = text.replace(/\d+\D*$/, '').replace(/[^\d+]/g, '');
+	if (/^(?:\+91|0)?[1-9]\d{9}$/.test(first)) return '';
 	return text.startsWith('+') ? `+${digits}` : digits;
 }
 

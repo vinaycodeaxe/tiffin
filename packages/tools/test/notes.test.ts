@@ -73,6 +73,12 @@ describe('Private notepad', () => {
 		expect(overLimit(Array.from({ length: 51 }, () => note(big)))?.message).toContain('All notes together');
 	});
 
+	it('opens every backup in an empty notepad, even one slightly over the limits', () => {
+		const backup = exportNotes(Array.from({ length: NOTE_LIMITS.notes + 1 }, (_, i) => note(String(i))), NOW);
+		expect(importNotes([], 'a.json', backup, NOW).notes).toHaveLength(NOTE_LIMITS.notes + 1);
+		expect(() => importNotes([note('other')], 'a.json', backup, NOW)).toThrow(/500 notes/);
+	});
+
 	it('makes file names every system accepts', () => {
 		expect(noteFileName({ text: '# Trip: Goa/Pune?\nmore' })).toBe('Trip Goa-Pune.txt');
 		expect(noteFileName({ text: 'यात्रा' })).toBe('यात्रा.txt');
