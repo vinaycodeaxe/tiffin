@@ -297,6 +297,13 @@
 		background: var(--bg);
 		border: 1px solid var(--line);
 	}
+	@media (max-width: 560px) {
+		/* On a phone the names would leave the values room for only a few letters. */
+		.kv div {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+		}
+	}
 	.kv dt {
 		font-size: var(--fs-12);
 		color: var(--muted);
@@ -309,6 +316,9 @@
 		justify-content: space-between;
 		gap: 6px;
 		min-width: 0;
+	}
+	.kv dd > :global(button) {
+		flex: none;
 	}
 	.kv code {
 		min-width: 0;

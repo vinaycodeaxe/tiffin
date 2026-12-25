@@ -490,7 +490,7 @@
 					bind:value={card.detail}
 				/>
 			</label>
-			<div class="pair">
+			<div class="pair roomy">
 				<label>
 					{tr('Typeface')}
 					<select class="input" bind:value={card.font}>
@@ -803,6 +803,10 @@
 		grid-auto-flow: column;
 		grid-auto-columns: minmax(0, 1fr);
 		gap: var(--s-2);
+	}
+	.roomy {
+		grid-auto-flow: row;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
 	}
 	.palettes button {
 		height: 44px;

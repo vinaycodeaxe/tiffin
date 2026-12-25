@@ -204,7 +204,7 @@ export const componentDesigner = defineTool({
 	icon: 'component',
 	ui: 'component',
 	seo: {
-		answer: 'Design a button or card surface in the browser. Set separate colours and shadow layers for rest, hover, focus, pressed and disabled states, then copy the CSS.',
+		answer: 'Design a button or card surface in the browser. Set separate colours and shadow layers for normal, hover, focused, pressed and disabled states, then copy the CSS.',
 		steps: ['Pick a component and a state to preview.', 'Edit the colours, corners, padding and shadow layers. Check the text contrast.', 'Copy or download the stylesheet and apply the class to your own markup.'],
 		limits: ['The preview simulates one state at a time. The generated styles do not implement actions or keyboard behaviour.']
 	}
