@@ -297,7 +297,7 @@
 	{/if}
 </footer>
 
-<nav class="tabbar" aria-label={tr('Quick')}>
+<nav class="tabbar" aria-label={tr('Quick links')}>
 	<a href={link('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>
 		<Icon name="house" size={20} /><span>{tr('Home')}</span>
 	</a>

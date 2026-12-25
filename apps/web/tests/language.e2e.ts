@@ -244,6 +244,17 @@ test.describe('display preferences', () => {
 		}
 	);
 
+	test('how-to steps name the main button as it reads in the chosen language', async ({ page }) => {
+		const ar = messages('ar');
+		await page.goto('tools/merge-pdf');
+		const step = page.locator('.about ol li').last();
+		await expect(step).toHaveText('Press “Merge PDF” and save the result.');
+		await choose(page, 'ar');
+		await expect(step).toHaveText(
+			ar['Press “{tool}” and save the result.']!.replace('{tool}', () => ar['Merge PDF']!)
+		);
+	});
+
 	test('every picker choice updates the page without wrapping the header', async ({
 		page,
 		isMobile

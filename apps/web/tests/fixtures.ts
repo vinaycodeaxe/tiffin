@@ -107,7 +107,7 @@ export async function inReach(control: Locator) {
 				const r = el.getBoundingClientRect();
 				const top = document.querySelector('header.top')!.getBoundingClientRect().bottom;
 				const bottom =
-					document.querySelector('nav[aria-label="Quick"]')!.getBoundingClientRect().top ||
+					document.querySelector('nav[aria-label="Quick links"]')!.getBoundingClientRect().top ||
 					innerHeight;
 				return r.top >= top && r.bottom <= bottom && r.left >= 0 && r.right <= innerWidth;
 			})
