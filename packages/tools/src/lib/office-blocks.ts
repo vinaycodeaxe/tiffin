@@ -109,11 +109,13 @@ export function chartBlocks(root: Xml | undefined): Block[] {
 	const points = (node: Xml | undefined): Map<number, string> => {
 		const caches = [...descendants(node, 'c:numCache'), ...descendants(node, 'c:strCache')].slice(0, 1);
 		const [inner, ...outer] = (caches.length ? caches : [...descendants(node, 'c:lvl')]).map(read);
+		if (!inner) return new Map();
 		// A year over its quarters stands there once, for all of them.
 		const above = outer.map(() => '');
-		return new Map([...(inner ?? [])].sort(([a], [b]) => a - b).map(([i, label]) => {
+		const places = new Set([inner, ...outer].flatMap((labels) => [...labels.keys()]));
+		return new Map([...places].sort((a, b) => a - b).map((i) => {
 			for (const [level, labels] of outer.entries()) above[level] = labels.get(i) ?? above[level]!;
-			return [i, [...above].reverse().concat(label).filter(Boolean).join(' ')];
+			return [i, [...above].reverse().concat(inner.get(i) ?? '').filter(Boolean).join(' ')];
 		}));
 	};
 	/** A title that someone typed, in one line, or that comes from a cell. */

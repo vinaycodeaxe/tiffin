@@ -226,6 +226,8 @@ Fees are due a week ahead.[^1]
 		const level = (...labels: [number, string][]) => `<c:lvl>${labels.map(([i, label]) => `<c:pt idx="${i}"><c:v>${label}</c:v></c:pt>`).join('')}</c:lvl>`;
 		const quarters = `<c:cat><c:multiLvlStrRef><c:multiLvlStrCache>${level([0, 'Q1'], [1, 'Q2'], [2, 'Q1'])}${level([0, '2024'], [2, '2025'])}</c:multiLvlStrCache></c:multiLvlStrRef></c:cat>`;
 		expect(chart(quarters + cache('val', 'General', [4.4000000000000004, 5, 6]))).toEqual([' | S1', '2024 Q1 | 4.4', '2024 Q2 | 5', '2025 Q1 | 6']);
+		const cities = `<c:cat><c:multiLvlStrRef><c:multiLvlStrCache>${level([0, 'Delhi'], [2, 'Chennai'])}${level([0, 'North'], [1, 'South'])}</c:multiLvlStrCache></c:multiLvlStrRef></c:cat>`;
+		expect(chart(cities + cache('val', '0', [1, 2, 3]))).toEqual([' | S1', 'North Delhi | 1', 'South | 2', 'South Chennai | 3']);
 	});
 
 	it('reads the titles of a chart and its axes, typed or taken from a cell', () => {
@@ -385,6 +387,7 @@ Orders for May
 			// Not in a language that files are written in, before the first date there is, and words the library leaves out.
 			// Excel rounds a number as it's written. What the computer stores for these is a little less.
 			['#,##0.00', 1.075, '1.08'], ['#,##0.0', 4.85, '4.9'], ['0.0%', 0.00585, '0.6%'], ['#,##0.00', -1234.565, '-1,234.57'], ['0.00', 2.5, '2.50'], ['#,##0,', 1500.5, '2'], ['# ?/?', 0.375, '3/8'],
+			['[=0]"-";0.0%', 0.125, '12.5%'], ['0.00;@', -12.345, '-12.35'], ['0;-0;"none";@', 0.4, '0'],
 			['TT.MM.JJJJ', 45413, '45413'], ['d.m.yyyy', -5, '-5'], ['General" kg"', 12.5, '12.5']
 		];
 		const sheet = XLSX.utils.aoa_to_sheet([['Id', 'Value'], ...cases.map(([, value], i) => [`r${i}`, value])]);

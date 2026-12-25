@@ -629,13 +629,16 @@ function formatNumber(value: number, format: string, SSF: NumberFormats, date190
 
 /** Excel shows 1.075 as 1.08. The library starts from what the computer stores, which is a little less, and writes 1.07. */
 function rounded(value: number, format: string): number {
-	const [first = '', negative = first] = format.replace(/"[^"]*"|[\\_*].|\[[^\]]*\]/gsu, '').split(';');
+	// With a condition, as in [=0]"-";0.0%, the first part isn't the one for this number.
+	if (/\[[<>=]/.test(format)) return value;
+	const [first = '', negative = first] = format.replace(/"[^"]*"|[\\_*].|\[[^\]]*\]/gsu, '').split(';').filter((part) => !part.includes('@'));
 	const own = value < 0 ? negative : first;
 	const places = (/\.([0#?]+)/.exec(own)?.[1]!.length ?? 0) + 2 * (own.split('%').length - 1);
 	const digits = String(Number(Math.abs(value).toPrecision(15)));
 	// Powers, fractions and thousands don't show the number's own digits.
 	if (digits.includes('e') || (digits.split('.')[1]?.length ?? 0) <= places || /e[+-]|\/|[0#?],+(?![0#?,])/i.test(own)) return value;
-	return Math.sign(value) * Number(`${Math.round(Number(`${digits}e${places}`))}e-${places}`);
+	// Zero often has a part of its own, which isn't for 0.4.
+	return Math.sign(value) * Number(`${Math.round(Number(`${digits}e${places}`))}e-${places}`) || value;
 }
 
 /** What a cell shows. `plainly` is called when its number format can't be read, so that the number stands on its own. */
