@@ -169,7 +169,7 @@ export interface Relation {
 }
 
 const XML_LIMIT = 300 * 1024 * 1024;
-const MEDIA_LIMIT = 300 * 1024 * 1024;
+export const MEDIA_LIMIT = 300 * 1024 * 1024;
 const PARTS_LIMIT = 50_000;
 
 const keyOf = (path: string) => path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
@@ -195,6 +195,8 @@ export class OfficePackage {
 	readonly main: string;
 	private readonly parsed = new Map<string, Xml | undefined>();
 	private readonly relations = new Map<string, Map<string, Relation>>();
+	/** Pictures and other data unpacked so far. */
+	private unpacked = 0;
 
 	private constructor(
 		private readonly bytes: Uint8Array,
@@ -272,10 +274,22 @@ export class OfficePackage {
 		return undefined;
 	}
 
+	/** A part's text as it is in the file. Only before it is read as XML. */
+	source(path: string): string {
+		return decodeXml(this.texts.get(keyOf(path)) ?? new Uint8Array());
+	}
+
+	/** What the pictures and other data in the file come to. */
+	get mediaSize(): number {
+		return [...this.media.values()].reduce((sum, { originalSize }) => sum + originalSize, 0);
+	}
+
 	/** Pictures and other data, read only when they are needed. */
 	data(path: string): Uint8Array | undefined {
 		const info = this.media.get(keyOf(path));
-		if (!info || info.originalSize > MEDIA_LIMIT) return undefined;
+		if (!info) return undefined;
+		this.unpacked += info.originalSize;
+		if (this.unpacked > MEDIA_LIMIT) throw new ToolError('The pictures in this file are too large to open here.', 'Save a copy with smaller pictures and try that.');
 		try {
 			return Object.values(unzipSync(this.bytes, { filter: ({ name }) => name === info.name }))[0];
 		} catch {

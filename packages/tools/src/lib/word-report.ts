@@ -11,7 +11,7 @@ export const STATUS_NAMES: Record<Exclude<Status, 'same'>, UiMessage> = {
 };
 
 const PROPERTIES: Record<string, UiMessage> = {
-	style: uiLabel('Style'), align: uiLabel('Alignment'), font: uiLabel('Font'), size: uiLabel('Font size'), colour: uiLabel('Text colour'), highlight: uiLabel('Highlight'),
+	style: uiLabel('Style'), align: uiLabel('Alignment'), font: uiLabel('Font'), size: uiLabel('Font size'), colour: uiLabel('Text colour'), highlight: uiLabel('Highlight'), shading: uiLabel('Text background'),
 	bold: uiLabel('Bold'), italic: uiLabel('Italic'), underline: uiLabel('Underline'), strike: uiLabel('Strikethrough'), capitals: uiLabel('All capitals'), smallcaps: uiLabel('Small capitals'), hidden: uiLabel('Hidden text'), position: uiLabel('Superscript or subscript'),
 	list: uiLabel('List or numbering'), indent: uiLabel('Indentation'), space: uiLabel('Paragraph spacing')
 };
@@ -25,7 +25,7 @@ export function formatTexts(changes: readonly FormatChange[], t: Translate): str
 	const texts = changes.map(({ property, from, to, text }) => {
 		const kind = property.split('-')[0]!;
 		const name = t(PROPERTIES[kind] ?? property);
-		const value = (raw: string) => (kind === 'align' ? t(ALIGNMENTS[raw] ?? raw) : kind === 'colour' && raw ? `#${raw}` : raw || t(uiLabel('automatic')));
+		const value = (raw: string) => (kind === 'align' ? t(ALIGNMENTS[raw] ?? raw) : (kind === 'colour' || kind === 'shading') && raw ? `#${raw}` : raw || t(uiLabel('automatic')));
 		const what = UNITLESS.has(kind)
 			? name
 			: TOGGLES.has(kind) && (!from || !to)

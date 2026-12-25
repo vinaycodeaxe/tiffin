@@ -1,5 +1,5 @@
 /** What Word, PowerPoint and Excel files have in common once they are read, and the parts they share. */
-import { at, child, childrenOf, descendants, isElement, textOf, type OfficePackage, type Xml } from './ooxml';
+import { at, child, childrenOf, descendants, elements, isElement, textOf, type OfficePackage, type Xml } from './ooxml';
 
 export interface Marks {
 	bold?: boolean;
@@ -74,7 +74,8 @@ export function pictureName(node: Xml | undefined): string {
 
 // ── Charts and diagrams ────────────────────────────────────────────────────
 
-const DATE_FORMAT = /(?:^|[^\\"])[dy]/i;
+/** Whether a number format shows a date. Text in quotes, such as "USD", and colours in brackets aren't part of it. */
+const showsDate = (format: string) => /[dy]/i.test(format.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
 
 /** The values behind a chart, as the file last saw them. */
 export function chartBlocks(root: Xml | undefined): Block[] {
@@ -82,7 +83,7 @@ export function chartBlocks(root: Xml | undefined): Block[] {
 	const points = (node: Xml | undefined): Map<number, string> => {
 		const out = new Map<number, string>();
 		for (const cache of [...descendants(node, 'c:numCache'), ...descendants(node, 'c:strCache'), ...descendants(node, 'c:lvl')].slice(0, 1)) {
-			const dates = DATE_FORMAT.test(textOf(child(cache, 'c:formatCode')).replace(/\[[^\]]*\]/g, ''));
+			const dates = showsDate(textOf(child(cache, 'c:formatCode')));
 			for (const point of childrenOf(cache, 'c:pt')) {
 				const value = textOf(child(point, 'c:v'));
 				const serial = Number(value);
@@ -99,7 +100,13 @@ export function chartBlocks(root: Xml | undefined): Block[] {
 	const title = [...descendants(child(chart, 'c:title'), 'a:t')].map(textOf).join('').trim();
 	const blocks: Block[] = title ? [paragraph([plain(title, { bold: true })])] : [];
 	const indexes = [...new Set(series.flatMap(({ labels, values }) => [...labels.keys(), ...values.keys()]))].sort((a, b) => a - b).slice(0, 2000);
-	if (indexes.length) blocks.push(tableOf([['', ...series.map(({ name }) => name)], ...indexes.map((i) => [series.map(({ labels }) => labels.get(i)).find(Boolean) ?? String(i + 1), ...series.map(({ values }) => values.get(i) ?? '')])]));
+	// Series usually share their labels. In a scatter chart each can have its own.
+	const labelled = series.filter(({ labels }) => labels.size);
+	const shared = labelled.every(({ labels }) => indexes.every((i) => (labels.get(i) ?? '') === (labelled[0]!.labels.get(i) ?? '')));
+	const columns = shared
+		? [{ name: '', values: new Map(indexes.map((i) => [i, labelled[0]?.labels.get(i) || String(i + 1)])) }, ...series]
+		: series.flatMap(({ name, labels, values }) => [{ name: `${name} (x)`, values: labels }, { name, values }]);
+	if (indexes.length) blocks.push(tableOf([columns.map(({ name }) => name), ...indexes.map((i) => columns.map(({ values }) => values.get(i) ?? ''))]));
 	return blocks;
 }
 
@@ -165,16 +172,26 @@ function texChars(text: string): string {
 		const symbol = SYMBOLS.get(c);
 		if (symbol) out += `\\${symbol} `;
 		else if ('#$%&_{}'.includes(c)) out += `\\${c}`;
-		else out += c === '\\' ? '\\backslash ' : c === '~' ? '\\sim ' : c === '\u2212' ? '-' : c === '\u2061' || c === '\u2062' ? '' : c;
+		// Pages that show Markdown could take < and > for HTML.
+		else if (c === '<' || c === '>') out += c === '<' ? '\\lt ' : '\\gt ';
+		else out += c === '\\' ? '\\backslash ' : c === '~' ? '\\sim ' : c === '\u2212' ? '-' : c === '\u2061' || c === '\u2062' ? '' : /\s/.test(c) ? ' ' : c;
 	}
 	return out;
 }
 
-/** A Word equation as LaTeX. Anything unusual comes out as the text it holds. */
-export function mathToTex(node: Xml | undefined): string {
-	if (!node) return '';
-	const of = (name: string) => mathToTex(child(node, name)).trim();
-	const all = () => node.children.filter(isElement).map(mathToTex).join('');
+const NOTHING: ReadonlySet<string> = new Set();
+
+/**
+ * A Word equation as LaTeX. Anything unusual comes out as the text it holds. `drop`: the kinds of tracked change
+ * whose text isn't wanted.
+ */
+export function mathToTex(node: Xml | undefined, drop = NOTHING): string {
+	if (!node || drop.has(node.name)) return '';
+	const tex = (item: Xml | undefined) => mathToTex(item, drop);
+	const of = (name: string) => tex(child(node, name)).trim();
+	const all = () => node.children.filter(isElement).map(tex).join('');
+	// A fraction or root can be deleted on its own, which leaves what was in it.
+	if (elements(at(node, `${node.name}Pr`, 'm:ctrlPr')).some(({ name }) => drop.has(name)) || elements(at(node, `${node.name}Pr`, 'm:ctrlPr', 'w:rPr')).some(({ name }) => drop.has(name))) return all();
 	const setting = (name: string, own = 'm:val') => at(node, `${node.name}Pr`, name)?.attrs[own];
 	const base = () => {
 		const text = of('m:e');
@@ -183,7 +200,7 @@ export function mathToTex(node: Xml | undefined): string {
 	switch (node.name) {
 		case 'm:r': {
 			const text = childrenOf(node, 'm:t').map(textOf).join('');
-			return at(node, 'm:rPr', 'm:nor') && /[a-z]{2}/i.test(text) ? `\\text{${text.replace(/[{}\\]/g, '')}}` : texChars(text);
+			return at(node, 'm:rPr', 'm:nor') && /[a-z]{2}/i.test(text) ? `\\text{${text.replace(/[{}\\$]/g, '').replace(/</g, '\\textless ').replace(/>/g, '\\textgreater ')}}` : texChars(text);
 		}
 		case 'm:f': {
 			const kind = setting('m:type');
@@ -200,9 +217,9 @@ export function mathToTex(node: Xml | undefined): string {
 			return `${sign}${of('m:sub') ? `_{${of('m:sub')}}` : ''}${of('m:sup') ? `^{${of('m:sup')}}` : ''} ${of('m:e')}`;
 		}
 		case 'm:d': {
-			const edge = (c: string) => (!c ? '.' : '{}'.includes(c) ? `\\${c}` : c === '⟨' ? '\\langle ' : c === '⟩' ? '\\rangle ' : c);
+			const edge = (c: string) => (!c ? '.' : '{}'.includes(c) ? `\\${c}` : '⟨<'.includes(c) ? '\\langle ' : '⟩>'.includes(c) ? '\\rangle ' : c);
 			const [open, close] = [setting('m:begChr') ?? '(', setting('m:endChr') ?? ')'];
-			return `\\left${edge(open)}${childrenOf(node, 'm:e').map((e) => mathToTex(e).trim()).join(` \\middle${edge(setting('m:sepChr') ?? '|')} `)}\\right${edge(close)}`;
+			return `\\left${edge(open)}${childrenOf(node, 'm:e').map((e) => tex(e).trim()).join(` \\middle${edge(setting('m:sepChr') ?? '|')} `)}\\right${edge(close)}`;
 		}
 		case 'm:func': {
 			const name = of('m:fName').replace(/^\\text\{(.*)\}$/, '$1');
@@ -211,8 +228,8 @@ export function mathToTex(node: Xml | undefined): string {
 		}
 		case 'm:limLow': return `${of('m:e').replace(/^\\text\{(.*)\}$/, '$1')}_{${of('m:lim')}}`;
 		case 'm:limUpp': return `${of('m:e')}^{${of('m:lim')}}`;
-		case 'm:m': return `\\begin{matrix} ${childrenOf(node, 'm:mr').map((row) => childrenOf(row, 'm:e').map((e) => mathToTex(e).trim()).join(' & ')).join(' \\\\ ')} \\end{matrix}`;
-		case 'm:eqArr': return `\\begin{aligned} ${childrenOf(node, 'm:e').map((e) => mathToTex(e).trim()).join(' \\\\ ')} \\end{aligned}`;
+		case 'm:m': return `\\begin{matrix} ${childrenOf(node, 'm:mr').map((row) => childrenOf(row, 'm:e').map((e) => tex(e).trim()).join(' & ')).join(' \\\\ ')} \\end{matrix}`;
+		case 'm:eqArr': return `\\begin{aligned} ${childrenOf(node, 'm:e').map((e) => tex(e).trim()).join(' \\\\ ')} \\end{aligned}`;
 		case 'm:acc': return `\\${ACCENTS[setting('m:chr') ?? '\u0302'] ?? 'hat'}{${of('m:e')}}`;
 		case 'm:bar': return `\\${setting('m:pos') === 'top' ? 'overline' : 'underline'}{${of('m:e')}}`;
 		case 'm:groupChr': return `\\${setting('m:pos') === 'top' ? 'overbrace' : 'underbrace'}{${of('m:e')}}`;
