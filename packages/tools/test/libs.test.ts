@@ -98,6 +98,19 @@ describe('photo metadata', () => {
 		expect(imageSizeFromHeader(clean)).toEqual({ width: 32, height: 16 });
 	});
 
+	it('ends a JPEG where its picture ends, without the comments between its scans', () => {
+		const photo = jpegWithExif();
+		const scan = u8([0xff, 0xc4, 0, 3, 9], [0xff, 0xda, 0, 2, 7, 0xff, 0x00, 0xff, 0xd0, 8, 0xff, 0xd9]);
+		// A second scan, then what a phone adds: another picture with its own location, and a video.
+		const src = u8(photo.subarray(0, -2), [0xff, 0xfe, 0, 6], 'Ana!', scan, photo, 'ftypmp42 +10.5000+020.0000/');
+		const clean = stripMetadata(src)!;
+		expect(new TextDecoder('latin1').decode(clean)).not.toMatch(/Acme|Ana!|ftyp/);
+		expect([...clean.subarray(-scan.length - 7)]).toEqual([...photo.subarray(-9, -2), ...scan]);
+		// A picture cut short keeps everything it has, but not the next picture.
+		expect([...stripMetadata(photo.subarray(0, -2))!.subarray(-7)]).toEqual([...photo.subarray(-9, -2)]);
+		expect([...stripMetadata(u8(photo.subarray(0, -2), photo))!.subarray(-7)]).toEqual([...photo.subarray(-9, -2)]);
+	});
+
 	it('strips PNG text chunks', () => {
 		const chunk = (type: string, data: Uint8Array) => {
 			const len = [0, 0, 0, data.length];
@@ -118,12 +131,13 @@ describe('photo metadata', () => {
 		const vp8x = u8('VP8X', [10, 0, 0, 0], [0x08, 0, 0, 0, 9, 0, 0, 4, 0, 0]);
 		const exifChunk = u8('EXIF', [exif.length, 0, 0, 0], exif);
 		const img = u8('VP8L', [4, 0, 0, 0], [1, 2, 3, 4]);
-		const body = u8('WEBP', vp8x, exifChunk, img);
+		const body = u8('WEBP', vp8x, exifChunk, img, u8('Note', [4, 0, 0, 0], 'Ana!'));
 		const webp = u8('RIFF', [body.length & 255, (body.length >> 8) & 255, 0, 0], body);
 		expect(readMetadata(webp).gps).toBeDefined();
 		const clean = stripMetadata(webp)!;
 		expect(readMetadata(clean).gps).toBeUndefined();
 		expect(clean[20]! & 0x08).toBe(0);
+		expect(new TextDecoder('latin1').decode(clean)).not.toContain('Ana!');
 		expect(new DataView(clean.buffer).getUint32(4, true)).toBe(clean.length - 8);
 	});
 });

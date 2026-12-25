@@ -214,6 +214,36 @@ function concat(parts: Uint8Array[]): Uint8Array {
 	return out;
 }
 
+/**
+ * A JPEG from its first scan to its own end, without the comments and app data between scans. Phones and cameras put
+ * more after the end: second pictures, short videos and maker data, each with a location of its own.
+ */
+function jpegPicture(b: Uint8Array, scanStart: number): { parts: Uint8Array[]; end: number } {
+	const parts: Uint8Array[] = [];
+	let from = scanStart;
+	let o = scanStart;
+	while ((o = b.indexOf(0xff, o)) >= 0 && o + 1 < b.length) {
+		const marker = b[o + 1]!;
+		if (marker === 0xd9) return { parts: [...parts, b.subarray(from, o + 2)], end: o + 2 };
+		// Another picture starts, so this one was cut short.
+		if (marker === 0xd8) return { parts: [...parts, b.subarray(from, o)], end: o };
+		const extra = (marker >= 0xe0 && marker <= 0xef) || marker === 0xfe;
+		const table = marker >= 0xc0 && marker <= 0xdf && (marker < 0xd0 || marker > 0xd9);
+		const length = extra || table ? ((b[o + 2] ?? 0) << 8) | (b[o + 3] ?? 0) : 0;
+		if (length < 2) {
+			// Picture data, a restart mark or padding.
+			o += marker === 0xff ? 1 : 2;
+			continue;
+		}
+		if (extra) {
+			parts.push(b.subarray(from, o));
+			from = o + 2 + length;
+		}
+		o += 2 + length;
+	}
+	return { parts: [...parts, b.subarray(from)], end: b.length };
+}
+
 export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 	const { segments, scanStart } = jpegSegments(b);
 	const info = readMetadata(b);
@@ -222,7 +252,7 @@ export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 	for (const s of segments) {
 		const m = s.marker;
 		const keep =
-			m === 0xe0 || // JFIF
+			(m === 0xe0 && startsWithAscii(b, s.start + 4, 'JFIF')) || // Not JFXX, which holds a thumbnail
 			(m === 0xe2 && keepColor && startsWithAscii(b, s.start + 4, 'ICC_PROFILE')) ||
 			m === 0xee || // Adobe (colour transform for CMYK)
 			(m >= 0xc0 && m <= 0xcf) || // SOF/DHT/DAC
@@ -235,10 +265,11 @@ export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 		if (keep) parts.push(b.subarray(s.start, s.end));
 	}
 	if (!wroteOrientation && info.orientation && info.orientation !== 1) parts.push(orientationSegment(info.orientation));
-	parts.push(b.subarray(scanStart));
+	parts.push(...jpegPicture(b, scanStart).parts);
 	return concat(parts);
 }
 
+const WEBP_KEEP = new Set(['VP8X', 'VP8 ', 'VP8L', 'ALPH', 'ANIM', 'ANMF']);
 const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'sBIT', 'pHYs', 'bKGD', 'acTL', 'fcTL', 'fdAT', 'cICP']);
 
 export function stripPng(b: Uint8Array, keepColor = true): Uint8Array {
@@ -275,9 +306,7 @@ export function stripWebp(b: Uint8Array, keepColor = true): Uint8Array {
 		if (type === 'VP8X') {
 			vp8x = chunk;
 			chunks.push(chunk);
-		} else if (type === 'EXIF' || type === 'XMP ' || (type === 'ICCP' && !keepColor)) {
-			// dropped
-		} else chunks.push(chunk);
+		} else if (WEBP_KEEP.has(type) || (keepColor && type === 'ICCP')) chunks.push(chunk);
 		o += total;
 	}
 	if (vp8x) {
