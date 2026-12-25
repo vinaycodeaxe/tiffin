@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { clearLanguages, tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount } from 'svelte';
+	import { clearLanguages, language, tr } from '#lib/i18n/messages.svelte.js';
+	import { onMount, tick } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
 	import { R2_PACKS } from '../../../security.config.js';
 	import { link, packsOrigin } from '#lib/paths.js';
@@ -16,6 +16,7 @@
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { PACK_CACHE, SHARE_CACHE } from '#lib/cache-names.js';
 	import { idb } from '#lib/storage/idb.js';
+	import { clearInvoices, savedInvoices } from '#lib/storage/invoices.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
@@ -24,8 +25,13 @@
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
 	let packsBytes = $state(0);
-	/** 2FA accounts the user chose to remember (see the 2FA code generator). */
-	let otpAccounts = $state(0);
+	/** 2FA accounts the user chose to remember (see the 2FA code generator), or null when they can't be read. */
+	let otpAccounts = $state<number | null>(0);
+	/** Drafts of the Invoice generator, and whether it keeps business details. */
+	let invoices = $state.raw<{ drafts: number; details: boolean } | null>({
+		drafts: 0,
+		details: false
+	});
 	/** Notes in the Private notepad. */
 	let notes = $state<number | null>(0);
 	let savedRequirements = $state<number | null>(0);
@@ -37,21 +43,26 @@
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
 	const packHost = packsOrigin ? new URL(packsOrigin).host : null;
 	const clean = $derived(crossRequests === 0 && ledger.uploads === 0);
-	/** What people wrote here themselves has no other copy, so erasing it takes a second tap. */
-	const lost = $derived(
-		notes && decks?.length
-			? tr(
-					'This also deletes your saved notes ({notes}) and flashcard decks ({decks}). Nobody can recover them.',
-					{ notes, decks: decks.length }
-				)
-			: notes
-				? tr('This also deletes your saved notes: {notes}. Nobody can recover them.', { notes })
-				: decks?.length
-					? tr('This also deletes your saved flashcard decks: {decks}. Nobody can recover them.', {
-							decks: decks.length
-						})
-					: ''
-	);
+	/**
+	 * What people wrote or set up here themselves has no other copy, so erasing it takes a second tap. So does
+	 * anything that can't be counted.
+	 */
+	const lost = $derived.by(() => {
+		const own: [string, number | null][] = [
+			[tr('Private notepad'), notes],
+			[tr('Flashcard decks'), decks && decks.length],
+			[tr('Invoice generator'), invoices && (invoices.drafts || (invoices.details ? null : 0))],
+			[tr('Your recipes'), recipes.items.length],
+			[tr('2FA accounts'), otpAccounts]
+		];
+		const list = own
+			.filter(([, count]) => count !== 0)
+			.map(([name, count]) => (count === null ? name : `${name} (${count})`));
+		return new Intl.ListFormat(language.current, { type: 'conjunction' }).format(list);
+	});
+
+	let deckList = $state<HTMLUListElement>();
+	let heading: HTMLHeadingElement;
 
 	onMount(() => {
 		void refresh();
@@ -60,6 +71,21 @@
 
 	async function countNotes() {
 		notes = await notesStore.count().catch(() => null);
+	}
+
+	async function countInvoices() {
+		invoices = await savedInvoices().catch(() => null);
+	}
+
+	/** Counts again at the last moment. What can't be counted soon, as when another tab holds it, may be there. */
+	async function anythingLost() {
+		readSaved();
+		const counted = await Promise.race([
+			Promise.all([countNotes(), countInvoices()]).then(() => true),
+			new Promise<boolean>((done) => setTimeout(done, 2000, false))
+		]);
+		if (!counted) notes = invoices = null;
+		return !!lost;
 	}
 
 	/** Everything in localStorage, where null means that it can't be read. */
@@ -75,11 +101,12 @@
 		savedRequirements = read(() => savedCodes().length);
 		decks = read(savedDecks);
 		const accounts = read(() => JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]') as unknown);
-		otpAccounts = Array.isArray(accounts) ? accounts.length : 0;
+		otpAccounts = Array.isArray(accounts) ? accounts.length : null;
 	}
 
 	async function refresh() {
 		void countNotes();
+		void countInvoices();
 		readSaved();
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
@@ -97,6 +124,7 @@
 		what:
 			| 'shelf'
 			| 'notes'
+			| 'invoices'
 			| 'recipes'
 			| 'checklists'
 			| 'settings'
@@ -111,6 +139,7 @@
 			if (what === 'all') await eraseAll();
 			if (what === 'shelf') await shelf.clear();
 			if (what === 'notes') await notesStore.erase();
+			if (what === 'invoices') await clearInvoices();
 			if (what === 'recipes') recipes.clear();
 			if (what === 'stats') stats.reset();
 			if (what === 'packs') await deleteCaches(PACK_CACHE);
@@ -132,6 +161,14 @@
 			title: what === 'all' ? 'Everything erased from this browser' : 'Cleared'
 		});
 		await refresh();
+	}
+
+	/** The button is gone with its deck, so the next one gets the focus. */
+	async function deleteDeck(id: string, at: number) {
+		await clear('decks', id);
+		await tick();
+		const buttons = deckList?.querySelectorAll('button');
+		(buttons?.[Math.min(at, buttons.length - 1)] ?? heading).focus();
 	}
 
 	/** One part failing doesn't stop the others, but then this fails too: something may be left. */
@@ -161,13 +198,18 @@
 </script>
 
 <!-- Another tab saved or erased something. -->
-<svelte:window onstorage={readSaved} />
+<svelte:window
+	onstorage={() => {
+		readSaved();
+		void countInvoices();
+	}}
+/>
 
 <svelte:head>
 	<title>{pageTitle(tr('Privacy center — proof that nothing is uploaded'))}</title>
 	<meta
 		name="description"
-		content="See live evidence that Tiffin never uploads your files: a request ledger, the enforced security policy, and every byte stored on your device — with one-tap erase."
+		content="See live evidence that Tiffin never uploads your files: a request ledger, the enforced security policy, and what is stored on your device, which you can erase at any time."
 	/>
 	<link rel="canonical" href={publicUrl('/privacy')} />
 </svelte:head>
@@ -349,7 +391,10 @@
 
 	<section class="card block" aria-labelledby="data-h">
 		<div class="row">
-			<h2 id="data-h"><Icon name="hard-drive" size={20} /> {tr("What's stored on this device")}</h2>
+			<h2 id="data-h" bind:this={heading} tabindex="-1">
+				<Icon name="hard-drive" size={20} />
+				{tr("What's stored on this device")}
+			</h2>
 			{#if usage}<Chip>
 					{tr('{used} used{value}', {
 						used: formatBytes(usage.used),
@@ -398,6 +443,30 @@
 					confirm={tr('Delete for good')}
 					disabled={notes === 0}
 					onconfirm={() => clear('notes')}
+				/>
+			</li>
+			<li>
+				<span>
+					<strong>{tr('Invoice generator')}</strong>
+					<span class="muted">
+						{tr(
+							'— {value}. Also your business and bank details, logo, signature and last numbers.',
+							{
+								value: invoices
+									? tr('{count} saved', { count: invoices.drafts })
+									: tr('Storage unavailable')
+							}
+						)}
+						<a href={link('/tools/invoice-generator')}>{tr('Open invoices')}</a>
+					</span>
+				</span>
+				<ConfirmButton
+					size="sm"
+					label={tr('Clear')}
+					aria-label={tr('Clear saved invoices')}
+					confirm={tr('Delete for good')}
+					disabled={!!invoices && !invoices.drafts && !invoices.details}
+					onconfirm={() => clear('invoices')}
 				/>
 			</li>
 			<li>
@@ -481,8 +550,8 @@
 					onconfirm={() => clear('decks')}
 				/>
 				{#if decks?.length}
-					<ul class="decks" aria-label={tr('Flashcard decks')}>
-						{#each decks as deck (deck.id)}
+					<ul class="decks" aria-label={tr('Flashcard decks')} bind:this={deckList}>
+						{#each decks as deck, i (deck.id)}
 							<li>
 								<span>
 									<bdi>{deck.name}</bdi>
@@ -497,7 +566,7 @@
 									icon="trash"
 									aria-label={tr('Delete {name}', { name: deck.name })}
 									confirm={tr('Delete')}
-									onconfirm={() => clear('decks', deck.id)}
+									onconfirm={() => deleteDeck(deck.id, i)}
 								/>
 							</li>
 						{/each}
@@ -542,14 +611,14 @@
 					<strong>{tr('2FA accounts')}</strong>
 					<span class="muted">
 						{tr('— {otpAccounts} remembered{value}', {
-							otpAccounts,
+							otpAccounts: otpAccounts ?? '?',
 							value: otpAccounts
 								? ' ' + tr('(secret keys, unencrypted, because you turned on “Remember”)')
 								: tr('. Keys are only saved if you choose to.')
 						})}
 					</span>
 				</span>
-				<Button size="sm" variant="ghost" onclick={() => clear('otp')} disabled={!otpAccounts}>
+				<Button size="sm" variant="ghost" onclick={() => clear('otp')} disabled={otpAccounts === 0}>
 					{tr('Remove')}
 				</Button>
 			</li>
@@ -559,14 +628,24 @@
 					<span class="muted">{tr('— theme, calm mode and other preferences.')}</span>
 				</span>
 			</li>
+			<li>
+				<span>
+					<strong>{tr('Pages and tool code')}</strong>
+					<span class="muted">
+						{tr(
+							'— Tiffin itself, so that it opens offline. Nothing from your files. “Erase everything” leaves this; your browser’s settings can delete it.'
+						)}
+					</span>
+				</span>
+			</li>
 		</ul>
 		<ConfirmButton
 			variant="danger"
 			icon="trash"
 			label={tr('Erase everything')}
 			confirm={tr('Erase everything')}
-			ask={!!lost}
-			question={lost}
+			ask={anythingLost}
+			question={tr('This also deletes: {list}. Nobody can recover it.', { list: lost })}
 			onconfirm={() => clear('all')}
 		/>
 	</section>

@@ -109,6 +109,12 @@ export async function eraseDatabase(name: string): Promise<void> {
 	});
 }
 
+/** False when there's surely no such database, so that looking into it doesn't create one. */
+export async function mayExist(name: string): Promise<boolean> {
+	const known = await indexedDB.databases?.();
+	return !known || known.some((db) => db.name === name);
+}
+
 export const idb = {
 	all: <T>(store: StoreName) => tx<T[]>(store, 'readonly', (s) => s.getAll() as IDBRequest<T[]>),
 	get: <T>(store: StoreName, id: string) =>
@@ -116,6 +122,8 @@ export const idb = {
 	put: <T>(store: StoreName, value: T) => tx(store, 'readwrite', (s) => s.put(value)),
 	delete: (store: StoreName, id: string) => tx(store, 'readwrite', (s) => s.delete(id)),
 	clear: (store: StoreName) => tx(store, 'readwrite', (s) => s.clear()),
+	count: async (store: StoreName): Promise<number> =>
+		(await mayExist(DB)) ? tx(store, 'readonly', (s) => s.count()) : 0,
 	/** Erases every store. Fails if anything may be left. */
 	async destroy(): Promise<void> {
 		void dbPromise?.then(

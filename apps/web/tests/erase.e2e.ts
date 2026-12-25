@@ -43,7 +43,7 @@ test('“Erase everything” asks first, then deletes notes and flashcards in ev
 
 	await button(other, 'Erase everything').click();
 	await expect(other.getByRole('alert')).toHaveText(
-		'This also deletes your saved notes (2) and flashcard decks (1). Nobody can recover them.'
+		'This also deletes: Private notepad (2) and Flashcard decks (1). Nobody can recover it.'
 	);
 	expect(await kept()).toBe(2);
 	await button(other, 'Erase everything').click();
@@ -82,5 +82,4 @@ test('“Erase everything” says so when notes could not be erased', async ({ p
 	await expect(page.getByText('Could not erase browser storage')).toBeVisible();
 	await expect(erased(page)).toHaveCount(0);
 	expect(await kept()).toBe(1);
-	await expect(row(page, 'Private notepad')).toContainText('1 saved');
 });

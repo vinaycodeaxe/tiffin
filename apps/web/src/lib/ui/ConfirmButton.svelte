@@ -10,8 +10,8 @@
 		/** What the second button says. Name the action, not "Yes". */
 		confirm: string;
 		question?: string;
-		/** Turn off to skip the question when nothing would be lost. */
-		ask?: boolean;
+		/** Whether to ask at all: not when nothing would be lost. A function can look that up at the last moment. */
+		ask?: boolean | (() => Promise<boolean>);
 		onconfirm: () => void;
 		variant?: 'ghost' | 'danger';
 		size?: 'sm' | 'md';
@@ -30,13 +30,19 @@
 		...rest
 	}: Props = $props();
 	let asking = $state(false);
-	let group: HTMLSpanElement;
+	let group = $state<HTMLSpanElement | null>(null);
 
 	async function show(on: boolean) {
 		asking = on;
 		await tick();
-		// That's Cancel while asking, so holding Enter doesn't confirm by accident.
-		group.querySelector<HTMLElement>('button:last-of-type')?.focus();
+		// That's Cancel while asking, so holding Enter doesn't confirm by accident. The group is gone when what was
+		// confirmed removed it.
+		group?.querySelector<HTMLElement>('button:last-of-type')?.focus();
+	}
+
+	async function press() {
+		if (typeof ask === 'function' ? await ask() : ask) await show(true);
+		else onconfirm();
 	}
 </script>
 
@@ -56,7 +62,7 @@
 		</Button>
 		<Button variant="ghost" {size} onclick={() => show(false)}>{tr('Cancel')}</Button>
 	{:else}
-		<Button {variant} {size} {...rest} onclick={() => (ask ? show(true) : onconfirm())}>
+		<Button {variant} {size} {...rest} onclick={press}>
 			{#if label}{label}{/if}
 		</Button>
 	{/if}
