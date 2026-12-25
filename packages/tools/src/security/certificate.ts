@@ -24,19 +24,21 @@ const damaged = () => new ToolError('This certificate is damaged or cut short. C
 const [BOOLEAN, INTEGER, BITS, OCTETS, OID, SEQUENCE, SET] = [1, 2, 3, 4, 6, 0x30, 0x31] as const;
 const context = (n: number, constructed = true) => (constructed ? 0xa0 : 0x80) + n;
 
-function readNode(bytes: Uint8Array, at = 0): Node {
+/** With `whole` false, an element whose end is missing or left open runs to the end of the bytes. */
+function readNode(bytes: Uint8Array, at = 0, whole = true): Node {
 	const tag = bytes[at];
 	const first = bytes[at + 1];
 	// Certificates never use long tag numbers, and DER doesn't allow open-ended lengths.
-	if (tag === undefined || first === undefined || (tag & 0x1f) === 0x1f || first === 0x80 || first > 0x84) throw damaged();
+	if (tag === undefined || first === undefined || (tag & 0x1f) === 0x1f || (whole && first === 0x80) || first > 0x84) throw damaged();
 	let start = at + 2;
-	let length = first;
+	let length = first === 0x80 ? Infinity : first;
 	if (first > 0x80) {
 		length = 0;
 		for (let i = 0; i < first - 0x80; i++) length = length * 256 + (bytes[start++] ?? NaN);
 	}
-	if (!(start + length <= bytes.length)) throw damaged();
-	return { tag, body: bytes.subarray(start, start + length), all: bytes.subarray(at, start + length) };
+	if (whole && !(start + length <= bytes.length)) throw damaged();
+	const end = start + length <= bytes.length ? start + length : bytes.length;
+	return { tag, body: bytes.subarray(start, end), all: bytes.subarray(at, end) };
 }
 
 function children(node: Node): Node[] {
@@ -54,6 +56,18 @@ function expect(node: Node | undefined, tag: number): Node {
 	return node;
 }
 const inside = (node: Node | undefined, tag: number) => children(expect(node, tag));
+
+/** The first elements inside a SEQUENCE, as far as they can be read. The rest may be missing. */
+function opening(bytes: Uint8Array): Node[] {
+	const nodes: Node[] = [];
+	try {
+		const { tag, body } = readNode(bytes, 0, false);
+		for (let at = 0; tag === SEQUENCE && nodes.length < 3; at += nodes.at(-1)!.all.length) nodes.push(readNode(body, at, false));
+	} catch {
+		// Nothing more to read.
+	}
+	return nodes;
+}
 
 function oid(node: Node | undefined): string {
 	const { body } = expect(node, OID);
@@ -199,13 +213,18 @@ export interface AltName {
 	kind: 'dns' | 'ip' | 'email' | 'uri' | 'other';
 	value: string;
 }
-interface Signature {
+interface SignatureKind {
 	scheme: string;
 	hash: string;
-	salt: number;
+	/** The salt's length, for RSA-PSS. Null when it has settings that browsers can't check. */
+	salt: number | null;
+}
+interface Signature extends SignatureKind {
 	value: Uint8Array;
 	/** The bytes that were signed. */
 	over: Uint8Array;
+	/** False when it's written in a way that all software refuses, and null when only some does. */
+	sound: boolean | null;
 }
 interface Extensions {
 	names: AltName[];
@@ -245,8 +264,8 @@ export interface Certificate extends Extensions {
 
 export interface Inspection {
 	items: Certificate[];
-	/** The input had a private key. It isn't decoded, returned or kept. */
-	privateKey: boolean;
+	/** The input had a private key, or a PKCS #12 file, which usually has one. It isn't decoded, returned or kept. */
+	privateKey: boolean | 'pkcs12';
 	/** Blocks that look like certificates but couldn't be read. */
 	unread: number;
 }
@@ -314,20 +333,44 @@ function publicKey(node: Node | undefined): PublicKeyInfo {
 	return info;
 }
 
-function signature(algorithm: Node | undefined, value: Node | undefined, over: Uint8Array): Signature {
-	const [type, params] = inside(algorithm, SEQUENCE);
-	const id = oid(type);
-	const result = { value: bits(value), over, salt: 20 };
-	if (id === `${RSA}.10`) {
-		// RSASSA-PSS puts the hash and salt length in its parameters, both optional.
-		const fields = params?.tag === SEQUENCE ? children(params) : [];
-		const field = (n: number) => fields.find((f) => f.tag === context(n));
-		const hash = field(0) ? HASHES[oid(inside(children(field(0)!)[0], SEQUENCE)[0])] : 'SHA-1';
-		const salt = field(2) ? small(children(field(2)!)[0]) : 20;
-		return { ...result, scheme: 'RSA-PSS', hash: hash ?? '', salt: salt ?? 20 };
+/** RSASSA-PSS has its hash, how to make a mask, a salt length and a fixed trailer as settings, all optional. */
+function pss(params: Node | undefined): SignatureKind {
+	const result: SignatureKind = { scheme: 'RSA-PSS', hash: '', salt: null };
+	try {
+		const fields = params ? inside(params, SEQUENCE) : [];
+		const field = (n: number) => fields.filter((f) => f.tag === context(n)).map((f) => children(f)[0])[0];
+		const hashOf = (node: Node | undefined) => HASHES[oid(inside(node, SEQUENCE)[0])] ?? '';
+		result.hash = field(0) ? hashOf(field(0)) : 'SHA-1';
+		const [mask, by] = field(1) ? inside(field(1), SEQUENCE) : [];
+		// Browsers always make the mask with the signature's own hash.
+		const maskHash = !field(1) ? 'SHA-1' : oid(mask) === `${RSA}.8` ? hashOf(by) : '';
+		if (maskHash === result.hash && (!field(3) || small(field(3)) === 1)) result.salt = field(2) ? small(field(2)) : 20;
+	} catch {
+		// The rest of the certificate can still be read.
 	}
+	return result;
+}
+
+function algorithmOf(node: Node | undefined): SignatureKind {
+	const [type, params] = inside(node, SEQUENCE);
+	const id = oid(type);
+	if (id === `${RSA}.10`) return pss(params);
 	const [scheme, hash] = SIGNATURES[id] ?? [FIXED_KEYS[id] ?? id, ''];
-	return { ...result, scheme, hash };
+	return { scheme, hash, salt: null };
+}
+
+/** A certificate names its algorithm twice: beside the signature, and inside the part that's signed. */
+function signature(outer: Node | undefined, value: Node | undefined, over: Uint8Array, inner = outer): Signature {
+	const { scheme, hash, salt } = algorithmOf(outer);
+	let sound: boolean | null = true;
+	if (!same(expect(outer, SEQUENCE).all, expect(inner, SEQUENCE).all)) {
+		const other = algorithmOf(inner);
+		// Browsers accept the same algorithm written in two ways. OpenSSL doesn't.
+		sound = scheme === other.scheme && hash === other.hash && salt === other.salt ? null : false;
+	}
+	// A signature is always whole bytes.
+	if (expect(value, BITS).body[0] !== 0) sound = false;
+	return { scheme, hash, salt, value: bits(value), over, sound };
 }
 
 /** A small number, or null. Certificates only use these for lengths. */
@@ -414,7 +457,6 @@ const isKey = (node: Node | undefined) => node?.tag === SEQUENCE && children(nod
 function certificate(root: Node): Certificate {
 	const [tbs, algorithm, value] = inside(root, SEQUENCE);
 	const parts = inside(tbs, SEQUENCE);
-	const signed = signature(algorithm, value, tbs!.all);
 	const der = root.all.slice();
 	if (parts[0]?.tag === INTEGER && isKey(parts[2])) {
 		const attributes = parts[3] ? inside(parts[3], context(0)).map((a) => inside(a, SEQUENCE)) : [];
@@ -422,47 +464,89 @@ function certificate(root: Node): Certificate {
 		const subject = nameParts(parts[1]);
 		return {
 			...extensions(requested && inside(requested[1], SET)[0]), kind: 'request', der, version: (small(parts[0]) ?? 0) + 1, serial: new Uint8Array(),
-			subject, issuer: [], subjectDer: parts[1]!.all, issuerDer: new Uint8Array(), from: null, to: null, key: publicKey(parts[2]), signature: signed,
+			subject, issuer: [], subjectDer: parts[1]!.all, issuerDer: new Uint8Array(), from: null, to: null, key: publicKey(parts[2]), signature: signature(algorithm, value, tbs!.all),
 			challenge: attributes.some(([type]) => oid(type) === '1.2.840.113549.1.9.7')
 		};
 	}
 	const version = parts[0]?.tag === context(0) ? (small(children(parts.shift()!)[0]) ?? 0) + 1 : 1;
-	const [serial, , issuer, validity, subject, key, ...rest] = parts;
+	const [serial, inner, issuer, validity, subject, key, ...rest] = parts;
 	const [from, to] = inside(validity, SEQUENCE);
 	const extra = rest.find((n) => n.tag === context(3));
 	return {
 		...extensions(extra && children(extra)[0]), kind: 'certificate', der, version, serial: expect(serial, INTEGER).body, subject: nameParts(subject), issuer: nameParts(issuer),
-		subjectDer: subject!.all, issuerDer: issuer!.all, from: time(from), to: time(to), key: publicKey(key), signature: signed, challenge: false
+		subjectDer: subject!.all, issuerDer: issuer!.all, from: time(from), to: time(to), key: publicKey(key), signature: signature(algorithm, value, tbs!.all, inner), challenge: false
 	};
+}
+
+// ── Finding private keys in what people paste ─────────────────────
+
+/**
+ * Text that only private keys have: PEM lines, even without their dashes or with encoded spaces, PuTTY and OpenSSH
+ * files, .NET's XML, and what OpenSSL prints.
+ */
+const PRIVATE_TEXT = /\b(?:BEGIN|END)[A-Z\d\s+_%]{1,60}PRIVATE[\s+_%20]{1,9}KEY|PuTTY-User-Key-File-|^Private-Lines:|\bb3BlbnNzaC1rZXktdjE|InverseQ\W{1,9}[\w+/]{20}|\bpriv(?:ateExponent)?:\s+(?:[\da-f]{2}:){7}/m;
+/** “PRIVATE KEY” in Base64, which looks different at each of its three possible places. */
+const ENCODED_PRIVATE_TEXT = /UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW/;
+/** The private part of a JSON web key. The newest kinds have it in priv, and a shared secret is in k. */
+const PRIVATE_FIELD = /(?:^|[\s{,"'\\])(?:d|k|priv)["'\\]*\s*[:=]\s*["'\\]*[\w-]{20}/;
+/** Base64 that starts like DER. */
+const DER_WORD = /(?<![A-Za-z\d])M[A-I][\w+/-]{40,1000}/g;
+
+/** Decodes what it can. A copy that lost its last characters still shows what it is. */
+function decode(source: string): Uint8Array {
+	const clean = source.replace(/[^A-Za-z0-9+/_-]/g, '');
+	return base64ToBytes(clean.length % 4 === 1 ? clean.slice(0, -1) : clean);
+}
+
+/**
+ * Whether DER is a private key: PKCS #8, encrypted PKCS #8, SEC1, or the older RSA and DSA layouts. Only the start
+ * counts, so one that was cut short is noticed too. Public keys, certificates and settings never start like these.
+ */
+function privateDer(bytes: Uint8Array): Inspection['privateKey'] {
+	const [a, b, c] = opening(bytes);
+	const kind = (node: Node | undefined) => {
+		const type = node?.tag === SEQUENCE ? opening(node.all)[0] : undefined;
+		return type?.tag === OID && type.body.length ? hex(type.body, '') : '';
+	};
+	// Encrypted with a password: PKCS #5, or the older PKCS #12 way.
+	if (/^2A864886F70D01(?:05|0C01)/.test(kind(a))) return true;
+	const version = small(a);
+	if (version === 3 && kind(b).startsWith('2A864886F70D0107')) return 'pkcs12';
+	if (version !== 0 && version !== 1) return false;
+	// PKCS #8 has the key third. Nothing public starts with a zero and an algorithm, so that's enough if the rest is missing.
+	if (kind(b)) return c ? c.tag === OCTETS : version === 0;
+	return (version === 1 && b?.tag === OCTETS) || (b?.tag === INTEGER && b.body.length > 15);
+}
+
+function privateText(text: string): Inspection['privateKey'] {
+	if (PRIVATE_TEXT.test(text) || ENCODED_PRIVATE_TEXT.test(text.replace(/\s+/g, ''))) return true;
+	if (text.includes('kty') && text.split(/[{}]/).some((part) => /\bkty\b/.test(part) && PRIVATE_FIELD.test(part))) return true;
+	const kinds = Array.from(text.matchAll(DER_WORD), ([word]) => privateDer(decode(word)));
+	return kinds.includes(true) || (kinds.includes('pkcs12') && 'pkcs12');
+}
+
+/** A private key matters more than a file that usually has one. */
+function notice(found: Inspection, kind: Inspection['privateKey']): void {
+	if (found.privateKey !== true && kind) found.privateKey = kind;
 }
 
 // ── Finding certificates in what people paste ─────────────────────
 
-const PRIVATE_PEM = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/;
-
-/** PKCS #8, encrypted PKCS #8, SEC1, and the older RSA and DSA layouts. Public keys never look like these. */
-function isPrivateKey(parts: Node[]): boolean {
-	const [a, b, c] = parts.map((n) => n.tag);
-	if (parts.length === 2 && a === SEQUENCE && b === OCTETS) return true;
-	if (a !== INTEGER) return false;
-	return (b === SEQUENCE && c === OCTETS) || (parts.length >= 6 && parts.slice(0, 6).every((n) => n.tag === INTEGER)) || b === OCTETS;
-}
-
 function fromDer(bytes: Uint8Array, found: Inspection): void {
 	for (let at = 0; at < bytes.length && (at === 0 || bytes[at] === SEQUENCE); ) {
-		const root = readNode(bytes, at);
-		const parts = inside(root, SEQUENCE);
-		if (isPrivateKey(parts)) found.privateKey = true;
-		else if (parts[0]?.tag === INTEGER && parts[1]?.tag === SEQUENCE && children(parts[1])[0]?.tag === OID)
-			throw new ToolError('This is a PKCS #12 file (.pfx or .p12). It usually holds a private key, so this tool doesn’t open it. Export only the certificate.');
-		else if (parts[0]?.tag === OID && oid(parts[0]) === '1.2.840.113549.1.7.2') {
+		const key = privateDer(bytes.subarray(at));
+		notice(found, key);
+		// Nothing inside a private key is read. One that was cut short is taken to fill the rest of the file.
+		const root = readNode(bytes, at, !key);
+		const parts = key ? [] : inside(root, SEQUENCE);
+		if (parts[0]?.tag === OID && oid(parts[0]) === '1.2.840.113549.1.7.2') {
 			// PKCS #7 (.p7b): a signed message with no content, used to carry a chain.
 			const data = inside(children(expect(parts[1], context(0)))[0], SEQUENCE);
 			for (const node of data.find((n) => n.tag === context(0)) ? children(data.find((n) => n.tag === context(0))!) : []) add(node.all, found);
-		} else add(root.all, found);
+		} else if (!key) add(root.all, found);
 		at += root.all.length;
 		// OpenSSL's "trusted" files have settings after the certificate. Those start with SEQUENCE too, but aren't one.
-		if (found.items.length && at < bytes.length && !looksSigned(bytes, at)) break;
+		if (found.items.length && at < bytes.length && !looksSigned(bytes, at) && !privateDer(bytes.subarray(at))) break;
 	}
 }
 
@@ -484,56 +568,46 @@ function add(der: Uint8Array, found: Inspection) {
 	}
 }
 
-function fromBase64(source: string, found: Inspection): boolean {
-	let bytes: Uint8Array;
+/** Reads one piece of Base64. If it can't be read, it counts when it's labelled as a certificate or starts like one. */
+function fromBase64(source: string, found: Inspection, labelled = false): void {
+	const bytes = decode(source);
+	const before = found.items.length + found.unread;
 	try {
-		bytes = base64ToBytes(source.replace(/[^A-Za-z0-9+/_-]/g, ''));
-	} catch {
-		return false;
+		if (bytes[0] !== SEQUENCE) throw damaged();
+		fromDer(bytes, found);
+	} catch (error) {
+		const count = found.items.length + found.unread;
+		if (count >= MAX_CERTIFICATES) throw error;
+		const start = opening(bytes)[0]?.tag;
+		if (count === before && (labelled || start === SEQUENCE || start === OID)) found.unread++;
 	}
-	if (bytes[0] !== SEQUENCE) return false;
-	fromDer(bytes, found);
-	return true;
 }
 
-function fromText(source: string, found: Inspection, nested = false): void {
-	// Settings files and JSON often write line breaks as \n.
-	const input = source.replace(/\\r|\\n/g, '\n');
-	if (PRIVATE_PEM.test(input)) found.privateKey = true;
+const toText = (bytes: Uint8Array) => new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : 'utf-8').decode(bytes);
+/** Base64 as one long word or as lines. The last line can be short. If that's really another word, it does no harm. */
+const BASE64 = /(?<![A-Za-z\d+/])[A-Za-z\d+/][\w+/-]{59,}(?:\s+[\w+/-]{20,})*(?:\s+[\w+/-]+)?/g;
+/** The whole text if it's nothing but Base64, however its lines are cut. Otherwise the parts that look like it. */
+const base64In = (text: string, parts: RegExp): string[] => (/^[\w+/-]{40,}={0,2}$/.test(text.replace(/\s+/g, '')) ? [text] : (text.match(parts) ?? []));
+
+/** The text, and any text inside it that's written as Base64. Kubernetes keeps whole PEM files that way. */
+function texts(source: string, depth = 2): string[] {
+	// Web pages and chats add invisible characters. Settings files and JSON often write line breaks as \n.
+	const input = source.replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '').replace(/\\r|\\n/g, '\n');
+	const inner = (depth ? base64In(input, BASE64) : []).map((run) => toText(decode(run)));
+	// Text doesn't start with control characters. Nearly everything else has some there.
+	return [input, ...inner.filter((text) => !/[\0-\x08\x0e-\x1f]/.test(text.slice(0, 40))).flatMap((text) => texts(text, depth - 1))];
+}
+
+function fromText(input: string, found: Inspection): void {
 	let blocks = 0;
 	for (const [, label, body] of input.matchAll(/-----BEGIN ([A-Z0-9 ]{1,40})-----([\s\S]*?)(?:-----END [A-Z0-9 ]{1,40}-----|(?=-----BEGIN )|$)/g)) {
 		if (!/CERTIFICATE|^PKCS7$|^CMS$/.test(label!)) continue;
 		blocks++;
-		const before = found.items.length + found.unread;
-		try {
-			if (!fromBase64(body!, found)) found.unread++;
-		} catch (error) {
-			if (found.items.length + found.unread >= MAX_CERTIFICATES) throw error;
-			if (found.items.length + found.unread === before) found.unread++;
-		}
+		fromBase64(body!, found, true);
 	}
-	if (blocks || found.privateKey) return;
-	const bare = input.replace(/\s+/g, '');
-	if (/^[A-Za-z0-9+/_-]{40,}={0,2}$/.test(bare)) {
-		let decoded = '';
-		try {
-			// Kubernetes stores a whole PEM file as Base64.
-			decoded = new TextDecoder().decode(base64ToBytes(bare));
-		} catch {
-			// Not Base64 after all.
-		}
-		if (!nested && decoded.includes('-----BEGIN ')) fromText(decoded, found, true);
-		else fromBase64(bare, found);
-		return;
-	}
-	// Certificates inside XML or JSON, as in SAML metadata and x5c lists.
-	for (const [run] of input.matchAll(/MI[A-Za-z0-9+/][A-Za-z0-9+/\s]{200,}={0,2}/g))
-		try {
-			fromBase64(run, found);
-		} catch (error) {
-			if (found.items.length + found.unread >= MAX_CERTIFICATES) throw error;
-			found.unread++;
-		}
+	if (blocks) return;
+	// Certificates as bare Base64, or inside XML or JSON, as in SAML metadata and x5c lists.
+	for (const run of base64In(input, /(?<![A-Za-z0-9+/])MI[A-Za-z0-9+/][A-Za-z0-9+/\s]{200,}={0,2}/g)) fromBase64(run, found);
 }
 
 export const checkCertificateSize = (bytes: number) => {
@@ -543,14 +617,41 @@ export const checkCertificateSize = (bytes: number) => {
 export function readCertificates(input: string | Uint8Array): Inspection {
 	checkCertificateSize(input.length);
 	const found: Inspection = { items: [], privateKey: false, unread: 0 };
-	if (typeof input === 'string') fromText(input, found);
-	else if (input[0] === SEQUENCE && (input[1]! & 0x80 || input.length < 130)) fromDer(input, found);
-	else fromText(new TextDecoder(input[0] === 0xff && input[1] === 0xfe ? 'utf-16le' : 'utf-8').decode(input), found);
+	try {
+		if (typeof input !== 'string' && input[0] === SEQUENCE && (input[1]! & 0x80 || input.length < 130 || privateDer(input))) fromDer(input, found);
+		else {
+			const all = texts(typeof input === 'string' ? input : toText(input));
+			for (const text of all) notice(found, privateText(text));
+			for (const text of all) fromText(text, found);
+		}
+	} catch (error) {
+		// A private key has to leave the page even when something else here can't be read.
+		if (!found.privateKey) throw error;
+		found.unread++;
+	}
 	if (!found.items.length && !found.privateKey) {
 		if (found.unread) throw damaged();
 		throw new ToolError('No certificate found. A certificate usually starts with -----BEGIN CERTIFICATE-----.');
 	}
 	return found;
+}
+
+/** Reads files as one set. People often add a chain and the files it was made from, so each certificate counts once. */
+export function readAll(inputs: (string | Uint8Array)[]): Inspection {
+	const all: Inspection = { items: [], privateKey: false, unread: 0 };
+	let problem: unknown;
+	for (const input of inputs)
+		try {
+			const { items, privateKey, unread } = readCertificates(input);
+			for (const item of items) if (!all.items.some((other) => same(other.der, item.der))) all.items.push(item);
+			notice(all, privateKey);
+			all.unread += unread;
+		} catch (error) {
+			problem ??= error;
+			all.unread++;
+		}
+	if (problem && !all.privateKey) throw problem;
+	return all;
 }
 
 export const pemOf = (item: Certificate) => {
@@ -584,8 +685,8 @@ export function concerns(item: Certificate): UiMessage[] {
 	if (item.from !== null && item.to !== null && item.to < item.from) found.push(uiLabel('The end date is before the start date, so it’s never valid.'));
 	if (item.kind === 'certificate' && (item.from === null || item.to === null)) found.push(uiLabel('A date in this certificate can’t be read.'));
 	if (item.precertificate) found.push(uiLabel('This is a precertificate, made only for public logs. Servers can’t use it.'));
-	// A root is trusted because it's on a device's list, so the hash in its own signature doesn't matter.
-	if (BROKEN.includes(signed.hash) && !isSelfIssued(item)) found.push(phrase('It’s signed with {hash}, which is broken. Browsers refuse it.', { hash: signed.hash }));
+	// A root is trusted because it's on a device's list, so the hash in its own signature doesn't matter. Browsers never see a request.
+	if (item.kind === 'certificate' && BROKEN.includes(signed.hash) && !isSelfIssued(item)) found.push(phrase('It’s signed with {hash}, which is broken. Browsers refuse it.', { hash: signed.hash }));
 	if (/^RSA|^DSA/.test(key.type) && key.bits !== null && key.bits < 2048) found.push(phrase('Its {bits}-bit key is too short. Browsers expect at least 2,048 bits.', { bits: key.bits }));
 	if (item.kind === 'certificate' && !item.ca && !item.names.length && (!item.purposes.length || item.purposes.includes(PURPOSES['1.3.6.1.5.5.7.3.1']!)))
 		found.push(uiLabel('It has no alternative names. Browsers ignore the common name, so they won’t accept it for a website.'));
@@ -619,38 +720,51 @@ export function coversName(item: Certificate, input: string): boolean | null {
 
 const CURVE_BYTES: Record<string, number> = { 'P-256': 32, 'P-384': 48, 'P-521': 66 };
 
-/** ECDSA signatures are two DER numbers in a certificate. WebCrypto wants them padded side by side. */
-function joinedSignature(value: Uint8Array, size: number): Uint8Array<ArrayBuffer> {
+/**
+ * ECDSA signatures are two DER numbers in a certificate. WebCrypto wants them padded side by side. Null when they aren't
+ * exactly that, such as a number that lost its leading zero and became negative: no such signature is valid.
+ */
+function joinedSignature(value: Uint8Array, size: number): Uint8Array<ArrayBuffer> | null {
 	const out = new Uint8Array(size * 2);
-	inside(readNode(value), SEQUENCE).slice(0, 2).forEach((node, i) => {
-		const number = expect(node, INTEGER).body;
-		const start = number.findIndex((b) => b !== 0);
-		const digits = start < 0 ? new Uint8Array() : number.subarray(start);
-		if (digits.length > size) throw damaged();
-		out.set(digits, size * (i + 1) - digits.length);
-	});
-	return out;
+	try {
+		const pair = readNode(value);
+		const numbers = inside(pair, SEQUENCE);
+		const exact = [pair, ...numbers].every(({ all, body }) => all.length - body.length === (body.length < 128 ? 2 : 3));
+		if (!exact || pair.all.length !== value.length || numbers.length !== 2) return null;
+		for (const [i, number] of numbers.entries()) {
+			const [first = 0, second = 0] = expect(number, INTEGER).body;
+			const digits = number.body.subarray(first ? 0 : 1);
+			if (first >= 0x80 || (first === 0 && second < 0x80) || digits.length > size) return null;
+			out.set(digits, size * (i + 1) - digits.length);
+		}
+		return out;
+	} catch {
+		return null;
+	}
 }
 
 /** True or false when this browser can check the signature, otherwise null. */
 export async function signedBy(item: Certificate, key: PublicKeyInfo): Promise<boolean | null> {
-	const { scheme, hash, salt, value, over } = item.signature;
+	const { scheme, hash, salt, value, over, sound } = item.signature;
+	if (!sound) return sound;
 	try {
 		let importing: AlgorithmIdentifier | RsaHashedImportParams | EcKeyImportParams;
 		let checking: AlgorithmIdentifier | RsaPssParams | EcdsaParams;
 		let bytes = value.slice();
 		if (scheme === 'RSA' || scheme === 'RSA-PSS') {
 			if (!key.type.startsWith('RSA')) return false;
-			if (!/^SHA-(?:1|256|384|512)$/.test(hash) || key.type === 'RSA-PSS') return null;
+			if (!/^SHA-(?:1|256|384|512)$/.test(hash) || key.type === 'RSA-PSS' || (scheme === 'RSA-PSS' && salt === null)) return null;
 			importing = { name: scheme === 'RSA' ? 'RSASSA-PKCS1-v1_5' : 'RSA-PSS', hash };
-			checking = scheme === 'RSA' ? { name: 'RSASSA-PKCS1-v1_5' } : { name: 'RSA-PSS', saltLength: salt };
+			checking = scheme === 'RSA' ? { name: 'RSASSA-PKCS1-v1_5' } : { name: 'RSA-PSS', saltLength: salt! };
 		} else if (scheme === 'ECDSA') {
 			if (key.type !== 'EC') return false;
 			const size = CURVE_BYTES[key.curve ?? ''];
 			if (!size || hash === 'SHA-224') return null;
 			importing = { name: 'ECDSA', namedCurve: key.curve! };
 			checking = { name: 'ECDSA', hash };
-			bytes = joinedSignature(value, size);
+			const joined = joinedSignature(value, size);
+			if (!joined) return false;
+			bytes = joined;
 		} else if (scheme === 'Ed25519') {
 			if (key.type !== 'Ed25519') return false;
 			importing = checking = { name: 'Ed25519' };
