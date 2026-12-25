@@ -205,6 +205,18 @@ describe('PDF tools', () => {
 		await expect(stamp([source], { header: 'Wide'.repeat(30) }, ctx())).rejects.toThrow(/does not fit/);
 	});
 
+	it('changes archive PDFs, which may not be packed the usual way', async () => {
+		const doc = await PDFDocument.load(await makePdf(['Archived', 'Too']));
+		const claim = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" rdf:about=""><pdfaid:part>1</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta>';
+		doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.stream(claim, { Type: 'Metadata', Subtype: 'XML' })));
+		await expect(doc.save({ useObjectStreams: true })).rejects.toThrow(/PDF\/A-1/);
+		const archived = file('archive.pdf', 'application/pdf', (await doc.save()) as BlobPart);
+		const [turned] = await pages([archived], { action: 'rotate', pages: 'all', angle: '90' }, ctx());
+		const saved = await PDFDocument.load(await bytes(turned!));
+		expect(saved.getPages().map((page) => page.getRotation().angle)).toEqual([90, 90]);
+		expect(await pdfLines(await bytes(turned!))).toEqual([['Archived'], ['Too']]);
+	});
+
 	it('refuses signed or locked documents for added page edits', async () => {
 		const doc = await PDFDocument.create();
 		doc.addPage();
