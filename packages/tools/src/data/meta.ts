@@ -338,7 +338,7 @@ export const contacts = defineTool({
 			'Up to 50,000 contacts at a time. Reads vCard 2.1, 3.0 and 4.0, including older encodings.',
 			'Tables have no place for photos. A vCard keeps them.',
 			'If Excel has already turned a number into something like 9.19877E+11, its last digits are gone from the file. Those rows are listed.',
-			'Excel can drop the + and the first zeros of numbers when it opens a CSV file. Choose Excel for a table you want to open there.',
+			'Excel can drop the + and the zeros at the start of a number when it opens a CSV file. Choose Excel for a table you want to open there.',
 			'Google Contacts imports up to 3,000 contacts at a time. Save a longer list as a table, then cut it with “Split spreadsheet”.',
 			'Nothing is saved or remembered until you choose to.'
 		],
