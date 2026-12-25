@@ -722,6 +722,17 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			shows: (page) => page.getByRole('region', { name: 'Crop area' })
 		},
 		{
+			what: 'cutting plan',
+			path: 'tools/split-video-into-parts',
+			code: 'Where it will be cut',
+			use: (page) =>
+				page
+					.locator('input[type=file]')
+					.first()
+					.setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(16) }),
+			shows: (page) => page.getByRole('region', { name: 'Where it will be cut' })
+		},
+		{
 			what: 'Office engine card',
 			path: 'tools/excel-to-pdf',
 			code: OFFICE,

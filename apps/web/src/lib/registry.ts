@@ -258,6 +258,11 @@ export function compatibleTools(files: Pick<TFile, 'type'>[]) {
 			return (
 				types.some((m) => m.startsWith('video/')) && types.some((m) => !m.startsWith('video/'))
 			);
+		const count = (kind: string) => files.filter((f) => f.type.startsWith(kind)).length;
+		// One thing to work on, plus at most one file to go with it.
+		if (t.id === 'media.add-music') return count('video/') === 1;
+		if (t.id === 'media.subtitle-editor') return count('video/') === files.length - 1;
+		if (t.id === 'media.slideshow') return count('image/') > 0 && count('audio/') <= 1;
 		return true;
 	});
 }

@@ -47,6 +47,9 @@
 	let example = $state(false);
 	let preparing = $state(false);
 	let sampleError = $state<UiMessage | null>(null);
+	let sampling: AbortController | undefined;
+	/** The settings a sample replaced, to put back when it is cleared. */
+	let usual: Params | undefined;
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
@@ -133,6 +136,7 @@
 		void loadControls();
 		return () => {
 			revision++;
+			sampling?.abort();
 			if (tool.privateWorkspace) run.reset();
 		};
 	});
@@ -164,6 +168,7 @@
 			'pdf-print-colours': () => import('./PdfColoursAssist.svelte'),
 			watermark: () => import('./WatermarkAssist.svelte'),
 			'media-range': () => import('./MediaRangeAssist.svelte'),
+			'split-plan': () => import('./SplitAssist.svelte'),
 			'image-crop': () => import('./CropAssist.svelte'),
 			'image-areas': () => import('./AreasAssist.svelte'),
 			'image-palette': () => import('./PaletteAssist.svelte'),
@@ -176,6 +181,7 @@
 	}
 
 	function addTFiles(list: TFile[]) {
+		sampling?.abort();
 		const ok = list.filter((f) => accepts(tool.accepts, f.type));
 		rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
 		const max = tool.maxFiles ?? Infinity;
@@ -185,25 +191,29 @@
 	}
 
 	async function trySample() {
-		const started = revision;
+		const { signal } = (sampling = new AbortController());
 		preparing = true;
 		sampleError = null;
 		try {
 			const { sampleFiles } = await import('./samples');
-			const made = await sampleFiles(tool.id);
+			const made = await sampleFiles(tool, signal);
 			// The visitor's own files take precedence over a sample still being made.
-			if (started !== revision || files.length) return;
+			if (signal.aborted || files.length) return;
 			sample = example = true;
+			if (typeof tool.sample === 'object') {
+				usual = params;
+				params = { ...params, ...tool.sample };
+			}
 			addTFiles(made);
 		} catch (e) {
-			if (started === revision) sampleError = loadError(e, uiLabel("Couldn't prepare the sample"));
+			if (!signal.aborted) sampleError = loadError(e, uiLabel("Couldn't prepare the sample"));
 		} finally {
 			preparing = false;
 		}
 	}
 
 	async function onfiles(list: File[]) {
-		if (preparing) revision++;
+		sampling?.abort();
 		const started = revision;
 		const t = await Promise.all(list.map((f) => toTFile(f)));
 		// A switch to private intake discards even a batch still being identified.
@@ -253,8 +263,11 @@
 
 	function clearAll() {
 		revision++;
+		sampling?.abort();
 		files = [];
 		sample = example = false;
+		if (usual) params = usual;
+		usual = undefined;
 		rejected = [];
 		run.reset();
 		if (tool.privateWorkspace) {
@@ -473,7 +486,7 @@
 				<h2><span class="step-n" aria-hidden="true">2</span>{tr('Options')}</h2>
 				<ParamsForm
 					specs={tool.params}
-					live={tool.privateWorkspace}
+					live={tool.privateWorkspace || tool.ui === 'split-plan'}
 					bind:values={params}
 					idPrefix={tool.id.replace('.', '-')}
 				/>

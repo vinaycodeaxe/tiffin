@@ -43,6 +43,11 @@ export const workerRunners: Record<string, RunnerLoader> = {
 	'media.denoise': () => import('./media/denoise.run'),
 	'media.subtitles': () => import('./media/subtitles.run'),
 	'media.merge': () => import('./media/merge.run'),
+	'media.add-music': () => import('./media/add-music.run'),
+	'media.slideshow': () => import('./media/slideshow.run'),
+	'media.split': () => import('./media/split.run'),
+	// The editor itself runs on the page. Only its sample video is made here.
+	'media.subtitle-editor': () => import('./media/split.run'),
 	'text.count': () => import('./text/count.run'),
 	'text.case': () => import('./text/case.run'),
 	'text.clean': () => import('./text/clean.run'),

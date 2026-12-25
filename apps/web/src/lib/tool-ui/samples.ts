@@ -1,9 +1,12 @@
 import type { PDFFont, PDFPage, PDFRef } from '@cantoo/pdf-lib';
-import { OFFICE_TYPES, type TFile } from '@tiffin/core';
+import { OFFICE_TYPES, type TFile, type ToolMeta } from '@tiffin/core';
 import { makeFile, u8Part } from '@tiffin/tools/lib/util';
 
 /** Example files for “Try a sample”, made here when asked for: nothing to download, nothing kept. */
-export const samples: Record<string, () => Promise<TFile[]>> = {
+export const samples: Record<
+	string,
+	(tool: ToolMeta, signal: AbortSignal) => Promise<TFile[]>
+> = {
 	'image.to-svg': logo,
 	'pdf.split': async () => [await handbook()],
 	'pdf.to-powerpoint': async () => [await talk()],
@@ -16,13 +19,14 @@ export const samples: Record<string, () => Promise<TFile[]>> = {
 		const { sampleGuide } = await import('@tiffin/tools/lib/office-samples');
 		return [file('Stallholder guide.docx', OFFICE_TYPES.docx, sampleGuide())];
 	},
-	'pdf.whatsapp': async () => [await groupChat()]
+	'pdf.whatsapp': async () => [await groupChat()],
+	'media.split': drawnVideo
 };
 
-export async function sampleFiles(tool: string): Promise<TFile[]> {
-	const make = samples[tool];
-	if (!make) throw new Error(`No sample for ${tool}`);
-	return make();
+export async function sampleFiles(tool: ToolMeta, signal: AbortSignal): Promise<TFile[]> {
+	const make = samples[tool.id];
+	if (!make) throw new Error(`No sample for ${tool.id}`);
+	return make(tool, signal);
 }
 
 /** The starter recipes' logo, as a picture. */
@@ -32,6 +36,27 @@ async function logo(): Promise<TFile[]> {
 		import('#lib/recipes/sample-logo.svg')
 	]);
 	return recipes.sampleFiles('logo', drawing);
+}
+
+/** A short video, drawn in the tool's worker, which has the encoder. */
+async function drawnVideo(tool: ToolMeta, signal: AbortSignal): Promise<TFile[]> {
+	const { executor } = await import('#lib/engine/executor.js');
+	const controller = new AbortController();
+	const stop = () => controller.abort();
+	signal.addEventListener('abort', stop, { once: true });
+	// An encoder can get stuck. This stops its worker too.
+	const timer = setTimeout(stop, 60_000);
+	try {
+		return await executor.run(
+			tool,
+			[],
+			{ action: 'sample' },
+			{ signal: controller.signal, onProgress: () => {}, onLog: () => {} }
+		);
+	} finally {
+		clearTimeout(timer);
+		signal.removeEventListener('abort', stop);
+	}
 }
 
 const PDF = 'application/pdf';

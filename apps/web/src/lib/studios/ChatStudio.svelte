@@ -6,6 +6,7 @@
 		ToolError,
 		uiLabel,
 		type TFile,
+		type ToolMeta,
 		type UiMessage
 	} from '@tiffin/core';
 	import {
@@ -32,7 +33,7 @@
 	import { studioDownloads } from './downloads';
 	import { picked } from './file-selection';
 
-	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	let { tool, takeFiles }: { tool: ToolMeta; takeFiles: () => TFile[] } = $props();
 
 	const MAX_MESSAGES = 40_000;
 	const MAX_TEXT = 60_000_000;
@@ -184,7 +185,7 @@
 		const { signal } = opening;
 		try {
 			const { sampleFiles } = await import('../tool-ui/samples');
-			const files = await sampleFiles('pdf.whatsapp');
+			const files = await sampleFiles(tool, signal);
 			if (!signal.aborted) await select(files, true);
 		} catch (e) {
 			if (!signal.aborted) {
