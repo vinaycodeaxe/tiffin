@@ -290,7 +290,7 @@ export function fitArea({ x, y, w, h }: Area, page: { width: number; height: num
 export async function makeForm(pdf: ReviewPdf, fields: NewField[], outline: boolean, name: string, signal: AbortSignal): Promise<TFile> {
 	requireEditable(pdf);
 	if (!fields.length) throw new ToolError('Add at least one field first.');
-	if (fields.length > FIELD_LIMIT) throw new ToolError(phrase('A form can have up to {count} fields here.', { count: FIELD_LIMIT }));
+	if (fields.length > FIELD_LIMIT) throw new ToolError(phrase('A form can have up to {count} fields here.', { count: FIELD_LIMIT }), 'Remove some, or make two forms.');
 	const doc = await loadUnlockedPdf(await bytesOf(pdf.file), pdf.file.name);
 	throwIfAborted(signal);
 	const before = existingForm(doc);
@@ -298,7 +298,7 @@ export async function makeForm(pdf: ReviewPdf, fields: NewField[], outline: bool
 	const file = await checkedPdf(doc, doc.getPages(), name, signal);
 	const after = existingForm(await loadUnlockedPdf(await bytesOf(file), name));
 	const names = new Set(fields.map((field) => field.name.trim()));
-	if (after.count !== before.count + names.size || [...names].some((field) => !after.names.has(field))) throw new ToolError('The saved form did not hold every field. No file was downloaded.');
+	if (after.count !== before.count + names.size || [...names].some((field) => !after.names.has(field))) throw new ToolError('The saved form didn’t hold every field, so it wasn’t kept.', 'Save it again in the app that made it, then try that copy.');
 	return file;
 }
 

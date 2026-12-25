@@ -1,3 +1,4 @@
+import { CancelledError, renderMessage, ToolError } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
 import { findPii } from '../src/lib/pii';
 import { readMetadata, stripMetadata } from '../src/lib/exif';
@@ -7,6 +8,17 @@ import { imageSizeFromHeader } from '../src/lib/imagesize';
 import { caseHeader } from '../src/data/csv-clean.run';
 import { toSrt, toVtt } from '../src/media/transcribe.run';
 import { safeEntryName } from '../src/archive/unzip.run';
+import { explained } from '../src/lib/util';
+
+describe('unforeseen errors', () => {
+	const seen = (error: unknown) => explained(() => Promise.reject(error), 'Couldn’t read this file.', 'Save it again and retry.').catch((e: unknown) => e);
+	it('replaces messages for developers, and only those', async () => {
+		const plain = await seen(new TypeError("Cannot read properties of undefined (reading 'x')"));
+		expect(plain).toBeInstanceOf(ToolError);
+		expect(renderMessage((plain as ToolError).description)).toBe('Couldn’t read this file. Save it again and retry.');
+		for (const known of [new ToolError('Too many pages.'), new CancelledError(), new TypeError('Failed to fetch dynamically imported module: /x.js')]) expect(await seen(known)).toBe(known);
+	});
+});
 
 describe('findPii', () => {
 	const text = 'Mail ana@example.com or call +91 98765 43210. Card 4111 1111 1111 1111, PAN ABCDE1234F, Aadhaar 2345 6789 0123, SSN 123-45-6789. Date 2024-01-31. Ref 1234567812345678';

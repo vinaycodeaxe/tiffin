@@ -22,7 +22,7 @@
 	let page = $state(1);
 	let before = $state.raw<{ image: Blob; dark: number }>();
 	let after = $state.raw<{ image: Blob; dark: number }>();
-	let unchanged = $state(false);
+	let same = $state<'' | 'light' | 'unreadable'>('');
 	let busy = $state(false);
 	let error = $state<UiMessage>('');
 
@@ -117,7 +117,7 @@
 				);
 				const second = report.changed.length ? await look(bytes, signal) : first;
 				if (signal.aborted) return;
-				unchanged = !report.changed.length;
+				same = report.kept.length ? 'unreadable' : report.changed.length ? '' : 'light';
 				after = second;
 			} catch (e) {
 				if (!signal.aborted) error = fileError(e);
@@ -173,9 +173,13 @@
 		<p class="muted small" role="status">
 			{#if !before || !after}
 				{tr('Preparing the preview…')}
-			{:else if unchanged}
+			{:else if same === 'light'}
 				{tr(
 					'This page is light already, so it stays as it is. Turn off “Only dark pages” to swap it.'
+				)}
+			{:else if same}
+				{tr(
+					'This page can’t be read well enough to change its colours, so it stays as it is. Try Repair PDF first.'
 				)}
 			{:else}
 				{tr(

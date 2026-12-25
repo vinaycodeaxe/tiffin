@@ -26,7 +26,7 @@ self.onmessage = async ({ data }: MessageEvent<RepairRequest>) => {
 			e instanceof ToolError
 				? e.description
 				: uiLabel(
-						'This file is damaged in a way Tiffin can’t repair, or it needs more memory than this device has.'
+						'This file is damaged in a way Tiffin can’t repair, or needs more memory than this device has. Try a computer, or look for another copy in your email, a backup or the app that made it.'
 					);
 		postMessage({ error, locked: e instanceof LockedPdfError } satisfies RepairResponse);
 	}

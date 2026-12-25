@@ -358,6 +358,6 @@ export async function saveBookmarks(pdf: ReviewPdf, list: readonly Bookmark[], s
 	const reopened = await loadUnlockedPdf(bytes, name);
 	const again = readBookmarks(reopened);
 	const same = again.list.length === list.length && again.list.every((item, i) => item.title === list[i]!.title && item.depth === list[i]!.depth && item.page === list[i]!.page);
-	if (!same || again.lost || reopened.getPageCount() !== pages) throw new ToolError('The saved PDF did not match the bookmarks here. No file was downloaded.');
+	if (!same || again.lost || reopened.getPageCount() !== pages) throw new ToolError('The saved PDF didn’t match the bookmarks here, so it wasn’t kept.', 'Save it again in the app that made it, then try that copy.');
 	return makeFile(name, PDF_MIME, u8Part(bytes));
 }

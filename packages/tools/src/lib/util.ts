@@ -1,4 +1,4 @@
-import { CancelledError, type TFile, type ToolDefinition } from '@tiffin/core';
+import { CancelledError, isLoadFailure, ToolError, type TFile, type ToolDefinition, type UiMessage } from '@tiffin/core';
 
 export function defineTool<T extends ToolDefinition>(meta: T): T {
 	return meta;
@@ -34,6 +34,19 @@ export function num(v: unknown, fallback = 0): number {
 
 export function bool(v: unknown): boolean {
 	return v === true || v === 'true';
+}
+
+/**
+ * Runs a tool so that nobody sees an error message meant for developers. Anything unforeseen becomes `detail` and
+ * `advice`. The tool's own errors, cancelling and files that couldn't load, which the app explains, keep their meaning.
+ */
+export async function explained<T>(job: () => Promise<T>, detail: UiMessage, advice: UiMessage): Promise<T> {
+	try {
+		return await job();
+	} catch (e) {
+		if (e instanceof ToolError || (e instanceof Error && (e.name === 'AbortError' || isLoadFailure(e.message)))) throw e;
+		throw new ToolError(detail, advice);
+	}
 }
 
 /** Yield to the event loop so progress messages flush and cancellation can land. */

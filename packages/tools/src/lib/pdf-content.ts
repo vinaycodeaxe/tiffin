@@ -274,19 +274,33 @@ function parameter(params: PDFObject | undefined, key: string, fallback: number)
 	return value instanceof PDFNumber ? value.asNumber() : fallback;
 }
 
-function undoPredictor(data: Uint8Array, params: PDFObject | undefined): Uint8Array {
+/** Undefined when the settings make no sense. */
+function undoPredictor(data: Uint8Array, params: PDFObject | undefined): Uint8Array | undefined {
 	const predictor = parameter(params, 'Predictor', 1);
 	if (predictor <= 1) return data;
 	const colors = parameter(params, 'Colors', 1);
 	const bits = parameter(params, 'BitsPerComponent', 8);
-	const stride = Math.ceil((parameter(params, 'Columns', 1) * colors * bits) / 8);
+	const columns = parameter(params, 'Columns', 1);
+	const values = columns * colors;
+	if (![1, 2, 4, 8, 16].includes(bits) || ![columns, colors].every((v) => Number.isInteger(v) && v > 0) || values > 1e8) return undefined;
+	const stride = Math.ceil((values * bits) / 8);
 	const pixel = Math.max(1, Math.floor((colors * bits) / 8));
-	if (stride < 1) return data;
 	if (predictor >= 10) return unpredict(data, stride / pixel, pixel);
-	if (bits !== 8) throw new Error('Unsupported TIFF predictor');
+	// TIFF: every value is stored as its difference from the one to its left.
 	const out = data.slice();
-	for (let row = 0; row < out.length; row += stride)
-		for (let x = row + pixel; x < Math.min(out.length, row + stride); x++) out[x] = (out[x]! + out[x - pixel]!) & 255;
+	const top = 2 ** bits - 1;
+	for (let row = 0; row < out.length; row += stride) {
+		const left = new Array<number>(colors).fill(0);
+		for (let i = 0; i < values; i++) {
+			const at = row + ((i * bits) >> 3);
+			if (at + (bits >> 4) >= out.length) break;
+			const shift = bits === 16 ? 0 : 8 - bits - ((i * bits) & 7);
+			const stored = bits === 16 ? out[at]! * 256 + out[at + 1]! : (out[at]! >> shift) & top;
+			const value = (left[i % colors] = (left[i % colors]! + stored) & top);
+			if (bits === 16) out[at + 1] = value & 255;
+			out[at] = bits === 16 ? value >> 8 : (out[at]! & ~(top << shift)) | (value << shift);
+		}
+	}
 	return out;
 }
 
@@ -299,7 +313,9 @@ export function filtersOf(dict: PDFDict): string[] {
 	return names.filter((item): item is PDFName => item instanceof PDFName).map((item) => SHORT[item.decodeText()] ?? item.decodeText());
 }
 
-/** Undo the text and compression filters. Null when one needs an image decoder (JPEG, JPEG 2000, fax…). */
+const UNREADABLE = (): Decoded => ({ bytes: new Uint8Array(), whole: false });
+
+/** Undo the text and compression filters. Null when one needs an image decoder (JPEG, JPEG 2000, fax…). Never throws. */
 export function decodeStream(stream: PDFStream): Decoded | null {
 	const { dict } = stream;
 	const params = dict.lookup(n('DecodeParms')) ?? dict.lookup(n('DP'));
@@ -317,15 +333,17 @@ export function decodeStream(stream: PDFStream): Decoded | null {
 					const early = dict.context.obj({ EarlyChange: parameter(own, 'EarlyChange', 1) });
 					bytes = decodePDFRawStream(dict.context.stream(bytes, { Filter: filter, DecodeParms: early })).decode();
 				} catch {
-					return { bytes: new Uint8Array(), whole: false };
+					return UNREADABLE();
 				}
 			}
-			bytes = undoPredictor(bytes, own);
+			const plain = undoPredictor(bytes, own);
+			if (!plain) return UNREADABLE();
+			bytes = plain;
 		} else if (/^(?:ASCII85|ASCIIHex|RunLength)Decode$/.test(filter)) {
 			try {
 				bytes = decodePDFRawStream(dict.context.stream(bytes, { Filter: filter })).decode();
 			} catch {
-				return { bytes: new Uint8Array(), whole: false };
+				return UNREADABLE();
 			}
 		} else return null;
 	}

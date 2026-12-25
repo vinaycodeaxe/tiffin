@@ -5,6 +5,7 @@
 
 	import type { RepairReport } from '@tiffin/tools/lib/pdf-repair';
 	import { getDevice } from '#lib/engine/executor.js';
+	import { loadFailure } from '#lib/offline.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { fileError } from './applicants/pdf';
@@ -93,11 +94,13 @@
 		progress = 0;
 		step = uiLabel('Opening the file…');
 		error = '';
-		const lost = () => {
+		const lost = (loaded: boolean) => {
 			stop();
-			error = uiLabel(
-				'The repair stopped unexpectedly. The file may need more memory than this device has.'
-			);
+			if (!loaded) error = loadFailure().description;
+			else
+				error = uiLabel(
+					'The repair stopped unexpectedly. The file may need more memory than this device has, so try it on a computer.'
+				);
 		};
 		try {
 			worker = new Worker(new URL('./repair.worker.ts', import.meta.url), {
@@ -105,10 +108,11 @@
 				name: 'tiffin-repair'
 			});
 		} catch {
-			lost();
+			lost(false);
 			return;
 		}
-		worker.onerror = lost;
+		// A worker whose code couldn't be fetched sends a plain event rather than an ErrorEvent.
+		worker.onerror = (e) => lost(e instanceof ErrorEvent);
 		worker.onmessage = ({ data }: MessageEvent<RepairResponse>) => {
 			if ('progress' in data) {
 				progress = data.progress;

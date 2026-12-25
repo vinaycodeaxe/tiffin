@@ -73,19 +73,24 @@ export function displaySize(g: PageGeometry): { width: number; height: number } 
 
 /** PDF readers display the crop intersected with the media box. */
 export function visiblePage(page: PDFPage, index: number) {
-	const crop = pageGeometry(page);
-	const media = page.getMediaBox();
+	const unusable = () => new ToolError(
+		phrase('Page {index} has an invalid printable area or rotation.', { index: index + 1 }),
+		'Try re-saving this PDF.'
+	);
+	let crop: PageGeometry;
+	let media: ReturnType<PDFPage['getMediaBox']>;
+	try {
+		crop = pageGeometry(page);
+		media = page.getMediaBox();
+	} catch {
+		throw unusable();
+	}
 	const left = Math.max(crop.x, media.x);
 	const bottom = Math.max(crop.y, media.y);
 	const right = Math.min(crop.x + crop.width, media.x + media.width);
 	const top = Math.min(crop.y + crop.height, media.y + media.height);
 	const { rotation } = crop;
-	if (![left, bottom, right, top].every(Number.isFinite) || right <= left || top <= bottom || rotation % 90 !== 0) {
-		throw new ToolError(
-			phrase('Page {index} has an invalid printable area or rotation.', { index: index + 1 }),
-			'Try re-saving this PDF.'
-		);
-	}
+	if (![left, bottom, right, top].every(Number.isFinite) || right <= left || top <= bottom || rotation % 90 !== 0) throw unusable();
 	const geometry = { x: left, y: bottom, width: right - left, height: top - bottom, rotation };
 	return { box: { left, bottom, right, top }, rotation, geometry, ...displaySize(geometry) };
 }
