@@ -52,7 +52,7 @@
 	let chain = $state.raw<Chain | null>(null);
 	let prints = $state.raw<Prints[]>([]);
 	let unread = $state(0);
-	let privateKey = $state<boolean | 'pkcs12'>(false);
+	let privateKey = $state<boolean | 'keystore'>(false);
 	let error = $state<UiMessage>('');
 	let host = $state('');
 	/** The device clock when the certificates were read. */
@@ -107,7 +107,7 @@
 			// Keep only what may stay on screen. The box is bound, so it shows this even if `text` was empty before.
 			if (privateKey) text = items.map(pemOf).join('');
 			const [links, digests] = await Promise.all([
-				linkChain(items),
+				linkChain(items, now),
 				Promise.all(items.map(fingerprints))
 			]);
 			if (id !== current) return;
@@ -337,9 +337,9 @@
 		<div class="secret" role="alert">
 			<Icon name="key-round" size={20} />
 			<p>
-				{#if privateKey === 'pkcs12'}
+				{#if privateKey === 'keystore'}
 					{tr(
-						'This is a PKCS #12 file (.pfx or .p12). It usually holds a private key, so this tool doesn’t open it. Export only the certificate.'
+						'That contained a PKCS #12 file (.pfx or .p12) or a Java keystore, so it was removed from this page. Files like these usually hold a private key. Export only the certificate.'
 					)}
 				{:else}
 					<strong>
@@ -394,7 +394,8 @@
 						</li>
 					{/each}
 				</ol>
-				{#if order.some((i, position) => i !== position)}
+				<!-- A second form of an authority is left out, so the numbers can have gaps. -->
+				{#if order[0] || order.some((i, position) => i < (order[position - 1] ?? 0))}
 					<p>
 						{tr(
 							'These are in the wrong order for a server, which should send the site’s own certificate first.'

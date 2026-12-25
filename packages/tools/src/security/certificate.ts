@@ -3,7 +3,7 @@
  * It shows what a certificate says and whether the signatures in a chain match. It never decides who to trust.
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { base64ToBytes, bytesToBase64 } from '../lib/codec';
+import { base64ToBytes, bytesToBase64, htmlDecode } from '../lib/codec';
 
 export const CERTIFICATE_LIMIT = 2 * 1024 * 1024;
 export const MAX_CERTIFICATES = 200;
@@ -252,8 +252,9 @@ export interface Certificate extends Extensions {
 	serial: Uint8Array;
 	subject: NamePart[];
 	issuer: NamePart[];
-	subjectDer: Uint8Array;
-	issuerDer: Uint8Array;
+	/** For comparing, from comparable(). */
+	subjectName: string;
+	issuerName: string;
 	from: number | null;
 	to: number | null;
 	key: PublicKeyInfo;
@@ -264,8 +265,8 @@ export interface Certificate extends Extensions {
 
 export interface Inspection {
 	items: Certificate[];
-	/** The input had a private key, or a PKCS #12 file, which usually has one. It isn't decoded, returned or kept. */
-	privateKey: boolean | 'pkcs12';
+	/** The input had a private key, or a PKCS #12 file or Java keystore, which usually have one. It isn't returned or kept. */
+	privateKey: boolean | 'keystore';
 	/** Blocks that look like certificates but couldn't be read. */
 	unread: number;
 }
@@ -281,6 +282,14 @@ function nameParts(node: Node | undefined): NamePart[] {
 		return { short: known?.[0] ?? id, label: known?.[1] ?? id, value: visible(text(value)) };
 	}));
 }
+
+/** A name as OpenSSL compares it: the kind of text string, letter case and extra spaces don't matter. */
+const comparable = (node: Node | undefined): string => JSON.stringify(inside(node, SEQUENCE).map((set) => inside(set, SET).map((pair) => {
+	const [type, value] = inside(pair, SEQUENCE);
+	if (!value) throw damaged();
+	const isText = [12, 19, 20, 22, 26, 28, 30].includes(value.tag);
+	return [oid(type), isText, isText ? text(value).replace(/[\t-\r ]+/g, ' ').replace(/^ | $/g, '').replace(/[A-Z]+/g, (s) => s.toLowerCase()) : hex(value.all)].join(' ');
+}).sort()));
 
 /** One line in the usual order, most specific first: CN=example.com, O=Example, C=IN. */
 export const nameLine = (parts: NamePart[]) => [...parts].reverse().map((p) => `${p.short}=${p.value.replace(/[,+"\\<>;]/g, '\\$&')}`).join(', ');
@@ -333,11 +342,11 @@ function publicKey(node: Node | undefined): PublicKeyInfo {
 	return info;
 }
 
-/** RSASSA-PSS has its hash, how to make a mask, a salt length and a fixed trailer as settings, all optional. */
+/** RSASSA-PSS has a list of settings: its hash, how to make a mask, a salt length and a fixed trailer. Each is optional, but the list isn't. */
 function pss(params: Node | undefined): SignatureKind {
 	const result: SignatureKind = { scheme: 'RSA-PSS', hash: '', salt: null };
 	try {
-		const fields = params ? inside(params, SEQUENCE) : [];
+		const fields = inside(params, SEQUENCE);
 		const field = (n: number) => fields.filter((f) => f.tag === context(n)).map((f) => children(f)[0])[0];
 		const hashOf = (node: Node | undefined) => HASHES[oid(inside(node, SEQUENCE)[0])] ?? '';
 		result.hash = field(0) ? hashOf(field(0)) : 'SHA-1';
@@ -464,7 +473,7 @@ function certificate(root: Node): Certificate {
 		const subject = nameParts(parts[1]);
 		return {
 			...extensions(requested && inside(requested[1], SET)[0]), kind: 'request', der, version: (small(parts[0]) ?? 0) + 1, serial: new Uint8Array(),
-			subject, issuer: [], subjectDer: parts[1]!.all, issuerDer: new Uint8Array(), from: null, to: null, key: publicKey(parts[2]), signature: signature(algorithm, value, tbs!.all),
+			subject, issuer: [], subjectName: comparable(parts[1]), issuerName: '', from: null, to: null, key: publicKey(parts[2]), signature: signature(algorithm, value, tbs!.all),
 			challenge: attributes.some(([type]) => oid(type) === '1.2.840.113549.1.9.7')
 		};
 	}
@@ -474,35 +483,68 @@ function certificate(root: Node): Certificate {
 	const extra = rest.find((n) => n.tag === context(3));
 	return {
 		...extensions(extra && children(extra)[0]), kind: 'certificate', der, version, serial: expect(serial, INTEGER).body, subject: nameParts(subject), issuer: nameParts(issuer),
-		subjectDer: subject!.all, issuerDer: issuer!.all, from: time(from), to: time(to), key: publicKey(key), signature: signature(algorithm, value, tbs!.all, inner), challenge: false
+		subjectName: comparable(subject), issuerName: comparable(issuer), from: time(from), to: time(to), key: publicKey(key), signature: signature(algorithm, value, tbs!.all, inner), challenge: false
 	};
 }
 
 // ── Finding private keys in what people paste ─────────────────────
 
 /**
- * Text that only private keys have: PEM lines, even without their dashes or with encoded spaces, PuTTY and OpenSSH
- * files, .NET's XML, and what OpenSSL prints.
+ * Text that only private keys have: PEM lines, even without their dashes, PuTTY and OpenSSH files, .NET's XML, and what
+ * OpenSSL and GnuTLS print.
  */
-const PRIVATE_TEXT = /\b(?:BEGIN|END)[A-Z\d\s+_%]{1,60}PRIVATE[\s+_%20]{1,9}KEY|PuTTY-User-Key-File-|^Private-Lines:|\bb3BlbnNzaC1rZXktdjE|InverseQ\W{1,9}[\w+/]{20}|\bpriv(?:ateExponent)?:\s+(?:[\da-f]{2}:){7}/m;
+const PRIVATE_TEXT = /\b(?:BEGIN|END)[A-Z\d\s+_]{1,60}PRIVATE[\s+_]{1,9}KEY|PuTTY-User-Key-File-|^Private-Lines:|\bb3BlbnNzaC1rZXktdjE|[Ii]nverseQ\W{1,9}[\w+/]{20}|\b(?:priv(?:ate[ +]?(?:[Ee]xponent|key))?|seed|dk):[\s+]+(?:[\da-f]{2}:){7}/m;
 /** “PRIVATE KEY” in Base64, which looks different at each of its three possible places. */
 const ENCODED_PRIVATE_TEXT = /UFJJVkFURSBLRV|BSSVZBVEUgS0VZ|QUklWQVRFIEtFW/;
 /** The private part of a JSON web key. The newest kinds have it in priv, and a shared secret is in k. */
-const PRIVATE_FIELD = /(?:^|[\s{,"'\\])(?:d|k|priv)["'\\]*\s*[:=]\s*["'\\]*[\w-]{20}/;
-/** Base64 that starts like DER. */
-const DER_WORD = /(?<![A-Za-z\d])M[A-I][\w+/-]{40,1000}/g;
+const PRIVATE_FIELD = /(?:^|[\s{,"'\\])(?:d|k|priv)["'\\]*[\s+]*[:=][\s+]*["'\\]*[\w-]{20}/i;
+/** Base64 that starts like DER or a Java keystore. */
+const KEY_BASE64 = /(?<![A-Za-z\d])(?:M[A-I]|[/_]u3[+-]7Q|zs7Ozg)[\w+/-]{40,1000}/g;
+/** Hex that starts like those, with or without spaces, colons, commas, dashes and 0x between the bytes. */
+const KEY_HEX = /(?<![\da-f])(?:0x|\\x)?(?:30|[cf]e)(?:[\s:,-]{0,20}(?:0x|\\x)?[\da-f]{2}){15,300}/gi;
+/** Any hex, written in the same ways. A database can show a whole PEM file like that. */
+const HEX = /(?<![\da-f])(?:0x|\\x)?[\da-f]{2}(?:[\s:,-]{0,20}(?:0x|\\x)?[\da-f]{2})*/gi;
+/** One line of `openssl asn1parse`: offset, depth, lengths, type and often a value. */
+const LISTED = /^ *\d+:d=\d+ +hl=([2-6]) +l= *(\d+|inf) +(cons|prim): +(SEQUENCE|INTEGER|OCTET STRING|OBJECT|cont \[ \d \])?(?:[^:\n]*:)?(.*)$/gm;
+const LISTED_TAGS: Record<string, string> = { SEQUENCE: '30', INTEGER: '02', 'OCTET STRING': '04', OBJECT: '06' };
+
+/** Undoes what links, web pages and JSON do to text, even twice, and drops the invisible characters that web pages and chats add. */
+function unescaped(text: string): string {
+	const ascii = (code: string) => String.fromCharCode(parseInt(code, 16));
+	return htmlDecode(text.replace(/%(?:25)*([0-7][\dA-Fa-f])/g, (_, code: string) => ascii(code)).replace(/&(?:amp;)+/g, '&'))
+		.replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '')
+		.replace(/\\+(?:u00([0-7][\dA-Fa-f])|([nrt])|(["/]))?/g, (all, code?: string, space?: string, sign?: string) => (code ? ascii(code) : space ? '\n' : (sign ?? all)));
+}
 
 /** Decodes what it can. A copy that lost its last characters still shows what it is. */
 function decode(source: string): Uint8Array {
 	const clean = source.replace(/[^A-Za-z0-9+/_-]/g, '');
 	return base64ToBytes(clean.length % 4 === 1 ? clean.slice(0, -1) : clean);
 }
+function fromHex(source: string): Uint8Array {
+	const digits = source.replace(/0x|[^\da-f]+/gi, '');
+	const bytes = new Uint8Array(digits.length >> 1);
+	for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(digits.slice(i * 2, i * 2 + 2), 16);
+	return bytes;
+}
+
+/** The hex of what `openssl asn1parse` listed. It gives algorithms by name and leaves some values out: those become zeros. */
+const unlisted = (text: string) => text.replace(LISTED, (_, header: string, length: string, form: string, type = '', value = '') => {
+	const extra = Number(header) - 2;
+	const size = length === 'inf' ? '80' : (extra ? `8${extra}` : '') + Number(length).toString(16).padStart((extra || 1) * 2, '0');
+	const start = (LISTED_TAGS[type] ?? (type ? `a${type[7]}` : '05')) + size;
+	if (form === 'cons') return start;
+	const known = type !== 'OBJECT' ? /^[\dA-F]*/.exec(value)![0] : /^PBES2|^pbe/.test(value) ? '2a864886f70d0105' : value.startsWith('pkcs7-') ? '2a864886f70d0107' : '';
+	const digits = Math.min(Number(length) * 2, known.length + 128);
+	return start + (type === 'INTEGER' ? known.padStart(digits, '0') : known.padEnd(digits, '0'));
+});
 
 /**
- * Whether DER is a private key: PKCS #8, encrypted PKCS #8, SEC1, or the older RSA and DSA layouts. Only the start
+ * Whether bytes are a private key: PKCS #8, encrypted PKCS #8, SEC1, or the older RSA and DSA layouts. Only the start
  * counts, so one that was cut short is noticed too. Public keys, certificates and settings never start like these.
  */
-function privateDer(bytes: Uint8Array): Inspection['privateKey'] {
+function privateBytes(bytes: Uint8Array): Inspection['privateKey'] {
+	if (/^(?:FEEDFEED|CECECECE)0000000[12]/.test(hex(bytes.subarray(0, 8), ''))) return 'keystore';
 	const [a, b, c] = opening(bytes);
 	const kind = (node: Node | undefined) => {
 		const type = node?.tag === SEQUENCE ? opening(node.all)[0] : undefined;
@@ -511,18 +553,22 @@ function privateDer(bytes: Uint8Array): Inspection['privateKey'] {
 	// Encrypted with a password: PKCS #5, or the older PKCS #12 way.
 	if (/^2A864886F70D01(?:05|0C01)/.test(kind(a))) return true;
 	const version = small(a);
-	if (version === 3 && kind(b).startsWith('2A864886F70D0107')) return 'pkcs12';
+	if (version === 3 && kind(b).startsWith('2A864886F70D0107')) return 'keystore';
 	if (version !== 0 && version !== 1) return false;
 	// PKCS #8 has the key third. Nothing public starts with a zero and an algorithm, so that's enough if the rest is missing.
 	if (kind(b)) return c ? c.tag === OCTETS : version === 0;
-	return (version === 1 && b?.tag === OCTETS) || (b?.tag === INTEGER && b.body.length > 15);
+	// The length it says it has counts. A short one is something else, such as the password in a network message.
+	return ((version === 1 && b?.tag === OCTETS) || b?.tag === INTEGER) && b.all[1]! > 15;
 }
 
 function privateText(text: string): Inspection['privateKey'] {
 	if (PRIVATE_TEXT.test(text) || ENCODED_PRIVATE_TEXT.test(text.replace(/\s+/g, ''))) return true;
-	if (text.includes('kty') && text.split(/[{}]/).some((part) => /\bkty\b/.test(part) && PRIVATE_FIELD.test(part))) return true;
-	const kinds = Array.from(text.matchAll(DER_WORD), ([word]) => privateDer(decode(word)));
-	return kinds.includes(true) || (kinds.includes('pkcs12') && 'pkcs12');
+	if (/kty/i.test(text) && text.split(/[{}]/).some((part) => /\bkty\b/i.test(part) && PRIVATE_FIELD.test(part))) return true;
+	const kinds = [
+		...Array.from(text.matchAll(KEY_BASE64), ([word]) => privateBytes(decode(word))),
+		...Array.from(unlisted(text).matchAll(KEY_HEX), ([run]) => privateBytes(fromHex(run)))
+	];
+	return kinds.includes(true) || (kinds.includes('keystore') && 'keystore');
 }
 
 /** A private key matters more than a file that usually has one. */
@@ -534,7 +580,7 @@ function notice(found: Inspection, kind: Inspection['privateKey']): void {
 
 function fromDer(bytes: Uint8Array, found: Inspection): void {
 	for (let at = 0; at < bytes.length && (at === 0 || bytes[at] === SEQUENCE); ) {
-		const key = privateDer(bytes.subarray(at));
+		const key = privateBytes(bytes.subarray(at));
 		notice(found, key);
 		// Nothing inside a private key is read. One that was cut short is taken to fill the rest of the file.
 		const root = readNode(bytes, at, !key);
@@ -546,7 +592,7 @@ function fromDer(bytes: Uint8Array, found: Inspection): void {
 		} else if (!key) add(root.all, found);
 		at += root.all.length;
 		// OpenSSL's "trusted" files have settings after the certificate. Those start with SEQUENCE too, but aren't one.
-		if (found.items.length && at < bytes.length && !looksSigned(bytes, at) && !privateDer(bytes.subarray(at))) break;
+		if (found.items.length && at < bytes.length && !looksSigned(bytes, at) && !privateBytes(bytes.subarray(at))) break;
 	}
 }
 
@@ -583,17 +629,25 @@ function fromBase64(source: string, found: Inspection, labelled = false): void {
 	}
 }
 
-const toText = (bytes: Uint8Array) => new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : 'utf-8').decode(bytes);
+/** PowerShell and Notepad write UTF-16, often without a mark. In plain text, every second byte of it is zero. */
+function toText(bytes: Uint8Array): string {
+	const start = bytes.subarray(0, 40);
+	const zeros = (from: number) => start.length > 3 && start.every((byte, i) => i % 2 !== from || byte === 0);
+	const little = (start[0] === 0xff && start[1] === 0xfe) || zeros(1);
+	const big = (start[0] === 0xfe && start[1] === 0xff) || zeros(0);
+	return new TextDecoder(little ? 'utf-16le' : big ? 'utf-16be' : 'utf-8').decode(bytes);
+}
 /** Base64 as one long word or as lines. The last line can be short. If that's really another word, it does no harm. */
 const BASE64 = /(?<![A-Za-z\d+/])[A-Za-z\d+/][\w+/-]{59,}(?:\s+[\w+/-]{20,})*(?:\s+[\w+/-]+)?/g;
 /** The whole text if it's nothing but Base64, however its lines are cut. Otherwise the parts that look like it. */
-const base64In = (text: string, parts: RegExp): string[] => (/^[\w+/-]{40,}={0,2}$/.test(text.replace(/\s+/g, '')) ? [text] : (text.match(parts) ?? []));
+const base64In = (text: string, parts: RegExp): string[] => (/^[\w+/\s-]{40,}(?:=\s*){0,2}$/.test(text) ? [text] : (text.match(parts) ?? []));
 
-/** The text, and any text inside it that's written as Base64. Kubernetes keeps whole PEM files that way. */
+/** The text, and any text inside it that's written as Base64 or hex. Kubernetes keeps whole PEM files that way. */
 function texts(source: string, depth = 2): string[] {
-	// Web pages and chats add invisible characters. Settings files and JSON often write line breaks as \n.
-	const input = source.replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '').replace(/\\r|\\n/g, '\n');
-	const inner = (depth ? base64In(input, BASE64) : []).map((run) => toText(decode(run)));
+	const input = unescaped(source);
+	if (!depth) return [input];
+	const runs: string[] = input.match(HEX) ?? [];
+	const inner = [...base64In(input, BASE64).map(decode), ...runs.filter((run) => run.length > 80).map(fromHex)].map(toText);
 	// Text doesn't start with control characters. Nearly everything else has some there.
 	return [input, ...inner.filter((text) => !/[\0-\x08\x0e-\x1f]/.test(text.slice(0, 40))).flatMap((text) => texts(text, depth - 1))];
 }
@@ -618,7 +672,9 @@ export function readCertificates(input: string | Uint8Array): Inspection {
 	checkCertificateSize(input.length);
 	const found: Inspection = { items: [], privateKey: false, unread: 0 };
 	try {
-		if (typeof input !== 'string' && input[0] === SEQUENCE && (input[1]! & 0x80 || input.length < 130 || privateDer(input))) fromDer(input, found);
+		const key = typeof input !== 'string' && privateBytes(input);
+		notice(found, key);
+		if (typeof input !== 'string' && input[0] === SEQUENCE && (input[1]! & 0x80 || input.length < 130 || key)) fromDer(input, found);
 		else {
 			const all = texts(typeof input === 'string' ? input : toText(input));
 			for (const text of all) notice(found, privateText(text));
@@ -676,7 +732,7 @@ export function periodOf({ from, to }: Pick<Certificate, 'from' | 'to'>, now: nu
 }
 
 const BROKEN = ['MD2', 'MD5', 'SHA-1'];
-export const isSelfIssued = (item: Certificate) => item.kind === 'certificate' && same(item.subjectDer, item.issuerDer);
+export const isSelfIssued = (item: Certificate) => item.kind === 'certificate' && item.subjectName === item.issuerName;
 
 /** Things worth fixing or knowing. Nothing here means a certificate is trusted. */
 export function concerns(item: Certificate): UiMessage[] {
@@ -785,11 +841,14 @@ export interface ChainLink {
 
 export interface Chain {
 	links: ChainLink[];
-	/** Order a server should send them in, own certificate first. Null when they don't form one chain. */
+	/**
+	 * Order a server should send them in, own certificate first. Null when they don't form one chain. An authority that's
+	 * here in several forms, such as a root signed by itself and by an older root, is in it once.
+	 */
 	order: number[] | null;
 }
 
-export async function linkChain(items: Certificate[]): Promise<Chain> {
+export async function linkChain(items: Certificate[], now = Date.now()): Promise<Chain> {
 	const links: ChainLink[] = [];
 	for (const [i, item] of items.entries()) {
 		if (item.kind === 'request') {
@@ -797,7 +856,7 @@ export async function linkChain(items: Certificate[]): Promise<Chain> {
 			continue;
 		}
 		const possible = items.flatMap((other, j) =>
-			other.kind === 'certificate' && same(other.subjectDer, item.issuerDer) && (!item.issuerKeyId || !other.keyId || item.issuerKeyId === other.keyId) ? [j] : []);
+			other.kind === 'certificate' && other.subjectName === item.issuerName && (!item.issuerKeyId || !other.keyId || item.issuerKeyId === other.keyId) ? [j] : []);
 		// A root issues itself. Otherwise another certificate with the same name may be a renewed or cross-signed copy.
 		let link: ChainLink = { issuer: null, signed: null };
 		for (const j of isSelfIssued(item) ? [i, ...possible.filter((p) => p !== i)] : possible) {
@@ -808,11 +867,24 @@ export async function linkChain(items: Certificate[]): Promise<Chain> {
 		links.push(link);
 	}
 	const parent = (i: number) => (links[i]!.issuer === i ? null : links[i]!.issuer);
-	const parents = new Set(items.map((_, i) => parent(i)));
-	const starts = items.flatMap((item, i) => (item.kind === 'certificate' && !parents.has(i) ? [i] : []));
+	const ids = items.map((item) => `${item.kind} ${item.subjectName} ${hex(item.key.der)}`);
+	/** Every certificate for the same name and key. */
+	const forms = (i: number | null) => (i === null ? [] : ids.flatMap((id, j) => (id === ids[i] ? [j] : [])));
+	const bad = (i: number) => links[i]!.signed === false || /expired|future/.test(periodOf(items[i]!, now).state);
+	/** One that leads to an older root helps old devices, unless that root has expired. A root's own copy helps nobody. */
+	const rank = (i: number) => (bad(i) ? 4 : 0) + (parent(i) === null ? (isSelfIssued(items[i]!) ? 2 : 1) : forms(parent(i)).every(bad) ? 3 : 0);
+	const best = (list: number[]) => list.sort((a, b) => rank(a) - rank(b) || (items[b]!.to ?? 0) - (items[a]!.to ?? 0))[0];
+	const issuers = new Set(items.flatMap((_, i) => forms(parent(i))));
+	const starts = items.flatMap((item, i) => (item.kind === 'certificate' && !issuers.has(i) ? [i] : []));
 	const order: number[] = [];
-	for (let at: number | null = starts.length === 1 ? starts[0]! : null; at !== null && !order.includes(at); at = parent(at)) order.push(at);
-	return { links, order: order.length > 1 && order.length === items.length ? order : null };
+	const used = new Set<number>();
+	for (let at = starts.length === 1 ? starts[0] : undefined; at !== undefined && !used.has(at); at = best(forms(parent(at)))) {
+		order.push(at);
+		for (const i of forms(at)) used.add(i);
+	}
+	// Other forms, and whatever only those lead to, belong to the chain as well. Anything else makes it more than one.
+	for (const i of used) for (const j of forms(parent(i))) used.add(j);
+	return { links, order: order.length > 1 && used.size === items.length ? order : null };
 }
 
 export async function fingerprints(item: Certificate): Promise<{ sha256: string; sha1: string; key: string }> {

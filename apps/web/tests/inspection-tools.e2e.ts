@@ -186,6 +186,14 @@ test('certificate decoder reads a chain, checks a name and refuses private keys'
 	await paste(box, privateKey);
 	await expect(page.getByRole('alert')).toContainText('private key');
 	await expect(box).toHaveValue('');
+	// Undo and redo don't bring one back. Unlike paste() above, fill() makes an edit that can be undone.
+	await box.fill(privateKey.replace(/-.*-|\s/g, ''));
+	await expect(box).toHaveValue('');
+	for (const keys of ['ControlOrMeta+z', 'ControlOrMeta+Shift+z']) {
+		await box.press(keys);
+		await expect(box).toHaveValue('');
+		await expect(page.getByRole('alert')).toContainText('private key');
+	}
 	await button(page, 'Clear').click();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await paste(box, privateKey + leaf.toString());
