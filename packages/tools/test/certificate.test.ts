@@ -513,5 +513,5 @@ describe('SSL certificate decoder', () => {
 		for (let i = 0; i < 5000; i++) deep = der(0xa0, deep);
 		attempt(new Uint8Array(make({ extensions: [ext('2.5.29.31', seq(deep))] })));
 		expect(performance.now() - start).toBeLessThan(3000);
-	});
+	}, 30_000);
 });

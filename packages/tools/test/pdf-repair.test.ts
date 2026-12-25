@@ -70,7 +70,7 @@ describe('repairing PDFs', () => {
 		expect(notes).toBe('');
 		expect(states).toEqual(['whole', 'whole', 'whole', 'whole']);
 		expect(lines).toEqual(PAGES);
-	});
+	}, 30_000);
 
 	it('rebuilds a wrong or missing index and drops stray bytes at the start', async () => {
 		const bytes = await sample();

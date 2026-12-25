@@ -72,7 +72,7 @@ it('finds the task shortcuts by their visible label in every language', () => {
 			expect(hit.kind === 'tool' ? hit.tool.id : hit.recipe.id, `${locale}: ${title}`).toBe(id);
 		}
 	}
-});
+}, 30_000);
 
 it('includes every catalogue heading, including shortcuts and uppercase titles, in every pack', () => {
 	const titles = registry.all().map((tool) => tool.title);

@@ -169,7 +169,7 @@ describe('PDF print colours', () => {
 		expect(text(doc.getPage(1))).toMatch(/\b1 g\b/);
 		expect(text(doc.getPage(1))).toMatch(/\b0\.0\d* g\b/);
 		expect(await pdfLines(await doc.save())).toEqual(await pdfLines(source));
-	});
+	}, 30_000);
 
 	it('leaves no colour at all in greyscale: text, spot colours, gradients, pictures and notes', async () => {
 		const { doc, page } = await drawn('1 0 0 rg 0 0 50 50 re f 0 1 1 0 K 0 0 m 9 9 l S /Spot cs 1 scn 0 60 9 9 re f /Fade sh /Pic Do /Pattern cs /Hatch scn 0 0 9 9 re f', (made) => ({

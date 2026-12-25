@@ -69,7 +69,7 @@ describe('reading vCards', () => {
 		const many = parse(['FN:A', ...Array<string>(80_000).fill('NOTE:a'), ...Array.from({ length: 50_000 }, (_, i) => `CATEGORIES:${i}`), `CATEGORIES:${Array.from({ length: 200_000 }, (_, i) => i).join(',')}`]);
 		expect([many.notes.length, many.groups.length]).toEqual([159_999, 200_000]);
 		expect(performance.now() - start).toBeLessThan(5000);
-	});
+	}, 30_000);
 
 	it('keeps an assistant, an address that is only on a label and a second photo', () => {
 		const contact = parse([

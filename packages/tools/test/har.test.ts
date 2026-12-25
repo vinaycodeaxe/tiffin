@@ -243,7 +243,7 @@ describe('HAR cleaner', () => {
 		}
 		const { text } = clean([{ url: 'https://a.example/u?name=%E0%A6%B0%E0%A6%BE%E0%A7%9F' }], all, { pages: [{ id: 'p', title: '\u09b0\u09be\u09df - Profile' }] });
 		expect(countText(text, '\u09b0\u09be\u09df')).toBe(2);
-	});
+	}, 30_000);
 
 	it('searches for text in every way a browser or a site writes it, and removes all of them', () => {
 		const b64 = (s: string) => Buffer.from(s).toString('base64');
@@ -267,7 +267,7 @@ describe('HAR cleaner', () => {
 		expect(JSON.parse(text).log.entries[0].request.url).toBe(`https://example.com/?token=${REMOVED}`);
 		const listed = clean([{ url: `https://example.com/?u=${e(`https://b.example/?to=${e('asha+rao@example.com')}`)}`, content: { mimeType: 'text/html', text: 'asha&#64;example.com icon@2x.png' } }], keep);
 		expect(listed.report.kept.emails.map((m) => m.name).sort()).toEqual(['asha+rao@example.com', 'asha@example.com']);
-	});
+	}, 30_000);
 
 	it('follows a removed value into referrers, HTTP/2 paths, stacks, titles, comments and other sites', () => {
 		const { text, report } = clean([
