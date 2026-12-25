@@ -226,6 +226,8 @@ export interface Decoded {
 	bytes: Uint8Array;
 	/** False when the data stops early or is damaged: `bytes` is what came before that. */
 	whole: boolean;
+	/** Only when asked for: whether the data fits the checksum stored with it. Undefined when it has none. */
+	sound?: boolean;
 }
 
 export function joinBytes(parts: Uint8Array[]): Uint8Array {
@@ -238,17 +240,39 @@ export function joinBytes(parts: Uint8Array[]): Uint8Array {
 	return out;
 }
 
-/** Inflate as much as there is. */
-export function inflate(data: Uint8Array): Decoded {
+function adler32(bytes: Uint8Array): number {
+	let a = 1;
+	let b = 0;
+	for (let i = 0; i < bytes.length; ) {
+		// As many steps as fit before the sums outgrow 32 bits.
+		for (const end = Math.min(bytes.length, i + 3800); i < end; i++) b += a += bytes[i]!;
+		a %= 65521;
+		b %= 65521;
+	}
+	return ((b << 16) | a) >>> 0;
+}
+
+/** The checksum ends the data, though a line end or two may follow. */
+function fitsChecksum(data: Uint8Array, bytes: Uint8Array): boolean {
+	const sum = adler32(bytes);
+	const view = new DataView(data.buffer, data.byteOffset, data.length);
+	return [4, 5, 6].some((back) => data.length >= back && view.getUint32(data.length - back) === sum);
+}
+
+/** Inflate as much as there is. The library ignores the checksum, so a changed byte can go unnoticed: `check` compares it. */
+export function inflate(data: Uint8Array, check = false): Decoded {
 	let from = 0;
 	while (from < 2 && (data[from] === 10 || data[from] === 13)) from++;
 	const body = from ? data.subarray(from) : data;
+	const complete = (bytes: Uint8Array): Decoded => ({ bytes, whole: true, ...(check ? { sound: fitsChecksum(body, bytes) } : {}) });
 	try {
-		return { bytes: unzlibSync(body), whole: true };
+		return complete(unzlibSync(body));
 	} catch {
 		// Fall through to what can still be read.
 	}
 	const parts: Uint8Array[] = [];
+	// Acrobat doesn't always finish its data. It leaves it open after an empty block, which counts as an end too.
+	let open = [4, 5, 6].some((back) => body.length >= back && body[body.length - back] === 0 && body[body.length - back + 1] === 0 && body[body.length - back + 2] === 255 && body[body.length - back + 3] === 255);
 	try {
 		const stream = new Unzlib((chunk) => {
 			if (chunk.length) parts.push(chunk);
@@ -257,11 +281,13 @@ export function inflate(data: Uint8Array): Decoded {
 		for (let i = 0; i < body.length; i += 128) stream.push(body.slice(i, i + 128));
 	} catch {
 		// Damaged from here on.
+		open = false;
 	}
+	if (open) return { bytes: joinBytes(parts), whole: true };
 	if (!parts.length && body.length > 2) {
 		try {
 			// A broken two-byte header in front of data that is otherwise fine.
-			return { bytes: inflateSync(body.subarray(2)), whole: true };
+			return complete(inflateSync(body.subarray(2)));
 		} catch {
 			// Nothing readable.
 		}
@@ -316,18 +342,20 @@ export function filtersOf(dict: PDFDict): string[] {
 const UNREADABLE = (): Decoded => ({ bytes: new Uint8Array(), whole: false });
 
 /** Undo the text and compression filters. Null when one needs an image decoder (JPEG, JPEG 2000, fax…). Never throws. */
-export function decodeStream(stream: PDFStream): Decoded | null {
+export function decodeStream(stream: PDFStream, check = false): Decoded | null {
 	const { dict } = stream;
 	const params = dict.lookup(n('DecodeParms')) ?? dict.lookup(n('DP'));
 	let bytes = stream.getContents();
 	let whole = true;
+	let sound: boolean | undefined;
 	for (const [i, filter] of filtersOf(dict).entries()) {
 		const own = params instanceof PDFArray ? params.lookup(i) : params;
 		if (filter === 'FlateDecode' || filter === 'LZWDecode') {
 			if (filter === 'FlateDecode') {
-				const result = inflate(bytes);
+				const result = inflate(bytes, check);
 				bytes = result.bytes;
 				whole &&= result.whole;
+				if (result.sound !== undefined) sound = result.sound && sound !== false;
 			} else {
 				try {
 					const early = dict.context.obj({ EarlyChange: parameter(own, 'EarlyChange', 1) });
@@ -347,7 +375,7 @@ export function decodeStream(stream: PDFStream): Decoded | null {
 			}
 		} else return null;
 	}
-	return { bytes, whole };
+	return { bytes, whole, ...(sound === undefined ? {} : { sound }) };
 }
 
 /** The streams a page's /Contents names; undefined for any that isn't there. */
@@ -357,20 +385,22 @@ export function contentStreams(contents: PDFObject | undefined): (PDFStream | un
 }
 
 /** A page's content streams as one, separated the way readers join them. */
-export function joinContents(contents: PDFObject | undefined): Decoded & { missing: number } {
+export function joinContents(contents: PDFObject | undefined, check = false): Decoded & { missing: number } {
 	const parts: Uint8Array[] = [];
 	let whole = true;
+	let sound: boolean | undefined;
 	let missing = 0;
 	for (const stream of contentStreams(contents)) {
-		const decoded = stream ? decodeStream(stream) : null;
+		const decoded = stream ? decodeStream(stream, check) : null;
 		if (!decoded) {
 			missing++;
 			continue;
 		}
 		whole &&= decoded.whole;
+		if (decoded.sound !== undefined) sound = decoded.sound && sound !== false;
 		parts.push(decoded.bytes, new Uint8Array([10]));
 	}
-	return { bytes: joinBytes(parts), whole, missing };
+	return { bytes: joinBytes(parts), whole, missing, ...(sound === undefined ? {} : { sound }) };
 }
 
 /** End content that was cut off: drop the unfinished operator and close what is still open. */

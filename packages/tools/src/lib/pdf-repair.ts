@@ -8,20 +8,23 @@ import {
 	PDFRef, PDFStream, PDFString, PDFWriter, type PDFObject
 } from '@cantoo/pdf-lib';
 import { phrase, sniffMime, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { closeContent, contentStreams, decodeStream, isWhite, joinBytes, joinContents, parseObject, readContent, skipNested, skipSpace } from './pdf-content';
+import { closeContent, contentStreams, decodeStream, filtersOf, isWhite, joinBytes, joinContents, parseObject, readContent, skipNested, skipSpace, type Decoded } from './pdf-content';
 import { mayBeSigned } from './pdf';
 import { throwIfAborted, tick } from './util';
 
 const n = PDFName.of;
 
 export interface PageCheck {
-	/** 'blank': the page is there, but nothing that was on it could be read. */
-	state: 'whole' | 'partial' | 'blank';
+	/**
+	 * 'doubtful': nothing is missing, but its data doesn't fit its checksum, so something on it may be wrong.
+	 * 'blank': the page is there, but nothing that was on it could be read.
+	 */
+	state: 'whole' | 'doubtful' | 'partial' | 'blank';
 	notes: UiMessage[];
 }
 
 export interface RepairReport {
-	/** 'content': the file opens, but parts of its pages are gone and can't be brought back. */
+	/** 'content': the file opens, but parts of its pages are gone or may be wrong, and can't be brought back. */
 	outcome: 'healthy' | 'content' | 'repaired';
 	/** How many pages the file says it has, when that is still readable. */
 	listed: number | null;
@@ -380,7 +383,9 @@ function indexWorks(bytes: Uint8Array, offset: number, scan: Scan, root: PDFRef)
 			const widths = dict.lookup(n('W'));
 			const decoded = decodeStream(stream);
 			if (!(widths instanceof PDFArray) || !decoded?.whole) return false;
-			const [a = 0, b = 0, c = 0] = widths.asArray().map((w) => (w instanceof PDFNumber ? w.asNumber() : 0));
+			const [a = 0, b = 0, c = 0] = widths.asArray().map((w) => (w instanceof PDFNumber ? Math.max(0, w.asNumber()) : 0));
+			// Rows without a place say nothing, and there could be any number of them.
+			if (!b) return false;
 			const index = dict.lookup(n('Index'));
 			const ranges = index instanceof PDFArray ? index.asArray().map((v) => (v instanceof PDFNumber ? v.asNumber() : 0)) : [0, numberIn(dict, 'Size') ?? 0];
 			let row = 0;
@@ -573,6 +578,18 @@ function listPages(scan: Scan, root: PDFObject | undefined): PageList {
 
 const INHERITED = ['Resources', 'MediaBox', 'CropBox', 'Rotate'].map(n);
 
+/** A setting of the page itself or of its place in the list, which may be damaged. */
+function inherited(context: PDFContext, page: PDFDict, key: PDFName): PDFObject | undefined {
+	let node: PDFObject | undefined = page;
+	for (let depth = 0; node instanceof PDFDict && depth < 64; depth++) {
+		const value = node.get(key);
+		const object = context.lookup(value);
+		if (value && object !== undefined && object !== PDFNull) return value;
+		node = node.lookup(PDFName.Parent);
+	}
+	return undefined;
+}
+
 /** One flat list, with the settings each page used to take from its place in the old one. */
 function writePageList(scan: Scan, catalog: PDFDict, pages: PDFRef[]): number {
 	const { context } = scan;
@@ -580,22 +597,15 @@ function writePageList(scan: Scan, catalog: PDFDict, pages: PDFRef[]): number {
 	const list = context.obj({ Type: 'Pages', Kids: kids, Count: pages.length });
 	const listRef = context.register(list);
 	const boxes = new Map<string, { box: PDFObject; uses: number }>();
-	const inherited = pages.map((ref) => {
+	const settings = pages.map((ref) => {
 		const page = context.lookup(ref, PDFDict);
 		return INHERITED.map((key) => {
-			let node: PDFObject | undefined = page;
-			for (let depth = 0; node instanceof PDFDict && depth < 64; depth++) {
-				const value = node.get(key);
-				if (value && context.lookup(value) !== undefined && context.lookup(value) !== PDFNull) {
-					if (key === PDFName.MediaBox) {
-						const text = String(context.lookup(value));
-						boxes.set(text, { box: value, uses: (boxes.get(text)?.uses ?? 0) + 1 });
-					}
-					return value;
-				}
-				node = node.lookup(PDFName.Parent);
+			const value = inherited(context, page, key);
+			if (value && key === PDFName.MediaBox) {
+				const text = String(context.lookup(value));
+				boxes.set(text, { box: value, uses: (boxes.get(text)?.uses ?? 0) + 1 });
 			}
-			return undefined;
+			return value;
 		});
 	});
 	const usual = [...boxes.values()].sort((a, b) => b.uses - a.uses)[0]?.box ?? context.obj([0, 0, 595.28, 841.89]);
@@ -603,7 +613,7 @@ function writePageList(scan: Scan, catalog: PDFDict, pages: PDFRef[]): number {
 	for (const [i, ref] of pages.entries()) {
 		const page = context.lookup(ref, PDFDict);
 		for (const [k, key] of INHERITED.entries()) {
-			const value = inherited[i]![k];
+			const value = settings[i]![k];
 			if (value) page.set(key, value);
 			else if (key === PDFName.MediaBox) {
 				page.set(key, usual);
@@ -652,20 +662,84 @@ interface Losses {
 	cutPictures: Set<unknown>;
 	fonts: Set<unknown>;
 	content: boolean;
+	/** Form fields, links and notes, which aren't part of the page's content. */
+	annots: Set<unknown>;
+	/** Those that are still there but can't be drawn as they were. */
+	looks: Set<unknown>;
+}
+
+const nothing = (): Losses => ({ pictures: new Set(), cutPictures: new Set(), fonts: new Set(), content: false, annots: new Set(), looks: new Set() });
+
+/** Whether a JPEG has its parts in order up to the picture data. The data itself is only decoded by readers. */
+function startsLikeJpeg(bytes: Uint8Array): boolean {
+	let at = bytes.indexOf(0xff);
+	if (at < 0 || at > 16 || bytes[at + 1] !== 0xd8) return false;
+	at += 2;
+	for (let size = false; at + 4 < bytes.length; ) {
+		if (bytes[at] !== 0xff) return false;
+		const kind = bytes[at + 1]!;
+		if (kind === 0xff) {
+			at++;
+			continue;
+		}
+		if (kind === 0xda) return size;
+		if (kind >= 0xc0 && kind <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(kind)) size = true;
+		at += 2 + bytes[at + 2]! * 256 + bytes[at + 3]!;
+	}
+	return false;
 }
 
 class PageChecker {
 	private readonly pictures = new Map<PDFObject, boolean>();
-	private readonly fonts = new Map<PDFObject, boolean>();
+	private readonly fonts = new Map<PDFObject, { whole: boolean; files: PDFStream[] }>();
+	/** Drawings that were damaged. They are closed properly the first time, so it doesn't show after that. */
+	private readonly mended = new Set<PDFObject>();
+	/** Data with a checksum: whether it fits. */
+	private readonly sums = new Map<PDFObject, boolean>();
+	/** What doesn't fit its checksum on the page being checked. */
+	private doubts = new Set<PDFObject>();
+	/** The pages whose data doesn't fit. */
+	readonly doubtful = new Set<number>();
 
-	constructor(private readonly scan: Scan) {}
+	/** `intact`: the file's index and page list are fine, so whatever it leaves out was left out on purpose. */
+	constructor(
+		private readonly scan: Scan,
+		private readonly intact: boolean
+	) {}
+
+	/** Some programs write wrong checksums throughout. That is their mistake, not damage. */
+	get sloppy(): boolean {
+		const wrong = [...this.sums.values()].filter((fits) => !fits).length;
+		return this.sums.size > 3 && wrong > this.sums.size / 2;
+	}
+
+	/** Remembers whether data fits its checksum. Pages share fonts and pictures, so it counts for each of them. */
+	private compare(source: PDFObject, decoded?: Decoded | null) {
+		if (decoded?.whole && decoded.sound !== undefined && !this.sums.has(source)) this.sums.set(source, decoded.sound);
+		if (this.sums.get(source) === false) this.doubts.add(source);
+	}
+
+	private decode(stream: PDFStream): Decoded | null {
+		const decoded = decodeStream(stream, !this.sums.has(stream));
+		this.compare(stream, decoded);
+		return decoded;
+	}
+
+	/** Whether something the page points to was lost, rather than deleted or never there. */
+	private lost(item: PDFObject | undefined): boolean {
+		return item instanceof PDFRef && this.scan.context.lookup(item) === undefined && (!this.intact || this.scan.damaged.has(item));
+	}
 
 	/** False when part of the picture is gone. What is left is completed so that every reader shows it. */
 	private picture(stream: PDFStream): boolean {
 		const known = this.pictures.get(stream);
-		if (known !== undefined) return known;
+		if (known !== undefined) {
+			this.compare(stream);
+			return known;
+		}
 		let whole = !this.scan.cut.has(stream);
-		const decoded = decodeStream(stream);
+		const decoded = this.decode(stream);
+		if (!decoded && filtersOf(stream.dict).join() === 'DCTDecode') whole &&= startsLikeJpeg(stream.getContents());
 		if (decoded) {
 			const size = imageBytes(stream.dict);
 			const wanted = size && size.row * size.height;
@@ -685,20 +759,25 @@ class PageChecker {
 
 	private font(font: PDFDict): boolean {
 		const known = this.fonts.get(font);
-		if (known !== undefined) return known;
+		if (known) {
+			for (const file of known.files) this.compare(file);
+			return known.whole;
+		}
 		const descendants = font.lookup(n('DescendantFonts'));
 		const inner = descendants instanceof PDFArray ? descendants.lookup(0) : font;
 		const reference = inner instanceof PDFDict ? inner.get(n('FontDescriptor')) : undefined;
 		const descriptor = this.scan.context.lookup(reference);
+		const files: PDFStream[] = [];
 		let whole = inner instanceof PDFDict && !(reference && !(descriptor instanceof PDFDict));
 		if (descriptor instanceof PDFDict) {
 			for (const key of ['FontFile', 'FontFile2', 'FontFile3']) {
 				if (!descriptor.has(n(key))) continue;
 				const file = descriptor.lookup(n(key));
-				whole &&= file instanceof PDFStream && !this.scan.cut.has(file) && decodeStream(file)?.whole !== false;
+				if (file instanceof PDFStream) files.push(file);
+				whole &&= file instanceof PDFStream && !this.scan.cut.has(file) && this.decode(file)?.whole !== false;
 			}
 		}
-		this.fonts.set(font, whole);
+		this.fonts.set(font, { whole, files });
 		return whole;
 	}
 
@@ -725,17 +804,54 @@ class PageChecker {
 			if (!(object instanceof PDFStream)) out.pictures.add(id);
 			else if (object.dict.lookup(n('Subtype')) === n('Image')) {
 				if (!this.picture(object)) out.cutPictures.add(id);
-			} else if (!forms.has(object) && depth < 16) {
-				forms.add(object);
-				const content = decodeStream(object);
-				if (!content?.whole || this.scan.cut.has(object)) {
-					out.content = true;
-					this.mend(object, content?.bytes);
-				}
-				const own = object.dict.lookup(PDFName.Resources);
-				if (content) this.losses(content.bytes, own instanceof PDFDict ? own : resources, out, depth + 1, forms);
-			}
+			} else this.drawing(object, resources, out, depth, forms);
 		}
+	}
+
+	/** A drawing used by a page, a field or a note, and everything in it. */
+	private drawing(form: PDFStream, outer: PDFDict | undefined, out: Losses, depth: number, forms: Set<PDFObject>) {
+		if (forms.has(form) || depth >= 16) return;
+		forms.add(form);
+		const content = this.decode(form);
+		if (this.mended.has(form)) out.content = true;
+		else if (!content?.whole || this.scan.cut.has(form)) {
+			out.content = true;
+			this.mended.add(form);
+			this.mend(form, content?.bytes);
+		}
+		const own = form.dict.lookup(PDFName.Resources);
+		if (content) this.losses(content.bytes, own instanceof PDFDict ? own : outer, out, depth + 1, forms);
+	}
+
+	/** Fields, links and notes that are gone, or whose drawing is. */
+	private annotations(page: PDFDict, out: Losses) {
+		const { context } = this.scan;
+		const entry = page.get(PDFName.Annots);
+		if (this.lost(entry)) out.annots.add(entry);
+		const list = context.lookup(entry);
+		if (!(list instanceof PDFArray)) return;
+		const kept: PDFObject[] = [];
+		for (const item of list.asArray()) {
+			const annot = context.lookup(item);
+			if (!(annot instanceof PDFDict)) {
+				if (this.lost(item)) out.annots.add(item);
+				continue;
+			}
+			kept.push(item);
+			const reference = annot.get(n('AP'));
+			const look = context.lookup(reference);
+			const normal = look instanceof PDFDict ? look.get(n('N')) : undefined;
+			const drawn = context.lookup(normal);
+			// One drawing, or one for each state of a check box.
+			const states = drawn instanceof PDFDict ? drawn.values() : [normal];
+			const inner = nothing();
+			for (const state of states) {
+				const form = context.lookup(state);
+				if (form instanceof PDFStream) this.drawing(form, undefined, inner, 0, new Set());
+			}
+			if (inner.content || [reference, ...states].some((part) => this.lost(part))) out.looks.add(annot);
+		}
+		if (kept.length < list.size()) page.set(PDFName.Annots, context.obj(kept));
 	}
 
 	/** Keep the readable start of damaged content, ended properly. */
@@ -746,21 +862,21 @@ class PageChecker {
 		stream.dict.delete(n('DecodeParms'));
 	}
 
-	check(page: PDFPageLeaf): PageCheck {
+	check(page: PDFDict, index: number): PageCheck {
 		const { context } = this.scan;
 		const declared = page.get(PDFName.Contents);
 		const contents = context.lookup(declared);
-		const read = joinContents(contents === PDFNull ? undefined : contents);
-		const out: Losses = { pictures: new Set(), cutPictures: new Set(), fonts: new Set(), content: false };
+		this.doubts = new Set();
+		const read = joinContents(contents === PDFNull ? undefined : contents, true);
+		this.compare(contents ?? page, read);
+		const out = nothing();
 		const cut = contentStreams(contents).some((stream) => stream && this.scan.cut.has(stream));
 		const incomplete = !!declared && (!contents || read.missing > 0 || !read.whole || cut);
-		let resources: PDFDict | undefined;
-		try {
-			resources = page.Resources();
-		} catch {
-			// Not a dictionary: whatever the page names from it is missing.
-		}
-		this.losses(read.bytes, resources, out, 0, new Set());
+		// Not a dictionary: whatever the page names from it is missing.
+		const resources = context.lookup(inherited(context, page, PDFName.Resources));
+		this.losses(read.bytes, resources instanceof PDFDict ? resources : undefined, out, 0, new Set());
+		this.annotations(page, out);
+		if (this.doubts.size) this.doubtful.add(index);
 		let drawn = false;
 		readContent(read.bytes, (op) => (drawn ||= PAINTS.has(op.name)));
 		if (incomplete) page.set(PDFName.Contents, context.register(context.flateStream(closeContent(read.bytes))));
@@ -770,6 +886,8 @@ class PageChecker {
 		if (out.pictures.size) notes.push(phrase('{count} picture(s) or drawing(s) are missing.', { count: out.pictures.size }));
 		if (out.cutPictures.size) notes.push(phrase('{count} picture(s) are incomplete.', { count: out.cutPictures.size }));
 		if (out.fonts.size) notes.push(phrase('{count} font(s) are missing or damaged, so some text may look wrong or not show.', { count: out.fonts.size }));
+		if (out.annots.size) notes.push(phrase('{count} form field(s), link(s) or note(s) are missing.', { count: out.annots.size }));
+		if (out.looks.size) notes.push(phrase('{count} form field(s) or note(s) may not show properly.', { count: out.looks.size }));
 		return { state: notes.length ? 'partial' : 'whole', notes };
 	}
 }
@@ -802,7 +920,8 @@ function requirePdf(bytes: Uint8Array, heads: number, header: number) {
 async function decrypt(bytes: Uint8Array, scan: Scan, trailer: PDFDict, name: string, password: string | undefined) {
 	const parts: Uint8Array[] = [latin('%PDF-1.7\n')];
 	const encrypt = trailer.get(n('Encrypt'))!;
-	for (const [from, to] of scan.spans.values()) parts.push(bytes.subarray(from, to), latin('\nendobj\n'));
+	// Data that was cut off needs an end, or it wouldn't be read at all.
+	for (const [ref, [from, to]] of scan.spans) parts.push(bytes.subarray(from, to), latin(scan.cut.has(scan.objects.get(ref)!.object) ? '\nendstream\nendobj\n' : '\nendobj\n'));
 	const id = scan.context.lookup(trailer.get(n('ID')));
 	const root = trailer.get(n('Root'));
 	parts.push(latin(`trailer\n<< /Size ${scan.context.largestObjectNumber + 1}${root ? ` /Root ${root.toString()}` : ''} /Encrypt ${encrypt.toString()} /ID ${id ? id.toString() : '[<00> <00>]'} >>\nstartxref\n0\n%%EOF`));
@@ -840,8 +959,12 @@ export async function repairPdf(bytes: Uint8Array, name: string, options: Repair
 	if (locked) {
 		for (const [ref, { object }] of scan.objects) scan.context.assign(ref, object);
 		scan.context = await decrypt(bytes, scan, locked, name, password);
-		const places = scan.objects;
-		scan.objects = new Map(scan.context.enumerateIndirectObjects().map(([ref, object]) => [ref, { object, place: places.get(ref)?.place ?? 0 }]));
+		const before = scan.objects;
+		scan.objects = new Map(scan.context.enumerateIndirectObjects().map(([ref, object]) => [ref, { object, place: before.get(ref)?.place ?? 0 }]));
+		for (const [ref, { object }] of before) {
+			const unlocked = scan.context.lookup(ref);
+			if (scan.cut.has(object) && unlocked) scan.cut.add(unlocked);
+		}
 	} else unpackContainers(scan);
 	const { context } = scan;
 
@@ -879,15 +1002,18 @@ export async function repairPdf(bytes: Uint8Array, name: string, options: Repair
 	}
 	const guessed = list.broken ? writePageList(scan, root, list.pages) : 0;
 
-	const checker = new PageChecker(scan);
+	const checker = new PageChecker(scan, indexed && !list.broken);
 	const pages: PageCheck[] = [];
 	for (const [i, ref] of list.pages.entries()) {
 		if (i % 8 === 0) await progress(0.45 + (0.4 * i) / list.pages.length, phrase('Checking page {index} of {count}…', { index: i + 1, count: list.pages.length }));
-		const dict = context.lookup(ref, PDFDict);
-		const page = dict instanceof PDFPageLeaf ? dict : PDFPageLeaf.fromMapWithContext(new Map(dict.entries()), context);
-		if (page !== dict) context.assign(ref, page);
-		pages.push(checker.check(page));
+		pages.push(checker.check(context.lookup(ref, PDFDict), i));
 	}
+	if (!checker.sloppy)
+		for (const i of checker.doubtful) {
+			const page = pages[i]!;
+			page.notes.push(uiLabel('Some of its data doesn’t fit the checksum stored with it, so details on this page may be wrong. Compare it with another copy if you can.'));
+			if (page.state === 'whole') page.state = 'doubtful';
+		}
 
 	if (header < 0) notes.push(uiLabel('The PDF header was missing. A new one was written.'));
 	else if (header > 0) notes.push(phrase('{count} stray bytes in front of the PDF were removed.', { count: header }));

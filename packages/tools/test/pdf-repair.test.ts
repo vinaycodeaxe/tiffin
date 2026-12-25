@@ -1,4 +1,5 @@
-import { degrees, PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { inflateRawSync, inflateSync } from 'node:zlib';
+import { degrees, PDFDocument, PDFName, PDFOperator, PDFOperatorNames, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { renderMessage, ToolError } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
 import { repairPdf, type RepairOptions } from '../src/lib/pdf-repair';
@@ -89,11 +90,87 @@ describe('repairing PDFs', () => {
 		const complete = lines.filter((page) => page.length === 21).length;
 		expect(complete).toBeGreaterThan(compact ? 3 : 5);
 		expect(complete).toBeLessThan(12);
-		// The fonts were at the end, so no page is whole, and each one says why.
+		// Packed together, the fonts were at the end, so no page is whole. Otherwise each is beside its page.
 		for (const [i, page] of report.pages.entries()) {
-			expect(page.state).toBe(lines[i]!.length ? 'partial' : 'blank');
-			expect(page.notes.map((note) => renderMessage(note)).join()).toMatch(/font|gone/);
+			const found = lines[i]!.length;
+			expect(page.state).toBe(found === 21 && !compact ? 'whole' : found ? 'partial' : 'blank');
+			if (page.state !== 'whole') expect(page.notes.map((note) => renderMessage(note)).join()).toMatch(/font|gone|stops early/);
 		}
+	});
+
+	/** Where the compressed content of a page starts and ends. */
+	const contentOf = (text: string, page: number) => {
+		const id = [...text.matchAll(/\/Contents \[? ?(\d+) 0 R/g)][page]![1];
+		const from = text.indexOf('stream\n', text.indexOf(`\n${id} 0 obj`)) + 7;
+		return [from, text.indexOf('\nendstream', from)] as const;
+	};
+
+	it('says which pages may be wrong when their data no longer fits its checksum', async () => {
+		const bytes = await sample();
+		const text = latin(bytes);
+		const [from, to] = contentOf(text, 1);
+		const original = inflateSync(bytes.slice(from, to)).toString();
+		// A changed byte that still unpacks, into something else.
+		const at = Array.from({ length: to - from - 6 }, (_, i) => from + 2 + i).find((i) => {
+			const changed = bytes.slice();
+			changed[i]! ^= 1;
+			try {
+				return inflateRawSync(changed.subarray(from + 2, to - 4)).toString() !== original;
+			} catch {
+				return false;
+			}
+		})!;
+		const altered = bytes.slice();
+		altered[at]! ^= 1;
+		const { report, states } = await repair(altered);
+		expect(report.outcome).toBe('content');
+		expect(states).toEqual(['whole', 'doubtful', 'whole', 'whole']);
+		expect(renderMessage(report.pages[1]!.notes[0]!)).toMatch(/doesn’t fit the checksum/);
+
+		// A program that always writes the wrong checksum has made a sound file.
+		const sloppy = bytes.slice();
+		for (let page = 0; page < 4; page++) sloppy[contentOf(text, page)[1] - 1]! ^= 1;
+		expect((await repair(sloppy)).report.outcome).toBe('healthy');
+	});
+
+	it('reports fields and notes that are gone or can’t be drawn, but not ones that were never there', async () => {
+		const withForm = (doc: PDFDocument) => {
+			const form = doc.getForm();
+			for (const [i, page] of doc.getPages().entries()) form.createTextField(`Field ${i}`).addToPage(page, { x: 20, y: 200, width: 200, height: 20 });
+		};
+		const bytes = await sample({ change: withForm });
+		const text = latin(bytes);
+		// Written after the pages, so a cut takes the last of them away.
+		const last = Math.max(...[...text.matchAll(/\n\d+ 0 obj\n<<\n\/FT \/Tx/g)].map((m) => m.index));
+		const cut = await repair(bytes.slice(0, last));
+		expect(cut.lines).toEqual(PAGES);
+		expect(cut.states.filter((state) => state === 'partial').length).toBeGreaterThan(0);
+		expect(cut.report.pages.flatMap((page) => page.notes).map((note) => renderMessage(note)).join()).toMatch(/1 form field\(s\), link\(s\) or note\(s\) are missing/);
+
+		const drawing = text.match(/\/AP <<\s*\/N (\d+) 0 R/)![1];
+		const from = text.indexOf('stream\n', text.indexOf(`\n${drawing} 0 obj`)) + 7;
+		const spoilt = await repair(damage(bytes, (all) => `${all.slice(0, from + 4)}${'\u0000'.repeat(20)}${all.slice(from + 24)}`));
+		expect(spoilt.report.outcome).toBe('content');
+		expect(spoilt.states.filter((state) => state === 'partial')).toHaveLength(1);
+
+		const dangling = await repair(await sample({ change: (doc) => doc.getPage(0).node.set(PDFName.of('Annots'), doc.context.obj([PDFRef.of(900)])) }));
+		expect(dangling.report.outcome).toBe('healthy');
+	});
+
+	it('reports a damaged drawing on every page that uses it', async () => {
+		const bytes = await sample({ pages: 3, change: (doc) => {
+			const logo = doc.context.register(doc.context.flateStream('0.2 0.4 0.6 rg 0 0 40 40 re f '.repeat(30), { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 40, 40], Mark: 'Logo' }));
+			for (const page of doc.getPages()) {
+				page.node.setXObject(PDFName.of('Logo'), logo);
+				page.pushOperators(PDFOperator.of(PDFOperatorNames.DrawObject, [PDFName.of('Logo')]));
+			}
+		} });
+		const { states, lines } = await repair(damage(bytes, (text) => {
+			const from = text.indexOf('stream\n', text.indexOf('/Mark /Logo')) + 7;
+			return `${text.slice(0, from + 2)}${'\u00ff'.repeat(8)}${text.slice(from + 10)}`;
+		}));
+		expect(states).toEqual(['partial', 'partial', 'partial']);
+		expect(lines).toEqual(PAGES.slice(0, 3));
 	});
 
 	it('reports a page whose content is gone instead of passing it off as recovered', async () => {
@@ -170,6 +247,19 @@ describe('repairing PDFs', () => {
 			expect(notes).toMatch(/no password or restrictions/);
 			expect(lines).toEqual(PAGES);
 		}
+	});
+
+	it('reads the start of a page in a locked file that was cut off', async () => {
+		const bytes = await sample({ pages: 2, password: 'tiffin', change: (doc) => {
+			for (let k = 0; k < 60; k++) doc.getPage(1).drawText(`${(k * 104729).toString(36)}-${(31 + k) ** 5}`, { x: 20, y: 390 - k * 6, size: 5 });
+		} });
+		const text = latin(bytes);
+		const [from, to] = contentOf(text, 1);
+		// The end of the page's data, and the line that closes it, are gone.
+		const { lines, states } = await repair(damage(bytes, (all) => all.slice(0, from + Math.floor((to - from) / 2)) + all.slice(to + 10)), { password: 'tiffin' });
+		expect(lines[1]!.length).toBeGreaterThan(10);
+		expect(lines[1]!.length).toBeLessThan(60);
+		expect(states).toEqual(['whole', 'partial']);
 	});
 
 	it('warns that a signature does not survive', async () => {

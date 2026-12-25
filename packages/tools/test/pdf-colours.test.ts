@@ -1,3 +1,4 @@
+import { constants, deflateSync } from 'node:zlib';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../src/lib/color';
@@ -100,6 +101,17 @@ describe('PDF functions', () => {
 });
 
 describe('reading compressed data', () => {
+	it('takes data that was left open, as Acrobat writes it, but not data that was cut off', async () => {
+		const text = Buffer.from(Array.from({ length: 200 }, (_, i) => `${i * 37} ${i * 91} l`).join('\n'));
+		const { context } = await PDFDocument.create({ updateMetadata: false });
+		const read = (data: Uint8Array) => decodeStream(context.stream(data, { Filter: 'FlateDecode' }), true);
+		const open = deflateSync(text, { finishFlush: constants.Z_SYNC_FLUSH });
+		expect(read(open)).toEqual({ bytes: new Uint8Array(text), whole: true });
+		const closed = deflateSync(text);
+		expect(read(closed)).toEqual({ bytes: new Uint8Array(text), whole: true, sound: true });
+		expect(read(closed.subarray(0, closed.length - 40))!.whole).toBe(false);
+	});
+
 	it.each([1, 2, 4, 8, 16])('undoes TIFF differences of %i bits', async (bits) => {
 		const [columns, colors, rows] = [5, 3, 4];
 		const values = Array.from({ length: rows * columns * colors }, (_, i) => (i * 7919 + 13) % 2 ** bits);
