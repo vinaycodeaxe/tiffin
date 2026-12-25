@@ -257,6 +257,31 @@ describe('leaving a page out for good', () => {
 		expect((await parts([0, 0, 200, 200], [100, 0, 200, 200])).canCopy(0)).toBe(true);
 	});
 
+	it('tells it also when each page has a copy of its own, and not for shared content that draws nothing', async () => {
+		const scans = (second: string) =>
+			pair({}, ['0 0 100 200 re W n 200 0 0 200 0 0 cm /Scan Do', '100 0 100 200 re W n 200 0 0 200 0 0 cm /Copy Do'], (doc) => {
+				give(doc, 'XObject', 'Scan', image(doc, 'One scan'));
+				give(doc, 'XObject', 'Copy', image(doc, second));
+			});
+		expect((await scans('One scan')).canCopy(0)).toBe(false);
+		expect((await scans('Another!')).canCopy(0)).toBe(true);
+		// Stamping puts these around the content of every page. The other page is wider here.
+		const stamped = await pair({}, ['0 0 9 9 re f', '9 0 9 9 re f'], (doc) => {
+			const [before, after] = ['q', 'Q'].map((text) => doc.context.register(doc.context.flateStream(text)));
+			for (const { node } of doc.getPages()) node.set(n('Contents'), doc.context.obj([before!, node.get(n('Contents'))!, after!]));
+			doc.getPage(1).setSize(400, 200);
+		});
+		expect(stamped.canCopy(0)).toBe(true);
+	});
+
+	it('is quick with a plot of thousands of points', async () => {
+		const points = Array.from({ length: 30_000 }, (_, i) => `q 1 0 0 1 ${i % 190} ${i % 170} cm /Point Do Q`).join('\n');
+		const copier = await pair({}, [points, `${points} `], (doc) => give(doc, 'XObject', 'Point', form(doc, '0 0 2 2 re f', { BBox: [0, 0, 2, 2] })));
+		const start = performance.now();
+		expect(copier.canCopy(0)).toBe(true);
+		expect(performance.now() - start).toBeLessThan(1500);
+	});
+
 	it('refuses a page with a note that can’t be read', async () => {
 		const copier = await pair({}, ['0 0 9 9 re f', ''], (doc) => {
 			const broken = doc.context.register(PDFInvalidObject.of(strToU8('<< /Subtype /Stamp /Odd --5 >>')));

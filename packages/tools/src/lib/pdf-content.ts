@@ -19,6 +19,8 @@ export interface Scan {
 	uses: Uses;
 	/** What `Do` draws, in order. The clip is where anything showed at that point, if something was cut off. */
 	drawn: { name: PDFName; matrix: Matrix; clip?: Window }[];
+	/** Shows text in the font of whoever draws this. */
+	borrowsFont: boolean;
 }
 
 /** Content that can't be followed for sure. */
@@ -121,10 +123,14 @@ interface State {
 	font?: PDFName;
 }
 
+/** Whether some content puts anything on the page. */
+export const paints = (content: string) => /(?:^|[^\w/.*'"-])(?:Do|Tj|TJ|['"]|[fBb]\*?|[FSs]|sh|EI)(?![\w.*])/.test(content);
+
 /** `content` has one character per byte. */
 export function scan(content: string): Scan {
 	const uses: Uses = new Map();
 	const drawn: Scan['drawn'] = [];
+	let borrowsFont = false;
 	const saved: State[] = [];
 	let state: State = { matrix: WHOLE };
 	let args: Arg[] = [];
@@ -143,8 +149,11 @@ export function scan(content: string): Scan {
 		return last as number[];
 	};
 	const show = (arg: Arg | undefined) => {
-		if (typeof arg === 'string' && state.font) use(uses, 'Font', state.font, [...arg].map((c) => c.charCodeAt(0)));
-		else if (Array.isArray(arg)) for (const part of arg) show(part);
+		if (typeof arg === 'string' && arg) {
+			if (state.font) use(uses, 'Font', state.font, [...arg].map((c) => c.charCodeAt(0)));
+			else borrowsFont = true;
+		}
+		if (Array.isArray(arg)) for (const part of arg) show(part);
 	};
 	const point = (x: number, y: number) => {
 		const place = at(state.matrix, x, y);
@@ -279,5 +288,5 @@ export function scan(content: string): Scan {
 		}
 	}
 	if (outer.length) throw new Unclear();
-	return { uses, drawn };
+	return { uses, drawn, borrowsFont };
 }

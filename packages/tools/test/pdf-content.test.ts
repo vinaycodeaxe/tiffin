@@ -1,6 +1,6 @@
 import { PDFName } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { scan } from '../src/lib/pdf-content';
+import { paints, scan } from '../src/lib/pdf-content';
 
 const names = (content: string) => Object.fromEntries([...scan(content).uses].map(([kind, all]) => [kind, [...all.keys()].map(String)]));
 
@@ -26,6 +26,12 @@ describe('reading page content', () => {
 
 	it('gives up on what it can’t follow', () => {
 		for (const broken of ['(never closed Tj', '1 0 0 cm', '[1 2 Tj', '>> Do']) expect(() => scan(broken), broken).toThrow();
+		expect([scan('/F 9 Tf (a) Tj'), scan('() Tj'), scan('q /F 9 Tf Q (a) Tj')].map((found) => found.borrowsFont)).toEqual([false, false, true]);
+	});
+
+	it('tells content that puts nothing on the page from the rest', () => {
+		for (const content of ['q\n', 'Q', 'q 1 0 0 1 0 0 cm /GS gs', '/f 9 Tf', '1 0 0 rg 0 0 9 9 re W n']) expect(paints(content), content).toBe(false);
+		for (const content of ['/X Do', '(a)Tj', '[(a)]TJ', "(a) '", '0 0 9 9 re f*', '0 0 m 9 9 l S', '/S sh']) expect(paints(content), content).toBe(true);
 	});
 
 	it('tells which letters a font shows', () => {

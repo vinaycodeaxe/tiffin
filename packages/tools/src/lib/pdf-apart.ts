@@ -24,7 +24,7 @@ import {
 } from '@cantoo/pdf-lib';
 import { strFromU8 } from 'fflate';
 import { hasSealedObjects, reachable } from './pdf';
-import { cutOff, inverse, multiply, overlap, scan, straight, transform, Unclear, use, WHOLE, type Box, type Kind, type Matrix, type Scan, type Uses, type Window } from './pdf-content';
+import { cutOff, inverse, multiply, overlap, paints, scan, straight, transform, Unclear, use, WHOLE, type Box, type Kind, type Matrix, type Scan, type Uses, type Window } from './pdf-content';
 
 const n = PDFName.of;
 const names = (text: string) => new Set(text.split(' ').map(n));
@@ -67,6 +67,29 @@ const windowOf = (page: PDFPageLeaf): Box => {
 	return crop ? overlap(paper, crop) : paper;
 };
 
+/** Adds what a page shows of something, unless it's known already. Some draw one thing thousands of times. */
+function note(parts: Window[], more: Window): void {
+	if (parts.some(({ box, rough }) => !rough === !more.rough && box.every((side, i) => Math.abs(side - more.box[i]!) < 1e-6))) return;
+	if (parts.length > 500) throw new Unclear();
+	parts.push(more);
+}
+
+/** Compares streams that aren't the same object: a scan can be in the file twice. */
+class Twins {
+	private readonly known = new Map<number, PDFRawStream[]>();
+
+	add(item: PDFObject): void {
+		if (!(item instanceof PDFRawStream)) return;
+		const { length } = item.contents;
+		this.known.set(length, [...(this.known.get(length) ?? []), item]);
+	}
+
+	of(item: PDFObject): PDFObject[] {
+		if (!(item instanceof PDFRawStream)) return [];
+		return (this.known.get(item.contents.length) ?? []).filter((other) => other !== item && other.contents.every((byte, i) => byte === item.contents[i]));
+	}
+}
+
 const holds = (outer: Box, inner: Box, slack: number) => outer[0] <= inner[0] + slack && outer[1] <= inner[1] + slack && outer[2] >= inner[2] - slack && outer[3] >= inner[3] - slack;
 
 function contentsOf(page: PDFPageLeaf): PDFObject[] {
@@ -82,7 +105,8 @@ export class Scissors {
 	private readonly needs = new Map<PDFObject, Uses>();
 	/** What the pages that go draw and which parts of it they show, and also of their content. */
 	private readonly drawn = new Map<PDFObject, Window[]>();
-	private readonly windows = new Map<PDFObject, Box[]>();
+	private readonly windows = new Map<PDFObject, Window[]>();
+	private readonly twins = new Twins();
 
 	constructor(doc: PDFDocument, gone: PDFPageLeaf[]) {
 		this.pages = new Set(doc.getPages().map((page) => page.ref));
@@ -91,27 +115,33 @@ export class Scissors {
 			let contents: PDFObject[] = [];
 			try {
 				contents = contentsOf(page);
-				for (const part of contents) this.windows.set(part, [...(this.windows.get(part) ?? []), windowOf(page)]);
-				for (const [item, parts] of this.shown(page)) this.drawn.set(item, [...(this.drawn.get(item) ?? []), ...parts]);
+				for (const part of contents) if (paints(this.text(part))) note(this.parts(this.windows, part), { box: windowOf(page) });
+				for (const [item, parts] of this.shown(page)) for (const part of parts) note(this.parts(this.drawn, item), part);
 			} catch {
 				// All of what it could draw, then.
 				for (const ref of reachable(doc.context, [...contents, page.getInheritableAttribute(n('Resources'))])) this.drawn.set(doc.context.lookup(ref)!, [{ box: [-1e9, -1e9, 1e9, 1e9] }]);
 			}
 		}
+		for (const item of [...this.drawn.keys(), ...this.windows.keys()]) this.twins.add(item);
+	}
+
+	private parts(all: Map<PDFObject, Window[]>, item: PDFObject): Window[] {
+		const parts = all.get(item) ?? [];
+		all.set(item, parts);
+		return parts;
 	}
 
 	// ── Content ──────────────────────────────────────────────────────────────
 
+	private text(stream: PDFObject): string {
+		const bytes = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream instanceof PDFFlateStream ? stream.getUnencodedContents() : undefined;
+		if (!bytes) throw new Unclear();
+		return strFromU8(bytes, true);
+	}
+
 	private scan(owner: PDFObject, streams: PDFObject[] = [owner]): Scan {
 		let found = this.scans.get(owner);
-		if (!found) {
-			const text = streams.map((stream) => {
-				const bytes = stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : stream instanceof PDFFlateStream ? stream.getUnencodedContents() : undefined;
-				if (!bytes) throw new Unclear();
-				return strFromU8(bytes, true);
-			});
-			this.scans.set(owner, (found = scan(text.join('\n'))));
-		}
+		if (!found) this.scans.set(owner, (found = scan(streams.map((stream) => this.text(stream)).join('\n'))));
 		return found;
 	}
 
@@ -131,7 +161,8 @@ export class Scissors {
 				const inside = cutOff(cutOff(window, clip, matrix), { box: whole }, inner);
 				const back = inverse(inner);
 				const part = back && inside.box[0] < inside.box[2] && inside.box[1] < inside.box[3] ? overlap(whole, transform(inside.box, back)) : undefined;
-				found.set(item, [...(found.get(item) ?? []), ...(part ? [{ box: part, rough: inside.rough || !straight(inner) }] : [])]);
+				const parts = this.parts(found, item);
+				if (part) note(parts, { box: part, rough: inside.rough || !straight(inner) });
 				if (!form) continue;
 				const more = item.dict.lookup(n('Resources'));
 				visit(this.scan(item).drawn, more instanceof PDFDict ? [more, ...resources] : resources, inner, inside);
@@ -147,13 +178,14 @@ export class Scissors {
 	 */
 	private hides(page: PDFPageLeaf): boolean {
 		const own = windowOf(page);
-		if (contentsOf(page).some((content) => this.windows.get(content)?.some((box) => !holds(own, box, 1)))) return true;
+		const theirs = (all: Map<PDFObject, Window[]>, item: PDFObject) => [item, ...this.twins.of(item)].flatMap((same) => all.get(same) ?? []);
+		if (contentsOf(page).some((content) => theirs(this.windows, content).some(({ box }) => !holds(own, box, 1)))) return true;
 		if (!this.drawn.size) return false;
 		for (const [item, parts] of this.shown(page)) {
-			for (const theirs of this.drawn.get(item) ?? []) {
-				const slack = 0.02 * Math.max(theirs.box[2] - theirs.box[0], theirs.box[3] - theirs.box[1]);
+			for (const part of theirs(this.drawn, item)) {
+				const slack = 0.02 * Math.max(part.box[2] - part.box[0], part.box[3] - part.box[1]);
 				// Two rough ones with the same box have the same shape.
-				if (!parts.some((ours) => holds(ours.box, theirs.box, slack) && (!ours.rough || (theirs.rough && holds(theirs.box, ours.box, slack))))) return true;
+				if (!parts.some((ours) => holds(ours.box, part.box, slack) && (!ours.rough || (part.rough && holds(part.box, ours.box, slack))))) return true;
 			}
 		}
 		return false;
@@ -235,7 +267,9 @@ export class Scissors {
 		const missing: Uses = new Map();
 		this.needs.set(form, missing);
 		for (const key of form.dict.keys()) if (!FORM.has(key)) form.dict.delete(key);
-		const { uses } = this.scan(form);
+		const { uses, borrowsFont } = this.scan(form);
+		// Then its letters can't be counted.
+		if (borrowsFont) throw new Unclear();
 		const own = form.dict.lookup(n('Resources'));
 		if (own instanceof PDFDict) form.dict.set(n('Resources'), this.trim(own, uses, missing));
 		else if (own) throw new Unclear();
