@@ -1,4 +1,4 @@
-import { degrees, PDFDict, PDFDocument, PDFName, PDFString, StandardFonts } from '@cantoo/pdf-lib';
+import { degrees, PDFDict, PDFDocument, PDFName, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
 import { dropUnused, loadPdf, savePdf, stripPdfMetadata } from '../src/lib/pdf';
@@ -36,6 +36,32 @@ describe('unused objects', () => {
 		const data = await savePdf(doc);
 		expect(await pdfLines(data)).toEqual([['Kept']]);
 		expect((await PDFDocument.load(data)).getAuthor()).toBe('Ines Varga');
+	});
+
+	/** A page whose text is object 5 with one generation number, and a reference to it with another. */
+	const misnumbered = (generation: number, wanted: number, more = '') => {
+		const text = 'BT /F 20 Tf 20 200 Td (Still here) Tj ET';
+		return new TextEncoder().encode(`%PDF-1.4
+1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj
+2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj
+3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F 4 0 R >> >> /Contents 5 ${wanted} R >>\nendobj
+4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj
+5 ${generation} obj\n<< /Length ${text.length} >>\nstream\n${text}\nendstream\nendobj
+${more}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
+	};
+
+	it.each([[1, 0], [0, 1]])('keeps text that is numbered %s but referred to as %s, as most readers show it', async (generation, wanted) => {
+		const bytes = misnumbered(generation, wanted);
+		const doc = await PDFDocument.load(bytes);
+		await dropUnused(doc);
+		expect(doc.context.lookup(PDFRef.of(5, generation))).toBeDefined();
+		expect(await pdfLines(await savePdf(await loadPdf(bytes, 'a.pdf')))).toEqual([['Still here']]);
+	});
+
+	it('doesn’t take an object for a deleted one that had its number before', async () => {
+		const doc = await loadPdf(misnumbered(1, 1, '6 0 obj\n<< /Deleted 5 0 R >>\nendobj\n'), 'a.pdf');
+		expect(doc.context.lookup(PDFRef.of(6), PDFDict).get(n('Deleted'))).toBe(PDFRef.of(5, 0));
+		expect(doc.getPage(0).node.get(n('Contents'))).toBe(PDFRef.of(5, 1));
 	});
 
 	it('leaves nothing of removed metadata in the file, nor of an earlier save', async () => {
