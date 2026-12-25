@@ -8,6 +8,8 @@ import { Notebook } from './notebook.svelte.js';
 function browser() {
 	const saved = new Map<string, Note>();
 	const tabs = new Set<(change: 'changed' | 'erased') => void>();
+	/** How each notepad is left for another page, and how one is opened again in that tab. */
+	const visits = new Map<Notebook, { stop: () => void; open: () => Notebook }>();
 	let broken = false;
 	/** No room for new text, though notes can still be read and deleted. */
 	let full = false;
@@ -65,13 +67,18 @@ function browser() {
 				return () => tabs.delete(listener);
 			}
 		};
-		const book = new Notebook(store);
-		book.follow();
-		return book;
+		const open = () => {
+			const book = new Notebook(store);
+			visits.set(book, { stop: book.follow(), open });
+			return book;
+		};
+		return open();
 	};
 	return {
 		saved,
 		tab,
+		leave: (book: Notebook) => visits.get(book)!.stop(),
+		reopen: (book: Notebook) => visits.get(book)!.open(),
 		texts: () => [...saved.values()].map((n) => n.text).sort(),
 		fail: (on: boolean) => (broken = on),
 		fill: (on: boolean) => (full = on),
@@ -318,6 +325,34 @@ describe('notebook', () => {
 		fill(false);
 		await book.flush();
 		expect(texts()).toEqual(['stored, then changed']);
+	});
+
+	it('puts a deleted note back in the notepad open now, or says that it couldn’t', async () => {
+		const { tab, leave, reopen, fill, texts } = browser();
+		const first = tab();
+		await first.load();
+		await first.create();
+		first.edit('wanted after all');
+		await settle();
+		const note = (await first.remove())!;
+		leave(first);
+		const second = reopen(first);
+		await second.load();
+		await first.restore(note);
+		expect(second.notes.map((n) => n.text)).toEqual(['wanted after all']);
+
+		// Without room it waits in the open notepad, which says so. Elsewhere nothing would show it.
+		await second.select(note.id);
+		await second.remove();
+		fill(true);
+		expect(await first.restore(note)).toBe(true);
+		expect(second.waiting.map((d) => d.note.text)).toEqual(['wanted after all']);
+		expect(second.problem).toBeTruthy();
+		leave(second);
+		expect(await first.restore(note)).toBe(false);
+		fill(false);
+		expect(await first.restore(note)).toBe(true);
+		expect(texts()).toEqual(['wanted after all']);
 	});
 
 	it('refuses text beyond the limits instead of leaving it unsaved', async () => {

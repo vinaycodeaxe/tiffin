@@ -143,6 +143,57 @@ test.describe('private notepad', () => {
 		await expect(page.getByText('Not saved')).toHaveCount(0);
 	});
 
+	test('Back waits for a save, and asks before losing text', async ({ page }) => {
+		await page.goto('privacy');
+		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+		const stored = page.getByRole('heading', { name: "What's stored on this device" });
+		const row = page.getByRole('listitem').filter({ hasText: 'Private notepad' });
+		const visit = () => row.getByRole('link', { name: 'Open notes' }).click();
+		const note = page.getByLabel('Your note', { exact: true });
+		await page.evaluate(() => {
+			// eslint-disable-next-line @typescript-eslint/unbound-method -- called with its store below
+			const put = IDBObjectStore.prototype.put;
+			// As on a busy phone: each save takes half a second.
+			IDBObjectStore.prototype.put = function (value: unknown) {
+				const end = performance.now() + 500;
+				const hold = () => {
+					if (performance.now() < end) this.get('').onsuccess = hold;
+				};
+				hold();
+				return put.call(this, value);
+			};
+		});
+		await visit();
+		await note.fill('Typed just before Back');
+		await page.goBack();
+		await expect(stored).toBeVisible();
+		await expect(row).toContainText('1 saved');
+
+		await visit();
+		await page.getByRole('button', { name: /^Typed just before Back/ }).click();
+		await expect(note).toHaveValue('Typed just before Back');
+		await page.evaluate(() => {
+			IDBObjectStore.prototype.put = function () {
+				this.transaction.abort();
+				return undefined as never;
+			};
+		});
+		await note.fill('unsaved-canary');
+		let question = '';
+		page.once('dialog', (dialog) => {
+			question = dialog.message();
+			void dialog.dismiss();
+		});
+		await page.goBack();
+		await expect.poll(() => question).toContain('isn’t saved');
+		await expect(page).toHaveURL(/private-notepad$/);
+		await expect(note).toHaveValue('unsaved-canary');
+		page.once('dialog', (dialog) => void dialog.accept());
+		await page.goBack();
+		await expect(stored).toBeVisible();
+		await expect(row).toContainText('1 saved');
+	});
+
 	test('is listed in the Privacy center, where erasing takes a second tap', async ({ page }) => {
 		await open(page);
 		await page.getByLabel('Your note', { exact: true }).fill('erase-me-canary');

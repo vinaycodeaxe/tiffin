@@ -220,7 +220,13 @@
 		<div role="status">
 			{#if day.windows.length}
 				<p class="answer">
-					{day.windows.map((w) => range(w.start, base.zone, (w.end - w.start) / MINUTE)).join(', ')}
+					{day.windows
+						.map((w) =>
+							w.start === day.start && w.end >= day.end
+								? tr('The whole day')
+								: range(w.start, base.zone, (w.end - w.start) / MINUTE)
+						)
+						.join(', ')}
 				</p>
 				<p>
 					{tr('Everyone is at work then. Times are for {place}.', { place: base.name })}

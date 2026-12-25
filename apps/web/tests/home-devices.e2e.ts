@@ -105,6 +105,9 @@ test('meeting planner finds the overlap, shows clock changes and copies every lo
 	await expect(page.getByRole('alert')).toContainText('Atlantis');
 	await button(page, 'Remove place 3').click();
 	await expect(places).toHaveCount(2);
+	// Around the clock, not “12:00 – 12:15”.
+	for (const time of await page.getByLabel(/Work (starts|ends)/).all()) await time.fill('00:00');
+	await expect(answer).toHaveText('The whole day');
 });
 
 test('keyboard tester lights keys, counts several together and always lets go', async ({

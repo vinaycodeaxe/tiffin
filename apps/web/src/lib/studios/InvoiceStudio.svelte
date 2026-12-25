@@ -24,6 +24,7 @@
 	import { loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
 	import { download } from '#lib/files.js';
+	import { clearDetails, onInvoices } from '#lib/storage/invoices.js';
 	import {
 		deleteDraft,
 		listDrafts,
@@ -51,6 +52,8 @@
 	let pages = $state(0);
 	let rendering = $state(false);
 	let dirty = $state(false);
+	/** Erased in another tab. This document stays on the screen, but isn't stored again until it's edited. */
+	let erased = $state(false);
 	let workspace = $state<'standard' | 'hourly' | 'credit'>('standard');
 
 	const cur = $derived(currency(doc.currency));
@@ -85,7 +88,16 @@
 	);
 
 	onMount(() => {
-		void listDrafts().then((d) => (drafts = d));
+		const list = async () => (drafts = await listDrafts());
+		void list();
+		return onInvoices((change) => {
+			if (change === 'erased') {
+				clearTimeout(saveTimer);
+				drafts = [];
+				dirty = false;
+				erased = true;
+			} else void list();
+		});
 	});
 
 	// Auto-fill state and place of supply from GSTINs.
@@ -101,20 +113,26 @@
 	$effect(() => {
 		const snapshot = $state.snapshot(doc);
 		const id = draftId;
+		erased = false;
 		const meaningful = snapshot.buyer.name || snapshot.items.some((i) => i.description || i.rate);
 		if (!meaningful) return;
 		dirty = true;
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => {
-			void saveDraft(id, snapshot)
-				.then((d) => {
-					drafts = [d, ...drafts.filter((x) => x.id !== d.id)];
-					dirty = false;
-				})
-				.catch(() => {});
-			saveProfile(snapshot);
-		}, 700);
+		saveTimer = setTimeout(() => void store(id, snapshot), 700);
 	});
+
+	async function store(id: string, snapshot: InvoiceDoc) {
+		saveProfile(snapshot);
+		const saved = await saveDraft(id, snapshot).catch(() => null);
+		if (erased) {
+			// That happened while this was being saved, so some of it may have been stored afterwards.
+			clearDetails();
+			await deleteDraft(id).catch(() => {});
+		} else if (saved) {
+			drafts = [saved, ...drafts.filter((d) => d.id !== id)];
+			dirty = false;
+		}
+	}
 
 	// Live preview: build the real PDF and render page 1.
 	let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -174,11 +192,9 @@
 				type: 'application/pdf',
 				blob: new Blob([bytes as BlobPart], { type: 'application/pdf' })
 			});
+			if (erased) return;
 			rememberNumber(snapshot.kind, snapshot.number);
-			saveProfile(snapshot);
-			await saveDraft(draftId, snapshot).then(
-				(d) => (drafts = [d, ...drafts.filter((x) => x.id !== d.id)])
-			);
+			await store(draftId, snapshot);
 		} catch (e) {
 			toasts.show({
 				kind: 'error',
@@ -937,10 +953,14 @@
 				</label>
 			</div>
 			<p class="muted small">
-				<Icon name="shield-check" size={14} />
-				{tr('{value} Your business details are remembered for the next document.', {
-					value: dirty ? tr('Saving…') : tr('Saved in this browser only.')
-				})}
+				{#if erased}
+					{tr('Not saved')}
+				{:else}
+					<Icon name="shield-check" size={14} />
+					{tr('{value} Your business details are remembered for the next document.', {
+						value: dirty ? tr('Saving…') : tr('Saved in this browser only.')
+					})}
+				{/if}
 			</p>
 			{#if drafts.length}
 				<details class="drafts">

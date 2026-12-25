@@ -126,14 +126,15 @@ test.describe('invoice generator', () => {
 		await saveInvoice(page, 'Rahul Menon');
 		const other = await context.newPage();
 		await other.goto('tools/invoice-generator');
-		await expect(saved(other, 1)).toBeVisible();
+		await saved(other, 1).click();
+		await other.getByRole('button', { name: /Rahul Menon/ }).click();
 		const drafts = await holdOpen(context, 'tiffin', 'invoices');
 		expect(await drafts()).toBe(1);
 
 		// Without a reload, so this tab has the database open as well.
 		await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
 		const row = page.getByRole('listitem').filter({ hasText: 'Invoice generator' });
-		await expect(row).toContainText('1 saved');
+		await expect(row).toContainText('1 saved. Also your business and bank details');
 		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(page.getByRole('alert')).toHaveText(
 			'This also deletes: Invoice generator (1). Nobody can recover it.'
@@ -142,12 +143,19 @@ test.describe('invoice generator', () => {
 		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(page.getByText('Everything erased from this browser')).toBeVisible();
 		expect(await drafts()).toBe(0);
+		await expect(row).toContainText('0 saved');
+		await expect(row).not.toContainText('bank details');
+		// The other tab lists it no more. What's open there stays on the screen.
+		await expect(other.getByText('Saved documents')).toHaveCount(0);
+		await expect(other.getByText('Not saved', { exact: true })).toBeVisible();
+		await expect(other.locator('#inv-buyer-name')).toHaveValue('Rahul Menon');
 
 		// Nothing waits for the older tab to close: saving works again at once.
 		await page.goBack();
 		await expect(page.locator('#inv-seller-name')).toHaveValue('');
 		await saveInvoice(page, 'Asha Rao');
-		// The other tab carries on too. Only what was saved since is there.
+		// By now the other tab would have stored its invoice again. It does so only after an edit.
+		expect(await drafts()).toBe(1);
 		await saveInvoice(other, 'Meera Iyer', 2);
 		await other.reload();
 		await saved(other, 2).click();

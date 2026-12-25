@@ -18,6 +18,9 @@ interface Draft {
 	base: number | null;
 }
 
+/** The notepad on screen, for each store. A tab has one store, and a new notebook each time the notepad opens. */
+const onScreen = new WeakMap<typeof notesStore, Notebook>();
+
 /** The Private notepad's open note and list. Text is saved as it's typed, and never over another tab's changes. */
 export class Notebook {
 	#store: typeof notesStore;
@@ -75,9 +78,10 @@ export class Notebook {
 			this.status = 'saved';
 		});
 	}
-	/** Keep up with other tabs. Returns a function that stops. */
+	/** Keep up with other tabs while on screen. Returns a function that stops. */
 	follow(): () => void {
-		return this.#store.onChange((change) => {
+		onScreen.set(this.#store, this);
+		const stop = this.#store.onChange((change) => {
 			if (change === 'erased') {
 				this.#erased++;
 				this.#close();
@@ -85,6 +89,10 @@ export class Notebook {
 				this.#list([]);
 			} else void this.#run(() => this.#refresh());
 		});
+		return () => {
+			stop();
+			if (onScreen.get(this.#store) === this) onScreen.delete(this.#store);
+		};
 	}
 
 	/** Show what's stored. Storage works, so its problem is over, unless a note still waits. */
@@ -288,8 +296,14 @@ export class Notebook {
 		});
 		return removed ?? null;
 	}
-	async restore(note: Note) {
-		await this.#run(() => this.#put({ note, base: null }));
+	/**
+	 * Put a deleted note back, in the notepad on screen now: this one may have been left since. False if it couldn't
+	 * be saved and no notepad is there to show it.
+	 */
+	async restore(note: Note): Promise<boolean> {
+		const book = onScreen.get(this.#store) ?? this;
+		const saved = await book.#run(() => book.#put({ note, base: null }));
+		return saved || onScreen.get(this.#store) === book;
 	}
 	async removeAll() {
 		clearTimeout(this.#timer);

@@ -8,7 +8,7 @@ import {
 	type InvoiceDoc
 } from '@tiffin/tools/lib/invoice';
 import { idb } from '#lib/storage/idb.js';
-import { COUNTERS, PROFILE } from '#lib/storage/invoices.js';
+import { COUNTERS, PROFILE, tellInvoices } from '#lib/storage/invoices.js';
 
 /** Invoice drafts live in IndexedDB; the business profile and counters in localStorage. */
 export interface Draft {
@@ -44,11 +44,13 @@ export async function listDrafts(): Promise<Draft[]> {
 export async function saveDraft(id: string, doc: InvoiceDoc): Promise<Draft> {
 	const draft: Draft = { id, updated: Date.now(), doc };
 	await idb.put<Draft>('invoices', draft);
+	tellInvoices('changed');
 	return draft;
 }
 
 export async function deleteDraft(id: string): Promise<void> {
 	await idb.delete('invoices', id);
+	tellInvoices('changed');
 }
 
 export function saveProfile(doc: InvoiceDoc): void {

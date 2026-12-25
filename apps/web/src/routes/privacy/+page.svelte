@@ -16,7 +16,12 @@
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { PACK_CACHE, SHARE_CACHE } from '#lib/cache-names.js';
 	import { idb } from '#lib/storage/idb.js';
-	import { clearInvoices, savedInvoices } from '#lib/storage/invoices.js';
+	import {
+		clearInvoices,
+		eraseInvoices,
+		onInvoices,
+		savedInvoices
+	} from '#lib/storage/invoices.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
@@ -53,6 +58,7 @@
 			[tr('Flashcard decks'), decks && decks.length],
 			[tr('Invoice generator'), invoices && (invoices.drafts || (invoices.details ? null : 0))],
 			[tr('Your recipes'), recipes.items.length],
+			[tr('Application requirements'), savedRequirements],
 			[tr('2FA accounts'), otpAccounts]
 		];
 		const list = own
@@ -66,7 +72,11 @@
 
 	onMount(() => {
 		void refresh();
-		return notesStore.onChange(() => void countNotes());
+		const stops = [
+			notesStore.onChange(() => void countNotes()),
+			onInvoices(() => void countInvoices())
+		];
+		return () => stops.forEach((stop) => stop());
 	});
 
 	async function countNotes() {
@@ -178,7 +188,8 @@
 		stats.reset();
 		prefs.reset();
 		const parts = await Promise.allSettled([
-			idb.destroy(),
+			// The shelf's files are in the same database.
+			eraseInvoices(() => idb.destroy()),
 			notesStore.erase(),
 			deleteCaches(PACK_CACHE, SHARE_CACHE),
 			clearLanguages(),
@@ -402,7 +413,9 @@
 					})}
 				</Chip>{/if}
 		</div>
-		<p class="muted">{tr('Only you can see this data, and you can erase it at any time.')}</p>
+		<p class="muted">
+			{tr('Anyone who can use this browser can see this data. You can erase it at any time.')}
+		</p>
 		<ul class="stored">
 			<li>
 				<span>
@@ -449,14 +462,16 @@
 				<span>
 					<strong>{tr('Invoice generator')}</strong>
 					<span class="muted">
-						{tr(
-							'— {value}. Also your business and bank details, logo, signature and last numbers.',
-							{
-								value: invoices
-									? tr('{count} saved', { count: invoices.drafts })
-									: tr('Storage unavailable')
-							}
-						)}
+						{#if invoices?.details}
+							{tr(
+								'— {value}. Also your business and bank details, logo, signature and last numbers.',
+								{ value: tr('{count} saved', { count: invoices.drafts }) }
+							)}
+						{:else}
+							— {invoices
+								? tr('{count} saved', { count: invoices.drafts })
+								: tr('Storage unavailable')} ·
+						{/if}
 						<a href={link('/tools/invoice-generator')}>{tr('Open invoices')}</a>
 					</span>
 				</span>
@@ -476,14 +491,14 @@
 						{tr('— {count} saved. Passwords are never stored.', { count: recipes.items.length })}
 					</span>
 				</span>
-				<Button
+				<ConfirmButton
 					size="sm"
-					variant="ghost"
-					onclick={() => clear('recipes')}
+					label={tr('Clear')}
+					aria-label={tr('Clear saved recipes')}
+					confirm={tr('Delete for good')}
 					disabled={!recipes.items.length}
-				>
-					{tr('Clear')}
-				</Button>
+					onconfirm={() => clear('recipes')}
+				/>
 			</li>
 			<li>
 				<span>
@@ -497,15 +512,14 @@
 						})}
 					</span>
 				</span>
-				<Button
+				<ConfirmButton
 					size="sm"
-					variant="ghost"
+					label={tr('Clear')}
 					aria-label={tr('Clear saved requirements')}
-					onclick={() => clear('checklists')}
+					confirm={tr('Delete for good')}
 					disabled={savedRequirements === 0}
-				>
-					{tr('Clear')}
-				</Button>
+					onconfirm={() => clear('checklists')}
+				/>
 			</li>
 			<li>
 				<span>
@@ -618,9 +632,14 @@
 						})}
 					</span>
 				</span>
-				<Button size="sm" variant="ghost" onclick={() => clear('otp')} disabled={otpAccounts === 0}>
-					{tr('Remove')}
-				</Button>
+				<ConfirmButton
+					size="sm"
+					label={tr('Remove')}
+					aria-label={tr('Remove {name}', { name: tr('2FA accounts') })}
+					confirm={tr('Delete for good')}
+					disabled={otpAccounts === 0}
+					onconfirm={() => clear('otp')}
+				/>
 			</li>
 			<li>
 				<span>

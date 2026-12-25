@@ -288,7 +288,10 @@ describe('email signatures', () => {
 		// Here the short last group is part of the number.
 		expect(link('+33 1 23 45 67 89')).toBe('+33123456789');
 		expect(link('+49 30 123456-78')).toBe('+493012345678');
-		for (const phone of ['98765 43210 / 98765 43211', '98765 43210 98765 43211', '+91 80 2222 3333-34', '080-2222 3330-3335', '+91 80 2345 6789 ext. 12', 'Ask Asha', '100'])
+		expect(link('9876 5432 10')).toBe('9876543210');
+		// Without an area code too, a few more digits are more lines.
+		const lines = ['+91 80 2222 3333-34', '080-2222 3330-3335', '080 2222 3333-34-35', '2222 3333-34', '2222-3333-34-35', '+91 2222 3333-34', '6666 1234-35', '236 1234-35'];
+		for (const phone of [...lines, '98765 43210 / 98765 43211', '98765 43210 98765 43211', '+91 80 2345 6789 ext. 12', 'Ask Asha', '100'])
 			expect([link(phone), make({ phone }).text.includes(phone)], phone).toEqual([null, true]);
 		expect(make({ email: 'a?b&c%d@example.com' }).html).toContain('href="mailto:a%3Fb%26c%25d@example.com"');
 	});

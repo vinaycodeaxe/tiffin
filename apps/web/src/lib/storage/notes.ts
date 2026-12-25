@@ -1,5 +1,6 @@
 import type { Note } from '@tiffin/tools/lib/notes';
 import { eraseDatabase, mayExist } from './idb';
+import { tabs } from './tabs';
 
 /**
  * The Private notepad's own database, apart from the shelf's: neither can block or lose the other's data when its
@@ -9,18 +10,7 @@ const DB = 'tiffin-notes';
 const STORE = 'notes';
 
 let opening: Promise<IDBDatabase> | null = null;
-let channel: BroadcastChannel | null | undefined;
-type Change = 'changed' | 'erased';
-/** Messages to and from other tabs. None where the browser blocks this site's data: Firefox refuses these too. */
-function tabs(): BroadcastChannel | null {
-	if (channel === undefined)
-		try {
-			channel = new BroadcastChannel(DB);
-		} catch {
-			channel = null;
-		}
-	return channel;
-}
+const { tell, onChange } = tabs(DB);
 
 function open(): Promise<IDBDatabase> {
 	opening ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -59,8 +49,6 @@ async function transact<T>(
 			reject(tx.error ?? new Error('Browser storage request failed.'));
 	});
 }
-
-const tell = (change: Change) => tabs()?.postMessage(change);
 
 export const notesStore = {
 	all: () =>
@@ -134,9 +122,5 @@ export const notesStore = {
 			tell('changed');
 		}
 	},
-	onChange(listener: (change: Change) => void): () => void {
-		const receive = (e: MessageEvent<Change>) => listener(e.data);
-		tabs()?.addEventListener('message', receive);
-		return () => tabs()?.removeEventListener('message', receive);
-	}
+	onChange
 };

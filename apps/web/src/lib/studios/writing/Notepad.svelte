@@ -68,18 +68,32 @@
 		};
 	});
 
+	/** Each try to leave overrules the one before. */
+	let tries = 0;
+	/** Saving took too long to wait for, so leaving asks instead. */
+	let slow = false;
 	beforeNavigate((navigation) => {
+		const mine = ++tries;
 		if (!book.unsaved) return;
 		if (navigation.type === 'leave') {
 			// Closing or reloading the page gets the browser's own question.
 			void book.flush();
 			navigation.cancel();
-		} else if (book.waiting.length || navigation.willUnload) {
+		} else if (book.waiting.length || navigation.willUnload || slow) {
 			if (!confirm(tr('Some text isn’t saved. Leave and lose it?'))) navigation.cancel();
 		} else {
 			// Still saving. Go on once that worked, or come back here to ask.
 			navigation.cancel();
-			void book.flush().then(() => {
+			// SvelteKit itself undoes a cancelled Back. Going again before that's done could end on another page.
+			const undone =
+				navigation.type === 'popstate' &&
+				new Promise((done) => addEventListener('popstate', done, { once: true }));
+			void Promise.race([
+				Promise.all([book.flush(), undone]).then(() => false),
+				new Promise<boolean>((done) => setTimeout(done, 3000, true))
+			]).then((late) => {
+				if (mine !== tries) return;
+				slow = late;
 				if (navigation.type === 'popstate') history.go(navigation.delta);
 				else void goto(navigation.to!.url);
 			});
@@ -123,11 +137,24 @@
 				{
 					kind: 'info',
 					title: phrase('Deleted “{title}”', { title: title(note) }),
-					action: { label: 'Undo', run: () => void book.restore(note) }
+					action: { label: 'Undo', run: () => void undo(note) }
 				},
 				10_000
 			);
 		await back();
+	}
+	/** Works on other pages too. If the note can't be saved there, the offer stays: an open notepad can show it. */
+	async function undo(note: Note) {
+		if (await book.restore(note)) return;
+		toasts.show(
+			{
+				kind: 'error',
+				title: STATUS.failed,
+				body: book.problem,
+				action: { label: 'Try again', run: () => void undo(note) }
+			},
+			0
+		);
 	}
 	async function removeAll() {
 		await book.removeAll();

@@ -101,9 +101,12 @@ function dialled(phone: string): string {
 	const text = phone.trim().replace(/^(\+\d{1,3})[\s.–-]*\(0\)/, '$1').replace(/^(\+91[\s.(–-]*)0/, '$1');
 	const digits = text.replace(/\D/g, '');
 	if (!/^\+?[\d\s().–-]+$/.test(text) || digits.length < 5 || digits.length > 15) return '';
-	// 2222 3333-34 is two lines: a whole Indian number, then more digits.
-	const first = text.replace(/\d+\D*$/, '').replace(/[^\d+]/g, '');
-	if (/^(?:\+91|0)?[1-9]\d{9}$/.test(first)) return '';
+	// 2222 3333-34 is two lines: a whole Indian number, with or without its area code, then more digits.
+	const groups = text.replace(/[^\d+]+/g, ' ').trim();
+	if (/^(?:\+91 ?|0)?[1-9](?: ?\d){9} \d/.test(groups)) return '';
+	// A local number has six to eight digits. But 9876 5432 10 is one mobile number, unlike 6666 1234-35.
+	const mobile = /^(?:91)?[6-9]\d{9}$/.test(digits) && !/^(?:\+91[\s–-]*)?[67].*[–-]/.test(text);
+	if (!mobile && /^(?:\+91 ?)?[2-9]\d\d(?:\d ?\d{4} \d| ?\d{3,4} \d\d?$)/.test(groups)) return '';
 	return text.startsWith('+') ? `+${digits}` : digits;
 }
 
