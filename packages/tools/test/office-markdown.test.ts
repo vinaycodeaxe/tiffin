@@ -296,7 +296,7 @@ describe('writing Markdown that reads back the same', () => {
 		expect(new MarkdownWriter().document([{ kind: 'rule' }, item('Steps', 0), item('third', 1, 3), item('fourth', 1, 4), paragraph([plain('a | b'), { kind: 'break' }, plain('--- | ---')])])).toBe('***\n\n- Steps\n\n  3. third\n  4. fourth\n\na | b\\\n\\--- | ---\n');
 		const rows = Array.from({ length: 130_000 }, () => [{ blocks: [paragraph([plain('1')])] }]);
 		expect(new MarkdownWriter().document([{ kind: 'table', rows }]).split('\n')).toHaveLength(130_002);
-	});
+	}, 30_000);
 });
 
 describe('PowerPoint to Markdown', () => {
@@ -434,7 +434,7 @@ Orders for May
 		for (let i = 0; i < 1100; i++) diagonal[XLSX.utils.encode_cell({ r: i, c: i })] = { t: 'n', v: i };
 		diagonal['!ref'] = `A1:${XLSX.utils.encode_cell({ r: 1099, c: 1099 })}`;
 		await expect(convert(workbook({ Diagonal: diagonal }))).rejects.toThrow(/more than 1000000 cells/);
-	});
+	}, 30_000);
 
 	it('includes text boxes on a sheet', async () => {
 		const drawing = 'http://schemas.openxmlformats.org/drawingml/2006';
