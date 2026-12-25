@@ -262,6 +262,98 @@ export async function encodeToRange(
 	return best;
 }
 
+/** Below this quality colours drift and edges break up. Fewer pixels at this quality look better in as many bytes. */
+const DECENT = 60;
+
+/** 64 small parts from all over a picture, side by side. Each covers whole 16-pixel blocks, so none adds an edge. */
+function sampleParts(canvas: OffscreenCanvas): OffscreenCanvas {
+	const [n, side] = [8, 96];
+	const out = createCanvas(n * side, n * side);
+	const g = ctx2d(out);
+	for (let i = 0; i < n * n; i++) {
+		const [column, row] = [i % n, Math.floor(i / n)];
+		const at = (length: number, k: number) => Math.round(((k + 0.5) / n) * length - side / 2);
+		g.drawImage(canvas, at(canvas.width, column), at(canvas.height, row), side, side, column * side, row * side, side, side);
+	}
+	return out;
+}
+
+/**
+ * Fit a picture into `maxBytes` and keep it looking good. If all of it fits at a decent quality, it keeps its pixels and
+ * gets the best quality that fits. If not, it gets as many pixels as fit at that quality.
+ */
+export async function encodeToFit(
+	canvas: OffscreenCanvas,
+	format: Exclude<ImageFormat, 'png'>,
+	minBytes: number,
+	maxBytes: number,
+	background?: string,
+	onTry?: (quality: number, bytes: number) => void
+): Promise<{ blob: Blob; quality: number; fits: boolean; width: number; height: number }> {
+	const encode = async (source: OffscreenCanvas, quality = DECENT) => {
+		const blob = await encodeImage(source, format, quality, background);
+		onTry?.(quality, blob.size);
+		return { blob, quality, source };
+	};
+	type Try = Awaited<ReturnType<typeof encode>>;
+
+	/** The highest quality that fits, for a picture that fits already. As in `encodeToRange`, above 95 only for the minimum. */
+	const improve = async (best: Try) => {
+		let tooHigh = 96;
+		while (tooHigh - best.quality > 1) {
+			// 18 steps of quality take about twice the bytes.
+			const steps = Math.floor(18 * Math.log2(maxBytes / best.blob.size));
+			const next = await encode(best.source, Math.min(tooHigh - 1, best.quality + Math.max(1, steps)));
+			if (next.blob.size <= maxBytes) best = next;
+			else tooHigh = next.quality;
+		}
+		while (best.blob.size < minBytes && best.quality >= 95 && best.quality < 100) {
+			const next = await encode(best.source, best.quality + 1);
+			if (next.blob.size > maxBytes) break;
+			best = next;
+		}
+		return { blob: best.blob, quality: best.quality, fits: true, width: best.source.width, height: best.source.height };
+	};
+
+	const whole = canvas.width * canvas.height;
+	// Encoding all the pixels of a phone photo takes seconds, so parts of it tell first whether that's worth a try.
+	const parts = whole > 3_000_000 ? await encode(sampleParts(canvas)) : null;
+	let bytes = parts ? (parts.blob.size * whole) / (parts.source.width * parts.source.height) : 0;
+	if (bytes < maxBytes * 3) {
+		const all = await encode(canvas);
+		if (all.blob.size <= maxBytes) return improve(all);
+		bytes = all.blob.size;
+	}
+
+	// Each try starts from the nearest half, quarter or eighth of the picture. That gives the same result as resizeTo().
+	const halves = [canvas];
+	const resized = (pixels: number) => {
+		const scale = Math.sqrt(pixels / whole);
+		const [width, height] = [canvas.width, canvas.height].map((side) => Math.max(1, Math.round(side * scale))) as [number, number];
+		let i = 0;
+		for (; halves[i]!.width >= width * 2 && halves[i]!.height >= height * 2; i++)
+			halves[i + 1] ??= resizeTo(halves[i]!, Math.floor(halves[i]!.width / 2), Math.floor(halves[i]!.height / 2));
+		return resizeTo(halves[i]!, width, height);
+	};
+	let best: Try | undefined;
+	let [fitting, tooMany] = [0, whole];
+	let pixels = whole;
+	for (let i = 0; i < 6 || !best; i++) {
+		// Detail gets denser as a picture shrinks, so its bytes fall more slowly than its pixels.
+		pixels *= ((maxBytes * 0.97) / bytes) ** (1 / 0.85);
+		if (pixels <= fitting || pixels >= tooMany) pixels = fitting ? Math.sqrt(fitting * tooMany) : tooMany / 2;
+		const next = await encode(resized(pixels));
+		bytes = next.blob.size;
+		if (bytes <= maxBytes) {
+			best = next;
+			fitting = pixels;
+			if (bytes >= maxBytes * 0.94) break;
+		} else if (pixels < 64) return { ...next, fits: false, width: next.source.width, height: next.source.height };
+		else tooMany = pixels;
+	}
+	return improve(best);
+}
+
 /**
  * A grid of the image's own pixels (longest side ≤ `maxSide`), in sRGB, for colour analysis. Sampled
  * rather than resampled: smoothing blends neighbours into colours that aren't in the image, and some

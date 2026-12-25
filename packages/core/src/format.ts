@@ -16,10 +16,10 @@ export function formatBytes(bytes: number, digits = 1): string {
 	return `${v.toFixed(d).replace(/\.0+$/, '')} ${UNITS[i]}`;
 }
 
-/** Signed percentage change: (before 100, after 40) → "-60%". */
+/** Signed percentage change: (before 100, after 40) → "-60%". Never "-100%" while something is left. */
 export function formatDelta(before: number, after: number): string {
 	if (before <= 0) return '';
-	const pct = Math.round(((after - before) / before) * 100);
+	const pct = Math.max(after > 0 ? -99 : -100, Math.round(((after - before) / before) * 100));
 	return `${pct > 0 ? '+' : ''}${pct}%`;
 }
 

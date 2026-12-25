@@ -133,6 +133,7 @@ export const excelToPdf = defineTool({
 	],
 	then: combine,
 	seo: {
+		title: 'Excel to PDF converter — XLSX, XLS and ODS',
 		answer: 'Convert Excel workbooks to PDF on your device with LibreOffice: every sheet, with its formatting, charts and print settings — and options to fit wide sheets on the page.',
 		steps: ['Drop your .xlsx, .xls, .ods or .csv files.', 'Pick the orientation and how to fit wide sheets.', 'Press “{tool}” and save the PDFs.'],
 		limits: [...engineLimits, 'CSV numbers are read the English way (1,234.50); values like 1.234,50 stay as written.'],
@@ -159,6 +160,7 @@ export const powerpointToPdf = defineTool({
 	],
 	then: combine,
 	seo: {
+		title: 'PowerPoint to PDF converter — PPTX, PPT and ODP',
 		answer: 'Convert PowerPoint presentations to PDF in your browser with LibreOffice: every slide becomes a page, with its pictures, shapes and fonts, and nothing is uploaded.',
 		steps: ['Drop your .pptx, .ppt, .pps or .odp files.', 'Choose whether to combine them or add notes pages.', 'Press “{tool}” and save the PDFs.'],
 		limits: [...engineLimits, 'Animations, transitions and videos don’t carry over to PDF.']

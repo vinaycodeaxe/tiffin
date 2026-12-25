@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combines, normalizeRecipe, runPipeline, runsOnPage, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { combines, normalizeRecipe, runPipeline, runsOnPage, startParams, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
@@ -100,7 +100,9 @@ describe('catalog integrity', () => {
 		const recipe: Recipe = { schema: 'recipe/1', name: 'Form', steps };
 		expect(validateRecipe(recipe, registry)).toEqual([]);
 		const [compress, resize, signature] = normalizeRecipe(recipe, registry).steps;
-		expect(compress!.params).toMatchObject({ targetKB: 100, minKB: 0 });
+		// The photo keeps its width and height, which an earlier step may have set. On the tool's own page that's a choice.
+		expect(compress!.params).toMatchObject({ targetKB: 100, minKB: 0, keepPixels: true });
+		expect(startParams(registry.require('image.compress').params).keepPixels).toBe(false);
 		expect(resize!.params).toMatchObject({ width: 800, printDpi: 0 });
 		expect(signature!.params).toMatchObject({ output: 'custom-form', minKB: 10, maxKB: 20 });
 		expect(combines(registry.require('image.signature'), signature!.params)).toBe(false);

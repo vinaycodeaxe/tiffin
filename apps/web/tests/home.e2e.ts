@@ -436,6 +436,7 @@ test('a best-effort JPEG that misses its target is downloadable without a suppor
 	await page.locator('input[type=file]').first().setInputFiles(pngFile('checks.png', pattern));
 	await page.getByRole('radio', { name: 'Fit a target size' }).click();
 	await page.getByLabel('Target size KB').fill('5');
+	await page.getByText('Keep the width and height', { exact: true }).click();
 	await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption('jpeg');
 	await page.getByRole('button', { name: 'Compress image', exact: true }).click();
 	const results = page.getByRole('region', { name: 'Results' });

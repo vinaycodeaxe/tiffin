@@ -436,6 +436,7 @@ export const videoToGif = defineTool({
 		{ id: 'colors', label: 'Colours', type: 'range', default: 256, min: 16, max: 256, advanced: true, help: 'Fewer colours make a smaller file.' }
 	],
 	seo: {
+		title: 'Video to GIF converter — up to 30 seconds, no upload',
 		answer: 'Make a GIF from any part of a video — pick the moment, size and frame rate, and it’s built on your device.',
 		steps: ['Drop a video.', 'Play it and mark the start and end (up to 30 seconds).', 'Press “{tool}”.'],
 		limits: ['GIFs are big: keep them short and around 480 px wide for chats.']

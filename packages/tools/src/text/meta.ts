@@ -392,6 +392,7 @@ export const markdown = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Markdown editor — create and edit .md files online',
 		answer: 'Write and preview Markdown in your browser, turn a web page or Google Doc into clean Markdown by pasting it, and save your document as Markdown, a web page, a Word file or a PDF — nothing is uploaded.',
 		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the preview. Open Outline & links to jump to a heading or read link destinations without visiting them.', 'Save as Markdown, HTML or a Word document, or press Print or PDF and choose “Save as PDF”.'],
 		limits: ['Pictures from other sites aren’t shown in the preview, so nothing is fetched from them; saved HTML keeps them.', 'Word files keep headings, lists, tables, links and code; pictures become their descriptions.'],

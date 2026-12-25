@@ -16,11 +16,11 @@ const outputs = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 
 export const compress = defineTool({
 	id: 'image.compress',
-	version: 2,
+	version: 3,
 	title: 'Compress image',
 	summary: 'Shrink photos to a target size like 100 KB — with a live before/after.',
 	category: 'image',
-	keywords: ['reduce size', 'kb', 'optimize', 'tinypng', 'smaller', 'jpeg', 'webp', 'minimum kb', '20kb to 50kb', 'photo size for form'],
+	keywords: ['reduce size', 'kb', 'optimize', 'tinypng', 'smaller', 'jpeg', 'webp', 'minimum kb', '20kb to 50kb', 'photo size for form', 'resize in kb', 'increase kb'],
 	icon: 'minimize-2',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -43,8 +43,9 @@ export const compress = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 78, min: 10, max: 100, unit: '%', showIf: { param: 'mode', equals: 'quality' } },
 		{ id: 'targetKB', label: 'Target size', type: 'number', default: 200, min: 5, max: 50000, unit: 'KB', showIf: { param: 'mode', equals: 'target' } },
 		{ id: 'minKB', label: 'Minimum size', type: 'number', default: 0, min: 0, max: 50000, unit: 'KB', showIf: { param: 'mode', equals: 'target' }, help: '0 for no minimum. A small photo is saved at a higher quality to reach it, never padded.' },
+		{ id: 'keepPixels', label: 'Keep the width and height', type: 'boolean', default: true, start: false, showIf: { param: 'mode', equals: 'target' }, help: 'For forms that ask for exact pixels. With a small limit, the picture looks worse or the file stays too large.' },
 		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions },
-		{ id: 'maxSide', label: 'Max width/height', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, help: '0 keeps the original size.' },
+		{ id: 'maxSide', label: 'Max width/height', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, help: '0 means no maximum.' },
 		{ id: 'background', label: 'Background for JPG', type: 'color', default: '#ffffff', advanced: true }
 	],
 	seo: {
@@ -54,16 +55,17 @@ export const compress = defineTool({
 		steps: [
 			'Choose a photo. Under Compression, select “Fit a target size” and enter 100 for a 100 KB target.',
 			'Choose the format your form accepts, then select “Compress image”. Check the size, format and fine detail.',
-			'Still too large? In More options, lower Max width/height only if the form allows fewer pixels.'
+			'Does your form ask for exact pixels? Use “Resize & crop” first, then turn on “Keep the width and height” here. Otherwise a large photo gets fewer pixels to fit a small limit.'
 		],
 		limits: [
-			'Here 100 KB targets 102,400 bytes. For a strict 100,000-byte limit, try 97 KB and check the final size.',
+			'100 KB means at most 100,000 bytes here, so the file also fits a form that counts 1,024 bytes per KB.',
 			'If a PNG cannot fit losslessly, the result may be JPG or WebP instead.',
 			'With a minimum, the file stays inside the range whether a form counts 1,000 or 1,024 bytes per KB. Too small to reach it? The work log says so.'
 		],
 		faq: [
 			{ q: 'Do my photos get uploaded?', a: 'No. Compression runs in your browser using WebAssembly encoders (MozJPEG, libwebp, libavif).' },
-			{ q: 'My form asks for 20 to 50 KB. What do I enter?', a: 'Choose “Fit a target size”. Enter 50 as the target size and 20 as the minimum size. You get the best quality that fits between them.' }
+			{ q: 'My form asks for 20 to 50 KB. What do I enter?', a: 'Choose “Fit a target size”. Enter 50 as the target size and 20 as the minimum size. You get the best quality that fits between them.' },
+			{ q: 'How do I increase the size of a photo in KB?', a: 'Choose “Fit a target size”. Enter the largest size your form accepts as the target size and the smallest as the minimum size. The photo is saved at a higher quality to get there. Nothing else is added, so a very small photo can stay below the minimum.' }
 		]
 	}
 });
@@ -217,6 +219,7 @@ export const svg = defineTool({
 		{ id: 'background', label: 'Transparent background', type: 'boolean', default: true }
 	],
 	seo: {
+		title: 'SVG to PNG converter — choose the width',
 		answer: 'Turn SVG files into sharp PNGs at the exact width you need. Scripts inside SVGs never run.',
 		steps: ['Drop SVG files.', 'Set the output width.', 'Press “{tool}”.']
 	}
@@ -239,6 +242,7 @@ export const exif = defineTool({
 	offlineReady: true,
 	params: [{ id: 'keepColor', label: 'Keep colour profile', type: 'boolean', default: true, advanced: true }],
 	seo: {
+		title: 'Remove EXIF and GPS data from photos',
 		answer: 'Remove hidden GPS coordinates, camera details and timestamps from photos before sharing — losslessly, the pixels are not touched.',
 		steps: ['Drop photos.', 'Review what metadata they contain.', 'Press “{tool}” to save clean copies.'],
 		faq: [{ q: 'Does this reduce quality?', a: 'No. Metadata blocks are removed from the file; image data is copied byte-for-byte.' }]
@@ -262,6 +266,7 @@ export const ocr = defineTool({
 	packs: ['ocr-eng'],
 	params: [{ id: 'lang', label: 'Language', type: 'select', default: 'eng', options: [{ value: 'eng', label: 'English' }] }],
 	seo: {
+		title: 'Image to text converter — free OCR, no upload',
 		answer: 'Extract text from screenshots, receipts and photos with on-device OCR — nothing is uploaded, even the first time.',
 		steps: ['Drop an image.', 'Press “{tool}”.', 'Copy the text or save it as a .txt file.']
 	}
@@ -348,6 +353,7 @@ export const blurFaces = defineTool({
 		{ id: 'boxes', label: 'Extra areas', type: 'text', default: '', advanced: true, help: 'Set by drawing boxes on the image.' }
 	],
 	seo: {
+		title: 'Blur faces in photos — free, no upload',
 		answer: 'Detect and blur every face in a photo on your device — ideal for sharing event, street or school photos responsibly.',
 		steps: ['Drop photos.', 'Pick blur, pixelate or box.', 'Press “{tool}” and check the result.'],
 		limits: ['Very small or heavily turned faces can be missed — always check before posting.']
@@ -1118,6 +1124,7 @@ export const gifFrames = defineTool({
 	accepts: ['image/gif'],
 	produces: ['image/png', 'application/zip'],
 	seo: {
+		title: 'GIF frame viewer — see, count and save frames',
 		answer: 'Inspect an animated GIF without autoplay. Each PNG shows the complete image at that point, including earlier pixels, transparent areas and the effect of frame disposal.',
 		steps: ['Open one GIF or try the practice puzzle.', 'Use the slider, step between frames or play once. Check the delay and disposal below the image.', 'Download the current PNG or every numbered PNG in a ZIP.'],
 		limits: ['GIF only, up to 12 MB, 120 frames, 4096 px per side and 4 megapixels per frame. The combined limit depends on the device.', 'Text overlays are unsupported. The viewer plays one pass regardless of the loop setting. PNG files do not store playback delays.']

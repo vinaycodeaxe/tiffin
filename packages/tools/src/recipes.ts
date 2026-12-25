@@ -43,7 +43,7 @@ export const recipes: StarterRecipe[] = [
 		steps: [
 			{ tool: 'image.remove-bg', v: 1, params: { model: 'fast', output: 'transparent', crop: true } },
 			{ tool: 'image.resize', v: 3, params: { preset: 'custom', fit: 'pad', width: 1080, height: 1080, background: '#ffffff', upscale: true } },
-			{ tool: 'image.compress', v: 2, params: { mode: 'target', targetKB: 300, format: 'jpeg' } },
+			{ tool: 'image.compress', v: 3, params: { mode: 'target', targetKB: 300, format: 'jpeg' } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'product-photos.zip' } }
 		]
 	},
@@ -56,7 +56,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Old photos, product shots, profile pictures',
 		steps: [
 			{ tool: 'image.upscale', v: 1, params: { scale: '2', format: 'png' } },
-			{ tool: 'image.compress', v: 2, params: { mode: 'quality', quality: 85, format: 'jpeg' } }
+			{ tool: 'image.compress', v: 3, params: { mode: 'quality', quality: 85, format: 'jpeg' } }
 		]
 	},
 	{
@@ -70,7 +70,7 @@ export const recipes: StarterRecipe[] = [
 			{ tool: 'image.exif', v: 1, params: { keepColor: true } },
 			{ tool: 'image.blur-faces', v: 1, params: { style: 'blur', strength: 75 } },
 			{ tool: 'image.resize', v: 3, params: { preset: 'custom', fit: 'contain', width: 2048, height: 2048 } },
-			{ tool: 'image.compress', v: 2, params: { mode: 'quality', quality: 80, format: 'jpeg' } },
+			{ tool: 'image.compress', v: 3, params: { mode: 'quality', quality: 80, format: 'jpeg' } },
 			{ tool: 'archive.zip', v: 1, params: { name: 'clean-photos.zip' } }
 		]
 	},
@@ -83,7 +83,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'Exam, visa and job applications',
 		steps: [
 			{ tool: 'image.resize', v: 3, params: { preset: 'passport-35x45', fit: 'cover' } },
-			{ tool: 'image.compress', v: 2, params: { mode: 'target', targetKB: 100, format: 'jpeg' } }
+			{ tool: 'image.compress', v: 3, params: { mode: 'target', targetKB: 100, format: 'jpeg' } }
 		]
 	},
 	{
@@ -212,7 +212,7 @@ export const recipes: StarterRecipe[] = [
 		audience: 'WhatsApp, LinkedIn, Slack and team pages',
 		steps: [
 			{ tool: 'image.crop', v: 2, params: { aspect: '1:1', shape: 'circle', width: 512 } },
-			{ tool: 'image.compress', v: 2, params: { mode: 'quality', format: 'keep' } }
+			{ tool: 'image.compress', v: 3, params: { mode: 'quality', format: 'keep' } }
 		]
 	},
 	{

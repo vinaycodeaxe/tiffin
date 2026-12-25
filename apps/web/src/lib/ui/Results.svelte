@@ -11,7 +11,7 @@
 		type ToolMeta
 	} from '@tiffin/core';
 
-	import { checkKB, kbReview, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
+	import { checkSize, kbReview, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
 	import {
 		canSaveToFolder,
 		canShare,
@@ -83,9 +83,7 @@
 		return () => lifetime?.abort();
 	});
 
-	const verdicts = $derived(
-		target && results.map((f) => checkKB(f.blob.size, target.min, target.max))
-	);
+	const verdicts = $derived(target && results.map((f) => checkSize(f.blob.size, target)));
 	const warning = $derived(
 		verdicts?.includes('fail')
 			? uiLabel('Size target missed')
@@ -272,22 +270,26 @@
 					<span class="name" title={f.name}>{f.name}</span>
 					<span class="sub">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
 				</span>
+				{#if f.note}<span class="limit">{tr(f.note)}</span>{/if}
 				{#if target && verdicts}
 					{@const verdict = verdicts[i]}
+					{@const values = {
+						size: f.blob.size.toLocaleString(language.current),
+						value: target.min ? `${target.min}–` : tr('Max') + ' ',
+						max: target.max,
+						value2:
+							verdict === 'pass'
+								? tr('Meets size limit')
+								: verdict === 'review'
+									? tr(kbReview)
+									: f.blob.size < target.min * 1000
+										? tr('Below minimum. Try a higher-resolution scan.')
+										: tr('Still too large. Try a smaller source.')
+					}}
 					<span class="limit" class:miss={verdict !== 'pass'}>
-						{tr('{size} bytes · {value}{max} KB — {value2}', {
-							size: f.blob.size.toLocaleString(language.current),
-							value: target.min ? `${target.min}–` : tr('Max') + ' ',
-							max: target.max,
-							value2:
-								verdict === 'pass'
-									? tr('Meets size limit')
-									: verdict === 'review'
-										? tr(kbReview)
-										: f.blob.size < target.min * 1000
-											? tr('Below minimum. Try a higher-resolution scan.')
-											: tr('Still too large. Try a smaller source.')
-						})}
+						{target.unit === 'MB'
+							? tr('{size} bytes · {value}{max} MB — {value2}', values)
+							: tr('{size} bytes · {value}{max} KB — {value2}', values)}
 					</span>
 				{/if}
 				<!-- With one file, the main button downloads it. -->

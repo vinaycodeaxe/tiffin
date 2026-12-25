@@ -461,6 +461,7 @@ export const protect = defineTool({
 		{ id: 'strip', label: 'Remove metadata', type: 'boolean', default: true }
 	],
 	seo: {
+		title: 'Password-protect a PDF — AES-256, no upload',
 		answer: 'Protect a PDF you own or are authorised to manage with AES-256. Set a separate owner password and choose printing, copying and editing permissions in More options.',
 		steps: ['Drop a PDF.', 'Type a strong password.', 'Press “{tool}” and save the locked copy.'],
 		limits: ['Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.'],
@@ -484,6 +485,7 @@ export const unlock = defineTool({
 	offlineReady: true,
 	params: [{ id: 'password', label: 'Current password', type: 'password', default: '', secret: true, help: 'Only make an unlocked copy if you own the PDF or have the owner’s permission. There is no password recovery.' }],
 	seo: {
+		title: 'Unlock PDF — remove a password you know',
 		answer: 'Make an unlocked page copy of a PDF you are authorised to manage, using its known password.',
 		steps: ['Drop the protected PDF.', 'Enter its password.', 'Press “{tool}” and save the result.'],
 		limits: ['Opening a PDF is not proof of permission to change it. This is not a permission editor or a recovery service. Keep signed originals; signatures and interactive features may not carry over.']
@@ -625,8 +627,8 @@ export const compress = defineTool({
 			options: [
 				{ value: 'balanced', label: 'Balanced (recommended)' },
 				{ value: 'strong', label: 'Strong — smallest' },
-				{ value: 'target', label: 'Fit a target size (MB)' },
 				{ value: 'target-kb', label: 'Fit a target size (KB)' },
+				{ value: 'target', label: 'Fit a target size (MB)' },
 				{ value: 'lossless', label: 'Lossless — tidy only' }
 			],
 			help: 'Rewriting a PDF can invalidate digital signatures. Keep signed originals; use Application file checker for a check only.'
@@ -753,6 +755,7 @@ export const toText = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'format', equals: ['txt', 'md'] } }
 	],
 	seo: {
+		title: 'PDF to text converter — copy or save all the text',
 		answer: 'Pull the text out of digital PDFs instantly. For scans, use OCR first to make the text readable.',
 		steps: ['Drop a PDF.', 'Choose plain text, Markdown, HTML or counts.', 'Press “{tool}”, then copy or save the text.'],
 		limits: ['Scanned PDFs contain pictures of text — run “OCR PDF” on them first.', 'HTML and counts: text layer only, not an exact layout or OCR. No scripts, links or images. Use an unlocked PDF up to 25 MB and 100 pages.']
@@ -988,6 +991,7 @@ export const toExcel = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'PDF to Excel converter — tables to XLSX',
 		answer: 'Turn the tables in a PDF — a bank statement, an invoice, a price list — into a spreadsheet you can sort and sum. Numbers (including lakh/crore grouping) become real numbers, and tables that run over several pages are joined.',
 		steps: ['Drop a PDF.', 'Pick Excel or CSV.', 'Press “{tool}” — each table becomes a sheet (or a CSV file).'],
 		limits: ['Works on PDFs with real text; scanned statements need “OCR PDF” first.', 'Tables without clear column gaps may come out as every line split into columns.'],
@@ -1126,6 +1130,7 @@ export const scan = defineTool({
 		{ id: 'name', label: 'Output name', type: 'text', default: 'scan.pdf' }
 	],
 	seo: {
+		title: 'Scan to PDF — turn photos of pages into one PDF',
 		answer: 'Turn phone photos of documents, receipts and whiteboards into a clean PDF: each page is found, straightened, brightened (or made black & white) and saved in order — entirely on your device.',
 		steps: ['Take photos with your camera or drop existing ones.', 'Check the corners on each photo and drag any that are off.', 'Pick colour, greyscale or black & white and press “{tool}”.'],
 		limits: ['Edges are found best on a darker surface with the whole page in view. You can always drag the corners by hand.'],
@@ -1159,6 +1164,7 @@ export const redact = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'Redact PDF — black out text and remove it for good',
 		answer: 'True redaction: affected pages are re-drawn as images with black boxes, so the hidden text is gone for good — not just covered.',
 		steps: ['Drop a PDF.', 'Review the detected emails, phone numbers and IDs, and draw extra boxes.', 'Press “{tool}” and check the result.'],
 		limits: [

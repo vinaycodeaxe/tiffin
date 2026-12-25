@@ -488,6 +488,18 @@ test('accepts editable signature and certificate limits in the existing transfor
 	const pdf = await save(page, 'Download');
 	expect(pdf.length).toBeLessThanOrEqual(150000);
 	await expect(page.getByRole('region', { name: 'Results' })).toContainText('Meets size limit');
+	// A limit between two of its settings is still used well, so small print stays as sharp as it can.
+	await page.getByLabel('Target size KB').fill('70');
+	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+	await expect(page.getByRole('region', { name: 'Results' })).toContainText('Max 70 KB — Meets');
+	expect((await save(page, 'Download')).length).toBeGreaterThan(60000);
+	// Whoever takes MB for KB sees it in the answer.
+	await page.getByLabel('Compression').selectOption('target');
+	await page.getByLabel('Target size MB').fill('150');
+	await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
+	await expect(page.getByRole('region', { name: 'Results' })).toContainText(
+		'Max 150 MB — Meets size limit'
+	);
 });
 
 test('compares each résumé page, warns about scans and exports only extracted text @smoke', async ({

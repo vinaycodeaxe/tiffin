@@ -23,6 +23,8 @@ export interface TFile {
 	name: string;
 	type: string;
 	blob: Blob;
+	/** What to know about a result, such as that a picture was made smaller. */
+	note?: UiMessage;
 }
 
 /** `chrome-ai`: the translation and summary models that only Google Chrome includes. */
@@ -42,6 +44,11 @@ interface ParamBase {
 	required?: boolean;
 	/** Only show (and apply) when another param has one of these values. */
 	showIf?: { param: string; equals: Json | Json[] };
+	/**
+	 * What the tool's own page starts with, if not `default`. Recipes from before the setting existed get the default, so
+	 * that one has to do what the tool did then.
+	 */
+	start?: Json;
 }
 
 export interface ParamOption {

@@ -190,15 +190,37 @@ export const run: RunFn = async (files, params, ctx) => {
 
 	let result: { bytes: Uint8Array; stats: PassStats };
 	if (mode === 'target' || mode === 'target-kb') {
-		const target = mode === 'target-kb' ? num(params.targetKB, 200) * 1000 : num(params.targetMB, 18) * 1024 * 1024;
+		const target = mode === 'target-kb' ? num(params.targetKB, 200) * 1000 : num(params.targetMB, 18) * 1_000_000;
 		result = await pass(null);
 		ctx.log(phrase('Lossless pass: {count}', { count: formatBytes(result.bytes.length) }));
-		for (const preset of TARGET_LADDER) {
-			if (result.bytes.length <= target) break;
+		const attempt = async (preset: Preset) => {
 			throwIfAborted(ctx.signal);
 			ctx.log(phrase('Trying quality {quality}, max {maxSide}px…', { quality: preset.quality, maxSide: preset.maxSide }));
-			const attempt = await pass(preset);
-			if (attempt.bytes.length < result.bytes.length) result = attempt;
+			const started = performance.now();
+			return { ...(await pass(preset)), took: performance.now() - started };
+		};
+		let tooLarge: Preset | undefined;
+		for (const preset of TARGET_LADDER) {
+			if (result.bytes.length <= target) break;
+			const tried = await attempt(preset);
+			if (tried.bytes.length < result.bytes.length) result = tried;
+			if (tried.bytes.length > target) {
+				tooLarge = preset;
+				continue;
+			}
+			// The steps are far apart. Up to two settings between this one and the one before keep more detail, unless each takes long.
+			let [above, below, took] = [tooLarge, preset, tried.took];
+			for (let i = 0; i < 2 && above && took < 5000; i++) {
+				const between: Preset = { quality: Math.round((above.quality + below.quality) / 2), maxSide: Math.round((above.maxSide + below.maxSide) / 2) };
+				const finer = await attempt(between);
+				took = finer.took;
+				if (finer.bytes.length > target) above = between;
+				else {
+					below = between;
+					if (finer.bytes.length > result.bytes.length) result = finer;
+				}
+			}
+			break;
 		}
 		if (result.bytes.length > target && (strip || original.length > target)) {
 			ctx.log(phrase("Couldn't reach {target} bytes. Text-heavy PDFs shrink less.", { target }));

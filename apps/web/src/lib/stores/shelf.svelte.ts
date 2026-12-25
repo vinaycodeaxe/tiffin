@@ -66,8 +66,10 @@ class Shelf {
 
 	add(files: TFile[], from?: string): ShelfItem[] {
 		const now = Date.now();
-		const items = files.map((f, i) => ({
-			...f,
+		const items = files.map(({ name, type, blob }, i) => ({
+			name,
+			type,
+			blob,
 			id: id(),
 			added: now + i,
 			...(from ? { from } : {})

@@ -127,6 +127,11 @@ export function resolveParams(specs: ParamSpec[], given: Params = {}): Params {
 	return out;
 }
 
+/** The settings a tool's own page starts with. */
+export function startParams(specs: ParamSpec[]): Params {
+	return resolveParams(specs, Object.fromEntries(specs.map(({ id, start }) => [id, start ?? null])));
+}
+
 function coerce(spec: ParamSpec, raw: Json | undefined): Json {
 	if (raw === undefined || raw === null) return spec.default;
 	switch (spec.type) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ToolRegistry, resolveParams } from '../src/registry';
+import { ToolRegistry, resolveParams, startParams } from '../src/registry';
 import {
 	decodeRecipe,
 	describeParams,
@@ -139,6 +139,15 @@ describe('registry', () => {
 			mode: 'a'
 		});
 		expect(resolveParams(specs, { quality: '42' })).toMatchObject({ quality: 42 });
+	});
+
+	it('starts a tool’s page with other settings than earlier recipes get', () => {
+		const specs: ParamSpec[] = [
+			{ id: 'exact', label: 'Exact', type: 'boolean', default: true, start: false },
+			{ id: 'size', label: 'Size', type: 'number', default: 200 }
+		];
+		expect(startParams(specs)).toEqual({ exact: false, size: 200 });
+		expect(resolveParams(specs, { size: 50 })).toEqual({ exact: true, size: 50 });
 	});
 
 	it('rejects duplicate ids', () => {

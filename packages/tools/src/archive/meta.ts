@@ -131,6 +131,7 @@ export const zipEncrypt = defineTool({
 		}
 	],
 	seo: {
+		title: 'Password-protect a ZIP file — AES-256, no upload',
 		answer: 'Put files in a ZIP locked with AES-256 encryption, right in your browser. Open it with 7-Zip, WinRAR, PeaZip, Keka or The Unarchiver — or with Tiffin’s Extract ZIP.',
 		steps: ['Drop the files to protect.', 'Type a strong password (a few random words work well).', 'Press “{tool}” and send the ZIP; share the password another way.'],
 		limits: [
@@ -167,6 +168,7 @@ export const extract = defineTool({
 		{ id: 'only', label: 'Selected files', type: 'text', default: '', advanced: true, help: 'Set by ticking files in the list. Empty extracts everything.' }
 	],
 	seo: {
+		title: 'Extract RAR, 7z and TAR files — no upload',
 		answer: 'Extract RAR (v4 and v5), 7z, TAR, TAR.GZ, GZ, BZ2, XZ, Zstandard, ISO and CAB archives in your browser — browse the contents, tick what you need and download it as files or one ZIP.',
 		steps: ['Drop an archive.', 'Tick the files and folders you want (or leave everything selected).', 'Press “{tool}”, then save the files one by one or together as a ZIP.'],
 		limits: ['Password-protected RAR and 7z archives can’t be opened yet — password-protected ZIPs can (Extract ZIP opens them too).', 'A single .bz2 or .xz file that isn’t a TAR archive isn’t supported yet (.gz is).', 'Very large archives (over about 1 GB) may not fit in a browser tab.'],

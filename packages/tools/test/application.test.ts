@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ToolRegistry, resolveParams, validateRecipe } from '@tiffin/core';
 import { tools } from '../src';
 import { checklist, decodeChecklist, encodeChecklist, invalidRule, report, type Reading } from '../src/lib/application';
-import { checkKB, meetsSizeTarget, sizeTarget } from '../src/lib/byte-limits';
+import { checkKB, checkSize, meetsSizeTarget, sizeTarget } from '../src/lib/byte-limits';
 
 describe('application checks', () => {
 	it('never rounds a file across either end of an ambiguous KB interval', () => {
@@ -14,18 +14,18 @@ describe('application checks', () => {
 	});
 
 	it('distinguishes a completed file from a missed or uncertain size target', () => {
-		expect(meetsSizeTarget('image.compress', { mode: 'target', targetKB: 100 }, 102400)).toBe(true);
-		expect(meetsSizeTarget('image.compress', { mode: 'target', targetKB: 100 }, 102401)).toBe(false);
-		expect(meetsSizeTarget('image.compress', { mode: 'quality', targetKB: 100 }, 102401)).toBe(true);
-		// A saved recipe without a minimum keeps its 1,024-byte target. A range has to hold however a form counts.
-		expect(sizeTarget('image.compress', { mode: 'target', targetKB: 50, minKB: 0 })).toBeUndefined();
+		// A limit has to hold however a form counts.
+		expect(sizeTarget('image.compress', { mode: 'target', targetKB: 50, minKB: 0 })).toEqual({ min: 0, max: 50 });
+		expect([50000, 50001].map((bytes) => meetsSizeTarget('image.compress', { mode: 'target', targetKB: 50 }, bytes))).toEqual([true, false]);
 		expect(sizeTarget('image.compress', { mode: 'quality', targetKB: 50, minKB: 20 })).toBeUndefined();
 		expect(sizeTarget('image.signature', { output: 'three-form', threeMinKB: 20, threeMaxKB: 100 })).toEqual({ min: 20, max: 100 });
 		const range = { mode: 'target', targetKB: 50, minKB: 20 };
 		expect(sizeTarget('image.compress', range)).toEqual({ min: 20, max: 50 });
 		expect([20479, 20480, 50000, 50001].map((bytes) => meetsSizeTarget('image.compress', range, bytes))).toEqual([false, true, true, false]);
 		expect(meetsSizeTarget('pdf.compress', { mode: 'target-kb', targetKB: 100 }, 102400)).toBe(false);
-		expect(meetsSizeTarget('pdf.compress', { mode: 'target', targetMB: 1 }, 1048577)).toBe(false);
+		const mb = sizeTarget('pdf.compress', { mode: 'target', targetMB: 2 })!;
+		expect(mb).toEqual({ min: 0, max: 2, unit: 'MB' });
+		expect([2000000, 2000001, 2097152, 2097153].map((bytes) => checkSize(bytes, mb))).toEqual(['pass', 'review', 'review', 'fail']);
 		expect(meetsSizeTarget('image.passport', { maxKb: 20 }, 20001)).toBe(false);
 		expect(meetsSizeTarget('image.signature', { output: 'form' }, 9999)).toBe(false);
 	});
@@ -90,6 +90,6 @@ it('keeps version 1 recipes on their MB and fixed signature paths', () => {
 		expect(validateRecipe({ schema: 'recipe/1', name: 'Saved', steps: [step] }, registry)).toEqual([]);
 		const params = resolveParams(registry.require(step.tool).params, step.params);
 		expect(params).toMatchObject(step.params);
-		expect(sizeTarget(step.tool, params)).toEqual(step.tool === 'image.signature' ? { min: 10, max: 20 } : undefined);
+		expect(sizeTarget(step.tool, params)).toEqual(step.tool === 'image.signature' ? { min: 10, max: 20 } : { min: 0, max: 0.2, unit: 'MB' });
 	}
 });

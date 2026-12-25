@@ -10,6 +10,7 @@
 		formatBytes,
 		paramActive,
 		resolveParams,
+		startParams,
 		ToolRegistry,
 		uiLabel,
 		type Params,
@@ -124,7 +125,7 @@
 
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
-		params = resolveParams(tool.params, {});
+		params = startParams(tool.params);
 		const transfer = ui.takeTemporary(tool.id);
 		if (transfer.length) {
 			sample = example = transfer[0]?.from === 'sample';
@@ -280,7 +281,7 @@
 		rejected = [];
 		run.reset();
 		if (tool.privateWorkspace) {
-			params = resolveParams(tool.params, {});
+			params = startParams(tool.params);
 			run = new RunState();
 		}
 	}

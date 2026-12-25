@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 import {
 	downloaded,
@@ -182,6 +183,117 @@ test('compress image: stays between a minimum and a maximum, and explains a pict
 	expect(small.length).toBeLessThan(20 * 1024);
 	expect([...small.subarray(-2)]).toEqual([0xff, 0xd9]);
 	expect(small.includes(Buffer.from([0xff, 0xfe]))).toBe(false);
+});
+
+test.describe('compress image: a small limit', () => {
+	/** A photo of 4.3 megapixels: a plain sky, or with detail of every size on it, like most photos. */
+	const photo = async (page: Page, detailed: boolean) => ({
+		name: 'photo.jpg',
+		mimeType: 'image/jpeg',
+		buffer: Buffer.from(
+			await page.evaluate((detailed) => {
+				const canvas = document.createElement('canvas');
+				[canvas.width, canvas.height] = [2400, 1800];
+				const g = canvas.getContext('2d')!;
+				const sky = g.createLinearGradient(0, 0, 0, 1800);
+				sky.addColorStop(0, '#5b83b5');
+				sky.addColorStop(1, '#c9b79c');
+				g.fillStyle = sky;
+				g.fillRect(0, 0, 2400, 1800);
+				let seed = 7;
+				g.globalAlpha = 0.3;
+				for (let size = 64; detailed && size >= 1; size /= 2) {
+					const grain = new ImageData(Math.ceil(2400 / size), Math.ceil(1800 / size));
+					for (let i = 0; i < grain.data.length; i += 4) {
+						seed = (seed * 16807) % 2147483647;
+						grain.data.fill(seed % 256, i, i + 3);
+						grain.data[i + 3] = 255;
+					}
+					const layer = new OffscreenCanvas(grain.width, grain.height);
+					layer.getContext('2d')!.putImageData(grain, 0, 0);
+					g.drawImage(layer, 0, 0, 2400, 1800);
+				}
+				return canvas.toDataURL('image/jpeg', 0.95).split(',')[1]!;
+			}, detailed),
+			'base64'
+		)
+	});
+	const results = (page: Page) => page.getByRole('region', { name: 'Results' });
+	const files = (page: Page) => page.getByRole('main').locator('input[type=file]').first();
+	const start = (page: Page) =>
+		page.getByRole('button', { name: 'Compress image', exact: true }).click();
+
+	test('makes a detailed photo smaller until it fits, uses the limit and says so', async ({
+		page
+	}) => {
+		await page.goto('tools/compress-image');
+		await files(page).setInputFiles(await photo(page, true));
+		await page.getByRole('radio', { name: 'Fit a target size' }).click();
+		let widest = Infinity;
+		for (const limit of [50, 20]) {
+			await page.getByLabel('Target size KB').fill(String(limit));
+			await start(page);
+			await expect(results(page)).toContainText(`Max ${limit} KB — Meets size limit`);
+			const { data } = await save(page);
+			expect(data.length).toBeLessThanOrEqual(limit * 1000);
+			expect(data.length).toBeGreaterThan(limit * 900);
+			const { width, height } = jpegSize(data);
+			await expect(results(page)).toContainText(
+				`Made smaller to fit: 2400 × 1800 → ${width} × ${height} pixels`
+			);
+			expect(width / height).toBeCloseTo(4 / 3, 1);
+			expect(width).toBeLessThan(widest);
+			widest = width;
+		}
+		await expect(results(page)).toContainText('-99%');
+	});
+
+	test('leaves a plain photo its pixels', async ({ page }) => {
+		await page.goto('tools/compress-image');
+		await files(page).setInputFiles(await photo(page, false));
+		await page.getByRole('radio', { name: 'Fit a target size' }).click();
+		await page.getByLabel('Target size KB').fill('50');
+		await start(page);
+		await expect(results(page)).toContainText('Max 50 KB — Meets size limit');
+		await expect(results(page)).not.toContainText('Made smaller');
+		const { data } = await save(page);
+		expect(data.length).toBeLessThanOrEqual(50_000);
+		expect(jpegSize(data)).toEqual({ width: 2400, height: 1800 });
+	});
+
+	test('keeps exact pixels when asked, in small files and in earlier recipes', async ({ page }) => {
+		await page.goto('tools/compress-image');
+		const detailed = await photo(page, true);
+		await files(page).setInputFiles(detailed);
+		await page.getByRole('radio', { name: 'Fit a target size' }).click();
+		await page.getByLabel('Target size KB').fill('20');
+		await page.getByText('Keep the width and height', { exact: true }).click();
+		await start(page);
+		await expect(results(page).getByRole('heading', { level: 2 })).toHaveText(
+			/Size target missed$/
+		);
+		await expect(results(page)).toContainText('Too large at this width and height.');
+		const poor = (await save(page)).data;
+		expect(jpegSize(poor)).toEqual({ width: 2400, height: 1800 });
+
+		// A file that is small enough already isn't made smaller, however poor its quality.
+		await page.goto('tools/compress-image');
+		await files(page).setInputFiles({ ...detailed, buffer: poor });
+		await page.getByRole('radio', { name: 'Fit a target size' }).click();
+		await page.getByLabel('Target size KB').fill(String(Math.ceil(poor.length / 1000) + 1));
+		await start(page);
+		expect((await save(page)).data.equals(poor)).toBe(true);
+
+		const steps = [
+			['image.resize', 2, { preset: 'custom', fit: 'cover', width: 600, height: 800 }],
+			['image.compress', 2, { mode: 'target', targetKB: 20, format: 'jpeg' }]
+		];
+		const saved = deflateRawSync(JSON.stringify({ n: 'Form photo', s: steps }));
+		await page.goto(`recipes/run#r1.${saved.toString('base64url')}`);
+		await files(page).setInputFiles(detailed);
+		await page.getByRole('button', { name: 'Run recipe', exact: true }).click();
+		expect(jpegSize((await save(page)).data)).toEqual({ width: 600, height: 800 });
+	});
 });
 
 test('resize: changes only the DPI of a PNG or JPG, or sets it on a resized photo', async ({
