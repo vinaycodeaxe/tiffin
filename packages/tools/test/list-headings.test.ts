@@ -244,6 +244,8 @@ describe('telling headings from a first person', () => {
 			Class Name,*Name of the student,Name of the school
 			Coach,*Player's name,Team name
 			*Cyclist's Name,KM,Club Name
+			*Recipient,Certificate Name,Date
+			Email,*Certificate Name,Date
 			*Awarded to,Course name,Trainer
 			Sr. No. ,*First Name,School/College Name
 			*Name (as on certificate),Name of the event,Judge
@@ -258,5 +260,7 @@ describe('telling headings from a first person', () => {
 		expect(wrong).toEqual([]);
 		const rows = [['Asha Verma (5A)', 'Quiz'], ['Ravi Kumar (5B)', 'Song']];
 		expect(guessColumns(['Column 1', 'Column 2'], rows)).toEqual({ name: 'Column 1', award: 'Column 2', date: undefined });
+		const classes = [['Class 5', 'Asha Verma', 'Quiz'], ['Class 6B', 'Ravi Kumar', 'Song']];
+		expect(guessColumns(['Column 1', 'Column 2', 'Column 3'], classes)).toEqual({ name: 'Column 2', award: 'Column 3', date: undefined });
 	});
 });

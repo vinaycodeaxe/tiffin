@@ -63,12 +63,13 @@ export function readCards(input: string, separator: CardSeparator): { cards: Car
 		const row = readers['\t'](text, at);
 		const filled = row.cells.filter((cell) => cell.trim());
 		const mark = chosen === '\t' && row.cells.length < 2 ? guessSeparator(row.cells[0]!) : chosen;
-		const listed = mark !== '\t' && filled.length > 1 && LISTED.test(filled[0]!);
-		const tabbed = mark === '\t' || (filled.length > 1 && !listed);
-		const typed = listed ? filled.slice(1).join(' ') : (filled[0] ?? '');
+		const dashed = mark === '-' || mark === '=' || mark === ':';
+		const listed = mark !== '\t' && filled.length > 1 && LISTED.test(filled[0]!) ? filled.slice(1).join(' ') : '';
+		const inside = listed && (dashed ? part(listed, mark) : readers[mark as ','](listed, 0).cells);
+		const tabbed = inside.length < 2 && (mark === '\t' || filled.length > 1);
 		const { cells, next } = tabbed ? row
-			: mark === '-' || mark === '=' || mark === ':' ? { cells: part(typed, mark), next: row.next }
-			: listed ? { cells: readers[mark](typed, 0).cells, next: row.next } : readers[mark](text, at);
+			: inside.length > 1 ? { cells: inside as string[], next: row.next }
+			: dashed ? { cells: part(filled[0] ?? '', mark), next: row.next } : readers[mark](text, at);
 		// Someone typing "cat, small, furry" means everything after the first comma.
 		const [front = '', ...rest] = cells;
 		const card = { front: clean(front), back: clean(rest.map((cell) => cell.trim()).filter(Boolean).join(tabbed ? ' ' : `${mark} `)), known: false };

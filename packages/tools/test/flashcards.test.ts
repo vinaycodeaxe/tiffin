@@ -58,6 +58,8 @@ describe('reading cards', () => {
 			expect(cards.map(({ front, back }) => `${front}/${back}`), mark).toEqual(['dog/chien', 'cat/chat', 'fish/poisson']);
 		}
 		expect(readCards('7\tseven - lucky', '-').cards[0]).toMatchObject({ front: '7', back: 'seven - lucky' });
+		// A deck can have such a front of its own.
+		for (const mark of ['-', ',', ';'] as const) expect(readCards('1.\terste', mark).cards[0]).toMatchObject({ front: '1.', back: 'erste' });
 	});
 
 	it('never lets one quotation mark on its own reach for another rows below', async () => {

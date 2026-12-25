@@ -113,7 +113,9 @@ export function readHeading(cell: string): Heading {
 	const whose = () => {
 		const at = words.findIndex((word) => has(NAME, word));
 		const owner = words[at + 1] === 'of' ? words.slice(at + 2) : words.slice(0, Math.max(0, at)).reverse();
-		const word = owner.find((w) => !has(LINK, w) && !has(WHOLE, w));
+		// “Certificate name” can be the person's name for it, or its title.
+		const word = owner.find((w) => !has(LINK, w) && (w === 'certificate' || !has(WHOLE, w)));
+		if (word === 'certificate') return 2;
 		if (!word || has(NUMBER, word)) return 4;
 		if (has(ROLE, word)) return has(STAFF, word) ? 1 : 4;
 		return [ELSE, OTHER, AWARD, COUNT].some((set) => has(set, word)) ? 0 : 2;

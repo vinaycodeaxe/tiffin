@@ -139,6 +139,8 @@ const most = (cells: string[], look: RegExp) => cells.filter((cell) => look.test
 /** 7, ₹501, 1 May, 5A, E12, MH12AB1234 or an address, but not “Quiz 2026”. */
 const NUMBERS = /^[^\p{L}]*\p{Nd}|^\p{L}{1,4}[-/ ]?\p{Nd}|@/u;
 const WORDS = /^[^\p{Nd}@]*\p{L}[^\p{Nd}@]*$/u;
+/** “Class 5” and “Team 2” aren't names either, but “Asha 5A” is. */
+const isLabel = (cell: string) => /\p{Nd}/u.test(cell) && readHeading(cell.replace(/\p{Nd}.*$/u, '')).known;
 
 /** Does the first row name the columns? Only when that's certain. A person taken for headings would get no certificate. */
 export function looksHeaded(rows: string[][]): boolean {
@@ -160,7 +162,7 @@ export function looksHeaded(rows: string[][]): boolean {
 export function guessColumns(headers: string[], rows: string[][] = []) {
 	const columns = headers.map((header, i) => {
 		const cells = rows.map((row) => row[i] ?? '');
-		return { header, words: most(cells, WORDS), numbers: most(cells, NUMBERS), ...readHeading(header) };
+		return { header, words: most(cells, WORDS), numbers: most(cells.map((cell) => (isLabel(cell) ? '1' : cell)), NUMBERS), ...readHeading(header) };
 	});
 	const surest = Math.max(...columns.map(({ names }) => names));
 	const name = columns.find(({ names }) => (surest ? names === surest : false)) ?? columns.find((c) => !c.award && !c.date && !c.count && !c.numbers) ?? columns[0];
