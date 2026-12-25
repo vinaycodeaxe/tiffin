@@ -57,9 +57,9 @@
 	const people = $derived(
 		message
 			? ([
-					[uiLabel('From'), message.from],
+					[uiLabel('Email from'), message.from],
 					[uiLabel('Sent by'), message.sender],
-					[uiLabel('To'), message.to],
+					[uiLabel('Email to'), message.to],
 					['Cc', message.cc],
 					['Bcc', message.bcc]
 				] as [string, Person[]][])
