@@ -30,6 +30,7 @@
 	let report = $state.raw<RepairReport>();
 	let copy = $state.raw<TFile>();
 	let page = $state(1);
+	let viewer = $state<HTMLElement>();
 
 	const count = (state: RepairReport['pages'][number]['state']) =>
 		report?.pages.filter((p) => p.state === state).length ?? 0;
@@ -133,6 +134,12 @@
 		worker.postMessage({ blob, name, password: password || undefined } satisfies RepairRequest);
 	}
 
+	/** On phones the preview is below the report, so it has to come into view as well. */
+	function look(number: number) {
+		page = number;
+		if (viewer && viewer.getBoundingClientRect().top > innerHeight * 0.6) viewer.scrollIntoView();
+	}
+
 	async function example() {
 		clear();
 		try {
@@ -203,15 +210,8 @@
 			/>
 			<h2>{tr(headline)}</h2>
 		</div>
-		{#if report.outcome === 'healthy'}
-			<p>
-				{tr(
-					'All {count} pages and their contents could be read. If an app still can’t open the file, try the freshly written copy below.',
-					{ count: report.pages.length }
-				)}
-			</p>
-		{:else}
-			<dl class="readings">
+		{#if report.outcome !== 'healthy'}
+			<dl class="readings" style:--reading="7rem">
 				<div>
 					<dt>{tr('Complete pages')}</dt>
 					<dd>{whole}</dd>
@@ -229,67 +229,78 @@
 					<dd>{report.listed === null ? tr('Unknown: the page count was lost') : missing}</dd>
 				</div>
 			</dl>
-			{#if whole < report.pages.length || missing}
-				<p>
-					{tr(
-						'What is missing isn’t in the file any more, so it can’t be brought back. Look for another copy in your email, a backup or the app that made it.'
-					)}
-				</p>
-			{/if}
 		{/if}
-		{#if report.notes.length}
-			<section aria-label={tr('What was found in the file')}>
-				<h3>{tr('What was found in the file')}</h3>
-				<ul>
-					{#each report.notes as note, i (i)}<li>{tr(note)}</li>{/each}
-				</ul>
-			</section>
-		{/if}
-		{#if troubled.length}
-			<section aria-label={tr('Pages to check')}>
-				<h3>{tr('Pages to check')}</h3>
-				<!-- Scrolls when there are many, so the keyboard has to reach it. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<ul class="review-list" tabindex="0" aria-label={tr('Pages to check')}>
-					{#each troubled as p (p.number)}
-						<li class="review-row">
-							<span>{p.notes.map((note) => tr(note)).join(' ')}</span>
-							<Button size="sm" onclick={() => (page = p.number)}>
-								{tr('Show page {page}', { page: p.number })}
-							</Button>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-		<PrivateDownload
-			file={copy}
-			label={report.outcome === 'healthy'
-				? tr('Save a new copy anyway')
-				: tr('Download repaired copy')}
-		/>
-		<div class="viewer">
-			<label class="row">
-				{tr('Preview page')}
-				<select class="input" bind:value={page}>
-					{#each report.pages as p, i (i)}
-						<option value={i + 1}>
-							{p.state === 'whole'
-								? i + 1
-								: p.state === 'blank'
-									? tr('{page} (blank)', { page: i + 1 })
-									: tr('{page} (parts missing)', { page: i + 1 })}
-						</option>
-					{/each}
-				</select>
-			</label>
-			<div class="mat">
-				<PdfSheet
+		<div class="desk">
+			<div class="side">
+				{#if report.outcome === 'healthy'}
+					<p>
+						{tr(
+							'All {count} pages and their contents could be read. If an app still can’t open the file, try the freshly written copy below.',
+							{ count: report.pages.length }
+						)}
+					</p>
+				{:else if whole < report.pages.length || missing}
+					<p>
+						{tr(
+							'What is missing isn’t in the file any more, so it can’t be brought back. Look for another copy in your email, a backup or the app that made it.'
+						)}
+					</p>
+				{/if}
+				{#if report.notes.length}
+					<section aria-label={tr('What was found in the file')}>
+						<h3>{tr('What was found in the file')}</h3>
+						<ul>
+							{#each report.notes as note, i (i)}<li>{tr(note)}</li>{/each}
+						</ul>
+					</section>
+				{/if}
+				{#if troubled.length}
+					<section aria-label={tr('Pages to check')}>
+						<h3>{tr('Pages to check')}</h3>
+						<!-- Scrolls when there are many, so the keyboard has to reach it. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<ul class="review-list" tabindex="0" aria-label={tr('Pages to check')}>
+							{#each troubled as p (p.number)}
+								<li class="review-row">
+									<span>{p.notes.map((note) => tr(note)).join(' ')}</span>
+									<Button size="sm" onclick={() => look(p.number)}>
+										{tr('Show page {page}', { page: p.number })}
+									</Button>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
+				<PrivateDownload
 					file={copy}
-					{page}
-					options={preview}
-					alt={tr('Repaired copy, page {page}', { page })}
+					label={report.outcome === 'healthy'
+						? tr('Save a new copy anyway')
+						: tr('Download repaired copy')}
 				/>
+			</div>
+			<div class="viewer" bind:this={viewer}>
+				<label class="row">
+					{tr('Preview page')}
+					<select class="input" bind:value={page}>
+						{#each report.pages as p, i (i)}
+							<option value={i + 1}>
+								{p.state === 'whole'
+									? i + 1
+									: p.state === 'blank'
+										? tr('{page} (blank)', { page: i + 1 })
+										: tr('{page} (parts missing)', { page: i + 1 })}
+							</option>
+						{/each}
+					</select>
+				</label>
+				<div class="mat">
+					<PdfSheet
+						file={copy}
+						{page}
+						options={preview}
+						alt={tr('Repaired copy, page {page}', { page })}
+					/>
+				</div>
 			</div>
 		</div>
 	{/if}
@@ -301,6 +312,18 @@
 	section {
 		display: grid;
 		gap: var(--s-2);
+	}
+	.desk,
+	.side {
+		display: grid;
+		gap: var(--s-4);
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+	}
+	@media (min-width: 900px) {
+		.desk {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.working {
 		justify-items: start;

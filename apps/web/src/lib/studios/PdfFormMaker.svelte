@@ -415,7 +415,7 @@
 
 	const describe = (field: NewField) =>
 		[
-			`${kindName(field.kind)}: ${field.name || tr('no name yet')}`,
+			`${onPage.indexOf(field) + 1}. ${kindName(field.kind)}: ${field.name || tr('no name yet')}`,
 			field.kind === 'choice' ? field.option : '',
 			field.required ? tr('required') : '',
 			problems.has(field.id) ? tr('needs attention') : ''
@@ -519,7 +519,7 @@
 					>
 						{tr('Edit again')}
 					</Button>
-					<PrivateDownload file={output} label={tr('Download form')} />
+					<PrivateDownload file={output} label={tr('Download form')} focus />
 				{:else}
 					<Button icon="search" disabled={!!job} onclick={find}>
 						{tr('Find empty boxes and lines')}
@@ -549,7 +549,8 @@
 					{:else if view}
 						<PdfSheet file={source.file} {page} alt={tr('Page {page}', { page })}>
 							{#snippet children(image: Blob)}
-								<div class="sheet" bind:this={sheet}>
+								<!-- Paper is white in both themes, and so are the colours that show up on it. -->
+								<div class="sheet" data-theme="light" bind:this={sheet}>
 									<button
 										type="button"
 										class="paper"
@@ -837,6 +838,7 @@
 	.sheet {
 		position: relative;
 		direction: ltr;
+		container: sheet / inline-size;
 	}
 	.paper {
 		display: block;
@@ -872,37 +874,37 @@
 		stroke-width: 4;
 	}
 	.cursor path {
-		stroke: #102456;
+		stroke: var(--text);
 		stroke-width: 2;
 	}
 	.ghost {
-		fill: rgb(37 99 235 / 0.2);
-		stroke: #1d4ed8;
+		fill: color-mix(in srgb, var(--focus) 20%, transparent);
+		stroke: var(--focus);
 	}
-	/* Always on white paper, whatever the theme. */
 	.field {
 		position: absolute;
 		padding: 0;
-		border: 1.5px solid #1d4ed8;
+		border: 1.5px solid var(--focus);
 		border-radius: 2px;
-		background: rgb(37 99 235 / 0.16);
+		background: color-mix(in srgb, var(--focus) 16%, transparent);
 		cursor: move;
 		touch-action: none;
+		container-type: size;
 	}
 	.field.round {
 		border-radius: 50%;
 	}
 	.field.bad {
-		border-color: #b91c1c;
-		background: rgb(220 38 38 / 0.18);
+		border-color: var(--danger);
+		background: color-mix(in srgb, var(--danger) 16%, transparent);
 	}
 	.field[aria-pressed='true'] {
-		outline: 2px solid #1d4ed8;
+		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 		z-index: 1;
 	}
 	.field:focus-visible {
-		outline: 3px solid #0b1b4d;
+		outline: 3px solid var(--text);
 		outline-offset: 2px;
 	}
 	/* Small fields still need a target that fingers can hit. */
@@ -920,10 +922,22 @@
 		left: 0;
 		padding: 0 4px;
 		border-radius: 3px 3px 0 0;
-		background: #1d4ed8;
+		background: var(--focus);
 		color: white;
 		font-size: 11px;
 		line-height: 1.3;
+	}
+	/* Inside the field when it fits, so that it doesn't cover the label printed above. */
+	@container (width >= 40px) and (height >= 20px) {
+		.number {
+			inset-block: 0 auto;
+			border-radius: 0 0 3px 0;
+		}
+	}
+	@container sheet (width < 480px) {
+		.field:not([aria-pressed='true']) .number {
+			display: none;
+		}
 	}
 	.grip {
 		position: absolute;
@@ -933,7 +947,7 @@
 		height: 20px;
 		border: 2px solid white;
 		border-radius: 50%;
-		background: #1d4ed8;
+		background: var(--focus);
 		cursor: nwse-resize;
 	}
 	.panel,

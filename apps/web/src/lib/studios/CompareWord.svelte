@@ -329,13 +329,15 @@
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 
 	{#if result}
-		<h2 role="status">
-			{total
-				? tr('{count} difference(s) found', { count: total })
-				: tr('No differences were found')}
-		</h2>
+		<div role="status">
+			<h2>
+				{total
+					? tr('{count} difference(s) found', { count: total })
+					: tr('No differences were found')}
+			</h2>
+		</div>
 		{#if total}
-			<dl class="readings">
+			<dl class="readings" style:--reading="7rem">
 				<div>
 					<dt>{tr('Changed')}</dt>
 					<dd>{result.counts.changed}</dd>
@@ -536,6 +538,9 @@
 	.block p {
 		white-space: pre-line;
 	}
+	.tag + .scroll {
+		margin-block-start: var(--s-1);
+	}
 	.block .heading {
 		font-weight: 700;
 	}
@@ -560,6 +565,9 @@
 	del {
 		background: color-mix(in srgb, var(--danger) 20%, transparent);
 		text-decoration: line-through;
+	}
+	del + ins {
+		margin-inline-start: 3px;
 	}
 	.formats {
 		margin: 4px 0 0;

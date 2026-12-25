@@ -137,16 +137,17 @@ export async function sampleReport(bookmarks = false): Promise<Uint8Array> {
 	return doc.save();
 }
 
-/** The report as an interrupted download would leave it, with one page's content overwritten as well. */
+/** The report as an interrupted download would leave it, with the end of one page overwritten as well. */
 export async function sampleDamagedPdf(): Promise<Uint8Array> {
 	const doc = await PDFDocument.load(await sampleReport(), { updateMetadata: false });
 	const whole = await doc.save({ useObjectStreams: false });
 	let text = '';
 	for (let i = 0; i < whole.length; i += 8192) text += String.fromCharCode(...whole.subarray(i, i + 8192));
 	const content = /\/Contents \[? ?(\d+) 0 R/.exec(text.slice(text.lastIndexOf('/Type /Page\n')))?.[1];
-	const at = text.indexOf('stream', text.indexOf(`\n${content} 0 obj`)) + 40;
+	const start = text.indexOf('stream', text.indexOf(`\n${content} 0 obj`));
+	const end = text.indexOf('endstream', start);
 	const damaged = whole.slice(0, text.lastIndexOf('xref\n', text.lastIndexOf('trailer')));
-	if (content && at > 40) damaged.fill(0, at, at + 160);
+	if (content && start > 0) damaged.fill(0, start + Math.round((end - start) * 0.77), end - 2);
 	return damaged;
 }
 

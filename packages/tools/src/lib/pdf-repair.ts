@@ -51,6 +51,8 @@ const ENDOBJ = latin('endobj');
 const TRAILER = latin('trailer');
 const XREF = latin('xref');
 const STARTXREF = latin('startxref');
+/** Operators that put something on the page. */
+const PAINTS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's', 'sh', 'Do', 'BI', 'Tj', 'TJ', "'", '"']);
 const isDigit = (byte: number | undefined) => byte !== undefined && byte >= 0x30 && byte <= 0x39;
 
 function matches(bytes: Uint8Array, at: number, word: Uint8Array): boolean {
@@ -759,8 +761,8 @@ class PageChecker {
 			// Not a dictionary: whatever the page names from it is missing.
 		}
 		this.losses(read.bytes, resources, out, 0, new Set());
-		let drawn = 0;
-		readContent(read.bytes, () => drawn++);
+		let drawn = false;
+		readContent(read.bytes, (op) => (drawn ||= PAINTS.has(op.name)));
 		if (incomplete) page.set(PDFName.Contents, context.register(context.flateStream(closeContent(read.bytes))));
 		if (incomplete && !drawn) return { state: 'blank', notes: [uiLabel('Everything on this page is gone. It is blank in the copy.')] };
 		const notes: UiMessage[] = [];

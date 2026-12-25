@@ -108,11 +108,25 @@ describe('repairing PDFs', () => {
 		expect(lines).toEqual([[], ...PAGES.slice(1)]);
 	});
 
-	it('has an example with a lost index and one page beyond saving', async () => {
+	it('calls a page blank when nothing that is left of it can be seen', async () => {
+		// One readable block that only picks a colour, then bytes that can't be unpacked.
+		const start = 'q 0.1 0.2 0.3 rg\n';
+		const stream = raw(`\x78\x01\x00${String.fromCharCode(start.length, 0, 255 - start.length, 255)}${start}\xff\xff\xff`);
+		const { report, states } = await repair(await sample({ pages: 2, change: (doc) => {
+			const { context } = doc;
+			doc.getPage(0).node.set(PDFName.of('Contents'), context.register(context.stream(stream, { Filter: 'FlateDecode' })));
+		} }));
+		expect(states).toEqual(['blank', 'whole']);
+		expect(renderMessage(report.pages[0]!.notes[0]!)).toMatch(/gone/);
+	});
+
+	it('has an example with a lost index and one page that stops in the middle', async () => {
 		const { report, states, lines } = await repair(await sampleDamagedPdf());
 		expect(report).toMatchObject({ outcome: 'repaired', listed: 6 });
-		expect(states.filter((state) => state === 'whole')).toHaveLength(5);
-		expect(lines.filter((page) => page.length > 3)).toHaveLength(5);
+		expect(states).toEqual(['whole', 'whole', 'whole', 'whole', 'whole', 'partial']);
+		expect(lines[5]).toContain('Next year');
+		expect(lines[5]!.join(' ')).toContain('mend the north fence');
+		expect(lines[5]!.join(' ')).not.toContain('Volunteers');
 	});
 
 	it('uses the newest version of an updated file', async () => {

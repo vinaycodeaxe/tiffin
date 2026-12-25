@@ -5,6 +5,7 @@
 	import type { PDFDocument } from '@cantoo/pdf-lib';
 
 	import { loadPdf, mayBeSigned } from '@tiffin/tools/lib/pdf';
+	import { visiblePage } from '@tiffin/tools/lib/pdf-edit';
 	import { printColours, singlePage } from '@tiffin/tools/lib/pdf-print-colours';
 	import { closePdfjs, openPdfjs } from '@tiffin/tools/lib/pdfjs';
 	import { printOptions } from '@tiffin/tools/pdf/print-colours.run';
@@ -34,6 +35,15 @@
 		}
 	});
 	const shown = $derived(chosen.includes(page - 1) ? page : (chosen[0] ?? 0) + 1);
+
+	/** The page's shape, so that nothing jumps when its pictures arrive. */
+	const shape = $derived.by(() => {
+		try {
+			return visiblePage(source!.getPage(shown - 1), shown - 1);
+		} catch {
+			return { width: 4, height: 3 };
+		}
+	});
 
 	$effect(() => {
 		const current = file;
@@ -142,7 +152,12 @@
 	{:else if source && !chosen.length}
 		<p role="status">{tr('No pages match that range. Try “all” or something like 1-3, 5.')}</p>
 	{:else}
-		<div class="pair" aria-busy={busy}>
+		<div
+			class="pair"
+			class:wide={shape.width > shape.height}
+			style:--shape="{shape.width} / {shape.height}"
+			aria-busy={busy}
+		>
 			{#each [{ label: tr('Before'), view: before }, { label: tr('After'), view: after }] as { label, view } (label)}
 				<figure>
 					<figcaption>{label}</figcaption>
@@ -203,6 +218,12 @@
 		gap: var(--s-3);
 		transition: opacity var(--t-micro) var(--ease);
 	}
+	/* Slides side by side would be too small to judge on a phone. */
+	@media (width < 640px) {
+		.pair.wide {
+			grid-template-columns: 1fr;
+		}
+	}
 	.pair[aria-busy='true'] {
 		opacity: 0.6;
 	}
@@ -220,11 +241,11 @@
 	img,
 	.blank {
 		width: 100%;
+		aspect-ratio: auto var(--shape);
 		border: 1px solid var(--line);
 		border-radius: 6px;
 	}
 	.blank {
-		aspect-ratio: 4 / 3;
 		background: var(--tile);
 	}
 	.small {

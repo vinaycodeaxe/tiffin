@@ -79,16 +79,20 @@ test('Repair PDF: saves what can be read, names what can’t, and leaves healthy
 	await expect(
 		page.getByRole('heading', { name: 'Saved 5 complete page(s) out of 6' })
 	).toBeVisible();
-	await expect(page.getByText('can’t be brought back')).toBeVisible();
-	await button(page, 'Show page 6').click();
+	await expect(page.getByText('What is missing isn’t in the file any more')).toBeVisible();
 	await expect(page.getByRole('img', { name: 'Repaired copy, page 6' })).toBeVisible();
+	await page.getByRole('combobox', { name: 'Preview page' }).selectOption('1');
+	await expect(page.getByRole('img', { name: 'Repaired copy, page 1' })).toBeVisible();
+	await button(page, 'Show page 6').click();
+	await expect(page.getByRole('img', { name: 'Repaired copy, page 6' })).toBeInViewport();
 	await tidy(page);
 	const copy = await save(page, 'Download repaired copy');
 	expect(await pageCount(copy.data)).toBe(6);
 	const text = await pdfjsText(copy.data);
 	expect(text).toContain('forty-two plots');
 	expect(text).toContain('timber for raised beds');
-	expect(text).not.toContain('mend the north fence');
+	expect(text).toContain('mend the north fence');
+	expect(text).not.toContain('Volunteers are welcome');
 
 	await button(page, 'Clear').click();
 	await input(page).setInputFiles(pdfFile('fine.pdf', await makePdf(['One', 'Two'])));
@@ -134,6 +138,7 @@ test('PDF form maker: finds the blanks, takes a field from the keyboard, and oth
 
 	await button(page, 'Make the form (11)').click();
 	await expect(page.getByRole('img', { name: 'The form, page 1' })).toBeVisible();
+	await expect(button(page, 'Download form')).toBeFocused();
 	const { data } = await save(page, 'Download form');
 	const form = (await PDFDocument.load(data)).getForm();
 	const fields = form.getFields();
@@ -189,7 +194,6 @@ test('PDF print colours: dark slides turn light, photos and text stay', async ({
 	doc.addPage([400, 300]).drawImage(colour, { x: 50, y: 50, width: 300, height: 200 });
 	await input(page).setInputFiles(pdfFile('photo.pdf', Buffer.from(await doc.save())));
 	await page.getByRole('radio', { name: 'Greyscale' }).check();
-	await page.getByRole('checkbox', { name: 'Leave photos as they are' }).uncheck();
 	await button(page, 'PDF print colours').click();
 	const grey = await PDFDocument.load((await save(page)).data);
 	const pictures = grey.context
@@ -209,6 +213,9 @@ test('PDF letterhead: a different first page, behind the text', async ({ page })
 	await expect(page.getByRole('img', { name: 'Page 1 with the letterhead' })).toBeVisible();
 	await tidy(page);
 	await button(page, 'Put 2 page(s) on the letterhead').click();
+	await expect(button(page, 'Download PDF')).toBeVisible();
+	await page.getByRole('combobox', { name: 'Preview page' }).selectOption('2');
+	await expect(page.getByRole('img', { name: 'Page 2 with the letterhead' })).toBeVisible();
 	const { data } = await save(page, 'Download PDF');
 	const [first, second] = await perPage(data);
 	expect(first).toContain('First Fridays, May to September');
@@ -218,7 +225,9 @@ test('PDF letterhead: a different first page, behind the text', async ({ page })
 
 	// Only on the second page, in front.
 	await page.getByRole('radio', { name: 'In front' }).check();
+	await expect(button(page, 'Download PDF')).toHaveCount(0);
 	await page.getByRole('textbox', { name: 'Pages', exact: true }).fill('2');
+	await page.getByRole('combobox', { name: 'Preview page' }).selectOption('1');
 	await expect(page.getByText('Not in the chosen pages, so it stays as it is.')).toBeVisible();
 	await button(page, 'Put 1 page(s) on the letterhead').click();
 	const [plain] = await perPage((await save(page, 'Download PDF')).data);
@@ -364,7 +373,7 @@ test('the new PDF and Office tools work offline once their pages have been used'
 	const use: Record<string, () => Promise<unknown>> = {
 		'repair-pdf': async () => {
 			await button(page, 'Try a damaged sample').click();
-			await expect(page.getByRole('img', { name: 'Repaired copy, page 1' })).toBeVisible();
+			await expect(page.getByRole('img', { name: 'Repaired copy, page 6' })).toBeVisible();
 		},
 		'pdf-form-maker': async () => {
 			await sample(page);

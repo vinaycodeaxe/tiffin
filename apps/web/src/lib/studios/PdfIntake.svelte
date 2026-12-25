@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
 	import { formatBytes, type TFile, type UiMessage } from '@tiffin/core';
 
@@ -117,7 +117,10 @@
 					</h2>
 					<p class="muted">
 						{limits
-							? tr('Up to {megabytes} MB and {pages} pages · Not saved to the shelf', { ...limits })
+							? tr('Up to {megabytes} MB and {pages} pages · Not saved to the shelf', {
+									megabytes: limits.megabytes,
+									pages: limits.pages.toLocaleString(language.current)
+								})
 							: tr('Up to 25 MB and 100 pages per PDF · Not saved to the shelf')}
 					</p>
 				</div>

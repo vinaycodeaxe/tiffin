@@ -466,6 +466,9 @@
 								tabindex={item.id === selected || (at < 0 && !i) ? 0 : -1}
 								style:--depth={Math.min(item.depth, 8)}
 								onclick={() => pick(item)}
+								onfocus={() => {
+									if (item.id !== selected) pick(item);
+								}}
 								onkeydown={(e) => key(e, i)}
 							>
 								{#if inside}
@@ -599,7 +602,7 @@
 					{tr('Show the bookmarks when the PDF opens')}
 				</label>
 				{#if output}
-					<PrivateDownload file={output} label={tr('Download PDF')} />
+					<PrivateDownload file={output} label={tr('Download PDF')} focus />
 				{:else}
 					<Button
 						variant="primary"
@@ -611,7 +614,7 @@
 				{/if}
 			</div>
 			<div class="viewer">
-				<div class="row">
+				<div class="row pages">
 					<Button
 						size="sm"
 						icon="chevron-left"
@@ -666,7 +669,7 @@
 	}
 	@media (min-width: 900px) {
 		.desk {
-			grid-template-columns: minmax(300px, 1fr) minmax(0, 1.2fr);
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 	.side,
@@ -690,6 +693,18 @@
 	}
 	.short {
 		width: 6em;
+	}
+	.pages,
+	.pages label {
+		flex-wrap: nowrap;
+	}
+	.pages label {
+		min-width: 0;
+		white-space: nowrap;
+	}
+	.pages .short {
+		flex: 0 1 6em;
+		min-width: 3.5em;
 	}
 	.tree {
 		list-style: none;

@@ -24,7 +24,7 @@
 	import { loadUnlockedPdf, savePdf } from '@tiffin/tools/lib/pdf';
 	import { visiblePage } from '@tiffin/tools/lib/pdf-edit';
 	import { singlePage } from '@tiffin/tools/lib/pdf-print-colours';
-	import type { ReviewPdf } from '@tiffin/tools/lib/pdf-review';
+	import { available, type ReviewPdf } from '@tiffin/tools/lib/pdf-review';
 	import { closePdfjs, openPdfjs, renderPage } from '@tiffin/tools/lib/pdfjs';
 	import { bytesOf } from '@tiffin/tools/lib/util';
 	import { assetUrl } from '#lib/paths.js';
@@ -62,7 +62,7 @@
 	let preview = $state.raw<Blob>();
 	let covered = $state(false);
 	let outside = $state(false);
-	let output = $state.raw<{ file: TFile; report: LetterheadReport }>();
+	let made = $state.raw<{ file: TFile; report: LetterheadReport; settings: object }>();
 	let job = $state.raw<AbortController>();
 	let error = $state<UiMessage>('');
 	let status = $state<UiMessage>('');
@@ -76,6 +76,14 @@
 		if (follow === 'other') return second ? { source: second.pages[0]!, spot } : null;
 		return { source: sheet.pages[follow === 'second' ? 1 : 0] ?? sheet.pages[0]!, spot };
 	});
+	const settings = $derived({ first, next, pages, place });
+	/** Gone as soon as a setting changes, but not when only the preview turns to another page. */
+	const output = $derived(made?.settings === settings ? made : undefined);
+	/** How many pages get a letterhead. */
+	const count = $derived.by(() => {
+		const chosen = available(() => parsePageRanges(pages, total))?.length ?? 0;
+		return chosen && (next ? chosen : 1);
+	});
 	const FOLLOWING = $derived([
 		{ value: 'same' as const, label: tr('The same letterhead') },
 		...(sheet && sheet.pages.length > 1
@@ -88,7 +96,7 @@
 	function reset() {
 		job?.abort();
 		job = undefined;
-		sheet = second = preview = output = undefined;
+		sheet = second = preview = made = undefined;
 		place = 'behind';
 		spot = 'page';
 		follow = 'same';
@@ -138,7 +146,6 @@
 	async function choose(file: TFile, following = false) {
 		opening = true;
 		error = '';
-		output = undefined;
 		try {
 			const opened = await read(file);
 			if (following) second = opened;
@@ -196,7 +203,6 @@
 		const [head, rest] = [first, next];
 		const where = place;
 		const [index, range] = [page - 1, pages];
-		output = undefined;
 		if (!doc) return;
 		const controller = new AbortController();
 		const { signal } = controller;
@@ -245,25 +251,25 @@
 		if (!source) return;
 		job = new AbortController();
 		const { signal } = job;
+		const used = settings;
 		error = '';
 		status = uiLabel('Making the PDF…');
 		try {
-			const made = await letterheadPdf(
+			const result = await letterheadPdf(
 				source,
-				{ first, next, pages, place },
+				used,
 				renameFile(source.file.name, { suffix: 'letterhead' }),
 				signal
 			);
 			if (signal.aborted) return;
-			output = made;
-			status = uiLabel('Ready. The copy was opened again to check its pages.');
+			made = { ...result, settings: used };
 		} catch (e) {
+			if (!signal.aborted) error = fileError(e);
+		} finally {
 			if (!signal.aborted) {
-				error = fileError(e);
+				job = undefined;
 				status = '';
 			}
-		} finally {
-			if (!signal.aborted) job = undefined;
 		}
 	}
 </script>
@@ -297,114 +303,122 @@
 
 <PdfIntake {takeFiles} bind:documents {limits} {example} onreset={reset}>
 	{#if source}
-		{@render picker(tr('Letterhead'), sheet, false)}
-		{#if opening}<p role="status">{tr('Opening the letterhead…')}</p>{/if}
-		{#if error}<p role="alert">{tr(error)}</p>{/if}
-		{#if sheet}
-			<div class="settings">
-				<div class="field">
-					<span class="name">{tr('Where')}</span>
-					<Segmented
-						label={tr('Where')}
-						options={[
-							{ value: 'behind', label: 'Behind the page' },
-							{ value: 'front', label: 'In front' },
-							{ value: 'blend', label: 'White shows through' }
-						]}
-						bind:value={place}
-					/>
-				</div>
-				<label class="field">
-					<span class="name">{tr('Size')}</span>
-					<select class="input" bind:value={spot}>
-						<option value="page">{tr('Fit the whole page')}</option>
-						<option value="cover">{tr('Fill the page, edges may be cut')}</option>
-						<option value="top">{tr('Along the top')}</option>
-						<option value="bottom">{tr('Along the bottom')}</option>
-					</select>
-				</label>
-				<label class="field">
-					<span class="name">{tr('Pages after the first')}</span>
-					<select class="input" bind:value={follow}>
-						{#each FOLLOWING as option (option.value)}
-							<option value={option.value}>{option.label}</option>
+		<div class="desk">
+			<div class="side">
+				{@render picker(tr('Letterhead'), sheet, false)}
+				{#if opening}<p role="status">{tr('Opening the letterhead…')}</p>{/if}
+				{#if error}<p role="alert">{tr(error)}</p>{/if}
+				{#if sheet}
+					<div class="settings">
+						<div class="field">
+							<span class="name">{tr('Where')}</span>
+							<Segmented
+								label={tr('Where')}
+								options={[
+									{ value: 'behind', label: 'Behind the page' },
+									{ value: 'front', label: 'In front' },
+									{ value: 'blend', label: 'White shows through' }
+								]}
+								bind:value={place}
+							/>
+						</div>
+						<label class="field">
+							<span class="name">{tr('Size')}</span>
+							<select class="input" bind:value={spot}>
+								<option value="page">{tr('Fit the whole page')}</option>
+								<option value="cover">{tr('Fill the page, edges may be cut')}</option>
+								<option value="top">{tr('Along the top')}</option>
+								<option value="bottom">{tr('Along the bottom')}</option>
+							</select>
+						</label>
+						<label class="field">
+							<span class="name">{tr('Pages after the first')}</span>
+							<select class="input" bind:value={follow}>
+								{#each FOLLOWING as option (option.value)}
+									<option value={option.value}>{option.label}</option>
+								{/each}
+							</select>
+						</label>
+						<label class="field">
+							<span class="name">{tr('Pages')}</span>
+							<input
+								class="input"
+								autocomplete="off"
+								placeholder={tr('e.g. 1-3, 5')}
+								bind:value={pages}
+							/>
+						</label>
+					</div>
+					{#if follow === 'other'}
+						{@render picker(tr('Letterhead for the pages after the first'), second, true)}
+					{/if}
+					<div class="row">
+						<Button
+							variant={output ? 'secondary' : 'primary'}
+							disabled={!!job || !first || !count}
+							onclick={make}
+						>
+							{tr('Put {count} page(s) on the letterhead', { count })}
+						</Button>
+						{#if job}<Button
+								onclick={() => {
+									job?.abort();
+									job = undefined;
+									status = uiLabel('Cancelled. Nothing was saved.');
+								}}
+							>
+								{tr('Cancel')}
+							</Button>{/if}
+						{#if output}<PrivateDownload file={output.file} label={tr('Download PDF')} />{/if}
+					</div>
+					<p role="status">
+						{output ? tr('Ready. The copy was opened again to check its pages.') : tr(status)}
+						{#if output?.report.cleared}
+							{tr('{count} page(s) had a white background of their own, which was taken out.', {
+								count: output.report.cleared
+							})}
+						{/if}
+					</p>
+					{#if covered}
+						<div class="note" role="status">
+							<p>
+								{tr(
+									'The letterhead can’t be seen here: something on the page, such as a scan, covers it.'
+								)}
+							</p>
+							<Button size="sm" onclick={() => (place = 'blend')}>
+								{tr('Let white show through')}
+							</Button>
+						</div>
+					{/if}
+				{/if}
+			</div>
+			<div class="viewer">
+				<label class="row">
+					{tr('Preview page')}
+					<select class="input" bind:value={page}>
+						{#each source.doc.getPages() as _, i (i)}
+							<option value={i + 1}>
+								{tr('{index} of {value}', { index: i + 1, value: total })}
+							</option>
 						{/each}
 					</select>
+					{#if outside}<span class="muted">
+							{tr('Not in the chosen pages, so it stays as it is.')}
+						</span>{/if}
 				</label>
-				<label class="field">
-					<span class="name">{tr('Pages')}</span>
-					<input
-						class="input"
-						autocomplete="off"
-						placeholder={tr('e.g. 1-3, 5')}
-						bind:value={pages}
-					/>
-				</label>
-			</div>
-			{#if follow === 'other'}
-				{@render picker(tr('Letterhead for the pages after the first'), second, true)}
-			{/if}
-			<div class="row">
-				<Button variant="primary" disabled={!!job || !first} onclick={make}>
-					{tr('Put {count} page(s) on the letterhead', { count: total })}
-				</Button>
-				{#if job}<Button
-						onclick={() => {
-							job?.abort();
-							job = undefined;
-							status = uiLabel('Cancelled. Nothing was saved.');
-						}}
-					>
-						{tr('Cancel')}
-					</Button>{/if}
-				{#if output}<PrivateDownload file={output.file} label={tr('Download PDF')} />{/if}
-			</div>
-			<p role="status">
-				{tr(status)}
-				{#if output?.report.cleared}
-					{tr('{count} page(s) had a white background of their own, which was taken out.', {
-						count: output.report.cleared
-					})}
-				{/if}
-			</p>
-			{#if covered}
-				<div class="note" role="status">
-					<p>
-						{tr(
-							'The letterhead can’t be seen here: something on the page, such as a scan, covers it.'
-						)}
-					</p>
-					<Button size="sm" onclick={() => (place = 'blend')}>
-						{tr('Let white show through')}
-					</Button>
+				<div class="mat">
+					{#if preview}
+						<img
+							{@attach previewUrl(preview)}
+							alt={sheet && !outside
+								? tr('Page {page} with the letterhead', { page })
+								: tr('Page {page}', { page })}
+						/>
+					{:else if !error}
+						<p role="status">{tr('Preparing the preview…')}</p>
+					{/if}
 				</div>
-			{/if}
-		{/if}
-		<div class="viewer">
-			<label class="row">
-				{tr('Preview page')}
-				<select class="input" bind:value={page}>
-					{#each source.doc.getPages() as _, i (i)}
-						<option value={i + 1}>
-							{tr('{index} of {value}', { index: i + 1, value: total })}
-						</option>
-					{/each}
-				</select>
-				{#if outside}<span class="muted">
-						{tr('Not in the chosen pages, so it stays as it is.')}
-					</span>{/if}
-			</label>
-			<div class="mat">
-				{#if preview}
-					<img
-						{@attach previewUrl(preview)}
-						alt={sheet && !outside
-							? tr('Page {page} with the letterhead', { page })
-							: tr('Page {page}', { page })}
-					/>
-				{:else if !error}
-					<p role="status">{tr('Preparing the preview…')}</p>
-				{/if}
 			</div>
 		</div>
 	{/if}
@@ -421,11 +435,21 @@
 	h3 {
 		font-size: var(--fs-16);
 	}
+	.desk,
+	.side,
 	.settings {
 		display: grid;
+		gap: var(--s-4);
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+	}
+	.settings {
 		gap: var(--s-3);
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-		align-items: end;
+	}
+	@media (min-width: 900px) {
+		.desk {
+			grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr);
+		}
 	}
 	.field {
 		display: grid;
@@ -433,7 +457,6 @@
 		align-content: start;
 	}
 	.settings .field:first-child {
-		grid-column: 1 / -1;
 		justify-items: start;
 	}
 	.field .input {
