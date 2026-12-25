@@ -36,6 +36,7 @@
 	} from '#lib/stores/invoices.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
+	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
@@ -92,7 +93,7 @@
 		void list();
 		return onInvoices((change) => {
 			if (change === 'erased') {
-				clearTimeout(saveTimer);
+				forget();
 				drafts = [];
 				dirty = false;
 				erased = true;
@@ -108,18 +109,32 @@
 		if (buyerGst.ok && buyerGst.state && !doc.buyer.state) doc.buyer.state = buyerGst.state;
 	});
 
-	// Autosave (debounced) once the document has some content.
+	// Autosave once the document has some content: when typing stops, or at once when it's left.
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let waiting: { id: string; snapshot: InvoiceDoc } | undefined;
 	$effect(() => {
 		const snapshot = $state.snapshot(doc);
 		const id = draftId;
 		erased = false;
+		if (waiting?.id !== id) flush();
 		const meaningful = snapshot.buyer.name || snapshot.items.some((i) => i.description || i.rate);
 		if (!meaningful) return;
 		dirty = true;
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => void store(id, snapshot), 700);
+		waiting = { id, snapshot };
+		saveTimer = setTimeout(flush, 700);
 	});
+
+	function forget() {
+		clearTimeout(saveTimer);
+		waiting = undefined;
+	}
+
+	function flush() {
+		const last = waiting;
+		forget();
+		if (last) void store(last.id, last.snapshot);
+	}
 
 	async function store(id: string, snapshot: InvoiceDoc) {
 		saveProfile(snapshot);
@@ -130,7 +145,7 @@
 			await deleteDraft(id).catch(() => {});
 		} else if (saved) {
 			drafts = [saved, ...drafts.filter((d) => d.id !== id)];
-			dirty = false;
+			if (!waiting) dirty = false;
 		}
 	}
 
@@ -178,23 +193,27 @@
 	}
 
 	onDestroy(() => {
-		clearTimeout(saveTimer);
+		flush();
 		clearTimeout(previewTimer);
 	});
 
 	async function downloadPdf() {
+		// Stored now, not once the PDF is ready: by then another document can be open, or everything erased.
+		const snapshot = $state.snapshot(doc);
+		const name = fileName;
+		if (!erased) {
+			rememberNumber(snapshot.kind, snapshot.number);
+			waiting = { id: draftId, snapshot };
+			flush();
+		}
 		try {
 			const { invoicePdf } = await import('@tiffin/tools/lib/invoice-pdf');
-			const snapshot = $state.snapshot(doc);
 			const bytes = await invoicePdf(snapshot, { assetUrl });
 			download({
-				name: fileName,
+				name,
 				type: 'application/pdf',
 				blob: new Blob([bytes as BlobPart], { type: 'application/pdf' })
 			});
-			if (erased) return;
-			rememberNumber(snapshot.kind, snapshot.number);
-			await store(draftId, snapshot);
 		} catch (e) {
 			toasts.show({
 				kind: 'error',
@@ -226,6 +245,8 @@
 	}
 
 	function open(d: Draft) {
+		// The list doesn't have the last changes to it yet.
+		if (d.id === draftId && dirty) return;
 		doc = normalizeDoc(d.doc);
 		draftId = d.id;
 	}
@@ -244,6 +265,7 @@
 	}
 
 	async function remove(d: Draft) {
+		if (waiting?.id === d.id) forget();
 		await deleteDraft(d.id).catch(() => {});
 		drafts = drafts.filter((x) => x.id !== d.id);
 		if (d.id === draftId) start(doc.kind);
@@ -338,6 +360,8 @@
 	const ago = (t: number) =>
 		new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 </script>
+
+<svelte:document onvisibilitychange={() => document.visibilityState === 'hidden' && flush()} />
 
 <datalist id="gst-rates">
 	{#each gstRatesFor(doc.date) as r (r.rate)}<option
@@ -974,13 +998,13 @@
 										{d.doc.buyer.name || tr('No customer')} · {ago(d.updated)}
 									</span>
 								</button>
-								<Button
+								<ConfirmButton
 									size="sm"
-									variant="ghost"
 									icon="trash"
 									aria-label={tr('Delete {number}', { number: d.doc.number })}
-									onclick={() => remove(d)}
-								></Button>
+									confirm={tr('Delete for good')}
+									onconfirm={() => remove(d)}
+								/>
 							</li>
 						{/each}
 					</ul>
@@ -1266,6 +1290,7 @@
 	}
 	.drafts li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px;
 		border-radius: 10px;
@@ -1275,7 +1300,7 @@
 		border-color: var(--accent);
 	}
 	.open {
-		flex: 1;
+		flex: 1 1 140px;
 		display: grid;
 		text-align: start;
 		gap: 2px;

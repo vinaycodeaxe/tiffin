@@ -118,6 +118,35 @@ test.describe('invoice generator', () => {
 		await expect(page.locator('#inv-buyer-name')).toHaveValue('Rahul Menon');
 	});
 
+	test('keeps a change made just before leaving, and asks before deleting', async ({ page }) => {
+		await page.goto('tools/invoice-generator');
+		await saveInvoice(page, 'Asha Rao');
+		await page.locator('#inv-item-0-rate').fill('1500');
+		await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
+		const row = page.getByRole('listitem').filter({ hasText: 'Invoice generator' });
+		await expect(row).toContainText('1 saved');
+		await page.goBack();
+		await saved(page, 1).click();
+		await page.getByRole('button', { name: /Asha Rao/ }).click();
+		await expect(page.locator('#inv-item-0-rate')).toHaveValue('1500');
+
+		// The same when another document is opened that soon.
+		await page.locator('#inv-buyer-name').fill('Asha Rao Stores');
+		await page.getByRole('button', { name: 'New', exact: true }).click();
+		const asha = page.getByRole('button', { name: /Asha Rao Stores/ });
+		await expect(asha).toBeVisible();
+
+		const bin = page.getByRole('button', { name: /^Delete [A-Z]/ });
+		const sure = page.getByRole('button', { name: 'Delete for good' });
+		await bin.click();
+		await expect(sure).toBeEnabled();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect(asha).toBeVisible();
+		await bin.click();
+		await sure.click();
+		await expect(page.getByText('Saved documents')).toHaveCount(0);
+	});
+
 	test('“Erase everything” deletes saved documents, whatever other tabs have open', async ({
 		page,
 		context

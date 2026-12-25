@@ -30,6 +30,11 @@ test.describe('2FA code generator', () => {
 		await page.getByRole('button', { name: 'Add', exact: true }).click();
 		await expect(page.getByText(/isn't a valid secret-key character/)).toBeVisible();
 
+		// The key may be nowhere else, so one press doesn't remove it.
+		await page.getByRole('button', { name: 'Remove RFC test' }).click();
+		await expect(page.getByRole('button', { name: 'Delete for good' })).toBeVisible();
+		await expect(codes).toHaveCount(2);
+
 		// Nothing is stored until the user opts in.
 		expect(await page.evaluate(() => localStorage.getItem('tiffin:totp'))).toBeNull();
 		await page.getByLabel('Remember these accounts on this device').check();

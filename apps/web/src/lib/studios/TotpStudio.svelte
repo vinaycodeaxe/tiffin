@@ -19,6 +19,7 @@
 	import { assetUrl } from '#lib/paths.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
@@ -440,13 +441,13 @@
 							>
 								{qrFor === e.id ? tr('Hide QR') : tr('Show QR')}
 							</Button>
-							<Button
+							<ConfirmButton
 								size="sm"
-								variant="ghost"
 								icon="trash"
 								aria-label={tr('Remove {value}', { value: title(a) })}
-								onclick={() => remove(e.id)}
-							></Button>
+								confirm={tr('Delete for good')}
+								onconfirm={() => remove(e.id)}
+							/>
 						</div>
 						{#if qrFor === e.id && qrError}
 							<LoadFailed bind:error={qrError} />
