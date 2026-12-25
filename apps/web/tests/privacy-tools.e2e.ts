@@ -288,7 +288,8 @@ test('masks repeated CSV values, then drops a literal dotted JSON property witho
 	await page.getByLabel('Column 2: email').selectOption('replace');
 	await button(page, 'Prepare masked copy').click();
 	const out = await save(page, 'Download masked CSV');
-	expect(out).not.toMatch(/example.invalid|001|003/);
+	// With its quotes, as a mask can have the same digits in it.
+	expect(out).not.toMatch(/example\.invalid|"00[123]"/);
 	expect(out).toMatch(
 		/^"email","note"\r\n"(MASK-[^"]+)","one, two"\r\n"MASK-[^"]+","two\nrows"\r\n"\1","नमस्ते"\r\n$/
 	);

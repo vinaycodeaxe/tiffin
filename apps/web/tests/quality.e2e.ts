@@ -247,7 +247,10 @@ test(
 			},
 			'private-notepad': async () => {
 				const note = page.getByLabel('Your note', { exact: true });
-				await expect(note).toBeVisible();
+				// On a phone, a saved note waits in the list instead of opening by itself.
+				const saved = page.getByRole('button', { name: /^Kept offline/ });
+				await expect(note.or(saved).first()).toBeVisible();
+				if (!(await note.isVisible())) await saved.click();
 				if (!(await note.inputValue())) await note.fill('Kept offline');
 				await expect(note).toHaveValue('Kept offline');
 				await expect(page.getByText('Saved in this browser')).toBeVisible();

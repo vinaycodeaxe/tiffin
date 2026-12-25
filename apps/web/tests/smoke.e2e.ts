@@ -820,6 +820,8 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 	for (const { what, path, code, use, shows } of PARTS)
 		test(`the ${what} says so when its code can't load, and recovers`, async ({ page, guard }) => {
 			guard.allow(/^Failed to load resource/);
+			// WebKit's own phone-style video controls can't load their icons in Playwright's build and log it.
+			guard.allow(/^Button failed to load, iconName = [\w-]+-placard/);
 			const missing = code ? codeWith(code) : LATER;
 			if (code) await page.route(missing, (route) => route.abort());
 			await page.goto(path);
