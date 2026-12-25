@@ -149,9 +149,9 @@
 		}
 	}
 
-	// Live preview: build the real PDF and render page 1.
+	// Live preview: build the real PDF and render page 1. A newer one stops the one before.
 	let previewTimer: ReturnType<typeof setTimeout> | undefined;
-	let previewSeq = 0;
+	let previewing: AbortController | undefined;
 	$effect(() => {
 		const snapshot = $state.snapshot(doc);
 		const canvas = preview;
@@ -161,40 +161,41 @@
 	});
 
 	async function renderPreview(snapshot: InvoiceDoc, canvas: HTMLCanvasElement) {
-		const seq = ++previewSeq;
+		previewing?.abort();
+		const { signal } = (previewing = new AbortController());
 		rendering = true;
 		try {
-			const [{ invoicePdf }, { openPdfjs, closePdfjs }] = await Promise.all([
+			const [{ invoicePdf }, { openPdfjs, closePdfjs, renderPage }] = await Promise.all([
 				import('@tiffin/tools/lib/invoice-pdf'),
 				import('@tiffin/tools/lib/pdfjs')
 			]);
 			const bytes = await invoicePdf(snapshot, { assetUrl });
-			if (seq !== previewSeq) return;
-			const pdf = await openPdfjs(bytes, 'preview.pdf', assetUrl);
+			const pdf = await openPdfjs(bytes, 'preview.pdf', assetUrl, undefined, { signal });
 			try {
+				const { width } = (await pdf.getPage(1)).getViewport({ scale: 1 });
+				const scale = (Math.min(2, window.devicePixelRatio || 1) * 700) / width;
+				const { canvas: drawn } = await renderPage(pdf, 1, 72 * scale, { signal });
+				if (signal.aborted) return;
 				pages = pdf.numPages;
-				const page = await pdf.getPage(1);
-				const base = page.getViewport({ scale: 1 });
-				const scale = (Math.min(2, window.devicePixelRatio || 1) * 700) / base.width;
-				const viewport = page.getViewport({ scale });
-				if (seq !== previewSeq) return;
-				canvas.width = Math.ceil(viewport.width);
-				canvas.height = Math.ceil(viewport.height);
-				await page.render({ canvas, viewport }).promise;
+				canvas.width = drawn.width;
+				canvas.height = drawn.height;
+				canvas.getContext('2d')!.drawImage(drawn, 0, 0);
+				drawn.width = drawn.height = 0;
 				previewError = null;
 			} finally {
 				await closePdfjs(pdf);
 			}
 		} catch (e) {
-			if (seq === previewSeq) previewError = loadError(e);
+			if (!signal.aborted) previewError = loadError(e);
 		} finally {
-			if (seq === previewSeq) rendering = false;
+			if (!signal.aborted) rendering = false;
 		}
 	}
 
 	onDestroy(() => {
 		flush();
 		clearTimeout(previewTimer);
+		previewing?.abort();
 	});
 
 	async function downloadPdf() {

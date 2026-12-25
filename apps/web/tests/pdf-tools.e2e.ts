@@ -8,7 +8,16 @@ import {
 	PDFString,
 	StandardFonts
 } from '@cantoo/pdf-lib';
-import { downloaded, dragAcross, expect, makeReportPdf, pdfFile, readZip, test } from './fixtures';
+import {
+	downloaded,
+	dragAcross,
+	expect,
+	holdFrames,
+	makeReportPdf,
+	pdfFile,
+	readZip,
+	test
+} from './fixtures';
 import { imagePixels, pdfInside, pdfjsText } from './formats';
 
 async function runAndSave(page: Page, button: string): Promise<Download> {
@@ -182,6 +191,24 @@ test.describe('PDFs for other people', () => {
 		expect((await pdfInside(safe)).match(secret)).toBeNull();
 		expect((await PDFDocument.load(safe)).getPageCount()).toBe(4);
 		expect(await pdfjsText(safe)).toContain('Appendix');
+	});
+
+	test('the redaction preview starts again without an error when its options change', async ({
+		page
+	}) => {
+		const { held, release } = await holdFrames(page);
+		await page.goto('tools/redact-pdf');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles(pdfFile('report.pdf', await makeReportPdf()));
+		await expect.poll(held).toBeGreaterThan(0);
+		await page.getByLabel(/words/i).first().fill('Delhi');
+		await release();
+		const preview = page.getByRole('region', { name: 'Redaction preview' });
+		await expect(preview).toContainText('2 found');
+		// An error would be the only one.
+		await expect(preview.getByRole('paragraph')).toHaveCount(0);
 	});
 
 	test('compressing keeps a photo the way up the page shows it', async ({ page }) => {

@@ -154,6 +154,8 @@
 
 	onMount(() => {
 		dialog.showModal();
+		// Known before the first frame, so a key pressed while the screen still changes starts the script.
+		height = text.offsetHeight;
 		stage.focus();
 		const sizes = new ResizeObserver(() => {
 			// Keep the same words on the line when the text or the window changes size.

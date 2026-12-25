@@ -36,7 +36,8 @@
 		const f = files[0];
 		if (!f) return;
 		let doc: PDFDocumentProxy | null = null;
-		let cancelled = false;
+		const controller = new AbortController();
+		const { signal } = controller;
 		const urls: string[] = [];
 		error = '';
 		void (async () => {
@@ -45,8 +46,10 @@
 					new Uint8Array(await f.blob.arrayBuffer()),
 					f.name,
 					assetUrl,
-					String(params.password ?? '') || undefined
+					String(params.password ?? '') || undefined,
+					{ signal }
 				);
+				if (signal.aborted) return void closePdfjs(doc);
 				total = doc.numPages;
 				const opts = {
 					emails: !!params.emails,
@@ -58,7 +61,7 @@
 						.filter(Boolean)
 				};
 				const next: PageView[] = [];
-				for (let n = 1; n <= Math.min(doc.numPages, 30) && !cancelled; n++) {
+				for (let n = 1; n <= Math.min(doc.numPages, 30) && !signal.aborted; n++) {
 					const page = await doc.getPage(n);
 					const base = page.getViewport({ scale: 1 });
 					const viewport = page.getViewport({ scale: SCALE_W / base.width });
@@ -69,18 +72,19 @@
 					const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.8));
 					page.cleanup();
 					const found = await findPagePii(doc, n, opts);
+					if (signal.aborted) return;
 					if (!blob) continue;
 					const url = URL.createObjectURL(blob);
 					urls.push(url);
 					next.push({ n, url, viewport, found });
-					if (!cancelled) pages = [...next];
+					pages = [...next];
 				}
 			} catch (e) {
-				error = messageDetail(e);
+				if (!signal.aborted) error = messageDetail(e);
 			}
 		})();
 		return () => {
-			cancelled = true;
+			controller.abort();
 			for (const u of urls) URL.revokeObjectURL(u);
 			if (doc) void closePdfjs(doc);
 		};

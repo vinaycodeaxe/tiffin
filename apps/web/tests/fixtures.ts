@@ -164,6 +164,29 @@ export async function activeDownloads(page: Page) {
 }
 
 /** Capture only this tab's clipboard writes without OS permissions or cross-test races. */
+/**
+ * Holds back the page's animation frames. PDF.js draws in them, so a page is still being drawn when the next change
+ * comes, as on a slow device. Call it before the page opens.
+ */
+export async function holdFrames(page: Page) {
+	await page.addInitScript(() => {
+		const request = window.requestAnimationFrame.bind(window);
+		const held: FrameRequestCallback[] = [];
+		window.requestAnimationFrame = (draw) => {
+			document.documentElement.dataset.held = String(held.push(draw));
+			return 0;
+		};
+		window.addEventListener('release', () => {
+			window.requestAnimationFrame = request;
+			held.forEach((draw) => request(draw));
+		});
+	});
+	return {
+		held: async () => Number(await page.locator('html').getAttribute('data-held')),
+		release: () => page.evaluate(() => void window.dispatchEvent(new Event('release')))
+	};
+}
+
 export async function captureClipboard(page: Page) {
 	await page.evaluate(() => {
 		Object.defineProperty(navigator, 'clipboard', {

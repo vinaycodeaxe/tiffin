@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { downloaded, expect, test } from './fixtures';
+import { downloaded, expect, holdFrames, test } from './fixtures';
 import { expectAccessible, pdfjsText, pdfText } from './formats';
 import { holdOpen } from './storage';
 
@@ -261,5 +261,27 @@ test.describe('invoice generator', () => {
 		expect(await pdfjsText(await downloaded(download))).toContain('प्रिया क्षत्रिय');
 		await page.locator('#inv-buyer-name').fill('Priya 🙏');
 		await expect(page.getByRole('alert')).toContainText('can’t print “🙏”');
+	});
+
+	test('a slow preview that is out of date causes no error and hides no newer one', async ({
+		page
+	}) => {
+		const { held, release } = await holdFrames(page);
+		const name = page.locator('#inv-buyer-name');
+		const problem = page.getByRole('alert');
+		await page.goto('tools/invoice-generator');
+		await expect.poll(held).toBeGreaterThan(0);
+		const first = await held();
+		await name.fill('Priya');
+		// Both are being drawn now.
+		await expect.poll(held).toBeGreaterThan(first);
+		await expect(problem).toHaveCount(0);
+		await name.fill('Priya 🙏');
+		await expect(problem).toContainText('can’t print “🙏”');
+		await release();
+		await page.waitForTimeout(500);
+		await expect(problem).toContainText('can’t print “🙏”');
+		await name.fill('Priya');
+		await expect(problem).toHaveCount(0);
 	});
 });

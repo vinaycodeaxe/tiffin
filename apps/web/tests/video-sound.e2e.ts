@@ -594,6 +594,12 @@ test('scrolls a private script by keyboard or remote and keeps the screen awake 
 				}
 			})
 		});
+		// Changing to full screen can delay the first report of the text's size. A key pressed before it counts too.
+		window.ResizeObserver = class extends ResizeObserver {
+			constructor(report: ResizeObserverCallback) {
+				super((...seen) => setTimeout(() => report(...seen), 500));
+			}
+		};
 	});
 	await page.goto(prompter);
 	const root = page.locator('html');
