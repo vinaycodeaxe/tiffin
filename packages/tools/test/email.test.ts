@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CFB } from 'xlsx';
 import { attachmentName, encodeHeader, readEmail, toEml, type EmailMessage } from '../src/lib/email';
 import { emailPdf } from '../src/lib/email-pdf';
-import { blocksFromHtml, blocksFromText, blocksToText, emailText, sentText } from '../src/lib/email-text';
+import { blocksFromHtml, blocksFromText, blocksToText, elsewhere, emailBlocks, emailText, sentText } from '../src/lib/email-text';
 import { readRtf, unpackRtf } from '../src/lib/rtf-body';
 import { ctx, file, pdfLines } from './helpers';
 import { msg, wide } from './make-files';
@@ -52,6 +52,26 @@ describe('.eml', () => {
 		const sealed = (type: string, name: string) => eml(['From: a@example.com', 'Subject: s', `Content-Type: ${type}; name="${name}"`, `Content-Disposition: attachment; filename="${name}"`, 'Content-Transfer-Encoding: base64', '', base64('secret')]);
 		expect((await sealed('application/pkcs7-mime; smime-type=enveloped-data', 'smime.p7m')).sealed).toBe('encrypted');
 		expect((await sealed('application/ms-tnef', 'winmail.dat')).sealed).toBe('winmail');
+		// Signed but not encrypted: any app can open it.
+		const signed = Uint8Array.from([0x30, 0x80, 6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 2, 0xa0, 0x80]);
+		expect((await eml(['From: a@example.com', 'Content-Type: application/pkcs7-mime; name=smime.p7m', 'Content-Transfer-Encoding: base64', '', base64(signed)])).sealed).toBe('wrapped');
+	});
+
+	it('finds the message behind a byte order mark, a mailbox line or blank lines', async () => {
+		const plain = 'From: a@example.com\r\nSubject: Bill\r\nContent-Type: multipart/mixed; boundary="m"\r\n\r\n--m\r\nContent-Disposition: attachment; filename="bill.pdf"\r\n\r\nx\r\n--m--\r\n';
+		for (const before of ['\ufeff', '>From a@example.com Thu Mar 12 18:20:00 2026\r\n', '\r\n\r\n', '\ufeffFrom - Thu Mar 12 18:20:00 2026\n']) {
+			const mail = await eml([before + plain]);
+			expect([mail.subject, mail.from[0]?.address, mail.attachments[0]?.name], JSON.stringify(before)).toEqual(['Bill', 'a@example.com', 'bill.pdf']);
+		}
+		// With a space before the colon it's a header, if an odd one, and not a mailbox line.
+		expect((await eml(['From : a@example.com', 'Subject: Hi', '', 'x'])).headers).toHaveLength(2);
+	});
+
+	it('names every author, and the account that sent it when that is someone else', async () => {
+		const mail = await eml(['From: Asha <asha@example.com>, ravi@example.com', 'Sender: Office <office@example.com>', 'Subject: x', '', 'x']);
+		expect(mail.from.map((author) => author.address)).toEqual(['asha@example.com', 'ravi@example.com']);
+		expect(mail.sender).toEqual([{ name: 'Office', address: 'office@example.com' }]);
+		expect((await eml(['From: asha@example.com', 'Sender: Asha <ASHA@example.com>', 'Subject: x', '', 'x'])).sender).toEqual([]);
 	});
 
 	it('refuses files that are not email, and messages built to exhaust the reader', async () => {
@@ -75,6 +95,21 @@ describe('attachment names', () => {
 		const part = (name: string) => ['--m', 'Content-Type: application/octet-stream', `Content-Disposition: attachment; filename="${name}"`, '', 'x'];
 		const mail = await eml(['From: a@example.com', 'Content-Type: multipart/mixed; boundary="m"', '', ...part('a.txt'), ...part('A.txt'), ...part('report.pdf.js'), ...part('page.html'), '--m--']);
 		expect(mail.attachments.map((a) => [a.name, a.runs])).toEqual([['a.txt', false], ['A (2).txt', false], ['report.pdf.js', true], ['page.html', true]]);
+		const scans = await eml(['From: a@example.com', 'Content-Type: multipart/mixed; boundary="m"', '', ...part('scan.pdf'), ...part('scan (2).pdf'), ...part('scan.pdf'), '--m--']);
+		expect(scans.attachments.map((a) => a.name)).toEqual(['scan.pdf', 'scan (2).pdf', 'scan (3).pdf']);
+	});
+
+	it('are never cut inside a letter', async () => {
+		expect(attachmentName(`${'n'.repeat(109)}😀😀😀😀😀😀.txt`, '', 0)).toBe(`${'n'.repeat(109)}.txt`);
+		// A subject that long names the file of a message inside a message, which then has to fit in a header.
+		const mail = await open(msg({ '0037001F': 'o', '1000001F': 'x' }, { nested: { '0037001F': `${'x'.repeat(79)}😀`, '1000001F': 'y' } }));
+		expect(await (await toEml(mail)).text()).toContain('filename="xxx');
+	});
+
+	it('leave out a picture of the body, but not a file that the body only mentions', async () => {
+		const file = (id: string, type: string) => ['--m', `Content-Type: ${type}`, `Content-ID: <${id}>`, '', 'x'];
+		const mail = await eml(['From: a@example.com', 'Content-Type: multipart/related; boundary="m"', '', '--m', 'Content-Type: text/html', '', '<img src="cid:logo"><a href="cid:contract">contract.pdf</a>', ...file('logo', 'image/png'), ...file('contract', 'application/pdf'), '--m--']);
+		expect(mail.attachments.map((a) => [a.type, a.inline])).toEqual([['image/png', true], ['application/pdf', false]]);
 	});
 });
 
@@ -137,6 +172,56 @@ describe('.msg', () => {
 		expect(readRtf(new Uint8Array(40))).toBeNull();
 	});
 
+	it('says who wrote it, and which account sent it when that is another one', async () => {
+		const committee = { '0C1A001F': 'Committee', '0C1F001F': 'committee@groups.example' };
+		const asha = [{ name: 'Asha Rao', address: 'asha@example.com' }];
+		const group = [{ name: 'Committee', address: 'committee@groups.example' }];
+		expect(await open(msg({ '0037001F': 's', ...committee, '0042001F': 'Asha Rao', '0065001F': 'asha@example.com' }))).toMatchObject({ from: asha, sender: group });
+		expect(await open(msg({ '0037001F': 's', ...committee, '007D001F': 'From: Asha Rao <asha@example.com>\r\nSender: committee@groups.example\r\n' }))).toMatchObject({ from: asha, sender: group });
+		// Inside a company, addresses can be of no use, and only one of the two may have a real one.
+		expect(await open(msg({ '0037001F': 's', '0042001F': 'Asha Rao', '0065001F': '/O=X/CN=ASHA', '0C1A001F': 'Asha Rao', '5D01001F': 'asha@example.com' }))).toMatchObject({ from: asha, sender: [] });
+	});
+
+	it('says which attachments it leaves out, in an .eml copy too', async () => {
+		const linked = { '3707001F': 'contract.docx', '37050003': 7, '370D001F': 'https://files.example/contract.docx' };
+		const deep = Array.from({ length: 12 }, (_, i) => ({ '0037001F': `Level ${i + 1}`, '1000001F': 'x' }));
+		let mail = await open(msg({ '0037001F': 'Top', '1000001F': 'x' }, { attachments: [linked], nested: deep }));
+		expect(mail.missing).toEqual([{ name: 'contract.docx', address: 'https://files.example/contract.docx' }]);
+		expect(emailText(mail)).toContain('Not included: contract.docx (https://files.example/contract.docx)\n');
+		const names: string[][] = [];
+		for (let next = mail.attachments[0]; next; next = mail.attachments.find((a) => a.message)) {
+			mail = await readEmail({ name: 'x.eml', type: '', blob: next.blob });
+			names.push(mail.attachments.map((a) => a.name));
+		}
+		expect(names).toHaveLength(10);
+		expect(names.at(-1)).toEqual(['not-included.txt']);
+		expect(await mail.attachments[0]!.blob.text()).toContain('Level 11.eml');
+	});
+
+	it('refuses files that claim more than they hold, and formatting without end', async () => {
+		/** Where the file lists a stream, with its first sector 116 bytes further on and its size 120. */
+		const at = (bytes: Uint8Array, name: string, from = 0) => Buffer.from(bytes).indexOf(Buffer.from(wide(name)), from);
+		const small = msg({ '0037001F': 'Subject', '1000001F': 'Body' });
+		const view = new DataView(small.buffer);
+		const body = at(small, '__substg1.0_1000001F');
+		const first = view.getUint32(body + 116, true);
+		view.setUint32(56, 0xffffffff, true);
+		view.setUint32(body + 120, 50_000_000, true);
+		view.setUint32((view.getUint32(60, true) + 1) * 512 + first * 4, first, true);
+		await expect(open(small)).rejects.toThrow(/damaged or cut short/);
+
+		const shared = msg({ '0037001F': 'Subject' }, { attachments: Array.from({ length: 9 }, (_, i) => ({ '3707001F': `${i}.bin`, '37010102': new Uint8Array(i ? 5000 : 90_000) })) });
+		const entries = new DataView(shared.buffer);
+		const big = at(shared, '__substg1.0_37010102');
+		for (let next = big; next >= 0; next = at(shared, '__substg1.0_37010102', next + 128))
+			for (const field of [116, 120]) entries.setUint32(next + field, entries.getUint32(big + field, true), true);
+		await expect(open(shared)).rejects.toThrow(/damaged or cut short/);
+
+		const rtf = (text: string) => open(msg({ '0037001F': 'r', '10090102': packed(`{\\rtf1\\ansi ${text}}`) }));
+		expect((await rtf('one\\bin-6 two')).text).toBe('onetwo');
+		await expect(rtf('{'.repeat(5000))).rejects.toThrow(/too complex/);
+	});
+
 	it('survives damaged and looping files', async () => {
 		const good = msg({ '0037001F': 'Subject', '1000001F': 'Body '.repeat(3000) });
 		await expect(open(good.slice(0, 1200))).rejects.toThrow(/damaged or cut short/);
@@ -183,11 +268,49 @@ describe('text and PDF copies', () => {
 		expect(blocksFromText('a\r\nb\r\n\r\n\r\nc').map((b) => 'spans' in b && b.spans[0]!.text)).toEqual(['a\nb', 'c']);
 	});
 
+	const copy = (html: string) => blocksToText(blocksFromHtml(html));
+
+	it('keeps everything in lists, whatever is directly in them, and how they count', () => {
+		// Gmail puts a list inside a list next to the item it belongs to.
+		expect(copy('<ul><li>Documents</li><ul><li>Passport</li><li>PAN card</li></ul><li>Cash</li></ul>')).toBe('• Documents\n  • Passport\n  • PAN card\n• Cash');
+		expect(copy('<ul>Bring <b>all</b> of<li>one</li><p>these</p></ul>')).toBe('Bring all of\n\n• one\n  these');
+		expect(copy('<ol start="3"><li>three</li><li></li><li>five</li></ol><ol type="a"><li>first</li></ol>')).toBe('3. three\n5. five\n\na. first');
+		expect(copy('<ul>'.repeat(40) + '<li>deep</li>')).toBe('deep');
+	});
+
+	it('keeps the words of a table apart, with its caption and where its links go', () => {
+		const table = '<table><caption>Trains</caption><tbody><tr><td><p>06:30</p><p>09:15</p></td><td><div>12</div><div>50</div></td></tr>' +
+			'<tr><td><a href="https://evil.example/x">www.bank.example</a></td><td>10<sup>6</sup></td></tr></tbody></table>';
+		expect(copy(table)).toBe('Trains\n\n06:30 09:15 | 12 50\nwww.bank.example (https://evil.example/x) | 10^6');
+		// 2 MB of text are read once, not again for each table around it.
+		const nested = '<table><tbody><tr><td>'.repeat(120) + 'word '.repeat(400_000) + '</td></tr></tbody></table>'.repeat(120);
+		expect(blocksFromHtml(nested)).toHaveLength(1);
+	});
+
+	it('writes out where a link goes, unless its text is exactly that', () => {
+		expect(copy('<a href="https://x.example/">X.example</a> <a href="https://evil.example">https://bank.example/?to=evil.example</a>')).toBe('X.example https://bank.example/?to=evil.example (https://evil.example)');
+		expect(copy('<p>Pay: <a href="https://pay.example/1"><img alt=""></a></p>')).toBe('Pay: https://pay.example/1');
+		expect(copy('<a alt=" href=\'https://bank.example\'" href="https://evil.example/">Sign in</a>')).toBe('Sign in (https://evil.example/)');
+		expect(copy('<pre>a  b<br>see <a href="https://x.example/1">this</a></pre>')).toBe('a  b\nsee this (https://x.example/1)');
+	});
+
+	it('shows what is quoted and what was struck out', () => {
+		expect(copy('<p>Yes</p><blockquote><p>Bring</p><ul><li>tea</li></ul><blockquote>When?</blockquote></blockquote>')).toBe('Yes\n\n> Bring\n\n> • tea\n\n> > When?');
+		expect(copy('<center>Was <s>₹500</s></center><center>₹300</center>')).toBe('Was ~~₹500~~\n\n₹300');
+	});
+
+	it('has the plain text when the HTML has no words, and the address for replies', async () => {
+		const mail = await eml(['From: a@example.com', 'Reply-To: b@evil.example', 'Subject: s', '', 'All of it']);
+		expect(emailText(mail, '<img alt="Banner"><p>\u00a0\u200c</p>')).toBe('From: a@example.com\nReply-To: b@evil.example\nSubject: s\n\n[Banner]\n\nAll of it\n');
+		expect(emailText(mail, '<p>Words</p>')).not.toContain('All of it');
+		expect(blocksToText(emailBlocks(mail.text, '<img alt="">'))).toBe('All of it');
+	});
+
 	it('writes the details, body and file names, and shapes Indian scripts in the PDF', async () => {
 		const mail = await eml(FULL);
-		const text = emailText(mail, blocksFromHtml(html), 'Asia/Kolkata');
+		const text = emailText(mail, html, 'Asia/Kolkata');
 		expect(text).toMatch(/^From: अनीता <anita@example.com>\nTo: Ravi <ravi@example.com>, meera@example.com, Khan, A <khan@example.com>\nCc: Zoë/);
-		expect(text).toContain('Date: 15 March 2025 at 14:30 GMT+5:30\nSubject: बिल for March\nAttachments: बिल.pdf, Old ₹ note.eml\n\nOffer');
+		expect(text).toContain('Date: 15 March 2025 at 14:30 GMT+5:30\nSubject: बिल for March\nAttachments: बिल.pdf, Old ₹ note.eml\nNot included: attachment-1.png\n\nOffer');
 		expect(sentText('last Tuesday')).toBe('last Tuesday');
 		const pdf = await emailPdf(mail, [...blocksFromHtml(html), ...blocksFromText(`नमस्ते दुनिया\n${'line\n'.repeat(120)}東`)], ctx(), 'Asia/Kolkata');
 		expect(pdf).toMatchObject({ missing: ['東'], cut: false });
@@ -195,4 +318,44 @@ describe('text and PDF copies', () => {
 		const lines = (await pdfLines(pdf.bytes)).flat().join('\n');
 		for (const part of ['बिल for March', 'anita@example.com', 'our shop (https://shop.example/a?b=1&c=2)', 'नमस्ते दुनिया', `Page ${pdf.pages} of ${pdf.pages}`]) expect(lines).toContain(part);
 	}, 30_000);
+});
+
+describe('links that go somewhere else than they say', () => {
+	it.each([
+		['an invisible character', 'www.my\u200bbank.example'],
+		['a filler that counts as a letter', 'www.my\u3164bank.example'],
+		['a space as thin as a hair', 'mybank\u200a.example'],
+		['other dots', 'www\u2024mybank\uff0eexample'],
+		['words before it', 'Go to www.mybank.example'],
+		['words after it', 'www.mybank.example, sign in'],
+		['dots before it', 'Visit...mybank.example'],
+		['a page of it', 'https://www.mybank.example/login.html'],
+		['the end of a file name', 'https://mybank.example.html'],
+		['the real place as well', 'mybank.example (evil.example)'],
+		['a mail address', 'help@mybank.example'],
+		['a name before the real one', 'www.mybank.example@evil.example']
+	])('finds an address with %s', (_, text) => {
+		expect(elsewhere('https://evil.example/', text)).toBe('evil.example');
+	});
+
+	it('compares mail addresses and phone numbers, and what a link is part of', () => {
+		expect(elsewhere('mailto:x@evil.example', 'help@mybank.example')).toBe('evil.example');
+		expect(elsewhere('mailto:mybank.help@mail.example', 'help@mail.example')).toBe('mybank.help@mail.example');
+		expect(elsewhere('mailto:help@mybank.example?bcc=x@evil.example', 'help@mybank.example')).toBe('evil.example');
+		expect(elsewhere('mailto:"www.mybank.example, your bank"@evil.example', 'help@mybank.example')).toBe('evil.example');
+		expect(elsewhere('tel:+19005550123', '1800 123 4567')).toBe('+19005550123');
+		expect(elsewhere('https://evil.example/', 'login', 'https://www.mybank.example/login')).toBe('evil.example');
+		// www.com is a site of its own, not the start of every address in .com.
+		expect(elsewhere('https://www.com/', 'www.mybank.com')).toBe('www.com');
+		expect(elsewhere('https://evilbank.example/', 'bank.example')).toBe('evilbank.example');
+	});
+
+	it('lets ordinary links be', () => {
+		for (const text of ['Read more', 'Invoice.pdf', 'S.Kumar at 9.30am', 'B.Tech, B.COM and Ph.D.', 'Save ₹1,200.50 (e.g. today)', 'Sale@50% off', 'Node.js 26'])
+			expect(elsewhere('https://click.mailer.example/x', text), text).toBeUndefined();
+		for (const [link, text] of [
+			['https://www.bank.example/help', 'bank.example'], ['https://login.bank.example/', 'Visit www.bank.example.'], ['mailto:Help@Bank.example?subject=Hi', 'help@bank.example'],
+			['https://bank.example/a.pdf', 'https://bank.example/a.pdf'], ['http://10.0.0.1/', 'http://10.0.0.1/'], ['mailto:help@bank.example', 'bank.example'], ['tel:+912012345678', '020 1234 5678 (9.30am to 5pm)'], ['http://उदाहरण.भारत/', 'उदाहरण.भारत']
+		] as const) expect(elsewhere(link, text), text).toBeUndefined();
+	});
 });

@@ -46,9 +46,12 @@ export function wrapText(text: string, maxWidth: number, width: (s: string) => n
 				// The most graphemes that fit (at least one, so a single wide letter still makes progress).
 				let lo = 1;
 				let hi = parts.length - i;
+				// From where it's wider than two lines, nothing fits. Measuring the whole rest for every line would take minutes.
+				let far = 1;
+				while (far <= hi && width(parts.slice(i, i + far).join('')) <= maxWidth * 2) far *= 2;
 				while (lo < hi) {
 					const mid = (lo + hi + 1) >> 1;
-					if (width(parts.slice(i, i + mid).join('')) <= maxWidth) lo = mid;
+					if (mid < far && width(parts.slice(i, i + mid).join('')) <= maxWidth) lo = mid;
 					else hi = mid - 1;
 				}
 				line = parts.slice(i, i + lo).join('');

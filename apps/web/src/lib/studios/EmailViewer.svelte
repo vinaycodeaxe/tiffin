@@ -3,15 +3,10 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { EmailAttachment, EmailMessage, Person } from '@tiffin/tools/lib/email';
-	import {
-		blocksFromHtml,
-		blocksFromText,
-		emailText,
-		personText
-	} from '@tiffin/tools/lib/email-text';
+	import { elsewhere, missingText, personText } from '@tiffin/tools/lib/email-text';
 	import { fileTitle, portableName } from '@tiffin/tools/lib/names';
-	import { makeFile } from '@tiffin/tools/lib/util';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
+	import { isPreviewableImage } from '#lib/files.js';
 	import { prepareSafeHtml, safeEmail, type SafeEmail } from '#lib/safe-html.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
@@ -31,7 +26,12 @@
 		file: string;
 		message: EmailMessage;
 		html?: SafeEmail;
+		/** The HTML was too much for the page, so all of it or its text styles are left out. */
+		simpler: boolean;
 	}
+
+	/** Characters of plain text that a page shows without stalling. Copies have all of it. */
+	const MAX_SHOWN = 500_000;
 
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const worker = new StudioWorker('email');
@@ -43,6 +43,8 @@
 	let refused = $state<UiMessage>('');
 	let view = $state<'html' | 'text'>('html');
 	let pictures: string[] = [];
+	/** Counts what was opened or closed, so that an email that took longer doesn't turn up after it. */
+	let turn = 0;
 
 	const open = $derived(stack.at(-1));
 	const message = $derived(open?.message);
@@ -51,6 +53,7 @@
 		message
 			? ([
 					[uiLabel('From'), message.from],
+					[uiLabel('Sent by'), message.sender],
 					[uiLabel('To'), message.to],
 					['Cc', message.cc],
 					['Bcc', message.bcc]
@@ -86,38 +89,76 @@
 		pictures = [];
 	}
 
-	async function read(file: TFile, onto: Open[] = []) {
-		refused = '';
+	/** Drops what is being opened or made. It belongs to the email that is about to go. */
+	function stop() {
+		turn++;
+		if (opening.busy || saving.busy) worker.cancel();
 		downloads.reset();
 		saving.clear();
+	}
+
+	async function read(file: TFile, onto: Open[] = []) {
+		refused = '';
+		stop();
 		if (!onto.length) {
 			release();
 			stack = [];
 		}
 		prepareSafeHtml();
+		const mine = turn;
 		await opening.run(phrase('Opening {name}…', { name: file.name }), async () => {
 			const next = await worker.run('read', { file });
 			const byId = new Map(
 				next.attachments
-					.filter(({ cid, type }) => cid && type.startsWith('image/'))
+					.filter(({ cid, type }) => cid && isPreviewableImage(type))
 					.map((picture) => [picture.cid.toLowerCase(), picture])
 			);
+			const shown = new Set<EmailAttachment>();
 			const show = (cid: string) => {
 				const picture = byId.get(cid.toLowerCase());
 				if (!picture) return;
+				shown.add(picture);
 				const url = URL.createObjectURL(picture.blob);
 				pictures.push(url);
 				return url;
 			};
 			const html = next.unsafeHtml
-				? await safeEmail(next.unsafeHtml, show, (host) => tr('(goes to {host})', { host }))
+				? await safeEmail(next.unsafeHtml, show, (link, text, around) => {
+						const host = elsewhere(link, text, around);
+						return host && tr('(goes to {host})', { host });
+					})
 				: undefined;
-			stack = [...onto, { file: file.name, message: next, html }];
-			view = html ? 'html' : 'text';
+			// Whatever the message only mentions has to be listed, or nobody would know it's there.
+			for (const attachment of next.attachments)
+				attachment.inline = !!html && shown.has(attachment);
+			if (html === null && !next.text.trim())
+				next.text = await worker.run('words', { html: next.unsafeHtml });
+			if (mine !== turn) return;
+			stack = [
+				...onto,
+				{
+					file: file.name,
+					message: next,
+					html: html ?? undefined,
+					simpler: html === null || !!html?.simpler
+				}
+			];
+			view = firstView();
 		});
 	}
 
+	/** Without words or a picture of its own, an email's HTML shows nothing. The plain text may say it all. */
+	function firstView() {
+		const now = stack.at(-1);
+		if (!now?.html) return 'text';
+		const { attachments, text } = now.message;
+		return now.html.words || attachments.some((file) => file.inline) || !text.trim()
+			? 'html'
+			: 'text';
+	}
+
 	function reset() {
+		turn++;
 		worker.close();
 		downloads.reset();
 		release();
@@ -139,28 +180,26 @@
 	}
 
 	function back() {
-		downloads.reset();
-		saving.clear();
+		stop();
 		stack = stack.slice(0, -1);
-		view = stack.at(-1)?.html ? 'html' : 'text';
+		view = firstView();
 		void focusOn('mail-subject');
 	}
 
-	/** What a copy says: the cleaned HTML if there is any, as the page shows it. */
-	const blocks = ({ message, html }: Open) =>
-		html ? blocksFromHtml(html.html) : blocksFromText(message.text);
-
 	async function save(kind: 'pdf' | 'txt' | 'eml' | 'zip') {
-		const now = open;
-		if (!now) return;
+		if (!open) return;
+		const { message, html } = open;
+		const name = base;
+		// A copy says what the page shows.
+		const copy = { message, html: view === 'html' ? html?.html : undefined, zone };
 		downloads.reset();
 		await saving.run(uiLabel('Making the file…'), async (progress) => {
 			if (kind === 'txt') {
-				const text = emailText(now.message, blocks(now), zone);
-				downloads.save(makeFile(`${base}.txt`, 'text/plain', text));
+				const blob = await worker.run('text', copy);
+				downloads.save({ name: `${name}.txt`, type: blob.type, blob });
 			} else if (kind === 'pdf') {
-				const made = await worker.run('pdf', { message: now.message, blocks: blocks(now), zone });
-				downloads.save({ name: `${base}.pdf`, type: made.blob.type, blob: made.blob });
+				const made = await worker.run('pdf', copy);
+				downloads.save({ name: `${name}.pdf`, type: made.blob.type, blob: made.blob });
 				if (made.cut)
 					saving.said = uiLabel('The message is very long, so the PDF has only its first part.');
 				else if (made.missing.length)
@@ -168,12 +207,12 @@
 						characters: made.missing.slice(0, 20).join(' ')
 					});
 			} else if (kind === 'eml') {
-				const blob = await worker.run('eml', { message: now.message });
-				downloads.save({ name: `${base}.eml`, type: blob.type, blob });
+				const blob = await worker.run('eml', { message });
+				downloads.save({ name: `${name}.eml`, type: blob.type, blob });
 			} else {
 				const list = files.map(({ name, type, blob }) => ({ name, type, blob }));
 				const blob = await worker.run('zip', { files: list }, { progress });
-				downloads.save({ name: `${base}-attachments.zip`, type: 'application/zip', blob });
+				downloads.save({ name: `${name}-attachments.zip`, type: 'application/zip', blob });
 			}
 		});
 	}
@@ -253,6 +292,15 @@
 						)}
 					</span>
 				</p>
+			{:else if message.sealed === 'wrapped'}
+				<p class="notice">
+					<Icon name="info" size={18} />
+					<span>
+						{tr(
+							'This message is inside its digital signature, in smime.p7m. An email app can open it without a key.'
+						)}
+					</span>
+				</p>
 			{:else if message.sealed === 'signed'}
 				<p class="notice quiet">
 					<Icon name="info" size={18} />
@@ -282,6 +330,30 @@
 				</p>
 			{/if}
 
+			{#if open.html?.marked}
+				<p class="notice">
+					<Icon name="triangle-exclamation-point" size={18} />
+					<span>
+						{open.html.marked === 1
+							? tr('One link goes to a different place than it says. It’s marked in the message.')
+							: tr(
+									'{count} links go to a different place than they say. They’re marked in the message.',
+									{ count: open.html.marked }
+								)}
+					</span>
+				</p>
+			{/if}
+			{#if open.simpler}
+				<p class="notice quiet">
+					<Icon name="info" size={18} />
+					<span>
+						{tr(
+							'This message’s formatting is too complex for this page, so a simpler version is shown.'
+						)}
+					</span>
+				</p>
+			{/if}
+
 			{#if open.html && message.text}
 				<Segmented
 					size="sm"
@@ -307,7 +379,14 @@
 						></div>
 					{/key}
 				{:else if message.text.trim()}
-					<pre class="plain">{message.text}</pre>
+					<pre class="plain">{message.text.slice(0, MAX_SHOWN)}</pre>
+					{#if message.text.length > MAX_SHOWN}
+						<p class="hint">
+							{tr(
+								'This message is very long, so only its first part is shown. Save it as text to read all of it.'
+							)}
+						</p>
+					{/if}
 				{:else}
 					<p class="muted">{tr('There’s no text in this message.')}</p>
 				{/if}
@@ -359,6 +438,17 @@
 						{tr('Attachments aren’t scanned. Open the marked ones only if you expected them.')}
 					</p>
 				{/if}
+			{/if}
+
+			{#if message.missing.length}
+				<p class="notice">
+					<Icon name="info" size={18} />
+					<span>
+						{tr('These attachments aren’t in the file or can’t be read: {names}', {
+							names: message.missing.map(missingText).join(', ')
+						})}
+					</span>
+				</p>
 			{/if}
 
 			<h3>{tr('Save a copy')}</h3>
@@ -467,6 +557,34 @@
 		display: flow-root;
 	}
 	.mail :global {
+		/* The app's own note, which an email has no way to copy: it gets no classes, borders or colours. */
+		.link-note {
+			display: inline-block;
+			padding: 0 var(--s-2);
+			border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+			border-radius: var(--r-input);
+			background: color-mix(in srgb, var(--warning) 10%, transparent);
+			color: var(--warning);
+			font: 600 var(--fs-14) / 1.6 var(--font-ui);
+			white-space: normal;
+			unicode-bidi: isolate;
+		}
+		.link-note::before {
+			content: '\26a0\fe0e\a0';
+		}
+		/* Inside each other these would shrink words until nobody sees them. */
+		h5,
+		h6,
+		small,
+		sub,
+		sup {
+			font-size: max(0.83em, 12px);
+		}
+		code,
+		kbd,
+		pre {
+			font-size: max(0.92em, 12px);
+		}
 		p,
 		ul,
 		ol,

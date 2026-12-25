@@ -201,7 +201,7 @@ export const email = defineTool({
 			'Save the attachments, or a copy of the message as PDF, text or .eml.'
 		],
 		limits: [
-			'Up to 100 MB. The PDF and text copies have the details and the text, not the pictures or the sender’s layout.',
+			'Up to 100 MB. The PDF and text copies have the details and the text, not the pictures, the sender’s layout or text the sender hid.',
 			'Encrypted messages (S/MIME or PGP) need the email app that has the key. Signatures are pointed out but not checked.',
 			'Attachments aren’t scanned for viruses. Nothing is saved or remembered until you choose to.'
 		],

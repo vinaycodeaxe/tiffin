@@ -1,8 +1,12 @@
 /** Email files: .eml (with postal-mime) and Outlook's .msg, as one kind of message. The HTML is never cleaned here. */
 import { extFromMime, extOf, mimeFromName, phrase, ToolError, type TFile } from '@tiffin/core';
 import { readCompound, type CfbEntry } from './cfb';
-import { portableName } from './names';
+import { missingText } from './email-text';
+import { renamePlan } from './file-set';
+import { fileTitle, portableName } from './names';
 import { codePage, localeCharset, readRtf, unpackRtf } from './rtf-body';
+import { explained } from './util';
+import { graphemes } from './wrap';
 
 /** Reads .eml files. Outlook's .msg does without it. */
 export const loadPostalMime = () => import('postal-mime');
@@ -20,7 +24,7 @@ export interface EmailAttachment {
 	blob: Blob;
 	/** Its Content-ID, which pictures in the body refer to. */
 	cid: string;
-	/** Shown in the body, so not listed as a file someone attached. */
+	/** A picture in the body, so not listed as a file someone attached. The page corrects it to what it really shows. */
 	inline: boolean;
 	/** Another email, which can be opened here too. */
 	message: boolean;
@@ -31,7 +35,10 @@ export interface EmailAttachment {
 export interface EmailMessage {
 	format: 'eml' | 'msg';
 	subject: string;
+	/** Who wrote it. */
 	from: Person[];
+	/** The account that sent it, when that isn't the author's: a mailing list, or someone sending for them. */
+	sender: Person[];
 	to: Person[];
 	cc: Person[];
 	bcc: Person[];
@@ -42,14 +49,16 @@ export interface EmailMessage {
 	/** As it arrived: untrusted. Clean it before it goes anywhere near a page. */
 	unsafeHtml: string;
 	attachments: EmailAttachment[];
+	/** Attachments this file doesn't have, or that can't be read. A linked one has the address where it's kept. */
+	missing: { name: string; address: string }[];
 	headers: { name: string; value: string }[];
-	/** Why the body or the files may not be there. */
-	sealed?: 'encrypted' | 'signed' | 'winmail';
+	/** Why the body or the files may not be there. "wrapped" is a message inside its own signature: readable without a key. */
+	sealed?: 'encrypted' | 'wrapped' | 'signed' | 'winmail';
 }
 
 const RUNS = new Set(
-	('exe com scr pif bat cmd msi msp mst ps1 psm1 vbs vbe js jse mjs wsf wsh wsc hta cpl jar lnk url reg dll sys inf gadget app dmg pkg command sh bash csh zsh run bin deb rpm apk ipa appx msix ' +
-		'iso img vhd vhdx docm dotm xlsm xltm xlam xll pptm potm ppam ppsm sldm one chm html htm shtml xhtml mht svg swf scpt workflow terminal py rb pl php').split(' ')
+	('exe com scr pif bat cmd msi msp mst msc ps1 psm1 vbs vbe js jse mjs wsf wsh wsc hta cpl jar jnlp lnk url rdp reg dll sys inf gadget app dmg pkg command sh bash csh zsh run bin deb rpm apk ipa appx msix ' +
+		'iso img vhd vhdx doc dot docm dotm xls xlt xla xlsb xlsm xltm xlam xll ppt pot pps ppa pptm potm ppam ppsm sldm mdb accdb one chm html htm shtml xhtml mht mhtml svg swf scpt workflow terminal py rb pl php').split(' ')
 );
 
 /** The mail app decides what an attachment is called. Bidi marks can make "exe" look like "pdf". */
@@ -59,11 +68,14 @@ export function attachmentName(raw: string | null | undefined, type: string, ind
 	const name = portableName(leaf.trim() || `attachment-${index + 1}${extension === 'bin' ? '' : `.${extension}`}`).replace(/^\.+/, '_');
 	if (name.length <= 120) return name;
 	const ext = extOf(name);
-	return `${name.slice(0, 110)}${ext && ext.length < 9 ? `.${ext}` : ''}`;
+	// Cut between letters: half of one can't be written in a file name.
+	const short = graphemes(name.slice(0, 111)).slice(0, -1).join('') || 'file';
+	return `${short}${ext && ext.length < 9 ? `.${ext}` : ''}`;
 }
 
 function attachment(raw: { name?: string | null; type: string; blob: Blob; cid?: string; inline?: boolean }, index: number): EmailAttachment {
-	const type = raw.type && raw.type !== 'application/octet-stream' ? raw.type.toLowerCase() : mimeFromName(raw.name ?? '');
+	const declared = raw.type && raw.type !== 'application/octet-stream' ? raw.type.toLowerCase() : mimeFromName(raw.name ?? '');
+	const type = declared.replace(/^image\/(?:jpg|pjpeg)$/, 'image/jpeg');
 	const name = attachmentName(raw.name, type, index);
 	const ext = extOf(name);
 	const message = type === 'message/rfc822' || type === 'application/vnd.ms-outlook' || ext === 'eml' || ext === 'msg';
@@ -78,7 +90,7 @@ function attachment(raw: { name?: string | null; type: string; blob: Blob; cid?:
 	};
 }
 
-/** Pictures the body shows aren't files someone attached, unless the body never mentions them. */
+/** Pictures the body shows aren't files someone attached. Anything else it mentions is. */
 function markInline(message: EmailMessage): EmailMessage {
 	const shown = new Set([...message.unsafeHtml.matchAll(/cid:([^"'\s>)]+)/gi)].map((m) => {
 		try {
@@ -87,21 +99,23 @@ function markInline(message: EmailMessage): EmailMessage {
 			return m[1]!.toLowerCase();
 		}
 	}));
-	for (const file of message.attachments) file.inline = !!file.cid && shown.has(file.cid.toLowerCase());
-	const names = new Map<string, number>();
-	for (const file of message.attachments) {
-		const n = (names.get(file.name.toLowerCase()) ?? 0) + 1;
-		names.set(file.name.toLowerCase(), n);
-		if (n === 1) continue;
-		const ext = extOf(file.name);
-		file.name = `${ext ? file.name.slice(0, -ext.length - 1) : file.name} (${n})${ext ? `.${ext}` : ''}`;
-	}
+	for (const file of message.attachments) file.inline = !!file.cid && file.type.startsWith('image/') && shown.has(file.cid.toLowerCase());
+	const names = renamePlan(message.attachments, { prefix: '', suffix: '', find: '', replacement: '', numbering: 'none' });
+	for (const [i, file] of message.attachments.entries()) file.name = names[i]!.name;
 	return message;
 }
 
-function sealedBy(attachments: readonly EmailAttachment[], empty: boolean): EmailMessage['sealed'] {
+/** What S/MIME calls data that is signed but not encrypted, as the start of the file spells it (1.2.840.113549.1.7.2). */
+const SIGNED_DATA = '06,09,2a,86,48,86,f7,0d,01,07,02';
+
+async function sealedBy(attachments: readonly EmailAttachment[], empty: boolean): Promise<EmailMessage['sealed']> {
 	const types = attachments.map((file) => file.type);
-	if (empty && (types.some((type) => /pkcs7-mime/.test(type)) || attachments.some((f) => /^smime\.p7m$/i.test(f.name)) || types.includes('application/pgp-encrypted'))) return 'encrypted';
+	const packed = attachments.find((file) => /pkcs7-mime/.test(file.type) || /^smime\.p7m$/i.test(file.name));
+	if (empty && packed) {
+		const start = new Uint8Array(await packed.blob.slice(0, 32).arrayBuffer());
+		return Array.from(start, (byte) => byte.toString(16).padStart(2, '0')).join().includes(SIGNED_DATA) ? 'wrapped' : 'encrypted';
+	}
+	if (empty && types.includes('application/pgp-encrypted')) return 'encrypted';
 	if (attachments.some((f) => /^winmail\.dat$/i.test(f.name) || f.type === 'application/ms-tnef')) return 'winmail';
 	if (types.some((type) => /pkcs7-signature|pgp-signature/.test(type))) return 'signed';
 	return undefined;
@@ -112,13 +126,20 @@ const people = (list: ParsedAddress[] | undefined): Person[] =>
 	(list ?? []).flatMap((entry) => (entry.group ? entry.group.map((member) => ({ name: member.name, address: member.address })) : [{ name: entry.name, address: entry.address ?? '' }]))
 		.filter((person) => person.name || person.address);
 
+/** The sending account, unless it's one of these people. */
+function sentBy(account: Person | undefined, others: readonly Person[]): Person[] {
+	if (!account?.name && !account?.address) return [];
+	const same = (other: Person) => (account.address && other.address ? account.address.toLowerCase() === other.address.toLowerCase() : account.name === other.name);
+	return others.some(same) ? [] : [account];
+}
+
 const isoDate = (text: string | undefined) => {
 	const time = Date.parse(text ?? '');
 	return Number.isNaN(time) ? (text ?? '').trim() : new Date(time).toISOString();
 };
 
 async function parseEml(bytes: Uint8Array): Promise<EmailMessage> {
-	const { default: PostalMime } = await loadPostalMime();
+	const { default: PostalMime, addressParser, decodeWords } = await loadPostalMime();
 	// Forwarded emails stay whole, as files that can be opened, instead of being mixed into this one's text.
 	const mail = await PostalMime.parse(bytes, { forceRfc822Attachments: true, maxNestingDepth: 100, maxPartCount: 5000 });
 	const attachments = mail.attachments.map((part, i) => {
@@ -127,14 +148,17 @@ async function parseEml(bytes: Uint8Array): Promise<EmailMessage> {
 	});
 	for (const [i, file] of attachments.entries())
 		if (file.type === 'message/rfc822' && !mail.attachments[i]!.filename) {
-			const subject = /^subject:[ \t]*(.+(?:\r?\n[ \t].+)*)/im.exec(await file.blob.slice(0, 65_536).text())?.[1];
-			const { decodeWords } = await loadPostalMime();
-			file.name = attachmentName(`${subject ? decodeWords(subject.replace(/\r?\n[ \t]/g, ' ')).slice(0, 80) : `message-${i + 1}`}.eml`, file.type, i);
+			const subject = /^subject:[ \t]*(.+(?:\r?\n[ \t].+)*)/im.exec(await file.blob.slice(0, 65_536).text())?.[1] ?? '';
+			file.name = attachmentName(`${fileTitle(decodeWords(subject.replace(/\r?\n[ \t]/g, ' ')), `message-${i + 1}`)}.eml`, file.type, i);
 		}
+	// The parser gives only the first of several authors.
+	const authors = mail.headers.find(({ key, value }) => key === 'from' && value)?.value;
+	const from = people(authors ? addressParser(authors) : undefined);
 	return {
 		format: 'eml',
 		subject: mail.subject ?? '',
-		from: people(mail.from && [mail.from]),
+		from,
+		sender: sentBy(people(mail.sender && [mail.sender])[0], from),
 		to: people(mail.to),
 		cc: people(mail.cc),
 		bcc: people(mail.bcc),
@@ -143,8 +167,9 @@ async function parseEml(bytes: Uint8Array): Promise<EmailMessage> {
 		text: mail.text ?? '',
 		unsafeHtml: mail.html ?? '',
 		attachments,
+		missing: [],
 		headers: mail.headers.map(({ originalKey, value }) => ({ name: originalKey, value })),
-		sealed: sealedBy(attachments, !mail.text?.trim() && !mail.html?.trim())
+		sealed: await sealedBy(attachments, !mail.text?.trim() && !mail.html?.trim())
 	};
 }
 
@@ -244,29 +269,45 @@ async function parseMsg(folder: CfbEntry, header = 32, depth = 0, charset?: stri
 	const mail = transport ? await PostalMime.parse(`${transport.replace(/^Microsoft Mail Internet Headers.*\r?\n/i, '').trimEnd()}\r\n\r\n`).catch(() => undefined) : undefined;
 
 	const attachments: EmailAttachment[] = [];
+	const missing: EmailMessage['missing'] = [];
 	for (const [i, entry] of children('__attach_version1.0_').entries()) {
 		const file = new Properties(entry, 8, message.charset);
 		const inner = file.entry(0x3701, 0x000d);
 		const name = file.text(0x3707, 0x3704, 0x3001);
 		if (inner && file.number(0x3705) !== 6) {
-			if (depth > 9) continue;
+			if (depth > 9) {
+				missing.push({ name: `${fileTitle(new Properties(inner, 24, message.charset).text(0x0037) || name, `message-${i + 1}`)}.eml`, address: '' });
+				continue;
+			}
 			const nested = await parseMsg(inner, 24, depth + 1, message.charset);
-			attachments.push(attachment({ name: `${(nested.subject || name || `message-${i + 1}`).slice(0, 80)}.eml`, type: 'message/rfc822', blob: await toEml(nested) }, i));
+			attachments.push(attachment({ name: `${fileTitle(nested.subject || name, `message-${i + 1}`)}.eml`, type: 'message/rfc822', blob: await toEml(nested) }, i));
 			continue;
 		}
 		const data = file.bytes(0x3701);
-		// Links to files on a network drive, and embedded Office objects, have nothing that can be saved.
-		if (!data) continue;
+		// Only a link to a file in the cloud or on a network drive, or an Office object that isn't a file.
+		if (!data) {
+			missing.push({ name: attachmentName(name, '', i), address: file.text(0x370d) });
+			continue;
+		}
 		attachments.push(attachment({ name, type: file.text(0x370e), blob: new Blob([data as BlobPart]), cid: file.text(0x3712) }, i));
 	}
 
-	const sender = { name: message.text(0x0c1a, 0x0042), address: smtp(message.text(0x5d01), message.text(0x0c1f), message.text(0x5d02), message.text(0x0065)) };
-	const from = sender.address ? [{ name: plainName(sender.name, sender.address), address: sender.address }] : people(mail?.from && [mail.from]);
+	const person = (name: number, ...addresses: number[]): Person => {
+		const address = smtp(...addresses.map((id) => message.text(id)));
+		return { name: plainName(message.text(name), address), address };
+	};
+	const author = person(0x0042, 0x5d02, 0x0065);
+	const account = person(0x0c1a, 0x5d01, 0x0c1f);
+	let from = author.address ? [author] : people(mail?.from && [mail.from]);
+	// Inside a company, the author may have only a name. The account it was sent from is then often the same person's.
+	if (!from.length) from = [!author.name || author.name === account.name ? account : author].filter(({ name, address }) => name || address);
+	const smime = /^IPM\.Note\.SMIME$/i.test(message.text(0x001a));
 	const names = (id: number): Person[] => message.text(id).split(';').map((name) => name.trim()).filter(Boolean).map((name) => ({ name, address: '' }));
 	const result: EmailMessage = {
 		format: 'msg',
 		subject: message.text(0x0037, 0x0070),
-		from: from.length ? from : sender.name ? [sender] : [],
+		from,
+		sender: sentBy(account, [author, ...from].filter(({ name, address }) => name || address)),
 		to: recipients.length ? of(1) : names(0x0e04),
 		cc: recipients.length ? of(2) : names(0x0e03),
 		bcc: recipients.length ? of(3) : names(0x0e02),
@@ -275,8 +316,9 @@ async function parseMsg(folder: CfbEntry, header = 32, depth = 0, charset?: stri
 		text,
 		unsafeHtml: html,
 		attachments,
+		missing,
 		headers: (mail?.headers ?? []).map(({ originalKey, value }) => ({ name: originalKey, value })),
-		sealed: /^IPM\.Note\.SMIME$/i.test(message.text(0x001a)) ? 'encrypted' : sealedBy(attachments, !text.trim() && !html.trim())
+		sealed: (await sealedBy(attachments, smime || (!text.trim() && !html.trim()))) ?? (smime ? 'encrypted' : undefined)
 	};
 	return markInline(result);
 }
@@ -285,25 +327,24 @@ export async function readEmail(file: TFile): Promise<EmailMessage> {
 	const { name, blob } = file;
 	if (!blob.size) throw new ToolError(phrase('“{name}” is empty.', { name }));
 	if (blob.size > MAX_EMAIL_BYTES) throw new ToolError(phrase('“{name}” is larger than {count} MB, the most this device can open here.', { name, count: MAX_EMAIL_BYTES / 1048576 }));
-	let bytes: Uint8Array = new Uint8Array(await blob.arrayBuffer());
+	const bytes = new Uint8Array(await blob.arrayBuffer());
 	const other = () => new ToolError(phrase('“{name}” isn’t an email file.', { name }), 'Choose a message saved as .eml or .msg.');
-	if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
-		const root = readCompound(bytes);
-		if (!root.children.some((child) => child.name.toLowerCase() === '__properties_version1.0')) throw other();
-		return parseMsg(root);
-	}
-	const head = new TextDecoder('latin1').decode(bytes.subarray(0, 8192));
-	// Apple Mail's .emlx: the message's length on a line of its own, the message, then notes for the app.
-	const length = /^(\d{1,10})[ \t]*\r?\n/.exec(head);
-	if (length && Number(length[1]) <= bytes.length) bytes = bytes.subarray(length[0].length, length[0].length + Number(length[1]));
-	const start = head.slice(length?.[0].length ?? 0).replace(/^ï»¿/, '').replace(/^>?From .*\r?\n/, '').trimStart();
-	if (head.includes('\0') || !/^[!-9;-~]+[ \t]*:/.test(start) || !/^(?:from|to|subject|date|received|message-id|mime-version|content-type|return-path|delivered-to|sender|x-[\w-]+)[ \t]*:/im.test(start)) throw other();
-	try {
-		return markInline(await parseEml(bytes));
-	} catch (error) {
-		if (error instanceof ToolError) throw error;
-		throw new ToolError(phrase('“{name}” is too complex to open safely.', { name }), (error as Error).message);
-	}
+	const read = async () => {
+		if (bytes[0] === 0xd0 && bytes[1] === 0xcf) {
+			const root = readCompound(bytes);
+			if (!root.children.some((child) => child.name.toLowerCase() === '__properties_version1.0')) throw other();
+			return parseMsg(root);
+		}
+		const head = new TextDecoder('latin1').decode(bytes.subarray(0, 8192));
+		// Apple Mail's .emlx: the message's length on a line of its own, the message, then notes for the app.
+		const length = /^(\d{1,10})[ \t]*\r?\n/.exec(head);
+		const from = length?.[0].length ?? 0;
+		// A byte order mark, a mailbox's "From " line and blank lines come before the message. The parser takes them for its text.
+		const start = head.slice(from).replace(/^(?:ï»¿|>?From (?![ \t]*:).*\r?\n|\s)+/, '');
+		if (head.includes('\0') || !/^[!-9;-~]+[ \t]*:/.test(start) || !/^(?:from|to|subject|date|received|message-id|mime-version|content-type|return-path|delivered-to|sender|x-[\w-]+)[ \t]*:/im.test(start)) throw other();
+		return markInline(await parseEml(bytes.subarray(head.length - start.length, length ? from + Number(length[1]) : undefined)));
+	};
+	return explained(read, phrase('“{name}” is too complex to open safely.', { name }), 'Save it again from the mail app it came from.');
 }
 
 const base64Lines = (bytes: Uint8Array): string => {
@@ -346,6 +387,7 @@ export async function toEml(message: EmailMessage): Promise<Blob> {
 	const [mixed, related, alternative] = marks as [string, string, string];
 
 	addresses('From', message.from);
+	addresses('Sender', message.sender);
 	addresses('To', message.to);
 	addresses('Cc', message.cc);
 	addresses('Bcc', message.bcc);
@@ -404,6 +446,11 @@ export async function toEml(message: EmailMessage): Promise<Blob> {
 	for (const item of message.attachments.filter((a) => !a.inline)) {
 		line(`--${mixed}`);
 		await file(item);
+	}
+	if (message.missing.length) {
+		line(`--${mixed}`);
+		line('Content-Disposition: attachment; filename="not-included.txt"');
+		body('text/plain', `Attachments that aren’t in this copy:\r\n${message.missing.map(missingText).join('\r\n')}\r\n`);
 	}
 	line(`--${mixed}--`);
 	return new Blob(parts, { type: 'message/rfc822' });

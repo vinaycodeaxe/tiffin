@@ -5,6 +5,8 @@
 
 const PRESET = '{\\rtf1\\ansi\\mac\\deff0\\deftab720{\\fonttbl;}{\\f0\\fnil \\froman \\fswiss \\fmodern \\fscript \\fdecor MS Sans SerifSymbolArialTimes New RomanCourier{\\colortbl\\red0\\green0\\blue0\r\n\\par \\pard\\plain\\f0\\fs20\\b\\i\\u\\tab\\tx';
 const MAX_RTF = 64 * 1024 * 1024;
+/** Outlook nests groups a few deep. Remembering the formatting around millions of them takes gigabytes. */
+const MAX_DEPTH = 1000;
 
 /** Null when it isn't compressed RTF or doesn't unpack. */
 export function unpackRtf(data: Uint8Array): Uint8Array | null {
@@ -16,13 +18,14 @@ export function unpackRtf(data: Uint8Array): Uint8Array | null {
 	if (kind !== 0x75465a4c || size > MAX_RTF) return null;
 	const window = new Uint8Array(4096);
 	for (let i = 0; i < PRESET.length; i++) window[i] = PRESET.charCodeAt(i);
-	const out = new Uint8Array(size);
+	// Two bytes stand for 17 at most, whatever size the file claims.
+	const out = new Uint8Array(Math.min(size, data.length * 9));
 	let write = PRESET.length;
 	let done = 0;
 	const put = (byte: number) => {
 		window[write] = byte;
 		write = (write + 1) % 4096;
-		if (done < size) out[done++] = byte;
+		if (done < out.length) out[done++] = byte;
 	};
 	for (let at = 16; at < data.length; ) {
 		const flags = data[at++]!;
@@ -123,6 +126,7 @@ export function readRtf(rtf: Uint8Array): { html?: string; text?: string } | nul
 		if (brace === '{') {
 			flush();
 			skip = 0;
+			if (stack.length === MAX_DEPTH) throw new Error('Too many RTF groups inside each other');
 			stack.push({ ...state });
 		} else if (brace === '}') {
 			flush();
@@ -145,7 +149,7 @@ export function readRtf(rtf: Uint8Array): { html?: string; text?: string } | nul
 			else if (word === 'u' && value !== undefined) {
 				write(String.fromCharCode(value < 0 ? value + 65_536 : value));
 				skip = state.unicodeSkip;
-			} else if (word === 'bin' && value) token.lastIndex += value;
+			} else if (word === 'bin' && value && value > 0) token.lastIndex += value;
 			else if (SYMBOLS[word] !== undefined) {
 				if (skip) skip--;
 				else write(SYMBOLS[word]);

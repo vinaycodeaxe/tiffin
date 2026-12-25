@@ -1,6 +1,11 @@
 /** An email's text, for a .txt or PDF copy. Works on HTML that has already been cleaned and written out again. */
 import type { EmailMessage, Person } from './email';
+import { formatListNumber } from './list-number';
 import type { Block, Span } from './pdf-layout';
+
+/** As in pdf-layout, except that list items bring their own numbers: a list can start anywhere, or count in letters. */
+export type EmailBlock = Exclude<Block, { kind: 'list' }> | { kind: 'list'; items: { mark: string; spans: Span[] }[] };
+type Style = Omit<Span, 'text'>;
 
 interface Node {
 	tag: string;
@@ -8,7 +13,11 @@ interface Node {
 	children: (Node | string)[];
 }
 
-const VOID = new Set(['br', 'hr', 'img', 'input', 'col']);
+const VOID = new Set(['br', 'hr', 'img', 'input', 'col', 'wbr', 'meta', 'link', 'base']);
+/** Browsers don't nest elements deeper either. */
+const MAX_DEPTH = 512;
+/** Each list or quote inside another indents all of its lines again. */
+const MAX_INDENTS = 10;
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: '\u00a0', apos: "'" };
 const decode = (text: string) =>
 	text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
@@ -16,23 +25,30 @@ const decode = (text: string) =>
 		if (!Number.isNaN(code)) return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
 		return ENTITIES[name!.toLowerCase()] ?? whole;
 	});
-const attribute = (node: Node, name: string) => decode(new RegExp(`\\b${name}="([^"]*)"`, 'i').exec(node.attrs)?.[1] ?? '');
+/** Read one after another, so that what looks like an attribute inside another one's value isn't taken for it. */
+function attribute(node: Node, name: string): string {
+	for (const [, key, double, single, bare] of node.attrs.matchAll(/([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))
+		if (key!.toLowerCase() === name) return decode(double ?? single ?? bare ?? '');
+	return '';
+}
 
 /** A browser writes tidy HTML: quotes around every attribute, and a closing tag for all that need one. */
 function parse(html: string): Node {
 	const root: Node = { tag: '', attrs: '', children: [] };
 	const open = [root];
-	for (const [, close, name, attrs, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)((?:[^>"]|"[^"]*")*)>|<!--[\s\S]*?-->|([^<]+|<)/gi)) {
+	for (const [, close, name, attrs, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)((?:[^<>"]|"[^"]*")*)>|<!--[\s\S]*?(?:-->|$)|([^<]+|<)/gi)) {
 		const parent = open.at(-1)!;
 		if (text !== undefined) parent.children.push(decode(text));
-		else if (name === undefined) continue;
-		else if (close) {
-			const at = open.findLastIndex((node) => node.tag === name.toLowerCase());
+		if (name === undefined) continue;
+		const tag = name.toLowerCase();
+		if (close) {
+			let at = open.length - 1;
+			while (at > 0 && open[at]!.tag !== tag) at--;
 			if (at > 0) open.length = at;
 		} else {
-			const node: Node = { tag: name.toLowerCase(), attrs: attrs!, children: [] };
+			const node: Node = { tag, attrs: attrs!, children: [] };
 			parent.children.push(node);
-			if (!VOID.has(node.tag)) open.push(node);
+			if (!VOID.has(node.tag) && open.length < MAX_DEPTH) open.push(node);
 		}
 	}
 	return root;
@@ -48,87 +64,189 @@ function* within(node: Node): Generator<Node> {
 
 const textOf = (node: Node | string): string => (typeof node === 'string' ? node : node.tag === 'br' ? ' ' : node.tag === 'img' ? attribute(node, 'alt') : node.children.map(textOf).join(''));
 const tidy = (text: string) => text.replace(/[\s\u00a0]+/g, ' ').trim();
-const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'dl', 'dt', 'dd', 'li', 'blockquote', 'pre', 'table', 'tr', 'td', 'th', 'tbody', 'thead', 'tfoot', 'caption', 'figure', 'figcaption', 'details', 'summary', 'hr']);
-
-/** Newsletters are laid out with tables. Only a table of short plain cells is really one. */
-function dataTable(table: Node): string[][] | null {
-	const rows: string[][] = [];
-	for (const node of within(table)) {
-		if (['table', 'ul', 'ol', 'blockquote', 'h1', 'h2', 'h3', 'pre', 'img'].includes(node.tag)) return null;
-		if (node.tag === 'tr') rows.push(node.children.filter((cell): cell is Node => typeof cell !== 'string' && (cell.tag === 'td' || cell.tag === 'th')).map((cell) => tidy(textOf(cell))));
+const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'dl', 'dt', 'dd', 'li', 'blockquote', 'pre', 'table', 'tr', 'td', 'th', 'tbody', 'thead', 'tfoot', 'caption', 'figure', 'figcaption', 'details', 'summary', 'hr', 'address', 'center', 'section', 'article', 'header', 'footer']);
+const LAYOUT = new Set(['table', 'ul', 'ol', 'blockquote', 'h1', 'h2', 'h3', 'pre', 'img']);
+/** Stops at the first one, before reading any text, so tables inside tables aren't read again for each one around them. */
+const laidOut = (node: Node): boolean => node.children.some((child) => typeof child !== 'string' && (LAYOUT.has(child.tag) || laidOut(child)));
+/** Newsletters fill space with characters that can't be seen. */
+const SEEN = /[^\s\p{Cf}\p{M}]/u;
+/** The first thing a node says, or '' when it says nothing. */
+function begins(node: Node): string {
+	for (const child of node.children) {
+		const text = (typeof child === 'string' ? child : child.tag === 'img' ? attribute(child, 'alt') : begins(child)).trim();
+		if (SEEN.test(text)) return text;
 	}
-	const filled = rows.filter((row) => row.some(Boolean));
-	const wide = filled.filter((row) => row.filter(Boolean).length > 1).length;
-	return filled.length > 1 && wide >= filled.length / 2 && filled.every((row) => row.every((cell) => cell.length < 200)) ? filled : null;
+	return '';
+}
+/** Whether there's anything to read besides pictures. */
+const worded = (node: Node): boolean => node.children.some((child) => (typeof child === 'string' ? SEEN.test(child) : worded(child)));
+
+function listMark(list: Node, n: number): string {
+	if (list.tag === 'ul') return '•';
+	const formats: Record<string, string> = { a: 'lowerLetter', A: 'upperLetter', i: 'lowerRoman', I: 'upperRoman' };
+	return `${formatListNumber(n, n > 0 && n < 4000 ? formats[attribute(list, 'type')] : undefined)}.`;
 }
 
-export function blocksFromHtml(clean: string): Block[] {
-	const blocks: Block[] = [];
+/** Blocks as the lines of a list item or a quote. */
+const asLines = (blocks: readonly EmailBlock[]): Span[] =>
+	blocks.flatMap((block, i): Span[] => [...(i ? [{ text: '\n' }] : []), ...(block.kind === 'paragraph' || block.kind === 'heading' ? block.spans : [{ text: blocksToText([block]) }])]);
+
+export const blocksFromHtml = (clean: string): EmailBlock[] => blocksOf(parse(clean));
+
+function blocksOf(root: Node): EmailBlock[] {
+	const blocks: EmailBlock[] = [];
 	let spans: Span[] = [];
-	const flush = (make: (spans: Span[]) => Block = (list) => ({ kind: 'paragraph', spans: list })) => {
+	let indents = 0;
+	const flush = (make: (spans: Span[]) => EmailBlock = (list) => ({ kind: 'paragraph', spans: list })) => {
 		const list = trim(spans);
 		spans = [];
-		if (list.length) blocks.push(make(list));
+		if (list.some((span) => SEEN.test(span.text))) blocks.push(make(list));
 	};
-	const walk = (nodes: readonly (Node | string)[], style: Omit<Span, 'text'>, make?: (spans: Span[]) => Block) => {
+	/** What these nodes say, as blocks of their own. */
+	const inside = (nodes: readonly (Node | string)[], style: Style): EmailBlock[] => {
+		flush();
+		const from = blocks.length;
+		walk(nodes, style);
+		flush();
+		return blocks.splice(from);
+	};
+	/** Newsletters are laid out with tables. Only a table of short plain cells is really one. */
+	const dataTable = (table: Node, style: Style): string[][] | null => {
+		if (laidOut(table)) return null;
+		const rows: string[][] = [];
+		for (const node of within(table)) {
+			if (node.tag !== 'tr') continue;
+			const cells = node.children.filter((cell): cell is Node => typeof cell !== 'string' && (cell.tag === 'td' || cell.tag === 'th'));
+			if (cells.some((cell) => tidy(textOf(cell)).length >= 200)) return null;
+			const row = cells.map((cell) => tidy(inside(cell.children, style).map((block) => blocksToText([block])).join(' ')));
+			if (row.some(Boolean)) rows.push(row);
+		}
+		const wide = rows.filter((row) => row.filter(Boolean).length > 1).length;
+		return rows.length > 1 && wide >= rows.length / 2 ? rows : null;
+	};
+	/** Text in <pre>, where spaces and line breaks count. */
+	const exact = (nodes: readonly (Node | string)[], style: Style) => {
+		const newLine = () => {
+			if (spans.length && !spans.at(-1)!.text.endsWith('\n')) spans.push({ text: '\n' });
+		};
+		for (const node of nodes) {
+			if (typeof node === 'string') spans.push({ ...style, text: node });
+			else if (VOID.has(node.tag)) walk([node], style);
+			else {
+				if (BLOCKS.has(node.tag)) newLine();
+				exact(node.children, node.tag === 'a' ? linked(node, style) : style);
+				if (BLOCKS.has(node.tag)) newLine();
+			}
+		}
+	};
+	const walk = (nodes: readonly (Node | string)[], style: Style) => {
 		for (const node of nodes) {
 			if (typeof node === 'string') {
 				const text = node.replace(/[ \t\r\n\f\u00a0]+/g, ' ');
 				if (text) spans.push({ ...style, text });
 				continue;
 			}
+			// Only HTML that was too much for the page's cleaning still has any of these.
+			if (['style', 'script', 'title'].includes(node.tag) || (node.attrs && /display\s*:\s*none|visibility\s*:\s*hidden/i.test(attribute(node, 'style')))) continue;
 			switch (node.tag) {
-				case 'br': spans.push({ text: '\n' }); continue;
-				case 'hr': flush(make); blocks.push({ kind: 'rule' }); continue;
+				case 'br': spans.push({ ...style, text: '\n' }); continue;
+				case 'hr': flush(); blocks.push({ kind: 'rule' }); continue;
 				case 'img': {
 					const alt = tidy(attribute(node, 'alt'));
 					if (alt) spans.push({ ...style, text: `[${alt}]` });
 					continue;
 				}
-				case 'b': case 'strong': walk(node.children, { ...style, bold: true }, make); continue;
-				case 'i': case 'em': walk(node.children, { ...style, italic: true }, make); continue;
-				case 'a': {
-					const link = attribute(node, 'href');
-					walk(node.children, /^(?:https?|mailto|tel):/i.test(link) ? { ...style, link } : style, make);
+				case 'b': case 'strong': walk(node.children, { ...style, bold: true }); continue;
+				case 'i': case 'em': walk(node.children, { ...style, italic: true }); continue;
+				// Without a sign of it, 10 to the sixth reads as 106, and a price that was struck out as the price.
+				case 'sup':
+					if (/^[-+\u2212]?\d/.test(begins(node))) spans.push({ ...style, text: '^' });
+					walk(node.children, style);
+					continue;
+				case 's': case 'strike': case 'del': {
+					const mark = { ...style, text: begins(node) && '~~' };
+					spans.push(mark);
+					walk(node.children, style);
+					spans.push(mark);
 					continue;
 				}
-				case 'pre': flush(make); blocks.push({ kind: 'code', text: textOf(node).replace(/^\n|\s+$/g, '') }); continue;
+				case 'a': {
+					const own = linked(node, style);
+					walk(node.children, own);
+					// Often a picture without a name was all there was to press.
+					if (own !== style && !begins(node)) spans.push({ ...own, text: address(own.link!) });
+					continue;
+				}
+				case 'pre': {
+					flush();
+					exact(node.children, style);
+					const text = spanText(spans.splice(0)).replace(/^\n/, '').trimEnd();
+					if (text) blocks.push({ kind: 'code', text });
+					continue;
+				}
 				case 'ul': case 'ol': {
-					flush(make);
-					const items = node.children.filter((item): item is Node => typeof item !== 'string' && item.tag === 'li').map((item) => {
-						const from = blocks.length;
-						walk(item.children, {});
-						flush();
-						const inner = blocks.splice(from);
-						return inner.flatMap((block, i): Span[] => [...(i ? [{ text: '\n' }] : []), ...('spans' in block ? block.spans : [{ text: blocksToText([block]) }])]);
-					}).filter((item) => item.length);
-					if (items.length) blocks.push({ kind: 'list', ordered: node.tag === 'ol', items });
+					if (indents >= MAX_INDENTS) break;
+					indents++;
+					const start = parseInt(attribute(node, 'start'), 10);
+					let n = Number.isNaN(start) ? 1 : start;
+					const items: { mark: string; spans: Span[] }[] = [];
+					let loose: (Node | string)[] = [];
+					// Mail apps put lists and paragraphs next to the item they belong to, and not only in it.
+					const attach = () => {
+						const inner = inside(loose, style);
+						loose = [];
+						const last = items.at(-1);
+						for (const block of inner) {
+							if (!last) blocks.push(block);
+							else for (const span of [{ text: '\n' }, ...asLines([block])]) last.spans.push(span);
+						}
+					};
+					for (const child of node.children) {
+						if (typeof child === 'string' || child.tag !== 'li') {
+							loose.push(child);
+							continue;
+						}
+						attach();
+						const mark = listMark(node, n++);
+						const lines = asLines(inside(child.children, style));
+						if (lines.length) items.push({ mark, spans: lines });
+					}
+					attach();
+					indents--;
+					if (items.length) blocks.push({ kind: 'list', items });
 					continue;
 				}
 				case 'table': {
-					flush(make);
-					const rows = dataTable(node);
-					if (rows) blocks.push({ kind: 'table', rows });
-					else walk(node.children, style, make);
-					flush(make);
+					flush();
+					const rows = dataTable(node, style);
+					if (!rows) break;
+					const caption = node.children.filter((child) => typeof child !== 'string' && child.tag === 'caption');
+					for (const block of inside(caption, style)) blocks.push(block);
+					blocks.push({ kind: 'table', rows });
 					continue;
 				}
 				case 'blockquote':
-					flush(make);
-					walk(node.children, style, (list) => ({ kind: 'quote', spans: list }));
-					flush((list) => ({ kind: 'quote', spans: list }));
+					if (indents >= MAX_INDENTS) break;
+					indents++;
+					for (const block of inside(node.children, style)) blocks.push({ kind: 'quote', spans: asLines([block]) });
+					indents--;
 					continue;
 			}
 			const heading = /^h([1-6])$/.exec(node.tag);
-			if (BLOCKS.has(node.tag)) flush(make);
-			walk(node.children, heading ? { ...style, bold: undefined } : style, make);
+			if (BLOCKS.has(node.tag)) flush();
+			walk(node.children, heading ? { ...style, bold: undefined } : style);
 			if (heading) flush((list) => ({ kind: 'heading', level: Number(heading[1]) as 1, spans: list }));
-			else if (BLOCKS.has(node.tag)) flush(make);
+			else if (BLOCKS.has(node.tag)) flush();
 		}
 	};
-	walk(parse(clean).children, {});
+	walk(root.children, {});
 	flush();
 	return blocks;
+}
+
+function linked(node: Node, style: Style): Style {
+	const link = attribute(node, 'href').trim();
+	return /^(?:https?|mailto|tel):/i.test(link) ? { ...style, link } : style;
 }
 
 /** One space between words across spans, and none around line breaks or at either end. */
@@ -152,7 +270,75 @@ function trim(spans: Span[]): Span[] {
 	return out;
 }
 
-/** Where a link goes, after its text, unless the text already says so. */
+const address = (link: string) => link.replace(/^(?:mailto|tel):/i, '');
+
+/** What nobody sees, but would break up an address: joiners, fillers, direction marks, and spaces as thin as a hair. */
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2009\u200a]/gu;
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:(?:[.@_+%-]|--)[\p{L}\p{M}\p{N}]+)*/gu;
+/** "9.30am", "S.Kumar", "B.Tech" and "bill.pdf" have a dot too, but nobody takes them for an address. */
+const isSite = (word: string) =>
+	/^www\./i.test(word) ||
+	(/\.\p{L}[\p{L}\p{M}]/u.test(word) && !/^(?:\p{Lu}\.)+\p{Lu}/u.test(word) && !/\.(?:pdf|docx?|xlsx?|pptx?|html?|js|png|jpe?g|gif|zip|txt|csv|ics)$/i.test(word));
+const siteOf = (host: string) => (URL.canParse(`http://${host}`) ? new URL(`http://${host}`).hostname.replace(/\.$/, '') : '');
+/** The same site or a part of it. evilbank.example is no part of bank.example. */
+const sameSite = (said: string, real: string) => {
+	const site = (siteOf(said) || said.toLowerCase()).replace(/^www\./, '');
+	return real === site || real.endsWith(`.${site}`) || site.endsWith(`.${real}`);
+};
+
+/** The mail addresses in a text, and every site it names, theirs too. */
+function named(text: string): { mails: string[]; sites: string[] } {
+	// After "https://" anything is a site, even if it ends like a file.
+	const words = text.replace(UNSEEN, '').normalize('NFKC').replace(/\u3002/g, '.').replace(/:\/\/(?!www\.)/gi, '://www.').match(WORD) ?? [];
+	return {
+		mails: words.filter((word) => word.includes('@') && isSite(mailHost(word))).map((word) => word.toLowerCase()),
+		// "www.bank.example@evil.example" names two.
+		sites: words.flatMap((word) => word.split('@').filter((part, i, parts) => (i === parts.length - 1 ? isSite(part) : /^www\./i.test(part))))
+	};
+}
+const mailHost = (mail: string) => mail.slice(mail.lastIndexOf('@') + 1);
+
+/** Everyone a mailto: link writes to. */
+function recipients(link: string): string[] {
+	if (!URL.canParse(link)) return [];
+	const { pathname, searchParams } = new URL(link);
+	let to = pathname;
+	try {
+		to = decodeURIComponent(pathname);
+	} catch {
+		// Taken as it's written.
+	}
+	const copies = [...searchParams].filter(([key]) => /^(?:to|cc|bcc)$/i.test(key)).map(([, value]) => value);
+	return [to, ...copies].flatMap((list) => list.split(/[,;]/)).map((person) => person.trim().toLowerCase()).filter((person) => person.includes('@') && siteOf(mailHost(person)));
+}
+
+/**
+ * Where a link really goes, when its words name another place: "bank.example" that opens evil.example. `around` also has
+ * what touches the link, for an address that is only partly in it.
+ */
+export function elsewhere(link: string, text: string, around = text): string | undefined {
+	const own = named(text);
+	const { mails, sites } = own.sites.length ? own : named(around);
+	if (/^tel:/i.test(link)) {
+		const digits = (part: string) => part.normalize('NFKC').replace(/\D/g, '');
+		const [said, real] = [digits(text), digits(link)];
+		const other = said.length > 6 && real.length > 6 && !said.includes(real.slice(-7));
+		return other || sites.length ? address(link).replace(/[^\d+]/g, '').slice(0, 20) || undefined : undefined;
+	}
+	if (/^mailto:/i.test(link)) {
+		const other = recipients(link).find((person) => (mails.length ? !mails.includes(person) : sites.some((site) => !sameSite(site, siteOf(mailHost(person))))));
+		if (!other) return undefined;
+		// The part before the @ can say anything, so it's shown only when the rest is as expected.
+		return mails.some((mail) => mailHost(mail) === mailHost(other)) ? other.replace(/[^\p{L}\p{N}.@_+-]/gu, '').slice(-100) : siteOf(mailHost(other));
+	}
+	const real = URL.canParse(link) ? siteOf(new URL(link).host) : '';
+	return real && sites.some((site) => !sameSite(site, real)) ? real : undefined;
+}
+
+/** An address without what doesn't change where it goes. */
+const plain = (text: string) => text.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '').replace(/^[^/?#]+/, (host) => host.toLowerCase());
+
+/** Where a link goes, after its text, unless that is the same address and nothing else. */
 export function spanText(spans: readonly Span[]): string {
 	let out = '';
 	spans.forEach((span, i) => {
@@ -160,19 +346,18 @@ export function spanText(spans: readonly Span[]): string {
 		if (!span.link || spans[i + 1]?.link === span.link) return;
 		let shown = '';
 		for (let j = i; j >= 0 && spans[j]!.link === span.link; j--) shown = spans[j]!.text + shown;
-		const target = span.link.replace(/^mailto:|^tel:/i, '');
-		const plain = (text: string) => text.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
-		if (!plain(shown).includes(plain(target))) out += ` (${target})`;
+		const target = address(span.link);
+		if (plain(shown) !== plain(target)) out += ` (${target})`;
 	});
 	return out;
 }
 
-export function blocksToText(blocks: readonly Block[]): string {
+export function blocksToText(blocks: readonly EmailBlock[]): string {
 	return blocks.map((block) => {
 		switch (block.kind) {
 			case 'heading': case 'paragraph': return spanText(block.spans);
 			case 'quote': return spanText(block.spans).split('\n').map((line) => `> ${line}`).join('\n');
-			case 'list': return block.items.map((item, i) => `${block.ordered ? `${i + 1}.` : '•'} ${spanText(item).replace(/\n/g, '\n  ')}`).join('\n');
+			case 'list': return block.items.map(({ mark, spans }) => `${mark} ${spanText(spans).replace(/\n/g, '\n  ')}`).join('\n');
 			case 'table': return block.rows.map((row) => row.join(' | ')).join('\n');
 			case 'code': return block.text;
 			case 'rule': return '----';
@@ -182,12 +367,19 @@ export function blocksToText(blocks: readonly Block[]): string {
 }
 
 /** Plain text keeps its lines. A blank line starts a new paragraph. */
-export function blocksFromText(text: string): Block[] {
-	return text.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n+/).map((part) => part.replace(/[ \t]+$/gm, '')).filter((part) => part.trim())
-		.map((part) => ({ kind: 'paragraph', spans: [{ text: part.replace(/^\n+|\n+$/g, '') }] }));
+export function blocksFromText(text: string): EmailBlock[] {
+	return text.split(/\r\n?|\n/).map((line) => line.trimEnd()).join('\n').split(/\n{2,}/).filter((part) => part.trim())
+		.map((part) => ({ kind: 'paragraph', spans: [{ text: part.replace(/^\n|\n$/g, '') }] }));
+}
+
+/** What a PDF copy says: the HTML as the page shows it. With nothing but pictures in it, the plain text says more. */
+export function emailBlocks(text: string, clean = ''): EmailBlock[] {
+	const root = parse(clean);
+	return [...blocksOf(root), ...(worded(root) ? [] : blocksFromText(text))];
 }
 
 export const personText = ({ name, address }: Person) => (name && address ? `${name} <${address}>` : name || address);
+export const missingText = ({ name, address }: EmailMessage['missing'][number]) => (address ? `${name} (${address})` : name);
 
 /** The moment it was sent, in this device's time zone, or the header as it was. */
 export function sentText(date: string, timeZone?: string): string {
@@ -198,14 +390,19 @@ export function sentText(date: string, timeZone?: string): string {
 
 export function detailRows(message: EmailMessage, timeZone?: string): [string, string][] {
 	const list = (people: Person[]) => people.map(personText).join(', ');
-	const files = message.attachments.filter((file) => !file.inline).map((file) => file.name).join(', ');
+	const files = (inline: boolean) => message.attachments.filter((file) => file.inline === inline).map((file) => file.name);
 	return ([
-		['From', list(message.from)], ['To', list(message.to)], ['Cc', list(message.cc)], ['Bcc', list(message.bcc)],
-		['Date', message.date && sentText(message.date, timeZone)], ['Subject', message.subject], ['Attachments', files]
+		['From', list(message.from)], ['Sent by', list(message.sender)], ['Reply-To', list(message.replyTo)],
+		['To', list(message.to)], ['Cc', list(message.cc)], ['Bcc', list(message.bcc)],
+		['Date', message.date && sentText(message.date, timeZone)], ['Subject', message.subject], ['Attachments', files(false).join(', ')],
+		['Not included', [...files(true), ...message.missing.map(missingText)].join(', ')]
 	] satisfies [string, string][]).filter(([, value]) => value);
 }
 
-export function emailText(message: EmailMessage, blocks: readonly Block[], timeZone?: string): string {
+/** A .txt copy. Plain text stays exactly as it is, and stands in for HTML that has only pictures. */
+export function emailText(message: EmailMessage, clean = '', timeZone?: string): string {
 	const head = detailRows(message, timeZone).map(([name, value]) => `${name}: ${value.replace(/\s+/g, ' ')}`).join('\n');
-	return `${head}\n\n${message.unsafeHtml || !message.text ? blocksToText(blocks) : message.text.replace(/\r\n?/g, '\n').trimEnd()}\n`;
+	const root = parse(clean);
+	const body = [blocksToText(blocksOf(root)), worded(root) ? '' : message.text.replace(/\r\n?/g, '\n').trimEnd()].filter(Boolean).join('\n\n');
+	return `${head}\n\n${body}\n`;
 }
