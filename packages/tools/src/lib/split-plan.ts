@@ -48,12 +48,15 @@ export interface KeyFrames {
  */
 export async function quickCuts(duration: number, choice: SplitChoice, keys: KeyFrames): Promise<number[]> {
 	const targets = 'parts' in choice ? exactCuts(duration, choice) : null;
+	// The picture can start after the sound. A cut at the first key frame would leave a part with only sound.
+	const first = (await keys.after(-Infinity)) ?? 0;
 	const cuts: number[] = [];
 	let from = 0;
 	for (let i = 0; targets ? i < targets.length : duration - from > (choice as { seconds: number }).seconds + LEFTOVER; i++) {
 		const target = targets ? targets[i]! : from + (choice as { seconds: number }).seconds;
+		const shown = Math.max(from, first);
 		let cut = await keys.before(target + CLOSE);
-		if (cut === null || cut <= from + CLOSE) cut = await keys.after(Math.max(from, targets ? 0 : target) + CLOSE);
+		if (cut === null || cut <= shown + CLOSE) cut = await keys.after(Math.max(shown, targets ? 0 : target) + CLOSE);
 		if (cut === null || duration - cut < CLOSE) break;
 		cuts.push(cut);
 		checkCount(cuts.length + 1);

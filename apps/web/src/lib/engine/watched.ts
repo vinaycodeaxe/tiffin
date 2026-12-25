@@ -12,7 +12,11 @@ export async function runWatched(
 	tool: ToolMeta,
 	files: TFile[],
 	params: Params,
-	{ signal, onProgress }: { signal: AbortSignal; onProgress?: JobHooks['onProgress'] }
+	{
+		signal,
+		onStart,
+		onProgress
+	}: Pick<JobHooks, 'signal' | 'onStart'> & Partial<Pick<JobHooks, 'onProgress'>>
 ): Promise<TFile[]> {
 	signal.throwIfAborted();
 	const controller = new AbortController();
@@ -25,6 +29,7 @@ export async function runWatched(
 			signal: controller.signal,
 			onLog: () => {},
 			onStart() {
+				onStart?.();
 				// Second by second: one timer for the whole minute goes off as soon as a frozen page wakes up.
 				clock = setInterval(() => {
 					silent = document.hidden ? 0 : silent + 1;
@@ -39,7 +44,7 @@ export async function runWatched(
 	} catch (error) {
 		if (silent < PATIENCE || signal.aborted) throw error;
 		throw new ToolError(
-			'This stopped responding, so nothing was saved. Try a shorter file or another browser.'
+			'The video stopped responding. Nothing was saved. Try a shorter clip or another browser.'
 		);
 	} finally {
 		clearInterval(clock);

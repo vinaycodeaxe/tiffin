@@ -438,7 +438,7 @@
 		if (!changed) return;
 		// Closing or reloading the page gets the browser's own question instead.
 		if (
-			navigation.willUnload ||
+			navigation.type === 'leave' ||
 			!confirm(tr('Leave without downloading your changes to the subtitles?'))
 		)
 			navigation.cancel();

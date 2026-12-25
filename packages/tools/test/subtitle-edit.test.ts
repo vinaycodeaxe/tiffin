@@ -90,6 +90,16 @@ describe('a WebVTT file saved again', () => {
 		expect(again('Up here\n&nbsp;')[1]).toBe('Up here\n&nbsp;');
 	});
 
+	it('keeps words in braces, which only SRT players take for codes', () => {
+		for (const words of ['Type {\\bf hello} to make it bold', 'printf("{\\n}")']) expect(again(words)).toEqual([words, words]);
+		const { cues } = open(vtt('{\\an8}Up'));
+		expect(visibleText(cues[0]!)).toBe('Up');
+		expect(saveSubtitles(cues, 'vtt')).toContain('00:00:04.000 line:0\nUp\n');
+		const srt = cue(1, 0, 1000, '{\\i1}Hello{\\i0}');
+		expect(visibleText(srt)).toBe('Hello');
+		expect(saveSubtitles([srt], 'vtt')).toContain('00:00:01.000\nHello\n');
+	});
+
 	it('asks the browser for the names it does not know', () => {
 		const names: Record<string, string> = { '&eacute;': 'é', '&notit;': '¬it;' };
 		vi.stubGlobal('VTTCue', class {
@@ -197,6 +207,12 @@ describe('repairing timing', () => {
 		expect(splitCue(cue(1, 0, 1000, 'one\ntwo three four'), 2).map((c) => c.text)).toEqual(['one', 'two three four']);
 		expect(splitCue(cue(1, 0, 1000, '你好世界😀😀'), 2).map((c) => c.text)).toEqual(['你好世界', '😀😀']);
 		expect(() => splitCue(cue(1, 0, 1000, 'a'), 2)).toThrow(/too little/);
+	});
+
+	it('splits a line with a very long gap at once', () => {
+		const started = performance.now();
+		expect(splitCue(cue(1, 0, 1000, `0${' '.repeat(80_000)}:`), 2).map((c) => c.text)).toEqual(['0', ':']);
+		expect(performance.now() - started).toBeLessThan(1000);
 	});
 
 	it('merges neighbours onto two rows, or one when they already have several', () => {

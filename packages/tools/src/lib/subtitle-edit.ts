@@ -216,10 +216,13 @@ export function readStamp(text: string): number | null {
 	return clock(undefined, m[1], m[2], m[3], m[4]);
 }
 
+/** SubRip players hide codes such as {\an8} and {\i1}. In WebVTT, braces are only text, apart from positions left over from SubRip. */
+const braces = (coded?: boolean) => (coded ? /\{\\an[1-9]\}/g : /\{\\[^{}]*\}/g);
+
 function vttCue(cue: EditCue): { text: string; settings?: string } {
 	// SubRip players put {\an7}–{\an9} at the top. WebVTT says so in its settings instead.
 	const top = /\{\\an[789]\}/.test(cue.text);
-	const plain = cue.text.replace(/\{\\[^{}]*\}/g, '').replace(/<\/?font[^<>]*>/gi, '');
+	const plain = cue.text.replace(braces(cue.coded), '').replace(/<\/?font[^<>]*>/gi, '');
 	const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 	const text = plain
 		.split(TAGS)
@@ -312,21 +315,24 @@ export function fixOverlaps(cues: EditCue[]): { cues: EditCue[]; trimmed: number
 
 /** Text without tags, as it appears on screen. */
 export function visibleText({ text, coded }: Pick<EditCue, 'text' | 'coded'>): string {
-	const words = text.split(/<[^<>]*>|\{\\[^{}]*\}/);
+	const words = text.replace(braces(coded), '').split(/<[^<>]*>/);
 	return (coded ? words.map(release) : words).join('');
 }
 
 /** Splits at `caret` when it is inside the text, otherwise at the natural break nearest the middle. */
 export function splitCue(cue: EditCue, id: number, caret?: number): [EditCue, EditCue] {
 	const { text } = cue;
-	const inside = (at: number) => text.slice(0, at).trim() !== '' && text.slice(at).trim() !== '';
+	// Both halves need words, so the cut falls between the first and the last one.
+	const start = text.length - text.trimStart().length;
+	const end = text.trimEnd().length;
+	const inside = (at: number) => at > start && at < end;
 	let at = caret ?? -1;
 	if (at < 0 || !inside(at)) {
 		const middle = text.length / 2;
 		// A line break beats the end of a sentence, which beats a space.
 		const breaks = [/\n/g, /[.!?…。！？]\s*/g, /[\s,;:、，]+/g].map((kind) => [...text.matchAll(kind)].map((m) => m.index + m[0].length).filter(inside));
 		const options = breaks.find((list) => list.length) ?? [...text].reduce<number[]>((list, ch) => (list.push((list.at(-1) ?? 0) + ch.length), list), []).filter(inside);
-		at = options.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0] ?? -1;
+		at = options.reduce((best, option) => (Math.abs(option - middle) < Math.abs(best - middle) ? option : best), options[0] ?? -1);
 	}
 	if (at < 0) throw new ToolError('This line has too little text to split.');
 	const before = visibleText({ ...cue, text: text.slice(0, at) }).trim().length;

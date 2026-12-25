@@ -41,6 +41,14 @@ describe('split plans', () => {
 		expect(await quickCuts(100, { seconds: 10 }, keysAt(0))).toEqual([]);
 	});
 
+	it('never cuts at the first key frame, which would leave a part with only sound', async () => {
+		expect(await quickCuts(20, { seconds: 5 }, keysAt(0.04, 10.04))).toEqual([10.04]);
+		expect(await quickCuts(20, { parts: 4 }, keysAt(0.04, 10.04))).toEqual([10.04]);
+		expect(await quickCuts(65, { seconds: 30 }, keysAt(0.08))).toEqual([]);
+		// A video trimmed on a phone can have its first key frame before the start.
+		expect(await quickCuts(20, { seconds: 5 }, keysAt(-2, 3, 8, 13))).toEqual([3, 8, 13]);
+	});
+
 	it('keeps equal parts in order even when several cuts share a key frame', async () => {
 		expect(await quickCuts(12, { parts: 4 }, keysAt(0, 1, 2, 7, 8, 9))).toEqual([2, 7, 9]);
 		expect(await quickCuts(12, { parts: 4 }, keysAt(0, 6))).toEqual([6]);
@@ -97,19 +105,26 @@ describe('quick splitting', () => {
 		expect(logs[1]).toMatch(/slightly early/);
 	});
 
-	/** The clip's picture twice over, starting late and with a gap between, so that its key frames miss round times by a hair. */
-	async function twice(start: number, gap: number) {
-		const input = new M.Input({ source: new M.BlobSource(clip('mp4').blob), formats: M.ALL_FORMATS });
-		const track = (await input.getPrimaryVideoTrack())!;
-		const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
-		const source = new M.EncodedVideoPacketSource((await track.getCodec())!);
-		output.addVideoTrack(source);
+	/** The clip's picture at each of these times in turn, and its sound from the start if wanted. */
+	async function remake(starts: number[], ext = 'mp4', sound = false) {
+		const input = new M.Input({ source: new M.BlobSource(clip(ext).blob), formats: M.ALL_FORMATS });
+		const video = (await input.getPrimaryVideoTrack())!;
+		const audio = sound ? await input.getPrimaryAudioTrack() : null;
+		const output = new M.Output({ format: ext === 'mp4' ? new M.Mp4OutputFormat() : new M.WebMOutputFormat(), target: new M.BufferTarget() });
+		const pictures = new M.EncodedVideoPacketSource((await video.getCodec())!);
+		const sounds = audio && new M.EncodedAudioPacketSource((await audio.getCodec())!);
+		output.addVideoTrack(pictures);
+		if (sounds) output.addAudioTrack(sounds);
 		await output.start();
-		const decoderConfig = (await track.getDecoderConfig()) ?? undefined;
-		for (const later of [start, start + 1.25 + gap])
-			for await (const packet of new M.EncodedPacketSink(track).packets()) await source.add(packet.clone({ timestamp: packet.timestamp + later }), { decoderConfig });
+		const decoderConfig = (await video.getDecoderConfig()) ?? undefined;
+		for (const start of starts)
+			for await (const packet of new M.EncodedPacketSink(video).packets()) await pictures.add(packet.clone({ timestamp: packet.timestamp + start }), { decoderConfig });
+		if (audio && sounds) {
+			const decoderConfig = (await audio.getDecoderConfig()) ?? undefined;
+			for await (const packet of new M.EncodedPacketSink(audio).packets()) if (packet.timestamp >= 0) await sounds.add(packet, { decoderConfig });
+		}
 		await output.finalize();
-		return file('late.mp4', 'video/mp4', output.target.buffer!);
+		return file(`late.${ext}`, `video/${ext}`, output.target.buffer!);
 	}
 
 	it.each([
@@ -117,12 +132,23 @@ describe('quick splitting', () => {
 		['exact', 0, 0.0003],
 		['exact', 0.092, 0]
 	])('shows every picture once when a cut lands beside its key frame (%s, starting at %f s)', async (method, start, gap) => {
-		const source = await twice(start, gap);
+		// Twice over with a gap between, so that the key frames miss round times by a hair.
+		const source = await remake([start, start + 1.25 + gap]);
 		const parts = await run([source], { by: 'parts', parts: 2, method }, ctx());
 		expect(parts).toHaveLength(2);
 		const pieces = await Promise.all(parts.map((p) => packets(p.blob)));
 		expect(pieces.map((p) => p.video.length)).toEqual([30, 30]);
 		expect(pieces.flatMap((p) => p.video.map((v) => v.data))).toEqual((await packets(source.blob)).video.map((v) => v.data));
+	});
+
+	it.each(['mp4', 'webm'])('gives every %s part a picture when the sound starts first', async (ext) => {
+		const source = await remake([0.04], ext, true);
+		const parts = await run([source], { by: 'parts', parts: 4, method: 'quick' }, ctx());
+		const pieces = await Promise.all(parts.map((p) => packets(p.blob)));
+		expect(pieces.map((p) => p.video[0]?.key)).toEqual([true, true, true]);
+		const original = await packets(source.blob);
+		expect(pieces.flatMap((p) => p.video.map((v) => v.data))).toEqual(original.video.map((v) => v.data));
+		expect(pieces.flatMap((p) => p.audio.map((a) => a.data))).toEqual(original.audio.map((a) => a.data));
 	});
 
 	it('leaves a short video in one part and says so', async () => {

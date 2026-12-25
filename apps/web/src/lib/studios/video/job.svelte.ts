@@ -1,5 +1,12 @@
 import { onDestroy } from 'svelte';
-import { ToolError, type Params, type TFile, type ToolMeta, type UiMessage } from '@tiffin/core';
+import {
+	ToolError,
+	uiLabel,
+	type Params,
+	type TFile,
+	type ToolMeta,
+	type UiMessage
+} from '@tiffin/core';
 import { runWatched } from '#lib/engine/watched.js';
 import { fileError } from '#lib/files.js';
 
@@ -30,10 +37,13 @@ export class MediaJob {
 		this.error = '';
 		this.busy = true;
 		this.progress = 0;
-		this.status = status;
+		this.status = uiLabel('Waiting for another task to finish…');
 		try {
 			const out = await runWatched(this.tool, files, params, {
 				signal,
+				onStart: () => {
+					if (!signal.aborted) this.status = status;
+				},
 				onProgress: (fraction, message) => {
 					if (signal.aborted) return;
 					this.progress = fraction;
