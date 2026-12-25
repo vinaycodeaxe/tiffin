@@ -150,7 +150,13 @@ export async function dropUnused(doc: PDFDocument): Promise<boolean> {
 }
 
 export async function savePdf(doc: PDFDocument): Promise<Uint8Array> {
-	return doc.save({ useObjectStreams: true, addDefaultPage: false });
+	try {
+		return await doc.save({ useObjectStreams: true, addDefaultPage: false });
+	} catch (error) {
+		// The first standard for archive PDFs, PDF/A-1, doesn't allow packed objects, so pdf-lib refuses to write them.
+		if (!/PDF\/A-1\b/.test(String((error as Error | undefined)?.message))) throw error;
+		return doc.save({ useObjectStreams: false, addDefaultPage: false });
+	}
 }
 
 export const PDF_MIME = 'application/pdf';
