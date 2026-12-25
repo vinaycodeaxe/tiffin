@@ -63,18 +63,18 @@ export const popularTools: Record<Category, string[]> = {
 	],
 	text: [
 		'text.count',
+		'text.grammar',
+		'text.notepad',
 		'text.typing',
 		'text.handwriting',
-		'text.case',
-		'text.clean',
-		'text.markdown'
+		'text.case'
 	],
 	data: [
 		'data.csv-json',
+		'data.merge-sheets',
 		'data.csv-clean',
 		'data.csv-studio',
 		'data.json-format',
-		'data.table-chart',
 		'data.sql'
 	],
 	dev: ['dev.format', 'dev.diff', 'dev.regex', 'dev.base64', 'dev.jwt', 'dev.color'],
@@ -91,16 +91,16 @@ export const popularTools: Record<Category, string[]> = {
 		'archive.unzip',
 		'archive.extract',
 		'archive.zip-encrypt',
-		'archive.rename',
-		'archive.duplicates'
+		'archive.email',
+		'archive.rename'
 	],
 	utility: [
 		'utility.qr',
 		'utility.invoice',
 		'utility.application',
+		'utility.flashcards',
 		'utility.rent-receipt',
-		'utility.wheel',
-		'utility.barcode'
+		'utility.wheel'
 	],
 	calculator: ['calc.percentage', 'calc.age', 'calc.emi', 'calc.gst', 'calc.cgpa', 'calc.units']
 };

@@ -17,9 +17,9 @@ export const guides: Record<Category, Guide> = {
 			'Merge, shrink, sign, convert and tidy up PDFs in your browser. Bank statements, certificates and contracts stay on your device while you work on them.',
 		jobs: [
 			{ label: 'Get a PDF under 200 KB', tool: 'pdf.compress' },
-			{ label: 'Split a PDF to fit an upload limit', tool: 'pdf.split' },
+			{ label: 'Rescue a PDF that won’t open', tool: 'pdf.repair' },
 			{ label: 'Delete, rotate or reorder pages', tool: 'pdf.pages' },
-			{ label: 'Turn a PDF into slides you can edit', tool: 'pdf.to-powerpoint' },
+			{ label: 'Make a form people can fill in', tool: 'pdf.form-maker' },
 			{ label: 'Make a scan searchable', tool: 'pdf.ocr' },
 			{ label: 'Save a WhatsApp chat as a PDF', tool: 'pdf.whatsapp' }
 		],
@@ -38,13 +38,13 @@ export const guides: Record<Category, Guide> = {
 	office: {
 		title: 'Office file converters',
 		summary:
-			'Turn Word, Excel and PowerPoint files into PDFs, bring old formats up to date and switch between Microsoft Office and OpenDocument. You need neither program.',
+			'Turn Word, Excel and PowerPoint files into PDFs, compare two versions of a document, bring old formats up to date and switch between Microsoft Office and OpenDocument. You need neither program.',
 		jobs: [
 			{ label: 'Send a Word file that looks the same everywhere', tool: 'office.word-to-pdf' },
 			{ label: 'Fit a wide spreadsheet on the page', tool: 'office.excel-to-pdf' },
-			{ label: 'Share slides as a PDF', tool: 'office.powerpoint-to-pdf' },
+			{ label: 'See what changed in a contract', tool: 'office.compare-word' },
 			{ label: 'Open a CSV in Excel with the right columns', tool: 'office.csv-to-excel' },
-			{ label: 'Update an old .doc file', tool: 'office.doc-to-docx' },
+			{ label: 'Prepare a document for an AI chat', tool: 'office.to-markdown' },
 			{ label: 'Make a presentation small enough to email', tool: 'office.compress' }
 		],
 		notes: [
@@ -80,14 +80,14 @@ export const guides: Record<Category, Guide> = {
 	media: {
 		title: 'Video & audio tools',
 		summary:
-			'Make a clip small enough for WhatsApp, trim it, change its format or save just the sound. Large recordings open straight from your device, so there is no upload to wait for.',
+			'Make a clip small enough for WhatsApp, trim it, add music or subtitles, change its format or save just the sound. Large recordings open straight from your device, so there is no upload to wait for.',
 		jobs: [
 			{ label: 'Send a video on WhatsApp or by email', tool: 'media.compress' },
-			{ label: 'Save a video’s sound as MP3', tool: 'media.extract-audio' },
-			{ label: 'Test your microphone and camera before a call', tool: 'media.device-test' },
-			{ label: 'Record your screen', tool: 'media.record' },
-			{ label: 'Hide part of a screen recording', tool: 'media.redact' },
-			{ label: 'Take hum and hiss out of a recording', tool: 'media.denoise' }
+			{ label: 'Put a song under a video', tool: 'media.add-music' },
+			{ label: 'Cut a video into parts for a status', tool: 'media.split' },
+			{ label: 'Make a video from your photos', tool: 'media.slideshow' },
+			{ label: 'Tune a guitar', tool: 'media.tuner' },
+			{ label: 'Test your microphone and camera before a call', tool: 'media.device-test' }
 		],
 		notes: [
 			uiLabel(
@@ -123,13 +123,13 @@ export const guides: Record<Category, Guide> = {
 	text: {
 		title: 'Text tools',
 		summary:
-			'Count words, test your typing speed, turn notes into handwriting, change case and tidy up lists. Paste your text or open a file.',
+			'Count words, check English grammar, keep private notes, test your typing speed and tidy up lists. Paste your text or open a file.',
 		jobs: [
 			{ label: 'Check the word count of an essay', tool: 'text.count' },
+			{ label: 'Correct spelling and grammar in English', tool: 'text.grammar' },
+			{ label: 'Keep notes that stay on this device', tool: 'text.notepad' },
 			{ label: 'Practise for a typing exam', tool: 'text.typing' },
-			{ label: 'Turn typed notes into handwriting', tool: 'text.handwriting' },
 			{ label: 'Remove duplicate lines from a list', tool: 'text.clean' },
-			{ label: 'Find words you repeat too often', tool: 'text.repetition' },
 			{ label: 'Pull email addresses out of notes', tool: 'text.list' }
 		],
 		notes: [
@@ -144,14 +144,14 @@ export const guides: Record<Category, Guide> = {
 	data: {
 		title: 'CSV, JSON & SQL tools',
 		summary:
-			'Clean up a CSV export, convert it to JSON or Excel, query it with SQL or draw a chart from it. Customer lists and sales figures stay on your device.',
+			'Merge or compare spreadsheets, clean up a CSV export, convert it to JSON or Excel, query it with SQL or draw a chart from it. Customer lists and sales figures stay on your device.',
 		jobs: [
-			{ label: 'Turn a CSV into JSON', tool: 'data.csv-json' },
-			{ label: 'Remove duplicate and empty rows', tool: 'data.csv-clean' },
+			{ label: 'Combine several Excel or CSV files', tool: 'data.merge-sheets' },
+			{ label: 'See what changed between two spreadsheets', tool: 'data.compare-sheets' },
+			{ label: 'Open contacts from a phone in Excel', tool: 'data.contacts' },
+			{ label: 'Look inside a .db or .sqlite file', tool: 'data.sqlite' },
 			{ label: 'Find out why a CSV won’t import', tool: 'data.csv-validator' },
-			{ label: 'Query a file with SQL', tool: 'data.sql' },
-			{ label: 'Make a chart from a table', tool: 'data.table-chart' },
-			{ label: 'Create sample records for testing', tool: 'data.sample-data' }
+			{ label: 'Make a chart from a table', tool: 'data.table-chart' }
 		],
 		notes: [
 			uiLabel(
@@ -172,7 +172,7 @@ export const guides: Record<Category, Guide> = {
 			{ label: 'Read what is inside a JWT', tool: 'dev.jwt' },
 			{ label: 'Understand a cron schedule', tool: 'dev.cron' },
 			{ label: 'Turn JSON into TypeScript types', tool: 'dev.json-types' },
-			{ label: 'Check the contrast of two colours', tool: 'dev.color' }
+			{ label: 'Turn a cURL command into code', tool: 'dev.curl' }
 		],
 		notes: [
 			uiLabel(
@@ -188,8 +188,8 @@ export const guides: Record<Category, Guide> = {
 		jobs: [
 			{ label: 'Create a strong password', tool: 'security.password' },
 			{ label: 'Remove your name from a document’s properties', tool: 'security.scrub' },
-			{ label: 'Lock a file with a passphrase', tool: 'security.encrypt' },
-			{ label: 'Check that a download is intact', tool: 'security.checksum' },
+			{ label: 'Clean a network recording before you share it', tool: 'security.har' },
+			{ label: 'Check the dates in an SSL certificate file', tool: 'security.certificate' },
 			{ label: 'Remove tracking from a link', tool: 'security.clean-link' },
 			{ label: 'Take personal details out of a text', tool: 'security.text-redactor' }
 		],
@@ -205,11 +205,11 @@ export const guides: Record<Category, Guide> = {
 	archive: {
 		title: 'ZIP & file tools',
 		summary:
-			'Create and open archives, rename files in bulk, find duplicates and see what fills a folder. You get copies and reports; your original files are never changed.',
+			'Create and open archives, read saved emails, rename files in bulk, find duplicates and see what fills a folder. You get copies and reports; your original files are never changed.',
 		jobs: [
 			{ label: 'Put files into one ZIP', tool: 'archive.zip' },
 			{ label: 'Open a RAR or 7z file', tool: 'archive.extract' },
-			{ label: 'Put a password on a ZIP', tool: 'archive.zip-encrypt' },
+			{ label: 'Read a saved email (.eml or .msg)', tool: 'archive.email' },
 			{ label: 'Rename many files at once', tool: 'archive.rename' },
 			{ label: 'Find duplicate files', tool: 'archive.duplicates' },
 			{ label: 'See which folder takes up the space', tool: 'archive.storage' }
@@ -226,14 +226,14 @@ export const guides: Record<Category, Guide> = {
 	utility: {
 		title: 'Everyday tools',
 		summary:
-			'Make a QR code or an invoice, check files for an application form, print barcodes or time a study session. Small jobs, done without an account.',
+			'Make a QR code or an invoice, check files for an application form, study with flashcards or plan a meeting. Small jobs, done without an account.',
 		jobs: [
 			{ label: 'Share your Wi-Fi with a QR code', tool: 'utility.qr' },
-			{ label: 'Make a GST invoice', tool: 'utility.invoice' },
 			{ label: 'Check photos and PDFs for an exam form', tool: 'utility.application' },
-			{ label: 'Make rent receipts for the whole year', tool: 'utility.rent-receipt' },
-			{ label: 'Pick a winner at random', tool: 'utility.wheel' },
-			{ label: 'Time study sessions and breaks', tool: 'utility.timer' }
+			{ label: 'Learn words with flashcards', tool: 'utility.flashcards' },
+			{ label: 'Make a certificate for everyone in a class', tool: 'utility.certificates' },
+			{ label: 'Put an event in everyone’s calendar', tool: 'utility.calendar' },
+			{ label: 'Find a time to meet across time zones', tool: 'utility.meeting' }
 		],
 		notes: [
 			uiLabel(
@@ -251,8 +251,8 @@ export const guides: Record<Category, Guide> = {
 		jobs: [
 			{ label: 'Turn a CGPA into a percentage', tool: 'calc.cgpa' },
 			{ label: 'See how many classes you can miss', tool: 'calc.attendance' },
-			{ label: 'Check the age limit for an exam', tool: 'calc.age' },
-			{ label: 'See what a loan really costs', tool: 'calc.emi' },
+			{ label: 'Convert bigha to acres', tool: 'calc.land' },
+			{ label: 'Work out how much paint to buy', tool: 'calc.paint-tiles' },
 			{ label: 'Work out what a fixed deposit pays', tool: 'calc.deposits' },
 			{ label: 'Write an amount in words', tool: 'calc.number-words' }
 		],

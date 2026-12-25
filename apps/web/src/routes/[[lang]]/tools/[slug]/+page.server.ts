@@ -115,7 +115,13 @@ const related: Record<string, string[]> = {
 	'pdf.whatsapp': ['pdf.merge', 'pdf.protect', 'pdf.redact', 'security.text-redactor'],
 	'pdf.protect': ['pdf.unlock', 'pdf.inspect', 'pdf.redact', 'security.encrypt'],
 	'pdf.unlock': ['pdf.protect', 'pdf.inspect', 'security.decrypt', 'archive.unzip'],
-	'archive.unzip': ['archive.zip', 'archive.zip-encrypt', 'archive.extract', 'security.checksum'],
+	'archive.unzip': [
+		'archive.zip',
+		'archive.zip-encrypt',
+		'archive.extract',
+		'security.checksum',
+		'archive.email'
+	],
 	'security.scrub': ['security.spreadsheet', 'security.file-type', 'image.exif', 'pdf.redact'],
 	'pdf.redact': [
 		'security.text-redactor',
@@ -206,7 +212,13 @@ const related: Record<string, string[]> = {
 		'data.csv-studio',
 		'data.merge-sheets'
 	],
-	'archive.email': ['data.contacts', 'utility.calendar', 'archive.zip', 'pdf.merge'],
+	'archive.email': [
+		'data.contacts',
+		'utility.calendar',
+		'utility.email-signature',
+		'archive.zip',
+		'pdf.merge'
+	],
 	'utility.calendar': ['dev.timestamp', 'data.contacts', 'dev.cron', 'archive.email'],
 	'data.ctf-results': [
 		'data.csv-validator',
@@ -241,7 +253,14 @@ const related: Record<string, string[]> = {
 		'calc.cgpa'
 	],
 	'text.typing': ['text.count', 'utility.timer', 'text.handwriting', 'text.repetition'],
-	'text.handwriting': ['text.markdown', 'text.styled', 'text.typing', 'pdf.merge', 'pdf.compress'],
+	'text.handwriting': [
+		'text.markdown',
+		'text.styled',
+		'text.typing',
+		'pdf.merge',
+		'pdf.compress',
+		'utility.paper'
+	],
 	'image.name-date': [
 		'image.passport',
 		'utility.application',
@@ -295,7 +314,14 @@ const related: Record<string, string[]> = {
 		'utility.word-search'
 	],
 	'utility.wheel': ['utility.draw', 'utility.timer', 'text.list', 'text.clean'],
-	'utility.qr': ['utility.barcode', 'utility.invoice', 'image.to-svg', 'image.svg-to-png'],
+	'utility.qr': [
+		'utility.barcode',
+		'utility.invoice',
+		'image.to-svg',
+		'image.svg-to-png',
+		'data.contacts',
+		'utility.email-signature'
+	],
 	'utility.paper': ['utility.word-search', 'utility.flashcards', 'pdf.layout', 'pdf.nup'],
 	'utility.word-search': [
 		'utility.flashcards',
@@ -323,7 +349,7 @@ const related: Record<string, string[]> = {
 	'calc.integers': ['calc.fractions', 'calc.scientific', 'dev.base', 'utility.draw'],
 	'calc.quadratic': ['calc.scientific', 'calc.fractions', 'calc.integers'],
 	'calc.pace': ['calc.duration', 'utility.timer', 'calc.units'],
-	'calc.electricity': ['calc.units', 'calc.fuel', 'calc.bill-splitter'],
+	'calc.electricity': ['calc.units', 'calc.fuel', 'calc.bill-splitter', 'calc.paint-tiles'],
 	'calc.fuel': ['calc.units', 'calc.electricity', 'calc.bill-splitter', 'utility.expense-report'],
 	'utility.invoice': [
 		'utility.expense-report',
@@ -362,7 +388,13 @@ const related: Record<string, string[]> = {
 		'calc.statistics',
 		'calc.deposits'
 	],
-	'calc.shopping': ['calc.units', 'calc.pricing', 'calc.bill-splitter', 'calc.percentage'],
+	'calc.shopping': [
+		'calc.units',
+		'calc.pricing',
+		'calc.bill-splitter',
+		'calc.percentage',
+		'calc.paint-tiles'
+	],
 	'calc.pricing': ['calc.break-even', 'calc.shopping', 'calc.gst', 'calc.revenue'],
 	'calc.break-even': ['calc.pricing', 'calc.revenue', 'utility.expense-report'],
 	'calc.pay': ['calc.freelance', 'calc.savings', 'utility.invoice'],
@@ -606,6 +638,7 @@ const related: Record<string, string[]> = {
 	],
 	'image.to-gif': [
 		'image.gif-frames',
+		'media.slideshow',
 		'media.to-gif',
 		'media.frames',
 		'image.resize',
@@ -614,6 +647,7 @@ const related: Record<string, string[]> = {
 	],
 	'image.collage': [
 		'image.to-gif',
+		'media.slideshow',
 		'image.compare',
 		'image.photo-editor',
 		'image.resize',
@@ -633,7 +667,14 @@ const related: Record<string, string[]> = {
 	],
 	'media.info': ['media.visualiser', 'media.extract-audio', 'media.convert', 'media.audio'],
 	'media.silence': ['media.visualiser', 'media.editor', 'media.trim', 'media.denoise'],
-	'media.editor': ['media.visualiser', 'media.silence', 'media.audio', 'media.trim', 'media.merge'],
+	'media.editor': [
+		'media.visualiser',
+		'media.silence',
+		'media.audio',
+		'media.trim',
+		'media.merge',
+		'media.add-music'
+	],
 	'media.metronome': [
 		'media.tuner',
 		'media.tone',

@@ -17,7 +17,7 @@ const goals = [
 		id: 'study',
 		title: 'Study',
 		icon: 'graduation-cap',
-		links: ['text.typing', 'calc.cgpa', 'text.handwriting', 'scan-to-searchable-pdf']
+		links: ['utility.flashcards', 'text.typing', 'calc.cgpa', 'text.handwriting']
 	},
 	{
 		id: 'sell',
@@ -29,13 +29,13 @@ const goals = [
 		id: 'office',
 		title: 'Office work',
 		icon: 'briefcase-business',
-		links: ['office.word-to-pdf', 'office.compress', 'pdf.split', 'pdf.to-powerpoint']
+		links: ['office.word-to-pdf', 'data.merge-sheets', 'office.compress', 'pdf.to-powerpoint']
 	},
 	{
 		id: 'video',
 		title: 'Make a video',
 		icon: 'clapperboard',
-		links: ['media.record', 'media.trim', 'auto-caption-video', 'media.redact']
+		links: ['media.add-music', 'media.trim', 'auto-caption-video', 'media.record']
 	},
 	{
 		id: 'code',
