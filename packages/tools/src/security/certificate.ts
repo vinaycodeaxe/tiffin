@@ -114,9 +114,10 @@ function text(node: Node): string {
 		return out;
 	};
 	switch (node.tag & 0x1f) {
-		case 12: return new TextDecoder().decode(node.body);
+		// A byte order mark is one of the characters that can hide in a name, so it isn't dropped.
+		case 12: return new TextDecoder('utf-8', { ignoreBOM: true }).decode(node.body);
 		case 28: return wide(4);
-		case 30: return new TextDecoder('utf-16be').decode(node.body);
+		case 30: return new TextDecoder('utf-16be', { ignoreBOM: true }).decode(node.body);
 		// Old T61String names are nearly always Latin-1.
 		case 18: case 19: case 20: case 22: case 26: return Array.from(node.body, (b) => String.fromCharCode(b)).join('');
 		default: return hex(node.all);
@@ -732,7 +733,9 @@ export function periodOf({ from, to }: Pick<Certificate, 'from' | 'to'>, now: nu
 }
 
 const BROKEN = ['MD2', 'MD5', 'SHA-1'];
-export const isSelfIssued = (item: Certificate) => item.kind === 'certificate' && item.subjectName === item.issuerName;
+/** Development certificates often have their authority's name, such as "localhost". The key IDs tell them apart. */
+export const isSelfIssued = (item: Certificate) =>
+	item.kind === 'certificate' && item.subjectName === item.issuerName && (!item.issuerKeyId || !item.keyId || item.issuerKeyId === item.keyId);
 
 /** Things worth fixing or knowing. Nothing here means a certificate is trusted. */
 export function concerns(item: Certificate): UiMessage[] {

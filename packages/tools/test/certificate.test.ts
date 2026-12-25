@@ -172,6 +172,14 @@ describe('SSL certificate decoder', () => {
 		}
 	});
 
+	it('doesn’t take a certificate for its own issuer only because they share a name', async () => {
+		const ids = (own: string, issuer: string) => [ext('2.5.29.14', der(4, own)), ext('2.5.29.35', seq(der(0x80, issuer)))];
+		const site = (issuer: string) => make({ subject: cn('localhost'), by: ec(), hash: 'sha1', extensions: [dns('localhost'), ...ids('AB', issuer)] });
+		expect((await linkChain([one(site('CD'))])).links).toEqual([{ issuer: null, signed: null }]);
+		expect(said(site('CD'))).toContain('SHA-1, which is broken');
+		expect((await linkChain([one(site('AB'))])).links).toEqual([{ issuer: 0, signed: false }]);
+	});
+
 	it('puts an authority that’s here in two forms in the chain once', async () => {
 		const [oldKey, rootKey, middleKey] = [ec(), ec(), ec()];
 		const [old, root, middle] = [cn('Old root'), cn('Root'), cn('Middle')];
@@ -437,6 +445,10 @@ describe('SSL certificate decoder', () => {
 		expect(said(trick)).toContain('hidden or unusual characters');
 		expect(coversName(one(trick), 'bank.example')).toBe(false);
 		expect(visible('a\u202Egpj.exe\u200B')).toBe('a\\u{202e}gpj.exe\\u{200b}');
+		for (const spelled of [make({ subject: cn('\ufeffbank.example') }), make({ subject: cn(Buffer.from('\ufeffbank.example', 'utf16le').swap16(), 30) })]) {
+			expect(titleOf(one(spelled))).toBe('\\u{feff}bank.example');
+			expect(said(spelled)).toContain('hidden or unusual characters');
+		}
 		expect(titleOf(one(make({ subject: cn(Buffer.from('टिफ़िन 🍱'.normalize(), 'utf8')) })))).toBe('टिफ़िन 🍱'.normalize());
 		expect(titleOf(one(make({ subject: cn(Buffer.from([0x30, 0x68, 0x30, 0x46]), 30) })))).toBe('とう');
 		expect(titleOf(one(make({ subject: cn(Buffer.from([0x42, 0xfc]), 20) })))).toBe('Bü');
