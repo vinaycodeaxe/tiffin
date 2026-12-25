@@ -60,8 +60,7 @@ export interface Comparison {
 	/** Paragraph styles that both documents use but that look different, together where the difference is the same. */
 	styles: { names: string[]; changes: FormatChange[] }[];
 	counts: { changed: number; added: number; removed: number; moved: number; format: number };
-	/** Pieces of hidden text in what was compared, and other files inside the documents. */
-	hidden: number;
+	/** Other files inside the documents. */
 	embedded: number;
 	first: DocumentFacts;
 	second: DocumentFacts;
@@ -613,20 +612,14 @@ export function compareWord(a: { bytes: Uint8Array; name: string }, b: { bytes: 
 		if (status === 'moved-here') counts.moved++;
 		else if (status !== 'same' && status !== 'moved-away') counts[status]++;
 	};
-	let hidden = 0;
-	const see = (pieces: readonly Piece[]) => (hidden += pieces.filter((piece) => piece.hidden).length);
 	for (const block of parts.flatMap((part) => part.blocks)) {
 		if (block.kind === 'text') {
 			count(block.status);
-			see(block.pieces);
 			continue;
 		}
 		// In a table every row that differs counts, as a paragraph would.
 		const moved = block.status === 'moved-here' || block.status === 'moved-away';
-		for (const row of block.rows) {
-			count(moved ? block.status : row.status);
-			for (const cell of row.cells) see(cell.pieces);
-		}
+		for (const row of block.rows) count(moved ? block.status : row.status);
 	}
 	const styles = new Map<string, Comparison['styles'][number]>();
 	for (const [name, look] of first.styles) {
@@ -641,5 +634,5 @@ export function compareWord(a: { bytes: Uint8Array; name: string }, b: { bytes: 
 		comments: document.comments,
 		tracked: document.tracked
 	});
-	return { parts, styles: [...styles.values()], counts, hidden, embedded: one.files + two.files, first: facts(first), second: facts(second) };
+	return { parts, styles: [...styles.values()], counts, embedded: one.files + two.files, first: facts(first), second: facts(second) };
 }

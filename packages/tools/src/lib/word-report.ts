@@ -41,7 +41,20 @@ export function formatTexts(changes: readonly FormatChange[], t: Translate): str
 }
 
 /** How the comparison treats what isn't plain text. Shown with every result, so that nobody takes silence for "no change". */
-export function comparisonNotes({ first, second, hidden, embedded }: Comparison, changes: 'accept' | 'reject'): UiMessage[] {
+/** Pieces next to each other that are all hidden, or all not. A change inside a hidden sentence doesn't split it. */
+export function passages(pieces: readonly Piece[]): { hidden: boolean; pieces: Piece[] }[] {
+	const out: { hidden: boolean; pieces: Piece[] }[] = [];
+	for (const piece of pieces) {
+		const top = out.at(-1);
+		if (top?.hidden === !!piece.hidden) top.pieces.push(piece);
+		else out.push({ hidden: !!piece.hidden, pieces: [piece] });
+	}
+	return out;
+}
+
+export function comparisonNotes({ parts, first, second, embedded }: Comparison, changes: 'accept' | 'reject'): UiMessage[] {
+	const texts = parts.flatMap((part) => part.blocks).flatMap((block) => (block.kind === 'text' ? [block.pieces] : block.rows.flatMap((row) => row.cells.map((cell) => cell.pieces))));
+	const hidden = texts.flatMap(passages).filter((passage) => passage.hidden).length;
 	const tracked = first.tracked.text + second.tracked.text;
 	const comments = first.comments + second.comments;
 	return [
@@ -70,11 +83,10 @@ ins{color:var(--add);background:var(--add-bg);text-decoration:underline}del{colo
 details{color:var(--soft);margin:.6em 0}summary{cursor:pointer}ul.facts{padding-inline-start:1.2em}.scroll{overflow-x:auto}`;
 
 export function wordReport(result: Comparison, names: { first: string; second: string }, options: { changes: 'accept' | 'reject'; lang: string; dir: 'ltr' | 'rtl' }, t: Translate): string {
+	const marked = (list: readonly Piece[]) =>
+		list.map(({ text, kind }) => (kind === 'added' ? `<ins>${htmlEncode(text)}</ins>` : kind === 'removed' ? `<del>${htmlEncode(text)}</del>` : htmlEncode(text))).join('');
 	const pieces = (list: readonly Piece[]) =>
-		list.map(({ text, kind, hidden }) => {
-			const shown = hidden ? `<span class="hid">[${htmlEncode(t(uiLabel('hidden')))}: ${htmlEncode(text)}]</span>` : htmlEncode(text);
-			return kind === 'added' ? `<ins>${shown}</ins>` : kind === 'removed' ? `<del>${shown}</del>` : shown;
-		}).join('');
+		passages(list).map(({ hidden, pieces: inside }) => (hidden ? `<span class="hid">[${htmlEncode(t(uiLabel('hidden')))}: ${marked(inside)}]</span>` : marked(inside))).join('');
 	const formats = (list: readonly FormatChange[]) => (list.length ? `<ul class="formats">${formatTexts(list, t).map((text) => `<li dir="auto">${htmlEncode(text)}</li>`).join('')}</ul>` : '');
 	const tag = (status: Status) => (status === 'same' ? '' : `<span class="tag">${htmlEncode(t(STATUS_NAMES[status]))}</span>`);
 	const cell = ({ status, pieces: list, formats: looks }: ComparedCell) => `<td class="${status}" dir="auto">${pieces(list)}${formats(looks)}</td>`;
