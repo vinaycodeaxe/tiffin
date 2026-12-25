@@ -1316,10 +1316,11 @@ export const repair = defineTool({
 	ui: 'pdf-repair',
 	seo: {
 		title: 'Repair a PDF that won’t open',
-		answer: 'Rebuild the structure of a damaged or half-downloaded PDF on your device. Tiffin searches the file for its pages, saves the ones it can recover and tells you exactly which parts are missing.',
+		answer: 'Rebuild the structure of a damaged or half-downloaded PDF on your device. Tiffin searches the file for its pages, saves the ones it can recover and tells you which pages to check.',
 		steps: ['Choose the PDF that won’t open or shows errors.', 'Read what was found, page by page, and look at the preview.', 'Download the repaired copy. The original stays as it is.'],
 		limits: [
-			'Only what is still in the file can be saved. Missing pages, text or pictures can’t be brought back; the report lists what is gone.',
+			'Only what is still in the file can be saved. Missing pages, text or pictures can’t be brought back; the report lists what was found missing or damaged.',
+			'Damage inside photos and scans can go unnoticed. Look through the copy yourself.',
 			'Up to 200 MB, or 40 MB on devices with little memory.',
 			'Files with an opening password need that password. The copy has none, and digital signatures don’t stay valid in it.'
 		],

@@ -37,7 +37,7 @@
 		report?.pages.filter((p) => p.state === state).length ?? 0;
 	const whole = $derived(count('whole'));
 	const doubtful = $derived(count('doubtful'));
-	const missing = $derived(report?.listed ? Math.max(0, report.listed - report.pages.length) : 0);
+	const missing = $derived(report?.missing ?? 0);
 	/** Without its page count, nobody can tell whether pages are missing. */
 	const complete = $derived(
 		!!report && whole === report.pages.length && !missing && report.listed !== null
@@ -57,20 +57,21 @@
 				: phrase('All {count} pages are complete, but other parts are missing or damaged', {
 						count: pages
 					});
-		if (report.outcome === 'content')
-			return whole + doubtful === pages
-				? phrase('No page has lost content, but {count} may be wrong', { count: doubtful })
-				: phrase('The file opens, but {count} of its {pages} pages have lost content', {
-						count: pages - whole - doubtful,
-						pages
-					});
+		const lost = pages - whole - doubtful;
+		if (lost && report.outcome === 'content')
+			return phrase('The file opens, but {count} of its {pages} pages have lost content', {
+				count: lost,
+				pages
+			});
 		if (report.listed === null)
 			return phrase('Saved {count} page(s). The file no longer says how many it had', {
 				count: pages
 			});
+		if (!lost && !missing)
+			return phrase('Saved {pages} page(s), but {count} may be wrong', { pages, count: doubtful });
 		return phrase('Saved {whole} complete page(s) out of {total}', {
 			whole,
-			total: pages + missing
+			total: report.listed
 		});
 	});
 
@@ -269,7 +270,7 @@
 				{:else if whole + doubtful < report.pages.length || missing || report.losses.length}
 					<p>
 						{tr(
-							'What is missing isn’t in the file any more, so it can’t be brought back. Look for another copy in your email, a backup or the app that made it.'
+							'Tiffin couldn’t find the missing parts in the file, so it can’t bring them back. Look for another copy in your email, a backup or the app that made it.'
 						)}
 					</p>
 				{/if}

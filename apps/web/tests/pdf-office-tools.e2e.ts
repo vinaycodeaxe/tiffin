@@ -79,7 +79,7 @@ test('Repair PDF: saves what can be read, names what can’t, and leaves healthy
 	await expect(
 		page.getByRole('heading', { name: 'Saved 5 complete page(s) out of 6' })
 	).toBeVisible();
-	await expect(page.getByText('What is missing isn’t in the file any more')).toBeVisible();
+	await expect(page.getByText('Tiffin couldn’t find the missing parts in the file')).toBeVisible();
 	await expect(page.getByRole('img', { name: 'Repaired copy, page 6' })).toBeVisible();
 	await page.getByRole('combobox', { name: 'Preview page' }).selectOption('1');
 	await expect(page.getByRole('img', { name: 'Repaired copy, page 1' })).toBeVisible();
