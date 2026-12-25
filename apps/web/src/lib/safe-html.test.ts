@@ -60,7 +60,7 @@ async function clean(html: string) {
 	page.append(email.fragment);
 	return { ...email, page: page.innerHTML };
 }
-const NOTE = '<span class="link-note" role="note">(goes to evil.example)</span>';
+const NOTE = '<span class="link-note" role="note" dir="auto">(goes to evil.example)</span>';
 
 it('lets nothing through that runs, sends or loads', async () => {
 	const email = await clean(

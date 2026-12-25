@@ -531,6 +531,8 @@ function cleaned(
 		// An email gets neither, so it can't write a note like this itself.
 		mark.setAttribute('class', 'link-note');
 		mark.setAttribute('role', 'note');
+		// It's in the language of the page, not of the email.
+		mark.setAttribute('dir', 'auto');
 		link.after(' ', mark);
 		marked++;
 	}
