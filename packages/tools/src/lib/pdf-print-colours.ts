@@ -117,13 +117,18 @@ export async function printColours(bytes: Uint8Array, name: string, options: Pri
 	const changed: number[] = [];
 	const light: number[] = [];
 	const kept: number[] = [];
+	let pause = 0;
 	for (const [i, index] of chosen.entries()) {
 		throwIfAborted(ctx.signal);
 		if (mode === 'invert' && options.darkOnly && !dark.has(index)) {
 			light.push(index + 1);
 			continue;
 		}
-		if (i % 4 === 0) await tick();
+		if (performance.now() > pause) {
+			await tick();
+			throwIfAborted(ctx.signal);
+			pause = performance.now() + 50;
+		}
 		progress(0.35 + 0.3 * (i / chosen.length), phrase('Changing page {index} of {count}', { index: i + 1, count: chosen.length }));
 		const swap = mode === 'invert' || (mode === 'grey' && dark.has(index));
 		// Pages that rely on white paper need dark paper when they are swapped on purpose.

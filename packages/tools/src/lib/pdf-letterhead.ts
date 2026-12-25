@@ -131,11 +131,30 @@ interface Cleared {
 	painted: boolean;
 }
 
-/** What became of each form, by its reference and its place. A design shared by many pages is only changed once. */
-type KnownForms = Map<string, { painted: boolean; ref?: PDFRef }>;
+/** What names stand for in some resources, such as 'Font /F1' for '5 0 R'. */
+type Meanings = Map<string, string>;
+/** Where the names that go with an operator are looked up. */
+const GROUPS: Record<string, string> = { Do: 'XObject', Tf: 'Font', cs: 'ColorSpace', CS: 'ColorSpace', scn: 'Pattern', SCN: 'Pattern', sh: 'Shading', gs: 'ExtGState', BDC: 'Properties', DP: 'Properties' };
+const meaningOf = (resources: PDFDict | undefined, what: string) => {
+	const [group = '', name = ''] = what.split(' /');
+	const dict = resources?.lookup(n(group));
+	return String(dict instanceof PDFDict ? dict.get(n(name)) : undefined);
+};
 
-/** Exporters often start with a white sheet the size of the page, which would hide a letterhead behind it. */
-function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, page: Box, known: KnownForms, depth = 0): Cleared {
+/** What became of the forms so far. A design shared by many pages is only changed once. */
+interface KnownForms {
+	/**
+	 * By reference and place. A form without resources of its own takes those of the page, so it can only be shared
+	 * by pages where its names mean the same.
+	 */
+	forms: Map<string, { painted: boolean; ref?: PDFRef; names: Meanings }[]>;
+	/** How much may still be read for this page. Forms that draw others many times over multiply quickly. */
+	left: number;
+}
+
+/** Exporters often start with a white sheet the size of the page, which would hide a letterhead behind it. Adds the names that the result depends on to `names`. */
+function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, page: Box, known: KnownForms, names?: Meanings, depth = 0): Cleared {
+	known.left -= bytes.length + 1000;
 	const parts: Uint8Array[] = [];
 	const forms = new Map<string, PDFRef>();
 	const pen = new Pen(matrix);
@@ -143,6 +162,7 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 	let colour = { white: false, plain: true };
 	let painted = false;
 	let last = 0;
+	const others: Meanings = new Map();
 	const cut = (from: number, to: number) => {
 		parts.push(bytes.subarray(last, from), encode(' '));
 		last = to;
@@ -159,6 +179,11 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 	readContent(bytes, (op) => {
 		pen.apply(op);
 		const { name, args } = op;
+		const used = args.findLast((arg) => typeof arg === 'string');
+		if (names && used && GROUPS[name]) {
+			const what = `${GROUPS[name]} ${used}`;
+			(!painted && (name === 'cs' || name === 'Do') ? names : others).set(what, meaningOf(resources, what));
+		}
 		if (painted) return;
 		if (name === 'q') saved.push(colour);
 		else if (name === 'Q') colour = saved.pop() ?? colour;
@@ -176,13 +201,14 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 			const own = form instanceof PDFStream ? form.dict.lookup(PDFName.Resources) : undefined;
 			const place = multiply((form instanceof PDFStream ? matrixIn(numbersIn(form.dict.lookup(n('Matrix')))) : undefined) ?? IDENTITY, pen.matrix);
 			const source = objects instanceof PDFDict ? objects.get(n(name)) : undefined;
-			const key = source instanceof PDFRef && own instanceof PDFDict ? [source, ...[...place, page.left, page.bottom, page.right, page.top].map((v) => v.toFixed(2))].join(' ') : '';
-			let made = known.get(key);
+			const key = [source, ...[...place, page.left, page.bottom, page.right, page.top].map((v) => v.toFixed(2))].join(' ');
+			const versions = known.forms.get(key) ?? [];
+			let made = versions.find((version) => [...version.names].every(([what, meaning]) => meaningOf(resources, what) === meaning));
 			if (!made) {
-				const content = form instanceof PDFStream && form.dict.lookup(n('Subtype')) === n('Form') && depth < 4 ? decodeStream(form) : null;
-				made = { painted: true };
+				const content = form instanceof PDFStream && form.dict.lookup(n('Subtype')) === n('Form') && depth < 4 && known.left > 0 ? decodeStream(form) : null;
+				made = { painted: true, names: new Map() };
 				if (content && form instanceof PDFStream) {
-					const inner = withoutBackdrop(context, content.bytes, own instanceof PDFDict ? own : resources, place, page, known, depth + 1);
+					const inner = withoutBackdrop(context, content.bytes, own instanceof PDFDict ? own : resources, place, page, known, own instanceof PDFDict ? undefined : made.names, depth + 1);
 					made.painted = inner.painted;
 					if (inner.changed) {
 						const dict = copyOf(form.dict, context);
@@ -192,13 +218,16 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 						made.ref = context.register(PDFRawStream.of(dict, zlibSync(inner.bytes, { level: 6 })));
 					}
 				}
-				if (key) known.set(key, made);
+				if (content && source instanceof PDFRef) known.forms.set(key, [...versions, made]);
 			}
+			for (const [what, meaning] of made.names) names?.set(what, meaning);
 			painted = made.painted;
 			if (made.ref) forms.set(name, made.ref);
 		} else setColour(op);
 	});
 	parts.push(bytes.subarray(last));
+	// A copy that shows other forms gets the resources of this page, with everything it uses.
+	if (forms.size) for (const [what, meaning] of others) names?.set(what, meaning);
 	return { bytes: joinBytes(parts), forms, changed: parts.length > 1 || forms.size > 0, painted };
 }
 
@@ -224,6 +253,7 @@ function stamp(page: PDFPage, index: number, letterhead: Ready, place: Letterhea
 	const joined = joinContents(original);
 	const readable = joined.whole && !joined.missing;
 	let cleared = false;
+	known.left = 64 * 1024 * 1024;
 	const stream = (bytes: Uint8Array) => context.register(PDFRawStream.of(context.obj({ Filter: 'FlateDecode' }), zlibSync(bytes, { level: 6 })));
 
 	if (place === 'behind' && readable) {
@@ -267,7 +297,7 @@ export async function addLetterhead(doc: PDFDocument, { first, next, pages, plac
 	if (!first && !next) throw new ToolError('Choose a letterhead first.');
 	const [head, rest] = await prepare(doc, [first, next]);
 	const report: LetterheadReport = { stamped: 0, cleared: 0 };
-	const known: KnownForms = new Map();
+	const known: KnownForms = { forms: new Map(), left: 0 };
 	for (const [i, index] of chosen.entries()) {
 		throwIfAborted(signal);
 		if (i % 10 === 0) await tick();

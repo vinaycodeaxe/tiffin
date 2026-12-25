@@ -151,22 +151,25 @@ describe('PDF letterhead', () => {
 		}
 	});
 
-	it('changes a white sheet that all pages share only once', async () => {
+	it.each([true, false])('changes a white sheet that all pages share only once (with resources of its own: %s)', async (own) => {
 		const { letterhead } = await pair();
 		const letter = await PDFDocument.create();
 		const { context } = letter;
 		// Hard to compress, so that a copy for each page would show.
 		const lines = Array.from({ length: 400 }, (_, i) => `${(i * 7919) % 397} ${(i * 104729) % 593} m ${(i * 31) % 389} ${(i * 1299709) % 587} l S`).join('\n');
-		const sheet = context.register(context.flateStream(`1 g 0 0 400 600 re f 0 G ${lines}`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 400, 600], Resources: {} }));
+		const sheet = context.register(context.flateStream(`1 g 0 0 400 600 re f 0 g BT /F1 12 Tf 60 300 Td (Shared) Tj ET ${lines}`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 400, 600], ...(own ? { Resources: { Font: { F1: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } } } } : {}) }));
 		for (let i = 0; i < 20; i++) {
 			const page = letter.addPage([400, 600]);
 			page.node.setXObject(PDFName.of('Sheet'), sheet);
 			page.node.set(PDFName.Contents, context.register(context.stream('/Sheet Do', {})));
+			// Without its own, the sheet takes its font from the page.
+			page.node.setFontDictionary(PDFName.of('F1'), context.register(context.obj({ Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' })));
 		}
 		const size = (await letter.save()).length;
 		const { data, report } = await put(letter, { first: { source: { pdf: letterhead, page: 0 }, spot: 'page' }, next: { source: { pdf: letterhead, page: 0 }, spot: 'page' } });
 		expect(report).toEqual({ stamped: 20, cleared: 20 });
 		expect(data.length).toBeLessThan(size * 3);
+		expect((await pdfLines(data)).every((page) => page.join().includes('Shared'))).toBe(true);
 	});
 
 	it('keeps links, fields and shared resources, and only touches the chosen pages', async () => {

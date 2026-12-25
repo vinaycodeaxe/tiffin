@@ -103,6 +103,8 @@ export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): 
 	let i = 0;
 	let start = -1;
 	let args: ContentOp['args'] = [];
+	/** How much was read to find where images end. Each try can go through all that is left. */
+	let ahead = 0;
 
 	const regular = (at: number) => regularAt(bytes, at);
 	const word = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, Math.min(to, from + 128)));
@@ -175,6 +177,7 @@ export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): 
 		const at = i;
 		while (regular(i)) i++;
 		const fits = at < length ? OPERATORS.has(word(at, i)) : !count;
+		ahead += i - from;
 		i = back;
 		return fits;
 	}
@@ -209,8 +212,10 @@ export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): 
 		};
 		const filter = either('/Filter', '/F');
 		if (size('/Length', '/L')) known = data + size('/Length', '/L');
-		else if (filter === '/ASCIIHexDecode' || filter === '/AHx') known = bytes.indexOf(0x3e, data) + 1 || undefined;
-		else if (filter === undefined) {
+		else if (filter === '/ASCIIHexDecode' || filter === '/AHx') {
+			known = bytes.indexOf(0x3e, data) + 1 || undefined;
+			ahead += (known ?? length) - data;
+		} else if (filter === undefined) {
 			// Without compression, its size says how much there is.
 			const values = about.has('/ImageMask') || about.has('/IM') ? 1 : (VALUES[String(either('/ColorSpace', '/CS'))] ?? 0);
 			const row = Math.ceil((size('/Width', '/W') * values * (values ? size('/BitsPerComponent', '/BPC', 1) : 0)) / 8);
@@ -224,6 +229,7 @@ export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): 
 		let last = -1;
 		for (let at = bytes.indexOf(0x45, data); at >= 0; at = bytes.indexOf(0x45, at + 1)) {
 			if (!marks(at)) continue;
+			if (ahead > length * 4) return undefined;
 			last = at;
 			if (readsOn(at + 2)) break;
 		}

@@ -46,6 +46,23 @@ const photo = (made: PDFDocument) => {
 	return stream(made, data, { Type: 'XObject', Subtype: 'Image', Width: 64, Height: 64, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' });
 };
 const HELVETICA = { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } };
+/** From dark blue to purple. */
+const fade = (more: Record<string, unknown> = {}) => ({ ShadingType: 2, ColorSpace: 'DeviceRGB', Coords: [0, 0, 200, 0], Function: { FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0.3], C1: [0.3, 0, 0.3], N: 1 }, ...more });
+const form = (made: PDFDocument, content: string, resources: Record<string, unknown> = {}) => stream(made, content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 200], Resources: resources });
+
+/** The shade that each piece of text on a page is drawn in. */
+function shades(page: PDFPage): Record<string, number> {
+	const found: Record<string, number> = {};
+	const saved: number[] = [];
+	let shade = 0;
+	for (const [op, value, words] of text(page).matchAll(/([\d.]+) g\b|\bq\b|\bQ\b|\(([^)]*)\) Tj/g)) {
+		if (op === 'q') saved.push(shade);
+		else if (op === 'Q') shade = saved.pop() ?? shade;
+		else if (value) shade = Number(value);
+		else if (words) found[words] = shade;
+	}
+	return found;
+}
 
 describe('the colours themselves', () => {
 	it('turns the background white and keeps every contrast with it', () => {
@@ -187,6 +204,11 @@ describe('PDF print colours', () => {
 		expect(content).toMatch(/20 150 Td \(Title\) Tj/);
 		expect(content).toMatch(/q 1 g 0\.5 w 20 20 60 80 re B Q 0 g/);
 		expect(content).toMatch(/1 g \(Secret\) Tj 0 g/);
+
+		// A ring with two shapes of its own colour inside it, where the paper shows.
+		const ring = await drawn('0 0 0.4 rg 20 20 160 160 re 30 30 140 140 re f* 90 90 40 40 re f 50 50 9 9 re f', () => ({}));
+		await recolour(ring.doc, 'bw');
+		expect(text(ring.page)).toMatch(/w 90 90 40 40 re B Q 0 g +50 50 9 9 re f/);
 	});
 
 	it('keeps white text visible in black and white, whichever part of the page painted what is behind it', async () => {
@@ -259,7 +281,7 @@ describe('PDF print colours', () => {
 		const place = 'q 90 0 0 90 50 50 cm /Pic Do Q ';
 		const changed = async (content: string) => {
 			const { doc } = await drawn(content, (made) => ({
-				Font: HELVETICA, XObject: { Pic: photo(made) },
+				Font: { ...HELVETICA, G: { Type: 'Font', Subtype: 'Type0', Encoding: 'Identity-H', DescendantFonts: [{ Type: 'Font', Subtype: 'CIDFontType2', DW: 500 }] } }, XObject: { Pic: photo(made) },
 				Pattern: { Tile: stream(made, 'q 90 0 0 90 0 0 cm /Pic Do Q', { PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 90, 90], XStep: 90, YStep: 90, Resources: { XObject: { Pic: photo(made) } } }) }
 			}));
 			return (await recolour(doc, 'invert', { keepPhotos: true })).pictures;
@@ -267,9 +289,141 @@ describe('PDF print colours', () => {
 		expect(await changed(place + word(60, 60))).toBe(1);
 		expect(await changed(`/Pattern cs /Tile scn 20 20 90 90 re f ${word(60, 60)}`)).toBe(1);
 		expect(await changed(place + word(60, 60, '( )'))).toBe(0);
-		expect(await changed(place + word(60, 60, '<00030003>'))).toBe(0);
+		expect(await changed(place + '1 g BT /G 12 Tf 60 60 Td <00030003> Tj ET')).toBe(0);
 		expect(await changed(`q 50 50 30 30 re W n ${place}Q ${word(100, 100)}`)).toBe(0);
+
+		// The photo starts at 50. Where the words start isn't where they end.
+		expect(await changed(place + word(20, 60, '(Harvest fair)'))).toBe(1);
+		expect(await changed(`${place}1 g BT /F 12 Tf 10 60 Td (Fair) Tj [(on) -250 (the hill)] TJ ET`)).toBe(1);
+		expect(await changed(`${place}1 g BT /G 12 Tf 20 60 Td <0024002500260027002800290030> Tj ET`)).toBe(1);
+		expect(await changed(`${place}1 g BT 0 1 -1 0 60 20 Tm /F 12 Tf (Harvest fair) Tj ET`)).toBe(1);
+		expect(await changed(place + word(20, 60, '(Fair     )'))).toBe(0);
+		expect(await changed(`q 0.5 0 0 1 0 0 cm ${place}Q ${word(80, 60, '(Harvest fair)')}`)).toBe(0);
 	});
+
+	it('gives gradients an outline in black and white, and turns letters filled with one black', async () => {
+		const resources = (made: PDFDocument) => ({
+			Font: HELVETICA,
+			Shading: { Fade: fade(), Ball: fade({ ShadingType: 3, Coords: [90, 90, 0, 100, 100, 40] }) },
+			XObject: { Box: form(made, '/Fade sh', { Shading: { Fade: fade() } }) }
+		});
+		const changed = async (content: string) => {
+			const { doc, page } = await drawn(content, resources);
+			const { unchanged } = await recolour(doc, 'bw');
+			return { unchanged, content: text(page) };
+		};
+		const edge = '60 50 40 60 re W S Q';
+		// Its coordinates can change between the clip and the gradient.
+		expect((await changed('q 60 50 40 60 re W n 1 0 0 -1 0 200 cm /Fade sh Q')).content).toContain(`re f Q q 1 0 0 -1 0 200 cm 1 w ${edge}`);
+		expect((await changed('q 60 50 40 60 re W n /Box Do Q')).content).toContain(`/Box Do q 1 0 0 1 0 0 cm 1 w ${edge}`);
+		expect((await changed('q 60 50 40 60 re W n 0 0 1 rg 0 0 200 200 re f Q')).content).toContain(edge);
+		expect((await changed('q BT /F 36 Tf 7 Tr 40 150 Td (Harvest) Tj ET /Fade sh Q')).content).toMatch(/ET q 0 g 0 0 200 200 re f Q Q/);
+		// A page that is nothing but a gradient doesn't come out empty.
+		expect((await changed('/Fade sh')).content).toMatch(/0 G 0\.5 w \S+ \S+ \S+ \S+ re S Q/);
+		// This one ends in the middle of the page, so it stays, in light grey.
+		const ball = await changed('/Ball sh');
+		expect(ball.unchanged).toBe(1);
+		expect(ball.content).toContain('/Ball sh');
+	});
+
+	it('only hides text in black and white that surely can’t be seen', async () => {
+		const navy = '0 0 0.4 rg 0 0 200 200 re f ';
+		const words = (x: number, y: number) => `BT /F 12 Tf ${x} ${y} Td (Title) Tj ET`;
+		const shade = async (content: string) => {
+			const { doc, page } = await drawn(content, (made) => ({ Font: HELVETICA, ExtGState: { Faint: { ca: 0.2 } }, XObject: { Panel: form(made, '1 g 20 80 150 90 re f') } }));
+			await recolour(doc, 'bw');
+			return shades(page).Title;
+		};
+		expect(await shade(`${navy}1 g 20 80 150 90 re f ${words(40, 100)}`)).toBe(1);
+		// White that lets navy through isn't white.
+		expect(await shade(`${navy}q /Faint gs 1 g 20 80 150 90 re f Q 1 g ${words(40, 100)}`)).toBe(0);
+		expect(await shade(`${navy}q /Faint gs /Panel Do Q 1 g ${words(40, 100)}`)).toBe(0);
+		// A frame in the text's own colour, drawn as one path, has nothing in the middle.
+		expect(await shade(`0.4 g 20 80 m 170 80 l 170 170 l 20 170 l h 21 81 m 21 169 l 169 169 l 169 81 l h f ${words(40, 100)}`)).toBe(0);
+		expect(await shade(`1 1 0 rg ${words(40, 100)}`)).toBe(0);
+		// It starts on paper but goes on over the banner.
+		expect(await shade(`0 0 0.4 rg 50 90 150 40 re f 1 g ${words(40, 100)}`)).toBe(0);
+		// In this mode, black on white paper would come out white.
+		const { doc, page } = await drawn(`${navy}/Screen gs 1 g ${words(40, 100)}`, () => ({ Font: HELVETICA, ExtGState: { Screen: { BM: 'Screen' } } }));
+		await recolour(doc, 'bw');
+		expect(page.node.Resources()!.lookup(n('ExtGState'), PDFDict).lookup(n('Screen'), PDFDict).lookup(n('BM'))).toBe(n('Multiply'));
+	});
+
+	it('leaves nothing black behind text in black and white', async () => {
+		const label = (words: string, x: number, y: number) => `BT /F 9 Tf ${x} ${y} Td (${words}) Tj ET `;
+		const { doc, page } = await drawn(
+			`0 0 0.4 rg 20 150 12 12 re f 20 120 12 12 re f 1 g ${label('1', 23, 153)}` +
+			`1 1 0 RG 14 w 20 90 m 120 90 l S 0 g ${label('Marked', 30, 87)}` +
+			`0.8 g BT /F 60 Tf 20 20 Td (DRAFT) Tj ET 0 g ${label('Body', 30, 30)}`,
+			() => ({ Font: HELVETICA })
+		);
+		await recolour(doc, 'bw');
+		const content = text(page);
+		expect(content).toMatch(/1 g 0\.5 w 20 150 12 12 re B/);
+		// Nothing is written on the second square.
+		expect(content).toMatch(/(?<!w )20 120 12 12 re f/);
+		expect(content).toMatch(/0\.7354 G 20 90 m 120 90 l S 0 G/);
+		expect(shades(page)).toMatchObject({ 1: 0, Marked: 0, DRAFT: 0.7354, Body: 0 });
+		// The same for a square that the page takes from somewhere else.
+		const shared = await drawn(`/Dot Do 1 g ${label('2', 153, 153)}`, (made) => ({ Font: HELVETICA, XObject: { Dot: form(made, '0 0 0.4 rg 150 150 12 12 re f') } }));
+		await recolour(shared.doc, 'bw');
+		expect(inside(shared.page, 'Dot')).toMatch(/1 g .*150 150 12 12 re B/);
+	});
+
+	it('keeps a scan that has a stamp on it, with both of them readable', async () => {
+		const scan = (made: PDFDocument) => stream(made, '\u00f0'.repeat(90) + '\u0010'.repeat(10), { Type: 'XObject', Subtype: 'Image', Width: 10, Height: 10, BitsPerComponent: 8, ColorSpace: 'DeviceGray' });
+		const { doc, page } = await drawn('q 200 0 0 200 0 0 cm /Pic Do Q 0 g BT /F 9 Tf 150 190 Td (Page 1) Tj ET', (made) => ({ Font: HELVETICA, XObject: { Pic: scan(made) } }));
+		await recolour(doc, 'bw');
+		expect(text(page)).toContain('/Pic Do');
+		const darkest = toGrey(Array(3).fill(Math.min(...pixels(doc, page)) / 255) as Rgb);
+		const against = (shade: number) => contrastRatio({ r: darkest, g: darkest, b: darkest, alpha: 1 }, { r: shade, g: shade, b: shade, alpha: 1 });
+		expect(against(0)).toBeGreaterThan(4.5);
+		expect(against(1)).toBeGreaterThan(4.4);
+	});
+
+	it('keeps text readable on dark pages that also have bare paper or darker text', async () => {
+		const words = (name: string, x: number) => `BT /F 9 Tf ${x} 100 Td (${name}) Tj ET `;
+		const slide = async (content: string, base: number) => {
+			const { doc, page } = await drawn(content, (made) => {
+				const dot = (value: string, more = {}) => stream(made, value, { Type: 'XObject', Subtype: 'Image', Width: 1, Height: 1, BitsPerComponent: 8, ColorSpace: 'DeviceGray', ...more });
+				return { Font: HELVETICA, XObject: { Plain: dot('\u0000'), Shape: dot('\u0000', { SMask: dot('\u00ff') }), Shadow: dot('\u0000', { SMask: dot('\u0080') }) } };
+			});
+			await recolour(doc, 'invert', { base });
+			return { content: text(page), shades: shades(page) };
+		};
+		// White paper needs to turn dark for text that lies on it, which turns white.
+		const half = await slide(`0 0 0.2 rg 0 0 120 200 re f 1 g ${words('Navy', 20)}0 g ${words('Paper', 150)}`, 0.002);
+		expect(half.content).toMatch(/^q 0\.0\d* g 0 0 200 200 re f Q/);
+		expect(half.shades).toMatchObject({ Navy: expect.closeTo(0, 1), Paper: 1 });
+		expect((await slide(`0 0 0.2 rg 0 0 200 200 re f 1 g ${words('Navy', 20)}`, 0.002)).content).toMatch(/^1 g 1 G/);
+		// So does a black picture that has its form from a mask or a clip, but not a shadow.
+		expect((await slide('q 200 0 0 200 0 0 cm /Shape Do Q', 0)).content).toMatch(/^q 0 g 0 0 200 200 re f Q/);
+		expect((await slide('q 9 9 150 150 re W n 200 0 0 200 0 0 cm /Plain Do Q', 0)).content).toMatch(/^q 0 g 0 0 200 200 re f Q/);
+		expect((await slide('q 200 0 0 200 0 0 cm /Shadow Do Q', 0)).content).toMatch(/^1 g 1 G/);
+		// Black on a middling blue: both are at least as dark as the page, but only the blue may turn white.
+		const blue = await slide(`0.3 0.4 0.65 rg 0 0 200 200 re f 0 g ${words('Black', 20)}`, 0.13);
+		expect(blue.shades.Black).toBe(0);
+	});
+
+	it('leaves a page as it is when it would take too long', async () => {
+		/** Forms inside each other, each drawn five times by the next. */
+		const nested = (made: PDFDocument) => {
+			let inner = form(made, '0 0 0.4 rg 0 0 20 20 re f');
+			for (let i = 1; i < 12; i++) inner = form(made, '/N Do '.repeat(5), { XObject: { N: inner } });
+			return { XObject: { N: inner } };
+		};
+		const image = 'q 9 0 0 9 0 0 cm BI /W 8 /H 8 /BPC 8 /CS /RGB /F /LZW ID ';
+		for (const [content, resources] of [['/N Do', nested], [image + 'EI('.repeat(31_000), undefined]] as const) {
+			for (const mode of ['bw', 'invert'] as const) {
+				const { doc, page } = await drawn(content, resources);
+				const before = page.node.Contents();
+				const started = performance.now();
+				await expect(recolour(doc, mode)).rejects.toThrow();
+				expect(performance.now() - started).toBeLessThan(15_000);
+				expect(page.node.Contents()).toBe(before);
+			}
+		}
+	}, 60_000);
 
 	it('keeps a shared design’s photo on the page where nothing is written on it', async () => {
 		const { doc, page } = await drawn('/Design Do', (made) => ({ Font: HELVETICA, XObject: { Design: stream(made, 'q 90 0 0 90 50 50 cm /Pic Do Q', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 200], Resources: { XObject: { Pic: photo(made) } } }) } }));

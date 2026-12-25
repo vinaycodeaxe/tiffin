@@ -239,6 +239,54 @@ describe('finding places to fill in', () => {
 		expect(new Set(fields.map(({ group }) => group)).size).toBe(7);
 	});
 
+	it('asks one question in each row of a table, on each half of a line and for each number of an answer sheet', async () => {
+		const doc = await PDFDocument.create();
+		const questions = async (draw: (write: (text: string, x: number, y: number) => void, circle: (x: number, y: number, answer?: string) => void) => void) => {
+			const page = doc.addPage([500, 500]);
+			const write = (text: string, x: number, y: number) => page.drawText(text, { x, y: 500 - y, size: 11 });
+			draw(write, (x, y, answer) => {
+				page.drawCircle({ x: x + 5, y: 504 - y, size: 5, borderWidth: 1 });
+				if (answer) write(answer, x + 16, y);
+			});
+			const index = doc.getPageCount() - 1;
+			const found = new Map<string, string[]>();
+			for (const { name, option } of fieldsFrom(findBlanks(page, index, (await shown(await doc.save(), index)).texts), index, new Set(), NAMES, () => String(next++))) found.set(name, [...(found.get(name) ?? []), option]);
+			return Object.fromEntries(found);
+		};
+		const rates = ['Poor', 'Fair', 'Good', 'Great'];
+		// Close to the first circle, far from it, and in two lines.
+		expect(await questions((write, circle) => {
+			for (const [k, rate] of rates.entries()) write(rate, 274 + k * 55, 60);
+			for (const [i, item] of ['The staff at the gate were friendly', 'Food', 'Service'].entries()) {
+				write(item, 40, 90 + i * 30);
+				for (const k of rates.keys()) circle(280 + k * 55, 90 + i * 30);
+			}
+			write('The rooms and the hall', 40, 194);
+			write('were clean', 40, 207);
+			for (const k of rates.keys()) circle(280 + k * 55, 200);
+		})).toEqual({ 'The staff at the gate were friendly': rates, Food: rates, Service: rates, 'The rooms and the hall were clean': rates });
+		expect(await questions((write, circle) => {
+			for (const [x, question, ...answers] of [[40, 'Gender:', 'Male', 'Female'], [250, 'Married:', 'Yes', 'No']] as const) {
+				write(question, x, 100);
+				for (const [k, answer] of answers.entries()) circle(x + 55 + k * 60, 100, answer);
+			}
+			write('Food', 40, 130);
+			write('Service', 40, 150);
+			for (const y of [130, 150]) for (const [k, answer] of ['Good', 'Bad'].entries()) circle(300 + k * 60, y, answer);
+			for (const x of [40, 250]) for (const [k, answer] of ['Yes', 'No'].entries()) circle(x + k * 60, 220, answer);
+			write('Do you smoke?', 40, 202);
+			write('Do you drive?', 250, 202);
+		})).toEqual({ Gender: ['Male', 'Female'], Married: ['Yes', 'No'], Food: ['Good', 'Bad'], Service: ['Good', 'Bad'], 'Do you smoke?': ['Yes', 'No'], 'Do you drive?': ['Yes', 'No'] });
+		// Two blocks, with the numbers 18 points in front of the circles.
+		expect(await questions((write, circle) => {
+			for (let i = 0; i < 6; i++) {
+				const [x, y] = [40 + Math.floor(i / 3) * 180, 100 + (i % 3) * 20];
+				write(String(i + 1), x, y);
+				for (let k = 0; k < 3; k++) circle(x + 24 + k * 24, y);
+			}
+		})).toEqual(Object.fromEntries([1, 2, 3, 4, 5, 6].map((number) => [number, ['1', '2', '3']])));
+	});
+
 	it('joins split words, keeps columns apart and never repeats a name', () => {
 		const piece = (text: string, x: number, y = 0, w = text.length * 5) => ({ text, x, y, w, h: 10 });
 		expect(textRuns([piece('First', 0), piece('name', 28), piece('Town', 200), piece('Next', 0, 20)]).map((run) => run.text)).toEqual(['First name', 'Town', 'Next']);

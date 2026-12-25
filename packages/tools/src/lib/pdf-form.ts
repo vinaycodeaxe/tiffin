@@ -345,17 +345,13 @@ export function labelFor(runs: PageText[], area: Area, kind: FieldKind): string 
 	const bottom = y + h;
 	const line = runs.filter((run) => overlap(y, bottom, run.y, run.y + run.h) > Math.min(h, run.h) * 0.5);
 	const nearest = (list: PageText[], distance: (run: PageText) => number, limit: number) => {
-		const [best] = list.map((run) => ({ run, d: distance(run) })).filter(({ d }) => d >= -2 && d <= limit).sort((a, b) => a.d - b.d);
+		// A number in front of a question is as far away as the question.
+		const [best] = list.map((run) => ({ run, d: distance(run) })).filter(({ d }) => d >= -2 && d <= limit).sort((a, b) => Math.round(a.d) - Math.round(b.d) || Math.abs(a.run.x - x) - Math.abs(b.run.x - x));
 		return best && tidy(best.run.text);
 	};
 	if (kind === 'check' || kind === 'choice') return nearest(line, (run) => run.x - right, 40) || nearest(line, (run) => x - run.x - run.w, 40) || '';
 	const above = runs.filter((run) => overlap(x - 24, right, run.x, run.x + run.w) > 0 && run.x < x + w / 2);
 	return nearest(line, (run) => x - run.x - run.w, 12) || nearest(above, (run) => y - run.y - run.h, 26) || nearest(line, (run) => x - run.x - run.w, 180) || '';
-}
-
-/** The question printed above or in front of a row or column of buttons. */
-function questionFor(runs: PageText[], first: Area, answers: string[]): string {
-	return labelFor(runs.filter((run) => !answers.includes(tidy(run.text))), first, 'text');
 }
 
 export interface Blank extends Area {
@@ -369,10 +365,10 @@ export interface Blank extends Area {
 /** Every shape on the page that is drawn rather than used to hide something, in displayed points. */
 function shapesOn(page: PDFPage, view: ReturnType<typeof visiblePage>): (Area & Pick<Part, 'lines' | 'curves'>)[] {
 	const shapes: (Area & Pick<Part, 'lines' | 'curves'>)[] = [];
-	let visits = 0;
+	let work = 0;
 	const visit = (bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, depth: number) => {
 		// Forms that draw others many times over multiply quickly.
-		if (++visits > 2000) return;
+		if ((work += bytes.length + 10_000) > 40_000_000) return;
 		const pen = new Pen(matrix);
 		readContent(bytes, (op) => {
 			pen.apply(op);
@@ -437,49 +433,118 @@ export function findBlanks(page: PDFPage, index: number, pieces: PageText[]): Bl
 	return found.sort((a, b) => (Math.abs(a.y + a.h / 2 - b.y - b.h / 2) < 8 ? a.x - b.x : a.y - b.y));
 }
 
+/** Circles on one line that answer the same question. */
+interface Row {
+	circles: Blank[];
+	/** What is printed in front of them, other than answers. */
+	front: PageText[];
+	/** Without answers printed beside them, every row is a question. Headings above say what the circles stand for. */
+	table: boolean;
+	/** What follows the last circle of a table. */
+	after?: PageText;
+}
+
+const endOf = (area: Area) => area.x + area.w;
+const middleOf = (area: Area) => area.y + area.h / 2;
+
+/** Splits a line of circles by the text before, between and after them. `pitch`: how far the next line is. Their answers become labels and go into `answers`. */
+function rowsOn(line: Blank[], runs: PageText[], pitch: number, answers: Set<PageText>): Row[] {
+	const first = line[0]!;
+	const beside = runs.filter((run) => overlap(first.y, first.y + first.h, run.y, run.y + run.h) > Math.min(first.h, run.h) * 0.5).sort((a, b) => a.x - b.x);
+	/** What is printed in front of a circle and behind the one before it. */
+	const gapAt = (texts: PageText[], i: number) => texts.filter((run) => (!i || run.x > line[i - 1]!.x) && (i === line.length || run.x < line[i]!.x));
+	const gaps = Array.from({ length: line.length + 1 }, (_, i) => gapAt(beside, i));
+	const table = gaps.slice(1, -1).some((gap) => !gap.length);
+	const spaceBefore = (i: number) => (gaps[i]!.length ? line[i]!.x - endOf(gaps[i]!.at(-1)!) : Infinity);
+	const spaceAfter = (i: number) => (gaps[i + 1]!.length ? gaps[i + 1]![0]!.x - endOf(line[i]!) : Infinity);
+	// Answers are printed behind their circles, unless they are closer to the next one.
+	const behind = line.length > 1 ? line.slice(1).reduce((sum, _, i) => sum + spaceBefore(i + 1) - spaceAfter(i), 0) >= 0 : spaceAfter(0) <= 40 || spaceBefore(0) > 40;
+	for (const [i, circle] of line.entries()) {
+		const answer = table || (behind ? spaceAfter(i) : spaceBefore(i)) > 40 ? undefined : behind ? gaps[i + 1]![0] : gaps[i]!.at(-1);
+		circle.label = answer ? tidy(answer.text) : '';
+		if (answer) answers.add(answer);
+	}
+	const rows: Row[] = [];
+	let from = 0;
+	for (let i = 1; i <= line.length; i++) {
+		const next = line[i];
+		const gap = gaps[i]!;
+		if (next && next.x - line[i - 1]!.x <= 260) {
+			const text = (behind ? gap.at(-1) : gap[0])?.text ?? '';
+			// More than the answer: another question, but not a note such as “(go to 5)”.
+			const asks = table ? gap.length > 0 : gap.length > 1 && !text.startsWith('(') && (/[:?]\s*$/.test(text) || (i - from > 1 && line.length - i > 1));
+			const again = !!next.label && line.slice(from, i).some(({ label }) => label === next.label);
+			const headed = !table && !gaps[0]!.length && runs.some((run) => Math.abs(run.x - next.x) < 8 && next.y - run.y - run.h > -2 && next.y - run.y - run.h < 26);
+			if (!asks && !again && !headed) continue;
+		}
+		// What a table asks can take several lines.
+		const front = table ? gapAt(runs.filter((run) => beside.includes(run) || Math.abs(middleOf(run) - middleOf(first)) < pitch / 2), from) : gaps[from]!;
+		rows.push({ circles: line.slice(from, i), front: front.filter((run) => !answers.has(run)), table, after: next ? undefined : gap[0] });
+		from = i;
+	}
+	return rows;
+}
+
 /** Circles in a row answer the same question, and so do those below them, until another question is printed. */
 function groupChoices(found: Blank[], runs: PageText[]) {
-	const circles = found.filter((blank) => blank.kind === 'choice').sort((a, b) => a.y - b.y || a.x - b.x);
-	const answers = new Set(circles.map(({ label }) => label));
-	const others = runs.filter((run) => !answers.has(tidy(run.text)));
-	const rows: Blank[][] = [];
-	for (const circle of circles) {
-		const row = rows.find((list) => list.some((other) => Math.abs(other.y - circle.y) < 4 && Math.abs(other.w - circle.w) < 2 && Math.abs(other.x - circle.x) < 260));
-		if (row) row.push(circle);
-		else rows.push([circle]);
+	const lines: Blank[][] = [];
+	// Far more than a form can have here. Each is compared with those above it.
+	for (const circle of found.filter((blank) => blank.kind === 'choice').sort((a, b) => a.y - b.y || a.x - b.x).slice(0, FIELD_LIMIT * 4)) {
+		const line = lines.find(([other]) => Math.abs(other!.y - circle.y) < 4 && Math.abs(other!.w - circle.w) < 2);
+		if (line) line.push(circle);
+		else lines.push([circle]);
 	}
-	const groups: Blank[][] = [];
-	const start = (members: Blank[]) => {
-		for (const member of members) member.group = groups.length;
-		groups.push(members);
-	};
-	for (const [i, row] of rows.entries()) {
-		row.sort((a, b) => a.x - b.x);
-		const [first] = row as [Blank];
-		const before = rows.slice(0, i).flat();
-		const over = row.map((circle) => before.findLast((other) => Math.abs(other.x - circle.x) < 4 && Math.abs(other.w - circle.w) < 2 && circle.y - other.y < 44));
+	const answers = new Set<PageText>();
+	const rows = lines.flatMap((line, i) => {
+		const pitch = Math.min(...[lines[i - 1], lines[i + 1]].flatMap((other) => (other ? [Math.abs(other[0]!.y - line[0]!.y)] : [])), 40);
+		return rowsOn(line.sort((a, b) => a.x - b.x), runs, pitch, answers);
+	});
+	const others = runs.filter((run) => !answers.has(run));
+	/** The next circle above in the same column. */
+	const overOf = (circle: Blank, before: Blank[], most: number) => before.findLast((other) => Math.abs(other.x - circle.x) < 4 && Math.abs(other.w - circle.w) < 2 && circle.y - other.y > 4 && circle.y - other.y < most);
+	// Text in front of one circle after the other is a column of its own.
+	const singles = new Map(rows.filter(({ circles }) => circles.length === 1).map((row) => [row.circles[0]!, row]));
+	const column = [...singles.keys()];
+	const apart = [...singles].flatMap(([circle, row]) => {
+		const other = singles.get(overOf(circle, column, 44)!);
+		return row.front.length && other?.front.length ? [row, other] : [];
+	});
+	for (const row of apart) row.front = [];
+
+	let count = 0;
+	const headings = new Map<Blank, { text: string; y: number }>();
+	for (const [i, { circles, front, after, table }] of rows.entries()) {
+		const first = circles[0]!;
+		const before = rows.slice(0, i).flatMap((row) => row.circles);
+		const over = circles.map((circle) => overOf(circle, before, table ? 80 : 44));
 		const from = Math.max(...over.map((other) => (other ? other.y + other.h : -Infinity)));
+		const near = [...front].sort((a, b) => endOf(a) - endOf(b)).at(-1);
 		// In front of the row, or above it. An answer that goes on in a second line starts further right than its circle.
-		const asked = others.some((run) => {
-			const gap = first.x - run.x - run.w;
-			const middle = run.y + run.h / 2;
-			return (overlap(first.y, first.y + first.h, run.y, run.y + run.h) > Math.min(first.h, run.h) * 0.5 && gap >= -2 && gap < 180) || (middle > from && middle < first.y && run.x < first.x + first.w / 2 && run.x + run.w > first.x - 180);
-		});
+		const asked =
+			table ||
+			(near && (circles.length > 1 || first.x - endOf(near) < 180)) ||
+			others.some((run) => middleOf(run) > from && middleOf(run) < first.y && run.x < first.x + first.w / 2 && endOf(run) > first.x - 180);
 		if (!asked && over.every((other) => other !== undefined)) {
-			for (const [k, circle] of row.entries()) {
-				circle.group = over[k]!.group!;
-				groups[circle.group]!.push(circle);
-			}
+			for (const [k, circle] of circles.entries()) Object.assign(circle, { group: over[k]!.group, question: over[k]!.question });
 			continue;
 		}
-		// Questions side by side each have their own heading.
-		const heads = row.map((circle) => others.find((run) => overlap(circle.x - 6, circle.x + circle.w + 6, run.x, run.x + run.w) > 0 && circle.y - run.y - run.h > -2 && circle.y - run.y - run.h < 26));
-		if (row.length > 1 && heads.every(Boolean) && new Set(heads).size === row.length) for (const circle of row) start([circle]);
-		else start(row);
-	}
-	for (const members of groups) {
-		const question = questionFor(runs, members[0]!, members.map((m) => m.label));
-		for (const member of members) member.question = question;
+		if (table) {
+			const columns = circles.map((circle, k) => {
+				const known = over[k] && headings.get(over[k]!);
+				if (known) return known;
+				const texts = others.filter((run) => first.y - run.y - run.h > -2 && first.y - run.y < 50 && circles.every((other) => overlap(run.x, endOf(run), other.x - 8, endOf(other) + 8) > 0 === (other === circle)));
+				return { text: tidy(texts.sort((a, b) => a.y - b.y).map((run) => run.text).join(' ')), y: Math.min(first.y, ...texts.map((run) => run.y)) };
+			});
+			if (new Set(columns.map(({ text }) => text).filter(Boolean)).size === circles.length)
+				for (const [k, circle] of circles.entries()) {
+					headings.set(circle, columns[k]!);
+					circle.label = columns[k]!.text;
+				}
+		}
+		const lead = near ? front.filter((run) => Math.abs(run.x - near.x) < 3).sort((a, b) => a.y - b.y) : table && after ? [after] : [];
+		const question = tidy(lead.map((run) => run.text).join(' ')) || labelFor(others, { ...first, y: headings.get(first)?.y ?? first.y }, 'text');
+		for (const circle of circles) Object.assign(circle, { group: count, question });
+		count++;
 	}
 }
 
