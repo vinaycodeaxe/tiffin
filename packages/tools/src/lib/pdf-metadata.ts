@@ -50,6 +50,9 @@ export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
 export function stripPdfMetadata(doc: PDFDocument): void {
 	doc.context.trailerInfo.Info = undefined;
 	for (const dict of dictionaries(doc)) for (const key of ['Metadata', 'PieceInfo', 'LastModified']) dict.delete(n(key));
+	// An object that pdf-lib couldn't parse may refer to an XMP packet too.
+	for (const [ref, object] of doc.context.enumerateIndirectObjects())
+		if (object instanceof PDFStream && object.dict.lookup(n('Type')) === n('Metadata')) doc.context.delete(ref);
 	for (const { jpeg, replace } of photosIn(doc)) {
 		const clean = stripMetadata(jpeg);
 		if (clean && clean.length < jpeg.length) replace(clean);

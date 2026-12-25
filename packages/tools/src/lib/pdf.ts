@@ -1,4 +1,14 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream, type PDFContext, type PDFObject } from '@cantoo/pdf-lib';
+import {
+	PDFArray,
+	PDFDict,
+	PDFDocument,
+	PDFInvalidObject,
+	PDFName,
+	PDFRef,
+	PDFStream,
+	type PDFContext,
+	type PDFObject
+} from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 
 /**
@@ -94,6 +104,14 @@ export function mayBeSigned(doc: PDFDocument): boolean {
 	return doc.context.enumerateIndirectObjects().some(([, obj]) => signed(obj));
 }
 
+/** The references in an object that pdf-lib couldn't parse and keeps as it is. Viewers may still make sense of it. */
+function referencesIn(object: PDFInvalidObject): PDFRef[] {
+	const bytes = new Uint8Array(object.sizeInBytes());
+	object.copyBytesInto(bytes, 0);
+	const found = new TextDecoder('latin1').decode(bytes).matchAll(/(\d+)[\s\0]+(\d+)[\s\0]+R(?![\w.])/g);
+	return [...found].map(([, number, generation]) => PDFRef.of(Number(number), Number(generation)));
+}
+
 /** Every object that these lead to, following references. */
 export function reachable(context: PDFContext, from: (PDFObject | undefined)[]): Set<PDFRef> {
 	const refs = new Set<PDFRef>();
@@ -116,6 +134,7 @@ export function reachable(context: PDFContext, from: (PDFObject | undefined)[]):
 				queue.push(...(numbers.get(objectNumber) ?? []));
 			}
 		}
+		if (item instanceof PDFInvalidObject) for (const ref of referencesIn(item)) queue.push(ref);
 		if (item instanceof PDFStream) item = item.dict;
 		if (!item || seen.has(item)) continue;
 		if (!(item instanceof PDFArray || item instanceof PDFDict)) continue;

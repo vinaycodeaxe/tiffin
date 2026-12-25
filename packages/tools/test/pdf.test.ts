@@ -1,4 +1,4 @@
-import { degrees, PDFDict, PDFDocument, PDFName, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
+import { degrees, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
 import { dropUnused, loadPdf, savePdf } from '../src/lib/pdf';
@@ -63,6 +63,22 @@ ${more}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
 		const doc = await loadPdf(misnumbered(1, 1, '6 0 obj\n<< /Deleted 5 0 R >>\nendobj\n'), 'a.pdf');
 		expect(doc.context.lookup(PDFRef.of(6), PDFDict).get(n('Deleted'))).toBe(PDFRef.of(5, 0));
 		expect(doc.getPage(0).node.get(n('Contents'))).toBe(PDFRef.of(5, 1));
+	});
+
+	it('keeps what an object that pdf-lib can’t parse refers to, except metadata', async () => {
+		const packet = '7 0 obj\n<< /Type /Metadata /Subtype /XML /Length 13 >>\nstream\nSecret packet\nendstream\nendobj\n';
+		const source = new TextDecoder()
+			.decode(misnumbered(0, 0, `6 0 obj\n<< /Font << /F 4 0 R >> /Metadata 7 0 R /Odd --5 >>\nendobj\n${packet}`))
+			.replace('<< /Font << /F 4 0 R >> >> /Contents', '6 0 R /Contents');
+		const doc = await loadPdf(new TextEncoder().encode(source), 'a.pdf');
+		const left = async () => {
+			await dropUnused(doc);
+			return [4, 7].filter((number) => doc.context.lookup(PDFRef.of(number)));
+		};
+		expect(doc.context.lookup(PDFRef.of(6))).toBeInstanceOf(PDFInvalidObject);
+		expect(await left()).toEqual([4, 7]);
+		stripPdfMetadata(doc);
+		expect(await left()).toEqual([4]);
 	});
 
 	it('leaves nothing of removed metadata in the file, nor of an earlier save', async () => {
