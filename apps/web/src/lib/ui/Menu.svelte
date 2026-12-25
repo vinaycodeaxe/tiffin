@@ -68,6 +68,9 @@
 		border-radius: 14px;
 		background: var(--surface);
 		box-shadow: var(--shadow-2);
+		/* Safari could hold the page in place by an item in here. The press that closed the menu then moved the
+		   page, and landed on whatever came under it. */
+		overflow-anchor: none;
 	}
 	div :global(.btn) {
 		justify-content: flex-start;
