@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream, type PDFContext, type PDFObject } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFStream, type PDFContext, type PDFObject } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 
 /**
@@ -94,6 +94,13 @@ export function mayBeSigned(doc: Pick<PDFDocument, 'catalog' | 'context'>): bool
 	return doc.context.enumerateIndirectObjects().some(([, obj]) => signed(obj));
 }
 
+/** A part of the file that pdf-lib can't read, which it keeps as it is. */
+function rawText(object: PDFInvalidObject, most = Infinity): string {
+	const bytes = new Uint8Array(object.sizeInBytes());
+	object.copyBytesInto(bytes, 0);
+	return new TextDecoder('latin1').decode(bytes.subarray(0, most));
+}
+
 /** Every object that these lead to, following references. */
 export function reachable(context: PDFContext, from: (PDFObject | undefined)[]): Set<PDFRef> {
 	const refs = new Set<PDFRef>();
@@ -118,6 +125,7 @@ export function reachable(context: PDFContext, from: (PDFObject | undefined)[]):
 		}
 		if (item instanceof PDFStream) item = item.dict;
 		if (!item || seen.has(item)) continue;
+		if (item instanceof PDFInvalidObject) for (const [, number, generation] of rawText(item).matchAll(/(\d{1,10})\s+(\d{1,5})\s+R\b/g)) queue.push(PDFRef.of(Number(number), Number(generation)));
 		if (!(item instanceof PDFArray || item instanceof PDFDict)) continue;
 		seen.add(item);
 		for (const value of item instanceof PDFArray ? item.asArray() : item.values()) queue.push(value);
@@ -125,14 +133,20 @@ export function reachable(context: PDFContext, from: (PDFObject | undefined)[]):
 	return refs;
 }
 
-/** Drops what the document no longer uses, such as a replaced picture: pdf-lib writes every object it holds. */
-export async function dropUnused(doc: PDFDocument): Promise<void> {
+/**
+ * Drops what the document no longer uses, such as a replaced picture: pdf-lib writes every object it holds. Returns
+ * false, and drops nothing, when the file has a container of objects that can't be opened: that may hold anything.
+ */
+export async function dropUnused(doc: PDFDocument): Promise<boolean> {
 	const { context } = doc;
 	// Fonts and pictures added to the document only become objects now.
 	await doc.flush();
+	const objects = context.enumerateIndirectObjects();
+	if (objects.some(([, object]) => object instanceof PDFInvalidObject && /\/ObjStm\b/.test(rawText(object, 4096)))) return false;
 	const { Root, Info, Encrypt, ID } = context.trailerInfo;
 	const used = reachable(context, [Root, Info, Encrypt, ID]);
-	for (const [ref] of context.enumerateIndirectObjects()) if (!used.has(ref)) context.delete(ref);
+	for (const [ref] of objects) if (!used.has(ref)) context.delete(ref);
+	return true;
 }
 
 export async function savePdf(doc: PDFDocument): Promise<Uint8Array> {

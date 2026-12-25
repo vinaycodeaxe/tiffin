@@ -1,4 +1,4 @@
-import { degrees, PDFDict, PDFDocument, PDFName, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
+import { degrees, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
 import { dropUnused, loadPdf, savePdf } from '../src/lib/pdf';
@@ -57,6 +57,23 @@ ${more}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
 		await dropUnused(doc);
 		expect(doc.context.lookup(PDFRef.of(5, generation))).toBeDefined();
 		expect(await pdfLines(await savePdf(await loadPdf(bytes, 'a.pdf')))).toEqual([['Still here']]);
+	});
+
+	it('leaves a file alone when a container in it can’t be opened, and follows references in objects that can’t be read', async () => {
+		const doc = await PDFDocument.create();
+		doc.addPage([300, 400]).drawText('Kept', { x: 20, y: 200 });
+		const packed = new TextDecoder('latin1').decode(await doc.save()).replace(/(\/Type \/ObjStm[^>]*\/Filter )\/FlateDecode|\/Filter \/FlateDecode(?=[^>]*\/Type \/ObjStm)/, (all) => all.replace('FlateDecode', 'OtherDecode'));
+		expect(packed).toContain('OtherDecode');
+		const locked = await PDFDocument.load(Uint8Array.from(packed, (c) => c.charCodeAt(0)));
+		const { length } = locked.context.enumerateIndirectObjects();
+		expect(await dropUnused(locked)).toBe(false);
+		expect(locked.context.enumerateIndirectObjects()).toHaveLength(length);
+
+		const broken = await PDFDocument.load(misnumbered(0, 0, '6 0 obj\n<< /Odd (open /Next 7 0 R >>\nendobj\n7 0 obj\n<< /Kept true >>\nendobj\n'));
+		broken.catalog.set(n('Extra'), PDFRef.of(6));
+		expect(broken.context.lookup(PDFRef.of(6))).toBeInstanceOf(PDFInvalidObject);
+		expect(await dropUnused(broken)).toBe(true);
+		expect(broken.context.lookup(PDFRef.of(7))).toBeDefined();
 	});
 
 	it('doesn’t take an object for a deleted one that had its number before', async () => {
