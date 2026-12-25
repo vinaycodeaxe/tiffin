@@ -186,6 +186,7 @@ test('PDF print colours: dark slides turn light, photos and text stay', async ({
 	expect(text).toContain('Forty stalls');
 	expect(text).toContain('Visitors by month');
 	expect(await pageCount(light.data)).toBe(4);
+	expect(await shelved(page)).toBeNull();
 
 	// A JPEG photo becomes a grey JPEG, not a picture of the page.
 	await button(page, 'Clear sample').click();
@@ -214,7 +215,6 @@ test('PDF print colours: dark slides turn light, photos and text stay', async ({
 		'/DeviceGray'
 	]);
 	expect(String(pictures[0]!.get(PDFName.of('Filter')))).toBe('/DCTDecode');
-	expect(await shelved(page)).toBeNull();
 });
 
 test('PDF letterhead: a different first page, behind the text', async ({ page }) => {
