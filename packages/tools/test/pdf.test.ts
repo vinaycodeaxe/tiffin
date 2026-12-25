@@ -1,6 +1,6 @@
 import { degrees, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { bytes, ctx, file, pdfLines } from './helpers';
+import { bytes, ctx, file, insidePdf, pdfLines } from './helpers';
 import { dropUnused, loadPdf, savePdf } from '../src/lib/pdf';
 import { stripPdfMetadata } from '../src/lib/pdf-metadata';
 import { run as merge } from '../src/pdf/merge.run';
@@ -224,16 +224,40 @@ describe('PDF tools', () => {
 		await expect(stamp([source], { header: 'Wide'.repeat(30) }, ctx())).rejects.toThrow(/does not fit/);
 	});
 
+	const PARTS = '<pdfaid:part>1</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>';
+	/** A PDF that says it follows the rules for archives. */
+	async function archivePdf(labels: string[], attributes = '', parts = PARTS): Promise<PDFDocument> {
+		const doc = await PDFDocument.load(await makePdf(labels));
+		const claim = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" rdf:about=""${attributes}><dc:title>Año</dc:title>${parts}</rdf:Description></rdf:RDF></x:xmpmeta>`;
+		doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.flateStream(new TextEncoder().encode(claim), { Type: 'Metadata', Subtype: 'XML' })));
+		return doc;
+	}
+
 	it('changes archive PDFs, which may not be packed the usual way', async () => {
-		const doc = await PDFDocument.load(await makePdf(['Archived', 'Too']));
-		const claim = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" rdf:about=""><pdfaid:part>1</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta>';
-		doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.stream(claim, { Type: 'Metadata', Subtype: 'XML' })));
+		const doc = await archivePdf(['Archived', 'Too']);
 		await expect(doc.save({ useObjectStreams: true })).rejects.toThrow(/PDF\/A-1/);
 		const archived = file('archive.pdf', 'application/pdf', (await doc.save()) as BlobPart);
 		const [turned] = await pages([archived], { action: 'rotate', pages: 'all', angle: '90' }, ctx());
 		const saved = await PDFDocument.load(await bytes(turned!));
 		expect(saved.getPages().map((page) => page.getRotation().angle)).toEqual([90, 90]);
 		expect(await pdfLines(await bytes(turned!))).toEqual([['Archived'], ['Too']]);
+	});
+
+	it('locks archive PDFs, which then no longer say that they are one', async () => {
+		for (const [attributes, parts] of [['', PARTS], [' pdfaid:part="3" pdfaid:conformance=\'U\'', '']] as const) {
+			const doc = await archivePdf(['Archived'], attributes, parts);
+			expect(() => doc.encrypt({ userPassword: 'test-only' })).toThrow(/PDF\/A/);
+			const archived = file('archive.pdf', 'application/pdf', (await doc.save({ useObjectStreams: false })) as BlobPart);
+			for (const strip of [true, false]) {
+				const logs: string[] = [];
+				const [locked] = await protect([archived], { password: 'test-only', strip }, ctx(logs));
+				expect(logs[0]).toContain('can’t have a password');
+				const text = await insidePdf(await bytes(locked!), 'test-only');
+				expect(text).not.toMatch(/pdfaid:(?:part|conformance)/);
+				// Everything else in there stays as it was. The text is read byte by byte.
+				expect(text.includes(String.fromCharCode(...new TextEncoder().encode('<dc:title>Año</dc:title>')))).toBe(!strip);
+			}
+		}
 	});
 
 	it('refuses signed or locked documents for added page edits', async () => {

@@ -1,6 +1,6 @@
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
-import { stripPdfMetadata } from '../lib/pdf-metadata';
+import { dropArchiveClaim, stripPdfMetadata } from '../lib/pdf-metadata';
 import { bool, bytesOf, makeFile, str, u8Part } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
@@ -10,6 +10,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		throw new ToolError('Choose a password with at least 4 characters.', 'Longer passphrases are much stronger.');
 	}
 	const doc = await loadPdf(await bytesOf(f), f.name);
+	if (dropArchiveClaim(doc)) ctx.log('Archive PDFs (PDF/A) can’t have a password, so the protected copy is an ordinary PDF.');
 	if (bool(params.strip)) await stripPdfMetadata(doc);
 	doc.encrypt({
 		userPassword: password,

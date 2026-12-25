@@ -1,5 +1,5 @@
 /** What a PDF says about where it came from: its properties, XMP packets, private data of the app that made it, and photo metadata. */
-import { decodePDFRawStream, PDFArray, PDFDict, PDFHexString, PDFInvalidObject, PDFName, PDFRawStream, PDFStream, PDFString, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFHexString, PDFInvalidObject, PDFName, PDFRawStream, PDFRef, PDFStream, PDFString, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib';
 import { ToolError } from '@tiffin/core';
 import { stripJpeg } from './exif';
 import { dropUnused } from './pdf';
@@ -93,4 +93,20 @@ export async function stripPdfMetadata(doc: PDFDocument): Promise<void> {
 	}
 	if (!(await dropUnused(doc)))
 		throw new ToolError('Part of this PDF can’t be read, so its metadata can’t be removed.', 'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.');
+}
+
+/** Takes back a PDF's claim to be made for archives (PDF/A), whose rules don't allow passwords. Says whether it had one. */
+export function dropArchiveClaim({ catalog, context }: PDFDocument): boolean {
+	const ref = catalog.get(n('Metadata'));
+	const packet = context.lookup(ref);
+	if (!(ref instanceof PDFRef && packet instanceof PDFRawStream)) return false;
+	try {
+		const xml = new TextDecoder().decode(decodePDFRawStream(packet).decode());
+		const plain = xml.replace(/<(pdfaid:\w+)[^>]*>[^<]*<\/\1\s*>|\spdfaid:\w+\s*=\s*(?:"[^"]*"|'[^']*')/g, '');
+		if (plain === xml) return false;
+		context.assign(ref, context.stream(new TextEncoder().encode(plain), { Type: 'Metadata', Subtype: 'XML' }));
+		return true;
+	} catch {
+		return false;
+	}
 }
