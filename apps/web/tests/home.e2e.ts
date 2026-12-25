@@ -128,14 +128,31 @@ test.describe('results on a small phone', () => {
 		const results = page.getByRole('region', { name: 'Results' });
 		const save = results.getByRole('button', { name: 'Download', exact: true });
 		await expect(page.getByText('First file done')).toBeVisible();
-		for (const at of ['start', 'center'] as const) {
-			await results.evaluate((el, block) => el.scrollIntoView({ block, behavior: 'instant' }), at);
+		const notice = page.locator('.toast').filter({ hasText: 'First file done' });
+		const { top, bottom } = await page.evaluate(() => ({
+			top: document.querySelector('header.top')!.getBoundingClientRect().bottom,
+			bottom: document.querySelector('nav.tabbar')!.getBoundingClientRect().top
+		}));
+		// From the moment the result comes up over the tabs until its heading is under the header.
+		for (let place = bottom - 60; place >= top; place -= 60) {
+			await results.evaluate(
+				(el, place) =>
+					scrollBy({ top: el.getBoundingClientRect().top - place, behavior: 'instant' }),
+				place
+			);
 			await inReach(save);
-			const onTop = await save.evaluate((button) => {
-				const { x, y, width, height } = button.getBoundingClientRect();
-				return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+			const covered = await save.evaluate((button) => {
+				const { left, right, top, bottom } = button.getBoundingClientRect();
+				const points = [left + 8, (left + right) / 2, right - 8].flatMap((x) =>
+					[top + 8, bottom - 8].map((y) => [x, y] as const)
+				);
+				return points.filter(([x, y]) => !button.contains(document.elementFromPoint(x, y)));
 			});
-			expect(onTop).toBe(true);
+			expect(covered, `result at ${place}px`).toEqual([]);
+			// The notice covers neither the header's buttons nor the tabs.
+			const box = (await notice.boundingBox())!;
+			expect(box.y).toBeGreaterThanOrEqual(top);
+			expect(box.y + box.height).toBeLessThanOrEqual(bottom);
 		}
 		// It is still the first control after the heading. Tab skips buttons in Safari's default settings.
 		if (browserName === 'chromium') {
