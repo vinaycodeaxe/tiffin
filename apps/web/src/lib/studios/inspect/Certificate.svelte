@@ -495,7 +495,7 @@
 										<CopyButton
 											text={r.values[0]!}
 											variant="ghost"
-											ariaLabel={tr('Copy {name}', { name: r.name })}
+											ariaLabel={tr('Copy {label}', { label: r.name })}
 										/>
 									{/if}
 								</dd>
