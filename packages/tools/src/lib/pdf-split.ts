@@ -264,7 +264,8 @@ export class PageCopier {
 	private node(index: number): PDFPageLeaf {
 		const page = this.pages[index]!.node;
 		const node = (this.nodes[index] ??= this.scissors ? this.scissors.cut(page) : (attempt(() => this.pruned(page)) ?? page));
-		if (!node) throw new Error('This page can’t be told apart from the others.');
+		// Whoever wants pages apart asks canCopy() first.
+		if (!node) throw new Error();
 		return node;
 	}
 
