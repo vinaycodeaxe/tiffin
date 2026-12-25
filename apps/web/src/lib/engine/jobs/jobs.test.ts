@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderMessage, type TFile } from '@tiffin/core';
-import { cellText, readBook } from '@tiffin/tools/lib/sheets';
+import { cellText, readBook, writeWorkbook } from '@tiffin/tools/lib/sheets';
 import { listZip } from '@tiffin/tools/lib/zip';
 import { sampleParquet } from '@tiffin/tools/lib/parquet-sample';
 import { compareSamples, mergeSamples, splitSample } from '#lib/studios/data/samples.js';
@@ -168,6 +168,47 @@ describe('split', () => {
 			'visits-Chennai.xlsx'
 		]);
 	});
+
+	it('leaves out what a sheet hides, however it is split or merged', async () => {
+		const none = 'style="display:none"';
+		const page = `<table><tr ${none}><td>c1</td><td ${none}>c2</td><td>c3</td></tr>
+			<tr><td>City</td><td ${none}>Our cost</td><td>Item</td></tr>
+			<tr><td>Pune</td><td ${none}>7</td><td>Lid</td></tr>
+			<tr ${none}><td>Leh</td><td ${none}>9</td><td>Box</td></tr></table>`;
+		const [info] = await sheets.open({
+			id: 0,
+			file: file('prices.xls', page),
+			limits,
+			visible: true
+		});
+		expect(info).toMatchObject({ header: 2, headers: ['City', 'Item'], rows: 1 });
+		expect(info).toMatchObject({ hiddenRows: 2, hiddenColumns: 1 });
+		const from = { book: 0, sheet: 0, header: 2, visible: true };
+		const request = { from, base: 'prices', format: 'csv' as const, header: true, safe: true };
+		const text = async (part: Parameters<typeof sheets.savePart>[0]) =>
+			(await sheets.savePart(part)).blob.text();
+		for (const by of [
+			{ by: 'column' as const, column: 0, ignoreCase: true },
+			{ by: 'rows' as const, size: 9 },
+			{ by: 'sheet' as const, sheets: [0] }
+		]) {
+			expect(sheets.split({ ...request, by })).toHaveLength(1);
+			expect(await text({ ...request, by, index: 0 })).toBe('City,Item\r\nPune,Lid\r\n');
+		}
+		const whole = { ...request, by: { by: 'sheet' as const, sheets: [0] }, index: 0 };
+		expect(await text({ ...whole, from: { ...from, visible: false } })).toBe(
+			'c1,c2,c3\r\nCity,Our cost,Item\r\nPune,7,Lid\r\nLeh,9,Box\r\n'
+		);
+		const sources = [true, false].map((visible) => ({ ...from, visible, label: 'prices' }));
+		expect(sheets.preview({ sources: sources.slice(0, 1), choices: {}, each: 9 })).toMatchObject({
+			headers: ['City', 'Item'],
+			total: 1
+		});
+		expect(sheets.preview({ sources: sources.slice(1), choices: {}, each: 9 })).toMatchObject({
+			headers: ['City', 'Our cost', 'Item'],
+			total: 2
+		});
+	});
 });
 
 describe('Parquet', () => {
@@ -196,11 +237,11 @@ describe('contacts', () => {
 		const read = await contacts.read({ files: [vcf, vcf] });
 		expect(read).toMatchObject({ versions: ['2.1', '3.0', '4.0'], unread: [], cut: false });
 		expect(read.contacts).toHaveLength(6);
-		expect(contacts.duplicates({ contacts: read.contacts }).map((g) => g.members)).toEqual([
+		expect(contacts.review({ contacts: read.contacts }).groups.map((g) => g.members)).toEqual([
 			[0, 2, 3, 5],
 			[1, 4]
 		]);
-		const { blob } = await contacts.saveTable({
+		const blob = await contacts.saveTable({
 			contacts: read.contacts.slice(0, 3),
 			layout: 'plain',
 			format: 'csv'
@@ -208,13 +249,55 @@ describe('contacts', () => {
 		await contacts.open({ id: 0, file: { name: 'c.csv', type: 'text/csv', blob }, limits });
 		const ref = { book: 0, sheet: 0, header: 1 };
 		const uses = contacts.columns(ref).map(({ use }) => use);
-		const back = contacts.fromTable({ ref, uses });
+		const back = contacts.fromTable({ ref, uses, order: 'dmy' });
 		expect(back.contacts.map(({ phones }) => phones.map(({ value }) => value))).toEqual(
 			read.contacts.slice(0, 3).map(({ phones }) => phones.map(({ value }) => value))
 		);
 		expect(back.contacts[1]!.name).toBe(read.contacts[1]!.name);
 		const cards = contacts.saveVcards({ contacts: back.contacts, version: '3.0' });
 		expect((await contacts.read({ files: [{ ...vcf, blob: cards }] })).contacts).toHaveLength(3);
+	});
+
+	it('marks a CSV file as UTF-8 only when it has letters Excel would misread', async () => {
+		const { contacts: people } = await contacts.read({ files: [file('a.vcf', contacts.sample())] });
+		for (const layout of ['plain', 'google', 'outlook'] as const) {
+			const starts = async (list: typeof people) => {
+				const blob = await contacts.saveTable({ contacts: list, layout, format: 'csv' });
+				return [...new Uint8Array(await blob.slice(0, 3).arrayBuffer())];
+			};
+			expect(await starts(people)).toEqual([0xef, 0xbb, 0xbf]);
+			// Outlook for Windows takes the mark for a part of the first heading.
+			expect(await starts(people.slice(0, 1))).not.toContain(0xef);
+		}
+	});
+
+	it('leaves out the year or day that Excel adds to a birthday', async () => {
+		const birthdays = async (...cells: [text: string, format: string][]) => {
+			const rows = cells.map(([t, z]) => ['Asha', { v: Date.parse(t) / 864e5 + 25_569, t, z }]);
+			const blob = await writeWorkbook([{ name: 'People', rows: [['Name', 'Birthday'], ...rows] }]);
+			await contacts.open({ id: 0, file: { name: 'b.xlsx', type: '', blob }, limits });
+			return contacts.fromTable({
+				ref: { book: 0, sheet: 0, header: 1 },
+				uses: [{ field: 'name' }, { field: 'birthday' }],
+				order: 'dmy'
+			});
+		};
+		const typed = await birthdays(
+			['2026-03-15', 'd-mmm'],
+			['2025-12-01', '[$-409]d\\-mmm;@'],
+			['1984-03-01', 'mmm-yy'],
+			['1984-03-15', 'dd/mm/yyyy']
+		);
+		expect(typed.contacts.map(({ birthday }) => birthday)).toEqual([
+			'--03-15',
+			'--12-01',
+			'',
+			'1984-03-15'
+		]);
+		expect(typed.unread).toEqual([{ row: 4, text: '1984-03' }]);
+		// Real years, which the sheet only doesn't show.
+		const hidden = await birthdays(['1984-03-15', 'd-mmm'], ['2010-06-02', 'd-mmm']);
+		expect(hidden.contacts.map(({ birthday }) => birthday)).toEqual(['1984-03-15', '2010-06-02']);
 	});
 });
 

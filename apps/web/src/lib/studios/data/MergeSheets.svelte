@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { phrase, uiLabel, uniqueNames, type TFile, type UiMessage } from '@tiffin/core';
 	import { sourceLabels } from '@tiffin/tools/lib/names';
 	import type { OddColumn, SheetInfo, TableFormat } from '#lib/engine/jobs/sheets.js';
@@ -14,6 +15,8 @@
 	import { studioDownloads } from '../downloads';
 	import { picked } from '../file-selection';
 	import { focusOn } from './focus';
+	import FormulaGuard from './FormulaGuard.svelte';
+	import HiddenParts from './HiddenParts.svelte';
 	import { sheetLimits } from './limits';
 	import { mergeSamples } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
@@ -27,7 +30,11 @@
 		maxFiles = 50
 	}: { takeFiles: () => TFile[]; accept: string[]; maxFiles?: number } = $props();
 
-	type OpenSheet = SheetInfo & { use: boolean };
+	type OpenSheet = SheetInfo & {
+		use: boolean;
+		/** Leave out what the sheet hides. Not from the start: a filter that was left on would drop rows. */
+		visible: boolean;
+	};
 	interface OpenBook {
 		id: number;
 		file: TFile;
@@ -39,12 +46,17 @@
 	const worker = new StudioWorker('sheets');
 	const downloads = studioDownloads();
 	const opening = new Task();
+	const looking = new Task();
 	const matching = new Task();
 	const saving = new Task();
 	let books = $state.raw<OpenBook[]>([]);
+	/** Files still to be read, the one being read first. */
+	let waiting: TFile[] = [];
+	let loading = $state(false);
 	let failed = $state.raw<UiMessage[]>([]);
 	let result = $state<'table' | 'workbook'>('table');
-	let choices = $state<Record<string, string | null>>({});
+	/** The column that each one goes into, by key, or null for one that's left out. */
+	const choices = new SvelteMap<string, string | null>();
 	let withSource = $state(true);
 	let sourceName = $state(tr('Source'));
 	let format = $state<TableFormat>('xlsx');
@@ -53,6 +65,8 @@
 	let matched = $state.raw<{ sources: unknown; odd: OddColumn[] }>();
 	let preview = $state.raw<{ headers: string[]; rows: string[][]; total: number }>();
 	let nextId = 0;
+	/** How often the worker was stopped. What else it was doing then has to be done again. */
+	let stops = $state(0);
 
 	const used = $derived(
 		books.flatMap((book) =>
@@ -63,7 +77,7 @@
 								book: book.id,
 								sheet: i,
 								header: sheet.header,
-								rows: sheet.rows,
+								visible: sheet.visible,
 								naming: {
 									file: book.file.name,
 									sheet: sheet.name,
@@ -77,13 +91,19 @@
 	);
 	const labels = $derived(sourceLabels(used.map(({ naming }) => naming)));
 	const sources = $derived(
-		used.map(({ book, sheet, header }, i) => ({ book, sheet, header, label: labels[i]! }))
+		used.map(({ book, sheet, header, visible }, i) => ({
+			book,
+			sheet,
+			header,
+			visible,
+			label: labels[i]!
+		}))
 	);
 	const odd = $derived(matched?.odd ?? []);
 	const plan = $derived({
 		sources,
 		choices: Object.fromEntries(
-			odd.flatMap(({ key }) => (choices[key] === undefined ? [] : [[key, choices[key]]]))
+			odd.flatMap(({ key }) => (choices.has(key) ? [[key, choices.get(key) ?? null]] : []))
 		),
 		source: withSource ? sourceName : undefined
 	});
@@ -92,7 +112,10 @@
 		const files = takeFiles();
 		if (files.length) void add(files);
 	});
-	onDestroy(() => worker.close());
+	onDestroy(() => {
+		waiting = [];
+		worker.close();
+	});
 
 	const plain = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
 
@@ -103,7 +126,8 @@
 		const model = new Set((used[0] ? sheetOf(used[0]) : sheets[first]!).headers.map(plain));
 		return sheets.map((sheet, i) => {
 			const shared = sheet.headers.filter((heading) => model.has(plain(heading))).length;
-			return { ...sheet, use: i === first || (usable(sheet) && shared * 2 >= model.size) };
+			const use = i === first || (usable(sheet) && shared * 2 >= model.size);
+			return { ...sheet, use, visible: false };
 		});
 	}
 	const sheetOf = (ref: { book: number; sheet: number }) =>
@@ -111,18 +135,28 @@
 
 	async function add(files: TFile[]) {
 		downloads.reset();
-		failed = [];
-		const room = Math.max(0, maxFiles - books.length);
-		const list = uniqueNames([...books.map((book) => book.file), ...files.slice(0, room)]).slice(
-			books.length
-		);
-		for (const [i, file] of list.entries()) {
+		if (!loading) failed = [];
+		const known = [...books.map((book) => book.file), ...waiting];
+		const room = Math.max(0, maxFiles - known.length);
+		waiting = uniqueNames([...known, ...files.slice(0, room)]).slice(books.length);
+		if (files.length > room)
+			failed = [...failed, phrase('Use up to {count} files at a time.', { count: maxFiles })];
+		if (!loading) await readWaiting();
+	}
+
+	/** One after another. A file stays on the list until it's read, so nothing that happens meanwhile skips it. */
+	async function readWaiting() {
+		loading = true;
+		let done = 0;
+		while (waiting.length) {
+			const file = waiting[0]!;
+			const count = done + waiting.length;
 			const doing =
-				list.length > 1
+				count > 1
 					? phrase('Reading {name} ({index} of {count})…', {
 							name: file.name,
-							index: i + 1,
-							count: list.length
+							index: done + 1,
+							count
 						})
 					: phrase('Reading {name}…', { name: file.name });
 			const opened = await opening.run(doing, async () => {
@@ -134,27 +168,50 @@
 				);
 				books = [...books, { id, file, sheets: tickLikely(sheets) }];
 			});
-			if (!opened && !opening.error) return;
+			if (!waiting.includes(file)) {
+				// Cancelled, or started over.
+				done = 0;
+				continue;
+			}
+			// Cancelling a save stops the worker too. This file then still has to be read.
+			if (!opened && !opening.error) continue;
+			waiting = waiting.slice(1);
+			done++;
 			if (opening.error) failed = [...failed, opening.error];
 		}
-		opening.clear();
-		if (files.length > room)
-			failed = [...failed, phrase('Use up to {count} files at a time.', { count: maxFiles })];
+		if (done) opening.clear();
+		loading = false;
 	}
 
-	function change(book: OpenBook, sheets: OpenSheet[]) {
+	function change(id: number, sheet: number, part: Partial<OpenSheet>) {
 		downloads.reset();
-		books = books.map((other) => (other === book ? { ...book, sheets } : other));
+		books = books.map((book) =>
+			book.id === id
+				? {
+						...book,
+						sheets: book.sheets.map((old, i) => (i === sheet ? { ...old, ...part } : old))
+					}
+				: book
+		);
 	}
 
-	async function pickHeader(book: OpenBook, sheet: number, header: number) {
-		await opening.run(uiLabel('Reading…'), async () => {
-			const info = await worker.run('look', { book: book.id, sheet, header });
-			change(
-				book,
-				book.sheets.map((old, i) => (i === sheet ? { ...info, use: old.use } : old))
-			);
+	/** Has the headings in another row, or leaves out what the sheet hides, or not. */
+	async function look(id: number, sheet: number, header: number, visible: boolean) {
+		change(id, sheet, { header, visible });
+		await looking.run(uiLabel('Reading…'), async () => {
+			const { headers, rows } = await worker.run('look', { book: id, sheet, header, visible });
+			change(id, sheet, { headers, rows });
 		});
+	}
+
+	function stop() {
+		worker.cancel();
+		stops++;
+	}
+
+	function stopReading() {
+		waiting = [];
+		stop();
 	}
 
 	function move(index: number, by: 1 | -1) {
@@ -173,10 +230,11 @@
 	function reset() {
 		worker.close();
 		downloads.reset();
-		for (const task of [opening, matching, saving]) task.clear();
+		waiting = [];
+		for (const task of [opening, looking, matching, saving]) task.clear();
 		books = [];
 		failed = [];
-		choices = {};
+		choices.clear();
 		matched = preview = undefined;
 	}
 
@@ -187,6 +245,7 @@
 
 	$effect(() => {
 		const list = sources;
+		void stops;
 		if (result !== 'table' || list.length < 2) return;
 		void matching.run(uiLabel('Matching columns…'), async () => {
 			const found = await worker.run('match', { sources: list });
@@ -207,13 +266,13 @@
 
 	/** Tables that already fill a column, with the ones that were put in it. */
 	const filledBy = (key: string) =>
-		odd.filter((column) => column.key === key || choices[column.key] === key);
+		odd.filter((column) => column.key === key || choices.get(column.key) === key);
 	/** Where a column could go: into one that no table fills twice, and that isn't itself going somewhere. */
 	function targets(column: OddColumn) {
-		if (odd.some((other) => choices[other.key] === column.key)) return [];
+		if (odd.some((other) => choices.get(other.key) === column.key)) return [];
 		return column.into.filter(
 			({ key }) =>
-				choices[key] === undefined &&
+				!choices.has(key) &&
 				!filledBy(key).some(
 					(other) => other.key !== column.key && other.has.some((at) => column.has.includes(at))
 				)
@@ -222,8 +281,8 @@
 	/** Other files can rule out a choice made earlier. The column is then kept, as if it was never made. */
 	function settle() {
 		for (const column of odd) {
-			const into = choices[column.key];
-			if (into && !targets(column).some(({ key }) => key === into)) delete choices[column.key];
+			const into = choices.get(column.key);
+			if (into && !targets(column).some(({ key }) => key === into)) choices.delete(column.key);
 		}
 	}
 	const list = (at: number[]) =>
@@ -238,8 +297,8 @@
 			: at.map((i) => labels[i]).join(', ');
 
 	function choose(key: string, value: string) {
-		if (value === 'keep') delete choices[key];
-		else choices[key] = value === 'drop' ? null : value.slice(1);
+		if (value === 'keep') choices.delete(key);
+		else choices.set(key, value === 'drop' ? null : value.slice(1));
 	}
 
 	async function save() {
@@ -250,13 +309,15 @@
 				downloads.save({ name: 'merged.xlsx', type: blob.type, blob });
 				return;
 			}
+			// Another type can be chosen by the time the file is ready.
+			const type = format;
 			const { blob } = await worker.run('saveMerged', {
 				...plan,
-				format,
+				format: type,
 				safe,
 				cells: sheetLimits().cells
 			});
-			downloads.save({ name: `merged.${format}`, type: blob.type, blob });
+			downloads.save({ name: `merged.${type}`, type: blob.type, blob });
 		});
 	}
 </script>
@@ -267,7 +328,7 @@
 		<DropZone
 			accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
 			paste
-			onreject={(message: string) => (failed = [message])}
+			onreject={(message: string) => (failed = loading ? [...failed, message] : [message])}
 			onfiles={(files: File[]) => add(files.map(picked))}
 			title={books.length ? tr('Add more files') : tr('Add Excel, ODS or CSV files')}
 			hint={tr('Up to {count} files', { count: maxFiles })}
@@ -277,7 +338,8 @@
 				<Button icon="play" onclick={() => add(mergeSamples())}>{tr('Try a sample')}</Button>
 			</div>
 		{/if}
-		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
+		<TaskStatus task={opening} oncancel={stopReading} />
+		<TaskStatus task={looking} />
 		{#each failed as message, i (i)}<p role="alert">{tr(message)}</p>{/each}
 		{#if books.length}
 			<ol class="books">
@@ -317,13 +379,7 @@
 									<input
 										type="checkbox"
 										checked={sheet.use}
-										onchange={(e) => {
-											const use = e.currentTarget.checked;
-											change(
-												book,
-												book.sheets.map((old, at) => (at === i ? { ...old, use } : old))
-											);
-										}}
+										onchange={(e) => change(book.id, i, { use: e.currentTarget.checked })}
 									/>
 									<span>
 										<bdi>
@@ -344,7 +400,13 @@
 									sheets={[sheet]}
 									sheet={0}
 									of={book.sheets.length > 1 ? `${book.file.name} – ${sheet.name}` : book.file.name}
-									onpick={(_: number, header: number) => pickHeader(book, i, header)}
+									onpick={(_: number, header: number) => look(book.id, i, header, sheet.visible)}
+								/>
+								<HiddenParts
+									rows={sheet.hiddenRows}
+									columns={sheet.hiddenColumns}
+									leaveOut={sheet.visible}
+									onchange={(visible: boolean) => look(book.id, i, sheet.header, visible)}
 								/>
 							{/if}
 						{/each}
@@ -393,7 +455,8 @@
 					</div>
 					<ul class="odd" aria-labelledby="merge-odd">
 						{#each odd as column (column.key)}
-							{@const held = odd.filter((other) => choices[other.key] === column.key)}
+							{@const held = odd.filter((other) => choices.get(other.key) === column.key)}
+							{@const choice = choices.get(column.key)}
 							<li>
 								<label>
 									<span><bdi>{column.name}</bdi></span>
@@ -404,11 +467,7 @@
 									</span>
 									<select
 										class="input"
-										value={choices[column.key] === undefined
-											? 'keep'
-											: choices[column.key] === null
-												? 'drop'
-												: `>${choices[column.key]}`}
+										value={choice === undefined ? 'keep' : choice === null ? 'drop' : `>${choice}`}
 										onchange={(e) => choose(column.key, e.currentTarget.value)}
 									>
 										<option value="keep">{tr('Keep as its own column')}</option>
@@ -482,12 +541,7 @@
 								]}
 							/>
 						</div>
-						{#if format === 'csv'}
-							<label class="check">
-								<input type="checkbox" bind:checked={safe} />
-								{tr('Guard against spreadsheet formulas')}
-							</label>
-						{/if}
+						{#if format === 'csv'}<FormulaGuard bind:checked={safe} />{/if}
 					</div>
 				{/if}
 				<div class="actions">
@@ -495,13 +549,13 @@
 						variant="primary"
 						icon="download"
 						busy={saving.busy}
-						disabled={saving.busy || matching.busy || !!matching.error}
+						disabled={saving.busy || loading || matching.busy || !!matching.error}
 						onclick={save}
 					>
 						{result === 'table' ? tr('Save merged table') : tr('Save workbook')}
 					</Button>
 				</div>
-				<TaskStatus task={saving} oncancel={() => worker.cancel()} />
+				<TaskStatus task={saving} oncancel={stop} />
 			{/if}
 		</section>
 	{/if}

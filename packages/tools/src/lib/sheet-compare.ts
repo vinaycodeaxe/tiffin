@@ -9,7 +9,7 @@ export interface CompareOptions {
 	ignoreSpaces: boolean;
 	/** 1.50 and 1.5 are the same number. 007 and 7 never are. */
 	numbers: boolean;
-	/** Match column names exactly, instead of ignoring capitals, spaces and punctuation. */
+	/** Match column names exactly, instead of ignoring capitals, spaces, underscores and hyphens. */
 	exactNames?: boolean;
 }
 
@@ -144,6 +144,10 @@ export interface ReportNames {
 	after: string;
 }
 
+/** Row numbers for one cell. A key such as "NA" can have more of them than a cell holds. */
+const rowList = (rows: readonly number[], { numbers }: SheetTable) =>
+	rows.slice(0, 100).map((i) => numbers[i]).join(', ') + (rows.length > 100 ? `, … (${rows.length.toLocaleString('en-US')} rows)` : '');
+
 /** A workbook to keep or send: a summary, every changed cell, and the rows on one side only. */
 export function comparisonSheets(before: SheetTable, after: SheetTable, result: Comparison, options: CompareOptions, names: ReportNames): SheetOutput[] {
 	const { columns } = result;
@@ -191,7 +195,7 @@ export function comparisonSheets(before: SheetTable, after: SheetTable, result: 
 			name: 'Repeated keys',
 			rows: [
 				[...keys.map((column) => column.name), 'Rows before', 'Rows after'],
-				...result.repeated.map((group): Cell[] => [...group.key, group.before.map((i) => before.numbers[i]).join(', '), group.after.map((i) => after.numbers[i]).join(', ')])
+				...result.repeated.map((group): Cell[] => [...group.key, rowList(group.before, before), rowList(group.after, after)])
 			]
 		});
 	if (result.unkeyed.before.length || result.unkeyed.after.length)
@@ -229,8 +233,11 @@ export function comparisonRows(before: SheetTable, after: SheetTable, result: Co
 	};
 	one('Added', after, 'after', result.added);
 	one('Removed', before, 'before', result.removed);
-	for (const group of result.repeated)
-		rows.push(['Repeated key', group.before.map((i) => before.numbers[i]).join(' '), group.after.map((i) => after.numbers[i]).join(' '), group.key.join(' + '), '', '', '']);
+	for (const group of result.repeated) {
+		const key = group.key.join(' + ');
+		for (const i of group.before) rows.push(['Repeated key', String(before.numbers[i]), '', key, '', '', '']);
+		for (const i of group.after) rows.push(['Repeated key', '', String(after.numbers[i]), key, '', '', '']);
+	}
 	one('No key', before, 'before', result.unkeyed.before);
 	one('No key', after, 'after', result.unkeyed.after);
 	return rows;
