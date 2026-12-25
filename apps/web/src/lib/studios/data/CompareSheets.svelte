@@ -41,8 +41,8 @@
 
 	const PAGE = 100;
 	const sides: { side: Side; label: string; drop: string }[] = [
-		{ side: 'before', label: uiLabel('Earlier table'), drop: uiLabel('Add the earlier file') },
-		{ side: 'after', label: uiLabel('Later table'), drop: uiLabel('Add the later file') }
+		{ side: 'before', label: uiLabel('Older table'), drop: uiLabel('Add the older file') },
+		{ side: 'after', label: uiLabel('Newer table'), drop: uiLabel('Add the newer file') }
 	];
 	const worker = new StudioWorker('sheets');
 	const downloads = studioDownloads();
@@ -149,13 +149,13 @@
 		forget();
 	}
 
-	/** Two files at once: the one that was changed longest ago is the earlier one. */
+	/** Two files at once: the one that was changed longest ago is the older one. */
 	async function add(files: TFile[], side?: Side) {
 		if (files.length > 2) return void (refused = uiLabel('Choose two files at most.'));
 		if (files.length === 2) {
 			const age = ({ blob }: TFile) => (blob instanceof File ? blob.lastModified : 0);
-			const [earlier, later] = age(files[0]!) <= age(files[1]!) ? files : files.toReversed();
-			if (await open('before', earlier!)) await open('after', later!);
+			const [older, newer] = age(files[0]!) <= age(files[1]!) ? files : files.toReversed();
+			if (await open('before', older!)) await open('after', newer!);
 			return;
 		}
 		await open(side ?? (chosen.before && !chosen.after ? 'after' : 'before'), files[0]!);
@@ -491,8 +491,8 @@
 								<thead>
 									<tr>
 										<th scope="col">{tr('Key')}</th>
-										<th scope="col">{tr('Rows in the earlier table')}</th>
-										<th scope="col">{tr('Rows in the later table')}</th>
+										<th scope="col">{tr('Rows in the older table')}</th>
+										<th scope="col">{tr('Rows in the newer table')}</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -517,7 +517,7 @@
 							columns={kind === 'unkeyed' ? [tr('Table'), ...shown.columns] : shown.columns}
 							rows={shown.rows.map((row) =>
 								kind === 'unkeyed'
-									? [row.side === 'before' ? tr('Earlier') : tr('Later'), ...row.cells]
+									? [row.side === 'before' ? tr('Older') : tr('Newer'), ...row.cells]
 									: row.cells
 							)}
 							numberOf={(index: number) => shown.rows[index]?.number ?? 0}

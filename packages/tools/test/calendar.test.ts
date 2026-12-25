@@ -214,6 +214,16 @@ describe('events from a table', () => {
 		expect(['9:00', '9 AM', '09.30', '12:15 am', '12pm', '21:30:00', '25:00', '13 pm', '9'].map(readTime)).toEqual(['09:00', '09:00', '09:30', '00:15', '12:00', '21:30', null, null, null]);
 	});
 
+	it('reads yes and no in English, and reports other words instead of guessing', () => {
+		const read = (allDay: string, time: string) => eventsFromTable([['Trip', '2026-03-02', time, allDay]], ['title', 'startDate', 'startTime', 'allDay'], { order: 'dmy', zone: '', numbers: [2] });
+		const allDay = (value: string, time = '09:00') => read(value, time).events[0]?.allDay;
+		expect([allDay('Yes'), allDay('No'), allDay(''), allDay('-')]).toEqual([true, false, false, false]);
+		expect([allDay('', ''), allDay('-', '')]).toEqual([true, true]);
+		const { events, problems } = read('sí', '09:00');
+		expect(events).toEqual([]);
+		expect(renderMessage(problems[0]!.message)).toBe('The all-day value “sí” can’t be read. Write yes or no in English.');
+	});
+
 	it('reports each row it cannot use and keeps the rest', () => {
 		const fields = guessEventColumns(['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All Day Event', 'Recurrence', 'Time Zone']);
 		const { events, problems } = eventsFromTable([

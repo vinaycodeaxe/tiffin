@@ -95,7 +95,7 @@ export function proportion(terms: string[]) {
 	const denominator = unknown === 1 || unknown === 3;
 	const other = unknown === 0 || unknown === 3 ? multiply(values[1]!, values[2]!) : multiply(values[0]!, values[3]!);
 	if (!factor.n) {
-		if (!other.n) throw new ToolError(phrase('Many solutions: any {value}value works.', { value: denominator ? 'non-zero ' : '' }));
+		if (!other.n) throw new ToolError(denominator ? 'Many solutions: any non-zero value works.' : 'Many solutions: any value works.');
 		throw new ToolError('No solution: zero times the missing term cannot equal a non-zero value.');
 	}
 	if (denominator && !other.n) throw new ToolError('No solution: the missing denominator would have to be zero.');

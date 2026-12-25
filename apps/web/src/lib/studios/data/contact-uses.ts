@@ -39,7 +39,7 @@ export const choices: Choice[] = [
 	place('box', uiLabel('PO box')),
 	place('city', uiLabel('City')),
 	place('region', uiLabel('State')),
-	place('postcode', uiLabel('PIN or postcode')),
+	place('postcode', uiLabel('Postcode or PIN code')),
 	place('country', uiLabel('Country')),
 	plain('url', uiLabel('Website')),
 	plain('birthday', uiLabel('Birthday')),

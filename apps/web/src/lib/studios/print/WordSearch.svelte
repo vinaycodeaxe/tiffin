@@ -187,7 +187,7 @@
 				<label>
 					{tr('Letters')}
 					<select class="input" bind:value={letters}>
-						<option value="upper">{tr('Capital letters')}</option>
+						<option value="upper">{tr('Capitals')}</option>
 						<option value="lower">{tr('Small letters')}</option>
 					</select>
 				</label>

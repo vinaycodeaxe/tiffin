@@ -346,9 +346,9 @@
 					</select>
 				</label>
 				<label>
-					{tr('Sheets turned')}
+					{tr('Paper direction')}
 					<select class="input" bind:value={options.turn}>
-						<option value="auto">{tr('Whichever needs fewer')}</option>
+						<option value="auto">{tr('Whichever needs fewer sheets')}</option>
 						<option value="portrait">{tr('Portrait')}</option>
 						<option value="landscape">{tr('Landscape')}</option>
 					</select>

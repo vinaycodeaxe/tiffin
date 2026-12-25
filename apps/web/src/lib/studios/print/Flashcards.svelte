@@ -270,7 +270,7 @@
 				{/if}
 			</section>
 			<div class="fields">
-				<section class="card panel" aria-label={tr('Reading the cards')}>
+				<section class="card panel" aria-label={tr('How cards are read')}>
 					<DropZone
 						accept={['.csv', '.tsv', '.txt', '.xlsx', '.xls', ...accept]}
 						multiple={false}

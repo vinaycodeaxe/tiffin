@@ -93,7 +93,7 @@
 			>
 				<span class="side">{back ? tr('Back') : tr('Front')}</span>
 				<span class="words" dir="auto">{shown}</span>
-				<span class="flip">{tr('Flip')}</span>
+				<span class="flip">{tr('Flip card')}</span>
 			</button>
 		{/key}
 		<div class="answers">

@@ -9,7 +9,7 @@ export const eventFields = [
 	{ value: 'startTime', label: uiLabel('Start time') },
 	{ value: 'endDate', label: uiLabel('End date') },
 	{ value: 'endTime', label: uiLabel('End time') },
-	{ value: 'allDay', label: uiLabel('All day (yes or no)') },
+	{ value: 'allDay', label: uiLabel('All day (yes or no in English)') },
 	{ value: 'zone', label: uiLabel('Time zone') },
 	{ value: 'location', label: uiLabel('Place') },
 	{ value: 'description', label: uiLabel('Notes') },
@@ -151,8 +151,10 @@ export function eventsFromTable(rows: readonly (readonly string[])[], fields: re
 			times[side] = readTime(text);
 			if (!times[side]) return void fail(phrase('The time “{value}” can’t be read.', { value: text }));
 		}
-		const flag = get('allDay').toLowerCase();
-		const allDay = /^(?:yes|y|true|1|all day|✓|x)$/.test(flag) || (!times.start && !/^(?:no|n|false|0)$/.test(flag));
+		const flag = get('allDay').replace(/^-$/, '');
+		const yes = /^(?:yes|y|true|1|all day|✓|x)$/i.test(flag);
+		if (flag && !yes && !/^(?:no|n|false|0)$/i.test(flag)) return void fail(phrase('The all-day value “{value}” can’t be read. Write yes or no in English.', { value: flag }));
+		const allDay = yes || (!flag && !times.start);
 		if (!allDay && !times.start) return void fail(uiLabel('There is no start time.'));
 		let [end, day] = [times.end ?? '', endDate];
 		if (!allDay && !end) {
@@ -166,7 +168,7 @@ export function eventsFromTable(rows: readonly (readonly string[])[], fields: re
 		const event = newEvent({ title: get('title'), allDay, startDate, startTime: times.start ?? '09:00', endDate: day, endTime: end || '10:00', zone, location: get('location'), description: get('description'), url: get('url') });
 		if (get('repeat') && !/^(?:no|none|never|once|-)$/i.test(get('repeat'))) {
 			event.repeat = readRepeat(get('repeat'), startDate);
-			if (!event.repeat) return void fail(phrase('The repeat “{value}” can’t be read. Use words such as weekly, every 2 weeks or Mon, Wed.', { value: get('repeat') }));
+			if (!event.repeat) return void fail(phrase('The repeat “{value}” can’t be read. Use English words such as weekly, every 2 weeks or Mon, Wed.', { value: get('repeat') }));
 			if (get('until')) {
 				const until = readDate(split(get('until'))[0], options.order);
 				if (!until) return void fail(phrase('The date “{value}” can’t be read.', { value: get('until') }));
@@ -175,7 +177,7 @@ export function eventsFromTable(rows: readonly (readonly string[])[], fields: re
 		}
 		if (get('reminder') && !/^(?:no|none|-)$/i.test(get('reminder'))) {
 			const minutes = readReminder(get('reminder'));
-			if (minutes === null) return void fail(phrase('The reminder “{value}” can’t be read. Use minutes, or 1 hour or 2 days.', { value: get('reminder') }));
+			if (minutes === null) return void fail(phrase('The reminder “{value}” can’t be read. Use a number of minutes, or English words such as 1 hour or 2 days.', { value: get('reminder') }));
 			// "1 day before" an all-day event would be at midnight. Nine in the morning is what people mean.
 			event.reminders = [allDay && minutes % 1440 === 0 ? minutes - 540 : minutes];
 		}

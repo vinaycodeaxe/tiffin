@@ -187,7 +187,7 @@ export const compareSheets = defineTool({
 		title: 'Compare two Excel or CSV files and see what changed',
 		answer: 'Compare two Excel, ODS or CSV tables row by row. Rows are matched by an ID or by position, so you see what was added, removed and changed even when the order is different.',
 		steps: [
-			'Choose the earlier table and the later one. Two sheets of one workbook work too.',
+			'Choose the older table and the newer one. Two sheets of one workbook work too.',
 			'Choose the columns that identify a row, such as an order number, or match rows by position.',
 			'Read the changes on the page, or save them as an Excel or CSV report.'
 		],
