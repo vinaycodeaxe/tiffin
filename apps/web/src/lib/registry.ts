@@ -287,6 +287,8 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		// An any-file studio isn't a more specific match just because it needs two files.
 		if (t.temporary && t.accepts.includes('*/*')) return 300;
 		if ((t.minFiles ?? 1) > 1) return filePriority.length;
+		// Of the tools for any file, several files need this one most.
+		if (t.id === 'archive.zip' && files.length > 1) return 199;
 		if (t.accepts.includes('*/*')) return 200;
 		// Calendars and contacts are text too, but a tool made for them is a better match.
 		if (t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type))) return 150;
