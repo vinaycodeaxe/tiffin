@@ -121,6 +121,7 @@
 	--t-panel: 280ms;
 	--max: 1180px;
 	--header-h: 60px;
+	accent-color: var(--accent);
 }
 
 [data-cat='pdf'] {
