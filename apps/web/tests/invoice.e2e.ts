@@ -182,7 +182,9 @@ test.describe('invoice generator', () => {
 		await other.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(other.getByText('Everything erased from this browser')).toBeVisible();
 		await page.getByRole('button', { name: 'Next code' }).click();
-		await page.getByRole('button', { name: /^Switch to/ }).click();
+		// The header's theme button isn't on phones.
+		await page.getByRole('link', { name: 'Settings', exact: true }).click();
+		await page.getByRole('radio', { name: 'Day' }).click();
 		await expect.poll(kept).toEqual(['tiffin:prefs']);
 		const prefs = await page.evaluate(() => localStorage.getItem('tiffin:prefs'));
 		expect(JSON.parse(prefs!)).toMatchObject({ keepShelf: false });
