@@ -1,7 +1,7 @@
 /** Reads a Word document into paragraphs and tables, with its lists numbered as Word shows them. */
 import { ToolError } from '@tiffin/core';
 import { formatListNumber } from './list-number';
-import { drawingBlocks, drawingPictures, mathToTex, pictureName, type Block, type Cell, type Inline, type ListPlace, type Look, type Marks, type Paragraph } from './office-blocks';
+import { drawingBlocks, drawingPictures, mathToTex, paragraph, pictureName, plain, plainText, type Block, type Cell, type Inline, type ListPlace, type Look, type Marks, type Paragraph } from './office-blocks';
 import { alternative, at, child, childrenOf, descendants, elements, isElement, textOf, type OfficePackage, type Relation, type Xml } from './ooxml';
 
 const val = (node: Xml | undefined, name?: string) => (name ? child(node, name) : node)?.attrs['w:val'];
@@ -10,7 +10,9 @@ const isOn = (value: string | undefined) => !/^(?:0|false|off)$/.test(value ?? '
 // ── Styles ─────────────────────────────────────────────────────────────────
 
 type Props = Record<string, string>;
-const TOGGLES: Record<string, string> = { 'w:b': 'bold', 'w:i': 'italic', 'w:strike': 'strike', 'w:dstrike': 'strike', 'w:caps': 'capitals', 'w:smallCaps': 'smallcaps', 'w:vanish': 'hidden' };
+/** Scripts such as Arabic, Hebrew, Devanagari and Thai have a font, a size, bold and italic of their own. */
+const COMPLEX = /[\u0590-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+const TOGGLES: Record<string, string> = { 'w:b': 'bold', 'w:i': 'italic', 'w:bCs': 'bold-complex', 'w:iCs': 'italic-complex', 'w:strike': 'strike', 'w:dstrike': 'strike', 'w:caps': 'capitals', 'w:smallCaps': 'smallcaps', 'w:vanish': 'hidden' };
 const TOGGLED = new Set(Object.values(TOGGLES));
 
 /** Fixed-width fonts, which people use for code. */
@@ -25,9 +27,11 @@ interface Style {
 	numId?: string;
 	level: number;
 	code: boolean;
+	/** One of the styles for lines in a table of contents. Some people use them for other things. */
+	listed: boolean;
 }
 
-const PLAIN: Style = { name: '', heading: 0, role: 'body', run: {}, para: {}, level: 0, code: false };
+const PLAIN: Style = { name: '', heading: 0, role: 'body', run: {}, para: {}, level: 0, code: false, listed: false };
 
 class Styles {
 	private readonly nodes = new Map<string, Xml>();
@@ -58,11 +62,14 @@ class Styles {
 			else if (name === 'w:u') out.underline = value === 'none' ? '' : (value ?? 'single');
 			else if (name === 'w:color') out.colour = value === 'auto' ? '' : (value ?? '').toUpperCase();
 			else if (name === 'w:sz') out.size = String(Number(value) / 2);
+			else if (name === 'w:szCs') out['size-complex'] = String(Number(value) / 2);
 			else if (name === 'w:rFonts') {
 				const font = attrs['w:ascii'] ?? attrs['w:hAnsi'] ?? this.fonts.get(attrs['w:asciiTheme'] ?? attrs['w:hAnsiTheme'] ?? '') ?? attrs['w:cs'];
 				if (font) out.font = font;
+				const complex = attrs['w:cs'] ?? this.fonts.get(attrs['w:cstheme'] ?? '');
+				if (complex) out['font-complex'] = complex;
 			} else if (name === 'w:highlight') out.highlight = value === 'none' ? '' : (value ?? '');
-			else if (name === 'w:shd') out.shading = /^(?:auto|ffffff)?$/i.test(attrs['w:fill'] ?? '') ? '' : attrs['w:fill']!.toUpperCase();
+			else if (name === 'w:shd') out.shading = fillOf(attrs);
 			else if (name === 'w:vertAlign') out.position = value === 'baseline' ? '' : (value ?? '');
 		}
 		return out;
@@ -83,6 +90,8 @@ class Styles {
 		set('space-before', spacing['w:before']);
 		set('space-after', spacing['w:after']);
 		set('space-line', spacing['w:line']);
+		const fill = child(pPr, 'w:shd');
+		if (fill) out['shading-paragraph'] = fillOf(fill.attrs);
 		return out;
 	}
 
@@ -100,12 +109,13 @@ class Styles {
 		const style: Style = {
 			name,
 			heading: Number(heading),
-			role: /^toc(?: \d| heading)$/i.test(name) ? 'contents' : /^(?:intense )?quote$|^block text$/i.test(name) ? 'quote' : base.role,
+			role: /^(?:intense )?quote$|^block text$/i.test(name) ? 'quote' : base.role,
 			run,
 			para: { ...base.para, ...this.paragraphProps(pPr) },
 			numId: val(at(pPr, 'w:numPr'), 'w:numId') ?? base.numId,
 			level: Number(val(at(pPr, 'w:numPr'), 'w:ilvl') ?? base.level),
-			code: base.code || /\b(?:code|preformatted|verbatim|plain text)\b/i.test(name)
+			code: base.code || /\b(?:code|preformatted|verbatim|plain text)\b/i.test(name),
+			listed: /^toc \d$/i.test(name)
 		};
 		this.ready.set(id!, style);
 		return style;
@@ -134,6 +144,12 @@ class Styles {
 		return { ...this.defaults, ...style.run, ...style.para };
 	}
 }
+
+/** The colour behind something, or nothing for none and for white. */
+const fillOf = (attrs: Record<string, string>) => (/^(?:auto|ffffff)?$/i.test(attrs['w:fill'] ?? '') ? '' : attrs['w:fill']!.toUpperCase());
+
+/** What a run looks like, without what only counts for scripts it isn't written in. */
+const lookFor = (props: Props, text: string): Props => (COMPLEX.test(text) ? props : Object.fromEntries(Object.entries(props).filter(([key]) => !key.endsWith('-complex'))));
 
 // ── Lists ──────────────────────────────────────────────────────────────────
 
@@ -210,6 +226,7 @@ class Numbering {
 // ── Symbols ────────────────────────────────────────────────────────────────
 
 const GREEK = 'αβχδεφγηιϕκλμνοπθρστυϖωξψζ';
+const GREEK_CAPITALS = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
 /** Characters in a row, from a code on. Spaces stand for the ones that have no counterpart. */
 const from = (start: number, characters: string) => [...characters].flatMap((c, i): [number, string][] => (c === ' ' ? [] : [[start + i, c]]));
 const WINGDINGS = new Map([
@@ -224,7 +241,11 @@ const WINGDINGS = new Map([
 /** Ticks, crosses and the boxes around them, which forms are full of. */
 const WINGDINGS_2 = new Map([...from(0x4f, '✗✓☒☑☒☒'), ...from(0x97, '●'), ...from(0xa2, '■□')]);
 const WEBDINGS = new Map([[0x61, '✔'], [0x63, '□'], [0x67, '■'], [0x6e, '●'], [0x72, '✖']]);
-const SYMBOL: Record<number, string> = { 0xa3: '≤', 0xa5: '∞', 0xab: '↔', 0xac: '←', 0xad: '↑', 0xae: '→', 0xaf: '↓', 0xb0: '°', 0xb1: '±', 0xb2: '″', 0xb3: '≥', 0xb4: '×', 0xb5: '∝', 0xb6: '∂', 0xb7: '•', 0xb8: '÷', 0xb9: '≠', 0xba: '≡', 0xbb: '≈', 0xbc: '…', 0xd0: '∠', 0xd2: '®', 0xd3: '©', 0xd4: '™', 0xd6: '√', 0xd7: '⋅', 0xe5: '∑', 0xf2: '∫' };
+const SYMBOL = new Map([
+	...from(0x22, '∀ ∃  ∋  ∗  −'), [0x40, '≅'] as const, [0x5c, '∴'] as const, [0x5e, '⊥'] as const, [0x7e, '∼'] as const,
+	...from(0xa1, 'ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊〈®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪'),
+	...from(0xf1, '〉∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭')
+]);
 
 const SYMBOL_FONT = /^(?:symbol|wingdings(?: 2)?|webdings)$/i;
 
@@ -236,8 +257,8 @@ function symbol(font: string, code: number): string {
 	if (map) return map.get(low) ?? unknown;
 	if (/^symbol$/i.test(font)) {
 		if (low >= 0x61 && low <= 0x7a) return GREEK[low - 0x61]!;
-		if (low >= 0x41 && low <= 0x5a) return GREEK[low - 0x41]!.toUpperCase();
-		return SYMBOL[low] ?? (low < 0x80 ? String.fromCharCode(low) : unknown);
+		if (low >= 0x41 && low <= 0x5a) return GREEK_CAPITALS[low - 0x41]!;
+		return SYMBOL.get(low) ?? (low < 0x80 ? String.fromCharCode(low) : unknown);
 	}
 	return code < 0xe000 || code > 0xf8ff ? String.fromCodePoint(code) : unknown;
 }
@@ -397,15 +418,17 @@ class WordReader {
 					if (held.length) out.push({ kind: 'paragraph', inlines: held, heading: 0, role: 'body' });
 					held = [];
 					out.push(this.table(node));
-				}
-				else if (name === 'w:sdt') {
+				} else if (name === 'w:sdt') {
 					const made = /table of contents/i.test(val(at(node, 'w:sdtPr', 'w:docPartObj'), 'w:docPartGallery') ?? '');
 					if (made) this.contents++;
 					visit(child(node, 'w:sdtContent')?.children ?? []);
 					if (made) this.contents--;
 				} else if (name === 'mc:AlternateContent') visit(alternative(node));
 				else if (name === 'w:bookmarkStart') this.places.push(node.attrs['w:name'] ?? '');
-				else if (name === 'w:customXml' || this.keep.has(name)) visit(node.children);
+				else if (name === 'w:altChunk') {
+					const part = this.object(node.attrs['r:id']);
+					if (part) out.push({ kind: 'paragraph', inlines: [part], heading: 0, role: 'body' });
+				} else if (name === 'w:customXml' || this.keep.has(name)) visit(node.children);
 			}
 		};
 		visit(nodes);
@@ -425,7 +448,8 @@ class WordReader {
 		const outer = this.listed;
 		this.listed = { inside: false, outside: false };
 		this.inline(node.children, inlines, after, style);
-		const contents = this.contents > 0 || style.role === 'contents' || (this.listed.inside && !this.listed.outside);
+		// A list of contents that was turned into plain text still has its page numbers.
+		const contents = this.contents > 0 || (this.listed.inside && !this.listed.outside) || (style.listed && /\t\s*(?:\d+|[ivxlc]+)\s*$/i.test(plainText(inlines)));
 		this.listed = outer;
 		const places = this.places.splice(0);
 		const list = place && { depth: place.depth, label: place.label, ...(place.number === undefined ? {} : { number: place.number }) };
@@ -491,7 +515,14 @@ class WordReader {
 			this.listed[this.inContents() ? 'inside' : 'outside'] = true;
 			if (plainFont && SYMBOL_FONT.test(props.font ?? '')) value = [...value].map((c) => (c.trim() ? symbol(props.font!, c.charCodeAt(0)) : c)).join('');
 			const to = link ?? this.fields.findLast((field) => field.result && field.link)?.link;
-			const item: Inline & { kind: 'text' } = { kind: 'text', text: value, marks: to ? { ...marks, link: to } : { ...marks }, ...(this.options.looks ? { look: this.look(props) } : {}) };
+			const own: Marks = { ...marks, ...(to ? { link: to } : {}) };
+			if (COMPLEX.test(value)) for (const mark of ['bold', 'italic'] as const) {
+				if (props[`${mark}-complex`]) own[mark] = true;
+				else delete own[mark];
+			}
+			// Names of places in the document change by themselves, so only addresses outside it count.
+			const look = this.options.looks ? { look: this.look({ ...lookFor(props, value), ...(to && !to.startsWith('#') ? { link: to } : {}) }) } : {};
+			const item: Inline & { kind: 'text' } = { kind: 'text', text: value, marks: own, ...look };
 			if (code === 'font') this.fixedWidth.push(item);
 			out.push(item);
 		};
@@ -551,6 +582,12 @@ class WordReader {
 		this.notes.set(id, this.from(found.part, found.node.children));
 	}
 
+	/** A file or a part in another format, by its relationship. */
+	private object(id: string | undefined): Inline | undefined {
+		const relation = this.rels.get(id ?? '');
+		return relation && { kind: 'object', ...(relation.external ? { url: relation.target } : { path: relation.target }) };
+	}
+
 	private drawing(node: Xml, out: Inline[], after: Block[]) {
 		const [about] = [...descendants(node, 'wp:docPr')];
 		const alt = pictureName(about);
@@ -559,6 +596,12 @@ class WordReader {
 			const relation = this.rels.get(old.attrs['r:id'] ?? '');
 			if (relation) out.push({ kind: 'picture', ...(relation.external ? { url: relation.target } : { path: relation.target }), alt: alt || pictureName({ ...old, attrs: { title: old.attrs['o:title'] ?? '' } }) });
 		}
+		for (const embedded of descendants(node, 'o:OLEObject', 'w:txbxContent')) {
+			const file = this.object(embedded.attrs['r:id']);
+			if (file) out.push(file);
+		}
+		// Watermarks, and decorated words from older versions.
+		for (const { attrs } of descendants(node, 'v:textpath', 'w:txbxContent')) if (attrs.string?.trim()) after.push(paragraph([plain(attrs.string)]));
 		after.push(...drawingBlocks(node, this.pkg, this.part));
 		for (const shape of elements(node)) if (shape.attrs['o:hr'] === 't') after.push({ kind: 'rule' });
 		for (const box of descendants(node, 'w:txbxContent', 'w:txbxContent')) after.push(...this.apart(box.children));
@@ -587,7 +630,8 @@ class WordReader {
 						const merge = child(tcPr, 'w:vMerge');
 						const covered = !!merge && val(merge) !== 'restart';
 						const blocks = this.blocks(cell.children);
-						cells.push(covered ? { blocks: [], covered } : { blocks });
+						const fill = this.options.looks ? fillOf(child(tcPr, 'w:shd')?.attrs ?? {}) : '';
+						cells.push(covered ? { blocks: [], covered } : { blocks, ...(fill ? { look: this.look({ 'shading-cell': fill }) } : {}) });
 						for (let i = spanOf(val(tcPr, 'w:gridSpan')); i > 1; i--) cells.push({ blocks: [], covered: true });
 					}
 				};

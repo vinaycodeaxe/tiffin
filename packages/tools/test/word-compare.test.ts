@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { block, heading, item, run, sampleAgreement, sampleGuide, table, wordFile } from '../src/lib/office-samples';
 import { align, compareWord, type Compared, type ComparedCell, type Piece } from '../src/lib/word-compare';
 import { comparisonNotes, formatTexts, wordReport } from '../src/lib/word-report';
+import { editZip } from './helpers';
 
 const t = (message: Parameters<typeof renderMessage>[0]) => renderMessage(message);
-const labels = { picture: 'picture', note: 'note' };
+const labels = { picture: 'picture', note: 'note', file: 'embedded file' };
 const compare = (a: Uint8Array | string, b: Uint8Array | string, changes: 'accept' | 'reject' = 'accept') => {
 	const open = (body: Uint8Array | string, name: string) => ({ bytes: typeof body === 'string' ? wordFile(body) : body, name });
 	return compareWord(open(a, 'first.docx'), open(b, 'second.docx'), { changes, labels });
@@ -15,6 +16,9 @@ const words = (pieces: Piece[]) => pieces.map(({ text, kind }) => (kind === 'add
 const cells = (row: ComparedCell[]) => row.map((cell) => words(cell.pieces)).join(' | ');
 const lines = (blocks: Compared[]) => blocks.flatMap((entry) => (entry.kind === 'text' ? [`${entry.status}: ${words(entry.pieces)}`] : entry.rows.map((row) => `${row.status} row: ${cells(row.cells)}`)));
 const body = (...args: Parameters<typeof compare>) => lines(compare(...args).parts[0]!.blocks);
+/** What it says about the look of each paragraph or cell that isn't the same. */
+const looks = (...args: Parameters<typeof compare>) =>
+	compare(...args).parts[0]!.blocks.flatMap((entry) => (entry.kind === 'text' ? [entry] : entry.rows.flatMap((row) => row.cells))).filter(({ status }) => status !== 'same').flatMap(({ status, formats }) => [status, ...formatTexts(formats, t)]);
 const by = 'w:author="A" w:date="2026-01-01T00:00:00Z"';
 
 describe('comparing Word documents', () => {
@@ -89,7 +93,6 @@ describe('comparing Word documents', () => {
 	});
 
 	it('tells formatting that was set by hand from a style that changed', () => {
-		const looks = (a: string, b: string) => compare(a, b).parts[0]!.blocks.flatMap((entry) => (entry.kind === 'text' ? [entry.status, ...formatTexts(entry.formats, t)] : []));
 		const paragraph = block(run('Read ') + run('this', '<w:color w:val="C00000"/><w:b/>') + run(' first'), '<w:ind w:left="720"/>');
 		expect(looks(block('Read this first'), paragraph)).toEqual(['format', 'Indentation', 'Text colour: automatic → #C00000 (“this”)', 'Bold added (“this”)']);
 		// A heading is larger and blue because of its style, so only the style is worth a mention.
@@ -105,6 +108,89 @@ describe('comparing Word documents', () => {
 		const { parts } = compare(block('Fee'), note);
 		expect(lines(parts[0]!.blocks)).toEqual(['changed: Fee{+[note]+}']);
 		expect(parts[1]).toMatchObject({ name: 'notes', blocks: [{ status: 'added' }] });
+	});
+
+	it('reports a link that leads somewhere else, though its words are the same', () => {
+		const link = (address: string) => wordFile(block(`${run('Pay ')}<w:hyperlink r:id="to">${run('here')}</w:hyperlink>`), { links: { to: address } });
+		expect(looks(link('https://bank.example/pay'), link('https://evil.example/pay'))).toEqual(['changed', 'Link address: https://bank.example/pay → https://evil.example/pay (“here”)']);
+		expect(compare(link('https://bank.example/pay'), link('https://evil.example/pay')).counts.changed).toBe(1);
+		// Word gives places inside the document new names all the time.
+		const place = (name: string) => block(`<w:hyperlink w:anchor="${name}">${run('See fees')}</w:hyperlink>`);
+		expect(looks(place('_Ref1'), place('_Ref2'))).toEqual([]);
+	});
+
+	it('reports boxes, chosen answers, watermarks and other files that changed', () => {
+		const sign = (font: string, code: string) => block(`<w:r><w:sym w:font="${font}" w:char="${code}"/></w:r>${run(' I agree')}`);
+		expect(body(sign('Wingdings', 'F06F'), sign('Wingdings', 'F078'))).toEqual(['changed: [-□-]{+☒+} I agree']);
+		expect(body(sign('Wingdings 2', 'F0A3'), sign('Wingdings 2', 'F052'))).toEqual(['changed: [-□-]{+☑+} I agree']);
+		expect(body(sign('Wingdings 3', 'F021'), sign('Wingdings 3', 'F022'))).toEqual(['changed: [Wingdings 3 [-21-]{+22+}] I agree']);
+		const answer = (index: number) => block(`<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${index}"/><w:listEntry w:val="India"/><w:listEntry w:val="Singapore"/></w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText>FORMDROPDOWN</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>${run(' law applies')}`);
+		expect(body(answer(0), answer(1))).toEqual(['changed: [-India-]{+Singapore+} law applies']);
+		const old = 'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
+		const mark = (words: string) => wordFile(block('Text'), { header: block(`<w:r><w:pict ${old}><v:shape><v:textpath string="${words}"/></v:shape></w:pict></w:r>`) });
+		expect(lines(compare(mark('DRAFT'), mark('FINAL')).parts[1]!.blocks)).toEqual(['removed: [-DRAFT-]', 'added: {+FINAL+}']);
+		const sheet = (data: string) => editZip(wordFile(block(`${run('Prices ')}<w:r><w:object ${old}><o:OLEObject r:id="sheet"/></w:object></w:r>`)), {
+			'word/_rels/document.xml.rels': (xml) => xml.replace('</Relationships>', '<Relationship Id="sheet" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="embeddings/Sheet1.xlsx"/></Relationships>'),
+			'word/embeddings/Sheet1.xlsx': data
+		});
+		const replaced = compare(sheet('500'), sheet('900'));
+		expect(lines(replaced.parts[0]!.blocks)).toEqual(['changed: Prices [-[embedded file]-]{+[embedded file]+}']);
+		expect(comparisonNotes(replaced, 'accept').map(t).join()).toMatch(/only compared as a whole/);
+	});
+
+	it('reports text that was struck out or hidden, by hand or by its style, also beside changed words', () => {
+		const clause = 'and deliver the goods free of charge';
+		expect(looks(block(run('Pay 500 today ') + run(clause)), block(run('Pay 600 today ') + run(clause, '<w:strike/>')))).toEqual(['changed', `Strikethrough added (“${clause}”)`]);
+		const styled = (look: string) => editZip(wordFile(block('Liability is limited.', '<w:pStyle w:val="ListParagraph"/>') + block('End.')), { 'word/styles.xml': (xml) => xml.replace('<w:name w:val="List Paragraph"/>', `<w:name w:val="List Paragraph"/><w:rPr>${look}</w:rPr>`) });
+		for (const [look, words] of [['<w:strike/>', 'Strikethrough added'], ['<w:vanish/>', 'Hidden text added']] as const) {
+			const result = compare(styled(''), styled(look));
+			expect(result.counts.format).toBe(1);
+			expect(looks(styled(''), styled(look))).toEqual(['format', words]);
+			expect(result.styles).toMatchObject([{ names: ['List Paragraph'] }]);
+		}
+	});
+
+	it('marks hidden text, also in the report', () => {
+		const body = block(run('Our price is 900. ') + run('We would accept 700.', '<w:vanish/>'));
+		const result = compare(body, body);
+		expect(result.parts[0]!.blocks).toMatchObject([{ pieces: [{ text: 'Our price is 900. ' }, { text: 'We would accept 700.', hidden: true }] }]);
+		expect(comparisonNotes(result, 'accept').map(t).join()).toMatch(/1 piece\(s\) of hidden text are included, and marked as hidden/);
+		expect(wordReport(result, { first: 'a', second: 'b' }, { changes: 'accept', lang: 'en', dir: 'ltr' }, t)).toContain('[hidden: We would accept 700.]');
+	});
+
+	it('counts tracked changes in notes and headers, and takes back tracked formatting when they are rejected', () => {
+		const added = `<w:ins w:id="1" ${by}>${run(' and five')}</w:ins>`;
+		const note = (more: string) => wordFile(block(run('Fee') + '<w:r><w:footnoteReference w:id="1"/></w:r>'), { footnotes: `<w:footnote w:id="1">${block(run('Forty') + more)}</w:footnote>`, header: block(run('Page') + more) });
+		expect(compare(note(''), note(added)).second.tracked.text).toBe(2);
+		expect(compare(note(''), note(added), 'reject').counts).toEqual({ changed: 0, added: 0, removed: 0, moved: 0, format: 0 });
+		const bold = block(run('Now bold', `<w:b/><w:rPrChange w:id="2" ${by}><w:rPr/></w:rPrChange>`));
+		expect([looks(block('Now bold'), bold), looks(block('Now bold'), bold, 'reject')]).toEqual([['format', 'Bold added'], []]);
+		const sum = (parts: string) => block(`<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x=</m:t></m:r>${parts}</m:oMath>`);
+		const digit = (value: number) => `<m:r><m:t>${value}</m:t></m:r>`;
+		const changed = sum(`<w:del w:id="3" ${by}>${digit(2)}</w:del><w:ins w:id="4" ${by}>${digit(3)}</w:ins>`);
+		expect(body(sum(digit(3)), changed)).toEqual(['same: x=3']);
+		expect(body(sum(digit(2)), changed, 'reject')).toEqual(['same: x=2']);
+	});
+
+	it('doesn’t call spaces that came or went a change, in text or in a table', () => {
+		expect(body(block('Add 5 % tax') + table([['Rate', '5 %'], ['Fee', '4']]), block('Add 5% tax') + table([['Rate', '5%'], ['Fee', '4']]))).toEqual(['same: Add 5% tax', 'same row: Rate | 5%', 'same row: Fee | 4']);
+	});
+
+	it('takes a table with the same headings or columns as the same table, and counts its rows', () => {
+		const before = table([['Item', 'Price'], ['Chairs', '40'], ['Tables', '90']]);
+		const after = table([['Article', 'Cost'], ['Stage', '300'], ['Lights', '120'], ['Sound', '80']]);
+		const result = compare(block('Prices') + before + block('End'), block('Prices') + after + block('End'));
+		expect(result.parts[0]!.blocks.map(({ status }) => status)).toEqual(['same', 'changed', 'same']);
+		expect(compare(block('Prices'), block('Prices') + after).counts).toMatchObject({ added: 4 });
+	});
+
+	it('notices the colour behind a cell or a paragraph, and formatting for scripts that have their own', () => {
+		const shaded = (fill: string) => `<w:tbl><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:fill="${fill}"/></w:tcPr>${block('40')}</w:tc><w:tc>${block('x')}</w:tc></w:tr></w:tbl>`;
+		expect(looks(shaded('auto'), shaded('FFFF00'))).toEqual(['format', 'Background colour: none → #FFFF00']);
+		expect(looks(block('Due'), block('Due', '<w:shd w:val="clear" w:fill="FFFF00"/>'))).toEqual(['format', 'Background colour: none → #FFFF00']);
+		expect(looks(block('किराया'), block(run('किराया', '<w:bCs/><w:szCs w:val="40"/>')))).toEqual(['format', 'Bold added', 'Font size: automatic → 20']);
+		// It means nothing for Latin letters.
+		expect(looks(block('Rent'), block(run('Rent', '<w:bCs/><w:szCs w:val="40"/>')))).toEqual([]);
 	});
 
 	it('stays quick when every paragraph of a long document changed', () => {
@@ -137,7 +223,7 @@ describe('the report', () => {
 		expect(html).toMatch(/<title>Comparison of “a &amp; b\.docx” and “&lt;script&gt;\.docx”<\/title>/);
 		expect(html).toMatch(/<del>Old<\/del><ins>New<\/ins> &lt;b&gt;bold&lt;\/b&gt;/);
 		expect(html).toMatch(/<summary>5 unchanged paragraph\(s\) or table\(s\)<\/summary>/);
-		expect(html).toMatch(/<\/details><div class="block same">Line 5<\/div>/);
+		expect(html).toMatch(/<\/details><div class="block same"><div dir="auto">Line 5<\/div><\/div>/);
 		expect(html).not.toMatch(/<script|https?:/);
 		expect(html).toMatch(/Neither document has comments/);
 	});

@@ -11,7 +11,7 @@ export const STATUS_NAMES: Record<Exclude<Status, 'same'>, UiMessage> = {
 };
 
 const PROPERTIES: Record<string, UiMessage> = {
-	style: uiLabel('Style'), align: uiLabel('Alignment'), font: uiLabel('Font'), size: uiLabel('Font size'), colour: uiLabel('Text colour'), highlight: uiLabel('Highlight'), shading: uiLabel('Text background'),
+	link: uiLabel('Link address'), style: uiLabel('Style'), align: uiLabel('Alignment'), font: uiLabel('Font'), size: uiLabel('Font size'), colour: uiLabel('Text colour'), highlight: uiLabel('Highlight'), shading: uiLabel('Background colour'),
 	bold: uiLabel('Bold'), italic: uiLabel('Italic'), underline: uiLabel('Underline'), strike: uiLabel('Strikethrough'), capitals: uiLabel('All capitals'), smallcaps: uiLabel('Small capitals'), hidden: uiLabel('Hidden text'), position: uiLabel('Superscript or subscript'),
 	list: uiLabel('List or numbering'), indent: uiLabel('Indentation'), space: uiLabel('Paragraph spacing')
 };
@@ -25,7 +25,11 @@ export function formatTexts(changes: readonly FormatChange[], t: Translate): str
 	const texts = changes.map(({ property, from, to, text }) => {
 		const kind = property.split('-')[0]!;
 		const name = t(PROPERTIES[kind] ?? property);
-		const value = (raw: string) => (kind === 'align' ? t(ALIGNMENTS[raw] ?? raw) : (kind === 'colour' || kind === 'shading') && raw ? `#${raw}` : raw || t(uiLabel('automatic')));
+		const value = (raw: string) => {
+			if (kind === 'align') return t(ALIGNMENTS[raw] ?? raw);
+			if (!raw) return t(kind === 'link' || kind === 'shading' ? uiLabel('none') : uiLabel('automatic'));
+			return kind === 'colour' || kind === 'shading' ? `#${raw}` : raw;
+		};
 		const what = UNITLESS.has(kind)
 			? name
 			: TOGGLES.has(kind) && (!from || !to)
@@ -37,7 +41,7 @@ export function formatTexts(changes: readonly FormatChange[], t: Translate): str
 }
 
 /** How the comparison treats what isn't plain text. Shown with every result, so that nobody takes silence for "no change". */
-export function comparisonNotes({ first, second }: Comparison, changes: 'accept' | 'reject'): UiMessage[] {
+export function comparisonNotes({ first, second, hidden, embedded }: Comparison, changes: 'accept' | 'reject'): UiMessage[] {
 	const tracked = first.tracked.text + second.tracked.text;
 	const comments = first.comments + second.comments;
 	return [
@@ -47,7 +51,9 @@ export function comparisonNotes({ first, second }: Comparison, changes: 'accept'
 				? phrase('Tracked changes ({first} in the first document, {second} in the second) were compared as if they had been accepted.', { first: first.tracked.text, second: second.tracked.text })
 				: phrase('Tracked changes ({first} in the first document, {second} in the second) were compared as if they had been rejected.', { first: first.tracked.text, second: second.tracked.text }),
 		comments ? phrase('Comments aren’t compared. The first document has {first}, the second {second}.', { first: first.comments, second: second.comments }) : uiLabel('Neither document has comments.'),
-		uiLabel('Formatting is compared where the words are the same. Table borders, page layout and the insides of pictures and charts aren’t.'),
+		...(hidden ? [phrase('{count} piece(s) of hidden text are included, and marked as hidden.', { count: hidden })] : []),
+		uiLabel('Formatting is compared for the words that both documents have. Borders, page layout and the insides of pictures aren’t compared.'),
+		...(embedded ? [uiLabel('Other files inside the documents are only compared as a whole, not by what is in them.')] : []),
 		uiLabel('Extra spaces, empty paragraphs, tables of contents, automatic numbers and straight or curly quotes don’t count as changes.')
 	];
 }
@@ -60,18 +66,22 @@ h1{font-size:1.6em;line-height:1.25}h2{font-size:1.25em;margin-top:2em;border-bo
 ins{color:var(--add);background:var(--add-bg);text-decoration:underline}del{color:var(--del);background:var(--del-bg);text-decoration:line-through}del+ins{margin-inline-start:3px}
 .block{margin:.6em 0;padding:.1em 0 .1em 12px;border-inline-start:3px solid transparent;white-space:pre-line}.block.added{border-color:var(--add)}.block.removed{border-color:var(--del)}.block.changed,.block.moved-away,.block.moved-here,.block.format{border-color:var(--note)}
 .tag{display:block;font-size:.75em;font-weight:600;color:var(--soft)}.formats{margin:.2em 0;padding-inline-start:1.2em;font-size:.85em;color:var(--note)}
-.h{font-weight:700}table{border-collapse:collapse;width:100%;margin:.6em 0}td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;white-space:pre-line}tr.added td,td.added{background:var(--add-bg)}tr.removed td,td.removed{background:var(--del-bg)}td.format{background:var(--note-bg)}
+.hid{border-bottom:1px dotted var(--soft)}.h{font-weight:700}table{border-collapse:collapse;width:100%;margin:.6em 0}td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;white-space:pre-line}tr.added td,td.added{background:var(--add-bg)}tr.removed td,td.removed{background:var(--del-bg)}td.format{background:var(--note-bg)}
 details{color:var(--soft);margin:.6em 0}summary{cursor:pointer}ul.facts{padding-inline-start:1.2em}.scroll{overflow-x:auto}`;
 
 export function wordReport(result: Comparison, names: { first: string; second: string }, options: { changes: 'accept' | 'reject'; lang: string; dir: 'ltr' | 'rtl' }, t: Translate): string {
-	const pieces = (list: readonly Piece[]) => list.map(({ text, kind }) => (kind === 'added' ? `<ins>${htmlEncode(text)}</ins>` : kind === 'removed' ? `<del>${htmlEncode(text)}</del>` : htmlEncode(text))).join('');
-	const formats = (list: readonly FormatChange[]) => (list.length ? `<ul class="formats">${formatTexts(list, t).map((text) => `<li>${htmlEncode(text)}</li>`).join('')}</ul>` : '');
+	const pieces = (list: readonly Piece[]) =>
+		list.map(({ text, kind, hidden }) => {
+			const shown = hidden ? `<span class="hid">[${htmlEncode(t(uiLabel('hidden')))}: ${htmlEncode(text)}]</span>` : htmlEncode(text);
+			return kind === 'added' ? `<ins>${shown}</ins>` : kind === 'removed' ? `<del>${shown}</del>` : shown;
+		}).join('');
+	const formats = (list: readonly FormatChange[]) => (list.length ? `<ul class="formats">${formatTexts(list, t).map((text) => `<li dir="auto">${htmlEncode(text)}</li>`).join('')}</ul>` : '');
 	const tag = (status: Status) => (status === 'same' ? '' : `<span class="tag">${htmlEncode(t(STATUS_NAMES[status]))}</span>`);
-	const cell = ({ status, pieces: list, formats: looks }: ComparedCell) => `<td class="${status}">${pieces(list)}${formats(looks)}</td>`;
+	const cell = ({ status, pieces: list, formats: looks }: ComparedCell) => `<td class="${status}" dir="auto">${pieces(list)}${formats(looks)}</td>`;
 	const block = (item: Compared) =>
 		item.kind === 'table'
 			? `<div class="block ${item.status}">${tag(item.status)}<div class="scroll"><table>${item.rows.map((row) => `<tr class="${row.status}">${row.cells.map(cell).join('')}</tr>`).join('')}</table></div></div>`
-			: `<div class="block ${item.status}${item.heading ? ' h' : ''}">${tag(item.status)}${item.label ? `${htmlEncode(item.label)} ` : ''}${pieces(item.pieces)}${formats(item.formats)}</div>`;
+			: `<div class="block ${item.status}${item.heading ? ' h' : ''}">${tag(item.status)}<div dir="auto">${item.label ? `${htmlEncode(item.label)} ` : ''}${pieces(item.pieces)}</div>${formats(item.formats)}</div>`;
 	const part = (blocks: readonly Compared[]) => {
 		let out = '';
 		for (let i = 0; i < blocks.length; ) {

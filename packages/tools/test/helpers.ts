@@ -1,4 +1,5 @@
 import { renderMessage, type DeviceInfo, type RunContext, type TFile } from '@tiffin/core';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { assetUrl, serveFonts } from './assets';
 
 export const device: DeviceInfo = { platform: 'desktop', memoryBudget: 2 ** 31, poolSize: 2, webgpu: false, threads: false, opfs: false };
@@ -20,6 +21,13 @@ export const file = (name: string, type: string, data: BlobPart | BlobPart[]): T
 	type,
 	blob: new Blob(Array.isArray(data) ? data : [data], { type })
 });
+
+/** A ZIP (or Office file) with some of its parts changed or added. */
+export function editZip(data: Uint8Array, changes: Record<string, string | ((text: string) => string)>): Uint8Array {
+	const parts = unzipSync(data);
+	for (const [name, change] of Object.entries(changes)) parts[name] = strToU8(typeof change === 'string' ? change : change(strFromU8(parts[name]!)));
+	return zipSync(parts);
+}
 
 export const bytes = async (f: TFile) => new Uint8Array(await f.blob.arrayBuffer());
 

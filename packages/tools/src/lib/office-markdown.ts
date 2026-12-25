@@ -1,7 +1,7 @@
 /** Turns Word, PowerPoint and Excel files into GitHub-flavoured Markdown, without an Office engine. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { drawingBlocks, drawingPictures, paragraph, pictureName, plain, plainText, type Block, type Inline, type Marks, type TableBlock } from './office-blocks';
-import { at, child, childrenOf, descendants, elements, MEDIA_LIMIT, OfficePackage } from './ooxml';
+import { at, child, childrenOf, descendants, elements, OfficePackage } from './ooxml';
 import { isHidden, readSlides, shapeText } from './slides-read';
 import { readWord } from './word-read';
 
@@ -12,14 +12,51 @@ import { readWord } from './word-read';
  * They are written as characters no text has, and decided on once the whole line is there.
  */
 const HELD: Record<string, string> = { '[': '\uFDD0', ']': '\uFDD1', '<': '\uFDD2', '&': '\uFDD3', '!': '\uFDD4' };
-const NOT_TEXT = /[\uFDD0-\uFDD4\p{Cc}]/gu;
+const NOT_TEXT = /[^\P{Cc}\t\r\n]|[\uFDD0-\uFDD4]/gu;
 const WORD = /[\p{L}\p{N}]/u;
+/** Readers disagree about signs such as emoji. These may count as punctuation, and those below always do. */
 const PUNCTUATION = /[\p{P}\p{S}\uFDD0-\uFDD4]/u;
+const EDGE = /[\s\p{P}$+<=>^`|~\uFDD0-\uFDD4]/u;
 const first = (text: string) => text.match(/^./su)?.[0] ?? '';
 const last = (text: string) => text.match(/.$/su)?.[0] ?? '';
 
+/** Addresses typed as plain text, which most readers turn into links by themselves. */
+const TYPED = /(?:https?:\/\/[\p{L}\p{N}[]|www\.[\p{L}\p{N}-]+\.[\p{L}\p{N}])[^\s<>"“”|]*/giu;
+
+/** Without the punctuation that follows it, and a closing bracket that was opened before it. */
+function trimAddress(url: string): string {
+	for (;;) {
+		const next = url.replace(/[?!.,:;*_~'"’»]+$/, '');
+		const open = next.split('(').length - next.split(')').length;
+		const trimmed = next.endsWith(')') && open < 0 ? next.slice(0, -1) : next;
+		if (trimmed === url) return url;
+		url = trimmed;
+	}
+}
+
+interface Escaping {
+	dollars?: boolean;
+	tildes?: boolean;
+	/** The text of a link can't hold another one. */
+	linked?: boolean;
+}
+
 /** Escapes what Markdown would read as formatting, and leaves everything else readable. */
-function escapeText(text: string, { dollars = false, tildes = false } = {}): string {
+function escapeText(text: string, how: Escaping = {}): string {
+	if (how.linked) return escapePlain(text, how);
+	let out = '';
+	let last = 0;
+	for (const { 0: found, index } of text.matchAll(TYPED)) {
+		const url = trimAddress(found);
+		// Escapes would become part of the address.
+		const own = /^www\./i.test(url) ? (/[*_`[\]\\]/.test(url) ? `[${inside(escapePlain(url, how))}](${address(`https://${url}`)})` : url) : `<${url.replace(/&(?=#\d+;|#x[\da-f]+;|\w+;)/gi, '&amp;')}>`;
+		out += escapePlain(text.slice(last, index), how) + own;
+		last = index + url.length;
+	}
+	return out + escapePlain(text.slice(last), how);
+}
+
+function escapePlain(text: string, { dollars = false, tildes = false }: Escaping): string {
 	const around = (all: string, at: number, length: number) => [all[at - 1] ?? '', all[at + length] ?? ''] as const;
 	const loose = (before: string, after: string) => /^\s$/.test(before) && /^\s$/.test(after);
 	let out = text
@@ -103,12 +140,14 @@ export interface MarkdownOptions {
 export class MarkdownWriter {
 	/** The pictures used so far: where each is in the file, and its name in the folder. */
 	readonly pictures = new Map<string, string>();
+	/** Files inside the file, which Markdown has no place for. */
+	objects = 0;
 	private readonly names = new Set<string>();
 	private readonly noteOrder: string[] = [];
 	private readonly targets = new Map<string, string>();
 	/** The document has equations, so its dollar signs could be taken for one. */
 	private dollars = false;
-	/** The paragraph has more than one ~, which could strike out what is between them. */
+	/** The paragraph has more than one ~, which could strike out what is between them, or one beside other marks. */
 	private tildes = false;
 
 	constructor(private readonly options: MarkdownOptions = {}) {}
@@ -140,7 +179,7 @@ export class MarkdownWriter {
 
 	private picture(item: Extract<Inline, { kind: 'picture' }>): string {
 		if (this.options.folder === undefined) return '';
-		const alt = inside(this.escape(item.alt.replace(/\s+/g, ' ')));
+		const alt = inside(this.escape(item.alt.replace(/\s+/g, ' '), true));
 		if (item.url) {
 			const url = address(item.url);
 			return url && /^https?:/i.test(url) ? `![${alt}](${url})` : '';
@@ -158,13 +197,13 @@ export class MarkdownWriter {
 		return `![${alt}](${this.options.folder}/${name})`;
 	}
 
-	private escape(text: string): string {
-		return escapeText(text.replace(NOT_TEXT, ''), { dollars: this.dollars, tildes: this.tildes });
+	private escape(text: string, linked = false): string {
+		return escapeText(text.replace(NOT_TEXT, ''), { dollars: this.dollars, tildes: this.tildes, linked });
 	}
 
 	/** One line for each line of the paragraph. */
 	private inline(items: readonly Inline[], heading = false): string[] {
-		this.tildes = items.reduce((sum, item) => sum + (item.kind === 'text' ? item.text.split('~').length - 1 : 0), 0) > 1;
+		this.tildes = items.reduce((sum, item) => sum + (item.kind === 'text' ? item.text.split('~').length - 1 + Number(!!(item.marks.bold || item.marks.italic || item.marks.strike)) : 0), 0) > 1;
 		const lines: Piece[][] = [[]];
 		for (const item of items) {
 			const line = lines.at(-1)!;
@@ -182,26 +221,44 @@ export class MarkdownWriter {
 				line.push({ marks: {}, text: '', raw: `[^${this.noteOrder.indexOf(item.id) + 1}]` });
 			} else if (item.kind === 'math') {
 				if (item.tex) line.push({ marks: {}, text: '', raw: `$${item.tex}$` });
-			} else {
+			} else if (item.kind === 'object') this.objects++;
+			else {
 				const raw = this.picture(item);
 				if (raw) line.push({ marks: {}, text: '', raw });
 			}
 		}
-		return lines.map((pieces) => this.spans(tidy(pieces), '', '', ['link', 'bold', 'italic', 'strike']).trim());
+		return lines.map((pieces) => this.spans(tidy(pieces), '', '', ['link']).trim());
 	}
 
-	private spans(pieces: Piece[], before: string, after: string, kinds: Spans[]): string {
-		const [kind, ...rest] = kinds;
-		if (!kind) return pieces.map((piece) => this.leaf(piece)).join('');
+	/** `before` and `after` are the characters on both sides, which decide whether a mark counts as one. */
+	private spans(pieces: Piece[], before: string, after: string, kinds: readonly Spans[]): string {
+		if (!kinds.length) return pieces.map((piece) => this.leaf(piece)).join('');
 		let out = '';
+		// Several marks inside another one can end it where they shouldn't.
+		const crowded = kinds.length < 3 && pieces.filter((piece, i) => kinds.some((kind) => piece.marks[kind] && piece.marks[kind] !== pieces[i - 1]?.marks[kind])).length > 1;
 		for (let i = 0; i < pieces.length; ) {
-			const value = pieces[i]!.marks[kind];
-			let end = i + 1;
-			while (end < pieces.length && pieces[end]!.marks[kind] === value) end++;
+			// The mark that goes on for longest is outside the others: ***a** b*, not ***a*** *b*.
+			let kind = kinds[0]!;
+			let end = i;
+			for (const other of kinds) {
+				const value = pieces[i]!.marks[other];
+				let to = i + 1;
+				while (to < pieces.length && pieces[to]!.marks[other] === value) to++;
+				if (value && to > end) [kind, end] = [other, to];
+			}
+			const value = end > i ? pieces[i]!.marks[kind] : undefined;
+			if (!value) {
+				const isPlain = (piece: Piece) => !kinds.some((other) => piece.marks[other]);
+				end = i + 1;
+				while (end < pieces.length && isPlain(pieces[end]!)) end++;
+			}
 			const group = pieces.slice(i, end);
 			const previous = last(out) || before;
 			const next = end < pieces.length ? first(pieces[end]!.raw ?? pieces[end]!.text) : after;
-			const all = this.spans(group, value ? '' : previous, value ? '' : next, rest);
+			// Links are the outermost, as they can't be in two parts.
+			const rest = kinds[0] === 'link' ? (Object.keys(TAGS) as Spans[]) : kinds.filter((other) => other !== kind);
+			const all = this.spans(group, value ? '' : previous, value ? '' : next, value || kinds[0] === 'link' ? rest : []);
+			const touches = end < pieces.length && !/\s/.test(next) && kinds.some((other) => other !== 'link' && pieces[end]!.marks[other]);
 			i = end;
 			if (!value || !all.trim()) {
 				out += all;
@@ -215,9 +272,11 @@ export class MarkdownWriter {
 			} else {
 				const [mark, tag] = TAGS[kind];
 				// Next to punctuation on one side and a letter on the other, these marks would be read as text.
-				const opens = lead || !PUNCTUATION.test(first(inner)) || !WORD.test(previous);
-				const closes = tail || !PUNCTUATION.test(last(inner)) || !WORD.test(next);
-				out += opens && closes ? `${mark}${inner}${mark}` : `<${tag}>${inner}</${tag}>`;
+				const opens = lead || !PUNCTUATION.test(first(inner)) || !previous || EDGE.test(previous);
+				const closes = tail || !PUNCTUATION.test(last(inner)) || !next || EDGE.test(next);
+				// Right beside other marks, nobody could tell where one ends and the other begins.
+				const apart = !crowded && (lead || !/[*~]$/.test(out)) && (tail || !touches);
+				out += opens && closes && apart ? `${mark}${inner}${mark}` : `<${tag}>${inner}</${tag}>`;
 			}
 			out += tail;
 		}
@@ -226,7 +285,7 @@ export class MarkdownWriter {
 
 	private leaf({ text, raw, marks }: Piece): string {
 		if (raw !== undefined) return raw;
-		const inner = marks.code && text.trim() ? codeSpan(text.replace(NOT_TEXT, '')) : this.escape(text);
+		const inner = marks.code && text.trim() ? codeSpan(text.replace(NOT_TEXT, '')) : this.escape(text, !!marks.link);
 		return !text.trim() ? inner : marks.raised ? `<sup>${inner}</sup>` : marks.lowered ? `<sub>${inner}</sub>` : inner;
 	}
 
@@ -302,7 +361,7 @@ export class MarkdownWriter {
 				const bold = heading && block.inlines.every((item) => item.kind !== 'text' || item.marks.bold || !item.text.trim());
 				const inlines = bold ? block.inlines.map((item) => (item.kind === 'text' ? { ...item, marks: { ...item.marks, bold: undefined } } : item)) : block.inlines;
 				const text = this.inline(inlines).filter(Boolean).join('<br>');
-				return text && block.list ? `${block.list.label || '•'} ${text}` : text;
+				return text && block.list ? `${this.escape(block.list.label || '•')} ${text}` : text;
 			})
 			.filter(Boolean)
 			.join('<br>');
@@ -399,12 +458,18 @@ export async function officeToMarkdown(bytes: Uint8Array, name: string, options:
 		if (left) notes.push(phrase('{count} hidden object(s) were left out.', { count: left }));
 	} else if (root === 'x:workbook') {
 		writer = new MarkdownWriter({ folder, has });
-		const { blocks, hidden, unknown } = await readSheets(bytes, pkg, options.hidden);
+		const { blocks, hidden, lines, unknown } = await readSheets(pkg, options.hidden);
 		markdown = writer.document(blocks);
 		if (hidden) notes.push(phrase('{count} hidden sheet(s) were left out.', { count: hidden }));
+		if (lines) notes.push(phrase('{count} hidden row(s) and column(s) were left out.', { count: lines }));
 		if (unknown) notes.push(phrase('{count} formula(s) have no saved result, so their cells are empty. Save the file in Excel to include them.', { count: unknown }));
 	} else throw new ToolError(phrase('“{name}” isn’t a Word, PowerPoint or Excel file.', { name }), 'Choose a DOCX, PPTX or XLSX file.');
-	if (!markdown.trim()) throw new ToolError(phrase('There is nothing to convert in “{name}”.', { name }), 'It has no text, tables or pictures.');
+	const { objects } = writer;
+	if (!markdown.trim())
+		throw objects
+			? new ToolError(phrase('“{name}” only holds other files, which can’t be read here.', { name }), 'Open it in Word, save it as a new DOCX file and try that one.')
+			: new ToolError(phrase('There is nothing to convert in “{name}”.', { name }), 'It has no text, tables or pictures.');
+	if (objects) notes.push(phrase('{count} embedded file(s) or imported part(s) were left out.', { count: objects }));
 	const pictures: OfficeMarkdown['pictures'] = [];
 	for (const [path, picture] of writer.pictures) pictures.push({ name: picture, data: pkg.data(path) ?? new Uint8Array() });
 	return { markdown, pictures, notes };
@@ -419,17 +484,25 @@ function unanswered(xml: string): Set<string> {
 	return out;
 }
 
-async function readSheets(bytes: Uint8Array, pkg: OfficePackage, all: boolean): Promise<{ blocks: Block[]; hidden: number; unknown: number }> {
-	// SheetJS unpacks the whole file, pictures too.
-	if (pkg.mediaSize > MEDIA_LIMIT) throw new ToolError('The pictures in this file are too large to open here.', 'Save a copy with smaller pictures and try that.');
+interface Sheets {
+	blocks: Block[];
+	/** Hidden sheets, and hidden rows and columns with something in them. */
+	hidden: number;
+	lines: number;
+	/** Formulas without a saved result. */
+	unknown: number;
+}
+
+async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 	const XLSX = await import('xlsx');
 	// Excel shows this date format the way each computer is set up, so write it the way everyone can read.
-	const book = XLSX.read(bytes, { type: 'array', dense: true, cellNF: true, cellStyles: true, dateNF: 'yyyy-mm-dd' });
+	const book = XLSX.read(pkg.withoutMedia(), { type: 'array', dense: true, cellNF: true, cellStyles: true, dateNF: 'yyyy-mm-dd' });
 	const rels = pkg.rels(pkg.main);
 	const parts = new Map(childrenOf(child(pkg.xml(pkg.main), 'x:sheets'), 'x:sheet').map(({ attrs }) => [attrs.name, { part: rels.get(attrs['r:id'] ?? '')?.target, hidden: /^(?:very)?hidden$/i.test(attrs.state ?? '') }]));
 	const date1904 = !!book.Workbook?.WBProps?.date1904;
 	const blocks: Block[] = [];
 	let hidden = 0;
+	let lines = 0;
 	let unknown = 0;
 	let cells = 0;
 	for (const name of book.SheetNames) {
@@ -442,13 +515,20 @@ async function readSheets(bytes: Uint8Array, pkg: OfficePackage, all: boolean): 
 		blocks.push(paragraph([plain(name)], { heading: 2 }));
 		const out = (list: ({ hidden?: boolean } | undefined)[] | undefined, i: number) => !all && !!list?.[i]?.hidden;
 		const rows: Inline[][][] = [];
+		const columns = new Set<number>();
 		let empty: Set<string> | undefined;
 		if (sheet['!type'] !== ('chart' as never))
 			for (const [r, row] of ((sheet['!data'] as (import('xlsx').CellObject | undefined)[][] | undefined) ?? []).entries()) {
-				if (out(sheet['!rows'], r)) continue;
+				if (out(sheet['!rows'], r)) {
+					if (row?.some((cell) => cell && cellText(cell, XLSX, date1904))) lines++;
+					continue;
+				}
 				const line: Inline[][] = [];
 				for (const [c, cell] of (row ?? []).entries()) {
-					if (out(sheet['!cols'], c)) continue;
+					if (out(sheet['!cols'], c)) {
+						if (cell && !columns.has(c) && cellText(cell, XLSX, date1904)) columns.add(c);
+						continue;
+					}
 					let text = cell ? cellText(cell, XLSX, date1904) : '';
 					if (cell?.f !== undefined && cell.v === 0 && part && (empty ??= unanswered(pkg.source(part))).has(XLSX.utils.encode_cell({ r, c }))) {
 						unknown++;
@@ -461,6 +541,7 @@ async function readSheets(bytes: Uint8Array, pkg: OfficePackage, all: boolean): 
 				if (cells > CELL_LIMIT) throw tooLarge();
 				rows.push(line);
 			}
+		lines += columns.size;
 		const tables = areas(rows);
 		// A few cells far apart can span more than all the filled ones together.
 		if (tables.reduce((sum, table) => sum + (table.kind === 'table' ? table.rows.length * table.rows[0]!.length : 0), 0) > CELL_LIMIT) throw tooLarge();
@@ -475,7 +556,22 @@ async function readSheets(bytes: Uint8Array, pkg: OfficePackage, all: boolean): 
 			blocks.push(...drawingBlocks(anchor, pkg, drawing!));
 		}
 	}
-	return { blocks, hidden, unknown };
+	return { blocks, hidden, lines, unknown };
+}
+
+/** Lakhs and crores: 12,34,567. */
+const INDIAN = /#{1,2}(?:,##)+,#(?:#0|##|00)/;
+
+/**
+ * Number formats the library gives up on: Indian grouping, and signs such as ₹ outside quotes. Undefined for all
+ * others.
+ */
+function formatNumber(value: number, format: string, SSF: { format(format: string, value: number, options?: object): string }, date1904: boolean): string | undefined {
+	const quoted = format.split('"').map((part, i) => (i % 2 ? part : part.replace(/\[[^\]]*\]|\\[^]|[^\0-\x7f]/g, (found) => (/^[^\0-\x7f]$/.test(found) ? `\\${found}` : found)))).join('"');
+	const indian = INDIAN.test(quoted);
+	if (!indian && quoted === format) return undefined;
+	const text = SSF.format(quoted.replace(new RegExp(INDIAN, 'g'), '#,##0'), value, { date1904 });
+	return (indian ? text.replace(/\d{1,3}(?:,\d{3})+/, (digits) => digits.replace(/,/g, '').replace(/\B(?=(?:\d{2})*\d{3}$)/g, ',')) : text).trim();
 }
 
 function cellText(cell: import('xlsx').CellObject, XLSX: typeof import('xlsx'), date1904: boolean): string {
@@ -485,6 +581,12 @@ function cellText(cell: import('xlsx').CellObject, XLSX: typeof import('xlsx'), 
 		// Excel shortens long numbers to fit the column, which would ruin a phone number or an ID.
 		if (format === 'General' || format === '@') return String(Number(cell.v.toPrecision(15)));
 		if (format === 'm/d/yy h:mm') return XLSX.SSF.format('yyyy-mm-dd hh:mm', cell.v, { date1904 });
+		try {
+			const own = formatNumber(cell.v, format, XLSX.SSF, date1904);
+			if (own !== undefined) return own;
+		} catch {
+			// As the library shows it.
+		}
 	}
 	return (cell.w ?? XLSX.utils.format_cell(cell)).trim();
 }

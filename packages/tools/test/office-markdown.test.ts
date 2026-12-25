@@ -10,7 +10,7 @@ import { MarkdownWriter, officeToMarkdown } from '../src/lib/office-markdown';
 import { block, heading, item, run as text, sampleGuide, table, wordFile } from '../src/lib/office-samples';
 import { child, OfficePackage, parseXml, textOf } from '../src/lib/ooxml';
 import { run } from '../src/office/to-markdown.run';
-import { bytes, ctx, file } from './helpers';
+import { bytes, ctx, editZip, file } from './helpers';
 
 const all = { pictures: true, notes: true, hidden: false };
 const convert = async (data: Uint8Array, options: Partial<typeof all> = {}) => {
@@ -52,6 +52,17 @@ describe('reading the parts of Office files', () => {
 		const at = bomb.findIndex((byte, i) => byte === 0x50 && bomb[i + 1] === 0x4b && bomb[i + 2] === 1 && bomb[i + 3] === 2);
 		new DataView(bomb.buffer, bomb.byteOffset).setUint32(at + 24, 0x7fffffff, true);
 		expect(() => OfficePackage.open(bomb, 'x.docx')).toThrow(/too large/);
+	});
+
+	it('isn’t held up by files made to be slow or to fill the memory', async () => {
+		const started = performance.now();
+		expect(child(parseXml(`<a ${'x'.repeat(200_000)} b="1"/>`), 'a')!.attrs).toEqual({ b: '1' });
+		expect(() => parseXml('<a><b/><b/><b/></a>', { elements: 3 })).toThrow(/too large/);
+		// A cell that claims to be four million columns wide.
+		const { markdown: md } = await convert(wordFile(`<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="4000000"/></w:tcPr>${block('Wide')}</w:tc><w:tc>${block('x')}</w:tc></w:tr><w:tr><w:tc>${block('y')}</w:tc></w:tr></w:tbl>`));
+		expect(md).toMatch(/^\| Wide \|/);
+		expect(md.length).toBeLessThan(1500);
+		expect(performance.now() - started).toBeLessThan(3000);
 	});
 });
 
@@ -140,6 +151,36 @@ Fees are due a week ahead.[^1]
 		);
 	});
 
+	it('reads the boxes of every symbol font, and names the signs it has no counterpart for', async () => {
+		const sign = (font: string, code: string) => `<w:r><w:sym w:font="${font}" w:char="${code}"/></w:r>`;
+		const boxes = [['Wingdings', 'F06F'], ['Wingdings', 'F078'], ['Wingdings', 'F0FE'], ['Wingdings 2', 'F0A3'], ['Wingdings 2', 'F052'], ['Wingdings 2', 'F050'], ['Wingdings 2', 'F04F'], ['Webdings', 'F024']];
+		expect(await markdown(block(boxes.map(([font, code]) => sign(font!, code!) + text(' ')).join('')))).toBe('□ ☒ ☑ □ ☑ ✓ ✗ [Webdings 24]');
+	});
+
+	it('reads chosen answers, boxed words and watermarks, and says when a file holds others', async () => {
+		const chosen = '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="1"/><w:listEntry w:val="India"/><w:listEntry w:val="Singapore"/></w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText>FORMDROPDOWN</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+		const circled = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> EQ \\o(○,3) </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>';
+		const old = 'xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"';
+		const mark = `<w:r><w:pict ${old}><v:shape><v:textpath string="DRAFT"/></v:shape></w:pict></w:r>`;
+		const parts = `<w:altChunk r:id="part"/>${block(`<w:r><w:object ${old}><o:OLEObject r:id="sheet"/></w:object></w:r>`)}`;
+		const { markdown: md, log } = await convert(wordFile(block(`${text('Law of ')}${chosen}${text(' ')}${circled}${mark}`) + parts, { links: { part: 'part.html', sheet: 'sheet.xlsx' } }));
+		expect(md).toBe('Law of Singapore ③\n\nDRAFT\n');
+		expect(log).toMatch(/2 embedded file\(s\) or imported part\(s\) were left out/);
+		await expect(convert(wordFile('<w:altChunk r:id="part"/>', { links: { part: 'part.html' } }))).rejects.toThrow(/only holds other files/);
+	});
+
+	it('leaves out a contents list that became text, but not other text in the same styles', async () => {
+		const styles = ['TOC Heading', 'toc 1'].map((name, i) => `<w:style w:type="paragraph" w:styleId="C${i}"><w:name w:val="${name}"/></w:style>`).join('');
+		const file = wordFile(block('Limits of liability', '<w:pStyle w:val="C0"/>') + block('Up to 5 lakh.', '<w:pStyle w:val="C1"/>') + block(`${text('Fees')}<w:r><w:tab/><w:t>12</w:t></w:r>`, '<w:pStyle w:val="C1"/>'));
+		expect((await convert(editZip(file, { 'word/styles.xml': (xml) => xml.replace('</w:styles>', `${styles}</w:styles>`) }))).markdown).toBe('Limits of liability\n\nUp to 5 lakh.\n');
+	});
+
+	it('goes on counting where the file says so', async () => {
+		const file = wordFile(item('One', 1) + item('first', 1, 1) + item('Two', 1) + item('second', 1, 1));
+		expect((await convert(file)).markdown).toMatch(/a\) first[^]*a\) second/);
+		expect((await convert(editZip(file, { 'word/numbering.xml': (xml) => xml.replace('<w:numFmt w:val="lowerLetter"/>', '<w:numFmt w:val="lowerLetter"/><w:lvlRestart w:val="0"/>') }))).markdown).toMatch(/a\) first[^]*b\) second/);
+	});
+
 	it('unfolds layout tables, joins paragraphs in cells and escapes their edges', async () => {
 		const cells = (content: string) => `<w:tbl><w:tr><w:tc>${content}</w:tc></w:tr></w:tbl>`;
 		expect(await markdown(cells(block('Just a box') + block('with two lines')) + table([['A|B', 'C'], [text('one') + '<w:r><w:br/></w:r>' + text('two'), '']]))).toBe('Just a box\n\nwith two lines\n\n| A\\|B | C |\n| --- | --- |\n| one<br>two |  |');
@@ -170,10 +211,40 @@ describe('writing Markdown that reads back the same', () => {
 		['part of a word', [['un', {}], ['believ', { italic: true }], ['able', {}]], 'un<em>believ</em>able'],
 		['struck', [['old', { strike: true }], [' new', {}]], '<del>old</del> new'],
 		['link', [['the ', { link: 'https://a.example' }], ['site', { link: 'https://a.example', bold: true }], ['!', {}]], '<a href="https://a.example">the <strong>site</strong></a>!'],
-		['raised', [['m', {}], ['2', { raised: true }]], 'm<sup>2</sup>']
+		['raised', [['m', {}], ['2', { raised: true }]], 'm<sup>2</sup>'],
+		['a full stop after bold in italic', [['not refundable', { bold: true, italic: true }], ['.', { italic: true }]], '<em><strong>not refundable</strong>.</em>'],
+		['marks that touch', [['a', { bold: true }], ['b', { italic: true }], ['c~', { strike: true }]], '<strong>a</strong><em>b</em><del>c~</del>'],
+		['two in one', [['(x)', { bold: true, italic: true }], [' y ', { italic: true }], ['(z)', { bold: true, italic: true }]], '<em><strong>(x)</strong> y <strong>(z)</strong></em>'],
+		['beside an emoji', [['😀', {}], ['(x)', { bold: true }]], '😀<strong>(x)</strong>']
 	])('formats %s', async (_, parts, html) => {
 		const md = new MarkdownWriter().document([paragraph(parts.map(([words, marks]) => plain(words, marks)))]);
 		expect(htmlDecode((await renderMarkdown(md)).trim())).toBe(`<p>${html}</p>`);
+	});
+
+	it('lets no text turn into a link, a tag or a picture, however it is cut up', async () => {
+		for (const parts of [['[pay', '](https://evil.example)'], ['[a]', '[b]'], ['[a]', ': https://evil.example'], ['!', '[a](x.png)'], ['<', 'img src=x>'], ['&', 'lt;b>'], ['`', 'code`'], ['~', 'struck~']]) {
+			const md = new MarkdownWriter().document([paragraph(parts.map((part, i) => plain(part, i ? { italic: true } : {})))]);
+			expect(await seen(md)).toBe(parts.join(''));
+			expect((await renderMarkdown(md)).replace(/<a href="https:\/\/evil\.example">https:\/\/evil\.example<\/a>/, '')).not.toMatch(/<(?!\/?(?:p|em)>)/);
+		}
+		const [list] = [new MarkdownWriter().document([{ kind: 'table', rows: [[{ blocks: [paragraph([plain('x')], { list: { depth: 0, label: '<img src=x>' } })] }, { blocks: [] }]] }])];
+		expect(list).toContain('\\<img src=x>');
+	});
+
+	it('keeps only links that open a page or a message, and writes typed addresses so that they work', async () => {
+		const link = (address: string) => new MarkdownWriter().document([paragraph([plain('go', { link: address })])]).trim();
+		for (const bad of ['javascript:alert(1)', 'java\nscript:alert(1)', 'javascript&colon;alert(1)', '&#106;avascript:alert(1)', 'data:text/html,x', 'file:///C:/secret.docx', 'C:\\secret.docx', '\\\\server\\share', '//evil.example']) expect(link(bad), bad).not.toMatch(/\((?!javascript&amp;colon;|&amp;#106;)/);
+		expect(link('javascript&colon;alert(1)')).toBe('[go](javascript&amp;colon;alert%281%29)');
+		expect([link('mailto:a@b.example'), link('..\\plans\\May.docx'), link('https://a.example/?a=1&copy;=2')]).toEqual(['[go](mailto:a@b.example)', '[go](../plans/May.docx)', '[go](https://a.example/?a=1&amp;copy;=2)']);
+		const html = await renderMarkdown(new MarkdownWriter().document([paragraph([plain('See https://en.wikipedia.org/wiki/Lease_(law), or www.a.example/_layouts/b_c*d.')])]));
+		expect(html).toMatch(/href="https:\/\/en\.wikipedia\.org\/wiki\/Lease_\(law\)".*href="https:\/\/www\.a\.example\/_layouts\/b_c\*d">www\.a\.example\/_layouts\/b_c\*d<\/a>\./);
+	});
+
+	it('keeps lines apart that would run into the one above, and copes with very long tables', () => {
+		const item = (words: string, depth: number, number?: number) => paragraph([plain(words)], { list: { depth, label: number ? `${number}.` : '', ...(number ? { number } : {}) } });
+		expect(new MarkdownWriter().document([{ kind: 'rule' }, item('Steps', 0), item('third', 1, 3), item('fourth', 1, 4), paragraph([plain('a | b'), { kind: 'break' }, plain('--- | ---')])])).toBe('***\n\n- Steps\n\n  3. third\n  4. fourth\n\na | b\\\n\\--- | ---\n');
+		const rows = Array.from({ length: 130_000 }, () => [{ blocks: [paragraph([plain('1')])] }]);
+		expect(new MarkdownWriter().document([{ kind: 'table', rows }]).split('\n')).toHaveLength(130_002);
 	});
 });
 
@@ -215,6 +286,18 @@ describe('PowerPoint to Markdown', () => {
 		expect(log).toBe('1 hidden slide(s) were left out.');
 		expect((await convert(data, { hidden: true, notes: false })).markdown).toMatch(/## Slide 3\n\nNot for today\n$/);
 	});
+
+	it('leaves out what was hidden on a slide, and begins a list again where its numbers do', async () => {
+		const deck = new PptxGenJS();
+		const slide = deck.addSlide();
+		slide.addText(['Peas', 'Beans', 'Boil', 'Serve'].map((words, i) => ({ text: words, options: { bullet: { type: 'number', numberStartAt: i > 1 ? 5 : 1 } } })), { x: 1, y: 1, w: 5, h: 2 });
+		slide.addText('Internal price', { x: 1, y: 4, objectName: 'Price' });
+		const data = editZip(new Uint8Array((await deck.write({ outputType: 'arraybuffer' })) as ArrayBuffer), { 'ppt/slides/slide1.xml': (xml) => xml.replace('name="Price"', 'name="Price" hidden="1"') });
+		const { markdown: md, log } = await convert(data);
+		expect(md).toBe('## Slide 1\n\n1. Peas\n2. Beans\n\n<!-- -->\n\n5. Boil\n6. Serve\n');
+		expect(log).toBe('1 hidden object(s) were left out.');
+		expect((await convert(data, { hidden: true })).markdown).toMatch(/Internal price/);
+	});
 });
 
 describe('Excel to Markdown', () => {
@@ -252,8 +335,46 @@ Orders for May
 		const data = workbook({ Desks: sheet, Private: XLSX.utils.aoa_to_sheet([['secret', 'x']]) }, ['Private']);
 		const { markdown: md, log } = await convert(data);
 		expect(md).toBe('## Desks\n\n| Name | Desk |\n| --- | --- |\n| Ana | 1 |\n');
-		expect(log).toBe('1 hidden sheet(s) were left out.');
+		expect(log).toBe('1 hidden sheet(s) were left out.\n2 hidden row(s) and column(s) were left out.');
 		expect((await convert(data, { hidden: true })).markdown).toMatch(/Salary[\s\S]*Ben[\s\S]*## Private/);
+	});
+
+	it('doesn’t split a table at hidden rows, make up results or misread numbers', async () => {
+		const sheet = XLSX.utils.aoa_to_sheet([['Id', 'Price', 'Due', 'Sum'], [919876543210, 1234567.5, 45413.5, 1], [919876543211, 45000, 45414, 2], [919876543212, 900, 45415, 3]]);
+		sheet['!rows'] = [{}, {}, { hidden: true }];
+		sheet.A2!.z = '@';
+		sheet.B2!.z = '"₹" #,##,##0.00';
+		sheet.B4!.z = '₹#,##,##0';
+		sheet.C2!.z = 'm/d/yy h:mm';
+		const data = editZip(workbook({ May: sheet }), {
+			// Written by a program that leaves the sums to Excel, on a Mac that counts days from 1904.
+			'xl/worksheets/sheet1.xml': (xml) => xml.replace(/<c r="D(\d)"[^>]*><v>\d<\/v><\/c>/g, '<c r="D$1"><f>SUM(B2:B4)</f></c>'),
+			'xl/workbook.xml': (xml) => xml.replace(/<workbookPr[^>]*\/>/, '<workbookPr date1904="1"/>')
+		});
+		const { markdown: md, log } = await convert(data);
+		expect(md).toBe('## May\n\n| Id | Price | Due | Sum |\n| --- | --- | --- | --- |\n| 919876543210 | ₹ 12,34,567.50 | 2028-05-02 12:00 |  |\n| 919876543212 | ₹900 | 45415 |  |\n');
+		expect(log).toMatch(/2 formula\(s\) have no saved result/);
+	});
+
+	it('drops columns that are empty all the way down, and refuses tables that would be mostly empty', async () => {
+		const sheet = XLSX.utils.aoa_to_sheet([['Name'], ['Ana'], ['Ben']]);
+		for (const [cell, v] of [['XFD1', 'Desk'], ['XFD2', '1'], ['XFD3', '2']] as const) sheet[cell] = { t: 's', v };
+		sheet['!ref'] = 'A1:XFD3';
+		expect((await convert(workbook({ Desks: sheet }))).markdown).toBe('## Desks\n\n| Name | Desk |\n| --- | --- |\n| Ana | 1 |\n| Ben | 2 |\n');
+		const diagonal = XLSX.utils.aoa_to_sheet([['x']]);
+		for (let i = 0; i < 1100; i++) diagonal[XLSX.utils.encode_cell({ r: i, c: i })] = { t: 'n', v: i };
+		diagonal['!ref'] = `A1:${XLSX.utils.encode_cell({ r: 1099, c: 1099 })}`;
+		await expect(convert(workbook({ Diagonal: diagonal }))).rejects.toThrow(/more than 1000000 cells/);
+	});
+
+	it('includes text boxes on a sheet', async () => {
+		const drawing = 'http://schemas.openxmlformats.org/drawingml/2006';
+		const box = (words: string, more = '') => `<xdr:twoCellAnchor><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"${more}/></xdr:nvSpPr><xdr:txBody><a:p><a:r><a:t>${words}</a:t></a:r></a:p></xdr:txBody></xdr:sp></xdr:twoCellAnchor>`;
+		const data = editZip(workbook({ May: XLSX.utils.aoa_to_sheet([['x']]) }), {
+			'xl/worksheets/_rels/sheet1.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>',
+			'xl/drawings/drawing1.xml': `<xdr:wsDr xmlns:xdr="${drawing}/spreadsheetDrawing" xmlns:a="${drawing}/main">${box('Prices include tax')}${box('Not shown', ' hidden="1"')}</xdr:wsDr>`
+		});
+		expect((await convert(data)).markdown).toBe('## May\n\nx\n\nPrices include tax\n');
 	});
 });
 

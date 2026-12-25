@@ -20,6 +20,8 @@ export type Inline =
 	| { kind: 'break' }
 	/** A picture inside the file, or one it only links to. */
 	| { kind: 'picture'; path?: string; url?: string; alt: string }
+	/** Another file inside this one, or a part in another format that Word only takes in when it opens the document. */
+	| { kind: 'object'; path?: string; url?: string }
 	| { kind: 'note'; id: string }
 	| { kind: 'math'; tex: string; block: boolean };
 
@@ -47,6 +49,7 @@ export interface Paragraph {
 
 export interface Cell {
 	blocks: Block[];
+	look?: Look;
 	/** Under a merged cell that starts further left or up. */
 	covered?: boolean;
 }

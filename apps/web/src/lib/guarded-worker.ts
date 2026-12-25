@@ -5,7 +5,8 @@
  * The limit covers only the work itself. It starts once the worker has loaded its code and posted
  * `{ ready: true }`, so a slow first load (a cold cache, a busy phone) is never mistaken for a
  * runaway request. A request that runs out of time terminates the worker and is retried once in a
- * fresh worker before it is reported as too slow.
+ * fresh worker before it is reported as too slow, unless `retry` is false: work that is simply long
+ * takes just as long again.
  */
 
 export type Outcome<Res> =
@@ -26,14 +27,16 @@ export class GuardedWorker<Req extends { id: number }, Res extends { id: number 
 	#create: () => Worker;
 	#limit: number;
 	#loadLimit: number;
+	#retry: boolean;
 	#worker: Worker | null = null;
 	#ready: Promise<boolean> | null = null;
 	#cancelLoad?: () => void;
 	#seq = 0;
 	#current: Current<Res> | null = null;
 
-	constructor(create: () => Worker, opts: { limit: number; loadLimit?: number }) {
+	constructor(create: () => Worker, opts: { limit: number; loadLimit?: number; retry?: boolean }) {
 		this.#create = create;
+		this.#retry = opts.retry ?? true;
 		this.#limit = opts.limit;
 		this.#loadLimit = opts.loadLimit ?? 20_000;
 	}
@@ -117,7 +120,7 @@ export class GuardedWorker<Req extends { id: number }, Res extends { id: number 
 					if (this.#current !== cur) return;
 					cur.running = false;
 					this.#kill();
-					if (retried) {
+					if (retried || !this.#retry) {
 						this.#current = null;
 						settle({ status: 'timeout' });
 					} else void attempt(true);
