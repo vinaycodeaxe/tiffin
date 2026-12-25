@@ -538,7 +538,7 @@ async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 	/** A drawing without what's hidden in it, alone or with its group. */
 	const visible = (node: Xml): Xml => ({
 		...node,
-		children: node.children.flatMap((item) => {
+		children: node.children.flatMap((item): (Xml | string)[] => {
 			if (typeof item === 'string') return [item];
 			if (!isHidden(at(item, OBJECTS[item.name] ?? '', 'xdr:cNvPr'))) return [/^(?:xdr:grpSp|mc:\w+)$/.test(item.name) ? visible(item) : item];
 			left++;
