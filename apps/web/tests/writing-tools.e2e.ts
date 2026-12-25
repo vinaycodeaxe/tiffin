@@ -10,9 +10,8 @@ test.beforeEach(narrow);
 test.describe('private notepad', () => {
 	const open = async (page: Page) => {
 		await page.goto('tools/private-notepad');
-		await expect(page.getByRole('region', { name: 'Your notes', exact: true })).not.toContainText(
-			'Opening your notes'
-		);
+		// Once it finds no notes, a blank one opens. On a phone that takes the place of the list.
+		await expect(page.getByLabel('Your note', { exact: true })).toBeVisible();
 	};
 	const saved = (page: Page) => expect(page.getByText('Saved in this browser')).toBeVisible();
 	/** On a phone the list and the open note take turns. */
