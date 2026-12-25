@@ -504,7 +504,9 @@ select.input:dir(rtl):not([multiple], [size]) {
 	*::after {
 		animation-duration: 1ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 1ms !important;
+		/* Not a short duration: that starts a transition on every element, and each one waits for its parent's
+		   inherited colour, so text kept the other theme's colour for a moment. */
+		transition: none !important;
 		scroll-behavior: auto !important;
 	}
 }

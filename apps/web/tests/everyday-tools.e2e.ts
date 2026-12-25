@@ -228,7 +228,9 @@ test('spin the wheel: a fair winner under the pointer, rounds without repeats, c
 });
 
 test.describe('mic and camera test', () => {
-	test.beforeEach(async ({ page }) => {
+	test.beforeEach(async ({ page, guard }) => {
+		// WebKit's own phone-style audio controls can't load their icons in Playwright's build and log it.
+		guard.allow(/^Button failed to load, iconName = [\w-]+-placard/);
 		// A synthetic tone and an animated canvas: no hardware or permission prompt, but real streams.
 		await page.addInitScript(() => {
 			const devices = [
