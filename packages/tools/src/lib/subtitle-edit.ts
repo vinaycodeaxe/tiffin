@@ -70,10 +70,14 @@ const unescape = (text: string) => text.replace(/&(amp|lt|gt|quot|nbsp|lrm|rlm|#
 
 /**
  * Reads what other programs choke on: missing blank lines or numbers, one-digit times, dots or commas in either
- * format, blank lines inside a cue, and lines that end before they start (kept, so they can be fixed).
+ * format, blank lines inside a cue, doubled line ends, and lines that end before they start (kept, so they can be
+ * fixed).
  */
 export function openSubtitles(source: string): SubtitleFile {
-	const lines = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+	const rows = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+	// Some Windows programs double every line end, which leaves an empty line after each real one.
+	const spacing = rows.length > 3 && rows.every((row, i) => i % 2 === 0 || !row.trim()) ? 2 : 1;
+	const lines = rows.filter((_, i) => i % spacing === 0);
 	const vtt = /^WEBVTT(?:\s|$)/.test(lines[0]!);
 	const cues: EditCue[] = [];
 	const header: string[] = [];
@@ -127,7 +131,7 @@ export function openSubtitles(source: string): SubtitleFile {
 		} else if (line.includes('-->')) {
 			dropName(at);
 			close();
-			firstUnread ||= at + 1;
+			firstUnread ||= at * spacing + 1;
 			unread++;
 		} else body?.push(line);
 	}

@@ -25,7 +25,40 @@ class PeakEncoder extends M.CustomAudioEncoder {
 	close() {}
 }
 
-beforeAll(() => M.registerEncoder(PeakEncoder));
+/** Stand-ins for the picture: a decoder that gives blank frames, and an encoder slow enough for the sound to finish first. */
+class BlankDecoder extends M.CustomVideoDecoder {
+	static override supports(codec: M.VideoCodec) {
+		return codec === 'avc';
+	}
+	init() {}
+	decode({ timestamp, duration }: M.EncodedPacket) {
+		this.onSample(new M.VideoSample(new Uint8Array(4 * 320 * 240), { format: 'RGBA', codedWidth: 320, codedHeight: 240, timestamp, duration }));
+	}
+	flush() {}
+	close() {}
+}
+class SlowEncoder extends M.CustomVideoEncoder {
+	static begins = () => {};
+	static override supports(codec: M.VideoCodec) {
+		return codec === 'vp9';
+	}
+	init() {}
+	async encode({ timestamp, duration }: M.VideoSample) {
+		SlowEncoder.begins();
+		await new Promise((done) => setTimeout(done, 5));
+		this.onPacket(new M.EncodedPacket(Uint8Array.of(1), 'key', timestamp, duration), {
+			decoderConfig: { codec: 'vp09.00.10.08', codedWidth: 320, codedHeight: 240 }
+		});
+	}
+	flush() {}
+	close() {}
+}
+
+beforeAll(() => {
+	M.registerEncoder(PeakEncoder);
+	M.registerEncoder(SlowEncoder);
+	M.registerDecoder(BlankDecoder);
+});
 
 const clip = (ext: string) => readFileSync(new URL(`../../../apps/web/tests/media/clip.${ext}`, import.meta.url));
 const music = (seconds: number, value = 0.5) => file('song.wav', 'audio/wav', pcmWav([new Float32Array(seconds * 48_000).fill(value)], 48_000));
@@ -64,6 +97,16 @@ async function silentClip(o: { late?: number; rotation?: M.Rotation } = {}) {
 	return file(`silent.${o.rotation ? 'mp4' : 'webm'}`, o.rotation ? 'video/mp4' : 'video/webm', output.target.buffer!);
 }
 
+/** What some screen recorders save: H.264, which WebM doesn't allow, in a file that says it is WebM. */
+async function odd() {
+	const input = new M.Input({ source: new M.BufferSource(clip('mp4')), formats: M.ALL_FORMATS });
+	const output = new M.Output({ format: new M.MkvOutputFormat(), target: new M.BufferTarget() });
+	await (await M.Conversion.init({ input, output, audio: { discard: true }, showWarnings: false })).execute();
+	const data = Buffer.from(output.target.buffer!);
+	data.write('webm\0\0\0\0', data.indexOf('matroska'));
+	return file('recording.webm', 'video/webm', data);
+}
+
 describe('adding music to a video', () => {
 	it('replaces the sound and keeps every picture packet and its time exactly', async () => {
 		const video = file('holiday.webm', 'video/webm', clip('webm'));
@@ -78,6 +121,23 @@ describe('adding music to a video', () => {
 		expect(after.audio.at(-1)!.at).toBeGreaterThan(1.2);
 		expect(after.audio.every((p, i) => !i || p.at > after.audio[i - 1]!.at)).toBe(true);
 		expect(after.audio.map((p) => p.data[0])).toEqual(after.audio.map(() => 50));
+	});
+
+	it('re-encodes a picture its file type can’t hold, and keeps reporting progress until the last one', async () => {
+		const told: number[] = [];
+		const seen: (number | undefined)[] = [];
+		SlowEncoder.begins = () => seen.push(told.at(-1));
+		const [out, report] = await run([await odd(), music(2)], settings(), { ...ctx(), progress: (value) => void told.push(value) });
+		expect(JSON.parse(await report!.blob.text())).toMatchObject({ copied: false });
+		expect(out).toMatchObject({ name: 'recording-music.webm', type: 'video/webm' });
+		const { video, codec } = await read(out!);
+		expect(codec).toBe('opus');
+		expect(video.map((p) => p.at)).toEqual((await read(await odd())).video.map((p) => p.at));
+		// The page gives up on work that goes quiet, so the sound being ready mustn't end the reports.
+		const [half, last] = [seen.at(-15)!, seen.at(-1)!];
+		expect(half).toBeLessThan(0.6);
+		expect(last).toBeGreaterThan(half + 0.3);
+		expect(told).toEqual(told.toSorted((a, b) => a - b));
 	});
 
 	it('works on a silent video, whether replacing or mixing', async () => {

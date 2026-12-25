@@ -28,6 +28,16 @@ describe('reading odd subtitle files', () => {
 		expect(file.cues.map((c) => c.text)).toEqual(['No gap after me', 'Then a gap\ninside', 'No number', '42']);
 	});
 
+	it('reads files whose line ends were doubled, without taking numbers for text', () => {
+		const plain = '1\n00:00:01,000 --> 00:00:02,000\nTwo\nrows\n\n2\n00:00:03,000 --> 00:00:04,000\nBye\n\n3\nsoon --> later\nLost\n';
+		for (const doubled of ['\r\r\n', '\n\n']) {
+			const file = open(plain.replaceAll('\n', doubled));
+			expect(file.cues).toEqual(open(plain).cues);
+			expect(file.cues.map((c) => c.text)).toEqual(['Two\nrows', 'Bye']);
+			expect(file.notes).toEqual(['1 time(s) could not be read, so that text was left out. The first is on line 21 of the file.']);
+		}
+	});
+
 	it('keeps broken timings for fixing, sorts by time and reports times it cannot read', () => {
 		const file = open('1\n00:00:05,000 --> 00:00:04,000\nBackwards\n\n2\n00:00:01,000 --> 00:00:02,000\nEarly\n\n3\nsoon --> later\nLost\n\n4\n00:00:08,000 --> 00:00:09,000\n\n');
 		expect(file.cues.map((c) => c.text)).toEqual(['Early', 'Backwards', '']);
