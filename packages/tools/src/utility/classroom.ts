@@ -116,7 +116,7 @@ export const flashcards = defineTool({
 		answer: 'Type or paste questions and answers to make flashcards. Flip through them, sort them into known and not yet, and print sheets whose backs line up with their fronts.',
 		steps: [
 			'Type one card on each line, such as “dog - कुत्ता”, or open a CSV or Excel file.',
-			'Study: flip each card, then choose “Know it” or “Not yet”. Go over the ones you don’t know again.',
+			'Choose “Study cards” and flip each card, then “Know it” or “Not yet”. Go over the ones you don’t know again.',
 			'To print, choose the cards on each sheet and the edge your printer flips on, then download the PDF.'
 		],
 		limits: [

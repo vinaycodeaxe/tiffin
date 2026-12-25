@@ -52,10 +52,10 @@ test('graph and Hindi writing paper print at their true size @smoke', async ({ p
 	await page.goto('tools/printable-paper-maker');
 	const preview = region(page, 'Paper preview');
 	await choice(page, 'Paper size').selectOption({ label: 'A4' });
-	await choice(page, 'Start from').selectOption({ label: '1 cm squares' });
+	await choice(page, 'Preset').selectOption({ label: '1 cm squares' });
 	await expect(preview).toContainText('18 × 27 squares of 10 mm');
 	await number(page, 'Square size (mm)').fill('7.5');
-	await expect(choice(page, 'Start from')).toHaveValue('-1');
+	await expect(choice(page, 'Preset')).toHaveValue('-1');
 	await expect(preview).toContainText('24 × 36 squares of 7.5 mm');
 	const graph = await save(page, 'Download paper PDF');
 	expect(graph.name).toBe('graph-paper-7-5mm-a4.pdf');
@@ -240,7 +240,7 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 		.fill('dog - कुत्ता\ncat - बिल्ली\nwater - पानी');
 	await expect(region(page, 'Your cards')).toContainText('3 cards');
 	await button(page, 'Study them').click();
-	const study = region(page, 'Study');
+	const study = region(page, 'Study cards');
 	const card = study.getByRole('button', { name: /^(Front|Back)/ });
 	await expect(card).toBeFocused();
 	await expect(card).toContainText('dog');
@@ -256,13 +256,13 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 	await button(page, 'Go over the 1 you don’t know yet').click();
 	await expect(card).toContainText('cat');
 
-	// Moving along the tabs by keyboard passes Study without being pulled into it.
+	// Moving along the tabs by keyboard passes Study cards without being pulled into it.
 	const tab = (name: string) => page.getByRole('radio', { name, exact: true });
 	await tab('Cards').click();
 	await tab('Cards').press('ArrowRight');
 	await expect(card).toContainText('cat');
-	await expect(tab('Study')).toBeFocused();
-	await tab('Study').press('ArrowRight');
+	await expect(tab('Study cards')).toBeFocused();
+	await tab('Study cards').press('ArrowRight');
 	await expect(tab('Print')).toBeFocused();
 	await choice(page, 'Paper size').selectOption({ label: 'A4' });
 	await expect(region(page, 'Print preview')).toContainText('1 sheet, printed on both sides');
@@ -301,6 +301,7 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 	await button(page, 'Delete Hindi words').click();
 	await button(page, 'Delete').click();
 	await expect(page.getByText('0 saved. Only the decks you chose to save.')).toBeVisible();
+	await expect(page.getByRole('heading', { name: "What's stored on this device" })).toBeFocused();
 	expect(await stored()).toBeNull();
 });
 

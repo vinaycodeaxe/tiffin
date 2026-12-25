@@ -189,7 +189,7 @@
 			bind:value={mode}
 			options={[
 				{ value: 'cards', label: 'Cards' },
-				{ value: 'study', label: 'Study' },
+				{ value: 'study', label: 'Study cards' },
 				{ value: 'print', label: 'Print' }
 			]}
 		/>

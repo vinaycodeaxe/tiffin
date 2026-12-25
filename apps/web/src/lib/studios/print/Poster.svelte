@@ -329,7 +329,7 @@
 					<p class="hint">{tr('The poster is as large as fits on these sheets.')}</p>
 				{/if}
 				<label>
-					{tr('Units')}
+					{tr('Measure in')}
 					<select
 						class="input"
 						value={unit}

@@ -167,7 +167,7 @@
 		</section>
 		<section class="card panel" aria-label={tr('Paper settings')}>
 			<label>
-				{tr('Start from')}
+				{tr('Preset')}
 				<select
 					class="input"
 					value={preset}
