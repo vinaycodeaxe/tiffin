@@ -7,7 +7,7 @@ import { MM } from './pdf-crop';
 import type { PdfTextFonts } from './pdf-text';
 import { pageSize, type Paper } from './print';
 import { maxCards, maxCardSide } from './print-limits';
-import { safeCell } from './table';
+import { safeCell } from './formula-guard';
 
 export interface Card {
 	front: string;

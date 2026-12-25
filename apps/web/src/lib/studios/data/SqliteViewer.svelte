@@ -2,6 +2,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
+	import { isLogOf, quote } from '@tiffin/tools/lib/sqlite';
 	import type { DatabaseInfo, Rows, TableInfo } from '@tiffin/tools/lib/sqlite-file';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
 	import { keys } from '#lib/keys.svelte.js';
@@ -16,6 +17,7 @@
 	import { picked } from '../file-selection';
 	import { createSqlWorker } from '../sql-client';
 	import { focusOn } from './focus';
+	import FormulaGuard from './FormulaGuard.svelte';
 	import Pager from './Pager.svelte';
 	import { rowCount, shownCell } from './shown';
 	import { Task } from './task.svelte.js';
@@ -33,6 +35,8 @@
 	const saving = new Task();
 	let file = $state.raw<TFile>();
 	let info = $state.raw<DatabaseInfo>();
+	/** A -wal file with another database's name. It's used only if the visitor says so. */
+	let stray = $state.raw<TFile>();
 	let refused = $state<UiMessage>('');
 	let filter = $state('');
 	let table = $state.raw<TableInfo>();
@@ -45,6 +49,7 @@
 	let sql = $state('');
 	let result = $state.raw<Rows & { ms: number }>();
 	let ran = $state('');
+	let safe = $state(true);
 	let started = 0;
 
 	const groups = $derived.by(() => {
@@ -84,9 +89,6 @@
 		worker.close();
 	});
 
-	const quoted = (name: string) =>
-		/^[a-z_]\w*$/i.test(name) ? name : `"${name.replace(/"/g, '""')}"`;
-
 	/** A database, or a database with its -wal file. An app's -shm file holds nothing of its own. */
 	async function add(files: TFile[]) {
 		refused = '';
@@ -102,12 +104,18 @@
 		await open(main, logs[0]);
 	}
 
-	async function open(next: TFile, log?: TFile) {
+	async function open(next: TFile, log?: TFile, sure = false) {
+		const other = log && !isLogOf(log.name, next.name) ? log : undefined;
 		reset();
 		await opening.run(phrase('Opening {name}…', { name: next.name }), async () => {
-			const found = await worker.run('open', { file: next, log }, { keep: 'file' });
+			const found = await worker.run(
+				'open',
+				{ file: next, log: other && !sure ? undefined : log },
+				{ keep: 'file' }
+			);
 			file = next;
 			info = found;
+			stray = other;
 			const start = found.tables.find((t) => t.kind !== 'shadow' && t.columns.length);
 			if (start) choose(start);
 		});
@@ -126,7 +134,7 @@
 		worker.close();
 		downloads.reset();
 		for (const task of [opening, reading, querying, saving]) task.clear();
-		file = info = table = page = result = undefined;
+		file = info = stray = table = page = result = undefined;
 		filter = typed = search = sql = refused = '';
 		view = 'rows';
 	}
@@ -138,19 +146,26 @@
 
 	function choose(next: TableInfo) {
 		clearTimeout(pause);
-		downloads.reset();
-		saving.clear();
+		// An export that's still being made carries on, and keeps its Cancel button.
+		if (!saving.busy) {
+			downloads.reset();
+			saving.clear();
+		}
 		table = next;
 		page = undefined;
 		typed = search = '';
 		if (!sql.trim() || sql.startsWith('SELECT *\nFROM '))
-			sql = `SELECT *\nFROM ${quoted(next.name)}\nLIMIT 100;`;
+			sql = `SELECT *\nFROM ${quote(next.name)}\nLIMIT 100;`;
 		void read(0);
 	}
 
-	/** A search of a large table can take a while. Don't make the next one wait for it. */
+	/**
+	 * A search of a large table can take a while. Don't make the next one wait for it, unless an export or a query
+	 * is running too: they would stop with it.
+	 */
 	function hurry() {
-		if (reading.busy && performance.now() - started > 700) worker.cancel();
+		if (reading.busy && !saving.busy && !querying.busy && performance.now() - started > 700)
+			worker.cancel();
 	}
 
 	async function read(from: number) {
@@ -206,25 +221,21 @@
 		const query = view === 'query';
 		if (query ? !ran : !table) return;
 		downloads.reset();
+		// Another table can be open by the time the file is ready, so its name is settled now.
+		const part = query ? 'query-result' : table!.name.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '_');
+		const name = `${baseName(file!.name)}-${part}.${format}`;
+		const input = query
+			? { what: { sql: ran }, format, safe }
+			: { what: { table: table!, search }, format, safe, total: total ?? undefined };
 		await saving.run(uiLabel('Making the file…'), async (progress) => {
-			const { blob } = await worker.run(
-				'save',
-				query
-					? { what: { sql: ran }, format }
-					: { what: { table: table!, search }, format, total: total ?? undefined },
-				{ progress }
-			);
-			const name = query ? 'query-result' : table!.name.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '_');
-			downloads.save({
-				name: `${baseName(file!.name)}-${name}.${format}`,
-				type: blob.type,
-				blob
-			});
+			const { blob } = await worker.run('save', input, { progress });
+			downloads.save({ name, type: blob.type, blob });
 		});
 	}
 </script>
 
 {#snippet exports(disabled: boolean)}
+	<FormulaGuard bind:checked={safe} />
 	<div class="actions">
 		<Button
 			variant={view === 'rows' ? 'primary' : 'secondary'}
@@ -238,7 +249,6 @@
 			{tr('Save as JSON')}
 		</Button>
 	</div>
-	<TaskStatus task={saving} oncancel={() => worker.cancel()} />
 {/snippet}
 
 <DataDesk single={!info} aside>
@@ -269,6 +279,30 @@
 					})}
 				</span>
 			</p>
+			{#if stray && info.log !== 'empty'}
+				<div class="note">
+					<p class="hint" role="status">
+						<Icon name="triangle-exclamation-point" size={16} />
+						{tr(
+							'“{log}” is named after another database, so its changes may not belong to this one.',
+							{ log: stray.name }
+						)}
+					</p>
+					{#if info.log !== 'applied'}
+						<div class="actions">
+							<Button
+								size="sm"
+								onclick={() => {
+									void open(file!, stray, true);
+									void focusOn('db-file');
+								}}
+							>
+								{tr('Use it anyway')}
+							</Button>
+						</div>
+					{/if}
+				</div>
+			{/if}
 			{#if info.log === 'missing'}
 				<div class="note">
 					<p class="hint">
@@ -341,7 +375,7 @@
 				bind:value={
 					() => view,
 					(next) => {
-						saving.clear();
+						if (!saving.busy) saving.clear();
 						view = next;
 					}
 				}
@@ -434,7 +468,11 @@
 						/>
 						<p class="hint muted">{tr('∅ is NULL. "" is empty text.')}</p>
 					{/if}
-					<TaskStatus task={reading} oncancel={() => worker.cancel()} />
+					<!-- Stopping the worker would stop an export that's running too, so then only the wait ends. -->
+					<TaskStatus
+						task={reading}
+						oncancel={() => (saving.busy ? reading.clear() : worker.cancel())}
+					/>
 					{@render exports(!page?.rows.length)}
 				{/if}
 			{:else}
@@ -489,6 +527,7 @@
 					{/if}
 				{/each}
 			{/if}
+			<TaskStatus task={saving} oncancel={() => worker.cancel()} />
 		</section>
 	{/if}
 </DataDesk>

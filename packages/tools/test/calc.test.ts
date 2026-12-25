@@ -365,6 +365,7 @@ describe('money & numbers', () => {
 		expect(csvField('=1+1')).toBe("'=1+1");
 		expect(csvField('a,b')).toBe('"a,b"');
 		expect(csvField('-5')).toBe('-5');
+		expect(csvField("-1+cmd|' /C calc'!A0")).toBe("'-1+cmd|' /C calc'!A0");
 		expect(csvField('say "hi"')).toBe('"say ""hi"""');
 	});
 });

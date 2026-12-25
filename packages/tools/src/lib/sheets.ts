@@ -8,7 +8,7 @@ import Papa from 'papaparse';
 import { decodeText, sniffCsv } from './office-csv';
 import { checkXml, checkZip, counter, markupText, tooWide, unreadable, webTables, type Merged, type OdsSheet, type Room } from './sheet-files';
 import { MAX_SHEET_BYTES, MAX_SHEET_CELLS, MAX_SHEET_COLUMNS, MAX_SHEET_ROWS } from './sheet-limits';
-import { safeCell } from './table';
+import { safeCell } from './formula-guard';
 
 export type Cell = string | TypedCell;
 export interface TypedCell {

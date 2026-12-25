@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { msg, workbook } from '../../../packages/tools/test/make-files';
 import { downloaded, expect, readZip, showToolShortcuts, test } from './fixtures';
-import { expectAccessible, pdfText } from './formats';
+import { expectAccessible, pdfjsText } from './formats';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const tab = (page: Page, name: string | RegExp) =>
@@ -255,6 +255,8 @@ test('browses a SQLite database with its latest changes, and never writes to it 
 		CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT NOT NULL, pin TEXT, photo BLOB);
 		CREATE INDEX by_name ON people (name);
 		CREATE VIEW short AS SELECT name FROM people;
+		CREATE TABLE "table" (seat INTEGER);
+		INSERT INTO "table" VALUES (77);
 		INSERT INTO people (name, pin, photo) VALUES ('अनीता', '0042', x'00ff10'), ('Ravi', '=1+1', NULL);
 		PRAGMA wal_checkpoint(TRUNCATE);
 		INSERT INTO people (name, pin) VALUES ('Added later', '');`);
@@ -270,7 +272,19 @@ test('browses a SQLite database with its latest changes, and never writes to it 
 	const rows = page.getByRole('region', { name: 'Rows of people' });
 	await expect(page.getByText('Rows 1 to 2 of 2')).toBeVisible();
 	await expect(page.getByText('second file, app.db-wal')).toBeVisible();
-	await page.locator('main input[type=file]').nth(1).setInputFiles(upload('app.db-wal', log!));
+	// A log that's named after another database is only used when told to, and never without a word.
+	const second = page.locator('main input[type=file]').nth(1);
+	const doubt = page.getByText('“old.db-wal” is named after another database');
+	await second.setInputFiles(upload('old.db-wal', log!));
+	await expect(doubt).toBeVisible();
+	await expect(page.getByText('Rows 1 to 2 of 2')).toBeVisible();
+	await button(page, 'Use it anyway').click();
+	await expect(page.getByText('Rows 1 to 3 of 3')).toBeVisible();
+	await expect(doubt).toBeVisible();
+	await picker(page).setInputFiles(upload('app.db', main!));
+	await expect(page.getByText('second file, app.db-wal')).toBeVisible();
+	await expect(doubt).toHaveCount(0);
+	await second.setInputFiles(upload('app.db-wal', log!));
 	await expect(page.getByText('Rows 1 to 3 of 3')).toBeVisible();
 	await expect(page.getByText(/^Includes \d+ changed pages from the -wal file/)).toBeVisible();
 	await expect(rows.getByRole('row').nth(1)).toContainText('3 B of binary data');
@@ -281,11 +295,26 @@ test('browses a SQLite database with its latest changes, and never writes to it 
 	const [name, text] = await save(page, 'Save as CSV');
 	expect(name).toBe('app-people.csv');
 	expect(text.toString()).toBe('id,name,pin,photo\r\n1,अनीता,0042,AP8Q\r\n');
+	await page.getByRole('searchbox', { name: 'Search every column' }).fill('Ravi');
+	await expect(rows.getByRole('row').nth(1)).toContainText('Ravi');
+	for (const [guard, pin] of [
+		[true, "'=1+1"],
+		[false, '=1+1']
+	] as const) {
+		await page
+			.getByRole('checkbox', { name: 'Guard against spreadsheet formulas' })
+			.setChecked(guard);
+		expect((await save(page, 'Save as CSV'))[1].toString()).toContain(`\r\n2,Ravi,${pin},\r\n`);
+	}
 	await tab(page, 'Structure').click();
 	await expect(page.getByText('CREATE INDEX by_name ON people (name)')).toBeVisible();
 
+	// SQL has its own use for this name, so the ready-made query has to quote it.
+	await button(page, 'table').click();
 	await tab(page, 'Query').click();
 	const query = page.getByRole('textbox', { name: 'A SELECT query' });
+	await query.press('ControlOrMeta+Enter');
+	await expect(page.getByRole('region', { name: 'Query result' })).toContainText('77');
 	await query.fill('DELETE FROM people');
 	await query.press('ControlOrMeta+Enter');
 	await expect(page.getByRole('alert')).toContainText('Only queries that read');
@@ -298,6 +327,45 @@ test('browses a SQLite database with its latest changes, and never writes to it 
 		{ name: 'Ravi', pin: '=1+1' },
 		{ name: 'अनीता', pin: '0042' }
 	]);
+
+	// Making a large file goes on while other rows are looked for, and it keeps its own name.
+	await query.fill(
+		'WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500000) SELECT i FROM n'
+	);
+	await query.press('ControlOrMeta+Enter');
+	await expect(page.getByText('The first 1,000 rows')).toBeVisible();
+	const large = page.waitForEvent('download');
+	await button(page, 'Save as CSV').click();
+	await tab(page, 'Rows').click();
+	const search = page.getByRole('searchbox', { name: 'Search every column' });
+	await search.fill('7');
+	await page.waitForTimeout(1100);
+	await search.fill('77');
+	expect((await large).suggestedFilename()).toBe('app-query-result.csv');
+	expect((await downloaded(await large)).toString()).toMatch(/\r\n1500000\r\n$/);
+});
+
+test('says that a database changed while it was open, rather than calling it damaged', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Other browsers may go on reading a file that changed');
+	const dir = mkdtempSync(join(tmpdir(), 'tiffin-e2e-'));
+	const path = join(dir, 'busy.db');
+	const db = new DatabaseSync(path);
+	db.exec(`CREATE TABLE cities (name TEXT);
+		INSERT INTO cities VALUES ('Leh');
+		CREATE TABLE log (id INTEGER PRIMARY KEY, body TEXT);
+		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+		INSERT INTO log SELECT i, hex(randomblob(600)) FROM n;`);
+	db.close();
+	await page.goto('tools/sqlite-viewer');
+	await picker(page).setInputFiles(path);
+	await expect(page.getByText('Rows 1 to 1 of 1')).toBeVisible();
+	utimesSync(path, new Date(2020, 0, 1), new Date(2020, 0, 1));
+	await button(page, 'log').click();
+	await expect(page.getByRole('alert')).toContainText('has changed or moved');
+	rmSync(dir, { recursive: true, force: true });
 });
 
 test('reads Parquet rows from later row groups and saves only the chosen columns @smoke', async ({
@@ -463,8 +531,9 @@ test('shows a hostile email without running, sending or fetching anything @smoke
 	);
 	const [name, pdf] = await save(page, 'PDF');
 	expect(name).toBe('Your account.pdf');
-	expect(pdfText(pdf)).toMatch(/Visible words/);
-	expect(pdfText(pdf)).not.toMatch(/Hidden preview/);
+	const words = await pdfjsText(pdf);
+	expect(words).toMatch(/Visible words/);
+	expect(words).not.toMatch(/Hidden preview/);
 	const [, text] = await save(page, 'Text');
 	expect(text.toString()).toContain('https://bank.example/login (https://login.evil.example/)');
 	expect(text.toString()).toContain('Reply-To: b@evil.example');
@@ -730,7 +799,7 @@ test('once used, each file tool does the rest of its work offline too', async ({
 	await expect(page.getByText('Rows 1 to 100 of 2,100')).toBeVisible();
 	await page.goto('tools/email-file-viewer');
 	await picker(page).setInputFiles(upload('hi.eml', eml('<p>Offline words</p>')));
-	expect(pdfText((await save(page, 'PDF'))[1])).toMatch(/Offline words/);
+	expect(await pdfjsText((await save(page, 'PDF'))[1])).toMatch(/Offline words/);
 	await page.goto('tools/contacts-converter');
 	await picker(page).setInputFiles(table);
 	expect((await save(page, 'Save contacts'))[1].toString()).toContain('+91 98765 43210');

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { rowWriter } from '../src/lib/row-export';
+import { isLogOf } from '../src/lib/sqlite';
 import { cachedPages, DatabaseFile, readHeader, readWal, type PageSource, type TableInfo } from '../src/lib/sqlite-file';
 
 const dir = mkdtempSync(join(tmpdir(), 'tiffin-sqlite-'));
@@ -151,6 +152,11 @@ describe('databases with a write-ahead log', () => {
 		expect(readWal(pages(wal!), pageSize * 2)).toBeNull();
 		await expect(rows(wal!.slice(1))).rejects.toThrow(/doesn’t belong/);
 	});
+
+	it('knows whose log it is by its name only', () => {
+		expect(isLogOf('Pune.DB-wal', 'pune.db')).toBe(true);
+		for (const other of ['leh.db-wal', 'pune.db', 'pune-wal', 'pune (1).db-wal']) expect(isLogOf(other, 'pune.db')).toBe(false);
+	});
 });
 
 describe('files that cannot be opened', () => {
@@ -179,6 +185,20 @@ describe('files that cannot be opened', () => {
 		expect(() => file.browse(table(file, 'a'), 0, 5)).toThrow(/damaged/);
 		file.close();
 	});
+
+	it('doesn’t call a database damaged when its app has changed the file since', async () => {
+		const { bytes } = database(`CREATE TABLE log(id INTEGER PRIMARY KEY, body TEXT);
+			WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 3000) INSERT INTO log SELECT x, hex(randomblob(50)) FROM c;`);
+		let changed = false;
+		const file = await DatabaseFile.open('log.db', cachedPages(bytes.length, (start, end) => {
+			if (changed) throw new DOMException('The requested file could not be read.', 'NotReadableError');
+			return bytes.subarray(start, end);
+		}));
+		const log = table(file, 'log');
+		changed = true;
+		expect(() => file.browse(log, 2900, 10)).toThrow(/changed or moved/);
+		file.close();
+	});
 });
 
 describe('exporting', () => {
@@ -201,8 +221,18 @@ describe('exporting', () => {
 		file.close();
 	});
 
+	it('keeps phone numbers and infinity, and guards formulas unless told not to', async () => {
+		const file = await DatabaseFile.open('x.db', pages(database('CREATE TABLE t(a)').bytes));
+		const sql = `SELECT '+91 98765 43210' AS phone, -1e-7 AS small, '=1+1' AS sum, -9e999 AS low`;
+		const text = (format: 'csv' | 'json', safe?: boolean) => file.export({ sql }, format, () => {}, safe).blob.text();
+		expect(await text('csv')).toBe("phone,small,sum,low\r\n+91 98765 43210,-1e-7,'=1+1,'-Infinity\r\n");
+		expect(await text('csv', false)).toBe('phone,small,sum,low\r\n+91 98765 43210,-1e-7,=1+1,-Infinity\r\n');
+		expect(JSON.parse(await text('json'))).toEqual([{ phone: '+91 98765 43210', small: -1e-7, sum: '=1+1', low: '-Infinity' }]);
+		file.close();
+	});
+
 	it('stops at its size limit instead of filling memory', () => {
-		const writer = rowWriter('csv', 1000);
+		const writer = rowWriter('csv', { maxBytes: 1000 });
 		writer.head(['a']);
 		expect(() => {
 			for (let i = 0; i < 10; i++) writer.row(['x'.repeat(400_000)]);

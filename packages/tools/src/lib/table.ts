@@ -1,6 +1,7 @@
 import Papa from 'papaparse';
-import { locateJsonError } from './json-locate';
 import { phrase, ToolError } from '@tiffin/core';
+import { safeCell } from './formula-guard';
+import { locateJsonError } from './json-locate';
 
 export type Row = Record<string, unknown>;
 
@@ -89,12 +90,6 @@ export function headersOf(rows: Row[]): string[] {
 	const set = new Set<string>();
 	for (const r of rows) for (const k of Object.keys(r)) set.add(k);
 	return [...set];
-}
-
-/** Neutralise spreadsheet formula injection (=, +, -, @, tab, CR at the start of a cell). */
-export function safeCell(v: unknown): string {
-	const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-	return /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? `'${s}` : s;
 }
 
 export function rowsToDelimited(rows: Row[], delimiter: string, safe: boolean): string {

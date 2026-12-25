@@ -4,7 +4,7 @@
  */
 import { phrase, sniffMime, ToolError, uiLabel } from '@tiffin/core';
 import { loadSqlite, quote, type Sqlite } from './sqlite';
-import { cut, rowWriter, type ShownValue } from './row-export';
+import { cut, goneMessage, rowWriter, type ShownValue } from './row-export';
 
 /** Synchronous reads: SQLite can't wait. In a worker, see blobPages(). */
 export interface PageSource {
@@ -18,7 +18,13 @@ const BLOCKS = 512;
 /** Reads a Blob in blocks, keeping the last 32 MB. For workers: only they have synchronous file readers. */
 export function blobPages(blob: Blob): PageSource {
 	const reader = new (globalThis as unknown as { FileReaderSync: new () => { readAsArrayBuffer(blob: Blob): ArrayBuffer } }).FileReaderSync();
-	return cachedPages(blob.size, (start, end) => new Uint8Array(reader.readAsArrayBuffer(blob.slice(start, end))));
+	return cachedPages(blob.size, (start, end) => {
+		try {
+			return new Uint8Array(reader.readAsArrayBuffer(blob.slice(start, end)));
+		} catch {
+			throw new ToolError(goneMessage);
+		}
+	});
 }
 
 export function cachedPages(size: number, load: (start: number, end: number) => Uint8Array): PageSource {
@@ -326,7 +332,9 @@ function friendly(error: unknown): Error {
 	if (error instanceof ToolError) return error;
 	const message = (error as Error).message.replace(/^SQLITE_\w+: sqlite3 result code \d+: /, '');
 	if (/not authorized|authorization denied|readonly database|attempt to write/i.test(message)) return new ToolError(readOnlyMessage);
-	if (/disk image is malformed|SQLITE_CORRUPT|malformed database schema|disk I\/O error|not a database/i.test(message))
+	// Only a read that fails gives this error here: SQLite calls bytes that make no sense malformed.
+	if (/disk I\/O error/i.test(message)) return new ToolError(goneMessage);
+	if (/disk image is malformed|SQLITE_CORRUPT|malformed database schema|not a database/i.test(message))
 		return new ToolError('Part of this database is damaged, so that can’t be read.', 'Other tables may still open. The recovery tool that comes with SQLite can save more.');
 	const module = /no such module: (\S+)/.exec(message);
 	if (module) return new ToolError(phrase('This table needs the SQLite extension “{name}”, which isn’t included here.', { name: module[1]! }), 'Other tables still work.');
@@ -487,7 +495,7 @@ export class DatabaseFile {
 	}
 
 	/** All rows of a table (or of those that match a search), or of a query. Built in pieces, never as one string. */
-	export(what: { table: TableInfo; search?: string } | { sql: string }, format: 'csv' | 'json', progress: (rows: number) => void): { blob: Blob; rows: number } {
+	export(what: { table: TableInfo; search?: string } | { sql: string }, format: 'csv' | 'json', progress: (rows: number) => void, safe = true): { blob: Blob; rows: number } {
 		let sql: string;
 		let bind: unknown[] = [];
 		if ('sql' in what) this.check((sql = what.sql));
@@ -496,7 +504,7 @@ export class DatabaseFile {
 			bind = source.bind;
 			sql = `SELECT ${what.table.columns.map(({ name }) => quote(name)).join(', ') || '*'} ${source.from}`;
 		}
-		const writer = rowWriter(format);
+		const writer = rowWriter(format, { safe });
 		this.each(sql, bind, (values) => {
 			writer.row(values);
 			if (writer.rows % 20_000 === 0) progress(writer.rows);

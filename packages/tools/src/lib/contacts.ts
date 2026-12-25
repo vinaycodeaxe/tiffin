@@ -2,7 +2,7 @@
 import { phrase, ToolError } from '@tiffin/core';
 import { compareDates, dateOrder, MONTHS, parseISODate, splitDateTime, today, toISODate, typedDate, type DateOrder, type YMD } from './dates';
 import type { Cell } from './sheets';
-import { safeCell } from './table';
+import { safeCell } from './formula-guard';
 import { displayName, emptyContact, fullName, MAX_CONTACTS, otherText, type Contact, type Labelled, type PostalAddress } from './vcard';
 
 export type TableLayout = 'plain' | 'google' | 'outlook';

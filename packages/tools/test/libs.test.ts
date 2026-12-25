@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { findPii } from '../src/lib/pii';
 import { readMetadata, stripMetadata } from '../src/lib/exif';
 import { decodeYunet, nms, thresholdFor } from '../src/lib/faces';
-import { flatten, inferValue, jsonToRows, parseDelimited, rowsToDelimited, safeCell, tableToObjects } from '../src/lib/table';
+import { flatten, inferValue, jsonToRows, parseDelimited, rowsToDelimited, tableToObjects } from '../src/lib/table';
+import { safeCell } from '../src/lib/formula-guard';
 import { imageSizeFromHeader } from '../src/lib/imagesize';
 import { caseHeader } from '../src/data/csv-clean.run';
 import { toSrt, toVtt } from '../src/media/transcribe.run';
@@ -231,6 +232,11 @@ describe('tables', () => {
 		expect(safeCell('=HYPERLINK("x")')).toBe(`'=HYPERLINK("x")`);
 		expect(safeCell('-42')).toBe('-42');
 		expect(rowsToDelimited([{ a: 1, b: '=1+1' }], ',', true)).toBe("a,b\n1,'=1+1\n");
+	});
+	it('guards what a spreadsheet could run, but not numbers or phone numbers', () => {
+		for (const plain of ['-1e-7', '+5', '-1,234.50', '-12,34,567.89', '-1.234,50', '-₹500', '+12.5 %', '-', '+91 98765 43210', '+44 (0)20 7946 0018', '+1-202-555-0143']) expect(safeCell(plain)).toBe(plain);
+		// Digits alone can name whole rows (1:1), and E7 is a cell, not an exponent, unless a digit comes before it.
+		for (const risky of ['+A1', '+1:1', '-5-E7', '-1 E7', '+SUM(1)', '@SUM(1)', "+1+cmd|' /C calc'!A0", '+91 98765 x5', '-1-2', '\t=1']) expect(safeCell(risky)).toBe(`'${risky}`);
 	});
 	it('normalises header case', () => {
 		expect(caseHeader('First Name', 'snake')).toBe('first_name');

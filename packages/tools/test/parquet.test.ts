@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
+import { brotliCompressSync, zstdCompressSync } from 'node:zlib';
 import type { AsyncBuffer } from 'hyparquet';
 import { describe, expect, it } from 'vitest';
-import { decimalText, floatValue, ParquetFile, timestampText } from '../src/lib/parquet';
+import { blobBuffer, decimalText, floatValue, ParquetFile, timestampText } from '../src/lib/parquet';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`fixtures/parquet/${name}.parquet`, import.meta.url)));
 const buffer = (bytes: Uint8Array): AsyncBuffer & { read: number } => {
@@ -12,6 +13,47 @@ const open = (name: string) => ParquetFile.open(name, buffer(fixture(name)));
 
 async function column(file: ParquetFile, name: string, count = 10) {
 	return (await file.rows([name], 0, count)).rows.map((row) => row[0]);
+}
+
+// Parquet written by hand, for pages that no real program makes. Its lists and structs are in Thrift's compact form.
+type Field = [type: number, bytes: number[]];
+type Fields = Record<string, Field>;
+const varint = (n: number): number[] => (n < 128 ? [n] : [(n % 128) + 128, ...varint(Math.floor(n / 128))]);
+const int = (n: number): Field => [5, varint(n < 0 ? -2 * n - 1 : 2 * n)];
+const long = (n: number): Field => [6, int(n)[1]];
+const text = (s: string): Field => [8, [s.length, ...Buffer.from(s)]];
+const list = (items: Field[]): Field => [9, [items.length * 16 + items[0]![0], ...items.flatMap(([, bytes]) => bytes)]];
+function struct(fields: Fields): Field {
+	let last = 0;
+	const parts = Object.entries(fields).flatMap(([id, [type, bytes]]) => {
+		const step = Number(id) - last;
+		last += step;
+		return [step * 16 + type, ...bytes];
+	});
+	return [12, [...parts, 0]];
+}
+const PLAIN = 0, DELTA_TEXT = 7, DICTIONARY = 8, SPLIT = 9;
+const page = (values: number, encoding: number, bytes: number[], size = bytes.length) =>
+	[...struct({ 1: int(0), 2: int(size), 3: int(bytes.length), 5: struct({ 1: int(values), 2: int(encoding), 3: int(3), 4: int(3) }) })[1], ...bytes];
+/** Version 2, which keeps its levels apart and says how many values are missing. */
+const page2 = (values: number, encoding: number, levels: number[], bytes: number[], nulls = 0) =>
+	[...struct({ 1: int(3), 2: int(levels.length + bytes.length), 3: int(levels.length + bytes.length), 8: struct({ 1: int(values), 2: int(nulls), 3: int(values), 4: int(encoding), 5: int(levels.length), 6: int(0) }) })[1], ...levels, ...bytes];
+const dictionary = (...values: number[]) => [...struct({ 1: int(2), 2: int(values.length * 4), 3: int(values.length * 4), 7: struct({ 1: int(values.length), 2: int(PLAIN) }) })[1], ...values.flatMap((n) => [n, 0, 0, 0])];
+const run = (count: number, value: number) => [...varint(count * 2), value];
+const INT32 = { 1: int(1), 3: int(0), 4: text('a') };
+/** Lists in lists, and the levels that say where each of them starts. */
+const lists = (depth: number) => ({
+	schema: [...Array.from({ length: depth }, (_, i): Fields[] => [{ 3: int(0), 4: text(i ? 'item' : 'a'), 5: int(1), 6: int(3) }, { 3: int(2), 4: text('list'), 5: int(1) }]).flat(), { ...INT32, 4: text('item') }],
+	path: ['a', ...Array.from({ length: depth }, () => ['list', 'item']).flat()]
+});
+const levels = (repeated: number[], defined: number[]) => [repeated, defined].flatMap((bytes) => [bytes.length, 0, 0, 0, ...bytes]);
+/** One column in one row group. `schema` is for one with levels of its own. */
+function byHand(rows: number, pages: number[][], { codec = 0, type = 1, hasDictionary = false, schema = [{ ...INT32, 1: int(type) }] as Fields[], path = ['a'], columns = 1 } = {}) {
+	const size = pages.flat().length;
+	const about = struct({ 1: int(type), 2: list([int(0)]), 3: list(path.map(text)), 4: int(codec), 5: long(rows), 6: long(size), 7: long(size), 9: long(4 + (hasDictionary ? pages[0]!.length : 0)), ...(hasDictionary && { 11: long(4) }) });
+	const footer = struct({ 1: int(2), 2: list([struct({ 4: text('root'), 5: int(columns) }), ...schema.map(struct)]), 3: long(rows), 4: list([struct({ 1: list([struct({ 2: long(4), 3: about })]), 2: long(size), 3: long(rows) })]) })[1];
+	const length = [footer.length % 256, Math.floor(footer.length / 256), 0, 0];
+	return ParquetFile.open('x', buffer(new Uint8Array([...Buffer.from('PAR1'), ...pages.flat(), ...footer, ...length, ...Buffer.from('PAR1')])));
 }
 
 describe('exact values', () => {
@@ -69,6 +111,48 @@ describe('exact values', () => {
 	});
 });
 
+describe('pages', () => {
+	it('reads version 2 pages, and a list that goes on in the next page', async () => {
+		const optional = { schema: [{ ...INT32, 3: int(1) }] };
+		// Of eight values, the first and last are missing.
+		const file = await byHand(10, [page2(8, PLAIN, [3, 0b01111110], [1, 2, 3, 4, 5, 6].flatMap((n) => [n, 0, 0, 0]), 2), page2(2, PLAIN, run(2, 0), [], 2)], optional);
+		expect(await column(file, 'a')).toEqual([null, 1, 2, 3, 4, 5, 6, null, null, null]);
+		const nested = await byHand(3, [
+			page(3, PLAIN, [...levels([...run(2, 0), ...run(1, 1)], run(3, 1)), 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]),
+			page(3, PLAIN, [...levels([...run(1, 1), ...run(1, 0), ...run(1, 1)], run(3, 1)), 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0])
+		], lists(1));
+		expect(await column(nested, 'a')).toEqual(['[1]', '[2,3,4]', '[5,6]']);
+		expect((await nested.rows(['a'], 1, 1)).rows).toEqual([['[2,3,4]']]);
+	});
+
+	it('refuses to make room for what a page only claims to have', async () => {
+		const zeros = (length: number) => new Uint8Array(length);
+		const most = 40_000_000;
+		// A run longer than its page, in both versions. Then more values, more text and longer ones than can be meant.
+		const lengths = (first: number, step: number, count: number) => [...varint(2 ** 20), 1, ...varint(count), ...int(first)[1], ...int(step)[1], 0];
+		const growing = [...lengths(0, 2000, 600), ...lengths(2000, 0, 600), ...zeros(600 * 2000)];
+		const files: [says: RegExp, file: Promise<ParquetFile>][] = [
+			[/may be damaged/, byHand(1, [dictionary(7, 8), page(1, DICTIONARY, [1, ...run(most, 1)])], { hasDictionary: true })],
+			[/may be damaged/, byHand(1, [dictionary(7, 8), page2(1, DICTIONARY, [], [1, ...run(most, 1)])], { hasDictionary: true })],
+			[/too large/, byHand(1, [dictionary(7, 8), page(most, DICTIONARY, [1, ...run(most, 1)])], { hasDictionary: true })],
+			[/too large/, byHand(1, [page(600, DELTA_TEXT, [...zstdCompressSync(new Uint8Array(growing))], growing.length)], { codec: 6, type: 6 })],
+			[/too large/, byHand(1000, [page(1000, SPLIT, [0])], { type: 7, schema: [{ ...INT32, 1: int(7), 2: int(1_000_000) }] })],
+			// One row with two million lists of one number in it.
+			[/too large/, byHand(1, [dictionary(7, 8), page(2_000_000, DICTIONARY, [...levels([...run(1, 0), ...run(1_999_999, 1)], run(2_000_000, 2)), 1, ...run(2_000_000, 1)])], { ...lists(2), hasDictionary: true })],
+			// 3 values take 12 bytes, but these unpack to more.
+			[/may be damaged/, byHand(3, [page(3, PLAIN, [...brotliCompressSync(zeros(100_000))], 12)], { codec: 4 })],
+			[/may be damaged/, byHand(3, [page(3, PLAIN, [...zstdCompressSync(zeros(100_000))], 12)], { codec: 6 })]
+		];
+		for (const [i, [says, file]] of files.entries()) await expect((await file).rows(['a'], 0, 100), `file ${i}`).rejects.toThrow(says);
+		// A list of 20 million items at the end of the file, where a page should start.
+		await expect((await byHand(1, [[0x19, 0xf9, ...varint(20_000_000)]])).rows(['a'], 0, 1)).rejects.toMatchObject({ hint: expect.stringContaining('thrift length of 20000000') as string });
+		// The same pages with nothing wrong.
+		expect(await column(await byHand(3, [dictionary(7, 8), page(3, DICTIONARY, [1, ...run(3, 1)])], { hasDictionary: true }), 'a')).toEqual([8, 8, 8]);
+		for (const [codec, pack] of [[4, brotliCompressSync], [6, zstdCompressSync]] as const)
+			expect(await column(await byHand(3, [page(3, PLAIN, [...pack(new Uint8Array([1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]))], 12)], { codec }), 'a')).toEqual([1, 2, 3]);
+	});
+});
+
 describe('a file’s description', () => {
 	it('lists the schema without wrapper levels, and where the bytes go', async () => {
 		const info = (await open('types')).info();
@@ -88,8 +172,32 @@ describe('a file’s description', () => {
 		const parquet = await ParquetFile.open('x', file);
 		const footer = file.read;
 		await parquet.rows(['third'], 2090, 5);
-		expect(file.read - footer).toBeLessThan(1000);
+		const once = file.read - footer;
+		expect(once).toBeLessThan(1000);
+		// The same rows again, which a page asks for when another column is ticked.
+		await parquet.rows(['third'], 2090, 5);
+		expect(file.read - footer).toBe(once);
 		expect((await parquet.rows(['n'], 5000, 10)).rows).toEqual([]);
+	});
+
+	it('reads one column at a time, as the pages of many could fill the memory', async () => {
+		const bytes = fixture('duckdb');
+		let waiting = 0, most = 0;
+		const file = await ParquetFile.open('x', {
+			byteLength: bytes.length,
+			slice: async (start, end) => {
+				most = Math.max(most, ++waiting);
+				await Promise.resolve();
+				waiting--;
+				return bytes.slice(start, end).buffer;
+			}
+		});
+		const columns = ['n', 'label', 'third'];
+		for (const read of [() => file.rows(columns, 0, 5), () => file.export(columns, 'csv', () => {})]) {
+			most = 0;
+			await read();
+			expect(most).toBe(1);
+		}
 	});
 });
 
@@ -133,6 +241,17 @@ describe('files that cannot be opened', () => {
 		const broken = bytes.slice();
 		broken.fill(0xff, broken.length - 200, broken.length - 8);
 		expect(await fails(broken)).toMatch(/is damaged/);
+		// A list of what's inside that can be read, but promises more columns than it has.
+		await expect(byHand(1, [page(1, PLAIN, [1, 0, 0, 0])], { columns: 2 })).rejects.toThrow(/is damaged/);
+		// A decimal with 500 million digits after its point.
+		await expect(byHand(1, [page(1, PLAIN, [1, 0, 0, 0])], { schema: [{ ...INT32, 6: int(5), 7: int(500_000_000), 8: int(9) }] })).rejects.toThrow(/is damaged/);
+	});
+
+	it('doesn’t call a file damaged that another app has changed since', async () => {
+		const blob = new Blob([fixture('duckdb')]);
+		const file = await ParquetFile.open('x', blobBuffer(blob));
+		blob.slice = () => ({ arrayBuffer: () => Promise.reject(new DOMException('The requested file could not be read.', 'NotReadableError')) }) as unknown as Blob;
+		await expect(file.rows(['n'], 0, 10)).rejects.toThrow(/changed or moved/);
 	});
 
 	it('reports damaged rows without giving up on the rest', async () => {

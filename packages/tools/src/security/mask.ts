@@ -1,6 +1,6 @@
 import { ToolError, uiLabel } from '@tiffin/core';
 import Papa from 'papaparse';
-import { safeCell } from '../lib/table';
+import { safeCell } from '../lib/formula-guard';
 import { jsonTree, type JsonNode } from '../lib/json-tree';
 import { makeFile } from '../lib/util';
 
