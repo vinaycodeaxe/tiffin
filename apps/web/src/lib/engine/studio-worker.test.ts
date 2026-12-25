@@ -4,6 +4,8 @@ import { StudioWorker } from './studio-worker';
 import { work, type WorkMessage, type WorkReply } from './work';
 
 vi.stubGlobal('location', { href: 'https://tiffin.test/' });
+// Every browser has it, but Node only since version 25.
+if (!('ErrorEvent' in globalThis)) vi.stubGlobal('ErrorEvent', class extends Event {});
 
 /** Answers only when told to, so that a test can cancel in between. */
 class FakeWorker {
