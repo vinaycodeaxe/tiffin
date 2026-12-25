@@ -51,12 +51,14 @@
 	// The list
 	let text = $state('');
 	let rows = $state.raw<string[][]>([]);
-	/** Set by hand. Until then the first row decides. */
-	let headed = $state<boolean>();
-	const firstRow = $derived(headed ?? looksHeaded(rows));
-	const list = $derived(rows.length ? withHeadings(rows, firstRow) : undefined);
+	const first = $derived(rows[0]?.filter(Boolean).join(' · ') ?? '');
+	/** Set by hand, and only for the row it was set on: once headings are deleted, the first row is a person. */
+	let choice = $state.raw<{ row: string; headed: boolean }>();
+	const headed = $derived(choice?.row === first ? choice.headed : looksHeaded(rows));
+	const list = $derived(rows.length ? withHeadings(rows, headed) : undefined);
 	const empty = { headers: ['Name', 'Award', 'Date'], rows: [] as string[][] };
 	const people = $derived(list ?? empty);
+	const brief = (line: string) => (line.length > 60 ? `${line.slice(0, 60)}…` : line);
 
 	// The page
 	let design = $state('classic');
@@ -322,17 +324,17 @@
 					label={tr('Names, or a table with a column for each detail')}
 					placeholder={names}
 					bind:text
-					onrows={(next: string[][]) => {
-						if (!next.length) headed = undefined;
-						rows = next;
-					}}
+					onrows={(next: string[][]) => (rows = next)}
+					onnew={() => (choice = undefined)}
 				>
-					<Button icon="play" onclick={() => (text = exampleList)}>{tr('Try a sample')}</Button>
-					{#if text}
-						<Button variant="ghost" icon="x" onclick={() => (text = '')}>
-							{tr('Clear list')}
-						</Button>
-					{/if}
+					{#snippet children(start)}
+						<Button icon="play" onclick={() => start(exampleList)}>{tr('Try a sample')}</Button>
+						{#if text}
+							<Button variant="ghost" icon="x" onclick={() => start('')}>
+								{tr('Clear list')}
+							</Button>
+						{/if}
+					{/snippet}
 				</ListInput>
 			</div>
 			<div class="fields" class:unread={!list}>
@@ -357,9 +359,22 @@
 						</table>
 					</div>
 					<label class="check">
-						<input type="checkbox" bind:checked={() => firstRow, (value) => (headed = value)} />
+						<input
+							type="checkbox"
+							aria-describedby="first-row"
+							bind:checked={() => headed, (value) => (choice = { row: first, headed: value })}
+						/>
 						{tr('The first row is headings')}
 					</label>
+					<p class="hint" id="first-row">
+						{#if headed}
+							{tr('“{row}” names the columns, so it gets no certificate.', { row: brief(first) })}
+						{:else}
+							{tr('“{row}” gets a certificate. If it only names the columns, tick the box.', {
+								row: brief(first)
+							})}
+						{/if}
+					</p>
 				{:else}
 					<div class="stage">
 						<p class="hint">{tr('Add names or a table to see how it’s read.')}</p>

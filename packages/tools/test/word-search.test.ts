@@ -18,6 +18,11 @@ function picker(seed: number) {
 const every: WordSearchOptions = { columns: 15, rows: 15, across: true, down: true, diagonal: true, backwards: true };
 const words = (text: string) => readWords(text, 'upper').words;
 const read = (p: Puzzle, i: number) => wordCells(p.words[i]!, p.columns).map((cell) => p.grid[cell]).join('');
+/** Where one of these can be read in a puzzle, other than inside one of its own words. */
+function strays(p: Puzzle, list: string[]) {
+	const covers = p.words.map((w) => new Set(wordCells(w, p.columns)));
+	return list.flatMap((w) => sightings(p.grid, p.columns, words(w)[0]!.cells)).filter((cells) => !covers.some((c) => cells.every((cell) => c.has(cell))));
+}
 const animals = 'tiger\nelephant\npeacock\nlion\nbear\nwolf\nmonkey\ncobra\nleopard\nrhino\ndeer\ncrane';
 
 describe('reading the words', () => {
@@ -26,6 +31,12 @@ describe('reading the words', () => {
 			{ text: 'क्षत्रिय', cells: ['क्ष', 'त्रि', 'य'] },
 			{ text: 'विद्यालय', cells: ['वि', 'द्या', 'ल', 'य'] }
 		]);
+	});
+
+	it('gives each Tamil letter its own square, and one to க்ஷ and ஸ்ரீ', () => {
+		// ம் is a letter there, not half of a joined one. Elsewhere conjuncts stay whole.
+		for (const word of ['அ|ம்|மா', 'வ|ண்|ண|த்|து|ப்|பூ|ச்|சி', 'ல|க்ஷ்|மி', 'ஸ்ரீ|ர|ங்|க|ம்', 'అ|మ్మ', 'അ|മ്മ', 'বা|ক্স', 'ಅ|ಕ್ಷ|ರ'])
+			expect(words(word.replaceAll('|', ''))[0]!.cells, word).toEqual(word.split('|'));
 	});
 
 	it('lists a phrase as typed but hides only its letters', () => {
@@ -107,14 +118,28 @@ describe('hiding the words', { timeout: 60_000 }, () => {
 	});
 
 	it('keeps rude words out of the random letters but leaves the person’s own words alone', () => {
-		const rude = ['ASS', 'SEX', 'TIT', 'FAG', 'CUM'];
 		for (let seed = 1; seed <= 40; seed++) {
 			const p = makePuzzle(words('grass, title, sextant, circus'), { ...every, columns: 20, rows: 20 }, picker(seed));
-			const covers = p.words.map((w) => new Set(wordCells(w, p.columns)));
-			const strays = rude.flatMap((w) => sightings(p.grid, p.columns, [...w])).filter((cells) => !covers.some((c) => cells.every((cell) => c.has(cell))));
-			expect(strays, `seed ${seed}`).toEqual([]);
+			expect(strays(p, ['ASS', 'SEX', 'TIT', 'FAG', 'CUM']), `seed ${seed}`).toEqual([]);
 			expect(p.words).toHaveLength(4);
 		}
+	});
+
+	it('never puts words side by side so that they spell a rude one, and still hides them all', () => {
+		const o = { columns: 12, rows: 12, across: true, down: true, diagonal: false, backwards: false };
+		const lists: [string, string[]][] = [
+			['class, glass, grass, chalk, board, desk, pencil, eraser, teacher, student, scissors', ['ASS', 'ARSE', 'TIT', 'ANUS']],
+			// In Hindi such words take only two squares, and चू and त are in many lists.
+			['चूहा, तोता, लंगूर, डाक, चोटी, दवात, रोटी', ['\u091a\u0942\u0924', '\u0932\u0902\u0921', '\u091a\u094b\u0926']]
+		];
+		for (const [list, rude] of lists) for (let seed = 1; seed <= 40; seed++) {
+			const p = makePuzzle(words(list), o, picker(seed));
+			expect(strays(p, rude), `${list}, seed ${seed}`).toEqual([]);
+			expect(p.missing).toEqual([]);
+		}
+		// However these are stacked, an A stands over or under two S's. One is left out, as when there's no room.
+		const tight = makePuzzle(words('apple, stone, shark, snake, sugar'), { ...o, columns: 5, rows: 5, down: false }, picker(1));
+		expect([strays(tight, ['ASS']), tight.words.length, tight.missing.length]).toEqual([[], 4, 1]);
 	});
 
 	it('checks its settings', () => {
@@ -207,5 +232,6 @@ describe('the printed sheets', { timeout: 60_000 }, () => {
 		expect(text[0]).not.toContain('Answers');
 		expect(text[1]).toContain('Answers');
 		await expect(puzzlePdf(makePuzzle(words('日本語, 学校'), { ...every, columns: 6, rows: 6 }, picker(14)), style(), ctx())).rejects.toThrow('can’t print');
+		await expect(puzzlePdf(p, style({ note: 'שם: ____ 2026' }), ctx())).rejects.toThrow('right to left');
 	});
 });

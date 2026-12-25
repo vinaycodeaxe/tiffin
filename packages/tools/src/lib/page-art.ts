@@ -90,9 +90,15 @@ export function svgPath(path: PathStep[]): string {
 	return path.map(([step, ...at]) => step + (at as number[]).map((n) => round(n)).join(' ')).join('');
 }
 
-/** Stop before printing empty boxes in place of letters the fonts lack. */
+/** Scripts that run from right to left. The fonts have Hebrew letters, but a line that also holds a number or Latin would print in the wrong order. */
+export const rightToLeft = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+
+/** Stop before printing text in the wrong order, or empty boxes in place of letters the fonts lack. */
 export function requireGlyphs(fonts: PdfTextFonts, texts: Iterable<string>): void {
-	const missing = fonts.unsupported(texts);
+	const all = [...texts];
+	const reversed = all.find((text) => rightToLeft.test(text));
+	if (reversed) throw new ToolError(phrase('“{text}” has letters written from right to left, which can’t be printed here yet. Write it in another script.', { text: reversed.slice(0, 60) }));
+	const missing = fonts.unsupported(all);
 	if (missing.length) throw new ToolError(
 		phrase('The PDF fonts can’t print “{letters}”.', { letters: missing.slice(0, 6).join(' ') }),
 		'They cover Latin, Greek, Cyrillic and India’s main scripts. Change those letters and try again.'

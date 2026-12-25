@@ -112,6 +112,8 @@ describe('reading spreadsheets', () => {
 		// A character the sample misses must not turn into a replacement mark.
 		const late = new Uint8Array([...new TextEncoder().encode('a,b\n' + 'x,y\n'.repeat(70_000)), 0xe9, 0x2c, 0x31]);
 		expect((await read(late)).at(-1)).toEqual(['é', '1']);
+		// The first two letters of a ZIP file don't make this list a workbook.
+		expect(await read('PK Sharma,9\n')).toEqual([['PK Sharma', '9']]);
 		// Websites that call a web page .xls: the zeros are text there and stay.
 		expect(await read('<html><body><table><tr><th>PIN</th></tr><tr><td>007</td></tr></table></body></html>', 'bank.xls')).toEqual([['PIN'], ['007']]);
 	});

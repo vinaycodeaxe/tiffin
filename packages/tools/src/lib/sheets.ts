@@ -315,7 +315,8 @@ export async function readBook(file: TFile, limits: BookLimits = {}): Promise<Bo
 	if (!blob.size) throw new ToolError(phrase('“{name}” is empty.', { name }));
 	const room: Room = { name, cells: limits.cells ?? MAX_SHEET_CELLS, used: limits.used ?? 0, bytes: maxBytes * 10 };
 	const bytes = new Uint8Array(await blob.arrayBuffer());
-	const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf) || (extOf(name) === 'xls' && bytes[0] === 0x09);
+	// A CSV can start with a name such as “PK Sharma”: the first two letters of a ZIP file.
+	const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3) || (bytes[0] === 0xd0 && bytes[1] === 0xcf) || (extOf(name) === 'xls' && bytes[0] === 0x09);
 	const markup = /^\s*<(?:\?xml|!--|!doctype|html|table|meta|head|body|style|div)/i.test(decodeText(bytes.subarray(0, 512), true).text);
 	const sheets = binary ? await readWorkbook(bytes, room) : markup ? await readMarkup(bytes, room) : readDelimited(bytes, room);
 	if (sheets.every((sheet) => !sheet.rows.length)) throw new ToolError(phrase('“{name}” has no data in it.', { name }));

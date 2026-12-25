@@ -1,15 +1,15 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream, PrintScaling, StandardFonts, degrees } from '@cantoo/pdf-lib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { sheetPapers } from '../src/lib/page-art';
 import { embedPage } from '../src/lib/pdf-print';
-import { embedPicture, jpegProfile, pngData, type PictureData } from '../src/lib/picture';
+import { embedPicture, jpegProfile, openPicture, pngData, type PictureData } from '../src/lib/picture';
 import { posterPdf } from '../src/lib/poster-pdf';
 import { posterPlan, rowName, sharpness, sharpnessNote, sizeOnSheets, type PosterPaper } from '../src/lib/poster';
-import { pdfPlaces, pdfStrokes } from './helpers';
+import { device, file, pdfPlaces, pdfStrokes } from './helpers';
 
 const [a4, a3, a5, letter] = sheetPapers;
-const paper = (more: Partial<PosterPaper> = {}): PosterPaper => ({ paper: a4!, turn: 'auto', margin: 10, overlap: 10, ...more });
+const paper = (more: Partial<PosterPaper> = {}): PosterPaper => ({ paper: a4!, turn: 'auto', margin: 10, overlap: 10, marks: false, ...more });
 const quiet = new AbortController().signal;
 
 function chunk(type: string, data: Uint8Array) {
@@ -22,7 +22,7 @@ function chunk(type: string, data: Uint8Array) {
 }
 
 /** 8 bits a channel, unfiltered rows. */
-function png(width: number, height: number, pixel: (x: number, y: number) => number[], colour = 2, interlace = 0, profile?: Uint8Array): Uint8Array {
+function png(width: number, height: number, pixel: (x: number, y: number) => number[], colour = 2, interlace = 0, profile?: Uint8Array, exif?: Uint8Array): Uint8Array {
 	const channels = pixel(0, 0).length;
 	const raw = new Uint8Array((width * channels + 1) * height);
 	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) raw.set(pixel(x, y), y * (width * channels + 1) + 1 + x * channels);
@@ -35,6 +35,7 @@ function png(width: number, height: number, pixel: (x: number, y: number) => num
 	return Buffer.concat([
 		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head),
 		...(profile ? [chunk('iCCP', Buffer.concat([Buffer.from('own\0\0', 'latin1'), deflateSync(profile)]))] : []),
+		...(exif ? [chunk('eXIf', exif)] : []),
 		...(colour === 3 ? [chunk('PLTE', new Uint8Array([200, 10, 20, 10, 200, 30, 20, 30, 200]))] : []),
 		chunk('IDAT', data.subarray(0, 7)), chunk('IDAT', data.subarray(7)), chunk('IEND', new Uint8Array())
 	]);
@@ -126,8 +127,8 @@ describe('poster plans', () => {
 
 describe('poster PDFs', { timeout: 60_000 }, () => {
 	it('puts each part of the picture in its place, so the sheets join up', async () => {
-		const plan = posterPlan(594, 420, paper({ turn: 'landscape' }));
-		const bytes = await posterPdf(plan, { marks: true, guide: false }, 'cm', embed(pngData(photo)!), quiet, () => {});
+		const plan = posterPlan(594, 420, paper({ turn: 'landscape', margin: 5, marks: true }));
+		const bytes = await posterPdf(plan, false, 'cm', embed(pngData(photo)!), quiet, () => {});
 		const pages = await placements(bytes);
 		expect(pages).toHaveLength(plan.sheets.length);
 		for (const [i, page] of pages.entries()) {
@@ -149,11 +150,23 @@ describe('poster PDFs', { timeout: 60_000 }, () => {
 		for (const m of marks) expect(Math.min(m.x1, m.x2) < 10 || Math.max(m.x1, m.x2) > 287 || Math.max(m.y1, m.y2) < 10 || Math.min(m.y1, m.y2) > 200).toBe(true);
 	});
 
+	it('keeps every mark and name clear of the edge that the printer leaves blank', async () => {
+		for (const margin of [5, 6, 12.7]) {
+			const bytes = await posterPdf(posterPlan(400, 300, paper({ margin, marks: true })), false, 'cm', embed(pngData(photo)!), quiet, () => {});
+			for (const [i, { width, height, text }] of (await pdfPlaces(bytes)).entries()) {
+				const marks = await pdfStrokes(bytes, i);
+				expect(marks.length, `${margin} mm`).toBeGreaterThanOrEqual(8);
+				const places = [...marks.flatMap((m) => [[m.x1, m.y1], [m.x2, m.y2]]), ...text.flatMap((t) => [[t.x, t.y], [t.x + t.width, t.y]])];
+				for (const [x, y] of places) expect(Math.min(x!, y!, width - x!, height - y!), `${margin} mm, page ${i + 1}`).toBeGreaterThanOrEqual(margin - 0.01);
+			}
+		}
+	});
+
 	it('stores the picture once however many sheets use it, and names every sheet', async () => {
 		const big = png(400, 300, (x, y) => [(x * 7919 + y * 104729) % 251, (x * y) % 241, (x ^ y) % 256]);
-		const small = await posterPdf(posterPlan(200, 150, paper()), { marks: true, guide: false }, 'cm', embed(pngData(big)!), quiet, () => {});
-		const plan = posterPlan(2000, 1500, paper());
-		const large = await posterPdf(plan, { marks: true, guide: true }, 'cm', embed(pngData(big)!), quiet, () => {});
+		const small = await posterPdf(posterPlan(200, 150, paper({ margin: 5, marks: true })), false, 'cm', embed(pngData(big)!), quiet, () => {});
+		const plan = posterPlan(2000, 1500, paper({ margin: 5, marks: true }));
+		const large = await posterPdf(plan, true, 'cm', embed(pngData(big)!), quiet, () => {});
 		expect(plan.sheets.length).toBeGreaterThan(60);
 		expect(large.length - small.length).toBeLessThan(plan.sheets.length * 1000 + 8000);
 		const pages = await pdfPlaces(large);
@@ -167,7 +180,7 @@ describe('poster PDFs', { timeout: 60_000 }, () => {
 	it('keeps the guide’s text and names on the page, for one sheet and for many', async () => {
 		for (const [width, height, o] of [[190, 277, paper()], [4000, 3000, paper({ paper: a3! })], [300, 2000, paper({ paper: a5! })]] as const) {
 			const plan = posterPlan(width, height, o);
-			const [guide] = await pdfPlaces(await posterPdf(plan, { marks: false, guide: true }, 'in', embed(pngData(photo)!), quiet, () => {}));
+			const [guide] = await pdfPlaces(await posterPdf(plan, true, 'in', embed(pngData(photo)!), quiet, () => {}));
 			for (const t of guide!.text) {
 				expect(t.x, t.str).toBeGreaterThan(8);
 				expect(t.x + t.width, t.str).toBeLessThan(guide!.width - 8);
@@ -184,8 +197,8 @@ describe('poster PDFs', { timeout: 60_000 }, () => {
 		page.setRotation(degrees(90));
 		page.drawText('Up', { x: 20, y: 30, size: 20, font: await source.embedFont(StandardFonts.Helvetica) });
 		const plan = posterPlan(800, 400, paper());
-		const file = await source.save();
-		const bytes = await posterPdf(plan, { marks: false, guide: false }, 'cm', (doc) => embedPage(file, 'page.pdf', 1, doc), quiet, () => {});
+		const pdf = await source.save();
+		const bytes = await posterPdf(plan, false, 'cm', (doc) => embedPage(pdf, 'page.pdf', 1, doc), quiet, () => {});
 		// At 90° the text's corner (20, 30) is 30 from the left and 20 from the top of a 400 × 200 page.
 		const places = await pdfPlaces(bytes);
 		const hit = places.flatMap((p, i) => p.text.map((t) => ({ ...t, sheet: plan.sheets[i]! }))).find((t) => t.str === 'Up')!;
@@ -196,7 +209,7 @@ describe('poster PDFs', { timeout: 60_000 }, () => {
 	it('stops when cancelled', async () => {
 		const stop = new AbortController();
 		stop.abort();
-		await expect(posterPdf(posterPlan(400, 400, paper()), { marks: true, guide: true }, 'cm', embed(pngData(photo)!), stop.signal, () => {})).rejects.toThrow('Cancelled');
+		await expect(posterPdf(posterPlan(400, 400, paper()), true, 'cm', embed(pngData(photo)!), stop.signal, () => {})).rejects.toThrow('Cancelled');
 	});
 });
 
@@ -269,10 +282,32 @@ describe('pictures in PDFs', { timeout: 60_000 }, () => {
 		expect(await stated(photo(4))).toBe('/DeviceCMYK');
 	});
 
-	it('leaves transparent and interlaced PNG files to be redrawn', () => {
+	it('knows how many pixels of a large photo a phone keeps, which decides how sharp it prints', async () => {
+		// Enough of a browser to redraw a picture. What it draws doesn't matter here.
+		vi.stubGlobal('createImageBitmap', async () => ({ width: 5712, height: 4284, close() {} }));
+		vi.stubGlobal('OffscreenCanvas', class {
+			constructor(public width: number, public height: number) {}
+			getContext = () => ({ fillRect() {}, drawImage() {} });
+			convertToBlob = async () => new Blob(['jpeg']);
+		});
+		try {
+			const heic = file('IMG_1.heic', 'image/heic', new Uint8Array([0, 0, 0, 24, ...Buffer.from('ftypheic'), ...new Uint8Array(12)]));
+			const phone = await openPicture(heic, { ...device, platform: 'ios' }, quiet);
+			expect(phone).toMatchObject({ width: 5712, height: 4284, stored: { width: 4619, height: 3464 } });
+			expect(sharpnessNote(phone.stored, { width: 900 }).text).toMatchObject({ values: { ppi: 130 } });
+			expect((await openPicture(heic, device, quiet)).stored).toEqual({ width: 5712, height: 4284 });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('leaves transparent, interlaced and turned PNG files to be redrawn', () => {
 		expect(pngData(png(2, 2, () => [1, 2, 3, 128], 6))).toBeNull();
 		expect(pngData(png(2, 2, () => [1, 2, 3], 2, 1))).toBeNull();
 		expect(pngData(photo.subarray(0, photo.length - 30))).toBeNull();
+		// The browser stands these upright, and their size with it. Their data still lies on its side.
+		const facing = (orientation: number) => pngData(png(4, 2, () => [1, 2, 3], 2, 0, undefined, new Uint8Array([0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0, 0, 0, 0, 0])));
+		expect([facing(6), facing(3), facing(1)]).toEqual([null, null, expect.objectContaining({ width: 4, height: 2 })]);
 	});
 
 	it('stands a photo upright for each way a camera records it', async () => {

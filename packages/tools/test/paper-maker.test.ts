@@ -143,6 +143,7 @@ describe('paper settings', { timeout: 60_000 }, () => {
 		expect(long.size).toBeLessThan(12);
 		expect(long.width!).toBeLessThanOrEqual(124 + 1e-6);
 		expect(() => at('W'.repeat(120))).toThrow('too long');
+		await expect(paperPdf(design('ruled', { heading: 'שם: ____ 2026' }), 1, ctx())).rejects.toThrow('right to left');
 	});
 
 	it('names files after the paper', () => {

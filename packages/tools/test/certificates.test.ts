@@ -1,6 +1,6 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { deflateSync } from 'node:zlib';
-import { unzipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { certificateFonts, certificateNames, certificatesPdf, certificatesZip } from '../src/lib/certificate-pdf';
@@ -49,6 +49,16 @@ describe('reading a list', () => {
 		expect(readRows('Asha\nRavi Kumar, Jr.\nPriya\n"Rao, K."', 'auto', 500)).toEqual([['Asha'], ['Ravi Kumar, Jr.'], ['Priya'], ['Rao, K.']]);
 	});
 
+	it('never lets a quotation mark or a mixed line ending swallow the rows below it', () => {
+		const names = 'Asha Verma\nRavi Kumar\n"Bunny" Rao\nPriya Shah\nOm Jain';
+		expect(readRows(names, 'auto', 500)).toEqual(names.split('\n').map((name) => [name]));
+		// Cells quoted as CSV does it stay whole beside others that aren't.
+		expect(readRows('Name,Award\n"Verma, Asha",First\n"Bunny" Rao,"Second\nor third"\n"Om,Fourth', 'auto', 500)).toEqual([
+			['Name', 'Award'], ['Verma, Asha', 'First'], ['"Bunny" Rao', 'Second\nor third'], ['"Om', 'Fourth']
+		]);
+		expect(readRows('Asha,First\r\nRavi,Second\nPriya,Third\n', 'auto', 500)).toEqual([['Asha', 'First'], ['Ravi', 'Second'], ['Priya', 'Third']]);
+	});
+
 	it('drops empty rows and trailing empty columns, and says when a list is too long', () => {
 		expect(readRows('a,b,,\n,,,\nc,d,,', ',', 500)).toEqual([['a', 'b'], ['c', 'd']]);
 		expect(() => readRows(' \n \n', 'auto', 500)).toThrow('empty');
@@ -59,6 +69,9 @@ describe('reading a list', () => {
 	it('gives every column its own heading', () => {
 		expect(withHeadings([['Name', '', 'name', 'A {b}'], ['x', 'y', 'z', 'w']], true).headers).toEqual(['Name', 'Column 2', 'name (2)', 'A b']);
 		expect(withHeadings([['Asha'], ['Ravi']], false)).toEqual({ headers: ['Name'], rows: [['Asha'], ['Ravi']] });
+		// Cut at a space, a long heading can still be found from a text.
+		const { headers } = withHeadings([['Full name of the student exactly as you would like it to be printed'], ['Asha']], true);
+		expect(unknownColumns([field({ text: `{${headers[0]}}` })], headers)).toEqual([]);
 	});
 
 	it('shows an opened list as text that reads back the same', () => {
@@ -79,6 +92,21 @@ describe('reading a list', () => {
 		expect(looksHeaded([])).toBe(false);
 	});
 
+	it('takes the first row for a person unless it can only be headings', () => {
+		const people = [
+			'Asha Verma,Participant\nRavi Kumar,Participant\nPriya Shah,Winner', 'Asha Verma,Participant\nRavi Kumar,Winner', 'Asha Verma,Absent\nRavi,91\nPriya,88',
+			'गुरनाम सिंह\nरवि', 'नामदेव पाटील\nरवि', 'ਸਤਨਾਮ ਸਿੰਘ\nਰਵੀ', 'এনামুল হক\nরবি', 'Asha,Name the Place\nRavi,Quiz', 'Participant 1\nParticipant 2',
+			// Two lists in one: the second row of headings shows that these words are also in the rows.
+			'Name,Award\nAsha,First\nName,Award\nRavi,Second'
+		];
+		for (const list of people) expect(looksHeaded(readRows(list, 'auto', 500)), list).toBe(false);
+		const headed = [
+			"Student's name,Roll No.\nAsha,7", 'S. No.,Participant,Event\n1,Asha,Quiz', 'Timestamp,Name of the student (as per certificate)\n1,Asha', 'Participant\nAsha',
+			'विद्यार्थी का नाम,कक्षा\nप्रिया,5', 'மாணவரின் பெயர்\nமீனா', 'ਵਿਦਿਆਰਥੀ ਦਾ ਨਾਮ\nਰਵੀ'
+		];
+		for (const list of headed) expect(looksHeaded(readRows(list, 'auto', 500)), list).toBe(true);
+	});
+
 	it('reads the first visible sheet of an Excel file as it looks, with dates that can’t be misread', async () => {
 		const sheet = XLSX.utils.aoa_to_sheet([['Name', 'Date', 'Long date', 'Marks', 'Roll'], ['प्रिया', 46154, 46154, 0.875, 7], ['', '', '', '', ''], ['Ravi', '', '', '', 12]]);
 		sheet['B2']!.z = 'm/d/yy';
@@ -97,11 +125,47 @@ describe('reading a list', () => {
 		]);
 	});
 
+	/** A workbook with one sheet, and its worksheet's XML changed on the way. */
+	function workbook(rows: unknown[][], { change = (xml: string) => xml, date1904 = false } = {}) {
+		const sheet = XLSX.utils.aoa_to_sheet(rows);
+		for (const key of Object.keys(sheet)) if (sheet[key].v === 44878) sheet[key].z = 'm/d/yy';
+		const book = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(book, sheet, 'People');
+		book.Workbook = { WBProps: { date1904 } };
+		const parts = unzipSync(new Uint8Array(XLSX.write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer));
+		const path = 'xl/worksheets/sheet1.xml';
+		return zipSync({ ...parts, [path]: strToU8(change(strFromU8(parts[path]!))) });
+	}
+
+	it('reads long numbers in full, and dates from workbooks that count from 1904', async () => {
+		const rows = [['Name', 'Held on', 'Roll'], ['Asha', 44878, 202411002345]];
+		expect(await readListFile(file('mac.xlsx', '', workbook(rows, { date1904: true })), 'auto', 500)).toEqual([rows[0], ['Asha', '14 November 2026', '202411002345']]);
+	});
+
+	it('reads only what a workbook holds, whatever size it claims', { timeout: 5000 }, async () => {
+		const rows = [['', 'Name'], ['', 'Asha'], ['', 'Ravi']];
+		const claims = workbook(rows, { change: (xml) => xml.replace(/<dimension ref="[^"]*"/, '<dimension ref="A1:XFD500"') });
+		expect(await readListFile(file('wide.xlsx', '', claims), 'auto', 500)).toEqual([['Name'], ['Asha'], ['Ravi']]);
+
+		// The sizes in a ZIP can say a part is empty when it isn't, which would get any amount past the limit.
+		const hides = workbook(rows, { change: (xml) => xml + ' '.repeat(1e6) });
+		const view = new DataView(hides.buffer, hides.byteOffset);
+		const headers: Record<number, number[]> = { 0x04034b50: [26, 22, 30], 0x02014b50: [28, 24, 46] };
+		for (let at = 0; at < hides.length - 46; at++) {
+			const [length, size, name] = headers[view.getUint32(at, true)] ?? [];
+			if (name && strFromU8(hides.subarray(at + name, at + name + view.getUint16(at + length!, true))).endsWith('sheet1.xml')) view.setUint32(at + size!, 0, true);
+		}
+		await expect(readListFile(file('hides.xlsx', '', hides), 'auto', 500)).rejects.toThrow('Couldn’t read');
+	});
+
 	it('reads the encodings Excel saves CSV files in, and refuses other files', async () => {
 		const utf16 = new Uint8Array([0xff, 0xfe, ...new Uint8Array(new Uint16Array([...'Name\tCity\nRené\tपुणे'].map((c) => c.charCodeAt(0))).buffer)]);
 		expect(await readListFile(file('a.csv', 'text/csv', utf16), 'auto', 500)).toEqual([['Name', 'City'], ['René', 'पुणे']]);
 		expect(await readListFile(file('a.csv', 'text/csv', new Uint8Array([0x52, 0x65, 0x6e, 0xe9, 0x2c, 0x31])), 'auto', 500)).toEqual([['René', '1']]);
 		expect(await readListFile(file('a.csv', 'text/csv', '\ufeffName,City\nA,B'), 'auto', 500)).toEqual([['Name', 'City'], ['A', 'B']]);
+		// One letter cut in half doesn't make the rest unreadable. And a name can start like a ZIP file.
+		expect(await readListFile(file('a.csv', 'text/csv', strToU8('प्रिया\nरवि').subarray(0, -1)), 'auto', 500)).toEqual([['प्रिया'], ['रव�']]);
+		expect(await readListFile(file('a.txt', 'text/plain', 'PK Sharma\nRavi'), 'auto', 500)).toEqual([['PK Sharma'], ['Ravi']]);
 		await expect(readListFile(file('a.pdf', '', '%PDF-1.7'), 'auto', 500)).rejects.toThrow('CSV, Excel or text');
 		await expect(readListFile(file('a.xlsx', '', new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])), 'auto', 500)).rejects.toThrow('Couldn’t read');
 	});
@@ -231,6 +295,11 @@ describe('saving certificates', { timeout: 60_000 }, () => {
 		await expect(certificatesPdf(job({ rows }), ctx(), quiet, none)).rejects.toThrow(/^Row 3: “W+” is too long/);
 	});
 
+	it('refuses text that would print in the wrong order', async () => {
+		// The fonts have these letters, but 2026 would come out as 6202.
+		await expect(certificatesPdf(job({ rows: [['Asha'], ['שלום 2026']] }), ctx(), quiet, none)).rejects.toThrow('“שלום 2026” has letters written from right to left');
+	});
+
 	it('names files safely and never twice', () => {
 		expect(certificateNames([['Asha Verma'], ['asha verma'], ['A/B: "C"?'], [''], ['asha verma (2)'], ['CON'], ['Dr. K. Rao']], 0)).toEqual([
 			'Asha Verma.pdf', 'asha verma (3).pdf', 'A-B_ _C__.pdf', 'certificate 4.pdf', 'asha verma (2).pdf', '_CON.pdf', 'Dr. K. Rao.pdf'
@@ -253,7 +322,7 @@ describe('saving certificates', { timeout: 60_000 }, () => {
 	it('keeps the person’s own page behind the text, once in the file', async () => {
 		const pixels = new Uint8Array(601 * 400);
 		const picture = {
-			name: 'mine.png', width: 200, height: 100, preview: new Blob(),
+			name: 'mine.png', width: 200, height: 100, stored: { width: 200, height: 400 }, preview: new Blob(),
 			data: { type: 'flate' as const, bytes: new Uint8Array(deflateSync(pixels)), width: 200, height: 400, depth: 8, channels: 3 as const, predicted: true }
 		};
 		const rows = Array.from({ length: 30 }, (_, i) => [`Person ${i + 1}`]);

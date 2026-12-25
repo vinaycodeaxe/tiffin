@@ -27,6 +27,8 @@ export interface Picture {
 	/** Upright, in pixels. */
 	width: number;
 	height: number;
+	/** The pixels in the PDF: fewer than that when a phone had to redraw a large photo. */
+	stored: { width: number; height: number };
 	data: PictureData;
 	/** A copy up to 1,600 pixels wide or tall for the screen. */
 	preview: Blob;
@@ -54,11 +56,11 @@ export function jpegProfile(b: Uint8Array): Uint8Array | undefined {
 	return parts.length ? joined(parts) : undefined;
 }
 
-/** PDF and PNG compress rows the same way, so an opaque PNG's image data fits a PDF as it is. */
+/** PDF and PNG compress rows the same way, so an opaque PNG's image data fits a PDF as it is, unless it's stored turned. */
 export function pngData(b: Uint8Array): PictureData | null {
 	const depth = b[24]!;
 	const colour = b[25]!;
-	if (![0, 2, 3].includes(colour) || b[28] !== 0) return null;
+	if (![0, 2, 3].includes(colour) || b[28] !== 0 || (readMetadata(b).orientation ?? 1) !== 1) return null;
 	const parts: Uint8Array[] = [];
 	let palette: Uint8Array | undefined;
 	let profile: Uint8Array | undefined;
@@ -120,8 +122,8 @@ async function flatten(image: ImageBitmap, signal: AbortSignal): Promise<Picture
 /** Phones limit a canvas to about this many pixels. It's still sharp on any sheet of paper. */
 const PHONE_AREA = 16_000_000;
 
-async function jpegCopy(image: ImageBitmap, scale: number): Promise<PictureData> {
-	const small = resizeTo(image, Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+async function jpegCopy(image: ImageBitmap, { width, height }: Picture['stored']): Promise<PictureData> {
+	const small = resizeTo(image, width, height);
 	const canvas = new OffscreenCanvas(small.width, small.height);
 	const g = canvas.getContext('2d');
 	if (!g) throw new ToolError('Could not create an image canvas.', 'The image may be too large for this device.');
@@ -147,7 +149,7 @@ export async function openPicture(file: TFile, device: DeviceInfo, signal: Abort
 		const small = resizeTo(image, ...fitWithin(width, height, 1600));
 		const preview = await small.convertToBlob({ type: type === 'image/jpeg' ? 'image/jpeg' : 'image/png', quality: 0.9 });
 		throwIfAborted(signal);
-		const scale = Math.min(1, side / Math.max(width, height), device.platform === 'desktop' ? 1 : Math.sqrt(PHONE_AREA / (width * height)));
+		let stored = { width, height };
 		let data: PictureData | null = null;
 		if (Math.max(width, height) <= side) {
 			if (type === 'image/jpeg') {
@@ -155,9 +157,13 @@ export async function openPicture(file: TFile, device: DeviceInfo, signal: Abort
 				if (clean) data = { type: 'jpeg', bytes: clean, orientation: readMetadata(bytes).orientation ?? 1, profile: jpegProfile(bytes) };
 			} else if (type === 'image/png') data = pngData(bytes) ?? (await flatten(image, signal));
 		}
-		data ??= await jpegCopy(image, scale);
+		if (!data) {
+			const scale = Math.min(1, side / Math.max(width, height), device.platform === 'desktop' ? 1 : Math.sqrt(PHONE_AREA / (width * height)));
+			stored = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+			data = await jpegCopy(image, stored);
+		}
 		throwIfAborted(signal);
-		return { name: file.name, width, height, data, preview };
+		return { name: file.name, width, height, stored, data, preview };
 	} finally {
 		image.close();
 	}

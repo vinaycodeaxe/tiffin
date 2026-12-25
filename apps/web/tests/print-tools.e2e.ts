@@ -180,12 +180,37 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	const long = 'Venkatanarasimharajuvaripeta Subrahmanyeswara Rao';
 	const csv = `Name,Award,Date\nAsha Verma,first place,14 November 2026\nप्रिया क्षत्रिय,,14 November 2026\n${long},neat handwriting,14 November 2026\n`;
 	await page.goto('tools/certificates-from-a-list');
+	const list = region(page, 'Your list');
+	const typed = page.getByLabel('Names, or a table with a column for each detail');
+	const headings = page.getByRole('checkbox', { name: 'The first row is headings' });
+	// “Participant” can be a heading or an award, so the first row stays a person and the page says so.
+	await typed.fill('Asha Verma,Participant\nRavi Kumar,Winner');
+	await expect(list).toContainText('2 certificates');
+	await expect(headings).not.toBeChecked();
+	await expect(list).toContainText('“Asha Verma · Participant” gets a certificate.');
+	await typed.fill('Name,Award\nAsha Verma,Winner');
+	await expect(list).toContainText('1 certificate');
+	await expect(list).toContainText('“Name · Award” names the columns, so it gets no certificate.');
+	await headings.uncheck();
+	await expect(list).toContainText('2 certificates');
+
+	// What was chosen for one list doesn't carry over to the next.
+	const names = { name: 'names.txt', mimeType: 'text/plain', buffer: Buffer.from('Asha\nRavi') };
+	await picker(page, 'Drop a CSV or Excel file').setInputFiles(names);
+	await expect(choice(page, 'Between columns')).toHaveValue('line');
+	await button(page, 'Clear list').click();
+	await button(page, 'Try a sample').click();
+	await expect(list).toContainText('5 certificates');
+	await expect(choice(page, 'Between columns')).toHaveValue('auto');
+	await expect(headings).toBeChecked();
+	await headings.uncheck();
 	await picker(page, 'Drop a CSV or Excel file').setInputFiles({
 		name: 'class.csv',
 		mimeType: 'text/csv',
 		buffer: Buffer.from(csv)
 	});
-	await expect(region(page, 'Your list')).toContainText('3 certificates');
+	await expect(list).toContainText('3 certificates');
+	await expect(headings).toBeChecked();
 	await choice(page, 'Paper size').selectOption({ label: 'A4' });
 	const preview = region(page, 'Preview');
 	// The entry that's hardest to fit comes first.
@@ -303,6 +328,46 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 	await expect(page.getByText('0 saved. Only the decks you chose to save.')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "What's stored on this device" })).toBeFocused();
 	expect(await stored()).toBeNull();
+});
+
+test('flashcards ask before replacing cards, and never overwrite another tab’s deck', async ({
+	page,
+	context
+}) => {
+	const lines = (tab: Page) => tab.getByLabel('One card on each line: front, then back');
+	const add = async (tab: Page, line: string) =>
+		lines(tab).fill(`${await lines(tab).inputValue()}\n${line}`);
+	const zone = 'Drop a CSV or Excel file';
+	const words = {
+		name: 'words.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('dog - कुत्ता\ncat - बिल्ली\nfish')
+	};
+	await page.goto('tools/flashcards');
+	await lines(page).fill('sun - soleil');
+	await picker(page, zone).setInputFiles(words);
+	await expect(page.getByText('Replace the cards you haven’t saved?')).toBeVisible();
+	await button(page, 'Cancel').click();
+	await expect(lines(page)).toHaveValue('sun - soleil');
+	await picker(page, zone).setInputFiles(words);
+	await button(page, 'Replace').click();
+	await expect(region(page, 'Your cards')).toContainText('Cards from words.txt: 2');
+	await expect(region(page, 'Your cards')).toContainText('so it’s left out: fish');
+	await page.getByLabel('Deck name').fill('Animals');
+	await button(page, 'Save in this browser').click();
+
+	// The same deck in two tabs. An opened deck shows tabs, but a new line can be typed with a dash.
+	const other = await context.newPage();
+	await other.goto('tools/flashcards');
+	await button(other, 'Open Animals').click();
+	await add(other, 'cow - गाय');
+	await expect(region(other, 'Your cards')).toContainText('3 cards');
+	await button(other, 'Save changes').click();
+	await add(page, 'bird - चिड़िया');
+	await button(page, 'Save changes').click();
+	await expect(region(page, 'Your cards')).toContainText('was saved as a separate deck');
+	await expect(button(page, 'Open Animals')).toHaveCount(2);
+	await expect(button(other, 'Open Animals')).toHaveCount(2);
 });
 
 /** Fill each tool with something that needs its fonts, and save a file. */
