@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderMessage } from '@tiffin/core';
 import { eventProblem } from '@tiffin/tools/lib/ics';
-import { blank, moveEnd, repeatChoices, toDraft, toEvent, type Draft } from './draft';
+import { blank, moveEnd, repeatChoices, tickDay, toDraft, toEvent, type Draft } from './draft';
 
 const draft = (part: Partial<Draft>): Draft => ({
 	...blank(),
@@ -62,13 +62,30 @@ describe('the event form', () => {
 	});
 
 	it('takes the first event’s own day along when a weekly event moves', () => {
-		const moved = (days: number[]) => {
-			const event = toEvent(draft({ every: 'week', days }));
-			return toEvent({ ...toDraft(event), startDate: '2026-03-03', endDate: '2026-03-03' }).repeat
-				?.days;
+		const moved = (days: number[], ...dates: string[]) => {
+			let form = toDraft(toEvent(draft({ every: 'week', days })));
+			for (const startDate of dates) form = { ...form, startDate, endDate: startDate };
+			return toEvent(form).repeat?.days;
 		};
-		expect(moved([])).toEqual([2]);
-		expect(moved([4])).toEqual([2, 4]);
+		expect(moved([], '2026-03-03')).toEqual([2]);
+		expect(moved([4], '2026-03-03')).toEqual([2, 4]);
+		expect(moved([], '2026-03-03', '2026-03-02')).toEqual([1]);
+	});
+
+	it('keeps all days of a weekly event that moves to another one of them', () => {
+		const opened = (days: number[]) => toDraft(toEvent(draft({ every: 'week', days })));
+		const week = { ...opened([1, 2, 3, 4, 5]), startDate: '2026-03-03', endDate: '2026-03-03' };
+		expect(toEvent(week).repeat?.days).toEqual([1, 2, 3, 4, 5]);
+		// On the way to Wednesday, the date is a Tuesday for a moment.
+		const passing = { ...opened([3]), startDate: '2026-03-03' };
+		expect(toEvent(passing).repeat?.days).toEqual([2, 3]);
+		expect(toEvent({ ...passing, startDate: '2026-03-04' }).repeat?.days).toEqual([1, 3]);
+		expect(toEvent({ ...week, ...tickDay(week, 1, false) }).repeat?.days).toEqual([2, 3, 4, 5]);
+		expect(toEvent({ ...passing, ...tickDay(passing, 1, true) }).repeat?.days).toEqual([1, 2, 3]);
+		// Nobody chose the Saturday that a new event happened to start on.
+		const fresh = draft({ every: 'week', startDate: '2026-03-07', days: [1, 2, 3, 4, 5] });
+		expect(toEvent(fresh).repeat?.days).toEqual([1, 2, 3, 4, 5, 6]);
+		expect(toEvent({ ...fresh, startDate: '2026-03-02' }).repeat?.days).toEqual([1, 2, 3, 4, 5]);
 	});
 
 	it('comes back the same after an event is opened for changes', () => {

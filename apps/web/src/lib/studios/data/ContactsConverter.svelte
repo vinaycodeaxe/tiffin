@@ -55,13 +55,18 @@
 	/** Which way round the table writes its dates, and what to do when that could be either. */
 	let dates = $state.raw<FromTable['dates']>('clear');
 	let order = $state<DateOrder>('dmy');
+	/** Dates in the table whose year it doesn't show, and whether to do without those years. */
+	let hidden = $state(0);
+	let leaveYears = $state(true);
 	let unread = $state.raw<FromTable['unread']>([]);
 	let contacts = $state.raw<Contact[]>([]);
 	/** Lists as they were before each merge. */
 	let past = $state.raw<Contact[][]>([]);
 	let groups = $state.raw<DuplicateGroup[]>([]);
-	/** Contacts with details that go into the notes in Outlook's layout. */
-	let noted = $state(0);
+	/** False while the list is new or has changed, also when the search was cancelled. */
+	let searched = $state(false);
+	/** Contacts with details that go into the notes, in Outlook's layout and in version 2.1. */
+	let noted = $state.raw({ outlook: 0, old: 0 });
 	let dismissed = $state.raw<ReadonlySet<string>>(new Set());
 	/** Ticks that someone has changed, by the contact's number. */
 	let ticks = $state.raw<ReadonlyMap<number, boolean>>(new Map());
@@ -102,6 +107,10 @@
 	const withFiles = $derived(
 		contacts.filter((contact) => contact.photo || contact.other.some(isFile)).length
 	);
+	const intoNotes = $derived.by(() => {
+		if (format === 'vcf') return version === '2.1' ? noted.old : 0;
+		return layout === 'outlook' ? noted.outlook : 0;
+	});
 
 	onMount(() => {
 		const files = takeFiles();
@@ -118,6 +127,8 @@
 		notes = sheets = columns = uses = unread = [];
 		dates = 'clear';
 		order = 'dmy';
+		hidden = 0;
+		leaveYears = true;
 		show([]);
 	}
 
@@ -131,7 +142,8 @@
 		contacts = list;
 		past = [];
 		groups = [];
-		noted = 0;
+		searched = false;
+		noted = { outlook: 0, old: 0 };
 		dismissed = new Set();
 		ticks = new Map();
 		shownGroups = GROUPS;
@@ -234,10 +246,11 @@
 			const made = await worker.run('fromTable', {
 				ref: { book: 0, sheet, header: sheets[sheet]!.header },
 				uses: now,
-				order
+				order,
+				hiddenYears: !leaveYears
 			});
 			show(made.contacts);
-			dates = made.dates;
+			({ dates, hidden } = made);
 			unread = made.unread;
 			notes = [
 				...(made.shortened.length
@@ -268,6 +281,8 @@
 		if (checking.error) {
 			show([]);
 			unread = [];
+			dates = 'clear';
+			hidden = 0;
 		}
 		if (done) await check();
 	}
@@ -276,8 +291,13 @@
 		const list = contacts;
 		if (!list.length) return;
 		await checking.run(uiLabel('Looking for duplicates…'), async () => {
-			const found = await worker.run('review', { contacts: list });
-			if (list === contacts) ({ groups, noted } = found);
+			// This takes no time, and the page needs it even when the search is cancelled.
+			const counts = await worker.run('noted', { contacts: list });
+			if (list === contacts) noted = counts;
+			const found = await worker.run('duplicates', { contacts: list });
+			if (list !== contacts) return;
+			groups = found;
+			searched = true;
 		});
 	}
 
@@ -287,6 +307,7 @@
 		contacts = list;
 		past = before;
 		groups = [];
+		searched = false;
 		await check();
 		await refocus();
 	}
@@ -480,6 +501,27 @@
 					/>
 				</div>
 			{/if}
+			{#if hidden}
+				<div class="group">
+					<p>
+						{tr(
+							'Dates with a hidden year: {count}. Spreadsheets add the current year when someone types only the day and month.',
+							{ count: hidden.toLocaleString() }
+						)}
+					</p>
+					<label class="check">
+						<input
+							type="checkbox"
+							checked={leaveYears}
+							onchange={(e) => {
+								leaveYears = e.currentTarget.checked;
+								void convert();
+							}}
+						/>
+						{tr('Leave out the hidden years')}
+					</label>
+				</div>
+			{/if}
 			{#if unread.length}
 				<div class="group" role="status">
 					<p>{tr('Dates that can’t be read go into the notes:')}</p>
@@ -597,11 +639,17 @@
 							})}
 						</Button>
 					{/if}
-				{:else if contacts.length > 1 && !checking.busy}
+				{:else if contacts.length > 1 && searched}
 					<p class="good">
 						<Icon name="circle-check" size={18} />
 						{tr('No duplicates left to check.')}
 					</p>
+				{:else if contacts.length > 1 && !checking.busy && !checking.unloaded}
+					<div class="actions">
+						<Button icon="search" onclick={() => settle(contacts, past)}>
+							{tr('Find duplicates')}
+						</Button>
+					</div>
 				{/if}
 
 				<h3>{tr('Save as')}</h3>
@@ -632,18 +680,6 @@
 							<option value="outlook">{tr('As Outlook imports them')}</option>
 						</select>
 					</label>
-					{#if layout === 'outlook' && noted}
-						<p class="hint">
-							{noted === 1
-								? tr(
-										'One contact has details that Outlook has no column for. They go into its notes.'
-									)
-								: tr(
-										'{count} contacts have details that Outlook has no column for. They go into their notes.',
-										{ count: noted.toLocaleString() }
-									)}
-						</p>
-					{/if}
 					{#if withFiles}
 						<p class="hint">
 							{withFiles === 1
@@ -656,6 +692,18 @@
 									)}
 						</p>
 					{/if}
+				{/if}
+				{#if intoNotes}
+					<p class="hint">
+						{intoNotes === 1
+							? tr(
+									'One contact has details that this kind of file has no place for. They go into its notes.'
+								)
+							: tr(
+									'{count} contacts have details that this kind of file has no place for. They go into their notes.',
+									{ count: intoNotes.toLocaleString() }
+								)}
+					</p>
 				{/if}
 				<div class="actions">
 					<Button

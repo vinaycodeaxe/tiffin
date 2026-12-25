@@ -3,7 +3,7 @@ import { phrase, ToolError } from '@tiffin/core';
 import { compareDates, dateOrder, MONTHS, parseISODate, splitDateTime, today, toISODate, typedDate, type DateOrder, type YMD } from './dates';
 import type { Cell } from './sheets';
 import { safeCell } from './formula-guard';
-import { displayName, emptyContact, fullName, MAX_CONTACTS, otherText, type Contact, type Labelled, type PostalAddress } from './vcard';
+import { addressText, displayName, emptyContact, fullName, MAX_CONTACTS, otherText, type Contact, type Labelled, type PostalAddress } from './vcard';
 
 export type TableLayout = 'plain' | 'google' | 'outlook';
 
@@ -62,6 +62,17 @@ function extras(c: Contact, dates: RegExp): Labelled[] {
 	];
 }
 
+/** Group names that don't come out of a list as they went in, unless they're in quotation marks. */
+const isLoose = (name: string) => /[,;]|^"/.test(name);
+
+function groupsIn(text: string): string[] {
+	// What Google puts between them, so that a name can have commas.
+	if (text.includes(':::')) return text.split(':::').map((name) => name.trim());
+	const mark = text.replace(/"[^"]*"/g, '').includes(';') ? ';' : ',';
+	const names = text.match(new RegExp(`\\s*"(?:[^"]|"")+"(?=\\s*(?:${mark}|$))|[^${mark}]+`, 'g')) ?? [];
+	return names.map((name) => name.trim().replace(/^"((?:[^"]|"")+)"$/, (_, inner: string) => inner.replace(/""/g, '"')));
+}
+
 /** Everything a contact has, a column for each. The headings read back without mapping them. */
 function plainColumns(contacts: readonly Contact[]): Column[] {
 	const columns: Column[] = [
@@ -78,7 +89,7 @@ function plainColumns(contacts: readonly Contact[]): Column[] {
 	for (const i of numbers(most(contacts, 'urls'))) columns.push([`Website ${i + 1} type`, (c) => c.urls[i]?.type ?? ''], [`Website ${i + 1}`, (c) => c.urls[i]?.value ?? '']);
 	const other = once(details);
 	for (const i of numbers(most(contacts, other))) columns.push([`Detail ${i + 1} type`, (c) => other(c)[i]?.type ?? ''], [`Detail ${i + 1}`, (c) => other(c)[i]?.value ?? '']);
-	columns.push(['Birthday', (c) => c.birthday], ['Anniversary', (c) => c.anniversary], ['Groups', (c) => c.groups.join(', ')], ['Notes', (c) => c.notes]);
+	columns.push(['Birthday', (c) => c.birthday], ['Anniversary', (c) => c.anniversary], ['Groups', (c) => c.groups.map((name) => (isLoose(name) ? `"${name.replace(/"/g, '""')}"` : name)).join(', ')], ['Notes', (c) => c.notes]);
 	return columns.filter(([heading, value]) => heading === 'Name' || contacts.some((c) => value(c)));
 }
 
@@ -97,7 +108,7 @@ function googleColumns(contacts: readonly Contact[]): Column[] {
 	const columns: Column[] = [
 		['Name Prefix', (c) => c.prefix], ['First Name', (c) => split(c).given], ['Middle Name', (c) => c.middle], ['Last Name', (c) => split(c).family], ['Name Suffix', (c) => c.suffix],
 		['Nickname', (c) => c.nickname], ['Organization Name', (c) => c.company], ['Organization Title', (c) => c.title], ['Organization Department', (c) => c.department],
-		['Birthday', (c) => date(c.birthday)], ['Notes', (c) => c.notes], ['Labels', (c) => c.groups.join(' ::: ')]
+		['Birthday', (c) => date(c.birthday)], ['Notes', (c) => c.notes], ['Labels', (c) => (c.groups.length === 1 && isLoose(c.groups[0]!) ? [...c.groups, '* myContacts'] : c.groups).join(' ::: ')]
 	];
 	for (const i of numbers(Math.max(1, most(contacts, 'emails')))) columns.push([`E-mail ${i + 1} - Label`, (c) => title(c.emails[i]?.type ?? '')], [`E-mail ${i + 1} - Value`, (c) => c.emails[i]?.value ?? '']);
 	for (const i of numbers(Math.max(1, most(contacts, 'phones')))) columns.push([`Phone ${i + 1} - Label`, (c) => c.phones[i]?.type.split(' ').map(title).join(' ') ?? ''], [`Phone ${i + 1} - Value`, (c) => c.phones[i]?.value ?? '']);
@@ -114,37 +125,38 @@ function googleColumns(contacts: readonly Contact[]): Column[] {
 }
 
 const OUTLOOK_DATE = /^\d{4}-\d\d-\d\d$/;
-const OUTLOOK_PHONES: [column: string, fits: (type: string) => boolean][] = [
-	['Mobile Phone', (t) => t === 'mobile' || t.endsWith(' mobile')], ['Home Phone', (t) => t === 'home'], ['Home Phone 2', (t) => t === 'home'], ['Business Phone', (t) => t === 'work' || t === 'main'], ['Business Phone 2', (t) => t === 'work'],
-	['Business Fax', (t) => t === 'work fax' || t === 'fax'], ['Home Fax', (t) => t === 'home fax'], ['Pager', (t) => t.includes('pager')], ['Car Phone', (t) => t === 'car'], ['Other Phone', (t) => !/fax|pager/.test(t)], ['Primary Phone', (t) => !/fax|pager/.test(t)]
+/** Where Outlook takes a category to end, also inside a name. */
+const OUTLOOK_ENDS = /[,;]/;
+/** `says` is what a heading tells about its numbers. */
+const OUTLOOK_PHONES: [column: string, says: string, fits: (type: string) => boolean][] = [
+	['Mobile Phone', 'mobile', (t) => t === 'mobile' || t.endsWith(' mobile')], ['Home Phone', 'home', (t) => t === 'home'], ['Home Phone 2', 'home', (t) => t === 'home'], ['Business Phone', 'work', (t) => t === 'work' || t === 'main'], ['Business Phone 2', 'work', (t) => t === 'work'],
+	['Business Fax', 'fax', (t) => t === 'work fax' || t === 'fax'], ['Home Fax', 'home fax', (t) => t === 'home fax'], ['Pager', 'pager', (t) => t.includes('pager')], ['Car Phone', 'car', (t) => t === 'car'], ['Other Phone', 'other', (t) => !/fax|pager/.test(t)], ['Primary Phone', 'other', (t) => !/fax|pager/.test(t)]
 ];
 
-/** Outlook has a fixed set of columns. Whatever has no place in them, a label someone typed included, goes into the notes. */
+/** Outlook has a fixed set of columns. Whatever they have no place for goes into the notes, such as whether an email address is for work. */
 function outlookCard(c: Contact) {
 	const phones = new Map<string, string>();
 	const places = new Map<string, PostalAddress>();
 	const notes: string[] = [];
 	const note = (what: string, value: string, type = 'other') => notes.push(`${what}${type === 'other' ? '' : ` (${type})`}: ${value}`);
-	const usual = (type: string) => type === 'home page' || type.split(' ').every((word) => Object.values(KINDS).includes(word));
 	for (const { value, type } of c.phones) {
-		const column = OUTLOOK_PHONES.find(([name, fits]) => !phones.has(name) && fits(type))?.[0];
-		if (column) phones.set(column, value);
-		if (!column || !usual(type)) note('Phone', value, type);
+		const place = OUTLOOK_PHONES.find(([column, , fits]) => !phones.has(column) && fits(type));
+		if (place) phones.set(place[0], value);
+		if (type !== place?.[1] && !(type === 'work fax' && place)) note('Phone', value, type);
 	}
-	for (const [i, { value, type }] of c.emails.entries()) if (i > 2 || !usual(type)) note('Email', value, type);
+	for (const [i, { value, type }] of c.emails.entries()) if (i > 2 || type !== 'other') note('Email', value, type);
 	for (const address of c.addresses) {
 		const kind = address.type === 'home' || address.type === 'work' ? address.type : 'other';
 		const free = !places.has(kind);
 		if (free) places.set(kind, address);
-		if (!free || !usual(address.type)) note('Address', addressText(address), address.type);
+		if (!free || address.type !== kind) note('Address', addressText(address), address.type);
 	}
-	for (const [i, { value, type }] of c.urls.entries()) if (i || !usual(type)) note('Website', value, type);
+	for (const [i, { value, type }] of c.urls.entries()) if (i || !['other', 'home page'].includes(type)) note('Website', value, type);
+	for (const group of c.groups) if (OUTLOOK_ENDS.test(group)) note('Group', group);
 	if (c.nickname) note('Nickname', c.nickname);
 	for (const { type, value } of extras(c, OUTLOOK_DATE)) note(type, value);
 	return { phones, places, notes };
 }
-
-const addressText = (a: PostalAddress) => PLACE.map((part) => a[part]).filter(Boolean).join(', ');
 
 function outlookColumns(): Column[] {
 	const card = once(outlookCard);
@@ -160,7 +172,7 @@ function outlookColumns(): Column[] {
 	}
 	columns.push(...OUTLOOK_PHONES.map(([name]): Column => [name, (c) => card(c).phones.get(name) ?? '']));
 	for (const i of numbers(3)) columns.push([i ? `E-mail ${i + 1} Address` : 'E-mail Address', (c) => c.emails[i]?.value ?? '']);
-	columns.push(['Birthday', (c) => date(c.birthday)], ['Anniversary', (c) => date(c.anniversary)], ['Categories', (c) => c.groups.join(';')], ['Notes', (c) => lines(c.notes, ...card(c).notes)], ['Web Page', (c) => c.urls[0]?.value ?? '']);
+	columns.push(['Birthday', (c) => date(c.birthday)], ['Anniversary', (c) => date(c.anniversary)], ['Categories', (c) => c.groups.filter((group) => !OUTLOOK_ENDS.test(group)).join(';')], ['Notes', (c) => lines(c.notes, ...card(c).notes)], ['Web Page', (c) => c.urls[0]?.value ?? '']);
 	return columns;
 }
 
@@ -268,35 +280,64 @@ export function guessColumns(headers: readonly string[], rows: readonly (readonl
 /** A phone number that Excel has turned into 9.19877E+11: the last digits are gone from the file. */
 const SHORTENED = /^\d(?:[.,]\d+)?E\+?\d+$/i;
 
+const digitsOf = (text: string) => text.replace(/\P{Nd}/gu, '');
+
 /** Whether a part of a cell is a whole phone number. */
 const isNumber = (text: string): boolean => {
-	const digits = text.replace(/\P{Nd}/gu, '');
+	const digits = digitsOf(text);
 	// The code of a town or a country alone isn't: 0172/270123 and +49 201/123456 are one number each.
 	const least = /^\D*\+/.test(text) ? 9 : digits.startsWith('00') ? 11 : digits.startsWith('0') ? 8 : 6;
 	return digits.length >= least && !/[#*]/.test(text);
 };
 
+/** Whether a part of a cell goes on with the number before it, as an extension or the last digits of another line do. */
+function goesOn(before: string, gap: string, part: string, next: string): boolean {
+	const size = digitsOf(part).length;
+	// With no space after it, a comma or semicolon can be a pause before a pass code. Two always are.
+	if (/^[,;]+$/.test(gap) && !/^\s/.test(part)) return gap.length > 1 || !isNumber(part) || size < Math.min(10, digitsOf(before).length);
+	if (/[\\/]/.test(gap)) {
+		/** A town's code starts with 0, or makes the rest as long as another number. */
+		const isCode = (code: string, rest: string, another: string) => digitsOf(rest).length < 10 && (/^\D*0/.test(code) || digitsOf(code + rest).length === digitsOf(another).length);
+		// The one for this part may end the last part: 0172/270123 0172/270124. Nothing says where to cut then.
+		const [, number = '', code = ''] = /^(.*\S)\s(\d{2,6})\s*$/.exec(before) ?? [];
+		if (isNumber(number) && isCode(code, part, number)) return true;
+		// Or this part is the one for the next: 0172/270123/0172/270124.
+		if (size > 2 && isNumber(part + next) && isCode(part, next, before)) return false;
+	}
+	return !isNumber(part);
+}
+
 /** What can stand between several values in one cell, and what a whole one looks like. */
 const SEVERAL = {
-	phone: [/([/\\,;|&\r\n]|\s(?=\+\d|\d{10,13}(?!\d)))/, isNumber],
-	email: [/([/,;|\r\n]|\s(?=[^\s@<]+@))/, (text: string) => text.includes('@')],
-	url: [/([\r\n]|[,;|]?\s(?=https?:|www\.))/i, (text: string) => /\S\.\S/.test(text)]
-} as const;
+	// A slash can also stand after a town's code. So it comes last, and first where it has spaces around it.
+	phone: { between: [/([,;|&\r\n]|[\\/](?=\s?(?:\+|00[1-9])\d)|\s(?=(?:\+|00[1-9])\d|\d{10,13}(?!\d)))/, /(\s[\\/]\s)/, /([\\/])/], whole: isNumber },
+	email: { between: [/([/,;|\r\n]|\s(?=[^\s@<]+@))/], whole: (text: string) => text.includes('@') },
+	url: { between: [/([\r\n]|[,;|]?\s(?=https?:|www\.))/i], whole: (text: string) => /\S\.\S/.test(text) }
+};
 
-/** "98765 43210 / 91234 56780" is two numbers. A part that can't stand alone, such as an extension, stays with the one before it. */
-function several(text: string, kind: keyof typeof SEVERAL): string[] {
-	const [between, whole] = SEVERAL[kind];
+/** "98765 43210 / 91234 56780" is two numbers. A part that can't stand alone stays with the one before it. */
+function several(text: string, kind: keyof typeof SEVERAL, level = 0): string[] {
+	const { between, whole } = SEVERAL[kind];
+	const isPhone = kind === 'phone';
+	// A longer text is no list of numbers, and going over it again for each part would take long.
+	if (level === between.length || (isPhone && text.length > 1000)) return [text];
 	const found: string[] = [];
 	let gap = '';
-	text.split(between).forEach((part, i) => {
+	let done = false;
+	text.split(between[level]!).forEach((part, i, parts) => {
 		// What stands between the parts is at the odd places.
 		if (i % 2 || !part.trim()) return void (gap += part);
-		// Two commas in a row are a pause while dialling, not the end of a number.
-		const joined = !whole(part) || (kind === 'phone' && /[,;]{2}$/.test(gap)) || !whole(found.at(-1) ?? part);
-		found.push(joined && found.length ? found.pop()! + gap + part : part);
+		const before = found.at(-1);
+		const joined = before !== undefined && (!done || (isPhone ? goesOn(before, gap, part, parts[i + 2] ?? '') : !whole(part)));
+		const value = joined ? before + gap + part : part;
+		if (joined) found.pop();
+		found.push(value);
+		// A code such as *121# is all there is to dial, however short.
+		done = (joined && done) || whole(isPhone ? value : part) || (isPhone && !joined && /[#*]/.test(part));
 		gap = '';
 	});
-	return found.length > 1 ? found.map((part) => part.trim()) : [text];
+	const values = found.length > 1 ? found.map((part) => part.trim()) : [text];
+	return values.flatMap((value) => several(value, kind, level + 1));
 }
 
 /** What tables have where there's no date: a dash, or a 0 shown as a date, which is 0/0/00 in Outlook and 1900-01-00 in Excel. */
@@ -368,7 +409,7 @@ export function contactsFromTable(rows: readonly (readonly string[])[], uses: re
 			used = true;
 			const type = typeName(label) || use.type || 'other';
 			// Google puts several values of one kind in a cell.
-			const values = text.split(/\s*:::\s*/).filter(Boolean);
+			const values = text.split(':::').map((value) => value.trim()).filter(Boolean);
 			switch (field) {
 				case 'phone':
 					for (const value of values.flatMap((part) => several(part, 'phone'))) {
@@ -378,7 +419,8 @@ export function contactsFromTable(rows: readonly (readonly string[])[], uses: re
 					break;
 				case 'email': for (const value of values.flatMap((part) => several(part, 'email'))) contact.emails.push({ value, type }); break;
 				case 'url': for (const value of values.flatMap((part) => several(part, 'url'))) contact.urls.push({ value, type }); break;
-				case 'groups': contact.groups.push(...text.split(/\s*(?::::|[,;])\s*/).filter((group) => group && !/^\*/.test(group) && !contact.groups.includes(group))); break;
+				// Google's system groups start with a star.
+				case 'groups': contact.groups = [...new Set([...contact.groups, ...groupsIn(text)])].filter((group) => group && !group.startsWith('*')); break;
 				case 'address': {
 					const key = use.set ?? use.type ?? 'other';
 					let address = addresses.get(key);
@@ -426,36 +468,70 @@ const nameKey = (contact: Contact) => {
 	return name.includes(' ') ? name : '';
 };
 
-const TITLES = /^(?:mr|mrs|ms|miss|dr|prof|er|adv|shri|sri|smt|श्री|श्रीमती|डॉ)$/;
+const same = (a: string, b: string) => a.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim() === b.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** What a person is called. Apps fill in the company, email address or number of a card without a name, which isn't one. */
+function namesOf(c: Contact): string[] {
+	const phones = c.phones.map(({ value }) => phoneKey(value)).filter(Boolean);
+	const filledIn = (name: string) => [c.company, ...c.emails.map(({ value }) => value)].some((value) => same(value, name)) || (!/\p{L}/u.test(name) && phones.includes(phoneKey(name)));
+	return [c.name, fullName(c)].filter((name) => name && !filledIn(name));
+}
+
+const listOf = (words: string) => words.normalize('NFKC').split(' ');
+const TITLES = new Map<string, 'man' | 'woman' | 'any'>([
+	...listOf('mr shri sri shree श्री श्रीमान திரு').map((word) => [word, 'man'] as const),
+	...listOf('mrs ms miss smt shrimati श्रीमती सुश्री திருமதி செல்வி').map((word) => [word, 'woman'] as const),
+	...listOf('dr prof er adv डॉ डा டாக்டர்').map((word) => [word, 'any'] as const)
+]);
+/** "Ravi wife" and "Ravi shop" aren't Ravi. */
+const OTHERS = new Set(listOf('wife husband mother mom mum mummy maa father dad papa parents son daughter brother sister family jr junior sr senior office home house shop patni pati mata pita beta beti ghar dukan dukaan पत्नी पति माँ मां माता मम्मी पिता पापा बेटा पुत्र बेटी पुत्री परिवार घर दुकान दफ्तर दफ़्तर कार्यालय ऑफिस ऑफ़िस'));
+
+interface NameParts {
+	words: string[];
+	/** Whose title it has: 'man', 'woman', both for a couple, or 'any'. */
+	title: string;
+	/** Numbers and words that make it someone or something else, as in Flat 101 and Ravi wife. */
+	other: string;
+}
+
+function nameParts(c: Contact): NameParts {
+	const long = wordsOf(namesOf(c)[0] || c.nickname || c.company);
+	// Names are never longer, and comparing them word by word would take long. The rest has to be the same.
+	const all = long.slice(0, 20);
+	const titles = new Set(all.flatMap((word) => TITLES.get(word) ?? []));
+	const isOther = (word: string) => OTHERS.has(word) || !/\p{L}/u.test(word);
+	return { words: all.filter((word) => !TITLES.has(word) && !isOther(word)), title: (['man', 'woman'] as const).filter((title) => titles.has(title)).join() || (titles.size ? 'any' : ''), other: [...all.filter(isOther).sort(), ...long.slice(20)].join(' ') };
+}
 
 /** Whether two names can be one person's, as P. Rao and Priya Rao, or Anita and Dr. Anita Sharma. A surname alone isn't enough. */
-function agree(a: string[], b: string[]): boolean {
-	const [short, long] = a.length > b.length ? [b, a] : [a, b];
-	const same = (x = '', y = '') => x === y || ((x.length === 1 || y.length === 1) && x[0] === y[0]);
+function agree(a: NameParts, b: NameParts): boolean {
+	if ([a, b].some(({ words, other }) => !words.length && !other)) return true;
+	if (a.other !== b.other) return false;
+	const [short, long] = a.words.length > b.words.length ? [b.words, a.words] : [a.words, b.words];
+	// Mr and Mrs Rao are two people, and so may be Dr. Rao and Mrs Rao. Dr. Anita Rao and Mrs Anita Rao are one.
+	if (a.title && b.title && a.title !== b.title && (long.length < 2 || (a.title !== 'any' && b.title !== 'any'))) return false;
+	const fits = (x = '', y = '') => x === y || ((x.length === 1 || y.length === 1) && x[0] === y[0]);
 	const left = [...long];
 	// Whole words first, so that an initial doesn't take the place of one.
 	for (const word of [...short].sort((x, y) => y.length - x.length)) {
-		const at = left.findIndex((other) => same(word, other));
+		const at = left.findIndex((other) => fits(word, other));
 		if (at < 0) return false;
 		left.splice(at, 1);
 	}
-	return !short.length || short.length === long.length || same(short[0], long[0]);
+	return !short.length || short.length === long.length || fits(short[0], long[0]);
 }
 
 /** The first members of a group who can only be one person. Nobody, when it's a family or an office that shares a number. */
 function onePerson(contacts: readonly Contact[], members: readonly number[]): number[] {
 	// Past fifty it's a large office, and comparing everyone with everyone takes long. People can still tick them.
-	const people = members.slice(0, 50).map((i) => {
-		const c = contacts[i]!;
-		return { i, words: wordsOf(c.name || fullName(c) || c.nickname || c.company).filter((word) => /\p{L}/u.test(word) && !TITLES.test(word)) };
-	});
-	const fits = new Map(people.map((a) => [a, new Set(people.filter((b) => agree(a.words, b.words)))]));
+	const people = members.slice(0, 50).map((i) => ({ i, name: nameParts(contacts[i]!) }));
+	const fits = new Map(people.map((a) => [a, new Set(people.filter((b) => agree(a.name, b.name)))]));
 	// An initial, or a number without a name, can fit two people who don't fit each other. Then it could be either.
 	const sure = people.filter((a) => {
 		const all = [...fits.get(a)!];
 		return all.every((b) => all.every((c) => fits.get(b)!.has(c)));
 	});
-	return sure.map((a) => sure.filter((b) => fits.get(a)!.has(b))).find((same) => same.length > 1)?.map(({ i }) => i) ?? [];
+	return sure.map((a) => sure.filter((b) => fits.get(a)!.has(b))).find((person) => person.length > 1)?.map(({ i }) => i) ?? [];
 }
 
 export interface DuplicateGroup {
@@ -508,7 +584,8 @@ export function findDuplicateContacts(contacts: readonly Contact[]): DuplicateGr
 	return [...groups.values()].sort((a, b) => a.members[0]! - b.members[0]!);
 }
 
-const SINGLE = ['prefix', 'given', 'middle', 'family', 'suffix', 'nickname', 'company', 'department', 'title', 'birthday', 'anniversary'] as const;
+const NAMED = ['prefix', 'given', 'middle', 'family', 'suffix'] as const;
+const JOB = ['company', 'department', 'title'] as const;
 const NAMES: Record<string, string> = { name: 'Name', nickname: 'Nickname', company: 'Company', department: 'Department', title: 'Job title', birthday: 'Birthday', anniversary: 'Anniversary', phone: 'Phone', email: 'Email', address: 'Address', url: 'Website' };
 
 export interface MergedContact {
@@ -521,18 +598,17 @@ export interface MergedContact {
 export function mergeContacts(list: readonly Contact[]): MergedContact {
 	const [first] = list;
 	if (!first) throw new ToolError(phrase('Choose at least {count} contacts to merge.', { count: 2 }));
-	const same = (a: string, b: string) => a.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim() === b.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 	const contact: Contact = structuredClone(first);
 	const moved: string[] = [];
 	const keep = (field: string, value: string, type?: string) => {
 		const line = `${NAMES[field]}${type ? ` (${type})` : ''}: ${value}`;
 		if (!moved.includes(line)) moved.push(line);
 	};
-	const parts = ['prefix', 'given', 'middle', 'family', 'suffix'] as const;
 	// The fullest name, taken whole: half of one name and half of another is nobody.
-	const best = [...list].sort((a, b) => parts.filter((p) => b[p]).length - parts.filter((p) => a[p]).length || displayName(b).length - displayName(a).length)[0]!;
-	contact.name = best.name || displayName(best);
-	for (const part of parts) contact[part] = best[part];
+	const ranked = list.map((c) => ({ c, name: namesOf(c)[0] ?? '', parts: NAMED.filter((part) => c[part]).length }));
+	const { c: best, name: called } = ranked.sort((a, b) => Number(!a.name) - Number(!b.name) || b.parts - a.parts || b.name.length - a.name.length)[0]!;
+	contact.name = called || best.name || fullName(best);
+	for (const part of NAMED) contact[part] = best[part];
 	/** "mobile" says more than "other". Of two labels that both say something, the second goes into the notes. */
 	const labelled = <T extends { type: string }>(field: string, have: T, item: T, value: string): T => {
 		if (have.type === 'other') return { ...have, type: item.type };
@@ -566,14 +642,23 @@ export function mergeContacts(list: readonly Contact[]): MergedContact {
 	contact.other = [...new Map(list.flatMap((c) => c.other).map((other) => [JSON.stringify(other), other])).values()];
 	const notes: string[] = [];
 	for (const note of list.map((c) => c.notes.trim()).filter(Boolean)) if (!notes.some((have) => same(have, note))) notes.push(note);
-	for (const other of list) for (const name of [other.name, fullName(other)]) if (name && !same(name, contact.name) && !same(name, fullName(best))) keep('name', name);
-	for (const field of SINGLE) {
-		if ((parts as readonly string[]).includes(field)) continue;
-		for (const other of list) {
-			if (!other[field]) continue;
-			if (!contact[field]) contact[field] = other[field];
-			else if (!same(contact[field], other[field])) keep(field, dayText(other[field]));
-		}
+	for (const other of list) for (const name of namesOf(other)) if (!same(name, contact.name) && !same(name, fullName(best))) keep('name', name);
+	// A job is taken whole too. Another card only adds to it where both say something and agree.
+	const jobs = list.filter((c) => JOB.some((field) => c[field]));
+	for (const field of JOB) contact[field] = jobs[0]?.[field] ?? '';
+	for (const other of jobs) {
+		const both = JOB.filter((field) => other[field] && contact[field]);
+		if (both.length && both.every((field) => same(other[field], contact[field]))) for (const field of JOB) contact[field] ||= other[field];
+	}
+	for (const other of jobs) {
+		if (JOB.every((field) => !other[field] || same(other[field], contact[field]))) continue;
+		const job = JOB.filter((field) => other[field]).map((field) => `${NAMES[field]}: ${other[field]}`).join('\n');
+		if (!moved.includes(job)) moved.push(job);
+	}
+	for (const field of ['nickname', 'birthday', 'anniversary'] as const) for (const other of list) {
+		if (!other[field]) continue;
+		if (!contact[field]) contact[field] = other[field];
+		else if (!same(contact[field], other[field])) keep(field, dayText(other[field]));
 	}
 	contact.notes = [...notes, ...moved].join('\n');
 	return { contact, moved };

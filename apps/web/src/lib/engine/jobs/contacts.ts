@@ -17,6 +17,7 @@ import type { DateOrder } from '@tiffin/tools/lib/dates';
 import { cellText, loadXlsx, writeCsv, writeWorkbook, type Cell } from '@tiffin/tools/lib/sheets';
 import {
 	MAX_CONTACTS,
+	notedInOld,
 	parseVcards,
 	writeVcards,
 	type Contact,
@@ -39,7 +40,7 @@ export async function read({ files }: { files: TFile[] }): Promise<VcardFile> {
 		const part = parseVcards(new Uint8Array(await file.blob.arrayBuffer()));
 		all.contacts = all.contacts.concat(part.contacts);
 		all.versions = [...new Set([...all.versions, ...part.versions])].sort();
-		all.unread.push(...part.unread);
+		all.unread = all.unread.concat(part.unread);
 		all.cut ||= part.cut;
 		if (all.contacts.length > MAX_CONTACTS)
 			throw new ToolError('Use up to 50,000 contacts at a time.');
@@ -71,48 +72,48 @@ const dateFormat = (cell: Cell | undefined) =>
 	typeof cell === 'object' && cell.z && /^\d{4}-\d\d-\d\d/.test(cell.t)
 		? cell.z.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')
 		: '';
-const hidesYear = (cell: Cell | undefined) => /^[^ye]+$/i.test(dateFormat(cell));
-
-/**
- * A column of birthdays, with only what someone typed. Excel adds this year to 15-Mar and the first of the month to
- * Mar-84, and leaves both out when it shows them. A hidden year is a real one if it's long past or differs by row.
- */
-function typedDates(cells: (Cell | undefined)[]): string[] {
-	const years = [
-		...new Set(cells.filter(hidesYear).map((cell) => Number(cellText(cell).slice(0, 4))))
-	];
-	const added = Math.min(...years) >= 2000 && Math.max(...years) - Math.min(...years) < 2;
-	return cells.map((cell) => {
-		const text = cellText(cell);
-		if (/^[^d]+$/i.test(dateFormat(cell))) return text.slice(0, 7);
-		return added && hidesYear(cell) ? `-${text.slice(4)}` : text;
-	});
-}
+/** Excel adds the current year to 15-Mar and hides it. One from last century is real, though: someone typed it. */
+const hidesYear = (cell: Cell | undefined) =>
+	/^[^ye]+$/i.test(dateFormat(cell)) && !/^19(?:0[5-9]|[1-9]\d)/.test(cellText(cell));
 
 export function fromTable({
 	ref,
 	uses,
-	order
+	order,
+	hiddenYears
 }: {
 	ref: SheetRef;
 	uses: (ColumnUse | null)[];
 	/** For dates that could be either way round. */
 	order: DateOrder;
+	/** Whether to use years that the table doesn't show. */
+	hiddenYears: boolean;
 }) {
 	const { rows, numbers } = tableAt(ref);
-	const texts = rows.map((row) => row.map(cellText));
-	uses.forEach((use, c) => {
-		if (use?.field !== 'birthday' && use?.field !== 'anniversary') return;
-		typedDates(rows.map((row) => row[c])).forEach((text, r) => (texts[r]![c] = text));
-	});
-	return contactsFromTable(texts, uses, numbers, order);
+	const isDate = uses.map((use) => use?.field === 'birthday' || use?.field === 'anniversary');
+	/** Dates whose year the table hides. */
+	let hidden = 0;
+	const texts = rows.map((row) =>
+		row.map((cell, c) => {
+			const text = cellText(cell);
+			if (!isDate[c]) return text;
+			// The day that Excel adds to Mar-84 isn't one that someone typed either.
+			if (/^[^d]+$/i.test(dateFormat(cell))) return text.slice(0, 7);
+			if (!hidesYear(cell)) return text;
+			hidden++;
+			return hiddenYears ? text : `-${text.slice(4)}`;
+		})
+	);
+	return { ...contactsFromTable(texts, uses, numbers, order), hidden };
 }
 
-/** What to look at before saving a list. */
-export const review = ({ contacts }: { contacts: Contact[] }) => ({
-	groups: findDuplicateContacts(contacts),
-	/** Contacts with details that have no column in Outlook's layout. */
-	noted: notedForOutlook(contacts)
+export const duplicates = ({ contacts }: { contacts: Contact[] }) =>
+	findDuplicateContacts(contacts);
+
+/** How many contacts have details that go into the notes, in Outlook's layout and in version 2.1. */
+export const noted = ({ contacts }: { contacts: Contact[] }) => ({
+	outlook: notedForOutlook(contacts),
+	old: notedInOld(contacts)
 });
 
 export const merge = ({ contacts }: { contacts: Contact[] }) => mergeContacts(contacts);

@@ -240,7 +240,7 @@ describe('contacts', () => {
 		const read = await contacts.read({ files: [vcf, vcf] });
 		expect(read).toMatchObject({ versions: ['2.1', '3.0', '4.0'], unread: [], cut: false });
 		expect(read.contacts).toHaveLength(6);
-		expect(contacts.review({ contacts: read.contacts }).groups.map((g) => g.members)).toEqual([
+		expect(contacts.duplicates({ contacts: read.contacts }).map((g) => g.members)).toEqual([
 			[0, 2, 3, 5],
 			[1, 4]
 		]);
@@ -252,7 +252,7 @@ describe('contacts', () => {
 		await contacts.open({ id: 0, file: { name: 'c.csv', type: 'text/csv', blob }, limits });
 		const ref = { book: 0, sheet: 0, header: 1 };
 		const uses = contacts.columns(ref).map(({ use }) => use);
-		const back = contacts.fromTable({ ref, uses, order: 'dmy' });
+		const back = contacts.fromTable({ ref, uses, order: 'dmy', hiddenYears: false });
 		expect(back.contacts.map(({ phones }) => phones.map(({ value }) => value))).toEqual(
 			read.contacts.slice(0, 3).map(({ phones }) => phones.map(({ value }) => value))
 		);
@@ -274,33 +274,49 @@ describe('contacts', () => {
 		}
 	});
 
-	it('leaves out the year or day that Excel adds to a birthday', async () => {
-		const birthdays = async (...cells: [text: string, format: string][]) => {
-			const rows = cells.map(([t, z]) => ['Asha', { v: Date.parse(t) / 864e5 + 25_569, t, z }]);
-			const blob = await writeWorkbook([{ name: 'People', rows: [['Name', 'Birthday'], ...rows] }]);
-			await contacts.open({ id: 0, file: { name: 'b.xlsx', type: '', blob }, limits });
-			return contacts.fromTable({
+	/** Reads birthdays that are stored and shown like this. */
+	const born = async (...cells: [text: string, format: string][]) => {
+		const rows = cells.map(([t, z]) => ['Asha', { v: Date.parse(t) / 864e5 + 25_569, t, z }]);
+		const blob = await writeWorkbook([{ name: 'People', rows: [['Name', 'Birthday'], ...rows] }]);
+		await contacts.open({ id: 0, file: { name: 'b.xlsx', type: '', blob }, limits });
+		return (hiddenYears: boolean) => {
+			const made = contacts.fromTable({
 				ref: { book: 0, sheet: 0, header: 1 },
 				uses: [{ field: 'name' }, { field: 'birthday' }],
-				order: 'dmy'
+				order: 'dmy',
+				hiddenYears
 			});
+			return { ...made, birthdays: made.contacts.map(({ birthday }) => birthday) };
 		};
-		const typed = await birthdays(
+	};
+
+	it('leaves out the year or day that Excel adds to a birthday', async () => {
+		const read = await born(
 			['2026-03-15', 'd-mmm'],
-			['2025-12-01', '[$-409]d\\-mmm;@'],
+			['2024-12-01', '[$-409]d\\-mmm;@'],
 			['1984-03-01', 'mmm-yy'],
 			['1984-03-15', 'dd/mm/yyyy']
 		);
-		expect(typed.contacts.map(({ birthday }) => birthday)).toEqual([
-			'--03-15',
-			'--12-01',
-			'',
-			'1984-03-15'
-		]);
-		expect(typed.unread).toEqual([{ row: 4, text: '1984-03' }]);
-		// Real years, which the sheet only doesn't show.
-		const hidden = await birthdays(['1984-03-15', 'd-mmm'], ['2010-06-02', 'd-mmm']);
-		expect(hidden.contacts.map(({ birthday }) => birthday)).toEqual(['1984-03-15', '2010-06-02']);
+		const { birthdays, unread } = read(false);
+		expect(birthdays).toEqual(['--03-15', '--12-01', '', '1984-03-15']);
+		expect(unread).toEqual([{ row: 4, text: '1984-03' }]);
+	});
+
+	it('says how many years a table hides, and uses them only when told', async () => {
+		// Only the first is sure to be a year of birth. The others may be when someone typed them.
+		const read = await born(
+			['1984-03-15', 'd-mmm'],
+			['2015-06-02', 'd-mmm'],
+			['2016-07-20', 'dd/mm']
+		);
+		expect(read(false)).toMatchObject({
+			birthdays: ['1984-03-15', '--06-02', '--07-20'],
+			hidden: 2
+		});
+		expect(read(true)).toMatchObject({
+			birthdays: ['1984-03-15', '2015-06-02', '2016-07-20'],
+			hidden: 2
+		});
 	});
 });
 

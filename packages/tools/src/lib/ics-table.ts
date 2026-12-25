@@ -38,22 +38,36 @@ const HEADINGS: [RegExp, EventField][] = [
 	[/^(?:reminders?|alarm|alert|remind me|reminder minutes)$/, 'reminder']
 ];
 
-/** `rows` settle headings such as Start and End: next to a date column they often hold times. */
-export function guessEventColumns(headers: readonly string[], rows: readonly (readonly string[])[] = []): (EventField | null)[] {
-	const taken = new Set<EventField>();
-	const hasTimes = (column: number) => {
-		const texts = rows.flatMap((row) => row[column]?.trim() || []);
-		return texts.length > 0 && texts.every(readTime);
-	};
-	return headers.map((heading, i) => {
-		const text = heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
-		let field = HEADINGS.find(([pattern]) => pattern.test(text))?.[1];
-		if ((field === 'startDate' || field === 'endDate') && !/date|day/.test(text) && hasTimes(i)) field = field === 'startDate' ? 'startTime' : 'endTime';
-		if (!field || taken.has(field)) return null;
-		taken.add(field);
-		return field;
-	});
+/** What most of the cells are. One "TBA" doesn't change what the others say. */
+function holds(cells: readonly string[]): 'times' | 'dates' | null {
+	const times = cells.filter(readTime).length;
+	const dates = cells.map((cell) => splitDateTime(cell)[0]).filter((text) => readDate(text, 'dmy') || readDate(text, 'mdy')).length;
+	return times > dates ? 'times' : dates > times ? 'dates' : null;
 }
+
+/** `rows` settle headings such as Start and End, which can stand for dates or times. */
+export function guessEventColumns(headers: readonly string[], rows: readonly (readonly string[])[] = []): (EventField | null)[] {
+	const columns = headers.map((heading, i) => {
+		const text = heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+		const field = HEADINGS.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+		const open = (field === 'startDate' || field === 'endDate') && !/date|day/.test(text);
+		return { field, open, cells: open ? holds(rows.map((row) => row[i] ?? '')) : null };
+	});
+	for (const column of columns) {
+		if (!column.open || column.cells === 'dates') continue;
+		const dated = columns.some((other) => other !== column && other.field === 'startDate' && (!other.open || other.cells === 'dates'));
+		if (dated || column.cells === 'times') column.field = column.field === 'startDate' ? 'startTime' : 'endTime';
+	}
+	const taken = new Set<EventField>();
+	// A Start with dates in it says more than a column that's only called Date, so it chooses first.
+	for (const column of [...columns].sort((a, b) => Number(b.cells === 'dates') - Number(a.cells === 'dates'))) {
+		if (column.field && taken.has(column.field)) column.field = null;
+		if (column.field) taken.add(column.field);
+	}
+	return columns.map(({ field }) => field);
+}
+
+const ALL_DAY = /^(?:all|full|whole)[ -]?day$/i;
 
 /** Events belong to this century, so 4/3/26 is in 2026. */
 function readDate(text: string, order: DateOrder): string | null {
@@ -121,7 +135,8 @@ export function eventsFromTable(rows: readonly (readonly string[])[], fields: re
 		if (!endDate) return void fail(phrase('The date “{value}” can’t be read.', { value: endText }));
 		const times: Record<'start' | 'end', string | null> = { start: null, end: null };
 		for (const [side, text] of [['start', get('startTime') || startInside], ['end', get('endTime') || endInside]] as const) {
-			if (!text) continue;
+			// "All day" under Start is an event without times. After a start time, there's no telling what it means.
+			if (!text || (ALL_DAY.test(text) && !times.start)) continue;
 			times[side] = readTime(text);
 			if (!times[side]) return void fail(phrase('The time “{value}” can’t be read.', { value: text }));
 		}

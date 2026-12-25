@@ -28,6 +28,8 @@ export interface Draft {
 	every: Repeat['every'] | 'never';
 	interval: number | null;
 	days: number[];
+	/** The weekday an opened event starts on. It's one of `days`, and goes where the start goes. */
+	own: number | null;
 	on: Repeat['on'];
 	ends: 'never' | 'until' | 'count';
 	until: string;
@@ -89,6 +91,7 @@ export function blank(): Draft {
 		every: 'never',
 		interval: 1,
 		days: [],
+		own: null,
 		on: 'date',
 		ends: 'never',
 		until: '',
@@ -113,8 +116,23 @@ export function repeatChoices(draft: Draft): { on: Repeat['on']; label: UiMessag
 	}));
 }
 
+/** The days a weekly event repeats on. The first event always counts, so its day is one of them. */
+function repeatDays({ days, own, startDate }: Draft): number[] {
+	const start = parseISODate(startDate);
+	if (!start) return [];
+	const day = weekday(start);
+	// A Monday event moved to Tuesday is on Tuesdays. Monday to Friday stays as it is, because Tuesday is one of its days.
+	const kept = days.includes(day) ? days : days.filter((other) => other !== own);
+	return [...new Set([...kept, day])].sort();
+}
+
+/** Ticks or unticks a day. One that an event has moved away from stays when it's ticked again. */
+export const tickDay = ({ days, own }: Draft, day: number, on: boolean): Partial<Draft> => ({
+	days: on ? [...days, day] : days.filter((other) => other !== day),
+	own: on && day === own ? null : own
+});
+
 export function toEvent(draft: Draft): CalendarEvent {
-	const start = parseISODate(draft.startDate);
 	const { every } = draft;
 	const repeat: Repeat | null =
 		every === 'never'
@@ -122,9 +140,7 @@ export function toEvent(draft: Draft): CalendarEvent {
 			: {
 					every,
 					interval: draft.interval ?? 0,
-					// The first event always counts, so its day is one of them.
-					days:
-						every === 'week' && start ? [...new Set([...draft.days, weekday(start)])].sort() : [],
+					days: every === 'week' ? repeatDays(draft) : [],
 					on: repeatChoices(draft).some(({ on }) => on === draft.on) ? draft.on : 'date',
 					...(draft.ends === 'until' ? { until: draft.until } : {}),
 					...(draft.ends === 'count' ? { count: draft.count ?? 0 } : {})
@@ -168,8 +184,8 @@ export function toDraft(event: CalendarEvent): Draft {
 			? {
 					every: repeat.every,
 					interval: repeat.interval,
-					// The first event's own day goes where the event goes. Kept here, it would stay behind.
-					days: repeat.days.filter((day) => !start || day !== weekday(start)),
+					days: repeat.days,
+					own: start && weekday(start),
 					on: repeat.on,
 					ends:
 						repeat.until !== undefined

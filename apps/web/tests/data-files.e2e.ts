@@ -691,10 +691,25 @@ test('turns contacts into a table and back, and merges duplicates only when told
 	await tab(page, 'CSV').click();
 	await page.getByRole('combobox', { name: 'Columns' }).selectOption('outlook');
 	await expect(
-		page.getByText('One contact has details that Outlook has no column for.')
+		page.getByText('One contact has details that this kind of file has no place for.')
 	).toBeVisible();
 	await settled(page);
 	expect((await save(page, 'Save contacts'))[1].toString()).toContain('Nickname: Ash');
+
+	// What Excel stores when someone types 15-Mar in 2026.
+	const typed = { t: 'n', v: 46_096, z: 'd-mmm' };
+	const people = workbook({
+		People: [
+			['Name', 'Birthday'],
+			['Asha', typed]
+		]
+	});
+	await picker(page).setInputFiles(upload('people.xlsx', people));
+	await expect(page.getByText('Dates with a hidden year: 1.')).toBeVisible();
+	await settled(page);
+	expect((await save(page, 'Save contacts'))[1].toString()).toContain(':1604-03-15');
+	await page.getByRole('checkbox', { name: 'Leave out the hidden years' }).uncheck();
+	expect((await save(page, 'Save contacts'))[1].toString()).toContain('BDAY:2026-03-15');
 });
 
 test('makes calendar events that keep their time when the clocks change @smoke', async ({
@@ -728,6 +743,21 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 	await page.getByRole('textbox', { name: 'Title' }).fill('');
 	await button(page, 'Save changes').click();
 	await expect(page.getByRole('alert')).toHaveText('Give the event a title.');
+	await button(page, 'Cancel').click();
+
+	const monday = page.getByRole('checkbox', { name: 'Monday' });
+	const wednesday = page.getByRole('checkbox', { name: 'Wednesday' });
+	await button(page, 'Change Team call, weekly').click();
+	await wednesday.check();
+	await button(page, 'Save changes').click();
+	await button(page, 'Change Team call, weekly').click();
+	// Monday stays when the event moves to another of its days, and goes along to any other.
+	await page.getByLabel('Starts').fill('2026-03-04');
+	await expect(wednesday).toBeDisabled();
+	await expect(monday).toBeChecked();
+	await page.getByLabel('Starts').fill('2026-03-03');
+	await expect(monday).not.toBeChecked();
+	await expect(wednesday).toBeChecked();
 	await button(page, 'Cancel').click();
 
 	await tab(page, 'Check a file').click();

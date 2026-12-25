@@ -228,6 +228,17 @@ describe('events from a table', () => {
 		expect(problems).toEqual([]);
 		expect(events).toMatchObject([{ startDate: '2026-03-03', startTime: '07:00', endTime: '08:00' }, { startDate: '2026-03-05', allDay: true }]);
 		expect(guessEventColumns(['Event', 'From', 'To'], [['Trip', '3 March 2026', '5 March 2026 18:00']])).toEqual(['title', 'startDate', 'endDate']);
+		// The day someone asked for leave, and the days they're away.
+		expect(guessEventColumns(['Event', 'Date', 'From', 'To'], [['Leave', '1 March 2026', '3/25/2026', '3/27/2026']])).toEqual(['title', null, 'startDate', 'endDate']);
+	});
+
+	it.each(['All day', 'TBA', 'noon', '9'])('keeps the times of a timetable that has “%s” under Start', (odd) => {
+		// After a start time, "All day" could mean either, so that's always reported.
+		const rows = [['Maths', '3 March 2026', '9:00', '10:00'], ['Sports', '4 March 2026', odd, ''], ['Art', '5 March 2026', '11:00', '12:00'], ['Trip', '6 March 2026', '9:00', 'All day']];
+		const { events, problems } = eventsFromTable(rows, guessEventColumns(['Event', 'Date', 'Start', 'End'], rows), { order: 'dmy', zone: '', numbers: [2, 3, 4, 5] });
+		const sports = odd === 'All day' ? [{ title: 'Sports', allDay: true, startDate: '2026-03-04' }] : [];
+		expect(events).toMatchObject([{ title: 'Maths', allDay: false, startTime: '09:00', endTime: '10:00' }, ...sports, { title: 'Art', allDay: false, startTime: '11:00', endTime: '12:00' }]);
+		expect(problems.map(({ row, message }) => `${row} ${renderMessage(message)}`)).toEqual([...(sports.length ? [] : [`3 The time “${odd}” can’t be read.`]), '5 The time “All day” can’t be read.']);
 	});
 
 	it('works out the order of dates, or says that it can’t', () => {

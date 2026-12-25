@@ -253,17 +253,25 @@ function labelOf(property: Property, label: string | undefined, phone: boolean):
 }
 
 const isPreferred = (property: Property) => property.params.some(([name, value]) => (name === 'TYPE' && value.toLowerCase() === 'pref') || name === 'PREF');
-const DROPPED = new Set(['VERSION', 'PRODID', 'REV', 'X-ABLABEL', 'X-ABADR', 'LABEL', 'BEGIN', 'END', 'PROFILE', 'SORT-STRING']);
+const DROPPED = new Set(['VERSION', 'PRODID', 'REV', 'X-ABLABEL', 'X-ABADR', 'BEGIN', 'END', 'PROFILE', 'SORT-STRING']);
 
 /** A name from its parts, for cards and tables that only have those. */
 export const fullName = (c: Contact) => [c.prefix, c.given, c.middle, c.family, c.suffix].filter(Boolean).join(' ');
 export const displayName = (c: Contact) => c.name || fullName(c) || c.nickname || c.company || c.emails[0]?.value || c.phones[0]?.value || '';
+export const addressText = (a: PostalAddress) => [a.street, a.extra, a.box, a.city, a.region, a.postcode, a.country].filter(Boolean).join(', ');
+const valuesOf = (...lists: Labelled[][]) => lists.flat().map(({ value }) => value);
+/** All about someone in one line, for the notes of the person whose card theirs is in. */
+const inWords = (c: Contact) => [...new Set([displayName(c), c.nickname, c.title, c.department, c.company, ...valuesOf(c.phones, c.emails), ...c.addresses.map(addressText), ...valuesOf(c.urls), c.birthday, c.notes.replace(/\s+/g, ' ')])].filter(Boolean).join(', ');
 
 function toContact(card: Property[], old: boolean): Contact {
 	const contact = emptyContact();
 	const labels = new Map(card.filter((p) => p.group && p.name === 'X-ABLABEL').map((p) => [p.group, unescape(p.value, old)]));
 	const text = (p: Property) => unescape(p.value, old);
 	const labelled = (p: Property, value: string, phone = false): Labelled => ({ value, type: labelOf(p, labels.get(p.group), phone), ...(isPreferred(p) ? { preferred: true as const } : {}) });
+	const notes: string[] = [];
+	const groups = new Set<string>();
+	/** Addresses as they'd be on an envelope, usually next to the same one in parts. */
+	const envelopes: { type: string; street: string }[] = [];
 	/** For fields with room for one value. A second nickname, say, is kept as it came. */
 	const single = (field: 'name' | 'nickname' | 'title' | 'birthday' | 'anniversary', value: string, p: Property) => {
 		if (!contact[field]) contact[field] = value;
@@ -300,9 +308,12 @@ function toContact(card: Property[], old: boolean): Contact {
 			}
 			case 'ADR': {
 				const [box = '', extra = '', street = '', city = '', region = '', postcode = '', country = ''] = fields(p.value, old);
-				if (box || extra || street || city || region || postcode || country) contact.addresses.push({ type: labelOf(p, labels.get(p.group), false), box, extra, street, city, region, postcode, country });
+				const type = labelOf(p, labels.get(p.group), false);
+				if (box || extra || street || city || region || postcode || country) contact.addresses.push({ type, box, extra, street, city, region, postcode, country });
+				else envelopes.push({ type, street: p.params.find(([name]) => name === 'LABEL')?.[1] ?? '' });
 				break;
 			}
+			case 'LABEL': envelopes.push({ type: labelOf(p, labels.get(p.group), false), street: text(p) }); break;
 			case 'URL': if (text(p)) contact.urls.push(labelled(p, text(p))); break;
 			case 'BDAY': single('birthday', dateText(text(p), p.params.find(([name]) => name === 'X-APPLE-OMIT-YEAR')?.[1]), p); break;
 			case 'ANNIVERSARY': case 'X-ANNIVERSARY': case 'X-MS-ANNIVERSARY': case 'X-EVOLUTION-ANNIVERSARY': single('anniversary', dateText(text(p), undefined), p); break;
@@ -318,12 +329,29 @@ function toContact(card: Property[], old: boolean): Contact {
 				else contact.other.push(otherOf(p, undefined));
 				break;
 			}
-			case 'NOTE': contact.notes = [contact.notes, text(p)].filter(Boolean).join('\n'); break;
-			case 'CATEGORIES': case 'X-CATEGORIES': contact.groups.push(...fields(p.value, old, ',').filter((group) => group && !contact.groups.includes(group))); break;
-			case 'PHOTO': contact.photo ??= photoOf(p, old); break;
+			case 'NOTE': notes.push(text(p)); break;
+			case 'CATEGORIES': case 'X-CATEGORIES': for (const group of fields(p.value, old, ',')) groups.add(old ? group.replace(/\\,/g, ',') : group); break;
+			case 'PHOTO': {
+				const photo = photoOf(p, old);
+				if (photo && !contact.photo) contact.photo = photo;
+				else if (p.value && !(photo && JSON.stringify(photo) === JSON.stringify(contact.photo))) contact.other.push(otherOf(p, labels.get(p.group)));
+				break;
+			}
+			// In version 2.1 the assistant's card comes after it, and is read by parseVcards().
+			case 'AGENT': if (p.value) contact.other.push(otherOf(p, labels.get(p.group))); break;
 			default: if (!DROPPED.has(p.name)) contact.other.push(otherOf(p, labels.get(p.group)));
 		}
 	}
+	const bare = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+	// Nobody has more addresses than that, and comparing each with each would take long.
+	const inParts = contact.addresses.slice(0, 50).map((a) => ({ type: a.type, street: bare(a.street), all: bare(addressText(a)) }));
+	for (const { type, street } of envelopes) {
+		const said = inParts.some((a) => (a.street ? a.type === type || bare(street).includes(a.street) : a.all.includes(bare(street))));
+		if (street && !said) contact.addresses.push({ type, box: '', extra: '', street, city: '', region: '', postcode: '', country: '' });
+	}
+	groups.delete('');
+	contact.groups = [...groups];
+	contact.notes = notes.filter(Boolean).join('\n');
 	contact.name ||= fullName(contact);
 	return contact;
 }
@@ -355,28 +383,26 @@ export function parseVcards(bytes: Uint8Array): VcardFile {
 	else if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) data = bytes.subarray(3);
 	const lines = unfold(latin1.decode(data));
 	const result: VcardFile = { contacts: [], versions: [], unread: [], cut: false };
-	let card: Property[] | null = null;
-	let depth = 0;
+	/** The open card, and the ones inside it: assistants, in version 2.1. */
+	const open: Property[][] = [];
+	/** What those say, for the notes. */
+	const inside: string[] = [];
 	for (const { text, number } of lines) {
-		if (/^(?:[\w-]+\.)?begin:vcard\s*$/i.test(text)) {
-			// A card without an end, followed by another one.
-			if (card && !card.some((p) => p.name === 'AGENT')) {
-				finish(card);
-				depth = 0;
-			}
-			if (++depth === 1) card = [];
+		const begin = /^(?:[\w-]+\.)?(agent(?:;[^:]*)?:\s*)?begin:vcard\s*$/i.exec(text);
+		if (begin) {
+			const before = open.at(-1)?.at(-1);
+			// Only an assistant's card is inside another. Before any other, an end is missing.
+			if (!begin[1] && (before?.name !== 'AGENT' || before.value)) while (open.length) end();
+			open.push([]);
 			continue;
 		}
 		if (/^(?:[\w-]+\.)?end:vcard\s*$/i.test(text)) {
-			if (depth === 1 && card) {
-				finish(card);
-				card = null;
-			}
-			depth = Math.max(0, depth - 1);
+			end();
 			continue;
 		}
-		// Cards inside cards are assistants from version 2.1. Text outside any card is left over from other formats.
-		if (!card || depth > 1) continue;
+		const card = open.at(-1);
+		// Text outside any card is left over from other formats.
+		if (!card) continue;
 		const property = readProperty(text);
 		if (property) card.push(property);
 		else {
@@ -386,18 +412,21 @@ export function parseVcards(bytes: Uint8Array): VcardFile {
 			else result.unread.push(number);
 		}
 	}
-	if (card) {
-		finish(card);
-		result.cut = true;
-	}
+	result.cut = open.length > 0;
+	while (open.length) end();
 	if (!result.contacts.length) throw new ToolError('No contacts were found in this file.', 'A .vcf file has a BEGIN:VCARD line for each contact.');
 	return result;
 
-	function finish(properties: Property[]) {
+	function end() {
+		const card = open.pop();
+		if (!card) return;
+		const version = card.find((p) => p.name === 'VERSION')?.value.trim() || (open.length ? '2.1' : '3.0');
+		const contact = toContact(card, version.startsWith('2'));
+		if (open.length) return void inside.push(`Assistant: ${inWords(contact)}`);
+		contact.notes = [contact.notes, ...inside.splice(0)].filter(Boolean).join('\n');
 		if (result.contacts.length === MAX_CONTACTS) throw new ToolError('This file has more than 50,000 contacts, the most that can be opened at once.', 'Export them in smaller groups.');
-		const version = properties.find((p) => p.name === 'VERSION')?.value.trim() || '3.0';
 		if (!result.versions.includes(version)) result.versions.push(version);
-		result.contacts.push(toContact(properties, version.startsWith('2')));
+		result.contacts.push(contact);
 	}
 }
 
@@ -420,6 +449,17 @@ function quoted(head: string, value: string): string {
 }
 
 const PHONE_TYPES: Record<string, string> = { mobile: 'CELL', home: 'HOME', work: 'WORK', fax: 'FAX', pager: 'PAGER', main: 'MAIN', car: 'CAR' };
+/** Version 2.1 can only write a label in English letters. */
+const ENGLISH = /^[\w -]*$/;
+
+/** What the other labels say, for the notes: Phone (दुकान): 98765 43210. */
+function labelsInWords(c: Contact): string[] {
+	const lists: [what: string, items: Labelled[]][] = [['Phone', c.phones], ['Email', c.emails], ['Address', c.addresses.map((a) => ({ value: addressText(a), type: a.type }))], ['Website', c.urls]];
+	return lists.flatMap(([what, items]) => items.filter(({ type }) => !ENGLISH.test(type)).map(({ type, value }) => `${what} (${type}): ${value}`));
+}
+
+/** How many contacts have labels that go into the notes in version 2.1. */
+export const notedInOld = (contacts: readonly Contact[]): number => contacts.filter((c) => labelsInWords(c).length).length;
 
 export function writeVcard(contact: Contact, version: VcardVersion): string {
 	const old = version === '2.1';
@@ -430,6 +470,8 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 		const text = value.replace(/\r\n?/g, '\n');
 		lines.push(!old ? foldLine(`${head}:${text.replace(/\n/g, '\\n')}`) : /^[\x20-\x7e]*$/.test(text) ? `${head}:${text}` : quoted(head, text));
 	};
+	/** Base64 in version 2.1 is indented, and a blank line ends it. */
+	const addFile = (head: string, data: string) => lines.push(`${head}:\r\n${data.replace(/.{1,74}/g, ' $&\r\n')}`);
 	let items = 0;
 	const typed = (name: string, type: string, preferred: boolean, value: string, extra: string[] = []) => {
 		const words = type.split(' ');
@@ -437,8 +479,8 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 		const types = [...extra, ...(known ? words.map((word) => PHONE_TYPES[word]!) : []), ...(preferred && version !== '4.0' ? ['PREF'] : [])];
 		const params = old ? types.map((t) => `;${t}`).join('') : types.length ? `;TYPE=${(version === '4.0' ? types.map((t) => t.toLowerCase()) : types).join(',')}` : '';
 		const pref = preferred && version === '4.0' ? ';PREF=1' : '';
-		if (known || type === 'other' || !type) return add(name + params + pref, value);
-		if (old) return add(`${name}${params};X-${type.replace(/[^\w-]+/g, '-')}`, value);
+		if (known || type === 'other' || !type || (old && !ENGLISH.test(type))) return add(name + params + pref, value);
+		if (old) return add(`${name}${params};X-${type.replace(/ +/g, '-')}`, value);
 		const item = `item${++items}`;
 		add(`${item}.${name}${params}${pref}`, value);
 		add(`${item}.X-ABLabel`, escape(type));
@@ -475,15 +517,16 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 			add(`item${items}.X-ABLabel`, '_$!<Anniversary>!$_');
 		}
 	}
-	if (contact.groups.length) add('CATEGORIES', contact.groups.map(escape).join(','));
-	if (contact.notes) add('NOTE', escape(contact.notes));
+	if (contact.groups.length) add('CATEGORIES', contact.groups.map((group) => (old ? escape(group).replace(/,/g, '\\,') : escape(group))).join(','));
+	const notes = [contact.notes, ...(old ? labelsInWords(contact) : [])].filter(Boolean).join('\n');
+	if (notes) add('NOTE', escape(notes));
 	if (contact.photo) {
 		if ('url' in contact.photo) add(version === '3.0' ? 'PHOTO;VALUE=uri' : old ? 'PHOTO;VALUE=URL' : 'PHOTO', contact.photo.url);
 		else {
 			const { type, data } = contact.photo;
 			const kind = type.replace(/^image\//, '').toUpperCase();
 			if (version === '4.0') lines.push(foldLine(`PHOTO:data:${type};base64,${data}`));
-			else if (old) lines.push(`PHOTO;ENCODING=BASE64;${kind}:`, ...(data.match(/.{1,74}/g) ?? []).map((part) => ` ${part}`), '');
+			else if (old) addFile(`PHOTO;ENCODING=BASE64;${kind}`, data);
 			else lines.push(foldLine(`PHOTO;ENCODING=b;TYPE=${kind}:${data}`));
 		}
 	}
@@ -493,10 +536,10 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 			const clean = value.replace(/[\r\n]+/g, ' ').replace(/"/g, "'");
 			return old && key === 'TYPE' ? `;${clean.replace(/[^\w-]+/g, '-')}` : `;${key}=${/[,;:]/.test(clean) ? `"${clean}"` : clean}`;
 		}).join('');
-		const head = (label && !old ? `item${++items}.` : '') + other + shown + (binary ? (old ? ';ENCODING=BASE64' : ';ENCODING=b') : '');
-		if (binary && old) lines.push(`${head}:`, ...(raw.match(/.{1,74}/g) ?? []).map((part) => ` ${part}`), '');
+		const head = (label ? `item${++items}.` : '') + other + shown + (binary ? (old ? ';ENCODING=BASE64' : ';ENCODING=b') : '');
+		if (binary && old) addFile(head, raw);
 		else add(head, raw);
-		if (label && !old) add(`item${items}.X-ABLabel`, escape(label));
+		if (label) add(`item${items}.X-ABLabel`, escape(label));
 	}
 	lines.push('END:VCARD');
 	return lines.join('\r\n') + '\r\n';

@@ -11,6 +11,7 @@
 		reminders,
 		reminderWords,
 		repeatChoices,
+		tickDay,
 		toDraft,
 		toEvent,
 		type Draft
@@ -190,12 +191,9 @@
 				<label class="check">
 					<input
 						type="checkbox"
-						checked={draft.days.includes(day) || day === weekday(first)}
+						checked={event.repeat?.days.includes(day)}
 						disabled={day === weekday(first)}
-						onchange={(e) =>
-							(draft.days = e.currentTarget.checked
-								? [...draft.days, day]
-								: draft.days.filter((other) => other !== day))}
+						onchange={(e) => Object.assign(draft, tickDay(draft, day, e.currentTarget.checked))}
 					/>
 					{tr(WEEKDAYS[day])}
 				</label>
