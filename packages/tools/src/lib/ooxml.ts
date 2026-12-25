@@ -1,6 +1,6 @@
 /** Opens Office files (DOCX, PPTX, XLSX) as what they are: ZIP archives of XML. Pure JavaScript, so it also runs in workers. */
 import { phrase, ToolError } from '@tiffin/core';
-import { unzipSync, type UnzipFileInfo } from 'fflate';
+import { unzipSync, zipSync, type UnzipFileInfo } from 'fflate';
 
 // ── XML ────────────────────────────────────────────────────────────────────
 
@@ -41,12 +41,35 @@ const decodeText = (text: string) =>
 			})
 		: text;
 
-const ATTRIBUTE = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const isSpace = (c: string | undefined) => c === ' ' || c === '\n' || c === '\t' || c === '\r';
+
+/** The attributes in a tag, one after the other. A regular expression takes far too long over a tag made to be slow. */
+function* attributesIn(text: string): Generator<[key: string, value: string]> {
+	for (let i = 0; i < text.length; ) {
+		while (isSpace(text[i])) i++;
+		const from = i;
+		while (i < text.length && text[i] !== '=' && !isSpace(text[i])) i++;
+		const key = text.slice(from, i);
+		while (isSpace(text[i])) i++;
+		if (text[i] !== '=') continue;
+		i++;
+		while (isSpace(text[i])) i++;
+		const quote = text[i];
+		if (quote !== '"' && quote !== "'") continue;
+		const end = text.indexOf(quote, i + 1);
+		if (end < 0) return;
+		if (key) yield [key, text.slice(i + 1, end)];
+		i = end + 1;
+	}
+}
+
 const KEEPS_SPACES = new Set(['w:t', 'w:delText', 'w:instrText', 'a:t', 'm:t']);
 const DEEPEST = 400;
+/** Every element takes far more room in memory than in the file. Even very long documents have a tenth of this. */
+const ELEMENTS_LIMIT = 3_000_000;
 
-/** Entities a file defines for itself are ignored and nothing is ever fetched. */
-export function parseXml(text: string): Xml {
+/** Entities a file defines for itself are ignored and nothing is ever fetched. `budget`: how many elements there can still be. */
+export function parseXml(text: string, budget = { elements: ELEMENTS_LIMIT }): Xml {
 	const root: Xml = { name: '', attrs: {}, children: [] };
 	const stack: { node: Xml; raw: string; scope: Map<string, string> }[] = [{ node: root, raw: '', scope: new Map([['xml', 'xml']]) }];
 	const broken = () => new ToolError('Part of this file is damaged.', 'Open it in the app that made it and save it again.');
@@ -101,13 +124,13 @@ export function parseXml(text: string): Xml {
 			let { scope } = top;
 			const pairs: [string, string][] = [];
 			if (space > 0)
-				for (const [, key, double, single] of tag.slice(space).matchAll(ATTRIBUTE)) {
-					const value = decodeText(double ?? single ?? '');
-					if (key === 'xmlns' || key!.startsWith('xmlns:')) {
+				for (const [key, raw] of attributesIn(tag.slice(space))) {
+					const value = decodeText(raw);
+					if (key === 'xmlns' || key.startsWith('xmlns:')) {
 						if (scope === top.scope) scope = new Map(scope);
-						const own = key === 'xmlns' ? '' : key!.slice(6);
+						const own = key === 'xmlns' ? '' : key.slice(6);
 						scope.set(own, prefixFor(value, own));
-					} else pairs.push([key!, value]);
+					} else pairs.push([key, value]);
 				}
 			const named = (name: string, attribute: boolean) => {
 				const colon = name.indexOf(':');
@@ -118,6 +141,7 @@ export function parseXml(text: string): Xml {
 				const prefix = name.slice(0, colon);
 				return `${scope.get(prefix) ?? prefix}${name.slice(colon)}`;
 			};
+			if (--budget.elements < 0) throw new ToolError('This file is too large to open here.', 'Split it into smaller files first.');
 			const node: Xml = { name: named(raw, false), attrs: {}, children: [] };
 			for (const [key, value] of pairs) node.attrs[named(key, true)] = value;
 			top.node.children.push(node);
@@ -195,6 +219,9 @@ export class OfficePackage {
 	readonly main: string;
 	private readonly parsed = new Map<string, Xml | undefined>();
 	private readonly relations = new Map<string, Map<string, Relation>>();
+	/** Pictures and other data unpacked so far. */
+	private unpacked = 0;
+	private readonly budget = { elements: ELEMENTS_LIMIT };
 
 	private constructor(
 		private readonly bytes: Uint8Array,
@@ -243,7 +270,7 @@ export class OfficePackage {
 		const key = keyOf(path);
 		if (!this.parsed.has(key)) {
 			const data = this.texts.get(key);
-			this.parsed.set(key, data && elements(parseXml(decodeXml(data)))[0]);
+			this.parsed.set(key, data && elements(parseXml(decodeXml(data), this.budget))[0]);
 			// The tree replaces the text, which is just as large.
 			this.texts.set(key, new Uint8Array());
 		}
@@ -272,10 +299,25 @@ export class OfficePackage {
 		return undefined;
 	}
 
+	/** A part's text as it is in the file. Only before it is read as XML. */
+	source(path: string): string {
+		return decodeXml(this.texts.get(keyOf(path)) ?? new Uint8Array());
+	}
+
+	/**
+	 * The file again with only its XML, which was checked to have a reasonable size. For libraries that would unpack
+	 * everything, pictures too, however large it is.
+	 */
+	withoutMedia(): Uint8Array {
+		return zipSync(unzipSync(this.bytes, { filter: ({ name }) => this.texts.has(keyOf(name)) }), { level: 0 });
+	}
+
 	/** Pictures and other data, read only when they are needed. */
 	data(path: string): Uint8Array | undefined {
 		const info = this.media.get(keyOf(path));
-		if (!info || info.originalSize > MEDIA_LIMIT) return undefined;
+		if (!info) return undefined;
+		this.unpacked += info.originalSize;
+		if (this.unpacked > MEDIA_LIMIT) throw new ToolError('The pictures in this file are too large to open here.', 'Save a copy with smaller pictures and try that.');
 		try {
 			return Object.values(unzipSync(this.bytes, { filter: ({ name }) => name === info.name }))[0];
 		} catch {

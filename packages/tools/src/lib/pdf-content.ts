@@ -37,24 +37,26 @@ export function skipSpace(bytes: Uint8Array, i: number): number {
 	return i;
 }
 
-function skipString(bytes: Uint8Array, i: number): number {
+/** Past a string and the brackets in it, or `to` when it never closes. */
+function skipString(bytes: Uint8Array, i: number, to = bytes.length): number {
 	let depth = 0;
-	for (; i < bytes.length; i++) {
+	for (; i < to; i++) {
 		const c = bytes[i];
 		if (c === 0x5c) i++;
 		else if (c === 0x28) depth++;
 		else if (c === 0x29 && --depth === 0) return i + 1;
 	}
-	return bytes.length;
+	return to;
 }
 
-/** Past an array or dictionary and whatever is nested in it. -1 when it never closes. */
-export function skipNested(bytes: Uint8Array, i: number): number {
+/** Past a string, an array or a dictionary and whatever is nested in it. -1 when it doesn't close before `to`. */
+export function skipNested(bytes: Uint8Array, i: number, to = bytes.length): number {
 	let depth = 0;
-	while (i < bytes.length) {
+	while (i < to) {
 		const c = bytes[i]!;
 		if (c === 0x28) {
-			i = skipString(bytes, i);
+			i = skipString(bytes, i, to);
+			if (!depth) return i < to || bytes[to - 1] === 0x29 ? i : -1;
 			continue;
 		}
 		if (c === 0x25) {
@@ -70,7 +72,8 @@ export function skipNested(bytes: Uint8Array, i: number): number {
 		} else if (c === 0x3c) {
 			// A hex string. Its end can touch the end of the dictionary: <feff>>>
 			const end = bytes.indexOf(0x3e, i);
-			i = end < 0 ? bytes.length : end + 1;
+			if (end < 0 || end >= to) return -1;
+			i = end + 1;
 			if (!depth) return i;
 			continue;
 		} else if (c === 0x3e && bytes[i] === 0x3e) {
@@ -87,8 +90,15 @@ export function parseObject(bytes: Uint8Array, context: PDFContext): PDFObject {
 	return PDFObjectParser.forBytes(bytes, context).parseObject();
 }
 
-/** Reads content operators in order. Damaged syntax is skipped, never thrown. */
-export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): void {
+const OPERATORS = new Set('b B b* B* BDC BI BMC BT BX c cm CS cs d d0 d1 Do DP EMC ET EX f F f* G g gs h i j J K k l m M MP n q Q re RG rg ri s S SC sc SCN scn sh T* Tc Td TD Tf Tj TJ TL Tm Tr Ts Tw Tz v w W W* y \' "'.split(' '));
+/** Values in each pixel of an inline image. */
+const VALUES: Record<string, number> = { '/G': 1, '/DeviceGray': 1, '/CalGray': 1, '/RGB': 3, '/DeviceRGB': 3, '/CMYK': 4, '/DeviceCMYK': 4 };
+
+/**
+ * Reads content operators in order. Damaged syntax is skipped, never thrown. False when it had to stop before the
+ * end: at an image in the content that doesn't say where it ends.
+ */
+export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): boolean {
 	const length = bytes.length;
 	let i = 0;
 	let start = -1;
@@ -153,9 +163,26 @@ export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): 
 		return sign * value;
 	}
 
+	/** Whether drawing instructions follow. "EI" can also turn up inside an image's data. */
+	function readsOn(from: number): boolean {
+		const back = i;
+		i = skipSpace(bytes, from);
+		let count = 0;
+		while (i < length && count < 40 && operand() !== undefined) {
+			i = skipSpace(bytes, i);
+			count++;
+		}
+		const at = i;
+		while (regular(i)) i++;
+		const fits = at < length ? OPERATORS.has(word(at, i)) : !count;
+		i = back;
+		return fits;
+	}
+
 	function inlineImage(): NonNullable<ContentOp['image']> | undefined {
 		const from = i;
 		let known: number | undefined;
+		const about = new Map<string, number | string | null>();
 		for (;;) {
 			i = skipSpace(bytes, i);
 			if (i >= length) return undefined;
@@ -165,30 +192,43 @@ export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): 
 			if (key === undefined || i >= length) return undefined;
 			const value = operand();
 			if (value === undefined) return undefined;
-			if ((key === '/L' || key === '/Length') && typeof value === 'number') known = value;
+			if (typeof key === 'string') about.set(key, value);
 		}
 		const dict: [number, number] = [from, i];
 		// One space or line end belongs to ID; the data follows.
 		const data = i + (bytes[i + 2] === 13 && bytes[i + 3] === 10 ? 4 : 3);
 		const marks = (at: number) => bytes[at] === 0x45 && bytes[at + 1] === 0x49 && !regular(at + 2);
-		if (known !== undefined) {
-			let at = data + known;
+		const image = (end: number, mark: number) => {
+			i = mark + 2;
+			return { dict, data: [data, end] as [number, number] };
+		};
+		const either = (long: string, short: string) => about.get(long) ?? about.get(short);
+		const size = (long: string, short: string, usual = 0) => {
+			const value = either(long, short) ?? usual;
+			return typeof value === 'number' ? value : 0;
+		};
+		const filter = either('/Filter', '/F');
+		if (size('/Length', '/L')) known = data + size('/Length', '/L');
+		else if (filter === '/ASCIIHexDecode' || filter === '/AHx') known = bytes.indexOf(0x3e, data) + 1 || undefined;
+		else if (filter === undefined) {
+			// Without compression, its size says how much there is.
+			const values = about.has('/ImageMask') || about.has('/IM') ? 1 : (VALUES[String(either('/ColorSpace', '/CS'))] ?? 0);
+			const row = Math.ceil((size('/Width', '/W') * values * (values ? size('/BitsPerComponent', '/BPC', 1) : 0)) / 8);
+			known = data + row * size('/Height', '/H') || undefined;
+		}
+		if (known !== undefined && known > data) {
+			let at = known;
 			while (isWhite(bytes[at])) at++;
-			if (marks(at)) {
-				i = at + 2;
-				return { dict, data: [data, data + known] };
-			}
+			if (marks(at)) return image(known, at);
 		}
-		for (let at = data; at < length - 1; at++) {
-			if (!marks(at) || (at > data && !isWhite(bytes[at - 1]))) continue;
-			// "EI" can turn up inside binary data. What follows the real one reads as text.
-			let text = true;
-			for (let k = at + 2; k < Math.min(length, at + 18) && text; k++) text = isWhite(bytes[k]) || (bytes[k]! >= 0x20 && bytes[k]! < 0x7f);
-			if (!text) continue;
-			i = at + 2;
-			return { dict, data: [data, Math.max(data, at - 1)] };
+		let last = -1;
+		for (let at = bytes.indexOf(0x45, data); at >= 0; at = bytes.indexOf(0x45, at + 1)) {
+			if (!marks(at)) continue;
+			last = at;
+			if (readsOn(at + 2)) break;
 		}
-		return undefined;
+		if (last < 0) return undefined;
+		return image(last > data && isWhite(bytes[last - 1]) ? last - 1 : last, last);
 	}
 
 	while (i < length) {
@@ -213,19 +253,24 @@ export function readContent(bytes: Uint8Array, visit: (op: ContentOp) => void): 
 		if (op.name === 'BI') {
 			op.image = inlineImage();
 			// Without an end the rest of the stream can't be told from image data.
-			if (!op.image) return;
+			if (!op.image) return false;
 			op.end = i;
 		}
 		visit(op);
 		start = -1;
 		args = [];
 	}
+	return true;
 }
 
 export interface Decoded {
 	bytes: Uint8Array;
 	/** False when the data stops early or is damaged: `bytes` is what came before that. */
 	whole: boolean;
+	/** Only when asked for: whether the data fits the checksum stored with it. Undefined when it has none. */
+	sound?: boolean;
+	/** It isn't damaged but too large to unpack, so there are no bytes. */
+	large?: boolean;
 }
 
 export function joinBytes(parts: Uint8Array[]): Uint8Array {
@@ -238,35 +283,74 @@ export function joinBytes(parts: Uint8Array[]): Uint8Array {
 	return out;
 }
 
-/** Inflate as much as there is. */
-export function inflate(data: Uint8Array): Decoded {
+function adler32(bytes: Uint8Array): number {
+	let a = 1;
+	let b = 0;
+	for (let i = 0; i < bytes.length; ) {
+		// As many steps as fit before the sums outgrow 32 bits.
+		for (const end = Math.min(bytes.length, i + 3800); i < end; i++) b += a += bytes[i]!;
+		a %= 65521;
+		b %= 65521;
+	}
+	return ((b << 16) | a) >>> 0;
+}
+
+/** The checksum ends the data, though a line end or two may follow. */
+function fitsChecksum(data: Uint8Array, bytes: Uint8Array): boolean {
+	const sum = adler32(bytes);
+	const view = new DataView(data.buffer, data.byteOffset, data.length);
+	return [4, 5, 6].some((back) => data.length >= back && view.getUint32(data.length - back) === sum);
+}
+
+/** A small file can unpack to more than fits in memory. */
+const LARGEST = 256 * 1024 * 1024;
+/** Deflate can't make data smaller than this. */
+const DENSEST = 1032;
+
+/** Inflate as much as there is. The library ignores the checksum, so a changed byte can go unnoticed: `check` compares it. */
+export function inflate(data: Uint8Array, check = false): Decoded {
 	let from = 0;
 	while (from < 2 && (data[from] === 10 || data[from] === 13)) from++;
 	const body = from ? data.subarray(from) : data;
+	const complete = (bytes: Uint8Array): Decoded => ({ bytes, whole: true, ...(check ? { sound: fitsChecksum(body, bytes) } : {}) });
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	const reader = () =>
+		new Unzlib((chunk) => {
+			if (chunk.length) parts.push(chunk);
+			size += chunk.length;
+			if (size > LARGEST) throw new RangeError();
+		});
+	const small = body.length * DENSEST <= LARGEST;
 	try {
-		return { bytes: unzlibSync(body), whole: true };
+		if (small) return complete(unzlibSync(body));
+		const stream = reader();
+		for (let i = 0; i < body.length; i += 65536) stream.push(body.slice(i, i + 65536), i + 65536 >= body.length);
+		return complete(joinBytes(parts));
 	} catch {
 		// Fall through to what can still be read.
+		if (size > LARGEST) return { bytes: new Uint8Array(), whole: false, large: true };
+		parts.length = size = 0;
 	}
-	const parts: Uint8Array[] = [];
+	if (small && body.length > 2)
+		try {
+			// A broken two-byte header, or a checksum that was cut off, around data that is all there.
+			const bytes = inflateSync(body.subarray(2));
+			return { bytes, whole: true, ...(check && fitsChecksum(body, bytes) ? { sound: true } : {}) };
+		} catch {
+			// It isn't.
+		}
+	// Acrobat doesn't always finish its data. It leaves it open after an empty block, which counts as an end too.
+	let open = [4, 5, 6].some((back) => body.length >= back && body[body.length - back] === 0 && body[body.length - back + 1] === 0 && body[body.length - back + 2] === 255 && body[body.length - back + 3] === 255);
 	try {
-		const stream = new Unzlib((chunk) => {
-			if (chunk.length) parts.push(chunk);
-		});
+		const stream = reader();
 		// Small pieces, as a piece that turns out damaged is lost entirely.
 		for (let i = 0; i < body.length; i += 128) stream.push(body.slice(i, i + 128));
 	} catch {
 		// Damaged from here on.
+		open = false;
 	}
-	if (!parts.length && body.length > 2) {
-		try {
-			// A broken two-byte header in front of data that is otherwise fine.
-			return { bytes: inflateSync(body.subarray(2)), whole: true };
-		} catch {
-			// Nothing readable.
-		}
-	}
-	return { bytes: joinBytes(parts), whole: false };
+	return { bytes: joinBytes(parts), whole: open };
 }
 
 function parameter(params: PDFObject | undefined, key: string, fallback: number): number {
@@ -315,19 +399,27 @@ export function filtersOf(dict: PDFDict): string[] {
 
 const UNREADABLE = (): Decoded => ({ bytes: new Uint8Array(), whole: false });
 
-/** Undo the text and compression filters. Null when one needs an image decoder (JPEG, JPEG 2000, fax…). Never throws. */
-export function decodeStream(stream: PDFStream): Decoded | null {
+/**
+ * Undo the text and compression filters, up to the first that needs an image decoder (JPEG, JPEG 2000, fax…), which
+ * `rest` names. Never throws.
+ */
+export function unfilter(stream: PDFStream, check = false): Decoded & { rest?: string } {
 	const { dict } = stream;
 	const params = dict.lookup(n('DecodeParms')) ?? dict.lookup(n('DP'));
 	let bytes = stream.getContents();
 	let whole = true;
+	let sound: boolean | undefined;
+	// Nothing at all, rather than data that stops early.
+	if (!bytes.length) return { bytes, whole };
 	for (const [i, filter] of filtersOf(dict).entries()) {
 		const own = params instanceof PDFArray ? params.lookup(i) : params;
 		if (filter === 'FlateDecode' || filter === 'LZWDecode') {
 			if (filter === 'FlateDecode') {
-				const result = inflate(bytes);
+				const result = inflate(bytes, check);
+				if (result.large) return result;
 				bytes = result.bytes;
 				whole &&= result.whole;
+				if (result.sound !== undefined) sound = result.sound && sound !== false;
 			} else {
 				try {
 					const early = dict.context.obj({ EarlyChange: parameter(own, 'EarlyChange', 1) });
@@ -345,9 +437,15 @@ export function decodeStream(stream: PDFStream): Decoded | null {
 			} catch {
 				return UNREADABLE();
 			}
-		} else return null;
+		} else return { bytes, whole, rest: filter, ...(sound === undefined ? {} : { sound }) };
 	}
-	return { bytes, whole };
+	return { bytes, whole, ...(sound === undefined ? {} : { sound }) };
+}
+
+/** What a stream holds, or null when that takes an image decoder. Never throws. */
+export function decodeStream(stream: PDFStream, check = false): Decoded | null {
+	const decoded = unfilter(stream, check);
+	return decoded.rest ? null : decoded;
 }
 
 /** The streams a page's /Contents names; undefined for any that isn't there. */
@@ -357,20 +455,22 @@ export function contentStreams(contents: PDFObject | undefined): (PDFStream | un
 }
 
 /** A page's content streams as one, separated the way readers join them. */
-export function joinContents(contents: PDFObject | undefined): Decoded & { missing: number } {
+export function joinContents(contents: PDFObject | undefined, check = false): Decoded & { missing: number } {
 	const parts: Uint8Array[] = [];
 	let whole = true;
+	let sound: boolean | undefined;
 	let missing = 0;
 	for (const stream of contentStreams(contents)) {
-		const decoded = stream ? decodeStream(stream) : null;
+		const decoded = stream ? decodeStream(stream, check) : null;
 		if (!decoded) {
 			missing++;
 			continue;
 		}
 		whole &&= decoded.whole;
+		if (decoded.sound !== undefined) sound = decoded.sound && sound !== false;
 		parts.push(decoded.bytes, new Uint8Array([10]));
 	}
-	return { bytes: joinBytes(parts), whole, missing };
+	return { bytes: joinBytes(parts), whole, missing, ...(sound === undefined ? {} : { sound }) };
 }
 
 /** End content that was cut off: drop the unfinished operator and close what is still open. */
@@ -392,14 +492,15 @@ export function closeContent(bytes: Uint8Array): Uint8Array {
 	return joinBytes([bytes.subarray(0, end), new TextEncoder().encode(tail)]);
 }
 
-/** The content in a drawing state of its own, so that whatever follows starts from the page's. */
-export function isolateContent(bytes: Uint8Array): Uint8Array {
+/** The content in a drawing state of its own, so that whatever follows starts from the page's. Undefined if it can't all be read. */
+export function isolateContent(bytes: Uint8Array): Uint8Array | undefined {
 	let depth = 0;
 	let lowest = 0;
-	readContent(bytes, ({ name }) => {
+	const read = readContent(bytes, ({ name }) => {
 		if (name === 'q') depth++;
 		else if (name === 'Q') lowest = Math.min(lowest, --depth);
 	});
+	if (!read) return undefined;
 	// Some files restore more often than they save, which would undo ours.
 	return joinBytes([new TextEncoder().encode('q\n'.repeat(1 - lowest)), closeContent(bytes), new TextEncoder().encode('Q\n')]);
 }

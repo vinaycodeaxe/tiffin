@@ -36,7 +36,14 @@
 	const count = (state: RepairReport['pages'][number]['state']) =>
 		report?.pages.filter((p) => p.state === state).length ?? 0;
 	const whole = $derived(count('whole'));
+	const doubtful = $derived(count('doubtful'));
 	const missing = $derived(report?.listed ? Math.max(0, report.listed - report.pages.length) : 0);
+	/** Without its page count, nobody can tell whether pages are missing. */
+	const complete = $derived(
+		!!report && whole === report.pages.length && !missing && report.listed !== null
+	);
+	const good = $derived(complete && !report?.losses.length);
+	const found = $derived([...(report?.losses ?? []), ...(report?.notes ?? [])]);
 	const troubled = $derived(
 		(report?.pages ?? []).map((p, i) => ({ ...p, number: i + 1 })).filter((p) => p.notes.length)
 	);
@@ -44,13 +51,23 @@
 		if (!report) return '';
 		const pages = report.pages.length;
 		if (report.outcome === 'healthy') return uiLabel('No damage found');
+		if (complete)
+			return good
+				? phrase('Repaired: all {count} pages are complete', { count: pages })
+				: phrase('All {count} pages are complete, but other parts are missing or damaged', {
+						count: pages
+					});
 		if (report.outcome === 'content')
-			return phrase('The file opens, but {count} of its {pages} pages have lost content', {
-				count: pages - whole,
-				pages
+			return whole + doubtful === pages
+				? phrase('No page has lost content, but {count} may be wrong', { count: doubtful })
+				: phrase('The file opens, but {count} of its {pages} pages have lost content', {
+						count: pages - whole - doubtful,
+						pages
+					});
+		if (report.listed === null)
+			return phrase('Saved {count} page(s). The file no longer says how many it had', {
+				count: pages
 			});
-		if (whole === pages && !missing)
-			return phrase('Repaired: all {count} pages are complete', { count: pages });
 		return phrase('Saved {whole} complete page(s) out of {total}', {
 			whole,
 			total: pages + missing
@@ -63,7 +80,10 @@
 		busy = false;
 	}
 
+	/** A sample still being made must not replace a file chosen meanwhile. */
+	let turn = 0;
 	function clear(message: UiMessage = '') {
+		turn++;
 		stop();
 		source = copy = undefined;
 		report = undefined;
@@ -146,12 +166,14 @@
 
 	async function example() {
 		clear();
+		const mine = turn;
 		try {
 			const { sampleDamagedPdf } = await import('@tiffin/tools/lib/pdf-samples');
 			const bytes = (await sampleDamagedPdf()) as Uint8Array<ArrayBuffer>;
+			if (mine !== turn) return;
 			choose({ name: 'garden-report.pdf', type: 'application/pdf', blob: new Blob([bytes]) });
 		} catch (e) {
-			error = fileError(e);
+			if (mine === turn) error = fileError(e);
 		}
 	}
 </script>
@@ -205,13 +227,8 @@
 	{/if}
 
 	{#if report && copy}
-		<div class="outcome" class:good={whole === report.pages.length && !missing} role="status">
-			<Icon
-				name={whole === report.pages.length && !missing
-					? 'circle-check'
-					: 'triangle-exclamation-point'}
-				size={20}
-			/>
+		<div class="outcome" class:good role="status">
+			<Icon name={good ? 'circle-check' : 'triangle-exclamation-point'} size={20} />
 			<h2>{tr(headline)}</h2>
 		</div>
 		{#if report.outcome !== 'healthy'}
@@ -224,6 +241,12 @@
 					<dt>{tr('Pages with parts missing')}</dt>
 					<dd>{count('partial')}</dd>
 				</div>
+				{#if doubtful}
+					<div>
+						<dt>{tr('Pages that may be wrong')}</dt>
+						<dd>{doubtful}</dd>
+					</div>
+				{/if}
 				<div>
 					<dt>{tr('Pages that are now blank')}</dt>
 					<dd>{count('blank')}</dd>
@@ -239,22 +262,30 @@
 				{#if report.outcome === 'healthy'}
 					<p>
 						{tr(
-							'All {count} pages and their contents could be read. If an app still can’t open the file, try the freshly written copy below.',
+							'All {count} pages are there, and nothing on them was found missing or altered. If an app still can’t open the file, try the freshly written copy below.',
 							{ count: report.pages.length }
 						)}
 					</p>
-				{:else if whole < report.pages.length || missing}
+				{:else if whole + doubtful < report.pages.length || missing || report.losses.length}
 					<p>
 						{tr(
 							'What is missing isn’t in the file any more, so it can’t be brought back. Look for another copy in your email, a backup or the app that made it.'
 						)}
 					</p>
 				{/if}
-				{#if report.notes.length}
+				{#if report.unchecked}
+					<p>
+						{tr(
+							'{count} picture(s) are of a kind that can only be checked by eye, such as fax scans. Look through the pages to be sure.',
+							{ count: report.unchecked }
+						)}
+					</p>
+				{/if}
+				{#if found.length}
 					<section aria-label={tr('What was found in the file')}>
 						<h3>{tr('What was found in the file')}</h3>
 						<ul>
-							{#each report.notes as note, i (i)}<li>{tr(note)}</li>{/each}
+							{#each found as note, i (i)}<li>{tr(note)}</li>{/each}
 						</ul>
 					</section>
 				{/if}
@@ -292,7 +323,9 @@
 									? i + 1
 									: p.state === 'blank'
 										? tr('{page} (blank)', { page: i + 1 })
-										: tr('{page} (parts missing)', { page: i + 1 })}
+										: p.state === 'doubtful'
+											? tr('{page} (may be wrong)', { page: i + 1 })
+											: tr('{page} (parts missing)', { page: i + 1 })}
 							</option>
 						{/each}
 					</select>

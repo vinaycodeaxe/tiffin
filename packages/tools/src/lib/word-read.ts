@@ -1,7 +1,7 @@
 /** Reads a Word document into paragraphs and tables, with its lists numbered as Word shows them. */
 import { ToolError } from '@tiffin/core';
 import { formatListNumber } from './list-number';
-import { drawingBlocks, drawingPictures, mathToTex, pictureName, type Block, type Cell, type Inline, type ListPlace, type Look, type Marks, type Paragraph } from './office-blocks';
+import { drawingBlocks, drawingPictures, mathToTex, paragraph, pictureName, plain, plainText, type Block, type Cell, type Inline, type ListPlace, type Look, type Marks, type Paragraph } from './office-blocks';
 import { alternative, at, child, childrenOf, descendants, elements, isElement, textOf, type OfficePackage, type Relation, type Xml } from './ooxml';
 
 const val = (node: Xml | undefined, name?: string) => (name ? child(node, name) : node)?.attrs['w:val'];
@@ -10,7 +10,9 @@ const isOn = (value: string | undefined) => !/^(?:0|false|off)$/.test(value ?? '
 // ── Styles ─────────────────────────────────────────────────────────────────
 
 type Props = Record<string, string>;
-const TOGGLES: Record<string, string> = { 'w:b': 'bold', 'w:i': 'italic', 'w:strike': 'strike', 'w:dstrike': 'strike', 'w:caps': 'capitals', 'w:smallCaps': 'smallcaps', 'w:vanish': 'hidden' };
+/** Scripts such as Arabic, Hebrew, Devanagari and Thai have a font, a size, bold and italic of their own. */
+const COMPLEX = /[\u0590-\u109f\u1780-\u17ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+const TOGGLES: Record<string, string> = { 'w:b': 'bold', 'w:i': 'italic', 'w:bCs': 'bold-complex', 'w:iCs': 'italic-complex', 'w:strike': 'strike', 'w:dstrike': 'strike', 'w:caps': 'capitals', 'w:smallCaps': 'smallcaps', 'w:vanish': 'hidden' };
 const TOGGLED = new Set(Object.values(TOGGLES));
 
 /** Fixed-width fonts, which people use for code. */
@@ -25,9 +27,11 @@ interface Style {
 	numId?: string;
 	level: number;
 	code: boolean;
+	/** One of the styles for lines in a table of contents. Some people use them for other things. */
+	listed: boolean;
 }
 
-const PLAIN: Style = { name: '', heading: 0, role: 'body', run: {}, para: {}, level: 0, code: false };
+const PLAIN: Style = { name: '', heading: 0, role: 'body', run: {}, para: {}, level: 0, code: false, listed: false };
 
 class Styles {
 	private readonly nodes = new Map<string, Xml>();
@@ -58,11 +62,14 @@ class Styles {
 			else if (name === 'w:u') out.underline = value === 'none' ? '' : (value ?? 'single');
 			else if (name === 'w:color') out.colour = value === 'auto' ? '' : (value ?? '').toUpperCase();
 			else if (name === 'w:sz') out.size = String(Number(value) / 2);
+			else if (name === 'w:szCs') out['size-complex'] = String(Number(value) / 2);
 			else if (name === 'w:rFonts') {
 				const font = attrs['w:ascii'] ?? attrs['w:hAnsi'] ?? this.fonts.get(attrs['w:asciiTheme'] ?? attrs['w:hAnsiTheme'] ?? '') ?? attrs['w:cs'];
 				if (font) out.font = font;
+				const complex = attrs['w:cs'] ?? this.fonts.get(attrs['w:cstheme'] ?? '');
+				if (complex) out['font-complex'] = complex;
 			} else if (name === 'w:highlight') out.highlight = value === 'none' ? '' : (value ?? '');
-			else if (name === 'w:shd') out.highlight = /^(?:auto|ffffff)?$/i.test(attrs['w:fill'] ?? '') ? '' : attrs['w:fill']!.toUpperCase();
+			else if (name === 'w:shd') out.shading = fillOf(attrs);
 			else if (name === 'w:vertAlign') out.position = value === 'baseline' ? '' : (value ?? '');
 		}
 		return out;
@@ -83,6 +90,8 @@ class Styles {
 		set('space-before', spacing['w:before']);
 		set('space-after', spacing['w:after']);
 		set('space-line', spacing['w:line']);
+		const fill = child(pPr, 'w:shd');
+		if (fill) out['shading-paragraph'] = fillOf(fill.attrs);
 		return out;
 	}
 
@@ -100,12 +109,13 @@ class Styles {
 		const style: Style = {
 			name,
 			heading: Number(heading),
-			role: /^toc(?: \d| heading)$/i.test(name) ? 'contents' : /^(?:intense )?quote$|^block text$/i.test(name) ? 'quote' : base.role,
+			role: /^(?:intense )?quote$|^block text$/i.test(name) ? 'quote' : base.role,
 			run,
 			para: { ...base.para, ...this.paragraphProps(pPr) },
 			numId: val(at(pPr, 'w:numPr'), 'w:numId') ?? base.numId,
 			level: Number(val(at(pPr, 'w:numPr'), 'w:ilvl') ?? base.level),
-			code: base.code || /\b(?:code|preformatted|verbatim|plain text)\b/i.test(name)
+			code: base.code || /\b(?:code|preformatted|verbatim|plain text)\b/i.test(name),
+			listed: /^toc \d$/i.test(name)
 		};
 		this.ready.set(id!, style);
 		return style;
@@ -135,6 +145,12 @@ class Styles {
 	}
 }
 
+/** The colour behind something, or nothing for none and for white. */
+const fillOf = (attrs: Record<string, string>) => (/^(?:auto|ffffff)?$/i.test(attrs['w:fill'] ?? '') ? '' : attrs['w:fill']!.toUpperCase());
+
+/** What a run looks like, without what only counts for scripts it isn't written in. */
+const lookFor = (props: Props, text: string): Props => (COMPLEX.test(text) ? props : Object.fromEntries(Object.entries(props).filter(([key]) => !key.endsWith('-complex'))));
+
 // ── Lists ──────────────────────────────────────────────────────────────────
 
 interface Level {
@@ -142,6 +158,8 @@ interface Level {
 	format: string;
 	text: string;
 	legal: boolean;
+	/** The level, from 1, after which this one starts again. 0 for never. Usually any level above it. */
+	restart?: number;
 }
 
 class Numbering {
@@ -152,7 +170,8 @@ class Numbering {
 
 	constructor(root: Xml | undefined, styles: Styles) {
 		const levels = (node: Xml) => new Map(childrenOf(node, 'w:lvl').map((level) => [Number(level.attrs['w:ilvl']), {
-			start: Number(val(level, 'w:start') ?? 1), format: val(level, 'w:numFmt') ?? 'decimal', text: val(level, 'w:lvlText') ?? '', legal: isOn(child(level, 'w:isLgl') ? (val(level, 'w:isLgl') ?? '1') : '0')
+			start: Number(val(level, 'w:start') ?? 1), format: val(level, 'w:numFmt') ?? 'decimal', text: val(level, 'w:lvlText') ?? '', legal: isOn(child(level, 'w:isLgl') ? (val(level, 'w:isLgl') ?? '1') : '0'),
+			...(val(level, 'w:lvlRestart') === undefined ? {} : { restart: Number(val(level, 'w:lvlRestart')) })
 		}]));
 		const linked = new Map<string, string>();
 		for (const node of childrenOf(root, 'w:abstractNum')) {
@@ -191,7 +210,7 @@ class Numbering {
 		}
 		const count = (counts[depth] ?? own.start - 1) + 1;
 		counts[depth] = count;
-		counts.length = depth + 1;
+		for (let level = depth + 1; level < counts.length; level++) if (depth < (at(level)?.restart ?? level)) counts[level] = undefined;
 		if (own.format === 'bullet') return { depth, label: '', format: 'bullet' };
 		const label = own.text.replace(/%(\d)/g, (_, digit: string) => {
 			const level = Number(digit) - 1;
@@ -207,20 +226,41 @@ class Numbering {
 // ── Symbols ────────────────────────────────────────────────────────────────
 
 const GREEK = 'αβχδεφγηιϕκλμνοπθρστυϖωξψζ';
-const WINGDINGS: Record<number, string> = { 0x4a: '☺', 0x4c: '☹', 0x6c: '●', 0x6e: '■', 0x6f: '□', 0x71: '❑', 0x75: '◆', 0x76: '❖', 0x9f: '•', 0xa7: '▪', 0xa8: '◻', 0xd8: '➢', 0xdf: '←', 0xe0: '→', 0xe1: '↑', 0xe2: '↓', 0xe8: '➔', 0xf0: '⇨', 0xfb: '✗', 0xfc: '✓', 0xfd: '☒', 0xfe: '☑' };
-const SYMBOL: Record<number, string> = { 0xa3: '≤', 0xa5: '∞', 0xab: '↔', 0xac: '←', 0xad: '↑', 0xae: '→', 0xaf: '↓', 0xb0: '°', 0xb1: '±', 0xb2: '″', 0xb3: '≥', 0xb4: '×', 0xb5: '∝', 0xb6: '∂', 0xb7: '•', 0xb8: '÷', 0xb9: '≠', 0xba: '≡', 0xbb: '≈', 0xbc: '…', 0xd0: '∠', 0xd2: '®', 0xd3: '©', 0xd4: '™', 0xd6: '√', 0xd7: '⋅', 0xe5: '∑', 0xf2: '∫' };
+const GREEK_CAPITALS = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
+/** Characters in a row, from a code on. Spaces stand for the ones that have no counterpart. */
+const from = (start: number, characters: string) => [...characters].flatMap((c, i): [number, string][] => (c === ' ' ? [] : [[start + i, c]]));
+const WINGDINGS = new Map([
+	...from(0x22, '✂✁👓🕭🕮🕯☎✆✉🖃📪📫📬📭📁📂📄🗏🗐🗄⌛⌨🖰🖲💻🖴💾🖬✇✍🖎✌👌👍👎☜☞☝☟🖐☺😐☹💣☠🏳🏱✈☼💧❄🕆✞🕈✠✡☪☯ॐ☸♈♉♊♋♌♍♎♏♐♑♒♓'),
+	...from(0x6c, '●❍■□ ❑❒⬧⧫◆❖⬥☒⮹⌘🏵🏶❝❞ ⓪①②③④⑤⑥⑦⑧⑨⑩⓿❶❷❸❹❺❻❼❽❾❿'),
+	...from(0x9e, '·•  ○◎◉◎ ▪◻ ✦★✶✴✹✵'),
+	...from(0xb5, '✪✰🕐🕑🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛'),
+	...from(0xd5, '⌫⌦ ➢'),
+	...from(0xdf, '←→↑↓↖↗↙↘⬅➔⬆⬇⬉⬈⬋⬊⇦⇨⇧⇩⬄⇳'),
+	...from(0xfb, '✗✓☒☑')
+]);
+/** Ticks, crosses and the boxes around them, which forms are full of. */
+const WINGDINGS_2 = new Map([...from(0x4f, '✗✓☒☑☒☒'), ...from(0x97, '●'), ...from(0xa2, '■□')]);
+const WEBDINGS = new Map([[0x61, '✔'], [0x63, '□'], [0x67, '■'], [0x6e, '●'], [0x72, '✖']]);
+const SYMBOL = new Map([
+	...from(0x22, '∀ ∃  ∋  ∗  −'), [0x40, '≅'] as const, [0x5c, '∴'] as const, [0x5e, '⊥'] as const, [0x7e, '∼'] as const,
+	...from(0xa1, 'ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊〈®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪'),
+	...from(0xf1, '〉∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭')
+]);
 
-const SYMBOL_FONT = /^(?:symbol|wingdings)$/i;
+const SYMBOL_FONT = /^(?:symbol|wingdings(?: 2)?|webdings)$/i;
 
+/** A character of a symbol font as one that any font has. Those without one are named, as an empty box would mean something. */
 function symbol(font: string, code: number): string {
 	const low = code >= 0xf000 && code <= 0xf0ff ? code - 0xf000 : code;
-	if (/^wingdings$/i.test(font)) return WINGDINGS[low] ?? '□';
+	const unknown = `[${font || 'symbol'} ${low.toString(16).toUpperCase().padStart(2, '0')}]`;
+	const map = { wingdings: WINGDINGS, 'wingdings 2': WINGDINGS_2, webdings: WEBDINGS }[font.toLowerCase()];
+	if (map) return map.get(low) ?? unknown;
 	if (/^symbol$/i.test(font)) {
 		if (low >= 0x61 && low <= 0x7a) return GREEK[low - 0x61]!;
-		if (low >= 0x41 && low <= 0x5a) return GREEK[low - 0x41]!.toUpperCase();
-		return SYMBOL[low] ?? (low < 0x80 ? String.fromCharCode(low) : '□');
+		if (low >= 0x41 && low <= 0x5a) return GREEK_CAPITALS[low - 0x41]!;
+		return SYMBOL.get(low) ?? (low < 0x80 ? String.fromCharCode(low) : unknown);
 	}
-	return code < 0xe000 || code > 0xf8ff ? String.fromCodePoint(code) : '□';
+	return code < 0xe000 || code > 0xf8ff ? String.fromCodePoint(code) : unknown;
 }
 
 // ── The document ───────────────────────────────────────────────────────────
@@ -253,7 +293,8 @@ interface Field {
 	code: string;
 	result: boolean;
 	link?: string;
-	check?: string;
+	/** What an old-style form field shows, which isn't in the text. */
+	shown?: string;
 }
 
 const TEXT_CHANGES = new Set(['w:ins', 'w:del', 'w:moveFrom', 'w:moveTo']);
@@ -267,6 +308,33 @@ function fieldLink(code: string): string | undefined {
 	const address = /^\s*(?:"([^"]*)"|([^\s\\]\S*))/.exec(rest);
 	const target = `${address?.[1] ?? address?.[2] ?? ''}${anchor ? `#${anchor[1] ?? anchor[2]}` : ''}`;
 	return target || undefined;
+}
+
+/** Words with circles around them, fractions and roots made with an EQ field, as close as plain text gets. */
+function equationText(code: string): string {
+	let text = code;
+	for (let i = 0; i < 40; i++) {
+		// From the inside out.
+		const next = text.replace(/((?:\\[a-z]+\s*(?:-?\d+)?\s*)+)\(([^()]*)\)/i, (_, switches: string, inner: string) => {
+			const parts = inner.split(/[,;]/).map((part) => part.trim());
+			const kind = /\\([a-z])/i.exec(switches)![1]!.toLowerCase();
+			if (kind === 'f') return `${parts[0]}/${parts[1] ?? ''}`;
+			if (kind === 'r') return `√${parts.at(-1)}`;
+			if (kind !== 'o') return parts.join(kind === 'l' ? ', ' : ' ');
+			const content = parts.filter((part) => !/^[○◯〇□△]$/.test(part)).join('');
+			const number = parts.length > 1 && /^\d{1,2}$/.test(content) ? Number(content) : 0;
+			return number >= 1 && number <= 20 ? formatListNumber(number, 'decimalEnclosedCircle') : content;
+		});
+		if (next === text) break;
+		text = next;
+	}
+	return text.replace(/\\[a-z]+/gi, '').trim();
+}
+
+/** What a field shows when all there is of it is its code. */
+function codeText(code: string): string {
+	const [, kind = '', rest = ''] = /^\s*(MACROBUTTON|GOTOBUTTON|EQ)\s+(.*)$/is.exec(code) ?? [];
+	return /^eq$/i.test(kind) ? equationText(rest) : rest.replace(/^\S+\s*/, '').trim();
 }
 
 class WordReader {
@@ -306,13 +374,29 @@ class WordReader {
 
 	/** Reads the paragraphs of one part of the file. */
 	from(part: string, nodes: (Xml | string)[]): Block[] {
-		const before = { part: this.part, rels: this.rels, fields: this.fields };
+		const before = { part: this.part, rels: this.rels };
 		this.part = part;
 		this.rels = this.pkg.rels(part);
-		this.fields = [];
-		const blocks = this.blocks(nodes);
-		({ part: this.part, rels: this.rels, fields: this.fields } = before);
+		const blocks = this.apart(nodes);
+		({ part: this.part, rels: this.rels } = before);
 		return blocks;
+	}
+
+	/** Reads paragraphs inside another one, such as a text box or a note, which have their own fields and places. */
+	private apart(nodes: (Xml | string)[]): Block[] {
+		const before = { fields: this.fields, places: this.places };
+		this.fields = [];
+		this.places = [];
+		const blocks = this.blocks(nodes);
+		({ fields: this.fields, places: this.places } = before);
+		return blocks;
+	}
+
+	/** The formatting that counts. With tracked changes rejected, that is what it was before them. */
+	private settings(node: Xml, name: 'w:rPr' | 'w:pPr'): Xml | undefined {
+		const now = child(node, name);
+		const change = this.options.changes === 'reject' ? child(now, `${name}Change`) : undefined;
+		return change ? child(change, name) : now;
 	}
 
 	private blocks(nodes: (Xml | string)[]): Block[] {
@@ -329,15 +413,22 @@ class WordReader {
 					held = joins ? block.inlines : [];
 					if (!joins) out.push(block);
 					out.push(...after);
-				} else if (name === 'w:tbl') out.push(this.table(node));
-				else if (name === 'w:sdt') {
+				} else if (name === 'w:tbl') {
+					// It can't run into a table, so it stays a paragraph.
+					if (held.length) out.push({ kind: 'paragraph', inlines: held, heading: 0, role: 'body' });
+					held = [];
+					out.push(this.table(node));
+				} else if (name === 'w:sdt') {
 					const made = /table of contents/i.test(val(at(node, 'w:sdtPr', 'w:docPartObj'), 'w:docPartGallery') ?? '');
 					if (made) this.contents++;
 					visit(child(node, 'w:sdtContent')?.children ?? []);
 					if (made) this.contents--;
 				} else if (name === 'mc:AlternateContent') visit(alternative(node));
 				else if (name === 'w:bookmarkStart') this.places.push(node.attrs['w:name'] ?? '');
-				else if (name === 'w:customXml' || this.keep.has(name)) visit(node.children);
+				else if (name === 'w:altChunk') {
+					const part = this.object(node.attrs['r:id']);
+					if (part) out.push({ kind: 'paragraph', inlines: [part], heading: 0, role: 'body' });
+				} else if (name === 'w:customXml' || this.keep.has(name)) visit(node.children);
 			}
 		};
 		visit(nodes);
@@ -346,18 +437,19 @@ class WordReader {
 	}
 
 	private paragraph(node: Xml): { block: Paragraph; after: Block[]; joins: boolean } {
-		const pPr = child(node, 'w:pPr');
+		const pPr = this.settings(node, 'w:pPr');
 		const style = this.styles.style(val(pPr, 'w:pStyle') ?? this.styles.paragraph);
 		const outline = val(pPr, 'w:outlineLvl');
 		const numPr = child(pPr, 'w:numPr');
-		const joins = elements(child(pPr, 'w:rPr')).some(({ name }) => this.drop.has(name));
+		const joins = elements(at(node, 'w:pPr', 'w:rPr')).some(({ name }) => this.drop.has(name));
 		const place = joins ? undefined : this.numbering.next(val(numPr, 'w:numId') ?? style.numId, Number(val(numPr, 'w:ilvl') ?? style.level));
 		const after: Block[] = [];
 		const inlines: Inline[] = [];
 		const outer = this.listed;
 		this.listed = { inside: false, outside: false };
 		this.inline(node.children, inlines, after, style);
-		const contents = this.contents > 0 || style.role === 'contents' || (this.listed.inside && !this.listed.outside);
+		// A list of contents that was turned into plain text still has its page numbers.
+		const contents = this.contents > 0 || (this.listed.inside && !this.listed.outside) || (style.listed && /\t\s*(?:\d+|[ivxlc]+)\s*$/i.test(plainText(inlines)));
 		this.listed = outer;
 		const places = this.places.splice(0);
 		const list = place && { depth: place.depth, label: place.label, ...(place.number === undefined ? {} : { number: place.number }) };
@@ -395,15 +487,18 @@ class WordReader {
 			} else if (this.keep.has(name) || name === 'w:smartTag' || name === 'w:customXml' || name === 'w:dir' || name === 'w:bdo') this.inline(node.children, out, after, style, link);
 			else if (name === 'w:sdt') this.inline(child(node, 'w:sdtContent')?.children ?? [], out, after, style, link);
 			else if (name === 'w:fldSimple') this.inline(node.children, out, after, style, fieldLink(attrs['w:instr'] ?? '') ?? link);
-			else if (name === 'm:oMathPara') for (const math of childrenOf(node, 'm:oMath')) out.push({ kind: 'math', tex: mathToTex(math).trim(), block: true });
-			else if (name === 'm:oMath') out.push({ kind: 'math', tex: mathToTex(node).trim(), block: false });
+			else if (name === 'm:oMathPara' || name === 'm:oMath')
+				for (const math of name === 'm:oMath' ? [node] : childrenOf(node, 'm:oMath')) {
+					const tex = mathToTex(math, this.drop).trim();
+					if (tex) out.push({ kind: 'math', tex, block: name === 'm:oMathPara' });
+				}
 			else if (name === 'mc:AlternateContent') this.inline(alternative(node), out, after, style, link);
 			else if (name === 'w:bookmarkStart') this.places.push(attrs['w:name'] ?? '');
 		}
 	}
 
 	private run(node: Xml, out: Inline[], after: Block[], style: Style, link?: string): void {
-		const { props, code } = this.styles.run(style, child(node, 'w:rPr'));
+		const { props, code } = this.styles.run(style, this.settings(node, 'w:rPr'));
 		const hidden = props.hidden === 'on' && !this.options.hidden;
 		const marks: Marks = {};
 		if (props.bold) marks.bold = true;
@@ -420,7 +515,14 @@ class WordReader {
 			this.listed[this.inContents() ? 'inside' : 'outside'] = true;
 			if (plainFont && SYMBOL_FONT.test(props.font ?? '')) value = [...value].map((c) => (c.trim() ? symbol(props.font!, c.charCodeAt(0)) : c)).join('');
 			const to = link ?? this.fields.findLast((field) => field.result && field.link)?.link;
-			const item: Inline & { kind: 'text' } = { kind: 'text', text: value, marks: to ? { ...marks, link: to } : { ...marks }, ...(this.options.looks ? { look: this.look(props) } : {}) };
+			const own: Marks = { ...marks, ...(to ? { link: to } : {}) };
+			if (COMPLEX.test(value)) for (const mark of ['bold', 'italic'] as const) {
+				if (props[`${mark}-complex`]) own[mark] = true;
+				else delete own[mark];
+			}
+			// Names of places in the document change by themselves, so only addresses outside it count.
+			const look = this.options.looks ? { look: this.look({ ...lookFor(props, value), ...(to && !to.startsWith('#') ? { link: to } : {}) }) } : {};
+			const item: Inline & { kind: 'text' } = { kind: 'text', text: value, marks: own, ...look };
 			if (code === 'font') this.fixedWidth.push(item);
 			out.push(item);
 		};
@@ -431,13 +533,13 @@ class WordReader {
 				if (name === 'w:fldChar') {
 					const kind = attrs['w:fldCharType'];
 					const top = this.fields.at(-1);
-					if (kind === 'begin') this.fields.push({ code: '', result: false, check: fieldCheck(item) });
+					if (kind === 'begin') this.fields.push({ code: '', result: false, shown: fieldText(item) });
 					else if (kind === 'separate' && top) {
 						top.result = true;
 						top.link = fieldLink(top.code);
 					} else if (kind === 'end') {
 						const field = this.fields.pop();
-						if (field?.check && this.fields.every(({ result }) => result)) text(field.check);
+						if (field && this.fields.every(({ result }) => result)) text(field.shown ?? (field.result ? '' : codeText(field.code)));
 					}
 					continue;
 				}
@@ -446,12 +548,13 @@ class WordReader {
 					if (name === 'w:instrText') inCode.code += textOf(item);
 					continue;
 				}
-				if (name === 'w:t' || (name === 'w:delText' && this.options.changes === 'reject')) text(attrs['xml:space'] === 'preserve' ? textOf(item) : textOf(item).trim());
+				// Word shows a line break in the file itself as a space.
+				if (name === 'w:t' || (name === 'w:delText' && this.options.changes === 'reject')) text((attrs['xml:space'] === 'preserve' ? textOf(item) : textOf(item).trim()).replace(/[\r\n]+/g, ' '));
 				else if (name === 'w:tab' || name === 'w:ptab') text('\t');
 				else if (name === 'w:noBreakHyphen') text('-');
 				else if (name === 'w:sym') text(symbol(attrs['w:font'] ?? '', parseInt(attrs['w:char'] ?? '', 16) || 0x25a1), false);
 				else if (hidden) continue;
-				else if (name === 'w:cr' || (name === 'w:br' && !/^(?:page|column)$/.test(attrs['w:type'] ?? ''))) out.push({ kind: 'break' });
+				else if (name === 'w:cr' || name === 'w:br') out.push({ kind: 'break' });
 				else if (name === 'w:drawing' || name === 'w:pict' || name === 'w:object') this.drawing(item, out, after);
 				else if (name === 'w:footnoteReference' || name === 'w:endnoteReference') this.note(`${name === 'w:footnoteReference' ? 'f' : 'e'}${attrs['w:id']}`, out);
 				else if (name === 'w:ruby') {
@@ -465,6 +568,11 @@ class WordReader {
 		if (hidden && shown) this.hidden++;
 	}
 
+	/** The notes the document refers to. */
+	get usedNotes(): Xml[] {
+		return [...this.notes.keys()].flatMap((id) => this.noteNodes.get(id)?.node ?? []);
+	}
+
 	private note(id: string, out: Inline[]) {
 		const found = this.noteNodes.get(id);
 		if (!found) return;
@@ -472,6 +580,12 @@ class WordReader {
 		if (this.notes.has(id)) return;
 		this.notes.set(id, []);
 		this.notes.set(id, this.from(found.part, found.node.children));
+	}
+
+	/** A file or a part in another format, by its relationship. */
+	private object(id: string | undefined): Inline | undefined {
+		const relation = this.rels.get(id ?? '');
+		return relation && { kind: 'object', ...(relation.external ? { url: relation.target } : { path: relation.target }) };
 	}
 
 	private drawing(node: Xml, out: Inline[], after: Block[]) {
@@ -482,12 +596,15 @@ class WordReader {
 			const relation = this.rels.get(old.attrs['r:id'] ?? '');
 			if (relation) out.push({ kind: 'picture', ...(relation.external ? { url: relation.target } : { path: relation.target }), alt: alt || pictureName({ ...old, attrs: { title: old.attrs['o:title'] ?? '' } }) });
 		}
+		for (const embedded of descendants(node, 'o:OLEObject', 'w:txbxContent')) {
+			const file = this.object(embedded.attrs['r:id']);
+			if (file) out.push(file);
+		}
+		// Watermarks, and decorated words from older versions.
+		for (const { attrs } of descendants(node, 'v:textpath', 'w:txbxContent')) if (attrs.string?.trim()) after.push(paragraph([plain(attrs.string)]));
 		after.push(...drawingBlocks(node, this.pkg, this.part));
 		for (const shape of elements(node)) if (shape.attrs['o:hr'] === 't') after.push({ kind: 'rule' });
-		const outer = this.fields;
-		this.fields = [];
-		for (const box of descendants(node, 'w:txbxContent', 'w:txbxContent')) after.push(...this.blocks(box.children));
-		this.fields = outer;
+		for (const box of descendants(node, 'w:txbxContent', 'w:txbxContent')) after.push(...this.apart(box.children));
 	}
 
 	private table(node: Xml): Block {
@@ -500,7 +617,7 @@ class WordReader {
 				if (row.name !== 'w:tr' || elements(child(row, 'w:trPr')).some(({ name }) => this.drop.has(name))) continue;
 				const cells: Cell[] = [];
 				const skip = (name: string) => {
-					for (let i = Number(val(child(row, 'w:trPr'), name) ?? 0); i > 0; i--) cells.push({ blocks: [], covered: true });
+					for (let i = spanOf(val(child(row, 'w:trPr'), name)); i > 0; i--) cells.push({ blocks: [], covered: true });
 				};
 				skip('w:gridBefore');
 				const visitCells = (items: (Xml | string)[]) => {
@@ -513,8 +630,9 @@ class WordReader {
 						const merge = child(tcPr, 'w:vMerge');
 						const covered = !!merge && val(merge) !== 'restart';
 						const blocks = this.blocks(cell.children);
-						cells.push(covered ? { blocks: [], covered } : { blocks });
-						for (let i = Number(val(tcPr, 'w:gridSpan') ?? 1); i > 1; i--) cells.push({ blocks: [], covered: true });
+						const fill = this.options.looks ? fillOf(child(tcPr, 'w:shd')?.attrs ?? {}) : '';
+						cells.push(covered ? { blocks: [], covered } : { blocks, ...(fill ? { look: this.look({ 'shading-cell': fill }) } : {}) });
+						for (let i = spanOf(val(tcPr, 'w:gridSpan')); i > 1; i--) cells.push({ blocks: [], covered: true });
 					}
 				};
 				visitCells(row.children);
@@ -547,12 +665,18 @@ class WordReader {
 	}
 }
 
-/** The tick of an old-style form's box, which has no text of its own. */
-function fieldCheck(node: Xml): string | undefined {
+/** Word's tables have up to 63 columns. A damaged file can claim billions. */
+const spanOf = (value: string | undefined) => Math.min(63, Math.max(0, Math.floor(Number(value ?? 0)) || 0));
+
+/** The tick or the chosen answer of an old-style form field, neither of which is in the text. */
+function fieldText(node: Xml): string | undefined {
 	const box = at(node, 'w:ffData', 'w:checkBox');
-	if (!box) return undefined;
-	const state = child(box, 'w:checked') ?? child(box, 'w:default');
-	return state && isOn(val(state)) ? '☒' : '☐';
+	if (box) {
+		const state = child(box, 'w:checked') ?? child(box, 'w:default');
+		return state && isOn(val(state)) ? '☒' : '☐';
+	}
+	const list = at(node, 'w:ffData', 'w:ddList');
+	return list && val(childrenOf(list, 'w:listEntry')[Number(val(list, 'w:result') ?? val(list, 'w:default') ?? 0)]);
 }
 
 export function readWord(pkg: OfficePackage, options: WordOptions): WordDocument {
@@ -562,21 +686,25 @@ export function readWord(pkg: OfficePackage, options: WordOptions): WordDocument
 	const reader = new WordReader(pkg, options);
 	const blocks = reader.from(pkg.main, body.children);
 	const rels = pkg.rels(pkg.main);
+	const read: (Xml | undefined)[] = [body];
 	const around = (name: string) => {
 		const parts = new Set([...descendants(body, name)].map((node) => rels.get(node.attrs['r:id'] ?? '')?.target).filter((path) => path !== undefined));
-		return [...parts].flatMap((path) => reader.from(path, pkg.xml(path)?.children ?? []));
+		return [...parts].flatMap((path) => {
+			read.push(pkg.xml(path));
+			return reader.from(path, pkg.xml(path)?.children ?? []);
+		});
 	};
 	const headers = around('w:headerReference');
 	const footers = around('w:footerReference');
 	reader.settleCode(blocks);
 	const tracked = { text: 0, format: 0 };
-	const count = (node: Xml) => {
-		for (const item of elements(node)) {
+	const count = (node: Xml | undefined) => {
+		for (const item of node?.name === 'mc:AlternateContent' ? alternative(node).filter(isElement) : elements(node)) {
 			if (TEXT_CHANGES.has(item.name)) tracked.text++;
 			else if (FORMAT_CHANGES.test(item.name)) tracked.format++;
 			count(item);
 		}
 	};
-	count(body);
+	for (const node of [...read, ...reader.usedNotes]) count(node);
 	return { blocks, notes: reader.notes, headers, footers, styles: reader.styleLooks, comments: childrenOf(pkg.xml(pkg.related(pkg.main, 'comments') ?? ''), 'w:comment').length, tracked, hidden: reader.hidden };
 }

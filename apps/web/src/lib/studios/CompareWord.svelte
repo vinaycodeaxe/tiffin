@@ -11,7 +11,13 @@
 		type UiMessage
 	} from '@tiffin/core';
 
-	import type { Compared, Comparison, Piece } from '@tiffin/tools/lib/word-compare';
+	import type {
+		Compared,
+		Comparison,
+		FormatChange,
+		Piece,
+		Status
+	} from '@tiffin/tools/lib/word-compare';
 	import {
 		comparisonNotes,
 		formatTexts,
@@ -42,7 +48,7 @@
 				type: 'module',
 				name: 'tiffin-compare-word'
 			}),
-		{ limit: 120_000 }
+		{ limit: 120_000, retry: false }
 	);
 
 	type Side = 0 | 1;
@@ -63,9 +69,18 @@
 	);
 	const tracked = $derived(result ? result.first.tracked.text + result.second.tracked.text : 0);
 
+	const styled = $derived(
+		result ? result.styles.reduce((sum, { names }) => sum + names.length, 0) : 0
+	);
+
+	const fits = (status: Status) =>
+		status !== 'same' && (filter === 'all' || (status === 'format') === (filter === 'format'));
+	/** A table can have both kinds of change in different rows. */
 	const wanted = (block: Compared) =>
-		block.status !== 'same' &&
-		(filter === 'all' || (block.status === 'format') === (filter === 'format'));
+		fits(block.status) || (block.kind === 'table' && block.rows.some((row) => fits(row.status)));
+	/** Words that lead somewhere else have changed, though they look the same. */
+	const shownFormats = (formats: FormatChange[]) =>
+		filter === 'words' ? formats.filter(({ property }) => property === 'link') : formats;
 
 	type Row =
 		| { kind: 'block'; id: string; block: Compared; change: boolean }
@@ -100,9 +115,10 @@
 			return { name, rows, changed: blocks.some(wanted) };
 		});
 	});
-	const more = $derived(
-		(result?.parts ?? []).reduce((sum, { blocks }) => sum + blocks.filter(wanted).length, 0) > limit
+	const listed = $derived(
+		(result?.parts ?? []).reduce((sum, { blocks }) => sum + blocks.filter(wanted).length, 0)
 	);
+	const more = $derived(listed > limit);
 
 	const report = $derived.by<TFile | undefined>(() => {
 		const [first, second] = versions;
@@ -128,9 +144,16 @@
 		const files = takeFiles();
 		if (files.length) add(files);
 	});
-	onDestroy(() => runner.dispose());
+	onDestroy(() => {
+		turn++;
+		runner.dispose();
+	});
 
+	/** A sample still being made must not replace files chosen meanwhile, or start work after leaving. */
+	let turn = 0;
 	function clear(message: UiMessage = '') {
+		turn++;
+		target = undefined;
 		runner.dispose();
 		versions = [undefined, undefined];
 		result = undefined;
@@ -138,10 +161,23 @@
 		error = message;
 	}
 
+	/** Dropped and pasted files go to the next free place, even if a picker was opened and closed before. */
+	function dropped(data: DataTransfer) {
+		target = undefined;
+		if ([...(data.items ?? [])].some((item) => item.webkitGetAsEntry?.()?.isDirectory))
+			error = uiLabel('Drop individual files, not a folder.');
+		else add([...data.files].map(picked));
+	}
+
 	function add(files: TFile[]) {
+		turn++;
 		const side = target;
 		target = undefined;
 		error = '';
+		if (!files.length) {
+			error = uiLabel('No files were received. Choose the files again.');
+			return;
+		}
 		const large = files.find((file) => file.blob.size > LIMIT);
 		if (large) {
 			error = phrase('“{name}” is larger than 50 MB.', { name: large.name });
@@ -174,7 +210,7 @@
 			first: { blob: first.blob, name: first.name },
 			second: { blob: second.blob, name: second.name },
 			changes,
-			labels: { picture: tr('picture'), note: tr('note') }
+			labels: { picture: tr('picture'), note: tr('note'), file: tr('embedded file') }
 		}));
 		if (outcome.status === 'superseded') return;
 		busy = false;
@@ -188,18 +224,23 @@
 					: loadFailure().description;
 	}
 
-	function go(by: 1 | -1) {
-		const items = [...(list?.querySelectorAll<HTMLElement>('[data-change]') ?? [])];
-		if (!items.length) return;
-		place =
-			place < 0 ? (by > 0 ? 0 : items.length - 1) : (place + by + items.length) % items.length;
-		const item = items[place]!;
+	async function go(by: 1 | -1) {
+		if (!listed) return;
+		place = place < 0 ? (by > 0 ? 0 : listed - 1) : (place + by + listed) % listed;
+		// Long lists are shown in parts.
+		if (place >= limit) {
+			limit = Math.ceil((place + 1) / STEP) * STEP;
+			await tick();
+		}
+		const item = list?.querySelectorAll<HTMLElement>('[data-change]')[place];
+		if (!item) return;
 		item.focus({ preventScroll: true });
 		item.scrollIntoView({ block: 'center' });
 	}
 
 	async function example() {
 		clear();
+		const mine = turn;
 		try {
 			const { sampleAgreement } = await import('@tiffin/tools/lib/office-samples');
 			const make = (version: 1 | 2): TFile => ({
@@ -207,27 +248,40 @@
 				type: OFFICE_TYPES.docx,
 				blob: new Blob([sampleAgreement(version) as Uint8Array<ArrayBuffer>])
 			});
-			add([make(1), make(2)]);
+			if (mine === turn) add([make(1), make(2)]);
 		} catch (e) {
-			error = fileError(e);
+			if (mine === turn) error = fileError(e);
 		}
 	}
 </script>
 
+{#snippet plain({ text, hidden }: Piece)}
+	{#if hidden}<span class="hid">[{tr('hidden')}: {text}]</span>{:else}{text}{/if}
+{/snippet}
+
 {#snippet words(pieces: Piece[])}
 	{#each pieces as piece, i (i)}{#if piece.kind === 'added'}<ins>
-				<span class="visually-hidden">{tr('[added:')} </span>{piece.text}<span
+				<span class="visually-hidden">{tr('[added:')} </span>{@render plain(piece)}<span
 					class="visually-hidden"
 				>
 					]
 				</span>
 			</ins>{:else if piece.kind === 'removed'}<del>
-				<span class="visually-hidden">{tr('[removed:')} </span>{piece.text}<span
+				<span class="visually-hidden">{tr('[removed:')} </span>{@render plain(piece)}<span
 					class="visually-hidden"
 				>
 					]
 				</span>
-			</del>{:else}{piece.text}{/if}{/each}
+			</del>{:else}{@render plain(piece)}{/if}{/each}
+{/snippet}
+
+{#snippet looks(formats: FormatChange[])}
+	{@const texts = formatTexts(shownFormats(formats), tr)}
+	{#if texts.length}
+		<ul class="formats">
+			{#each texts as text (text)}<li dir="auto">{text}</li>{/each}
+		</ul>
+	{/if}
 {/snippet}
 
 {#snippet entry(block: Compared, change: boolean)}
@@ -240,11 +294,7 @@
 			<p class:heading={block.heading > 0} dir="auto">
 				{block.label ? `${block.label} ` : ''}{@render words(block.pieces)}
 			</p>
-			{#if block.formats.length && filter !== 'words'}
-				<ul class="formats">
-					{#each formatTexts(block.formats, tr) as text (text)}<li>{text}</li>{/each}
-				</ul>
-			{/if}
+			{@render looks(block.formats)}
 		{:else}
 			<!-- Wide tables scroll sideways, so the keyboard has to reach them. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -256,11 +306,7 @@
 								{#each row.cells as cell, c (c)}
 									<td class={cell.status} dir="auto">
 										{@render words(cell.pieces)}
-										{#if cell.formats.length && filter !== 'words'}
-											<ul class="formats">
-												{#each formatTexts(cell.formats, tr) as text (text)}<li>{text}</li>{/each}
-											</ul>
-										{/if}
+										{@render looks(cell.formats)}
 									</td>
 								{/each}
 							</tr>
@@ -277,6 +323,7 @@
 		title={tr('Drop two Word documents')}
 		accept={ACCEPT}
 		paste
+		ontransfer={dropped}
 		onfiles={(files: File[]) => add(files.map(picked))}
 		onreject={(message: string) => (error = message)}
 	>
@@ -334,7 +381,9 @@
 			<h2>
 				{total
 					? tr('{count} difference(s) found', { count: total })
-					: tr('No differences were found')}
+					: styled
+						? tr('The text is the same, but {count} style(s) look different', { count: styled })
+						: tr('No differences were found')}
 			</h2>
 		</div>
 		{#if total}
@@ -386,12 +435,8 @@
 		{/if}
 		{#if report}<PrivateDownload file={report} label={tr('Save report')} />{/if}
 		{#if result.styles.length}
-			<details>
-				<summary>
-					{tr('{count} style(s) look different', {
-						count: result.styles.reduce((sum, { names }) => sum + names.length, 0)
-					})}
-				</summary>
+			<details open={!total}>
+				<summary>{tr('{count} style(s) look different', { count: styled })}</summary>
 				<ul>
 					{#each result.styles as style (style.names[0])}
 						<li>
@@ -422,11 +467,16 @@
 				/>
 				<Button size="sm" icon="arrow-up" onclick={() => go(-1)}>{tr('Previous')}</Button>
 				<Button size="sm" icon="arrow-down" onclick={() => go(1)}>{tr('Next')}</Button>
+				{#if place >= 0 && place < listed}
+					<span class="muted">
+						{tr('{index} of {count}', { index: place + 1, count: listed })}
+					</span>
+				{/if}
 			</div>
 		{/if}
 		<div class="changes" bind:this={list}>
 			{#each parts as { name, rows, changed } (name)}
-				{#if changed || name === 'body'}
+				{#if (changed && rows.length) || name === 'body'}
 					<section aria-label={tr(PART_NAMES[name])}>
 						<h3>{tr(PART_NAMES[name])}</h3>
 						{#if !changed}<p class="muted">{tr('Nothing to show here.')}</p>{/if}
@@ -544,6 +594,9 @@
 	}
 	.block .heading {
 		font-weight: 700;
+	}
+	.hid {
+		border-block-end: 1px dotted var(--muted);
 	}
 	.tag {
 		display: block;

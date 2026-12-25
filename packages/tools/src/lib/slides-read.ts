@@ -13,11 +13,15 @@ export interface Slide {
 	blocks: Block[];
 	notes: Block[];
 	hidden: boolean;
+	/** Hidden shapes, pictures and tables that were left out. */
+	left: number;
 }
 
 type Found = Pick<Slide, 'title' | 'cover' | 'blocks'>;
 
 const isOn = (value: string | undefined) => value === '1' || value === 'true';
+/** Whether the eye in the Selection pane is closed for a shape. Takes its `cNvPr`. */
+export const isHidden = (about: Xml | undefined) => isOn(about?.attrs.hidden);
 
 /** Where a slide's placeholders get their bullets from: its layout, then the design behind that. */
 interface Sources {
@@ -32,8 +36,12 @@ const FURNITURE = new Set(['dt', 'ftr', 'sldNum', 'hdr', 'sldImg']);
 
 class SlideReader {
 	private readonly layouts = new Map<string, Sources>();
+	private left = 0;
 
-	constructor(private readonly pkg: OfficePackage) {}
+	constructor(
+		private readonly pkg: OfficePackage,
+		private readonly hidden = false
+	) {}
 
 	private sources(slide: string): Sources {
 		const layout = this.pkg.related(slide, 'slideLayout') ?? '';
@@ -74,7 +82,7 @@ class SlideReader {
 
 	text(body: Xml | undefined, part: string, bulletOf: (level: number) => Xml | undefined = () => undefined): Block[] {
 		const rels = this.pkg.rels(part);
-		const counts: number[] = [];
+		const counts: { number: number; kind: string }[] = [];
 		const out: Block[] = [];
 		for (const p of childrenOf(body, 'a:p')) {
 			const inlines: Inline[] = [];
@@ -101,7 +109,11 @@ class SlideReader {
 						}
 					} else if (name === 'a:br') inlines.push({ kind: 'break' });
 					else if (name === 'mc:AlternateContent') visit(alternative(node).filter((item): item is Xml => typeof item !== 'string'));
-					else for (const math of descendants(node, 'm:oMath')) inlines.push({ kind: 'math', tex: mathToTex(math).trim(), block: false });
+					else
+						for (const math of descendants(node, 'm:oMath')) {
+							const tex = mathToTex(math).trim();
+							if (tex) inlines.push({ kind: 'math', tex, block: false });
+						}
 				}
 			};
 			visit(elements(p));
@@ -112,9 +124,13 @@ class SlideReader {
 			let list: ListPlace | undefined;
 			counts.length = Math.min(counts.length, depth + 1);
 			if (bullet?.name === 'a:buAutoNum') {
-				const number = (counts[depth] ?? Number(bullet.attrs.startAt ?? 1) - 1) + 1;
-				counts[depth] = number;
-				list = { depth, ...autoNumber(bullet.attrs.type ?? 'arabicPeriod', number) };
+				const { type = 'arabicPeriod', startAt = '1' } = bullet.attrs;
+				// Another kind of number, or another first one, begins another list.
+				const kind = `${type} ${startAt}`;
+				const before = counts[depth];
+				const number = before?.kind === kind ? before.number + 1 : Number(startAt) || 1;
+				counts[depth] = { number, kind };
+				list = { depth, ...autoNumber(type, number) };
 			} else {
 				counts.length = depth;
 				if (bullet && bullet.name !== 'a:buNone') list = { depth, label: '' };
@@ -127,6 +143,10 @@ class SlideReader {
 	private shapes(nodes: Xml[], part: string, sources: Sources, found: Found) {
 		for (const node of nodes) {
 			const { name } = node;
+			if (!this.hidden && /^p:(?:sp|grpSp|pic|graphicFrame)$/.test(name) && isHidden(child(elements(node)[0], 'p:cNvPr'))) {
+				if (name !== 'p:sp' || textOf(child(node, 'p:txBody')).trim()) this.left++;
+				continue;
+			}
 			if (name === 'p:grpSp') this.shapes(elements(node), part, sources, found);
 			else if (name === 'mc:AlternateContent') {
 				const pick = (list: (Xml | string)[]) => {
@@ -169,10 +189,11 @@ class SlideReader {
 	slide(part: string, number: number): Slide {
 		const root = this.pkg.xml(part);
 		const found: Found = { title: '', cover: false, blocks: [] };
+		this.left = 0;
 		this.shapes(elements(at(root, 'p:cSld', 'p:spTree')), part, this.sources(part), found);
 		const notesPart = this.pkg.related(part, 'notesSlide');
 		const notes = notesPart ? [...descendants(at(this.pkg.xml(notesPart), 'p:cSld', 'p:spTree'), 'p:sp')].filter((shape) => (placeholder(shape)?.attrs.type ?? '') === 'body').flatMap((shape) => this.text(child(shape, 'p:txBody'), notesPart)) : [];
-		return { number, ...found, notes, hidden: root?.attrs.show === '0' || root?.attrs.show === 'false' };
+		return { number, ...found, notes, hidden: root?.attrs.show === '0' || root?.attrs.show === 'false', left: this.left };
 	}
 }
 
@@ -185,11 +206,14 @@ function autoNumber(type: string, number: number): Pick<ListPlace, 'label' | 'nu
 	return format === 'decimal' ? { label, number } : { label };
 }
 
-export function readSlides(pkg: OfficePackage): Slide[] {
+/** The paragraphs of a text box on an Excel sheet, which are written like those on a slide. */
+export const shapeText = (pkg: OfficePackage, part: string, body: Xml | undefined): Block[] => new SlideReader(pkg).text(body, part);
+
+export function readSlides(pkg: OfficePackage, { hidden = false } = {}): Slide[] {
 	const root = pkg.xml(pkg.main);
 	if (root?.name !== 'p:presentation') throw new ToolError('This isn’t a PowerPoint presentation.', 'Choose a PPTX file.');
 	const rels = pkg.rels(pkg.main);
-	const reader = new SlideReader(pkg);
+	const reader = new SlideReader(pkg, hidden);
 	return childrenOf(child(root, 'p:sldIdLst'), 'p:sldId')
 		.map((slide) => rels.get(slide.attrs['r:id'] ?? '')?.target)
 		.filter((part) => part !== undefined && pkg.has(part))

@@ -58,7 +58,7 @@
 	let follow = $state<'same' | 'second' | 'other' | 'none'>('same');
 	let pages = $state('all');
 	let page = $state(1);
-	let opening = $state(false);
+	let opening = $state({ first: false, second: false });
 	let preview = $state.raw<Blob>();
 	let covered = $state(false);
 	let outside = $state(false);
@@ -66,7 +66,9 @@
 	let job = $state.raw<AbortController>();
 	let error = $state<UiMessage>('');
 	let status = $state<UiMessage>('');
-	let withExample = false;
+	/** The latest choice for each sheet: a slower, older one must not replace it. */
+	const turns = { first: 0, second: 0 };
+	let sample: TFile | undefined;
 
 	const source = $derived(documents[0]);
 	const total = $derived(source?.doc.getPageCount() ?? 0);
@@ -104,6 +106,9 @@
 		page = 1;
 		covered = outside = false;
 		error = status = '';
+		turns.first++;
+		turns.second++;
+		opening = { first: false, second: false };
 	}
 
 	/** Pictures are read once, the right way up. Only PNG and JPEG can go into a PDF as they are. */
@@ -144,10 +149,13 @@
 	}
 
 	async function choose(file: TFile, following = false) {
-		opening = true;
+		const which = following ? 'second' : 'first';
+		const mine = ++turns[which];
+		opening[which] = true;
 		error = '';
 		try {
 			const opened = await read(file);
+			if (mine !== turns[which]) return;
 			if (following) second = opened;
 			else {
 				sheet = opened;
@@ -155,9 +163,9 @@
 				spot = opened.strip ? 'top' : 'page';
 			}
 		} catch (e) {
-			error = fileError(e);
+			if (mine === turns[which]) error = fileError(e);
 		} finally {
-			opening = false;
+			if (mine === turns[which]) opening[which] = false;
 		}
 	}
 
@@ -169,15 +177,18 @@
 
 	async function example() {
 		const { sampleLetter } = await import('@tiffin/tools/lib/pdf-samples');
-		withExample = true;
-		return pdfFile('letter-to-the-council.pdf', await sampleLetter());
+		return (sample = pdfFile('letter-to-the-council.pdf', await sampleLetter()));
 	}
+	// The sample letter gets a sample letterhead, unless another letter or letterhead was chosen by then.
 	$effect(() => {
-		if (!source || !withExample) return;
-		withExample = false;
-		void import('@tiffin/tools/lib/pdf-samples').then(async ({ sampleLetterhead }) =>
-			choose(pdfFile('letterhead.pdf', await sampleLetterhead()))
-		);
+		const letter = source?.file;
+		if (!letter || letter !== sample) return;
+		sample = undefined;
+		const before = turns.first;
+		void import('@tiffin/tools/lib/pdf-samples').then(async ({ sampleLetterhead }) => {
+			const paper = pdfFile('letterhead.pdf', await sampleLetterhead());
+			if (turns.first === before) await choose(paper);
+		});
 	});
 
 	/** Whether two renders of a page look the same. */
@@ -306,7 +317,9 @@
 		<div class="desk">
 			<div class="side">
 				{@render picker(tr('Letterhead'), sheet, false)}
-				{#if opening}<p role="status">{tr('Opening the letterhead…')}</p>{/if}
+				{#if opening.first || opening.second}<p role="status">
+						{tr('Opening the letterhead…')}
+					</p>{/if}
 				{#if error}<p role="alert">{tr(error)}</p>{/if}
 				{#if sheet}
 					<div class="settings">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { tick } from 'svelte';
 	import { phrase, renameFile, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 
@@ -44,6 +44,7 @@
 	let show = $state(true);
 	let shown = $state(true);
 	let lost = $state(0);
+	let over = $state(0);
 	let pasted = $state('');
 	let pasting = $state(false);
 	let firstPage = $state(1);
@@ -93,7 +94,7 @@
 		selected = output = undefined;
 		page = firstPage = 1;
 		show = true;
-		lost = 0;
+		lost = over = 0;
 		pasted = '';
 		pasting = false;
 		error = status = '';
@@ -105,6 +106,7 @@
 		const outline = readBookmarks(source.doc);
 		list = outline.list;
 		lost = outline.lost;
+		over = outline.over;
 		show = shown = outline.shown || !outline.list.length;
 		selected = outline.list[0]?.id;
 	});
@@ -336,16 +338,21 @@
 		const { signal } = job;
 		error = '';
 		status = uiLabel('Writing the bookmarks…');
+		const [items, open] = [list, show];
 		try {
-			const settled = settleBookmarks(list, tr('Untitled'));
+			const settled = settleBookmarks(items, tr('Untitled'));
 			const file = await saveBookmarks(
 				source,
 				settled,
-				show,
+				open,
 				renameFile(source.file.name, { suffix: 'bookmarks' }),
 				signal
 			);
 			if (signal.aborted) return;
+			if (list !== items || show !== open) {
+				status = uiLabel('You changed the bookmarks while the PDF was being written. Save again.');
+				return;
+			}
 			list = settled;
 			output = file;
 			status = phrase('Ready. The copy was opened again and has all {count} bookmark(s).', {
@@ -373,7 +380,17 @@
 </script>
 
 <PdfIntake {takeFiles} bind:documents {limits} {example} onreset={reset}>
-	{#if source}
+	{#if source && over}
+		<p role="alert">
+			{tr(
+				'This PDF has {count} bookmarks, more than this tool can edit. Saving would delete the ones after the first {limit}, so the file stays as it is.',
+				{
+					count: (list.length + over).toLocaleString(language.current),
+					limit: BOOKMARK_LIMIT.toLocaleString(language.current)
+				}
+			)}
+		</p>
+	{:else if source}
 		{#if lost}<p role="alert">
 				{tr(
 					'{count} bookmark(s) in this file are damaged or too deep and can’t be shown. Saving leaves them out.',

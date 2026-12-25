@@ -423,7 +423,7 @@ describe('lite engine helpers', () => {
 	});
 
 	it('numbers and bullets list items like Word', () => {
-		expect([1, 2, 26, 27].map((n) => formatListNumber(n, 'lowerLetter'))).toEqual(['a', 'b', 'z', 'aa']);
+		expect([1, 2, 26, 27, 28, 53].map((n) => formatListNumber(n, 'lowerLetter'))).toEqual(['a', 'b', 'z', 'aa', 'bb', 'aaa']);
 		expect(formatListNumber(14, 'upperRoman')).toBe('XIV');
 		expect(formatListNumber(7, 'decimalZero')).toBe('07');
 		expect(formatListNumber(3, undefined)).toBe('3');

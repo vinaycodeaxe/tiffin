@@ -23,6 +23,12 @@ export const widthOf = (box: Box) => box.right - box.left;
 export const heightOf = (box: Box) => box.top - box.bottom;
 export const areaOf = (box: Box) => Math.max(0, widthOf(box)) * Math.max(0, heightOf(box));
 export const holds = (box: Box, x: number, y: number) => x >= box.left && x <= box.right && y >= box.bottom && y <= box.top;
+/** Whether `box` hides all of `other`, give or take half a point. */
+export const covers = (box: Box, other: Box) => box.left <= other.left + 0.5 && box.right >= other.right - 0.5 && box.bottom <= other.bottom + 0.5 && box.top >= other.top - 0.5;
+export const EVERYWHERE: Box = { left: -Infinity, bottom: -Infinity, right: Infinity, top: Infinity };
+/** The part of a box that is inside another one. Nothing of it can be left. */
+export const within = (box: Box, by: Box): Box => ({ left: Math.max(box.left, by.left), bottom: Math.max(box.bottom, by.bottom), right: Math.min(box.right, by.right), top: Math.min(box.top, by.top) });
+export const meets = (box: Box, other: Box) => box.left < other.right && box.right > other.left && box.bottom < other.top && box.top > other.bottom;
 
 export function around(points: [number, number][], matrix: Matrix): Box {
 	const box: Box = { left: Infinity, bottom: Infinity, right: -Infinity, top: -Infinity };
@@ -58,10 +64,14 @@ export class Pen {
 	hidden = false;
 	private leading = 0;
 	private line: Matrix = IDENTITY;
-	private readonly saved: { matrix: Matrix; hidden: boolean; leading: number }[] = [];
+	private readonly saved: { matrix: Matrix; clip: Box; hidden: boolean; leading: number }[] = [];
 	path: { start: number; box: Box; steps: number; clips: boolean; parts: Part[] } | undefined;
 
-	constructor(public matrix: Matrix) {}
+	/** `clip`: nothing shows outside this box. */
+	constructor(
+		public matrix: Matrix,
+		public clip = EVERYWHERE
+	) {}
 
 	/** Where the current line of text starts, on the page. */
 	get text(): [number, number] {
@@ -94,7 +104,7 @@ export class Pen {
 		const v = op.args.map((arg) => (typeof arg === 'number' ? arg : 0));
 		const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0] = v;
 		switch (op.name) {
-			case 'q': this.saved.push({ matrix: this.matrix, hidden: this.hidden, leading: this.leading }); break;
+			case 'q': this.saved.push({ matrix: this.matrix, clip: this.clip, hidden: this.hidden, leading: this.leading }); break;
 			case 'Q': Object.assign(this, this.saved.pop()); break;
 			case 'cm': this.matrix = multiply(matrixIn(op.args) ?? IDENTITY, this.matrix); break;
 			case 'BT': this.line = IDENTITY; break;
@@ -109,6 +119,7 @@ export class Pen {
 			case 'v': case 'y': this.extend(op, [[a, b], [c, d]]); break;
 			case 're': this.extend(op, [[a, b], [a + c, b], [a, b + d], [a + c, b + d]]); break;
 			case 'W': case 'W*': if (this.path) this.path.clips = true; break;
+			default: if (this.path?.clips && ENDS_PATH.has(op.name)) this.clip = within(this.clip, this.path.box);
 		}
 	}
 }

@@ -78,6 +78,17 @@ describe('GuardedWorker', () => {
 		expect(FakeWorker.made.map((w) => w.terminated)).toEqual([true, true]);
 	});
 
+	it('says so after the first time-out when another try would only take as long', async () => {
+		const g = new GuardedWorker<Req, Res>(() => new FakeWorker(10, null) as unknown as Worker, {
+			limit: 1500,
+			retry: false
+		});
+		const out = g.run((id) => ({ id, q: 'long' }));
+		await vi.advanceTimersByTimeAsync(1600);
+		await expect(out).resolves.toEqual({ status: 'timeout' });
+		expect(FakeWorker.made).toHaveLength(1);
+	});
+
 	it('keeps a loading worker when a newer request arrives, but replaces a busy one', async () => {
 		const g = guarded([1000, null], [10, 20]);
 		const first = g.run((id) => ({ id, q: 'a' }));

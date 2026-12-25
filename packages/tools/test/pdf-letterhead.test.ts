@@ -132,6 +132,37 @@ describe('PDF letterhead', () => {
 		}
 	});
 
+	it('keeps what follows an inline picture whose data touches its end mark', async () => {
+		const { letterhead, letter } = await pair();
+		const { context } = letter;
+		const page = letter.getPage(0);
+		const stamp = context.register(context.stream('q 9 0 0 9 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 00ff00ff>EI Q', {}));
+		page.node.set(PDFName.Contents, context.obj([stamp, ...page.node.normalizedEntries().Contents!.asArray()]));
+		for (const place of ['front', 'blend', 'behind'] as const) {
+			const { data } = await put(letter, { place, first: { source: { pdf: letterhead, page: 0 }, spot: 'page' }, next: null });
+			const words = (await pdfLines(data)).flat().join();
+			expect([/Dear all/.test(words), /HEAD/.test(words)], place).toEqual([true, true]);
+		}
+	});
+
+	it('changes a white sheet that all pages share only once', async () => {
+		const { letterhead } = await pair();
+		const letter = await PDFDocument.create();
+		const { context } = letter;
+		// Hard to compress, so that a copy for each page would show.
+		const lines = Array.from({ length: 400 }, (_, i) => `${(i * 7919) % 397} ${(i * 104729) % 593} m ${(i * 31) % 389} ${(i * 1299709) % 587} l S`).join('\n');
+		const sheet = context.register(context.flateStream(`1 g 0 0 400 600 re f 0 G ${lines}`, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 400, 600], Resources: {} }));
+		for (let i = 0; i < 20; i++) {
+			const page = letter.addPage([400, 600]);
+			page.node.setXObject(PDFName.of('Sheet'), sheet);
+			page.node.set(PDFName.Contents, context.register(context.stream('/Sheet Do', {})));
+		}
+		const size = (await letter.save()).length;
+		const { data, report } = await put(letter, { first: { source: { pdf: letterhead, page: 0 }, spot: 'page' }, next: { source: { pdf: letterhead, page: 0 }, spot: 'page' } });
+		expect(report).toEqual({ stamped: 20, cleared: 20 });
+		expect(data.length).toBeLessThan(size * 3);
+	});
+
 	it('keeps links, fields and shared resources, and only touches the chosen pages', async () => {
 		const { letterhead, letter } = await pair();
 		for (let i = 0; i < 3; i++) letter.addPage([400, 600]);
@@ -173,7 +204,7 @@ describe('isolating content', () => {
 		const balance = (content: string) => {
 			let depth = 0;
 			let lowest = 0;
-			for (const op of new TextDecoder().decode(isolateContent(new TextEncoder().encode(content))).split(/\s+/)) {
+			for (const op of new TextDecoder().decode(isolateContent(new TextEncoder().encode(content))!).split(/\s+/)) {
 				if (op === 'q') depth++;
 				if (op === 'Q') lowest = Math.min(lowest, --depth);
 			}

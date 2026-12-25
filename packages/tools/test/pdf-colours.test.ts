@@ -1,4 +1,5 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
+import { constants, deflateSync } from 'node:zlib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../src/lib/color';
 import { looksDrawn, pageTone, PrintRecolourer, recolourPixels, swapLight, toGrey, type PictureCodec, type PrintMode, type Rgb } from '../src/lib/pdf-colours';
@@ -33,6 +34,18 @@ const picture = (doc: PDFDocument, page: PDFPage, name = 'Pic') => {
 	return found;
 };
 const pixels = (doc: PDFDocument, page: PDFPage) => [...decodeStream(picture(doc, page))!.bytes];
+const inside = (page: PDFPage, name: string) => new TextDecoder().decode(decodeStream(picture(page.doc, page, name))!.bytes);
+
+/** A dark picture with too many colours to be anything but a photo. */
+const photo = (made: PDFDocument) => {
+	let data = '';
+	for (let i = 0, seed = 7; i < 64 * 64 * 3; i++) {
+		seed = (seed * 16807) % 2147483647;
+		data += String.fromCharCode(seed % 61);
+	}
+	return stream(made, data, { Type: 'XObject', Subtype: 'Image', Width: 64, Height: 64, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' });
+};
+const HELVETICA = { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } };
 
 describe('the colours themselves', () => {
 	it('turns the background white and keeps every contrast with it', () => {
@@ -100,6 +113,17 @@ describe('PDF functions', () => {
 });
 
 describe('reading compressed data', () => {
+	it('takes data that was left open, as Acrobat writes it, but not data that was cut off', async () => {
+		const text = Buffer.from(Array.from({ length: 200 }, (_, i) => `${i * 37} ${i * 91} l`).join('\n'));
+		const { context } = await PDFDocument.create({ updateMetadata: false });
+		const read = (data: Uint8Array) => decodeStream(context.stream(data, { Filter: 'FlateDecode' }), true);
+		const open = deflateSync(text, { finishFlush: constants.Z_SYNC_FLUSH });
+		expect(read(open)).toEqual({ bytes: new Uint8Array(text), whole: true });
+		const closed = deflateSync(text);
+		expect(read(closed)).toEqual({ bytes: new Uint8Array(text), whole: true, sound: true });
+		expect(read(closed.subarray(0, closed.length - 40))!.whole).toBe(false);
+	});
+
 	it.each([1, 2, 4, 8, 16])('undoes TIFF differences of %i bits', async (bits) => {
 		const [columns, colors, rows] = [5, 3, 4];
 		const values = Array.from({ length: rows * columns * colors }, (_, i) => (i * 7919 + 13) % 2 ** bits);
@@ -165,6 +189,48 @@ describe('PDF print colours', () => {
 		expect(content).toMatch(/1 g \(Secret\) Tj 0 g/);
 	});
 
+	it('keeps white text visible in black and white, whichever part of the page painted what is behind it', async () => {
+		const font = { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } };
+		const form = (made: PDFDocument, content: string) => stream(made, content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 40], Resources: { Font: font } });
+		const title = '1 g BT /F 12 Tf 10 10 Td (Title) Tj ET';
+
+		const banner = await drawn(`/Banner Do ${title}`, (made) => ({ Font: font, XObject: { Banner: form(made, '0 0 0.4 rg 0 0 100 40 re f') } }));
+		await recolour(banner.doc, 'bw');
+		expect(text(banner.page)).not.toContain('1 g (Title)');
+
+		const picked = await drawn(`q 100 0 0 40 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID \u0020 EI Q ${title}`, () => ({ Font: font }));
+		await recolour(picked.doc, 'bw');
+		expect(text(picked.page)).not.toContain('1 g (Title)');
+
+		// The same label on navy, where it can be seen, and on paper, where it can't.
+		const label = await drawn('0 0 0.4 rg 0 0 100 40 re f /Label Do q 1 0 0 1 0 100 cm /Label Do Q', (made) => ({ XObject: { Label: form(made, title) } }));
+		await recolour(label.doc, 'bw');
+		const [, other] = text(label.page).match(/\/Label Do.*\/(TiForm\S*) Do/)!;
+		expect(inside(label.page, 'Label')).not.toContain('1 g (Title)');
+		expect(inside(label.page, other!)).toContain('1 g (Title)');
+	});
+
+	it('spells out what only an inline picture may shorten', async () => {
+		const { doc, page } = await drawn('q 9 0 0 9 0 0 cm BI /W 2 /H 1 /BPC 8 /CS /Mine ID \u0000\u0001 EI Q BI /W 1 /H 1 /BPC 8 /CS /G ID \u0020 EI', () => ({ ColorSpace: { Mine: ['Indexed', 'DeviceRGB', 1, PDFHexString.of('ff00000000ff')] } }));
+		expect((await recolour(doc, 'grey')).unchanged).toBe(0);
+		const pictures = page.node.Resources()!.lookup(n('XObject'), PDFDict).values().map((ref) => (doc.context.lookup(ref) as PDFRawStream).dict.lookup(n('ColorSpace')));
+		expect(String(pictures[0])).toMatch(/Indexed \/DeviceGray/);
+		expect(pictures[1]).toBe(n('DeviceGray'));
+	});
+
+	it('changes a drawing that two letters of a font share only once', async () => {
+		const { doc, page } = await drawn('BT /T 10 Tf (ab) Tj ET', (made) => {
+			const dot = stream(made, '0 0 0.4 rg 0 0 9 9 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9] });
+			const letter = () => stream(made, '10 0 d0 /Dot Do');
+			return { Font: { T: { Type: 'Font', Subtype: 'Type3', FontBBox: [0, 0, 9, 9], FontMatrix: [0.1, 0, 0, 0.1, 0, 0], FirstChar: 97, LastChar: 98, Widths: [10, 10], Encoding: { Differences: [97, 'a', 'b'] }, CharProcs: { a: letter(), b: letter() }, Resources: { XObject: { Dot: dot } } } } };
+		});
+		await recolour(doc, 'invert');
+		const font = page.node.Resources()!.lookup(n('Font'), PDFDict).lookup(n('T'), PDFDict);
+		const dot = font.lookup(PDFName.Resources, PDFDict).lookup(n('XObject'), PDFDict).lookup(n('Dot')) as PDFRawStream;
+		// Navy turns light once. Changed twice, it would be navy again.
+		expect(Number(/([\d.]+)(?: [\d.]+){0,2} (?:rg|g)/.exec(new TextDecoder().decode(decodeStream(dot)!.bytes))![1])).toBeGreaterThan(0.5);
+	});
+
 	it('keeps text on a gradient or a picture visible in black and white', async () => {
 		const { doc, page } = await drawn('/Fade sh 1 g BT /F 12 Tf 20 150 Td (Title) Tj ET', () => ({
 			Font: { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } },
@@ -175,15 +241,7 @@ describe('PDF print colours', () => {
 	});
 
 	it('changes a picture that text sits on, even when photos are kept, but not elsewhere', async () => {
-		const photo = (made: PDFDocument) => {
-			let data = '';
-			for (let i = 0, seed = 7; i < 64 * 64 * 3; i++) {
-				seed = (seed * 16807) % 2147483647;
-				data += String.fromCharCode(seed % 61);
-			}
-			return stream(made, data, { Type: 'XObject', Subtype: 'Image', Width: 64, Height: 64, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' });
-		};
-		const font = { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } };
+		const font = HELVETICA;
 		const lines = Array.from({ length: 4 }, (_, i) => `BT /F 12 Tf 20 ${150 - i * 20} Td (Line) Tj ET`).join(' ');
 		const behind = await drawn(`q 200 0 0 200 0 0 cm /Pic Do Q 1 g ${lines}`, (made) => ({ Font: font, XObject: { Pic: photo(made) } }));
 		expect(await recolour(behind.doc, 'invert', { keepPhotos: true })).toMatchObject({ photos: 0, pictures: 1 });
@@ -194,6 +252,60 @@ describe('PDF print colours', () => {
 		// In greyscale the same photo loses its colour but isn't turned into a negative.
 		await recolour(beside.doc, 'grey', { swap: true });
 		expect(Math.max(...pixels(beside.doc, beside.page))).toBeLessThan(70);
+	});
+
+	it('changes a photo for a single word on it, but not for blanks or for words beside what shows of it', async () => {
+		const word = (x: number, y: number, show = '(Hi)') => `1 g BT /F 12 Tf ${x} ${y} Td ${show} Tj ET`;
+		const place = 'q 90 0 0 90 50 50 cm /Pic Do Q ';
+		const changed = async (content: string) => {
+			const { doc } = await drawn(content, (made) => ({
+				Font: HELVETICA, XObject: { Pic: photo(made) },
+				Pattern: { Tile: stream(made, 'q 90 0 0 90 0 0 cm /Pic Do Q', { PatternType: 1, PaintType: 1, TilingType: 1, BBox: [0, 0, 90, 90], XStep: 90, YStep: 90, Resources: { XObject: { Pic: photo(made) } } }) }
+			}));
+			return (await recolour(doc, 'invert', { keepPhotos: true })).pictures;
+		};
+		expect(await changed(place + word(60, 60))).toBe(1);
+		expect(await changed(`/Pattern cs /Tile scn 20 20 90 90 re f ${word(60, 60)}`)).toBe(1);
+		expect(await changed(place + word(60, 60, '( )'))).toBe(0);
+		expect(await changed(place + word(60, 60, '<00030003>'))).toBe(0);
+		expect(await changed(`q 50 50 30 30 re W n ${place}Q ${word(100, 100)}`)).toBe(0);
+	});
+
+	it('keeps a shared design’s photo on the page where nothing is written on it', async () => {
+		const { doc, page } = await drawn('/Design Do', (made) => ({ Font: HELVETICA, XObject: { Design: stream(made, 'q 90 0 0 90 50 50 cm /Pic Do Q', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 200], Resources: { XObject: { Pic: photo(made) } } }) } }));
+		const second = doc.addPage([200, 200]);
+		second.node.set(PDFName.Resources, page.node.Resources()!);
+		second.node.set(PDFName.Contents, stream(doc, '/Design Do 1 g BT /F 12 Tf 60 60 Td (Hi) Tj ET'));
+		expect(await recolour(doc, 'invert', { keepPhotos: true })).toMatchObject({ photos: 1, pictures: 1 });
+		expect(picture(doc, page, 'Design')).not.toBe(picture(doc, second, 'Design'));
+	});
+
+	it('lightens a picture behind words in black and white instead of leaving it out', async () => {
+		const { doc, page } = await drawn('q 90 0 0 90 50 50 cm /Pic Do Q 1 g BT /F 12 Tf 60 60 Td (Hi) Tj ET', (made) => ({ Font: HELVETICA, XObject: { Pic: photo(made) } }));
+		await recolour(doc, 'bw');
+		expect(text(page)).toMatch(/\/Pic Do.*(?<!1 g )\(Hi\) Tj/);
+		// Black text on its darkest spot still has a contrast of 10 to 1.
+		expect(Math.min(...pixels(doc, page))).toBeGreaterThan(180);
+	});
+
+	it('changes a design at full size as such, though a thumbnail of it came first', async () => {
+		const { doc, page } = await drawn('q 0.04 0 0 0.04 0 0 cm /Design Do Q /Design Do', (made) => ({ XObject: { Design: stream(made, '0 0 0.4 rg 20 20 100 60 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 200] }) } }));
+		await recolour(doc, 'bw');
+		const [, large] = text(page).match(/\/(TiForm\S*) Do/)!;
+		expect(inside(page, 'Design')).toMatch(/0 g 0 G|^ *20 20 100 60 re f/);
+		expect(inside(page, large!)).toMatch(/1 g .*20 20 100 60 re B/);
+	});
+
+	it('shows letters that bring their own colours, whatever colour the text is set in', async () => {
+		const { doc, page } = await drawn('1 g BT /T 10 Tf (a) Tj ET', (made) => ({ Font: { T: { Type: 'Font', Subtype: 'Type3', FontBBox: [0, 0, 9, 9], FontMatrix: [0.1, 0, 0, 0.1, 0, 0], FirstChar: 97, LastChar: 97, Widths: [10], Encoding: { Differences: [97, 'a'] }, CharProcs: { a: stream(made, '10 0 d0 1 0 0 rg 0 0 9 9 re f') }, Resources: {} } } }));
+		await recolour(doc, 'bw');
+		expect(text(page)).not.toContain('1 g (a)');
+	});
+
+	it('goes on after an inline picture whose data touches its end mark', async () => {
+		const { doc, page } = await drawn('q 9 0 0 9 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G /F /AHx ID 00ff00ff>EI Q 0 0 1 rg BT /F 12 Tf 20 100 Td (Caf\u00e9 after it) Tj ET', () => ({ Font: HELVETICA }));
+		await recolour(doc, 'grey');
+		expect(text(page)).toMatch(/TiPicture\S* Do Q 0\.\d+ g BT/);
 	});
 
 	it('hands photo formats to the browser and says when one can’t be read', async () => {

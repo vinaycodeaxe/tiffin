@@ -29,8 +29,10 @@ export interface NewField extends Area {
 	kind: FieldKind;
 	/** From 0. */
 	page: number;
-	/** Unique, except that single-choice buttons with the same name belong together. */
+	/** Unique, except that the buttons of one question share its name. */
 	name: string;
+	/** Single choice: which question the button answers. Without it, buttons with the same name belong together. */
+	group?: string;
 	/** What screen readers say and pointers show. */
 	label: string;
 	required: boolean;
@@ -41,6 +43,9 @@ export interface NewField extends Area {
 	/** Text size in points. 0 lets the reader fit it. */
 	size: number;
 }
+
+/** What tells the question of a single-choice button from the others, whatever its name is while someone types it. */
+export const questionOf = ({ group, name }: NewField) => group ?? `“${name.trim()}”`;
 
 export const FIELD_LIMIT = 400;
 export const SMALLEST_FIELD = 8;
@@ -105,7 +110,7 @@ export function fieldProblems(fields: NewField[], taken: ReadonlySet<string> = n
 		if (!name) problems.set(id, uiLabel('Give this field a name.'));
 		else if (name.includes('.')) problems.set(id, uiLabel('Leave full stops out of the name. PDF readers use them to split names.'));
 		else if (taken.has(name)) problems.set(id, phrase('The PDF already has a field called “{name}”.', { name }));
-		else if (same && (kind !== 'choice' || same.kind !== 'choice')) problems.set(id, phrase('Another field is called “{name}”. Each needs its own name.', { name }));
+		else if (same && (kind !== 'choice' || same.kind !== 'choice' || questionOf(same) !== questionOf(field))) problems.set(id, phrase('Another field is called “{name}”. Each needs its own name.', { name }));
 		else if (kind === 'choice') {
 			const choice = `${name}\n${field.option.trim()}`;
 			if (!field.option.trim()) problems.set(id, uiLabel('Say what this button stands for.'));
@@ -364,7 +369,10 @@ export interface Blank extends Area {
 /** Every shape on the page that is drawn rather than used to hide something, in displayed points. */
 function shapesOn(page: PDFPage, view: ReturnType<typeof visiblePage>): (Area & Pick<Part, 'lines' | 'curves'>)[] {
 	const shapes: (Area & Pick<Part, 'lines' | 'curves'>)[] = [];
+	let visits = 0;
 	const visit = (bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, depth: number) => {
+		// Forms that draw others many times over multiply quickly.
+		if (++visits > 2000) return;
 		const pen = new Pen(matrix);
 		readContent(bytes, (op) => {
 			pen.apply(op);
@@ -429,15 +437,49 @@ export function findBlanks(page: PDFPage, index: number, pieces: PageText[]): Bl
 	return found.sort((a, b) => (Math.abs(a.y + a.h / 2 - b.y - b.h / 2) < 8 ? a.x - b.x : a.y - b.y));
 }
 
-/** Circles in a row or a column answer the same question. */
+/** Circles in a row answer the same question, and so do those below them, until another question is printed. */
 function groupChoices(found: Blank[], runs: PageText[]) {
-	const left = found.filter((blank) => blank.kind === 'choice').sort((a, b) => a.y - b.y || a.x - b.x);
-	for (let group = 0; left.length; group++) {
-		const members = [left.shift()!];
-		const joins = (other: Blank) => members.some((m) => Math.abs(m.w - other.w) < 2 && ((Math.abs(m.y - other.y) < 4 && Math.abs(m.x - other.x) < 260) || (Math.abs(m.x - other.x) < 4 && Math.abs(m.y - other.y) < 34)));
-		for (let i = left.findIndex(joins); i >= 0; i = left.findIndex(joins)) members.push(...left.splice(i, 1));
+	const circles = found.filter((blank) => blank.kind === 'choice').sort((a, b) => a.y - b.y || a.x - b.x);
+	const answers = new Set(circles.map(({ label }) => label));
+	const others = runs.filter((run) => !answers.has(tidy(run.text)));
+	const rows: Blank[][] = [];
+	for (const circle of circles) {
+		const row = rows.find((list) => list.some((other) => Math.abs(other.y - circle.y) < 4 && Math.abs(other.w - circle.w) < 2 && Math.abs(other.x - circle.x) < 260));
+		if (row) row.push(circle);
+		else rows.push([circle]);
+	}
+	const groups: Blank[][] = [];
+	const start = (members: Blank[]) => {
+		for (const member of members) member.group = groups.length;
+		groups.push(members);
+	};
+	for (const [i, row] of rows.entries()) {
+		row.sort((a, b) => a.x - b.x);
+		const [first] = row as [Blank];
+		const before = rows.slice(0, i).flat();
+		const over = row.map((circle) => before.findLast((other) => Math.abs(other.x - circle.x) < 4 && Math.abs(other.w - circle.w) < 2 && circle.y - other.y < 44));
+		const from = Math.max(...over.map((other) => (other ? other.y + other.h : -Infinity)));
+		// In front of the row, or above it. An answer that goes on in a second line starts further right than its circle.
+		const asked = others.some((run) => {
+			const gap = first.x - run.x - run.w;
+			const middle = run.y + run.h / 2;
+			return (overlap(first.y, first.y + first.h, run.y, run.y + run.h) > Math.min(first.h, run.h) * 0.5 && gap >= -2 && gap < 180) || (middle > from && middle < first.y && run.x < first.x + first.w / 2 && run.x + run.w > first.x - 180);
+		});
+		if (!asked && over.every((other) => other !== undefined)) {
+			for (const [k, circle] of row.entries()) {
+				circle.group = over[k]!.group!;
+				groups[circle.group]!.push(circle);
+			}
+			continue;
+		}
+		// Questions side by side each have their own heading.
+		const heads = row.map((circle) => others.find((run) => overlap(circle.x - 6, circle.x + circle.w + 6, run.x, run.x + run.w) > 0 && circle.y - run.y - run.h > -2 && circle.y - run.y - run.h < 26));
+		if (row.length > 1 && heads.every(Boolean) && new Set(heads).size === row.length) for (const circle of row) start([circle]);
+		else start(row);
+	}
+	for (const members of groups) {
 		const question = questionFor(runs, members[0]!, members.map((m) => m.label));
-		for (const member of members) Object.assign(member, { group, question });
+		for (const member of members) member.question = question;
 	}
 }
 
@@ -455,18 +497,19 @@ export function freeName(wanted: string, used: ReadonlySet<string>, fallback: st
 /** Fields for the blanks on a page, named after the text next to them. */
 export function fieldsFrom(blanks: Blank[], page: number, used: ReadonlySet<string>, fallbacks: Record<FieldKind, string>, newId: () => string): NewField[] {
 	const names = new Set(used);
-	const groups = new Map<number, { name: string; label: string; options: Set<string> }>();
+	const groups = new Map<number, { id: string; name: string; label: string; options: Set<string> }>();
 	return blanks.map(({ kind, label, group, question, x, y, w, h }) => {
 		const field: NewField = { id: newId(), kind, page, x, y, w, h, name: '', label, required: false, options: [], option: '', size: textSize(h) };
 		if (kind === 'choice') {
 			let own = groups.get(group!);
 			if (!own) {
-				own = { name: freeName(question ?? '', names, fallbacks.choice), label: question ?? '', options: new Set() };
+				own = { id: newId(), name: freeName(question ?? '', names, fallbacks.choice), label: question ?? '', options: new Set() };
 				groups.set(group!, own);
 				names.add(own.name);
 			}
 			field.option = freeName(label, own.options, String(own.options.size + 1));
 			own.options.add(field.option);
+			field.group = own.id;
 			field.name = own.name;
 			field.label = own.label;
 		} else {

@@ -6,7 +6,7 @@ import { PDFArray, PDFBool, PDFDict, PDFHexString, PDFName, PDFNumber, PDFRawStr
 import { zlibSync } from 'fflate';
 import { fromLinear, toLinear } from './color';
 import { decodeStream, filtersOf, joinBytes, joinContents, parseObject, pdfNumber, readContent, type ContentOp } from './pdf-content';
-import { around, areaOf, ENDS_PATH, FILLS, heightOf, holds, IDENTITY, matrixIn, multiply, Pen, SHOWS_TEXT, UNIT, widthOf, type Box, type Matrix } from './pdf-drawing';
+import { around, areaOf, covers, ENDS_PATH, EVERYWHERE, FILLS, heightOf, holds, IDENTITY, matrixIn, meets, multiply, Pen, SHOWS_TEXT, UNIT, widthOf, within, type Box, type Matrix } from './pdf-drawing';
 import { visiblePage } from './pdf-edit';
 import { numbersIn, pdfFunction, type PdfFunction } from './pdf-functions';
 import { enhance } from './scan';
@@ -169,6 +169,8 @@ export interface RecolourReport {
 interface Style extends Swap {
 	/** Pictures that text sits on. They change with it, or it couldn't be read. */
 	behindText: Set<PDFStream>;
+	/** Those that lie behind the whole page. */
+	backdrop: Set<PDFStream>;
 	/** Pictures that fill the page on their own: scans, mostly. */
 	fullPage: Set<PDFStream>;
 	key: string;
@@ -178,6 +180,8 @@ interface Style extends Swap {
 interface Swap {
 	swap: boolean;
 	base: number;
+	/** So light that black text can be read on it. */
+	faded?: boolean;
 }
 
 interface Paint {
@@ -188,6 +192,24 @@ interface Paint {
 	/** Unknown for patterns. */
 	rgb: Rgb | null;
 }
+
+/** Something painted, and its colour. Pictures and gradients have no single one. */
+interface Shape {
+	box: Box;
+	rgb: Rgb | null;
+}
+
+/** What a form is drawn on. Forms on the same colour can share one new version, which `key` tells apart. */
+interface Backdrop {
+	key?: string;
+	shapes: Shape[];
+}
+
+/** For notes and patterns, which can lie on anything. */
+const ANYTHING: Backdrop = { key: 'any', shapes: [{ box: EVERYWHERE, rgb: null }] };
+
+/** How dark black is in a faded picture, as linear light. */
+const FADED = 0.5;
 
 interface Job extends Swap {
 	source: PDFStream;
@@ -214,6 +236,17 @@ export class PrintRecolourer {
 	private readonly failed = new Set<unknown>();
 	private readonly kinds = new Map<PDFStream, boolean>();
 	private readonly spaces = new Map<PDFObject, Space>();
+	/** What each new form paints and where it was drawn, for black and white. */
+	private readonly painted = new Map<PDFRef, { matrix: Matrix; shapes: Shape[] }>();
+	/** How many versions of a form there are, by what it is drawn on. */
+	private readonly versions = new Map<PDFObject, number>();
+	/** The pictures that a form or a pattern draws, itself or through others. */
+	private readonly inside = new Map<PDFStream, Set<PDFStream>>();
+	private readonly ids = new Map<PDFStream, number>();
+	/** Fonts whose letters have colours of their own, so the text's colour says nothing. */
+	private readonly coloured = new Set<PDFObject>();
+	/** How many forms inside each other are being changed. */
+	private depth = 0;
 
 	constructor(
 		doc: PDFDocument,
@@ -229,8 +262,9 @@ export class PrintRecolourer {
 	}
 
 	/** The new colour: one value for grey, or three. */
-	private channels(rgb: Rgb, { swap, base }: Swap): number[] {
-		const next = swap ? swapLight(rgb, base) : rgb;
+	private channels(rgb: Rgb, { swap, base, faded }: Swap): number[] {
+		const turned = swap ? swapLight(rgb, base) : rgb;
+		const next = faded ? turned.map((v) => fromLinear(FADED + (1 - FADED) * toLinear(clamp(v)))) as Rgb : turned;
 		return this.mono ? [toGrey(next)] : next;
 	}
 
@@ -267,7 +301,7 @@ export class PrintRecolourer {
 		const { bytes } = joinContents(leaf.Contents());
 		const resources = leaf.Resources();
 		const annots = leaf.Annots();
-		const style: Style = { swap, base, behindText: new Set(), fullPage: new Set(), key: swap ? base.toFixed(3) : '' };
+		const style: Style = { swap, base, behindText: new Set(), backdrop: new Set(), fullPage: new Set(), key: swap ? base.toFixed(3) : '' };
 		this.survey(bytes, resources, box, style);
 		const result = this.rewrite(bytes, resources, IDENTITY, style, box);
 		const first = this.firstColours(swap);
@@ -296,7 +330,7 @@ export class PrintRecolourer {
 		const appearance = annot.lookup(n('AP'));
 		const normal = appearance instanceof PDFDict ? appearance.lookup(n('N')) : undefined;
 		if (!(appearance instanceof PDFDict) || !normal) return;
-		const recolour = (stream: PDFStream, ref: PDFObject | undefined) => this.form(stream, ref, undefined, IDENTITY, style, box, true);
+		const recolour = (stream: PDFStream, ref: PDFObject | undefined) => this.form(stream, ref, undefined, IDENTITY, style, box, { alone: true });
 		let next: PDFObject;
 		if (normal instanceof PDFStream) next = recolour(normal, appearance.get(n('N')));
 		else if (normal instanceof PDFDict) {
@@ -350,57 +384,100 @@ export class PrintRecolourer {
 		return PDFRawStream.of(this.context.obj({ Filter: 'FlateDecode' }), zlibSync(bytes, { level: 6 }));
 	}
 
+	/** The pictures that a form or a pattern draws. */
+	private drawnBy(source: PDFStream, outer: PDFDict | undefined, depth = 0): Set<PDFStream> {
+		const known = this.inside.get(source);
+		if (known) return known;
+		const found = new Set<PDFStream>();
+		this.inside.set(source, found);
+		const content = depth < 12 ? decodeStream(source) : null;
+		const nested = source.dict.lookup(PDFName.Resources);
+		const own = nested instanceof PDFDict ? nested : outer;
+		if (content)
+			readContent(content.bytes, ({ name, args }) => {
+				const named = args.findLast((arg) => typeof arg === 'string');
+				const object = named && (name === 'Do' ? lookupIn(own, 'XObject', named) : name === 'scn' ? lookupIn(own, 'Pattern', named) : undefined);
+				if (!(object instanceof PDFStream)) return;
+				if (object.dict.lookup(n('Subtype')) === n('Image')) found.add(object);
+				else for (const picture of this.drawnBy(object, own, depth + 1)) found.add(picture);
+			});
+		return found;
+	}
+
 	/** Finds pictures with text on them, and pictures that are the whole page. */
 	private survey(bytes: Uint8Array, resources: PDFDict | undefined, page: Box, style: Style) {
 		const pictures: { stream: PDFStream; box: Box; order: number }[] = [];
 		const texts: { x: number; y: number; order: number }[] = [];
 		let order = 0;
-		const visit = (content: Uint8Array, own: PDFDict | undefined, matrix: Matrix, depth: number) => {
-			const pen = new Pen(matrix);
+		let visits = 0;
+		const add = (stream: PDFStream, box: Box) => {
+			if (stream.dict.lookup(n('ImageMask')) !== PDFBool.True) pictures.push({ stream, box, order });
+		};
+		const visit = (content: Uint8Array, own: PDFDict | undefined, matrix: Matrix, clip: Box, depth: number) => {
+			// Forms that draw others many times over multiply quickly.
+			if (++visits > 2000) return;
+			const pen = new Pen(matrix, clip);
+			let pattern: PDFStream | undefined;
+			const saved: (typeof pattern)[] = [];
 			readContent(content, (op) => {
+				const { name } = op;
 				pen.apply(op);
-				if (ENDS_PATH.has(op.name)) pen.path = undefined;
 				order++;
-				if (SHOWS_TEXT.has(op.name) && !pen.hidden) texts.push({ x: pen.text[0], y: pen.text[1], order });
-				if (op.name !== 'Do' || typeof op.args[0] !== 'string') return;
-				const object = lookupIn(own, 'XObject', op.args[0]);
+				const named = op.args.findLast((arg) => typeof arg === 'string');
+				if (name === 'q') saved.push(pattern);
+				else if (name === 'Q') pattern = saved.pop();
+				else if (/^(?:cs|sc|scn|g|rg|k)$/.test(name)) {
+					const item = name === 'scn' && named ? lookupIn(own, 'Pattern', named) : undefined;
+					pattern = item instanceof PDFStream ? item : undefined;
+				} else if (FILLS.has(name) && pattern && pen.path) for (const picture of this.drawnBy(pattern, own)) add(picture, within(pen.path.box, pen.clip));
+				if (ENDS_PATH.has(name)) pen.path = undefined;
+				if (SHOWS_TEXT.has(name) && !pen.hidden && holds(pen.clip, ...pen.text) && !isBlank(content.subarray(op.start, op.end))) texts.push({ x: pen.text[0], y: pen.text[1], order });
+				if (name !== 'Do' || !named) return;
+				const object = lookupIn(own, 'XObject', named);
 				if (!(object instanceof PDFStream)) return;
-				if (object.dict.lookup(n('Subtype')) === n('Image')) {
-					if (object.dict.lookup(n('ImageMask')) !== PDFBool.True) pictures.push({ stream: object, box: around(UNIT, pen.matrix), order });
-				} else if (depth < 8) {
+				if (object.dict.lookup(n('Subtype')) === n('Image')) add(object, within(around(UNIT, pen.matrix), pen.clip));
+				else if (depth < 8) {
 					const inner = decodeStream(object);
 					const nested = object.dict.lookup(PDFName.Resources);
-					if (inner) visit(inner.bytes, nested instanceof PDFDict ? nested : own, multiply(matrixIn(numbersIn(object.dict.lookup(n('Matrix')))) ?? IDENTITY, pen.matrix), depth + 1);
+					if (inner) visit(inner.bytes, nested instanceof PDFDict ? nested : own, multiply(matrixIn(numbersIn(object.dict.lookup(n('Matrix')))) ?? IDENTITY, pen.matrix), within(this.areaOfForm(object, pen.matrix) ?? EVERYWHERE, pen.clip), depth + 1);
 				}
 			});
 		};
-		visit(bytes, resources, IDENTITY, 0);
+		visit(bytes, resources, IDENTITY, page, 0);
 		const whole = areaOf(page);
 		const seen = pictures.map((picture) => {
-			const box = { left: Math.max(page.left, picture.box.left), right: Math.min(page.right, picture.box.right), bottom: Math.max(page.bottom, picture.box.bottom), top: Math.min(page.top, picture.box.top) };
-			return { ...picture, area: areaOf(box), box, lines: texts.filter((t) => t.order > picture.order && holds(box, t.x, t.y)).length };
+			const box = within(picture.box, page);
+			// Text right beside a small picture starts at its edge.
+			const inset = Math.min(1, widthOf(box) / 10, heightOf(box) / 10);
+			const text = texts.some(({ x, y, order: at }) => at > picture.order && holds({ left: box.left - 1, bottom: box.bottom - 1, right: box.right - inset, top: box.top - inset }, x, y));
+			return { ...picture, area: areaOf(box), box, text };
 		});
 		// Exporters like to cut a background into strips.
 		const strips = seen.filter((p) => widthOf(p.box) > widthOf(page) * 0.6 || heightOf(p.box) > heightOf(page) * 0.6);
 		const covered = strips.reduce((sum, p) => sum + p.area, 0) > whole * 0.6;
-		if (covered) for (const p of strips) (strips.some((s) => s.lines) ? style.behindText : style.fullPage).add(p.stream);
-		for (const p of seen) if (p.lines > 2 && p.area > whole * 0.1) style.behindText.add(p.stream);
+		if (covered) for (const p of strips) (strips.some((s) => s.text) ? style.backdrop : style.fullPage).add(p.stream);
+		for (const p of seen) if (p.text) style.behindText.add(p.stream);
 	}
 
 	// Content
 
-	private rewrite(bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, glyph = false): { bytes: Uint8Array; resources: PDFDict } {
+	/** `into`: resources that were changed for other content using the same ones, to add to. */
+	private rewrite(bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, { glyph = false, into, behind = [] }: { glyph?: boolean; into?: PDFDict; behind?: Shape[] } = {}): { bytes: Uint8Array; resources: PDFDict; shapes: Shape[] } {
 		const { context } = this;
-		const own = this.copy(resources);
+		const own = into ?? this.copy(resources);
 		const parts: Uint8Array[] = [];
 		const groups = new Map<string, PDFDict>();
 		const pen = new Pen(matrix);
 		const bw = this.mode === 'bw';
 		let fill: Paint = { space: GREY, rgb: [0, 0, 0] };
 		let stroke: Paint = fill;
-		const saved: { fill: Paint; stroke: Paint }[] = [];
-		/** What has been painted so far. Pictures and gradients have no single colour. */
-		const shapes: { box: Box; rgb: Rgb | null }[] = [];
+		/** The font's letters have colours of their own. */
+		let coloured = false;
+		const saved: { fill: Paint; stroke: Paint; coloured: boolean }[] = [];
+		/** What has been painted so far. */
+		const shapes = [...behind];
+		/** The version of a form each name stands for here. */
+		const forms = new Map<string, PDFRef>();
 		let last = 0;
 
 		/** A resource group to change without touching the shared original. */
@@ -418,9 +495,16 @@ export class PrintRecolourer {
 			parts.push(bytes.subarray(last, from), encode(text));
 			last = to;
 		};
-		const under = (covers: (box: Box) => boolean): Rgb | null => {
-			const shape = shapes.findLast(({ box }) => covers(box));
+		const under = (fits: (box: Box) => boolean): Rgb | null => {
+			const shape = shapes.findLast(({ box }) => fits(box));
 			return shape ? shape.rgb : [1, 1, 1];
+		};
+		/** What a form drawn over `box` has behind it. */
+		const backdrop = (box: Box): Backdrop => {
+			const shape = shapes.findLast((other) => meets(other.box, box));
+			if (!shape) return { key: 'paper', shapes: [] };
+			if (covers(shape.box, box)) return { key: shape.rgb ? shape.rgb.map((v) => v.toFixed(2)).join(' ') : 'any', shapes: [{ box: EVERYWHERE, rgb: shape.rgb }] };
+			return { shapes };
 		};
 		/** 0 for the same colour, 1 for black on white. */
 		const contrast = (a: Rgb | null, b: Rgb | null) => (a && b ? Math.abs(lightness(a) - lightness(b)) : 1);
@@ -440,8 +524,10 @@ export class PrintRecolourer {
 			const width = widthOf(box);
 			const height = heightOf(box);
 			const size = areaOf(box) / Math.max(1, areaOf(page));
-			const seen = contrast(fill.rgb, under((other) => other.left <= box.left + 0.5 && other.right >= box.right - 0.5 && other.bottom <= box.bottom + 0.5 && other.top >= box.top - 0.5)) > 0.12;
-			if (size > 0.0001) shapes.push({ box: { ...box }, rgb: fill.rgb });
+			const back = under((other) => covers(other, box));
+			// White on something unknown is most likely meant to look like paper.
+			const seen = back ? contrast(fill.rgb, back) > 0.12 : !fill.rgb || lightness(fill.rgb) < 0.97;
+			if (size > 0.0001) shapes.push({ box: within(box, pen.clip), rgb: fill.rgb });
 			const [short, long] = [Math.min(width, height), Math.max(width, height)];
 			const thin = short <= 2 || (short <= 6 && long / short >= 12);
 			const dot = long <= 15;
@@ -464,8 +550,8 @@ export class PrintRecolourer {
 			const values = args.filter((arg) => typeof arg === 'number');
 			const named = args.find((arg) => typeof arg === 'string');
 			try {
-				if (name === 'q') saved.push({ fill, stroke });
-				else if (name === 'Q') ({ fill, stroke } = saved.pop() ?? { fill, stroke });
+				if (name === 'q') saved.push({ fill, stroke, coloured });
+				else if (name === 'Q') ({ fill, stroke, coloured } = saved.pop() ?? { fill, stroke, coloured });
 				else if (name === 'g' || name === 'G') set(op, { space: GREY, rgb: GREY.toRgb(values) }, upper);
 				else if (name === 'rg' || name === 'RG') set(op, { space: RGB, rgb: RGB.toRgb(values) }, upper);
 				else if (name === 'k' || name === 'K') set(op, { space: CMYK, rgb: cmykToRgb(values) }, upper);
@@ -511,7 +597,7 @@ export class PrintRecolourer {
 					}
 				} else if (name === 'sh' && named) {
 					if (bw) {
-						shapes.push({ box: page, rgb: null });
+						shapes.push({ box: within(page, pen.clip), rgb: null });
 						replace(op.start, op.end, '');
 					} else {
 						const source = lookupIn(resources, 'Shading', named, true);
@@ -529,7 +615,9 @@ export class PrintRecolourer {
 					}
 				} else if (name === 'Tf' && named) {
 					const font = lookupIn(resources, 'Font', named);
-					if (font instanceof PDFDict && font.lookup(n('Subtype')) === n('Type3')) group('Font').set(n(named.slice(1)), this.drawnFont(font, lookupIn(resources, 'Font', named, true), resources, style, page));
+					const drawn = font instanceof PDFDict && font.lookup(n('Subtype')) === n('Type3');
+					if (drawn) group('Font').set(n(named.slice(1)), this.drawnFont(font, lookupIn(resources, 'Font', named, true), resources, style, page));
+					coloured = drawn && this.coloured.has(font);
 				} else if (name === 'Do' && named) {
 					const object = lookupIn(resources, 'XObject', named);
 					const ref = lookupIn(resources, 'XObject', named, true);
@@ -538,16 +626,35 @@ export class PrintRecolourer {
 						const next = this.picture(object, ref, resources, style);
 						if (next) group('XObject').set(n(named.slice(1)), next);
 						else replace(op.start, op.end, '');
-						if (bw) shapes.push({ box: around(UNIT, pen.matrix), rgb: null });
-					} else group('XObject').set(n(named.slice(1)), this.form(object, ref, resources, pen.matrix, style, page));
+						if (bw) shapes.push({ box: within(around(UNIT, pen.matrix), pen.clip), rgb: null });
+					} else {
+						const area = within(this.areaOfForm(object, pen.matrix) ?? page, pen.clip);
+						const next = this.form(object, ref, resources, pen.matrix, style, page, { behind: bw ? backdrop(area) : undefined, glyph });
+						const before = forms.get(named);
+						if (before && before !== next) {
+							// Drawn earlier on another colour, so it needs a name of its own here.
+							const key = group('XObject').uniqueKey('TiForm');
+							group('XObject').set(key, next);
+							replace(op.start, op.end, `${key.toString()} Do`);
+						} else {
+							forms.set(named, next);
+							group('XObject').set(n(named.slice(1)), next);
+						}
+						if (bw) {
+							const made = this.painted.get(next);
+							const there = made?.matrix.every((v, i) => Math.abs(v - pen.matrix[i]!) < 0.01);
+							for (const shape of there ? made!.shapes : [{ box: area, rgb: null }]) shapes.push(shape);
+						}
+					}
 				} else if (name === 'BI' && op.image) {
-					const picture = this.inlinePicture(bytes, op.image);
+					const picture = this.inlinePicture(bytes, op.image, resources);
 					if (!picture || picture.dict.lookup(n('ImageMask')) === PDFBool.True) return;
+					if (bw) shapes.push({ box: within(around(UNIT, pen.matrix), pen.clip), rgb: null });
 					const next = this.picture(picture, undefined, resources, style);
 					const key = group('XObject').uniqueKey('TiPicture');
 					if (next) group('XObject').set(key, next);
 					replace(op.start, op.end, next ? `${key.toString()} Do` : '');
-				} else if (bw && SHOWS_TEXT.has(name) && !pen.hidden && fill.rgb) {
+				} else if (bw && SHOWS_TEXT.has(name) && !pen.hidden && fill.rgb && !coloured) {
 					// Text in the colour of what is behind it was never meant to be seen.
 					const [x, y] = pen.text;
 					if (contrast(fill.rgb, under((box) => holds(box, x, y))) < 0.04) replace(op.start, op.end, `1 g ${ascii(bytes.subarray(op.start, op.end))} 0 g`);
@@ -564,7 +671,7 @@ export class PrintRecolourer {
 		const spaces = own.lookup(n('ColorSpace'));
 		if (spaces instanceof PDFDict && ['DefaultGray', 'DefaultRGB', 'DefaultCMYK'].some((key) => spaces.has(n(key))))
 			for (const key of ['DefaultGray', 'DefaultRGB', 'DefaultCMYK']) group('ColorSpace').delete(n(key));
-		return { bytes: joinBytes(parts), resources: own };
+		return { bytes: joinBytes(parts), resources: own, shapes: shapes.slice(behind.length) };
 	}
 
 	private once(kind: string, source: PDFObject | undefined, style: Style, make: (target: PDFRef) => PDFObject | undefined): PDFRef {
@@ -584,15 +691,45 @@ export class PrintRecolourer {
 		return target;
 	}
 
-	private form(form: PDFStream, ref: PDFObject | undefined, outer: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, alone = false): PDFRef {
-		return this.once(alone ? 'appearance' : 'form', ref, style, () => {
+	/** Where a form can paint when it is drawn with this matrix. */
+	private areaOfForm(form: PDFStream, matrix: Matrix): Box | undefined {
+		const [a, b, c, d] = numbersIn(form.dict.lookup(n('BBox'))) ?? [];
+		if (a === undefined || b === undefined || c === undefined || d === undefined) return undefined;
+		return around([[a, b], [c, b], [a, d], [c, d]], multiply(matrixIn(numbersIn(form.dict.lookup(n('Matrix')))) ?? IDENTITY, matrix));
+	}
+
+	private form(form: PDFStream, ref: PDFObject | undefined, outer: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, { alone = false, behind = this.mode === 'bw' ? ANYTHING : { key: '', shapes: [] }, glyph = false }: { alone?: boolean; behind?: Backdrop; glyph?: boolean } = {}): PDFRef {
+		if (this.depth > 12) {
+			this.failed.add(form);
+			return ref instanceof PDFRef ? ref : this.context.register(form);
+		}
+		const count = this.versions.get(form) ?? 0;
+		if (count >= 20) behind = ANYTHING;
+		// The same design can have text on its picture on one page and not on another.
+		const changed = [...this.drawnBy(form, outer)].filter((picture) => style.behindText.has(picture) || style.backdrop.has(picture) || style.fullPage.has(picture)).map((picture) => `${this.idOf(picture)}${style.backdrop.has(picture) ? 'b' : style.behindText.has(picture) ? 't' : 'f'}`);
+		// In black and white, what is a line in a thumbnail is an area at full size.
+		const size = this.mode === 'bw' ? Math.round(2 * Math.log2(Math.abs(matrix[0] * matrix[3] - matrix[1] * matrix[2]) || 1)) : '';
+		return this.once(`${alone ? 'appearance' : glyph ? 'glyph' : 'form'} ${behind.key} ${size} ${changed.join()}`, behind.key === undefined ? undefined : ref, style, (target) => {
 			const content = decodeStream(form);
 			if (!content) return form;
 			const own = form.dict.lookup(PDFName.Resources);
 			const placed = multiply(matrixIn(numbersIn(form.dict.lookup(n('Matrix')))) ?? IDENTITY, matrix);
-			const result = this.rewrite(content.bytes, own instanceof PDFDict ? own : outer, placed, style, page);
-			return this.withContent(form, joinBytes([encode(alone ? this.firstColours(style.swap) : ''), result.bytes]), result.resources);
+			this.versions.set(form, count + 1);
+			this.depth++;
+			try {
+				const result = this.rewrite(content.bytes, own instanceof PDFDict ? own : outer, placed, style, page, { behind: behind.shapes, glyph });
+				if (this.mode === 'bw' && !alone) this.painted.set(target, { matrix, shapes: result.shapes });
+				return this.withContent(form, joinBytes([encode(alone ? this.firstColours(style.swap) : ''), result.bytes]), result.resources);
+			} finally {
+				this.depth--;
+			}
 		});
+	}
+
+	private idOf(picture: PDFStream): number {
+		let id = this.ids.get(picture);
+		if (id === undefined) this.ids.set(picture, (id = this.ids.size));
+		return id;
 	}
 
 	private withContent(source: PDFStream, bytes: Uint8Array, resources?: PDFDict): PDFRawStream {
@@ -620,7 +757,8 @@ export class PrintRecolourer {
 				let coloured = false;
 				if (content) readContent(content.bytes.subarray(0, 400), (op) => (coloured ||= op.name === 'd0'));
 				if (!coloured) continue;
-				const result = this.rewrite(content!.bytes, merged ?? resources, IDENTITY, style, page, true);
+				this.coloured.add(font);
+				const result = this.rewrite(content!.bytes, resources, IDENTITY, style, page, { glyph: true, into: merged });
 				merged = result.resources;
 				drawn.set(key, this.context.register(this.withContent(glyph as PDFStream, result.bytes)));
 			}
@@ -636,7 +774,7 @@ export class PrintRecolourer {
 		if (pattern instanceof PDFStream) {
 			const kind = pattern.dict.lookup(n('PaintType'));
 			if (kind instanceof PDFNumber && kind.asNumber() === 2) return;
-			into.set(n(name.slice(1)), this.form(pattern, source, resources, IDENTITY, style, page, true));
+			into.set(n(name.slice(1)), this.form(pattern, source, resources, IDENTITY, style, page, { alone: true }));
 		} else if (pattern instanceof PDFDict && pattern.has(n('Shading'))) {
 			const copy = this.copy(pattern);
 			copy.set(n('Shading'), this.shading(pattern.get(n('Shading')), resources, style));
@@ -702,7 +840,8 @@ export class PrintRecolourer {
 
 	// Pictures
 
-	private inlinePicture(bytes: Uint8Array, image: NonNullable<ContentOp['image']>): PDFRawStream | undefined {
+	/** An inline picture as one of its own. Short names and names from the page's resources only work inline. */
+	private inlinePicture(bytes: Uint8Array, image: NonNullable<ContentOp['image']>, resources: PDFDict | undefined): PDFRawStream | undefined {
 		const entries: [string, string][] = [['BPC', 'BitsPerComponent'], ['CS', 'ColorSpace'], ['D', 'Decode'], ['DP', 'DecodeParms'], ['F', 'Filter'], ['H', 'Height'], ['IM', 'ImageMask'], ['W', 'Width'], ['I', 'Interpolate']];
 		const parsed = parseDict(bytes.subarray(image.dict[0], image.dict[1]), this.context);
 		if (!parsed) return undefined;
@@ -714,6 +853,15 @@ export class PrintRecolourer {
 		}
 		const filters = filtersOf(parsed);
 		if (filters.length) parsed.set(n('Filter'), this.context.obj(filters));
+		const spelled = (item: PDFObject): PDFObject => {
+			if (item instanceof PDFArray) return this.context.obj(item.asArray().map(spelled) as never);
+			if (!(item instanceof PDFName)) return item;
+			const text = item.decodeText();
+			const long = { G: 'DeviceGray', RGB: 'DeviceRGB', CMYK: 'DeviceCMYK', I: 'Indexed' }[text];
+			return long ? n(long) : (lookupIn(resources, 'ColorSpace', `/${text}`, true) ?? item);
+		};
+		const space = parsed.get(n('ColorSpace'));
+		if (space) parsed.set(n('ColorSpace'), spelled(space));
 		parsed.set(PDFName.Type, PDFName.XObject);
 		parsed.set(n('Subtype'), n('Image'));
 		return PDFRawStream.of(parsed, bytes.slice(image.data[0], image.data[1]));
@@ -748,7 +896,7 @@ export class PrintRecolourer {
 		const { dict } = picture;
 		const same = ref ?? picture;
 		if (dict.lookup(n('ImageMask')) === PDFBool.True) return same;
-		const behind = page.behindText.has(picture);
+		const behind = page.behindText.has(picture) || page.backdrop.has(picture);
 		const whole = page.fullPage.has(picture);
 		// A picture that is the page, like a slide saved as an image, isn't a photo on it.
 		const photo = !behind && !whole && (this.keepPhotos || (this.mono && page.swap)) && this.isPhoto(picture, resources);
@@ -757,10 +905,12 @@ export class PrintRecolourer {
 			return ref ?? this.context.register(picture);
 		}
 		// Grey photos keep their light and dark, as a negative is no use to anyone.
-		const style = photo ? { ...page, swap: false, key: '' } : page;
-		if (this.mode === 'bw' && behind) return undefined;
-		if (this.mono && !style.swap && !whole && GREYS.has(String(dict.lookup(n('ColorSpace'))))) return ref ?? this.context.register(picture);
-		return this.once(whole ? 'sheet' : 'picture', ref, style, (target) => {
+		// In black and white, text is black whatever it was, so a picture behind it has to be light.
+		const faded = this.mode === 'bw' && behind;
+		if (faded && page.backdrop.has(picture)) return undefined;
+		const style = photo ? { ...page, swap: false, key: '' } : { ...page, faded };
+		if (this.mono && !style.swap && !whole && !faded && GREYS.has(String(dict.lookup(n('ColorSpace'))))) return ref ?? this.context.register(picture);
+		return this.once(whole ? 'sheet' : faded ? 'faded' : 'picture', ref, style, (target) => {
 			this.pictures.add(picture);
 			try {
 				const quick = whole && bitsOf(dict) > 1 ? undefined : this.withNewPalette(picture, resources, style);
@@ -768,7 +918,7 @@ export class PrintRecolourer {
 			} catch {
 				// Try it as pixels.
 			}
-			if (picture instanceof PDFRawStream) this.jobs.push({ source: picture, picture: spelledOut(picture, resources, this.context), target, swap: style.swap, base: style.base, whole });
+			if (picture instanceof PDFRawStream) this.jobs.push({ source: picture, picture: spelledOut(picture, resources, this.context), target, swap: style.swap, base: style.base, faded, whole });
 			return picture;
 		});
 	}
@@ -818,7 +968,7 @@ export class PrintRecolourer {
 		}
 	}
 
-	private async recoloured({ picture, swap, base, whole }: Job, pixels: Pixels, codec: PictureCodec | undefined): Promise<PDFRawStream> {
+	private async recoloured({ picture, swap, base, faded, whole }: Job, pixels: Pixels, codec: PictureCodec | undefined): Promise<PDFRawStream> {
 		const { width, height, data } = pixels;
 		const count = width * height;
 		const dict = this.context.obj({ Type: 'XObject', Subtype: 'Image', Width: width, Height: height });
@@ -842,7 +992,7 @@ export class PrintRecolourer {
 			for (let i = 0; i < count; i++) if (data[i * 4]!) packed[Math.floor(i / width) * row + ((i % width) >> 3)]! |= 0x80 >> (i % width & 7);
 			return finish(zlibSync(packed, { level: 6 }), 1);
 		}
-		recolourPixels(data, swap ? base : null, this.mono);
+		recolourPixels(data, swap ? base : null, this.mono, faded);
 		if (codec && isPhotoFilter(picture.dict)) return finish(await codec.jpeg(pixels, this.mono), 8, 'DCTDecode');
 		const size = this.mono ? 1 : 3;
 		const out = new Uint8Array(count * size);
@@ -862,6 +1012,11 @@ export class PrintRecolourer {
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 const encode = (text: string) => new TextEncoder().encode(text);
+/** Text of nothing but spaces, which exporters leave in empty boxes. In fonts numbered by glyph, 3 is the usual space. */
+function isBlank(operator: Uint8Array): boolean {
+	if (operator.length > 400) return false;
+	return [...ascii(operator).matchAll(/\(((?:[^()\\]|\\[^])*)\)|<([\da-f\s]*)>/gi)].every(([, text, hex]) => (hex === undefined ? !text!.trim() : /^(?:0003|0020|20|\s)*$/i.test(hex)));
+}
 const ascii = (bytes: Uint8Array) => {
 	let out = '';
 	for (const byte of bytes) out += String.fromCharCode(byte);
@@ -943,7 +1098,7 @@ const STEPS = 4096;
 const GAMMA = Uint8Array.from({ length: STEPS + 1 }, (_, i) => Math.round(fromLinear(i / STEPS) * 255));
 
 /** The same change as for single colours, fast enough for photos. `base` is null when light and dark stay. */
-export function recolourPixels(data: Uint8ClampedArray, base: number | null, grey: boolean): void {
+export function recolourPixels(data: Uint8ClampedArray, base: number | null, grey: boolean, faded = false): void {
 	for (let i = 0; i < data.length; i += 4) {
 		let r = LINEAR[data[i]!]!;
 		let g = LINEAR[data[i + 1]!]!;
@@ -963,6 +1118,7 @@ export function recolourPixels(data: Uint8ClampedArray, base: number | null, gre
 			}
 			y = to;
 		}
+		if (faded) [r, g, b, y] = [r, g, b, y].map((v) => FADED + (1 - FADED) * v) as [number, number, number, number];
 		data[i] = GAMMA[Math.round((grey ? y : r) * STEPS)]!;
 		data[i + 1] = GAMMA[Math.round((grey ? y : g) * STEPS)]!;
 		data[i + 2] = GAMMA[Math.round((grey ? y : b) * STEPS)]!;
