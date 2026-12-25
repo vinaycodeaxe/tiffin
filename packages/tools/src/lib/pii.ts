@@ -1,3 +1,5 @@
+import { findPhones } from './phone-numbers';
+
 export type PiiKind = 'email' | 'phone' | 'card' | 'iban' | 'ssn' | 'aadhaar' | 'pan' | 'word';
 
 export interface PiiMatch {
@@ -54,15 +56,7 @@ export function findPii(text: string, opts: PiiOptions): PiiMatch[] {
 		add('aadhaar', /\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b/g);
 		add('pan', /\b[A-Z]{5}\d{4}[A-Z]\b/g);
 	}
-	if (opts.phones) {
-		add('phone', /(?<![\w-])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{1,4}\)[\s.-]?)?\d[\d\s.-]{6,16}\d(?![\w-])/g, (s) => {
-			const digits = s.replace(/\D/g, '');
-			if (digits.length < 8 || digits.length > 15) return false;
-			// Avoid dates like 2024-01-31 and plain years/amounts.
-			if (/^\d{4}-\d{2}-\d{2}$/.test(s.trim())) return false;
-			return true;
-		});
-	}
+	if (opts.phones) for (const { start, end } of findPhones(text)) found.push({ kind: 'phone', start, end, text: text.slice(start, end) });
 	for (const w of opts.words ?? []) {
 		const word = w.trim();
 		if (word.length < 2) continue;

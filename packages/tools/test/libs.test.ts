@@ -34,6 +34,35 @@ describe('findPii', () => {
 		// Fails the Luhn check, so it is not a card.
 		expect(kinds.some((k) => k === 'card:1234567812345678')).toBe(false);
 	});
+	const phones = (source: string) => findPii(source, { phones: true }).map((m) => m.text);
+	it.each([
+		// India
+		'9876543210', '98765 43210', '98765-43210', '098765 43210', '+919876543210', '+91 98765 43210', '+91-98765-43210', '(+91) 98765 43210', '0091 98765 43210', '080 2345 6789', '(080) 2345-6789', '080.23456789',
+		'+91 (0)80 2345 6789', '९८७६५ ४३२१०', '௯௮௭௬௫௪௩௨௧௦', '1800 123 4567',
+		// United States
+		'4155550132', '415-555-0132', '(415) 555-0132', '415.555.0132', '+1 415 555 0132', '+1 (415) 555‑0132', '1-800-555-0132', '555-0132',
+		// United Kingdom
+		'02079460958', '020 7946 0958', '(020) 7946 0958', '+44 20 7946 0958', '+44 (0)20 7946 0958', '07700 900123', '+447700900123'
+	])('finds the phone number %s', (number) => {
+		for (const [before, after] of [['', ''], ['Call ', ' today.'], ['Ph:', ','], ['Asha', '\n560001 Bengaluru'], ['Tel-', '; '], ['wa.me/', '/']] as const) expect(phones(before + number + after), before + number + after).toEqual([number]);
+	});
+	it.each([
+		['98765 43210 98765 43211', ['98765 43210', '98765 43211']], ['+91 98765 43210 +44 20 7946 0958', ['+91 98765 43210', '+44 20 7946 0958']], ['9876543210/9876543211', ['9876543210', '9876543211']],
+		['98765 43210\n080 2345 6789', ['98765 43210', '080 2345 6789']], ['98765 43210 560001', ['98765 43210']], ['RAVI-9876543210', ['9876543210']], ['For orders 98765 43210', ['98765 43210']], ['9876543210@ybl', ['9876543210']]
+	])('finds each number in %j', (source, found) => {
+		expect(phones(source)).toEqual(found);
+	});
+	it.each([
+		// Dates and times
+		'2024-01-31', '31-01-2024', '31.01.2024', '31-01-2024 14:30', '20231225', '20231225 143000', '2019-2024', '10.30-11.30', '2024-01-31T09:00:00',
+		// Orders, invoices and other codes
+		'Order no. 4021177345', 'Order #4021177345', 'order id: 114-3941689-8772232', '114-3941689-8772232', 'INV-2023001234', 'Invoice number 2023001234', 'PNR 2412345678', 'IMG_20231225143000', 'SKU 12345678',
+		'DE89 3704 0044 0532 0130 00', '123e4567-e89b-12d3-a456-426614174000', '5f8d0d55b54764421b7156c9', '1234 5678 1234 5678', '1234567890123456789',
+		// Amounts, places and addresses
+		'Rs 1500000', '₹ 2500000.50', '$1234567.89', '12.9715987, 77.5945627', '192.168.100.200', '560001', '3.14159265'
+	])('takes nothing in %j for a phone number', (source) => {
+		expect(phones(source)).toEqual([]);
+	});
 	it('respects switches and custom words', () => {
 		expect(findPii(text, { emails: true })).toHaveLength(1);
 		expect(findPii('Project Falcon and falcon', { words: ['falcon'] }).map((m) => m.text)).toEqual(['Falcon', 'falcon']);

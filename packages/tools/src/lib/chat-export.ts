@@ -9,6 +9,7 @@
  * so this goes by the shape of the lines. Nothing here keeps or sends anything: text in, messages out.
  */
 import { ToolError } from '@tiffin/core';
+import { digitsOf, isAscii, possiblePhones, toAscii } from './phone-numbers';
 
 export type DateOrder = 'dmy' | 'mdy' | 'ymd';
 
@@ -77,26 +78,6 @@ const SHAPES: LineShape[] = [
 const UNSEEN = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 /** Without the marks that only steer the direction of writing. WhatsApp puts them around names and numbers. */
 export const unmarked = (text: string) => text.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
-
-// eslint-disable-next-line no-control-regex
-const isAscii = (text: string) => /^[\x00-\x7f]*$/.test(text);
-
-/** Any script's digits, dashes and commas as ASCII ones. The length stays the same. */
-function toAscii(text: string): string {
-	if (isAscii(text)) return text;
-	return text
-		.replace(/\p{Nd}/gu, (ch) => {
-			const code = ch.codePointAt(0)!;
-			if (code < 0x80) return ch;
-			// Digits of a script are ten characters in a row.
-			let zero = code;
-			while (code - zero < 9 && /\p{Nd}/u.test(String.fromCodePoint(zero - 1))) zero--;
-			return String(code - zero).padEnd(ch.length, '\ufe0f');
-		})
-		.replace(/[\u00ad\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/g, '-')
-		.replace(/[،，]/g, ',')
-		.replace(/＋/g, '+');
-}
 
 /** The start of a line with ASCII digits and dashes and without invisible marks, to recognise dates in. */
 function plainStart(line: string): string {
@@ -379,37 +360,7 @@ export function ownName(chat: Chat, file: string): string | undefined {
 	return named(a.name) === named(b.name) ? undefined : named(a.name) ? b.name : a.name;
 }
 
-const digitsOf = (text: string) => toAscii(text).replace(/\D/g, '');
 export const isPhone = (name: string) => /^\+?[\d\s().-]+$/.test(toAscii(name)) && digitsOf(name).length >= 7;
-
-/** What can stand between two digits of a number: not a new line, but also what makes a digit an emoji. */
-const GAP = '(?:[^\\S\\r\\n]|[().\\-\\ufe0f\\u20e3]){0,3}';
-const NUMBER = new RegExp(`(?<!\\d)(?:\\+\\s?)?\\(?\\+?\\d(?:${GAP}\\d){6,}[\\ufe0f\\u20e3]*`, 'g');
-const YEAR = '(?:19|20)\\d\\d';
-const [DAYS, MONTHS] = ['(?:0?[1-9]|[12]\\d|3[01])', '(?:0?[1-9]|1[0-2])'];
-const DATED = `(?:${YEAR}([-.])${MONTHS}\\1${DAYS}|${DAYS}([-.])${MONTHS}\\2${YEAR}|${MONTHS}([-.])${DAYS}\\3${YEAR})(?:\\s\\d{1,2}(?:\\.\\d\\d)?)?`;
-const DATES = new RegExp(`^${DATED}(?:\\s?-?\\s?${DATED.replace(/\\([123])/g, (_, n: string) => `\\${Number(n) + 3}`)})?$`);
-const MONEY = /(?:[₹$€£¥]|\b(?:rs|inr|usd|eur|gbp|aed)\b)\.?\s?$/i;
-
-/** Where numbers someone could be called on stand in a text. Rather one too many: only dates and prices are left out. */
-function phonesIn(text: string): { start: number; end: number }[] {
-	const found: { start: number; end: number }[] = [];
-	const plain = toAscii(text);
-	for (const { 0: match, index } of plain.matchAll(NUMBER)) {
-		// A bracket around the whole number stays.
-		const number = match.includes(')') ? match : match.replace('(', '');
-		const end = index + match.length;
-		const start = end - number.length;
-		const [before, after] = [plain.slice(Math.max(0, start - 6), start), plain.slice(end, end + 5)];
-		// “10:30 2023-08-13” matches from the minutes on.
-		if (DATES.test(/[:.]$/.test(before) ? number.replace(/^\d\d\s/, '') : number)) continue;
-		if (MONEY.test(before) && /^\d{7,9}(?:\.\d{1,2})?$/.test(number)) continue;
-		// IMG-20230812-WA0003.jpg
-		if (/[A-Z]{3}-$/.test(before) && /^-WA\d/.test(after)) continue;
-		found.push({ start, end });
-	}
-	return found;
-}
 
 /**
  * The chat without phone numbers: people known only by a number become “Person 1” and so on, also where they're
@@ -422,7 +373,7 @@ export function withoutPhones(chat: Chat, person: (number: number) => string, re
 		// Mentions and notices write the same number with and without spaces.
 		let out = '';
 		let at = 0;
-		for (const { start, end } of phonesIn(text)) {
+		for (const { start, end } of possiblePhones(text)) {
 			const from = text[start - 1] === '@' ? start - 1 : start;
 			out += text.slice(at, from) + (people.get(digitsOf(text.slice(start, end))) ?? removed);
 			at = end;
