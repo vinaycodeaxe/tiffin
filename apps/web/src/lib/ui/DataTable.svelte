@@ -85,14 +85,14 @@
 					>
 						{#if onsort}
 							<button type="button" onclick={() => onsort(i)} title={tr('Sort by {c}', { c })}>
-								<span>{c}</span>
+								<bdi>{c}</bdi>
 								{#if sort?.col === i}<Icon
 										name={sort.dir === 1 ? 'arrow-up' : 'arrow-down'}
 										size={14}
 									/>{/if}
 							</button>
 						{:else}
-							{c}
+							<bdi>{c}</bdi>
 						{/if}
 					</th>
 				{/each}
@@ -112,7 +112,8 @@
 							class:empty={v === ''}
 							title={v.length > 40 ? v.slice(0, 500) : undefined}
 						>
-							{v === '' ? '∅' : v}
+							<!-- In an Arabic page, a phone number would otherwise be read from its end. -->
+							<bdi>{v === '' ? '∅' : v}</bdi>
 						</td>
 					{/each}
 				</tr>

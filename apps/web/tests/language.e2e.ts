@@ -244,6 +244,33 @@ test.describe('display preferences', () => {
 		}
 	);
 
+	test('people’s own text keeps its direction in a right-to-left language', async ({ page }) => {
+		const example = page.getByRole('button', {
+			name: messages('ar')['Try a sample']!,
+			exact: true
+		});
+		await page.goto('tools/contacts-converter');
+		await choose(page, 'ar');
+		await example.click();
+		// A phone number starts on the left, as everywhere.
+		const phone = page.locator('td bdi', { hasText: '+91 98765 43210' }).first();
+		const [first, last] = await phone.evaluate((cell) => {
+			const text = cell.firstChild!;
+			return [0, text.textContent!.length - 1].map((at) => {
+				const range = document.createRange();
+				range.setStart(text, at);
+				range.setEnd(text, at + 1);
+				return range.getBoundingClientRect().left;
+			});
+		});
+		expect(first).toBeLessThan(last!);
+
+		await page.goto('tools/email-file-viewer');
+		await example.click();
+		const mail = page.locator('.mail', { hasText: 'Hello everyone,' });
+		await expect(mail).toHaveCSS('direction', 'ltr');
+	});
+
 	test('how-to steps name the main button as it reads in the chosen language', async ({ page }) => {
 		const ar = messages('ar');
 		await page.goto('tools/merge-pdf');

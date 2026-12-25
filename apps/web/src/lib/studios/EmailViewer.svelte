@@ -389,13 +389,14 @@
 						<!-- Sanitised by DOMPurify (safe-html.ts). Nothing in it is fetched from another site. -->
 						<div
 							class="mail"
+							dir="auto"
 							{@attach (node: HTMLElement) => {
 								node.append(fragment.cloneNode(true));
 							}}
 						></div>
 					{/key}
 				{:else if plain.trim()}
-					<pre class="plain">{plain.slice(0, MAX_SHOWN)}</pre>
+					<pre class="plain" dir="auto">{plain.slice(0, MAX_SHOWN)}</pre>
 					{#if plain.length > MAX_SHOWN}
 						<p class="hint">
 							{tr(
