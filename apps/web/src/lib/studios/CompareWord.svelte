@@ -22,6 +22,7 @@
 		comparisonNotes,
 		formatTexts,
 		PART_NAMES,
+		passages,
 		STATUS_NAMES,
 		wordReport
 	} from '@tiffin/tools/lib/word-report';
@@ -255,24 +256,22 @@
 	}
 </script>
 
-{#snippet plain({ text, hidden }: Piece)}
-	{#if hidden}<span class="hid">[{tr('hidden')}: {text}]</span>{:else}{text}{/if}
+{#snippet marked(pieces: Piece[])}
+	{#each pieces as { text, kind }, i (i)}{#if kind === 'added'}<ins>
+				<span class="visually-hidden">{tr('[added:')} </span>{text}<span class="visually-hidden">
+					]
+				</span>
+			</ins>{:else if kind === 'removed'}<del>
+				<span class="visually-hidden">{tr('[removed:')} </span>{text}<span class="visually-hidden">
+					]
+				</span>
+			</del>{:else}{text}{/if}{/each}
 {/snippet}
 
-{#snippet words(pieces: Piece[])}
-	{#each pieces as piece, i (i)}{#if piece.kind === 'added'}<ins>
-				<span class="visually-hidden">{tr('[added:')} </span>{@render plain(piece)}<span
-					class="visually-hidden"
-				>
-					]
-				</span>
-			</ins>{:else if piece.kind === 'removed'}<del>
-				<span class="visually-hidden">{tr('[removed:')} </span>{@render plain(piece)}<span
-					class="visually-hidden"
-				>
-					]
-				</span>
-			</del>{:else}{@render plain(piece)}{/if}{/each}
+{#snippet words(all: Piece[])}
+	{#each passages(all) as { hidden, pieces }, i (i)}{#if hidden}<span class="hid">
+				[{tr('hidden')}: {@render marked(pieces)}]
+			</span>{:else}{@render marked(pieces)}{/if}{/each}
 {/snippet}
 
 {#snippet looks(formats: FormatChange[])}

@@ -156,6 +156,11 @@ describe('comparing Word documents', () => {
 		expect(result.parts[0]!.blocks).toMatchObject([{ pieces: [{ text: 'Our price is 900. ' }, { text: 'We would accept 700.', hidden: true }] }]);
 		expect(comparisonNotes(result, 'accept').map(t).join()).toMatch(/1 piece\(s\) of hidden text are included, and marked as hidden/);
 		expect(wordReport(result, { first: 'a', second: 'b' }, { changes: 'accept', lang: 'en', dir: 'ltr' }, t)).toContain('[hidden: We would accept 700.]');
+
+		// A change inside a hidden sentence doesn't make it several.
+		const changed = compare(body, body.replace('700', '650'));
+		expect(comparisonNotes(changed, 'accept').map(t).join()).toMatch(/1 piece\(s\) of hidden text/);
+		expect(wordReport(changed, { first: 'a', second: 'b' }, { changes: 'accept', lang: 'en', dir: 'ltr' }, t)).toContain('[hidden: We would accept <del>700</del><ins>650</ins>.]');
 	});
 
 	it('counts tracked changes in notes and headers, and takes back tracked formatting when they are rejected', () => {
