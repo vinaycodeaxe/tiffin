@@ -762,6 +762,8 @@ test('all seven tools reopen offline after first use', async ({ page, context, b
 			if (!video && [music, slideshow, split, subtitles].includes(path)) continue;
 			await page.goto(path);
 			await expect(await use(page)).toBeVisible({ timeout: 60_000 });
+			// A short one: this is about working offline, and CI encodes without a graphics card.
+			if (path === slideshow) await page.getByLabel('Seconds for each photo').fill('0.5');
 			if (path === music || path === slideshow) await makeVideo(page);
 		}
 	}
