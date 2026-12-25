@@ -128,6 +128,16 @@ describe('PDF form maker', () => {
 		]);
 	});
 
+	it('tells two questions apart by more than the name, which is the same while one is typed', () => {
+		const button = (group: string, name: string, option: string) => field('choice', name, { group, option });
+		// "Q10" on its way, with "Q1" already there.
+		const typing = [button('a', 'Q1', 'Yes'), button('a', 'Q1', 'No'), button('b', 'Q1', 'Yes'), button('b', 'Q1', 'No')];
+		const problems = fieldProblems(typing);
+		expect(typing.map(({ id }) => problems.has(id))).toEqual([false, false, true, true]);
+		expect(renderMessage(problems.get(typing[2]!.id)!)).toMatch(/needs its own name/);
+		expect(fieldProblems(typing.map((f) => (f.group === 'b' ? { ...f, name: 'Q10' } : f))).size).toBe(0);
+	});
+
 	it('refuses signed and XFA forms, empty lists and cancelled work', async () => {
 		const xfa = await blankDoc();
 		xfa.catalog.set(n('AcroForm'), xfa.context.obj({ Fields: [], XFA: PDFString.of('<xdp/>') }));
@@ -190,6 +200,43 @@ describe('finding places to fill in', () => {
 		const [blank, ...rest] = findBlanks(page, 0, (await shown(data)).texts);
 		expect(rest).toEqual([]);
 		expect(blank).toMatchObject({ kind: 'text', label: 'Signed by', x: 110, w: 190 });
+	});
+
+	it('knows where one question with circles ends and the next begins', async () => {
+		const doc = await PDFDocument.create();
+		const page = doc.addPage([500, 500]);
+		const write = (text: string, x: number, y: number) => page.drawText(text, { x, y, size: 11 });
+		const answer = (text: string, x: number, y: number) => {
+			page.drawCircle({ x: x + 5, y: y + 4, size: 5, borderWidth: 1 });
+			write(text, x + 16, y);
+		};
+		// A question on each line, all lined up.
+		for (const [i, [question, ...answers]] of [['Gender', 'Female', 'Male'], ['Married', 'Yes', 'No'], ['Own a vehicle', 'Yes', 'No']].entries()) {
+			write(question!, 40, 460 - i * 28);
+			for (const [k, text] of answers.entries()) answer(text, 160 + k * 80, 460 - i * 28);
+		}
+		// One question with its answers in two columns, one of them in two lines, and one more right below it.
+		write('Meal', 40, 360);
+		for (const [i, text] of ['Rice', 'Bread', 'Soup with', 'Fruit'].entries()) answer(text, 40 + (i % 2) * 150, 342 - (i >> 1) * 20);
+		write('lentils', 56, 310);
+		write('Drink', 40, 292);
+		for (const [i, text] of ['Tea', 'Water'].entries()) answer(text, 40, 274 - i * 20);
+		// Two questions side by side.
+		write('Seat', 40, 200);
+		write('Day', 200, 200);
+		for (const [i, [seat, day]] of [['Front', 'Friday'], ['Back', 'Sunday']].entries()) {
+			answer(seat!, 40, 180 - i * 20);
+			answer(day!, 200, 180 - i * 20);
+		}
+		const data = await doc.save();
+		const fields = fieldsFrom(findBlanks(page, 0, (await shown(data)).texts), 0, new Set(), NAMES, () => String(next++));
+		const questions = new Map<string, string[]>();
+		for (const { name, option } of fields) questions.set(name, [...(questions.get(name) ?? []), option]);
+		expect(Object.fromEntries(questions)).toEqual({
+			Gender: ['Female', 'Male'], Married: ['Yes', 'No'], 'Own a vehicle': ['Yes', 'No'],
+			Meal: ['Rice', 'Bread', 'Soup with', 'Fruit'], Drink: ['Tea', 'Water'], Seat: ['Front', 'Back'], Day: ['Friday', 'Sunday']
+		});
+		expect(new Set(fields.map(({ group }) => group)).size).toBe(7);
 	});
 
 	it('joins split words, keeps columns apart and never repeats a name', () => {

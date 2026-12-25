@@ -15,6 +15,7 @@
 		freeName,
 		labelFor,
 		makeForm,
+		questionOf,
 		textRuns,
 		textSize,
 		type Area,
@@ -74,6 +75,12 @@
 	const present = $derived(source ? available(() => existingForm(source.doc)) : null);
 	const onPage = $derived(fields.filter((f) => f.page === page - 1));
 	const current = $derived(fields.find((f) => f.id === selected));
+	/** The single-choice questions of the form, by what tells them apart. */
+	const questions = $derived(
+		new Map(fields.filter((f) => f.kind === 'choice').map((f) => [questionOf(f), f]))
+	);
+	const answersTo = (question: string) =>
+		fields.filter((f) => f.kind === 'choice' && questionOf(f) === question);
 	const problems = $derived(fieldProblems(fields, present?.names));
 	const spot = $derived(cursor ?? { x: (view?.width ?? 0) / 2, y: (view?.height ?? 0) / 2 });
 
@@ -166,13 +173,12 @@
 			kind === 'choice' && current?.kind === 'choice' && current.page === index
 				? current
 				: undefined;
-		const group = partner
-			? fields.filter((f) => f.kind === 'choice' && f.name === partner.name)
-			: [];
+		const others = partner ? answersTo(questionOf(partner)) : [];
 		const field: NewField = {
 			...box,
 			id: `field-${++count}`,
 			kind,
+			group: kind === 'choice' ? (partner?.group ?? `question-${count}`) : undefined,
 			page: index,
 			name: partner
 				? partner.name
@@ -186,7 +192,7 @@
 			options: kind === 'select' ? [tr('First answer'), tr('Second answer')] : [],
 			option:
 				kind === 'choice'
-					? freeName(label, new Set(group.map((f) => f.option)), String(group.length + 1))
+					? freeName(label, new Set(others.map((f) => f.option)), String(others.length + 1))
 					: '',
 			size: textSize(box.h)
 		};
@@ -269,7 +275,7 @@
 		const field = runs && fields.find((f) => f.id === original.id);
 		if (!field || fields.length >= FIELD_LIMIT || !view) return;
 		const used = new Set([...(present?.names ?? []), ...fields.map((f) => f.name)]);
-		const group = fields.filter((f) => f.kind === 'choice' && f.name === field.name);
+		const others = choice ? answersTo(questionOf(field)) : [];
 		const area = fitArea({ ...field, y: field.y + field.h + 10 }, view);
 		const label = choice ? labelFor(runs, area, 'choice') : '';
 		const copy: NewField = {
@@ -278,13 +284,46 @@
 			id: `field-${++count}`,
 			name: choice ? field.name : freeName(field.name, used, field.name),
 			option: choice
-				? freeName(label, new Set(group.map((f) => f.option)), String(group.length + 1))
+				? freeName(label, new Set(others.map((f) => f.option)), String(others.length + 1))
 				: ''
 		};
 		const at = fields.indexOf(field) + 1;
 		change([...fields.slice(0, at), copy, ...fields.slice(at)]);
 		selected = copy.id;
 		status = phrase('Added “{name}” to page {page}.', { name: copy.name, page });
+	}
+
+	/** Changes something about a whole question, or about one field of any other kind. */
+	const updateAll = (field: NewField, more: Partial<NewField>, what = '') => {
+		const same = (f: NewField) =>
+			f.id === field.id ||
+			(field.kind === 'choice' && f.kind === 'choice' && questionOf(f) === questionOf(field));
+		change(
+			fields.map((f) => (same(f) ? { ...f, ...more } : f)),
+			what && `${what} ${field.id}`
+		);
+	};
+
+	/** Lets a button answer another question, or a new one. */
+	async function assign(field: NewField, question: string) {
+		const target = questions.get(question);
+		const others = target ? answersTo(question) : [];
+		const runs = target ? [] : await words(field.page);
+		if (!runs || !fields.some((f) => f.id === field.id)) return;
+		const used = new Set([...(present?.names ?? []), ...fields.map((f) => f.name)]);
+		const name = target?.name ?? freeName(labelFor(runs, field, 'text'), used, tr('Choice'));
+		update(field.id, {
+			group: target ? questionOf(target) : `question-${++count}`,
+			name,
+			label: target?.label ?? '',
+			required: target?.required ?? false,
+			option: freeName(
+				field.option,
+				new Set(others.map((f) => f.option)),
+				String(others.length + 1)
+			)
+		});
+		status = phrase('This button now belongs to “{name}”.', { name });
 	}
 
 	/** Changes places with the field before or after it on the same page. */
@@ -658,18 +697,7 @@
 										aria-invalid={!!problem}
 										aria-describedby={problem ? 'field-problem' : undefined}
 										value={field.name}
-										oninput={(e) => {
-											const { value } = e.currentTarget;
-											// The buttons of one question share its name.
-											if (field.kind === 'choice')
-												change(
-													fields.map((f) =>
-														f.kind === 'choice' && f.name === field.name ? { ...f, name: value } : f
-													),
-													`name ${field.id}`
-												);
-											else update(field.id, { name: value }, 'name');
-										}}
+										oninput={(e) => updateAll(field, { name: e.currentTarget.value }, 'name')}
 									/>
 								</label>
 								{#if problem}<p id="field-problem" class="problem">{tr(problem)}</p>{/if}
@@ -684,6 +712,23 @@
 											oninput={(e) => update(field.id, { option: e.currentTarget.value }, 'option')}
 										/>
 									</label>
+									{#if questions.size > 1 || answersTo(questionOf(field)).length > 1}
+										<label>
+											{tr('Part of the question')}
+											<select
+												class="input"
+												value={questionOf(field)}
+												onchange={(e) => assign(field, e.currentTarget.value)}
+											>
+												{#each questions as [id, { name }] (id)}
+													<option value={id}>{name || tr('no name yet')}</option>
+												{/each}
+												{#if answersTo(questionOf(field)).length > 1}
+													<option value="">{tr('A new question')}</option>
+												{/if}
+											</select>
+										</label>
+									{/if}
 								{:else if field.kind === 'select'}
 									<label>
 										{tr('Answers, one on each line')}
@@ -700,17 +745,7 @@
 									<input
 										type="checkbox"
 										checked={field.required}
-										onchange={(e) => {
-											const required = e.currentTarget.checked;
-											change(
-												fields.map((f) =>
-													f.id === field.id ||
-													(field.kind === 'choice' && f.kind === 'choice' && f.name === field.name)
-														? { ...f, required }
-														: f
-												)
-											);
-										}}
+										onchange={(e) => updateAll(field, { required: e.currentTarget.checked })}
 									/>
 									{tr('Must be filled in')}
 								</label>

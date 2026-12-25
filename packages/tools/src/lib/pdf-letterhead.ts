@@ -2,7 +2,7 @@
  * Puts pages on stationery. The page itself stays as it is, with its text, links, form fields and bookmarks;
  * the letterhead is drawn before or after its content.
  */
-import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFStream, type PDFContext, type PDFDocument, type PDFObject, type PDFPage, type PDFRef } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFContext, type PDFDocument, type PDFObject, type PDFPage } from '@cantoo/pdf-lib';
 import { parsePageRanges, ToolError, type TFile } from '@tiffin/core';
 import { zlibSync } from 'fflate';
 import { loadUnlockedPdf } from './pdf';
@@ -131,8 +131,11 @@ interface Cleared {
 	painted: boolean;
 }
 
+/** What became of each form, by its reference and its place. A design shared by many pages is only changed once. */
+type KnownForms = Map<string, { painted: boolean; ref?: PDFRef }>;
+
 /** Exporters often start with a white sheet the size of the page, which would hide a letterhead behind it. */
-function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, page: Box, depth = 0): Cleared {
+function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, page: Box, known: KnownForms, depth = 0): Cleared {
 	const parts: Uint8Array[] = [];
 	const forms = new Map<string, PDFRef>();
 	const pen = new Pen(matrix);
@@ -167,22 +170,32 @@ function withoutBackdrop(context: PDFContext, bytes: Uint8Array, resources: PDFD
 			else painted = true;
 		} else if (name === 'sh' || name === 'BI' || (SHOWS_TEXT.has(name) && !pen.hidden)) painted = true;
 		else if (name === 'Do' && typeof args[0] === 'string') {
+			const name = args[0].slice(1);
 			const objects = resources?.lookup(n('XObject'));
-			const form = objects instanceof PDFDict ? objects.lookup(n(args[0].slice(1))) : undefined;
-			const content = form instanceof PDFStream && form.dict.lookup(n('Subtype')) === n('Form') && depth < 4 ? decodeStream(form) : null;
-			if (!content || !(form instanceof PDFStream)) {
-				painted = true;
-				return;
+			const form = objects instanceof PDFDict ? objects.lookup(n(name)) : undefined;
+			const own = form instanceof PDFStream ? form.dict.lookup(PDFName.Resources) : undefined;
+			const place = multiply((form instanceof PDFStream ? matrixIn(numbersIn(form.dict.lookup(n('Matrix')))) : undefined) ?? IDENTITY, pen.matrix);
+			const source = objects instanceof PDFDict ? objects.get(n(name)) : undefined;
+			const key = source instanceof PDFRef && own instanceof PDFDict ? [source, ...[...place, page.left, page.bottom, page.right, page.top].map((v) => v.toFixed(2))].join(' ') : '';
+			let made = known.get(key);
+			if (!made) {
+				const content = form instanceof PDFStream && form.dict.lookup(n('Subtype')) === n('Form') && depth < 4 ? decodeStream(form) : null;
+				made = { painted: true };
+				if (content && form instanceof PDFStream) {
+					const inner = withoutBackdrop(context, content.bytes, own instanceof PDFDict ? own : resources, place, page, known, depth + 1);
+					made.painted = inner.painted;
+					if (inner.changed) {
+						const dict = copyOf(form.dict, context);
+						dict.set(n('Filter'), n('FlateDecode'));
+						dict.delete(n('DecodeParms'));
+						if (inner.forms.size) dict.set(PDFName.Resources, withForms(own instanceof PDFDict ? own : resources, inner.forms, context));
+						made.ref = context.register(PDFRawStream.of(dict, zlibSync(inner.bytes, { level: 6 })));
+					}
+				}
+				if (key) known.set(key, made);
 			}
-			const own = form.dict.lookup(PDFName.Resources);
-			const inner = withoutBackdrop(context, content.bytes, own instanceof PDFDict ? own : resources, multiply(matrixIn(numbersIn(form.dict.lookup(n('Matrix')))) ?? IDENTITY, pen.matrix), page, depth + 1);
-			painted = inner.painted;
-			if (!inner.changed) return;
-			const dict = copyOf(form.dict, context);
-			dict.set(n('Filter'), n('FlateDecode'));
-			dict.delete(n('DecodeParms'));
-			if (inner.forms.size) dict.set(PDFName.Resources, withForms(own instanceof PDFDict ? own : resources, inner.forms, context));
-			forms.set(args[0].slice(1), context.register(PDFRawStream.of(dict, zlibSync(inner.bytes, { level: 6 }))));
+			painted = made.painted;
+			if (made.ref) forms.set(name, made.ref);
 		} else setColour(op);
 	});
 	parts.push(bytes.subarray(last));
@@ -202,7 +215,7 @@ function withForms(resources: PDFDict | undefined, forms: Map<string, PDFRef>, c
 // ── Stamping ───────────────────────────────────────────────────────────────
 
 /** Returns whether a white background was taken out. */
-function stamp(page: PDFPage, index: number, letterhead: Ready, place: LetterheadOptions['place']): boolean {
+function stamp(page: PDFPage, index: number, letterhead: Ready, place: LetterheadOptions['place'], known: KnownForms): boolean {
 	const { node, doc: { context } } = page;
 	const view = visiblePage(page, index);
 	const original = node.Contents();
@@ -214,7 +227,7 @@ function stamp(page: PDFPage, index: number, letterhead: Ready, place: Letterhea
 	const stream = (bytes: Uint8Array) => context.register(PDFRawStream.of(context.obj({ Filter: 'FlateDecode' }), zlibSync(bytes, { level: 6 })));
 
 	if (place === 'behind' && readable) {
-		const without = withoutBackdrop(context, joined.bytes, resources, IDENTITY, view.box);
+		const without = withoutBackdrop(context, joined.bytes, resources, IDENTITY, view.box, known);
 		if (without.changed) {
 			cleared = true;
 			contents = [stream(without.bytes)];
@@ -254,12 +267,13 @@ export async function addLetterhead(doc: PDFDocument, { first, next, pages, plac
 	if (!first && !next) throw new ToolError('Choose a letterhead first.');
 	const [head, rest] = await prepare(doc, [first, next]);
 	const report: LetterheadReport = { stamped: 0, cleared: 0 };
+	const known: KnownForms = new Map();
 	for (const [i, index] of chosen.entries()) {
 		throwIfAborted(signal);
 		if (i % 10 === 0) await tick();
 		const letterhead = i ? rest : head;
 		if (!letterhead) continue;
-		if (stamp(doc.getPage(index), index, letterhead, place)) report.cleared++;
+		if (stamp(doc.getPage(index), index, letterhead, place, known)) report.cleared++;
 		report.stamped++;
 	}
 	if (!report.stamped) throw new ToolError('None of these pages would get the letterhead.', 'Choose one for the first page or for the pages after it.');
