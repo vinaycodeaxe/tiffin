@@ -1,4 +1,5 @@
 import type { Note } from '@tiffin/tools/lib/notes';
+import { eraseDatabase } from './idb';
 
 /**
  * The Private notepad's own database, apart from the shelf's: neither can block or lose the other's data when its
@@ -110,30 +111,21 @@ export const notesStore = {
 			return () => req.result;
 		});
 	},
-	/**
-	 * Close the notes in other tabs, empty the database, then delete it. A tab that hasn't let go yet holds up the
-	 * deletion, but not the emptying. Fails if any note could be left.
-	 */
+	/** Close the notes in other tabs, then erase them. Fails if any note could be left. */
 	async erase(): Promise<void> {
 		tell('erased');
-		let emptied = true;
-		try {
-			await transact('readwrite', (store) => {
-				store.clear();
-				return () => {};
-			});
-		} catch {
-			// Deleting it may still work.
-			emptied = false;
-		}
-		(await opening?.catch(() => null))?.close();
+		void opening?.then(
+			(db) => db.close(),
+			() => {}
+		);
 		opening = null;
-		const deleted = await new Promise<boolean>((resolve) => {
-			const req = indexedDB.deleteDatabase(DB);
-			req.onsuccess = () => resolve(true);
-			req.onerror = req.onblocked = () => resolve(false);
-		});
-		if (!emptied && !deleted) throw new Error('Could not erase browser storage.');
+		try {
+			await eraseDatabase(DB);
+		} catch (error) {
+			// They're still here, so other tabs can show them again.
+			tell('changed');
+			throw error;
+		}
 	},
 	onChange(listener: (change: Change) => void): () => void {
 		const receive = (e: MessageEvent<Change>) => listener(e.data);

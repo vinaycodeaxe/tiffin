@@ -37,37 +37,53 @@
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
 	const packHost = packsOrigin ? new URL(packsOrigin).host : null;
 	const clean = $derived(crossRequests === 0 && ledger.uploads === 0);
+	/** What people wrote here themselves has no other copy, so erasing it takes a second tap. */
+	const lost = $derived(
+		notes && decks?.length
+			? tr(
+					'This also deletes your saved notes ({notes}) and flashcard decks ({decks}). Nobody can recover them.',
+					{ notes, decks: decks.length }
+				)
+			: notes
+				? tr('This also deletes your saved notes: {notes}. Nobody can recover them.', { notes })
+				: decks?.length
+					? tr('This also deletes your saved flashcard decks: {decks}. Nobody can recover them.', {
+							decks: decks.length
+						})
+					: ''
+	);
 
 	onMount(() => {
 		void refresh();
+		return notesStore.onChange(() => void countNotes());
 	});
 
-	async function refresh() {
+	async function countNotes() {
 		notes = await notesStore.count().catch(() => null);
-		try {
-			savedSettings = toolSettingKeys().length;
-		} catch {
-			savedSettings = null;
-		}
-		try {
-			savedRequirements = savedCodes().length;
-		} catch {
-			savedRequirements = null;
-		}
-		try {
-			decks = savedDecks();
-		} catch {
-			decks = null;
-		}
+	}
+
+	/** Everything in localStorage, where null means that it can't be read. */
+	function readSaved() {
+		const read = <T,>(get: () => T): T | null => {
+			try {
+				return get();
+			} catch {
+				return null;
+			}
+		};
+		savedSettings = read(() => toolSettingKeys().length);
+		savedRequirements = read(() => savedCodes().length);
+		decks = read(savedDecks);
+		const accounts = read(() => JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]') as unknown);
+		otpAccounts = Array.isArray(accounts) ? accounts.length : 0;
+	}
+
+	async function refresh() {
+		void countNotes();
+		readSaved();
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
 		persisted = (await navigator.storage?.persisted?.()) ?? null;
-		try {
-			const saved: unknown = JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]');
-			otpAccounts = Array.isArray(saved) ? saved.length : 0;
-		} catch {
-			otpAccounts = 0;
-		}
 		if ('caches' in globalThis) {
 			const c = await caches.open(PACK_CACHE);
 			let n = 0;
@@ -143,6 +159,9 @@
 		if ('caches' in globalThis) for (const name of names) await caches.delete(name);
 	}
 </script>
+
+<!-- Another tab saved or erased something. -->
+<svelte:window onstorage={readSaved} />
 
 <svelte:head>
 	<title>{pageTitle(tr('Privacy center — proof that nothing is uploaded'))}</title>
@@ -453,15 +472,14 @@
 						})}
 					</span>
 				</span>
-				<Button
+				<ConfirmButton
 					size="sm"
-					variant="ghost"
+					label={tr('Clear')}
 					aria-label={tr('Clear saved decks')}
-					onclick={() => clear('decks')}
+					confirm={tr('Delete for good')}
 					disabled={decks?.length === 0}
-				>
-					{tr('Clear')}
-				</Button>
+					onconfirm={() => clear('decks')}
+				/>
 				{#if decks?.length}
 					<ul class="decks" aria-label={tr('Flashcard decks')}>
 						{#each decks as deck (deck.id)}
@@ -474,12 +492,12 @@
 											: tr('{count} cards', { count: deck.cards.length })}
 									</span>
 								</span>
-								<Button
+								<ConfirmButton
 									size="sm"
-									variant="ghost"
 									icon="trash"
 									aria-label={tr('Delete {name}', { name: deck.name })}
-									onclick={() => clear('decks', deck.id)}
+									confirm={tr('Delete')}
+									onconfirm={() => clear('decks', deck.id)}
 								/>
 							</li>
 						{/each}
@@ -542,16 +560,13 @@
 				</span>
 			</li>
 		</ul>
-		<!-- Notes have no other copy, so erasing them takes a second tap. -->
 		<ConfirmButton
 			variant="danger"
 			icon="trash"
 			label={tr('Erase everything')}
 			confirm={tr('Erase everything')}
-			ask={!!notes}
-			question={tr('This also deletes your saved notes: {notes}. Nobody can recover them.', {
-				notes
-			})}
+			ask={!!lost}
+			question={lost}
 			onconfirm={() => clear('all')}
 		/>
 	</section>

@@ -5,7 +5,8 @@
 
 	/** Asks once more before something nobody can undo. */
 	interface Props {
-		label: string;
+		/** Leave out for a button with only an icon, and say what it does in aria-label. */
+		label?: string;
 		/** What the second button says. Name the action, not "Yes". */
 		confirm: string;
 		question?: string;
@@ -56,7 +57,7 @@
 		<Button variant="ghost" {size} onclick={() => show(false)}>{tr('Cancel')}</Button>
 	{:else}
 		<Button {variant} {size} {...rest} onclick={() => (ask ? show(true) : onconfirm())}>
-			{label}
+			{#if label}{label}{/if}
 		</Button>
 	{/if}
 </span>

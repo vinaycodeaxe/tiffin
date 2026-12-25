@@ -195,6 +195,18 @@ describe('notebook', () => {
 		await settle();
 		expect(texts()).toEqual([]);
 		expect(two).toMatchObject({ text: '', openId: null, unsaved: false });
+
+		// Nor a new note, which has no earlier version that could be missed.
+		await two.create();
+		two.edit('a secret that was never saved');
+		const go = hold();
+		const erasingAgain = one.removeAll();
+		const savingNew = two.flush();
+		go();
+		await Promise.all([erasingAgain, savingNew]);
+		await settle();
+		expect(texts()).toEqual([]);
+		expect(two).toMatchObject({ notes: [], text: '', openId: null, unsaved: false });
 	});
 
 	it('holds on to text it couldn’t save, and tries again', async () => {

@@ -17,7 +17,13 @@
 	import { fileError } from '#lib/files.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
-	import { removeDeck, saveDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
+	import {
+		decksKey,
+		removeDeck,
+		saveDeck,
+		savedDecks,
+		type Deck
+	} from '#lib/stores/decks.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -125,6 +131,13 @@
 		savedAs = '';
 	}
 
+	/** Decks saved or erased in another tab. The cards on the screen stay, but count as unsaved if theirs is gone. */
+	function follow(event: StorageEvent) {
+		if (event.key !== decksKey && event.key !== null) return;
+		guard(() => {});
+		if (openId && !decks.some((deck) => deck.id === openId)) forget();
+	}
+
 	function save() {
 		guard(() => {
 			const deck = saveDeck({ id: openId, name, cards });
@@ -172,6 +185,8 @@
 		return () => turn++;
 	});
 </script>
+
+<svelte:window onstorage={follow} />
 
 <Workspace>
 	<div class="row" bind:this={tabs}>

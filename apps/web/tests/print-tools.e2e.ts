@@ -299,6 +299,7 @@ test('flashcards are studied by keyboard, printed in pairs and kept only on requ
 	await page.goto('privacy');
 	await expect(page.getByText('1 saved. Only the decks you chose to save.')).toBeVisible();
 	await button(page, 'Delete Hindi words').click();
+	await button(page, 'Delete').click();
 	await expect(page.getByText('0 saved. Only the decks you chose to save.')).toBeVisible();
 	expect(await stored()).toBeNull();
 });

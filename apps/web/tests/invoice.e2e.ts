@@ -1,35 +1,14 @@
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { downloaded, expect, test } from './fixtures';
 import { expectAccessible, pdfjsText, pdfText } from './formats';
+import { holdOpen } from './storage';
 
 const saved = (tab: Page, count: number) => tab.getByText(`Saved documents (${count})`);
 
 async function saveInvoice(tab: Page, buyer: string, count = 1) {
 	await tab.locator('#inv-buyer-name').fill(buyer);
 	await expect(saved(tab, count)).toBeVisible();
-}
-
-/** A tab that keeps the database open whatever happens, as older versions of the app do. */
-async function olderTab(context: BrowserContext) {
-	const tab = await context.newPage();
-	await tab.goto('about');
-	const count = await tab.evaluateHandle(
-		() =>
-			new Promise<() => Promise<number>>((ready, reject) => {
-				const open = indexedDB.open('tiffin');
-				open.onerror = () => reject(new Error(open.error?.message));
-				open.onsuccess = () =>
-					ready(
-						() =>
-							new Promise((resolve) => {
-								const drafts = open.result.transaction('invoices').objectStore('invoices').count();
-								drafts.onsuccess = () => resolve(drafts.result);
-							})
-					);
-			})
-	);
-	return { tab, drafts: () => count.evaluate((read) => read()) };
 }
 
 test.describe('invoice generator', () => {
@@ -148,14 +127,14 @@ test.describe('invoice generator', () => {
 		const other = await context.newPage();
 		await other.goto('tools/invoice-generator');
 		await expect(saved(other, 1)).toBeVisible();
-		const older = await olderTab(context);
-		expect(await older.drafts()).toBe(1);
+		const drafts = await holdOpen(context, 'tiffin', 'invoices');
+		expect(await drafts()).toBe(1);
 
 		// Without a reload, so this tab has the database open as well.
 		await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
 		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(page.getByText('Everything erased from this browser')).toBeVisible();
-		expect(await older.drafts()).toBe(0);
+		expect(await drafts()).toBe(0);
 
 		// Nothing waits for the older tab to close: saving works again at once.
 		await page.goBack();
@@ -205,7 +184,7 @@ test.describe('invoice generator', () => {
 	}) => {
 		await page.goto('tools/invoice-generator');
 		await saveInvoice(page, 'Rahul Menon');
-		const older = await olderTab(context);
+		const drafts = await holdOpen(context, 'tiffin', 'invoices');
 		await page.goto('privacy');
 		await page.evaluate(() => {
 			IDBObjectStore.prototype.clear = () => {
@@ -215,7 +194,7 @@ test.describe('invoice generator', () => {
 		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(page.getByText('Could not erase browser storage')).toBeVisible();
 		await expect(page.getByText('Everything erased from this browser')).toHaveCount(0);
-		expect(await older.drafts()).toBe(1);
+		expect(await drafts()).toBe(1);
 	});
 
 	test('names in India’s scripts print; what no font has is reported, not replaced with "?"', async ({

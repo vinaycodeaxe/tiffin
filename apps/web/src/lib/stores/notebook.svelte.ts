@@ -113,16 +113,21 @@ export class Notebook {
 		this.#dirty = false;
 		try {
 			let saved = await this.#store.save(note, base);
-			if (erased !== this.#erased) return;
-			if (!saved) {
+			if (!saved && erased === this.#erased) {
 				saved = newNote(text);
 				await this.#store.add([saved]);
 				this.notice = uiLabel(
 					'This note was changed or deleted in another tab, so your version was saved as a separate note.'
 				);
 			}
-			this.#base = saved.updated;
-			this.openId = saved.id;
+			if (erased !== this.#erased) {
+				// Everything was erased while this was being saved, and it may have been stored after that.
+				if (saved) await this.#store.remove(saved.id);
+				this.notice = '';
+				return;
+			}
+			this.#base = saved!.updated;
+			this.openId = saved!.id;
 			this.#list(await this.#store.all());
 			this.problem = '';
 			// Typing may have gone on while this was being saved.
