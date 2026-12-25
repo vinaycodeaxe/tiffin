@@ -332,8 +332,8 @@
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
 		<div class="actions">
 			{#if !chosen.before && !chosen.after}
-				<Button icon="sparkles" onclick={() => add(compareSamples())}>
-					{tr('Try an example')}
+				<Button icon="play" onclick={() => add(compareSamples())}>
+					{tr('Try a sample')}
 				</Button>
 			{:else}
 				{#if chosen.before && chosen.after}

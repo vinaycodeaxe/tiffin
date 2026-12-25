@@ -131,10 +131,10 @@
 <div class="actions">
 	{#if !name}
 		<Button
-			icon="sparkles"
+			icon="play"
 			onclick={() => open(makeFile('example-events.csv', 'text/csv', sampleEventsCsv))}
 		>
-			{tr('Try an example')}
+			{tr('Try a sample')}
 		</Button>
 	{/if}
 	<Button variant="ghost" icon="download" onclick={() => ontemplate(template())}>

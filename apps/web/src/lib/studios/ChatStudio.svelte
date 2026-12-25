@@ -254,7 +254,11 @@
 			throwIfAborted(signal);
 			status = 'Opening the PDF to check it…';
 			const type = 'application/pdf';
-			const file = { name: `${fileTitle(title, 'chat')}.pdf`, type, blob: new Blob([u8Part(bytes)], { type }) };
+			const file = {
+				name: `${fileTitle(title, 'chat')}.pdf`,
+				type,
+				blob: new Blob([u8Part(bytes)], { type })
+			};
 			const doc = await openPdfjs(bytes, file.name, assetUrl, undefined, { signal });
 			try {
 				const previews: Blob[] = [];
@@ -307,7 +311,7 @@
 					{#if source}
 						<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
 					{:else}
-						<Button icon="sparkles" onclick={trySample}>{tr('Try a sample')}</Button>
+						<Button icon="play" onclick={trySample}>{tr('Try a sample')}</Button>
 					{/if}
 				{/if}
 			</div>

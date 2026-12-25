@@ -253,7 +253,7 @@
 		/>
 		{#if !info}
 			<div class="actions">
-				<Button icon="sparkles" onclick={sample}>{tr('Try an example')}</Button>
+				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
 			</div>
 		{/if}
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}

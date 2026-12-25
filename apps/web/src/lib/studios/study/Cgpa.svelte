@@ -361,7 +361,7 @@
 			/>
 		</div>
 		<div class="actions">
-			<Button icon="sparkles" size="sm" onclick={example}>{tr('Try a sample')}</Button>
+			<Button icon="play" size="sm" onclick={example}>{tr('Try a sample')}</Button>
 		</div>
 		{#if from === 'cgpa'}
 			<Field label="CGPA" bind:value={known} />

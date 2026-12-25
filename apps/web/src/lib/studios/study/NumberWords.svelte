@@ -78,11 +78,7 @@
 				bind:value={text}></textarea>
 		</label>
 		<div class="actions">
-			<Button
-				icon="sparkles"
-				size="sm"
-				onclick={() => (text = '1,25,000\n4,56,789.50\n12,00,00,000')}
-			>
+			<Button icon="play" size="sm" onclick={() => (text = '1,25,000\n4,56,789.50\n12,00,00,000')}>
 				{tr('Try a sample')}
 			</Button>
 		</div>

@@ -180,7 +180,7 @@
 			]}
 		/>
 		<div class="actions">
-			<Button size="sm" icon="wand-sparkles" onclick={example}>{tr('Try example')}</Button>
+			<Button size="sm" icon="play" onclick={example}>{tr('Try a sample')}</Button>
 		</div>
 		<Rows
 			bind:items={surfaces}

@@ -417,7 +417,7 @@
 					<Button icon="pipette" onclick={fromScreen}>{tr('Pick from the screen')}</Button>
 				{/if}
 				{#if !image && !loading}
-					<Button variant="ghost" onclick={trySample}>{tr('Try a sample picture')}</Button>
+					<Button icon="play" onclick={trySample}>{tr('Try a sample picture')}</Button>
 				{/if}
 				<span role="status" class="hint">
 					{#if loading}

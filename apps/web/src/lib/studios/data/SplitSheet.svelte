@@ -155,7 +155,7 @@
 		/>
 		{#if !file}
 			<div class="actions">
-				<Button icon="sparkles" onclick={() => open(splitSample())}>{tr('Try an example')}</Button>
+				<Button icon="play" onclick={() => open(splitSample())}>{tr('Try a sample')}</Button>
 			</div>
 		{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />

@@ -247,8 +247,8 @@
 		</label>
 	</div>
 	{#snippet actions()}
-		<Button icon="wand-sparkles" onclick={() => (details = sampleSignature())}>
-			{tr('Try example')}
+		<Button icon="play" onclick={() => (details = sampleSignature())}>
+			{tr('Try a sample')}
 		</Button>
 	{/snippet}
 	{#snippet results()}

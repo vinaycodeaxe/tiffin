@@ -327,7 +327,7 @@
 						rows = next;
 					}}
 				>
-					<Button onclick={() => (text = exampleList)}>{tr('Try an example list')}</Button>
+					<Button icon="play" onclick={() => (text = exampleList)}>{tr('Try a sample')}</Button>
 					{#if text}
 						<Button variant="ghost" icon="x" onclick={() => (text = '')}>
 							{tr('Clear list')}

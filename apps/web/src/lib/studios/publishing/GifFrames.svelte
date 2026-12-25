@@ -171,7 +171,7 @@
 		onreject={clear}
 	/>
 	<div class="row">
-		<Button icon="sparkles" onclick={() => open('practice')}>{tr('Try a practice puzzle')}</Button>
+		<Button icon="play" onclick={() => open('practice')}>{tr('Try a practice puzzle')}</Button>
 		<Button icon="x" variant="ghost" onclick={() => clear()}>
 			{job ? tr('Cancel and clear') : tr('Clear')}
 		</Button>

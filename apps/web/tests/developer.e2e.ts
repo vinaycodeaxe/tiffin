@@ -472,7 +472,7 @@ test(
 			await page.getByLabel('Name 1').fill('sample-row-482');
 			await expect(page.getByLabel('Plain query')).toHaveValue('sample-row-482=');
 			await page.goto(change);
-			await button(page, 'Use example').click();
+			await button(page, 'Try a sample').click();
 			await expect(page.getByText('feat/menu-show-seasonal-items')).toBeVisible();
 			await page.goto(ignore);
 			await page.getByLabel('Python').check();

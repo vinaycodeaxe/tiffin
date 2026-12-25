@@ -87,7 +87,7 @@
 			/>
 		</div>
 		<div class="actions">
-			<Button icon="sparkles" size="sm" onclick={example}>{tr('Try a sample')}</Button>
+			<Button icon="play" size="sm" onclick={example}>{tr('Try a sample')}</Button>
 		</div>
 		<Field
 			label={fixed ? tr('Deposit amount') : tr('Monthly instalment')}

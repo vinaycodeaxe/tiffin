@@ -1016,7 +1016,7 @@ export const subtitleEditor = defineTool({
 		title: 'Subtitle editor — sync, fix and convert SRT and VTT',
 		answer: 'Correct subtitles in your browser. Edit the words and times, move everything earlier or later, stretch subtitles that drift, fix overlaps, and save as SRT or VTT.',
 		steps: [
-			'Open an .srt or .vtt file, start a new one, or select “Try an example”.',
+			'Open an .srt or .vtt file, start a new one, or select “Try a sample”.',
 			'Open the video too if you have it. It stays on your device and shows the subtitles as you edit.',
 			'Choose a line to change its text or times. Use “Fix timing” to move or stretch them all, then save as SRT or VTT.'
 		],
@@ -1107,7 +1107,7 @@ export const teleprompter = defineTool({
 		title: 'Teleprompter — scroll and mirror your script',
 		answer: 'Paste a script and read it as it scrolls, full screen and at a speed set in words a minute. It works with a keyboard or a presentation remote and keeps the screen awake where the browser can.',
 		steps: [
-			'Paste or type your script, open a text file, or select “Try an example”.',
+			'Paste or type your script, open a text file, or select “Try a sample”.',
 			'Set your speaking speed and text size. Turn on the mirrored view for a glass prompter.',
 			'Select “Open prompter”, then press Space or the next button on your remote to start and pause.'
 		],

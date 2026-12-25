@@ -143,7 +143,7 @@
 			<div class="row">
 				<Button icon="file-text" onclick={choose}>{tr('Open text file')}</Button>
 				{#if example}
-					<Button icon="sparkles" onclick={() => change(example)}>
+					<Button icon="play" onclick={() => change(example)}>
 						{tr('Try a practice puzzle')}
 					</Button>
 				{/if}

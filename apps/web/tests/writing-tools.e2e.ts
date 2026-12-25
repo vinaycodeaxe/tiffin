@@ -122,7 +122,7 @@ test(
 		await expect(page.getByText('7.5 MB download · 19.4 MB on this device')).toBeVisible();
 		expect(engine).toEqual([]);
 
-		await button(page, 'Try example').click();
+		await button(page, 'Try a sample').click();
 		await button(page, 'Download and check').click();
 		const list = page.getByRole('region', { name: 'Suggestions' });
 		await expect(list.getByRole('listitem').first()).toBeVisible({ timeout: 90_000 });

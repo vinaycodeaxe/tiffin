@@ -359,8 +359,8 @@
 				<div class="row between">
 					<label for="grammar-text">{tr('Your text')}</label>
 					<div class="row">
-						<Button size="sm" icon="wand-sparkles" onclick={() => load(GRAMMAR_SAMPLE)}>
-							{tr('Try example')}
+						<Button size="sm" icon="play" onclick={() => load(GRAMMAR_SAMPLE)}>
+							{tr('Try a sample')}
 						</Button>
 						<Button
 							size="sm"

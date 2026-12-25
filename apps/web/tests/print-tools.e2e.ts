@@ -322,13 +322,13 @@ const tools: Record<string, (page: Page) => Promise<unknown>> = {
 		await save(page, 'Download poster PDF');
 	},
 	'certificates-from-a-list': async (page) => {
-		await button(page, 'Try an example list').click();
+		await button(page, 'Try a sample').click();
 		await expect(region(page, 'Preview')).toContainText('of 5');
 		await expect(region(page, 'Preview').getByRole('img')).toBeVisible();
 		await save(page, 'Download one PDF, 5 pages');
 	},
 	flashcards: async (page) => {
-		await button(page, 'Try an example').click();
+		await button(page, 'Try a sample').click();
 		await button(page, 'Print them').click();
 		await save(page, 'Download cards PDF');
 	}

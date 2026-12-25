@@ -333,7 +333,7 @@
 	</label>
 	{#if !text && !items.length}
 		<div class="task-actions">
-			<Button icon="wand-sparkles" onclick={() => typed(SAMPLE)}>{tr('Try example')}</Button>
+			<Button icon="play" onclick={() => typed(SAMPLE)}>{tr('Try a sample')}</Button>
 		</div>
 	{/if}
 	{#if privateKey}

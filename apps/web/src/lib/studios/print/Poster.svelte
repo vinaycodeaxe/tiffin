@@ -162,7 +162,9 @@
 					{art ? tr('Replace') : tr('Choose a picture or PDF')}
 				</Button>
 				{#if !art && !job}
-					<Button onclick={async () => open(await samplePicture())}>{tr('Try a sample')}</Button>
+					<Button icon="play" onclick={async () => open(await samplePicture())}>
+						{tr('Try a sample')}
+					</Button>
 				{/if}
 				<span role="status" class="hint">
 					{#if job}

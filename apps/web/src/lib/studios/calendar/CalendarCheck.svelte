@@ -52,7 +52,7 @@
 />
 {#if !report}
 	<div class="actions">
-		<Button icon="sparkles" onclick={() => open(calendarSample())}>{tr('Try an example')}</Button>
+		<Button icon="play" onclick={() => open(calendarSample())}>{tr('Try a sample')}</Button>
 	</div>
 {/if}
 {#if refused}<p role="alert">{tr(refused)}</p>{/if}

@@ -153,11 +153,7 @@
 					{#if documents.length || error}<Button icon="x" variant="ghost" onclick={clear}>
 							{tr('Clear')}
 						</Button>{/if}
-					{#if example && !documents.length}<Button
-							icon="sparkles"
-							variant="ghost"
-							onclick={tryExample}
-						>
+					{#if example && !documents.length}<Button icon="play" onclick={tryExample}>
 							{tr('Try a sample')}
 						</Button>{/if}
 				{/if}

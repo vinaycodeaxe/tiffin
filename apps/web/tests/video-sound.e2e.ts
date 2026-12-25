@@ -622,7 +622,7 @@ const samples: [string, (page: Page) => Promise<Locator>][] = [
 	[
 		subtitles,
 		async (page) => {
-			await button(page, 'Try an example').click();
+			await button(page, 'Try a sample').click();
 			return page.locator('video');
 		}
 	],
@@ -644,8 +644,8 @@ const samples: [string, (page: Page) => Promise<Locator>][] = [
 	[
 		prompter,
 		async (page) => {
-			await button(page, 'Try an example').click();
-			return button(page, 'Clear example');
+			await button(page, 'Try a sample').click();
+			return button(page, 'Clear');
 		}
 	]
 ];

@@ -18,13 +18,7 @@
 	import { fileError } from '#lib/files.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
-	import {
-		decksKey,
-		removeDeck,
-		saveDeck,
-		savedDecks,
-		type Deck
-	} from '#lib/stores/decks.js';
+	import { decksKey, removeDeck, saveDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -235,7 +229,7 @@
 				</label>
 				<div class="row between">
 					{#if !text}
-						<Button onclick={() => (text = example)}>{tr('Try an example')}</Button>
+						<Button icon="play" onclick={() => (text = example)}>{tr('Try a sample')}</Button>
 					{/if}
 					<p role="status">
 						{#if status}

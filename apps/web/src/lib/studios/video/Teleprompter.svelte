@@ -135,17 +135,17 @@
 							<Button icon="download" onclick={save}>{tr('Download script')}</Button>
 						{:else if script === example}
 							<Button variant="ghost" icon="x" onclick={() => (script = '')}>
-								{tr('Clear example')}
+								{tr('Clear')}
 							</Button>
 						{:else}
 							<Button
-								icon="book-open"
+								icon="play"
 								onclick={() => {
 									error = '';
 									script = example;
 								}}
 							>
-								{tr('Try an example')}
+								{tr('Try a sample')}
 							</Button>
 						{/if}
 					</div>

@@ -120,7 +120,7 @@
 >
 	{#snippet fields()}
 		<div class="actions">
-			<Button icon="sparkles" size="sm" onclick={example}>{tr('Try a sample')}</Button>
+			<Button icon="play" size="sm" onclick={example}>{tr('Try a sample')}</Button>
 		</div>
 		<Field label={tr('Tenant’s name')} kind="text" limit={80} bind:value={details.tenant} />
 		<Field label={tr('Landlord’s name')} kind="text" limit={80} bind:value={details.landlord} />

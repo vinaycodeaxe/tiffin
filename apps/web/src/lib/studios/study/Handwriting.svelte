@@ -179,10 +179,10 @@
 				onvalue={write}
 			/>
 			<div class="row">
-				<Button size="sm" icon="sparkles" onclick={() => write(SAMPLES.en)}>
+				<Button size="sm" icon="play" onclick={() => write(SAMPLES.en)}>
 					{tr('English sample')}
 				</Button>
-				<Button size="sm" icon="sparkles" onclick={() => write(SAMPLES.hi)}>
+				<Button size="sm" icon="play" onclick={() => write(SAMPLES.hi)}>
 					{tr('Hindi sample')}
 				</Button>
 			</div>

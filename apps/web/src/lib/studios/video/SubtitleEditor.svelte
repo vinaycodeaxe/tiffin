@@ -474,7 +474,7 @@
 			onreject={fail}
 		>
 			{#snippet alternate()}
-				<Button icon="play" onclick={sample}>{tr('Try an example')}</Button>
+				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
 				<Button icon="plus" onclick={start}>{tr('Start new subtitles')}</Button>
 			{/snippet}
 		</DropZone>

@@ -531,7 +531,7 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 	await settled(page);
 	await page.goto('tools/calendar-file-maker');
 	await tab(page, 'Check a file').click();
-	await button(page, 'Try an example').click();
+	await button(page, 'Try a sample').click();
 	await expect(page.getByRole('heading', { name: 'Team calendar' })).toBeVisible();
 	await expect(page.getByText('It has the same UID as the event on line')).toBeVisible();
 });
@@ -539,7 +539,7 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 test('reads events from a table and asks which way round its dates are', async ({ page }) => {
 	await page.goto('tools/calendar-file-maker');
 	await tab(page, 'From a table').click();
-	await button(page, 'Try an example').click();
+	await button(page, 'Try a sample').click();
 	await expect(button(page, 'Add 3 events to the list')).toBeEnabled();
 	await picker(page).setInputFiles(
 		csv('plan.csv', 'Event,Date,Time,Room\nCall,03/04/2026,9:00,A1\nExam,05/04/2026,25:00,B2\n')
@@ -567,7 +567,7 @@ test('each file tool explains itself with an example of its own', async ({ page 
 		['contacts-converter', '3 contacts']
 	] as const) {
 		await page.goto(`tools/${slug}`);
-		await button(page, 'Try an example').click();
+		await button(page, 'Try a sample').click();
 		await expect(page.getByRole('heading', { name: shown })).toBeVisible();
 		await expect(page.getByRole('alert')).toHaveCount(0);
 	}
@@ -595,7 +595,7 @@ test('once used, each file tool does the rest of its work offline too', async ({
 		'contacts-converter'
 	]) {
 		await page.goto(`tools/${slug}`);
-		await button(page, 'Try an example').click();
+		await button(page, 'Try a sample').click();
 		await expect(page.getByRole('button', { name: /^(?:Save|PDF)/ }).first()).toBeEnabled();
 		await expect.poll(() => Date.now() - last, { intervals: [500] }).toBeGreaterThan(1500);
 	}
@@ -622,7 +622,7 @@ test('once used, each file tool does the rest of its work offline too', async ({
 	await picker(page).setInputFiles(csv('visits.csv', 'City,Code\nPune,007\nDelhi,008\n'));
 	expect(Object.keys(readZip((await save(page, 'Save all as ZIP'))[1]))).toHaveLength(2);
 	await page.goto('tools/sqlite-viewer');
-	await button(page, 'Try an example').click();
+	await button(page, 'Try a sample').click();
 	expect((await save(page, 'Save as CSV'))[1].toString()).toContain('\r\n');
 	await page.goto('tools/parquet-viewer');
 	await picker(page).setInputFiles(upload('duckdb.parquet', fixture('duckdb.parquet')));
@@ -635,7 +635,7 @@ test('once used, each file tool does the rest of its work offline too', async ({
 	expect((await save(page, 'Save contacts'))[1].toString()).toContain('+91 98765 43210');
 	await page.goto('tools/calendar-file-maker');
 	await tab(page, 'Check a file').click();
-	await button(page, 'Try an example').click();
+	await button(page, 'Try a sample').click();
 	await expect(page.getByRole('heading', { name: 'Team calendar' })).toBeVisible();
 });
 
@@ -651,10 +651,10 @@ test.describe('when code doesn’t arrive', () => {
 		test(`${slug} says so, and carries on after another try`, async ({ page, guard }) => {
 			guard.allow(/^(?:Failed to load resource|Exception loading sqlite3)/);
 			await page.goto(`tools/${slug}`);
-			await expect(button(page, 'Try an example')).toBeVisible();
+			await expect(button(page, 'Try a sample')).toBeVisible();
 			await page.waitForLoadState('networkidle');
 			await page.route(missing, (route) => route.abort());
-			await button(page, 'Try an example').click();
+			await button(page, 'Try a sample').click();
 			const failed = page.getByRole('alert').filter({ hasText: "This tool couldn't load." });
 			await expect(failed).toBeVisible();
 			await page.unroute(missing);

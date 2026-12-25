@@ -274,7 +274,7 @@
 		/>
 		{#if !books.length}
 			<div class="actions">
-				<Button icon="sparkles" onclick={() => add(mergeSamples())}>{tr('Try an example')}</Button>
+				<Button icon="play" onclick={() => add(mergeSamples())}>{tr('Try a sample')}</Button>
 			</div>
 		{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />

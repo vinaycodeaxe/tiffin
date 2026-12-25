@@ -53,6 +53,7 @@
 			<div class="row">
 				<Button
 					size="sm"
+					icon="play"
 					onclick={() => {
 						type = 'feat';
 						scope = 'menu';
@@ -60,7 +61,7 @@
 						breaking = false;
 					}}
 				>
-					{tr('Use example')}
+					{tr('Try a sample')}
 				</Button>
 				<Button
 					size="sm"

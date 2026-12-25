@@ -154,7 +154,7 @@ test('plots real values around zero and breaks the line at a gap @smoke', async 
 	await expect(editor(page)).toHaveValue('');
 	await button(page, 'Remove saved settings').click();
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
-	await button(page, 'Try example').click();
+	await button(page, 'Try a sample').click();
 	await page.getByLabel('Value column').selectOption({ label: 'Month' });
 	await expect(page.getByRole('alert')).toContainText('No numeric values');
 	await expect(button(page, 'Download PNG')).toHaveCount(0);
@@ -456,12 +456,12 @@ test(
 				await context.setOffline(true);
 			}
 			await page.goto('tools/csv-validator');
-			await button(page, 'Try example').click();
+			await button(page, 'Try a sample').click();
 			await expect(page.getByRole('table', { name: 'Problems' })).toContainText(
 				'duplicate heading'
 			);
 			await page.goto('tools/table-chart-maker');
-			await button(page, 'Try example').click();
+			await button(page, 'Try a sample').click();
 			await expect(page.getByRole('table', { name: 'Chart values' })).toContainText('-2');
 			await save(page, 'PNG');
 			await page.goto('tools/sample-data-generator');
@@ -470,7 +470,7 @@ test(
 				'@example.invalid'
 			);
 			await page.goto('tools/statistics-calculator');
-			await button(page, 'Try example').click();
+			await button(page, 'Try a sample').click();
 			await expect(page.getByText('Mean: 6', { exact: true })).toBeVisible();
 			await page.goto('tools/expense-report');
 			await page.getByLabel('Category').fill('Rail');

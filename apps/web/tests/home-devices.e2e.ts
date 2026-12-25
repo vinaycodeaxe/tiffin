@@ -49,7 +49,7 @@ test('paint and tile estimator takes off openings and buys whole cans and boxes'
 }) => {
 	await page.goto('tools/paint-and-tile-estimator');
 	const result = page.getByRole('region', { name: /^What to buy/ });
-	await button(page, 'Try example').click();
+	await button(page, 'Try a sample').click();
 	// 440 sq ft of wall less a door and a window, two coats at 110 sq ft to a litre, and 10% extra.
 	await expect(result).toContainText('403 sq ft');
 	await expect(result).toContainText('8.06 L');
@@ -58,7 +58,7 @@ test('paint and tile estimator takes off openings and buys whole cans and boxes'
 	await expect(result).toContainText('₹3,751.50');
 
 	await radio(page, 'Tiles').click();
-	await button(page, 'Try example').click();
+	await button(page, 'Try a sample').click();
 	await expect(result.locator('.answer')).toHaveText('Boxes: 9');
 	await expect(result).toContainText(/Tiles needed, with extra\s*35/);
 	await layout(page);
@@ -204,7 +204,7 @@ test('email signature copies formatted text, escapes everything and never loads 
 	});
 	const root = page.locator('html');
 	const preview = page.getByRole('region', { name: 'Preview' });
-	await button(page, 'Try example').click();
+	await button(page, 'Try a sample').click();
 	await expect(preview).toContainText('Asha Rao');
 	// The example has a logo address. The fixture fails this test if anything is loaded from it.
 	await expect(preview.locator('img')).toHaveCount(0);

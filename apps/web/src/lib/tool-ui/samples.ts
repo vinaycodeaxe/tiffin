@@ -3,10 +3,7 @@ import { OFFICE_TYPES, type TFile, type ToolMeta } from '@tiffin/core';
 import { makeFile, u8Part } from '@tiffin/tools/lib/util';
 
 /** Example files for “Try a sample”, made here when asked for: nothing to download, nothing kept. */
-export const samples: Record<
-	string,
-	(tool: ToolMeta, signal: AbortSignal) => Promise<TFile[]>
-> = {
+export const samples: Record<string, (tool: ToolMeta, signal: AbortSignal) => Promise<TFile[]>> = {
 	'image.to-svg': logo,
 	'pdf.split': async () => [await handbook()],
 	'pdf.to-powerpoint': async () => [await talk()],

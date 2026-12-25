@@ -126,7 +126,7 @@
 	{#if !source}
 		<div class="task-actions">
 			<Button
-				icon="wand-sparkles"
+				icon="play"
 				onclick={() =>
 					open({
 						name: 'example.har',
@@ -134,7 +134,7 @@
 						blob: new Blob([sampleHar()], { type: 'application/har+json' })
 					})}
 			>
-				{tr('Try example')}
+				{tr('Try a sample')}
 			</Button>
 		</div>
 	{/if}

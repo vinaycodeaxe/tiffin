@@ -132,7 +132,7 @@ test('certificate decoder reads a chain, checks a name and refuses private keys'
 }) => {
 	await page.goto('tools/ssl-certificate-decoder');
 	const box = page.getByLabel('Or paste a certificate or signing request');
-	await button(page, 'Try example').click();
+	await button(page, 'Try a sample').click();
 	const chain = page.getByRole('region', { name: 'Chain' });
 	await expect(chain.getByRole('listitem')).toHaveCount(3);
 	await expect(chain.getByText('Signed by the next')).toHaveCount(2);

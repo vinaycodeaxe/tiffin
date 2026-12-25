@@ -289,8 +289,7 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		if ((t.minFiles ?? 1) > 1) return filePriority.length;
 		if (t.accepts.includes('*/*')) return 200;
 		// Calendars and contacts are text too, but a tool made for them is a better match.
-		if (t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type)))
-			return 150;
+		if (t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type))) return 150;
 		// A ZIP is more often opened than turned from a chat into a PDF.
 		const popular = popularTools[t.category].indexOf(t.id);
 		return popular === -1 ? 100 : 50 + popular;

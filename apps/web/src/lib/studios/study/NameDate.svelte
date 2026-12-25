@@ -249,7 +249,7 @@
 							{photo ? tr('Replace photo') : tr('Choose a photo')}
 						</Button>
 						{#if !photo}
-							<Button icon="sparkles" onclick={sample}>{tr('Try a sample')}</Button>
+							<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
 						{/if}
 						<span role="status" class="hint">
 							{#if opening}{tr('Opening…')}{:else if photo}{photo.name}{:else}

@@ -218,7 +218,7 @@ test(
 	{ tag: '@base' },
 	async ({ page, context, browserName }) => {
 		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
-		const example = () => page.getByRole('button', { name: 'Try example', exact: true }).click();
+		const example = () => page.getByRole('button', { name: 'Try a sample', exact: true }).click();
 		const answer = page.locator('.answer');
 		const tools: Record<string, () => Promise<void>> = {
 			'land-area-converter': () => expect(answer).toHaveText('0.625 Acre'),

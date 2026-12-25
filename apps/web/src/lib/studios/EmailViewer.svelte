@@ -199,7 +199,7 @@
 			{#if message}
 				<Button variant="ghost" icon="x" onclick={close}>{tr('Close')}</Button>
 			{:else}
-				<Button icon="sparkles" onclick={() => read(emailSample())}>{tr('Try an example')}</Button>
+				<Button icon="play" onclick={() => read(emailSample())}>{tr('Try a sample')}</Button>
 			{/if}
 		</div>
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}

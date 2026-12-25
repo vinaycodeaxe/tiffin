@@ -1,4 +1,4 @@
-/** Small made-up tables for "Try an example". Each shows what its tool is for. */
+/** Small made-up tables for "Try a sample". Each shows what its tool is for. */
 import type { TFile } from '@tiffin/core';
 import { makeFile } from '@tiffin/tools/lib/util';
 
