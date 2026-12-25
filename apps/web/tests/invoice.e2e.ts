@@ -183,7 +183,7 @@ test.describe('invoice generator', () => {
 		await page.reload();
 		await page.getByLabel(/^Secret key/).fill('JBSW Y3DP EHPK 3PXP');
 		await page.getByText('Settings for a bare secret key').click();
-		await page.getByLabel('Type', { exact: true }).selectOption('hotp');
+		await page.getByRole('combobox', { name: 'Type', exact: true }).selectOption('hotp');
 		await page.getByRole('button', { name: 'Add', exact: true }).click();
 		await page.getByRole('checkbox', { name: /Remember/ }).check();
 		await expect.poll(kept).toEqual(expect.arrayContaining(['tiffin:totp', 'tiffin:recipes']));

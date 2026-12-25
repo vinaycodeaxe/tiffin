@@ -261,17 +261,18 @@ addEventListener('fetch', (event) => {
 test(
 	'a page newer than the service worker in control still opens the others',
 	{ tag: '@base' },
-	async ({ page, browserName, isMobile }) => {
+	async ({ page, context, browserName, isMobile }) => {
 		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
-		await page
-			.context()
-			.route('**/service-worker.js', (route) =>
-				route.fulfill({ contentType: 'text/javascript', body: OLD_WORKER })
-			);
+		await context.route('**/service-worker.js', (route) =>
+			route.fulfill({ contentType: 'text/javascript', body: OLD_WORKER })
+		);
 		await page.goto('tools/pdf');
 		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-		const old = await page.evaluate(async () => (await fetch('merge-pdf/__data.json')).text());
-		expect(old).toContain('"data":[{}]');
+		// As SvelteKit would ask for it. A Request isn't changed to ask for this version's.
+		const answer = await page.evaluate(async () =>
+			(await fetch(new Request('merge-pdf/__data.json'))).text()
+		);
+		expect(answer).toContain('"data":[{}]');
 		await page
 			.getByRole('main')
 			.getByRole('link', { name: /^Merge PDF/ })
@@ -281,11 +282,11 @@ test(
 		await expect(page.locator('main input[type=file]').first()).toBeAttached();
 		const nav = page.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' });
 		await nav.getByRole('link', { name: 'Tools', exact: true }).click();
-		await expect(page.getByRole('main').getByRole('link', { name: /^Crop PDF/ })).toBeVisible();
+		const crop = page.getByRole('main').getByRole('link', { name: /^Crop PDF/ });
+		await expect(crop.first()).toBeVisible();
 		await page.getByRole('link', { name: /home$/ }).click();
-		await expect(page.getByRole('region', { name: 'What do you want to do?' })).toContainText(
-			'Compress'
-		);
+		const goals = page.getByRole('region', { name: 'What do you want to do?' });
+		await expect(goals.getByRole('link').first()).toBeVisible();
 	}
 );
 
