@@ -49,13 +49,15 @@ export function save(
 	{
 		what,
 		format,
+		safe,
 		total
 	}: {
 		what: { table: TableInfo; search?: string } | { sql: string };
 		format: 'csv' | 'json';
+		safe: boolean;
 		total?: number;
 	},
 	ctx: WorkContext
 ) {
-	return current().export(what, format, (rows) => total && ctx.progress(rows / total));
+	return current().export(what, format, (rows) => total && ctx.progress(rows / total), safe);
 }

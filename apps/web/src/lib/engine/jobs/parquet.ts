@@ -28,9 +28,9 @@ export const rows = ({
 }) => current().file.rows(columns, start, count);
 
 export function save(
-	{ columns, format }: { columns: string[]; format: 'csv' | 'json' },
+	{ columns, format, safe }: { columns: string[]; format: 'csv' | 'json'; safe: boolean },
 	ctx: WorkContext
 ) {
 	const { file, info } = current();
-	return file.export(columns, format, (done) => ctx.progress(done / info.rows));
+	return file.export(columns, format, (done) => ctx.progress(done / info.rows), safe);
 }

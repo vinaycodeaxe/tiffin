@@ -5,7 +5,7 @@
 	const hintId = $props.id();
 </script>
 
-<!-- The same words wherever a CSV is saved. safeCell() in lib/table.ts does what they say. -->
+<!-- The same words wherever a CSV is saved. safeCell() in lib/formula-guard.ts does what they say. -->
 <div>
 	<label class="check">
 		<input type="checkbox" bind:checked aria-describedby={hintId} />

@@ -3,7 +3,8 @@ import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/
 import { formatBytes, phrase, ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
-import { loadPdf, savePdf, stripPdfMetadata } from './pdf';
+import { dropUnused, loadPdf, savePdf } from './pdf';
+import { photosIn, stripPdfMetadata } from './pdf-metadata';
 import { xmlText } from './xml';
 export { xmlText } from './xml';
 
@@ -51,6 +52,15 @@ export function photoFindings(m: ExifSummary): Finding[] {
 	if (m.textChunks.length) add(uiLabel('Text fields'), m.textChunks.join(', '));
 	if (m.after) add(uiLabel('Data after the picture'), formatBytes(m.after));
 	return out;
+}
+
+const EMBEDDED = uiLabel('Embedded photos with metadata');
+
+/** How many of a document's photos have metadata, or nothing if none do. */
+function embedded(photos: Uint8Array[]): string {
+	const found = photos.map(readMetadata).filter((m) => photoFindings(m).length);
+	const located = found.filter((m) => m.gps).length;
+	return found.length ? `${found.length}${located ? ` (${located} with GPS location)` : ''}` : '';
 }
 
 // ── Office (OOXML) ─────────────────────────────────────────────────────────
@@ -138,15 +148,8 @@ export function inspectOffice(bytes: Uint8Array): Finding[] {
 	if (people.size) out.push({ label: 'Comment & tracked-change authors', value: [...people].join(', ') });
 	if (rsids) out.push({ label: 'Editing-session IDs (rsid)', value: `${rsids} recorded` });
 	if (Object.keys(files).some((p) => THUMBNAIL.test(p))) out.push({ label: 'Thumbnail', value: uiLabel('Preview image of the first page') });
-	let photos = 0;
-	let located = 0;
-	for (const [path, data] of Object.entries(files)) {
-		if (!OFFICE_MEDIA.test(path)) continue;
-		const m = readMetadata(data);
-		if (photoFindings(m).length) photos++;
-		if (m.gps) located++;
-	}
-	if (photos) out.push({ label: 'Embedded photos with metadata', value: `${photos}${located ? ` (${located} with GPS location)` : ''}` });
+	const photos = embedded(Object.keys(files).filter((path) => OFFICE_MEDIA.test(path)).map((path) => files[path]!));
+	if (photos) out.push({ label: EMBEDDED, value: photos });
 	return out;
 }
 
@@ -241,6 +244,7 @@ export function pdfFindings(doc: PDFDocument): Finding[] {
 	}
 	authors.delete('');
 	if (authors.size) add(uiLabel('Comment authors'), [...authors].join(', '));
+	add(EMBEDDED, embedded([...photosIn(doc)].map(({ jpeg }) => jpeg)));
 	return out;
 }
 
@@ -257,16 +261,13 @@ export async function inspectPdf(bytes: Uint8Array, name: string): Promise<Findi
 	return pdfFindings(await loadPdf(bytes, name));
 }
 
-/** Remove the Info dictionary, XMP packets, page metadata and comment authors; content is untouched. */
+/** Remove properties, XMP packets, private data of the app that made it, photo metadata and comment authors; content is untouched. */
 export async function scrubPdf(bytes: Uint8Array, name: string): Promise<Uint8Array> {
 	await refuseEncrypted(bytes, name);
 	const doc = await loadPdf(bytes, name);
 	stripPdfMetadata(doc);
-	for (const page of doc.getPages()) {
-		page.node.delete(PDFName.of('Metadata'));
-		page.node.delete(PDFName.of('PieceInfo'));
-	}
 	for (const a of markupAnnots(doc)) a.delete(PDFName.of('T'));
+	await dropUnused(doc);
 	return savePdf(doc);
 }
 

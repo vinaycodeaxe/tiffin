@@ -185,6 +185,8 @@
 	function addTFiles(list: TFile[]) {
 		sampling?.abort();
 		const ok = list.filter((f) => accepts(tool.accepts, f.type));
+		// The visitor's own files replace a sample. Next to it, they would count as part of it.
+		if (sample && files.length && ok.length) empty();
 		rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
 		const max = tool.maxFiles ?? Infinity;
 		files = [...files, ...ok].slice(0, max);
@@ -264,7 +266,12 @@
 	}
 
 	function clearAll() {
+		// Files that are still being read go too.
 		revision++;
+		empty();
+	}
+
+	function empty() {
 		sampling?.abort();
 		files = [];
 		sample = example = false;
@@ -435,7 +442,11 @@
 					/>
 				{/if}
 				{#if tool.camera}
-					<CameraButton facing={tool.camera} {onfiles} label={tr('Take another photo')} />
+					<CameraButton
+						facing={tool.camera}
+						{onfiles}
+						label={sample ? undefined : tr('Take another photo')}
+					/>
 				{/if}
 			</section>
 		{/if}

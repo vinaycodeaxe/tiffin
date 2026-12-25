@@ -93,3 +93,10 @@
 		{/if}
 	{/snippet}
 </Desk>
+
+<style>
+	/* The other columns never wrap, so this one could shrink to a letter a line. */
+	thead th {
+		overflow-wrap: normal;
+	}
+</style>

@@ -41,3 +41,9 @@ declare module '@jitsi/rnnoise-wasm/dist/rnnoise.js' {
 		locateFile?: (path: string) => string;
 	}): Promise<unknown>;
 }
+
+declare module 'hyparquet-compressors/src/brotli.streams.js' {
+	export class BrotliOutput {
+		buffer: Uint8Array;
+	}
+}

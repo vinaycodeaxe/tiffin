@@ -1,6 +1,6 @@
 /** Rows from a database or a Parquet file: how a page shows them, and CSV and JSON written a slice at a time. */
-import { phrase, ToolError } from '@tiffin/core';
-import { safeCell } from './table';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
+import { safeCell } from './formula-guard';
 
 /** A value for a table on screen. Integers too long for a number are text, and binary data is only described. */
 export type ShownValue = string | number | null | { bytes: number };
@@ -8,8 +8,11 @@ export type ShownValue = string | number | null | { bytes: number };
 const SHOWN = 1000;
 const MAX_EXPORT = 500 * 1024 * 1024;
 
-/** Longer text is cut for display only. Exports always have all of it. */
-export const cut = (text: string): string => (text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text);
+/** Browsers stop reading a chosen file once another app has changed, moved or deleted it. */
+export const goneMessage = uiLabel('This file has changed or moved since you opened it. Choose it again.');
+
+/** Longer text is cut for display only. Exports always have all of it. By way of JSON, as a slice keeps the whole text in memory. */
+export const cut = (text: string): string => (text.length > SHOWN ? (JSON.parse(JSON.stringify(`${text.slice(0, SHOWN)}…`)) as string) : text);
 
 export function base64(bytes: Uint8Array): string {
 	let text = '';
@@ -17,24 +20,31 @@ export function base64(bytes: Uint8Array): string {
 	return text;
 }
 
-/** CSV or JSON, a slice at a time. Integers beyond 15–16 digits are text in JSON, and binary data is Base64. */
-export function rowWriter(format: 'csv' | 'json', maxBytes = MAX_EXPORT) {
+/**
+ * CSV or JSON, a slice at a time. Integers beyond 15–16 digits and infinity are text in JSON, and binary data is Base64.
+ * `safe` puts an apostrophe before text that a spreadsheet would run as a formula. It's for CSV only.
+ */
+export function rowWriter(format: 'csv' | 'json', { safe = true, maxBytes = MAX_EXPORT } = {}) {
 	const parts: string[] = [];
 	let buffer = '';
 	let size = 0;
 	let columns: string[] = [];
 	let keys: string[] = [];
+	const cell = (value: unknown) => {
+		const text = value === null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+		return csvField(safe ? safeCell(text) : text);
+	};
 	const writer = {
 		rows: 0,
 		head(list: string[]) {
 			columns = list;
 			keys = list.map((name) => JSON.stringify(name));
-			if (format === 'csv') buffer += columns.map((name) => csvField(safeCell(name))).join(',') + '\r\n';
+			if (format === 'csv') buffer += columns.map(cell).join(',') + '\r\n';
 			else buffer += '[';
 		},
 		row(values: readonly unknown[]) {
-			const plain = values.map((value) => (value instanceof Uint8Array ? base64(value) : typeof value === 'bigint' ? value.toString() : (value ?? null)));
-			if (format === 'csv') buffer += plain.map((value) => csvField(safeCell(value))).join(',') + '\r\n';
+			const plain = values.map((value) => (value instanceof Uint8Array ? base64(value) : typeof value === 'bigint' || (typeof value === 'number' && !Number.isFinite(value)) ? String(value) : (value ?? null)));
+			if (format === 'csv') buffer += plain.map(cell).join(',') + '\r\n';
 			else buffer += `${writer.rows ? ',' : ''}\n\t{${plain.map((value, i) => `${keys[i]}: ${JSON.stringify(value)}`).join(', ')}}`;
 			writer.rows++;
 			if (buffer.length > 1 << 20) writer.flush();

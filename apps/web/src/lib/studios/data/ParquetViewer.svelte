@@ -11,6 +11,7 @@
 	import { studioDownloads } from '../downloads';
 	import PrivateFile from '../PrivateFile.svelte';
 	import { focusOn } from './focus';
+	import FormulaGuard from './FormulaGuard.svelte';
 	import Pager from './Pager.svelte';
 	import { shownCell } from './shown';
 	import { Task } from './task.svelte.js';
@@ -34,7 +35,9 @@
 	let filter = $state('');
 	let first = $state(0);
 	let wanted = $state<number | null>(1);
-	let page = $state.raw<ParquetRows>();
+	/** With the position it was read from: `first` moves on before the rows are there. */
+	let page = $state.raw<ParquetRows & { from: number }>();
+	let safe = $state(true);
 	let started = 0;
 
 	const chosen = $derived((info?.columns ?? []).filter((name) => !left.has(name)));
@@ -45,7 +48,11 @@
 	const size = (of: 'compressed' | 'uncompressed') =>
 		(info?.groups ?? []).reduce((sum, group) => sum + group[of], 0);
 
-	onDestroy(() => worker.close());
+	onDestroy(() => {
+		// An example that's still loading would otherwise open in a new worker that nothing stops.
+		opening.clear();
+		worker.close();
+	});
 
 	async function open(next: TFile) {
 		reset();
@@ -58,11 +65,11 @@
 
 	async function sample() {
 		let blob: Blob | undefined;
-		await opening.run(uiLabel('Making an example…'), async () => {
+		const made = await opening.run(uiLabel('Making an example…'), async () => {
 			const { sampleParquet } = await import('@tiffin/tools/lib/parquet-sample');
 			blob = sampleParquet();
 		});
-		if (blob) await open({ name: 'example-trips.parquet', type: blob.type, blob });
+		if (made && blob) await open({ name: 'example-trips.parquet', type: blob.type, blob });
 	}
 
 	function reset() {
@@ -89,8 +96,8 @@
 	});
 
 	async function read(columns: string[], start: number) {
-		// Ticking several columns in a row shouldn't wait for each of them.
-		if (reading.busy && performance.now() - started > 700) worker.cancel();
+		// Ticking several columns in a row shouldn't wait for each of them, unless an export would stop too.
+		if (reading.busy && !saving.busy && performance.now() - started > 700) worker.cancel();
 		started = performance.now();
 		if (!columns.length) {
 			reading.clear();
@@ -98,15 +105,18 @@
 			return;
 		}
 		await reading.run(uiLabel('Reading rows…'), async () => {
-			page = await worker.run('rows', { columns, start, count: PAGE });
+			page = { ...(await worker.run('rows', { columns, start, count: PAGE })), from: start };
 		});
 		if (reading.error) page = undefined;
 	}
 
 	function go(to: number) {
 		const last = Math.max(0, (info?.rows ?? 0) - 1);
-		first = Math.min(last, Math.max(0, to));
-		wanted = first + 1;
+		const next = Math.min(last, Math.max(0, to));
+		wanted = next + 1;
+		// Asked for before, and cancelled: nothing changes, so the effect above wouldn't read it.
+		if (next === first) void read(shown, first);
+		first = next;
 	}
 
 	async function save(format: 'csv' | 'json') {
@@ -114,7 +124,7 @@
 		if (!now) return;
 		downloads.reset();
 		await saving.run(uiLabel('Making the file…'), async (progress) => {
-			const { blob } = await worker.run('save', { columns: chosen, format }, { progress });
+			const { blob } = await worker.run('save', { columns: chosen, format, safe }, { progress });
 			downloads.save({ name: `${baseName(now.name)}.${format}`, type: blob.type, blob });
 		});
 	}
@@ -227,15 +237,16 @@
 						</p>
 					{/if}
 					{#if page}
+						{@const { from } = page}
 						<DataTable
 							label={tr('Rows of {name}', { name: file.name })}
 							columns={page.columns}
 							rows={page.rows.map((row) => row.map(shownCell))}
-							numberOf={(index: number) => first + index + 1}
+							numberOf={(index: number) => from + index + 1}
 							height={480}
 						/>
 						<Pager
-							{first}
+							first={from}
 							count={page.rows.length}
 							size={PAGE}
 							total={info.rows}
@@ -266,7 +277,11 @@
 						{/if}
 						<p class="hint muted">{tr('∅ is NULL. "" is empty text.')}</p>
 					{/if}
-					<TaskStatus task={reading} oncancel={() => worker.cancel()} />
+					<!-- Stopping the worker would stop an export that's running too, so then only the wait ends. -->
+					<TaskStatus
+						task={reading}
+						oncancel={() => (saving.busy ? reading.clear() : worker.cancel())}
+					/>
 				{/if}
 			{:else if view === 'schema'}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -376,6 +391,7 @@
 					{/each}
 				</dl>
 			{/if}
+			<FormulaGuard bind:checked={safe} />
 			<div class="actions">
 				<Button
 					variant="primary"

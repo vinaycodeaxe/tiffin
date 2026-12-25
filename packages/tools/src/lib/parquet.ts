@@ -1,11 +1,17 @@
 /**
  * Parquet files: their schema, row groups and compression, and rows a page at a time. Only the footer and the
- * parts that hold the wanted rows and columns are read. hyparquet decodes pages and nesting. Single values are
- * converted here, because decimals, 64-bit integers and microseconds don't survive JavaScript's own types.
+ * parts that hold the wanted rows and columns are read. hyparquet decodes pages, once parquet-pages.ts has checked
+ * them, and puts nested values together. Single values are converted here, because decimals, 64-bit integers and
+ * microseconds don't survive JavaScript's own types.
  */
 import { phrase, ToolError } from '@tiffin/core';
-import { parquetMetadataAsync, parquetScan, parquetSchema, type AsyncBuffer, type DecodedArray, type FileMetaData, type SchemaElement, type SchemaTree } from 'hyparquet';
-import { base64, cut, rowWriter, type ShownValue } from './row-export';
+import { flatten, parquetMetadata, parquetSchema, type AsyncBuffer, type Compressors, type DecodedArray, type FileMetaData, type RowGroup, type SchemaElement, type SchemaTree } from 'hyparquet';
+import { DEFAULT_PARSERS } from 'hyparquet/src/convert.js';
+import { markGeoColumns } from 'hyparquet/src/geoparquet.js';
+import { assembleAsync } from 'hyparquet/src/rowgroup.js';
+import { getTreePath } from 'hyparquet/src/schema.js';
+import { checkLists, readPages } from './parquet-pages';
+import { base64, cut, goneMessage, rowWriter, type ShownValue } from './row-export';
 
 export interface SchemaRow {
 	name: string;
@@ -301,6 +307,7 @@ function rawSchema(metadata: FileMetaData): FileMetaData {
 }
 
 const parsers = {
+	...DEFAULT_PARSERS,
 	timestampFromMilliseconds: (ticks: bigint) => (ticks === undefined ? undefined : timestampText(ticks, 3, true)),
 	timestampFromMicroseconds: (ticks: bigint) => (ticks === undefined ? undefined : timestampText(ticks, 6, true)),
 	timestampFromNanoseconds: (ticks: bigint) => (ticks === undefined ? undefined : timestampText(ticks, 9, false)),
@@ -324,33 +331,75 @@ async function checkFile(name: string, file: AsyncBuffer): Promise<void> {
 	if (end !== MAGIC) throw new ToolError(phrase('“{name}” is cut short: the end, which lists what’s inside, is missing.', { name }), 'Download or copy the file again.');
 }
 
-/** Cells decoded at once in an export. Row groups larger than this are read in parts. */
-const CELLS = 4_000_000;
+/** The list of what's inside, which is at the end. */
+async function readFooter(file: AsyncBuffer): Promise<FileMetaData> {
+	const end = file.byteLength - 8;
+	const start = end - new DataView(await file.slice(end, end + 4)).getUint32(0, true);
+	if (start < 4) throw new Error('parquet footer is longer than its file');
+	const footer = await file.slice(start, file.byteLength);
+	checkLists(new DataView(footer));
+	const metadata = parquetMetadata(footer, { parsers, geoparquet: false });
+	const { schema, row_groups: groups } = metadata;
+	// Damage can take a name away or make a number negative, and looking for map columns would then never end.
+	if (schema.some((e) => e.name === undefined || (e.num_children ?? 0) < 0 || !(Math.abs(decimalOf(e).scale) <= 1000)) || [metadata, ...groups].some(({ num_rows: rows }) => !(rows >= 0)))
+		throw new Error('parquet footer makes no sense');
+	markGeoColumns(schema, metadata.key_value_metadata);
+	return metadata;
+}
+
+/** Values decoded at once in an export, with those in lists. Row groups larger than this are read in parts. */
+const VALUES = 4_000_000;
+/**
+ * The memory that reading may take, in bytes: for a column on screen, as opening a file reads those, and for a part of
+ * an export. A page can hold many more rows than are wanted. Large files may take more, up to 20 times their own size.
+ */
+const ROOM = { rows: 300_000_000, export: 1_500_000_000 };
+
+/** Rows `from` to `to` of a row group, and the position of its first row in the file. */
+interface Span {
+	group: RowGroup;
+	first: number;
+	from: number;
+	to: number;
+}
 
 export class ParquetFile {
+	private described?: ParquetInfo;
+	/** The columns on screen, so that ticking one more reads only that one. */
+	private page = { rows: '', cells: new Map<string, ShownValue[]>() };
+
 	private constructor(
+		private readonly file: AsyncBuffer,
 		private readonly metadata: FileMetaData,
 		private readonly tree: SchemaTree,
-		private readonly scan: Awaited<ReturnType<typeof parquetScan>>
+		/** As hyparquet should see it. */
+		private readonly raw: SchemaTree,
+		private readonly compressors: Compressors
 	) {}
 
 	static async open(name: string, file: AsyncBuffer): Promise<ParquetFile> {
 		await checkFile(name, file);
-		let metadata: FileMetaData;
+		const { codecs } = await import('./parquet-codecs');
 		try {
-			metadata = await parquetMetadataAsync(file, { parsers });
-		} catch {
+			let metadata = await readFooter(file);
+			const hidden = metadata.row_groups.flatMap((group) => group.columns).filter((column) => !column.meta_data);
+			if (hidden.length) throw new ToolError(phrase('Some columns of “{name}” are encrypted, so it can’t be opened here.', { name }), 'Save an unencrypted copy with the tool that holds its keys.');
+			metadata = distinctNames(metadata);
+			const opened = new ParquetFile(file, metadata, parquetSchema(metadata), parquetSchema(rawSchema(metadata)), codecs);
+			// Looks at every part of the list, so that damage shows here.
+			opened.info();
+			return opened;
+		} catch (error) {
+			if (error instanceof ToolError) throw error;
 			throw new ToolError(phrase('“{name}” is damaged: the list of what’s inside can’t be read.', { name }), 'Download or copy the file again.');
 		}
-		const hidden = metadata.row_groups.flatMap((group) => group.columns).filter((column) => !column.meta_data);
-		if (hidden.length) throw new ToolError(phrase('Some columns of “{name}” are encrypted, so it can’t be opened here.', { name }), 'Save an unencrypted copy with the tool that holds its keys.');
-		metadata = distinctNames(metadata);
-		const { compressors } = await import('hyparquet-compressors');
-		const scan = await parquetScan({ file, metadata: rawSchema(metadata), compressors, parsers, utf8: false });
-		return new ParquetFile(metadata, parquetSchema(metadata), scan);
 	}
 
 	info(): ParquetInfo {
+		return (this.described ??= this.describe());
+	}
+
+	private describe(): ParquetInfo {
 		const { metadata, tree } = this;
 		const schema: SchemaRow[] = [];
 		const list = (node: SchemaTree, depth: number) => {
@@ -398,60 +447,88 @@ export class ParquetFile {
 		return node;
 	}
 
-	/** One array for each column. The range must stay inside a row group. */
-	private async read(columns: string[], rowStart: number, rowEnd: number): Promise<DecodedArray[]> {
+	private room(least: number): { left: number } {
+		return { left: Math.max(least, 20 * this.file.byteLength) };
+	}
+
+	/**
+	 * A column's values, as hyparquet gives them. Read one column at a time, as the pages of many can fill the memory.
+	 * What this one keeps is taken from `room`.
+	 */
+	private async read(column: string, { group, first, from, to }: Span, room: { left: number }): Promise<DecodedArray> {
 		try {
-			return await Promise.all(columns.map((column) => this.scan.readColumn({ column, rowStart, rowEnd })));
+			const { file, compressors, raw } = this;
+			const budget = { left: room.left, kept: 0 };
+			const groupRows = Number(group.num_rows);
+			const chunks = group.columns.filter(({ meta_data: meta }) => meta!.path_in_schema[0] === column);
+			// Before any reading starts, in case one of them doesn't exist.
+			const paths = chunks.map(({ meta_data: meta }) => getTreePath(raw, meta!.path_in_schema));
+			const asyncColumns = chunks.map((chunk, i) => ({
+				pathInSchema: chunk.meta_data!.path_in_schema,
+				data: readPages(chunk, paths[i]!, from, to, groupRows, { file, compressors, parsers, budget })
+			}));
+			const { asyncColumns: [whole] } = assembleAsync({ groupStart: 0, groupRows, selectStart: from, selectEnd: to, asyncColumns }, raw, parsers);
+			const { data, skipped } = await whole!.data;
+			// A copy, so that the pages these rows came in don't stay in memory.
+			const values = flatten(data).slice(from - skipped, to - skipped);
+			if (values.length !== to - from) throw new Error(`parquet column has ${values.length} of these rows`);
+			room.left -= budget.kept;
+			return values;
 		} catch (error) {
+			if (error instanceof ToolError) throw error;
 			const message = (error as Error).message;
-			const codec = /unsupported compression codec: (\w+)/.exec(message)?.[1];
+			const codec = /unsupported compression codec: ([A-Z]\w+)/.exec(message)?.[1];
 			if (codec) throw new ToolError(phrase('This file is compressed with {codec}, which can’t be opened here.', { codec }));
 			throw new ToolError(
-				phrase('Couldn’t read rows {from} to {to}. The file may be damaged, or use a Parquet feature that isn’t supported yet.', { from: (rowStart + 1).toLocaleString('en-US'), to: rowEnd.toLocaleString('en-US') }),
+				phrase('Couldn’t read rows {from} to {to}. The file may be damaged, or use a Parquet feature that isn’t supported yet.', { from: (first + from + 1).toLocaleString('en-US'), to: (first + to).toLocaleString('en-US') }),
 				message
 			);
 		}
 	}
 
 	/** The parts of a range that fall in each row group. */
-	private *spans(start: number, end: number): Generator<[number, number]> {
+	private *spans(start: number, end: number): Generator<Span> {
 		let first = 0;
 		for (const group of this.metadata.row_groups) {
-			const last = first + Number(group.num_rows);
-			const from = Math.max(start, first);
-			const to = Math.min(end, last);
-			if (from < to) yield [from, to];
-			first = last;
+			const rows = Number(group.num_rows);
+			const from = Math.max(start - first, 0);
+			const to = Math.min(end - first, rows);
+			if (from < to) yield { group, first, from, to };
+			first += rows;
 		}
 	}
 
 	async rows(columns: string[], start: number, count: number): Promise<ParquetRows> {
-		const convert = columns.map((column) => converter(this.node(column), 'text'));
-		const rows: ShownValue[][] = [];
-		for (const [from, to] of this.spans(start, start + count)) {
-			const data = await this.read(columns, from, to);
-			for (let r = 0; r < to - from; r++)
-				rows.push(columns.map((_, c): ShownValue => {
-					const value: unknown = convert[c]!(data[c]![r]);
-					if (value === null || typeof value === 'number') return value;
-					if (value instanceof Binary) return { bytes: value.bytes.length };
-					return cut(typeof value === 'object' ? JSON.stringify(value) : String(value));
-				}));
+		const spans = [...this.spans(start, start + count)];
+		const rows = `${start} ${count}`;
+		if (this.page.rows !== rows) this.page = { rows, cells: new Map() };
+		const { cells } = this.page;
+		for (const column of columns) {
+			if (cells.has(column)) continue;
+			const convert = converter(this.node(column), 'text');
+			const values: ShownValue[] = [];
+			for (const span of spans) for (const value of await this.read(column, span, this.room(ROOM.rows))) values.push(shown(convert(value)));
+			cells.set(column, values);
 		}
-		return { columns, rows };
+		const total = spans.reduce((sum, { from, to }) => sum + to - from, 0);
+		return { columns, rows: Array.from({ length: total }, (_, r) => columns.map((column) => cells.get(column)![r] ?? null)) };
 	}
 
-	async export(columns: string[], format: 'csv' | 'json', progress: (rows: number) => void, signal?: AbortSignal): Promise<{ blob: Blob; rows: number }> {
+	async export(columns: string[], format: 'csv' | 'json', progress: (rows: number) => void, safe = true): Promise<{ blob: Blob; rows: number }> {
 		if (!columns.length) throw new ToolError('Choose at least one column.');
 		const convert = columns.map((column) => converter(this.node(column), format === 'json' ? 'json' : 'text'));
-		const writer = rowWriter(format);
+		const writer = rowWriter(format, { safe });
 		writer.head(columns);
-		const most = Math.max(1000, Math.floor(CELLS / columns.length));
-		for (const [first, last] of this.spans(0, Number(this.metadata.num_rows))) {
-			for (let from = first; from < last; from += most) {
-				signal?.throwIfAborted();
-				const to = Math.min(last, from + most);
-				const data = await this.read(columns, from, to);
+		const chosen = new Set(columns);
+		for (const span of this.spans(0, Number(this.metadata.num_rows))) {
+			let values = 0;
+			for (const { meta_data: meta } of span.group.columns) if (chosen.has(meta!.path_in_schema[0]!)) values += Number(meta!.num_values ?? 0);
+			const most = Math.max(1000, Math.floor((VALUES / values) * Number(span.group.num_rows)));
+			for (let { from } = span; from < span.to; from += most) {
+				const to = Math.min(span.to, from + most);
+				const room = this.room(ROOM.export);
+				const data: DecodedArray[] = [];
+				for (const column of columns) data.push(await this.read(column, { ...span, from, to }, room));
 				for (let r = 0; r < to - from; r++) {
 					writer.row(columns.map((_, c) => {
 						const value: unknown = convert[c]!(data[c]![r]);
@@ -465,4 +542,15 @@ export class ParquetFile {
 	}
 }
 
-export const blobBuffer = (blob: Blob): AsyncBuffer => ({ byteLength: blob.size, slice: (start, end) => blob.slice(start, end).arrayBuffer() });
+function shown(value: unknown): ShownValue {
+	if (value === null || typeof value === 'number') return value;
+	if (value instanceof Binary) return { bytes: value.bytes.length };
+	return cut(typeof value === 'object' ? JSON.stringify(value) : String(value));
+}
+
+export const blobBuffer = (blob: Blob): AsyncBuffer => ({
+	byteLength: blob.size,
+	slice: (start, end) => blob.slice(start, end).arrayBuffer().catch((error: Error) => {
+		throw /^Not(?:Readable|Found)Error$/.test(error.name) ? new ToolError(goneMessage) : error;
+	})
+});

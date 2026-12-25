@@ -32,6 +32,7 @@ test('cURL becomes code, with a warning and placeholders for secrets', async ({ 
 	await expect(result.getByText(/prints the response instead of saving/)).toBeVisible();
 	await page.getByLabel('Replace them with placeholders').check();
 	await expect(code).not.toContainText(/canary-9|t0ken/);
+	await expect(page.locator('.request')).toContainText('/v1/items?api_key=YOUR_API_KEY');
 	await button(page, 'Copy code').click();
 	expect(await clipboard()).toContain('requests.post(');
 	expect(await clipboard()).not.toMatch(/canary-9|t0ken/);
@@ -72,6 +73,17 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 						content: { mimeType: 'application/json', text: '{"name":"Asha Canary"}' }
 					},
 					_initiator: { url: `https://shop.example/app.js?sid=${session}` }
+				},
+				{
+					request: {
+						method: 'GET',
+						url: 'https://shop.example/orders/550e8400-e29b-41d4-a716-446655440000?filter%5Bphone%5D=98765',
+						queryString: [pair('filter%5Bphone%5D', '98765')]
+					},
+					response: {
+						status: 200,
+						content: { mimeType: 'image/png', encoding: 'base64', text: 'iVBORw0KGgo=' }
+					}
 				}
 			]
 		}
@@ -110,9 +122,19 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 	await expect(button(page, 'Remove x-shop')).toHaveCount(0);
 	await expect(panel.getByRole('heading', { name: 'Search what’s left' })).toBeFocused();
 	expect(await save()).not.toContain('north');
+	for (const [list, item] of [
+		['IDs and codes in addresses still in the file', 'Remove /orders/…'],
+		['Address fields still in the file', 'Remove filter[phone]']
+	] as const) {
+		await panel.getByText(list).click();
+		await button(page, item).click();
+		await expect(button(page, item)).toHaveCount(0);
+	}
+	expect(await save()).not.toMatch(/550e8400|98765/);
 
 	// Keeping what the site sent back leaves a name in the file, which searching finds and removes.
 	await page.getByRole('checkbox', { name: /^Also remove what the websites sent back/ }).uncheck();
+	await expect(panel).toContainText('They can’t be searched');
 	const search = page.getByLabel('Your name, email or number');
 	await search.fill('asha canary');
 	await panel.getByRole('button', { name: 'Search' }).click();
@@ -120,7 +142,7 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 	await button(page, 'Remove it everywhere').click();
 	await search.fill('asha canary');
 	await panel.getByRole('button', { name: 'Search' }).click();
-	await expect(panel).toContainText('“asha canary” isn’t in the cleaned file.');
+	await expect(panel).toContainText('“asha canary” wasn’t found in the cleaned file.');
 	expect(await save()).toContain('{\\"name\\":\\"REMOVED\\"}');
 	await nothingStored(page, /canary/i);
 	await button(page, 'Clear').click();

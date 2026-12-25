@@ -1,7 +1,8 @@
 import { ToolError } from '@tiffin/core';
 import Papa from 'papaparse';
 import { MAX_CELLS, MAX_COLUMNS, type Delimiter } from './csv-check';
-import { safeCell, type Table } from './table';
+import { safeCell } from './formula-guard';
+import type { Table } from './table';
 
 export interface ColumnEdit {
 	action: 'keep' | 'split' | 'join';

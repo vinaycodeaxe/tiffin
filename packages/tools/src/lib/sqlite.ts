@@ -37,6 +37,9 @@ export function tableName(file: string, taken: Set<string>): string {
 
 export const quote = (id: string) => `"${id.replace(/"/g, '""')}"`;
 
+/** SQLite names a write-ahead log after its database, and nothing inside the log says whose it is. */
+export const isLogOf = (log: string, database: string): boolean => log.toLowerCase() === `${database}-wal`.toLowerCase();
+
 export class SqlSession {
 	private constructor(
 		private db: Db,

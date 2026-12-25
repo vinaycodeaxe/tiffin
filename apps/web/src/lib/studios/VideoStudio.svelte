@@ -19,7 +19,8 @@
 		type ClipInfo,
 		type VideoEdit
 	} from '@tiffin/tools/lib/video-edit';
-	import { executor, getDevice } from '#lib/engine/executor.js';
+	import { getDevice } from '#lib/engine/executor.js';
+	import { runWatched } from '#lib/engine/watched.js';
 	import { fileError, releaseMedia } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -94,7 +95,6 @@
 	function cancel() {
 		job?.abort();
 		job = undefined;
-		clearTimeout(timeout);
 		status = 'Cancelled. Nothing was saved.';
 	}
 
@@ -178,20 +178,13 @@
 			if (signal.aborted) return;
 			progress = fraction;
 			if (message) status = message;
-			clearTimeout(timeout);
-			timeout = setTimeout(() => {
-				cancel();
-				status = '';
-				error =
-					'The video stopped responding. Nothing was saved. Try a shorter clip or another browser.';
-			}, 60_000);
 		}
-		const hooks = { signal, onProgress: update, onLog: () => {} };
+		const hooks = { signal, onProgress: update };
 		try {
 			let file: TFile;
 			if (work.action === 'demo') {
 				update(0, uiLabel('Creating the demo recording…'));
-				const demo = await executor.run(tool, [], { action: 'demo' }, hooks);
+				const demo = await runWatched(tool, [], { action: 'demo' }, hooks);
 				if (signal.aborted) return;
 				if (demo.length !== 1 || !demo[0]?.blob.size || !tool.produces.includes(demo[0].type))
 					throw new ToolError('No usable result was returned.');
@@ -207,7 +200,7 @@
 						? uiLabel('Starting export…')
 						: uiLabel('Checking the video and sound…')
 			);
-			const files = await executor.run(
+			const files = await runWatched(
 				tool,
 				[file],
 				'edit' in work ? { action: work.action, edit: work.edit } : { action: 'inspect' },
@@ -250,7 +243,6 @@
 			if (job === controller) {
 				job = undefined;
 				status = '';
-				clearTimeout(timeout);
 				// Guided review starts its first-frame deadline on Play, not while waiting for input.
 				if (result && !report) timeout = setTimeout(reviewFailed, 30_000);
 			}

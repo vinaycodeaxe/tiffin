@@ -42,8 +42,9 @@
 		preview(() => {
 			const request = parseCurl(command);
 			const { found, hidden } = hideSecrets(request);
-			const { code, notes } = generateCode(hide ? hidden : request, language);
-			return { request, secrets: secretSummary(found), code, notes };
+			const shown = hide ? hidden : request;
+			const { code, notes } = generateCode(shown, language);
+			return { request: shown, secrets: secretSummary(found), code, notes };
 		})
 	);
 	const target = $derived(CURL_LANGUAGES.find((l) => l.id === language)!);
@@ -124,9 +125,7 @@
 			{@const { request, secrets, code, notes } = result.value}
 			<p class="request" role="status">
 				<strong class="mono">{request.method}</strong>
-				<span class="mono" dir="ltr">
-					{hide && secrets.length ? request.url.split('?')[0] : request.url}
-				</span>
+				<span class="mono" dir="ltr">{request.url}</span>
 			</p>
 			{#if secrets.length}
 				<div class="tile warning">

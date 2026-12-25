@@ -1,4 +1,5 @@
 /** Number and money formatting shared by the calculators (Indian lakh/crore grouping by default). */
+import { safeCell } from './formula-guard';
 
 export interface Currency {
 	code: string;
@@ -115,6 +116,6 @@ export function csvNumber(value: number, decimals = 2): string {
 
 /** Quote a CSV field when needed (RFC 4180) and neutralise spreadsheet formulas. */
 export function csvField(value: string): string {
-	const v = /^[=+\-@\t\r]/.test(value) && !/^-?\d/.test(value) ? `'${value}` : value;
+	const v = safeCell(value);
 	return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }

@@ -4,7 +4,10 @@
  * paths, call stacks, page titles and socket messages.
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { generated, looksRandom, replaceElements, replaceParts, scrubFormats, secretField, secretFormat, secretName } from './secrets';
+import {
+	cleanAddress, cleanItems, cleanValue, decodePart, fieldKind, isPlainHeader, leadsToCode, looksRandom, randomness, replaceElements, replaceParts, scrubFormats, secretField, secretName,
+	type AddressRules
+} from './secrets';
 
 export const HAR_LIMIT = 50 * 1024 * 1024;
 /** Letters only, so it stays valid inside addresses, headers and JSON. */
@@ -12,6 +15,8 @@ export const REMOVED = 'REMOVED';
 const MAX_DEPTH = 200;
 /** Copies of a secret are found by its first characters, so shorter ones are matched only as a whole. */
 const PREFIX = 10;
+/** Names are cut to this many characters where they're listed. */
+const SHOWN = 100;
 
 export type HarGroup = 'cookies' | 'headers' | 'addresses' | 'requests' | 'responses' | 'elsewhere';
 
@@ -50,8 +55,10 @@ export interface HarReport {
 	sites: number;
 	/** What was removed, by name and number of places. Never the values. */
 	removed: { group: HarGroup; items: HarCount[] }[];
-	/** What a person should still look at: unusual headers, address fields and email addresses. */
-	kept: { headers: HarCount[]; fields: HarCount[]; emails: HarCount[] };
+	/** What a person should still look at: unusual headers, address fields, codes in paths and email addresses. */
+	kept: { headers: HarCount[]; fields: HarCount[]; paths: HarCount[]; emails: HarCount[] };
+	/** Pictures and other received files that are still there. Their insides aren't searched. */
+	files: number;
 }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -61,43 +68,21 @@ const obj = (v: Json | undefined): Obj => (isObj(v) ? v : {});
 const list = (v: Json | undefined): Json[] => (Array.isArray(v) ? v : []);
 const str = (v: Json | undefined): string => (typeof v === 'string' ? v : '');
 
-/** Standard headers that hold no secrets themselves. Others are listed for review. */
-const PLAIN_HEADERS = new Set(
-	`accept accept-ch accept-charset accept-encoding accept-language accept-ranges access-control-allow-credentials access-control-allow-headers
-	access-control-allow-methods access-control-allow-origin access-control-expose-headers access-control-max-age access-control-request-headers
-	access-control-request-method age allow alt-svc cache-control cf-cache-status clear-site-data connection content-disposition
-	content-encoding content-language content-length content-location content-range content-security-policy content-security-policy-report-only
-	content-type cross-origin-embedder-policy cross-origin-opener-policy cross-origin-resource-policy date dnt document-policy early-data etag
-	expect expires host if-match if-modified-since if-none-match if-range if-unmodified-since keep-alive last-modified link location nel origin
-	origin-agent-cluster permissions-policy pragma priority range referer referrer-policy refresh report-to reporting-endpoints retry-after
-	save-data server server-timing sourcemap strict-transport-security te timing-allow-origin trailer transfer-encoding upgrade
-	upgrade-insecure-requests user-agent vary via warning www-authenticate x-cache x-content-type-options x-dns-prefetch-control
-	x-frame-options x-permitted-cross-domain-policies x-powered-by x-requested-with x-robots-tag x-ua-compatible x-xss-protection
-	:authority :method :path :scheme :status`.split(/\s+/)
-);
-/** Request numbers let a support team find the matching log lines. They don't sign anyone in. */
-const TRACE = /(?:request|correlation|trace|transaction)-?id$|^(?:traceparent|cf-ray|x-vercel-id|x-amz-(?:cf-id|id-2))$/;
-// A WebSocket protocol isn't here: pages put tokens in it because they can't set other headers.
-const isPlain = (name: string) => PLAIN_HEADERS.has(name) || TRACE.test(name) || /^sec-(?:ch-|fetch-|gpc$|websocket-(?:version|extensions|key|accept)$)/.test(name);
-
 const TEXTUAL = /^(?:text\/|image\/svg|application\/(?:[\w.+-]*(?:json|xml|javascript|ecmascript|graphql|x-www-form-urlencoded)))/i;
-/** Path steps that are often followed by a one-time code or a key, as in /reset-password/… or /webhooks/1/…. */
-const CODE_STEP = /reset|token|verif|confirm|invit|magic|activat|unsubscribe|session|auth|webhook|^hooks$|^services$|share|secret|signature|api-?key/i;
-const EMAIL = /[\w.+-]{1,64}(?:@|%40)[a-z\d-]{1,63}(?:\.[a-z\d-]{1,63}){0,4}\.[a-z]{2,24}\b/gi;
+/** The end of an email address, from the @, however it's written. A picture's name can look like one: icon@2x.png. */
+const EMAIL_END = /(?:@|%(?:25)*40|&(?:#0*64|#x0*40|commat);|\\{1,99}u0040)([a-z\d-]{1,63}(?:\.[a-z\d-]{1,63}){0,4}\.(?!(?:png|jpe?g|gif|webp|avif|svg|ico|m?js|css|json|html?)\b)[a-z]{2,24})\b/gi;
+
+function* emailsIn(text: string): Generator<string> {
+	for (const { 1: site, index } of text.matchAll(EMAIL_END)) {
+		// The end of another encoded character can come before it, as in %3Dasha%40….
+		const name = /(?:%(?:25)*[\da-f]{2}|[^\w.+-]|^)((?:[\w.+-]|%(?:25)*2b){1,64})$/i.exec(text.slice(Math.max(0, index - 80), index))?.[1];
+		if (name) yield `${name.replace(/%(?:25)*2b/gi, '+')}@${site}`.toLowerCase();
+	}
+}
 
 const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Decodes what it can: a stray percent sign doesn't stop the rest. */
-const decodePart = (text: string) =>
-	text.replace(/\+/g, ' ').replace(/(?:%[\da-f]{2})+/gi, (run) => {
-		try {
-			return decodeURIComponent(run);
-		} catch {
-			return run;
-		}
-	});
-
-const ENTITY: Record<string, string> = { '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": 'apos' };
+const ENTITY: Record<string, string> = { '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": 'apos', '‘': 'lsquo', '’': 'rsquo', '@': 'commat', '\u00a0': 'nbsp' };
 
 /** Takes away one level of the backslashes that JSON and scripts put before some characters. */
 function unescaped(text: string): string {
@@ -108,36 +93,141 @@ function unescaped(text: string): string {
 	}
 }
 
-function fromBase64(text: string): string {
-	const bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-	return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+const toBytes = (binary: string) => Uint8Array.from(binary, (c) => c.charCodeAt(0));
+const fromBase64 = (text: string) => new TextDecoder('utf-8', { fatal: true }).decode(toBytes(atob(text)));
+
+/** A page or other text kept as base64, whatever its alphabet. Null for pictures and other files. */
+function fromBase64Page(text: string, type: string): string | null {
+	try {
+		// Servers don't always say that something is text. Files have characters that text never has near their start.
+		if (!TEXTUAL.test(type) && /[\0-\x08\x0e-\x1a]/.test(atob(text.slice(0, 1024)))) return null;
+		return fromBase64(text);
+	} catch {
+		if (!TEXTUAL.test(type)) return null;
+	}
+	for (const alphabet of [/charset\s*=\s*["']?([\w.:-]+)/i.exec(type)?.[1], 'windows-1252'])
+		try {
+			if (alphabet) return new TextDecoder(alphabet).decode(toBytes(atob(text)));
+		} catch {
+			// Not an alphabet this browser knows, or not base64 at all.
+		}
+	return null;
 }
 
-/** Matches a value as it is, and as addresses, JSON and web pages write its punctuation, however often it's nested. */
+/** Backslashes before a character in JSON and scripts. Each text around another doubles them, and a limit keeps very long runs quick. */
+const SLASHES = '(?:\\\\|%(?:25)*5[cC]){0,99}';
+
+// A page's own code for a character, such as &#64;, can be inside an address, where its signs are encoded too.
+const [AMP, HASH, END] = ['(?:&|%(?:25)*26)', '(?:#|%(?:25)*23)', '(?:;|%(?:25)*3[bB])'];
+
+/**
+ * The ways addresses, JSON and web pages write a character, however often one text is inside another. Only signs have
+ * backslashes before them, but a letter's number in JSON has them too.
+ */
+function written(c: string, letter = false): string {
+	const hex = (n: number, width: number) => n.toString(16).padStart(width, '0').replace(/[a-f]/g, (d) => `[${d}${d.toUpperCase()}]`);
+	const code = c.codePointAt(0)!;
+	const units = [...Array(c.length).keys()].map((i) => `u${hex(c.charCodeAt(i), 4)}`);
+	const bytes = [...new TextEncoder().encode(c)].map((byte) => `%(?:25)*${hex(byte, 2)}`);
+	return `(?:${escapePattern(c)}|${letter ? '\\\\{1,99}' : ''}${units.join('\\\\{0,99}')}|${bytes.join('')}|${AMP}(?:${HASH}(?:0*${code}|[xX]0*${hex(code, 1)})${ENTITY[c] ? `|${ENTITY[c]}` : ''})${END})`;
+}
+
+/** Matches a value as it is, and as addresses, JSON and web pages write its punctuation. */
 function anyEncoding(value: string): RegExp {
-	const digit = (d: string) => (/[a-f]/.test(d) ? `[${d}${d.toUpperCase()}]` : d);
-	const hex = (n: number, width: number) => [...n.toString(16).padStart(width, '0')].map(digit).join('');
-	const percent = (c: string) => [...new TextEncoder().encode(c)].map((byte) => `%(?:25)*${hex(byte, 2)}`).join('');
-	// Each JSON text around a value doubles its backslashes. A limit keeps very long runs of them quick.
 	const source = [...value.matchAll(/(\\*)([^\\]?)/gsu)].map(([, slashes, c]) => {
-		const before = slashes ? `(?:\\\\|${percent('\\')}|&(?:#92|#[xX]0*5[cC]|bsol);){1,99}` : '';
+		const before = slashes ? `(?:\\\\|%(?:25)*5[cC]|${AMP}(?:${HASH}(?:0*92|[xX]0*5[cC])|bsol)${END}){1,99}` : '';
 		if (!c || /[A-Za-z0-9_-]/.test(c)) return before + c;
-		const json = [...Array(c.length).keys()].map((i) => `${slashes && !i ? '' : '\\\\{1,99}'}u${hex(c.charCodeAt(i), 4)}`).join('');
-		const code = c.codePointAt(0)!;
-		const page = `&(?:#${code}|#[xX]0*${hex(code, 1)}${ENTITY[c] ? `|${ENTITY[c]}` : ''});`;
-		return `${before}(?:${slashes ? '' : '\\\\{0,99}'}${escapePattern(c)}|${percent(c)}|${json}|${page}${c === ' ' ? '|\\+' : ''})`;
+		return `${before || SLASHES}(?:${written(c)}${c === ' ' ? '|\\+' : ''})`;
 	});
 	return new RegExp(source.join(''), 'g');
 }
 
+/** What stands between two words, or two groups of digits: any kind of space, or the signs in a page's address. */
+const GAP = `[\\s\\u200b_.+-]|${SLASHES}(?:u00(?:20|a0|09|0[ad]|2b)|%(?:25)*(?:20|09|0[ad]|2b|c2%(?:25)*a0)|${AMP}(?:${HASH}(?:0*(?:32|160|9|10|13)|x0*(?:20|a0|9|[ad]))|nbsp)${END})|\\\\{1,99}[nrt]`;
+const QUOTES = `'’‘ʼ\`´`;
+
+/**
+ * Matches text someone typed, in any case and however the file writes it. Some sites write every letter of an email
+ * address as a number, to hide it from robots, so each letter can be encoded here.
+ */
+function typedPattern(typed: string): string {
+	// Any number of backslashes matches one, because each text around another doubles them.
+	const text = typed.trim().normalize('NFC').replace(/\\+/g, '\\');
+	const letter = (c: string): string => {
+		const forms = QUOTES.includes(c) ? [...QUOTES] : [...new Set([c, c.toLowerCase(), c.toUpperCase()].flatMap((form) => [form, form.normalize('NFD')]))];
+		const [base = '', accent] = c.normalize('NFD');
+		const all = forms.map((form) => [...form].map((part) => (/[\p{L}\p{M}\p{N}]/u.test(part) ? written(part, true) : SLASHES + written(part))).join(''));
+		// A web page can write é as &eacute;.
+		return `(?:${all.join('|')}${accent && /[a-z]/i.test(base) ? `|${AMP}${base}[a-z]{3,5}${END}` : ''})`;
+	};
+	const digits = [...text.replace(/\D/g, '')];
+	if (digits.length < 6 || !/^\+?[\d\s().-]+$/.test(text)) return text.split(/\s+/).map((word) => [...word].map(letter).join('')).join(`(?:${GAP}){1,20}`);
+	// A number can be grouped in other ways, and be there without its country code.
+	const optional = text.startsWith('+') && digits.length > 9 ? 3 : 0;
+	const gap = `(?:[()]|${GAP}){0,3}`;
+	const first = digits.slice(0, optional + 1).join('');
+	return `(?=[${first}\\\\%&])${digits.map((d, i) => (i < optional ? `(?:${letter(d)}${gap})?` : `${i > optional ? gap : ''}${letter(d)}`)).join('')}`;
+}
+
+/** Matches any of the texts, longest first. Browsers write other alphabets in a site's name as xn--…. */
+function phrasePattern(phrases: string[]): RegExp | null {
+	const all = phrases.map((p) => p.trim()).filter(Boolean).flatMap((p) => {
+		const site = /[^\s@]*$/.exec(p)![0];
+		return /[^\0-\x7f]/.test(site) && URL.canParse(`https://${site}`) ? [p, p.slice(0, p.length - site.length) + new URL(`https://${site}`).hostname] : [p];
+	});
+	return all.length ? new RegExp(all.sort((a, b) => b.length - a.length).map(typedPattern).join('|'), 'gi') : null;
+}
+
+/** Change text, but not the placeholder in it: "Remo" isn't left in a file because REMOVED is. */
+const outside = (text: string, change: (text: string) => string) => (text.includes(REMOVED) ? text.split(REMOVED).map(change).join(REMOVED) : change(text));
+
+/** Base64 of plain text, such as JSON with someone's details. Null for anything else. */
+function fromHidden(run: string): string | null {
+	const text = run.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+	// The first bytes show whether it's text in UTF-8. Most long words and all pictures stop here.
+	if (!/^(?:[\t\n\r -~]|[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3})*(?:[\xc2-\xf4][\x80-\xbf]{0,2})?$/.test(atob(text.slice(0, 12)))) return null;
+	try {
+		const all = fromBase64(text.length % 4 === 1 ? text.slice(0, -1) : text);
+		return /[\0-\x08]/.test(all) ? null : all;
+	} catch {
+		return null;
+	}
+}
+
+/** Replace text that's hidden from a plain search, in base64 or by Cloudflare's email protection, when `secret` says so. */
+const replaceHidden = (text: string, secret: (plain: string) => boolean) =>
+	text.replace(/(\bdata-cfemail=\\*["']|\/email-protection#)([\da-f]{6,400})|[A-Za-z\d+/_-]{12,}={0,2}/gi, (whole, before?: string, hex?: string) => {
+		const [key, ...bytes] = (hex?.match(/../g) ?? []).map((pair) => parseInt(pair, 16));
+		const plain = hex ? String.fromCharCode(...bytes.map((byte) => byte ^ key!)) : fromHidden(whole);
+		return plain && secret(plain) ? (before ?? '') + REMOVED : whole;
+	});
+
 /** Distinctive enough to look for in other places. A value marked as secret by its name needs less proof. */
 const distinctive = (part: string, sure: boolean) =>
-	part.length >= PREFIX && (generated(part) || (sure && !/^\d{4}-\d{2}/.test(part) && (/^\d{12,}$/.test(part) || (/\d/.test(part) && /[A-Za-z]/.test(part)))));
+	part.length >= PREFIX && (randomness(part) >= PREFIX || (sure && !/^\d{4}-\d{2}/.test(part) && (/^\d{12,}$/.test(part) || (/\d/.test(part) && /[A-Za-z]/.test(part)))));
 
-/** Matches chosen text as typed, and as addresses write it. */
-function phrasePattern(phrases: string[]): RegExp | null {
-	const all = phrases.map((p) => p.trim()).filter(Boolean).flatMap((p) => [p, encodeURIComponent(p), encodeURIComponent(p).replace(/%20/g, '+')]);
-	return all.length ? new RegExp([...new Set(all)].sort((a, b) => b.length - a.length).map(escapePattern).join('|'), 'giu') : null;
+const ADDRESS = /^(?:[a-z][\w+.-]*:)?\/\S*$/i;
+/** An address in other text. JSON can write its slashes as \/ and its & as \u0026. */
+const ADDRESS_IN_TEXT = /(?<![\w+/=%-])(?:[a-z][a-z\d+.-]{0,20}:)?(?:\\{0,15}\/){2}(?:[^\s"'`<>\\^{}|]|\\{1,15}(?:\/|u00[23][\da-f]))+/gi;
+const CONTENT_TYPE = /^(?:application|audio|font|image|multipart|text|video)\/[\w.+-]+$/i;
+
+/** A quote as JSON, scripts, web pages and addresses write it: ", \", &quot;, \u0022 or %22. */
+const QUOTE = '(\\\\{0,15})(["\'`]|&(?:quot|apos|#0{0,4}3[49]|#[xX]0{0,4}2[27]);|%(?:25){0,9}2[27]|(?<=\\\\)(?:u002[27]|x2[27]))';
+/** A name and the start of its value: "token": "…", token = '…', h['token'] = '…', setItem("token", "…"), "pin": 4821 or "token": {…}. */
+const NAMED = new RegExp(`(?:([([]\\s{0,20})?${QUOTE}([\\w.$ :[\\]-]{1,100})\\2\\3\\s{0,20}([:,]|%(?:25){0,9}3[aA]|\\]\\s{0,20}=)|\\b([\\w$.-]{1,100})\\s{0,20}[:=])\\s{0,20}(?:[bu]?${QUOTE}|(-?\\d[\\d.]{0,30})(?=[\\s,}\\\\\\]&])|([[{]))`, 'g');
+const QUOTE_OR_BRACKET = new RegExp(`${QUOTE}|[[\\]{}]`, 'g');
+/** The names on a tag, and its value. The tag can be inside JSON, with backslashes before its quotes. */
+const TAG_NAME = /\b(?:name|id|key|property)\s*=\s*\\*(?:["']|[ux](?:00)?2[27])?([\w.:[\]-]{1,100})/gi;
+const TAG_VALUE = /(\b(?:value|content)\s*=\s*)(?:(\\*(?:["']|[ux](?:00)?2[27]))([\s\S]*?)\2|([^\s"'\\>]+))/i;
+
+/** Where quoted text that starts at `from` ends: before the same quote, unless it has more backslashes and so is inside. */
+function closing(text: string, from: number, slashes: number, quote: string): { end: number; next: number } {
+	for (let at = text.indexOf(quote, from); at >= 0; at = text.indexOf(quote, at + 1)) {
+		let end = at;
+		while (end > from && text[end - 1] === '\\') end--;
+		if (at - end <= slashes) return { end, next: at + quote.length };
+	}
+	return { end: text.length, next: text.length };
 }
 
 class Cleaner {
@@ -148,31 +238,53 @@ class Cleaner {
 	private whole = new Map<string, { hint: string; pattern: RegExp }>();
 	private names: Set<string>;
 	private phrases: RegExp | null;
+	private rules: AddressRules;
+	/** Addresses with nothing to remove. Call stacks repeat the same ones thousands of times. */
+	private clean = new Set<string>();
 	/** Pictures and other files kept as base64, set aside while text is searched. */
 	private files = new Map<Obj, string>();
 
-	constructor(private options: HarOptions) {
-		this.names = new Set(options.names.map((n) => n.trim().toLowerCase()).filter(Boolean));
+	/** `sites` are the names of the sites in this recording, and the parts of those names. */
+	constructor(private options: HarOptions, private sites: Set<string>) {
+		this.names = new Set(options.names.map((n) => n.trim().toLowerCase().replace(/…$/, '')).filter(Boolean));
 		this.phrases = phrasePattern(options.phrases);
+		this.rules = {
+			hide: (_, name, value) => {
+				if (value === REMOVED) return null;
+				this.count('addresses', name);
+				this.remember(value);
+				return REMOVED;
+			},
+			named: (name) => this.asked(name),
+			inside: (text, depth) => this.string(text, depth)
+		};
 	}
 
 	private count(group: HarGroup, name: string, by = 1) {
 		const items = this.counts.get(group) ?? new Map<string, number>();
 		this.counts.set(group, items);
-		const shown = name.trim().slice(0, 100) || '—';
+		const shown = name.trim().slice(0, SHOWN) || '—';
 		items.set(shown, (items.get(shown) ?? 0) + by);
 	}
 
 	/** Look for this value elsewhere too, unless it could match by accident. `sure` means its name marks it as secret. */
 	private remember(value: string, sure = true) {
 		if (value.length > 20_000 || value.endsWith(REMOVED)) return;
+		const plain = decodePart(value);
+		// Looking for copies of an address or a site's name would wipe out half of the file.
+		if (/^[a-z][\w+.-]*:\/\//i.test(plain) || (/^(?:\/[\w.~-]*)+(?:[?#]|$)/.test(plain) && randomness(plain.split(/[?#]/)[0]!) < PREFIX)) {
+			cleanAddress(plain, { ...this.rules, hide: (_, __, inner) => (inner.length < plain.length && this.remember(inner, sure), null), inside: (text) => text });
+			return;
+		}
+		if (this.sites.has(plain.toLowerCase()) || CONTENT_TYPE.test(plain)) return;
 		// Cookies and addresses are often encoded where they're first seen. A plus can be a space or a plus.
-		const forms = new Set([value, decodePart(value.replace(/\+/g, '%2B')), decodePart(value)]);
+		const forms = new Set([value, decodePart(value.replace(/\+/g, '%2B')), plain]);
 		for (let level = 0, text = value; level < 5 && text.includes('\\'); level++) forms.add((text = unescaped(text)));
 		for (const text of forms) {
 			let found = false;
-			for (const part of text.split(/[^A-Za-z0-9_-]+/)) {
-				if (!distinctive(part, sure)) continue;
+			// Between percent signs there are pieces of other words, such as "2Freset" in %2Freset.
+			for (const part of /%[\da-f]{2}/i.test(text) ? [] : text.split(/[^A-Za-z0-9_-]+/)) {
+				if (!distinctive(part, sure) || this.sites.has(part.toLowerCase())) continue;
 				const start = part.slice(0, PREFIX);
 				const same = this.copies.get(start) ?? [];
 				if (!same.includes(part)) same.push(part);
@@ -180,7 +292,7 @@ class Cleaner {
 				found = true;
 			}
 			// Then the value as a whole, so no short pieces are left between the distinctive ones.
-			const ordinary = /^(?:[a-z]{1,19}|[\d.,:\s-]{1,11})$/.test(text);
+			const ordinary = /^(?:[A-Z]?[a-z]{1,19}|[\d.,:\s-]{1,11})$/.test(text);
 			const covered = found && /^[\w-]*$/.test(text);
 			const room = this.whole.size < (found ? 250 : 500) && !this.whole.has(text);
 			if (!sure || ordinary || covered || !room || text.length < 8 || text.length > 500) continue;
@@ -189,12 +301,13 @@ class Cleaner {
 		}
 	}
 
-	private named(name: string, value: string): boolean {
-		return this.names.has(name.trim().toLowerCase()) || !!secretField(name, value);
+	/** Someone asked to remove this name. Long ones are cut where they're listed. */
+	private asked(name: string): boolean {
+		return this.names.has(name.trim().slice(0, SHOWN).toLowerCase());
 	}
 
-	private field(name: string, value: string): boolean {
-		return this.named(name, value) || (value.length >= 20 && looksRandom(value)) || !!secretFormat(value);
+	private named(name: string, value: string): boolean {
+		return this.asked(name) || !!secretField(name, value);
 	}
 
 	private cookie(name: string, value: string) {
@@ -232,12 +345,24 @@ class Cleaner {
 			const scheme = /^(?:Bearer|Basic|Digest|Token|ApiKey|Negotiate|NTLM|AWS4-HMAC-SHA256)\s+/i.exec(value)?.[0] ?? '';
 			const secret = value.slice(scheme.length);
 			if (!secret || secret === REMOVED) continue;
-			if (!this.named(name, value) && (isPlain(name.toLowerCase()) || !this.field(name, value))) continue;
+			if (!this.named(name, value)) {
+				if (isPlainHeader(name.toLowerCase()) || ADDRESS.test(value)) continue;
+				item.value = cleanItems(value, (_, secret) => {
+					if (secret === REMOVED) return null;
+					this.count('headers', name);
+					this.remember(secret);
+					return REMOVED;
+				});
+				continue;
+			}
 			this.count('headers', name);
 			this.remember(secret);
 			if (/^basic\s/i.test(scheme))
 				try {
-					this.remember(fromBase64(secret).replace(/^[^:]*:/, ''));
+					// Some services put their key in the user's place, with no password.
+					const [, user = '', password = ''] = /^([^:]*):?([\s\S]*)$/.exec(fromBase64(secret))!;
+					if (!password || looksRandom(user)) this.remember(user);
+					this.remember(password);
 				} catch {
 					// Not text in base64, so there's no password to read.
 				}
@@ -252,10 +377,13 @@ class Cleaner {
 			if (this.named(name, value)) this.remember(value);
 			return null;
 		};
-		this.quoted(text, (name, value) => !!note(name, value));
+		this.quoted(text, (name, value, sure) => {
+			if (this.named(name, value)) this.remember(value, sure);
+			return false;
+		});
 		replaceParts(text, note);
 		replaceElements(text, note);
-		for (const [, name, value] of text.matchAll(/\b([\w.%[\]-]{1,100})=([^&\s]{1,4096})/g)) if (this.named(decodePart(name!), decodePart(value!))) this.remember(value!);
+		for (const [, name, value] of text.matchAll(/(?:^|[&\s;,?"'<>([{])([^&=\s;,?"'<>([{]{1,100})=([^&\s]{1,4096})/g)) if (this.named(decodePart(name!), decodePart(value!))) this.remember(value!);
 	}
 
 	entry(entry: Obj) {
@@ -264,6 +392,21 @@ class Cleaner {
 		for (const side of [request, response]) {
 			this.cookies(side);
 			this.headers(side);
+		}
+		// The page says whether "code=482913" is a secret, so its fields are judged with it here. Browsers list a code without a
+		// name, as in /verify?3f9a…, as a name without a value.
+		const page = str(request.url).split(/[?#]/)[0]!;
+		for (const item of list(request.queryString)) {
+			if (!isObj(item) || !str(item.name)) continue;
+			const [key, field] = str(item.value) ? ['value', `${str(item.name)}=${str(item.value)}`] : ['name', str(item.name)];
+			let name = '';
+			const hide = (_: unknown, found: string) => ((name = found), REMOVED);
+			const clean = cleanAddress(`${page}?${field}`, { ...this.rules, hide });
+			// Only when all of it is secret. A secret inside it is found later.
+			if (item[key] === REMOVED || clean.slice(clean.indexOf('?') + 1) !== (key === 'name' ? REMOVED : `${str(item.name)}=${REMOVED}`)) continue;
+			this.count('addresses', name);
+			this.remember(str(item[key]));
+			item[key] = REMOVED;
 		}
 		const post = request.postData;
 		if (isObj(post) && post.text !== REMOVED && (str(post.text) || list(post.params).length)) {
@@ -302,155 +445,151 @@ class Cleaner {
 			delete content.encoding;
 		} else if (content.encoding === 'base64') {
 			// Nothing inside base64 can be found by searching, so text is decoded for good.
-			try {
-				if (!TEXTUAL.test(type)) throw new TypeError('binary');
-				content.text = fromBase64(text);
-				delete content.encoding;
-			} catch {
+			const plain = fromBase64Page(text, str(content.mimeType));
+			if (plain === null) {
 				this.files.set(content, text);
 				content.text = '';
+			} else {
+				content.text = plain;
+				delete content.encoding;
 			}
 		}
 	}
 
 	/**
-	 * Quoted values with a name: "token":"…" in JSON, token: '…' and token = "…" in scripts, data-token="…" in pages.
-	 * JSON is often a string inside other JSON, so every quote may have backslashes before it.
+	 * Quoted values with a name, in JSON, scripts and web pages. JSON is often a string inside other JSON, and sites put
+	 * it in attributes, so a quote can be written in many ways. Everything quoted in "token": {…} goes too.
 	 */
-	private quoted(text: string, secret: (name: string, value: string) => boolean): string {
-		const start = /(?:(\\{0,15})(["'])([\w.$ -]{1,100})\1\2\s{0,20}:|\b([\w$.-]{1,100})\s{0,20}[:=])\s{0,20}(?:(\\{0,15})(["'])|(-?\d[\d.]{0,30})(?=[\s,}\\\]]))/g;
+	private quoted(text: string, secret: (name: string, value: string, sure: boolean) => boolean, groups = true): string {
+		const start = new RegExp(NAMED);
 		let out = '';
 		let from = 0;
 		for (let match; (match = start.exec(text)); ) {
-			const name = match[3] ?? match[4]!;
-			if (match[7] !== undefined) {
+			const [, opener, before = '', mark = '', quotedName, separator, plainName, slashes = '', quote, number, group] = match;
+			const name = quotedName ?? plainName!;
+			const at = start.lastIndex;
+			if (separator === ',' && !opener) start.lastIndex = match.index + before.length + mark.length + name.length;
+			else if (number !== undefined) {
 				// A PIN or code written as a number becomes text, which keeps JSON valid.
-				if (match[3] === undefined || !secret(name, match[7])) continue;
-				out += `${text.slice(from, start.lastIndex - match[7].length)}${match[1]}"${REMOVED}${match[1]}"`;
-				from = start.lastIndex;
-				continue;
+				if (quotedName === undefined || !secret(name, number, true)) continue;
+				out += `${text.slice(from, at - number.length)}${before}${mark}${REMOVED}${before}${mark}`;
+				from = at;
+			} else if (group) {
+				if (!groups || quotedName === undefined || !(this.asked(name) || secretName(name))) continue;
+				const [emptied, end] = this.emptied(text, at - 1, (value) => secret(name, value, false));
+				// A code can be a number in there, as in "otp": {"value": 482913}.
+				out += text.slice(from, at - 1) + this.quoted(emptied, (inner, value, sure) => secret(/^\d{4}/.test(value) ? name : inner, value, sure), false);
+				start.lastIndex = from = end;
+			} else {
+				const { end, next } = closing(text, at, slashes.length, quote!);
+				const value = text.slice(at, end);
+				// In 'Unexpected token: ' + type, the quote after the name ends the text. A name can also be inside the value, when
+				// that's JSON as text.
+				if (!value || value === REMOVED || (plainName && /^(?:\s*\+\s|\)?[;,)]\s)/.test(value)) || !secret(name, value, true)) continue;
+				out += text.slice(from, at) + REMOVED;
+				from = end;
+				start.lastIndex = next;
 			}
-			const slashes = match[5]!.length;
-			let end = start.lastIndex - 1;
-			let before: number;
-			do {
-				end = text.indexOf(match[6]!, end + 1);
-				if (end < 0) end = text.length;
-				before = end;
-				while (before > start.lastIndex && text[before - 1] === '\\') before--;
-			} while (end < text.length && end - before > slashes);
-			const value = text.slice(start.lastIndex, end === text.length ? end : before);
-			if (value && value !== REMOVED && secret(name, value)) {
-				out += text.slice(from, start.lastIndex) + REMOVED;
-				from = start.lastIndex + value.length;
-			}
-			// A name can be inside the value, when the value is JSON as text.
-			else end = start.lastIndex;
-			start.lastIndex = Math.max(end, start.lastIndex);
 		}
 		return from ? out + text.slice(from) : text;
 	}
 
-	/** name=value pairs, however deep one address is encoded inside another. */
-	private pairs(text: string, value: string, depth = 0): string {
-		return text.replace(new RegExp(`\\b([\\w.~%[\\]$-]{1,200})=(${value}{1,16384})`, 'g'), (whole, name: string, raw: string) => {
-			const plain = decodePart(raw);
-			if (plain === REMOVED) return whole;
-			if (this.field(decodePart(name), plain)) {
-				this.count('addresses', decodePart(name));
-				this.remember(raw);
-				return `${name}=${REMOVED}`;
+	/** Everything quoted in the brackets that open at `from`, except names. Returns what's there now, and where it ended. */
+	private emptied(text: string, from: number, secret: (value: string) => boolean): [string, number] {
+		const token = new RegExp(QUOTE_OR_BRACKET);
+		token.lastIndex = from;
+		let out = '';
+		let at = from;
+		let depth = 0;
+		for (let match; (match = token.exec(text)); ) {
+			if (match[2] === undefined) {
+				depth += /[[{]/.test(match[0]) ? 1 : -1;
+				if (!depth) return [out + text.slice(at, token.lastIndex), token.lastIndex];
+				continue;
 			}
-			if (depth > 4 || !/%(?:25)*(?:3D|22)/i.test(raw)) return whole;
-			let inner: string;
-			try {
-				inner = decodeURIComponent(raw);
-			} catch {
-				return whole;
+			const start = token.lastIndex;
+			const { end, next } = closing(text, start, match[1]!.length, match[2]);
+			const value = text.slice(start, end);
+			if (value && value !== REMOVED && !/^\s{0,20}:/.test(text.slice(next, next + 21)) && secret(value)) {
+				out += text.slice(at, start) + REMOVED;
+				at = end;
 			}
-			const cleaned = this.pairs(this.hideQuoted(inner), '[^&#]', depth + 1);
-			return cleaned === inner ? whole : `${name}=${encodeURIComponent(cleaned)}`;
-		});
+			token.lastIndex = next;
+		}
+		return [out + text.slice(at), text.length];
 	}
 
 	private hideQuoted(text: string): string {
-		if (!/["']/.test(text)) return text;
-		return this.quoted(text, (name, value) => {
-			if (!this.named(name, value)) return false;
+		if (!/["'`]|&(?:quot|apos|#)|\\(?:u002|x2)[27]|%(?:25)*2[27]/.test(text)) return text;
+		return this.quoted(text, (name, value, sure) => {
+			if (sure && !this.named(name, value)) return false;
 			this.count('elsewhere', name);
-			this.remember(value);
+			this.remember(value, sure);
 			return true;
 		});
 	}
 
-	/** Codes in a path, near a step that suggests one. */
-	private path(text: string): string {
-		return text.replace(/(?:\/[\w~.%:@+-]{1,2048}){2,60}/g, (path) => {
-			let near = 0;
-			let last = '';
-			return path.split('/').map((step) => {
-				if (near && step.length >= 16 && generated(step)) {
-					this.count('addresses', `/${last}/`);
-					this.remember(step);
-					return REMOVED;
-				}
-				if (CODE_STEP.test(step)) {
-					near = 3;
-					last = step;
-				} else if (near) near--;
-				return step;
-			}).join('/');
-		});
-	}
-
-	private string(text: string): string {
-		if (text.length < 4 || text === REMOVED) return text;
+	private string(text: string, depth = 0): string {
+		if (text.length < 4 || text === REMOVED || this.clean.has(text)) return text;
+		let out: string;
+		if (/^[^\s=/"']*%(?:25)*(?:3d|2f)[^\s=/"']*$/i.test(text)) out = cleanValue(text, '', this.rules, depth);
 		// A quote in an address is part of a value, so the address is taken apart first.
-		const address = /^(?:[a-z][\w+.-]*:\/)?\/\S*$/i.test(text);
-		let out = address ? text : this.hideQuoted(text);
-		if (out.includes('<'))
-			out = out.replace(/<(?:input|meta)\b[^<>]{1,4096}>/gi, (tag) => {
-				const name = /\b(?:name|id|property)\s*=\s*["']?([\w.:[\]-]{1,100})/i.exec(tag)?.[1];
-				if (!name) return tag;
-				return tag.replace(/(\b(?:value|content)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/i, (whole, before: string, value: string) => {
-					const quote = /^["']/.exec(value)?.[0] ?? '';
-					const inside = value.slice(quote.length, value.length - quote.length);
-					if (!inside || inside === REMOVED || !this.named(name, inside)) return whole;
-					this.count('elsewhere', name);
-					this.remember(inside);
-					return before + quote + REMOVED + quote;
-				});
-			});
-		if (out.includes('</') || out.includes('<\\'))
-			out = replaceElements(out, (name, value) => {
-				if (value === REMOVED || !(secretName(name) || this.names.has(name.toLowerCase()))) return null;
+		else if (ADDRESS.test(text)) out = this.hideQuoted(cleanAddress(text, this.rules, depth));
+		else {
+			const hide = (name: string, value: string, sure = true) => {
 				this.count('elsewhere', name);
-				this.remember(value.trim());
+				this.remember(value.trim(), sure);
 				return REMOVED;
-			});
-		// Headers copied as lines of text.
-		if (out.includes(':'))
-			out = out.replace(/^([\w-]{1,100}):[ \t]*([^\s"'{[][^\r\n]*)/gm, (whole, name: string, value: string) => {
-				if (value.endsWith(REMOVED) || !(this.names.has(name.toLowerCase()) || secretName(name))) return whole;
-				this.count('elsewhere', name);
-				this.remember(value);
-				return `${name}: ${REMOVED}`;
-			});
-		if (out.includes('://'))
-			out = out.replace(/(\b[a-z][a-z\d+.-]{0,20}:\/\/)([^/?#\s@"'<>]{1,500})@/gi, (whole, scheme: string, user: string) => {
-				if (user === REMOVED) return whole;
-				this.count('addresses', 'user:password@');
-				this.remember(user.slice(user.indexOf(':') + 1));
-				return `${scheme}${REMOVED}@`;
-			});
-		if (out.includes('='))
-			if (address) {
-				const query = out.search(/[?#]|$/);
-				out = this.pairs(out.slice(0, query), '[^/;]') + this.pairs(out.slice(query), '[^&#]');
-			} else out = this.pairs(out, `[^&\\s"'<>#;,\\\\)]`);
-		if (address) out = this.hideQuoted(out);
-		if (out.includes('/')) out = this.path(out);
-		return scrubFormats(out, (_, match) => {
+			};
+			out = this.hideQuoted(text);
+			if (/<|\\u003c/i.test(out)) {
+				out = out.replace(/(?:<|\\{1,15}u003c)(?:input|meta|button|param|add|property)\b(?:[^<>\\]|\\(?!u003))*/gi, (tag) => {
+					const names = [...tag.matchAll(TAG_NAME)].map(([, name]) => name!);
+					return tag.replace(TAG_VALUE, (whole, before: string, quote = '', quoted = '', bare = '') => {
+						const value = quoted || bare;
+						const name = value && value !== REMOVED && names.find((name) => this.named(name, value));
+						return name ? `${before}${quote}${hide(name, value)}${quote}` : whole;
+					});
+				});
+				out = replaceElements(out, (name, value, before) => {
+					if (value === REMOVED) return null;
+					if (secretName(name) || this.asked(name)) return hide(name, value);
+					// <textarea name="api_key">…, but not <a id="forgot-password">Forgot password?</a>.
+					const [, id = ''] = /\s(?:name|id)\s*=\s*\\*["']?([\w.:[\]-]{1,100})/i.exec(before) ?? [];
+					return id && /^\s*\S+\s*$/.test(value) && this.named(id, value.trim()) ? hide(id, value, false) : null;
+				});
+			}
+			// Headers copied as lines of text.
+			if (out.includes(':'))
+				out = out.replace(/^([\w-]{1,100}):[ \t]*([^\s"'{[][^\r\n]*)/gm, (whole, name: string, value: string) =>
+					value.endsWith(REMOVED) || !(this.asked(name) || secretName(name)) ? whole : `${name}: ${hide(name, value)}`);
+			if (/\/\\{0,15}\//.test(out))
+				out = out.replace(ADDRESS_IN_TEXT, (whole) => {
+					// Punctuation after an address belongs to the text around it.
+					let end = whole.length;
+					while (')],.;:'.includes(whole[end - 1]!)) end--;
+					const address = whole.slice(0, end);
+					const slash = /\\+(?=\/)/.exec(address)?.[0] ?? '';
+					const plain = address.replace(/\\+\//g, '/').replace(/\\+u00([\da-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+					const clean = cleanAddress(plain, this.rules, depth);
+					return clean === plain ? whole : clean.replace(/\//g, `${slash}/`) + whole.slice(end);
+				});
+			// Names with a value, unless a short value has a harmless name: scripts are full of those.
+			if (out.includes('='))
+				out = out.replace(/(?<![\w%])([\w.~%[\]$-]{1,200})=(=*[^&\s"'`<>#;,\\)=][^&\s"'`<>#;,\\)]{0,16384})/g, (whole, name: string, value: string) =>
+					value.length >= 16 || /[=%]/.test(value) || this.named(decodePart(name), value) ? cleanAddress(whole, this.rules, depth) : whole);
+			if (out.includes('/'))
+				out = out.replace(/(?:\\{0,15}\/[\w~.%:@+=-]{1,2048}){2,60}/g, (path) => {
+					const slash = /^\\*/.exec(path)![0];
+					const plain = path.replace(/\\+\//g, '/');
+					if (!leadsToCode(plain)) return path;
+					const clean = cleanAddress(plain, this.rules, depth);
+					return clean === plain ? path : clean.replace(/\//g, `${slash}/`);
+				});
+			// JSON is also sent as base64, and always starts like this.
+			if (/\b(?:eyJ|ewo|W3s)/.test(out)) out = replaceHidden(out, (plain) => /^\s*[[{]/.test(plain) && this.string(plain, depth + 1) !== plain);
+		}
+		out = scrubFormats(out, (_, match) => {
 			const scheme = /^(?:Bearer|Basic|Token|Digest)\s+/i.exec(match)?.[0] ?? '';
 			const secret = match.slice(scheme.length);
 			if (secret === REMOVED) return match;
@@ -458,19 +597,23 @@ class Cleaner {
 			this.remember(secret);
 			return scheme + REMOVED;
 		});
+		if (out === text && text.length < 1000 && this.clean.size < 20_000) this.clean.add(text);
+		return out;
 	}
 
 	/** Change every string, and property names too. */
 	private walk(value: Json, key: string, change: (text: string, key: string) => string, depth = 0): Json {
 		if (depth > MAX_DEPTH) throw new ToolError('This recording is nested too deeply to check.');
 		if (typeof value === 'string') return change(value, key);
+		if (typeof value === 'number' && value >= 1000 && secretName(key)) return change(String(value), key) === REMOVED ? REMOVED : value;
 		if (Array.isArray(value)) {
 			for (let i = 0; i < value.length; i++) value[i] = this.walk(value[i]!, key, change, depth + 1);
 			return value;
 		}
 		if (!isObj(value)) return value;
 		for (const [k, v] of Object.entries(value)) {
-			const cleaned = this.walk(v, k, change, depth + 1);
+			// Everything under a secret name is secret.
+			const cleaned = this.walk(v, secretName(key) ? key : k, change, depth + 1);
 			const name = k.length < PREFIX ? k : change(k, '');
 			if (name !== k) delete value[k];
 			// Assigning __proto__ would change the object instead of adding a property.
@@ -484,21 +627,32 @@ class Cleaner {
 	everywhere(file: Json) {
 		const pairs = (value: Json, depth: number) => {
 			if (depth > MAX_DEPTH) throw new ToolError('This recording is nested too deeply to check.');
-			if (Array.isArray(value)) for (const item of value) pairs(item, depth + 1);
+			if (Array.isArray(value))
+				value.forEach((item, i) => {
+					// Some tools write headers as ["Cookie", "sid=…"].
+					const name = str(value[i - 1]);
+					if (typeof item === 'string' && item !== REMOVED && /^[\w-]{1,40}$/.test(name) && this.named(name, item)) {
+						this.count('elsewhere', name);
+						this.remember(item);
+						value[i] = REMOVED;
+					} else pairs(item, depth + 1);
+				});
 			else if (isObj(value)) {
-				const name = str(value.name);
+				// Chrome keeps these as the address writes them, and other browsers decode them.
+				const name = decodePart(str(value.name) || str(value.key));
 				const text = str(value.value);
-				if (name && text && !text.endsWith(REMOVED) && this.field(name, text) && !isPlain(name.toLowerCase())) {
+				const kind = name && text && !text.endsWith(REMOVED) && !isPlainHeader(name.toLowerCase()) && (this.asked(name) || fieldKind(name, decodePart(text)));
+				if (kind) {
 					this.count('addresses', name);
 					this.remember(text);
 					value.value = REMOVED;
-				}
+				} else if (text) value.value = cleanValue(text, name, this.rules);
 				for (const item of Object.values(value)) pairs(item, depth + 1);
 			}
 		};
 		pairs(file, 0);
 		this.walk(file, '', (text, key) => {
-			if (key && key !== 'name' && key !== 'value' && text && !text.endsWith(REMOVED) && (secretName(key) || this.names.has(key.toLowerCase()))) {
+			if (key && key !== 'name' && key !== 'value' && text && !text.endsWith(REMOVED) && (secretName(key) || this.asked(key))) {
 				this.count('elsewhere', key);
 				this.remember(text);
 				return REMOVED;
@@ -533,12 +687,40 @@ class Cleaner {
 			}
 			return from ? result + run.slice(from) : run;
 		});
-		if (this.phrases)
-			out = out.replace(this.phrases, () => {
+		const { phrases } = this;
+		if (phrases) {
+			const found = () => {
 				this.count('elsewhere', CHOSEN);
 				return REMOVED;
-			});
+			};
+			out = outside(replaceHidden(out, (plain) => plain.search(phrases) >= 0 && !!found()), (part) => part.replace(phrases, found));
+		}
 		return out;
+	}
+
+	/** Names the fields, and the places of codes in paths, that stay in addresses. Received pages have too many links to list. */
+	review(file: Json, stays: (what: 'field' | 'path', name: string) => void) {
+		const known = new Map<string, ['field' | 'path', string][]>();
+		const read = (address: string) => {
+			const found: ['field' | 'path', string][] = [];
+			const rules: AddressRules = {
+				hide: () => null,
+				inside: (text, depth) => (ADDRESS.test(text) || text.includes('=') ? cleanAddress(text, rules, depth) : text),
+				stays: (what, name, value) => value.endsWith(REMOVED) || found.push([what, name])
+			};
+			cleanAddress(address, rules);
+			known.set(address, found);
+			return found;
+		};
+		this.walk(file, '', (text, key) => {
+			if (key !== 'text' && key !== 'data') for (const address of ADDRESS.test(text) ? [text] : (text.match(ADDRESS_IN_TEXT) ?? [])) for (const [what, name] of known.get(address) ?? read(address)) stays(what, name);
+			return text;
+		});
+	}
+
+	/** Pictures and other files that weren't searched. */
+	get unread() {
+		return this.files.size;
 	}
 
 	report(): HarReport['removed'] {
@@ -564,44 +746,66 @@ export function cleanHar(source: string, options: HarOptions): { text: string; r
 	if (!entries.length) throw new ToolError('This recording has no requests in it.');
 	if (options.phrases.some((p) => p.trim().length < 3)) throw new ToolError('Enter at least 3 characters to remove.');
 
-	const cleaner = new Cleaner(options);
+	// The names of the recording's own sites, and the parts of each: "shop.example.com", "example.com", "shop".
+	const own = new Set<string>();
+	for (const entry of entries)
+		for (const address of [str(obj(entry.request).url), ...list(obj(entry.request).headers).map((item) => str(obj(item).value))]) {
+			const host = /^[a-z][\w+.-]*:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(address)?.[1]?.toLowerCase();
+			if (!host || own.has(host)) continue;
+			const labels = host.replace(/:\d+$/, '').split('.');
+			for (const name of [host, ...labels, ...labels.map((_, i) => labels.slice(i).join('.'))]) own.add(name);
+		}
+	const cleaner = new Cleaner(options, own);
 	for (const entry of entries) cleaner.entry(entry);
 	cleaner.everywhere(file);
 
 	const sites = new Set<string>();
 	const headers = new Map<string, number>();
 	const fields = new Map<string, number>();
+	const paths = new Map<string, number>();
 	const emails = new Map<string, number>();
-	const add = (counts: Map<string, number>, name: string) => counts.set(name.slice(0, 100), (counts.get(name.slice(0, 100)) ?? 0) + 1);
+	const add = (counts: Map<string, number>, name: string) => counts.set(name.slice(0, SHOWN), (counts.get(name.slice(0, SHOWN)) ?? 0) + 1);
 	for (const entry of entries) {
 		const url = str(obj(entry.request).url);
-		if (URL.canParse(url)) {
-			const { host, searchParams } = new URL(url);
-			if (host) sites.add(host);
-			for (const [name, value] of searchParams) if (value && value !== REMOVED) add(fields, name);
-		}
+		if (URL.canParse(url) && new URL(url).host) sites.add(new URL(url).host);
 		for (const side of [entry.request, entry.response])
 			for (const item of list(obj(side).headers)) {
 				const name = str(obj(item).name).toLowerCase();
 				const value = str(obj(item).value);
-				if (name && value && !value.endsWith(REMOVED) && !isPlain(name)) add(headers, name);
+				if (name && value && !value.endsWith(REMOVED) && !isPlainHeader(name)) add(headers, name);
 			}
 	}
+	cleaner.review(file, (what, name) => add(what === 'field' ? fields : paths, what === 'field' ? name : `${name}…`));
 	const text = JSON.stringify(file, null, 2);
-	for (const [email] of text.matchAll(EMAIL)) if (emails.size < 200) add(emails, email.replace(/%40/, '@').toLowerCase());
+	const noteEmails = (part: string) => {
+		for (const email of emailsIn(part)) if (emails.size < 200 || emails.has(email)) add(emails, email);
+		return false;
+	};
+	noteEmails(text);
+	if (!options.responses) replaceHidden(text, noteEmails);
 	const again = obj(obj(JSON.parse(text) as Json).log).entries;
 	if (!Array.isArray(again) || again.length !== log.entries.length) throw new ToolError('Could not verify the cleaned file. Nothing was saved.');
-	return { text, report: { entries: entries.length, sites: sites.size, removed: cleaner.report(), kept: { headers: ranked(headers), fields: ranked(fields), emails: ranked(emails) } } };
+	return { text, report: { entries: entries.length, sites: sites.size, removed: cleaner.report(), kept: { headers: ranked(headers), fields: ranked(fields), paths: ranked(paths), emails: ranked(emails) }, files: cleaner.unread } };
 }
 
 export const harError = (error: unknown): UiMessage =>
 	error instanceof ToolError ? error.detail : error instanceof RangeError ? uiLabel('This recording is too large for this device.') : uiLabel('Could not clean this file. Save the recording again.');
 
-/** How often some text is still in a cleaned file, whatever its case. */
+/** How often some text is still in a cleaned file, in any case and however it's written there. */
 export function countText(text: string, find: string): number {
-	const needle = find.trim();
-	if (needle.length < 3) return 0;
-	return [...text.matchAll(phrasePattern([needle, JSON.stringify(needle).slice(1, -1)])!)].length;
+	const pattern = find.trim().length < 3 ? null : phrasePattern([find]);
+	if (!pattern) return 0;
+	let count = 0;
+	const add = (part: string) => {
+		count += part.match(pattern)?.length ?? 0;
+		return part;
+	};
+	outside(text, add);
+	replaceHidden(text, (plain) => {
+		add(plain);
+		return false;
+	});
+	return count;
 }
 
 export const cleanedName = (name: string) => `${name.replace(/\.(?:har|json)$/i, '') || 'recording'}-cleaned.har`;

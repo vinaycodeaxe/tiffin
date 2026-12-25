@@ -1,6 +1,7 @@
 import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import Papa from 'papaparse';
-import { parseDelimited, safeCell } from '../lib/table';
+import { safeCell } from '../lib/formula-guard';
+import { parseDelimited } from '../lib/table';
 import { bool, makeFile, str } from '../lib/util';
 
 export function caseHeader(h: string, style: string): string {

@@ -56,10 +56,11 @@ it('waits for its turn as long as it takes, then gives up after a minute of sile
 	const run = job.run([], { action: 'inspect' }, 'Checking the file…');
 	await wait(300);
 	expect([started(), job.busy, job.error]).toEqual([1, true, '']);
+	expect(job.status).toBe('Waiting for another task to finish…');
 	FakeWorker.all[0]!.reply({ type: 'done', files: [] });
 	await other;
 	await wait(59);
-	expect([started(), job.busy]).toEqual([2, true]);
+	expect([started(), job.busy, job.status]).toEqual([2, true, 'Checking the file…']);
 	await wait(1);
 	expect(await run).toBeUndefined();
 	expect(job.busy).toBe(false);

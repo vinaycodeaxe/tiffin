@@ -224,7 +224,10 @@ describe('Parquet', () => {
 			['00100', '92.47'],
 			['00101', '93.00']
 		]);
-		const saved = await parquet.save({ columns: ['trip_id', 'city'], format: 'csv' }, ctx);
+		const saved = await parquet.save(
+			{ columns: ['trip_id', 'city'], format: 'csv', safe: true },
+			ctx
+		);
 		const lines = (await saved.blob.text()).split('\r\n');
 		expect(lines.slice(0, 3)).toEqual(['trip_id,city', '00001,Pune', '00002,नागपुर']);
 		expect(saved.rows).toBe(300);

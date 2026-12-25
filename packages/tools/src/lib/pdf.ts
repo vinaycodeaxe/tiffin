@@ -94,20 +94,6 @@ export function mayBeSigned(doc: Pick<PDFDocument, 'catalog' | 'context'>): bool
 	return doc.context.enumerateIndirectObjects().some(([, obj]) => signed(obj));
 }
 
-/** Remove document-info and XMP metadata (author, software, dates, etc.). */
-export function stripPdfMetadata(doc: PDFDocument): void {
-	doc.setTitle('');
-	doc.setAuthor('');
-	doc.setSubject('');
-	doc.setKeywords([]);
-	doc.setCreator('');
-	doc.setProducer('');
-	const info = doc.context.trailerInfo.Info;
-	if (info) doc.context.trailerInfo.Info = undefined;
-	doc.catalog.delete(PDFName.of('Metadata'));
-	doc.catalog.delete(PDFName.of('PieceInfo'));
-}
-
 /** Every object that these lead to, following references. */
 export function reachable(context: PDFContext, from: (PDFObject | undefined)[]): Set<PDFRef> {
 	const refs = new Set<PDFRef>();

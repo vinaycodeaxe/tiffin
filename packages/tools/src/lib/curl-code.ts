@@ -1,6 +1,6 @@
 /** Source code that makes the request described by lib/curl.ts, using each language's usual HTTP client. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { replaceElements, replaceParts, secretField, secretFormat, secretName, SECRET_LABELS, scrubFormats, type SecretKind } from '../security/secrets';
+import { cleanAddress, cleanItems, isPlainHeader, randomness, replaceElements, replaceParts, secretFormat, secretName, SECRET_LABELS, scrubFormats, type AddressRules, type SecretKind } from '../security/secrets';
 import type { BodyPart, CurlRequest, FormField } from './curl';
 
 export interface CodeLanguage {
@@ -93,7 +93,9 @@ function javascript(r: CurlRequest): GeneratedCode {
 		notes.push(uiLabel('This code reads a file, so run it with Node.js. A web page can’t open files by name.'));
 	}
 	if (r.method !== 'GET') options.push(`method: ${jsString(r.method)},`);
-	const headers = r.headers.map(([name, value]) => `${/^[a-z_$][\w$]*$/i.test(name) ? name : jsString(name)}: ${jsString(value)},`);
+	// curl sends headers as UTF-8. fetch wants a string with one character for each byte.
+	const headers = r.headers.map(([name, value]) =>
+		`${/^[a-z_$][\w$]*$/i.test(name) ? name : jsString(name)}: ${ascii(value) ? jsString(value) : `String.fromCharCode(...new TextEncoder().encode(${jsString(value)}))`},`);
 	if (r.auth?.digest) notes.push(uiLabel('Digest sign-in was left out: fetch only supports basic sign-in.'));
 	else if (r.auth) {
 		const pair = jsString(`${r.auth.user}:${r.auth.password}`);
@@ -105,13 +107,15 @@ function javascript(r: CurlRequest): GeneratedCode {
 	if (r.body && /^(?:GET|HEAD)$/.test(r.method)) notes.push(phrase('The body was left out: fetch can’t send one with {method}.', { method: r.method }));
 	else if (parts) {
 		const file = onlyFile(parts);
-		options.push(`body: ${file === null ? joined(parts, jsString, (f) => `(${readText(f)})`) : readBytes(file)},`);
+		const text = joined(parts, jsString, (f) => `(${readText(f)})`);
+		// Without a Content-Type header, fetch labels a string as text/plain.
+		options.push(`body: ${file !== null ? readBytes(file) : header(r, 'content-type') === undefined ? `new TextEncoder().encode(${text})` : text},`);
 	} else if (form) {
 		setup.push('const form = new FormData();');
 		for (const f of form) {
 			const name = jsString(f.name);
 			if (f.file === undefined && f.filename === undefined && !f.type) setup.push(`form.append(${name}, ${jsString(f.text ?? '')});`);
-			else if (f.inline) setup.push(`form.append(${name}, ${readText(f.file!)});`);
+			else if (f.inline && f.filename === undefined && !f.type) setup.push(`form.append(${name}, ${readText(f.file!)});`);
 			else {
 				const source = f.file === undefined ? jsString(f.text ?? '') : readBytes(f.file);
 				const blob = `new Blob([${source}]${f.type ? `, { type: ${jsString(f.type)} }` : ''})`;
@@ -139,19 +143,20 @@ function python(r: CurlRequest): GeneratedCode {
 	const args = [`${pyString(r.url)},`];
 	const known = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(r.method);
 	if (!known) args.unshift(`${pyString(r.method)},`);
-	if (r.headers.length) args.push('headers={', ...indent(r.headers.map(([n, v]) => `${pyString(n)}: ${pyString(v)},`), '    '), '},');
+	// requests sends text as Latin-1, so anything else has to be encoded first.
+	const encoded = (s: string) => `${pyString(s)}${ascii(s) ? '' : '.encode()'}`;
+	if (r.headers.length) args.push('headers={', ...indent(r.headers.map(([n, v]) => `${pyString(n)}: ${encoded(v)},`), '    '), '},');
 	const parts = data(r);
 	const form = fields(r);
 	const open = (path: string) => `open(${pyString(path)}, "rb")`;
 	if (parts) {
 		const text = allText(parts);
-		// requests sends text as Latin-1, so anything else has to be encoded first.
-		if (text !== null) args.push(`data=${pyString(text)}${ascii(text) ? '' : '.encode()'},`);
+		if (text !== null) args.push(`data=${encoded(text)},`);
 		else args.push(`data=${onlyFile(parts) === null ? joined(parts, (s) => `${pyString(s)}.encode()`, (f) => `${open(f)}.read()`) : open(onlyFile(parts)!)},`);
 	} else if (form) {
 		args.push('files=[');
 		for (const f of form) {
-			const value = f.file === undefined ? `${pyString(f.text ?? '')}${ascii(f.text ?? '') ? '' : '.encode()'}` : `${open(f.file)}${f.inline ? '.read()' : ''}`;
+			const value = f.file === undefined ? encoded(f.text ?? '') : `${open(f.file)}${f.inline ? '.read()' : ''}`;
 			const filename = f.filename === undefined ? 'None' : pyString(f.filename);
 			args.push(`    (${pyString(f.name)}, (${filename}, ${value}${f.type ? `, ${pyString(f.type)}` : ''})),`);
 		}
@@ -285,7 +290,7 @@ function go(r: CurlRequest): GeneratedCode {
 				imports.add('os');
 				lines.push(`${source}, err := os.ReadFile(${goString(f.file)})`, ...fatal);
 			}
-			if (f.inline) {
+			if (f.inline && f.filename === undefined && !f.type) {
 				lines.push(`form.WriteField(${goString(f.name)}, string(${source}))`);
 				return;
 			}
@@ -351,7 +356,7 @@ function java(r: CurlRequest): GeneratedCode {
 	const imports = new Set(['java.net.URI', 'java.net.http.HttpClient', 'java.net.http.HttpRequest', 'java.net.http.HttpResponse']);
 	const client: string[] = [];
 	const request: string[] = [];
-	const blocked = r.headers.filter(([n]) => /^(?:host|expect)$/i.test(n)).map(([n]) => n);
+	const blocked = r.headers.filter(([n, v]) => /^(?:host|expect)$/i.test(n) || !ascii(v)).map(([n]) => n);
 	if (blocked.length) notes.push(phrase('Java doesn’t allow these headers, so they were left out: {headers}.', { headers: blocked.join(', ') }));
 	for (const [name, value] of r.headers) if (!blocked.includes(name)) request.push(`.header(${javaString(name)}, ${javaString(value)})`);
 	if (r.auth?.digest) notes.push(uiLabel('Digest sign-in was left out: this library only supports basic sign-in.'));
@@ -424,8 +429,11 @@ function csharp(r: CurlRequest): GeneratedCode {
 	if (r.timeout) lines.push(`client.Timeout = TimeSpan.FromMilliseconds(${Math.round(r.timeout * 1000)});`);
 	if (r.connectTimeout) notes.push(cannot('--connect-timeout'));
 	lines.push(`using var request = new HttpRequestMessage(new HttpMethod(${csString(r.method)}), ${csString(r.url)});`);
-	const content = r.headers.filter(([n]) => /^(?:content-(?!length).+|allow|expires|last-modified)$/i.test(n));
-	for (const [name, value] of r.headers) if (!content.some(([n]) => n === name)) lines.push(`request.Headers.TryAddWithoutValidation(${csString(name)}, ${csString(value)});`);
+	const content = r.headers.filter(([n, v]) => /^(?:content-(?!length).+|allow|expires|last-modified)$/i.test(n) && ascii(v));
+	for (const [name, value] of r.headers) {
+		if (!ascii(value)) notes.push(cannot(`-H ${name}`));
+		else if (!content.some(([n]) => n === name)) lines.push(`request.Headers.TryAddWithoutValidation(${csString(name)}, ${csString(value)});`);
+	}
 	if (r.auth && !r.auth.digest) {
 		using.add('System.Net.Http.Headers').add('System.Text');
 		lines.push(
@@ -493,16 +501,16 @@ function ruby(r: CurlRequest): GeneratedCode {
 	} else if (form) {
 		lines.push('request.set_form([');
 		for (const f of form) {
-			const options = [
-				...(f.filename === undefined ? [] : [`filename: ${rubyString(f.filename)}`]),
-				...(f.type ? [`content_type: ${rubyString(f.type)}`] : [])
-			];
+			// Ruby only writes a type next to a file name.
+			const named = f.filename !== undefined;
+			if (f.type && !named) notes.push(phrase('-F {name}: “{attribute}” was left out.', { name: f.name, attribute: `type=${f.type}` }));
+			const options = named ? [`filename: ${rubyString(f.filename!)}`, ...(f.type ? [`content_type: ${rubyString(f.type)}`] : [])] : [];
 			const value = f.file === undefined ? rubyString(f.text ?? '') : f.inline ? `File.read(${rubyString(f.file)})` : `File.open(${rubyString(f.file)}, 'rb')`;
 			lines.push(`  [${rubyString(f.name)}, ${value}${options.length ? `, { ${options.join(', ')} }` : ''}],`);
 		}
 		lines.push(`], 'multipart/form-data')`);
 	}
-	if (!header(r, 'content-type') && !form && !/^(?:GET|HEAD|DELETE|OPTIONS)$/.test(r.method))
+	if (!header(r, 'content-type') && !form && (parts || !/^(?:GET|HEAD|DELETE|OPTIONS)$/.test(r.method)))
 		notes.push(uiLabel('Ruby adds “Content-Type: application/x-www-form-urlencoded” when none is set.'));
 	const settings = [`use_ssl: uri.scheme == 'https'`];
 	if (r.insecure) settings.push('verify_mode: OpenSSL::SSL::VERIFY_NONE');
@@ -568,6 +576,9 @@ function decoded(text: string): string {
  */
 const JSON_STRING = /"((?:[^"\\]|\\[\s\S])*)(?:"(?:(\s*:\s*)("(?:[^"\\]|\\[\s\S])*"|\d{4,30}(?=\s*[,}\]])))?|\\?$)/g;
 
+/** A picture in base64 can start with a slash too, but it's longer. */
+const ADDRESS = /^(?:https?:\/\/\S*|\/\S{0,2000})$/i;
+
 /** Report each secret, and return the request with every one replaced by a placeholder. */
 export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidden: CurlRequest } {
 	const found: FoundSecret[] = [];
@@ -579,8 +590,10 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 		const scheme = /^(?:Bearer|Basic|Token|Digest)\s+/i.exec(match)?.[0] ?? '';
 		return filledIn(match.slice(scheme.length)) ? scheme + add(kind, where) : match;
 	});
-	type Where = (name: string) => UiMessage;
-	const inBody: Where = (name) => phrase('“{name}” in the body', { name });
+	/** Says where a secret with this name is, or one without a name of its own, such as a code in the path. */
+	type Where = (name?: string) => UiMessage;
+	const inBody: Where = (name) => (name ? phrase('“{name}” in the body', { name }) : uiLabel('The body'));
+	const inAddress: Where = (name) => (name ? phrase('“{name}” in the address', { name }) : uiLabel('The address'));
 	const json = (text: string, where: Where): string => text.replace(JSON_STRING, (whole, name: string, colon?: string, raw = `"${name}"`) => {
 		let value: string;
 		try {
@@ -592,46 +605,55 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 		const other = kind && filledIn(value) ? add(kind, where(name)) : nested(value, where);
 		return other === null ? whole : (colon ? `"${name}"${colon}` : '') + JSON.stringify(other);
 	});
-	/** A value that is JSON itself, without its secrets. Null if there's nothing to change. */
+	/** A value that is JSON or an address itself, without its secrets. Null if there's nothing to change. */
 	const nested = (value: string, where: Where): string | null => {
-		const clean = /^\s*[[{]/.test(value) ? json(value, where) : value;
+		const clean = /^\s*[[{]/.test(value) ? json(value, where) : ADDRESS.test(value) ? address(value, where) : value;
 		return clean === value ? null : clean;
 	};
-	/** name=value pairs in an address or a form body, leaving every other character alone. */
-	const pairs = (text: string, where: Where) => text.replace(/(^|[?&#;\s])([^?&#=;\s]{1,200})=([^&#;\s]*)/g, (whole, before: string, name: string, raw: string) => {
-		const value = decoded(raw);
-		const named = secretField(decoded(name), value);
-		const inner = named ? null : nested(value, where);
-		if (inner !== null) return `${before}${name}=${encodeURIComponent(inner)}`;
-		const kind = named ?? secretFormat(value);
-		return kind && filledIn(value) ? `${before}${name}=${add(kind, where(decoded(name)))}` : whole;
-	});
+	/** An address or a form body with every other character left alone. */
+	const address = (text: string, where: Where): string => {
+		const rules: AddressRules = {
+			// A very long value is an upload, unless its name says otherwise.
+			hide: (kind, name, value) => (filledIn(decoded(value)) && (value.length < 5000 || secretName(name)) ? add(kind, where(/^\/|[/@]$/.test(name) ? undefined : name)) : null),
+			inside: (value, depth) => (/^\s*[[{]/.test(value) ? json(value, where) : cleanAddress(value, rules, depth))
+		};
+		return cleanAddress(text, rules);
+	};
 	const field = (name: string, value: string) => {
 		const kind = secretName(name);
 		return kind && filledIn(value) ? add(kind, inBody(name)) : nested(value, inBody);
 	};
 	const body = (text: string) => {
-		const clean = /^\s*[[{]/.test(text) ? json(text, inBody) : text.startsWith('--') ? replaceParts(text, field) : /^\s*</.test(text) ? replaceElements(text, field) : pairs(text, inBody);
-		return formats(clean, uiLabel('The body'));
+		const clean = /^\s*[[{]/.test(text) ? json(text, inBody) : text.startsWith('--') ? replaceParts(text, field) : /^\s*</.test(text) ? replaceElements(text, field) : /(?:^|[&;\s])[^&;\s=]{1,200}=[^=]/.test(text) ? address(text, inBody) : text;
+		return formats(clean, inBody());
 	};
 
-	const cut = request.url.search(/[?#]|$/);
-	const query = pairs(request.url.slice(cut), (name) => phrase('“{name}” in the address', { name }));
-	const url = formats(request.url.slice(0, cut) + query, uiLabel('The address'));
+	const url = formats(address(request.url, inAddress), inAddress());
 	const headers = request.headers.map(([name, value]): [string, string] => {
 		const where = phrase('The {name} header', { name });
 		const kind = secretName(name);
-		if (!kind) return [name, formats(value, where)];
+		if (!kind) {
+			const ordinary = isPlainHeader(name.toLowerCase()) || ADDRESS.test(value);
+			const clean = nested(value, () => where) ?? (ordinary ? value : cleanItems(value, (secret, text) => (filledIn(text) ? add(secret, where) : null)));
+			return [name, formats(clean, where)];
+		}
 		const scheme = /^(?:Bearer|Basic|Token|Digest|ApiKey|Negotiate|NTLM)\s+/i.exec(value)?.[0] ?? '';
 		return filledIn(value.slice(scheme.length)) ? [name, scheme + add(kind, where)] : [name, value];
 	});
-	const auth = request.auth && filledIn(request.auth.password) ? { ...request.auth, password: add('password', uiLabel('The -u sign-in')) } : request.auth;
-	const proxy = request.proxy?.replace(/(:\/\/[^:@/]*:|^[^:@/]*:)([^@/]+)@/, (whole, before: string, password: string) =>
-		filledIn(password) ? `${before}${add('password', uiLabel('The proxy sign-in'))}@` : whole) ?? null;
+	/** Many services take their key as the user's name, with any password or none. */
+	const signIn = (user: string, password: string, where: UiMessage) => ({
+		user: secretFormat(user) || randomness(user, !password) >= (password ? 12 : 6) ? add('key', where) : user,
+		password: filledIn(password) ? add('password', where) : password
+	});
+	const auth = request.auth && { ...request.auth, ...signIn(request.auth.user, request.auth.password, uiLabel('The -u sign-in')) };
+	const proxy = request.proxy?.replace(/^([a-z][\w+.-]*:\/\/)?([^:/]*)(?::([^/]*))?@/i, (whole, scheme = '', user = '', password?: string) => {
+		const hidden = signIn(user, password ?? '', uiLabel('The proxy sign-in'));
+		return `${scheme}${hidden.user}${password === undefined ? '' : `:${hidden.password}`}@`;
+	}) ?? null;
 	const hiddenBody = request.body?.kind === 'data'
 		? { ...request.body, parts: hideParts(request.body.parts, body) }
 		: request.body?.kind === 'form'
-			? { ...request.body, fields: request.body.fields.map((f): FormField => (f.text === undefined ? f : { ...f, text: formats(field(f.name, f.text) ?? f.text, uiLabel('The body')) })) }
+			? { ...request.body, fields: request.body.fields.map((f): FormField => (f.text === undefined ? f : { ...f, text: formats(field(f.name, f.text) ?? f.text, inBody()) })) }
 			: null;
 	return { found, hidden: { ...request, url, headers, auth, proxy, body: hiddenBody } };
 }

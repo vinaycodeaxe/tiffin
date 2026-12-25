@@ -298,9 +298,9 @@ export const har = defineTool({
 	params: [],
 	seo: {
 		title: 'HAR file sanitizer — remove cookies and tokens',
-		answer: 'A HAR file can let someone sign in as you. This removes cookies, sign-in headers, tokens in addresses and everything you sent, then looks for copies of those values in the rest of the file. It shows what was removed.',
-		steps: ['Choose the .har file you saved from your browser’s Network panel.', 'Leave received data out unless the person helping you needs it.', 'Search the result for your own name, email and account numbers, remove anything left, then download the copy.'],
-		limits: ['Automatic cleaning can miss secrets, especially ones with unusual names. Check the file yourself before sharing it.', 'It doesn’t look for names, addresses or other personal details unless you enter them.', 'Up to 50 MB. A large recording needs a computer rather than a phone.'],
+		answer: 'A HAR file can let someone sign in as you. This removes cookies, sign-in headers, codes in addresses that look like tokens, and everything you sent. Then it looks for copies of those values in the rest of the file. It shows what was removed, and what you should still check.',
+		steps: ['Choose the .har file you saved from your browser’s Network panel.', 'Leave received data out unless the person helping you needs it.', 'Look through the lists of what’s left, and search for each of your names, your email and your account numbers. Remove what others shouldn’t see, then download the copy.'],
+		limits: ['Automatic cleaning can miss secrets, such as short codes in addresses, page titles and text. Check the file yourself before sharing it.', 'It doesn’t look for copies of values under 8 characters or of single words, so search for a PIN or a simple password yourself.', 'Names of websites stay, even private ones. Other personal details stay unless you enter them.', 'Up to 50 MB. A large recording needs a computer rather than a phone.'],
 		faq: [{ q: 'I already shared a HAR file. What should I do?', a: 'Sign out of the sites in it, everywhere if they offer that, and change any password you typed while recording. Then ask the person to delete the file.' }]
 	}
 });
