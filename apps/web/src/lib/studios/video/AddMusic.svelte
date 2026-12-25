@@ -152,7 +152,12 @@
 
 <Workspace>
 	{#if result}
-		<Finished file={result.file} facts={video ? formatTime(video.facts.seconds) : ''} onback={back}>
+		<Finished
+			file={result.file}
+			facts={video ? formatTime(video.facts.seconds) : ''}
+			size={video?.facts.picture}
+			onback={back}
+		>
 			<p class="hint">
 				{result.copied
 					? tr('The picture was not re-encoded. Only the sound is new.')

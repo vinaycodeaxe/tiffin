@@ -245,6 +245,7 @@
 						width: plan.width,
 						height: plan.height
 					})}
+			size={'error' in plan ? null : plan}
 			onback={back}
 		/>
 	{:else}

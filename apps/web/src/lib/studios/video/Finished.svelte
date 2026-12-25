@@ -10,9 +10,17 @@
 	let {
 		file,
 		facts = '',
+		size,
 		onback,
 		children
-	}: { file: TFile; facts?: string; onback: () => void; children?: Snippet } = $props();
+	}: {
+		file: TFile;
+		facts?: string;
+		/** Keeps its place on the page until the video has loaded, so that the buttons below don't move. */
+		size?: { width: number; height: number } | null;
+		onback: () => void;
+		children?: Snippet;
+	} = $props();
 
 	let section: HTMLElement;
 	let heading: HTMLHeadingElement;
@@ -43,6 +51,7 @@
 		<video
 			bind:this={player}
 			src={url}
+			style:aspect-ratio={size ? `auto ${size.width} / ${size.height}` : undefined}
 			controls
 			playsinline
 			preload="metadata"
