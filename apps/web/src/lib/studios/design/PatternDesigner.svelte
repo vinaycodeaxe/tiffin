@@ -47,7 +47,7 @@
 				{:else}
 					<p class="hint">
 						{tr(
-							'Seeded noise is a bitmap. Use the PNG as a repeating background instead of a CSS gradient.'
+							'Grain is a bitmap. Use the PNG as a repeating background instead of a CSS gradient.'
 						)}
 					</p>
 				{/if}
@@ -59,7 +59,7 @@
 					<option value="dots">{tr('Dots')}</option><option value="stripes">
 						{tr('Stripes')}
 					</option><option value="noise">
-						{tr('Noise')}
+						{tr('Grain')}
 					</option>
 				</select>
 			</label>
@@ -73,7 +73,7 @@
 				</label>
 			{:else if options.kind === 'noise'}
 				<label>
-					{tr('Noise seed')}<input
+					{tr('Grain seed')}<input
 						type="number"
 						class="input"
 						min="1"

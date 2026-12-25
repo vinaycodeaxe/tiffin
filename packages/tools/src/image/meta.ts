@@ -926,14 +926,14 @@ export const pattern = defineTool({
 	id: 'image.pattern',
 	title: 'Pattern and texture designer',
 	summary: 'Make repeating dots, stripes or grain. Save one tile as PNG or copy a CSS pattern.',
-	keywords: ['seamless pattern generator', 'texture maker', 'pattern maker', 'tileable background', 'css stripes', 'polka dots', 'noise texture', 'wallpaper', 'repeat tile'],
+	keywords: ['seamless pattern generator', 'texture maker', 'pattern maker', 'tileable background', 'css stripes', 'polka dots', 'noise texture', 'grain texture', 'wallpaper', 'repeat tile'],
 	icon: 'brick-wall',
 	ui: 'pattern',
 	produces: ['image/png', 'text/css'],
 	seo: {
-		answer: 'Make a background that repeats across a page. Choose two colours and control tile size, dot diameter, band direction or noise strength.',
-		steps: ['Choose dots, stripes or noise.', 'Adjust the colours and size while checking the repeated preview.', 'Download one PNG tile, or copy CSS for stripes and dots.'],
-		limits: ['Noise is a seeded bitmap. Anti-aliasing of CSS edges varies by browser.']
+		answer: 'Make a background that repeats across a page. Choose two colours and control tile size, dot diameter, band direction or grain strength.',
+		steps: ['Choose dots, stripes or grain.', 'Adjust the colours and size while checking the repeated preview.', 'Download one PNG tile, or copy CSS for stripes and dots.'],
+		limits: ['Grain is a seeded bitmap. Anti-aliasing of CSS edges varies by browser.']
 	}
 });
 
