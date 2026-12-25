@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { failedTests } from './ci-issue.mjs';
 
 /** The desktop shards in ci.yml's matrix, each with its own shard<n> and failure<n> output there. */
-export const SHARDS = 6;
+export const SHARDS = 8;
 
 export function failure(steps, report) {
 	const names = {

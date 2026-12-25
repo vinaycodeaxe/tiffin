@@ -182,7 +182,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       SHARD: ${{ matrix.shard }}
       SUITE: desktop-${{ matrix.shard }}
@@ -195,12 +195,16 @@ jobs:
       shard4: ${{ steps.e2e.outputs.shard4 }}
       shard5: ${{ steps.e2e.outputs.shard5 }}
       shard6: ${{ steps.e2e.outputs.shard6 }}
+      shard7: ${{ steps.e2e.outputs.shard7 }}
+      shard8: ${{ steps.e2e.outputs.shard8 }}
       failure1: ${{ steps.failure.outputs.failure1 }}
       failure2: ${{ steps.failure.outputs.failure2 }}
       failure3: ${{ steps.failure.outputs.failure3 }}
       failure4: ${{ steps.failure.outputs.failure4 }}
       failure5: ${{ steps.failure.outputs.failure5 }}
       failure6: ${{ steps.failure.outputs.failure6 }}
+      failure7: ${{ steps.failure.outputs.failure7 }}
+      failure8: ${{ steps.failure.outputs.failure8 }}
     steps:
       - *checkout
       - id: setup
@@ -264,7 +268,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - name: Require all checks and six passing shards of this build
+      - name: Require all checks and eight passing shards of this build
         env:
           JOBS: ${{ toJSON(needs) }}
         run: node .github/scripts/ci-results.mjs check

@@ -28,7 +28,7 @@ CI runs only the tests tagged `@base` that way on every push (the whole suite we
 
 Run browser suites locally, not against production (see [README → Develop](README.md#develop)). The fixture uses the app's real default: no bulk downloads unless requested. Chromium's offline mode still serves the browser's HTTP cache, so clear it before going offline (`offline()` in [`quality.e2e.ts`](apps/web/tests/quality.e2e.ts)) to test what the service worker saved. Accessibility tests titled "… has no detectable accessibility violations" run in Chromium on desktop and in WebKit only on phones (weekly), as axe's results barely depend on the engine.
 
-CI splits the desktop suite across six Playwright shards, each with two workers on the same production build. To reproduce one locally, run `pnpm test:e2e --shard=1/6` after building. Keep tests independent: put logic that doesn't need a browser (calculations, parsers, formats) in unit tests, with one end-to-end test per tool for the user's path through it.
+CI splits the desktop suite across eight Playwright shards, each with two workers on the same production build. To reproduce one locally, run `pnpm test:e2e --shard=1/8` after building. Keep tests independent: put logic that doesn't need a browser (calculations, parsers, formats) in unit tests, with one end-to-end test per tool for the user's path through it.
 
 New file types need an entry in `contentTypes` (`apps/web/security.config.js`), or the build fails: Azure doesn't serve extensions it doesn't know. Parallel end-to-end runs on one machine need different ports: `E2E_PORT=4174 pnpm test:e2e`.
 
