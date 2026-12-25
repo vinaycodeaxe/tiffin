@@ -200,7 +200,7 @@ async function zipDirectory(reader: ZipReader<Blob>, name: string, limits: ZipRe
 			total += uncompressedSize;
 			if (![compressedSize, uncompressedSize].every((v) => Number.isSafeInteger(v) && v >= 0) ||
 				total > limits.maxTotal || (uncompressedSize > 50 * 1024 * 1024 && uncompressedSize > compressedSize * limits.maxRatio))
-				throw new ToolError('This archive expands to an unsafe size (possible “zip bomb”).', 'Extract it with a desktop tool if you trust it.');
+				throw new ToolError('This archive expands to an unsafe size (possible “zip bomb”).', 'If you trust this archive, open it with an app on your computer.');
 			files.push({ entry, path });
 		}
 	} catch (err) {
@@ -273,7 +273,7 @@ export async function readProtectedZip(blob: Blob, name: string, password: strin
 		const files = entries.filter(({ path }) => !limits.only || limits.only.has(path));
 		if (limits.only && files.length !== limits.only.size) throw new ToolError('The ZIP selection no longer matches. Select the files again.');
 		if (files.some(({ entry }) => entry.encrypted) && !password) {
-			throw new ToolError(phrase('“{name}” is password-protected.', { name }), 'Enter its password in Options, then press Run again.');
+			throw new ToolError(phrase('“{name}” is password-protected.', { name }), 'Enter its password in Options, then try again.');
 		}
 		for (const { entry: e, path } of files) {
 			out.push({ name: path, data: await readEntry(e, path, name, limits.signal) });

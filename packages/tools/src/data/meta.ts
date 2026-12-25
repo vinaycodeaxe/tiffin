@@ -38,7 +38,7 @@ export const convert = defineTool({
 	],
 	seo: {
 		answer: 'Convert between CSV, JSON, YAML and Excel instantly in your browser — big files stream, nothing is uploaded.',
-		steps: ['Drop a CSV, JSON, YAML or XLSX file.', 'Pick the target format.', 'Press Run.']
+		steps: ['Drop a CSV, JSON, YAML or XLSX file.', 'Pick the target format.', 'Press “{tool}”.']
 	}
 });
 
@@ -75,7 +75,7 @@ export const csvClean = defineTool({
 	],
 	seo: {
 		answer: 'Clean messy CSV exports in one click: trim whitespace, remove blank and duplicate rows, and normalise column names.',
-		steps: ['Drop a CSV.', 'Choose the clean-up options.', 'Press Run.']
+		steps: ['Drop a CSV.', 'Choose the clean-up options.', 'Press “{tool}”.']
 	}
 });
 
@@ -122,7 +122,7 @@ export const toPdf = defineTool({
 	],
 	seo: {
 		answer: 'Turn CSV, TSV and JSON tables — or the first sheet of an Excel file — into tidy PDFs: columns sized to their content, long text wrapped, numbers right-aligned, the header row repeated on every page and pages numbered — without uploading your data.',
-		steps: ['Drop an .xlsx, .csv or .json file.', 'Pick orientation, page size and text size (Automatic picks landscape for wide tables).', 'Press Run and save the PDF.'],
+		steps: ['Drop an .xlsx, .csv or .json file.', 'Pick orientation, page size and text size (Automatic picks landscape for wide tables).', 'Press “{tool}” and save the result.'],
 		limits: ['Only the first sheet of an Excel file is printed, without its colours or formulas.', 'The built-in PDF font covers Latin text: ₹ prints as “Rs.”, other scripts as “?”.']
 	}
 });
@@ -377,7 +377,7 @@ export const jsonFormat = defineTool({
 	],
 	seo: {
 		answer: 'Format, minify and validate JSON with exact error positions — even multi-megabyte files, privately.',
-		steps: ['Drop a .json file (or paste in JSON Studio).', 'Choose pretty or minified.', 'Press Run.']
+		steps: ['Drop a .json file (or paste in JSON Studio).', 'Choose pretty or minified.', 'Press “{tool}”.']
 	}
 });
 

@@ -123,7 +123,7 @@ export function savingsGoal(code: string, input: SavingsInput) {
 		const f = factors(plan, count);
 		const shortfall = gap(f);
 		if (shortfall > 0n && !f.deposits)
-			throw new ToolError('Unreachable goal: the loss consumes every deposit. Change the rate or deposit at the end.');
+			throw new ToolError('Unreachable goal: the loss consumes every deposit. Lower the loss, or make each deposit at the end of the period.');
 		payment = shortfall <= 0n ? 0 : divide(shortfall, f.deposits, 'up');
 	} else {
 		payment = units(input.payment, plan.decimals, uiLabel('Deposit'));

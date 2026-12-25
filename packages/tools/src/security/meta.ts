@@ -40,7 +40,7 @@ export const encrypt = defineTool({
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true, help: 'Share it separately from the file. Use 4+ random words.' }],
 	seo: {
 		answer: 'Encrypt any file with a passphrase using the open age format — decrypt it here or with the age command-line tool.',
-		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press Run to get .age files.'],
+		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press “{tool}” to get .age files.'],
 		limits: ['Each file becomes a separate passphrase-protected .age file, not an encrypted note link, ZIP or PDF password. The output name includes the original file name.', 'Encryption does not sign a file or verify its author. Keep the passphrase separately; it cannot be recovered here.'],
 		faq: [{ q: 'Can I decrypt without Tiffin?', a: 'Yes. Files use the standard age format, so `age -d file.age` works too.' }]
 	}
@@ -64,7 +64,7 @@ export const decrypt = defineTool({
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true }],
 	seo: {
 		answer: 'Decrypt passphrase-protected .age files on your device.',
-		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press Run.'],
+		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press “{tool}”.'],
 		limits: ['Passphrase-based age files only, not recipient-key files, encrypted note links, ZIPs or PDFs. No passphrase recovery.', 'Successful decryption does not establish who sent the file or whether its contents are safe.']
 	}
 });
@@ -104,7 +104,7 @@ export const scrub = defineTool({
 	params: [{ id: 'keepColor', label: 'Keep photo colour profiles', type: 'boolean', default: true, advanced: true }],
 	seo: {
 		answer: 'See what your files reveal — author and company names, who edited and commented, editing time, revision IDs, thumbnails, PDF producer and XMP data, photo GPS — then save clean copies. Nothing is uploaded.',
-		steps: ['Drop PDFs, Word, Excel or PowerPoint files, or photos.', 'Review what was found in each file.', 'Press Run to save clean copies with the same names.'],
+		steps: ['Drop PDFs, Word, Excel or PowerPoint files, or photos.', 'Review what was found in each file.', 'Press “{tool}” to save clean copies with the same names.'],
 		limits: ['Visible content is never changed: names typed into the document text, headers or slides stay. Password-protected PDFs need unlocking first.', 'Comments and tracked changes stay, but their author names become “Author”.'],
 		faq: [{ q: 'Is this the same as Word’s “Inspect Document”?', a: 'Similar: it removes document properties, personal information, editing-session IDs and thumbnails — and works the same for PDFs and photos, on any device.' }]
 	}
@@ -143,7 +143,7 @@ export const checksum = defineTool({
 	],
 	seo: {
 		answer: 'Compute file hashes of any size by streaming them on your device, and check them against a published checksum.',
-		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press Run.'],
+		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press “{tool}”.'],
 		limits: ['Prefer SHA-256, SHA-512 or BLAKE3. MD5 and SHA-1 are for comparison with legacy checksums only.']
 	}
 });
@@ -170,7 +170,7 @@ export const totp = defineTool({
 		steps: ['Paste the secret key or link, or scan the QR code.', 'Copy the live code before the countdown runs out.', 'Optionally remember the accounts on this device.'],
 		limits: ['Codes depend on this device’s clock being right.', 'Keep a dedicated authenticator app or password manager for important accounts.'],
 		faq: [
-			{ q: 'Are my secret keys uploaded?', a: 'No. Codes are computed with your browser’s built-in cryptography, and keys are kept only in this tab unless you turn on “Remember on this device”.' },
+			{ q: 'Are my secret keys uploaded?', a: 'No. Codes are computed with your browser’s built-in cryptography, and keys are kept only in this tab unless you turn on “Remember these accounts on this device”.' },
 			{ q: 'Can I move accounts out of Google Authenticator?', a: 'Yes — use its “Transfer accounts” export, then scan that QR code here.' }
 		]
 	}

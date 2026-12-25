@@ -53,7 +53,7 @@ export const zip = defineTool({
 	],
 	seo: {
 		answer: 'Zip files together in your browser — already-compressed photos and videos are stored as-is so it stays fast.',
-		steps: ['Drop files.', 'Name the archive.', 'Press Run.']
+		steps: ['Drop files.', 'Name the archive.', 'Press “{tool}”.']
 	}
 });
 
@@ -75,13 +75,13 @@ export const unzip = defineTool({
 	offlineReady: true,
 	memoryFactor: 4,
 	params: [
-		{ id: 'password', label: 'Password (only if the ZIP has one)', type: 'password', default: '', secret: true, help: 'AES-256 and older ZipCrypto archives are supported. It never leaves this device.' },
+		{ id: 'password', label: 'Password (only if the ZIP has one)', type: 'password', default: '', secret: true, help: 'AES-256 and older ZipCrypto archives are supported. The password never leaves this device.' },
 		{ id: 'skipHidden', label: 'Skip system files (__MACOSX, .DS_Store)', type: 'boolean', default: true },
 		{ id: 'only', label: 'Current ZIP selection', type: 'text', default: '', hidden: true }
 	],
 	seo: {
 		answer: 'Extract ZIP files without installing anything — including AES-256 password-protected ZIPs. Zip bombs and path tricks are blocked.',
-		steps: ['Choose one ZIP to list its contents, or several ZIPs to extract all files.', 'Select paths and supply the known password if needed.', 'Press Extract ZIP, then download individual files or a ZIP of results.'],
+		steps: ['Choose one ZIP to list its contents, or several ZIPs to extract all files.', 'Select paths and supply the known password if needed.', 'Press “{tool}”, then save the files one by one or together as a ZIP.'],
 		limits: ['Up to 10,000 entries and 2 GiB expanded, with a limit on extreme compression. Unsafe names, ambiguous paths and links are rejected.', 'Listing does not check the file data. Only selected files are read and checked on extraction.'],
 		faq: [{ q: 'Can it open password-protected ZIPs?', a: 'Yes — both AES-256 ZIPs (made by 7-Zip, WinRAR, WinZip or Tiffin) and older ZipCrypto ones, as long as you know the password.' }]
 	}
@@ -132,7 +132,7 @@ export const zipEncrypt = defineTool({
 	],
 	seo: {
 		answer: 'Put files in a ZIP locked with AES-256 encryption, right in your browser. Open it with 7-Zip, WinRAR, PeaZip, Keka or The Unarchiver — or with Tiffin’s Extract ZIP.',
-		steps: ['Drop the files to protect.', 'Type a strong password (a few random words work well).', 'Press Run and send the ZIP; share the password another way.'],
+		steps: ['Drop the files to protect.', 'Type a strong password (a few random words work well).', 'Press “{tool}” and send the ZIP; share the password another way.'],
 		limits: [
 			'Windows File Explorer and macOS Finder/Archive Utility can’t open AES-encrypted ZIPs — the receiver needs 7-Zip, WinRAR, Keka, The Unarchiver or a similar app.',
 			'File names inside a ZIP are not encrypted, only the contents.'
@@ -168,7 +168,7 @@ export const extract = defineTool({
 	],
 	seo: {
 		answer: 'Extract RAR (v4 and v5), 7z, TAR, TAR.GZ, GZ, BZ2, XZ, Zstandard, ISO and CAB archives in your browser — browse the contents, tick what you need and download it as files or one ZIP.',
-		steps: ['Drop an archive.', 'Tick the files and folders you want (or leave everything selected).', 'Press Run, then save files one by one or all as a ZIP.'],
+		steps: ['Drop an archive.', 'Tick the files and folders you want (or leave everything selected).', 'Press “{tool}”, then save the files one by one or together as a ZIP.'],
 		limits: ['Password-protected RAR and 7z archives can’t be opened yet — password-protected ZIPs can (Extract ZIP opens them too).', 'A single .bz2 or .xz file that isn’t a TAR archive isn’t supported yet (.gz is).', 'Very large archives (over about 1 GB) may not fit in a browser tab.'],
 		faq: [{ q: 'Is it safe to open RAR files from the internet here?', a: 'The archive is read by a sandboxed WebAssembly engine inside your browser and nothing is executed. Paths that try to escape the folder are cleaned up, and the files never leave your device.' }]
 	}

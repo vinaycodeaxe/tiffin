@@ -31,7 +31,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const video = await input.getPrimaryVideoTrack();
 		if (!video) throw new ToolError(
 			phrase('“{name}” has no video.', { name: f.name }),
-			'To shrink audio, use Extract audio or Convert video & audio.'
+			'To shrink audio, use “Extract audio from video” or “Convert video & audio”.'
 		);
 		duration = await input.computeDuration();
 		shortSide = Math.min(video.displayWidth, video.displayHeight);

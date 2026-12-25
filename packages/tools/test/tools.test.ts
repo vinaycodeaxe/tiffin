@@ -43,6 +43,16 @@ describe('catalog integrity', () => {
 		expect(tools.length).toBeGreaterThanOrEqual(30);
 	});
 
+	it('steps name the main button of file tools by the title it shows', () => {
+		for (const t of tools) {
+			const { steps, ...rest } = t.seo;
+			expect(steps.join(' '), t.id).not.toMatch(/press run\b/i);
+			if (steps.some((s) => s.includes('{tool}'))) expect(t.kind, t.id).toBe('transform');
+			// The page fills the title in the steps only.
+			expect(JSON.stringify(rest), t.id).not.toContain('{tool}');
+		}
+	});
+
 	it('catalogue shortcuts open a tab of an existing studio', () => {
 		const aliases = tools.filter((t) => t.alias);
 		expect(aliases.length).toBeGreaterThanOrEqual(8);

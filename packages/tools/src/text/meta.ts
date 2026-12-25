@@ -134,7 +134,7 @@ export const placeholder = defineTool({
 	produces: ['text/plain'],
 	seo: {
 		answer: 'Generate fictional English copy for a design without sending a prompt anywhere. Short scenes by the river fill the exact word and paragraph counts you choose.',
-		steps: ['Set the total number of words and paragraphs.', 'Generate the copy and check the spacing.', 'Copy the text or download a plain-text file.'],
+		steps: ['Set the total number of words and paragraphs.', 'Generate the text and check the spacing.', 'Copy the text or download a plain-text file.'],
 		limits: ['1–3,000 words in 1–50 paragraphs, at least one word each. Longer examples reuse sentences.']
 	}
 });
@@ -228,13 +228,13 @@ export const count = defineTool({
 				{ value: 'extended', label: 'Extended' },
 				{ value: 'none', label: 'None' }
 			],
-			help: 'Extended adds Bluesky and Threads estimates. None hides all limits, including in the report.'
+			help: '“Extended” adds Bluesky and Threads estimates. “None” hides all limits, including in the report.'
 		},
 		{ id: 'keep', label: 'Keep the original text', type: 'boolean', default: false, advanced: true }
 	],
 	seo: {
 		answer: 'Paste text to see words, characters (with and without spaces), sentences, paragraphs, reading and speaking time, top keywords and whether it fits X, LinkedIn, meta description and SMS limits — live, on your device.',
-		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts. Under More options, include line detail or change the platform counts.', 'Press Run to save a report, or just copy what you need.'],
+		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts. Under More options, include line detail or change the platform counts.', 'Press “{tool}” to save a report, or just copy what you need.'],
 		limits: ['Each nonblank line counts as one paragraph. A final line break ends the last line. Platform limits are estimates; services may weigh links, emoji or CJK differently.'],
 		faq: [
 			{ q: 'Does it count Hindi and other languages?', a: 'Yes. Words and characters are counted with your browser’s Unicode rules, so Devanagari, Tamil, Arabic, Chinese and emoji are handled correctly.' },
@@ -270,7 +270,7 @@ export const caseConvert = defineTool({
 	],
 	seo: {
 		answer: 'Change text to UPPER, lower, Title or Sentence case, or create identifiers like camelCase, snake_case, dot.case, path/case and URL slugs.',
-		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press Run to save files.'],
+		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press “{tool}” to save files.'],
 		limits: ['Identifier styles work line by line. Slugs remove Latin accents and apostrophes, keeping letters in other scripts. They are text, not live URLs.'],
 		faq: [{ q: 'Does Title Case keep acronyms?', a: 'Yes. Words like NASA and iPhone keep their capitals, and short words such as “of” and “the” stay lower-case unless they start or end the title.' }]
 	}
@@ -343,7 +343,7 @@ export const clean = defineTool({
 	],
 	seo: {
 		answer: 'Tidy any list: remove duplicate and empty lines, trim spaces, sort A→Z or naturally, find & replace (with regular expressions), add prefixes or numbers, and join or split lines — all on your device.',
-		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Pick a sort order. More options can remove tags and old line numbers, straighten quotes or renumber the result.', 'Copy the result or press Run to save it.'],
+		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Pick a sort order. More options can remove tags and old line numbers, straighten quotes or renumber the result.', 'Copy the result or press “{tool}” to save it.'],
 		faq: [{ q: 'Can I remove duplicates without changing the order?', a: 'Yes. With “Keep order”, the first copy of every line stays where it was.' }]
 	}
 });

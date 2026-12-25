@@ -86,7 +86,9 @@
 			</div>
 			<StillPicker {accept} {source} label={tr('reference image')} />
 			<p class="hint">
-				{tr('Optional: read the upright pixels, or type your own. {value}.', { value: limits() })}
+				{tr('Optional: open a picture to read its size, or type your own. {value}.', {
+					value: limits()
+				})}
 			</p>
 			<label>
 				{tr('Calculate')}

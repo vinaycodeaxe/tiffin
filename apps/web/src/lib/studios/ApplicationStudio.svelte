@@ -192,7 +192,7 @@
 			</p>
 		{:else}
 			<div class="reference">
-				<p>{tr('Cycle example only · Reviewed 16 December 2026')}</p>
+				<p>{tr('Example from one application round. Checked 16 December 2026.')}</p>
 				{#if sheet.preset === 'gate-2027'}
 					<a href={sources.gate} target="_blank" rel="noopener noreferrer">
 						{tr('GATE photograph and signature specifications')}
@@ -234,7 +234,9 @@
 			{/if}
 		</fieldset>
 		<p class="muted">
-			{tr('Partial sets are fine. Switching requirements changes the checks, not your files.')}
+			{tr(
+				'You don’t need every file to start. Switching requirements changes the checks, not your files.'
+			)}
 		</p>
 		<Button variant="ghost" icon="refresh-cw" onclick={() => start()}>
 			{tr('Reset checklist')}

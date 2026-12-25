@@ -79,6 +79,7 @@ export interface SeoContent {
 	lead?: string;
 	/** The description and the opening of the tool's visible guide. */
 	answer: string;
+	/** “{tool}” stands for the tool's title, which is what a file tool's main button says. */
 	steps: string[];
 	limits?: string[];
 	faq?: { q: string; a: string }[];

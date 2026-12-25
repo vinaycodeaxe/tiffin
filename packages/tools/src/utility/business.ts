@@ -238,7 +238,7 @@ export const purchase = defineTool({
 	mode: 'purchase',
 	seo: {
 		answer: 'Make a purchase request with its own order number, buyer and supplier details, itemised prices and delivery requirements.',
-		steps: ['Enter the order number, parties and requested delivery.', 'Add quantities and unit prices, then freight, tax and terms.', 'Review the total and print or download a PDF to send yourself.'],
+		steps: ['Enter the order number, parties and requested delivery.', 'Add quantities and unit prices, then freight, tax and terms.', 'Review the total and print or download a PDF. You send it to the supplier yourself.'],
 		limits: ['This does not place an order, send a message or save a draft.']
 	}
 });

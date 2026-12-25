@@ -63,7 +63,7 @@ export const transcribe = defineTool({
 	],
 	seo: {
 		answer: 'Turn recordings into text and subtitles with Whisper running on your device — meetings, lectures and voice notes stay private.',
-		steps: ['Drop an audio or video file.', 'Pick a language (or auto-detect).', 'Press Run — the speech model downloads once, then works offline.'],
+		steps: ['Drop an audio or video file.', 'Pick a language (or auto-detect).', 'Press “{tool}” — the speech model downloads once, then works offline.'],
 		limits: ['Long recordings take a while on phones; a computer is several times faster.']
 	}
 });
@@ -261,7 +261,7 @@ export const compressVideo = defineTool({
 	],
 	seo: {
 		answer: 'Make a video small enough to send — 16 MB for WhatsApp, 20 MB for email or 10 MB for Discord — as an MP4 that plays everywhere, compressed in your browser.',
-		steps: ['Drop a video.', 'Pick where it has to fit (or your own size).', 'Press Run — the resolution is chosen for the sharpest picture at that size.'],
+		steps: ['Drop a video.', 'Pick where it has to fit (or your own size).', 'Press “{tool}” — the resolution is chosen for the sharpest picture at that size.'],
 		limits: [
 			'Long videos need a lot of compression to fit a small limit — trim them first for a sharper result.',
 			'Uses your browser’s video encoder (WebCodecs): recent Chrome, Edge and Safari work best.'
@@ -315,7 +315,7 @@ export const convertMedia = defineTool({
 	seo: {
 		title: 'Video converter — MOV, MKV and WebM to MP4 or MP3',
 		answer: 'Change a video or audio file’s format in your browser. When the streams already fit the new format they are copied as they are — instant and lossless.',
-		steps: ['Drop video or audio files.', 'Pick the format.', 'Press Run.'],
+		steps: ['Drop video or audio files.', 'Pick the format.', 'Press “{tool}”.'],
 		limits: ['WebM can only hold VP8/VP9/AV1 video and Opus audio, so other files are re-encoded, which takes longer.'],
 		faq: [{ q: 'How do I turn an iPhone MOV into an MP4?', a: 'Choose MP4: iPhone videos are usually repackaged in seconds without losing any quality.' }]
 	}
@@ -356,7 +356,7 @@ export const extractAudio = defineTool({
 	seo: {
 		title: 'MP4 to MP3 — extract the audio from a video',
 		answer: 'Pull the soundtrack out of a video and save it as MP3, M4A, WAV or OGG — on your device, with no upload.',
-		steps: ['Drop videos.', 'Pick MP3 (works everywhere) or another format.', 'Press Run.'],
+		steps: ['Drop videos.', 'Pick MP3 (works everywhere) or another format.', 'Press “{tool}”.'],
 		faq: [{ q: 'Is M4A better than MP3?', a: 'Often the video’s sound is already AAC, so M4A can copy it without any loss; MP3 is re-encoded but plays on everything.' }]
 	}
 });
@@ -404,7 +404,7 @@ export const trimMedia = defineTool({
 	],
 	seo: {
 		answer: 'Trim a video or audio clip to the part you want, right in your browser — set the start and end while you watch, then save.',
-		steps: ['Drop a video or audio file.', 'Play it and press “Start here” and “End here” (or type the times).', 'Press Run.'],
+		steps: ['Drop a video or audio file.', 'Play it and press “Start here” and “End here” (or type the times).', 'Press “{tool}”.'],
 		limits: ['Exact cuts re-encode the clip, which takes a moment on long videos; turn off “Cut exactly” for an instant cut at key frames.']
 	}
 });
@@ -437,7 +437,7 @@ export const videoToGif = defineTool({
 	],
 	seo: {
 		answer: 'Make a GIF from any part of a video — pick the moment, size and frame rate, and it’s built on your device.',
-		steps: ['Drop a video.', 'Play it and mark the start and end (up to 30 seconds).', 'Press Run.'],
+		steps: ['Drop a video.', 'Play it and mark the start and end (up to 30 seconds).', 'Press “{tool}”.'],
 		limits: ['GIFs are big: keep them short and around 480 px wide for chats.']
 	}
 });
@@ -521,7 +521,7 @@ export const extractFrames = defineTool({
 	seo: {
 		title: 'Extract frames from video as JPG, PNG or WebP',
 		answer: 'Capture stills from video at chosen times or regular intervals. Save up to 300 frames as individual images or combine them into a contact sheet.',
-		steps: ['Drop a video.', 'Pick how to take frames (or play it and press “Add this moment”).', 'Choose JPG, PNG or WebP. For a sheet you can also change the spaces, background and timestamps.', 'Press Run, then save the images (all at once as a ZIP).'],
+		steps: ['Drop a video.', 'Pick how to take frames (or play it and press “Add this moment”).', 'Choose JPG, PNG or WebP. For a sheet you can also change the spaces, background and timestamps.', 'Press “{tool}”, then save the images (all at once as a ZIP).'],
 		limits: ['Up to 300 frames per run.']
 	}
 });
@@ -570,7 +570,7 @@ export const audioTool = defineTool({
 	],
 	seo: {
 		answer: 'Convert audio to MP3, M4A, WAV or OGG in your browser — and cut it, fade it in and out, make quiet recordings louder, or turn any song into an iPhone ringtone.',
-		steps: ['Drop audio (or a video).', 'Mark the part you want while it plays. Choose channels, fades and gain.', 'Pick the format — or “iPhone ringtone” — and press Run.'],
+		steps: ['Drop audio (or a video).', 'Mark the part you want while it plays. Choose channels, fades and gain.', 'Pick the format — or “iPhone ringtone” — and press “{tool}”.'],
 		limits: ['iPhone ringtones can be up to 40 seconds; longer picks keep 30 seconds.', 'FLAC isn’t offered because browsers can’t encode it yet — WAV is lossless too.'],
 		faq: [
 			{ q: 'How do I add the ringtone to my iPhone?', a: 'Open the .m4r file in Finder (Mac) or iTunes (Windows) with your iPhone connected, or use GarageBand on the phone: share the file to GarageBand, then “Share → Ringtone”.' },
@@ -731,7 +731,7 @@ export const denoise = defineTool({
 	],
 	seo: {
 		answer: 'Clean up voice recordings, lectures, interviews and videos with RNNoise, a small neural network that runs on your device — the picture of a video is kept as it is.',
-		steps: ['Drop audio or a video.', 'Leave strength at 100%, or lower it for a gentler clean-up.', 'Press Run (a 112 KB engine downloads once, then works offline).'],
+		steps: ['Drop audio or a video.', 'Leave strength at 100%, or lower it for a gentler clean-up.', 'Press “{tool}” (a 112 KB engine downloads once, then works offline).'],
 		limits: ['Made for speech: music can lose some of its texture.']
 	}
 });
@@ -790,7 +790,7 @@ export const burnSubtitles = defineTool({
 	],
 	seo: {
 		answer: 'Burn subtitles into a video so they always show — on Instagram, WhatsApp or a TV — with the size, colour and position you pick, all on your device.',
-		steps: ['Drop the video and its .srt or .vtt file (no subtitles yet? Use “Transcribe audio & video”, or the “Auto-caption a video” recipe).', 'Pick the text size and style.', 'Press Run.'],
+		steps: ['Drop the video and its .srt or .vtt file (no subtitles yet? Use “Transcribe audio & video”, or the “Auto-caption a video” recipe).', 'Pick the text size and style.', 'Press “{tool}”.'],
 		limits: ['The video is re-encoded, which takes about as long as playing it on a fast computer.'],
 		faq: [{ q: 'Can I caption several videos at once?', a: 'Yes — give each subtitle file the same name as its video (clip.mp4 and clip.srt).' }]
 	}
@@ -847,7 +847,7 @@ export const mergeMedia = defineTool({
 	],
 	seo: {
 		answer: 'Join videos, voice notes or songs into one file in your browser. Keep whole pictures with bars or crop to fill the first video’s shape. Everything is re-encoded to one format — nothing is uploaded.',
-		steps: ['Drop the clips and put them in order.', 'Pick MP4, or a sound-only format such as MP3.', 'Press Run, then save the joined file.'],
+		steps: ['Drop the clips and put them in order.', 'Pick MP4, or a sound-only format such as MP3.', 'Press “{tool}” and save the result.'],
 		limits: ['Clips are re-encoded, which takes about as long as playing them on a fast computer.', 'Clips without sound get silence; sound-only files get a black picture in a video.'],
 		faq: [{ q: 'Can I join an MP4 and a WebM?', a: 'Yes — any formats your browser can play can be joined; the result uses one format throughout.' }]
 	}
@@ -987,7 +987,7 @@ export const splitVideo = defineTool({
 		steps: [
 			'Drop a video, or select “Try a sample”.',
 			'Choose the length of each part, or how many equal parts you want.',
-			'Press Run, then save the parts one by one or all at once as a ZIP.'
+			'Press “{tool}”, then save the files one by one or together as a ZIP.'
 		],
 		limits: [
 			'A quick cut can only start where the video stores a whole picture, usually every few seconds. Parts start there, slightly early, and none is longer than you asked unless the video has no closer place to cut.',

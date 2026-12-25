@@ -169,7 +169,7 @@ export const barcode = defineTool({
 	],
 	seo: {
 		answer: 'Make scannable EAN-13, UPC-A, Code 128, Code 39, ITF, Data Matrix and PDF417 barcodes — type one value per line or drop a CSV of SKUs to make hundreds at once, as PNG or print-ready SVG. Check digits are added and verified for you.',
-		steps: ['Type values (one per line) or drop a .txt or .csv file.', 'Pick the barcode type and size; the preview shows any value that won’t work.', 'Press Run and download the images (many come as one ZIP).'],
+		steps: ['Type values (one per line) or drop a .txt or .csv file.', 'Pick the barcode type and size; the preview shows any value that won’t work.', 'Press “{tool}” and download the images (many come as one ZIP).'],
 		limits: ['EAN-13 and UPC-A numbers must come from GS1 to be valid in shops; this tool draws the code but can’t register numbers.'],
 		faq: [{ q: 'What if I type 12 digits for EAN-13?', a: 'The 13th (check) digit is calculated and added. If you type all 13, it’s verified and you’re told if it’s wrong.' }]
 	}

@@ -420,7 +420,7 @@
 				<span>
 					<strong>{tr('Application requirements')}</strong>
 					<span class="muted">
-						{tr('— {value}. No files or readings.', {
+						{tr('— {value}. Only the rules, never your files or their results.', {
 							value:
 								savedRequirements === null
 									? tr('Storage unavailable')

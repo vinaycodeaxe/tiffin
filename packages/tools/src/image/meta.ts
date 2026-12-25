@@ -151,7 +151,7 @@ export const resize = defineTool({
 		title: 'Resize image — pixels, percentage, crop and DPI',
 		lead: 'Set the size in pixels or percent, crop to a shape, or change only the DPI a form asks for.',
 		answer: 'Resize to pixels or a percentage, crop to Instagram or passport ratios, rotate, flip and round the corners — in bulk, on your device.',
-		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press Run.'],
+		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press “{tool}”.'],
 		limits: ['DPI can be set on JPG and PNG files, up to 2400.', 'Set the DPI last. Other tools save a new file without it.'],
 		faq: [
 			{ q: 'How do I change an image to 200 or 300 DPI?', a: 'Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.' },
@@ -194,7 +194,7 @@ export const convert = defineTool({
 	seo: {
 		title: 'HEIC to JPG — also converts WebP, PNG and AVIF',
 		answer: 'Convert iPhone HEIC photos to JPG, and switch between JPG, PNG, WebP and AVIF — in bulk, without uploading.',
-		steps: ['Drop images (HEIC works too).', 'Choose the format.', 'Press Run and download all as a ZIP.']
+		steps: ['Drop images (HEIC works too).', 'Choose the format.', 'Press “{tool}” and download all as a ZIP.']
 	}
 });
 
@@ -218,7 +218,7 @@ export const svg = defineTool({
 	],
 	seo: {
 		answer: 'Turn SVG files into sharp PNGs at the exact width you need. Scripts inside SVGs never run.',
-		steps: ['Drop SVG files.', 'Set the output width.', 'Press Run.']
+		steps: ['Drop SVG files.', 'Set the output width.', 'Press “{tool}”.']
 	}
 });
 
@@ -240,7 +240,7 @@ export const exif = defineTool({
 	params: [{ id: 'keepColor', label: 'Keep colour profile', type: 'boolean', default: true, advanced: true }],
 	seo: {
 		answer: 'Remove hidden GPS coordinates, camera details and timestamps from photos before sharing — losslessly, the pixels are not touched.',
-		steps: ['Drop photos.', 'Review what metadata they contain.', 'Press Run to save clean copies.'],
+		steps: ['Drop photos.', 'Review what metadata they contain.', 'Press “{tool}” to save clean copies.'],
 		faq: [{ q: 'Does this reduce quality?', a: 'No. Metadata blocks are removed from the file; image data is copied byte-for-byte.' }]
 	}
 });
@@ -263,7 +263,7 @@ export const ocr = defineTool({
 	params: [{ id: 'lang', label: 'Language', type: 'select', default: 'eng', options: [{ value: 'eng', label: 'English' }] }],
 	seo: {
 		answer: 'Extract text from screenshots, receipts and photos with on-device OCR — nothing is uploaded, even the first time.',
-		steps: ['Drop an image.', 'Press Run.', 'Copy the text or save it as a .txt file.']
+		steps: ['Drop an image.', 'Press “{tool}”.', 'Copy the text or save it as a .txt file.']
 	}
 });
 
@@ -309,7 +309,7 @@ export const removeBg = defineTool({
 	],
 	seo: {
 		answer: 'Cut out people and products with an AI model that runs on your device — unlimited, no watermark, nothing uploaded.',
-		steps: ['Drop photos.', 'Choose transparent or a solid colour.', 'Press Run (the model downloads once and then works offline).'],
+		steps: ['Drop photos.', 'Choose transparent or a solid colour.', 'Press “{tool}” (the model downloads once and then works offline).'],
 		limits: ['Fine hair and glass are hard; “Best” quality handles them better on a computer.'],
 		faq: [{ q: 'Is this a remove.bg alternative?', a: 'Yes — and because it runs locally, there are no credits, caps or watermarks.' }]
 	}
@@ -349,7 +349,7 @@ export const blurFaces = defineTool({
 	],
 	seo: {
 		answer: 'Detect and blur every face in a photo on your device — ideal for sharing event, street or school photos responsibly.',
-		steps: ['Drop photos.', 'Pick blur, pixelate or box.', 'Press Run and check the result.'],
+		steps: ['Drop photos.', 'Pick blur, pixelate or box.', 'Press “{tool}” and check the result.'],
 		limits: ['Very small or heavily turned faces can be missed — always check before posting.']
 	}
 });
@@ -386,7 +386,7 @@ export const upscale = defineTool({
 	],
 	seo: {
 		answer: 'Make small or blurry photos 2× or 4× larger with Real-ESRGAN running on your device — it restores sharp edges and removes JPEG blocks, with no upload, watermark or credits.',
-		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press Run — the 5 MB model downloads once, then works offline.'],
+		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press “{tool}” — the 5 MB model downloads once, then works offline.'],
 		limits: ['Large photos take time — roughly 20–60 seconds per megapixel on a computer, longer on phones.', 'Where detail is truly lost the model invents plausible texture, so check faces and text.'],
 		faq: [{ q: 'Is this an AI upscaler like Upscayl or Let’s Enhance?', a: 'Yes — it uses Real-ESRGAN, a well-known open model, but runs it in your browser so your photos never leave your device.' }]
 	}
@@ -503,7 +503,7 @@ export const passport = defineTool({
 		steps: [
 			'Take or drop a sharp, front-facing photo with your whole head and shoulders in it.',
 			'Pick the photo type — India passport, an Indian exam form, US, UK, Schengen, Canada or a custom size.',
-			'Press Run, check the result and download it — plus a print sheet with cut marks if you want prints.'
+			'Press “{tool}”, check the result and download it — plus a print sheet with cut marks if you want prints.'
 		],
 		limits: [
 			'Exam sizes are examples for forms that allow file uploads. If a live photo is required, take it inside the official form instead.',
@@ -681,7 +681,7 @@ export const watermark = defineTool({
 	],
 	seo: {
 		answer: 'Stamp your name, a copyright line or your logo on photos — or tile “For KYC only” across ID copies — right in your browser.',
-		steps: ['Drop one or more images.', 'Type the text or choose a logo, then pick where it goes — the preview updates live.', 'Press Run to watermark every image.'],
+		steps: ['Drop one or more images.', 'Type the text or choose a logo, then pick where it goes — the preview updates live.', 'Press “{tool}” to mark every image.'],
 		faq: [
 			{ q: 'How do I protect copies of my Aadhaar or PAN card?', a: 'Use a tiled text watermark such as “For KYC with XYZ Bank only — 12 Dec”, so a copy can’t be reused elsewhere.' },
 			{ q: 'Can I watermark many photos at once?', a: 'Yes — drop them all; the same watermark is placed relative to each photo’s size.' }
@@ -748,7 +748,7 @@ export const collage = defineTool({
 	],
 	seo: {
 		answer: 'Put photos side by side, stack them or make a neat grid — free, private and without uploading anything.',
-		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press Run and download the collage.']
+		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press “{tool}” and save the result.']
 	}
 });
 
@@ -797,7 +797,7 @@ export const toSvg = defineTool({
 		steps: [
 			'Add a picture and choose logo, line art or photo.',
 			'Compare the tracing with the original. Adjust Detail or the number of colours.',
-			'Press “Image to SVG” and download the file. Open it in any vector editor to change shapes and colours.'
+			'Press “{tool}” and download the file. Open it in any vector editor to change shapes and colours.'
 		],
 		limits: [
 			'Photos trace poorly. Soft shading and fine texture turn into flat patches, and the SVG is often larger than the photo.',
@@ -1246,7 +1246,7 @@ export const crop = defineTool({
 	],
 	seo: {
 		answer: 'Crop photos by dragging, snap to 1:1, 4:5, 16:9, A4 or passport ratios, cut a circle with a transparent background, and straighten tilted shots — on your device.',
-		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press Run — every image in the batch gets the same crop.'],
+		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press “{tool}” — every image in the batch gets the same crop.'],
 		limits: ['Straightening zooms in slightly so no empty corners appear.'],
 		faq: [{ q: 'Can I crop a circle for a profile picture?', a: 'Yes. Choose the Circle shape: the corners become transparent and the result is saved as a PNG.' }]
 	}
@@ -1287,7 +1287,7 @@ export const areas = defineTool({
 	],
 	seo: {
 		answer: 'Draw boxes or paint over anything you want hidden, then pixelate, blur or fill it. The result is flattened into plain pixels, so the original can’t be recovered from the file.',
-		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over the private parts.', 'Pick pixelate, blur or solid and press Run.'],
+		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over anything private.', 'Pick pixelate, blur or solid and press “{tool}”.'],
 		limits: ['For text such as card or account numbers use Solid fill — heavy pixelation is safe for faces, but small pixelated text can sometimes be guessed.', 'For a single screenshot, choose private review before adding files to keep it off the shelf.'],
 		faq: [{ q: 'Is the hidden part really gone?', a: 'Yes. The image is re-drawn and re-encoded on your device: there are no layers or undo data left in the saved file, and photo metadata is removed too.' }]
 	}
@@ -1328,7 +1328,7 @@ export const palette = defineTool({
 	],
 	seo: {
 		answer: 'Find the main colours of any image and copy them as HEX, RGB or HSL — or download CSS variables, JSON, Adobe .ase and GIMP .gpl swatches. Nothing is uploaded.',
-		steps: ['Drop a photo, logo or screenshot.', 'Choose how many colours you want and copy any of them.', 'Press Run to download the palette files.'],
+		steps: ['Drop a photo, logo or screenshot.', 'Choose how many colours you want and copy any of them.', 'Press “{tool}” to download the palette files.'],
 		faq: [{ q: 'How are the colours chosen?', a: 'Pixels are grouped in the perceptual OKLab colour space: the most common colour comes first, then the most distinct colours that still cover a real part of the image, refined with k-means. They are sorted by how much of the image they cover.' }]
 	}
 });
