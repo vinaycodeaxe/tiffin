@@ -16,6 +16,8 @@ export const icons = new Set(
 	scan-face scan-text shapes shield-check shield-ellipsis sparkles stamp table text-search search
 	upload download share-2 x check chevron-down chevron-right chevron-left plus trash grip-vertical
 	settings sun moon monitor shield wifi-off plane cpu play square copy link folder-down rotate-ccw
+	table-cells-merge table-cells-split database-search columns-3 mail-open contact-round
+	calendar-plus paperclip image-off bell
 	info triangle-exclamation-point circle-check layers house wrench book-open zap eye pin pin-off
 	pencil external-link menu arrow-right arrow-up arrow-down heart hard-drive package refresh-cw file
 	file-image file-music file-play file-archive clipboard-paste wand-sparkles hand-heart git-branch

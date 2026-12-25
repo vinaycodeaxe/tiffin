@@ -282,6 +282,9 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		if (t.temporary && t.accepts.includes('*/*')) return 300;
 		if ((t.minFiles ?? 1) > 1) return filePriority.length;
 		if (t.accepts.includes('*/*')) return 200;
+		// Calendars and contacts are text too, but a tool made for them is a better match.
+		if (t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type)))
+			return 150;
 		// A ZIP is more often opened than turned from a chat into a PDF.
 		const popular = popularTools[t.category].indexOf(t.id);
 		return popular === -1 ? 100 : 50 + popular;
@@ -305,6 +308,8 @@ export function dropChoices(files: Pick<TFile, 'type'>[], flattenedFolder = fals
 		ids = single
 			? ['image.compress', 'brand-kit', 'form-upload-photo', 'product-photo-pack']
 			: ['pdf.from-images', 'scan-to-searchable-pdf', 'image.compress', 'product-photo-pack'];
+	} else if (!single && choices.has('data.merge-sheets')) {
+		ids = ['data.merge-sheets', 'data.compare-sheets', 'data.csv-clean', 'office.csv-to-excel'];
 	} else if (choices.has('data.csv-clean')) {
 		ids = ['data.csv-clean', 'data.csv-json', 'office.csv-to-excel', 'csv-to-api-json'];
 	} else if (choices.has('pdf.compress')) {

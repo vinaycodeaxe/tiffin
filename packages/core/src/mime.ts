@@ -108,7 +108,19 @@ const EXT_TO_MIME: Record<string, string> = {
 	htm: 'text/html',
 	markdown: 'text/markdown',
 	log: 'text/plain',
-	sha256: 'text/plain'
+	sha256: 'text/plain',
+	sqlite: 'application/vnd.sqlite3',
+	sqlite3: 'application/vnd.sqlite3',
+	db: 'application/vnd.sqlite3',
+	db3: 'application/vnd.sqlite3',
+	parquet: 'application/vnd.apache.parquet',
+	parq: 'application/vnd.apache.parquet',
+	eml: 'message/rfc822',
+	emlx: 'message/rfc822',
+	msg: 'application/vnd.ms-outlook',
+	vcf: 'text/vcard',
+	vcard: 'text/vcard',
+	ics: 'text/calendar'
 };
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -166,7 +178,13 @@ const MIME_TO_EXT: Record<string, string> = {
 	'application/vnd.oasis.opendocument.text': 'odt',
 	'application/vnd.oasis.opendocument.spreadsheet': 'ods',
 	'application/vnd.oasis.opendocument.presentation': 'odp',
-	'application/rtf': 'rtf'
+	'application/rtf': 'rtf',
+	'application/vnd.sqlite3': 'sqlite',
+	'application/vnd.apache.parquet': 'parquet',
+	'message/rfc822': 'eml',
+	'application/vnd.ms-outlook': 'msg',
+	'text/vcard': 'vcf',
+	'text/calendar': 'ics'
 };
 
 export function extOf(name: string): string {
@@ -274,10 +292,14 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 		if (ext in OFFICE_TYPES && !CFB_EXTS.has(ext)) return EXT_TO_MIME[ext]!;
 		return 'application/zip';
 	}
-	// OLE compound files: legacy Office documents, and password-protected OOXML files.
+	// OLE compound files: legacy Office documents, Outlook messages, and password-protected OOXML files.
 	if (startsWith(head, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) {
-		return ext in OFFICE_TYPES ? EXT_TO_MIME[ext]! : 'application/octet-stream';
+		return ext in OFFICE_TYPES || ext === 'msg' ? EXT_TO_MIME[ext]! : 'application/octet-stream';
 	}
+	if (ascii(head, 0, 16) === 'SQLite format 3\0') return 'application/vnd.sqlite3';
+	// Its write-ahead log, which belongs with a database and opens where that does.
+	if (startsWith(head, [0x37, 0x7f, 0x06, 0x82]) || startsWith(head, [0x37, 0x7f, 0x06, 0x83])) return 'application/vnd.sqlite3';
+	if (ascii(head, 0, 4) === 'PAR1' || ascii(head, 0, 4) === 'PARE') return 'application/vnd.apache.parquet';
 	if (ascii(head, 0, 5) === '{\\rtf') return 'application/rtf';
 	if (ascii(head, 0, 21) === 'age-encryption.org/v1') return 'application/x-age-encrypted';
 	if (ascii(head, 0, 4) === 'Rar!' && startsWith(head, [0x1a, 0x07], 4)) return 'application/vnd.rar';
@@ -297,6 +319,8 @@ export function sniffMime(head: Uint8Array, name = ''): string {
 	}
 	if (ext && EXT_TO_MIME[ext]) return EXT_TO_MIME[ext]!;
 	if (/^[[{]/.test(text)) return 'application/json';
+	if (/^BEGIN:VCARD/i.test(text)) return 'text/vcard';
+	if (/^BEGIN:VCALENDAR/i.test(text)) return 'text/calendar';
 	if (looksLikeText(head)) return 'text/plain';
 	return 'application/octet-stream';
 }

@@ -11,9 +11,19 @@
 		sort?: { col: number; dir: 1 | -1 } | null;
 		onsort?: (col: number) => void;
 		label?: string;
+		/** The number shown for a row, when it isn't its place in `rows`: a page of a longer table, say. */
+		numberOf?: (index: number) => number;
 	}
 
-	let { columns, rows, height = 420, sort = null, onsort, label = 'Data' }: Props = $props();
+	let {
+		columns,
+		rows,
+		height = 420,
+		sort = null,
+		onsort,
+		label = 'Data',
+		numberOf = (index) => index + 1
+	}: Props = $props();
 
 	const ROW = 34;
 	const OVERSCAN = 8;
@@ -94,7 +104,7 @@
 				</tr>{/if}
 			{#each visible as row, k (start + k)}
 				<tr aria-rowindex={start + k + 2}>
-					<td class="idx">{start + k + 1}</td>
+					<td class="idx">{numberOf(start + k)}</td>
 					{#each columns as _, c (c)}
 						{@const v = cell(row[c])}
 						<td

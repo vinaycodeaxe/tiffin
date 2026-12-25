@@ -13,7 +13,7 @@
 	}: {
 		takeFiles: () => TFile[];
 		title: string;
-		hint: string;
+		hint?: string;
 		accept?: string[];
 		onfile: (file: TFile) => void;
 		onreject: (message: string) => void;

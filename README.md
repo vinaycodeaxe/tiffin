@@ -2,7 +2,7 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-The catalogue has 217 tasks: 79 file transformations and 138 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+The catalogue has 225 tasks: 79 file transformations and 146 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
 Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. Each category has a page of its own, such as [PDF tools](https://tiffin.tools/tools/pdf). **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
 
@@ -26,6 +26,7 @@ These interactive tools work offline after first use. They are not recipe steps.
 - **Images and design:** browse and edit photos, pick exact colours, compare pixels, animate stills or inspect GIF frames, plan prints, split tiles and make contact sheets, sprite atlases or text art. Try colour keys, palettes, textures, SVG optimisation, local fonts and responsive CSS.
 - **Audio and video:** test a microphone, camera and speakers, inspect streams and spectrograms, trim pauses, edit sound or practise with a metronome. Reframe or retime a clip, or use Screen recording redactor to cover areas and mute selected times. Review the exported clip before saving.
 - **Text and development:** inspect Unicode, find repeated phrases, format captions, split threads, extract lists or make code snapshots. Check version ranges, prepare query strings and change descriptions, build ignore files or preview browser features and shortcuts.
+- **Spreadsheets and data files:** merge, compare or split Excel, ODS and CSV tables, open SQLite databases and Parquet files without changing them, convert contacts between vCard and tables, read saved .eml and .msg emails with remote pictures blocked, and make or check .ics calendar files. Codes keep their leading zeros and long numbers keep every digit.
 - **Data and daily work:** validate and edit tables, export SQL text, chart data, generate fictional records, calculate statistics, prepare an expense report or split a bill. CTF results cards export only the ranks, team aliases and scores you review and approve.
 - **Maths and time:** calculate fractions, integer properties, roots and scientific expressions. Draw names or numbers, spin a weighted wheel, time laps, add durations, plan splits or estimate fuel and electricity costs.
 - **Business and finance:** compare unit prices, margins, break-even points, pay and freelance rates. Estimate campaign results, revenue, returns, savings and purchasing power, or prepare a purchase order or packing list.

@@ -149,6 +149,35 @@ it('separates audio inspection, editing and practice from the existing converter
 	expect(sound('audio/wav', 'audio/wav')).toEqual([]);
 });
 
+it('finds the spreadsheet, database, email, contact and calendar tools by what people type', () => {
+	const jobs: Record<string, string[]> = {
+		'data.merge-sheets': [
+			'merge excel files',
+			'combine csv files',
+			'merge excel',
+			'join spreadsheets'
+		],
+		'data.compare-sheets': ['compare excel files', 'excel diff', 'compare two excel sheets'],
+		'data.split-sheet': ['split excel file', 'split csv', 'split excel sheet into multiple files'],
+		'data.sqlite': ['open db file', 'sqlite viewer', 'db viewer', 'sqlite to csv'],
+		'data.parquet': ['open parquet file', 'parquet to csv', 'parquet viewer'],
+		'data.contacts': ['vcf to csv', 'csv to vcf', 'vcf to excel', 'open vcf file'],
+		'archive.email': ['open eml file', 'open msg file', 'eml to pdf', 'msg viewer'],
+		'utility.calendar': ['ics file', 'csv to ics', 'create ics', 'open ics file']
+	};
+	for (const [id, queries] of Object.entries(jobs))
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+	// The tools that had these jobs before keep them.
+	for (const [query, id] of [
+		['csv to json', 'data.csv-json'],
+		['csv to pdf', 'data.to-pdf'],
+		['sql', 'data.sql'],
+		['merge pdf', 'pdf.merge'],
+		['split pdf', 'pdf.split']
+	] as const)
+		expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+});
+
 it('distinguishes timed covers, spatial crops, retiming and trim for single supported clips', () => {
 	for (const [id, queries] of [
 		['media.redact', ['redact video', 'screen recording redaction', 'mask video']],
@@ -242,6 +271,14 @@ describe('file suggestions', () => {
 				'csv-to-api-json'
 			])
 		);
+		const xlsx = registry
+			.require('data.convert')
+			.accepts.find((type) => /spreadsheetml/.test(type))!;
+		expect(goals('text/csv', xlsx)).toEqual(['data.merge-sheets', 'data.compare-sheets']);
+		expect(goals('text/csv', 'text/csv', 'text/csv').slice(0, 2)).toEqual([
+			'data.merge-sheets',
+			'data.csv-clean'
+		]);
 		expect(goals('text/csv', 'text/csv')).not.toContain('data.csv-json');
 		expect(goals('image/png', 'application/pdf')).toEqual([]);
 		expect(goals('video/mp4')).toContain('media.redact');
@@ -311,6 +348,15 @@ describe('file suggestions', () => {
 		expect(next(jpg)).not.toContain('pdf.edit-sign');
 		expect(next('image/png')[0]).toBe('pdf.edit-sign');
 	});
+	it('leads databases, emails, contacts and calendars to the tools that open them', () => {
+		const sqlite = 'application/vnd.sqlite3';
+		expect(suggest(sqlite, sqlite).tools[0]).toBe('data.sqlite');
+		expect(suggest('application/vnd.apache.parquet').tools[0]).toBe('data.parquet');
+		expect(suggest('application/vnd.ms-outlook').tools[0]).toBe('archive.email');
+		expect(suggest('text/vcard', 'text/vcard').tools[0]).toBe('data.contacts');
+		expect(suggest('text/calendar').tools[0]).toBe('utility.calendar');
+	});
+
 	it('respects both file count limits and does not send batches to a single-file studio', () => {
 		const pdf = 'application/pdf';
 		const single = suggest(pdf);

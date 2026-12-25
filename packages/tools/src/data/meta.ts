@@ -1,5 +1,7 @@
 import { defineTool } from '../lib/util';
 
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const spreadsheets = [XLSX, 'application/vnd.ms-excel', 'application/vnd.ms-excel.sheet.macroEnabled.12', 'application/vnd.ms-excel.sheet.binary.macroEnabled.12', 'application/vnd.oasis.opendocument.spreadsheet', 'text/csv', 'text/tab-separated-values'];
 const tabular = ['text/csv', 'text/tab-separated-values', 'application/json', 'application/yaml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
 export const convert = defineTool({
@@ -122,6 +124,226 @@ export const toPdf = defineTool({
 		answer: 'Turn CSV, TSV and JSON tables — or the first sheet of an Excel file — into tidy PDFs: columns sized to their content, long text wrapped, numbers right-aligned, the header row repeated on every page and pages numbered — without uploading your data.',
 		steps: ['Drop an .xlsx, .csv or .json file.', 'Pick orientation, page size and text size (Automatic picks landscape for wide tables).', 'Press Run and save the PDF.'],
 		limits: ['Only the first sheet of an Excel file is printed, without its colours or formulas.', 'The built-in PDF font covers Latin text: ₹ prints as “Rs.”, other scripts as “?”.']
+	}
+});
+
+export const mergeSheets = defineTool({
+	id: 'data.merge-sheets',
+	version: 1,
+	title: 'Merge spreadsheets',
+	summary: 'Combine Excel, ODS and CSV files into one table by column name, or into one workbook.',
+	category: 'data',
+	keywords: ['merge excel files', 'combine excel files', 'merge csv', 'combine csv files', 'merge sheets', 'combine worksheets', 'join spreadsheets', 'append', 'consolidate', 'stack tables', 'xlsx', 'xls', 'ods'],
+	icon: 'table-cells-merge',
+	kind: 'studio',
+	accepts: spreadsheets,
+	produces: [XLSX, 'text/csv'],
+	batch: 'none',
+	maxFiles: 50,
+	env: 'main',
+	ui: 'merge-sheets',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Merge Excel, ODS and CSV files into one',
+		answer: 'Combine several Excel, ODS or CSV files, or the sheets of one workbook, into a single table by matching column names. Codes keep their leading zeros and long numbers keep every digit.',
+		steps: [
+			'Choose the files. Tick the sheets to use and check which row holds the headings.',
+			'Look at the columns that only some tables have. Keep each one, put it in another column or leave it out.',
+			'Check the preview and save one Excel or CSV table, or one workbook with a sheet for each table.'
+		],
+		limits: [
+			'Up to 50 files of 100 MB and 2 million cells in all. On phones and tablets: 40 MB and 500,000 cells.',
+			'Copies values, dates and number formats. Formulas are replaced by their last saved results. Colours, charts, merged cells and comments are left behind.',
+			'Files protected with a password have to be saved without it first.'
+		],
+		faq: [
+			{ q: 'Do the columns have to be in the same order?', a: 'No. They’re matched by name, wherever they are. “Order ID”, “order_id” and “ORDER-ID” count as one name.' },
+			{ q: 'How do I know which file a row came from?', a: 'Keep the source column on. It puts the file name, and the sheet name if a file has several, next to every row.' }
+		]
+	}
+});
+
+export const compareSheets = defineTool({
+	id: 'data.compare-sheets',
+	version: 1,
+	title: 'Compare spreadsheets',
+	summary: 'See which rows and cells changed between two versions of an Excel, ODS or CSV table.',
+	category: 'data',
+	keywords: ['compare excel files', 'excel diff', 'csv diff', 'compare csv files', 'find differences', 'compare two sheets', 'spreadsheet compare', 'reconcile', 'added rows', 'removed rows', 'changed cells'],
+	icon: 'file-diff',
+	kind: 'studio',
+	accepts: spreadsheets,
+	produces: [XLSX, 'text/csv'],
+	batch: 'none',
+	maxFiles: 2,
+	env: 'main',
+	ui: 'compare-sheets',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Compare two Excel or CSV files and see what changed',
+		answer: 'Compare two Excel, ODS or CSV tables row by row. Rows are matched by an ID or by position, so you see what was added, removed and changed even when the order is different.',
+		steps: [
+			'Choose the earlier table and the later one. Two sheets of one workbook work too.',
+			'Choose the columns that identify a row, such as an order number, or match rows by position.',
+			'Read the changes on the page, or save them as an Excel or CSV report.'
+		],
+		limits: [
+			'Up to 100 MB for each file and 2 million cells in all. On phones and tablets: 40 MB and 500,000 cells.',
+			'Compares values, not formulas, colours or comments. Columns are matched by name.',
+			'If a key appears more than once in a table, its rows are listed separately. Pairing them would be a guess.'
+		],
+		faq: [
+			{ q: 'Is 1.50 the same as 1.5?', a: 'Yes, unless you turn off “Compare numbers by value”. Codes such as 007 and 7 are always different.' }
+		]
+	}
+});
+
+export const splitSheet = defineTool({
+	id: 'data.split-sheet',
+	version: 1,
+	title: 'Split spreadsheet',
+	summary: 'Cut an Excel, ODS or CSV file into several by a column’s values, by rows or by sheet.',
+	category: 'data',
+	keywords: ['split excel file', 'split csv', 'split excel sheet into multiple files', 'separate sheets', 'one file per sheet', 'split by column value', 'divide rows', 'chunk csv', 'large csv', 'break up spreadsheet'],
+	icon: 'table-cells-split',
+	kind: 'studio',
+	accepts: spreadsheets,
+	produces: [XLSX, 'text/csv', 'application/zip'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'split-sheet',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Split an Excel or CSV file into several files',
+		answer: 'Make a separate file for each city, customer or month in a column, for every so many rows, or for each sheet. Every file starts with the headings, and all of them come in one ZIP.',
+		steps: [
+			'Choose a file, then the sheet and the row with the headings.',
+			'Split by the values in a column, by a number of rows, or into one file for each sheet.',
+			'Check the names and row counts, then save one part or all of them.'
+		],
+		limits: [
+			'Up to 1,000 parts from a file of 100 MB and 2 million cells. On phones and tablets: 40 MB and 500,000 cells.',
+			'Values that differ only in spaces, or in capitals if you choose that, go into the same file.',
+			'Formulas are replaced by their last saved results. Colours, charts and comments are left behind.'
+		]
+	}
+});
+
+export const sqlite = defineTool({
+	id: 'data.sqlite',
+	version: 1,
+	title: 'SQLite viewer',
+	summary: 'Open a .db or .sqlite file to browse, search and query it. The file never changes.',
+	category: 'data',
+	keywords: ['open db file', 'sqlite browser', 'db viewer', 'open sqlite file', 'sqlite to csv', 'database viewer', 'sqlite3', 'view database', 'schema', 'db to excel', 'read-only'],
+	icon: 'database-search',
+	kind: 'studio',
+	accepts: ['application/vnd.sqlite3'],
+	produces: ['text/csv', 'application/json'],
+	batch: 'none',
+	maxFiles: 2,
+	env: 'main',
+	ui: 'sqlite',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'SQLite viewer: open .db and .sqlite files',
+		answer: 'Open a SQLite database without installing anything. See its tables, views, indexes and schema, search the rows, run SELECT queries and save the results as CSV or JSON. The file is only read.',
+		steps: [
+			'Choose a .db, .sqlite or .sqlite3 file. If there’s a file with the same name and -wal at the end, choose both.',
+			'Pick a table to browse its rows. Search looks in every column.',
+			'Use the Query tab for a SELECT of your own, then save the rows as CSV or JSON.'
+		],
+		limits: [
+			'Reads the parts it needs straight from the file, so large databases open quickly. One export can be up to 500 MB.',
+			'Can’t open encrypted databases, such as SQLCipher files, or ones that store text as UTF-16.',
+			'Tables that need an extension SQLite doesn’t come with can’t be read. The others can.'
+		],
+		faq: [
+			{ q: 'Why are the latest changes missing?', a: 'Many apps write new changes to a second file first, with the same name and -wal at the end. Choose it together with the database. If you can’t find it, close the app properly and copy the database again.' },
+			{ q: 'How is this different from SQL on files?', a: 'SQL on files turns CSV, JSON and Excel files into tables you can query. This opens a database that already exists.' }
+		]
+	}
+});
+
+export const parquet = defineTool({
+	id: 'data.parquet',
+	version: 1,
+	title: 'Parquet viewer',
+	summary: 'See a Parquet file’s schema, row groups and rows, and save them as CSV or JSON.',
+	category: 'data',
+	keywords: ['open parquet file', 'parquet to csv', 'parquet reader', 'parquet to json', 'parquet schema', 'apache parquet', 'columnar', 'snappy', 'zstd', 'row groups', 'duckdb', 'pandas'],
+	icon: 'columns-3',
+	kind: 'studio',
+	accepts: ['application/vnd.apache.parquet'],
+	produces: ['text/csv', 'application/json'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'parquet',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Parquet viewer: open .parquet files and save as CSV',
+		answer: 'Look inside a Parquet file without Python or a database: its schema, row groups, compression and rows. Choose the columns you need and save them as CSV or JSON.',
+		steps: [
+			'Choose a .parquet file.',
+			'Look through the rows, or open Schema and Storage to see types, row groups and compression.',
+			'Tick the columns to keep and save them as CSV or JSON.'
+		],
+		limits: [
+			'Reads only the parts of the file that hold what you’re looking at. One export can be up to 500 MB.',
+			'Opens files compressed with Snappy, Gzip, Zstandard, Brotli or LZ4, and uncompressed ones. Encrypted files can’t be opened.',
+			'Decimals, dates, times and 64-bit integers keep every digit. In JSON, integers of more than 15 digits are text.'
+		]
+	}
+});
+
+export const contacts = defineTool({
+	id: 'data.contacts',
+	version: 1,
+	title: 'Contacts converter',
+	summary: 'Turn VCF contacts into Excel or CSV and back, and review duplicates.',
+	category: 'data',
+	keywords: ['vcf to csv', 'vcf to excel', 'csv to vcf', 'excel to vcf', 'vcard converter', 'open vcf file', 'contacts to excel', 'phone contacts', 'google contacts', 'outlook contacts', 'merge duplicate contacts', 'vcard 2.1', 'vcard 3.0', 'vcard 4.0'],
+	icon: 'contact-round',
+	kind: 'studio',
+	accepts: ['text/vcard', ...spreadsheets],
+	produces: ['text/vcard', XLSX, 'text/csv'],
+	batch: 'none',
+	maxFiles: 500,
+	env: 'main',
+	ui: 'contacts',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'VCF to CSV or Excel, and back',
+		answer: 'Turn a phone’s .vcf contacts into an Excel or CSV table, or a table into contacts a phone can import. Names in Hindi, Tamil and other scripts stay readable, and numbers keep their + and zeros.',
+		steps: [
+			'Choose .vcf files, or an Excel or CSV table with a row for each person.',
+			'For a table, check what each column holds. Then look at the possible duplicates and merge the ones that are the same person.',
+			'Save as a vCard, Excel or CSV, or in the layout Google Contacts or Outlook expects.'
+		],
+		limits: [
+			'Up to 50,000 contacts at a time. Reads vCard 2.1, 3.0 and 4.0, including older encodings.',
+			'Tables have no place for photos. A vCard keeps them.',
+			'If Excel has already turned a number into something like 9.19877E+11, its last digits are gone from the file. Those rows are listed.',
+			'Nothing is saved or remembered until you choose to.'
+		],
+		faq: [
+			{ q: 'Which vCard version should I choose?', a: '3.0 works with iPhone, Android, Google Contacts and most other apps. Some older phones only read 2.1.' },
+			{ q: 'Are duplicates merged for me?', a: 'No. Family members can share a number, so contacts are only merged when you say so. You can undo a merge.' }
+		]
 	}
 });
 

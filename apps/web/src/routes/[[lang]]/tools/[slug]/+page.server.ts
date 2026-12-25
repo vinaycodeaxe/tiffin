@@ -119,6 +119,8 @@ const related: Record<string, string[]> = {
 	],
 	'data.csv-studio': [
 		'data.csv-validator',
+		'data.merge-sheets',
+		'data.compare-sheets',
 		'data.to-sql',
 		'data.table-chart',
 		'calc.statistics',
@@ -135,8 +137,60 @@ const related: Record<string, string[]> = {
 		'data.ctf-results'
 	],
 	'data.to-sql': ['data.csv-studio', 'data.json-studio', 'data.csv-validator', 'data.sql'],
-	'data.sql': ['data.to-sql', 'data.csv-studio', 'data.json-studio', 'data.table-chart'],
-	'data.convert': ['data.to-sql', 'data.csv-studio', 'data.json-studio', 'data.to-pdf'],
+	'data.sql': [
+		'data.sqlite',
+		'data.parquet',
+		'data.to-sql',
+		'data.csv-studio',
+		'data.json-studio',
+		'data.table-chart'
+	],
+	'data.convert': [
+		'data.merge-sheets',
+		'data.split-sheet',
+		'data.to-sql',
+		'data.csv-studio',
+		'data.json-studio',
+		'data.to-pdf'
+	],
+	'data.csv-clean': [
+		'data.merge-sheets',
+		'data.compare-sheets',
+		'data.csv-validator',
+		'data.csv-studio'
+	],
+	'data.merge-sheets': [
+		'data.split-sheet',
+		'data.compare-sheets',
+		'data.csv-clean',
+		'data.convert',
+		'data.sql'
+	],
+	'data.compare-sheets': [
+		'data.merge-sheets',
+		'data.split-sheet',
+		'dev.diff',
+		'data.csv-validator',
+		'data.csv-studio'
+	],
+	'data.split-sheet': [
+		'data.merge-sheets',
+		'data.compare-sheets',
+		'data.convert',
+		'data.csv-studio',
+		'archive.zip'
+	],
+	'data.sqlite': ['data.sql', 'data.parquet', 'data.csv-studio', 'data.to-sql'],
+	'data.parquet': ['data.sqlite', 'data.sql', 'data.csv-studio', 'data.convert'],
+	'data.contacts': [
+		'utility.qr',
+		'utility.calendar',
+		'archive.email',
+		'data.csv-studio',
+		'data.merge-sheets'
+	],
+	'archive.email': ['data.contacts', 'utility.calendar', 'archive.zip', 'pdf.merge'],
+	'utility.calendar': ['dev.timestamp', 'data.contacts', 'dev.cron', 'archive.email'],
 	'data.ctf-results': [
 		'data.csv-validator',
 		'data.table-chart',
@@ -197,7 +251,7 @@ const related: Record<string, string[]> = {
 		'dev.base',
 		'calc.number-words'
 	],
-	'dev.timestamp': ['calc.duration', 'utility.timer', 'calc.age', 'dev.cron'],
+	'dev.timestamp': ['calc.duration', 'utility.calendar', 'utility.timer', 'calc.age', 'dev.cron'],
 	'dev.base': ['calc.integers', 'calc.units', 'calc.scientific'],
 	'calc.duration': ['utility.timer', 'calc.pace', 'dev.timestamp', 'calc.units'],
 	'utility.timer': [

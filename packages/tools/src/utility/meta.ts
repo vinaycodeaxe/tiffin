@@ -59,6 +59,44 @@ export const qr = defineTool({
 	}
 });
 
+export const calendar = defineTool({
+	id: 'utility.calendar',
+	version: 1,
+	title: 'Calendar file maker',
+	summary: 'Make .ics events with time zones, repeats and reminders, or check a calendar file.',
+	category: 'utility',
+	keywords: ['ics file', 'create ics', 'ical', 'icalendar', 'csv to ics', 'excel to calendar', 'calendar invite', 'add to calendar', 'ics validator', 'ics viewer', 'open ics file', 'recurring event', 'time zone', 'reminder'],
+	icon: 'calendar-plus',
+	kind: 'studio',
+	accepts: ['text/calendar', 'text/csv', 'text/tab-separated-values', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+	produces: ['text/calendar'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'calendar',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'ICS file maker: calendar events from a form or CSV',
+		answer: 'Make an .ics file that Google Calendar, Outlook and Apple Calendar can open, one event at a time or from a CSV or Excel table. A 9:00 meeting stays at 9:00 where it happens, even after the clocks change.',
+		steps: [
+			'Fill in an event, or choose a table with a row for each one.',
+			'Set the time zone, and repeats and reminders if you need them. The next dates show in your own time too.',
+			'Save the .ics file and open it in your calendar. To look inside a file you were sent, use Check a file.'
+		],
+		limits: [
+			'Up to 2,000 events in a file you make. Checks files up to 20 MB.',
+			'Makes events for your own calendar. It doesn’t send invitations or collect replies.',
+			'Some calendar apps ignore the reminders in a file and use their own.'
+		],
+		faq: [
+			{ q: 'What happens when the clocks change?', a: 'The event keeps its local time. The file includes the time zone’s rules, so calendar apps that don’t know the zone by name get it right too.' },
+			{ q: 'Can I correct an event and open the file again?', a: 'Yes. Change the event while it’s still in the list here and save again. It keeps its ID, so most calendar apps update it instead of adding a second one.' }
+		]
+	}
+});
+
 export const barcode = defineTool({
 	id: 'utility.barcode',
 	version: 1,
