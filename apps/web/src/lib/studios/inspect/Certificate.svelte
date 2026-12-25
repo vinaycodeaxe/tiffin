@@ -487,15 +487,15 @@
 						{#each section.rows as r, j (j)}
 							<div>
 								<dt>{r.name}</dt>
-								<dd class:mono={r.code}>
+								<dd>
 									{#each r.values as value, k (k)}
-										<span dir={r.code ? 'ltr' : 'auto'}>{value}</span>
+										<span class:mono={r.code} dir={r.code ? 'ltr' : 'auto'}>{value}</span>
 									{/each}
 									{#if r.copy}
 										<CopyButton
 											text={r.values[0]!}
 											variant="ghost"
-											ariaLabel={tr('Copy {name}', { name: r.name })}
+											ariaLabel={tr('Copy {label}', { label: r.name })}
 										/>
 									{/if}
 								</dd>
@@ -632,7 +632,7 @@
 	.save {
 		margin-top: var(--s-3);
 	}
-	dd.mono {
+	dd .mono {
 		font-size: var(--fs-14);
 	}
 	.problems {

@@ -534,7 +534,7 @@
 		overflow: auto;
 		border: 1px solid var(--line-strong);
 		border-radius: var(--r-input);
-		background: var(--tile);
+		background: var(--surface);
 	}
 	.sheet:focus-within {
 		outline: 2px solid var(--focus);
