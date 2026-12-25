@@ -1,4 +1,4 @@
-import type { BrowserContext } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 /** A tab that keeps a database open whatever happens, as older versions of the app do. */
 export async function holdOpen(context: BrowserContext, database: string, store: string) {
@@ -22,4 +22,10 @@ export async function holdOpen(context: BrowserContext, database: string, store:
 	);
 	/** How many items the store holds now. */
 	return () => count.evaluate((read) => read());
+}
+
+/** The list of the private notepad's notes. On a phone it takes turns with the open note. */
+export async function showNotes(page: Page) {
+	const back = page.getByRole('button', { name: 'All notes', exact: true });
+	if (await back.isVisible()) await back.click();
 }

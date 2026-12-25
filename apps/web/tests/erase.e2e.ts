@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { holdOpen } from './storage';
+import { holdOpen, showNotes } from './storage';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const note = (page: Page) => page.getByLabel('Your note', { exact: true });
@@ -37,6 +37,7 @@ test('“Erase everything” asks first, then deletes notes and flashcards in ev
 	await expect(row(other, 'Private notepad')).toContainText('1 saved');
 	await expect(row(other, 'Flashcard decks')).toContainText('1 saved');
 	// What's written while the Privacy center is open counts too.
+	await showNotes(page);
 	await button(page, 'New note').click();
 	await write(page, 'canary, the second');
 	await expect(row(other, 'Private notepad')).toContainText('2 saved');

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { downloaded, expect, test } from './fixtures';
 import { layout } from './layout';
 import { narrow } from './publishing';
+import { showNotes } from './storage';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
@@ -14,11 +15,6 @@ test.describe('private notepad', () => {
 		await expect(page.getByLabel('Your note', { exact: true })).toBeVisible();
 	};
 	const saved = (page: Page) => expect(page.getByText('Saved in this browser')).toBeVisible();
-	/** On a phone the list and the open note take turns. */
-	const showList = async (page: Page) => {
-		const back = button(page, 'All notes');
-		if (await back.isVisible()) await back.click();
-	};
 
 	test('keeps notes between visits, finds them, and moves them in a backup', async ({ page }) => {
 		await open(page);
@@ -26,7 +22,7 @@ test.describe('private notepad', () => {
 		const note = page.getByLabel('Your note', { exact: true });
 		await note.fill('Shopping list\nrice, dal');
 		await saved(page);
-		await showList(page);
+		await showNotes(page);
 		await button(page, 'New note').click();
 		await note.fill('Résumé draft\nkamal-canary');
 		await saved(page);
@@ -37,7 +33,7 @@ test.describe('private notepad', () => {
 
 		await page.reload();
 		await page.locator('html[data-ready]').waitFor({ state: 'attached' });
-		await showList(page);
+		await showNotes(page);
 		const list = page.getByRole('region', { name: 'Your notes', exact: true });
 		await expect(list.getByRole('listitem')).toHaveCount(2);
 		await page.getByLabel('Search notes').fill('RESUME canary');
@@ -53,7 +49,7 @@ test.describe('private notepad', () => {
 		const file = await downloaded(backup);
 		await button(page, 'Delete all notes').click();
 		await button(page, 'Delete all').click();
-		await showList(page);
+		await showNotes(page);
 		await expect(list).toContainText('No saved notes yet');
 		const load = () =>
 			page.locator('input[type=file]').setInputFiles({
@@ -76,14 +72,14 @@ test.describe('private notepad', () => {
 		await saved(page);
 		await button(page, 'Delete').click();
 		await button(page, 'Undo').click();
-		await showList(page);
+		await showNotes(page);
 		const item = page.getByRole('button', { name: /^From the first tab/ });
 		await item.click();
 
 		const other = await context.newPage();
 		await other.goto(page.url());
 		await other.locator('html[data-ready]').waitFor({ state: 'attached' });
-		await showList(other);
+		await showNotes(other);
 		await other.getByRole('button', { name: /^From the first tab/ }).click();
 		const twin = other.getByLabel('Your note', { exact: true });
 		await twin.fill('Changed in the second tab');
@@ -104,7 +100,7 @@ test.describe('private notepad', () => {
 		await expect(page.getByRole('alert')).toContainText('Text unchanged');
 		await expect(note).toHaveValue('An older note');
 
-		await showList(page);
+		await showNotes(page);
 		await button(page, 'New note').click();
 		await page.evaluate(() => {
 			// eslint-disable-next-line @typescript-eslint/unbound-method -- put back below
@@ -132,7 +128,7 @@ test.describe('private notepad', () => {
 		expect(String(await downloaded(backup))).toContain('unsaved-canary');
 
 		// Other notes still open, and deleting one makes room.
-		await showList(page);
+		await showNotes(page);
 		await page.getByRole('button', { name: /^An older note/ }).click();
 		await expect(note).toHaveValue('An older note');
 		await page.evaluate(() => dispatchEvent(new Event('room')));
