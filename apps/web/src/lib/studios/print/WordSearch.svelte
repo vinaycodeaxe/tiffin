@@ -33,13 +33,13 @@
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	const examples = [
 		{
-			label: 'English example',
+			label: 'English sample',
 			title: 'Animals',
 			words:
 				'tiger\nelephant\npeacock\nleopard\nmonkey\nrhino\ncobra\nbear\nwolf\ncrane\ndeer\nlion'
 		},
 		{
-			label: 'Hindi example',
+			label: 'Hindi sample',
 			title: 'जानवर और पक्षी',
 			words: 'मोर\nहाथी\nबाघ\nखरगोश\nचिड़िया\nबंदर\nगिलहरी\nकबूतर\nतितली\nमछली'
 		}
@@ -159,7 +159,7 @@
 				</label>
 				<div class="row">
 					{#each examples as sample, i (sample.label)}
-						<Button size="sm" onclick={() => example(i)}>{tr(sample.label)}</Button>
+						<Button size="sm" icon="play" onclick={() => example(i)}>{tr(sample.label)}</Button>
 					{/each}
 					{#if text}
 						<Button size="sm" variant="ghost" icon="x" onclick={() => (text = '')}>

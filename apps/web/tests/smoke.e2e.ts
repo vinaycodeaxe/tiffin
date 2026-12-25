@@ -813,7 +813,7 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		{
 			what: 'puzzle preview',
 			path: 'tools/word-search-maker',
-			use: (page) => page.getByRole('button', { name: 'Hindi example' }).click(),
+			use: (page) => page.getByRole('button', { name: 'Hindi sample' }).click(),
 			shows: (page) => page.getByRole('img', { name: 'Puzzle with 10 hidden words' })
 		}
 	];

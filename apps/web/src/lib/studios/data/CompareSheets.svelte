@@ -339,7 +339,7 @@
 				{#if chosen.before && chosen.after}
 					<Button icon="arrow-left-right" onclick={swap}>{tr('Swap')}</Button>
 				{/if}
-				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start again')}</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start over')}</Button>
 			{/if}
 		</div>
 

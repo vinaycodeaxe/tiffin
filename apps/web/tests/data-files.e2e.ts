@@ -116,7 +116,7 @@ test('merges Excel and CSV files by column name and keeps every digit @smoke', a
 
 	await picker(page).setInputFiles(upload('broken.xlsx', 'PK\u0003\u0004 not a workbook'));
 	await expect(page.getByRole('alert')).toContainText('Couldn’t read “broken.xlsx”');
-	await button(page, 'Start again').press('Enter');
+	await button(page, 'Start over').press('Enter');
 	await expect(page.getByRole('heading', { name: 'Merged result' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Files to merge' })).toBeFocused();
 });

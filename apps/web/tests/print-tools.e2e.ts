@@ -79,7 +79,7 @@ test('a word search hides each word where its answers say @smoke', async ({ page
 	await page.goto('tools/word-search-maker');
 	const preview = region(page, 'Puzzle preview');
 	await choice(page, 'Paper size').selectOption({ label: 'A4' });
-	await button(page, 'Hindi example').click();
+	await button(page, 'Hindi sample').click();
 	await expect(preview).toContainText('10 words hidden in 12 × 12 letters');
 	await page.getByText('Answers as text').click();
 	const copied = await captureClipboard(page);
@@ -312,7 +312,7 @@ const tools: Record<string, (page: Page) => Promise<unknown>> = {
 		await save(page, 'Download paper PDF');
 	},
 	'word-search-maker': async (page) => {
-		await button(page, 'Hindi example').click();
+		await button(page, 'Hindi sample').click();
 		await expect(region(page, 'Puzzle preview')).toContainText('10 words hidden');
 		await save(page, 'Download puzzle PDF');
 	},

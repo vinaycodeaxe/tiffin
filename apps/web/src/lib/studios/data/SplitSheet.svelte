@@ -240,7 +240,7 @@
 				</label>
 			{/if}
 			<div class="actions">
-				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start again')}</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start over')}</Button>
 			</div>
 		{/if}
 	</section>

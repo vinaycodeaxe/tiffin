@@ -308,7 +308,7 @@
 		{:else if started}
 			<p role="alert">{tr(made.error)}</p>
 		{:else}
-			<p>{tr('Enter your name to see the signature, or try the example.')}</p>
+			<p>{tr('Enter your name to see the signature, or try a sample.')}</p>
 		{/if}
 	{/snippet}
 </Desk>
