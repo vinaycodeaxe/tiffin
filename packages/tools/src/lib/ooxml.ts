@@ -217,7 +217,7 @@ export class OfficePackage {
 		try {
 			entries = unzipSync(bytes, {
 				filter: (info) => {
-					if (media.size + texts.size > PARTS_LIMIT) throw new ToolError('This file has too many parts to open here.');
+					if (media.size + texts.size > PARTS_LIMIT) throw new ToolError('This file has too many parts to open here.', 'Split it into smaller files first.');
 					if (!/\.(?:xml|rels)$/i.test(info.name)) {
 						media.set(keyOf(info.name), info);
 						return false;

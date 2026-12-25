@@ -93,6 +93,26 @@ describe('PDF functions', () => {
 	it('refuses programs that are broken or never end', async () => {
 		await expect(evaluate((doc) => stream(doc, '{ pop pop }', { FunctionType: 4, Domain: [0, 1], Range: [0, 1] }), [0.5])).rejects.toThrow(/underflow/);
 		await expect(evaluate((doc) => stream(doc, '{ 1 ', { FunctionType: 4, Domain: [0, 1], Range: [0, 1] }), [0.5])).rejects.toThrow(/Unfinished/);
+		// Each step doubles the stack, which would soon fill the memory.
+		const growing = Array.from({ length: 40 }, (_, i) => `${2 ** i} copy`).join(' ');
+		await expect(evaluate((doc) => stream(doc, `{ ${growing} }`, { FunctionType: 4, Domain: [0, 1], Range: [0, 1] }), [0.5])).rejects.toThrow(/overflow/);
+	});
+});
+
+describe('reading compressed data', () => {
+	it.each([1, 2, 4, 8, 16])('undoes TIFF differences of %i bits', async (bits) => {
+		const [columns, colors, rows] = [5, 3, 4];
+		const values = Array.from({ length: rows * columns * colors }, (_, i) => (i * 7919 + 13) % 2 ** bits);
+		/** Values as rows of whole bytes. */
+		const pack = (list: number[]) =>
+			Array.from({ length: rows }, (_, row) =>
+				list.slice(row * columns * colors, (row + 1) * columns * colors).map((v) => v.toString(2).padStart(bits, '0')).join('').replace(/(.{1,8})/g, '$1,').split(',').slice(0, -1).map((byte) => parseInt(byte.padEnd(8, '0'), 2))
+			).flat();
+		const stored = values.map((v, i) => (i % (columns * colors) < colors ? v : (v - values[i - colors]! + 2 ** bits) % 2 ** bits));
+		const { context } = await PDFDocument.create({ updateMetadata: false });
+		const read = (parms: object) => decodeStream(context.flateStream(Uint8Array.from(pack(stored)), { DecodeParms: { Predictor: 2, Columns: columns, Colors: colors, BitsPerComponent: bits, ...parms } }));
+		expect([...read({})!.bytes]).toEqual(pack(values));
+		expect(read({ BitsPerComponent: 5 })).toEqual({ bytes: new Uint8Array(), whole: false });
 	});
 });
 
@@ -198,6 +218,45 @@ describe('PDF print colours', () => {
 		await recolour(doc, 'invert', { paper: true });
 		expect(text(page)).toMatch(/^q 0 g 0 0 200 200 re f Q 1 g 1 G/);
 		expect((await PDFDocument.load(await doc.save())).getPageCount()).toBe(2);
+	});
+
+	it('leaves a colour it can’t work out exactly as it was, and changes everything around it', async () => {
+		const spot = (doc: PDFDocument, program: string) => ['Separation', 'Brass', 'DeviceRGB', stream(doc, program, { FunctionType: 4, Domain: [0, 1], Range: [0, 1, 0, 1, 0, 1] })];
+		const content = '/Bad cs 0.5 scn 0 0 50 50 re f 1 0 0 rg 60 0 50 50 re f /Some cs 0.9 scn 0 60 50 50 re f 0.2 scn 60 60 50 50 re f';
+		const resources = (doc: PDFDocument) => ({
+			ColorSpace: {
+				// Too little on its stack: it fails only once it is used.
+				Bad: spot(doc, '{ add mul }'),
+				// Works for some values and not for others.
+				Some: spot(doc, '{ dup 0.5 lt { pop add } { dup dup } ifelse }')
+			}
+		});
+		const grey = await drawn(content, resources);
+		expect((await recolour(grey.doc, 'grey')).unchanged).toBeGreaterThan(0);
+		expect(text(grey.page)).toMatch(/^\/Bad cs 0\.5 scn 0 0 50 50 re f 0\.\d+ g 60 0 50 50 re f \S+ g 0\.\d+ g 0 60 50 50 re f \/Some cs 0\.2 scn 60 60 50 50 re f/);
+		const plain = await drawn(content, resources);
+		await recolour(plain.doc, 'bw');
+		expect(text(plain.page)).not.toMatch(/ cs | scn /);
+	});
+
+	it('changes nothing on a page it can’t read, and only skips a note or picture that is damaged', async () => {
+		const broken = await drawn('1 0 0 rg 0 0 50 50 re f');
+		broken.page.node.set(PDFName.Resources, broken.doc.context.obj([1, 2]) as never);
+		const before = broken.page.node.Contents();
+		await expect(recolour(broken.doc, 'grey')).rejects.toThrow();
+		expect(broken.page.node.Contents()).toBe(before);
+
+		const { doc, page } = await drawn('/Photo Do 1 0 0 rg 0 0 50 50 re f', (d) => ({
+			XObject: { Photo: d.context.register(d.context.stream(new Uint8Array(20), { Type: 'XObject', Subtype: 'Image', Width: 4, Height: 4, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, Filter: 'DCTDecode' } as never)) }
+		}));
+		page.node.set(PDFName.Annots, doc.context.obj([{ Type: 'Annot', Subtype: 'Square', Rect: [0, 0, 9, 9], AP: { N: { On: [1] } } }, null, 3] as never));
+		const report = await recolour(doc, 'grey', {}, {
+			open: async () => ({ read: () => Promise.reject(new RangeError('Out of memory')), close: async () => {} }),
+			jpeg: async () => new Uint8Array()
+		});
+		expect(report).toMatchObject({ pictures: 0, unchanged: 1 });
+		expect(text(page)).toMatch(/0\.\d+ g 0 0 50 50 re f/);
+		expect((await PDFDocument.load(await doc.save())).getPageCount()).toBe(1);
 	});
 
 	it('shares changed parts between pages instead of copying them for each one', async () => {

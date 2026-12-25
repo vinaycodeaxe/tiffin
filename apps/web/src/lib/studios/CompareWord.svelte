@@ -20,6 +20,7 @@
 		wordReport
 	} from '@tiffin/tools/lib/word-report';
 	import { GuardedWorker } from '#lib/guarded-worker.js';
+	import { loadFailure } from '#lib/offline.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -184,7 +185,7 @@
 			error =
 				outcome.status === 'timeout'
 					? uiLabel('This took too long and was stopped. Try smaller documents.')
-					: phrase(outcome.error);
+					: loadFailure().description;
 	}
 
 	function go(by: 1 | -1) {

@@ -97,6 +97,7 @@ function labSpace(range: number[]): Space {
 	};
 }
 
+/** Throws for colours it can't read, here or in `toRgb`. Whatever uses them keeps its colours then. */
 function readSpace(item: PDFObject | undefined, resources: PDFDict | undefined, depth = 0): Space {
 	if (depth > 8) throw new Error('Colour spaces nested too deeply');
 	if (item instanceof PDFName) {
@@ -180,7 +181,10 @@ interface Swap {
 }
 
 interface Paint {
-	space: Space;
+	/** Undefined when it can't be read. Its values stay as they are then. */
+	space?: Space;
+	/** What the page calls the space, when it isn't a plain device one. */
+	name?: string;
 	/** Unknown for patterns. */
 	rgb: Rgb | null;
 }
@@ -253,12 +257,16 @@ export class PrintRecolourer {
 
 	// Pages
 
-	/** `swap` turns light and dark around. `paper` also darkens the bare paper, for pages that are light. */
+	/**
+	 * `swap` turns light and dark around. `paper` also darkens the bare paper, for pages that are light.
+	 * Throws before it changes anything when the page's size, content, resources or notes aren't what they should be.
+	 */
 	page(page: PDFPage, index: number, { swap, base = 0, paper = false }: { swap: boolean; base?: number; paper?: boolean }) {
 		const { box } = visiblePage(page, index);
 		const leaf = page.node;
 		const { bytes } = joinContents(leaf.Contents());
 		const resources = leaf.Resources();
+		const annots = leaf.Annots();
 		const style: Style = { swap, base, behindText: new Set(), fullPage: new Set(), key: swap ? base.toFixed(3) : '' };
 		this.survey(bytes, resources, box, style);
 		const result = this.rewrite(bytes, resources, IDENTITY, style, box);
@@ -267,7 +275,15 @@ export class PrintRecolourer {
 		leaf.set(PDFName.Contents, this.context.register(this.flate(joinBytes([encode(sheet + first), result.bytes]))));
 		leaf.set(PDFName.Resources, result.resources);
 		this.greyGroup(leaf);
-		this.annotations(leaf.Annots(), style, box);
+		for (let i = 0; i < (annots?.size() ?? 0); i++) {
+			const annot = annots!.lookup(i);
+			if (!(annot instanceof PDFDict)) continue;
+			try {
+				this.annotation(annot, style, box);
+			} catch {
+				this.failed.add(annot);
+			}
+		}
 	}
 
 	/** Content starts out drawing in black. */
@@ -275,28 +291,24 @@ export class PrintRecolourer {
 		return this.mode === 'bw' ? '0 g 0 G\n' : swap ? '1 g 1 G\n' : '';
 	}
 
-	private annotations(annots: PDFArray | undefined, style: Style, box: Box) {
-		for (let i = 0; i < (annots?.size() ?? 0); i++) {
-			const annot = annots!.lookup(i);
-			if (!(annot instanceof PDFDict)) continue;
-			this.annotationColours(annot, style, box);
-			const appearance = annot.lookup(n('AP'));
-			const normal = appearance instanceof PDFDict ? appearance.lookup(n('N')) : undefined;
-			if (!(appearance instanceof PDFDict) || !normal) continue;
-			const recolour = (stream: PDFStream, ref: PDFObject | undefined) => this.form(stream, ref, undefined, IDENTITY, style, box, true);
-			let next: PDFObject;
-			if (normal instanceof PDFStream) next = recolour(normal, appearance.get(n('N')));
-			else if (normal instanceof PDFDict) {
-				next = this.copy(normal);
-				for (const [state] of normal.entries()) {
-					const stream = normal.lookup(state);
-					if (stream instanceof PDFStream) (next as PDFDict).set(state, recolour(stream, normal.get(state)));
-				}
-			} else continue;
-			const copy = this.copy(appearance);
-			copy.set(n('N'), next);
-			annot.set(n('AP'), copy);
-		}
+	private annotation(annot: PDFDict, style: Style, box: Box) {
+		this.annotationColours(annot, style, box);
+		const appearance = annot.lookup(n('AP'));
+		const normal = appearance instanceof PDFDict ? appearance.lookup(n('N')) : undefined;
+		if (!(appearance instanceof PDFDict) || !normal) return;
+		const recolour = (stream: PDFStream, ref: PDFObject | undefined) => this.form(stream, ref, undefined, IDENTITY, style, box, true);
+		let next: PDFObject;
+		if (normal instanceof PDFStream) next = recolour(normal, appearance.get(n('N')));
+		else if (normal instanceof PDFDict) {
+			next = this.copy(normal);
+			for (const [state] of normal.entries()) {
+				const stream = normal.lookup(state);
+				if (stream instanceof PDFStream) (next as PDFDict).set(state, recolour(stream, normal.get(state)));
+			}
+		} else return;
+		const copy = this.copy(appearance);
+		copy.set(n('N'), next);
+		annot.set(n('AP'), copy);
 	}
 
 	/** Colours a reader draws borders, notes and form fields with when they have no drawing of their own. */
@@ -458,9 +470,15 @@ export class PrintRecolourer {
 				else if (name === 'rg' || name === 'RG') set(op, { space: RGB, rgb: RGB.toRgb(values) }, upper);
 				else if (name === 'k' || name === 'K') set(op, { space: CMYK, rgb: cmykToRgb(values) }, upper);
 				else if ((name === 'cs' || name === 'CS') && named) {
+					if (upper) stroke = { rgb: null };
+					else fill = { rgb: null };
+					if (bw) replace(op.start, op.end, '');
 					const space = this.space(n(named.slice(1)), resources);
-					const paint: Paint = { space, rgb: space.pattern || space.none ? null : space.toRgb(space.initial) };
-					if (space.pattern?.under && !bw) {
+					const paint: Paint = { space, name: named, rgb: space.pattern || space.none ? null : space.toRgb(space.initial) };
+					if (bw) {
+						if (upper) stroke = paint;
+						else fill = paint;
+					} else if (space.pattern?.under) {
 						if (upper) stroke = paint;
 						else fill = paint;
 						const key = group('ColorSpace').uniqueKey('TiPattern');
@@ -468,11 +486,23 @@ export class PrintRecolourer {
 						replace(op.start, op.end, `${key.toString()} ${name}`);
 					} else set(op, paint, upper);
 				} else if (/^(?:sc|scn|SC|SCN)$/.test(name)) {
-					const { space } = upper ? stroke : fill;
+					const { space, name: called } = upper ? stroke : fill;
+					if (!space) {
+						if (bw) replace(op.start, op.end, '');
+						return;
+					}
 					if (space.none) return;
-					if (!space.pattern) set(op, { space, rgb: space.toRgb(values) }, upper);
-					else {
-						set(op, { space, rgb: null }, upper);
+					if (!space.pattern) {
+						let rgb: Rgb | undefined;
+						try {
+							rgb = space.toRgb(values);
+						} finally {
+							// The space's name gave way to a plain colour, so it has to come back for this one.
+							if (!rgb) replace(op.start, op.end, bw ? '' : `${called ?? ''} ${upper ? 'CS' : 'cs'} ${ascii(bytes.subarray(op.start, op.end))}`);
+						}
+						set(op, { space, name: called, rgb }, upper);
+					} else {
+						set(op, { space, name: called, rgb: null }, upper);
 						if (bw || !named) return;
 						this.pattern(named, resources, group('Pattern'), style, page);
 						if (!space.pattern.under || !values.length) return;
@@ -543,8 +573,14 @@ export class PrintRecolourer {
 		if (known) return known;
 		const target = this.context.nextRef();
 		if (key) this.done.set(key, target);
-		const made = make(target);
-		if (made) this.context.assign(target, made);
+		try {
+			const made = make(target);
+			if (made) this.context.assign(target, made);
+		} catch (e) {
+			// The next use must not point at something that was never made.
+			if (key) this.done.delete(key);
+			throw e;
+		}
 		return target;
 	}
 
@@ -631,6 +667,7 @@ export class PrintRecolourer {
 					next.set(n('ColorSpace'), n(this.device));
 				} else {
 					// Meshes carry a colour for every corner: map the whole colour space instead.
+					if (space.size > 5) throw new Error('Too many inks to map');
 					const steps = space.size === 1 ? 256 : space.size === 3 ? 17 : 9;
 					const domain = limitsOf(space);
 					const names = Array.from({ length: space.size }, (_, i) => `Channel${i + 1}`);
@@ -753,7 +790,7 @@ export class PrintRecolourer {
 		return PDFRawStream.of(next, picture.getContents());
 	}
 
-	/** Recolours the pictures that have to be decoded. Call once, after the last page. */
+	/** Recolours the pictures that have to be decoded. Call once, after the last page. `onPicture` can stop it by throwing. */
 	async finish(codec?: PictureCodec, onPicture?: (index: number, count: number) => Promise<void> | void): Promise<void> {
 		const { jobs } = this;
 		const remote = jobs.filter(({ picture }) => filtersOf(picture.dict).some((filter) => !READABLE.has(filter)));
@@ -762,15 +799,19 @@ export class PrintRecolourer {
 			for (const [i, job] of jobs.entries()) {
 				await onPicture?.(i, jobs.length);
 				const at = remote.indexOf(job);
-				const pixels = at < 0 ? samplesOf(job.picture, (item) => this.space(item, undefined)) : ((await opened?.read(at)) ?? null);
-				if (pixels && this.keepPhotos && job.whole && !looksDrawn(pixels)) {
-					this.pictures.delete(job.source);
-					this.photos.add(job.source);
-				} else if (pixels) this.context.assign(job.target, await this.recoloured(job, pixels, codec));
-				else {
-					this.pictures.delete(job.source);
+				try {
+					const pixels = at < 0 ? samplesOf(job.picture, (item) => this.space(item, undefined)) : await opened?.read(at);
+					if (!pixels) this.failed.add(job.source);
+					else if (this.keepPhotos && job.whole && !looksDrawn(pixels)) this.photos.add(job.source);
+					else {
+						this.context.assign(job.target, await this.recoloured(job, pixels, codec));
+						continue;
+					}
+				} catch {
+					// Damaged, or more than this device can hold. It keeps its colours.
 					this.failed.add(job.source);
 				}
+				this.pictures.delete(job.source);
 			}
 		} finally {
 			await opened?.close();

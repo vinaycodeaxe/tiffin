@@ -1,11 +1,15 @@
-import { phrase, renameFile, sniffMime, type RunFn } from '@tiffin/core';
+import { phrase, renameFile, sniffMime, uiLabel, type RunFn } from '@tiffin/core';
 import { officeToMarkdown } from '../lib/office-markdown';
-import { bool, bytesOf, makeFile, u8Part } from '../lib/util';
+import { bool, bytesOf, explained, makeFile, u8Part } from '../lib/util';
 import { writeZip } from '../lib/zip';
 
 export const run: RunFn = async (files, params, ctx) => {
 	const file = files[0]!;
-	const { markdown, pictures, notes } = await officeToMarkdown(await bytesOf(file), file.name, { pictures: bool(params.pictures), notes: bool(params.notes), hidden: bool(params.hidden) });
+	const { markdown, pictures, notes } = await explained(
+		async () => officeToMarkdown(await bytesOf(file), file.name, { pictures: bool(params.pictures), notes: bool(params.notes), hidden: bool(params.hidden) }),
+		phrase('Couldn’t convert “{name}”.', { name: file.name }),
+		uiLabel('It may be damaged, or too large for this device. Open it in Office, save a new copy and try again.')
+	);
 	ctx.signal.throwIfAborted();
 	for (const note of notes) ctx.log(note);
 	const document = makeFile(renameFile(file.name, { ext: 'md' }), 'text/markdown', markdown);

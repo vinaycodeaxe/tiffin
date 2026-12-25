@@ -24,7 +24,7 @@ self.onmessage = async ({ data }: MessageEvent<CompareRequest>) => {
 			e instanceof ToolError
 				? e.description
 				: uiLabel(
-						'Could not compare these documents. One of them may be damaged, or too large for this device.'
+						'Couldn’t compare these documents. One may be damaged, or too large for this device. Open both in Word, save new copies and try again.'
 					);
 		postMessage({ id, error } satisfies CompareResponse);
 	}

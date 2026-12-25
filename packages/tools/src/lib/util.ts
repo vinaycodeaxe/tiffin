@@ -1,4 +1,4 @@
-import { CancelledError, type TFile, type ToolDefinition } from '@tiffin/core';
+import { CancelledError, ToolError, type TFile, type ToolDefinition, type UiMessage } from '@tiffin/core';
 
 export function defineTool<T extends ToolDefinition>(meta: T): T {
 	return meta;
@@ -37,4 +37,20 @@ export function bool(v: unknown): boolean {
 }
 
 /** Yield to the event loop so progress messages flush and cancellation can land. */
+/** Browsers' words for code or files that couldn't be fetched. The app explains those itself. */
+const NOT_LOADED = /dynamically imported module|Importing a module script failed|Failed to fetch|Load failed|NetworkError/i;
+
+/**
+ * Runs a tool so that nobody sees an error message meant for developers. Anything unforeseen becomes `detail` and
+ * `advice`. The tool's own errors, cancelling and files that couldn't load keep their meaning.
+ */
+export async function explained<T>(job: () => Promise<T>, detail: UiMessage, advice: UiMessage): Promise<T> {
+	try {
+		return await job();
+	} catch (e) {
+		if (e instanceof ToolError || (e instanceof Error && (e.name === 'AbortError' || NOT_LOADED.test(e.message)))) throw e;
+		throw new ToolError(detail, advice);
+	}
+}
+
 export const tick = () => new Promise<void>((r) => setTimeout(r, 0));

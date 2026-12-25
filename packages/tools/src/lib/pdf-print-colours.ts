@@ -25,13 +25,17 @@ export interface PrintReport extends RecolourReport {
 	changed: number[];
 	/** Chosen, but already light, so left alone. */
 	light: number[];
+	/** Chosen, but not readable enough to change, so left alone. */
+	kept: number[];
 }
 
 type Assets = Pick<RunContext, 'assetUrl' | 'signal'> & Partial<Pick<RunContext, 'progress'>>;
 
-/** How light a dark page's background is, or null for a light page. */
+/** How light a dark page's background is, or null for a light page and for one that can't be shown. */
 async function darkBase(doc: PDFDocumentProxy, page: number, signal?: AbortSignal): Promise<number | null> {
-	const rendered = await renderPage(doc, page, 18, { signal });
+	const rendered = await renderPage(doc, page, 18, { signal }).catch(() => null);
+	if (signal) throwIfAborted(signal);
+	if (!rendered) return null;
 	const { width, height } = rendered.canvas;
 	const { dark, base } = pageTone(rendered.ctx.getImageData(0, 0, width, height).data);
 	rendered.page.cleanup();
@@ -47,7 +51,11 @@ function browserCodec(name: string, { assetUrl, signal }: Assets): PictureCodec 
 			for (const { dict, contents } of pictures) {
 				const plain = PDFDict.fromMapWithContext(new Map(dict.entries()), dict.context);
 				for (const key of ['SMask', 'Mask', 'SMaskInData', 'OC', 'Metadata']) plain.delete(n(key));
-				const side = (key: string) => dict.lookup(n(key), PDFNumber).asNumber();
+				// One without a proper size gets a blank page, which reads as "can't be decoded".
+				const side = (key: string) => {
+					const value = dict.lookup(n(key));
+					return value instanceof PDFNumber && value.asNumber() >= 1 ? value.asNumber() : 1;
+				};
 				const page = sheet.addPage([side('Width'), side('Height')]);
 				const copy = PDFObjectCopier.for(dict.context, sheet.context).copy(PDFRawStream.of(plain, contents));
 				page.node.set(PDFName.Resources, sheet.context.obj({ XObject: { P: sheet.context.register(copy) } }));
@@ -108,6 +116,7 @@ export async function printColours(bytes: Uint8Array, name: string, options: Pri
 	const recolourer = new PrintRecolourer(doc, mode, options.keepPhotos);
 	const changed: number[] = [];
 	const light: number[] = [];
+	const kept: number[] = [];
 	for (const [i, index] of chosen.entries()) {
 		throwIfAborted(ctx.signal);
 		if (mode === 'invert' && options.darkOnly && !dark.has(index)) {
@@ -118,15 +127,21 @@ export async function printColours(bytes: Uint8Array, name: string, options: Pri
 		progress(0.35 + 0.3 * (i / chosen.length), phrase('Changing page {index} of {count}', { index: i + 1, count: chosen.length }));
 		const swap = mode === 'invert' || (mode === 'grey' && dark.has(index));
 		// Pages that rely on white paper need dark paper when they are swapped on purpose.
-		recolourer.page(doc.getPage(index), index, { swap, base: dark.get(index), paper: mode === 'invert' && !dark.has(index) });
-		changed.push(index + 1);
+		try {
+			recolourer.page(doc.getPage(index), index, { swap, base: dark.get(index), paper: mode === 'invert' && !dark.has(index) });
+			changed.push(index + 1);
+		} catch {
+			// Better one page in its old colours than no copy at all.
+			kept.push(index + 1);
+		}
 	}
 	await recolourer.finish(browserCodec(name, ctx), async (index, count) => {
 		throwIfAborted(ctx.signal);
 		progress(0.65 + 0.3 * (index / count), phrase('Changing picture {index} of {count}', { index: index + 1, count }));
 		await tick();
 	});
-	return { bytes: changed.length ? await savePdf(doc) : bytes, report: { ...recolourer.report, changed, light } };
+	throwIfAborted(ctx.signal);
+	return { bytes: changed.length ? await savePdf(doc) : bytes, report: { ...recolourer.report, changed, light, kept } };
 }
 
 /** One page as a PDF of its own, to try settings on without waiting for a whole document. */

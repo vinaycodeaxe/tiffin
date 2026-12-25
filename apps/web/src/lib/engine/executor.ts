@@ -241,26 +241,27 @@ async function runMain(
 	params: Params,
 	hooks: JobHooks
 ): Promise<TFile[]> {
-	// The runners of tools that run on the page, loaded with the first such run rather than with the page.
-	const mod = await (async () => {
+	try {
+		// The runners of tools that run on the page, loaded with the first such run rather than with the page.
 		const { mainRunners } = await import('@tiffin/tools/runners.main');
 		const load = mainRunners[tool.id];
 		if (!load)
 			throw new ToolError(
 				phrase("{title} isn't available in this version.", { title: phrase(tool.title) })
 			);
-		return load();
-	})().catch((e: unknown) => {
+		const mod = await load();
+		return await mod.run(files, params, {
+			signal: hooks.signal,
+			progress: hooks.onProgress,
+			log: hooks.onLog,
+			device: getDevice(),
+			assetUrl,
+			packsUrl: packsUrl()
+		});
+	} catch (e) {
+		// Some load more code while they run, such as the PDF reader.
 		throw isLoadFailure((e as Error)?.message) ? loadFailure() : e;
-	});
-	return mod.run(files, params, {
-		signal: hooks.signal,
-		progress: hooks.onProgress,
-		log: hooks.onLog,
-		device: getDevice(),
-		assetUrl,
-		packsUrl: packsUrl()
-	});
+	}
 }
 
 export const executor: Executor = {

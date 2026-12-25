@@ -15,7 +15,10 @@ export function numbersIn(item: PDFObject | undefined): number[] | undefined {
 
 const within = (values: number[], ranges: number[] | undefined) => (ranges ? values.map((v, i) => clamp(v, ranges[i * 2] ?? v, ranges[i * 2 + 1] ?? v)) : values);
 
-/** Throws for anything it can't evaluate exactly. */
+/**
+ * Throws for anything it can't evaluate exactly, now or when the function it returns is used. The messages are for
+ * developers: callers keep the original colours instead of showing them.
+ */
 export function pdfFunction(item: PDFObject | undefined, depth = 0): PdfFunction {
 	if (depth > 16) throw new Error('Functions nested too deeply');
 	if (item === n('Identity')) return (input) => input;
@@ -150,6 +153,8 @@ function run(program: Program, stack: (number | boolean)[]): (number | boolean)[
 		return value;
 	};
 	for (const [i, step] of program.entries()) {
+		// The format allows 100. `copy` can double what is there, so a few steps could fill the memory.
+		if (stack.length > 1000) throw new Error('Stack overflow');
 		if (typeof step === 'number') stack.push(step);
 		else if (typeof step !== 'string') continue;
 		else if (UNARY[step]) stack.push(UNARY[step](Number(pop())));

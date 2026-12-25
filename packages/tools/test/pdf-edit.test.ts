@@ -1,6 +1,7 @@
-import { degrees, PDFDocument } from '@cantoo/pdf-lib';
+import { degrees, PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import { ToolError } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
-import { applyEdits, displayToPdf, readForm, type PageGeometry } from '../src/lib/pdf-edit';
+import { applyEdits, displayToPdf, readForm, visiblePage, type PageGeometry } from '../src/lib/pdf-edit';
 import { ctx, pdfLines } from './helpers';
 
 // 1×1 opaque PNG.
@@ -46,6 +47,14 @@ describe('display → PDF mapping', () => {
 		expect(displayToPdf(g(90), 600, 400)).toEqual({ x: 410, y: 620 });
 		expect(displayToPdf(g(270), 600, 400)).toEqual({ x: 10, y: 20 });
 	});
+});
+
+it('explains a page whose size can’t be read', async () => {
+	const doc = await PDFDocument.create();
+	const page = doc.addPage();
+	page.node.set(PDFName.of('MediaBox'), doc.context.obj([0, 0, 'Wide', []]));
+	expect(() => visiblePage(page, 2)).toThrow(ToolError);
+	expect(() => visiblePage(page, 2)).toThrow('Page 3 has an invalid printable area');
 });
 
 describe('applyEdits', () => {
