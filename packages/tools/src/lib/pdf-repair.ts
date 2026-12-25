@@ -65,6 +65,8 @@ const STARTXREF = latin('startxref');
 const HEADER = latin('%PDF-');
 const EOF = latin('%%EOF');
 const CATALOG = latin('/Catalog');
+/** Only a page has these, so inside one of its entries they show that the entry lost its end. */
+const OF_PAGE = ['/Contents', '/Annots', '/MediaBox'].map(latin);
 const ZEROS = new Uint8Array(4);
 /** Operators that put something on the page. */
 const PAINTS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's', 'sh', 'Do', 'BI', 'Tj', 'TJ', "'", '"']);
@@ -185,14 +187,17 @@ function readEntries(bytes: Uint8Array, from: number, to: number, context: PDFCo
 		const value = skipSpace(bytes, end);
 		const opens = bytes[value] === 0x5b || bytes[value] === 0x28 || bytes[value] === 0x3c;
 		const close = opens ? skipNested(bytes, value, to) : -1;
+		const nested = bytes[value] === 0x3c && bytes[value + 1] === 0x3c;
 		try {
 			if (opens && close < 0) throw new RangeError();
+			if (nested && OF_PAGE.some((word) => find(bytes, word, value, close) >= 0)) throw new RangeError();
 			const key = parse(bytes, i, end, context);
 			const item = parse(bytes, value, close > 0 ? close : to, context);
 			if (key instanceof PDFName && item !== PDFNull) entries.set(key, item);
 			i = item instanceof PDFRef ? bytes.indexOf(0x52, value) + 1 : close > 0 ? close : Math.max(value + 1, wordEnd(value + 1));
 		} catch {
-			i = end;
+			// Without its end, a list holds everything that comes after it.
+			i = nested ? value + 2 : end;
 			failures++;
 		}
 	}
@@ -203,16 +208,15 @@ function readEntries(bytes: Uint8Array, from: number, to: number, context: PDFCo
 /** Strings that hold text. In others, such as the colours of a picture, zeros are data. */
 const TEXT = /\/(?:Contents|DA|DV|T|TU|Title|URI|V)\s*$/;
 
-/** Whether part of an entry was overwritten with zeros. They count as spaces, so nothing else shows that it was. */
+/** Whether part of an entry was overwritten with zeros, which count as spaces, or with other bytes that no program writes there. */
 function hasGap(bytes: Uint8Array, from: number, to: number): boolean {
-	if (!bytes.subarray(from, to).includes(0)) return false;
 	for (let i = from; i < to; i++) {
 		if (bytes[i] === 0x28) {
 			const close = skipNested(bytes, i, to);
 			const end = close < 0 ? to : close;
 			if (TEXT.test(String.fromCharCode(...bytes.subarray(Math.max(from, i - 16), i))) && find(bytes, ZEROS, i, end) >= 0) return true;
 			i = end - 1;
-		} else if (!bytes[i] && !bytes[i + 1]) return true;
+		} else if (bytes[i]! < 32 && (!isWhite(bytes[i]) || (!bytes[i] && !bytes[i + 1]))) return true;
 	}
 	return false;
 }
@@ -540,13 +544,20 @@ function findLock({ objects, context }: Scan): PDFDict | undefined {
 
 /** If no compressed data starts as it should, the file is locked and what says how is gone. */
 function isScrambled({ objects }: Scan): boolean {
-	let streams = 0;
+	let odd = 0;
+	/** One in 500 locked pieces starts right by chance, but hardly anything can be unpacked from it. */
+	let lucky = 0;
 	for (const { object } of objects.values()) {
 		if (!(object instanceof PDFRawStream) || object.contents.length < 16 || object.dict.get(PDFName.Type) === n('XRef') || filtersOf(object.dict)[0] !== 'FlateDecode') continue;
-		if (startsPacked(object.contents)) return false;
-		streams++;
+		if (!startsPacked(object.contents)) {
+			odd++;
+			continue;
+		}
+		const { bytes, whole } = inflate(object.contents.subarray(0, 4096));
+		if (whole || bytes.length > 64) return false;
+		lucky++;
 	}
-	return streams >= 3;
+	return odd >= 3 && lucky <= 1 + odd / 50;
 }
 
 /** Other readers give up at compressed data with a broken start, even if all the rest is fine. */
@@ -1267,6 +1278,7 @@ class PageChecker {
 	check(page: PDFDict, index: number, ref: PDFRef): PageCheck {
 		const { context } = this.scan;
 		this.index = index;
+		this.rename(page);
 		const out = nothing();
 		const declared = page.get(PDFName.Contents);
 		const contents = context.lookup(declared);
@@ -1303,6 +1315,25 @@ class PageChecker {
 		if (out.fonts.size) notes.push(phrase('{count} font(s) are missing or damaged, so some text may look wrong or not show.', { count: out.fonts.size }));
 		if (out.annots.size) notes.push(phrase('{count} form field(s), link(s) or note(s) are missing or damaged.', { count: out.annots.size }));
 		return { state: notes.length ? 'partial' : 'whole', notes };
+	}
+
+	/** Gives a page's content and its notes their names back. A letter that changed in one would hide all of them. */
+	private rename(page: PDFDict) {
+		const { context } = this.scan;
+		const isContent = (item: PDFObject | undefined) => item instanceof PDFStream && ![PDFName.Type, n('Subtype'), n('Width')].some((key) => item.dict.has(key));
+		const isNote = (item: PDFObject | undefined) => item instanceof PDFDict && item.has(n('Subtype')) && item.has(n('Rect'));
+		for (const [name, fits] of [[PDFName.Contents, isContent], [PDFName.Annots, isNote]] as const) {
+			if (page.has(name)) continue;
+			const found = page.entries().find(([, value]) => {
+				const item = context.lookup(value);
+				const items = item instanceof PDFArray ? item.asArray() : [value];
+				return items.length > 0 && items.every((part) => fits(context.lookup(part)));
+			});
+			if (!found) continue;
+			page.delete(found[0]);
+			page.set(name, found[1]);
+			this.doubtful.add(this.index);
+		}
 	}
 
 	/** Looks at an attached file. */

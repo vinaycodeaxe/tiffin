@@ -226,6 +226,29 @@ describe('repairing PDFs', () => {
 		expect(notes).toMatch(/2 page\(s\) were no longer in the page list .* Check that they belong/);
 	});
 
+	it('keeps the rest of a page whose list of fonts lost a bracket, and notices a stray byte', async () => {
+		const bytes = await sample({ pages: 2, change: (doc) => {
+			const total = doc.getForm().createTextField('Total');
+			total.setText('12450');
+			total.addToPage(doc.getPage(0), { x: 20, y: 200, width: 200, height: 20 });
+		} });
+		const list = /\/Resources <<\s*\/Font <<[^>]*>>/.exec(latin(bytes))![0];
+		// With a mark for the bracket, or with blanks for both, which leaves the rest of the page inside the list.
+		for (const end of ['>?', '  ']) {
+			const { report, copy, lines } = await repair(damage(bytes, (text) => text.replace(list, `${list.slice(0, -2)}${end}`)));
+			expect(lines).toEqual(PAGES.slice(0, 2));
+			expect(report.pages.map((page) => page.state)).toEqual(['partial', 'whole']);
+			expect((await PDFDocument.load(copy)).getPage(0).node.Annots()!.size()).toBe(1);
+		}
+		const { report } = await repair(damage(bytes, (text) => text.replace('/V <FEFF', '/\x01 <FEFF')));
+		expect([report.outcome, report.pages[0]!.state]).toEqual(['repaired', 'partial']);
+
+		// One letter that changed in the name of the content or of the notes.
+		const names = await repair(damage(bytes, (text) => text.replace('/Contents', '/Cnntents').replace('/Annots [ ', '/Annxts [ ')));
+		expect([names.lines, names.states]).toEqual([PAGES.slice(0, 2), ['doubtful', 'whole']]);
+		expect((await PDFDocument.load(names.copy)).getPage(0).node.Annots()!.size()).toBe(1);
+	});
+
 	it('reports what zeros replaced inside an entry', async () => {
 		const bytes = await sample({ pages: 3, change: (doc) => {
 			const total = doc.getForm().createTextField('Total');
@@ -531,6 +554,9 @@ describe('repairing PDFs', () => {
 		const entry = text.lastIndexOf('\n', text.lastIndexOf(' obj', text.indexOf('/Filter /Standard')));
 		const without = damage(file, (all) => all.slice(0, entry) + all.slice(all.indexOf('endobj', entry) + 6));
 		expect(await refusal(without, { password: 'tiffin' })).toMatch(/locked, and the part needed to unlock it is gone/);
+		// Even when one piece of locked data happens to start like data that isn't.
+		const first = latin(without).indexOf('stream\n') + 7;
+		expect(await refusal(damage(without, (all) => `${all.slice(0, first)}\x78\x9c${all.slice(first + 2)}`))).toMatch(/locked, and the part needed to unlock it is gone/);
 	});
 
 	it('says when a file was saved or sent as text, rather than calling it locked', async () => {
