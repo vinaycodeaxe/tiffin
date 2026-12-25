@@ -6,7 +6,7 @@ import { PDFArray, PDFBool, PDFDict, PDFHexString, PDFName, PDFNumber, PDFRawStr
 import { zlibSync } from 'fflate';
 import { fromLinear, toLinear } from './color';
 import { decodeStream, filtersOf, joinBytes, joinContents, parseObject, pdfNumber, readContent, type ContentOp } from './pdf-content';
-import { around, areaOf, ENDS_PATH, FILLS, heightOf, holds, IDENTITY, matrixIn, multiply, Pen, SHOWS_TEXT, UNIT, widthOf, type Box, type Matrix } from './pdf-drawing';
+import { around, areaOf, covers, ENDS_PATH, FILLS, heightOf, holds, IDENTITY, matrixIn, meets, multiply, Pen, SHOWS_TEXT, UNIT, widthOf, type Box, type Matrix } from './pdf-drawing';
 import { visiblePage } from './pdf-edit';
 import { numbersIn, pdfFunction, type PdfFunction } from './pdf-functions';
 import { enhance } from './scan';
@@ -189,6 +189,22 @@ interface Paint {
 	rgb: Rgb | null;
 }
 
+/** Something painted, and its colour. Pictures and gradients have no single one. */
+interface Shape {
+	box: Box;
+	rgb: Rgb | null;
+}
+
+/** What a form is drawn on. Forms on the same colour can share one new version, which `key` tells apart. */
+interface Backdrop {
+	key?: string;
+	shapes: Shape[];
+}
+
+const EVERYWHERE: Box = { left: -Infinity, bottom: -Infinity, right: Infinity, top: Infinity };
+/** For notes and patterns, which can lie on anything. */
+const ANYTHING: Backdrop = { key: 'any', shapes: [{ box: EVERYWHERE, rgb: null }] };
+
 interface Job extends Swap {
 	source: PDFStream;
 	picture: PDFRawStream;
@@ -214,6 +230,12 @@ export class PrintRecolourer {
 	private readonly failed = new Set<unknown>();
 	private readonly kinds = new Map<PDFStream, boolean>();
 	private readonly spaces = new Map<PDFObject, Space>();
+	/** What each new form paints and where it was drawn, for black and white. */
+	private readonly painted = new Map<PDFRef, { matrix: Matrix; shapes: Shape[] }>();
+	/** How many versions of a form there are, by what it is drawn on. */
+	private readonly versions = new Map<PDFObject, number>();
+	/** How many forms inside each other are being changed. */
+	private depth = 0;
 
 	constructor(
 		doc: PDFDocument,
@@ -355,7 +377,10 @@ export class PrintRecolourer {
 		const pictures: { stream: PDFStream; box: Box; order: number }[] = [];
 		const texts: { x: number; y: number; order: number }[] = [];
 		let order = 0;
+		let visits = 0;
 		const visit = (content: Uint8Array, own: PDFDict | undefined, matrix: Matrix, depth: number) => {
+			// Forms that draw others many times over multiply quickly.
+			if (++visits > 2000) return;
 			const pen = new Pen(matrix);
 			readContent(content, (op) => {
 				pen.apply(op);
@@ -389,9 +414,10 @@ export class PrintRecolourer {
 
 	// Content
 
-	private rewrite(bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, glyph = false): { bytes: Uint8Array; resources: PDFDict } {
+	/** `into`: resources that were changed for other content using the same ones, to add to. */
+	private rewrite(bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, { glyph = false, into, behind = [] }: { glyph?: boolean; into?: PDFDict; behind?: Shape[] } = {}): { bytes: Uint8Array; resources: PDFDict; shapes: Shape[] } {
 		const { context } = this;
-		const own = this.copy(resources);
+		const own = into ?? this.copy(resources);
 		const parts: Uint8Array[] = [];
 		const groups = new Map<string, PDFDict>();
 		const pen = new Pen(matrix);
@@ -399,8 +425,10 @@ export class PrintRecolourer {
 		let fill: Paint = { space: GREY, rgb: [0, 0, 0] };
 		let stroke: Paint = fill;
 		const saved: { fill: Paint; stroke: Paint }[] = [];
-		/** What has been painted so far. Pictures and gradients have no single colour. */
-		const shapes: { box: Box; rgb: Rgb | null }[] = [];
+		/** What has been painted so far. */
+		const shapes = [...behind];
+		/** The version of a form each name stands for here. */
+		const forms = new Map<string, PDFRef>();
 		let last = 0;
 
 		/** A resource group to change without touching the shared original. */
@@ -418,9 +446,16 @@ export class PrintRecolourer {
 			parts.push(bytes.subarray(last, from), encode(text));
 			last = to;
 		};
-		const under = (covers: (box: Box) => boolean): Rgb | null => {
-			const shape = shapes.findLast(({ box }) => covers(box));
+		const under = (fits: (box: Box) => boolean): Rgb | null => {
+			const shape = shapes.findLast(({ box }) => fits(box));
 			return shape ? shape.rgb : [1, 1, 1];
+		};
+		/** What a form drawn over `box` has behind it. */
+		const backdrop = (box: Box): Backdrop => {
+			const shape = shapes.findLast((other) => meets(other.box, box));
+			if (!shape) return { key: 'paper', shapes: [] };
+			if (covers(shape.box, box)) return { key: shape.rgb ? shape.rgb.map((v) => v.toFixed(2)).join(' ') : 'any', shapes: [{ box: EVERYWHERE, rgb: shape.rgb }] };
+			return { shapes };
 		};
 		/** 0 for the same colour, 1 for black on white. */
 		const contrast = (a: Rgb | null, b: Rgb | null) => (a && b ? Math.abs(lightness(a) - lightness(b)) : 1);
@@ -440,7 +475,9 @@ export class PrintRecolourer {
 			const width = widthOf(box);
 			const height = heightOf(box);
 			const size = areaOf(box) / Math.max(1, areaOf(page));
-			const seen = contrast(fill.rgb, under((other) => other.left <= box.left + 0.5 && other.right >= box.right - 0.5 && other.bottom <= box.bottom + 0.5 && other.top >= box.top - 0.5)) > 0.12;
+			const back = under((other) => covers(other, box));
+			// White on something unknown is most likely meant to look like paper.
+			const seen = back ? contrast(fill.rgb, back) > 0.12 : !fill.rgb || lightness(fill.rgb) < 0.97;
 			if (size > 0.0001) shapes.push({ box: { ...box }, rgb: fill.rgb });
 			const [short, long] = [Math.min(width, height), Math.max(width, height)];
 			const thin = short <= 2 || (short <= 6 && long / short >= 12);
@@ -539,10 +576,29 @@ export class PrintRecolourer {
 						if (next) group('XObject').set(n(named.slice(1)), next);
 						else replace(op.start, op.end, '');
 						if (bw) shapes.push({ box: around(UNIT, pen.matrix), rgb: null });
-					} else group('XObject').set(n(named.slice(1)), this.form(object, ref, resources, pen.matrix, style, page));
+					} else {
+						const area = this.areaOfForm(object, pen.matrix) ?? page;
+						const next = this.form(object, ref, resources, pen.matrix, style, page, false, bw ? backdrop(area) : undefined);
+						const before = forms.get(named);
+						if (before && before !== next) {
+							// Drawn earlier on another colour, so it needs a name of its own here.
+							const key = group('XObject').uniqueKey('TiForm');
+							group('XObject').set(key, next);
+							replace(op.start, op.end, `${key.toString()} Do`);
+						} else {
+							forms.set(named, next);
+							group('XObject').set(n(named.slice(1)), next);
+						}
+						if (bw) {
+							const made = this.painted.get(next);
+							const there = made?.matrix.every((v, i) => Math.abs(v - pen.matrix[i]!) < 0.01);
+							for (const shape of there ? made!.shapes : [{ box: area, rgb: null }]) shapes.push(shape);
+						}
+					}
 				} else if (name === 'BI' && op.image) {
-					const picture = this.inlinePicture(bytes, op.image);
+					const picture = this.inlinePicture(bytes, op.image, resources);
 					if (!picture || picture.dict.lookup(n('ImageMask')) === PDFBool.True) return;
+					if (bw) shapes.push({ box: around(UNIT, pen.matrix), rgb: null });
 					const next = this.picture(picture, undefined, resources, style);
 					const key = group('XObject').uniqueKey('TiPicture');
 					if (next) group('XObject').set(key, next);
@@ -564,7 +620,7 @@ export class PrintRecolourer {
 		const spaces = own.lookup(n('ColorSpace'));
 		if (spaces instanceof PDFDict && ['DefaultGray', 'DefaultRGB', 'DefaultCMYK'].some((key) => spaces.has(n(key))))
 			for (const key of ['DefaultGray', 'DefaultRGB', 'DefaultCMYK']) group('ColorSpace').delete(n(key));
-		return { bytes: joinBytes(parts), resources: own };
+		return { bytes: joinBytes(parts), resources: own, shapes: shapes.slice(behind.length) };
 	}
 
 	private once(kind: string, source: PDFObject | undefined, style: Style, make: (target: PDFRef) => PDFObject | undefined): PDFRef {
@@ -584,14 +640,34 @@ export class PrintRecolourer {
 		return target;
 	}
 
-	private form(form: PDFStream, ref: PDFObject | undefined, outer: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, alone = false): PDFRef {
-		return this.once(alone ? 'appearance' : 'form', ref, style, () => {
+	/** Where a form can paint when it is drawn with this matrix. */
+	private areaOfForm(form: PDFStream, matrix: Matrix): Box | undefined {
+		const [a, b, c, d] = numbersIn(form.dict.lookup(n('BBox'))) ?? [];
+		if (a === undefined || b === undefined || c === undefined || d === undefined) return undefined;
+		return around([[a, b], [c, b], [a, d], [c, d]], multiply(matrixIn(numbersIn(form.dict.lookup(n('Matrix')))) ?? IDENTITY, matrix));
+	}
+
+	private form(form: PDFStream, ref: PDFObject | undefined, outer: PDFDict | undefined, matrix: Matrix, style: Style, page: Box, alone = false, behind: Backdrop = this.mode === 'bw' ? ANYTHING : { key: '', shapes: [] }): PDFRef {
+		if (this.depth > 12) {
+			this.failed.add(form);
+			return ref instanceof PDFRef ? ref : this.context.register(form);
+		}
+		const count = this.versions.get(form) ?? 0;
+		if (count >= 20) behind = ANYTHING;
+		return this.once(`${alone ? 'appearance' : 'form'} ${behind.key}`, behind.key === undefined ? undefined : ref, style, (target) => {
 			const content = decodeStream(form);
 			if (!content) return form;
 			const own = form.dict.lookup(PDFName.Resources);
 			const placed = multiply(matrixIn(numbersIn(form.dict.lookup(n('Matrix')))) ?? IDENTITY, matrix);
-			const result = this.rewrite(content.bytes, own instanceof PDFDict ? own : outer, placed, style, page);
-			return this.withContent(form, joinBytes([encode(alone ? this.firstColours(style.swap) : ''), result.bytes]), result.resources);
+			this.versions.set(form, count + 1);
+			this.depth++;
+			try {
+				const result = this.rewrite(content.bytes, own instanceof PDFDict ? own : outer, placed, style, page, { behind: behind.shapes });
+				if (this.mode === 'bw' && !alone) this.painted.set(target, { matrix, shapes: result.shapes });
+				return this.withContent(form, joinBytes([encode(alone ? this.firstColours(style.swap) : ''), result.bytes]), result.resources);
+			} finally {
+				this.depth--;
+			}
 		});
 	}
 
@@ -620,7 +696,7 @@ export class PrintRecolourer {
 				let coloured = false;
 				if (content) readContent(content.bytes.subarray(0, 400), (op) => (coloured ||= op.name === 'd0'));
 				if (!coloured) continue;
-				const result = this.rewrite(content!.bytes, merged ?? resources, IDENTITY, style, page, true);
+				const result = this.rewrite(content!.bytes, resources, IDENTITY, style, page, { glyph: true, into: merged });
 				merged = result.resources;
 				drawn.set(key, this.context.register(this.withContent(glyph as PDFStream, result.bytes)));
 			}
@@ -702,7 +778,8 @@ export class PrintRecolourer {
 
 	// Pictures
 
-	private inlinePicture(bytes: Uint8Array, image: NonNullable<ContentOp['image']>): PDFRawStream | undefined {
+	/** An inline picture as one of its own. Short names and names from the page's resources only work inline. */
+	private inlinePicture(bytes: Uint8Array, image: NonNullable<ContentOp['image']>, resources: PDFDict | undefined): PDFRawStream | undefined {
 		const entries: [string, string][] = [['BPC', 'BitsPerComponent'], ['CS', 'ColorSpace'], ['D', 'Decode'], ['DP', 'DecodeParms'], ['F', 'Filter'], ['H', 'Height'], ['IM', 'ImageMask'], ['W', 'Width'], ['I', 'Interpolate']];
 		const parsed = parseDict(bytes.subarray(image.dict[0], image.dict[1]), this.context);
 		if (!parsed) return undefined;
@@ -714,6 +791,15 @@ export class PrintRecolourer {
 		}
 		const filters = filtersOf(parsed);
 		if (filters.length) parsed.set(n('Filter'), this.context.obj(filters));
+		const spelled = (item: PDFObject): PDFObject => {
+			if (item instanceof PDFArray) return this.context.obj(item.asArray().map(spelled) as never);
+			if (!(item instanceof PDFName)) return item;
+			const text = item.decodeText();
+			const long = { G: 'DeviceGray', RGB: 'DeviceRGB', CMYK: 'DeviceCMYK', I: 'Indexed' }[text];
+			return long ? n(long) : (lookupIn(resources, 'ColorSpace', `/${text}`, true) ?? item);
+		};
+		const space = parsed.get(n('ColorSpace'));
+		if (space) parsed.set(n('ColorSpace'), spelled(space));
 		parsed.set(PDFName.Type, PDFName.XObject);
 		parsed.set(n('Subtype'), n('Image'));
 		return PDFRawStream.of(parsed, bytes.slice(image.data[0], image.data[1]));

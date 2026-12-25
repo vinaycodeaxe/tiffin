@@ -60,6 +60,10 @@
 	let status = $state<UiMessage>('');
 	let nameInput = $state<HTMLInputElement>();
 	let texts: Record<number, PageText[]> = {};
+	/** Stops reading the words of a file that is no longer open. */
+	let reading = new AbortController();
+	/** Fields still waiting for a name from the words around them. */
+	let naming = $state(0);
 	let lastChange = '';
 	let count = 0;
 
@@ -83,6 +87,9 @@
 		selected = cursor = draft = output = undefined;
 		outline = true;
 		error = status = '';
+		reading.abort();
+		reading = new AbortController();
+		naming = 0;
 		texts = {};
 		lastChange = '';
 	}
@@ -111,22 +118,26 @@
 		status = uiLabel('Undid the last change.');
 	}
 
-	/** The words on the page, read once. Fields work without them, just with plainer names. */
-	async function words(index: number): Promise<PageText[]> {
+	/**
+	 * The words on the page, read once. Fields work without them, just with plainer names.
+	 * Undefined when the file was replaced meanwhile.
+	 */
+	async function words(index: number): Promise<PageText[] | undefined> {
 		if (texts[index]) return texts[index];
-		const controller = new AbortController();
+		const { signal } = reading;
+		let found: PageText[] = [];
 		try {
-			const { doc, close } = await openDocument(source!.file, controller.signal, { lenient: true });
+			const { doc, close } = await openDocument(source!.file, signal, { lenient: true });
 			try {
-				const found = textRuns(await pageTexts(doc, index + 1));
-				texts[index] = found;
-				return found;
+				found = textRuns(await pageTexts(doc, index + 1));
 			} finally {
 				await close();
 			}
+			if (!signal.aborted) texts[index] = found;
 		} catch {
-			return [];
+			// Names come from the kind of field instead.
 		}
+		return signal.aborted ? undefined : found;
 	}
 
 	const fallbacks = () => ({
@@ -145,7 +156,10 @@
 		}
 		const index = page - 1;
 		const box = fitArea(area, view);
+		naming++;
 		const runs = await words(index);
+		if (!runs) return;
+		naming--;
 		const used = new Set([...(present?.names ?? []), ...fields.map((f) => f.name)]);
 		const label = labelFor(runs, box, kind);
 		const partner =
@@ -178,7 +192,7 @@
 		};
 		change([...fields, field]);
 		selected = field.id;
-		status = phrase('Added “{name}” to page {page}.', { name: field.name, page });
+		status = phrase('Added “{name}” to page {page}.', { name: field.name, page: index + 1 });
 		await tick();
 	}
 
@@ -207,7 +221,7 @@
 		status = uiLabel('Looking for empty boxes and lines…');
 		try {
 			const runs = await words(index);
-			if (signal.aborted) return;
+			if (signal.aborted || !runs) return;
 			const blanks = findBlanks(source.doc.getPage(index), index, runs).filter(
 				(blank) =>
 					!onPage.some(
@@ -248,13 +262,16 @@
 		(field ?? sheet?.querySelector<HTMLElement>('.paper'))?.focus();
 	}
 
-	async function duplicate(field: NewField) {
-		if (fields.length >= FIELD_LIMIT || !view) return;
-		const choice = field.kind === 'choice';
+	async function duplicate(original: NewField) {
+		const choice = original.kind === 'choice';
+		const runs = choice ? await words(original.page) : [];
+		// It may have been changed or removed while the words were read.
+		const field = runs && fields.find((f) => f.id === original.id);
+		if (!field || fields.length >= FIELD_LIMIT || !view) return;
 		const used = new Set([...(present?.names ?? []), ...fields.map((f) => f.name)]);
 		const group = fields.filter((f) => f.kind === 'choice' && f.name === field.name);
 		const area = fitArea({ ...field, y: field.y + field.h + 10 }, view);
-		const label = choice ? labelFor(await words(field.page), area, 'choice') : '';
+		const label = choice ? labelFor(runs, area, 'choice') : '';
 		const copy: NewField = {
 			...field,
 			...area,
@@ -806,7 +823,7 @@
 							<input type="checkbox" bind:checked={outline} />
 							{tr('Draw a thin line around the fields')}
 						</label>
-						<Button variant="primary" disabled={!fields.length || !!job} onclick={make}>
+						<Button variant="primary" disabled={!fields.length || !!job || !!naming} onclick={make}>
 							{tr('Make the form ({count})', { count: fields.length })}
 						</Button>
 					</div>

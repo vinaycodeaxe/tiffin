@@ -364,7 +364,10 @@ export interface Blank extends Area {
 /** Every shape on the page that is drawn rather than used to hide something, in displayed points. */
 function shapesOn(page: PDFPage, view: ReturnType<typeof visiblePage>): (Area & Pick<Part, 'lines' | 'curves'>)[] {
 	const shapes: (Area & Pick<Part, 'lines' | 'curves'>)[] = [];
+	let visits = 0;
 	const visit = (bytes: Uint8Array, resources: PDFDict | undefined, matrix: Matrix, depth: number) => {
+		// Forms that draw others many times over multiply quickly.
+		if (++visits > 2000) return;
 		const pen = new Pen(matrix);
 		readContent(bytes, (op) => {
 			pen.apply(op);

@@ -1,5 +1,5 @@
 import { constants, deflateSync } from 'node:zlib';
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, type PDFPage } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../src/lib/color';
 import { looksDrawn, pageTone, PrintRecolourer, recolourPixels, swapLight, toGrey, type PictureCodec, type PrintMode, type Rgb } from '../src/lib/pdf-colours';
@@ -175,6 +175,49 @@ describe('PDF print colours', () => {
 		expect(content).toMatch(/20 150 Td \(Title\) Tj/);
 		expect(content).toMatch(/q 1 g 0\.5 w 20 20 60 80 re B Q 0 g/);
 		expect(content).toMatch(/1 g \(Secret\) Tj 0 g/);
+	});
+
+	it('keeps white text visible in black and white, whichever part of the page painted what is behind it', async () => {
+		const font = { F: { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' } };
+		const form = (made: PDFDocument, content: string) => stream(made, content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 40], Resources: { Font: font } });
+		const inside = (page: PDFPage, name: string) => new TextDecoder().decode(decodeStream(picture(null as never, page, name))!.bytes);
+		const title = '1 g BT /F 12 Tf 10 10 Td (Title) Tj ET';
+
+		const banner = await drawn(`/Banner Do ${title}`, (made) => ({ Font: font, XObject: { Banner: form(made, '0 0 0.4 rg 0 0 100 40 re f') } }));
+		await recolour(banner.doc, 'bw');
+		expect(text(banner.page)).not.toContain('1 g (Title)');
+
+		const picked = await drawn(`q 100 0 0 40 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID \u0020 EI Q ${title}`, () => ({ Font: font }));
+		await recolour(picked.doc, 'bw');
+		expect(text(picked.page)).not.toContain('1 g (Title)');
+
+		// The same label on navy, where it can be seen, and on paper, where it can't.
+		const label = await drawn('0 0 0.4 rg 0 0 100 40 re f /Label Do q 1 0 0 1 0 100 cm /Label Do Q', (made) => ({ XObject: { Label: form(made, title) } }));
+		await recolour(label.doc, 'bw');
+		const [, other] = text(label.page).match(/\/Label Do.*\/(TiForm\S*) Do/)!;
+		expect(inside(label.page, 'Label')).not.toContain('1 g (Title)');
+		expect(inside(label.page, other!)).toContain('1 g (Title)');
+	});
+
+	it('spells out what only an inline picture may shorten', async () => {
+		const { doc, page } = await drawn('q 9 0 0 9 0 0 cm BI /W 2 /H 1 /BPC 8 /CS /Mine ID \u0000\u0001 EI Q BI /W 1 /H 1 /BPC 8 /CS /G ID \u0020 EI', () => ({ ColorSpace: { Mine: ['Indexed', 'DeviceRGB', 1, PDFHexString.of('ff00000000ff')] } }));
+		expect((await recolour(doc, 'grey')).unchanged).toBe(0);
+		const pictures = page.node.Resources()!.lookup(n('XObject'), PDFDict).values().map((ref) => (doc.context.lookup(ref) as PDFRawStream).dict.lookup(n('ColorSpace')));
+		expect(String(pictures[0])).toMatch(/Indexed \/DeviceGray/);
+		expect(pictures[1]).toBe(n('DeviceGray'));
+	});
+
+	it('changes a drawing that two letters of a font share only once', async () => {
+		const { doc, page } = await drawn('BT /T 10 Tf (ab) Tj ET', (made) => {
+			const dot = stream(made, '0 0 0.4 rg 0 0 9 9 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9] });
+			const letter = () => stream(made, '10 0 d0 /Dot Do');
+			return { Font: { T: { Type: 'Font', Subtype: 'Type3', FontBBox: [0, 0, 9, 9], FontMatrix: [0.1, 0, 0, 0.1, 0, 0], FirstChar: 97, LastChar: 98, Widths: [10, 10], Encoding: { Differences: [97, 'a', 'b'] }, CharProcs: { a: letter(), b: letter() }, Resources: { XObject: { Dot: dot } } } } };
+		});
+		await recolour(doc, 'invert');
+		const font = page.node.Resources()!.lookup(n('Font'), PDFDict).lookup(n('T'), PDFDict);
+		const dot = font.lookup(PDFName.Resources, PDFDict).lookup(n('XObject'), PDFDict).lookup(n('Dot')) as PDFRawStream;
+		// Navy turns light once. Changed twice, it would be navy again.
+		expect(Number(/([\d.]+)(?: [\d.]+){0,2} (?:rg|g)/.exec(new TextDecoder().decode(decodeStream(dot)!.bytes))![1])).toBeGreaterThan(0.5);
 	});
 
 	it('keeps text on a gradient or a picture visible in black and white', async () => {

@@ -69,8 +69,10 @@ function namedPlaces(doc: PDFDocument): (name: PDFObject) => PDFObject | undefin
 
 export interface Outline {
 	list: Bookmark[];
-	/** Items that couldn't be read, or came after the limit. */
+	/** Items that couldn't be read. */
 	lost: number;
+	/** Items beyond the limit. Saving would delete them. */
+	over: number;
 	/** The PDF opens with its bookmarks showing. */
 	shown: boolean;
 }
@@ -78,6 +80,7 @@ export interface Outline {
 export function readBookmarks(doc: PDFDocument): Outline {
 	const list: Bookmark[] = [];
 	let lost = 0;
+	let over = 0;
 	const pages = new Map(doc.getPages().map((page, i) => [page.ref.toString(), i]));
 	const named = namedPlaces(doc);
 	const pageOf = (place: PDFObject | undefined): number | null => {
@@ -92,11 +95,18 @@ export function readBookmarks(doc: PDFDocument): Outline {
 	const visit = (parent: PDFDict, depth: number) => {
 		let ref = parent.get(n('First'));
 		for (let item = parent.lookup(n('First')); item !== undefined; ) {
-			if (!(item instanceof PDFDict) || seen.has(item) || list.length >= BOOKMARK_LIMIT) {
+			if (!(item instanceof PDFDict) || seen.has(item)) {
 				lost++;
 				return;
 			}
 			seen.add(item);
+			if (list.length >= BOOKMARK_LIMIT) {
+				over++;
+				if (depth + 1 < DEEPEST) visit(item, depth + 1);
+				ref = item.get(n('Next'));
+				item = item.lookup(n('Next'));
+				continue;
+			}
 			const label = item.lookup(n('Title'));
 			const title = isText(label) ? label.decodeText() : '';
 			const action = item.lookup(n('A'));
@@ -121,7 +131,7 @@ export function readBookmarks(doc: PDFDocument): Outline {
 	};
 	const root = doc.catalog.lookup(n('Outlines'));
 	if (root instanceof PDFDict) visit(root, 0);
-	return { list, lost, shown: doc.catalog.lookup(n('PageMode')) === n('UseOutlines') };
+	return { list, lost, over, shown: doc.catalog.lookup(n('PageMode')) === n('UseOutlines') };
 }
 
 // ── Editing ────────────────────────────────────────────────────────────────

@@ -23,6 +23,9 @@ export const widthOf = (box: Box) => box.right - box.left;
 export const heightOf = (box: Box) => box.top - box.bottom;
 export const areaOf = (box: Box) => Math.max(0, widthOf(box)) * Math.max(0, heightOf(box));
 export const holds = (box: Box, x: number, y: number) => x >= box.left && x <= box.right && y >= box.bottom && y <= box.top;
+/** Whether `box` hides all of `other`, give or take half a point. */
+export const covers = (box: Box, other: Box) => box.left <= other.left + 0.5 && box.right >= other.right - 0.5 && box.bottom <= other.bottom + 0.5 && box.top >= other.top - 0.5;
+export const meets = (box: Box, other: Box) => box.left < other.right && box.right > other.left && box.bottom < other.top && box.top > other.bottom;
 
 export function around(points: [number, number][], matrix: Matrix): Box {
 	const box: Box = { left: Infinity, bottom: Infinity, right: -Infinity, top: -Infinity };

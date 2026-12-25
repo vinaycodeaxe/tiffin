@@ -3,7 +3,7 @@ import { getDocument, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import type { PageText } from '../src/lib/pdf-form';
 import {
-	bookmarksText, branchEnd, headingsIn, indentBookmark, moveBookmark, outdentBookmark, parseBookmarks, readBookmarks, removeBookmark, saveBookmarks, settleBookmarks, sortBookmarks, writeBookmarks,
+	BOOKMARK_LIMIT, bookmarksText, branchEnd, headingsIn, indentBookmark, moveBookmark, outdentBookmark, parseBookmarks, readBookmarks, removeBookmark, saveBookmarks, settleBookmarks, sortBookmarks, writeBookmarks,
 	type Bookmark
 } from '../src/lib/pdf-outline';
 import { reviewPdf } from '../src/lib/pdf-review';
@@ -113,9 +113,16 @@ describe('reading PDF bookmarks', () => {
 		const { list, lost } = readBookmarks(doc);
 		expect(list.map((item) => item.title)).toEqual(['One', '']);
 		expect(lost).toBe(1);
-		expect(readBookmarks(await blank(1))).toEqual({ list: [], lost: 0, shown: false });
+		expect(readBookmarks(await blank(1))).toEqual({ list: [], lost: 0, over: 0, shown: false });
 		doc.catalog.set(n('Outlines'), PDFString.of('damaged'));
 		expect(readBookmarks(doc).list).toEqual([]);
+	});
+
+	it('counts what is beyond the limit, as saving would delete it', async () => {
+		const doc = await blank(1);
+		outline(doc, Array.from({ length: BOOKMARK_LIMIT + 3 }, (_, i) => ({ Title: PDFString.of(`Part ${i}`) })));
+		const { list, lost, over } = readBookmarks(doc);
+		expect([list.length, lost, over]).toEqual([BOOKMARK_LIMIT, 0, 3]);
 	});
 });
 

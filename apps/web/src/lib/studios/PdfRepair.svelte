@@ -39,7 +39,9 @@
 	const doubtful = $derived(count('doubtful'));
 	const missing = $derived(report?.listed ? Math.max(0, report.listed - report.pages.length) : 0);
 	/** Nothing to worry about. Without its page count, nobody can tell whether pages are missing. */
-	const good = $derived(!!report && whole === report.pages.length && !missing && report.listed !== null);
+	const good = $derived(
+		!!report && whole === report.pages.length && !missing && report.listed !== null
+	);
 	const troubled = $derived(
 		(report?.pages ?? []).map((p, i) => ({ ...p, number: i + 1 })).filter((p) => p.notes.length)
 	);
