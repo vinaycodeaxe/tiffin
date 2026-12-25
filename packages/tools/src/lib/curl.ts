@@ -180,7 +180,7 @@ function shellWords(s: string, powershell: boolean): Shell {
 		// A continued line, also with stray spaces after the backslash or a PowerShell backtick, or with nothing after it.
 		const continued = (powershell ? /^`[ \t]*(?:\n|$)/ : /^[\\`][ \t]*(?:\n|$)/).exec(s.slice(i, i + 40));
 		// Lines between @' and '@, or their double-quoted kind.
-		const lines = powershell && word === null ? /^@(['"])[ \t]*\n/.exec(s.slice(i, i + 40)) : null;
+		const lines: RegExpExecArray | null = powershell && word === null ? /^@(['"])[ \t]*\n/.exec(s.slice(i, i + 40)) : null;
 		if (continued) {
 			i += continued[0].length;
 		} else if (lines) {
