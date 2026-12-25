@@ -1,7 +1,7 @@
 /** PDF print colours in the browser: finds dark pages, recolours the chosen ones and rewrites their pictures. */
 import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFRawStream } from '@cantoo/pdf-lib';
 import { parsePageRanges, phrase, ToolError, type RunContext } from '@tiffin/core';
-import { loadPdf, mayBeSigned, savePdf } from './pdf';
+import { dropUnused, loadPdf, mayBeSigned, savePdf } from './pdf';
 import { pageTone, PrintRecolourer, type PictureCodec, type PrintMode, type RecolourReport } from './pdf-colours';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage, type PDFDocumentProxy } from './pdfjs';
 import { throwIfAborted, tick } from './util';
@@ -141,7 +141,11 @@ export async function printColours(bytes: Uint8Array, name: string, options: Pri
 		await tick();
 	});
 	throwIfAborted(ctx.signal);
-	return { bytes: changed.length ? await savePdf(doc) : bytes, report: { ...recolourer.report, changed, light, kept } };
+	const report = { ...recolourer.report, changed, light, kept };
+	if (!changed.length) return { bytes, report };
+	// The pictures and drawing instructions that were replaced.
+	await dropUnused(doc);
+	return { bytes: await savePdf(doc), report };
 }
 
 /** One page as a PDF of its own, to try settings on without waiting for a whole document. */

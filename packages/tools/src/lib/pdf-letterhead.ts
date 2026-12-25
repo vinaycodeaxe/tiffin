@@ -5,7 +5,7 @@
 import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFRef, PDFStream, type PDFContext, type PDFDocument, type PDFObject, type PDFPage } from '@cantoo/pdf-lib';
 import { parsePageRanges, ToolError, type TFile } from '@tiffin/core';
 import { zlibSync } from 'fflate';
-import { loadUnlockedPdf } from './pdf';
+import { dropUnused, loadUnlockedPdf } from './pdf';
 import { decodeStream, isolateContent, joinBytes, joinContents, pdfNumber, readContent, type ContentOp } from './pdf-content';
 import { areaOf, ENDS_PATH, FILLS, IDENTITY, matrixIn, multiply, Pen, SHOWS_TEXT, type Box, type Matrix } from './pdf-drawing';
 import { visiblePage, type PageGeometry } from './pdf-edit';
@@ -286,5 +286,6 @@ export async function letterheadPdf(pdf: ReviewPdf, options: LetterheadOptions, 
 	const doc = await loadUnlockedPdf(await bytesOf(pdf.file), pdf.file.name);
 	throwIfAborted(signal);
 	const report = await addLetterhead(doc, options, signal);
+	await dropUnused(doc);
 	return { file: await checkedPdf(doc, doc.getPages(), name, signal), report };
 }

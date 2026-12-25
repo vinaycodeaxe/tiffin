@@ -10,7 +10,7 @@ import {
 import { phrase, sniffMime, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { checkJpeg } from './jpeg-check';
 import { closeContent, contentStreams, decodeStream, filtersOf, isWhite, joinBytes, joinContents, parseObject, readContent, skipNested, skipSpace, unfilter, type Decoded } from './pdf-content';
-import { mayBeSigned } from './pdf';
+import { mayBeSigned, reachable } from './pdf';
 import { throwIfAborted, tick } from './util';
 
 const n = PDFName.of;
@@ -582,27 +582,6 @@ function indexWorks(bytes: Uint8Array, offset: number, scan: Scan, root: PDFRef)
 		scan.objects.delete(ref);
 	}
 	return true;
-}
-
-/** Everything the document still refers to. */
-function reachable(context: PDFContext, from: (PDFObject | undefined)[]): Set<PDFRef> {
-	const refs = new Set<PDFRef>();
-	const seen = new Set<PDFObject>();
-	const queue = from.filter((item) => item !== undefined);
-	while (queue.length) {
-		let item: PDFObject | undefined = queue.pop();
-		if (item instanceof PDFRef) {
-			if (refs.has(item)) continue;
-			refs.add(item);
-			item = context.lookup(item);
-		}
-		if (item instanceof PDFStream) item = item.dict;
-		if (!item || seen.has(item)) continue;
-		if (!(item instanceof PDFArray || item instanceof PDFDict)) continue;
-		seen.add(item);
-		for (const value of item instanceof PDFArray ? item.asArray() : item.values()) queue.push(value);
-	}
-	return refs;
 }
 
 // ── The page list ──────────────────────────────────────────────────────────
