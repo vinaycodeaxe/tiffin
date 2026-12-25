@@ -22,6 +22,7 @@ import {
 } from '@cantoo/pdf-lib';
 import type { RunContext } from '@tiffin/core';
 import { savePdf } from './pdf';
+import { Scissors } from './pdf-apart';
 import { span, type Bookmark } from './pdf-parts';
 
 const n = PDFName.of;
@@ -219,17 +220,22 @@ export class PageCopier {
 	private readonly refs: Set<PDFRef>;
 	private readonly nodes: (PDFPageLeaf | undefined)[] = [];
 	private readonly shared = new Set<PDFDict>();
+	private readonly scissors?: Scissors;
 
-	/** Copies don't carry the form, so answers that readers were to draw are drawn first. */
-	static async of(doc: PDFDocument, ctx: Pick<RunContext, 'assetUrl' | 'log'>): Promise<PageCopier> {
+	/** Copies don't carry the form, so answers that readers were to draw are drawn first. For `gone`, see the constructor. */
+	static async of(doc: PDFDocument, ctx: Pick<RunContext, 'assetUrl' | 'log'>, gone?: Iterable<number>): Promise<PageCopier> {
 		if (doc.catalog.getAcroForm()) {
 			const { drawAnswers } = await import('./pdf-edit');
 			if (!(await drawAnswers(doc, ctx))) ctx.log('Some form answers can’t be drawn, so they’re missing from the new file. Print the original to PDF to keep them.');
 		}
-		return new PageCopier(doc);
+		return new PageCopier(doc, gone);
 	}
 
-	constructor(private readonly src: PDFDocument) {
+	/** Nothing of the pages in `gone` comes along with the others, and a page that might bring something can't be copied. */
+	constructor(
+		private readonly src: PDFDocument,
+		gone?: Iterable<number>
+	) {
 		this.pages = src.getPages();
 		this.refs = new Set(this.pages.map((p) => p.ref));
 		const seen = new Set<PDFDict>();
@@ -252,10 +258,19 @@ export class PageCopier {
 				link.delete(n('A'));
 			}
 		}
+		if (gone) this.scissors = new Scissors(src, [...gone].map((i) => this.pages[i]!.node));
 	}
 
 	private node(index: number): PDFPageLeaf {
-		return (this.nodes[index] ??= attempt(() => this.pruned(this.pages[index]!.node)) ?? this.pages[index]!.node);
+		const page = this.pages[index]!.node;
+		const node = (this.nodes[index] ??= this.scissors ? this.scissors.cut(page) : (attempt(() => this.pruned(page)) ?? page));
+		// Whoever wants pages apart asks canCopy() first.
+		if (!node) throw new Error();
+		return node;
+	}
+
+	canCopy(index: number): boolean {
+		return !!attempt(() => this.node(index));
 	}
 
 	/** The page with only the resources its content names, when it shares them with other pages. */
@@ -280,23 +295,37 @@ export class PageCopier {
 
 	/** A new PDF of these pages, in this order. */
 	async save(indices: number[]): Promise<Uint8Array> {
+		return savePdf(await this.copy([...new Set(indices)].map((from) => ({ from }))));
+	}
+
+	/** The same, not saved yet. A blank page is left empty, and links to the page it's `from` lead there. */
+	async copy(pages: readonly { from?: number; blank?: boolean }[]): Promise<PDFDocument> {
 		const out = await PDFDocument.create({ updateMetadata: false });
 		const copier = PDFObjectCopier.for(this.src.context, out.context);
 		const copied = (copier as unknown as { traversedObjects: Map<PDFObject, PDFObject> }).traversedObjects;
-		const order = [...new Set(indices)];
-		const refs = new Map(order.map((i) => [i, out.context.nextRef()]));
-		this.pages.forEach((page, i) => copied.set(page.ref, refs.get(i) ?? PDFNull));
-		for (const i of order) {
-			const node = copier.copy(this.node(i));
-			const ref = refs.get(i)!;
+		const places = pages.map(({ from, blank }) => {
+			const empty = blank ? PDFPage.create(out) : undefined;
+			return { from, empty, ref: empty?.ref ?? out.context.nextRef() };
+		});
+		for (const page of this.pages) copied.set(page.ref, PDFNull);
+		for (const { from, ref } of places) if (from !== undefined) copied.set(this.pages[from]!.ref, ref);
+		const nodes: PDFPageLeaf[] = [];
+		for (const { from, empty, ref } of places) {
+			if (empty || from === undefined) {
+				out.addPage(empty);
+				continue;
+			}
+			nodes.push(this.node(from));
+			const node = copier.copy(this.node(from));
 			out.context.assign(ref, node);
 			dropDeadLinks(node);
 			out.addPage(PDFPage.of(node, ref, out));
 		}
 		// Which layers are hidden belongs to the document, not to its pages.
-		const layers = this.src.catalog.get(n('OCProperties'));
+		const all = this.src.catalog.get(n('OCProperties'));
+		const layers = this.scissors ? this.scissors.layers(this.src.catalog.lookup(n('OCProperties')), nodes) : all;
 		if (layers) out.catalog.set(n('OCProperties'), copier.copy(layers));
-		return savePdf(out);
+		return out;
 	}
 
 	/** Adds up roughly how large a file of the pages given so far would be. */

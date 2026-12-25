@@ -1,6 +1,15 @@
 import type { Download, Page } from '@playwright/test';
+import {
+	PDFArray,
+	PDFDict,
+	PDFDocument,
+	PDFName,
+	PDFRawStream,
+	PDFString,
+	StandardFonts
+} from '@cantoo/pdf-lib';
 import { downloaded, dragAcross, expect, makeReportPdf, pdfFile, readZip, test } from './fixtures';
-import { pdfjsText } from './formats';
+import { imagePixels, pdfInside, pdfjsText } from './formats';
 
 async function runAndSave(page: Page, button: string): Promise<Download> {
 	await page.getByRole('button', { name: button, exact: true }).click();
@@ -86,6 +95,173 @@ test.describe('PDF to documents', () => {
 		await page.getByRole('button', { name: 'PDF to Word', exact: true }).click();
 		await expect(page.getByRole('alert')).toContainText('looks like a scan');
 		await expect(page.getByRole('alert')).toContainText('OCR PDF');
+	});
+});
+
+test.describe('PDFs for other people', () => {
+	const n = PDFName.of;
+
+	test('a redacted page leaves nothing in the file, whatever other pages share with it @smoke', async ({
+		page
+	}) => {
+		const doc = await PDFDocument.create();
+		const font = await doc.embedFont(StandardFonts.Helvetica);
+		const [first, second, third, fourth] = [0, 1, 2, 3].map(() => doc.addPage([400, 300]));
+		first!.drawText('Public notes', { x: 30, y: 240, size: 18, font });
+		second!.drawText('Write to asha@example.com', { x: 30, y: 240, size: 18, font });
+		third!.drawText('Appendix', { x: 30, y: 240, size: 18, font });
+		// Two answers of one person, on two pages.
+		const box = { x: 30, y: 100, width: 200, height: 24 };
+		const city = doc.getForm().createTextField('person.city');
+		city.setText('Pune');
+		city.addToPage(first!, box);
+		const code = doc.getForm().createTextField('person.code');
+		code.setText('Private code 7431');
+		code.addToPage(second!, box);
+		// Only the answer tells an address here.
+		fourth!.drawText('Contact', { x: 30, y: 240, size: 18, font });
+		const contact = doc.getForm().createTextField('person.contact');
+		contact.setText('ravi@example.com');
+		contact.addToPage(fourth!, box);
+		// One set of pictures for all pages.
+		const { context } = doc;
+		const hidden = context.register(
+			context.stream('Private picture', {
+				Type: 'XObject',
+				Subtype: 'Image',
+				Width: 1,
+				Height: 1,
+				ColorSpace: 'DeviceGray',
+				BitsPerComponent: 8
+			})
+		);
+		for (const p of [first!, second!, third!]) p.node.setXObject(n('Card'), hidden);
+		first!.node.addAnnot(
+			context.register(
+				context.obj({
+					Type: 'Annot',
+					Subtype: 'Link',
+					Rect: [30, 230, 200, 260],
+					Dest: [second!.ref, 'Fit']
+				})
+			)
+		);
+		const source = Buffer.from(await doc.save());
+		const secret = /(?:asha|ravi)@example\.com|Private code|Private picture/g;
+		expect(new Set((await pdfInside(source)).match(secret)).size).toBe(4);
+
+		await page.goto('tools/redact-pdf');
+		await page.locator('input[type=file]').first().setInputFiles(pdfFile('notes.pdf', source));
+		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('2 found');
+		const download = await runAndSave(page, 'Redact PDF');
+		expect(download.suggestedFilename()).toBe('notes-redacted.pdf');
+		const data = await downloaded(download);
+		expect((await pdfInside(data)).match(secret)).toBeNull();
+		expect((await pdfjsText(data)).split('\n').filter(Boolean)).toEqual([
+			'Public notes',
+			'Appendix'
+		]);
+		const pages = (await PDFDocument.load(data)).getPages();
+		const links = pages[0]!.node.Annots()!.asArray();
+		const link = links
+			.map((_, i) => pages[0]!.node.Annots()!.lookup(i, PDFDict))
+			.find((note) => note.has(n('Dest')));
+		expect(link!.lookup(n('Dest'), PDFArray).get(0)).toBe(pages[1]!.ref);
+
+		// A page that doesn't say it's a page: some readers count it, and others don't.
+		const damaged = Buffer.from(await doc.save({ useObjectStreams: false }))
+			.toString('latin1')
+			.replace('/Type /Page\n', '/Kind /Page\n');
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles(pdfFile('damaged.pdf', Buffer.from(damaged, 'latin1')));
+		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('2 found');
+		const safe = await downloaded(await runAndSave(page, 'Redact PDF'));
+		expect((await pdfInside(safe)).match(secret)).toBeNull();
+		expect((await PDFDocument.load(safe)).getPageCount()).toBe(4);
+		expect(await pdfjsText(safe)).toContain('Appendix');
+	});
+
+	test('compressing keeps a photo the way up the page shows it', async ({ page }) => {
+		await page.goto('tools/compress-pdf');
+		// Red on the left, blue on the right, with a grain that makes it large enough to compress.
+		const plain = Buffer.from(
+			await page.evaluate(async () => {
+				const canvas = new OffscreenCanvas(900, 600);
+				const g = canvas.getContext('2d')!;
+				for (let x = 0; x < 900; x += 4)
+					for (let y = 0; y < 600; y += 4) {
+						const light = Math.random() * 60;
+						g.fillStyle = x < 450 ? `rgb(200 ${light} ${light})` : `rgb(${light} ${light} 200)`;
+						g.fillRect(x, y, 4, 4);
+					}
+				const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
+				return [...new Uint8Array(await blob.arrayBuffer())];
+			})
+		);
+		// What a phone adds: that the photo needs a quarter turn. PDF readers show it as it is.
+		const turn = Buffer.from(
+			'ffe1002245786966000049492a0008000000010012010300010000000600000000000000',
+			'hex'
+		);
+		const photo = Buffer.concat([plain.subarray(0, 2), turn, plain.subarray(2)]);
+		const doc = await PDFDocument.create();
+		doc.addPage([450, 300]).drawImage(await doc.embedJpg(photo), {
+			x: 0,
+			y: 0,
+			width: 450,
+			height: 300
+		});
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles(pdfFile('photo.pdf', Buffer.from(await doc.save())));
+		const out = await PDFDocument.load(await downloaded(await runAndSave(page, 'Compress PDF')));
+		const [picture] = out.context
+			.enumerateIndirectObjects()
+			.map(([, object]) => object)
+			.filter((object) => object instanceof PDFRawStream && object.dict.has(n('Width')));
+		const small = Buffer.from((picture as PDFRawStream).contents);
+		expect(small.length).toBeLessThan(photo.length * 0.8);
+		const { pixels, ...size } = await imagePixels(page, small, [
+			[60, 540],
+			[840, 60],
+			[840, 540]
+		]);
+		expect(size).toEqual({ width: 900, height: 600 });
+		const colour = ([red, , blue]: number[]) => (red! > 120 ? 'red' : blue! > 120 ? 'blue' : '?');
+		expect(pixels.map(colour)).toEqual(['red', 'blue', 'blue']);
+	});
+
+	test('a PDF’s author and history leave the file, not only its index', async ({ page }) => {
+		const doc = await PDFDocument.create();
+		doc.addPage([400, 300]).drawText('Kept', { x: 30, y: 240, size: 18 });
+		doc.setAuthor('Private author');
+		const { context } = doc;
+		doc.catalog.set(
+			n('Metadata'),
+			context.register(
+				context.stream('<x:xmpmeta>Private history</x:xmpmeta>', {
+					Type: 'Metadata',
+					Subtype: 'XML'
+				})
+			)
+		);
+		context.register(context.obj({ Draft: PDFString.of('Private draft') }));
+		const source = pdfFile('report.pdf', Buffer.from(await doc.save()));
+		expect(new Set((await pdfInside(source.buffer)).match(/Private \w+/g)).size).toBe(3);
+		for (const [slug, action] of [
+			['remove-hidden-metadata', 'Remove hidden metadata'],
+			['compress-pdf', 'Compress PDF']
+		] as const) {
+			await page.goto(`tools/${slug}`);
+			await page.locator('input[type=file]').first().setInputFiles(source);
+			const data = await downloaded(await runAndSave(page, action));
+			expect(await pdfInside(data), action).not.toContain('Private');
+			expect(await pdfjsText(data)).toContain('Kept');
+		}
 	});
 });
 

@@ -1,5 +1,6 @@
+import { PDFDocument, PDFName, PDFRawStream } from '@cantoo/pdf-lib';
 import { renderMessage, type DeviceInfo, type RunContext, type TFile } from '@tiffin/core';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, unzlibSync, zipSync } from 'fflate';
 import { assetUrl, serveFonts } from './assets';
 
 export const device: DeviceInfo = { platform: 'desktop', memoryBudget: 2 ** 31, poolSize: 2, webgpu: false, threads: false, opfs: false };
@@ -145,4 +146,16 @@ export async function pdfBoxes(bytes: Uint8Array): Promise<PdfBox[][]> {
 		}
 		return boxes;
 	});
+}
+
+/** All that's in a PDF: its bytes as they are, and every object with nothing compressed, locked or in hexadecimal. */
+export async function insidePdf(data: Uint8Array, password?: string): Promise<string> {
+	const doc = await PDFDocument.load(data, { updateMetadata: false, ...(password ? { password } : {}) });
+	const objects = doc.context.enumerateIndirectObjects().map(([, object]) => {
+		if (!(object instanceof PDFRawStream)) return String(object);
+		const packed = String(object.dict.get(PDFName.of('Filter'))).includes('Flate');
+		return `${object.dict} ${strFromU8(packed ? unzlibSync(object.contents) : object.contents, true)}`;
+	});
+	const all = [strFromU8(data, true), ...objects, String(doc.context.trailerInfo.Info)].join('\n');
+	return all.replace(/<FEFF((?:[\dA-F]{4})+)>/gi, (_, hex: string) => hex.replace(/.{4}/g, (code) => String.fromCharCode(parseInt(code, 16))));
 }

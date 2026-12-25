@@ -45,11 +45,11 @@ async function probePdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
 	} catch {
 		// The same localized read error applies to an outright parse failure.
 	}
-	throw new ToolError(
-		phrase("Couldn't read “{name}” as a PDF.", { name }),
-		'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.'
-	);
+	throw unreadable(name);
 }
+
+export const unreadable = (name: string) =>
+	new ToolError(phrase("Couldn't read “{name}” as a PDF.", { name }), 'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.');
 
 /** Review studios do not attempt decryption, even with an empty user password. */
 export async function loadUnlockedPdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
@@ -123,9 +123,11 @@ export function reachable(context: PDFContext, from: (PDFObject | undefined)[]):
 				queue.push(...(numbers.get(objectNumber) ?? []));
 			}
 		}
+		// An object can be nothing but a reference to another.
+		if (item instanceof PDFRef) queue.push(item);
 		if (item instanceof PDFStream) item = item.dict;
 		if (!item || seen.has(item)) continue;
-		if (item instanceof PDFInvalidObject) for (const [, number, generation] of rawText(item).matchAll(/(\d{1,10})\s+(\d{1,5})\s+R\b/g)) queue.push(PDFRef.of(Number(number), Number(generation)));
+		if (item instanceof PDFInvalidObject) for (const [, number, generation] of rawText(item).matchAll(/(\d{1,10})[\s\0]+(\d{1,5})[\s\0]+R\b/g)) queue.push(PDFRef.of(Number(number), Number(generation)));
 		if (!(item instanceof PDFArray || item instanceof PDFDict)) continue;
 		seen.add(item);
 		for (const value of item instanceof PDFArray ? item.asArray() : item.values()) queue.push(value);
@@ -133,19 +135,23 @@ export function reachable(context: PDFContext, from: (PDFObject | undefined)[]):
 	return refs;
 }
 
+/** Whether the file has a container of objects that pdf-lib can't open. It may hold anything. */
+export function hasSealedObjects({ context }: PDFDocument): boolean {
+	return context.enumerateIndirectObjects().some(([, object]) => object instanceof PDFInvalidObject && /\/ObjStm\b/.test(rawText(object, 4096)));
+}
+
 /**
  * Drops what the document no longer uses, such as a replaced picture: pdf-lib writes every object it holds. Returns
- * false, and drops nothing, when the file has a container of objects that can't be opened: that may hold anything.
+ * false, and drops nothing, when some of its objects can't be read.
  */
 export async function dropUnused(doc: PDFDocument): Promise<boolean> {
 	const { context } = doc;
 	// Fonts and pictures added to the document only become objects now.
 	await doc.flush();
-	const objects = context.enumerateIndirectObjects();
-	if (objects.some(([, object]) => object instanceof PDFInvalidObject && /\/ObjStm\b/.test(rawText(object, 4096)))) return false;
+	if (hasSealedObjects(doc)) return false;
 	const { Root, Info, Encrypt, ID } = context.trailerInfo;
 	const used = reachable(context, [Root, Info, Encrypt, ID]);
-	for (const [ref] of objects) if (!used.has(ref)) context.delete(ref);
+	for (const [ref] of context.enumerateIndirectObjects()) if (!used.has(ref)) context.delete(ref);
 	return true;
 }
 

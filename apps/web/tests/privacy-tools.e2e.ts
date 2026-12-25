@@ -456,6 +456,10 @@ test(
 	async ({ page }) => {
 		await page.goto('tools/remove-hidden-metadata');
 		await page.locator('main input[type=file]').first().setInputFiles(workbook());
+		// On phones this is above the button, which moves if there is something to show.
+		await expect(page.getByRole('region', { name: 'Hidden metadata found' })).toContainText(
+			'Nothing hidden found'
+		);
 		await button(page, 'Remove hidden metadata').click();
 		const results = page.getByRole('region', { name: 'Results' });
 		await openMore(results);

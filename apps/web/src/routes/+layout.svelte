@@ -661,6 +661,8 @@
 		align-items: center;
 		justify-content: center;
 		text-align: center;
+		/* The page allows a break anywhere, and then the grid can't tell how much room a word needs. */
+		overflow-wrap: normal;
 		padding-inline: 2px;
 		min-width: 0;
 		gap: 2px;

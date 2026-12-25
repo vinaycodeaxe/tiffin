@@ -294,6 +294,19 @@ test(
 	}
 );
 
+test.describe('a tool’s menu on a small phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 664 }, deviceScaleFactor: 1 });
+
+	test('the tap that closes it lands where it was aimed', async ({ page }) => {
+		await page.goto('tools/application-file-checker#check=1~gate-2027');
+		await openToolMenu(page);
+		// It takes scrolling to reach. In Safari, closing the menu moved the page and pressed “Start blank” instead.
+		await page.getByRole('button', { name: 'Apply requirements' }).tap();
+		await expect(page.locator('main .toolbar details')).not.toHaveAttribute('open');
+		await expect(page.getByLabel('Form or example')).toHaveValue('gate-2027');
+	});
+});
+
 test('pinned and recent tools survive a return without duplicates and reset even before a run', async ({
 	page
 }) => {

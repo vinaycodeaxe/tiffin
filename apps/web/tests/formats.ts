@@ -270,6 +270,23 @@ const WIN_ANSI: Record<number, string> = {
 	0x97: '—'
 };
 
+/** All that's in a PDF, seen or not: every object, with nothing compressed or in hexadecimal. */
+export async function pdfInside(pdf: Uint8Array): Promise<string> {
+	const { PDFDocument, PDFName, PDFRawStream } = await import('@cantoo/pdf-lib');
+	const { context } = await PDFDocument.load(pdf, { updateMetadata: false });
+	const objects = context.enumerateIndirectObjects().map(([, object]) => {
+		if (!(object instanceof PDFRawStream)) return String(object);
+		const packed = String(object.dict.get(PDFName.of('Filter'))).includes('Flate');
+		const data = packed ? inflateSync(object.contents) : Buffer.from(object.contents);
+		return `${object.dict.toString()} ${data.toString('latin1')}`;
+	});
+	return [...objects, String(context.trailerInfo.Info)]
+		.join('\n')
+		.replace(/<((?:[\dA-F]{2})+)>/gi, (_, hex: string) =>
+			Buffer.from(hex, 'hex').toString('latin1').replaceAll('\0', '')
+		);
+}
+
 /** Text shown by Tj operators in a PDF's Flate-compressed content streams (enough for pdf-lib output). */
 /**
  * A PDF's text as pdf.js reads it (as copying or searching it would), lines ending in a newline: also text in

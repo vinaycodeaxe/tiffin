@@ -1,7 +1,9 @@
+import { PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
 import { CancelledError, renderMessage, ToolError } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
 import { findPii } from '../src/lib/pii';
-import { readMetadata, stripMetadata } from '../src/lib/exif';
+import { findPagePii } from '../src/lib/textmap';
+import { readMetadata, stripJpeg, stripMetadata } from '../src/lib/exif';
 import { decodeYunet, nms, thresholdFor } from '../src/lib/faces';
 import { flatten, inferValue, jsonToRows, parseDelimited, rowsToDelimited, tableToObjects } from '../src/lib/table';
 import { safeCell } from '../src/lib/formula-guard';
@@ -68,6 +70,30 @@ describe('findPii', () => {
 		expect(findPii(text, { emails: true })).toHaveLength(1);
 		expect(findPii('Project Falcon and falcon', { words: ['falcon'] }).map((m) => m.text)).toEqual(['Falcon', 'falcon']);
 		expect(findPii(text, {})).toEqual([]);
+	});
+
+	it('finds it in a PDF’s answers, comments and links too, but no numbers in web addresses', async () => {
+		const doc = await PDFDocument.create();
+		const { context } = doc;
+		const note = (Rect: number[], more: Record<string, unknown>) => context.obj({ Type: 'Annot', Rect, ...more } as never);
+		const link = (url: string) => ({ Subtype: 'Link', A: { S: 'URI', URI: PDFString.of(url) } });
+		const page = doc.addPage([300, 300]);
+		page.drawText('Write to desk@example.com', { x: 20, y: 250, size: 12 });
+		page.node.set(
+			PDFName.of('Annots'),
+			context.obj([
+				note([10, 10, 110, 30], { Subtype: 'Widget', FT: 'Tx', T: PDFString.of('to'), V: PDFString.of('asha@example.com') }),
+				note([10, 40, 30, 60], { Subtype: 'Text', T: PDFString.of('Ravi'), Contents: PDFString.of('Call +91 98765 43210') }),
+				note([10, 70, 90, 80], link('mailto:ravi@example.com')),
+				note([10, 90, 90, 99], link('https://example.com/orders/9876543210'))
+			])
+		);
+		const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+		const task = getDocument({ data: await doc.save() });
+		const found = await findPagePii(await task.promise, 1, { emails: true, phones: true, ids: true });
+		await task.destroy();
+		expect(found.map(({ text }) => text).sort()).toEqual(['+91 98765 43210', 'asha@example.com', 'desk@example.com', 'ravi@example.com']);
+		expect(found.find(({ text }) => text === 'asha@example.com')).toMatchObject({ page: 1, x: 10, y: 10, w: 100, h: 20, kind: 'email' });
 	});
 });
 
@@ -138,6 +164,17 @@ describe('photo metadata', () => {
 		// Scan data copied byte-for-byte.
 		expect([...clean.subarray(-9)]).toEqual([...src.subarray(-9)]);
 		expect(imageSizeFromHeader(clean)).toEqual({ width: 32, height: 16 });
+	});
+
+	it('reads a header with stray bytes as decoders do, and refuses one that never gets to its picture', () => {
+		const photo = jpegWithExif();
+		// After the JFIF part, which is 20 bytes in.
+		const odd = u8(photo.subarray(0, 20), [0, 0, 0xff], photo.subarray(20));
+		expect(readMetadata(odd)).toEqual(readMetadata(photo));
+		expect(stripMetadata(odd)).toEqual(stripMetadata(photo));
+		// In a PDF, which way up it goes comes from the page.
+		expect(readMetadata(stripJpeg(odd, true, false)).orientation).toBeUndefined();
+		expect(() => stripMetadata(u8([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff], photo.subarray(20)))).toThrow('Corrupt JPEG');
 	});
 
 	it('ends a JPEG where its picture ends, without the comments between its scans', () => {
