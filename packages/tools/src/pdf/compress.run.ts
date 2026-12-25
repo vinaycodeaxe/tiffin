@@ -181,7 +181,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (mayBeSigned(doc)) {
 			throw new ToolError('This PDF may be digitally signed.', 'Rewriting can invalidate a signature. Keep the original or obtain an unsigned copy.');
 		}
-		if (strip) stripPdfMetadata(doc);
+		if (strip) await stripPdfMetadata(doc);
 		const stats = preset ? await compressImages(doc, preset, ctx) : { recompressed: 0, skipped: 0 };
 		await dropUnused(doc);
 		return { bytes: await savePdf(doc), stats };

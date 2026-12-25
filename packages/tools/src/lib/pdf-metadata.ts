@@ -1,7 +1,9 @@
 /** What a PDF says about where it came from: its properties, XMP packets, private data of the app that made it, and photo metadata. */
 import { PDFArray, PDFDict, PDFName, PDFRawStream, PDFStream, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib';
+import { ToolError } from '@tiffin/core';
 import { unzlibSync, zlibSync } from 'fflate';
 import { stripMetadata } from './exif';
+import { dropUnused } from './pdf';
 
 const n = PDFName.of;
 
@@ -43,15 +45,14 @@ export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
 	}
 }
 
-/**
- * Removes all of it. This only unlinks what other objects refer to, and pdf-lib writes every object it holds, so call
- * dropUnused() before saving.
- */
-export function stripPdfMetadata(doc: PDFDocument): void {
+/** Removes all of it, with the objects that only it used. Fails when a part of the file can't be opened, because that may hold some too. */
+export async function stripPdfMetadata(doc: PDFDocument): Promise<void> {
 	doc.context.trailerInfo.Info = undefined;
 	for (const dict of dictionaries(doc)) for (const key of ['Metadata', 'PieceInfo', 'LastModified']) dict.delete(n(key));
 	for (const { jpeg, replace } of photosIn(doc)) {
 		const clean = stripMetadata(jpeg);
 		if (clean && clean.length < jpeg.length) replace(clean);
 	}
+	if (!(await dropUnused(doc)))
+		throw new ToolError('Part of this PDF can’t be read, so its metadata can’t be removed.', 'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.');
 }

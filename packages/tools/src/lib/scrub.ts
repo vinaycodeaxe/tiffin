@@ -3,7 +3,7 @@ import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/
 import { formatBytes, phrase, ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
-import { dropUnused, loadPdf, savePdf } from './pdf';
+import { loadPdf, savePdf } from './pdf';
 import { photosIn, stripPdfMetadata } from './pdf-metadata';
 import { xmlText } from './xml';
 export { xmlText } from './xml';
@@ -265,9 +265,8 @@ export async function inspectPdf(bytes: Uint8Array, name: string): Promise<Findi
 export async function scrubPdf(bytes: Uint8Array, name: string): Promise<Uint8Array> {
 	await refuseEncrypted(bytes, name);
 	const doc = await loadPdf(bytes, name);
-	stripPdfMetadata(doc);
 	for (const a of markupAnnots(doc)) a.delete(PDFName.of('T'));
-	await dropUnused(doc);
+	await stripPdfMetadata(doc);
 	return savePdf(doc);
 }
 

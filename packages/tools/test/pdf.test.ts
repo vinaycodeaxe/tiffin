@@ -68,6 +68,7 @@ ${more}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
 		const { length } = locked.context.enumerateIndirectObjects();
 		expect(await dropUnused(locked)).toBe(false);
 		expect(locked.context.enumerateIndirectObjects()).toHaveLength(length);
+		await expect(stripPdfMetadata(locked)).rejects.toThrow('can’t be removed');
 
 		const broken = await PDFDocument.load(misnumbered(0, 0, '6 0 obj\n<< /Odd (open /Next 7 0 R >>\nendobj\n7 0 obj\n<< /Kept true >>\nendobj\n'));
 		broken.catalog.set(n('Extra'), PDFRef.of(6));
@@ -94,8 +95,7 @@ ${more}trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF`);
 		const source = await text(doc);
 		expect(source.match(/Secret [a-z ]+/g)).toHaveLength(4);
 		const loaded = await loadPdf(new TextEncoder().encode(source), 'a.pdf');
-		stripPdfMetadata(loaded);
-		await dropUnused(loaded);
+		await stripPdfMetadata(loaded);
 		expect(await text(loaded)).not.toMatch(/Secret|Author|Department/);
 	});
 });

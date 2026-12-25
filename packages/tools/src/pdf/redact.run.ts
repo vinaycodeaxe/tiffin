@@ -1,7 +1,7 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage, toViewportRect } from '../lib/pdfjs';
-import { dropUnused, loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
 import { stripPdfMetadata } from '../lib/pdf-metadata';
 import { findPagePii, parseBoxes, type PdfRect } from '../lib/textmap';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
@@ -58,8 +58,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			// The rasterised page replaces the original: hidden text under the boxes is gone.
 			out.addPage([base.width, base.height]).drawImage(image, { x: 0, y: 0, width: base.width, height: base.height });
 		}
-		stripPdfMetadata(out);
-		await dropUnused(out);
+		await stripPdfMetadata(out);
 		const summary = [...counts.entries()].map(([kind, c]) => `${c} ${kind}`).join(', ');
 		ctx.log(
 			summary
