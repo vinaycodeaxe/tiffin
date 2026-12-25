@@ -184,7 +184,7 @@ function shellWords(s: string, powershell: boolean): Shell {
 		if (continued) {
 			i += continued[0].length;
 		} else if (lines) {
-			const start = i + lines[0].length - 1;
+			const start: number = i + lines[0].length - 1;
 			const close = s.indexOf(`\n'@`, start);
 			if (lines[1] === '"') [word, i] = expandable(s, start, `\n"@`, shell.unknown);
 			else if (close < 0) throw unclosed("'");
