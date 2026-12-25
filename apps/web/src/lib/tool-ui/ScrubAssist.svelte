@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { messageDetail, type UiMessage } from '@tiffin/core';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { AssistProps } from './assist';
@@ -11,8 +12,12 @@
 
 	const SHOW = 8;
 	const MAX_BYTES = 60 * 1024 * 1024;
-	type Row = { name: string; findings: Finding[] | null; note?: UiMessage };
-	let rows = $state<Row[]>([]);
+	type Row = {
+		file: AssistProps['files'][number];
+		findings: Finding[] | null;
+		note?: UiMessage;
+	};
+	let rows = $state.raw<Row[]>([]);
 	let error = $state<UiMessage | null>(null);
 	let retries = $state(0);
 
@@ -22,27 +27,34 @@
 		void retries;
 		const list = files.slice(0, SHOW);
 		let stale = false;
+		// Rows from the start: on phones the button is below them, and a press on it was lost if they came then.
+		const known = untrack(() => rows);
+		rows = list.map(
+			(file) => known.find((row) => row.file === file) ?? { file, findings: null, note: 'Reading…' }
+		);
 		void (async () => {
 			const lib = await import('@tiffin/tools/lib/scrub').catch((e: unknown) => {
-				if (!stale) error = loadError(e);
+				if (stale) return;
+				error = loadError(e);
+				rows = [];
 			});
 			if (!lib || stale) return;
 			error = null;
 			const next: Row[] = [];
-			for (const f of list) {
-				if (f.blob.size > MAX_BYTES) {
+			for (const file of list) {
+				if (file.blob.size > MAX_BYTES) {
 					next.push({
-						name: f.name,
+						file,
 						findings: null,
 						note: 'Large file — it will be checked when you run.'
 					});
 					continue;
 				}
 				try {
-					const bytes = new Uint8Array(await f.blob.arrayBuffer());
-					next.push({ name: f.name, findings: await lib.inspectBytes(bytes, f.type, f.name) });
+					const bytes = new Uint8Array(await file.blob.arrayBuffer());
+					next.push({ file, findings: await lib.inspectBytes(bytes, file.type, file.name) });
 				} catch (e) {
-					next.push({ name: f.name, findings: null, note: messageDetail(e) });
+					next.push({ file, findings: null, note: messageDetail(e) });
 				}
 			}
 			if (!stale) rows = next;
@@ -59,7 +71,7 @@
 	<ul>
 		{#each rows as r, i (i)}
 			<li>
-				<strong class="name" title={r.name}>{r.name}</strong>
+				<strong class="name" title={r.file.name}>{r.file.name}</strong>
 				{#if r.findings === null}
 					<p class="muted small">{tr(r.note)}</p>
 				{:else if r.findings.length}
