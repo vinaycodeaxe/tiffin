@@ -52,6 +52,14 @@ describe('reading cards', () => {
 		}
 	});
 
+	it('reads a numbered list from Word, which has a tab after each number', () => {
+		for (const [mark, between] of [['-', ' - '], ['=', ' = '], [',', ', '], [':', ': ']] as const) {
+			const { cards } = readCards(`1.\tdog${between}chien\n2)\tcat${between}chat\n•\tfish${between}poisson`, mark);
+			expect(cards.map(({ front, back }) => `${front}/${back}`), mark).toEqual(['dog/chien', 'cat/chat', 'fish/poisson']);
+		}
+		expect(readCards('7\tseven - lucky', '-').cards[0]).toMatchObject({ front: '7', back: 'seven - lucky' });
+	});
+
 	it('never lets one quotation mark on its own reach for another rows below', async () => {
 		const typed = 'dog,chien\nhound,"\ncat,chat\nkitty,"\nsun,soleil';
 		expect(pairs(typed).map(([front]) => front)).toEqual(['dog', 'hound', 'cat', 'kitty', 'sun']);

@@ -158,8 +158,12 @@ export function looksHeaded(rows: string[][]): boolean {
 
 /** Which column is the name, the award and the date, as far as their headings say so. Without headings, the first two with words in them are the name and the award. */
 export function guessColumns(headers: string[], rows: string[][] = []) {
-	const columns = headers.map((header, i) => ({ header, words: most(rows.map((row) => row[i] ?? ''), WORDS), ...readHeading(header) }));
-	const name = columns.find((c) => c.name && !c.other) ?? columns.find((c) => c.person) ?? columns.find((c) => c.name) ?? columns.find((c) => c.words) ?? columns[0];
+	const columns = headers.map((header, i) => {
+		const cells = rows.map((row) => row[i] ?? '');
+		return { header, words: most(cells, WORDS), numbers: most(cells, NUMBERS), ...readHeading(header) };
+	});
+	const surest = Math.max(...columns.map(({ names }) => names));
+	const name = columns.find(({ names }) => (surest ? names === surest : false)) ?? columns.find((c) => !c.award && !c.date && !c.count && !c.numbers) ?? columns[0];
 	const rest = columns.filter((c) => c !== name);
 	const bare = headers.every((header, i) => header === `Column ${i + 1}`);
 	return { name: name?.header, award: rest.find((c) => (bare ? c.words : c.award && !c.person))?.header, date: rest.find((c) => c.date)?.header };

@@ -22,6 +22,8 @@ const ROLE = list(
 	'വിദ്യാർത്ഥി വിദ്യാർഥി വിദ്യാർത്ഥിനി ജീവനക്കാരൻ ജീവനക്കാർ അംഗം അധ്യാപകൻ മത്സരാർത്ഥി વિદ્યાર્થી વિદ્યાર્થિની કર્મચારી સભ્ય શિક્ષક ખેલાડી સ્પર્ધક ઉમેદવાર',
 	'ਵਿਦਿਆਰਥੀ ਵਿਦਿਆਰਥਣ ਕਰਮਚਾਰੀ ਮੁਲਾਜ਼ਮ ਮੈਂਬਰ ਅਧਿਆਪਕ ਖਿਡਾਰੀ ਭਾਗੀਦਾਰ ଛାତ୍ର ଛାତ୍ରୀ ବିଦ୍ୟାର୍ଥୀ କର୍ମଚାରୀ ସଦସ୍ୟ ଶିକ୍ଷକ ଖେଳାଳି ପ୍ରତିଯୋଗୀ طالبعلم طالبہ ملازم رکن ممبر کھلاڑی امیدوار شرکاء'
 );
+/** In a list of students, the teacher isn't who a certificate is for. */
+const STAFF = list('teacher faculty trainer coach manager supervisor judge शिक्षक अध्यापक শিক্ষক ஆசிரியர் ఉపాధ్యాయుడు ಶಿಕ್ಷಕ ಶಿಕ್ಷಕರು അധ്യാപകൻ શિક્ષક ਅਧਿਆਪਕ ଶିକ୍ଷକ');
 /** How “Roll No” and “Flat No.” end. Not क्रमांक, which is also a rank: “प्रथम क्रमांक”. */
 const NUMBER = list('no number num id code # № सं संख्या नं नंबर नम्बर क्र নং নম্বর সংখ্যা எண் సం సంఖ్య నం నంబర్ నెంబర్ ಸಂ ಸಂಖ್ಯೆ ನಂ ನಂಬರ್ നം നമ്പർ નં નંબર ਨੰ ਨੰਬਰ ନଂ ନମ୍ବର ସଂଖ୍ୟା نمبر شمار');
 const DATE = list('date dated दिनांक तारीख तिथि তারিখ தேதி நாள் తేదీ ದಿನಾಂಕ തീയതി തിയ്യതി તારીખ ਮਿਤੀ ਤਾਰੀਖ ତାରିଖ تاریخ');
@@ -53,7 +55,7 @@ const OTHER = list(
 );
 const LINK = list('list of the and or in as for with is your up all का के की व और एवं तथा में चे आणि ও এবং மற்றும் మరియు ಮತ್ತು અને ਅਤੇ ਦਾ ਦੇ ਦੀ ଓ اور کا کے کی');
 /** Headings that are also first names: Tithi, Rashi, Umar, Vijeta. */
-const GIVEN = list('seva तिथि राशि अंक उम्र विजेता విజేత ವಿಜೇತ വിജയി વિજેતા ਉਮਰ ਜੇਤੂ عمر انعام');
+const GIVEN = list('seva nakshatra तिथि राशि अंक उम्र विजेता విజేత ವಿಜೇತ വിജയി વિજેતા ਉਮਰ ਜੇਤੂ عمر انعام');
 
 const has = (words: Set<string>, word: string) => words.has(word) || (word.endsWith('s') && words.has(word.slice(0, -1)));
 
@@ -74,8 +76,8 @@ export interface Heading {
 	known: boolean;
 	/** It asks for a name. */
 	name: boolean;
-	/** That's something else's name, such as “School name”, or only part of the person's. */
-	other: boolean;
+	/** How surely the names of the people on the list are below it: 4 for “Student name”, 3 for “Student”, 2 for “Cyclist's name”, 1 for “Teacher name”, 0 for “School name”. */
+	names: number;
 	/** It mentions a kind of person: “Team member”. */
 	person: boolean;
 	/** It's nothing but that: “Participants”. */
@@ -105,11 +107,20 @@ export function readHeading(cell: string): Heading {
 	const known = !none && (COUNT.has(joined) || ROLE.has(joined) || joined === 'for' || all(NAME, ROLE, NUMBER, DATE, COUNT, AWARD, ELSE, OTHER, ...(any(NAME) ? [WHOLE] : [])));
 	const numbered = !none && words.length > 1 && telling.length === words.length && has(NUMBER, last);
 	const person = known && !numbered && (any(ROLE) || ROLE.has(joined));
+	// Someone could be called “Name Day”, but Indian forms also say “नाम छात्र”.
+	const name = !CONTEST.test(bare) && ((NAMING.test(bare) && (known || !VALUE.test(bare))) || (known && any(NAME) && !/^(?:names?|naam) [a-z]/.test(bare)));
+	/** Whose name: “School name” and “Name of the school” both say so. “Name and class” doesn't. */
+	const whose = () => {
+		const at = words.findIndex((word) => has(NAME, word));
+		const owner = words[at + 1] === 'of' ? words.slice(at + 2) : words.slice(0, Math.max(0, at)).reverse();
+		const word = owner.find((w) => !has(LINK, w) && !has(WHOLE, w));
+		if (!word || has(NUMBER, word)) return 4;
+		if (has(ROLE, word)) return has(STAFF, word) ? 1 : 4;
+		return [ELSE, OTHER, AWARD, COUNT].some((set) => has(set, word)) ? 0 : 2;
+	};
 	return {
-		known, person,
-		// Someone could be called “Name Day”, but Indian forms also say “नाम छात्र”.
-		name: !CONTEST.test(bare) && ((NAMING.test(bare) && (known || !VALUE.test(bare))) || (known && any(NAME) && !/^(?:names?|naam) [a-z]/.test(bare))),
-		other: any(ELSE),
+		known, person, name,
+		names: name ? whose() : person ? (words.every((word) => !has(ROLE, word) || has(STAFF, word)) ? 1 : 3) : 0,
 		people: person && split(text).length === words.length && (telling.length === 1 || ROLE.has(joined) || (last.endsWith('s') && has(ROLE, last))),
 		given: words.length === 1 && GIVEN.has(last),
 		// “No” alone is also an answer.

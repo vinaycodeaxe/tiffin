@@ -42,7 +42,7 @@ export function rowReader(separator: string, lone: LoneMark = 'text'): (text: st
 	const first = new RegExp(`^[^\\S\\n]*[\\n${separator}]`);
 	const last = new RegExp(`[\\n${separator}][^\\S\\n]*$`);
 	const alone = (inside: string) => lone !== 'csv' && first.test(inside)
-		&& (last.test(inside) ? lone === 'ditto' || inside.includes('\n') : lone === 'ditto' && inside.includes(separator));
+		&& (inside.includes('\n') ? last.test(inside) || (lone === 'ditto' && inside.includes(separator)) : lone === 'ditto' && last.test(inside));
 	return (text, start) => {
 		const cells: string[] = [];
 		for (let next = start; ; ) {

@@ -44,6 +44,7 @@ describe('reading a list', () => {
 		expect(readRows('Name\tAward\nAsha\tFirst, second\nRavi', 'auto', 500)).toEqual([['Name', 'Award'], ['Asha', 'First, second'], ['Ravi', '']]);
 		expect(readRows('Name,Award\n"Verma, Asha",First', 'auto', 500)[1]).toEqual(['Verma, Asha', 'First']);
 		expect(readRows('Name;Award\nAsha;First', 'auto', 500)[1]).toEqual(['Asha', 'First']);
+		expect(readRows('Name,Address,Award\nPriya,", Near temple, Pune",Song', 'auto', 500, 'ditto')[1]).toEqual(['Priya', ', Near temple, Pune', 'Song']);
 		expect(readRows('Verma, Asha\nKumar, Ravi', 'line', 500)).toEqual([['Verma, Asha'], ['Kumar, Ravi']]);
 		// One name with a comma doesn't turn a plain list into a table.
 		expect(readRows('Asha\nRavi Kumar, Jr.\nPriya\n"Rao, K."', 'auto', 500)).toEqual([['Asha'], ['Ravi Kumar, Jr.'], ['Priya'], ['Rao, K.']]);

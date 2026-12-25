@@ -205,7 +205,8 @@ Do Minh; Asha
 കുട്ടി; രവി
 ହରିନାମ ଦାସ; ରବି
 ست نام سنگھ; Ravi
-عمر,انعام; علی,اول`.split('\n');
+عمر,انعام; علی,اول
+Nakshatra,Participant; Ravi,Winner`.split('\n');
 
 describe('telling headings from a first person', () => {
 	it.each(Object.entries(headings))('recognises the usual headings: %s', (_, lines) => {
@@ -230,5 +231,32 @@ describe('telling headings from a first person', () => {
 		const bare = ['Column 1', 'Column 2', 'Column 3'];
 		expect(guessColumns(bare, [['1', 'Asha', 'Quiz'], ['2', 'Ravi', 'Song']])).toEqual({ name: 'Column 2', award: 'Column 3', date: undefined });
 		expect(guessColumns(bare, [['Asha', '5A', 'a@x.in'], ['Ravi', '5B', 'b@x.in']])).toEqual({ name: 'Column 1', award: undefined, date: undefined });
+	});
+
+	it('makes certificates out to the person on the list, not to the award, the teacher or the school', () => {
+		// The column with the names has a star.
+		const lists = `*Recipient,Award Name,Date
+			*Student,Class,Teacher Name
+			*Participant,Competition Name,Position
+			District Name,School Name,*Student Name
+			S.No.,*Name and class,Class Teacher
+			Roll No,Father's Name,*Name,Mother's Name
+			Class Name,*Name of the student,Name of the school
+			Coach,*Player's name,Team name
+			*Cyclist's Name,KM,Club Name
+			*Awarded to,Course name,Trainer
+			Sr. No. ,*First Name,School/College Name
+			*Name (as on certificate),Name of the event,Judge
+			Department,*Employee,Manager Name
+			*Teacher name,School name
+			*School name,Prize
+			विद्यालय का नाम,*छात्र का नाम,शिक्षक का नाम
+			वडिलांचे नाव,*विद्यार्थ्याचे नाव,इयत्ता
+			பள்ளியின் பெயர்,*மாணவர் பெயர்,பரிசு
+			বিদ্যালয়ের নাম,*ছাত্রের নাম,শ্রেণি`.split('\n').map((line) => line.trim().split(','));
+		const wrong = lists.filter((list) => `*${guessColumns(list.map((heading) => heading.replace('*', '')), []).name}` !== list.find((heading) => heading.startsWith('*')));
+		expect(wrong).toEqual([]);
+		const rows = [['Asha Verma (5A)', 'Quiz'], ['Ravi Kumar (5B)', 'Song']];
+		expect(guessColumns(['Column 1', 'Column 2'], rows)).toEqual({ name: 'Column 1', award: 'Column 2', date: undefined });
 	});
 });

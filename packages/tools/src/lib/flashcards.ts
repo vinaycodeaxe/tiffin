@@ -47,6 +47,9 @@ function part(line: string, mark: Mark): string[] {
 	return found ? [line.slice(0, found.index), line.slice(found.index + found[0].length)] : [line];
 }
 
+/** What Word puts before the tab in a list. */
+const LISTED = /^\s*(?:\(?\d{1,3}[.)]|[•·▪◦‣*–-])\s*$/;
+
 /** One card per line. Lines without both sides are counted, not guessed at. */
 export function readCards(input: string, separator: CardSeparator): { cards: Card[]; incomplete: string[] } {
 	const text = input.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
@@ -60,8 +63,12 @@ export function readCards(input: string, separator: CardSeparator): { cards: Car
 		const row = readers['\t'](text, at);
 		const filled = row.cells.filter((cell) => cell.trim());
 		const mark = chosen === '\t' && row.cells.length < 2 ? guessSeparator(row.cells[0]!) : chosen;
-		const tabbed = mark === '\t' || filled.length > 1;
-		const { cells, next } = tabbed ? row : mark === '-' || mark === '=' || mark === ':' ? { cells: part(filled[0] ?? '', mark), next: row.next } : readers[mark](text, at);
+		const listed = mark !== '\t' && filled.length > 1 && LISTED.test(filled[0]!);
+		const tabbed = mark === '\t' || (filled.length > 1 && !listed);
+		const typed = listed ? filled.slice(1).join(' ') : (filled[0] ?? '');
+		const { cells, next } = tabbed ? row
+			: mark === '-' || mark === '=' || mark === ':' ? { cells: part(typed, mark), next: row.next }
+			: listed ? { cells: readers[mark](typed, 0).cells, next: row.next } : readers[mark](text, at);
 		// Someone typing "cat, small, furry" means everything after the first comma.
 		const [front = '', ...rest] = cells;
 		const card = { front: clean(front), back: clean(rest.map((cell) => cell.trim()).filter(Boolean).join(tabbed ? ' ' : `${mark} `)), known: false };
