@@ -28,7 +28,12 @@ export async function openPdfjs(
 	name: string,
 	assetUrl: (p: string) => string,
 	password?: string,
-	options?: { signal?: AbortSignal; strict?: boolean }
+	options?: {
+		signal?: AbortSignal;
+		strict?: boolean;
+		/** Fonts keep the names they have in the PDF, such as 'Calibri-Bold'. Without this only missing fonts do. */
+		fontNames?: boolean;
+	}
 ): Promise<PDFDocumentProxy> {
 	const lib = await loadPdfjs();
 	const signal = options?.signal;
@@ -44,6 +49,7 @@ export async function openPdfjs(
 		iccUrl: assetUrl('/vendor/pdfjs/iccs/'),
 		enableXfa: false,
 		stopAtErrors: options?.strict,
+		fontExtraProperties: options?.fontNames,
 		disableAutoFetch: true,
 		disableStream: true,
 		useSystemFonts: false
@@ -80,22 +86,36 @@ export function safeScale(width: number, height: number, wanted: number, maxPixe
 	return s;
 }
 
+export interface RenderOptions {
+	signal?: AbortSignal;
+	/** Page content only, without comments or form fields. */
+	staticOnly?: boolean;
+	/** Asked before each drawing operation; false leaves it out. */
+	filter?: (index: number, ops: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> }) => boolean;
+}
+
 /** Render one page to a canvas at the given DPI (72 = 1:1). */
-export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi: number, options?: { signal?: AbortSignal; staticOnly?: boolean }) {
+export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi: number, options?: RenderOptions) {
 	const page = await doc.getPage(pageNumber);
 	options?.signal?.throwIfAborted();
 	const base = page.getViewport({ scale: 1 });
 	const scale = safeScale(base.width, base.height, dpi / 72);
 	const viewport = page.getViewport({ scale });
 	const canvas = document.createElement('canvas');
-	canvas.width = Math.ceil(viewport.width);
-	canvas.height = Math.ceil(viewport.height);
+	// 960 × 150 / 72 comes out a hair over 2,000: that isn't another, empty, column of pixels.
+	canvas.width = Math.ceil(viewport.width - 0.001);
+	canvas.height = Math.ceil(viewport.height - 0.001);
 	const ctx = canvas.getContext('2d', { alpha: false });
 	if (!ctx) throw new ToolError('Could not create a canvas to render the page.');
 	ctx.fillStyle = '#ffffff';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
 	// The reader draws only page content: no annotations, actions or live form appearance layer.
-	const task = page.render({ canvas, viewport, ...(options?.staticOnly ? { annotationMode: 0 } : {}) });
+	const task = page.render({
+		canvas,
+		viewport,
+		...(options?.staticOnly ? { annotationMode: 0 } : {}),
+		...(options?.filter ? { operationsFilter: options.filter } : {})
+	});
 	const cancel = () => task.cancel();
 	options?.signal?.addEventListener('abort', cancel, { once: true });
 	try {

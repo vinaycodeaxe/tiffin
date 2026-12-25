@@ -42,7 +42,7 @@ export const pricing = defineTool({
 	seo: {
 		answer: 'See what a sale earns after cost, or find the minimum selling price or maximum unit cost for a target percentage.',
 		steps: ['Choose the figure to find.', 'Enter known amounts and, if needed, a target margin or markup.', 'Check the profit and both percentages after rounding.'],
-		limits: ['Margin uses the selling price. Markup uses cost. A percentage with a zero denominator is undefined.']
+		limits: ['Profit margin uses the selling price. Markup uses cost. A percentage with a zero denominator is undefined.']
 	}
 });
 
@@ -146,7 +146,7 @@ export const savings = defineTool({
 	id: 'calc.savings',
 	title: 'Savings goal planner',
 	summary: 'Find the deposit required to reach a goal or how long it could take.',
-	keywords: ['savings target', 'save money', 'monthly contribution', 'recurring deposit', 'time to goal', 'sinking fund'],
+	keywords: ['savings target', 'save money', 'monthly contribution', 'time to goal', 'sinking fund'],
 	icon: 'piggy-bank',
 	ui: 'finance',
 	mode: 'savings',
@@ -155,6 +155,23 @@ export const savings = defineTool({
 		answer: 'Solve for regular savings or the first closing balance that reaches your target, with deposits before or after interest.',
 		steps: ['Set a goal and current balance.', 'Choose deposit timing, rate per period and either a deadline or deposit.', 'Check the result and save a CSV schedule.'],
 		limits: ['Assumes a constant rate for up to 60 years. Required deposits round up to the next available currency unit.']
+	}
+});
+
+export const deposits = defineTool({
+	...calculator,
+	id: 'calc.deposits',
+	title: 'FD and RD calculator',
+	summary: 'Maturity amount, interest and dates for fixed and recurring deposits, with a schedule.',
+	keywords: ['fd calculator', 'rd calculator', 'fixed deposit', 'recurring deposit', 'term deposit', 'fd interest', 'maturity amount', 'monthly interest payout', 'quarterly compounding', 'bank deposit'],
+	icon: 'vault',
+	ui: 'deposits',
+	produces: ['text/csv'],
+	seo: {
+		title: 'FD and RD calculator — maturity amount and interest',
+		answer: 'See what a fixed or recurring deposit pays. Choose how often interest compounds or is paid out, and get the maturity amount, maturity date, interest earned and a schedule.',
+		steps: ['Choose a fixed deposit or a recurring deposit.', 'Enter the amount, your bank’s yearly rate, the period and the start date.', 'Check the maturity amount and the method used, then save the schedule as CSV.'],
+		limits: ['Enter the rate your bank offers you. No rates are looked up.', 'Tax is not included. Banks may round each period or pay to the nearest rupee, so check your deposit receipt.', 'Late instalments and closing early are not covered.']
 	}
 });
 
@@ -195,6 +212,22 @@ export const packing = defineTool({
 	}
 });
 
+export const rentReceipt = defineTool({
+	...documentStudio,
+	id: 'utility.rent-receipt',
+	title: 'Rent receipt maker',
+	summary: 'A receipt for each month’s rent in one PDF, with the amount in words and space to sign.',
+	keywords: ['rent receipt generator', 'house rent receipt', 'hra rent receipt', 'monthly rent receipt', 'landlord receipt', 'tenant receipt', 'rent slip', 'revenue stamp'],
+	icon: 'house',
+	ui: 'rent-receipt',
+	seo: {
+		title: 'Rent receipt generator — monthly receipts in one PDF',
+		answer: 'Make a rent receipt for each month in a range as one PDF, three to a page. Each has the amount in words, how it was paid and space for the landlord’s signature.',
+		steps: ['Enter the tenant, landlord, address and monthly rent.', 'Choose the first and last month, the day rent was paid and how.', 'Check the receipts, download the PDF and ask the landlord to sign each one.'],
+		limits: ['Make receipts only for rent that was actually paid. This is not tax advice.', 'Up to 36 months with the same rent. For a different rent, make a second PDF.', 'Your details aren’t saved. Download the PDF before you leave.']
+	}
+});
+
 export const purchase = defineTool({
 	...documentStudio,
 	id: 'utility.purchase-order',
@@ -205,7 +238,7 @@ export const purchase = defineTool({
 	mode: 'purchase',
 	seo: {
 		answer: 'Make a purchase request with its own order number, buyer and supplier details, itemised prices and delivery requirements.',
-		steps: ['Enter the order number, parties and requested delivery.', 'Add quantities and unit prices, then freight, tax and terms.', 'Review the total and print or download a PDF to send yourself.'],
+		steps: ['Enter the order number, parties and requested delivery.', 'Add quantities and unit prices, then freight, tax and terms.', 'Review the total and print or download a PDF. You send it to the supplier yourself.'],
 		limits: ['This does not place an order, send a message or save a draft.']
 	}
 });

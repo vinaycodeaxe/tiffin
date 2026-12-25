@@ -15,6 +15,7 @@ import {
 	StandardFonts,
 	type Color,
 	type PDFDocument,
+	type PDFField,
 	type PDFPage
 } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
@@ -233,6 +234,41 @@ function unsettledFieldTexts(doc: PDFDocument, values: Record<string, FieldValue
 		return [];
 	}
 	return fields.flatMap((f) => (f instanceof PDFTextField && !(f.getName() in values) && f.needsAppearancesUpdate() ? [f.getText() ?? ''] : []));
+}
+
+/**
+ * Draws the answers a form leaves to the reader to draw, as they'd be lost in copies of its pages. Returns
+ * false when some couldn't be, for example in a script Tiffin has no font for.
+ */
+export async function drawAnswers(doc: PDFDocument, assets: AssetContext): Promise<boolean> {
+	const all = doc.catalog.getAcroForm()?.dict.lookup(PDFName.of('NeedAppearances')) === PDFBool.True;
+	const todo: { field: PDFField; text: string }[] = [];
+	let done = true;
+	try {
+		for (const field of doc.getForm().getFields()) {
+			const typed = field instanceof PDFTextField || field instanceof PDFDropdown;
+			if (!field.needsAppearancesUpdate() && !(all && typed)) continue;
+			try {
+				todo.push({ field, text: field instanceof PDFTextField ? (field.getText() ?? '') : field instanceof PDFDropdown ? field.getSelected().join(' ') : '' });
+			} catch {
+				done = false;
+			}
+		}
+	} catch {
+		return false;
+	}
+	if (!todo.length) return done;
+	const fonts = await pdfTextFonts(doc, assets, todo.map((t) => t.text));
+	const helvetica = await doc.embedFont(StandardFonts.Helvetica);
+	for (const { field, text } of todo)
+		try {
+			if (isWinAnsi(text)) field.defaultUpdateAppearances(helvetica);
+			else if (fonts.shaped && !fonts.unsupported([text]).length) shapedField(field as PDFTextField | PDFDropdown, text, fonts);
+			else done = false;
+		} catch {
+			done = false;
+		}
+	return done;
 }
 
 export async function applyEdits(

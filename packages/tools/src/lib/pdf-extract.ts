@@ -1,5 +1,6 @@
 /** pdf.js → positioned text, links and images for `pdf-layout.ts` (main thread: crops images via canvas). */
 import { phrase, ToolError, type RunContext } from '@tiffin/core';
+import { isBold, isItalic, type FontStyle } from './pdf-fonts';
 import type { LinkArea, PageImage, PageText, TextRun } from './pdf-layout';
 import { canvasToBlob, loadPdfjs, renderPage, type PDFDocumentProxy } from './pdfjs';
 import { throwIfAborted } from './util';
@@ -26,7 +27,7 @@ export interface ExtractOptions {
 	images?: boolean;
 }
 
-/** Text runs (with bold/italic), web links and pictures of one page, in displayed-page points. */
+/** Text runs, web links and pictures of one page, in displayed-page points. Bold and italic need a document opened with `fontNames`. */
 export async function extractPage(doc: PDFDocumentProxy, n: number, opts: ExtractOptions = {}): Promise<PageText> {
 	const lib = await loadPdfjs();
 	const page = await doc.getPage(n);
@@ -38,22 +39,16 @@ export async function extractPage(doc: PDFDocumentProxy, n: number, opts: Extrac
 	const fontStyle = (id: string) => {
 		let style = fonts.get(id);
 		if (style) return style;
-		let name = '';
-		let bold = false;
-		let italic = false;
+		let font: FontStyle = { name: '' };
 		try {
 			if (page.commonObjs.has(id)) {
 				const f = page.commonObjs.get(id) as { name?: string; bold?: boolean; black?: boolean; italic?: boolean } | null;
-				name = f?.name ?? '';
-				bold = !!(f?.bold || f?.black);
-				italic = !!f?.italic;
+				font = { name: f?.name ?? '', bold: !!(f?.bold || f?.black), italic: !!f?.italic };
 			}
 		} catch {
-			// Font not resolved: fall back to the family name.
+			// Font not resolved: taken as regular.
 		}
-		const family = (content.styles as Record<string, { fontFamily?: string }>)[id]?.fontFamily ?? '';
-		const label = `${name} ${family}`;
-		style = { bold: bold || /bold|black|heavy|semibold|demi/i.test(label), italic: italic || /italic|oblique/i.test(label) };
+		style = { bold: isBold(font), italic: isItalic(font) };
 		fonts.set(id, style);
 		return style;
 	};

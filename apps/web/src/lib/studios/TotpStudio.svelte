@@ -73,6 +73,12 @@
 		stopCamera();
 	});
 
+	/** Erased in another tab: keep the accounts on the screen, but don't store them again. */
+	function forgotten(event: StorageEvent) {
+		if ((event.key === STORE || event.key === null) && !localStorage.getItem(STORE))
+			remember = false;
+	}
+
 	// Persist only when the user opted in; turning it off erases the copy.
 	$effect(() => {
 		const list = entries;
@@ -185,6 +191,8 @@
 	let camera = $state(false);
 	let video: HTMLVideoElement | undefined = $state();
 	let stream: MediaStream | null = null;
+	/** Goes up with every start and stop: a camera that opens later than that is turned off again. */
+	let asked = 0;
 	let loop: ReturnType<typeof setTimeout> | undefined;
 
 	async function scanFiles(files: File[]) {
@@ -216,16 +224,22 @@
 	}
 
 	async function startCamera() {
+		stopCamera();
 		error = null;
+		const mine = asked;
+		let opened: MediaStream;
 		try {
-			stream = await navigator.mediaDevices.getUserMedia({
+			opened = await navigator.mediaDevices.getUserMedia({
 				video: { facingMode: 'environment' },
 				audio: false
 			});
 		} catch {
-			error = 'Camera permission was denied or no camera is available.';
+			if (mine === asked) error = 'Camera permission was denied or no camera is available.';
 			return;
 		}
+		// The permission prompt can outlive this page.
+		if (mine !== asked) return opened.getTracks().forEach((t) => t.stop());
+		stream = opened;
 		camera = true;
 		await tick();
 		if (!video) return;
@@ -257,6 +271,7 @@
 	}
 
 	function stopCamera() {
+		asked++;
 		camera = false;
 		clearTimeout(loop);
 		stream?.getTracks().forEach((t) => t.stop());
@@ -265,6 +280,8 @@
 
 	const deviceTime = $derived(new Date(now).toLocaleTimeString());
 </script>
+
+<svelte:window onstorage={forgotten} />
 
 <div class="studio">
 	<section class="card pane" aria-labelledby="totp-add-h">

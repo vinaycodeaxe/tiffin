@@ -8,6 +8,7 @@ import { stillMB } from '@tiffin/tools/lib/still-limits';
 import { openStill, stillArea } from '@tiffin/tools/lib/stills';
 import { throwIfAborted, tick } from '@tiffin/tools/lib/util';
 import { getDevice } from '#lib/engine/executor.js';
+import { loadError } from '#lib/offline.js';
 
 export type Intake = { takeFiles: () => TFile[]; accept: string[] };
 export interface Artwork {
@@ -26,7 +27,7 @@ export function limits() {
 }
 
 export function problem(error: unknown, fallback: string) {
-	return error instanceof ToolError ? error.detail : fallback;
+	return error instanceof ToolError ? error.detail : loadError(error, fallback);
 }
 
 export function context(canvas: HTMLCanvasElement, width: number, height: number) {

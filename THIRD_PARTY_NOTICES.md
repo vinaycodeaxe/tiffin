@@ -25,6 +25,8 @@ the full licence texts and every package's licence files and copyright notices a
 | @fontsource-variable/geist | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/geist> |
 | @fontsource-variable/geist-mono | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/geist-mono> |
 | @fontsource/atkinson-hyperlegible-next | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/atkinson-hyperlegible-next> |
+| @fontsource/caveat | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/caveat> |
+| @fontsource/kalam | 5.3.1 | OFL-1.1 | <https://fontsource.org/fonts/kalam> |
 | @huggingface/jinja | 0.5.13 | MIT | <https://github.com/huggingface/huggingface.js#readme> |
 | @huggingface/tokenizers | 0.2.0 | Apache-2.0 | <https://github.com/huggingface/tokenizers.js#readme> |
 | @huggingface/transformers | 4.3.2 | Apache-2.0 | <https://github.com/huggingface/transformers.js#readme> |
@@ -71,6 +73,7 @@ the full licence texts and every package's licence files and copyright notices a
 | @types/node | 26.6.12 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/node> |
 | @types/trusted-types | 2.0.7 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types> |
 | @typescript-eslint/types | 8.75.0 | MIT | <https://typescript-eslint.io> |
+| @visioncortex/vtracer | 1.0.0 | MIT OR Apache-2.0 | <http://www.visioncortex.org/vtracer> |
 | @zip.js/zip.js | 2.25.1 | BSD-3-Clause | <https://gildas-lormeau.github.io/zip.js> |
 | @zxcvbn-ts/core | 4.3.0 | MIT | <https://github.com/zxcvbn-ts/zxcvbn> |
 | @zxcvbn-ts/dictionary-compression | 3.0.1 | MIT | <https://github.com/zxcvbn-ts/dictionary-compression> |
@@ -122,6 +125,7 @@ the full licence texts and every package's licence files and copyright notices a
 | fflate | 0.8.4 | MIT | <https://101arrowz.github.io/fflate> |
 | find-up | 4.1.0 | MIT | <https://github.com/sindresorhus/find-up#readme> |
 | flatbuffers | 25.9.23 | Apache-2.0 | <https://google.github.io/flatbuffers/> |
+| fzstd | 0.1.1 | MIT | <https://github.com/101arrowz/fzstd#readme> |
 | get-caller-file | 2.0.5 | ISC | <https://github.com/stefanpenner/get-caller-file#readme> |
 | gifenc | 1.0.3 | MIT | <https://github.com/mattdesl/gifenc> |
 | global-agent | 4.1.8 | BSD-3-Clause | <https://github.com/gajus/global-agent#readme> |
@@ -129,9 +133,13 @@ the full licence texts and every package's licence files and copyright notices a
 | gopd | 1.2.0 | MIT | <https://github.com/ljharb/gopd#readme> |
 | guid-typescript | 1.0.9 | ISC | <https://github.com/NicolasDeveloper/guid-typescript#readme> |
 | harfbuzzjs | 1.6.4 | MIT | <https://harfbuzz.github.io/harfbuzzjs> |
+| harper.js | 3.2.0 | Apache-2.0 | <https://writewithharper.com> |
 | has-property-descriptors | 1.0.2 | MIT | <https://github.com/inspect-js/has-property-descriptors#readme> |
 | hash-wasm | 4.13.0 | MIT | <https://github.com/Daninet/hash-wasm#readme> |
 | html-entities | 2.6.0 | MIT | <https://github.com/mdevils/html-entities#readme> |
+| hyparquet | 1.35.3 | MIT | <https://hyperparam.app> |
+| hyparquet-compressors | 1.1.5 | MIT | <https://hyperparam.app> |
+| hysnappy | 1.1.1 | MIT | <https://hyperparam.app> |
 | idb-keyval | 6.3.0 | Apache-2.0 | <https://github.com/jakearchibald/idb-keyval#readme> |
 | immediate | 3.0.6 | MIT | <https://github.com/calvinmetcalf/immediate#readme> |
 | inherits | 2.0.4 | ISC | <https://github.com/isaacs/inherits#readme> |
@@ -170,6 +178,7 @@ the full licence texts and every package's licence files and copyright notices a
 | pdfjs-dist | 6.5.438 | Apache-2.0 | <https://mozilla.github.io/pdf.js/> |
 | platform | 1.3.6 | MIT | <https://github.com/bestiejs/platform.js#readme> |
 | pngjs | 5.0.0 | MIT | <https://github.com/lukeapage/pngjs> |
+| postal-mime | 4.3.0 | MIT-0 | <https://postal-mime.postalsys.com> |
 | prettier | 3.10.2 | MIT | <https://prettier.io> |
 | process-nextick-args | 2.0.1 | MIT | <https://github.com/calvinmetcalf/process-nextick-args> |
 | protobufjs | 7.6.6 | BSD-3-Clause | <https://protobufjs.github.io/protobuf.js/> |
@@ -233,6 +242,9 @@ Declared in `apps/web/src/lib/copyleft.json` and linked on the About page, pinne
 - **Mediabunny MP3 encoder** in `@mediabunny/mp3-encoder@1.66.7`: MPL-2.0. Source: <https://github.com/Vanilagy/mediabunny/tree/v1.66.7/packages/mp3-encoder>.
 - **archive-wasm** in `archive-wasm@2.1.0`: GPL-3.0-or-later. Source: <https://github.com/HeavenVolkoff/archive-wasm/tree/39ebf4a39a6696e739b70b0577652e249d49c16e>; our changes: `patches/archive-wasm@2.1.0.patch`.
 - **LZO** in `archive-wasm@2.1.0`: GPL-2.0-or-later. Source: <https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz>; build: <https://github.com/HeavenVolkoff/archive-wasm/blob/39ebf4a39a6696e739b70b0577652e249d49c16e/wasm/Dockerfile>.
+- **cssparser** in `harper.js@3.2.0`: MPL-2.0. Source: <https://github.com/servo/rust-cssparser/tree/d128a90e1203fc4afb959420d6dc5e24f77a3191>; build: <https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm>.
+- **dtoa-short** in `harper.js@3.2.0`: MPL-2.0. Source: <https://github.com/upsuper/dtoa-short/tree/2d905cdb8b2e08163dc0d015f529877fe657b4ef>; build: <https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm>.
+- **colored** in `harper.js@3.2.0`: MPL-2.0. Source: <https://github.com/colored-rs/colored/tree/5204a26619e10fda0adc77f07588811d6102a40d>; build: <https://github.com/Automattic/harper/tree/v3.2.0/harper-wasm>.
 - **LibreOffice** in `pack office`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>.
 - **LibreOffice WebAssembly glue** in `@matbee/libreoffice-converter@2.7.2`: MPL-2.0. Source: <https://github.com/LibreOffice/core/tree/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1>; build: <https://github.com/matbeedotcom/libreoffice-document-converter/tree/b72a3d584bc28c5111afafcf25def7a24fb5fcb0/build>; our changes: `apps/web/scripts/office-glue.mjs`.
 - **Eigen** in `onnxruntime-web@1.31.1`: MPL-2.0. Source: <https://github.com/eigen-mirror/eigen/tree/1d8b82b0740839c0de7f1242a3585e3390ff5f33>; build: <https://github.com/microsoft/onnxruntime/tree/v1.31.1/cmake>.

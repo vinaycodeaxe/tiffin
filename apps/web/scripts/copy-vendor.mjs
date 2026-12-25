@@ -22,6 +22,7 @@ import { licenseOf, VENDORED_FILE } from '../licenses.config.js';
 import { icons } from '../src/lib/ui/icons.ts';
 import { patchGlue, esmGlue, officeNotice } from './office-glue.mjs';
 import { check as checkOfficePack } from './office-pack.mjs';
+import { vtracerModule } from './vtracer-glue.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vendor = join(here, '../static/vendor');
@@ -34,7 +35,9 @@ const findPkgDir = (name, req) => {
 	try {
 		return dirname(req.resolve(`${name}/package.json`));
 	} catch {
-		let dir = dirname(req.resolve(name));
+		// Packages that only offer ES modules can't be resolved from here, so look where Node would.
+		const plain = req.resolve.paths(name).map((p) => join(p, name));
+		let dir = plain.find((d) => existsSync(join(d, 'package.json'))) ?? dirname(req.resolve(name));
 		const isRoot = (d) =>
 			existsSync(join(d, 'package.json')) &&
 			JSON.parse(readFileSync(join(d, 'package.json'), 'utf8')).name === name;
@@ -138,6 +141,23 @@ cpSync(
 	join(vendor, 'rnnoise/LICENSE-RNNoise.txt')
 );
 
+// VTracer (MIT or Apache-2.0) for Image to SVG: 0.7 MB, fetched when a picture is first traced. The package has
+// no licence file, so its own and those of the crates compiled into it come from licenses/notices/.
+const vtracer = pkgDir('@visioncortex/vtracer');
+mkdirSync(join(vendor, 'vtracer'), { recursive: true });
+writeFileSync(
+	join(vendor, 'vtracer/vtracer.mjs'),
+	vtracerModule(readFileSync(join(vtracer, 'pkg/vtracer_wasm.js'), 'utf8'))
+);
+cpSync(join(vtracer, 'pkg/vtracer_wasm_bg.wasm'), join(vendor, 'vtracer/vtracer.wasm'));
+const vtNotices = join(here, '../licenses/notices/@visioncortex/vtracer');
+writeFileSync(
+	join(vendor, 'vtracer/LICENSE.txt'),
+	['VTracer-LICENSE.txt', 'Rust-crates-LICENSES.txt']
+		.map((f) => readFileSync(join(vtNotices, f), 'utf8').trim())
+		.join('\n\n\n') + '\n'
+);
+
 // eSpeak NG (GPL-3.0-or-later) for text to speech, as a program of its own: built from release 1.52.0 by
 // tools/espeak/build-espeak.sh (committed output: tools/espeak/dist), it runs only in
 // vendor/phonemizer/worker.js (scripts/phonemizer-worker.mjs), which loads nothing else and exchanges plain
@@ -214,6 +234,21 @@ writeFileSync(
 			.flatMap((f) => ['', '', readFileSync(join(hbNotices, f), 'utf8').trim()]),
 		''
 	].join('\n')
+);
+
+// Harper, the Grammar checker's engine: its smaller build, which leaves out the Typst parser and thesaurus. The
+// npm package doesn't name the Rust crates compiled in; licenses/notices/harper.js/ does, for this version.
+const harper = pkgDir('harper.js');
+const HARPER = '3.2.0';
+const harperInstalled = JSON.parse(readFileSync(join(harper, 'package.json'), 'utf8')).version;
+if (harperInstalled !== HARPER)
+	throw new Error(
+		`harper.js ${harperInstalled} is installed, but the notices of its Rust crates are for ${HARPER}: run tools/harper/notices.mjs, update src/lib/copyleft.json and HARPER in copy-vendor.mjs`
+	);
+mkdirSync(join(vendor, 'harper'), { recursive: true });
+cpSync(
+	join(harper, 'dist/harper_wasm_slim_bg.wasm'),
+	join(vendor, 'harper/harper_wasm_slim_bg.wasm')
 );
 
 // LibreOffice's WebAssembly glue for the Office engine, without run-time code generation (office-glue.mjs).

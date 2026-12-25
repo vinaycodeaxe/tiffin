@@ -6,3 +6,4 @@ export * from './format';
 export * from './recipe';
 export * from './pipeline';
 export * from './device';
+export * from './load';

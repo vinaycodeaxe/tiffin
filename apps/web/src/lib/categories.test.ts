@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { expect, it } from 'vitest';
 import { categoryIcons, popularTools } from './categories';
+import { ENGINE_BYTES } from './engine-bytes';
 import { example } from './home/example';
 import { categoryLinks, popularLinks } from './nav';
 import { recipeIcon, recipeIconChoices } from './recipes/icons';
@@ -11,7 +12,6 @@ import {
 	CATEGORIES,
 	categoryPath,
 	categoryTools,
-	ENGINE_BYTES,
 	recipeCard,
 	registry,
 	sharedDownload,
@@ -77,7 +77,7 @@ it('labels a card only when its tool is an exception, with the real download siz
 		if (download) expect(download, tool.id).toBeGreaterThan(5_000_000);
 		expect(!!chrome, tool.id).toBe(!!tool.needs?.includes('chrome-ai'));
 	}
-	// The Office tools share one engine, so their pages can say it once.
+	// The Office converters share one engine, so their pages can say it once.
 	const shared = CATEGORIES.filter(({ id }) => sharedDownload(categoryTools(id).map(toolCard)));
 	expect(shared.map(({ id }) => id)).toEqual(['office']);
 });
@@ -87,7 +87,7 @@ it("quotes the engines' and the example's real sizes", () => {
 	const tools = createRequire(new URL('../../../../packages/tools/package.json', import.meta.url));
 	const folder = (name: string, from = tools) => join(from.resolve(`${name}/package.json`), '..');
 	/** About what the site's host sends. */
-	const sent = (file: string) =>
+	const sent = (file: string | URL) =>
 		brotliCompressSync(readFileSync(file), {
 			params: { [constants.BROTLI_PARAM_QUALITY]: 4 }
 		}).length;
@@ -100,9 +100,14 @@ it("quotes the engines' and the example's real sizes", () => {
 		sent(join(core, 'tesseract-core-simd-lstm.wasm.js')),
 		statSync(join(folder('@tesseract.js-data/eng', web), '4.0.0_best_int/eng.traineddata.gz')).size
 	];
+	const harper = new URL(
+		'../../../../packages/tools/node_modules/harper.js/dist/harper_wasm_slim_bg.wasm',
+		import.meta.url
+	);
 	for (const [quoted, parts] of [
 		[ENGINE_BYTES.onnx, onnx],
-		[ENGINE_BYTES.tesseract, ocr]
+		[ENGINE_BYTES.tesseract, ocr],
+		[ENGINE_BYTES.harper, [sent(harper)]]
 	] as const) {
 		const bytes = parts.reduce((n, size) => n + size, 0);
 		expect(Math.abs(quoted / bytes - 1), `${quoted} for ${bytes}`).toBeLessThan(0.1);
@@ -111,4 +116,5 @@ it("quotes the engines' and the example's real sizes", () => {
 	const { before, after, percent } = example;
 	expect(statSync(new URL('./home/sunset-after.jpg', import.meta.url)).size).toBe(after);
 	expect(Math.round((1 - after / before) * 100)).toBe(percent);
-});
+	// Compressing the engines takes a while on a busy machine.
+}, 60_000);

@@ -1,3 +1,4 @@
+import { renderMessage } from '@tiffin/core';
 import { expect, it } from 'vitest';
 import { componentCss, componentTheme, type ComponentStyle } from '../src/lib/component-css';
 import { buildPalette } from '../src/lib/design-palette';
@@ -33,7 +34,9 @@ it('serializes independent component states and never exports invalid fields', (
 	expect(rest.css).toContain('border-radius: 1px 2px 3px 4px');
 	expect(rest.css).toContain('box-shadow: 0px 4px 10px 0px #1713322e, 0px 1px 2px 0px #1713322e');
 	model.states.Focus.shadows[0]!.blur = NaN;
-	expect(componentCss(model,'Rest').css).toBeUndefined();
+	const invalid = componentCss(model,'Rest');
+	expect(invalid.css).toBeUndefined();
+	expect(renderMessage(invalid.error!)).toMatch(/^Check the Focused shadow\./);
 	model.states.Focus.shadows = [];
 	model.states.Disabled.border = 'red;display:none';
 	expect(componentCss(model,'Rest').css).toBeUndefined();

@@ -48,6 +48,46 @@ export const repetition = defineTool({
 	}
 });
 
+export const typing = defineTool({
+	...textStudio,
+	id: 'text.typing',
+	title: 'Typing test',
+	summary: 'Time your typing in English or Hindi. See speed, accuracy and key presses per hour.',
+	keywords: ['typing speed test', 'wpm test', 'words per minute', 'hindi typing test', 'mangal typing', 'unicode hindi typing', 'inscript', 'keystrokes per hour', 'kdph', 'key depressions', 'typing practice', 'net speed'],
+	icon: 'keyboard',
+	ui: 'typing-test',
+	accepts: [],
+	maxFiles: 0,
+	seo: {
+		title: 'Typing test in English and Hindi — WPM and accuracy',
+		answer: 'Time your typing in English or Hindi (Unicode Devanagari) with your own keyboard. See gross and net words per minute, accuracy and key presses per hour, with each formula shown.',
+		steps: ['Choose a language, passage and time, or paste your own passage.', 'Type in the box. The clock starts with your first key and stops when time is up or the passage ends.', 'Check your speed and the words to review, then try again.'],
+		limits: ['Exams count mistakes and key presses in their own ways, so this score won’t match a particular test.', 'Your own passage can have up to 10,000 characters. Nothing you type is saved.', 'Phone keyboards may suggest or correct words, which changes your result.'],
+		faq: [
+			{ q: 'Which Hindi keyboard does it need?', a: 'Any that types Unicode Devanagari, such as InScript or a phonetic input method. Older font-based layouts like Kruti Dev type different characters, so they won’t match.' },
+			{ q: 'How is net speed worked out?', a: 'Gross speed is key presses ÷ 5 ÷ minutes. Net speed takes off one word for each mistake: a wrong, missed or extra word.' }
+		]
+	}
+});
+
+export const handwriting = defineTool({
+	...textStudio,
+	id: 'text.handwriting',
+	title: 'Text to handwriting',
+	summary: 'Turn typed English or Hindi text into handwriting-style pages. Save a PDF or PNG.',
+	keywords: ['handwriting generator', 'text to handwriting converter', 'handwritten font', 'handwritten notes', 'typed text to handwriting', 'hindi handwriting', 'cursive writing', 'handwriting pdf'],
+	icon: 'pen-line',
+	ui: 'handwriting',
+	accepts: ['text/plain', 'text/markdown'],
+	produces: ['application/pdf', 'image/png', 'application/zip'],
+	seo: {
+		title: 'Text to handwriting converter — English and Hindi PDF',
+		answer: 'Write or paste text in English or Hindi and see it as handwriting-style pages. Choose the paper, ink and size, then save a PDF or PNG pictures.',
+		steps: ['Type or paste your text, or start with a sample.', 'Choose a writing style, ink and paper, and check each page.', 'Download all pages as a PDF, or one page as a PNG.'],
+		limits: ['The writing is made by a computer from two fonts. Don’t use it for work that must be written by hand.', 'Up to 20 pages at a time. The styles cover Latin and Devanagari letters.', 'Pages are pictures, so their text can’t be searched or read aloud. Keep your typed copy too.']
+	}
+});
+
 export const styled = defineTool({
 	...textStudio,
 	id: 'text.styled',
@@ -94,7 +134,7 @@ export const placeholder = defineTool({
 	produces: ['text/plain'],
 	seo: {
 		answer: 'Generate fictional English copy for a design without sending a prompt anywhere. Short scenes by the river fill the exact word and paragraph counts you choose.',
-		steps: ['Set the total number of words and paragraphs.', 'Generate the copy and check the spacing.', 'Copy the text or download a plain-text file.'],
+		steps: ['Set the total number of words and paragraphs.', 'Generate the text and check the spacing.', 'Copy the text or download a plain-text file.'],
 		limits: ['1–3,000 words in 1–50 paragraphs, at least one word each. Longer examples reuse sentences.']
 	}
 });
@@ -112,6 +152,51 @@ export const list = defineTool({
 		answer: 'Make a deduplicated list from notes you provide. Review the matching items in their original order before saving. No pages are visited and no addresses are contacted.',
 		steps: ['Paste your own non-sensitive notes or open a UTF-8 file.', 'Select the categories to include and inspect the unique items.', 'Copy the reviewed list or download one item per line.'],
 		limits: ['Up to 64 KB. Looks for whitespace-separated items up to 2,048 characters, not arbitrary patterns. HTTP and HTTPS links with logins, queries or fragments are skipped. This is not a redaction tool.']
+	}
+});
+
+export const notepad = defineTool({
+	id: 'text.notepad',
+	version: 1,
+	title: 'Private notepad',
+	summary: 'Keep several notes in this browser, with search, export and import.',
+	category: 'text',
+	keywords: ['notes', 'notepad', 'online notepad', 'quick notes', 'write notes', 'scratchpad', 'memo pad', 'jot down', 'note taking', 'offline notepad', 'notes app'],
+	icon: 'notepad-text',
+	kind: 'studio',
+	accepts: ['text/plain', 'text/markdown'],
+	produces: ['text/plain', 'application/json'],
+	batch: 'none',
+	env: 'main',
+	ui: 'notepad',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Private notepad — notes that stay in your browser',
+		answer: 'Write several notes without an account. They save as you type, only in this browser on this device, and work offline. Search them, export a backup, import it in another browser, or delete them all.',
+		steps: ['Write a note. Its first line becomes the title, and it saves as you type.', 'Pin the ones you use most, and search to find the rest.', 'Export all notes now and then. Import that file in another browser to move them.'],
+		limits: ['Clearing browsing data or closing a private window deletes notes, and nobody can recover them. Safari can also remove them if you don’t open Tiffin for a week, unless it’s on your Home Screen.', 'Notes aren’t encrypted. Anyone who can use this browser can read them.', 'Up to 500 notes of 100,000 characters each, and 5 million characters together.'],
+		faq: [{ q: 'Will my notes appear on my other devices?', a: 'No. Nothing is uploaded, so each browser has its own notes. Export them, move the file and import it on the other device.' }]
+	}
+});
+
+export const grammar = defineTool({
+	...textStudio,
+	id: 'text.grammar',
+	title: 'Grammar checker',
+	summary: 'Find English spelling and grammar mistakes, and choose which fixes to accept.',
+	keywords: ['grammar check', 'spell check', 'spelling checker', 'spell checker', 'english grammar', 'proofread', 'proofreading', 'punctuation checker', 'grammar correction', 'spelling mistakes', 'fix grammar'],
+	icon: 'spell-check',
+	ui: 'grammar',
+	accepts: ['text/plain', 'text/markdown'],
+	packs: ['engine-grammar'],
+	offlineReady: false,
+	seo: {
+		title: 'Grammar checker — check English without uploading it',
+		answer: 'Find spelling, grammar and punctuation mistakes in English. The checker downloads once, when you ask for it, and then works offline. Accept or ignore each suggestion yourself.',
+		steps: ['Paste your text and choose American, British, Indian, Australian or Canadian English.', 'Download the checker the first time. It shows the size before it starts.', 'Read each suggestion, then accept it or ignore it. Copy the text when you’re done.'],
+		limits: ['English only. It misses some mistakes and can suggest wrong changes, so it can’t replace a careful read.', 'Up to 50,000 characters at a time. The first use downloads about 7.5 MB.', 'Names and new words are often marked as mistakes. Ignored words are forgotten when you leave.'],
+		faq: [{ q: 'Who makes the checker?', a: 'It’s Harper, an open-source English checker from Automattic. It runs inside your browser, so your text isn’t sent to anyone.' }]
 	}
 });
 
@@ -143,13 +228,13 @@ export const count = defineTool({
 				{ value: 'extended', label: 'Extended' },
 				{ value: 'none', label: 'None' }
 			],
-			help: 'Extended adds Bluesky and Threads estimates. None hides all limits, including in the report.'
+			help: '“Extended” adds Bluesky and Threads estimates. “None” hides all limits, including in the report.'
 		},
 		{ id: 'keep', label: 'Keep the original text', type: 'boolean', default: false, advanced: true }
 	],
 	seo: {
 		answer: 'Paste text to see words, characters (with and without spaces), sentences, paragraphs, reading and speaking time, top keywords and whether it fits X, LinkedIn, meta description and SMS limits — live, on your device.',
-		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts. Under More options, include line detail or change the platform counts.', 'Press Run to save a report, or just copy what you need.'],
+		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts. Under More options, include line detail or change the platform counts.', 'Press “{tool}” to save a report, or just copy what you need.'],
 		limits: ['Each nonblank line counts as one paragraph. A final line break ends the last line. Platform limits are estimates; services may weigh links, emoji or CJK differently.'],
 		faq: [
 			{ q: 'Does it count Hindi and other languages?', a: 'Yes. Words and characters are counted with your browser’s Unicode rules, so Devanagari, Tamil, Arabic, Chinese and emoji are handled correctly.' },
@@ -185,7 +270,7 @@ export const caseConvert = defineTool({
 	],
 	seo: {
 		answer: 'Change text to UPPER, lower, Title or Sentence case, or create identifiers like camelCase, snake_case, dot.case, path/case and URL slugs.',
-		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press Run to save files.'],
+		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press “{tool}” to save files.'],
 		limits: ['Identifier styles work line by line. Slugs remove Latin accents and apostrophes, keeping letters in other scripts. They are text, not live URLs.'],
 		faq: [{ q: 'Does Title Case keep acronyms?', a: 'Yes. Words like NASA and iPhone keep their capitals, and short words such as “of” and “the” stay lower-case unless they start or end the title.' }]
 	}
@@ -258,7 +343,7 @@ export const clean = defineTool({
 	],
 	seo: {
 		answer: 'Tidy any list: remove duplicate and empty lines, trim spaces, sort A→Z or naturally, find & replace (with regular expressions), add prefixes or numbers, and join or split lines — all on your device.',
-		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Pick a sort order. More options can remove tags and old line numbers, straighten quotes or renumber the result.', 'Copy the result or press Run to save it.'],
+		steps: ['Paste a list or drop .txt, .md or .csv files.', 'Pick a sort order. More options can remove tags and old line numbers, straighten quotes or renumber the result.', 'Copy the result or press “{tool}” to save it.'],
 		faq: [{ q: 'Can I remove duplicates without changing the order?', a: 'Yes. With “Keep order”, the first copy of every line stays where it was.' }]
 	}
 });
@@ -308,7 +393,7 @@ export const markdown = defineTool({
 	params: [],
 	seo: {
 		answer: 'Write and preview Markdown in your browser, turn a web page or Google Doc into clean Markdown by pasting it, and save your document as Markdown, a web page, a Word file or a PDF — nothing is uploaded.',
-		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the preview. Open Outline & links to jump to a heading or read link destinations without visiting them.', 'Save as Markdown, HTML or Word, or press Print or PDF and choose “Save as PDF”.'],
+		steps: ['Type Markdown, open a .md, .txt or .html file, or paste from a web page.', 'Check the preview. Open Outline & links to jump to a heading or read link destinations without visiting them.', 'Save as Markdown, HTML or a Word document, or press Print or PDF and choose “Save as PDF”.'],
 		limits: ['Pictures from other sites aren’t shown in the preview, so nothing is fetched from them; saved HTML keeps them.', 'Word files keep headings, lists, tables, links and code; pictures become their descriptions.'],
 		faq: [
 			{ q: 'How do I make a PDF?', a: 'Press Print or PDF and pick “Save as PDF” (or “Microsoft Print to PDF”) as the printer — only the document is printed, without Tiffin around it.' },

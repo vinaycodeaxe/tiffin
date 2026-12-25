@@ -646,7 +646,8 @@
 		right: 0;
 		bottom: 0;
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		/* A long word, like “Recipes” in Tamil, takes some room from the others rather than break. */
+		grid-template-columns: repeat(4, minmax(min-content, 1fr));
 		padding-bottom: env(safe-area-inset-bottom);
 		background: var(--surface);
 		border-top: 1px solid var(--line);
@@ -657,7 +658,6 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		overflow-wrap: anywhere;
 		text-align: center;
 		padding-inline: 2px;
 		min-width: 0;

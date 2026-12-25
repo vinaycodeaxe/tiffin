@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeRecipe, runPipeline, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
+import { combines, normalizeRecipe, runPipeline, runsOnPage, ToolRegistry, validateRecipe, type Executor, type PipelineStep, type Recipe } from '@tiffin/core';
 import { tools, starterRecipes } from '../src/index';
 import { mainRunners, runners, workerRunners } from '../src/runners';
 import packs from '../src/ai/packs.json';
@@ -31,10 +31,26 @@ describe('catalog integrity', () => {
 		// The page and the tool worker each load only their own table, so neither carries the other's code.
 		for (const t of tools) {
 			const [own, other] = t.env === 'main' ? [mainRunners, workerRunners] : [workerRunners, mainRunners];
-			expect(other[t.id], `${t.id} (env: ${t.env ?? 'worker'}) is in the other table`).toBeUndefined();
+			if (t.mainWhen) {
+				// One action of a worker tool that needs the page: a choice the tool offers, with a runner there.
+				const { param, equals } = t.mainWhen;
+				const spec = t.params.find((p) => p.id === param);
+				expect(spec?.type === 'select' && spec.options.some((o) => o.value === equals), `${t.id}: ${param} can be ${equals}`).toBe(true);
+				expect(other[t.id], `${t.id}'s runner on the page`).toBeTypeOf('function');
+			} else expect(other[t.id], `${t.id} (env: ${t.env ?? 'worker'}) is in the other table`).toBeUndefined();
 			if (t.kind === 'transform') expect(own[t.id], `${t.id}'s runner, for where it runs`).toBeTypeOf('function');
 		}
 		expect(tools.length).toBeGreaterThanOrEqual(30);
+	});
+
+	it('steps name the main button of file tools by the title it shows', () => {
+		for (const t of tools) {
+			const { steps, ...rest } = t.seo;
+			expect(steps.join(' '), t.id).not.toMatch(/press run\b/i);
+			if (steps.some((s) => s.includes('{tool}'))) expect(t.kind, t.id).toBe('transform');
+			// The page fills the title in the steps only.
+			expect(JSON.stringify(rest), t.id).not.toContain('{tool}');
+		}
 	});
 
 	it('catalogue shortcuts open a tab of an existing studio', () => {
@@ -50,7 +66,8 @@ describe('catalog integrity', () => {
 	});
 
 	it('every tool pack exists in the manifest', () => {
-		const ids = new Set(packs.map((p) => p.id));
+		// The grammar engine is served from the site, not the pack host (apps/web/src/lib/packs.ts).
+		const ids = new Set([...packs.map((p) => p.id), 'engine-grammar']);
 		for (const t of tools) for (const p of t.packs ?? []) expect(ids.has(p), `${t.id} → ${p}`).toBe(true);
 	});
 
@@ -74,6 +91,21 @@ describe('catalog integrity', () => {
 		expect(podcast.steps.at(-1)).toEqual({ tool: step.tool, v: step.v, params });
 	});
 
+	it('leaves saved compress, resize and signature steps as they were before minimum sizes, DPI and three signatures', () => {
+		const steps: Recipe['steps'] = [
+			{ tool: 'image.compress', v: 1, params: { mode: 'target', targetKB: 100 } },
+			{ tool: 'image.resize', v: 2, params: { preset: 'custom', width: 800, height: 0 } },
+			{ tool: 'image.signature', v: 2, params: { output: 'custom-form', minKB: 10, maxKB: 20 } }
+		];
+		const recipe: Recipe = { schema: 'recipe/1', name: 'Form', steps };
+		expect(validateRecipe(recipe, registry)).toEqual([]);
+		const [compress, resize, signature] = normalizeRecipe(recipe, registry).steps;
+		expect(compress!.params).toMatchObject({ targetKB: 100, minKB: 0 });
+		expect(resize!.params).toMatchObject({ width: 800, printDpi: 0 });
+		expect(signature!.params).toMatchObject({ output: 'custom-form', minKB: 10, maxKB: 20 });
+		expect(combines(registry.require('image.signature'), signature!.params)).toBe(false);
+	});
+
 	it('preserves v1 crop sizing, resize presets and the original favicon files', () => {
 		const steps: Recipe['steps'] = [
 			{ tool: 'image.crop', v: 1, params: { width: 512, shape: 'circle' } },
@@ -87,6 +119,14 @@ describe('catalog integrity', () => {
 			{ params: { preset: 'thumb-320', corners: 0, upscale: false } },
 			{ params: { output: 'files', launchers: false } }
 		]);
+	});
+
+	it('runs only the actions that need the page there', () => {
+		const pages = registry.require('pdf.pages');
+		expect(runsOnPage(pages, { operation: 'blank' })).toBe(true);
+		expect(runsOnPage(pages, { operation: 'delete' })).toBe(false);
+		expect(runsOnPage(registry.require('pdf.crop'), {})).toBe(true);
+		expect(runsOnPage(registry.require('pdf.merge'), {})).toBe(false);
 	});
 
 	it('keeps original PDF and ZIP recipe options and opts out of new modes by default', () => {

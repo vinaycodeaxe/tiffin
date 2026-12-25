@@ -1,6 +1,7 @@
 import { STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
 import { maxGifFrames } from '../lib/still-limits';
+import { MAX_COLOURS } from '../lib/trace-limits';
 import { defineTool } from '../lib/util';
 
 const formatOptions = [
@@ -15,11 +16,11 @@ const outputs = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 
 export const compress = defineTool({
 	id: 'image.compress',
-	version: 1,
+	version: 2,
 	title: 'Compress image',
 	summary: 'Shrink photos to a target size like 100 KB — with a live before/after.',
 	category: 'image',
-	keywords: ['reduce size', 'kb', 'optimize', 'tinypng', 'smaller', 'jpeg', 'webp'],
+	keywords: ['reduce size', 'kb', 'optimize', 'tinypng', 'smaller', 'jpeg', 'webp', 'minimum kb', '20kb to 50kb', 'photo size for form'],
 	icon: 'minimize-2',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -41,6 +42,7 @@ export const compress = defineTool({
 		},
 		{ id: 'quality', label: 'Quality', type: 'range', default: 78, min: 10, max: 100, unit: '%', showIf: { param: 'mode', equals: 'quality' } },
 		{ id: 'targetKB', label: 'Target size', type: 'number', default: 200, min: 5, max: 50000, unit: 'KB', showIf: { param: 'mode', equals: 'target' } },
+		{ id: 'minKB', label: 'Minimum size', type: 'number', default: 0, min: 0, max: 50000, unit: 'KB', showIf: { param: 'mode', equals: 'target' }, help: '0 for no minimum. A small photo is saved at a higher quality to reach it, never padded.' },
 		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions },
 		{ id: 'maxSide', label: 'Max width/height', type: 'number', default: 0, min: 0, max: 20000, unit: 'px', advanced: true, help: '0 keeps the original size.' },
 		{ id: 'background', label: 'Background for JPG', type: 'color', default: '#ffffff', advanced: true }
@@ -56,9 +58,13 @@ export const compress = defineTool({
 		],
 		limits: [
 			'Here 100 KB targets 102,400 bytes. For a strict 100,000-byte limit, try 97 KB and check the final size.',
-			'If a PNG cannot fit losslessly, the result may be JPG or WebP instead.'
+			'If a PNG cannot fit losslessly, the result may be JPG or WebP instead.',
+			'With a minimum, the file stays inside the range whether a form counts 1,000 or 1,024 bytes per KB. Too small to reach it? The work log says so.'
 		],
-		faq: [{ q: 'Do my photos get uploaded?', a: 'No. Compression runs in your browser using WebAssembly encoders (MozJPEG, libwebp, libavif).' }]
+		faq: [
+			{ q: 'Do my photos get uploaded?', a: 'No. Compression runs in your browser using WebAssembly encoders (MozJPEG, libwebp, libavif).' },
+			{ q: 'My form asks for 20 to 50 KB. What do I enter?', a: 'Choose “Fit a target size”. Enter 50 as the target size and 20 as the minimum size. You get the best quality that fits between them.' }
+		]
 	}
 });
 
@@ -78,18 +84,21 @@ const sizeOptions = [
 	{ value: 'story-1080', label: 'Story 1080×1920' },
 	{ value: 'hd-1920', label: 'Full HD 1920×1080' },
 	{ value: 'passport-35x45', label: 'Passport photo 35×45 mm' },
-	{ value: 'thumb-320', label: 'Thumbnail 320 px' }
+	{ value: 'thumb-320', label: 'Thumbnail 320 px' },
+	{ value: 'dpi', label: 'Same pixels, change only the DPI' }
 ];
-const fixedSize = { param: 'preset', equals: sizeOptions.map(o => o.value).filter(v => v !== 'percent') };
+const resizing = sizeOptions.map(o => o.value).filter(v => v !== 'dpi');
+const fixedSize = { param: 'preset', equals: resizing.filter(v => v !== 'percent') };
+const dpi = { type: 'number', max: 2400, help: 'How large to print, not how sharp: the number of pixels stays the same.' } satisfies Partial<ParamSpec>;
 
 export const resize = defineTool({
 	id: 'image.resize',
-	version: 2,
+	version: 3,
 	title: 'Resize & crop',
 	next: ['image.print-size', 'image.tile-splitter'],
 	summary: 'Resize, crop to a ratio, rotate or flip — with social and passport presets.',
 	category: 'image',
-	keywords: ['scale', 'percentage', 'resize by percent', 'round corners', 'rounded transparent corners', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio'],
+	keywords: ['scale', 'percentage', 'resize by percent', 'round corners', 'rounded transparent corners', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio', 'dpi', 'change dpi', 'dpi converter', '300 dpi', '200 dpi', 'ppi'],
 	icon: 'scaling',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -101,6 +110,7 @@ export const resize = defineTool({
 	params: [
 		{ id: 'preset', label: 'Preset', type: 'select', default: 'custom', options: sizeOptions },
 		{ ...percent, showIf: { param: 'preset', equals: 'percent' } },
+		{ ...dpi, id: 'dpi', label: 'DPI', default: 300, min: 1, showIf: { param: 'preset', equals: 'dpi' } },
 		{
 			id: 'fit',
 			label: 'Fit',
@@ -134,12 +144,19 @@ export const resize = defineTool({
 		},
 		{ id: 'flip', label: 'Mirror horizontally', type: 'boolean', default: false, advanced: true },
 		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions, advanced: true, showIf: { param: 'corners', equals: 0 } },
-		{ id: 'quality', label: 'Quality', type: 'range', default: 88, min: 10, max: 100, unit: '%', advanced: true }
+		{ id: 'quality', label: 'Quality', type: 'range', default: 88, min: 10, max: 100, unit: '%', advanced: true },
+		{ ...dpi, id: 'printDpi', label: 'DPI for JPG or PNG', default: 0, min: 0, advanced: true, help: '0 leaves it out. DPI says how large to print and does not change the pixels.', showIf: { param: 'preset', equals: resizing } }
 	],
 	seo: {
-		title: 'Resize image — by pixels or percent, crop and rotate',
+		title: 'Resize image — pixels, percentage, crop and DPI',
+		lead: 'Set the size in pixels or percent, crop to a shape, or change only the DPI a form asks for.',
 		answer: 'Resize to pixels or a percentage, crop to Instagram or passport ratios, rotate, flip and round the corners — in bulk, on your device.',
-		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press Run.']
+		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press “{tool}”.'],
+		limits: ['DPI can be set on JPG and PNG files, up to 2400.', 'Set the DPI last. Other tools save a new file without it.'],
+		faq: [
+			{ q: 'How do I change an image to 200 or 300 DPI?', a: 'Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.' },
+			{ q: 'Does a higher DPI make a photo sharper?', a: 'No. DPI tells a printer how large to print. A photo of 600 × 600 pixels has the same detail at 72 or 300 DPI, but prints smaller at 300. For more detail you need more pixels from the camera or scanner.' }
+		]
 	}
 });
 
@@ -177,7 +194,7 @@ export const convert = defineTool({
 	seo: {
 		title: 'HEIC to JPG — also converts WebP, PNG and AVIF',
 		answer: 'Convert iPhone HEIC photos to JPG, and switch between JPG, PNG, WebP and AVIF — in bulk, without uploading.',
-		steps: ['Drop images (HEIC works too).', 'Choose the format.', 'Press Run and download all as a ZIP.']
+		steps: ['Drop images (HEIC works too).', 'Choose the format.', 'Press “{tool}” and download all as a ZIP.']
 	}
 });
 
@@ -201,7 +218,7 @@ export const svg = defineTool({
 	],
 	seo: {
 		answer: 'Turn SVG files into sharp PNGs at the exact width you need. Scripts inside SVGs never run.',
-		steps: ['Drop SVG files.', 'Set the output width.', 'Press Run.']
+		steps: ['Drop SVG files.', 'Set the output width.', 'Press “{tool}”.']
 	}
 });
 
@@ -223,7 +240,7 @@ export const exif = defineTool({
 	params: [{ id: 'keepColor', label: 'Keep colour profile', type: 'boolean', default: true, advanced: true }],
 	seo: {
 		answer: 'Remove hidden GPS coordinates, camera details and timestamps from photos before sharing — losslessly, the pixels are not touched.',
-		steps: ['Drop photos.', 'Review what metadata they contain.', 'Press Run to save clean copies.'],
+		steps: ['Drop photos.', 'Review what metadata they contain.', 'Press “{tool}” to save clean copies.'],
 		faq: [{ q: 'Does this reduce quality?', a: 'No. Metadata blocks are removed from the file; image data is copied byte-for-byte.' }]
 	}
 });
@@ -246,7 +263,7 @@ export const ocr = defineTool({
 	params: [{ id: 'lang', label: 'Language', type: 'select', default: 'eng', options: [{ value: 'eng', label: 'English' }] }],
 	seo: {
 		answer: 'Extract text from screenshots, receipts and photos with on-device OCR — nothing is uploaded, even the first time.',
-		steps: ['Drop an image.', 'Press Run.', 'Copy the text or save it as a .txt file.']
+		steps: ['Drop an image.', 'Press “{tool}”.', 'Copy the text or save it as a .txt file.']
 	}
 });
 
@@ -292,7 +309,7 @@ export const removeBg = defineTool({
 	],
 	seo: {
 		answer: 'Cut out people and products with an AI model that runs on your device — unlimited, no watermark, nothing uploaded.',
-		steps: ['Drop photos.', 'Choose transparent or a solid colour.', 'Press Run (the model downloads once and then works offline).'],
+		steps: ['Drop photos.', 'Choose transparent or a solid colour.', 'Press “{tool}” (the model downloads once and then works offline).'],
 		limits: ['Fine hair and glass are hard; “Best” quality handles them better on a computer.'],
 		faq: [{ q: 'Is this a remove.bg alternative?', a: 'Yes — and because it runs locally, there are no credits, caps or watermarks.' }]
 	}
@@ -332,7 +349,7 @@ export const blurFaces = defineTool({
 	],
 	seo: {
 		answer: 'Detect and blur every face in a photo on your device — ideal for sharing event, street or school photos responsibly.',
-		steps: ['Drop photos.', 'Pick blur, pixelate or box.', 'Press Run and check the result.'],
+		steps: ['Drop photos.', 'Pick blur, pixelate or box.', 'Press “{tool}” and check the result.'],
 		limits: ['Very small or heavily turned faces can be missed — always check before posting.']
 	}
 });
@@ -369,9 +386,35 @@ export const upscale = defineTool({
 	],
 	seo: {
 		answer: 'Make small or blurry photos 2× or 4× larger with Real-ESRGAN running on your device — it restores sharp edges and removes JPEG blocks, with no upload, watermark or credits.',
-		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press Run — the 5 MB model downloads once, then works offline.'],
+		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press “{tool}” — the 5 MB model downloads once, then works offline.'],
 		limits: ['Large photos take time — roughly 20–60 seconds per megapixel on a computer, longer on phones.', 'Where detail is truly lost the model invents plausible texture, so check faces and text.'],
 		faq: [{ q: 'Is this an AI upscaler like Upscayl or Let’s Enhance?', a: 'Yes — it uses Real-ESRGAN, a well-known open model, but runs it in your browser so your photos never leave your device.' }]
+	}
+});
+
+export const nameDate = defineTool({
+	id: 'image.name-date',
+	version: 1,
+	title: 'Photo name and date stamp',
+	summary: 'Add a strip with a name and date to a photo. Save a JPG within the KB range you set.',
+	category: 'image',
+	keywords: ['add name and date to photo', 'name on photo', 'date on photo', 'photo with name and date', 'write name on photo', 'photo date stamp', 'name strip', 'date of photo'],
+	icon: 'id-card',
+	kind: 'studio',
+	temporary: true,
+	accepts: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/heic', 'image/heif'],
+	produces: ['image/jpeg'],
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	ui: 'name-date',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Add name and date to a photo — save a JPG in KB',
+		answer: 'Add a name and date strip to a photo without uploading it. Choose where the strip goes and the date format, then save a JPG between the smallest and largest size you set in KB.',
+		steps: ['Choose a photo, or try the sample.', 'Type the name, pick the date and its format, and check the preview.', 'Enter the smallest and largest size in KB, then download the JPG.'],
+		limits: ['Add a strip only if your form asks for one. Many forms want a photo without text.', 'Large photos are saved with fewer pixels, so they stay clear at your KB size.', 'The saved copy leaves out location and camera details.']
 	}
 });
 
@@ -403,6 +446,7 @@ export const passport = defineTool({
 	packs: ['face-detect', 'bg-fast'],
 	memoryFactor: 12,
 	camera: 'user',
+	next: ['image.name-date'],
 	params: [
 		{
 			id: 'preset',
@@ -459,7 +503,7 @@ export const passport = defineTool({
 		steps: [
 			'Take or drop a sharp, front-facing photo with your whole head and shoulders in it.',
 			'Pick the photo type — India passport, an Indian exam form, US, UK, Schengen, Canada or a custom size.',
-			'Press Run, check the result and download it — plus a print sheet with cut marks if you want prints.'
+			'Press “{tool}”, check the result and download it — plus a print sheet with cut marks if you want prints.'
 		],
 		limits: [
 			'Exam sizes are examples for forms that allow file uploads. If a live photo is required, take it inside the official form instead.',
@@ -485,11 +529,11 @@ export const passport = defineTool({
 
 export const signature = defineTool({
 	id: 'image.signature',
-	version: 2,
+	version: 3,
 	title: 'Signature extractor',
 	summary: 'Extract ink as a transparent PNG or size a JPG for a form with your own pixel and KB limits.',
 	category: 'image',
-	keywords: ['signature', 'transparent signature', 'signature png', 'scan signature', 'e-signature', 'remove signature background', 'signature resize', '20kb', '20 kb', 'digital signature image'],
+	keywords: ['signature', 'transparent signature', 'signature png', 'scan signature', 'e-signature', 'remove signature background', 'signature resize', '20kb', '20 kb', 'digital signature image', 'triple signature', 'three signatures', 'signature three times', 'upsc signature'],
 	icon: 'signature',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -500,6 +544,7 @@ export const signature = defineTool({
 	memoryFactor: 8,
 	camera: 'environment',
 	next: ['pdf.edit-sign'],
+	combine: { when: 'output', equals: 'three-form' },
 	params: [
 		{
 			id: 'ink',
@@ -523,13 +568,18 @@ export const signature = defineTool({
 				{ value: 'png', label: 'Transparent PNG (for signing documents)' },
 				{ value: 'jpg', label: 'JPG on white' },
 				{ value: 'form', label: 'Bank exam form example — 140×60 px JPG, 10–20 KB' },
-				{ value: 'custom-form', label: 'Custom form JPG' }
+				{ value: 'custom-form', label: 'Custom form JPG' },
+				{ value: 'three-form', label: 'Three signatures in one JPG' }
 			]
 		},
 		{ id: 'formWidth', label: 'Form width', type: 'number', default: 480, min: 16, max: 4000, unit: 'px', showIf: { param: 'output', equals: 'custom-form' } },
 		{ id: 'formHeight', label: 'Form height', type: 'number', default: 160, min: 16, max: 4000, unit: 'px', showIf: { param: 'output', equals: 'custom-form' } },
 		{ id: 'minKB', label: 'Minimum size', type: 'number', default: 0, min: 0, max: 10000, unit: 'KB', help: '0 for no minimum. Custom output is never padded.', showIf: { param: 'output', equals: 'custom-form' } },
 		{ id: 'maxKB', label: 'Maximum size', type: 'number', default: 20, min: 1, max: 10000, unit: 'KB', help: 'Targets 1,000 bytes per KB. Check the result before submitting.', showIf: { param: 'output', equals: 'custom-form' } },
+		{ id: 'threeWidth', label: 'Form width', type: 'number', default: 400, min: 16, max: 4000, unit: 'px', help: 'Add three photos in order, or one photo that shows all three. One signature is never repeated.', showIf: { param: 'output', equals: 'three-form' } },
+		{ id: 'threeHeight', label: 'Form height', type: 'number', default: 500, min: 16, max: 4000, unit: 'px', showIf: { param: 'output', equals: 'three-form' } },
+		{ id: 'threeMinKB', label: 'Minimum size', type: 'number', default: 20, min: 0, max: 10000, unit: 'KB', help: 'These are only starting values. Copy the limits from your own notice.', showIf: { param: 'output', equals: 'three-form' } },
+		{ id: 'threeMaxKB', label: 'Maximum size', type: 'number', default: 100, min: 1, max: 10000, unit: 'KB', showIf: { param: 'output', equals: 'three-form' } },
 		{ id: 'sensitivity', label: 'Sensitivity', type: 'range', default: 50, min: 1, max: 100, unit: '%', help: 'Raise it for a faint pen; lower it if paper texture shows up.' },
 		{ id: 'width', label: 'Max width', type: 'number', default: 0, min: 0, max: 4000, unit: 'px', advanced: true, help: '0 keeps the full resolution.', showIf: { param: 'output', equals: ['png', 'jpg'] } },
 		{ id: 'specks', label: 'Remove specks', type: 'boolean', default: true, advanced: true }
@@ -546,6 +596,7 @@ export const signature = defineTool({
 		limits: ['Extraction cleans and may recolour ink. The custom JPG is never padded and may fall below the minimum. Only the fixed bank exam example pads small JPGs.'],
 		faq: [
 			{ q: 'How do I put the signature on a PDF?', a: 'Save as a transparent PNG, then choose “Fill & sign PDF” in the results. Open the PDF and click where the signature goes.' },
+			{ q: 'My form wants three signatures in one image. How do I make it?', a: 'Sign three times with a black pen on plain white paper, one below the other. Under Save as, choose “Three signatures in one JPG”. Add one photo of all three, or three separate photos in order. Enter the pixel and KB limits from your notice. Using one picture more than once is refused, because such forms want each one signed.' },
 			{ q: 'Is my signature stored anywhere?', a: 'Processing stays in your browser. The shelf keeps files between visits only if you enable that in Settings.' }
 		]
 	}
@@ -630,7 +681,7 @@ export const watermark = defineTool({
 	],
 	seo: {
 		answer: 'Stamp your name, a copyright line or your logo on photos — or tile “For KYC only” across ID copies — right in your browser.',
-		steps: ['Drop one or more images.', 'Type the text or choose a logo, then pick where it goes — the preview updates live.', 'Press Run to watermark every image.'],
+		steps: ['Drop one or more images.', 'Type the text or choose a logo, then pick where it goes — the preview updates live.', 'Press “{tool}” to mark every image.'],
 		faq: [
 			{ q: 'How do I protect copies of my Aadhaar or PAN card?', a: 'Use a tiled text watermark such as “For KYC with XYZ Bank only — 12 Dec”, so a copy can’t be reused elsewhere.' },
 			{ q: 'Can I watermark many photos at once?', a: 'Yes — drop them all; the same watermark is placed relative to each photo’s size.' }
@@ -697,11 +748,69 @@ export const collage = defineTool({
 	],
 	seo: {
 		answer: 'Put photos side by side, stack them or make a neat grid — free, private and without uploading anything.',
-		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press Run and download the collage.']
+		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press “{tool}” and save the result.']
 	}
 });
 
 const raster = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif', 'image/bmp', 'image/heic', 'image/heif'];
+
+export const toSvg = defineTool({
+	id: 'image.to-svg',
+	version: 1,
+	title: 'Image to SVG',
+	summary: 'Trace a PNG, JPG or WebP into real vector shapes that stay sharp at any size.',
+	category: 'image',
+	keywords: ['png to svg', 'jpg to svg', 'webp to svg', 'vectorize', 'vectorise', 'vectorizer', 'vector converter', 'image tracer', 'trace image', 'raster to vector', 'logo to svg', 'signature to svg', 'cut file'],
+	icon: 'pen-tool',
+	kind: 'transform',
+	accepts: raster,
+	produces: ['image/svg+xml'],
+	batch: 'map',
+	env: 'worker',
+	ui: 'image-trace',
+	sample: true,
+	heavy: true,
+	offlineReady: true,
+	memoryFactor: 12,
+	next: ['image.svg-optimiser'],
+	params: [
+		{
+			id: 'style',
+			label: 'Picture type',
+			type: 'select',
+			default: 'logo',
+			options: [
+				{ value: 'logo', label: 'Logo or flat colours' },
+				{ value: 'lines', label: 'Line art' },
+				{ value: 'photo', label: 'Photo' }
+			]
+		},
+		{ id: 'detail', label: 'Detail', type: 'range', default: 50, min: 1, max: 100, unit: '%', help: 'Raise it to keep small or faint parts. Lower it for fewer, smoother shapes.' },
+		{ id: 'colours', label: 'Most colours', type: 'number', default: 0, min: 0, max: MAX_COLOURS, help: '0 finds the colours for you.', showIf: { param: 'style', equals: ['logo', 'photo'] } },
+		{ id: 'ink', label: 'Line colour', type: 'color', default: '#000000', showIf: { param: 'style', equals: 'lines' } },
+		{ id: 'clear', label: 'Leave out the background colour', type: 'boolean', default: false, showIf: { param: 'style', equals: 'logo' } }
+	],
+	seo: {
+		title: 'PNG to SVG converter — trace logos and line art',
+		lead: 'Get editable shapes, not a picture inside an SVG file. Add a picture to compare the tracing with the original.',
+		answer: 'Turn a PNG, JPG or WebP into an SVG made of real vector paths. Flat logos, icons and line drawings trace best. A photo becomes a poster-style illustration.',
+		steps: [
+			'Add a picture and choose logo, line art or photo.',
+			'Compare the tracing with the original. Adjust Detail or the number of colours.',
+			'Press “{tool}” and download the file. Open it in any vector editor to change shapes and colours.'
+		],
+		limits: [
+			'Photos trace poorly. Soft shading and fine texture turn into flat patches, and the SVG is often larger than the photo.',
+			'Lettering becomes shapes, not text you can type in. Gradients become bands of flat colour.',
+			'Large pictures are scaled down before tracing: to 4 megapixels for logos, 6 for line art and 1 for photos, or half that on phones. The SVG keeps the original dimensions.'
+		],
+		faq: [
+			{ q: 'Is the SVG a real vector?', a: 'Yes. It contains only paths filled with solid colours, so it stays sharp at any size and you can edit each shape. No picture is embedded.' },
+			{ q: 'Which picture gives the best result?', a: 'A clean PNG with flat colours, at least a few hundred pixels wide. Small pictures are enlarged along their edges first, but detail that isn’t there can’t be recovered.' },
+			{ q: 'How do I trace a pencil drawing or a signature?', a: 'Choose “Line art”. Shadows and yellowed paper drop out, the paper becomes transparent and you can pick the line colour. Raise Detail for faint lines.' }
+		]
+	}
+});
 
 const creator = {
 	version: 1,
@@ -856,7 +965,8 @@ export const printSize = defineTool({
 		title: 'Print size & DPI calculator — pixels to cm or inches',
 		answer: 'Calculate the print size of an image at a chosen density, the pixels needed for a print, or the effective PPI at a given width.',
 		steps: ['Enter dimensions or open one still image.', 'Choose what to calculate and enter the known values.', 'Check the reduced pixel ratio, physical dimensions and largest uncropped fit inside the paper margins.'],
-		limits: ['The calculator does not resample images or change embedded DPI tags. Enter the printer margins yourself.']
+		limits: ['The calculator does not resample images or change embedded DPI tags. Enter the printer margins yourself.'],
+		faq: [{ q: 'How do I change the DPI stored in the file?', a: 'Open Resize & crop and choose “Same pixels, change only the DPI” as the preset. It works for JPG and PNG.' }]
 	}
 });
 
@@ -899,12 +1009,35 @@ export const colourKey = defineTool({
 	title: 'Colour-key cutout',
 	summary: 'Turn a flat background transparent by colour, check the edges and save a PNG.',
 	keywords: ['color key', 'colour key', 'chroma key', 'green screen', 'remove solid color', 'transparent background', 'remove white', 'make color transparent'],
-	icon: 'pipette',
+	icon: 'eraser',
 	ui: 'colour-key',
 	seo: {
 		answer: 'Remove a flat colour from a still image without downloading a model. Sample the background and check the transparency against light, dark or an alpha mask.',
 		steps: ['Choose a picture and sample a background pixel or enter a HEX colour.', 'Adjust tolerance and soften the edge until the subject looks right.', 'Download the transparent PNG.'],
 		limits: ['The key affects similar colours everywhere, including the subject. For complex scenes try Remove background.']
+	}
+});
+
+export const colourPicker = defineTool({
+	...stillStudio,
+	accepts: raster,
+	id: 'image.colour-picker',
+	title: 'Colour picker',
+	summary: 'Zoom in on a picture, pick an exact pixel or a small average, and copy HEX, RGB, HSL or OKLCH.',
+	keywords: ['color picker', 'color picker from image', 'image color picker', 'eyedropper', 'pick color from photo', 'pixel color', 'hex from image', 'color code finder', 'colour code', 'rgb from image', 'screen color picker', 'oklch'],
+	icon: 'pipette',
+	ui: 'colour-picker',
+	produces: ['text/plain'],
+	seo: {
+		title: 'Color picker from image — HEX, RGB, HSL and OKLCH',
+		lead: 'Open or paste a picture, then click the colour you want. Zoom in to pick a single pixel.',
+		answer: 'Pick a colour from any picture in your browser. Zoom in to a single pixel or average a small area, then copy it as HEX, RGB, HSL or OKLCH.',
+		steps: ['Open, drop or paste a picture, or start with the sample.', 'Click or tap a colour. Zoom in and use the arrow keys to move one pixel at a time.', 'Copy the format you need. Keep several colours to compare them.'],
+		limits: ['Up to 100 megapixels on a computer or 36 on a phone. Animated pictures show their first frame.', 'Picking from anywhere on the screen works in Chrome, Edge and other browsers with an eyedropper, on a computer.', 'Colours are read as sRGB. A wide-gamut photo is converted first, so its strongest colours can differ from other apps.'],
+		faq: [
+			{ q: 'Why average a small area?', a: 'Photos have noise, so neighbouring pixels differ slightly. A 3 × 3 or 5 × 5 average gives the colour you see. For a logo or screenshot, use a single pixel.' },
+			{ q: 'How is this different from the colour palette tool?', a: 'Colour palette from image finds the main colours for you. Here you choose the exact spot.' }
+		]
 	}
 });
 
@@ -1113,7 +1246,7 @@ export const crop = defineTool({
 	],
 	seo: {
 		answer: 'Crop photos by dragging, snap to 1:1, 4:5, 16:9, A4 or passport ratios, cut a circle with a transparent background, and straighten tilted shots — on your device.',
-		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press Run — every image in the batch gets the same crop.'],
+		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press “{tool}” — every image in the batch gets the same crop.'],
 		limits: ['Straightening zooms in slightly so no empty corners appear.'],
 		faq: [{ q: 'Can I crop a circle for a profile picture?', a: 'Yes. Choose the Circle shape: the corners become transparent and the result is saved as a PNG.' }]
 	}
@@ -1154,7 +1287,7 @@ export const areas = defineTool({
 	],
 	seo: {
 		answer: 'Draw boxes or paint over anything you want hidden, then pixelate, blur or fill it. The result is flattened into plain pixels, so the original can’t be recovered from the file.',
-		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over the private parts.', 'Pick pixelate, blur or solid and press Run.'],
+		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over anything private.', 'Pick pixelate, blur or solid and press “{tool}”.'],
 		limits: ['For text such as card or account numbers use Solid fill — heavy pixelation is safe for faces, but small pixelated text can sometimes be guessed.', 'For a single screenshot, choose private review before adding files to keep it off the shelf.'],
 		faq: [{ q: 'Is the hidden part really gone?', a: 'Yes. The image is re-drawn and re-encoded on your device: there are no layers or undo data left in the saved file, and photo metadata is removed too.' }]
 	}
@@ -1195,7 +1328,7 @@ export const palette = defineTool({
 	],
 	seo: {
 		answer: 'Find the main colours of any image and copy them as HEX, RGB or HSL — or download CSS variables, JSON, Adobe .ase and GIMP .gpl swatches. Nothing is uploaded.',
-		steps: ['Drop a photo, logo or screenshot.', 'Choose how many colours you want and copy any of them.', 'Press Run to download the palette files.'],
+		steps: ['Drop a photo, logo or screenshot.', 'Choose how many colours you want and copy any of them.', 'Press “{tool}” to download the palette files.'],
 		faq: [{ q: 'How are the colours chosen?', a: 'Pixels are grouped in the perceptual OKLab colour space: the most common colour comes first, then the most distinct colours that still cover a real part of the image, refined with k-means. They are sorted by how much of the image they cover.' }]
 	}
 });

@@ -3,6 +3,7 @@ import packsJson from '@tiffin/tools/ai/packs.json';
 import { packFileUrl } from '@tiffin/tools/lib/packs';
 import { VENDOR_MANIFEST, vendorPath } from '@tiffin/tools/lib/vendor';
 import { PACK_CACHE } from './cache-names';
+import { ENGINE_BYTES } from './engine-bytes';
 import { assetUrl, packsUrl } from './paths';
 
 export interface AssetFile {
@@ -10,7 +11,7 @@ export interface AssetFile {
 	path: string;
 	bytes: number;
 	sha256?: string;
-	/** Bytes on the wire when the host compresses the file (the Office engine's chunks). */
+	/** Bytes on the wire when the host compresses the file (the Office engine's chunks, and Harper). */
 	transfer?: number;
 }
 
@@ -28,7 +29,15 @@ export interface Pack {
 /** Where a pack file downloads from and is cached under: models and Office come from PACKS_URL. */
 export const fileUrl = (path: string) => packFileUrl({ assetUrl, packsUrl: packsUrl() }, path);
 
-const ENGINES = [
+const ENGINES: {
+	id: string;
+	prefix: string | string[];
+	title: string;
+	summary: string;
+	optional?: boolean;
+	/** Download size of its one large file. */
+	transfer?: number;
+}[] = [
 	{
 		id: 'pdf',
 		prefix: '/vendor/pdfjs/',
@@ -60,10 +69,24 @@ const ENGINES = [
 		summary: 'RNNoise, which takes hum, fans and traffic out of voice recordings.'
 	},
 	{
+		id: 'trace',
+		prefix: '/vendor/vtracer/',
+		title: 'Picture tracing',
+		summary: 'VTracer, which turns logos, drawings and photos into SVG shapes.'
+	},
+	{
 		id: 'speech',
 		prefix: '/vendor/phonemizer/',
 		title: 'Speech engine',
 		summary: 'eSpeak NG pronunciation rules that text to speech needs.'
+	},
+	{
+		id: 'grammar',
+		prefix: '/vendor/harper/',
+		title: 'English grammar',
+		summary: 'Harper, for the Grammar checker. Downloads only when you ask for it.',
+		optional: true,
+		transfer: ENGINE_BYTES.harper
 	},
 	{
 		id: 'fonts',
@@ -100,7 +123,10 @@ export async function enginePacks(): Promise<Pack[]> {
 		title: g.title,
 		summary: g.summary,
 		kind: 'engine' as const,
-		files: files.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(vendorPath(p))))
+		optional: !!g.optional,
+		files: files
+			.filter((f) => [g.prefix].flat().some((p) => f.path.startsWith(vendorPath(p))))
+			.map((f) => (g.transfer ? { ...f, transfer: g.transfer } : f))
 	})).filter((p) => p.files.length);
 }
 

@@ -79,6 +79,7 @@ export interface SeoContent {
 	lead?: string;
 	/** The description and the opening of the tool's visible guide. */
 	answer: string;
+	/** “{tool}” stands for the tool's title, which is what a file tool's main button says. */
 	steps: string[];
 	limits?: string[];
 	faq?: { q: string; a: string }[];
@@ -112,10 +113,15 @@ export interface ToolMeta {
 	params: ParamSpec[];
 	/** Where `run` executes. `main` is for tools needing DOM APIs (e.g. <img> decoding). */
 	env: 'worker' | 'main';
+	/**
+	 * A worker tool with one action that needs the page, e.g. to render PDF pages: while this param has this
+	 * value it runs there instead, with the runner registered for the tool in `runners.main.ts`.
+	 */
+	mainWhen?: { param: string; equals: string };
 	needs?: Capability[];
 	/** Heavy tools (WASM/AI) run with concurrency 1 and are terminated on cancel. */
 	heavy?: boolean;
-	/** AI/WASM packs this tool requires (ids from the asset manifest). */
+	/** AI/WASM packs this tool requires (ids from the asset manifest, or an engine's from the app's packs.ts). */
 	packs?: string[];
 	/** Rough multiplier of input bytes needed at peak (memory admission). Default 3. */
 	memoryFactor?: number;
@@ -138,8 +144,11 @@ export interface ToolMeta {
 	mode?: string;
 	/** Offer a text box as input: typed or pasted text becomes a file with this name. */
 	textInput?: { name: string; placeholder?: string };
-	/** Offer “Try a sample”: example files made in the browser by the app's `tool-ui/samples.ts`, under this tool's id. */
-	sample?: true;
+	/**
+	 * Offer “Try a sample”: example files made in the browser by the app's `tool-ui/samples.ts`, under this
+	 * tool's id. Settings here are used with the sample when the usual ones don't suit it.
+	 */
+	sample?: true | Params;
 	/** Offer a "Take a photo" button that opens this camera on phones. */
 	camera?: 'environment' | 'user';
 	/** Tools to suggest after a run besides those that accept the output (e.g. a studio). */
@@ -150,6 +159,8 @@ export interface ToolMeta {
 	 * the follow-up tool's own minimum (it's skipped, with a log line, below it).
 	 */
 	then?: { when: string; tool: string; params?: Params; minFiles?: number };
+	/** A `map` tool that makes one result from all its files, like `reduce`, while the param `when` equals this value. */
+	combine?: { when: string; equals: string };
 }
 
 /** Required when authoring a tool. The searchable runtime catalogue doesn't carry page guides. */

@@ -1,17 +1,20 @@
 /** Small JPEG container edits that don't touch the image data. */
 
+/** Where the JFIF header starts, or 0. It should come first, but Android puts EXIF before it. */
+function jfifStart(b: Uint8Array): number {
+	for (let at = 2; at + 4 <= b.length && b[at] === 0xff && b[at + 1] !== 0xda; at += 2 + ((b[at + 2]! << 8) | b[at + 3]!))
+		if (b[at + 1] === 0xe0 && String.fromCharCode(...b.subarray(at + 4, at + 9)) === 'JFIF\0') return at;
+	return 0;
+}
+
 /** Write the print resolution into a JPEG's JFIF header (inserting one if missing). */
 export function setJpegDpi(bytes: Uint8Array<ArrayBuffer>, dpi: number): Uint8Array<ArrayBuffer> {
 	if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
 	const d = Math.max(1, Math.min(65535, Math.round(dpi)));
-	const isJfif = bytes[2] === 0xff && bytes[3] === 0xe0 && String.fromCharCode(...bytes.subarray(6, 11)) === 'JFIF\0';
-	if (isJfif) {
+	const jfif = jfifStart(bytes);
+	if (jfif) {
 		const out = bytes.slice();
-		out[13] = 1;
-		out[14] = d >> 8;
-		out[15] = d & 0xff;
-		out[16] = d >> 8;
-		out[17] = d & 0xff;
+		out.set([1, d >> 8, d & 0xff, d >> 8, d & 0xff], jfif + 11);
 		return out;
 	}
 	const app0 = new Uint8Array([0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 1, d >> 8, d & 0xff, d >> 8, d & 0xff, 0, 0]);

@@ -1,5 +1,6 @@
 import { phrase, baseName, extOf, ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 import { hashBlob } from '../security/checksum.run';
+import { portableName } from './names';
 import { throwIfAborted, tick } from './util';
 
 export interface SelectedFile extends TFile {
@@ -13,11 +14,6 @@ export interface RenameOptions {
 	find: string;
 	replacement: string;
 	numbering: 'none' | 'append' | 'replace';
-}
-
-function portableName(name: string): string {
-	const clean = name.normalize('NFC').replace(/[\\/:*?"<>|\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '_').trim().replace(/[. ]+$/, '') || 'file';
-	return /^(con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$)/i.test(clean) ? `_${clean}` : clean;
 }
 
 // Reserve every requested name first: a generated "a (2)" must not displace an actual "a (2)".

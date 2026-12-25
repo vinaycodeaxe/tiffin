@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { mimeFromName } from '@tiffin/core';
 import { locales } from './i18n/languages';
 import {
 	dropChoices,
@@ -109,8 +110,15 @@ it('searches translated titles, descriptions and categories without changing Eng
 it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('receipt generator', 1)[0]?.id).toBe('utility.invoice');
 	expect(searchTools('receipt maker', 1)[0]?.id).toBe('utility.invoice');
-	expect(searchTools('split PDF', 1)[0]?.id).toBe('pdf.pages');
-	expect(searchTools('PDF splitter', 1)[0]?.id).toBe('pdf.pages');
+	for (const query of ['split PDF', 'PDF splitter', 'split pdf by size'])
+		expect(searchTools(query, 1)[0]?.id).toBe('pdf.split');
+	for (const query of ['pdf to ppt', 'pdf to powerpoint'])
+		expect(searchTools(query, 1)[0]?.id).toBe('pdf.to-powerpoint');
+	for (const query of ['compress ppt', 'compress word', 'reduce ppt size'])
+		expect(searchTools(query, 1)[0]?.id).toBe('office.compress');
+	expect(searchTools('whatsapp', 1)[0]?.id).toBe('pdf.whatsapp');
+	expect(searchTools('remove blank pages', 1)[0]?.id).toBe('pdf.pages');
+	expect(searchTools('compress pdf', 1)[0]?.id).toBe('pdf.compress');
 	expect(searchTools('pdf', 1)[0]?.id).toBe('pdf.merge');
 	expect(searchTools('capture stills from video', 1)[0]?.id).toBe('media.frames');
 	expect(searchTools('get frames from video', 1)[0]?.id).toBe('media.frames');
@@ -142,6 +150,35 @@ it('separates audio inspection, editing and practice from the existing converter
 	expect(sound('audio/wav', 'audio/wav')).toEqual([]);
 });
 
+it('finds the spreadsheet, database, email, contact and calendar tools by what people type', () => {
+	const jobs: Record<string, string[]> = {
+		'data.merge-sheets': [
+			'merge excel files',
+			'combine csv files',
+			'merge excel',
+			'join spreadsheets'
+		],
+		'data.compare-sheets': ['compare excel files', 'excel diff', 'compare two excel sheets'],
+		'data.split-sheet': ['split excel file', 'split csv', 'split excel sheet into multiple files'],
+		'data.sqlite': ['sqlite', 'db', 'open db file', 'db viewer', 'sqlite to csv'],
+		'data.parquet': ['open parquet file', 'parquet to csv', 'parquet viewer'],
+		'data.contacts': ['contacts', 'vcf to csv', 'csv to vcf', 'vcf to excel'],
+		'archive.email': ['email', 'eml', 'open msg file', 'eml to pdf', 'msg viewer'],
+		'utility.calendar': ['calendar', 'ics', 'csv to ics', 'open ics file']
+	};
+	for (const [id, queries] of Object.entries(jobs))
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+	// The tools that had these jobs before keep them.
+	for (const [query, id] of [
+		['csv to json', 'data.csv-json'],
+		['csv to pdf', 'data.to-pdf'],
+		['sql', 'data.sql'],
+		['merge pdf', 'pdf.merge'],
+		['split pdf', 'pdf.split']
+	] as const)
+		expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+});
+
 it('distinguishes timed covers, spatial crops, retiming and trim for single supported clips', () => {
 	for (const [id, queries] of [
 		['media.redact', ['redact video', 'screen recording redaction', 'mask video']],
@@ -162,6 +199,37 @@ it('distinguishes timed covers, spatial crops, retiming and trim for single supp
 	}
 });
 
+it('finds the PDF repair, form, letterhead, bookmark and Word tools by what people type', () => {
+	for (const [id, queries] of [
+		['pdf.repair', ['repair pdf', 'fix pdf', 'corrupt pdf', 'damaged pdf', 'pdf won’t open']],
+		['pdf.form-maker', ['form', 'pdf form', 'fillable pdf', 'make pdf fillable']],
+		['pdf.print-colours', ['black and white pdf', 'grayscale pdf', 'invert pdf colors']],
+		['pdf.letterhead', ['letterhead', 'company letterhead', 'overlay pdf']],
+		['pdf.bookmarks', ['bookmark', 'add bookmarks to pdf', 'pdf outline']],
+		['office.compare-word', ['compare word', 'compare docx', 'docx diff', 'redline']],
+		['office.to-markdown', ['word to markdown', 'docx to md', 'excel to markdown']],
+		// The tools that had these jobs before keep them.
+		['pdf.edit-sign', ['fill pdf form', 'sign pdf']],
+		['pdf.compare', ['compare pdf']],
+		['pdf.to-markdown', ['pdf to markdown', 'markdown']]
+	] as const)
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+});
+
+it('finds the video and music studios by what people want to do', () => {
+	for (const [id, queries] of [
+		['media.add-music', ['add audio to video', 'background music', 'put a song on my video']],
+		['media.slideshow', ['photos to video', 'make a video from pictures', 'slideshow']],
+		['media.split', ['split video for status', 'cut video into parts', '30 second parts']],
+		['media.subtitle-editor', ['edit subtitles', 'subtitle sync', 'SRT to VTT', 'VTT to SRT']],
+		['media.tuner', ['guitar tuner', 'tune ukulele', 'what note is this']],
+		['media.tone', ['frequency generator', 'white noise', '440 Hz']],
+		['media.teleprompter', ['autocue', 'auto scroll text']]
+	] as const) {
+		for (const query of queries) expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	}
+});
+
 it('ranks conversion direction before loose format mentions, even for pairs not listed in keywords', () => {
 	for (const [query, id] of [
 		['BMP to PNG', 'image.convert'],
@@ -175,6 +243,36 @@ it('ranks conversion direction before loose format mentions, even for pairs not 
 	}
 	const hits = searchTools('WebP to PNG', 12).map((t) => t.id);
 	expect(new Set(hits).size).toBe(hits.length);
+});
+
+it('finds everyday, inspection and conversion tools by the words people use', () => {
+	for (const [query, id] of [
+		['bigha to acre', 'calc.land'],
+		['katha', 'calc.land'],
+		['dead pixel test', 'utility.screen-test'],
+		['keyboard', 'utility.keyboard-test'],
+		['keys not working', 'utility.keyboard-test'],
+		['best time to meet', 'utility.meeting'],
+		['gmail signature', 'utility.email-signature'],
+		['how many tiles', 'calc.paint-tiles'],
+		['spell check', 'text.grammar'],
+		['notes', 'text.notepad'],
+		['notepad', 'text.notepad'],
+		['pdf notes', 'pdf.annotate'],
+		['HAR file sanitizer', 'security.har'],
+		['decode ssl certificate', 'security.certificate'],
+		['der to pem', 'security.certificate'],
+		['curl to python', 'dev.curl'],
+		['convert curl command', 'dev.curl']
+	] as const)
+		expect(searchTools(query, 1)[0]?.id, query).toBe(id);
+	// A network recording is JSON, but opening it in the JSON tools isn't what people want.
+	const recording = suggest(mimeFromName('site.har')).tools;
+	expect(recording).toContain('security.har');
+	expect(recording).not.toContain('data.json-studio');
+	expect(suggest('application/json').tools).not.toContain('security.har');
+	for (const name of ['a.pem', 'a.crt', 'a.cer', 'a.der', 'a.csr', 'a.p7b'])
+		expect(suggest(mimeFromName(name)).tools, name).toContain('security.certificate');
 });
 
 it('matches applicant searches with or without a space before KB', () => {
@@ -235,10 +333,35 @@ describe('file suggestions', () => {
 				'csv-to-api-json'
 			])
 		);
+		const xlsx = registry
+			.require('data.convert')
+			.accepts.find((type) => /spreadsheetml/.test(type))!;
+		expect(goals('text/csv', xlsx)).toEqual(['data.merge-sheets', 'data.compare-sheets']);
+		expect(goals('text/csv', 'text/csv', 'text/csv').slice(0, 2)).toEqual([
+			'data.merge-sheets',
+			'data.csv-clean'
+		]);
 		expect(goals('text/csv', 'text/csv')).not.toContain('data.csv-json');
 		expect(goals('image/png', 'application/pdf')).toEqual([]);
 		expect(goals('video/mp4')).toContain('media.redact');
 		expect(goals('video/mp4', 'video/webm')).not.toContain('media.redact');
+		expect(goals('text/plain')).toContain('pdf.whatsapp');
+		expect(goals('text/markdown')).toEqual([]);
+	});
+
+	it('starts with what most people do with a file', () => {
+		const office = 'application/vnd.openxmlformats-officedocument.';
+		const first = (type: string) => suggest(type).tools.slice(0, 3);
+		expect(first('application/zip')).toEqual(['archive.unzip', 'archive.extract', 'pdf.whatsapp']);
+		for (const [type, id] of [
+			[`${office}wordprocessingml.document`, 'office.word-to-pdf'],
+			[`${office}presentationml.presentation`, 'office.powerpoint-to-pdf'],
+			[`${office}spreadsheetml.sheet`, 'office.excel-to-pdf']
+		] as const) {
+			expect(first(type)[0]).toBe(id);
+			expect(suggest(type).tools.slice(0, 4)).toContain('office.compress');
+		}
+		expect(suggest('application/pdf').tools.slice(0, 9)).toContain('pdf.split');
 	});
 
 	it('keeps generic checks available after specific tools and excludes incomplete folder handoffs', () => {
@@ -287,6 +410,15 @@ describe('file suggestions', () => {
 		expect(next(jpg)).not.toContain('pdf.edit-sign');
 		expect(next('image/png')[0]).toBe('pdf.edit-sign');
 	});
+	it('leads databases, emails, contacts and calendars to the tools that open them', () => {
+		const sqlite = 'application/vnd.sqlite3';
+		expect(suggest(sqlite, sqlite).tools[0]).toBe('data.sqlite');
+		expect(suggest('application/vnd.apache.parquet').tools[0]).toBe('data.parquet');
+		expect(suggest('application/vnd.ms-outlook').tools[0]).toBe('archive.email');
+		expect(suggest('text/vcard', 'text/vcard').tools[0]).toBe('data.contacts');
+		expect(suggest('text/calendar').tools[0]).toBe('utility.calendar');
+	});
+
 	it('respects both file count limits and does not send batches to a single-file studio', () => {
 		const pdf = 'application/pdf';
 		const single = suggest(pdf);
@@ -317,5 +449,17 @@ describe('file suggestions', () => {
 		expect(suggest('video/mp4', 'audio/mpeg').recipes).not.toContain('auto-caption-video');
 		expect(suggest('video/mp4', 'video/webm').tools).not.toContain('media.subtitles');
 		expect(suggest('video/mp4', 'text/vtt').tools).toContain('media.subtitles');
+	});
+
+	it('offers a studio for one video, or photos, with at most one file to go with it', () => {
+		const [mp4, mp3, srt, jpg] = ['video/mp4', 'audio/mpeg', 'application/x-subrip', 'image/jpeg'];
+		for (const [id, fits, misfits] of [
+			['media.add-music', [[mp4], [mp4, mp3]], [[mp3], [mp4, mp4], [mp4, mp3, mp3]]],
+			['media.subtitle-editor', [[srt], [srt, mp4]], [[mp4], [srt, srt], [mp4, mp4]]],
+			['media.slideshow', [[jpg], [jpg, jpg, mp3]], [[mp3], [jpg, mp3, mp3], [jpg, mp4]]]
+		] as const) {
+			for (const types of fits) expect(suggest(...types).tools, types.join()).toContain(id);
+			for (const types of misfits) expect(suggest(...types).tools, types.join()).not.toContain(id);
+		}
 	});
 });

@@ -1,9 +1,9 @@
 import { phrase, sniffMime, ToolError, type RunContext, type RunFn, type TFile } from '@tiffin/core';
-import type { AudioCodec, AudioSampleSource, Input, InputAudioTrack, InputVideoTrack, VideoCodec, VideoSampleSource } from 'mediabunny';
+import type { AudioCodec, AudioSampleSource, Input, InputAudioTrack, InputVideoTrack, VideoSampleSource } from 'mediabunny';
 import { createCanvas, ctx2d } from '../lib/image';
 import {
-	AUDIO_PREFS, CONTAINERS, VIDEO_PREFS, autoShortSide, budgetBitrate, nextSizeAttempt, openMedia,
-	outputFormat, planarSample, samplePlanes, scaleToShortSide, splitBudget, type Mediabunny
+	CONTAINERS, autoShortSide, budgetBitrate, nextSizeAttempt, openMedia,
+	planarSample, samplePlanes, scaleToShortSide, splitBudget, type Mediabunny
 } from '../lib/media';
 import { Resampler } from '../lib/merge';
 import { makeFile, throwIfAborted } from '../lib/util';
@@ -11,6 +11,7 @@ import {
 	AUDIO_RATE, audioOverlap, checkEdit, checkFrame, coversFrame, fitsBugReport, outputSize, padded, scaleCover,
 	silence, toMillis, videoLimits, type ClipInfo, type Redaction, type Size, type Span, type VideoBox, type VideoEdit
 } from '../lib/video-edit';
+import { audioBlock, chooseCodecs, MAX_AUDIO_START, writeFrame } from '../lib/video-out';
 import { DEMO_SECONDS, DEMO_SIZE, demoSound, drawDemo } from './video-demo';
 
 type Clip = { video: InputVideoTrack; audio?: InputAudioTrack; info: ClipInfo; preroll: number };
@@ -18,7 +19,6 @@ type Clip = { video: InputVideoTrack; audio?: InputAudioTrack; info: ClipInfo; p
 const timingError = () => new ToolError('Could not confirm the timing of every frame.', 'Try a clip with a continuous timeline, starting at zero.');
 const audioError = () => new ToolError('Could not keep the sound in sync.', 'Use a clip with a single mono or stereo soundtrack.');
 const reviewError = () => new ToolError('Could not verify the exported video. No download was made.', 'Try a shorter clip or a different browser.');
-const MAX_AUDIO_START = AUDIO_RATE * 0.03;
 
 async function inspect(M: Mediabunny, input: Input, ctx: RunContext): Promise<Clip> {
 	const format = await input.getFormat();
@@ -71,49 +71,6 @@ async function inspect(M: Mediabunny, input: Input, ctx: RunContext): Promise<Cl
 	return { video, audio, preroll, info: { type: format.mimeType, width, height, duration, times, audio: !!audio } };
 }
 
-// WebKitGTK advertises AAC but can start a track late after encoder priming. Check a silent
-// frame before choosing MP4, rather than discovering the bad clock after encoding the video.
-async function aacStartsOnTime(M: Mediabunny, channels: number) {
-	const output = new M.Output({ format: outputFormat(M, 'mp4'), target: new M.NullTarget() });
-	let first: number | undefined;
-	const audio = new M.AudioSampleSource({
-		codec: 'aac', quality: new M.Quality('high'),
-		onEncodedPacket: (packet) => { first ??= Math.round(packet.timestamp * AUDIO_RATE); }
-	});
-	output.addAudioTrack(audio);
-	const sample = planarSample(M, Array.from({ length: channels }, () => new Float32Array(1024)), AUDIO_RATE, 0);
-	try {
-		await output.start();
-		await audio.add(sample);
-		audio.close();
-		await output.finalize();
-		return first !== undefined && first <= MAX_AUDIO_START;
-	} finally {
-		sample.close();
-		if (output.state !== 'finalized') await output.cancel();
-	}
-}
-
-async function codecs(M: Mediabunny, type: string, size: Size, channels?: number) {
-	const choices: ('mp4' | 'webm')[] = type === 'video/webm' ? ['webm', 'mp4'] : ['mp4', 'webm'];
-	for (const container of choices) {
-		const format = outputFormat(M, container);
-		// Keep constant-quality VP9 where available. WebKitGTK's bitrate-only VP9 can
-		// ignore the requested rate and distort even solid covers.
-		const prefs: VideoCodec[] = container === 'webm' &&
-			!(await M.canEncodeVideo('vp9', { ...size, quality: new M.Quality({ quantizer: 32 }) }))
-			? ['vp8', 'vp9', 'av1'] : VIDEO_PREFS[container]!;
-		const video = await M.getFirstEncodableVideoCodec(prefs.filter((c) => format.getSupportedVideoCodecs().includes(c)), size);
-		if (!video) continue;
-		const audio = channels ? await M.getFirstEncodableAudioCodec(AUDIO_PREFS[container].filter((c) => format.getSupportedAudioCodecs().includes(c)), {
-			numberOfChannels: channels, sampleRate: AUDIO_RATE
-		}) : null;
-		if (channels && audio === 'aac' && !(await aacStartsOnTime(M, channels))) continue;
-		if (!channels || audio) return { container, format, video, audio };
-	}
-	throw new ToolError('This browser can’t encode a new video with these settings.', 'Try a smaller resolution or a different browser.');
-}
-
 /** Require exact, opaque black before encoding. After lossy compression allow small colour errors. */
 function checkBlack({ data, width }: ImageData, box: VideoBox, tolerance: number) {
 	for (let y = box.top; y < box.top + box.height; y++) {
@@ -122,17 +79,6 @@ function checkBlack({ data, width }: ImageData, box: VideoBox, tolerance: number
 			if (data[i]! > tolerance || data[i + 1]! > tolerance || data[i + 2]! > tolerance || data[i + 3] !== 255)
 				throw reviewError();
 		}
-	}
-}
-
-async function writeFrame(M: Mediabunny, target: VideoSampleSource, pixels: ImageData, start: number, end: number, begins = false) {
-	const frame = new M.VideoSample(pixels.data, {
-		format: 'RGBA', codedWidth: pixels.width, codedHeight: pixels.height, timestamp: start, duration: end - start
-	});
-	try {
-		await target.add(frame, begins ? { keyFrame: true } : undefined);
-	} finally {
-		frame.close();
 	}
 }
 
@@ -195,12 +141,6 @@ async function pictures(M: Mediabunny, { clip, edit, size }: Render, target: Vid
 		if (upright) upright.canvas.width = upright.canvas.height = 0;
 		canvas.width = canvas.height = 0;
 	}
-}
-
-// WebKitGTK stamps all packets completed by one input with that input's timestamp.
-// Feed one packet at a time, accounting for Opus's 312-sample lookahead in the first 20 ms.
-function audioBlock(codec: AudioCodec, first: boolean) {
-	return codec === 'opus' ? AUDIO_RATE / 50 - (first ? 312 : 0) : 1024;
 }
 
 async function sound(M: Mediabunny, track: InputAudioTrack, duration: number, edit: VideoEdit, target: AudioSampleSource, codec: AudioCodec, ctx: RunContext) {
@@ -377,8 +317,8 @@ async function encode(M: Mediabunny, render: Render | 'demo', ctx: RunContext) {
 	const budget = render === 'demo' ? undefined : render.budget;
 	checkFrame(size, ctx.device);
 	const chosen = render === 'demo'
-		? await codecs(M, 'video/webm', size, 1)
-		: await codecs(M, render.clip.info.type, size, render.clip.audio?.numberOfChannels);
+		? await chooseCodecs(M, 'video/webm', size, 1)
+		: await chooseCodecs(M, render.clip.info.type, size, render.clip.audio?.numberOfChannels);
 	const output = new M.Output({ format: chosen.format, target: new M.BufferTarget() });
 	const limit = videoLimits(ctx.device).mb * 1e6;
 	let bytes = 0;

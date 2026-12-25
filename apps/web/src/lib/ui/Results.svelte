@@ -109,10 +109,16 @@
 	const mediaPreview = $derived(
 		results.length === 1 && /^(video|audio)\//.test(results[0]!.type) ? results[0]! : null
 	);
+	/** One picture made from several: nothing to compare it with, but it still needs a look. */
+	const combined = $derived(
+		results.length === 1 && inputs.length > 1 && isPreviewableImage(results[0]!.type)
+			? results[0]!
+			: null
+	);
 	let mediaUrl = $state<string | null>(null);
 	let mediaEl: HTMLMediaElement | undefined = $state();
 	$effect(() => {
-		const f = mediaPreview;
+		const f = mediaPreview ?? combined;
 		if (!f) return;
 		const u = URL.createObjectURL(f.blob);
 		mediaUrl = u;
@@ -151,7 +157,7 @@
 
 	function continueWith(next: ToolMeta) {
 		if (!cat) return;
-		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, tool?.id);
+		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, tool);
 	}
 
 	async function copyText() {
@@ -220,6 +226,10 @@
 		<CompareSlider before={compare.before} after={compare.after} />
 	{/if}
 
+	{#if combined && mediaUrl}
+		<img class="combined" src={mediaUrl} alt={tr('Result')} />
+	{/if}
+
 	{#if mediaPreview && mediaUrl}
 		{#if mediaPreview.type.startsWith('video/')}
 			<video
@@ -252,25 +262,25 @@
 				<span class="meta">
 					<span class="name" title={f.name}>{f.name}</span>
 					<span class="sub">{extOf(f.name).toUpperCase()} · {formatBytes(f.blob.size)}</span>
-					{#if target && verdicts}
-						{@const verdict = verdicts[i]}
-						<span class="limit" class:miss={verdict !== 'pass'}>
-							{tr('{size} bytes · {value}{max} KB — {value2}', {
-								size: f.blob.size.toLocaleString(language.current),
-								value: target.min ? `${target.min}–` : tr('Max') + ' ',
-								max: target.max,
-								value2:
-									verdict === 'pass'
-										? tr('Meets size limit')
-										: verdict === 'review'
-											? tr(kbReview)
-											: f.blob.size < target.min * 1000
-												? tr('Below minimum. Try a higher-resolution scan.')
-												: tr('Still too large. Try a smaller source.')
-							})}
-						</span>
-					{/if}
 				</span>
+				{#if target && verdicts}
+					{@const verdict = verdicts[i]}
+					<span class="limit" class:miss={verdict !== 'pass'}>
+						{tr('{size} bytes · {value}{max} KB — {value2}', {
+							size: f.blob.size.toLocaleString(language.current),
+							value: target.min ? `${target.min}–` : tr('Max') + ' ',
+							max: target.max,
+							value2:
+								verdict === 'pass'
+									? tr('Meets size limit')
+									: verdict === 'review'
+										? tr(kbReview)
+										: f.blob.size < target.min * 1000
+											? tr('Below minimum. Try a higher-resolution scan.')
+											: tr('Still too large. Try a smaller source.')
+						})}
+					</span>
+				{/if}
 				<!-- With one file, the main button downloads it. -->
 				{#if results.length > 1 && !sample}
 					<Button
@@ -279,7 +289,7 @@
 						onclick={() => download(f, lifetime?.signal)}
 						aria-label={tr('Download {name}', { name: f.name })}
 					>
-						{tr('Download')}
+						<span class="word">{tr('Download')}</span>
 					</Button>
 				{/if}
 			</li>
@@ -420,16 +430,19 @@
 		overflow: auto;
 	}
 	.files li {
-		display: flex;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 10px;
+		gap: 2px 10px;
 		padding: 8px 10px;
 		border-radius: 12px;
 		background: var(--tile);
 		border: 1px solid var(--line);
 	}
+	.files li > :global(.btn) {
+		grid-area: 1 / 3;
+	}
 	.meta {
-		flex: 1;
 		min-width: 0;
 		display: grid;
 	}
@@ -444,11 +457,20 @@
 		font-size: var(--fs-12);
 		color: var(--muted);
 	}
+	/* The whole width of the row: beside Download there isn't room for it on a phone. */
 	.limit {
+		grid-column: 2 / -1;
 		font-size: var(--fs-14);
 	}
 	.miss {
 		color: var(--warning);
+	}
+	.combined {
+		justify-self: center;
+		max-width: 100%;
+		max-height: min(60vh, 520px);
+		border: 1px solid var(--line);
+		border-radius: var(--r-input);
 	}
 	.text-preview {
 		display: grid;
@@ -569,6 +591,12 @@
 			min-height: 44px;
 		}
 	}
+	/* The file's name needs the room more. The main button below says the word. */
+	@media (width < 380px) {
+		.word {
+			display: none;
+		}
+	}
 	@media (width < 600px) {
 		.results {
 			padding: var(--s-4);
@@ -577,7 +605,8 @@
 		h2 {
 			font-size: var(--fs-20);
 		}
-		.results > header {
+		.results > header,
+		.limit {
 			grid-column: 1 / -1;
 		}
 		/* Drawn after the preview, stuck above the tab bar while any of the result is on screen. */

@@ -26,8 +26,8 @@ export function pacePlan(distance: string, elapsed: string, interval: string) {
 export type ClockMode = 'stopwatch' | 'countdown' | 'rounds';
 
 export function clockPlan(mode: ClockMode, work: string, rest: string, rounds: string) {
-	const focusMs = mode === 'stopwatch' ? 0 : durationMs(work, mode === 'rounds' ? 'Focus' : 'Countdown', 168);
-	const restMs = mode === 'rounds' ? durationMs(rest, 'Rest', 168) : 0;
+	const focusMs = mode === 'stopwatch' ? 0 : durationMs(work, mode === 'rounds' ? uiLabel('Focus duration') : 'Countdown', 168);
+	const restMs = mode === 'rounds' ? durationMs(rest, uiLabel('Rest duration'), 168) : 0;
 	const count = mode === 'rounds' ? Number(scaled(rounds, 0, uiLabel('Rounds'))) : 1;
 	if (count < 1 || count > 100) throw new ToolError('Use 1 to 100 rounds.');
 	return { mode, focusMs, restMs, count };
@@ -45,7 +45,7 @@ export function clockReading(plan: ReturnType<typeof clockPlan>, elapsed: number
 	const rest = position >= focusMs;
 	return {
 		label: tr('{phase} · round {round} of {count}', {
-			phase: rest ? tr('Rest') : tr('Focus'),
+			phase: rest ? tr('Rest time') : tr('Focus time'),
 			round: Math.floor(elapsed / cycle) + 1,
 			count
 		}),

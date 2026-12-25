@@ -22,6 +22,7 @@
 		filename?: string;
 	} = $props();
 	const fmt = $derived(figures(code));
+	const isDate = (value: unknown) => /^\d{4}-\d\d-\d\d$/.test(String(value));
 	const downloads = studioDownloads();
 	let failed = $state(false);
 	let available = $state(0);
@@ -69,7 +70,7 @@
 		<tbody>
 			{#each rows as row, i (i)}
 				<tr>
-					<th scope="row">{rowLabel ? rowLabel(i) : row[0]}</th>
+					<th scope="row" class:date={isDate(row[0])}>{rowLabel ? rowLabel(i) : row[0]}</th>
 					{#each row.slice(1) as value, j (j)}
 						<td class:num={typeof value === 'number'} class:right={typeof value !== 'number'}>
 							{typeof value === 'number' ? fmt.amount(value) : value}
@@ -102,6 +103,9 @@
 		tbody th {
 			max-width: 16rem;
 			overflow-wrap: break-word;
+		}
+		tbody .date {
+			white-space: nowrap;
 		}
 	}
 	@media print {

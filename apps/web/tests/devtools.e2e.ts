@@ -123,7 +123,7 @@ test.describe('code formatter & minifier', () => {
 		const input = page.locator('#fmt-in');
 		const result = page.getByRole('region', { name: 'Result' });
 		await input.fill('const = 1');
-		await page.getByRole('button', { name: 'Format', exact: true }).click();
+		await page.getByRole('button', { name: 'Format code', exact: true }).click();
 		await expect(result.getByRole('alert')).toContainText('line 1, column 7');
 		await result.getByRole('button', { name: 'Show' }).click();
 		await expect(input).toBeFocused();

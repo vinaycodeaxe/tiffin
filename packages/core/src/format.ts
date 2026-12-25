@@ -58,6 +58,8 @@ export function parsePageRanges(input: string, pageCount: number): number[] {
 		if (m) {
 			const start = m[1] ? parseInt(m[1], 10) : 1;
 			const end = m[2] ? parseInt(m[2], 10) : pageCount;
+			// "3-" is every page from the third: none in a two-page document, not its last page backwards.
+			if (!m[2] && start > pageCount) continue;
 			// Intersect with the document before iterating, even for endpoints larger than safe integers.
 			if (start <= end) {
 				for (let p = Math.max(1, start); p <= Math.min(pageCount, end); p++) add(p - 1);
@@ -71,4 +73,16 @@ export function parsePageRanges(input: string, pageCount: number): number[] {
 		else throw new ToolError(phrase('Couldn\'t read page range "{part}". Try something like 1-3, 5, 8-.', { part }));
 	}
 	return out;
+}
+
+/** The reverse, for messages: zero-based indices → "2, 5-7" (sorted). */
+export function formatPageRanges(indices: Iterable<number>): string {
+	const sorted = [...new Set(indices)].sort((a, b) => a - b);
+	const parts: string[] = [];
+	for (let i = 0; i < sorted.length; i++) {
+		const start = i;
+		while (sorted[i + 1] === sorted[i]! + 1) i++;
+		parts.push(start === i ? `${sorted[i]! + 1}` : `${sorted[start]! + 1}-${sorted[i]! + 1}`);
+	}
+	return parts.join(', ');
 }

@@ -41,7 +41,7 @@
 		{tr('Up to 100 durations, with up to 9 decimal places and nanosecond precision.')}
 	</p>
 	{#snippet actions()}
-		<Button onclick={() => (input = example)}>{tr('Try example')}</Button>
+		<Button icon="play" onclick={() => (input = example)}>{tr('Try a sample')}</Button>
 	{/snippet}
 	{#snippet results()}
 		{#if answer.result}

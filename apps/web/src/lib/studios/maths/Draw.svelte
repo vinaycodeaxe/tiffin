@@ -5,6 +5,7 @@
 	import { DICE, draw, type Draw } from '@tiffin/tools/lib/draw';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import { link } from '#lib/paths.js';
 	import { evaluate } from '../data/desk';
 	import Desk from './Desk.svelte';
 	import Entry from './Entry.svelte';
@@ -157,7 +158,7 @@
 					? tr('Roll')
 					: mode === 'coin'
 						? tr('Flip')
-						: tr('Draw')}
+						: tr('Pick at random')}
 		</Button>
 	{/snippet}
 	{#snippet results()}
@@ -184,6 +185,11 @@
 		{/if}
 		<p class="hint muted">
 			{tr('Draws and lists stay in this tab. Reset or leave to clear them.')}
+		</p>
+		<p class="hint">
+			<a href={link('/tools/spin-the-wheel')}>
+				{tr('For a wheel, weights or rounds, open Spin the wheel')}
+			</a>
 		</p>
 	{/snippet}
 </Desk>

@@ -87,6 +87,67 @@ export const percentage = defineTool({
 	}
 });
 
+export const cgpa = defineTool({
+	...studio(),
+	id: 'calc.cgpa',
+	version: 1,
+	title: 'CGPA calculator',
+	summary: 'SGPA and CGPA from credits and grades, a percentage by your own rule and a target planner.',
+	category: 'calculator',
+	keywords: ['cgpa to percentage', 'sgpa calculator', 'sgpa to cgpa', 'gpa calculator', 'grade point average', 'semester grades', 'credits', 'grade points', 'university marks'],
+	icon: 'graduation-cap',
+	ui: 'calc-cgpa',
+	maxFiles: 0,
+	temporary: true,
+	seo: {
+		title: 'CGPA to percentage and SGPA calculator',
+		answer: 'Enter credits and grades to get the SGPA for each semester and your overall CGPA, or start from a CGPA you already have. Convert it with your university’s percentage rule and find the SGPA you need to reach a target.',
+		steps: ['Check the grade scale and change it to match your university’s.', 'Add each subject’s credits and grade, or enter an SGPA or CGPA you already have.', 'Enter your university’s percentage rule, then a target CGPA to plan the credits ahead.'],
+		limits: ['The scale starts with the grades the UGC suggests. Your university may use others, or leave out failed subjects.', 'There’s no single rule for turning CGPA into a percentage. Use the one your university publishes.', 'This is a calculation from what you enter, not an official result.']
+	}
+});
+
+export const attendance = defineTool({
+	...studio(),
+	id: 'calc.attendance',
+	version: 1,
+	title: 'Attendance calculator',
+	summary: 'Attendance for each subject, and how many classes you can miss or must attend.',
+	category: 'calculator',
+	keywords: ['75 attendance calculator', '75 percent attendance', 'attendance percentage', 'bunk calculator', 'classes i can miss', 'classes to attend', 'short attendance', 'college attendance', 'lectures'],
+	icon: 'calendar-check',
+	ui: 'calc-attendance',
+	maxFiles: 0,
+	temporary: true,
+	seo: {
+		title: '75% attendance calculator — classes you can miss',
+		answer: 'Enter the classes held and attended to see your attendance. Find out how many you can still miss, or how many you must attend, to reach 75% or another target.',
+		steps: ['Set your target. It starts at 75%.', 'Enter the classes attended and held for each subject. Add the classes left if you know them.', 'Read what each subject needs, and your attendance across all of them.'],
+		limits: ['Colleges can treat leave, late arrival and practicals differently. Check how yours counts them.', 'Up to 20 subjects. Nothing is saved when you leave.']
+	}
+});
+
+export const numberWords = defineTool({
+	...studio(),
+	id: 'calc.number-words',
+	version: 1,
+	title: 'Number to words',
+	summary: 'Write numbers in English or Hindi words, with lakh and crore, currency or cheque wording.',
+	category: 'calculator',
+	keywords: ['amount in words', 'rupees in words', 'cheque amount in words', 'number in words', 'number to words in hindi', 'lakh crore in words', 'digits to words', 'numbers to text', 'spell number'],
+	icon: 'whole-word',
+	ui: 'calc-number-words',
+	produces: ['text/csv'],
+	maxFiles: 0,
+	temporary: true,
+	seo: {
+		title: 'Number to words converter — rupees in lakh and crore',
+		answer: 'Turn a number into words in English or Hindi. Choose lakh and crore or million and billion, and write it as a plain number, a currency amount or a cheque line. Convert a whole list at once.',
+		steps: ['Type a number, or paste a list with one number on each line.', 'Choose the language, number system and wording.', 'Copy the words, or save a list as a CSV file.'],
+		limits: ['Up to 18 digits before the decimal point and 500 numbers at a time.', 'Money amounts take up to two decimal places and are never rounded.', 'Hindi words use the Central Hindi Directorate’s standard spellings. Check your bank’s wording before you write a cheque.']
+	}
+});
+
 export const statistics = defineTool({
 	...studio(),
 	id: 'calc.statistics',
@@ -189,8 +250,68 @@ export const draw = defineTool({
 	ui: 'draw',
 	seo: {
 		answer: 'Draw random numbers in an inclusive range or sample entries from a list. Choose whether picks can repeat, or shuffle the whole list.',
-		steps: ['Choose numbers, list, shuffle, dice or coin.', 'Set the number of picks and options for that draw.', 'Press Draw to generate a fresh result locally.'],
+		steps: ['Choose numbers, list, shuffle, dice or coin.', 'Set the number of picks and options for that draw.', 'Press Pick at random, Shuffle, Roll or Flip to generate a fresh result locally.'],
 		limits: ['Up to 1000 results per draw. Nothing is saved when you leave.']
+	}
+});
+
+export const wheel = defineTool({
+	...local(),
+	id: 'utility.wheel',
+	title: 'Spin the wheel',
+	summary: 'Spin a wheel of names for a fair pick. Give entries more chances or take winners off.',
+	category: 'utility',
+	keywords: ['wheel of names', 'spinner wheel', 'random name picker', 'name wheel', 'prize wheel', 'wheel spinner', 'classroom name picker', 'student picker', 'decision wheel', 'weighted random', 'raffle wheel', 'lucky draw'],
+	icon: 'loader-pinwheel',
+	ui: 'wheel',
+	seo: {
+		title: 'Spin the wheel — wheel of names, random name picker',
+		lead: 'Enter names, spin and see who is picked. The winner is drawn fairly before the wheel moves.',
+		answer: 'Spin a wheel of names or choices and get a fair winner. Give some entries more chances, take winners off between rounds, and use the large view for a class or an audience.',
+		steps: ['Type one name or choice per line. Sample names are there to try.', 'Choose whether some entries get more chances, and whether winners leave the wheel.', 'Press Spin. Use Large view to fill the screen.'],
+		limits: ['Up to 200 entries, each with 1 to 1000 chances. Names and winners are cleared when you leave.'],
+		faq: [
+			{ q: 'Is the wheel fair?', a: 'Yes. The winner is drawn with your browser’s secure random numbers before the wheel moves. Every chance is equally likely, so an entry with 3 chances is picked three times as often as an entry with 1.' },
+			{ q: 'Can I turn the animation off?', a: 'Yes. If your device is set to reduce motion, the result appears without a spin. You can also press Show the result while the wheel is turning.' }
+		]
+	}
+});
+
+export const land = defineTool({
+	...local(),
+	id: 'calc.land',
+	title: 'Land area converter',
+	summary: 'Convert bigha, katha, guntha, kanal, cent and acre with the size used in your state.',
+	category: 'calculator',
+	keywords: ['bigha to acre', 'bigha', 'biswa', 'katha', 'kattha', 'dhur', 'guntha to acre', 'gunta', 'cent to acre', 'decimal land', 'dismil', 'kanal to marla', 'marla to square feet', 'ground to square feet', 'ankanam', 'vigha', 'nali', 'hectare to bigha', 'plot size', 'land measurement'],
+	icon: 'land-plot',
+	ui: 'calc-land',
+	produces: ['text/plain'],
+	seo: {
+		title: 'Bigha to acre — land area converter by state',
+		answer: 'Convert land between bigha, biswa, katha, guntha, cent, kanal, marla, acres and square feet. Choose a state, check the square feet used for one unit, and change it to match your land record.',
+		steps: ['Choose your state, and the local size if there’s more than one.', 'Compare the square feet shown with your land record or survey office, and edit it if theirs differs.', 'Enter an area to see it in every unit. The copied result says which size it used.'],
+		limits: ['This isn’t an official conversion. A bigha or katha has no single size, and it can differ between districts and even villages. The land record decides.', 'Starting sizes are the ones quoted most often. Assam’s bigha, Gujarat’s guntha and Haryana’s kanal come from the Government of India’s Glossary of Revenue Terms, and Tripura’s kani from its land records department.'],
+		faq: [{ q: 'How many acres is one bigha?', a: 'It depends on the place. In Uttar Pradesh a pucca bigha is usually 27,225 square feet, which is 0.625 acre. A small bigha in the west of the state is about 6,806 square feet, or 0.156 acre.' }]
+	}
+});
+
+export const paintTiles = defineTool({
+	...local(),
+	id: 'calc.paint-tiles',
+	title: 'Paint and tile estimator',
+	summary: 'Work out cans of paint or boxes of tiles for a room, with doors, windows and waste.',
+	category: 'calculator',
+	keywords: ['paint calculator', 'tile calculator', 'how much paint', 'how many tiles', 'wall area', 'floor tiles', 'paint coverage', 'tile boxes', 'wastage', 'painting cost', 'flooring'],
+	icon: 'paint-roller',
+	ui: 'calc-paint-tiles',
+	produces: ['text/plain'],
+	seo: {
+		title: 'Paint and tile calculator — cans, boxes and cost',
+		answer: 'Add up walls or floors, take off doors and windows, and see how many cans of paint or boxes of tiles to buy. Include coats, extra for waste and the price, in feet or metres.',
+		steps: ['Enter each wall or floor, then the doors and windows to take off.', 'For paint, enter the coverage printed on the can. For tiles, enter the tile and box size.', 'Read the number of cans or boxes, what’s left over and the cost.'],
+		limits: ['An estimate. New, rough or dark walls need more paint.', 'Tiles are counted by area. It doesn’t plan the layout or take off grout gaps.'],
+		faq: [{ q: 'How much extra should I buy?', a: 'Ten percent is common for straight tile layouts and paint. Diagonal layouts and rooms with many corners often need 15% or more. A few spare tiles from the same batch help with later repairs.' }]
 	}
 });
 

@@ -8,12 +8,12 @@
 // Sizes include an estimate of the download: Azure Static Web Apps sends text with brotli (quality 4
 // matches what it serves) and WebAssembly uncompressed. budget.mjs checks the first visit stays small.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { HOST_FILES } from '../security.config.js';
-import { isLanguagePath } from '../src/lib/cache-names.ts';
+import { isLanguagePath, isVersionedData, versionedData } from '../src/lib/cache-names.ts';
 import { pageFiles } from './first-load.mjs';
 
 const build = fileURLToPath(new URL('../build', import.meta.url));
@@ -24,8 +24,10 @@ const walk = (dir) =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
 		e.isDirectory() ? walk(join(dir, e.name)) : [site(join(dir, e.name))]
 	);
-// The page pack is neither a tool nor a dependency of the page that loads it.
-const files = walk(build).filter((p) => !/^\/_app\/immutable\/pages-[a-f0-9]+\.bin$/.test(p));
+// The page pack is neither a tool nor a dependency of the page that loads it, and neither are the copies below.
+const files = walk(build).filter(
+	(p) => !/^\/_app\/immutable\/pages-[a-f0-9]+\.bin$/.test(p) && !isVersionedData(p)
+);
 const { version } = JSON.parse(readFileSync(join(build, '_app/version.json'), 'utf8'));
 
 const COMPRESSED = /\.(m?js|css|html|json|svg|webmanifest|txt|xml)$/;
@@ -41,6 +43,12 @@ function sizes(path) {
 const html = files.filter((p) => p.endsWith('.html') && p !== '/404.html');
 const pages = html.map((p) => (p === '/index.html' ? '/' : p.slice(0, -'.html'.length)));
 const data = files.filter((p) => p.endsWith('/__data.json'));
+// Pages fetch these copies (src/lib/page-data.ts), so they never get another version's data.
+for (const path of data) {
+	const copy = join(build, versionedData(path, version));
+	mkdirSync(dirname(copy), { recursive: true });
+	copyFileSync(join(build, path), copy);
+}
 // SvelteKit also awaits its root error node (1) on every startup. It, the sprite and default fonts
 // aren't linked in prerendered HTML. Include them even if the HTTP cache is cleared before adoption.
 // Home's example picture is, but only pages' code is collected from their HTML below.

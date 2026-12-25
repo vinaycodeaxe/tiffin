@@ -91,10 +91,16 @@ class Shelf {
 		this.items = next;
 	}
 
-	async clear(): Promise<void> {
+	/** Takes the files off the screen, not out of storage. */
+	hide(): void {
 		this.items = [];
 		this.selected = [];
-		await idb.clear('shelf').catch(() => {});
+	}
+
+	/** Fails if files kept from earlier visits may still be stored. */
+	async clear(): Promise<void> {
+		this.hide();
+		await idb.clear('shelf');
 	}
 
 	/** Called when the "keep files" preference changes. */

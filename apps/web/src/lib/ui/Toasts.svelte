@@ -51,12 +51,6 @@
 			bottom: calc(84px + env(safe-area-inset-bottom));
 		}
 	}
-	/* Clear of a result's Download button, which stays above the tab bar (Results). */
-	@media (width < 600px) {
-		:global(body:has(.results > .get)) .toasts {
-			bottom: calc(136px + env(safe-area-inset-bottom));
-		}
-	}
 	.toast {
 		display: flex;
 		align-items: flex-start;
@@ -72,7 +66,19 @@
 	@keyframes in {
 		from {
 			opacity: 0;
-			transform: translateY(10px) scale(0.98);
+			transform: translateY(var(--from, 10px)) scale(0.98);
+		}
+	}
+	/* Under the header: at the bottom are the tabs and a result's Download button (Results). */
+	@media (width < 600px) {
+		.toasts {
+			--from: -10px;
+			top: calc(var(--header-h) + 8px);
+			bottom: auto;
+		}
+		/* Below the offer to update, which has the same place. */
+		:global(body:has(.update[role='status'])) .toasts {
+			top: calc(var(--header-h) + 72px);
 		}
 	}
 	.ic {

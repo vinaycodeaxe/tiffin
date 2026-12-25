@@ -318,7 +318,7 @@
 				{tr('Swap versions')}
 			</Button>
 		{:else if !versions[0] && !versions[1]}
-			<Button icon="sparkles" variant="ghost" onclick={example}>{tr('Try a sample')}</Button>
+			<Button icon="play" onclick={example}>{tr('Try a sample')}</Button>
 		{/if}
 	</div>
 	{#if busy}

@@ -3,7 +3,7 @@
 	import { languages } from '#lib/i18n/languages.js';
 	import { guideCopy } from '#lib/i18n/guide.js';
 	import { untrack } from 'svelte';
-	import { formatBytes, phrase, type UiMessage } from '@tiffin/core';
+	import { formatBytes, phrase, type MessageValues, type UiMessage } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { pageTitle } from '#lib/site.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
@@ -35,15 +35,19 @@
 			note: tr(steps.length === 1 ? '{count} step' : '{count} steps', { count: steps.length })
 		}))
 	);
-	/** Models and engines a first run downloads. The Office tools' own card has theirs, and its progress. */
-	const download = $derived(tool.packs?.includes('office') ? 0 : data.download);
+	/** Models and engines a first run downloads. Tools with their own download button say it there. */
+	const download = $derived(
+		tool.packs?.some((id) => id === 'office' || id === 'engine-grammar') ? 0 : data.download
+	);
 	const guideSlots = $derived.by(() => {
 		const slots = language.messages?.index.guideSlots[tool.id];
 		return slots && new Map(guideCopy(tool.seo).map((text, i) => [text, slots[i]]));
 	});
-	function guide(text: UiMessage) {
-		return tr(text, undefined, typeof text === 'string' ? guideSlots?.get(text) : undefined);
+	function guide(text: UiMessage, values?: MessageValues) {
+		return tr(text, values, typeof text === 'string' ? guideSlots?.get(text) : undefined);
 	}
+	/** Steps say “{tool}” for the main button, which shows the tool's title. */
+	const button = $derived({ tool: phrase(tool.title) });
 
 	const FAQ = $derived([
 		...(tool.seo.faq ?? []),
@@ -140,7 +144,7 @@
 			<h2 id="how-h">{tr('How to use {title}', { title: tr(tool.title) })}</h2>
 			<p>{guide(tool.seo.answer)}</p>
 			<ol>
-				{#each tool.seo.steps as s, i (i)}<li>{guide(s)}</li>{/each}
+				{#each tool.seo.steps as s, i (i)}<li>{guide(s, button)}</li>{/each}
 			</ol>
 			{#if tool.seo.limits?.length}
 				<h3>{tr('Good to know')}</h3>

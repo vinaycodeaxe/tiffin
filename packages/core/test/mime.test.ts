@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accepts, kindOf, overlaps, renameFile, sniffMime, uniqueNames } from '../src/mime';
-import { formatBytes, parsePageRanges } from '../src/format';
+import { formatBytes, formatPageRanges, parsePageRanges } from '../src/format';
 import { detectDevice, detectPlatform } from '../src/device';
 
 const bytes = (...xs: (number | string)[]) =>
@@ -35,7 +35,8 @@ describe('sniffMime', () => {
 		expect(sniffMime(cfb, 'talk.pps')).toBe('application/vnd.ms-powerpoint');
 		// Password-protected OOXML files are compound files too.
 		expect(sniffMime(cfb, 'locked.docx')).toContain('wordprocessingml');
-		expect(sniffMime(cfb, 'mail.msg')).toBe('application/octet-stream');
+		expect(sniffMime(cfb, 'mail.msg')).toBe('application/vnd.ms-outlook');
+		expect(sniffMime(cfb, 'Thumbs.db')).toBe('application/octet-stream');
 		expect(sniffMime(bytes('{\\rtf1\\ansi'), 'notes.txt')).toBe('application/rtf');
 		expect(kindOf('application/msword')).toBe('document');
 		expect(kindOf('application/vnd.oasis.opendocument.spreadsheet')).toBe('data');
@@ -48,6 +49,17 @@ describe('sniffMime', () => {
 		expect(sniffMime(bytes('{"a":1}'))).toBe('application/json');
 		expect(sniffMime(bytes('hello world'))).toBe('text/plain');
 		expect(sniffMime(bytes(0, 1, 2, 3, 0))).toBe('application/octet-stream');
+	});
+
+	it('detects databases, Parquet, email, contacts and calendars', () => {
+		expect(sniffMime(bytes('SQLite format 3', 0), 'backup.bin')).toBe('application/vnd.sqlite3');
+		expect(sniffMime(bytes(0x37, 0x7f, 0x06, 0x82, 0, 0x2d), 'app.db-wal')).toBe('application/vnd.sqlite3');
+		expect(sniffMime(bytes('PAR1', 0x15), 'part-0001')).toBe('application/vnd.apache.parquet');
+		expect(sniffMime(bytes('Return-Path: <a@example.com>\r\n'), 'mail.eml')).toBe('message/rfc822');
+		expect(sniffMime(bytes('BEGIN:VCARD\r\n'))).toBe('text/vcard');
+		expect(sniffMime(bytes('BEGIN:VCALENDAR\r\n'), 'invite.ics')).toBe('text/calendar');
+		// An encrypted database has no signature. Its name still leads to the tool that can say so.
+		expect(sniffMime(bytes(0x9c, 0x11, 0xe7, 0), 'msgstore.db')).toBe('application/vnd.sqlite3');
 	});
 });
 
@@ -84,12 +96,15 @@ describe('format', () => {
 	it('parses page ranges', () => {
 		expect(parsePageRanges('1-3, 5', 10)).toEqual([0, 1, 2, 4]);
 		expect(parsePageRanges('8-', 10)).toEqual([7, 8, 9]);
+		expect(parsePageRanges('3-', 2)).toEqual([]);
 		expect(parsePageRanges('3-1', 5)).toEqual([2, 1, 0]);
 		expect(parsePageRanges('odd', 5)).toEqual([0, 2, 4]);
 		expect(parsePageRanges('', 3)).toEqual([0, 1, 2]);
 		expect(parsePageRanges('2, 2, 99', 3)).toEqual([1]);
 		expect(parsePageRanges('99999999999999999-2,1-99999999999999999', 3)).toEqual([2, 1, 0]);
 		expect(() => parsePageRanges('abc', 3)).toThrow(/page range/);
+		expect(formatPageRanges([6, 1, 4, 5, 5, 9])).toBe('2, 5-7, 10');
+		expect(formatPageRanges([])).toBe('');
 	});
 });
 

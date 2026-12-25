@@ -1,6 +1,6 @@
 import { accepts } from './mime';
 import type { ToolRegistry } from './registry';
-import { resolveParams } from './registry';
+import { combines, resolveParams } from './registry';
 import type { Params, TFile, ToolMeta } from './types';
 import { CancelledError, ToolError } from './types';
 import { phrase, type UiMessage } from './message';
@@ -83,7 +83,7 @@ function segment(steps: ResolvedStep[]): Segment[] {
 	const out: Segment[] = [];
 	let run: ResolvedStep[] = [];
 	for (const s of steps) {
-		if (s.tool.batch === 'map') {
+		if (s.tool.batch === 'map' && !combines(s.tool, s.params)) {
 			run.push(s);
 		} else {
 			if (run.length) out.push({ kind: 'map', steps: run });
@@ -109,7 +109,7 @@ function errorMessage(e: unknown): UiMessage {
 /**
  * Run steps over input files.
  * - Consecutive per-file (`map`) steps run item by item (bounded concurrency) so intermediates stay small.
- * - `reduce`/`none` steps are barriers that receive every file they accept.
+ * - `reduce`/`none` steps, and `map` steps set to `combine`, are barriers that receive every file they accept.
  * - Files a step can't accept pass through unchanged.
  * - Per-file failures are collected; `onError: 'stop'` aborts the whole run instead.
  */

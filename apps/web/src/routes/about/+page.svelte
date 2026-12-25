@@ -121,6 +121,12 @@
 			use: 'JPEG, PNG, WebP and AVIF encoders'
 		},
 		{
+			name: 'VTracer',
+			by: 'Vision Cortex',
+			license: 'MIT / Apache-2.0',
+			use: 'Tracing pictures into SVG shapes'
+		},
+		{
 			name: 'libheif-js',
 			by: 'Strukturag & Catdad',
 			license: 'LGPL-3.0',
@@ -199,6 +205,12 @@
 			by: 'Braille Institute',
 			license: 'OFL-1.1',
 			use: 'Readable font option'
+		},
+		{
+			name: 'Kalam & Caveat',
+			by: 'Indian Type Foundry & the Caveat Project Authors',
+			license: 'OFL-1.1',
+			use: 'Handwriting styles'
 		},
 		{ name: 'Lucide', by: 'Lucide contributors', license: 'ISC', use: 'Icons' },
 		{ name: 'Svelte & SvelteKit', by: 'Svelte contributors', license: 'MIT', use: 'App framework' }

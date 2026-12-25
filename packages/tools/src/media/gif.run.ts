@@ -30,7 +30,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (end - start > MAX_SECONDS) {
 			throw new ToolError(
 				phrase('GIFs longer than {MAX_SECONDS} seconds get huge.', { MAX_SECONDS }),
-				phrase('Pick up to {MAX_SECONDS} seconds with Start and End.', { MAX_SECONDS })
+				phrase('Pick up to {MAX_SECONDS} seconds with Start point and End point.', { MAX_SECONDS })
 			);
 		}
 		const fps = Math.min(30, Math.max(2, num(params.fps, 12)));

@@ -24,18 +24,18 @@ export const popularTools: Record<Category, string[]> = {
 	pdf: [
 		'pdf.compress',
 		'pdf.merge',
+		'pdf.split',
 		'pdf.to-word',
 		'pdf.from-images',
-		'pdf.edit-sign',
-		'pdf.pages'
+		'pdf.edit-sign'
 	],
 	office: [
 		'office.word-to-pdf',
 		'office.excel-to-pdf',
 		'office.powerpoint-to-pdf',
+		'office.compress',
 		'office.csv-to-excel',
-		'office.doc-to-docx',
-		'office.odt-to-word'
+		'office.doc-to-docx'
 	],
 	image: [
 		'image.compress',
@@ -61,13 +61,20 @@ export const popularTools: Record<Category, string[]> = {
 		'media.tts',
 		'ai.translate'
 	],
-	text: ['text.count', 'text.case', 'text.clean', 'text.markdown', 'text.list', 'text.thread'],
+	text: [
+		'text.count',
+		'text.grammar',
+		'text.notepad',
+		'text.typing',
+		'text.handwriting',
+		'text.case'
+	],
 	data: [
 		'data.csv-json',
+		'data.merge-sheets',
 		'data.csv-clean',
 		'data.csv-studio',
 		'data.json-format',
-		'data.table-chart',
 		'data.sql'
 	],
 	dev: ['dev.format', 'dev.diff', 'dev.regex', 'dev.base64', 'dev.jwt', 'dev.color'],
@@ -84,23 +91,16 @@ export const popularTools: Record<Category, string[]> = {
 		'archive.unzip',
 		'archive.extract',
 		'archive.zip-encrypt',
-		'archive.rename',
-		'archive.duplicates'
+		'archive.email',
+		'archive.rename'
 	],
 	utility: [
 		'utility.qr',
 		'utility.invoice',
 		'utility.application',
-		'utility.barcode',
-		'utility.timer',
-		'utility.expense-report'
+		'utility.flashcards',
+		'utility.rent-receipt',
+		'utility.wheel'
 	],
-	calculator: [
-		'calc.percentage',
-		'calc.age',
-		'calc.emi',
-		'calc.gst',
-		'calc.units',
-		'calc.scientific'
-	]
+	calculator: ['calc.percentage', 'calc.age', 'calc.emi', 'calc.gst', 'calc.cgpa', 'calc.units']
 };

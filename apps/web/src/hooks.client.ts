@@ -1,11 +1,14 @@
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
+import { dev } from '$app/env';
 import { navigating } from '$app/state';
 import { language } from '#lib/i18n/messages.svelte.js';
 import { isToolLocale } from '#lib/i18n/tool-pages.js';
+import { usePageDataOfThisVersion } from '#lib/page-data.js';
 import { prefs } from '#lib/stores/prefs.svelte.js';
 
-// Leave the translated HTML visible until its matching pack is ready to hydrate.
 export const init: ClientInit = async () => {
+	if (!dev) usePageDataOfThisVersion();
+	// Leave the translated HTML visible until its matching pack is ready to hydrate.
 	const root = document.documentElement;
 	if (!isToolLocale(root.lang)) return;
 	await prefs.selectLanguage(root.lang, false);

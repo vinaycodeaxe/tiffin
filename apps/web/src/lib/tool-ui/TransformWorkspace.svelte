@@ -5,11 +5,13 @@
 	import { goto } from '$app/navigation';
 	import {
 		accepts,
+		combines,
 		encodeRecipe,
 		formatBytes,
 		paramActive,
 		resolveParams,
 		ToolRegistry,
+		uiLabel,
 		type Params,
 		type TFile,
 		type ToolMeta,
@@ -45,6 +47,9 @@
 	let example = $state(false);
 	let preparing = $state(false);
 	let sampleError = $state<UiMessage | null>(null);
+	let sampling: AbortController | undefined;
+	/** The settings a sample replaced, to put back when it is cleared. */
+	let usual: Params | undefined;
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
@@ -63,7 +68,7 @@
 	let runs = $state(0);
 	let ran = $state.raw<{ files: TFile[]; params: string }>();
 
-	const reduce = $derived(tool.batch === 'reduce');
+	const reduce = $derived(combines(tool, params));
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
 	const privateChoices = $derived(
 		zipSelection ||
@@ -120,10 +125,9 @@
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
 		params = resolveParams(tool.params, {});
-		if (tool.privateWorkspace) {
-			const transfer = ui.takeTemporary(tool.id);
-			if (transfer.length) addTFiles(transfer);
-		} else if (ui.handoff.length) {
+		const transfer = ui.takeTemporary(tool.id);
+		if (transfer.length) addTFiles(transfer);
+		else if (!tool.privateWorkspace && ui.handoff.length) {
 			const picked = shelf.get(ui.handoff);
 			sample = picked.length === 1 && picked[0]?.from === 'sample';
 			addTFiles(picked);
@@ -132,6 +136,7 @@
 		void loadControls();
 		return () => {
 			revision++;
+			sampling?.abort();
 			if (tool.privateWorkspace) run.reset();
 		};
 	});
@@ -149,6 +154,9 @@
 	async function loadAssist() {
 		const map: Record<string, () => Promise<{ default: Component<AssistProps> }>> = {
 			'pdf-pages': () => import('./PdfPagesAssist.svelte'),
+			'pdf-split': () => import('./PdfSplitAssist.svelte'),
+			'pdf-slides': () => import('./PdfSlidesAssist.svelte'),
+			'office-size': () => import('./OfficeSizeAssist.svelte'),
 			'pdf-redact': () => import('./PdfRedactAssist.svelte'),
 			'image-exif': () => import('./ExifAssist.svelte'),
 			text: () => import('./TextAssist.svelte'),
@@ -160,9 +168,11 @@
 			'pdf-print-colours': () => import('./PdfColoursAssist.svelte'),
 			watermark: () => import('./WatermarkAssist.svelte'),
 			'media-range': () => import('./MediaRangeAssist.svelte'),
+			'split-plan': () => import('./SplitAssist.svelte'),
 			'image-crop': () => import('./CropAssist.svelte'),
 			'image-areas': () => import('./AreasAssist.svelte'),
 			'image-palette': () => import('./PaletteAssist.svelte'),
+			'image-trace': () => import('./TraceAssist.svelte'),
 			'zip-contents': () => import('./ZipAssist.svelte'),
 			'archive-tree': () => import('./ArchiveAssist.svelte')
 		};
@@ -171,6 +181,7 @@
 	}
 
 	function addTFiles(list: TFile[]) {
+		sampling?.abort();
 		const ok = list.filter((f) => accepts(tool.accepts, f.type));
 		rejected = list.filter((f) => !accepts(tool.accepts, f.type)).map((f) => f.name);
 		const max = tool.maxFiles ?? Infinity;
@@ -179,32 +190,36 @@
 		if (run.status !== 'idle' && !run.running) run.reset();
 	}
 
+	async function trySample() {
+		const { signal } = (sampling = new AbortController());
+		preparing = true;
+		sampleError = null;
+		try {
+			const { sampleFiles } = await import('./samples');
+			const made = await sampleFiles(tool, signal);
+			// The visitor's own files take precedence over a sample still being made.
+			if (signal.aborted || files.length) return;
+			sample = example = true;
+			if (typeof tool.sample === 'object') {
+				usual = params;
+				params = { ...params, ...tool.sample };
+			}
+			addTFiles(made);
+		} catch (e) {
+			if (!signal.aborted) sampleError = loadError(e, uiLabel("Couldn't prepare the sample"));
+		} finally {
+			preparing = false;
+		}
+	}
+
 	async function onfiles(list: File[]) {
-		if (preparing) revision++;
+		sampling?.abort();
 		const started = revision;
 		const t = await Promise.all(list.map((f) => toTFile(f)));
 		// A switch to private intake discards even a batch still being identified.
 		if (privateMode || started !== revision || zipSelection) return;
 		if (!tool.privateWorkspace) shelf.add(t);
 		addTFiles(t);
-	}
-
-	async function trySample() {
-		const started = revision;
-		preparing = true;
-		sampleError = null;
-		try {
-			const { sampleFiles } = await import('./samples');
-			const made = await sampleFiles(tool.id);
-			// The visitor's own files take precedence over a sample still being made.
-			if (started !== revision || files.length) return;
-			sample = example = true;
-			addTFiles(made);
-		} catch (e) {
-			if (started === revision) sampleError = loadError(e);
-		} finally {
-			preparing = false;
-		}
 	}
 
 	function move(from: number, to: number) {
@@ -248,8 +263,11 @@
 
 	function clearAll() {
 		revision++;
+		sampling?.abort();
 		files = [];
 		sample = example = false;
+		if (usual) params = usual;
+		usual = undefined;
 		rejected = [];
 		run.reset();
 		if (tool.privateWorkspace) {
@@ -468,7 +486,7 @@
 				<h2><span class="step-n" aria-hidden="true">2</span>{tr('Options')}</h2>
 				<ParamsForm
 					specs={tool.params}
-					live={tool.privateWorkspace}
+					live={tool.privateWorkspace || tool.ui === 'split-plan'}
 					bind:values={params}
 					idPrefix={tool.id.replace('.', '-')}
 				/>

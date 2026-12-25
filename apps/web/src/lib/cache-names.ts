@@ -10,6 +10,26 @@ export const isLanguagePath = (path: string) =>
 /** Files shared to Tiffin from the OS share sheet, held until /open picks them up. */
 export const SHARE_CACHE = 'tiffin-share';
 
+const DATA = '/_app/immutable/data/';
+export const isVersionedData = (path: string) => path.startsWith(DATA);
+
+/**
+ * A copy of a page's data at an address of its version's own: '/tools/merge-pdf/__data.json' →
+ * '/_app/immutable/data/1fe8b3d/tools/merge-pdf.json'. Null for any other path.
+ */
+export function versionedData(path: string, version: string): string | null {
+	const page = /^\/(?:(.+)\/)?__data\.json$/.exec(path);
+	return page && `${DATA}${version}/${page[1] ?? 'index'}.json`;
+}
+
+/** The other way round, for data of this version only. */
+export function unversionedData(path: string, version: string): string | null {
+	const folder = `${DATA}${version}/`;
+	if (!path.startsWith(folder) || !path.endsWith('.json')) return null;
+	const page = path.slice(folder.length, -'.json'.length);
+	return page === 'index' ? '/__data.json' : `/${page}/__data.json`;
+}
+
 /** Large engines and AI models: cached on first use or on demand, never precached. `path` is base-relative. */
 export const isPackPath = (path: string) =>
 	path.startsWith('/vendor/') || path.startsWith('/models/');

@@ -152,7 +152,7 @@
 		if (!input.trim()) return;
 		if (action === 'minify' && !canMinify) {
 			error = {
-				message: phrase("Minifying {label} isn't supported — use Format instead.", {
+				message: phrase("Minifying {label} isn't supported — use Format code instead.", {
 					label: phrase(spec.label)
 				})
 			};
@@ -309,7 +309,7 @@
 				}
 			}
 			options={[
-				{ value: 'format', label: 'Format' },
+				{ value: 'format', label: 'Format code' },
 				{ value: 'minify', label: 'Minify' }
 			]}
 		/>
@@ -376,7 +376,7 @@
 			onclick={() => run()}
 			disabled={!input.trim()}
 		>
-			{mode === 'format' ? tr('Format') : tr('Minify')}
+			{mode === 'format' ? tr('Format code') : tr('Minify')}
 		</Button>
 		<Button disabled={!input.trim() || busy} onclick={() => run('check-xml')}>
 			{tr('Check XML')}
@@ -385,7 +385,7 @@
 	{#if lang === 'xml'}
 		<p class="muted small">
 			{tr(
-				'Check XML verifies one XML 1.0 document up to 1,000,000 characters. No DTDs, external entities, namespace or schema checks. Format and Minify also accept fragments.'
+				'Check XML verifies one XML 1.0 document up to 1,000,000 characters. No DTDs, external entities, namespace or schema checks. Format code and Minify also accept fragments.'
 			)}
 		</p>
 	{/if}

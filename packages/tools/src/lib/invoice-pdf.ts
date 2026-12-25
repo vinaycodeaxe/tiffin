@@ -2,7 +2,8 @@
 import { LineCapStyle, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage, type RGB } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 import QRCode from 'qrcode';
-import { amountInWords, computeTotals, currency, docTexts, docTitle, money, stateName, upiLink, validUpi, type InvoiceDoc, type Party } from './invoice';
+import { amountInWords, computeTotals, currency, docTexts, docTitle, money, stateName, type InvoiceDoc, type Party } from './invoice';
+import { upiLink, validUpi } from './upi';
 import { pdfTextFonts, type AssetContext, type PdfTextFonts } from './pdf-text';
 
 const PAGE: [number, number] = [595.28, 841.89];
@@ -420,7 +421,7 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 	if (doc.gst && t.taxes.length && t.summary.length) {
 		w.y -= 12;
 		const intra = t.split === 'intra';
-		const sc = intra ? ['Rate', 'Taxable', 'CGST', 'SGST', 'Total tax'] : ['Rate', 'Taxable', 'IGST', 'Total tax'];
+		const sc = intra ? ['Tax rate', 'Taxable', 'CGST', 'SGST', 'Total tax'] : ['Tax rate', 'Taxable', 'IGST', 'Total tax'];
 		const cw = lw / sc.length;
 		w.page.drawRectangle({ x: M, y: w.y - 14, width: lw, height: 14, color: hex('#f3f4f6') });
 		sc.forEach((h, i) => w.text(h, i ? M + cw * (i + 1) - 4 : M + 4, w.y - 10, { size: 7.5, font: bold }, i ? 'right' : 'left'));
@@ -440,7 +441,7 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 			['Account no.', doc.bank.account],
 			['IFSC', doc.bank.ifsc.toUpperCase()],
 			['Bank', doc.bank.bank],
-			['Branch', doc.bank.branch],
+			['Bank branch', doc.bank.branch],
 			['SWIFT', doc.bank.swift.toUpperCase()]
 		] as [string, string][]
 	).filter(([, v]) => v.trim());

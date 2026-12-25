@@ -15,11 +15,11 @@
 		normalizeDoc,
 		STATES,
 		validateGstin,
-		validUpi,
 		type DocKind,
 		type InvoiceDoc,
 		type LineItem
 	} from '@tiffin/tools/lib/invoice';
+	import { validUpi } from '@tiffin/tools/lib/upi';
 	import { csvNumber } from '@tiffin/tools/lib/money';
 	import { loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
@@ -827,7 +827,7 @@
 					<input class="input" bind:value={doc.bank.bank} autocomplete="off" />
 				</label>
 				<label class="field">
-					<span class="label">{tr('Branch')}</span>
+					<span class="label">{tr('Bank branch')}</span>
 					<input class="input" bind:value={doc.bank.branch} autocomplete="off" />
 				</label>
 				<label class="field">

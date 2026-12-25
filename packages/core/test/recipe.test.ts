@@ -8,7 +8,7 @@ import {
 	validateRecipe,
 	type Recipe
 } from '../src/recipe';
-import type { ToolDefinition } from '../src/types';
+import type { ParamSpec, ToolDefinition } from '../src/types';
 
 const seo = { answer: 'x', steps: [] };
 
@@ -95,6 +95,14 @@ const tools: ToolDefinition[] = [
 const registry = new ToolRegistry(tools);
 
 describe('registry', () => {
+	it('keeps only real colours, because tools write them into files as they are', () => {
+		const specs: ParamSpec[] = [{ id: 'ink', label: 'Ink', type: 'color', default: '#112233' }];
+		const read = (ink: string) => resolveParams(specs, { ink }).ink;
+		for (const ink of ['#1d3fbf', '#FFF', '#1d3fbf80', '#fff8']) expect(read(ink)).toBe(ink);
+		for (const ink of ['red', '#12345', '1d3fbf', '#fff"/><script>', '#fff\n', ''])
+			expect(read(ink), ink).toBe('#112233');
+	});
+
 	it('searches by title, keyword and fuzzy subsequence', () => {
 		expect(registry.search('merge')[0]?.id).toBe('pdf.merge');
 		expect(registry.search('password')[0]?.id).toBe('pdf.protect');

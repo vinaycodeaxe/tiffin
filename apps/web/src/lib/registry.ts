@@ -1,7 +1,9 @@
 import {
 	accepts,
+	combines,
 	overlaps,
 	parameterLabels,
+	resolveParams,
 	secretFields,
 	ToolRegistry,
 	validateRecipe,
@@ -13,6 +15,7 @@ import { CATEGORIES, packDownloads, starterRecipes, tools } from '@tiffin/tools/
 import { taskPath } from '#lib/i18n/tool-pages.js';
 import { link } from '#lib/paths.js';
 import { popularTools } from './categories';
+import { ENGINE_BYTES } from './engine-bytes';
 import { recipeFilters, starterTask } from './recipes/tasks';
 import {
 	formatType,
@@ -255,6 +258,11 @@ export function compatibleTools(files: Pick<TFile, 'type'>[]) {
 			return (
 				types.some((m) => m.startsWith('video/')) && types.some((m) => !m.startsWith('video/'))
 			);
+		const count = (kind: string) => files.filter((f) => f.type.startsWith(kind)).length;
+		// One thing to work on, plus at most one file to go with it.
+		if (t.id === 'media.add-music') return count('video/') === 1;
+		if (t.id === 'media.subtitle-editor') return count('video/') === files.length - 1;
+		if (t.id === 'media.slideshow') return count('image/') > 0 && count('audio/') <= 1;
 		return true;
 	});
 }
@@ -279,7 +287,12 @@ export function fileSuggestions(files: Pick<TFile, 'type'>[], flattenedFolder = 
 		// An any-file studio isn't a more specific match just because it needs two files.
 		if (t.temporary && t.accepts.includes('*/*')) return 300;
 		if ((t.minFiles ?? 1) > 1) return filePriority.length;
-		return t.accepts.includes('*/*') ? 200 : 100;
+		if (t.accepts.includes('*/*')) return 200;
+		// Calendars and contacts are text too, but a tool made for them is a better match.
+		if (t.accepts.includes('text/*') && !files.every((f) => t.accepts.includes(f.type))) return 150;
+		// A ZIP is more often opened than turned from a chat into a PDF.
+		const popular = popularTools[t.category].indexOf(t.id);
+		return popular === -1 ? 100 : 50 + popular;
 	};
 	const recipes = homeRecipes.filter((r) => {
 		// Transcribe accepts audio too, but this recipe burns captions into the original videos.
@@ -300,6 +313,8 @@ export function dropChoices(files: Pick<TFile, 'type'>[], flattenedFolder = fals
 		ids = single
 			? ['image.compress', 'brand-kit', 'form-upload-photo', 'product-photo-pack']
 			: ['pdf.from-images', 'scan-to-searchable-pdf', 'image.compress', 'product-photo-pack'];
+	} else if (!single && choices.has('data.merge-sheets')) {
+		ids = ['data.merge-sheets', 'data.compare-sheets', 'data.csv-clean', 'office.csv-to-excel'];
 	} else if (choices.has('data.csv-clean')) {
 		ids = ['data.csv-clean', 'data.csv-json', 'office.csv-to-excel', 'csv-to-api-json'];
 	} else if (choices.has('pdf.compress')) {
@@ -308,6 +323,9 @@ export function dropChoices(files: Pick<TFile, 'type'>[], flattenedFolder = fals
 			: ['pdf.merge', 'email-ready-pdf', 'pdf.compress', 'locked-documents-zip'];
 	} else if (choices.has('media.compress')) {
 		ids = ['media.compress', 'media.redact', 'media.frames', 'auto-caption-video'];
+	} else if (single && choices.has('pdf.whatsapp') && choices.has('text.count')) {
+		// Plain text: notes, or a chat a phone exported.
+		ids = ['text.count', 'text.clean', 'pdf.whatsapp', 'media.tts'];
 	}
 	return {
 		goals: ids.map((id) => choices.get(id)).filter((item) => !!item),
@@ -338,19 +356,16 @@ export function resultSuggestions(files: Pick<TFile, 'type'>[], tool?: ToolMeta)
 	return [...new Set([...first, ...compatible.filter((t) => t.kind === 'transform')])].slice(0, 6);
 }
 
-/**
- * What the engine behind a model pack adds to a first download, as tiffin.tools serves it (compressed):
- * ONNX Runtime, or Tesseract with its English model. registry.test.ts checks them against the packages.
- */
-export const ENGINE_BYTES = { onnx: 3_400_000, tesseract: 4_400_000 };
-
 /** Bytes a tool's first run downloads before it can start. 0 for tools without a model or engine pack. */
 export function firstDownload(ids: string[] = []): number {
 	return (
 		ids.reduce((n, id) => n + (packDownloads[id] ?? 0), 0) +
 		(ids.includes('ocr-eng') ? ENGINE_BYTES.tesseract : 0) +
-		// Every other model runs on ONNX; the Office pack is its own engine.
-		(ids.some((id) => id !== 'ocr-eng' && id !== 'office') ? ENGINE_BYTES.onnx : 0)
+		(ids.includes('engine-grammar') ? ENGINE_BYTES.harper : 0) +
+		// Every other model runs on ONNX; the Office and grammar packs are their own engines.
+		(ids.some((id) => !['ocr-eng', 'office', 'engine-grammar'].includes(id))
+			? ENGINE_BYTES.onnx
+			: 0)
 	);
 }
 
@@ -412,9 +427,17 @@ export function recipeSteps(recipe: Pick<Recipe, 'steps'>): StepInfo[] {
 
 /** Only what the runner shows before a run. Starter pages get this at build time, not every tool's options and SEO. */
 export function recipeInfo(recipe: Recipe) {
-	const first = registry.get(recipe.steps[0]?.tool ?? '');
+	const start = recipe.steps[0];
+	const first = registry.get(start?.tool ?? '');
+	const together = !!first && combines(first, resolveParams(first.params, start?.params));
 	return {
-		first: first ? { title: first.title, accepts: first.accepts, batch: first.batch } : null,
+		first: first
+			? {
+					title: first.title,
+					accepts: first.accepts,
+					batch: together ? 'reduce' : first.batch
+				}
+			: null,
 		steps: recipe.steps.map((s) => {
 			const tool = registry.get(s.tool);
 			return {

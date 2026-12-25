@@ -159,7 +159,7 @@
 		return {
 			added,
 			removed,
-			unit: mode === 'lines' ? 'line' : mode === 'words' ? uiLabel('char') : uiLabel('char'),
+			unit: mode === 'lines' ? uiLabel('lines') : uiLabel('characters'),
 			same: !!changes && added === 0 && removed === 0
 		};
 	});
@@ -297,7 +297,7 @@
 				{:else}
 					<span class="add">+{stats.added.toLocaleString()}</span>
 					<span class="del">−{stats.removed.toLocaleString()}</span>
-					<span class="muted small">{tr(stats.unit)}s</span>
+					<span class="muted small">{tr(stats.unit)}</span>
 				{/if}
 			</h2>
 			{#if changes && !stats.same}

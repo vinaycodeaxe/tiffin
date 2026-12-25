@@ -8,6 +8,7 @@ import type { RunnerLoader } from '@tiffin/core';
 export const workerRunners: Record<string, RunnerLoader> = {
 	'pdf.merge': () => import('./pdf/merge.run'),
 	'pdf.pages': () => import('./pdf/pages.run'),
+	'pdf.split': () => import('./pdf/split.run'),
 	'pdf.nup': async () => ({ run: (await import('./pdf/print.run')).pagesPerSheet }),
 	'pdf.booklet': async () => ({ run: (await import('./pdf/print.run')).booklet }),
 	'pdf.protect': () => import('./pdf/protect.run'),
@@ -15,6 +16,7 @@ export const workerRunners: Record<string, RunnerLoader> = {
 	'pdf.stamp': () => import('./pdf/stamp.run'),
 	'pdf.from-images': () => import('./pdf/from-images.run'),
 	'pdf.compress': () => import('./pdf/compress.run'),
+	'office.compress': () => import('./office/compress.run'),
 	'pdf.scan': () => import('./pdf/scan.run'),
 	'office.to-markdown': () => import('./office/to-markdown.run'),
 	'image.compress': () => import('./image/compress.run'),
@@ -41,6 +43,11 @@ export const workerRunners: Record<string, RunnerLoader> = {
 	'media.denoise': () => import('./media/denoise.run'),
 	'media.subtitles': () => import('./media/subtitles.run'),
 	'media.merge': () => import('./media/merge.run'),
+	'media.add-music': () => import('./media/add-music.run'),
+	'media.slideshow': () => import('./media/slideshow.run'),
+	'media.split': () => import('./media/split.run'),
+	// The editor itself runs on the page. Only its sample video is made here.
+	'media.subtitle-editor': () => import('./media/split.run'),
 	'text.count': () => import('./text/count.run'),
 	'text.case': () => import('./text/case.run'),
 	'text.clean': () => import('./text/clean.run'),
@@ -58,5 +65,6 @@ export const workerRunners: Record<string, RunnerLoader> = {
 	'archive.zip-encrypt': () => import('./archive/zip-encrypt.run'),
 	'image.crop': () => import('./image/crop.run'),
 	'image.areas': () => import('./image/areas.run'),
-	'image.palette': () => import('./image/palette.run')
+	'image.palette': () => import('./image/palette.run'),
+	'image.to-svg': () => import('./image/to-svg.run')
 };

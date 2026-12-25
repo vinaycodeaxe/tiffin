@@ -173,7 +173,7 @@
 			</div>
 			<p class="muted small">
 				{tr(
-					"Tip: “Hide and forget” removes the note and key from this tab's address bar. The link may still be in your chat app and browser history."
+					"Tip: “Hide and forget the link” removes the note and key from this tab's address bar. The link may still be in your chat app and browser history."
 				)}
 			</p>
 		{/if}

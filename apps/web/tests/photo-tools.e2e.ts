@@ -11,7 +11,7 @@ import {
 	signaturePhoto,
 	test
 } from './fixtures';
-import { imagePixels } from './formats';
+import { imagePixels, pixelPng } from './formats';
 
 async function save(page: Page, name?: string): Promise<{ name: string; data: Buffer }> {
 	const button = name
@@ -54,7 +54,7 @@ test.describe('signature extractor', () => {
 			.locator('input[type=file]')
 			.first()
 			.setInputFiles([pngFile('sig.png', await signaturePhoto(page))]);
-		await page.getByRole('radio', { name: /Bank exam form/ }).click();
+		await page.getByLabel('Save as').selectOption('form');
 		await page.getByRole('button', { name: 'Signature extractor', exact: true }).click();
 		const out = await save(page);
 		expect(out.name).toBe('sig-signature.jpg');
@@ -64,6 +64,176 @@ test.describe('signature extractor', () => {
 		const img = await inspectImage(page, out.data, 'image/jpeg', [[1, 1]]);
 		expect(Math.min(...img.pixels[0]!.slice(0, 3))).toBeGreaterThan(240);
 	});
+
+	test('puts three signatures in one form image, but never one of them three times', async ({
+		page
+	}) => {
+		await page.goto('tools/signature-extractor');
+		/** Three signings of one name: the same strokes, never quite in the same place. */
+		const sign = (shifts: number[]) =>
+			page.evaluate((shifts) => {
+				const c = document.createElement('canvas');
+				[c.width, c.height] = [900, 420 * shifts.length];
+				const g = c.getContext('2d')!;
+				g.fillStyle = '#efece4';
+				g.fillRect(0, 0, c.width, c.height);
+				g.strokeStyle = '#22242c';
+				g.lineWidth = 8;
+				shifts.forEach((s, row) => {
+					const y = 420 * row + 230;
+					g.beginPath();
+					g.moveTo(120, y);
+					g.bezierCurveTo(160, y - 190 - s, 230 + s, y - 180, 250 + s, y);
+					g.bezierCurveTo(270 + 2 * s, y + 90 - s, 320, y - 130 + s, 380 + s, y - 20);
+					g.bezierCurveTo(430, y + 80, 470 + s, y - 90 - s, 540 + s, y - 10 + s);
+					g.bezierCurveTo(600, y + 60 - s, 650 + 2 * s, y - 40, 760 + s, y + 20);
+					g.stroke();
+				});
+				return c.toDataURL('image/png').split(',')[1]!;
+			}, shifts);
+		const photo = async (name: string, ...shifts: number[]) =>
+			pngFile(name, Buffer.from(await sign(shifts), 'base64'));
+		const [one, two, three] = [
+			await photo('1.png', 0),
+			await photo('2.png', 30),
+			await photo('3.png', -26)
+		];
+		const input = page.locator('input[type=file]').first();
+		const start = page.getByRole('button', { name: 'Signature extractor', exact: true });
+		const refused = page.getByRole('alert').filter({ hasText: "That didn't work" });
+		const clear = page.getByRole('button', { name: 'Clear', exact: true });
+
+		await page.getByLabel('Save as').selectOption('three-form');
+		await input.setInputFiles([one]);
+		await start.click();
+		await expect(refused).toContainText('couldn’t see three separate signatures');
+		await clear.click();
+		await input.setInputFiles([one, two, { ...one, name: 'again.png' }]);
+		await start.click();
+		await expect(refused).toContainText('Signatures 1 and 3 are copies of the same one');
+		await clear.click();
+
+		const check = async () => {
+			await start.click();
+			await expect(page.getByText('Meets size limit')).toBeVisible();
+			const out = await save(page);
+			expect(out.name).toBe('signature.jpg');
+			expect(jpegSize(out.data)).toEqual({ width: 400, height: 500 });
+			expect(out.data.length).toBeGreaterThanOrEqual(20 * 1024);
+			expect(out.data.length).toBeLessThanOrEqual(100 * 1000);
+			// Ink in each third, and clear paper between them.
+			const rows = await page.evaluate(async (b64) => {
+				const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+				const image = await createImageBitmap(new Blob([bytes]));
+				const g = new OffscreenCanvas(400, 500).getContext('2d')!;
+				g.drawImage(image, 0, 0);
+				const { data } = g.getImageData(0, 0, 400, 500);
+				return Array.from({ length: 500 }, (_, y) =>
+					data.subarray(y * 1600, (y + 1) * 1600).some((v, i) => i % 4 === 0 && v < 100)
+				);
+			}, out.data.toString('base64'));
+			const starts = rows.filter((ink, y) => ink && !rows[y - 1]).length;
+			expect(starts).toBe(3);
+		};
+		await input.setInputFiles([one, two, three]);
+		await expect(page.getByText('Drag to set the order')).toBeVisible();
+		await check();
+		await expect(page.getByRole('img', { name: 'Result' })).toBeVisible();
+		await clear.click();
+		await input.setInputFiles([await photo('sheet.png', 0, 30, -26)]);
+		await check();
+	});
+});
+
+test('compress image: stays between a minimum and a maximum, and explains a picture too small for it', async ({
+	page
+}) => {
+	let seed = 5;
+	const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 60;
+	const photo = (side: number) =>
+		pixelPng(side, side, (x, y) => [
+			100 + 60 * Math.sin(x / 9) + noise(),
+			90 + y / 4 + noise(),
+			120 + noise(),
+			255
+		]);
+	const start = page.getByRole('button', { name: 'Compress image', exact: true });
+	await page.goto('tools/compress-image');
+	await page.getByRole('radio', { name: 'Fit a target size' }).click();
+	await page.getByLabel('Target size').fill('50');
+	await page.getByLabel('Minimum size').fill('20');
+	await page.getByLabel('Format').selectOption('jpeg');
+	const input = page.locator('input[type=file]').first();
+	await input.setInputFiles([pngFile('photo.png', photo(400))]);
+	await start.click();
+	await expect(page.getByText('Meets size limit')).toBeVisible();
+	const { data } = await save(page);
+	expect(data.length).toBeGreaterThanOrEqual(20 * 1024);
+	expect(data.length).toBeLessThanOrEqual(50 * 1000);
+	expect(jpegSize(data)).toEqual({ width: 400, height: 400 });
+
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await input.setInputFiles([pngFile('tiny.png', photo(60))]);
+	await start.click();
+	await expect(page.getByRole('heading', { name: 'Size target missed' })).toBeVisible();
+	await expect(page.getByText('too small for a 20 KB minimum')).toBeVisible();
+	// The best it can do, with nothing added: the last bytes are still the end of the picture.
+	const small = (await save(page)).data;
+	expect(small.length).toBeLessThan(20 * 1024);
+	expect([...small.subarray(-2)]).toEqual([0xff, 0xd9]);
+	expect(small.includes(Buffer.from([0xff, 0xfe]))).toBe(false);
+});
+
+test('resize: changes only the DPI of a PNG or JPG, or sets it on a resized photo', async ({
+	page
+}) => {
+	const png = makePng(120, 80);
+	const jpeg = Buffer.from(
+		await page.evaluate(() => {
+			const c = document.createElement('canvas');
+			[c.width, c.height] = [90, 60];
+			c.getContext('2d')!.fillRect(20, 10, 30, 30);
+			return c.toDataURL('image/jpeg', 0.9).split(',')[1]!;
+		}),
+		'base64'
+	);
+	/** The PNG without its resolution, and the resolution per inch. */
+	const read = (data: Buffer) => {
+		const at = data.indexOf('pHYs') - 4;
+		expect(data[at + 16]).toBe(1);
+		const perInch = [8, 12].map((o) => Math.round(data.readUInt32BE(at + o) * 0.0254));
+		return { perInch, rest: Buffer.concat([data.subarray(0, at), data.subarray(at + 21)]) };
+	};
+	const start = page.getByRole('button', { name: 'Resize & crop', exact: true });
+	const input = page.locator('input[type=file]').first();
+	await page.goto('tools/resize-crop');
+	await page.getByLabel('Preset').selectOption('dpi');
+	await input.setInputFiles([pngFile('scan.png', png)]);
+	await start.click();
+	await expect(page.getByText('300 DPI, so 120×80 px print at 1.0×0.7 cm')).toBeVisible();
+	const first = await save(page);
+	expect(first.name).toBe('scan-300dpi.png');
+	expect(read(first.data)).toEqual({ perInch: [300, 300], rest: png });
+
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
+	await page.getByLabel('DPI', { exact: true }).fill('200');
+	await input.setInputFiles([{ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: jpeg }]);
+	await start.click();
+	const second = (await save(page)).data;
+	expect(second.subarray(6, 10).toString('latin1')).toBe('JFIF');
+	expect([second[13], second.readUInt16BE(14), second.readUInt16BE(16)]).toEqual([1, 200, 200]);
+	expect(jpegSize(second)).toEqual({ width: 90, height: 60 });
+	// Everything after the header is the picture as it was.
+	expect(second.subarray(-200)).toEqual(jpeg.subarray(-200));
+
+	await page.getByLabel('Preset').selectOption('percent');
+	await page.getByLabel('Scale').fill('50');
+	await page.getByText('More options').click();
+	await page.getByLabel('DPI for JPG or PNG').fill('150');
+	await start.click();
+	const third = await save(page);
+	expect(third.name).toBe('photo-45x30.jpg');
+	expect(third.data.readUInt16BE(14)).toBe(150);
 });
 
 test.describe('watermark', () => {

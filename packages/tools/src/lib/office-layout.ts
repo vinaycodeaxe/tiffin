@@ -27,15 +27,6 @@ export interface PageSetup {
 
 const PAPERS = { a4: [210, 297], letter: [215.9, 279.4], legal: [215.9, 355.6] } as const;
 
-/** Countries that use US Letter (the rest of the world uses A4). */
-const LETTER_REGIONS = new Set(['US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 'CR', 'PA', 'DO', 'PR', 'SV', 'NI', 'BO']);
-
-/** Default paper for a BCP 47 locale such as 'en-IN' (A4) or 'en-US' (Letter). */
-export function paperForLocale(locale: string | undefined): 'a4' | 'letter' {
-	const region = /[-_]([A-Za-z]{2})\b/.exec(locale ?? '')?.[1]?.toUpperCase();
-	return region && LETTER_REGIONS.has(region) ? 'letter' : 'a4';
-}
-
 /** Does this setup change anything for a document of this kind? */
 export function changesLayout(setup: PageSetup, kind: 'text' | 'spreadsheet'): boolean {
 	if (setup.orientation !== 'auto' || setup.paper !== 'auto' || setup.forceDefaultPaper) return true;

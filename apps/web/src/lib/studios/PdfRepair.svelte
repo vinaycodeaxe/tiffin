@@ -182,7 +182,7 @@
 			onreject={(message: string) => clear(message)}
 		/>
 		<div class="task-actions">
-			<Button icon="sparkles" variant="ghost" onclick={example}>
+			<Button icon="play" onclick={example}>
 				{tr('Try a damaged sample')}
 			</Button>
 		</div>

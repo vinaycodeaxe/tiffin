@@ -1,8 +1,9 @@
 import { strFromU8, unzipSync } from 'fflate';
+import { marked } from 'marked';
 import { describe, expect, it } from 'vitest';
 import { blocksToDocx } from '../src/lib/docx';
 import { multiply } from '../src/lib/pdf-extract';
-import { blocksToMarkdown, bodySize, buildBlocks, findTables, groupLines, joinRuns, splitColumns, type PageText, type TextRun } from '../src/lib/pdf-layout';
+import { blocksToMarkdown, bodySize, buildBlocks, findTables, groupLines, joinRuns, spansToMarkdown, splitColumns, type PageText, type Span, type TextRun } from '../src/lib/pdf-layout';
 
 const run = (text: string, x: number, y: number, size = 11, extra: Partial<TextRun> = {}): TextRun => ({ text, x, y, w: text.length * size * 0.5, size, ...extra });
 
@@ -36,6 +37,16 @@ describe('pdf layout', () => {
 		expect(joinRuns(lines[0]!.runs)).toEqual([{ text: 'Hello world' }]);
 		expect(joinRuns([run('bold', 0, 0, 10, { bold: true }), run('plain', 30, 0)])).toEqual([{ text: 'bold ', bold: true }, { text: 'plain' }]);
 		expect(bodySize(report.runs)).toBe(11);
+	});
+
+	it('writes emphasis that Markdown can read between letters and punctuation', () => {
+		const html = (...spans: Span[]) => marked.parseInline(spansToMarkdown(spans), { async: false });
+		expect(html({ text: 'Table 1' }, { text: ': Results', bold: true })).toBe('Table 1: <strong>Results</strong>');
+		expect(html({ text: 'x', italic: true }, { text: '1' }, { text: ', ..., xn', italic: true }, { text: ')' })).toBe('<em>x</em>1, ..., <em>xn</em>)');
+		expect(html({ text: 'Note:', bold: true }, { text: 'see below' })).toBe('<strong>Note</strong>:see below');
+		expect(html({ text: 'It is ' }, { text: '(very)', italic: true }, { text: ' ' }, { text: 'late!', bold: true })).toBe('It is <em>(very)</em> <strong>late!</strong>');
+		// Vowel signs aren't punctuation: they stay with their letter.
+		expect(html({ text: 'गाड़ी', bold: true }, { text: 'में' })).toBe('<strong>गाड़ी</strong>में');
 	});
 
 	it('finds aligned tables but not bullet lists', () => {

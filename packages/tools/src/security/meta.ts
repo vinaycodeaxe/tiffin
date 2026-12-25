@@ -40,7 +40,7 @@ export const encrypt = defineTool({
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true, help: 'Share it separately from the file. Use 4+ random words.' }],
 	seo: {
 		answer: 'Encrypt any file with a passphrase using the open age format — decrypt it here or with the age command-line tool.',
-		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press Run to get .age files.'],
+		steps: ['Drop files.', 'Enter a strong passphrase.', 'Press “{tool}” to get .age files.'],
 		limits: ['Each file becomes a separate passphrase-protected .age file, not an encrypted note link, ZIP or PDF password. The output name includes the original file name.', 'Encryption does not sign a file or verify its author. Keep the passphrase separately; it cannot be recovered here.'],
 		faq: [{ q: 'Can I decrypt without Tiffin?', a: 'Yes. Files use the standard age format, so `age -d file.age` works too.' }]
 	}
@@ -64,7 +64,7 @@ export const decrypt = defineTool({
 	params: [{ id: 'passphrase', label: 'Passphrase', type: 'password', default: '', secret: true, required: true }],
 	seo: {
 		answer: 'Decrypt passphrase-protected .age files on your device.',
-		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press Run.'],
+		steps: ['Drop .age files.', 'Enter the passphrase.', 'Press “{tool}”.'],
 		limits: ['Passphrase-based age files only, not recipient-key files, encrypted note links, ZIPs or PDFs. No passphrase recovery.', 'Successful decryption does not establish who sent the file or whether its contents are safe.']
 	}
 });
@@ -104,7 +104,7 @@ export const scrub = defineTool({
 	params: [{ id: 'keepColor', label: 'Keep photo colour profiles', type: 'boolean', default: true, advanced: true }],
 	seo: {
 		answer: 'See what your files reveal — author and company names, who edited and commented, editing time, revision IDs, thumbnails, PDF producer and XMP data, photo GPS — then save clean copies. Nothing is uploaded.',
-		steps: ['Drop PDFs, Word, Excel or PowerPoint files, or photos.', 'Review what was found in each file.', 'Press Run to save clean copies with the same names.'],
+		steps: ['Drop PDFs, Word, Excel or PowerPoint files, or photos.', 'Review what was found in each file.', 'Press “{tool}” to save clean copies with the same names.'],
 		limits: ['Visible content is never changed: names typed into the document text, headers or slides stay. Password-protected PDFs need unlocking first.', 'Comments and tracked changes stay, but their author names become “Author”.'],
 		faq: [{ q: 'Is this the same as Word’s “Inspect Document”?', a: 'Similar: it removes document properties, personal information, editing-session IDs and thumbnails — and works the same for PDFs and photos, on any device.' }]
 	}
@@ -143,7 +143,7 @@ export const checksum = defineTool({
 	],
 	seo: {
 		answer: 'Compute file hashes of any size by streaming them on your device, and check them against a published checksum.',
-		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press Run.'],
+		steps: ['Drop files (multi-GB is fine).', 'Pick an algorithm and paste the expected hash if you have it.', 'Press “{tool}”.'],
 		limits: ['Prefer SHA-256, SHA-512 or BLAKE3. MD5 and SHA-1 are for comparison with legacy checksums only.']
 	}
 });
@@ -170,7 +170,7 @@ export const totp = defineTool({
 		steps: ['Paste the secret key or link, or scan the QR code.', 'Copy the live code before the countdown runs out.', 'Optionally remember the accounts on this device.'],
 		limits: ['Codes depend on this device’s clock being right.', 'Keep a dedicated authenticator app or password manager for important accounts.'],
 		faq: [
-			{ q: 'Are my secret keys uploaded?', a: 'No. Codes are computed with your browser’s built-in cryptography, and keys are kept only in this tab unless you turn on “Remember on this device”.' },
+			{ q: 'Are my secret keys uploaded?', a: 'No. Codes are computed with your browser’s built-in cryptography, and keys are kept only in this tab unless you turn on “Remember these accounts on this device”.' },
 			{ q: 'Can I move accounts out of Google Authenticator?', a: 'Yes — use its “Transfer accounts” export, then scan that QR code here.' }
 		]
 	}
@@ -275,6 +275,60 @@ export const privacyCtf = defineTool({
 		answer: 'Try two short privacy puzzles with invented examples. Pick what to cover before sharing, see explanations and make a score-only PNG. No files, accounts or public leaderboard.',
 		steps: ['Inspect each fictional scene and mark the personal details.', 'Use a hint if needed and check your choices locally.', 'Replay or download just your score.'],
 		limits: ['These examples are for practice. Real files may contain other details too.']
+	}
+});
+
+export const har = defineTool({
+	id: 'security.har',
+	version: 1,
+	title: 'HAR cleaner',
+	summary: 'Remove cookies, tokens and sent data from a browser’s network recording before you share it.',
+	category: 'security',
+	keywords: ['HAR file sanitizer', 'har sanitizer', 'sanitize har', 'har file', 'http archive', 'network log', 'remove session cookies', 'redact har', 'support ticket', 'devtools export'],
+	icon: 'brush-cleaning',
+	kind: 'studio',
+	accepts: ['application/har+json'],
+	maxFiles: 1,
+	produces: ['application/har+json'],
+	batch: 'none',
+	env: 'main',
+	ui: 'har',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'HAR file sanitizer — remove cookies and tokens',
+		answer: 'A HAR file can let someone sign in as you. This removes cookies, sign-in headers, tokens in addresses and everything you sent, then looks for copies of those values in the rest of the file. It shows what was removed.',
+		steps: ['Choose the .har file you saved from your browser’s Network panel.', 'Leave received data out unless the person helping you needs it.', 'Search the result for your own name, email and account numbers, remove anything left, then download the copy.'],
+		limits: ['Automatic cleaning can miss secrets, especially ones with unusual names. Check the file yourself before sharing it.', 'It doesn’t look for names, addresses or other personal details unless you enter them.', 'Up to 50 MB. A large recording needs a computer rather than a phone.'],
+		faq: [{ q: 'I already shared a HAR file. What should I do?', a: 'Sign out of the sites in it, everywhere if they offer that, and change any password you typed while recording. Then ask the person to delete the file.' }]
+	}
+});
+
+export const certificate = defineTool({
+	id: 'security.certificate',
+	version: 1,
+	title: 'SSL certificate decoder',
+	summary: 'See the names, dates, key and fingerprints in a PEM or DER certificate, chain or request.',
+	category: 'security',
+	keywords: ['certificate decoder', 'decode ssl certificate', 'x509', 'x.509 decoder', 'pem decoder', 'csr decoder', 'tls certificate', 'crt file', 'cer file', 'der to pem', 'pem to der', 'certificate expiry date', 'certificate chain order', 'certificate fingerprint'],
+	icon: 'certificate',
+	kind: 'studio',
+	accepts: ['application/x-pem-file', 'application/pkix-cert', 'application/x-x509-ca-cert', 'application/pkcs10', 'application/x-pkcs7-certificates'],
+	maxFiles: 10,
+	produces: ['application/x-pem-file', 'application/pkix-cert'],
+	batch: 'none',
+	env: 'main',
+	ui: 'certificate',
+	temporary: true,
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'SSL certificate decoder — PEM, DER, chains and CSR',
+		answer: 'Read certificates, chains and signing requests on your device. See the sites they cover, when they end, the key, the fingerprints and whether each signature matches the next certificate. No website is contacted.',
+		steps: ['Paste a certificate or choose .pem, .crt, .cer, .der, .csr or .p7b files.', 'Check the dates, the names it covers and any warnings.', 'For a chain, see whether the order is right and download it in the order a server needs.'],
+		limits: ['Reading a certificate doesn’t prove it’s trusted. It can’t tell whether the issuer has cancelled it or whether a site really uses it.', 'Password-protected .pfx and .p12 files aren’t opened, because they usually hold a private key.', 'Never paste a private key into a website. If you do it here, it’s removed from the page and not kept.'],
+		faq: [{ q: 'Can it check the certificate on my website?', a: 'No, because it never contacts a site. Save the certificate from your browser’s site information, or run openssl s_client, and open that file here.' }]
 	}
 });
 

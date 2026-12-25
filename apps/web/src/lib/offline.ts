@@ -1,4 +1,4 @@
-import { messageDescription, ToolError, type UiMessage } from '@tiffin/core';
+import { isLoadFailure, messageDescription, ToolError, type UiMessage } from '@tiffin/core';
 
 /** What the Network Information API says about the connection (Chromium only; Safari and Firefox lack it). */
 export interface ConnectionInfo {
@@ -34,12 +34,7 @@ export function shouldSaveAllTools(
 	return c.effectiveType === '4g' && (c.type === 'wifi' || c.type === 'ethernet');
 }
 
-/** Errors browsers report when code or a file can't be fetched (offline, or gone after an update). */
-const LOAD_FAILURE =
-	/dynamically imported module|Importing a module script failed|Failed to fetch|Load failed|NetworkError/i;
-
-export const isLoadFailure = (message: string | undefined): boolean =>
-	LOAD_FAILURE.test(message ?? '');
+export { isLoadFailure };
 
 /** The error to show when a tool's code or files couldn't load. */
 export function loadFailure(online = navigator.onLine): ToolError {
@@ -54,9 +49,12 @@ export function loadFailure(online = navigator.onLine): ToolError {
 			);
 }
 
-/** What to tell the visitor when a part of a tool that loads after the page, with `import()`, couldn't. */
-export function loadError(error: unknown): UiMessage {
-	return messageDescription(isLoadFailure(String(error)) ? loadFailure() : error);
+/**
+ * What to tell the visitor when a part of a tool that loads after the page, with `import()`, couldn't.
+ * `other` is for errors that aren't about loading, where their own message wouldn't help.
+ */
+export function loadError(error: unknown, other = messageDescription(error)): UiMessage {
+	return isLoadFailure(String(error)) ? loadFailure().description : other;
 }
 
 type Connection = Navigator & { connection?: ConnectionInfo };

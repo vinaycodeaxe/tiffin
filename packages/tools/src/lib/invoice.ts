@@ -505,17 +505,6 @@ export function normalizeDoc(raw: unknown): InvoiceDoc {
 	};
 }
 
-/** UPI payment link for QR codes (any UPI app can scan it). */
-export function upiLink(o: { vpa: string; name: string; amount: number; note: string }): string {
-	const q = [`pa=${encodeURIComponent(o.vpa.trim()).replace(/%40/g, '@')}`, `pn=${encodeURIComponent(o.name.trim())}`];
-	if (o.amount > 0) q.push(`am=${o.amount.toFixed(2)}`);
-	q.push('cu=INR');
-	if (o.note.trim()) q.push(`tn=${encodeURIComponent(o.note.trim().slice(0, 50))}`);
-	return `upi://pay?${q.join('&')}`;
-}
-
-export const validUpi = (vpa: string) => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,64}$/.test(vpa.trim());
-
 /** Every piece of user text that ends up in the PDF (for font coverage checks). */
 export function docTexts(doc: InvoiceDoc): string[] {
 	const pt = (p: Party) => [p.name, p.address, p.gstin, p.email, p.phone];

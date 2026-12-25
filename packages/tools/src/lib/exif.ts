@@ -17,6 +17,8 @@ export interface ExifSummary {
 	iptc: boolean;
 	comments: number;
 	textChunks: string[];
+	/** Bytes after the picture's own end, such as a second picture or a video with a location of its own. */
+	after: number;
 	/** Total bytes of metadata found. */
 	bytes: number;
 }
@@ -24,7 +26,7 @@ export interface ExifSummary {
 const TEXT = new TextDecoder('latin1');
 
 function emptySummary(): ExifSummary {
-	return { xmp: false, iptc: false, comments: 0, textChunks: [], bytes: 0 };
+	return { xmp: false, iptc: false, comments: 0, textChunks: [], after: 0, bytes: 0 };
 }
 
 /** Parse a TIFF/EXIF block (starting at "II*\0" or "MM\0*"). */
@@ -105,13 +107,13 @@ function isWebp(b: Uint8Array) {
 	return TEXT.decode(b.subarray(0, 4)) === 'RIFF' && TEXT.decode(b.subarray(8, 12)) === 'WEBP';
 }
 
-interface JpegSegment {
+export interface JpegSegment {
 	marker: number;
 	start: number;
 	end: number;
 }
 
-function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
+export function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: number } {
 	const segments: JpegSegment[] = [];
 	let o = 2;
 	while (o + 4 <= b.length) {
@@ -130,13 +132,14 @@ function jpegSegments(b: Uint8Array): { segments: JpegSegment[]; scanStart: numb
 	return { segments, scanStart: b.length };
 }
 
-const startsWithAscii = (b: Uint8Array, at: number, s: string) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
+export const startsWithAscii = (b: Uint8Array, at: number, s: string) => [...s].every((c, i) => b[at + i] === c.charCodeAt(0));
 
 export function readMetadata(b: Uint8Array): ExifSummary {
 	const sum = emptySummary();
 	try {
 		if (isJpeg(b)) {
-			for (const s of jpegSegments(b).segments) {
+			const { segments, scanStart } = jpegSegments(b);
+			for (const s of segments) {
 				const body = s.start + 4;
 				if (s.marker === 0xe1 && startsWithAscii(b, body, 'Exif\0\0')) {
 					parseTiff(b.subarray(body + 6, s.end), sum);
@@ -152,6 +155,10 @@ export function readMetadata(b: Uint8Array): ExifSummary {
 					sum.bytes += s.end - s.start;
 				}
 			}
+			const rest = b.subarray(jpegPicture(b, scanStart).end);
+			// Some cameras fill the last block with zeros.
+			if (rest.some((byte) => byte !== 0)) sum.after = rest.length;
+			sum.bytes += sum.after;
 		} else if (isPng(b)) {
 			let o = 8;
 			while (o + 12 <= b.length) {
@@ -192,7 +199,7 @@ export function readMetadata(b: Uint8Array): ExifSummary {
 }
 
 /** Minimal EXIF APP1 segment containing only the Orientation tag (keeps photos upright). */
-function orientationSegment(orientation: number): Uint8Array {
+export function orientationSegment(orientation: number): Uint8Array {
 	const tiff = [
 		0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, // header, IFD0 at 8
 		0x01, 0x00, // 1 entry
@@ -214,6 +221,36 @@ function concat(parts: Uint8Array[]): Uint8Array {
 	return out;
 }
 
+/**
+ * A JPEG from its first scan to its own end, without the comments and app data between scans. Phones and cameras put
+ * more after the end: second pictures, short videos and maker data, each with a location of its own.
+ */
+function jpegPicture(b: Uint8Array, scanStart: number): { parts: Uint8Array[]; end: number } {
+	const parts: Uint8Array[] = [];
+	let from = scanStart;
+	let o = scanStart;
+	while ((o = b.indexOf(0xff, o)) >= 0 && o + 1 < b.length) {
+		const marker = b[o + 1]!;
+		if (marker === 0xd9) return { parts: [...parts, b.subarray(from, o + 2)], end: o + 2 };
+		// Another picture starts, so this one was cut short.
+		if (marker === 0xd8) return { parts: [...parts, b.subarray(from, o)], end: o };
+		const extra = (marker >= 0xe0 && marker <= 0xef) || marker === 0xfe;
+		const table = marker >= 0xc0 && marker <= 0xdf && (marker < 0xd0 || marker > 0xd9);
+		const length = extra || table ? ((b[o + 2] ?? 0) << 8) | (b[o + 3] ?? 0) : 0;
+		if (length < 2) {
+			// Picture data, a restart mark or padding.
+			o += marker === 0xff ? 1 : 2;
+			continue;
+		}
+		if (extra) {
+			parts.push(b.subarray(from, o));
+			from = o + 2 + length;
+		}
+		o += 2 + length;
+	}
+	return { parts: [...parts, b.subarray(from)], end: b.length };
+}
+
 export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 	const { segments, scanStart } = jpegSegments(b);
 	const info = readMetadata(b);
@@ -222,7 +259,7 @@ export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 	for (const s of segments) {
 		const m = s.marker;
 		const keep =
-			m === 0xe0 || // JFIF
+			(m === 0xe0 && startsWithAscii(b, s.start + 4, 'JFIF')) || // Not JFXX, which holds a thumbnail
 			(m === 0xe2 && keepColor && startsWithAscii(b, s.start + 4, 'ICC_PROFILE')) ||
 			m === 0xee || // Adobe (colour transform for CMYK)
 			(m >= 0xc0 && m <= 0xcf) || // SOF/DHT/DAC
@@ -235,10 +272,11 @@ export function stripJpeg(b: Uint8Array, keepColor = true): Uint8Array {
 		if (keep) parts.push(b.subarray(s.start, s.end));
 	}
 	if (!wroteOrientation && info.orientation && info.orientation !== 1) parts.push(orientationSegment(info.orientation));
-	parts.push(b.subarray(scanStart));
+	parts.push(...jpegPicture(b, scanStart).parts);
 	return concat(parts);
 }
 
+const WEBP_KEEP = new Set(['VP8X', 'VP8 ', 'VP8L', 'ALPH', 'ANIM', 'ANMF']);
 const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'sBIT', 'pHYs', 'bKGD', 'acTL', 'fcTL', 'fdAT', 'cICP']);
 
 export function stripPng(b: Uint8Array, keepColor = true): Uint8Array {
@@ -275,9 +313,7 @@ export function stripWebp(b: Uint8Array, keepColor = true): Uint8Array {
 		if (type === 'VP8X') {
 			vp8x = chunk;
 			chunks.push(chunk);
-		} else if (type === 'EXIF' || type === 'XMP ' || (type === 'ICCP' && !keepColor)) {
-			// dropped
-		} else chunks.push(chunk);
+		} else if (WEBP_KEEP.has(type) || (keepColor && type === 'ICCP')) chunks.push(chunk);
 		o += total;
 	}
 	if (vp8x) {

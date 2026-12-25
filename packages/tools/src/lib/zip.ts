@@ -47,13 +47,24 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 		const n = u16(bytes, p + 28);
 		const e = u16(bytes, p + 30);
 		const c = u16(bytes, p + 32);
+		let size = u32(bytes, p + 24);
+		let compressedSize = u32(bytes, p + 20);
+		// At their largest value, the real ones are in a ZIP64 field. Some writers do that for small files too.
+		for (let x = p + 46 + n; x + 4 <= p + 46 + n + e; x += 4 + u16(bytes, x + 2)) {
+			if (u16(bytes, x) !== 1) continue;
+			let at = x + 4;
+			const next = (value: number) => (value === 0xffffffff && at + 8 <= x + 4 + u16(bytes, x + 2) ? u64(bytes, (at += 8) - 8) : value);
+			size = next(size);
+			compressedSize = next(compressedSize);
+			break;
+		}
 		out.push({
 			name: utf8.decode(bytes.subarray(p + 46, p + 46 + n)),
 			encrypted: (flags & 1) === 1,
 			method: u16(bytes, p + 10),
 			crc32: u32(bytes, p + 16),
-			compressedSize: u32(bytes, p + 20),
-			size: u32(bytes, p + 24)
+			compressedSize,
+			size
 		});
 		p += 46 + n + e + c;
 	}
@@ -63,7 +74,8 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 /** Files that are already compressed gain nothing from deflate. */
 export const STORED = /^(image\/(jpeg|png|webp|avif|gif|heic|heif)|video\/|audio\/(mpeg|mp4|aac|ogg)|application\/(zip|pdf|x-age-encrypted|gzip|x-7z-compressed|vnd\.rar|x-xz|x-bzip2))/;
 
-async function zipjs() {
+/** Loads the ZIP code. Called ahead of time, it's saved for offline use before the first ZIP is made. */
+export async function zipjs() {
 	// The "native" build uses the browser's CompressionStream (with a JS fallback): no WASM, no inline
 	// workers. Neither the tool worker nor the batch rename studio needs another worker.
 	const lib = await import('@zip.js/zip.js/lib/zip-core-native.js');
@@ -148,38 +160,47 @@ export interface ListedZipFile {
 	encrypted: boolean;
 }
 
-/** Use the same decoder and admission checks for the preview and the worker, including ZIP64. */
-async function zipDirectory(reader: ZipReader<Blob>, name: string, limits: ZipReadLimits) {
+/**
+ * Use the same decoder and admission checks for the preview and the worker, including ZIP64.
+ * @param inMemory nothing is written under these names, so odd ones are fine
+ */
+async function zipDirectory(reader: ZipReader<Blob>, name: string, limits: ZipReadLimits, inMemory = false) {
 	const files: { entry: FileEntry; path: string }[] = [];
 	const paths = new Set<string>();
 	const folders = new Set<string>();
 	let total = 0;
 	let count = 0;
+	/** Refuses names that aren't safe to write to a disk, and ones that would end up in the same place. */
+	const admit = (path: string, link: boolean) => {
+		const parts = path.normalize('NFKC').split('/');
+		if (!path || path.length > 4096 || parts.length > 64 || link ||
+			parts.some((p) => !p.trim() || /[. ]$|[\\:\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(p) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$)/i.test(p)))
+			throw new ToolError('This ZIP contains a link or unsafe file path. Choose an archive with ordinary relative names.');
+		const key = parts.join('/').toLowerCase().toUpperCase();
+		const ambiguous = () => new ToolError('Two ZIP paths would collide. Rename the entries before extracting.');
+		if (paths.has(key) || folders.has(key)) throw ambiguous();
+		for (let i = key.indexOf('/'); i !== -1; i = key.indexOf('/', i + 1)) {
+			const folder = key.slice(0, i);
+			if (paths.has(folder)) throw ambiguous();
+			folders.add(folder);
+		}
+		paths.add(key);
+	};
 	try {
-		for await (const entry of reader.getEntriesGenerator({ filenameValidation: 'balanced' })) {
+		for await (const entry of reader.getEntriesGenerator({ filenameValidation: inMemory ? 'tolerant' : 'balanced' })) {
 			limits.signal?.throwIfAborted();
 			if (++count > limits.maxEntries) throw new ToolError('This archive has too many entries to open safely.');
 			if (entry.directory) continue;
-			const path = safeEntryName(entry.filename);
-			const parts = path.normalize('NFKC').split('/');
-			if (!path || path.length > 4096 || parts.length > 64 || entry.symlink ||
-				parts.some((p) => !p.trim() || /[. ]$|[\\:\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(p) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$)/i.test(p)))
-				throw new ToolError('This ZIP contains a link or unsafe file path. Choose an archive with ordinary relative names.');
-			const key = parts.join('/').toLowerCase().toUpperCase();
-			const ambiguous = () => new ToolError('Two ZIP paths would collide. Rename the entries before extracting.');
-			if (paths.has(key) || folders.has(key)) throw ambiguous();
-			for (let i = key.indexOf('/'); i !== -1; i = key.indexOf('/', i + 1)) {
-				const folder = key.slice(0, i);
-				if (paths.has(folder)) throw ambiguous();
-				folders.add(folder);
-			}
-			paths.add(key);
+			const path = inMemory ? entry.filename : safeEntryName(entry.filename);
+			if (!inMemory) admit(path, !!entry.symlink);
+			else if (entry.symlink || paths.has(path)) continue;
+			else paths.add(path);
 			if (limits.skip?.(path)) continue;
 			const { compressedSize, uncompressedSize } = entry;
 			total += uncompressedSize;
 			if (![compressedSize, uncompressedSize].every((v) => Number.isSafeInteger(v) && v >= 0) ||
 				total > limits.maxTotal || (uncompressedSize > 50 * 1024 * 1024 && uncompressedSize > compressedSize * limits.maxRatio))
-				throw new ToolError('This archive expands to an unsafe size (possible “zip bomb”).', 'Extract it with a desktop tool if you trust it.');
+				throw new ToolError('This archive expands to an unsafe size (possible “zip bomb”).', 'If you trust this archive, open it with an app on your computer.');
 			files.push({ entry, path });
 		}
 	} catch (err) {
@@ -202,9 +223,49 @@ export async function listZip(file: TFile, signal: AbortSignal): Promise<ListedZ
 	}
 }
 
+/** One checked file from an open ZIP. */
+async function readEntry(e: FileEntry, path: string, name: string, signal?: AbortSignal): Promise<Uint8Array> {
+	const { Uint8ArrayWriter, WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG } = await zipjs();
+	signal?.throwIfAborted();
+	try {
+		const data = await e.getData(new Uint8ArrayWriter(), {
+			signal: signal, checkCrc32: true, checkLocalFilename: true, checkLocalDirectory: e.encrypted, checkOverlappingEntry: true
+		});
+		// Our streaming fflate writer sets the descriptor bit only on local headers.
+		// Accept that one discrepancy only with a checked descriptor, never other mismatches.
+		const local = e.localDirectory;
+		const streaming = !e.encrypted && local?.dataDescriptor && e.rawBitFlag !== undefined && local.rawBitFlag === (e.rawBitFlag | 8);
+		if (e.warnings?.some((w) => !streaming || w.reason !== WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG))
+			throw new ToolError(phrase('“{path}” has inconsistent ZIP headers.', { path }));
+		if (data.length !== e.uncompressedSize) throw new ToolError(phrase('“{path}” has an incorrect size.', { path }));
+		return data;
+	} catch (err) {
+		signal?.throwIfAborted();
+		if (err instanceof ToolError) throw err;
+		const msg = (err as Error).message ?? '';
+		if (/password/i.test(msg)) throw new ToolError(
+			phrase('Wrong password for “{name}”.', { name }),
+			'Check the password (it is case-sensitive) and try again.'
+		);
+		if (/signature|crc|authentication/i.test(msg)) throw new ToolError(
+			phrase('“{filename}” failed its integrity check.', { filename: e.filename }),
+			'Check the ZIP and, if needed, the password.'
+		);
+		if (/compression method/i.test(msg)) throw new ToolError(
+			phrase("“{filename}” uses a compression method this browser can't read.", {
+				filename: e.filename
+			})
+		);
+		throw new ToolError(
+			phrase("Couldn't extract “{filename}” from “{name}”.", { filename: e.filename, name }),
+			'The ZIP may be damaged.'
+		);
+	}
+}
+
 /** Extract every file from a (possibly encrypted) ZIP with zip.js. */
 export async function readProtectedZip(blob: Blob, name: string, password: string, limits: ZipReadLimits): Promise<{ name: string; data: Uint8Array }[]> {
-	const { BlobReader, Uint8ArrayWriter, ZipReader, WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG } = await zipjs();
+	const { BlobReader, ZipReader } = await zipjs();
 	const reader = new ZipReader(new BlobReader(blob), password ? { password } : {});
 	const out: { name: string; data: Uint8Array }[] = [];
 	try {
@@ -212,47 +273,41 @@ export async function readProtectedZip(blob: Blob, name: string, password: strin
 		const files = entries.filter(({ path }) => !limits.only || limits.only.has(path));
 		if (limits.only && files.length !== limits.only.size) throw new ToolError('The ZIP selection no longer matches. Select the files again.');
 		if (files.some(({ entry }) => entry.encrypted) && !password) {
-			throw new ToolError(phrase('“{name}” is password-protected.', { name }), 'Enter its password in Options, then press Run again.');
+			throw new ToolError(phrase('“{name}” is password-protected.', { name }), 'Enter its password in Options, then try again.');
 		}
 		for (const { entry: e, path } of files) {
-			limits.signal?.throwIfAborted();
-			try {
-				const data = await e.getData(new Uint8ArrayWriter(), {
-					signal: limits.signal, checkCrc32: true, checkLocalFilename: true, checkLocalDirectory: e.encrypted, checkOverlappingEntry: true
-				});
-				// Our streaming fflate writer sets the descriptor bit only on local headers.
-				// Accept that one discrepancy only with a checked descriptor, never other mismatches.
-				const local = e.localDirectory;
-				const streaming = !e.encrypted && local?.dataDescriptor && e.rawBitFlag !== undefined && local.rawBitFlag === (e.rawBitFlag | 8);
-				if (e.warnings?.some((w) => !streaming || w.reason !== WARNING_MISMATCHED_LOCAL_FILE_HEADER_BIT_FLAG))
-					throw new ToolError(phrase('“{path}” has inconsistent ZIP headers.', { path }));
-				if (data.length !== e.uncompressedSize) throw new ToolError(phrase('“{path}” has an incorrect size.', { path }));
-				out.push({ name: path, data });
-			} catch (err) {
-				limits.signal?.throwIfAborted();
-				if (err instanceof ToolError) throw err;
-				const msg = (err as Error).message ?? '';
-				if (/password/i.test(msg)) throw new ToolError(
-					phrase('Wrong password for “{name}”.', { name }),
-					'Check the password (it is case-sensitive) and try again.'
-				);
-				if (/signature|crc|authentication/i.test(msg)) throw new ToolError(
-					phrase('“{filename}” failed its integrity check.', { filename: e.filename }),
-					'Check the ZIP and, if needed, the password.'
-				);
-				if (/compression method/i.test(msg)) throw new ToolError(
-					phrase("“{filename}” uses a compression method this browser can't read.", {
-						filename: e.filename
-					})
-				);
-				throw new ToolError(
-					phrase("Couldn't extract “{filename}” from “{name}”.", { filename: e.filename, name }),
-					'The ZIP may be damaged.'
-				);
-			}
+			out.push({ name: path, data: await readEntry(e, path, name, limits.signal) });
 		}
 	} finally {
 		await reader.close();
 	}
 	return out;
+}
+
+export interface OpenZip {
+	files: ListedZipFile[];
+	read(path: string, signal?: AbortSignal): Promise<Uint8Array>;
+	close(): Promise<void>;
+}
+
+/** A ZIP whose files are unpacked one at a time, when they're needed. Close it when done. */
+export async function openZip(file: TFile, limits: ZipReadLimits): Promise<OpenZip> {
+	const { BlobReader, ZipReader } = await zipjs();
+	const reader = new ZipReader(new BlobReader(file.blob));
+	try {
+		const entries = new Map((await zipDirectory(reader, file.name, limits, true)).map(({ entry, path }) => [path, entry]));
+		return {
+			files: [...entries].map(([path, entry]) => ({ path, size: entry.uncompressedSize, encrypted: entry.encrypted })),
+			async read(path, signal) {
+				const entry = entries.get(path);
+				if (!entry) throw new ToolError(phrase('“{path}” isn’t in this ZIP.', { path }));
+				if (entry.encrypted) throw new ToolError(phrase('“{name}” is password-protected.', { name: file.name }), 'Unpack it first, then add the files inside.');
+				return readEntry(entry, path, file.name, signal);
+			},
+			close: () => reader.close()
+		};
+	} catch (e) {
+		await reader.close();
+		throw e;
+	}
 }

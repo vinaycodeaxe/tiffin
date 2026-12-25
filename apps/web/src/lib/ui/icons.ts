@@ -15,7 +15,10 @@ export const icons = new Set(
 	table-properties tag terminal ticket trophy users-round whole-word
 	scan-face scan-text shapes shield-check shield-ellipsis sparkles stamp table text-search search
 	upload download share-2 x check chevron-down chevron-right chevron-left plus trash grip-vertical
+	certificate globe-clock land-plot monitor-check notepad-text paint-roller spell-check
 	settings sun moon monitor shield wifi-off plane cpu play square copy link folder-down rotate-ccw
+	table-cells-merge table-cells-split database-search columns-3 mail-open contact-round
+	calendar-plus paperclip image-off bell
 	info triangle-exclamation-point circle-check layers house wrench book-open zap eye pin pin-off
 	pencil external-link menu arrow-right arrow-up arrow-down heart hard-drive package refresh-cw file
 	file-image file-music file-play file-archive clipboard-paste wand-sparkles hand-heart git-branch
@@ -23,5 +26,7 @@ export const icons = new Set(
 	music scissors film circle-dot mic captions cake landmark receipt-indian-rupee percent trending-up
 	ruler printer timer notebook-pen languages scroll-text image-upscale speech volume-2 scaling grid-2x2
 	palette app-window folder-lock package-open contrast clock calendar-clock file-code code receipt-text
-	presentation text-cursor-input panel-top bookmark file-diff`.split(/\s+/)
+	presentation loader-pinwheel webcam zoom-in zoom-out maximize calendar-check vault pen-tool
+	messages-square expand gallery-vertical-end text-cursor-input panel-top bookmark disc-3
+	gallery-horizontal-end guitar waves redo-2 minus a-arrow-down a-arrow-up`.split(/\s+/)
 );

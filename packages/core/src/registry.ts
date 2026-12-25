@@ -112,6 +112,11 @@ function subsequence(needle: string, hay: string): boolean {
 	return i === needle.length;
 }
 
+/** Does this run belong on the page rather than in a worker? */
+export function runsOnPage(tool: Pick<ToolMeta, 'env' | 'mainWhen'>, params: Params): boolean {
+	return tool.env === 'main' || (!!tool.mainWhen && params[tool.mainWhen.param] === tool.mainWhen.equals);
+}
+
 /** Fill defaults and coerce values to the declared param types. Unknown keys are dropped. */
 export function resolveParams(specs: ParamSpec[], given: Params = {}): Params {
 	const out: Params = {};
@@ -140,9 +145,19 @@ function coerce(spec: ParamSpec, raw: Json | undefined): Json {
 			const s = String(raw);
 			return spec.options.some((o) => o.value === s) ? s : spec.default;
 		}
+		case 'color': {
+			// Tools write colours into files as they are, and a shared recipe can say anything.
+			const s = String(raw);
+			return /^#(?:[0-9a-f]{3,4}){1,2}$/i.test(s) ? s : spec.default;
+		}
 		default:
 			return typeof raw === 'string' ? raw : String(raw);
 	}
+}
+
+/** With these settings, does the tool make one result from all its files instead of one per file? */
+export function combines({ batch, combine }: Pick<ToolMeta, 'batch' | 'combine'>, params: Params): boolean {
+	return batch === 'reduce' || (!!combine && params[combine.when] === combine.equals);
 }
 
 /** Is this param currently visible/active given the other values? */

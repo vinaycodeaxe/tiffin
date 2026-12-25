@@ -55,7 +55,7 @@
 		</section>
 		<section class="card panel" aria-label={tr('Pattern settings')}>
 			<label>
-				{tr('Pattern')}<select class="input" bind:value={options.kind}>
+				{tr('Pattern style')}<select class="input" bind:value={options.kind}>
 					<option value="dots">{tr('Dots')}</option><option value="stripes">
 						{tr('Stripes')}
 					</option><option value="noise">

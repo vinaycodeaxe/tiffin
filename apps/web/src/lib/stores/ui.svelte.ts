@@ -10,12 +10,18 @@ class Ui {
 	private temporary?: { tool: string; files: TFile[] };
 	updateReady = $state(false);
 
-	/** The receiving studio claims temporary files during navigation, before its lazy import. */
-	async openWithFiles(href: string, files: TFile[], tool?: ToolMeta, from?: string) {
-		const transfer =
-			tool?.temporary || tool?.privateWorkspace ? { tool: tool.id, files } : undefined;
+	/**
+	 * The receiving tool claims temporary files during navigation, before its lazy import. Files that come from a
+	 * tool which keeps them off the shelf aren't put there on their way to the next one either.
+	 */
+	async openWithFiles(href: string, files: TFile[], tool?: ToolMeta, from?: ToolMeta | string) {
+		const sender = typeof from === 'string' ? undefined : from;
+		const unshelved = [tool, sender].some((t) => t?.temporary || t?.privateWorkspace);
+		const transfer = tool && unshelved ? { tool: tool.id, files } : undefined;
 		this.temporary = transfer;
-		this.handoff = transfer ? [] : shelf.add(files, from).map((item) => item.id);
+		this.handoff = transfer
+			? []
+			: shelf.add(files, sender?.id ?? (from as string | undefined)).map((item) => item.id);
 		try {
 			await goto(href);
 		} catch {

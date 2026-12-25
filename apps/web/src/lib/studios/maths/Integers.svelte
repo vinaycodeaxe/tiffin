@@ -39,7 +39,7 @@
 					{#if !item.value}
 						<p>{tr('Zero has no prime factorisation.')}</p>
 					{:else if !item.factors.length}
-						<p>{tr('A unit has no prime factors.')}</p>
+						<p>{tr('1 and −1 have no prime factors.')}</p>
 					{:else}
 						<p>
 							{tr('Factorisation:')}

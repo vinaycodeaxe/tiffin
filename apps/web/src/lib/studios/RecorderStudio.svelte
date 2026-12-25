@@ -14,6 +14,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import CameraStill from './CameraStill.svelte';
+	import { accessProblem } from './devices/access.svelte.js';
 	import { studioDownloads } from './downloads';
 
 	type Source = 'screen' | 'camera' | 'mic' | 'photo';
@@ -101,21 +102,10 @@
 	}
 
 	function explain(e: unknown, what: string): UiMessage {
-		const name = (e as DOMException)?.name;
-		if (name === 'NotAllowedError' || name === 'SecurityError')
-			return phrase(
-				'Access to the {what} was blocked. Allow it in your browser’s site settings, then try again.',
-				{ what: phrase(what) }
-			);
-		if (name === 'NotFoundError' || name === 'OverconstrainedError')
-			return phrase('No {what} was found on this device.', { what: phrase(what) });
-		if (name === 'NotReadableError')
-			return phrase('The {what} is in use by another app. Close it and try again.', {
-				what: phrase(what)
-			});
-		return phrase('Couldn’t start recording: {value}', {
-			value: (e as Error)?.message ?? String(e)
-		});
+		return (
+			accessProblem(e, what) ??
+			phrase('Couldn’t start recording: {value}', { value: (e as Error)?.message ?? String(e) })
+		);
 	}
 
 	async function start() {
@@ -335,7 +325,7 @@
 	function continueWith(id: string) {
 		const tool = registry.get(id);
 		if (!result || !tool) return;
-		void ui.openWithFiles(toolHref(tool), [result.file], tool, 'media.record');
+		void ui.openWithFiles(toolHref(tool), [result.file], tool, registry.get('media.record'));
 	}
 </script>
 
@@ -390,7 +380,7 @@
 		<section class="card" aria-label={tr('Recorder')}>
 			{#if phase === 'idle'}
 				<Segmented
-					label={tr('Record')}
+					label={tr('What to capture')}
 					bind:value={source}
 					options={[
 						...(canScreen ? [{ value: 'screen', label: 'Screen', icon: 'monitor' }] : []),
@@ -421,7 +411,7 @@
 				<div class="row">
 					{#if phase === 'idle' || phase === 'starting'}
 						<Button icon="circle-dot" onclick={start} disabled={phase === 'starting'}>
-							{phase === 'starting' ? tr('Waiting for permission…') : tr('Record')}
+							{phase === 'starting' ? tr('Waiting for permission…') : tr('Start recording')}
 						</Button>
 					{:else}
 						<Button icon="square" onclick={stop} disabled={phase === 'saving'}>

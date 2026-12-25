@@ -132,7 +132,7 @@
 		</div>
 		<FileRows
 			label={tr('Rename preview')}
-			columns={['Original', 'ZIP name', uiLabel('Change')]}
+			columns={['Original', uiLabel('ZIP name'), uiLabel('Change')]}
 			rows={plan.map((entry, i) => [
 				files[i]!.path,
 				entry.name,

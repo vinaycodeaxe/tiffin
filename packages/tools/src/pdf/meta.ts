@@ -1,4 +1,5 @@
 import type { ParamSpec } from '@tiffin/core';
+import { pictureTypes } from '../lib/print-limits';
 import { defineTool } from '../lib/util';
 
 const pdf = ['application/pdf'];
@@ -17,6 +18,21 @@ const review = {
 } as const;
 const reviewLimit = 'Unlocked PDFs only, up to 25 MB and 100 pages each.';
 
+/** What Split PDF and Organize pages take for a blank page (lib/pdf-blank.ts). */
+const blankCheck = (showIf: ParamSpec['showIf']): ParamSpec => ({
+	id: 'blankCheck',
+	label: 'Count as blank',
+	type: 'select',
+	default: 'scans',
+	advanced: true,
+	options: [
+		{ value: 'scans', label: 'Empty pages and scans of empty sheets' },
+		{ value: 'strict', label: 'Completely empty pages' }
+	],
+	help: 'Dust, shadows and punch holes on scans are ignored. Page numbers and notes are not.',
+	showIf
+});
+
 export const layout = defineTool({
 	...review,
 	id: 'pdf.layout',
@@ -27,7 +43,7 @@ export const layout = defineTool({
 	produces: pdf,
 	ui: 'pdf-layout',
 	seo: {
-		answer: 'Fit each page proportionally to A3, A4, A5, Letter or Legal, or keep its paper size and make space for binding.',
+		answer: 'Fit each page proportionally to A3, A4, A5, US Letter or US Legal, or keep its paper size and make space for binding.',
 		steps: ['Choose an unsigned PDF.', 'Set the margins and binding edge. Portrait and landscape pages keep their orientation.', 'Preview all pages from the reopened print copy, then download.'],
 		limits: [reviewLimit, 'Print copy only. Comments and interactive features are not included. This is not redaction.']
 	}
@@ -46,6 +62,34 @@ export const embeddedImages = defineTool({
 		answer: 'Save supported image objects from an unsigned PDF at their embedded pixel dimensions. JPEG streams stay intact; raw or Flate samples become PNGs.',
 		steps: ['Open a PDF and choose a total size limit.', 'Extract images, then review dimensions, referenced pages and any skipped objects.', 'Download the pictures you want.'],
 		limits: [reviewLimit, '8-bit DeviceRGB or DeviceGray image objects only. Inline images and masks are not extracted. Images may contain hidden areas or original metadata.']
+	}
+});
+
+export const poster = defineTool({
+	...review,
+	id: 'pdf.poster',
+	title: 'Poster print splitter',
+	summary: 'Spread a picture or PDF page over several sheets, with overlap and cut marks, to join into a poster.',
+	keywords: ['poster printer', 'print poster', 'large print', 'tiled printing', 'tile print', 'print on multiple pages', 'split picture for printing', 'enlarge picture', 'banner', 'wall poster', 'A4 to A1', 'block poster'],
+	icon: 'expand',
+	accepts: [...pdf, ...pictureTypes],
+	produces: pdf,
+	ui: 'poster',
+	seo: {
+		title: 'Poster printer: split a picture over A4 or Letter sheets',
+		answer: 'Print a big poster on an ordinary printer. Choose the finished size or the number of sheets, and get a PDF with overlaps to glue, marks to cut along and a name on every sheet.',
+		steps: [
+			'Open a picture or PDF and choose the page to enlarge.',
+			'Set the finished width and height, or how many sheets across and down.',
+			'Check the sheets and how sharp the picture will look, then download the PDF.',
+			'Print at actual size, trim along the solid marks and glue each sheet over the dashed marks of the one before.'
+		],
+		limits: [
+			'Pictures up to 60 MB. Unlocked PDFs up to 25 MB and 100 pages. Posters up to 10 m a side and 200 sheets.',
+			'Enlarging can’t add detail. Text and drawings in a PDF stay sharp at any size, but pictures inside it may not.',
+			'Transparent parts of a picture print white. The PDF holds the picture without its location or camera details.'
+		],
+		faq: [{ q: 'How big can I print my photo?', a: 'Divide its pixels by 150 for inches that look sharp up close. A 6000 × 4000 pixel photo covers 40 × 27 inches. Larger posters still look sharp from further away, and the tool shows how far.' }]
 	}
 });
 
@@ -90,13 +134,13 @@ export const merge = defineTool({
 			default: '',
 			secret: true,
 			advanced: true,
-			help: 'Used to open any password-protected input. It never leaves this device.'
+			help: 'Used to open any password-protected input. The password never leaves this device.'
 		}
 	],
 	seo: {
 		title: 'Merge PDF files into one, in the order you choose',
 		answer: 'Drop your PDFs, drag them into order, and press Merge — pages are copied losslessly on your device, even from password-protected PDFs.',
-		steps: ['Drop two or more PDFs.', 'Drag the files into the order you want.', 'Press Merge PDF and save the result.'],
+		steps: ['Drop two or more PDFs.', 'Drag the files into the order you want.', 'Press “{tool}” and save the result.'],
 		limits: ['Very large merges (hundreds of MB) work best on a computer.'],
 		faq: [
 			{ q: 'Does merging reduce quality?', a: 'No. Pages are copied as-is, so text stays selectable and sharp.' },
@@ -107,17 +151,18 @@ export const merge = defineTool({
 
 export const pages = defineTool({
 	id: 'pdf.pages',
-	version: 2,
+	version: 3,
 	title: 'Organize pages',
 	summary: 'Reorder, duplicate, rotate, delete, extract or split PDF pages.',
 	category: 'pdf',
-	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'duplicate PDF pages', 'copy page', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'PDF splitter', 'reverse', 'sort'],
+	keywords: ['page organizer', 'rotate', 'delete pages', 'remove pages', 'duplicate PDF pages', 'copy page', 'extract', 'odd/even pages', 'odd and even pages', 'page-range extraction', 'reorder', 'split', 'reverse', 'sort', 'remove blank pages', 'delete blank pages', 'blank page remover', 'empty pages'],
 	icon: 'layout-grid',
 	kind: 'transform',
 	accepts: pdf,
 	produces: pdf,
 	batch: 'map',
 	env: 'worker',
+	mainWhen: { param: 'operation', equals: 'blank' },
 	ui: 'pdf-pages',
 	privateWorkspace: true,
 	next: ['pdf.layout', 'pdf.reader'],
@@ -131,6 +176,7 @@ export const pages = defineTool({
 			options: [
 				{ value: 'rotate', label: 'Rotate pages' },
 				{ value: 'delete', label: 'Delete pages' },
+				{ value: 'blank', label: 'Remove blank pages' },
 				{ value: 'extract', label: 'Extract pages' },
 				{ value: 'reorder', label: 'Reorder pages' },
 				{ value: 'duplicate', label: 'Duplicate pages' },
@@ -190,13 +236,106 @@ export const pages = defineTool({
 			help: 'Each comma-separated range becomes its own file.',
 			showIf: { param: 'splitMode', equals: 'ranges' }
 		},
-		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'operation', equals: ['rotate', 'delete', 'extract', 'reorder', 'reverse', 'split'] } }
+		blankCheck({ param: 'operation', equals: 'blank' }),
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true, showIf: { param: 'operation', equals: ['rotate', 'delete', 'blank', 'extract', 'reorder', 'reverse', 'split'] } }
 	],
 	seo: {
 		title: 'Organize PDF pages — reorder, rotate, delete or split',
 		answer: 'Select PDF pages by thumbnail or range. Reorder, rotate, duplicate, delete or extract pages, or split the PDF into separate files without uploading it.',
-		steps: ['Drop a PDF.', 'Pick an action and select pages (or type ranges like 1-3, 5).', 'Press Run and save.'],
-		faq: [{ q: 'Will rotating reduce quality?', a: 'No. Rotation only changes how the page is displayed; content is untouched.' }]
+		steps: ['Drop a PDF.', 'Pick an action and select pages (or type ranges like 1-3, 5).', 'Press “{tool}” and save the result.'],
+		faq: [
+			{ q: 'Will rotating reduce quality?', a: 'No. Rotation only changes how the page is displayed; content is untouched.' },
+			{ q: 'Can it find blank pages for me?', a: 'Yes. Choose “Remove blank pages”: the pages it would remove are marked before you run it and listed afterwards. A page with only a page number is kept, and a PDF is never emptied.' }
+		]
+	}
+});
+
+export const split = defineTool({
+	id: 'pdf.split',
+	version: 1,
+	title: 'Split PDF',
+	summary: 'Cut a PDF into files by page range, file size, bookmarks or blank separator pages.',
+	category: 'pdf',
+	keywords: ['PDF splitter', 'split pdf by size', 'split pdf by bookmarks', 'split by chapter', 'separate pdf pages', 'divide pdf', 'cut pdf', 'break up pdf', 'pdf into parts', 'separator sheets', 'split scans', 'email limit', 'single pages'],
+	icon: 'scissors',
+	kind: 'transform',
+	accepts: pdf,
+	produces: pdf,
+	batch: 'map',
+	env: 'worker',
+	mainWhen: { param: 'mode', equals: 'blank' },
+	ui: 'pdf-split',
+	privateWorkspace: true,
+	sample: true,
+	offlineReady: true,
+	memoryFactor: 5,
+	params: [
+		{
+			id: 'mode',
+			label: 'Split by',
+			type: 'select',
+			default: 'ranges',
+			options: [
+				{ value: 'ranges', label: 'Page ranges' },
+				{ value: 'every', label: 'Every N pages' },
+				{ value: 'size', label: 'File size' },
+				{ value: 'bookmarks', label: 'Bookmarks' },
+				{ value: 'blank', label: 'Blank pages' }
+			]
+		},
+		{
+			id: 'ranges',
+			label: 'Ranges',
+			type: 'text',
+			default: '1-2, 3-',
+			placeholder: '1-3, 4-6, 7-',
+			help: 'Each comma-separated range becomes its own file.',
+			showIf: { param: 'mode', equals: 'ranges' }
+		},
+		{ id: 'every', label: 'Pages per file', type: 'number', default: 1, min: 1, max: 5000, showIf: { param: 'mode', equals: 'every' } },
+		{
+			id: 'maxMB',
+			label: 'Maximum size per file',
+			type: 'number',
+			default: 5,
+			min: 0.01,
+			max: 2000,
+			step: 0.01,
+			unit: 'MB',
+			help: 'Each file gets as many pages as fit. 5 MB is at most 5,000,000 bytes; for a limit of 500 KB enter 0.5.',
+			showIf: { param: 'mode', equals: 'size' }
+		},
+		{
+			id: 'blankRun',
+			label: 'Blank pages in a row',
+			type: 'number',
+			default: 1,
+			min: 1,
+			max: 10,
+			help: 'A new file starts after them, and they’re left out. If sheets were scanned on both sides, use 2 so the empty back of a page doesn’t split a document.',
+			showIf: { param: 'mode', equals: 'blank' }
+		},
+		blankCheck({ param: 'mode', equals: 'blank' }),
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		title: 'Split PDF by pages, size or bookmarks',
+		answer: 'Split a PDF into smaller files by page ranges, a size limit such as 5 MB, its top-level bookmarks, or the blank sheets between scanned documents. The PDF stays on your device.',
+		steps: [
+			'Drop a PDF and choose how to split it.',
+			'For page ranges, select the pages where a new file should start, or type ranges like 1-3, 4-6.',
+			'Press “{tool}”, then save the files one by one or together as a ZIP.'
+		],
+		limits: [
+			'Pages stay whole. If one page alone is over the size limit, it becomes a file of its own and the results say so.',
+			'Links within a file keep working. Bookmarks, fillable form fields and attachments aren’t carried over.',
+			'Use an unsigned PDF. Files split from a password-protected PDF are saved without its password.',
+			'Up to 1,000 files at a time.'
+		],
+		faq: [
+			{ q: 'How do I split a PDF to fit an email or upload limit?', a: 'Choose “File size” and enter the limit. Each file gets as many pages as fit under it.' },
+			{ q: 'What if the PDF has a single bookmark with chapters inside it?', a: 'It’s split at the chapters. Otherwise only top-level bookmarks start a new file, and pages before the first one get a file of their own.' }
+		]
 	}
 });
 
@@ -323,7 +462,7 @@ export const protect = defineTool({
 	],
 	seo: {
 		answer: 'Protect a PDF you own or are authorised to manage with AES-256. Set a separate owner password and choose printing, copying and editing permissions in More options.',
-		steps: ['Drop a PDF.', 'Type a strong password.', 'Press Protect and save the locked copy.'],
+		steps: ['Drop a PDF.', 'Type a strong password.', 'Press “{tool}” and save the locked copy.'],
 		limits: ['Use an unsigned, unlocked original. Permissions are requests to compatible readers, not a guarantee against copying. Rewriting can invalidate signatures. There is no password recovery.'],
 		faq: [{ q: 'Which encryption is used?', a: 'AES-256 (PDF 2.0, revision 6), supported by all modern PDF readers.' }]
 	}
@@ -346,7 +485,7 @@ export const unlock = defineTool({
 	params: [{ id: 'password', label: 'Current password', type: 'password', default: '', secret: true, help: 'Only make an unlocked copy if you own the PDF or have the owner’s permission. There is no password recovery.' }],
 	seo: {
 		answer: 'Make an unlocked page copy of a PDF you are authorised to manage, using its known password.',
-		steps: ['Drop the protected PDF.', 'Enter its password.', 'Press Unlock and save.'],
+		steps: ['Drop the protected PDF.', 'Enter its password.', 'Press “{tool}” and save the result.'],
 		limits: ['Opening a PDF is not proof of permission to change it. This is not a permission editor or a recovery service. Keep signed originals; signatures and interactive features may not carry over.']
 	}
 });
@@ -394,8 +533,8 @@ export const stamp = defineTool({
 		},
 		{ id: 'start', label: 'Start at', type: 'number', default: 1, min: 0, max: 100000, advanced: true },
 		{ id: 'watermark', label: 'Watermark text', type: 'text', default: '', placeholder: 'e.g. CONFIDENTIAL' },
-		{ id: 'header', label: 'Header', type: 'text', default: '', placeholder: 'e.g. Report · {date}', help: 'One line. Use {date}, {page}, {pages}, {seq} or {bates}. Custom fields need an unsigned, unlocked PDF up to 25 MB and 100 pages.' },
-		{ id: 'footer', label: 'Footer', type: 'text', default: '', placeholder: 'e.g. CASE-{bates}', help: 'Sequence and Bates numbers use Start at. Set the date and padding in More options.' },
+		{ id: 'header', label: 'Page header', type: 'text', default: '', placeholder: 'e.g. Report · {date}', help: 'One line. Use {date}, {page}, {pages}, {seq} or {bates}. Custom fields need an unsigned, unlocked PDF up to 25 MB and 100 pages.' },
+		{ id: 'footer', label: 'Page footer', type: 'text', default: '', placeholder: 'e.g. CASE-{bates}', help: 'Sequence and Bates numbers use Start at. Set the date and padding in More options.' },
 		{ id: 'date', label: 'Date for {date}', type: 'text', default: '', placeholder: 'YYYY-MM-DD', advanced: true, help: 'Blank uses the local date when run.' },
 		{ id: 'digits', label: 'Minimum Bates digits', type: 'number', default: 6, min: 1, max: 12, advanced: true },
 		{ id: 'opacity', label: 'Watermark opacity', type: 'range', default: 15, min: 5, max: 80, unit: '%', advanced: true },
@@ -405,7 +544,7 @@ export const stamp = defineTool({
 	seo: {
 		title: 'Add page numbers and watermarks to a PDF',
 		answer: 'Choose where PDF page numbers appear and which number to start with. Add a diagonal text watermark or put dates and Bates numbers in headers and footers.',
-		steps: ['Drop an unsigned PDF.', 'Choose the number style or watermark. Optionally add a header or footer such as “Record {bates} · {date}”.', 'Press Run and save.'],
+		steps: ['Drop an unsigned PDF.', 'Choose the number style or watermark. Optionally add a header or footer such as “Record {bates} · {date}”.', 'Press “{tool}” and save the result.'],
 		limits: ['Watermarks in Latin and India’s scripts (Hindi, Marathi, Bengali, Tamil, Telugu and more); the first in a script downloads its font once, then it works offline. Emoji aren’t supported.']
 	}
 });
@@ -457,7 +596,7 @@ export const fromImages = defineTool({
 	seo: {
 		title: 'JPG to PDF — PNG, HEIC and WebP photos too',
 		answer: 'Drop photos or scans in any common format (including iPhone HEIC) and get one tidy PDF, sized to A4 or Letter.',
-		steps: ['Drop your images.', 'Drag them into page order.', 'Pick a page size and press Run.']
+		steps: ['Drop your images.', 'Drag them into page order.', 'Pick a page size and press “{tool}”.']
 	}
 });
 
@@ -577,7 +716,7 @@ export const toImages = defineTool({
 	seo: {
 		title: 'PDF to JPG — or save pages as PNG or WebP',
 		answer: 'Turn every page (or a range) of a PDF into crisp images at screen or print resolution, without uploading it.',
-		steps: ['Drop a PDF.', 'Pick a format and resolution. Choose whole pages or select a region on the preview.', 'Press Run to get one image per selected page.'],
+		steps: ['Drop a PDF.', 'Pick a format and resolution. Choose whole pages or select a region on the preview.', 'Press “{tool}” to get one image per selected page.'],
 		limits: ['Selected regions: unlocked PDFs up to 25 MB and 100 pages. For original embedded pictures instead of a rendered area, use Embedded PDF image export.']
 	}
 });
@@ -615,12 +754,13 @@ export const toText = defineTool({
 	],
 	seo: {
 		answer: 'Pull the text out of digital PDFs instantly. For scans, use OCR first to make the text readable.',
-		steps: ['Drop a PDF.', 'Choose plain text, Markdown, HTML or counts.', 'Press Run, then copy or save the text.'],
+		steps: ['Drop a PDF.', 'Choose plain text, Markdown, HTML or counts.', 'Press “{tool}”, then copy or save the text.'],
 		limits: ['Scanned PDFs contain pictures of text — run “OCR PDF” on them first.', 'HTML and counts: text layer only, not an exact layout or OCR. No scripts, links or images. Use an unlocked PDF up to 25 MB and 100 pages.']
 	}
 });
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 export const resume = defineTool({
 	id: 'pdf.resume',
@@ -676,12 +816,111 @@ export const toWord = defineTool({
 	seo: {
 		title: 'PDF to Word — convert a PDF to an editable DOCX',
 		answer: 'Convert PDFs into editable Word documents on your device: text, headings, bold and italic, lists, links, simple tables and pictures are rebuilt so you can edit them in Word, Google Docs or LibreOffice.',
-		steps: ['Drop a PDF.', 'Choose whether to keep pictures and tables.', 'Press Run and open the .docx in your word processor.'],
+		steps: ['Drop a PDF.', 'Choose whether to keep pictures and tables.', 'Press “{tool}” and open the .docx in your word processor.'],
 		limits: [
 			'Works best for text documents — letters, reports, CVs. Complex magazine layouts, forms and decorative designs come out simplified.',
 			'Scanned PDFs are pictures of text: run “OCR PDF” first.'
 		],
 		faq: [{ q: 'Will it look exactly like the PDF?', a: 'The words, structure and pictures carry over; exact fonts, spacing and positions are not copied, so it’s easy to edit rather than pixel-perfect.' }]
+	}
+});
+
+export const toPowerpoint = defineTool({
+	id: 'pdf.to-powerpoint',
+	version: 1,
+	title: 'PDF to PowerPoint',
+	summary: 'Turn PDF pages into slides with text you can edit, or exact page pictures.',
+	category: 'pdf',
+	keywords: ['pdf to ppt', 'pdf to pptx', 'convert pdf to powerpoint', 'pdf to slides', 'pdf to google slides', 'pdf to keynote', 'editable slides', 'presentation', 'pdf converter'],
+	icon: 'presentation',
+	kind: 'transform',
+	accepts: pdf,
+	produces: [PPTX],
+	batch: 'map',
+	env: 'main',
+	ui: 'pdf-slides',
+	sample: true,
+	privateWorkspace: true,
+	next: ['office.powerpoint-to-pdf'],
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{
+			id: 'mode',
+			label: 'Slides',
+			type: 'select',
+			default: 'editable',
+			options: [
+				{ value: 'editable', label: 'Editable text and pictures' },
+				{ value: 'pictures', label: 'Exact page pictures' }
+			],
+			help: 'Editable slides look close to the page. Page pictures look the same, but their text can’t be changed.'
+		},
+		{
+			id: 'dpi',
+			label: 'Picture quality',
+			type: 'select',
+			default: '150',
+			options: [
+				{ value: '72', label: 'Screen (72 dpi)' },
+				{ value: '150', label: 'Standard (150 dpi)' },
+				{ value: '300', label: 'Print (300 dpi)' }
+			]
+		},
+		{ id: 'pages', label: 'Pages', type: 'text', default: 'all', placeholder: 'e.g. 1-3, 5' },
+		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
+	],
+	seo: {
+		title: 'PDF to PPT: convert PDF to editable PowerPoint slides',
+		answer: 'Convert a PDF to a PowerPoint file on your device. Each page becomes one slide in the page’s own proportions, with text boxes you can edit and pictures you can move, or an exact picture of the page.',
+		steps: ['Drop a PDF.', 'Choose editable text and pictures, or exact page pictures.', 'Press “{tool}” and open the .pptx in PowerPoint, Google Slides, Keynote or LibreOffice.'],
+		limits: [
+			'Up to 300 pages at a time.',
+			'Charts, tables, lines and shapes stay in a picture behind the text. Fonts missing on your device are replaced, so line breaks can differ slightly.',
+			'Scans have no text to edit until you run “OCR PDF” on them. Animations and speaker notes aren’t stored in a PDF.'
+		],
+		faq: [
+			{ q: 'Can I edit the text on the slides?', a: 'Yes. With “Editable text and pictures”, headings, paragraphs and lists become normal text boxes. Text in a scan needs “OCR PDF” first.' },
+			{ q: 'Why does a slide look different from the PDF page?', a: 'PowerPoint sets the text again with the fonts on your device. Choose “Exact page pictures” when the look matters more than editing.' }
+		]
+	}
+});
+
+export const whatsapp = defineTool({
+	id: 'pdf.whatsapp',
+	version: 1,
+	category: 'pdf',
+	kind: 'studio',
+	title: 'WhatsApp chat to PDF',
+	summary: 'Turn a chat exported from WhatsApp into a PDF to read, print or keep.',
+	keywords: ['whatsapp to pdf', 'export whatsapp chat', 'print whatsapp chat', 'whatsapp chat txt to pdf', 'save whatsapp messages', 'chat backup', 'chat history', 'conversation to pdf', 'whatsapp zip'],
+	icon: 'messages-square',
+	accepts: ['text/plain', 'application/zip'],
+	produces: pdf,
+	batch: 'none',
+	maxFiles: 1,
+	env: 'main',
+	temporary: true,
+	offlineReady: true,
+	ui: 'whatsapp-chat',
+	params: [],
+	seo: {
+		title: 'WhatsApp chat to PDF: print or save an exported chat',
+		answer: 'Make a readable PDF from a chat you exported from WhatsApp on iPhone or Android. The chat is read on your device and isn’t saved. Tiffin isn’t connected with WhatsApp.',
+		steps: [
+			'In WhatsApp, open the chat and choose Export chat. Include media if you want its pictures.',
+			'Add the .txt or .zip file here. Check that the dates are the right way round.',
+			'Choose the days and the look, make the PDF, then download it.'
+		],
+		limits: [
+			'Up to 40,000 messages and 1,000 pictures in one PDF. Choose fewer days for longer chats.',
+			'Documents and contact cards are listed by name. Videos and voice messages are only mentioned. Emoji look as they do on your device.',
+			'The PDF shows what’s in the exported file, which anyone can edit. It isn’t proof that a message was sent.'
+		],
+		faq: [
+			{ q: 'Is my chat uploaded or saved?', a: 'No. It’s read in this browser tab and forgotten when you leave the page. Nothing goes to WhatsApp, to Tiffin or onto your shelf.' },
+			{ q: 'Does it work with Hindi and other Indian languages?', a: 'Yes. Text in Indian scripts can be selected and searched in the PDF. Scripts Tiffin has no font for, such as Urdu or Chinese, are drawn as pictures.' }
+		]
 	}
 });
 
@@ -706,7 +945,7 @@ export const toMarkdown = defineTool({
 	],
 	seo: {
 		answer: 'Turn PDFs into tidy Markdown with real headings, lists, links and tables — ready to paste into an AI chat, Obsidian, Notion or a README, without uploading the document.',
-		steps: ['Drop a PDF.', 'Choose whether to keep tables and page markers.', 'Press Run, then copy or save the .md file.'],
+		steps: ['Drop a PDF.', 'Choose whether to keep tables and page markers.', 'Press “{tool}”, then copy or save the .md file.'],
 		limits: ['Pictures are left out. Scanned PDFs need “OCR PDF” first.']
 	}
 });
@@ -750,7 +989,7 @@ export const toExcel = defineTool({
 	],
 	seo: {
 		answer: 'Turn the tables in a PDF — a bank statement, an invoice, a price list — into a spreadsheet you can sort and sum. Numbers (including lakh/crore grouping) become real numbers, and tables that run over several pages are joined.',
-		steps: ['Drop a PDF.', 'Pick Excel or CSV.', 'Press Run — each table becomes a sheet (or a CSV file).'],
+		steps: ['Drop a PDF.', 'Pick Excel or CSV.', 'Press “{tool}” — each table becomes a sheet (or a CSV file).'],
 		limits: ['Works on PDFs with real text; scanned statements need “OCR PDF” first.', 'Tables without clear column gaps may come out as every line split into columns.'],
 		faq: [{ q: 'Is it safe for bank statements?', a: 'Yes — the PDF is read on your device and never uploaded.' }]
 	}
@@ -794,7 +1033,7 @@ export const crop = defineTool({
 	],
 	seo: {
 		answer: 'Crop PDF pages on your device: trim margins by millimetres, drag a box around the part to keep, or let auto-trim remove the white space around scans and slides — with a live preview.',
-		steps: ['Drop a PDF.', 'Choose margins, draw an area on the preview, or pick auto-trim.', 'Press Run and save the cropped copy.'],
+		steps: ['Drop a PDF.', 'Choose margins, draw an area on the preview, or pick auto-trim.', 'Press “{tool}” and save the result.'],
 		limits: ['Cropping hides what is outside the box; it is not deleted. To remove content for good, use Redact PDF.'],
 		faq: [{ q: 'Does cropping reduce quality?', a: 'No. Only the visible area changes; text and images stay exactly as they were.' }]
 	}
@@ -834,7 +1073,7 @@ export const compare = defineTool({
 	],
 	seo: {
 		answer: 'Drop the original and the changed PDF to get a report with every changed page overlaid — removed ink in red, added in blue — plus a line-by-line list of text changes. Both files stay on your device.',
-		steps: ['Drop the original PDF, then the changed one (drag to swap).', 'Press Run.', 'Open the PDF report for the highlighted pages and the .txt file for the text changes.'],
+		steps: ['Drop the original PDF, then the changed one (drag to swap).', 'Press “{tool}”.', 'Open the PDF report for the highlighted pages and the .txt file for the text changes.'],
 		limits: ['Pages are compared in order; if pages were inserted, later pages show as changed. Scanned PDFs are compared visually only.']
 	}
 });
@@ -888,9 +1127,9 @@ export const scan = defineTool({
 	],
 	seo: {
 		answer: 'Turn phone photos of documents, receipts and whiteboards into a clean PDF: each page is found, straightened, brightened (or made black & white) and saved in order — entirely on your device.',
-		steps: ['Take photos with your camera or drop existing ones.', 'Check the corners on each photo and drag any that are off.', 'Pick colour, greyscale or black & white and press Run.'],
+		steps: ['Take photos with your camera or drop existing ones.', 'Check the corners on each photo and drag any that are off.', 'Pick colour, greyscale or black & white and press “{tool}”.'],
 		limits: ['Edges are found best on a darker surface with the whole page in view. You can always drag the corners by hand.'],
-		faq: [{ q: 'Can I make the text searchable?', a: 'Yes — run OCR PDF on the result, or use the “Scan & share” recipe, which does both.' }]
+		faq: [{ q: 'Can I make the text searchable?', a: 'Yes — run OCR PDF on the result, or use the “Scan → searchable PDF” recipe, which does both.' }]
 	}
 });
 
@@ -921,7 +1160,7 @@ export const redact = defineTool({
 	],
 	seo: {
 		answer: 'True redaction: affected pages are re-drawn as images with black boxes, so the hidden text is gone for good — not just covered.',
-		steps: ['Drop a PDF.', 'Review the detected emails, phone numbers and IDs, and draw extra boxes.', 'Press Run and check the result.'],
+		steps: ['Drop a PDF.', 'Review the detected emails, phone numbers and IDs, and draw extra boxes.', 'Press “{tool}” and check the result.'],
 		limits: ['Redacted pages become images (text on those pages is no longer selectable). Other pages are untouched.'],
 		faq: [{ q: 'Can someone remove the black boxes?', a: 'No. The original text on redacted pages is deleted, not hidden under a shape.' }]
 	}
@@ -956,7 +1195,7 @@ export const ocr = defineTool({
 	],
 	seo: {
 		answer: 'Add an invisible, selectable text layer to scanned PDFs so you can search, copy and highlight — with OCR that runs entirely on your device.',
-		steps: ['Drop a scanned PDF.', 'Press Run (the OCR engine downloads once, then works offline).', 'Search and copy text in any PDF reader.'],
+		steps: ['Drop a scanned PDF.', 'Press “{tool}” (the OCR engine downloads once, then works offline).', 'Search and copy text in any PDF reader.'],
 		limits: ['English in this version; handwriting and very low-quality scans may be misread.']
 	}
 });
@@ -1043,7 +1282,7 @@ export const annotate = defineTool({
 	title: 'PDF annotator',
 	summary: 'Highlight, draw and add text notes to a copy of a PDF.',
 	category: 'pdf',
-	keywords: ['annotate pdf', 'pdf markup', 'highlighter', 'pen', 'freehand', 'pdf comments', 'draw on pdf', 'notes'],
+	keywords: ['annotate pdf', 'pdf markup', 'highlighter', 'pen', 'freehand', 'pdf comments', 'draw on pdf', 'pdf notes'],
 	icon: 'highlighter',
 	kind: 'studio',
 	temporary: true,
@@ -1092,7 +1331,7 @@ export const formMaker = defineTool({
 	id: 'pdf.form-maker',
 	title: 'PDF form maker',
 	summary: 'Add fillable text boxes, tick boxes, choices and drop-downs to a PDF.',
-	keywords: ['fillable pdf', 'create pdf form', 'make pdf fillable', 'form fields', 'pdf form creator', 'text field', 'checkbox', 'radio button', 'dropdown', 'acroform', 'interactive form'],
+	keywords: ['form', 'fillable pdf', 'create pdf form', 'make pdf fillable', 'form fields', 'pdf form creator', 'text field', 'checkbox', 'radio button', 'dropdown', 'acroform', 'interactive form'],
 	icon: 'text-cursor-input',
 	produces: pdf,
 	ui: 'pdf-form-maker',
@@ -1152,7 +1391,7 @@ export const printColours = defineTool({
 	seo: {
 		title: 'Invert PDF colours or print in black and white',
 		answer: 'Make dark slides and coloured pages cheaper and clearer to print. Swap light and dark, or change a PDF to greyscale or black and white. Text stays sharp and selectable, and you see the pages before and after.',
-		steps: ['Drop a PDF.', 'Choose how to print it and which pages to change, and compare the preview.', 'Press PDF print colours, save the copy and print it.'],
+		steps: ['Drop a PDF.', 'Choose how to print it and which pages to change, and compare the preview.', 'Press “{tool}”, save the copy and print it.'],
 		limits: [
 			'Colours are changed inside the PDF, not painted over, so text stays text. A scan stays a picture.',
 			'Black and white leaves text and lines in black and large areas white with an outline. Pictures become grey.',

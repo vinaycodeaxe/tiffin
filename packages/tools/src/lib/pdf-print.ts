@@ -1,10 +1,11 @@
 import { degrees, PDFName, type PDFDocument, type PDFEmbeddedPage, type PDFPage } from '@cantoo/pdf-lib';
+import { loadUnlockedPdf } from './pdf';
 import type { Box } from './pdf-crop';
 import { visiblePage } from './pdf-edit';
 
 /** Use a disposable source document. Embed together to share images and fonts across sheets. */
-export async function printPages(src: PDFDocument, out: PDFDocument) {
-	const pages = src.getPages();
+export async function printPages(src: PDFDocument, out: PDFDocument, only?: number) {
+	const pages = only === undefined ? src.getPages() : [src.getPage(only)];
 	if (src.catalog.has(PDFName.of('AcroForm'))) {
 		src.getForm().flatten();
 		await src.flush();
@@ -34,4 +35,10 @@ export function drawFit(sheet: PDFPage, page: PDFEmbeddedPage, view: ReturnType<
 		xScale: scale, yScale: scale, rotate: degrees(-r)
 	});
 	return scale;
+}
+
+/** One page of an unlocked PDF, ready to draw at any size and place in another document. */
+export async function embedPage(bytes: Uint8Array, name: string, index: number, out: PDFDocument) {
+	const { views, embedded } = await printPages(await loadUnlockedPdf(bytes, name), out, index);
+	return (sheet: PDFPage, box: Box) => void drawFit(sheet, embedded[0]!, views[0]!, box);
 }

@@ -49,7 +49,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (ringtone && end - start > RINGTONE_MAX) {
 			end = start + 30;
 			ctx.log(
-				phrase('iPhone ringtones can be up to {RINGTONE_MAX} seconds — kept {start}–{end}. Pick another part with Start and End.', {
+				phrase('iPhone ringtones can be up to {RINGTONE_MAX} seconds — kept {start}–{end}. Pick another part with Start point and End point.', {
 					RINGTONE_MAX,
 					start: formatTime(start),
 					end: formatTime(end)

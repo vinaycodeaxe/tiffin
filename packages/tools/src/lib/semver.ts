@@ -118,7 +118,7 @@ function testTerm(candidate: Version, term: string) {
 
 /** Each alternative must opt into prereleases of this exact core. Validate even unused alternatives. */
 export function satisfies(candidate: Version, range: string): boolean {
-	if (range.length > 1024 || !range.trim()) throw new ToolError('Enter a range of 1 to 1,024 characters.');
+	if (range.length > 1024 || !range.trim()) throw new ToolError('Enter a version range, up to 1,024 characters long.');
 	const alternatives = range.split('||').map((group) => {
 		const text = group.trim();
 		const pair = /^(\S+)\s+-\s+(\S+)$/.exec(text);

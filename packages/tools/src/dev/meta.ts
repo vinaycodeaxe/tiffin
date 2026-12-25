@@ -407,7 +407,7 @@ export const format = defineTool({
 	params: [],
 	seo: {
 		answer: 'Format code with Prettier (JavaScript, TypeScript, JSON, CSS, SCSS, Less, HTML, Vue, Markdown, YAML, GraphQL), SQL in 12 dialects and XML — or minify JavaScript, CSS, HTML, JSON, SQL and XML. Your code never leaves the browser.',
-		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format or Minify, check XML, or explore a static preview and examples.', 'Copy the result or download it.'],
+		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format code or Minify, check XML, or explore a static preview and examples.', 'Copy the result or download it.'],
 		faq: [{ q: 'Is it safe to paste private code?', a: 'Yes. Formatting runs in a background worker on your device; nothing is uploaded or logged.' }]
 	}
 });
@@ -437,6 +437,27 @@ export const semver = defineTool({
 		answer: 'Compare two SemVer versions by precedence, check whether a candidate fits a dependency range and see the next versions without contacting a registry.',
 		steps: ['Enter a candidate and a version to compare.', 'Enter a dependency range.', 'Review the parsed parts, comparison and increments.'],
 		limits: ['These are version rules, not a guarantee that software will work together. Package names, tags and registry lookups are not supported.']
+	}
+});
+
+export const curl = defineTool({
+	...temporaryStudio,
+	id: 'dev.curl',
+	title: 'cURL to code',
+	summary: 'Turn a cURL command into JavaScript, Python, PHP, Go, Java, C# or Ruby.',
+	keywords: ['curl converter', 'curl to fetch', 'curl to python', 'curl to javascript', 'curl to requests', 'curl to php', 'curl to go', 'curl to java', 'copy as curl', 'convert curl command', 'http request code'],
+	icon: 'terminal',
+	ui: 'curl',
+	accepts: [],
+	maxFiles: 0,
+	produces: ['text/plain'],
+	params: [],
+	seo: {
+		title: 'cURL to code — convert cURL to fetch, Python and more',
+		answer: 'Paste a cURL command to get the same request in seven languages. It reads headers, bodies, forms, files and sign-in options, and lists anything it can’t convert. The request is never sent.',
+		steps: ['Paste a command from a terminal, or use Copy as cURL in your browser’s Network panel.', 'Choose a language. Replace tokens and passwords with placeholders before you share the code.', 'Read the notes under the code, then copy it.'],
+		limits: ['Only the first request in a command is converted. Options that a language’s library can’t match are listed.', 'It understands quoting from Bash, Windows Command Prompt and PowerShell. Variables such as $TOKEN stay as they are for you to fill in.', 'It looks for secrets by name and format, so it can miss some.'],
+		faq: [{ q: 'Is it safe to paste a command with a token?', a: 'The command is read in your browser and never sent or saved. Still, treat the token like a password, and replace it with a placeholder before you share the code.' }]
 	}
 });
 

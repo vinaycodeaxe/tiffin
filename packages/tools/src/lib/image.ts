@@ -240,6 +240,29 @@ export async function encodeToTarget(
 }
 
 /**
+ * Like `encodeToTarget`, for a form that also sets a minimum. Above quality 95 a file grows for no visible gain, so
+ * that is used only to clear the minimum. Nothing is ever added to a file: it can still come out too small.
+ */
+export async function encodeToRange(
+	canvas: OffscreenCanvas,
+	format: Exclude<ImageFormat, 'png'>,
+	minBytes: number,
+	maxBytes: number,
+	background?: string,
+	onTry?: (quality: number, bytes: number) => void
+): Promise<{ blob: Blob; quality: number; fits: boolean }> {
+	let best = await encodeToTarget(canvas, format, maxBytes, background, onTry);
+	while (best.fits && best.blob.size < minBytes && best.quality >= 95 && best.quality < 100) {
+		const quality = best.quality + 1;
+		const blob = await encodeImage(canvas, format, quality, background);
+		onTry?.(quality, blob.size);
+		if (blob.size > maxBytes) break;
+		best = { blob, quality, fits: true };
+	}
+	return best;
+}
+
+/**
  * A grid of the image's own pixels (longest side ≤ `maxSide`), in sRGB, for colour analysis. Sampled
  * rather than resampled: smoothing blends neighbours into colours that aren't in the image, and some
  * filters (WebKit's on Linux) overshoot at edges.

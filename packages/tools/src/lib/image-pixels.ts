@@ -14,6 +14,23 @@ export function colourKey(data: Uint8ClampedArray, key: Rgba, tolerance: number,
 	}
 }
 
+/** The mean of some RGBA pixels as whole 0–255 channels, so every format describes one colour. Clear pixels add none. */
+export function averageColour(data: Uint8ClampedArray): Rgba {
+	let r = 0;
+	let g = 0;
+	let b = 0;
+	let alpha = 0;
+	for (let i = 0; i < data.length; i += 4) {
+		const a = data[i + 3]!;
+		r += data[i]! * a;
+		g += data[i + 1]! * a;
+		b += data[i + 2]! * a;
+		alpha += a;
+	}
+	const channel = (sum: number) => (alpha ? Math.round(sum / alpha) / 255 : 0);
+	return { r: channel(r), g: channel(g), b: channel(b), alpha: Math.round(alpha / (data.length / 4)) / 255 };
+}
+
 export function artSize(width: number, height: number, columns: number) {
 	if (!Number.isInteger(columns) || columns < 8 || columns > 240)
 		return { error: 'Use a width of 8–240 whole characters.' } as const;

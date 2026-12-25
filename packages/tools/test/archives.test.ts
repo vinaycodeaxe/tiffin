@@ -11,7 +11,7 @@ import { extractFiles, listEntries, TOO_LARGE } from '../src/archive/libarchive-
 import { extract as libarchive } from 'archive-wasm';
 import { buildTree, filesUnder, parseSelection, selectionParam } from '../src/lib/archive-tree';
 import { run as extract } from '../src/archive/extract.run';
-import { listZip, readProtectedZip, scanZip, writeProtectedZip } from '../src/lib/zip';
+import { listZip, openZip, readProtectedZip, scanZip, writeProtectedZip } from '../src/lib/zip';
 import { run as zipEncrypt } from '../src/archive/zip-encrypt.run';
 import { run as unzip } from '../src/archive/unzip.run';
 import { run as zip } from '../src/archive/zip.run';
@@ -298,6 +298,16 @@ describe('ZIP names', () => {
 		await expect(unzip([damaged], {}, ctx())).rejects.toThrow(/integrity/);
 		const selected = await unzip([damaged], { only: selectionParam({ name: safe.name, paths: ['b'] }) }, ctx());
 		expect(new Uint8Array(await selected[0]!.blob.arrayBuffer())).toEqual(value);
+	});
+
+	it('reads files in memory whatever they’re called, but never extracts under such names', async () => {
+		const names = ['WhatsApp Chat with \u202a+91 98765 43210\u202c.txt', '00000005-Agenda 10:30.pdf', 'a/../b.txt', 'con.txt'];
+		const source = file('chat.zip', 'application/zip', zipSync(Object.fromEntries(names.map((name) => [name, new TextEncoder().encode(name)]))) as BlobPart);
+		const open = await openZip(source, limits);
+		expect(open.files.map((f) => f.path)).toEqual(names);
+		expect(new TextDecoder().decode(await open.read(names[1]!))).toBe(names[1]);
+		await open.close();
+		await expect(listZip(source, new AbortController().signal)).rejects.toThrow(/unsafe/);
 	});
 
 	it('keeps non-Latin file names in the ZIPs it writes (also "Download all")', async () => {

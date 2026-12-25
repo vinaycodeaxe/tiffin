@@ -214,6 +214,69 @@ test(
 );
 
 test(
+	'everyday, writing and inspection tools reopen with only the offline cache',
+	{ tag: '@base' },
+	async ({ page, context, browserName }) => {
+		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		const example = () => page.getByRole('button', { name: 'Try a sample', exact: true }).click();
+		const answer = page.locator('.answer');
+		const tools: Record<string, () => Promise<void>> = {
+			'land-area-converter': () => expect(answer).toHaveText('0.625 Acre'),
+			'paint-and-tile-estimator': async () => {
+				await example();
+				await expect(answer).toHaveText('Cans: 3');
+			},
+			'meeting-time-planner': () => expect(page.getByRole('table')).toBeVisible(),
+			'keyboard-tester': () => expect(page.locator('[data-code="KeyA"]')).toBeVisible(),
+			'screen-test': () => expect(page.getByRole('button', { name: 'Touch check' })).toBeVisible(),
+			'email-signature-maker': async () => {
+				await example();
+				await expect(page.getByRole('region', { name: 'Preview' })).toContainText('Asha Rao');
+			},
+			'curl-to-code': async () => {
+				await example();
+				await expect(page.locator('pre')).toContainText('await fetch(');
+			},
+			'har-cleaner': async () => {
+				await example();
+				await expect(page.getByText(/^Values removed: 14/)).toBeVisible();
+			},
+			'ssl-certificate-decoder': async () => {
+				await example();
+				await expect(page.getByRole('region', { name: 'Chain' })).toBeVisible();
+			},
+			'private-notepad': async () => {
+				const note = page.getByLabel('Your note', { exact: true });
+				await expect(note).toBeVisible();
+				if (!(await note.inputValue())) await note.fill('Kept offline');
+				await expect(note).toHaveValue('Kept offline');
+				await expect(page.getByText('Saved in this browser')).toBeVisible();
+			},
+			'grammar-checker': async () => {
+				await example();
+				const suggestions = page.getByRole('region', { name: 'Suggestions' }).getByRole('listitem');
+				const download = page.getByRole('button', { name: 'Download and check' });
+				await expect(suggestions.first().or(download)).toBeVisible({ timeout: 90_000 });
+				if (await download.isVisible()) await download.click();
+				await expect(suggestions.first()).toBeVisible({ timeout: 90_000 });
+			}
+		};
+		await page.goto('./');
+		await controlled(page);
+		for (const [slug, use] of Object.entries(tools)) {
+			await page.goto(`tools/${slug}`);
+			await use();
+		}
+		await offline(page);
+		for (const [slug, use] of Object.entries(tools)) {
+			await page.goto(`tools/${slug}`);
+			await use();
+		}
+		await context.setOffline(false);
+	}
+);
+
+test(
 	'the Hindi checklist and its PDF example restart offline without downloading other languages',
 	{ tag: '@base' },
 	async ({ page, context, browserName }) => {
@@ -244,6 +307,49 @@ test(
 		await expect(page.locator('h1')).toHaveText('Application file checker');
 		await expect(page.getByRole('button', { name: 'Download copy' })).toBeVisible();
 		await context.setOffline(false);
+	}
+);
+
+/** Answers as an earlier version's service worker does until the visitor refreshes: with the page data it saved. */
+const OLD_WORKER = `
+addEventListener('install', () => skipWaiting());
+addEventListener('activate', (event) => event.waitUntil(clients.claim()));
+addEventListener('fetch', (event) => {
+	if (!new URL(event.request.url).pathname.endsWith('/__data.json')) return;
+	const nodes = [null, { type: 'data', data: [{}], uses: {} }];
+	const headers = { 'Content-Type': 'application/json' };
+	event.respondWith(new Response(JSON.stringify({ type: 'data', nodes }), { headers }));
+});`;
+
+test(
+	'a page newer than the service worker in control still opens the others',
+	{ tag: '@base' },
+	async ({ page, context, browserName, isMobile }) => {
+		test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
+		await context.route('**/service-worker.js', (route) =>
+			route.fulfill({ contentType: 'text/javascript', body: OLD_WORKER })
+		);
+		await page.goto('tools/pdf');
+		await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+		// As SvelteKit would ask for it. A Request isn't changed to ask for this version's.
+		const answer = await page.evaluate(async () =>
+			(await fetch(new Request('merge-pdf/__data.json'))).text()
+		);
+		expect(answer).toContain('"data":[{}]');
+		await page
+			.getByRole('main')
+			.getByRole('link', { name: /^Merge PDF/ })
+			.first()
+			.click();
+		await expect(page.locator('h1')).toHaveText('Merge PDF');
+		await expect(page.locator('main input[type=file]').first()).toBeAttached();
+		const nav = page.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' });
+		await nav.getByRole('link', { name: 'Tools', exact: true }).click();
+		const crop = page.getByRole('main').getByRole('link', { name: /^Crop PDF/ });
+		await expect(crop.first()).toBeVisible();
+		await page.getByRole('link', { name: /home$/ }).click();
+		const goals = page.getByRole('region', { name: 'What do you want to do?' });
+		await expect(goals.getByRole('link').first()).toBeVisible();
 	}
 );
 

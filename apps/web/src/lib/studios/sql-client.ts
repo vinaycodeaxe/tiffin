@@ -13,6 +13,9 @@ export interface QueryOutput {
 	truncated: boolean;
 }
 
+export const createSqlWorker = () =>
+	new Worker(new URL('./sql.worker.ts', import.meta.url), { type: 'module', name: 'tiffin-sql' });
+
 /** Main-thread handle to the SQLite worker. Cancelling replays loaded tables into a fresh worker. */
 export class SqlClient {
 	private worker: Worker | null = null;
@@ -22,10 +25,7 @@ export class SqlClient {
 
 	private ensure(): Worker {
 		if (this.worker) return this.worker;
-		const w = new Worker(new URL('./sql.worker.ts', import.meta.url), {
-			type: 'module',
-			name: 'tiffin-sql'
-		});
+		const w = createSqlWorker();
 		w.onmessage = (e: MessageEvent<SqlResponse>) => {
 			const p = this.pending.get(e.data.id);
 			if (!p) return;

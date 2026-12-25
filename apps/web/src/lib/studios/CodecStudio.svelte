@@ -469,7 +469,7 @@
 					{/if}
 				</div>
 				<div class="split">
-					{@render output('Header', JSON.stringify(jwtParts.header, null, 2))}
+					{@render output(uiLabel('Header'), JSON.stringify(jwtParts.header, null, 2))}
 					{@render output(uiLabel('Payload'), JSON.stringify(jwtParts.payload, null, 2))}
 				</div>
 				<dl class="kv">

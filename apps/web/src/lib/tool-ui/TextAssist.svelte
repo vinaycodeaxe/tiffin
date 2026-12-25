@@ -49,7 +49,9 @@
 		if (!f) return;
 		if (f.blob.size > 5 * 1024 * 1024) {
 			source = '';
-			note = uiLabel('This file is large, so there is no live preview — press Run to process it.');
+			note = uiLabel(
+				'This file is large, so there is no live preview. The tool can still process it.'
+			);
 			return;
 		}
 		let stale = false;
@@ -58,7 +60,7 @@
 			source = t.replace(/^\uFEFF/, '');
 			note =
 				count > 1
-					? phrase('Previewing “{name}” — Run processes all {count} files.', {
+					? phrase('This preview shows “{name}”. All {count} files will be processed.', {
 							name: f.name,
 							count
 						})

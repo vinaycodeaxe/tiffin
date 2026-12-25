@@ -12,7 +12,7 @@ import {
 	type LatinFamily
 } from '../lib/fonts';
 import { formatListNumber } from '../lib/list-number';
-import { paperForLocale } from '../lib/office-layout';
+import { paperForLocale } from '../lib/paper';
 import type { TextStyle } from '../lib/pdf-text';
 import { ShapedFonts } from '../lib/shaped-text';
 import { withXmlParsing } from '../lib/trusted-xml';

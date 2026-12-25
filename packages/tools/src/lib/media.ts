@@ -159,7 +159,7 @@ export function explainDiscard(tracks: DiscardInfo[], target: Container): string
 	return renderMessage(discardReason(tracks, target));
 }
 
-function discardReason(tracks: DiscardInfo[], target: Container) {
+export function discardReason(tracks: DiscardInfo[], target: Container) {
 	const t = tracks[0];
 	if (!t) return uiLabel('This file has nothing that can be converted.');
 	const kind = phrase(t.type === 'video' ? 'video' : 'audio');

@@ -2,7 +2,7 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-The catalogue has 203 tasks: 77 file transformations and 126 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+The catalogue has 250 tasks: 82 file transformations and 168 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
 Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. Each category has a page of its own, such as [PDF tools](https://tiffin.tools/tools/pdf). **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
 
@@ -10,7 +10,7 @@ Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to descri
 
 [Application file checker](https://tiffin.tools/tools/application-file-checker) checks photo, signature and PDF requirements. Save a blank checklist on your device or share just the rules by link or QR code. [Resume readability checker](https://tiffin.tools/tools/resume-readability-checker) shows each résumé PDF page alongside its extracted text.
 
-Tools and AI models run on your device. By default, your browser saves them as you use them. In [Settings → Offline](https://tiffin.tools/settings), browser storage shows space the site already uses, not download size. The combined download includes the remaining tool code plus required engines, fonts and AI models. Optional packs such as Office and extra voices download separately.
+Tools and AI models run on your device. By default, your browser saves them as you use them. In [Settings → Offline](https://tiffin.tools/settings), browser storage shows space the site already uses, not download size. The combined download includes the remaining tool code plus required engines, fonts and AI models. Optional packs such as Office, extra voices and the English grammar checker download separately.
 
 Use the language button in the header to choose from 23 interface languages. You can still search in English. The first non-English choice downloads a shared index and just that language from this site. Saved languages work offline. Switching changes the interface, not your files, text, recipe links or exports.
 
@@ -20,15 +20,19 @@ Tiffin follows your device's light or dark setting. The sun or moon button switc
 
 These interactive tools work offline after first use. They are not recipe steps. They keep inputs and results off the shelf, even if you keep the shelf between visits. Files already on your shelf stay there.
 
-- **Privacy and integrity:** inspect file types, redact text, clean tracking links, review hidden XLSX content by count, mask CSV or JSON fields, and check backups against a SHA-256 manifest. Keep manifests private: they contain names and checksums. These checks cannot guarantee safety or anonymity.
-- **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect or present PDFs, fit pages to paper, extract embedded pictures, interleave duplex scans or annotate a copy. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
+- **Privacy and integrity:** inspect file types, redact text, clean tracking links, review hidden XLSX content by count, mask CSV or JSON fields, clean network recordings, read SSL certificates, and check backups against a SHA-256 manifest. Keep manifests private: they contain names and checksums. These checks cannot guarantee safety or anonymity.
+- **Files and PDFs:** rename copies, find duplicates, review folder storage, inspect or present PDFs, fit pages to paper, extract embedded pictures, interleave duplex scans, annotate a copy or turn an exported WhatsApp chat into a PDF. Select folders directly in the tool to keep subfolder paths. Annotations do not redact text.
 - **Building and mending documents:** repair a damaged PDF, add fillable fields, put pages on a letterhead or edit bookmarks. Compare two Word documents word by word and save a report. A repaired PDF holds only what was still in the file, and the page says what is missing.
-- **Images and design:** browse and edit photos, compare pixels, animate stills or inspect GIF frames, plan prints, split tiles and make contact sheets, sprite atlases or text art. Try colour keys, palettes, textures, SVG optimisation, local fonts and responsive CSS.
-- **Audio and video:** inspect streams and spectrograms, trim pauses, edit sound or practise with a metronome. Reframe or retime a clip, or use Screen recording redactor to cover areas and mute selected times. Review the exported clip before saving.
-- **Text and development:** inspect Unicode, find repeated phrases, format captions, split threads, extract lists or make code snapshots. Check version ranges, prepare query strings and change descriptions, build ignore files or preview browser features and shortcuts.
+- **Printing and classroom:** make graph, ruled or music paper and handwriting guides, hide your words in a word search, spread a picture over several sheets as a poster, or fill certificates from a list. Study flashcards and print them double-sided. A deck stays in the browser only if you save it, and you can erase it in the Privacy center.
+- **Images and design:** browse and edit photos, pick exact colours, compare pixels, animate stills or inspect GIF frames, plan prints, split tiles and make contact sheets, sprite atlases or text art. Try colour keys, palettes, textures, SVG optimisation, local fonts and responsive CSS.
+- **Audio and video:** test a microphone, camera and speakers, inspect streams and spectrograms, trim pauses, edit sound, tune an instrument, play test tones or practise with a metronome. Add music to a video, turn photos into a slideshow or edit subtitles beside the picture. Read a script from the teleprompter. Reframe or retime a clip, or use Screen recording redactor to cover areas and mute selected times. Review the exported clip before saving.
+- **Text and development:** inspect Unicode, find repeated phrases, format captions, split threads, extract lists, check English grammar or make code snapshots. Turn cURL commands into code, check version ranges, prepare query strings and change descriptions, build ignore files or preview browser features and shortcuts.
+- **Spreadsheets and data files:** merge, compare or split Excel, ODS and CSV tables, open SQLite databases and Parquet files without changing them, convert contacts between vCard and tables, read saved .eml and .msg emails with remote pictures blocked, and make or check .ics calendar files. Codes keep their leading zeros and long numbers keep every digit.
 - **Data and daily work:** validate and edit tables, export SQL text, chart data, generate fictional records, calculate statistics, prepare an expense report or split a bill. CTF results cards export only the ranks, team aliases and scores you review and approve.
-- **Maths and time:** calculate fractions, integer properties, roots and scientific expressions. Draw names or numbers, time laps, add durations, plan splits or estimate fuel and electricity costs.
+- **Maths and time:** calculate fractions, integer properties, roots and scientific expressions. Draw names or numbers, spin a weighted wheel, time laps, add durations, plan splits or meetings across time zones, or estimate fuel and electricity costs.
+- **Home and devices:** convert Indian land units by state, estimate paint or tiles, test a keyboard or screen, or make an email signature.
 - **Business and finance:** compare unit prices, margins, break-even points, pay and freelance rates. Estimate campaign results, revenue, returns, savings and purchasing power, or prepare a purchase order or packing list.
+- **Study and forms:** time your typing in English or Hindi, turn text into handwriting-style pages, work out CGPA or attendance, add a name and date strip to a photo, make rent receipts, write numbers in words or plan a fixed or recurring deposit. You enter the grade scale, percentage rule and interest rate.
 
 For a practice challenge, search **Audio visualiser** in Tools and choose **Try a puzzle**. Unicode inspector and GIF frame explorer also have puzzles. Privacy mini-CTF uses fictional screenshots and tables and exports only your score.
 
@@ -38,9 +42,11 @@ Download or copy what you need before clearing the tool or leaving. Saving displ
 
 In **Screenshot beautifier**, choose **Private review & markup**, or choose **Private screenshot review** before adding files in Pixelate or blur areas. Add solid covers manually or approve individual suggestions from English OCR. Suggestions need the **Text recognition (OCR)** pack saved in Settings and can miss details. Check the reopened, flattened PNG before downloading it.
 
-Direct runs of Extract ZIP, Organize pages, Watermark & page numbers, PDF to images and PDF to text skip automatic shelf saves. Recipe runs still use the shelf, and saved recipes stay in this browser.
+Direct runs of Extract ZIP, Organize pages, Split PDF, PDF to PowerPoint, Compress Office files, Watermark & page numbers, PDF to images and PDF to text skip automatic shelf saves. Recipe runs still use the shelf, and saved recipes stay in this browser.
 
 The **Standard documents** workspace in Invoice generator saves drafts and business details locally. Choose **Hourly invoice** or **Credit note** before entering temporary work.
+
+**Private notepad** keeps its notes in this browser until you delete them there or in the Privacy center. Clearing browsing data deletes them too, so export a backup of anything you need.
 
 ## Develop
 

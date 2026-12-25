@@ -466,7 +466,7 @@ test('accepts editable signature and certificate limits in the existing transfor
 	await page.goto('tools/signature-extractor');
 	const sig = await signaturePhoto(page);
 	await page.locator('input[type=file]').first().setInputFiles(pngFile('sig.png', sig));
-	await page.getByRole('radio', { name: /Custom form/ }).click();
+	await page.getByLabel('Save as').selectOption('custom-form');
 	await page.getByLabel('Form width').fill('525');
 	await page.getByLabel('Form height').fill('170');
 	await page.getByLabel('Minimum size').fill('18');
@@ -699,8 +699,8 @@ test('routes applicant queries and bundled tasks on the catalogue and keyboard p
 		['extract even pages', 'Organize pages'],
 		['odd/even pages', 'Organize pages'],
 		['page-range extraction', 'Organize pages'],
-		['PDF splitter', 'Organize pages'],
-		['split PDF', 'Organize pages'],
+		['PDF splitter', 'Split PDF'],
+		['split PDF', 'Split PDF'],
 		['clean link', 'Tracking link cleaner'],
 		['pdf', 'Merge PDF']
 	] as const;
@@ -738,9 +738,9 @@ test(
 			'href',
 			new RegExp(`/${app}$`)
 		);
-		await expect(launch.getByRole('link', { name: 'Resume readability checker' })).toHaveAttribute(
+		await expect(launch.getByRole('link', { name: 'Photo name and date stamp' })).toHaveAttribute(
 			'href',
-			new RegExp(`/${resume}$`)
+			/\/tools\/photo-name-and-date-stamp$/
 		);
 		const pdf = pdfFile('private-cv.pdf', await makePdf(['HiddenText']));
 		await main

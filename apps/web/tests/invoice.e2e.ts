@@ -1,6 +1,15 @@
+import type { Page } from '@playwright/test';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { downloaded, expect, test } from './fixtures';
 import { expectAccessible, pdfjsText, pdfText } from './formats';
+import { holdOpen } from './storage';
+
+const saved = (tab: Page, count: number) => tab.getByText(`Saved documents (${count})`);
+
+async function saveInvoice(tab: Page, buyer: string, count = 1) {
+	await tab.locator('#inv-buyer-name').fill(buyer);
+	await expect(saved(tab, count)).toBeVisible();
+}
 
 test.describe('invoice generator', () => {
 	test('GST invoice: CGST + SGST in the same state, IGST across states, in the PDF @smoke', async ({
@@ -107,6 +116,86 @@ test.describe('invoice generator', () => {
 			buffer: Buffer.from(json)
 		});
 		await expect(page.locator('#inv-buyer-name')).toHaveValue('Rahul Menon');
+	});
+
+	test('“Erase everything” deletes saved documents, whatever other tabs have open', async ({
+		page,
+		context
+	}) => {
+		await page.goto('tools/invoice-generator');
+		await saveInvoice(page, 'Rahul Menon');
+		const other = await context.newPage();
+		await other.goto('tools/invoice-generator');
+		await expect(saved(other, 1)).toBeVisible();
+		const drafts = await holdOpen(context, 'tiffin', 'invoices');
+		expect(await drafts()).toBe(1);
+
+		// Without a reload, so this tab has the database open as well.
+		await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
+		await page.getByRole('button', { name: 'Erase everything' }).click();
+		await expect(page.getByText('Everything erased from this browser')).toBeVisible();
+		expect(await drafts()).toBe(0);
+
+		// Nothing waits for the older tab to close: saving works again at once.
+		await page.goBack();
+		await expect(page.locator('#inv-seller-name')).toHaveValue('');
+		await saveInvoice(page, 'Asha Rao');
+		// The other tab carries on too. Only what was saved since is there.
+		await saveInvoice(other, 'Meera Iyer', 2);
+		await other.reload();
+		await saved(other, 2).click();
+		await expect(other.getByRole('button', { name: /Asha Rao|Meera Iyer/ })).toHaveCount(2);
+		await expect(other.getByRole('button', { name: /Rahul Menon/ })).toHaveCount(0);
+	});
+
+	test('nothing comes back from another tab after “Erase everything”', async ({
+		page,
+		context
+	}) => {
+		const kept = () => page.evaluate(() => Object.keys(localStorage).sort());
+		const recipe = { v: 1, id: 'a', name: 'Lunch', steps: [], created: 1, updated: 1, runs: 0 };
+		await page.goto('tools/2fa-code-generator');
+		await page.evaluate((recipe) => {
+			localStorage.setItem('tiffin:prefs', JSON.stringify({ theme: 'dark', keepShelf: true }));
+			localStorage.setItem('tiffin:recipes', JSON.stringify([recipe]));
+		}, recipe);
+		await page.reload();
+		await page.getByLabel(/^Secret key/).fill('JBSW Y3DP EHPK 3PXP');
+		await page.getByText('Settings for a bare secret key').click();
+		await page.getByRole('combobox', { name: 'Type', exact: true }).selectOption('hotp');
+		await page.getByRole('button', { name: 'Add', exact: true }).click();
+		await page.getByRole('checkbox', { name: /Remember/ }).check();
+		await expect.poll(kept).toEqual(expect.arrayContaining(['tiffin:totp', 'tiffin:recipes']));
+
+		const other = await context.newPage();
+		await other.goto('privacy');
+		await expect(other.locator('html')).toHaveAttribute('data-ready', 'true');
+		await other.getByRole('button', { name: 'Erase everything' }).click();
+		await expect(other.getByText('Everything erased from this browser')).toBeVisible();
+		await page.getByRole('button', { name: 'Next code' }).click();
+		await page.getByRole('button', { name: /^Switch to/ }).click();
+		await expect.poll(kept).toEqual(['tiffin:prefs']);
+		const prefs = await page.evaluate(() => localStorage.getItem('tiffin:prefs'));
+		expect(JSON.parse(prefs!)).toMatchObject({ keepShelf: false });
+	});
+
+	test('“Erase everything” says so when saved documents could not be erased', async ({
+		page,
+		context
+	}) => {
+		await page.goto('tools/invoice-generator');
+		await saveInvoice(page, 'Rahul Menon');
+		const drafts = await holdOpen(context, 'tiffin', 'invoices');
+		await page.goto('privacy');
+		await page.evaluate(() => {
+			IDBObjectStore.prototype.clear = () => {
+				throw new DOMException('The disk is full.', 'UnknownError');
+			};
+		});
+		await page.getByRole('button', { name: 'Erase everything' }).click();
+		await expect(page.getByText('Could not erase browser storage')).toBeVisible();
+		await expect(page.getByText('Everything erased from this browser')).toHaveCount(0);
+		expect(await drafts()).toBe(1);
 	});
 
 	test('names in India’s scripts print; what no font has is reported, not replaced with "?"', async ({

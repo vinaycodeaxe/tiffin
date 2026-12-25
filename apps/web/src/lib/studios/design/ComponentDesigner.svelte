@@ -4,6 +4,7 @@
 		componentCss,
 		componentTheme,
 		newShadow,
+		stateNames,
 		states,
 		type ComponentStyle,
 		type State
@@ -28,6 +29,7 @@
 	let selected = $state<State>('Rest');
 	const model = $derived(kind === 'Button' ? button : surface);
 	const paint = $derived(model.states[selected]);
+	const stateName = $derived(tr(stateNames[selected]));
 	const output = $derived(componentCss(model, selected));
 	const edges = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
 	const lengths = ['x', 'y', 'blur', 'spread'] as const;
@@ -53,18 +55,16 @@
 				</label>
 				<label>
 					{tr('Edit state')}<select class="input" bind:value={selected}>
-						{#each states as choice (choice)}<option value={choice}>{tr(choice)}</option>{/each}
+						{#each states as choice (choice)}<option value={choice}>
+								{tr(stateNames[choice])}
+							</option>{/each}
 					</select>
 				</label>
 			</div>
 			{#if output.error !== undefined}
 				<p role="alert">{tr(output.error)}</p>
 			{:else}
-				<div
-					class="demo grid-bg"
-					role="img"
-					aria-label={tr('{kind} in {selected} state', { kind: tr(kind), selected: tr(selected) })}
-				>
+				<div class="demo grid-bg" role="img" aria-label="{tr(kind)}: {stateName}">
 					<div style={output.preview}>
 						{#if model.surface}<strong>{tr('Project card')}</strong><br />{tr(
 								'Last edited today'
@@ -80,7 +80,7 @@
 					})}
 				</p>
 			{/if}
-			<h2>{tr('{selected} colours', { selected: tr(selected) })}</h2>
+			<h2>{tr('{selected} colours', { selected: stateName })}</h2>
 			<div class="row">
 				<label>{tr('Text')}<input type="color" bind:value={paint.ink} /></label>
 				<label>{tr('Fill')}<input type="color" bind:value={paint.fill} /></label>
@@ -132,7 +132,7 @@
 		</section>
 		<section class="card panel" aria-label={tr('Shadow editor')}>
 			<div class="row between">
-				<h2>{tr('{selected} shadows', { selected: tr(selected) })}</h2>
+				<h2>{tr('{selected} shadows', { selected: stateName })}</h2>
 				<Button
 					size="sm"
 					icon="plus"

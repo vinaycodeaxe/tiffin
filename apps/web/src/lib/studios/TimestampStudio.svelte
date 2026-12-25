@@ -266,7 +266,7 @@
 		<section class="card pane" aria-label={tr('Difference between two dates')}>
 			<div class="two">
 				<label class="field">
-					<span class="label">{tr('From')}</span>
+					<span class="label">{tr('Start date')}</span>
 					<input
 						dir="ltr"
 						id="diff-from"
@@ -277,7 +277,7 @@
 					/>
 				</label>
 				<label class="field">
-					<span class="label">{tr('To')}</span>
+					<span class="label">{tr('End date')}</span>
 					<input
 						dir="ltr"
 						id="diff-to"
@@ -341,7 +341,7 @@
 	{:else}
 		<section class="card pane" aria-label={tr('Add or subtract time')}>
 			<label class="field">
-				<span class="label">{tr('Start')}</span>
+				<span class="label">{tr('Start date')}</span>
 				<input
 					dir="ltr"
 					id="add-base"
@@ -362,7 +362,7 @@
 					]}
 				/>
 				<label class="field">
-					<span class="label">{tr('Amount')}</span>
+					<span class="label">{tr('How many')}</span>
 					<input id="add-amount" class="input mono" type="number" bind:value={amount} />
 				</label>
 				<label class="field">

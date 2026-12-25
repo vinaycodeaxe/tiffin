@@ -3,18 +3,22 @@
 	import { onMount } from 'svelte';
 	import { formatBytes } from '@tiffin/core';
 	import { R2_PACKS } from '../../../security.config.js';
-	import { packsOrigin } from '#lib/paths.js';
+	import { link, packsOrigin } from '#lib/paths.js';
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
+	import { removeDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
 	import { clearToolSettings, prefs, toolSettingKeys } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
 	import { stats } from '#lib/stores/stats.svelte.js';
+	import { notesStore } from '#lib/storage/notes.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
-	import { PACK_CACHE } from '#lib/cache-names.js';
+	import { PACK_CACHE, SHARE_CACHE } from '#lib/cache-names.js';
+	import { idb } from '#lib/storage/idb.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
+	import ConfirmButton from '#lib/ui/ConfirmButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let usage = $state<{ used: number; quota: number } | null>(null);
@@ -22,38 +26,64 @@
 	let packsBytes = $state(0);
 	/** 2FA accounts the user chose to remember (see the 2FA code generator). */
 	let otpAccounts = $state(0);
+	/** Notes in the Private notepad. */
+	let notes = $state<number | null>(0);
 	let savedRequirements = $state<number | null>(0);
 	let savedSettings = $state<number | null>(0);
+	/** Flashcards kept on request, or null when they can't be read. */
+	let decks = $state.raw<Deck[] | null>([]);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
 	const packHost = packsOrigin ? new URL(packsOrigin).host : null;
 	const clean = $derived(crossRequests === 0 && ledger.uploads === 0);
+	/** What people wrote here themselves has no other copy, so erasing it takes a second tap. */
+	const lost = $derived(
+		notes && decks?.length
+			? tr(
+					'This also deletes your saved notes ({notes}) and flashcard decks ({decks}). Nobody can recover them.',
+					{ notes, decks: decks.length }
+				)
+			: notes
+				? tr('This also deletes your saved notes: {notes}. Nobody can recover them.', { notes })
+				: decks?.length
+					? tr('This also deletes your saved flashcard decks: {decks}. Nobody can recover them.', {
+							decks: decks.length
+						})
+					: ''
+	);
 
 	onMount(() => {
 		void refresh();
+		return notesStore.onChange(() => void countNotes());
 	});
 
+	async function countNotes() {
+		notes = await notesStore.count().catch(() => null);
+	}
+
+	/** Everything in localStorage, where null means that it can't be read. */
+	function readSaved() {
+		const read = <T,>(get: () => T): T | null => {
+			try {
+				return get();
+			} catch {
+				return null;
+			}
+		};
+		savedSettings = read(() => toolSettingKeys().length);
+		savedRequirements = read(() => savedCodes().length);
+		decks = read(savedDecks);
+		const accounts = read(() => JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]') as unknown);
+		otpAccounts = Array.isArray(accounts) ? accounts.length : 0;
+	}
+
 	async function refresh() {
-		try {
-			savedSettings = toolSettingKeys().length;
-		} catch {
-			savedSettings = null;
-		}
-		try {
-			savedRequirements = savedCodes().length;
-		} catch {
-			savedRequirements = null;
-		}
+		void countNotes();
+		readSaved();
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
 		persisted = (await navigator.storage?.persisted?.()) ?? null;
-		try {
-			const saved: unknown = JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]');
-			otpAccounts = Array.isArray(saved) ? saved.length : 0;
-		} catch {
-			otpAccounts = 0;
-		}
 		if ('caches' in globalThis) {
 			const c = await caches.open(PACK_CACHE);
 			let n = 0;
@@ -64,23 +94,30 @@
 	}
 
 	async function clear(
-		what: 'shelf' | 'recipes' | 'checklists' | 'settings' | 'stats' | 'packs' | 'otp' | 'all'
+		what:
+			| 'shelf'
+			| 'notes'
+			| 'recipes'
+			| 'checklists'
+			| 'settings'
+			| 'decks'
+			| 'stats'
+			| 'packs'
+			| 'otp'
+			| 'all',
+		deck?: string
 	) {
-		if (what === 'shelf' || what === 'all') await shelf.clear();
-		if (what === 'recipes' || what === 'all') recipes.clear();
-		if (what === 'stats' || what === 'all') stats.reset();
 		try {
-			if ((what === 'packs' || what === 'all') && 'caches' in globalThis)
-				await caches.delete(PACK_CACHE);
+			if (what === 'all') await eraseAll();
+			if (what === 'shelf') await shelf.clear();
+			if (what === 'notes') await notesStore.erase();
+			if (what === 'recipes') recipes.clear();
+			if (what === 'stats') stats.reset();
+			if (what === 'packs') await deleteCaches(PACK_CACHE);
 			if (what === 'settings') clearToolSettings();
 			if (what === 'checklists') removeCode();
+			if (what === 'decks') removeDeck(deck);
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
-			if (what === 'all') {
-				for (const k of Object.keys(localStorage))
-					if (k.startsWith('tiffin:')) localStorage.removeItem(k);
-				prefs.reset();
-				await clearLanguages();
-			}
 		} catch {
 			toasts.show({
 				kind: 'error',
@@ -90,16 +127,41 @@
 			await refresh();
 			return;
 		}
-		if (what === 'all') {
-			indexedDB.deleteDatabase('tiffin');
-		}
 		toasts.show({
 			kind: 'success',
 			title: what === 'all' ? 'Everything erased from this browser' : 'Cleared'
 		});
 		await refresh();
 	}
+
+	/** One part failing doesn't stop the others, but then this fails too: something may be left. */
+	async function eraseAll() {
+		shelf.hide();
+		recipes.clear();
+		stats.reset();
+		prefs.reset();
+		const parts = await Promise.allSettled([
+			idb.destroy(),
+			notesStore.erase(),
+			deleteCaches(PACK_CACHE, SHARE_CACHE),
+			clearLanguages(),
+			new Promise<void>((done) => {
+				for (const k of Object.keys(localStorage))
+					if (k.startsWith('tiffin:')) localStorage.removeItem(k);
+				done();
+			})
+		]);
+		const failed = parts.find((part) => part.status === 'rejected');
+		if (failed) throw failed.reason;
+	}
+
+	async function deleteCaches(...names: string[]) {
+		if ('caches' in globalThis) for (const name of names) await caches.delete(name);
+	}
 </script>
+
+<!-- Another tab saved or erased something. -->
+<svelte:window onstorage={readSaved} />
 
 <svelte:head>
 	<title>{pageTitle(tr('Privacy center — proof that nothing is uploaded'))}</title>
@@ -321,6 +383,25 @@
 			</li>
 			<li>
 				<span>
+					<strong>{tr('Private notepad')}</strong>
+					<span class="muted">
+						{tr('— {value}. They exist only here, so export any you need first.', {
+							value: notes === null ? tr('Storage unavailable') : tr('{notes} saved', { notes })
+						})}
+						<a href={link('/tools/private-notepad')}>{tr('Open notes')}</a>
+					</span>
+				</span>
+				<ConfirmButton
+					size="sm"
+					label={tr('Clear')}
+					aria-label={tr('Clear saved notes')}
+					confirm={tr('Delete for good')}
+					disabled={notes === 0}
+					onconfirm={() => clear('notes')}
+				/>
+			</li>
+			<li>
+				<span>
 					<strong>{tr('Your recipes')}</strong>
 					<span class="muted">
 						{tr('— {count} saved. Passwords are never stored.', { count: recipes.items.length })}
@@ -339,7 +420,7 @@
 				<span>
 					<strong>{tr('Application requirements')}</strong>
 					<span class="muted">
-						{tr('— {value}. No files or readings.', {
+						{tr('— {value}. Only the rules, never your files or their results.', {
 							value:
 								savedRequirements === null
 									? tr('Storage unavailable')
@@ -378,6 +459,50 @@
 				>
 					{tr('Clear')}
 				</Button>
+			</li>
+			<li>
+				<span>
+					<strong>{tr('Flashcard decks')}</strong>
+					<span class="muted">
+						{tr('— {value}. Only the decks you chose to save.', {
+							value:
+								decks === null
+									? tr('Storage unavailable')
+									: tr('{count} saved', { count: decks.length })
+						})}
+					</span>
+				</span>
+				<ConfirmButton
+					size="sm"
+					label={tr('Clear')}
+					aria-label={tr('Clear saved decks')}
+					confirm={tr('Delete for good')}
+					disabled={decks?.length === 0}
+					onconfirm={() => clear('decks')}
+				/>
+				{#if decks?.length}
+					<ul class="decks" aria-label={tr('Flashcard decks')}>
+						{#each decks as deck (deck.id)}
+							<li>
+								<span>
+									<bdi>{deck.name}</bdi>
+									<span class="muted">
+										{deck.cards.length === 1
+											? tr('1 card')
+											: tr('{count} cards', { count: deck.cards.length })}
+									</span>
+								</span>
+								<ConfirmButton
+									size="sm"
+									icon="trash"
+									aria-label={tr('Delete {name}', { name: deck.name })}
+									confirm={tr('Delete')}
+									onconfirm={() => clear('decks', deck.id)}
+								/>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 			</li>
 			<li>
 				<span>
@@ -435,9 +560,15 @@
 				</span>
 			</li>
 		</ul>
-		<Button variant="danger" icon="trash" onclick={() => clear('all')}>
-			{tr('Erase everything')}
-		</Button>
+		<ConfirmButton
+			variant="danger"
+			icon="trash"
+			label={tr('Erase everything')}
+			confirm={tr('Erase everything')}
+			ask={!!lost}
+			question={lost}
+			onconfirm={() => clear('all')}
+		/>
 	</section>
 </div>
 
@@ -559,6 +690,10 @@
 		padding: 0;
 		width: 100%;
 	}
+	.stored a {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
 	.stored li {
 		display: flex;
 		flex-wrap: wrap;
@@ -567,5 +702,20 @@
 		gap: var(--s-3);
 		padding: var(--s-3) 0;
 		border-bottom: 1px solid var(--line);
+	}
+	.decks {
+		flex-basis: 100%;
+		margin: 0;
+		padding: 0;
+		padding-inline-start: var(--s-4);
+		list-style: none;
+	}
+	.decks li {
+		flex-wrap: nowrap;
+		padding: var(--s-1) 0;
+		overflow-wrap: anywhere;
+	}
+	.decks li:last-child {
+		border-bottom: 0;
 	}
 </style>

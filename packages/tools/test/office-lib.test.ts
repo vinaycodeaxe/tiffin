@@ -1,7 +1,8 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { csvFilterOptions, sniffCsv } from '../src/lib/office-csv';
-import { changesLayout, paperForLocale, patchOdf, patchStylesXml, toMm, xlsxHasPaperSize, type PageSetup } from '../src/lib/office-layout';
+import { changesLayout, patchOdf, patchStylesXml, toMm, xlsxHasPaperSize, type PageSetup } from '../src/lib/office-layout';
+import { paperForLocale } from '../src/lib/paper';
 import {
 	cacheStore,
 	chunkUrl,
@@ -56,6 +57,7 @@ describe('page setup', () => {
 		expect(paperForLocale('en-IN')).toBe('a4');
 		expect(paperForLocale('en-US')).toBe('letter');
 		expect(paperForLocale('es_MX')).toBe('letter');
+		expect(paperForLocale('zh-Hans-CN')).toBe('a4');
 		expect(paperForLocale('fr')).toBe('a4');
 		expect(paperForLocale(undefined)).toBe('a4');
 		expect(toMm('8.5in')).toBeCloseTo(215.9);

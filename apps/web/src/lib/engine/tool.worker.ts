@@ -13,6 +13,8 @@ import { vendorPath } from '@tiffin/tools/lib/vendor';
 import type { SoundRequest, SoundResult } from '@tiffin/tools/media/sound';
 import { workerRunners } from '@tiffin/tools/runners.worker';
 import { isLoadFailure, loadFailure } from '#lib/offline.js';
+import { jobs } from './jobs/index.js';
+import { work, type WorkMessage } from './work.js';
 
 type RunMessage = {
 	type: 'run';
@@ -33,8 +35,11 @@ export type SoundReply = SoundResult | { kind: 'error'; message: UiMessage };
 const controllers = new Map<number, AbortController>();
 const post = (m: unknown) => (self as unknown as DedicatedWorkerGlobalScope).postMessage(m);
 
-self.onmessage = async (e: MessageEvent<RunMessage | CancelMessage | SoundMessage>) => {
+self.onmessage = async (
+	e: MessageEvent<RunMessage | CancelMessage | SoundMessage | WorkMessage>
+) => {
 	const msg = e.data;
+	if (msg.type === 'work') return work(msg, jobs[msg.group]!);
 	if (msg.type === 'sound') {
 		try {
 			const { processSound } = await import('@tiffin/tools/media/sound');

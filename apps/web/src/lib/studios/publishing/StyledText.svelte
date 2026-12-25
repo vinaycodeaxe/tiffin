@@ -45,7 +45,7 @@
 		{#if output.error}<p role="alert">{tr(output.error)}</p>{/if}
 		<p class="hint">
 			{tr(
-				'Changes individual A–Z, a–z and 0–9 characters only. Plain text restores the five styles listed here.'
+				'Changes individual A–Z, a–z and 0–9 characters only. “Plain text (restore)” turns the five styles listed here back into ordinary letters.'
 			)}
 		</p>
 	</section>

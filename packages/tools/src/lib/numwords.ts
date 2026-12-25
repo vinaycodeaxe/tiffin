@@ -53,7 +53,7 @@ export function wordsInternational(value: number): string {
 	return (value < 0 ? 'minus ' : '') + parts.join(' ');
 }
 
-const title = (s: string) => s.replace(/(^|[\s-])([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
+export const title = (s: string) => s.replace(/(^|[\s-])([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
 
 /** Cheque style: 1234567.5 → "Rupees Twelve Lakh Thirty-Four Thousand Five Hundred Sixty-Seven and Fifty Paise Only". */
 export function rupeesInWords(amount: number): string {

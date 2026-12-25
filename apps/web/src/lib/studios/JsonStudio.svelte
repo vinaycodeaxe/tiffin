@@ -429,7 +429,7 @@
 				bind:value={view}
 				options={[
 					{ value: 'tree', label: 'Tree', icon: 'git-branch' },
-					{ value: 'text', label: initial === 'json' ? 'Format' : 'JSON', icon: 'braces' },
+					{ value: 'text', label: initial === 'json' ? 'Formatted JSON' : 'JSON', icon: 'braces' },
 					{ value: 'yaml', label: 'YAML' },
 					{ value: 'csv', label: 'CSV' },
 					...(initial === 'json' ? [{ value: 'actions' as const, label: 'Transform' }] : [])

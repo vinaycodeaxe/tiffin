@@ -94,7 +94,7 @@ export const wordToPdf = defineTool({
 	seo: {
 		title: 'Word to PDF — convert DOCX, DOC and ODT files',
 		answer: 'Convert Word documents to PDF with LibreOffice running in your browser: fonts, tables, images, headers and page numbers come out as in Word, and the files never leave your device.',
-		steps: ['Drop your .docx, .doc, .odt or .rtf files.', 'Choose the orientation, and whether to combine them into one PDF.', 'Press Word to PDF and save the PDFs.'],
+		steps: ['Drop your .docx, .doc, .odt or .rtf files.', 'Choose the orientation, and whether to combine them into one PDF.', 'Press “{tool}” and save the PDFs.'],
 		limits: [...engineLimits, 'Where the Office engine can’t run (phones, older browsers), the lite engine converts DOCX files instead.'],
 		faq: [
 			{ q: 'Is my document uploaded?', a: 'No. LibreOffice runs inside your browser tab, so the document is converted on your device and never sent anywhere.' },
@@ -134,7 +134,7 @@ export const excelToPdf = defineTool({
 	then: combine,
 	seo: {
 		answer: 'Convert Excel workbooks to PDF on your device with LibreOffice: every sheet, with its formatting, charts and print settings — and options to fit wide sheets on the page.',
-		steps: ['Drop your .xlsx, .xls, .ods or .csv files.', 'Pick the orientation and how to fit wide sheets.', 'Press Excel to PDF and save the PDFs.'],
+		steps: ['Drop your .xlsx, .xls, .ods or .csv files.', 'Pick the orientation and how to fit wide sheets.', 'Press “{tool}” and save the PDFs.'],
 		limits: [...engineLimits, 'CSV numbers are read the English way (1,234.50); values like 1.234,50 stay as written.'],
 		faq: [
 			{ q: 'My sheet prints on too many pages — what do I do?', a: 'Choose “All columns on one page width” (and landscape) under Fit; every column then fits across the page.' }
@@ -160,7 +160,7 @@ export const powerpointToPdf = defineTool({
 	then: combine,
 	seo: {
 		answer: 'Convert PowerPoint presentations to PDF in your browser with LibreOffice: every slide becomes a page, with its pictures, shapes and fonts, and nothing is uploaded.',
-		steps: ['Drop your .pptx, .ppt, .pps or .odp files.', 'Choose whether to combine them or add notes pages.', 'Press PowerPoint to PDF and save the PDFs.'],
+		steps: ['Drop your .pptx, .ppt, .pps or .odp files.', 'Choose whether to combine them or add notes pages.', 'Press “{tool}” and save the PDFs.'],
 		limits: [...engineLimits, 'Animations, transitions and videos don’t carry over to PDF.']
 	}
 });
@@ -192,7 +192,7 @@ function conversion(c: Conversion) {
 		params: [],
 		seo: {
 			answer: c.answer,
-			steps: [`Drop your ${c.from} files.`, `Press ${c.title}.`, `Save the ${c.to} files.`],
+			steps: [`Drop your ${c.from} files.`, 'Press “{tool}”.', `Save the ${c.to} files.`],
 			limits: engineLimits
 		}
 	});
@@ -315,6 +315,68 @@ export const csvToExcel = conversion({
 	to: '.xlsx'
 });
 
+const PACKAGES = [T.docx, T.docm, T.dotx, T.dotm, T.pptx, T.pptm, T.ppsx, T.potx, T.xlsx, T.xlsm, T.xltx, T.xlsb];
+
+export const compress = defineTool({
+	id: 'office.compress',
+	version: 1,
+	title: 'Compress Office files',
+	summary: 'Make Word, PowerPoint and Excel files smaller to email or upload, without changing their text.',
+	category: 'office',
+	keywords: ['compress word', 'compress docx', 'compress powerpoint', 'compress pptx', 'compress ppt', 'reduce ppt size', 'compress excel', 'compress xlsx', 'reduce file size', 'shrink presentation', 'compress pictures', 'email attachment too large'],
+	icon: 'minimize-2',
+	kind: 'transform',
+	accepts: PACKAGES,
+	produces: PACKAGES,
+	batch: 'map',
+	env: 'worker',
+	heavy: true,
+	ui: 'office-size',
+	sample: true,
+	privateWorkspace: true,
+	next: ['security.scrub'],
+	offlineReady: true,
+	memoryFactor: 6,
+	params: [
+		{
+			id: 'level',
+			label: 'Compression',
+			type: 'select',
+			default: 'balanced',
+			options: [
+				{ value: 'high', label: 'High picture quality' },
+				{ value: 'balanced', label: 'Balanced (recommended)' },
+				{ value: 'strong', label: 'Strong — smallest' },
+				{ value: 'lossless', label: 'Lossless — tidy only' }
+			],
+			help: 'Longest side of a picture: 2,560 pixels for high quality, 1,920 for balanced and 1,280 for strong.'
+		},
+		{
+			id: 'photos',
+			label: 'Save PNG photos as JPG',
+			type: 'boolean',
+			default: true,
+			advanced: true,
+			help: 'Often the biggest saving. Drawings, screenshots and pictures with transparency stay PNG.',
+			showIf: { param: 'level', equals: ['high', 'balanced', 'strong'] }
+		}
+	],
+	seo: {
+		title: 'Compress PPT, Word and Excel files',
+		answer: 'Shrink DOCX, PPTX and XLSX files on your device by making oversized pictures smaller and packing the file tighter. Text, formulas, macros and layout stay exactly as they are.',
+		steps: ['Drop Word, PowerPoint or Excel files.', 'Choose how much to compress the pictures, or leave them alone with “Lossless”.', 'Press “{tool}”, open the copy to check it, then send it.'],
+		limits: [
+			'Only pictures lose detail. Video, audio, embedded files, fonts and drawings (EMF, WMF, SVG) stay as they are, so a file made of those hardly shrinks.',
+			'Password-protected and digitally signed files are left alone. Convert older .doc, .ppt and .xls files first.',
+			'Up to 1 GB once unpacked.'
+		],
+		faq: [
+			{ q: 'How can I make a PowerPoint small enough to email?', a: 'Most of a large presentation is photos at camera size. “Balanced” reduces them to 1,920 pixels, enough for a full-screen slide. Choose “Strong” if it’s still too large.' },
+			{ q: 'Will my document look different?', a: 'Pictures keep their place, size and crop, and may look slightly softer when you zoom in. Everything else in the file is copied unchanged.' }
+		]
+	}
+});
+
 const WORD_XML = [T.docx, T.docm, T.dotx, T.dotm];
 
 export const compareWord = defineTool({
@@ -375,7 +437,7 @@ export const toMarkdown = defineTool({
 	seo: {
 		title: 'Convert Word, PowerPoint and Excel to Markdown',
 		answer: 'Turn DOCX, PPTX and XLSX files into Markdown with real headings, lists, links, tables, footnotes and speaker notes, ready for a README, Obsidian, Notion or an AI chat. No Office download and no upload.',
-		steps: ['Drop your Word, PowerPoint or Excel files.', 'Choose whether to keep pictures, speaker notes and hidden content.', 'Press Office to Markdown and save the .md file, or the ZIP when there are pictures.'],
+		steps: ['Drop your Word, PowerPoint or Excel files.', 'Choose whether to keep pictures, speaker notes and hidden content.', 'Press “{tool}” and save the .md file, or the ZIP when there are pictures.'],
 		limits: [
 			'DOCX, PPTX and XLSX only. Save older DOC, PPT and XLS files in the newer format first.',
 			'Headings come from Word’s heading styles; text that is only large and bold stays bold text.',

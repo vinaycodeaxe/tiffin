@@ -2,6 +2,7 @@ import {
 	phrase,
 	CancelledError,
 	detectDevice,
+	runsOnPage,
 	ToolError,
 	type DeviceInfo,
 	type Executor,
@@ -283,7 +284,7 @@ export const executor: Executor = {
 		let releaseHeavy = () => {};
 		try {
 			if (tool.heavy) releaseHeavy = await heavyGate.acquire(1, hooks.signal);
-			return tool.env === 'main'
+			return runsOnPage(tool, params)
 				? await runMain(tool, files, params, hooks)
 				: await pool.run(tool, files, params, hooks);
 		} finally {

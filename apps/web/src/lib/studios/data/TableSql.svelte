@@ -124,10 +124,10 @@
 				{tr('{value} Check destination column types and numeric limits before using this text.', {
 					value: table.json
 						? tr(
-								'Typed keeps JSON numbers and booleans. Strings stay quoted and null stays SQL NULL in either mode.'
+								'“Typed values” keeps JSON numbers and booleans. Strings stay quoted and null stays SQL NULL in either mode.'
 							)
 						: tr(
-								'Typed recognises numbers and lowercase true/false. Leading-zero codes, integers over 15 digits and literal NULL stay text. Empty includes quoted empty fields.'
+								'“Typed values” recognises numbers and lowercase true/false. Leading-zero codes, integers over 15 digits and literal NULL stay text. Empty includes quoted empty fields.'
 							)
 				})}
 				{#if options.mode === 'in'}{tr('NULL in a list does not match missing values.')}

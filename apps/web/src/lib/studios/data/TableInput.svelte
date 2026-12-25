@@ -265,13 +265,14 @@
 		{:else}
 			<Button variant="primary" onclick={submit}>{action}</Button>
 			<Button
+				icon="play"
 				onclick={() => {
 					reset();
 					text = example;
 					submit();
 				}}
 			>
-				{tr('Try example')}
+				{tr('Try a sample')}
 			</Button>
 		{/if}
 		<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Reset')}</Button>
