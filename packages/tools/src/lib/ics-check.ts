@@ -7,6 +7,7 @@ import { phrase, ToolError, uiLabel, type Phrase, type UiMessage } from '@tiffin
 import { addDays, dayNumber, daysInMonth, parseISODate, toISODate, weekday, type YMD } from './dates';
 import { formatOffset } from './datetime';
 import { clockText, isNamedZone, occurrences, repeatDates, repeatText, zoneClock, type CalendarEvent, type Repeat } from './ics';
+import { decodeText, UTF8 } from './office-csv';
 
 export const MAX_ICS_BYTES = 20 * 1024 * 1024;
 
@@ -74,13 +75,8 @@ class Problems {
 }
 
 function parse(bytes: Uint8Array, problems: Problems): Component[] {
-	let text: string;
-	try {
-		text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-	} catch {
-		text = new TextDecoder('windows-1252').decode(bytes);
-		problems.add('warning', 1, phrase('The file isn’t UTF-8 text, so letters such as é or अ may come out wrong.'));
-	}
+	const { text, charset, damaged } = decodeText(bytes);
+	if (charset !== UTF8 || damaged) problems.add('warning', 1, phrase('The file isn’t UTF-8 text, so letters such as é or अ may come out wrong.'));
 	if (!/BEGIN:VCALENDAR/i.test(text)) throw new ToolError('This isn’t a calendar file.', 'An .ics file starts with BEGIN:VCALENDAR.');
 	if (!text.includes('\r\n')) problems.add('note', 1, phrase('Lines end the Unix way. The standard asks for CRLF, though most apps don’t mind.'));
 	const lines: { text: string; line: number }[] = [];

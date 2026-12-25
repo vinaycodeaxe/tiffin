@@ -1,6 +1,7 @@
 /** vCard files (.vcf), versions 2.1, 3.0 and 4.0, read as contacts and written back as any of them. */
 import { ToolError } from '@tiffin/core';
 import { foldLine } from './content-lines';
+import { decodeText } from './office-csv';
 
 export interface Labelled {
 	value: string;
@@ -85,11 +86,7 @@ function decodeBytes(bytes: Uint8Array, charset: string | undefined): string {
 			// A name no browser knows. Guess as if there were none.
 		}
 	}
-	try {
-		return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-	} catch {
-		return new TextDecoder('windows-1252').decode(bytes);
-	}
+	return decodeText(bytes).text;
 }
 
 function quotedPrintable(text: string): Uint8Array {

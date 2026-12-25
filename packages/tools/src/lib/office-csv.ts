@@ -11,7 +11,7 @@ export interface CsvOptions {
 }
 
 const SEPARATORS = [',', ';', '\t', '|'] as const;
-const UTF8 = 76;
+export const UTF8 = 76;
 const UTF16 = 65535;
 export const CP1252 = 1;
 

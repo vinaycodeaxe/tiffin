@@ -25,6 +25,8 @@ describe('reading vCards', () => {
 		});
 		// No charset given and not UTF-8: what Windows wrote.
 		expect(parse(['VERSION:2.1', 'N:M\xfcller;J\xf6rg'], 'latin1').name).toBe('Jörg Müller');
+		// One letter cut in half doesn't garble the rest of the name.
+		expect(parse(['VERSION:3.0', `FN:${Buffer.from('अनीता').toString('latin1').slice(0, -1)}`], 'latin1').name).toBe('अनीत\ufffd');
 	});
 
 	it('joins letters that folding cut in half, and reads escapes, groups and custom labels', () => {

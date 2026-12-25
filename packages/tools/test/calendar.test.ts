@@ -189,6 +189,17 @@ describe('checking an .ics file', () => {
 		expect(report.events).toHaveLength(2000);
 	}, 60_000);
 
+	it('reads files that aren’t clean UTF-8, and says so', () => {
+		const text = writeCalendar([event({ title: 'अनीता से मिलना' })], NOW);
+		const cut = Buffer.from(text.replace('मिलना', 'मिलना#'));
+		cut[cut.indexOf('#')] = 0xe0;
+		for (const [bytes, title] of [[cut, 'अनीता से मिलना\ufffd'], [Buffer.from(`\ufeff${text}`, 'utf16le'), 'अनीता से मिलना']] as const) {
+			const report = checkCalendar(new Uint8Array(bytes));
+			expect(report.events.map((e) => e.title)).toEqual([title]);
+			expect(report.problems.map((p) => renderMessage(p.message))).toEqual([expect.stringContaining('isn’t UTF-8')]);
+		}
+	});
+
 	it('refuses other files', () => {
 		expect(() => check('name,date\nx,1')).toThrow(/isn’t a calendar file/);
 		expect(() => check('')).toThrow(/isn’t a calendar file/);
