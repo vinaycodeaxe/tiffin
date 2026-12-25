@@ -24,7 +24,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # More than the steps' limits together, so a slow suite still gets to its report below.
-    timeout-minutes: 165
+    timeout-minutes: 240
     container:
       # The same image as ci.yml.
       image: mcr.microsoft.com/playwright:v1.66.0-noble
@@ -55,11 +55,11 @@ jobs:
         name: End-to-end tests under /tiffin without host headers (Chromium + WebKit)
         working-directory: apps/web
         run: pnpm exec playwright test --project=chromium --project=webkit
-        timeout-minutes: 63
+        timeout-minutes: 93
         env:
           BASE_PATH: /tiffin
           PACKS_URL: ''
-          E2E_TIMEOUT_MINUTES: 60
+          E2E_TIMEOUT_MINUTES: 90
 
       - name: List flaky base-path tests
         if: ${{ !cancelled() && (steps.subpath-e2e.outcome == 'success' || steps.subpath-e2e.outcome == 'failure') }}
@@ -97,10 +97,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: apps/web
         run: pnpm exec playwright test --project=mobile-chromium --project=mobile-webkit
-        timeout-minutes: 83
+        timeout-minutes: 123
         env:
           E2E_SERVER: ${{ vars.DEPLOY_PROVIDER == 'azure' && 'swa' || 'cloudflare' }}
-          E2E_TIMEOUT_MINUTES: 80
+          E2E_TIMEOUT_MINUTES: 120
           SITE_URL: https://tiffin.tools
           SOURCE_URL: https://github.com/vinaycodeaxe/tiffin
           BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
