@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import { degrees, PDFDocument, PDFName, PDFOperator, PDFOperatorNames, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { renderMessage, ToolError } from '@tiffin/core';
@@ -37,6 +38,7 @@ async function repair(bytes: Uint8Array, options?: RepairOptions) {
 		copy,
 		lines: await pdfLines(copy),
 		notes: report.notes.map((note) => renderMessage(note)).join('\n'),
+		losses: report.losses.map((loss) => renderMessage(loss)).join('\n'),
 		states: report.pages.map((page) => page.state)
 	};
 }
@@ -125,7 +127,7 @@ describe('repairing PDFs', () => {
 		const { report, states } = await repair(altered);
 		expect(report.outcome).toBe('content');
 		expect(states).toEqual(['whole', 'doubtful', 'whole', 'whole']);
-		expect(renderMessage(report.pages[1]!.notes[0]!)).toMatch(/doesn’t fit the checksum/);
+		expect(renderMessage(report.pages[1]!.notes[0]!)).toMatch(/doesn’t fit the size or checksum/);
 
 		// A program that always writes the wrong checksum has made a sound file.
 		const sloppy = bytes.slice();
@@ -206,6 +208,120 @@ describe('repairing PDFs', () => {
 		expect(lines[5]!.join(' ')).not.toContain('Volunteers');
 	});
 
+	it('never calls a page complete after a cut took something from it', async () => {
+		const bytes = await sample({ pages: 2 });
+		const wrong: string[] = [];
+		for (let end = 300; end < bytes.length; end += 60) {
+			const { report, bytes: copy } = await repairPdf(bytes.slice(0, end), 'ledger.pdf').catch(() => ({ report: undefined, bytes }));
+			if (!report?.pages.some(({ state }) => state === 'whole')) continue;
+			const lines = await pdfLines(copy);
+			for (const [i, { state }] of report.pages.entries()) if (state === 'whole' && !/^Page \d of the ledger$/.test(lines[i]!.join())) wrong.push(`page ${i + 1} of the file cut at ${end}`);
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	it('keeps an attached PDF apart from the document, and says when it is damaged', async () => {
+		const invoice = await PDFDocument.create({ updateMetadata: false });
+		invoice.addPage([200, 200]).drawText('Somebody else’s invoice', { x: 10, y: 100, size: 10 });
+		const inner = await invoice.save({ useObjectStreams: false });
+		const bytes = await sample({ change: ({ catalog, context }) => {
+			const data = context.register(context.stream(inner, { Type: 'EmbeddedFile' }));
+			const about = context.register(context.obj({ Type: 'Filespec', F: PDFString.of('invoice.pdf'), EF: { F: data } }));
+			catalog.set(PDFName.of('Names'), context.obj({ EmbeddedFiles: { Names: [PDFString.of('invoice.pdf'), about] } }));
+		} });
+		const whole = await repair(bytes);
+		expect([whole.report.outcome, whole.losses]).toEqual(['healthy', '']);
+		const text = latin(bytes);
+		const from = text.indexOf('%PDF-', 5);
+		const end = text.indexOf('%%EOF', from) + 5;
+		for (const file of [
+			// Bytes missing inside it, a file that stops inside it or right after it, and its last lines gone.
+			damage(bytes, (all) => all.slice(0, from + 300) + all.slice(from + 320)),
+			bytes.slice(0, end - 200),
+			bytes.slice(0, end),
+			damage(bytes, (all) => all.slice(0, end - 60) + all.slice(end + 12))
+		]) {
+			const { lines, states, losses } = await repair(file);
+			expect(lines).toEqual(PAGES);
+			expect(states).toEqual(['whole', 'whole', 'whole', 'whole']);
+			expect(losses).toMatch(/1 attached file\(s\) are missing, incomplete/);
+		}
+	});
+
+	it('takes text that quotes the inside of a PDF as text', async () => {
+		const { report, lines } = await repair(await sample({ change: (doc) => {
+			const { context } = doc;
+			const note = `See ${doc.getPage(0).ref.objectNumber} 0 obj << /Type /Page >> endobj`;
+			doc.getPage(1).node.set(PDFName.of('Annots'), context.obj([context.register(context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [9, 9, 30, 30], Contents: PDFString.of(note) }))]));
+		} }));
+		expect(report.outcome).toBe('healthy');
+		expect(lines).toEqual(PAGES);
+	});
+
+	it('reports bookmarks and form data that are gone, though every page is there', async () => {
+		const bytes = await sample({ change: ({ catalog, context }) => {
+			const [first, second, outlines, field] = [context.nextRef(), context.nextRef(), context.nextRef(), context.nextRef()];
+			context.assign(outlines, context.obj({ Type: 'Outlines', First: first, Last: second, Count: 2 }));
+			context.assign(first, context.obj({ Title: PDFString.of('One'), Parent: outlines, Next: second }));
+			context.assign(second, context.obj({ Title: PDFString.of('Two'), Parent: outlines, Prev: first }));
+			context.assign(field, context.obj({ FT: 'Tx', T: PDFString.of('Total'), V: PDFString.of('12450') }));
+			catalog.set(PDFName.of('Outlines'), outlines);
+			catalog.set(PDFName.of('AcroForm'), context.obj({ Fields: [field] }));
+		} });
+		const without = (title: string) => damage(bytes, (text) => {
+			const at = text.lastIndexOf('\n', text.lastIndexOf(' obj', text.indexOf(title)));
+			return text.slice(0, at) + text.slice(text.indexOf('endobj', at) + 6);
+		});
+		expect((await repair(bytes)).report.outcome).toBe('healthy');
+		const bookmark = await repair(without('/Title (Two)'));
+		expect([bookmark.states.join(), bookmark.losses]).toEqual(['whole,whole,whole,whole', 'Some or all of the bookmarks are missing.']);
+		expect((await repair(without('/T (Total)'))).losses).toMatch(/^1 other part\(s\) of the document are missing or damaged/);
+	});
+
+	it('writes only the newest object when a number was used again', async () => {
+		const { report, copy } = await repair(await sample({ change: ({ catalog, context, ...doc }) => {
+			context.assign(PDFRef.of(77, 0), context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [0, 0, 9, 9], Contents: PDFString.of('Deleted') }));
+			context.assign(PDFRef.of(77, 1), context.obj({ Reused: true }));
+			catalog.set(PDFName.of('PieceInfo'), PDFRef.of(77, 1));
+			catalog.set(PDFName.of('Old'), PDFRef.of(77, 0));
+			void doc;
+		} }));
+		expect(report.outcome).toBe('healthy');
+		const refs = (await PDFDocument.load(copy)).context.enumerateIndirectObjects().map(([ref]) => ref);
+		expect(refs.filter(({ objectNumber }) => objectNumber === 77).map(({ generationNumber }) => generationNumber)).toEqual([1]);
+	});
+
+	it('notices when part of a photo is missing or overwritten', async () => {
+		const photo = new Uint8Array(readFileSync(new URL('./fixtures/jpeg/baseline.jpg', import.meta.url)));
+		const bytes = await sample({ pages: 2, change: () => {} });
+		const doc = await PDFDocument.load(bytes);
+		for (const page of doc.getPages()) page.drawImage(await doc.embedJpg(photo.slice()), { x: 0, y: 0, width: 72, height: 56 });
+		const file = await doc.save({ useObjectStreams: false });
+		expect((await repair(file)).states).toEqual(['whole', 'whole']);
+		const at = latin(file).lastIndexOf(latin(photo)) + 800;
+		for (const change of [(text: string) => text.slice(0, at) + '\0'.repeat(200) + text.slice(at + 200), (text: string) => text.slice(0, at) + text.slice(at + 200)]) {
+			const { states, report } = await repair(damage(file, change));
+			expect(states).toEqual(['whole', 'partial']);
+			expect(renderMessage(report.pages[1]!.notes[0]!)).toMatch(/1 picture\(s\) are incomplete/);
+		}
+	});
+
+	it('doesn’t take a length kept elsewhere for damage, but does an unfinished last save', async () => {
+		const bytes = await sample({ pages: 1 });
+		const text = latin(bytes);
+		const length = /\/Length (\d+)/.exec(text)!;
+		// The length of the page's content is object 90, inside object stream 91.
+		const packed = `91 0 obj\n<< /Type /ObjStm /N 1 /First 5 /Length ${5 + length[1]!.length} >>\nstream\n90 0 ${length[1]}\nendstream\nendobj\n`;
+		const { notes } = await repair(damage(bytes, (all) => all.replace(length[0], '/Length 90 0 R').replace('xref\n', `${packed}xref\n`)));
+		expect(notes).not.toMatch(/wrong length/);
+
+		// Readers show the page as it was before the change that wasn't finished.
+		const page = /(\d+) 0 obj\s*<<\s*\/Type \/Page\b[\s\S]*?endobj/.exec(text)!;
+		const update = `\n${page[0].replace('300 400', '500 700')}\nxref\n${page[1]} 1\n${String(text.length + 1).padStart(10, '0')} 00000 n \ntrailer\n<< /Size 99 /Root ${/\/Root (\d+ 0 R)/.exec(text)![1]} /Prev ${/startxref\s+(\d+)/.exec(text)![1]} >>\n`;
+		expect((await repair(raw(text + update + `startxref\n${text.length + update.indexOf('xref')}\n%%EOF`))).report.outcome).toBe('healthy');
+		expect((await repair(raw(text + update))).report.outcome).toBe('repaired');
+	});
+
 	it('uses the newest version of an updated file', async () => {
 		const bytes = await sample({ pages: 1 });
 		const page = latin(bytes).match(/(\d+) 0 obj\s*<<\s*\/Type \/Page\b[\s\S]*?endobj/)!;
@@ -249,6 +365,19 @@ describe('repairing PDFs', () => {
 		}
 	});
 
+	it('says so when a locked file has lost what unlocks it, rather than calling its pages empty', async () => {
+		const bytes = await sample({ password: 'tiffin' });
+		const text = latin(bytes);
+		const ending = text.lastIndexOf('xref', text.lastIndexOf('trailer'));
+		// The entry itself is still there, only what pointed to it is gone.
+		const file = bytes.slice(0, ending);
+		expect(await refusal(file)).toMatch(/password-protected/);
+		expect((await repair(file, { password: 'tiffin' })).lines).toEqual(PAGES);
+		const entry = text.lastIndexOf('\n', text.lastIndexOf(' obj', text.indexOf('/Filter /Standard')));
+		const without = damage(file, (all) => all.slice(0, entry) + all.slice(all.indexOf('endobj', entry) + 6));
+		expect(await refusal(without, { password: 'tiffin' })).toMatch(/locked, and the part needed to unlock it is gone/);
+	});
+
 	it('reads the start of a page in a locked file that was cut off', async () => {
 		const bytes = await sample({ pages: 2, password: 'tiffin', change: (doc) => {
 			for (let k = 0; k < 60; k++) doc.getPage(1).drawText(`${(k * 104729).toString(36)}-${(31 + k) ** 5}`, { x: 20, y: 390 - k * 6, size: 5 });
@@ -277,6 +406,16 @@ describe('repairing PDFs', () => {
 		expect(await refusal((await sample()).slice(0, 12))).toMatch(/beyond repair/);
 		expect(await refusal(raw('%PDF-1.7\n1 0 obj\n<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>\nendobj\n'))).toMatch(/beyond repair.*None of its pages/);
 	});
+
+	it('isn’t held up by small files made to be slow', async () => {
+		const start = '%PDF-1.5\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]/Contents 5 0 R>>endobj\n';
+		const started = performance.now();
+		for (const file of [
+			raw(`${start}5 0 obj ${'<</A'.repeat(2000)}`),
+			raw(`${start}4 0 obj<</Type/XRef/W[0 0 0]/Size 999999999999/Root 1 0 R/Length 0>>stream\n\nendstream endobj\nstartxref\n${start.length}\n%%EOF`)
+		]) expect((await repairPdf(file, 'x.pdf')).report.pages).toHaveLength(1);
+		expect(performance.now() - started).toBeLessThan(5_000);
+	}, 10_000);
 
 	it('stays quick with thousands of pages and stops when asked', async () => {
 		const bytes = await sample({ pages: 2500 });

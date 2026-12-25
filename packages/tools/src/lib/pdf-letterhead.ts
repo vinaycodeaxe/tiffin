@@ -240,8 +240,9 @@ function stamp(page: PDFPage, index: number, letterhead: Ready, place: Letterhea
 
 	// Marked as decoration, so that screen readers skip it on every page.
 	const drawing = encode(`/Artifact BMC q ${blend}${placed(letterhead, view).map(pdfNumber).join(' ')} cm ${key.toString()} Do Q EMC\n`);
+	const apart = place !== 'behind' && readable ? isolateContent(joined.bytes) : undefined;
 	if (place === 'behind') contents = [stream(drawing), ...contents];
-	else if (readable) contents = [stream(joinBytes([isolateContent(joined.bytes), drawing]))];
+	else if (apart) contents = [stream(joinBytes([apart, drawing]))];
 	else contents = [stream(encode('q\n')), ...contents, stream(joinBytes([encode('\nQ\n'), drawing]))];
 	node.set(PDFName.Contents, context.obj(contents as never));
 	return cleared;

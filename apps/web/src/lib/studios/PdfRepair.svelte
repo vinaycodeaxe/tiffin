@@ -38,10 +38,12 @@
 	const whole = $derived(count('whole'));
 	const doubtful = $derived(count('doubtful'));
 	const missing = $derived(report?.listed ? Math.max(0, report.listed - report.pages.length) : 0);
-	/** Nothing to worry about. Without its page count, nobody can tell whether pages are missing. */
-	const good = $derived(
+	/** Without its page count, nobody can tell whether pages are missing. */
+	const complete = $derived(
 		!!report && whole === report.pages.length && !missing && report.listed !== null
 	);
+	const good = $derived(complete && !report?.losses.length);
+	const found = $derived([...(report?.losses ?? []), ...(report?.notes ?? [])]);
 	const troubled = $derived(
 		(report?.pages ?? []).map((p, i) => ({ ...p, number: i + 1 })).filter((p) => p.notes.length)
 	);
@@ -49,14 +51,19 @@
 		if (!report) return '';
 		const pages = report.pages.length;
 		if (report.outcome === 'healthy') return uiLabel('No damage found');
+		if (complete)
+			return good
+				? phrase('Repaired: all {count} pages are complete', { count: pages })
+				: phrase('All {count} pages are complete, but other parts are missing or damaged', {
+						count: pages
+					});
 		if (report.outcome === 'content')
 			return whole + doubtful === pages
-				? phrase('Nothing is missing, but {count} page(s) may be wrong', { count: doubtful })
+				? phrase('No page has lost content, but {count} may be wrong', { count: doubtful })
 				: phrase('The file opens, but {count} of its {pages} pages have lost content', {
 						count: pages - whole - doubtful,
 						pages
 					});
-		if (good) return phrase('Repaired: all {count} pages are complete', { count: pages });
 		if (report.listed === null)
 			return phrase('Saved {count} page(s). The file no longer says how many it had', {
 				count: pages
@@ -255,22 +262,30 @@
 				{#if report.outcome === 'healthy'}
 					<p>
 						{tr(
-							'All {count} pages are there, and nothing on them is missing or altered. Photos were only checked at their start. If an app still can’t open the file, try the freshly written copy below.',
+							'All {count} pages are there, and nothing on them was found missing or altered. If an app still can’t open the file, try the freshly written copy below.',
 							{ count: report.pages.length }
 						)}
 					</p>
-				{:else if whole + doubtful < report.pages.length || missing}
+				{:else if whole + doubtful < report.pages.length || missing || report.losses.length}
 					<p>
 						{tr(
 							'What is missing isn’t in the file any more, so it can’t be brought back. Look for another copy in your email, a backup or the app that made it.'
 						)}
 					</p>
 				{/if}
-				{#if report.notes.length}
+				{#if report.unchecked}
+					<p>
+						{tr(
+							'{count} picture(s) are of a kind that can only be checked by eye, such as fax scans. Look through the pages to be sure.',
+							{ count: report.unchecked }
+						)}
+					</p>
+				{/if}
+				{#if found.length}
 					<section aria-label={tr('What was found in the file')}>
 						<h3>{tr('What was found in the file')}</h3>
 						<ul>
-							{#each report.notes as note, i (i)}<li>{tr(note)}</li>{/each}
+							{#each found as note, i (i)}<li>{tr(note)}</li>{/each}
 						</ul>
 					</section>
 				{/if}
