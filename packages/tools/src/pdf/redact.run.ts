@@ -1,7 +1,8 @@
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { phrase, renameFile, type RunFn } from '@tiffin/core';
 import { canvasToBlob, closePdfjs, openPdfjs, renderPage, toViewportRect } from '../lib/pdfjs';
-import { loadPdf, PDF_MIME, savePdf, stripPdfMetadata } from '../lib/pdf';
+import { dropUnused, loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { stripPdfMetadata } from '../lib/pdf-metadata';
 import { findPagePii, parseBoxes, type PdfRect } from '../lib/textmap';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
@@ -58,6 +59,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			out.addPage([base.width, base.height]).drawImage(image, { x: 0, y: 0, width: base.width, height: base.height });
 		}
 		stripPdfMetadata(out);
+		await dropUnused(out);
 		const summary = [...counts.entries()].map(([kind, c]) => `${c} ${kind}`).join(', ');
 		ctx.log(
 			summary
