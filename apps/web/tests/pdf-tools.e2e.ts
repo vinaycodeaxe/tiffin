@@ -106,7 +106,7 @@ test.describe('PDFs for other people', () => {
 	}) => {
 		const doc = await PDFDocument.create();
 		const font = await doc.embedFont(StandardFonts.Helvetica);
-		const [first, second, third] = [0, 1, 2].map(() => doc.addPage([400, 300]));
+		const [first, second, third, fourth] = [0, 1, 2, 3].map(() => doc.addPage([400, 300]));
 		first!.drawText('Public notes', { x: 30, y: 240, size: 18, font });
 		second!.drawText('Write to asha@example.com', { x: 30, y: 240, size: 18, font });
 		third!.drawText('Appendix', { x: 30, y: 240, size: 18, font });
@@ -118,6 +118,11 @@ test.describe('PDFs for other people', () => {
 		const code = doc.getForm().createTextField('person.code');
 		code.setText('Private code 7431');
 		code.addToPage(second!, box);
+		// Only the answer tells an address here.
+		fourth!.drawText('Contact', { x: 30, y: 240, size: 18, font });
+		const contact = doc.getForm().createTextField('person.contact');
+		contact.setText('ravi@example.com');
+		contact.addToPage(fourth!, box);
 		// One set of pictures for all pages.
 		const { context } = doc;
 		const hidden = context.register(
@@ -142,12 +147,12 @@ test.describe('PDFs for other people', () => {
 			)
 		);
 		const source = Buffer.from(await doc.save());
-		const secret = /asha@example\.com|Private code|Private picture/g;
-		expect(new Set((await pdfInside(source)).match(secret)).size).toBe(3);
+		const secret = /(?:asha|ravi)@example\.com|Private code|Private picture/g;
+		expect(new Set((await pdfInside(source)).match(secret)).size).toBe(4);
 
 		await page.goto('tools/redact-pdf');
 		await page.locator('input[type=file]').first().setInputFiles(pdfFile('notes.pdf', source));
-		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('1 found');
+		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('2 found');
 		const download = await runAndSave(page, 'Redact PDF');
 		expect(download.suggestedFilename()).toBe('notes-redacted.pdf');
 		const data = await downloaded(download);
@@ -162,6 +167,21 @@ test.describe('PDFs for other people', () => {
 			.map((_, i) => pages[0]!.node.Annots()!.lookup(i, PDFDict))
 			.find((note) => note.has(n('Dest')));
 		expect(link!.lookup(n('Dest'), PDFArray).get(0)).toBe(pages[1]!.ref);
+
+		// A page that doesn't say it's a page: some readers count it, and others don't.
+		const damaged = Buffer.from(await doc.save({ useObjectStreams: false }))
+			.toString('latin1')
+			.replace('/Type /Page\n', '/Kind /Page\n');
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles(pdfFile('damaged.pdf', Buffer.from(damaged, 'latin1')));
+		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('2 found');
+		const safe = await downloaded(await runAndSave(page, 'Redact PDF'));
+		expect((await pdfInside(safe)).match(secret)).toBeNull();
+		expect((await PDFDocument.load(safe)).getPageCount()).toBe(4);
+		expect(await pdfjsText(safe)).toContain('Appendix');
 	});
 
 	test('compressing keeps a photo the way up the page shows it', async ({ page }) => {
