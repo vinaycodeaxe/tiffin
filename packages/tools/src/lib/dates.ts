@@ -66,6 +66,56 @@ export function weekday(d: YMD): number {
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+export type DateOrder = 'dmy' | 'mdy';
+
+const WEEKDAY = /^(?:mon|tues?|wed(?:s|nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\.?,?\s+/i;
+const SLASHED = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))?$/;
+
+/** "Wed 3/4/2026 9:00" in one cell is a date and a time. */
+export function splitDateTime(text: string): [date: string, time: string] {
+	const m = /^(.*\d)(?:T|,?\s+(?:at\s+)?)(\d{1,2}[:.]\d\d(?:[:.]\d\d(?:\.\d+)?)?\s*(?:[ap]\.?m\.?)?|\d{1,2}\s*[ap]\.?m\.?)$/i.exec(text.trim());
+	return m ? [m[1]!, m[2]!] : [text.trim(), ''];
+}
+
+/** What a column's dates give away. 03/04/2026 alone could be either, and guessing would put it in the wrong month. */
+export function dateOrder(values: readonly string[]): DateOrder | 'clear' | 'unclear' | 'mixed' {
+	let [day, month, either] = [false, false, false];
+	for (const value of values) {
+		const m = SLASHED.exec(splitDateTime(value)[0].replace(WEEKDAY, ''));
+		if (!m) continue;
+		const [first, second] = [Number(m[1]), Number(m[2])];
+		if (first > 12) day = true;
+		if (second > 12) month = true;
+		// 5/5/2026 is the same day either way.
+		if (first !== second) either = true;
+	}
+	if (day && month) return 'mixed';
+	return day ? 'dmy' : month ? 'mdy' : either ? 'unclear' : 'clear';
+}
+
+export interface TypedDate {
+	/** Four digits, two, or '' when there's no year. */
+	year: string;
+	month: number;
+	day: number;
+}
+
+/** A date in one of the ways people type it. The calendar may not have it: that's for the caller to check. */
+export function typedDate(text: string, order: DateOrder): TypedDate | null {
+	const value = text.trim().replace(WEEKDAY, '');
+	const made = (year: string | undefined, month: number, day: string | undefined) => (month ? { year: year ?? '', month, day: Number(day) } : null);
+	const named = (name: string | undefined) => MONTHS.findIndex((month) => month.slice(0, 3).toLowerCase() === name?.slice(0, 3).toLowerCase()) + 1;
+	// The last of these is --03-15, as contacts have it. The empty group is the year that isn't there.
+	const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(value) ?? /^(\d{4})(\d\d)(\d\d)$/.exec(value) ?? /^-()-(\d\d)-?(\d\d)$/.exec(value);
+	if (iso) return made(iso[1], Number(iso[2]), iso[3]);
+	const slashed = SLASHED.exec(value);
+	if (slashed) return order === 'dmy' ? made(slashed[3], Number(slashed[2]), slashed[1]) : made(slashed[3], Number(slashed[1]), slashed[2]);
+	const spoken = /^(\d{1,2})(?:st|nd|rd|th)?[\s-]+([a-z]{3,9})\.?,?(?:[\s-]+(\d{4}|\d{2}))?$/i.exec(value);
+	if (spoken) return made(spoken[3], named(spoken[2]), spoken[1]);
+	const american = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?$/i.exec(value);
+	return american ? made(american[3], named(american[1]), american[2]) : null;
+}
+
 /** "15 August 1995" */
 export function formatLongDate(d: YMD, translate: (month: string) => string = (s) => s): string {
 	return `${d.d} ${translate(MONTHS[d.m - 1]!)} ${d.y}`;

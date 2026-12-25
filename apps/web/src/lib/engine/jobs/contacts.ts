@@ -7,12 +7,14 @@ import {
 	findDuplicateContacts,
 	guessColumns,
 	mergeContacts,
+	notedForOutlook,
 	safeContactCell,
 	sampleVcf,
 	type ColumnUse,
 	type TableLayout
 } from '@tiffin/tools/lib/contacts';
-import { cellText, loadXlsx, writeCsv, writeWorkbook } from '@tiffin/tools/lib/sheets';
+import type { DateOrder } from '@tiffin/tools/lib/dates';
+import { cellText, loadXlsx, writeCsv, writeWorkbook, type Cell } from '@tiffin/tools/lib/sheets';
 import {
 	MAX_CONTACTS,
 	parseVcards,
@@ -64,17 +66,54 @@ export function columns(ref: SheetRef) {
 }
 export type TableColumn = ReturnType<typeof columns>[number];
 
-export function fromTable({ ref, uses }: { ref: SheetRef; uses: (ColumnUse | null)[] }) {
-	const { rows, numbers } = tableAt(ref);
-	return contactsFromTable(
-		rows.map((row) => row.map(cellText)),
-		uses,
-		numbers
-	);
+/** How a date is shown, without any words in it. Empty for other cells. */
+const dateFormat = (cell: Cell | undefined) =>
+	typeof cell === 'object' && cell.z && /^\d{4}-\d\d-\d\d/.test(cell.t)
+		? cell.z.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')
+		: '';
+const hidesYear = (cell: Cell | undefined) => /^[^ye]+$/i.test(dateFormat(cell));
+
+/**
+ * A column of birthdays, with only what someone typed. Excel adds this year to 15-Mar and the first of the month to
+ * Mar-84, and leaves both out when it shows them. A hidden year is a real one if it's long past or differs by row.
+ */
+function typedDates(cells: (Cell | undefined)[]): string[] {
+	const years = [
+		...new Set(cells.filter(hidesYear).map((cell) => Number(cellText(cell).slice(0, 4))))
+	];
+	const added = Math.min(...years) >= 2000 && Math.max(...years) - Math.min(...years) < 2;
+	return cells.map((cell) => {
+		const text = cellText(cell);
+		if (/^[^d]+$/i.test(dateFormat(cell))) return text.slice(0, 7);
+		return added && hidesYear(cell) ? `-${text.slice(4)}` : text;
+	});
 }
 
-export const duplicates = ({ contacts }: { contacts: Contact[] }) =>
-	findDuplicateContacts(contacts);
+export function fromTable({
+	ref,
+	uses,
+	order
+}: {
+	ref: SheetRef;
+	uses: (ColumnUse | null)[];
+	/** For dates that could be either way round. */
+	order: DateOrder;
+}) {
+	const { rows, numbers } = tableAt(ref);
+	const texts = rows.map((row) => row.map(cellText));
+	uses.forEach((use, c) => {
+		if (use?.field !== 'birthday' && use?.field !== 'anniversary') return;
+		typedDates(rows.map((row) => row[c])).forEach((text, r) => (texts[r]![c] = text));
+	});
+	return contactsFromTable(texts, uses, numbers, order);
+}
+
+/** What to look at before saving a list. */
+export const review = ({ contacts }: { contacts: Contact[] }) => ({
+	groups: findDuplicateContacts(contacts),
+	/** Contacts with details that have no column in Outlook's layout. */
+	noted: notedForOutlook(contacts)
+});
 
 export const merge = ({ contacts }: { contacts: Contact[] }) => mergeContacts(contacts);
 
@@ -89,16 +128,20 @@ export async function saveTable({
 	layout: TableLayout;
 	format: 'xlsx' | 'csv';
 }) {
-	const table = contactTable(contacts, layout);
-	const rows = contactRows(table);
-	const blob =
-		format === 'xlsx'
-			? await writeWorkbook([{ name: 'Contacts', rows }])
-			: writeCsv(
-					rows.map((row) => row.map((cell) => safeContactCell(cellText(cell)))),
-					{ safe: false }
-				);
-	return { blob, left: table.left };
+	const rows = contactRows(contactTable(contacts, layout));
+	if (format === 'xlsx') return writeWorkbook([{ name: 'Contacts', rows }]);
+	const cells = rows.map((row) =>
+		row.map(cellText).map((text) =>
+			// Google reads a birthday without a year only as it is. A spreadsheet would take it for a sum.
+			layout === 'google' && /^--\d\d-\d\d$/.test(text) ? text : safeContactCell(text)
+		)
+	);
+	const csv = writeCsv(cells, { safe: false });
+	// Without the mark, Excel misreads any letter that isn't English. With it, Outlook for Windows doesn't know the first
+	// heading, so a list that can do without goes without.
+	return cells.some((row) => row.some((text) => /[\u0080-\uffff]/.test(text)))
+		? new Blob(['\uFEFF', csv], { type: csv.type })
+		: csv;
 }
 
 export const saveVcards = ({

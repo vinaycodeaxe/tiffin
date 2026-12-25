@@ -61,6 +61,16 @@ describe('the event form', () => {
 		expect(toEvent(draft({ every: 'month', on: 'last-day' })).repeat?.on).toBe('date');
 	});
 
+	it('takes the first event’s own day along when a weekly event moves', () => {
+		const moved = (days: number[]) => {
+			const event = toEvent(draft({ every: 'week', days }));
+			return toEvent({ ...toDraft(event), startDate: '2026-03-03', endDate: '2026-03-03' }).repeat
+				?.days;
+		};
+		expect(moved([])).toEqual([2]);
+		expect(moved([4])).toEqual([2, 4]);
+	});
+
 	it('comes back the same after an event is opened for changes', () => {
 		const event = toEvent(
 			draft({
@@ -74,6 +84,8 @@ describe('the event form', () => {
 			})
 		);
 		expect(toEvent(toDraft(event))).toEqual(event);
+		const weekly = toEvent(draft({ every: 'week', days: [4] }));
+		expect(toEvent(toDraft(weekly))).toEqual(weekly);
 		const floating = toEvent(draft({ anywhere: true }));
 		expect(floating.zone).toBe('');
 		expect(toEvent(toDraft(floating))).toEqual(floating);

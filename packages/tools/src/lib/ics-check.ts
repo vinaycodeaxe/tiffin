@@ -220,7 +220,7 @@ function simpleRepeat(rule: Map<string, string>, start: YMD): Repeat | null {
 			if (repeat.interval !== 1) return null;
 			repeat.every = 'week';
 		}
-		repeat.days = days.length ? days.map((day) => DAYS.indexOf(day)) : [weekday(start)];
+		repeat.days = days.length ? [...new Set(days.map((day) => DAYS.indexOf(day)))] : [weekday(start)];
 		return repeat;
 	}
 	if (rule.has('BYMONTH') && (every === 'month' || rule.get('BYMONTH') !== String(start.m))) return null;

@@ -111,27 +111,44 @@ interface Line {
 	number: number;
 }
 
-const paramsOf = (text: string) => text.slice(0, text.indexOf(':') + 1 || undefined);
-const isQuoted = (text: string) => /[;=]quoted-printable[;:]/i.test(paramsOf(text));
+/** A property while its lines are being collected. A photo has thousands, so they're joined only once, at the end. */
+interface Folded {
+	parts: string[];
+	number: number;
+	/** How the value is written. The part before the first colon says so. */
+	encoding?: 'quoted' | 'base64' | 'plain';
+}
+
+function extend(line: Folded, part: string): void {
+	if (part) line.parts.push(part);
+	if (line.encoding || !part.includes(':')) return;
+	const text = line.parts.join('');
+	const head = text.slice(0, text.indexOf(':') + 1);
+	line.encoding = /[;=]quoted-printable[;:]/i.test(head) ? 'quoted' : /[;=](?:base64|b)[;:]/i.test(head) ? 'base64' : 'plain';
+}
+
 /** Some phones end a quoted-printable value with a stray =, right before the next property. */
 const STARTS = /^(?:[\w-]+\.)?(?:BEGIN|END|N|FN|TEL|EMAIL|ADR|ORG|TITLE|ROLE|URL|NOTE|BDAY|PHOTO|LABEL|REV|UID|CATEGORIES|NICKNAME|SOUND|X-[A-Z-]+)(?:;[^:]*)?:/;
-const isBase64 = (text: string) => /[;=](?:base64|b)[;:]/i.test(paramsOf(text));
 
 /** Join folded lines. Version 2.1 folds at a space that stays, later ones insert the space, and Base64 in 2.1 may not indent at all. */
 function unfold(text: string): Line[] {
-	const lines: Line[] = [];
+	const lines: Folded[] = [];
 	let old = false;
 	text.split(/\r\n|\n|\r/).forEach((line, i) => {
 		const last = lines.at(-1);
-		if (last && isQuoted(last.text) && last.text.endsWith('=') && !STARTS.test(line)) last.text = last.text.slice(0, -1) + line.replace(/^[ \t](?==)/, '');
-		else if (last && /^[ \t]/.test(line)) last.text += isBase64(last.text) ? line.trim() : old && !isQuoted(last.text) ? line : line.slice(1);
-		else if (last && line && isBase64(last.text) && /^[A-Za-z0-9+/]+=*$/.test(line)) last.text += line;
+		if (last?.encoding === 'quoted' && last.parts.at(-1)!.endsWith('=') && !STARTS.test(line)) {
+			last.parts.push(last.parts.pop()!.slice(0, -1));
+			extend(last, line.replace(/^[ \t](?==)/, ''));
+		} else if (last && /^[ \t]/.test(line)) extend(last, last.encoding === 'base64' ? line.trim() : old && last.encoding !== 'quoted' ? line : line.slice(1));
+		else if (last?.encoding === 'base64' && /^[A-Za-z0-9+/]+=*$/.test(line)) extend(last, line);
 		else if (line.trim()) {
 			if (/^version:/i.test(line)) old = line.slice(8).trim() === '2.1';
-			lines.push({ text: line, number: i + 1 });
+			const next: Folded = { parts: [], number: i + 1 };
+			extend(next, line);
+			lines.push(next);
 		}
 	});
-	return lines;
+	return lines.map(({ parts, number }) => ({ text: parts.join(''), number }));
 }
 
 interface Property {
@@ -190,7 +207,11 @@ function readProperty(line: string): Property | null {
 	}
 	const raw = line.slice(colon + 1);
 	const binary = encoding === 'base64' || encoding === 'b';
-	const value = binary ? raw.replace(/\s+/g, '') : decodeBytes(encoding === 'quoted-printable' ? quotedPrintable(raw.replace(/=$/, '')) : toBytes(raw), charset).replace(/\r\n?/g, '\n');
+	const printable = encoding === 'quoted-printable';
+	let value = raw;
+	if (binary) value = raw.replace(/\s+/g, '');
+	// Plain letters are the same in every charset. Version 4 has photos in them, too long to look at each one.
+	else if (printable || !/^[\t\x20-\x7e]*$/.test(raw)) value = decodeBytes(printable ? quotedPrintable(raw.replace(/=$/, '')) : toBytes(raw), charset).replace(/\r\n?/g, '\n');
 	return { group: (match[1] ?? '').toLowerCase(), name: match[2]!.toUpperCase(), params, value, binary };
 }
 
@@ -246,25 +267,32 @@ function toContact(card: Property[], old: boolean): Contact {
 	const labels = new Map(card.filter((p) => p.group && p.name === 'X-ABLABEL').map((p) => [p.group, unescape(p.value, old)]));
 	const text = (p: Property) => unescape(p.value, old);
 	const labelled = (p: Property, value: string, phone = false): Labelled => ({ value, type: labelOf(p, labels.get(p.group), phone), ...(isPreferred(p) ? { preferred: true as const } : {}) });
+	/** For fields with room for one value. A second nickname, say, is kept as it came. */
+	const single = (field: 'name' | 'nickname' | 'title' | 'birthday' | 'anniversary', value: string, p: Property) => {
+		if (!contact[field]) contact[field] = value;
+		else if (value && value !== contact[field]) contact.other.push(otherOf(p, labels.get(p.group)));
+	};
 	for (const p of card) {
 		switch (p.name) {
-			case 'FN': contact.name ||= text(p).replace(/\s+/g, ' '); break;
+			case 'FN': single('name', text(p).replace(/\s+/g, ' '), p); break;
 			case 'N': {
 				const [family = '', given = '', middle = '', prefix = '', suffix = ''] = fields(p.value, old).map((part) => part.replace(/\s+/g, ' '));
 				Object.assign(contact, { family, given, middle, prefix, suffix });
 				break;
 			}
-			case 'NICKNAME': case 'X-NICKNAME': contact.nickname ||= text(p); break;
+			case 'NICKNAME': case 'X-NICKNAME': single('nickname', text(p), p); break;
 			case 'ORG': {
 				const [company = '', ...rest] = fields(p.value, old);
-				contact.company ||= company;
-				contact.department ||= rest.filter(Boolean).join(', ');
+				const department = rest.filter(Boolean).join(', ');
+				if (!contact.company && !contact.department) Object.assign(contact, { company, department });
+				else if ((company || department) && (company !== contact.company || department !== contact.department)) contact.other.push(otherOf(p, undefined));
 				break;
 			}
-			case 'TITLE': contact.title ||= text(p); break;
+			case 'TITLE': single('title', text(p), p); break;
 			case 'TEL': {
-				// Version 4 can write numbers as links: tel:+91-20-1234;ext=5.
-				const value = text(p).replace(/^tel:/i, '').replace(/;ext=(\d+).*/i, ' ext. $1').replace(/;.*$/, '').trim();
+				// Version 4 can write numbers as links: tel:+91-20-1234;ext=5. In any other number, ;123 is what to dial after a wait.
+				const number = text(p).replace(/;ext=(\d+).*/i, ' ext. $1');
+				const value = (/^tel:/i.test(number) ? number.slice(4).replace(/;.*$/, '') : number).trim();
 				if (value) contact.phones.push(labelled(p, value, true));
 				break;
 			}
@@ -279,12 +307,20 @@ function toContact(card: Property[], old: boolean): Contact {
 				break;
 			}
 			case 'URL': if (text(p)) contact.urls.push(labelled(p, text(p))); break;
-			case 'BDAY': contact.birthday ||= dateText(text(p), p.params.find(([name]) => name === 'X-APPLE-OMIT-YEAR')?.[1]); break;
-			case 'ANNIVERSARY': case 'X-ANNIVERSARY': case 'X-EVOLUTION-ANNIVERSARY': contact.anniversary ||= dateText(text(p), undefined); break;
+			case 'BDAY': single('birthday', dateText(text(p), p.params.find(([name]) => name === 'X-APPLE-OMIT-YEAR')?.[1]), p); break;
+			case 'ANNIVERSARY': case 'X-ANNIVERSARY': case 'X-MS-ANNIVERSARY': case 'X-EVOLUTION-ANNIVERSARY': single('anniversary', dateText(text(p), undefined), p); break;
 			case 'X-ABDATE':
-				if (/anniversary/i.test(labels.get(p.group) ?? '')) contact.anniversary ||= dateText(text(p), undefined);
+				if (/anniversary/i.test(labels.get(p.group) ?? '')) single('anniversary', dateText(text(p), undefined), p);
 				else contact.other.push(otherOf(p, labels.get(p.group)));
 				break;
+			case 'X-ANDROID-CUSTOM': {
+				// Where Android puts a nickname or an anniversary in version 2.1.
+				const [kind = '', value = '', number] = fields(p.value, old);
+				if (kind.endsWith('/nickname')) single('nickname', value, p);
+				else if (kind.endsWith('/contact_event') && number === '1') single('anniversary', dateText(value, undefined), p);
+				else contact.other.push(otherOf(p, undefined));
+				break;
+			}
 			case 'NOTE': contact.notes = [contact.notes, text(p)].filter(Boolean).join('\n'); break;
 			case 'CATEGORIES': case 'X-CATEGORIES': contact.groups.push(...fields(p.value, old, ',').filter((group) => group && !contact.groups.includes(group))); break;
 			case 'PHOTO': contact.photo ??= photoOf(p, old); break;
@@ -301,6 +337,10 @@ const otherOf = (p: Property, label: string | undefined): OtherProperty => ({
 	raw: p.value,
 	...(label ? { label } : {})
 });
+
+/** A logo, sound or key: something only a vCard can hold. */
+export const isFile = ({ params, raw }: OtherProperty): boolean => !!raw && (params.some(([key]) => key === 'ENCODING') || /^data:/i.test(raw));
+export const otherText = (other: OtherProperty): string => (isFile(other) ? '' : unescape(other.raw, false));
 
 function photoOf(p: Property, old: boolean): Contact['photo'] {
 	const data = /^data:([\w./+-]+)(?:;[^,]*)?;base64,(.+)$/is.exec(p.value.replace(/\\,/g, ',').replace(/\\;/g, ';'));
@@ -370,13 +410,14 @@ const encoder = new TextEncoder();
 function quoted(head: string, value: string): string {
 	let line = `${head};CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:`;
 	const lines: string[] = [];
-	for (const byte of encoder.encode(value.replace(/\r?\n/g, '\r\n'))) {
-		const piece = byte > 32 && byte < 127 && byte !== 61 ? String.fromCharCode(byte) : `=${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+	for (const byte of encoder.encode(value.replace(/\n/g, '\r\n'))) {
+		const spelt = `=${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+		const piece = byte > 32 && byte < 127 && byte !== 61 ? String.fromCharCode(byte) : spelt;
 		if (line.length + piece.length > 75) {
 			lines.push(`${line}=`);
-			line = '';
-		}
-		line += piece;
+			// Spelt out, the first letter of a line can't make it look like the next property, such as EMAIL:.
+			line = spelt;
+		} else line += piece;
 	}
 	return [...lines, line].join('\r\n');
 }
@@ -386,9 +427,12 @@ const PHONE_TYPES: Record<string, string> = { mobile: 'CELL', home: 'HOME', work
 export function writeVcard(contact: Contact, version: VcardVersion): string {
 	const old = version === '2.1';
 	const lines = ['BEGIN:VCARD', `VERSION:${version}`];
-	const escape = (text: string) => (old ? text.replace(/;/g, '\\;') : text.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1'));
-	const add = (head: string, value: string) => lines.push(old ? (/^[\x20-\x7e]*$/.test(value) ? `${head}:${value}` : quoted(head, value)) : foldLine(`${head}:${value}`));
-	const list = (values: string[]) => values.map(escape).join(';').replace(/;+$/, '');
+	const escape = (text: string) => (old ? text.replace(/;/g, '\\;') : text.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1'));
+	/** Every value passes here, so that a line break in one can never start another property. */
+	const add = (head: string, value: string) => {
+		const text = value.replace(/\r\n?/g, '\n');
+		lines.push(!old ? foldLine(`${head}:${text.replace(/\n/g, '\\n')}`) : /^[\x20-\x7e]*$/.test(text) ? `${head}:${text}` : quoted(head, text));
+	};
 	let items = 0;
 	const typed = (name: string, type: string, preferred: boolean, value: string, extra: string[] = []) => {
 		const words = type.split(' ');
@@ -410,20 +454,30 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 	else add('N', `;${escape(name)};;;`);
 	add('FN', escape(name));
 	if (contact.nickname) add('NICKNAME', escape(contact.nickname));
-	if (contact.company || contact.department) add('ORG', list([contact.company, contact.department]));
+	if (contact.company || contact.department) add('ORG', escape(contact.company) + (contact.department && `;${escape(contact.department)}`));
 	if (contact.title) add('TITLE', escape(contact.title));
 	for (const { value, type, preferred } of contact.phones) typed('TEL', type, !!preferred, escape(value));
 	for (const { value, type, preferred } of contact.emails) typed('EMAIL', type, !!preferred, escape(value), version === '4.0' ? [] : ['INTERNET']);
 	for (const a of contact.addresses) typed('ADR', a.type, false, [a.box, a.extra, a.street, a.city, a.region, a.postcode, a.country].map(escape).join(';'));
 	for (const { value, type } of contact.urls) typed('URL', type, false, version === '2.1' ? value : value.replace(/([,;])/g, '\\$1'));
-	const date = (text: string) => (version === '4.0' ? text.replace(/^(\d{4}|-)-(\d\d)-(\d\d)$/, (_, year: string, month: string, day: string) => `${year === '-' ? '--' : year}${month}${day}`) : text);
-	if (contact.birthday) {
-		// Before 4.0 a birthday needs a year. Apple's marker says that this one isn't real.
-		const noYear = /^--(\d\d-\d\d)$/.exec(contact.birthday);
-		if (noYear && version !== '4.0') add('BDAY;X-APPLE-OMIT-YEAR=1604', `1604-${noYear[1]}`);
-		else add('BDAY', date(contact.birthday));
+	const date = (head: string, text: string) => {
+		const [, year = '', month, day] = /^(\d{4}|-)-(\d\d)-(\d\d)$/.exec(text) ?? [];
+		if (!year) add(head, escape(text));
+		else if (version === '4.0') add(head, `${year === '-' ? '--' : year}${month}${day}`);
+		// Before 4.0 a date needs a year. Apple's marker says that this one isn't real.
+		else if (year === '-') add(`${head};X-APPLE-OMIT-YEAR=1604`, `1604-${month}-${day}`);
+		else add(head, text);
+	};
+	if (contact.birthday) date('BDAY', contact.birthday);
+	if (contact.anniversary) {
+		if (version === '4.0') date('ANNIVERSARY', contact.anniversary);
+		// Older versions have no property for it, so apps look for their own: Android, Outlook and, in 3.0, an iPhone.
+		else for (const head of ['ANNIVERSARY', 'X-ANNIVERSARY']) add(head, escape(contact.anniversary));
+		if (version === '3.0') {
+			date(`item${++items}.X-ABDATE`, contact.anniversary);
+			add(`item${items}.X-ABLabel`, '_$!<Anniversary>!$_');
+		}
 	}
-	if (contact.anniversary) add(version === '4.0' ? 'ANNIVERSARY' : 'X-ANNIVERSARY', date(contact.anniversary));
 	if (contact.groups.length) add('CATEGORIES', contact.groups.map(escape).join(','));
 	if (contact.notes) add('NOTE', escape(contact.notes));
 	if (contact.photo) {
@@ -444,7 +498,7 @@ export function writeVcard(contact: Contact, version: VcardVersion): string {
 		}).join('');
 		const head = (label && !old ? `item${++items}.` : '') + other + shown + (binary ? (old ? ';ENCODING=BASE64' : ';ENCODING=b') : '');
 		if (binary && old) lines.push(`${head}:`, ...(raw.match(/.{1,74}/g) ?? []).map((part) => ` ${part}`), '');
-		else add(head, raw.replace(/\r?\n/g, old ? '\r\n' : '\\n'));
+		else add(head, raw);
 		if (label && !old) add(`item${items}.X-ABLabel`, escape(label));
 	}
 	lines.push('END:VCARD');

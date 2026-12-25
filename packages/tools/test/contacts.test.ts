@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { read } from 'xlsx';
 import { foldLine } from '../src/lib/content-lines';
-import { contactRows, contactTable, contactsFromTable, findDuplicateContacts, guessColumns, mergeContacts, phoneKey, safeContactCell, sampleVcf } from '../src/lib/contacts';
+import { contactRows, contactTable, contactsFromTable, findDuplicateContacts, guessColumns, mergeContacts, notedForOutlook, phoneKey, safeContactCell, sampleVcf, type TableLayout } from '../src/lib/contacts';
 import { cellText, readBook, tableOf, writeWorkbook } from '../src/lib/sheets';
 import { emptyContact, parseVcards, writeVcard, writeVcards, type Contact, type VcardVersion } from '../src/lib/vcard';
 import { file } from './helpers';
@@ -54,6 +54,21 @@ describe('reading vCards', () => {
 		expect(result).toMatchObject({ cut: true, unread: [16] });
 		for (const text of ['', 'name,phone\nA,1', '\0\x01\x02']) expect(() => parseVcards(bytes(text)), text).toThrow(/No contacts were found/);
 	});
+
+	it('reads large photos without going through them again for every line', () => {
+		const photo = `/9j/${'A'.repeat(2_000_000)}`;
+		const start = performance.now();
+		for (const line of [`PHOTO;ENCODING=b;TYPE=JPEG:${photo}`, `PHOTO:data:image/jpeg;base64,${photo}`]) expect(parse(['FN:A', foldLine(line)]).photo).toEqual({ type: 'image/jpeg', data: photo });
+		expect(performance.now() - start).toBeLessThan(5000);
+	});
+
+	it('keeps what is dialled after a number, and a second nickname or job', () => {
+		const phones = parse(['FN:A', 'TEL:+91 20 1234 5678;123', 'TEL:+912012345678\\,\\,123#', 'TEL:tel:+91-20-1234;phone-context=x']).phones;
+		expect(phones.map(({ value }) => value)).toEqual(['+91 20 1234 5678;123', '+912012345678,,123#', '+91-20-1234']);
+		const twice = parse(['FN:A', 'NICKNAME:Anu', 'NICKNAME:Anu', 'NICKNAME:Didi', 'ORG:Clinic;Sales', 'TITLE:Doctor', 'ORG:College', 'TITLE:Teacher']);
+		expect(twice).toMatchObject({ nickname: 'Anu', company: 'Clinic', department: 'Sales', title: 'Doctor' });
+		expect(twice.other.map(({ name, raw }) => `${name} ${raw}`)).toEqual(['NICKNAME Didi', 'ORG College', 'TITLE Teacher']);
+	});
 });
 
 describe('writing vCards', () => {
@@ -85,6 +100,35 @@ describe('writing vCards', () => {
 			expected.groups = ['Family', 'Old', 'friends'];
 		}
 		expect(back).toEqual(expected);
+		expect(parseVcards(bytes(writeVcard(make({ name: 'A', company: 'Rao & Sons;' }), version))).contacts[0]).toMatchObject({ company: 'Rao & Sons;', department: '' });
+	});
+
+	it.each(['3.0', '4.0'] as VcardVersion[])('never lets a line break out of its field in version %s', (version) => {
+		const broken = 'x\rTEL:1\r\nEMAIL:evil@example.net\nend';
+		const text = broken.replace(/\r\n?/g, '\n');
+		const card = writeVcard(make({ name: 'A', birthday: broken, anniversary: broken, notes: broken, urls: [{ value: broken, type: 'other' }], photo: { url: `https://x.example/${broken}` }, other: [{ name: 'X-A', params: [['TYPE', broken]], raw: broken }] }), version);
+		expect(card).not.toMatch(/\r(?!\n)|[^\r]\n/);
+		expect(parseVcards(bytes(card)).contacts[0]).toMatchObject({ phones: [], emails: [], birthday: text, anniversary: text, notes: text, urls: [{ value: text }], photo: { url: `https://x.example/${text}` }, other: [{ raw: text.replace(/\n/g, '\\n') }] });
+	});
+
+	it('never lets a split line pass for another property in version 2.1', () => {
+		// Long values go over several lines, and one of these breaks right before EMAIL.
+		for (let n = 1; n < 75; n++) {
+			const notes = `${'x'.repeat(n)}\nEMAIL:evil@example.net`;
+			const card = writeVcard(make({ name: 'A', notes }), '2.1');
+			expect(parseVcards(bytes(card)).contacts[0], String(n)).toMatchObject({ notes, emails: [] });
+			expect(Math.max(...card.split('\r\n').map((line) => line.length))).toBeLessThan(77);
+		}
+	});
+
+	it('has nicknames and anniversaries where phones and Outlook look for them', () => {
+		const card = (version: VcardVersion) => writeVcard(make({ name: 'A', anniversary: '--02-01' }), version).split('\r\n');
+		expect(card('3.0')).toEqual(expect.arrayContaining(['ANNIVERSARY:--02-01', 'X-ANNIVERSARY:--02-01', 'item1.X-ABDATE;X-APPLE-OMIT-YEAR=1604:1604-02-01', 'item1.X-ABLabel:_$!<Anniversary>!$_']));
+		expect(card('2.1')).toEqual(expect.arrayContaining(['ANNIVERSARY:--02-01', 'X-ANNIVERSARY:--02-01']));
+		expect(parse(card('3.0').slice(1, -2))).toMatchObject({ anniversary: '--02-01', other: [] });
+		expect(parse(['FN:A', 'X-MS-ANNIVERSARY;VALUE=DATE:20100201'])).toMatchObject({ anniversary: '2010-02-01', other: [] });
+		const android = (kind: string) => `X-ANDROID-CUSTOM:vnd.android.cursor.item/${kind};;;;`;
+		expect(parse(['VERSION:2.1', 'N:Rao;Asha', android('nickname;Anu;1'), android('contact_event;2010-02-01;1'), android('relation;Ravi;14')])).toMatchObject({ nickname: 'Anu', anniversary: '2010-02-01', other: [{ raw: 'vnd.android.cursor.item/relation;Ravi;14;;;;' }] });
 	});
 
 	it('writes names nobody split, birthdays without a year and properties it has no field for', async () => {
@@ -110,7 +154,7 @@ describe('tables', () => {
 		const book = tableOf((await readBook({ name: 'c.xlsx', type: '', blob })).sheets[0]!);
 		const back = contactsFromTable(book.rows.map((row) => row.map(cellText)), guessColumns(book.headers), book.numbers);
 		expect(back.contacts.map(({ other: _o, ...c }) => c)).toEqual(contacts.map(({ other: _o, ...c }) => ({ ...c, phones: c.phones.map(({ value, type }) => ({ value, type })) })));
-		expect(['+91 98765 43210', '+91-20-1234', '0042', '=1+1', '+1+cmd|x', '-5', '@a'].map(safeContactCell)).toEqual(['+91 98765 43210', '+91-20-1234', '0042', "'=1+1", "'+1+cmd|x", '-5', "'@a"]);
+		expect(['+91 98765 43210', '+91-20-1234 ext. 5', '0042', '=1+1', '+1+cmd|x', '-5', '@a'].map(safeContactCell)).toEqual(['+91 98765 43210', '+91-20-1234 ext. 5', '0042', "'=1+1", "'+1+cmd|x", '-5', "'@a"]);
 	});
 
 	it('writes and reads the columns of Google Contacts and Outlook', () => {
@@ -125,10 +169,71 @@ describe('tables', () => {
 			expect(first!.addresses).toEqual([expect.objectContaining({ type: 'work', street: '12 MG Road', city: 'Pune', region: 'Maharashtra', postcode: '411001', country: 'India' })]);
 			expect(second).toMatchObject({ given: 'रवि', family: 'पाटील' });
 		}
-		const crowded = make({ name: 'A', phones: Array.from({ length: 13 }, (_, i) => ({ value: `${i}`.padStart(7, '1'), type: 'work' })), photo: { url: 'https://x.example/a.png' } });
-		const outlook = contactTable([crowded], 'outlook');
-		expect(outlook.left).toEqual({ photos: 1, phones: 2, emails: 0, other: 0 });
-		expect(outlook.rows[0]!.filter((cell) => /^1{4,}\d+$/.test(cell))).toHaveLength(11);
+	});
+
+	/** What each layout says about one contact, by its headings. */
+	const cells = (contact: Contact, layout: TableLayout) => {
+		const { headers, rows } = contactTable([contact], layout);
+		return Object.fromEntries(headers.map((heading, i) => [heading, rows[0]![i]!]).filter(([, value]) => value));
+	};
+
+	it('has a place for every detail in each layout', () => {
+		const full = parse([
+			'N:Sharma;Anita;;;', 'FN:Anita Sharma', 'NICKNAME:Anu', 'ROLE:Paediatrician', 'IMPP;X-SERVICE-TYPE=Skype:skype:anita', 'item1.X-ABRELATEDNAMES:Ravi', 'item1.X-ABLabel:_$!<Spouse>!$_', 'GEO:18.52;73.85', 'X-ANDROID-CUSTOM:vnd.android.cursor.item/relation;Asha;13;;;', 'UID:42', 'CLASS:PUBLIC', 'MAILER:Microsoft Exchange', 'X-SHARED-PHOTO-DISPLAY-PREF:ALWAYS_ASK',
+			'X-ANNIVERSARY:2010-02-01', 'BDAY:--0315', 'URL:https://a.example', 'item3.URL:https://b.example', 'item3.X-ABLabel:Blog', 'ADR;TYPE=HOME:;;1 Old Road;Pune;;411001;India', 'ADR;TYPE=HOME:;;2 New Road;Nashik;;422001;India', 'item2.TEL:100', 'item2.X-ABLabel:Front desk', ...Array.from({ length: 5 }, (_, i) => `TEL;TYPE=WORK:020 2612 000${i}`)
+		]);
+		const others = { Role: 'Paediatrician', 'Chat (skype)': 'skype:anita', 'Relation (Spouse)': 'Ravi', Location: '18.52;73.85', 'Relation (Sister)': 'Asha' };
+		const numbered = (type: (n: number) => string, value: (n: number) => string) => Object.fromEntries(Object.entries(others).flatMap(([name, text], i) => [[type(i + 1), name], [value(i + 1), text]]));
+		const plain = cells(full, 'plain');
+		expect(plain).toMatchObject({ Nickname: 'Anu', 'Phone 1 type': 'Front desk', 'Website 2': 'https://b.example', 'Address 2 city': 'Nashik', Birthday: '--03-15', Anniversary: '2010-02-01', ...numbered((n) => `Detail ${n} type`, (n) => `Detail ${n}`) });
+		const google = cells(full, 'google');
+		expect(google).toMatchObject({ Nickname: 'Anu', 'Website 2 - Value': 'https://b.example', 'Address 2 - City': 'Nashik', Birthday: '--03-15', 'Event 1 - Label': 'Anniversary', 'Event 1 - Value': '2010-02-01', ...numbered((n) => `Custom Field ${n} - Label`, (n) => `Custom Field ${n} - Value`) });
+
+		// A fifth work number isn't a home number or a fax: what fits nowhere is in the notes.
+		const outlook = cells(full, 'outlook');
+		expect(outlook).toMatchObject({ 'Other Phone': '100', 'Business Phone 2': '020 2612 0001', 'Primary Phone': '020 2612 0002', Anniversary: '2010-02-01', 'Web Page': 'https://a.example' });
+		expect(Object.keys(outlook).filter((heading) => /Phone|Fax|Birthday/.test(heading))).toHaveLength(4);
+		expect(outlook.Notes!.split('\n')).toEqual([
+			'Phone (Front desk): 100', 'Phone (work): 020 2612 0003', 'Phone (work): 020 2612 0004', 'Address (home): 2 New Road, Nashik, 422001, India', 'Website (Blog): https://b.example', 'Nickname: Anu', 'Birthday: 15 March', ...Object.entries(others).map(([name, text]) => `${name}: ${text}`)
+		]);
+		expect(notedForOutlook([full, ...contacts])).toBe(1);
+
+		for (const table of [plain, google]) {
+			const back = contactsFromTable([Object.values(table)], guessColumns(Object.keys(table)), [2]).contacts[0]!;
+			expect(back).toMatchObject({ birthday: '--03-15', anniversary: '2010-02-01', nickname: 'Anu', urls: [{ type: 'other' }, { value: 'https://b.example', type: 'Blog' }] });
+			expect(back.notes.split('\n')).toEqual(Object.entries(others).map(([name, text]) => `${name}: ${text}`));
+		}
+	});
+
+	it('makes every number, email address and website in a cell one of its own', () => {
+		const read = (field: 'phone' | 'email' | 'url', text: string) => contactsFromTable([['A', text]], [{ field: 'name' }, { field }], [2]).contacts[0]![`${field}s` as const].map(({ value }) => value);
+		for (const between of [' / ', ',', '; ', '\r\n', '\n\n']) expect(read('phone', `98765 43210${between}91234 56780`), between).toEqual(['98765 43210', '91234 56780']);
+		expect(read('phone', '9876543210 +91 91234 56780')).toEqual(['9876543210', '+91 91234 56780']);
+		// These are one number each: a town's code, the last digits of other lines, an extension, a pause.
+		for (const one of ['0172/270123', '+49 201/123456', '020-26541234/35', '+91 20 1234 5678;123', '+912012345678,,12345678#', '+912012345678,,12345678', '+91 9876543210', '100']) expect(read('phone', one)).toEqual([one]);
+		expect(read('email', 'a@example.com, b@example.com')).toEqual(['a@example.com', 'b@example.com']);
+		expect(read('url', 'https://a.example/x,y\nb.example')).toEqual(['https://a.example/x,y', 'b.example']);
+	});
+
+	it('reads birthdays the way the table writes them, and never makes one up', () => {
+		const now = { y: 2026, m: 12, d: 25 };
+		const read = (texts: string[], order?: 'dmy' | 'mdy') => contactsFromTable(texts.map((text) => ['A', text]), [{ field: 'name' }, { field: 'birthday' }], texts.map((_, i) => i + 2), order, now);
+		const birthdays = (texts: string[], order?: 'dmy' | 'mdy') => read(texts, order).contacts.map(({ birthday }) => birthday);
+		expect(birthdays(['15/03/1984', '1984-03-15 00:00', 'Thu, 15 Mar 1984', '15/3/84', '1/2/26', '26/12/26', '15 March', "'--03-15", '29/02'])).toEqual(['1984-03-15', '1984-03-15', '1984-03-15', '1984-03-15', '2026-02-01', '1926-12-26', '--03-15', '--03-15', '--02-29']);
+		// Outlook and Excel write a birthday that isn't there as a date.
+		const none = read(['0/0/00', '1900-01-00', '00/00/0000', '-', 'N/A']);
+		expect(none.contacts.map(({ birthday, notes }) => birthday + notes)).toEqual(['', '', '', '', '']);
+		expect(none.unread).toEqual([]);
+		const odd = read(['31/02/1984', 'soon', '1984']);
+		expect(odd.contacts.map(({ birthday, notes }) => [birthday, notes])).toEqual([['', 'Birthday: 31/02/1984'], ['', 'Birthday: soon'], ['', 'Birthday: 1984']]);
+		expect(odd.unread.map(({ row }) => row)).toEqual([2, 3, 4]);
+
+		expect(read(['3/4/1984']).dates).toBe('unclear');
+		expect([birthdays(['3/4/1984'], 'dmy'), birthdays(['3/4/1984'], 'mdy')]).toEqual([['1984-04-03'], ['1984-03-04']]);
+		// Some rows one way and some the other: only what can't be misread counts.
+		const mixed = read(['25/12/1984', '12/25/1984', '3/4/1984']);
+		expect(mixed.contacts.map(({ birthday }) => birthday)).toEqual(['1984-12-25', '1984-12-25', '']);
+		expect(mixed).toMatchObject({ dates: 'mixed', unread: [{ row: 4, text: '3/4/1984' }] });
 	});
 
 	it('recognises the headings people use, and warns about numbers Excel has shortened', () => {
@@ -162,8 +267,20 @@ describe('duplicates', () => {
 			make({ name: 'Ravi', phones: [{ value: '100', type: 'other' }] }), make({ name: 'Someone', emails: [{ value: 'a@example.com', type: 'other' }] }), make({ name: 'Meera  Rao' }), make({ name: 'meera rao' })
 		];
 		expect(findDuplicateContacts(list)).toEqual([
-			{ members: [0, 2, 4], shared: ['phone', 'email'], identical: false }, { members: [1, 3], shared: ['name'], identical: true }, { members: [5, 6], shared: ['name'], identical: false }
+			{ members: [0, 2, 4], likely: [0, 2], shared: ['phone', 'email'], identical: false }, { members: [1, 3], likely: [1, 3], shared: ['name'], identical: true }, { members: [5, 6], likely: [5, 6], shared: ['name'], identical: false }
 		]);
+	});
+
+	it('doesn’t take everyone who shares a number for one person', () => {
+		const likely = (...names: string[]) => findDuplicateContacts(names.map((name) => make({ name, phones: [{ value: '020 2612 3456', type: 'work' }] })))[0]!.likely.map((i) => names[i]);
+		expect(likely('Asha Rao', 'Ravi Kumar', 'Meera Iyer')).toEqual([]);
+		expect(likely('Asha Rao', 'Ravi Rao')).toEqual([]);
+		expect(likely('Rao', 'Asha Rao')).toEqual([]);
+		expect(likely('Ravi Kumar', 'Asha', 'Dr. Asha Rao')).toEqual(['Asha', 'Dr. Asha Rao']);
+		expect(likely('P. Rao', 'Priya Rao')).toEqual(['P. Rao', 'Priya Rao']);
+		// An initial or a number without a name that fits two people could be either.
+		expect(likely('P. Rao', 'Priya Rao', 'Pradeep Rao')).toEqual([]);
+		expect(likely('', 'Asha Rao', 'Ravi Kumar')).toEqual([]);
 	});
 
 	it('merges without losing anything', () => {
@@ -178,6 +295,16 @@ describe('duplicates', () => {
 		expect(moved).toEqual(['Name: Anita', 'Company: Hospital']);
 		expect(contact.notes).toBe('Calls after 6\nName: Anita\nCompany: Hospital');
 		expect([a, b]).toEqual(before);
+	});
+
+	it('keeps extensions, labels and other addresses of the same site when merging', () => {
+		const { contact } = mergeContacts([
+			make({ name: 'A', phones: [{ value: '020 1234 5678', type: 'work' }, { value: '91234 56780', type: 'mobile' }], urls: [{ value: 'https://Example.com/Ab', type: 'other' }] }),
+			make({ name: 'A', phones: [{ value: '+91 20 1234 5678 ext. 12', type: 'work' }, { value: '+91 20 1234 5678', type: 'Clinic' }, { value: '98765 43210 / 91234 56780', type: 'mobile' }], urls: [{ value: 'https://example.com/ab', type: 'other' }, { value: 'https://example.com/Ab/', type: 'other' }] })
+		]);
+		expect(contact.phones).toEqual([{ value: '+91 20 1234 5678', type: 'work' }, { value: '91234 56780', type: 'mobile' }, { value: '+91 20 1234 5678 ext. 12', type: 'work' }, { value: '98765 43210 / 91234 56780', type: 'mobile' }]);
+		expect(contact.urls.map(({ value }) => value)).toEqual(['https://Example.com/Ab', 'https://example.com/ab']);
+		expect(contact.notes).toBe('Phone (Clinic): +91 20 1234 5678');
 	});
 });
 

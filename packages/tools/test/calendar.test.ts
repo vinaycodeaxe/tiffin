@@ -169,6 +169,9 @@ describe('checking an .ics file', () => {
 		const report = check(calendar(...block('DTSTART:20260302T090000Z', 'DURATION:PT1H', 'RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1;COUNT=4', 'EXDATE:20260406T090000Z')));
 		expect(renderMessage(report.events[0]!.repeats)).toBe('Every month on the first Monday, 4 times');
 		expect(report.events[0]!.next.map((n) => n.start)).toEqual(['2026-03-02 09:00', '2026-05-04 09:00', '2026-06-01 09:00']);
+		const [twice] = check(calendar(...block('DTSTART:20260302T090000Z', 'DURATION:PT1H', 'RRULE:FREQ=WEEKLY;BYDAY=MO,MO;COUNT=3'))).events;
+		expect(renderMessage(twice!.repeats)).toBe('Every week on Monday, 3 times');
+		expect(twice!.next.map((n) => n.start)).toEqual(['2026-03-02 09:00', '2026-03-09 09:00', '2026-03-16 09:00']);
 		const complex = check(calendar(...block('DTSTART:20260302T090000Z', 'DURATION:PT1H', 'RRULE:FREQ=YEARLY;BYWEEKNO=10;BYDAY=MO')));
 		expect(complex.events[0]).toMatchObject({ repeats: 'FREQ=YEARLY;BYWEEKNO=10;BYDAY=MO', next: [] });
 		expect(complex.said).toEqual([]);
@@ -206,8 +209,19 @@ describe('events from a table', () => {
 		expect(check(writeCalendar(events, NOW)).said).toEqual([]);
 	});
 
+	it('takes Start and End for times when that’s what the cells hold', () => {
+		const rows = [['Yoga', '3 March 2026', '7:00', '8:00 am'], ['Rent', '5 March 2026', '', '']];
+		const fields = guessEventColumns(['Event', 'Date', 'Start', 'End'], rows);
+		expect(fields).toEqual(['title', 'startDate', 'startTime', 'endTime']);
+		const { events, problems } = eventsFromTable(rows, fields, { order: 'dmy', zone: '', numbers: [2, 3] });
+		expect(problems).toEqual([]);
+		expect(events).toMatchObject([{ startDate: '2026-03-03', startTime: '07:00', endTime: '08:00' }, { startDate: '2026-03-05', allDay: true }]);
+		expect(guessEventColumns(['Event', 'From', 'To'], [['Trip', '3 March 2026', '5 March 2026 18:00']])).toEqual(['title', 'startDate', 'endDate']);
+	});
+
 	it('works out the order of dates, or says that it can’t', () => {
 		expect([['2026-03-04'], ['03/04/2026'], ['03/04/2026', '25/12/2026'], ['3/25/26', '03/04/2026'], ['25/12/2026', '12/25/2026']].map((v) => dateOrder(v))).toEqual(['clear', 'unclear', 'dmy', 'mdy', 'mixed']);
+		expect([['Wed 3/4/2026'], ['Thursday, 3/5/2026 9:00 AM'], ['Wed 3/4/2026', 'Fri 12/25/2026'], ['5/5/2026']].map((v) => dateOrder(v))).toEqual(['unclear', 'unclear', 'mdy', 'clear']);
 		const read = (date: string, order: 'dmy' | 'mdy' = 'dmy') => eventsFromTable([['x', date]], ['title', 'startDate'], { order, zone: '', numbers: [2] }).events[0]?.startDate;
 		expect(['4/3/26', '04.03.2026', '4 Mar 2026', '4th March, 2026', 'Wed, 4-Mar-26', '20260304', '2026/3/4'].map((d) => read(d))).toEqual(Array(7).fill('2026-03-04'));
 		expect([read('3/4/2026', 'mdy'), read('March 4, 2026'), read('31/02/2026'), read('soon')]).toEqual(['2026-03-04', '2026-03-04', undefined, undefined]);
@@ -222,6 +236,16 @@ describe('events from a table', () => {
 		const { events, problems } = read('sí', '09:00');
 		expect(events).toEqual([]);
 		expect(renderMessage(problems[0]!.message)).toBe('The all-day value “sí” can’t be read. Write yes or no in English.');
+	});
+
+	it('ends an all-day event the day before, when it ends at midnight as in Outlook’s files', () => {
+		const fields = guessEventColumns(['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event']);
+		const last = (...row: string[]) => eventsFromTable([['Trip', ...row]], fields, { order: 'mdy', zone: '', numbers: [2] }).events[0]!.endDate;
+		expect(last('1/26/2026', '12:00:00 AM', '1/27/2026', '12:00:00 AM', 'True')).toBe('2026-01-26');
+		expect(last('1/26/2026', '12:00:00 AM', '1/29/2026', '12:00:00 AM', 'True')).toBe('2026-01-28');
+		expect(last('1/26/2026', '', '1/27/2026', '', 'True')).toBe('2026-01-27');
+		expect(last('1/26/2026', '12:00:00 AM', '1/26/2026', '12:00:00 AM', 'True')).toBe('2026-01-26');
+		expect(last('1/26/2026', '12:00:00 AM', '1/27/2026', '12:00:00 AM', 'False')).toBe('2026-01-27');
 	});
 
 	it('reports each row it cannot use and keeps the rest', () => {
