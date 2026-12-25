@@ -226,8 +226,8 @@
 				title={tr('At least 3 characters')}
 				maxlength="200"
 				required
-				aria-label={tr('Your name, email or account number')}
-				placeholder={tr('Your name, email or account number')}
+				aria-label={tr('Your name, email or number')}
+				placeholder={tr('Your name, email or number')}
 				bind:value={find}
 			/>
 			<Button type="submit" icon="search" disabled={busy}>{tr('Search')}</Button>

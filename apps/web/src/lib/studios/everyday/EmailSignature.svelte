@@ -14,7 +14,6 @@
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
-	import Segmented from '#lib/ui/Segmented.svelte';
 	import Rows from '../business/Rows.svelte';
 	import { evaluate } from '../data/desk';
 	import Desk from '../maths/Desk.svelte';
@@ -228,6 +227,13 @@
 					bind:value={() => details.logoWidth, (v) => (details.logoWidth = v ?? 0)}
 				/>
 			</label>
+			<label>
+				{tr('Logo position')}
+				<select class="input" bind:value={details.layout}>
+					<option value="side">{tr('Beside the text')}</option>
+					<option value="stacked">{tr('Above the text')}</option>
+				</select>
+			</label>
 		{/if}
 		<label>
 			{tr('Font')}
@@ -240,16 +246,6 @@
 			<input class="input colour" type="color" bind:value={details.accent} />
 		</label>
 	</div>
-	{#if details.logo.trim()}
-		<Segmented
-			label={tr('Logo position')}
-			bind:value={details.layout}
-			options={[
-				{ value: 'side', label: 'Beside the text' },
-				{ value: 'stacked', label: 'Above the text' }
-			]}
-		/>
-	{/if}
 	{#snippet actions()}
 		<Button icon="wand-sparkles" onclick={() => (details = sampleSignature())}>
 			{tr('Try example')}

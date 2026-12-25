@@ -113,7 +113,7 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 
 	// Keeping what the site sent back leaves a name in the file, which searching finds and removes.
 	await page.getByRole('checkbox', { name: /^Also remove what the websites sent back/ }).uncheck();
-	const search = page.getByLabel('Your name, email or account number');
+	const search = page.getByLabel('Your name, email or number');
 	await search.fill('asha canary');
 	await panel.getByRole('button', { name: 'Search' }).click();
 	await expect(panel).toContainText('“asha canary” is still in the file. Times found: 1');

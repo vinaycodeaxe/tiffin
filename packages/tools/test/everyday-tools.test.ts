@@ -315,6 +315,12 @@ describe('email signatures', () => {
 		expect(make({ name: '1. Asha (سارة)' }).html).not.toContain('rtl');
 	});
 
+	it('puts the logo beside the text or above it', () => {
+		const cells = (layout: SignatureDetails['layout']) => elements(make({ layout }).preview)[0]!.inside.map((tr) => elements(tr)[0]!.inside.length);
+		expect(cells('side')).toEqual([2]);
+		expect(cells('stacked')).toEqual([1, 1]);
+	});
+
 	it('leaves out empty lines and works with only a name', () => {
 		const { html, text } = makeSignature({ ...blankSignature(), name: ' Asha ' });
 		expect(text).toBe('Asha');

@@ -129,14 +129,18 @@
 	});
 
 	let table = $state<HTMLElement>();
-	// Show the suggested time first, not midnight. Choosing another row doesn't move the table.
+	// Show the suggested time first, not midnight, with a whole row under the headings.
+	// Choosing another row doesn't move the table.
 	$effect(() => {
 		if (!plan.result || !table) return;
 		const near = plan.result.day.hours.findLastIndex((ms) => ms <= untrack(() => at));
-		const row = table.querySelectorAll<HTMLElement>('tbody tr')[near];
-		if (!row) return;
-		const above = row.getBoundingClientRect().top - table.getBoundingClientRect().top;
-		table.scrollTop += above - table.clientHeight / 2;
+		const hours = [...table.querySelectorAll<HTMLElement>('tbody tr')];
+		const suggested = hours[near];
+		if (!suggested) return;
+		const headings = hours[0]!.offsetTop;
+		const middle = suggested.offsetTop - table.clientHeight / 2;
+		const top = hours.findLast((hour) => hour.offsetTop - headings <= middle) ?? hours[0]!;
+		table.scrollTop = top.offsetTop - headings;
 	});
 
 	function reset() {
@@ -336,9 +340,17 @@
 		gap: 4px;
 		white-space: nowrap;
 	}
+	/* As tall as the buttons in the first column, so times line up along each row. */
+	.cell {
+		min-height: 28px;
+	}
+	dd {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: var(--s-2);
+	}
 	.fit {
 		align-items: baseline;
-		margin-inline-start: var(--s-1);
 		font-weight: 400;
 		color: var(--muted);
 	}

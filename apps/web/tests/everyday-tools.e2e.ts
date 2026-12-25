@@ -211,6 +211,10 @@ test('email signature copies formatted text, escapes everything and never loads 
 	// A tap on a link in the preview would lose what was typed.
 	await expect(preview).toContainText('LinkedIn');
 	await expect(preview.getByRole('link')).toHaveCount(0);
+	const rows = preview.locator('table').first().locator(':scope > tr');
+	await expect(rows).toHaveCount(1);
+	await page.getByRole('combobox', { name: 'Logo position' }).selectOption('Above the text');
+	await expect(rows).toHaveCount(2);
 	await button(page, 'Copy signature').click();
 	await expect(root).toHaveAttribute('data-html', /<img src="https:&#47;|<img src="https:\/\//);
 	await expect(root).toHaveAttribute('data-text', /Asha Rao\nHead of Design, Example Studio/);
