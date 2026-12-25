@@ -2,7 +2,7 @@
 import { ToolError, type TFile } from '@tiffin/core';
 import {
 	cellText,
-	findHeader,
+	headerOf,
 	headingText,
 	loadXlsx,
 	readBook,
@@ -57,6 +57,8 @@ export interface SheetRef {
 	header: number;
 	/** Leave out the rows and columns that the sheet hides. */
 	visible?: boolean;
+	/** Repeat the numbers in merged cells on every row they cover. */
+	repeat?: boolean;
 }
 
 export interface SheetInfo {
@@ -74,6 +76,8 @@ export interface SheetInfo {
 	/** Rows and columns that the sheet hides and that aren't blank. */
 	hiddenRows: number;
 	hiddenColumns: number;
+	/** For each column, the merged cells with a number that belongs to more rows than the first. */
+	mergedNumbers: number[];
 	/** The first rows of the sheet, to choose the headings from. */
 	top: string[];
 }
@@ -92,25 +96,29 @@ function sheetAt({ book, sheet }: Pick<SheetRef, 'book' | 'sheet'>) {
 
 /** `group` is the column that a table is split by. It only matters where cells are merged. */
 export function tableAt(ref: SheetRef, group?: number): SheetTable {
-	const { header, visible } = ref;
+	const { header, visible, repeat } = ref;
 	const sheet = sheetAt(ref);
 	const key = `${ref.book}:${ref.sheet}`;
-	const how = JSON.stringify([header, !!visible, sheet.merged?.length ? group : undefined]);
+	const merged = sheet.merged?.length ? [!!repeat, group] : [];
+	const how = JSON.stringify([header, !!visible, ...merged]);
 	const known = tables.get(key);
 	if (known?.how === how) return known.table;
-	const table = tableOf(sheet, header, { visible, group });
+	const table = tableOf(sheet, header, { visible, repeat, group });
 	tables.set(key, { how, table });
 	return table;
 }
+/** A list of people or events: a number in a merged cell is for every row it covers. */
+export const listAt = (ref: SheetRef) => tableAt({ ...ref, repeat: true });
 
-/** What a sheet holds when its headings are in the given row. */
-export function look(ref: SheetRef): SheetInfo {
+/** What a sheet holds when its headings are in the given row, or in the likeliest one. */
+export function look(ref: Omit<SheetRef, 'header'> & { header?: number }): SheetInfo {
 	const sheet = sheetAt(ref);
-	const { headers, rows } = tableAt(ref);
+	const header = ref.header ?? headerOf(sheet, ref.visible);
+	const { headers, rows, mergedNumbers = [] } = tableAt({ ...ref, header });
 	return {
 		name: sheet.name,
 		hidden: sheet.hidden,
-		header: ref.header,
+		header,
 		headers,
 		rows: rows.length,
 		uncalculated: sheet.uncalculated,
@@ -118,6 +126,7 @@ export function look(ref: SheetRef): SheetInfo {
 		damaged: sheet.damaged ?? 0,
 		hiddenRows: sheet.hiddenRows?.size ?? 0,
 		hiddenColumns: sheet.hiddenColumns?.size ?? 0,
+		mergedNumbers,
 		top: sheet.rows.slice(0, 30).map((row) =>
 			row
 				.map((cell) => headingText(cell).trim())
@@ -155,11 +164,7 @@ export async function open({
 		0
 	);
 	books.set(id, { ...book, cells });
-	return book.sheets.map(({ rows, hiddenRows }, i) => {
-		// A hidden row above the headings often holds other names for the same columns.
-		const seen = visible ? rows.map((row, r) => (hiddenRows?.has(r) ? [] : row)) : rows;
-		return look({ book: id, sheet: i, header: findHeader(seen), visible });
-	});
+	return book.sheets.map((_, sheet) => look({ book: id, sheet, visible }));
 }
 
 const texts = (rows: readonly (readonly Cell[])[]) => rows.map((row) => row.map(cellText));
@@ -186,7 +191,7 @@ export interface MergePlan {
 
 /** Matches the columns of all tables by name, and lists the ones that some tables don't have. */
 export function match({ sources }: { sources: SheetRef[] }) {
-	const columns = matchColumns(sources.map(tableAt));
+	const columns = matchColumns(sources.map((source) => tableAt(source)));
 	return unmatched(columns).map((column) => ({
 		key: column.key,
 		name: column.name,

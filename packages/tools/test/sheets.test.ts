@@ -1,10 +1,10 @@
-import { zipSync, strToU8, unzipSync } from 'fflate';
+import { zipSync, strFromU8, strToU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { read, utils, write, type BookType, type WorkSheet } from 'xlsx';
 import { compareTables, comparedColumns, comparisonRows, comparisonSheets, suggestKey, type CompareOptions } from '../src/lib/sheet-compare';
 import { applyChoices, collectSheets, combineChoices, matchColumns, mergeTables, unmatched } from '../src/lib/sheet-merge';
 import { MAX_PARTS, partNames, partRows, splitRows, suggestColumn, typedTable } from '../src/lib/sheet-split';
-import { cellText, columnKeys, findHeader, numberText, readBook, sheetNames, tableOf, wholeSheet, writeCsv, writeWorkbook, type Cell, type SheetTable } from '../src/lib/sheets';
+import { cellText, columnKeys, findHeader, headerOf, numberText, readBook, sheetNames, tableOf, wholeSheet, writeCsv, writeWorkbook, type Cell, type SheetTable, type TableOptions } from '../src/lib/sheets';
 import { file } from './helpers';
 
 const csv = (name: string, text: string | BlobPart) => file(name, 'text/csv', text);
@@ -34,6 +34,14 @@ const openDocument = (tables: string, styles = '') => {
 	}).slice());
 };
 const odsCell = (text: string, more = '') => `<table:table-cell office:value-type="string"${more}><text:p>${text}</text:p></table:table-cell>`;
+
+/** An Excel file with a cell or two, and one part of it changed. */
+async function altered(name: 'book.xlsx' | 'book.xlsb', part: string, change: (bytes: Uint8Array) => Uint8Array) {
+	const bytes = new Uint8Array(await workbook({ S: [['a', 'b'], [1, 2]] }, { bookType: name === 'book.xlsx' ? 'xlsx' : 'xlsb' }).blob.arrayBuffer());
+	const parts = unzipSync(bytes);
+	return file(name, '', zipSync({ ...parts, [part]: change(parts[part]!) }).slice());
+}
+const sheetXml = (change: (xml: string) => string) => altered('book.xlsx', 'xl/worksheets/sheet1.xml', (bytes) => strToU8(change(strFromU8(bytes))));
 
 describe('reading spreadsheets', () => {
 	const rows = [['PIN', 'Member', 'Joined', 'Seen', 'Slot', 'Hours', 'Share', 'Sum'], [42, 1234567890123456, 45000, 45000.5, 0.75, 1.5, 0.25, 0.1 + 0.2], ['0042', '00918', 45001, 45001, 0.5, 0.5, 1, 7]];
@@ -114,6 +122,8 @@ describe('reading spreadsheets', () => {
 		expect((await read(late)).at(-1)).toEqual(['é', '1']);
 		// The first two letters of a ZIP file don't make this list a workbook.
 		expect(await read('PK Sharma,9\n')).toEqual([['PK Sharma', '9']]);
+		// Tabs with the first heading left blank, called .xls: neither a workbook nor in another alphabet.
+		expect(await read('\tJan\nपुणे\t007\n', 'sales.xls')).toEqual([['', 'Jan'], ['पुणे', '007']]);
 		// Websites that call a web page .xls: the zeros are text there and stay.
 		expect(await read('<html><body><table><tr><th>PIN</th></tr><tr><td>007</td></tr></table></body></html>', 'bank.xls')).toEqual([['PIN'], ['007']]);
 	});
@@ -172,6 +182,12 @@ describe('reading spreadsheets', () => {
 		expect(sheets.map((sheet) => sheet.hidden)).toEqual([false, true]);
 	});
 
+	it('knows a formula without a result in an OpenDocument file from one whose result is blank', async () => {
+		const formula = (more: string) => `<table:table-cell table:formula="of:=IF([.A1]=&quot;&quot;;1;&quot;&quot;)"${more}`;
+		const { sheets } = await readBook(openDocument(`<table:table table:name="S"><table:table-row>${odsCell('x')}${formula(' office:value-type="string" office:string-value=""><text:p/></table:table-cell>')}${formula('/>').repeat(2)}</table:table-row></table:table>`));
+		expect(sheets[0]!.uncalculated).toBe(2);
+	});
+
 	it('stops at files that are small but would fill the memory', async () => {
 		const wide = tableOf((await readBook(csv('stray.csv', 'a,b\n' + '1,2\n'.repeat(4000) + ','.repeat(4000) + 'x'))).sheets[0]!);
 		expect(wide.headers).toEqual(['a', 'b', 'Column 4001']);
@@ -181,12 +197,37 @@ describe('reading spreadsheets', () => {
 		expect(page.sheets[0]!.rows[0]).toHaveLength(1001);
 		await expect(readBook(openDocument(`<table:table table:name="S"><table:table-row>${odsCell('x', ' table:number-columns-repeated="1000000000"')}</table:table-row></table:table>`))).rejects.toThrow(/past 2,000,000 cells/);
 
-		const book = new Uint8Array(await workbook({ S: [['a']] }).blob.arrayBuffer());
-		const zip = zipSync({ ...unzipSync(book), 'xl/media/image1.png': new Uint8Array(12 * 1048576) }).slice();
-		// The ZIP's directory says that the 12 MB part, its last, is empty.
+		await expect(sheetXml((xml) => xml.replace('<sheetData>', `$&<row r="9">${'<c/>'.repeat(4001)}</row>`)).then((book) => readBook(book, { cells: 1000 }))).rejects.toThrow(/past 1,000 cells/);
+		await expect(sheetXml((xml) => xml.replace('<sheetData>', '<cols><col min = "1" max = "20000" hidden="1"/></cols>$&')).then(readBook)).rejects.toThrow(/has 20,000 columns/);
+		// 0x3c gives the first and the last column of a range, 0x1ee the cells of a link.
+		const record = (type: number[], ...numbers: number[]) => {
+			const data = new Uint8Array(new Uint32Array(numbers).buffer);
+			return altered('book.xlsb', 'xl/worksheets/sheet1.bin', (part) => Uint8Array.from([...part.slice(0, 3), ...type, data.length, ...data, ...part.slice(3)]));
+		};
+		await expect(record([0x3c], 0, 20_000, 2340, 0, 0).then(readBook)).rejects.toThrow(/Couldn’t read/);
+		// A link can cover a whole sheet. It isn't needed, so it takes no room.
+		for (const link of ['ref="A1:XFD1048576"', 'ref = "A1:XFD1048576"', "REF='A1:XFD1048576'"]) {
+			const book = await readBook(await sheetXml((xml) => xml.replace('</sheetData>', `$&<hyperlinks><hyperlink ${link} location="A1"/></hyperlinks>`)));
+			expect(texts(book.sheets[0]!.rows)).toEqual([['a', 'b'], ['1', '2']]);
+		}
+		const linked = await readBook(await record([0xee, 3], 0, 1_048_575, 0, 16_383, 0, 0, 0, 0));
+		expect(texts(linked.sheets[0]!.rows)).toEqual([['a', 'b'], ['1', '2']]);
+		await expect(readBook(openDocument(`<table:table table:name="S"><table:table-row>${odsCell('x', ' table:formula="of:=1>0" table:NUMBER-columns-repeated="1000000000"')}</table:table-row></table:table>`))).rejects.toThrow(/past 2,000,000 cells/);
+
+		const zip = zipSync({ ...unzipSync(new Uint8Array(await workbook({ S: [['a']] }).blob.arrayBuffer())), 'xl/more.xml': new Uint8Array(12 * 1048576) }).slice();
+		await expect(readBook(file('bomb.xlsx', '', zip.slice()), { bytes: 1048576 })).rejects.toThrow(/past 2,000,000 cells/);
+		// If the ZIP's directory says that this part, its last, is empty, then it stays empty.
 		const entry = Buffer.from(zip.buffer).lastIndexOf('PK\x01\x02');
 		new DataView(zip.buffer).setUint32(entry + 24, 0, true);
-		await expect(readBook(file('bomb.xlsx', '', zip), { bytes: 1048576 })).rejects.toThrow(/past 2,000,000 cells/);
+		expect((await readBook(file('bomb.xlsx', '', zip), { bytes: 1048576 })).sheets).toHaveLength(1);
+	});
+
+	it('reads a workbook whose theme and colours are unusual', async () => {
+		const parts = unzipSync(new Uint8Array(await workbook({ S: [['a'], [5]] }).blob.arrayBuffer()));
+		const styles = strFromU8(parts['xl/styles.xml']!).replace(/<fonts[\s\S]*<\/fonts>/, '<fonts count="1"><font><color theme="14"/></font></fonts>');
+		const theme = strToU8('<ns0:theme xmlns:ns0="http://schemas.openxmlformats.org/drawingml/2006/main"/>');
+		const book = await readBook(file('book.xlsx', '', zipSync({ ...parts, 'xl/styles.xml': strToU8(styles), 'xl/theme/theme1.xml': theme }).slice()));
+		expect(texts(book.sheets[0]!.rows)).toEqual([['a'], ['5']]);
 	});
 
 	it('explains files it cannot use instead of reading part of them', async () => {
@@ -195,6 +236,7 @@ describe('reading spreadsheets', () => {
 		await expect(readBook(csv('open.csv', 'a,b\n1,"two\n3,4\n'))).rejects.toThrow(/never closes, starting near row 2/);
 		await expect(readBook(csv('really.csv', '%PDF-1.7\n1 0 obj'))).rejects.toThrow(/Couldn’t read/);
 		await expect(readBook(file('cut.xlsx', '', new Uint8Array([0x50, 0x4b, 3, 4, 9, 9, 9, 9, 9])))).rejects.toThrow(/Couldn’t read/);
+		await expect(readBook(csv('flat.xls', `<?xml version="1.0"?><office:document><office:body><office:spreadsheet><table:table table:name="S"><table:table-row>${odsCell('x')}</table:table-row></table:table></office:spreadsheet></office:body></office:document>`))).rejects.toThrow(/Couldn’t read/);
 		await expect(readBook(csv('big.csv', 'a,b,c\n'.repeat(100)), { cells: 200 })).rejects.toThrow(/past 200 cells/);
 		await expect(readBook(csv('big.csv', 'x'.repeat(3_000_000)), { bytes: 2 * 1048576 })).rejects.toThrow(/larger than 2 MB/);
 		const { utils: cfb } = await import('xlsx').then(({ CFB }) => CFB);
@@ -214,6 +256,16 @@ describe('reading spreadsheets', () => {
 		expect(table.rows[1]).toEqual(['Leh']);
 		expect(findHeader([['only'], ['a'], ['b']])).toBe(1);
 		expect(tableOf({ rows }, 4).headers[0]).toBe('Pune');
+	});
+
+	it('doesn’t take a hidden row for the headings, whether or not it is kept', () => {
+		const rows = [['CITY_CD', 'AMT_INR', 'COST'], ['City', '', 'Our cost'], ['City', 'Amount'], ['Pune', '5', '3']];
+		const sheet = { rows, hiddenRows: new Set([0]), hiddenColumns: new Set([2]) };
+		expect(tableOf(sheet).headers).toEqual(['City', 'Column 2', 'Our cost']);
+		// Without the hidden column, only one cell is left of the row above the real ones.
+		expect(tableOf(sheet, undefined, { visible: true }).headers).toEqual(['City', 'Amount']);
+		// If every row is hidden, a hidden one is better than none.
+		expect(headerOf({ rows, hiddenRows: new Set([0, 1, 2, 3]) })).toBe(1);
 	});
 });
 
@@ -404,6 +456,34 @@ describe('splitting', () => {
 		// As the column to split by, it says which rows belong together.
 		expect(splitRows(tableOf(sheet!, 1, { group: 4 }), { by: 'column', column: 4, ignoreCase: true }).map((part) => part.rows)).toEqual([[0, 1, 2], [3]]);
 		expect(texts(wholeSheet(sheet!, { visible: true }).rows)).toEqual([['City', 'Jan-25', '', 'Total'], ['Pune', 'a', '1', '900'], ['', 'b', '2'], ['Leh', 'd', '4', '50']]);
+	});
+
+	it('says how many merged cells have a number that is only in their first row, and repeats them when asked', async () => {
+		const merges = (sheet: WorkSheet) => {
+			sheet['!merges'] = ['B2:B4', 'C2:C4', 'C5:C6'].map(utils.decode_range);
+			sheet['!rows'] = [{}, { hidden: true }];
+		};
+		const [sheet] = (await readBook(workbook({ S: [['Student', 'Class', 'Fee'], ['Asha', 5, 900], ['Imran'], ['Meena'], ['Ravi', 6, '₹ 400'], ['Zoya', 6]] }, { edit: merges }))).sheets;
+		const rows = (options: TableOptions) => {
+			const table = tableOf(sheet!, 1, options);
+			expect(table.mergedNumbers).toEqual([0, 1, 2]);
+			return texts(table.rows).map((row) => row.join(' '));
+		};
+		expect(rows({})).toEqual(['Asha 5 900', 'Imran', 'Meena', 'Ravi 6 ₹ 400', 'Zoya 6']);
+		expect(rows({ repeat: true })).toEqual(['Asha 5 900', 'Imran 5 900', 'Meena 5 900', 'Ravi 6 ₹ 400', 'Zoya 6 ₹ 400']);
+		expect(rows({ group: 1 })).toEqual(['Asha 5 900', 'Imran 5', 'Meena 5', 'Ravi 6 ₹ 400', 'Zoya 6']);
+		// Their first row can be one that's left out.
+		expect(rows({ visible: true })).toEqual(['Imran 5 900', 'Meena', 'Ravi 6 ₹ 400', 'Zoya 6']);
+	});
+
+	it('makes one file for a month when the column shows months', async () => {
+		const days = Array.from({ length: 150 }, (_, i) => [45658 + i, i, 45658 + (i % 2)]);
+		const formats = Object.fromEntries(days.flatMap((_, i) => [[`A${i + 2}`, 'mmm-yy'], [`C${i + 2}`, 'dd/mm/yyyy']]));
+		const table = tableOf((await readBook(workbook({ S: [['Month', 'Sale', 'Day'], ...days] }, { formats }))).sheets[0]!);
+		const labels = (column: number) => splitRows(table, { by: 'column', column, ignoreCase: true }).map(({ label, rows }) => [label, rows.length]);
+		expect(labels(0)).toEqual([['Jan-25', 31], ['Feb-25', 28], ['Mar-25', 31], ['Apr-25', 30], ['May-25', 30]]);
+		expect(labels(2)).toEqual([['2025-01-01', 75], ['2025-01-02', 75]]);
+		expect(suggestColumn(table)).toBe(0);
 	});
 
 	it('starts with a column whose values repeat, not one that makes a file for each row', async () => {

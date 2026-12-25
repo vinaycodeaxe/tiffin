@@ -40,6 +40,28 @@ describe('CSV import options', () => {
 		expect(sniffCsv(enc('Notes\nfirst; second\nthird\nfourth; fifth\nsixth\n'))).toMatchObject({ separator: 44 });
 	});
 
+	it.each([
+		// Excel leaves out blank cells at the end of a row, so the commas in the amounts can be the more regular ones.
+		[';', 'Name;Preis;Notiz\nA;1,50;neu\nB;2,75\nC;3,20\nD;4,10\n'],
+		['\t', 'Shop\tSale\tNote\nPune\t1,25,000\tpaid\nLeh\t2,40,500\nGoa\t3,12,000\n'],
+		['|', 'Shop|Sale|Note\nPune|40,500|paid\nLeh|12,000\nGoa|15,250\n'],
+		[',', 'Name,Tags\nAsha,a;b;c\nRavi\nMeena,d;e;f\nZoya\n'],
+		// In every line, headings included.
+		[';', 'Name, Vorname;Geboren;Notiz\nRao, Asha;1.1.1990;neu\nRoy, Ravi;2.2.1991\n'],
+		// Below a title that has another one.
+		[';', 'Umsatz, 2025\nStadt;Betrag\nPune;1,50\nLeh;2,75\n'],
+		['\t', 'Report for Pune, Leh and Goa\n\nShop\tSale\nPune\t1,500\nLeh\t2,500\n'],
+		[',', 'Stand: Mai; ohne Leh\nName,Tags\nAsha,a;b\nRavi,c;d\n'],
+		// Above a note that has one.
+		[';', 'Name;Preis\nA;1,50\nB;2,75\nPreise in EUR, ohne MwSt.\n'],
+		// Line breaks in a cell.
+		[';', 'Name;Address;Sum\nAsha;"Flat 4, MG Road\nPune, 411001";5,50\nRavi;"Shop 2, Leh\nLadakh, 194101";7,25\n'],
+		// One column.
+		[',', 'Address\nFlat 4, MG Road, Pune\nLeh\nShop 2, Main Bazaar\n']
+	])('finds the separator %j in %j', (separator, text) => {
+		expect(String.fromCharCode(sniffCsv(enc(text)).separator)).toBe(separator);
+	});
+
 	it('detects the encoding', () => {
 		expect(sniffCsv(new Uint8Array([0xef, 0xbb, 0xbf, ...enc('a,ü\n')])).charset).toBe(76);
 		expect(sniffCsv(new Uint8Array([0xff, 0xfe, 0x61, 0, 0x2c, 0, 0x62, 0]))).toMatchObject({ charset: 65535, separator: 44 });

@@ -6,7 +6,7 @@
 import { extOf, phrase, ToolError, type TFile } from '@tiffin/core';
 import Papa from 'papaparse';
 import { decodeText, sniffCsv } from './office-csv';
-import { checkXml, checkZip, counter, markupText, tooWide, unreadable, webTables, type Merged, type OdsSheet, type Room } from './sheet-files';
+import { checkXml, counter, markupText, readXls, tooWide, unpack, unreadable, webTables, type Merged, type Parts, type Room, type SheetFacts } from './sheet-files';
 import { MAX_SHEET_BYTES, MAX_SHEET_CELLS, MAX_SHEET_COLUMNS, MAX_SHEET_ROWS } from './sheet-limits';
 import { safeCell } from './formula-guard';
 
@@ -17,7 +17,7 @@ export interface TypedCell {
 	t: string;
 	/** Its Excel number format, unless General. */
 	z?: string;
-	/** How it reads as a heading, if that's different: 'Jan-25'. Only in the rows near the top. */
+	/** How it's shown, if that's different: 'Jan-25'. Only for dates without a day or a year, and in the rows near the top, for headings. */
 	w?: string;
 }
 
@@ -52,6 +52,8 @@ export interface SheetTable {
 	heading: Cell[];
 	/** Rows with at least one filled cell. They end at their last one, so that one wide row doesn't widen the rest. */
 	rows: Cell[][];
+	/** For each column, how many merged cells in it have a number that belongs to more rows than the first. */
+	mergedNumbers?: number[];
 	/** The sheet's row number (from 1) of each row. */
 	numbers: number[];
 	/** The row number of the headings, 0 when there are none. */
@@ -84,8 +86,8 @@ const two = (n: number) => String(n).padStart(2, '0');
 const clock = (hours: string, minutes: number, ms: number) =>
 	`${hours}:${two(minutes)}${ms ? `:${two(Math.floor(ms / 1000))}${ms % 1000 ? `.${String(ms % 1000).padStart(3, '0').replace(/0+$/, '')}` : ''}` : ''}`;
 
-/** What a number says in its format, also when it's a heading, and whether the format has a date in it. */
-function formatter(XLSX: Xlsx): { text: Format; heading: Format; isDay: (format: string) => boolean } {
+/** What a number says in its format, also when it's a heading, and whether the format has a date in it, or only a part of one. */
+function formatter(XLSX: Xlsx): { text: Format; heading: Format; isDay: (format: string) => boolean; isPart: (format: string) => boolean } {
 	const kinds = new Map<string, 'plain' | 'code' | 'date' | 'datetime' | 'time' | 'elapsed'>();
 	const kindOf = (format: string) => {
 		let kind = kinds.get(format);
@@ -120,6 +122,12 @@ function formatter(XLSX: Xlsx): { text: Format; heading: Format; isDay: (format:
 		return (ms % smallest === 0 && display(value, format, false)) || clock(String(Math.floor(ms / 3_600_000)), Math.floor(ms / 60_000) % 60, ms % 60_000);
 	};
 	const isDay = (format: string) => kindOf(format).startsWith('date');
+	const parts = new Map<string, boolean>();
+	const isPart = (format: string) => {
+		let part = parts.get(format);
+		if (part === undefined) parts.set(format, (part = isDay(format) && !(/y/i.test(bare(format)) && /d/i.test(bare(format)))));
+		return part;
+	};
 	const text: Format = (value, format, date1904) => {
 		const kind = kindOf(format);
 		if (kind === 'plain') return numberText(value);
@@ -134,8 +142,8 @@ function formatter(XLSX: Xlsx): { text: Format; heading: Format; isDay: (format:
 		return kind === 'date' ? date : kind === 'time' ? time : `${date} ${time}`;
 	};
 	/** As Excel shows it: Jan-25 for the first of January. But whole dates depend on the computer they're shown on. */
-	const heading: Format = (value, format, date1904) => (isDay(format) && /y/i.test(bare(format)) && /d/i.test(bare(format)) ? '' : display(value, format, date1904));
-	return { text, heading, isDay };
+	const heading: Format = (value, format, date1904) => (isDay(format) && !isPart(format) ? '' : display(value, format, date1904));
+	return { text, heading, isDay, isPart };
 }
 
 interface RawCell {
@@ -154,36 +162,50 @@ const ERRORS: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!
 const NOTHING: Cell[] = [];
 const isBlank = (cell: Cell | undefined) => !cellText(cell).trim();
 
-/** Which of `size` rows or columns are hidden and hold something, by SheetJS's list or an OpenDocument file's. */
-function hiddenOf(size: number, blank: (at: number) => boolean, list: ({ hidden?: boolean } | undefined)[] = [], ods: OdsSheet['rows'] = []): Set<number> {
+/** Which of `size` rows or columns are hidden and hold something, by SheetJS's list or by the file's own. */
+function hiddenOf(size: number, blank: (at: number) => boolean, list: ({ hidden?: boolean } | undefined)[] = [], own: SheetFacts['rows'] = []): Set<number> {
 	const found = new Set<number>();
 	const add = (at: number) => {
 		if (!blank(at)) found.add(at);
 	};
 	for (let at = 0; at < Math.min(list.length, size); at++) if (list[at]?.hidden) add(at);
-	for (const [from, length] of ods) for (let at = from; at < Math.min(from + length, size); at++) add(at);
+	for (const [from, length] of own) for (let at = from; at < Math.min(from + length, size); at++) add(at);
 	return found;
 }
+
+/** SheetJS exports this too, though its types don't say so: what read() does once a ZIP is unpacked. */
+type WithParts = Xlsx & { parse_zip(parts: Parts, options: import('xlsx').ParsingOptions): import('xlsx').WorkBook };
 
 /** Excel and OpenDocument files, and the XML that Excel wrote in 2003, which comes as text. */
 async function readWorkbook(content: Uint8Array | string, room: Room): Promise<Sheet[]> {
 	const { name } = room;
-	const zipped = content[0] === 0x50 && content[1] === 0x4b;
-	const ods = zipped ? checkZip(content as Uint8Array, room) : [];
-	const XLSX = await loadXlsx();
+	const zip = content[0] === 0x50 && content[1] === 0x4b ? unpack(content as Uint8Array, room) : undefined;
+	const XLSX = (await loadXlsx()) as WithParts;
+	let facts: SheetFacts[] = zip?.facts ?? [];
 	let book: import('xlsx').WorkBook;
 	try {
+		// .xls and .xlsb files have a result for every formula.
+		const formulas = zip ? !zip.parts.FullPaths.some((part) => part.endsWith('.bin')) : typeof content === 'string';
 		// sheetStubs: without it, formulas saved without a result vanish without a trace.
 		// cellStyles: without it, SheetJS doesn't say which rows and columns are hidden.
 		// raw: text stays text, so 007 keeps its zeros.
-		book = XLSX.read(content, { type: typeof content === 'string' ? 'string' : 'array', cellNF: true, cellText: false, cellFormula: true, cellHTML: false, dense: true, nodim: true, raw: true, sheetStubs: true, cellStyles: true });
+		const options = { cellNF: true, cellText: false, cellFormula: formulas, cellHTML: false, dense: true, nodim: true, raw: true, sheetStubs: formulas, cellStyles: !!zip };
+		if (zip) book = XLSX.parse_zip(zip.parts, options);
+		else if (typeof content === 'string') book = XLSX.read(content, { ...options, type: 'string' });
+		else {
+			const file = content[0] === 0xd0 ? XLSX.CFB.read(content, { type: 'array' }) : undefined;
+			const stream = file ? (XLSX.CFB.find(file, '/Workbook') ?? XLSX.CFB.find(file, '/Book'))?.content : content;
+			if (stream) facts = readXls(stream, room);
+			book = XLSX.read(content, { ...options, type: 'array' });
+		}
 	} catch (error) {
+		if (error instanceof ToolError) throw error;
 		// SheetJS also blames encryption for damaged ZIPs. A protected workbook is never one.
-		if (!zipped && /password|encrypt/i.test((error as Error).message))
+		if (!zip && /password|encrypt/i.test((error as Error).message))
 			throw new ToolError(phrase('“{name}” is protected with a password.', { name }), 'Open it in Excel or LibreOffice, save a copy without the password and choose that.');
 		throw unreadable(name);
 	}
-	const { text, heading, isDay } = formatter(XLSX);
+	const { text, heading, isDay, isPart } = formatter(XLSX);
 	const date1904 = !!book.Workbook?.WBProps?.date1904;
 	const count = counter(room);
 	let height = 0;
@@ -218,7 +240,7 @@ async function readWorkbook(content: Uint8Array | string, room: Room): Promise<S
 							value.z = z;
 							// Copies go into a workbook that counts days from 1900. Hours don't count from anywhere.
 							if (date1904 && isDay(z)) value.v = cell.v + 1462;
-							if (r < TOP) value.w = heading(cell.v, z, date1904);
+							if (r < TOP || isPart(z)) value.w = heading(cell.v, z, date1904);
 						}
 					} else if (cell.t === 'b') value = { v: !!cell.v, t: cell.v ? 'TRUE' : 'FALSE' };
 					else if (cell.t === 'e') value = ERRORS[Number(cell.v)] ?? '#N/A';
@@ -236,12 +258,12 @@ async function readWorkbook(content: Uint8Array | string, room: Room): Promise<S
 		const width = rows.reduce((most, row) => Math.max(most, row.length), 0);
 		return [{
 			name: sheetName,
-			hidden: !!book.Workbook?.Sheets?.[index]?.Hidden || !!ods[index]?.hidden,
+			hidden: !!book.Workbook?.Sheets?.[index]?.Hidden || !!facts[index]?.hidden,
 			rows,
-			uncalculated,
+			uncalculated: facts[index]?.uncalculated ?? uncalculated,
 			rounded,
-			hiddenRows: hiddenOf(rows.length, (r) => rows[r]!.every(isBlank), sheet['!rows'], ods[index]?.rows),
-			hiddenColumns: hiddenOf(width, (c) => rows.every((row) => isBlank(row[c])), sheet['!cols'], ods[index]?.columns),
+			hiddenRows: hiddenOf(rows.length, (r) => rows[r]!.every(isBlank), sheet['!rows'], facts[index]?.rows),
+			hiddenColumns: hiddenOf(width, (c) => rows.every((row) => isBlank(row[c])), sheet['!cols'], facts[index]?.columns),
 			merged: (sheet['!merges'] ?? []).flatMap(({ s, e }) => (e.r > s.r ? [{ column: s.c, from: s.r, to: Math.min(e.r, rows.length - 1) }] : []))
 		}];
 	});
@@ -252,11 +274,13 @@ async function readWorkbook(content: Uint8Array | string, room: Room): Promise<S
 /** Many "Excel" downloads from websites are really a web page or an XML file with a table in it. */
 async function readMarkup(bytes: Uint8Array, room: Room): Promise<Sheet[]> {
 	const { text, damaged } = markupText(bytes);
-	if (/<(?:\w+:)?(?:Workbook|document)[\s>]/.test(text.slice(0, 4096))) {
+	const start = text.slice(0, 4096);
+	if (/<(?:\w+:)?Workbook[\s>]/.test(start)) {
 		checkXml(text, room);
 		return (await readWorkbook(text.trimStart(), room)).map((sheet) => ({ ...sheet, damaged }));
 	}
-	if (!/<table/i.test(text)) throw unreadable(room.name);
+	// An OpenDocument file in one piece (.fods) isn't a web page either.
+	if (/<(?:\w+:)?document[\s>]/.test(start) || !/<table/i.test(text)) throw unreadable(room.name);
 	const tables = webTables(text, room).filter(({ rows }) => rows.some((row) => row.length));
 	return tables.map((table, i) => ({ name: `Sheet${i + 1}`, hidden: false, uncalculated: 0, damaged, untyped: true, ...table }));
 }
@@ -316,28 +340,35 @@ export async function readBook(file: TFile, limits: BookLimits = {}): Promise<Bo
 	const room: Room = { name, cells: limits.cells ?? MAX_SHEET_CELLS, used: limits.used ?? 0, bytes: maxBytes * 10 };
 	const bytes = new Uint8Array(await blob.arrayBuffer());
 	// A CSV can start with a name such as “PK Sharma”: the first two letters of a ZIP file.
-	const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3) || (bytes[0] === 0xd0 && bytes[1] === 0xcf) || (extOf(name) === 'xls' && bytes[0] === 0x09);
+	// The oldest .xls files start with a tab too, but no text has the character after it.
+	const binary = (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3) || (bytes[0] === 0xd0 && bytes[1] === 0xcf) || (extOf(name) === 'xls' && bytes[0] === 0x09 && bytes[1]! < 9);
 	const markup = /^\s*<(?:\?xml|!--|!doctype|html|table|meta|head|body|style|div)/i.test(decodeText(bytes.subarray(0, 512), true).text);
 	const sheets = binary ? await readWorkbook(bytes, room) : markup ? await readMarkup(bytes, room) : readDelimited(bytes, room);
 	if (sheets.every((sheet) => !sheet.rows.length)) throw new ToolError(phrase('“{name}” has no data in it.', { name }));
 	return { name, sheets };
 }
 
-const filled = (row: readonly Cell[]) => row.reduce((n, cell) => n + (cellText(cell).trim() ? 1 : 0), 0);
+type SomeSheet = Pick<Sheet, 'rows'> & Partial<Sheet>;
 
 /** The first row that looks like headings: titles and notes above a table usually fill a single cell. */
-export function findHeader(rows: readonly Cell[][]): number {
-	const first = rows.findIndex((row) => filled(row) > 0);
-	if (first < 0) return 0;
-	const widest = rows.slice(first, first + 50).reduce((most, row) => Math.max(most, filled(row)), 0);
-	if (widest < 2) return first + 1;
-	const found = rows.findIndex((row, i) => i >= first && i < first + 50 && filled(row) >= Math.max(2, widest / 2));
-	return (found < 0 ? first : found) + 1;
+export function findHeader(rows: readonly Cell[][], { hiddenRows, hiddenColumns }: Partial<Sheet> = {}): number {
+	const filled = (r: number) => (hiddenRows?.has(r) ? 0 : rows[r]!.reduce((n, cell, c) => n + (isBlank(cell) || hiddenColumns?.has(c) ? 0 : 1), 0));
+	const first = rows.findIndex((_, r) => filled(r) > 0);
+	// Every row is hidden.
+	if (first < 0) return hiddenRows?.size ? findHeader(rows) : 0;
+	const near = Array.from({ length: Math.min(50, rows.length - first) }, (_, i) => filled(first + i));
+	const widest = Math.max(...near);
+	return first + 1 + (widest < 2 ? 0 : near.findIndex((n) => n >= Math.max(2, widest / 2)));
 }
+
+/** Not a hidden row, even if those are kept: above the headings, one often holds other names for the same columns. */
+export const headerOf = (sheet: SomeSheet, visible?: boolean): number => findHeader(sheet.rows, visible ? sheet : { hiddenRows: sheet.hiddenRows });
 
 export interface TableOptions {
 	/** Leave out the rows and columns that the sheet hides. */
 	visible?: boolean;
+	/** Repeat the numbers in merged cells too, not only the texts. */
+	repeat?: boolean;
 	/** The column that says where a row belongs, by its position in the table. */
 	group?: number;
 }
@@ -352,9 +383,10 @@ const AMOUNT = /^(?!0\d)[(+-]?\s*(?:\p{Sc}|rs\.?|inr|usd|eur|gbp)?\s*-?\d+(?:,\d
 const isAmount = (cell: Cell) => (typeof cell === 'string' ? AMOUNT.test(cell.trim()) : typeof cell.v === 'number' && !/^\d{4}-\d\d-/.test(cell.t));
 
 /** Merged cells keep their value in the first one only. What says "Pune" beside three rows says so for each of them. */
-function fillDown(sheet: Pick<Sheet, 'rows' | 'merged'>, table: SheetTable, columns: readonly number[], group?: number): void {
+function fillDown(sheet: Pick<Sheet, 'rows' | 'merged'>, table: SheetTable, columns: readonly number[], { repeat, group }: TableOptions): void {
 	if (!sheet.merged?.length) return;
 	const { heading, rows, header } = table;
+	const numbers = (table.mergedNumbers = columns.map(() => 0));
 	const places = new Map(table.numbers.map((number, i) => [number - 1, i]));
 	for (const { column, from, to } of sheet.merged) {
 		const at = columns.indexOf(column);
@@ -365,11 +397,15 @@ function fillDown(sheet: Pick<Sheet, 'rows' | 'merged'>, table: SheetTable, colu
 			if (from < header - 1 && to >= header - 1 && isBlank(heading[at])) put(heading, at, value);
 			continue;
 		}
-		// A bill's total beside its items is theirs together. Repeated, it would add up to more than it is.
-		if (isAmount(value) && at !== group) continue;
-		for (let r = from + 1; r <= to; r++) {
-			const place = places.get(r);
-			if (place === undefined || !isBlank(rows[place]![at])) continue;
+		let below = Array.from({ length: Math.min(to, sheet.rows.length - 1) - from }, (_, i) => places.get(from + 1 + i)).filter((place) => place !== undefined && isBlank(rows[place]![at])) as number[];
+		if (isAmount(value)) {
+			// Its own row can be hidden and left out. Then the next one has it.
+			const first = places.has(from) ? 0 : 1;
+			if (below.length > first) numbers[at]!++;
+			// A bill's total beside its items is theirs together. Repeated, it would add up to more than it is.
+			if (!repeat && at !== group) below = below.slice(0, first);
+		}
+		for (const place of below) {
 			rows[place] = [...rows[place]!];
 			put(rows[place]!, at, value);
 		}
@@ -377,7 +413,9 @@ function fillDown(sheet: Pick<Sheet, 'rows' | 'merged'>, table: SheetTable, colu
 }
 
 /** A sheet as named columns. `header` is a row number from 1; leave it out to find the headings. */
-export function tableOf(sheet: Pick<Sheet, 'rows'> & Partial<Sheet>, header = findHeader(sheet.rows), { visible, group }: TableOptions = {}): SheetTable {
+export function tableOf(sheet: SomeSheet, header?: number, options: TableOptions = {}): SheetTable {
+	const { visible } = options;
+	header ??= headerOf(sheet, visible);
 	const hiddenColumns = visible ? sheet.hiddenColumns : undefined;
 	const hiddenRows = visible ? sheet.hiddenRows : undefined;
 	/** Whether each column has a heading or a value. A stray cell far to the right doesn't bring the blank ones before it. */
@@ -405,7 +443,7 @@ export function tableOf(sheet: Pick<Sheet, 'rows'> & Partial<Sheet>, header = fi
 		header,
 		...(sheet.untyped ? { untyped: true as const } : {})
 	};
-	fillDown(sheet, table, columns, group);
+	fillDown(sheet, table, columns, options);
 	const taken = new Set<string>();
 	table.headers = columns.map((c, i) => {
 		const base = cellText(table.heading[i]).trim().replace(/\s+/g, ' ') || `Column ${c + 1}`;
@@ -493,7 +531,7 @@ export interface SheetOutput {
 /** A whole sheet as it is. `visible` leaves out the rows and columns it hides, and `types` makes numbers of CSV text. */
 export function wholeSheet(sheet: Sheet, { visible, types }: { visible?: boolean; types?: boolean }): SheetOutput {
 	const { name, hiddenRows, hiddenColumns, untyped } = sheet;
-	const header = findHeader(sheet.rows) - 1;
+	const header = headerOf(sheet, visible) - 1;
 	let rows = sheet.rows.map((row, r) => (r === header ? asHeadings(row) : row));
 	if (visible && hiddenRows?.size) rows = rows.filter((_, r) => !hiddenRows.has(r));
 	if (visible && hiddenColumns?.size) rows = rows.map((row) => row.filter((_, c) => !hiddenColumns.has(c)));

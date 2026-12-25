@@ -14,6 +14,10 @@ export interface SplitPart {
 	rows: number[];
 }
 
+/** What a cell shows: a date can stand for its whole month there. Spaces around a value are nearly always typing slips. */
+const shown = (cell: Cell | undefined) =>
+	(typeof cell === 'object' && cell.w && /^\d{4}-\d\d-\d\d/.test(cell.t) ? cell.w : cellText(cell)).normalize('NFC').trim().replace(/\s+/g, ' ');
+
 export function splitRows(table: SheetTable, split: SplitBy): SplitPart[] {
 	if (!table.rows.length) throw new ToolError('There are no rows below the headings.');
 	const parts: SplitPart[] = [];
@@ -29,8 +33,7 @@ export function splitRows(table: SheetTable, split: SplitBy): SplitPart[] {
 	if (table.headers[split.column] === undefined) throw new ToolError('Choose a column to split by.');
 	const byValue = new Map<string, SplitPart>();
 	table.rows.forEach((row, i) => {
-		// Spaces around a value are nearly always typing slips: "Pune" and "Pune " belong together.
-		const label = cellText(row[split.column]).normalize('NFC').trim().replace(/\s+/g, ' ');
+		const label = shown(row[split.column]);
 		const key = split.ignoreCase ? label.toLowerCase() : label;
 		const part = byValue.get(key);
 		if (part) part.rows.push(i);
@@ -48,7 +51,7 @@ export function suggestColumn(table: SheetTable): number {
 		const values = new Set<string>();
 		const most = Math.min(MAX_PARTS, table.rows.length / 2);
 		for (const row of table.rows) {
-			values.add(cellText(row[column]).trim().toLowerCase());
+			values.add(shown(row[column]).toLowerCase());
 			if (values.size > most) return [];
 		}
 		return values.size > 1 ? [{ column, telling: TELLING.test(heading) }] : [];

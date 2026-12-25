@@ -18,6 +18,7 @@
 	import FormulaGuard from './FormulaGuard.svelte';
 	import HiddenParts from './HiddenParts.svelte';
 	import { sheetLimits } from './limits';
+	import MergedNumbers from './MergedNumbers.svelte';
 	import { mergeSamples } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
 	import { rowCount } from './shown';
@@ -34,6 +35,10 @@
 		use: boolean;
 		/** Leave out what the sheet hides. Not from the start: a filter that was left on would drop rows. */
 		visible: boolean;
+		/** Repeat the numbers in merged cells. Not from the start: a total would count more than once. */
+		repeat: boolean;
+		/** The row with the headings, if someone chose it. */
+		chosen?: number;
 	};
 	interface OpenBook {
 		id: number;
@@ -50,8 +55,8 @@
 	const matching = new Task();
 	const saving = new Task();
 	let books = $state.raw<OpenBook[]>([]);
-	/** Files still to be read, the one being read first. */
-	let waiting: TFile[] = [];
+	/** Files still to be read, the one being read first. The number is the one its book will have. */
+	let waiting: { id: number; file: TFile }[] = [];
 	let loading = $state(false);
 	let failed = $state.raw<UiMessage[]>([]);
 	let result = $state<'table' | 'workbook'>('table');
@@ -78,6 +83,7 @@
 								sheet: i,
 								header: sheet.header,
 								visible: sheet.visible,
+								repeat: sheet.repeat,
 								naming: {
 									file: book.file.name,
 									sheet: sheet.name,
@@ -91,13 +97,7 @@
 	);
 	const labels = $derived(sourceLabels(used.map(({ naming }) => naming)));
 	const sources = $derived(
-		used.map(({ book, sheet, header, visible }, i) => ({
-			book,
-			sheet,
-			header,
-			visible,
-			label: labels[i]!
-		}))
+		used.map(({ naming: _, ...source }, i) => ({ ...source, label: labels[i]! }))
 	);
 	const odd = $derived(matched?.odd ?? []);
 	const plan = $derived({
@@ -127,7 +127,7 @@
 		return sheets.map((sheet, i) => {
 			const shared = sheet.headers.filter((heading) => model.has(plain(heading))).length;
 			const use = i === first || (usable(sheet) && shared * 2 >= model.size);
-			return { ...sheet, use, visible: false };
+			return { ...sheet, use, visible: false, repeat: false };
 		});
 	}
 	const sheetOf = (ref: { book: number; sheet: number }) =>
@@ -136,9 +136,10 @@
 	async function add(files: TFile[]) {
 		downloads.reset();
 		if (!loading) failed = [];
-		const known = [...books.map((book) => book.file), ...waiting];
+		const known = [...books, ...waiting].map(({ file }) => file);
 		const room = Math.max(0, maxFiles - known.length);
-		waiting = uniqueNames([...known, ...files.slice(0, room)]).slice(books.length);
+		const added = uniqueNames([...known, ...files.slice(0, room)]).slice(known.length);
+		waiting.push(...added.map((file) => ({ id: nextId++, file })));
 		if (files.length > room)
 			failed = [...failed, phrase('Use up to {count} files at a time.', { count: maxFiles })];
 		if (!loading) await readWaiting();
@@ -149,7 +150,7 @@
 		loading = true;
 		let done = 0;
 		while (waiting.length) {
-			const file = waiting[0]!;
+			const { id, file } = waiting[0]!;
 			const count = done + waiting.length;
 			const doing =
 				count > 1
@@ -160,7 +161,6 @@
 						})
 					: phrase('Reading {name}…', { name: file.name });
 			const opened = await opening.run(doing, async () => {
-				const id = nextId++;
 				const sheets = await worker.run(
 					'open',
 					{ id, file, limits: sheetLimits() },
@@ -168,14 +168,14 @@
 				);
 				books = [...books, { id, file, sheets: tickLikely(sheets) }];
 			});
-			if (!waiting.includes(file)) {
+			if (waiting[0]?.id !== id) {
 				// Cancelled, or started over.
 				done = 0;
 				continue;
 			}
 			// Cancelling a save stops the worker too. This file then still has to be read.
 			if (!opened && !opening.error) continue;
-			waiting = waiting.slice(1);
+			waiting.shift();
 			done++;
 			if (opening.error) failed = [...failed, opening.error];
 		}
@@ -196,11 +196,11 @@
 	}
 
 	/** Has the headings in another row, or leaves out what the sheet hides, or not. */
-	async function look(id: number, sheet: number, header: number, visible: boolean) {
-		change(id, sheet, { header, visible });
+	async function look(id: number, sheet: number, part: Partial<OpenSheet>) {
+		change(id, sheet, part);
 		await looking.run(uiLabel('Reading…'), async () => {
-			const { headers, rows } = await worker.run('look', { book: id, sheet, header, visible });
-			change(id, sheet, { headers, rows });
+			const { chosen: header, visible } = sheetOf({ book: id, sheet });
+			change(id, sheet, await worker.run('look', { book: id, sheet, header, visible }));
 		});
 	}
 
@@ -400,14 +400,20 @@
 									sheets={[sheet]}
 									sheet={0}
 									of={book.sheets.length > 1 ? `${book.file.name} – ${sheet.name}` : book.file.name}
-									onpick={(_: number, header: number) => look(book.id, i, header, sheet.visible)}
+									onpick={(_: number, chosen: number) => look(book.id, i, { chosen })}
 								/>
 								<HiddenParts
 									rows={sheet.hiddenRows}
 									columns={sheet.hiddenColumns}
 									leaveOut={sheet.visible}
-									onchange={(visible: boolean) => look(book.id, i, sheet.header, visible)}
+									onchange={(visible: boolean) => look(book.id, i, { visible })}
 								/>
+								{#if result === 'table'}
+									<MergedNumbers
+										counts={sheet.mergedNumbers}
+										bind:repeat={() => sheet.repeat, (repeat) => change(book.id, i, { repeat })}
+									/>
+								{/if}
 							{/if}
 						{/each}
 					</li>

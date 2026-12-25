@@ -10,7 +10,10 @@ export interface CsvOptions {
 	charset: number;
 }
 
-const SEPARATORS = [',', ';', '\t', '|'] as const;
+/** The comma comes last. It's in amounts and addresses too, so where another one fits as well, that's the separator. */
+const SEPARATORS = ['\t', '|', ';', ','] as const;
+/** Cells in quotation marks can hold separators and line breaks. */
+const QUOTED = /(?<=^|[,;\t|])"[^"]*(?:""[^"]*)*"(?=[,;\t|\r\n]|$)/gm;
 export const UTF8 = 76;
 const UTF16 = 65535;
 export const CP1252 = 1;
@@ -42,42 +45,28 @@ export function decodeText(bytes: Uint8Array, partial = false): { text: string; 
 	}
 }
 
-/** Separator counts per line, ignoring quoted text. */
-function counts(line: string): Record<string, number> {
-	const out: Record<string, number> = {};
-	let quoted = false;
-	for (const ch of line) {
-		if (ch === '"') quoted = !quoted;
-		else if (!quoted && (SEPARATORS as readonly string[]).includes(ch)) out[ch] = (out[ch] ?? 0) + 1;
+/** The first separator in the text, unless that one is only in a title and the table below it has another. */
+function findSeparator(text: string): string {
+	const lines = text.replace(QUOTED, '""').split(/\r\n|\n|\r/).filter((l) => l.trim()).slice(0, 50);
+	const found = SEPARATORS.map((separator) => {
+		const has = lines.map((line) => line.includes(separator));
+		const first = has.indexOf(true);
+		const times = has.filter(Boolean).length;
+		// Some lines of a list with one column have a semicolon in them. Of a table, nearly all do.
+		return { separator, has, first, often: times > 1 && times >= (lines.length - first) * 0.8 };
+	}).filter(({ first, often }) => first === 0 || often).sort((a, b) => a.first - b.first || Number(b.often) - Number(a.often));
+	let best = found[0];
+	for (const next of found) {
+		const rows = ({ has }: typeof next) => has.slice(next.first, next.has.lastIndexOf(true) + 1).filter(Boolean).length;
+		// The headings have the table's own separator, but rarely the commas that are in the title and in the rows.
+		if (best && next.often && !best.has[next.first] && rows(next) > rows(best)) best = next;
 	}
-	return out;
+	return best?.separator ?? ',';
 }
 
 export function sniffCsv(bytes: Uint8Array, name = ''): CsvOptions {
 	const { text, charset } = decodeText(bytes.subarray(0, SAMPLE), bytes.length > SAMPLE);
-	const lines = text.split(/\r\n|\n|\r/).filter((l) => l.trim()).slice(0, 50);
-	let separator: string = /\.tsv$|\.tab$/i.test(name) ? '\t' : ',';
-	if (!/\.tsv$|\.tab$/i.test(name) && lines.length) {
-		const perLine = lines.map(counts);
-		let best = -1;
-		for (const sep of SEPARATORS) {
-			const n = perLine.map((c) => c[sep] ?? 0);
-			const start = n.findIndex(Boolean);
-			if (start < 0) continue;
-			const times = new Map<number, number>();
-			for (const x of n) if (x) times.set(x, (times.get(x) ?? 0) + 1);
-			const [usual, same] = [...times].reduce((most, next) => (next[1] > most[1] ? next : most));
-			// A title can stand above the table. But if only some of the lines below it split the same way, it's
-			// a list with one column, and these are punctuation.
-			if (start && (same < 2 || same * 3 < (n.length - start) * 2)) continue;
-			// Prefer separators that split every line the same way, then the most fields.
-			const score = (same / n.length) * 1000 + usual;
-			if (score > best) {
-				best = score;
-				separator = sep;
-			}
-		}
-	}
+	const separator = /\.(?:tsv|tab)$/i.test(name) ? '\t' : findSeparator(text);
 	return { separator: separator.charCodeAt(0), charset };
 }
 

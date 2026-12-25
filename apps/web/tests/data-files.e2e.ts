@@ -145,6 +145,38 @@ test('merges every file, also when more are added while the first ones are being
 	]);
 	expect(download.suggestedFilename()).toBe('merged.xlsx');
 	expect(cells(await downloaded(download))).toMatchObject({ A9: 'last.csv', B9: '8' });
+
+	// Files from different folders can have one name. Each is read once, and can be told from the others.
+	await button(page, 'Start over').click();
+	for (const city of ['Pune', 'Delhi', 'Leh'])
+		await picker(page).setInputFiles(csv('report.csv', `City,Sale\n${city},1\n`));
+	await picker(page).setInputFiles(csv('kochi.csv', 'City,Sale\nKochi,4\n'));
+	await expect(page.getByRole('heading', { name: '4 rows, 3 columns' })).toBeVisible();
+	const preview = page.getByRole('region', { name: 'Preview of the merged table' });
+	for (const name of ['report.csv', 'report (2).csv', 'report (3).csv', 'kochi.csv'])
+		await expect(preview.getByRole('cell', { name, exact: true })).toHaveCount(1);
+});
+
+test('merges under the headings people see, and says which numbers are only in the first merged row', async ({
+	page
+}) => {
+	await page.goto('tools/merge-spreadsheets');
+	await picker(page).setInputFiles([
+		upload(
+			'classes.xls',
+			`<table><tr style="display:none"><td>STU_NM</td><td>CLS_NO</td></tr>
+			<tr><td>Student</td><td>Class</td></tr>
+			<tr><td>Asha</td><td rowspan="2">5</td></tr><tr><td>Imran</td></tr></table>`
+		),
+		csv('more.csv', 'Student,Class\nMeena,6\n')
+	]);
+	await expect(page.getByRole('heading', { name: '3 rows, 3 columns' })).toBeVisible();
+	const preview = page.getByRole('region', { name: 'Preview of the merged table' });
+	const imran = preview.getByRole('row').filter({ hasText: 'Imran' });
+	await expect(imran).not.toContainText('5');
+	await page.getByRole('checkbox', { name: /^Repeat the numbers in merged cells \(1\)/ }).check();
+	await expect(imran).toContainText('5');
+	await settled(page);
 });
 
 test('compares two tables by an ID and lists repeated keys instead of guessing @smoke', async ({
@@ -187,6 +219,17 @@ test('compares two tables by an ID and lists repeated keys instead of guessing @
 	await button(page, 'Swap').click();
 	await expect(page.getByRole('heading', { name: 'Tables to compare' })).toBeVisible();
 	await expect(tab(page, 'Added (1)')).toBeVisible();
+
+	await button(page, 'Start over').click();
+	await picker(page).setInputFiles(
+		upload(
+			'open.xls',
+			'<table><tr><td>Id</td></tr><tr style="display:none"><td>7</td></tr></table>'
+		)
+	);
+	await expect(
+		page.getByText('Hidden rows (1) and hidden columns (0) are compared too.')
+	).toBeVisible();
 });
 
 test('splits a table by a column into safely named files @smoke', async ({ page }) => {
@@ -243,6 +286,26 @@ test('keeps hidden columns out of split files unless asked, and merged groups to
 	await expect(page.getByRole('combobox', { name: 'Column' }).locator('option')).toHaveCount(3);
 	const [, all] = await save(page, 'Save prices-Pune.csv');
 	expect(all.toString()).toBe('City,Item,Our cost\r\nPune,Lid,7\r\nPune,Box,20\r\n');
+
+	// Split by sheet, each one that's saved says what's missing in it.
+	const sum = { t: 'z', f: 'A2*2' };
+	await picker(page).setInputFiles(
+		upload(
+			'shops.xlsx',
+			workbook({
+				May: [
+					['Day', 'Sum'],
+					[1, sum]
+				],
+				June: [['Day'], [2]]
+			})
+		)
+	);
+	await tab(page, 'Sheets').click();
+	const missing = page.getByText('1 formulas in this sheet have no saved result');
+	await expect(missing).toBeVisible();
+	await page.getByRole('checkbox', { name: /^May/ }).uncheck();
+	await expect(missing).toHaveCount(0);
 });
 
 test('browses a SQLite database with its latest changes, and never writes to it @smoke', async ({

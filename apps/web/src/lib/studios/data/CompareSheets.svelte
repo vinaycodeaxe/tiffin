@@ -302,10 +302,11 @@
 		<h2 id="compare-files" tabindex="-1">{tr('Tables to compare')}</h2>
 		{#each sides as { side, label, drop } (side)}
 			{@const now = chosen[side]}
+			{@const info = now?.sheets[now.sheet]}
 			{@const from = other(side)}
 			<div class="side">
 				<h3>{tr(label)}</h3>
-				{#if now}
+				{#if now && info}
 					<div class="name">
 						<strong><bdi>{now.name}</bdi></strong>
 						<Button
@@ -326,8 +327,16 @@
 						onpick={(sheet: number, header: number) => pick(side, sheet, header)}
 					/>
 					<p class="hint muted">
-						{rowCount(now.sheets[now.sheet]!.rows)}
+						{rowCount(info.rows)}
 					</p>
+					{#if info.hiddenRows || info.hiddenColumns}
+						<p class="hint">
+							{tr('Hidden rows ({rows}) and hidden columns ({columns}) are compared too.', {
+								rows: info.hiddenRows.toLocaleString(),
+								columns: info.hiddenColumns.toLocaleString()
+							})}
+						</p>
+					{/if}
 				{:else}
 					<DropZone
 						accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}

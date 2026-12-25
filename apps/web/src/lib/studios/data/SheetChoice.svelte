@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { SheetInfo } from '#lib/engine/jobs/sheets.js';
+	import SheetNotes from './SheetNotes.svelte';
 
 	let {
 		sheets,
@@ -65,26 +66,4 @@
 		</select>
 	</label>
 </div>
-{#if info.uncalculated}
-	<p class="hint warning">
-		{tr(
-			'{count} formulas in this sheet have no saved result, so their cells are blank. Open the file in Excel or LibreOffice, save it and choose it again.',
-			{ count: info.uncalculated.toLocaleString() }
-		)}
-	</p>
-{/if}
-{#if info.rounded}
-	<p class="hint warning">
-		{tr(
-			'Numbers too long for a spreadsheet to store exactly: {count}. Check their last digits against the original.',
-			{ count: info.rounded.toLocaleString() }
-		)}
-	</p>
-{/if}
-{#if info.damaged}
-	<p class="hint warning">
-		{tr('Letters that are damaged in this file: {count}. They show as �.', {
-			count: info.damaged.toLocaleString()
-		})}
-	</p>
-{/if}
+<SheetNotes {info} />

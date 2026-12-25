@@ -24,7 +24,7 @@ import {
 	type VcardFile,
 	type VcardVersion
 } from '@tiffin/tools/lib/vcard';
-import { tableAt, type SheetRef } from './sheets.js';
+import { listAt, type SheetRef } from './sheets.js';
 
 export { close, look, open } from './sheets.js';
 export { loadXlsx as rest };
@@ -50,7 +50,7 @@ export async function read({ files }: { files: TFile[] }): Promise<VcardFile> {
 
 /** What each column of a table seems to hold, with a few of its values to check that against. */
 export function columns(ref: SheetRef) {
-	const { headers, rows } = tableAt(ref);
+	const { headers, rows } = listAt(ref);
 	const uses = guessColumns(
 		headers,
 		rows.slice(0, 50).map((row) => row.map(cellText))
@@ -89,7 +89,7 @@ export function fromTable({
 	/** Whether to use years that the table doesn't show. */
 	hiddenYears: boolean;
 }) {
-	const { rows, numbers } = tableAt(ref);
+	const { rows, numbers } = listAt(ref);
 	const isDate = uses.map((use) => use?.field === 'birthday' || use?.field === 'anniversary');
 	/** Dates whose year the table hides. */
 	let hidden = 0;

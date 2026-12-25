@@ -238,17 +238,22 @@ export function renameFile(name: string, opts: { ext?: string; suffix?: string }
 	return `${base}${opts.suffix ? `-${opts.suffix}` : ''}${ext ? `.${ext}` : ''}`;
 }
 
-/** Make names unique within a list: `a.pdf`, `a (2).pdf`. */
+/** Make names unique within a list: `a.pdf`, `a (2).pdf`. The first file with a name keeps it. */
 export function uniqueNames(files: TFile[]): TFile[] {
+	const taken = new Set(files.map((f) => f.name.toLowerCase()));
 	const seen = new Map<string, number>();
 	return files.map((f) => {
 		const key = f.name.toLowerCase();
-		const n = seen.get(key) ?? 0;
-		seen.set(key, n + 1);
-		if (n === 0) return f;
-		const ext = extOf(f.name);
-		const name = `${baseName(f.name)} (${n + 1})${ext ? `.${ext}` : ''}`;
-		return { ...f, name };
+		let n = seen.get(key) ?? 0;
+		let name = f.name;
+		if (n) {
+			const ext = extOf(f.name);
+			do name = `${baseName(f.name)} (${++n})${ext ? `.${ext}` : ''}`;
+			while (taken.has(name.toLowerCase()));
+			taken.add(name.toLowerCase());
+		}
+		seen.set(key, n || 1);
+		return n ? { ...f, name } : f;
 	});
 }
 

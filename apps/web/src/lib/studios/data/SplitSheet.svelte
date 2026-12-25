@@ -13,8 +13,10 @@
 	import FormulaGuard from './FormulaGuard.svelte';
 	import HiddenParts from './HiddenParts.svelte';
 	import { sheetLimits } from './limits';
+	import MergedNumbers from './MergedNumbers.svelte';
 	import { splitSample } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
+	import SheetNotes from './SheetNotes.svelte';
 	import { rowCount } from './shown';
 	import { Task } from './task.svelte.js';
 	import TaskStatus from './TaskStatus.svelte';
@@ -30,8 +32,12 @@
 	let file = $state.raw<TFile>();
 	let sheets = $state.raw<SheetInfo[]>([]);
 	let sheet = $state(0);
+	/** For each sheet, the row with the headings, if someone chose it. */
+	let chosen: (number | undefined)[] = [];
 	/** Hidden rows and columns stay out. The files are often for someone else. */
 	let visible = $state(true);
+	/** Numbers in merged cells stay in their first row. Repeated, a total would count more than once. */
+	let repeat = $state(false);
 	let by = $state<'column' | 'rows' | 'sheet'>('column');
 	let column = $state(0);
 	let ignoreCase = $state(true);
@@ -54,10 +60,14 @@
 			columns: from.reduce((sum, { hiddenColumns }) => sum + hiddenColumns, 0)
 		};
 	});
+	/** The column that the table is split by has its numbers in every row anyway. */
+	const mergedNumbers = $derived(
+		(info?.mergedNumbers ?? []).filter((_, i) => by !== 'column' || i !== column)
+	);
 	const request = $derived<SplitRequest | null>(
 		info
 			? {
-					from: { book: 0, sheet, header: info.header, visible },
+					from: { book: 0, sheet, header: info.header, visible, repeat },
 					by:
 						by === 'sheet'
 							? { by, sheets: used }
@@ -94,6 +104,7 @@
 			});
 			file = next;
 			visible = true;
+			repeat = false;
 			sheets = found;
 			sheet = first;
 			used = found.flatMap((s, i) => (s.hidden || !s.rows ? [] : [i]));
@@ -111,6 +122,7 @@
 			const start = kept ? column : await worker.run('suggest', ref);
 			sheets = sheets.map((old, i) => (i === next ? found : old));
 			column = start;
+			if (next === sheet) chosen[sheet] = row;
 			sheet = next;
 		});
 	}
@@ -118,11 +130,18 @@
 	async function leaveOut(hidden: boolean) {
 		downloads.reset();
 		await opening.run(uiLabel('Reading…'), async () => {
-			const refs = sheets.map(({ header }, i) => ({ book: 0, sheet: i, header, visible: hidden }));
-			const found = await Promise.all(refs.map((ref) => worker.run('look', ref)));
+			const found = await Promise.all(
+				sheets.map((_, i) =>
+					worker.run('look', { book: 0, sheet: i, header: chosen[i], visible: hidden })
+				)
+			);
+			const { header, headers } = found[sheet]!;
 			// The chosen column can be in another place now, or gone.
-			const place = found[sheet]!.headers.indexOf(info!.headers[column]!);
-			column = place < 0 ? await worker.run('suggest', refs[sheet]!) : place;
+			const place = headers.indexOf(info!.headers[column]!);
+			column =
+				place < 0
+					? await worker.run('suggest', { book: 0, sheet, header, visible: hidden })
+					: place;
 			sheets = found;
 			visible = hidden;
 		});
@@ -139,6 +158,7 @@
 		for (const task of [opening, planning, saving]) task.clear();
 		file = undefined;
 		sheets = parts = [];
+		chosen = [];
 		all = false;
 	}
 
@@ -221,6 +241,7 @@
 								<span class="muted">· {rowCount(rows)}</span>
 							</span>
 						</label>
+						{#if used.includes(i)}<SheetNotes info={sheets[i]!} />{/if}
 					{/each}
 				</fieldset>
 			{:else}
@@ -260,6 +281,7 @@
 				leaveOut={visible}
 				onchange={leaveOut}
 			/>
+			{#if by !== 'sheet'}<MergedNumbers counts={mergedNumbers} bind:repeat />{/if}
 			<label>
 				{tr('File names start with')}
 				<input class="input" autocomplete="off" maxlength="80" bind:value={base} />

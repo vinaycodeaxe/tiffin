@@ -91,6 +91,33 @@ describe('merge', () => {
 		});
 		expect(() => sheets.look({ book: 0, sheet: 0, header: 1 })).toThrow(/no longer open/);
 	});
+
+	it('takes the headings that people see, and repeats the numbers in merged cells when asked', async () => {
+		const none = 'style="display:none"';
+		const page = `<table><tr ${none}><td>STU_NM</td><td>CLS_NO</td><td ${none}>FEE</td></tr>
+			<tr><td>Student</td><td>Class</td><td ${none}>Fee</td></tr>
+			<tr><td>Asha</td><td rowspan="2">5</td><td ${none}>9</td></tr>
+			<tr><td>Imran</td><td ${none}>8</td></tr></table>`;
+		const [info] = await sheets.open({ id: 0, file: file('classes.xls', page), limits });
+		expect(info).toMatchObject({
+			header: 2,
+			headers: ['Student', 'Class', 'Fee'],
+			mergedNumbers: [0, 1, 0]
+		});
+		const source = { book: 0, sheet: 0, header: 2, label: 'classes' };
+		const rows = (repeat: boolean) =>
+			sheets.preview({ sources: [{ ...source, repeat }], choices: {}, each: 9 }).rows;
+		expect(rows(false)).toEqual([
+			['Asha', '5', '9'],
+			['Imran', '', '8']
+		]);
+		expect(rows(true)[1]).toEqual(['Imran', '5', '8']);
+		expect(rows(false)[1]).toEqual(['Imran', '', '8']);
+		// A row that someone chose stays, whatever else changes.
+		const look = (header?: number) => sheets.look({ book: 0, sheet: 0, header, visible: true });
+		expect(look()).toMatchObject({ header: 2, headers: ['Student', 'Class'] });
+		expect(look(1)).toMatchObject({ header: 1, headers: ['STU_NM', 'CLS_NO'] });
+	});
 });
 
 describe('compare', () => {
@@ -272,6 +299,19 @@ describe('contacts', () => {
 			// Outlook for Windows takes the mark for a part of the first heading.
 			expect(await starts(people.slice(0, 1))).not.toContain(0xef);
 		}
+	});
+
+	it('gives everyone beside a merged cell the number in it', async () => {
+		const page = `<table><tr><td>Name</td><td>Phone</td></tr>
+			<tr><td>Asha</td><td rowspan="2">2025678901</td></tr><tr><td>Imran</td></tr></table>`;
+		await contacts.open({ id: 0, file: file('office.xls', page), limits });
+		const { contacts: people } = contacts.fromTable({
+			ref: { book: 0, sheet: 0, header: 1 },
+			uses: [{ field: 'name' }, { field: 'phone' }],
+			order: 'dmy',
+			hiddenYears: false
+		});
+		expect(people.map(({ phones }) => phones[0]?.value)).toEqual(['2025678901', '2025678901']);
 	});
 
 	/** Reads birthdays that are stored and shown like this. */

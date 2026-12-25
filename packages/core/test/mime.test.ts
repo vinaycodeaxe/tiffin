@@ -76,12 +76,12 @@ describe('mime helpers', () => {
 		expect(renameFile('scan.heic', { ext: 'jpg' })).toBe('scan.jpg');
 		expect(renameFile('a.pdf', { suffix: 'small' })).toBe('a-small.pdf');
 		const blob = new Blob(['x']);
-		const names = uniqueNames([
-			{ name: 'a.pdf', type: 'application/pdf', blob },
-			{ name: 'A.pdf', type: 'application/pdf', blob },
-			{ name: 'b.pdf', type: 'application/pdf', blob }
-		]).map((f) => f.name);
-		expect(names).toEqual(['a.pdf', 'A (2).pdf', 'b.pdf']);
+		const unique = (...names: string[]) =>
+			uniqueNames(names.map((name) => ({ name, type: 'application/pdf', blob }))).map((f) => f.name);
+		expect(unique('a.pdf', 'A.pdf', 'b.pdf')).toEqual(['a.pdf', 'A (2).pdf', 'b.pdf']);
+		// A name that another file has isn't given out, whether it comes before or after.
+		expect(unique('a.pdf', 'a (2).pdf', 'a.pdf', 'a.pdf')).toEqual(['a.pdf', 'a (2).pdf', 'a (3).pdf', 'a (4).pdf']);
+		expect(unique('a.pdf', 'a.pdf', 'A (2).pdf')).toEqual(['a.pdf', 'a (3).pdf', 'A (2).pdf']);
 	});
 });
 
