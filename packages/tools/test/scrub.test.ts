@@ -1,8 +1,10 @@
-import { PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString } from '@cantoo/pdf-lib';
+import { strFromU8, strToU8, unzipSync, unzlibSync, zipSync, zlibSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { readMetadata } from '../src/lib/exif';
 import { inspectBytes, inspectOffice, inspectPdf, photoFindings, scrubOffice, scrubPdf, xmlText } from '../src/lib/scrub';
+import { run as compress } from '../src/pdf/compress.run';
+import { run as protect } from '../src/pdf/protect.run';
 import { run as scrub } from '../src/security/scrub.run';
 import { ctx, file } from './helpers';
 
@@ -134,6 +136,57 @@ describe('pdf metadata', () => {
 		const doc = await PDFDocument.load(clean);
 		expect(doc.getPageCount()).toBe(1);
 		expect(doc.getAuthor()).toBeUndefined();
+	});
+
+	/** A page with a photo, stored twice in different ways, and a secret in every place that programs leave them. */
+	async function telltale(): Promise<Uint8Array> {
+		const n = PDFName.of;
+		const doc = await PDFDocument.create({ updateMetadata: false });
+		const { context } = doc;
+		const packet = (text: string) => context.register(context.stream(`<x:xmpmeta>${text}</x:xmpmeta>`, { Type: 'Metadata', Subtype: 'XML' }));
+		const photo = { Type: 'XObject', Subtype: 'Image', Width: 8, Height: 8, ColorSpace: 'DeviceGray', BitsPerComponent: 8 };
+		const pictures = context.obj({
+			A: context.register(context.stream(jpegWithGps(), { ...photo, Filter: 'DCTDecode', Metadata: packet('Secret of a picture') })),
+			B: context.register(context.stream(zlibSync(jpegWithGps()), { ...photo, Filter: ['FlateDecode', 'DCTDecode'], DecodeParms: [null, { ColorTransform: 0 }] }))
+		});
+		const { node } = doc.addPage([200, 200]);
+		node.set(n('Resources'), context.obj({ XObject: pictures, Properties: { MC0: { Metadata: packet('Secret of a layer') } } }));
+		node.set(n('PieceInfo'), context.obj({ Studio: { LastModified: PDFString.of('Secret date'), Private: context.register(context.stream('Secret working copy')) } }));
+		doc.setAuthor('Priya K');
+		context.lookup(context.trailerInfo.Info, PDFDict).set(n('Department'), PDFString.of('Secret department'));
+		doc.catalog.set(n('Metadata'), packet('Secret history'));
+		context.register(context.obj({ Draft: PDFString.of('Secret draft') }));
+		return doc.save({ useObjectStreams: false });
+	}
+	/** All that's in a file, with nothing compressed or locked. */
+	const inside = async (data: Uint8Array, password?: string) => {
+		const doc = await PDFDocument.load(data, { updateMetadata: false, ...(password ? { password } : {}) });
+		const objects = doc.context.enumerateIndirectObjects().map(([, object]) => (object instanceof PDFRawStream ? `${object.dict} ${strFromU8(object.dict.get(PDFName.of('Filter'))?.toString().includes('Flate') ? unzlibSync(object.contents) : object.contents, true)}` : String(object)));
+		return `${objects.join('\n')} ${doc.context.trailerInfo.Info}`;
+	};
+
+	const secrets = (text: string) => [...new Set(text.match(/Secret [a-z ]+|Author/g))];
+
+	it('leaves none of it in the file, and keeps the photos', async () => {
+		const bytes = await telltale();
+		const all = secrets(await inside(bytes));
+		expect(all).toHaveLength(8);
+		expect(await inspectPdf(bytes, 'a.pdf')).toContainEqual({ label: 'Embedded photos with metadata', value: '2 (2 with GPS location)' });
+		const clean = await scrubPdf(bytes, 'a.pdf');
+		const left = await inside(clean);
+		expect(left).not.toMatch(/Secret|Author|Acme|Exif/);
+		expect(left.match(/\/DCTDecode/g)).toHaveLength(2);
+		expect(left).toContain('/ColorTransform 0');
+		expect(await inspectPdf(clean, 'a.pdf')).toEqual([]);
+
+		const source = [file('a.pdf', 'application/pdf', bytes as BlobPart)];
+		const [locked] = await protect(source, { password: 'correct horse', strip: true }, ctx());
+		expect(await inside(new Uint8Array(await locked!.blob.arrayBuffer()), 'correct horse')).not.toMatch(/Secret|Author|Acme/);
+		const [small] = await compress(source, { mode: 'lossless', strip: true }, ctx());
+		expect(await inside(new Uint8Array(await small!.blob.arrayBuffer()))).not.toMatch(/Secret|Author|Acme/);
+		// Only what the file no longer uses goes without being asked.
+		const [kept] = await compress(source, { mode: 'lossless', strip: false }, ctx());
+		expect(secrets(await inside(new Uint8Array(await kept!.blob.arrayBuffer()))).sort()).toEqual(all.filter((text) => text !== 'Secret draft').sort());
 	});
 });
 

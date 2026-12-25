@@ -1,7 +1,8 @@
 import { degrees, PDFDict, PDFDocument, PDFName, PDFString, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { bytes, ctx, file, pdfLines } from './helpers';
-import { dropUnused, loadPdf, savePdf, stripPdfMetadata } from '../src/lib/pdf';
+import { dropUnused, loadPdf, savePdf } from '../src/lib/pdf';
+import { stripPdfMetadata } from '../src/lib/pdf-metadata';
 import { run as merge } from '../src/pdf/merge.run';
 import { run as pages } from '../src/pdf/pages.run';
 import { booklet, pagesPerSheet } from '../src/pdf/print.run';
@@ -51,7 +52,6 @@ describe('unused objects', () => {
 		expect(source.match(/Secret [a-z ]+/g)).toHaveLength(4);
 		const loaded = await loadPdf(new TextEncoder().encode(source), 'a.pdf');
 		stripPdfMetadata(loaded);
-		loaded.getPage(0).node.delete(n('Metadata'));
 		await dropUnused(loaded);
 		expect(await text(loaded)).not.toMatch(/Secret|Author|Department/);
 	});
