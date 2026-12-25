@@ -147,6 +147,23 @@ test('HAR cleaner removes secrets everywhere, reports only names and leaves the 
 	await nothingStored(page, /canary/i);
 	await button(page, 'Clear').click();
 	await expect(panel.getByRole('heading', { name: 'What was removed' })).toHaveCount(0);
+
+	// A long list opens in steps, and says how many names aren't shown yet.
+	const fields = Array.from({ length: 230 }, (_, i) => `field${i}`).sort();
+	const long = {
+		log: { entries: [{ request: { url: `https://a.example/?${fields.join('=x&')}=x` } }] }
+	};
+	await page.locator('input[type=file]').setInputFiles({
+		name: 'long.har',
+		mimeType: '',
+		buffer: Buffer.from(JSON.stringify(long))
+	});
+	await panel.getByText('Address fields still in the file').click();
+	const rows = panel.getByRole('button', { name: /^Remove field/ });
+	await expect(rows).toHaveCount(200);
+	await button(page, 'Show 30 more of 30…').click();
+	await expect(rows).toHaveCount(230);
+	await expect(button(page, `Remove ${fields[200]}`)).toBeFocused();
 });
 
 test('certificate decoder reads a chain, checks a name and refuses private keys', async ({

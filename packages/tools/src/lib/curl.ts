@@ -397,6 +397,8 @@ const SHORT: Record<string, string> = Object.fromEntries(
 		.split(/\s+/)
 		.map((pair) => [pair[0]!, pair.slice(2)])
 );
+/** In Windows' own PowerShell, curl is another program (Invoke-WebRequest), and its options are whole words. */
+const POWERSHELL = /^-(?:uri|method|headers?|body|contenttype|(?:in|out)file|usebasicparsing|useragent|websession|sessionvariable|credential|timeoutsec|maximumredirection)$/i;
 const known = (name: string) => TAKES_VALUE.has(name) || QUIET.has(name) || FLAGS.has(name) || SAVES.has(name);
 
 /** curl's --data-urlencode writes a space as +. */
@@ -503,7 +505,7 @@ export function parseCurl(input: string): CurlRequest {
 	let hasData = false;
 	const given = {
 		method: null as string | null, upload: null as string | null, user: null as string | null, bearer: null as string | null,
-		get: false, head: false, digest: false, json: false, binary: false
+		get: false, head: false, digest: false, json: false, binary: false, globoff: false
 	};
 	const request: CurlRequest = {
 		method: 'GET', url: '', headers, body: null, auth: null, timeout: null, connectTimeout: null, follow: false, maxRedirects: null,
@@ -567,7 +569,9 @@ export function parseCurl(input: string): CurlRequest {
 				const content = value.slice(colon + 1).trim();
 				// Libraries refuse a name with other characters.
 				if (!/^[\w!#$%&'*+.^`|~-]+$/.test(header) || /[\r\n]/.test(value)) {
-					notes.push(phrase('This header isn’t written as “Name: value”, so it was left out: {header}', { header: value.slice(0, 80) }));
+					// Only how it starts. Without a name, the rest may be a token.
+					const word = /^[^\p{L}\p{N}]{0,3}[\p{L}\p{M}-]{0,40}/u.exec(value)![0];
+					notes.push(phrase('This header isn’t written as “Name: value”, so it was left out: {header}', { header: word === value ? word : `${word}…` }));
 					break;
 				}
 				// "Name:" stops curl adding a header of its own. "Name;" sends an empty one.
@@ -608,6 +612,7 @@ export function parseCurl(input: string): CurlRequest {
 			case 'digest': given.digest = true; break;
 			case 'get': given.get = true; break;
 			case 'head': given.head = true; break;
+			case 'globoff': given.globoff = true; break;
 			case 'follow': case 'location': request.follow = true; break;
 			case 'location-trusted':
 				request.follow = true;
@@ -656,6 +661,7 @@ export function parseCurl(input: string): CurlRequest {
 				else if (name === 'no-compressed') request.compressed = false;
 			} else throw new ToolError(phrase('“{option}” isn’t a curl option this tool knows. Check its spelling or remove it.', { option: w.slice(0, 60) }));
 		} else if (!literal && w.length > 1 && w.startsWith('-')) {
+			if (POWERSHELL.test(w)) throw new ToolError(phrase('“{option}” isn’t a curl option this tool knows. Check its spelling or remove it.', { option: w }));
 			for (let j = 1; j < w.length; j++) {
 				const letter = w[j]!;
 				const name = SHORT[letter];
@@ -680,6 +686,18 @@ export function parseCurl(input: string): CurlRequest {
 	let url = urls[0]!;
 	if (!/^[a-z][a-z\d+.-]*:\/\//i.test(url)) url = `http://${url.replace(/^\/+/, '')}`;
 	if (!/^https?:/i.test(url)) throw new ToolError('Only http:// and https:// requests can be converted.');
+	// Browsers put a backslash before each bracket when they copy a command, because curl reads them as a list.
+	if (!given.globoff) {
+		const list = url.search(/(?<!\\)\{|(?<!\\|\/\/)\[/);
+		if (list >= 0 && /(?<!\\)[\]}]/.test(url.slice(list))) notes.push(uiLabel('curl reads [ ] and { } in an address as a list of addresses. The code uses them as written.'));
+		url = url.replace(/\\([[\]{}])/g, '$1');
+	}
+	if (given.upload !== null) {
+		if (/^[-.]?$/.test(given.upload)) throw new ToolError('-T from another program can’t be converted. Name a file.');
+		// curl adds the file's name to an address that has none.
+		const file = encode(basename(given.upload)).replace(/\+/g, '%20');
+		url = url.replace(/^(\w+:\/\/[^/?#]*)((?:\/[^?#]*)?\/)?\??(?=#|$)/, (_, site: string, folder?: string) => `${site}${folder ?? '/'}${file}`);
+	}
 	if (given.get && hasData) {
 		if (parts.some((p) => 'file' in p)) throw new ToolError('-G with data from a file can’t be converted. Paste the data into the command.');
 		const data = parts.map((p) => ('text' in p ? p.text : '')).join('');
@@ -692,8 +710,6 @@ export function parseCurl(input: string): CurlRequest {
 		url = `${base}${base.includes('?') ? (/[?&]$/.test(base) ? '' : '&') : '?'}${query.join('&')}${hash ?? ''}`;
 	}
 	if (given.upload !== null) {
-		if (/^[-.]?$/.test(given.upload)) throw new ToolError('-T from another program can’t be converted. Name a file.');
-		if (/\/$/.test(url)) url += encodeURIComponent(basename(given.upload));
 		parts = [{ file: given.upload }];
 		hasData = given.binary = true;
 	}
@@ -703,9 +719,6 @@ export function parseCurl(input: string): CurlRequest {
 	} catch {
 		throw new ToolError(phrase('This address can’t be read: {url}', { url: url.slice(0, 200) }));
 	}
-	const list = url.search(/[[{]/);
-	if (list >= 0 && /[\]}]/.test(url.slice(list)) && !words.some((w) => w === '-g' || w === '--globoff'))
-		notes.push(uiLabel('curl reads [ ] and { } in an address as a list of addresses. The code uses them as written.'));
 
 	// Libraries refuse or drop a sign-in inside the address, so send it the way curl does.
 	if (parsed.username || parsed.password) {

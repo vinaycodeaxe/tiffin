@@ -25,7 +25,7 @@ const NAMES: [SecretKind, RegExp][] = [
 	['token', /token|authorization$|^(?:x|http|basic|user|api|proxy|temp)?auth$|bearer|jwt|^saml(?:request|response)$|assertion|^sso|ticket$|csrf|xsrf|^nonce$|verifier$/],
 	['key', /apikey|secret(?!ar)|(?:access|private|subscription|app|auth|encryption)key|(?<!allow|with)credentials?$|(?:functions|master|shared?|signing|service|account|consumer|client|licen[cs]e|stream)key$|^rlkey$/],
 	['session', /session|^(?:j|php|asp)?sess?id$|^sid$|^connectsid$/],
-	['code', /^otp|otp$|^(?:mfa|2fa|tfa|cv[vc]2?)$|(?:verification|verify|otp|mfa|2fa|onetime|twofactor|sms|auth|authorization|confirm|confirmation|activation|invite|invitation|security|access|reset|recovery|login|magic|device|user|backup|oob)code$/]
+	['code', /^otp|otp$|^(?:mfa|2fa|tfa|cv[vc]2?)$|(?:verification|verify|otp|mfa|2fa|onetime|twofactor|sms|auth|authorization|confirm|confirmation|activation|invite|invitation|security|access|reset|recovery|login|magic|device|user|backup|oob|email|phone|mobile)codes?$/]
 ];
 const known = new Map<string, SecretKind | null>();
 
@@ -46,10 +46,30 @@ export function secretName(name: string): SecretKind | null {
 const SOMETIMES = new Map<string, SecretKind>([['code', 'code'], ['state', 'token'], ['key', 'key'], ['auth', 'token'], ['id', 'session'], ['hash', 'signature'], ['s', 'signature'], ['t', 'token']]);
 
 const DATE = /^\d{4}-\d{2}(?:-\d{2}|$)/;
-/** Hardly any vowels, as in "xkqjzvbn", which isn't a word in any language. Joined words need more proof: "sharedStrings" has few. */
-const unspoken = (letters: string, joined: boolean) => letters.replace(/[^aeiouy]/gi, '').length < letters.length / (joined ? 5 : 4) || (!joined && /[^aeiouy]{6}/i.test(letters));
+/** The pairs of letters that make up most words in the languages that use this alphabet. */
+const PAIRS = new Set(
+	`er en in re an te es on ar ti le ra st de at nt al ri or li ta me la co ng ne is ed se ro ic el ma as it ch di ni un nd ac si ie ge ca io na tr ad et ve ec to os pe ce pr pa il em mi da ia
+	lo do he om ur ns am po ha rt us be ci id ss ou ol sc nc ll no im sa ea ka ul ct ir op fi ab mp rs ot ig ap ke od ut tu ee ei ga su bl mo ag ba ow eg pl bi pi th ho gi ze so hi ru sp ts vi
+	ep ly if um ak wa rd gr ek ai oc lu ex qu rm ny iv cr ue fo iz za sh ip ph ya nu au du cu ko og ki we wo rk fl oo ok bo fa ay ck ew gh ht va`.split(/\s+/)
+);
 /** How often upper case, lower case and digits take turns. In random text it's every second character, in words every fifth. */
 const turns = (text: string) => text.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g)?.length ?? 0;
+
+/** Capitals start words in "changePassword", and one group of them can be a name in "parseHTMLResponse". Codes have them anywhere. */
+const uneven = (letters: string, word = 3.4) => turns(letters) > 2 && (letters.length / turns(letters) < word || (letters.match(/[A-Z]{2,}/g) ?? []).length > 1);
+
+/**
+ * Whether letters by themselves are words, joined or not, or a code. Half of the pairs or more are common in words such as
+ * "transcripts" and "changePassword". In random letters it's one in four, but short ones can go either way.
+ */
+function spelling(letters: string): 'words' | 'unsure' | 'code' {
+	const text = letters.toLowerCase();
+	let common = 0;
+	for (let i = 1; i < text.length; i++) if (PAIRS.has(text.slice(i - 1, i + 1))) common++;
+	const share = common / (text.length - 1);
+	if (share < 0.3 || (share < 0.5 && (letters.length >= 20 || uneven(letters)))) return 'code';
+	return share < (text.length < 12 ? 0.5 : 0.55) || /[a-z]{20}|[A-Z]{20}/.test(letters) || uneven(letters) ? 'unsure' : 'words';
+}
 
 /**
  * How many letters and digits in a row look made by a computer. Words, dates, versions and plain numbers don't count,
@@ -62,11 +82,13 @@ export function randomness(text: string, near = false): number {
 		for (const part of run.split(/[^A-Za-z\d]+/).flatMap((part) => (/^[\da-f]+$/i.test(part) ? part : part.split(/\d{8,}/)))) {
 			if (part.length < 4 || /^\d+(?:T\d+Z?)?$|^v\d+(?:(?:alpha|beta|rc)\d*)?$/.test(part)) continue;
 			const n = turns(part);
-			const letters = !/\d/.test(part);
-			const mixed = part.length / n < (part.length < 12 ? 3 : letters ? 3.4 : 4) && n > (near || letters ? 2 : 3);
-			const code = near && !letters && part.length >= 6 && /\d{3}/.test(part);
-			const joined = !letters && part.length >= 16 && (n > 2 || part === part.toUpperCase());
-			const odd = part.length >= (near ? 8 : 16) && unspoken(part.replace(/\d/g, ''), n > 1);
+			const letters = part.replace(/\d/g, '');
+			const digits = letters !== part;
+			const mixed = part.length / n < (part.length < 12 ? 3 : 4) && n > (near || !digits ? 2 : 3) && (digits || part.length < 8 || spelling(letters) !== 'words');
+			// "office365" is a word and a number.
+			const code = near && digits && part.length >= 6 && /\d{3}/.test(part) && !(/^[A-Za-z]{5,}\d{3,4}$/.test(part) && spelling(letters) === 'words');
+			const joined = digits && part.length >= 16 && (n > 2 || part === part.toUpperCase());
+			const odd = letters.length >= (near ? 8 : 12) && (spelling(letters) === 'code' || (near && letters.length >= 20 && uneven(letters)));
 			if (mixed || code || joined || odd) count += part.length;
 		}
 		// Hyphens and other signs can cut a token into pieces that are too short to judge alone.
@@ -77,14 +99,28 @@ export function randomness(text: string, near = false): number {
 	return most;
 }
 
-/** Long and mixed enough to be made by a computer rather than written. */
-export const looksRandom = (value: string) => value.length >= 16 && !/[\s"{}<>]|^https?:/i.test(value) && randomness(value) >= 12;
+/** Letters, perhaps with digits, or a long number, that could be a code or not. This only matters after a word such as "reset". */
+const unsure = (text: string) =>
+	/^\d{11,}$/.test(text) ||
+	text.split(/[^A-Za-z\d]+/).some((part) => {
+		const letters = part.replace(/\d/g, '');
+		return part.length >= 8 && letters.length >= 5 && (spelling(letters) !== 'words' || uneven(letters, 4) || /\d{3}/.test(part));
+	});
+
+/** Long and mixed enough to be made by a computer rather than written. Scripts have the whole alphabet in them, to write base64. */
+export const looksRandom = (value: string) => value.length >= 16 && !/[\s"{}<>]|^https?:|abcdefghijklm/i.test(value) && randomness(value) >= 12;
 
 /** What a named value holds, using the value to settle names that could be harmless. */
 export function secretField(name: string, value: string): SecretKind | null {
 	if (!value || /^(?:true|false|null|undefined|![01])$/i.test(value)) return null;
+	// An option of fetch(), which almost every site's scripts have.
+	if (/\bcredentials$/.test(name) && /^(?:include|omit|same-origin)$/.test(value)) return null;
 	const kind = secretName(name);
+	// In a list of countries it's the dialling code: "phoneCode": "+91".
+	if (kind === 'code' && /^\+?\d{1,3}$/.test(value) && /phone|mobile/i.test(name)) return null;
 	if (kind) return kind;
+	// "tokens" is a count when it's a number, and tokens otherwise.
+	if (/tokens$/i.test(name) && !/^[\d.,\s]+$/.test(value)) return 'token';
 	const maybe = SOMETIMES.get(name.toLowerCase());
 	return maybe && looksRandom(value) ? maybe : null;
 }
@@ -132,6 +168,166 @@ export function cleanItems(value: string, hide: (kind: SecretKind, value: string
 	});
 }
 
+// ── Named values in text ──────────────────────────────────────────────
+
+/** Gets each name and value, and returns what goes in the value's place, or null to leave it. The rest stays as it is. */
+type Replace = (name: string, value: string) => string | null;
+const replaceNamed = (pattern: RegExp) => (text: string, replace: Replace) =>
+	text.replace(pattern, (whole: string, before: string, name: string, value: string) => {
+		const other = replace(name, value);
+		return other === null ? whole : before + other;
+	});
+
+/** A multipart form as browsers copy it: name="…", perhaps more header lines, a blank line, then the value. */
+export const replaceParts = replaceNamed(/(\bname="([^"\r\n]{1,200})"[^\r\n]{0,500}\r?\n(?:[^\r\n]{1,1000}\r?\n){0,10}\r?\n)([\s\S]*?)(?=\r?\n--|$)/g);
+
+/** Lines of settings and copied headers: "password: …", "  - token: …" or "API_KEY = …", when the value has no quotes. */
+export const replaceLines = replaceNamed(/^([ \t]{0,200}(?:-[ \t]{1,9})?([\w.-]{1,100})[ \t]{0,20}[:=][ \t]{0,20})([^\s"'{[][^\r\n]*)/gm);
+
+/** A quote as JSON, scripts, web pages and addresses write it: ", \", &quot;, \u0022 or %22. */
+const QUOTE = '(\\\\{0,15})(["\'`]|&(?:quot|apos|#0{0,4}3[49]|#[xX]0{0,4}2[27]);|%(?:25){0,9}2[27]|(?<=\\\\)(?:u002[27]|x2[27]))';
+/**
+ * A name and the start of its value: "token": "…", token = '…', h['token'] = '…', setItem("token", "…"), "pin": 4821 or
+ * "token": {…}. In show ? "password" : "text" a script chooses between two texts.
+ */
+const NAMED = new RegExp(`(?:([([]\\s{0,20})?(?<!\\?\\s{0,9})${QUOTE}([\\w.$ :[\\]-]{1,100})\\2\\3\\s{0,20}([:,]|%(?:25){0,9}3[aA]|\\]\\s{0,20}=)|\\b([\\w$.-]{1,100})\\s{0,20}[:=])\\s{0,20}(?:[bu]?${QUOTE}|(-?\\d[\\d.]{0,30})(?=[\\s,}\\\\\\]&])|([[{]))`, 'g');
+const QUOTE_OR_BRACKET = new RegExp(`${QUOTE}|[[\\]{}]`, 'g');
+/** In 'Unexpected token: ' + type + '…' the quote after the name ends a text. What follows is code, up to the quote that starts another. */
+const isCode = (value: string, closed: boolean) =>
+	/^(?:\s*\+\s|\)?[;,)]\s)/.test(value) ||
+	(/^(?:[+)\];,}]|\.\w+\(|&&|\|\||[=!]==?)/.test(value) && (!closed || /(?:[([{,+=:?&|;!<>\s]|\b(?:return|case|typeof))$/.test(value)) && !(/^[\w+/=-]+$/.test(value) && randomness(value, true)));
+/** Where quoted text that starts at `from` ends: before the same quote, unless it has more backslashes and so is inside. */
+function closing(text: string, from: number, slashes: number, quote: string): { end: number; next: number } {
+	for (let at = text.indexOf(quote, from); at >= 0; at = text.indexOf(quote, at + 1)) {
+		let end = at;
+		while (end > from && text[end - 1] === '\\') end--;
+		if (at - end <= slashes) return { end, next: at + quote.length };
+	}
+	return { end: text.length, next: text.length };
+}
+
+/**
+ * Quoted values with a name, in JSON, scripts, settings and on tags. JSON is often a string inside other JSON, and sites
+ * put it in attributes, so a quote can be written in many ways. When `secret` says that a name is one, everything quoted
+ * in "tokens": […] or "auth": {…} is given with that name too, and `inside` is true.
+ */
+export function replaceQuoted(
+	text: string,
+	replace: (name: string, value: string, inside: boolean) => string | null,
+	secret = (name: string) => !!secretField(name, '{')
+): string {
+	const start = new RegExp(NAMED);
+	let out = '';
+	let from = 0;
+	for (let match; (match = start.exec(text)); ) {
+		const [, opener, before = '', mark = '', quotedName, separator, plainName, slashes = '', quote, number, group] = match;
+		const name = quotedName ?? plainName!;
+		const at = start.lastIndex;
+		if (separator === ',' && !opener) start.lastIndex = match.index + before.length + mark.length + name.length;
+		else if (number !== undefined) {
+			// A PIN or code written as a number becomes text, which keeps JSON valid. One or two digits count something.
+			const other = quotedName === undefined || number.length < 3 ? null : replace(name, number, false);
+			if (other === null) continue;
+			out += `${text.slice(from, at - number.length)}${before}${mark}${other}${before}${mark}`;
+			from = at;
+		} else if (group) {
+			if (quotedName === undefined || !secret(name)) continue;
+			const [inside, end] = replaceInside(text, at - 1, (value) => replace(name, value, true));
+			// A code can be a number in there, as in "otp": {"value": 482913}.
+			out += text.slice(from, at - 1) + replaceQuoted(inside, (inner, value) => replace(/^\d{4}/.test(value) ? name : inner, value, true), () => false);
+			start.lastIndex = from = end;
+		} else {
+			const { end, next } = closing(text, at, slashes.length, quote!);
+			const value = text.slice(at, end);
+			// A name can also be inside the value, when that's JSON as text.
+			const other = !value || (plainName && isCode(value, next > end)) ? null : replace(name, value, false);
+			if (other === null) continue;
+			out += text.slice(from, at) + other;
+			from = end;
+			start.lastIndex = next;
+		}
+	}
+	return from ? out + text.slice(from) : text;
+}
+
+/** Everything quoted in the brackets that open at `from`, except names. Returns what's there now, and where it ended. */
+function replaceInside(text: string, from: number, replace: (value: string) => string | null): [string, number] {
+	const token = new RegExp(QUOTE_OR_BRACKET);
+	token.lastIndex = from;
+	let out = '';
+	let at = from;
+	let depth = 0;
+	for (let match; (match = token.exec(text)); ) {
+		if (match[2] === undefined) {
+			depth += /[[{]/.test(match[0]) ? 1 : -1;
+			if (!depth) return [out + text.slice(at, token.lastIndex), token.lastIndex];
+			continue;
+		}
+		const start = token.lastIndex;
+		const { end, next } = closing(text, start, match[1]!.length, match[2]);
+		const value = text.slice(start, end);
+		const other = value && !/^\s{0,20}:/.test(text.slice(next, next + 21)) ? replace(value) : null;
+		if (other !== null) {
+			out += text.slice(at, start) + other;
+			at = end;
+		}
+		token.lastIndex = next;
+	}
+	return [out + text.slice(at), text.length];
+}
+
+/** Values of objects that give their name in another field, such as {"name": "DB_PASSWORD", "value": "…"}, and the private parts of a JSON web key. */
+export const replaceEntries = (text: string, replace: Replace) =>
+	text.replace(/\{[^{}]{1,8000}\}/g, (object) => {
+		const key = /\bkty\b/.test(object);
+		if (!key && !(/\bvalue\b/i.test(object) && /\b(?:name|key)\b/i.test(object))) return object;
+		let name = key ? 'privateKey' : '';
+		if (!key)
+			replaceQuoted(object, (field, value) => {
+				if (/^(?:name|key)$/i.test(field)) name ||= value;
+				return null;
+			});
+		return name ? replaceQuoted(object, (field, value) => ((key ? /^(?:d|[dq]?[pqi]|k)$/ : /^value$/i).test(field) ? replace(name, value) : null)) : object;
+	});
+
+/** The names on a tag, and its value. The tag can be inside JSON, with backslashes before its quotes. */
+const TAG_NAME = /\b(?:name|id|key|property)\s*=\s*\\*(?:["']|[ux](?:00)?2[27])?([\w.:[\]-]{1,100})/gi;
+const TAG_VALUE = /(\b(?:value|content)\s*=\s*)(?:(\\*(?:["']|[ux](?:00)?2[27]))([\s\S]*?)\2|([^\s"'\\>]+))/i;
+/** On <token …/> or <session …/> an ID with a digit is the secret itself. */
+const OWN_VALUE = /(\b(?:value|content|id(?=[\s=\\"']{1,20}[\w-]*\d))\s*=\s*)(?:(\\*(?:["']|[ux](?:00)?2[27]))([\s\S]*?)\2|([^\s"'\\>]+))/i;
+
+/**
+ * Values of tags, named by an attribute, by the tag itself or by the label before it: <input name="api_key" value="…">,
+ * <token value="…"/> or <label>API key</label><input value="…">.
+ */
+export const replaceTags = (text: string, replace: Replace) =>
+	text.replace(/(?:<|\\{1,15}u003c)([\w:.-]{1,100})\s(?:[^<>\\]|\\(?!u003))*/gi, (tag, element: string, start: number) => {
+		const own = !!secretName(element);
+		if (!own && !/\b(?:value|content)\s*=/i.test(tag)) return tag;
+		const names = [...tag.matchAll(TAG_NAME)].map(([, name]) => name!);
+		if (own) names.push(element);
+		if (/^input$/i.test(element)) names.push(/<label\b[^<>]{0,300}>([^<>]{1,100})(?:<[^<>]{0,300}>\s{0,99}){0,3}$/i.exec(text.slice(Math.max(0, start - 1500), start))?.[1] ?? '');
+		return tag.replace(own ? OWN_VALUE : TAG_VALUE, (whole, before: string, quote = '', quoted = '', bare = '') => {
+			const value = quoted || bare;
+			const other = value && names.reduce<string | null>((found, name) => found ?? (name ? replace(name, value) : null), null);
+			return other ? `${before}${quote}${other}${quote}` : whole;
+		});
+	});
+
+const ELEMENT = /(<(?:[\w.-]{1,50}:)?([\w.-]{1,100})(?:\s[^<>]{0,2000})?>(?:<!\[CDATA\[)?)((?<=\[)[\s\S]{1,500}?(?=\]\]>)|[^<>]{1,20000}(?=\]\]>|<\\*\/))/g;
+/** Settings on a Mac or an iPhone: <key>authToken</key><string>…</string>. */
+const replaceSettings = replaceNamed(/(<key>([^<>]{1,100})<\\*\/key>\s{0,99}<(?:string|data|integer)>)([^<>]{1,20000})(?=<)/g);
+
+/** <Password>…</Password> in XML, with or without a prefix, attributes and CDATA. */
+export const replaceElements = (text: string, replace: Replace) =>
+	replaceSettings(text.replace(ELEMENT, (whole: string, before: string, name: string, value: string) => {
+		// <textarea name="api_key">…, but not <a id="forgot-password">Forgot password?</a> or <a id="session-list">Sessions</a>.
+		const named = /^\s*\S+\s*$/.test(value) ? /\s(name|id|key|property)\s*=\s*\\*["']?([\w.:[\]-]{1,100})/i.exec(before) : null;
+		const label = named?.[1]?.toLowerCase() === 'id' && /^\s*[A-Z]?[a-z]+\s*$/.test(value);
+		const clean = replace(name, value) ?? (named && !label ? replace(named[2]!, value) : null);
+		return clean === null ? whole : before + clean;
+	}), replace);
+
 // ── Formats ─────────────────────────────────────────────────────────
 
 /** Published token formats that stand out in any text. */
@@ -144,18 +340,6 @@ const FORMATS: [SecretKind, string][] = [
 	['token', '\\b(?:Bearer|Basic|Token|Digest)\\s+(?=[\\w.~+/=-]*[\\d=._-])[\\w.~+/-]{8,}=*']
 ];
 const FORMAT = new RegExp(FORMATS.map(([, source]) => `(${source})`).join('|'), 'g');
-
-/** `replace` gets each name and value, and returns what goes in the value's place, or null to leave it. */
-const replaceNamed = (pattern: RegExp) => (text: string, replace: (name: string, value: string, before: string) => string | null) =>
-	text.replace(pattern, (whole: string, before: string, name: string, value: string) => {
-		const other = replace(name, value, before);
-		return other === null ? whole : before + other;
-	});
-
-/** A multipart form as browsers copy it: name="…", perhaps more header lines, a blank line, then the value. */
-export const replaceParts = replaceNamed(/(\bname="([^"\r\n]{1,200})"[^\r\n]*\r?\n(?:[^\r\n]+\r?\n){0,10}\r?\n)([\s\S]*?)(?=\r?\n--|$)/g);
-/** <Password>…</Password> in XML, with or without a prefix, attributes and CDATA. */
-export const replaceElements = replaceNamed(/(<(?:[\w.-]{1,50}:)?([\w.-]{1,100})(?:\s[^<>]{0,2000})?>(?:<!\[CDATA\[)?)((?<=\[)[\s\S]{1,4000}?(?=\]\]>)|[^<>]{1,20000}(?=<\\*\/))/g);
 
 /** Replace recognisable tokens in free text. `replace` gets each kind and match. */
 export function scrubFormats(text: string, replace: (kind: SecretKind, match: string) => string): string {
@@ -197,8 +381,8 @@ function encodeLike(raw: string, text: string): string {
 /** What a field in an address or a form holds, judged by its name, its format and its look. */
 export function fieldKind(name: string, value: string): SecretKind | null {
 	const kind = secretField(name, value) ?? secretFormat(value);
-	// Fields inside this one are judged one by one. A form's boundary is random, but not secret.
-	return kind ?? (value.length >= 20 && looksRandom(value) && !/^[\w.-]{1,40}=[^=]/.test(value) && name !== 'boundary' ? 'token' : null);
+	// Fields inside this one are judged one by one, also after a word and a ?. A form's boundary is random, but not secret.
+	return kind ?? (value.length >= 20 && looksRandom(value) && !/^(?:[\w./-]{1,200}\?)?[\w.-]{1,40}=[^=]/.test(value) && name !== 'boundary' ? 'token' : null);
 }
 
 export interface AddressRules {
@@ -272,15 +456,17 @@ export function cleanAddress(address: string, rules: AddressRules, depth = 0): s
 		const media = last && MEDIA.test(text);
 		const end = media || (last && DOCUMENT.test(text)) ? (/\.\w+$/.exec(raw)?.[0] ?? '') : '';
 		const name = text.slice(0, text.length - end.length);
-		const after = !!rules.named?.(place) || near('once', i - 3, i) || near('keyed', i - 3, i) || (i < 4 && /hook/i.test(host));
+		const asked = !!rules.named?.(place);
+		const after = asked || near('once', i - 3, i) || near('keyed', i - 3, i) || (i < 4 && /hook/i.test(host));
 		const close = after || near('once', i + 1, i + 2) || ONCE.test(text) || KEYED.test(text);
 		const others = name.replace(UUID, '');
 		const id = others !== name || DATED_ID.test(name);
 		const random = randomness(others, close);
 		const long = random >= 12 && others.length >= 20 && (random >= 20 || random > others.length / 2) && !DATED_ID.test(name);
-		const digits = near('once', i - 2, i) ? /^\d[\d -]{2,8}\d$/.test(name) : ONCE.test(text) && /[-_.:](?!(?:19|20)\d\d$)\d{4,10}$/.test(name);
+		const digits = near('once', i - 2, i) ? /^\d[\d -]{2,}\d$/.test(name) : ONCE.test(text) && /[-_.:](?!(?:19|20)\d\d$)\d{4,10}$/.test(name);
 		const version = PROGRAM.test(text) || (near('build', i - 2, i) && !after);
-		const code = media ? after && long : (long && !loaded) || (close && (id || random >= 4)) || (digits && !DATE.test(name));
+		const doubt = (close || /^[A-Za-z]{20,}$/.test(others)) && unsure(others);
+		const code = media ? after && long : (long && !loaded) || (close && (id || random >= 4)) || (digits && !DATE.test(name)) || (asked && doubt);
 		const format = secretFormat(text);
 		if (format || (code && !version)) {
 			// Words before a code stay, as in "private-…" or "summer-sale-…", and so does the kind of file.
@@ -288,7 +474,7 @@ export function cleanAddress(address: string, rules: AddressRules, depth = 0): s
 			const hidden = rules.hide(format ?? (near('keyed', i - 3, i) ? 'token' : 'code'), place, raw.slice(words.length, raw.length - end.length));
 			return hidden === null ? raw : words + hidden + end;
 		}
-		if ((id || random >= 12) && !version && !media) rules.stays?.('path', place, text);
+		if ((id || random >= 12 || doubt) && !version && !media) rules.stays?.('path', place, text);
 		else if (/^[\w.~-]{1,40}$/.test(text) && /[a-z]/i.test(text)) place = `/${text}/`;
 		return cleanValue(raw, place, rules, depth, address);
 	};

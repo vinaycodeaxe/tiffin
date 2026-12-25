@@ -1,6 +1,9 @@
 /** Source code that makes the request described by lib/curl.ts, using each language's usual HTTP client. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
-import { cleanAddress, cleanItems, isPlainHeader, randomness, replaceElements, replaceParts, secretFormat, secretName, SECRET_LABELS, scrubFormats, type AddressRules, type SecretKind } from '../security/secrets';
+import {
+	cleanAddress, cleanItems, isPlainHeader, randomness, replaceElements, replaceEntries, replaceLines, replaceParts, replaceQuoted, replaceTags, secretField, secretFormat, secretName, SECRET_LABELS, scrubFormats,
+	type AddressRules, type SecretKind
+} from '../security/secrets';
 import type { BodyPart, CurlRequest, FormField } from './curl';
 
 export interface CodeLanguage {
@@ -29,8 +32,8 @@ export interface GeneratedCode {
 
 const hex = (c: string, width: number) => c.charCodeAt(0).toString(16).padStart(width, '0');
 const NAMED: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' };
-// Control characters, and the separators that JavaScript once treated as line breaks.
-const CONTROL = /[\0-\x1f\x7f-\x9f\u2028\u2029]/g;
+// Control characters, the separators that JavaScript once treated as line breaks, and a byte order mark, which Go refuses.
+const CONTROL = /[\0-\x1f\x7f-\x9f\u2028\u2029\ufeff]/g;
 
 const jsString = (s: string) => `'${s.replace(/[\\']/g, '\\$&').replace(CONTROL, (c) => NAMED[c] ?? `\\u${hex(c, 4)}`)}'`;
 const pyString = (s: string) => `"${s.replace(/[\\"]/g, '\\$&').replace(CONTROL, (c) => NAMED[c] ?? `\\u${hex(c, 4)}`)}"`;
@@ -571,13 +574,19 @@ function decoded(text: string): string {
 }
 
 /**
- * A JSON string, and the text or long number it names if it's a property. Every string is read whole, even one that
- * never ends, so its inside is never searched again: that would freeze the page on a large body.
+ * A JSON string, and the text or long number it names if it's a property, also as {"password": {"value": "…"}}. Every
+ * string is read whole, even one that never ends, so its inside is never searched again: that would freeze the page on a
+ * large body.
  */
-const JSON_STRING = /"((?:[^"\\]|\\[\s\S])*)(?:"(?:(\s*:\s*)("(?:[^"\\]|\\[\s\S])*"|\d{4,30}(?=\s*[,}\]])))?|\\?$)/g;
+const JSON_STRING = /"((?:[^"\\]|\\[\s\S])*)(?:"(?:(\s*:\s*(?:\{\s*"value"\s*:\s*)?)("(?:[^"\\]|\\[\s\S])*"|\d{4,30}(?=\s*[,}\]])))?|\\?$)/g;
 
+const JSON_START = /^\s*(?:\{\s*["}]|\[\s*["[{\]\d-])/;
+/** What else isn't an address or a form: a GraphQL query, XML, or settings that start with [database]. */
+const CODE = /^\s*(?:[[{<]|(?:query|mutation|subscription|fragment)\b(?!=))/;
 /** A picture in base64 can start with a slash too, but it's longer. */
 const ADDRESS = /^(?:https?:\/\/\S*|\/\S{0,2000})$/i;
+/** user:password in an address of any kind, such as mongodb+srv://user:password@host. */
+const USERINFO = /(?<=(?<![\w+.-])[a-z][a-z\d+.-]{1,20}:\/\/)[^\s"'<>/?#]+(?=@)/gi;
 
 /** Report each secret, and return the request with every one replaced by a placeholder. */
 export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidden: CurlRequest } {
@@ -594,38 +603,78 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 	type Where = (name?: string) => UiMessage;
 	const inBody: Where = (name) => (name ? phrase('“{name}” in the body', { name }) : uiLabel('The body'));
 	const inAddress: Where = (name) => (name ? phrase('“{name}” in the address', { name }) : uiLabel('The address'));
-	const json = (text: string, where: Where): string => text.replace(JSON_STRING, (whole, name: string, colon?: string, raw = `"${name}"`) => {
-		let value: string;
-		try {
-			value = String(JSON.parse(raw));
-		} catch {
-			return whole;
-		}
-		const kind = colon ? secretName(name) : null;
-		const other = kind && filledIn(value) ? add(kind, where(name)) : nested(value, where);
-		return other === null ? whole : (colon ? `"${name}"${colon}` : '') + JSON.stringify(other);
-	});
-	/** A value that is JSON or an address itself, without its secrets. Null if there's nothing to change. */
+	/**
+	 * The placeholder for a value whose name says that it's secret, or null. Some names are ordinary words more often, so there
+	 * the value has to look like a code too: `proof` is how much of it must look random.
+	 */
+	const named = (name: string, value: string, where: Where, proof = secretName(name) ? 0 : 12): string | null => {
+		// Only the name says which kind it is. Requests are full of IDs that look random and aren't secret.
+		const kind = secretField(name, '{');
+		return kind && filledIn(value) && (!proof || randomness(value, proof < 12) >= proof) ? add(kind, where(name)) : null;
+	};
+	const json = (text: string, where: Where): string => {
+		const clean = text.replace(JSON_STRING, (whole, name: string, colon?: string, raw = `"${name}"`) => {
+			let value: string;
+			try {
+				value = String(JSON.parse(raw));
+			} catch {
+				return whole;
+			}
+			const other = (colon ? named(name, value, where) : null) ?? nested(value, where);
+			return other === null ? whole : (colon ? `"${name}"${colon}` : '') + JSON.stringify(other);
+		});
+		// Then the names that aren't right before their value: {"name": "password", "value": "…"} and "tokens": ["…"].
+		return replaceQuoted(replaceEntries(clean, (name, value) => named(name, value, where)), (name, value, inside) => (inside ? named(name, value, where, 12) : null));
+	};
+	/** Any other text: a GraphQL query, XML, settings or a note. */
+	const prose = (text: string, where: Where): string => {
+		const password = (name: string) => secretName(name) === 'password';
+		let out = replaceQuoted(text, (name, value, inside) => named(name, value, where, inside ? 12 : password(name) ? 0 : 6));
+		if (out.includes('<')) out = replaceElements(replaceTags(out, (name, value) => named(name, value, where)), field(where));
+		// In code, which has lines that end with a bracket, "password: String" is a type. In a note, "Session: Welcome" is a title.
+		if (!/[{(][ \t]*\r?\n/.test(out)) out = replaceLines(out, (name, value) => named(name, value, where, password(name) && !/\s/.test(value) ? 0 : 6));
+		return out.replace(USERINFO, (pair) => userinfo(pair, where()));
+	};
+	/** A value without the secrets inside it. Null if there's nothing to change. */
 	const nested = (value: string, where: Where): string | null => {
-		const clean = /^\s*[[{]/.test(value) ? json(value, where) : ADDRESS.test(value) ? address(value, where) : value;
+		const clean = JSON_START.test(value) ? json(value, where) : ADDRESS.test(value) ? address(value, where) : prose(value, where);
 		return clean === value ? null : clean;
+	};
+	const field = (where: Where) => (name: string, value: string) => named(name, value, where) ?? nested(value, where);
+	/** Many services take their key as the user's name, with any password or none. */
+	const signIn = (user: string, password: string, where: UiMessage) => ({
+		user: secretFormat(user) || randomness(user, !password) >= (password ? 12 : 6) ? add('key', where) : user,
+		password: filledIn(password) ? add('password', where) : password
+	});
+	/** The same in an address, before the @. */
+	const userinfo = (text: string, where: UiMessage) => {
+		const [, name = '', colon = '', rest = ''] = /^([^:]*)(:?)([\s\S]*)$/.exec(text)!;
+		const { user, password } = signIn(name, rest, where);
+		return user + colon + password;
 	};
 	/** An address or a form body with every other character left alone. */
 	const address = (text: string, where: Where): string => {
 		const rules: AddressRules = {
-			// A very long value is an upload, unless its name says otherwise.
-			hide: (kind, name, value) => (filledIn(decoded(value)) && (value.length < 5000 || secretName(name)) ? add(kind, where(/^\/|[/@]$/.test(name) ? undefined : name)) : null),
-			inside: (value, depth) => (/^\s*[[{]/.test(value) ? json(value, where) : cleanAddress(value, rules, depth))
+			hide: (kind, name, value) => {
+				if (name.endsWith('@')) return userinfo(value, where());
+				// A very long value is an upload, unless its name says otherwise.
+				return filledIn(decoded(value)) && (value.length < 5000 || secretName(name)) ? add(kind, where(/^\/|\/$/.test(name) ? undefined : name)) : null;
+			},
+			inside: (value, depth) => {
+				// Spaces are still written as + here, also between a name and a quote.
+				const spaced = value.replace(/:\+(?=["'])/g, ': ');
+				const clean = JSON_START.test(spaced) ? json(spaced, where) : CODE.test(spaced) ? prose(spaced, where) : cleanAddress(spaced, rules, depth);
+				return clean === spaced ? value : clean;
+			}
 		};
 		return cleanAddress(text, rules);
 	};
-	const field = (name: string, value: string) => {
-		const kind = secretName(name);
-		return kind && filledIn(value) ? add(kind, inBody(name)) : nested(value, inBody);
-	};
 	const body = (text: string) => {
-		const clean = /^\s*[[{]/.test(text) ? json(text, inBody) : text.startsWith('--') ? replaceParts(text, field) : /^\s*</.test(text) ? replaceElements(text, field) : /(?:^|[&;\s])[^&;\s=]{1,200}=[^=]/.test(text) ? address(text, inBody) : text;
-		return formats(clean, inBody());
+		if (text.startsWith('--')) return formats(replaceParts(text, field(inBody)), inBody());
+		const form = !CODE.test(text) && /(?:^|[&;\s])[^&;\s=]{1,200}=[^=]/.test(text);
+		const clean = form ? address(text, inBody) : text;
+		// Settings can have a = as well, for example in a link.
+		return formats(form && !text.includes('\n') ? clean : (nested(clean, inBody) ?? clean), inBody());
 	};
 
 	const url = formats(address(request.url, inAddress), inAddress());
@@ -634,26 +683,18 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 		const kind = secretName(name);
 		if (!kind) {
 			const ordinary = isPlainHeader(name.toLowerCase()) || ADDRESS.test(value);
-			const clean = nested(value, () => where) ?? (ordinary ? value : cleanItems(value, (secret, text) => (filledIn(text) ? add(secret, where) : null)));
-			return [name, formats(clean, where)];
+			const clean = nested(value, () => where) ?? value;
+			return [name, formats(ordinary ? clean : cleanItems(clean, (secret, text) => (filledIn(text) ? add(secret, where) : null)), where)];
 		}
 		const scheme = /^(?:Bearer|Basic|Token|Digest|ApiKey|Negotiate|NTLM)\s+/i.exec(value)?.[0] ?? '';
 		return filledIn(value.slice(scheme.length)) ? [name, scheme + add(kind, where)] : [name, value];
 	});
-	/** Many services take their key as the user's name, with any password or none. */
-	const signIn = (user: string, password: string, where: UiMessage) => ({
-		user: secretFormat(user) || randomness(user, !password) >= (password ? 12 : 6) ? add('key', where) : user,
-		password: filledIn(password) ? add('password', where) : password
-	});
 	const auth = request.auth && { ...request.auth, ...signIn(request.auth.user, request.auth.password, uiLabel('The -u sign-in')) };
-	const proxy = request.proxy?.replace(/^([a-z][\w+.-]*:\/\/)?([^:/]*)(?::([^/]*))?@/i, (whole, scheme = '', user = '', password?: string) => {
-		const hidden = signIn(user, password ?? '', uiLabel('The proxy sign-in'));
-		return `${scheme}${hidden.user}${password === undefined ? '' : `:${hidden.password}`}@`;
-	}) ?? null;
+	const proxy = request.proxy?.replace(/^([a-z][\w+.-]*:\/\/)?([^/]+)(?=@)/i, (_, scheme = '', pair: string) => `${scheme}${userinfo(pair, uiLabel('The proxy sign-in'))}`) ?? null;
 	const hiddenBody = request.body?.kind === 'data'
 		? { ...request.body, parts: hideParts(request.body.parts, body) }
 		: request.body?.kind === 'form'
-			? { ...request.body, fields: request.body.fields.map((f): FormField => (f.text === undefined ? f : { ...f, text: formats(field(f.name, f.text) ?? f.text, inBody()) })) }
+			? { ...request.body, fields: request.body.fields.map((f): FormField => (f.text === undefined ? f : { ...f, text: formats(field(inBody)(f.name, f.text) ?? f.text, inBody()) })) }
 			: null;
 	return { found, hidden: { ...request, url, headers, auth, proxy, body: hiddenBody } };
 }

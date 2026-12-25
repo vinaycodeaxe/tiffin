@@ -117,7 +117,7 @@ describe('reading a command like a shell', () => {
 
 	it('explains commands it cannot read', () => {
 		for (const [command, problem] of [
-			['', /Paste/], ['wget https://example.com', /Start with/], ['curl', /no address/], [`curl '${url}`, /never closed/], [`curl "${url}`, /never closed/],
+			['', /Paste/], ['wget https://example.com', /Start with/], [`curl -Uri ${url} -Method POST -Body '{}'`, /“-Uri” isn’t a curl option/], [`curl ${url} -headers @{ Accept = 'text/html' }`, /“-headers” isn’t a curl option/], ['curl', /no address/], [`curl '${url}`, /never closed/], [`curl "${url}`, /never closed/],
 			[`curl $'${url}`, /never closed/], [`curl ${url} -H`, /needs a value/], [`curl ${url} --frobnicate`, /isn’t a curl option/], [`curl ${url} -!`, /isn’t a curl option/],
 			['curl ftp://example.com/a', /Only http/], ['curl https://exa%20mple', /can’t be read/], [`curl ${url} -d a -F b=c`, /together/], [`curl ${url} -F nothing`, /name=value/],
 			[`curl ${url} -X 'BAD METHOD'`, /not a request method/], [`curl ${url} -m soon`, /seconds/], [`curl -T - ${url}`, /Name a file/], [`curl -G -d @file ${url}`, /Paste the data/],
@@ -155,6 +155,30 @@ describe('options', () => {
 		expect(headers(parseCurl(`curl -d a=1 -H 'content-type: text/plain' ${url}`))).toEqual({ 'content-type': 'text/plain' });
 		expect(parseCurl(`curl -T a/b.txt https://example.com/up/`)).toMatchObject({ method: 'PUT', url: 'https://example.com/up/b.txt', headers: [] });
 		expect(parseCurl('curl example.com').url).toBe('http://example.com');
+	});
+
+	it('names an uploaded file in the address when curl does', () => {
+		// Checked against curl 8.14 itself.
+		for (const [command, to] of [
+			['-T cv.pdf https://a.example', 'https://a.example/cv.pdf'], ['-T cv.pdf a.example', 'http://a.example/cv.pdf'], [`-T 'my docs/CV (1)+.pdf' 'https://a.example/up/#top'`, 'https://a.example/up/CV%20%281%29%2B.pdf#top'],
+			['-T cv.pdf https://a.example --url-query a=1', 'https://a.example/cv.pdf?a=1'], ['-T cv.pdf https://a.example/up', 'https://a.example/up'], [`-T cv.pdf 'https://a.example/up/?to=/'`, 'https://a.example/up/?to=/']
+		] as const) expect(parseCurl(`curl ${command}`).url, command).toBe(to);
+	});
+
+	it('takes the backslashes out of an address that browsers put before brackets', async () => {
+		const list = 'as a list of addresses';
+		const chrome = String.raw`curl --url 'https://a.example/orders?filter\[status\]=open&ids\[\]=7' -H 'accept: application/json'`;
+		expect((await sent(chrome)).url).toBe('https://a.example/orders?filter[status]=open&ids[]=7');
+		expect(notes(parseCurl(chrome))).not.toContain(list);
+		for (const [command, to, noted] of [
+			[String.raw`curl --url ^"https://a.example/?ids^\[^\]=7^&q=^\{a^\}^" ^` + '\n -H ^"a: b^"', 'https://a.example/?ids[]=7&q={a}', false], [String.raw`curl $'https://a.example/?ids\[\]=it\'s'`, "https://a.example/?ids[]=it's", false],
+			[`curl 'https://a.example/?ids[]=7'`, 'https://a.example/?ids[]=7', true], [String.raw`curl 'https://a.example/?ids\[\]=7&q={1,2}'`, 'https://a.example/?ids[]=7&q={1,2}', true],
+			// With -g curl sends both as they are, and it never looks at what -G adds or at an IPv6 address.
+			[String.raw`curl -sg 'https://a.example/?ids\[\]=[7]'`, String.raw`https://a.example/?ids\[\]=[7]`, false], [String.raw`curl -G 'https://a.example/?ids\[\]=7' -d 'q\[\]={1}'`, String.raw`https://a.example/?ids[]=7&q\[\]={1}`, false], ['curl http://[::1]:8080/', 'http://[::1]:8080/', false]
+		] as const) {
+			expect(parseCurl(command).url, command).toBe(to);
+			expect(notes(parseCurl(command)).includes(list), command).toBe(noted);
+		}
 	});
 
 	it('joins data, encodes it on request and moves it into the address with -G', () => {
@@ -211,6 +235,9 @@ describe('options', () => {
 		expect(notes(r)).toContain('sets itself: Connection, Content-Length, Accept-Encoding');
 		expect(notes(r)).toContain('“Expect:” only stops curl');
 		expect(notes(r)).toContain('left out: nonsense');
+		// What's left out may be a token, so the note only shows how it starts.
+		for (const [header, start] of [['Bearer ab12cd34ef56', 'Bearer…'], ['Authorization=Bearer ab12cd34ef56', 'Authorization…'], ['ab12cd34ef56', 'ab…'], ['X-Tökén: ab12cd34ef56', 'X-Tökén…'], ['{"Authorization": "Bearer ab12cd34ef56"}', '{"Authorization…']])
+			expect(notes(hideSecrets(parseCurl(`curl ${url} -H '${header}'`)).hidden), header).toBe(`This header isn’t written as “Name: value”, so it was left out: ${start}`);
 		// Without --compressed, this header was the command's own choice.
 		expect(headers(parseCurl(`curl ${url} -H 'Accept-Encoding: br'`))).toEqual({ 'Accept-Encoding': 'br' });
 	});
@@ -266,7 +293,7 @@ describe('generated code', () => {
 		// fetch takes one character per byte, and refuses any above 255.
 		expect(Buffer.from(new Headers(list).get('x-name')!, 'latin1').toString()).toBe('आशा é');
 		// No library takes a name like this.
-		expect(notes(parseCurl(`curl ${url} -H 'X-आ: 1'`))).toContain('left out: X-आ: 1');
+		expect(notes(parseCurl(`curl ${url} -H 'X-आ: 1'`))).toContain('left out: X-आ…');
 		const made = (id: string) => generateCode(parseCurl(command), id);
 		expect(made('python').code).toContain('"X-Name": "आशा é".encode(),');
 		for (const id of ['java', 'csharp']) {
@@ -294,6 +321,8 @@ describe('generated code', () => {
 		expect(line('python', /data=/)).toBe(`    data="'${common}".encode(),`);
 		expect(line('go', /NewReader/)).toBe(`\tbody := strings.NewReader("'${common}")`);
 		expect(line('csharp', /ByteArrayContent/)).toBe(`request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes("'${common}"));`);
+		// Go refuses a byte order mark that isn't the first character of a file.
+		expect(generateCode(parseCurl(`curl ${url} -d 'a\ufeffb'`), 'go').code).toContain('NewReader("a\\ufeffb")');
 		// Java turns \u000a into a real line break before it reads the string.
 		expect(line('java', /ofString\("/)).toContain(`"'${common.replace('\\u0007', '\\007')}"`);
 		// PHP and Ruby fill in $ and #{ inside double quotes.
@@ -373,7 +402,24 @@ describe('secrets in a command', () => {
 		expect(hidden('{"otp":123456, "session": 2, "body":"{\\"password\\":\\"hunter2\\",\\"n\\":1}", "list":["{\\"pin\\":4821}"]}')).toBe('{"otp":"YOUR_CODE", "session": 2, "body":"{\\"password\\":\\"YOUR_PASSWORD\\",\\"n\\":1}", "list":["{\\"pin\\":\\"YOUR_PASSWORD\\"}"]}');
 		expect(hidden(`a=1&data=${encodeURIComponent('{"password":"hunter2","page":2}')}&b=2`)).toBe(`a=1&data=${encodeURIComponent('{"password":"YOUR_PASSWORD","page":2}')}&b=2`);
 		// Text that only looks like a name and a value.
-		for (const body of ['{"note":"say \\"password\\": \\"x\\""}', '{"a":"\\\\","b":"password"}', '{"password":', '["password","hunter"]', '{"open":"never closed', '<p>password</p>']) expect(hidden(body), body).toBe(body);
+		for (const body of ['{"note":"say \\"password\\" twice"}', '{"a":"\\\\","b":"password"}', '{"password":', '["password","hunter"]', '{"open":"never closed', '<p>password</p>']) expect(hidden(body), body).toBe(body);
+	});
+
+	it('finds them in queries, pairs, lists, attributes, settings and addresses of any kind', () => {
+		const query = 'mutation { login(email: "a@b.c", password: "hunter2") { token } }';
+		const hidden = (body: string, option = '--data-raw') => {
+			const request = parseCurl(`curl ${url} ${option} $'${body.replace(/[\\']/g, '\\$&').replace(/\n/g, '\\n')}'`);
+			return text(hideSecrets(request).hidden)!;
+		};
+		for (const [body, wanted] of [
+			[JSON.stringify({ query }), JSON.stringify({ query: query.replace('hunter2', 'YOUR_PASSWORD') })], ['{ login(token: "ab12cd34ef56") { id } }', '{ login(token: "YOUR_TOKEN") { id } }'],
+			['[{"name":"user","value":"asha"},{"value":"hunter2","name":"password"}]', '[{"name":"user","value":"asha"},{"value":"YOUR_PASSWORD","name":"password"}]'], ['{"password":{"value":"hunter2"}}', '{"password":{"value":"YOUR_PASSWORD"}}'],
+			['{"tokens":["ab12cd34ef56", "ba21dc43fe65"],"page":2}', '{"tokens":["YOUR_TOKEN", "YOUR_TOKEN"],"page":2}'], ['<login user="asha" password="hunter2"/>', '<login user="asha" password="YOUR_PASSWORD"/>'],
+			['password: hunter2', 'password: YOUR_PASSWORD'], ['link: https://a.example/?b=1\nlogin:\n  user: asha\n  password: hunter2\nend: yes', 'link: https://a.example/?b=1\nlogin:\n  user: asha\n  password: YOUR_PASSWORD\nend: yes'],
+			['{"uri":"mongodb+srv://asha:hunter2@a.example/db"}', '{"uri":"mongodb+srv://asha:YOUR_PASSWORD@a.example/db"}']
+		] as const) expect(hidden(body), body).toBe(wanted);
+		// curl writes the spaces of a query in a form as +.
+		expect(new URLSearchParams(hidden(`query=${query}`, '--data-urlencode')).get('query')).toBe(query.replace('hunter2', 'YOUR_PASSWORD'));
 	});
 
 	it('finds keys given as a user’s name, and codes in any address', () => {
@@ -396,6 +442,8 @@ describe('secrets in a command', () => {
 		for (const command of [
 			`curl '${url}/users/507f1f77bcf86cd799439011/orders/550e8400-e29b-41d4-a716-446655440000?page=2'`, `curl ${url} -u asha:`, `curl ${url} --json '{"image":"/9j/${'4AAQSkZJRgABAQAAAQABAAD/'.repeat(100)}"}'`, `curl ${url} -d 'image=${'iVBORw0KGgoAAAANSUhEUgAA'.repeat(250)}'`, `curl ${url} -u 'asha@example.com:$PASS'`, `curl ${url} -H 'X-App: shop-web-2024 build/4.12.0'`, `curl ${url} -H 'Referer: https://shop.example.com/products/iphone-15-pro-256gb?page=2'`,
 			`curl ${url} -H "Authorization: Bearer $TOKEN" -u "me:$PASS"`, `curl ${url} -H 'Authorization: Bearer <token>'`, `curl '${url}?api_key=YOUR_API_KEY&code=IN&state=open&key=name'`,
+			// IDs in a query, types in a schema, titles, words, and addresses without a password.
+			...['{ node(id: "MDQ6VXNlcjU4MzIzMQ==") { id } }', 'type Login {\\n  password: String!\\n  token: ID\\n}', '{"title":"Session: Welcome","tokens":["the","cat"],"auth":{"type":"basic"}}', '{"a":"ssh://git@a.example/x.git","b":"mongodb://asha:<password>@a.example"}', 'Session: Keynote\\nToken: see below'].map((body) => `curl ${url} -d $'${body}'`),
 			`curl ${url} -d '{"max_tokens":100,"token_type":"Bearer","author":"me"}'`, `curl ${url} -H 'Authorization: Bearer {{token}}'`, `curl ${url} -H 'X-Docs: Basic access authentication'`
 		]) expect(hideSecrets(parseCurl(command)).found, command).toEqual([]);
 	});

@@ -34,6 +34,9 @@
 	let error = $state<UiMessage>('');
 	let find = $state('');
 	let left = $state<{ text: string; count: number } | null>(null);
+	/** A recording can have thousands of names, so long lists open in steps. This is how many each list shows. */
+	const PAGE = 200;
+	let shown = $state<Record<string, number>>({});
 	let current = 0;
 	let rest = $state<HTMLHeadingElement>();
 
@@ -43,6 +46,7 @@
 		source = result = null;
 		responses = true;
 		names = phrases = [];
+		shown = {};
 		busy = false;
 		find = '';
 		left = null;
@@ -106,6 +110,18 @@
 		await clean();
 		await keepFocus(() => buttons()[Math.min(at, buttons().length - 1)] ?? rest);
 	}
+	/** The button goes away after the last step, so focus moves to the first new name that can be removed. */
+	async function more(list: string, button: HTMLElement) {
+		const details = button.closest('details');
+		const from = shown[list] ?? PAGE;
+		shown[list] = from + PAGE;
+		await keepFocus(
+			() =>
+				details?.querySelectorAll('li')[from]?.querySelector('button') ??
+				details?.querySelector('summary'),
+			{ preventScroll: true }
+		);
+	}
 	const total = $derived(
 		result?.report.removed.reduce(
 			(sum, group) => sum + group.items.reduce((n, item) => n + item.count, 0),
@@ -113,6 +129,19 @@
 		) ?? 0
 	);
 </script>
+
+{#snippet unshown(list: string, length: number)}
+	{@const hidden = length - (shown[list] ?? PAGE)}
+	{#if hidden > 0}
+		<Button
+			size="sm"
+			variant="ghost"
+			onclick={(e: MouseEvent) => more(list, e.currentTarget as HTMLElement)}
+		>
+			{tr('Show {PAGE} more of {value}…', { PAGE: Math.min(PAGE, hidden), value: hidden })}
+		</Button>
+	{/if}
+{/snippet}
 
 <PrivacyPanel label={tr('Clean a network recording')} onclear={() => clear()}>
 	<PrivateFile
@@ -187,13 +216,14 @@
 								</span>
 							</summary>
 							<ul class="names">
-								{#each group.items as item (item.name)}
+								{#each group.items.slice(0, shown[group.group] ?? PAGE) as item (item.name)}
 									<li>
 										{#if item.own}{tr(item.name)}{:else}<code>{item.name}</code>{/if}
 										<span class="muted">× {item.count}</span>
 									</li>
 								{/each}
 							</ul>
+							{@render unshown(group.group, group.items.length)}
 						</details>
 					</li>
 				{/each}
@@ -270,7 +300,7 @@
 				<details>
 					<summary>{tr(kept.title)} <span class="muted">{kept.list.length}</span></summary>
 					<ul class="review-list">
-						{#each kept.list as item (item.name)}
+						{#each kept.list.slice(0, shown[kept.title] ?? PAGE) as item (item.name)}
 							<li class="review-row">
 								<span><code>{item.name}</code> <span class="muted">× {item.count}</span></span>
 								<Button
@@ -286,6 +316,7 @@
 							</li>
 						{/each}
 					</ul>
+					{@render unshown(kept.title, kept.list.length)}
 				</details>
 			{/if}
 		{/each}
