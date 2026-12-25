@@ -48,6 +48,13 @@ describe('CSV import options', () => {
 		[',', 'Name,Tags\nAsha,a;b;c\nRavi\nMeena,d;e;f\nZoya\n'],
 		// In every line, headings included.
 		[';', 'Name, Vorname;Geboren;Notiz\nRao, Asha;1.1.1990;neu\nRoy, Ravi;2.2.1991\n'],
+		[',', 'Order,Item (size; colour),Qty,Price\n1,Shirt M; blue,2,499.00\n2,Shirt L; red,1,549.00\n'],
+		[',', 'Date,Page | Site,Views,Clicks\n1 May,Home | Shop,12,3\n2 May,Help | Shop,7,1\n'],
+		[';', 'Name;Address, City, State\nAsha;1 MG Road, Pune, MH\nRavi;Shop 2, Leh, LA\n'],
+		[',', 'Asha,a;b,12.8.2025,499\nRavi,c;d,1.9.2025,250\nMeena,e;f,3.2.2025,75\n'],
+		[';', 'Asha;1,50;2,75\nRavi;3,25;4\nMeena;5,10;6,20\n'],
+		// With a space after each one.
+		[',', 'Name, Tags\nAsha, a;b\nRavi, c;d\n'],
 		// Below a title that has another one.
 		[';', 'Umsatz, 2025\nStadt;Betrag\nPune;1,50\nLeh;2,75\n'],
 		['\t', 'Report for Pune, Leh and Goa\n\nShop\tSale\nPune\t1,500\nLeh\t2,500\n'],

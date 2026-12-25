@@ -52,9 +52,17 @@ function findSeparator(text: string): string {
 		const has = lines.map((line) => line.includes(separator));
 		const first = has.indexOf(true);
 		const times = has.filter(Boolean).length;
+		// Inside text, there's always a space after it: “Shirt M; blue”.
+		const tight = lines.some((line) => line.split(separator).slice(1).some((after) => !after.startsWith(' ')));
+		// The same number of cells in every line is a good sign, unless all it splits is amounts like 1,50.
+		const counts = lines.map((line) => line.split(separator).length);
+		const amounts = separator === ',' && !lines.some((line) => /(?<!\d),|,(?!\d)/.test(line));
+		const cells = amounts || counts.some((n) => n !== counts[0]) ? 0 : counts[0]!;
 		// Some lines of a list with one column have a semicolon in them. Of a table, nearly all do.
-		return { separator, has, first, often: times > 1 && times >= (lines.length - first) * 0.8 };
-	}).filter(({ first, often }) => first === 0 || often).sort((a, b) => a.first - b.first || Number(b.often) - Number(a.often));
+		return { separator, has, first, tight, cells, often: times > 1 && times >= (lines.length - first) * 0.8 };
+	}).filter(({ first, often }) => first === 0 || often)
+		.filter((mark, _, all) => mark.tight || !all.some((other) => other.tight && other.first <= mark.first))
+		.sort((a, b) => a.first - b.first || b.cells - a.cells || Number(b.often) - Number(a.often));
 	let best = found[0];
 	for (const next of found) {
 		const rows = ({ has }: typeof next) => has.slice(next.first, next.has.lastIndexOf(true) + 1).filter(Boolean).length;
