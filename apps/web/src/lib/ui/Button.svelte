@@ -86,6 +86,8 @@
 		line-height: 1;
 		cursor: pointer;
 		max-inline-size: 100%;
+		/* Next to a wide box a button shrinks to its longest word. The page's own setting would let it shrink to a letter. */
+		overflow-wrap: break-word;
 		text-align: center;
 		text-decoration: none;
 		user-select: none;

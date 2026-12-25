@@ -62,7 +62,7 @@
 	<p class="hint">{tr('Play two notes on one side at a time. No permission needed.')}</p>
 	<div class="sides">
 		{#each SIDES as { side, label } (side)}
-			<Button full variant={playing === side ? 'primary' : 'secondary'} onclick={() => play(side)}>
+			<Button variant={playing === side ? 'primary' : 'secondary'} onclick={() => play(side)}>
 				{tr(label)}
 			</Button>
 		{/each}
@@ -87,8 +87,11 @@
 
 <style>
 	.sides {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--s-2);
+	}
+	.sides > :global(button) {
+		flex: 1 1 auto;
 	}
 </style>

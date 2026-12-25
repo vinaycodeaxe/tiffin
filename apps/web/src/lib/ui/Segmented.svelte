@@ -69,6 +69,8 @@
 		gap: 6px;
 		min-height: 38px;
 		max-inline-size: 100%;
+		/* Words stay whole, as in Button.svelte. */
+		overflow-wrap: break-word;
 		padding: 0 12px;
 		border: 0;
 		border-radius: var(--r-btn);
