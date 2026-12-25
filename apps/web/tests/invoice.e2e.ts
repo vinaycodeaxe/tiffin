@@ -131,8 +131,10 @@ test.describe('invoice generator', () => {
 		await expect(page.locator('#inv-item-0-rate')).toHaveValue('1500');
 
 		// The same when another document is opened that soon.
+		await page.locator('#inv-seller-name').fill('Konkan Spices');
 		await page.locator('#inv-buyer-name').fill('Asha Rao Stores');
 		await page.getByRole('button', { name: 'New', exact: true }).click();
+		await expect(page.locator('#inv-seller-name')).toHaveValue('Konkan Spices');
 		const asha = page.getByRole('button', { name: /Asha Rao Stores/ });
 		await expect(asha).toBeVisible();
 

@@ -224,6 +224,8 @@
 	}
 
 	function start(kind: DocKind) {
+		// A new document has the business details as they were stored last.
+		flush();
 		doc = newDoc(kind);
 		draftId = crypto.randomUUID();
 	}
@@ -265,7 +267,10 @@
 	}
 
 	async function remove(d: Draft) {
-		if (waiting?.id === d.id) forget();
+		if (waiting?.id === d.id) {
+			forget();
+			dirty = false;
+		}
 		await deleteDraft(d.id).catch(() => {});
 		drafts = drafts.filter((x) => x.id !== d.id);
 		if (d.id === draftId) start(doc.kind);
