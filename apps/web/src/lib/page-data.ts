@@ -9,7 +9,7 @@ import { assetUrl, link } from './paths';
  * read that data. The worker doesn't know the copies either, so those come from the network too.
  */
 export function usePageDataOfThisVersion(): void {
-	const request = window.fetch;
+	const request = window.fetch.bind(window);
 	window.fetch = (input, init) =>
 		request(typeof input === 'string' ? (copyOf(input) ?? input) : input, init);
 }

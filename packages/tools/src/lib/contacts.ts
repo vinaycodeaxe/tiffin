@@ -1,8 +1,9 @@
 /** Contacts as a table and back, and finding the ones that are in a list twice. */
 import { phrase, ToolError } from '@tiffin/core';
+import { compareDates, dateOrder, MONTHS, parseISODate, splitDateTime, today, toISODate, typedDate, type DateOrder, type YMD } from './dates';
 import type { Cell } from './sheets';
 import { safeCell } from './table';
-import { displayName, emptyContact, fullName, MAX_CONTACTS, type Contact, type Labelled, type PostalAddress } from './vcard';
+import { displayName, emptyContact, fullName, MAX_CONTACTS, otherText, type Contact, type Labelled, type PostalAddress } from './vcard';
 
 export type TableLayout = 'plain' | 'google' | 'outlook';
 
@@ -10,9 +11,56 @@ const PLACE = ['street', 'extra', 'box', 'city', 'region', 'postcode', 'country'
 type Place = (typeof PLACE)[number];
 type Column = [heading: string, value: (contact: Contact) => string];
 
-const most = (contacts: readonly Contact[], list: 'phones' | 'emails' | 'addresses' | 'urls') => contacts.reduce((n, c) => Math.max(n, c[list].length), 0);
+const most = (contacts: readonly Contact[], list: 'phones' | 'emails' | 'addresses' | 'urls' | ((c: Contact) => unknown[])) => contacts.reduce((n, c) => Math.max(n, (typeof list === 'function' ? list(c) : c[list]).length), 0);
 const numbers = (count: number) => Array.from({ length: count }, (_, i) => i);
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const lines = (...texts: string[]) => texts.filter(Boolean).join('\n');
+const wordsOf = (text: string) => text.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+
+/** Worked out once for each contact, however many columns ask. */
+function once<T extends object>(work: (c: Contact) => T): (c: Contact) => T {
+	const done = new WeakMap<Contact, T>();
+	return (c) => {
+		let result = done.get(c);
+		if (!result) done.set(c, (result = work(c)));
+		return result;
+	};
+}
+
+/** Names for properties that Contact has no field for. Any other goes by what the file calls it. */
+const DETAILS: Record<string, string> = { FN: 'Name', ORG: 'Company', TITLE: 'Job title', BDAY: 'Birthday', IMPP: 'Chat', IMADDRESS: 'Chat', GEO: 'Location', TZ: 'Time zone', LANG: 'Language', RELATED: 'Relation', RELATEDNAMES: 'Relation', SOCIALPROFILE: 'Social profile' };
+/** What apps write for themselves, such as IDs and settings. It means nothing to people. */
+const INTERNAL = /^(?:CLASS:PUBLIC$|(?:CLIENTPIDMAP|KIND|MAILER|SOURCE|UID|XML|X-(?:AB(?:SHOWAS|UID)|ACTIVITY-ALERT|ADDRESSBOOKSERVER|IMAGE|MS-OL|SHARED-PHOTO)[\w-]*):)/i;
+/** Android has one property for these three: what it is, its text, a number for its kind and a label. */
+const ANDROID = /^vnd\.android\.cursor\.item\/(?:contact_)?(nickname|relation|event);((?:\\.|[^;\\])*);(\d*);((?:\\.|[^;\\])*)/;
+const ANDROID_KINDS: Record<string, string[]> = {
+	relation: ['', 'Assistant', 'Brother', 'Child', 'Domestic partner', 'Father', 'Friend', 'Manager', 'Mother', 'Parent', 'Partner', 'Referred by', 'Relative', 'Sister', 'Spouse'], event: ['', 'Anniversary', 'Other', 'Birthday']
+};
+
+/** A contact's role, chat names, relations and whatever else its vCard says, each with a name for it. */
+function details(contact: Contact): Labelled[] {
+	return contact.other.flatMap((other) => {
+		const android = ANDROID.exec(other.raw);
+		const value = otherText(android ? { ...other, raw: android[2]! } : other);
+		if (!value || INTERNAL.test(`${other.name}:${value}`)) return [];
+		const name = android ? android[1]!.toUpperCase() : other.name.replace(/^X-(?:AB(?=DATE|RELATED)|EVOLUTION-|MS-)?/, '');
+		const types = other.params.filter(([key, type]) => (key === 'TYPE' || key === 'X-SERVICE-TYPE') && !/^pref$/i.test(type)).map(([, type]) => type.toLowerCase()).join(', ');
+		const kind = android ? android[4] || ANDROID_KINDS[android[1]!]?.[Number(android[3])] : other.label?.replace(/^_\$!<(.*)>!\$_$/, '$1') || types;
+		return [{ type: `${DETAILS[name] ?? title(name.toLowerCase().replace(/-/g, ' '))}${kind ? ` (${kind})` : ''}`, value }];
+	});
+}
+
+/** --03-15 as people write it, for the notes. */
+const dayText = (date: string) => date.replace(/^--(0\d|1[0-2])-(\d\d)$/, (_, month: string, day: string) => `${Number(day)} ${MONTHS[Number(month) - 1]}`);
+
+/** What a layout with columns for only the usual things has none for. `dates` is how it wants them written. */
+function extras(c: Contact, dates: RegExp): Labelled[] {
+	const parts = wordsOf(fullName(c));
+	return [
+		...((c.given || c.family) && wordsOf(c.name).some((word) => !parts.includes(word)) ? [{ type: 'Name', value: c.name }] : []),
+		...(['birthday', 'anniversary'] as const).flatMap((field) => (c[field] && !dates.test(c[field]) ? [{ type: title(field), value: dayText(c[field]) }] : [])), ...details(c)
+	];
+}
 
 /** Everything a contact has, a column for each. The headings read back without mapping them. */
 function plainColumns(contacts: readonly Contact[]): Column[] {
@@ -27,7 +75,9 @@ function plainColumns(contacts: readonly Contact[]): Column[] {
 		columns.push([`Address ${i + 1} type`, (c) => c.addresses[i]?.type ?? '']);
 		for (const part of PLACE) columns.push([`Address ${i + 1} ${parts[part]}`, (c) => c.addresses[i]?.[part] ?? '']);
 	}
-	for (const i of numbers(most(contacts, 'urls'))) columns.push([`Website ${i + 1}`, (c) => c.urls[i]?.value ?? '']);
+	for (const i of numbers(most(contacts, 'urls'))) columns.push([`Website ${i + 1} type`, (c) => c.urls[i]?.type ?? ''], [`Website ${i + 1}`, (c) => c.urls[i]?.value ?? '']);
+	const other = once(details);
+	for (const i of numbers(most(contacts, other))) columns.push([`Detail ${i + 1} type`, (c) => other(c)[i]?.type ?? ''], [`Detail ${i + 1}`, (c) => other(c)[i]?.value ?? '']);
 	columns.push(['Birthday', (c) => c.birthday], ['Anniversary', (c) => c.anniversary], ['Groups', (c) => c.groups.join(', ')], ['Notes', (c) => c.notes]);
 	return columns.filter(([heading, value]) => heading === 'Name' || contacts.some((c) => value(c)));
 }
@@ -39,11 +89,15 @@ const split = (c: Contact) => {
 	return words.length > 1 ? { ...c, given: words.slice(0, -1).join(' '), family: words.at(-1)! } : { ...c, given: words[0] ?? '' };
 };
 
+/** Google takes dates without a year, and has custom fields for anything it has no column for. */
+const GOOGLE_DATE = /^(?:\d{4}|-)-\d\d-\d\d$/;
+
 function googleColumns(contacts: readonly Contact[]): Column[] {
+	const date = (text: string) => (GOOGLE_DATE.test(text) ? text : '');
 	const columns: Column[] = [
 		['Name Prefix', (c) => c.prefix], ['First Name', (c) => split(c).given], ['Middle Name', (c) => c.middle], ['Last Name', (c) => split(c).family], ['Name Suffix', (c) => c.suffix],
 		['Nickname', (c) => c.nickname], ['Organization Name', (c) => c.company], ['Organization Title', (c) => c.title], ['Organization Department', (c) => c.department],
-		['Birthday', (c) => c.birthday], ['Notes', (c) => c.notes], ['Labels', (c) => c.groups.join(' ::: ')]
+		['Birthday', (c) => date(c.birthday)], ['Notes', (c) => c.notes], ['Labels', (c) => c.groups.join(' ::: ')]
 	];
 	for (const i of numbers(Math.max(1, most(contacts, 'emails')))) columns.push([`E-mail ${i + 1} - Label`, (c) => title(c.emails[i]?.type ?? '')], [`E-mail ${i + 1} - Value`, (c) => c.emails[i]?.value ?? '']);
 	for (const i of numbers(Math.max(1, most(contacts, 'phones')))) columns.push([`Phone ${i + 1} - Label`, (c) => c.phones[i]?.type.split(' ').map(title).join(' ') ?? ''], [`Phone ${i + 1} - Value`, (c) => c.phones[i]?.value ?? '']);
@@ -53,69 +107,78 @@ function googleColumns(contacts: readonly Contact[]): Column[] {
 		for (const part of PLACE) columns.push([`Address ${i + 1} - ${parts[part]}`, (c) => c.addresses[i]?.[part] ?? '']);
 	}
 	for (const i of numbers(most(contacts, 'urls'))) columns.push([`Website ${i + 1} - Label`, (c) => title(c.urls[i]?.type ?? '')], [`Website ${i + 1} - Value`, (c) => c.urls[i]?.value ?? '']);
+	if (contacts.some((c) => date(c.anniversary))) columns.push(['Event 1 - Label', (c) => (date(c.anniversary) ? 'Anniversary' : '')], ['Event 1 - Value', (c) => date(c.anniversary)]);
+	const extra = once((c) => extras(c, GOOGLE_DATE));
+	for (const i of numbers(most(contacts, extra))) columns.push([`Custom Field ${i + 1} - Label`, (c) => extra(c)[i]?.type ?? ''], [`Custom Field ${i + 1} - Value`, (c) => extra(c)[i]?.value ?? '']);
 	return columns;
 }
 
-/** Outlook has a fixed set of columns: which numbers fit where, and what's left over. */
+const OUTLOOK_DATE = /^\d{4}-\d\d-\d\d$/;
+const OUTLOOK_PHONES: [column: string, fits: (type: string) => boolean][] = [
+	['Mobile Phone', (t) => t === 'mobile' || t.endsWith(' mobile')], ['Home Phone', (t) => t === 'home'], ['Home Phone 2', (t) => t === 'home'], ['Business Phone', (t) => t === 'work' || t === 'main'], ['Business Phone 2', (t) => t === 'work'],
+	['Business Fax', (t) => t === 'work fax' || t === 'fax'], ['Home Fax', (t) => t === 'home fax'], ['Pager', (t) => t.includes('pager')], ['Car Phone', (t) => t === 'car'], ['Other Phone', (t) => !/fax|pager/.test(t)], ['Primary Phone', (t) => !/fax|pager/.test(t)]
+];
+
+/** Outlook has a fixed set of columns. Whatever has no place in them, a label someone typed included, goes into the notes. */
+function outlookCard(c: Contact) {
+	const phones = new Map<string, string>();
+	const places = new Map<string, PostalAddress>();
+	const notes: string[] = [];
+	const note = (what: string, value: string, type = 'other') => notes.push(`${what}${type === 'other' ? '' : ` (${type})`}: ${value}`);
+	const usual = (type: string) => type === 'home page' || type.split(' ').every((word) => Object.values(KINDS).includes(word));
+	for (const { value, type } of c.phones) {
+		const column = OUTLOOK_PHONES.find(([name, fits]) => !phones.has(name) && fits(type))?.[0];
+		if (column) phones.set(column, value);
+		if (!column || !usual(type)) note('Phone', value, type);
+	}
+	for (const [i, { value, type }] of c.emails.entries()) if (i > 2 || !usual(type)) note('Email', value, type);
+	for (const address of c.addresses) {
+		const kind = address.type === 'home' || address.type === 'work' ? address.type : 'other';
+		const free = !places.has(kind);
+		if (free) places.set(kind, address);
+		if (!free || !usual(address.type)) note('Address', addressText(address), address.type);
+	}
+	for (const [i, { value, type }] of c.urls.entries()) if (i || !usual(type)) note('Website', value, type);
+	if (c.nickname) note('Nickname', c.nickname);
+	for (const { type, value } of extras(c, OUTLOOK_DATE)) note(type, value);
+	return { phones, places, notes };
+}
+
+const addressText = (a: PostalAddress) => PLACE.map((part) => a[part]).filter(Boolean).join(', ');
+
 function outlookColumns(): Column[] {
-	const slots: [string, (type: string) => boolean][] = [
-		['Mobile Phone', (t) => t === 'mobile' || t.endsWith(' mobile')], ['Home Phone', (t) => t === 'home'], ['Home Phone 2', (t) => t === 'home'], ['Business Phone', (t) => t === 'work' || t === 'main'], ['Business Phone 2', (t) => t === 'work'],
-		['Business Fax', (t) => t === 'work fax' || t === 'fax'], ['Home Fax', (t) => t === 'home fax'], ['Pager', (t) => t.includes('pager')], ['Car Phone', (t) => t === 'car'], ['Other Phone', () => true], ['Primary Phone', () => true]
-	];
-	const place = (c: Contact) => {
-		const placed = new Map<string, string>();
-		for (const phone of c.phones) {
-			const slot = slots.find(([name, fits]) => !placed.has(name) && fits(phone.type)) ?? slots.find(([name]) => !placed.has(name));
-			if (slot) placed.set(slot[0], phone.value);
-		}
-		return placed;
-	};
-	const cache = new WeakMap<Contact, Map<string, string>>();
-	const phone = (name: string) => (c: Contact) => {
-		let placed = cache.get(c);
-		if (!placed) cache.set(c, (placed = place(c)));
-		return placed.get(name) ?? '';
-	};
-	const address = (kind: 'home' | 'work' | 'other', part: Place) => (c: Contact) => {
-		const own = c.addresses.find((a) => a.type === kind) ?? (kind === 'other' ? c.addresses.find((a) => a.type !== 'home' && a.type !== 'work') : undefined);
-		return (part === 'street' && own ? [own.street, own.extra].filter(Boolean).join(', ') : own?.[part]) ?? '';
-	};
+	const card = once(outlookCard);
+	const date = (text: string) => (OUTLOOK_DATE.test(text) ? text : '');
 	const columns: Column[] = [
 		['Title', (c) => c.prefix], ['First Name', (c) => split(c).given], ['Middle Name', (c) => c.middle], ['Last Name', (c) => split(c).family], ['Suffix', (c) => c.suffix],
 		['Company', (c) => c.company], ['Department', (c) => c.department], ['Job Title', (c) => c.title]
 	];
-	for (const [kind, name] of [['work', 'Business'], ['home', 'Home'], ['other', 'Other']] as const)
-		for (const [part, heading] of [['street', 'Street'], ['city', 'City'], ['region', 'State'], ['postcode', 'Postal Code'], ['country', 'Country/Region'], ['box', 'Address PO Box']] as const) columns.push([`${name} ${heading}`, address(kind, part)]);
-	columns.push(...slots.map(([name]): Column => [name, phone(name)]));
+	for (const [kind, name] of [['work', 'Business'], ['home', 'Home'], ['other', 'Other']] as const) {
+		const place = (part: Place) => (c: Contact) => card(c).places.get(kind)?.[part] ?? '';
+		columns.push([`${name} Street`, (c) => [place('street')(c), place('extra')(c)].filter(Boolean).join(', ')]);
+		for (const [part, heading] of [['city', 'City'], ['region', 'State'], ['postcode', 'Postal Code'], ['country', 'Country/Region'], ['box', 'Address PO Box']] as const) columns.push([`${name} ${heading}`, place(part)]);
+	}
+	columns.push(...OUTLOOK_PHONES.map(([name]): Column => [name, (c) => card(c).phones.get(name) ?? '']));
 	for (const i of numbers(3)) columns.push([i ? `E-mail ${i + 1} Address` : 'E-mail Address', (c) => c.emails[i]?.value ?? '']);
-	columns.push(['Birthday', (c) => c.birthday], ['Anniversary', (c) => c.anniversary], ['Categories', (c) => c.groups.join(';')], ['Notes', (c) => c.notes], ['Web Page', (c) => c.urls[0]?.value ?? '']);
+	columns.push(['Birthday', (c) => date(c.birthday)], ['Anniversary', (c) => date(c.anniversary)], ['Categories', (c) => c.groups.join(';')], ['Notes', (c) => lines(c.notes, ...card(c).notes)], ['Web Page', (c) => c.urls[0]?.value ?? '']);
 	return columns;
 }
 
-/** A phone number can start with + and still not be a formula: digits and separators have nothing to run. */
-const PHONE_CELL = /^\+[\d\s().-]*$/;
+/** How many contacts have details that go into the notes in Outlook's layout. */
+export const notedForOutlook = (contacts: readonly Contact[]): number => contacts.filter((c) => outlookCard(c).notes.length).length;
+
+/** A phone number can start with + and still not be a formula: digits, separators and an extension have nothing to run. */
+const PHONE_CELL = /^\+[\d\s().,;#-]*(?:ext\.? ?\d+)?$/i;
 export const safeContactCell = (text: string): string => (PHONE_CELL.test(text) ? text : safeCell(text));
 
 export interface ContactTable {
 	headers: string[];
 	rows: string[][];
-	/** What this layout has no column for. */
-	left: { photos: number; phones: number; emails: number; other: number };
 }
 
 export function contactTable(contacts: readonly Contact[], layout: TableLayout): ContactTable {
 	const columns = layout === 'google' ? googleColumns(contacts) : layout === 'outlook' ? outlookColumns() : plainColumns(contacts);
-	const count = (of: (c: Contact) => number) => contacts.reduce((n, c) => n + of(c), 0);
-	return {
-		headers: columns.map(([heading]) => heading),
-		rows: contacts.map((contact) => columns.map(([, value]) => value(contact))),
-		left: {
-			photos: count((c) => (c.photo ? 1 : 0)),
-			phones: layout === 'outlook' ? count((c) => Math.max(0, c.phones.length - 11)) : 0,
-			emails: layout === 'outlook' ? count((c) => Math.max(0, c.emails.length - 3)) : 0,
-			other: count((c) => (c.other.length ? 1 : 0))
-		}
-	};
+	return { headers: columns.map(([heading]) => heading), rows: contacts.map((contact) => columns.map(([, value]) => value(contact))) };
 }
 
 /** What a table column holds. The type of a phone, email or address is fixed, or in another column. */
@@ -147,12 +210,17 @@ const tidy = (heading: string) => heading.toLowerCase().replace(/e-?mail/g, 'ema
 
 function useOf(heading: string, all: readonly string[]): ColumnUse | null {
 	const text = tidy(heading);
-	const typed = /^(phone|email|address|website) (\d+) (?:type|label)$/.exec(text);
+	const typed = /^(phone|email|address|website|event|relation|custom field|detail) (\d+) (?:type|label)$/.exec(text);
 	if (typed) return { field: 'type', set: `${typed[1]}${typed[2]}` };
+	// These have a name of their own in another column, and go into the notes with it.
+	const detail = /^(event|relation|custom field|detail) (\d+)(?: value)?$/.exec(text);
+	if (detail) return { field: 'notes', set: `${detail[1]}${detail[2]}` };
 	const phone = /^(?:phone|telephone|mobile|cell|tel) (\d+)(?: value)?$/.exec(text);
 	if (phone) return { field: 'phone', set: `phone${phone[1]}`, ...(/^(?:mobile|cell)/.test(text) ? { type: 'mobile' } : {}) };
 	const email = /^email (\d+)(?: value| address)?$/.exec(text);
 	if (email) return { field: 'email', set: `email${email[1]}` };
+	const site = /^website (\d+)(?: value)?$/.exec(text);
+	if (site) return { field: 'url', set: `website${site[1]}` };
 	const address = /^address (\d+) (.+)$/.exec(text);
 	if (address) {
 		const part = PARTS.find(([pattern]) => pattern.test(address[2]!))?.[1];
@@ -200,41 +268,116 @@ export function guessColumns(headers: readonly string[], rows: readonly (readonl
 /** A phone number that Excel has turned into 9.19877E+11: the last digits are gone from the file. */
 const SHORTENED = /^\d(?:[.,]\d+)?E\+?\d+$/i;
 
+/** Whether a part of a cell is a whole phone number. */
+const isNumber = (text: string): boolean => {
+	const digits = text.replace(/\P{Nd}/gu, '');
+	// The code of a town or a country alone isn't: 0172/270123 and +49 201/123456 are one number each.
+	const least = /^\D*\+/.test(text) ? 9 : digits.startsWith('00') ? 11 : digits.startsWith('0') ? 8 : 6;
+	return digits.length >= least && !/[#*]/.test(text);
+};
+
+/** What can stand between several values in one cell, and what a whole one looks like. */
+const SEVERAL = {
+	phone: [/([/\\,;|&\r\n]|\s(?=\+\d|\d{10,13}(?!\d)))/, isNumber],
+	email: [/([/,;|\r\n]|\s(?=[^\s@<]+@))/, (text: string) => text.includes('@')],
+	url: [/([\r\n]|[,;|]?\s(?=https?:|www\.))/i, (text: string) => /\S\.\S/.test(text)]
+} as const;
+
+/** "98765 43210 / 91234 56780" is two numbers. A part that can't stand alone, such as an extension, stays with the one before it. */
+function several(text: string, kind: keyof typeof SEVERAL): string[] {
+	const [between, whole] = SEVERAL[kind];
+	const found: string[] = [];
+	let gap = '';
+	text.split(between).forEach((part, i) => {
+		// What stands between the parts is at the odd places.
+		if (i % 2 || !part.trim()) return void (gap += part);
+		// Two commas in a row are a pause while dialling, not the end of a number.
+		const joined = !whole(part) || (kind === 'phone' && /[,;]{2}$/.test(gap)) || !whole(found.at(-1) ?? part);
+		found.push(joined && found.length ? found.pop()! + gap + part : part);
+		gap = '';
+	});
+	return found.length > 1 ? found.map((part) => part.trim()) : [text];
+}
+
+/** What tables have where there's no date: a dash, or a 0 shown as a date, which is 0/0/00 in Outlook and 1900-01-00 in Excel. */
+const isNoDate = (text: string) => /^(?:[-–—.\s]+|n\/?a|nil|none|null)$/i.test(text) || (text.match(/\d+/g) ?? ['?']).every((number) => [0, 1, 1900].includes(Number(number)));
+
+/** A birthday as YYYY-MM-DD, or --MM-DD if it has no year. It's in the past, so 15/3/84 is in 1984. */
+function pastDate(text: string, order: DateOrder, now: YMD): string | null {
+	const typed = typedDate(splitDateTime(text)[0], order);
+	if (!typed) return null;
+	// 29 February exists in 2000, so it can be a birthday without a year.
+	const date = { y: Number(typed.year || 2000), m: typed.month, d: typed.day };
+	if (typed.year.length === 2) {
+		date.y += 2000;
+		if (compareDates(date, now) > 0) date.y -= 100;
+	}
+	const iso = toISODate(date);
+	if (!parseISODate(iso)) return null;
+	return typed.year ? iso : `-${iso.slice(4)}`;
+}
+
 export interface FromTable {
 	contacts: Contact[];
 	/** Rows with nothing in the chosen columns. */
 	skipped: number;
 	/** Row numbers with a phone number that a spreadsheet has rounded. */
 	shortened: number[];
+	/** Dates that can't be read. They're in the notes, as the table has them. */
+	unread: { row: number; text: string }[];
+	/** Which way round the dates are written, or that they could be either. */
+	dates: ReturnType<typeof dateOrder>;
 }
 
-/** `numbers` are the sheet's row numbers, for messages. */
-export function contactsFromTable(rows: readonly (readonly string[])[], uses: readonly (ColumnUse | null)[], numbers: readonly number[]): FromTable {
+/** `numbers` are the sheet's row numbers, for messages. `order` counts when the dates could be either way round. */
+export function contactsFromTable(rows: readonly (readonly string[])[], uses: readonly (ColumnUse | null)[], numbers: readonly number[], order: DateOrder = 'dmy', now = today()): FromTable {
 	if (!uses.some((use) => use && use.field !== 'type')) throw new ToolError('Say what at least one column holds.');
 	if (rows.length > MAX_CONTACTS) throw new ToolError('This table has more than 50,000 rows, the most that can be converted at once.', 'Split it first.');
-	const result: FromTable = { contacts: [], skipped: 0, shortened: [] };
+	const isDate = uses.map((use) => use?.field === 'birthday' || use?.field === 'anniversary' || !!use?.set?.startsWith('event'));
+	const dates = dateOrder(rows.flatMap((row) => row.filter((_, i) => isDate[i])));
+	/** In a table that mixes both ways, only a date that can't be read the other way is sure. */
+	const orderOf = (text: string): DateOrder | null => {
+		const found = dates === 'mixed' ? dateOrder([text]) : dates;
+		if (found === 'dmy' || found === 'mdy') return found;
+		return dates === 'mixed' && found === 'unclear' ? null : order;
+	};
+	const result: FromTable = { contacts: [], skipped: 0, shortened: [], unread: [], dates };
 	const typeColumn = new Map(uses.flatMap((use, i) => (use?.field === 'type' && use.set ? [[use.set, i] as const] : [])));
 	rows.forEach((row, r) => {
+		// CSV files, ours included, can have an apostrophe before a + or - that a spreadsheet would take for a formula.
+		const cell = (i: number | undefined) => (row[i ?? -1] ?? '').trim().replace(/^'(?=[=+\-@])/, '');
 		const contact = emptyContact();
 		const addresses = new Map<string, PostalAddress>();
+		const notes: string[] = [];
 		let used = false;
 		uses.forEach((use, i) => {
-			const text = (row[i] ?? '').trim();
+			const text = cell(i);
 			if (!use || use.field === 'type' || !text) return;
+			const label = cell(typeColumn.get(use.set ?? '')).replace(/^\*\s*/, '');
+			const field = use.set?.startsWith('event') && /^anniversary$/i.test(label) ? 'anniversary' : use.field;
+			if (field === 'birthday' || field === 'anniversary') {
+				const by = orderOf(text);
+				const date = by && pastDate(text, by, now);
+				if (!date && isNoDate(text)) return;
+				used = true;
+				if (date && (!contact[field] || contact[field] === date)) contact[field] = date;
+				else notes.push(`${NAMES[field]}: ${text}`);
+				if (!date) result.unread.push({ row: numbers[r]!, text });
+				return;
+			}
 			used = true;
-			const given = typeColumn.has(use.set ?? '') ? (row[typeColumn.get(use.set!)!] ?? '').trim().replace(/^\*\s*/, '').toLowerCase() : '';
-			const type = typeName(given) || use.type || 'other';
+			const type = typeName(label) || use.type || 'other';
 			// Google puts several values of one kind in a cell.
 			const values = text.split(/\s*:::\s*/).filter(Boolean);
-			switch (use.field) {
+			switch (field) {
 				case 'phone':
-					for (const value of values) {
+					for (const value of values.flatMap((part) => several(part, 'phone'))) {
 						if (SHORTENED.test(value) && result.shortened.at(-1) !== numbers[r]) result.shortened.push(numbers[r]!);
 						contact.phones.push({ value, type });
 					}
 					break;
-				case 'email': for (const value of values) contact.emails.push({ value, type }); break;
-				case 'url': for (const value of values) contact.urls.push({ value, type }); break;
+				case 'email': for (const value of values.flatMap((part) => several(part, 'email'))) contact.emails.push({ value, type }); break;
+				case 'url': for (const value of values.flatMap((part) => several(part, 'url'))) contact.urls.push({ value, type }); break;
 				case 'groups': contact.groups.push(...text.split(/\s*(?::::|[,;])\s*/).filter((group) => group && !/^\*/.test(group) && !contact.groups.includes(group))); break;
 				case 'address': {
 					const key = use.set ?? use.type ?? 'other';
@@ -243,10 +386,13 @@ export function contactsFromTable(rows: readonly (readonly string[])[], uses: re
 					address[use.part!] = [address[use.part!], text].filter(Boolean).join(', ');
 					break;
 				}
-				default: contact[use.field] = [contact[use.field], text].filter(Boolean).join(' ');
+				default:
+					if (field === 'notes' && label) notes.push(`${label}: ${text}`);
+					else contact[field] = [contact[field], text].filter(Boolean).join(' ');
 			}
 		});
 		contact.addresses.push(...addresses.values());
+		contact.notes = lines(contact.notes, ...notes);
 		contact.name ||= fullName(contact);
 		if (used) result.contacts.push(contact);
 		else result.skipped++;
@@ -255,17 +401,23 @@ export function contactsFromTable(rows: readonly (readonly string[])[], uses: re
 	return result;
 }
 
+/** 'mobile', 'work fax' and so on, or the label as someone typed it. */
 function typeName(label: string): string {
-	if (!label) return '';
-	const words = label.split(/[\s_-]+/).map((word) => KINDS[word]);
+	const words = label.toLowerCase().split(/[\s_-]+/).map((word) => KINDS[word]);
 	return words.every(Boolean) ? [...new Set(words)].join(' ') : label;
 }
 
-/** Same number whether it's written 098765 43210, +91 98765 43210 or 98765-43210. */
+/** Where a number ends and its extension starts, or what to dial after a pause. */
+const EXTENSION = /(?<=\d)(?:[\s(.-]*ext|\s*[,;xpw#]).*$/is;
+
+/** Same number whether it's written 098765 43210, +91 98765 43210 or 98765-43210, and whatever the extension. */
 export function phoneKey(value: string): string {
-	const digits = value.normalize('NFKC').replace(/ext.*$/i, '').replace(/[^\d]/g, '');
+	const digits = value.normalize('NFKC').replace(EXTENSION, '').replace(/[^\d]/g, '');
 	return digits.length < 7 ? '' : digits.length >= 10 ? digits.slice(-10) : digits;
 }
+
+/** For merging, where one of two equal numbers is dropped: with another extension it isn't the same. */
+const lineKey = (value: string) => several(value, 'phone').map((part) => `${phoneKey(part) || part} ${EXTENSION.exec(part.normalize('NFKC'))?.[0].replace(/\D/g, '') ?? ''}`).join('/');
 
 const emailKey = (value: string) => value.trim().toLowerCase();
 const nameKey = (contact: Contact) => {
@@ -274,9 +426,43 @@ const nameKey = (contact: Contact) => {
 	return name.includes(' ') ? name : '';
 };
 
+const TITLES = /^(?:mr|mrs|ms|miss|dr|prof|er|adv|shri|sri|smt|श्री|श्रीमती|डॉ)$/;
+
+/** Whether two names can be one person's, as P. Rao and Priya Rao, or Anita and Dr. Anita Sharma. A surname alone isn't enough. */
+function agree(a: string[], b: string[]): boolean {
+	const [short, long] = a.length > b.length ? [b, a] : [a, b];
+	const same = (x = '', y = '') => x === y || ((x.length === 1 || y.length === 1) && x[0] === y[0]);
+	const left = [...long];
+	// Whole words first, so that an initial doesn't take the place of one.
+	for (const word of [...short].sort((x, y) => y.length - x.length)) {
+		const at = left.findIndex((other) => same(word, other));
+		if (at < 0) return false;
+		left.splice(at, 1);
+	}
+	return !short.length || short.length === long.length || same(short[0], long[0]);
+}
+
+/** The first members of a group who can only be one person. Nobody, when it's a family or an office that shares a number. */
+function onePerson(contacts: readonly Contact[], members: readonly number[]): number[] {
+	// Past fifty it's a large office, and comparing everyone with everyone takes long. People can still tick them.
+	const people = members.slice(0, 50).map((i) => {
+		const c = contacts[i]!;
+		return { i, words: wordsOf(c.name || fullName(c) || c.nickname || c.company).filter((word) => /\p{L}/u.test(word) && !TITLES.test(word)) };
+	});
+	const fits = new Map(people.map((a) => [a, new Set(people.filter((b) => agree(a.words, b.words)))]));
+	// An initial, or a number without a name, can fit two people who don't fit each other. Then it could be either.
+	const sure = people.filter((a) => {
+		const all = [...fits.get(a)!];
+		return all.every((b) => all.every((c) => fits.get(b)!.has(c)));
+	});
+	return sure.map((a) => sure.filter((b) => fits.get(a)!.has(b))).find((same) => same.length > 1)?.map(({ i }) => i) ?? [];
+}
+
 export interface DuplicateGroup {
 	/** Positions in the list. */
 	members: number[];
+	/** Those that look like one person. They start out ticked, and nobody else does. */
+	likely: number[];
 	shared: ('name' | 'phone' | 'email')[];
 	/** Copies of one contact, down to the last detail. */
 	identical: boolean;
@@ -294,7 +480,7 @@ export function findDuplicateContacts(contacts: readonly Contact[]): DuplicateGr
 	contacts.forEach((contact, i) => {
 		const keys: [DuplicateGroup['shared'][number], string][] = [
 			// The same card twice, however little is on it. Photos are long, so their start will do here.
-			['name', JSON.stringify(contact, (key, value: unknown) => (key === 'data' ? String(value).slice(0, 100) : value))], ['name', nameKey(contact)], ...contact.phones.map((p): ['phone', string] => ['phone', phoneKey(p.value)]), ...contact.emails.map((e): ['email', string] => ['email', emailKey(e.value)])
+			['name', JSON.stringify(contact, (key, value: unknown) => (key === 'data' ? String(value).slice(0, 100) : value))], ['name', nameKey(contact)], ...contact.phones.flatMap((p) => several(p.value, 'phone').map((part): ['phone', string] => ['phone', phoneKey(part)])), ...contact.emails.map((e): ['email', string] => ['email', emailKey(e.value)])
 		];
 		for (const [kind, key] of keys) {
 			if (!key) continue;
@@ -311,16 +497,19 @@ export function findDuplicateContacts(contacts: readonly Contact[]): DuplicateGr
 	for (const [i, kind] of links) {
 		const at = root(i);
 		let group = groups.get(at);
-		if (!group) groups.set(at, (group = { members: [], shared: [], identical: false }));
+		if (!group) groups.set(at, (group = { members: [], likely: [], shared: [], identical: false }));
 		if (!group.shared.includes(kind)) group.shared.push(kind);
 	}
 	contacts.forEach((_, i) => groups.get(root(i))?.members.push(i));
-	for (const group of groups.values()) group.identical = new Set(group.members.map((i) => JSON.stringify(contacts[i]))).size === 1;
+	for (const group of groups.values()) {
+		group.identical = new Set(group.members.map((i) => JSON.stringify(contacts[i]))).size === 1;
+		group.likely = onePerson(contacts, group.members);
+	}
 	return [...groups.values()].sort((a, b) => a.members[0]! - b.members[0]!);
 }
 
 const SINGLE = ['prefix', 'given', 'middle', 'family', 'suffix', 'nickname', 'company', 'department', 'title', 'birthday', 'anniversary'] as const;
-const NAMES: Record<string, string> = { name: 'Name', nickname: 'Nickname', company: 'Company', department: 'Department', title: 'Job title', birthday: 'Birthday', anniversary: 'Anniversary' };
+const NAMES: Record<string, string> = { name: 'Name', nickname: 'Nickname', company: 'Company', department: 'Department', title: 'Job title', birthday: 'Birthday', anniversary: 'Anniversary', phone: 'Phone', email: 'Email', address: 'Address', url: 'Website' };
 
 export interface MergedContact {
 	contact: Contact;
@@ -335,48 +524,55 @@ export function mergeContacts(list: readonly Contact[]): MergedContact {
 	const same = (a: string, b: string) => a.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim() === b.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 	const contact: Contact = structuredClone(first);
 	const moved: string[] = [];
+	const keep = (field: string, value: string, type?: string) => {
+		const line = `${NAMES[field]}${type ? ` (${type})` : ''}: ${value}`;
+		if (!moved.includes(line)) moved.push(line);
+	};
 	const parts = ['prefix', 'given', 'middle', 'family', 'suffix'] as const;
 	// The fullest name, taken whole: half of one name and half of another is nobody.
 	const best = [...list].sort((a, b) => parts.filter((p) => b[p]).length - parts.filter((p) => a[p]).length || displayName(b).length - displayName(a).length)[0]!;
 	contact.name = best.name || displayName(best);
 	for (const part of parts) contact[part] = best[part];
-	const unique = <T extends Labelled>(items: T[], key: (item: T) => string): T[] => {
-		const out = new Map<string, T>();
+	/** "mobile" says more than "other". Of two labels that both say something, the second goes into the notes. */
+	const labelled = <T extends { type: string }>(field: string, have: T, item: T, value: string): T => {
+		if (have.type === 'other') return { ...have, type: item.type };
+		if (item.type !== 'other' && item.type !== have.type) keep(field, value, item.type);
+		return have;
+	};
+	const unique = (field: string, items: Labelled[], key: (value: string) => string): Labelled[] => {
+		const out = new Map<string, Labelled>();
 		for (const item of items) {
-			const at = key(item) || item.value;
+			const at = key(item.value);
 			const have = out.get(at);
-			if (!have) out.set(at, item);
-			// +91 98765 43210 says more than 98765 43210, and "mobile" more than "other".
-			else out.set(at, { ...have, value: item.value.startsWith('+') && !have.value.startsWith('+') ? item.value : have.value, type: have.type === 'other' ? item.type : have.type });
+			// +91 98765 43210 says more than 98765 43210.
+			out.set(at, have ? { ...item, ...labelled(field, have, item, item.value), value: item.value.startsWith('+') && !have.value.startsWith('+') ? item.value : have.value } : item);
 		}
 		return [...out.values()];
 	};
-	contact.phones = unique(list.flatMap((c) => c.phones), (p) => phoneKey(p.value));
-	contact.emails = unique(list.flatMap((c) => c.emails), (e) => emailKey(e.value));
-	contact.urls = unique(list.flatMap((c) => c.urls), (u) => u.value.trim().toLowerCase().replace(/\/$/, ''));
+	contact.phones = unique('phone', list.flatMap((c) => c.phones), lineKey);
+	contact.emails = unique('email', list.flatMap((c) => c.emails), emailKey);
+	// What comes after the site's name can depend on capital letters.
+	contact.urls = unique('url', list.flatMap((c) => c.urls), (value) => value.trim().replace(/^[^/]*(?:\/\/[^/]*)?/, (site) => site.toLowerCase()).replace(/\/$/, ''));
 	const addresses = new Map<string, PostalAddress>();
 	for (const address of list.flatMap((c) => c.addresses)) {
 		const key = PLACE.map((part) => address[part]).join(' ').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
-		if (!addresses.has(key)) addresses.set(key, address);
+		const have = addresses.get(key);
+		addresses.set(key, have ? labelled('address', have, address, addressText(address)) : address);
 	}
 	contact.addresses = [...addresses.values()];
 	contact.groups = [...new Set(list.flatMap((c) => c.groups))];
+	// A contact has one photo, and the notes can't hold another. The page says so before photos that differ are merged.
 	contact.photo = list.find((c) => c.photo)?.photo;
-	const others = new Map(list.flatMap((c) => c.other).map((o) => [`${o.name}:${o.raw}`, o]));
-	contact.other = [...others.values()];
+	contact.other = [...new Map(list.flatMap((c) => c.other).map((other) => [JSON.stringify(other), other])).values()];
 	const notes: string[] = [];
 	for (const note of list.map((c) => c.notes.trim()).filter(Boolean)) if (!notes.some((have) => same(have, note))) notes.push(note);
-	const keep = (field: string, value: string) => {
-		const line = `${NAMES[field]}: ${value}`;
-		if (!moved.includes(line)) moved.push(line);
-	};
-	for (const other of list) if (!same(displayName(other), displayName(best)) && displayName(other)) keep('name', displayName(other));
+	for (const other of list) for (const name of [other.name, fullName(other)]) if (name && !same(name, contact.name) && !same(name, fullName(best))) keep('name', name);
 	for (const field of SINGLE) {
 		if ((parts as readonly string[]).includes(field)) continue;
 		for (const other of list) {
 			if (!other[field]) continue;
 			if (!contact[field]) contact[field] = other[field];
-			else if (!same(contact[field], other[field])) keep(field, other[field]);
+			else if (!same(contact[field], other[field])) keep(field, dayText(other[field]));
 		}
 	}
 	contact.notes = [...notes, ...moved].join('\n');

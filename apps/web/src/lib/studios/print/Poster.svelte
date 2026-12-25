@@ -41,9 +41,13 @@
 	let lead = $state<'wide' | 'tall'>('wide');
 	let across = $state(2);
 	let down = $state(2);
-	let options = $state<Omit<PosterPaper, 'paper'>>({ turn: 'auto', margin: 10, overlap: 10 });
+	let options = $state<Omit<PosterPaper, 'paper'>>({
+		turn: 'auto',
+		margin: 5,
+		overlap: 10,
+		marks: true
+	});
 	let paper = $state.raw(homePaper());
-	let marks = $state(true);
 	let guide = $state(true);
 
 	const each = $derived(unit === 'in' ? 25.4 : 10);
@@ -61,7 +65,7 @@
 		})
 	);
 	const sharp = $derived(
-		art?.picture && plan.result ? sharpnessNote(art.picture, plan.result) : undefined
+		art?.picture && plan.result ? sharpnessNote(art.picture.stored, plan.result) : undefined
 	);
 	/** The preview's width on the screen, so its lines and names are as easy to read at any size. */
 	let shown = $state(0);
@@ -133,7 +137,7 @@
 		progress(phrase('Adding {name}…', { name: picture.name }));
 		const { posterPdf } = await import('@tiffin/tools/lib/poster-pdf');
 		const embed = (doc: Parameters<typeof embedArtwork>[1]) => embedArtwork(picture, doc);
-		const bytes = await posterPdf(p, { marks, guide }, unit, embed, signal, progress);
+		const bytes = await posterPdf(p, guide, unit, embed, signal, progress);
 		return makeFile('poster.pdf', 'application/pdf', u8Part(bytes));
 	}
 
@@ -232,7 +236,7 @@
 							)}
 						</p>
 					{/if}
-					{#key [art, plan, unit, marks, guide]}
+					{#key [art, plan, unit, guide]}
 						<BuildDownload label={tr('Download poster PDF')} {build} />
 					{/key}
 					<ActualSize />
@@ -329,7 +333,7 @@
 					<p class="hint">{tr('The poster is as large as fits on these sheets.')}</p>
 				{/if}
 				<label>
-					{tr('Units')}
+					{tr('Measure in')}
 					<select
 						class="input"
 						value={unit}
@@ -366,7 +370,7 @@
 					</label>
 				</div>
 				<label class="check">
-					<input type="checkbox" bind:checked={marks} />{tr('Cut marks and sheet names')}
+					<input type="checkbox" bind:checked={options.marks} />{tr('Cut marks and sheet names')}
 				</label>
 				<label class="check">
 					<input type="checkbox" bind:checked={guide} />{tr('First page shows how to join them')}

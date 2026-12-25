@@ -11,30 +11,35 @@ export interface CsvOptions {
 }
 
 const SEPARATORS = [',', ';', '\t', '|'] as const;
-const UTF8 = 76;
+export const UTF8 = 76;
 const UTF16 = 65535;
-const CP1252 = 1;
+export const CP1252 = 1;
 
-function decodeSample(bytes: Uint8Array): { text: string; charset: number } {
-	const head = bytes.subarray(0, 256 * 1024);
-	if (head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf)
-		return { text: new TextDecoder('utf-8').decode(head.subarray(3)), charset: UTF8 };
-	if ((head[0] === 0xff && head[1] === 0xfe) || (head[0] === 0xfe && head[1] === 0xff))
-		return { text: new TextDecoder(head[0] === 0xff ? 'utf-16le' : 'utf-16be').decode(head.subarray(2)), charset: UTF16 };
-	// A multi-byte character cut off at the end of the sample mustn't decide the encoding.
-	const utf8 = (b: Uint8Array) => {
-		try {
-			return new TextDecoder('utf-8', { fatal: true }).decode(b);
-		} catch {
-			return null;
+const SAMPLE = 256 * 1024;
+
+/**
+ * Text in UTF-8 or UTF-16, or else Windows-1252: what Excel for Windows writes for "CSV (Comma delimited)".
+ * A letter cut in half here and there doesn't make a Hindi file Windows-1252, which would garble all of it.
+ */
+export function decodeText(bytes: Uint8Array, partial = false): { text: string; charset: number; damaged: number } {
+	if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff))
+		return { text: new TextDecoder(bytes[0] === 0xff ? 'utf-16le' : 'utf-16be').decode(bytes), charset: UTF16, damaged: 0 };
+	try {
+		// `partial`: these are only the first bytes of a file, so the last letter may be incomplete.
+		return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: partial }), charset: UTF8, damaged: 0 };
+	} catch {
+		const text = new TextDecoder().decode(bytes);
+		let damaged = 0;
+		let whole = 0;
+		for (let i = 0; i < text.length; i++) {
+			const code = text.charCodeAt(i);
+			if (code === 0xfffd) damaged++;
+			else if (code > 0x7f) whole++;
 		}
-	};
-	let text = utf8(head);
-	for (let cut = 1; text === null && cut <= 3 && head.length < bytes.length; cut++)
-		text = utf8(head.subarray(0, head.length - cut));
-	return text !== null
-		? { text, charset: UTF8 }
-		: { text: new TextDecoder('windows-1252').decode(head), charset: CP1252 };
+		const marked = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+		if (marked || whole > damaged) return { text, charset: UTF8, damaged };
+		return { text: new TextDecoder('windows-1252').decode(bytes), charset: CP1252, damaged: 0 };
+	}
 }
 
 /** Separator counts per line, ignoring quoted text. */
@@ -49,7 +54,7 @@ function counts(line: string): Record<string, number> {
 }
 
 export function sniffCsv(bytes: Uint8Array, name = ''): CsvOptions {
-	const { text, charset } = decodeSample(bytes);
+	const { text, charset } = decodeText(bytes.subarray(0, SAMPLE), bytes.length > SAMPLE);
 	const lines = text.split(/\r\n|\n|\r/).filter((l) => l.trim()).slice(0, 50);
 	let separator: string = /\.tsv$|\.tab$/i.test(name) ? '\t' : ',';
 	if (!/\.tsv$|\.tab$/i.test(name) && lines.length) {
@@ -57,11 +62,16 @@ export function sniffCsv(bytes: Uint8Array, name = ''): CsvOptions {
 		let best = -1;
 		for (const sep of SEPARATORS) {
 			const n = perLine.map((c) => c[sep] ?? 0);
-			const first = n[0]!;
-			if (!first) continue;
+			const start = n.findIndex(Boolean);
+			if (start < 0) continue;
+			const times = new Map<number, number>();
+			for (const x of n) if (x) times.set(x, (times.get(x) ?? 0) + 1);
+			const [usual, same] = [...times].reduce((most, next) => (next[1] > most[1] ? next : most));
+			// A title can stand above the table. But if only some of the lines below it split the same way, it's
+			// a list with one column, and these are punctuation.
+			if (start && (same < 2 || same * 3 < (n.length - start) * 2)) continue;
 			// Prefer separators that split every line the same way, then the most fields.
-			const consistent = n.filter((x) => x === first).length / n.length;
-			const score = consistent * 1000 + first;
+			const score = (same / n.length) * 1000 + usual;
 			if (score > best) {
 				best = score;
 				separator = sep;

@@ -2,8 +2,14 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
-	import type { ColumnUse, DuplicateGroup, TableLayout } from '@tiffin/tools/lib/contacts';
-	import { displayName, type Contact, type VcardVersion } from '@tiffin/tools/lib/vcard';
+	import type {
+		ColumnUse,
+		DuplicateGroup,
+		FromTable,
+		TableLayout
+	} from '@tiffin/tools/lib/contacts';
+	import type { DateOrder } from '@tiffin/tools/lib/dates';
+	import { displayName, isFile, type Contact, type VcardVersion } from '@tiffin/tools/lib/vcard';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import type { TableColumn } from '#lib/engine/jobs/contacts.js';
 	import type { SheetInfo } from '#lib/engine/jobs/sheets.js';
@@ -30,6 +36,7 @@
 	}: { takeFiles: () => TFile[]; accept: string[]; maxFiles?: number } = $props();
 
 	const GROUPS = 20;
+	const ROWS = 20;
 	const worker = new StudioWorker('contacts');
 	const downloads = studioDownloads();
 	const opening = new Task();
@@ -45,13 +52,19 @@
 	let sheet = $state(0);
 	let columns = $state.raw<TableColumn[]>([]);
 	let uses = $state.raw<(ColumnUse | null)[]>([]);
+	/** Which way round the table writes its dates, and what to do when that could be either. */
+	let dates = $state.raw<FromTable['dates']>('clear');
+	let order = $state<DateOrder>('dmy');
+	let unread = $state.raw<FromTable['unread']>([]);
 	let contacts = $state.raw<Contact[]>([]);
 	/** Lists as they were before each merge. */
 	let past = $state.raw<Contact[][]>([]);
 	let groups = $state.raw<DuplicateGroup[]>([]);
+	/** Contacts with details that go into the notes in Outlook's layout. */
+	let noted = $state(0);
 	let dismissed = $state.raw<ReadonlySet<string>>(new Set());
-	/** Contacts left out of a merge, by their number. */
-	let apart = $state.raw<ReadonlySet<number>>(new Set());
+	/** Ticks that someone has changed, by the contact's number. */
+	let ticks = $state.raw<ReadonlyMap<number, boolean>>(new Map());
 	let shownGroups = $state(GROUPS);
 	let search = $state('');
 	let format = $state<'vcf' | 'xlsx' | 'csv'>('xlsx');
@@ -86,7 +99,9 @@
 	const open = $derived(groups.filter((group) => !dismissed.has(signature(group))));
 	const copies = $derived(open.filter((group) => group.identical));
 	const unsure = $derived(open.filter((group) => !group.identical));
-	const photos = $derived(contacts.filter((contact) => contact.photo).length);
+	const withFiles = $derived(
+		contacts.filter((contact) => contact.photo || contact.other.some(isFile)).length
+	);
 
 	onMount(() => {
 		const files = takeFiles();
@@ -100,7 +115,9 @@
 		for (const task of [opening, checking, saving]) task.clear();
 		source = search = '';
 		refused = '';
-		notes = sheets = columns = uses = [];
+		notes = sheets = columns = uses = unread = [];
+		dates = 'clear';
+		order = 'dmy';
 		show([]);
 	}
 
@@ -114,8 +131,9 @@
 		contacts = list;
 		past = [];
 		groups = [];
+		noted = 0;
 		dismissed = new Set();
-		apart = new Set();
+		ticks = new Map();
 		shownGroups = GROUPS;
 	}
 
@@ -215,9 +233,12 @@
 		const done = await checking.run(uiLabel('Reading contacts…'), async () => {
 			const made = await worker.run('fromTable', {
 				ref: { book: 0, sheet, header: sheets[sheet]!.header },
-				uses: now
+				uses: now,
+				order
 			});
 			show(made.contacts);
+			dates = made.dates;
+			unread = made.unread;
 			notes = [
 				...(made.shortened.length
 					? [
@@ -244,16 +265,19 @@
 					: [])
 			];
 		});
-		if (checking.error) show([]);
+		if (checking.error) {
+			show([]);
+			unread = [];
+		}
 		if (done) await check();
 	}
 
 	async function check() {
 		const list = contacts;
-		if (list.length < 2) return void (groups = []);
+		if (!list.length) return;
 		await checking.run(uiLabel('Looking for duplicates…'), async () => {
-			const next = await worker.run('duplicates', { contacts: list });
-			if (list === contacts) groups = next;
+			const found = await worker.run('review', { contacts: list });
+			if (list === contacts) ({ groups, noted } = found);
 		});
 	}
 
@@ -304,11 +328,18 @@
 	}
 
 	const joined = (group: DuplicateGroup) =>
-		group.members.filter((i) => !apart.has(numberOf(contacts[i]!)));
+		group.members.filter((i) => ticks.get(numberOf(contacts[i]!)) ?? group.likely.includes(i));
 	function toggle(contact: Contact, on: boolean) {
-		const number = numberOf(contact);
-		apart = new Set(on ? [...apart].filter((other) => other !== number) : [...apart, number]);
+		ticks = new Map([...ticks, [numberOf(contact), on]]);
 	}
+	/** A contact has one photo, so merging these loses the others. */
+	const photosDiffer = (members: number[]) =>
+		new Set(
+			members.flatMap((i) => {
+				const { photo } = contacts[i]!;
+				return photo ? ['url' in photo ? photo.url : photo.data] : [];
+			})
+		).size > 1;
 
 	const sharing = {
 		name: uiLabel('Same name'),
@@ -328,7 +359,7 @@
 
 	/** A guess that says more than the choices do, in words. */
 	function wording(use: ColumnUse): string {
-		if (use.field === 'type') return tr('What kind of number, email or address it is');
+		if (use.field === 'type') return tr('What kind of number, address or other detail it is');
 		const near = choices.find(
 			({ use: choice }) =>
 				choice.field === use.field &&
@@ -362,20 +393,15 @@
 
 	async function save() {
 		downloads.reset();
-		const list = contacts;
+		// As chosen now, even if something else is chosen before the file is ready.
+		const chosen = { contacts, layout, format, version };
+		const name = `${base}.${format}`;
 		await saving.run(uiLabel('Making the file…'), async () => {
-			if (format === 'vcf') {
-				const blob = await worker.run('saveVcards', { contacts: list, version });
-				return downloads.save({ name: `${base}.vcf`, type: 'text/vcard', blob });
-			}
-			const { blob, left } = await worker.run('saveTable', { contacts: list, layout, format });
-			downloads.save({ name: `${base}.${format}`, type: blob.type, blob });
-			const missing = left.phones + left.emails;
-			if (missing)
-				saving.said = phrase(
-					'Saved. This layout has no room for {count} of the phone numbers and email addresses. Another layout keeps them all.',
-					{ count: missing.toLocaleString('en-US') }
-				);
+			const blob =
+				chosen.format === 'vcf'
+					? await worker.run('saveVcards', chosen)
+					: await worker.run('saveTable', { ...chosen, format: chosen.format });
+			downloads.save({ name, type: blob.type, blob });
 		});
 	}
 </script>
@@ -435,6 +461,40 @@
 					</li>
 				{/each}
 			</ul>
+			{#if dates === 'unclear'}
+				<div class="group">
+					<p>{tr('The table has dates such as 03/04/2026. Which comes first?')}</p>
+					<Segmented
+						label={tr('Order in dates')}
+						bind:value={
+							() => order,
+							(next) => {
+								order = next;
+								void convert();
+							}
+						}
+						options={[
+							{ value: 'dmy', label: uiLabel('Day: 3 April') },
+							{ value: 'mdy', label: uiLabel('Month: 4 March') }
+						]}
+					/>
+				</div>
+			{/if}
+			{#if unread.length}
+				<div class="group" role="status">
+					<p>{tr('Dates that can’t be read go into the notes:')}</p>
+					<ul>
+						{#each unread.slice(0, ROWS) as { row, text }, i (i)}
+							<li class="hint">{tr('Row {row}: {text}', { row, text })}</li>
+						{/each}
+					</ul>
+					{#if unread.length > ROWS}
+						<p class="hint muted">
+							{tr('And {count} more.', { count: (unread.length - ROWS).toLocaleString() })}
+						</p>
+					{/if}
+				</div>
+			{/if}
 		{/if}
 	</section>
 
@@ -471,7 +531,7 @@
 						<h3 id="duplicates" tabindex="-1">{tr('Possible duplicates')}</h3>
 						<p class="hint muted">
 							{tr(
-								'Families and offices share numbers, so check before merging. Details that differ go into the notes.'
+								'Families and offices share numbers, so only names that match are ticked. Tick everyone who is the same person, then merge. Details that differ go into the notes.'
 							)}
 						</p>
 					</div>
@@ -509,6 +569,11 @@
 									</span>
 								</label>
 							{/each}
+							{#if photosDiffer(chosen)}
+								<p class="hint">
+									{tr('These have different photos. Only the first one is kept.')}
+								</p>
+							{/if}
 							<div class="actions">
 								<Button
 									size="sm"
@@ -567,13 +632,28 @@
 							<option value="outlook">{tr('As Outlook imports them')}</option>
 						</select>
 					</label>
-					{#if photos}
+					{#if layout === 'outlook' && noted}
 						<p class="hint">
-							{photos === 1
-								? tr('A table can’t hold photos, so one is left out.')
-								: tr('A table can’t hold photos, so {count} are left out.', {
-										count: photos.toLocaleString()
-									})}
+							{noted === 1
+								? tr(
+										'One contact has details that Outlook has no column for. They go into its notes.'
+									)
+								: tr(
+										'{count} contacts have details that Outlook has no column for. They go into their notes.',
+										{ count: noted.toLocaleString() }
+									)}
+						</p>
+					{/if}
+					{#if withFiles}
+						<p class="hint">
+							{withFiles === 1
+								? tr(
+										'A table can’t hold photos or other files, so those of one contact are left out. A vCard keeps them.'
+									)
+								: tr(
+										'A table can’t hold photos or other files, so those of {count} contacts are left out. A vCard keeps them.',
+										{ count: withFiles.toLocaleString() }
+									)}
 						</p>
 					{/if}
 				{/if}
@@ -628,6 +708,13 @@
 	.group .check span {
 		display: grid;
 		min-width: 0;
+	}
+	.group ul {
+		display: grid;
+		gap: var(--s-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
 	.good {
 		display: flex;

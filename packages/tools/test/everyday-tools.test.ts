@@ -202,6 +202,8 @@ describe('meeting times', () => {
 	it('wraps a night shift, and treats equal hours as all day', () => {
 		expect(windows('2026-06-10', [delhi, place('Asia/Kolkata', '22:00', '10:00')])).toEqual(['09:00–10:00']);
 		expect(windows('2026-06-10', [delhi, place('Asia/Kolkata', '00:00', '00:00')])).toEqual(['09:00–17:00']);
+		// Half past eleven at night there, so the meeting runs past midnight.
+		expect(localTime(Date.parse('2026-01-15T04:30:00Z'), place('America/New_York', '00:00', '00:00'), { y: 2026, m: 1, d: 15 }, 60).working).toBe(true);
 	});
 
 	it('lets a meeting that starts on the date end on the next', () => {
@@ -244,6 +246,9 @@ describe('meeting times', () => {
 		expect(find('IST')?.name).toBe('Kolkata');
 		expect(find('kolkata')?.name).toBe('Kolkata');
 		expect(find('Asia/Calcutta')?.name).toBe('Kolkata');
+		for (const [typed, name] of [['New Delhi', 'New Delhi'], ['bangalore', 'Bengaluru'], ['Bombay', 'Mumbai'], ['Calcutta', 'Kolkata'], ['Madras', 'Chennai'], ['Kiev', 'Kyiv']]) expect(find(typed!)?.name, typed).toBe(name);
+		// Browsers report this zone by either name.
+		for (const zone of ['Asia/Saigon', 'Asia/Ho_Chi_Minh']) expect(findZone('Saigon', [zone])).toEqual({ name: 'Ho Chi Minh City', zone });
 		expect(find('UTC')?.zone).toBe('UTC');
 		for (const bad of ['', '  ', 'Atlantis', '+05:30', 'constructor', 'Asia/Nowhere']) expect(find(bad), bad).toBeNull();
 		for (const zone of new Set(Object.values(CITIES))) expect(() => new Intl.DateTimeFormat('en', { timeZone: zone }), zone).not.toThrow();
@@ -279,7 +284,11 @@ describe('email signatures', () => {
 		expect(link('+91 98765-43210')).toBe('+919876543210');
 		expect(link('(080) 2345 6789')).toBe('08023456789');
 		expect(link('+44 (0)20 7946 0958')).toBe('+442079460958');
-		for (const phone of ['98765 43210 / 98765 43211', '98765 43210 98765 43211', '+91 80 2345 6789 ext. 12', 'Ask Asha', '100'])
+		for (const phone of ['+91-(0)80-2222 3333', '+91 (080) 2222 3333']) expect(link(phone), phone).toBe('+918022223333');
+		// Here the short last group is part of the number.
+		expect(link('+33 1 23 45 67 89')).toBe('+33123456789');
+		expect(link('+49 30 123456-78')).toBe('+493012345678');
+		for (const phone of ['98765 43210 / 98765 43211', '98765 43210 98765 43211', '+91 80 2222 3333-34', '080-2222 3330-3335', '+91 80 2345 6789 ext. 12', 'Ask Asha', '100'])
 			expect([link(phone), make({ phone }).text.includes(phone)], phone).toEqual([null, true]);
 		expect(make({ email: 'a?b&c%d@example.com' }).html).toContain('href="mailto:a%3Fb%26c%25d@example.com"');
 	});

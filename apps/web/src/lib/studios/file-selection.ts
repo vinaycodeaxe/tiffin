@@ -1,10 +1,11 @@
-import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+import { mimeFromName, phrase, type UiMessage, type TFile } from '@tiffin/core';
 
 import type { SelectedFile } from '@tiffin/tools/lib/file-set';
 import { throwIfAborted } from '@tiffin/tools/lib/util';
 
+/** Some systems give no type for files they don't know, often HEIC photos. The name tells it then. */
 export function picked(file: File): TFile {
-	return { name: file.name, type: file.type, blob: file };
+	return { name: file.name, type: file.type || mimeFromName(file.name), blob: file };
 }
 
 // The browser only exposes drag items synchronously during the event. Capture every root before

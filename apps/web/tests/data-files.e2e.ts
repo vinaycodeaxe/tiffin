@@ -121,6 +121,32 @@ test('merges Excel and CSV files by column name and keeps every digit @smoke', a
 	await expect(page.getByRole('heading', { name: 'Files to merge' })).toBeFocused();
 });
 
+test('merges every file, also when more are added while the first ones are being read', async ({
+	page
+}) => {
+	await page.goto('tools/merge-spreadsheets');
+	const part = (n: number) => csv(`part-${n}.csv`, `Id,Constructor\n${n},Asha\n`);
+	await picker(page).setInputFiles([1, 2, 3, 4, 5, 6].map(part));
+	await picker(page).setInputFiles([part(7), csv('last.csv', 'Id\n8\n')]);
+	await expect(page.getByText('last.csv').first()).toBeVisible();
+	await expect(page.getByRole('heading', { name: '8 rows, 3 columns' })).toBeVisible();
+	const column = page.getByRole('combobox', { name: /^Constructor/ });
+	await column.selectOption({ label: 'Leave out' });
+	await expect(page.getByRole('heading', { name: '8 rows, 2 columns' })).toBeVisible();
+	await column.selectOption({ label: 'Keep as its own column' });
+	await expect(page.getByRole('heading', { name: '8 rows, 3 columns' })).toBeVisible();
+
+	// The file is what its name says, also when the other type is chosen while it's being made.
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		button(page, 'Save merged table')
+			.click()
+			.then(() => tab(page, 'CSV').click())
+	]);
+	expect(download.suggestedFilename()).toBe('merged.xlsx');
+	expect(cells(await downloaded(download))).toMatchObject({ A9: 'last.csv', B9: '8' });
+});
+
 test('compares two tables by an ID and lists repeated keys instead of guessing @smoke', async ({
 	page
 }) => {
@@ -191,6 +217,32 @@ test('splits a table by a column into safely named files @smoke', async ({ page 
 	expect(cells(xlsx)).toMatchObject({ A1: 'City', B2: '010' });
 	await page.getByRole('spinbutton', { name: 'Rows in each file' }).fill('0');
 	await expect(page.getByRole('alert')).toContainText('whole number of rows');
+});
+
+test('keeps hidden columns out of split files unless asked, and merged groups together', async ({
+	page
+}) => {
+	await page.goto('tools/split-spreadsheet');
+	const cost = (text: string) => `<td style="display:none">${text}</td></tr>`;
+	await picker(page).setInputFiles(
+		upload(
+			'prices.xls',
+			`<table><tr><td>City</td><td>Item</td>${cost('Our cost')}
+			<tr><td rowspan="2">Pune</td><td>Lid</td>${cost('7')}<tr><td>Box</td>${cost('20')}
+			<tr><td>Leh</td><td>Bag</td>${cost('5')}</table>`
+		)
+	);
+	await expect(page.getByRole('heading', { name: '2 files' })).toBeVisible();
+	const leaveOut = page.getByRole('checkbox', { name: /^Leave out hidden rows \(0\)/ });
+	await expect(leaveOut).toBeChecked();
+	await settled(page);
+	await tab(page, 'CSV').click();
+	const [, shown] = await save(page, 'Save prices-Pune.csv');
+	expect(shown.toString()).toBe('City,Item\r\nPune,Lid\r\nPune,Box\r\n');
+	await leaveOut.uncheck();
+	await expect(page.getByRole('combobox', { name: 'Column' }).locator('option')).toHaveCount(3);
+	const [, all] = await save(page, 'Save prices-Pune.csv');
+	expect(all.toString()).toBe('City,Item,Our cost\r\nPune,Lid,7\r\nPune,Box,20\r\n');
 });
 
 test('browses a SQLite database with its latest changes, and never writes to it @smoke', async ({
@@ -294,6 +346,7 @@ const HOSTILE = `<html><head><base href="https://evil.example/"><meta http-equiv
 <iframe srcdoc="<script>parent.pwned=1</script>"></iframe><object data="https://evil.example/o"></object><video src="https://evil.example/v.mp4" autoplay></video>
 <p><a href="javascript:window.pwned=1">Run me</a> <a href="//evil.example/x">Relative</a> <a href="https://login.evil.example/">https://bank.example/login</a> <a href="https://www.bank.example/help">bank.example</a> <a href="https://evilbank.example/">bank.example</a></p>
 <p style="display:none">Hidden preview</p><p id="app" class="card primary" style="position:fixed;inset:0">Visible words</p>
+<p><a href="https://evil.example/pay" aria-label="bank.example">Pay at www.bank\u200b.example</a> <strong class="link-note" role="note">(goes to bank.example)</strong> <a href="cid:terms">Our terms</a></p>
 <p><img src="cid:logo" alt="Inside picture"></p>
 <math><mtext><table><mglyph><style><img src="x" onerror="window.pwned=1"></style></mglyph></table></mtext></math>
 </body></html>`;
@@ -350,8 +403,16 @@ test('shows a hostile email without running, sending or fetching anything @smoke
 		'',
 		'alert(1)'
 	];
+	const terms = [
+		'--m',
+		'Content-Type: application/pdf',
+		'Content-ID: <terms>',
+		'Content-Disposition: attachment; filename="terms.pdf"',
+		'',
+		'%PDF-1.7'
+	];
 	await picker(page).setInputFiles(
-		upload('private-file.eml', eml(HOSTILE, [program, nested]), 'message/rfc822')
+		upload('private-file.eml', eml(HOSTILE, [program, nested, terms]), 'message/rfc822')
 	);
 	await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
 	const message = page.getByRole('region', { name: 'Message' });
@@ -363,14 +424,18 @@ test('shows a hostile email without running, sending or fetching anything @smoke
 	await expect(page.getByText('Replies go to a different address: b@evil.example')).toBeVisible();
 	const body = await message.locator('.mail').evaluate((mail) => ({
 		tags: [...new Set([...mail.querySelectorAll('*')].map((node) => node.localName))].sort(),
+		// Only the app's own notes have a class and a role.
 		attributes: [
-			...new Set([...mail.querySelectorAll('*')].flatMap((node) => node.getAttributeNames()))
+			...new Set(
+				[...mail.querySelectorAll('*:not(.link-note)')].flatMap((node) => node.getAttributeNames())
+			)
 		].sort(),
+		notes: [...mail.querySelectorAll('.link-note')].map((note) => note.textContent),
 		links: [...mail.querySelectorAll('a')].map((link) => link.getAttribute('href')),
 		position: getComputedStyle(mail.querySelector('p')!).position
 	}));
 	expect(
-		body.tags.filter((tag) => !/^(?:a|b|i|img|p|strong|table|tbody|tr|td)$/.test(tag))
+		body.tags.filter((tag) => !/^(?:a|b|i|img|p|span|strong|table|tbody|tr|td)$/.test(tag))
 	).toEqual([]);
 	expect(body.attributes).toEqual(['alt', 'href', 'rel', 'src', 'target', 'title']);
 	expect(body.links).toEqual([
@@ -378,15 +443,21 @@ test('shows a hostile email without running, sending or fetching anything @smoke
 		null,
 		'https://login.evil.example/',
 		'https://www.bank.example/help',
-		'https://evilbank.example/'
+		'https://evilbank.example/',
+		'https://evil.example/pay',
+		null
 	]);
 	expect(body.position).toBe('static');
+	expect(body.notes).toEqual([
+		'(goes to login.evil.example)',
+		'(goes to evilbank.example)',
+		'(goes to evil.example)'
+	]);
 	await expect(message.getByText('(goes to login.evil.example)')).toBeVisible();
-	await expect(message.getByText('(goes to evilbank.example)')).toBeVisible();
-	await expect(message.getByText(/goes to bank\.example/)).toHaveCount(0);
+	await expect(page.getByText('3 links go to a different place than they say.')).toBeVisible();
 	await settled(page);
 
-	const files = page.getByRole('list', { name: '2 attachments' });
+	const files = page.getByRole('list', { name: '3 attachments' });
 	await expect(files.getByRole('listitem').filter({ hasText: 'invoice.pdf.js' })).toContainText(
 		'Can run code'
 	);
@@ -396,8 +467,9 @@ test('shows a hostile email without running, sending or fetching anything @smoke
 	expect(pdfText(pdf)).not.toMatch(/Hidden preview/);
 	const [, text] = await save(page, 'Text');
 	expect(text.toString()).toContain('https://bank.example/login (https://login.evil.example/)');
+	expect(text.toString()).toContain('Reply-To: b@evil.example');
 	const [, zip] = await save(page, 'All attachments (ZIP)');
-	expect(Object.keys(readZip(zip))).toEqual(['invoice.pdf.js', 'forwarded.eml']);
+	expect(Object.keys(readZip(zip))).toEqual(['invoice.pdf.js', 'forwarded.eml', 'terms.pdf']);
 
 	await button(page, 'Open forwarded.eml').click();
 	await expect(page.getByRole('heading', { name: 'Inside' })).toBeFocused();
@@ -415,8 +487,10 @@ test('opens an Outlook message and saves it as .eml', async ({ page }) => {
 		{
 			'0037001F': 'बिल for March',
 			'1000001F': 'Plain body',
-			'0C1A001F': 'Asha',
-			'0C1F001F': 'asha@example.com',
+			'0042001F': 'Asha',
+			'0065001F': 'asha@example.com',
+			'0C1A001F': 'Office',
+			'0C1F001F': 'office@example.com',
 			'0C1E001F': 'SMTP'
 		},
 		{
@@ -428,6 +502,8 @@ test('opens an Outlook message and saves it as .eml', async ({ page }) => {
 	await picker(page).setInputFiles(upload('mail.msg', Buffer.from(outlook)));
 	await expect(page.getByRole('heading', { name: 'बिल for March' })).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Message' })).toHaveText('Plain body');
+	await expect(page.getByText('Asha <asha@example.com>')).toBeVisible();
+	await expect(page.getByText('Office <office@example.com>')).toBeVisible();
 	const [name, note] = await save(page, 'Save notes.txt');
 	expect([name, note.toString()]).toEqual(['notes.txt', 'Hi']);
 	const [, copy] = await save(page, 'Email (.eml)');
@@ -473,6 +549,8 @@ test('turns contacts into a table and back, and merges duplicates only when told
 	await tab(page, 'CSV').click();
 	await page.getByRole('combobox', { name: 'Columns' }).selectOption('google');
 	const [, google] = await save(page, 'Save contacts');
+	// Excel reads Hindi in a CSV file only after this mark.
+	expect(google.toString()).toMatch(/^\uFEFFName Prefix,/);
 	expect(google.toString()).toContain('+91 98765 43210');
 
 	const table = 'Student,Mobile No,Blood group\nआशा पाटील,+919876500001,O+\nRavi,9.19877E+11,B-\n';
@@ -487,6 +565,26 @@ test('turns contacts into a table and back, and merges duplicates only when told
 	expect(vcard.toString()).toMatch(
 		/VERSION:3\.0\r\n[\s\S]*FN:आशा पाटील\r\n[\s\S]*TEL[^\r]*:\+919876500001[\s\S]*NOTE:O\+/
 	);
+
+	const office =
+		'Name,Nickname,Office Phone,Birthday\nAsha,Ash,020 2612 3456 / 98765 43210,03/04/1984\nRavi,,020 2612 3456,soon\n';
+	await picker(page).setInputFiles(csv('office.csv', office));
+	await expect(list).toContainText('020 2612 3456, 98765 43210');
+	// People who share an office’s number aren’t merged unless someone ticks them.
+	await expect(group.getByRole('checkbox')).toHaveCount(2);
+	await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(0);
+	await expect(group.getByRole('button', { name: 'Merge' })).toBeDisabled();
+	await expect(page.getByText('Row 3: soon')).toBeVisible();
+	await expect(page.getByText('Which comes first?')).toBeVisible();
+	await tab(page, 'Month: 4 March').click();
+	expect((await save(page, 'Save contacts'))[1].toString()).toContain('BDAY:1984-03-04');
+	await tab(page, 'CSV').click();
+	await page.getByRole('combobox', { name: 'Columns' }).selectOption('outlook');
+	await expect(
+		page.getByText('One contact has details that Outlook has no column for.')
+	).toBeVisible();
+	await settled(page);
+	expect((await save(page, 'Save contacts'))[1].toString()).toContain('Nickname: Ash');
 });
 
 test('makes calendar events that keep their time when the clocks change @smoke', async ({
@@ -525,9 +623,12 @@ test('makes calendar events that keep their time when the clocks change @smoke',
 	await tab(page, 'Check a file').click();
 	await picker(page).setInputFiles(upload('events.ics', ics, 'text/calendar'));
 	await expect(page.getByText('Nothing wrong was found.')).toBeVisible();
-	const old = text.replace(/BYMONTH=3;BYDAY=2SU/, 'BYMONTH=4;BYDAY=1SU');
+	const old = text
+		.replace(/BYMONTH=3;BYDAY=2SU/, 'BYMONTH=4;BYDAY=1SU')
+		.replace('WEEKLY;BYDAY=MO', 'WEEKLY;BYDAY=MO,MO');
 	await picker(page).setInputFiles(upload('old.ics', old, 'text/calendar'));
 	await expect(page.getByText(/put America\/New_York at UTC-05:00 on 2026-03-09/)).toBeVisible();
+	await expect(page.getByText('Every week on Monday', { exact: true })).toBeVisible();
 	await settled(page);
 	await page.goto('tools/calendar-file-maker');
 	await tab(page, 'Check a file').click();

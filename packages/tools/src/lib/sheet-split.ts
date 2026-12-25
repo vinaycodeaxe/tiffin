@@ -1,7 +1,7 @@
 /** Split a spreadsheet into files by a column's values, by a number of rows, or by sheet. */
 import { phrase, ToolError } from '@tiffin/core';
 import { portableName } from './names';
-import { cellText, typeColumns, type Cell, type Sheet, type SheetOutput, type SheetTable } from './sheets';
+import { cellText, typeColumns, type Cell, type SheetTable } from './sheets';
 
 export const MAX_PARTS = 1000;
 
@@ -78,13 +78,11 @@ export function partNames(base: string, labels: readonly string[], extension: st
 	});
 }
 
-/** One part's rows, headings first. */
+/** One part's rows, headings first: the ones in the sheet, not the names that tell columns apart on the page. */
 export function partRows(table: SheetTable, part: SplitPart, header: boolean): Cell[][] {
 	const rows = part.rows.map((i) => table.rows[i]!);
-	return header ? [table.headers, ...rows] : rows;
+	return header ? [table.heading, ...rows] : rows;
 }
 
 /** A CSV table with real numbers for Excel files. Decided once for the whole table, so every part agrees. */
 export const typedTable = (table: SheetTable): SheetTable => (table.untyped ? { ...table, rows: typeColumns(table.rows), untyped: undefined } : table);
-
-export const sheetPart = (sheet: Sheet): SheetOutput => ({ name: sheet.name, rows: sheet.untyped ? typeColumns(sheet.rows) : sheet.rows });

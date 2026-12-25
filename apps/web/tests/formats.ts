@@ -26,9 +26,13 @@ export async function expectAccessible(page: Page): Promise<void> {
 		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 		return scrollY === y;
 	});
+	// A target scrolled halfway under the header or the phone's tab bar isn't a small target.
+	const bars = page.locator('header.top, nav.tabbar');
+	await bars.evaluateAll((all) => all.forEach((bar) => (bar.style.position = 'static')));
 	const results = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 		.analyze();
+	await bars.evaluateAll((all) => all.forEach((bar) => bar.style.removeProperty('position')));
 	expect(
 		results.violations.map(
 			(v) => `${v.id}: ${v.nodes.length} × ${v.help} — ${v.nodes[0]?.target.join(' ')}`

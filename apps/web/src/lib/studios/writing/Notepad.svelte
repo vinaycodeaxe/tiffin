@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, tick } from 'svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { phrase, ToolError, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import {
 		exportNotes,
@@ -21,12 +22,15 @@
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { studioDownloads } from '../downloads';
+	import { takeBack } from './take-back';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	const book = new Notebook();
 	const downloads = studioDownloads();
 	let query = $state('');
 	let error = $state<UiMessage>('');
+	/** Why the last text put in a note didn't fit. */
+	let refused = $state.raw<{ note: string | null; why: UiMessage }>();
 	/** No notes when the page opened, so where they're kept is said before anything else. Later it's by Export. */
 	let first = $state(false);
 	/** Whether the browser promised not to clear this site's data when space runs low. */
@@ -64,6 +68,24 @@
 		};
 	});
 
+	beforeNavigate((navigation) => {
+		if (!book.unsaved) return;
+		if (navigation.type === 'leave') {
+			// Closing or reloading the page gets the browser's own question.
+			void book.flush();
+			navigation.cancel();
+		} else if (book.waiting.length || navigation.willUnload) {
+			if (!confirm(tr('Some text isn’t saved. Leave and lose it?'))) navigation.cancel();
+		} else {
+			// Still saving. Go on once that worked, or come back here to ask.
+			navigation.cancel();
+			void book.flush().then(() => {
+				if (navigation.type === 'popstate') history.go(navigation.delta);
+				else void goto(navigation.to!.url);
+			});
+		}
+	});
+
 	async function focusEditor() {
 		await tick();
 		editor?.focus();
@@ -82,8 +104,20 @@
 		await tick();
 		list.querySelector<HTMLElement>('.items button, button')?.focus();
 	}
+	function write(box: HTMLTextAreaElement) {
+		const problem = book.edit(box.value);
+		if (problem) takeBack(box, book.text);
+		refused = problem
+			? {
+					note: book.openId,
+					why: phrase('Text unchanged. {reason}', { reason: phrase(problem.detail) })
+				}
+			: undefined;
+	}
 	async function remove() {
 		const note = await book.remove();
+		// Still open: it couldn't be deleted, and the message says why.
+		if (book.openId) return;
 		if (note)
 			toasts.show(
 				{
@@ -107,8 +141,9 @@
 			const texts: { name: string; text: string }[] = [];
 			for (const { name, blob } of files)
 				texts.push({ name, text: await readUtf8(blob, NOTE_LIMITS.file) });
-			const { added, skipped } = await book.import(texts);
-			if (book.problem) return;
+			const done = await book.import(texts);
+			if (!done) return;
+			const { added, skipped } = done;
 			toasts.show({
 				kind: added.length ? 'success' : 'info',
 				title: added.length
@@ -152,14 +187,7 @@
 		if (document.visibilityState === 'hidden') void book.flush();
 	}}
 />
-<svelte:window
-	onpagehide={() => void book.flush()}
-	onbeforeunload={(e: BeforeUnloadEvent) => {
-		if (!book.unsaved) return;
-		void book.flush();
-		e.preventDefault();
-	}}
-/>
+<svelte:window onpagehide={() => void book.flush()} />
 
 {#snippet where()}
 	<p>
@@ -176,7 +204,8 @@
 		</section>
 	{/if}
 
-	{#if error || book.problem}<p role="alert">{tr(error || book.problem)}</p>{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
+	{#if book.problem}<p role="alert">{tr(book.problem)}</p>{/if}
 	{#if book.notice}<p class="moved" role="status">{tr(book.notice)}</p>{/if}
 
 	<div class="desk" class:editing={book.openId}>
@@ -202,6 +231,7 @@
 			</p>
 			<ul class="items">
 				{#each found as note (note.id)}
+					{@const waits = book.waiting.some((d) => d.note.id === note.id)}
 					<li>
 						<button
 							type="button"
@@ -213,14 +243,16 @@
 								{title(note)}
 							</strong>
 							<span class="muted small snippet" dir="auto">{noteSnippet(note)}</span>
-							<span class="muted small">{when.format(note.updated)}</span>
+							<span class="small" class:muted={!waits} class:waits>
+								{waits ? tr(STATUS.failed) : when.format(note.updated)}
+							</span>
 						</button>
 					</li>
 				{/each}
 			</ul>
 		</section>
 
-		<section class="card main" aria-label={tr('Open note')}>
+		<section class="card main" aria-label={tr('Note you’re editing')}>
 			{#if book.openId}
 				<div class="back">
 					<Button size="sm" variant="ghost" icon="chevron-left" onclick={back}>
@@ -232,15 +264,15 @@
 					id="note-text"
 					class="input"
 					dir="auto"
-					maxlength={NOTE_LIMITS.chars}
 					placeholder={tr('Write here. The first line becomes the title.')}
 					bind:this={editor}
 					value={book.text}
-					oninput={(e) => book.edit(e.currentTarget.value)}
+					oninput={(e) => write(e.currentTarget)}
 					onblur={() => void book.flush()}></textarea>
+				{#if refused?.note === book.openId}<p role="alert">{tr(refused.why)}</p>{/if}
 				<p class="muted small foot">
 					<span role="status">
-						{book.unsaved || book.open ? tr(STATUS[book.status]) : tr('Saves as you type')}
+						{book.typed || book.open ? tr(STATUS[book.status]) : tr('Saves as you type')}
 					</span>
 					<span>
 						{tr('{count} characters', {
@@ -285,7 +317,10 @@
 		{#if !first}{@render where()}{/if}
 		<p class="muted">
 			{tr(
-				'Closing a private window also deletes notes. Safari can remove them if you don’t open Tiffin for a week, unless it’s on your Home Screen.'
+				'Closing a private window also deletes notes. Safari can remove them if you don’t open Tiffin for a week.'
+			)}
+			{tr(
+				'Tiffin on your Home Screen keeps notes longer, but it can’t see those in Safari. Export them in Safari, then import them in the app.'
 			)}
 		</p>
 		<p class="muted">
@@ -420,7 +455,8 @@
 		min-height: 40vh;
 		color: var(--muted);
 	}
-	[role='alert'] {
+	[role='alert'],
+	.waits {
 		color: var(--danger);
 	}
 	.moved {

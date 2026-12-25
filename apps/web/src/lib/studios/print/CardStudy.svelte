@@ -67,7 +67,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the buttons do the same) -->
-<section class="card panel" aria-label={tr('Study')} {onkeydown}>
+<section class="card panel" aria-label={tr('Study cards')} {onkeydown}>
 	<p role="status">
 		{#if card}
 			<strong>

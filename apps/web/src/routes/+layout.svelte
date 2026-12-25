@@ -297,7 +297,7 @@
 	{/if}
 </footer>
 
-<nav class="tabbar" aria-label={tr('Quick')}>
+<nav class="tabbar" aria-label={tr('Quick links')}>
 	<a href={link('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>
 		<Icon name="house" size={20} /><span>{tr('Home')}</span>
 	</a>
@@ -648,6 +648,8 @@
 		display: grid;
 		/* A long word, like “Recipes” in Tamil, takes some room from the others rather than break. */
 		grid-template-columns: repeat(4, minmax(min-content, 1fr));
+		/* The page's own setting would count a single letter as the narrowest a word can get. */
+		overflow-wrap: break-word;
 		padding-bottom: env(safe-area-inset-bottom);
 		background: var(--surface);
 		border-top: 1px solid var(--line);

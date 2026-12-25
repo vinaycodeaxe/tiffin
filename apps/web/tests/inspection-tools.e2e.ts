@@ -136,7 +136,8 @@ test('certificate decoder reads a chain, checks a name and refuses private keys'
 	const chain = page.getByRole('region', { name: 'Chain' });
 	await expect(chain.getByRole('listitem')).toHaveCount(3);
 	await expect(chain.getByText('Signed by the next')).toHaveCount(2);
-	const leaf = new X509Certificate(await box.inputValue());
+	const sample = await box.inputValue();
+	const leaf = new X509Certificate(sample);
 	const first = page.locator('details.item').first();
 	await expect(first).toContainText(leaf.fingerprint256);
 	await expect(first).toContainText('EC · P-256 · 256 bits');
@@ -169,12 +170,35 @@ test('certificate decoder reads a chain, checks a name and refuses private keys'
 	await expect(page.getByRole('alert')).toContainText('private key');
 	await expect(box).toHaveValue(/^-----BEGIN CERTIFICATE-----/);
 	await expect(box).not.toHaveValue(/PRIVATE KEY/);
-	await nothingStored(page, /BEGIN CERTIFICATE|PRIVATE KEY/);
+	// Kubernetes keeps both as Base64. Only the certificate may stay.
+	const base64 = (text: string) => Buffer.from(text).toString('base64');
+	await paste(
+		box,
+		`data:\n  tls.crt: ${base64(leaf.toString())}\n  tls.key: ${base64(privateKey)}\n`
+	);
+	await expect(page.getByRole('alert')).toContainText('private key');
+	await expect(box).toHaveValue(leaf.toString());
+	// The start of a .p12 file.
+	await paste(box, 'MIACAQMwgAYJKoZIhvcNAQcBoIAkgASCAQAwggEAAAAAAAAAAAAA');
+	await expect(page.getByRole('alert')).toContainText('PKCS #12');
+	await expect(box).toHaveValue('');
+	await nothingStored(page, /BEGIN CERTIFICATE|PRIVATE KEY|LS0tLS1CRUdJTi|MIACAQM/);
 
-	await page.locator('input[type=file]').setInputFiles({
-		name: 'broken.pem',
+	// A chain added together with one of the files it was made from is still one chain.
+	const file = (name: string, text: string) => ({
+		name,
 		mimeType: '',
-		buffer: Buffer.from('-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----')
+		buffer: Buffer.from(text)
 	});
+	await page
+		.locator('input[type=file]')
+		.setInputFiles([file('cert.pem', leaf.toString()), file('fullchain.pem', sample)]);
+	await expect(chain.getByRole('listitem')).toHaveCount(3);
+
+	await page
+		.locator('input[type=file]')
+		.setInputFiles(
+			file('broken.pem', '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----')
+		);
 	await expect(page.getByRole('alert')).toContainText('damaged');
 });

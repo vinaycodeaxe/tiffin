@@ -6,15 +6,19 @@ import { pageSize, type Paper } from './print';
 
 export const MAX_SHEETS = 200;
 export const MAX_SIDE_MM = 10_000;
+/** Room for the marks and names between the picture and the edge that a printer leaves blank. */
+const MARKS = 5;
 
 /** Lengths are millimetres. */
 export interface PosterPaper {
 	paper: Paper;
 	turn: 'auto' | 'portrait' | 'landscape';
-	/** Blank edge on every sheet, which most printers can't print on anyway. */
+	/** The edge of every sheet that the printer leaves blank. */
 	margin: number;
 	/** Printed on both of two neighbours, to glue one over the other. */
 	overlap: number;
+	/** Marks to cut and join along, and each sheet's name. */
+	marks: boolean;
 }
 
 export interface PosterSheet {
@@ -34,7 +38,9 @@ export interface PosterPlan {
 	height: number;
 	columns: number;
 	rows: number;
+	/** From the edge of the paper to the picture. */
 	margin: number;
+	marks: boolean;
 	/** From one sheet's edge to the next one's, across and down. */
 	stepX: number;
 	stepY: number;
@@ -50,9 +56,10 @@ export function rowName(row: number): string {
 	return name;
 }
 
-function steps({ paper, margin, overlap }: PosterPaper, landscape: boolean) {
+function steps({ paper, overlap, marks, ...o }: PosterPaper, landscape: boolean) {
 	const sheet = pageSize(paper, landscape);
-	return { sheet, areaX: sheet.w - 2 * margin, areaY: sheet.h - 2 * margin, stepX: sheet.w - 2 * margin - overlap, stepY: sheet.h - 2 * margin - overlap };
+	const margin = o.margin + (marks ? MARKS : 0);
+	return { sheet, margin, areaX: sheet.w - 2 * margin, areaY: sheet.h - 2 * margin, stepX: sheet.w - 2 * margin - overlap, stepY: sheet.h - 2 * margin - overlap };
 }
 
 function checkPaper(o: PosterPaper) {
@@ -76,7 +83,7 @@ export function posterPlan(width: number, height: number, o: PosterPaper): Poste
 			return { ...s, landscape, columns: count(width, s.stepX, o.overlap), rows: count(height, s.stepY, o.overlap) };
 		})
 		.sort((a, b) => a.columns * a.rows - b.columns * b.rows);
-	const { columns, rows, stepX, stepY, areaX, areaY, sheet, landscape } = plan!;
+	const { columns, rows, stepX, stepY, areaX, areaY, sheet, landscape, margin } = plan!;
 	if (columns * rows > MAX_SHEETS) throw new ToolError(
 		phrase('That needs {count} sheets. Choose a smaller poster or larger paper, up to {most} sheets.', { count: columns * rows, most: MAX_SHEETS })
 	);
@@ -86,7 +93,7 @@ export function posterPlan(width: number, height: number, o: PosterPaper): Poste
 		const y = row * stepY;
 		sheets.push({ name: rowName(row) + (column + 1), row, column, x, y, width: Math.min(areaX, width - x), height: Math.min(areaY, height - y) });
 	}
-	return { width, height, columns, rows, margin: o.margin, stepX, stepY, sheet, landscape, sheets };
+	return { width, height, columns, rows, margin, marks: o.marks, stepX, stepY, sheet, landscape, sheets };
 }
 
 /** The largest size, in millimetres, that a picture of this shape reaches on so many sheets, and which way they turn. */
@@ -124,20 +131,14 @@ export function sharpnessNote(pixels: { width: number; height: number }, plan: P
 	};
 }
 
-export interface PosterExtras {
-	marks: boolean;
-	/** A first page that shows how the sheets go together. */
-	guide: boolean;
-}
-
 /** Trim marks at the corners of the printed part, and dashes where the next sheet's edge goes. */
-export function sheetArt(plan: PosterPlan, s: PosterSheet, marks: boolean): PageArt {
-	const { margin: m, sheet, stepX, stepY, columns, rows } = plan;
+export function sheetArt(plan: PosterPlan, s: PosterSheet): PageArt {
+	const { margin: m, marks, sheet, stepX, stepY, columns, rows } = plan;
 	const shapes: Shape[] = [];
 	const labels: Label[] = [];
 	if (marks) {
 		const near = 1;
-		const far = Math.min(5, m - 0.5);
+		const far = MARKS;
 		const [l, t, r, b] = [m, m, m + s.width, m + s.height];
 		const corners = [l, r].flatMap((x) => [...line(x, t - far, x, t - near), ...line(x, b + near, x, b + far)]);
 		corners.push(...[t, b].flatMap((y) => [...line(l - far, y, l - near, y), ...line(r + near, y, r + far, y)]));

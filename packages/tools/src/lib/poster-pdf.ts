@@ -6,12 +6,13 @@ import { savePdf } from './pdf';
 import { MM } from './pdf-crop';
 import { StandardTextFonts } from './pdf-text';
 import type { DrawPicture } from './picture';
-import { guideArt, sheetArt, type PosterExtras, type PosterPlan } from './poster';
+import { guideArt, sheetArt, type PosterPlan } from './poster';
 import { throwIfAborted, tick } from './util';
 
 export async function posterPdf(
 	plan: PosterPlan,
-	extras: PosterExtras,
+	/** Start with a page that shows how the sheets go together. */
+	guide: boolean,
 	unit: 'cm' | 'in',
 	embed: (doc: PDFDocument) => Promise<DrawPicture>,
 	signal: AbortSignal,
@@ -21,7 +22,7 @@ export async function posterPdf(
 	const draw = await embed(doc);
 	const fonts = new StandardTextFonts(doc);
 	throwIfAborted(signal);
-	if (extras.guide) {
+	if (guide) {
 		const { art, place } = guideArt(plan, unit);
 		const page = addSheet(doc, art);
 		draw(page, { x: place.x * MM, y: (art.height - place.y - place.height) * MM, width: place.width * MM, height: place.height * MM });
@@ -33,7 +34,7 @@ export async function posterPdf(
 			await tick();
 			throwIfAborted(signal);
 		}
-		const art = sheetArt(plan, s, extras.marks);
+		const art = sheetArt(plan, s);
 		const page = addSheet(doc, art);
 		const m = plan.margin;
 		page.pushOperators(

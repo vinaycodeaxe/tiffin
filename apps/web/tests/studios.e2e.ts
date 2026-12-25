@@ -344,7 +344,7 @@ test.describe('recipes', () => {
 			await page.getByRole('searchbox').fill('merge pdf');
 			await expect(page.getByRole('region', { name: 'Search results' })).toContainText('Merge PDF');
 			await page
-				.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
+				.getByRole('navigation', { name: isMobile ? 'Quick links' : 'Main' })
 				.getByRole('link', { name: 'Recipes' })
 				.click();
 			const mine = page.getByRole('region', { name: /Your recipes/ });

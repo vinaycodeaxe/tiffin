@@ -175,7 +175,7 @@ export const notepad = defineTool({
 		title: 'Private notepad — notes that stay in your browser',
 		answer: 'Write several notes without an account. They save as you type, only in this browser on this device, and work offline. Search them, export a backup, import it in another browser, or delete them all.',
 		steps: ['Write a note. Its first line becomes the title, and it saves as you type.', 'Pin the ones you use most, and search to find the rest.', 'Export all notes now and then. Import that file in another browser to move them.'],
-		limits: ['Clearing browsing data or closing a private window deletes notes, and nobody can recover them. Safari can also remove them if you don’t open Tiffin for a week, unless it’s on your Home Screen.', 'Notes aren’t encrypted. Anyone who can use this browser can read them.', 'Up to 500 notes of 100,000 characters each, and 5 million characters together.'],
+		limits: ['Clearing browsing data or closing a private window deletes notes, and nobody can recover them. Safari can also remove them if you don’t open Tiffin for a week.', 'Tiffin on your Home Screen keeps notes longer, but it can’t see those in Safari. Export them in Safari, then import them in the app.', 'Notes aren’t encrypted. Anyone who can use this browser can read them.', 'Up to 500 notes of 100,000 characters each, and 5 million characters together.'],
 		faq: [{ q: 'Will my notes appear on my other devices?', a: 'No. Nothing is uploaded, so each browser has its own notes. Export them, move the file and import it on the other device.' }]
 	}
 });

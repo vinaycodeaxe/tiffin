@@ -11,6 +11,8 @@ export interface ZipEntryInfo {
 	crc32: number;
 	compressedSize: number;
 	size: number;
+	/** Where the part's own header starts. */
+	offset: number;
 }
 
 const u16 = (b: Uint8Array, o: number) => b[o]! | (b[o + 1]! << 8);
@@ -49,6 +51,7 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 		const c = u16(bytes, p + 32);
 		let size = u32(bytes, p + 24);
 		let compressedSize = u32(bytes, p + 20);
+		let start = u32(bytes, p + 42);
 		// At their largest value, the real ones are in a ZIP64 field. Some writers do that for small files too.
 		for (let x = p + 46 + n; x + 4 <= p + 46 + n + e; x += 4 + u16(bytes, x + 2)) {
 			if (u16(bytes, x) !== 1) continue;
@@ -56,6 +59,7 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 			const next = (value: number) => (value === 0xffffffff && at + 8 <= x + 4 + u16(bytes, x + 2) ? u64(bytes, (at += 8) - 8) : value);
 			size = next(size);
 			compressedSize = next(compressedSize);
+			start = next(start);
 			break;
 		}
 		out.push({
@@ -64,7 +68,8 @@ export function scanZip(bytes: Uint8Array): ZipEntryInfo[] | null {
 			method: u16(bytes, p + 10),
 			crc32: u32(bytes, p + 16),
 			compressedSize,
-			size
+			size,
+			offset: start
 		});
 		p += 46 + n + e + c;
 	}

@@ -1,12 +1,12 @@
 import { Duplex, PDFDocument, PrintScaling } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { cardGrids, cardPages, cardsCsv, cardsFromRows, cardSize, cardsText, guessSeparator, readCards, type Card, type CardStyle } from '../src/lib/flashcards';
+import { cardGrids, cardPages, cardsCsv, cardsFromRows, cardSize, cardsText, guessSeparator, readCardFile, readCards, type Card, type CardStyle } from '../src/lib/flashcards';
 import { cardsPdf } from '../src/lib/flashcard-pdf';
 import { readRows } from '../src/lib/list-table';
 import { sheetPapers } from '../src/lib/page-art';
 import { pdfTextFonts } from '../src/lib/pdf-text';
 import { maxCards } from '../src/lib/print-limits';
-import { ctx, pdfPlaces } from './helpers';
+import { ctx, file, pdfPlaces } from './helpers';
 
 const style = (more: Partial<CardStyle> = {}): CardStyle => ({ paper: sheetPapers[0]!, landscape: false, columns: 2, rows: 4, flip: 'long', lines: true, ...more });
 const deck = (n: number): Card[] => Array.from({ length: n }, (_, i) => ({ front: `Q${i + 1}`, back: `A${i + 1}`, known: false }));
@@ -32,6 +32,18 @@ describe('reading cards', () => {
 		expect(readCards('', 'auto')).toEqual({ cards: [], incomplete: [] });
 	});
 
+	it('keeps every line when a side starts with a quotation mark', () => {
+		expect(pairs('dog\tchien\nthe dog\t"le chien" (m.)\ncat\tchat\nsun\tsoleil')).toEqual([['dog', 'chien'], ['the dog', '"le chien" (m.)'], ['cat', 'chat'], ['sun', 'soleil']]);
+	});
+
+	it('reads lines typed under a saved deck, whichever mark is chosen', () => {
+		// Its own cards are shown with tabs, and the Tab key leaves the box.
+		const lines = `${cardsText(deck(2))}\nsun - soleil`;
+		for (const mark of ['\t', 'auto', '-'] as const) expect(pairs(lines, mark), mark).toEqual([['Q1', 'A1'], ['Q2', 'A2'], ['sun', 'soleil']]);
+		// Another mark leaves the new line out and says so, but the deck stays.
+		expect(readCards(lines, '=')).toMatchObject({ cards: deck(2), incomplete: ['sun - soleil'] });
+	});
+
 	it('keeps several lines on one side when they’re quoted', () => {
 		const { cards } = readCards('Primary colours\t"red\nyellow\nblue"', 'auto');
 		expect(cards[0]!.back).toBe('red\nyellow\nblue');
@@ -44,9 +56,32 @@ describe('reading cards', () => {
 	});
 
 	it('uses named columns, or the first two, or the ones chosen', () => {
-		expect(cardsFromRows([['Chapter', 'Answer', 'Question'], ['1', 'Paris', 'Capital of France?']])).toMatchObject({ headed: true, front: 2, back: 1, cards: [{ front: 'Capital of France?', back: 'Paris' }] });
-		expect(cardsFromRows([['dog', 'chien'], ['cat', '']])).toMatchObject({ headed: false, incomplete: 1, cards: [{ front: 'dog', back: 'chien' }] });
+		expect(cardsFromRows([['Chapter', 'Answer', 'Question'], ['1', 'Paris', 'Capital of France?']])).toMatchObject({ table: { headed: true, front: 2, back: 1 }, cards: [{ front: 'Capital of France?', back: 'Paris' }] });
 		expect(cardsFromRows([['1', 'dog', 'chien']], 1, 2).cards).toEqual([{ front: 'dog', back: 'chien', known: false }]);
+		// Named like headings, but a card in a deck of opposites.
+		const opposites = [['front', 'back'], ['up', 'down']];
+		expect(cardsFromRows(opposites).cards).toHaveLength(1);
+		expect(cardsFromRows(opposites, 0, 1, false).cards.map((c) => c.back)).toEqual(['back', 'down']);
+	});
+
+	it('leaves a table’s one-sided rows in place, where they’re reported and can be completed', () => {
+		const { cards, text, separator, table } = cardsFromRows([['dog', 'chien'], ['cat', ''], ['sun', 'soleil']]);
+		expect([cards.length, table.headed]).toEqual([2, false]);
+		expect(readCards(text, separator)).toEqual({ cards, incomplete: ['cat'] });
+		expect(pairs(text.replace('cat\t', 'cat\tchat'), separator)).toHaveLength(3);
+	});
+
+	it('reads a text file as if it were typed, and columns where a file promises them', async () => {
+		const read = async (name: string, text: string) => {
+			const found = await readCardFile(file(name, '', text));
+			expect(readCards(found.text, found.separator).cards, name).toEqual(found.cards);
+			return found.cards.map((c) => [c.front, c.back]);
+		};
+		expect(await read('words.txt', 'dog - कुत्ता\ncat - बिल्ली\nwater - पानी')).toEqual([['dog', 'कुत्ता'], ['cat', 'बिल्ली'], ['water', 'पानी']]);
+		expect(await read('words.txt', 'dog - chien, toutou\ncat - chat, minou')).toEqual([['dog', 'chien, toutou'], ['cat', 'chat, minou']]);
+		expect(await read('words.csv', 'dog - chien\ncat - chat')).toEqual([['dog', 'chien'], ['cat', 'chat']]);
+		expect(await read('words.csv', 'well - known,célèbre\ncat,chat')).toEqual([['well - known', 'célèbre'], ['cat', 'chat']]);
+		expect(await read('from-excel.txt', 'Front\tBack\tNote\ndog\tchien\tx')).toEqual([['dog', 'chien']]);
 	});
 
 	it('comes back from its own CSV unchanged, with formulas made safe for a spreadsheet', () => {
@@ -135,7 +170,8 @@ describe('double-sided sheets', { timeout: 60_000 }, () => {
 		expect(cardPages(crowded, style({ columns: 1, rows: 2 }), await fonts(crowded)).long).toEqual([]);
 	});
 
-	it('refuses an empty deck', async () => {
+	it('refuses an empty deck, and text that would print in the wrong order', async () => {
 		await expect(cardsPdf([], style(), ctx())).rejects.toThrow('at least one card');
+		await expect(cardsPdf([{ front: 'year', back: 'שנת 2026', known: false }], style(), ctx())).rejects.toThrow('right to left');
 	});
 });

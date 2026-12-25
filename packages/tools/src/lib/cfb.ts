@@ -72,8 +72,9 @@ export function readCompound(bytes: Uint8Array): CfbEntry {
 	const start = (i: number) => records.getUint32(i * 128 + 116, true);
 	const lengthOf = (i: number) => records.getUint32(i * 128 + 120, true);
 
-	// Streams under 4 KB share sectors of 64 bytes, inside a stream that belongs to the root.
+	// Streams under 4 KB share sectors of 64 bytes, inside a stream that belongs to the root. No other limit is allowed.
 	const cutoff = view.getUint32(56, true);
+	if (cutoff !== 4096) throw damaged();
 	let small: Uint8Array | undefined;
 	let smallNext: Uint32Array | undefined;
 	const readSmall = (first: number, length: number) => {
@@ -92,6 +93,8 @@ export function readCompound(bytes: Uint8Array): CfbEntry {
 	};
 
 	const seen = new Set<number>();
+	/** Streams don't share bytes, so all of them together can't be larger than the file. */
+	let claimed = 0;
 	/** The entries of a folder form a search tree of their own. */
 	const siblings = (first: number): CfbEntry[] => {
 		const out: CfbEntry[] = [];
@@ -111,7 +114,11 @@ export function readCompound(bytes: Uint8Array): CfbEntry {
 		const type = records.getUint8(at + 66);
 		const name = new TextDecoder('utf-16le').decode(directory.subarray(at, at + Math.max(0, Math.min(64, records.getUint16(at + 64, true)) - 2)));
 		const length = lengthOf(i);
-		if (type === 2) return { name, size: length, children: [], read: () => (length < cutoff ? readSmall(start(i), length) : chain(start(i), length)) };
+		if (type === 2) {
+			claimed += length;
+			if (claimed > bytes.length) throw damaged();
+			return { name, size: length, children: [], read: () => (length < cutoff ? readSmall(start(i), length) : chain(start(i), length)) };
+		}
 		return { name, size: 0, children: siblings(records.getUint32(at + 76, true)) };
 	};
 	seen.add(0);

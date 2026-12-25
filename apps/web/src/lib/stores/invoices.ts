@@ -8,6 +8,7 @@ import {
 	type InvoiceDoc
 } from '@tiffin/tools/lib/invoice';
 import { idb } from '#lib/storage/idb.js';
+import { COUNTERS, PROFILE } from '#lib/storage/invoices.js';
 
 /** Invoice drafts live in IndexedDB; the business profile and counters in localStorage. */
 export interface Draft {
@@ -15,9 +16,6 @@ export interface Draft {
 	updated: number;
 	doc: InvoiceDoc;
 }
-
-const PROFILE = 'tiffin:invoice-profile';
-const COUNTERS = 'tiffin:invoice-numbers';
 
 type Profile = Pick<
 	InvoiceDoc,

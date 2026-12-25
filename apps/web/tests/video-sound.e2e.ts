@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { clipFor, copiedFrom, media, MIME, probe } from './clips';
 import { downloaded, expect, inspectImage, pngFile, readZip, stubWorkers, test } from './fixtures';
 import { expectAccessible, pixelPng } from './formats';
-import { accessibleStudio } from './publishing';
+import { accessibleStudio, keepShelf } from './publishing';
 import { crossings, makeWav, wavSamples } from './wav';
 
 const music = 'tools/add-music-to-video';
@@ -129,6 +130,21 @@ test.describe('videos', () => {
 			.locator('input[type=file]')
 			.setInputFiles([plain('red.png', [220, 30, 30, 255]), plain('blue.png', [30, 60, 220, 255])]);
 		await expect(page.getByRole('heading', { name: 'Photos (2)' })).toBeVisible();
+		// Some systems give HEIC photos no type. Files that can't be used are named.
+		await page.getByRole('region', { name: 'Add more photos' }).evaluate(
+			(zone, heic) => {
+				const dataTransfer = new DataTransfer();
+				dataTransfer.items.add(new File([Uint8Array.from(heic)], 'IMG_0001.HEIC'));
+				dataTransfer.items.add(new File(['milk'], 'list.txt'));
+				zone.dispatchEvent(
+					new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true })
+				);
+			},
+			[...readFileSync(new URL('./assets/quadrants.heic', import.meta.url))]
+		);
+		await expect(page.getByText("Photo slideshow can't use list.txt.")).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Photos (3)' })).toBeVisible();
+		await button(page, 'Remove photo 3').click();
 		await page.getByRole('radio', { name: 'Square (1:1)' }).click();
 		await page.getByLabel('Seconds for each photo').fill('1');
 		await page.getByRole('combobox', { name: 'Transition', exact: true }).selectOption('cut');
@@ -141,6 +157,12 @@ test.describe('videos', () => {
 			.locator('input[type=file]')
 			.setInputFiles({ name: 'tune.wav', mimeType: 'audio/wav', buffer: sine(660, 0.5) });
 		await expect(page.getByLabel(/^Music volume/)).toBeVisible();
+		// Loading the song again would stop the preview, so another volume must not do that.
+		const song = page.locator('audio:not([controls])');
+		const loaded = await song.getAttribute('src');
+		await page.getByLabel(/^Music volume/).fill('60');
+		await expect(page.getByLabel('Music volume: 60%')).toBeVisible();
+		expect(await song.getAttribute('src')).toBe(loaded);
 
 		// The preview draws with the same code as the export.
 		const seen = (at: number) =>
@@ -183,6 +205,7 @@ test.describe('videos', () => {
 	});
 
 	test('splits a video into numbered parts, quickly and exactly @smoke', async ({ page }) => {
+		await keepShelf(page);
 		await page.goto(split);
 		test.skip(!(await clipFor(page)), 'This browser can’t decode video.');
 		await button(page, 'Try a sample').click();
@@ -228,6 +251,21 @@ test.describe('videos', () => {
 		// Encoders round the sound up to whole packets.
 		for (const [i, seconds] of [5, 5, 2].entries())
 			expect(Math.abs(exact[i]!.duration - seconds)).toBeLessThan(0.1);
+
+		// A sample stays one in the next tool: off the shelf, and out of the stats.
+		await page
+			.getByRole('region', { name: 'Results' })
+			.getByRole('button', { name: 'Join videos & audio' })
+			.click();
+		await expect(page).toHaveURL(/\/tools\/join-videos-audio$/);
+		await expect(page.getByRole('region', { name: 'Input files' })).toContainText('Sample');
+		await button(page, 'Join videos & audio').click();
+		await expect(button(page, 'Download')).toBeVisible({ timeout: 120_000 });
+		const kept = await page.evaluate(() => {
+			const stats = JSON.parse(localStorage.getItem('tiffin:stats') ?? '{}') as { runs?: number };
+			return [sessionStorage.getItem('test:shelf-write'), stats.runs ?? 0];
+		});
+		expect(kept).toEqual([null, 0]);
 	});
 
 	test('opens an untidy subtitle file, fixes it beside a video and saves it @smoke', async ({
@@ -305,6 +343,19 @@ test.describe('videos', () => {
 			'WEBVTT\n\n00:00:01.600 --> 00:00:02.200\nThe café at dawn\n'
 		);
 		expect(vtt.data.toString('utf8')).toContain('It opens &amp; closes early');
+
+		// Saved again, a WebVTT file reads the same. The browser knows the rarer character codes.
+		await button(page, 'Close subtitles').click();
+		const styled =
+			'WEBVTT\n\nSTYLE\n::cue(#intro) { color: red }\n\nintro\n' +
+			'00:00:01.000 --> 00:00:03.000\nThe &lt;b&gt; tag at the caf&eacute;\n';
+		await page
+			.getByRole('region', { name: 'Open a subtitle file' })
+			.locator('input[type=file]')
+			.setInputFiles({ name: 'tags.vtt', mimeType: 'text/vtt', buffer: Buffer.from(styled) });
+		await expect(lines).toContainText('The <b> tag at the café');
+		const again = await save(page, 'Download WebVTT');
+		expect(again.data.toString('utf8')).toBe(styled.replace('&eacute;', 'é'));
 	});
 });
 
@@ -457,10 +508,16 @@ test('plays a quiet tone that fades in, and saves the same sound as a WAV @smoke
 	const monitor = await page.evaluateHandle(() => {
 		const played: { type: string; hz: number }[] = [];
 		let level: GainNode | undefined;
+		let note: OscillatorNode | undefined;
 		// eslint-disable-next-line @typescript-eslint/unbound-method -- invoked on the real AudioContext
 		const gain = AudioContext.prototype.createGain;
 		AudioContext.prototype.createGain = function () {
 			return (level = gain.call(this));
+		};
+		// eslint-disable-next-line @typescript-eslint/unbound-method -- invoked on the real AudioContext
+		const oscillator = AudioContext.prototype.createOscillator;
+		AudioContext.prototype.createOscillator = function () {
+			return (note = oscillator.call(this));
 		};
 		// eslint-disable-next-line @typescript-eslint/unbound-method -- observe rather than stub playback
 		const start = OscillatorNode.prototype.start;
@@ -468,7 +525,13 @@ test('plays a quiet tone that fades in, and saves the same sound as a WAV @smoke
 			played.push({ type: this.type, hz: this.frequency.value });
 			start.call(this, time);
 		};
-		return () => ({ played, state: level?.context.state, level: level?.gain.value });
+		return () => ({
+			played,
+			state: level?.context.state,
+			level: level?.gain.value,
+			hz: note?.frequency.value,
+			wave: note?.type
+		});
 	});
 	const now = () => monitor.evaluate((read) => read());
 	await page.getByLabel('Frequency (Hz)', { exact: true }).fill('1000');
@@ -478,6 +541,15 @@ test('plays a quiet tone that fades in, and saves the same sound as a WAV @smoke
 	// 20% on the slider is a fiftieth of full scale.
 	await expect.poll(async () => (await now()).level).toBeCloseTo(0.02, 3);
 	expect((await now()).played).toEqual([{ type: 'sine', hz: 1000 }]);
+	// What changes while it plays is heard at once, in the same sound.
+	await button(page, '250 Hz').click();
+	await expect.poll(async () => (await now()).hz).toBeCloseTo(250, 0);
+	await page.getByLabel('Wave shape').selectOption('square');
+	await expect.poll(async () => (await now()).wave).toBe('square');
+	await page.getByLabel('Wave shape').selectOption('sine');
+	await page.getByLabel('Frequency (Hz)', { exact: true }).fill('1000');
+	await expect.poll(async () => (await now()).hz).toBeCloseTo(1000, 0);
+	expect((await now()).played).toHaveLength(1);
 	await expect(page.getByText(/can be very loud/)).toHaveCount(0);
 	await page.getByLabel(/^Level:/).fill('80');
 	await expect(page.getByText(/can be very loud/)).toBeVisible();
@@ -690,6 +762,8 @@ test('all seven tools reopen offline after first use', async ({ page, context, b
 			if (!video && [music, slideshow, split, subtitles].includes(path)) continue;
 			await page.goto(path);
 			await expect(await use(page)).toBeVisible({ timeout: 60_000 });
+			// A short one: this is about working offline, and CI encodes without a graphics card.
+			if (path === slideshow) await page.getByLabel('Seconds for each photo').fill('0.5');
 			if (path === music || path === slideshow) await makeVideo(page);
 		}
 	}

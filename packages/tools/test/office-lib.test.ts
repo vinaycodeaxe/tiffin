@@ -34,6 +34,10 @@ describe('CSV import options', () => {
 		expect(sniffCsv(enc('a|b\n1|2\n'))).toMatchObject({ separator: 124 });
 		expect(sniffCsv(enc('a\tb\n1\t2\n'))).toMatchObject({ separator: 9 });
 		expect(sniffCsv(enc('one column only\n'), 'list.tsv')).toMatchObject({ separator: 9 });
+		// Below a title, and not in a list with one column.
+		expect(sniffCsv(enc('Sales report, 2025\nCity;Amount\nPune;5\nLeh;6\n'))).toMatchObject({ separator: 59 });
+		expect(sniffCsv(enc('Statement\nDate\tAmount\n1 Jan\t1,500.00\n2 Jan\t2,500.00\n'))).toMatchObject({ separator: 9 });
+		expect(sniffCsv(enc('Notes\nfirst; second\nthird\nfourth; fifth\nsixth\n'))).toMatchObject({ separator: 44 });
 	});
 
 	it('detects the encoding', () => {
@@ -41,6 +45,8 @@ describe('CSV import options', () => {
 		expect(sniffCsv(new Uint8Array([0xff, 0xfe, 0x61, 0, 0x2c, 0, 0x62, 0]))).toMatchObject({ charset: 65535, separator: 44 });
 		expect(sniffCsv(new Uint8Array([...enc('a,'), 0xe9, 0x0a])).charset).toBe(1);
 		expect(sniffCsv(enc('नाम,शहर\n')).charset).toBe(76);
+		// One letter cut in half doesn't change what the rest is.
+		expect(sniffCsv(new Uint8Array([...enc('नाम,शहर\nअनीता,'), 0xe0, 0xa4, 0x0a])).charset).toBe(76);
 		// A character cut off by the end of the 256 KB sample is still UTF-8.
 		const big = new Uint8Array([...enc('x,'.repeat(131071)), 0xe0, 0xa4, 0xa8, 0x0a]);
 		expect(big.length).toBeGreaterThan(256 * 1024);

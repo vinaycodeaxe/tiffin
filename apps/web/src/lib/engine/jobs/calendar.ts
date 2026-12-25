@@ -24,7 +24,10 @@ export async function check({ file }: { file: TFile }) {
 /** What each column seems to hold, and an example of it. */
 export function columns(ref: SheetRef) {
 	const { headers, rows } = tableAt(ref);
-	const fields = guessEventColumns(headers);
+	const fields = guessEventColumns(
+		headers,
+		rows.slice(0, 100).map((row) => row.map(cellText))
+	);
 	return headers.map((name, i) => ({
 		name,
 		field: fields[i]!,

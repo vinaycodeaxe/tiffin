@@ -1,7 +1,7 @@
 import { createPrivateKey, createSign, generateKeyPairSync, sign as nodeSign, X509Certificate, type KeyObject } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { renderMessage, ToolError } from '@tiffin/core';
-import { concerns, coversName, fingerprints, linkChain, nameLine, pemOf, periodOf, readCertificates, titleOf, visible } from '../src/security/certificate';
+import { concerns, coversName, fingerprints, linkChain, nameLine, pemOf, periodOf, readAll, readCertificates, titleOf, visible } from '../src/security/certificate';
 
 // ── A small certificate writer, so odd certificates can be made on the spot ──
 
@@ -181,6 +181,48 @@ describe('SSL certificate decoder', () => {
 		expect(one(all[1]!).signature).toMatchObject({ scheme: 'RSA-PSS', hash: 'SHA-256', salt: 32 });
 	});
 
+	it('never calls a signature valid that OpenSSL refuses, nor one wrong that it accepts', async () => {
+		const algorithm = (id: string, ...rest: Bytes[]) => seq(oid(id), ...rest);
+		const [sha256, sha384, rsa256] = [algorithm(ALG.sha256), algorithm(ALG.sha384), algorithm('1.2.840.113549.1.1.11', der(5))];
+		const build = (inner: Buffer, sign: (tbs: Buffer) => Buffer, { outer = inner, key = spki(keys.publicKey), unused = 0 }: { outer?: Buffer; key?: Buffer; unused?: number } = {}) => {
+			const tbs = seq(der(0xa0, int(2)), int(1), inner, cn('x'), seq(utc('260101000000Z'), utc('270101000000Z')), cn('x'), key);
+			return seq(tbs, outer, der(3, Buffer.from([unused]), sign(tbs)));
+		};
+		const sign = (tbs: Buffer) => createSign('sha256').update(tbs).sign(keys.privateKey);
+		const numbers = (signature: Buffer) => [signature.subarray(4, 4 + signature[3]!), signature.subarray(6 + signature[3]!)] as [Buffer, Buffer];
+		/** The first number needs its leading zero. Without it, it's negative. */
+		const negative = (tbs: Buffer): Buffer => {
+			const [r, s] = numbers(sign(tbs));
+			return r[0] === 0 ? seq(int(r.subarray(1)), int(s)) : negative(tbs);
+		};
+		const again = (change: (r: Buffer, s: Buffer) => Bytes[]) => (tbs: Buffer) => seq(...change(...numbers(sign(tbs))));
+		const zero = Buffer.from([0]);
+
+		// The mask is made with SHA-1 here, which browsers can't do.
+		const masked = generateKeyPairSync('rsa-pss', { modulusLength: 1024, hashAlgorithm: 'sha256', mgf1HashAlgorithm: 'sha1' });
+		const point = spki(masked.publicKey);
+		const plain = seq(algorithm('1.2.840.113549.1.1.1', der(5)), point.subarray(point.indexOf(Buffer.from([3, 0x81]))));
+		const pss = algorithm('1.2.840.113549.1.1.10', seq(der(0xa0, algorithm('2.16.840.1.101.3.4.2.1', der(5))), der(0xa2, int(32))));
+		const rsa = generateKeyPairSync('rsa', { modulusLength: 1024 });
+
+		for (const [label, bytes, wanted] of [
+			['as it should be', build(sha256, sign), true],
+			['negative number', build(sha256, negative), false],
+			['number with a second zero', build(sha256, again((r, s) => [int(Buffer.concat([zero, r])), int(s)])), false],
+			['third number', build(sha256, again((r, s) => [int(r), int(s), int(1)])), false],
+			['bytes after it', build(sha256, (tbs) => Buffer.concat([sign(tbs), zero])), false],
+			['spare bits', build(sha256, sign, { unused: 1 }), false],
+			['another algorithm inside', build(sha384, sign, { outer: sha256 }), false],
+			// Browsers accept this one and OpenSSL doesn't, so neither answer would be right.
+			['the same algorithm written differently inside', build(algorithm('1.2.840.113549.1.1.11'), (tbs) => createSign('sha256').update(tbs).sign(rsa.privateKey), { outer: rsa256, key: spki(rsa.publicKey) }), null],
+			['mask with another hash', build(pss, (tbs) => nodeSign('sha256', tbs, masked.privateKey), { key: plain }), null]
+		] as const) {
+			const node = new X509Certificate(bytes);
+			if (wanted !== null) expect(node.verify(node.publicKey), `${label} in OpenSSL`).toBe(wanted);
+			expect((await linkChain([one(bytes)])).links[0]!.signed, label).toBe(wanted);
+		}
+	});
+
 	it('reads signing requests', async () => {
 		const wanted = seq(oid('1.2.840.113549.1.9.14'), der(0x31, seq(dns('new.example'))));
 		const password = seq(oid('1.2.840.113549.1.9.7'), der(0x31, der(12, 'let me in')));
@@ -251,6 +293,69 @@ describe('SSL certificate decoder', () => {
 		expect(readCertificates('-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----').privateKey).toBe(true);
 	});
 
+	it('notices private keys in the shapes people paste them', () => {
+		const base64 = (text: string | Buffer) => Buffer.from(text as string).toString('base64');
+		const cert = pem(make());
+		const key = keys.privateKey.export({ type: 'sec1', format: 'pem' }) as string;
+		const bytes = keys.privateKey.export({ type: 'pkcs8', format: 'der' });
+		const web = keys.privateKey.export({ format: 'jwk' });
+		const shapes: Record<string, [input: string, certificates: number]> = {
+			'first dash lost': [key.slice(1), 0], 'last dash lost': [key.trimEnd().slice(0, -1), 0], 'one dash too many': [key.replace(/-{5}/g, '------'), 0], 'no dashes': [key.replace(/-{5}/g, ''), 0],
+			'typed dashes and spaces': [key.replace(/-{5}(.*?)-{5}/g, '—– $1 –—'), 0], 'first line lost': [key.replace(/.*\n/, ''), 0], 'Windows line endings': [key.replace(/\n/g, '\r\n'), 0],
+			'invisible characters': [key.replace(/.{9}/g, '$&\u200b'), 0], 'form data': [new URLSearchParams({ key }).toString(), 0],
+			'after a certificate': [cert + base64(bytes), 1], 'after one, cut short': [cert + base64(bytes).slice(0, 60), 1], 'in the same Base64': [base64(Buffer.concat([make(), bytes])), 1],
+			'in JSON': [JSON.stringify({ key: base64(bytes) }), 0], 'with a password, in JSON': [JSON.stringify({ key: base64(keys.privateKey.export({ type: 'pkcs8', format: 'der', cipher: 'aes-256-cbc', passphrase: 'x' })) }), 0],
+			'Kubernetes YAML': [`data:\n  tls.crt: ${base64(cert)}\n  tls.key: ${base64(key)}\nkind: Secret\n`, 1], 'Kubernetes JSON': [JSON.stringify({ data: { 'tls.crt': base64(cert), 'tls.key': base64(key) } }, null, 2), 1],
+			'Base64 in lines': [`data:\n  tls.key: |\n    ${base64(cert + key).replace(/.{76}/g, '$&\n    ')}\n`, 1], 'environment file': [`CRT=${base64(cert)}\nKEY=${base64(base64(key))}\n`, 1],
+			'JSON web key': [JSON.stringify(web), 0], 'JSON web key in a set, in Base64': [base64(JSON.stringify({ keys: [{ kty: 'EC', crv: 'P-256', x: web.x, y: web.y }, web] })), 0],
+			PuTTY: ['PuTTY-User-Key-File-3: ssh-ed25519\nPublic-Lines: 2\nAAAA\nPrivate-Lines: 1\nAAAA\n', 0], 'OpenSSH without its first line': [`${base64('openssh-key-v1\0')}AAAABG5vbmU`, 0],
+			'what OpenSSL prints': ['Private-Key: (256 bit)\npriv:\n    00:a1:b2:c3:d4:e5:f6:07:18\n', 0], '.NET': [`<RSAKeyValue><Modulus>x</Modulus><InverseQ>${'q'.repeat(40)}</InverseQ></RSAKeyValue>`, 0]
+		};
+		for (const [label, [input, certificates]] of Object.entries(shapes)) {
+			expect(readCertificates(input), label).toMatchObject({ privateKey: true, unread: 0 });
+			expect(readCertificates(input).items.length, label).toBe(certificates);
+		}
+		// It has to be noticed even when the rest can't be read.
+		expect(readCertificates(cert.repeat(201) + key)).toMatchObject({ privateKey: true, unread: 1 });
+	});
+
+	it('notices PKCS #12 files, and takes nothing public for a private key', () => {
+		const version = [int(3), seq(oid('1.2.840.113549.1.7.1'), der(0xa0, der(4, 'x'.repeat(300))))];
+		const file = seq(...version, seq());
+		// Firefox leaves the lengths open.
+		const open = Buffer.concat([Buffer.from([0x30, 0x80]), int(3), Buffer.from([0x30, 0x80]), oid('1.2.840.113549.1.7.1'), Buffer.alloc(40)]);
+		for (const bytes of [file, open]) {
+			const base64 = bytes.toString('base64');
+			for (const input of [new Uint8Array(bytes), base64, `keystore.p12: ${base64}`, pem(make()) + base64]) expect(readCertificates(input)).toMatchObject({ privateKey: 'pkcs12', unread: 0 });
+		}
+		expect(readCertificates(`${file.toString('base64')}\n${keys.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string}`).privateKey).toBe(true);
+
+		const wide = int(Buffer.alloc(33, 0x5a));
+		const digest = seq(seq(oid('2.16.840.1.101.3.4.2.1'), der(5)), der(4, Buffer.alloc(32)));
+		const curve = seq(int(1), seq(oid('1.2.840.10045.1.1'), wide), seq(der(4, Buffer.alloc(32)), der(4, Buffer.alloc(32))), der(4, Buffer.alloc(65)), wide);
+		const { n, e, kty } = generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey.export({ format: 'jwk' });
+		const about = '# Begin with the private key. It is /etc/ssl/private/example-com-key.pem\nprivateKey:\n  algorithm: ECDSA\n';
+		for (const other of [
+			...[spki(keys.publicKey), digest, curve, seq(wide, wide), seq(wide, int(3))].flatMap((bytes) => [bytes.toString('base64'), bytes.toString('base64').slice(0, 70), pem(bytes, 'PUBLIC KEY')]),
+			JSON.stringify({ keys: [{ kty, n, e, kid: 'd', use: 'sig' }] }), `<RSAKeyValue><Modulus>${n}</Modulus><Exponent>${e}</Exponent></RSAKeyValue>`, about, `password: ${Buffer.from('hunter2'.repeat(9)).toString('base64')}`
+		]) expect(readCertificates(pem(make()) + other), other.slice(0, 60)).toMatchObject({ privateKey: false, unread: 0, items: [{}] });
+		// OpenSSL's trusted files end with settings that look a little like an encrypted key.
+		expect(readCertificates(new Uint8Array(Buffer.concat([make(), seq(seq(oid('1.3.6.1.5.5.7.3.1')), der(4, Buffer.alloc(20)))]))).privateKey).toBe(false);
+	});
+
+	it('reads several files as one set, with each certificate once', async () => {
+		const [rootKey, leafKey] = [ec(), ec()];
+		const root = pem(make({ subject: cn('Root'), key: rootKey, extensions: [authority()] }));
+		const leaf = pem(make({ issuer: cn('Root'), key: leafKey, by: rootKey }));
+		const { items } = readAll([leaf, root, leaf + root]);
+		expect(items.map(titleOf)).toEqual(['example.com', 'Root']);
+		expect((await linkChain(items)).order).toEqual([0, 1]);
+		// A private key among them matters more than a file that isn't a certificate.
+		const key = keys.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+		expect(readAll(['hello', key, leaf])).toMatchObject({ items: [{}], privateKey: true, unread: 1 });
+		expect(() => readAll([leaf, 'hello'])).toThrow('No certificate found');
+	});
+
 	it('refuses other files with a reason', () => {
 		const message = (input: string | Uint8Array) => {
 			try {
@@ -261,7 +366,6 @@ describe('SSL certificate decoder', () => {
 			}
 			return 'read';
 		};
-		expect(message(new Uint8Array(seq(int(3), seq(oid('1.2.840.113549.1.7.1'), der(0xa0, der(4, 'x'))), seq())))).toContain('PKCS #12');
 		for (const input of ['', 'hello', '{}', pem(spki(keys.publicKey), 'PUBLIC KEY'), new Uint8Array()]) expect(message(input)).toContain('No certificate found');
 		expect(message(pem(make()).replace(/\n.{20}/, '\n'))).toContain('damaged');
 		expect(message(new Uint8Array(make().subarray(0, 200)))).toContain('damaged');
@@ -293,6 +397,9 @@ describe('SSL certificate decoder', () => {
 		const issuer = cn('Someone');
 		expect(said(make({ issuer }))).toBe('');
 		expect(said(make({ issuer, hash: 'sha1' }))).toContain('SHA-1, which is broken');
+		// Browsers never see a request, so how it's signed doesn't matter to them.
+		const info = seq(int(0), issuer, spki(keys.publicKey), der(0xa0));
+		expect(said(seq(info, seq(oid(ALG.sha1)), der(3, Buffer.from([0]), createSign('sha1').update(info).sign(keys.privateKey))))).toBe('');
 		// A root's own signature isn't what makes people trust it.
 		expect(said(make({ hash: 'sha1', extensions: [authority()] }))).toBe('');
 		expect(said(make({ issuer, key: rsa, by: keys }))).toContain('1024-bit key is too short');

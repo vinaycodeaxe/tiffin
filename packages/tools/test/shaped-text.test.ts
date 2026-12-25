@@ -145,6 +145,16 @@ describe('line breaking', () => {
 		expect(wrapText('', 100, w)).toEqual(['']);
 	});
 
+	it('doesn’t measure the rest of a long word again for every line', () => {
+		let measured = 0;
+		const lines = wrapText('ab'.repeat(20_000), 50, (s) => {
+			measured += s.length;
+			return s.length;
+		});
+		expect(lines).toHaveLength(800);
+		expect(measured).toBeLessThan(40_000 * 30);
+	});
+
 	it('knows what the standard fonts can write', () => {
 		expect(isWinAnsi('Café — “ok” €5\n')).toBe(true);
 		expect(isWinAnsi('₹ 5')).toBe(false);

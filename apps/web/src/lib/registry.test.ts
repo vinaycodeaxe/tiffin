@@ -206,7 +206,7 @@ it('finds the PDF repair, form, letterhead, bookmark and Word tools by what peop
 		['pdf.print-colours', ['black and white pdf', 'grayscale pdf', 'invert pdf colors']],
 		['pdf.letterhead', ['letterhead', 'company letterhead', 'overlay pdf']],
 		['pdf.bookmarks', ['bookmark', 'add bookmarks to pdf', 'pdf outline']],
-		['office.compare-word', ['compare word', 'compare docx', 'docx diff', 'redline']],
+		['office.compare-word', ['compare word', 'compare docx', 'docx diff', 'contract comparison']],
 		['office.to-markdown', ['word to markdown', 'docx to md', 'excel to markdown']],
 		// The tools that had these jobs before keep them.
 		['pdf.edit-sign', ['fill pdf form', 'sign pdf']],

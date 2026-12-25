@@ -143,7 +143,7 @@
 			)}
 		</p>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div class="scroll" role="region" aria-label={tr('Units')} tabindex="0">
+		<div class="scroll" role="region" aria-label={tr('Land units')} tabindex="0">
 			<table>
 				<thead>
 					<tr>

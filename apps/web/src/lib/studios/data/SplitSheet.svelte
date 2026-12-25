@@ -10,6 +10,8 @@
 	import { studioDownloads } from '../downloads';
 	import PrivateFile from '../PrivateFile.svelte';
 	import { focusOn } from './focus';
+	import FormulaGuard from './FormulaGuard.svelte';
+	import HiddenParts from './HiddenParts.svelte';
 	import { sheetLimits } from './limits';
 	import { splitSample } from './samples';
 	import SheetChoice from './SheetChoice.svelte';
@@ -28,6 +30,8 @@
 	let file = $state.raw<TFile>();
 	let sheets = $state.raw<SheetInfo[]>([]);
 	let sheet = $state(0);
+	/** Hidden rows and columns stay out. The files are often for someone else. */
+	let visible = $state(true);
 	let by = $state<'column' | 'rows' | 'sheet'>('column');
 	let column = $state(0);
 	let ignoreCase = $state(true);
@@ -39,12 +43,21 @@
 	let safe = $state(true);
 	let parts = $state.raw<{ name: string; label: string; rows: number }[]>([]);
 	let all = $state(false);
+	/** How often the worker was stopped. The files then have to be listed again. */
+	let stops = $state(0);
 
 	const info = $derived(sheets[sheet]);
+	const hiding = $derived.by(() => {
+		const from = by === 'sheet' ? used.flatMap((i) => sheets[i] ?? []) : info ? [info] : [];
+		return {
+			rows: from.reduce((sum, { hiddenRows }) => sum + hiddenRows, 0),
+			columns: from.reduce((sum, { hiddenColumns }) => sum + hiddenColumns, 0)
+		};
+	});
 	const request = $derived<SplitRequest | null>(
 		info
 			? {
-					from: { book: 0, sheet, header: info.header },
+					from: { book: 0, sheet, header: info.header, visible },
 					by:
 						by === 'sheet'
 							? { by, sheets: used }
@@ -66,7 +79,7 @@
 		await opening.run(phrase('Reading {name}…', { name: next.name }), async () => {
 			const found = await worker.run(
 				'open',
-				{ id: 0, file: next, limits: sheetLimits() },
+				{ id: 0, file: next, limits: sheetLimits(), visible: true },
 				{ keep: 'file' }
 			);
 			const first = Math.max(
@@ -76,9 +89,11 @@
 			column = await worker.run('suggest', {
 				book: 0,
 				sheet: first,
-				header: found[first]!.header
+				header: found[first]!.header,
+				visible: true
 			});
 			file = next;
+			visible = true;
 			sheets = found;
 			sheet = first;
 			used = found.flatMap((s, i) => (s.hidden || !s.rows ? [] : [i]));
@@ -90,15 +105,32 @@
 	async function pick(next: number, row: number) {
 		downloads.reset();
 		await opening.run(uiLabel('Reading…'), async () => {
-			const found = await worker.run('look', { book: 0, sheet: next, header: row });
+			const ref = { book: 0, sheet: next, header: row, visible };
+			const found = await worker.run('look', ref);
 			const kept = next === sheet && column < found.headers.length;
-			const start = kept
-				? column
-				: await worker.run('suggest', { book: 0, sheet: next, header: row });
+			const start = kept ? column : await worker.run('suggest', ref);
 			sheets = sheets.map((old, i) => (i === next ? found : old));
 			column = start;
 			sheet = next;
 		});
+	}
+
+	async function leaveOut(hidden: boolean) {
+		downloads.reset();
+		await opening.run(uiLabel('Reading…'), async () => {
+			const refs = sheets.map(({ header }, i) => ({ book: 0, sheet: i, header, visible: hidden }));
+			const found = await Promise.all(refs.map((ref) => worker.run('look', ref)));
+			// The chosen column can be in another place now, or gone.
+			const place = found[sheet]!.headers.indexOf(info!.headers[column]!);
+			column = place < 0 ? await worker.run('suggest', refs[sheet]!) : place;
+			sheets = found;
+			visible = hidden;
+		});
+	}
+
+	function stop() {
+		worker.cancel();
+		stops++;
 	}
 
 	function reset() {
@@ -117,6 +149,7 @@
 
 	$effect(() => {
 		const now = request;
+		void stops;
 		if (!now) return;
 		void planning
 			.run(uiLabel('Splitting…'), async () => {
@@ -158,7 +191,7 @@
 				<Button icon="play" onclick={() => open(splitSample())}>{tr('Try a sample')}</Button>
 			</div>
 		{/if}
-		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
+		<TaskStatus task={opening} oncancel={stop} />
 		{#if info}
 			<h3>{tr('Split by')}</h3>
 			<Segmented
@@ -221,6 +254,12 @@
 					{tr('Start every file with the headings')}
 				</label>
 			{/if}
+			<HiddenParts
+				rows={hiding.rows}
+				columns={hiding.columns}
+				leaveOut={visible}
+				onchange={leaveOut}
+			/>
 			<label>
 				{tr('File names start with')}
 				<input class="input" autocomplete="off" maxlength="80" bind:value={base} />
@@ -233,12 +272,7 @@
 					{ value: 'csv', label: 'CSV' }
 				]}
 			/>
-			{#if format === 'csv'}
-				<label class="check">
-					<input type="checkbox" bind:checked={safe} />
-					{tr('Guard against spreadsheet formulas')}
-				</label>
-			{/if}
+			{#if format === 'csv'}<FormulaGuard bind:checked={safe} />{/if}
 			<div class="actions">
 				<Button variant="ghost" icon="rotate-ccw" onclick={startAgain}>{tr('Start over')}</Button>
 			</div>
@@ -266,7 +300,7 @@
 						{parts.length === 1 ? tr('Save file') : tr('Save all as ZIP')}
 					</Button>
 				</div>
-				<TaskStatus task={saving} oncancel={() => worker.cancel()} />
+				<TaskStatus task={saving} oncancel={stop} />
 				<ul class="parts">
 					{#each all ? parts : parts.slice(0, SHOWN) as part, i (part.name)}
 						<li>

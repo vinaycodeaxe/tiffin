@@ -1,6 +1,6 @@
 /** Merge spreadsheets: several tables into one by matching column names, or into one workbook. */
 import { phrase, ToolError } from '@tiffin/core';
-import { columnKeys, typeColumns, type Cell, type Sheet, type SheetOutput, type SheetTable } from './sheets';
+import { columnKeys, typeColumns, wholeSheet, type Cell, type Sheet, type SheetOutput, type SheetTable } from './sheets';
 
 export interface MergeSource {
 	/** What the source column says, e.g. "march.xlsx – Sales". */
@@ -100,8 +100,8 @@ export function mergeTables(sources: readonly MergeSource[], columns: readonly M
 }
 
 /** One workbook, a sheet for each source, rows as they were. */
-export function collectSheets(sources: readonly { name: string; sheet: Sheet }[]): SheetOutput[] {
-	return sources.map(({ name, sheet }) => ({ name, rows: sheet.untyped ? typeColumns(sheet.rows) : sheet.rows }));
+export function collectSheets(sources: readonly { name: string; sheet: Sheet; visible?: boolean }[]): SheetOutput[] {
+	return sources.map(({ name, sheet, visible }) => ({ ...wholeSheet(sheet, { visible, types: true }), name }));
 }
 
 export function checkMergeSize(sources: readonly MergeSource[], columns: number, maxCells: number): void {

@@ -17,7 +17,7 @@ export function patternPlan(t: Texture) {
 	if (!Number.isInteger(amount) || amount < 1 || amount > 100) return { error: 'Use an amount from 1% to 100%.' } as const;
 	const band = Math.max(1,Math.round(size * amount / 100));
 	if (kind === 'noise') {
-		if (!Number.isInteger(seed) || seed < 1 || seed > 999999) return { error: 'Use a whole noise seed from 1 to 999,999.' } as const;
+		if (!Number.isInteger(seed) || seed < 1 || seed > 999999) return { error: 'Use a whole number from 1 to 999,999 as the grain seed.' } as const;
 		return { band, css: '' };
 	}
 	const angle = direction === 'vertical' ? '90deg' : '180deg';

@@ -143,7 +143,7 @@ test(
 		// In-app navigation fetches the next page's code and data, from the cache too. Phones
 		// navigate with the tab bar, larger screens with the header.
 		await page
-			.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
+			.getByRole('navigation', { name: isMobile ? 'Quick links' : 'Main' })
 			.getByRole('link', { name: 'Recipes' })
 			.click();
 		await expect(page).toHaveURL(/\/recipes$/);
@@ -343,7 +343,7 @@ test(
 			.click();
 		await expect(page.locator('h1')).toHaveText('Merge PDF');
 		await expect(page.locator('main input[type=file]').first()).toBeAttached();
-		const nav = page.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' });
+		const nav = page.getByRole('navigation', { name: isMobile ? 'Quick links' : 'Main' });
 		await nav.getByRole('link', { name: 'Tools', exact: true }).click();
 		const crop = page.getByRole('main').getByRole('link', { name: /^Crop PDF/ });
 		await expect(crop.first()).toBeVisible();
@@ -562,7 +562,7 @@ test.describe('a returning visitor, whose browser has the files cached', () => {
 		expect(await page.evaluate(() => crossOriginIsolated)).toBe(hostHeaders);
 		await readText(page);
 		await page
-			.getByRole('navigation', { name: isMobile ? 'Quick' : 'Main' })
+			.getByRole('navigation', { name: isMobile ? 'Quick links' : 'Main' })
 			.getByRole('link', { name: 'Tools' })
 			.click();
 		await expect(page).toHaveURL(/\/tools$/);

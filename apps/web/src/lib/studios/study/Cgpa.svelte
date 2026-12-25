@@ -535,7 +535,9 @@
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
 	}
 	.subject {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto;
+		/* “Credits” is one long word in some languages. */
+		grid-template-columns: minmax(min-content, 1fr) minmax(0, 1.5fr) auto;
+		overflow-wrap: break-word;
 	}
 	.name,
 	.points {
@@ -547,7 +549,7 @@
 	}
 	@media (min-width: 560px) and (max-width: 899.98px), (min-width: 1080px) {
 		.subject {
-			grid-template-columns: minmax(0, 1.3fr) 66px minmax(98px, 1fr) auto;
+			grid-template-columns: minmax(0, 1.3fr) minmax(66px, 0.7fr) minmax(98px, 1fr) auto;
 		}
 		.name {
 			grid-column: auto;

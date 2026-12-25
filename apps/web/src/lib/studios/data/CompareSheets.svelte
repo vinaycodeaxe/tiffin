@@ -20,6 +20,7 @@
 	import { studioDownloads } from '../downloads';
 	import { picked } from '../file-selection';
 	import { focusOn } from './focus';
+	import FormulaGuard from './FormulaGuard.svelte';
 	import { sheetLimits } from './limits';
 	import Pager from './Pager.svelte';
 	import { compareSamples } from './samples';
@@ -40,6 +41,8 @@
 	type Kind = 'changed' | 'added' | 'removed' | 'repeated' | 'unkeyed';
 
 	const PAGE = 100;
+	/** Row numbers of a repeated key. A key such as "NA" can have thousands. */
+	const LISTED = 20;
 	const sides: { side: Side; label: string; drop: string }[] = [
 		{ side: 'before', label: uiLabel('Older table'), drop: uiLabel('Add the older file') },
 		{ side: 'after', label: uiLabel('Newer table'), drop: uiLabel('Add the newer file') }
@@ -47,6 +50,7 @@
 	const worker = new StudioWorker('sheets');
 	const downloads = studioDownloads();
 	const opening = new Task();
+	const looking = new Task();
 	const comparing = new Task();
 	const saving = new Task();
 	let chosen = $state.raw<Partial<Record<Side, Chosen>>>({});
@@ -118,6 +122,8 @@
 		downloads.reset();
 		counts = undefined;
 		columns = [];
+		changed = repeated = [];
+		rows = undefined;
 		comparing.clear();
 		saving.clear();
 		worker.forget('comparison');
@@ -164,11 +170,13 @@
 	async function pick(side: Side, sheet: number, header: number) {
 		const now = chosen[side]!;
 		forget();
-		await opening.run(uiLabel('Reading…'), async () => {
+		const done = await looking.run(uiLabel('Reading…'), async () => {
 			const info = await worker.run('look', { book: now.book, sheet, header });
 			const sheets = now.sheets.map((old, i) => (i === sheet ? info : old));
 			chosen = { ...chosen, [side]: { ...now, sheets, sheet } };
 		});
+		// Cancelled: compare the tables as they were.
+		if (!done) chosen = { ...chosen };
 	}
 
 	/** The other sheets of a workbook are often last month's version. */
@@ -185,6 +193,7 @@
 	function reset() {
 		worker.close();
 		opening.clear();
+		looking.clear();
 		forget();
 		chosen = {};
 		refused = '';
@@ -246,6 +255,14 @@
 			else rows = await worker.run('rowsOf', { kind: now, ...page });
 		});
 	});
+
+	const listed = (numbers: number[]) =>
+		numbers.length > LISTED
+			? tr('{names} and {count} more', {
+					names: numbers.slice(0, LISTED).join(', '),
+					count: (numbers.length - LISTED).toLocaleString()
+				})
+			: numbers.join(', ') || '–';
 
 	const nameOf = ({ name, sheets, sheet }: Chosen) =>
 		sheets.length > 1 ? `${name} – ${sheets[sheet]!.name}` : name;
@@ -330,6 +347,7 @@
 		{/each}
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
+		<TaskStatus task={looking} oncancel={() => worker.cancel()} />
 		<div class="actions">
 			{#if !chosen.before && !chosen.after}
 				<Button icon="play" onclick={() => add(compareSamples())}>
@@ -499,8 +517,8 @@
 									{#each repeated as group, i (i)}
 										<tr>
 											<th scope="row"><bdi>{group.key.join(' · ')}</bdi></th>
-											<td>{group.before.join(', ') || '–'}</td>
-											<td>{group.after.join(', ') || '–'}</td>
+											<td>{listed(group.before)}</td>
+											<td>{listed(group.after)}</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -534,10 +552,7 @@
 						/>
 					{/if}
 				{/if}
-				<label class="check">
-					<input type="checkbox" bind:checked={safe} />
-					{tr('Guard the CSV against spreadsheet formulas')}
-				</label>
+				<FormulaGuard bind:checked={safe} />
 				<div class="actions">
 					<Button
 						variant="primary"

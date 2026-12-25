@@ -7,13 +7,14 @@
 		cardsCsv,
 		cardsFromRows,
 		cardsText,
+		readCardFile,
 		readCards,
 		type Card,
-		type CardSeparator
+		type CardSeparator,
+		type CardTable,
+		type FoundCards
 	} from '@tiffin/tools/lib/flashcards';
-	import { readListFile } from '@tiffin/tools/lib/list-table';
 	import { fileTitle } from '@tiffin/tools/lib/names';
-	import { maxCards } from '@tiffin/tools/lib/print-limits';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { fileError } from '#lib/files.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
@@ -50,10 +51,14 @@
 	);
 	const incomplete = $derived(read.result?.incomplete ?? []);
 
-	// A table with more columns than two sides
-	let table = $state.raw<string[][]>();
-	let front = $state(0);
-	let back = $state(1);
+	// An opened file, and its columns if it has any
+	let source = '';
+	let table = $state.raw<CardTable>();
+	/** What was last put here. Reading the table another way would lose any edits and marks made since. */
+	let given = '';
+	const here = () => JSON.stringify([text, cards]);
+	/** Puts other cards in place of the ones here, if the answer is yes. */
+	let replace = $state.raw<() => void>();
 	let status = $state<UiMessage>('');
 	let error = $state<UiMessage>('');
 	let turn = 0;
@@ -65,32 +70,50 @@
 		if (next !== 'study') tabs?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
 	}
 
-	function show(next: Card[]) {
+	function show(found: FoundCards) {
 		known.clear();
-		for (const c of next) if (c.known) known.add(cardKey(c));
-		text = cardsText(next);
-		separator = tab;
+		for (const c of found.cards) if (c.known) known.add(cardKey(c));
+		({ text, separator, table } = found);
+		given = here();
+		replace = undefined;
 	}
 
-	function useColumns(rows: string[][], f?: number, b?: number) {
-		const found = cardsFromRows(rows, f, b);
-		({ front, back } = found);
-		show(found.cards);
-		return found;
+	/** Show an opened file's cards, but ask first if anything here would be lost. */
+	function take(found: FoundCards, ask: boolean, opened = () => {}) {
+		const use = () => {
+			opened();
+			show(found);
+			status = phrase('Cards from {name}: {count}', { name: source, count: found.cards.length });
+		};
+		if (ask) replace = use;
+		else use();
+	}
+
+	/** Read the open table with other columns, or its first row as a card. */
+	function reread(change: Partial<CardTable>) {
+		const { rows, front, back, headed } = { ...table!, ...change };
+		error = '';
+		try {
+			take(cardsFromRows(rows, front, back, headed), unsaved && here() !== given);
+		} catch (e) {
+			error = fileError(e);
+		}
 	}
 
 	async function open(file: TFile) {
 		const id = ++turn;
 		status = 'Reading the cards…';
 		error = '';
+		replace = undefined;
 		try {
-			const rows = await readListFile(file, 'auto', maxCards);
+			const found = await readCardFile(file);
 			if (id !== turn) return;
-			const found = useColumns(rows);
-			table = rows[0]!.length > 2 ? rows : undefined;
-			forget();
-			name = baseName(file.name);
-			status = phrase('{count} cards from {name}', { count: found.cards.length, name: file.name });
+			status = '';
+			take(found, unsaved, () => {
+				forget();
+				source = file.name;
+				name = baseName(source);
+			});
 		} catch (e) {
 			if (id !== turn) return;
 			status = '';
@@ -104,8 +127,14 @@
 	let openId = $state<string>();
 	let savedAs = $state('');
 	let asking = $state<{ id: string; about: 'open' | 'delete' }>();
-	const version = $derived(JSON.stringify([name, cards]));
-	const changed = $derived(version !== savedAs);
+	const versionOf = (deck: Pick<Deck, 'name' | 'cards'>) => JSON.stringify([deck.name, deck.cards]);
+	const changed = $derived(versionOf({ name, cards }) !== savedAs);
+	/** The open deck is saved as it is here. Another tab can have saved it differently since. */
+	const kept = $derived(
+		!changed && decks.some((deck) => deck.id === openId && versionOf(deck) === savedAs)
+	);
+	/** Typed or opened here and in no saved deck. Only the sample can go without asking. */
+	const unsaved = $derived(!!text.trim() && text !== example && (changed || incomplete.length > 0));
 
 	function guard(action: () => void) {
 		deckError = '';
@@ -134,23 +163,28 @@
 
 	function save() {
 		guard(() => {
-			const deck = saveDeck({ id: openId, name, cards });
+			// Never over what another tab has saved since: that one may hold cards this one doesn't.
+			const theirs = savedDecks().find((deck) => deck.id === openId);
+			const separate = !!theirs && versionOf(theirs) !== savedAs;
+			const deck = saveDeck({ id: separate ? undefined : openId, name, cards });
 			({ id: openId, name } = deck);
-			savedAs = JSON.stringify([deck.name, cards]);
-			status = phrase('“{name}” is saved in this browser.', { name: deck.name });
+			savedAs = versionOf(deck);
+			status = separate
+				? 'This deck was changed in another tab, so your version was saved as a separate deck.'
+				: phrase('“{name}” is saved in this browser.', { name: deck.name });
 		});
 	}
 
 	function openDeck(deck: Deck) {
-		if (cards.length && changed && asking?.id !== deck.id) {
+		if (unsaved && asking?.id !== deck.id) {
 			asking = { id: deck.id, about: 'open' };
 			return;
 		}
+		turn++;
 		asking = undefined;
-		table = undefined;
-		show(deck.cards);
+		show({ cards: deck.cards, text: cardsText(deck.cards), separator: tab });
 		({ id: openId, name } = deck);
-		savedAs = JSON.stringify([deck.name, deck.cards]);
+		savedAs = versionOf(deck);
 		status = phrase('Opened “{name}”.', { name: deck.name });
 		error = '';
 	}
@@ -161,7 +195,7 @@
 		text = name = '';
 		separator = 'auto';
 		known.clear();
-		table = undefined;
+		table = replace = undefined;
 		status = error = '';
 		forget();
 	}
@@ -189,7 +223,7 @@
 			bind:value={mode}
 			options={[
 				{ value: 'cards', label: 'Cards' },
-				{ value: 'study', label: 'Study' },
+				{ value: 'study', label: 'Study cards' },
 				{ value: 'print', label: 'Print' }
 			]}
 		/>
@@ -273,34 +307,62 @@
 						onfiles={([file]: File[]) => file && void open(picked(file))}
 						onreject={(message: string) => (error = message)}
 					/>
-					{#if table}
-						{@const rows = table}
-						<div class="pair">
-							<label>
-								{tr('Front column')}
-								<select
-									class="input"
-									value={front}
-									onchange={(e) => useColumns(rows, +e.currentTarget.value, back)}
-								>
-									{#each rows[0]! as heading, i (i)}
-										<option value={i}>{heading || i + 1}</option>
-									{/each}
-								</select>
-							</label>
-							<label>
-								{tr('Back column')}
-								<select
-									class="input"
-									value={back}
-									onchange={(e) => useColumns(rows, front, +e.currentTarget.value)}
-								>
-									{#each rows[0]! as heading, i (i)}
-										<option value={i}>{heading || i + 1}</option>
-									{/each}
-								</select>
-							</label>
+					{#if replace}
+						<p role="alert">{tr('Replace the cards you haven’t saved?')}</p>
+						<div class="row">
+							<Button size="sm" onclick={() => replace?.()}>{tr('Replace')}</Button>
+							<Button size="sm" variant="ghost" onclick={() => (replace = undefined)}>
+								{tr('Cancel')}
+							</Button>
 						</div>
+					{/if}
+					{#if table}
+						{@const { rows, front, back, headed } = table}
+						{#if rows[0]!.length > 2}
+							<div class="pair">
+								<label>
+									{tr('Front column')}
+									<select
+										class="input"
+										value={front}
+										onchange={(e) => {
+											reread({ front: +e.currentTarget.value });
+											e.currentTarget.value = String(table!.front);
+										}}
+									>
+										{#each rows[0]! as heading, i (i)}
+											<option value={i}>{heading || i + 1}</option>
+										{/each}
+									</select>
+								</label>
+								<label>
+									{tr('Back column')}
+									<select
+										class="input"
+										value={back}
+										onchange={(e) => {
+											reread({ back: +e.currentTarget.value });
+											e.currentTarget.value = String(table!.back);
+										}}
+									>
+										{#each rows[0]! as heading, i (i)}
+											<option value={i}>{heading || i + 1}</option>
+										{/each}
+									</select>
+								</label>
+							</div>
+						{/if}
+						<label class="check">
+							<input
+								type="checkbox"
+								checked={headed}
+								onchange={(e) => {
+									reread({ headed: e.currentTarget.checked });
+									e.currentTarget.checked = table!.headed;
+								}}
+							/>
+							{tr('The first row is headings')}
+						</label>
 					{/if}
 					<label>
 						{tr('Between front and back')}
@@ -324,10 +386,10 @@
 							<input class="input" dir="auto" maxlength="80" autocomplete="off" bind:value={name} />
 						</label>
 						<div class="row">
-							<Button disabled={!!openId && !changed} onclick={save}>
+							<Button disabled={kept} onclick={save}>
 								{openId ? tr('Save changes') : tr('Save in this browser')}
 							</Button>
-							{#if openId && !changed}<span class="hint">{tr('Saved')}</span>{/if}
+							{#if kept}<span class="hint">{tr('Saved')}</span>{/if}
 						</div>
 					{/if}
 					{#if deckError}<p role="alert">{tr(deckError)}</p>{/if}

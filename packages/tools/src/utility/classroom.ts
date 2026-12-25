@@ -62,7 +62,7 @@ export const wordSearch = defineTool({
 		],
 		limits: [
 			'Each listed word is hidden once. A short word inside a longer one, such as CAT in CATALOGUE, is found there.',
-			'Random letters fill the gaps. They avoid some common English swear words, but look over a puzzle before you give it to a class.',
+			'Random letters fill the gaps. Some common swear words are kept out, but look over a puzzle before you give it to a class.',
 			'The PDF covers Latin, Greek, Cyrillic and nine Indian scripts. Words written from right to left are not supported.'
 		],
 		faq: [{ q: 'What if a word doesn’t fit?', a: 'It’s listed under the puzzle and left out of the word list. Use a bigger grid, more directions or fewer words.' }]
@@ -93,7 +93,8 @@ export const certificates = defineTool({
 		limits: [
 			'Up to 500 rows and 20 texts. Long entries print smaller, and you’re told if one still doesn’t fit.',
 			'The designs have no seals, crests or signatures. Only add a logo or signature you’re allowed to use.',
-			'Excel dates in the standard format print as 14 November 2026. Type a date as text to show it another way.'
+			'Excel dates in the standard format print as 14 November 2026. Type a date as text to show it another way.',
+			'The PDF covers Latin, Greek, Cyrillic and nine Indian scripts. Words written from right to left are not supported.'
 		],
 		faq: [{ q: 'How do I give each person their own file?', a: 'Download the ZIP. It holds one PDF for each row, named after the column you choose, such as the person’s name.' }]
 	}
@@ -116,11 +117,12 @@ export const flashcards = defineTool({
 		answer: 'Type or paste questions and answers to make flashcards. Flip through them, sort them into known and not yet, and print sheets whose backs line up with their fronts.',
 		steps: [
 			'Type one card on each line, such as “dog - कुत्ता”, or open a CSV or Excel file.',
-			'Study: flip each card, then choose “Know it” or “Not yet”. Go over the ones you don’t know again.',
+			'Choose “Study cards” and flip each card, then “Know it” or “Not yet”. Go over the ones you don’t know again.',
 			'To print, choose the cards on each sheet and the edge your printer flips on, then download the PDF.'
 		],
 		limits: [
 			'Up to 500 cards with 500 characters on each side.',
+			'The PDF covers Latin, Greek, Cyrillic and nine Indian scripts. Words written from right to left are not supported.',
 			'Cards stay in this tab unless you save the deck in this browser. A browser can clear saved data, so export a CSV of decks you want to keep.'
 		],
 		faq: [

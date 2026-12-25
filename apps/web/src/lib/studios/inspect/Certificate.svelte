@@ -14,7 +14,7 @@
 		linkChain,
 		pemOf,
 		periodOf,
-		readCertificates,
+		readAll,
 		titleOf,
 		type Certificate,
 		type Chain,
@@ -52,7 +52,7 @@
 	let chain = $state.raw<Chain | null>(null);
 	let prints = $state.raw<Prints[]>([]);
 	let unread = $state(0);
-	let privateKey = $state(false);
+	let privateKey = $state<boolean | 'pkcs12'>(false);
 	let error = $state<UiMessage>('');
 	let host = $state('');
 	/** The device clock when the certificates were read. */
@@ -103,10 +103,7 @@
 		const id = current;
 		now = Date.now();
 		try {
-			const found = inputs.map((input) => readCertificates(input));
-			items = found.flatMap((f) => f.items);
-			unread = found.reduce((n, f) => n + f.unread, 0);
-			privateKey = found.some((f) => f.privateKey);
+			({ items, unread, privateKey } = readAll(inputs));
 			// Keep only what may stay on screen. The box is bound, so it shows this even if `text` was empty before.
 			if (privateKey) text = items.map(pemOf).join('');
 			const [links, digests] = await Promise.all([
@@ -340,10 +337,18 @@
 		<div class="secret" role="alert">
 			<Icon name="key-round" size={20} />
 			<p>
-				<strong>{tr('That contained a private key, so it was removed from this page.')}</strong>
-				{tr(
-					'Nothing was sent or kept. A private key should never be pasted into a website. If anyone else may have seen it, replace the key and its certificate.'
-				)}
+				{#if privateKey === 'pkcs12'}
+					{tr(
+						'This is a PKCS #12 file (.pfx or .p12). It usually holds a private key, so this tool doesn’t open it. Export only the certificate.'
+					)}
+				{:else}
+					<strong>
+						{tr('That contained a private key, so it was removed from this page.')}
+					</strong>
+					{tr(
+						'Nothing was sent or kept. A private key should never be pasted into a website. If anyone else may have seen it, replace the key and its certificate.'
+					)}
+				{/if}
 			</p>
 		</div>
 	{/if}

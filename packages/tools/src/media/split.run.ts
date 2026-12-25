@@ -105,10 +105,16 @@ export const run: RunFn = async (files, params, ctx) => {
 		if (!picture || !holds.includes(picture) || (audio && (!sound || !holds.includes(sound)))) copies = false;
 
 		const parts = partsOf(duration, cuts);
+		const meet = async (cut: number) => {
+			// Copied parts meet at the key frame's own time. The sum can miss it by a hair, and then both parts show the same pictures.
+			const key = copies ? await packets.getKeyPacket(start + cut + 0.0005, verify) : null;
+			return key?.timestamp ?? start + cut;
+		};
+		const edges = [start, ...(await Promise.all(cuts.map(meet))), Infinity];
 		const { ext, mime } = CONTAINERS[container];
 		const digits = Math.max(2, String(parts.length).length);
 		const out: TFile[] = [];
-		for (const [i, part] of parts.entries()) {
+		for (const i of parts.keys()) {
 			throwIfAborted(ctx.signal);
 			const last = i === parts.length - 1;
 			const progress: [number, number] = [i / parts.length, (i + 1) / parts.length];
@@ -116,7 +122,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			if (copies) {
 				ctx.progress(progress[0], phrase('Part {index} of {count}', { index: i + 1, count: parts.length }));
 				try {
-					bytes = await copyPart(M, { input, video, audio }, container, { start: start + part.start, end: last ? Infinity : start + part.end }, strip, ctx);
+					bytes = await copyPart(M, { input, video, audio }, container, { start: edges[i]!, end: edges[i + 1]! }, strip, ctx);
 				} catch (error) {
 					throwIfAborted(ctx.signal);
 					if (error instanceof ToolError) throw error;
@@ -126,7 +132,7 @@ export const run: RunFn = async (files, params, ctx) => {
 					);
 				}
 			} else {
-				const trim = { ...(i ? { start: start + part.start } : {}), ...(last ? {} : { end: start + part.end }) };
+				const trim = { ...(i ? { start: edges[i]! } : {}), ...(last ? {} : { end: edges[i + 1]! }) };
 				({ bytes } = await transcode(f, { container, video: { forceTranscode: true }, trim, stripTags: strip, progress }, ctx));
 			}
 			out.push(makeFile(renameFile(f.name, { ext, suffix: `part-${String(i + 1).padStart(digits, '0')}` }), mime, u8Part(bytes)));

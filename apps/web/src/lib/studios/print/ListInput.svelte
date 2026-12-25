@@ -16,6 +16,7 @@
 		placeholder,
 		text = $bindable(''),
 		onrows,
+		onnew,
 		children
 	}: {
 		takeFiles: () => TFile[];
@@ -27,8 +28,10 @@
 		text?: string;
 		/** Rows as they're typed or opened, or none while the list is empty or can't be read. */
 		onrows: (rows: string[][]) => void;
-		/** Buttons for the list. */
-		children: Snippet;
+		/** Another list has taken this one's place, so what was chosen for the last one no longer applies. */
+		onnew: () => void;
+		/** Buttons for the list. Each can start another one. */
+		children: Snippet<[start: (text: string) => void]>;
 	} = $props();
 	const tab: Separator = '\t';
 	let separator = $state<Separator>('auto');
@@ -36,9 +39,22 @@
 	let status = $state<UiMessage>('');
 	let turn = 0;
 
+	function renew(between: Separator = 'auto') {
+		separator = between;
+		onnew();
+	}
+
+	function start(next: string) {
+		turn++;
+		status = '';
+		text = next;
+		renew();
+	}
+
 	$effect(() => {
 		const [input, between] = [text, separator];
 		if (!input.trim()) {
+			renew();
 			onrows([]);
 			error = '';
 			return;
@@ -63,7 +79,9 @@
 			const rows = await readListFile(file, 'auto', most);
 			if (id !== turn) return;
 			// Shown as text, so an opened list can be corrected like a typed one.
-			({ text, separator } = rowsText(rows));
+			const opened = rowsText(rows);
+			text = opened.text;
+			renew(opened.separator);
 			status = phrase('Opened {name}', { name: file.name });
 		} catch (e) {
 			if (id !== turn) return;
@@ -97,9 +115,13 @@
 		spellcheck="false"
 		{placeholder}
 		bind:value={text}
+		onbeforeinput={({ currentTarget: { selectionStart, selectionEnd, value } }) => {
+			// Typing or pasting over all of it.
+			if (selectionStart === 0 && selectionEnd === value.length) renew();
+		}}
 		oninput={() => (status = '')}></textarea>
 </label>
-<div class="row">{@render children()}</div>
+<div class="row">{@render children(start)}</div>
 {#if error}
 	<p role="alert">{tr(error)}</p>
 {:else if status}

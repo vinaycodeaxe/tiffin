@@ -165,9 +165,9 @@ test('dot and stripe tiles repeat at the chosen period and noise depends on its 
 	await pattern.selectOption('noise');
 	await expect(page.getByRole('button', { name: 'Download CSS' })).toHaveCount(0);
 	const original = await saveImage(page);
-	await page.getByLabel('Noise seed').fill('100');
+	await page.getByLabel('Grain seed').fill('100');
 	expect((await saveImage(page)).equals(original)).toBe(false);
-	await page.getByLabel('Noise seed').fill('731');
+	await page.getByLabel('Grain seed').fill('731');
 	expect((await saveImage(page)).equals(original)).toBe(true);
 });
 

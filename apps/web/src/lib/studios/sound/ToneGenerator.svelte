@@ -81,7 +81,8 @@
 	);
 
 	let context: AudioContext | undefined;
-	let source: OscillatorNode | AudioBufferSourceNode | undefined;
+	/** Reactive, so that settings changed before it exists or while it sounds reach it. */
+	let source = $state.raw<OscillatorNode | AudioBufferSourceNode>();
 	let gain: GainNode | undefined;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let startup: ReturnType<typeof setTimeout> | undefined;
@@ -179,9 +180,8 @@
 		glide(gain.gain, peak, context.currentTime, 0.05);
 	});
 	$effect(() => {
-		if (kind !== 'tone' || problem || !playing || !context) return;
-		if (!(source instanceof OscillatorNode)) return;
-		source.frequency.setTargetAtTime(hz, context.currentTime, 0.015);
+		if (!(source instanceof OscillatorNode) || kind !== 'tone' || problem) return;
+		source.frequency.setTargetAtTime(hz, source.context.currentTime, 0.015);
 		source.type = wave;
 	});
 

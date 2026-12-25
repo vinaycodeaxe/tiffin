@@ -77,6 +77,33 @@ export function passages(text: string, max = 3000): { start: number; text: strin
 	return parts.filter((p) => p.text.trim());
 }
 
+/** A letter of another script, or one with a separate accent mark. */
+const OTHER_LETTER = /(?!\p{Script=Latin})\p{L}|\p{L}\p{M}/u;
+
+/**
+ * What the engine can't read: runs longer than any English word, such as pasted Base64, which can use up all its
+ * memory; and words in other scripts or with separate accent marks, which it splits up and calls misspelled.
+ */
+export const unreadable = (text: string): Span[] =>
+	[...text.matchAll(/\S+/g)].flatMap(({ 0: run, index }) => {
+		const span = (word: string, at: number) => ({ start: index + at, end: index + at + word.length });
+		if (/[\p{L}\p{N}_'’]{46}/u.test(run)) return [span(run, 0)];
+		// Some scripts join letters with zero-width characters.
+		return [...run.matchAll(/[\p{L}\p{M}\p{N}\u200c\u200d]+/gu)].filter(([word]) => OTHER_LETTER.test(word)).map((m) => span(m[0], m.index));
+	});
+
+/** The text with something else in place of these parts. */
+export const swapped = (text: string, parts: Span[], by: string): string => parts.map(({ start }, i) => text.slice(parts[i - 1]?.end ?? 0, start) + by).join('') + text.slice(parts.at(-1)?.end ?? 0);
+
+/** Whether most words are English. Names don't count, as they start with a capital. A few words are too little to tell. */
+export function looksEnglish(text: string, findings: readonly Finding[]): boolean {
+	const other = unreadable(text);
+	const words = swapped(text, other, ' ').match(/\p{L}[\p{L}'’]*/gu) ?? [];
+	const judged = other.length + words.filter((w) => /^\p{Ll}/u.test(w)).length;
+	const unknown = other.length + findings.filter((f) => GROUPS[f.kind] === 'spelling' && /\p{Ll}/u.test(text[f.start] ?? '')).length;
+	return other.length <= words.length && (judged < 8 || unknown <= judged * 0.6);
+}
+
 export function toIssues(text: string, findings: Finding[]): Issue[] {
 	const seen = new Set<string>();
 	return findings

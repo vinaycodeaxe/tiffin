@@ -1,5 +1,5 @@
 import type { Note } from '@tiffin/tools/lib/notes';
-import { eraseDatabase } from './idb';
+import { eraseDatabase, mayExist } from './idb';
 
 /**
  * The Private notepad's own database, apart from the shelf's: neither can block or lose the other's data when its
@@ -9,9 +9,18 @@ const DB = 'tiffin-notes';
 const STORE = 'notes';
 
 let opening: Promise<IDBDatabase> | null = null;
-let channel: BroadcastChannel | null = null;
+let channel: BroadcastChannel | null | undefined;
 type Change = 'changed' | 'erased';
-const tabs = () => (channel ??= new BroadcastChannel(DB));
+/** Messages to and from other tabs. None where the browser blocks this site's data: Firefox refuses these too. */
+function tabs(): BroadcastChannel | null {
+	if (channel === undefined)
+		try {
+			channel = new BroadcastChannel(DB);
+		} catch {
+			channel = null;
+		}
+	return channel;
+}
 
 function open(): Promise<IDBDatabase> {
 	opening ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -51,7 +60,7 @@ async function transact<T>(
 	});
 }
 
-const tell = (change: Change) => tabs().postMessage(change);
+const tell = (change: Change) => tabs()?.postMessage(change);
 
 export const notesStore = {
 	all: () =>
@@ -104,8 +113,7 @@ export const notesStore = {
 	},
 	/** How many notes there are, without creating an empty database just to look. */
 	async count(): Promise<number> {
-		const known = await indexedDB.databases?.();
-		if (known && !known.some((db) => db.name === DB)) return 0;
+		if (!(await mayExist(DB))) return 0;
 		return transact('readonly', (store) => {
 			const req = store.count();
 			return () => req.result;
@@ -121,15 +129,14 @@ export const notesStore = {
 		opening = null;
 		try {
 			await eraseDatabase(DB);
-		} catch (error) {
-			// They're still here, so other tabs can show them again.
+		} finally {
+			// Other tabs look again: at nothing, or at notes that couldn't be erased.
 			tell('changed');
-			throw error;
 		}
 	},
 	onChange(listener: (change: Change) => void): () => void {
 		const receive = (e: MessageEvent<Change>) => listener(e.data);
-		tabs().addEventListener('message', receive);
-		return () => tabs().removeEventListener('message', receive);
+		tabs()?.addEventListener('message', receive);
+		return () => tabs()?.removeEventListener('message', receive);
 	}
 };

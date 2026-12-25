@@ -9,6 +9,8 @@ export interface JobHooks {
 	signal: AbortSignal;
 	onProgress: (fraction: number, message?: UiMessage) => void;
 	onLog: (message: UiMessage) => void;
+	/** The job has begun. It may have waited for memory, a worker or another heavy job first. */
+	onStart?: () => void;
 	/** Position in the current map segment, independent of completion order and duplicate names. */
 	item?: { index: number; count: number; step: number; part?: number };
 }

@@ -148,6 +148,7 @@ export function toEvent(draft: Draft): CalendarEvent {
 
 export function toDraft(event: CalendarEvent): Draft {
 	const { repeat } = event;
+	const start = parseISODate(event.startDate);
 	return {
 		...blank(),
 		uid: event.uid,
@@ -167,7 +168,8 @@ export function toDraft(event: CalendarEvent): Draft {
 			? {
 					every: repeat.every,
 					interval: repeat.interval,
-					days: repeat.days,
+					// The first event's own day goes where the event goes. Kept here, it would stay behind.
+					days: repeat.days.filter((day) => !start || day !== weekday(start)),
 					on: repeat.on,
 					ends:
 						repeat.until !== undefined

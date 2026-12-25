@@ -21,6 +21,8 @@ export const samples: Record<string, (tool: ToolMeta, signal: AbortSignal) => Pr
 };
 
 export async function sampleFiles(tool: ToolMeta, signal: AbortSignal): Promise<TFile[]> {
+	// It may have been cancelled while this code was loading.
+	signal.throwIfAborted();
 	const make = samples[tool.id];
 	if (!make) throw new Error(`No sample for ${tool.id}`);
 	return make(tool, signal);
@@ -37,23 +39,8 @@ async function logo(): Promise<TFile[]> {
 
 /** A short video, drawn in the tool's worker, which has the encoder. */
 async function drawnVideo(tool: ToolMeta, signal: AbortSignal): Promise<TFile[]> {
-	const { executor } = await import('#lib/engine/executor.js');
-	const controller = new AbortController();
-	const stop = () => controller.abort();
-	signal.addEventListener('abort', stop, { once: true });
-	// An encoder can get stuck. This stops its worker too.
-	const timer = setTimeout(stop, 60_000);
-	try {
-		return await executor.run(
-			tool,
-			[],
-			{ action: 'sample' },
-			{ signal: controller.signal, onProgress: () => {}, onLog: () => {} }
-		);
-	} finally {
-		clearTimeout(timer);
-		signal.removeEventListener('abort', stop);
-	}
+	const { runWatched } = await import('#lib/engine/watched.js');
+	return runWatched(tool, [], { action: 'sample' }, { signal });
 }
 
 const PDF = 'application/pdf';

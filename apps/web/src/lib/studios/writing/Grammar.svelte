@@ -4,7 +4,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		formatBytes,
-		messageDetail,
+		messageDescription,
 		phrase,
 		ToolError,
 		uiLabel,
@@ -21,6 +21,7 @@
 		GRAMMAR_SAMPLE,
 		ignoreKey,
 		ISSUE_GROUPS,
+		looksEnglish,
 		marks,
 		MAX_ISSUES,
 		messageParts,
@@ -36,7 +37,8 @@
 	import { readUtf8 } from '@tiffin/tools/security/private-text';
 	import { fileError } from '#lib/files.js';
 	import { keepFocus } from '#lib/focus.js';
-	import { GuardedWorker } from '#lib/guarded-worker.js';
+	import { GuardedWorker, type Outcome } from '#lib/guarded-worker.js';
+	import { loadFailure } from '#lib/offline.js';
 	import {
 		cachedBytes,
 		downloadPack,
@@ -52,6 +54,7 @@
 	import PrivateFile from '../PrivateFile.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
 	import type { GrammarRequest, GrammarResponse } from './grammar.worker';
+	import { takeBack } from './take-back';
 
 	let { takeFiles, accept }: { takeFiles: () => TFile[]; accept: string[] } = $props();
 	let text = $state('');
@@ -63,6 +66,13 @@
 	let progress = $state<number | null>(null);
 	let skipped = $state(false);
 	let english = $state(true);
+	/** The last text put in was more than fits, so it was taken back. */
+	let tooLong = $state(false);
+	const most = $derived(
+		phrase('Use up to {count} characters at a time.', {
+			count: GRAMMAR_LIMIT.toLocaleString(language.current)
+		})
+	);
 	let error = $state<UiMessage>('');
 	/** Fixes made here and where they are now, so each can be taken back without losing what was typed since. */
 	let changes = $state.raw<Change[]>([]);
@@ -82,6 +92,20 @@
 		// The first request also starts the engine, which takes a while on an older phone.
 		{ limit: 90_000 }
 	);
+	const ask = (text: string) =>
+		runner.run((id) => ({
+			id,
+			engine: new URL(fileUrl(pack!.files[0]!.path), location.href).href,
+			text,
+			dialect
+		}));
+	/** What it found, or null when that text couldn't be checked. */
+	const findingsIn = (outcome: Outcome<GrammarResponse>) =>
+		outcome.status === 'done' && outcome.response.ok ? outcome.response.findings : null;
+	/** Whether the checker itself didn't start, so no text can be checked. */
+	const broken = (outcome: Outcome<GrammarResponse>) =>
+		outcome.status === 'failed' ||
+		(outcome.status === 'done' && !outcome.response.ok && !outcome.response.started);
 	let run = 0;
 	let again = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,12 +142,15 @@
 		download = new AbortController();
 		try {
 			await downloadPack(pack, (f) => (fetched = f), download.signal);
+			// The rest of its code loads with the first check. Do one now, so the next works offline.
+			if (!findingsIn(await ask('Ready.'))) throw loadFailure();
 			engine = 'ready';
 		} catch (e) {
+			runner.dispose();
 			engine = 'missing';
 			if (!download.signal.aborted)
 				error = navigator.onLine
-					? messageDetail(e)
+					? messageDescription(e)
 					: uiLabel('You’re offline. Connect once to download the checker.');
 		}
 		void keepFocus(() => offer?.querySelector('button') ?? list, { preventScroll: true });
@@ -153,24 +180,20 @@
 		progress = 0;
 		for (const [i, part] of parts.entries()) {
 			const key = `${dialect} ${part.text}`;
-			let findings = known[key];
+			let findings: Finding[] | null = known[key] ?? null;
 			if (!findings) {
-				const outcome = await runner.run((id) => ({
-					id,
-					engine: new URL(fileUrl(pack!.files[0]!.path), location.href).href,
-					text: part.text,
-					dialect,
-					detect: i === 0
-				}));
+				const outcome = await ask(part.text);
 				if (id !== run) return;
-				const response = outcome.status === 'done' ? outcome.response : null;
-				if (response?.ok) {
-					findings = response.findings;
-					if (response.english !== null) english = response.english;
-				} else {
-					// Carry on with the rest in a fresh worker.
+				findings = findingsIn(outcome);
+				if (!findings) {
+					// Carry on with the rest in a fresh worker, unless that can't start either.
 					runner.dispose();
 					skipped = true;
+					if (broken(outcome)) {
+						error = loadFailure().description;
+						skipped = i > 0;
+						break;
+					}
 				}
 			}
 			if (findings) next[key] = findings;
@@ -179,10 +202,11 @@
 			progress = (i + 1) / parts.length;
 		}
 		known = next;
+		english = looksEnglish(source, found);
 		const fresh = toIssues(source, found).filter((i) => !ignored.has(ignoreKey(source, i)));
 		// Typing may have gone on in the meantime.
 		issues = moveIssues(fresh, source, text);
-		checked = true;
+		checked = Object.keys(next).length > 0;
 		progress = null;
 		if (again || text !== source) {
 			again = false;
@@ -194,6 +218,12 @@
 		if (checked && engine === 'ready') timer = setTimeout(() => void check(), 800);
 	}
 
+	function write(box: HTMLTextAreaElement) {
+		// Fixes can take the text over the limit. Making it shorter is always fine.
+		tooLong = box.value.length > Math.max(GRAMMAR_LIMIT, text.length);
+		if (tooLong) takeBack(box, text);
+		else setText(box.value);
+	}
 	function setText(value: string) {
 		issues = moveIssues(issues, text, value);
 		changes = moveIssues(changes, text, value);
@@ -206,7 +236,7 @@
 		run++;
 		clearTimeout(timer);
 		progress = null;
-		again = checked = skipped = false;
+		again = checked = skipped = tooLong = false;
 		english = true;
 		known = {};
 		issues = [];
@@ -224,10 +254,7 @@
 		load('');
 		try {
 			const content = await readUtf8(blob, GRAMMAR_LIMIT * 4);
-			if (content.length > GRAMMAR_LIMIT)
-				throw new ToolError(
-					phrase('Use up to {limit} characters at a time.', { limit: GRAMMAR_LIMIT })
-				);
+			if (content.length > GRAMMAR_LIMIT) throw new ToolError(most);
 			load(content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
 		} catch (e) {
 			error = fileError(e);
@@ -335,7 +362,14 @@
 					<progress max="1" value={fetched} aria-label={tr('Downloading the checker')}></progress>
 					<div class="row">
 						<span class="mono" role="status">{Math.floor(fetched * 100)}%</span>
-						<Button size="sm" variant="ghost" onclick={() => download?.abort()}>
+						<Button
+							size="sm"
+							variant="ghost"
+							onclick={() => {
+								download?.abort();
+								runner.dispose();
+							}}
+						>
 							{tr('Cancel')}
 						</Button>
 					</div>
@@ -392,14 +426,16 @@
 						lang={GRAMMAR_DIALECTS.find((d) => d.id === dialect)!.tag}
 						spellcheck="false"
 						autocomplete="off"
-						maxlength={GRAMMAR_LIMIT}
 						placeholder={tr('Type or paste English text')}
 						bind:this={editor}
 						value={text}
-						oninput={(e) => setText(e.currentTarget.value)}
+						oninput={(e) => write(e.currentTarget)}
 						onclick={locate}
 						onkeyup={locate}></textarea>
 				</div>
+				{#if tooLong}
+					<p role="alert">{tr('Text unchanged. {reason}', { reason: most })}</p>
+				{/if}
 				<div class="row">
 					{#if engine === 'ready'}
 						<Button
@@ -434,7 +470,7 @@
 						<strong>
 							{tr('Suggestions: {count}', { count: issues.length })}
 						</strong>
-					{:else}
+					{:else if english && !skipped}
 						{tr('Nothing found. The checker misses some mistakes, so read it through once.')}
 					{/if}
 				</p>

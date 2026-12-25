@@ -1,6 +1,7 @@
 /** Flashcards from typed text or a table, and double-sided sheets whose backs line up with their fronts. */
-import { phrase, ToolError } from '@tiffin/core';
+import { extOf, phrase, ToolError, type TFile } from '@tiffin/core';
 import Papa from 'papaparse';
+import { readListFile, rowsText, splitCells } from './list-table';
 import { fitText, line, textLines, type Label, type PageArt, type PathStep } from './page-art';
 import { MM } from './pdf-crop';
 import type { PdfTextFonts } from './pdf-text';
@@ -14,17 +15,18 @@ export interface Card {
 	known: boolean;
 }
 
-export type CardSeparator = 'auto' | '\t' | ',' | ';' | '|' | '-' | '=' | ':';
+type Mark = '\t' | ',' | ';' | '|' | '-' | '=' | ':';
+export type CardSeparator = 'auto' | Mark;
 
 const clean = (text: string) => text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim();
 export const cardKey = (card: Pick<Card, 'front' | 'back'>) => `${card.front}\0${card.back}`;
 
 /** What may stand between the two sides, most telling first: a comma can also be part of an answer. */
-const MARKS: [Exclude<CardSeparator, 'auto'>, RegExp][] = [
+const MARKS: [Mark, RegExp][] = [
 	['\t', /\t/], ['|', /\|/], ['=', /\s*=\s*/], ['-', /\s[-–—]\s/], [';', /;/], [',', /,/], [':', /:\s/]
 ];
 
-export function guessSeparator(text: string): Exclude<CardSeparator, 'auto'> {
+export function guessSeparator(text: string): Mark {
 	const lines = text.split('\n').filter((l) => l.trim());
 	const uses = MARKS.map(([mark, pattern]) => ({ mark, count: lines.filter((l) => pattern.test(l)).length }));
 	// Half-typed lines have no separator yet, so without a clear choice take the one used most.
@@ -39,27 +41,36 @@ function checkCards(cards: Card[]): Card[] {
 	return cards;
 }
 
+type Sides = [front: string, back?: string];
+
+/** The two sides of each line, or the whole line where this mark isn't in it. */
+function sides(text: string, mark: Mark): Sides[] {
+	if (mark === '-' || mark === '=' || mark === ':') {
+		const pattern = MARKS.find(([m]) => m === mark)![1];
+		return text.split('\n').map((l): Sides => {
+			const found = pattern.exec(l);
+			return found ? [l.slice(0, found.index), l.slice(found.index + found[0].length)] : [l];
+		});
+	}
+	// Someone typing "cat, small, furry" means everything after the first comma.
+	return splitCells(text, mark).map(([front = '', ...rest]): Sides =>
+		rest.length ? [front, rest.map((cell) => cell.trim()).filter(Boolean).join(mark === '\t' ? ' ' : `${mark} `)] : [front]
+	);
+}
+
 /** One card per line. Lines without both sides are counted, not guessed at. */
 export function readCards(input: string, separator: CardSeparator): { cards: Card[]; incomplete: string[] } {
 	const text = input.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
 	const mark = separator === 'auto' ? guessSeparator(text) : separator;
+	// Saved decks and tables are shown with tabs, which nobody can type here. So a line added to one may have another
+	// mark, and the tabs still count once another mark is chosen.
+	const lines = sides(text, mark).flatMap((l) => (l.length > 1 ? [l] : sides(l[0], mark === '\t' ? guessSeparator(l[0]) : '\t')));
 	const incomplete: string[] = [];
 	const cards: Card[] = [];
-	const add = (front: string, back: string) => {
+	for (const [front, back = ''] of lines) {
 		const card = { front: clean(front), back: clean(back), known: false };
 		if (card.front && card.back) cards.push(card);
 		else if (card.front || card.back) incomplete.push((card.front || card.back).slice(0, 60));
-	};
-	if (mark === '-' || mark === '=' || mark === ':') {
-		const pattern = MARKS.find(([m]) => m === mark)![1];
-		for (const l of text.split('\n')) {
-			const found = pattern.exec(l);
-			add(found ? l.slice(0, found.index) : l, found ? l.slice(found.index + found[0].length) : '');
-		}
-	} else {
-		const { data } = Papa.parse<string[]>(text, { delimiter: mark, skipEmptyLines: 'greedy' });
-		// Someone typing "cat, small, furry" means everything after the first comma.
-		for (const [front = '', ...rest] of data) add(front, rest.map((cell) => cell.trim()).filter(Boolean).join(mark === '\t' ? ' ' : `${mark} `));
 	}
 	return { cards: checkCards(cards), incomplete };
 }
@@ -72,20 +83,50 @@ const KNOWN = /^known$/i;
 const guard = (text: string) => (/^'+[=+\-@]/.test(text) ? `'${text}` : safeCell(text));
 const unguard = (cell: string) => (/^'+[=+\-@]/.test(cell) ? cell.slice(1) : cell);
 
-/** Cards from a table's rows. A first row that names the sides is used as headings. */
-export function cardsFromRows(rows: string[][], front?: number, back?: number): { cards: Card[]; headed: boolean; front: number; back: number; incomplete: number } {
+export interface CardTable {
+	rows: string[][];
+	front: number;
+	back: number;
+	/** The first row names the columns. */
+	headed: boolean;
+}
+
+export interface FoundCards {
+	cards: Card[];
+	/** The cards as lines. Rows with only one side are in their places, so they can be completed there. */
+	text: string;
+	separator: CardSeparator;
+	table?: CardTable;
+}
+
+/** Cards from a table's rows. A first row that names the sides is used as headings, unless `headings` says otherwise. */
+export function cardsFromRows(rows: string[][], front?: number, back?: number, headings?: boolean): FoundCards & { table: CardTable } {
 	const head = rows[0] ?? [];
 	const named = { front: head.findIndex((c) => FRONT.test(c)), back: head.findIndex((c) => BACK.test(c)), known: head.findIndex((c) => KNOWN.test(c)) };
-	const headed = named.front >= 0 && named.back >= 0;
-	const f = front ?? (headed ? named.front : 0);
-	const b = back ?? (headed ? named.back : 1);
+	const both = named.front >= 0 && named.back >= 0;
+	const headed = headings ?? both;
+	const f = front ?? (both ? named.front : 0);
+	const b = back ?? (both ? named.back : 1);
 	const body = headed ? rows.slice(1) : rows;
 	// Only our own export has a Known column, and only its cells carry the extra apostrophe.
 	const own = headed && named.known >= 0;
 	const cell = (text = '') => clean(own ? unguard(text) : text);
-	const cards = body.map((row) => ({ front: cell(row[f]), back: cell(row[b]), known: own && /^(yes|true|1)$/i.test(row[named.known] ?? '') }));
-	const whole = cards.filter((c) => c.front && c.back);
-	return { cards: checkCards(whole), headed, front: f, back: b, incomplete: cards.length - whole.length };
+	const all = body.map((row) => ({ front: cell(row[f]), back: cell(row[b]), known: own && /^(yes|true|1)$/i.test(row[named.known] ?? '') }));
+	return {
+		cards: checkCards(all.filter((c) => c.front && c.back)), text: cardsText(all.filter((c) => c.front || c.back)), separator: '\t',
+		table: { rows, front: f, back: b, headed }
+	};
+}
+
+/** A file's cards. Only CSV and TSV files promise columns: in a text file with “dog - chien, toutou” the comma is part of the answer. */
+export async function readCardFile(file: TFile): Promise<FoundCards> {
+	const columns = /^[ct]sv$/.test(extOf(file.name)) || file.type === 'text/csv';
+	let rows = await readListFile(file, columns ? 'auto' : 'line', maxCards);
+	if (!columns && rows[0]!.length === 1 && rows[0]![0]!.includes('\t')) rows = await readListFile(file, '\t', maxCards);
+	if (rows[0]!.length > 1) return cardsFromRows(rows);
+	// A single column holds lines like the typed ones, so they're read the same way.
+	const { text } = rowsText(rows);
+	return { cards: readCards(text, 'auto').cards, text, separator: 'auto' };
 }
 
 export const cardsText = (cards: Card[]) => Papa.unparse(cards.map((c) => [c.front, c.back]), { delimiter: '\t', newline: '\n' });

@@ -42,6 +42,8 @@
 		outputBytes: number;
 		publicPath?: PublicTaskPath;
 		sample?: boolean;
+		/** Made from a sample that stays off the shelf and out of the stats, so what comes of it does too. */
+		example?: boolean;
 		/** Its number, where downloading is one of the page's steps. */
 		step?: number;
 		review?: Snippet;
@@ -58,6 +60,7 @@
 		outputBytes,
 		publicPath,
 		sample = false,
+		example = false,
 		step,
 		review,
 		replaceSample,
@@ -144,7 +147,12 @@
 				.catch(() => {});
 	});
 
-	const suggested = $derived(cat?.resultSuggestions(results, tool) ?? []);
+	const suggested = $derived(
+		(cat?.resultSuggestions(results, tool) ?? []).filter(
+			// Other studios put what they make on the shelf.
+			(t) => !example || t.temporary || t.kind === 'transform'
+		)
+	);
 	const nextTools = $derived(suggested.slice(0, 3));
 	/** The rest of the tools that take these files, studios included, for whoever opens More. */
 	const otherTools = $derived([
@@ -157,7 +165,8 @@
 
 	function continueWith(next: ToolMeta) {
 		if (!cat) return;
-		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, tool);
+		const from = example ? 'sample' : tool;
+		void ui.openWithFiles(cat.toolHref(next, page.params.lang), results, next, from);
 	}
 
 	async function copyText() {

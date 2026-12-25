@@ -132,6 +132,13 @@ test.describe('invoice generator', () => {
 
 		// Without a reload, so this tab has the database open as well.
 		await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy center' }).click();
+		const row = page.getByRole('listitem').filter({ hasText: 'Invoice generator' });
+		await expect(row).toContainText('1 saved');
+		await page.getByRole('button', { name: 'Erase everything' }).click();
+		await expect(page.getByRole('alert')).toHaveText(
+			'This also deletes: Invoice generator (1). Nobody can recover it.'
+		);
+		expect(await drafts()).toBe(1);
 		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(page.getByText('Everything erased from this browser')).toBeVisible();
 		expect(await drafts()).toBe(0);
@@ -171,9 +178,13 @@ test.describe('invoice generator', () => {
 		await other.goto('privacy');
 		await expect(other.locator('html')).toHaveAttribute('data-ready', 'true');
 		await other.getByRole('button', { name: 'Erase everything' }).click();
+		await expect(other.getByRole('alert')).toContainText('Your recipes (1) and 2FA accounts (1)');
+		await other.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(other.getByText('Everything erased from this browser')).toBeVisible();
 		await page.getByRole('button', { name: 'Next code' }).click();
-		await page.getByRole('button', { name: /^Switch to/ }).click();
+		// The header's theme button isn't on phones.
+		await page.getByRole('link', { name: 'Settings', exact: true }).click();
+		await page.getByRole('radio', { name: 'Day' }).click();
 		await expect.poll(kept).toEqual(['tiffin:prefs']);
 		const prefs = await page.evaluate(() => localStorage.getItem('tiffin:prefs'));
 		expect(JSON.parse(prefs!)).toMatchObject({ keepShelf: false });
@@ -192,6 +203,7 @@ test.describe('invoice generator', () => {
 				throw new DOMException('The disk is full.', 'UnknownError');
 			};
 		});
+		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await page.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(page.getByText('Could not erase browser storage')).toBeVisible();
 		await expect(page.getByText('Everything erased from this browser')).toHaveCount(0);

@@ -3,9 +3,11 @@ import { ToolError, type TFile } from '@tiffin/core';
 import {
 	cellText,
 	findHeader,
+	headingText,
 	loadXlsx,
 	readBook,
 	tableOf,
+	wholeSheet,
 	writeCsv,
 	writeWorkbook,
 	type Book,
@@ -36,7 +38,6 @@ import {
 import {
 	partNames,
 	partRows,
-	sheetPart,
 	splitRows,
 	suggestColumn,
 	typedTable,
@@ -54,6 +55,8 @@ export interface SheetRef {
 	sheet: number;
 	/** The row with the headings, from 1. 0 when there are none. */
 	header: number;
+	/** Leave out the rows and columns that the sheet hides. */
+	visible?: boolean;
 }
 
 export interface SheetInfo {
@@ -65,6 +68,12 @@ export interface SheetInfo {
 	rows: number;
 	/** Formulas saved without a result: their cells are blank. */
 	uncalculated: number;
+	/** Numbers too long to be stored exactly, and letters that were damaged. */
+	rounded: number;
+	damaged: number;
+	/** Rows and columns that the sheet hides and that aren't blank. */
+	hiddenRows: number;
+	hiddenColumns: number;
 	/** The first rows of the sheet, to choose the headings from. */
 	top: string[];
 }
@@ -72,8 +81,8 @@ export interface SheetInfo {
 export type TableFormat = 'xlsx' | 'csv';
 
 const books = new Map<number, Book & { cells: number }>();
-/** The last table made of each sheet, by its `book:sheet`. */
-const tables = new Map<string, SheetTable>();
+/** The last table made of each sheet, by its `book:sheet`, and how it was made. */
+const tables = new Map<string, { how: string; table: SheetTable }>();
 
 function sheetAt({ book, sheet }: Pick<SheetRef, 'book' | 'sheet'>) {
 	const found = books.get(book)?.sheets[sheet];
@@ -81,12 +90,16 @@ function sheetAt({ book, sheet }: Pick<SheetRef, 'book' | 'sheet'>) {
 	return found;
 }
 
-export function tableAt(ref: SheetRef): SheetTable {
+/** `group` is the column that a table is split by. It only matters where cells are merged. */
+export function tableAt(ref: SheetRef, group?: number): SheetTable {
+	const { header, visible } = ref;
+	const sheet = sheetAt(ref);
 	const key = `${ref.book}:${ref.sheet}`;
+	const how = JSON.stringify([header, !!visible, sheet.merged?.length ? group : undefined]);
 	const known = tables.get(key);
-	if (known?.header === ref.header) return known;
-	const table = tableOf(sheetAt(ref), ref.header);
-	tables.set(key, table);
+	if (known?.how === how) return known.table;
+	const table = tableOf(sheet, header, { visible, group });
+	tables.set(key, { how, table });
 	return table;
 }
 
@@ -101,9 +114,13 @@ export function look(ref: SheetRef): SheetInfo {
 		headers,
 		rows: rows.length,
 		uncalculated: sheet.uncalculated,
+		rounded: sheet.rounded ?? 0,
+		damaged: sheet.damaged ?? 0,
+		hiddenRows: sheet.hiddenRows?.size ?? 0,
+		hiddenColumns: sheet.hiddenColumns?.size ?? 0,
 		top: sheet.rows.slice(0, 30).map((row) =>
 			row
-				.map((cell) => cellText(cell).trim())
+				.map((cell) => headingText(cell).trim())
 				.filter(Boolean)
 				.slice(0, 6)
 				.join(' · ')
@@ -122,11 +139,13 @@ export function close({ id }: { id: number }): void {
 export async function open({
 	id,
 	file,
-	limits
+	limits,
+	visible
 }: {
 	id: number;
 	file: TFile;
 	limits: Omit<BookLimits, 'used'>;
+	visible?: boolean;
 }): Promise<SheetInfo[]> {
 	close({ id });
 	const used = [...books.values()].reduce((sum, book) => sum + book.cells, 0);
@@ -136,9 +155,11 @@ export async function open({
 		0
 	);
 	books.set(id, { ...book, cells });
-	return book.sheets.map((sheet, i) =>
-		look({ book: id, sheet: i, header: findHeader(sheet.rows) })
-	);
+	return book.sheets.map(({ rows, hiddenRows }, i) => {
+		// A hidden row above the headings often holds other names for the same columns.
+		const seen = visible ? rows.map((row, r) => (hiddenRows?.has(r) ? [] : row)) : rows;
+		return look({ book: id, sheet: i, header: findHeader(seen), visible });
+	});
 }
 
 const texts = (rows: readonly (readonly Cell[])[]) => rows.map((row) => row.map(cellText));
@@ -218,7 +239,13 @@ export async function saveMerged({
 /** One workbook with a sheet for each source. */
 export function saveTogether({ sources }: { sources: MergeSourceRef[] }): Promise<Blob> {
 	return writeWorkbook(
-		collectSheets(sources.map((source) => ({ name: source.label, sheet: sheetAt(source) })))
+		collectSheets(
+			sources.map((source) => ({
+				name: source.label,
+				sheet: sheetAt(source),
+				visible: source.visible
+			}))
+		)
 	);
 }
 
@@ -382,14 +409,15 @@ function parts({ from, by, base, format, header }: SplitRequest) {
 			sheets.map((sheet) => sheet.name),
 			format
 		);
+		const { visible } = from;
 		return sheets.map((sheet, i) => ({
 			name: names[i]!,
 			label: sheet.name,
-			rows: sheet.rows.length,
-			make: () => (format === 'xlsx' ? sheetPart(sheet) : { name: sheet.name, rows: sheet.rows })
+			rows: sheet.rows.length - (visible ? (sheet.hiddenRows?.size ?? 0) : 0),
+			make: () => wholeSheet(sheet, { visible, types: format === 'xlsx' })
 		}));
 	}
-	const table = tableAt(from);
+	const table = tableAt(from, by.by === 'column' ? by.column : undefined);
 	const found = divide(table, by);
 	const names = partNames(
 		base,

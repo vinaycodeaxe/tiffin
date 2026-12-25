@@ -4,6 +4,7 @@
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { randomIndex, shuffled } from './draw';
+import { rightToLeft } from './page-art';
 import { graphemes } from './wrap';
 
 export const MAX_WORDS = 60;
@@ -48,6 +49,13 @@ export const directions = [
 	uiLabel('left'), uiLabel('up and left'), uiLabel('up'), uiLabel('up and right')
 ];
 
+/**
+ * A letter with its marks for each square, and conjuncts such as क्ष in one. Tamil draws a consonant without a vowel as
+ * a letter of its own, so அம்மா takes three squares. Only க்ஷ and ஸ்ரீ join there.
+ */
+const TAMIL = /(?:க\u0bcdஷ|[ஶஸ]\u0bcdர(?=\u0bc0)|[^\p{M}\u200c\u200d])[\p{M}\u200c\u200d]*/gu;
+const squares = (text: string): string[] => graphemes(text).flatMap((cell) => (/\p{Script=Tamil}/u.test(cell) && cell.match(TAMIL)) || [cell]);
+
 /** One word per line, or separated by commas or semicolons. Spaces and punctuation stay out of the grid. */
 export function readWords(input: string, letters: 'upper' | 'lower', locale?: string) {
 	const words: SearchWord[] = [];
@@ -58,9 +66,8 @@ export function readWords(input: string, letters: 'upper' | 'lower', locale?: st
 		const plain = part.trim().replace(/\s+/g, ' ');
 		if (!plain) continue;
 		const text = letters === 'upper' ? plain.toLocaleUpperCase(locale) : plain.toLocaleLowerCase(locale);
-		if (/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(text))
-			throw new ToolError('Words written from right to left can’t be hidden here yet.');
-		const cells = graphemes(text.replace(/[^\p{L}\p{M}\p{N}\u200c\u200d]/gu, ''));
+		if (rightToLeft.test(text)) throw new ToolError('Words written from right to left can’t be hidden here yet.');
+		const cells = squares(text.replace(/[^\p{L}\p{M}\p{N}\u200c\u200d]/gu, ''));
 		const key = cells.join('\n');
 		if (cells.length < 2) short.push(plain);
 		else if (seen.has(key)) repeated.push(plain);
@@ -125,7 +132,7 @@ const LETTERS: [RegExp, string, string?][] = [
 	[/\p{Script=Gurmukhi}/u, 'ਕਖਗਘਚਛਜਝਟਠਡਢਣਤਥਦਧਨਪਫਬਭਮਯਰਲਵਸਹ', 'ਾਿੀੁੂੇੈੋੌ'],
 	[/\p{Script=Gujarati}/u, 'કખગઘચછજઝટઠડઢણતથદધનપફબભમયરલવશષસહળ', 'ાિીુૂેૈોૌ'],
 	[/\p{Script=Oriya}/u, 'କଖଗଘଚଛଜଝଟଠଡଢଣତଥଦଧନପଫବଭମଯରଲଳଶଷସହ', 'ାିୀୁୂେୋ'],
-	[/\p{Script=Tamil}/u, 'கஙசஞடணதநபமயரலவழளறன', 'ாிீுூெேைொோ'],
+	[/\p{Script=Tamil}/u, 'கஙசஞடணதநபமயரலவழளறன', 'ாிீுூெேைொோ\u0bcd'],
 	[/\p{Script=Telugu}/u, 'కఖగఘచఛజఝటఠడఢణతథదధనపఫబభమయరలవశషసహళ', 'ాిీుూెేైొో'],
 	[/\p{Script=Kannada}/u, 'ಕಖಗಘಚಛಜಝಟಠಡಢಣತಥದಧನಪಫಬಭಮಯರಲವಶಷಸಹಳ', 'ಾಿೀುೂೆೇೈೊೋ'],
 	[/\p{Script=Malayalam}/u, 'കഖഗഘചഛജഝടഠഡഢണതഥദധനപഫബഭമയരലവശഷസഹളഴറ', 'ാിീുൂെേൈൊോ'],
@@ -135,10 +142,21 @@ const LETTERS: [RegExp, string, string?][] = [
 	[/\p{Nd}/u, '0123456789']
 ];
 
-// A random three-letter word turns up in about one grid in ten, so teachers would meet these. In ROT13.
-const RUDE = 'nff phz snt gvg frk xxx shx shpx fuvg phag pbpx qvpx cvff fyhg gjng jnax encr nefr nahf nany cbea anmv wvmm xvxr pbba fcvp qlxr'
-	.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 84) % 26) + 97))
-	.split(' ');
+// Chance spells a given three-letter word in about one grid in ten, and a Hindi word of two squares more often, so
+// teachers would meet these. In ROT13, and as escapes for the other scripts.
+const RUDE = [
+	'nff phz snt gvg frk xxx shx shpx fuvg phag pbpx qvpx cvff fyhg gjng jnax encr nefr nahf nany cbea anmv wvmm xvxr pbba fcvp qlxr yhaq puhg tnaq pubq pba phy xhg yhy fvx nzx chgn chgr phyb sbqn svpx uher pvcn qhcn'.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 84) % 26) + 97)),
+	'\u091a\u0942\u0924 \u091a\u0941\u0924 \u091a\u094b\u0926 \u091a\u094b\u0926\u093e \u091a\u094b\u0926\u0942 \u091a\u0941\u0926 \u0932\u0902\u0921 \u0932\u0923\u094d\u0921 \u0932\u094c\u0921\u093c\u093e \u0932\u094c\u0921\u093e \u0932\u094b\u0921\u093e \u0932\u0935\u0921\u093e \u0917\u093e\u0902\u0921 \u0917\u093e\u0902\u0921\u0942 \u0917\u093e\u0901\u0921 \u0930\u0902\u0921\u0940 \u0930\u093e\u0902\u0921 \u092c\u0941\u0930 \u091d\u093e\u0902\u091f \u091d\u093e\u091f \u091d\u0935 \u092d\u094b\u0938\u0921\u093c\u0940 \u092d\u094b\u0938\u0921\u0940',
+	'\u099a\u09cb\u09a6 \u099a\u09cb\u09a6\u09be \u099a\u09c1\u09a6 \u0997\u09c1\u09a6 \u09ac\u09be\u09b2 \u09ae\u09be\u0997\u09bf \u09ae\u09be\u0997\u09c0 \u09a7\u09cb\u09a8 \u09aa\u09cb\u0981\u09a6 \u09ac\u09be\u0981\u09a1\u09bc\u09be',
+	'\u0a1a\u0a42\u0a24 \u0a1a\u0a4b\u0a26 \u0a1a\u0a41\u0a26 \u0a32\u0a70\u0a21 \u0a32\u0a70\u0a28 \u0a17\u0a3e\u0a02\u0a21 \u0a2b\u0a41\u0a26\u0a40 \u0a2b\u0a41\u0a71\u0a26\u0a40 \u0a30\u0a70\u0a21\u0a40 \u0a2c\u0a41\u0a70\u0a21',
+	'\u0a9a\u0ac2\u0aa4 \u0a9a\u0acb\u0aa6 \u0a9a\u0ac1\u0aa6 \u0ab2\u0a82\u0aa1 \u0ab2\u0acb\u0aa1\u0acb \u0ab2\u0acb\u0aa1\u0abe \u0a97\u0abe\u0a82\u0aa1 \u0aad\u0acb\u0ab8 \u0ab0\u0abe\u0a82\u0aa1',
+	'\u0b1a\u0b4b\u0b26 \u0b17\u0b47\u0b39 \u0b2c\u0b3f\u0b06 \u0b17\u0b3e\u0b23\u0b4d\u0b21\u0b3f \u0b2c\u0b3e\u0b23\u0b4d\u0b21',
+	'\u0b95\u0bc2\u0ba4\u0bbf \u0baa\u0bc1\u0ba3\u0bcd\u0b9f\u0bc8 \u0b9a\u0bc1\u0ba9\u0bcd\u0ba9\u0bbf \u0baa\u0bc2\u0bb2\u0bcd \u0b93\u0ba4\u0bcd\u0ba4\u0bbe \u0b9a\u0bc2\u0ba4\u0bcd\u0ba4\u0bc1',
+	'\u0c2a\u0c42\u0c15\u0c41 \u0c32\u0c02\u0c1c \u0c2e\u0c4a\u0c21\u0c4d\u0c21 \u0c17\u0c41\u0c26\u0c4d\u0c26 \u0c26\u0c46\u0c02\u0c17\u0c41 \u0c38\u0c41\u0c32\u0c4d\u0c32\u0c3f',
+	'\u0ca4\u0cc1\u0cb2\u0ccd\u0cb2\u0cc1 \u0cb8\u0cc2\u0cb3\u0cc6 \u0ca4\u0cc1\u0ca3\u0ccd\u0ca3\u0cc6 \u0ca4\u0cbf\u0c95 \u0cb6\u0cbe\u0c9f',
+	'\u0d2a\u0d42\u0d31\u0d4d \u0d2a\u0d42\u0d31\u0d3f \u0d15\u0d41\u0d23\u0d4d\u0d23 \u0d2e\u0d48\u0d30\u0d4d \u0d24\u0d3e\u0d2f\u0d4b\u0d33\u0d3f',
+	'\u0445\u0443\u0439 \u0445\u0435\u0440 \u0431\u043b\u044f \u0441\u0443\u043a\u0430 \u0436\u043e\u043f\u0430 \u03ba\u03c9\u03bb\u03bf \u03b3\u03b1\u03bc\u03c9 \u03bc\u03bf\u03c5\u03bd\u03b9'
+].flatMap((line) => line.split(' '));
 
 /** Letters that look like they belong: half from the words themselves, half from the same alphabets. */
 function filler(words: SearchWord[], pick: (n: number) => number) {
@@ -188,7 +206,7 @@ export function makePuzzle(words: SearchWord[], o: WordSearchOptions, pick: (n: 
 
 	const next = filler(order.length ? order : words, pick);
 	const small = order.some((w) => w.cells.some((c) => c !== c.toUpperCase()));
-	const rude = RUDE.map((w) => [...(small ? w : w.toUpperCase())]);
+	const rude = RUDE.map((w) => squares(small ? w : w.toUpperCase()));
 
 	function place(grid: string[], cells: string[]) {
 		const last = cells.length - 1;
@@ -207,12 +225,17 @@ export function makePuzzle(words: SearchWord[], o: WordSearchOptions, pick: (n: 
 					if (i > last && shared <= last) spots.push({ row, column, shared });
 				}
 			}
-			if (!spots.length) continue;
-			// Of two random places take the one that crosses more letters, which leaves room for later words.
-			const [a, b] = [spots[pick(spots.length)]!, spots[pick(spots.length)]!];
-			const { row, column } = a.shared >= b.shared ? a : b;
-			cells.forEach((cell, i) => (grid[(row + dr * i) * columns + column + dc * i] = cell));
-			return { row, column, direction };
+			while (spots.length) {
+				// Of two random places take the one that crosses more letters, which leaves room for later words.
+				const [a, b] = [pick(spots.length), pick(spots.length)];
+				const [{ row, column }] = spots.splice(spots[a]!.shared >= spots[b]!.shared ? a : b, 1) as [(typeof spots)[number]];
+				const own = wordCells({ row, column, direction, cells }, columns);
+				const before = own.map((index) => grid[index]!);
+				own.forEach((index, i) => (grid[index] = cells[i]!));
+				if (!own.some((index, i) => !before[i] && finishes(grid, index, cells[i]!, rude, own))) return { row, column, direction };
+				// Together with its neighbours it spells something rude there.
+				own.forEach((index, i) => (grid[index] = before[i]!));
+			}
 		}
 		return undefined;
 	}
@@ -245,8 +268,8 @@ export function makePuzzle(words: SearchWord[], o: WordSearchOptions, pick: (n: 
 		return stray ? null : { grid, hidden };
 	}
 
-	/** Would this letter, in this empty cell, finish a listed or rude word in any direction? */
-	function finishes(grid: string[], index: number, letter: string, patterns: string[][]) {
+	/** Would this letter, in this cell, finish one of these words in any direction? Not counting one inside `own`, the cells of a listed word. */
+	function finishes(grid: string[], index: number, letter: string, patterns: string[][], own: number[] = []) {
 		const r = Math.floor(index / columns);
 		const c = index % columns;
 		return patterns.some((cells) =>
@@ -256,7 +279,8 @@ export function makePuzzle(words: SearchWord[], o: WordSearchOptions, pick: (n: 
 				const er = sr + dr * (cells.length - 1);
 				const ec = sc + dc * (cells.length - 1);
 				if (Math.min(sr, er) < 0 || Math.max(sr, er) >= rows || Math.min(sc, ec) < 0 || Math.max(sc, ec) >= columns) return false;
-				return cells.every((want, i) => i === at || grid[(sr + dr * i) * columns + sc + dc * i] === want);
+				const cellAt = (i: number) => (sr + dr * i) * columns + sc + dc * i;
+				return cells.every((want, i) => i === at || grid[cellAt(i)] === want) && !cells.every((_, i) => own.includes(cellAt(i)));
 			}))
 		);
 	}

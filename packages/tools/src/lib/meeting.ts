@@ -71,7 +71,7 @@ export function localTime(ms: number, place: MeetingPlace, planned: YMD, length 
 		date,
 		shift: dayNumber(date) - dayNumber(planned),
 		offset: zoneOffset(ms, place.zone),
-		working: since + length <= ((to - from + DAY) % DAY || DAY)
+		working: from === to || since + length <= (to - from + DAY) % DAY
 	};
 }
 
@@ -125,8 +125,11 @@ export function planMeeting(date: string, places: MeetingPlace[], length: number
 /** "09:05" from minutes since midnight. */
 export const clock = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
-/** Zone names keep old spellings, and browsers differ on which they report. */
-const RENAMED = new Map([['Calcutta', 'Kolkata'], ['Katmandu', 'Kathmandu'], ['Kiev', 'Kyiv'], ['Rangoon', 'Yangon'], ['Saigon', 'Ho Chi Minh City']]);
+/** Old names that people still type. Zones keep some of them, and browsers differ on which they report. */
+const RENAMED = new Map([
+	['Bangalore', 'Bengaluru'], ['Bombay', 'Mumbai'], ['Calcutta', 'Kolkata'], ['Cochin', 'Kochi'], ['Gurgaon', 'Gurugram'], ['Ho Chi Minh', 'Ho Chi Minh City'], ['Katmandu', 'Kathmandu'],
+	['Kiev', 'Kyiv'], ['Madras', 'Chennai'], ['Poona', 'Pune'], ['Rangoon', 'Yangon'], ['Saigon', 'Ho Chi Minh City']
+]);
 
 /** "Asia/Kolkata" → "Kolkata", "America/Argentina/Buenos_Aires" → "Buenos Aires". */
 export const zoneCity = (zone: string) => {
@@ -137,7 +140,7 @@ export const zoneCity = (zone: string) => {
 /** Large cities that share another city's zone, so aren't zone names themselves. */
 export const CITIES: Record<string, string> = Object.fromEntries(
 	Object.entries({
-		'Asia/Kolkata': 'Ahmedabad, Bengaluru, Chennai, Delhi, Gurugram, Hyderabad, Indore, Jaipur, Kochi, Lucknow, Mumbai, Noida, Pune, Surat',
+		'Asia/Kolkata': 'Ahmedabad, Bengaluru, Chennai, Delhi, Gurugram, Hyderabad, Indore, Jaipur, Kochi, Lucknow, Mumbai, New Delhi, Noida, Pune, Surat',
 		'America/New_York': 'Atlanta, Boston, Charlotte, Miami, Orlando, Philadelphia, Pittsburgh, Washington DC',
 		'America/Chicago': 'Austin, Dallas, Houston, Minneapolis, Nashville, San Antonio',
 		'America/Denver': 'Salt Lake City',
@@ -182,9 +185,10 @@ export function findZone(text: string, zones: readonly string[]): { name: string
 	if (!typed) return null;
 	const short = ABBREVIATIONS.get(typed);
 	if (short) return { name: zoneCity(short), zone: short };
-	const city = Object.keys(CITIES).find((name) => plain(name) === typed);
+	const name = plain([...RENAMED].find(([old]) => plain(old) === typed)?.[1] ?? typed);
+	const city = Object.keys(CITIES).find((c) => plain(c) === name);
 	if (city) return { name: city, zone: CITIES[city]! };
-	const zone = zones.find((z) => plain(z) === typed) ?? zones.find((z) => plain(zoneCity(z)) === typed);
+	const zone = zones.find((z) => plain(z) === typed) ?? zones.find((z) => plain(zoneCity(z)) === name);
 	if (zone) return { name: zoneCity(zone), zone };
 	const exact = text.trim();
 	return /[/]|^UTC$|^GMT$/i.test(exact) && isValidZone(exact) ? { name: zoneCity(exact), zone: exact } : null;

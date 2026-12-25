@@ -55,8 +55,8 @@
 	<label>
 		{tr('Font')}
 		<select class="input" bind:value={field.family}>
-			<option value="sans">{tr('Plain')}</option>
-			<option value="serif">{tr('Formal')}</option>
+			<option value="sans">{tr('Plain style')}</option>
+			<option value="serif">{tr('Formal style')}</option>
 		</select>
 	</label>
 	<label>
