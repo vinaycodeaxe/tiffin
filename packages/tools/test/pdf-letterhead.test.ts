@@ -1,6 +1,7 @@
-import { degrees, PDFDict, PDFDocument, PDFName, type PDFPage } from '@cantoo/pdf-lib';
+import { degrees, PDFDict, PDFDocument, PDFName, PDFStream, type PDFPage } from '@cantoo/pdf-lib';
 import { getDocument, OPS, Util, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
+import { dropUnused } from '../src/lib/pdf';
 import { isolateContent, joinContents } from '../src/lib/pdf-content';
 import { letterheadPdf, type LetterheadOptions } from '../src/lib/pdf-letterhead';
 import { reviewPdf } from '../src/lib/pdf-review';
@@ -16,6 +17,11 @@ async function put(doc: PDFDocument | Uint8Array, options: Partial<LetterheadOpt
 	const data = doc instanceof Uint8Array ? doc : await doc.save();
 	const made = await letterheadPdf(await reviewPdf(file('letter.pdf', 'application/pdf', u8Part(data)), signal), { pages: 'all', place: 'behind', ...options }, 'out.pdf', signal);
 	const out = await bytes(made.file);
+	// Page contents that were replaced don't stay in the file. Its own index and containers aren't part of the document.
+	const lean = await PDFDocument.load(out);
+	const parts = lean.context.enumerateIndirectObjects().filter(([, object]) => !(object instanceof PDFStream && [n('ObjStm'), n('XRef')].includes(object.dict.get(n('Type')) as PDFName)));
+	await dropUnused(lean);
+	expect(parts.filter(([ref]) => !lean.context.lookup(ref))).toEqual([]);
 	return { ...made, data: out, doc: await PDFDocument.load(out) };
 }
 
