@@ -319,7 +319,7 @@ export function inflate(data: Uint8Array, check = false): Decoded {
 		new Unzlib((chunk) => {
 			if (chunk.length) parts.push(chunk);
 			size += chunk.length;
-			if (size > LARGEST) throw new Error('Too large');
+			if (size > LARGEST) throw new RangeError();
 		});
 	const small = body.length * DENSEST <= LARGEST;
 	try {

@@ -122,6 +122,17 @@ test('PDF form maker: finds the blanks, takes a field from the keyboard, and oth
 	await button(page, 'Find empty boxes and lines').click();
 	const list = page.getByRole('region', { name: 'Fields on this page' });
 	await expect(list.getByRole('listitem')).toHaveCount(10);
+	const details = page.getByRole('region', { name: 'Selected field' });
+
+	// All buttons of a question are renamed together. One can move to a question of its own, and back.
+	await list.getByRole('button', { name: /All day$/ }).click();
+	await details.getByLabel('Question name').fill('Time');
+	await expect(list.getByRole('button', { name: /^Time/ })).toHaveCount(3);
+	const question = details.getByRole('combobox', { name: 'Part of the question' });
+	await question.selectOption({ label: 'A new question' });
+	await expect(list.getByRole('button', { name: /^Time/ })).toHaveCount(2);
+	await question.selectOption({ label: 'Time' });
+	await expect(list.getByRole('button', { name: /^Time/ })).toHaveCount(3);
 
 	// One more, without a pointer: choose the kind, go to the page, move and press Enter.
 	await page.getByRole('radio', { name: 'Drop-down' }).check();
@@ -129,7 +140,6 @@ test('PDF form maker: finds the blanks, takes a field from the keyboard, and oth
 	await paper.focus();
 	for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowUp');
 	await page.keyboard.press('Enter');
-	const details = page.getByRole('region', { name: 'Selected field' });
 	await details.getByLabel('Name', { exact: true }).fill('Plot');
 	await details.getByLabel('Answers, one on each line').fill('North\nSouth');
 	await details.getByRole('checkbox', { name: 'Must be filled in' }).check();
@@ -292,6 +302,7 @@ test('Compare Word documents: words, tables, moves and formatting, in a report',
 	await expect(page.getByText('tracked change', { exact: false }).first()).toBeVisible();
 	await button(page, 'Next').click();
 	await expect(text.locator('[data-change]').first()).toBeFocused();
+	await expect(page.getByText('1 of 10', { exact: true })).toBeVisible();
 	await tidy(page);
 	const report = await save(page, 'Save report');
 	expect(report.name).toMatch(/\.html$/);

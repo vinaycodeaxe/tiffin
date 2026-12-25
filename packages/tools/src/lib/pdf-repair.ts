@@ -156,7 +156,7 @@ function readEntries(bytes: Uint8Array, from: number, to: number, context: PDFCo
 		const opens = bytes[value] === 0x5b || bytes[value] === 0x28 || bytes[value] === 0x3c;
 		const close = opens ? skipNested(bytes, value, to) : -1;
 		try {
-			if (opens && close < 0) throw new Error('Never closes');
+			if (opens && close < 0) throw new RangeError();
 			const key = parse(bytes, i, end, context);
 			const item = parse(bytes, value, close > 0 ? close : to, context);
 			if (key instanceof PDFName && item !== PDFNull) entries.set(key, item);
