@@ -298,7 +298,8 @@ export class PrintRecolourer {
 	page(page: PDFPage, index: number, { swap, base = 0, paper = false }: { swap: boolean; base?: number; paper?: boolean }) {
 		const { box } = visiblePage(page, index);
 		const leaf = page.node;
-		const { bytes } = joinContents(leaf.Contents());
+		const { bytes, missing } = joinContents(leaf.Contents());
+		if (missing) throw new Error('Unreadable content');
 		const resources = leaf.Resources();
 		const annots = leaf.Annots();
 		const style: Style = { swap, base, behindText: new Set(), backdrop: new Set(), fullPage: new Set(), key: swap ? base.toFixed(3) : '' };
