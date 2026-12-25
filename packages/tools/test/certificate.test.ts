@@ -184,7 +184,7 @@ describe('SSL certificate decoder', () => {
 	it('never calls a signature valid that OpenSSL refuses, nor one wrong that it accepts', async () => {
 		const algorithm = (id: string, ...rest: Bytes[]) => seq(oid(id), ...rest);
 		const [sha256, sha384, rsa256] = [algorithm(ALG.sha256), algorithm(ALG.sha384), algorithm('1.2.840.113549.1.1.11', der(5))];
-		const build = (inner: Buffer, sign: (tbs: Buffer) => Buffer, { outer = inner, key = spki(keys.publicKey), unused = 0 } = {}) => {
+		const build = (inner: Buffer, sign: (tbs: Buffer) => Buffer, { outer = inner, key = spki(keys.publicKey), unused = 0 }: { outer?: Buffer; key?: Buffer; unused?: number } = {}) => {
 			const tbs = seq(der(0xa0, int(2)), int(1), inner, cn('x'), seq(utc('260101000000Z'), utc('270101000000Z')), cn('x'), key);
 			return seq(tbs, outer, der(3, Buffer.from([unused]), sign(tbs)));
 		};

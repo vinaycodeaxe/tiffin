@@ -184,7 +184,7 @@ describe('reading spreadsheets', () => {
 		const book = new Uint8Array(await workbook({ S: [['a']] }).blob.arrayBuffer());
 		const zip = zipSync({ ...unzipSync(book), 'xl/media/image1.png': new Uint8Array(12 * 1048576) }).slice();
 		// The ZIP's directory says that the 12 MB part, its last, is empty.
-		const entry = Buffer.from(zip.buffer).lastIndexOf('PK\x01\x02', undefined, 'latin1');
+		const entry = Buffer.from(zip.buffer).lastIndexOf('PK\x01\x02');
 		new DataView(zip.buffer).setUint32(entry + 24, 0, true);
 		await expect(readBook(file('bomb.xlsx', '', zip), { bytes: 1048576 })).rejects.toThrow(/past 2,000,000 cells/);
 	});
