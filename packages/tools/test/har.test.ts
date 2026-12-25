@@ -70,7 +70,7 @@ describe('HAR cleaner', () => {
 		// A support team needs these to find the request in its logs.
 		expect(headers[8]!.value).toBe('3f2b1c9a-77d0-4a1e-9b52-0c5d8e1f2a3b');
 		expect(headers[9]!.value).toContain('4bf92f3577b34da6a3ce929d0e0e4736');
-		expect(removed(report).headers).toEqual({ Authorization: 1, 'Proxy-Authorization': 1, 'X-Api-Key': 1, 'x-amz-security-token': 1, 'X-CSRF-Token': 1, 'Ocp-Apim-Subscription-Key': 1 });
+		expect(removed(report).headers).toEqual({ Authorization: 1, 'Proxy-Authorization': 1, 'X-Api-Key': 1, 'x-amz-security-token': 1, 'X-CSRF-Token': 1, 'Ocp-Apim-Subscription-Key': 1, 'sec-websocket-protocol': 1 });
 		expect(report.kept.headers.map((h) => h.name)).toContain('x-goog-authuser');
 	});
 
@@ -96,6 +96,128 @@ describe('HAR cleaner', () => {
 		expect(urls[3]!.url).toBe(`https://example.com/reset-password/${REMOVED}/form`);
 		expect(urls[4]!.url).toBe(`https://example.com/shop;jsessionid=${REMOVED}?sort=name`);
 		expect(decodeURIComponent(urls[5]!.url)).toBe(`https://example.com/g?variables={"city":"Pune","apiKey":"${REMOVED}"}&op=list`);
+	});
+
+	const HEX = '3f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c';
+	const ID = '550e8400-e29b-41d4-a716-446655440000';
+	/** As Chrome lists the fields of an address: still encoded. */
+	const chrome = (url: string) => (url.split('#')[0]!.split('?')[1] ?? '').split('&').filter(Boolean).map((f) => pair(f.split('=')[0]!, f.split('=').slice(1).join('=')));
+	/** The address of the first request, once it's clean everywhere it was repeated. */
+	const address = (url: string, options = all) => {
+		const { text } = clean([{ url, query: chrome(url), headers: [pair('Referer', url)], redirect: url }], options);
+		const { request, response } = JSON.parse(text).log.entries[0];
+		expect([request.headers[0].value, response.redirectURL], url).toEqual([request.url, request.url]);
+		return { url: request.url as string, text };
+	};
+
+	it('removes codes from paths and addresses, and nothing around them', () => {
+		// ‹…› marks what has to go. The rest of the address has to stay as it is.
+		for (const marked of [
+			`https://a.example/password/‹${HEX}›`, `https://a.example/login/email/‹${HEX}›`, `https://a.example/sign-in/‹${HEX}›`, `https://a.example/passwordless/‹${HEX}›`, `https://a.example/sso/‹${HEX}›`, `https://a.example/join/‹${HEX}›`,
+			'https://acme.okta.com/welcome/‹XE6wE17zmphl3KqAPFxO›', 'https://a.example/users/log-in/‹SFMyNTY3ZjlhOGI3YzZkNWU0ZjNhMmIx›', `https://a.example/t/‹${HEX}›/reset`, `https://a.example/verify?‹${HEX}›`, `https://a.example/verify#‹${HEX}›`,
+			`https://calendar.google.com/calendar/ical/asha%40gmail.com/private-‹${HEX}›/basic.ics`, `https://a.example/12345678/orders/‹${HEX}›`, `https://a.example/files/statement-‹${HEX}›.pdf`, `https://a.example/x/‹${SECRET}xYz›/view`, `https://a.example/i/‹${ID}›/confirm`,
+			'https://a.example/verify/sms/‹482913›', 'https://a.example/otp/‹482-913›', 'https://a.example/verify?‹482913›', 'https://a.example/verify?code=‹482913›&lang=en', 'https://a.example/invite/‹aB3xK9›', 'https://a.example/activate/‹X7K9-Q2M4›',
+			`https://a.example/#/reset/‹${HEX}›?tab=2`, 'https://a.example/#!/confirm?otp=‹482913›', `https://hooks.zapier.com/hooks/catch/123456/‹b1x9k2q›/`, `https://webhook.site/‹${ID}›`, 'https://api.telegram.org/‹bot123456789%3AAAE-abcdefghijklmnopqrstuvwxyz12345›/getMe',
+			'https://‹asha:p@ssw0rd99›@a.example/x', 'https://a.example/?pw=‹hunter2›&user%5Bpass%5D=‹hunter2›', 'https://a.example/cart;PHPSESSID=‹k3l4›?x=1', `https://photos.example/share/‹${HEX}›/photo.jpg`
+		]) expect(address(marked.replace(/[‹›]/g, '')).url).toBe(marked.replace(/‹[^›]*›/g, REMOVED));
+	});
+
+	it('looks inside addresses that are values of others, however they are encoded', () => {
+		const e = encodeURIComponent;
+		for (const [before, inner, after] of [
+			['https://a.example/?next=', 'https://b.example/home?access_token=ab12cd', ''], ['https://a.example/?continue=', e(`https://b.example/reset-password/${HEX}`), '&page=3'], ['https://a.example/go?u=', e('https://b.example/verify?otp=482913&x=1'), '&page=3'],
+			['https://a.example/?u=', e(`https://b.example/?u=${e(`https://c.example/?r=${e('/verify?otp=482913')}`)}`), ''], ['https://a.example/?u=', e('https://asha:hunter2@b.example/'), ''], ['https://a.example/L0/', 'https:%2F%2Fb.example%2Freset%3Fotp=482913', '/1/x'],
+			['https://a.example/#data=', e(`user=1&hash=${HEX}`), ''], ['https://a.example/?q=', e('{"json":{"password":"hunter2","page":1}}'), '']
+		] as const) {
+			const secret = /ab12cd|3f9a[\da-f]{28}|482913|asha(?::|%3A|%253A)hunter2|hunter2/;
+			// Only the secret changes: how the rest is encoded doesn't.
+			expect(address(before + inner + after).url).toBe(before + inner.replace(secret, REMOVED) + after);
+		}
+		const { text } = clean([{ responseHeaders: [pair('Refresh', '0; url=https://b.example/cb?access_token=ab12cd')], extra: { _initiator: { url: 'https://a.example/?next=https://b.example/cb?token=ab12cd' } } }], all, { pages: [{ title: 'Shop - https://b.example/verify/482913' }] });
+		expect(text).not.toMatch(/ab12cd|482913/);
+		expect(text).toContain(`0; url=https://b.example/cb?access_token=${REMOVED}`);
+	});
+
+	it('leaves ordinary addresses and headers alone, and never takes a site’s name for a secret', () => {
+		const urls = `https://shop.example.com/products/iphone-15-pro-max-256gb?variant=44012345678901
+			https://www.flipkart.com/samsung-galaxy-s24-ultra-256-gb/p/itmf5c2d3e4b6a78?marketplace=FLIPKART
+			https://www.amazon.in/dp/B0CQYGF1QY/ref=sr_1_3?keywords=lunch+box&qid=1703500000&sr=8-3
+			https://www.bbc.com/news/articles/c4g2x9q7z1eo
+			https://www.nytimes.com/2024/12/25/world/asia/india-monsoon-crops-2024.html
+			https://hi.wikipedia.org/wiki/%E0%A4%AE%E0%A5%81%E0%A4%82%E0%A4%AC%E0%A4%88
+			https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Noto+Sans&display=swap
+			https://fonts.gstatic.com/s/roboto/v30/KFOmCnqEu92Fr1Mu4mxKKTU1Kg.woff2
+			https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js
+			https://shop.example.com/_next/static/chunks/app/reset-password/%5Btoken%5D/page-3f9a8b7c6d5e4f3a.js
+			https://shop.example.com/_next/static/V1StGXR8_Z5jdHi6B-myT/_buildManifest.js
+			https://shop.example.com/media/catalog/product/cache/${HEX}/i/m/image_1.jpg
+			https://shop.example.com/style.css?${HEX}
+			https://www.google.com/maps/vt/pb=!1m4!1m3!1i12!2i2925!3i1816!2m3!1e0!2sm!3i420120488!3m17!2sen!3sIN!5e18
+			https://api.example.com/auth/v2beta1/realms/acme-prod/protocol/openid-connect/certs
+			https://api.example.com/v1/orders/${ID}/items/507f1f77bcf86cd799439011?page=2
+			https://shop.example.com/login?next=%2Fcart%3Fstep%3D2
+			https://shop.example.com/pin-code/411001?pincode=411001&code=IN&token_type=bearer
+			https://shop.example.com/graphql?operationName=GetCart&variables=%7B%22id%22%3A12%7D
+			https://video.example.com/dash/video-avc1-1080p-6/seg-12-v1-a1.m4s
+			https://www.google-analytics.com/g/collect?v=2&tid=G-ABC123DEF4&cid=123456789.1703500000&dl=https%3A%2F%2Fshop.example.com%2F&dt=Lunch%20boxes`.split(/\s+/);
+		const headers = [pair('x-app-version', '4.12.0-build.1234'), pair('x-served-by', 'cache-bom4738-BOM, cache-fra-eddf8230045-FRA'), pair('content-type', 'multipart/form-data; boundary=----WebKitFormBoundary7MA4YWxkTrZu0gW'), pair('sec-websocket-protocol', 'graphql-ws, soap'), pair('access-control-allow-credentials', 'true')];
+		const { text, report } = clean([...urls.flatMap((url) => [{ url, query: chrome(url), headers }, { url, query: [...new URL(url).searchParams].map(([n, v]) => pair(n, v)) }]), {
+			// Each of these once wiped the site's own address out of the whole file.
+			content: { mimeType: 'application/json', text: '{"token_endpoint":"https://api.example.com/v1/","session":"https://shop.example.com/","csrf":"shop.example.com"}' }
+		}, { content: { mimeType: 'text/javascript', text: `gtag('config','G-1',{'cookie_domain':'example.com'})` } }]);
+		expect(report.removed.map((r) => r.group)).toEqual(['responses']);
+		const { entries } = JSON.parse(text).log;
+		expect(entries.slice(0, -2).map((e: { request: { url: string } }) => e.request.url)).toEqual(urls.flatMap((url) => [url, url]));
+		expect(entries[0].request.headers).toEqual(headers);
+		expect(report.sites).toBe(new Set([...urls, 'https://example.com/'].map((url) => new URL(url).host)).size);
+		// An ID or a short code can be harmless, so these are listed with a Remove button instead.
+		expect(report.kept.paths.map((p) => p.name)).toEqual(expect.arrayContaining(['/orders/…', '/items/…', '/p/…', '/articles/…']));
+	});
+
+	it('finds tokens in lists, such as the protocols of a WebSocket', () => {
+		for (const [value, cleaned] of [
+			[`token, ${HEX}`, `token, ${REMOVED}`], ['bearer, hunter2', `bearer, ${REMOVED}`], [`v1, ${SECRET}`, `v1, ${REMOVED}`], ['realtime, openai-insecure-api-key.ek_68af296e8e408191a1120ab6383263c2, openai-beta.realtime-v1', `realtime, openai-insecure-api-key.ek_${REMOVED}, openai-beta.realtime-v1`],
+			['base64url.bearer.authorization.k8s.io.ZXlKaGJHY2lPaUpTVXpJMU5pSjkuZXlKemRXSWlPaUpoYzJoaEluMC5jMmxuYm1GMGRYSmw, v4.channel.k8s.io', `base64url.bearer.authorization.k8s.io.${REMOVED}, v4.channel.k8s.io`]
+		] as const) for (const name of ['Sec-WebSocket-Protocol', 'X-Thing']) expect(JSON.parse(clean([{ headers: [pair(name, value)] }]).text).log.entries[0].request.headers[0].value, value).toBe(cleaned);
+		for (const value of ['asha:hunter2pw', 'Basic dXNlcjpwYXNz']) expect(clean([{ headers: [pair('X-Authorization', value)] }]).text).not.toMatch(/hunter2pw|dXNlcjpwYXNz/);
+	});
+
+	it('removes everything it lists for review when asked', () => {
+		const url = `https://a.example/orders/${ID}?filter%5Bphone%5D=9876543210&First+Name=Asha&a%3Ab=x1`;
+		const entries: Parts[] = [{ url, query: chrome(url), headers: [pair('Referer', `https://a.example/?Last+Name=Rao&u=${encodeURIComponent('https://b.example/?city=Pune')}`), pair('X-Shop', 'north')] }];
+		const { kept } = clean(entries).report;
+		expect(kept.fields.map((f) => f.name).sort()).toEqual(['First Name', 'Last Name', 'a:b', 'city', 'filter[phone]', 'u']);
+		expect([...kept.paths, ...kept.headers].map((k) => k.name)).toEqual(['/orders/…', 'x-shop']);
+		for (const { name } of [...kept.fields, ...kept.paths, ...kept.headers]) {
+			const again = clean(entries, { ...all, names: [name] }).report.kept;
+			expect([...again.fields, ...again.paths, ...again.headers].map((k) => k.name), name).not.toContain(name);
+		}
+		const { text } = clean(entries, { ...all, names: [...kept.fields, ...kept.paths, ...kept.headers].map((k) => k.name) });
+		expect(text).not.toMatch(/9876543210|Asha|Rao|x1|Pune|550e8400|north/);
+	});
+
+	it('searches for text in every way a browser or a site writes it, and removes all of them', () => {
+		const b64 = (s: string) => Buffer.from(s).toString('base64');
+		const coded = (s: string) => [...s].map((c) => `&#${c.codePointAt(0)};`).join('');
+		const e = encodeURIComponent;
+		for (const [typed, forms] of Object.entries({
+			"D'Souza": ['D%27Souza', 'D&#039;Souza', 'D’Souza', 'D\\u2019Souza', 'd%2527souza', "D\\'Souza"],
+			'asha@example.com': [e(e('asha@example.com')), 'asha&#64;example.com', coded('asha@example.com'), 'asha\\u0040example.com', b64('{"email":"asha@example.com"}'), '<a data-cfemail="5a3b29323b1a3f223b372a363f74393537">'],
+			'Asha Rao': ['Asha%2520Rao', 'asha+rao', 'Asha&nbsp;Rao', 'asha-rao', 'Asha\\u00a0Rao', 'Asha%2BRao'], 'José': ['Jos%C3%89', 'Jos&eacute;', 'Jose\u0301', 'jos\\u00e9'],
+			'आशा': ['\\u0906\\u0936\\u093e', e('आशा'), coded('आशा'), b64('नाम: आशा')], '+91 98765 43210': ['9876543210', '%2B91-98765-43210', '98765&nbsp;43210'], 'müller.de': ['xn--mller-kva.de'], 'C:\\Users\\asha': ['C%3A%5CUsers%5Casha', 'C:\\\\Users\\\\asha']
+		})) for (const form of forms) {
+			const entries: Parts[] = [{ content: { mimeType: 'text/html', text: `x ${form} y` } }, { extra: { _note: `x ${form} y` } }];
+			expect(countText(clean(entries, keep).text, typed), `${typed} in ${form}`).toBe(2);
+			const gone = clean(entries, { ...keep, phrases: [typed] });
+			expect(countText(gone.text, typed), `${typed} after removing ${form}`).toBe(0);
+			expect(removed(gone.report).elsewhere?.['Text you entered'], form).toBe(2);
+		}
+		// The placeholder isn't something people have to look for.
+		const { text } = clean([{ url: 'https://example.com/?token=abc123' }], { ...all, phrases: ['Remo'] });
+		expect([countText(text, 'Remo'), countText(text, 'Ved')]).toEqual([0, 0]);
+		expect(JSON.parse(text).log.entries[0].request.url).toBe(`https://example.com/?token=${REMOVED}`);
+		const listed = clean([{ url: `https://example.com/?u=${e(`https://b.example/?to=${e('asha+rao@example.com')}`)}`, content: { mimeType: 'text/html', text: 'asha&#64;example.com icon@2x.png' } }], keep);
+		expect(listed.report.kept.emails.map((m) => m.name).sort()).toEqual(['asha+rao@example.com', 'asha@example.com']);
 	});
 
 	it('follows a removed value into referrers, HTTP/2 paths, stacks, titles, comments and other sites', () => {
@@ -173,6 +295,23 @@ describe('HAR cleaner', () => {
 		expect(log[1].response.content.text).toBe(`<div data-csrf-token="${REMOVED}" class="token-list">x</div><script nonce="${REMOVED}">window.API_KEY = '${REMOVED}'; let page = "home";</script>`);
 		expect(log[2]._headersText).toBe(`GET / HTTP/1.1\r\nHost: example.com\r\nCookie: ${REMOVED}\r\nX-Auth-Token: ${REMOVED}\r\nAccept: text/html`);
 		expect(log[3].request.headers[0].value).toBe(`{"clientSecret":"${REMOVED}","region":"in"}`);
+	});
+
+	it('finds named secrets however a page, a script or an answer writes them', () => {
+		const amp = (s: string) => s.replace(/"/g, '&quot;');
+		const page = (text: string, mimeType = 'text/html') => ({ content: { mimeType, text } });
+		for (const text of [
+			'<input type="hidden" id="field-3" name="csrf_token" value="ab12cd34ef">', `<div data-page="${amp('{"props":{"auth":{"api_token":"ab12cd34ef"},"n":1}}')}"></div>`, '{"token":{"value":"ab12cd34ef","ttl":9}}', '{"refresh_token":["ab12cd34ef"]}', '{"otp":{"value":12345678}}',
+			'localStorage.setItem("access_token", "ab12cd34ef")', 'xhr.setRequestHeader("X-Api-Key","ab12cd34ef")', 'const token = `ab12cd34ef`;', `h['X-CSRF-Token'] = 'ab12cd34ef'`, 'JSON.parse("{\\u0022access_token\\u0022:\\u0022ab12cd34ef\\u0022}")', '<textarea name="api_key">ab12cd34ef</textarea>', '<Password><![CDATA[ab12cd34ef]]></Password>',
+			'<meta http-equiv="refresh" content="0; url=https://example.com/cb?access_token=ab12cd34ef">', `<input type="hidden" name="SAMLResponse" value="ab12cd34ef${'PHNhbWxw'.repeat(1200)}">`, JSON.stringify({ html: '<input name="_token" value="ab12cd34ef">' }), '<a href="/cb?a=1&amp;otp=12345678">', '{"url":"https:\\/\\/a.example\\/verify\\/12345678"}',
+			`{"data":"${btoa('{"access_token":"ab12cd34ef"}')}"}`, '<div data-state="%7B%22access_token%22%3A%22ab12cd34ef%22%7D">'
+		]) expect(clean([page(text)], keep).text, text.slice(0, 90)).not.toMatch(/ab12cd34ef|12345678|eyJhY2Nlc3/);
+		// Browsers keep pages in other alphabets as base64.
+		const latin = clean([{ content: { mimeType: 'text/html; charset=iso-8859-1', encoding: 'base64', text: btoa('caf\u00e9 <input name="csrf" value="ab12cd34ef">') } }, { content: { mimeType: 'application/pdf', encoding: 'base64', text: btoa('%PDF-1.7\n\x00\x01') } }], keep);
+		expect(JSON.parse(latin.text).log.entries[0].response.content).toEqual({ mimeType: 'text/html; charset=iso-8859-1', text: `café <input name="csrf" value="${REMOVED}">` });
+		expect(latin.report.files).toBe(1);
+		for (const same of ['{"token_type":"Bearer","password_hint":"pet","total_tokens":12,"code":"IN","cookie_domain":"example.com"}', '<a id="forgot-password" href="/password/forgot">Forgot password?</a><input name="page" value="ab12cd34ef">', 'throw Error("Unexpected token: " + type);let isSecret=!0', '.a{background:url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")}'])
+			expect(JSON.parse(clean([page(same)], keep).text).log.entries[0].response.content.text).toBe(same);
 	});
 
 	it('finds secrets in XML answers and in forms with several parts', () => {
@@ -349,11 +488,12 @@ describe('HAR cleaner', () => {
 
 	it('stays quick on large and awkward text', () => {
 		const start = process.cpuUsage();
-		const awkward = ['<input ', '&#92;', '%5C', '"a":"', 'a=', '://', '\\', '"a"   ', 'a'.repeat(500), 'token="', '/auth', 'a.', ' ', '-----BEGIN PRIVATE KEY-----', 'Bearer ', 'a@'];
+		const awkward = ['<x><![CDATA[', '"token":{', '\\/\\/a', '/reset/a1', '<input ', '&#92;', '%5C', '"a":"', 'a=', '://', '\\', '"a"   ', 'a'.repeat(500), 'token="', '/auth', 'a.', ' ', '-----BEGIN PRIVATE KEY-----', 'Bearer ', 'a@'];
 		clean([
 			{ post: { mimeType: 'application/json', text: JSON.stringify({ password: '\\\\"\'\\ \\abc12345' }) } },
 			...awkward.map((part) => ({ content: { mimeType: 'text/html', text: `abc12345 ${part.repeat(Math.ceil(200_000 / part.length))}` } })),
 			{ url: `https://example.com/?${'a%253D'.repeat(20_000)}` },
+			{ url: `https://example.com/${'a1/'.repeat(20_000)}?u=${'https://e.com/?u='.repeat(5000)}`, headers: [pair('x-list', 'token, a1B2c3, '.repeat(5000))] },
 			{ content: { mimeType: 'image/png', encoding: 'base64', text: 'QUJD+0a/'.repeat(500_000) } }
 		], keep);
 		const { user, system } = process.cpuUsage(start);

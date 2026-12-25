@@ -57,6 +57,39 @@ describe('reading a command like a shell', () => {
 		expect(parseCurl('curl.exe -X PUT `\n  https://example.com/x').method).toBe('PUT');
 	});
 
+	it('tells the shells apart by signs outside quotes, not by what is in the data', () => {
+		for (const [command, body] of [
+			// JSON, sed and grep can have a caret and a quote in Bash.
+			[`curl -s '${url}' -d '{"user":"asha"}' | sed -E 's/.*"token":"([^"]+)".*/\\1/'`, '{"user":"asha"}'],
+			[`curl '${url}' -d '{"a":2,"op":"^","b":3}'`, '{"a":2,"op":"^","b":3}'], [`curl ${url} -d '{"note":"a ^"}' -H "X: ^"`, '{"note":"a ^"}'],
+			[`curl "${url}" -d a | grep ^"HTTP"`, 'a'], [`curl ${url} -d 'it'\\''s "^"'`, `it's "^"`], [`curl ${url} --data-raw $'it\\'s ^"x"'`, `it's ^"x"`], [`curl ${url} -d 'It''s'`, 'Its'],
+			['curl ' + url + ' -d "use \\`npm\\` and it\\`s fine"', 'use `npm` and it`s fine'],
+			// Windows' own prompts, and curl.exe with paths and quotes that Bash would change.
+			[`C:\\Users\\asha>curl ${url} -d "{\\"a\\":1}"`, '{"a":1}'], [`curl.exe ${url} -H "X: \\"1\\"" -d @C:\\data\\a.json`, '<C:\\data\\a.json>'],
+			// curl.exe and backslashes at the ends of lines mean Bash on Windows.
+			[`curl.exe ${url} \\\n -d 'It''s'`, 'Its']
+		] as const) {
+			const r = parseCurl(command);
+			expect(text(r), command).toBe(body);
+			expect(r.url, command).toBe(url);
+		}
+		expect(notes(parseCurl(`curl "${url}?q=%E0%A4%86" ^\n -H "X: %TOKEN%"`))).toBe('Fill in %TOKEN%. A shell would replace these before running curl.');
+		expect(notes(parseCurl(`curl "${url}" ^\n -d a > out.json`))).toContain('instead of saving it');
+	});
+
+	it('reads PowerShell quotes, backtick escapes and blocks of lines', () => {
+		for (const [command, body] of [
+			[`curl.exe ${url} -d 'It''s'`, "It's"], [`curl ${url} \`\n  -d 'It''s'`, "It's"], [`PS C:\\Users\\asha> curl ${url} -d 'It''s'`, "It's"],
+			['curl.exe ' + url + ' -d "costs `$5"', 'costs $5'], ['curl ' + url + ' -d "{`"a`":1}"', '{"a":1}'], [`curl.exe ${url} -d "{""a"":1}"`, '{"a":1}'],
+			['curl.exe ' + url + ' -d "a`nb`tc``"', 'a\nb\tc`'], ['curl.exe ' + url + ' -d `@C:\\data\\a.json', '<C:\\data\\a.json>'],
+			[`curl.exe ${url} -d @'\n{"a":"It's"}\n'@ -X POST`, `{"a":"It's"}`], [`curl.exe ${url} -d @"\n{"a":"$name", "b":"\`$5"}\n"@`, '{"a":"$name", "b":"$5"}'],
+			// Windows' own PowerShell needs a backslash before each quote, and version 7.3 doesn't.
+			[`curl.exe ${url} -d '{"a":"say \\"hi\\""}'`, '{"a":"say \\"hi\\""}'], [`curl.exe ${url} -d '{\\"a\\":\\"say \\\\\\"hi\\\\\\"\\"}'`, '{"a":"say \\"hi\\""}']
+		] as const) expect(text(parseCurl(command)), command).toBe(body);
+		expect(notes(parseCurl(`curl.exe ${url} -H "Authorization: Bearer $env:TOKEN" 2>$null`))).toBe('Fill in $env:TOKEN. A shell would replace these before running curl.');
+		for (const cut of [`curl.exe ${url} -d 'It''s`, `curl.exe ${url} -d @'\n{}`, `curl.exe ${url} -d @"\n{}`]) expect(() => parseCurl(cut), cut).toThrow(/never closed/);
+	});
+
 	it('skips what comes before curl and says what it left out after it', () => {
 		expect(parseCurl(`$ curl ${url}`).url).toBe(url);
 		expect(parseCurl(`cd /tmp && export A=1\ncurl ${url}`).url).toBe(url);
@@ -65,6 +98,7 @@ describe('reading a command like a shell', () => {
 		expect(notes(parseCurl(`curl ${url} 2>/dev/null`))).not.toMatch(/saving|first command/);
 		expect(notes(parseCurl(`curl ${url}\ncurl ${url}/2`))).toContain('Only the first command');
 		expect(parseCurl(`curl ${url} # get it`).url).toBe(url);
+		expect(notes(parseCurl(`curl ${url} -d @- < body.json \\`))).toBe('The command reads its body from another program. Add the body yourself.');
 		// Commands often lose their backslashes when pasted.
 		expect(parseCurl(`curl ${url}\n  -X DELETE`).method).toBe('DELETE');
 	});
@@ -129,6 +163,29 @@ describe('options', () => {
 		expect(parseCurl(`curl ${url} --url-query q=1 --url-query +raw%20`).url).toBe(`${url}?q=1&raw%20`);
 	});
 
+	it('sends what curl sends when part of the request comes from elsewhere or is switched off', () => {
+		const form = 'application/x-www-form-urlencoded';
+		const request = (rest: string) => {
+			const { method, headers: list, body, auth } = parseCurl(`curl ${url} ${rest}`);
+			return { method, headers: Object.fromEntries(list), body: body && text({ body } as CurlRequest), auth: auth?.user };
+		};
+		// Checked against curl 8.14 itself.
+		const checked: [rest: string, wanted: { method?: string; body?: string; auth?: string }, headers?: Record<string, string>][] = [
+			[`-H 'Content-Type:' --data-binary @file.bin`, { method: 'POST', body: '<file.bin>' }, {}], [`-H 'Content-Type:' --json '{}'`, { body: '{}' }, { Accept: 'application/json' }],
+			['-d @-', { method: 'POST', body: '' }, { 'Content-Type': form }], ['--json @-', { method: 'POST', body: '' }],
+			[`--data-urlencode 'a@b=c d'`, { method: 'POST', body: 'a@b=c+d' }], ['--data-urlencode n@file.txt', { method: 'POST', body: 'n=' }],
+			[`-d a=1 --json '{}'`, { body: 'a=1{}' }], [`-d '' -d b`, { body: 'b' }],
+			[`-H 'User-Agent: mine' -A other -H 'Cookie: a=1' -b b=2`, {}, { 'User-Agent': 'mine', Cookie: 'a=1' }], [`-A one -A ''`, {}, {}],
+			[`-u me:pw -H 'Authorization: Bearer x'`, { auth: undefined }, { Authorization: 'Bearer x' }], ['-u me:pw --oauth2-bearer x', { auth: undefined }, { Authorization: 'Bearer x' }]
+		];
+		for (const [rest, wanted, list] of checked) {
+			expect(request(rest), rest).toMatchObject(wanted);
+			if (list) expect(request(rest).headers, rest).toEqual(list);
+		}
+		expect(notes(parseCurl(`curl ${url} -A ''`))).toContain('“User-Agent:” only stops curl');
+		expect(parseCurl(`curl -G -d @- ${url}`).url).toBe(url);
+	});
+
 	it('takes a value from the rest of a short option, and never mistakes one for the address', () => {
 		const r = parseCurl(`curl -sSLXPOST -m5 -uuser:pass --cacert ca.pem ${url} -o out.txt`);
 		expect(r).toMatchObject({ method: 'POST', url, follow: true, timeout: 5, auth: { user: 'user', password: 'pass' } });
@@ -164,12 +221,29 @@ describe('options', () => {
 			kind: 'form',
 			fields: [
 				{ name: 'name', text: 'Asha' }, { name: 'cut', text: 'a' }, { name: 'photo', file: '/tmp/p.png', filename: 'p.png', type: 'image/png' },
-				{ name: 'doc', file: 'a;b.txt', filename: 'x "y".txt' }, { name: 'in', file: 'note.txt', inline: true }, { name: 't', text: 'x', type: 'text/plain;charset=utf-8' },
+				{ name: 'doc', file: 'a;b.txt', filename: 'x "y".txt', type: 'text/plain' }, { name: 'in', file: 'note.txt', inline: true }, { name: 't', text: 'x', type: 'text/plain;charset=utf-8' },
 				{ name: 'raw', text: '@a;b' }
 			]
 		});
 		expect(r.headers).toEqual([]);
 		expect(notes(r)).toContain('-F cut at the first semicolon');
+	});
+
+	it('gives form files the types curl gives them, and says which parts it left out', () => {
+		const field = (value: string) => {
+			const r = parseCurl(`curl ${url} -F '${value}'`);
+			return { ...(r.body?.kind === 'form' ? r.body.fields[0] : {}), notes: notes(r) };
+		};
+		expect(field('f=@/tmp/P.PNG')).toMatchObject({ file: '/tmp/P.PNG', type: 'image/png' });
+		expect(field('f=@a.png;filename=b.pdf')).toMatchObject({ type: 'application/pdf' });
+		expect(field('f=@data.constructor')).toMatchObject({ type: 'application/octet-stream' });
+		expect(field('f=<page.html')).toMatchObject({ inline: true, type: 'text/html' });
+		expect(field('f=<note.txt')).toEqual({ name: 'f', file: 'note.txt', inline: true, notes: '' });
+		expect(field('f=@a.png, b.png')).toMatchObject({ file: 'a.png', type: 'image/png', notes: '-F f: “b.png” was left out.' });
+		expect(field('f=@-;filename=x.bin')).toMatchObject({ text: '', filename: 'x.bin', notes: 'The command reads its body from another program. Add the body yourself.' });
+		// Spaces around a value count only inside quotes.
+		expect(field('f=  a b ')).toMatchObject({ text: 'a b' });
+		expect(field('f="  a b "')).toMatchObject({ text: '  a b ' });
 	});
 });
 
@@ -184,6 +258,34 @@ describe('generated code', () => {
 		expect(init.headers!['X-Q']).toBe('a"b`${c}');
 		expect((await sent(`curl -u 'me:p"w' ${url}`)).init.headers!.Authorization).toBe(`Basic ${btoa('me:p"w')}`);
 		expect((await sent(`curl -u 'me:पास' ${url}`)).init.headers!.Authorization).toBe(`Basic ${Buffer.from('me:पास').toString('base64')}`);
+	});
+
+	it('sends headers in any script as curl does, or says it can’t', async () => {
+		const command = `curl ${url} -H 'X-Name: आशा é' -H 'X-B: b'`;
+		const { headers: list } = (await sent(command)).init;
+		// fetch takes one character per byte, and refuses any above 255.
+		expect(Buffer.from(new Headers(list).get('x-name')!, 'latin1').toString()).toBe('आशा é');
+		// No library takes a name like this.
+		expect(notes(parseCurl(`curl ${url} -H 'X-आ: 1'`))).toContain('left out: X-आ: 1');
+		const made = (id: string) => generateCode(parseCurl(command), id);
+		expect(made('python').code).toContain('"X-Name": "आशा é".encode(),');
+		for (const id of ['java', 'csharp']) {
+			expect(made(id).code, id).not.toContain('आशा');
+			expect(made(id).code, id).toContain('"X-B", "b"');
+			expect(notes(made(id)), id).toMatch(/X-Name[^.]* left out|left out: X-Name/);
+		}
+	});
+
+	it('adds no content type of its own, or says that the library does', async () => {
+		const command = `curl ${url} -X DELETE -H 'Content-Type:' -d 'a=é'`;
+		const { body } = (await sent(command)).init;
+		expect(new Request(url, { method: 'DELETE', body: body as BodyInit }).headers.get('content-type')).toBeNull();
+		expect(new TextDecoder().decode(body as unknown as Uint8Array)).toBe('a=é');
+		expect(notes(generateCode(parseCurl(command), 'ruby'))).toContain('Ruby adds “Content-Type');
+		const part = parseCurl(`curl ${url} -F 'page=<page.html'`);
+		expect(generateCode(part, 'javascript').code).toContain(`{ type: 'text/html' }`);
+		expect(generateCode(part, 'go').code).toContain('"Content-Type": {"text/html"}');
+		expect(notes(generateCode(part, 'ruby'))).toContain('-F page: “type=text/html” was left out.');
 	});
 
 	it('escapes strings by each language’s own rules', () => {
@@ -259,7 +361,8 @@ describe('secrets in a command', () => {
 		expect(hidden.url).toBe(`${url}?api_key=YOUR_API_KEY&page=2`);
 		expect(headers(hidden).Authorization).toBe('Bearer YOUR_TOKEN');
 		expect(text(hidden)).toBe('{"password":"YOUR_PASSWORD","tokens":12,"note":"YOUR_API_KEY"}');
-		expect(secretSummary(found).map((s) => renderMessage(s.where))).toEqual(expect.arrayContaining(['“api_key” in the address', 'The Authorization header', 'The Cookie header', 'The -u sign-in', 'The proxy sign-in', '“password” in the body']));
+		expect(secretSummary(found).map((s) => renderMessage(s.where))).toEqual(expect.arrayContaining(['“api_key” in the address', 'The Authorization header', 'The Cookie header', 'The proxy sign-in', '“password” in the body']));
+		expect(secretSummary(hideSecrets(parseCurl(commands[2]!)).found).map((s) => renderMessage(s.where))).toContain('The -u sign-in');
 	});
 
 	it('finds them inside forms, XML and JSON as text, and keeps everything else', () => {
@@ -273,8 +376,25 @@ describe('secrets in a command', () => {
 		for (const body of ['{"note":"say \\"password\\": \\"x\\""}', '{"a":"\\\\","b":"password"}', '{"password":', '["password","hunter"]', '{"open":"never closed', '<p>password</p>']) expect(hidden(body), body).toBe(body);
 	});
 
+	it('finds keys given as a user’s name, and codes in any address', () => {
+		for (const [command, secret, where] of [
+			[`curl ${url} -u sk_test_${'4eC39HqLyjWDarjtT1zdp7dc'}: -d amount=2000`, 'sk_test_' + '4eC39HqLyjWDarjtT1zdp7dc', 'API key: The -u sign-in'], [`curl ${url} -u aB3dE5fG7hJ9kL1mN2pQ:X`, 'aB3dE5fG7hJ9kL1mN2pQ', 'API key: The -u sign-in'],
+			[`curl ${url} -u ghp_${'abcdefghijklmnopqrstuvwxyz0123456789'}:x-oauth-basic`, 'ghp_abc', 'API key: The -u sign-in'], ['curl https://sk_live_' + '4eC39HqLyjWDarjtT1zdp7dc@api.example.com/x', 'sk_live_4eC39', 'API key: The -u sign-in'], [`curl ${url} -x http://aB3dE5fG7hJ9kL1mN2pQ:@proxy:80`, 'aB3dE5fG7h', 'API key: The proxy sign-in'], [`curl ${url} -x 'http://asha:p@ssw0rd@proxy:80'`, 'ssw0rd', 'Password: The proxy sign-in'],
+			[`curl ${url} -H 'referer: https://example.com/reset?token=ab12cd34ef56'`, 'ab12cd34ef56', 'Sign-in token: The referer header'], [`curl ${url} -H 'Sec-WebSocket-Protocol: bearer, ab12cd34ef56'`, 'ab12cd34ef56', 'Sign-in token: The Sec-WebSocket-Protocol header'],
+			['curl https://hooks.slack.com/services/T01ABCDEF/B01ABCDEF/' + 'abCD1234efGH5678ijKL9012 -d x=1', 'abCD1234efGH', 'One-time code: The address'], [`curl https://discord.com/api/webhooks/123456789012345678/${'aB3dE5fG7h'.repeat(6)} -d x=1`, 'aB3dE5fG7h', 'Sign-in token: The address'],
+			['curl https://api.telegram.org/bot123456789:AAE-abcdefghijklmnopqrstuvwxyz12345/getMe', 'AAE-abc', 'Sign-in token: The address'], ['curl https://example.com/verify/482913', '482913', 'One-time code: The address'],
+			[`curl '${url}?next=https%3A%2F%2Fb.example%2Fcb%3Fotp%3D482913'`, '482913', 'One-time code: “otp” in the address'], [`curl ${url} -d 'a=1&next=https%3A%2F%2Fb.example%2Freset%2F3f9a8b7c6d5e4f3a'`, '3f9a8b7c', 'One-time code: The body'], [`curl ${url} --json '{"to":"https://b.example/?token=ab12cd34ef56"}'`, 'ab12cd34ef56', 'Sign-in token: “token” in the body'], [`curl ${url} -H 'X-Config: {"clientSecret":"ab12cd34ef56"}'`, 'ab12cd34ef56', 'API key: The X-Config header']
+		] as const) {
+			const { found, hidden } = hideSecrets(parseCurl(command));
+			expect(secretSummary(found).map((s) => `${s.label}: ${renderMessage(s.where)}`), command).toContain(where);
+			expect(generateCode(hidden, 'javascript').code, command).not.toContain(secret);
+		}
+		expect(hideSecrets(parseCurl(`curl 'https://a.example/reset/3f9a8b7c6d5e4f3a?next=https%3A%2F%2Fb.example%2F%3Ftoken%3Dab12&x=a%20b#t'`)).hidden.url).toBe('https://a.example/reset/YOUR_CODE?next=https%3A%2F%2Fb.example%2F%3Ftoken%3DYOUR_TOKEN&x=a%20b#t');
+	});
+
 	it('does not cry wolf over variables, placeholders and harmless names', () => {
 		for (const command of [
+			`curl '${url}/users/507f1f77bcf86cd799439011/orders/550e8400-e29b-41d4-a716-446655440000?page=2'`, `curl ${url} -u asha:`, `curl ${url} --json '{"image":"/9j/${'4AAQSkZJRgABAQAAAQABAAD/'.repeat(100)}"}'`, `curl ${url} -d 'image=${'iVBORw0KGgoAAAANSUhEUgAA'.repeat(250)}'`, `curl ${url} -u 'asha@example.com:$PASS'`, `curl ${url} -H 'X-App: shop-web-2024 build/4.12.0'`, `curl ${url} -H 'Referer: https://shop.example.com/products/iphone-15-pro-256gb?page=2'`,
 			`curl ${url} -H "Authorization: Bearer $TOKEN" -u "me:$PASS"`, `curl ${url} -H 'Authorization: Bearer <token>'`, `curl '${url}?api_key=YOUR_API_KEY&code=IN&state=open&key=name'`,
 			`curl ${url} -d '{"max_tokens":100,"token_type":"Bearer","author":"me"}'`, `curl ${url} -H 'Authorization: Bearer {{token}}'`, `curl ${url} -H 'X-Docs: Basic access authentication'`
 		]) expect(hideSecrets(parseCurl(command)).found, command).toEqual([]);
@@ -283,13 +403,14 @@ describe('secrets in a command', () => {
 	it('recognises names in any style, and ambiguous ones by their value', () => {
 		for (const [name, kind] of [
 			['X-Api-Key', 'key'], ['accessToken', 'token'], ['refresh_token', 'token'], ['client-secret', 'key'], ['PHPSESSID', 'session'], ['X-Amz-Signature', 'signature'], ['set-cookie', 'cookie'],
-			['X-CSRF-Token', 'token'], ['Proxy-Authorization', 'token'], ['userPassword', 'password'], ['otp', 'code'], ['SAMLResponse', 'token']
+			['X-CSRF-Token', 'token'], ['Proxy-Authorization', 'token'], ['X-Authorization', 'token'], ['pw', 'password'], ['user[pass]', 'password'], ['contraseña', 'password'], ['verificationCode', 'code'], ['x-user-credentials', 'key'], ['userPassword', 'password'], ['otp', 'code'], ['SAMLResponse', 'token']
 		] as const) expect(secretName(name), name).toBe(kind);
-		for (const name of ['author', 'max_tokens', 'token_type', 'Content-Type', 'page', 'authority', 'keyboard', 'passenger', 'monkey', 'sidebar', 'design']) expect(secretName(name), name).toBeNull();
+		for (const name of ['author', 'max_tokens', 'token_type', 'Content-Type', 'page', 'authority', 'keyboard', 'passenger', 'monkey', 'sidebar', 'design', 'token_endpoint', 'cookie_domain', 'password_hint', 'tokenExpiresAt', 'pincode', 'country_code', 'compass', 'secretary']) expect(secretName(name), name).toBeNull();
 		expect(secretField('code', 'IN')).toBeNull();
 		expect(secretField('code', '4/0AX4XfWh2x9aBcD')).toBe('code');
 		expect(looksRandom('2026-06-10T10:00:00.000Z')).toBe(false);
-		expect(looksRandom('introductory-offers-page')).toBe(false);
+		for (const plain of ['introductory-offers-page', 'samsung-galaxy-s24ultra-256gb', 'addRangeForNextLocation', 'covid19-vaccine-2021-india', '!1m4!1m3!1i12!2i2925!3i1816', '1703500000000.123456789']) expect(looksRandom(plain), plain).toBe(false);
+		for (const random of ['3f9a8b7c6d5e4f3a', 'XE6wE17zmphl3KqAPFxO', 'Hpaavke2-Bsk_FtRRueUg', 'JBSWY3DPEHPK3PXPJBSWY3DP', 'cjld2cjxh0000qzrmn831i7rn', 'qWhZkDnVbSaPeLrUtX']) expect(looksRandom(random), random).toBe(true);
 		expect(secretFormat('AKIAIOSFODNN7EXAMPLE')).toBe('key');
 		expect(secretFormat('-----BEGIN RSA PRIVATE KEY-----\nabc')).toBe('key');
 		expect(secretFormat('plain words')).toBeNull();

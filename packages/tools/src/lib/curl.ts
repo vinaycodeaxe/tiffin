@@ -92,13 +92,13 @@ function ansiString(s: string, i: number): [string, number] {
 	return [out, i + 1];
 }
 
-/** $NAME, ${…}, $(…) or `…` at `i`, kept as written. */
+/** $NAME, ${…}, $(…) or `…` at `i`, kept as written. PowerShell also has $env:NAME. */
 function expansion(s: string, i: number): string | null {
 	if (s[i] === '`') {
 		const end = s.indexOf('`', i + 1);
 		return end < 0 ? null : s.slice(i, end + 1);
 	}
-	const simple = /^\$(?:[a-z_]\w*|\{[^}]*\})/i.exec(s.slice(i, i + 200));
+	const simple = /^\$(?:(?:env:)?[a-z_]\w*|\{[^}]*\})/i.exec(s.slice(i, i + 200));
 	if (simple) return simple[0];
 	if (s[i + 1] !== '(') return null;
 	let depth = 0;
@@ -110,7 +110,56 @@ function expansion(s: string, i: number): string | null {
 	return null;
 }
 
-function bashWords(s: string): Shell {
+/** The inside of "…" in PowerShell, or of @"…"@, which ends differently. A backtick escapes, and two quotes are one. */
+function expandable(s: string, i: number, end: string, unknown: string[]): [string, number] {
+	let out = '';
+	while (i < s.length) {
+		const c = s[i]!;
+		const next = s[i + 1];
+		if (end === '"' && c === '"' && next === '"') {
+			out += '"';
+			i += 2;
+		} else if (s.startsWith(end, i)) return [out, i + end.length];
+		else if (c === '`' && next) {
+			out += ANSI[next] ?? next;
+			i += 2;
+		} else {
+			const variable = c === '$' ? expansion(s, i) : null;
+			if (variable) unknown.push(variable);
+			out += variable ?? c;
+			i += (variable ?? c).length;
+		}
+	}
+	throw unclosed('"');
+}
+
+/** A Windows prompt that was copied along: PS C:\Users\asha> or C:\Users\asha> */
+const PROMPT = /^(?:(PS )[^\n>]*|[a-z]:\\[^\n>]*)>\s*(?=(?:&\s)?\S*curl)/i;
+
+/**
+ * Which shell a command was written for, from signs that only one of them has. They count in the curl command itself and
+ * outside quotes, because JSON and sed scripts can contain anything. Simple commands mean the same in all of them.
+ */
+function shellOf(text: string): 'bash' | 'cmd' | 'powershell' {
+	const prompt = PROMPT.exec(text);
+	if (prompt) return prompt[1] ? 'powershell' : 'cmd';
+	// Each quoted text becomes just its quote. An odd ` in it, which Bash can't read, and a \" are kept in front.
+	const outside = text.replace(/\\[^\n]|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g, (part) => {
+		if (part[0] !== '"') return part[0] === '\\' ? 'x' : part.slice(0, part[0] === '$' ? 2 : 1);
+		const ticks = part.replace(/\\[\s\S]/g, '').split('`').length - 1;
+		return `${ticks % 2 ? '`' : ''}${part.includes('\\"') ? '\\' : ''}"`;
+	});
+	const command = /(?:^|[\s\\/>(&;|])curl(?:\.exe)?\s(?:\^[|;]|[^|;])*/i.exec(outside)?.[0] ?? '';
+	if (/\s\^[`\\]*"|\^[ \t]*(?:\n|$)|\^[&|<>]/.test(command)) return 'cmd';
+	if (/\\\n|\$'/.test(command)) return 'bash';
+	if (/\s`[ \t]*(?:\n|$)|`\\?"/.test(command) || /\$env:\w/i.test(text)) return 'powershell';
+	if (!/curl\.exe\s/i.test(command)) return 'bash';
+	// Windows' command prompt has no single quotes, and PowerShell doesn't escape with a backslash.
+	return !/\\"/.test(command) ? 'powershell' : /\s'/.test(command) ? 'bash' : 'cmd';
+}
+
+/** Splits a command as Bash does or, with other escapes and quotes, PowerShell. */
+function shellWords(s: string, powershell: boolean): Shell {
 	const shell: Shell = { words: [], unknown: [], notes: [] };
 	let word: string | null = null;
 	const end = () => {
@@ -128,10 +177,19 @@ function bashWords(s: string): Shell {
 	while (i < s.length) {
 		const c = s[i]!;
 		const next = s[i + 1];
-		// A continued line, also with stray spaces after the backslash or a PowerShell backtick.
-		const continued = /^[\\`][ \t]*\r?\n/.exec(s.slice(i, i + 40));
+		// A continued line, also with stray spaces after the backslash or a PowerShell backtick, or with nothing after it.
+		const continued = (powershell ? /^`[ \t]*(?:\n|$)/ : /^[\\`][ \t]*(?:\n|$)/).exec(s.slice(i, i + 40));
+		// Lines between @' and '@, or their double-quoted kind.
+		const lines = powershell && word === null ? /^@(['"])[ \t]*\n/.exec(s.slice(i, i + 40)) : null;
 		if (continued) {
 			i += continued[0].length;
+		} else if (lines) {
+			const start = i + lines[0].length - 1;
+			const close = s.indexOf(`\n'@`, start);
+			if (lines[1] === '"') [word, i] = expandable(s, start, `\n"@`, shell.unknown);
+			else if (close < 0) throw unclosed("'");
+			else [word, i] = [s.slice(start, close), close + 3];
+			word = word.slice(1);
 		} else if (c === '\n') {
 			end();
 			const rest = s.slice(i).trimStart();
@@ -144,15 +202,21 @@ function bashWords(s: string): Shell {
 		} else if (/\s/.test(c)) {
 			end();
 			i++;
-		} else if (c === '\\') {
+		} else if (c === (powershell ? '`' : '\\')) {
 			word = (word ?? '') + (next ?? '');
 			i += 2;
 		} else if (c === "'") {
-			const close = s.indexOf("'", i + 1);
+			let close = s.indexOf("'", i + 1);
+			while (powershell && close >= 0 && s[close + 1] === "'") close = s.indexOf("'", close + 2);
 			if (close < 0) throw unclosed("'");
-			word = (word ?? '') + s.slice(i + 1, close);
+			const inside = s.slice(i + 1, close);
+			word = (word ?? '') + (powershell ? inside.replace(/''/g, "'") : inside);
 			i = close + 1;
-		} else if (c === '$' && next === "'") {
+		} else if (powershell && c === '"') {
+			const [text, after] = expandable(s, i + 1, '"', shell.unknown);
+			word = (word ?? '') + text;
+			i = after;
+		} else if (!powershell && c === '$' && next === "'") {
 			const [text, after] = ansiString(s, i + 2);
 			word = (word ?? '') + text;
 			i = after;
@@ -188,7 +252,7 @@ function bashWords(s: string): Shell {
 			if (word !== null && !/^[\d&]$/.test(word)) end();
 			word = null;
 			const target = /^[<>]{1,3}[&|]?\s*(?:"[^"]*"|'[^']*'|[^\s;|&]*)/.exec(s.slice(i))!;
-			if (!/\/dev\/null|&\s*\d/.test(target[0])) shell.notes.push(uiLabel('The code prints the response instead of saving it to a file.'));
+			if (c === '>' && !/\/dev\/null|\$null|&\s*\d/.test(target[0])) shell.notes.push(uiLabel('The code prints the response instead of saving it to a file.'));
 			i += target[0].length;
 		} else if (c === '&' && word !== null && /^https?:|\?/i.test(word) && next && !/[\s&]/.test(next)) {
 			shell.notes.push(uiLabel('The address isn’t in quotes, so a shell would stop at the first &. The code uses the whole address.'));
@@ -209,6 +273,8 @@ function bashWords(s: string): Shell {
 		}
 	}
 	end();
+	// Before version 7.3, PowerShell lost the quotes inside a value unless each one had a backslash.
+	if (powershell) shell.words = shell.words.map((w) => (/(?<!\\)"/.test(w) ? w : w.replace(/(\\+)("?)/g, (all, slashes: string, quote: string) => (quote ? `${'\\'.repeat((slashes.length - 1) / 2)}"` : all))));
 	return shell;
 }
 
@@ -237,14 +303,17 @@ function cmdWords(s: string): Shell {
 		}
 		if (c === '"') quoted = !quoted;
 		if (!quoted && /[|&<>]/.test(c)) {
-			shell.notes.push(uiLabel('Only the first command was converted.'));
+			if (c === '|') shell.notes.push(uiLabel('The code prints the response. The command after | was left out.'));
+			else if (c === '>') shell.notes.push(uiLabel('The code prints the response instead of saving it to a file.'));
+			else shell.notes.push(uiLabel('Only the first command was converted.'));
 			break;
 		}
 		if (c === '\n' && !quoted) {
 			if (s.slice(i).trim()) shell.notes.push(uiLabel('Only the first command was converted.'));
 			break;
 		}
-		const variable = c === '%' ? /^%[a-z_]\w*%/i.exec(s.slice(i, i + 100)) : null;
+		// %E0% in an address is an encoded letter.
+		const variable = c === '%' ? /^%(?![\da-f]{2}%)[a-z_]\w*%/i.exec(s.slice(i, i + 100)) : null;
 		if (variable) {
 			shell.unknown.push(variable[0]);
 			line += variable[0];
@@ -340,19 +409,31 @@ function decode(text: string): string {
 	}
 }
 const basename = (path: string) => path.split(/[\\/]/).pop()!;
+const piped = uiLabel('The command reads its body from another program. Add the body yourself.');
 
-/** One value in curl's -F syntax: quoted with backslash escapes, or everything up to a semicolon. */
-function formWord(s: string, i: number): [string, number] {
+/** The types curl gives to files in a form, from their extensions. */
+const TYPES = new Map(
+	`gif=image/gif jpg=image/jpeg jpeg=image/jpeg png=image/png svg=image/svg+xml txt=text/plain htm=text/html html=text/html pdf=application/pdf
+	xml=application/xml`.split(/\s+/).map((pair) => pair.split('=') as [string, string])
+);
+const typeOf = (path = '') => TYPES.get(/\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? '');
+
+/** One value in curl's -F syntax: quoted with backslash escapes, or up to a semicolon without the spaces around it. */
+function formWord(s: string, i: number, stop: RegExp): [string, number] {
+	const end = (from: number) => {
+		const length = s.slice(from).search(stop);
+		return length < 0 ? s.length : from + length;
+	};
+	while (s[i] === ' ' || s[i] === '\t') i++;
 	if (s[i] === '"') {
 		let out = '';
 		for (let j = i + 1; j < s.length; j++) {
 			if (s[j] === '\\' && /["\\]/.test(s[j + 1] ?? '')) out += s[++j];
-			else if (s[j] === '"') return [out, s.indexOf(';', j) < 0 ? s.length : s.indexOf(';', j)];
+			else if (s[j] === '"') return [out, end(j)];
 			else out += s[j];
 		}
 	}
-	const end = s.indexOf(';', i);
-	return [s.slice(i, end < 0 ? s.length : end), end < 0 ? s.length : end];
+	return [s.slice(i, end(i)).trimEnd(), end(i)];
 }
 
 /** curl's name=@"path";type=…;filename="…" syntax. */
@@ -363,13 +444,20 @@ function formField(text: string, literal: boolean, notes: UiMessage[]): FormFiel
 	const value = text.slice(at + 1);
 	if (literal) return { name, text: value };
 	const kind = /^[@<]/.test(value) ? value[0] : '';
-	let [content, i] = formWord(value, kind ? 1 : 0);
+	const stop = kind === '@' ? /[;,]/ : /;/;
+	const [content, first] = formWord(value, kind ? 1 : 0, stop);
+	let i = first;
 	let type: string | undefined;
 	let filename: string | undefined;
 	while (i < value.length) {
+		if (value[i] === ',') {
+			// More files for the same field.
+			notes.push(phrase('-F {name}: “{attribute}” was left out.', { name, attribute: value.slice(i + 1, i + 80).trim() }));
+			break;
+		}
 		const start = i + 1 + /^\s*/.exec(value.slice(i + 1))![0].length;
 		const key = /^(type|filename|headers|encoder)=/i.exec(value.slice(start))?.[1]?.toLowerCase();
-		const [word, end] = formWord(value, start + (key ? key.length + 1 : 0));
+		const [word, end] = formWord(value, start + (key ? key.length + 1 : 0), stop);
 		if (key === 'type') type = word.trim();
 		else if (key === 'filename') filename = word;
 		else if (key) notes.push(phrase('-F {name}: “{attribute}” was left out.', { name, attribute: `${key}=` }));
@@ -379,11 +467,17 @@ function formField(text: string, literal: boolean, notes: UiMessage[]): FormFiel
 		i = end;
 	}
 	if (kind === '@') filename ??= basename(content);
-	if (!kind) content = content.trimEnd();
+	if (!type) {
+		type = typeOf(filename) ?? (kind ? (typeOf(content) ?? (filename === undefined ? '' : 'application/octet-stream')) : '');
+		// Without a file name it's a plain value, which needs no type.
+		if (type === 'text/plain' && filename === undefined) type = '';
+	}
+	const missing = !!kind && content === '-';
+	if (missing && !notes.includes(piped)) notes.push(piped);
 	return {
 		name,
-		...(kind ? { file: content } : { text: content }),
-		...(kind === '<' ? { inline: true } : {}),
+		...(missing ? { text: '' } : kind ? { file: content } : { text: content }),
+		...(kind === '<' && !missing ? { inline: true } : {}),
 		...(filename === undefined ? {} : { filename }),
 		...(type ? { type } : {})
 	};
@@ -394,8 +488,9 @@ export function parseCurl(input: string): CurlRequest {
 	if (!text) throw new ToolError('Paste a curl command first.');
 	if (text.length > CURL_LIMIT) throw new ToolError('Use a command of up to 200,000 characters.');
 	if (/[\0\p{Cs}]/u.test(text)) throw new ToolError('This command has characters that a terminal can’t pass on. Copy it again.');
-	const windows = /\^(?:"|[ \t]*\n|$)/.test(text) && !/\\\n/.test(text);
-	const { words, unknown, notes } = (windows ? cmdWords : bashWords)(text.replace(/^[$%>#]\s+(?=\S*curl)/, ''));
+	const shell = shellOf(text);
+	const command = text.replace(PROMPT, '').replace(/^[$%>#]\s+(?=\S*curl)/, '');
+	const { words, unknown, notes } = shell === 'cmd' ? cmdWords(command) : shellWords(command, shell === 'powershell');
 	const start = words.findIndex(isCurl);
 	if (start < 0) throw new ToolError('Start with “curl”. In a browser’s network panel, choose Copy → Copy as cURL.');
 
@@ -415,28 +510,40 @@ export function parseCurl(input: string): CurlRequest {
 		insecure: false, proxy: null, compressed: false, notes
 	};
 	const ignored: string[] = [];
+	/** Headers that options ask for. curl leaves each out when -H has one of that name. */
+	const own = new Map<string, string>();
+	/** Headers that curl adds by itself, but was told not to. */
+	const off = new Set<string>();
+	const turnOff = (name: string, header: string) => {
+		off.add(name.toLowerCase());
+		notes.push(phrase('“{header}” only stops curl adding that header. Check that your library doesn’t add it.', { header }));
+	};
 
 	const seconds = (value: string, option: string) => {
 		const n = Number(value);
 		if (!/^\d*\.?\d+$/.test(value) || n > 1e7) throw new ToolError(phrase('{option} needs a number of seconds.', { option }));
 		return n || null;
 	};
-	const setHeader = (name: string, value: string) => {
-		const at = headers.findIndex(([n]) => n.toLowerCase() === name.toLowerCase());
-		if (at < 0) headers.push([name, value]);
-		else headers[at] = [name, value];
-	};
+	/** curl puts & before more data only if there is some already. */
+	let started = false;
 	const addData = (part: BodyPart, join = '&') => {
-		if (hasData && join) parts.push({ text: join });
+		if (join && started) parts.push({ text: join });
 		parts.push(part);
+		started ||= 'file' in part || !!part.text;
 		hasData = true;
 	};
-	const urlencoded = (value: string, option: string): string | null => {
+	/** What another program sends (@-) isn't in the command. It's still a request with a body. */
+	const addText = (value: string, join?: string) => {
+		if (value === '@-' && !notes.includes(piped)) notes.push(piped);
+		addData({ text: value === '@-' ? '' : value }, join);
+	};
+	const urlencoded = (value: string, option: string): string => {
+		// curl looks for a = first, so a@b=c is a value called a@b. Only without one does @ name a file.
 		const eq = value.indexOf('=');
 		const at = value.indexOf('@');
-		if (at >= 0 && (eq < 0 || at < eq)) {
+		if (eq < 0 && at >= 0) {
 			notes.push(phrase('{option}: the contents of {file} were left out. Encode and add them yourself.', { option, file: value.slice(at + 1) }));
-			return null;
+			return at ? `${value.slice(0, at)}=` : '';
 		}
 		if (eq < 0) return encode(value);
 		return (eq ? `${value.slice(0, eq)}=` : '') + encode(value.slice(eq + 1));
@@ -458,12 +565,13 @@ export function parseCurl(input: string): CurlRequest {
 				const colon = value.search(/[:;]/);
 				const header = value.slice(0, Math.max(colon, 0)).trimEnd();
 				const content = value.slice(colon + 1).trim();
-				if (!header || /\s/.test(header) || /[\r\n]/.test(value)) {
+				// Libraries refuse a name with other characters.
+				if (!/^[\w!#$%&'*+.^`|~-]+$/.test(header) || /[\r\n]/.test(value)) {
 					notes.push(phrase('This header isn’t written as “Name: value”, so it was left out: {header}', { header: value.slice(0, 80) }));
 					break;
 				}
 				// "Name:" stops curl adding a header of its own. "Name;" sends an empty one.
-				if (value[colon] === ':' && !content) notes.push(phrase('“{header}” only stops curl adding that header. Check that your library doesn’t add it.', { header: value }));
+				if (value[colon] === ':' && !content) turnOff(header, value);
 				else headers.push([header, value[colon] === ';' ? '' : content]);
 				break;
 			}
@@ -472,30 +580,27 @@ export function parseCurl(input: string): CurlRequest {
 					addData({ file: value.slice(1) });
 					if (name === 'data-binary') given.binary = true;
 					else notes.push(phrase('curl removes line breaks from {file} before sending it with -d. The code sends the file as it is.', { file: value.slice(1) }));
-				} else if (value === '@-') notes.push(uiLabel('The command reads its body from another program. Add the body yourself.'));
-				else addData({ text: value });
+				} else addText(value);
 				break;
 			case 'data-raw': addData({ text: value }); break;
-			case 'data-urlencode': {
-				const encoded = urlencoded(value, shown);
-				if (encoded !== null) addData({ text: encoded });
-				break;
-			}
+			case 'data-urlencode': addData({ text: urlencoded(value, shown) }); break;
 			case 'url-query': {
 				const encoded = value.startsWith('+') ? value.slice(1) : urlencoded(value, shown);
-				if (encoded !== null) query.push(encoded);
+				if (encoded) query.push(encoded);
 				break;
 			}
 			case 'json':
-				addData(value.startsWith('@') ? { file: value.slice(1) } : { text: value }, given.json ? '' : '&');
+				// curl joins JSON to what comes before it as it is.
+				if (value.startsWith('@') && value !== '@-') addData({ file: value.slice(1) }, '');
+				else addText(value, '');
 				given.json = given.binary = true;
 				break;
 			case 'form': case 'form-string': form.push(formField(value, name === 'form-string', notes)); break;
 			case 'user': given.user = value; break;
 			case 'oauth2-bearer': given.bearer = value; break;
-			case 'user-agent': setHeader('User-Agent', value); break;
-			case 'referer': if (value.replace(/;auto$/, '')) setHeader('Referer', value.replace(/;auto$/, '')); break;
-			case 'range': setHeader('Range', `bytes=${value}`); break;
+			case 'user-agent': own.set('User-Agent', value); break;
+			case 'referer': own.set('Referer', value.replace(/;auto$/, '')); break;
+			case 'range': own.set('Range', `bytes=${value}`); break;
 			case 'cookie':
 				if (value.includes('=')) cookies.push(value.trim().replace(/;$/, ''));
 				else if (value) notes.push(phrase('Cookies in the file {file} were left out. Add them yourself.', { file: value }));
@@ -577,7 +682,8 @@ export function parseCurl(input: string): CurlRequest {
 	if (!/^https?:/i.test(url)) throw new ToolError('Only http:// and https:// requests can be converted.');
 	if (given.get && hasData) {
 		if (parts.some((p) => 'file' in p)) throw new ToolError('-G with data from a file can’t be converted. Paste the data into the command.');
-		query.push(parts.map((p) => ('text' in p ? p.text : '')).join(''));
+		const data = parts.map((p) => ('text' in p ? p.text : '')).join('');
+		if (data) query.push(data);
 		parts = [];
 		hasData = false;
 	}
@@ -611,10 +717,17 @@ export function parseCurl(input: string): CurlRequest {
 		if (colon < 0) notes.push(uiLabel('curl would ask for the password. Add it to the code yourself.'));
 		request.auth = { user: colon < 0 ? given.user : given.user.slice(0, colon), password: colon < 0 ? '' : given.user.slice(colon + 1), digest: given.digest };
 	}
-	if (given.bearer !== null && !request.auth) setHeader('Authorization', `Bearer ${given.bearer}`);
-	if (cookies.length) headers.push(['Cookie', cookies.join('; ')]);
+	if (given.bearer !== null) own.set('Authorization', `Bearer ${given.bearer}`);
+	if (cookies.length) own.set('Cookie', cookies.join('; '));
 
-	const has = (name: string) => headers.some(([n]) => n.toLowerCase() === name);
+	const has = (name: string) => off.has(name) || headers.some(([n]) => n.toLowerCase() === name);
+	for (const [name, value] of own)
+		if (has(name.toLowerCase())) continue;
+		else if (value) headers.push([name, value]);
+		// curl names itself unless this is empty.
+		else if (name === 'User-Agent') turnOff(name, 'User-Agent:');
+	// A sign-in with -u is a header of curl's own too.
+	if (has('authorization') && !request.auth?.digest) request.auth = null;
 	if (given.json) {
 		if (!has('content-type')) headers.push(['Content-Type', 'application/json']);
 		if (!has('accept')) headers.push(['Accept', 'application/json']);

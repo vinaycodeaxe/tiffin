@@ -204,7 +204,7 @@
 			<Icon name="triangle-exclamation-point" size={18} />
 			<span>
 				{tr(
-					'Automatic cleaning can miss secrets, especially ones with unusual names. Check the file yourself before sharing it.'
+					'Automatic cleaning can miss secrets, such as short codes in addresses, page titles and text. Check the file yourself before sharing it.'
 				)}
 			</span>
 		</p>
@@ -240,7 +240,7 @@
 								text: left.text,
 								count: left.count
 							})
-						: tr('“{text}” isn’t in the cleaned file.', { text: left.text })}
+						: tr('“{text}” wasn’t found in the cleaned file.', { text: left.text })}
 				</p>
 				{#if left.count}
 					{@const { text } = left}
@@ -257,8 +257,15 @@
 				{/if}
 			</div>
 		{/if}
+		{#if report.files}
+			<p class="muted">
+				{tr(
+					'Pictures and other files that websites sent are still in the recording. They can’t be searched, so look at them yourself.'
+				)}
+			</p>
+		{/if}
 
-		{#each [{ list: report.kept.emails, title: uiLabel('Email addresses still in the file'), kind: 'text' as const }, { list: report.kept.headers, title: uiLabel('Unusual headers still in the file'), kind: 'name' as const }, { list: report.kept.fields, title: uiLabel('Address fields still in the file'), kind: 'name' as const }] as kept (kept.title)}
+		{#each [{ list: report.kept.emails, title: uiLabel('Email addresses still in the file'), kind: 'text' as const }, { list: report.kept.headers, title: uiLabel('Unusual headers still in the file'), kind: 'name' as const }, { list: report.kept.fields, title: uiLabel('Address fields still in the file'), kind: 'name' as const }, { list: report.kept.paths, title: uiLabel('IDs and codes in addresses still in the file'), kind: 'name' as const }] as kept (kept.title)}
 			{#if kept.list.length}
 				<details>
 					<summary>{tr(kept.title)} <span class="muted">{kept.list.length}</span></summary>
