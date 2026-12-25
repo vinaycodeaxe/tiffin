@@ -1161,7 +1161,11 @@ export const redact = defineTool({
 	seo: {
 		answer: 'True redaction: affected pages are re-drawn as images with black boxes, so the hidden text is gone for good — not just covered.',
 		steps: ['Drop a PDF.', 'Review the detected emails, phone numbers and IDs, and draw extra boxes.', 'Press “{tool}” and check the result.'],
-		limits: ['Redacted pages become images (text on those pages is no longer selectable). Other pages are untouched.'],
+		limits: [
+			'The search doesn’t find text in images, scans or stamps. Check every page and mark what it missed.',
+			'Redacted pages become images, so their text can’t be selected. A page that can’t be safely separated from a redacted one becomes an image too.',
+			'The new file has no bookmarks, attachments or fillable fields.'
+		],
 		faq: [{ q: 'Can someone remove the black boxes?', a: 'No. The original text on redacted pages is deleted, not hidden under a shape.' }]
 	}
 });
