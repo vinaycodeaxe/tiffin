@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import type { TFile } from '@tiffin/core';
+	import { formatBytes, type TFile } from '@tiffin/core';
 	import { readMetadata, type ExifSummary } from '@tiffin/tools/lib/exif';
 	import Icon from '#lib/ui/Icon.svelte';
 
@@ -9,12 +9,19 @@
 	let rows = $state<{ name: string; info: ExifSummary }[]>([]);
 	$effect(() => {
 		const list = files.slice(0, 8);
-		void Promise.all(
-			list.map(async (f) => ({
-				name: f.name,
-				info: readMetadata(new Uint8Array(await f.blob.slice(0, 512 * 1024).arrayBuffer()))
-			}))
-		).then((r) => (rows = r));
+		let stale = false;
+		void (async () => {
+			const read: typeof rows = [];
+			// One whole photo in memory at a time: phones put a second location after the picture.
+			for (const { name, blob } of list) {
+				read.push({ name, info: readMetadata(new Uint8Array(await blob.arrayBuffer())) });
+				if (stale) return;
+				rows = [...read];
+			}
+		})();
+		return () => {
+			stale = true;
+		};
 	});
 
 	const fmt = (n: number, pos: string, neg: string) =>
@@ -24,7 +31,7 @@
 <section class="card assist" aria-label={tr('Metadata found')}>
 	<h2 class="eyebrow">{tr('What these photos reveal')}</h2>
 	<ul>
-		{#each rows as r (r.name)}
+		{#each rows as r, n (n)}
 			{@const i = r.info}
 			<li>
 				<strong class="name" title={r.name}>{r.name}</strong>
@@ -49,10 +56,13 @@
 					{#if i.software}<span class="fact">{i.software}</span>{/if}
 					{#if i.xmp}<span class="fact">{tr('XMP data')}</span>{/if}
 					{#if i.iptc}<span class="fact">{tr('IPTC data')}</span>{/if}
+					{#if i.after}<span class="fact warn">
+							{tr('Data after the picture')} · {formatBytes(i.after)}
+						</span>{/if}
 					{#if i.textChunks.length}<span class="fact">
 							{tr('Text: {value}', { value: i.textChunks.join(', ') })}
 						</span>{/if}
-					{#if !i.gps && !i.camera && !i.date && !i.software && !i.xmp && !i.iptc && !i.textChunks.length}
+					{#if !i.gps && !i.camera && !i.date && !i.software && !i.xmp && !i.iptc && !i.after && !i.textChunks.length}
 						<span class="fact ok">
 							<Icon name="check" size={14} />
 							{tr('Nothing personal found')}

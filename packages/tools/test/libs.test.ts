@@ -115,8 +115,10 @@ describe('photo metadata', () => {
 		const scan = u8([0xff, 0xc4, 0, 3, 9], [0xff, 0xda, 0, 2, 7, 0xff, 0x00, 0xff, 0xd0, 8, 0xff, 0xd9]);
 		// A second scan, then what a phone adds: another picture with its own location, and a video.
 		const src = u8(photo.subarray(0, -2), [0xff, 0xfe, 0, 6], 'Ana!', scan, photo, 'ftypmp42 +10.5000+020.0000/');
+		expect(readMetadata(src).after).toBe(photo.length + 27);
 		const clean = stripMetadata(src)!;
 		expect(new TextDecoder('latin1').decode(clean)).not.toMatch(/Acme|Ana!|ftyp/);
+		expect(readMetadata(u8(clean, new Uint8Array(512))).after).toBe(0);
 		expect([...clean.subarray(-scan.length - 7)]).toEqual([...photo.subarray(-9, -2), ...scan]);
 		// A picture cut short keeps everything it has, but not the next picture.
 		expect([...stripMetadata(photo.subarray(0, -2))!.subarray(-7)]).toEqual([...photo.subarray(-9, -2)]);

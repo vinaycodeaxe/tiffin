@@ -1,6 +1,6 @@
 /** Find and remove hidden metadata in PDFs, Office documents (DOCX/XLSX/PPTX) and photos. */
 import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib';
-import { phrase, ToolError, uiLabel } from '@tiffin/core';
+import { formatBytes, phrase, ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
 import { loadPdf, savePdf, stripPdfMetadata } from './pdf';
@@ -49,6 +49,7 @@ export function photoFindings(m: ExifSummary): Finding[] {
 	if (m.iptc) add('IPTC metadata', uiLabel('present'));
 	if (m.comments) add(uiLabel('Comments'), String(m.comments));
 	if (m.textChunks.length) add(uiLabel('Text fields'), m.textChunks.join(', '));
+	if (m.after) add(uiLabel('Data after the picture'), formatBytes(m.after));
 	return out;
 }
 

@@ -17,6 +17,8 @@ export interface ExifSummary {
 	iptc: boolean;
 	comments: number;
 	textChunks: string[];
+	/** Bytes after the picture's own end, such as a second picture or a video with a location of its own. */
+	after: number;
 	/** Total bytes of metadata found. */
 	bytes: number;
 }
@@ -24,7 +26,7 @@ export interface ExifSummary {
 const TEXT = new TextDecoder('latin1');
 
 function emptySummary(): ExifSummary {
-	return { xmp: false, iptc: false, comments: 0, textChunks: [], bytes: 0 };
+	return { xmp: false, iptc: false, comments: 0, textChunks: [], after: 0, bytes: 0 };
 }
 
 /** Parse a TIFF/EXIF block (starting at "II*\0" or "MM\0*"). */
@@ -136,7 +138,8 @@ export function readMetadata(b: Uint8Array): ExifSummary {
 	const sum = emptySummary();
 	try {
 		if (isJpeg(b)) {
-			for (const s of jpegSegments(b).segments) {
+			const { segments, scanStart } = jpegSegments(b);
+			for (const s of segments) {
 				const body = s.start + 4;
 				if (s.marker === 0xe1 && startsWithAscii(b, body, 'Exif\0\0')) {
 					parseTiff(b.subarray(body + 6, s.end), sum);
@@ -152,6 +155,10 @@ export function readMetadata(b: Uint8Array): ExifSummary {
 					sum.bytes += s.end - s.start;
 				}
 			}
+			const rest = b.subarray(jpegPicture(b, scanStart).end);
+			// Some cameras fill the last block with zeros.
+			if (rest.some((byte) => byte !== 0)) sum.after = rest.length;
+			sum.bytes += sum.after;
 		} else if (isPng(b)) {
 			let o = 8;
 			while (o + 12 <= b.length) {

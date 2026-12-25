@@ -18,7 +18,8 @@ export const run: RunFn = async (files, params, ctx) => {
 		info.serial && uiLabel('serial number'),
 		info.software && 'software',
 		info.xmp && 'XMP',
-		info.iptc && 'IPTC'
+		info.iptc && 'IPTC',
+		info.after && uiLabel('data after the picture')
 	].filter(Boolean);
 	ctx.log(
 		found.length
