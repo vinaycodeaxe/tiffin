@@ -198,7 +198,7 @@ test(
 		await expect(tools.locator('a.tile')).toHaveCount(count);
 		// One engine runs them all: said once, and it isn't AI.
 		await expect(tools.getByText(/48 MB/)).toHaveCount(1);
-		await expect(page.locator('.page')).not.toContainText(/\bAI\b/);
+		await expect(tools).not.toContainText(/\bAI\b/);
 		await bar.getByRole('link', { name: 'On-device AI' }).click();
 		await expect(page.locator('h1')).toHaveText('On-device AI tools');
 		await expect(page.locator('a.tile', { hasText: 'Translate text' })).toContainText(

@@ -345,8 +345,9 @@ test(
 		await expect(page.locator('main input[type=file]').first()).toBeAttached();
 		const nav = page.getByRole('navigation', { name: isMobile ? 'Quick links' : 'Main' });
 		await nav.getByRole('link', { name: 'Tools', exact: true }).click();
-		const crop = page.getByRole('main').getByRole('link', { name: /^Crop PDF/ });
-		await expect(crop.first()).toBeVisible();
+		await expect(page.locator('h1')).toHaveText('All tools');
+		const pdf = page.getByRole('region', { name: 'PDF', exact: true });
+		await expect(pdf.getByRole('link', { name: /^Split PDF/ })).toBeVisible();
 		await page.getByRole('link', { name: /home$/ }).click();
 		const goals = page.getByRole('region', { name: 'What do you want to do?' });
 		await expect(goals.getByRole('link').first()).toBeVisible();

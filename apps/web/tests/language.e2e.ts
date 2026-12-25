@@ -66,7 +66,7 @@ test(
 				const title = html.match(/<title>(.*?)<\/title>/)?.[1];
 				const description = html.match(/name="description" content="([^"]+)"/)?.[1];
 				const main = html.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1] ?? '';
-				expect(title).toMatch(locale === 'es' ? /Comprobar|Comprimir/ : /जाँचें|घटाएँ/);
+				expect(title).toMatch(locale === 'es' ? /Comprobar|Comprimir/ : /जाँचें|कम करें/);
 				expect(main).toContain(`>${messages(locale)[heading]}</h1>`);
 				expect(main).not.toMatch(/How to use|Related tools|Choose files|Check your files/);
 				expect(main).toContain('200 KB');
