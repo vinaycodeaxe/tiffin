@@ -328,7 +328,10 @@ test.describe('mic and camera test', () => {
 		await expect(camera).toContainText('320 × 180');
 		await expect(camera.getByRole('status')).toHaveText('The camera works.');
 		await button(page, 'Left').click();
-		await expect(page.getByText('Playing on the left…')).toBeAttached();
+		const playing = page.getByText('Playing on the left…');
+		await expect(playing).toBeAttached();
+		// The buttons fade back in when it ends, which isn't the moment to measure their contrast.
+		await expect(playing).toHaveCount(0);
 		await expectAccessible(page);
 
 		await mic.getByRole('combobox', { name: 'Microphone' }).selectOption({ label: 'Headset' });
