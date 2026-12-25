@@ -381,6 +381,13 @@ describe('HAR cleaner', () => {
 		}
 	});
 
+	it('doesn’t take the name of a token in a script for the token', () => {
+		const text = 'const TOKEN_KEY="access_token",REFRESH_TOKEN="refresh_token",CSRF_TOKEN="csrf-token";';
+		const address = 'https://a.example/oauth/token?grant_type=refresh_token&access_token=ab12cd34ef&client_id=web';
+		const cleaned = clean([{ content: { mimeType: 'application/javascript', text } }, { url: address }]);
+		expect(JSON.parse(cleaned.text).log.entries[1].request.url).toBe(address.replace('ab12cd34ef', REMOVED));
+	});
+
 	it('finds secrets in XML answers and in forms with several parts', () => {
 		const form = `--x\r\nContent-Disposition: form-data; name="password"\r\n\r\nmango & lime 42\r\n--x--`;
 		const xml = '<Result xmlns="https://sts.example/"><AccessKeyId>ASIAIOSFODNN7EXAMPLE</AccessKeyId><SecretAccessKey>wJalr/XUtnFEMI+K7MDENG</SecretAccessKey><Region>ap-south-1</Region></Result>';

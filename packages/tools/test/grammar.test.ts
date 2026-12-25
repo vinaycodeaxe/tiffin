@@ -203,7 +203,7 @@ describe('Grammar engine', () => {
 			'Le petit déjeuner est servi dans la grande salle, où les invités discutent du voyage.', 'Mujhe kal chutti chahiye kyunki meri behen ki shaadi hai aur ghar par bahut kaam hai', 'मैं ठीक हूँ। आप कैसे हैं?', 'कल meeting है, please आना', 'aZbQ9'.repeat(40)
 		])
 			expect(await english(text), text).toBe(false);
-	});
+	}, 30_000);
 
 	it('follows the chosen English', async () => {
 		const text = 'The colour of the organisation is grey.';

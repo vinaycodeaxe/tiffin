@@ -289,6 +289,8 @@ class Cleaner {
 			return;
 		}
 		if (this.sites.has(plain.toLowerCase()) || CONTENT_TYPE.test(plain)) return;
+		// In TOKEN_KEY="access_token" the value is only a name. Taken for a secret, it would go from every address.
+		if (!/\d/.test(plain) && secretName(plain)) return;
 		// Cookies and addresses are often encoded where they're first seen. A plus can be a space or a plus.
 		const forms = new Set([value, decodePart(value.replace(/\+/g, '%2B')), plain]);
 		for (let level = 0, text = value; level < 5 && text.includes('\\'); level++) forms.add((text = unescaped(text)));
