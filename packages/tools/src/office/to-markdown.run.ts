@@ -1,0 +1,16 @@
+import { phrase, renameFile, sniffMime, type RunFn } from '@tiffin/core';
+import { officeToMarkdown } from '../lib/office-markdown';
+import { bool, bytesOf, makeFile, u8Part } from '../lib/util';
+import { writeZip } from '../lib/zip';
+
+export const run: RunFn = async (files, params, ctx) => {
+	const file = files[0]!;
+	const { markdown, pictures, notes } = await officeToMarkdown(await bytesOf(file), file.name, { pictures: bool(params.pictures), notes: bool(params.notes), hidden: bool(params.hidden) });
+	ctx.signal.throwIfAborted();
+	for (const note of notes) ctx.log(note);
+	const document = makeFile(renameFile(file.name, { ext: 'md' }), 'text/markdown', markdown);
+	if (!pictures.length) return [document];
+	ctx.log(phrase('{count} picture(s) are in the images folder of the ZIP.', { count: pictures.length }));
+	const zip = await writeZip([document, ...pictures.map(({ name, data }) => makeFile(`images/${name}`, sniffMime(data.subarray(0, 512), name), u8Part(data)))], { level: 'auto' });
+	return [makeFile(renameFile(file.name, { ext: 'zip' }), 'application/zip', zip)];
+};

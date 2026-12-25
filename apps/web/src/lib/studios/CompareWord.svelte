@@ -1,0 +1,611 @@
+<script lang="ts">
+	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { onDestroy, onMount, tick } from 'svelte';
+	import {
+		baseName,
+		formatBytes,
+		OFFICE_TYPES,
+		phrase,
+		uiLabel,
+		type TFile,
+		type UiMessage
+	} from '@tiffin/core';
+
+	import type { Compared, Comparison, Piece } from '@tiffin/tools/lib/word-compare';
+	import {
+		comparisonNotes,
+		formatTexts,
+		PART_NAMES,
+		STATUS_NAMES,
+		wordReport
+	} from '@tiffin/tools/lib/word-report';
+	import { GuardedWorker } from '#lib/guarded-worker.js';
+	import Button from '#lib/ui/Button.svelte';
+	import DropZone from '#lib/ui/DropZone.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import Segmented from '#lib/ui/Segmented.svelte';
+	import { fileError } from './applicants/pdf';
+	import type { CompareRequest, CompareResponse } from './compare-word.worker';
+	import { picked } from './file-selection';
+	import PrivacyPanel from './PrivacyPanel.svelte';
+	import PrivateDownload from './PrivateDownload.svelte';
+
+	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+
+	const LIMIT = 50_000_000;
+	const STEP = 200;
+	const ACCEPT = ['.docx', OFFICE_TYPES.docx, OFFICE_TYPES.docm, OFFICE_TYPES.dotx];
+	const runner = new GuardedWorker<CompareRequest, CompareResponse>(
+		() =>
+			new Worker(new URL('./compare-word.worker.ts', import.meta.url), {
+				type: 'module',
+				name: 'tiffin-compare-word'
+			}),
+		{ limit: 120_000 }
+	);
+
+	type Side = 0 | 1;
+	let versions = $state.raw<[TFile | undefined, TFile | undefined]>([undefined, undefined]);
+	let changes = $state<'accept' | 'reject'>('accept');
+	let filter = $state<'all' | 'words' | 'format'>('all');
+	let result = $state.raw<Comparison>();
+	let busy = $state(false);
+	let error = $state<UiMessage>('');
+	let limit = $state(STEP);
+	let unfolded = $state.raw<ReadonlySet<string>>(new Set());
+	let list = $state<HTMLElement>();
+	let place = $state(-1);
+	let target: Side | undefined;
+
+	const total = $derived(
+		result ? Object.values(result.counts).reduce((sum, count) => sum + count, 0) : 0
+	);
+	const tracked = $derived(result ? result.first.tracked.text + result.second.tracked.text : 0);
+
+	const wanted = (block: Compared) =>
+		block.status !== 'same' &&
+		(filter === 'all' || (block.status === 'format') === (filter === 'format'));
+
+	type Row =
+		| { kind: 'block'; id: string; block: Compared; change: boolean }
+		| { kind: 'gap'; id: string; blocks: Compared[] };
+	/** Changes with one paragraph around them, and the rest folded away. */
+	const parts = $derived.by(() => {
+		let shown = 0;
+		return (result?.parts ?? []).map(({ name, blocks }) => {
+			const rows: Row[] = [];
+			for (let i = 0; i < blocks.length && shown < limit;) {
+				if (wanted(blocks[i]!)) {
+					rows.push({ kind: 'block', id: `${name}-${i}`, block: blocks[i++]!, change: true });
+					shown++;
+					continue;
+				}
+				let end = i;
+				while (end < blocks.length && !wanted(blocks[end]!)) end++;
+				// The paragraphs next to a change stay in view.
+				const from = i ? i + 1 : i;
+				const to = end < blocks.length ? end - 1 : end;
+				const context = (at: number) =>
+					rows.push({ kind: 'block', id: `${name}-${at}`, block: blocks[at]!, change: false });
+				if (i) context(i);
+				if (to > from) {
+					const id = `${name}-gap-${from}`;
+					if (unfolded.has(id)) for (let at = from; at < to; at++) context(at);
+					else rows.push({ kind: 'gap', id, blocks: blocks.slice(from, to) });
+				}
+				if (end < blocks.length && end > from) context(end - 1);
+				i = end;
+			}
+			return { name, rows, changed: blocks.some(wanted) };
+		});
+	});
+	const more = $derived(
+		(result?.parts ?? []).reduce((sum, { blocks }) => sum + blocks.filter(wanted).length, 0) > limit
+	);
+
+	const report = $derived.by<TFile | undefined>(() => {
+		const [first, second] = versions;
+		if (!result || !first || !second) return undefined;
+		const html = wordReport(
+			result,
+			{ first: first.name, second: second.name },
+			{
+				changes,
+				lang: document.documentElement.lang || 'en',
+				dir: document.dir === 'rtl' ? 'rtl' : 'ltr'
+			},
+			tr
+		);
+		return {
+			name: `${baseName(second.name)}-comparison.html`,
+			type: 'text/html',
+			blob: new Blob([html], { type: 'text/html' })
+		};
+	});
+
+	onMount(() => {
+		const files = takeFiles();
+		if (files.length) add(files);
+	});
+	onDestroy(() => runner.dispose());
+
+	function clear(message: UiMessage = '') {
+		runner.dispose();
+		versions = [undefined, undefined];
+		result = undefined;
+		busy = false;
+		error = message;
+	}
+
+	function add(files: TFile[]) {
+		const side = target;
+		target = undefined;
+		error = '';
+		const large = files.find((file) => file.blob.size > LIMIT);
+		if (large) {
+			error = phrase('“{name}” is larger than 50 MB.', { name: large.name });
+			return;
+		}
+		if (files.length > 2) {
+			error = uiLabel('Choose two documents, or one at a time.');
+			return;
+		}
+		if (files.length === 2) versions = [files[0], files[1]];
+		else {
+			const next: typeof versions = [...versions];
+			next[side ?? (versions[0] ? 1 : 0)] = files[0];
+			versions = next;
+		}
+		void compare();
+	}
+
+	async function compare() {
+		const [first, second] = versions;
+		result = undefined;
+		limit = STEP;
+		unfolded = new Set();
+		place = -1;
+		if (!first || !second) return;
+		busy = true;
+		error = '';
+		const outcome = await runner.run((id) => ({
+			id,
+			first: { blob: first.blob, name: first.name },
+			second: { blob: second.blob, name: second.name },
+			changes,
+			labels: { picture: tr('picture'), note: tr('note') }
+		}));
+		if (outcome.status === 'superseded') return;
+		busy = false;
+		if (outcome.status === 'done') {
+			if ('error' in outcome.response) error = outcome.response.error;
+			else result = outcome.response.result;
+		} else
+			error =
+				outcome.status === 'timeout'
+					? uiLabel('This took too long and was stopped. Try smaller documents.')
+					: phrase(outcome.error);
+	}
+
+	function go(by: 1 | -1) {
+		const items = [...(list?.querySelectorAll<HTMLElement>('[data-change]') ?? [])];
+		if (!items.length) return;
+		place =
+			place < 0 ? (by > 0 ? 0 : items.length - 1) : (place + by + items.length) % items.length;
+		const item = items[place]!;
+		item.focus({ preventScroll: true });
+		item.scrollIntoView({ block: 'center' });
+	}
+
+	async function example() {
+		clear();
+		try {
+			const { sampleAgreement } = await import('@tiffin/tools/lib/office-samples');
+			const make = (version: 1 | 2): TFile => ({
+				name: `Room hire agreement v${version}.docx`,
+				type: OFFICE_TYPES.docx,
+				blob: new Blob([sampleAgreement(version) as Uint8Array<ArrayBuffer>])
+			});
+			add([make(1), make(2)]);
+		} catch (e) {
+			error = fileError(e);
+		}
+	}
+</script>
+
+{#snippet words(pieces: Piece[])}
+	{#each pieces as piece, i (i)}{#if piece.kind === 'added'}<ins>
+				<span class="visually-hidden">{tr('[added:')} </span>{piece.text}<span
+					class="visually-hidden"
+				>
+					]
+				</span>
+			</ins>{:else if piece.kind === 'removed'}<del>
+				<span class="visually-hidden">{tr('[removed:')} </span>{piece.text}<span
+					class="visually-hidden"
+				>
+					]
+				</span>
+			</del>{:else}{piece.text}{/if}{/each}
+{/snippet}
+
+{#snippet entry(block: Compared, change: boolean)}
+	<!-- Next and Previous move the keyboard here. -->
+	<div class="block {block.status}" data-change={change ? '' : undefined} tabindex="-1">
+		{#if change && block.status !== 'same'}
+			<span class="tag">{tr(STATUS_NAMES[block.status])}</span>
+		{/if}
+		{#if block.kind === 'text'}
+			<p class:heading={block.heading > 0} dir="auto">
+				{block.label ? `${block.label} ` : ''}{@render words(block.pieces)}
+			</p>
+			{#if block.formats.length && filter !== 'words'}
+				<ul class="formats">
+					{#each formatTexts(block.formats, tr) as text (text)}<li>{text}</li>{/each}
+				</ul>
+			{/if}
+		{:else}
+			<!-- Wide tables scroll sideways, so the keyboard has to reach them. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div class="scroll" tabindex="0" role="group" aria-label={tr('Table')}>
+				<table>
+					<tbody>
+						{#each block.rows as row, r (r)}
+							<tr class={row.status}>
+								{#each row.cells as cell, c (c)}
+									<td class={cell.status} dir="auto">
+										{@render words(cell.pieces)}
+										{#if cell.formats.length && filter !== 'words'}
+											<ul class="formats">
+												{#each formatTexts(cell.formats, tr) as text (text)}<li>{text}</li>{/each}
+											</ul>
+										{/if}
+									</td>
+								{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
+<PrivacyPanel label={tr('Compare Word documents')} onclear={() => clear()}>
+	<DropZone
+		title={tr('Drop two Word documents')}
+		accept={ACCEPT}
+		paste
+		onfiles={(files: File[]) => add(files.map(picked))}
+		onreject={(message: string) => (error = message)}
+	>
+		{#snippet children(open: () => void)}
+			<div class="slots">
+				{#each [0, 1] as const as side (side)}
+					{@const file = versions[side]}
+					<div class="slot">
+						<h2>{side ? tr('Second version') : tr('First version')}</h2>
+						<p class="muted">
+							{#if file}<bdi>{file.name}</bdi> · {formatBytes(file.blob.size)}{:else}{side
+									? tr('The newer DOCX file')
+									: tr('The older DOCX file')}{/if}
+						</p>
+						<Button
+							icon="folder-open"
+							variant={file || (side && !versions[0]) ? 'secondary' : 'primary'}
+							onclick={() => {
+								target = side;
+								open();
+							}}
+						>
+							{file ? tr('Replace') : tr('Choose file')}
+						</Button>
+					</div>
+				{/each}
+			</div>
+		{/snippet}
+	</DropZone>
+	<div class="task-actions">
+		{#if versions[0] && versions[1]}
+			<Button
+				icon="arrow-left-right"
+				onclick={() => {
+					versions = [versions[1], versions[0]];
+					void compare();
+				}}
+			>
+				{tr('Swap versions')}
+			</Button>
+		{:else if !versions[0] && !versions[1]}
+			<Button icon="sparkles" variant="ghost" onclick={example}>{tr('Try a sample')}</Button>
+		{/if}
+	</div>
+	{#if busy}
+		<div class="task-actions">
+			<p role="status">{tr('Comparing…')}</p>
+			<Button onclick={() => clear(uiLabel('Cancelled.'))}>{tr('Cancel')}</Button>
+		</div>
+	{/if}
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
+
+	{#if result}
+		<div role="status">
+			<h2>
+				{total
+					? tr('{count} difference(s) found', { count: total })
+					: tr('No differences were found')}
+			</h2>
+		</div>
+		{#if total}
+			<dl class="readings" style:--reading="7rem">
+				<div>
+					<dt>{tr('Changed')}</dt>
+					<dd>{result.counts.changed}</dd>
+				</div>
+				<div>
+					<dt>{tr('Added')}</dt>
+					<dd>{result.counts.added}</dd>
+				</div>
+				<div>
+					<dt>{tr('Removed')}</dt>
+					<dd>{result.counts.removed}</dd>
+				</div>
+				<div>
+					<dt>{tr('Moved')}</dt>
+					<dd>{result.counts.moved}</dd>
+				</div>
+				<div>
+					<dt>{tr('Formatting only')}</dt>
+					<dd>{result.counts.format}</dd>
+				</div>
+			</dl>
+			<p class="muted">{tr('Paragraphs and table rows are counted.')}</p>
+		{/if}
+		<ul class="notes">
+			{#each comparisonNotes(result, changes) as note, i (i)}<li>{tr(note)}</li>{/each}
+		</ul>
+		{#if tracked}
+			<div class="choice">
+				<span>{tr('Tracked changes in the documents')}</span>
+				<Segmented
+					label={tr('Tracked changes in the documents')}
+					options={[
+						{ value: 'accept', label: 'As accepted' },
+						{ value: 'reject', label: 'As rejected' }
+					]}
+					bind:value={
+						() => changes,
+						(value) => {
+							changes = value;
+							void compare();
+						}
+					}
+				/>
+			</div>
+		{/if}
+		{#if report}<PrivateDownload file={report} label={tr('Save report')} />{/if}
+		{#if result.styles.length}
+			<details>
+				<summary>
+					{tr('{count} style(s) look different', {
+						count: result.styles.reduce((sum, { names }) => sum + names.length, 0)
+					})}
+				</summary>
+				<ul>
+					{#each result.styles as style (style.names[0])}
+						<li>
+							<bdi>{style.names.join(', ')}</bdi>: {formatTexts(style.changes, tr).join('; ')}
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
+		{#if total}
+			<div class="bar">
+				<Segmented
+					size="sm"
+					label={tr('Show')}
+					options={[
+						{ value: 'all', label: 'All changes' },
+						{ value: 'words', label: 'Words' },
+						{ value: 'format', label: 'Formatting' }
+					]}
+					bind:value={
+						() => filter,
+						(value) => {
+							filter = value;
+							limit = STEP;
+							place = -1;
+						}
+					}
+				/>
+				<Button size="sm" icon="arrow-up" onclick={() => go(-1)}>{tr('Previous')}</Button>
+				<Button size="sm" icon="arrow-down" onclick={() => go(1)}>{tr('Next')}</Button>
+			</div>
+		{/if}
+		<div class="changes" bind:this={list}>
+			{#each parts as { name, rows, changed } (name)}
+				{#if changed || name === 'body'}
+					<section aria-label={tr(PART_NAMES[name])}>
+						<h3>{tr(PART_NAMES[name])}</h3>
+						{#if !changed}<p class="muted">{tr('Nothing to show here.')}</p>{/if}
+						{#each rows as row (row.id)}
+							{#if row.kind === 'gap'}
+								<button
+									type="button"
+									class="gap"
+									onclick={async (e) => {
+										const before = (e.currentTarget as HTMLElement).previousElementSibling;
+										unfolded = new Set([...unfolded, row.id]);
+										await tick();
+										const next = (before?.nextElementSibling ??
+											list?.querySelector('.block')) as HTMLElement | null;
+										next?.focus();
+									}}
+								>
+									<Icon name="chevron-down" size={16} />
+									{tr('Show {count} unchanged', { count: row.blocks.length })}
+								</button>
+							{:else}{@render entry(row.block, row.change)}{/if}
+						{/each}
+					</section>
+				{/if}
+			{/each}
+			{#if more}
+				<Button onclick={() => (limit += STEP)}>{tr('Show more changes')}</Button>
+			{/if}
+		</div>
+	{/if}
+</PrivacyPanel>
+
+<style>
+	.slots {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+		gap: var(--s-3);
+		padding: var(--s-3);
+	}
+	.slot {
+		display: grid;
+		gap: var(--s-2);
+		align-content: start;
+		justify-items: start;
+		min-width: 0;
+		padding: var(--s-3);
+		border-radius: var(--r-input);
+		background: var(--tile);
+	}
+	.slot h2 {
+		font-size: var(--fs-16);
+	}
+	.notes {
+		margin: 0;
+		padding-inline-start: 1.2em;
+		font-size: var(--fs-14);
+		color: var(--muted);
+	}
+	.choice {
+		display: grid;
+		gap: var(--s-1);
+		justify-items: start;
+		font-size: var(--fs-14);
+	}
+	summary {
+		cursor: pointer;
+		min-height: 24px;
+	}
+	.bar {
+		position: sticky;
+		top: calc(var(--header-h) + 8px);
+		z-index: 2;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-2);
+		padding: var(--s-2);
+		border: 1px solid var(--line);
+		border-radius: var(--r-input);
+		background: var(--surface);
+	}
+	.changes,
+	section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s-2);
+	}
+	h3 {
+		font-size: var(--fs-16);
+		margin-top: var(--s-3);
+	}
+	.block {
+		padding-block: 4px;
+		padding-inline-start: 12px;
+		border-inline-start: 3px solid var(--line);
+		scroll-margin: 140px;
+	}
+	.block.added,
+	.block.moved-here {
+		border-color: var(--local);
+	}
+	.block.removed,
+	.block.moved-away {
+		border-color: var(--danger);
+	}
+	.block.changed,
+	.block.format {
+		border-color: var(--warning);
+	}
+	.block p {
+		white-space: pre-line;
+	}
+	.tag + .scroll {
+		margin-block-start: var(--s-1);
+	}
+	.block .heading {
+		font-weight: 700;
+	}
+	.tag {
+		display: block;
+		font-size: var(--fs-12);
+		font-weight: 600;
+		color: var(--muted);
+	}
+	ins,
+	del {
+		border-radius: 3px;
+		padding: 0 2px;
+		color: var(--text);
+	}
+	ins {
+		background: color-mix(in srgb, var(--local) 22%, transparent);
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 3px;
+	}
+	del {
+		background: color-mix(in srgb, var(--danger) 20%, transparent);
+		text-decoration: line-through;
+	}
+	del + ins {
+		margin-inline-start: 3px;
+	}
+	.formats {
+		margin: 4px 0 0;
+		padding-inline-start: 1.2em;
+		font-size: var(--fs-14);
+		color: var(--muted);
+	}
+	.scroll {
+		overflow-x: auto;
+	}
+	table {
+		border-collapse: collapse;
+		width: 100%;
+	}
+	td {
+		padding: 6px 8px;
+		border: 1px solid var(--line);
+		vertical-align: top;
+		white-space: pre-line;
+	}
+	tr.added td {
+		background: color-mix(in srgb, var(--local) 8%, transparent);
+	}
+	tr.removed td {
+		background: color-mix(in srgb, var(--danger) 8%, transparent);
+	}
+	.gap {
+		display: inline-flex;
+		align-items: center;
+		justify-self: start;
+		gap: 6px;
+		min-height: 36px;
+		padding: 0 12px;
+		border: 1px dashed var(--line-strong);
+		border-radius: 999px;
+		background: none;
+		color: var(--muted);
+		font-size: var(--fs-14);
+		cursor: pointer;
+	}
+</style>

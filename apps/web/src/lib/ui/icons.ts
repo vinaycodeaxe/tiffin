@@ -27,5 +27,5 @@ export const icons = new Set(
 	ruler printer timer notebook-pen languages scroll-text image-upscale speech volume-2 scaling grid-2x2
 	palette app-window folder-lock package-open contrast clock calendar-clock file-code code receipt-text
 	presentation loader-pinwheel webcam zoom-in zoom-out maximize calendar-check vault pen-tool
-	messages-square expand gallery-vertical-end`.split(/\s+/)
+	messages-square expand gallery-vertical-end text-cursor-input panel-top bookmark`.split(/\s+/)
 );

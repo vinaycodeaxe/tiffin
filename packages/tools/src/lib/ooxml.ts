@@ -1,0 +1,303 @@
+/** Opens Office files (DOCX, PPTX, XLSX) as what they are: ZIP archives of XML. Pure JavaScript, so it also runs in workers. */
+import { phrase, ToolError } from '@tiffin/core';
+import { unzipSync, type UnzipFileInfo } from 'fflate';
+
+// ── XML ────────────────────────────────────────────────────────────────────
+
+export interface Xml {
+	/** With the usual prefix for its namespace ("w:p"), whatever the file calls it. */
+	name: string;
+	attrs: Record<string, string>;
+	children: (Xml | string)[];
+}
+
+const NAMESPACES: [path: string, prefix: string][] = [
+	['wordprocessingml/2006/main', 'w'], ['wordprocessingml/main', 'w'],
+	['presentationml/2006/main', 'p'], ['presentationml/main', 'p'],
+	['spreadsheetml/2006/main', 'x'], ['spreadsheetml/main', 'x'],
+	['officeDocument/2006/relationships', 'r'], ['officeDocument/relationships', 'r'],
+	['drawingml/2006/main', 'a'], ['drawingml/main', 'a'],
+	['drawingml/2006/wordprocessingDrawing', 'wp'], ['drawingml/wordprocessingDrawing', 'wp'],
+	['drawingml/2006/spreadsheetDrawing', 'xdr'], ['drawingml/spreadsheetDrawing', 'xdr'],
+	['drawingml/2006/picture', 'pic'], ['drawingml/picture', 'pic'],
+	['drawingml/2006/chart', 'c'], ['drawingml/chart', 'c'],
+	['drawingml/2006/diagram', 'dgm'], ['drawingml/diagram', 'dgm'],
+	['officeDocument/2006/math', 'm'], ['officeDocument/math', 'm'],
+	['markup-compatibility/2006', 'mc'],
+	['word/2010/wordprocessingShape', 'wps'], ['word/2010/wordprocessingGroup', 'wpg'], ['word/2010/wordml', 'w14'],
+	['schemas-microsoft-com:vml', 'v'], ['schemas-microsoft-com:office:office', 'o'],
+	['package/2006/relationships', 'rel']
+];
+
+const prefixFor = (uri: string, own: string) => NAMESPACES.find(([path]) => uri.endsWith(path))?.[1] ?? own;
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const decodeText = (text: string) =>
+	text.includes('&')
+		? text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex?: string, decimal?: string, name?: string) => {
+				if (name) return ENTITIES[name] ?? all;
+				const code = hex ? parseInt(hex, 16) : Number(decimal);
+				return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+			})
+		: text;
+
+const ATTRIBUTE = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+const KEEPS_SPACES = new Set(['w:t', 'w:delText', 'w:instrText', 'a:t', 'm:t']);
+const DEEPEST = 400;
+
+/** Entities a file defines for itself are ignored and nothing is ever fetched. */
+export function parseXml(text: string): Xml {
+	const root: Xml = { name: '', attrs: {}, children: [] };
+	const stack: { node: Xml; raw: string; scope: Map<string, string> }[] = [{ node: root, raw: '', scope: new Map([['xml', 'xml']]) }];
+	const broken = () => new ToolError('Part of this file is damaged.', 'Open it in the app that made it and save it again.');
+	let i = 0;
+	while (i < text.length) {
+		const top = stack[stack.length - 1]!;
+		const at = text.indexOf('<', i);
+		const end = at < 0 ? text.length : at;
+		if (end > i && stack.length > 1) {
+			const value = text.slice(i, end);
+			if (KEEPS_SPACES.has(top.node.name) || value.trim()) top.node.children.push(decodeText(value));
+		}
+		if (at < 0) break;
+		if (text.startsWith('<!--', at)) {
+			const close = text.indexOf('-->', at + 4);
+			if (close < 0) throw broken();
+			i = close + 3;
+		} else if (text.startsWith('<![CDATA[', at)) {
+			const close = text.indexOf(']]>', at + 9);
+			if (close < 0) throw broken();
+			top.node.children.push(text.slice(at + 9, close));
+			i = close + 3;
+		} else if (text[at + 1] === '?') {
+			const close = text.indexOf('?>', at);
+			if (close < 0) throw broken();
+			i = close + 2;
+		} else if (text[at + 1] === '!') {
+			const internal = text.indexOf('[', at);
+			const close = text.indexOf('>', at);
+			const last = internal > 0 && internal < close ? text.indexOf(']>', internal) + 1 : close;
+			if (last <= 0) throw broken();
+			i = last + 1;
+		} else if (text[at + 1] === '/') {
+			const close = text.indexOf('>', at);
+			if (close < 0 || stack.length < 2 || text.slice(at + 2, close).trim() !== top.raw) throw broken();
+			stack.pop();
+			i = close + 1;
+		} else {
+			let close = at + 1;
+			for (let quote = ''; close < text.length; close++) {
+				const c = text[close]!;
+				if (quote) quote = c === quote ? '' : quote;
+				else if (c === '"' || c === "'") quote = c;
+				else if (c === '>') break;
+			}
+			if (close >= text.length) throw broken();
+			const alone = text[close - 1] === '/';
+			const tag = text.slice(at + 1, alone ? close - 1 : close);
+			const space = tag.search(/\s/);
+			const raw = space < 0 ? tag : tag.slice(0, space);
+			if (!raw) throw broken();
+			let { scope } = top;
+			const pairs: [string, string][] = [];
+			if (space > 0)
+				for (const [, key, double, single] of tag.slice(space).matchAll(ATTRIBUTE)) {
+					const value = decodeText(double ?? single ?? '');
+					if (key === 'xmlns' || key!.startsWith('xmlns:')) {
+						if (scope === top.scope) scope = new Map(scope);
+						const own = key === 'xmlns' ? '' : key!.slice(6);
+						scope.set(own, prefixFor(value, own));
+					} else pairs.push([key!, value]);
+				}
+			const named = (name: string, attribute: boolean) => {
+				const colon = name.indexOf(':');
+				if (colon < 0) {
+					const prefix = attribute ? '' : scope.get('');
+					return prefix ? `${prefix}:${name}` : name;
+				}
+				const prefix = name.slice(0, colon);
+				return `${scope.get(prefix) ?? prefix}${name.slice(colon)}`;
+			};
+			const node: Xml = { name: named(raw, false), attrs: {}, children: [] };
+			for (const [key, value] of pairs) node.attrs[named(key, true)] = value;
+			top.node.children.push(node);
+			if (!alone) {
+				if (stack.length > DEEPEST) throw broken();
+				stack.push({ node, raw, scope });
+			}
+			i = close + 1;
+		}
+	}
+	if (stack.length > 1) throw broken();
+	return root;
+}
+
+export const isElement = (item: Xml | string): item is Xml => typeof item !== 'string';
+export const elements = (node: Xml | undefined): Xml[] => (node?.children.filter(isElement) ?? []);
+export const child = (node: Xml | undefined, name: string): Xml | undefined => node?.children.find((item): item is Xml => typeof item !== 'string' && item.name === name);
+export const childrenOf = (node: Xml | undefined, name: string): Xml[] => elements(node).filter((item) => item.name === name);
+/** Follows one element after another: at(shape, 'p:spPr', 'a:xfrm'). */
+export const at = (node: Xml | undefined, ...path: string[]): Xml | undefined => path.reduce<Xml | undefined>(child, node);
+
+/** The newer features that are read here: shapes, text boxes and equations. */
+const KNOWN = /^(?:wp[sgc]|wp14|[apw]14)(?:\s|$)/;
+
+/** Newer features come with a stand-in for apps that don't know them. Take whichever can be read. */
+export function alternative(node: Xml): (Xml | string)[] {
+	const choices = childrenOf(node, 'mc:Choice');
+	return (choices.find(({ attrs }) => KNOWN.test(attrs.Requires ?? '')) ?? child(node, 'mc:Fallback') ?? choices[0])?.children ?? [];
+}
+
+/** Every element of a name, but none from inside a `stop` element. */
+export function* descendants(node: Xml | undefined, name: string, stop?: string): Generator<Xml> {
+	for (const item of (node?.name === 'mc:AlternateContent' ? alternative(node).filter(isElement) : elements(node))) {
+		if (item.name === name) yield item;
+		if (item.name !== stop) yield* descendants(item, name, stop);
+	}
+}
+
+export const textOf = (node: Xml | undefined): string => node?.children.map((item) => (typeof item === 'string' ? item : textOf(item))).join('') ?? '';
+
+// ── The package ────────────────────────────────────────────────────────────
+
+export interface Relation {
+	/** The last word of its type: "image", "hyperlink", "slide"… */
+	type: string;
+	/** A part of this file, or an address outside it. */
+	target: string;
+	external: boolean;
+}
+
+const XML_LIMIT = 300 * 1024 * 1024;
+const MEDIA_LIMIT = 300 * 1024 * 1024;
+const PARTS_LIMIT = 50_000;
+
+const keyOf = (path: string) => path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+
+/** A relationship's target is written relative to the part it belongs to. */
+function resolve(from: string, target: string): string {
+	if (target.startsWith('/')) return target.slice(1);
+	const parts = from.split('/').slice(0, -1);
+	for (const step of target.split('/')) {
+		if (step === '..') parts.pop();
+		else if (step && step !== '.') parts.push(step);
+	}
+	return parts.join('/');
+}
+
+function decodeXml(bytes: Uint8Array): string {
+	const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+	return new TextDecoder(encoding).decode(bytes);
+}
+
+export class OfficePackage {
+	/** Path of the document, presentation or workbook itself. */
+	readonly main: string;
+	private readonly parsed = new Map<string, Xml | undefined>();
+	private readonly relations = new Map<string, Map<string, Relation>>();
+
+	private constructor(
+		private readonly bytes: Uint8Array,
+		private readonly texts: Map<string, Uint8Array>,
+		private readonly media: Map<string, UnzipFileInfo>
+	) {
+		const start = [...this.rels('').values()].find(({ type }) => type === 'officeDocument');
+		this.main = start && this.texts.has(keyOf(start.target)) ? start.target : (['word/document.xml', 'ppt/presentation.xml', 'xl/workbook.xml'].find((path) => this.texts.has(path)) ?? '');
+	}
+
+	static open(bytes: Uint8Array, name: string): OfficePackage {
+		if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+			if (holds(bytes, 'EncryptedPackage')) throw new ToolError(phrase('“{name}” is password-protected.', { name }), 'Open it in Office, remove the password and save a copy.');
+			throw new ToolError(phrase('“{name}” is in the older Office format.', { name }), 'Save it as DOCX, PPTX or XLSX first.');
+		}
+		const texts = new Map<string, Uint8Array>();
+		const media = new Map<string, UnzipFileInfo>();
+		let total = 0;
+		let entries: Record<string, Uint8Array>;
+		try {
+			entries = unzipSync(bytes, {
+				filter: (info) => {
+					if (media.size + texts.size > PARTS_LIMIT) throw new ToolError('This file has too many parts to open here.');
+					if (!/\.(?:xml|rels)$/i.test(info.name)) {
+						media.set(keyOf(info.name), info);
+						return false;
+					}
+					total += info.originalSize;
+					if (total > XML_LIMIT) throw new ToolError('This file is too large to open here.', 'Split it into smaller files first.');
+					return true;
+				}
+			});
+		} catch (error) {
+			if (error instanceof ToolError) throw error;
+			throw new ToolError(phrase("Couldn't open “{name}”.", { name }), 'The file is damaged, or it isn’t an Office file.');
+		}
+		for (const [path, data] of Object.entries(entries)) texts.set(keyOf(path), data);
+		return new OfficePackage(bytes, texts, media);
+	}
+
+	has(path: string): boolean {
+		return this.texts.has(keyOf(path)) || this.media.has(keyOf(path));
+	}
+
+	xml(path: string): Xml | undefined {
+		const key = keyOf(path);
+		if (!this.parsed.has(key)) {
+			const data = this.texts.get(key);
+			this.parsed.set(key, data && elements(parseXml(decodeXml(data)))[0]);
+			// The tree replaces the text, which is just as large.
+			this.texts.set(key, new Uint8Array());
+		}
+		return this.parsed.get(key);
+	}
+
+	/** What a part refers to, by relationship id. */
+	rels(path: string): Map<string, Relation> {
+		let found = this.relations.get(path);
+		if (!found) {
+			found = new Map();
+			const slash = path.lastIndexOf('/') + 1;
+			for (const item of elements(this.xml(`${path.slice(0, slash)}_rels/${path.slice(slash)}.rels`))) {
+				const { Id: id, Type: type = '', Target: target = '', TargetMode: mode } = item.attrs;
+				const external = mode === 'External';
+				if (id) found.set(id, { type: type.slice(type.lastIndexOf('/') + 1), target: external ? target : resolve(path, decodePath(target)), external });
+			}
+			this.relations.set(path, found);
+		}
+		return found;
+	}
+
+	/** The part of a kind that belongs to another one, such as a document's styles. */
+	related(path: string, type: string): string | undefined {
+		for (const relation of this.rels(path).values()) if (relation.type === type && !relation.external) return relation.target;
+		return undefined;
+	}
+
+	/** Pictures and other data, read only when they are needed. */
+	data(path: string): Uint8Array | undefined {
+		const info = this.media.get(keyOf(path));
+		if (!info || info.originalSize > MEDIA_LIMIT) return undefined;
+		try {
+			return Object.values(unzipSync(this.bytes, { filter: ({ name }) => name === info.name }))[0];
+		} catch {
+			return undefined;
+		}
+	}
+}
+
+function decodePath(target: string): string {
+	try {
+		return decodeURIComponent(target);
+	} catch {
+		return target;
+	}
+}
+
+/** Whether the file has a stream of this name. Names in the older format are stored as UTF-16. */
+function holds(bytes: Uint8Array, name: string): boolean {
+	for (let i = bytes.indexOf(name.charCodeAt(0)); i >= 0; i = bytes.indexOf(name.charCodeAt(0), i + 1)) {
+		let k = 0;
+		while (k < name.length && bytes[i + k * 2] === name.charCodeAt(k) && bytes[i + k * 2 + 1] === 0) k++;
+		if (k === name.length) return true;
+	}
+	return false;
+}

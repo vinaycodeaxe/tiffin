@@ -1,0 +1,582 @@
+/** Reads a Word document into paragraphs and tables, with its lists numbered as Word shows them. */
+import { ToolError } from '@tiffin/core';
+import { formatListNumber } from './list-number';
+import { drawingBlocks, drawingPictures, mathToTex, pictureName, type Block, type Cell, type Inline, type ListPlace, type Look, type Marks, type Paragraph } from './office-blocks';
+import { alternative, at, child, childrenOf, descendants, elements, isElement, textOf, type OfficePackage, type Relation, type Xml } from './ooxml';
+
+const val = (node: Xml | undefined, name?: string) => (name ? child(node, name) : node)?.attrs['w:val'];
+const isOn = (value: string | undefined) => !/^(?:0|false|off)$/.test(value ?? '');
+
+// ── Styles ─────────────────────────────────────────────────────────────────
+
+type Props = Record<string, string>;
+const TOGGLES: Record<string, string> = { 'w:b': 'bold', 'w:i': 'italic', 'w:strike': 'strike', 'w:dstrike': 'strike', 'w:caps': 'capitals', 'w:smallCaps': 'smallcaps', 'w:vanish': 'hidden' };
+const TOGGLED = new Set(Object.values(TOGGLES));
+
+/** Fixed-width fonts, which people use for code. */
+const MONO = /^(?:consolas|courier|menlo|monaco|lucida console|andale mono|inconsolata|(?:source code|fira|cascadia|jetbrains|roboto|ibm plex|sf|dejavu sans|liberation|ubuntu|noto sans|pt|space|anonymous) ?(?:pro|code|mono)\b)/i;
+
+interface Style {
+	name: string;
+	heading: number;
+	role: Paragraph['role'];
+	run: Props;
+	para: Props;
+	numId?: string;
+	level: number;
+	code: boolean;
+}
+
+const PLAIN: Style = { name: '', heading: 0, role: 'body', run: {}, para: {}, level: 0, code: false };
+
+class Styles {
+	private readonly nodes = new Map<string, Xml>();
+	private readonly ready = new Map<string, Style>();
+	private readonly fonts = new Map<string, string>();
+	private readonly defaults: Props;
+	readonly paragraph: string = '';
+
+	constructor(root: Xml | undefined, theme: Xml | undefined) {
+		for (const kind of ['major', 'minor']) {
+			const font = [...descendants(theme, `a:${kind}Font`)][0];
+			for (const [script, use] of [['latin', 'Ascii'], ['latin', 'HAnsi'], ['ea', 'EastAsia'], ['cs', 'Bidi']] as const) this.fonts.set(`${kind}${use}`, child(font, `a:${script}`)?.attrs.typeface ?? '');
+		}
+		for (const node of childrenOf(root, 'w:style')) {
+			const id = node.attrs['w:styleId'];
+			if (!id) continue;
+			this.nodes.set(id, node);
+			if (node.attrs['w:type'] === 'paragraph' && isOn(node.attrs['w:default'] ?? '0')) this.paragraph = id;
+		}
+		this.defaults = this.read(at(root, 'w:docDefaults', 'w:rPrDefault', 'w:rPr'));
+	}
+
+	read(rPr: Xml | undefined): Props {
+		const out: Props = {};
+		for (const { name, attrs } of elements(rPr)) {
+			const value = attrs['w:val'];
+			if (TOGGLES[name]) out[TOGGLES[name]] = isOn(value) ? 'on' : '';
+			else if (name === 'w:u') out.underline = value === 'none' ? '' : (value ?? 'single');
+			else if (name === 'w:color') out.colour = value === 'auto' ? '' : (value ?? '').toUpperCase();
+			else if (name === 'w:sz') out.size = String(Number(value) / 2);
+			else if (name === 'w:rFonts') {
+				const font = attrs['w:ascii'] ?? attrs['w:hAnsi'] ?? this.fonts.get(attrs['w:asciiTheme'] ?? attrs['w:hAnsiTheme'] ?? '') ?? attrs['w:cs'];
+				if (font) out.font = font;
+			} else if (name === 'w:highlight') out.highlight = value === 'none' ? '' : (value ?? '');
+			else if (name === 'w:shd') out.highlight = /^(?:auto|ffffff)?$/i.test(attrs['w:fill'] ?? '') ? '' : attrs['w:fill']!.toUpperCase();
+			else if (name === 'w:vertAlign') out.position = value === 'baseline' ? '' : (value ?? '');
+		}
+		return out;
+	}
+
+	private paragraphProps(pPr: Xml | undefined): Props {
+		const out: Props = {};
+		const align = val(pPr, 'w:jc');
+		if (align) out.align = align === 'start' ? 'left' : align === 'end' ? 'right' : align;
+		const set = (key: string, value: string | undefined) => {
+			if (value !== undefined) out[key] = Number(value) ? String(Number(value)) : '';
+		};
+		const { attrs: indent = {} } = child(pPr, 'w:ind') ?? {};
+		set('indent-left', indent['w:left'] ?? indent['w:start']);
+		set('indent-right', indent['w:right'] ?? indent['w:end']);
+		set('indent-first', indent['w:hanging'] ? `-${indent['w:hanging']}` : indent['w:firstLine']);
+		const { attrs: spacing = {} } = child(pPr, 'w:spacing') ?? {};
+		set('space-before', spacing['w:before']);
+		set('space-after', spacing['w:after']);
+		set('space-line', spacing['w:line']);
+		return out;
+	}
+
+	style(id: string | undefined, seen: ReadonlySet<string> = new Set()): Style {
+		const node = this.nodes.get(id ?? '');
+		if (!node || seen.has(id!)) return PLAIN;
+		const known = this.ready.get(id!);
+		if (known) return known;
+		const base = this.style(val(node, 'w:basedOn'), new Set([...seen, id!]));
+		const name = val(node, 'w:name') ?? id!;
+		const pPr = child(node, 'w:pPr');
+		const outline = val(pPr, 'w:outlineLvl');
+		const heading = /^heading ([1-9])$/i.exec(name)?.[1] ?? (/^title$/i.test(name) ? 1 : outline === undefined ? base.heading : Number(outline) < 9 ? Number(outline) + 1 : 0);
+		const run = { ...base.run, ...this.read(child(node, 'w:rPr')) };
+		const style: Style = {
+			name,
+			heading: Number(heading),
+			role: /^toc(?: \d| heading)$/i.test(name) ? 'contents' : /^(?:intense )?quote$|^block text$/i.test(name) ? 'quote' : base.role,
+			run,
+			para: { ...base.para, ...this.paragraphProps(pPr) },
+			numId: val(at(pPr, 'w:numPr'), 'w:numId') ?? base.numId,
+			level: Number(val(at(pPr, 'w:numPr'), 'w:ilvl') ?? base.level),
+			code: base.code || /\b(?:code|preformatted|verbatim|plain text)\b/i.test(name)
+		};
+		this.ready.set(id!, style);
+		return style;
+	}
+
+	/** Direct formatting wins. Bold in both the paragraph's and the text's style cancels out, as it does in Word. */
+	run(paragraphStyle: Style, rPr: Xml | undefined): { props: Props; code: 'style' | 'font' | undefined } {
+		const own = this.style(val(rPr, 'w:rStyle'));
+		const props: Props = { ...this.defaults, ...paragraphStyle.run };
+		for (const [key, value] of Object.entries(own.run)) props[key] = TOGGLED.has(key) && value && props[key] ? '' : value;
+		Object.assign(props, this.read(rPr));
+		return { props, code: own.code || paragraphStyle.code ? 'style' : MONO.test(props.font ?? '') ? 'font' : undefined };
+	}
+
+	/** Whether ordinary text is fixed-width, as in a typed screenplay. Then the font doesn't mean code. */
+	get mono(): boolean {
+		return MONO.test({ ...this.defaults, ...this.style(this.paragraph).run }.font ?? '');
+	}
+
+	paragraphLook(style: Style, pPr: Xml | undefined): Props {
+		return { style: style.name, ...style.para, ...this.paragraphProps(pPr) };
+	}
+
+	/** Everything a paragraph gets from its style alone. */
+	whole(style: Style): Props {
+		return { ...this.defaults, ...style.run, ...style.para };
+	}
+}
+
+// ── Lists ──────────────────────────────────────────────────────────────────
+
+interface Level {
+	start: number;
+	format: string;
+	text: string;
+	legal: boolean;
+}
+
+class Numbering {
+	private readonly abstracts = new Map<string, Map<number, Level>>();
+	private readonly lists = new Map<string, { abstract: string; levels: Map<number, Level>; starts: Map<number, number> }>();
+	private readonly counts = new Map<string, (number | undefined)[]>();
+	private readonly begun = new Set<string>();
+
+	constructor(root: Xml | undefined, styles: Styles) {
+		const levels = (node: Xml) => new Map(childrenOf(node, 'w:lvl').map((level) => [Number(level.attrs['w:ilvl']), {
+			start: Number(val(level, 'w:start') ?? 1), format: val(level, 'w:numFmt') ?? 'decimal', text: val(level, 'w:lvlText') ?? '', legal: isOn(child(level, 'w:isLgl') ? (val(level, 'w:isLgl') ?? '1') : '0')
+		}]));
+		const linked = new Map<string, string>();
+		for (const node of childrenOf(root, 'w:abstractNum')) {
+			const id = node.attrs['w:abstractNumId']!;
+			this.abstracts.set(id, levels(node));
+			const style = val(node, 'w:numStyleLink');
+			if (style) linked.set(id, style);
+		}
+		for (const node of childrenOf(root, 'w:num')) {
+			const overrides = childrenOf(node, 'w:lvlOverride');
+			this.lists.set(node.attrs['w:numId']!, {
+				abstract: val(node, 'w:abstractNumId') ?? '',
+				levels: new Map(overrides.flatMap((item) => [...levels(item)])),
+				starts: new Map(overrides.filter((item) => child(item, 'w:startOverride')).map((item) => [Number(item.attrs['w:ilvl']), Number(val(item, 'w:startOverride'))]))
+			});
+		}
+		// A list style's levels are kept with the list that defines the style.
+		for (const [id, style] of linked) {
+			const target = this.lists.get(styles.style(style).numId ?? '')?.abstract;
+			if (target && this.abstracts.get(target)?.size) this.abstracts.set(id, this.abstracts.get(target)!);
+		}
+	}
+
+	/** Counts this item and returns its place, or undefined when it isn't in a list. */
+	next(numId: string | undefined, depth: number): (ListPlace & { format: string }) | undefined {
+		const list = this.lists.get(numId ?? '');
+		if (!list || numId === '0') return undefined;
+		const at = (level: number) => list.levels.get(level) ?? this.abstracts.get(list.abstract)?.get(level);
+		const own = at(depth);
+		if (!own) return { depth, label: '', format: 'bullet' };
+		const counts = this.counts.get(list.abstract) ?? [];
+		this.counts.set(list.abstract, counts);
+		if (!this.begun.has(numId!)) {
+			this.begun.add(numId!);
+			for (const [level, start] of list.starts) counts[level] = start - 1;
+		}
+		const count = (counts[depth] ?? own.start - 1) + 1;
+		counts[depth] = count;
+		counts.length = depth + 1;
+		if (own.format === 'bullet') return { depth, label: '', format: 'bullet' };
+		const label = own.text.replace(/%(\d)/g, (_, digit: string) => {
+			const level = Number(digit) - 1;
+			const { format = 'decimal', start = 1 } = at(level) ?? {};
+			return formatListNumber(counts[level] ?? start, own.legal ? 'decimal' : format);
+		}).trim();
+		if (!label) return undefined;
+		const number = /^decimal/.test(own.format) && /^\(?%\d[.)]?$/.test(own.text.trim()) ? count : undefined;
+		return { depth, label, ...(number === undefined ? {} : { number }), format: `${own.format} ${own.text}` };
+	}
+}
+
+// ── Symbols ────────────────────────────────────────────────────────────────
+
+const GREEK = 'αβχδεφγηιϕκλμνοπθρστυϖωξψζ';
+const WINGDINGS: Record<number, string> = { 0x4a: '☺', 0x4c: '☹', 0x6c: '●', 0x6e: '■', 0x6f: '□', 0x71: '❑', 0x75: '◆', 0x76: '❖', 0x9f: '•', 0xa7: '▪', 0xa8: '◻', 0xd8: '➢', 0xdf: '←', 0xe0: '→', 0xe1: '↑', 0xe2: '↓', 0xe8: '➔', 0xf0: '⇨', 0xfb: '✗', 0xfc: '✓', 0xfd: '☒', 0xfe: '☑' };
+const SYMBOL: Record<number, string> = { 0xa3: '≤', 0xa5: '∞', 0xab: '↔', 0xac: '←', 0xad: '↑', 0xae: '→', 0xaf: '↓', 0xb0: '°', 0xb1: '±', 0xb2: '″', 0xb3: '≥', 0xb4: '×', 0xb5: '∝', 0xb6: '∂', 0xb7: '•', 0xb8: '÷', 0xb9: '≠', 0xba: '≡', 0xbb: '≈', 0xbc: '…', 0xd0: '∠', 0xd2: '®', 0xd3: '©', 0xd4: '™', 0xd6: '√', 0xd7: '⋅', 0xe5: '∑', 0xf2: '∫' };
+
+const SYMBOL_FONT = /^(?:symbol|wingdings)$/i;
+
+function symbol(font: string, code: number): string {
+	const low = code >= 0xf000 && code <= 0xf0ff ? code - 0xf000 : code;
+	if (/^wingdings$/i.test(font)) return WINGDINGS[low] ?? '□';
+	if (/^symbol$/i.test(font)) {
+		if (low >= 0x61 && low <= 0x7a) return GREEK[low - 0x61]!;
+		if (low >= 0x41 && low <= 0x5a) return GREEK[low - 0x41]!.toUpperCase();
+		return SYMBOL[low] ?? (low < 0x80 ? String.fromCharCode(low) : '□');
+	}
+	return code < 0xe000 || code > 0xf8ff ? String.fromCodePoint(code) : '□';
+}
+
+// ── The document ───────────────────────────────────────────────────────────
+
+export interface WordOptions {
+	/** Tracked changes: take the text as it would be with all of them accepted, or rejected. */
+	changes: 'accept' | 'reject';
+	/** Also read fonts, colours and spacing. */
+	looks?: boolean;
+	/** Include text formatted as hidden. */
+	hidden?: boolean;
+}
+
+export interface WordDocument {
+	blocks: Block[];
+	/** Footnotes and endnotes, by the id their mark has in the text, in the order they are first used. */
+	notes: Map<string, Block[]>;
+	headers: Block[];
+	footers: Block[];
+	comments: number;
+	/** What each paragraph style in use looks like. Only read along with looks. */
+	styles: Map<string, Look>;
+	/** Tracked changes to the text, and to how it looks. */
+	tracked: { text: number; format: number };
+	/** Pieces of hidden text that were left out. */
+	hidden: number;
+}
+
+interface Field {
+	code: string;
+	result: boolean;
+	link?: string;
+	check?: string;
+}
+
+const TEXT_CHANGES = new Set(['w:ins', 'w:del', 'w:moveFrom', 'w:moveTo']);
+const FORMAT_CHANGES = /^w:(?:rPr|pPr|tblPr|trPr|tcPr|sectPr|tblGrid|numbering)Change$/;
+
+/** An address in a HYPERLINK field: HYPERLINK "https://…" \l "place". */
+function fieldLink(code: string): string | undefined {
+	const [, rest] = /^\s*HYPERLINK\b(.*)$/is.exec(code) ?? [];
+	if (rest === undefined) return undefined;
+	const anchor = /\\l\s+(?:"([^"]*)"|(\S+))/i.exec(rest);
+	const address = /^\s*(?:"([^"]*)"|([^\s\\]\S*))/.exec(rest);
+	const target = `${address?.[1] ?? address?.[2] ?? ''}${anchor ? `#${anchor[1] ?? anchor[2]}` : ''}`;
+	return target || undefined;
+}
+
+class WordReader {
+	readonly notes = new Map<string, Block[]>();
+	readonly styleLooks = new Map<string, Look>();
+	hidden = 0;
+	private readonly styles: Styles;
+	private readonly numbering: Numbering;
+	private readonly noteNodes = new Map<string, { node: Xml; part: string }>();
+	private readonly looks = new Map<string, Look>();
+	private part = '';
+	private rels: Map<string, Relation> = new Map();
+	private fields: Field[] = [];
+	private contents = 0;
+	/** Text that only its font marks as code. */
+	private readonly fixedWidth: Extract<Inline, { kind: 'text' }>[] = [];
+	/** Whether the paragraph being read has text in a table of contents, and text that isn't. */
+	private listed = { inside: false, outside: false };
+	private places: string[] = [];
+	private readonly keep: Set<string>;
+	private readonly drop: Set<string>;
+
+	constructor(
+		private readonly pkg: OfficePackage,
+		private readonly options: WordOptions
+	) {
+		const { main } = pkg;
+		const related = (type: string) => pkg.related(main, type);
+		const part = (type: string) => pkg.xml(related(type) ?? '');
+		this.styles = new Styles(part('styles'), part('theme'));
+		this.numbering = new Numbering(part('numbering'), this.styles);
+		for (const [type, prefix] of [['footnotes', 'f'], ['endnotes', 'e']] as const)
+			for (const node of elements(part(type))) if (!/separator|notice/i.test(node.attrs['w:type'] ?? '')) this.noteNodes.set(`${prefix}${node.attrs['w:id']}`, { node, part: related(type)! });
+		const [ins, del] = [['w:ins', 'w:moveTo'], ['w:del', 'w:moveFrom']].map((names) => new Set(names)) as [Set<string>, Set<string>];
+		[this.keep, this.drop] = options.changes === 'accept' ? [ins, del] : [del, ins];
+	}
+
+	/** Reads the paragraphs of one part of the file. */
+	from(part: string, nodes: (Xml | string)[]): Block[] {
+		const before = { part: this.part, rels: this.rels, fields: this.fields };
+		this.part = part;
+		this.rels = this.pkg.rels(part);
+		this.fields = [];
+		const blocks = this.blocks(nodes);
+		({ part: this.part, rels: this.rels, fields: this.fields } = before);
+		return blocks;
+	}
+
+	private blocks(nodes: (Xml | string)[]): Block[] {
+		const out: Block[] = [];
+		let held: Inline[] = [];
+		const visit = (list: (Xml | string)[]) => {
+			for (const node of list) {
+				if (!isElement(node)) continue;
+				const { name } = node;
+				if (name === 'w:p') {
+					const { block, after, joins } = this.paragraph(node);
+					block.inlines = [...held, ...block.inlines];
+					// With its end removed, a paragraph runs into the one that follows.
+					held = joins ? block.inlines : [];
+					if (!joins) out.push(block);
+					out.push(...after);
+				} else if (name === 'w:tbl') out.push(this.table(node));
+				else if (name === 'w:sdt') {
+					const made = /table of contents/i.test(val(at(node, 'w:sdtPr', 'w:docPartObj'), 'w:docPartGallery') ?? '');
+					if (made) this.contents++;
+					visit(child(node, 'w:sdtContent')?.children ?? []);
+					if (made) this.contents--;
+				} else if (name === 'mc:AlternateContent') visit(alternative(node));
+				else if (name === 'w:bookmarkStart') this.places.push(node.attrs['w:name'] ?? '');
+				else if (name === 'w:customXml' || this.keep.has(name)) visit(node.children);
+			}
+		};
+		visit(nodes);
+		if (held.length) out.push({ kind: 'paragraph', inlines: held, heading: 0, role: 'body' });
+		return out;
+	}
+
+	private paragraph(node: Xml): { block: Paragraph; after: Block[]; joins: boolean } {
+		const pPr = child(node, 'w:pPr');
+		const style = this.styles.style(val(pPr, 'w:pStyle') ?? this.styles.paragraph);
+		const outline = val(pPr, 'w:outlineLvl');
+		const numPr = child(pPr, 'w:numPr');
+		const joins = elements(child(pPr, 'w:rPr')).some(({ name }) => this.drop.has(name));
+		const place = joins ? undefined : this.numbering.next(val(numPr, 'w:numId') ?? style.numId, Number(val(numPr, 'w:ilvl') ?? style.level));
+		const after: Block[] = [];
+		const inlines: Inline[] = [];
+		const outer = this.listed;
+		this.listed = { inside: false, outside: false };
+		this.inline(node.children, inlines, after, style);
+		const contents = this.contents > 0 || style.role === 'contents' || (this.listed.inside && !this.listed.outside);
+		this.listed = outer;
+		const places = this.places.splice(0);
+		const list = place && { depth: place.depth, label: place.label, ...(place.number === undefined ? {} : { number: place.number }) };
+		if (this.options.looks && !this.styleLooks.has(style.name)) this.styleLooks.set(style.name, this.look(this.styles.whole(style)));
+		const block: Paragraph = {
+			kind: 'paragraph',
+			inlines,
+			heading: outline === undefined ? style.heading : Number(outline) < 9 ? Number(outline) + 1 : 0,
+			role: contents ? 'contents' : style.role,
+			...(list ? { list } : {}),
+			...(places.length ? { places } : {}),
+			...(this.options.looks ? { look: this.look({ ...this.styles.paragraphLook(style, pPr), list: place ? `${place.depth} ${place.format}` : '' }) } : {})
+		};
+		return { block, after, joins };
+	}
+
+	private inContents = () => this.fields.some(({ code }) => /^\s*TOC\b/i.test(code));
+
+	private look(props: Props): Look {
+		const key = Object.entries(props).filter(([, value]) => value).sort().map(([name, value]) => `${name}=${value}`).join(';');
+		let look = this.looks.get(key);
+		if (!look) this.looks.set(key, (look = Object.freeze(Object.fromEntries(Object.entries(props).filter(([, value]) => value)))));
+		return look;
+	}
+
+	private inline(nodes: (Xml | string)[], out: Inline[], after: Block[], style: Style, link?: string): void {
+		for (const node of nodes) {
+			if (!isElement(node)) continue;
+			const { name, attrs } = node;
+			if (name === 'w:r') this.run(node, out, after, style, link);
+			else if (name === 'w:hyperlink') {
+				const target = this.rels.get(attrs['r:id'] ?? '')?.target ?? '';
+				const anchor = attrs['w:anchor'];
+				this.inline(node.children, out, after, style, `${target}${anchor && !target.includes('#') ? `#${anchor}` : ''}` || link);
+			} else if (this.keep.has(name) || name === 'w:smartTag' || name === 'w:customXml' || name === 'w:dir' || name === 'w:bdo') this.inline(node.children, out, after, style, link);
+			else if (name === 'w:sdt') this.inline(child(node, 'w:sdtContent')?.children ?? [], out, after, style, link);
+			else if (name === 'w:fldSimple') this.inline(node.children, out, after, style, fieldLink(attrs['w:instr'] ?? '') ?? link);
+			else if (name === 'm:oMathPara') for (const math of childrenOf(node, 'm:oMath')) out.push({ kind: 'math', tex: mathToTex(math).trim(), block: true });
+			else if (name === 'm:oMath') out.push({ kind: 'math', tex: mathToTex(node).trim(), block: false });
+			else if (name === 'mc:AlternateContent') this.inline(alternative(node), out, after, style, link);
+			else if (name === 'w:bookmarkStart') this.places.push(attrs['w:name'] ?? '');
+		}
+	}
+
+	private run(node: Xml, out: Inline[], after: Block[], style: Style, link?: string): void {
+		const { props, code } = this.styles.run(style, child(node, 'w:rPr'));
+		const hidden = props.hidden === 'on' && !this.options.hidden;
+		const marks: Marks = {};
+		if (props.bold) marks.bold = true;
+		if (props.italic) marks.italic = true;
+		if (props.strike) marks.strike = true;
+		if (props.position === 'superscript') marks.raised = true;
+		if (props.position === 'subscript') marks.lowered = true;
+		if (code) marks.code = true;
+		let shown = false;
+		const text = (value: string, plainFont = true) => {
+			if (!value) return;
+			shown = true;
+			if (hidden) return;
+			this.listed[this.inContents() ? 'inside' : 'outside'] = true;
+			if (plainFont && SYMBOL_FONT.test(props.font ?? '')) value = [...value].map((c) => (c.trim() ? symbol(props.font!, c.charCodeAt(0)) : c)).join('');
+			const to = link ?? this.fields.findLast((field) => field.result && field.link)?.link;
+			const item: Inline & { kind: 'text' } = { kind: 'text', text: value, marks: to ? { ...marks, link: to } : { ...marks }, ...(this.options.looks ? { look: this.look(props) } : {}) };
+			if (code === 'font') this.fixedWidth.push(item);
+			out.push(item);
+		};
+		const visit = (nodes: (Xml | string)[]) => {
+			for (const item of nodes) {
+				if (!isElement(item)) continue;
+				const { name, attrs } = item;
+				if (name === 'w:fldChar') {
+					const kind = attrs['w:fldCharType'];
+					const top = this.fields.at(-1);
+					if (kind === 'begin') this.fields.push({ code: '', result: false, check: fieldCheck(item) });
+					else if (kind === 'separate' && top) {
+						top.result = true;
+						top.link = fieldLink(top.code);
+					} else if (kind === 'end') {
+						const field = this.fields.pop();
+						if (field?.check && this.fields.every(({ result }) => result)) text(field.check);
+					}
+					continue;
+				}
+				const inCode = this.fields.findLast(({ result }) => !result);
+				if (inCode) {
+					if (name === 'w:instrText') inCode.code += textOf(item);
+					continue;
+				}
+				if (name === 'w:t' || (name === 'w:delText' && this.options.changes === 'reject')) text(attrs['xml:space'] === 'preserve' ? textOf(item) : textOf(item).trim());
+				else if (name === 'w:tab' || name === 'w:ptab') text('\t');
+				else if (name === 'w:noBreakHyphen') text('-');
+				else if (name === 'w:sym') text(symbol(attrs['w:font'] ?? '', parseInt(attrs['w:char'] ?? '', 16) || 0x25a1), false);
+				else if (hidden) continue;
+				else if (name === 'w:cr' || (name === 'w:br' && !/^(?:page|column)$/.test(attrs['w:type'] ?? ''))) out.push({ kind: 'break' });
+				else if (name === 'w:drawing' || name === 'w:pict' || name === 'w:object') this.drawing(item, out, after);
+				else if (name === 'w:footnoteReference' || name === 'w:endnoteReference') this.note(`${name === 'w:footnoteReference' ? 'f' : 'e'}${attrs['w:id']}`, out);
+				else if (name === 'w:ruby') {
+					this.inline(child(item, 'w:rubyBase')?.children ?? [], out, after, style, link);
+					const reading = [...descendants(child(item, 'w:rt'), 'w:t')].map(textOf).join('');
+					if (reading) text(`(${reading})`);
+				} else if (name === 'mc:AlternateContent') visit(alternative(item));
+			}
+		};
+		visit(node.children);
+		if (hidden && shown) this.hidden++;
+	}
+
+	private note(id: string, out: Inline[]) {
+		const found = this.noteNodes.get(id);
+		if (!found) return;
+		out.push({ kind: 'note', id });
+		if (this.notes.has(id)) return;
+		this.notes.set(id, []);
+		this.notes.set(id, this.from(found.part, found.node.children));
+	}
+
+	private drawing(node: Xml, out: Inline[], after: Block[]) {
+		const [about] = [...descendants(node, 'wp:docPr')];
+		const alt = pictureName(about);
+		out.push(...drawingPictures(node, this.pkg, this.part, alt));
+		for (const old of descendants(node, 'v:imagedata', 'w:txbxContent')) {
+			const relation = this.rels.get(old.attrs['r:id'] ?? '');
+			if (relation) out.push({ kind: 'picture', ...(relation.external ? { url: relation.target } : { path: relation.target }), alt: alt || pictureName({ ...old, attrs: { title: old.attrs['o:title'] ?? '' } }) });
+		}
+		after.push(...drawingBlocks(node, this.pkg, this.part));
+		for (const shape of elements(node)) if (shape.attrs['o:hr'] === 't') after.push({ kind: 'rule' });
+		const outer = this.fields;
+		this.fields = [];
+		for (const box of descendants(node, 'w:txbxContent', 'w:txbxContent')) after.push(...this.blocks(box.children));
+		this.fields = outer;
+	}
+
+	private table(node: Xml): Block {
+		const rows: Cell[][] = [];
+		const visit = (list: (Xml | string)[]) => {
+			for (const row of list) {
+				if (!isElement(row)) continue;
+				if (row.name === 'w:sdt') visit(child(row, 'w:sdtContent')?.children ?? []);
+				else if (row.name === 'w:customXml' || this.keep.has(row.name)) visit(row.children);
+				if (row.name !== 'w:tr' || elements(child(row, 'w:trPr')).some(({ name }) => this.drop.has(name))) continue;
+				const cells: Cell[] = [];
+				const skip = (name: string) => {
+					for (let i = Number(val(child(row, 'w:trPr'), name) ?? 0); i > 0; i--) cells.push({ blocks: [], covered: true });
+				};
+				skip('w:gridBefore');
+				const visitCells = (items: (Xml | string)[]) => {
+					for (const cell of items) {
+						if (!isElement(cell)) continue;
+						if (cell.name === 'w:sdt') visitCells(child(cell, 'w:sdtContent')?.children ?? []);
+						if (cell.name !== 'w:tc') continue;
+						const tcPr = child(cell, 'w:tcPr');
+						if (child(tcPr, this.options.changes === 'accept' ? 'w:cellDel' : 'w:cellIns')) continue;
+						const merge = child(tcPr, 'w:vMerge');
+						const covered = !!merge && val(merge) !== 'restart';
+						const blocks = this.blocks(cell.children);
+						cells.push(covered ? { blocks: [], covered } : { blocks });
+						for (let i = Number(val(tcPr, 'w:gridSpan') ?? 1); i > 1; i--) cells.push({ blocks: [], covered: true });
+					}
+				};
+				visitCells(row.children);
+				skip('w:gridAfter');
+				if (cells.length) rows.push(cells);
+			}
+		};
+		visit(node.children);
+		return { kind: 'table', rows };
+	}
+
+	/** A fixed-width font only means code where most of the text has another one. */
+	settleCode(blocks: Block[]) {
+		let all = 0;
+		const visit = (list: Block[], see: (block: Paragraph) => void) => {
+			for (const block of list) {
+				if (block.kind === 'table') for (const row of block.rows) for (const cell of row) visit(cell.blocks, see);
+				else if (block.kind === 'paragraph') see(block);
+			}
+		};
+		visit(blocks, ({ inlines }) => {
+			for (const item of inlines) if (item.kind === 'text') all += item.text.length;
+		});
+		if (this.styles.mono || this.fixedWidth.reduce((sum, { text }) => sum + text.length, 0) > all * 0.5) for (const { marks } of this.fixedWidth) delete marks.code;
+		visit(blocks, (block) => {
+			if (block.role !== 'body' || block.heading || block.list) return;
+			const words = block.inlines.filter((item) => item.kind !== 'break' && !(item.kind === 'text' && !item.text.trim()));
+			if (words.length && words.every((item) => item.kind === 'text' && item.marks.code)) block.role = 'code';
+		});
+	}
+}
+
+/** The tick of an old-style form's box, which has no text of its own. */
+function fieldCheck(node: Xml): string | undefined {
+	const box = at(node, 'w:ffData', 'w:checkBox');
+	if (!box) return undefined;
+	const state = child(box, 'w:checked') ?? child(box, 'w:default');
+	return state && isOn(val(state)) ? '☒' : '☐';
+}
+
+export function readWord(pkg: OfficePackage, options: WordOptions): WordDocument {
+	const root = pkg.xml(pkg.main);
+	const body = child(root, 'w:body');
+	if (root?.name !== 'w:document' || !body) throw new ToolError('This isn’t a Word document.', 'Choose a DOCX file.');
+	const reader = new WordReader(pkg, options);
+	const blocks = reader.from(pkg.main, body.children);
+	const rels = pkg.rels(pkg.main);
+	const around = (name: string) => {
+		const parts = new Set([...descendants(body, name)].map((node) => rels.get(node.attrs['r:id'] ?? '')?.target).filter((path) => path !== undefined));
+		return [...parts].flatMap((path) => reader.from(path, pkg.xml(path)?.children ?? []));
+	};
+	const headers = around('w:headerReference');
+	const footers = around('w:footerReference');
+	reader.settleCode(blocks);
+	const tracked = { text: 0, format: 0 };
+	const count = (node: Xml) => {
+		for (const item of elements(node)) {
+			if (TEXT_CHANGES.has(item.name)) tracked.text++;
+			else if (FORMAT_CHANGES.test(item.name)) tracked.format++;
+			count(item);
+		}
+	};
+	count(body);
+	return { blocks, notes: reader.notes, headers, footers, styles: reader.styleLooks, comments: childrenOf(pkg.xml(pkg.related(pkg.main, 'comments') ?? ''), 'w:comment').length, tracked, hidden: reader.hidden };
+}

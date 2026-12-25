@@ -376,3 +376,74 @@ export const compress = defineTool({
 		]
 	}
 });
+
+const WORD_XML = [T.docx, T.docm, T.dotx, T.dotm];
+
+export const compareWord = defineTool({
+	id: 'office.compare-word',
+	version: 1,
+	title: 'Compare Word documents',
+	summary: 'See what changed between two DOCX files, word by word, and save a report.',
+	category: 'office',
+	keywords: ['compare docx', 'word compare', 'document comparison', 'docx diff', 'redline', 'blackline', 'contract comparison', 'track changes', 'find differences', 'two versions'],
+	icon: 'file-diff',
+	kind: 'studio',
+	accepts: WORD_XML,
+	produces: ['text/html'],
+	batch: 'none',
+	maxFiles: 2,
+	env: 'main',
+	temporary: true,
+	offlineReady: true,
+	ui: 'compare-word',
+	params: [],
+	seo: {
+		title: 'Compare two Word documents for differences',
+		answer: 'Find every added, removed, changed and moved paragraph between two versions of a Word document, with the exact words marked. Tables, footnotes, headers and footers are compared too, all on your device.',
+		steps: ['Choose the first and the second version.', 'Go through the changes. Pick whether tracked changes count as accepted or rejected.', 'Save the report as a web page you can open, share or print.'],
+		limits: [
+			'DOCX files up to 50 MB each. Save older DOC files as DOCX first.',
+			'Comments are counted, not compared. Changes to fonts, styles and spacing are listed separately from changes to the words.',
+			'Page layout, table borders and the insides of pictures, charts and drawings aren’t compared. A picture that was replaced is marked.'
+		],
+		faq: [
+			{ q: 'Does it work without Word?', a: 'Yes. Tiffin reads the DOCX files itself, so you don’t need Word, an account or a large download.' },
+			{ q: 'What happens with tracked changes?', a: 'By default the documents are compared as if all tracked changes had been accepted. You can switch to rejected, and the report says which you used.' }
+		]
+	}
+});
+
+export const toMarkdown = defineTool({
+	id: 'office.to-markdown',
+	version: 1,
+	title: 'Office to Markdown',
+	summary: 'Turn Word, PowerPoint and Excel files into clean Markdown, with pictures in a ZIP.',
+	category: 'office',
+	keywords: ['word to markdown', 'docx to markdown', 'docx to md', 'powerpoint to markdown', 'pptx to md', 'excel to markdown', 'xlsx to markdown', 'markdown table', 'speaker notes', 'chatgpt', 'llm', 'obsidian', 'notion', 'readme'],
+	icon: 'hash',
+	kind: 'transform',
+	accepts: [...WORD_XML, T.pptx, T.pptm, T.ppsx, T.potx, T.xlsx, T.xlsm, T.xltx],
+	produces: ['text/markdown', 'application/zip'],
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 8,
+	sample: true,
+	params: [
+		{ id: 'pictures', label: 'Save pictures', type: 'boolean', default: true, help: 'A file with pictures becomes a ZIP with the Markdown and an images folder.' },
+		{ id: 'notes', label: 'Speaker notes', type: 'boolean', default: true, help: 'Adds the notes under each PowerPoint slide.' },
+		{ id: 'hidden', label: 'Include hidden content', type: 'boolean', default: false, help: 'Hidden slides, sheets, rows, columns and text.' }
+	],
+	seo: {
+		title: 'Convert Word, PowerPoint and Excel to Markdown',
+		answer: 'Turn DOCX, PPTX and XLSX files into Markdown with real headings, lists, links, tables, footnotes and speaker notes, ready for a README, Obsidian, Notion or an AI chat. No Office download and no upload.',
+		steps: ['Drop your Word, PowerPoint or Excel files.', 'Choose whether to keep pictures, speaker notes and hidden content.', 'Press Office to Markdown and save the .md file, or the ZIP when there are pictures.'],
+		limits: [
+			'DOCX, PPTX and XLSX only. Save older DOC, PPT and XLS files in the newer format first.',
+			'Headings come from Word’s heading styles; text that is only large and bold stays bold text.',
+			'Page layout, colours, headers, footers and comments are left out. Tracked changes count as accepted, and formulas become their last result.',
+			'Markdown tables have no merged cells, so their text is in the first cell.'
+		],
+		faq: [{ q: 'Which Markdown does it write?', a: 'GitHub’s, with tables, strikethrough and footnotes. Equations are written as LaTeX between dollar signs.' }]
+	}
+});

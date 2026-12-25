@@ -70,7 +70,7 @@
 	}
 	.review :global(.readings) {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--reading, 210px)), 1fr));
 		margin: 0;
 		gap: var(--s-2);
 	}

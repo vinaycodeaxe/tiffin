@@ -1,4 +1,4 @@
-import { sniffBlob, ToolError, type TFile } from '@tiffin/core';
+import { phrase, sniffBlob, ToolError, type TFile } from '@tiffin/core';
 import {
 	canvasToBlob,
 	closePdfjs,
@@ -6,6 +6,7 @@ import {
 	renderPage,
 	type PDFDocumentProxy
 } from '@tiffin/tools/lib/pdfjs';
+import type { PdfLimits } from '@tiffin/tools/lib/pdf-review';
 import { bytesOf, throwIfAborted } from '@tiffin/tools/lib/util';
 import { assetUrl } from '#lib/paths.js';
 export { fileError } from '#lib/files.js';
@@ -18,8 +19,19 @@ export function previewUrl(blob: Blob) {
 	};
 }
 
-export async function openDocument(file: TFile, signal: AbortSignal) {
-	if (file.blob.size > 50_000_000)
+export interface PreviewOptions {
+	/** For studios that take larger files than the usual 50 MB and 100 pages. */
+	limits?: PdfLimits;
+	/** Show what can be shown of a file with missing parts. */
+	lenient?: boolean;
+}
+
+export async function openDocument(
+	file: TFile,
+	signal: AbortSignal,
+	{ limits, lenient }: PreviewOptions = {}
+) {
+	if (!limits && file.blob.size > 50_000_000)
 		throw new ToolError('This PDF is too large for this preview.', 'Choose a copy under 50 MB.');
 	if ((await sniffBlob(file.blob)) !== 'application/pdf')
 		throw new ToolError(
@@ -29,7 +41,7 @@ export async function openDocument(file: TFile, signal: AbortSignal) {
 	throwIfAborted(signal);
 	const doc = await openPdfjs(await bytesOf(file), file.name, assetUrl, undefined, {
 		signal,
-		strict: true
+		strict: !lenient
 	});
 	async function close() {
 		signal.removeEventListener('abort', cancel);
@@ -37,10 +49,14 @@ export async function openDocument(file: TFile, signal: AbortSignal) {
 	}
 	const cancel = () => void close();
 	signal.addEventListener('abort', cancel, { once: true });
-	if (signal.aborted || doc.numPages < 1 || doc.numPages > 100) {
+	if (signal.aborted || doc.numPages < 1 || doc.numPages > (limits?.pages ?? 100)) {
 		await close();
 		throwIfAborted(signal);
-		throw new ToolError('Choose a PDF with 1 to 100 pages for this preview.');
+		throw new ToolError(
+			limits
+				? phrase('Choose a PDF with 1 to {pages} pages.', { pages: limits.pages })
+				: 'Choose a PDF with 1 to 100 pages for this preview.'
+		);
 	}
 	return { doc, close };
 }

@@ -1,13 +1,21 @@
 import type { PDFFont, PDFPage, PDFRef } from '@cantoo/pdf-lib';
-import type { TFile } from '@tiffin/core';
-import { u8Part } from '@tiffin/tools/lib/util';
+import { OFFICE_TYPES, type TFile } from '@tiffin/core';
+import { makeFile, u8Part } from '@tiffin/tools/lib/util';
 
 /** Example files for “Try a sample”, made here when asked for: nothing to download, nothing kept. */
 export const samples: Record<string, () => Promise<TFile[]>> = {
 	'image.to-svg': logo,
 	'pdf.split': async () => [await handbook()],
 	'pdf.to-powerpoint': async () => [await talk()],
+	'pdf.print-colours': async () => {
+		const { sampleSlides } = await import('@tiffin/tools/lib/pdf-samples');
+		return [file('night-market-slides.pdf', PDF, await sampleSlides())];
+	},
 	'office.compress': async () => [await album()],
+	'office.to-markdown': async () => {
+		const { sampleGuide } = await import('@tiffin/tools/lib/office-samples');
+		return [file('Stallholder guide.docx', OFFICE_TYPES.docx, sampleGuide())];
+	},
 	'pdf.whatsapp': async () => [await groupChat()]
 };
 
@@ -26,10 +34,8 @@ async function logo(): Promise<TFile[]> {
 	return recipes.sampleFiles('logo', drawing);
 }
 
-const pdfFile = (name: string, bytes: Uint8Array): TFile => {
-	const type = 'application/pdf';
-	return { name, type, blob: new Blob([u8Part(bytes)], { type }) };
-};
+const PDF = 'application/pdf';
+const file = (name: string, type: string, bytes: Uint8Array) => makeFile(name, type, u8Part(bytes));
 
 type Section = { title: string; pages: { heading: string; lines: string[] }[] };
 
@@ -121,7 +127,7 @@ async function handbook(): Promise<TFile> {
 	});
 	context.assign(root, context.obj({ First: refs[0]!, Last: refs.at(-1)!, Count: refs.length }));
 	doc.catalog.set(PDFName.of('Outlines'), root);
-	return pdfFile('garden-handbook.pdf', await doc.save());
+	return file('garden-handbook.pdf', PDF, await doc.save());
 }
 
 /** A drawing of the garden, as a picture file. */
@@ -222,7 +228,7 @@ async function talk(): Promise<TFile> {
 		})
 	);
 	end.page.node.set(PDFName.of('Annots'), doc.context.obj([link]));
-	return pdfFile('balcony-garden-talk.pdf', await doc.save());
+	return file('balcony-garden-talk.pdf', PDF, await doc.save());
 }
 
 /** A presentation with pictures much larger than a slide, as cameras and screenshots make them. */
@@ -271,8 +277,7 @@ async function album(): Promise<TFile> {
 			await slide('The same view', 'A picture saved as PNG', 'image/png')
 		]
 	});
-	const type = PPTX_MIME;
-	return { name: 'garden-album.pptx', type, blob: new Blob([u8Part(bytes)], { type }) };
+	return file('garden-album.pptx', PPTX_MIME, bytes);
 }
 
 /** A short group chat as an iPhone exports it, with a picture. The people and the number are made up. */
@@ -294,18 +299,13 @@ async function groupChat(): Promise<TFile> {
 		`[14/06/26, 9:12:00\u202fAM] Meera: The seedlings are up! Thank you all 💚 ${mark}<This message was edited>`,
 		`${mark}[14/06/26, 9:20:31\u202fAM] Arjun: ${mark}audio omitted`
 	];
-	const file = (name: string, type: string, data: BlobPart): TFile => ({
-		name,
-		type,
-		blob: new Blob([data], { type })
-	});
 	const photo = await gardenPicture(1200, 900, 'image/jpeg', 0.85);
 	const blob = await writeZip(
 		[
-			file('_chat.txt', 'text/plain', lines.join('\r\n')),
-			file('00000005-PHOTO-2026-06-06-18-07-45.jpg', 'image/jpeg', u8Part(photo))
+			makeFile('_chat.txt', 'text/plain', lines.join('\r\n')),
+			file('00000005-PHOTO-2026-06-06-18-07-45.jpg', 'image/jpeg', photo)
 		],
 		{ level: 'store' }
 	);
-	return { name: 'WhatsApp Chat - Garden club.zip', type: 'application/zip', blob };
+	return makeFile('WhatsApp Chat - Garden club.zip', 'application/zip', blob);
 }

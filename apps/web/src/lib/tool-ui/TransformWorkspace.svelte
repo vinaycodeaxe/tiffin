@@ -161,6 +161,7 @@
 			'pdf-crop': () => import('./PdfCropAssist.svelte'),
 			'pdf-region': () => import('./PdfCropAssist.svelte'),
 			'pdf-scan': () => import('./PdfScanAssist.svelte'),
+			'pdf-print-colours': () => import('./PdfColoursAssist.svelte'),
 			watermark: () => import('./WatermarkAssist.svelte'),
 			'media-range': () => import('./MediaRangeAssist.svelte'),
 			'image-crop': () => import('./CropAssist.svelte'),

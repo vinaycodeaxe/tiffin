@@ -1,5 +1,7 @@
 import { phrase, CancelledError, ToolError } from '@tiffin/core';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { around, multiply, UNIT, type Matrix } from './pdf-drawing';
+import type { PageText } from './pdf-form';
 
 type Pdfjs = typeof import('pdfjs-dist');
 export type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist';
@@ -126,6 +128,22 @@ export async function renderPage(doc: PDFDocumentProxy, pageNumber: number, dpi:
 		options?.signal?.removeEventListener('abort', cancel);
 	}
 	return { page, viewport, canvas, ctx, base };
+}
+
+/** The words on a page and where they are, in points from the top left of the page as it is shown. */
+export async function pageTexts(doc: PDFDocumentProxy, pageNumber: number): Promise<PageText[]> {
+	const page = await doc.getPage(pageNumber);
+	const view = page.getViewport({ scale: 1 }).transform as Matrix;
+	const { items } = await page.getTextContent();
+	page.cleanup();
+	return items.flatMap((item) => {
+		if (!('str' in item) || !item.str.trim()) return [];
+		const [a, b, c, d, x, y] = multiply(item.transform as Matrix, view);
+		const [along, up] = [Math.hypot(a, b) || 1, Math.hypot(c, d) || 1];
+		// Its width is in points already, and its height is the size of the letters.
+		const box = around(UNIT, [(a / along) * item.width, (b / along) * item.width, c, d, x, y]);
+		return up > 0.5 ? [{ text: item.str, x: box.left, y: box.bottom, w: box.right - box.left, h: box.top - box.bottom }] : [];
+	});
 }
 
 export function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
