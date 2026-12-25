@@ -278,6 +278,14 @@ describe('repairing PDFs', () => {
 		expect((await repair(without('/T (Total)'))).losses).toMatch(/^1 other part\(s\) of the document are missing or damaged/);
 	});
 
+	it('finds a page’s text when only its generation number is wrong', async () => {
+		const bytes = damage(await sample({}), (text) => text.replace(/(\/Contents \[? ?\d+) 0 R/, '$1 3 R'));
+		const { report, lines, states, notes } = await repair(bytes);
+		expect(report.outcome).toBe('repaired');
+		expect(notes).toMatch(/index .* was missing or wrong/);
+		expect([states, lines]).toEqual([['whole', 'whole', 'whole', 'whole'], PAGES]);
+	});
+
 	it('writes only the newest object when a number was used again', async () => {
 		const { report, copy } = await repair(await sample({ change: ({ catalog, context, ...doc }) => {
 			context.assign(PDFRef.of(77, 0), context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [0, 0, 9, 9], Contents: PDFString.of('Deleted') }));

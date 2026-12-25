@@ -358,6 +358,12 @@ describe('PDF print colours', () => {
 		await expect(recolour(broken.doc, 'grey')).rejects.toThrow();
 		expect(broken.page.node.Contents()).toBe(before);
 
+		// One of its two parts can't be unpacked, so it would be left out of the copy.
+		const partly = await drawn('1 0 0 rg 0 0 50 50 re f');
+		const { context } = partly.doc;
+		partly.page.node.set(PDFName.Contents, context.obj([partly.page.node.get(PDFName.Contents)!, context.register(context.stream('BT (More) Tj ET', { Filter: 'BrotliDecode' }))]));
+		await expect(recolour(partly.doc, 'grey')).rejects.toThrow();
+
 		const { doc, page } = await drawn('/Photo Do 1 0 0 rg 0 0 50 50 re f', (d) => ({
 			XObject: { Photo: d.context.register(d.context.stream(new Uint8Array(20), { Type: 'XObject', Subtype: 'Image', Width: 4, Height: 4, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, Filter: 'DCTDecode' } as never)) }
 		}));

@@ -10,7 +10,7 @@ import {
 import { phrase, sniffMime, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { checkJpeg } from './jpeg-check';
 import { closeContent, contentStreams, decodeStream, filtersOf, isWhite, joinBytes, joinContents, parseObject, readContent, skipNested, skipSpace, unfilter, type Decoded } from './pdf-content';
-import { mayBeSigned, reachable } from './pdf';
+import { matchReferences, mayBeSigned, reachable } from './pdf';
 import { throwIfAborted, tick } from './util';
 
 const n = PDFName.of;
@@ -1192,6 +1192,7 @@ export async function repairPdf(bytes: Uint8Array, name: string, options: Repair
 			for (const set of [scan.cut, scan.short]) if (set.has(object) && unlocked) set.add(unlocked);
 		}
 	} else unpackContainers(scan);
+	const misnumbered = matchReferences(scan.context) > 0;
 	measure(bytes, scan);
 	const { context } = scan;
 
@@ -1205,6 +1206,7 @@ export async function repairPdf(bytes: Uint8Array, name: string, options: Repair
 	const offset = Math.max(0, header);
 	const indexed =
 		trailerWorks &&
+		!misnumbered &&
 		(encrypted
 			? // Locked files name compressed objects in a locked form, so only the start of the index is checked.
 				[indexOffset(bytes, scan) + offset, indexOffset(bytes, scan)].map((p) => skipSpace(bytes, Math.max(0, p))).some((p) => matches(bytes, p, XREF) || scan.indexes.has(p))

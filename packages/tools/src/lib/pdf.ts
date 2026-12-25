@@ -1,9 +1,45 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRef, PDFStream, type PDFContext, type PDFObject } from '@cantoo/pdf-lib';
 import { phrase, ToolError } from '@tiffin/core';
 
+/**
+ * A reference can have the wrong generation number. Most readers go by the object's number alone, but pdf-lib would
+ * take the object for missing and leave the page blank. Points such references at the object, unless it is in use:
+ * then its number was given to something else after the first one was deleted. Returns how many were wrong.
+ */
+export function matchReferences(context: PDFContext): number {
+	const objects = context.enumerateIndirectObjects();
+	const used = new Set<PDFRef>();
+	const wrong: { ref: PDFRef; replace: (right: PDFRef) => void }[] = [];
+	const queue = objects.map(([, object]) => object);
+	const follow = (value: PDFObject | undefined, replace: (right: PDFRef) => void) => {
+		if (!(value instanceof PDFRef)) value && queue.push(value);
+		else if (context.lookup(value)) used.add(value);
+		else wrong.push({ ref: value, replace });
+	};
+	const { trailerInfo } = context;
+	follow(trailerInfo.Root, (right) => (trailerInfo.Root = right));
+	follow(trailerInfo.Info, (right) => (trailerInfo.Info = right));
+	for (let item = queue.pop(); item; item = queue.pop()) {
+		const holder = item instanceof PDFStream ? item.dict : item;
+		if (holder instanceof PDFArray) for (let i = 0; i < holder.size(); i++) follow(holder.get(i), (right) => holder.set(i, right));
+		else if (holder instanceof PDFDict) for (const [key, value] of holder.entries()) follow(value, (right) => holder.set(key, right));
+	}
+	if (!wrong.length) return 0;
+	const spare = new Map(objects.flatMap(([ref]) => (used.has(ref) ? [] : [[ref.objectNumber, ref] as const])));
+	const matched = wrong.filter(({ ref }) => spare.has(ref.objectNumber));
+	for (const { ref, replace } of matched) replace(spare.get(ref.objectNumber)!);
+	return matched.length;
+}
+
+async function openPdf(bytes: Uint8Array, options: Parameters<typeof PDFDocument.load>[1]): Promise<PDFDocument> {
+	const doc = await PDFDocument.load(bytes, { ...options, updateMetadata: false });
+	matchReferences(doc.context);
+	return doc;
+}
+
 async function probePdf(bytes: Uint8Array, name: string): Promise<PDFDocument> {
 	try {
-		const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+		const doc = await openPdf(bytes, { ignoreEncryption: true });
 		// A truncated PDF can parse without a catalog. Let encrypted documents take the password path.
 		if (doc.isEncrypted || doc.catalog instanceof PDFDict) return doc;
 	} catch {
@@ -31,7 +67,7 @@ export async function loadPdf(bytes: Uint8Array, name: string, password?: string
 	const probe = await probePdf(bytes, name);
 	if (!probe.isEncrypted) return probe;
 	try {
-		return await PDFDocument.load(bytes, { password: password ?? '', updateMetadata: false });
+		return await openPdf(bytes, { password: password ?? '' });
 	} catch {
 		throw new ToolError(
 			phrase('“{name}” is password-protected.', { name }),
@@ -63,12 +99,22 @@ export function reachable(context: PDFContext, from: (PDFObject | undefined)[]):
 	const refs = new Set<PDFRef>();
 	const seen = new Set<PDFObject>();
 	const queue = from.filter((item) => item !== undefined);
+	let numbers: Map<number, PDFRef[]> | undefined;
 	while (queue.length) {
 		let item: PDFObject | undefined = queue.pop();
 		if (item instanceof PDFRef) {
 			if (refs.has(item)) continue;
 			refs.add(item);
+			const { objectNumber } = item;
 			item = context.lookup(item);
+			if (!item) {
+				// Readers that only go by the number would still show what has it.
+				if (!numbers) {
+					numbers = new Map();
+					for (const [ref] of context.enumerateIndirectObjects()) numbers.set(ref.objectNumber, [...(numbers.get(ref.objectNumber) ?? []), ref]);
+				}
+				queue.push(...(numbers.get(objectNumber) ?? []));
+			}
 		}
 		if (item instanceof PDFStream) item = item.dict;
 		if (!item || seen.has(item)) continue;
