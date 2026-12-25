@@ -1,5 +1,5 @@
 import { renameFile, ToolError, type RunFn } from '@tiffin/core';
-import { dropUnused, loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
+import { dropUnused, loadPdf, PDF_MIME, savePdf, unreadable } from '../lib/pdf';
 import { stripPdfMetadata } from '../lib/pdf-metadata';
 import { bool, bytesOf, makeFile, str, u8Part } from '../lib/util';
 
@@ -12,7 +12,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	const doc = await loadPdf(await bytesOf(f), f.name);
 	if (bool(params.strip)) {
 		stripPdfMetadata(doc);
-		await dropUnused(doc);
+		if (!(await dropUnused(doc))) throw unreadable(f.name);
 	}
 	doc.encrypt({
 		userPassword: password,

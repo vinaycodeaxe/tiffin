@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { strFromU8, strToU8, unzipSync, zipSync, zlibSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { readMetadata } from '../src/lib/exif';
@@ -149,7 +149,7 @@ describe('pdf metadata', () => {
 			A: context.register(context.stream(jpegWithGps(), { ...photo, Filter: 'DCTDecode', Metadata: packet('Secret of a picture') })),
 			B: context.register(context.stream(zlibSync(jpegWithGps()), { ...photo, Filter: ['FlateDecode', 'DCTDecode'], DecodeParms: [null, { ColorTransform: 0 }] })),
 			// As text, the way some programs do it. The two bytes after its first part aren't allowed, but decoders pass over them.
-			C: context.register(context.stream(`${[...jpegWithGps(2)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}>`, { ...photo, Filter: ['ASCIIHexDecode', 'DCTDecode'] }))
+			C: context.register(context.stream(`${[...jpegWithGps(2)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}>`, { ...photo, Filter: ['AHx', 'DCT'] }))
 		});
 		const { node } = doc.addPage([200, 200]);
 		node.set(n('Resources'), context.obj({ XObject: pictures, Properties: { MC0: { Metadata: packet('Secret of a layer') } } }));
@@ -186,6 +186,13 @@ describe('pdf metadata', () => {
 		expect(await insidePdf(new Uint8Array(await locked!.blob.arrayBuffer()), 'correct horse')).not.toMatch(/Secret|Author|Acme/);
 		const [small] = await compress(source, { mode: 'lossless', strip: true }, ctx());
 		expect(await insidePdf(new Uint8Array(await small!.blob.arrayBuffer()))).not.toMatch(/Secret|Author|Acme/);
+		// Where some of it may be out of reach, the file is refused.
+		const sealed = await PDFDocument.load(bytes, { updateMetadata: false });
+		sealed.context.assign(PDFRef.of(99), PDFInvalidObject.of(strToU8('<< /Type /ObjStm /Filter /BrotliDecode >> stream')));
+		const closed = [file('a.pdf', 'application/pdf', (await sealed.save({ useObjectStreams: false })) as BlobPart)];
+		await expect(scrubPdf(new Uint8Array(await closed[0]!.blob.arrayBuffer()), 'a.pdf')).rejects.toThrow(/read/);
+		await expect(protect(closed, { password: 'correct horse', strip: true }, ctx())).rejects.toThrow(/read/);
+		await expect(compress(closed, { mode: 'lossless', strip: true }, ctx())).rejects.toThrow(/read/);
 		// Only what the file no longer uses goes without being asked.
 		const [kept] = await compress(source, { mode: 'lossless', strip: false }, ctx());
 		expect(secrets(await insidePdf(new Uint8Array(await kept!.blob.arrayBuffer()))).sort()).toEqual(all.filter((text) => text !== 'Secret draft').sort());

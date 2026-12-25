@@ -10,7 +10,7 @@ import {
 import { phrase, formatBytes, renameFile, ToolError, type RunContext, type RunFn } from '@tiffin/core';
 import { unzlibSync } from 'fflate';
 import { createCanvas, ctx2d, resizeTo } from '../lib/image';
-import { dropUnused, loadPdf, mayBeSigned, PDF_MIME, savePdf } from '../lib/pdf';
+import { dropUnused, loadPdf, mayBeSigned, PDF_MIME, savePdf, unreadable } from '../lib/pdf';
 import { plainPhoto, stripPdfMetadata } from '../lib/pdf-metadata';
 import { unpredict } from '../lib/pdf-pixels';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
@@ -184,7 +184,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		}
 		if (strip) stripPdfMetadata(doc);
 		const stats = preset ? await compressImages(doc, preset, ctx) : { recompressed: 0, skipped: 0 };
-		await dropUnused(doc);
+		if (!(await dropUnused(doc)) && strip) throw unreadable(f.name);
 		return { bytes: await savePdf(doc), stats };
 	};
 

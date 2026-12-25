@@ -22,6 +22,11 @@ export interface PdfPhoto {
 	replace: (jpeg: Uint8Array) => void;
 }
 
+/** Some programs use the short names, which are only meant for pictures inside a page's content. */
+const FULL = new Map<PDFObject | undefined, PDFObject>(
+	[['DCT', 'DCTDecode'], ['Fl', 'FlateDecode'], ['A85', 'ASCII85Decode'], ['AHx', 'ASCIIHexDecode'], ['LZW', 'LZWDecode'], ['RL', 'RunLengthDecode']].map(([short, full]) => [n(short!), n(full!)])
+);
+
 /** The photos in a PDF. They're whole JPEG files, so a camera's details and the place are often still there. */
 export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
 	for (const [ref, stream] of doc.context.enumerateIndirectObjects()) {
@@ -30,7 +35,8 @@ export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
 			const value = stream.dict.lookup(n(key));
 			return value instanceof PDFArray ? value.asArray().map((_, i) => value.lookup(i)) : [value];
 		};
-		const [filters, settings] = [list('Filter'), list('DecodeParms')];
+		const settings = list('DecodeParms');
+		const filters = list('Filter').map((name) => FULL.get(name) ?? name);
 		if (filters.at(-1) !== n('DCTDecode')) continue;
 		if (filters.length === 1) {
 			yield { jpeg: stream.contents, replace: (next) => doc.context.assign(ref, PDFRawStream.of(stream.dict, next)) };

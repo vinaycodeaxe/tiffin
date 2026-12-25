@@ -103,9 +103,9 @@ describe('leaving a page out for good', () => {
 		for (const page of await usual.copyPages(await loadPdf(source, 'a.pdf'), [0, 2])) usual.addPage(page);
 		expect(secrets(await insidePdf(await savePdf(usual))).length).toBeGreaterThan(12);
 
-		const copier = new PageCopier(await loadPdf(source, 'a.pdf'), true);
-		expect([0, 1, 2].map((i) => copier.canCopy(i))).toEqual([true, true, true]);
-		const out = await copier.copy([0, 1, 2], new Set([1]));
+		const copier = new PageCopier(await loadPdf(source, 'a.pdf'), [1]);
+		expect([0, 2].map((i) => copier.canCopy(i))).toEqual([true, true]);
+		const out = await copier.copy([{ from: 0 }, { from: 1, blank: true }, { from: 2 }]);
 		await dropUnused(out);
 		const data = await out.save({ useObjectStreams: false });
 		const inside = await insidePdf(data);
@@ -138,13 +138,130 @@ describe('leaving a page out for good', () => {
 		const { node: odd } = doc.getPage(4);
 		odd.set(n('Resources'), context.register(context.obj({ Font: { F1: font.ref }, Odd: 'Number' })));
 		const text = strFromU8(await doc.save({ useObjectStreams: false }), true).replace('/Odd /Number', '/Odd --5');
-		const copier = new PageCopier(await loadPdf(strToU8(text, true), 'a.pdf'), true);
-		expect([0, 1, 2, 3, 4, 5].map((i) => copier.canCopy(i))).toEqual([true, false, false, false, false, true]);
+		const copier = new PageCopier(await loadPdf(strToU8(text, true), 'a.pdf'), [5]);
+		expect([0, 1, 2, 3, 4].map((i) => copier.canCopy(i))).toEqual([true, false, false, false, false]);
 
 		// Some of its objects are packed in a way that pdf-lib can't open.
 		const sealed = await PDFDocument.create({ updateMetadata: false });
 		sealed.addPage();
 		sealed.context.assign(PDFRef.of(99), PDFInvalidObject.of(strToU8('<< /Type /ObjStm /Filter /BrotliDecode >> stream')));
-		expect(new PageCopier(sealed, true).canCopy(0)).toBe(false);
+		expect(new PageCopier(sealed, []).canCopy(0)).toBe(false);
+	});
+
+	/** Two pages with one set of resources, of which the second is to go. */
+	async function pair(resources: Record<string, unknown>, contents: [string, string], change?: (doc: PDFDocument) => void): Promise<PageCopier> {
+		const doc = await PDFDocument.create({ updateMetadata: false });
+		const { context } = doc;
+		const shared = context.register(context.obj(resources as never));
+		for (const content of contents) {
+			const { node } = doc.addPage([200, 200]);
+			node.set(n('Resources'), shared);
+			node.set(n('Contents'), context.register(context.flateStream(content)));
+		}
+		change?.(doc);
+		return new PageCopier(await loadPdf(await doc.save({ useObjectStreams: false }), 'a.pdf'), [1]);
+	}
+	const without = async (copier: PageCopier) => {
+		const out = await copier.copy([{ from: 0 }, { from: 1, blank: true }]);
+		await dropUnused(out);
+		return insidePdf(await savePdf(out));
+	};
+	const obj = (doc: PDFDocument, object: Record<string, unknown>) => doc.context.obj(object as never) as unknown as PDFDict;
+	/** Adds to the resources that both pages use. */
+	const give = (doc: PDFDocument, group: string, name: string, item: PDFObject) => {
+		const resources = doc.getPage(0).node.Resources()!;
+		if (!resources.has(n(group))) resources.set(n(group), doc.context.obj({}));
+		resources.lookup(n(group), PDFDict).set(n(name), item);
+	};
+	const image = (doc: PDFDocument, text: string, more = {}) =>
+		doc.context.register(doc.context.stream(text, { Type: 'XObject', Subtype: 'Image', Width: 1, Height: 1, ColorSpace: 'DeviceGray', BitsPerComponent: 8, ...more }));
+	const form = (doc: PDFDocument, text: string, more = {}) => doc.context.register(doc.context.flateStream(text, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 100, 100], ...more }));
+
+	it('goes by what a name stands for, not by the name', async () => {
+		// A font and a picture with one name, a picture's name in a sentence, and a font whose letters are drawings.
+		const helvetica = { Type: 'Font', Subtype: 'Type1', BaseFont: 'Helvetica' };
+		const copier = await pair({ Font: { R1: helvetica } }, ['BT /R1 9 Tf (See /Card there) Tj /T3 9 Tf (a) Tj ET', '/R1 Do /Card Do BT /T3 9 Tf (ab) Tj ET'], (doc) => {
+			give(doc, 'XObject', 'R1', image(doc, 'Secret of picture'));
+			give(doc, 'XObject', 'Card', image(doc, 'Secret of card'));
+			const letter = (text: string) => doc.context.register(doc.context.flateStream(text));
+			const letters = { shown: letter('9 0 d0 % Kept letter'), secret: letter('9 0 d0 % Secret of letter') };
+			const font = { Type: 'Font', Subtype: 'Type3', FontBBox: [0, 0, 9, 9], FontMatrix: [0.1, 0, 0, 0.1, 0, 0], FirstChar: 97, LastChar: 98, Widths: [9, 9], CharProcs: letters, Encoding: { Differences: [97, 'shown', 'secret'] } };
+			give(doc, 'Font', 'T3', obj(doc, font));
+		});
+		const inside = await without(copier);
+		expect(secrets(inside)).toEqual([]);
+		expect(inside).toContain('Kept letter');
+	});
+
+	it('looks into patterns and masks, and leaves out layers that only the other page has', async () => {
+		const copier = await pair({}, ['/Pattern cs /P1 scn 0 0 9 9 re f /OC /Here BDC EMC', '/OC /There BDC EMC'], (doc) => {
+			const mask = form(doc, '/Shown Do', { Resources: { XObject: { Shown: image(doc, 'Picture in a mask'), Other: image(doc, 'Secret of mask') } } });
+			const shading = { ShadingType: 2, ColorSpace: 'DeviceGray', Coords: [0, 0, 1, 1] };
+			give(doc, 'Pattern', 'P1', obj(doc, { PatternType: 2, Shading: shading, ExtGState: { SMask: { S: 'Luminosity', G: mask } } }));
+			const layer = (name: string) => doc.context.register(obj(doc, { Type: 'OCG', Name: PDFString.of(name) }));
+			const [here, there] = [layer('Notes for all'), layer('Secret of layer')];
+			give(doc, 'Properties', 'Here', here);
+			give(doc, 'Properties', 'There', there);
+			const printed = [{ Event: 'Print', Category: ['Print'], OCGs: [there, here] }];
+			const settings = { Name: PDFString.of('Secret of settings'), OFF: [here, there], Order: [PDFString.of('Secret of order'), [there]], AS: printed };
+			doc.catalog.set(n('OCProperties'), obj(doc, { OCGs: [here, there], D: settings }));
+		});
+		const out = await copier.copy([{ from: 0 }, { from: 1, blank: true }]);
+		const inside = await insidePdf(await savePdf(out));
+		expect(secrets(inside)).toEqual([]);
+		expect(inside).toContain('Picture in a mask');
+		// Hidden layers stay hidden.
+		const settings = out.catalog.lookup(n('OCProperties'), PDFDict).lookup(n('D'), PDFDict);
+		const lists = [settings.lookup(n('OFF'), PDFArray), settings.lookup(n('AS'), PDFArray).lookup(0, PDFDict).lookup(n('OCGs'), PDFArray)];
+		expect(lists.map((list) => list.asArray().map((_, i) => String(list.lookup(i, PDFDict).get(n('Name')))))).toEqual([['(Notes for all)'], ['(Notes for all)']]);
+	});
+
+	it('keeps what viewers look for in the page’s resources', async () => {
+		const copier = await pair({ ColorSpace: { Sheet: ['CalGray', { WhitePoint: [1, 1, 1], Gamma: 7 }] } }, ['/Outer Do', '/Card Do'], (doc) => {
+			// It has resources, but not this picture. And the picture names its colours.
+			give(doc, 'XObject', 'Outer', form(doc, '/Inner Do', { Resources: { Font: {} } }));
+			give(doc, 'XObject', 'Inner', image(doc, 'Picture further out', { ColorSpace: 'Sheet' }));
+			give(doc, 'XObject', 'Stamp', image(doc, 'Picture of a note'));
+			give(doc, 'XObject', 'Card', image(doc, 'Secret of card'));
+			const note = obj(doc, { Type: 'Annot', Subtype: 'Stamp', Rect: [0, 0, 9, 9], AP: { N: form(doc, '/Stamp Do') } });
+			doc.getPage(0).node.set(n('Annots'), doc.context.obj([note]));
+		});
+		const inside = await without(copier);
+		for (const kept of ['Picture further out', '/Gamma 7', 'Picture of a note']) expect(inside, kept).toContain(kept);
+		expect(secrets(inside)).toEqual([]);
+	});
+
+	const circle = '0 100 m 0 200 200 200 200 100 c 200 0 0 0 0 100 c W n';
+	it.each([
+		['one half of a scan each', '0 0 100 200 re W n', '100 0 100 200 re W n', false],
+		['the same part of a background', '', '', true],
+		['the whole of what the other shows a part of', '', '0 0 200 100 re W n', true],
+		['the same circle', circle, circle, true],
+		['a circle that the other shows as a square', circle, '0 0 200 200 re W n', false]
+	])('tells whether something would stay behind, out of sight: %s', async (_, ours, theirs, fine) => {
+		// Wider than the page, so neither shows all of it.
+		const draw = '260 0 0 200 -30 0 cm /Scan Do';
+		const copier = await pair({}, [`${ours} ${draw}`, `${theirs} ${draw}`], (doc) => give(doc, 'XObject', 'Scan', image(doc, 'A scan')));
+		expect(copier.canCopy(0)).toBe(fine);
+	});
+
+	it('tells it also for pages that are different parts of one drawing', async () => {
+		const parts = (first: number[], second: number[]) =>
+			pair({}, ['0 0 200 200 re f', ''], (doc) => {
+				const [a, b] = doc.getPages();
+				b!.node.set(n('Contents'), a!.node.get(n('Contents'))!);
+				a!.node.set(n('CropBox'), doc.context.obj(first));
+				b!.node.set(n('CropBox'), doc.context.obj(second));
+			});
+		expect((await parts([0, 0, 100, 200], [100, 0, 200, 200])).canCopy(0)).toBe(false);
+		expect((await parts([0, 0, 200, 200], [100, 0, 200, 200])).canCopy(0)).toBe(true);
+	});
+
+	it('refuses a page with a note that can’t be read', async () => {
+		const copier = await pair({}, ['0 0 9 9 re f', ''], (doc) => {
+			const broken = doc.context.register(PDFInvalidObject.of(strToU8('<< /Subtype /Stamp /Odd --5 >>')));
+			doc.getPage(0).node.set(n('Annots'), doc.context.obj([broken]));
+		});
+		expect(copier.canCopy(0)).toBe(false);
 	});
 });

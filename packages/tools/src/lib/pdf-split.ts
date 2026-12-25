@@ -222,23 +222,22 @@ export class PageCopier {
 	private readonly shared = new Set<PDFDict>();
 	private readonly scissors?: Scissors;
 
-	/** Copies don't carry the form, so answers that readers were to draw are drawn first. For `apart`, see the constructor. */
-	static async of(doc: PDFDocument, ctx: Pick<RunContext, 'assetUrl' | 'log'>, apart = false): Promise<PageCopier> {
+	/** Copies don't carry the form, so answers that readers were to draw are drawn first. For `gone`, see the constructor. */
+	static async of(doc: PDFDocument, ctx: Pick<RunContext, 'assetUrl' | 'log'>, gone?: Iterable<number>): Promise<PageCopier> {
 		if (doc.catalog.getAcroForm()) {
 			const { drawAnswers } = await import('./pdf-edit');
 			if (!(await drawAnswers(doc, ctx))) ctx.log('Some form answers can’t be drawn, so they’re missing from the new file. Print the original to PDF to keep them.');
 		}
-		return new PageCopier(doc, apart);
+		return new PageCopier(doc, gone);
 	}
 
-	/** With `apart`, a copied page brings along nothing of a page that isn't, and one that might can't be copied. */
+	/** Nothing of the pages in `gone` comes along with the others, and a page that might bring something can't be copied. */
 	constructor(
 		private readonly src: PDFDocument,
-		apart = false
+		gone?: Iterable<number>
 	) {
 		this.pages = src.getPages();
 		this.refs = new Set(this.pages.map((p) => p.ref));
-		if (apart) this.scissors = new Scissors(src);
 		const seen = new Set<PDFDict>();
 		let to: Destinations | undefined;
 		for (const page of this.pages) {
@@ -259,6 +258,7 @@ export class PageCopier {
 				link.delete(n('A'));
 			}
 		}
+		if (gone) this.scissors = new Scissors(src, [...gone].map((i) => this.pages[i]!.node));
 	}
 
 	private node(index: number): PDFPageLeaf {
@@ -295,31 +295,35 @@ export class PageCopier {
 
 	/** A new PDF of these pages, in this order. */
 	async save(indices: number[]): Promise<Uint8Array> {
-		return savePdf(await this.copy(indices));
+		return savePdf(await this.copy([...new Set(indices)].map((from) => ({ from }))));
 	}
 
-	/** The same, not saved yet. Pages in `blank` are left empty, and links to them lead there. */
-	async copy(indices: number[], blank: ReadonlySet<number> = new Set()): Promise<PDFDocument> {
+	/** The same, not saved yet. A blank page is left empty, and links to the page it's `from` lead there. */
+	async copy(pages: readonly { from?: number; blank?: boolean }[]): Promise<PDFDocument> {
 		const out = await PDFDocument.create({ updateMetadata: false });
 		const copier = PDFObjectCopier.for(this.src.context, out.context);
 		const copied = (copier as unknown as { traversedObjects: Map<PDFObject, PDFObject> }).traversedObjects;
-		const order = [...new Set(indices)];
-		const empty = new Map([...blank].map((i) => [i, PDFPage.create(out)]));
-		const refs = new Map(order.map((i) => [i, empty.get(i)?.ref ?? out.context.nextRef()]));
-		this.pages.forEach((page, i) => copied.set(page.ref, refs.get(i) ?? PDFNull));
-		for (const i of order) {
-			if (empty.has(i)) {
-				out.addPage(empty.get(i));
+		const places = pages.map(({ from, blank }) => {
+			const empty = blank ? PDFPage.create(out) : undefined;
+			return { from, empty, ref: empty?.ref ?? out.context.nextRef() };
+		});
+		for (const page of this.pages) copied.set(page.ref, PDFNull);
+		for (const { from, ref } of places) if (from !== undefined) copied.set(this.pages[from]!.ref, ref);
+		const nodes: PDFPageLeaf[] = [];
+		for (const { from, empty, ref } of places) {
+			if (empty || from === undefined) {
+				out.addPage(empty);
 				continue;
 			}
-			const node = copier.copy(this.node(i));
-			const ref = refs.get(i)!;
+			nodes.push(this.node(from));
+			const node = copier.copy(this.node(from));
 			out.context.assign(ref, node);
 			dropDeadLinks(node);
 			out.addPage(PDFPage.of(node, ref, out));
 		}
 		// Which layers are hidden belongs to the document, not to its pages.
-		const layers = this.src.catalog.get(n('OCProperties'));
+		const all = this.src.catalog.get(n('OCProperties'));
+		const layers = this.scissors ? this.scissors.layers(this.src.catalog.lookup(n('OCProperties')), nodes) : all;
 		if (layers) out.catalog.set(n('OCProperties'), copier.copy(layers));
 		return out;
 	}
