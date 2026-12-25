@@ -113,6 +113,19 @@ function unpack(bytes: Uint8Array, size: number, levels: number, codec: Compress
 	return page;
 }
 
+/** The levels that start at `offset` in a page. They say where rows and lists start, and which values are missing. */
+function levelsAt(view: DataView, offset: number, most: number, values: number, length?: number): Levels {
+	const levels = most > 255 ? new Uint32Array(values) : new Uint8Array(values);
+	readRleBitPackedHybrid({ view, offset }, bitsFor(most), levels, length);
+	return levels;
+}
+
+/** Integers stored as differences say how those are grouped. If that's a negative number, hyparquet never ends. */
+function checkGroups({ view, offset }: { view: DataView; offset: number }): void {
+	const reader = { view, offset };
+	if (readVarInt(reader) < 0 || readVarInt(reader) < 0) throw new Error('parquet differences in groups that make no sense');
+}
+
 /**
  * Goes over a page as hyparquet will, and refuses a run of repeated values that's longer than the page: hyparquet would
  * write all of it. Gives the bytes that text takes when each value only says how it differs from the one before.
@@ -150,19 +163,19 @@ function checkRuns(page: Uint8Array, header: PageHeader, v2: Version2 | undefine
 			if (bits || v2) runs(bits, page.length - reader.offset);
 		}
 	}
+	if (encoding.startsWith('DELTA')) checkGroups(reader);
 	if (encoding !== 'DELTA_BYTE_ARRAY') return 0;
 
 	let present = values;
 	if (v2 && isFlatColumn(path)) present -= v2.num_nulls;
 	else if (depth) {
-		const list = depth > 255 ? new Uint32Array(values) : new Uint8Array(values);
-		readRleBitPackedHybrid({ view, offset: levels }, bitsFor(depth), list, v2?.definition_levels_byte_length);
 		present = 0;
-		for (const level of list) if (level === depth) present++;
+		for (const level of levelsAt(view, levels, depth, values, v2?.definition_levels_byte_length)) if (level === depth) present++;
 	}
 	let text = 0;
 	const lengths = new Int32Array(present);
 	for (const part of ['repeated', 'own']) {
+		checkGroups(reader);
 		deltaBinaryUnpack(reader, present, lengths);
 		for (const length of lengths) {
 			if (length < 0) throw new Error(`parquet ${part} text of ${length} bytes`);
@@ -195,6 +208,7 @@ export async function readPages(chunk: ColumnChunk, path: SchemaTree[], from: nu
 	// Pages are unpacked here, so hyparquet only ever sees plain ones.
 	const decoder = { pathInSchema, schemaPath: path, element: path.at(-1)!.element, type, codec: 'UNCOMPRESSED' as const, parsers, utf8: false };
 	const flat = isFlatColumn(path);
+	const most = getMaxRepetitionLevel(path);
 	const nested = nestedCosts(path);
 	const [bytes, first] = await bytesFor(file, chunk, from, to, rows);
 	const reader = { view: new DataView(bytes), offset: 0 };
@@ -204,8 +218,8 @@ export async function readPages(chunk: ColumnChunk, path: SchemaTree[], from: nu
 	let dictionary: DecodedArray | undefined;
 	let skipped = first;
 	let row = first;
-	// The last row of a nested column can go on in the next page, until another one starts.
-	while (reader.offset < bytes.byteLength - 1 && (flat ? row < to : row <= to)) {
+	// With lists, the last row can go on in the next page, until another one starts.
+	while (reader.offset < bytes.byteLength - 1 && (most ? row <= to : row < to)) {
 		checkLists(reader.view, reader.offset);
 		const header = parquetHeader(reader);
 		const stored = new Uint8Array(bytes, reader.offset, header.compressed_page_size);
@@ -220,19 +234,40 @@ export async function readPages(chunk: ColumnChunk, path: SchemaTree[], from: nu
 		const levels = repeated + defined;
 		// A damaged header can leave one of these out, or make it negative.
 		if (![values, size, nulls, values - nulls, repeated, defined, size - levels].every((count) => count >= 0)) throw new Error('parquet page header makes no sense');
-		if (flat && isData && row + values <= from) {
+		if (!most && isData && row + values <= from) {
 			skipped = row += values;
 			continue;
 		}
+		const { left } = budget;
 		take(2 * size + values * costOf(type, isData && isDictionary(about.encoding)));
 		// hyparquet makes room for these values as long as the footer says they are.
 		if (about.encoding === 'BYTE_STREAM_SPLIT') take(values * (decoder.element.type_length ?? 0));
 		const plain = unpack(stored, size, levels, v2?.is_compressed === false ? 'UNCOMPRESSED' : codec, compressors);
 		const grown = isData ? checkRuns(plain, header, v2, type, path) : 0;
 		take(2 * grown);
+		const view = new DataView(plain.buffer, plain.byteOffset, plain.byteLength);
+		if (isData && !flat) {
+			const start = row;
+			const repeats = most ? levelsAt(view, 0, most, values, v2?.repetition_levels_byte_length) : [];
+			let cost = 0;
+			for (let i = 0; i < values; i++) {
+				// Zero starts a new row. There are no levels if nothing repeats.
+				const level = repeats[i] ?? 0;
+				if (!level) row++;
+				if (row > from && row <= to) cost += nested[level] ?? 0;
+			}
+			// The whole page belongs to rows before the wanted ones, so nothing of it is kept.
+			if (row <= from) {
+				budget.left = left;
+				continue;
+			}
+			take(cost);
+			// After such pages, the first row left can be the end of one.
+			if (!data.length && start > first) skipped = repeats[0] ? start - 1 : start;
+		}
 		if (type.endsWith('BYTE_ARRAY')) budget.kept += size + grown;
 		const page = readPage(
-			{ view: new DataView(plain.buffer, plain.byteOffset, plain.byteLength), offset: 0 },
+			{ view, offset: 0 },
 			{ ...header, compressed_page_size: plain.length, data_page_header_v2: v2 && { ...v2, is_compressed: false } },
 			decoder, dictionary, 0
 		);
@@ -242,17 +277,8 @@ export async function readPages(chunk: ColumnChunk, path: SchemaTree[], from: nu
 			data.push(found);
 			if (flat) row += found.length;
 			else {
-				const { definitionLevels: depths, repetitionLevels: repeats } = page;
-				definitions.push(depths!);
-				repetitions.push(repeats!);
-				let cost = 0;
-				for (let i = 0; i < values; i++) {
-					// Zero starts a new row. There are no levels if nothing repeats.
-					const level = repeats![i] ?? 0;
-					if (!level) row++;
-					if (row > from && row <= to) cost += nested[level] ?? 0;
-				}
-				take(cost);
+				definitions.push(page.definitionLevels!);
+				repetitions.push(page.repetitionLevels!);
 			}
 		}
 	}

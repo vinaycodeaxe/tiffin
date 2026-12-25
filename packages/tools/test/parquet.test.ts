@@ -3,6 +3,7 @@ import { brotliCompressSync, zstdCompressSync } from 'node:zlib';
 import type { AsyncBuffer } from 'hyparquet';
 import { describe, expect, it } from 'vitest';
 import { blobBuffer, decimalText, floatValue, ParquetFile, timestampText } from '../src/lib/parquet';
+import { checkLists } from '../src/lib/parquet-pages';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`fixtures/parquet/${name}.parquet`, import.meta.url)));
 const buffer = (bytes: Uint8Array): AsyncBuffer & { read: number } => {
@@ -28,25 +29,33 @@ function struct(fields: Fields): Field {
 	const parts = Object.entries(fields).flatMap(([id, [type, bytes]]) => {
 		const step = Number(id) - last;
 		last += step;
-		return [step * 16 + type, ...bytes];
+		return [...(step < 16 ? [step * 16 + type] : [type, ...int(Number(id))[1]]), ...bytes];
 	});
 	return [12, [...parts, 0]];
 }
-const PLAIN = 0, DELTA_TEXT = 7, DICTIONARY = 8, SPLIT = 9;
+const PLAIN = 0, DELTA = 5, DELTA_TEXT = 7, DICTIONARY = 8, SPLIT = 9;
 const page = (values: number, encoding: number, bytes: number[], size = bytes.length) =>
 	[...struct({ 1: int(0), 2: int(size), 3: int(bytes.length), 5: struct({ 1: int(values), 2: int(encoding), 3: int(3), 4: int(3) }) })[1], ...bytes];
+const u32 = (n: number) => [n % 256, (n >> 8) % 256, (n >> 16) % 256, n >>> 24];
+/** A page packed with zstd, which is codec 6. */
+function packed(values: number, parts: (number[] | Uint8Array)[], encoding = PLAIN) {
+	const bytes = Buffer.concat(parts.map((part) => Buffer.from(part)));
+	return page(values, encoding, [...zstdCompressSync(bytes)], bytes.length);
+}
 /** Version 2, which keeps its levels apart and says how many values are missing. */
 const page2 = (values: number, encoding: number, levels: number[], bytes: number[], nulls = 0) =>
 	[...struct({ 1: int(3), 2: int(levels.length + bytes.length), 3: int(levels.length + bytes.length), 8: struct({ 1: int(values), 2: int(nulls), 3: int(values), 4: int(encoding), 5: int(levels.length), 6: int(0) }) })[1], ...levels, ...bytes];
-const dictionary = (...values: number[]) => [...struct({ 1: int(2), 2: int(values.length * 4), 3: int(values.length * 4), 7: struct({ 1: int(values.length), 2: int(PLAIN) }) })[1], ...values.flatMap((n) => [n, 0, 0, 0])];
+const dictionaryOf = (values: number, bytes: number[], size = bytes.length) => [...struct({ 1: int(2), 2: int(size), 3: int(bytes.length), 7: struct({ 1: int(values), 2: int(PLAIN) }) })[1], ...bytes];
+const dictionary = (...values: number[]) => dictionaryOf(values.length, values.flatMap(u32));
 const run = (count: number, value: number) => [...varint(count * 2), value];
 const INT32 = { 1: int(1), 3: int(0), 4: text('a') };
 /** Lists in lists, and the levels that say where each of them starts. */
-const lists = (depth: number) => ({
-	schema: [...Array.from({ length: depth }, (_, i): Fields[] => [{ 3: int(0), 4: text(i ? 'item' : 'a'), 5: int(1), 6: int(3) }, { 3: int(2), 4: text('list'), 5: int(1) }]).flat(), { ...INT32, 4: text('item') }],
+const lists = (depth: number, type = 1) => ({
+	type,
+	schema: [...Array.from({ length: depth }, (_, i): Fields[] => [{ 3: int(0), 4: text(i ? 'item' : 'a'), 5: int(1), 6: int(3) }, { 3: int(2), 4: text('list'), 5: int(1) }]).flat(), { ...INT32, 1: int(type), 4: text('item') }],
 	path: ['a', ...Array.from({ length: depth }, () => ['list', 'item']).flat()]
 });
-const levels = (repeated: number[], defined: number[]) => [repeated, defined].flatMap((bytes) => [bytes.length, 0, 0, 0, ...bytes]);
+const levels = (repeated: number[], defined: number[]) => [repeated, defined].flatMap((bytes) => [...u32(bytes.length), ...bytes]);
 /** One column in one row group. `schema` is for one with levels of its own. */
 function byHand(rows: number, pages: number[][], { codec = 0, type = 1, hasDictionary = false, schema = [{ ...INT32, 1: int(type) }] as Fields[], path = ['a'], columns = 1 } = {}) {
 	const size = pages.flat().length;
@@ -139,17 +148,62 @@ describe('pages', () => {
 			[/too large/, byHand(1000, [page(1000, SPLIT, [0])], { type: 7, schema: [{ ...INT32, 1: int(7), 2: int(1_000_000) }] })],
 			// One row with two million lists of one number in it.
 			[/too large/, byHand(1, [dictionary(7, 8), page(2_000_000, DICTIONARY, [...levels([...run(1, 0), ...run(1_999_999, 1)], run(2_000_000, 2)), 1, ...run(2_000_000, 1)])], { ...lists(2), hasDictionary: true })],
+			// Differences in minus three groups, which hyparquet would go round for ever.
+			[/may be damaged/, byHand(100, [page(100, DELTA, [...varint(128), ...varint(2 ** 32 - 3), ...varint(100), ...zeros(8)])])],
 			// 3 values take 12 bytes, but these unpack to more.
 			[/may be damaged/, byHand(3, [page(3, PLAIN, [...brotliCompressSync(zeros(100_000))], 12)], { codec: 4 })],
 			[/may be damaged/, byHand(3, [page(3, PLAIN, [...zstdCompressSync(zeros(100_000))], 12)], { codec: 6 })]
 		];
 		for (const [i, [says, file]] of files.entries()) await expect((await file).rows(['a'], 0, 100), `file ${i}`).rejects.toThrow(says);
-		// A list of 20 million items at the end of the file, where a page should start.
-		await expect((await byHand(1, [[0x19, 0xf9, ...varint(20_000_000)]])).rows(['a'], 0, 1)).rejects.toMatchObject({ hint: expect.stringContaining('thrift length of 20000000') as string });
+		// A list of 20 million items at the end of the file.
+		expect(() => checkLists(new DataView(new Uint8Array([0x19, 0xf9, ...varint(20_000_000)]).buffer))).toThrow(/thrift length of 20000000/);
 		// The same pages with nothing wrong.
 		expect(await column(await byHand(3, [dictionary(7, 8), page(3, DICTIONARY, [1, ...run(3, 1)])], { hasDictionary: true }), 'a')).toEqual([8, 8, 8]);
 		for (const [codec, pack] of [[4, brotliCompressSync], [6, zstdCompressSync]] as const)
 			expect(await column(await byHand(3, [page(3, PLAIN, [...pack(new Uint8Array([1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]))], 12)], { codec }), 'a')).toEqual([1, 2, 3]);
+	});
+
+	it('reads rows late in a long row group, which has no index of its pages', async () => {
+		// 25 pages with a letter each, which would take 360 MB together. Their odd length splits every other row of two.
+		const count = 99_999;
+		const letters = (k: number) => Buffer.alloc(5 * count, Buffer.from([1, 0, 0, 0, 65 + k]));
+		const pages = (above: (k: number) => number[]) => Array.from({ length: 25 }, (_, k) => packed(count, [above(k), letters(k)]));
+		const inLists = await byHand(1_249_988, pages((k) => levels([...varint(25_001), ...Array<number>(12_500).fill(k % 2 ? 0b01010101 : 0b10101010)], run(count, 1))), { ...lists(1, 6), codec: 6 });
+		expect((await inLists.rows(['a'], 1_149_988, 2)).rows).toEqual([['["W","X"]'], ['["X","X"]']]);
+		expect((await inLists.rows(['a'], 1_149_989, 1)).rows).toEqual([['["X","X"]']]);
+		expect((await inLists.rows(['a'], 1_249_987, 5)).rows).toEqual([['["Y"]']]);
+		const inStructs = await byHand(25 * count, pages(() => []), { type: 6, codec: 6, schema: [{ 3: int(0), 4: text('a'), 5: int(1) }, { ...INT32, 1: int(6), 4: text('name') }], path: ['a', 'name'] });
+		expect((await inStructs.rows(['a'], 24 * count - 1, 2)).rows).toEqual([['{"name":"X"}'], ['{"name":"Y"}']]);
+	});
+
+	it('reads a page with two million texts, unless the file is too small to be genuine', async () => {
+		const count = 2_000_000;
+		const texts = packed(count, [Buffer.alloc(5 * count, Buffer.from([1, 0, 0, 0, 65]))]);
+		const others = Array<number>(400_000).fill(0);
+		expect((await (await byHand(count, [texts, others], { type: 6, codec: 6 })).rows(['a'], count - 1, 5)).rows).toEqual([['A']]);
+		await expect((await byHand(count, [texts], { type: 6, codec: 6 })).rows(['a'], 0, 5)).rejects.toThrow(/too large/);
+	});
+});
+
+describe('long values', () => {
+	it('makes only as much of them as a cell shows', async () => {
+		const megabyte = Buffer.concat([Buffer.from(u32(1_000_000)), Buffer.alloc(1_000_000, 'a')]);
+		// 600 MB if all of it were written.
+		const often = packed(600, [levels([...run(1, 0), ...run(599, 1)], run(600, 1)), [1, ...run(600, 0)]], DICTIONARY);
+		const file = await byHand(1, [dictionaryOf(1, [...zstdCompressSync(megabyte)], megabyte.length), often], { ...lists(1, 6), codec: 6, hasDictionary: true });
+		expect(await column(file, 'a')).toEqual([`["${'a'.repeat(998)}…`]);
+	});
+
+	it('shows the size of a geometry or decimal that would take too long, and of one that can’t be read', async () => {
+		const [point, other, rings] = [Buffer.alloc(21), Buffer.from([1, 99, 0, 0, 0]), Buffer.alloc(9 + 4 * 300_000)];
+		point.set([1, 1]);
+		point.writeDoubleLE(73.5, 5);
+		point.writeDoubleLE(18.25, 13);
+		rings.set([1, 3, 0, 0, 0, ...u32(300_000)]);
+		const shapes = await byHand(3, [packed(3, [point, other, rings].flatMap((bytes) => [u32(bytes.length), bytes]))], { type: 6, codec: 6, schema: [{ ...INT32, 1: int(6), 10: struct({ 17: struct({}) }) }] });
+		expect(await column(shapes, 'a')).toEqual(['{"type":"Point","coordinates":[73.5,18.25]}', { bytes: 5 }, { bytes: 1_200_009 }]);
+		const decimals = await byHand(2, [packed(2, [u32(2), [1, 0], u32(2000), Buffer.alloc(2000, 1)])], { type: 6, codec: 6, schema: [{ ...INT32, 1: int(6), 6: int(5), 7: int(2), 8: int(38) }] });
+		expect(await column(decimals, 'a')).toEqual(['2.56', { bytes: 2000 }]);
 	});
 });
 
@@ -258,7 +312,8 @@ describe('files that cannot be opened', () => {
 		const bytes = fixture('duckdb').slice();
 		bytes.fill(0xff, 40, 2000);
 		const file = await ParquetFile.open('x', buffer(bytes));
-		await expect(file.rows(['n'], 0, 10)).rejects.toThrow(/Couldn’t read rows 1 to 10/);
+		// In our own words only.
+		await expect(file.rows(['n'], 0, 10)).rejects.toMatchObject({ message: expect.stringMatching(/^Couldn’t read rows 1 to 10\. .+ yet\.$/) as string, hint: undefined });
 		expect((await file.rows(['n'], 2048, 2)).rows).toEqual([[2048], [2049]]);
 	});
 });

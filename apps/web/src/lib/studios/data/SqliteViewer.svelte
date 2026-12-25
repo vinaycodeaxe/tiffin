@@ -51,6 +51,8 @@
 	let ran = $state('');
 	let safe = $state(true);
 	let started = 0;
+	/** Position of the rows asked for last. They may not be there yet. */
+	let asked = 0;
 
 	const groups = $derived.by(() => {
 		const wanted = filter.trim().toLowerCase();
@@ -144,6 +146,8 @@
 		void focusOn('db-file');
 	}
 
+	const readyMade = ({ name }: TableInfo) => `SELECT *\nFROM ${quote(name)}\nLIMIT 100;`;
+
 	function choose(next: TableInfo) {
 		clearTimeout(pause);
 		// An export that's still being made carries on, and keeps its Cancel button.
@@ -151,11 +155,11 @@
 			downloads.reset();
 			saving.clear();
 		}
+		// A query that somebody has changed is theirs, and stays.
+		if (!sql.trim() || (table && sql === readyMade(table))) sql = readyMade(next);
 		table = next;
 		page = undefined;
 		typed = search = '';
-		if (!sql.trim() || sql.startsWith('SELECT *\nFROM '))
-			sql = `SELECT *\nFROM ${quote(next.name)}\nLIMIT 100;`;
 		void read(0);
 	}
 
@@ -168,9 +172,16 @@
 			worker.cancel();
 	}
 
+	/** Stops the export or the query, and with it the worker, so rows that waited behind it are asked for again. */
+	function stop() {
+		worker.cancel();
+		void read(asked);
+	}
+
 	async function read(from: number) {
 		const now = table;
 		if (!now) return;
+		asked = from;
 		if (from === 0) total = undefined;
 		if (now.problem) return;
 		hurry();
@@ -210,11 +221,15 @@
 		if (querying.busy || !sql.trim()) return;
 		downloads.reset();
 		const text = sql;
+		let found: typeof result;
 		result = undefined;
-		await querying.run(uiLabel('Running the query…'), async () => {
-			result = await worker.run('query', { sql: text, limit: RESULTS });
-			ran = text;
+		const done = await querying.run(uiLabel('Running the query…'), async () => {
+			found = await worker.run('query', { sql: text, limit: RESULTS });
 		});
+		// Not if somebody stopped waiting for it.
+		if (!done) return;
+		result = found;
+		ran = text;
 	}
 
 	async function save(format: 'csv' | 'json') {
@@ -234,18 +249,19 @@
 	}
 </script>
 
-{#snippet exports(disabled: boolean)}
+{#snippet exports(none: boolean)}
+	{@const disabled = none || saving.busy || querying.busy}
 	<FormulaGuard bind:checked={safe} />
 	<div class="actions">
 		<Button
 			variant={view === 'rows' ? 'primary' : 'secondary'}
 			icon="download"
-			disabled={disabled || saving.busy}
+			{disabled}
 			onclick={() => save('csv')}
 		>
 			{tr('Save as CSV')}
 		</Button>
-		<Button icon="download" disabled={disabled || saving.busy} onclick={() => save('json')}>
+		<Button icon="download" {disabled} onclick={() => save('json')}>
 			{tr('Save as JSON')}
 		</Button>
 	</div>
@@ -413,7 +429,8 @@
 						{#if keys.combo('Enter')}<kbd class="kbd">{keys.combo('Enter')}</kbd>{/if}
 					</Button>
 				</div>
-				<TaskStatus task={querying} oncancel={() => worker.cancel()} />
+				<!-- Stopping the worker would stop an export that's running too, so then only the wait ends. -->
+				<TaskStatus task={querying} oncancel={() => (saving.busy ? querying.clear() : stop())} />
 				{#if result}
 					<p class="hint" role="status">
 						{tr('{rows} · {ms} ms', {
@@ -468,10 +485,10 @@
 						/>
 						<p class="hint muted">{tr('∅ is NULL. "" is empty text.')}</p>
 					{/if}
-					<!-- Stopping the worker would stop an export that's running too, so then only the wait ends. -->
+					<!-- The same here, for an export or a query. -->
 					<TaskStatus
 						task={reading}
-						oncancel={() => (saving.busy ? reading.clear() : worker.cancel())}
+						oncancel={() => (saving.busy || querying.busy ? reading.clear() : worker.cancel())}
 					/>
 					{@render exports(!page?.rows.length)}
 				{/if}
@@ -527,7 +544,7 @@
 					{/if}
 				{/each}
 			{/if}
-			<TaskStatus task={saving} oncancel={() => worker.cancel()} />
+			<TaskStatus task={saving} oncancel={stop} />
 		</section>
 	{/if}
 </DataDesk>

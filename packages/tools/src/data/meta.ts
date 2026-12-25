@@ -303,7 +303,7 @@ export const parquet = defineTool({
 		limits: [
 			'Reads only the parts of the file that hold what you’re looking at. One export can be up to 500 MB.',
 			'Opens files compressed with Snappy, Gzip, Zstandard, Brotli or LZ4, and uncompressed ones. Encrypted files can’t be opened.',
-			'Decimals, dates, times and 64-bit integers keep every digit. In JSON, integers of more than 15 digits are text.'
+			'Decimals, dates, times and 64-bit integers keep every digit. In JSON, integers above 9,007,199,254,740,991 are saved as text.'
 		]
 	}
 });

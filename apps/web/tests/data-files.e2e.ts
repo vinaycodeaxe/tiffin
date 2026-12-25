@@ -406,6 +406,25 @@ test('browses a SQLite database with its latest changes, and never writes to it 
 	await search.fill('77');
 	expect((await large).suggestedFilename()).toBe('app-query-result.csv');
 	expect((await downloaded(await large)).toString()).toMatch(/\r\n1500000\r\n$/);
+
+	// An export that never ends. Giving up a query that waits for it leaves it running, and stopping it shows the
+	// rows of the table that was opened meanwhile.
+	await tab(page, 'Query').click();
+	await query.fill(
+		'WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT i FROM n'
+	);
+	await query.press('ControlOrMeta+Enter');
+	await expect(page.getByText('The first 1,000 rows')).toBeVisible();
+	await button(page, 'Save as CSV').click();
+	await query.press('ControlOrMeta+Enter');
+	await expect(page.getByText('Running the query…')).toBeVisible();
+	await button(page, 'Cancel').first().click();
+	await expect(page.getByText('Running the query…')).toHaveCount(0);
+	await expect(page.getByText('Making the file…')).toBeVisible();
+	await button(page, 'people').click();
+	await tab(page, 'Rows').click();
+	await button(page, 'Cancel').last().click();
+	await expect(rows.getByRole('row').nth(1)).toContainText('अनीता');
 });
 
 test('says that a database changed while it was open, rather than calling it damaged', async ({
@@ -461,6 +480,17 @@ test('reads Parquet rows from later row groups and saves only the chosen columns
 		await expect(types).toContainText(exact);
 	await tab(page, 'Schema').click();
 	await settled(page);
+	// Rows that can't be read don't keep anyone from the rest.
+	await picker(page).setInputFiles(
+		upload('broken.parquet', Buffer.from(fixture('duckdb.parquet')).fill(0xff, 40, 2000))
+	);
+	await expect(page.getByRole('alert')).toContainText('Couldn’t read rows 1 to 100');
+	await page.getByRole('spinbutton', { name: 'Go to row' }).fill('2090');
+	await button(page, 'Go').click();
+	await expect(page.getByRole('region', { name: 'Rows of broken.parquet' })).toContainText(
+		'row 2089'
+	);
+	await expect(page.getByText('Rows 2,090 to 2,100 of 2,100')).toBeVisible();
 	await picker(page).setInputFiles(
 		upload('cut.parquet', fixture('duckdb.parquet').subarray(0, 9000))
 	);

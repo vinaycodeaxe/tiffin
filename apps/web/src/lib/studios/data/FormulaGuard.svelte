@@ -13,7 +13,7 @@
 	</label>
 	<p id={hintId} class="hint muted">
 		{tr(
-			'In the CSV, text that starts with =, +, - or @ gets an apostrophe in front, so Excel doesn’t run it as a formula. Plain numbers and phone numbers stay as they are.'
+			'In the CSV, text that starts with =, +, - or @ gets an apostrophe in front, so Excel doesn’t run it as a formula. Plain numbers stay as they are, and so do phone numbers with spaces.'
 		)}
 	</p>
 </div>

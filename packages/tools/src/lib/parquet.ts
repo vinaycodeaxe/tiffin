@@ -11,7 +11,7 @@ import { markGeoColumns } from 'hyparquet/src/geoparquet.js';
 import { assembleAsync } from 'hyparquet/src/rowgroup.js';
 import { getTreePath } from 'hyparquet/src/schema.js';
 import { checkLists, readPages } from './parquet-pages';
-import { base64, cut, goneMessage, rowWriter, type ShownValue } from './row-export';
+import { base64, cut, goneMessage, rowWriter, SHOWN, type ShownValue } from './row-export';
 
 export interface SchemaRow {
 	name: string;
@@ -109,13 +109,47 @@ export function floatValue(value: number): number {
 const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const lenient = new TextDecoder('utf-8', { ignoreBOM: true });
 
+/**
+ * What's left of a cell on screen, in characters. Values that wouldn't be seen aren't converted, as a small file can
+ * repeat a long text any number of times. It's never less than what's really left, or a value could look complete.
+ */
+interface Space {
+	left: number;
+}
+
+/** Bytes that hold more characters than a cell shows, as text and as Base64. */
+const ENOUGH = 6 * SHOWN;
+
 /** Marks bytes that are shown as a size and exported as Base64. */
 class Binary {
-	constructor(readonly bytes: Uint8Array) {}
+	constructor(readonly bytes: Uint8Array, private readonly space?: Space) {}
 	toJSON() {
-		return base64(this.bytes);
+		return base64(this.space ? this.bytes.subarray(0, ENOUGH) : this.bytes);
 	}
 }
+
+/** One value for a cell. A long text loses its end, but not all that's too much, so that the cell is still cut. */
+function fit(value: Json, space?: Space): Json {
+	if (space && value instanceof Binary) space.left -= value.bytes.length;
+	if (!space || typeof value !== 'string') return value;
+	const start = value.slice(0, SHOWN + 1);
+	space.left -= start.length;
+	return start;
+}
+
+/** Every item converted, or as many as there's space for. Each takes at least one character, besides any text in it. */
+function each<T>(items: ArrayLike<T>, convert: (item: T) => Json, space?: Space): Json[] {
+	const made: Json[] = [];
+	for (let i = 0; i < items.length && !(space && space.left < 0); i++) {
+		made.push(convert(items[i]!));
+		if (space) space.left--;
+	}
+	return made;
+}
+
+/** The same for an object, whose names have to be in the order that JSON puts them in. */
+const parts = (names: string[], convert: (name: string) => Json, space?: Space): Json =>
+	Object.fromEntries(each(names, (name) => [fit(name, space), convert(name)], space) as [string, Json][]);
 
 const integer = (value: bigint | number): string | number => (typeof value === 'number' ? value : value >= -9007199254740991n && value <= 9007199254740991n ? Number(value) : value.toString());
 
@@ -154,28 +188,37 @@ function leafType(e: SchemaElement): string {
 }
 
 /** Annotations taken off before decoding, so the raw number or bytes arrive here. */
-const RAW = new Set(['DECIMAL', 'DATE', 'TIME', 'TIME_MILLIS', 'TIME_MICROS', 'TIMESTAMP', 'TIMESTAMP_MILLIS', 'TIMESTAMP_MICROS', 'INTEGER', 'UINT_64', 'UINT_32', 'INTERVAL', 'BSON', 'UUID', 'ENUM']);
+const RAW = new Set(['DECIMAL', 'DATE', 'TIME', 'TIME_MILLIS', 'TIME_MICROS', 'TIMESTAMP', 'TIMESTAMP_MILLIS', 'TIMESTAMP_MICROS', 'INTEGER', 'UINT_64', 'UINT_32', 'INTERVAL', 'BSON', 'UUID', 'ENUM', 'GEOMETRY', 'GEOGRAPHY']);
 
-function leaf(e: SchemaElement, mode: Mode): Convert {
+function leaf(e: SchemaElement, mode: Mode, space?: Space): Convert {
 	const big = (value: unknown) => BigInt(value as number | bigint);
 	const wrap = (convert: (value: never) => unknown): Convert => (value) => (value === null || value === undefined ? null : (convert(value as never) as Json));
+	/** On screen, the start of a long text, up to the end of a character. */
+	const start = (value: Uint8Array) => {
+		if (!space || value.length <= ENOUGH) return value;
+		let end = ENOUGH;
+		while ((value[end]! & 0xc0) === 0x80) end--;
+		return value.subarray(0, end);
+	};
 	const bytes = (value: Uint8Array | string) => {
 		if (typeof value === 'string') return value;
-		// Older writers leave text unmarked. Bytes that read as text are text.
+		// Older writers leave text unmarked. Bytes that read as text are text. On screen, their start decides.
 		if (e.type === 'BYTE_ARRAY' && kindOf(e) === undefined) {
 			try {
-				const text = strict.decode(value);
+				const text = strict.decode(start(value));
 				if (!/[\0-\x08\x0e-\x1f\x7f]/.test(text)) return text;
 			} catch {
 				// Binary after all.
 			}
 		}
-		return new Binary(value);
+		return new Binary(value, space);
 	};
 	switch (kindOf(e)) {
 		case 'DECIMAL': {
 			const { scale } = decimalOf(e);
 			return wrap((value: number | bigint | Uint8Array) => {
+				// No real decimal is this long, and working out its digits could take minutes.
+				if (value instanceof Uint8Array && value.length > 1000) return new Binary(value, space);
 				const text = decimalText(value instanceof Uint8Array ? bigEndian(value) : big(value), scale);
 				return mode === 'json' && text.replace(/^-?0*\.?0*|\./g, '').length <= 15 ? Number(text) : text;
 			});
@@ -194,7 +237,17 @@ function leaf(e: SchemaElement, mode: Mode): Convert {
 				const view = new DataView(value.buffer, value.byteOffset, value.byteLength);
 				return `P${view.getUint32(0, true)}M${view.getUint32(4, true)}DT${view.getUint32(8, true) / 1000}S`;
 			});
-		case 'ENUM': return wrap((value: Uint8Array | string) => (typeof value === 'string' ? value : lenient.decode(value)));
+		case 'ENUM': return wrap((value: Uint8Array | string) => (typeof value === 'string' ? value : lenient.decode(start(value))));
+		case 'GEOMETRY': case 'GEOGRAPHY':
+			return wrap((value: Uint8Array) => {
+				// Four bytes can stand for a ring, which takes 60 bytes of memory.
+				if (value.length > (space ? 1_000_000 : 100_000_000)) return new Binary(value, space);
+				try {
+					return generic(DEFAULT_PARSERS.geometryFromBytes(value), space);
+				} catch {
+					return new Binary(value, space);
+				}
+			});
 	}
 	return wrap((value: unknown) => {
 		if (value instanceof Uint8Array) return bytes(value);
@@ -219,34 +272,37 @@ function shapeOf(node: SchemaTree): 'leaf' | 'list' | 'map' | 'variant' | 'struc
 
 const itemOf = (list: SchemaTree) => list.children[0]!.children[0] ?? { ...list.children[0]!, element: { ...list.children[0]!.element, repetition_type: 'REQUIRED' as const } };
 
-function converter(node: SchemaTree, mode: Mode): Convert {
+/** With `space`, for a cell on screen: only as much as there's space for. */
+function converter(node: SchemaTree, mode: Mode, space?: Space): Convert {
 	const shape = shapeOf(node);
 	const empty = (value: unknown) => value === null || value === undefined;
+	const within = (value: unknown) => value as Record<string, unknown>;
 	let one: Convert;
-	if (shape === 'leaf') one = leaf(node.element, mode);
-	else if (shape === 'variant') one = generic;
+	if (shape === 'leaf') {
+		const convert = leaf(node.element, mode, space);
+		one = (value) => fit(convert(value), space);
+	} else if (shape === 'variant') one = (value) => generic(value, space);
 	else if (shape === 'list') {
-		const item = converter(itemOf(node), mode);
-		one = (value) => (empty(value) ? null : Array.from(value as ArrayLike<unknown>, item));
+		const item = converter(itemOf(node), mode, space);
+		one = (value) => (empty(value) ? null : each(value as ArrayLike<unknown>, item, space));
 	} else if (shape === 'map') {
-		const item = converter(node.children[0]!.children[1]!, mode);
-		one = (value) => (empty(value) ? null : Object.fromEntries(Object.entries(value as object).map(([key, v]) => [key, item(v)])));
+		const item = converter(node.children[0]!.children[1]!, mode, space);
+		one = (value) => (empty(value) ? null : parts(Object.keys(within(value)), (key) => item(within(value)[key]), space));
 	} else {
-		const fields = node.children.map((child) => [child.element.name, converter(child, mode)] as const);
-		one = (value) => (empty(value) ? null : Object.fromEntries(fields.map(([name, convert]) => [name, convert((value as Record<string, unknown>)[name])])));
+		const fields = Object.fromEntries(node.children.map((child) => [child.element.name, converter(child, mode, space)]));
+		const names = Object.keys(fields);
+		one = (value) => (empty(value) ? null : parts(names, (name) => fields[name]!(within(value)[name]), space));
 	}
-	return node.element.repetition_type === 'REPEATED' ? (value) => (empty(value) ? null : Array.from(value as ArrayLike<unknown>, one)) : one;
+	return node.element.repetition_type === 'REPEATED' ? (value) => (empty(value) ? null : each(value as ArrayLike<unknown>, one, space)) : one;
 }
 
 /** Values with a type of their own in every row (Variant), or that hyparquet has already converted (GeoJSON). */
-function generic(value: unknown): Json {
-	if (value === null || value === undefined) return null;
-	if (typeof value === 'bigint') return integer(value);
-	if (value instanceof Date) return value.toISOString();
-	if (value instanceof Uint8Array) return new Binary(value) as unknown as Json;
-	if (Array.isArray(value)) return value.map(generic);
-	if (typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, generic(v)]));
-	return value as Json;
+function generic(value: unknown, space?: Space): Json {
+	if (Array.isArray(value)) return each<unknown>(value, (item) => generic(item, space), space);
+	if (value instanceof Date) return fit(value.toISOString(), space);
+	if (value instanceof Uint8Array) return fit(new Binary(value, space) as unknown as Json, space);
+	if (typeof value === 'object' && value !== null) return parts(Object.keys(value), (key) => generic((value as Record<string, unknown>)[key], space), space);
+	return fit(typeof value === 'bigint' ? integer(value) : ((value ?? null) as Json), space);
 }
 
 /**
@@ -258,13 +314,14 @@ function distinctNames(metadata: FileMetaData): FileMetaData {
 	const paths: string[][] = [];
 	let repeated = false;
 	const visit = (node: SchemaTree, path: string[]) => {
-		const taken = new Set<string>();
+		/** The last number tried after each name. A file can have thousands of columns with one name. */
+		const taken = new Map<string, number>();
 		for (const child of node.children) {
 			const { name } = child.element;
 			let own = name;
-			for (let n = 2; taken.has(own); n++) own = `${name} ${n}`;
+			for (let n = taken.get(name) ?? 1; taken.has(own); taken.set(name, n)) own = `${name} ${++n}`;
 			repeated ||= own !== name;
-			taken.add(own);
+			taken.set(own, 1);
 			names.set(child.element, own);
 			if (child.element.type) paths.push([...path, own]);
 			else visit(child, [...path, own]);
@@ -350,10 +407,11 @@ async function readFooter(file: AsyncBuffer): Promise<FileMetaData> {
 /** Values decoded at once in an export, with those in lists. Row groups larger than this are read in parts. */
 const VALUES = 4_000_000;
 /**
- * The memory that reading may take, in bytes: for a column on screen, as opening a file reads those, and for a part of
- * an export. A page can hold many more rows than are wanted. Large files may take more, up to 20 times their own size.
+ * The memory that reading may take, in bytes. A part of an export gets the most. So can a column on screen, as one page
+ * can hold millions of rows. But there, a small file gets only the least, or 1,000 times its size: one that needs more
+ * was made to fill the memory, and opening it should do no harm.
  */
-const ROOM = { rows: 300_000_000, export: 1_500_000_000 };
+const ROOM = { least: 300_000_000, most: 1_500_000_000 };
 
 /** Rows `from` to `to` of a row group, and the position of its first row in the file. */
 interface Span {
@@ -447,8 +505,10 @@ export class ParquetFile {
 		return node;
 	}
 
-	private room(least: number): { left: number } {
-		return { left: Math.max(least, 20 * this.file.byteLength) };
+	/** Large files may take more, up to 20 times their size. */
+	private room(onScreen = false): { left: number } {
+		const size = this.file.byteLength;
+		return { left: Math.max(onScreen ? Math.min(Math.max(ROOM.least, 1000 * size), ROOM.most) : ROOM.most, 20 * size) };
 	}
 
 	/**
@@ -479,10 +539,7 @@ export class ParquetFile {
 			const message = (error as Error).message;
 			const codec = /unsupported compression codec: ([A-Z]\w+)/.exec(message)?.[1];
 			if (codec) throw new ToolError(phrase('This file is compressed with {codec}, which can’t be opened here.', { codec }));
-			throw new ToolError(
-				phrase('Couldn’t read rows {from} to {to}. The file may be damaged, or use a Parquet feature that isn’t supported yet.', { from: (first + from + 1).toLocaleString('en-US'), to: (first + to).toLocaleString('en-US') }),
-				message
-			);
+			throw new ToolError(phrase('Couldn’t read rows {from} to {to}. The file may be damaged, or use a Parquet feature that isn’t supported yet.', { from: (first + from + 1).toLocaleString('en-US'), to: (first + to).toLocaleString('en-US') }));
 		}
 	}
 
@@ -505,9 +562,14 @@ export class ParquetFile {
 		const { cells } = this.page;
 		for (const column of columns) {
 			if (cells.has(column)) continue;
-			const convert = converter(this.node(column), 'text');
+			const space = { left: 0 };
+			const convert = converter(this.node(column), 'text', space);
 			const values: ShownValue[] = [];
-			for (const span of spans) for (const value of await this.read(column, span, this.room(ROOM.rows))) values.push(shown(convert(value)));
+			for (const span of spans)
+				for (const value of await this.read(column, span, this.room(true))) {
+					space.left = SHOWN;
+					values.push(shown(convert(value)));
+				}
 			cells.set(column, values);
 		}
 		const total = spans.reduce((sum, { from, to }) => sum + to - from, 0);
@@ -526,7 +588,7 @@ export class ParquetFile {
 			const most = Math.max(1000, Math.floor((VALUES / values) * Number(span.group.num_rows)));
 			for (let { from } = span; from < span.to; from += most) {
 				const to = Math.min(span.to, from + most);
-				const room = this.room(ROOM.export);
+				const room = this.room();
 				const data: DecodedArray[] = [];
 				for (const column of columns) data.push(await this.read(column, { ...span, from, to }, room));
 				for (let r = 0; r < to - from; r++) {

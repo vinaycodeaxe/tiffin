@@ -110,6 +110,12 @@
 		if (reading.error) page = undefined;
 	}
 
+	/** Stops the export, and with it the worker, so rows that waited behind it are asked for again. */
+	function stop() {
+		worker.cancel();
+		void read(shown, first);
+	}
+
 	function go(to: number) {
 		const last = Math.max(0, (info?.rows ?? 0) - 1);
 		const next = Math.min(last, Math.max(0, to));
@@ -245,38 +251,39 @@
 							numberOf={(index: number) => from + index + 1}
 							height={480}
 						/>
-						<Pager
-							first={from}
-							count={page.rows.length}
-							size={PAGE}
-							total={info.rows}
-							disabled={reading.busy}
-							onturn={go}
-						/>
-						{#if info.rows > PAGE}
-							<form
-								class="actions"
-								onsubmit={(e) => {
-									e.preventDefault();
-									go((wanted ?? 1) - 1);
-								}}
-							>
-								<label for="pq-row">{tr('Go to row')}</label>
-								<input
-									id="pq-row"
-									class="input"
-									type="number"
-									min="1"
-									max={info.rows}
-									step="1"
-									inputmode="numeric"
-									bind:value={wanted}
-								/>
-								<Button type="submit">{tr('Go')}</Button>
-							</form>
-						{/if}
-						<p class="hint muted">{tr('∅ is NULL. "" is empty text.')}</p>
 					{/if}
+					<!-- Also when these rows can't be read, as others may be fine. -->
+					<Pager
+						first={page?.from ?? first}
+						count={page?.rows.length ?? Math.min(PAGE, info.rows - first)}
+						size={PAGE}
+						total={info.rows}
+						disabled={reading.busy}
+						onturn={go}
+					/>
+					{#if info.rows > PAGE}
+						<form
+							class="actions"
+							onsubmit={(e) => {
+								e.preventDefault();
+								go((wanted ?? 1) - 1);
+							}}
+						>
+							<label for="pq-row">{tr('Go to row')}</label>
+							<input
+								id="pq-row"
+								class="input"
+								type="number"
+								min="1"
+								max={info.rows}
+								step="1"
+								inputmode="numeric"
+								bind:value={wanted}
+							/>
+							<Button type="submit">{tr('Go')}</Button>
+						</form>
+					{/if}
+					{#if page}<p class="hint muted">{tr('∅ is NULL. "" is empty text.')}</p>{/if}
 					<!-- Stopping the worker would stop an export that's running too, so then only the wait ends. -->
 					<TaskStatus
 						task={reading}
@@ -415,7 +422,7 @@
 					})}
 				</span>
 			</div>
-			<TaskStatus task={saving} oncancel={() => worker.cancel()} />
+			<TaskStatus task={saving} oncancel={stop} />
 		</section>
 	{/if}
 </DataDesk>

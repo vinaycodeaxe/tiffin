@@ -5,7 +5,8 @@ import { safeCell } from './formula-guard';
 /** A value for a table on screen. Integers too long for a number are text, and binary data is only described. */
 export type ShownValue = string | number | null | { bytes: number };
 
-const SHOWN = 1000;
+/** Characters of a cell on screen. */
+export const SHOWN = 1000;
 const MAX_EXPORT = 500 * 1024 * 1024;
 
 /** Browsers stop reading a chosen file once another app has changed, moved or deleted it. */
@@ -25,7 +26,7 @@ export function base64(bytes: Uint8Array): string {
  * `safe` puts an apostrophe before text that a spreadsheet would run as a formula. It's for CSV only.
  */
 export function rowWriter(format: 'csv' | 'json', { safe = true, maxBytes = MAX_EXPORT } = {}) {
-	const parts: string[] = [];
+	const parts: Blob[] = [];
 	let buffer = '';
 	let size = 0;
 	let columns: string[] = [];
@@ -50,7 +51,8 @@ export function rowWriter(format: 'csv' | 'json', { safe = true, maxBytes = MAX_
 			if (buffer.length > 1 << 20) writer.flush();
 		},
 		flush() {
-			parts.push(buffer);
+			// As bytes, because text put together from small pieces stays in pieces, which can take 16 times its size.
+			parts.push(new Blob([buffer]));
 			size += buffer.length;
 			buffer = '';
 			if (size > maxBytes)
