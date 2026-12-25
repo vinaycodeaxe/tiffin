@@ -648,7 +648,7 @@ export const compress = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
-		title: 'Compress PDF — set a target like 200 KB',
+		title: 'Compress PDF to 100 KB, 200 KB or 500 KB',
 		lead: 'For a 200 KB limit, choose “Fit a target size (KB)” under Compression. Keep signed originals.',
 		answer: 'Set a target like 200 KB or 2 MB for a scanned certificate or photo-heavy PDF. Check the final size: the compressed copy may still exceed your limit.',
 		steps: [

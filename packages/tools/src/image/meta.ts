@@ -48,7 +48,7 @@ export const compress = defineTool({
 		{ id: 'background', label: 'Background for JPG', type: 'color', default: '#ffffff', advanced: true }
 	],
 	seo: {
-		title: 'Compress image — target 100 KB for a photo',
+		title: 'Compress image to 20 KB, 50 KB or 100 KB',
 		lead: 'To target 100 KB, choose “Fit a target size” under Compression and enter 100.',
 		answer: 'Shrink a JPG, PNG, WebP or HEIC photo in your browser. Choose a quality or set a target like 100 KB, then compare the result with the original.',
 		steps: [
@@ -585,7 +585,7 @@ export const signature = defineTool({
 		{ id: 'specks', label: 'Remove specks', type: 'boolean', default: true, advanced: true }
 	],
 	seo: {
-		title: 'Signature extractor — 10–20 KB JPG or transparent PNG',
+		title: 'Signature resizer and extractor — 10 to 20 KB JPG',
 		lead: 'Choose “Custom form JPG” for a target like 10–20 KB, or PNG for a transparent background.',
 		answer: 'Make a transparent PNG for signing a PDF or set pixel dimensions and a size range, such as 10–20 KB, for a handwritten signature JPG.',
 		steps: [

@@ -276,7 +276,7 @@ test(
 		for (const [slug, topic, next] of [
 			['compress-pdf', /200 KB/, 'tools/application-file-checker'],
 			['compress-image', /100 KB/, 'recipes/form-upload-photo'],
-			['signature-extractor', /10–20 KB.*transparent PNG/, 'tools/application-file-checker'],
+			['signature-extractor', /10 to 20 KB JPG/, 'tools/application-file-checker'],
 			['application-file-checker', /photo, signature and PDF/, 'recipes/form-upload-photo'],
 			['resume-readability-checker', /reading order/, 'tools/ocr-pdf'],
 			[
