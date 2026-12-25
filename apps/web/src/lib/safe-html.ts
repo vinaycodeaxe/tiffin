@@ -115,17 +115,27 @@ const FLAT = [
 	/(?:^|;)\s*overflow\s*:\s*hidden/i
 ];
 
-/** More tags and pieces of text than this keep the page busy for seconds. A long thread has a fifth of it. */
-const MAX_NODES = 100_000;
+/** More tags than this keep the page busy for many seconds. A report of 6,000 rows and 8 columns has less than half. */
+const MAX_TAGS = 250_000;
+/** Elements and pieces of text that a browser makes of them, and all their attributes. */
+const MAX_NODES = 500_000;
+/** Attributes of one tag. The time they take grows with the square of their number. */
+const MAX_ATTRIBUTES = 250;
 /** Characters. The longest emails people write have a tenth of it. */
 const MAX_TEXT = 1_000_000;
-/** How many elements a browser may make of the file, before they can be counted. */
-const MAX_ELEMENTS = 500_000;
+/** What is in a dropped tag is moved out piece by piece, and some browsers count from the first to find each one. */
+const MAX_STEPS = 4e9;
 /** Styles that a browser starts again in every paragraph until they end. 20 KB of them can make a million elements. */
-const RESTARTED =
-	/<(\/?)(?:b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u)(?=[\s/>])([^>]*)/gi;
+const STYLES = 'b|big|code|em|font|i|nobr|s|small|strike|strong|tt|u';
+const RESTARTED = new RegExp(`<(/?)(${STYLES})(?=[\\s/>])`, 'gi');
+const STYLE = new RegExp(`^(?:${STYLES})$`, 'i');
+/** Tags that start no paragraph, and those that never hold anything. "o:p" is Outlook's. */
+const INLINE_TAG = new RegExp(`^(?:${STYLES}|a|span|o:p)$`, 'i');
+const EMPTY_TAG = /^(?:br|img|wbr)$/i;
+/** A tag, or the "<" of anything else. */
+const TAG = /<(?:(\/?)([a-z][^ \t\n\f\r/>]*)([^>]*))?/gi;
 /** Attributes that surely end at the first ">": none is hidden in a value. */
-const SIMPLE = /^(?:\s+[\w-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'=]+))?)*\s*$/;
+const SIMPLE = /^(?:[ \t\n\f\r]+[\w:-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'=]+))?)*[ \t\n\f\r]*\/?$/;
 
 interface HtmlPolicy {
 	createHTML(s: string): unknown;
@@ -136,12 +146,15 @@ let purifier: Promise<DOMPurify> | null = null;
 let policy: HtmlPolicy | null | undefined;
 /** Whether the sanitising in progress keeps pictures from other sites from loading. */
 let blockRemote = false;
-/** What an email being sanitised needs: the pictures it brought along, a count of the ones it didn't, and its size. */
+/** What an email being sanitised needs: the pictures it brought along, a count of the ones it didn't, and the work so far. */
 let email: {
 	picture: (cid: string) => string | undefined;
 	remote: number;
 	nodes: number;
+	steps: number;
 } | null = null;
+
+const tooMuch = () => new Error('Too much for a page');
 
 function htmlPolicy(): HtmlPolicy | null {
 	if (policy !== undefined) return policy;
@@ -162,9 +175,10 @@ function htmlPolicy(): HtmlPolicy | null {
 function purify(): Promise<DOMPurify> {
 	purifier ??= import('dompurify').then(({ default: createDOMPurify }) => {
 		const p = createDOMPurify(window);
-		p.addHook('uponSanitizeElement', (node) => {
+		p.addHook('uponSanitizeElement', (node, { tagName, allowedTags }) => {
 			if (!email) return;
-			if (++email.nodes > MAX_NODES) throw new Error('Too much for a page');
+			if (!allowedTags[tagName] && tagName !== 'body') email.steps += node.childNodes.length ** 2;
+			if (++email.nodes > MAX_NODES || email.steps > MAX_STEPS) throw tooMuch();
 			if (!(node instanceof Element)) return;
 			// Called from the prototype: a form's own fields can stand in for its methods.
 			const style = Element.prototype.getAttribute.call(node, 'style') ?? '';
@@ -282,16 +296,94 @@ export interface SafeEmail {
 	simpler: boolean;
 }
 
+/**
+ * Whether tags have more attributes than a page can take. What looks like a value or a comment here may be a tag to a
+ * browser, so this counts for every "<". It goes from the end and keeps how many attributes would still follow in
+ * each state a browser can be in: in the name of a tag, before an attribute, in its name, after it, after its "=", or
+ * in a value without quotes, in "…" or in '…'.
+ */
+function tooManyAttributes(html: string): boolean {
+	let all = 0;
+	let [tag, before, name, after, equals, bare, double, single] = [0, 0, 0, 0, 0, 0, 0, 0];
+	for (let i = html.length - 1; i >= 0; i--) {
+		const char = html[i]!;
+		const started = name + 1;
+		switch (char) {
+			case '>':
+				tag = before = name = after = equals = bare = 0;
+				break;
+			case ' ':
+			case '\n':
+			case '\r':
+			case '\t':
+			case '\f':
+				tag = bare = before;
+				name = after;
+				break;
+			case '/':
+				tag = name = after = before;
+				equals = bare;
+				break;
+			case '=':
+				name = after = equals;
+				equals = bare;
+				before = started;
+				break;
+			case '"':
+				equals = double;
+				double = before;
+				before = after = started;
+				break;
+			case "'":
+				equals = single;
+				single = before;
+				before = after = started;
+				break;
+			default:
+				equals = bare;
+				before = after = started;
+				if (char !== '<' || !/[a-z/]/i.test(html[i + 1] ?? '')) break;
+				if (html[i + 1] !== '/') all += tag;
+				if (tag > MAX_ATTRIBUTES || all > MAX_NODES) return true;
+		}
+	}
+	return false;
+}
+
 /** Whether a browser could make more elements of this HTML than a page can take, out of styles that never end. */
 function tooManyStyles(html: string, tags: number): boolean {
-	const kinds = new Set<string>();
-	let odd = 0;
-	for (const [tag, end, attributes] of html.matchAll(RESTARTED)) {
-		if (end) continue;
-		if (SIMPLE.test(attributes!)) kinds.add(tag);
-		else odd++;
-		// Of the same style, a browser keeps three open at most.
-		if (tags * (3 * kinds.size + odd) > MAX_ELEMENTS) return true;
+	const kinds = new Map<string, number>();
+	let again = 0;
+	/** Tags that hold nothing but words and each other so far. One that ends like that isn't started again. */
+	let open: { name: string; tag: string }[] = [];
+	let linked = false;
+	for (const [tag, end, word = '', attributes = ''] of html.matchAll(TAG)) {
+		const simple = attributes.length < 2000 && SIMPLE.test(attributes);
+		if (simple && EMPTY_TAG.test(word)) continue;
+		const name = INLINE_TAG.test(word) ? word.toLowerCase() : '';
+		const link = name === 'a';
+		if (simple && name && end && open.at(-1)?.name === name) {
+			open.pop();
+			if (link) linked = false;
+			continue;
+		}
+		// A link inside another one ends that one, and starts what was open in it again.
+		const plain = simple && !(link && linked);
+		if (link && !end) linked = true;
+		if (plain && name && !end) {
+			open.push({ name, tag });
+			continue;
+		}
+		if (!simple && !end && STYLE.test(name)) again++;
+		for (const style of open) {
+			const times = kinds.get(style.tag) ?? 0;
+			// Of the same style, a browser keeps three at most.
+			if (times === 3 || !STYLE.test(style.name)) continue;
+			kinds.set(style.tag, times + 1);
+			again++;
+		}
+		open = [];
+		if (tags * again > MAX_NODES) return true;
 	}
 	return false;
 }
@@ -300,68 +392,104 @@ const INLINE = new Set(
 	'a abbr b code del em i img ins kbd s small span strike strong sub sup tt u wbr'.split(' ')
 );
 
-/** What each link says, alone and with what touches it: people read "bank.example/" and a link "login" as one address. */
-function linkTexts(fragment: DocumentFragment): Map<Element, [string, string]> {
-	let all = '';
-	const places: [Element, number, number][] = [];
+/** What nobody sees. A run of it beside a link would keep the words before it out of reach. */
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Cf}]|(?!\s)\p{Cc}/gu;
+/** All but the narrow ones, which can hide inside an address. */
+const SPACE = /[^\S\u2000-\u200a\u202f\u205f]/g;
+
+type LinkText = [text: string, before: string, after: string, pictures: string];
+
+/** What each link says, and what touches it: people read "bank.example/" and a link "login" as one address. */
+function linkTexts(fragment: DocumentFragment): Map<Element, LinkText> {
+	const parts: string[] = [];
+	let length = 0;
+	const add = (text: string) => {
+		parts.push(text);
+		length += text.length;
+	};
+	/** What pictures are called, apart from the words: a tiny one inside an address would break it up unseen. */
+	const pictures: string[] = [];
+	const places: [link: Element, from: number, to: number, first: number, last: number][] = [];
 	const read = (parent: Node) => {
 		for (let node = parent.firstChild; node; node = node.nextSibling) {
 			if (!(node instanceof Element)) {
-				all += node.textContent ?? '';
+				add((node.textContent ?? '').replace(UNSEEN, '').replace(SPACE, ' '));
 				continue;
 			}
-			const apart = INLINE.has(node.localName) ? '' : '\n';
-			all += apart;
-			const from = all.length;
-			if (node.localName === 'img') all += ` ${node.getAttribute('alt') ?? ''} `;
+			const apart = INLINE.has(node.localName) ? '' : ' ';
+			add(apart);
+			const [from, first] = [length, pictures.length];
+			if (node.localName === 'img') pictures.push(node.getAttribute('alt') ?? '');
 			read(node);
-			if (node.localName === 'a') places.push([node, from, all.length]);
-			all += apart;
+			if (node.localName === 'a') places.push([node, from, length, first, pictures.length]);
+			add(apart);
 		}
 	};
 	read(fragment);
+	const all = parts.join('');
+	let total = 0;
 	return new Map(
-		places.map(([link, from, to]) => {
-			const text = all.slice(from, to);
+		places.map(([link, from, to, first, last]) => {
 			// The name of a site has 253 characters at most.
-			const before = /[\S\u2009\u200a]*$/.exec(all.slice(Math.max(0, from - 253), from))![0];
-			const after = /^[\S\u2009\u200a]*/.exec(all.slice(to, to + 253))![0];
-			return [link, [text, before + text + after]];
+			const before = all.slice(Math.max(0, from - 253), from);
+			const after = all.slice(to, to + 253);
+			const text: LinkText = [
+				all.slice(from, to),
+				before.slice(before.lastIndexOf(' ') + 1),
+				after.split(' ', 1)[0]!,
+				pictures.slice(first, last).join(' ')
+			];
+			// What links inside other links say is read again for each one around them. Addresses are read faster.
+			total += text.join('').length + (link.getAttribute('href') ?? '').length / 4;
+			if (total > 2 * MAX_TEXT) throw tooMuch();
+			return [link, text];
 		})
 	);
 }
 
 /**
  * An email's HTML without scripts, styles, forms, hidden text or anything that has to be fetched, or null when it's
- * too much for a page. `picture` finds the address of a picture inside the email. `note` words what follows a link
- * that leads to another place than it says.
+ * too much for a page or can't be cleaned. `picture` finds the address of a picture inside the email. `note` words
+ * what follows a link that leads to another place than it says.
  */
 export async function safeEmail(
 	html: string,
 	picture: (cid: string) => string | undefined,
-	note: (link: string, text: string, around: string) => string | undefined
+	note: (link: string, ...said: LinkText) => string | undefined
 ): Promise<SafeEmail | null> {
-	let tags = 0;
-	for (let at = html.indexOf('<'); at >= 0; at = html.indexOf('<', at + 1))
-		if (++tags > MAX_NODES) return null;
-	const simpler = tooManyStyles(html, tags);
 	const p = await purify();
-	const mail = (email = { picture, remote: 0, nodes: 0 });
-	let fragment: DocumentFragment;
 	try {
-		fragment = p.sanitize(simpler ? html.replace(RESTARTED, '<$1span$2') : html, {
-			...config(),
-			ALLOWED_TAGS: EMAIL_TAGS,
-			ALLOWED_ATTR: EMAIL_ATTRS,
-			// A screen reader would say these instead of what's on the page.
-			ALLOW_ARIA_ATTR: false,
-			RETURN_DOM_FRAGMENT: true
-		}) as unknown as DocumentFragment;
+		return cleaned(p, html, picture, note);
 	} catch {
 		return null;
 	} finally {
 		email = null;
+		// DOMPurify keeps what it left out until it's used again.
+		p.removed = [];
 	}
+}
+
+function cleaned(
+	p: DOMPurify,
+	...[html, picture, note]: Parameters<typeof safeEmail>
+): SafeEmail | null {
+	let tags = 0;
+	for (let at = html.indexOf('<'); at >= 0; at = html.indexOf('<', at + 1))
+		if (++tags > MAX_TAGS) return null;
+	if (tooManyAttributes(html)) return null;
+	const simpler = tooManyStyles(html, tags);
+	// Browsers don't start <del> again, and a price that was struck out still has to look like it.
+	const plainer = (_: string, end: string, name: string) =>
+		`<${end}${/^s(?:trike)?$/i.test(name) ? 'del' : 'span'}`;
+	const mail = (email = { picture, remote: 0, nodes: 0, steps: 0 });
+	const fragment = p.sanitize(simpler ? html.replace(RESTARTED, plainer) : html, {
+		...config(),
+		ALLOWED_TAGS: EMAIL_TAGS,
+		ALLOWED_ATTR: EMAIL_ATTRS,
+		// A screen reader would say these instead of what's on the page.
+		ALLOW_ARIA_ATTR: false,
+		RETURN_DOM_FRAGMENT: true
+	}) as unknown as DocumentFragment;
 	const said = fragment.textContent;
 	if (said.length > MAX_TEXT) return null;
 	const copy = fragment.ownerDocument.createElement('div');

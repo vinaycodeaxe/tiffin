@@ -78,7 +78,7 @@ function attachment(raw: { name?: string | null; type: string; blob: Blob; cid?:
 	const type = declared.replace(/^image\/(?:jpg|pjpeg)$/, 'image/jpeg');
 	const name = attachmentName(raw.name, type, index);
 	const ext = extOf(name);
-	const message = type === 'message/rfc822' || type === 'application/vnd.ms-outlook' || ext === 'eml' || ext === 'msg';
+	const message = /^(?:message\/rfc822|multipart\/signed|application\/vnd\.ms-outlook)$/.test(type) || ext === 'eml' || ext === 'msg';
 	return {
 		name: message && !ext ? `${name}.eml` : name,
 		type,
@@ -112,8 +112,10 @@ async function sealedBy(attachments: readonly EmailAttachment[], empty: boolean)
 	const types = attachments.map((file) => file.type);
 	const packed = attachments.find((file) => /pkcs7-mime/.test(file.type) || /^smime\.p7m$/i.test(file.name));
 	if (empty && packed) {
-		const start = new Uint8Array(await packed.blob.slice(0, 32).arrayBuffer());
-		return Array.from(start, (byte) => byte.toString(16).padStart(2, '0')).join().includes(SIGNED_DATA) ? 'wrapped' : 'encrypted';
+		const start = new Uint8Array(await packed.blob.slice(0, 1024).arrayBuffer());
+		// Outlook gives the same name to a signed message that anyone can read.
+		const readable = /^content-type:[ \t]*multipart\/signed/im.test(new TextDecoder('latin1').decode(start));
+		return readable || Array.from(start.subarray(0, 32), (byte) => byte.toString(16).padStart(2, '0')).join().includes(SIGNED_DATA) ? 'wrapped' : 'encrypted';
 	}
 	if (empty && types.includes('application/pgp-encrypted')) return 'encrypted';
 	if (attachments.some((f) => /^winmail\.dat$/i.test(f.name) || f.type === 'application/ms-tnef')) return 'winmail';

@@ -32,11 +32,14 @@ function attribute(node: Node, name: string): string {
 	return '';
 }
 
-/** A browser writes tidy HTML: quotes around every attribute, and a closing tag for all that need one. */
+/**
+ * A browser writes tidy HTML: quotes around every attribute, and a closing tag for all that need one. Other tags are
+ * skipped, such as one with millions of attributes, which would need more memory than a pattern gets.
+ */
 function parse(html: string): Node {
 	const root: Node = { tag: '', attrs: '', children: [] };
 	const open = [root];
-	for (const [, close, name, attrs, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)((?:[^<>"]|"[^"]*")*)>|<!--[\s\S]*?(?:-->|$)|([^<]+|<)/gi)) {
+	for (const [, close, name, attrs, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)((?:[^<>"]*"[^"]*"){0,999}[^<>"]*)>|<!--[\s\S]*?(?:-->|$)|<\/?[a-z][^<>]*>|([^<]+|<)/gi)) {
 		const parent = open.at(-1)!;
 		if (text !== undefined) parent.children.push(decode(text));
 		if (name === undefined) continue;
@@ -81,10 +84,10 @@ function begins(node: Node): string {
 /** Whether there's anything to read besides pictures. */
 const worded = (node: Node): boolean => node.children.some((child) => (typeof child === 'string' ? SEEN.test(child) : worded(child)));
 
-function listMark(list: Node, n: number): string {
-	if (list.tag === 'ul') return '•';
+function listMark(tag: string, type: string, n: number): string {
+	if (tag === 'ul') return '•';
 	const formats: Record<string, string> = { a: 'lowerLetter', A: 'upperLetter', i: 'lowerRoman', I: 'upperRoman' };
-	return `${formatListNumber(n, n > 0 && n < 4000 ? formats[attribute(list, 'type')] : undefined)}.`;
+	return `${formatListNumber(n, n > 0 && n < 4000 ? formats[type] : undefined)}.`;
 }
 
 /** Blocks as the lines of a list item or a quote. */
@@ -188,6 +191,7 @@ function blocksOf(root: Node): EmailBlock[] {
 					if (indents >= MAX_INDENTS) break;
 					indents++;
 					const start = parseInt(attribute(node, 'start'), 10);
+					const type = attribute(node, 'type');
 					let n = Number.isNaN(start) ? 1 : start;
 					const items: { mark: string; spans: Span[] }[] = [];
 					let loose: (Node | string)[] = [];
@@ -207,7 +211,7 @@ function blocksOf(root: Node): EmailBlock[] {
 							continue;
 						}
 						attach();
-						const mark = listMark(node, n++);
+						const mark = listMark(node.tag, type, n++);
 						const lines = asLines(inside(child.children, style));
 						if (lines.length) items.push({ mark, spans: lines });
 					}
@@ -272,33 +276,124 @@ function trim(spans: Span[]): Span[] {
 
 const address = (link: string) => link.replace(/^(?:mailto|tel):/i, '');
 
-/** What nobody sees, but would break up an address: joiners, fillers, direction marks, and spaces as thin as a hair. */
-const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2009\u200a]/gu;
-const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:(?:[.@_+%-]|--)[\p{L}\p{M}\p{N}]+)*/gu;
-/** "9.30am", "S.Kumar", "B.Tech" and "bill.pdf" have a dot too, but nobody takes them for an address. */
-const isSite = (word: string) =>
-	/^www\./i.test(word) ||
-	(/\.\p{L}[\p{L}\p{M}]/u.test(word) && !/^(?:\p{Lu}\.)+\p{Lu}/u.test(word) && !/\.(?:pdf|docx?|xlsx?|pptx?|html?|js|png|jpe?g|gif|zip|txt|csv|ics)$/i.test(word));
+/** What nobody sees, but would break up an address: joiners, fillers, direction and control marks, and spaces as thin as a hair. */
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2009\u200a]|(?!\s)\p{Cc}/gu;
+/** Dots, and what is one to a browser or looks like one. A narrow space beside them is hard to see. */
+const DOTS = '.\u2024\u3002\ufe52\uff0e\uff61\u0660\u06f0\u0701\u0702\ua4f8\ua60e';
+const NARROW = '\u2000-\u200a\u202f\u205f';
+/** Stands where a link starts and ends while its text is read together with what touches it. */
+const EDGE = '\ue000';
+const GAP = new RegExp(`(?<![${NARROW}])[${NARROW}]+(?=${EDGE}?[${DOTS}])|(?<=[${DOTS}]${EDGE}?)[${NARROW}]+`, 'g');
+/** Only between Latin letters: in Chinese and Japanese 。 ends a sentence, and in Arabic ٠ is a zero. */
+const LIKE_DOT = new RegExp(`(?<=[\\p{Script=Latin}\\d]${EDGE}?)[${DOTS}](?=${EDGE}?[\\p{Script=Latin}\\d])`, 'gu');
+
+/** Letters of one alphabet, so that an address is found inside Chinese or Thai, which are written without spaces. */
+const LABEL = String.raw`(?:[\p{Script=Latin}\d][\p{Script=Latin}\p{M}\d]*|[^\P{L}\p{Script=Latin}](?:[^\P{L}\p{Script=Latin}]|[\p{M}\d])*)`;
+const WORD = new RegExp(`${LABEL}(?:(?:[.@_+%-]|--)${LABEL})*`, 'gu');
+/** The rest of a web address. It can have others in it, but doesn't lead to them. */
+const PATH = /(?:\/|\?(?=[\w-]+=))[\w~:/?#[\]@!$&'()*+,;=%.-]*/y;
+
+/** What names of sites end in: the usual endings, and new ones that fraud likes. Not .zip and .mov, which are files in most emails. */
+const ENDINGS = new Set(
+	('com net org edu gov mil int info biz example app dev xyz online site website shop store top club live life today work world space fun pro vip icu buzz cyou cfd sbs bond win ' +
+		'bank finance credit loan loans cash money insurance company services solutions network digital agency global news blog tech cloud link click support help email').split(' ')
+);
+/** Without .no, .by, .md, .sh and .py: "Sr.No", "Prod.by", notes.md, setup.sh and main.py are likelier. But .pl is Poland before Perl, and .ai a site before a drawing. */
+const COUNTRIES = new Set(
+	('ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu ' +
+		'fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ' +
+		'ma mc me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw qa re ro rs ru rw sa sb sc sd se sg si sk sl sm sn so sr ss st su sv sx sy sz ' +
+		'tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw рф भारत').split(' ')
+);
+/** What can come before a country's code, as in sbi.co.in. */
+const SECOND = /^(?:co|com|net|org|gov|edu|ac|nic|bank|gob|gouv|or|ne|go)$/i;
+/** Codes that are also words a sentence can start with, in some language written in Latin letters. */
+const WORDS = new Set('ai al am ao ar as at au az be co de do er es et ga il im ir is it je ke la ma me my na ne ni nu sa se si so su to us va ve vi za'.split(' '));
+/** Short forms that many people put no space after: "Dr.De Souza", "Rs.in lakhs", "Mon.to Fri", "Dhr.de Vries". */
+const SHORTENED = new Set(
+	('dr dra mr mrs ms mme mlle prof st ste sta sto sr sra srta jr smt shri sri er adv ud uds sig gent ill preg chiar rev exmo exma arq eng dhr mevr mw fam md mohd bpk ts ths pgs gs bs ss tp ' +
+		'govt dept depto dpto univ inst col dist dir mgr pvt ltd inc co corp cia rs cr bal amt qty qtd sq ft cu vol fig ref num avl mio mrd tys mln szt kr ' +
+		'etc vs feat approx incl inkl excl evtl ggf est geb opp cf usw itd atd stb bzw ca vb av avda ave bd blvd pl pza rte ctra ul al os jl jln tel tlf fax nr str rd bldg brgy trav ' +
+		'hr hrs min mins sec yr yrs km kms std hod godz mon tue wed thu fri sat sun lun mer jeu ven sam dim jan feb mar apr jun jul aug sep sept oct nov dec').split(' ')
+);
+/** Files, apps ("com.example.app"), products ("ASP.NET"), forms ("Email.id") and degrees ("B.Tech.in"). */
+const NO_SITE =
+	/[_%+]|^com\.|^(?:asp|vb|ado|ml|system|microsoft)\.net$|^dot\.com$|^(?:(?:e-?)?mail|user|login|order|customer)\.id$|^(?:[bmd]|ph)\.(?:arch|com|des|ed|eng|lib|litt?|pharm|phil|plan|sc|tech|voc)\./i;
+
+/**
+ * Whether people would take a word for a site. A mark on ordinary links would teach them to ignore it. `next` is what
+ * follows it, and `whole` is false when a link starts or ends at its last dot, where a sentence may end.
+ */
+function isSite(word: string, next: string, whole: boolean): boolean {
+	if (/^www\./i.test(word)) return true;
+	if (NO_SITE.test(word)) return false;
+	const labels = word.split('.');
+	const ending = labels.pop()!;
+	const known = ending.toLowerCase();
+	const second = labels.length > 1 && SECOND.test(labels.at(-1)!);
+	const country = COUNTRIES.has(known) || (second && /^(?:no|by|md|sh|py)$/.test(known));
+	if (!labels.length || (!country && !ENDINGS.has(known) && !known.startsWith('xn--'))) return false;
+	const name = labels.at(second ? -2 : -1)!;
+	// Initials, times and formats, as in "B.Com", "A.K.De", "p.m.to" and "hh.mm". Few sites have one letter.
+	if (/^.$/u.test(name) || (country && /^\d+$/.test(name)) || /^(\p{L})\1\.(\p{L})\2$/iu.test(word)) return /^(?:x\.com|t\.co|t\.me|g\.co)$/i.test(word);
+	if (next === '/') return true;
+	const capital = /^\p{Lu}/u;
+	if (capital.test(ending) && !second) {
+		const loud = (part: string) => /\p{Lu}/u.test(part) && part === part.toUpperCase();
+		const usual = /^(?:com|net|org|edu|gov|in)$/.test(known);
+		// "OFFER.CLICK HERE", "Booking.ID" and "Class.VI"
+		if ((!country && !usual) || known === 'id' || known === 'vi') return false;
+		// "today.AI can" and "terms.In case" are new sentences. "MYBANK.DE" and "Go to MyBank.In now" aren't.
+		if (loud(ending) ? !usual && !loud(name) : !whole || !capital.test(name) || WORDS.has(known)) return false;
+	}
+	const short = (label: string) => /^(?:.|\d+\p{L}{0,3})$/u.test(label) || SHORTENED.has(label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
+	return !country || !labels.every(short);
+}
+
 const siteOf = (host: string) => (URL.canParse(`http://${host}`) ? new URL(`http://${host}`).hostname.replace(/\.$/, '') : '');
+const mailHost = (mail: string) => mail.slice(mail.lastIndexOf('@') + 1);
 /** The same site or a part of it. evilbank.example is no part of bank.example. */
 const sameSite = (said: string, real: string) => {
 	const site = (siteOf(said) || said.toLowerCase()).replace(/^www\./, '');
 	return real === site || real.endsWith(`.${site}`) || site.endsWith(`.${real}`);
 };
 
-/** The mail addresses in a text, and every site it names, theirs too. */
-function named(text: string): { mails: string[]; sites: string[] } {
-	// After "https://" anything is a site, even if it ends like a file.
-	const words = text.replace(UNSEEN, '').normalize('NFKC').replace(/\u3002/g, '.').replace(/:\/\/(?!www\.)/gi, '://www.').match(WORD) ?? [];
-	return {
-		mails: words.filter((word) => word.includes('@') && isSite(mailHost(word))).map((word) => word.toLowerCase()),
-		// "www.bank.example@evil.example" names two.
-		sites: words.flatMap((word) => word.split('@').filter((part, i, parts) => (i === parts.length - 1 ? isSite(part) : /^www\./i.test(part))))
-	};
+interface Named {
+	site: string;
+	/** The mail address it's part of. */
+	mail?: string;
+	/** Where its whole address starts and ends in the text. */
+	from: number;
+	to: number;
 }
-const mailHost = (mail: string) => mail.slice(mail.lastIndexOf('@') + 1);
 
-/** Everyone a mailto: link writes to. */
+/** The sites a text names. `edges` are where a link in it starts and ends. */
+function named(text: string, edges: readonly number[] = []): Named[] {
+	const found: Named[] = [];
+	let done = 0;
+	for (const match of text.matchAll(WORD)) {
+		const word = match[0];
+		const from = match.index;
+		if (from < done) continue;
+		let to = from + word.length;
+		const parts = word.split('@');
+		const last = parts.length - 1;
+		const dot = from + word.lastIndexOf('.');
+		const whole = !edges.some((edge) => edge === dot || edge === dot + 1);
+		const mail = whole && last && /\.(?:[\p{L}\p{M}]{2,}|xn--[a-z\d-]+)$/iu.test(word) ? word.toLowerCase() : undefined;
+		// Mail addresses and what follows "https://" need no known ending. "www.bank.example@evil.example" names two sites.
+		const sure = mail || (text.startsWith('://', from - 3) && /[.a-z\d]/i.test(word));
+		const sites = parts.filter((part, i) => (i === last && sure) || isSite(part, i === last ? (text[to] ?? '') : '', whole));
+		if (!sites.length) continue;
+		PATH.lastIndex = to;
+		if (PATH.test(text)) to = PATH.lastIndex;
+		for (const site of sites) found.push({ site, mail, from, to });
+		done = to;
+	}
+	return found;
+}
+
+/** Everyone a mailto: link writes to, whatever else is written around their addresses. */
 function recipients(link: string): string[] {
 	if (!URL.canParse(link)) return [];
 	const { pathname, searchParams } = new URL(link);
@@ -309,30 +404,41 @@ function recipients(link: string): string[] {
 		// Taken as it's written.
 	}
 	const copies = [...searchParams].filter(([key]) => /^(?:to|cc|bcc)$/i.test(key)).map(([, value]) => value);
-	return [to, ...copies].flatMap((list) => list.split(/[,;]/)).map((person) => person.trim().toLowerCase()).filter((person) => person.includes('@') && siteOf(mailHost(person)));
+	return [to, ...copies].join(' ').toLowerCase().split(/[\s<>()[\]"',;:]+/).filter((person) => person.includes('@') && siteOf(mailHost(person)));
 }
 
 /**
- * Where a link really goes, when its words name another place: "bank.example" that opens evil.example. `around` also has
- * what touches the link, for an address that is only partly in it.
+ * Where a link really goes, when its words name another place: "bank.example" that opens evil.example. `before` and
+ * `after` are what touches it, for an address that is only partly a link. `pictures` is what those in it are called.
  */
-export function elsewhere(link: string, text: string, around = text): string | undefined {
-	const own = named(text);
-	const { mails, sites } = own.sites.length ? own : named(around);
+export function elsewhere(link: string, text: string, before = '', after = '', pictures = ''): string | undefined {
+	const [start = '', own = '', end = '', names = ''] = [before, text, after, ` ${pictures}`].map((part) => part.replaceAll(EDGE, '')).join(EDGE)
+		.replace(UNSEEN, '').replace(GAP, '').normalize('NFKC').replace(LIKE_DOT, '.').split(EDGE);
+	const touching = (before: string) => {
+		const [from, to] = [before.length, before.length + own.length];
+		return named(before + own + end, [from, to]).filter((name) => name.from < to && name.to > from);
+	};
+	// A space is often missing before a link, so what is there counts only if the link names nothing without it.
+	let said = [...named(own), ...named(names), ...(end ? touching('') : [])];
+	if (!said.length && start) said = touching(start);
+	const sites = [...new Set(said.map(({ site }) => site))];
+	const strange = (host: string) => sites.some((site) => !sameSite(site, host));
 	if (/^tel:/i.test(link)) {
-		const digits = (part: string) => part.normalize('NFKC').replace(/\D/g, '');
-		const [said, real] = [digits(text), digits(link)];
-		const other = said.length > 6 && real.length > 6 && !said.includes(real.slice(-7));
+		const [shown, real] = [own + names, link].map((part) => part.replace(/\D/g, '')) as [string, string];
+		const other = shown.length > 6 && real.length > 6 && !shown.includes(real.slice(-7));
 		return other || sites.length ? address(link).replace(/[^\d+]/g, '').slice(0, 20) || undefined : undefined;
 	}
 	if (/^mailto:/i.test(link)) {
-		const other = recipients(link).find((person) => (mails.length ? !mails.includes(person) : sites.some((site) => !sameSite(site, siteOf(mailHost(person))))));
-		if (!other) return undefined;
+		const mails = new Set(said.flatMap(({ mail }) => mail ?? []));
+		const people = recipients(link);
+		if (!mails.size) return [...new Set(people.map((person) => siteOf(mailHost(person))))].find(strange);
+		const other = people.find((person) => !mails.has(person));
 		// The part before the @ can say anything, so it's shown only when the rest is as expected.
-		return mails.some((mail) => mailHost(mail) === mailHost(other)) ? other.replace(/[^\p{L}\p{N}.@_+-]/gu, '').slice(-100) : siteOf(mailHost(other));
+		const expected = other && [...mails].some((mail) => mailHost(mail) === mailHost(other));
+		return other && (expected ? other.replace(/[^\p{L}\p{N}.@_+-]/gu, '').slice(-100) : siteOf(mailHost(other)));
 	}
 	const real = URL.canParse(link) ? siteOf(new URL(link).host) : '';
-	return real && sites.some((site) => !sameSite(site, real)) ? real : undefined;
+	return real && strange(real) ? real : undefined;
 }
 
 /** An address without what doesn't change where it goes. */
@@ -379,6 +485,11 @@ export function emailBlocks(text: string, clean = ''): EmailBlock[] {
 }
 
 export const personText = ({ name, address }: Person) => (name && address ? `${name} <${address}>` : name || address);
+/** Who gets a reply, apart from those the message is from. */
+export function otherReplies({ from, replyTo }: Pick<EmailMessage, 'from' | 'replyTo'>): Person[] {
+	const authors = new Set(from.map(({ address }) => address.toLowerCase()));
+	return replyTo.filter(({ address }) => address && !authors.has(address.toLowerCase()));
+}
 export const missingText = ({ name, address }: EmailMessage['missing'][number]) => (address ? `${name} (${address})` : name);
 
 /** The moment it was sent, in this device's time zone, or the header as it was. */

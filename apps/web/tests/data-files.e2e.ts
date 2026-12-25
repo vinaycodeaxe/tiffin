@@ -581,6 +581,47 @@ test('opens an Outlook message and saves it as .eml', async ({ page }) => {
 	await expect(page.getByRole('alert')).toBeVisible();
 });
 
+test('shows a large report as a table, and the words of one that is too large', async ({
+	page
+}) => {
+	await page.goto('tools/email-file-viewer');
+	const report = (rows: number) =>
+		[
+			'From: a@example.com',
+			`To: ${Array.from({ length: 150 }, (_, i) => `person${i}@example.com`).join(',\r\n ')}`,
+			'Subject: Report',
+			'MIME-Version: 1.0',
+			'Content-Type: multipart/alternative; boundary="b"',
+			'',
+			'--b',
+			'Content-Type: text/plain',
+			'',
+			'Open this in an app that shows HTML.',
+			'--b',
+			'Content-Type: text/html',
+			'',
+			'<table>',
+			...Array<string>(rows).fill(`<tr>${'<td>12</td>'.repeat(8)}</tr>`),
+			'</table><p>Total: 96</p>',
+			'--b--',
+			''
+		].join('\r\n');
+	const message = page.getByRole('region', { name: 'Message' });
+	await picker(page).setInputFiles(upload('report.eml', report(6000)));
+	await expect(message.locator('tr')).toHaveCount(6000);
+	await expect(page.getByText('and 50 more')).toBeVisible();
+
+	await picker(page).setInputFiles(upload('report.eml', report(15_000)));
+	await expect(message.locator('pre')).toContainText('12 | 12');
+	await expect(page.getByText('so a simpler version is shown')).toBeVisible();
+	const [, words] = await save(page, 'Text');
+	expect(words.toString()).toContain('Total: 96');
+	await tab(page, 'Plain text').click();
+	await expect(message).toHaveText('Open this in an app that shows HTML.');
+	const [, stub] = await save(page, 'Text');
+	expect(stub.toString()).not.toContain('Total: 96');
+});
+
 const VCF = [
 	'BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=E0=A4=B6=E0=A4=B0=E0=A5=8D=E0=A4=AE=E0=A4=BE;=E0=A4=B0=E0=A4=B5=E0=A4=BF\r\nTEL;CELL:09876501234\r\nEND:VCARD\r\n',
 	'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Rao;PrivateName;;;\r\nFN:PrivateName Rao\r\nTEL;TYPE=CELL:+91 98765 43210\r\nORG:Clinic\r\nEND:VCARD\r\n',

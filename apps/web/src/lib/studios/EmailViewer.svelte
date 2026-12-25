@@ -3,7 +3,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { baseName, formatBytes, phrase, uiLabel, type TFile, type UiMessage } from '@tiffin/core';
 	import type { EmailAttachment, EmailMessage, Person } from '@tiffin/tools/lib/email';
-	import { elsewhere, missingText, personText } from '@tiffin/tools/lib/email-text';
+	import { elsewhere, missingText, otherReplies, personText } from '@tiffin/tools/lib/email-text';
 	import { fileTitle, portableName } from '@tiffin/tools/lib/names';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
 	import { isPreviewableImage } from '#lib/files.js';
@@ -26,12 +26,17 @@
 		file: string;
 		message: EmailMessage;
 		html?: SafeEmail;
+		/** What the HTML says, when it was too much for the page. */
+		words?: string;
 		/** The HTML was too much for the page, so all of it or its text styles are left out. */
 		simpler: boolean;
 	}
 
 	/** Characters of plain text that a page shows without stalling. Copies have all of it. */
 	const MAX_SHOWN = 500_000;
+	/** More people in one line, or rows in a list, would keep the page busy. */
+	const MAX_PEOPLE = 100;
+	const MAX_ROWS = 1000;
 
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const worker = new StudioWorker('email');
@@ -61,13 +66,14 @@
 			: []
 	);
 	/** Replies that go somewhere else are normal for newsletters, and a classic trick in fraud. */
-	const replies = $derived(
-		message?.replyTo.filter(
-			({ address }) =>
-				address &&
-				!message.from.some((from) => from.address.toLowerCase() === address.toLowerCase())
-		) ?? []
-	);
+	const replies = $derived.by(() => {
+		const people = message ? otherReplies(message) : [];
+		const names = people.slice(0, MAX_PEOPLE).map(personText).join(', ');
+		const count = people.length - MAX_PEOPLE;
+		return count > 0 ? tr('{names} and {count} more', { names, count }) : names;
+	});
+	/** The message without formatting. */
+	const plain = $derived((view === 'html' && open?.words) || (message?.text ?? ''));
 	const sent = $derived.by(() => {
 		const time = new Date(message?.date ?? '');
 		return Number.isNaN(time.getTime())
@@ -111,28 +117,27 @@
 			const byId = new Map(
 				next.attachments
 					.filter(({ cid, type }) => cid && isPreviewableImage(type))
-					.map((picture) => [picture.cid.toLowerCase(), picture])
+					.map((picture) => [picture.cid.toLowerCase(), { picture, url: '' }])
 			);
-			const shown = new Set<EmailAttachment>();
 			const show = (cid: string) => {
-				const picture = byId.get(cid.toLowerCase());
-				if (!picture) return;
-				shown.add(picture);
-				const url = URL.createObjectURL(picture.blob);
-				pictures.push(url);
-				return url;
+				const own = byId.get(cid.toLowerCase());
+				if (own && !own.url) {
+					own.url = URL.createObjectURL(own.picture.blob);
+					pictures.push(own.url);
+				}
+				return own?.url;
 			};
 			const html = next.unsafeHtml
-				? await safeEmail(next.unsafeHtml, show, (link, text, around) => {
-						const host = elsewhere(link, text, around);
+				? await safeEmail(next.unsafeHtml, show, (link, ...said) => {
+						const host = elsewhere(link, ...said);
 						return host && tr('(goes to {host})', { host });
 					})
 				: undefined;
+			const words =
+				html === null ? await worker.run('words', { html: next.unsafeHtml }) : undefined;
 			// Whatever the message only mentions has to be listed, or nobody would know it's there.
-			for (const attachment of next.attachments)
-				attachment.inline = !!html && shown.has(attachment);
-			if (html === null && !next.text.trim())
-				next.text = await worker.run('words', { html: next.unsafeHtml });
+			for (const attachment of next.attachments) attachment.inline = false;
+			if (html) for (const { picture, url } of byId.values()) picture.inline = !!url;
 			if (mine !== turn) return;
 			stack = [
 				...onto,
@@ -140,6 +145,7 @@
 					file: file.name,
 					message: next,
 					html: html ?? undefined,
+					words,
 					simpler: html === null || !!html?.simpler
 				}
 			];
@@ -147,14 +153,19 @@
 		});
 	}
 
-	/** Without words or a picture of its own, an email's HTML shows nothing. The plain text may say it all. */
+	/**
+	 * Without words or a picture of its own, an email's HTML shows nothing. The plain text may say it all, or only
+	 * that there is HTML.
+	 */
 	function firstView() {
 		const now = stack.at(-1);
-		if (!now?.html) return 'text';
-		const { attachments, text } = now.message;
-		return now.html.words || attachments.some((file) => file.inline) || !text.trim()
-			? 'html'
-			: 'text';
+		if (!now) return 'text';
+		const { html, words = '', message } = now;
+		const text = message.text.trim();
+		const more = html
+			? html.words || message.attachments.some((file) => file.inline) || !text
+			: words.trim().length > text.length;
+		return more ? 'html' : 'text';
 	}
 
 	function reset() {
@@ -191,7 +202,11 @@
 		const { message, html } = open;
 		const name = base;
 		// A copy says what the page shows.
-		const copy = { message, html: view === 'html' ? html?.html : undefined, zone };
+		const copy = {
+			message: { ...message, text: plain },
+			html: view === 'html' ? html?.html : undefined,
+			zone
+		};
 		downloads.reset();
 		await saving.run(uiLabel('Making the file…'), async (progress) => {
 			if (kind === 'txt') {
@@ -262,9 +277,12 @@
 					{#if list.length}
 						<dt>{tr(label)}</dt>
 						<dd>
-							{#each list as person, i (i)}
+							{#each list.slice(0, MAX_PEOPLE) as person, i (i)}
 								<bdi>{personText(person)}</bdi>{i < list.length - 1 ? ', ' : ''}
 							{/each}
+							{#if list.length > MAX_PEOPLE}
+								{tr('and {count} more', { count: list.length - MAX_PEOPLE })}
+							{/if}
 						</dd>
 					{/if}
 				{/each}
@@ -273,13 +291,11 @@
 					<dd>{sent}</dd>
 				{/if}
 			</dl>
-			{#if replies.length}
+			{#if replies}
 				<p class="notice">
 					<Icon name="triangle-exclamation-point" size={18} />
 					<span>
-						{tr('Replies go to a different address: {address}', {
-							address: replies.map(personText).join(', ')
-						})}
+						{tr('Replies go to a different address: {address}', { address: replies })}
 					</span>
 				</p>
 			{/if}
@@ -354,7 +370,7 @@
 				</p>
 			{/if}
 
-			{#if open.html && message.text}
+			{#if (open.html || open.words) && message.text}
 				<Segmented
 					size="sm"
 					label={tr('Show the message as')}
@@ -378,9 +394,9 @@
 							}}
 						></div>
 					{/key}
-				{:else if message.text.trim()}
-					<pre class="plain">{message.text.slice(0, MAX_SHOWN)}</pre>
-					{#if message.text.length > MAX_SHOWN}
+				{:else if plain.trim()}
+					<pre class="plain">{plain.slice(0, MAX_SHOWN)}</pre>
+					{#if plain.length > MAX_SHOWN}
 						<p class="hint">
 							{tr(
 								'This message is very long, so only its first part is shown. Save it as text to read all of it.'
@@ -399,7 +415,7 @@
 						: tr('{count} attachments', { count: files.length })}
 				</h3>
 				<ul aria-labelledby="mail-files">
-					{#each files as file (file.name)}
+					{#each files.slice(0, MAX_ROWS) as file (file.name)}
 						<li>
 							<Icon name={file.message ? 'mail-open' : 'paperclip'} />
 							<span class="file">
@@ -433,6 +449,9 @@
 						</li>
 					{/each}
 				</ul>
+				{#if files.length > MAX_ROWS}
+					<p class="hint">{tr('And {count} more.', { count: files.length - MAX_ROWS })}</p>
+				{/if}
 				{#if files.some((file) => file.runs)}
 					<p class="hint">
 						{tr('Attachments aren’t scanned. Open the marked ones only if you expected them.')}
@@ -490,7 +509,7 @@
 								</tr>
 							</thead>
 							<tbody>
-								{#each message.headers as header, i (i)}
+								{#each message.headers.slice(0, MAX_ROWS) as header, i (i)}
 									<tr>
 										<th scope="row">{header.name}</th>
 										<td class="mono"><bdi>{header.value}</bdi></td>
@@ -499,6 +518,11 @@
 							</tbody>
 						</table>
 					</div>
+					{#if message.headers.length > MAX_ROWS}
+						<p class="hint">
+							{tr('And {count} more.', { count: message.headers.length - MAX_ROWS })}
+						</p>
+					{/if}
 				</details>
 			{/if}
 		</section>

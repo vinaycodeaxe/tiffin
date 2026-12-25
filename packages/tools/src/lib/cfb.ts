@@ -33,16 +33,24 @@ export function readCompound(bytes: Uint8Array): CfbEntry {
 	};
 
 	// The table of sectors is itself in sectors: 109 listed in the header, the rest in a chain of lists.
-	const tables: number[] = [];
-	for (let i = 0; i < 109; i++) tables.push(view.getUint32(76 + i * 4, true));
+	const tables = new Map<number, Uint32Array>();
+	const load = (list: Uint32Array) => {
+		for (const n of list) {
+			if (n >= FREE) continue;
+			// Each is loaded once: a small file could list the same one a million times and use up the memory.
+			if (tables.has(n)) throw damaged();
+			tables.set(n, numbers(sector(n)));
+		}
+	};
+	load(numbers(bytes.subarray(76, 512)));
 	let next = view.getUint32(68, true);
 	for (let hops = 0; next < FREE; hops++) {
 		if (hops > total) throw damaged();
 		const list = numbers(sector(next));
-		tables.push(...list.subarray(0, -1));
+		load(list.subarray(0, -1));
 		next = list.at(-1)!;
 	}
-	const fat: Uint32Array[] = tables.filter((n) => n < FREE).map((n) => numbers(sector(n)));
+	const fat = [...tables.values()];
 	const perTable = size >> 2;
 	const following = (n: number) => fat[Math.floor(n / perTable)]?.[n % perTable] ?? FREE;
 

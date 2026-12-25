@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CFB } from 'xlsx';
 import { attachmentName, encodeHeader, readEmail, toEml, type EmailMessage } from '../src/lib/email';
 import { emailPdf } from '../src/lib/email-pdf';
-import { blocksFromHtml, blocksFromText, blocksToText, elsewhere, emailBlocks, emailText, sentText } from '../src/lib/email-text';
+import { blocksFromHtml, blocksFromText, blocksToText, elsewhere, emailBlocks, emailText, otherReplies, sentText } from '../src/lib/email-text';
 import { readRtf, unpackRtf } from '../src/lib/rtf-body';
 import { ctx, file, pdfLines } from './helpers';
 import { msg, wide } from './make-files';
@@ -198,6 +198,15 @@ describe('.msg', () => {
 		expect(await mail.attachments[0]!.blob.text()).toContain('Level 11.eml');
 	});
 
+	it('doesn’t call a signed message encrypted, and can open what is in it', async () => {
+		const inside = ['Content-Type: multipart/signed; protocol="application/pkcs7-signature"; boundary="s"', '', '--s', 'Content-Type: text/plain', '', 'Signed words', '--s', 'Content-Type: application/pkcs7-signature; name="smime.p7s"', 'Content-Transfer-Encoding: base64', '', base64('seal'), '--s--', ''].join('\r\n');
+		const outlook = (data: string) => open(msg({ '0037001F': 's', '001A001F': 'IPM.Note.SMIME.MultipartSigned' }, { attachments: [{ '3707001F': 'smime.p7m', '370E001F': 'multipart/signed', '37010102': new TextEncoder().encode(data) }] }));
+		const mail = await outlook(inside);
+		expect(mail).toMatchObject({ sealed: 'wrapped', attachments: [{ name: 'smime.p7m', message: true }] });
+		expect(await readEmail(mail.attachments[0]!)).toMatchObject({ text: expect.stringContaining('Signed words') as string, sealed: 'signed' });
+		expect((await outlook('0\u0082 other bytes')).sealed).toBe('encrypted');
+	});
+
 	it('refuses files that claim more than they hold, and formatting without end', async () => {
 		/** Where the file lists a stream, with its first sector 116 bytes further on and its size 120. */
 		const at = (bytes: Uint8Array, name: string, from = 0) => Buffer.from(bytes).indexOf(Buffer.from(wide(name)), from);
@@ -232,6 +241,11 @@ describe('.msg', () => {
 		new DataView(loop.buffer).setUint32(fat, 0, true);
 		for (let i = 0; i < 128; i++) if (new DataView(loop.buffer).getUint32(fat + i * 4, true) < 0xfffffffa) new DataView(loop.buffer).setUint32(fat + i * 4, i, true);
 		await expect(open(loop)).rejects.toThrow(/damaged or cut short/);
+		// The same table again and again: each would be loaded, and a small file can list it a million times.
+		const again = good.slice();
+		const listed = new DataView(again.buffer);
+		for (let i = 1; i < 109; i++) listed.setUint32(76 + i * 4, listed.getUint32(76, true), true);
+		await expect(open(again)).rejects.toThrow(/damaged or cut short/);
 		const other = CFB.utils.cfb_new();
 		CFB.utils.cfb_add(other, '/WordDocument', new Uint8Array(5000));
 		await expect(open(new Uint8Array(CFB.write(other, { type: 'array' }) as ArrayBuffer))).rejects.toThrow(/isn’t an email/);
@@ -299,6 +313,10 @@ describe('text and PDF copies', () => {
 		expect(copy('<center>Was <s>₹500</s></center><center>₹300</center>')).toBe('Was ~~₹500~~\n\n₹300');
 	});
 
+	it('has the words of HTML that was too much for a page, even around a tag with millions of attributes', () => {
+		expect(blocksToText(blocksFromHtml(`<p>Hello</p><b ${'a="1" '.repeat(4_000_000)}>there</b> you`))).toBe('Hello\n\nthere you');
+	});
+
 	it('has the plain text when the HTML has no words, and the address for replies', async () => {
 		const mail = await eml(['From: a@example.com', 'Reply-To: b@evil.example', 'Subject: s', '', 'All of it']);
 		expect(emailText(mail, '<img alt="Banner"><p>\u00a0\u200c</p>')).toBe('From: a@example.com\nReply-To: b@evil.example\nSubject: s\n\n[Banner]\n\nAll of it\n');
@@ -324,8 +342,21 @@ describe('links that go somewhere else than they say', () => {
 	it.each([
 		['an invisible character', 'www.my\u200bbank.example'],
 		['a filler that counts as a letter', 'www.my\u3164bank.example'],
+		['a control character', 'mybank\u0001.example'],
 		['a space as thin as a hair', 'mybank\u200a.example'],
+		['narrow spaces around its dots', 'www\u2006.\u202fmybank\u205f.example'],
 		['other dots', 'www\u2024mybank\uff0eexample'],
+		['letters that look like dots', 'mybank\ua4f8com'],
+		['the full stop of Chinese and Japanese', 'www。mybank。com'],
+		['Chinese around it', '请访问mybank.com。'],
+		['Thai around it', 'คลิกที่นี่www.mybank.com'],
+		['capitals', 'MYBANK.IN'],
+		['one letter', 'X.COM/login'],
+		['a capital after its dot', 'Go to MyBank.In now'],
+		['a country and what kind of site it is', 'onlinesbi.sbi.co.in'],
+		['a new ending', 'mybank.online'],
+		['a rare ending after https://', 'https://mybank.zip/login'],
+		['an ending in another alphabet', 'мойбанк.рф'],
 		['words before it', 'Go to www.mybank.example'],
 		['words after it', 'www.mybank.example, sign in'],
 		['dots before it', 'Visit...mybank.example'],
@@ -343,19 +374,49 @@ describe('links that go somewhere else than they say', () => {
 		expect(elsewhere('mailto:mybank.help@mail.example', 'help@mail.example')).toBe('mybank.help@mail.example');
 		expect(elsewhere('mailto:help@mybank.example?bcc=x@evil.example', 'help@mybank.example')).toBe('evil.example');
 		expect(elsewhere('mailto:"www.mybank.example, your bank"@evil.example', 'help@mybank.example')).toBe('evil.example');
+		expect(elsewhere('mailto:help@mybank.example%3Cx@evil.example%3E', 'help@mybank.example')).toBe('evil.example');
 		expect(elsewhere('tel:+19005550123', '1800 123 4567')).toBe('+19005550123');
-		expect(elsewhere('https://evil.example/', 'login', 'https://www.mybank.example/login')).toBe('evil.example');
+		for (const [before, text, after] of [['https://www.mybank.example/', 'login', ''], ['', 'mybank', '.example'], ['mybank\u2006', '.example', ''], ['M', 'ybank.Com', '']] as const)
+			expect(elsewhere('https://evil.example/', text, before, after), text).toBe('evil.example');
+		expect(elsewhere('https://mybank.co/', 'mybank.co', '', 'm')).toBe('mybank.co');
 		// www.com is a site of its own, not the start of every address in .com.
 		expect(elsewhere('https://www.com/', 'www.mybank.com')).toBe('www.com');
 		expect(elsewhere('https://evilbank.example/', 'bank.example')).toBe('evilbank.example');
 	});
 
-	it('lets ordinary links be', () => {
-		for (const text of ['Read more', 'Invoice.pdf', 'S.Kumar at 9.30am', 'B.Tech, B.COM and Ph.D.', 'Save ₹1,200.50 (e.g. today)', 'Sale@50% off', 'Node.js 26'])
-			expect(elsewhere('https://click.mailer.example/x', text), text).toBeUndefined();
+	it('lets ordinary links be, in any language', () => {
+		const ordinary = [
+			'Read more', 'S.Kumar at 9.30am', 'Save ₹1,200.50 (e.g. today)', 'Sale@50% off', 'Read our terms.Learn more', 'terms.In case of doubt', 'OFFER.CLICK HERE', 'today.AI can help',
+			'Invoice.pdf', 'Meeting recording.mp4', 'contacts.vcf', 'IMG_2031.heic', 'photos.zip', 'holiday.mov', 'notes.md', 'setup.sh', 'main.py', 'app.apk', 'Learn ASP.NET', 'Node.js 26', 'com.example.app',
+			'Book with Dr.Rao', 'Call Dr.De Souza', 'ABC Technologies Pvt.Ltd', 'Govt.of India', 'M.G.Road', 'Sr.No 12', 'Rs.in lakhs', '1200 sq.ft.in Baner', 'Mon.to Fri', '10.am to 5.pm', '9.30 a.m.to 5 p.m.', 'B.Tech, B.COM and Ph.D.', 'B.Sc.IT admissions', 'B.Tech.in CSE', 'Class.VI', 'Booking.ID',
+			'डॉ.राव से मिलें', 'और जानें।यहाँ', 'திரு.குமார்', 'আরও জানুন।এখানে', 'مزید پڑھیں۔یہاں', 'اقرأ المزيد.هنا', '詳しくは。こちら', '了解更多。点击这里', 'https://で始まる', '자세히 보기.여기', 'อ่านเพิ่มเติม.ที่นี่',
+			'z.B. hier', 'Hier klicken.Es lohnt sich', 'geb.am 12.03.1985', 'Dhr.de Vries', 'Klaar.Er is meer', 'ici.En savoir plus', 'Mme.de Staël', 'aquí.No', 'Avda.de América 5', 'por semana.Com 6 pessoas', 'qui.La guida', 'Gent.mo Sig. Rossi', 'tutaj.Na', 'buraya.Ve', 'т.е. здесь', 'ул.Ленина', 'Jl.MH Thamrin', 'TP.HCM'
+		];
+		for (const text of ordinary) for (const link of ['https://click.mailer.example/x', 'mailto:hi@shop.example']) expect(elsewhere(link, text), text).toBeUndefined();
+		// The same with a space missing where the link starts or ends.
+		for (const [before, text, after] of [
+			['terms.', 'Learn more', ''], ['Flipkart.', 'To unsubscribe', ''], ['conditions.', 'In detail', ''], ['です。', 'こちら', ''], ['', 'here', '.To'], ['', 'Flipkart', '.In'], ['www.shop.example|', 'Unsubscribe', ''], ['(shop.com)', 'More', ',shop.in']
+		] as const) expect(elsewhere('https://click.mailer.example/x', text, before, after), before + text + after).toBeUndefined();
+		expect(elsewhere('https://shop.example/', 'shop.example', 'Visit', 'today')).toBeUndefined();
 		for (const [link, text] of [
 			['https://www.bank.example/help', 'bank.example'], ['https://login.bank.example/', 'Visit www.bank.example.'], ['mailto:Help@Bank.example?subject=Hi', 'help@bank.example'],
 			['https://bank.example/a.pdf', 'https://bank.example/a.pdf'], ['http://10.0.0.1/', 'http://10.0.0.1/'], ['mailto:help@bank.example', 'bank.example'], ['tel:+912012345678', '020 1234 5678 (9.30am to 5pm)'], ['http://उदाहरण.भारत/', 'उदाहरण.भारत']
 		] as const) expect(elsewhere(link, text), text).toBeUndefined();
+	});
+});
+
+describe('who gets a reply', () => {
+	it('names everyone the message isn’t from, reading each address only a few times', () => {
+		let read = 0;
+		const people = (name: string, count: number) =>
+			Array.from({ length: count }, (_, i) => ({
+				name: '',
+				get address() {
+					read++;
+					return `${name}${i}@Example.com`;
+				}
+			}));
+		expect(otherReplies({ from: people('asha', 5000), replyTo: [...people('ASHA', 5000), ...people('ravi', 5000)] })).toHaveLength(5000);
+		expect(read).toBeLessThan(60_000);
 	});
 });
