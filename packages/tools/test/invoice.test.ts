@@ -20,7 +20,7 @@ import {
 } from '../src/lib/invoice';
 import { invoicePdf, prettyDate } from '../src/lib/invoice-pdf';
 import { readUpi, upiAmount, upiLink, upiProblem, validUpi } from '../src/lib/upi';
-import { ctx, pdfLines } from './helpers';
+import { ctx, pdfBoxes, pdfLines, pdfPlaces } from './helpers';
 
 /** Text drawn with pdf-lib (`<hex> Tj` inside Flate streams), enough to check what a PDF says. */
 function pdfText(pdf: Uint8Array): string {
@@ -251,5 +251,70 @@ describe('invoice PDF', () => {
 		const text = (await pdfLines(await invoicePdf(doc, ctx())))[0]!.join('\n');
 		for (const s of ['प्रिया क्षत्रिय', 'शिवाजी नगर, पुणे', 'மசாலா டீ (1 கிலோ)', 'TAX INVOICE', '₹945.00']) expect(text, s).toContain(s);
 		await expect(invoicePdf(sampleDoc({ notes: 'Thanks 🙏' }), ctx())).rejects.toThrow(/can’t print “🙏”/);
+	});
+});
+
+describe('amounts in invoice PDFs', () => {
+	const ELSEWHERE = { ...sampleDoc().buyer, state: '29' };
+	/** One large line and one small, with every column in use or as few as possible. */
+	const large = (rate: number, every: boolean, over: Partial<InvoiceDoc> = {}) => sampleDoc({
+		roundOff: false,
+		items: [
+			{ description: 'Plant and machinery for the new line', hsn: every ? '84571020' : '', qty: 1, unit: 'pcs', rate, discount: every ? 12.5 : 0, tax: 18 },
+			{ description: 'Installation', hsn: every ? '998732' : '', qty: 12, unit: 'days', rate: rate / 1000, discount: 0, tax: 5 }
+		],
+		...(every ? { charges: rate / 100, chargesLabel: 'Packing, forwarding, insurance and special handling charges', amountPaid: rate / 2 } : {}),
+		...over
+	});
+	/** Texts on one line with less than about a space between them. */
+	const crowded = async (doc: InvoiceDoc) => (await pdfBoxes(await invoicePdf(doc))).flatMap((page) => page.flatMap((a, i) => page.slice(i + 1).flatMap((b) => {
+		const lines = Math.min(a.y + 0.7 * a.size, b.y + 0.7 * b.size) - Math.max(a.y - 0.2 * a.size, b.y - 0.2 * b.size);
+		const between = Math.max(b.x0 - a.x1, a.x0 - b.x1);
+		return lines > 0.5 && between < 2.9 ? [`${a.text} | ${b.text}: ${between.toFixed(1)}`] : [];
+	})));
+
+	it.each(['invoice', 'quotation', 'receipt'] as const)('keeps up to ₹999 crore apart in every column: %s', { timeout: 60_000 }, async (kind) => {
+		for (const rate of [12_345_678, 987_654_321, 9_990_000_000])
+			for (const every of [false, true]) {
+				const vat = { gst: false, taxLabel: 'VAT' };
+				for (const over of [{}, { buyer: ELSEWHERE }, { words: 'international' as const }, { ...vat, currency: 'USD' }, { ...vat, currency: 'AED' }, { ...vat, currency: 'LKR', taxLabel: 'Goods & Services Tax' }])
+					expect(await crowded(large(rate, every, { kind, ...over })), `${rate} ${every} ${JSON.stringify(over)}`).toEqual([]);
+			}
+	});
+
+	it('keeps ₹999 crore at the usual type size, and longer amounts readable', { timeout: 30_000 }, async () => {
+		const sizes = async (currency: string) => {
+			const page = (await pdfBoxes(await invoicePdf(large(9_990_000_000, true, { currency }))))[0]!;
+			return ['84571020', 'Tax rate'].map((text) => page.find((b) => b.text === text)!.size);
+		};
+		const [rupees, gst] = await sizes('INR');
+		expect(rupees).toBeGreaterThan(8.9);
+		expect(gst).toBe(7.5);
+		const [dirhams, vat] = await sizes('AED');
+		expect(dirhams).toBeGreaterThan(8);
+		expect(vat).toBeGreaterThan(6);
+	});
+
+	it('leaves everyday invoices where they were', async () => {
+		const items = [
+			{ description: 'Plant and machinery for the new line', hsn: '84571020', qty: 1, unit: 'pcs', rate: 4_567_890.5, discount: 12.5, tax: 18 },
+			{ description: 'Maintenance', hsn: '99871500', qty: 12, unit: 'months', rate: 45_000, discount: 0, tax: 18 }
+		];
+		const page = (await pdfBoxes(await invoicePdf(sampleDoc({ items, roundOff: false }))))[0]!;
+		const line = (text: string) => page.filter((b) => b.y === page.find((c) => c.text === text)!.y).map((b) => `${b.text} → ${b.x1.toFixed(2)}`);
+		// Recorded when the columns had fixed widths. A code and "12 months" 4 points apart are fine as they are.
+		expect(line('84571020')).toEqual(['1 → 50.00', 'Plant and machinery for the → 173.05', '84571020 → 228.31', '1 pcs → 274.28', '₹45,67,890.50 → 338.28', '12.5% → 372.28', '₹39,96,904.19 → 442.28', '18% → 476.28', '₹47,16,346.95 → 550.28']);
+		expect(line('99871500')).toEqual(['2 → 50.00', 'Maintenance → 114.52', '99871500 → 228.31', '12 months → 274.28', '₹45,000.00 → 338.28', '₹5,40,000.00 → 442.28', '18% → 476.28', '₹6,37,200.00 → 550.28']);
+		expect(line('Subtotal')).toEqual(['Subtotal → 364.30', '₹51,07,890.50 → 549.28']);
+		expect(line('₹8,16,642.76')).toEqual(['18% → 59.01', '₹45,36,904.19 → 140.51', '₹4,08,321.38 → 192.77', '₹4,08,321.38 → 245.02', '₹8,16,642.76 → 297.28']);
+	});
+
+	it('fits amounts in Tiffin’s fonts too', { timeout: 60_000 }, async () => {
+		const pdf = await invoicePdf(large(9_990_000_000, true, { buyer: { ...sampleDoc().buyer, name: 'प्रिया' } }), ctx());
+		const pt = 72 / 25.4;
+		const texts = (await pdfPlaces(pdf))[0]!.text;
+		const row = texts.filter((b) => Math.abs(b.y - texts.find((c) => c.str === '84571020')!.y) < 0.1).sort((a, b) => a.x - b.x);
+		expect(row.map((b) => b.str)).toEqual(expect.arrayContaining(['₹9,99,00,00,000.00', '₹8,74,12,50,000.00', '₹10,31,46,75,000.00']));
+		row.slice(1).forEach((b, i) => expect((b.x - row[i]!.x - row[i]!.width) * pt, `${row[i]!.str} | ${b.str}`).toBeGreaterThan(5));
 	});
 });

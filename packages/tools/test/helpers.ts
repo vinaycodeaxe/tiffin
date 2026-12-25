@@ -99,3 +99,50 @@ export async function pdfStrokes(bytes: Uint8Array, index = 0): Promise<{ x1: nu
 	}
 	return strokes;
 }
+
+export interface PdfBox { text: string; x0: number; x1: number; y: number; size: number }
+
+/**
+ * Every text drawn in the standard fonts, page by page in drawing order, with where it starts and ends in
+ * points. pdf.js joins texts that touch, so this reads the page's own commands. An invoice draws ₹ as strokes
+ * between two texts; they're joined again here.
+ */
+export async function pdfBoxes(bytes: Uint8Array): Promise<PdfBox[][]> {
+	const { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream, StandardFonts } = await import('@cantoo/pdf-lib');
+	const pdf = await PDFDocument.load(bytes);
+	const [regular, bold] = await Promise.all([pdf.embedFont(StandardFonts.Helvetica), pdf.embedFont(StandardFonts.HelveticaBold)]);
+	return pdf.getPages().map((page) => {
+		const contents = page.node.Contents();
+		const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => pdf.context.lookup(ref)) : [contents];
+		const boxes: PdfBox[] = [];
+		let font = regular;
+		let [size, x, y, scale] = [0, 0, 0, 0];
+		const add = (text: string, width: number, height: number) => {
+			const last = boxes.at(-1);
+			// "-", "₹" and "1,234.00" are one amount, but two amounts that touch are still two.
+			if (last?.y === y && Math.abs(last.x1 - x) < 0.3 && (text === '₹' ? /[-+ ]$/ : /₹$/).test(last.text)) {
+				last.text += text;
+				last.x1 = x + width;
+			} else boxes.push({ text, x0: x, x1: x + width, y, size: height });
+		};
+		for (const stream of streams) {
+			if (!(stream instanceof PDFRawStream)) continue;
+			for (const row of new TextDecoder().decode(decodePDFRawStream(stream).decode()).split('\n')) {
+				const args = row.trim().split(' ');
+				const op = args.pop();
+				const n = args.map(Number);
+				if (op === 'Tf') [font, size] = [args[0]!.includes('Bold') ? bold : regular, n[1]!];
+				else if (op === 'Tm') [x, y] = [n[4]!, n[5]!];
+				else if (op === 'cm' && (n[4] || n[5])) [x, y] = [n[4]!, n[5]!];
+				else if (op === 'cm' && n[3]! < 0) scale = n[0]!;
+				else if (row === '40 -700 m') add('₹', 556 * scale, 1000 * scale);
+				else if (op === 'Tj') {
+					const text = Buffer.from(args[0]!.slice(1, -1), 'hex').toString('latin1');
+					// Letter by letter: pdf-lib measures kerned text, but draws it unkerned.
+					add(text, [...text].reduce((w, ch) => w + font.widthOfTextAtSize(ch, size), 0), size);
+				}
+			}
+		}
+		return boxes;
+	});
+}

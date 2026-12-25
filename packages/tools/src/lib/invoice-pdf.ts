@@ -10,6 +10,14 @@ const PAGE: [number, number] = [595.28, 841.89];
 const M = 40;
 const W = PAGE[0] - 2 * M;
 const FOOTER = 36;
+/** Space between a cell's edge and its text. */
+const PAD = 5;
+/** Texts on one line closer than this, little more than a space, read as one. */
+const TIGHT = 3;
+/** The space between columns that are laid out for such texts. */
+const GAP = 6;
+/** The narrowest the description column gets before the table is set in smaller type. */
+const ITEM_MIN = 100;
 
 /**
  * The Rupee sign isn't in the standard PDF fonts, so it's drawn as vector strokes
@@ -28,6 +36,7 @@ const tint = (c: RGB, k: number): RGB => rgb(c.red + (1 - c.red) * k, c.green + 
 const INK = hex('#111827');
 const MUTED = hex('#5b6472');
 const LINE = hex('#e3e6ea');
+const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
 interface Style {
 	size: number;
@@ -88,6 +97,19 @@ class Writer {
 		});
 	}
 
+	/** Whether these texts, from left to right on one line, come too close. `x` is where one starts, or ends. */
+	crowded(line: { text: string; x: number; align: 'left' | 'right' }[], s: Style): boolean {
+		let end = -Infinity;
+		return line.some(({ text, x, align }) => {
+			if (!text) return false;
+			const width = this.width(text, s);
+			const start = align === 'right' ? x - width : x;
+			const tight = start - end < TIGHT;
+			end = start + width;
+			return tight;
+		});
+	}
+
 	wrap(text: string, s: Style, width: number): string[] {
 		const out: string[] = [];
 		for (const para of text.replace(/\r/g, '').replace(/\t/g, ' ').split('\n')) {
@@ -128,6 +150,31 @@ class Writer {
 	rule(x1: number, x2: number, y: number, color = LINE, thickness = 0.75) {
 		this.page.drawLine({ start: { x: x1, y }, end: { x: x2, y }, thickness, color });
 	}
+}
+
+interface Col {
+	key: string;
+	label: string;
+	width: number;
+	align: 'left' | 'right';
+}
+
+/**
+ * Fits these columns into `room` around their longest texts, and returns how large the table's type can be (1
+ * is the usual size). A column grows when its text needs more than the usual width. If they're too wide
+ * together, each gives up space it doesn't need, and only then does the type shrink.
+ */
+function fitColumns(cols: Col[], longest: number[], room: number): number {
+	const space = cols.map((c) => (c.align === 'left' ? 2 * PAD : GAP));
+	const scale = Math.min(1, (room - sum(space)) / sum(longest));
+	const least = longest.map((n, i) => n * scale + space[i]!);
+	cols.forEach((c, i) => (c.width = Math.max(c.width, least[i]!)));
+	const total = sum(cols.map((c) => c.width));
+	if (total - room > 0.001) {
+		const share = (total - room) / (total - sum(least));
+		cols.forEach((c, i) => (c.width -= (c.width - least[i]!) * share));
+	}
+	return scale;
 }
 
 function dataUrlBytes(url: string): { bytes: Uint8Array; png: boolean } | null {
@@ -221,7 +268,6 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 	const anyHsn = doc.gst && doc.items.some((i) => i.hsn.trim());
 	const anyDisc = doc.items.some((i) => i.discount > 0);
 	const anyTax = doc.items.some((i) => i.tax > 0);
-	type Col = { key: string; label: string; width: number; align: 'left' | 'right' };
 	const cols: Col[] = [
 		{ key: 'n', label: '#', width: 18, align: 'left' },
 		{ key: 'item', label: 'Item & description', width: 0, align: 'left' },
@@ -232,21 +278,6 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 		...(anyTax ? [{ key: 'taxable', label: 'Taxable', width: 70, align: 'right' as const }, { key: 'tax', label: doc.gst ? 'GST' : doc.taxLabel.trim() || 'Tax', width: 34, align: 'right' as const }] : []),
 		{ key: 'amount', label: 'Amount', width: 74, align: 'right' }
 	];
-	const fixed = cols.reduce((n, c) => n + c.width, 0);
-	cols[1]!.width = W - fixed;
-	const colX: number[] = [];
-	cols.reduce((x, c) => (colX.push(x), x + c.width), M);
-	const pad = 5;
-
-	const tableHeader = (w: Writer) => {
-		const h = 18;
-		w.page.drawRectangle({ x: M, y: w.y - h, width: W, height: h, color: tint(accent, 0.9) });
-		cols.forEach((c, i) => {
-			const x = c.align === 'right' ? colX[i]! + c.width - pad : colX[i]! + pad;
-			w.text(c.label, x, w.y - 12, S.th, c.align);
-		});
-		w.y -= h;
-	};
 
 	let inTable = false;
 	const w = new Writer(pdf, regular, bold, accent, (wr) => {
@@ -257,6 +288,43 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 			if (inTable) tableHeader(wr);
 		}
 	}, shaped);
+
+	const unitOf = (u: string) => (u.trim() ? ` ${u.trim()}` : '');
+	const qtyText = (q: number) => (Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000));
+	const cells = doc.items.map((it, i): Record<string, string> => ({
+		n: String(i + 1),
+		item: it.description || '—',
+		hsn: it.hsn,
+		qty: `${qtyText(it.qty)}${unitOf(it.unit)}`,
+		rate: $(Math.round(it.rate * 10 ** cur.decimals)),
+		disc: it.discount ? `${it.discount}%` : '',
+		taxable: $(t.lines[i]!.taxable),
+		tax: `${it.tax}%`,
+		amount: $(t.lines[i]!.total)
+	}));
+	const item = cols[1]!;
+	item.width = W - sum(cols.map((c) => c.width));
+	/** Where a column's text starts, or ends if it's on the right. */
+	const edge = (i: number) => M + sum(cols.slice(0, i).map((c) => c.width)) + (cols[i]!.align === 'right' ? cols[i]!.width - PAD : PAD);
+	// The usual widths stay unless texts come too close, or overlap. Only a description's first line has others beside it.
+	const crowded = (row: Record<string, string>, s: Style) =>
+		w.crowded(cols.map((c, i) => ({ text: c === item ? w.wrap(row.item!, s, item.width - 2 * PAD)[0]! : row[c.key]!, x: edge(i), align: c.align })).slice(1), s);
+	let scale = 1;
+	if (crowded(Object.fromEntries(cols.map((c) => [c.key, c.label])), S.th) || cells.some((row) => crowded(row, S.body))) {
+		const sized = cols.filter((c) => c.key !== 'n' && c !== item);
+		const longest = sized.map((c) => Math.max(w.width(c.label, S.th), ...cells.map((row) => w.width(row[c.key]!, S.body))));
+		scale = fitColumns(sized, longest, W - cols[0]!.width - ITEM_MIN);
+		item.width = W - cols[0]!.width - sum(sized.map((c) => c.width));
+	}
+	const th = { ...S.th, size: S.th.size * scale };
+	const td = { ...S.body, size: S.body.size * scale };
+	const lead = 11.5 * scale;
+	const tableHeader = (w: Writer) => {
+		const h = 18;
+		w.page.drawRectangle({ x: M, y: w.y - h, width: W, height: h, color: tint(accent, 0.9) });
+		cols.forEach((c, i) => w.text(c.label, edge(i), w.y - 12, th, c.align));
+		w.y -= h;
+	};
 	w.addPage();
 
 	// ── Header ──
@@ -339,98 +407,104 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 	w.ensure(60);
 	inTable = true;
 	tableHeader(w);
-	const unitOf = (u: string) => (u.trim() ? ` ${u.trim()}` : '');
-	const qtyText = (q: number) => (Number.isInteger(q) ? String(q) : String(Math.round(q * 1000) / 1000));
-	doc.items.forEach((it, i) => {
-		const lt = t.lines[i]!;
-		const itemCol = cols.findIndex((c) => c.key === 'item');
-		const desc = w.wrap(it.description || '—', S.body, cols[itemCol]!.width - 2 * pad);
-		const h = Math.max(18, desc.length * 11.5 + 7);
+	for (const row of cells) {
+		const desc = w.wrap(row.item!, td, item.width - 2 * PAD);
+		const h = Math.max(18, desc.length * lead + 7);
 		if (w.y - h < M + FOOTER) w.addPage();
 		const base = w.y - 12;
-		const cell = (key: string, value: string) => {
-			const ci = cols.findIndex((c) => c.key === key);
-			if (ci < 0) return;
-			const c = cols[ci]!;
-			w.text(value, c.align === 'right' ? colX[ci]! + c.width - pad : colX[ci]! + pad, base, S.body, c.align);
-		};
-		cell('n', String(i + 1));
-		desc.forEach((l, k) => w.text(l, colX[itemCol]! + pad, base - k * 11.5, S.body));
-		cell('hsn', it.hsn);
-		cell('qty', `${qtyText(it.qty)}${unitOf(it.unit)}`);
-		cell('rate', $(Math.round(it.rate * 10 ** cur.decimals)));
-		cell('disc', it.discount ? `${it.discount}%` : '');
-		cell('taxable', $(lt.taxable));
-		cell('tax', `${it.tax}%`);
-		cell('amount', $(lt.total));
+		cols.forEach((c, i) => {
+			if (c === item) desc.forEach((l, k) => w.text(l, edge(i), base - k * lead, td));
+			else w.text(row[c.key]!, edge(i), base, td, c.align);
+		});
 		w.y -= h;
 		w.rule(M, M + W, w.y);
-	});
+	}
 	inTable = false;
 	w.y -= 14;
 
 	// ── Totals (right) and words + GST summary (left) ──
-	const rows: [string, string, Style?][] = [['Subtotal', $(t.subtotal)]];
-	if (t.discount) rows.push(['Discount', `-${$(t.discount)}`]);
-	if (t.discount && t.taxes.length) rows.push(['Taxable amount', $(t.taxable)]);
-	for (const tx of t.taxes) rows.push([tx.label, $(tx.amount)]);
-	if (t.charges) rows.push([doc.chargesLabel.trim() || 'Other charges', $(t.charges)]);
-	if (t.roundOff) rows.push(['Round off', t.roundOff > 0 ? `+${$(t.roundOff)}` : $(t.roundOff)]);
-	const totalsW = 230;
+	type Pair = [label: string, value: string, labelStyle: Style, valueStyle: Style];
+	const plain = (label: string, value: string): Pair => [label, value, S.bodyMuted, S.body];
+	const strong = (label: string, value: string): Pair => [label, value, S.bodyBold, S.bodyBold];
+	const rows = [plain('Subtotal', $(t.subtotal))];
+	if (t.discount) rows.push(plain('Discount', `-${$(t.discount)}`));
+	if (t.discount && t.taxes.length) rows.push(plain('Taxable amount', $(t.taxable)));
+	for (const tx of t.taxes) rows.push(plain(tx.label, $(tx.amount)));
+	if (t.charges) rows.push(plain(doc.chargesLabel.trim() || 'Other charges', $(t.charges)));
+	if (t.roundOff) rows.push(plain('Round off', t.roundOff > 0 ? `+${$(t.roundOff)}` : $(t.roundOff)));
+	const total: Pair = ['Total', $(t.total), S.total, S.total];
+	const settled: Pair[] = [];
+	if (doc.kind === 'receipt') {
+		settled.push(strong('Amount received', $(t.paid)));
+		if (t.balance > 0) settled.push(plain('Balance', $(t.balance)));
+	} else if (t.paid > 0) settled.push(plain('Paid', `-${$(t.paid)}`), strong('Balance due', $(t.balance)));
+
+	const taxed = doc.gst ? t.summary.filter((s) => s.rate > 0) : [];
+	const summary = t.split === 'intra'
+		? [['Tax rate', 'Taxable', 'CGST', 'SGST', 'Total tax'], ...taxed.map((r) => [`${r.rate}%`, $(r.taxable), $(r.cgst), $(r.sgst), $(r.cgst + r.sgst)])]
+		: [['Tax rate', 'Taxable', 'IGST', 'Total tax'], ...taxed.map((r) => [`${r.rate}%`, $(r.taxable), $(r.igst), $(r.igst)])];
+	// The summary's columns are equal unless its amounts come too close. Then each is as wide as its own amounts
+	// need, in space the totals can spare, and slightly smaller if that still isn't enough.
+	const between = 24;
+	let totalsW = 230;
+	let lw = W - totalsW - between;
+	let sumCols = summary[0]!.map((_, i, all) => lw / all.length);
+	let sumSize = 7.5;
+	const sumStyle = (row: number): Style => ({ size: sumSize, font: row ? regular : bold });
+	const sumLine = (values: string[]) => values.map((text, i) => ({
+		text, x: i ? M + sum(sumCols.slice(0, i + 1)) - 4 : M + 4, align: i ? 'right' as const : 'left' as const
+	}));
+	if (taxed.length && summary.some((values, i) => w.crowded(sumLine(values), sumStyle(i)))) {
+		const texts = sumCols.map((_, i) => Math.max(...summary.map((values, k) => w.width(values[i]!, sumStyle(k)))));
+		const gaps = 8 * texts.length;
+		// A label longer than 90 points wraps instead of holding on to the space.
+		const totalsLeast = 12 + GAP + Math.max(...[...rows, total, ...settled].map(([k, v, ks, vs]) => Math.min(w.width(k, ks), 90) + w.width(v, vs)));
+		lw = Math.max(lw, Math.min(W - totalsLeast - between, sum(texts) + gaps));
+		totalsW = W - lw - between;
+		const shrink = Math.min(1, (lw - gaps) / sum(texts));
+		sumSize *= shrink;
+		sumCols = texts.map((n) => n * shrink + (lw - sum(texts) * shrink) / texts.length);
+	}
 	const tx0 = M + W - totalsW;
-	const summaryRows = doc.gst ? t.summary.filter((s) => s.rate > 0).length : 0;
+	const labelLines = ([k, v, ks, vs]: Pair) => {
+		const beside = totalsW - 12 - w.width(v, vs);
+		return w.width(k, ks) <= beside - TIGHT ? [k] : w.wrap(k, ks, beside - GAP);
+	};
+	const extraLines = sum(rows.map((r) => labelLines(r).length - 1));
 	// Reserve room for both columns so they stay on one page.
-	w.ensure(Math.max(rows.length * 15 + 80, 60 + (summaryRows ? summaryRows * 12 + 30 : 0)));
+	w.ensure(Math.max(rows.length * 15 + extraLines * 11.5 + 80, 60 + (taxed.length ? taxed.length * 12 + 30 : 0)));
 	const startY = w.y;
 	let ty = startY;
-	for (const [k, v] of rows) {
+	const pair = (row: Pair) => {
 		ty -= 15;
-		w.text(k, tx0 + 6, ty, S.bodyMuted);
-		w.text(v, M + W - 6, ty, S.body, 'right');
-	}
+		const first = ty;
+		labelLines(row).forEach((l, i) => {
+			if (i) ty -= 11.5;
+			w.text(l, tx0 + 6, ty, row[2]);
+		});
+		w.text(row[1], M + W - 6, first, row[3], 'right');
+	};
+	rows.forEach(pair);
 	ty -= 10;
 	w.page.drawRectangle({ x: tx0, y: ty - 22, width: totalsW, height: 26, color: tint(accent, 0.9) });
-	w.text('Total', tx0 + 6, ty - 13, S.total);
-	w.text($(t.total), M + W - 6, ty - 13, S.total, 'right');
+	w.text(total[0], tx0 + 6, ty - 13, S.total);
+	w.text(total[1], M + W - 6, ty - 13, S.total, 'right');
 	ty -= 26;
-	if (doc.kind === 'receipt') {
-		ty -= 15;
-		w.text('Amount received', tx0 + 6, ty, S.bodyBold);
-		w.text($(t.paid), M + W - 6, ty, S.bodyBold, 'right');
-		if (t.balance > 0) {
-			ty -= 15;
-			w.text('Balance', tx0 + 6, ty, S.bodyMuted);
-			w.text($(t.balance), M + W - 6, ty, S.body, 'right');
-		}
-	} else if (t.paid > 0) {
-		ty -= 15;
-		w.text('Paid', tx0 + 6, ty, S.bodyMuted);
-		w.text(`-${$(t.paid)}`, M + W - 6, ty, S.body, 'right');
-		ty -= 15;
-		w.text('Balance due', tx0 + 6, ty, S.bodyBold);
-		w.text($(t.balance), M + W - 6, ty, S.bodyBold, 'right');
-	}
+	settled.forEach(pair);
 
 	// Left column beside the totals.
-	const lw = W - totalsW - 24;
 	w.y = startY;
 	w.y -= 4;
 	w.text('AMOUNT IN WORDS', M, w.y - 8, S.label);
 	w.y -= 10;
 	w.para(amountInWords(doc.kind === 'receipt' ? t.paid : t.total, cur, grouping), M, lw, S.bodyBold);
-	if (doc.gst && t.taxes.length && t.summary.length) {
+	if (taxed.length) {
 		w.y -= 12;
-		const intra = t.split === 'intra';
-		const sc = intra ? ['Tax rate', 'Taxable', 'CGST', 'SGST', 'Total tax'] : ['Tax rate', 'Taxable', 'IGST', 'Total tax'];
-		const cw = lw / sc.length;
 		w.page.drawRectangle({ x: M, y: w.y - 14, width: lw, height: 14, color: hex('#f3f4f6') });
-		sc.forEach((h, i) => w.text(h, i ? M + cw * (i + 1) - 4 : M + 4, w.y - 10, { size: 7.5, font: bold }, i ? 'right' : 'left'));
-		w.y -= 14;
-		for (const r of t.summary.filter((s) => s.rate > 0)) {
-			w.y -= 12;
-			const vals = intra ? [`${r.rate}%`, $(r.taxable), $(r.cgst), $(r.sgst), $(r.cgst + r.sgst)] : [`${r.rate}%`, $(r.taxable), $(r.igst), $(r.igst)];
-			vals.forEach((v, i) => w.text(v, i ? M + cw * (i + 1) - 4 : M + 4, w.y + 3, { size: 7.5, font: regular }, i ? 'right' : 'left'));
-		}
+		summary.forEach((values, i) => {
+			w.y -= i ? 12 : 14;
+			for (const { text, x, align } of sumLine(values)) w.text(text, x, w.y + (i ? 3 : 4), sumStyle(i), align);
+		});
 	}
 	w.y = Math.min(w.y, ty) - 22;
 
@@ -534,13 +608,12 @@ export async function invoicePdf(doc: InvoiceDoc, assets?: AssetContext): Promis
 	}
 
 	// ── Footers ──
-	const total = w.pages.length;
 	w.pages.forEach((p, i) => {
 		w.page = p;
 		w.rule(M, M + W, M + 18, LINE, 0.5);
 		w.text(`${title} ${doc.number}`.trim(), M, M + 6, S.small);
 		if (doc.kind === 'invoice' && doc.gst) w.text('This is a computer-generated document.', M + W / 2, M + 6, S.small, 'center');
-		w.text(`Page ${i + 1} of ${total}`, M + W, M + 6, S.small, 'right');
+		w.text(`Page ${i + 1} of ${w.pages.length}`, M + W, M + 6, S.small, 'right');
 	});
 
 	return pdf.save({ useObjectStreams: true });
