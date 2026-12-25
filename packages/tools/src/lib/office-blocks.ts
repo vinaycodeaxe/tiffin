@@ -93,25 +93,44 @@ const showsDate = (format: string) => /[dy]|m{3}/i.test(format.replace(/"[^"]*"|
 /** The values behind a chart, as the file last saw them. */
 export function chartBlocks(root: Xml | undefined): Block[] {
 	const chart = child(root, 'c:chart');
-	const points = (node: Xml | undefined): Map<number, string> => {
+	const read = (cache: Xml): Map<number, string> => {
 		const out = new Map<number, string>();
-		for (const cache of [...descendants(node, 'c:numCache'), ...descendants(node, 'c:strCache'), ...descendants(node, 'c:lvl')].slice(0, 1)) {
-			const dates = showsDate(textOf(child(cache, 'c:formatCode')));
-			for (const point of childrenOf(cache, 'c:pt')) {
-				const value = textOf(child(point, 'c:v'));
-				const serial = Number(value);
-				out.set(Number(point.attrs.idx), dates && serial > 0 && serial < 2_958_466 ? new Date(Date.UTC(1899, 11, 30) + Math.round(serial * 86_400_000)).toISOString().slice(0, 10) : value);
-			}
+		const dates = showsDate(textOf(child(cache, 'c:formatCode')));
+		for (const point of childrenOf(cache, 'c:pt')) {
+			const value = textOf(child(point, 'c:v'));
+			const number = Number(value);
+			const isDate = dates && number > 0 && number < 2_958_466;
+			// 4.4 can be stored as 4.4000000000000004.
+			const short = cache.name === 'c:numCache' && value.length > 15 && Number.isFinite(number) ? String(Number(number.toPrecision(15))) : value;
+			out.set(Number(point.attrs.idx), isDate ? new Date(Date.UTC(1899, 11, 30) + Math.round(number * 86_400_000)).toISOString().slice(0, 10) : short);
 		}
 		return out;
+	};
+	const points = (node: Xml | undefined): Map<number, string> => {
+		const caches = [...descendants(node, 'c:numCache'), ...descendants(node, 'c:strCache')].slice(0, 1);
+		const [inner, ...outer] = (caches.length ? caches : [...descendants(node, 'c:lvl')]).map(read);
+		// A year over its quarters stands there once, for all of them.
+		const above = outer.map(() => '');
+		return new Map([...(inner ?? [])].sort(([a], [b]) => a - b).map(([i, label]) => {
+			for (const [level, labels] of outer.entries()) above[level] = labels.get(i) ?? above[level]!;
+			return [i, [...above].reverse().concat(label).filter(Boolean).join(' ')];
+		}));
+	};
+	/** A title that someone typed, in one line, or that comes from a cell. */
+	const titleOf = (node: Xml | undefined): string => {
+		const title = child(node, 'c:title');
+		const typed = [...descendants(title, 'a:p')].map((line) => [...descendants(line, 'a:t')].map(textOf).join(''));
+		return (typed.join('').trim() ? typed : [...descendants(title, 'c:v')].map(textOf)).join(' ').replace(/\s+/g, ' ').trim();
 	};
 	const series = [...descendants(child(chart, 'c:plotArea'), 'c:ser')].map((node) => ({
 		name: [...descendants(child(node, 'c:tx'), 'c:v')].map(textOf)[0] ?? '',
 		labels: points(child(node, 'c:cat') ?? child(node, 'c:xVal')),
 		values: points(child(node, 'c:val') ?? child(node, 'c:yVal'))
 	}));
-	const title = [...descendants(child(chart, 'c:title'), 'a:t')].map(textOf).join('').trim();
+	const title = titleOf(chart);
 	const blocks: Block[] = title ? [paragraph([plain(title, { bold: true })])] : [];
+	const axes = elements(child(chart, 'c:plotArea')).filter(({ name }) => /^c:(?:cat|date|val|ser)Ax$/.test(name)).map(titleOf).filter(Boolean);
+	if (axes.length) blocks.push(paragraph([plain(axes.join(' · '))]));
 	const indexes = [...new Set(series.flatMap(({ labels, values }) => [...labels.keys(), ...values.keys()]))].sort((a, b) => a - b).slice(0, 2000);
 	// Series usually share their labels. In a scatter chart each can have its own.
 	const labelled = series.filter(({ labels }) => labels.size);

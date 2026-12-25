@@ -79,7 +79,7 @@ export function comparisonNotes({ parts, first, second, embedded }: Comparison, 
 				: phrase('Tracked changes ({first} in the first document, {second} in the second) were compared as if they had been rejected.', { first: first.tracked.text, second: second.tracked.text }),
 		comments ? phrase('Comments aren’t compared. The first document has {first}, the second {second}.', { first: first.comments, second: second.comments }) : uiLabel('Neither document has comments.'),
 		...(hidden ? [phrase('{count} piece(s) of hidden text are included, and marked as hidden.', { count: hidden })] : []),
-		uiLabel('Formatting is compared for the words that both documents have. Borders, page layout, the insides of pictures and links to places inside a document aren’t compared.'),
+		uiLabel('Formatting is compared for the words that both documents have. Borders, page layout, drawn lines and shapes without text, the insides of pictures and links to places inside a document aren’t compared.'),
 		...(embedded ? [uiLabel('Other files inside the documents are only compared as a whole, not by what is in them.')] : []),
 		uiLabel('Extra spaces, empty paragraphs, tables of contents, automatic numbers and straight or curly quotes don’t count as changes.')
 	];

@@ -404,7 +404,7 @@ export const compareWord = defineTool({
 		limits: [
 			'DOCX files up to 50 MB each. Save older DOC files as DOCX first.',
 			'Comments are counted, not compared. Changes to fonts, styles and spacing are listed separately from changes to the words.',
-			'Page layout, borders and the insides of pictures aren’t compared. A picture or an embedded file that was replaced is marked.'
+			'Page layout, borders, drawn lines and shapes without text, and the insides of pictures aren’t compared. A picture or an embedded file that was replaced is marked.'
 		],
 		faq: [
 			{ q: 'Does it work without Word?', a: 'Yes. Tiffin reads the DOCX files itself, so you don’t need Word, an account or a large download.' },

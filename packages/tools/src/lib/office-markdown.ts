@@ -1,7 +1,7 @@
 /** Turns Word, PowerPoint and Excel files into GitHub-flavoured Markdown, without an Office engine. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { drawingBlocks, drawingPictures, paragraph, pictureName, plain, plainText, type Block, type Inline, type Marks, type TableBlock } from './office-blocks';
-import { at, child, childrenOf, descendants, elements, OfficePackage } from './ooxml';
+import { at, child, childrenOf, descendants, elements, OfficePackage, type Xml } from './ooxml';
 import { isHidden, readSlides, shapeText } from './slides-read';
 import { readWord } from './word-read';
 
@@ -477,10 +477,11 @@ export async function officeToMarkdown(bytes: Uint8Array, name: string, options:
 		if (left) notes.push(phrase('{count} hidden object(s) were left out.', { count: left }));
 	} else if (root === 'x:workbook') {
 		writer = new MarkdownWriter({ folder, has });
-		const { blocks, hidden, lines, unknown, plainly } = await readSheets(pkg, options.hidden);
+		const { blocks, hidden, lines, unknown, plainly, left } = await readSheets(pkg, options.hidden);
 		markdown = writer.document(blocks);
 		if (hidden) notes.push(phrase('{count} hidden sheet(s) were left out.', { count: hidden }));
 		if (lines) notes.push(phrase('{count} hidden row(s) and column(s) were left out.', { count: lines }));
+		if (left) notes.push(phrase('{count} hidden object(s) were left out.', { count: left }));
 		if (unknown) notes.push(phrase('{count} formula(s) have no saved result, so their cells are empty. Save the file in Excel to include them.', { count: unknown }));
 		if (plainly) notes.push(phrase('{count} cell(s) have a number format that can’t be read here, so they show a plain number, even for dates. Check them in Excel.', { count: plainly }));
 	} else throw new ToolError(phrase('“{name}” isn’t a Word, PowerPoint or Excel file.', { name }), 'Choose a DOCX, PPTX or XLSX file.');
@@ -513,7 +514,12 @@ interface Sheets {
 	unknown: number;
 	/** Cells whose number format couldn't be read, so that they show a plain number. */
 	plainly: number;
+	/** Hidden shapes, pictures and charts. */
+	left: number;
 }
+
+/** Where the objects on a sheet say whether they're hidden. */
+const OBJECTS: Record<string, string> = { 'xdr:sp': 'xdr:nvSpPr', 'xdr:pic': 'xdr:nvPicPr', 'xdr:grpSp': 'xdr:nvGrpSpPr', 'xdr:graphicFrame': 'xdr:nvGraphicFramePr', 'xdr:cxnSp': 'xdr:nvCxnSpPr' };
 
 async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 	const XLSX = await import('xlsx');
@@ -527,7 +533,18 @@ async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 	let lines = 0;
 	let unknown = 0;
 	let plainly = 0;
+	let left = 0;
 	let cells = 0;
+	/** A drawing without what's hidden in it, alone or with its group. */
+	const visible = (node: Xml): Xml => ({
+		...node,
+		children: node.children.flatMap((item) => {
+			if (typeof item === 'string') return [item];
+			if (!isHidden(at(item, OBJECTS[item.name] ?? '', 'xdr:cNvPr'))) return [/^(?:xdr:grpSp|mc:\w+)$/.test(item.name) ? visible(item) : item];
+			left++;
+			return [];
+		})
+	});
 	for (const name of book.SheetNames) {
 		const { part, hidden: away } = parts.get(name) ?? {};
 		if (away && !all) {
@@ -570,16 +587,14 @@ async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 		if (tables.reduce((sum, table) => sum + (table.kind === 'table' ? table.rows.length * table.rows[0]!.length : 0), 0) > CELL_LIMIT) throw tooLarge();
 		blocks.push(...tables);
 		const drawing = part && pkg.related(part, 'drawing');
-		for (const anchor of drawing ? elements(pkg.xml(drawing)) : []) {
-			for (const picture of descendants(anchor, 'xdr:pic')) {
-				const about = at(picture, 'xdr:nvPicPr', 'xdr:cNvPr');
-				if (all || !isHidden(about)) blocks.push(paragraph(drawingPictures(picture, pkg, drawing!, pictureName(about))));
-			}
-			for (const shape of descendants(anchor, 'xdr:sp')) if (all || !isHidden(at(shape, 'xdr:nvSpPr', 'xdr:cNvPr'))) blocks.push(...shapeText(pkg, drawing!, child(shape, 'xdr:txBody')));
+		for (const whole of drawing ? elements(pkg.xml(drawing)) : []) {
+			const anchor = all ? whole : visible(whole);
+			for (const picture of descendants(anchor, 'xdr:pic')) blocks.push(paragraph(drawingPictures(picture, pkg, drawing!, pictureName(at(picture, 'xdr:nvPicPr', 'xdr:cNvPr')))));
+			for (const shape of descendants(anchor, 'xdr:sp')) blocks.push(...shapeText(pkg, drawing!, child(shape, 'xdr:txBody')));
 			blocks.push(...drawingBlocks(anchor, pkg, drawing!));
 		}
 	}
-	return { blocks, hidden, lines, unknown, plainly };
+	return { blocks, hidden, lines, unknown, plainly, left };
 }
 
 /** Lakhs and crores: 12,34,567. */
@@ -612,6 +627,17 @@ function formatNumber(value: number, format: string, SSF: NumberFormats, date190
 	return (indian ? text.replace(/\d{1,3}(?:,\d{3})+/, (digits) => digits.replace(/,/g, '').replace(/\B(?=(?:\d{2})*\d{3}$)/g, ',')) : text).trim();
 }
 
+/** Excel shows 1.075 as 1.08. The library starts from what the computer stores, which is a little less, and writes 1.07. */
+function rounded(value: number, format: string): number {
+	const [first = '', negative = first] = format.replace(/"[^"]*"|[\\_*].|\[[^\]]*\]/gsu, '').split(';');
+	const own = value < 0 ? negative : first;
+	const places = (/\.([0#?]+)/.exec(own)?.[1]!.length ?? 0) + 2 * (own.split('%').length - 1);
+	const digits = String(Number(Math.abs(value).toPrecision(15)));
+	// Powers, fractions and thousands don't show the number's own digits.
+	if (digits.includes('e') || (digits.split('.')[1]?.length ?? 0) <= places || /e[+-]|\/|[0#?],+(?![0#?,])/i.test(own)) return value;
+	return Math.sign(value) * Number(`${Math.round(Number(`${digits}e${places}`))}e-${places}`);
+}
+
 /** What a cell shows. `plainly` is called when its number format can't be read, so that the number stands on its own. */
 function cellText(cell: import('xlsx').CellObject, XLSX: typeof import('xlsx'), date1904: boolean, plainly?: () => void): string {
 	if (cell.t === 'z' || cell.v === undefined || cell.v === null) return '';
@@ -624,7 +650,10 @@ function cellText(cell: import('xlsx').CellObject, XLSX: typeof import('xlsx'), 
 		let own: string | undefined;
 		try {
 			// The library drops the words beside a number in the general format.
-			if (!/general.*["\\]|["\\].*general/i.test(format)) own = formatNumber(cell.v, format, XLSX.SSF, date1904) ?? cell.w;
+			if (!/general.*["\\]|["\\].*general/i.test(format)) {
+				const value = XLSX.SSF.is_date(format) ? cell.v : rounded(cell.v, format);
+				own = formatNumber(value, format, XLSX.SSF, date1904) ?? (value === cell.v ? cell.w : (XLSX.SSF.format(format, value, { date1904 }) as string));
+			}
 		} catch {
 			// Shown as it is.
 		}

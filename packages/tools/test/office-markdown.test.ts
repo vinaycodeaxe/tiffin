@@ -223,6 +223,16 @@ Fees are due a week ahead.[^1]
 		expect(chart(cache('val', '0 &quot;days&quot;', [45000]), cache('val', '[Red]0', [45001]))).toEqual([' | S1 | S2', '1 | 45000 | 45001']);
 		// Each series of a scatter chart has places of its own.
 		expect(chart(cache('xVal', '0', [1, 2]) + cache('yVal', '0', [5, 6]), cache('xVal', '0', [3, 4]) + cache('yVal', '0', [7, 8]))).toEqual(['S1 (x) | S1 | S2 (x) | S2', '1 | 5 | 3 | 7', '2 | 6 | 4 | 8']);
+		const level = (...labels: [number, string][]) => `<c:lvl>${labels.map(([i, label]) => `<c:pt idx="${i}"><c:v>${label}</c:v></c:pt>`).join('')}</c:lvl>`;
+		const quarters = `<c:cat><c:multiLvlStrRef><c:multiLvlStrCache>${level([0, 'Q1'], [1, 'Q2'], [2, 'Q1'])}${level([0, '2024'], [2, '2025'])}</c:multiLvlStrCache></c:multiLvlStrRef></c:cat>`;
+		expect(chart(quarters + cache('val', 'General', [4.4000000000000004, 5, 6]))).toEqual([' | S1', '2024 Q1 | 4.4', '2024 Q2 | 5', '2025 Q1 | 6']);
+	});
+
+	it('reads the titles of a chart and its axes, typed or taken from a cell', () => {
+		const typed = (...lines: string[]) => `<c:title><c:tx><c:rich>${lines.map((line) => `<a:p><a:r><a:t>${line}</a:t></a:r></a:p>`).join('')}</c:rich></c:tx></c:title>`;
+		const linked = '<c:title><c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>₹ lakh</c:v></c:pt></c:strCache></c:strRef></c:tx><c:txPr><a:p><a:endParaRPr/></a:p></c:txPr></c:title>';
+		const space = child(parseXml(`<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>${typed('Revenue', 'by month')}<c:plotArea><c:catAx>${typed('Month')}</c:catAx><c:valAx>${linked}</c:valAx></c:plotArea></c:chart></c:chartSpace>`), 'c:chartSpace');
+		expect(chartBlocks(space).map((made) => (made.kind === 'paragraph' ? plainText(made.inlines) : ''))).toEqual(['Revenue by month', 'Month · ₹ lakh']);
 	});
 
 	it('stays quick with a very long document', async () => {
@@ -373,6 +383,8 @@ Orders for May
 			['dd.mm.yyyy', 45413, '01.05.2024'], ['[$-407]d. mmmm yyyy;@', 45413, '1. May 2024'], ['dd.mm.yyyy\\ hh:mm:ss.0', 45413.5, '01.05.2024 12:00:00.0'], ['yyyy年m月d日', 45413, '2024年5月1日'], ['hh.mm', 0.5, '12.00'],
 			['0.0°C', 21.5, '21.5°C'], ['_-* #,##0.00\\ _€_-', 1234.5, '1,234.50'], ['[$₹-4009]\\ #,##,##0.00', 1234567.5, '₹ 12,34,567.50'],
 			// Not in a language that files are written in, before the first date there is, and words the library leaves out.
+			// Excel rounds a number as it's written. What the computer stores for these is a little less.
+			['#,##0.00', 1.075, '1.08'], ['#,##0.0', 4.85, '4.9'], ['0.0%', 0.00585, '0.6%'], ['#,##0.00', -1234.565, '-1,234.57'], ['0.00', 2.5, '2.50'], ['#,##0,', 1500.5, '2'], ['# ?/?', 0.375, '3/8'],
 			['TT.MM.JJJJ', 45413, '45413'], ['d.m.yyyy', -5, '-5'], ['General" kg"', 12.5, '12.5']
 		];
 		const sheet = XLSX.utils.aoa_to_sheet([['Id', 'Value'], ...cases.map(([, value], i) => [`r${i}`, value])]);
@@ -426,9 +438,12 @@ Orders for May
 		const box = (words: string, more = '') => `<xdr:twoCellAnchor><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"${more}/></xdr:nvSpPr><xdr:txBody><a:p><a:r><a:t>${words}</a:t></a:r></a:p></xdr:txBody></xdr:sp></xdr:twoCellAnchor>`;
 		const data = editZip(workbook({ May: XLSX.utils.aoa_to_sheet([['x']]) }), {
 			'xl/worksheets/_rels/sheet1.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>',
-			'xl/drawings/drawing1.xml': `<xdr:wsDr xmlns:xdr="${drawing}/spreadsheetDrawing" xmlns:a="${drawing}/main">${box('Prices include tax')}${box('Not shown', ' hidden="1"')}</xdr:wsDr>`
+			'xl/drawings/drawing1.xml': `<xdr:wsDr xmlns:xdr="${drawing}/spreadsheetDrawing" xmlns:a="${drawing}/main">${box('Prices include tax')}${box('Not shown', ' hidden="1"')}<xdr:twoCellAnchor><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="3" name="Group" hidden="1"/></xdr:nvGrpSpPr>${box('In a hidden group')}</xdr:grpSp></xdr:twoCellAnchor></xdr:wsDr>`
 		});
-		expect((await convert(data)).markdown).toBe('## May\n\nx\n\nPrices include tax\n');
+		const { markdown: md, log } = await convert(data);
+		expect(md).toBe('## May\n\nx\n\nPrices include tax\n');
+		expect(log).toBe('2 hidden object(s) were left out.');
+		expect((await convert(data, { hidden: true })).markdown).toContain('In a hidden group');
 	});
 });
 
