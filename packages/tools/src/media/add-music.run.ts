@@ -125,6 +125,13 @@ async function add(videoFile: TFile, musicFile: TFile, settings: unknown, ctx: R
 		const writer = new SoundWriter(M, source, rate, (first) => audioBlock(codec, first));
 		const cancel = () => void picture.cancel().then(() => output.cancel());
 		ctx.signal.addEventListener('abort', cancel);
+		// Whichever is further behind: usually the sound, but re-encoding the picture takes much longer.
+		const done = { picture: 0, sound: 0 };
+		const tell = () => ctx.progress(0.05 + 0.9 * Math.min(done.picture, done.sound), copied ? 'Mixing the sound' : 'Converting');
+		picture.onProgress = (part) => {
+			done.picture = part;
+			tell();
+		};
 		try {
 			await output.start();
 			await Promise.all([
@@ -132,7 +139,8 @@ async function add(videoFile: TFile, musicFile: TFile, settings: unknown, ctx: R
 				(async () => {
 					for await (const planes of soundtrack(M, { original, music, settings: checked, duration, rate, signal: ctx.signal })) {
 						await writer.write(planes);
-						ctx.progress(0.05 + (0.9 * writer.seconds) / duration, 'Mixing the sound');
+						done.sound = writer.seconds / duration;
+						tell();
 					}
 					await writer.finish();
 				})()

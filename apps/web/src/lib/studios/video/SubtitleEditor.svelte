@@ -47,8 +47,11 @@
 		$props();
 
 	const UNDO_STEPS = 100;
-	/** Pixels. Every row has the same height, so only those in view need to exist. */
-	const ROW = 60;
+	/** Pixels, growing with the reader's text size. Every row has the same height, so only those in view need to exist. */
+	const ROW = Math.max(
+		60,
+		Math.ceil(3.75 * parseFloat(getComputedStyle(document.documentElement).fontSize))
+	);
 	const TEXTS = ['application/x-subrip', 'text/vtt', '.srt', '.vtt'];
 
 	// svelte-ignore state_referenced_locally (a studio belongs to one tool)
