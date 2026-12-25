@@ -20,8 +20,10 @@
 	} from '@tiffin/tools/lib/word-compare';
 	import {
 		comparisonNotes,
+		countedIn,
 		formatTexts,
 		PART_NAMES,
+		passageNames,
 		passages,
 		STATUS_NAMES,
 		wordReport
@@ -74,27 +76,29 @@
 		result ? result.styles.reduce((sum, { names }) => sum + names.length, 0) : 0
 	);
 
-	const fits = (status: Status) =>
-		status !== 'same' && (filter === 'all' || (status === 'format') === (filter === 'format'));
-	/** A table can have both kinds of change in different rows. */
-	const wanted = (block: Compared) =>
-		fits(block.status) || (block.kind === 'table' && block.rows.some((row) => fits(row.status)));
+	const fits = ({ status, formats }: { status: Status; formats: readonly FormatChange[] }) =>
+		status !== 'same' &&
+		(filter === 'all' || (filter === 'format' ? formats.length > 0 : status !== 'format'));
+	const wanted = (block: Compared) => countedIn(block).some(fits);
+	/** The paragraph or the rows that Next stops at. What moved counts once, where it is now. */
+	const stops = (block: Compared) =>
+		countedIn(block).map((unit) => unit.status !== 'moved-away' && fits(unit));
 	/** Words that lead somewhere else have changed, though they look the same. */
 	const shownFormats = (formats: FormatChange[]) =>
-		filter === 'words' ? formats.filter(({ property }) => property === 'link') : formats;
+		filter === 'words' ? formats.filter(({ property }) => property.startsWith('link')) : formats;
 
 	type Row =
 		| { kind: 'block'; id: string; block: Compared; change: boolean }
 		| { kind: 'gap'; id: string; blocks: Compared[] };
 	/** Changes with one paragraph around them, and the rest folded away. */
-	const parts = $derived.by(() => {
+	const { parts, shown } = $derived.by(() => {
 		let shown = 0;
-		return (result?.parts ?? []).map(({ name, blocks }) => {
+		const parts = (result?.parts ?? []).map(({ name, blocks }) => {
 			const rows: Row[] = [];
 			for (let i = 0; i < blocks.length && shown < limit;) {
 				if (wanted(blocks[i]!)) {
+					shown += stops(blocks[i]!).filter(Boolean).length;
 					rows.push({ kind: 'block', id: `${name}-${i}`, block: blocks[i++]!, change: true });
-					shown++;
 					continue;
 				}
 				let end = i;
@@ -115,11 +119,14 @@
 			}
 			return { name, rows, changed: blocks.some(wanted) };
 		});
+		return { parts, shown };
 	});
 	const listed = $derived(
-		(result?.parts ?? []).reduce((sum, { blocks }) => sum + blocks.filter(wanted).length, 0)
+		(result?.parts ?? [])
+			.flatMap(({ blocks }) => blocks)
+			.reduce((sum, block) => sum + stops(block).filter(Boolean).length, 0)
 	);
-	const more = $derived(listed > limit);
+	const more = $derived(listed > shown);
 
 	const report = $derived.by<TFile | undefined>(() => {
 		const [first, second] = versions;
@@ -229,8 +236,8 @@
 		if (!listed) return;
 		place = place < 0 ? (by > 0 ? 0 : listed - 1) : (place + by + listed) % listed;
 		// Long lists are shown in parts.
-		if (place >= limit) {
-			limit = Math.ceil((place + 1) / STEP) * STEP;
+		if (place >= shown) {
+			limit = place + STEP;
 			await tick();
 		}
 		const item = list?.querySelectorAll<HTMLElement>('[data-change]')[place];
@@ -269,9 +276,10 @@
 {/snippet}
 
 {#snippet words(all: Piece[])}
-	{#each passages(all) as { hidden, pieces }, i (i)}{#if hidden}<span class="hid">
-				[{tr('hidden')}: {@render marked(pieces)}]
-			</span>{:else}{@render marked(pieces)}{/if}{/each}
+	{#each passages(all) as passage, i (i)}{@const names =
+			passageNames(passage)}{#if names.length}<span class="hid">
+				[{names.map((name) => tr(name)).join(', ')}: {@render marked(passage.pieces)}]
+			</span>{:else}{@render marked(passage.pieces)}{/if}{/each}
 {/snippet}
 
 {#snippet looks(formats: FormatChange[])}
@@ -284,8 +292,13 @@
 {/snippet}
 
 {#snippet entry(block: Compared, change: boolean)}
-	<!-- Next and Previous move the keyboard here. -->
-	<div class="block {block.status}" data-change={change ? '' : undefined} tabindex="-1">
+	{@const stop = change ? stops(block) : []}
+	<!-- Next and Previous move the keyboard here, or to a row of the table. -->
+	<div
+		class="block {block.status}"
+		data-change={block.kind === 'text' && stop[0] ? '' : undefined}
+		tabindex="-1"
+	>
 		{#if change && block.status !== 'same'}
 			<span class="tag">{tr(STATUS_NAMES[block.status])}</span>
 		{/if}
@@ -301,7 +314,7 @@
 				<table>
 					<tbody>
 						{#each block.rows as row, r (r)}
-							<tr class={row.status}>
+							<tr class={row.status} data-change={stop[r] ? '' : undefined} tabindex="-1">
 								{#each row.cells as cell, c (c)}
 									<td class={cell.status} dir="auto">
 										{@render words(cell.pieces)}
@@ -502,7 +515,7 @@
 				{/if}
 			{/each}
 			{#if more}
-				<Button onclick={() => (limit += STEP)}>{tr('Show more changes')}</Button>
+				<Button onclick={() => (limit = shown + STEP)}>{tr('Show more changes')}</Button>
 			{/if}
 		</div>
 	{/if}

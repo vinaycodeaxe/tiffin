@@ -8,7 +8,7 @@ import { renderMarkdown } from '../src/lib/markdown';
 import { chartBlocks, paragraph, plain, plainText, type Marks } from '../src/lib/office-blocks';
 import { MarkdownWriter, officeToMarkdown } from '../src/lib/office-markdown';
 import { block, heading, item, run as text, sampleGuide, table, wordFile } from '../src/lib/office-samples';
-import { child, OfficePackage, parseXml, textOf } from '../src/lib/ooxml';
+import { child, childrenOf, OfficePackage, parseXml, textOf } from '../src/lib/ooxml';
 import { run } from '../src/office/to-markdown.run';
 import { bytes, ctx, editZip, file } from './helpers';
 
@@ -57,13 +57,19 @@ describe('reading the parts of Office files', () => {
 	it('isn’t held up by files made to be slow or to fill the memory', async () => {
 		const started = performance.now();
 		expect(child(parseXml(`<a ${'x'.repeat(200_000)} b="1"/>`), 'a')!.attrs).toEqual({ b: '1' });
-		expect(() => parseXml('<a><b/><b/><b/></a>', { elements: 3 })).toThrow(/too large/);
+		expect(() => parseXml('<a><b/><c/><d/></a>', { elements: 3 })).toThrow(/too large/);
+		// Equal elements are only kept once, so that a long table isn't too large.
+		expect(childrenOf(child(parseXml('<a><b x="1"/><b x="1"/><b x="2"/></a>', { elements: 3.5 }), 'a'), 'b').map(({ attrs }) => attrs.x)).toEqual(['1', '1', '2']);
 		// A cell that claims to be four million columns wide.
 		const { markdown: md } = await convert(wordFile(`<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="4000000"/></w:tcPr>${block('Wide')}</w:tc><w:tc>${block('x')}</w:tc></w:tr><w:tr><w:tc>${block('y')}</w:tc></w:tr></w:tbl>`));
 		expect(md).toMatch(/^\| Wide \|/);
 		expect(md.length).toBeLessThan(1500);
-		expect(performance.now() - started).toBeLessThan(3000);
-	});
+		// Long runs of what a careless search would go through again and again.
+		for (const [part, times] of [['https://a.example/)', 1], [')', 40_000], ['\u00a0', 40_000]] as const) expect(await markdown(block(text(`https://a.example/${part.repeat(times)}y`)))).toBeTruthy();
+		await markdown(block(`<w:r><w:drawing><wp:docPr descr="${'a' + ' '.repeat(40_000)}b"/><a:blip r:embed="picture"/></w:drawing></w:r>`), { picture: new Uint8Array([1]) });
+		await markdown(block(Array.from({ length: 10_000 }, (_, i) => text('*', i % 2 ? '<w:b/>' : '')).join('')));
+		expect(performance.now() - started).toBeLessThan(10_000);
+	}, 60_000);
 });
 
 describe('Word to Markdown', () => {
@@ -124,6 +130,13 @@ Fees are due a week ahead.[^1]
 		expect(md).toBe('Shown\n');
 		expect(log).toBe('1 comment(s) were left out.\n1 piece(s) of hidden text were left out.');
 		expect((await convert(file, { hidden: true })).markdown).toBe('Shown secret\n');
+
+		// What isn't text can be hidden too: by the text it stands in, or in the list of a page's shapes.
+		const box = (settings: string, look = '') => `<w:r>${look}<w:drawing><wp:anchor><wp:docPr id="1" name="B"${settings}/><a:graphic><w:txbxContent>${block('In a box')}</w:txbxContent></a:graphic></wp:anchor></w:drawing></w:r>`;
+		const unseen = '<w:rPr><w:vanish/></w:rPr>';
+		const parts = wordFile(block(text('Fee') + `<w:r>${unseen}<w:footnoteReference w:id="1"/></w:r>` + box(' hidden="1"') + box('', unseen)), { footnotes: `<w:footnote w:id="1">${block('Secret note')}</w:footnote>` });
+		expect(await convert(parts)).toMatchObject({ markdown: 'Fee\n', log: '1 piece(s) of hidden text were left out.\n2 hidden object(s) were left out.' });
+		expect((await convert(parts, { hidden: true })).markdown).toBe('Fee[^1]\n\nIn a box\n\nIn a box\n\n[^1]: Secret note\n');
 	});
 
 	it('follows links in fields and to headings, and drops the ones that lead nowhere or could run code', async () => {
@@ -196,11 +209,17 @@ Fees are due a week ahead.[^1]
 		expect((await convert(file)).markdown).toMatch(/^\[See fees\]\(#fees\)\n\n# Fees\[\^1\]/);
 	});
 
+	it('doesn’t number on from a list that began on a deeper level', () => {
+		const at = (depth: number, number: number) => paragraph([plain(`${depth}-${number}`)], { list: { depth, label: `${number}.`, number } });
+		expect(new MarkdownWriter().document([at(1, 1), at(1, 2), at(0, 1), at(1, 1), at(0, 2)])).toBe('1. 1-1\n2. 1-2\n\n<!-- -->\n\n1. 0-1\n   1. 1-1\n2. 0-2\n');
+	});
+
 	it('writes a chart’s numbers as they are, and dates as dates', () => {
 		const cache = (kind: string, format: string, values: number[]) => `<c:${kind}><c:numRef><c:numCache><c:formatCode>${format}</c:formatCode>${values.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache></c:numRef></c:${kind}>`;
 		const chart = (...series: string[]) => chartBlocks(child(parseXml(`<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea>${series.map((one, i) => `<c:ser><c:tx><c:v>S${i + 1}</c:v></c:tx>${one}</c:ser>`).join('')}</c:plotArea></c:chart></c:chartSpace>`), 'c:chartSpace'))
 			.flatMap((made) => (made.kind === 'table' ? made.rows.map((row) => row.map(({ blocks }) => blocks.map((b) => (b.kind === 'paragraph' ? plainText(b.inlines) : '')).join()).join(' | ')) : []));
 		expect(chart(cache('cat', 'd/m/yyyy', [45413]) + cache('val', '&quot;USD&quot; #,##0', [45000]))).toEqual([' | S1', '2024-05-01 | 45000']);
+		expect(chart(cache('cat', 'mmm', [45413]) + cache('val', '0', [7]))).toEqual([' | S1', '2024-05-01 | 7']);
 		expect(chart(cache('val', '0 &quot;days&quot;', [45000]), cache('val', '[Red]0', [45001]))).toEqual([' | S1 | S2', '1 | 45000 | 45001']);
 		// Each series of a scatter chart has places of its own.
 		expect(chart(cache('xVal', '0', [1, 2]) + cache('yVal', '0', [5, 6]), cache('xVal', '0', [3, 4]) + cache('yVal', '0', [7, 8]))).toEqual(['S1 (x) | S1 | S2 (x) | S2', '1 | 5 | 3 | 7', '2 | 6 | 4 | 8']);
@@ -346,6 +365,21 @@ Orders for May
 | Notes | x |
 | --- | --- |
 `);
+	});
+
+	it('writes numbers the way their formats say, and counts those whose format it can’t read', async () => {
+		const cases: [format: string, value: number, shown: string][] = [
+			['0.00\\ %', 0.125, '12.50 %'], ['0 %', 0.19, '19 %'], ['0.00_ %', 0.125, '12.50 %'], ['0.00%', 0.125, '12.50%'], ['#,##0.0\\ %;[Red]\\-#,##0.0\\ %', -0.125, '-12.5 %'],
+			['dd.mm.yyyy', 45413, '01.05.2024'], ['[$-407]d. mmmm yyyy;@', 45413, '1. May 2024'], ['dd.mm.yyyy\\ hh:mm:ss.0', 45413.5, '01.05.2024 12:00:00.0'], ['yyyy年m月d日', 45413, '2024年5月1日'], ['hh.mm', 0.5, '12.00'],
+			['0.0°C', 21.5, '21.5°C'], ['_-* #,##0.00\\ _€_-', 1234.5, '1,234.50'], ['[$₹-4009]\\ #,##,##0.00', 1234567.5, '₹ 12,34,567.50'],
+			// Not in a language that files are written in, before the first date there is, and words the library leaves out.
+			['TT.MM.JJJJ', 45413, '45413'], ['d.m.yyyy', -5, '-5'], ['General" kg"', 12.5, '12.5']
+		];
+		const sheet = XLSX.utils.aoa_to_sheet([['Id', 'Value'], ...cases.map(([, value], i) => [`r${i}`, value])]);
+		for (const [i, [format]] of cases.entries()) sheet[`B${i + 2}`]!.z = format;
+		const { markdown: md, log } = await convert(workbook({ May: sheet }));
+		expect(md.split('\n').slice(4, -1).map((line) => line.split(' | ')[1]!.replace(/ \|$/, ''))).toEqual(cases.map(([, , shown]) => shown));
+		expect(log).toBe('3 cell(s) have a number format that can’t be read here, so they show a plain number, even for dates. Check them in Excel.');
 	});
 
 	it('leaves hidden sheets, rows and columns out unless they are asked for', async () => {

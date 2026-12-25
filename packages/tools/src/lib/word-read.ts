@@ -1,7 +1,7 @@
 /** Reads a Word document into paragraphs and tables, with its lists numbered as Word shows them. */
 import { ToolError } from '@tiffin/core';
 import { formatListNumber } from './list-number';
-import { drawingBlocks, drawingPictures, mathToTex, paragraph, pictureName, plain, plainText, type Block, type Cell, type Inline, type ListPlace, type Look, type Marks, type Paragraph } from './office-blocks';
+import { drawingBlocks, drawingPictures, mathToTex, paragraph, paragraphsIn, pictureName, plain, plainText, type Block, type Cell, type Inline, type ListPlace, type Look, type Marks, type Paragraph } from './office-blocks';
 import { alternative, at, child, childrenOf, descendants, elements, isElement, textOf, type OfficePackage, type Relation, type Xml } from './ooxml';
 
 const val = (node: Xml | undefined, name?: string) => (name ? child(node, name) : node)?.attrs['w:val'];
@@ -31,6 +31,9 @@ interface Style {
 	listed: boolean;
 }
 
+/** The parts of a table that its style can format on their own, such as "firstRow". */
+const partsOf = (style: Xml | undefined) => childrenOf(style, 'w:tblStylePr').map((part) => [part.attrs['w:type'] ?? '', child(part, 'w:rPr')] as const);
+
 const PLAIN: Style = { name: '', heading: 0, role: 'body', run: {}, para: {}, level: 0, code: false, listed: false };
 
 class Styles {
@@ -39,6 +42,7 @@ class Styles {
 	private readonly fonts = new Map<string, string>();
 	private readonly defaults: Props;
 	readonly paragraph: string = '';
+	readonly table: string = '';
 
 	constructor(root: Xml | undefined, theme: Xml | undefined) {
 		for (const kind of ['major', 'minor']) {
@@ -49,7 +53,9 @@ class Styles {
 			const id = node.attrs['w:styleId'];
 			if (!id) continue;
 			this.nodes.set(id, node);
-			if (node.attrs['w:type'] === 'paragraph' && isOn(node.attrs['w:default'] ?? '0')) this.paragraph = id;
+			if (!isOn(node.attrs['w:default'] ?? '0')) continue;
+			if (node.attrs['w:type'] === 'paragraph') this.paragraph = id;
+			else if (node.attrs['w:type'] === 'table') this.table = id;
 		}
 		this.defaults = this.read(at(root, 'w:docDefaults', 'w:rPrDefault', 'w:rPr'));
 	}
@@ -121,11 +127,34 @@ class Styles {
 		return style;
 	}
 
-	/** Direct formatting wins. Bold in both the paragraph's and the text's style cancels out, as it does in Word. */
-	run(paragraphStyle: Style, rPr: Xml | undefined): { props: Props; code: 'style' | 'font' | undefined } {
+	/**
+	 * What a table's style does to the text of the whole table. Only what changes its meaning counts: the rest would
+	 * make every word in a table with a new design look changed.
+	 */
+	tableText(id: string | undefined): Props {
+		const props = { ...this.style(id).run };
+		for (const [part, rPr] of partsOf(this.nodes.get(id ?? ''))) if (part === 'wholeTable') Object.assign(props, this.read(rPr));
+		return Object.fromEntries(Object.entries(props).filter(([key, value]) => value && (key === 'strike' || key === 'hidden')));
+	}
+
+	/** Everything a table's style says about text, also for single parts of the table. */
+	wholeTable(id: string | undefined): { name: string; props: Props } {
+		const { name, run } = this.style(id);
+		return { name, props: { ...run, ...Object.fromEntries(partsOf(this.nodes.get(id ?? '')).flatMap(([part, rPr]) => Object.entries(this.read(rPr)).map(([key, value]) => [`${key}-${part}`, value]))) } };
+	}
+
+	/**
+	 * Direct formatting wins. Bold in both the paragraph's and the text's style cancels out, as it does in Word.
+	 * `under`: what the style of the table around it adds.
+	 */
+	run(paragraphStyle: Style, rPr: Xml | undefined, under: Props = {}): { props: Props; code: 'style' | 'font' | undefined } {
 		const own = this.style(val(rPr, 'w:rStyle'));
-		const props: Props = { ...this.defaults, ...paragraphStyle.run };
-		for (const [key, value] of Object.entries(own.run)) props[key] = TOGGLED.has(key) && value && props[key] ? '' : value;
+		const props: Props = { ...this.defaults, ...under };
+		const add = (more: Props, over: Props) => {
+			for (const [key, value] of Object.entries(more)) props[key] = TOGGLED.has(key) && value && over[key] ? '' : value;
+		};
+		add(paragraphStyle.run, under);
+		add(own.run, props);
 		Object.assign(props, this.read(rPr));
 		return { props, code: own.code || paragraphStyle.code ? 'style' : MONO.test(props.font ?? '') ? 'font' : undefined };
 	}
@@ -285,8 +314,9 @@ export interface WordDocument {
 	styles: Map<string, Look>;
 	/** Tracked changes to the text, and to how it looks. */
 	tracked: { text: number; format: number };
-	/** Pieces of hidden text that were left out. */
+	/** Pieces of hidden text that were left out, and hidden pictures, text boxes and the like. */
 	hidden: number;
+	hiddenObjects: number;
 }
 
 interface Field {
@@ -295,6 +325,8 @@ interface Field {
 	link?: string;
 	/** What an old-style form field shows, which isn't in the text. */
 	shown?: string;
+	/** Its result has something in it. */
+	filled?: boolean;
 }
 
 const TEXT_CHANGES = new Set(['w:ins', 'w:del', 'w:moveFrom', 'w:moveTo']);
@@ -310,12 +342,16 @@ function fieldLink(code: string): string | undefined {
 	return target || undefined;
 }
 
+/** No equation is this long. A field made to be slow can be. */
+const LONGEST_EQUATION = 4000;
+
 /** Words with circles around them, fractions and roots made with an EQ field, as close as plain text gets. */
 function equationText(code: string): string {
+	if (code.length > LONGEST_EQUATION) return code.trim();
 	let text = code;
 	for (let i = 0; i < 40; i++) {
 		// From the inside out.
-		const next = text.replace(/((?:\\[a-z]+\s*(?:-?\d+)?\s*)+)\(([^()]*)\)/i, (_, switches: string, inner: string) => {
+		const next = text.replace(/((?:\\[a-z]+\s*(?:-?\d+\s*)?)+)\(([^()]*)\)/i, (_, switches: string, inner: string) => {
 			const parts = inner.split(/[,;]/).map((part) => part.trim());
 			const kind = /\\([a-z])/i.exec(switches)![1]!.toLowerCase();
 			if (kind === 'f') return `${parts[0]}/${parts[1] ?? ''}`;
@@ -341,6 +377,13 @@ class WordReader {
 	readonly notes = new Map<string, Block[]>();
 	readonly styleLooks = new Map<string, Look>();
 	hidden = 0;
+	hiddenObjects = 0;
+	/** What is being read is in something hidden, such as a text box or the note of a hidden mark. */
+	private unseen = false;
+	/** Where the shape around what is being read leads. */
+	private around: string | undefined;
+	/** What the style of the table being read does to its text. */
+	private tableText: Props = {};
 	private readonly styles: Styles;
 	private readonly numbering: Numbering;
 	private readonly noteNodes = new Map<string, { node: Xml; part: string }>();
@@ -373,27 +416,26 @@ class WordReader {
 	}
 
 	/** Reads the paragraphs of one part of the file. */
-	from(part: string, nodes: (Xml | string)[]): Block[] {
+	from(part: string, nodes: (Xml | string)[], unseen = false): Block[] {
 		const before = { part: this.part, rels: this.rels };
 		this.part = part;
 		this.rels = this.pkg.rels(part);
-		const blocks = this.apart(nodes);
+		const blocks = this.apart(nodes, { unseen });
 		({ part: this.part, rels: this.rels } = before);
 		return blocks;
 	}
 
 	/** Reads paragraphs inside another one, such as a text box or a note, which have their own fields and places. */
-	private apart(nodes: (Xml | string)[]): Block[] {
-		const before = { fields: this.fields, places: this.places };
-		this.fields = [];
-		this.places = [];
+	private apart(nodes: (Xml | string)[], { unseen = this.unseen, link }: { unseen?: boolean; link?: string } = {}): Block[] {
+		const before = { fields: this.fields, places: this.places, unseen: this.unseen, around: this.around, tableText: this.tableText };
+		Object.assign(this, { fields: [], places: [], unseen, around: link, tableText: {} });
 		const blocks = this.blocks(nodes);
-		({ fields: this.fields, places: this.places } = before);
+		Object.assign(this, before);
 		return blocks;
 	}
 
 	/** The formatting that counts. With tracked changes rejected, that is what it was before them. */
-	private settings(node: Xml, name: 'w:rPr' | 'w:pPr'): Xml | undefined {
+	private settings(node: Xml, name: 'w:rPr' | 'w:pPr' | 'w:tcPr' | 'w:tblPr'): Xml | undefined {
 		const now = child(node, name);
 		const change = this.options.changes === 'reject' ? child(now, `${name}Change`) : undefined;
 		return change ? child(change, name) : now;
@@ -447,7 +489,7 @@ class WordReader {
 		const inlines: Inline[] = [];
 		const outer = this.listed;
 		this.listed = { inside: false, outside: false };
-		this.inline(node.children, inlines, after, style);
+		this.inline(node.children, inlines, after, style, this.around);
 		// A list of contents that was turned into plain text still has its page numbers.
 		const contents = this.contents > 0 || (this.listed.inside && !this.listed.outside) || (style.listed && /\t\s*(?:\d+|[ivxlc]+)\s*$/i.test(plainText(inlines)));
 		this.listed = outer;
@@ -486,7 +528,12 @@ class WordReader {
 				this.inline(node.children, out, after, style, `${target}${anchor && !target.includes('#') ? `#${anchor}` : ''}` || link);
 			} else if (this.keep.has(name) || name === 'w:smartTag' || name === 'w:customXml' || name === 'w:dir' || name === 'w:bdo') this.inline(node.children, out, after, style, link);
 			else if (name === 'w:sdt') this.inline(child(node, 'w:sdtContent')?.children ?? [], out, after, style, link);
-			else if (name === 'w:fldSimple') this.inline(node.children, out, after, style, fieldLink(attrs['w:instr'] ?? '') ?? link);
+			else if (name === 'w:fldSimple') {
+				const { length } = out;
+				this.inline(node.children, out, after, style, fieldLink(attrs['w:instr'] ?? '') ?? link);
+				const code = out.length > length ? '' : codeText(attrs['w:instr'] ?? '');
+				if (code) out.push(plain(code));
+			}
 			else if (name === 'm:oMathPara' || name === 'm:oMath')
 				for (const math of name === 'm:oMath' ? [node] : childrenOf(node, 'm:oMath')) {
 					const tex = mathToTex(math, this.drop).trim();
@@ -498,8 +545,10 @@ class WordReader {
 	}
 
 	private run(node: Xml, out: Inline[], after: Block[], style: Style, link?: string): void {
-		const { props, code } = this.styles.run(style, this.settings(node, 'w:rPr'));
-		const hidden = props.hidden === 'on' && !this.options.hidden;
+		const { props, code } = this.styles.run(style, this.settings(node, 'w:rPr'), this.tableText);
+		if (this.unseen) props.hidden = 'on';
+		const unseen = props.hidden === 'on';
+		const hidden = unseen && !this.options.hidden;
 		const marks: Marks = {};
 		if (props.bold) marks.bold = true;
 		if (props.italic) marks.italic = true;
@@ -508,13 +557,15 @@ class WordReader {
 		if (props.position === 'subscript') marks.lowered = true;
 		if (code) marks.code = true;
 		let shown = false;
+		const leads = () => link ?? this.fields.findLast((field) => field.result && field.link)?.link;
 		const text = (value: string, plainFont = true) => {
 			if (!value) return;
 			shown = true;
+			for (const field of this.fields) if (field.result) field.filled = true;
 			if (hidden) return;
 			this.listed[this.inContents() ? 'inside' : 'outside'] = true;
 			if (plainFont && SYMBOL_FONT.test(props.font ?? '')) value = [...value].map((c) => (c.trim() ? symbol(props.font!, c.charCodeAt(0)) : c)).join('');
-			const to = link ?? this.fields.findLast((field) => field.result && field.link)?.link;
+			const to = leads();
 			const own: Marks = { ...marks, ...(to ? { link: to } : {}) };
 			if (COMPLEX.test(value)) for (const mark of ['bold', 'italic'] as const) {
 				if (props[`${mark}-complex`]) own[mark] = true;
@@ -539,13 +590,13 @@ class WordReader {
 						top.link = fieldLink(top.code);
 					} else if (kind === 'end') {
 						const field = this.fields.pop();
-						if (field && this.fields.every(({ result }) => result)) text(field.shown ?? (field.result ? '' : codeText(field.code)));
+						if (field && this.fields.every(({ result }) => result)) text(field.shown ?? (field.filled ? '' : codeText(field.code)));
 					}
 					continue;
 				}
 				const inCode = this.fields.findLast(({ result }) => !result);
 				if (inCode) {
-					if (name === 'w:instrText') inCode.code += textOf(item);
+					if (name === 'w:instrText' || name === 'w:delInstrText') inCode.code += textOf(item);
 					continue;
 				}
 				// Word shows a line break in the file itself as a space.
@@ -553,10 +604,12 @@ class WordReader {
 				else if (name === 'w:tab' || name === 'w:ptab') text('\t');
 				else if (name === 'w:noBreakHyphen') text('-');
 				else if (name === 'w:sym') text(symbol(attrs['w:font'] ?? '', parseInt(attrs['w:char'] ?? '', 16) || 0x25a1), false);
-				else if (hidden) continue;
+				else if (name === 'w:drawing' || name === 'w:pict' || name === 'w:object') this.drawing(item, out, after, unseen, leads());
+				else if (name === 'w:footnoteReference' || name === 'w:endnoteReference') {
+					if (hidden) shown = true;
+					else this.note(`${name === 'w:footnoteReference' ? 'f' : 'e'}${attrs['w:id']}`, out, unseen);
+				} else if (hidden) continue;
 				else if (name === 'w:cr' || name === 'w:br') out.push({ kind: 'break' });
-				else if (name === 'w:drawing' || name === 'w:pict' || name === 'w:object') this.drawing(item, out, after);
-				else if (name === 'w:footnoteReference' || name === 'w:endnoteReference') this.note(`${name === 'w:footnoteReference' ? 'f' : 'e'}${attrs['w:id']}`, out);
 				else if (name === 'w:ruby') {
 					this.inline(child(item, 'w:rubyBase')?.children ?? [], out, after, style, link);
 					const reading = [...descendants(child(item, 'w:rt'), 'w:t')].map(textOf).join('');
@@ -573,13 +626,20 @@ class WordReader {
 		return [...this.notes.keys()].flatMap((id) => this.noteNodes.get(id)?.node ?? []);
 	}
 
-	private note(id: string, out: Inline[]) {
+	private note(id: string, out: Inline[], unseen: boolean) {
 		const found = this.noteNodes.get(id);
 		if (!found) return;
-		out.push({ kind: 'note', id });
+		out.push({ kind: 'note', id, ...this.thing(unseen) });
 		if (this.notes.has(id)) return;
 		this.notes.set(id, []);
-		this.notes.set(id, this.from(found.part, found.node.children));
+		this.notes.set(id, this.from(found.part, found.node.children, unseen));
+	}
+
+	/** Whether something that isn't text is hidden, and where it leads. */
+	private thing(unseen: boolean, link?: string): { look?: Look } {
+		if (!this.options.looks) return {};
+		const look = this.look({ hidden: unseen ? 'on' : '', link: link && !link.startsWith('#') ? link : '' });
+		return Object.keys(look).length ? { look } : {};
 	}
 
 	/** A file or a part in another format, by its relationship. */
@@ -588,27 +648,48 @@ class WordReader {
 		return relation && { kind: 'object', ...(relation.external ? { url: relation.target } : { path: relation.target }) };
 	}
 
-	private drawing(node: Xml, out: Inline[], after: Block[]) {
+	private drawing(node: Xml, out: Inline[], after: Block[], unseen: boolean, link?: string) {
 		const [about] = [...descendants(node, 'wp:docPr')];
+		// Hidden in the list of a page's pictures and shapes. Older ones say so in their style.
+		const away = unseen || isOn(about?.attrs.hidden ?? '0') || elements(node).some(({ attrs }) => /visibility:\s*hidden/i.test(attrs.style ?? ''));
+		if (away && !this.options.hidden) {
+			this.hiddenObjects++;
+			return;
+		}
+		const [click] = [...descendants(node, 'a:hlinkClick', 'w:txbxContent')];
+		const to = this.rels.get(click?.attrs['r:id'] ?? '')?.target ?? elements(node).find(({ attrs }) => attrs.href)?.attrs.href ?? link;
+		const own = this.thing(away, to);
+		for (const field of this.fields) if (field.result) field.filled = true;
 		const alt = pictureName(about);
-		out.push(...drawingPictures(node, this.pkg, this.part, alt));
+		const inlines: Inline[] = drawingPictures(node, this.pkg, this.part, alt);
 		for (const old of descendants(node, 'v:imagedata', 'w:txbxContent')) {
 			const relation = this.rels.get(old.attrs['r:id'] ?? '');
-			if (relation) out.push({ kind: 'picture', ...(relation.external ? { url: relation.target } : { path: relation.target }), alt: alt || pictureName({ ...old, attrs: { title: old.attrs['o:title'] ?? '' } }) });
+			if (relation) inlines.push({ kind: 'picture', ...(relation.external ? { url: relation.target } : { path: relation.target }), alt: alt || pictureName({ ...old, attrs: { title: old.attrs['o:title'] ?? '' } }) });
 		}
 		for (const embedded of descendants(node, 'o:OLEObject', 'w:txbxContent')) {
 			const file = this.object(embedded.attrs['r:id']);
-			if (file) out.push(file);
+			if (file) inlines.push(file);
 		}
+		out.push(...inlines.map((item) => ({ ...item, ...own })));
+		const apart: Block[] = [];
 		// Watermarks, and decorated words from older versions.
-		for (const { attrs } of descendants(node, 'v:textpath', 'w:txbxContent')) if (attrs.string?.trim()) after.push(paragraph([plain(attrs.string)]));
-		after.push(...drawingBlocks(node, this.pkg, this.part));
+		for (const { attrs } of descendants(node, 'v:textpath', 'w:txbxContent')) if (attrs.string?.trim()) apart.push(paragraph([plain(attrs.string)]));
+		apart.push(...drawingBlocks(node, this.pkg, this.part));
+		if (own.look) for (const { inlines: made } of paragraphsIn(apart)) for (const [i, item] of made.entries()) if (item.kind === 'text') made[i] = { ...item, ...own };
+		after.push(...apart);
 		for (const shape of elements(node)) if (shape.attrs['o:hr'] === 't') after.push({ kind: 'rule' });
-		for (const box of descendants(node, 'w:txbxContent', 'w:txbxContent')) after.push(...this.apart(box.children));
+		for (const box of descendants(node, 'w:txbxContent', 'w:txbxContent')) after.push(...this.apart(box.children, { unseen: away, ...(this.options.looks ? { link: to } : {}) }));
 	}
 
 	private table(node: Xml): Block {
 		const rows: Cell[][] = [];
+		const outer = this.tableText;
+		const style = val(this.settings(node, 'w:tblPr'), 'w:tblStyle') ?? this.styles.table;
+		this.tableText = this.styles.tableText(style);
+		if (this.options.looks && style) {
+			const { name, props } = this.styles.wholeTable(style);
+			if (!this.styleLooks.has(name)) this.styleLooks.set(name, this.look(props));
+		}
 		const visit = (list: (Xml | string)[]) => {
 			for (const row of list) {
 				if (!isElement(row)) continue;
@@ -625,8 +706,8 @@ class WordReader {
 						if (!isElement(cell)) continue;
 						if (cell.name === 'w:sdt') visitCells(child(cell, 'w:sdtContent')?.children ?? []);
 						if (cell.name !== 'w:tc') continue;
-						const tcPr = child(cell, 'w:tcPr');
-						if (child(tcPr, this.options.changes === 'accept' ? 'w:cellDel' : 'w:cellIns')) continue;
+						if (child(child(cell, 'w:tcPr'), this.options.changes === 'accept' ? 'w:cellDel' : 'w:cellIns')) continue;
+						const tcPr = this.settings(cell, 'w:tcPr');
 						const merge = child(tcPr, 'w:vMerge');
 						const covered = !!merge && val(merge) !== 'restart';
 						const blocks = this.blocks(cell.children);
@@ -641,6 +722,7 @@ class WordReader {
 			}
 		};
 		visit(node.children);
+		this.tableText = outer;
 		return { kind: 'table', rows };
 	}
 
@@ -706,5 +788,5 @@ export function readWord(pkg: OfficePackage, options: WordOptions): WordDocument
 		}
 	};
 	for (const node of [...read, ...reader.usedNotes]) count(node);
-	return { blocks, notes: reader.notes, headers, footers, styles: reader.styleLooks, comments: childrenOf(pkg.xml(pkg.related(pkg.main, 'comments') ?? ''), 'w:comment').length, tracked, hidden: reader.hidden };
+	return { blocks, notes: reader.notes, headers, footers, styles: reader.styleLooks, comments: childrenOf(pkg.xml(pkg.related(pkg.main, 'comments') ?? ''), 'w:comment').length, tracked, hidden: reader.hidden, hiddenObjects: reader.hiddenObjects };
 }

@@ -1,6 +1,6 @@
 /** Compares two Word documents by paragraph and by word, with their tables, notes, headers and footers. */
 import { diffArrays } from 'diff';
-import type { Block, Cell, Inline, Look, Paragraph } from './office-blocks';
+import { paragraphsIn, type Block, type Cell, type Inline, type Look, type Paragraph } from './office-blocks';
 import { OfficePackage } from './ooxml';
 import { readWord, type WordDocument } from './word-read';
 
@@ -9,13 +9,15 @@ export interface Piece {
 	kind: 'same' | 'added' | 'removed';
 	/** Formatted as hidden, so whoever opens the document doesn't see it. */
 	hidden?: boolean;
+	/** Formatted with a line through it, so it no longer counts. */
+	struck?: boolean;
 }
 
 /** 'format': the words are the same but they look different. */
 export type Status = 'same' | 'changed' | 'added' | 'removed' | 'moved-away' | 'moved-here' | 'format';
 
 export interface FormatChange {
-	/** As in Look, such as 'bold', 'style' or 'link'. */
+	/** As in Look, such as 'bold', 'style' or 'link'. 'link-new' is where words lead that weren't there before. */
 	property: string;
 	from: string;
 	to: string;
@@ -87,6 +89,9 @@ interface Token {
 	/** Where its text starts in all of the paragraph's. */
 	start: number;
 	hidden?: boolean;
+	struck?: boolean;
+	/** For what isn't text, such as a picture. */
+	look?: Look;
 }
 
 const keyOf = (text: string) => (/^\s+$/.test(text) ? ' ' : text.replace(/[‘’‛]/g, "'").replace(/[“”„‟]/g, '"').normalize('NFC'));
@@ -146,25 +151,28 @@ class Reader {
 
 	tokens(inlines: readonly Inline[]): Token[] {
 		const out: Token[] = [];
-		const hidden: [from: number, to: number][] = [];
 		let text = '';
 		let start = 0;
+		let marks: Pick<Token, 'hidden' | 'struck'> = {};
 		const flush = () => {
 			for (const part of split(text)) {
-				out.push({ text: part, key: keyOf(part), start, ...(hidden.some(([from, to]) => start >= from && start < to) ? { hidden: true } : {}) });
+				out.push({ text: part, key: keyOf(part), start, ...marks });
 				start += part.length;
 			}
 			text = '';
 		};
 		for (const item of inlines) {
 			if (item.kind === 'text') {
-				const from = start + text.length;
-				if (item.look?.hidden) hidden.push([from, from + item.text.length]);
+				const { hidden, strike } = item.look ?? {};
+				// Half a word can be hidden, which leaves another word: "un" and "limited".
+				if (!!hidden !== !!marks.hidden || !!strike !== !!marks.struck) flush();
+				marks = { ...(hidden ? { hidden: true } : {}), ...(strike ? { struck: true } : {}) };
 				text += item.text;
 			} else if (item.kind === 'break') text += '\n';
 			else {
 				flush();
-				const add = (shown: string, key: string) => out.push({ text: shown, key: `\u0001${key}`, start });
+				const look = item.kind === 'math' ? undefined : item.look;
+				const add = (shown: string, key: string) => out.push({ text: shown, key: `\u0001${key}`, start, ...(look ? { look, ...(look.hidden ? { hidden: true } : {}) } : {}) });
 				if (item.kind === 'math') add(item.tex, item.tex);
 				else if (item.kind === 'note') add(`[${this.labels.note}]`, 'note');
 				else {
@@ -324,10 +332,10 @@ function removedFirst(pairs: Pair[]): Pair[] {
 // ── Differences ────────────────────────────────────────────────────────────
 
 function addPieces(out: Piece[], tokens: readonly Token[], kind: Piece['kind']) {
-	for (const { text, hidden } of tokens) {
+	for (const { text, hidden, struck } of tokens) {
 		const top = out.at(-1);
-		if (top?.kind === kind && !!top.hidden === !!hidden) top.text += text;
-		else if (text) out.push({ text, kind, ...(hidden ? { hidden } : {}) });
+		if (top?.kind === kind && top.hidden === hidden && top.struck === struck) top.text += text;
+		else if (text) out.push({ text, kind, ...(hidden ? { hidden } : {}), ...(struck ? { struck } : {}) });
 	}
 }
 
@@ -337,11 +345,12 @@ const whole = (tokens: readonly Token[], kind: Piece['kind']): Piece[] => {
 	return out;
 };
 
-/** What changed, and which words of both are the same ones. */
-export function wordChanges(a: readonly Token[], b: readonly Token[]): { pieces: Piece[]; shared: [Token, Token][] } {
+/** What changed, which words of both are the same ones, and which are new. */
+export function wordChanges(a: readonly Token[], b: readonly Token[]): { pieces: Piece[]; shared: [Token, Token][]; fresh: Token[] } {
 	const parts = diffArrays([...a], [...b], { comparator: (x, y) => x.key === y.key });
 	const pieces: Piece[] = [];
 	const shared: [Token, Token][] = [];
+	const fresh: Token[] = [];
 	const blank = (tokens: readonly Token[]) => tokens.every(({ key }) => key === ' ');
 	let [i, j] = [0, 0];
 	for (let k = 0; k < parts.length; ) {
@@ -366,10 +375,12 @@ export function wordChanges(a: readonly Token[], b: readonly Token[]): { pieces:
 		}
 		// Spaces that came or went aren't worth a mention.
 		if (!blank(removed)) addPieces(pieces, removed, 'removed');
-		if (!blank(added)) addPieces(pieces, added, 'added');
-		else if (blank(removed)) addPieces(pieces, added, 'same');
+		if (!blank(added)) {
+			addPieces(pieces, added, 'added');
+			for (const token of added) fresh.push(token);
+		} else if (blank(removed)) addPieces(pieces, added, 'same');
 	}
-	return { pieces, shared };
+	return { pieces, shared, fresh };
 }
 
 /** Text that nobody sees or that no longer counts means something else, wherever that comes from. */
@@ -408,6 +419,24 @@ interface Words {
 	paragraphs: readonly Paragraph[];
 }
 
+/** Where words lead that weren't in the first version. */
+function newLinks(tokens: readonly Token[], inlines: readonly Inline[]): FormatChange[] {
+	const out: FormatChange[] = [];
+	const runs = runsOf(inlines);
+	let run = 0;
+	let end = -1;
+	for (const { key, text, start, look } of tokens) {
+		while (run < runs.length && runs[run]!.to <= start) run++;
+		const isText = !key.startsWith('\u0001');
+		const to = (isText ? runs[run]?.look : look)?.link;
+		const top = out.at(-1);
+		if (to && top?.to === to && end === start) top.text += text;
+		else if (to) out.push({ property: 'link-new', from: '', to, text });
+		end = to ? start + (isText ? text.length : 0) : -1;
+	}
+	return out;
+}
+
 /** How the words that both versions have look different, and the paragraphs they are in. */
 function formatChanges(a: Words, b: Words, shared: readonly (readonly [Token, Token])[], first: WordDocument, second: WordDocument): FormatChange[] {
 	const base = (paragraph: Paragraph | undefined, { styles }: WordDocument) => styles.get(paragraph?.look?.style ?? '');
@@ -419,10 +448,22 @@ function formatChanges(a: Words, b: Words, shared: readonly (readonly [Token, To
 	const known = new Map<Look | undefined, Map<Look | undefined, Omit<FormatChange, 'text'>[]>>();
 	let total = 0;
 	let [i, j] = [0, 0];
+	const note = (change: Omit<FormatChange, 'text'>, text: string, count: number, start: number) => {
+		const key = `${change.property} ${change.from} ${change.to}`;
+		const entry = found.get(key) ?? { change, text: '', count: 0, end: -1 };
+		if (entry.text.length < 80) entry.text += `${entry.text && entry.end < start ? ' ' : ''}${text}`;
+		entry.count += count;
+		entry.end = start + count;
+		found.set(key, entry);
+	};
 	for (const [x, y] of shared) {
-		if (x.key === ' ' || x.key.startsWith('\u0001')) continue;
+		if (x.key === ' ') continue;
 		const { length } = x.text;
 		total += length;
+		if (x.key.startsWith('\u0001')) {
+			for (const change of lookChanges(x.look, y.look)) note(change, y.text, length, y.start);
+			continue;
+		}
 		// A word can be cut into runs differently in both.
 		for (let at = 0; at < length; ) {
 			while (i < left.length && left[i]!.to <= x.start + at) i++;
@@ -435,14 +476,7 @@ function formatChanges(a: Words, b: Words, shared: readonly (readonly [Token, To
 				changes = lookChanges(one.look, two.look, baseA, baseB);
 				known.set(one.look, (known.get(one.look) ?? new Map()).set(two.look, changes));
 			}
-			for (const change of changes) {
-				const key = `${change.property} ${change.from} ${change.to}`;
-				const entry = found.get(key) ?? { change, text: '', count: 0, end: -1 };
-				if (entry.text.length < 80) entry.text += `${entry.text && entry.end < y.start + at ? ' ' : ''}${y.text.slice(at, at + step)}`;
-				entry.count += step;
-				entry.end = y.start + at + step;
-				found.set(key, entry);
-			}
+			for (const change of changes) note(change, y.text.slice(at, at + step), step, y.start + at);
 			at += step;
 		}
 	}
@@ -452,7 +486,7 @@ function formatChanges(a: Words, b: Words, shared: readonly (readonly [Token, To
 
 const pairUp = (a: readonly Token[], b: readonly Token[]) => a.map((token, i): [Token, Token] => [token, b[i]!]);
 /** Words that lead somewhere else say something else. */
-const statusOf = (pieces: readonly Piece[], formats: readonly FormatChange[]): Status => (pieces.some(({ kind }) => kind !== 'same') || formats.some(({ property }) => property === 'link') ? 'changed' : formats.length ? 'format' : 'same');
+const statusOf = (pieces: readonly Piece[], formats: readonly FormatChange[]): Status => (pieces.some(({ kind }) => kind !== 'same') || formats.some(({ property }) => property.startsWith('link')) ? 'changed' : formats.length ? 'format' : 'same');
 
 // ── Documents ──────────────────────────────────────────────────────────────
 
@@ -469,8 +503,6 @@ interface TableUnit extends Unit {
 	rows: CellUnit[][];
 }
 type AnyUnit = TextUnit | TableUnit;
-
-const paragraphsIn = (blocks: readonly Block[]): Paragraph[] => blocks.flatMap((block) => (block.kind === 'paragraph' ? [block] : block.kind === 'table' ? block.rows.flatMap((row) => row.flatMap((cell) => paragraphsIn(cell.blocks))) : []));
 
 function units(blocks: readonly Block[], reader: Reader): AnyUnit[] {
 	const out: AnyUnit[] = [];
@@ -504,26 +536,27 @@ function pairTables(pairs: Pair[], left: readonly AnyUnit[], right: readonly Any
 		const words = new Set(a);
 		return b.filter((word) => words.has(word)).length / Math.max(1, Math.min(a.length, b.length));
 	};
+	const alike = (a: TableUnit, b: AnyUnit) => isTable(b) && (widthOf(a) === widthOf(b) || shared(a.bag, b.bag) > 0.2);
 	for (let i = 0; i < pairs.length; ) {
 		let end = i;
 		while (end < pairs.length && (pairs[end]![0] === null || pairs[end]![1] === null)) end++;
 		const loose = pairs.slice(i, end);
-		const used = new Set<Pair>();
-		let from = 0;
-		for (const [k, pair] of loose.entries()) {
-			const gone = pair[0] === null ? undefined : left[pair[0]]!;
-			if (!gone || !isTable(gone)) continue;
-			// Only forwards, so that the order stays as it is.
-			const at = loose.findIndex((other, n) => {
-				const came = other[1] === null ? undefined : right[other[1]]!;
-				return n >= from && came && isTable(came) && !used.has(other) && (widthOf(gone) === widthOf(came) || shared(gone.bag, came.bag) > 0.2);
-			});
-			if (at < 0) continue;
-			used.add(loose[k]!);
-			loose[at] = [pair[0], loose[at]![1]];
-			from = at + 1;
+		const gone = loose.flatMap(([a]) => (a === null ? [] : [a]));
+		const came = loose.flatMap(([, b]) => (b === null ? [] : [b]));
+		// Both lists are only ever cut into pieces, so that nothing can get lost and the order of each stays as it is.
+		let [k, n] = [0, 0];
+		const alone = (a: number, b: number) => {
+			while (k < a) out.push([gone[k++]!, null]);
+			while (n < b) out.push([null, came[n++]!]);
+		};
+		for (const [a, index] of gone.entries()) {
+			const table = left[index]!;
+			const b = isTable(table) ? came.findIndex((other, at) => at >= n && alike(table, right[other]!)) : -1;
+			if (b < 0) continue;
+			alone(a, b);
+			out.push([gone[k++]!, came[n++]!]);
 		}
-		for (const pair of loose) if (!used.has(pair)) out.push(pair);
+		alone(gone.length, came.length);
 		if (end < pairs.length) out.push(pairs[end++]!);
 		i = end;
 	}
@@ -543,9 +576,9 @@ function compareTables(a: TableUnit, b: TableUnit, reader: Reader, first: WordDo
 		const cells = columns.map(([x, y]): ComparedCell => {
 			const [from, to] = [i === null || x === null ? undefined : a.rows[i]![x], j === null || y === null ? undefined : b.rows[j]![y]];
 			if (j === null || y === null) return { status: 'removed', pieces: whole(from?.tokens ?? [], 'removed'), formats: [] };
-			if (i === null || x === null) return { status: 'added', pieces: whole(to?.tokens ?? [], 'added'), formats: [] };
-			const { pieces, shared } = wordChanges(from?.tokens ?? [], to?.tokens ?? []);
-			const formats = from && to ? [...lookChanges(from.look, to.look), ...formatChanges(from, to, shared, first, second)] : [];
+			if (i === null || x === null) return { status: 'added', pieces: whole(to?.tokens ?? [], 'added'), formats: newLinks(to?.tokens ?? [], to?.inlines ?? []) };
+			const { pieces, shared, fresh } = wordChanges(from?.tokens ?? [], to?.tokens ?? []);
+			const formats = [...(from && to ? [...lookChanges(from.look, to.look), ...formatChanges(from, to, shared, first, second)] : []), ...newLinks(fresh, to?.inlines ?? [])];
 			return { status: statusOf(pieces, formats), pieces, formats };
 		});
 		const status: Status = j === null ? 'removed' : i === null ? 'added' : cells.some((cell) => cell.status !== 'same' && cell.status !== 'format') ? 'changed' : cells.some((cell) => cell.status === 'format') ? 'format' : 'same';
@@ -556,36 +589,40 @@ function compareTables(a: TableUnit, b: TableUnit, reader: Reader, first: WordDo
 
 function comparePart(a: readonly Block[], b: readonly Block[], readers: [Reader, Reader], first: WordDocument, second: WordDocument): Compared[] {
 	const [left, right] = [units(a, readers[0]), units(b, readers[1])];
-	const alone = (unit: AnyUnit, kind: Piece['kind']): Compared =>
-		isTable(unit)
-			? { kind: 'table', status: kind, rows: unit.rows.map((row) => ({ status: kind, cells: row.map(({ tokens }) => ({ status: kind, pieces: whole(tokens, kind), formats: [] })) })) }
-			: { kind: 'text', status: kind, pieces: whole(unit.tokens, kind), label: unit.paragraph.list?.label ?? '', heading: unit.paragraph.heading, formats: [] };
+	const alone = (unit: AnyUnit, kind: Piece['kind']): Compared => {
+		const links = (tokens: Token[], inlines: readonly Inline[]) => (kind === 'added' ? newLinks(tokens, inlines) : []);
+		return isTable(unit)
+			? { kind: 'table', status: kind, rows: unit.rows.map((row) => ({ status: kind, cells: row.map(({ tokens, inlines }) => ({ status: kind, pieces: whole(tokens, kind), formats: links(tokens, inlines) })) })) }
+			: { kind: 'text', status: kind, pieces: whole(unit.tokens, kind), label: unit.paragraph.list?.label ?? '', heading: unit.paragraph.heading, formats: links(unit.tokens, unit.paragraph.inlines) };
+	};
+	const together = (x: AnyUnit, y: AnyUnit): Compared => {
+		if (isTable(x) && isTable(y)) return compareTables(x, y, readers[1], first, second);
+		if (isTable(x) || isTable(y)) throw new Error('A table was paired with a paragraph');
+		const { paragraph } = y;
+		const { pieces, shared, fresh } = x.key === y.key && x.tokens.length === y.tokens.length ? { pieces: whole(y.tokens, 'same'), shared: pairUp(x.tokens, y.tokens), fresh: [] } : wordChanges(x.tokens, y.tokens);
+		const words = (p: Paragraph): Words => ({ inlines: p.inlines, paragraphs: [p] });
+		const formats = [...formatChanges(words(x.paragraph), words(paragraph), shared, first, second), ...newLinks(fresh, paragraph.inlines)];
+		return { kind: 'text', status: statusOf(pieces, formats), pieces, label: paragraph.list?.label ?? '', heading: paragraph.heading, formats };
+	};
 	const pairs = pairTables(removedFirst(align(left, right)), left, right);
 	const gone = new Map<string, number[]>();
 	for (const [i, j] of pairs) if (i !== null && j === null && left[i]!.bag.length >= 4) gone.set(left[i]!.key, [...(gone.get(left[i]!.key) ?? []), i]);
-	const moved = new Set<AnyUnit>();
+	/** Where what was moved here came from, and what was moved away. */
+	const origin = new Map<AnyUnit, AnyUnit>();
+	const away = new Set<AnyUnit>();
 	for (const [i, j] of pairs) {
 		if (i !== null || j === null) continue;
 		const from = gone.get(right[j]!.key)?.shift();
 		if (from === undefined) continue;
-		moved.add(left[from]!);
-		moved.add(right[j]!);
+		origin.set(right[j]!, left[from]!);
+		away.add(left[from]!);
 	}
 	return pairs.map(([i, j]): Compared => {
 		const [x, y] = [i === null ? undefined : left[i]!, j === null ? undefined : right[j]!];
-		if (!x || !y) {
-			const unit = (x ?? y)!;
-			if (moved.has(unit)) return { ...alone(unit, 'same'), status: x ? 'moved-away' : 'moved-here' };
-			return alone(unit, x ? 'removed' : 'added');
-		}
-		if (isTable(x) && isTable(y)) return compareTables(x, y, readers[1], first, second);
-		if (isTable(x) || isTable(y)) throw new Error('A table was paired with a paragraph');
-		const { paragraph } = y;
-		const more = { label: paragraph.list?.label ?? '', heading: paragraph.heading };
-		const { pieces, shared } = x.key === y.key && x.tokens.length === y.tokens.length ? { pieces: whole(y.tokens, 'same'), shared: pairUp(x.tokens, y.tokens) } : wordChanges(x.tokens, y.tokens);
-		const words = (p: Paragraph): Words => ({ inlines: p.inlines, paragraphs: [p] });
-		const formats = formatChanges(words(x.paragraph), words(paragraph), shared, first, second);
-		return { kind: 'text', status: statusOf(pieces, formats), pieces, ...more, formats };
+		if (x && y) return together(x, y);
+		if (x) return away.has(x) ? { ...alone(x, 'same'), status: 'moved-away' } : alone(x, 'removed');
+		const from = origin.get(y!);
+		return from ? { ...together(from, y!), status: 'moved-here' } : alone(y!, 'added');
 	});
 }
 

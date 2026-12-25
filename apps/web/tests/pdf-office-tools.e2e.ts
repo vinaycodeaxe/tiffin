@@ -302,8 +302,17 @@ test('Compare Word documents: words, tables, moves and formatting, in a report',
 	await expect(page.getByText('tracked change', { exact: false }).first()).toBeVisible();
 	await button(page, 'Next').click();
 	await expect(text.locator('[data-change]').first()).toBeFocused();
-	await expect(page.getByText('1 of 10', { exact: true })).toBeVisible();
+	await expect(page.getByText('1 of 11', { exact: true })).toBeVisible();
+	// Each row of a table that changed is a step of its own.
+	for (let i = 0; i < 3; i++) await button(page, 'Next').click();
+	await expect(text.getByRole('row', { name: /Main hall/ })).toBeFocused();
+	await expect(page.getByText('4 of 11', { exact: true })).toBeVisible();
 	await tidy(page);
+	await page.getByRole('radio', { name: 'Formatting' }).check();
+	await button(page, 'Previous').click();
+	await expect(page.getByText('2 of 2', { exact: true })).toBeVisible();
+	await expect(page.locator('[data-change]:focus')).toContainText('Smoking is not allowed');
+	await page.getByRole('radio', { name: 'All changes' }).check();
 	const report = await save(page, 'Save report');
 	expect(report.name).toMatch(/\.html$/);
 	const html = report.data.toString();

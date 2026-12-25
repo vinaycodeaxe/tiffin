@@ -18,19 +18,24 @@ const WORD = /[\p{L}\p{N}]/u;
 const PUNCTUATION = /[\p{P}\p{S}\uFDD0-\uFDD4]/u;
 const EDGE = /[\s\p{P}$+<=>^`|~\uFDD0-\uFDD4]/u;
 const first = (text: string) => text.match(/^./su)?.[0] ?? '';
-const last = (text: string) => text.match(/.$/su)?.[0] ?? '';
+const last = (text: string) => text.slice(-2).match(/.$/su)?.[0] ?? '';
+/** The spaces before a text, the text, and the spaces after it. */
+function unspaced(text: string): [lead: string, core: string, tail: string] {
+	const core = text.trim();
+	const from = text.length - text.trimStart().length;
+	return core ? [text.slice(0, from), core, text.slice(from + core.length)] : [text, '', ''];
+}
 
 /** Addresses typed as plain text, which most readers turn into links by themselves. */
 const TYPED = /(?:https?:\/\/[\p{L}\p{N}[]|www\.[\p{L}\p{N}-]+\.[\p{L}\p{N}])[^\s<>"“”|]*/giu;
 
 /** Without the punctuation that follows it, and a closing bracket that was opened before it. */
 function trimAddress(url: string): string {
-	for (;;) {
-		const next = url.replace(/[?!.,:;*_~'"’»]+$/, '');
-		const open = next.split('(').length - next.split(')').length;
-		const trimmed = next.endsWith(')') && open < 0 ? next.slice(0, -1) : next;
-		if (trimmed === url) return url;
-		url = trimmed;
+	let open = url.split('(').length - url.split(')').length;
+	for (let end = url.length; ; end--) {
+		while (end && /[?!.,:;*_~'"’»]/.test(url[end - 1]!)) end--;
+		if (url[end - 1] !== ')' || open >= 0) return url.slice(0, end);
+		open++;
 	}
 }
 
@@ -233,54 +238,61 @@ export class MarkdownWriter {
 	/** `before` and `after` are the characters on both sides, which decide whether a mark counts as one. */
 	private spans(pieces: Piece[], before: string, after: string, kinds: readonly Spans[]): string {
 		if (!kinds.length) return pieces.map((piece) => this.leaf(piece)).join('');
-		let out = '';
+		const out: string[] = [];
+		/** The last characters so far. Looking them up in the text would take longer the longer it gets. */
+		let end = '';
+		const write = (text: string) => {
+			if (text) out.push(text);
+			end = `${text.length > 1 ? '' : end}${text}`.slice(-2);
+		};
 		// Several marks inside another one can end it where they shouldn't.
 		const crowded = kinds.length < 3 && pieces.filter((piece, i) => kinds.some((kind) => piece.marks[kind] && piece.marks[kind] !== pieces[i - 1]?.marks[kind])).length > 1;
 		for (let i = 0; i < pieces.length; ) {
 			// The mark that goes on for longest is outside the others: ***a** b*, not ***a*** *b*.
 			let kind = kinds[0]!;
-			let end = i;
+			let stop = i;
 			for (const other of kinds) {
 				const value = pieces[i]!.marks[other];
+				if (!value) continue;
 				let to = i + 1;
 				while (to < pieces.length && pieces[to]!.marks[other] === value) to++;
-				if (value && to > end) [kind, end] = [other, to];
+				if (to > stop) [kind, stop] = [other, to];
 			}
-			const value = end > i ? pieces[i]!.marks[kind] : undefined;
+			const value = stop > i ? pieces[i]!.marks[kind] : undefined;
 			if (!value) {
 				const isPlain = (piece: Piece) => !kinds.some((other) => piece.marks[other]);
-				end = i + 1;
-				while (end < pieces.length && isPlain(pieces[end]!)) end++;
+				stop = i + 1;
+				while (stop < pieces.length && isPlain(pieces[stop]!)) stop++;
 			}
-			const group = pieces.slice(i, end);
-			const previous = last(out) || before;
-			const next = end < pieces.length ? first(pieces[end]!.raw ?? pieces[end]!.text) : after;
+			const group = pieces.slice(i, stop);
+			const previous = last(end) || before;
+			const next = stop < pieces.length ? first(pieces[stop]!.raw ?? pieces[stop]!.text) : after;
 			// Links are the outermost, as they can't be in two parts.
 			const rest = kinds[0] === 'link' ? (Object.keys(TAGS) as Spans[]) : kinds.filter((other) => other !== kind);
 			const all = this.spans(group, value ? '' : previous, value ? '' : next, value || kinds[0] === 'link' ? rest : []);
-			const touches = end < pieces.length && !/\s/.test(next) && kinds.some((other) => other !== 'link' && pieces[end]!.marks[other]);
-			i = end;
+			const touches = stop < pieces.length && !/\s/.test(next) && kinds.some((other) => other !== 'link' && pieces[stop]!.marks[other]);
+			i = stop;
 			if (!value || !all.trim()) {
-				out += all;
+				write(all);
 				continue;
 			}
-			const [, lead = '', inner = '', tail = ''] = /^(\s*)(.*?)(\s*)$/su.exec(all)!;
-			out += lead;
+			const [lead, inner, tail] = unspaced(all);
+			write(lead);
 			if (kind === 'link') {
 				const text = group.map((piece) => piece.text).join('');
-				out += text === value && /^https?:/.test(text) ? `<${text}>` : `[${inside(inner)}](${value})`;
+				write(text === value && /^https?:/.test(text) ? `<${text}>` : `[${inside(inner)}](${value})`);
 			} else {
 				const [mark, tag] = TAGS[kind];
 				// Next to punctuation on one side and a letter on the other, these marks would be read as text.
 				const opens = lead || !PUNCTUATION.test(first(inner)) || !previous || EDGE.test(previous);
 				const closes = tail || !PUNCTUATION.test(last(inner)) || !next || EDGE.test(next);
 				// Right beside other marks, nobody could tell where one ends and the other begins.
-				const apart = !crowded && (lead || !/[*~]$/.test(out)) && (tail || !touches);
-				out += opens && closes && apart ? `${mark}${inner}${mark}` : `<${tag}>${inner}</${tag}>`;
+				const apart = !crowded && (lead || !/[*~]/.test(end.slice(-1))) && (tail || !touches);
+				write(opens && closes && apart ? `${mark}${inner}${mark}` : `<${tag}>${inner}</${tag}>`);
 			}
-			out += tail;
+			write(tail);
 		}
-		return out;
+		return out.join('');
 	}
 
 	private leaf({ text, raw, marks }: Piece): string {
@@ -327,19 +339,20 @@ export class MarkdownWriter {
 				if (!lines.length) continue;
 				if (block.list) {
 					const { depth, label, number } = block.list;
-					while (nest.length && nest.at(-1)!.depth > depth) nest.pop();
-					const same = nest.at(-1)?.depth === depth ? nest.pop() : undefined;
+					/** What this item is written right below. A deeper one too, when the list began on that level. */
+					let above: (typeof nest)[number] | undefined;
+					while (nest.length && nest.at(-1)!.depth >= depth) above = nest.pop();
 					const indent = nest.at(-1)?.text ?? 0;
 					const counted = number !== undefined && number >= 0 && number < 1e9;
 					const marker = counted ? `${number}. ` : '- ';
 					// Markdown numbers a list from its first item, so a list that starts again has to be kept apart.
-					const again = same && open === 'list' && counted && (same.number === undefined || number !== same.number + 1);
+					const again = above && open === 'list' && counted && (above.number === undefined || number !== above.number + 1);
 					const text = `${!counted && label ? `${this.escape(label)} ` : ''}${lines.map((line, at) => (at || counted || !label ? escapeLine(line) : line)).join(`\\\n${' '.repeat(indent + marker.length)}`)}`;
 					if (again) {
 						out.push(`\n\n${' '.repeat(indent)}<!-- -->\n`);
 						open = 'list';
 						// Right under the text of another item, only a list that starts at 1 is one.
-					} else if (!same && nest.length && counted && number !== 1) out.push('\n');
+					} else if (!above && nest.length && counted && number !== 1) out.push('\n');
 					nest.push({ depth, text: indent + marker.length, ...(counted ? { number } : {}) });
 					const kept = nest;
 					add(`${' '.repeat(indent)}${marker}${text}`, 'list');
@@ -384,15 +397,20 @@ export class MarkdownWriter {
 function tidy(pieces: Piece[]): Piece[] {
 	const split = pieces.flatMap((piece): Piece[] => {
 		if (piece.raw !== undefined) return [piece];
-		const [, lead = '', core = '', tail = ''] = /^(\s*)(.*?)(\s*)$/su.exec(piece.text)!;
-		return [lead, core, tail].filter(Boolean).map((text) => ({ marks: piece.marks, text }));
+		return unspaced(piece.text).filter(Boolean).map((text) => ({ marks: piece.marks, text }));
 	});
+	/** The marks of the next piece that isn't only space, for each place. */
+	const following: Marks[] = [];
+	for (let i = split.length - 1, marks: Marks = {}; i >= 0; i--) {
+		following[i] = marks;
+		if (split[i]!.raw !== undefined || split[i]!.text.trim()) ({ marks } = split[i]!);
+	}
 	const out: Piece[] = [];
 	for (const [i, piece] of split.entries()) {
 		let { marks } = piece;
 		if (piece.raw === undefined && !piece.text.trim()) {
 			// A space belongs to whatever the words on both sides share.
-			const [before, after] = [out.at(-1)?.marks ?? {}, split.slice(i + 1).find((next) => next.raw !== undefined || next.text.trim())?.marks ?? {}];
+			const [before, after] = [out.at(-1)?.marks ?? {}, following[i]!];
 			marks = Object.fromEntries(Object.entries(before).filter(([key, value]) => value && after[key as keyof Marks] === value));
 			delete marks.code;
 			delete marks.raised;
@@ -443,6 +461,7 @@ export async function officeToMarkdown(bytes: Uint8Array, name: string, options:
 		if (word.tracked.text) notes.push(uiLabel('Tracked changes are included as if they were accepted.'));
 		if (word.comments) notes.push(phrase('{count} comment(s) were left out.', { count: word.comments }));
 		if (word.hidden) notes.push(phrase('{count} piece(s) of hidden text were left out.', { count: word.hidden }));
+		if (word.hiddenObjects) notes.push(phrase('{count} hidden object(s) were left out.', { count: word.hiddenObjects }));
 	} else if (root === 'p:presentation') {
 		const slides = readSlides(pkg, { hidden: options.hidden });
 		const shown = slides.filter((slide) => options.hidden || !slide.hidden);
@@ -458,11 +477,12 @@ export async function officeToMarkdown(bytes: Uint8Array, name: string, options:
 		if (left) notes.push(phrase('{count} hidden object(s) were left out.', { count: left }));
 	} else if (root === 'x:workbook') {
 		writer = new MarkdownWriter({ folder, has });
-		const { blocks, hidden, lines, unknown } = await readSheets(pkg, options.hidden);
+		const { blocks, hidden, lines, unknown, plainly } = await readSheets(pkg, options.hidden);
 		markdown = writer.document(blocks);
 		if (hidden) notes.push(phrase('{count} hidden sheet(s) were left out.', { count: hidden }));
 		if (lines) notes.push(phrase('{count} hidden row(s) and column(s) were left out.', { count: lines }));
 		if (unknown) notes.push(phrase('{count} formula(s) have no saved result, so their cells are empty. Save the file in Excel to include them.', { count: unknown }));
+		if (plainly) notes.push(phrase('{count} cell(s) have a number format that can’t be read here, so they show a plain number, even for dates. Check them in Excel.', { count: plainly }));
 	} else throw new ToolError(phrase('“{name}” isn’t a Word, PowerPoint or Excel file.', { name }), 'Choose a DOCX, PPTX or XLSX file.');
 	const { objects } = writer;
 	if (!markdown.trim())
@@ -491,6 +511,8 @@ interface Sheets {
 	lines: number;
 	/** Formulas without a saved result. */
 	unknown: number;
+	/** Cells whose number format couldn't be read, so that they show a plain number. */
+	plainly: number;
 }
 
 async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
@@ -504,6 +526,7 @@ async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 	let hidden = 0;
 	let lines = 0;
 	let unknown = 0;
+	let plainly = 0;
 	let cells = 0;
 	for (const name of book.SheetNames) {
 		const { part, hidden: away } = parts.get(name) ?? {};
@@ -529,7 +552,7 @@ async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 						if (cell && !columns.has(c) && cellText(cell, XLSX, date1904)) columns.add(c);
 						continue;
 					}
-					let text = cell ? cellText(cell, XLSX, date1904) : '';
+					let text = cell ? cellText(cell, XLSX, date1904, () => plainly++) : '';
 					if (cell?.f !== undefined && cell.v === 0 && part && (empty ??= unanswered(pkg.source(part))).has(XLSX.utils.encode_cell({ r, c }))) {
 						unknown++;
 						text = '';
@@ -556,37 +579,61 @@ async function readSheets(pkg: OfficePackage, all: boolean): Promise<Sheets> {
 			blocks.push(...drawingBlocks(anchor, pkg, drawing!));
 		}
 	}
-	return { blocks, hidden, lines, unknown };
+	return { blocks, hidden, lines, unknown, plainly };
 }
 
 /** Lakhs and crores: 12,34,567. */
 const INDIAN = /#{1,2}(?:,##)+,#(?:#0|##|00)/;
+/** The parts of a number format: text in quotes, signs with a mark in front of them, brackets, and everything else. */
+const FORMAT = /"[^"]*"|[\\_*].|\[[^\]]*\]|./gsu;
+/** Whatever stands between a number and its per cent sign. */
+const GAP = /([0#?])((?:"[^"]*"|[\\_].|\s)+)%/su;
+
+/** The part of the library that writes numbers, which its types leave open. */
+interface NumberFormats {
+	format(format: string, value: number, options?: { date1904: boolean }): string;
+	is_date(format: string): boolean;
+}
 
 /**
- * Number formats the library gives up on: Indian grouping, and signs such as ₹ outside quotes. Undefined for all
- * others.
+ * Number formats the library gives up on: Indian grouping, signs such as ₹ or ° outside quotes, points in dates such as
+ * dd.mm.yyyy, and a space before the per cent sign. Undefined for all others.
  */
-function formatNumber(value: number, format: string, SSF: { format(format: string, value: number, options?: object): string }, date1904: boolean): string | undefined {
-	const quoted = format.split('"').map((part, i) => (i % 2 ? part : part.replace(/\[[^\]]*\]|\\[^]|[^\0-\x7f]/g, (found) => (/^[^\0-\x7f]$/.test(found) ? `\\${found}` : found)))).join('"');
-	const indian = INDIAN.test(quoted);
-	if (!indian && quoted === format) return undefined;
-	const text = SSF.format(quoted.replace(new RegExp(INDIAN, 'g'), '#,##0'), value, { date1904 });
+function formatNumber(value: number, format: string, SSF: NumberFormats, date1904: boolean): string | undefined {
+	const [, , between] = GAP.exec(format) ?? [];
+	const gap = (between?.match(FORMAT) ?? []).map((part) => (part.startsWith('"') ? part.slice(1, -1) : part.startsWith('_') ? ' ' : part.at(-1)!)).join('');
+	const isDate = SSF.is_date(format);
+	const parts = format.replace(new RegExp(GAP, 'gsu'), '$1%').match(FORMAT) ?? [];
+	// A point followed by 0 is for fractions of a second.
+	const known = parts.map((part, i) => (/^[^\0-\x7f]$/u.test(part) || (isDate ? part === '.' && parts[i + 1] !== '0' : /^[CFI-LNOQRT-Zn]$/.test(part)) ? `\\${part}` : part)).join('');
+	const indian = INDIAN.test(known);
+	if (!indian && known === format) return undefined;
+	const text = SSF.format(known.replace(new RegExp(INDIAN, 'g'), '#,##0'), value, { date1904 }).replace('%', `${gap}%`);
 	return (indian ? text.replace(/\d{1,3}(?:,\d{3})+/, (digits) => digits.replace(/,/g, '').replace(/\B(?=(?:\d{2})*\d{3}$)/g, ',')) : text).trim();
 }
 
-function cellText(cell: import('xlsx').CellObject, XLSX: typeof import('xlsx'), date1904: boolean): string {
+/** What a cell shows. `plainly` is called when its number format can't be read, so that the number stands on its own. */
+function cellText(cell: import('xlsx').CellObject, XLSX: typeof import('xlsx'), date1904: boolean, plainly?: () => void): string {
 	if (cell.t === 'z' || cell.v === undefined || cell.v === null) return '';
 	const format = String(cell.z ?? 'General');
 	if (typeof cell.v === 'number' && cell.t === 'n') {
 		// Excel shortens long numbers to fit the column, which would ruin a phone number or an ID.
-		if (format === 'General' || format === '@') return String(Number(cell.v.toPrecision(15)));
+		const bare = String(Number(cell.v.toPrecision(15)));
+		if (format === 'General' || format === '@') return bare;
 		if (format === 'm/d/yy h:mm') return XLSX.SSF.format('yyyy-mm-dd hh:mm', cell.v, { date1904 });
+		let own: string | undefined;
 		try {
-			const own = formatNumber(cell.v, format, XLSX.SSF, date1904);
-			if (own !== undefined) return own;
+			// The library drops the words beside a number in the general format.
+			if (!/general.*["\\]|["\\].*general/i.test(format)) own = formatNumber(cell.v, format, XLSX.SSF, date1904) ?? cell.w;
 		} catch {
-			// As the library shows it.
+			// Shown as it is.
 		}
+		// Nor can it write dates before 1900.
+		if (own === undefined || (!own && XLSX.SSF.is_date(format))) {
+			plainly?.();
+			return bare;
+		}
+		return own.trim();
 	}
 	return (cell.w ?? XLSX.utils.format_cell(cell)).trim();
 }
