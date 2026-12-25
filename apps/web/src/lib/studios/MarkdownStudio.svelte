@@ -288,7 +288,7 @@ ${body}
 		<div class="actions" role="group" aria-label={tr('Save')}>
 			<Button size="sm" icon="download" onclick={saveMarkdown}>Markdown</Button>
 			<Button size="sm" icon="download" onclick={saveHtml}>HTML</Button>
-			<Button size="sm" icon="download" onclick={saveWord} {busy}>{tr('Word')}</Button>
+			<Button size="sm" icon="download" onclick={saveWord} {busy}>{tr('Word document')}</Button>
 			<Button size="sm" icon="printer" onclick={printPdf}>{tr('Print or PDF')}</Button>
 		</div>
 	</div>

@@ -119,7 +119,7 @@
 					<dt>
 						{#if r.id === 'custom'}
 							<label class="custom">
-								{tr('Base')}
+								{tr('Number base')}
 								<input
 									class="input mono"
 									type="number"

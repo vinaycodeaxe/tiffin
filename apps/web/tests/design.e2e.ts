@@ -104,9 +104,9 @@ test.describe('creator tools', () => {
 		await expect(page.getByRole('button', { name: 'Download PNG' })).toBeDisabled();
 		await page.getByLabel('Width (px)').fill('320');
 		await page.getByLabel('Height (px)').fill('256');
-		await page.getByLabel('Start HEX').fill('#123');
+		await page.getByLabel('Start colour HEX').fill('#123');
 		await expect(page.getByRole('button', { name: 'Copy CSS' })).toBeDisabled();
-		await page.getByLabel('Start HEX').fill('#142cff');
+		await page.getByLabel('Start colour HEX').fill('#142cff');
 		await page.getByRole('slider', { name: 'Stop position' }).press('ArrowLeft');
 		await showToolShortcuts(page);
 		await expectAccessible(page);

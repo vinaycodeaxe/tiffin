@@ -44,7 +44,7 @@ export function staticPreview(lang: Lang, source: string): Block[] {
 			data = JSON.parse(text);
 		} catch (e) {
 			if (!(e instanceof SyntaxError)) throw e;
-			throw new ToolError('Invalid JSON. Use Format to locate the problem.');
+			throw new ToolError('Invalid JSON. Use Format code to locate the problem.');
 		}
 		if (!data || typeof data !== 'object' || Array.isArray(data)) throw new ToolError('Use one flat JSON object.');
 		for (const [label, value] of Object.entries(data)) {

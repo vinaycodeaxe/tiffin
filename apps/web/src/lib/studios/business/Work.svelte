@@ -99,7 +99,7 @@
 			<Table
 				{code}
 				label={tr('Gross pay by period')}
-				columns={['Period', 'Base', 'Commission', uiLabel('Gross')]}
+				columns={['Period', uiLabel('Base pay'), 'Commission', uiLabel('Gross')]}
 				rows={r.rows.map((row) => [row.period, row.salary, row.commission, row.gross])}
 			/>
 			<p class="hint muted">

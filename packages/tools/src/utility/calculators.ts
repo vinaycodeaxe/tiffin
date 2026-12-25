@@ -250,7 +250,7 @@ export const draw = defineTool({
 	ui: 'draw',
 	seo: {
 		answer: 'Draw random numbers in an inclusive range or sample entries from a list. Choose whether picks can repeat, or shuffle the whole list.',
-		steps: ['Choose numbers, list, shuffle, dice or coin.', 'Set the number of picks and options for that draw.', 'Press Draw to generate a fresh result locally.'],
+		steps: ['Choose numbers, list, shuffle, dice or coin.', 'Set the number of picks and options for that draw.', 'Press Pick at random, Shuffle, Roll or Flip to generate a fresh result locally.'],
 		limits: ['Up to 1000 results per draw. Nothing is saved when you leave.']
 	}
 });

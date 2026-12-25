@@ -97,7 +97,7 @@ describe('cron', () => {
 		expect(say('0 0 1 * *')).toBe('At 00:00, on day 1 of the month');
 		expect(say('0 18 L * *')).toBe('At 18:00, on the last day of the month');
 		expect(say('0 10 * * 5L')).toBe('At 10:00, on the last Friday of the month');
-		expect(say('0 10 * * 1#2')).toBe('At 10:00, on the second Monday of the month');
+		expect(say('0 10 * * 1#2')).toBe('At 10:00, on the 2nd Monday of the month');
 		expect(say('0 0 1 */3 *')).toBe('At 00:00, on day 1 of the month, every 3 months');
 		expect(say('0 12 1 * 1')).toBe('At 12:00, on day 1 of the month, or on Monday');
 		expect(say('*/30 * * * * *')).toBe('Every 30 seconds');

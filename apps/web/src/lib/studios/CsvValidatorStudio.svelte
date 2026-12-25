@@ -56,7 +56,9 @@
 				<div class="scroll" role="region" aria-label={tr('Record problems')} tabindex="0">
 					<table aria-label={tr('Problems')}>
 						<thead>
-							<tr><th scope="col">{tr('Record')}</th><th scope="col">{tr('Problem')}</th></tr>
+							<tr>
+								<th scope="col">{tr('Record number')}</th><th scope="col">{tr('Problem')}</th>
+							</tr>
 						</thead>
 						<tbody>
 							{#each result.problems as problem, i (i)}

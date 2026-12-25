@@ -18,8 +18,8 @@ export const scenes = [
 		fields: [
 			{ name: uiLabel('Booth'), values: ['Prints', 'Plants'], hide: false, why: 'These are the public booth names.' },
 			{ name: 'Phone', values: ['555-0102', '555-0115'], hide: true, why: 'The volunteers did not agree to publish their personal numbers.' },
-			{ name: uiLabel('Home address'), values: ['6 Kite Row', '9 Petal Way'], hide: true, why: 'Home addresses are not fair locations.' },
-			{ name: uiLabel('Opens'), values: ['09:00', '10:00'], hide: false, why: 'Opening times are part of the public schedule.' }
+			{ name: uiLabel('Home address'), values: ['6 Kite Row', '9 Petal Way'], hide: true, why: 'A home address shows where a volunteer lives.' },
+			{ name: uiLabel('Opening time'), values: ['09:00', '10:00'], hide: false, why: 'Opening times are part of the public schedule.' }
 		]
 	}
 ];

@@ -34,7 +34,7 @@ New file types need an entry in `contentTypes` (`apps/web/security.config.js`), 
 
 ## Interface languages
 
-Use `tr('Remove {name}', { name: file.name })` from `#lib/i18n/messages.svelte.js` where Svelte renders app-owned text, including accessible names. English copy is the key. Keep user input, file names, output data, commands, option values and route slugs out of lookups. Translate metadata at display time, not by changing the tool or recipe object. Use `uiLabel('…')` from `@tiffin/core` to mark deferred labels outside the usual metadata fields.
+Use `tr('Remove {name}', { name: file.name })` from `#lib/i18n/messages.svelte.js` where Svelte renders app-owned text, including accessible names. English copy is the key, so a word with two meanings gets one translation. Name the meaning instead: “Bank branch”, not “Branch”, which is also a Git term. Keep user input, file names, output data, commands, option values and route slugs out of lookups. Translate metadata at display time, not by changing the tool or recipe object. Use `uiLabel('…')` from `@tiffin/core` to mark deferred labels outside the usual metadata fields. Mark each one, even if another screen already uses the same word.
 
 For dynamic errors, hints and progress that can cross worker boundaries or outlive a language change, send `phrase('Page {index} of {count}', { index, count })` from `@tiffin/core`. Only nested `phrase()` values are translated; other arguments are inserted verbatim. Keep `Error.message` for diagnostics and use `messageDetail(error)` or `messageDescription(error)` (including a tool hint) for display.
 

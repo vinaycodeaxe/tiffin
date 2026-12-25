@@ -380,7 +380,7 @@
 		<section class="card" aria-label={tr('Recorder')}>
 			{#if phase === 'idle'}
 				<Segmented
-					label={tr('Record')}
+					label={tr('What to capture')}
 					bind:value={source}
 					options={[
 						...(canScreen ? [{ value: 'screen', label: 'Screen', icon: 'monitor' }] : []),
@@ -411,7 +411,7 @@
 				<div class="row">
 					{#if phase === 'idle' || phase === 'starting'}
 						<Button icon="circle-dot" onclick={start} disabled={phase === 'starting'}>
-							{phase === 'starting' ? tr('Waiting for permission…') : tr('Record')}
+							{phase === 'starting' ? tr('Waiting for permission…') : tr('Start recording')}
 						</Button>
 					{:else}
 						<Button icon="square" onclick={stop} disabled={phase === 'saving'}>

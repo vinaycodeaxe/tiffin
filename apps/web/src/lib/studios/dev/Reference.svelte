@@ -33,7 +33,7 @@
 					[uiLabel('Working tree'), uiLabel('The files you can edit now.')],
 					[uiLabel('Stage'), uiLabel('Select changes to include in the next commit.')],
 					[uiLabel('Commit'), uiLabel('A recorded snapshot with a description.')],
-					['Branch', uiLabel('A movable label for a line of work.')],
+					[uiLabel('Branch'), uiLabel('A movable label for a line of work.')],
 					[uiLabel('Diff'), uiLabel('The changes between two versions.')],
 					[uiLabel('Patch'), uiLabel('A text representation of a set of changes.')],
 					[uiLabel('Merge'), uiLabel('Combine lines of work.')],

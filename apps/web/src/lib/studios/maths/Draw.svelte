@@ -158,7 +158,7 @@
 					? tr('Roll')
 					: mode === 'coin'
 						? tr('Flip')
-						: tr('Draw')}
+						: tr('Pick at random')}
 		</Button>
 	{/snippet}
 	{#snippet results()}

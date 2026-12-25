@@ -134,7 +134,7 @@ test('plots real values around zero and breaks the line at a gap @smoke', async 
 	]);
 	const coloured = ([r, g, b]: number[]) => g! > r! + 50 && b! > r! + 50;
 	expect(bars.pixels.map(coloured)).toEqual([true, true, false, false, true, false]);
-	await page.getByRole('radio', { name: 'Bar' }).press('ArrowRight');
+	await page.getByRole('radio', { name: 'Bar chart' }).press('ArrowRight');
 	await expect(page.getByRole('img', { name: /Line chart: value by PrivateCell/ })).toBeVisible();
 	const line = await imagePixels(page, await save(page, 'PNG'), [
 		[273, 150],
@@ -150,7 +150,7 @@ test('plots real values around zero and breaks the line at a gap @smoke', async 
 	const key = 'tiffin:tool-settings:data.table-chart';
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe('{"chart":"line"}');
 	await page.reload();
-	await expect(page.getByRole('radio', { name: 'Line' })).toBeChecked();
+	await expect(page.getByRole('radio', { name: 'Line chart' })).toBeChecked();
 	await expect(editor(page)).toHaveValue('');
 	await button(page, 'Remove saved settings').click();
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();

@@ -43,7 +43,7 @@ export const layout = defineTool({
 	produces: pdf,
 	ui: 'pdf-layout',
 	seo: {
-		answer: 'Fit each page proportionally to A3, A4, A5, Letter or Legal, or keep its paper size and make space for binding.',
+		answer: 'Fit each page proportionally to A3, A4, A5, US Letter or US Legal, or keep its paper size and make space for binding.',
 		steps: ['Choose an unsigned PDF.', 'Set the margins and binding edge. Portrait and landscape pages keep their orientation.', 'Preview all pages from the reopened print copy, then download.'],
 		limits: [reviewLimit, 'Print copy only. Comments and interactive features are not included. This is not redaction.']
 	}
@@ -533,8 +533,8 @@ export const stamp = defineTool({
 		},
 		{ id: 'start', label: 'Start at', type: 'number', default: 1, min: 0, max: 100000, advanced: true },
 		{ id: 'watermark', label: 'Watermark text', type: 'text', default: '', placeholder: 'e.g. CONFIDENTIAL' },
-		{ id: 'header', label: 'Header', type: 'text', default: '', placeholder: 'e.g. Report · {date}', help: 'One line. Use {date}, {page}, {pages}, {seq} or {bates}. Custom fields need an unsigned, unlocked PDF up to 25 MB and 100 pages.' },
-		{ id: 'footer', label: 'Footer', type: 'text', default: '', placeholder: 'e.g. CASE-{bates}', help: 'Sequence and Bates numbers use Start at. Set the date and padding in More options.' },
+		{ id: 'header', label: 'Page header', type: 'text', default: '', placeholder: 'e.g. Report · {date}', help: 'One line. Use {date}, {page}, {pages}, {seq} or {bates}. Custom fields need an unsigned, unlocked PDF up to 25 MB and 100 pages.' },
+		{ id: 'footer', label: 'Page footer', type: 'text', default: '', placeholder: 'e.g. CASE-{bates}', help: 'Sequence and Bates numbers use Start at. Set the date and padding in More options.' },
 		{ id: 'date', label: 'Date for {date}', type: 'text', default: '', placeholder: 'YYYY-MM-DD', advanced: true, help: 'Blank uses the local date when run.' },
 		{ id: 'digits', label: 'Minimum Bates digits', type: 'number', default: 6, min: 1, max: 12, advanced: true },
 		{ id: 'opacity', label: 'Watermark opacity', type: 'range', default: 15, min: 5, max: 80, unit: '%', advanced: true },
@@ -1129,7 +1129,7 @@ export const scan = defineTool({
 		answer: 'Turn phone photos of documents, receipts and whiteboards into a clean PDF: each page is found, straightened, brightened (or made black & white) and saved in order — entirely on your device.',
 		steps: ['Take photos with your camera or drop existing ones.', 'Check the corners on each photo and drag any that are off.', 'Pick colour, greyscale or black & white and press Run.'],
 		limits: ['Edges are found best on a darker surface with the whole page in view. You can always drag the corners by hand.'],
-		faq: [{ q: 'Can I make the text searchable?', a: 'Yes — run OCR PDF on the result, or use the “Scan & share” recipe, which does both.' }]
+		faq: [{ q: 'Can I make the text searchable?', a: 'Yes — run OCR PDF on the result, or use the “Scan → searchable PDF” recipe, which does both.' }]
 	}
 });
 

@@ -282,7 +282,7 @@ try {
 	const { roleNames, presets, formats } = await catalog('application');
 	const { alphabetNames, noteCategories } = await catalog('writing');
 	const { harmonies } = await catalog('design-palette');
-	const { states } = await catalog('component-css');
+	const { stateNames } = await catalog('component-css');
 	const { CURRENCIES, STATES } = await catalog('invoice');
 	const { scripts } = await catalog('unicode');
 	const { increments, parseVersion } = await catalog('semver');
@@ -296,7 +296,7 @@ try {
 		...alphabetNames,
 		...noteCategories,
 		...Object.keys(harmonies),
-		...states,
+		...Object.values(stateNames),
 		...CURRENCIES.map((c) => c.major[1]),
 		...STATES.map((s) => s.name),
 		...scripts.map((s) => s.name),

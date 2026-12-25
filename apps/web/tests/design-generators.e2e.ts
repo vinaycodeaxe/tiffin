@@ -145,7 +145,7 @@ test('dot and stripe tiles repeat at the chosen period and noise depends on its 
 		[238, 238, 238, 255]
 	]);
 	await accessibleStudio(page);
-	const pattern = page.getByRole('combobox', { name: 'Pattern' });
+	const pattern = page.getByRole('combobox', { name: 'Pattern style' });
 	await pattern.selectOption('stripes');
 	await page.getByLabel('Direction').selectOption('vertical');
 	const output = await css(page);

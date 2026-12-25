@@ -75,7 +75,7 @@ test('records the camera and hands the recording to another tool @smoke', async 
 		const mic = await page.getByText('Include my microphone').boundingBox();
 		expect(mic!.height).toBeGreaterThanOrEqual(44);
 	}
-	await page.getByRole('button', { name: 'Record', exact: true }).click();
+	await page.getByRole('button', { name: 'Start recording', exact: true }).click();
 	await expect(page.getByRole('timer', { name: 'Recording time' })).toBeVisible();
 	await page.waitForTimeout(2000);
 	await page.getByRole('button', { name: 'Stop', exact: true }).click();
@@ -172,7 +172,7 @@ test('hands a new camera recording to the redactor without shelving the original
 		'No recorder'
 	);
 	await page.getByRole('radio', { name: 'Camera' }).click();
-	await page.getByRole('button', { name: 'Record', exact: true }).click();
+	await page.getByRole('button', { name: 'Start recording', exact: true }).click();
 	await expect(page.getByRole('timer')).toContainText('0:01');
 	await page.getByRole('button', { name: 'Stop', exact: true }).click();
 	await page

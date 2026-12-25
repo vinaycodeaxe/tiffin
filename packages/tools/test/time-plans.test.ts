@@ -41,8 +41,8 @@ describe('pace and clocks', () => {
 
 	it('jumps to the actual phase, never adds a final rest, and stops at zero', () => {
 		const plan = clockPlan('rounds', '2s', '1s', '4');
-		expect(clockReading(plan, 2000)).toEqual({ label: 'Rest · round 1 of 4', ms: 1000, done: false });
-		expect(clockReading(plan, 9500)).toEqual({ label: 'Focus · round 4 of 4', ms: 1500, done: false });
+		expect(clockReading(plan, 2000)).toEqual({ label: 'Rest time · round 1 of 4', ms: 1000, done: false });
+		expect(clockReading(plan, 9500)).toEqual({ label: 'Focus time · round 4 of 4', ms: 1500, done: false });
 		expect(clockReading(plan, 11000)).toMatchObject({ ms: 0, done: true });
 		expect(clockReading(clockPlan('countdown', '5s', '', ''), 99999)).toMatchObject({ ms: 0, done: true });
 		expect(clockReading(clockPlan('stopwatch', '', '', ''), 99999)).toMatchObject({ ms: 99999, done: false });

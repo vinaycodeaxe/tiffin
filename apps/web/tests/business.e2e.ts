@@ -132,7 +132,7 @@ test(
 	async ({ page }) => {
 		await open(page, 'pricing-calculator');
 		await fill(inputs(page), { 'Cost per unit': '80', 'Selling price': '100' });
-		await expect(value(page, 'Margin')).toHaveText('20%');
+		await expect(value(page, 'Profit margin')).toHaveText('20%');
 		await expect(value(page, 'Markup')).toHaveText('25%');
 		await select(page, 'Solve for').selectOption('price');
 		await field(page, 'Target margin (%)').fill('100');

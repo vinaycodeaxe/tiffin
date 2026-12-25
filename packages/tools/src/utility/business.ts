@@ -42,7 +42,7 @@ export const pricing = defineTool({
 	seo: {
 		answer: 'See what a sale earns after cost, or find the minimum selling price or maximum unit cost for a target percentage.',
 		steps: ['Choose the figure to find.', 'Enter known amounts and, if needed, a target margin or markup.', 'Check the profit and both percentages after rounding.'],
-		limits: ['Margin uses the selling price. Markup uses cost. A percentage with a zero denominator is undefined.']
+		limits: ['Profit margin uses the selling price. Markup uses cost. A percentage with a zero denominator is undefined.']
 	}
 });
 

@@ -467,8 +467,8 @@ test('page duplication, sequence fields and dated headers reopen with rotated pa
 	await page.waitForLoadState('networkidle');
 	await page.goto('tools/watermark-page-numbers');
 	await input(page).setInputFiles(pdfFile('private-copy.pdf', duplicate));
-	await page.getByLabel('Header', { exact: true }).fill('LocalOnly {date}');
-	await page.getByRole('textbox', { name: 'Footer', exact: true }).fill('FILE-{bates}');
+	await page.getByLabel('Page header', { exact: true }).fill('LocalOnly {date}');
+	await page.getByRole('textbox', { name: 'Page footer', exact: true }).fill('FILE-{bates}');
 	await button(page, /^More options/).click();
 	await page.getByLabel('Start at').fill('99');
 	await page.getByLabel('Date for').fill('2024-02-29');
@@ -480,7 +480,7 @@ test('page duplication, sequence fields and dated headers reopen with rotated pa
 	expect((await PDFDocument.load(stamped)).getPage(2).getRotation().angle).toBe(90);
 	await expect(results(page).getByText('Save as recipe')).toHaveCount(0);
 	await button(page, 'Clear').click();
-	await expect(page.getByLabel('Header', { exact: true })).toHaveValue('');
+	await expect(page.getByLabel('Page header', { exact: true })).toHaveValue('');
 });
 
 test('PDF workflows export a displayed region and inert text-layer HTML and counts', async ({

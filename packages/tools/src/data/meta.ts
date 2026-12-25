@@ -402,7 +402,7 @@ export const jsonStudio = defineTool({
 	seo: {
 		answer: 'A private JSON workbench: validate with precise errors, browse a collapsible tree, format, sort and convert to YAML or CSV.',
 		steps: ['Paste or drop JSON.', 'Explore the tree, or choose Transform to flatten, expand, escape, unescape or query literal paths.', 'Copy or download the result.'],
-		limits: ['Transform keeps number tokens and rejects duplicate keys. Up to 1 MiB, 48 levels, 100,000 values and 1,000 query matches. Tree and Format use browser numbers; CSV is not a reversible format.']
+		limits: ['Transform keeps number tokens and rejects duplicate keys. Up to 1 MiB, 48 levels, 100,000 values and 1,000 query matches. The Tree and Formatted views use browser numbers; CSV is not a reversible format.']
 	}
 });
 
@@ -555,7 +555,7 @@ export const tableChart = defineTool({
 	seo: {
 		title: 'Chart maker — bar and line charts from a CSV table',
 		answer: 'Make a bar or line chart from a CSV or TSV table. See the values beside the chart, including negative numbers and gaps, and download a PNG.',
-		steps: ['Paste a table or choose a file with headings.', 'Select the label and value columns, then choose Bar or Line.', 'Check the values and download the chart.'],
+		steps: ['Paste a table or choose a file with headings.', 'Select the label and value columns, then choose Bar chart or Line chart.', 'Check the values and download the chart.'],
 		limits: ['Up to 200 rows. Missing and non-numeric values leave gaps instead of turning into zero.']
 	}
 });
