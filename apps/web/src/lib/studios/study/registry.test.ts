@@ -4,7 +4,7 @@ import { compatibleTools, searchTools } from '#lib/registry.js';
 it('finds the study, form and money tools by the words people use, and keeps earlier tools first for theirs', () => {
 	for (const [id, queries] of [
 		['text.typing', ['typing speed test', 'hindi typing test', 'wpm']],
-		['text.handwriting', ['handwriting generator', 'typed text to handwriting', 'ruled paper']],
+		['text.handwriting', ['handwriting generator', 'typed text to handwriting', 'hindi handwriting']],
 		['image.name-date', ['name and date on photo', 'date on photo', 'photo with name and date']],
 		['calc.cgpa', ['cgpa to percentage', 'sgpa calculator', 'gpa calculator']],
 		['calc.attendance', ['75 attendance', 'bunk calculator', 'attendance percentage']],

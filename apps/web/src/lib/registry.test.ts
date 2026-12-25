@@ -160,11 +160,11 @@ it('finds the spreadsheet, database, email, contact and calendar tools by what p
 		],
 		'data.compare-sheets': ['compare excel files', 'excel diff', 'compare two excel sheets'],
 		'data.split-sheet': ['split excel file', 'split csv', 'split excel sheet into multiple files'],
-		'data.sqlite': ['open db file', 'sqlite viewer', 'db viewer', 'sqlite to csv'],
+		'data.sqlite': ['sqlite', 'db', 'open db file', 'db viewer', 'sqlite to csv'],
 		'data.parquet': ['open parquet file', 'parquet to csv', 'parquet viewer'],
-		'data.contacts': ['vcf to csv', 'csv to vcf', 'vcf to excel', 'open vcf file'],
-		'archive.email': ['open eml file', 'open msg file', 'eml to pdf', 'msg viewer'],
-		'utility.calendar': ['ics file', 'csv to ics', 'create ics', 'open ics file']
+		'data.contacts': ['contacts', 'vcf to csv', 'csv to vcf', 'vcf to excel'],
+		'archive.email': ['email', 'eml', 'open msg file', 'eml to pdf', 'msg viewer'],
+		'utility.calendar': ['calendar', 'ics', 'csv to ics', 'open ics file']
 	};
 	for (const [id, queries] of Object.entries(jobs))
 		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
@@ -197,6 +197,23 @@ it('distinguishes timed covers, spatial crops, retiming and trim for single supp
 		expect(suggest('video/webm', 'video/webm').tools).not.toContain(id);
 		expect(suggest('video/x-matroska').tools).not.toContain(id);
 	}
+});
+
+it('finds the PDF repair, form, letterhead, bookmark and Word tools by what people type', () => {
+	for (const [id, queries] of [
+		['pdf.repair', ['repair pdf', 'fix pdf', 'corrupt pdf', 'damaged pdf', 'pdf won’t open']],
+		['pdf.form-maker', ['form', 'pdf form', 'fillable pdf', 'make pdf fillable']],
+		['pdf.print-colours', ['black and white pdf', 'grayscale pdf', 'invert pdf colors']],
+		['pdf.letterhead', ['letterhead', 'company letterhead', 'overlay pdf']],
+		['pdf.bookmarks', ['bookmark', 'add bookmarks to pdf', 'pdf outline']],
+		['office.compare-word', ['compare word', 'compare docx', 'docx diff', 'redline']],
+		['office.to-markdown', ['word to markdown', 'docx to md', 'excel to markdown']],
+		// The tools that had these jobs before keep them.
+		['pdf.edit-sign', ['fill pdf form', 'sign pdf']],
+		['pdf.compare', ['compare pdf']],
+		['pdf.to-markdown', ['pdf to markdown', 'markdown']]
+	] as const)
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
 });
 
 it('finds the video and music studios by what people want to do', () => {
@@ -233,12 +250,15 @@ it('finds everyday, inspection and conversion tools by the words people use', ()
 		['bigha to acre', 'calc.land'],
 		['katha', 'calc.land'],
 		['dead pixel test', 'utility.screen-test'],
+		['keyboard', 'utility.keyboard-test'],
 		['keys not working', 'utility.keyboard-test'],
 		['best time to meet', 'utility.meeting'],
 		['gmail signature', 'utility.email-signature'],
 		['how many tiles', 'calc.paint-tiles'],
 		['spell check', 'text.grammar'],
+		['notes', 'text.notepad'],
 		['notepad', 'text.notepad'],
+		['pdf notes', 'pdf.annotate'],
 		['HAR file sanitizer', 'security.har'],
 		['decode ssl certificate', 'security.certificate'],
 		['der to pem', 'security.certificate'],

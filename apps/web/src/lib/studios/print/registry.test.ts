@@ -11,14 +11,14 @@ it('finds the print and classroom tools by what people call them', () => {
 	for (const [id, queries] of [
 		[
 			'utility.paper',
-			['graph paper', 'printable graph paper', 'lined paper', 'dot grid', 'isometric paper']
+			['graph paper', 'printable graph paper', 'lined paper', 'ruled paper', 'dot grid']
 		],
-		['utility.paper', ['blank sheet music', 'handwriting paper', 'Hindi handwriting']],
+		['utility.paper', ['isometric paper', 'blank sheet music', 'Hindi handwriting practice']],
 		['utility.word-search', ['word search', 'word search generator', 'word find', 'puzzle maker']],
 		['pdf.poster', ['poster', 'print poster', 'print on multiple pages', 'poster printer']],
 		[
 			'utility.certificates',
-			['certificate maker', 'bulk certificate maker', 'mail merge', 'certificate from excel']
+			['certificate', 'certificate maker', 'mail merge', 'certificate from excel']
 		],
 		['utility.flashcards', ['flash cards', 'flashcard maker', 'study cards', 'revision cards']],
 		// Neighbours keep their own names.

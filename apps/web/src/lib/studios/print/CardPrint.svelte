@@ -6,13 +6,13 @@
 		type Card,
 		type CardStyle
 	} from '@tiffin/tools/lib/flashcards';
+	import { fileTitle } from '@tiffin/tools/lib/names';
 	import type { PageArt } from '@tiffin/tools/lib/page-art';
 	import { makeFile, u8Part } from '@tiffin/tools/lib/util';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { assetUrl } from '#lib/paths.js';
 	import BuildDownload from '../design/BuildDownload.svelte';
 	import ActualSize from './ActualSize.svelte';
-	import { fileStem } from './file-stem.js';
 	import { homePaper } from './home-paper.js';
 	import PageView from './PageView.svelte';
 	import { showPrintFonts } from './preview-fonts.js';
@@ -66,7 +66,7 @@
 	async function build() {
 		const { cardsPdf } = await import('@tiffin/tools/lib/flashcard-pdf');
 		const bytes = await cardsPdf(cards, style, { assetUrl });
-		return makeFile(`${fileStem(name, 'flashcards')}.pdf`, 'application/pdf', u8Part(bytes));
+		return makeFile(`${fileTitle(name, 'flashcards')}.pdf`, 'application/pdf', u8Part(bytes));
 	}
 </script>
 

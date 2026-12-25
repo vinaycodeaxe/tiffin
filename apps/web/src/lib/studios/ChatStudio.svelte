@@ -21,6 +21,7 @@
 		type MediaKind
 	} from '@tiffin/tools/lib/chat-export';
 	import { chatPdf } from '@tiffin/tools/lib/chat-pdf';
+	import { fileTitle } from '@tiffin/tools/lib/names';
 	import { closePdfjs, openPdfjs } from '@tiffin/tools/lib/pdfjs';
 	import { throwIfAborted, u8Part } from '@tiffin/tools/lib/util';
 	import { openZip, type OpenZip } from '@tiffin/tools/lib/zip';
@@ -252,13 +253,8 @@
 			);
 			throwIfAborted(signal);
 			status = 'Opening the PDF to check it…';
-			const name =
-				title
-					.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ')
-					.trim()
-					.slice(0, 80) || 'chat';
 			const type = 'application/pdf';
-			const file = { name: `${name}.pdf`, type, blob: new Blob([u8Part(bytes)], { type }) };
+			const file = { name: `${fileTitle(title, 'chat')}.pdf`, type, blob: new Blob([u8Part(bytes)], { type }) };
 			const doc = await openPdfjs(bytes, file.name, assetUrl, undefined, { signal });
 			try {
 				const previews: Blob[] = [];

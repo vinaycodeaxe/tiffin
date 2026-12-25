@@ -9,7 +9,7 @@
 		emailText,
 		personText
 	} from '@tiffin/tools/lib/email-text';
-	import { portableName } from '@tiffin/tools/lib/names';
+	import { fileTitle, portableName } from '@tiffin/tools/lib/names';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
 	import { prepareSafeHtml, safeEmail, type SafeEmail } from '#lib/safe-html.js';
@@ -75,8 +75,7 @@
 				});
 	});
 	const base = $derived(
-		// Cut between characters, not inside an emoji.
-		portableName([...(message?.subject ?? '')].slice(0, 80).join('') || baseName(open?.file ?? ''))
+		fileTitle(message?.subject ?? '', portableName(baseName(open?.file ?? '')))
 	);
 
 	onMount(() => () => worker.close());

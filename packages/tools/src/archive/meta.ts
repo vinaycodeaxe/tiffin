@@ -180,7 +180,7 @@ export const email = defineTool({
 	title: 'Email file viewer',
 	summary: 'Open .eml and Outlook .msg files with their attachments. No email app needed.',
 	category: 'archive',
-	keywords: ['open eml file', 'open msg file', 'eml viewer', 'msg viewer', 'outlook message', 'eml to pdf', 'msg to pdf', 'msg to eml', 'email attachments', 'extract attachments', 'saved email', 'emlx'],
+	keywords: ['email', 'open eml file', 'open msg file', 'eml viewer', 'msg viewer', 'outlook message', 'eml to pdf', 'msg to pdf', 'msg to eml', 'email attachments', 'extract attachments', 'saved email', 'emlx'],
 	icon: 'mail-open',
 	kind: 'studio',
 	accepts: ['message/rfc822', 'application/vnd.ms-outlook'],

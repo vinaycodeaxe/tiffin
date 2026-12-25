@@ -1,6 +1,7 @@
 import { phrase, formatBytes, OFFICE_TYPES, renameFile, resolveParams, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
 import { INDIC_SCRIPTS, fontPath } from '../lib/fonts';
-import { paperForLocale, type Fit, type Orientation, type PageSetup, type Paper } from '../lib/office-layout';
+import type { Fit, Orientation, PageSetup, Paper } from '../lib/office-layout';
+import { paperForLocale } from '../lib/paper';
 import { cacheStore, chunkUrl, downloadChunks, downloadOffice, freeSpace, memoryStore, missingChunks, officeChunks, officeSize, pruneOldChunks, type ChunkStore, type PackChunk } from '../lib/office-pack';
 import { officeEnvironment, officeSupport } from '../lib/office-support';
 import { bool, makeFile, str, throwIfAborted } from '../lib/util';

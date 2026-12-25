@@ -1,5 +1,6 @@
 /** Rules for the Private notepad: titles, search, and moving notes in and out of the browser. Storage is the app's. */
 import { phrase, ToolError } from '@tiffin/core';
+import { fileTitle } from './names';
 
 export interface Note {
 	id: string;
@@ -62,11 +63,7 @@ export function exportNotes(notes: readonly Note[], now = Date.now()): string {
 	return `${JSON.stringify({ format: FORMAT, version: 1, exported: iso(now), notes: sortNotes(notes).map((n) => ({ text: n.text, created: iso(n.created), updated: iso(n.updated), pinned: n.pinned })) }, null, 2)}\n`;
 }
 
-/** A file name people can recognise, safe on every system. */
-export function noteFileName(note: Pick<Note, 'text'>): string {
-	const name = noteTitle(note).replace(/[\\/:*?"<>|\p{C}…]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '').replace(/[\uD800-\uDBFF]$/, '');
-	return `${/^(?:con|prn|aux|nul|com\d|lpt\d)$/i.test(name) || !name ? 'note' : name}.txt`;
-}
+export const noteFileName = (note: Pick<Note, 'text'>) => `${fileTitle(noteTitle(note).replace(/…$/, ''), 'note')}.txt`;
 
 /** Notes in a file: a backup made here, or any text file as one note. Notes with the same text aren't added twice. */
 export function importNotes(existing: readonly Note[], fileName: string, source: string, now = Date.now()): { notes: Note[]; skipped: number } {

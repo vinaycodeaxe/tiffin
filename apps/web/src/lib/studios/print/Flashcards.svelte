@@ -12,6 +12,7 @@
 		type CardSeparator
 	} from '@tiffin/tools/lib/flashcards';
 	import { readListFile } from '@tiffin/tools/lib/list-table';
+	import { fileTitle } from '@tiffin/tools/lib/names';
 	import { maxCards } from '@tiffin/tools/lib/print-limits';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { fileError } from '#lib/files.js';
@@ -33,7 +34,6 @@
 	import Workspace from '../publishing/Workspace.svelte';
 	import CardPrint from './CardPrint.svelte';
 	import CardStudy from './CardStudy.svelte';
-	import { fileStem } from './file-stem.js';
 
 	let { takeFiles, accept }: { takeFiles: () => TFile[]; accept: string[] } = $props();
 	const downloads = studioDownloads();
@@ -173,7 +173,7 @@
 	}
 
 	function exportCsv() {
-		const file = `${fileStem(name, 'flashcards')}.csv`;
+		const file = `${fileTitle(name, 'flashcards')}.csv`;
 		// A byte order mark, or Excel reads the text as another alphabet.
 		downloads.save(makeFile(file, 'text/csv', `\ufeff${cardsCsv(cards)}`));
 	}

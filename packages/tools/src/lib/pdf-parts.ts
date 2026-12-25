@@ -1,6 +1,6 @@
 /** Splitting a PDF, on paper: which pages go into which file, and what the files are called. Pure, no PDF library. */
 import { parsePageRanges, renameFile } from '@tiffin/core';
-import { graphemes } from './wrap';
+import { fileTitle } from './names';
 
 export interface Bookmark {
 	title: string;
@@ -129,17 +129,6 @@ export async function packPages<T extends { length: number }>(
 }
 
 // ── Names ──────────────────────────────────────────────────────────────────
-
-/** A bookmark's title as part of a file name that every system accepts. */
-export function fileTitle(title: string): string {
-	const clean = title
-		.normalize('NFC')
-		.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ')
-		.replace(/[\\/:*?"<>|]+/g, '-')
-		.replace(/\s+/g, ' ')
-		.trim();
-	return graphemes(clean).slice(0, 60).join('').replace(/^[\s.-]+|[\s.-]+$/g, '');
-}
 
 /** "p4" or "p4-9", as Organize pages names its parts; the first and last page of a list with gaps. */
 const pageLabel = (pages: number[]) => (pages.length === 1 ? `p${pages[0]! + 1}` : `p${pages[0]! + 1}-${pages.at(-1)! + 1}`);

@@ -4,7 +4,8 @@ import { bytes, ctx, file, pdfLines } from './helpers';
 import { run as organize } from '../src/pdf/pages.run';
 import { run as split } from '../src/pdf/split.run';
 import { sizeTarget } from '../src/lib/byte-limits';
-import { blankParts, bookmarkParts, everyParts, fileTitle, leftOut, packPages, partName, rangeParts } from '../src/lib/pdf-parts';
+import { fileTitle } from '../src/lib/names';
+import { blankParts, bookmarkParts, everyParts, leftOut, packPages, partName, rangeParts } from '../src/lib/pdf-parts';
 import { PageCopier, removePages, topBookmarks } from '../src/lib/pdf-split';
 
 const n = PDFName.of;
@@ -172,9 +173,10 @@ describe('bookmarks', () => {
 	});
 
 	it('turns titles into file names every system accepts', () => {
-		expect(fileTitle('1/2: “What?” <a|b> \u202e\n')).toBe('1-2- “What-” -a-b');
+		expect(fileTitle('1/2: “What?” <a|b> \u202e\n')).toBe('1-2 “What” a-b');
 		expect(fileTitle(' ..Notes.. ')).toBe('Notes');
 		expect(fileTitle('???')).toBe('');
+		expect(fileTitle('con', 'notes')).toBe('notes');
 		// Cut between letters, never inside a conjunct.
 		expect([...fileTitle('क्षत्रिय '.repeat(30))].length).toBeLessThan(200);
 		expect(partName('scan', { pages: [2, 3, 4] }, 0, 12, 'pages')).toBe('scan-p3-5.pdf');

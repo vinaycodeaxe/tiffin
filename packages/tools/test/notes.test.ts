@@ -74,9 +74,9 @@ describe('Private notepad', () => {
 	});
 
 	it('makes file names every system accepts', () => {
-		expect(noteFileName({ text: '# Trip: Goa/Pune?\nmore' })).toBe('Trip Goa Pune.txt');
+		expect(noteFileName({ text: '# Trip: Goa/Pune?\nmore' })).toBe('Trip Goa-Pune.txt');
 		expect(noteFileName({ text: 'यात्रा' })).toBe('यात्रा.txt');
 		for (const text of ['', '...', 'CON', '???', '\u202Etxt.exe\u0000'.slice(0, 1)]) expect(noteFileName({ text })).toBe('note.txt');
-		expect(noteFileName({ text: `${'a'.repeat(59)}🍱 b` })).toBe(`${'a'.repeat(59)}.txt`);
+		expect(noteFileName({ text: `${'a'.repeat(59)}🍱 b` })).toBe(`${'a'.repeat(59)}🍱.txt`);
 	});
 });

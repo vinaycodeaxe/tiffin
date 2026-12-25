@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { ToolError, type TFile, type UiMessage } from '@tiffin/core';
+	import { fileTitle } from '@tiffin/tools/lib/names';
 	import { makeFile, u8Part } from '@tiffin/tools/lib/util';
 	import {
 		directions,
@@ -21,7 +22,6 @@
 	import BuildDownload from '../design/BuildDownload.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
 	import ActualSize from './ActualSize.svelte';
-	import { fileStem } from './file-stem.js';
 	import { homePaper } from './home-paper.js';
 	import PageView from './PageView.svelte';
 	import { showPrintFonts } from './preview-fonts.js';
@@ -128,7 +128,7 @@
 	async function build() {
 		const { puzzlePdf } = await sheetTools();
 		const bytes = await puzzlePdf(puzzle!, style, { assetUrl });
-		return makeFile(`${fileStem(title, 'word-search')}.pdf`, 'application/pdf', u8Part(bytes));
+		return makeFile(`${fileTitle(title, 'word-search')}.pdf`, 'application/pdf', u8Part(bytes));
 	}
 
 	function example(index: number) {
