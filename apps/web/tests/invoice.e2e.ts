@@ -169,6 +169,7 @@ test.describe('invoice generator', () => {
 
 		const other = await context.newPage();
 		await other.goto('privacy');
+		await expect(other.locator('html')).toHaveAttribute('data-ready', 'true');
 		await other.getByRole('button', { name: 'Erase everything' }).click();
 		await expect(other.getByText('Everything erased from this browser')).toBeVisible();
 		await page.getByRole('button', { name: 'Next code' }).click();
