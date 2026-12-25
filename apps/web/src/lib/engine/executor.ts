@@ -201,6 +201,7 @@ class WorkerPool {
 			this.release(slot);
 			throw new CancelledError();
 		}
+		hooks.onStart?.();
 		const id = this.nextId++;
 		return new Promise<TFile[]>((resolve, reject) => {
 			this.jobs.set(id, { resolve, reject, hooks, slot });
@@ -242,6 +243,7 @@ async function runMain(
 	params: Params,
 	hooks: JobHooks
 ): Promise<TFile[]> {
+	hooks.onStart?.();
 	try {
 		// The runners of tools that run on the page, loaded with the first such run rather than with the page.
 		const { mainRunners } = await import('@tiffin/tools/runners.main');

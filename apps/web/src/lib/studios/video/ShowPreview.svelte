@@ -130,15 +130,26 @@
 		return () => (current = false);
 	});
 
+	/** Apart from its volume, which changes while it plays: loading the song again would stop the preview. */
+	const file = $derived(music?.file);
 	$effect(() => {
-		if (!music) return;
-		const url = URL.createObjectURL(music.file.blob);
+		if (!file) return;
+		const url = URL.createObjectURL(file.blob);
 		songUrl = url;
 		return () => {
 			stop();
 			releaseMedia(song, url);
 			songUrl = '';
 		};
+	});
+
+	const repeats = $derived(music?.loop);
+	$effect(() => {
+		void repeats;
+		// Switched on, a song that has ended starts again. Switched off, one in its second round stops.
+		untrack(() => {
+			if (playing) cue();
+		});
 	});
 
 	function tune() {

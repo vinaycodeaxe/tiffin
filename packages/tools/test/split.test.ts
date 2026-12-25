@@ -97,6 +97,34 @@ describe('quick splitting', () => {
 		expect(logs[1]).toMatch(/slightly early/);
 	});
 
+	/** The clip's picture twice over, starting late and with a gap between, so that its key frames miss round times by a hair. */
+	async function twice(start: number, gap: number) {
+		const input = new M.Input({ source: new M.BlobSource(clip('mp4').blob), formats: M.ALL_FORMATS });
+		const track = (await input.getPrimaryVideoTrack())!;
+		const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
+		const source = new M.EncodedVideoPacketSource((await track.getCodec())!);
+		output.addVideoTrack(source);
+		await output.start();
+		const decoderConfig = (await track.getDecoderConfig()) ?? undefined;
+		for (const later of [start, start + 1.25 + gap])
+			for await (const packet of new M.EncodedPacketSink(track).packets()) await source.add(packet.clone({ timestamp: packet.timestamp + later }), { decoderConfig });
+		await output.finalize();
+		return file('late.mp4', 'video/mp4', output.target.buffer!);
+	}
+
+	it.each([
+		['quick', 0.092, 0],
+		['exact', 0, 0.0003],
+		['exact', 0.092, 0]
+	])('shows every picture once when a cut lands beside its key frame (%s, starting at %f s)', async (method, start, gap) => {
+		const source = await twice(start, gap);
+		const parts = await run([source], { by: 'parts', parts: 2, method }, ctx());
+		expect(parts).toHaveLength(2);
+		const pieces = await Promise.all(parts.map((p) => packets(p.blob)));
+		expect(pieces.map((p) => p.video.length)).toEqual([30, 30]);
+		expect(pieces.flatMap((p) => p.video.map((v) => v.data))).toEqual((await packets(source.blob)).video.map((v) => v.data));
+	});
+
 	it('leaves a short video in one part and says so', async () => {
 		const logs: string[] = [];
 		const parts = await run([clip('mp4')], { by: '30' }, ctx(logs));

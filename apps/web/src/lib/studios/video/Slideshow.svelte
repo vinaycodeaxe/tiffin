@@ -56,6 +56,8 @@
 	let result = $state.raw<TFile>();
 	let status = $state<UiMessage>('');
 	let error = $state<UiMessage>('');
+	/** Names of the files last added that a slideshow has no use for. */
+	let unused = $state.raw<string[]>([]);
 	let making = $state(false);
 	let preview = $state<{ show(index: number): void; pause(): void }>();
 	let list = $state<HTMLOListElement>();
@@ -93,6 +95,7 @@
 		const song = files.find((f) => f.type.startsWith('audio/'));
 		if (song) music = song;
 		const list = files.filter((f) => f.type.startsWith('image/'));
+		unused = files.filter((f) => f !== song && !list.includes(f)).map((f) => f.name);
 		if (!list.length) return;
 		if (photos.length + list.length > limits.photos)
 			return fail(
@@ -218,6 +221,7 @@
 	function clear() {
 		job.stop();
 		photos = [];
+		unused = [];
 		steady = undefined;
 		music = undefined;
 		musicSeconds = 0;
@@ -271,6 +275,16 @@
 			</DropZone>
 		</div>
 		{#if error}<p role="alert">{tr(error)}</p>{/if}
+		{#if unused.length}
+			<p class="tile" role="status">
+				{tr("{title} can't use {value}{value2}.", {
+					title: tr(tool.title),
+					value: unused.slice(0, 3).join(', '),
+					value2:
+						unused.length > 3 ? ' ' + tr('and {value} more', { value: unused.length - 3 }) : ''
+				})}
+			</p>
+		{/if}
 		{#if photos.length}
 			<div class="board">
 				<section class="card panel" aria-label={tr('Photos')}>

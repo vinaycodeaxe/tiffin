@@ -7,17 +7,20 @@ class Ui {
 	paletteOpen = $state(false);
 	/** Files waiting to be picked up by the next tool page (from Magic Drop / shelf). */
 	handoff = $state<string[]>([]);
-	private temporary?: { tool: string; files: TFile[] };
+	private temporary?: { tool: string; files: (TFile & { from?: string })[] };
 	updateReady = $state(false);
 
 	/**
 	 * The receiving tool claims temporary files during navigation, before its lazy import. Files that come from a
-	 * tool which keeps them off the shelf aren't put there on their way to the next one either.
+	 * tool which keeps them off the shelf aren't put there on their way to the next one either. Nor is what came of a
+	 * sample, which the next tool then treats as a sample too.
 	 */
 	async openWithFiles(href: string, files: TFile[], tool?: ToolMeta, from?: ToolMeta | string) {
 		const sender = typeof from === 'string' ? undefined : from;
-		const unshelved = [tool, sender].some((t) => t?.temporary || t?.privateWorkspace);
-		const transfer = tool && unshelved ? { tool: tool.id, files } : undefined;
+		const sample = from === 'sample';
+		const unshelved = sample || [tool, sender].some((t) => t?.temporary || t?.privateWorkspace);
+		const marked = sample ? files.map((f) => ({ ...f, from: 'sample' })) : files;
+		const transfer = tool && unshelved ? { tool: tool.id, files: marked } : undefined;
 		this.temporary = transfer;
 		this.handoff = transfer
 			? []

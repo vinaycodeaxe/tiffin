@@ -43,7 +43,7 @@
 	let files = $state<TFile[]>([]);
 	let target = $state<SizeTarget>();
 	let sample = $state(false);
-	/** The sample was made here: neither it nor its result goes on the shelf or into the stats. */
+	/** The sample was made here or in the tool before: neither it nor its result goes on the shelf or into the stats. */
 	let example = $state(false);
 	let preparing = $state(false);
 	let sampleError = $state<UiMessage | null>(null);
@@ -126,8 +126,10 @@
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
 		params = resolveParams(tool.params, {});
 		const transfer = ui.takeTemporary(tool.id);
-		if (transfer.length) addTFiles(transfer);
-		else if (!tool.privateWorkspace && ui.handoff.length) {
+		if (transfer.length) {
+			sample = example = transfer[0]?.from === 'sample';
+			addTFiles(transfer);
+		} else if (!tool.privateWorkspace && ui.handoff.length) {
 			const picked = shelf.get(ui.handoff);
 			sample = picked.length === 1 && picked[0]?.from === 'sample';
 			addTFiles(picked);
@@ -536,6 +538,7 @@
 					<Results
 						step={3}
 						{sample}
+						{example}
 						{target}
 						results={run.results}
 						{inputs}

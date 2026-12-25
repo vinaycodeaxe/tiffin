@@ -1,13 +1,6 @@
 import { onDestroy } from 'svelte';
-import {
-	ToolError,
-	uiLabel,
-	type Params,
-	type TFile,
-	type ToolMeta,
-	type UiMessage
-} from '@tiffin/core';
-import { executor } from '#lib/engine/executor.js';
+import { ToolError, type Params, type TFile, type ToolMeta, type UiMessage } from '@tiffin/core';
+import { runWatched } from '#lib/engine/watched.js';
 import { fileError } from '#lib/files.js';
 
 /** One task at a time in the tool's worker. Stopping ends that worker, so a stuck decoder can't hold up the page. */
@@ -17,7 +10,6 @@ export class MediaJob {
 	status = $state<UiMessage>('');
 	error = $state<UiMessage>('');
 	private controller?: AbortController;
-	private watchdog?: ReturnType<typeof setTimeout>;
 
 	constructor(private tool: ToolMeta) {
 		onDestroy(() => this.stop());
@@ -26,7 +18,6 @@ export class MediaJob {
 	stop() {
 		this.controller?.abort();
 		this.controller = undefined;
-		clearTimeout(this.watchdog);
 		this.busy = false;
 		this.status = '';
 	}
@@ -40,25 +31,13 @@ export class MediaJob {
 		this.busy = true;
 		this.progress = 0;
 		this.status = status;
-		const alive = () => {
-			clearTimeout(this.watchdog);
-			this.watchdog = setTimeout(() => {
-				this.stop();
-				this.error = uiLabel(
-					'This stopped responding, so nothing was saved. Try a shorter file or another browser.'
-				);
-			}, 60_000);
-		};
-		alive();
 		try {
-			const out = await executor.run(this.tool, files, params, {
+			const out = await runWatched(this.tool, files, params, {
 				signal,
-				onLog: () => {},
 				onProgress: (fraction, message) => {
 					if (signal.aborted) return;
 					this.progress = fraction;
 					if (message) this.status = message;
-					alive();
 				}
 			});
 			if (signal.aborted) return;

@@ -16,6 +16,7 @@
 		MAX_CUES,
 		MAX_SUBTITLE_BYTES,
 		mergeCues,
+		moveCue,
 		newCue,
 		openSubtitles,
 		readingSpeed,
@@ -241,7 +242,7 @@
 
 	function edit(part: Partial<EditCue>) {
 		if (!cue) return;
-		const text = part.text !== undefined;
+		const text = part.start === undefined && part.end === undefined;
 		const next = cues.map((c) => (c === cue ? { ...c, ...part } : c));
 		commit(text ? next : byTime(next), 'line', '', text ? cue.id : null);
 		if (!text) void tick().then(() => reveal());
@@ -502,12 +503,12 @@
 						<div class="overlay" aria-hidden="true">
 							<div>
 								{#each showing.filter(atTop) as c (c.id)}
-									<p dir="auto">{visibleText(c.text)}</p>
+									<p dir="auto">{visibleText(c)}</p>
 								{/each}
 							</div>
 							<div>
 								{#each showing.filter((c) => !atTop(c)) as c (c.id)}
-									<p dir="auto">{visibleText(c.text)}</p>
+									<p dir="auto">{visibleText(c)}</p>
 								{/each}
 							</div>
 						</div>
@@ -607,7 +608,7 @@
 											</span>
 										{/if}
 									</span>
-									<span class="words" dir="auto">{visibleText(c.text) || tr('No text')}</span>
+									<span class="words" dir="auto">{visibleText(c) || tr('No text')}</span>
 								</div>
 							{/each}
 						</div>
@@ -689,8 +690,7 @@
 									<Button
 										size="sm"
 										disabled={cue.start + step * 1000 < 0}
-										onclick={() =>
-											edit({ start: cue.start + step * 1000, end: cue.end + step * 1000 })}
+										onclick={() => edit(moveCue(cue, step * 1000))}
 									>
 										{step < 0
 											? tr('{seconds} s earlier', { seconds: -step })
@@ -786,7 +786,7 @@
 											parse={readStamp}
 											onset={(ms: number) => (first = ms)}
 										/>
-										<p class="hint quote" dir="auto">{visibleText(a.text)}</p>
+										<p class="hint quote" dir="auto">{visibleText(a)}</p>
 										{@render moment(tr('Use video time for the first line'), (ms) => (first = ms))}
 									</div>
 									<div class="fields time">
@@ -799,7 +799,7 @@
 											parse={readStamp}
 											onset={(ms: number) => (last = ms)}
 										/>
-										<p class="hint quote" dir="auto">{visibleText(z.text)}</p>
+										<p class="hint quote" dir="auto">{visibleText(z)}</p>
 										{@render moment(tr('Use video time for the last line'), (ms) => (last = ms))}
 									</div>
 								</div>

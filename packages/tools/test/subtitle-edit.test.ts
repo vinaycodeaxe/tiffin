@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderMessage } from '@tiffin/core';
 import { parseSubtitles } from '../src/lib/subtitles';
 import {
 	changeRate, decodeSubtitles, findIssues, fixOverlaps, matchEnds, mergeCues, newCue, openSubtitles, readStamp, SAMPLE_SRT, saveSubtitles,
-	shiftCues, showingAt, splitCue, stamp, type EditCue
+	shiftCues, showingAt, splitCue, stamp, visibleText, type EditCue
 } from '../src/lib/subtitle-edit';
 
 const cue = (id: number, start: number, end: number, text = `line ${id}`): EditCue => ({ id, start, end, text });
@@ -52,7 +52,7 @@ describe('reading odd subtitle files', () => {
 		const file = open('WEBVTT - my film\nKind: captions\n\nSTYLE\n::cue { color: red }\n\nNOTE by hand\n\nintro\n00:01.500 --> 00:03.000 align:start position:10%\nTom &amp; Jerry &lt;3\n\nNOTE later\n\n00:04.000 --> 00:05.000\n- A\n- B\n');
 		expect(file.format).toBe('vtt');
 		expect(file.header).toBe('STYLE\n::cue { color: red }\n\nNOTE by hand');
-		expect(file.cues).toEqual([{ id: 1, start: 1500, end: 3000, text: 'Tom & Jerry <3', settings: 'align:start position:10%' }, { id: 2, start: 4000, end: 5000, text: '- A\n- B' }]);
+		expect(file.cues).toEqual([{ id: 1, start: 1500, end: 3000, text: 'Tom & Jerry <3', settings: 'align:start position:10%', name: 'intro', coded: true }, { id: 2, start: 4000, end: 5000, text: '- A\n- B', coded: true }]);
 		expect(file.notes).toEqual(['Comments between the subtitles are not kept.']);
 	});
 
@@ -73,6 +73,48 @@ describe('reading odd subtitle files', () => {
 	});
 });
 
+describe('a WebVTT file saved again', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	const vtt = (text: string) => `WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n${text}\n`;
+	/** What the editor lists, and the text in the saved file. */
+	const again = (text: string) => {
+		const { cues } = open(vtt(text));
+		return [visibleText(cues[0]!), saveSubtitles(cues, 'vtt').split('.000\n')[1]!.slice(0, -1)];
+	};
+
+	it('reads the same to viewers, whatever is written as a code', () => {
+		expect(again('Use the &lt;b&gt; <b>tag</b>, not &lt;00:00:02.000&gt;')).toEqual(['Use the <b> tag, not <00:00:02.000>', 'Use the &lt;b&gt; <b>tag</b>, not &lt;00:00:02.000&gt;']);
+		expect(again('Write &amp;lt;b&amp;gt; for it')).toEqual(['Write &lt;b&gt; for it', 'Write &amp;lt;b&amp;gt; for it']);
+		expect(again('Don&apos;t wait&hellip; It&#8217;s &#x1F35B; &#150; &#xD800;')).toEqual(["Don't wait… It’s 🍛 – \ufffd", "Don't wait… It’s 🍛 – \ufffd"]);
+		expect(again('<v A &gt; B>AT&T</v> <em>and</em> R&amp;B')).toEqual(['AT&T and R&B', '<v A &gt; B>AT&amp;T</v> and R&amp;B']);
+		expect(again('Up here\n&nbsp;')[1]).toBe('Up here\n&nbsp;');
+	});
+
+	it('asks the browser for the names it does not know', () => {
+		const names: Record<string, string> = { '&eacute;': 'é', '&notit;': '¬it;' };
+		vi.stubGlobal('VTTCue', class {
+			constructor(_start: number, _end: number, readonly text: string) {}
+			getCueAsHTML = () => ({ textContent: names[this.text] ?? this.text });
+		});
+		expect(again('Caf&eacute; &notit; &constructor;')[1]).toBe('Café ¬it; &amp;constructor;');
+	});
+
+	it('keeps the names that its styles refer to, each on one line', () => {
+		const source = 'WEBVTT\n\nSTYLE\n::cue(#intro) { color: red }\n\nintro\n00:00:01.000 --> 00:00:02.000 line:0\nHi there\n\n7\n00:00:03.000 --> 00:00:04.000\nBye\n';
+		const { cues, header } = open(source);
+		expect(saveSubtitles(cues, 'vtt', header)).toBe(source);
+		expect(saveSubtitles(splitCue(cues[0]!, 9), 'vtt').match(/intro/g)).toHaveLength(1);
+		expect(saveSubtitles(cues, 'srt')).not.toContain('intro');
+		expect(open('WEBVTT\n00:01.000 --> 00:02.000\n00:02.000 --> 00:03.000\nHi\n').cues.map((c) => c.name)).toEqual([undefined, undefined]);
+	});
+
+	it('moves the times of single words with their line', () => {
+		const { cues } = open(vtt('One <00:02.000>two <00:00:03.250>three'));
+		expect(shiftCues(cues, 1500)[0]!.text).toBe('One <00:00:03.500>two <00:00:04.750>three');
+		expect(changeRate(cues, 25, 50)[0]!.text).toBe('One <00:00:01.000>two <00:00:01.625>three');
+	});
+});
+
 describe('writing subtitles', () => {
 	it('round-trips both formats, readable by the tool that burns them in', () => {
 		for (const format of ['srt', 'vtt'] as const) {
@@ -89,6 +131,25 @@ describe('writing subtitles', () => {
 		expect(saveSubtitles(srt, 'vtt', 'STYLE\n::cue { color: red }')).toBe('WEBVTT\n\nSTYLE\n::cue { color: red }\n\n00:00:00.000 --> 00:00:01.000 line:0\nTop a --&gt; b\n');
 		const vtt = [{ ...cue(1, 0, 1000, '<v Asha>Hello</v> <c.big><b>there</b></c> a --> b'), settings: 'line:0' }];
 		expect(saveSubtitles(vtt, 'srt')).toBe('1\n00:00:00,000 --> 00:00:01,000\nHello <b>there</b> a -> b\n');
+	});
+
+	it('writes the tags of SRT players in small letters for WebVTT, and what is no tag as text', () => {
+		const srt = [cue(1, 0, 1000, '<I>Hello</I> <laughs> &amp; <3>')];
+		expect(saveSubtitles(srt, 'vtt')).toContain('\n<i>Hello</i> &lt;laughs&gt; &amp;amp; &lt;3&gt;\n');
+		expect(saveSubtitles(srt, 'srt')).toContain('\n<I>Hello</I> <laughs> &amp; <3>\n');
+	});
+
+	it('stays quick with one very long line', () => {
+		const spaces = ' '.repeat(60_000);
+		const texts = [`a${spaces}b`, `00:00:03,000 --> ${spaces}x`, '<'.repeat(60_000), '{\\'.repeat(60_000), '<i '.repeat(60_000)];
+		const started = performance.now();
+		for (const text of texts) {
+			const { cues } = open(`1\n00:00:01,000 --> 00:00:02,000\n${text}\n`);
+			findIssues(cues);
+			saveSubtitles(cues, 'vtt');
+			saveSubtitles(cues, 'srt');
+		}
+		expect(performance.now() - started).toBeLessThan(2000);
 	});
 
 	it('sorts, renumbers and leaves out empty lines', () => {

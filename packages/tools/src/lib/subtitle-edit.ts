@@ -1,4 +1,7 @@
-/** Editing SRT and WebVTT: tolerant reading, timing repairs and writing either format. Times are whole milliseconds. */
+/**
+ * Editing SRT and WebVTT: tolerant reading, timing repairs and writing either format. Times are whole milliseconds.
+ * This runs on the page and a file can be one long line, so every expression here has to take linear time.
+ */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 
 export type SubtitleFormat = 'srt' | 'vtt';
@@ -9,6 +12,10 @@ export interface EditCue {
 	text: string;
 	/** WebVTT position settings, such as "line:0 align:start". */
 	settings?: string;
+	/** What a WebVTT file calls the line, for its styles to refer to. */
+	name?: string;
+	/** From a WebVTT file, where `&lt;`, `&gt;` and `&amp;` in the text are `<`, `>` and `&`. SRT has no such codes. */
+	coded?: boolean;
 }
 export interface SubtitleFile {
 	format: SubtitleFormat;
@@ -57,16 +64,58 @@ export function decodeSubtitles(bytes: Uint8Array, encoding?: string): { text: s
 	}
 }
 
-const CLOCK = String.raw`(-)?\s*(?:(\d{1,3})\s*:\s*)?(\d{1,3})\s*:\s*(\d{1,2})(?:\s*[.,:]\s*(\d{1,6}))?`;
-const TIMING = new RegExp(String.raw`^\s*${CLOCK}\s*(?:-{1,3}|–|—)\s*>\s*${CLOCK}(?:\s+(.*))?$`);
+const CLOCK = String.raw`(?:(-)\s*)?(?:(\d{1,3})\s*:\s*)?(\d{1,3})\s*:\s*(\d{1,2})(?:\s*[.,:]\s*(\d{1,6}))?`;
+const TIMING = new RegExp(String.raw`^\s*${CLOCK}\s*(?:-{1,3}|–|—)\s*>\s*${CLOCK}(?:\s+(.*))?$`, 's');
 
 function clock(sign: string | undefined, hours = '0', minutes = '0', seconds = '0', fraction = ''): number {
 	const ms = Number(hours) * 3_600_000 + Number(minutes) * 60_000 + Number(seconds) * 1000 + Number(fraction.padEnd(3, '0').slice(0, 3));
 	return sign ? 0 : ms;
 }
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f', '#39': "'" };
-const unescape = (text: string) => text.replace(/&(amp|lt|gt|quot|nbsp|lrm|rlm|#39);/g, (_, name: string) => ENTITIES[name]!);
+const NAMES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”' }));
+
+/** Characters written as codes, such as "&hellip;" or "&#8217;". WebVTT takes its names from HTML, and the browser knows all 2,231. */
+function decode(text: string): string {
+	return text.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z][a-z\d]*));?/gi, (code: string, decimal?: string, hex?: string, name?: string) => {
+		if (name) {
+			const known = code.endsWith(';') ? NAMES.get(name) : undefined;
+			return known ?? (typeof VTTCue === 'undefined' ? code : new VTTCue(0, 1, code).getCueAsHTML().textContent || code);
+		}
+		const number = decimal ? Number(decimal) : parseInt(hex!, 16);
+		// HTML reads these as the Windows characters that whoever wrote them had in mind.
+		if (number >= 128 && number < 160) return new TextDecoder('windows-1252').decode(Uint8Array.of(number));
+		if (number === 13) return '\n';
+		return number > 0 && number < 0x110000 && !(number >= 0xd800 && number < 0xe000) ? String.fromCodePoint(number) : '\ufffd';
+	});
+}
+
+const TAGS = /(<[^<>]*>)/;
+/** A tag as WebVTT knows it, or nothing. SRT players take <I> for <i>, but WebVTT doesn't. */
+function vttTag(tag: string): string {
+	const small = tag.replace(/^<\/?[IBU](?=[.\s>])/, (start) => start.toLowerCase());
+	return /^<(?:\/?(?:[ibucv]|lang|ruby|rt)(?:[.\s][^<>]*)?|(?:\d+:)?\d\d:\d\d\.\d{3})>$/.test(small) ? small : '';
+}
+
+/** Words that would read as a tag, or as a code, stay written as codes while they are edited: "&lt;b&gt;". */
+function hold(words: string): string {
+	const plain = words.replace(/&(?=(?:amp|lt|gt);)/g, '&amp;');
+	return TAGS.test(plain) ? plain.replace(/</g, '&lt;').replace(/>/g, '&gt;') : plain;
+}
+const release = (words: string) => words.replace(/&(amp|lt|gt);/g, (_, name: string) => NAMES.get(name)!);
+
+/** The text of a WebVTT file for editing. Tags that WebVTT doesn't know are left out, because no player shows them. */
+function readVtt(source: string): string {
+	let text = '';
+	let words = '';
+	source.split(TAGS).forEach((part, i) => {
+		const tag = i % 2 ? vttTag(part) : '';
+		if (tag) {
+			text += hold(words) + tag;
+			words = '';
+		} else if (i % 2 === 0) words += decode(part);
+	});
+	return text + hold(words);
+}
 
 /**
  * Reads what other programs choke on: missing blank lines or numbers, one-digit times, dots or commas in either
@@ -90,15 +139,17 @@ export function openSubtitles(source: string): SubtitleFile {
 	function close() {
 		const cue = cues.at(-1);
 		if (!body || !cue) return;
-		const text = body.join('\n').trim().replace(/\n\s*\n/g, '\n').replace(/[^\S\n]+$/gm, '');
-		cue.text = vtt ? unescape(text) : text;
+		const text = body.map((row) => row.trimEnd()).filter(Boolean).join('\n').trim();
+		cue.text = vtt ? readVtt(text) : text;
 		body = null;
 	}
 	/** The number or name above a time belongs to that time, not to the text before it. */
-	function dropName(at: number) {
-		if (!body?.length) return;
-		const name = lines[at - 1]!.trim();
-		if (name && (/^\d+$/.test(name) || !lines[at - 2]?.trim())) body.pop();
+	function takeName(at: number): string {
+		const name = lines[at - 1]?.trim() ?? '';
+		const isName = name && !(vtt && at === 1) && !name.includes('-->') && (/^\d+$/.test(name) || !lines[at - 2]?.trim());
+		if (!isName || (body && !body.length)) return '';
+		body?.pop();
+		return name;
 	}
 
 	let at = 0;
@@ -116,7 +167,7 @@ export function openSubtitles(source: string): SubtitleFile {
 		}
 		const time = TIMING.exec(line);
 		if (time) {
-			dropName(at);
+			const name = takeName(at);
 			close();
 			if (cues.length >= MAX_CUES) throw new ToolError(phrase('Use a file with up to {count} lines.', { count: MAX_CUES }));
 			const settings = vtt ? time[11]?.trim() : '';
@@ -125,11 +176,13 @@ export function openSubtitles(source: string): SubtitleFile {
 				start: clock(time[1], time[2], time[3], time[4], time[5]),
 				end: clock(time[6], time[7], time[8], time[9], time[10]),
 				text: '',
-				...(settings ? { settings } : {})
+				...(settings ? { settings } : {}),
+				...(vtt && name ? { name } : {}),
+				...(vtt ? { coded: true } : {})
 			});
 			body = [];
 		} else if (line.includes('-->')) {
-			dropName(at);
+			takeName(at);
 			close();
 			firstUnread ||= at * spacing + 1;
 			unread++;
@@ -163,38 +216,48 @@ export function readStamp(text: string): number | null {
 	return clock(undefined, m[1], m[2], m[3], m[4]);
 }
 
-const VTT_TAGS = /<\/?(?:i|b|u|c|v|lang|ruby|rt)(?:[.\s][^>]*)?>|<\d[\d:.]*>/g;
-
 function vttCue(cue: EditCue): { text: string; settings?: string } {
 	// SubRip players put {\an7}–{\an9} at the top. WebVTT says so in its settings instead.
 	const top = /\{\\an[789]\}/.test(cue.text);
-	const plain = cue.text.replace(/\{\\[^}]*\}/g, '').replace(/<\/?font[^>]*>/gi, '');
+	const plain = cue.text.replace(/\{\\[^{}]*\}/g, '').replace(/<\/?font[^<>]*>/gi, '');
 	const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-	let text = '';
-	let from = 0;
-	for (const tag of plain.matchAll(VTT_TAGS)) {
-		text += escape(plain.slice(from, tag.index)) + tag[0];
-		from = tag.index + tag[0].length;
-	}
-	return { text: text + escape(plain.slice(from)), settings: cue.settings ?? (top ? 'line:0' : undefined) };
+	const text = plain
+		.split(TAGS)
+		.map((part, i) => (i % 2 && vttTag(part)) || escape(cue.coded ? release(part) : part))
+		.join('')
+		// Spaces that keep a row empty or indented. Unless they are codes, they get trimmed.
+		.replace(/^\u00a0|\u00a0$/gm, '&nbsp;');
+	return { text, settings: cue.settings ?? (top ? 'line:0' : undefined) };
 }
 
-const srtText = (text: string) => text.replace(VTT_TAGS, (tag) => (/^<\/?[ibu]>$/.test(tag) ? tag : '')).replace(/-->/g, '->');
+function srtText({ text, coded }: EditCue): string {
+	const plain = text.replace(/<[^<>]*>/g, (tag) => (vttTag(tag) && !/^<\/?[ibu]>$/i.test(tag) ? '' : tag));
+	return (coded ? release(plain) : plain).replace(/-->/g, '->');
+}
 
 /** A finished file in time order. Lines without text are left out: they show nothing and confuse some players. */
 export function saveSubtitles(cues: EditCue[], format: SubtitleFormat, header = ''): string {
 	const kept = byTime(cues).filter((c) => c.text.trim());
 	const clean = (text: string) => text.trim().replace(/\n\s*\n/g, '\n');
-	if (format === 'srt') return kept.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${clean(srtText(c.text))}\n`).join('\n');
+	if (format === 'srt') return kept.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${clean(srtText(c))}\n`).join('\n');
 	return [
 		'WEBVTT\n',
 		...(header ? [`${header}\n`] : []),
 		...kept.map((c) => {
 			const { text, settings } = vttCue(c);
-			return `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}${settings ? ` ${settings}` : ''}\n${clean(text)}\n`;
+			return `${c.name ? `${c.name}\n` : ''}${stamp(c.start, '.')} --> ${stamp(c.end, '.')}${settings ? ` ${settings}` : ''}\n${clean(text)}\n`;
 		})
 	].join('\n');
 }
+
+/** One line at other times. The times of single words, such as <00:00:02.000>, go with it. */
+function retime(cue: EditCue, map: (ms: number) => number): EditCue {
+	const at = (ms: number) => Math.round(map(ms));
+	const text = cue.text.replace(/<(?:(\d+):)?(\d\d):(\d\d)\.(\d{3})>/g, (_, hours: string | undefined, minutes: string, seconds: string, fraction: string) => `<${stamp(at(clock(undefined, hours, minutes, seconds, fraction)), '.')}>`);
+	return { ...cue, start: at(cue.start), end: at(cue.end), text };
+}
+
+export const moveCue = (cue: EditCue, ms: number): EditCue => retime(cue, (time) => time + ms);
 
 /** Moves every line, or those from `from` on, earlier or later. Never past the start of the video. */
 export function shiftCues(cues: EditCue[], ms: number, from = 0): EditCue[] {
@@ -202,11 +265,7 @@ export function shiftCues(cues: EditCue[], ms: number, from = 0): EditCue[] {
 	const first = Math.min(...moved.map((c) => c.start));
 	if (first + ms < 0)
 		throw new ToolError(phrase('That would move a line before the start. Move by up to {seconds} seconds earlier.', { seconds: first / 1000 }));
-	return byTime([...cues.slice(0, from), ...moved.map((c) => ({ ...c, start: c.start + ms, end: c.end + ms }))]);
-}
-
-function rescale(cues: EditCue[], map: (ms: number) => number): EditCue[] {
-	return cues.map((c) => ({ ...c, start: Math.round(map(c.start)), end: Math.round(map(c.end)) }));
+	return byTime([...cues.slice(0, from), ...moved.map((c) => moveCue(c, ms))]);
 }
 
 /** Stretches the timing so the first and last lines start at the given times, and everything between follows. */
@@ -216,7 +275,7 @@ export function matchEnds(cues: EditCue[], first: number, last: number): EditCue
 	if (!from || !to || to.start <= from.start) throw new ToolError('Use a file with at least two lines at different times.');
 	if (!(first >= 0) || !(last > first)) throw new ToolError('The last line has to start after the first.');
 	const scale = (last - first) / (to.start - from.start);
-	return rescale(cues, (ms) => first + (ms - from.start) * scale);
+	return cues.map((c) => retime(c, (ms) => first + (ms - from.start) * scale));
 }
 
 export const frameRates = [23.976, 24, 25, 29.97, 30] as const;
@@ -224,7 +283,7 @@ export const frameRates = [23.976, 24, 25, 29.97, 30] as const;
 /** Subtitles made for a film at one frame rate drift when the video runs at another. */
 export function changeRate(cues: EditCue[], made: number, video: number): EditCue[] {
 	if (!(made > 0) || !(video > 0)) throw new ToolError('Choose both frame rates.');
-	return rescale(cues, (ms) => (ms * made) / video);
+	return cues.map((c) => retime(c, (ms) => (ms * made) / video));
 }
 
 /** The shortest a line is cut to before its text joins the next one instead. */
@@ -252,7 +311,10 @@ export function fixOverlaps(cues: EditCue[]): { cues: EditCue[]; trimmed: number
 }
 
 /** Text without tags, as it appears on screen. */
-export const visibleText = (text: string) => text.replace(/<[^>]*>|\{\\[^}]*\}/g, '');
+export function visibleText({ text, coded }: Pick<EditCue, 'text' | 'coded'>): string {
+	const words = text.split(/<[^<>]*>|\{\\[^{}]*\}/);
+	return (coded ? words.map(release) : words).join('');
+}
 
 /** Splits at `caret` when it is inside the text, otherwise at the natural break nearest the middle. */
 export function splitCue(cue: EditCue, id: number, caret?: number): [EditCue, EditCue] {
@@ -263,21 +325,21 @@ export function splitCue(cue: EditCue, id: number, caret?: number): [EditCue, Ed
 		const middle = text.length / 2;
 		// A line break beats the end of a sentence, which beats a space.
 		const breaks = [/\n/g, /[.!?…。！？]\s*/g, /[\s,;:、，]+/g].map((kind) => [...text.matchAll(kind)].map((m) => m.index + m[0].length).filter(inside));
-		const options = breaks.find((list) => list.length) ?? [...text].reduce<number[]>((list, ch) => [...list, (list.at(-1) ?? 0) + ch.length], []).filter(inside);
+		const options = breaks.find((list) => list.length) ?? [...text].reduce<number[]>((list, ch) => (list.push((list.at(-1) ?? 0) + ch.length), list), []).filter(inside);
 		at = options.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0] ?? -1;
 	}
 	if (at < 0) throw new ToolError('This line has too little text to split.');
-	const before = visibleText(text.slice(0, at)).trim().length;
-	const share = Math.min(0.9, Math.max(0.1, before / Math.max(1, visibleText(text).trim().length)));
+	const before = visibleText({ ...cue, text: text.slice(0, at) }).trim().length;
+	const share = Math.min(0.9, Math.max(0.1, before / Math.max(1, visibleText(cue).trim().length)));
 	const when = Math.round(cue.start + Math.max(0, cue.end - cue.start) * share);
-	return [{ ...cue, end: when, text: text.slice(0, at).trim() }, { ...cue, id, start: when, text: text.slice(at).trim() }];
+	return [{ ...cue, end: when, text: text.slice(0, at).trim() }, { ...cue, id, name: undefined, start: when, text: text.slice(at).trim() }];
 }
 
 /** An empty line at `ms`, or right after whatever already shows then. It ends when the next line begins, if that is soon. */
 export function newCue(cues: EditCue[], ms: number, id: number): EditCue {
 	const start = Math.max(ms, ...showingAt(cues, ms).map((c) => c.end));
 	const next = Math.min(...cues.filter((c) => c.start >= start).map((c) => c.start));
-	return { id, start, end: Math.max(start + SHORTEST, Math.min(start + 2000, next)), text: '' };
+	return { id, start, end: Math.max(start + SHORTEST, Math.min(start + 2000, next)), text: '', ...(cues[0]?.coded ? { coded: true } : {}) };
 }
 
 export function mergeCues(a: EditCue, b: EditCue): EditCue {
@@ -297,7 +359,7 @@ export const issueLabels: Record<Issue, string> = {
 
 /** Characters a viewer has to read each second. */
 export function readingSpeed(cue: EditCue): number {
-	return visibleText(cue.text).replace(/\s+/g, ' ').trim().length / Math.max(0.001, (cue.end - cue.start) / 1000);
+	return visibleText(cue).replace(/\s+/g, ' ').trim().length / Math.max(0.001, (cue.end - cue.start) / 1000);
 }
 
 /** Lines are never changed in place, so each one is checked once, however often the others change. */
@@ -307,7 +369,7 @@ function ownIssues(cue: EditCue): Issue[] {
 	const known = checked.get(cue);
 	if (known) return known;
 	const issues: Issue[] = [];
-	if (!visibleText(cue.text).trim()) issues.push('empty');
+	if (!visibleText(cue).trim()) issues.push('empty');
 	if (cue.end <= cue.start) issues.push('reversed');
 	else if (cue.end - cue.start < SHORTEST) issues.push('short');
 	else if (readingSpeed(cue) > 25) issues.push('fast');
