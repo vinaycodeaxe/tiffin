@@ -143,7 +143,8 @@ export function eventsFromTable(rows: readonly (readonly string[])[], fields: re
 		const flag = get('allDay').replace(/^-$/, '');
 		const yes = /^(?:yes|y|true|1|all day|✓|x)$/i.test(flag);
 		if (flag && !yes && !/^(?:no|n|false|0)$/i.test(flag)) return void fail(phrase('The all-day value “{value}” can’t be read. Write yes or no in English.', { value: flag }));
-		const allDay = yes || (!flag && !times.start);
+		// A lone end time doesn't make it an all-day event. "All day" under Start does.
+		const allDay = yes || (!flag && !times.start && (!times.end || ALL_DAY.test(get('startTime'))));
 		if (!allDay && !times.start) return void fail(uiLabel('There is no start time.'));
 		let [end, day] = [times.end ?? '', endDate];
 		if (!allDay && !end) {

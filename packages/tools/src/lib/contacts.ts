@@ -181,7 +181,13 @@ export const notedForOutlook = (contacts: readonly Contact[]): number => contact
 
 /** A phone number can start with + and still not be a formula: digits, separators and an extension have nothing to run. */
 const PHONE_CELL = /^\+[\d\s().,;#-]*(?:ext\.? ?\d+)?$/i;
-export const safeContactCell = (text: string): string => (PHONE_CELL.test(text) ? text : safeCell(text));
+/** But a spreadsheet would add up +91-98765-43210. After an apostrophe phones wouldn't take it, so one dash becomes a space. */
+const SUM_CELL = /^\+[\d\s()-]*$/;
+export function safeContactCell(text: string): string {
+	const safe = safeCell(text);
+	if (safe === text || !PHONE_CELL.test(text)) return safe;
+	return SUM_CELL.test(text) ? text.replace(/(\d\)?)\s*-\s*(?=[\d(])/, '$1 ') : text;
+}
 
 export interface ContactTable {
 	headers: string[];
@@ -307,10 +313,14 @@ function goesOn(before: string, gap: string, part: string, next: string): boolea
 	return !isNumber(part);
 }
 
+/** What stood between two values, left at the end of one. With no space, a slash or dash can be part of a web address. */
+const LOOSE_ENDS = /^(?:[,;|]\s?|(?:[&\\/\p{Pd}]|or|and|या|और)+\s){1,9}|(?:\s?[,;|]|\s(?:[&\\/\p{Pd}]|or|and|या|और)+){1,9}$/giu;
+
 /** What can stand between several values in one cell, and what a whole one looks like. */
 const SEVERAL = {
 	// A slash can also stand after a town's code. So it comes last, and first where it has spaces around it.
-	phone: { between: [/([,;|&\r\n]|[\\/](?=\s?(?:\+|00[1-9])\d)|\s(?=(?:\+|00[1-9])\d|\d{10,13}(?!\d)))/, /(\s[\\/]\s)/, /([\\/])/], whole: isNumber },
+	// A dash with spaces can be inside a number too, so it only counts before a whole one.
+	phone: { between: [/([,;|&\r\n]|[\\/](?=\s?(?:\+|00[1-9])\d)|\p{Pd}?\s(?=(?:\+|00[1-9])\d|\d{10,13}(?!\d)))/u, /(\s(?:[\\/]|or|and|या|और)\s)/i, /([\\/])/], whole: isNumber },
 	email: { between: [/([/,;|\r\n]|\s(?=[^\s@<]+@))/], whole: (text: string) => text.includes('@') },
 	url: { between: [/([\r\n]|[,;|]?\s(?=https?:|www\.))/i], whole: (text: string) => /\S\.\S/.test(text) }
 };
@@ -336,8 +346,8 @@ function several(text: string, kind: keyof typeof SEVERAL, level = 0): string[] 
 		done = (joined && done) || whole(isPhone ? value : part) || (isPhone && !joined && /[#*]/.test(part));
 		gap = '';
 	});
-	const values = found.length > 1 ? found.map((part) => part.trim()) : [text];
-	return values.flatMap((value) => several(value, kind, level + 1));
+	const values = found.map((part) => part.trim().replace(LOOSE_ENDS, '').trim()).filter(Boolean);
+	return (values.length ? values : [text]).flatMap((value) => several(value, kind, level + 1));
 }
 
 /** What tables have where there's no date: a dash, or a 0 shown as a date, which is 0/0/00 in Outlook and 1900-01-00 in Excel. */
@@ -483,8 +493,8 @@ const TITLES = new Map<string, 'man' | 'woman' | 'any'>([
 	...listOf('mrs ms miss smt shrimati श्रीमती सुश्री திருமதி செல்வி').map((word) => [word, 'woman'] as const),
 	...listOf('dr prof er adv डॉ डा டாக்டர்').map((word) => [word, 'any'] as const)
 ]);
-/** "Ravi wife" and "Ravi shop" aren't Ravi. */
-const OTHERS = new Set(listOf('wife husband mother mom mum mummy maa father dad papa parents son daughter brother sister family jr junior sr senior office home house shop patni pati mata pita beta beti ghar dukan dukaan पत्नी पति माँ मां माता मम्मी पिता पापा बेटा पुत्र बेटी पुत्री परिवार घर दुकान दफ्तर दफ़्तर कार्यालय ऑफिस ऑफ़िस'));
+/** "Ravi wife", "Ravi Uncle" and "Ravi shop" aren't Ravi, and neither is "Ravi and Asha". Some also come with -ji, as in Bhabhiji. */
+const OTHERS = new Set(listOf('and aur wife husband mother mom mum mummy maa father dad papa parents son daughter brother sister uncle aunt aunty auntie cousin nephew niece grandfather grandmother grandpa grandma family jr junior sr senior office home house shop patni pati mata pita beta beti bhabhi bhabi bhaiya bhaiyya bhayya didi chacha chachi mama mami mausi mausa bua fufa tau tai kaka kaki dada dadi nana nani jija ghar dukan dukaan और पत्नी पति माँ मां माता मम्मी पिता पापा बेटा पुत्र बेटी पुत्री भाभी भैया भइया दीदी अंकल आंटी चाचा चाची मामा मामी मौसी मौसा बुआ फूफा ताऊ ताई काका काकी दादा दादी नाना नानी जीजा परिवार घर दुकान दफ्तर दफ़्तर कार्यालय ऑफिस ऑफ़िस'));
 
 interface NameParts {
 	words: string[];
@@ -495,11 +505,11 @@ interface NameParts {
 }
 
 function nameParts(c: Contact): NameParts {
-	const long = wordsOf(namesOf(c)[0] || c.nickname || c.company);
+	const long = wordsOf((namesOf(c)[0] || c.nickname || c.company).replace(/&/g, ' and '));
 	// Names are never longer, and comparing them word by word would take long. The rest has to be the same.
 	const all = long.slice(0, 20);
 	const titles = new Set(all.flatMap((word) => TITLES.get(word) ?? []));
-	const isOther = (word: string) => OTHERS.has(word) || !/\p{L}/u.test(word);
+	const isOther = (word: string) => OTHERS.has(word.replace(/(?:ji|जी)$/, '')) || !/\p{L}/u.test(word);
 	return { words: all.filter((word) => !TITLES.has(word) && !isOther(word)), title: (['man', 'woman'] as const).filter((title) => titles.has(title)).join() || (titles.size ? 'any' : ''), other: [...all.filter(isOther).sort(), ...long.slice(20)].join(' ') };
 }
 

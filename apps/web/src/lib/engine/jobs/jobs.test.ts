@@ -280,9 +280,9 @@ describe('contacts', () => {
 		const ref = { book: 0, sheet: 0, header: 1 };
 		const uses = contacts.columns(ref).map(({ use }) => use);
 		const back = contacts.fromTable({ ref, uses, order: 'dmy', hiddenYears: false });
-		expect(back.contacts.map(({ phones }) => phones.map(({ value }) => value))).toEqual(
-			read.contacts.slice(0, 3).map(({ phones }) => phones.map(({ value }) => value))
-		);
+		const digits = (people: typeof back.contacts) =>
+			people.map(({ phones }) => phones.map(({ value }) => value.replace(/\D/g, '')));
+		expect(digits(back.contacts)).toEqual(digits(read.contacts.slice(0, 3)));
 		expect(back.contacts[1]!.name).toBe(read.contacts[1]!.name);
 		const cards = contacts.saveVcards({ contacts: back.contacts, version: '3.0' });
 		expect((await contacts.read({ files: [{ ...vcf, blob: cards }] })).contacts).toHaveLength(3);

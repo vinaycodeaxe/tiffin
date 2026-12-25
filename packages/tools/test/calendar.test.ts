@@ -260,6 +260,15 @@ describe('events from a table', () => {
 		expect(renderMessage(problems[0]!.message)).toBe('The all-day value “sí” can’t be read. Write yes or no in English.');
 	});
 
+	it('reports a row with an end time but no start time, unless it’s marked all day', () => {
+		const read = (start: string, allDay: string) => {
+			const { events, problems } = eventsFromTable([['Hand in', '2026-03-03', start, '17:00', allDay]], ['title', 'startDate', 'startTime', 'endTime', 'allDay'], { order: 'dmy', zone: '', numbers: [2] });
+			return [...events.map((event) => event.allDay), ...problems.map(({ row, message }) => `${row} ${renderMessage(message)}`)];
+		};
+		expect(read('', '')).toEqual(['2 There is no start time.']);
+		expect([read('', 'yes'), read('All day', '')]).toEqual([[true], [true]]);
+	});
+
 	it('ends an all-day event the day before, when it ends at midnight as in Outlook’s files', () => {
 		const fields = guessEventColumns(['Subject', 'Start Date', 'Start Time', 'End Date', 'End Time', 'All day event']);
 		const last = (...row: string[]) => eventsFromTable([['Trip', ...row]], fields, { order: 'mdy', zone: '', numbers: [2] }).events[0]!.endDate;

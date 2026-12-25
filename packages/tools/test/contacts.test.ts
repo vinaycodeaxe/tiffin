@@ -192,6 +192,8 @@ describe('tables', () => {
 		const back = contactsFromTable(book.rows.map((row) => row.map(cellText)), guessColumns(book.headers), book.numbers);
 		expect(back.contacts.map(({ other: _o, ...c }) => c)).toEqual(contacts.map(({ other: _o, ...c }) => ({ ...c, phones: c.phones.map(({ value, type }) => ({ value, type })) })));
 		expect(['+91 98765 43210', '+91-20-1234 ext. 5', '0042', '=1+1', '+1+cmd|x', '-5', '@a'].map(safeContactCell)).toEqual(['+91 98765 43210', '+91-20-1234 ext. 5', '0042', "'=1+1", "'+1+cmd|x", '-5', "'@a"]);
+		// A spreadsheet would add these up, and phones would refuse them after an apostrophe.
+		expect(['+91-98765-43210', '+(91)-9876543210', '+1 - 202 - 555 - 0143'].map(safeContactCell)).toEqual(['+91 98765-43210', '+(91) 9876543210', '+1 202 - 555 - 0143']);
 	});
 
 	it('writes and reads the columns of Google Contacts and Outlook', () => {
@@ -263,9 +265,14 @@ describe('tables', () => {
 			for (const between of [', ', ';', '\n', ' / ', '/']) expect(read('phone', pair.join(between)), between).toEqual(pair);
 		expect(read('phone', '+49 30/123456 +49 172/2701234')).toEqual(['+49 30/123456', '+49 172/2701234']);
 		expect(read('phone', '+912012345678,,123#, *121#, 98765 43210')).toEqual(['+912012345678,,123#, *121#', '98765 43210']);
+		// What stood between two, or before one that's missing, stays on neither.
+		for (const between of [' / ', '/ ', ' or ', ' and ', ' & ', ' - ', '- ', ' या ', ', or ', ' / - / ']) expect(read('phone', `9876543210${between}9123456780`), between).toEqual(['9876543210', '9123456780']);
+		expect(read('phone', '98765 43210 or 91234 56780')).toEqual(['98765 43210', '91234 56780']);
+		for (const text of ['98765 43210 /', '98765 43210 / -', '- 98765 43210']) expect(read('phone', text), text).toEqual(['98765 43210']);
 		// These are one number each: a town's code, the last digits of other lines, an extension, a pass code after a pause. The last could be cut in two ways.
-		for (const one of ['0172/270123', '+49 201/123456', '020-26541234/35', '+91 20 1234 5678;123', '+1 800 555 0100;1234567', '+1 800 555 0100,1234567', '0172/270123 0172/270124', '+912012345678,,12345678#', '+912012345678,,12345678', '+91 9876543210', '100']) expect(read('phone', one)).toEqual([one]);
-		expect(read('email', 'a@example.com, b@example.com')).toEqual(['a@example.com', 'b@example.com']);
+		for (const one of ['0172/270123', '+49 201/123456', '020-26541234/35', '91 9876 - 543210', '98765 43210 and Sons', '+91 20 1234 5678;123', '+1 800 555 0100;1234567', '+1 800 555 0100,1234567', '0172/270123 0172/270124', '+912012345678,,12345678#', '+912012345678,,12345678', '+91 9876543210', '100']) expect(read('phone', one)).toEqual([one]);
+		for (const between of [', ', ' or ']) expect(read('email', `a@example.com${between}b@example.com`), between).toEqual(['a@example.com', 'b@example.com']);
+		expect(read('url', 'https://a.example/ or https://b.example/')).toEqual(['https://a.example/', 'https://b.example/']);
 		expect(read('url', 'https://a.example/x,y\nb.example')).toEqual(['https://a.example/x,y', 'b.example']);
 	});
 
@@ -338,7 +345,8 @@ describe('duplicates', () => {
 		expect(likely('', 'Asha Rao', 'Ravi Kumar')).toEqual([]);
 		// Titles, numbers and a few words make it someone or something else.
 		for (const two of [['Mr Rao', 'Mrs Rao'], ['श्री वर्मा', 'श्रीमती वर्मा'], ['Dr. Rao', 'Mrs Rao'], ['Mr & Mrs Rao', 'Mr Rao'], ['Flat 101', 'Flat 102'], ['Ravi', 'Ravi wife'], ['रवि', 'रवि की पत्नी'], ['Ravi Rao', 'Ravi Rao Jr'], ['रवि', 'रवि ऑफ़िस']]) expect(likely(...two), two.join()).toEqual([]);
-		for (const one of [['Shri Ravi Rao', 'Ravi Rao'], ['Dr. Anita Rao', 'Mrs Anita Rao'], ['Flat 101', 'flat 101'], ['Ravi wife', 'Ravi Wife']]) expect(likely(...one), one.join()).toEqual(one);
+		for (const two of [['Anil & Anita Rao', 'Anil Rao'], ['Anil and Anita Rao', 'Anita Rao'], ['अनिल और अनिता राव', 'अनिल राव'], ['Ravi', 'Ravi Bhabhi'], ['Ravi Uncle', 'Ravi Aunty'], ['Ravi', 'Ravi Chachaji'], ['रवि', 'रवि चाचा']]) expect(likely(...two), two.join()).toEqual([]);
+		for (const one of [['Shri Ravi Rao', 'Ravi Rao'], ['Dr. Anita Rao', 'Mrs Anita Rao'], ['Flat 101', 'flat 101'], ['Ravi wife', 'Ravi Wife'], ['Anil & Anita Rao', 'Anil and Anita Rao'], ['Ravi', 'Ravi ji']]) expect(likely(...one), one.join()).toEqual(one);
 	});
 
 	it('compares very long names without taking long', () => {
