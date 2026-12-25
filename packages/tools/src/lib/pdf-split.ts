@@ -22,6 +22,7 @@ import {
 } from '@cantoo/pdf-lib';
 import type { RunContext } from '@tiffin/core';
 import { savePdf } from './pdf';
+import { Scissors } from './pdf-apart';
 import { span, type Bookmark } from './pdf-parts';
 
 const n = PDFName.of;
@@ -219,19 +220,25 @@ export class PageCopier {
 	private readonly refs: Set<PDFRef>;
 	private readonly nodes: (PDFPageLeaf | undefined)[] = [];
 	private readonly shared = new Set<PDFDict>();
+	private readonly scissors?: Scissors;
 
-	/** Copies don't carry the form, so answers that readers were to draw are drawn first. */
-	static async of(doc: PDFDocument, ctx: Pick<RunContext, 'assetUrl' | 'log'>): Promise<PageCopier> {
+	/** Copies don't carry the form, so answers that readers were to draw are drawn first. For `apart`, see the constructor. */
+	static async of(doc: PDFDocument, ctx: Pick<RunContext, 'assetUrl' | 'log'>, apart = false): Promise<PageCopier> {
 		if (doc.catalog.getAcroForm()) {
 			const { drawAnswers } = await import('./pdf-edit');
 			if (!(await drawAnswers(doc, ctx))) ctx.log('Some form answers can’t be drawn, so they’re missing from the new file. Print the original to PDF to keep them.');
 		}
-		return new PageCopier(doc);
+		return new PageCopier(doc, apart);
 	}
 
-	constructor(private readonly src: PDFDocument) {
+	/** With `apart`, a copied page brings along nothing of a page that isn't, and one that might can't be copied. */
+	constructor(
+		private readonly src: PDFDocument,
+		apart = false
+	) {
 		this.pages = src.getPages();
 		this.refs = new Set(this.pages.map((p) => p.ref));
+		if (apart) this.scissors = new Scissors(this.refs);
 		const seen = new Set<PDFDict>();
 		let to: Destinations | undefined;
 		for (const page of this.pages) {
@@ -255,7 +262,14 @@ export class PageCopier {
 	}
 
 	private node(index: number): PDFPageLeaf {
-		return (this.nodes[index] ??= attempt(() => this.pruned(this.pages[index]!.node)) ?? this.pages[index]!.node);
+		const page = this.pages[index]!.node;
+		const node = (this.nodes[index] ??= this.scissors ? this.scissors.cut(page) : (attempt(() => this.pruned(page)) ?? page));
+		if (!node) throw new Error('This page can’t be told apart from the others.');
+		return node;
+	}
+
+	canCopy(index: number): boolean {
+		return !!attempt(() => this.node(index));
 	}
 
 	/** The page with only the resources its content names, when it shares them with other pages. */
@@ -280,13 +294,23 @@ export class PageCopier {
 
 	/** A new PDF of these pages, in this order. */
 	async save(indices: number[]): Promise<Uint8Array> {
+		return savePdf(await this.copy(indices));
+	}
+
+	/** The same, not saved yet. Pages in `blank` are left empty, and links to them lead there. */
+	async copy(indices: number[], blank: ReadonlySet<number> = new Set()): Promise<PDFDocument> {
 		const out = await PDFDocument.create({ updateMetadata: false });
 		const copier = PDFObjectCopier.for(this.src.context, out.context);
 		const copied = (copier as unknown as { traversedObjects: Map<PDFObject, PDFObject> }).traversedObjects;
 		const order = [...new Set(indices)];
-		const refs = new Map(order.map((i) => [i, out.context.nextRef()]));
+		const empty = new Map([...blank].map((i) => [i, PDFPage.create(out)]));
+		const refs = new Map(order.map((i) => [i, empty.get(i)?.ref ?? out.context.nextRef()]));
 		this.pages.forEach((page, i) => copied.set(page.ref, refs.get(i) ?? PDFNull));
 		for (const i of order) {
+			if (empty.has(i)) {
+				out.addPage(empty.get(i));
+				continue;
+			}
 			const node = copier.copy(this.node(i));
 			const ref = refs.get(i)!;
 			out.context.assign(ref, node);
@@ -296,7 +320,7 @@ export class PageCopier {
 		// Which layers are hidden belongs to the document, not to its pages.
 		const layers = this.src.catalog.get(n('OCProperties'));
 		if (layers) out.catalog.set(n('OCProperties'), copier.copy(layers));
-		return savePdf(out);
+		return out;
 	}
 
 	/** Adds up roughly how large a file of the pages given so far would be. */
