@@ -20,11 +20,14 @@ const TOGGLES = new Set(['bold', 'italic', 'underline', 'strike', 'capitals', 's
 /** Their values are in units nobody uses, so only say that they changed. */
 const UNITLESS = new Set(['list', 'indent', 'space']);
 
+const short = (text: string) => (text.length > 60 ? `${text.slice(0, 57)}…` : text);
+
 /** Each change in words, such as "Font size: 11 → 12". */
 export function formatTexts(changes: readonly FormatChange[], t: Translate): string[] {
 	const texts = changes.map(({ property, from, to, text }) => {
 		const kind = property.split('-')[0]!;
 		const name = t(PROPERTIES[kind] ?? property);
+		if (property === 'link-new') return `${name}: ${to} (“${short(text!)}”)`;
 		const value = (raw: string) => {
 			if (kind === 'align') return t(ALIGNMENTS[raw] ?? raw);
 			if (!raw) return t(kind === 'link' || kind === 'shading' ? uiLabel('none') : uiLabel('automatic'));
@@ -35,23 +38,34 @@ export function formatTexts(changes: readonly FormatChange[], t: Translate): str
 			: TOGGLES.has(kind) && (!from || !to)
 				? t(to ? phrase('{property} added', { property: name }) : phrase('{property} removed', { property: name }))
 				: TOGGLES.has(kind) ? name : `${name}: ${value(from)} → ${value(to)}`;
-		return text ? `${what} (“${text.length > 60 ? `${text.slice(0, 57)}…` : text}”)` : what;
+		return text ? `${what} (“${short(text)}”)` : what;
 	});
 	return [...new Set(texts)];
 }
 
-/** How the comparison treats what isn't plain text. Shown with every result, so that nobody takes silence for "no change". */
-/** Pieces next to each other that are all hidden, or all not. A change inside a hidden sentence doesn't split it. */
-export function passages(pieces: readonly Piece[]): { hidden: boolean; pieces: Piece[] }[] {
-	const out: { hidden: boolean; pieces: Piece[] }[] = [];
+/** Pieces next to each other that are all hidden or struck out, or all not. A change inside such a sentence doesn't split it. */
+export function passages(pieces: readonly Piece[]): { hidden: boolean; struck: boolean; pieces: Piece[] }[] {
+	const out: { hidden: boolean; struck: boolean; pieces: Piece[] }[] = [];
 	for (const piece of pieces) {
 		const top = out.at(-1);
-		if (top?.hidden === !!piece.hidden) top.pieces.push(piece);
-		else out.push({ hidden: !!piece.hidden, pieces: [piece] });
+		const [hidden, struck] = [!!piece.hidden, !!piece.struck];
+		if (top?.hidden === hidden && top.struck === struck) top.pieces.push(piece);
+		else out.push({ hidden, struck, pieces: [piece] });
 	}
 	return out;
 }
 
+/** What is counted in an entry: the paragraph itself, or each row of a table. */
+export function countedIn(block: Compared): { status: Status; formats: readonly FormatChange[] }[] {
+	if (block.kind === 'text') return [block];
+	const moved = block.status === 'moved-here' || block.status === 'moved-away';
+	return block.rows.map((row) => ({ status: moved ? block.status : row.status, formats: row.cells.flatMap((cell) => cell.formats) }));
+}
+
+/** What to say in front of a passage that doesn't read like the rest. */
+export const passageNames = ({ hidden, struck }: { hidden: boolean; struck: boolean }): UiMessage[] => [...(hidden ? [uiLabel('hidden')] : []), ...(struck ? [uiLabel('struck out')] : [])];
+
+/** How the comparison treats what isn't plain text. Shown with every result, so that nobody takes silence for "no change". */
 export function comparisonNotes({ parts, first, second, embedded }: Comparison, changes: 'accept' | 'reject'): UiMessage[] {
 	const texts = parts.flatMap((part) => part.blocks).flatMap((block) => (block.kind === 'text' ? [block.pieces] : block.rows.flatMap((row) => row.cells.map((cell) => cell.pieces))));
 	const hidden = texts.flatMap(passages).filter((passage) => passage.hidden).length;
@@ -65,7 +79,7 @@ export function comparisonNotes({ parts, first, second, embedded }: Comparison, 
 				: phrase('Tracked changes ({first} in the first document, {second} in the second) were compared as if they had been rejected.', { first: first.tracked.text, second: second.tracked.text }),
 		comments ? phrase('Comments aren’t compared. The first document has {first}, the second {second}.', { first: first.comments, second: second.comments }) : uiLabel('Neither document has comments.'),
 		...(hidden ? [phrase('{count} piece(s) of hidden text are included, and marked as hidden.', { count: hidden })] : []),
-		uiLabel('Formatting is compared for the words that both documents have. Borders, page layout and the insides of pictures aren’t compared.'),
+		uiLabel('Formatting is compared for the words that both documents have. Borders, page layout, the insides of pictures and links to places inside a document aren’t compared.'),
 		...(embedded ? [uiLabel('Other files inside the documents are only compared as a whole, not by what is in them.')] : []),
 		uiLabel('Extra spaces, empty paragraphs, tables of contents, automatic numbers and straight or curly quotes don’t count as changes.')
 	];
@@ -86,7 +100,10 @@ export function wordReport(result: Comparison, names: { first: string; second: s
 	const marked = (list: readonly Piece[]) =>
 		list.map(({ text, kind }) => (kind === 'added' ? `<ins>${htmlEncode(text)}</ins>` : kind === 'removed' ? `<del>${htmlEncode(text)}</del>` : htmlEncode(text))).join('');
 	const pieces = (list: readonly Piece[]) =>
-		passages(list).map(({ hidden, pieces: inside }) => (hidden ? `<span class="hid">[${htmlEncode(t(uiLabel('hidden')))}: ${marked(inside)}]</span>` : marked(inside))).join('');
+		passages(list).map((passage) => {
+			const names = passageNames(passage).map((name) => htmlEncode(t(name)));
+			return names.length ? `<span class="hid">[${names.join(', ')}: ${marked(passage.pieces)}]</span>` : marked(passage.pieces);
+		}).join('');
 	const formats = (list: readonly FormatChange[]) => (list.length ? `<ul class="formats">${formatTexts(list, t).map((text) => `<li dir="auto">${htmlEncode(text)}</li>`).join('')}</ul>` : '');
 	const tag = (status: Status) => (status === 'same' ? '' : `<span class="tag">${htmlEncode(t(STATUS_NAMES[status]))}</span>`);
 	const cell = ({ status, pieces: list, formats: looks }: ComparedCell) => `<td class="${status}" dir="auto">${pieces(list)}${formats(looks)}</td>`;

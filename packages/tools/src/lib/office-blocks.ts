@@ -18,11 +18,11 @@ export type Look = Readonly<Record<string, string>>;
 export type Inline =
 	| { kind: 'text'; text: string; marks: Marks; look?: Look }
 	| { kind: 'break' }
-	/** A picture inside the file, or one it only links to. */
-	| { kind: 'picture'; path?: string; url?: string; alt: string }
+	/** A picture inside the file, or one it only links to. Its look says whether it is hidden and where it leads. */
+	| { kind: 'picture'; path?: string; url?: string; alt: string; look?: Look }
 	/** Another file inside this one, or a part in another format that Word only takes in when it opens the document. */
-	| { kind: 'object'; path?: string; url?: string }
-	| { kind: 'note'; id: string }
+	| { kind: 'object'; path?: string; url?: string; look?: Look }
+	| { kind: 'note'; id: string; look?: Look }
 	| { kind: 'math'; tex: string; block: boolean };
 
 export interface ListPlace {
@@ -65,20 +65,30 @@ export const plain = (text: string, marks: Marks = {}): Inline => ({ kind: 'text
 export const paragraph = (inlines: Inline[], more: Partial<Paragraph> = {}): Paragraph => ({ kind: 'paragraph', inlines, heading: 0, role: 'body', ...more });
 export const tableOf = (rows: string[][]): TableBlock => ({ kind: 'table', rows: rows.map((row) => row.map((text) => ({ blocks: text ? [paragraph([plain(text)])] : [] }))) });
 
+/** Every paragraph, also those in tables. */
+export const paragraphsIn = (blocks: readonly Block[]): Paragraph[] => blocks.flatMap((block) => (block.kind === 'paragraph' ? [block] : block.kind === 'table' ? block.rows.flatMap((row) => row.flatMap((cell) => paragraphsIn(cell.blocks))) : []));
+
 export function plainText(inlines: readonly Inline[]): string {
 	return inlines.map((item) => (item.kind === 'text' ? item.text : item.kind === 'break' ? '\n' : item.kind === 'math' ? item.tex : '')).join('');
 }
 
+/** What Word adds to a description that it wrote itself. */
+const BY_WORD = /(?:Description automatically generated[^\n]*|AI-generated content may be incorrect\.?)$/i;
+const TAIL = 200;
+
 /** Older versions of Word used the picture's path as its description. */
 export function pictureName(node: Xml | undefined): string {
-	const text = (node?.attrs.descr || node?.attrs.title || '').replace(/\s*(?:Description automatically generated[^\n]*|AI-generated content may be incorrect\.?)\s*$/i, '').replace(/\s+/g, ' ').trim();
+	const whole = (node?.attrs.descr || node?.attrs.title || '').trimEnd();
+	const start = Math.max(0, whole.length - TAIL);
+	const added = whole.slice(start).search(BY_WORD);
+	const text = (added < 0 ? whole : whole.slice(0, start + added)).replace(/\s+/g, ' ').trim();
 	return /^(?:[a-z]:\\|\/|file:)|\.(?:png|jpe?g|gif|bmp|tiff?|emf|wmf)$/i.test(text) ? '' : text;
 }
 
 // ── Charts and diagrams ────────────────────────────────────────────────────
 
 /** Whether a number format shows a date. Text in quotes, such as "USD", and colours in brackets aren't part of it. */
-const showsDate = (format: string) => /[dy]/i.test(format.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
+const showsDate = (format: string) => /[dy]|m{3}/i.test(format.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
 
 /** The values behind a chart, as the file last saw them. */
 export function chartBlocks(root: Xml | undefined): Block[] {

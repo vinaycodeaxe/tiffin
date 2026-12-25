@@ -63,15 +63,38 @@ function* attributesIn(text: string): Generator<[key: string, value: string]> {
 	}
 }
 
-const KEEPS_SPACES = new Set(['w:t', 'w:delText', 'w:instrText', 'a:t', 'm:t']);
+const KEEPS_SPACES = new Set(['w:t', 'w:delText', 'w:instrText', 'w:delInstrText', 'a:t', 'm:t']);
 const DEEPEST = 400;
+/** Most elements only have attributes, or nothing at all. These stand in for what isn't there, which saves most of the memory. */
+const NO_ATTRIBUTES: Record<string, string> = Object.freeze({});
+const NO_CHILDREN: (Xml | string)[] = Object.freeze([]) as never;
 /** Every element takes far more room in memory than in the file. Even very long documents have a tenth of this. */
 const ELEMENTS_LIMIT = 3_000_000;
+/** One that looks like another, such as the same border around every cell, takes only a place in a list. */
+const REPEATED = 0.1;
+const REPEATS_LIMIT = 20_000;
 
 /** Entities a file defines for itself are ignored and nothing is ever fetched. `budget`: how many elements there can still be. */
 export function parseXml(text: string, budget = { elements: ELEMENTS_LIMIT }): Xml {
-	const root: Xml = { name: '', attrs: {}, children: [] };
-	const stack: { node: Xml; raw: string; scope: Map<string, string> }[] = [{ node: root, raw: '', scope: new Map([['xml', 'xml']]) }];
+	const root: Xml = { name: '', attrs: NO_ATTRIBUTES, children: [] };
+	const add = (node: Xml, item: Xml | string) => {
+		if (node.children === NO_CHILDREN) node.children = [item];
+		else node.children.push(item);
+	};
+	/** Names and values repeat all the time, and each piece cut out of the text would keep all of it in memory. */
+	const known = new Map<string, string>();
+	const once = (text: string) => {
+		const same = known.get(text);
+		if (same !== undefined) return same;
+		if (known.size < 20_000) known.set(text, text);
+		return text;
+	};
+	/** What prefixes mean, and the elements without content that were seen while they meant that, by how they are written. */
+	interface Scope {
+		names: Map<string, string>;
+		alone: Map<string, Xml>;
+	}
+	const stack: { node: Xml; raw: string; scope: Scope }[] = [{ node: root, raw: '', scope: { names: new Map([['xml', 'xml']]), alone: new Map() } }];
 	const broken = () => new ToolError('Part of this file is damaged.', 'Open it in the app that made it and save it again.');
 	let i = 0;
 	while (i < text.length) {
@@ -80,7 +103,7 @@ export function parseXml(text: string, budget = { elements: ELEMENTS_LIMIT }): X
 		const end = at < 0 ? text.length : at;
 		if (end > i && stack.length > 1) {
 			const value = text.slice(i, end);
-			if (KEEPS_SPACES.has(top.node.name) || value.trim()) top.node.children.push(decodeText(value));
+			if (KEEPS_SPACES.has(top.node.name) || value.trim()) add(top.node, decodeText(value));
 		}
 		if (at < 0) break;
 		if (text.startsWith('<!--', at)) {
@@ -90,7 +113,7 @@ export function parseXml(text: string, budget = { elements: ELEMENTS_LIMIT }): X
 		} else if (text.startsWith('<![CDATA[', at)) {
 			const close = text.indexOf(']]>', at + 9);
 			if (close < 0) throw broken();
-			top.node.children.push(text.slice(at + 9, close));
+			add(top.node, text.slice(at + 9, close));
 			i = close + 3;
 		} else if (text[at + 1] === '?') {
 			const close = text.indexOf('?>', at);
@@ -105,6 +128,8 @@ export function parseXml(text: string, budget = { elements: ELEMENTS_LIMIT }): X
 		} else if (text[at + 1] === '/') {
 			const close = text.indexOf('>', at);
 			if (close < 0 || stack.length < 2 || text.slice(at + 2, close).trim() !== top.raw) throw broken();
+			// A list that grew keeps room for more.
+			if (top.node.children.length > 1) top.node.children = top.node.children.slice();
 			stack.pop();
 			i = close + 1;
 		} else {
@@ -118,6 +143,14 @@ export function parseXml(text: string, budget = { elements: ELEMENTS_LIMIT }): X
 			if (close >= text.length) throw broken();
 			const alone = text[close - 1] === '/';
 			const tag = text.slice(at + 1, alone ? close - 1 : close);
+			const same = alone ? top.scope.alone.get(tag) : undefined;
+			budget.elements -= same ? REPEATED : 1;
+			if (budget.elements < 0) throw new ToolError('This file is too large to open here.', 'Split it into smaller files first.');
+			if (same) {
+				add(top.node, same);
+				i = close + 1;
+				continue;
+			}
 			const space = tag.search(/\s/);
 			const raw = space < 0 ? tag : tag.slice(0, space);
 			if (!raw) throw broken();
@@ -127,24 +160,24 @@ export function parseXml(text: string, budget = { elements: ELEMENTS_LIMIT }): X
 				for (const [key, raw] of attributesIn(tag.slice(space))) {
 					const value = decodeText(raw);
 					if (key === 'xmlns' || key.startsWith('xmlns:')) {
-						if (scope === top.scope) scope = new Map(scope);
+						if (scope === top.scope) scope = { names: new Map(scope.names), alone: new Map() };
 						const own = key === 'xmlns' ? '' : key.slice(6);
-						scope.set(own, prefixFor(value, own));
+						scope.names.set(own, prefixFor(value, own));
 					} else pairs.push([key, value]);
 				}
 			const named = (name: string, attribute: boolean) => {
 				const colon = name.indexOf(':');
 				if (colon < 0) {
-					const prefix = attribute ? '' : scope.get('');
+					const prefix = attribute ? '' : scope.names.get('');
 					return prefix ? `${prefix}:${name}` : name;
 				}
 				const prefix = name.slice(0, colon);
-				return `${scope.get(prefix) ?? prefix}${name.slice(colon)}`;
+				return `${scope.names.get(prefix) ?? prefix}${name.slice(colon)}`;
 			};
-			if (--budget.elements < 0) throw new ToolError('This file is too large to open here.', 'Split it into smaller files first.');
-			const node: Xml = { name: named(raw, false), attrs: {}, children: [] };
-			for (const [key, value] of pairs) node.attrs[named(key, true)] = value;
-			top.node.children.push(node);
+			const node: Xml = { name: once(named(raw, false)), attrs: NO_ATTRIBUTES, children: NO_CHILDREN };
+			if (pairs.length) node.attrs = Object.fromEntries(pairs.map(([key, value]) => [once(named(key, true)), once(value)]));
+			add(top.node, node);
+			if (alone && scope === top.scope && scope.alone.size < REPEATS_LIMIT) scope.alone.set(tag, node);
 			if (!alone) {
 				if (stack.length > DEEPEST) throw broken();
 				stack.push({ node, raw, scope });
@@ -187,7 +220,7 @@ export const textOf = (node: Xml | undefined): string => node?.children.map((ite
 export interface Relation {
 	/** The last word of its type: "image", "hyperlink", "slide"… */
 	type: string;
-	/** A part of this file, or an address outside it. */
+	/** A part of this file, an address outside it, or # and a place in the document. */
 	target: string;
 	external: boolean;
 }
@@ -286,7 +319,7 @@ export class OfficePackage {
 			for (const item of elements(this.xml(`${path.slice(0, slash)}_rels/${path.slice(slash)}.rels`))) {
 				const { Id: id, Type: type = '', Target: target = '', TargetMode: mode } = item.attrs;
 				const external = mode === 'External';
-				if (id) found.set(id, { type: type.slice(type.lastIndexOf('/') + 1), target: external ? target : resolve(path, decodePath(target)), external });
+				if (id) found.set(id, { type: type.slice(type.lastIndexOf('/') + 1), target: external || target.startsWith('#') ? target : resolve(path, decodePath(target)), external });
 			}
 			this.relations.set(path, found);
 		}
@@ -312,8 +345,10 @@ export class OfficePackage {
 		return zipSync(unzipSync(this.bytes, { filter: ({ name }) => this.texts.has(keyOf(name)) }), { level: 0 });
 	}
 
-	/** Pictures and other data, read only when they are needed. */
+	/** Pictures and other data, read only when they are needed. A document that is taken in can also be XML. */
 	data(path: string): Uint8Array | undefined {
+		const text = this.texts.get(keyOf(path));
+		if (text) return text;
 		const info = this.media.get(keyOf(path));
 		if (!info) return undefined;
 		this.unpacked += info.originalSize;
