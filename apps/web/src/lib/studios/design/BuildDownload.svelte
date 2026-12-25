@@ -1,18 +1,20 @@
 <script lang="ts">
-	import { phrase, type UiMessage, type TFile } from '@tiffin/core';
+	import { phrase, ToolError, type UiMessage, type TFile } from '@tiffin/core';
 
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onDestroy } from 'svelte';
 
+	import { isLoadFailure, loadError } from '#lib/offline.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { studioDownloads } from '../downloads.js';
-	import { problem } from '../publishing/stills.svelte.js';
 
 	let {
 		label,
+		variant = 'primary',
 		build
 	}: {
 		label: string;
+		variant?: 'primary' | 'secondary';
 		build: (signal: AbortSignal, progress: (message: UiMessage) => void) => Promise<TFile>;
 	} = $props();
 	const downloads = studioDownloads();
@@ -43,7 +45,10 @@
 		} catch (e) {
 			if (!signal.aborted) {
 				status = '';
-				error = problem(e, 'Could not create the download. Try fewer or smaller images.');
+				error =
+					e instanceof ToolError || isLoadFailure(String(e))
+						? loadError(e)
+						: 'Could not create the download. Try fewer or smaller images.';
 			}
 		} finally {
 			if (!signal.aborted) job = undefined;
@@ -52,7 +57,7 @@
 </script>
 
 <div class="row">
-	<Button variant="primary" icon="download" disabled={!!job} onclick={save}>{label}</Button>
+	<Button {variant} icon="download" disabled={!!job} onclick={save}>{label}</Button>
 	{#if job}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
 	<span role="status" class="hint">{tr(status)}</span>
 </div>

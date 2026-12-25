@@ -134,6 +134,11 @@
 		'browser-features': () => import('./dev/Browser.svelte'),
 		shortcut: () => import('./dev/Shortcut.svelte'),
 		invoice: () => import('./InvoiceStudio.svelte'),
+		'paper-maker': () => import('./print/PaperMaker.svelte'),
+		'word-search': () => import('./print/WordSearch.svelte'),
+		poster: () => import('./print/Poster.svelte'),
+		certificates: () => import('./print/Certificates.svelte'),
+		flashcards: () => import('./print/Flashcards.svelte'),
 		markdown: () => import('./MarkdownStudio.svelte')
 	};
 

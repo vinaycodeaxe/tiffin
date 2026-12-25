@@ -23,6 +23,16 @@ export function randomIndex(size: number) {
 	throw new ToolError('Could not draw a value. Try again.');
 }
 
+/** A shuffled copy, with every order equally likely. */
+export function shuffled<T>(list: readonly T[], pick: (size: number) => number = randomIndex): T[] {
+	const out = [...list];
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = pick(i + 1);
+		[out[i], out[j]] = [out[j]!, out[i]!];
+	}
+	return out;
+}
+
 function sample(size: number, count: number, unique: boolean) {
 	if (unique && count > size)
 		throw new ToolError(phrase('Only {size} distinct choices. Draw fewer or allow repeats.', { size }));

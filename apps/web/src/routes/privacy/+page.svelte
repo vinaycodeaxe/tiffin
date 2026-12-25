@@ -7,6 +7,7 @@
 	import { pageTitle, publicUrl, SITE } from '#lib/site.js';
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
+	import { removeDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
 	import { clearToolSettings, prefs, toolSettingKeys } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
@@ -25,6 +26,8 @@
 	let otpAccounts = $state(0);
 	let savedRequirements = $state<number | null>(0);
 	let savedSettings = $state<number | null>(0);
+	/** Flashcards kept on request, or null when they can't be read. */
+	let decks = $state.raw<Deck[] | null>([]);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
@@ -46,6 +49,11 @@
 		} catch {
 			savedRequirements = null;
 		}
+		try {
+			decks = savedDecks();
+		} catch {
+			decks = null;
+		}
 		const est = await navigator.storage?.estimate?.();
 		if (est) usage = { used: est.usage ?? 0, quota: est.quota ?? 0 };
 		persisted = (await navigator.storage?.persisted?.()) ?? null;
@@ -65,7 +73,9 @@
 	}
 
 	async function clear(
-		what: 'shelf' | 'recipes' | 'checklists' | 'settings' | 'stats' | 'packs' | 'otp' | 'all'
+		what:
+			'shelf' | 'recipes' | 'checklists' | 'settings' | 'decks' | 'stats' | 'packs' | 'otp' | 'all',
+		deck?: string
 	) {
 		try {
 			if (what === 'all') await eraseAll();
@@ -75,6 +85,7 @@
 			if (what === 'packs') await deleteCaches(PACK_CACHE);
 			if (what === 'settings') clearToolSettings();
 			if (what === 'checklists') removeCode();
+			if (what === 'decks') removeDeck(deck);
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
 		} catch {
 			toasts.show({
@@ -397,6 +408,51 @@
 			</li>
 			<li>
 				<span>
+					<strong>{tr('Flashcard decks')}</strong>
+					<span class="muted">
+						{tr('— {value}. Only the decks you chose to save.', {
+							value:
+								decks === null
+									? tr('Storage unavailable')
+									: tr('{count} saved', { count: decks.length })
+						})}
+					</span>
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					aria-label={tr('Clear saved decks')}
+					onclick={() => clear('decks')}
+					disabled={decks?.length === 0}
+				>
+					{tr('Clear')}
+				</Button>
+				{#if decks?.length}
+					<ul class="decks" aria-label={tr('Flashcard decks')}>
+						{#each decks as deck (deck.id)}
+							<li>
+								<span>
+									<bdi>{deck.name}</bdi>
+									<span class="muted">
+										{deck.cards.length === 1
+											? tr('1 card')
+											: tr('{count} cards', { count: deck.cards.length })}
+									</span>
+								</span>
+								<Button
+									size="sm"
+									variant="ghost"
+									icon="trash"
+									aria-label={tr('Delete {name}', { name: deck.name })}
+									onclick={() => clear('decks', deck.id)}
+								/>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</li>
+			<li>
+				<span>
 					<strong>{tr('Impact counters, pins and recent tools')}</strong>
 					<span class="muted">
 						{tr('— {runs} runs. Shortcuts remember tool IDs, not file names.', {
@@ -583,5 +639,20 @@
 		gap: var(--s-3);
 		padding: var(--s-3) 0;
 		border-bottom: 1px solid var(--line);
+	}
+	.decks {
+		flex-basis: 100%;
+		margin: 0;
+		padding: 0;
+		padding-inline-start: var(--s-4);
+		list-style: none;
+	}
+	.decks li {
+		flex-wrap: nowrap;
+		padding: var(--s-1) 0;
+		overflow-wrap: anywhere;
+	}
+	.decks li:last-child {
+		border-bottom: 0;
 	}
 </style>

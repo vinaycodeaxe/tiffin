@@ -59,6 +59,8 @@ export interface PdfTextFonts {
 	draw(page: PDFPage, text: string, options: DrawTextOptions): DrawTextResult;
 	/** Characters of these texts the fonts can't draw (they'd print as "?" or as an empty box). */
 	unsupported(texts: Iterable<string>, style?: TextStyle): string[];
+	/** Shaped fonts only: loads what these texts need in another style, before they're measured or drawn in it. */
+	prepare?(texts: Iterable<string>, style: TextStyle): Promise<void>;
 	/** Shaped fonts only: a form field appearance (form XObject) showing the text in a box this size. */
 	appearance?(text: string, options: DrawTextOptions, box: { width: number; height: number }): PDFRef;
 }

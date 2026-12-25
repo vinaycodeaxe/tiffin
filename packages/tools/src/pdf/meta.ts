@@ -1,4 +1,5 @@
 import type { ParamSpec } from '@tiffin/core';
+import { pictureTypes } from '../lib/print-limits';
 import { defineTool } from '../lib/util';
 
 const pdf = ['application/pdf'];
@@ -61,6 +62,34 @@ export const embeddedImages = defineTool({
 		answer: 'Save supported image objects from an unsigned PDF at their embedded pixel dimensions. JPEG streams stay intact; raw or Flate samples become PNGs.',
 		steps: ['Open a PDF and choose a total size limit.', 'Extract images, then review dimensions, referenced pages and any skipped objects.', 'Download the pictures you want.'],
 		limits: [reviewLimit, '8-bit DeviceRGB or DeviceGray image objects only. Inline images and masks are not extracted. Images may contain hidden areas or original metadata.']
+	}
+});
+
+export const poster = defineTool({
+	...review,
+	id: 'pdf.poster',
+	title: 'Poster print splitter',
+	summary: 'Spread a picture or PDF page over several sheets, with overlap and cut marks, to join into a poster.',
+	keywords: ['poster printer', 'print poster', 'large print', 'tiled printing', 'tile print', 'print on multiple pages', 'split picture for printing', 'enlarge picture', 'banner', 'wall poster', 'A4 to A1', 'block poster'],
+	icon: 'expand',
+	accepts: [...pdf, ...pictureTypes],
+	produces: pdf,
+	ui: 'poster',
+	seo: {
+		title: 'Poster printer: split a picture over A4 or Letter sheets',
+		answer: 'Print a big poster on an ordinary printer. Choose the finished size or the number of sheets, and get a PDF with overlaps to glue, marks to cut along and a name on every sheet.',
+		steps: [
+			'Open a picture or PDF and choose the page to enlarge.',
+			'Set the finished width and height, or how many sheets across and down.',
+			'Check the sheets and how sharp the picture will look, then download the PDF.',
+			'Print at actual size, trim along the solid marks and glue each sheet over the dashed marks of the one before.'
+		],
+		limits: [
+			'Pictures up to 60 MB. Unlocked PDFs up to 25 MB and 100 pages. Posters up to 10 m a side and 200 sheets.',
+			'Enlarging can’t add detail. Text and drawings in a PDF stay sharp at any size, but pictures inside it may not.',
+			'Transparent parts of a picture print white. The PDF holds the picture without its location or camera details.'
+		],
+		faq: [{ q: 'How big can I print my photo?', a: 'Divide its pixels by 150 for inches that look sharp up close. A 6000 × 4000 pixel photo covers 40 × 27 inches. Larger posters still look sharp from further away, and the tool shows how far.' }]
 	}
 });
 
