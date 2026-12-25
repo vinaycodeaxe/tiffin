@@ -115,6 +115,9 @@ const FLAT = [
 	/(?:^|;)\s*overflow\s*:\s*hidden/i
 ];
 
+/** Letters after one of these marks are shown backwards: "moc.lapyap" as another address. */
+const straight = (text: string) => text.replace(/[\u202d\u202e]/g, '');
+
 /** More tags than this keep the page busy for many seconds. A report of 6,000 rows and 8 columns has less than half. */
 const MAX_TAGS = 250_000;
 /** Elements and pieces of text that a browser makes of them, and all their attributes. */
@@ -179,7 +182,14 @@ function purify(): Promise<DOMPurify> {
 			if (!email) return;
 			if (!allowedTags[tagName] && tagName !== 'body') email.steps += node.childNodes.length ** 2;
 			if (++email.nodes > MAX_NODES || email.steps > MAX_STEPS) throw tooMuch();
-			if (!(node instanceof Element)) return;
+			if (!(node instanceof Element)) {
+				node.nodeValue = straight(node.nodeValue ?? '');
+				return;
+			}
+			// Comments go in any case. Around one, DOMPurify takes words like "<asha@example.com>" for a tag that got
+			// past it, and drops the whole paragraph.
+			for (const child of Array.from(node.childNodes))
+				if (child.nodeType === 8) node.removeChild(child);
 			// Called from the prototype: a form's own fields can stand in for its methods.
 			const style = Element.prototype.getAttribute.call(node, 'style') ?? '';
 			if (HIDDEN.test(style) || (node.nodeName === 'DIV' && FLAT.every((sign) => sign.test(style))))
@@ -221,7 +231,7 @@ function purify(): Promise<DOMPurify> {
 /** Shows a picture that came with the email, or embedded in it. Any other would have to be fetched. */
 function emailPicture(node: Element, { picture }: NonNullable<typeof email>): void {
 	const source = node.getAttribute('src') ?? '';
-	if (!node.hasAttribute('alt')) node.setAttribute('alt', '');
+	node.setAttribute('alt', straight(node.getAttribute('alt') ?? ''));
 	if (/^data:image\//i.test(source)) return;
 	const cid = /^cid:(.+)$/i.exec(source)?.[1];
 	let own: string | undefined;
@@ -513,7 +523,7 @@ function cleaned(
 			for (const name of ['href', 'target', 'rel']) link.removeAttribute(name);
 			continue;
 		}
-		link.setAttribute('title', to);
+		link.setAttribute('title', straight(to));
 		// Copies write every address out, so only the page needs a note.
 		const words = note(to, ...texts.get(link)!);
 		if (!words) continue;

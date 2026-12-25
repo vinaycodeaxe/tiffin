@@ -18,13 +18,15 @@ const VOID = new Set(['br', 'hr', 'img', 'input', 'col', 'wbr', 'meta', 'link', 
 const MAX_DEPTH = 512;
 /** Each list or quote inside another indents all of its lines again. */
 const MAX_INDENTS = 10;
+/** Letters after one of these marks are shown backwards: "moc.lapyap" as another address. */
+export const straight = (text: string) => text.replace(/[\u202d\u202e]/g, '');
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: '\u00a0', apos: "'" };
 const decode = (text: string) =>
-	text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
+	straight(text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, decimal?: string, hex?: string, name?: string) => {
 		const code = decimal ? Number(decimal) : hex ? parseInt(hex, 16) : NaN;
 		if (!Number.isNaN(code)) return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
 		return ENTITIES[name!.toLowerCase()] ?? whole;
-	});
+	}));
 /** Read one after another, so that what looks like an attribute inside another one's value isn't taken for it. */
 function attribute(node: Node, name: string): string {
 	for (const [, key, double, single, bare] of node.attrs.matchAll(/([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))
@@ -286,6 +288,11 @@ const EDGE = '\ue000';
 const GAP = new RegExp(`(?<![${NARROW}])[${NARROW}]+(?=${EDGE}?[${DOTS}])|(?<=[${DOTS}]${EDGE}?)[${NARROW}]+`, 'g');
 /** Only between Latin letters: in Chinese and Japanese 。 ends a sentence, and in Arabic ٠ is a zero. */
 const LIKE_DOT = new RegExp(`(?<=[\\p{Script=Latin}\\d]${EDGE}?)[${DOTS}](?=${EDGE}?[\\p{Script=Latin}\\d])`, 'gu');
+/** Cyrillic and Greek letters, and the Latin ones they pass for when they stand among Latin letters. */
+const LOOKS = 'аеорсухкмтіјѕһԁԛԝӏАВЕКМНОРСТУХІЈЅӀανικορΑΒΕΖΗΙΚΜΝΟΡΤΥΧ';
+const LATIN = 'aeopcyxkmtijshdqwlABEKMHOPCTYXIJSIavikopABEZHIKMNOPTYX';
+const FOREIGN = '[\\p{Script=Cyrillic}\\p{Script=Greek}]';
+const LOOKALIKE = new RegExp(`(?<!${FOREIGN})[${LOOKS}]+(?=${EDGE}?\\p{Script=Latin})|(?<=\\p{Script=Latin}[.${EDGE}]{0,2})[${LOOKS}]+(?!${FOREIGN})`, 'gu');
 
 /** Letters of one alphabet, so that an address is found inside Chinese or Thai, which are written without spaces. */
 const LABEL = String.raw`(?:[\p{Script=Latin}\d][\p{Script=Latin}\p{M}\d]*|[^\P{L}\p{Script=Latin}](?:[^\P{L}\p{Script=Latin}]|[\p{M}\d])*)`;
@@ -295,20 +302,34 @@ const PATH = /(?:\/|\?(?=[\w-]+=))[\w~:/?#[\]@!$&'()*+,;=%.-]*/y;
 
 /** What names of sites end in: the usual endings, and new ones that fraud likes. Not .zip and .mov, which are files in most emails. */
 const ENDINGS = new Set(
-	('com net org edu gov mil int info biz example app dev xyz online site website shop store top club live life today work world space fun pro vip icu buzz cyou cfd sbs bond win ' +
-		'bank finance credit loan loans cash money insurance company services solutions network digital agency global news blog tech cloud link click support help email').split(' ')
+	('com net org edu gov mil int info biz example app dev xyz online site website shop store jobs top club live life today work world space fun pro vip icu buzz cyou cfd sbs bond win ' +
+		'bank finance credit loan loans cash money insurance company services solutions network digital agency global news blog media social chat watch games wiki page tech cloud link click support help email').split(' ')
 );
-/** Without .no, .by, .md, .sh and .py: "Sr.No", "Prod.by", notes.md, setup.sh and main.py are likelier. But .pl is Poland before Perl, and .ai a site before a drawing. */
+/** Without .md, .sh and .py: notes.md, setup.sh and main.py are likelier. But .pl is Poland before Perl, and .ai a site before a drawing. */
 const COUNTRIES = new Set(
-	('ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu ' +
+	('ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu ' +
 		'fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ' +
-		'ma mc me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw qa re ro rs ru rw sa sb sc sd se sg si sk sl sm sn so sr ss st su sv sx sy sz ' +
+		'ma mc me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw qa re ro rs ru rw sa sb sc sd se sg si sk sl sm sn so sr ss st su sv sx sy sz ' +
 		'tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw рф भारत').split(' ')
+);
+/** Companies, cities and regions with an ending of their own, as in bank.sbi and gov.wales. */
+const OWN = new Set(
+	('aetna aig alipay allfinanz allstate americanexpress amex anz axa banamex barclaycard barclays bbva bnpparibas bofa bradesco capitalone cba citi citic commbank dvag hdfc hdfcbank hsbc icbc itau jcb jpmorgan kfh lacaixa ' +
+		'lpl maif nab netbank pictet pnc pru prudential saxo sbi scb softbank statebank statefarm temasek tiaa ubank ubs vanguard airtel bharti hkt jio kddi kpn mtn ntt pccw reliance ril rogers sfr stc stcgroup unicom uol ' +
+		'alibaba amazon android aol apple audible aws azure baidu bing booking chrome cisco dell flickr gle globo gmail gmx godaddy goog google hotmail ibm imdb intuit kindle microsoft netflix oracle ovh playstation sap sina ' +
+		'skype sohu taobao tmall weibo xbox yahoo yandex youtube airbus auspost dhl fedex sncf tui ups asda bestbuy edeka homedepot hyatt ikano leclerc lego lidl marriott nike samsclub walmart williamhill zappos zara ' +
+		'abb abbott abbvie accenture audi bbc bloomberg bmw bosch canon cern deloitte epson ericsson eurovision ferrari ford fujitsu hitachi honda hyundai itv jaguar jeep kia komatsu kpmg lamborghini landrover lexus lilly ' +
+		'mckinsey merck mitsubishi nhk nikon nissan nokia norton panasonic pfizer philips politie pwc ricoh samsung sandvik sanofi schwarz sony suzuki tatamotors teva toshiba toyota tvs verisign volvo xerox ' +
+		'abudhabi africa alsace amsterdam asia barcelona bayern bcn berlin boston brussels bzh capetown cat cologne corsica cymru dubai durban eus frl gal gent hamburg istanbul joburg koeln krd kyoto london madrid melbourne ' +
+		'miami moscow nagoya nrw nyc okinawa osaka paris quebec ruhr saarland scot stockholm swiss sydney taipei tatar tirol tokyo vegas vlaanderen wales wien yokohama zuerich').split(' ')
 );
 /** What can come before a country's code, as in sbi.co.in. */
 const SECOND = /^(?:co|com|net|org|gov|edu|ac|nic|bank|gob|gouv|or|ne|go)$/i;
-/** Codes that are also words a sentence can start with, in some language written in Latin letters. */
-const WORDS = new Set('ai al am ao ar as at au az be co de do er es et ga il im ir is it je ke la ma me my na ne ni nu sa se si so su to us va ve vi za'.split(' '));
+/** Codes that are also words a sentence can start with, in some language written in Latin letters, or units and the like. */
+const WORDS = new Set(
+	('ai al am ao ar as at au az be by co de do er es et ga il im ir is it je ke la ma me my na ne ni no nu sa se si so su to us va ve vi za ' +
+		'bn cc cl cm cr cu gm gr hr id kg km kw lb mg ml mm mn mo mt nr pm pt re st th tn').split(' ')
+);
 /** Short forms that many people put no space after: "Dr.De Souza", "Rs.in lakhs", "Mon.to Fri", "Dhr.de Vries". */
 const SHORTENED = new Set(
 	('dr dra mr mrs ms mme mlle prof st ste sta sto sr sra srta jr smt shri sri er adv ud uds sig gent ill preg chiar rev exmo exma arq eng dhr mevr mw fam md mohd bpk ts ths pgs gs bs ss tp ' +
@@ -316,9 +337,12 @@ const SHORTENED = new Set(
 		'etc vs feat approx incl inkl excl evtl ggf est geb opp cf usw itd atd stb bzw ca vb av avda ave bd blvd pl pza rte ctra ul al os jl jln tel tlf fax nr str rd bldg brgy trav ' +
 		'hr hrs min mins sec yr yrs km kms std hod godz mon tue wed thu fri sat sun lun mer jeu ven sam dim jan feb mar apr jun jul aug sep sept oct nov dec').split(' ')
 );
-/** Files, apps ("com.example.app"), products ("ASP.NET"), forms ("Email.id") and degrees ("B.Tech.in"). */
+/** Files, apps ("com.example.app"), products ("ASP.NET") and degrees ("B.Tech.in"). */
 const NO_SITE =
-	/[_%+]|^com\.|^(?:asp|vb|ado|ml|system|microsoft)\.net$|^dot\.com$|^(?:(?:e-?)?mail|user|login|order|customer)\.id$|^(?:[bmd]|ph)\.(?:arch|com|des|ed|eng|lib|litt?|pharm|phil|plan|sc|tech|voc)\./i;
+	/[_%+]|^com\.|^(?:asp|vb|ado|ml|system|microsoft)\.net$|^dot\.com$|^(?:[bmd]|ph)\.(?:arch|com|des|ed|eng|lib|litt?|pharm|phil|plan|sc|tech|voc)\./i;
+/** Forms and credits: "Email.id", "Order.no", "Prod.by". */
+const FORM =
+	/^(?:(?:e-?)?mail|user|login|acc|acct|account|awb|batch|bill|bkg|booking|case|cheque|chq|cust|customer|doc|emp|file|flat|gst|house|inv|invoice|item|lic|licen[cs]e|mob|mobile|model|order|page|pan|part|pg|ph|phone|plot|pnr|po|policy|reg[dn]?|roll|room|serial|sl|ticket|tkt|token|txn)\.(?:id|no)$|^(?:arr|comp|ed|mfd|mktd|pkd|prod)\.by$/i;
 
 /**
  * Whether people would take a word for a site. A mark on ordinary links would teach them to ignore it. `next` is what
@@ -326,31 +350,37 @@ const NO_SITE =
  */
 function isSite(word: string, next: string, whole: boolean): boolean {
 	if (/^www\./i.test(word)) return true;
-	if (NO_SITE.test(word)) return false;
+	if (NO_SITE.test(word) || FORM.test(word)) return false;
 	const labels = word.split('.');
 	const ending = labels.pop()!;
 	const known = ending.toLowerCase();
 	const second = labels.length > 1 && SECOND.test(labels.at(-1)!);
-	const country = COUNTRIES.has(known) || (second && /^(?:no|by|md|sh|py)$/.test(known));
-	if (!labels.length || (!country && !ENDINGS.has(known) && !known.startsWith('xn--'))) return false;
+	const own = OWN.has(known);
+	const country = COUNTRIES.has(known) || (second && /^(?:md|sh|py)$/.test(known));
+	if (!labels.length || (!country && !own && !ENDINGS.has(known) && !known.startsWith('xn--'))) return false;
 	const name = labels.at(second ? -2 : -1)!;
+	const wordy = known === 'in' || WORDS.has(known);
 	// Initials, times and formats, as in "B.Com", "A.K.De", "p.m.to" and "hh.mm". Few sites have one letter.
-	if (/^.$/u.test(name) || (country && /^\d+$/.test(name)) || /^(\p{L})\1\.(\p{L})\2$/iu.test(word)) return /^(?:x\.com|t\.co|t\.me|g\.co)$/i.test(word);
-	if (next === '/') return true;
+	if (/^.$/u.test(name) || (wordy && /^\d+$/.test(name)) || /^(\p{L})\1\.(\p{L})\2$/iu.test(word)) return /^(?:1177\.se|a\.co|g\.co|m\.me|t\.co|t\.ly|t\.me|u\.ae|x\.ai|x\.com)$/i.test(word);
+	// But "Sr.No/Date" is the head of a table.
+	if (next === '/' && known !== 'no') return true;
 	const capital = /^\p{Lu}/u;
 	if (capital.test(ending) && !second) {
 		const loud = (part: string) => /\p{Lu}/u.test(part) && part === part.toUpperCase();
 		const usual = /^(?:com|net|org|edu|gov|in)$/.test(known);
 		// "OFFER.CLICK HERE", "Booking.ID" and "Class.VI"
-		if ((!country && !usual) || known === 'id' || known === 'vi') return false;
-		// "today.AI can" and "terms.In case" are new sentences. "MYBANK.DE" and "Go to MyBank.In now" aren't.
-		if (loud(ending) ? !usual && !loud(name) : !whole || !capital.test(name) || WORDS.has(known)) return false;
+		if ((!country && !own && !usual) || known === 'id' || known === 'vi') return false;
+		// "today.AI can", "terms.In case" and "Terms.Google may" are new sentences. "MYBANK.DE" and "Go to MyBank.In now" aren't.
+		if (loud(ending) ? !usual && !loud(name) : !whole || !capital.test(name) || own || WORDS.has(known)) return false;
 	}
 	const short = (label: string) => /^(?:.|\d+\p{L}{0,3})$/u.test(label) || SHORTENED.has(label.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
-	return !country || !labels.every(short);
+	// After a short form or a number, most are words, units or initials, as in "Rs.in lakhs", "sq.km" and "Dr.NG". But dr.dk is a site.
+	const unsure = own || (country && (wordy || ending !== known));
+	return !(unsure && labels.every(short));
 }
 
 const siteOf = (host: string) => (URL.canParse(`http://${host}`) ? new URL(`http://${host}`).hostname.replace(/\.$/, '') : '');
+const hostOf = (link: string) => (URL.canParse(link) ? siteOf(new URL(link).host) : '');
 const mailHost = (mail: string) => mail.slice(mail.lastIndexOf('@') + 1);
 /** The same site or a part of it. evilbank.example is no part of bank.example. */
 const sameSite = (said: string, real: string) => {
@@ -393,18 +423,38 @@ function named(text: string, edges: readonly number[] = []): Named[] {
 	return found;
 }
 
+/** Text that can't be decoded is taken as it's written. */
+function decoded(text: string): string {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return text;
+	}
+}
+
 /** Everyone a mailto: link writes to, whatever else is written around their addresses. */
 function recipients(link: string): string[] {
 	if (!URL.canParse(link)) return [];
 	const { pathname, searchParams } = new URL(link);
-	let to = pathname;
-	try {
-		to = decodeURIComponent(pathname);
-	} catch {
-		// Taken as it's written.
-	}
 	const copies = [...searchParams].filter(([key]) => /^(?:to|cc|bcc)$/i.test(key)).map(([, value]) => value);
-	return [to, ...copies].join(' ').toLowerCase().split(/[\s<>()[\]"',;:]+/).filter((person) => person.includes('@') && siteOf(mailHost(person)));
+	return [decoded(pathname), ...copies].join(' ').toLowerCase().split(/[\s<>()[\]"',;:]+/).filter((person) => person.includes('@') && siteOf(mailHost(person)));
+}
+
+/** What a link was before a company's mail filter, Microsoft's or Proofpoint's, sent it through its own site. */
+function unfiltered(link: string): string {
+	if (!URL.canParse(link)) return link;
+	const { hostname, href, pathname, searchParams } = new URL(link);
+	// With two of the same name, only the filter knows which one it uses.
+	const only = (name: string) => {
+		const values = [...searchParams].filter(([key]) => key.toLowerCase() === name);
+		return values.length === 1 ? values[0]![1] : '';
+	};
+	let inner: string | undefined;
+	if (/^[\w-]+\.safelinks\.protection\.outlook\.com$/.test(hostname)) inner = only('url');
+	// Without a "*" in the name of the site, which stands for a letter that is written elsewhere.
+	if (hostname === 'urldefense.com') inner = /^https?:\/\/[^/]+\/v3\/__(https?:\/+[^/?#*]+?)(?:[/?#].*)?__;/i.exec(href)?.[1];
+	if (hostname === 'urldefense.proofpoint.com' && pathname === '/v2/url') inner = decoded(only('u').replaceAll('-', '%').replaceAll('_', '/'));
+	return inner && /^https?:/i.test(inner) && hostOf(inner) ? inner : link;
 }
 
 /**
@@ -413,7 +463,8 @@ function recipients(link: string): string[] {
  */
 export function elsewhere(link: string, text: string, before = '', after = '', pictures = ''): string | undefined {
 	const [start = '', own = '', end = '', names = ''] = [before, text, after, ` ${pictures}`].map((part) => part.replaceAll(EDGE, '')).join(EDGE)
-		.replace(UNSEEN, '').replace(GAP, '').normalize('NFKC').replace(LIKE_DOT, '.').split(EDGE);
+		.replace(UNSEEN, '').replace(GAP, '').normalize('NFKC')
+		.replace(LOOKALIKE, (letters) => Array.from(letters, (letter) => LATIN[LOOKS.indexOf(letter)]).join('')).replace(LIKE_DOT, '.').split(EDGE);
 	const touching = (before: string) => {
 		const [from, to] = [before.length, before.length + own.length];
 		return named(before + own + end, [from, to]).filter((name) => name.from < to && name.to > from);
@@ -424,9 +475,11 @@ export function elsewhere(link: string, text: string, before = '', after = '', p
 	const sites = [...new Set(said.map(({ site }) => site))];
 	const strange = (host: string) => sites.some((site) => !sameSite(site, host));
 	if (/^tel:/i.test(link)) {
-		const [shown, real] = [own + names, link].map((part) => part.replace(/\D/g, '')) as [string, string];
+		// After the number come its extension and what is dialled after a pause.
+		const number = decoded(address(link)).split(/[;,pw]/i).find((part) => /\d/.test(part)) ?? '';
+		const [shown, real] = [own + names, number].map((part) => part.replace(/\D/g, '')) as [string, string];
 		const other = shown.length > 6 && real.length > 6 && !shown.includes(real.slice(-7));
-		return other || sites.length ? address(link).replace(/[^\d+]/g, '').slice(0, 20) || undefined : undefined;
+		return other || sites.length ? number.replace(/[^\d+]/g, '').slice(0, 20) || undefined : undefined;
 	}
 	if (/^mailto:/i.test(link)) {
 		const mails = new Set(said.flatMap(({ mail }) => mail ?? []));
@@ -437,8 +490,10 @@ export function elsewhere(link: string, text: string, before = '', after = '', p
 		const expected = other && [...mails].some((mail) => mailHost(mail) === mailHost(other));
 		return other && (expected ? other.replace(/[^\p{L}\p{N}.@_+-]/gu, '').slice(-100) : siteOf(mailHost(other)));
 	}
-	const real = URL.canParse(link) ? siteOf(new URL(link).host) : '';
-	return real && strange(real) ? real : undefined;
+	// A message that went through two companies can have one filter's link inside the other's.
+	const [outer, real] = [link, unfiltered(unfiltered(link))].map(hostOf) as [string, string];
+	// The text can be the filter's address too.
+	return real && sites.some((site) => siteOf(site) !== outer && !sameSite(site, real)) ? real : undefined;
 }
 
 /** An address without what doesn't change where it goes. */

@@ -1,7 +1,7 @@
 /** Email files: .eml (with postal-mime) and Outlook's .msg, as one kind of message. The HTML is never cleaned here. */
 import { extFromMime, extOf, mimeFromName, phrase, ToolError, type TFile } from '@tiffin/core';
 import { readCompound, type CfbEntry } from './cfb';
-import { missingText } from './email-text';
+import { missingText, straight } from './email-text';
 import { renamePlan } from './file-set';
 import { fileTitle, portableName } from './names';
 import { codePage, localeCharset, readRtf, unpackRtf } from './rtf-body';
@@ -325,6 +325,16 @@ async function parseMsg(folder: CfbEntry, header = 32, depth = 0, charset?: stri
 	return markInline(result);
 }
 
+/** Without marks that show words backwards. The page takes them out of the HTML. */
+function straightened(message: EmailMessage): EmailMessage {
+	const people = (list: Person[]) => list.map(({ name, address }) => ({ name: straight(name), address: straight(address) }));
+	const { subject, date, text, from, sender, to, cc, bcc, replyTo, missing, headers } = message;
+	return {
+		...message, subject: straight(subject), date: straight(date), text: straight(text), from: people(from), sender: people(sender), to: people(to), cc: people(cc),
+		bcc: people(bcc), replyTo: people(replyTo), missing: people(missing), headers: headers.map(({ name, value }) => ({ name, value: straight(value) }))
+	};
+}
+
 export async function readEmail(file: TFile): Promise<EmailMessage> {
 	const { name, blob } = file;
 	if (!blob.size) throw new ToolError(phrase('“{name}” is empty.', { name }));
@@ -346,7 +356,7 @@ export async function readEmail(file: TFile): Promise<EmailMessage> {
 		if (head.includes('\0') || !/^[!-9;-~]+[ \t]*:/.test(start) || !/^(?:from|to|subject|date|received|message-id|mime-version|content-type|return-path|delivered-to|sender|x-[\w-]+)[ \t]*:/im.test(start)) throw other();
 		return markInline(await parseEml(bytes.subarray(head.length - start.length, length ? from + Number(length[1]) : undefined)));
 	};
-	return explained(read, phrase('“{name}” is too complex to open safely.', { name }), 'Save it again from the mail app it came from.');
+	return straightened(await explained(read, phrase('“{name}” is too complex to open safely.', { name }), 'Save it again from the mail app it came from.'));
 }
 
 const base64Lines = (bytes: Uint8Array): string => {

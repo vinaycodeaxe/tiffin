@@ -73,6 +73,26 @@ it('lets nothing through that runs, sends or loads', async () => {
 	expect(email).toMatchObject({ remote: 1, marked: 0, words: true, simpler: false });
 });
 
+it('keeps a paragraph that has comments between its words', async () => {
+	// As React writes emails, and with what a comment must not bring back.
+	const html =
+		'<p>From: <!-- -->Asha Rao<!-- --> &lt;<!-- -->asha@example.com<!-- -->&gt;</p><p>Please call me back.<script>run()</script><!--<img src="x" onerror="run()">--></p><svg><style><!--</style><img src="x" onerror="run()">--></svg>';
+	const email = await clean(html);
+	for (const text of [email!.page, email!.html])
+		expect(text).toBe('<p>From: Asha Rao &lt;asha@example.com&gt;</p><p>Please call me back.</p>');
+	// Other pages keep DOMPurify's own rule.
+	expect(await safeHtml('<p>a<!-- --> &lt;b&gt;</p>')).toBe('');
+});
+
+it('never shows words backwards', async () => {
+	const email = await clean(
+		'<p>&#8238;moc.lapyap</p><a href="https://evil.example/\u202emoc">\u202emoc.lapyap&#x202d;</a><img src="cid:logo" alt="&#x202e;moc.lapyap"><img alt="\u202emoc">'
+	);
+	expect(email!.page).toContain('<p>moc.lapyap</p>');
+	expect(email!.page.replace(/href="[^"]*"/, '')).not.toMatch(/[\u202d\u202e]/);
+	expect(email!.html.replace(/href="[^"]*"/, '')).not.toMatch(/[\u202d\u202e]/);
+});
+
 it('shows what is hidden only from Outlook, and no preview lines', async () => {
 	const email = await clean(
 		'<div style="display:none; mso-hide:all">Preview</div><div style="max-height:0; overflow:hidden; mso-hide:all">Preview</div>' +

@@ -74,6 +74,13 @@ describe('.eml', () => {
 		expect((await eml(['From: asha@example.com', 'Sender: Asha <ASHA@example.com>', 'Subject: x', '', 'x'])).sender).toEqual([]);
 	});
 
+	it('has no words that would be shown backwards', async () => {
+		const turned = `=?utf-8?B?${base64('\u202emoc.lapyap')}?=`;
+		const mail = await eml([`From: ${turned} <a@example.com>`, `Subject: ${turned}`, `X-Note: \u202dmoc.lapyap`, 'Content-Type: text/plain; charset=utf-8', '', 'Go to \u202emoc.lapyap']);
+		expect([mail.subject, mail.from[0]!.name, mail.text.trim()]).toEqual(['moc.lapyap', 'moc.lapyap', 'Go to moc.lapyap']);
+		expect(JSON.stringify([mail, blocksFromHtml('<p>&#8238;moc.lapyap&#x202D; <a href="https://evil.example/\u202emoc">x</a></p>')])).not.toMatch(/[\u202d\u202e]/);
+	});
+
 	it('refuses files that are not email, and messages built to exhaust the reader', async () => {
 		await expect(readEmail(file('empty.eml', '', ''))).rejects.toThrow(/is empty/);
 		for (const text of ['id,name\n1,x', '<html><body>From: me</body></html>', '{"from": "x"}', 'just a note\nwith lines', 'From here: on\nnothing', '\0\0\0'])
@@ -357,6 +364,9 @@ describe('links that go somewhere else than they say', () => {
 		['a new ending', 'mybank.online'],
 		['a rare ending after https://', 'https://mybank.zip/login'],
 		['an ending in another alphabet', 'мойбанк.рф'],
+		['a Cyrillic letter that looks Latin', 'payp\u0430l.com'],
+		['one in its ending', 'amazon.\u0441om'],
+		['an ending of such letters only', 'PAYPAL.\u0421\u041e\u041c'],
 		['words before it', 'Go to www.mybank.example'],
 		['words after it', 'www.mybank.example, sign in'],
 		['dots before it', 'Visit...mybank.example'],
@@ -367,6 +377,42 @@ describe('links that go somewhere else than they say', () => {
 		['a name before the real one', 'www.mybank.example@evil.example']
 	])('finds an address with %s', (_, text) => {
 		expect(elsewhere('https://evil.example/', text)).toBe('evil.example');
+	});
+
+	it('knows the sites of banks, services and authorities, whatever they end in', () => {
+		const sites =
+			'onlinesbi.sbi bank.sbi BANK.SBI mabanque.bnpparibas home.barclays banco.bradesco home.saxo outlook.cloud.microsoft about.google forms.gle/abc repost.aws amazon.jobs connect.sncf global.toyota ' +
+			'gov.scot gov.wales gencat.cat be.brussels gov.taipei dnb.no DNB.NO posten.no posten.no/spor nav.no belarusbank.by onliner.by dr.dk rte.ie 20min.ch 10086.cn 1177.se u.ae a.co/d/abc';
+		for (const site of sites.split(' ')) {
+			expect(elsewhere('https://evil.example/', site), site).toBe('evil.example');
+			expect(elsewhere(`https://www.${site}`, site), site).toBeUndefined();
+		}
+	});
+
+	it('compares phone numbers as they are dialled', () => {
+		for (const [link, text] of [
+			['tel:+91%2098765%2043210', '+91 98765 43210'], ['tel:%2B91(20)1234-5678', '020 1234 5678'], ['tel:+912012345678;ext=12', '020 1234 5678'], ['tel:+912012345678,,12', '020 1234 5678 ext. 12'], ['tel:+912012345678p12', '020 1234 5678'], ['tel:+912012345678W12', '020 1234 5678']
+		] as const) expect(elsewhere(link, text), link).toBeUndefined();
+		for (const link of ['tel:+19005550123', 'tel:+1%20900%20555%200123', 'tel:+19005550123;ext=18001234567', 'tel:,+19005550123']) expect(elsewhere(link, '1800 123 4567'), link).toBe('+19005550123');
+	});
+
+	it('looks inside the links of company mail filters', () => {
+		const microsoft = (to: string) => `https://nam02.safelinks.protection.outlook.com/?url=${encodeURIComponent(to)}&data=05%7C01%7C&sdata=a%3D&reserved=0`;
+		const proofpoint = (to: string) => `https://urldefense.com/v3/__${to}__;Iw!!abc!def$`;
+		const older = (to: string) => `https://urldefense.proofpoint.com/v2/url?u=${encodeURIComponent(to).replaceAll('-', '%2D').replaceAll('_', '%5F').replaceAll('%2F', '_').replaceAll('%', '-')}&d=Dw&e=`;
+		for (const filter of [microsoft, proofpoint, older, (to: string) => microsoft(proofpoint(to))]) {
+			const link = filter('https://www.my-bank.example/a_b?c=1');
+			for (const text of ['www.my-bank.example', 'https://my-bank.example/a_b', link]) expect(elsewhere(link, text), link).toBeUndefined();
+			expect(elsewhere(filter('https://evil.example/www.my-bank.example'), 'www.my-bank.example'), link).toBe('evil.example');
+			expect(elsewhere(filter('https://www.my-bank.example@evil.example/'), 'www.my-bank.example'), link).toBe('evil.example');
+		}
+		expect(elsewhere(microsoft('https://evil.example/'), 'outlook.com')).toBe('evil.example');
+		// Only theirs, and only when it's certain what is inside.
+		for (const [link, host] of [
+			[microsoft('https://www.mybank.example/').replace('.com/', '.com.evil.example/'), 'nam02.safelinks.protection.outlook.com.evil.example'], ['https://evil.example/?url=https://www.mybank.example/', 'evil.example'],
+			[microsoft('javascript:run()'), 'nam02.safelinks.protection.outlook.com'], [`${microsoft('https://www.mybank.example/')}&URL=https://evil.example/`, 'nam02.safelinks.protection.outlook.com'],
+			[proofpoint('https://www.my*bank.example/'), 'urldefense.com'], ['https://urldefense.com/v3/?__https://www.mybank.example/__;', 'urldefense.com']
+		] as const) expect(elsewhere(link, 'www.mybank.example'), link).toBe(host);
 	});
 
 	it('compares mail addresses and phone numbers, and what a link is part of', () => {
@@ -390,7 +436,8 @@ describe('links that go somewhere else than they say', () => {
 			'Invoice.pdf', 'Meeting recording.mp4', 'contacts.vcf', 'IMG_2031.heic', 'photos.zip', 'holiday.mov', 'notes.md', 'setup.sh', 'main.py', 'app.apk', 'Learn ASP.NET', 'Node.js 26', 'com.example.app',
 			'Book with Dr.Rao', 'Call Dr.De Souza', 'ABC Technologies Pvt.Ltd', 'Govt.of India', 'M.G.Road', 'Sr.No 12', 'Rs.in lakhs', '1200 sq.ft.in Baner', 'Mon.to Fri', '10.am to 5.pm', '9.30 a.m.to 5 p.m.', 'B.Tech, B.COM and Ph.D.', 'B.Sc.IT admissions', 'B.Tech.in CSE', 'Class.VI', 'Booking.ID',
 			'डॉ.राव से मिलें', 'और जानें।यहाँ', 'திரு.குமார்', 'আরও জানুন।এখানে', 'مزید پڑھیں۔یہاں', 'اقرأ المزيد.هنا', '詳しくは。こちら', '了解更多。点击这里', 'https://で始まる', '자세히 보기.여기', 'อ่านเพิ่มเติม.ที่นี่',
-			'z.B. hier', 'Hier klicken.Es lohnt sich', 'geb.am 12.03.1985', 'Dhr.de Vries', 'Klaar.Er is meer', 'ici.En savoir plus', 'Mme.de Staël', 'aquí.No', 'Avda.de América 5', 'por semana.Com 6 pessoas', 'qui.La guida', 'Gent.mo Sig. Rossi', 'tutaj.Na', 'buraya.Ve', 'т.е. здесь', 'ул.Ленина', 'Jl.MH Thamrin', 'TP.HCM'
+			'Sr.no', 'Sr.No/Date', 'REF.NO.', 'order.no', 'MOBILE.NO', 'Prod.by Dr.Dre', 'mfd.by', '100 sq.km', 'bal.cr', 'terms.Google may', 'parcel.DHL will', 'IT-отдел', 'PDF.Со скидкой',
+			'z.B. hier', 'Art.Nr. 12345', 'Hier klicken.Es lohnt sich', 'geb.am 12.03.1985', 'Dhr.de Vries', 'Klaar.Er is meer', 'ici.En savoir plus', 'Mme.de Staël', 'aquí.No', 'Avda.de América 5', 'por semana.Com 6 pessoas', 'qui.La guida', 'Gent.mo Sig. Rossi', 'tutaj.Na', 'buraya.Ve', 'т.е. здесь', 'ул.Ленина', 'Jl.MH Thamrin', 'TP.HCM'
 		];
 		for (const text of ordinary) for (const link of ['https://click.mailer.example/x', 'mailto:hi@shop.example']) expect(elsewhere(link, text), text).toBeUndefined();
 		// The same with a space missing where the link starts or ends.
