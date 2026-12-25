@@ -513,6 +513,7 @@
 		gap: 6px;
 		color: var(--danger);
 		font-weight: 600;
+		overflow-wrap: break-word;
 	}
 	tr.pass .verdict {
 		color: var(--success);
