@@ -241,8 +241,8 @@ test.describe('video & audio', () => {
 	test('trims a clip to the chosen part', async ({ page }) => {
 		const clip = await open(page, 'trim-video-audio', 'clip');
 		test.skip(!clip, 'This browser has no decoder for the fixtures');
-		await page.getByLabel('Start time', { exact: true }).fill('0.25');
-		await page.getByLabel('End time', { exact: true }).fill('1');
+		await page.getByLabel('Start point', { exact: true }).fill('0.25');
+		await page.getByLabel('End point', { exact: true }).fill('1');
 		await expect(page.getByRole('region', { name: 'Choose the part to keep' })).toContainText(
 			/Keeping 0:00\.\d – 0:01/
 		);
@@ -258,7 +258,7 @@ test.describe('video & audio', () => {
 		const clip = await open(page, 'video-to-gif', 'clip');
 		test.skip(!clip, 'This browser has no decoder for the fixtures');
 		await page.getByLabel(/^Width\b/).fill('160');
-		await page.getByLabel('End time', { exact: true }).fill('1');
+		await page.getByLabel('End point', { exact: true }).fill('1');
 		const out = await run(page, 'Video to GIF');
 		expect(out.name).toBe('clip.gif');
 		expect(out.data.subarray(0, 6).toString()).toBe('GIF89a');

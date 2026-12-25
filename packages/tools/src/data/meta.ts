@@ -402,7 +402,7 @@ export const jsonStudio = defineTool({
 	seo: {
 		answer: 'A private JSON workbench: validate with precise errors, browse a collapsible tree, format, sort and convert to YAML or CSV.',
 		steps: ['Paste or drop JSON.', 'Explore the tree, or choose Transform to flatten, expand, escape, unescape or query literal paths.', 'Copy or download the result.'],
-		limits: ['Transform keeps number tokens and rejects duplicate keys. Up to 1 MiB, 48 levels, 100,000 values and 1,000 query matches. The Tree and Formatted views use browser numbers; CSV is not a reversible format.']
+		limits: ['Transform keeps number tokens and rejects duplicate keys. Up to 1 MiB, 48 levels, 100,000 values and 1,000 query matches. The Tree and Formatted JSON views use browser numbers; CSV is not a reversible format.']
 	}
 });
 

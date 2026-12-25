@@ -25,7 +25,9 @@
 		evaluate(() => clockPlan(mode, mode === 'countdown' ? countdown : focus, rest, rounds))
 	);
 	const reading = $derived(plan.result ? clockReading(plan.result, Math.floor(elapsed), tr) : null);
-	const runState = $derived(!started ? 'Ready' : running ? uiLabel('Running') : 'Paused');
+	const runState = $derived(
+		!started ? uiLabel('Ready') : running ? uiLabel('Running') : uiLabel('Paused')
+	);
 
 	function update() {
 		if (!running) return;
