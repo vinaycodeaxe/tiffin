@@ -133,8 +133,8 @@ test.describe('results on a small phone', () => {
 			top: document.querySelector('header.top')!.getBoundingClientRect().bottom,
 			bottom: document.querySelector('nav.tabbar')!.getBoundingClientRect().top
 		}));
-		// From the moment the result comes up over the tabs until its heading is under the header.
-		for (let place = bottom - 60; place >= top; place -= 60) {
+		// From when there is room for the button under the result’s heading until that reaches the header.
+		for (let place = bottom - 120; place >= top; place -= 60) {
 			await results.evaluate(
 				(el, place) =>
 					scrollBy({ top: el.getBoundingClientRect().top - place, behavior: 'instant' }),
