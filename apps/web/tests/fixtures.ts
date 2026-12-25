@@ -58,10 +58,17 @@ export const test = base.extend<{ guard: Guard }>({
 			await page.addInitScript(LINUX_CODECS);
 			await stubWorkers(page, LINUX_CODECS);
 		}
+		const ready = () => page.locator('html[data-ready]').waitFor({ state: 'attached' });
 		const goto = page.goto.bind(page);
 		page.goto = async (url, options) => {
 			const res = await goto(url, options);
-			await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+			await ready();
+			return res;
+		};
+		const reload = page.reload.bind(page);
+		page.reload = async (options) => {
+			const res = await reload(options);
+			await ready();
 			return res;
 		};
 		await use(page);
