@@ -260,7 +260,7 @@ describe('scrub tool', () => {
 		const [out] = await scrub([file('trip.jpg', 'image/jpeg', jpegWithGps() as BlobPart)], { keepColor: true }, ctx(logs));
 		expect(out!.name).toBe('trip.jpg');
 		expect(await inspectBytes(new Uint8Array(await out!.blob.arrayBuffer()), 'image/jpeg', 'trip.jpg')).toEqual([]);
-		expect(logs[0]).toBe('trip.jpg: removed gps location, camera');
+		expect(logs[0]).toBe('trip.jpg: removed GPS location, Camera');
 		const [doc] = await scrub([file('plan.docx', DOCX, makeDocx() as BlobPart)], {}, ctx());
 		expect(await inspectBytes(new Uint8Array(await doc!.blob.arrayBuffer()), DOCX, 'plan.docx')).toEqual([]);
 		await expect(scrub([file('x.txt', 'text/plain', 'hi')], {}, ctx())).rejects.toThrow(/isn’t a PDF/);
@@ -499,7 +499,7 @@ describe('videos in a presentation', () => {
 		expect(strFromU8(inside['docProps/core.xml']!)).not.toContain('Ravi');
 		expect(readMetadata(inside['xl/media/image1.jfif']!).gps).toBeUndefined();
 		const stays = 'talk.pptx: still contains Files that can’t be checked';
-		expect(logs).toEqual(['talk.pptx: removed author, metadata in embedded photos, metadata in embedded videos', stays]);
+		expect(logs).toEqual(['talk.pptx: removed Author, Metadata in embedded photos, Metadata in embedded videos', stays]);
 		expect(renderMessage(out!.note!)).toBe(stays);
 	});
 });

@@ -1,6 +1,12 @@
 import { phrase, type RunFn } from '@tiffin/core';
-import { inspectBytes, scrubBytes } from '../lib/scrub';
+import { inspectBytes, scrubBytes, type Finding } from '../lib/scrub';
 import { bool, bytesOf, makeFile, u8Part } from '../lib/util';
+
+/** What was found, each in the reader's language. */
+function named(found: Finding[]) {
+	const labels = [...new Set(found.map(({ label }) => label))];
+	return phrase(labels.map((_, i) => `{label${i}}`).join(', '), Object.fromEntries(labels.map((label, i) => [`label${i}`, phrase(label)])));
+}
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
@@ -8,13 +14,12 @@ export const run: RunFn = async (files, params, ctx) => {
 	const found = await inspectBytes(bytes, f.type, f.name);
 	const clean = await scrubBytes(bytes, f.type, f.name, bool(params.keepColor));
 	const left = await inspectBytes(clean, f.type, f.name);
-	const gone = new Set(found.filter((x) => !left.some((y) => y.label === x.label && y.value === x.value)).map((x) => x.label.toLowerCase()));
-	if (gone.size) ctx.log(phrase('{name}: removed {value}', { name: f.name, value: [...gone].join(', ') }));
+	const gone = found.filter((x) => !left.some((y) => y.label === x.label && y.value === x.value));
+	if (gone.length) ctx.log(phrase('{name}: removed {value}', { name: f.name, value: named(gone) }));
 	else if (!left.length) ctx.log(phrase('{name}: no hidden metadata found — saved a tidy copy anyway', { name: f.name }));
 	const out = makeFile(f.name, f.type, u8Part(clean));
 	if (!left.length) return [out];
-	const labels = phrase(left.map((_, i) => `{label${i}}`).join(', '), Object.fromEntries(left.map((x, i) => [`label${i}`, phrase(x.label)])));
-	const note = phrase('{name}: still contains {value}', { name: f.name, value: labels });
+	const note = phrase('{name}: still contains {value}', { name: f.name, value: named(left) });
 	ctx.log(note);
 	return [{ ...out, note }];
 };

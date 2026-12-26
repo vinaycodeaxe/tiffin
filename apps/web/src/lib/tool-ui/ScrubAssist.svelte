@@ -77,9 +77,9 @@
 				{:else if r.findings.length}
 					<dl>
 						{#each r.findings as f, j (j)}
-							<div class:risky={RISKY.test(f.label)}>
+							<div class:risky={RISKY.test(f.label) || f.value.includes('GPS')}>
 								<dt>{tr(f.label)}</dt>
-								<dd>{f.value}</dd>
+								<dd><bdi>{f.value}</bdi></dd>
 							</div>
 						{/each}
 					</dl>
@@ -133,6 +133,12 @@
 	}
 	dl div.risky {
 		background: var(--danger-soft);
+	}
+	@media (max-width: 599px) {
+		dl div {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+		}
 	}
 	dt {
 		color: var(--muted);
