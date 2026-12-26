@@ -1,7 +1,7 @@
 import { phrase, renameFile, ToolError, type RunFn, type TFile } from '@tiffin/core';
 import { blocksToDocx, DOCX_MIME } from '../lib/docx';
 import { decodeImage, toCanvas } from '../lib/image';
-import { getOcrWorker } from '../lib/ocr';
+import { getOcrWorker, readerOf } from '../lib/ocr';
 import { readLines, readPage, readParagraphs } from '../lib/ocr-text';
 import type { Block } from '../lib/pdf-layout';
 import { makeFile, str, throwIfAborted } from '../lib/util';
@@ -27,23 +27,20 @@ export const run: RunFn = async (files, params, ctx) => {
 
 	const blocks: Block[] = [];
 	for (const [i, file] of pictures.entries()) {
-		const { png, width, height } = await picture(file);
-		const page = await readPage(async (mode, area) => {
+		// A page that was photographed at an angle is straightened.
+		const read = readerOf(worker, await picture(file), { dpi: 300, straighten: true }, (part, isRead) => {
+			share = part / 3;
+			if (isRead) done += share;
+		});
+		const page = await readPage((mode, area) => {
 			throwIfAborted(ctx.signal);
-			const [left, top] = [area?.x0 ?? 0, area?.y0 ?? 0].map((n) => Math.max(0, Math.floor(n)));
-			const rectangle = area && { left, top, width: Math.min(width, Math.ceil(area.x1)) - left!, height: Math.min(height, Math.ceil(area.y1)) - top! };
-			share = (rectangle ? (rectangle.width * rectangle.height) / width / height : 1) / 3;
-			// Straightens a page that was photographed at an angle, and keeps the engine's notes out of the console. Without a
-			// resolution it assumes 70 dpi, and takes the thicker borders of a table for a picture. All for this picture only.
-			const { data } = await worker.recognize(png, { tessedit_pageseg_mode: mode, rotateAuto: true, user_defined_dpi: '300', debug_file: '/dev/null', ...(rectangle && { rectangle }) } as object, { blocks: true, text: true });
-			done += share;
-			return data;
+			return read(mode, area);
 		});
 		const words = page.text ? page.text.split(/\s+/).length : 0;
 		ctx.log(words ? phrase('Found {words} words (confidence {confidence}%)', { words, confidence: Math.round(page.confidence) }) : 'No text found in this image.');
 		done = i + 1;
-		if (!isWord) return [makeFile(renameFile(file.name, { ext: 'txt' }), 'text/plain', `${readLines(page.blocks ?? [])}\n`)];
-		const paragraphs = readParagraphs(page.blocks ?? []);
+		if (!isWord) return [makeFile(renameFile(file.name, { ext: 'txt' }), 'text/plain', `${readLines(page.blocks)}\n`)];
+		const paragraphs = readParagraphs(page.blocks);
 		if (paragraphs.length && blocks.length) blocks.push({ kind: 'pagebreak' });
 		blocks.push(...paragraphs.map((text): Block => ({ kind: 'paragraph', spans: [{ text }] })));
 	}

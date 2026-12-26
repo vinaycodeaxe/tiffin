@@ -12,6 +12,8 @@ export interface ReadWord {
 	bbox: Box;
 	/** Up to 100. What the engine makes of a border or a speck has far less than a word. */
 	confidence: number;
+	/** Where it is on the page itself, if that lay askew and `bbox` is where it would be on a straight one. */
+	place?: Box;
 }
 export interface ReadLine {
 	text: string;
@@ -135,7 +137,7 @@ export function blocksOf(rows: readonly Row[]): ReadBlock[] {
  * Surely a word: on 170 test pages, what was made of borders and specks had 58 at most, and no word less than 60. What looks
  * like the number of a line nearly always is one, however unsure the engine: 1 of 5,600 wasn't.
  */
-const isSure = ({ text, confidence }: ReadWord) => confidence >= 60 || (confidence >= 20 && isNumber(text));
+export const isSure = ({ text, confidence }: ReadWord) => confidence >= 60 || (confidence >= 20 && isNumber(likely(text)));
 /** Whether two words are in the same place. Two readings differ by a few pixels, and one can take two words for one. */
 const isSamePlace = (a: Box, b: Box) =>
 	Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > Math.min(a.x1 - a.x0, b.x1 - b.x0) / 3 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > Math.min(sizeOf(a), sizeOf(b)) / 3;
@@ -158,7 +160,9 @@ function sureOf(words: readonly ReadWord[]): number {
 function isBetter(one: readonly ReadWord[], other: readonly ReadWord[]): boolean {
 	const [box, own] = [boxOfWords(one), boxOfWords(other)];
 	if (!one.some(isSure) || box.x0 > own.x0 + sizeOf(own) / 2 || box.x1 < own.x1 - sizeOf(own) / 2) return false;
-	// The surer one can have lost something: letters at one end, or the colon in 10:45.
+	// The surer one can have lost something: a space, letters at one end, the mark before an answer, or the colon in 10:45.
+	const [text, part] = [one, other].map((words) => lettersOnly(words.map(({ text }) => text).join(''))) as [string, string];
+	if (one.length !== other.length && text === part && [...one, ...other].every(isSure)) return one.length > other.length;
 	if (one.length === 1 && other.length === 1) {
 		const [{ text, confidence }, { text: part, confidence: least }] = [one[0]!, other[0]!];
 		if (confidence >= 60 && text.includes(part) && lettersIn(one) > lettersIn(other)) return true;

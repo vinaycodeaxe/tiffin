@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rightNumbers } from '../src/lib/ocr-numbers';
+import { isWhole } from '../src/lib/ocr-scan';
 import { readLines, readPage, readParagraphs, type ReadBlock } from '../src/lib/ocr-text';
 
 type Lines = ReadBlock['paragraphs'][number]['lines'];
@@ -126,9 +127,9 @@ describe('reading a page', () => {
 
 	it('puts lines together that the engine tore apart, however it mixes them', async () => {
 		const paper = Array.from({ length: 11 }, (_, i) => [`${i + 1}. @60 Which of these is right in question ${'abcdefghijk'[i]} here?`, answers[i % 3]!.replace('(a)', '@60 (a)')]).flat();
-		expect(await see(paragraph(paper), torn(50, 550))).toEqual({ modes: '4 6', text: plain(paper) });
+		expect(await see(paragraph(paper), torn(50, 550))).toEqual({ modes: '6 4', text: plain(paper) });
 		const list = Array.from({ length: 12 }, (_, i) => `${i + 1}. @60 ${['Bring your card', 'Write with a pen', 'Check each page'][i % 3]}`);
-		expect(await see(paragraph(list), torn(50))).toEqual({ modes: '4 6', text: plain(list) });
+		expect(await see(paragraph(list), torn(50))).toEqual({ modes: '6 4', text: plain(list) });
 	});
 
 	/** Lines of a second column beside those of a first one. */
@@ -146,7 +147,7 @@ describe('reading a page', () => {
 		const more = [7, 8].flatMap((n) => question(n, 'Which is a metal?'));
 		const last = [9, 10].flatMap((n) => question(n, 'Which one floats?'));
 		const sections = ['@450 Section A', '', ...beside(left, right, 560), '', '@0 Section B @400 Marks: 10 @700 Time: 1 hour', '', ...beside(more, last, 560)];
-		expect(await see(paragraph(sections), torn(550))).toEqual({ modes: '4 6 6* 6* 6* 6*', text: plain(['Section A', ...left, ...right, 'Section B Marks: 10 Time: 1 hour', ...more, ...last]) });
+		expect(await see(paragraph(sections), torn(550))).toEqual({ modes: '6 4 6* 6* 6* 6*', text: plain(['Section A', ...left, ...right, 'Section B Marks: 10 Time: 1 hour', ...more, ...last]) });
 		// With a printed line in a narrow gap, of which the engine makes this and that. And with an answer that got lost.
 		const lost = right.map((line, i) => (i === 4 ? line.replace('@60 (a) Oxygen', '') : line));
 		const ruled = beside(left, lost.map((line) => `@0 ${line}`), 380).map((line, i) => line.replace(' @380 ', i === 3 ? ' @345 _____~10 @380 ' : ' @355 |~40 @380 '));
@@ -156,10 +157,10 @@ describe('reading a page', () => {
 	it('knows the marks for each question from the numbers of a column', async () => {
 		for (const [mark, down] of [['(N)', 0], ['[N]', 1], ['(N marks)', 1]] as const) {
 			const marked = (from: number) => [2, 2, 3].flatMap((marks, i) => [`(${from + i}) @60 Which gas is it? @330 ${mark.replace('N', String(marks))}`, '@60 (a) Oxygen @200 (b) Argon', '@60 (c) Neon @200 (d) Helium']);
-			expect(await see(paragraph(marked(1)))).toEqual({ modes: '4 6', text: plain(marked(1)) });
+			expect(await see(paragraph(marked(1)))).toEqual({ modes: '6 4', text: plain(marked(1)) });
 			// The second column is level with the first one, or starts a line lower.
 			const both = beside(marked(1), [...Array.from({ length: down }, () => ''), ...marked(4)], 500);
-			expect(await see(paragraph(both))).toEqual({ modes: '4 6 6* 6*', text: plain([...marked(1), ...marked(4)]) });
+			expect(await see(paragraph(both))).toEqual({ modes: '6 4 6* 6*', text: plain([...marked(1), ...marked(4)]) });
 		}
 		const long = ['5. @60 A train leaves Jaipur at 6:40 in the morning @560 (3)', '@60 and reaches Delhi at 11:10. How long does the journey take if it stops', '@60 (a) 4 hours @300 (b) 5 hours'];
 		expect((await see(paragraph(long))).text).toBe('5. A train leaves Jaipur at 6:40 in the morning and reaches Delhi at 11:10. How long does the journey take if it stops (3)\n(a) 4 hours (b) 5 hours');
@@ -187,7 +188,7 @@ describe('reading a page', () => {
 		// It isn't sure of the 4, but it looks like a number of the list.
 		const list = points.map((point, i) => `${i + 1}.${i === 3 ? '~30' : ''} ${point}${i === 3 ? ' | 1~58' : ''}`);
 		const text = plain(list).replace('street 1', 'street');
-		expect(await see(paragraph(list), (mode, lines) => [mode === '4' ? without(lines, (text) => /^\d/.test(text)) : lines])).toEqual({ modes: '4 6', text });
+		expect(await see(paragraph(list), (mode, lines) => [mode === '4' ? without(lines, (text) => /^\d/.test(text)) : lines])).toEqual({ modes: '6 4', text });
 		// Often the dot is all that stays of a number. And a line of its own goes to its place.
 		const dots = await readPage((mode) => Promise.resolve({ text: '', confidence: 90, blocks: [{ paragraphs: [paragraph(mode === '4' ? list.map((line, i) => (i === 5 ? '' : line.replace(/^\d/, '').replace(' | 1~58', ''))) : list)] }] }));
 		expect(dots.text).toBe(text);
@@ -208,11 +209,60 @@ describe('reading a page', () => {
 		}
 	});
 
+	it('reads a sheet that lay askew, and leaves its words where they are', async () => {
+		const question = (n: number) => [`${n}. @60 Which of these gases is it?`, '@60 (a) Oxygen @260 (b) Argon'];
+		const paper = beside([1, 2, 3, 4].flatMap(question), [5, 6, 7, 8].flatMap(question), 600);
+		const bill = ['Basmati rice @900 50.00', 'Wheat flour @900 40.00', 'Sunflower oil @900 145.00', 'Tea @900 90.00', 'Washed oats @900 45.00'];
+		for (const [lines, text] of [[paper, plain([1, 2, 3, 4, 5, 6, 7, 8].flatMap(question))], [bill, plain(bill)]] as const)
+			for (const tilt of [0.035, -0.02]) {
+				const askew = paragraph(lines as string[]).lines.map((line) => lineOf(line.words.map((word) => {
+					const [x, y] = [(word.bbox.x0 + word.bbox.x1) / 2, (word.bbox.y0 + word.bbox.y1) / 2 + 100];
+					const [left, top] = [x - tilt * y - (word.bbox.x1 - word.bbox.x0) / 2, y + tilt * x - 10];
+					return { ...word, bbox: { x0: left, x1: left + word.bbox.x1 - word.bbox.x0, y0: top, y1: top + 20 } };
+				})));
+				const page = await readPage((_, area) => Promise.resolve({ confidence: 90, blocks: [{ paragraphs: [{ lines: area ? inside(askew, ({ x0, x1, y0, y1 }) => x0 >= area.x0 && x1 <= area.x1 && y0 >= area.y0 && y1 <= area.y1) : askew }] }] }));
+				expect(page.text).toBe(text);
+				const places = new Map(askew.flatMap(({ words }) => words.map((word) => [word.bbox, word.text])));
+				for (const { text, place } of page.blocks.flatMap(({ paragraphs }) => paragraphs.flatMap(({ lines }) => lines.flatMap(({ words }) => words)))) expect(places.get(place!)).toBe(text);
+			}
+	});
+
+	it('reads once when that has all that is printed, and still puts columns in order', async () => {
+		const [left, right] = [[1, 2, 3], [4, 5, 6]].map((side) => side.flatMap((n) => [`${n}. Which gas is it?`, '(a) Oxygen']));
+		const { lines } = paragraph(beside(left!, right!, 400));
+		const modes: string[] = [];
+		const { text } = await readPage((mode) => {
+			modes.push(mode);
+			return Promise.resolve({ confidence: 90, blocks: [{ paragraphs: [{ lines }] }] });
+		}, (words) => words.length === lines.flatMap(({ words }) => words).length);
+		expect({ modes, text }).toEqual({ modes: ['6'], text: [...left!, ...right!].join('\n') });
+	});
+
+	it('knows that a reading has all when its sure words cover the ink', () => {
+		const [width, height] = [200, 100];
+		type Ink = [x0: number, y0: number, x1: number, y1: number];
+		const page = (...boxes: Ink[]) => {
+			const data = new Uint8ClampedArray(width * height * 4).fill(255);
+			for (const [x0, y0, x1, y1] of boxes) for (let y = y0; y < y1; y++) data.fill(20, (y * width + x0) * 4, (y * width + x1) * 4);
+			return { data, width, height };
+		};
+		const words = paragraph(['Name Asha']).lines[0]!.words;
+		const [name, asha]: [Ink, Ink] = [[2, 2, 38, 18], [52, 2, 88, 18]];
+		expect(isWhole(words, page(name, asha))).toBe(true);
+		// A word below that it missed, a border, a word it isn't sure of, an empty page, and one that's dark.
+		expect(isWhole(words, page(name, asha, [2, 60, 40, 76]))).toBe(false);
+		expect(isWhole(words, page(name, asha, [0, 40, 200, 42]))).toBe(false);
+		expect(isWhole([words[0]!, { ...words[1]!, confidence: 40 }], page(name, asha))).toBe(false);
+		expect(isWhole([], page())).toBe(false);
+		expect(isWhole(words, page([0, 0, 200, 100]))).toBe(false);
+	});
+
 	it('takes the reading of a word that is surer, but never one with less in it', async () => {
 		const seen = (first: string, second: string) => (mode: string) => [paragraph([mode === '4' ? first : second]).lines];
 		for (const [first, second, text] of [
 			['The value~30 is~90 l0~20', 'The~20 value~80 is~40 10~75', 'The value is 10'],
-			['Thevalue~62 of', 'The value of', 'The value of'],
+			['Thevalue~96 of', 'The~90 value~80 of', 'The value of'],
+			['@20 50~0', '¢)50~45', '¢)50'],
 			['(B)15~45', '@30 15', '(B)15'],
 			['@30 RISE~90 SCHOOL', 'SUNRISE~80 SCHOOL', 'SUNRISE SCHOOL'],
 			['© @40 Zinc', '(C)~60 @40 Zinc', '(C) Zinc'],
@@ -235,8 +285,8 @@ describe('reading a page', () => {
 
 	it('keeps a table that the plain reading loses, and takes the plain one where there is nothing else', async () => {
 		const prices = ['Item | Qty | Amount', 'Notebook | 5 | 200', 'Pencil box | 2 | 150', 'Geometry set | 1 | 120', 'Total | 470'];
-		for (const lost of ['4', '6']) expect(await see(paragraph(prices), (mode, lines) => (mode === lost ? [] : [lines]))).toEqual({ modes: '4 6', text: plain(prices) });
-		expect(await see(paragraph([]))).toEqual({ modes: '4 6', text: '' });
+		for (const lost of ['4', '6']) expect(await see(paragraph(prices), (mode, lines) => (mode === lost ? [] : [lines]))).toEqual({ modes: '6 4', text: plain(prices) });
+		expect(await see(paragraph([]))).toEqual({ modes: '6 4', text: '' });
 	});
 
 	it('keeps labels with their values, and rows of a table in one piece', async () => {
@@ -246,7 +296,7 @@ describe('reading a page', () => {
 		const bags = ['sunflower oil @200 tin', 'groundnut oil @200 small bottle', 'mustard oil @200 tin', 'turmeric powder @200 paper bag', 'washing powder @200 big paper bag'];
 		// The heading of a column is no part of the cell below it, and nor is a line that follows after a gap.
 		const duties = ['Duty @300 Who', 'open the gate @300 guard', 'water the plants @300 gardener', '', 'as agreed in the last meeting'];
-		for (const lines of [form, goods, bags, duties]) expect(await see(paragraph(lines))).toEqual({ modes: '4 6', text: plain(lines) });
+		for (const lines of [form, goods, bags, duties]) expect(await see(paragraph(lines))).toEqual({ modes: '6 4', text: plain(lines) });
 	});
 
 	it('reads cells and answers as a whole when they take more than one line', async () => {
@@ -269,15 +319,15 @@ describe('reading a page', () => {
 		// The second one is shorter and starts more than half a line lower.
 		const lower = (one: string[], two: string[]) => [paragraph(one).lines, paragraph(two, 500, 14).lines] as const;
 		const [one, two] = lower(left, right);
-		expect(await see({ lines: [...one, ...two].sort((a, b) => a.bbox.y0 - b.bbox.y0) })).toEqual({ modes: '4 6 6* 6*', text: both });
+		expect(await see({ lines: [...one, ...two].sort((a, b) => a.bbox.y0 - b.bbox.y0) })).toEqual({ modes: '6 4 6* 6*', text: both });
 		// The engine can take two such lines for one. What is in them looks like a table here.
 		const [open, leave] = lower(['Open on all weekdays', 'Closed on Sundays', 'Free for children', 'Ask at the desk'], ['Buses leave at nine', 'Trains leave at ten', 'Taxis wait outside', 'Parking costs nothing']);
-		expect((await see({ lines: open.map(({ words }, i) => lineOf([...words, ...leave[i]!.words])) })).modes).toBe('4 6 6* 6*');
+		expect((await see({ lines: open.map(({ words }, i) => lineOf([...words, ...leave[i]!.words])) })).modes).toBe('6 4 6* 6*');
 		// Two long paragraphs in each, and all four start level with their neighbour.
 		const long = (first: string) => [first, 'and goes on in the next line', 'and in the one after that too', 'with more words of the story', 'until it ends.'];
 		const story = [...long('This paragraph starts here'), ...long('Another one starts up here')];
 		const letter = [...long('In this column is a letter'), ...long('It was written long ago by')];
-		expect(await see(paragraph(beside(story, letter, 500)))).toEqual({ modes: '4 6 6* 6*', text: [...story, ...letter].join('\n') });
+		expect(await see(paragraph(beside(story, letter, 500)))).toEqual({ modes: '6 4 6* 6*', text: [...story, ...letter].join('\n') });
 		// Three of them, and the last one is short.
 		const three = beside(beside(story, letter, 320), ['Then the river rose in June', 'and closed the road for good.'], 640);
 		expect((await see(paragraph(three))).text).toBe([...story, ...letter, 'Then the river rose in June', 'and closed the road for good.'].join('\n'));

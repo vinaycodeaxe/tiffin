@@ -13,9 +13,43 @@ import {
 	test,
 	textImage
 } from './fixtures';
+import { pdfjsPieces } from './formats';
 
 // Asset URLs (vendored engines, AI models) that a base path could break: CI runs these under /tiffin.
 const BASE = { tag: '@base' };
+
+const QUESTIONS = [
+	'Which gas do plants need?',
+	'What is the unit of force?',
+	'Which metal is liquid?',
+	'Where is the Red Fort?',
+	'Which planet is largest?',
+	'What do bees collect?'
+];
+/** A question paper in two columns, the right one a little lower: each text at its place, and how it's read. */
+const PAPER: [text: string, x: number, y: number][] = [
+	['Unit Test', 565, 70],
+	...QUESTIONS.flatMap((question, i): [string, number, number][] => {
+		const [x, y] = [i < 3 ? 60 : 680, 150 + (i % 3) * 170 + (i < 3 ? 0 : 20)];
+		return [
+			[`${i + 1}.`, x, y],
+			[question, x + 50, y],
+			[`[${(i % 3) + 1}]`, x + 460, y],
+			['(a) River', x + 50, y + 40],
+			['(b) Stone', x + 260, y + 40],
+			['(c) Forest', x + 50, y + 80],
+			['(d) Window', x + 260, y + 80]
+		];
+	})
+];
+const PAPER_LINES = [
+	'Unit Test',
+	...QUESTIONS.flatMap((question, i) => [
+		`${i + 1}. ${question} [${(i % 3) + 1}]`,
+		'(a) River (b) Stone',
+		'(c) Forest (d) Window'
+	])
+];
 
 test.describe('PDF tools', () => {
 	test('merge two PDFs in order @smoke', async ({ page }) => {
@@ -154,34 +188,8 @@ test.describe('image tools', () => {
 	}) => {
 		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
 		test.setTimeout(240_000);
-		const questions = [
-			'Which gas do plants need?',
-			'What is the unit of force?',
-			'Which metal is liquid?',
-			'Where is the Red Fort?',
-			'Which planet is largest?',
-			'What do bees collect?'
-		];
 		await page.goto('tools/image-to-text-ocr');
-		const paper = await printedPage(
-			page,
-			[1240, 680],
-			[
-				['Unit Test', 565, 70],
-				...questions.flatMap((question, i): [string, number, number][] => {
-					const [x, y] = [i < 3 ? 60 : 680, 150 + (i % 3) * 170 + (i < 3 ? 0 : 20)];
-					return [
-						[`${i + 1}.`, x, y],
-						[question, x + 50, y],
-						[`[${(i % 3) + 1}]`, x + 460, y],
-						['(a) River', x + 50, y + 40],
-						['(b) Stone', x + 260, y + 40],
-						['(c) Forest', x + 50, y + 80],
-						['(d) Window', x + 260, y + 80]
-					];
-				})
-			]
-		);
+		const paper = await printedPage(page, [1240, 680], PAPER);
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -200,15 +208,44 @@ test.describe('image tools', () => {
 						['word/document.xml']!.toString()
 						.replace(/<w:br\/>|<\/w:p>/g, '\n')
 						.replace(/<[^>]+>/g, '');
-			const read = text.trim().split('\n').filter(Boolean);
-			expect(read).toEqual([
-				'Unit Test',
-				...questions.flatMap((question, i) => [
-					`${i + 1}. ${question} [${(i % 3) + 1}]`,
-					'(a) River (b) Stone',
-					'(c) Forest (d) Window'
-				])
-			]);
+			expect(text.trim().split('\n').filter(Boolean)).toEqual(PAPER_LINES);
+		}
+	});
+
+	test('make a scan searchable, with its words in order and in place (OCR PDF)', async ({
+		page,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
+		test.setTimeout(240_000);
+		await page.goto('tools/ocr-pdf');
+		const scan = await printedPage(page, [1240, 680], PAPER, 1.5);
+		const doc = await PDFDocument.create();
+		const size = { width: 620, height: 340 };
+		doc
+			.addPage([size.width, size.height])
+			.drawImage(await doc.embedPng(scan), { x: 0, y: 0, ...size });
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pdfFile('scan.pdf', Buffer.from(await doc.save()))]);
+		await page.getByRole('button', { name: 'OCR PDF', exact: true }).click();
+		const [download] = await Promise.all([
+			page.waitForEvent('download', { timeout: 200_000 }),
+			page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 200_000 })
+		]);
+		const pieces = await pdfjsPieces(await downloaded(download));
+		expect(pieces.map(({ text }) => text).join(' ')).toBe(PAPER_LINES.join(' '));
+		// Where the first word of each text was drawn, turned with the sheet.
+		const [sin, cos] = [Math.sin((1.5 * Math.PI) / 180), Math.cos((1.5 * Math.PI) / 180)];
+		for (const [text, left, top] of PAPER) {
+			const [x, y] = [left - 620, top - 340];
+			const [right, down] = [620 + x * cos - y * sin, 340 + x * sin + y * cos];
+			const nearest = pieces
+				.filter((piece) => text.startsWith(piece.text))
+				.map((piece) => Math.hypot(piece.x - right / 2, piece.y - (340 - down / 2)));
+			// In points: the lines are 20 apart, and brackets hang a little below theirs.
+			expect(Math.min(...nearest), text).toBeLessThan(8);
 		}
 	});
 });

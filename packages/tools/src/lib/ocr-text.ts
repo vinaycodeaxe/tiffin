@@ -1,9 +1,10 @@
 /** Text read from a picture, in the order somebody reads it. Pure: the engine and the file are elsewhere. */
 import { findColumns } from './ocr-columns';
-import { at, blocksOf, boxOf, hasText, height, isLone, isOnlyNumber, isSign, isWord, keepWords, linesOf, middle, piecesOf, rowsOf, sizeOf, startsSmall, startsWithNumber, withMissing, type Box, type Piece, type ReadBlock, type ReadLine, type Row } from './ocr-lines';
+import { at, blocksOf, boxOf, hasText, height, isLone, isOnlyNumber, isSign, isWord, keepWords, linesOf, middle, piecesOf, rowsOf, sizeOf, startsSmall, startsWithNumber, withMissing, type Box, type Piece, type ReadBlock, type ReadLine, type ReadWord, type Row } from './ocr-lines';
 import { isNumbered, rightNumbers } from './ocr-numbers';
+import { straightened, tiltOf } from './ocr-scan';
 
-export type { ReadBlock } from './ocr-lines';
+export type { ReadBlock, ReadWord } from './ocr-lines';
 
 // ── Cells ──────────────────────────────────────────────────────────────────
 
@@ -75,26 +76,39 @@ function withRightNumbers(rows: readonly Row[]): Row[] {
 
 // ── The page ───────────────────────────────────────────────────────────────
 
-export interface ReadPage {
-	text: string;
+export interface Reading {
 	confidence: number;
 	blocks: ReadBlock[] | null;
 }
+export interface ReadPage extends Reading {
+	text: string;
+	blocks: ReadBlock[];
+}
 /** Reads the page, or only an area of it, in one of the engine's page modes. */
-export type Read = (mode: '4' | '6', area?: Box) => Promise<ReadPage>;
+export type Read = (mode: '4' | '6', area?: Box) => Promise<Reading>;
 
 /** Around an area, in pixels: letters need some room. */
 const MARGIN = 5;
 
 /**
- * A page in the order somebody reads it, with everything that is on it. Read as one column (mode 4), the numbers of a list
- * can get lost, and read as one block (6), tables with borders do. So the page is read both ways. Which words make a line,
- * and which columns there are, is told from where they stand, as the engine often cuts a page into parts and mixes them up.
- * Columns are then read again one by one: across them, lines that aren't level run into each other.
+ * A page in the order somebody reads it, with everything that is on it. Read as one block (mode 6), tables with borders get
+ * lost, and read as one column (4), the numbers of a list do. So the page is read both ways, unless the first one is known to
+ * have it all. Which words make a line, and which columns there are, is told from where they stand, as the engine often cuts
+ * a page into parts and mixes them up. Columns are then read again one by one: across them, lines that aren't level run into
+ * each other.
  */
-export async function readPage(read: Read): Promise<ReadPage> {
-	const page = await read('4');
+export async function readPage(read: Read, hasAll?: (words: ReadWord[]) => boolean): Promise<ReadPage> {
 	const plain = await read('6');
+	const isDone = !!hasAll?.(linesOf(plain.blocks ?? []).flatMap(({ words }) => words));
+	const page = isDone ? plain : await read('4');
+	const all = [...(page.blocks ?? []), ...(plain.blocks ?? [])];
+	const tilt = tiltOf(all);
+	const edge = Math.max(...linesOf(all).map(({ bbox }) => bbox.x1));
+	/** The rectangle on the page that such an area is in. */
+	const onPage = ({ x0, y0, x1, y1 }: Box): Box => {
+		const [xs, ys] = [[tilt * y0, tilt * y1], [tilt * x0, tilt * Math.min(x1, edge)]];
+		return { x0: x0 && x0 - Math.max(...xs), x1: x1 - Math.min(...xs), y0: y0 + Math.min(...ys), y1: y1 + Math.max(...ys) };
+	};
 	/** `isRead`: these pieces are as they should be. Else they are what the whole page's reading has in this area. */
 	const inOrder = async (pieces: Piece[], area: Box, isRead: boolean, deep = 0): Promise<Row[]> => {
 		const rows = rowsOf(pieces);
@@ -106,19 +120,19 @@ export async function readPage(read: Read): Promise<ReadPage> {
 			const isLeft = (piece: Piece) => middle(piece.x0, piece.x1) < x;
 			return [
 				...(await inOrder(above, { ...area, y1: y0 }, isRead, deep)),
-				...(await inOrder(inside.filter(isLeft), { ...area, x1: x, y0, y1 }, false, deep + 1)),
-				...(await inOrder(inside.filter((piece) => !isLeft(piece)), { ...area, x0: x, y0, y1 }, false, deep + 1)),
+				...(await inOrder(inside.filter(isLeft), { ...area, x1: x, y0, y1 }, isDone, deep + 1)),
+				...(await inOrder(inside.filter((piece) => !isLeft(piece)), { ...area, x0: x, y0, y1 }, isDone, deep + 1)),
 				...(await inOrder(below, { ...area, y0: y1 }, isRead, deep))
 			];
 		}
 		if (isRead || !pieces.length) return wholeCells(rows);
-		const { blocks } = await read('6', { ...area, y0: area.y0 - MARGIN, y1: area.y1 + MARGIN });
-		// Lines above and below can reach into the area.
-		const again = keepWords(piecesOf(blocks ?? []), ({ bbox }) => height([bbox]) > area.y0 && height([bbox]) < area.y1);
+		const { blocks } = await read('6', onPage({ ...area, y0: area.y0 - MARGIN, y1: area.y1 + MARGIN }));
+		// What's around it can reach into the area.
+		const again = keepWords(piecesOf(straightened(blocks ?? [], tilt)), ({ bbox }) => height([bbox]) > area.y0 && height([bbox]) < area.y1 && middle(bbox.x0, bbox.x1) > area.x0 && middle(bbox.x0, bbox.x1) < area.x1);
 		return again.length ? inOrder(withMissing(again, pieces), area, true, deep + 1) : wholeCells(rows);
 	};
-	const both = withMissing(piecesOf(page.blocks ?? []), piecesOf(plain.blocks ?? []));
-	const blocks = blocksOf(withRightNumbers(await inOrder(both, { x0: 0, y0: 0, x1: Infinity, y1: Infinity }, true)));
+	const [own, more] = [page, plain].map(({ blocks }) => piecesOf(straightened(blocks ?? [], tilt))) as [Piece[], Piece[]];
+	const blocks = blocksOf(withRightNumbers(await inOrder(isDone ? own : withMissing(own, more), { x0: 0, y0: 0, x1: Infinity, y1: Infinity }, true)));
 	return { confidence: (page.blocks?.length ? page : plain).confidence, blocks, text: linesOf(blocks).map(({ text }) => text).join('\n') };
 }
 

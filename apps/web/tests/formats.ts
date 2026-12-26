@@ -302,6 +302,24 @@ export async function pdfInside(pdf: Uint8Array): Promise<string> {
  * A PDF's text as pdf.js reads it (as copying or searching it would), lines ending in a newline: also text in
  * embedded fonts with ToUnicode maps, which pdfText below doesn't decode.
  */
+/** Each piece of text in a PDF, where its baseline starts, in points from the bottom left of its page. */
+export async function pdfjsPieces(
+	pdf: Uint8Array
+): Promise<{ text: string; x: number; y: number }[]> {
+	const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+	const task = getDocument({ data: new Uint8Array(pdf), useSystemFonts: false });
+	const doc = await task.promise;
+	const pieces: { text: string; x: number; y: number }[] = [];
+	for (let i = 1; i <= doc.numPages; i++)
+		for (const item of (await (await doc.getPage(i)).getTextContent()).items)
+			if ('str' in item && item.str.trim()) {
+				const [x, y] = (item.transform as number[]).slice(4) as [number, number];
+				pieces.push({ text: item.str.trim(), x, y });
+			}
+	await task.destroy();
+	return pieces;
+}
+
 export async function pdfjsText(pdf: Uint8Array): Promise<string> {
 	const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
 	const task = getDocument({ data: new Uint8Array(pdf), useSystemFonts: false });
