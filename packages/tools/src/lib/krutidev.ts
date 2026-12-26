@@ -215,10 +215,11 @@ function looksEnglish(token: string): 0 | 1 | 2 {
 
 /**
  * Which of some short texts that belong together are English, such as the choices in a form. Those that could be either,
- * such as “Yes”, go with the others.
+ * such as “Yes”, go with the others. `chosen` is the one the page shows in Kruti Dev.
  */
-export function areEnglish(texts: readonly string[]): boolean[] {
+export function areEnglish(texts: readonly string[], chosen = ''): boolean[] {
 	const all = texts.map((text) => {
+		if (chosen && text.trim() === chosen.trim()) return { vote: -2, counts: true, typed: false };
 		const words = text.match(/\S+/g) ?? [];
 		const looks = words.map(looksEnglish);
 		const vote = looks.includes(0) ? -1 : looks.includes(2) ? 1 : 0;
@@ -336,8 +337,8 @@ const NEAR = 24;
 const LONGEST = 12;
 const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c);
 
-/** Digits and punctuation from any keyboard. */
-const PLAIN = String.raw`\d!-/:-@[-\`{-~‘’“”–—…`;
+/** Digits and punctuation from any keyboard, and signs that Kruti Dev doesn't have. */
+const PLAIN = String.raw`\d!-/:-@[-\`{-~‘’“”–—…₹€°×`;
 const DEVANAGARI = String.raw`\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff`;
 /** With joiners, which can be in either. */
 const UNICODE = String.raw`${DEVANAGARI}\u200c\u200d`;
@@ -360,13 +361,22 @@ export function toUnicode(source: string, keep: readonly string[] = []): Convert
 	 */
 	let before: boolean | undefined;
 	let next = { at: -1, unicode: before };
-	const isUnicode = (at: number) => {
+	let line = { to: -1, digits: false };
+	const isUnicode = (at: number, end: number) => {
+		// Between Unicode digits, signs are from the same keyboard: १० : ३०.
+		if (/[०-९]\s?$/.test(source.slice(Math.max(0, at - 2), at)) && /^\s?[०-९]/.test(source.slice(end, end + 2))) return true;
+		// A line without any letters goes by those digits.
+		if (line.to < at) {
+			const to = source.indexOf('\n', at);
+			line = { to: to < 0 ? source.length : to, digits: false };
+			line.digits = DANDA_OR_DIGIT.test(source.slice(source.lastIndexOf('\n', at - 1) + 1, line.to));
+		}
 		if (next.at < at) {
 			LETTER_OR_LINE.lastIndex = at;
 			const found = LETTER_OR_LINE.exec(source);
 			next = { at: found?.index ?? source.length, unicode: !found || found[0] === '\n' ? undefined : HINDI.test(found[0]) };
 		}
-		return before !== false && next.unicode !== false && (before ?? next.unicode ?? false);
+		return before !== false && next.unicode !== false && (before ?? next.unicode ?? line.digits);
 	};
 	for (const { from, to, kept } of split(source, keep)) {
 		if (kept !== undefined) {
@@ -385,7 +395,7 @@ export function toUnicode(source: string, keep: readonly string[] = []): Convert
 			const old = HAS_KRUTI_DEV.test(word);
 			LETTER_OR_LINE.lastIndex = 0;
 			const named = LETTER_OR_LINE.test(word);
-			if (!old && (named || isUnicode(start))) {
+			if (!old && (named || isUnicode(start, end))) {
 				out.add(start, end, word);
 				if (named) before = true;
 				continue;
@@ -397,7 +407,8 @@ export function toUnicode(source: string, keep: readonly string[] = []): Convert
 				// Signs between Kruti Dev and a danda or digit are letters of it: pkfg,। is चाहिए। and gS।'kq: is है।शुरू.
 				if (i || !old) {
 					const own = typed.search(HAS_UNICODE);
-					if (DANDA_OR_DIGIT.test(typed[own]!)) for (first = own; first && OPENS.includes(typed[first - 1]!); ) first--;
+					// Without Kruti Dev in the word, only before a danda: 12-05-2026। is a date with dots.
+					if ((i ? DANDA_OR_DIGIT : /[।॥]/).test(typed[own]!)) for (first = own; first && OPENS.includes(typed[first - 1]!); ) first--;
 				}
 				if (start + i + last < end) {
 					let own = last;

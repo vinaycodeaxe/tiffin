@@ -642,7 +642,7 @@ class WordConverter {
 	}
 
 	/** What belongs to a form field or a content control changes with its text. */
-	private controls(run: Run, xml: string, w: string, edits: Edits): void {
+	private controls(run: Run, runs: Run[], xml: string, w: string, edits: Edits): void {
 		for (let control = run.control; control && !control.done; control = control.outer) {
 			control.done = true;
 			if (control.binding) edits.add(control.binding.from, control.binding.to, '');
@@ -656,7 +656,8 @@ class WordConverter {
 				return { from, to, tag, shown, text };
 			});
 			// Word lists them in a font of its own, so English ones are typed as English: “Choose an item.”
-			const english = areEnglish(choices.map(({ text }) => text));
+			const shown = runs.filter((other) => other.control === control).flatMap(({ items }) => items.map(({ kind, text }) => (kind === 'text' ? text : ''))).join('');
+			const english = areEnglish(choices.map(({ text }) => text), shown);
 			for (const [i, { from, to, tag, shown }] of choices.entries()) if (!english[i]) edits.add(from, to, this.attribute(tag, shown, (text) => this.plain(text, findEnglish(text))));
 		}
 	}
@@ -729,7 +730,7 @@ class WordConverter {
 				continue;
 			}
 			if (changed.length || old) edits.add(run.rPrFrom, run.rPrTo, this.toHindi(run.rPr, w, run.look, !old));
-			if (changed.length || (old && run.control)) this.controls(run, xml, w, edits);
+			if (changed.length || (old && run.control)) this.controls(run, runs, xml, w, edits);
 			for (const item of changed) edits.add(item.from, item.to, this.element(item.tag, texts.get(item)!));
 		}
 		return line;
@@ -812,7 +813,7 @@ class WordConverter {
 				continue;
 			}
 			this.leave(latin(run.look).font, rest);
-			this.controls(run, xml, w, edits);
+			this.controls(run, runs, xml, w, edits);
 			const kruti = this.toKruti(run.rPr, w, run.look);
 			let out = '';
 			for (let i = 0; i < parts.length; ) {

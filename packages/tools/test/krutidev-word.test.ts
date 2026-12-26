@@ -225,6 +225,9 @@ describe('Kruti Dev in Word files', () => {
 		expect(xml).toContain('<w:sdtPr><w:rPr><w:rFonts w:ascii="Nirmala UI"/></w:rPr><w:dropDownList><w:listItem w:value="Choose an item."/><w:listItem w:displayText="जयपुर" w:value="t"/><w:listItem w:value="कोटा"/></w:dropDownList></w:sdtPr>');
 		expect(xml).toContain('<w:listEntry w:val="हाँ"/>');
 		expect(xml).toContain('<w:listEntry w:val="Yes"/>');
+		// The chosen one is in Kruti Dev for sure, even when it's split and the others are English.
+		const mixed = `<w:sdt><w:sdtPr><w:dropDownList>${['fgUnh', 'English'].map((text) => `<w:listItem w:value="${text}"/>`).join('')}</w:dropDownList></w:sdtPr><w:sdtContent>${run('fgU')}${run('nh')}</w:sdtContent></w:sdt>`;
+		expect(part(convert(word(`<w:p>${mixed}</w:p>`)).data)).toContain('<w:listItem w:value="हिन्दी"/><w:listItem w:value="English"/>');
 		// Where nothing else changed, this doesn't either.
 		expect(xml).toContain(list);
 	});
