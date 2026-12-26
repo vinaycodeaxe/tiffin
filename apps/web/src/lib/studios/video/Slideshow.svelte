@@ -234,6 +234,10 @@
 	});
 </script>
 
+{#snippet samples()}
+	<Button size="lg" icon="play" onclick={() => queue(sample)}>{tr('Try sample photos')}</Button>
+{/snippet}
+
 <Workspace>
 	{#if result}
 		<Finished
@@ -260,6 +264,7 @@
 			<DropZone
 				accept={images}
 				paste
+				variant={photos.length ? 'compact' : 'hero'}
 				title={photos.length ? tr('Add more photos') : tr('Add your photos')}
 				hint={tr('Up to {photos} photos and {minutes} minutes on this device', {
 					photos: limits.photos,
@@ -267,13 +272,8 @@
 				})}
 				onfiles={(files: File[]) => queue(() => add(files.map(picked)))}
 				onreject={fail}
-			>
-				{#snippet alternate()}
-					{#if !photos.length}
-						<Button icon="play" onclick={() => queue(sample)}>{tr('Try sample photos')}</Button>
-					{/if}
-				{/snippet}
-			</DropZone>
+				alternate={photos.length ? undefined : samples}
+			/>
 		</div>
 		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		{#if unused.length}

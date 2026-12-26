@@ -26,6 +26,7 @@
 	} = $props();
 	const job = new SoundJob();
 	let practice = $state(false);
+	const started = $derived(job.busy || !!job.result);
 
 	function clear(message = '') {
 		practice = false;
@@ -51,47 +52,47 @@
 	});
 </script>
 
+{#snippet puzzleButton()}
+	<Button size={started ? 'md' : 'lg'} icon="audio-lines" onclick={tryPuzzle}>
+		{practice && job.result ? tr('Reset puzzle') : tr('Try a puzzle')}
+	</Button>
+{/snippet}
+
+{#snippet row(choose: () => void)}
+	<div class="row picker">
+		<Button icon="folder-open" onclick={choose}>
+			{tr('Replace')}
+			{report ? tr('media') : tr('audio')}
+		</Button>
+		{#if puzzle}{@render puzzleButton()}{/if}
+		{#if job.busy}
+			<Button onclick={() => clear(uiLabel('Cancelled. No recording kept.'))}>
+				{tr('Cancel')}
+			</Button>
+		{:else}
+			<Button icon="x" onclick={() => clear()}>{tr('Clear')}</Button>
+		{/if}
+	</div>
+{/snippet}
+
 <svelte:window onpagehide={() => clear()} />
 <Workspace>
 	<DropZone
-		title={report ? tr('Media input') : tr('Audio input')}
+		variant={started ? 'compact' : 'hero'}
+		title={report ? tr('Add audio or video') : tr('Add a recording')}
+		hint={tr('{value} · Not saved to the shelf', {
+			value: report
+				? tr('Up to {mediaMB} MB and 32 streams', { mediaMB: limits.mediaMB })
+				: tr('Up to {audioMB} MB · Mono or stereo', { audioMB: limits.audioMB })
+		})}
 		{accept}
 		paste
 		multiple={false}
+		children={started ? row : undefined}
+		alternate={puzzle ? puzzleButton : undefined}
 		onreject={clear}
 		onfiles={(files: File[]) => open(files.map(picked))}
-	>
-		{#snippet children(choose)}
-			<div class="row picker">
-				<div class="prompt">
-					<h2>{report ? tr('Drop or paste audio or video') : tr('Drop or paste a recording')}</h2>
-					<p class="hint">
-						{tr('{value} · Not saved to the shelf', {
-							value: report
-								? tr('Up to {mediaMB} MB and 32 streams', { mediaMB: limits.mediaMB })
-								: tr('Up to {audioMB} MB · Mono or stereo', { audioMB: limits.audioMB })
-						})}
-					</p>
-				</div>
-				<Button variant="primary" icon="folder-open" onclick={choose}>
-					{job.result ? tr('Replace') : tr('Choose')}
-					{report ? tr('media') : tr('audio')}
-				</Button>
-				{#if puzzle}
-					<Button icon="audio-lines" onclick={tryPuzzle}>
-						{practice && job.result ? tr('Reset puzzle') : tr('Try a puzzle')}
-					</Button>
-				{/if}
-				{#if job.busy}
-					<Button onclick={() => clear(uiLabel('Cancelled. No recording kept.'))}>
-						{tr('Cancel')}
-					</Button>
-				{:else if job.result || job.error}
-					<Button icon="x" onclick={() => clear()}>{tr('Clear')}</Button>
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+	/>
 	{#if job.busy}
 		<p role="status">{report ? tr('Reading streams…') : tr('Opening recording…')}</p>
 	{:else if job.error}
@@ -123,9 +124,6 @@
 
 <style>
 	.picker {
-		padding: var(--s-4);
-	}
-	.prompt {
-		flex: 1 1 230px;
+		padding: var(--s-3);
 	}
 </style>

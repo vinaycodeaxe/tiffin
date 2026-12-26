@@ -256,6 +256,38 @@
 	}
 </script>
 
+{#snippet row(choose: () => void)}
+	<div class="row pick">
+		<Button icon="folder-open" disabled={!!job} onclick={choose}>
+			{source ? tr('Replace video') : tr('Choose video')}
+		</Button>
+		{#if source}
+			<span class="hint">
+				{#if source.demo}
+					<strong>{tr('Fictional demo · notification and chime')}</strong>
+				{:else if mode === 'redact' && (result || job)}
+					{tr('Local video')}
+				{:else}
+					{tr('Original: {name} · {width} × {height} px · {value} s · {value2}', {
+						name: source.file.name,
+						width: source.info.width,
+						height: source.info.height,
+						value: source.info.duration,
+						value2: source.info.audio ? tr('With sound') : tr('No sound')
+					})}
+				{/if}
+			</span>
+			<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear video')}</Button>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet demo()}
+	<Button size="lg" icon="video" onclick={() => void run({ action: 'demo' })}>
+		{tr('Try a demo recording')}
+	</Button>
+{/snippet}
+
 <svelte:window onpagehide={clear} />
 
 <Workspace>
@@ -263,53 +295,30 @@
 		accept={tool.accepts}
 		multiple={false}
 		paste
-		title={tr('Local video')}
+		variant={source || job ? 'compact' : 'hero'}
+		title={source || job ? tr('Local video') : tr('Add a video')}
+		hint={tr('MP4, MOV or WebM · up to {mb} MB and {seconds} seconds', {
+			mb: limits.mb,
+			seconds: limits.seconds
+		})}
+		action={tr('Choose video')}
+		children={source || job ? row : undefined}
+		alternate={mode === 'redact' ? demo : undefined}
 		onchoose={() => {
 			if (result) discard();
 		}}
 		onfiles={(files: File[]) => void open(files.map(picked))}
 		onreject={reject}
-	>
-		{#snippet children(choose)}
-			<div class="row pick">
-				<Button icon="folder-open" disabled={!!job} onclick={choose}>
-					{source ? tr('Replace video') : tr('Choose video')}
-				</Button>
-				{#if mode === 'redact' && !source && !job}
-					<Button icon="video" onclick={() => void run({ action: 'demo' })}>
-						{tr('Try a demo recording')}
-					</Button>
-				{/if}
-				<span class="hint">
-					{#if source?.demo}
-						<strong>{tr('Fictional demo · notification and chime')}</strong>
-					{:else if source && mode === 'redact' && (result || job)}
-						{tr('Local video')}
-					{:else if source}
-						{tr('Original: {name} · {width} × {height} px · {value} s · {value2}', {
-							name: source.file.name,
-							width: source.info.width,
-							height: source.info.height,
-							value: source.info.duration,
-							value2: source.info.audio ? tr('With sound') : tr('No sound')
-						})}
-					{:else}
-						{tr('Drop or paste one MP4, MOV or WebM. Nothing is recorded or uploaded.')}
-					{/if}
-				</span>
-				{#if source || error}
-					<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear video')}</Button>
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
-	<p class="hint">
-		{tr(
-			'Up to {mb} MB, {seconds} seconds and {value} megapixels here. One video track and at most one mono or stereo soundtrack. Clearing, replacing or leaving discards your work. Your original stays unchanged.',
-			{ mb: limits.mb, seconds: limits.seconds, value: (limits.pixels / 1e6).toFixed(2) }
-		)}
-	</p>
-	{#if mode === 'redact' && !job && !result}
+	/>
+	{#if source}
+		<p class="hint">
+			{tr(
+				'Up to {mb} MB, {seconds} seconds and {value} megapixels here. One video track and at most one mono or stereo soundtrack. Clearing, replacing or leaving discards your work. Your original stays unchanged.',
+				{ mb: limits.mb, seconds: limits.seconds, value: (limits.pixels / 1e6).toFixed(2) }
+			)}
+		</p>
+	{/if}
+	{#if mode === 'redact' && source && !job && !result}
 		<div class="tile">
 			<label class="check">
 				<input type="checkbox" bind:checked={report} />
