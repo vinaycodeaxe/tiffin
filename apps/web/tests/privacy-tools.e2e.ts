@@ -385,6 +385,45 @@ test('verifies a folder under a different root, detects same-size edits, missing
 	expect(await shelfKeys(page)).toEqual([]);
 });
 
+test('takes a dropped folder with its subfolders, or refuses all of it when an entry is unreadable', async ({
+	page
+}) => {
+	await page.goto(backup);
+	const drop = (unreadable = false) =>
+		page.getByRole('region', { name: 'Add files or a folder' }).evaluate((zone, unreadable) => {
+			const file = (name: string, broken = false) => ({
+				name,
+				isFile: true,
+				file: (done: (f: File) => void, fail: () => void) =>
+					broken ? fail() : done(new File([name], name))
+			});
+			const folder = (name: string, entries: object[]) => ({
+				name,
+				isFile: false,
+				isDirectory: true,
+				createReader: () => ({
+					readEntries: (done: (batch: object[]) => void) => done(entries.splice(0))
+				})
+			});
+			const root = folder('private-photos', [
+				file('a.txt'),
+				folder('trip', [file('b.txt', unreadable)])
+			]);
+			const event = new Event('drop', { bubbles: true, cancelable: true });
+			Object.defineProperty(event, 'dataTransfer', {
+				value: { items: [{ kind: 'file', webkitGetAsEntry: () => root }] }
+			});
+			zone.dispatchEvent(event);
+		}, unreadable);
+	await drop();
+	await page.getByText('2 files selected').click();
+	await expect(page.locator('details[open] li')).toHaveText(['a.txt', 'trip/b.txt']);
+	await expect(button(page, 'Create manifest')).toBeEnabled();
+	await drop(true);
+	await expect(page.getByRole('alert')).toContainText('b.txt: file could not be read');
+	await expect(button(page, 'Create manifest')).toBeDisabled();
+});
+
 test('blocks ambiguous and unreadable sets, cancels a pending stream and never opens manifest URLs', async ({
 	page
 }) => {

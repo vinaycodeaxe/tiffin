@@ -15,6 +15,7 @@
 	import { fileError } from '#lib/files.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
+	import { readSelection } from './file-selection';
 	import PrivacyPanel from './PrivacyPanel.svelte';
 	import PrivateDownload from './PrivateDownload.svelte';
 
@@ -52,7 +53,7 @@
 		resetReport(message);
 	}
 
-	function select(list: Pick<TFile, 'name' | 'blob'>[], folder = false) {
+	function select(list: Parameters<typeof backupSelection>[0], folder = false) {
 		resetReport();
 		try {
 			files = backupSelection(list, folder);
@@ -60,6 +61,27 @@
 			resetFiles(fileError(e));
 		}
 	}
+
+	/** Dropped or pasted: files, or one folder with what's in it. */
+	async function receive(data: DataTransfer) {
+		resetFiles();
+		const { signal } = (job = new AbortController());
+		try {
+			const batch = await readSelection(data, maxBackupFiles + 1, signal, () => {});
+			// A list with entries missing would pass for the whole folder.
+			if (batch.skipped[0] && batch.files.length <= maxBackupFiles) resetFiles(batch.skipped[0]);
+			else if (!batch.files.length)
+				resetFiles(uiLabel('No files were returned. The folder may be empty or inaccessible.'));
+			else
+				select(
+					batch.files,
+					batch.files.some((f) => f.path.includes('/'))
+				);
+		} catch (e) {
+			if (!signal.aborted) resetFiles(fileError(e));
+		}
+	}
+
 	onMount(() => {
 		const initial = takeFiles();
 		if (initial.length) select(initial);
@@ -170,6 +192,7 @@
 		paste
 		onchoose={resetFiles}
 		onfiles={(list: File[]) => select(list.map((blob) => ({ name: blob.name, blob })))}
+		ontransfer={receive}
 		onreject={resetFiles}
 		alternate={folderSupport ? folder : undefined}
 	/>
