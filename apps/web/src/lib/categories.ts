@@ -64,10 +64,10 @@ export const popularTools: Record<Category, string[]> = {
 	text: [
 		'text.count',
 		'text.grammar',
-		'text.notepad',
+		'text.krutidev',
 		'text.typing',
-		'text.handwriting',
-		'text.case'
+		'text.notepad',
+		'text.handwriting'
 	],
 	data: [
 		'data.csv-json',
@@ -102,5 +102,5 @@ export const popularTools: Record<Category, string[]> = {
 		'utility.rent-receipt',
 		'utility.wheel'
 	],
-	calculator: ['calc.percentage', 'calc.age', 'calc.emi', 'calc.gst', 'calc.cgpa', 'calc.units']
+	calculator: ['calc.percentage', 'calc.age', 'calc.emi', 'calc.gst', 'calc.gratuity', 'calc.units']
 };

@@ -285,7 +285,22 @@ const related: Record<string, string[]> = {
 	'calc.cgpa': ['calc.attendance', 'calc.percentage', 'calc.statistics', 'pdf.resume'],
 	'calc.attendance': ['calc.cgpa', 'calc.percentage', 'utility.timer', 'calc.age'],
 	'calc.number-words': ['calc.units', 'utility.invoice', 'utility.rent-receipt', 'calc.gst'],
-	'calc.deposits': ['calc.returns', 'calc.savings', 'calc.sip', 'calc.emi', 'calc.number-words'],
+	'calc.gratuity': [
+		'calc.deposits',
+		'calc.sip',
+		'calc.pay',
+		'calc.age',
+		'calc.number-words',
+		'calc.purchasing-power'
+	],
+	'calc.deposits': [
+		'calc.returns',
+		'calc.savings',
+		'calc.sip',
+		'calc.emi',
+		'calc.gratuity',
+		'calc.number-words'
+	],
 	'utility.rent-receipt': [
 		'utility.invoice',
 		'utility.expense-report',
@@ -411,7 +426,7 @@ const related: Record<string, string[]> = {
 	],
 	'calc.pricing': ['calc.break-even', 'calc.shopping', 'calc.gst', 'calc.revenue'],
 	'calc.break-even': ['calc.pricing', 'calc.revenue', 'utility.expense-report'],
-	'calc.pay': ['calc.freelance', 'calc.savings', 'utility.invoice'],
+	'calc.pay': ['calc.gratuity', 'calc.freelance', 'calc.savings', 'utility.invoice'],
 	'calc.freelance': ['utility.invoice', 'calc.pay', 'utility.expense-report', 'calc.break-even'],
 	'calc.campaign': ['calc.revenue', 'calc.break-even', 'calc.statistics'],
 	'calc.revenue': ['calc.campaign', 'calc.pricing', 'calc.break-even', 'data.table-chart'],

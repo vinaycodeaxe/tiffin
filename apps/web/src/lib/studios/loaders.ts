@@ -82,6 +82,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	'name-date': () => import('./study/NameDate.svelte'),
 	'calc-duration': () => import('./maths/Duration.svelte'),
 	'calc-land': () => import('./everyday/Land.svelte'),
+	gratuity: () => import('./everyday/Gratuity.svelte'),
 	'calc-paint-tiles': () => import('./everyday/PaintTiles.svelte'),
 	'calc-fractions': () => import('./maths/Fractions.svelte'),
 	'calc-integers': () => import('./maths/Integers.svelte'),

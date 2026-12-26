@@ -28,5 +28,5 @@ export const icons = new Set(
 	palette app-window folder-lock package-open contrast clock calendar-clock file-code code receipt-text
 	presentation loader-pinwheel webcam zoom-in zoom-out maximize calendar-check vault pen-tool
 	messages-square expand gallery-vertical-end text-cursor-input panel-top bookmark disc-3
-	gallery-horizontal-end guitar waves redo-2 minus a-arrow-down a-arrow-up`.split(/\s+/)
+	gallery-horizontal-end guitar waves redo-2 minus a-arrow-down a-arrow-up hand-coins`.split(/\s+/)
 );
