@@ -23,6 +23,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const choice = (page: Page, name: string) => page.getByRole('combobox', { name, exact: true });
 const number = (page: Page, name: string) => page.getByRole('spinbutton', { name, exact: true });
 const picker = (page: Page, zone: string) => region(page, zone).locator('input[type=file]');
+const listFile = (page: Page) => region(page, 'Your list').locator('input[type=file]');
 
 async function save(page: Page, label: string) {
 	const [download] = await Promise.all([
@@ -128,7 +129,7 @@ test('a word search hides each word where its answers say @smoke', async ({ page
 test('a picture or PDF page spreads over ordinary sheets at the chosen size @smoke', async ({
 	page
 }) => {
-	const zone = 'Drop a picture or PDF';
+	const zone = 'Choose a picture or PDF';
 	await page.goto('tools/poster-print-splitter');
 	await button(page, 'Try a sample').click();
 	await expect(region(page, zone)).toContainText('evening.jpg · 3600 × 2400 px');
@@ -212,7 +213,7 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	await expect(texts).toContainText('for {Award}');
 
 	// A letter that was cut in half would print as it shows.
-	await picker(page, 'Drop a CSV or Excel file').setInputFiles({
+	await listFile(page).setInputFiles({
 		name: 'cut.txt',
 		mimeType: 'text/plain',
 		buffer: Buffer.from('प्रिया\nरवि').subarray(0, -1)
@@ -225,7 +226,7 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 
 	// What was chosen for one list doesn't carry over to the next.
 	const names = { name: 'names.txt', mimeType: 'text/plain', buffer: Buffer.from('Asha\nRavi') };
-	await picker(page, 'Drop a CSV or Excel file').setInputFiles(names);
+	await listFile(page).setInputFiles(names);
 	await expect(choice(page, 'Between columns')).toHaveValue('line');
 	await button(page, 'Clear list').click();
 	await button(page, 'Try a sample').click();
@@ -233,7 +234,7 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	await expect(choice(page, 'Between columns')).toHaveValue('auto');
 	await expect(headings).toBeChecked();
 	await headings.uncheck();
-	await picker(page, 'Drop a CSV or Excel file').setInputFiles({
+	await listFile(page).setInputFiles({
 		name: 'class.csv',
 		mimeType: 'text/csv',
 		buffer: Buffer.from(csv)
@@ -275,7 +276,7 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	// The moved texts keep their places on a page of another size.
 	await look('Your own picture or PDF');
 	const design = pdfFile('design.pdf', await makePdf(['Award of merit']));
-	await picker(page, 'Drop your certificate as a picture or PDF').setInputFiles(design);
+	await picker(page, 'Choose a picture or PDF').setInputFiles(design);
 	await expect(region(page, 'Using design.pdf')).toBeVisible();
 	const own = await printed((await save(page, 'Download one PDF, 3 pages')).data);
 	expect(own[0]).toMatchObject({ size: '141 × 198' });
@@ -366,7 +367,7 @@ test('flashcards ask before replacing cards, and never overwrite another tab’s
 	const lines = (tab: Page) => tab.getByLabel('One card on each line: front, then back');
 	const add = async (tab: Page, line: string) =>
 		lines(tab).fill(`${await lines(tab).inputValue()}\n${line}`);
-	const zone = 'Drop a CSV or Excel file';
+	const zone = 'Add a CSV or Excel table';
 	const words = {
 		name: 'words.txt',
 		mimeType: 'text/plain',

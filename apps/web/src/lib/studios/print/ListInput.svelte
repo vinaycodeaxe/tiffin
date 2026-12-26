@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount } from 'svelte';
 	import { phrase, ToolError, type TFile, type UiMessage } from '@tiffin/core';
 	import { readListFile, readRows, rowsText, type Separator } from '@tiffin/tools/lib/list-table';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { fileError } from '#lib/files.js';
+	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { picked } from '../file-selection.js';
 	import { settle } from './settle.js';
@@ -14,10 +15,10 @@
 		most,
 		label,
 		placeholder,
+		example,
 		text = $bindable(''),
 		onrows,
-		onnew,
-		children
+		onnew
 	}: {
 		takeFiles: () => TFile[];
 		accept: string[];
@@ -25,18 +26,20 @@
 		most: number;
 		label: string;
 		placeholder: string;
+		/** The list that “Try a sample” starts. */
+		example: string;
 		text?: string;
 		/** Rows as they're typed or opened, or none while the list is empty or can't be read. */
 		onrows: (rows: string[][]) => void;
 		/** Another list has taken this one's place, so what was chosen for the last one no longer applies. */
 		onnew: () => void;
-		/** Buttons for the list. Each can start another one. */
-		children: Snippet<[start: (text: string) => void]>;
 	} = $props();
 	const tab: Separator = '\t';
 	let separator = $state<Separator>('auto');
 	let error = $state<UiMessage>('');
 	let status = $state<UiMessage>('');
+	/** A file or the sample has been here, so adding a file is no longer what to do first. */
+	let started = $state(false);
 	/** Cut or damaged before the list got here. They'd print as they show. */
 	const damaged = $derived(text.split('\ufffd').length - 1);
 	let turn = 0;
@@ -50,6 +53,7 @@
 		turn++;
 		status = '';
 		text = next;
+		started = !!next;
 		renew();
 	}
 
@@ -83,6 +87,7 @@
 			// Shown as text, so an opened list can be corrected like a typed one.
 			const opened = rowsText(rows);
 			text = opened.text;
+			started = true;
 			renew(opened.separator);
 			status = phrase('Opened {name}', { name: file.name });
 		} catch (e) {
@@ -102,10 +107,13 @@
 <DropZone
 	accept={['.csv', '.tsv', '.txt', '.xlsx', '.xls', ...accept]}
 	multiple={false}
-	title={tr('Drop a CSV or Excel file')}
+	variant={started ? 'compact' : 'hero'}
+	main={!text.trim()}
+	title={started ? tr('Choose another file') : tr('Add a CSV or Excel table')}
 	hint={tr('or type and paste below')}
 	onfiles={([file]: File[]) => file && void open(picked(file))}
 	onreject={(message: string) => (error = message)}
+	onsample={started ? undefined : () => start(example)}
 />
 <label>
 	{label}
@@ -123,7 +131,11 @@
 		}}
 		oninput={() => (status = '')}></textarea>
 </label>
-<div class="row">{@render children(start)}</div>
+{#if text}
+	<div class="row">
+		<Button variant="ghost" icon="x" onclick={() => start('')}>{tr('Clear list')}</Button>
+	</div>
+{/if}
 {#if error}
 	<p role="alert">{tr(error)}</p>
 {:else if status}

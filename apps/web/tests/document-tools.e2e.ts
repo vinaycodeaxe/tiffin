@@ -192,7 +192,7 @@ test('WhatsApp chat to PDF: readable, without phone numbers, and gone afterwards
 	const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, location.href]));
 	expect(kept).not.toMatch(/Meera|Tickets|98765|Trip/);
 	await page.reload();
-	await expect(page.getByText('Drop an exported chat')).toBeVisible();
+	await expect(page.getByText('Select an exported chat')).toBeVisible();
 });
 
 test('a file that isn’t a chat is refused with a way forward', async ({ page }) => {

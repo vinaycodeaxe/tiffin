@@ -202,7 +202,7 @@ test('shows partial totals when a dropped file and a directory batch cannot be r
 	page
 }) => {
 	await page.goto(storage);
-	await page.getByRole('region', { name: 'Drop files or a folder' }).evaluate((zone) => {
+	await page.getByRole('region', { name: 'Add files or a folder' }).evaluate((zone) => {
 		let batch = 0;
 		const root = {
 			isFile: false,
@@ -464,7 +464,7 @@ test('cancels an active digest, rejects an oversized PDF and reports a preferenc
 	await expect(page.getByText('Cancelled. No comparison result.')).toBeVisible();
 	await expect(page.getByRole('table', { name: 'Identical files' })).toHaveCount(0);
 	await page.goto(annotate);
-	await page.getByRole('region', { name: 'Select a PDF' }).evaluate((zone) => {
+	await page.getByRole('region', { name: 'Add a PDF' }).evaluate((zone) => {
 		const file = new File([], 'private-large.pdf', { type: 'application/pdf' });
 		Object.defineProperty(file, 'size', { value: 25_000_001 });
 		const event = new Event('drop', { bubbles: true, cancelable: true });

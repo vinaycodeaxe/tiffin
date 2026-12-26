@@ -330,9 +330,12 @@
 	</div>
 {/snippet}
 
-<PrivacyPanel label={tr('Compare Word documents')} onclear={() => clear()}>
+<PrivacyPanel
+	label={tr('Compare Word documents')}
+	onclear={versions[0] || versions[1] || error ? () => clear() : undefined}
+>
 	<DropZone
-		title={tr('Drop two Word documents')}
+		title={tr('Input files')}
 		accept={ACCEPT}
 		paste
 		ontransfer={dropped}
@@ -343,7 +346,7 @@
 			<div class="slots">
 				{#each [0, 1] as const as side (side)}
 					{@const file = versions[side]}
-					<div class="slot">
+					<div class="slot" class:empty={!file}>
 						<h2>{side ? tr('Second version') : tr('First version')}</h2>
 						<p class="muted">
 							{#if file}<bdi>{file.name}</bdi> · {formatBytes(file.blob.size)}{:else}{side
@@ -352,6 +355,7 @@
 						</p>
 						<Button
 							icon="folder-open"
+							size={file ? 'md' : 'lg'}
 							variant={file || (side && !versions[0]) ? 'secondary' : 'primary'}
 							onclick={() => {
 								target = side;
@@ -540,6 +544,17 @@
 	}
 	.slot h2 {
 		font-size: var(--fs-16);
+	}
+	/* Until there's a document, like the one big drop area of the other tools. */
+	.empty {
+		justify-items: center;
+		padding-block: var(--s-4);
+		text-align: center;
+	}
+	@media (width < 600px) {
+		.empty > :global(.btn) {
+			inline-size: 100%;
+		}
 	}
 	.notes {
 		margin: 0;

@@ -314,7 +314,7 @@
 					<DropZone
 						accept={['.csv', '.tsv', '.txt', '.xlsx', '.xls', ...accept]}
 						multiple={false}
-						title={tr('Drop a CSV or Excel file')}
+						title={tr('Add a CSV or Excel table')}
 						hint={tr('or type and paste cards')}
 						onfiles={([file]: File[]) => file && void open(picked(file))}
 						onreject={(message: string) => (error = message)}
