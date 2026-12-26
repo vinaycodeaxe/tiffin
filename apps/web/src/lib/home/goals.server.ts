@@ -29,7 +29,7 @@ const goals = [
 		id: 'office',
 		title: 'Office work',
 		icon: 'briefcase-business',
-		links: ['office.word-to-pdf', 'data.merge-sheets', 'office.compress', 'pdf.to-powerpoint']
+		links: ['office.resume', 'office.word-to-pdf', 'data.merge-sheets', 'office.compress']
 	},
 	{
 		id: 'video',

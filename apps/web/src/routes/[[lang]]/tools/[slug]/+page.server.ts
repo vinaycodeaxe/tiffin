@@ -268,7 +268,7 @@ const related: Record<string, string[]> = {
 		'image.compress',
 		'image.resize'
 	],
-	'calc.cgpa': ['calc.attendance', 'calc.percentage', 'calc.statistics', 'pdf.resume'],
+	'calc.cgpa': ['calc.attendance', 'calc.percentage', 'calc.statistics', 'office.resume'],
 	'calc.attendance': ['calc.cgpa', 'calc.percentage', 'utility.timer', 'calc.age'],
 	'calc.number-words': ['calc.units', 'utility.invoice', 'utility.rent-receipt', 'calc.gst'],
 	'calc.deposits': ['calc.returns', 'calc.savings', 'calc.sip', 'calc.emi', 'calc.number-words'],
@@ -528,6 +528,7 @@ const related: Record<string, string[]> = {
 		'pdf.stamp'
 	],
 	'utility.application': [
+		'office.resume',
 		'pdf.resume',
 		'image.signature',
 		'image.passport',
@@ -537,7 +538,24 @@ const related: Record<string, string[]> = {
 		'image.resize',
 		'image.name-date'
 	],
+	'office.resume': [
+		'pdf.resume',
+		'utility.application',
+		'image.passport',
+		'pdf.compress',
+		'pdf.edit-sign',
+		'office.biodata'
+	],
+	'office.biodata': [
+		'image.passport',
+		'image.crop',
+		'pdf.compress',
+		'pdf.to-images',
+		'pdf.protect',
+		'office.resume'
+	],
 	'pdf.resume': [
+		'office.resume',
 		'pdf.ocr',
 		'office.word-to-pdf',
 		'utility.application',
@@ -549,8 +567,8 @@ const related: Record<string, string[]> = {
 		'image.signature',
 		'image.name-date',
 		'image.resize',
-		'image.compress',
-		'pdf.from-images'
+		'office.resume',
+		'office.biodata'
 	],
 	'image.signature': [
 		'utility.application',

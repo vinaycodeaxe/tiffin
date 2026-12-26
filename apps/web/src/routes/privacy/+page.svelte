@@ -8,6 +8,7 @@
 	import { ledger } from '#lib/stores/ledger.svelte.js';
 	import { removeCode, savedCodes } from '#lib/stores/checklists.js';
 	import { removeDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
+	import { forgetAside, removeDraft, savedDrafts } from '#lib/stores/form-drafts.js';
 	import { clearToolSettings, prefs, toolSettingKeys } from '#lib/stores/prefs.svelte.js';
 	import { recipes } from '#lib/stores/recipes.svelte.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
@@ -43,6 +44,8 @@
 	let savedSettings = $state<number | null>(0);
 	/** Flashcards kept on request, or null when they can't be read. */
 	let decks = $state.raw<Deck[] | null>([]);
+	/** Drafts of a resume or a biodata, also kept on request. */
+	let drafts = $state<number | null>(0);
 
 	const crossRequests = $derived(ledger.crossOrigin.reduce((n, c) => n + c.requests, 0));
 	/** Host name of Tiffin's own model host (PACKS_URL on another site), if this build uses one. */
@@ -56,6 +59,7 @@
 		const own: [string, number | null][] = [
 			[tr('Private notepad'), notes],
 			[tr('Flashcard decks'), decks && decks.length],
+			[tr('Resume and biodata drafts'), drafts],
 			[tr('Invoice generator'), invoices && (invoices.drafts || (invoices.details ? null : 0))],
 			[tr('Your recipes'), recipes.items.length],
 			[tr('Application requirements'), savedRequirements],
@@ -110,6 +114,7 @@
 		savedSettings = read(() => toolSettingKeys().length);
 		savedRequirements = read(() => savedCodes().length);
 		decks = read(savedDecks);
+		drafts = read(() => savedDrafts().length);
 		const accounts = read(() => JSON.parse(localStorage.getItem('tiffin:totp') ?? '[]') as unknown);
 		otpAccounts = Array.isArray(accounts) ? accounts.length : null;
 	}
@@ -139,6 +144,7 @@
 			| 'checklists'
 			| 'settings'
 			| 'decks'
+			| 'drafts'
 			| 'stats'
 			| 'packs'
 			| 'otp'
@@ -156,6 +162,7 @@
 			if (what === 'settings') clearToolSettings();
 			if (what === 'checklists') removeCode();
 			if (what === 'decks') removeDeck(deck);
+			if (what === 'drafts') removeDraft();
 			if (what === 'otp') localStorage.removeItem('tiffin:totp');
 		} catch {
 			toasts.show({
@@ -187,6 +194,7 @@
 		recipes.clear();
 		stats.reset();
 		prefs.reset();
+		forgetAside();
 		const parts = await Promise.allSettled([
 			// The shelf's files are in the same database.
 			eraseInvoices(() => idb.destroy()),
@@ -598,6 +606,25 @@
 						{/each}
 					</ul>
 				{/if}
+			</li>
+			<li>
+				<span>
+					<strong>{tr('Resume and biodata drafts')}</strong>
+					<span class="muted">
+						{tr('— {value}. Only the drafts you chose to keep.', {
+							value:
+								drafts === null ? tr('Storage unavailable') : tr('{count} saved', { count: drafts })
+						})}
+					</span>
+				</span>
+				<ConfirmButton
+					size="sm"
+					label={tr('Clear')}
+					aria-label={tr('Clear saved drafts')}
+					confirm={tr('Delete for good')}
+					disabled={drafts === 0}
+					onconfirm={() => clear('drafts')}
+				/>
 			</li>
 			<li>
 				<span>

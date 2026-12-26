@@ -1,0 +1,270 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+	blankResume,
+	readResume,
+	resumeHeadings,
+	sampleResume,
+	translateHeadings,
+	type Resume
+} from '@tiffin/tools/lib/resume';
+import { removeDraft, savedDrafts, takeAside } from '#lib/stores/form-drafts.js';
+import { Work } from './work.svelte.js';
+
+const open = () =>
+	new Work<Resume>({
+		kind: 'resume',
+		blank: (like) => {
+			const { design, colour, language } = like ?? blankResume();
+			const headings = language === 'hi' ? resumeHeadings.hi : resumeHeadings.en;
+			return { ...blankResume('a4', language, headings), design, colour };
+		},
+		// As slow as drawing the photo of a biodata's sample.
+		sample: async (like) => {
+			await Promise.resolve();
+			return sampleResume(like);
+		},
+		read: readResume,
+		speak: (resume, to) => {
+			const [from, into] = to === 'hi' ? (['en', 'hi'] as const) : (['hi', 'en'] as const);
+			translateHeadings(resume.sections, resumeHeadings[from], resumeHeadings[into]);
+			resume.language = to;
+		}
+	});
+const file = (text: string, name = 'work.json') => new File([text], name);
+/** What the page does after every change. */
+const type = (work: Work<Resume>, name: string) => {
+	work.now.name = name;
+	work.changed();
+};
+/** Tells the other tab about this one's writing, as a browser does. */
+const tell = (work: Work<Resume>, key: string | null = 'tiffin:draft:resume') =>
+	work.onstorage({ key } as StorageEvent);
+
+let full = false;
+beforeEach(() => {
+	const kept = new Map<string, string>();
+	full = false;
+	vi.stubGlobal('localStorage', {
+		getItem: (key: string) => kept.get(key) ?? null,
+		removeItem: (key: string) => kept.delete(key),
+		setItem: (key: string, value: string) => {
+			if (full) throw new DOMException('full', 'QuotaExceededError');
+			kept.set(key, value);
+		}
+	});
+	vi.stubGlobal('addEventListener', () => {});
+	vi.stubGlobal('removeEventListener', () => {});
+	takeAside('resume');
+	vi.useFakeTimers();
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+it('asks before leaving only when something typed is nowhere else', async () => {
+	const work = open();
+	expect(work.unsaved).toBe(false);
+	// Looks alone are no work.
+	work.now.design = 'classic';
+	expect(work.unsaved).toBe(false);
+	type(work, 'Asha');
+	expect(work.unsaved).toBe(true);
+	const saved = work.file();
+	expect(work.unsaved).toBe(false);
+	type(work, 'Asha Verma');
+	expect(work.unsaved).toBe(true);
+
+	const other = open();
+	await other.open(file(saved));
+	expect([other.now.name, other.now.design, other.unsaved]).toEqual(['Asha', 'classic', false]);
+	// Nothing was typed there before, so there's nothing to undo.
+	expect(other.undo).toBeUndefined();
+});
+
+it('brings back the person’s own text after a sample, in the design chosen with it', async () => {
+	const work = open();
+	type(work, 'Ravi');
+	await work.sample();
+	expect([work.now.name, work.sampled, work.unsaved]).toEqual(['Asha Verma', true, true]);
+	work.now.colour = 'green';
+	work.clearSample();
+	expect([work.now.name, work.now.colour, work.sampled]).toEqual(['Ravi', 'green', false]);
+	expect(work.undo).toBeUndefined();
+
+	// Changes to the sample can be taken back too, even when it stands before the person's own text.
+	await work.sample();
+	type(work, 'Someone else');
+	expect(work.sampled).toBe(true);
+	work.clearSample();
+	expect(work.now.name).toBe('Ravi');
+	work.undo!.run();
+	expect([work.now.name, work.sampled]).toEqual(['Someone else', true]);
+	work.clearSample();
+	expect(work.now.name).toBe('Ravi');
+});
+
+it('makes a sample the person’s own work once they type over it in an empty form', async () => {
+	const work = open();
+	await work.sample();
+	expect(work.unsaved).toBe(false);
+	work.now.design = 'columns';
+	work.changed();
+	expect(work.sampled).toBe(true);
+	type(work, 'Ravi');
+	expect([work.sampled, work.unsaved]).toEqual([false, true]);
+	work.clear();
+	expect([work.now.name, work.now.design, work.unsaved]).toEqual(['', 'columns', false]);
+	work.undo!.run();
+	expect(work.now.name).toBe('Ravi');
+});
+
+it('changes the language under a sample too, without taking the sample for the person’s own text', async () => {
+	const work = open();
+	await work.sample();
+	work.speak('hi');
+	work.changed();
+	expect([work.sampled, work.unsaved, work.now.sections[0]!.heading]).toEqual([
+		true,
+		false,
+		'संक्षिप्त परिचय'
+	]);
+	const again = work.sample();
+	work.changed();
+	await again;
+	work.clearSample();
+	const { name, language, sections } = work.now;
+	expect([name, language, sections[0]!.heading, sections[0]!.text]).toEqual([
+		'',
+		'hi',
+		'संक्षिप्त परिचय',
+		''
+	]);
+});
+
+it('puts removed parts back where they were', () => {
+	const work = open();
+	const headings = () => work.now.sections.map((s) => s.heading);
+	const before = headings();
+	work.remove(work.now.sections, 2, 'Education');
+	expect(headings()).not.toContain('Education');
+	expect(work.removed?.name).toBe('Education');
+	work.restore();
+	expect(headings()).toEqual(before);
+	work.remove(work.now.sections, before.length - 1, 'Languages');
+	work.now.sections.splice(0, 3);
+	work.restore();
+	expect(headings()).toEqual(before.slice(3));
+});
+
+it('refuses a file it can’t use, and keeps what’s there', async () => {
+	const work = open();
+	type(work, 'Asha');
+	for (const text of ['no', '{"tiffin":"biodata","version":1,"work":{}}', 'x'.repeat(5_000_000)]) {
+		await work.open(file(text));
+		expect(work.error, text.slice(0, 20)).toBeTruthy();
+		expect(work.now.name).toBe('Asha');
+	}
+	await work.open(file('{"tiffin":"resume","version":1,"work":{"name":"Ravi"}}', 'ravi.json'));
+	expect([work.now.name, work.error]).toEqual(['Ravi', '']);
+	work.undo!.run();
+	expect(work.now.name).toBe('Asha');
+});
+
+it('keeps a draft only once asked, and never an empty form or a sample', async () => {
+	const work = open();
+	type(work, 'Asha');
+	vi.runAllTimers();
+	expect(savedDrafts()).toEqual([]);
+
+	work.keepDraft(true);
+	expect([work.draft, work.unsaved]).toEqual(['saved', false]);
+	type(work, 'Asha Verma');
+	expect(work.draft).toBe('saving');
+	vi.runAllTimers();
+	expect(open().now.name).toBe('Asha Verma');
+
+	type(work, 'Ravi');
+	await work.sample();
+	work.changed();
+	vi.runAllTimers();
+	expect(open().now.name).toBe('Ravi');
+	work.clearSample();
+	work.changed();
+
+	work.clear();
+	work.changed();
+	vi.runAllTimers();
+	expect(savedDrafts()).toEqual([]);
+	work.undo!.run();
+	work.changed();
+	vi.runAllTimers();
+	expect(open().now.name).toBe('Ravi');
+	work.keepDraft(false);
+	expect([savedDrafts(), work.unsaved]).toEqual([[], true]);
+});
+
+it('never overwrites or brings back a draft that another tab changed or erased', () => {
+	const mine = open();
+	type(mine, 'First');
+	mine.keepDraft(true);
+	const other = open();
+	expect([other.now.name, other.draft]).toEqual(['First', 'saved']);
+
+	// The other tab has nothing of its own to lose, so it follows.
+	type(mine, 'Second');
+	vi.runAllTimers();
+	tell(other);
+	expect([other.now.name, other.draft]).toEqual(['Second', 'saved']);
+
+	// Both changed it: this one was later, and leaves the other's draft alone.
+	type(mine, 'Third');
+	type(other, 'Mine');
+	mine.flush();
+	tell(other);
+	expect([other.now.name, other.draft, other.unsaved]).toEqual(['Mine', 'off', true]);
+	expect(String(other.notice)).toContain('changed in another tab');
+	vi.runAllTimers();
+	expect(open().now.name).toBe('Third');
+
+	// “Erase everything” elsewhere, also when the news of it comes late.
+	type(mine, 'Fourth');
+	removeDraft();
+	vi.runAllTimers();
+	expect([savedDrafts(), mine.draft, mine.now.name]).toEqual([[], 'off', 'Fourth']);
+	expect(String(mine.notice)).toContain('deleted in another tab');
+	tell(mine, null);
+	expect(savedDrafts()).toEqual([]);
+});
+
+it('says when there is no room for a draft, and tries again after the next change', () => {
+	const work = open();
+	type(work, 'Asha');
+	full = true;
+	work.keepDraft(true);
+	expect([work.draft, work.unsaved]).toEqual(['failed', true]);
+	expect(work.error).toBeTruthy();
+	full = false;
+	type(work, 'Asha V');
+	vi.runAllTimers();
+	expect([work.draft, work.error]).toEqual(['saved', '']);
+});
+
+it('comes back as it was after the next page, unless it was erased there', () => {
+	const work = open();
+	type(work, 'Asha');
+	work.setAside();
+	expect(open().now.name).toBe('Asha');
+	// It's there once.
+	expect(open().now.name).toBe('');
+
+	work.keepDraft(true);
+	work.setAside();
+	const back = open();
+	expect([back.now.name, back.draft]).toEqual(['Asha', 'saved']);
+
+	back.setAside();
+	removeDraft();
+	const erased = open();
+	expect([erased.now.name, erased.draft]).toEqual(['Asha', 'off']);
+});

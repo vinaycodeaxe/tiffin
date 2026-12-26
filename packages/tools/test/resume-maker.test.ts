@@ -1,0 +1,206 @@
+import { renderMessage } from '@tiffin/core';
+import { describe, expect, it } from 'vitest';
+import { cleaner, colourOf, documentPapers, type DocumentPaper } from '../src/lib/document-text';
+import { documentPdf, layoutFonts, loadDocumentFonts, unprintable } from '../src/lib/document-pdf';
+import {
+	blankResume, blankSection, printedResume, readResume, RESUME_LIMITS, resumeDesigns, resumeHeadings, resumeTexts, sampleResume, translateHeadings, type Resume
+} from '../src/lib/resume';
+import { resumeDocx } from '../src/lib/resume-docx';
+import { layoutResume, RESUME_FACE, type ResumeLook } from '../src/lib/resume-pages';
+import { openWork, saveWork } from '../src/lib/work-file';
+import { misplaced, readPdf, readWord } from './document-reading';
+import { ctx } from './helpers';
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xc0, 0, 17, 8, 3, 42, 2, 118, 3, 1, 34, 0, 2, 17, 1, 3, 17, 1, 0xff, 0xd9]);
+const designs = resumeDesigns.map((d) => d.id);
+
+async function make(resume: Resume, more: Partial<ResumeLook> & { paper?: DocumentPaper; onePage?: boolean } = {}) {
+	const { paper = 'a4', onePage = false, ...rest } = more;
+	const look: ResumeLook = { design: 'plain', colour: colourOf('blue'), ...documentPapers[paper], contact: 'Contact', photo: false, ...rest };
+	const fonts = await layoutFonts(ctx());
+	await loadDocumentFonts(fonts, [...resumeTexts(resume), look.contact], [RESUME_FACE[look.design]]);
+	const printed = printedResume(resume);
+	const layout = layoutResume(printed, look, fonts, onePage);
+	return {
+		...layout, printed, fonts,
+		pdf: (language = 'en') => documentPdf(layout.pages, { title: 'Resume', language, script: language === 'hi' ? 'devanagari' : 'latin', ...(look.photo ? { photo: { jpeg: JPEG, alt: 'Asha Verma' } } : {}) }, ctx()),
+		word: (language = 'en-IN') => resumeDocx(printed, {
+			look, tight: layout.tight, pages: layout.pages.length, title: 'Resume', language, ...(look.photo ? { photo: { jpeg: JPEG, alt: 'Asha Verma' } } : {})
+		}, fonts, async () => new Uint8Array([137, 80, 78, 71]))
+	};
+}
+
+const sample = () => sampleResume(blankResume());
+/** Many jobs with long points, more certificates than the narrow column holds, and a long word. */
+function long(): Resume {
+	const resume = sample();
+	const [, jobs] = resume.sections;
+	const [first] = jobs!.entries;
+	jobs!.entries = Array.from({ length: 11 }, (_, i) => ({ ...first!, id: `job${i}`, title: `Job ${i + 1}`, details: Array(4).fill('A point that needs more than one line, because it says what changed, who was involved and why it mattered to them.').join('\n') }));
+	const certificates = resume.sections.find((s) => s.kind === 'certificates')!;
+	certificates.entries = Array.from({ length: 24 }, (_, i) => ({ ...certificates.entries[0]!, id: `c${i}`, title: `Certificate ${i + 1}` }));
+	resume.links = `example.com/${'a-very-long-address-'.repeat(8)}\n${'x'.repeat(150)}`;
+	return resume;
+}
+
+describe('what a resume prints', () => {
+	it('leaves out what is empty or hidden, and keeps the chosen order', () => {
+		expect(printedResume(blankResume())).toEqual({ name: '', headline: '', contacts: [], sections: [] });
+		const resume = sample();
+		resume.sections.find((s) => s.kind === 'projects')!.hidden = true;
+		resume.sections.unshift(resume.sections.pop()!);
+		resume.sections.push({ ...blankSection('own', 'Awards'), text: 'Employee of the year\nTwice' }, blankSection('own', 'Nothing here'));
+		expect(printedResume(resume).sections.map((s) => s.heading)).toEqual(['Languages', 'Professional summary', 'Work experience', 'Education', 'Skills', 'Certificates', 'Awards']);
+	});
+
+	it('names groups of skills, and shortens addresses without losing where they lead', () => {
+		const { sections, contacts } = printedResume({ ...sample(), links: 'https://www.example.com/asha/\nnot a link' });
+		expect(sections.find((s) => s.kind === 'skills')!.items).toEqual([
+			{ label: 'Planning', items: ['shift rosters', 'delivery routes', 'stock control'] }, { label: 'Tools', items: ['Excel', 'Google Sheets', 'Tally'] }
+		]);
+		expect(contacts.slice(-2)).toEqual([{ text: 'example.com/asha', href: 'https://www.example.com/asha/' }, { text: 'not a link', href: undefined }]);
+	});
+
+	it('divides skills at the commas of every keyboard, whether or not a font has them', async () => {
+		const resume = sample();
+		const skills = resume.sections.find((s) => s.kind === 'skills')!;
+		skills.text = 'Tools: Excel，Tally、SQL، Word; R';
+		const fonts = await layoutFonts(ctx());
+		await loadDocumentFonts(fonts, resumeTexts(resume), [RESUME_FACE.plain]);
+		const { lost, symbols } = unprintable(fonts, resumeTexts(resume));
+		expect(symbols).toEqual([]);
+		expect(printedResume(resume, cleaner(lost)).sections.find((s) => s.kind === 'skills')!.items).toEqual([{ label: 'Tools', items: ['Excel', 'Tally', 'SQL', 'Word', 'R'] }]);
+	});
+
+	it('changes the usual headings with the language, and leaves the person’s own', () => {
+		const { sections } = blankResume();
+		sections[0]!.heading = 'Who I am';
+		translateHeadings(sections, resumeHeadings.en, resumeHeadings.hi);
+		expect(sections.map((s) => s.heading).slice(0, 3)).toEqual(['Who I am', 'कार्य अनुभव', 'शैक्षणिक योग्यता']);
+	});
+});
+
+describe('resume pages', () => {
+	it.each(designs)('%s: saves real text in reading order, with headings, links and its own fonts', async (design) => {
+		const { pages, pdf } = await make(sample(), { design, photo: true });
+		expect(pages).toHaveLength(1);
+		const read = await readPdf(await pdf());
+		expect(read).toMatchObject({ pages: 1, title: 'Resume', languages: ['en'] });
+		expect(read.links).toEqual(['tel:+910000000000', 'mailto:asha.verma@example.com', 'https://linkedin.com/in/example', 'https://example.com/asha', 'https://example.org/food-bank']);
+		// Every font is a part of its own, so nothing depends on the reader's device.
+		for (const font of read.fonts) expect(font).toMatch(/^[A-Z]{6}\+(Carlito|Caladea|Arimo)/);
+
+		const { tagged } = read;
+		expect(tagged[0]).toBe('H1: Asha Verma');
+		expect(tagged[1]).toBe('P: Operations manager');
+		const headings = tagged.filter((line) => line.startsWith('H2')).map((line) => line.slice(4));
+		expect(headings).toEqual(design === 'columns'
+			? ['Contact', 'Professional summary', 'Work experience', 'Education', 'Projects', 'Skills', 'Certificates', 'Languages']
+			: ['Professional summary', 'Work experience', 'Education', 'Skills', 'Projects', 'Certificates', 'Languages']);
+		// A job, its dates and its points follow each other, also beside another column.
+		const job = tagged.findIndex((line) => /^H3: (Operations manager|Example Foods)/.test(line));
+		expect(tagged[job]).toContain('Apr 2021 – Present');
+		expect(tagged[job + 2]).toBe('LI: • Run three warehouses with 45 people on two shifts');
+		expect(tagged).toContain('P: Operations manager with eight years in food delivery and retail. I set up warehouses, train new teams and turn messy spreadsheets into reports that people read.');
+	});
+
+	it.each(designs.flatMap((design) => [[design, 'a4'], [design, 'letter']] as const))('%s on %s: long resumes go on without a heading left behind or text outside the margins', async (design, paper) => {
+		const { pages, pdf } = await make(long(), { design, paper, photo: true });
+		expect(pages.length).toBeGreaterThan(2);
+		expect(misplaced(pages, design === 'columns' ? 24 : 36)).toEqual([]);
+		const { tagged } = await readPdf(await pdf());
+		// Nothing is lost at a page break.
+		for (let i = 1; i <= 24; i++) expect(tagged.some((line) => line.includes(`Certificate ${i}`)), `certificate ${i}`).toBe(true);
+		expect(tagged.filter((line) => line.startsWith('LI: • A point')).length).toBe(44);
+	});
+
+	it('keeps to the page with more contact details than a column holds', async () => {
+		const resume = { ...sample(), links: Array.from({ length: 160 }, (_, i) => `s${i}.in`).join('\n') };
+		const { pages } = await make(resume, { design: 'columns', photo: true });
+		expect(misplaced(pages, 24)).toEqual([]);
+		expect(pages.flatMap((page) => page.groups).filter((group) => group.marks.some((mark) => mark.kind === 'text' && /^s\d+\.in/.test(mark.text)))).toHaveLength(160);
+	});
+
+	it('goes on one page when asked, as long as it stays readable', async () => {
+		const resume = sample();
+		const jobs = resume.sections.find((s) => s.kind === 'experience')!;
+		jobs.entries.push(...[1, 2].map((i) => ({ ...jobs.entries[0]!, id: `more${i}` })));
+		const asDesigned = await make(resume);
+		expect([asDesigned.pages.length, asDesigned.fits]).toEqual([2, true]);
+		const one = await make(resume, { onePage: true });
+		expect(one.pages).toHaveLength(1);
+		const sizes = one.pages[0]!.groups.flatMap((group) => group.marks.flatMap((mark) => (mark.kind === 'text' ? [mark.size] : [])));
+		expect(Math.min(...sizes)).toBeGreaterThanOrEqual(8.5);
+		expect(misplaced(one.pages, 36)).toEqual([]);
+		const tooLong = await make(long(), { onePage: true });
+		expect([tooLong.pages.length > 2, tooLong.fits]).toEqual([true, false]);
+	});
+
+	it('sets a Hindi resume in letters that copy as they were typed', async () => {
+		const resume: Resume = { ...blankResume('a4', 'hi', resumeHeadings.hi), name: 'प्रिया कुमारी', headline: 'वरिष्ठ लेखाकार' };
+		resume.sections[0]!.text = 'आठ वर्षों का अनुभव, GST और Tally में दक्ष।';
+		const read = await readPdf(await (await make(resume, { design: 'classic', tall: true })).pdf('hi'));
+		expect(read.tagged).toEqual(['H1: प्रिया कुमारी', 'P: वरिष्ठ लेखाकार', 'H2: संक्षिप्त परिचय', 'P: आठ वर्षों का अनुभव, GST और Tally में दक्ष।']);
+		expect(read.languages).toEqual(['hi']);
+	});
+
+	it('names letters it can’t print instead of printing boxes', async () => {
+		const problem = async (name: string) => {
+			const fonts = await layoutFonts(ctx());
+			await loadDocumentFonts(fonts, [name], [RESUME_FACE.classic]);
+			const { problem, symbols } = unprintable(fonts, [name]);
+			return problem ? renderMessage(problem) : symbols.join('');
+		};
+		expect(await problem('Ελένη Иван Łukasz தமிழ்')).toBe('');
+		expect(await problem('آشا ورما')).toContain('right to left');
+		expect(await problem('山田太郎')).toContain('山');
+		expect(await problem('Asha 🚀')).toBe('🚀');
+	});
+});
+
+describe('a resume as a Word file', () => {
+	it.each(designs)('%s: keeps its text, styles, links and paper', async (design) => {
+		const { word } = await make(sample(), { design, photo: true, paper: 'letter' });
+		const { paragraphs, document, part, names } = await readWord(await word());
+		expect(paragraphs.filter((line) => line.startsWith('Title'))).toEqual(['Title: Asha Verma']);
+		expect(paragraphs.filter((line) => line.startsWith('Heading1'))).toHaveLength(design === 'columns' ? 8 : 7);
+		expect(paragraphs).toContain('Point: Run three warehouses with 45 people on two shifts');
+		expect(paragraphs).toContain(design === 'classic' ? 'Heading2: Example Foods, Pune\tApr 2021 – Present' : 'Heading2: Operations manager\tApr 2021 – Present');
+		expect(document).toContain('<w:pgSz w:w="12240" w:h="15840"');
+		expect(part('word/_rels/document.xml.rels')).toContain('mailto:asha.verma@example.com');
+		expect(part('word/styles.xml')).toContain('w:lang w:val="en-IN"');
+		// LibreOffice takes a height without a rule for a fixed one, and cuts off photos and large names.
+		for (const [spacing] of `${document}${part('word/styles.xml')}`.matchAll(/<w:spacing [^>]*w:line=[^>]*>/g)) expect(spacing).toContain('w:lineRule');
+		expect(names.some((name) => /^word\/media\/.+\.jpg$/.test(name))).toBe(true);
+		expect(names.some((name) => /^word\/media\/.+\.svg$/.test(name))).toBe(design === 'columns');
+	});
+});
+
+describe('a saved resume', () => {
+	const plainly = (resume: Resume) => JSON.parse(JSON.stringify(resume, (key, value: unknown) => (key === 'id' ? undefined : value))) as unknown;
+
+	it('opens as it was saved', () => {
+		const resume: Resume = { ...sample(), design: 'columns', colour: 'green', paper: 'letter', onePage: true, language: 'hi' };
+		resume.sections[2]!.hidden = true;
+		resume.sections.push({ ...blankSection('own', 'पुरस्कार'), text: 'एक\nदो' });
+		expect(plainly(readResume(openWork('resume', saveWork('resume', resume))))).toEqual(plainly(resume));
+	});
+
+	it('takes nothing from a hostile file but text of the right length and known choices', () => {
+		const work = JSON.parse(`{
+			"name": {"toString": "x"}, "headline": "${'a'.repeat(5000)}", "phone": 7, "links": ["https://example.com"], "photo": "data:text/html,<script>1</script>",
+			"design": "constructor", "colour": "__proto__", "paper": "a0", "language": "ar", "onePage": "yes", "extra": 1, "__proto__": {"hidden": true},
+			"sections": [null, 1, [], {"kind": "evil", "heading": "\\u202eabc", "hidden": 1, "text": "ok", "entries": {"length": 9}},
+				{"kind": "experience", "text": "no text here", "entries": [{"title": "<b>Job</b>", "from": null, "id": "x"}, "nothing"]}]
+		}`) as Record<string, unknown>;
+		(work.sections as unknown[]).push(...Array(500).fill({ kind: 'own', entries: Array(500).fill({ title: 'x' }) }));
+		const resume = readResume(work);
+		expect(resume).toMatchObject({ name: '', phone: '', links: '', photo: '', design: 'plain', colour: 'blue', paper: 'a4', language: 'en', onePage: false });
+		expect(resume.headline).toHaveLength(RESUME_LIMITS.headline);
+		expect(Object.keys(resume)).not.toContain('extra');
+		expect(resume.sections.length).toBeLessThanOrEqual(RESUME_LIMITS.sections);
+		expect(resume.sections[0]).toMatchObject({ kind: 'own', heading: 'abc', hidden: false, text: 'ok', entries: [] });
+		expect(resume.sections[1]).toMatchObject({ kind: 'experience', text: '', entries: [{ title: '<b>Job</b>', from: '' }] });
+		expect(resume.sections[2]!.entries).toHaveLength(RESUME_LIMITS.entries);
+	});
+});

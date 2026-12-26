@@ -54,6 +54,7 @@ import {
 	type AssetContext,
 	type DrawTextOptions,
 	type DrawTextResult,
+	type GlyphOutline,
 	type PdfTextFonts,
 	type TextFontsOptions,
 	type TextStyle
@@ -131,6 +132,7 @@ class FontFile {
 	private readonly font: HB.Font;
 	private readonly shapes = new Map<string, Shaped>();
 	private readonly outlines = new Map<number, HB.SvgPathCommand[]>();
+	private readonly svgs = new Map<number, string>();
 
 	constructor(
 		readonly path: string,
@@ -182,6 +184,13 @@ class FontFile {
 			this.outlines.set(gid, o);
 		}
 		return o;
+	}
+
+	/** The same outline as SVG path data. */
+	svg(gid: number): string {
+		let d = this.svgs.get(gid);
+		if (d === undefined) this.svgs.set(gid, (d = this.font.glyphToPath(gid)));
+		return d;
 	}
 }
 
@@ -531,6 +540,18 @@ export class ShapedFonts implements PdfTextFonts {
 		const lost = new Set<string>();
 		for (const t of texts) this.runs(t.replace(/[\t\r\n]/g, ' '), style, lost);
 		return [...lost];
+	}
+
+	outlines(text: string, size: number, style: TextStyle = {}): GlyphOutline[] {
+		const out: GlyphOutline[] = [];
+		let pen = 0;
+		for (const g of this.glyphs(text, style)) {
+			const scale = size / g.file.upem;
+			const path = g.file.svg(g.gid);
+			if (path) out.push({ path, x: pen + g.dx * scale, y: g.dy * scale, scale });
+			pen += g.advance * scale;
+		}
+		return out;
 	}
 
 	draw(page: PDFPage, text: string, o: DrawTextOptions): DrawTextResult {
