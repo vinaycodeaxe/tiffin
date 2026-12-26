@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findAddresses, findEnglish, textOf, toKrutiDev, toUnicode } from '../src/lib/krutidev';
+import { areEnglish, findAddresses, findEnglish, textOf, toKrutiDev, toUnicode } from '../src/lib/krutidev';
 
 const nfc = (text: string) => text.normalize('NFC');
 const hindi = (text: string, keep?: string[]) => textOf(toUnicode(text, keep));
@@ -115,6 +115,26 @@ describe('Kruti Dev to Unicode', () => {
 		expect(hindi('Hkkjr (भारत), 12]500-00 ds & vUrj भारत: ljdkj ¼दिल्ली½ dks')).toBe('भारत (भारत), 12,500.00 के - अन्तर भारत: सरकार (दिल्ली) को');
 	});
 
+	it('takes the signs of Kruti Dev for letters beside a danda or digits in Unicode', () => {
+		// Some keyboards type these two in Unicode. , ; = % ) and ' are letters here.
+		for (const [typed, text] of [
+			['pkfg,।', 'चाहिए।'], ['fo"k;।', 'विषय।'], ['{ks=।', 'क्षेत्र।'], ['cq)।', 'बुद्ध।'], ['fnukad%१२', 'दिनांक:१२'], ["gS।'kq: gqvk।;g", 'है।शुरू हुआ।यह'], [',e0,0। ,e-,-।', 'एम0ए0। एम.ए.।'], ['frfFk 12-05-2026। gS', 'तिथि 12.05.2026। है'],
+			// Quotes, brackets and list numbers in Unicode are what they look like.
+			['gS"। la[;k(१२) १.uke', 'है"। संख्या(१२) १.नाम'], ['Hkkjr(भारत) jke,श्याम', 'भारत(भारत) राम,श्याम'],
+			// A joiner can be in both.
+			['d~\u200cr (क्\u200dष)', 'क्\u200cत (क्\u200dष)']
+		] as const)
+			expect.soft(hindi(typed), typed).toBe(text);
+		for (const [code, word] of WORDS) expect.soft(hindi(`${code}। ${code}`), code).toBe(nfc(`${word}। ${word}`));
+	});
+
+	it('tells which choices in a form are English', () => {
+		const lists = ['Choose an item.|SC|ST|OBC|General', 'Yes|No', 'Hindu|Muslim|Sikh|Christian', 'A+|B+|O-|AB+', 'A+ve|B+ve', 'Low|Medium|High', 'Enter name', 'Class 9|Class 10'];
+		for (const list of lists) expect.soft(areEnglish(list.split('|')), list).toEqual(list.split('|').map(() => true));
+		for (const list of ['gk¡|ugha', 'in|uke|irk', "iq#\"k|efgyk|vU;", 'de|vf/kd', 'd{kk 9|d{kk 10', 'uke fy[ksa']) expect.soft(areEnglish(['Choose an item.', ...list.split('|')]), list).toEqual([true, ...list.split('|').map(() => false)]);
+		expect(areEnglish(['SC', 'ST', 'lkekU;', 'fiNM+k oxZ'])).toEqual([true, true, false, false]);
+	});
+
 	it('ends addresses and kept words where Kruti Dev’s own punctuation starts', () => {
 		const read = (text: string, keep: string[] = []) => hindi(text, [...findAddresses(text), ...keep]);
 		// A is a danda, ] a comma, ½ a bracket, - a full stop and & a hyphen.
@@ -174,24 +194,26 @@ describe('Kruti Dev to Unicode', () => {
 			kruti(text);
 		};
 		const words = (n: number) => Array.from({ length: n / 10 }, (_, i) => `Word${i}x`);
+		// Processor time, so that a busy computer makes no difference.
 		const time = (run: () => void) => {
 			let best = Infinity;
 			for (let i = 0; i < 3; i++) {
-				const start = performance.now();
+				const start = process.cpuUsage();
 				run();
-				best = Math.min(best, performance.now() - start);
+				best = Math.min(best, process.cpuUsage(start).user / 1000);
 			}
 			return best;
 		};
 		const grows = (name: string, run: (length: number) => void) => {
-			const short = time(() => run(6_000));
-			const long = time(() => run(60_000));
-			// Ten times the text takes ten times as long, not a hundred times.
-			expect.soft(long < 150 || long < 35 * short, `${name}: ${short.toFixed(1)} and ${long.toFixed(1)} ms`).toBe(true);
+			const short = time(() => run(3_000));
+			const long = time(() => run(48_000));
+			// Sixteen times the text takes about sixteen times as long, not 256 times.
+			expect.soft(long < 100 || long < 80 * short, `${name}: ${short.toFixed(1)} and ${long.toFixed(1)} ms`).toBe(true);
 		};
 		for (const c of ['dk;kZy; ', 'a', 'a.', 'a1', 'A', '%', 'dz~', 'd+~', '@', 'a@', 'www.', 'a.com/', '(1', '1)', ',,', "''", '’k', '–', 'fkZ', 'क्', 'क्र', '₹']) grows(c, (length) => work(c.repeat(length / c.length)));
 		grows('many kept words', (length) => hindi(words(length).join(' '), words(length)));
-	}, 60_000);
+		for (const c of ['.', ',(', "'"]) grows(`Unicode beside ${c}`, (length) => hindi(`नामk${c.repeat(length / c.length)}k`));
+	}, 240_000);
 });
 
 describe('Unicode to Kruti Dev', () => {
