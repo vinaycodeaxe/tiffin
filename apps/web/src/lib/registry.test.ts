@@ -127,6 +127,50 @@ it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('clean link', 1)[0]?.id).toBe('security.clean-link');
 });
 
+it('finds what people search for in their own words, slips included', () => {
+	const pdf = ['pdf.edit-sign', 'pdf.annotate'];
+	for (const [query, ids] of [
+		['pdf editor', pdf],
+		['edit pdf', pdf],
+		['free pdf editor online', pdf],
+		['adobe acrobat pdf editor', pdf],
+		['edit pdf text', ['pdf.to-word']],
+		['jpg to word', ['image.ocr']],
+		['convert image to word', ['image.ocr']],
+		['voice recorder', ['media.record-voice', 'media.record']],
+		['sound recorder', ['media.record-voice']],
+		['merge images', ['image.collage']],
+		['image resizer', ['image.resize']],
+		['kruti dev to unicode', ['text.krutidev']],
+		['unicode to kruti dev converter', ['text.krutidev']],
+		['कृतिदेव', ['text.krutidev']],
+		['gratuity', ['calc.gratuity']],
+		['compres pdf', ['pdf.compress']],
+		['pasport', ['image.passport']],
+		['resize imge', ['image.resize']],
+		['invocie', ['utility.invoice']],
+		['passwrd generator', ['security.password']]
+	] as const)
+		expect(
+			searchTools(query, ids.length).map((t) => t.id),
+			query
+		).toEqual(ids);
+	expect(searchTools('cv maker', 99).map((t) => t.id)).not.toContain('media.audio');
+});
+
+it('doesn’t look for short words inside others, or for words that no tool has', () => {
+	// “Phrase”, “image”, “different”, “gossip”: these brought up as many as 60 tools.
+	for (const [query, most] of [
+		['hra', 1],
+		['age', 3],
+		['rent', 2],
+		['sip', 2]
+	] as const)
+		expect(searchTools(query, 99).length, query).toBeLessThanOrEqual(most);
+	for (const query of ['epub', 'epub to pdf', 'hra calculator', 'dwg', 'youtube'])
+		expect(searchTools(query, 5), query).toEqual([]);
+});
+
 it('separates audio inspection, editing and practice from the existing converter', () => {
 	for (const [query, id] of [
 		['spectrogram', 'media.visualiser'],

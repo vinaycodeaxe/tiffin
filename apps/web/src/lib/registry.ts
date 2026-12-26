@@ -23,6 +23,7 @@ import {
 	personalCard,
 	rankRecipes,
 	taskQuery,
+	vague,
 	words,
 	type Lookup,
 	type SearchRecipe,
@@ -120,13 +121,15 @@ export function taskLinks() {
 	});
 }
 
-function toolMatches(q: TaskQuery, limit: number, translate?: Lookup) {
+interface Matches {
+	hits: ToolMeta[];
+	strength: 'exact' | 'match' | 'partial';
+}
+
+/** `loose`: when nothing fits every word, look again without some of them. */
+function toolMatches(q: TaskQuery, limit: number, translate?: Lookup, loose = true): Matches {
 	const search = (s: string) => registry.search(s, tools.length, translate);
-	const result = (
-		hits: ToolMeta[],
-		strength: 'exact' | 'match' | 'partial' = 'match',
-		count = limit
-	) => ({
+	const result = (hits: ToolMeta[], strength: Matches['strength'] = 'match', count = limit) => ({
 		hits: [...new Set(hits)].slice(0, count),
 		strength
 	});
@@ -151,6 +154,13 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup) {
 		translate?.(tool.title).toLowerCase() === term ||
 		tool.keywords.some((k) => k.toLowerCase() === term);
 	const exact = direct.filter((t) => named(t, q.term));
+	// Said with a few words more, such as “free”, it's still the same task. A workflow isn't.
+	const phrase = q.pair || q.workflow ? '' : q.terms.join(' ');
+	if (!exact.length && phrase !== q.term)
+		exact.push(...search(phrase).filter((t) => named(t, phrase)));
+	// Of several tools that say they do a task, the ones most people use come first.
+	if (q.terms.length > 1)
+		exact.sort((a, b) => Number(FEATURED.includes(b.id)) - Number(FEATURED.includes(a.id)));
 	const shortcut = tasks.find(
 		({ title }) =>
 			title &&
@@ -224,12 +234,24 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup) {
 			terms.every((w) => text.includes(w)) ? 'match' : 'partial'
 		);
 	}
-	if (terms.length < 3 || terms.length > 8 || q.size) return result([]);
+	if (q.size || !loose) return result([]);
+	const without = (list: string[]) =>
+		toolMatches(taskQuery(list.join(' ')), limit, translate, false).hits;
+	// “Maker” or “app” says little. Nor does a name no tool has, such as a brand, when enough is left without it.
+	const telling = terms.filter((w) => !vague.has(w));
+	const known = telling.filter((w) => search(w).length);
+	if (telling.some((w) => formatType(w) && !known.includes(w))) return result([]);
+	const rest = known.length > 1 || known.length === telling.length ? known : telling;
+	if (rest.length && rest.length < terms.length) {
+		const found = without(rest);
+		if (found.length) return result(found, 'partial');
+	}
+	if (rest.length < 3 || rest.length > 8) return result([]);
 
 	// A subject like “notification” may not be named in the tool copy. Recover one
 	// missing word only when the remaining task still matches, keeping every format.
-	const related = terms.flatMap((word, i) =>
-		formatType(word) ? [] : search(terms.filter((_, j) => i !== j).join(' '))
+	const related = rest.flatMap((word, i) =>
+		formatType(word) ? [] : without(rest.filter((_, j) => i !== j))
 	);
 	return result(related, 'partial');
 }

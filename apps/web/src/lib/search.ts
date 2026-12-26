@@ -12,6 +12,12 @@ const filler = new Set([
 	),
 	...'to into as from on in by for at of with and then under below than less online free'.split(' ')
 ]);
+/** Words people add to what they look for. A tool can still be called one of them. */
+export const vague = new Set(
+	'maker builder creator generator tool app software website download ai best good new simple easy fast professional pro service template'.split(
+		' '
+	)
+);
 const synonyms = new Map([
 	['combine', 'merge'],
 	['join', 'merge'],
