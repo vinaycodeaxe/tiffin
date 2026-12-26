@@ -2,7 +2,7 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-The catalogue has 251 tasks: 83 file transformations and 168 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+The catalogue has 255 tasks: 83 file transformations and 172 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
 Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. Each category has a page of its own, such as [PDF tools](https://tiffin.tools/tools/pdf). **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
 
