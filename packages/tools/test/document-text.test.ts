@@ -38,12 +38,24 @@ describe('text', () => {
 
 	it('makes a list of several lines, and keeps a single one as a sentence', () => {
 		expect(prose(['First class'], true)).toEqual([{ kind: 'text', text: 'First class' }]);
-		expect(prose(['One', 'Two'], true)).toEqual([{ kind: 'points', items: ['One', 'Two'] }]);
-		expect(prose(['Intro', '- One', '2. Two'], true)).toEqual([{ kind: 'text', text: 'Intro' }, { kind: 'points', items: ['One', 'Two'] }]);
+		expect(prose(['One', 'Two'], true)).toEqual([{ kind: 'points', items: [{ text: 'One' }, { text: 'Two' }] }]);
+		expect(prose(['Intro', '- One', '• Two'], true)).toEqual([{ kind: 'text', text: 'Intro' }, { kind: 'points', items: [{ text: 'One' }, { text: 'Two' }] }]);
+	});
+
+	it('keeps typed numbers: those that count up as the points’ own, and any other in the text', () => {
+		const numbered = { kind: 'points', items: [{ number: '1.', text: 'Staatsexamen: 9,5 Punkte' }, { number: '2.', text: 'Staatsexamen: 8,1 Punkte' }] };
+		expect(prose(['1. Staatsexamen: 9,5 Punkte', '2. Staatsexamen: 8,1 Punkte'], true)).toEqual([numbered]);
+		expect(prose(['Jura', '1. Staatsexamen: 9,5 Punkte', '2. Staatsexamen: 8,1 Punkte'], false)).toEqual([{ kind: 'text', text: 'Jura' }, numbered]);
+		const ordinals = ['1. Staatsexamen: 9,5 Punkte', '3. Platz beim Landeswettbewerb', '15. August 2019 bis heute'];
+		expect(prose(ordinals, true)).toEqual([{ kind: 'points', items: ordinals.map((text) => ({ text })) }]);
+		expect(prose(ordinals.slice(1, 2), true)).toEqual([{ kind: 'text', text: ordinals[1] }]);
+		expect(prose(['- 3. Platz', '- Jugend forscht'], true)).toEqual([{ kind: 'points', items: [{ text: '3. Platz' }, { text: 'Jugend forscht' }] }]);
 	});
 
 	it('drops what can’t be printed or seen, and keeps the joiners that Indian scripts need', () => {
 		expect(cleaner(new Set(['🙂'])).line(' Asha 🙂 Verma\n(Pune) ')).toBe('Asha Verma (Pune)');
+		// A number stays without its keycap, and nothing unseen is left of an emoji.
+		expect(cleaner(new Set(['\u20e3', '👩', '💻'])).line('1️⃣ Asha 👩‍💻')).toBe('1 Asha');
 		expect(tidy('a\u202eb\u200bc\u0007d\r\ne')).toBe('abcd\ne');
 		expect(tidy('क्\u200dष')).toBe('क्\u200dष');
 	});

@@ -2,6 +2,7 @@
 import type { Script } from './fonts';
 import type { Span } from './typeset';
 import { tidy } from './work-file';
+import { graphemes } from './wrap';
 
 export const documentPapers = {
 	a4: { label: 'A4', width: 595.28, height: 841.89 },
@@ -61,9 +62,15 @@ export function withRegion(language: string, own: readonly string[] = []): strin
 
 /** Cleans what was typed: one space between words, and without the characters that can't be printed. */
 export function cleaner(lost: ReadonlySet<string> = new Set()) {
+	/** What's left of a letter with its marks. An emoji takes its joiners along. */
+	const rest = (letter: string) => {
+		const kept = [...letter].filter((ch) => !lost.has(ch));
+		if (kept.length === [...letter].length) return letter;
+		return lost.has([...letter][0]!) ? '' : kept.join('').replace(/[\ufe00-\ufe0f]/g, '');
+	};
 	const clean = (text: string) => {
 		const all = tidy(text);
-		return (lost.size ? [...all].filter((ch) => !lost.has(ch)).join('') : all).replace(/ {2,}/g, ' ');
+		return (lost.size ? graphemes(all).map(rest).join('') : all).replace(/ {2,}/g, ' ');
 	};
 	return {
 		/** Text for one line. */
@@ -113,22 +120,34 @@ export function linked(text: string): Span[] {
 	return out;
 }
 
+/** One of a list, with the number it was typed with. */
+export interface Point {
+	text: string;
+	number?: string;
+}
 /** Text that a list of points or a few paragraphs is made of. */
-export type Prose = { kind: 'text'; text: string } | { kind: 'points'; items: string[] };
+export type Prose = { kind: 'text'; text: string } | { kind: 'points'; items: Point[] };
 
-const POINT = /^(?:[-*•‣◦▪–]|\d{1,2}[.)])\s+/;
+const BULLET = /^[-*•‣◦▪–]\s+/;
+const NUMBER = /^(\d{1,2})[.)]\s+/;
 
-/** Lines typed with a dash or a number in front become a list. With `points`, so do several lines without. */
+/** Lines typed with a dash in front, or with numbers that count up, become a list. With `points`, so do several lines without. */
 export function prose(lines: string[], points: boolean): Prose[] {
-	const marked = lines.some((line) => POINT.test(line));
+	// A number that doesn't count is part of the text, as in “3. Platz” or “15. August”.
+	const numbers = lines.flatMap((line, i) => (NUMBER.test(line) ? [{ i, n: Number(NUMBER.exec(line)![1]) }] : []));
+	const counting = new Set(numbers.filter(({ n }, k) => numbers[k - 1]?.n === n - 1 || numbers[k + 1]?.n === n + 1).map(({ i }) => i));
+	const marked = counting.size > 0 || lines.some((line) => BULLET.test(line));
 	const out: Prose[] = [];
-	for (const line of lines) {
+	for (const [i, line] of lines.entries()) {
+		const number = counting.has(i) ? NUMBER.exec(line)![0].trim() : undefined;
+		if (!number && !(marked ? BULLET.test(line) : points && lines.length > 1)) {
+			out.push({ kind: 'text', text: line });
+			continue;
+		}
+		const item: Point = number ? { text: line.replace(NUMBER, ''), number } : { text: line.replace(BULLET, '') };
 		const last = out.at(-1);
-		if (marked ? POINT.test(line) : points && lines.length > 1) {
-			const text = line.replace(POINT, '');
-			if (last?.kind === 'points') last.items.push(text);
-			else out.push({ kind: 'points', items: [text] });
-		} else out.push({ kind: 'text', text: line });
+		if (last?.kind === 'points') last.items.push(item);
+		else out.push({ kind: 'points', items: [item] });
 	}
 	return out;
 }

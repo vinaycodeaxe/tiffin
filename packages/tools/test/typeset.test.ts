@@ -55,6 +55,16 @@ describe('cutting a column into pages', () => {
 		expect(pages(12 * 5, 3, 4)).toEqual(['ppp', 'pppp']);
 	});
 
+	it('leaves a short first page empty when what belongs together only fits on the next', () => {
+		const cut = (first: number, ...paragraphs: number[]) =>
+			paginate(column(...paragraphs), (page) => (page ? 120 : first)).map((page) => page.map(({ strip }) => (strip.role === 'H2' ? 'H' : 'p')).join(''));
+		expect(cut(20, 0, 3)).toEqual(['', 'Hppp']);
+		expect(cut(5, 1, 1)).toEqual(['', 'pp']);
+		// A header that takes more than the page has can't make it go on for ever.
+		expect(cut(-50, 0, 3)).toEqual(['', 'Hppp']);
+		expect(cut(60, 0, 3)).toEqual(['Hppp']);
+	});
+
 	it('loses nothing and always comes to an end, whatever is kept together', () => {
 		const paragraphs = [0, 1, 7, 0, 0, 3, 1, 2, 0, 40, 0];
 		const strips = column(...paragraphs);

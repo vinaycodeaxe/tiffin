@@ -17,7 +17,10 @@ export interface Held {
 }
 
 export interface Draft extends Held {
-	/** As in a saved file (work-file.ts). */
+	/**
+	 * As in a saved file (work-file.ts), and empty while the form is. A draft without text is only the choice to keep
+	 * one. It's stored so that erasing everything ends it in every tab.
+	 */
 	text: string;
 }
 
@@ -34,22 +37,15 @@ export function readDraft(kind: WorkKind): Draft | null {
 	return { line: raw.slice(0, ID), mark: raw.slice(ID, 2 * ID), text: raw.slice(2 * ID) };
 }
 
-export const savedDrafts = () => kinds.filter((kind) => localStorage.getItem(keys[kind]) !== null);
+/** Those with something in them. */
+export const savedDrafts = () => kinds.filter((kind) => readDraft(kind)?.text);
 
 /**
- * Writes the next version of the draft a tab holds, or a new draft when it holds none. Without a text the draft is
- * deleted. Returns what the tab holds then, or undefined when another tab was first.
+ * Writes the next version of the draft a tab holds, or a new draft when it holds none. Returns what the tab holds then,
+ * or undefined when another tab was first or everything was erased.
  */
-export function writeDraft(
-	kind: WorkKind,
-	text: string | null,
-	held: Held | null
-): Held | null | undefined {
+export function writeDraft(kind: WorkKind, text: string, held: Held | null): Held | undefined {
 	if (readDraft(kind)?.mark !== held?.mark) return undefined;
-	if (text === null) {
-		removeDraft(kind);
-		return null;
-	}
 	const next = { line: held?.line ?? crypto.randomUUID(), mark: crypto.randomUUID() };
 	try {
 		localStorage.setItem(keys[kind], next.line + next.mark + text);

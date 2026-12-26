@@ -107,53 +107,70 @@ function leaves(w: number, h: number, colour: string): PathMark[] {
 	return out;
 }
 
+/** Half an arch, from its foot at 0 to its point at π/2. It's round at the side and nearly straight towards the point, like those of old city gates. */
+const half = (left: number, middle: number, spring: number, top: number) => (t: number): Point => [
+	left + (middle - left) * (1 - Math.cos(t)),
+	spring - (spring - top) * (0.6 * Math.sin(t) + 0.4 * ((2 * t) / Math.PI) ** 2.2)
+];
+
 /** The scalloped arch of a window: from the left side up to a point in the middle, and down again. */
 function scallops(left: number, right: number, spring: number, top: number, lobes: number, bulge: number): PathStep[] {
 	const middle = (left + right) / 2;
-	// Round at the sides and nearly straight towards the point, like the arches of old city gates.
-	const curve = (t: number): Point => [
-		left + (middle - left) * (1 - Math.cos(t)),
-		spring - (spring - top) * (0.6 * Math.sin(t) + 0.4 * ((2 * t) / Math.PI) ** 2.2)
-	];
+	const curve = half(left, middle, spring, top);
 	const STEPS = 400;
 	const dots = Array.from({ length: STEPS + 1 }, (_, i) => curve((i / STEPS) * (Math.PI / 2)));
 	const run = [0];
 	for (let i = 1; i <= STEPS; i++) run.push(run[i - 1]! + Math.hypot(dots[i]![0] - dots[i - 1]![0], dots[i]![1] - dots[i - 1]![1]));
 	/** Where each lobe ends, with all of them the same length. */
 	const ends = Array.from({ length: lobes + 1 }, (_, i) => dots[run.findIndex((n) => n >= (run[STEPS]! * i) / lobes - 1e-9)]!);
-	const half: Extract<PathStep, ['C', ...number[]]>[] = [];
+	const lobe: Extract<PathStep, ['C', ...number[]]>[] = [];
 	for (let i = 1; i <= lobes; i++) {
 		const [[x0, y0], [x1, y1]] = [ends[i - 1]!, ends[i]!];
 		const [dx, dy] = [x1 - x0, y1 - y0];
 		const [nx, ny] = [dy * bulge, -dx * bulge];
 		// The last two meet in a point.
-		if (i === lobes) half.push(['C', x0 + dx * 0.12 + nx * 1.2, y0 + dy * 0.12 + ny * 1.2, x1 - dx * 0.2, y1 - 2, x1, y1 - 15]);
-		else half.push(['C', x0 + dx * 0.06 + nx, y0 + dy * 0.06 + ny, x0 + dx * 0.94 + nx, y0 + dy * 0.94 + ny, x1, y1]);
+		if (i === lobes) lobe.push(['C', x0 + dx * 0.12 + nx * 1.2, y0 + dy * 0.12 + ny * 1.2, x1 - dx * 0.2, y1 - 2, x1, y1 - 15]);
+		else lobe.push(['C', x0 + dx * 0.06 + nx, y0 + dy * 0.06 + ny, x0 + dx * 0.94 + nx, y0 + dy * 0.94 + ny, x1, y1]);
 	}
 	const mirror = (x: number) => 2 * middle - x;
-	const back = half.map(([, ax, ay, bx, by], i): PathStep => ['C', mirror(bx), by, mirror(ax), ay, mirror(ends[i]![0]), ends[i]![1]]).reverse();
-	return [...half, ...back];
+	const back = lobe.map(([, ax, ay, bx, by], i): PathStep => ['C', mirror(bx), by, mirror(ax), ay, mirror(ends[i]![0]), ends[i]![1]]).reverse();
+	return [...lobe, ...back];
 }
 
 export const ARCH = { side: 40, spring: 206, top: 64 };
+/** The ledges that the arch stands on, and how far its inner line is from the outer one. */
+const [LEDGE, INNER] = [11, 5];
+const archPoint = (by: number) => ARCH.top + by * 1.5;
+
+/** How far from the side of the page text can start at this height, so that it's clear of the arch. */
+export function archSide(width: number, y: number): number {
+	const left = ARCH.side + INNER + LEDGE;
+	if (y >= ARCH.spring) return left;
+	const curve = half(left, width / 2, ARCH.spring, archPoint(INNER));
+	let [low, high] = [0, Math.PI / 2];
+	for (let i = 0; i < 16; i++) {
+		const middle = (low + high) / 2;
+		if (curve(middle)[1] > y) low = middle;
+		else high = middle;
+	}
+	return curve(high)[0] + 8;
+}
 
 /** A window with a scalloped arch on the first page, and a plain panel on the others. */
 function arch(w: number, h: number, colour: string, first: boolean): PathMark[] {
-	const { side, spring, top } = ARCH;
+	const { side, spring } = ARCH;
 	const edge = 22;
 	const base = h - side;
 	const out: PathMark[] = [];
 	const panel = (by: number): PathStep[] => {
 		const [l, r, b] = [side + by, w - side - by, base - by];
 		if (!first) return box(l, side + by, r - l, b - side - by);
-		// The arch stands on a small ledge at each side.
-		const ledge = 11;
-		return [['M', l, b], ['L', l, spring], ['L', l + ledge, spring], ...scallops(l + ledge, r - ledge, spring, top + by * 1.5, 7, 0.3), ['L', r, spring], ['L', r, b], ['Z']];
+		return [['M', l, b], ['L', l, spring], ['L', l + LEDGE, spring], ...scallops(l + LEDGE, r - LEDGE, spring, archPoint(by), 7, 0.3), ['L', r, spring], ['L', r, b], ['Z']];
 	};
 	// The wall around the window, which shows in the corners over the arch.
 	out.push(fill(tint(colour, 0.1), box(edge, edge, w - 2 * edge, h - 2 * edge)), fill('#ffffff', panel(0)));
 	out.push(pen(colour, 1.3, box(edge, edge, w - 2 * edge, h - 2 * edge)), pen(GOLD, 0.5, box(edge + 4, edge + 4, w - 2 * edge - 8, h - 2 * edge - 8)));
-	out.push(pen(colour, 1.5, panel(0)), pen(GOLD, 0.6, panel(5)));
+	out.push(pen(colour, 1.5, panel(0)), pen(GOLD, 0.6, panel(INNER)));
 	const spots: Point[] = first ? [[edge + 36, edge + 36], [w - edge - 36, edge + 36]] : [];
 	for (const [x, y] of spots) {
 		out.push(...flower(x, y, 19, colour));

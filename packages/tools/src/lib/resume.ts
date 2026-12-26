@@ -89,7 +89,7 @@ export const resumeHeadings: { en: Headings; hi: Headings } = {
 		projects: uiLabel('Projects'),
 		certificates: uiLabel('Certificates'),
 		languages: uiLabel('Languages'),
-		contact: uiLabel('Contact')
+		contact: uiLabel('Contact details')
 	},
 	hi: {
 		summary: 'संक्षिप्त परिचय',
@@ -265,8 +265,10 @@ function groups(lines: string[], commas: boolean): PrintedItems[] {
 function printedEntry(entry: ResumeEntry, { line, lines }: Cleaner): PrintedEntry | null {
 	const [title, org, place, from, to, link] = [entry.title, entry.org, entry.place, entry.from, entry.to, entry.link].map(line) as [string, string, string, string, string, string];
 	const body = prose(lines(entry.details), true);
-	if (!title && !org && !place && !from && !to && !link && !body.length) return null;
-	return { title, org, place, dates: [from, to].filter(Boolean).join(' – '), body, ...(link ? { link: { text: shortAddress(link), href: webAddress(link) } } : {}) };
+	// Nothing is left of “https://”, as long as that's all there is.
+	const address = shortAddress(link);
+	if (!title && !org && !place && !from && !to && !address && !body.length) return null;
+	return { title, org, place, dates: [from, to].filter(Boolean).join(' – '), body, ...(address ? { link: { text: address, href: webAddress(link) } } : {}) };
 }
 
 export function printedResume(resume: Resume, clean: Cleaner = cleaner()): PrintedResume {
@@ -281,7 +283,7 @@ export function printedResume(resume: Resume, clean: Cleaner = cleaner()): Print
 			...(phone ? [{ text: phone, href: linkFor(phone) }] : []),
 			...(email ? [{ text: email, href: linkFor(email) }] : []),
 			...(place ? [{ text: place }] : []),
-			...lines(resume.links).map((text) => ({ text: shortAddress(text), href: linkFor(text) }))
+			...lines(resume.links).flatMap((text) => (shortAddress(text) ? [{ text: shortAddress(text), href: linkFor(text) }] : []))
 		],
 		sections: resume.sections.flatMap((section): PrintedSection[] => {
 			if (section.hidden) return [];

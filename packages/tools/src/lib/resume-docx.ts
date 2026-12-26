@@ -3,9 +3,9 @@ import type { IParagraphOptions, IRunOptions, Paragraph, Table } from 'docx';
 import {
 	halves, loadDocx, pageArt, pageNumbers, photoRun, sideBySide, singleLines, twips, wordColour, wordFile, wordRow, wordRuns, wordTab, type PaintPng, type WordPhoto
 } from './document-docx';
-import { INK, linked, SOFT, tint, type Prose } from './document-text';
+import { INK, linked, SOFT, tint, type Point, type Prose } from './document-text';
 import type { PrintedEntry, PrintedResume, PrintedSection, SectionKind } from './resume';
-import { MUTED, RESUME_FACE, RESUME_PHOTO, resumeColumns, resumeSizes, type ResumeLook } from './resume-pages';
+import { MUTED, pointIndent, RESUME_FACE, RESUME_PHOTO, resumeColumns, resumeSizes, type ResumeLook } from './resume-pages';
 import type { Measure, PathMark, Span, Type } from './typeset';
 
 export interface ResumeWord {
@@ -44,10 +44,19 @@ export async function resumeDocx(resume: PrintedResume, o: ResumeWord, fonts: Me
 			tabStops: right ? [{ type: d.TabStopType.RIGHT, position: twips(at) }] : undefined,
 			children: [...wordRuns(d, spans, run), ...(right ? [wordTab(d), ...wordRuns(d, [right], run)] : [])]
 		});
-	const point = (item: string, before: number, run?: IRunOptions) =>
-		new d.Paragraph({ numbering: { reference: 'points', level: 0 }, spacing: { before: twips(before) }, children: wordRuns(d, linked(item), run) });
+	/** A number stays text, as it may mean more than its place in the list. */
+	const point = ({ text, number }: Point, at: number, before: number, run?: IRunOptions) =>
+		new d.Paragraph({
+			...(number ? { indent: { left: twips(at), hanging: twips(at) } } : { numbering: { reference: 'points', level: 0 } }),
+			spacing: { before: twips(before) },
+			children: [...(number ? [...wordRuns(d, [{ text: number }], run), wordTab(d)] : []), ...wordRuns(d, linked(text), run)]
+		});
 	const prose = (parts: Prose[], gap: number, run?: IRunOptions): Paragraph[] =>
-		parts.flatMap((part) => (part.kind === 'text' ? [text(linked(part.text), { before: gap, run })] : part.items.map((item, i) => point(item, i ? sizes.point : gap, run))));
+		parts.flatMap((part) => {
+			if (part.kind === 'text') return [text(linked(part.text), { before: gap, run })];
+			const at = pointIndent(part.items, fonts, body);
+			return part.items.map((item, i) => point(item, at, i ? sizes.point : gap, run));
+		});
 	const commas = (parts: (Span | undefined)[]): Span[] =>
 		parts.filter((part): part is Span => !!part?.text).flatMap((part, i) => (i ? [{ text: ', ' }, part] : [part]));
 	const link = (entry: PrintedEntry) => entry.link && { text: entry.link.text, href: entry.link.href };
@@ -156,6 +165,6 @@ export async function resumeDocx(resume: PrintedResume, o: ResumeWord, fonts: Me
 			footers: o.pages > 1 ? { default: pageNumbers(d, 8, MUTED, d.AlignmentType.RIGHT, { name: resume.name, left: design === 'columns' ? split.wide - split.left : 0, right: design === 'columns' ? split.wide - split.left + split.width : wide }) } : undefined,
 			children
 		},
-		texts: [resume.name, resume.headline, ...resume.sections.flatMap((s) => [s.heading, ...s.prose.map((p) => (p.kind === 'text' ? p.text : p.items.join(' '))), ...s.entries.map((e) => `${e.title} ${e.org}`)])]
+		texts: [resume.name, resume.headline, ...resume.sections.flatMap((s) => [s.heading, ...s.prose.map((p) => (p.kind === 'text' ? p.text : p.items.map((item) => item.text).join(' '))), ...s.entries.map((e) => `${e.title} ${e.org}`)])]
 	});
 }

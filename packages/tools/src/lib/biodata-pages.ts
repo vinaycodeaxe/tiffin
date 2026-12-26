@@ -1,6 +1,6 @@
 /** The biodata designs: from its text to pages (typeset.ts), inside a border from biodata-art.ts. */
 import type { BiodataDesign, PrintedBiodata, PrintedRow } from './biodata';
-import { ARCH, borderArt, flourish, WEAVE } from './biodata-art';
+import { ARCH, archSide, borderArt, flourish, WEAVE } from './biodata-art';
 import { INK, SOFT, tint } from './document-text';
 import type { Face } from './document-pdf';
 import { between, Flow, ids, layOut, paginate, place, type Layout, type Mark, type Measure, type Placed, type SetPage, type Type } from './typeset';
@@ -68,6 +68,16 @@ interface Setting {
 	at: (loose: number, tight: number) => number;
 	flow: (width: number) => Flow;
 	id: () => number;
+}
+
+function settingOf(look: BiodataLook, fonts: Measure, tight: number): Setting {
+	const id = ids();
+	const sizes = biodataSizes(look.design, tight, look.tall);
+	const body: Type = { size: sizes.body, colour: INK, lead: sizes.lead, family: 'calibri' };
+	return {
+		look, sizes, fonts, body, title: { ...body, family: 'cambria', lead: 1.25 }, id,
+		at: (loose, close) => between(loose, close, tight), flow: (width) => new Flow(fonts, width, id)
+	};
 }
 
 export interface RowStyle {
@@ -203,36 +213,67 @@ const leaves = (biodata: PrintedBiodata, s: Setting): SetPage[] => {
 	});
 };
 
-const arch = (biodata: PrintedBiodata, s: Setting): SetPage[] => {
-	const { look, at, title, id, sizes: frame } = s;
+/** The words, the photo and the name under the arch, from the top of the first. */
+function archHeader(biodata: PrintedBiodata, s: Setting) {
+	const { look, at, sizes: frame } = s;
 	const width = look.width - 2 * frame.side;
+	const words = s.flow(width);
+	setTitles(words, biodata, s, 'center', 'opening');
+	const photo = words.height && words.height + at(9, 6);
+	const under = photo + (look.photo ? frame.photo + at(9, 6) : 0);
+	const titles = s.flow(width);
+	setTitles(titles, biodata, s, 'center', 'rest');
+	const lines = [...whole(words), ...whole(titles).map(({ strip, y }) => ({ strip, y: y + under }))];
+	return { lines, photo, height: under + (titles.height ? titles.height + at(12, 7) : 0) };
+}
+
+const archGroups = (biodata: PrintedBiodata, s: Setting) => (flow: Flow) => {
+	const { look, at, title, sizes: frame } = s;
+	setGroups(flow, biodata, s, (f, text) => {
+		const type: Type = { ...title, size: frame.heading, colour: look.colour, bold: true, lead: 1.3 };
+		const wide = Math.min(f.width * 0.8, s.fonts.measure(text, type.size, type));
+		f.text('H2', [{ text }], type, {
+			keep: true, align: 'center',
+			behind: (w, h) => [...flourish((w - wide) / 2 - 24, h / 2, 13, look.colour), ...flourish((w + wide) / 2 + 24, h / 2, 13, look.colour)]
+		});
+		f.space(at(5, 2.6));
+	}, rowStyle(biodata, look.design, s.fonts, s.body.size, flow.width));
+};
+
+/** Where the text starts under the arch: lower when a line is longer than there's room for near the point. */
+function topUnderArch(biodata: PrintedBiodata, s: Setting): number {
+	const { look, sizes: { side, top: usual } } = s;
+	const width = look.width - 2 * side;
+	const { lines, height } = archHeader(biodata, s);
+	const groups = s.flow(width);
+	archGroups(biodata, s)(groups);
+	const all = [...lines, ...whole(groups).map(({ strip, y }) => ({ strip, y: y + height }))].flatMap(({ strip, y }) =>
+		strip.marks.map((mark) => {
+			const across = mark.kind === 'path' ? mark.path.flatMap(([, ...at]) => (at as number[]).filter((_, i) => i % 2 === 0)) : [mark.x, mark.x + mark.width];
+			return { y, room: side + Math.min(...across, ...across.map((x) => width - x)) };
+		})
+	);
+	let top = usual;
+	while (all.some(({ y, room }) => room < archSide(look.width, top + y))) top++;
+	return top;
+}
+export const archTop = (biodata: PrintedBiodata, look: BiodataLook, fonts: Measure, tight: number) => topUnderArch(biodata, settingOf(look, fonts, tight));
+
+const arch = (biodata: PrintedBiodata, s: Setting): SetPage[] => {
+	const { look, id, sizes: frame } = s;
 	return assemble(s, (page) => {
-		let y = frame.top;
-		const words = s.flow(width);
-		setTitles(words, biodata, s, 'center', 'opening');
-		place(page, whole(words), frame.side, y);
-		if (words.height) y += words.height + at(9, 6);
+		const { lines, photo: down, height } = archHeader(biodata, s);
+		const top = topUnderArch(biodata, s);
+		const y = top + down;
+		place(page, lines.filter((line) => line.y < down), frame.side, top);
 		if (look.photo) {
 			const tall = frame.photo;
 			const x = (look.width - tall * RATIO) / 2;
 			photo(page, id, x, y, tall, 2, around(x, y, tall, tint(look.colour, 0.6)));
-			y += tall + at(9, 6);
 		}
-		const flow = s.flow(width);
-		setTitles(flow, biodata, s, 'center', 'rest');
-		place(page, whole(flow), frame.side, y);
-		return y + (flow.height ? flow.height + at(12, 7) : 0);
-	}, (flow) => {
-		setGroups(flow, biodata, s, (f, text) => {
-			const type: Type = { ...title, size: frame.heading, colour: look.colour, bold: true, lead: 1.3 };
-			const wide = Math.min(f.width * 0.8, s.fonts.measure(text, type.size, type));
-			f.text('H2', [{ text }], type, {
-				keep: true, align: 'center',
-				behind: (w, h) => [...flourish((w - wide) / 2 - 24, h / 2, 13, look.colour), ...flourish((w + wide) / 2 + 24, h / 2, 13, look.colour)]
-			});
-			f.space(at(5, 2.6));
-		}, rowStyle(biodata, look.design, s.fonts, s.body.size, width));
-	});
+		place(page, lines.filter((line) => line.y >= down), frame.side, top);
+		return top + height;
+	}, archGroups(biodata, s));
 };
 
 /** Name and photo beside each other at the top, for the designs that aren't centred. */
@@ -284,14 +325,8 @@ const plain = (biodata: PrintedBiodata, s: Setting): SetPage[] => {
 const DESIGNS = { leaves, arch, weave, plain };
 
 /** The pages at one tightness, from 0 (as designed) to 1. */
-export function biodataPages(biodata: PrintedBiodata, look: BiodataLook, fonts: Measure, tight = 0): SetPage[] {
-	const at = (loose: number, close: number) => between(loose, close, tight);
-	const id = ids();
-	const sizes = biodataSizes(look.design, tight, look.tall);
-	const body: Type = { size: sizes.body, colour: INK, lead: sizes.lead, family: 'calibri' };
-	const title: Type = { ...body, family: 'cambria', lead: 1.25 };
-	return DESIGNS[look.design](biodata, { look, sizes, fonts, body, title, at, id, flow: (width) => new Flow(fonts, width, id) });
-}
+export const biodataPages = (biodata: PrintedBiodata, look: BiodataLook, fonts: Measure, tight = 0): SetPage[] =>
+	DESIGNS[look.design](biodata, settingOf(look, fonts, tight));
 
 export const layoutBiodata = (biodata: PrintedBiodata, look: BiodataLook, fonts: Measure, onePage: boolean): Layout =>
 	layOut((tight) => biodataPages(biodata, look, fonts, tight), onePage);

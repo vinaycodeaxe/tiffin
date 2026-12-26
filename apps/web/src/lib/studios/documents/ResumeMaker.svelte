@@ -37,8 +37,9 @@
 	let { tool }: { tool: ToolMeta } = $props();
 	const most = RESUME_LIMITS;
 	const home = paperForLocale(navigator.language);
-	/** Whether this person may want a resume in Hindi, or in Marathi, which has the same letters. */
-	const hindi = [language.current, ...navigator.languages].some((tag) => /^(hi|mr)\b/.test(tag));
+	/** Whether this person may want a resume in one of these languages. */
+	const speaks = (tags: RegExp) =>
+		[language.current, ...navigator.languages].some((tag) => tags.test(tag));
 
 	const work = new Work<Resume>({
 		kind: 'resume',
@@ -96,7 +97,8 @@
 
 {#snippet gap(list: unknown[], at: number)}
 	{#if work.removed?.list === list && Math.min(work.removed.at, list.length) === at}
-		<Removed name={work.removed.name} onundo={restore} />
+		<!-- Each is a new one, as it takes the focus. -->
+		{#key work.removed}<Removed name={work.removed.name} onundo={restore} />{/key}
 	{/if}
 {/snippet}
 
@@ -111,8 +113,12 @@
 	next={{ tool: 'pdf.resume', why: tr('See the text that programs read in this PDF.') }}
 	stock={{
 		fonts: [
-			...bothWeights('calibri', 'cambria', ...(hindi ? (['devanagari'] as const) : [])),
-			fontPath('cambria', 'italic')
+			...bothWeights('calibri', 'cambria'),
+			fontPath('cambria', 'italic'),
+			// Marathi has the letters of Hindi.
+			...(speaks(/^(hi|mr)\b/) ? bothWeights('devanagari') : []),
+			// Letters that the Classic design's own typeface lacks.
+			...(speaks(/^(ru|el|vi)\b/) ? [...bothWeights('serif'), fontPath('serif', 'italic')] : [])
 		],
 		code: () => import('@tiffin/tools/lib/resume-docx')
 	}}

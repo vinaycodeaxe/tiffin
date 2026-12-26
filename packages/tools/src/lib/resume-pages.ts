@@ -1,5 +1,5 @@
 /** The resume designs: from its text to pages (typeset.ts). */
-import { INK, linked, SOFT, tint, type Prose } from './document-text';
+import { INK, linked, SOFT, tint, type Point, type Prose } from './document-text';
 import type { Face } from './document-pdf';
 import type { PrintedEntry, PrintedResume, PrintedSection, ResumeDesign, SectionKind } from './resume';
 import { between, Flow, ids, layOut, paginate, place, type Layout, type Mark, type Measure, type Placed, type SetPage, type Span, type Type } from './typeset';
@@ -81,8 +81,12 @@ interface Setting {
 	at: (loose: number, tight: number) => number;
 }
 
+/** Where the text of a list starts: after its bullets, or after the widest number. */
+export const pointIndent = (items: Point[], fonts: Measure, type: Type): number =>
+	Math.max(type.size * 1.05, ...items.map(({ number }) => (number ? fonts.measure(number, type.size, type) + type.size * 0.4 : 0)));
+
 /** Paragraphs and lists. */
-function setProse(flow: Flow, prose: Prose[], { body, sizes }: Setting, gap: number): void {
+function setProse(flow: Flow, prose: Prose[], { body, fonts, sizes }: Setting, gap: number): void {
 	for (const part of prose) {
 		if (part.kind === 'text') {
 			flow.space(gap);
@@ -90,10 +94,11 @@ function setProse(flow: Flow, prose: Prose[], { body, sizes }: Setting, gap: num
 			continue;
 		}
 		const last = part.items.length - 1;
-		part.items.forEach((item, i) => {
+		const indent = pointIndent(part.items, fonts, body);
+		part.items.forEach(({ text, number }, i) => {
 			flow.space(i ? sizes.point : gap);
 			// No page starts or ends with a single point of a longer list.
-			flow.text('LI', linked(item), body, { indent: body.size * 1.05, marker: [{ text: '•', colour: SOFT }], keep: i < last && (!i || i === last - 1) });
+			flow.text('LI', linked(text), body, { indent, marker: [number ? { text: number } : { text: '•', colour: SOFT }], keep: i < last && (!i || i === last - 1) });
 		});
 	}
 }

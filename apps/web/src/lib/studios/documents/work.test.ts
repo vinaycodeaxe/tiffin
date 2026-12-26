@@ -314,6 +314,68 @@ it('says when there is no room for a draft, and tries again after the next chang
 	expect([work.draft, work.error]).toEqual(['saved', '']);
 });
 
+it('doesn’t take work for saved that the draft had no room for, also after the next page', () => {
+	const work = open();
+	type(work, 'Asha');
+	work.keepDraft(true, never);
+	full = true;
+	type(work, 'Asha Verma');
+	vi.runAllTimers();
+	expect([work.draft, work.unsaved]).toEqual(['failed', true]);
+	work.setAside();
+	const back = open();
+	expect([back.now.name, back.draft, back.unsaved]).toEqual(['Asha Verma', 'failed', true]);
+	// It's tried again each time, so it's saved once there is room.
+	back.setAside();
+	full = false;
+	const again = open();
+	expect([again.now.name, again.draft, again.unsaved]).toEqual(['Asha Verma', 'saved', false]);
+	expect(open().now.name).toBe('Asha Verma');
+});
+
+it('stops keeping a draft in every tab when everything is erased, even while the form is empty', () => {
+	const [mine, other] = [open(), open()];
+	mine.keepDraft(true, never);
+	expect([mine.draft, savedDrafts()]).toEqual(['saved', []]);
+	removeDraft();
+	tell(mine, null);
+	expect(mine.draft).toBe('off');
+	expect(String(mine.notice)).toContain('deleted in another tab');
+	type(mine, 'Asha');
+	vi.runAllTimers();
+	expect(savedDrafts()).toEqual([]);
+
+	// Until then the choice stays, also for the next visit and the other tab.
+	mine.clear();
+	mine.keepDraft(true, never);
+	expect(open().draft).toBe('saved');
+	type(other, 'Ravi');
+	other.keepDraft(true, never);
+	tell(mine);
+	expect([mine.now.name, mine.draft, open().now.name]).toEqual(['Ravi', 'saved', 'Ravi']);
+	// Clearing the form in one tab doesn't clear it in the other.
+	other.clear();
+	other.changed();
+	vi.runAllTimers();
+	tell(mine);
+	expect([mine.now.name, mine.draft, mine.unsaved]).toEqual(['Ravi', 'off', true]);
+});
+
+it('never brings an erased draft back by undoing', () => {
+	const work = open();
+	type(work, 'Asha');
+	work.keepDraft(true, never);
+	work.clear();
+	work.changed();
+	vi.runAllTimers();
+	removeDraft();
+	tell(work);
+	work.undo!.run();
+	work.changed();
+	vi.runAllTimers();
+	expect([work.now.name, work.draft, savedDrafts()]).toEqual(['Asha', 'off', []]);
+});
+
 it('comes back as it was after the next page, unless it was erased there', () => {
 	const work = open();
 	type(work, 'Asha');
@@ -331,4 +393,5 @@ it('comes back as it was after the next page, unless it was erased there', () =>
 	removeDraft();
 	const erased = open();
 	expect([erased.now.name, erased.draft]).toEqual(['Asha', 'off']);
+	expect(String(erased.notice)).toContain('deleted in another tab');
 });

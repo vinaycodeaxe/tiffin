@@ -112,7 +112,8 @@ export async function typesetPdf(doc: PDFDocument, pages: SetPage[], fonts: PdfT
 		return ref;
 	};
 	const known = new Map<number, PDFRef>();
-	let list: PDFRef | undefined;
+	/** By their last point. The next point of the same list has the number after that, also on another page. */
+	const lists = new Map<number, PDFRef>();
 
 	const paint = (page: PDFPage, mark: Mark, height: number) => {
 		if (mark.kind === 'path') page.pushOperators(...shapeOperators([shapeOf(mark)], height / MM));
@@ -145,10 +146,10 @@ export async function typesetPdf(doc: PDFDocument, pages: SetPage[], fonts: PdfT
 
 		const owner = (group: Group): PDFRef => {
 			let ref = known.get(group.id);
-			if (group.role !== 'LI') list = undefined;
 			if (ref) return ref;
 			if (group.role === 'LI') {
-				list ??= element('L', root);
+				const list = lists.get(group.id - 1) ?? element('L', root);
+				lists.set(group.id, list);
 				ref = element('LBody', element('LI', list));
 			} else ref = element(group.role, root, undefined, group.role === 'Figure' ? details.photo?.alt : undefined);
 			known.set(group.id, ref);
@@ -166,17 +167,21 @@ export async function typesetPdf(doc: PDFDocument, pages: SetPage[], fonts: PdfT
 			const ref = element('Link', parent);
 			tagged('Link', ref, marks);
 			const texts = marks as TextMark[];
-			const [first, last] = [texts[0]!, texts.at(-1)!];
-			const annotation = context.register(context.obj({
-				Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], F: 4,
-				Rect: [first.x, height - first.y - first.size * 0.28, last.x + last.width, height - first.y + first.size * 0.92],
-				A: { Type: 'Action', S: 'URI', URI: uri(href) },
-				Contents: PDFHexString.fromText(texts.map((t) => t.text).join('').trim()),
-				StructParent: parents.length
-			}));
-			parents.push(ref);
-			page.node.addAnnot(annotation);
-			elements.get(ref)!.kids.push(context.obj({ Type: 'OBJR', Pg: page.ref, Obj: annotation }));
+			const contents = PDFHexString.fromText(texts.map((t) => t.text).join('').trim());
+			// A link over two lines can be pressed on both, and only there.
+			for (let start = 0, end = 0; start < texts.length; start = end) {
+				const first = texts[start]!;
+				while (texts[end]?.y === first.y) end++;
+				const last = texts[end - 1]!;
+				const annotation = context.register(context.obj({
+					Type: 'Annot', Subtype: 'Link', Border: [0, 0, 0], F: 4,
+					Rect: [first.x, height - first.y - first.size * 0.28, last.x + last.width, height - first.y + first.size * 0.92],
+					A: { Type: 'Action', S: 'URI', URI: uri(href) }, Contents: contents, StructParent: parents.length
+				}));
+				parents.push(ref);
+				page.node.addAnnot(annotation);
+				elements.get(ref)!.kids.push(context.obj({ Type: 'OBJR', Pg: page.ref, Obj: annotation }));
+			}
 		};
 
 		for (const group of sheet.groups) {
