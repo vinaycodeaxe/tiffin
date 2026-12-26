@@ -10,6 +10,9 @@
  * - Limit: set by the Central Government (s. 53(3)). ₹20 lakh, from the 1972 Act (s. 164(2)(a)), confirmed in the
  *   Ministry of Labour's answers of 25 October 2026 (71 and 129). A contract or award can give more (s. 53(5)).
  * - Wages: s. 2(88). The ministry says they count for the whole service, also before the Code (102 and 106).
+ * - Tax: s. 19(1) of the Income-tax Act, 2025 leaves free what the 1972 Act gives, up to its limit (entry 5). By s. 8(1)
+ *   of the General Clauses Act, 1897 that now means the Code. Any other gratuity has less room (entry 6), and there
+ *   s. 19(2)(a) takes off what was free in earlier years.
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import { checkedTotal, divide, units } from './amounts';
@@ -88,6 +91,8 @@ export interface Gratuity {
 	deemed: number | null;
 	/** After a death the Code says "pro rata". By the exact time worked, that would be this. */
 	prorata: number | null;
+	/** What is free of tax if this is "any other gratuity" in the Income-tax Act, when that is less. */
+	other: number | null;
 }
 
 const amountOf = (text: string, label: UiMessage) => units(text.trim() ? text.replace(/[₹,\s]/g, '') : '0', 2, label);
@@ -131,6 +136,9 @@ export function gratuity(input: GratuityInput): Gratuity {
 	const full = pays(wages, years);
 	const amount = Math.min(full, limit);
 	const instead = (other: number) => (Math.min(other, limit) === amount ? null : Math.min(other, limit));
+	const free = Math.min(amount, TAX_FREE);
+	// Half a month's basic pay and dearness allowance for each completed year.
+	const freeOther = Math.min(free, divide(BigInt(basic) * BigInt(whole), 2n));
 
 	const inYear = dayNumber(after) - dayNumber(anniversary);
 	const yearLength = dayNumber(addMonths(anniversary, 12)) - dayNumber(anniversary);
@@ -145,11 +153,12 @@ export function gratuity(input: GratuityInput): Gratuity {
 		part,
 		full,
 		amount,
-		taxed: Math.max(0, amount - TAX_FREE),
+		taxed: amount - free,
 		due: toISODate(addDays(last, 30)),
 		named: instead(pays(more, years)),
 		deemed: !enough && needed > 1 && whole === needed - 1 && inYear >= 240 ? instead(pays(wages, needed)) : null,
-		prorata: input.died ? instead(pays(wages, whole * yearLength + inYear, yearLength)) : null
+		prorata: input.died ? instead(pays(wages, whole * yearLength + inYear, yearLength)) : null,
+		other: freeOther < free ? freeOther : null
 	};
 }
 

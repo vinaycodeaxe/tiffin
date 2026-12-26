@@ -73,6 +73,15 @@ describe('gratuity under the Code on Social Security, 2020', () => {
 		expect(work({ ...long, limit: '30,00,000' })).toMatchObject({ amount: 300_000_000, taxed: 100_000_000 });
 	});
 
+	it('shows how much is free of tax if the tax Act’s old name doesn’t mean the Code (section 19(1), entry 6)', () => {
+		// Half of the basic pay for seven completed years, not of the wages that count for eight.
+		expect(work({ basic: '30000', listed: '60000', start: '2019-04-01' })).toMatchObject({ years: 8, other: 10_500_000 });
+		expect(work({ died: true, start: '2026-05-01' })).toMatchObject({ years: 1, other: 0 });
+		// Both ways reach the limit, or nothing is paid yet.
+		expect(work({ basic: '200000', start: '1997-01-01' }).other).toBeNull();
+		expect(work({ start: '2024-01-01' }).other).toBeNull();
+	});
+
 	it('refuses what it can’t answer', () => {
 		expect(() => work({ end: '2025-11-20' })).toThrow('21 November 2025');
 		expect(work({ end: '2025-11-21' }).amount).toBeGreaterThan(0);

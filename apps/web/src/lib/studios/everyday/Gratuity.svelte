@@ -171,46 +171,53 @@
 			{#if !r.from && r.part !== 'none'}
 				<p>{tr(roundingReason(r.part, span({ ...r.service, years: 0 })))}</p>
 			{/if}
-			<p>
-				{tr(
-					'Up to ₹20 lakh is free of income tax. Gratuity under the government’s own service rules is free of it in full.'
-				)}
-			</p>
-		</div>
-		<div class="tile">
-			<h3>{tr('Where the rules aren’t clear')}</h3>
-			<ul>
-				{#if r.named !== null}
-					<li>
-						{tr(
-							'The Code on Social Security counts all pay except what it lists, and other allowances aren’t listed. The labour ministry’s answers leave them out. If they count in full, this is {amount}.',
-							{ amount: rupees(r.named) }
-						)}
-					</li>
-				{/if}
-				{#if r.deemed !== null}
-					<li>
-						{tr(
-							'High Courts have counted a last year with at least 240 days of work as a whole one. Then this is {amount}.',
-							{ amount: rupees(r.deemed) }
-						)}
-					</li>
-				{/if}
-				{#if r.prorata !== null}
-					<li>
-						{tr(
-							'After a death the Code says “pro rata” without explaining it. By the exact time worked, this is {amount}.',
-							{ amount: rupees(r.prorata) }
-						)}
-					</li>
-				{/if}
-				<li>
+			{#if !r.from}
+				<p>
 					{tr(
-						'The Income-tax Act still names the old gratuity Act of 1972. No official text was found on tax under the new Code.'
+						'Up to ₹20 lakh is free of income tax. It can be less if you had tax-free gratuity before. Gratuity under the government’s own service rules is free in full.'
 					)}
-				</li>
-			</ul>
+				</p>
+			{/if}
 		</div>
+		{#if [r.named, r.deemed, r.prorata, r.other].some((n) => n !== null)}
+			<div class="tile">
+				<h3>{tr('Where the rules aren’t clear')}</h3>
+				<ul>
+					{#if r.named !== null}
+						<li>
+							{tr(
+								'The Code on Social Security counts all pay except what it lists, and other allowances aren’t listed. The labour ministry’s answers leave them out. If they count in full, this is {amount}.',
+								{ amount: rupees(r.named) }
+							)}
+						</li>
+					{/if}
+					{#if r.deemed !== null}
+						<li>
+							{tr(
+								'High Courts have counted a last year with at least 240 days of work as a whole one. Then this is {amount}.',
+								{ amount: rupees(r.deemed) }
+							)}
+						</li>
+					{/if}
+					{#if r.prorata !== null}
+						<li>
+							{tr(
+								'After a death the Code says “pro rata” without explaining it. By the exact time worked, this is {amount}.',
+								{ amount: rupees(r.prorata) }
+							)}
+						</li>
+					{/if}
+					{#if r.other !== null}
+						<li>
+							{tr(
+								'The Income-tax Act still names the gratuity Act of 1972. That normally means the Code that replaced it. If not, only {amount} is free of tax: half a month’s basic pay and dearness allowance for each completed year.',
+								{ amount: rupees(r.other) }
+							)}
+						</li>
+					{/if}
+				</ul>
+			</div>
+		{/if}
 		<details>
 			<summary>{tr('Official sources')}</summary>
 			<ul>
