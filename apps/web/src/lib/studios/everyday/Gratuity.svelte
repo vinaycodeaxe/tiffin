@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { uiLabel, type TFile } from '@tiffin/core';
-	import { formatLongDate, parseISODate, today, toISODate } from '@tiffin/tools/lib/dates';
+	import { today, toISODate } from '@tiffin/tools/lib/dates';
 	import {
 		gratuity,
 		GRATUITY_CHECKED,
@@ -35,7 +35,14 @@
 	const answer = $derived(evaluate(() => gratuity(entry)));
 
 	const rupees = (paise: number) => formatMoney(paise / 100);
-	const long = (iso: string) => formatLongDate(parseISODate(iso)!, tr);
+	// Persian would use a calendar of its own, unlike the date fields and the law.
+	const long = (iso: string) =>
+		new Intl.DateTimeFormat(language.current === 'en' ? 'en-IN' : language.current, {
+			dateStyle: 'long',
+			timeZone: 'UTC',
+			calendar: 'gregory',
+			numberingSystem: 'latn'
+		}).format(new Date(iso));
 	const span = (time: Partial<Service>) =>
 		new Intl.ListFormat(language.current, { type: 'unit' }).format(
 			(['year', 'month', 'day'] as const).flatMap((unit) => {
@@ -44,7 +51,8 @@
 					? new Intl.NumberFormat(language.current, {
 							style: 'unit',
 							unit,
-							unitDisplay: 'long'
+							unitDisplay: 'long',
+							numberingSystem: 'latn'
 						}).format(n)
 					: [];
 			})
