@@ -10,7 +10,8 @@
 		children
 	}: {
 		label: string;
-		onclear: () => void;
+		/** Left out while there's nothing to clear. */
+		onclear?: () => void;
 		children: Snippet;
 	} = $props();
 </script>
@@ -18,7 +19,9 @@
 <section class="card review" aria-label={label}>
 	<header>
 		<span><Icon name="shield" size={16} /> {tr('Not saved to shelf')}</span>
-		<Button size="sm" variant="ghost" icon="trash" onclick={onclear}>{tr('Clear')}</Button>
+		{#if onclear}
+			<Button size="sm" variant="ghost" icon="trash" onclick={onclear}>{tr('Clear')}</Button>
+		{/if}
 	</header>
 	{@render children()}
 </section>
@@ -43,6 +46,10 @@
 		justify-content: space-between;
 		font-size: var(--fs-14);
 		color: var(--local);
+	}
+	/* It comes and goes in the space around the line, so nothing below moves. */
+	header :global(.btn) {
+		margin-block: -12px;
 	}
 	header span {
 		flex: 1;

@@ -1,23 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type ComponentProps } from 'svelte';
 	import type { TFile } from '@tiffin/core';
 	import DropZone from '#lib/ui/DropZone.svelte';
 
 	let {
 		takeFiles,
-		title,
-		hint,
-		accept,
 		onfile,
-		onreject
+		onreject,
+		...zone
 	}: {
 		takeFiles: () => TFile[];
-		title: string;
-		hint?: string;
-		accept?: string[];
 		onfile: (file: TFile) => void;
 		onreject: (message: string) => void;
-	} = $props();
+	} & Pick<
+		ComponentProps<typeof DropZone>,
+		'title' | 'hint' | 'accept' | 'variant' | 'main' | 'onsample' | 'alternate'
+	> = $props();
 
 	onMount(() => {
 		const files = takeFiles();
@@ -27,9 +25,7 @@
 </script>
 
 <DropZone
-	{title}
-	{hint}
-	{accept}
+	{...zone}
 	{onreject}
 	paste
 	multiple={false}

@@ -315,6 +315,19 @@ pre,
 	white-space: nowrap;
 }
 
+/* Words about dropping and pasting, and what touch screens say instead: there you can only choose. */
+.with-touch {
+	display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+	.with-mouse {
+		display: none;
+	}
+	.with-touch {
+		display: inline;
+	}
+}
+
 .container {
 	width: 100%;
 	max-width: var(--max);
