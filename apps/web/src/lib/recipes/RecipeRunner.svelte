@@ -405,9 +405,7 @@
 				paste
 				{onfiles}
 				alternate={example && !errors.length ? trySample : undefined}
-				title={tr('Drop files to run “{name}”', {
-					name: starterPath ? tr(recipe.name) : recipe.name
-				})}
+				title={tr('Add your files')}
 				hint={cost || undefined}
 			/>
 			{#if example === 'pages'}<CameraButton {onfiles} />{/if}

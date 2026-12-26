@@ -155,7 +155,7 @@ test(
 		expect((await report('GitHub bug report'))[0]).toBe(es['Screen recording redactor']);
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(`${baseURL}tools/screen-recording-redactor`);
-		await expect(page.getByRole('checkbox', { name: /GitHub bug report/ })).not.toBeChecked();
+		await expect(page.getByRole('region', { name: 'Add a video' })).toBeVisible();
 	}
 );
 

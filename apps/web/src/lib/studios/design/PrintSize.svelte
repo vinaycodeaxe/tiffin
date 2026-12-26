@@ -84,12 +84,6 @@
 					{tr('Reset')}
 				</Button>
 			</div>
-			<StillPicker {accept} {source} label={tr('reference image')} />
-			<p class="hint">
-				{tr('Optional: open a picture to read its size, or type your own. {value}.', {
-					value: limits()
-				})}
-			</p>
 			<label>
 				{tr('Calculate')}
 				<select
@@ -124,6 +118,12 @@
 					</label>
 				</div>
 			{/if}
+			<StillPicker {accept} {source} label={tr('reference image')} />
+			<p class="hint">
+				{tr('Optional: open a picture to read its size, or type your own. {value}.', {
+					value: limits()
+				})}
+			</p>
 			{#if mode !== 'pixels'}
 				<label>
 					{tr('Length unit')}

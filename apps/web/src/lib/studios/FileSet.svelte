@@ -26,6 +26,7 @@
 	let job = $state.raw<AbortController>();
 	let status = $state<UiMessage>('');
 	let handoff = $state(false);
+	const started = $derived(!!job || !!files.length);
 	const flat = $derived(files.filter((f) => !f.path.includes('/')).length);
 	const supportsFolders = 'webkitdirectory' in HTMLInputElement.prototype;
 
@@ -79,47 +80,43 @@
 	}
 </script>
 
+{#snippet folders()}
+	{#if supportsFolders}
+		<Button
+			size={started ? 'md' : 'lg'}
+			icon="folder-open"
+			onclick={() => folder?.click()}
+			disabled={!!job || files.length >= limit}
+		>
+			{files.length ? tr('Add folder') : tr('Choose folder')}
+		</Button>
+	{:else}
+		<p class="muted">
+			{tr('Folder picking is unavailable here. Choose multiple files instead.')}
+		</p>
+	{/if}
+{/snippet}
+
+{#snippet row(choose: () => void)}
+	<div class="row picker">
+		<Button icon="files" onclick={choose} disabled={!!job || files.length >= limit}>
+			{files.length ? tr('Add files') : tr('Choose files')}
+		</Button>
+		{@render folders()}
+	</div>
+{/snippet}
+
 <section class="card selection" aria-label={tr('Local files')}>
 	<DropZone
-		title={tr('Drop files or a folder')}
+		variant={started ? 'compact' : 'hero'}
+		title={tr('Add files or a folder')}
+		hint={`${tr('Up to {count} files', { count: limit.toLocaleString('en') })} · ${tr('Not saved to shelf')}`}
 		paste
+		children={started ? row : undefined}
+		alternate={folders}
 		onfiles={(batch: File[]) => add(batch.map(picked))}
 		ontransfer={add}
-	>
-		{#snippet children(choose)}
-			<div class="row picker">
-				<div class="grow">
-					<h2>{tr('Drop files or a folder')}</h2>
-					<p class="muted">
-						{tr('Or paste files · Up to {limit} files · Not saved to the shelf', {
-							limit: limit.toLocaleString('en')
-						})}
-					</p>
-				</div>
-				<Button
-					variant="primary"
-					icon="files"
-					onclick={choose}
-					disabled={!!job || files.length >= limit}
-				>
-					{files.length ? tr('Add files') : tr('Choose files')}
-				</Button>
-				{#if supportsFolders}
-					<Button
-						icon="folder-open"
-						onclick={() => folder?.click()}
-						disabled={!!job || files.length >= limit}
-					>
-						{files.length ? tr('Add folder') : tr('Choose folder')}
-					</Button>
-				{:else}
-					<p class="muted">
-						{tr('Folder picking is unavailable here. Choose multiple files instead.')}
-					</p>
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+	/>
 	{#if supportsFolders}
 		<input
 			bind:this={folder}
@@ -207,7 +204,7 @@
 		overflow-wrap: anywhere;
 	}
 	.picker {
-		padding: var(--s-4);
+		padding: var(--s-3);
 	}
 	.grow {
 		flex: 1 1 240px;

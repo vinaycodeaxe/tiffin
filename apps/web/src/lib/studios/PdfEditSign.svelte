@@ -541,8 +541,8 @@
 		multiple={false}
 		variant="hero"
 		title={signatures.length
-			? tr('Your signature is ready — drop the PDF to sign')
-			: tr('Drop a PDF to fill and sign')}
+			? tr('Your signature is ready — add the PDF to sign')
+			: tr('Add a PDF')}
 		hint={tr(
 			'Fill form fields, type text, tick boxes and add your signature — the file never leaves this device'
 		)}
@@ -1163,7 +1163,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.radio legend {
 		margin-bottom: 4px;

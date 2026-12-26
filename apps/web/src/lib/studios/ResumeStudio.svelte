@@ -114,46 +114,45 @@
 	}
 </script>
 
+{#snippet row(choose: () => void)}
+	<div class="picker">
+		{#if progress}
+			<span role="status">{tr(progress)}</span>
+			<Button
+				onclick={() => {
+					clear();
+					error = 'Cancelled. Choose another PDF when ready.';
+				}}
+			>
+				{tr('Cancel')}
+			</Button>
+		{:else}
+			<div class="name">
+				<h2 tabindex="-1" bind:this={heading}>{loaded?.name}</h2>
+			</div>
+			<div class="row">
+				<Button icon="folder-open" variant="primary" onclick={choose}>
+					{tr('Check revised PDF')}
+				</Button>
+				<Button variant="ghost" icon="x" onclick={clear}>{tr('Clear')}</Button>
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 <section class="card studio" aria-label={tr('Résumé preview')}>
 	<DropZone
+		variant={loaded || progress ? 'compact' : 'hero'}
 		title={tr('Choose a résumé PDF')}
+		hint={tr('Up to 50 MB and 100 pages · Not saved to the shelf')}
+		action={tr('Choose PDF')}
 		accept={['application/pdf']}
 		multiple={false}
+		children={loaded || progress ? row : undefined}
 		onfiles={([file]: File[]) => {
 			if (file) void read({ name: file.name, type: file.type, blob: file });
 		}}
-	>
-		{#snippet children(choose)}
-			<div class="picker" class:empty={!loaded && !progress}>
-				{#if progress}
-					<span role="status">{tr(progress)}</span>
-					<Button
-						onclick={() => {
-							clear();
-							error = 'Cancelled. Choose another PDF when ready.';
-						}}
-					>
-						{tr('Cancel')}
-					</Button>
-				{:else}
-					<div class="name">
-						<h2 tabindex="-1" bind:this={heading}>
-							{loaded?.name ?? tr('Drop your résumé PDF here')}
-						</h2>
-						{#if !loaded}
-							<p class="muted">{tr('Up to 50 MB and 100 pages · Not saved to the shelf')}</p>
-						{/if}
-					</div>
-					<div class="row">
-						<Button icon="folder-open" variant="primary" onclick={choose}>
-							{loaded ? tr('Check revised PDF') : tr('Choose PDF')}
-						</Button>
-						{#if loaded}<Button variant="ghost" icon="x" onclick={clear}>{tr('Clear')}</Button>{/if}
-					</div>
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+	/>
 	{#if error}<p class="warning" role="alert">{tr(error)}</p>{/if}
 	{#if loaded && current}
 		<div class="row spread">
@@ -287,12 +286,6 @@
 	}
 	.picker {
 		padding: var(--s-3);
-	}
-	.empty {
-		flex-direction: column;
-		padding: var(--s-6) var(--s-3);
-		text-align: center;
-		gap: var(--s-4);
 	}
 	.name {
 		overflow-wrap: anywhere;

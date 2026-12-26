@@ -197,8 +197,9 @@ test('composites transparent GIF patches and exports the original full pixels to
 	}
 	await page.getByRole('button', { name: 'Next frame' }).click();
 	await expect(panel).toContainText('Original delay: 0 ms');
-	await page.getByRole('button', { name: 'Try a practice puzzle' }).click();
+	await page.getByRole('button', { name: 'Clear', exact: true }).click();
 	expect(await active()).toBe(0);
+	await page.getByRole('button', { name: 'Try a practice puzzle' }).click();
 	await expect(panel).toContainText('Letter S');
 	await page.getByRole('button', { name: 'Play once' }).press('Enter');
 	await expect(panel).toContainText('Letter N');
@@ -268,12 +269,13 @@ test(
 		await choose(main, 'Local image viewer');
 		await expect(page.locator('canvas[aria-label="local-proof.png"]')).toBeVisible();
 		await page.reload();
-		await expect(page.getByText('Drop or paste images', { exact: true })).toBeVisible();
+		await expect(page.getByText('Add images', { exact: true })).toBeVisible();
 		await expect(page.locator('.publishing canvas')).toHaveCount(0);
 		await page.goto('./');
 		await pick.setInputFiles({ name: 'local-proof.gif', mimeType: 'image/gif', buffer: patches() });
 		await choose(main, 'GIF frame explorer');
 		await expect(page.getByRole('heading', { name: 'Frame 1 of 4' })).toBeVisible();
+		await page.getByRole('button', { name: 'Clear', exact: true }).click();
 		await page.getByRole('button', { name: 'Try a practice puzzle' }).click();
 		await page.getByRole('button', { name: 'Next frame' }).click();
 		await expect(page).toHaveURL(/\/tools\/gif-frame-explorer$/);

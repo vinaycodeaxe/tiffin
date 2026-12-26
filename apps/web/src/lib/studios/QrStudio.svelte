@@ -541,17 +541,20 @@
 				<DropZone
 					onfiles={(f: File[]) => void scanFiles(f)}
 					accept={['image/*']}
-					title={tr('Drop a photo or screenshot of a code')}
+					variant={found.length ? 'compact' : 'hero'}
+					title={tr('Add a picture')}
 					hint={tr('QR, Data Matrix, Aztec, PDF417 and common barcodes')}
 					paste
-				/>
-				<div class="actions">
-					{#if camera}
-						<Button icon="square" onclick={stopCamera}>{tr('Stop camera')}</Button>
-					{:else}
-						<Button icon="scan-text" onclick={startCamera}>{tr('Use camera')}</Button>
-					{/if}
-				</div>
+				>
+					{#snippet alternate()}
+						{@const size = found.length ? 'md' : 'lg'}
+						{#if camera}
+							<Button {size} icon="square" onclick={stopCamera}>{tr('Stop camera')}</Button>
+						{:else}
+							<Button {size} icon="scan-text" onclick={startCamera}>{tr('Use camera')}</Button>
+						{/if}
+					{/snippet}
+				</DropZone>
 				{#if camera}
 					<video bind:this={video} class="cam" playsinline muted></video>
 				{/if}
@@ -699,7 +702,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	input[type='color'] {
 		width: 100%;
@@ -708,9 +710,6 @@
 		border-radius: var(--r-input);
 		background: var(--surface);
 		padding: 4px;
-	}
-	input[type='range'] {
-		accent-color: var(--primary);
 	}
 	.style {
 		border-top: 1px solid var(--line);

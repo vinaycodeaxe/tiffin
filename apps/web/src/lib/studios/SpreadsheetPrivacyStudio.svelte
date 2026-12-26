@@ -55,10 +55,14 @@
 	}
 </script>
 
-<PrivacyPanel label={tr('Workbook review')} onclear={() => clear()}>
+<PrivacyPanel
+	label={tr('Workbook review')}
+	onclear={counts || busy || error ? () => clear() : undefined}
+>
 	<PrivateFile
 		{takeFiles}
-		title={tr('Drop an XLSX workbook')}
+		variant={counts || busy ? 'compact' : 'hero'}
+		title={counts ? tr('Choose another file') : tr('Add a {formats} file', { formats: '.xlsx' })}
 		hint={tr('Up to {limit} MiB. No edits, formula evaluation or external connections.', { limit })}
 		accept={['.xlsx', OFFICE_TYPES.xlsx]}
 		onfile={review}

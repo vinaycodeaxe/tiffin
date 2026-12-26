@@ -11,6 +11,8 @@
 	let {
 		kind,
 		title,
+		first = false,
+		main,
 		choose,
 		replace,
 		remove,
@@ -31,6 +33,9 @@
 		kind: 'video' | 'audio';
 		/** What this is, as a heading and as the name of the drop area and the player. */
 		title: string;
+		/** Adding it is a step of the tool, not something extra: until then, this is a big drop area. */
+		first?: boolean;
+		main?: boolean;
 		choose: string;
 		replace: string;
 		remove?: string;
@@ -68,8 +73,24 @@
 	});
 </script>
 
+{#snippet row(pick: () => void)}
+	<div class="row pick">
+		<Button icon="folder-open" {disabled} onclick={pick}>{file ? replace : choose}</Button>
+		<span class="hint">
+			{#if file}
+				<strong dir="auto">{file.name}</strong>{facts ? ` · ${facts}` : ''}
+			{:else}
+				{hint}
+			{/if}
+		</span>
+		{#if file && onremove && remove}
+			<Button icon="x" variant="ghost" {disabled} onclick={onremove}>{remove}</Button>
+		{/if}
+	</div>
+{/snippet}
+
 <div class="card panel">
-	<h2>{title}</h2>
+	{#if file || !first}<h2>{title}</h2>{/if}
 	{#if file && url && !unplayable}
 		{#if kind === 'video'}
 			<div class="screen">
@@ -110,30 +131,19 @@
 	<DropZone
 		{accept}
 		multiple={false}
+		variant={first && !file ? 'hero' : 'compact'}
 		{title}
+		{hint}
+		{main}
+		action={choose}
+		children={first && !file ? undefined : row}
 		onfiles={(files: File[]) => {
 			if (disabled) return;
 			rejected = '';
 			onfile(picked(files[0]!));
 		}}
 		onreject={(message: string) => (rejected = message)}
-	>
-		{#snippet children(pick)}
-			<div class="row pick">
-				<Button icon="folder-open" {disabled} onclick={pick}>{file ? replace : choose}</Button>
-				<span class="hint">
-					{#if file}
-						<strong dir="auto">{file.name}</strong>{facts ? ` · ${facts}` : ''}
-					{:else}
-						{hint}
-					{/if}
-				</span>
-				{#if file && onremove && remove}
-					<Button icon="x" variant="ghost" {disabled} onclick={onremove}>{remove}</Button>
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+	/>
 	{#if rejected || error}<p role="alert">{tr(rejected || error)}</p>{/if}
 	{#if file}{@render tools?.()}{/if}
 </div>

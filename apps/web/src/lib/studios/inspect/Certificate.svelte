@@ -48,6 +48,8 @@
 	let { takeFiles, maxFiles }: { takeFiles: () => TFile[]; maxFiles: number } = $props();
 	const downloads = studioDownloads();
 	let text = $state('');
+	/** A file or the sample has been here, so adding a file is no longer what to do first. */
+	let started = $state(false);
 	let items = $state.raw<Certificate[]>([]);
 	let chain = $state.raw<Chain | null>(null);
 	let prints = $state.raw<Prints[]>([]);
@@ -119,6 +121,7 @@
 	}
 	async function open(files: { name: string; blob: Blob }[]) {
 		clear();
+		started = true;
 		const id = current;
 		try {
 			if (files.length > maxFiles) throw new ToolError('Choose fewer files at a time.');
@@ -306,14 +309,30 @@
 			.slice(0, 60) || 'certificate';
 </script>
 
-<PrivacyPanel label={tr('Read a certificate')} onclear={() => clear()}>
+<PrivacyPanel
+	label={tr('Read a certificate')}
+	onclear={text || started || error || privateKey
+		? () => {
+				clear();
+				started = false;
+			}
+		: undefined}
+>
 	<DropZone
-		title={tr('Drop certificate files')}
+		variant={started ? 'compact' : 'hero'}
+		main={!text && !items.length}
+		title={started ? tr('Choose another file') : tr('Add certificate files')}
 		hint={tr('.pem, .crt, .cer, .der, .csr or .p7b, up to 2 MB. No website is contacted.')}
 		accept={['.pem', '.crt', '.cer', '.der', '.csr', '.req', '.p7b', '.p7c', '.txt']}
 		paste
 		onfiles={(files: File[]) => open(files.map((f) => ({ name: f.name, blob: f })))}
 		onreject={(message: string) => clear(message)}
+		onsample={started || text
+			? undefined
+			: () => {
+					started = true;
+					typed(SAMPLE);
+				}}
 	/>
 	<label class="task-field">
 		{tr('Or paste a certificate or signing request')}
@@ -328,11 +347,6 @@
 			placeholder="-----BEGIN CERTIFICATE-----"
 			bind:value={() => text, typed}></textarea>
 	</label>
-	{#if !text && !items.length}
-		<div class="task-actions">
-			<Button icon="play" onclick={() => typed(SAMPLE)}>{tr('Try a sample')}</Button>
-		</div>
-	{/if}
 	{#if privateKey}
 		<div class="secret" role="alert">
 			<Icon name="key-round" size={20} />

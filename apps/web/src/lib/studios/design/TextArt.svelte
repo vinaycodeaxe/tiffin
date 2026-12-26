@@ -58,72 +58,75 @@
 </script>
 
 <Workspace>
-	<StillPicker {source} {accept} label={tr('image')} />
-	<p class="hint">
-		{tr('{value}. Transparency is placed over white. Keep line wrapping off in your text editor.', {
-			value: limits()
-		})}
-	</p>
-	<div class="split">
-		<section class="card panel" aria-label={tr('Monospaced preview')}>
-			<h2>{tr('Text art')}</h2>
-			{#if error}
-				<p role="alert">{tr(error)}</p>
-			{:else if size && !('error' in size) && text}
-				<TextOutput
-					label={tr('{columns} characters × {rows} lines', {
-						columns: size.columns,
-						rows: size.rows
-					})}
-					format="TXT"
-					name="image-art.txt"
-					{text}
-				/>
-			{:else}
-				<p class="hint">{tr('Choose an image to preview the text.')}</p>
-			{/if}
-		</section>
-		<section class="card panel" aria-label={tr('Text settings')}>
-			<label>
-				{tr('Width in characters')}<input
-					class="input"
-					type="number"
-					min="8"
-					max="240"
-					bind:value={columns}
-				/>
-			</label>
-			<label>
-				{tr('Character palette')}
-				<select class="input" bind:value={palette}>
-					<option value="@%#*+=-:. ">{tr('ASCII · ten shades')}</option>
-					<option value="█▓▒░ ">{tr('Blocks')}</option><option value="10">{tr('Binary')}</option>
-					<option value="">{tr('Custom ASCII')}</option>
-				</select>
-			</label>
-			{#if !palette}
+	<StillPicker {source} {accept} label={tr('image')} title={tr('Add a picture')} />
+	{#if source.image}
+		<p class="hint">
+			{tr(
+				'{value}. Transparency is placed over white. Keep line wrapping off in your text editor.',
+				{ value: limits() }
+			)}
+		</p>
+		<div class="split">
+			<section class="card panel" aria-label={tr('Monospaced preview')}>
+				<h2>{tr('Text art')}</h2>
+				{#if error}
+					<p role="alert">{tr(error)}</p>
+				{:else if size && !('error' in size) && text}
+					<TextOutput
+						label={tr('{columns} characters × {rows} lines', {
+							columns: size.columns,
+							rows: size.rows
+						})}
+						format="TXT"
+						name="image-art.txt"
+						{text}
+					/>
+				{:else}
+					<p class="hint">{tr('Choose an image to preview the text.')}</p>
+				{/if}
+			</section>
+			<section class="card panel" aria-label={tr('Text settings')}>
 				<label>
-					{tr('Dark to light')}<input
-						dir="ltr"
-						class="input mono"
-						maxlength="32"
-						spellcheck="false"
-						autocomplete="off"
-						bind:value={custom}
+					{tr('Width in characters')}<input
+						class="input"
+						type="number"
+						min="8"
+						max="240"
+						bind:value={columns}
 					/>
 				</label>
-			{/if}
-			<label>
-				{tr('Contrast · {contrast}%', { contrast })}<input
-					type="range"
-					min="25"
-					max="300"
-					bind:value={contrast}
-				/>
-			</label>
-			<label class="check">
-				<input type="checkbox" bind:checked={inverse} />{tr('Reverse shades')}
-			</label>
-		</section>
-	</div>
+				<label>
+					{tr('Character palette')}
+					<select class="input" bind:value={palette}>
+						<option value="@%#*+=-:. ">{tr('ASCII · ten shades')}</option>
+						<option value="█▓▒░ ">{tr('Blocks')}</option><option value="10">{tr('Binary')}</option>
+						<option value="">{tr('Custom ASCII')}</option>
+					</select>
+				</label>
+				{#if !palette}
+					<label>
+						{tr('Dark to light')}<input
+							dir="ltr"
+							class="input mono"
+							maxlength="32"
+							spellcheck="false"
+							autocomplete="off"
+							bind:value={custom}
+						/>
+					</label>
+				{/if}
+				<label>
+					{tr('Contrast · {contrast}%', { contrast })}<input
+						type="range"
+						min="25"
+						max="300"
+						bind:value={contrast}
+					/>
+				</label>
+				<label class="check">
+					<input type="checkbox" bind:checked={inverse} />{tr('Reverse shades')}
+				</label>
+			</section>
+		</div>
+	{/if}
 </Workspace>

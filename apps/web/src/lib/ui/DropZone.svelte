@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { uiLabel } from '@tiffin/core';
 	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { keepFocus } from '#lib/focus.js';
 	import { keys } from '#lib/keys.svelte.js';
 	import type { Snippet } from 'svelte';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -23,6 +24,12 @@
 		paste?: boolean;
 		/** Its number, where adding files is one of the page's steps. */
 		step?: number;
+		/** What the button says, instead of “Choose files”. */
+		action?: string;
+		/** Whether it's the page's main button. In a hero it is, unless something else comes next. */
+		main?: boolean;
+		/** Offers “Try a sample” next to it. */
+		onsample?: () => void;
 		/** Folder-aware studios need the original entries, including read errors. */
 		ontransfer?: (data: DataTransfer) => void;
 		/** Custom drop surface with the same file picker, drag and paste handling. */
@@ -41,11 +48,14 @@
 		hint,
 		paste = false,
 		step,
+		action,
+		main,
+		onsample,
 		ontransfer,
 		children,
 		alternate
 	}: Props = $props();
-	/** Without a hint of its own, the zone says what else works here. Touch screens can only choose. */
+	/** What else works here with a mouse and a keyboard. Touch screens can only choose. */
 	const ways = $derived.by(() => {
 		const combo = keys.combo('V');
 		if (!combo) return '';
@@ -56,6 +66,13 @@
 	let plop = $state(false);
 	let depth = 0;
 	let input: HTMLInputElement | undefined = $state();
+	let zone: HTMLElement | undefined = $state();
+
+	// The button is often another one once there's a file. Keep the keyboard on it.
+	$effect.pre(() => {
+		void [variant, children, alternate, onsample];
+		if (zone?.contains(document.activeElement)) void keepFocus(() => zone?.querySelector('button'));
+	});
 
 	const acceptAttr = $derived(accept.filter((a) => a !== '*/*').join(','));
 	const choose = () => {
@@ -176,6 +193,7 @@
 		if (!depth) over = false;
 	}}
 	{ondrop}
+	bind:this={zone}
 >
 	{#if children}
 		{@render children(choose)}
@@ -189,22 +207,28 @@
 					{#if step}<span class="step-n" aria-hidden="true">{step}</span>{/if}
 					{title ?? (over ? tr('Drop to add') : tr('Drop files here'))}
 				</p>
-				<p class="hint" class:ways={hint === undefined}>{hint ?? ways}</p>
+				{#if hint}<p class="hint">{hint}</p>{/if}
+				{#if !hint || variant === 'hero'}<p class="hint ways">{ways}</p>{/if}
 			</div>
 			{#snippet picker()}
 				<Button
-					variant={variant === 'hero' ? 'primary' : 'secondary'}
+					variant={(main ?? variant === 'hero') ? 'primary' : 'secondary'}
 					size={variant === 'hero' ? 'lg' : 'md'}
 					icon="folder-open"
 					onclick={choose}
 				>
-					{tr('Choose files')}
+					{action ?? tr('Choose files')}
 				</Button>
 			{/snippet}
-			{#if alternate}
+			{#if alternate || onsample}
 				<div class="choices">
 					{@render picker()}
-					{@render alternate()}
+					{#if onsample}
+						<Button size={variant === 'hero' ? 'lg' : 'md'} icon="play" onclick={onsample}>
+							{tr('Try a sample')}
+						</Button>
+					{/if}
+					{@render alternate?.()}
 				</div>
 			{:else}
 				{@render picker()}
@@ -321,6 +345,18 @@
 		.hero .inner :global(.btn) {
 			inline-size: 100%;
 		}
+	}
+	/* A card around it has room of its own. */
+	@media (width >= 600px) {
+		:global(.card) .hero .inner {
+			gap: var(--s-4);
+			padding: var(--s-5) var(--s-4);
+		}
+	}
+	/* The main button turns quiet when something else comes next. Fading its text and background together loses
+	   contrast. */
+	.inner :global(.btn) {
+		transition-property: transform, border-color, box-shadow;
 	}
 	.over {
 		border-color: var(--accent);

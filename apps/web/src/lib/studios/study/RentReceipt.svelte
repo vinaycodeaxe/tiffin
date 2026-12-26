@@ -231,7 +231,6 @@
 		flex: none;
 		width: 24px;
 		height: 24px;
-		accent-color: var(--primary);
 	}
 	.note {
 		padding: var(--s-3);

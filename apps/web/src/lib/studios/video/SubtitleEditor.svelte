@@ -469,14 +469,15 @@
 			accept={TEXTS}
 			multiple={false}
 			paste
+			variant="hero"
 			title={tr('Open a subtitle file')}
 			hint={tr('SRT or VTT, up to 5 MB and {count} lines', { count: most })}
 			onfiles={(files: File[]) => void open(files.map(picked))}
 			onreject={fail}
+			onsample={sample}
 		>
 			{#snippet alternate()}
-				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
-				<Button icon="plus" onclick={start}>{tr('Start new subtitles')}</Button>
+				<Button size="lg" icon="plus" onclick={start}>{tr('Start new subtitles')}</Button>
 			{/snippet}
 		</DropZone>
 		{#if error}<p role="alert">{tr(error)}</p>{/if}

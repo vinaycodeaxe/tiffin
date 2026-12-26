@@ -172,16 +172,11 @@
 				)}
 			</p>
 		{/if}
-		{#if !video && !music && !job.busy}
-			<div class="row">
-				<Button icon="play" onclick={() => queue(sample)}>{tr('Try a sample')}</Button>
-				<span class="hint">{tr('A short video and an original tune')}</span>
-			</div>
-		{/if}
 		<div class="pair">
 			<Clip
+				first
 				kind="video"
-				title={tr('Video')}
+				title={video ? tr('Video') : tr('Add a video')}
 				choose={tr('Choose video')}
 				replace={tr('Replace video')}
 				hint={tr('MP4, MOV, WebM or MKV up to {limit} MB', { limit })}
@@ -219,6 +214,8 @@
 				{/snippet}
 			</Clip>
 			<Clip
+				first
+				main={!!video}
 				kind="audio"
 				title={tr('Music or voice')}
 				choose={tr('Choose music')}
@@ -251,6 +248,12 @@
 				{/snippet}
 			</Clip>
 		</div>
+		{#if !video && !music && !job.busy}
+			<div class="row">
+				<Button icon="play" onclick={() => queue(sample)}>{tr('Try a sample')}</Button>
+				<span class="hint">{tr('A short video and an original tune')}</span>
+			</div>
+		{/if}
 		{#if video && music}
 			<section class="card panel" aria-label={tr('Sound settings')}>
 				<h2>{tr('Sound settings')}</h2>

@@ -243,19 +243,19 @@
 	<section id="mail-file" class="card pane" aria-label={tr('Email file')} tabindex="-1">
 		<PrivateFile
 			{takeFiles}
+			variant={message ? 'compact' : 'hero'}
 			title={message ? tr('Open another email') : tr('Add an .eml or .msg file')}
 			hint={tr('Nothing is saved or remembered')}
 			accept={['.eml', '.emlx', '.msg', ...accept]}
 			onfile={(file: TFile) => read(file)}
 			onreject={(text: string) => (refused = text)}
+			onsample={message ? undefined : () => read(emailSample())}
 		/>
-		<div class="actions">
-			{#if message}
+		{#if message}
+			<div class="actions">
 				<Button variant="ghost" icon="x" onclick={close}>{tr('Close')}</Button>
-			{:else}
-				<Button icon="play" onclick={() => read(emailSample())}>{tr('Try a sample')}</Button>
-			{/if}
-		</div>
+			</div>
+		{/if}
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
 	</section>

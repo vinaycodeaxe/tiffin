@@ -300,60 +300,64 @@
 <DataDesk single={!chosen.before && !chosen.after}>
 	<section class="card pane" aria-labelledby="compare-files">
 		<h2 id="compare-files" tabindex="-1">{tr('Tables to compare')}</h2>
-		{#each sides as { side, label, drop } (side)}
-			{@const now = chosen[side]}
-			{@const info = now?.sheets[now.sheet]}
-			{@const from = other(side)}
-			<div class="side">
-				<h3>{tr(label)}</h3>
-				{#if now && info}
-					<div class="name">
-						<strong><bdi>{now.name}</bdi></strong>
-						<Button
-							size="sm"
-							variant="ghost"
-							icon="x"
-							aria-label={tr('Remove {name}', { name: now.name })}
-							onclick={() => {
-								letGo(side);
-								void focusOn('compare-files');
-							}}
+		<div class="sides">
+			{#each sides as { side, label, drop } (side)}
+				{@const now = chosen[side]}
+				{@const info = now?.sheets[now.sheet]}
+				{@const from = other(side)}
+				<div class="side">
+					{#if now && info}
+						<h3>{tr(label)}</h3>
+						<div class="name">
+							<strong><bdi>{now.name}</bdi></strong>
+							<Button
+								size="sm"
+								variant="ghost"
+								icon="x"
+								aria-label={tr('Remove {name}', { name: now.name })}
+								onclick={() => {
+									letGo(side);
+									void focusOn('compare-files');
+								}}
+							/>
+						</div>
+						<SheetChoice
+							sheets={now.sheets}
+							sheet={now.sheet}
+							of={now.name}
+							onpick={(sheet: number, header: number) => pick(side, sheet, header)}
 						/>
-					</div>
-					<SheetChoice
-						sheets={now.sheets}
-						sheet={now.sheet}
-						of={now.name}
-						onpick={(sheet: number, header: number) => pick(side, sheet, header)}
-					/>
-					<p class="hint muted">
-						{rowCount(info.rows)}
-					</p>
-					{#if info.hiddenRows || info.hiddenColumns}
-						<p class="hint">
-							{tr('Hidden rows ({rows}) and hidden columns ({columns}) are compared too.', {
-								rows: info.hiddenRows.toLocaleString(),
-								columns: info.hiddenColumns.toLocaleString()
-							})}
+						<p class="hint muted">
+							{rowCount(info.rows)}
 						</p>
+						{#if info.hiddenRows || info.hiddenColumns}
+							<p class="hint">
+								{tr('Hidden rows ({rows}) and hidden columns ({columns}) are compared too.', {
+									rows: info.hiddenRows.toLocaleString(),
+									columns: info.hiddenColumns.toLocaleString()
+								})}
+							</p>
+						{/if}
+					{:else}
+						<DropZone
+							accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
+							paste={side === 'before' ? !chosen.before : !!chosen.before}
+							onreject={(message: string) => (refused = message)}
+							onfiles={(files: File[]) => add(files.map(picked), side)}
+							variant="hero"
+							main={side === 'before' || !!chosen.before}
+							title={tr(drop)}
+							hint={tr('Excel, ODS or CSV')}
+						/>
+						{#if from && from.sheets.length > 1}
+							<Button size="sm" icon="layers" onclick={() => sameBook(from, side)}>
+								{tr('Use another sheet of {name}', { name: from.name })}
+							</Button>
+						{/if}
 					{/if}
-				{:else}
-					<DropZone
-						accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
-						paste={side === 'before' ? !chosen.before : !!chosen.before}
-						onreject={(message: string) => (refused = message)}
-						onfiles={(files: File[]) => add(files.map(picked), side)}
-						title={tr(drop)}
-						hint={tr('Excel, ODS or CSV')}
-					/>
-					{#if from && from.sheets.length > 1}
-						<Button size="sm" icon="layers" onclick={() => sameBook(from, side)}>
-							{tr('Use another sheet of {name}', { name: from.name })}
-						</Button>
-					{/if}
-				{/if}
-			</div>
-		{/each}
+				</div>
+			{/each}
+		</div>
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
 		<TaskStatus task={looking} oncancel={() => worker.cancel()} />
@@ -583,8 +587,14 @@
 </DataDesk>
 
 <style>
+	.sides {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+		gap: var(--s-4);
+	}
 	.side {
 		display: grid;
+		align-content: start;
 		gap: var(--s-2);
 		min-width: 0;
 	}

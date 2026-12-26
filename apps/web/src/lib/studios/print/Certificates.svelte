@@ -322,19 +322,11 @@
 					most={MAX_ROWS}
 					label={tr('Names, or a table with a column for each detail')}
 					placeholder={names}
+					example={exampleList}
 					bind:text
 					onrows={(next: string[][]) => (rows = next)}
 					onnew={() => (choice = undefined)}
-				>
-					{#snippet children(start: (text: string) => void)}
-						<Button icon="play" onclick={() => start(exampleList)}>{tr('Try a sample')}</Button>
-						{#if text}
-							<Button variant="ghost" icon="x" onclick={() => start('')}>
-								{tr('Clear list')}
-							</Button>
-						{/if}
-					{/snippet}
-				</ListInput>
+				/>
 			</div>
 			<div class="fields" class:unread={!list}>
 				{#if list}
@@ -425,9 +417,7 @@
 			<DropZone
 				accept={['application/pdf', ...pictureTypes]}
 				multiple={false}
-				title={art
-					? tr('Using {name}', { name: art.name })
-					: tr('Drop your certificate as a picture or PDF')}
+				title={art ? tr('Using {name}', { name: art.name }) : tr('Choose a picture or PDF')}
 				hint={tr('Leave space on it for the texts you’ll add here')}
 				onfiles={([file]: File[]) => file && void openOwn(picked(file))}
 				onreject={(message: string) => (artError = message)}

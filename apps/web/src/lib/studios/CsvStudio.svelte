@@ -206,12 +206,13 @@
 			paste
 			multiple={false}
 			variant="hero"
-			title={tr('Drop a CSV, TSV, Excel or JSON file')}
+			title={tr('Add CSV, Excel or JSON')}
 			hint={tr('Opens instantly — sort, filter and profile millions of cells on this device')}
-		/>
-		<div class="row center">
-			<Button variant="ghost" icon="table" onclick={sample}>{tr('Try with sample data')}</Button>
-		</div>
+		>
+			{#snippet alternate()}
+				<Button size="lg" icon="table" onclick={sample}>{tr('Try with sample data')}</Button>
+			{/snippet}
+		</DropZone>
 		{#if loading}<div class="row center">
 				<span role="status">{tr('Reading…')}</span><Button onclick={clear}>{tr('Cancel')}</Button>
 			</div>{/if}

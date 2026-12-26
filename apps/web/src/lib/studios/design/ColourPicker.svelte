@@ -95,6 +95,7 @@
 		return averageColour(probe.getImageData(0, 0, width, height).data);
 	});
 	const colour = $derived(screen ?? picked);
+	const first = $derived(!image && !loading && !colour);
 	const formats = $derived(
 		colour && [
 			{ label: 'HEX', value: toHex(colour) },
@@ -393,49 +394,54 @@
 	});
 </script>
 
+{#snippet others()}
+	{@const size = first ? 'lg' : 'md'}
+	{#if !image && !loading}
+		<Button {size} icon="play" onclick={trySample}>{tr('Try a sample picture')}</Button>
+	{/if}
+	{#if Eye}
+		<Button {size} icon="pipette" onclick={fromScreen}>{tr('Pick from the screen')}</Button>
+	{/if}
+{/snippet}
+
+{#snippet row(choosePicture: () => void)}
+	<div class="row intake">
+		<Button icon="image-plus" onclick={choosePicture}>
+			{image ? tr('Replace picture') : tr('Open a picture')}
+		</Button>
+		{@render others()}
+		<span role="status" class="hint">
+			{#if loading}
+				{tr('Opening…')}
+			{:else if image}
+				{sample ? tr('Sample') : name} · {image.width} × {image.height} px
+			{:else}
+				<span class="with-mouse">{tr('Drop or paste here')}</span>
+			{/if}
+		</span>
+		{#if image || loading || error}
+			<Button size="sm" variant="ghost" icon="x" onclick={clear}>
+				{loading ? tr('Cancel') : tr('Clear')}
+			</Button>
+		{/if}
+	</div>
+{/snippet}
+
 <Workspace>
 	<DropZone
 		{accept}
 		paste
-		title={tr('Picture')}
+		variant={first ? 'hero' : 'compact'}
+		title={first ? tr('Add a picture') : tr('Picture')}
+		action={tr('Open a picture')}
+		children={first ? undefined : row}
+		alternate={others}
 		onfiles={open}
 		onreject={(message: string) => {
 			clear();
 			error = message;
 		}}
-	>
-		{#snippet children(choosePicture)}
-			<div class="row intake">
-				<Button
-					icon="image-plus"
-					variant={colour ? 'secondary' : 'primary'}
-					onclick={choosePicture}
-				>
-					{image ? tr('Replace picture') : tr('Open a picture')}
-				</Button>
-				{#if Eye}
-					<Button icon="pipette" onclick={fromScreen}>{tr('Pick from the screen')}</Button>
-				{/if}
-				{#if !image && !loading}
-					<Button icon="play" onclick={trySample}>{tr('Try a sample picture')}</Button>
-				{/if}
-				<span role="status" class="hint">
-					{#if loading}
-						{tr('Opening…')}
-					{:else if image}
-						{sample ? tr('Sample') : name} · {image.width} × {image.height} px
-					{:else}
-						{tr('Drop or paste here')}
-					{/if}
-				</span>
-				{#if image || loading || error}
-					<Button size="sm" variant="ghost" icon="x" onclick={clear}>
-						{loading ? tr('Cancel') : tr('Clear')}
-					</Button>
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+	/>
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	<LoadFailed bind:error={sampleError} onretry={trySample} />
 	{#if colour && formats}

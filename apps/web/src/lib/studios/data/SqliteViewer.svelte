@@ -274,14 +274,11 @@
 			paste
 			onreject={(message: string) => (refused = message)}
 			onfiles={(files: File[]) => add(files.map(picked))}
+			variant={info ? 'compact' : 'hero'}
 			title={info ? tr('Open another file') : tr('Add a .db or .sqlite file')}
 			hint={tr('With its -wal file, if there is one. Only read, never changed.')}
+			onsample={info ? undefined : sample}
 		/>
-		{#if !info}
-			<div class="actions">
-				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
-			</div>
-		{/if}
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
 		{#if info && file}

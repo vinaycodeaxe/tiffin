@@ -143,30 +143,27 @@
 	{/if}
 {/snippet}
 
-<PrivacyPanel label={tr('Clean a network recording')} onclear={() => clear()}>
+<PrivacyPanel
+	label={tr('Clean a network recording')}
+	onclear={source || error ? () => clear() : undefined}
+>
 	<PrivateFile
 		{takeFiles}
-		title={tr('Drop a HAR file')}
+		variant={source ? 'compact' : 'hero'}
+		title={source ? tr('Choose another file') : tr('Add a {formats} file', { formats: 'HAR' })}
 		hint={tr('Up to {limit}. Nothing is uploaded or saved.', { limit: formatBytes(HAR_LIMIT) })}
 		accept={['.har', '.json', 'application/har+json', 'application/json']}
 		onfile={open}
 		onreject={(message: string) => clear(message)}
-	/>
-	{#if !source}
-		<div class="task-actions">
-			<Button
-				icon="play"
-				onclick={() =>
+		onsample={source
+			? undefined
+			: () =>
 					open({
 						name: 'example.har',
 						type: 'application/har+json',
 						blob: new Blob([sampleHar()], { type: 'application/har+json' })
 					})}
-			>
-				{tr('Try a sample')}
-			</Button>
-		</div>
-	{/if}
+	/>
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if source}
 		<label class="choice">

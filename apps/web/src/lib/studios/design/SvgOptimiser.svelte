@@ -21,6 +21,8 @@
 		same: boolean;
 	};
 	let text = $state('');
+	/** A file or a comparison has been here, so adding a file is no longer what to do first. */
+	let started = $state(false);
 	let comparison = $state.raw<Comparison>();
 	let job = $state.raw<AbortController>();
 	let error = $state<UiMessage>('');
@@ -60,6 +62,7 @@
 
 	async function compare(file?: TFile) {
 		reset(file ? '' : text);
+		started = true;
 		const { signal } = (job = new AbortController());
 		try {
 			if (file) {
@@ -96,8 +99,10 @@
 	<PrivateFile
 		{takeFiles}
 		{accept}
-		title={tr('Choose a static SVG')}
-		hint={tr('Drop or paste one UTF-8 SVG · up to 512 KB')}
+		variant={started ? 'compact' : 'hero'}
+		main={!text.trim()}
+		title={started ? tr('Choose another file') : tr('Choose a static SVG')}
+		hint={tr('Use a non-empty UTF-8 SVG up to 512 KB.')}
 		onfile={compare}
 		onreject={(message: string) => reset('', message)}
 	/>
@@ -124,11 +129,25 @@
 				<span role="status">{tr('Comparing renders…')}</span>
 				<Button onclick={() => reset(text)}>{tr('Cancel')}</Button>
 			{:else}
-				<Button variant="primary" disabled={!text.trim()} onclick={() => compare()}>
+				<Button
+					variant={comparison ? 'secondary' : 'primary'}
+					disabled={!text.trim()}
+					onclick={() => compare()}
+				>
 					{tr('Optimise and compare')}
 				</Button>
 			{/if}
-			<Button icon="trash" onclick={() => reset()}>{tr('Clear SVG')}</Button>
+			{#if text || started || error}
+				<Button
+					icon="trash"
+					onclick={() => {
+						reset();
+						started = false;
+					}}
+				>
+					{tr('Clear SVG')}
+				</Button>
+			{/if}
 		</div>
 		{#if error}<p role="alert">{tr(error)}</p>{/if}
 	</section>

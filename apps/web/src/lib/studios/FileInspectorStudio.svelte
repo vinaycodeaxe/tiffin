@@ -37,10 +37,14 @@
 	}
 </script>
 
-<PrivacyPanel label={tr('File evidence')} onclear={() => clear()}>
+<PrivacyPanel
+	label={tr('File evidence')}
+	onclear={report || loading || error ? () => clear() : undefined}
+>
 	<PrivateFile
 		{takeFiles}
-		title={tr('Drop or paste a file')}
+		variant={report || loading ? 'compact' : 'hero'}
+		title={report ? tr('Choose another file') : tr('Open a file')}
 		hint={tr('Only the first 128 KiB are read, even for large files.')}
 		onfile={inspect}
 		onreject={clear}

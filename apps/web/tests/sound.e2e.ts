@@ -203,7 +203,7 @@ test(
 			.getByRole('region', { name: 'Related tools' })
 			.getByRole('link', { name: /^Media information report/ })
 			.click();
-		await expect(button(page, 'Choose media')).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Add audio or video' })).toBeVisible();
 		await expect(page.getByRole('region', { name: 'Media details' })).toHaveCount(0);
 		expect(
 			await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state]))
@@ -293,7 +293,7 @@ test('trims internal pauses from a paste and preserves margins on both channels'
 	page
 }) => {
 	await page.goto(trimmer);
-	await button(page, 'Choose audio').waitFor();
+	await page.getByRole('region', { name: 'Add a recording' }).waitFor();
 	await page.evaluate((base64) => {
 		const data = new DataTransfer();
 		const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -379,7 +379,7 @@ test('cancels a real render and rejects invalid or oversized replacements withou
 	await input(page).setInputFiles({ ...recording, buffer: Buffer.from('not audio') });
 	await expect(page.getByRole('alert')).toContainText(/read|process/);
 	await expect(button(page, 'Download WAV')).toHaveCount(0);
-	await page.getByRole('region', { name: 'Audio input' }).evaluate((target) => {
+	await page.getByRole('region', { name: 'Add a recording' }).evaluate((target) => {
 		const mb = new Blob([new Uint8Array(1_000_000)]);
 		const data = new DataTransfer();
 		data.items.add(new File(Array<Blob>(50).fill(mb), 'large.wav', { type: 'audio/wav' }));

@@ -20,37 +20,40 @@
 </script>
 
 <Workspace>
-	<StillPicker {source} {accept} label={tr('photo')} />
-	<p class="hint">
-		{tr('{value}. Replacing or clearing the photo also clears your edits.', { value: limits() })}
-	</p>
+	<StillPicker {source} {accept} label={tr('photo')} title={tr('Add a photo')} />
 	{#if source.image}
+		<p class="hint">
+			{tr('{value}. Replacing or clearing the photo also clears your edits.', { value: limits() })}
+		</p>
 		{#key source.image}
 			<PhotoEditor image={source.image} {format} />
 		{/key}
 	{/if}
-	<section class="card panel" aria-label={tr('Export settings')}>
-		<div class="row">
-			<label>
-				{tr('Flattened format')}
-				<select class="input" bind:value={format}>
-					<option value="png">{tr('PNG · lossless')}</option>
-					<option value="jpeg">{tr('JPEG · smaller')}</option>
-				</select>
-			</label>
-			<p class="hint">
-				{format === 'png'
-					? tr('Keep transparency and the exact preview pixels.')
-					: tr('White behind transparency. JPEG compression can change pixels.')}
-			</p>
-		</div>
-		<ToolSettings
-			tool="image.photo-editor"
-			label={tr('the export format')}
-			values={{ format }}
-			onrestore={(s: SafeSettings) => {
-				if (s.format === 'png' || s.format === 'jpeg') format = s.format;
-			}}
-		/>
-	</section>
+	<!-- Hidden, not removed: a saved format applies once, not again with every photo. -->
+	<div hidden={!source.image}>
+		<section class="card panel" aria-label={tr('Export settings')}>
+			<div class="row">
+				<label>
+					{tr('Flattened format')}
+					<select class="input" bind:value={format}>
+						<option value="png">{tr('PNG · lossless')}</option>
+						<option value="jpeg">{tr('JPEG · smaller')}</option>
+					</select>
+				</label>
+				<p class="hint">
+					{format === 'png'
+						? tr('Keep transparency and the exact preview pixels.')
+						: tr('White behind transparency. JPEG compression can change pixels.')}
+				</p>
+			</div>
+			<ToolSettings
+				tool="image.photo-editor"
+				label={tr('the export format')}
+				values={{ format }}
+				onrestore={(s: SafeSettings) => {
+					if (s.format === 'png' || s.format === 'jpeg') format = s.format;
+				}}
+			/>
+		</section>
+	</div>
 </Workspace>

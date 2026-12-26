@@ -156,7 +156,8 @@
 		<DropZone
 			{accept}
 			paste
-			title={frames.length ? tr('Add more stills') : tr('Drop or paste stills')}
+			variant={frames.length ? 'compact' : 'hero'}
+			title={frames.length ? tr('Add more stills') : tr('Add images')}
 			hint={tr('2–{maxGifFrames} frames · {gifMB} MB combined', { maxGifFrames, gifMB })}
 			onfiles={append}
 			onreject={(message: string) => {
@@ -168,17 +169,16 @@
 	<p class="hint">
 		{tr('{value}. Preview thumbnails are limited to 128 px.', { value: limits() })}
 	</p>
-	<div class="split">
-		<section class="card panel" aria-label={tr('Frame sequence')}>
-			<div class="row between">
-				<h2>{tr('Frames ({count})', { count: frames.length })}</h2>
-				{#if frames.length || error}
+	<!-- Hidden, not removed: a saved choice applies once, not again with every set of frames. -->
+	<div hidden={!frames.length}>
+		<div class="split">
+			<section class="card panel" aria-label={tr('Frame sequence')}>
+				<div class="row between">
+					<h2>{tr('Frames ({count})', { count: frames.length })}</h2>
 					<Button size="sm" variant="ghost" icon="x" disabled={!!job} onclick={() => change([])}>
 						{tr('Clear all')}
 					</Button>
-				{/if}
-			</div>
-			{#if frames.length}
+				</div>
 				<p class="hint">
 					{tr(
 						'Delays in milliseconds · 20 to 10,000 in steps of 10. Some viewers play fast frames more slowly.'
@@ -235,98 +235,110 @@
 						</li>
 					{/each}
 				</ol>
-			{:else}
-				<p>{tr('Choose at least two still images. You can add them together or one at a time.')}</p>
-			{/if}
-		</section>
-		<section class="card panel output" aria-label={tr('GIF output')}>
-			<h2>{tr('Animation')}</h2>
-			<label>
-				{tr('Maximum side')}
-				<select
-					class="input"
-					disabled={!!job}
-					value={side}
-					onchange={(e) => {
-						change();
-						side = Number(e.currentTarget.value);
-					}}
-				>
-					{#each [320, 640, 1024] as pixels (pixels)}
-						<option value={pixels}>{pixels} px</option>
-					{/each}
-				</select>
-			</label>
-			<p class="hint">
-				{tr(
-					'The first frame sets the shape. Other images fit without cropping. Padding and transparent areas become white.'
-				)}
-			</p>
-			<label class="check">
-				<input
-					type="checkbox"
-					disabled={!!job}
-					checked={loop}
-					onchange={(e) => {
-						change();
-						loop = e.currentTarget.checked;
-					}}
-				/>
-				{tr('Loop forever')}
-			</label>
-			{#if 'error' in plan}
-				{#if frames.length > 1}<p role="alert">{plan.error}</p>{/if}
-			{:else}
-				<p class="mono">
-					{tr('{width} × {height} px · {value} s · {value2}', {
-						width: plan.width,
-						height: plan.height,
-						value: plan.duration / 1000,
-						value2: loop ? tr('repeats') : tr('plays once')
-					})}
-				</p>
-			{/if}
-			{#if job}
-				<Button onclick={cancel} icon="x">{tr('Cancel')}</Button>
-			{:else if gif}
-				<PrivateDownload file={gif} label={tr('Download GIF')} />
-				{#if preview}
-					<Button icon="square" onclick={stopPreview}>{tr('Stop preview')}</Button>
-					<div class="stage">
-						<img
-							src={preview}
-							alt={tr('Animated preview of the selected frames')}
-							onerror={() => {
-								stopPreview();
-								error = 'This browser could not play the GIF preview.';
-							}}
-						/>
-					</div>
-				{:else}
-					<Button
-						icon="play"
-						onclick={() => {
-							if (gif) preview = URL.createObjectURL(gif.blob);
+				{#if frames.length === 1}
+					<p>
+						{tr('Choose at least two still images. You can add them together or one at a time.')}
+					</p>
+				{/if}
+			</section>
+			<section class="card panel output" aria-label={tr('GIF output')}>
+				<h2>{tr('Animation')}</h2>
+				<label>
+					{tr('Maximum side')}
+					<select
+						class="input"
+						disabled={!!job}
+						value={side}
+						onchange={(e) => {
+							change();
+							side = Number(e.currentTarget.value);
 						}}
 					>
-						{tr('Play preview')}
+						{#each [320, 640, 1024] as pixels (pixels)}
+							<option value={pixels}>{pixels} px</option>
+						{/each}
+					</select>
+				</label>
+				<p class="hint">
+					{tr(
+						'The first frame sets the shape. Other images fit without cropping. Padding and transparent areas become white.'
+					)}
+				</p>
+				<label class="check">
+					<input
+						type="checkbox"
+						disabled={!!job}
+						checked={loop}
+						onchange={(e) => {
+							change();
+							loop = e.currentTarget.checked;
+						}}
+					/>
+					{tr('Loop forever')}
+				</label>
+				{#if 'error' in plan}
+					{#if frames.length > 1}<p role="alert">{plan.error}</p>{/if}
+				{:else}
+					<p class="mono">
+						{tr('{width} × {height} px · {value} s · {value2}', {
+							width: plan.width,
+							height: plan.height,
+							value: plan.duration / 1000,
+							value2: loop ? tr('repeats') : tr('plays once')
+						})}
+					</p>
+				{/if}
+				{#if job}
+					<Button onclick={cancel} icon="x">{tr('Cancel')}</Button>
+				{:else if gif}
+					<PrivateDownload file={gif} label={tr('Download GIF')} />
+					{#if preview}
+						<Button icon="square" onclick={stopPreview}>{tr('Stop preview')}</Button>
+						<div class="stage">
+							<img
+								src={preview}
+								alt={tr('Animated preview of the selected frames')}
+								onerror={() => {
+									stopPreview();
+									error = 'This browser could not play the GIF preview.';
+								}}
+							/>
+						</div>
+					{:else}
+						<Button
+							icon="play"
+							onclick={() => {
+								if (gif) preview = URL.createObjectURL(gif.blob);
+							}}
+						>
+							{tr('Play preview')}
+						</Button>
+					{/if}
+				{:else}
+					<Button variant="primary" icon="film" onclick={make} disabled={'error' in plan}>
+						{tr('Make GIF')}
 					</Button>
 				{/if}
-			{:else}
-				<Button variant="primary" icon="film" onclick={make} disabled={'error' in plan}>
-					{tr('Make GIF')}
-				</Button>
-			{/if}
-			<p role="status">{tr(status)}</p>
-			{#if error}<p role="alert">{tr(error)}</p>{/if}
-			<ToolSettings
-				tool="image.to-gif"
-				label={tr('looping')}
-				values={{ loop }}
-				onrestore={(s: SafeSettings) => (loop = s.loop ?? loop)}
-			/>
-		</section>
+				<p role="status">{tr(status)}</p>
+				{#if error}<p role="alert">{tr(error)}</p>{/if}
+				<ToolSettings
+					tool="image.to-gif"
+					label={tr('looping')}
+					values={{ loop }}
+					onrestore={(s: SafeSettings) => (loop = s.loop ?? loop)}
+				/>
+			</section>
+		</div>
 	</div>
+	{#if !frames.length}
+		{#if job || status}
+			<div class="row">
+				<p role="status">{tr(status)}</p>
+				{#if job}<Button onclick={cancel} icon="x">{tr('Cancel')}</Button>{/if}
+			</div>
+		{/if}
+		{#if error}<p role="alert">{tr(error)}</p>{/if}
+	{/if}
 </Workspace>
 
 <style>

@@ -122,28 +122,29 @@
 		<DropZone
 			{accept}
 			paste
+			variant={fonts.length ? 'compact' : 'hero'}
 			title={fonts.length ? tr('Add font B') : tr('Choose one or two fonts')}
 			hint={tr('Local TTF, OTF, WOFF or WOFF2 · 8 MB each')}
 			onfiles={add}
 			onreject={(message: string) => (error = message)}
 		/>
 	{/if}
-	<div class="row between">
-		<span role="status">
-			{job
-				? tr('Loading local type…')
-				: fonts.length === 2
-					? tr('Font A and Font B loaded')
-					: fonts.length
-						? tr('Font A loaded')
-						: tr('No fonts loaded')}
-		</span>
-		{#if fonts.length || job || error}
+	{#if fonts.length || job || error}
+		<div class="row between">
+			<span role="status">
+				{job
+					? tr('Loading local type…')
+					: fonts.length === 2
+						? tr('Font A and Font B loaded')
+						: fonts.length
+							? tr('Font A loaded')
+							: ''}
+			</span>
 			<Button onclick={clear} icon="trash">
 				{job ? tr('Cancel and clear') : tr('Clear fonts and sample')}
 			</Button>
-		{/if}
-	</div>
+		</div>
+	{/if}
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	<p class="hint">
 		{tr(

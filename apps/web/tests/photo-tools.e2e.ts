@@ -46,7 +46,7 @@ test.describe('signature extractor', () => {
 		expect(img.inkRgb[2]!).toBeGreaterThan(img.inkRgb[0]! + 60);
 
 		await page.getByRole('button', { name: 'Fill & sign PDF' }).click();
-		await expect(page.getByText('Your signature is ready — drop the PDF to sign')).toBeVisible();
+		await expect(page.getByText('Your signature is ready — add the PDF to sign')).toBeVisible();
 	});
 
 	test('makes a 140×60 px, 10–20 KB signature for bank exam forms', async ({ page }) => {

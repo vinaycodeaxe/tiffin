@@ -148,55 +148,48 @@
 	});
 </script>
 
+{#snippet row(choose: () => void)}
+	<div class="row pick">
+		<Button icon="folder-open" onclick={choose}>{tr('Replace')}</Button>
+		<span role="status" class="hint">
+			{#if job}
+				{tr('Opening…')}
+			{:else if art?.picture}
+				{tr('{name} · {width} × {height} px', {
+					name: art.name,
+					width: art.width,
+					height: art.height
+				})}
+			{:else if art?.page}
+				{tr('{name} · page {page} of {count}', {
+					name: art.name,
+					page: art.page.number,
+					count: art.page.count
+				})}
+			{/if}
+		</span>
+		<Button size="sm" variant="ghost" icon="x" onclick={clear}>
+			{job ? tr('Cancel') : tr('Clear')}
+		</Button>
+	</div>
+{/snippet}
+
 <Workspace>
 	<DropZone
 		{accept}
 		multiple={false}
 		paste
-		title={tr('Drop a picture or PDF')}
+		variant={art || job ? 'compact' : 'hero'}
+		title={tr('Choose a picture or PDF')}
+		hint={tr('JPEG, PNG, WebP, AVIF, HEIC or an unlocked PDF. Not saved to the shelf.')}
+		children={art || job ? row : undefined}
 		onfiles={([file]: File[]) => file && void open(picked(file))}
 		onreject={(message: string) => {
 			clear();
 			error = message;
 		}}
-	>
-		{#snippet children(choose)}
-			<div class="row pick">
-				<Button variant={art ? 'secondary' : 'primary'} icon="folder-open" onclick={choose}>
-					{art ? tr('Replace') : tr('Choose a picture or PDF')}
-				</Button>
-				{#if !art && !job}
-					<Button icon="play" onclick={async () => open(await samplePicture())}>
-						{tr('Try a sample')}
-					</Button>
-				{/if}
-				<span role="status" class="hint">
-					{#if job}
-						{tr('Opening…')}
-					{:else if art?.picture}
-						{tr('{name} · {width} × {height} px', {
-							name: art.name,
-							width: art.width,
-							height: art.height
-						})}
-					{:else if art?.page}
-						{tr('{name} · page {page} of {count}', {
-							name: art.name,
-							page: art.page.number,
-							count: art.page.count
-						})}
-					{:else}
-						{tr('JPEG, PNG, WebP, AVIF, HEIC or an unlocked PDF. Not saved to the shelf.')}
-					{/if}
-				</span>
-				{#if job || art}
-					<Button size="sm" variant="ghost" icon="x" onclick={clear}>
-						{job ? tr('Cancel') : tr('Clear')}
-					</Button>
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+		onsample={async () => open(await samplePicture())}
+	/>
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if art}
 		<div class="split">

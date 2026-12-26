@@ -280,7 +280,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.kv {
 		margin: 0;

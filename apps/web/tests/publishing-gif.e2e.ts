@@ -109,7 +109,7 @@ test(
 		expect(looped.delays).toEqual(result.delays);
 		expect(await active()).toBe(1);
 		await page.getByRole('button', { name: 'Clear all' }).click();
-		await expect(make).toBeDisabled();
+		await expect(make).toHaveCount(0);
 		await expect(page.getByRole('spinbutton')).toHaveCount(0);
 		expect(await active()).toBe(0);
 	}

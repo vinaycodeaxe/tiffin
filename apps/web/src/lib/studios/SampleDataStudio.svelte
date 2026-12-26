@@ -182,7 +182,6 @@
 		cursor: pointer;
 	}
 	input[type='checkbox'] {
-		accent-color: var(--primary);
 		width: 18px;
 		height: 18px;
 	}

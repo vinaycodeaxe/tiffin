@@ -291,11 +291,11 @@ test('the on-demand demo uses the real covers, audio ranges and guided download 
 		};
 		return () => clip;
 	});
-	await expect(guide(page)).not.toBeChecked();
 	await expect(page.locator('video')).toHaveCount(0);
-	await guide(page).check();
 	await button(page, 'Try a demo recording').click();
 	await ready(page);
+	await expect(guide(page)).not.toBeChecked();
+	await guide(page).check();
 	await expect(page.getByText(/Fictional demo/)).toBeVisible();
 	await expect(page.locator('video')).toHaveJSProperty('paused', true);
 	await expect(button(page, 'Export video')).toBeDisabled();
@@ -347,7 +347,7 @@ test('the on-demand demo uses the real covers, audio ranges and guided download 
 	await expect(button(page, 'Export video')).toBeDisabled();
 	await expect(download).toHaveCount(0);
 	await button(page, 'Clear video').click();
-	await expect(guide(page)).not.toBeChecked();
+	await expect(guide(page)).toHaveCount(0);
 	await expectTemporary(page);
 	expect(requests).toEqual([]);
 });
@@ -676,7 +676,7 @@ test('rejects ambiguous soundtracks, invalid clips and low-memory inputs without
 			new File([new ArrayBuffer(34_000_000)], 'large.webm', { type: 'video/webm' })
 		);
 		document
-			.querySelector('[aria-label="Local video"]')!
+			.querySelector('[aria-label="Add a video"]')!
 			.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true }));
 	});
 	await expect(alert(page)).toContainText('up to 33 MB');
@@ -789,9 +789,9 @@ async function largeReview(page: Page, limit: number, fault?: 'overshoot' | 'sta
 		})();`
 	);
 	await page.goto(redactor);
-	await guide(page).check();
 	await pick(page).setInputFiles(file(await recording()));
 	await ready(page);
+	await guide(page).check();
 	await button(page, 'Add cover').click();
 	await button(page, 'Add mute range').click();
 	await number(page, 'Mute 1 start (s)').fill('0.4');
@@ -812,9 +812,9 @@ test.describe('fail closed', () => {
 	}) => {
 		await page.clock.install();
 		await page.goto(redactor);
-		await guide(page).check();
 		await pick(page).setInputFiles(file(clip()));
 		await ready(page);
+		await guide(page).check();
 		await button(page, 'Add cover').click();
 		await button(page, 'Export video').click();
 		const player = exported(page);

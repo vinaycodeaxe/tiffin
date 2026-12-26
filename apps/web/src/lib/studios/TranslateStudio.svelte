@@ -234,7 +234,7 @@
 				onfiles={(f: File[]) => f[0] && void load(f[0])}
 				accept={TEXT_ACCEPT}
 				multiple={false}
-				title={tr('Or drop a document')}
+				title={tr('Or add a document')}
 				hint={tr('.txt, .md, .srt, .vtt or PDF')}
 			/>
 			{#if fileName}<p class="muted small">{tr('From {fileName}', { fileName })}</p>{/if}
@@ -344,6 +344,17 @@
 		gap: var(--s-3);
 		align-items: end;
 		padding: var(--s-4);
+	}
+	/* Side by side, a phone has no room for a language's name. */
+	@media (width < 480px) {
+		.langs {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.langs > :global(.btn) {
+			grid-area: 1 / 2 / 3 / 3;
+			align-self: center;
+			rotate: 90deg;
+		}
 	}
 	.grid {
 		display: grid;

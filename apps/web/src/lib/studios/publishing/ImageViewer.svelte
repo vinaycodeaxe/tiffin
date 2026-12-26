@@ -106,7 +106,8 @@
 	<DropZone
 		{accept}
 		paste
-		title={files.length ? tr('Replace this set') : tr('Drop or paste images')}
+		variant={files.length ? 'compact' : 'hero'}
+		title={files.length ? tr('Replace this set') : tr('Add images')}
 		hint={tr('Up to {maxFiles} images · {maxMB} MB combined', { maxFiles, maxMB })}
 		onfiles={choose}
 		onreject={clear}

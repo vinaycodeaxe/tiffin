@@ -330,14 +330,11 @@
 			paste
 			onreject={(message: string) => (failed = loading ? [...failed, message] : [message])}
 			onfiles={(files: File[]) => add(files.map(picked))}
+			variant={books.length ? 'compact' : 'hero'}
 			title={books.length ? tr('Add more files') : tr('Add Excel, ODS or CSV files')}
 			hint={tr('Up to {count} files', { count: maxFiles })}
+			onsample={books.length ? undefined : () => add(mergeSamples())}
 		/>
-		{#if !books.length}
-			<div class="actions">
-				<Button icon="play" onclick={() => add(mergeSamples())}>{tr('Try a sample')}</Button>
-			</div>
-		{/if}
 		<TaskStatus task={opening} oncancel={stopReading} />
 		<TaskStatus task={looking} />
 		{#each failed as message, i (i)}<p role="alert">{tr(message)}</p>{/each}

@@ -20,6 +20,8 @@
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	let source = $state('');
+	/** A file has been here, so adding one is no longer what to do first. */
+	let started = $state(false);
 	let format = $state<'auto' | DataKind>('auto');
 	let doc = $state.raw<ReturnType<typeof maskDocument>>();
 	const actions = new SvelteMap<string, MaskAction>();
@@ -58,6 +60,7 @@
 
 	async function load(file: TFile) {
 		clear();
+		started = true;
 		const id = current;
 		progress = uiLabel('Opening data…');
 		try {
@@ -96,10 +99,20 @@
 	}
 </script>
 
-<PrivacyPanel label={tr('Mask data')} onclear={() => clear()}>
+<PrivacyPanel
+	label={tr('Mask data')}
+	onclear={source || started || error
+		? () => {
+				clear();
+				started = false;
+			}
+		: undefined}
+>
 	<PrivateFile
 		{takeFiles}
-		title={tr('Drop a CSV or JSON file')}
+		variant={started ? 'compact' : 'hero'}
+		main={!source}
+		title={started ? tr('Choose another file') : tr('Add a CSV or JSON file')}
 		hint={tr('UTF-8, up to 512 KiB. For CSV, include a header and use commas.')}
 		accept={['.csv', '.json', 'text/csv', 'application/json']}
 		onfile={load}
@@ -124,7 +137,13 @@
 			<option value="csv">CSV</option>
 			<option value="json">JSON</option>
 		</select>
-		<Button onclick={review} disabled={!source || !!progress}>{tr('Review fields')}</Button>
+		<Button
+			variant={doc ? 'secondary' : 'primary'}
+			disabled={!source || !!progress}
+			onclick={review}
+		>
+			{tr('Review fields')}
+		</Button>
 	</div>
 	{#if doc}
 		<h2>{tr('Choose what to change')}</h2>
@@ -159,7 +178,11 @@
 			{/each}
 		</ul>
 		<div class="task-actions">
-			<Button variant="primary" onclick={prepare} disabled={!actions.size || !!progress}>
+			<Button
+				variant={result ? 'secondary' : 'primary'}
+				disabled={!actions.size || !!progress}
+				onclick={prepare}
+			>
 				{tr('Prepare masked copy')}
 			</Button>
 		</div>

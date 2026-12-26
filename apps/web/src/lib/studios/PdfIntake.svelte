@@ -34,6 +34,7 @@
 
 	let job = $state.raw<AbortController>();
 	let error = $state<UiMessage>('');
+	const started = $derived(!!job || !!documents.length);
 	const missingBacks = $derived(pair && documents.length === 1);
 	const checkOnly = $derived(!readOnly && documents.some((d) => d.signed !== false));
 
@@ -96,70 +97,47 @@
 	}
 </script>
 
+{#snippet row(choose: () => void)}
+	<div class="row picker">
+		{#if job}
+			<span class="prompt" role="status">{tr('Opening PDF…')}</span>
+			<Button
+				onclick={() => {
+					clear();
+					error = 'Cancelled. No files changed.';
+				}}
+			>
+				{tr('Cancel')}
+			</Button>
+		{:else}
+			{#if missingBacks}<h2 class="prompt">{tr('Add the back stack')}</h2>{/if}
+			<Button variant={missingBacks ? 'primary' : 'secondary'} icon="folder-open" onclick={choose}>
+				{pair ? (missingBacks ? tr('Choose backs') : tr('New stacks')) : tr('Replace PDF')}
+			</Button>
+			<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
+		{/if}
+	</div>
+{/snippet}
+
 <section class="card workspace" aria-label={tr('PDF workspace')}>
 	<DropZone
-		title={pair ? tr('Select scan stacks') : tr('Select a PDF')}
+		variant={started ? 'compact' : 'hero'}
+		title={pair ? tr('Fronts first, then backs') : tr('Add a PDF')}
+		hint={limits
+			? tr('Up to {megabytes} MB and {pages} pages · Not saved to the shelf', {
+					megabytes: limits.megabytes,
+					pages: limits.pages.toLocaleString(language.current)
+				})
+			: tr('Up to 25 MB and 100 pages per PDF · Not saved to the shelf')}
+		action={pair ? tr('Choose PDFs') : tr('Choose PDF')}
 		accept={['application/pdf']}
 		multiple={pair}
 		paste
+		children={started ? row : undefined}
 		{onfiles}
 		ontransfer={(data: DataTransfer) => onfiles([...data.files])}
-	>
-		{#snippet children(choose)}
-			<div class="row picker">
-				<div class="prompt">
-					<h2>
-						{pair
-							? missingBacks
-								? tr('Add the back stack')
-								: tr('Fronts first, then backs')
-							: tr('Drop or paste a PDF')}
-					</h2>
-					<p class="muted">
-						{limits
-							? tr('Up to {megabytes} MB and {pages} pages · Not saved to the shelf', {
-									megabytes: limits.megabytes,
-									pages: limits.pages.toLocaleString(language.current)
-								})
-							: tr('Up to 25 MB and 100 pages per PDF · Not saved to the shelf')}
-					</p>
-				</div>
-				{#if job}
-					<span role="status">{tr('Opening PDF…')}</span>
-					<Button
-						onclick={() => {
-							clear();
-							error = 'Cancelled. No files changed.';
-						}}
-					>
-						{tr('Cancel')}
-					</Button>
-				{:else}
-					<Button
-						variant={documents.length && !missingBacks ? 'secondary' : 'primary'}
-						icon="folder-open"
-						onclick={choose}
-					>
-						{pair
-							? missingBacks
-								? tr('Choose backs')
-								: documents.length
-									? tr('New stacks')
-									: tr('Choose PDFs')
-							: documents.length
-								? tr('Replace PDF')
-								: tr('Choose PDF')}
-					</Button>
-					{#if documents.length || error}<Button icon="x" variant="ghost" onclick={clear}>
-							{tr('Clear')}
-						</Button>{/if}
-					{#if example && !documents.length}<Button icon="play" onclick={tryExample}>
-							{tr('Try a sample')}
-						</Button>{/if}
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+		onsample={example && tryExample}
+	/>
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if documents.length}
 		<div class="sources" role="status">
@@ -202,7 +180,7 @@
 		flex: 1 1 220px;
 	}
 	.picker {
-		padding: var(--s-4);
+		padding: var(--s-3);
 	}
 	.sources {
 		display: grid;

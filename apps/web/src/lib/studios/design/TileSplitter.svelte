@@ -72,24 +72,24 @@
 </script>
 
 <Workspace>
-	<StillPicker {source} {accept} label={tr('image')} />
-	<p class="hint">
-		{tr(
-			'{value}. Tiles run left to right, then top to bottom. Extra pixels go to the first columns and rows.',
-			{ value: limits() }
-		)}
-	</p>
-	<section class="card panel" aria-label={tr('Tile grid')}>
-		<div class="pair">
-			<label>
-				{tr('Columns')}<input class="input" type="number" min="1" max="32" bind:value={columns} />
-			</label>
-			<label>
-				{tr('Rows')}<input class="input" type="number" min="1" max="32" bind:value={rows} />
-			</label>
-		</div>
-		{#if source.image && plan}
-			{@const image = source.image}
+	<StillPicker {source} {accept} label={tr('image')} title={tr('Add a picture')} />
+	{#if source.image && plan}
+		{@const image = source.image}
+		<p class="hint">
+			{tr(
+				'{value}. Tiles run left to right, then top to bottom. Extra pixels go to the first columns and rows.',
+				{ value: limits() }
+			)}
+		</p>
+		<section class="card panel" aria-label={tr('Tile grid')}>
+			<div class="pair">
+				<label>
+					{tr('Columns')}<input class="input" type="number" min="1" max="32" bind:value={columns} />
+				</label>
+				<label>
+					{tr('Rows')}<input class="input" type="number" min="1" max="32" bind:value={rows} />
+				</label>
+			</div>
 			<div
 				class="grid"
 				style:aspect-ratio="{image.width}/{image.height}"
@@ -135,8 +135,8 @@
 					{/each}
 				</details>
 			{/if}
-		{/if}
-	</section>
+		</section>
+	{/if}
 </Workspace>
 
 <style>

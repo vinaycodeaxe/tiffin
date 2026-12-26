@@ -183,6 +183,10 @@
 	});
 </script>
 
+{#snippet orders()}
+	<Button size="lg" icon="table" onclick={sample}>{tr('Try with sample orders')}</Button>
+{/snippet}
+
 <div class="studio">
 	<aside class="card side" aria-label={tr('Tables')}>
 		<h2 class="h">{tr('Tables')}</h2>
@@ -240,11 +244,10 @@
 		<DropZone
 			{onfiles}
 			accept={['.csv', '.tsv', '.json', '.xlsx', ...ACCEPT]}
+			variant={tables.length ? 'compact' : 'hero'}
 			title={tr('Add CSV, Excel or JSON')}
+			alternate={tables.length ? undefined : orders}
 		/>
-		{#if !tables.length}<Button variant="ghost" icon="table" onclick={sample} full>
-				{tr('Try with sample orders')}
-			</Button>{/if}
 		{#if loading}<p class="muted small">{tr('Loading {loading}…', { loading })}</p>{/if}
 		{#if version}<p class="muted small ver">
 				{tr('SQLite {version} · in-memory · on this device', { version })}

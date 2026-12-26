@@ -33,15 +33,23 @@
 		<h2 tabindex="-1" bind:this={heading}>{tr('Private screenshot review')}</h2>
 		<p>
 			{tr(
-				'Paste, drop or choose one screenshot. No upload or shelf copy. Replacing it or leaving this editor discards your work.'
+				'No upload or shelf copy. Replacing the screenshot or leaving this editor discards your work.'
 			)}
 		</p>
-		<StillPicker {source} accept={STILL_IMAGE_TYPES} label={tr('screenshot')} />
-		<p class="hint">
-			{tr('{value}. The PNG has a white background behind transparent pixels.', {
-				value: limits()
-			})}
-		</p>
+		<StillPicker
+			{source}
+			accept={STILL_IMAGE_TYPES}
+			label={tr('screenshot')}
+			title={tr('Add a picture')}
+			action={tr('Choose screenshot')}
+		/>
+		{#if source.image}
+			<p class="hint">
+				{tr('{value}. The PNG has a white background behind transparent pixels.', {
+					value: limits()
+				})}
+			</p>
+		{/if}
 	</section>
 	{#if source.image}
 		{#key source.image}

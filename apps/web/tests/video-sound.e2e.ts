@@ -74,7 +74,7 @@ test.describe('videos', () => {
 		test.skip(!clip, 'This browser can’t decode video.');
 		const source = media(`clip.${clip}`);
 		const slot = (name: string) => page.getByRole('region', { name, exact: true });
-		await slot('Video')
+		await slot('Add a video')
 			.locator('input[type=file]')
 			.setInputFiles({ name: `clip.${clip}`, mimeType: MIME[clip!]!, buffer: source });
 		// Straight away, while the video is still being checked. Much shorter than it, so it has to repeat.

@@ -437,16 +437,16 @@
 			paste
 			onreject={(message: string) => (refused = message)}
 			onfiles={(files: File[]) => add(files.map(picked))}
+			variant={source ? 'compact' : 'hero'}
 			title={source ? tr('Open other contacts') : tr('Add .vcf files, or an Excel or CSV table')}
 			hint={source || tr('Nothing is saved or remembered')}
+			onsample={source ? undefined : sample}
 		/>
-		<div class="actions">
-			{#if source}
+		{#if source}
+			<div class="actions">
 				<Button variant="ghost" icon="x" onclick={close}>{tr('Close')}</Button>
-			{:else}
-				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
-			{/if}
-		</div>
+			</div>
+		{/if}
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
 		{#each notes as note, i (i)}<p class="hint">{tr(note)}</p>{/each}

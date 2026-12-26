@@ -32,7 +32,7 @@ const file = (name: string, data: string | Buffer, mimeType = 'text/plain') => (
 });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const picker = (page: Page) =>
-	page.getByRole('region', { name: /^Drop / }).locator('input[type=file]');
+	page.getByRole('region', { name: /^(Add|Choose|Drop|Open) / }).locator('input[type=file]');
 const base = { tag: '@base' };
 
 function workbook() {
@@ -120,7 +120,7 @@ test(
 		await expect(panel).not.toContainText('private-picture');
 		await picker(page).setInputFiles(file('actual.png', png, 'image/png'));
 		await expect(panel).toContainText('No mismatch found');
-		await panel.getByRole('region', { name: 'Drop or paste a file' }).evaluate((zone) => {
+		await panel.getByRole('region', { name: 'Choose another file' }).evaluate((zone) => {
 			const dataTransfer = new DataTransfer();
 			dataTransfer.items.add(new File([new Uint8Array([0, 1, 2])], 'private-unknown.pdf'));
 			zone.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true }));
@@ -172,6 +172,9 @@ test('redacts selected text, rechecks the exported bytes and only remembers an e
 	);
 	await page.reload();
 	await expect(input).toHaveValue('');
+	// There's nothing to replace yet.
+	await expect(style).toHaveCount(0);
+	await input.fill(original);
 	await expect(style).toHaveValue('block');
 	await button(page, 'Remove saved settings').click();
 	expect(await page.evaluate((k) => localStorage.getItem(k), preference)).toBeNull();
@@ -182,6 +185,7 @@ test('redacts selected text, rechecks the exported bytes and only remembers an e
 	expect(await page.evaluate((k) => localStorage.getItem(k), preference)).toBeNull();
 	await page.goto(redact);
 	await expect(input).toHaveValue('');
+	await input.fill(original);
 	await expect(style).toHaveValue('label');
 	await picker(page).setInputFiles(file('large.txt', Buffer.alloc(131_073)));
 	await expect(page.getByRole('alert')).toContainText('128 KiB');
@@ -192,7 +196,7 @@ test('redacts selected text, rechecks the exported bytes and only remembers an e
 
 test('blocked preferences never prevent review or claim a successful save', async ({ page }) => {
 	await page.goto(redact);
-	await expect(button(page, 'Save settings')).toBeVisible();
+	await page.getByLabel('Original text').fill(email);
 	await page.evaluate(() => {
 		Storage.prototype.setItem = () => {
 			throw new DOMException('Blocked', 'SecurityError');
@@ -200,7 +204,6 @@ test('blocked preferences never prevent review or claim a successful save', asyn
 	});
 	await button(page, 'Save settings').click();
 	await expect(page.getByRole('alert')).toContainText('Could not save');
-	await page.getByLabel('Original text').fill(email);
 	await button(page, 'Find suggestions').click();
 	await button(page, 'Prepare redacted copy').click();
 	await expect(page.getByLabel('Exported text')).toHaveValue('[REDACTED]');

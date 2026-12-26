@@ -144,17 +144,19 @@ test('plots real values around zero and breaks the line at a gap @smoke', async 
 	]);
 	expect(line.pixels.map(coloured)).toEqual([false, true, false, true]);
 	expect(await active()).toBeGreaterThan(0);
-	await button(page, 'Reset').click();
-	expect(await active()).toBe(0);
 	await button(page, 'Save settings').click();
 	const key = 'tiffin:tool-settings:data.table-chart';
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe('{"chart":"line"}');
+	await button(page, 'Reset').click();
+	expect(await active()).toBe(0);
 	await page.reload();
-	await expect(page.getByRole('radio', { name: 'Line chart' })).toBeChecked();
 	await expect(editor(page)).toHaveValue('');
+	// There's no chart to style yet.
+	await expect(page.getByRole('radio', { name: 'Line chart' })).toHaveCount(0);
+	await button(page, 'Try a sample').click();
+	await expect(page.getByRole('radio', { name: 'Line chart' })).toBeChecked();
 	await button(page, 'Remove saved settings').click();
 	expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
-	await button(page, 'Try a sample').click();
 	await page.getByLabel('Value column').selectOption({ label: 'Month' });
 	await expect(page.getByRole('alert')).toContainText('No numeric values');
 	await expect(button(page, 'Download PNG')).toHaveCount(0);
@@ -337,7 +339,7 @@ test(
 			.getByRole('link', { name: /Table chart maker/ })
 			.click();
 		await expect(editor(page)).toHaveValue('');
-		await page.getByRole('region', { name: /Drop one/ }).evaluate((zone) => {
+		await page.getByRole('region', { name: 'Add a CSV or TSV file' }).evaluate((zone) => {
 			const dataTransfer = new DataTransfer();
 			dataTransfer.items.add(
 				new File(['PrivateCell\tcount\nGreen\t4\nBlue\t5'], 'not-stored.tsv', {

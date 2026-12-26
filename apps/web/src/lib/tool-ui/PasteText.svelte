@@ -37,7 +37,7 @@
 		{/if}
 	</header>
 	<textarea dir="auto" id="paste-text" class="input" bind:value {placeholder} rows="10"></textarea>
-	<DropZone {onfiles} {accept} title={tr('Or drop text files')} hint={formats} />
+	<DropZone {onfiles} {accept} title={tr('Or open a text file')} hint={formats} />
 </section>
 
 <style>

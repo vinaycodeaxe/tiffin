@@ -284,39 +284,32 @@
 	}
 </script>
 
+{#snippet row(choose: () => void)}
+	<div class="row picker">
+		{#if opening}
+			<span role="status">{tr('Reading the chat…')}</span>
+			<Button onclick={clear}>{tr('Cancel')}</Button>
+		{:else}
+			<h2 class="prompt">{source?.file}</h2>
+			<Button icon="folder-open" onclick={choose}>{tr('Choose another')}</Button>
+			<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
+		{/if}
+	</div>
+{/snippet}
+
 <section class="card studio" aria-label={tr('Chat workspace')}>
 	<DropZone
+		variant={source || opening ? 'compact' : 'hero'}
 		title={tr('Select an exported chat')}
+		hint={tr('A .txt or .zip file from Export chat in WhatsApp, on iPhone or Android')}
 		accept={['.txt', '.zip', 'text/plain', 'application/zip']}
 		multiple={false}
 		paste
+		children={source || opening ? row : undefined}
 		onfiles={(files: File[]) => void select(files.map(picked))}
 		ontransfer={(data: DataTransfer) => void select([...data.files].map(picked))}
-	>
-		{#snippet children(choose)}
-			<div class="row picker">
-				<div class="prompt">
-					<h2>{source ? source.file : tr('Drop an exported chat')}</h2>
-					<p class="muted">
-						{tr('A .txt or .zip file from Export chat in WhatsApp, on iPhone or Android')}
-					</p>
-				</div>
-				{#if opening}
-					<span role="status">{tr('Reading the chat…')}</span>
-					<Button onclick={clear}>{tr('Cancel')}</Button>
-				{:else}
-					<Button variant={source ? 'secondary' : 'primary'} icon="folder-open" onclick={choose}>
-						{source ? tr('Choose another') : tr('Choose file')}
-					</Button>
-					{#if source}
-						<Button icon="x" variant="ghost" onclick={clear}>{tr('Clear')}</Button>
-					{:else}
-						<Button icon="play" onclick={trySample}>{tr('Try a sample')}</Button>
-					{/if}
-				{/if}
-			</div>
-		{/snippet}
-	</DropZone>
+		onsample={trySample}
+	/>
 	<p class="muted small">
 		{tr('Your chat stays on this device and isn’t saved. Tiffin isn’t connected with WhatsApp.')}
 	</p>
@@ -492,8 +485,6 @@
 	.prompt {
 		flex: 1 1 260px;
 		min-width: 0;
-	}
-	.prompt h2 {
 		overflow-wrap: anywhere;
 	}
 	.small {

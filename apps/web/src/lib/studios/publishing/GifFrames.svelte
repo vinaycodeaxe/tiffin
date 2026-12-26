@@ -156,12 +156,19 @@
 	});
 </script>
 
+{#snippet puzzle()}
+	<Button size="lg" icon="play" onclick={() => open('practice')}>
+		{tr('Try a practice puzzle')}
+	</Button>
+{/snippet}
+
 <Workspace>
 	<DropZone
 		{accept}
 		paste
 		multiple={false}
-		title={tr('Drop or paste one GIF')}
+		variant={gif || job ? 'compact' : 'hero'}
+		title={gif ? tr('Choose another file') : tr('Add a {formats} file', { formats: 'GIF' })}
 		hint={tr('{gifFileMB} MB · {gifFrameLimit} frames · {value} megapixels combined here', {
 			gifFileMB,
 			gifFrameLimit,
@@ -169,13 +176,15 @@
 		})}
 		onfiles={open}
 		onreject={clear}
+		alternate={gif || job ? undefined : puzzle}
 	/>
-	<div class="row">
-		<Button icon="play" onclick={() => open('practice')}>{tr('Try a practice puzzle')}</Button>
-		<Button icon="x" variant="ghost" onclick={() => clear()}>
-			{job ? tr('Cancel and clear') : tr('Clear')}
-		</Button>
-	</div>
+	{#if gif || job || error}
+		<div class="row">
+			<Button icon="x" variant="ghost" onclick={() => clear()}>
+				{job ? tr('Cancel and clear') : tr('Clear')}
+			</Button>
+		</div>
+	{/if}
 	{#if example}
 		<div class="card panel">
 			<h2>{tr('Slow letters')}</h2>

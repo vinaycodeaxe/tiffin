@@ -30,7 +30,7 @@
 		await caches.delete(SHARE_CACHE);
 		if (!files.length)
 			note = uiLabel(
-				'Nothing arrived from the share sheet. Share the file again, or drop it below.'
+				'Nothing arrived from the share sheet. Share the file again, or choose it below.'
 			);
 		return files;
 	}

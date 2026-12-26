@@ -9,7 +9,9 @@ import { PACK_CACHE, SHELL_PREFIX } from '../src/lib/cache-names';
 import {
 	downloaded,
 	expect,
+	inReach,
 	makePdf,
+	makePng,
 	pageCount,
 	pdfFile,
 	pngFile,
@@ -714,8 +716,43 @@ test('drop-downs are as tall as the other fields, in Safari too', async ({ page 
 	expect(box?.height).toBeGreaterThanOrEqual(44);
 });
 
+test('a tool starts with its file, then its own action leads and the keyboard stays put', async ({
+	page
+}) => {
+	await page.goto('tools/photo-editor');
+	const lead = page.locator('main .btn.primary');
+	const zone = page.getByRole('region', { name: 'Add a photo' });
+	await expect(zone).toContainText('Drop here or paste with');
+	await expect(lead).toHaveText(['Choose files']);
+	const [chooser] = await Promise.all([page.waitForEvent('filechooser'), lead.press('Enter')]);
+	await chooser.setFiles(pngFile('flower.png', makePng(64, 48)));
+	await expect(page.getByText('flower.png · 64 × 48 px')).toBeVisible();
+	await expect(lead).toHaveText(['Download PNG']);
+	await expect(page.getByRole('button', { name: 'Replace photo' })).toBeFocused();
+	await page.getByRole('button', { name: 'Clear photo' }).press('Enter');
+	await expect(lead).toHaveText(['Choose files']);
+	await expect(lead).toBeFocused();
+});
+
 test.describe('on a touch screen', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+	test('a first step says what to add, never to drop it, and its button is in reach', async ({
+		page
+	}) => {
+		for (const [path, name] of [
+			['tools/fill-sign-pdf', 'Add a PDF'],
+			['tools/photo-editor', 'Add a photo'],
+			['tools/csv-validator', 'Add a CSV or TSV file'],
+			['tools/silence-trimmer', 'Add a recording'],
+			['tools/video-speed-editor', 'Add a video']
+		] as const) {
+			await page.goto(path);
+			const zone = page.getByRole('region', { name });
+			await inReach(zone.getByRole('button', { name: /^Choose/ }));
+			expect(await zone.innerText(), path).not.toMatch(/drop/i);
+		}
+	});
 
 	test('the header, breadcrumbs, options and FAQ are 44 px targets', async ({ page }) => {
 		const small: string[] = [];

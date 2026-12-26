@@ -200,17 +200,14 @@
 		<h2 id="split-file" tabindex="-1">{tr('File to split')}</h2>
 		<PrivateFile
 			{takeFiles}
+			variant={file ? 'compact' : 'hero'}
 			title={file ? tr('Choose another file') : tr('Add an Excel, ODS or CSV file')}
 			hint={file?.name}
 			accept={['.xlsx', '.xlsm', '.xlsb', '.xls', '.ods', '.csv', '.tsv', ...accept]}
 			onfile={open}
 			onreject={(message: string) => (opening.error = message)}
+			onsample={file ? undefined : () => open(splitSample())}
 		/>
-		{#if !file}
-			<div class="actions">
-				<Button icon="play" onclick={() => open(splitSample())}>{tr('Try a sample')}</Button>
-			</div>
-		{/if}
 		<TaskStatus task={opening} oncancel={stop} />
 		{#if info}
 			<h3>{tr('Split by')}</h3>
