@@ -29,6 +29,7 @@ export const compress = defineTool({
 	env: 'worker',
 	offlineReady: true,
 	memoryFactor: 8,
+	quick: { label: 'Maximum size', choices: [20, 50, 100, 200].map((targetKB) => ({ label: `${targetKB} KB`, params: { mode: 'target', targetKB } })) },
 	params: [
 		{
 			id: 'mode',
@@ -50,10 +51,10 @@ export const compress = defineTool({
 	],
 	seo: {
 		title: 'Compress image to 20 KB, 50 KB or 100 KB',
-		lead: 'To target 100 KB, choose “Fit a target size” under Compression and enter 100.',
+		lead: 'Choose 20, 50, 100 or 200 KB, or type your own limit. Then compare before and after.',
 		answer: 'Shrink a JPG, PNG, WebP or HEIC photo in your browser. Choose a quality or set a target like 100 KB, then compare the result with the original.',
 		steps: [
-			'Choose a photo. Under Compression, select “Fit a target size” and enter 100 for a 100 KB target.',
+			'Choose a photo, then 20, 50, 100 or 200 KB. For another limit, choose “Fit a target size” and type it.',
 			'Choose the format your form accepts, then select “Compress image”. Check the size, format and fine detail.',
 			'Does your form ask for exact pixels? Use “Resize & crop” first, then turn on “Keep the width and height” here. Otherwise a large photo gets fewer pixels to fit a small limit.'
 		],
@@ -64,7 +65,7 @@ export const compress = defineTool({
 		],
 		faq: [
 			{ q: 'Do my photos get uploaded?', a: 'No. Compression runs in your browser using WebAssembly encoders (MozJPEG, libwebp, libavif).' },
-			{ q: 'My form asks for 20 to 50 KB. What do I enter?', a: 'Choose “Fit a target size”. Enter 50 as the target size and 20 as the minimum size. You get the best quality that fits between them.' },
+			{ q: 'My form asks for 20 to 50 KB. What do I enter?', a: 'Choose 50 KB, then enter 20 as the minimum size. You get the best quality that fits between them.' },
 			{ q: 'How do I increase the size of a photo in KB?', a: 'Choose “Fit a target size”. Enter the largest size your form accepts as the target size and the smallest as the minimum size. The photo is saved at a higher quality to get there. Nothing else is added, so a very small photo can stay below the minimum.' }
 		]
 	}

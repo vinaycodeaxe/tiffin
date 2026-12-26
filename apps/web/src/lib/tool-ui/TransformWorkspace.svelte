@@ -500,6 +500,7 @@
 				<h2><span class="step-n" aria-hidden="true">2</span>{tr('Options')}</h2>
 				<ParamsForm
 					specs={tool.params}
+					quick={tool.quick}
 					live={tool.privateWorkspace || tool.ui === 'split-plan'}
 					bind:values={params}
 					idPrefix={tool.id.replace('.', '-')}

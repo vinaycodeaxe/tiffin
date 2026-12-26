@@ -618,6 +618,13 @@ export const compress = defineTool({
 	heavy: true,
 	offlineReady: true,
 	memoryFactor: 5,
+	quick: {
+		label: 'Maximum size',
+		choices: [
+			...[100, 200, 500].map((targetKB) => ({ label: `${targetKB} KB`, params: { mode: 'target-kb', targetKB } })),
+			{ label: '1 MB', params: { mode: 'target', targetMB: 1 } }
+		]
+	},
 	params: [
 		{
 			id: 'mode',
@@ -651,11 +658,11 @@ export const compress = defineTool({
 	],
 	seo: {
 		title: 'Compress PDF to 100 KB, 200 KB or 500 KB',
-		lead: 'For a 200 KB limit, choose “Fit a target size (KB)” under Compression. Keep signed originals.',
+		lead: 'Choose 100 KB, 200 KB, 500 KB or 1 MB, or type your own limit. Keep signed originals.',
 		answer: 'Set a target like 200 KB or 2 MB for a scanned certificate or photo-heavy PDF. Check the final size: the compressed copy may still exceed your limit.',
 		steps: [
 			'Choose an unsigned PDF. Keep digitally signed originals: rewriting a PDF can invalidate its signature.',
-			'Under Compression, choose “Fit a target size (KB)”. Enter 200 for a 200 KB limit (200,000 bytes).',
+			'Choose 100 KB, 200 KB, 500 KB or 1 MB. For another limit, choose “Fit a target size (KB)” under Compression and type it.',
 			'Select “Compress PDF”. Check the final size and zoom in on small print before submitting the copy.'
 		],
 		limits: ['Mostly text? There may be little to shrink. For a large scan, try scanning at a lower resolution if the form allows it.'],

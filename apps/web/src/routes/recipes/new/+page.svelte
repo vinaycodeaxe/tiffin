@@ -378,6 +378,7 @@
 							<div class="params">
 								<ParamsForm
 									specs={t.params}
+									quick={t.quick}
 									bind:values={s.params}
 									hideSecrets
 									idPrefix="s{i}"

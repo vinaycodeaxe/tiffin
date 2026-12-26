@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { paramActive, type Json, type ParamSpec, type Params } from '@tiffin/core';
+	import { paramActive, type Json, type ParamSpec, type Params, type ToolMeta } from '@tiffin/core';
 	import Icon from './Icon.svelte';
 
 	interface Props {
 		specs: ParamSpec[];
 		values: Params;
+		/** The tool's one-tap settings. */
+		quick?: ToolMeta['quick'];
 		/** Hide secrets in recipe-builder contexts. */
 		hideSecrets?: boolean;
 		/** Keep live previews current while entering numbers, before blur or Run. */
@@ -16,6 +18,7 @@
 	let {
 		specs,
 		values = $bindable(),
+		quick,
 		hideSecrets = false,
 		live = false,
 		idPrefix = 'p',
@@ -33,6 +36,10 @@
 	function set(id: string, v: Json) {
 		values = { ...values, [id]: v };
 	}
+
+	/** Typing the same settings marks the choice too. */
+	const chosen = (params: Params) =>
+		Object.entries(params).every(([id, v]) => String(values[id]) === String(v));
 </script>
 
 {#snippet field(s: ParamSpec)}
@@ -166,6 +173,24 @@
 {/snippet}
 
 <div class="form" class:compact>
+	{#if quick}
+		<div class="field">
+			<span class="label" id="{idPrefix}-quick">{tr(quick.label)}</span>
+			<div class="quick" role="radiogroup" aria-labelledby="{idPrefix}-quick">
+				{#each quick.choices as { label, params } (label)}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={chosen(params)}
+						dir="auto"
+						onclick={() => (values = { ...values, ...params })}
+					>
+						{tr(label)}
+					</button>
+				{/each}
+			</div>
+		</div>
+	{/if}
 	{#each basic as s (s.id)}{@render field(s)}{/each}
 	{#if advanced.length}
 		<button
@@ -198,7 +223,8 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 6px;
 	}
-	label {
+	label,
+	.label {
 		font-size: var(--fs-14);
 		font-weight: 550;
 		display: flex;
@@ -213,6 +239,31 @@
 	.help {
 		font-size: var(--fs-12);
 		color: var(--muted);
+	}
+	.quick {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+		gap: 6px;
+	}
+	.quick button {
+		min-height: 40px;
+		padding: 4px;
+		border: 1px solid var(--line-strong);
+		border-radius: 10px;
+		background: var(--surface);
+		color: var(--text);
+		font-size: var(--fs-14);
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+	}
+	.quick button:hover {
+		background: var(--tile);
+	}
+	.quick [aria-checked='true'] {
+		border-color: var(--accent);
+		background: var(--primary-soft);
+		box-shadow: 0 0 0 1px var(--accent);
 	}
 	.segmented {
 		display: flex;
@@ -372,6 +423,7 @@
 	}
 	/* Fingers get 44 px targets. */
 	@media (pointer: coarse) {
+		.quick button,
 		.segmented button,
 		.more,
 		.color input {
