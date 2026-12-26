@@ -115,9 +115,9 @@ const JP2_ABOUT = new Set(['', 'xml ', 'uuid', 'uinf', 'jp2i', 'asoc', 'lbl ', '
 const JP2_EXIF = 'JpgTiffExif->JP2';
 
 function jp2Boxes(b: Uint8Array): { type: string; start: number; body: number; end: number }[] {
-	const boxes = [];
+	const boxes: ReturnType<typeof jp2Boxes> = [];
 	const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
-	let picture = false;
+	const isEnd = (at: number) => b[at] === 0xff && b[at + 1] === 0xd9;
 	for (let o = 0; o + 8 <= b.length; ) {
 		const short = view.getUint32(o);
 		let type = TEXT.decode(b.subarray(o + 4, o + 8));
@@ -126,11 +126,18 @@ function jp2Boxes(b: Uint8Array): { type: string; start: number; body: number; e
 		let end = short ? o + short : b.length;
 		if (short === 1 && o + 16 <= b.length) [body, end] = [o + 16, o + Number(view.getBigUint64(o + 8))];
 		if (end < body || (end > b.length && type !== 'jp2c') || !/^[ -~]{4}$/.test(type)) {
-			if (!picture) throw new Error('Corrupt JPEG');
+			const last = boxes.at(-1);
+			// Programs that show a picture read up to its end, even when its box says that it's shorter.
+			if (last?.type === 'jp2c' && !isEnd(last.end - 2) && last.end < b.length) {
+				do last.end++;
+				while (last.end < b.length && !isEnd(last.end - 2));
+				o = last.end;
+				continue;
+			}
+			if (!boxes.some((box) => box.type === 'jp2c')) throw new Error('Corrupt JPEG');
 			// The picture shows without the rest, which can still say where it was taken.
 			[type, end] = ['', b.length];
 		}
-		picture ||= type === 'jp2c';
 		boxes.push({ type, start: o, body, end: Math.min(end, b.length) });
 		o = end;
 	}

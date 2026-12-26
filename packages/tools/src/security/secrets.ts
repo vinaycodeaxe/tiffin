@@ -340,55 +340,81 @@ export const replaceElements = (text: string, replace: Replace) =>
 const SPACE = '(?:\\s|&nbsp;|&#160;|\\\\{1,15}[nrt])';
 /** Tags between a label and its value, with a colon among them or not. */
 const TAGS = `(?:${SPACE}{0,50}(?::${SPACE}{0,50})?<[^<>]{1,1000}>){0,6}${SPACE}{0,50}(?::${SPACE}{0,50})?`;
-/** The last word of a label and then its value: <dt>API key</dt><dd>…, <b>API key:</b> …, "API key: …" and "Your password is …". */
-const LABELLED = new RegExp(
-	`(passw(?:or[dt]|d)|passphrase|pass(?:e|code)?|pwd|kennwort|contraseña|senha|clave|wachtwoord|token|jwt|key|secret|nonce|signature|cookie|code|pin|otp|id)(${SPACE}{0,9}(?::|<\\\\{0,15}/([\\w-]{1,20})>|\\sis\\b)${TAGS})([^\\s"'<>\\\\({[][^\\s"'<>\\\\]{3,4999})(?=[\\s"'<\\\\]|$)`, 'giu'
+/** The last word of a label and what's between it and its value: <dt>API key</dt><dd>…, <b>API key:</b> …, "API key: …" and "Your password is …". */
+const LABEL = new RegExp(
+	`(passw(?:or[dt]|d)s?|passphrase|pass(?:e|code)?|pwd|kennwort|contraseña|senha|clave|wachtwoord|token|jwt|keys?|secrets?|credentials?|nonce|csrf|xsrf|signature|cookie|session|sid|codes?|pin|otp|id)(${SPACE}{0,9}(?::|<\\\\{0,15}/([\\w-]{1,20})>|\\sis\\b)${TAGS})`, 'giu'
 );
+const VALUE_END = /[\s"'<>\\]/g;
 /** Labels that say what to do, or what happened. What's beside them isn't the password. */
 const ACTION = /(?:^|[\s_-])(?:changed?|forg[oe]t(?:ten)?|reset|show|hide|created?|confirm(?:ed)?|set|updated?|enter|saved?|remember|generated?|copy|revoked?|deleted?|removed?|(?:re)?send|sent|get|add(?:ed)?|edit|view|manage|lost|invalid|wrong|incorrect|expired|use|no|last|min(?:imum)?|max(?:imum)?)[\s_-]/i;
-/** Links, buttons and headings are more often about a password than beside it. */
-const ABOVE = /^(?:a|button|li|option|summary|title|h[1-6])$/i;
-/** A day, a time or a short yes or no in a script. */
-const NO_PASSWORD = /^(?:!?[01]\W|\d{4}-\d\d-\d\d|\d{1,2}:\d\d|\d{1,2}(?:st|nd|rd|th)?[-./,]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/i;
+/** Links and buttons are about a password, not beside it. So are most headings, but one-time codes often have one. */
+const LINK = /^(?:a|button|li|option|summary|title)$/i;
+const HEADING = /^h[1-6]$/i;
+/** A day, a time, a method or a short yes or no in a script. */
+const NO_PASSWORD = /^(?:!?[01]\W|\d{4}-\d\d-\d\d|\d{1,2}:\d\d|\d{1,2}(?:st|nd|rd|th)?[-./,]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:sha|md|aes|rsa|hs|rs|es|ps|utf|iso|base)-?\d{1,5}\b)/i;
 
-/** Other codes that people have: "Your zip code is 41101". */
-const PUBLIC = '(?:zip|post(?:al)?|pin|area|country|dial(?:l?ing)?|promo(?:tional)?|coupon|discount|offer|voucher|gift|referral|order|booking|product|item|store|currency|error|status|sort|swift|ifsc|bank|branch|tax|hsn|class|course|employee|customer|student)';
-const CODE_WORDS = `(?:one[ -]?time|verification|security|log-?in|sign-?in|access|confirmation|activation|authentication|your(?:\\s(?!${PUBLIC}\\b)[\\w.&-]{1,30}){0,3})\\s(?:pass)?(?:code|pin|password)|otp|passcode`;
+/** What one-time codes are called, and other codes that people have: "Your zip code is 41101". */
+const ONE_TIME = '(?:one[ -]?time|verification|security|log-?in|sign-?in|access|confirmation|activation|authentication)';
+const PUBLIC = '(?:zip|post(?:al)?|pin|area|country|dial(?:l?ing)?|promo(?:tional)?|coupon|discount|offer|voucher|gift|referral|order|booking|tracking|reference|product|item|batch|model|store|shop|company|merchant|agent|currency|error|status|sort|swift|ifsc|bank|branch|tax|hsn|class|course|employee|customer|student|project|department|location|flight|dress|building|qr|bar)';
+const CODE_WORDS = `(?:${ONE_TIME}|your(?:\\s(?!${PUBLIC}\\b)[\\w.&-]{1,30}){0,3})\\s(?:pass)?(?:code|pin|password)|otp|passcode`;
 const DIGITS = '(\\d{2,4}[ -]?\\d{2,4})';
 /** One-time codes as messages give them: "Your code is 482913", "OTP: 482 913" and "482913 is your sign-in code". */
 const SAID = new RegExp(`(\\b(${CODE_WORDS})(?:[\\s:=-]{1,3}|(?:\\s(?:at|for|from|to)\\b[^<>"'\\n]{0,60}?)?\\sis:?\\s{0,3}|${SPACE}{0,9}:)${TAGS})${DIGITS}(?![\\w-]|[.,]\\d)`, 'gi');
 const SAID_FIRST = new RegExp(`(?<![\\w.]|\\d-)${DIGITS}(?=(?:\\s{0,9}<[^<>]{1,1000}>){0,4}\\s{0,9}is your\\b[^<>"'\\n]{0,40}?\\b(code|otp|pin|passcode|password)\\b)`, 'gi');
+/** "Your Tiffin code" says who sent it, and "your sign-in code" what it's for. "Your staff code" is another kind. */
+const isOneTime = (name: string) => {
+	const between = /^your\s(.+)\s\S+$/i.exec(name)?.[1];
+	return !between || new RegExp(`${ONE_TIME}$`, 'i').test(between) || (/^\p{Lu}/u.test(between) && name !== name.toUpperCase());
+};
 
 const replaceSaid = replaceNamed(SAID);
 
 /** Values with a label in a page or a message. Labels are ordinary words, so `replace` only gets values that look like what they say. */
 export function replaceLabelled(text: string, replace: Replace): string {
-	const label = new RegExp(LABELLED);
+	const label = new RegExp(LABEL);
+	const stop = new RegExp(VALUE_END);
 	let out = '';
 	let from = 0;
+	let end = 0;
 	for (let match; (match = label.exec(text)); ) {
-		const [, head = '', gap = '', tag, value = ''] = match;
-		const start = match.index + head.length + gap.length;
-		const name = nameOf(text.slice(Math.max(from, match.index - 60), match.index) + head);
-		const other = name && isBeside(name, gap, tag, value, text.slice(start + value.length, start + value.length + 60)) ? replace(name, value) : null;
+		const [, head = '', gap = '', tag] = match;
+		const start = label.lastIndex;
+		// Text without spaces can have many labels in it. It ends in the same place for each.
+		if (start >= end) {
+			stop.lastIndex = start;
+			end = stop.exec(text)?.index ?? text.length;
+		}
+		const value = end - start > 3 && end - start <= 5000 && text[end] !== '>' && !/[({[]/.test(text[start]!) ? text.slice(start, end) : '';
+		const name = value && nameOf(text.slice(Math.max(from, match.index - 60), match.index) + head, gap);
+		const other = name && isBeside(name, gap, tag, value, text.slice(end, end + 60)) ? replace(name, value) : null;
 		if (other === null) {
 			// What's no value can be the next label.
 			label.lastIndex = match.index + head.length;
 			continue;
 		}
 		out += text.slice(from, start) + other;
-		label.lastIndex = from = start + value.length;
+		label.lastIndex = from = end;
 	}
 	out += text.slice(from);
-	return replaceSaid(out, replace).replace(SAID_FIRST, (value: string, _: string, name: string) => replace(name, value) ?? value);
+	return replaceSaid(out, (name, value) => (isOneTime(name) ? replace(name, value) : null)).replace(SAID_FIRST, (value: string, _: string, name: string) => replace(name, value) ?? value);
 }
 
+/** Between a label and its value there can be only tags. A colon or "is" says more. */
+const isTold = (gap: string) => /^\s*is\b|:/.test(gap.replace(/<[^<>]*>/g, ''));
+
 /** The label at the end of a text, as "API key" in "This is your API key". */
-function nameOf(text: string): string {
+function nameOf(text: string, gap: string): string {
 	const words = text.replace(/\\[nrt]/g, '\n').split(/[^\p{L}\p{N} _-]+/u).at(-1)!.trim().split(/(?<=[ _-])(?=[^ _-])/);
-	for (let i = words.length - 1; i >= Math.max(0, words.length - 4); i--) {
+	const last = words.length - 1;
+	for (let i = last; i >= Math.max(0, last - 3); i--) {
 		const name = words.slice(i).join('');
-		if (secretName(name)) return ACTION.test(words.slice(0, i + 1).join('')) && /password|code/.test(secretName(name)!) ? '' : name;
+		const kind = secretName(name);
+		if (!kind) continue;
+		const before = words.slice(0, i).join('');
+		if (kind !== 'password' && kind !== 'code') return name;
+		if (!isTold(gap)) return ACTION.test(before) ? '' : name;
+		// "The password is SHA-3 hashed" isn't about somebody's own.
+		return /^\s*is\b/.test(gap) && !/\b(?:your|my|new|temporary|initial|default)\s/i.test(before) ? '' : name;
 	}
 	return '';
 }
@@ -398,7 +424,7 @@ function isBeside(name: string, gap: string, tag: string | undefined, value: str
 	const kind = secretName(name)!;
 	if (kind === 'password' || kind === 'code') {
 		// With only tags between, it has to be all that its place on the page has.
-		if (tag && !gap.replace(/<[^<>]*>/g, '').includes(':') && (ABOVE.test(tag) || !/^(?:\s|\\+[nrt]|&nbsp;)*(?:[<"'\\]|$)/.test(after))) return false;
+		if (tag && !isTold(gap) && (LINK.test(tag) || (kind === 'password' && HEADING.test(tag)) || !/^(?:\s|\\+[nrt]|&nbsp;)*(?:[<"'\\]|$)/.test(after))) return false;
 		if (kind === 'code') return /^(?=.*\d)[A-Z\d-]{4,12}[.,]?$/.test(value);
 		return value.length > 5 && /\d/.test(value) && /\p{L}/u.test(value) && !NO_PASSWORD.test(value);
 	}

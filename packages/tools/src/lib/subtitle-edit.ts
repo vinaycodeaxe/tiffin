@@ -75,8 +75,10 @@ const CLOCK = String.raw`(?:(-)\s*)?(?:(\d{1,3})\s*:\s*)?(\d{1,3})\s*:\s*(\d{1,2
 const TIMING = new RegExp(String.raw`^\s*${CLOCK}\s*(?:-{1,3}|–|—)\s*>\s*${CLOCK}(?:\s+(.*))?$`, 's');
 /** A time with parts of a second, which is one even with something else beside it. */
 const WHOLE_CLOCK = /(?:(\d{1,3}):)?(\d{1,2}):(\d{2})[.,](\d{1,9})/;
-/** What was meant as a time, but can't be read, as in "00:00:0l,000 -->". */
-const NEARLY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;]/;
+/** What was meant as a time, but can't be read, as in "00:00:0l,000 -->" and "00.00.03 -->". A ratio such as 16:9 isn't one. */
+const NEARLY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;.]\s*\d{1,2}\s*[:;.,]/;
+/** The same with less to go by. */
+const PARTLY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;]\s*\d/;
 /** The first line of a WebVTT file. */
 const PART = /^\uFEFF?WEBVTT(?:\s|$)/;
 /** Invisible signs that say which way text goes. Some programs put them before a time. */
@@ -87,13 +89,20 @@ function clock(sign: string | undefined, hours = '0', minutes = '0', seconds = '
 	return sign ? 0 : ms;
 }
 
+interface Times {
+	start: number;
+	end: number;
+	settings?: string;
+	/** Both have parts of a second. Without them, "16:9 -> 9:16" could be either a time or a text. */
+	exact: boolean;
+}
 /** The times on a line, and what follows them. */
-function timesOn(line: string): { start: number; end: number; settings?: string } | null {
+function timesOn(line: string): Times | null {
 	const plain = line.replace(DIRECTIONS, '');
 	const m = TIMING.exec(plain);
-	if (m) return { start: clock(m[1], m[2], m[3], m[4], m[5]), end: clock(m[6], m[7], m[8], m[9], m[10]), settings: m[11]?.trim() };
+	if (m) return { start: clock(m[1], m[2], m[3], m[4], m[5]), end: clock(m[6], m[7], m[8], m[9], m[10]), settings: m[11]?.trim(), exact: m[5] !== undefined && m[10] !== undefined };
 	const [a, b] = plain.split('-->', 2).map((side) => WHOLE_CLOCK.exec(side));
-	return a && b ? { start: clock(undefined, ...a.slice(1)), end: clock(undefined, ...b.slice(1)) } : null;
+	return a && b ? { start: clock(undefined, ...a.slice(1)), end: clock(undefined, ...b.slice(1)), exact: true } : null;
 }
 
 const NAMES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”' }));
@@ -159,6 +168,7 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 	const header: string[] = [];
 	const notes: UiMessage[] = [];
 	let body: string[] | null = null;
+	let exact = false;
 	let unread = 0;
 	let firstUnread = 0;
 	let dropped = 0;
@@ -170,14 +180,17 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 		cue.text = vtt ? readVtt(text) : text;
 		body = null;
 	}
+	/** The number of the last line that had one, or how many lines there are when none has. */
+	let count = 0;
+	/** Whether a number on a line of its own could be that of the next line, and not text such as "2024". */
+	const isNext = (text: string) => /^\d{1,6}$/.test(text) && Number(text) > count && Number(text) <= count + 10;
 	/** Where the number or name above a time is, or -1. It belongs to that time, not to the text before it. */
 	function nameAbove(at: number): number {
 		let up = at - 1;
 		while (up > 0 && blank(up)) up--;
 		const name = lines[up]?.trim() ?? '';
-		const isNumber = /^\d+$/.test(name);
 		// Words only count right above. With a blank line between, a number does if there's one above it too.
-		const isName = name && !PART.test(name) && !name.includes('-->') && (up < at - 1 ? isNumber && blank(up - 1) : isNumber || blank(up - 1));
+		const isName = name && !PART.test(name) && !name.includes('-->') && (up < at - 1 ? isNext(name) && blank(up - 1) : /^\d+$/.test(name) || blank(up - 1));
 		return isName && !(body && body.length < at - up) ? up : -1;
 	}
 
@@ -186,7 +199,9 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 		if (!line.includes('-->')) return false;
 		if (above >= 0 && blank(above - 1) && (vtt || /^\s*\d+\s*$/.test(lines[above]!))) return true;
 		const sides = line.replace(DIRECTIONS, '').split('-->').filter((side) => side.trim());
-		return sides.length > 0 && sides.every((side) => NEARLY_CLOCK.test(side));
+		if (!sides.length) return false;
+		// Below a blank line there's nothing that it could be a part of, so one side is enough.
+		return sides.every((side) => NEARLY_CLOCK.test(side)) || (blank(at - 1) && (sides.some((side) => NEARLY_CLOCK.test(side)) || sides.every((side) => PARTLY_CLOCK.test(side))));
 	}
 
 	let at = Math.max(top, 0);
@@ -204,8 +219,10 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 			close();
 			continue;
 		}
-		const time = timesOn(line);
+		let time = timesOn(line);
 		const above = time || line.includes('-->') ? nameAbove(at) : -1;
+		// Inside a text, a line without parts of a second is one of its rows when the file's times have them.
+		if (time && !time.exact && exact && body && !blank(at - 1) && !(above >= 0 && blank(above - 1))) time = null;
 		if (!time && !isBroken(line, above)) {
 			body?.push(line);
 			continue;
@@ -213,9 +230,12 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 		const name = above < 0 ? '' : lines[above]!.trim();
 		if (name) body?.splice(above - at);
 		close();
+		if (/^\d{1,6}$/.test(name)) count = Number(name);
+		else if (time) count++;
 		if (time) {
 			if (cues.length >= most) throw new ToolError(phrase('Use a file with up to {count} lines.', { count: most }));
 			const { start, end, settings } = time;
+			exact ||= time.exact;
 			cues.push({ id: cues.length + 1, start, end, text: '', ...(vtt && settings ? { settings } : {}), ...(vtt && name ? { name } : {}), ...(vtt ? { coded: true } : {}) });
 			body = [];
 		} else {
@@ -223,9 +243,9 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 			unread++;
 		}
 	}
-	// A number at the very end was for a line that isn't there any more.
+	// The next number at the very end was for a line that isn't there any more.
 	const last = nameAbove(lines.length);
-	if (last >= 0 && blank(last - 1) && /^\s*\d+\s*$/.test(lines[last]!)) body?.splice(last - lines.length);
+	if (last >= 0 && blank(last - 1) && isNext(lines[last]!.trim())) body?.splice(last - lines.length);
 	close();
 
 	const lost = unread ? phrase('{count} time(s) could not be read, so that text was left out. The first is on line {line} of the file.', { count: unread, line: firstUnread }) : undefined;

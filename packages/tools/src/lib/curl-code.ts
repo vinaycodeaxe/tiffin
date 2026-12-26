@@ -4,7 +4,7 @@ import {
 	cleanAddress, cleanItems, isPlainHeader, plainName, randomness, replaceElements, replaceEntries, replaceLines, replaceParts, replaceQuoted, replaceTags, secretField, secretFormat, secretName, SECRET_LABELS, scrubFormats,
 	type AddressRules, type SecretKind
 } from '../security/secrets';
-import { brief, type BodyPart, type CurlRequest, type FormField } from './curl';
+import { isPlace, type BodyPart, type CurlRequest, type FormField } from './curl';
 
 export interface CodeLanguage {
 	id: string;
@@ -563,7 +563,7 @@ const PLACEHOLDER: Record<SecretKind, string> = {
 	token: 'YOUR_TOKEN', cookie: 'YOUR_COOKIE', password: 'YOUR_PASSWORD', key: 'YOUR_API_KEY', signature: 'YOUR_SIGNATURE', session: 'YOUR_SESSION', code: 'YOUR_CODE'
 };
 /** A shell variable, another command without its details or an existing placeholder isn't a secret yet. */
-const filledIn = (value: string) => !!value && !(/^\s*(?:\$[({]|`)/.test(value) && brief(value.trim()) === value.trim()) && !/^(?:\$\{?\w+\}?|%\w+%|\{\{?\w+\}?\}|<[^>]*>|\[[^\]]*\]|YOUR[_ -].*|x{3,}|\*{3,}|\.{3,}|…)$/i.test(value.trim());
+const filledIn = (value: string) => !!value && !isPlace(value.trim()) && !/^(?:\$\{?\w+\}?|%\w+%|\{\{?\w+\}?\}|<[^>]*>|\[[^\]]*\]|YOUR[_ -].*|x{3,}|\*{3,}|\.{3,}|…)$/i.test(value.trim());
 
 function decoded(text: string): string {
 	try {

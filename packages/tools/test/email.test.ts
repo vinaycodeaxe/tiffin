@@ -379,6 +379,7 @@ describe('links that go somewhere else than they say', () => {
 		['a name before the real one', 'www.mybank.example@evil.example'],
 		['an @ before it', 'Login @www.mybank.com'],
 		['nobody before the @', 'https://@mybank.com'],
+		['only a colon before the @', 'https://:@mybank.com'],
 		['an @ before it and a page after it', 'Pay @mybank.com/login'],
 		['a folder for programs before it and a page after it', 'app/mybank.pl/login']
 	])('finds an address with %s', (_, text) => {

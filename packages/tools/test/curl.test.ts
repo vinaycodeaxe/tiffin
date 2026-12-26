@@ -129,7 +129,7 @@ describe('reading a command like a shell', () => {
 		const start = process.cpuUsage();
 		const long = (part: string) => part.repeat(100_000 / part.length);
 		for (const s of [
-			long('"'), `curl ${long("'a'")}`, `curl "${long('$(')}"`, `curl https://e.com ${long('\\\n')}`, `curl ^"${long('\\')}^"`, `curl${long('\n')}https://e.com`,
+			long('"'), `curl ${long("'a'")}`, `curl "${long('$(')}"`, `curl https://e.com -d "${long('$(cat <<A\n')}"`, `curl https://e.com -d "$(cat <<A\n${long('\n')}b\nA\n)"`, `curl https://e.com ${long('\\\n')}`, `curl ^"${long('\\')}^"`, `curl${long('\n')}https://e.com`,
 			`curl https://e.com -H 'X: a${long(' ')}b'`, `curl 'https://e.com/${long('[{')}'`, `curl https://e.com -d '{"${long('\\')}":"x"}'`,
 			// Uploads and text without spaces, JSON that never ends, and starts of tokens and forms.
 			...['iVBORw0K', 'नमस्ते', '"', '{"a":"\\"', '["{\\"a\\":1}",', 'eyJ-', '--\r\nname="a"\r\n', '<a>b', '-----BEGIN PRIVATE KEY-----'].map((part) => `curl https://e.com --data-raw '${long(part)}'`)
@@ -465,6 +465,21 @@ describe('secrets in a command', () => {
 			expect(hideSecrets(parseCurl(`curl ${url} -H "Authorization: Bearer ${value}"`)).found, value).toEqual([]);
 		// In single quotes it's only text, which curl sends as it is.
 		expect(hideSecrets(parseCurl(`curl ${url} -d 'token=${login}'`)).hidden.body).toMatchObject({ parts: [{ text: 'token=YOUR_TOKEN' }] });
+		// Beside one of them, a secret is still a secret.
+		for (const command of [
+			`curl ${url} -H "Authorization: \${SCHEME} ab12cd34ef56gh78"`, `curl ${url} -u "asha:\${SALT}hunter2"`, `curl ${url} -H "Cookie: \${EXTRA}; sid=ab12cd34ef56gh78"`, `curl ${url} -u 'asha:\`hunter2'`, `curl ${url} -H "Authorization: Bearer \${{ secrets.TOKEN || 'hunter2' }}"`
+		]) expect(JSON.stringify(hideSecrets(parseCurl(command)).hidden), command).not.toMatch(/hunter2|ab12cd34ef56gh78/);
+	});
+
+	it('takes the lines that a script gives to a command as the text they are', () => {
+		const json = (from: string, password: string) => `{\n\t"from": "${from}",\n\t"note": "it's (a) \`test\`",\n\t"password": "${password}"\n}`;
+		const bodyOf = (start: string, end: string, inside: string) => parseCurl(`curl ${url} --json "$(cat <<${start}\n${inside}\n${end}\n)"`);
+		const request = bodyOf('EOF', 'EOF', json('$HOST', 'hunter2').replace(/`/g, '\\`'));
+		expect(text(request)).toBe(json('$HOST', 'hunter2'));
+		expect(notes(request)).toContain('Fill in $HOST.');
+		expect(text(hideSecrets(request).hidden)).toBe(json('$HOST', 'YOUR_PASSWORD'));
+		expect(text(bodyOf(`'END'`, 'END', json('$HOST', 'x')))).toBe(json('$HOST', 'x'));
+		expect(text(bodyOf('-EOF', '\tEOF', '\t{\n\t\t"a": "$(login hunter2)"\n\t}\n'))).toBe('{\n"a": "$(login ...)"\n}');
 	});
 
 	it('does not cry wolf over variables, placeholders and harmless names', () => {

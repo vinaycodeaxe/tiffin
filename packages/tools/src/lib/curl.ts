@@ -42,8 +42,11 @@ interface Shell {
 	words: string[];
 	/** Text only a shell could fill in, like $TOKEN. */
 	unknown: string[];
+	/** Words that should end lines of text, but never come. */
+	endless: Set<string>;
 	notes: UiMessage[];
 }
+const newShell = (): Shell => ({ words: [], unknown: [], endless: new Set(), notes: [] });
 
 const isCurl = (word: string) => /(?:^|[\\/])curl(?:\.exe)?$/i.test(word);
 const unclosed = (quote: string) => new ToolError(phrase('A {quote} quote is never closed. Copy the whole command and try again.', { quote }));
@@ -125,25 +128,67 @@ const HARMLESS = /^\s*(?:(?:basename|cat|date|dirname|hostname|pwd|uuidgen|whoam
  * Without what another command inside this one gets, or what stands in for an empty variable. A password can be in there:
  * $(login --as asha:…), ${KEY:-…}. Nobody needs it to see what goes in this place.
  */
-export function brief(text: string): string {
+function brief(text: string): string {
 	const [, open, inside = '', close] = /^(\$[({]|`)([\s\S]*)([)}`])$/.exec(text) ?? [];
-	if (!open || inside.startsWith('{') || HARMLESS.test(inside)) return text;
+	if (!open || HARMLESS.test(inside)) return text;
+	if (inside.startsWith('{')) {
+		const name = /^\{\s*[\w.[\]-]*/.exec(inside)![0];
+		return inside.slice(name.length).trim() === '}' ? text : `\${${name} ... }}`;
+	}
 	if (open === '${') return `\${${/^(?:env:)?[\w!#@*?]+(?:\[[^\]]*\])?/i.exec(inside)?.[0] ?? '...'}}`;
 	const [all, command = ''] = /^\s*([\w./~-]*)\s*/.exec(inside)!;
 	return all === inside ? text : `${open}${command}${command && ' '}...${close}`;
 }
 
+/** Whether a text is nothing but one variable or command, without anything that could be secret. */
+export const isPlace = (text: string) => expansion(text, 0) === text && brief(text) === text;
+
+/** The lines that scripts give to a command, often as JSON: $(cat <<EOF … EOF). They're the text itself, not a place for it. */
+function hereText(s: string, i: number, shell: Shell): [string, number] | null {
+	const start = /^\$\(\s*cat\s*<<(-?)\s*(["']?)(\w{1,60})\2[ \t]*\n/.exec(s.slice(i, i + 100));
+	if (!start || shell.endless.has(start[3]!)) return null;
+	const [head, tabs, quote, word] = start;
+	const end = new RegExp(`\\n${tabs ? '\\t*' : ''}${word}[ \\t]*\\n?\\s*\\)`, 'g');
+	end.lastIndex = i + head.length - 1;
+	const close = end.exec(s);
+	if (!close) {
+		shell.endless.add(word!);
+		return null;
+	}
+	let lines = s.slice(i + head.length, close.index);
+	if (tabs) lines = lines.replace(/^\t+/gm, '');
+	let out = '';
+	// A word in quotes says that nothing gets filled in.
+	for (let j = 0; j < lines.length; ) {
+		const next = lines[j + 1] ?? '';
+		if (!quote && lines[j] === '\\' && /[$`\\\n]/.test(next)) {
+			out += next.trim();
+			j += 2;
+			continue;
+		}
+		const [part, after] = (!quote && filled(lines, j, shell, false)) || [lines[j], j + 1];
+		out += part;
+		j = after;
+	}
+	let length = out.length;
+	while (out[length - 1] === '\n') length--;
+	return [out.slice(0, length), end.lastIndex];
+}
+
 /** What a shell would fill in at `i`, in short, and where it ends. */
-function filled(s: string, i: number, unknown: string[]): [string, number] | null {
+function filled(s: string, i: number, shell: Shell, lines = true): [string, number] | null {
+	if (s[i] !== '$' && s[i] !== '`') return null;
+	const here = lines && hereText(s, i, shell);
+	if (here) return here;
 	const text = expansion(s, i);
 	if (!text) return null;
 	const short = brief(text);
-	unknown.push(short);
+	shell.unknown.push(short);
 	return [short, i + text.length];
 }
 
 /** The inside of "…" in PowerShell, or of @"…"@, which ends differently. A backtick escapes, and two quotes are one. */
-function expandable(s: string, i: number, end: string, unknown: string[]): [string, number] {
+function expandable(s: string, i: number, end: string, shell: Shell): [string, number] {
 	let out = '';
 	while (i < s.length) {
 		const c = s[i]!;
@@ -156,7 +201,7 @@ function expandable(s: string, i: number, end: string, unknown: string[]): [stri
 			out += ANSI[next] ?? next;
 			i += 2;
 		} else {
-			const [part, after] = (c === '$' && filled(s, i, unknown)) || [c, i + 1];
+			const [part, after] = (c === '$' && filled(s, i, shell)) || [c, i + 1];
 			out += part;
 			i = after;
 		}
@@ -191,7 +236,7 @@ function shellOf(text: string): 'bash' | 'cmd' | 'powershell' {
 
 /** Splits a command as Bash does or, with other escapes and quotes, PowerShell. */
 function shellWords(s: string, powershell: boolean): Shell {
-	const shell: Shell = { words: [], unknown: [], notes: [] };
+	const shell = newShell();
 	let word: string | null = null;
 	const end = () => {
 		if (word !== null) shell.words.push(word);
@@ -217,7 +262,7 @@ function shellWords(s: string, powershell: boolean): Shell {
 		} else if (lines) {
 			const start: number = i + lines[0].length - 1;
 			const close = s.indexOf(`\n'@`, start);
-			if (lines[1] === '"') [word, i] = expandable(s, start, `\n"@`, shell.unknown);
+			if (lines[1] === '"') [word, i] = expandable(s, start, `\n"@`, shell);
 			else if (close < 0) throw unclosed("'");
 			else [word, i] = [s.slice(start, close), close + 3];
 			word = word.slice(1);
@@ -244,7 +289,7 @@ function shellWords(s: string, powershell: boolean): Shell {
 			word = (word ?? '') + (powershell ? inside.replace(/''/g, "'") : inside);
 			i = close + 1;
 		} else if (powershell && c === '"') {
-			const [text, after] = expandable(s, i + 1, '"', shell.unknown);
+			const [text, after] = expandable(s, i + 1, '"', shell);
 			word = (word ?? '') + text;
 			i = after;
 		} else if (!powershell && c === '$' && next === "'") {
@@ -263,14 +308,14 @@ function shellWords(s: string, powershell: boolean): Shell {
 					word += s[i + 1];
 					i += 2;
 				} else {
-					const [part, after] = ((q === '$' || q === '`') && filled(s, i, shell.unknown)) || [q, i + 1];
+					const [part, after] = filled(s, i, shell) ?? [q, i + 1];
 					word += part;
 					i = after;
 				}
 			}
 			i++;
 		} else if (c === '$' || c === '`') {
-			const [part, after] = filled(s, i, shell.unknown) ?? [c, i + 1];
+			const [part, after] = filled(s, i, shell) ?? [c, i + 1];
 			word = (word ?? '') + part;
 			i = after;
 		} else if (c === '#' && word === null) {
@@ -312,7 +357,7 @@ function shellWords(s: string, powershell: boolean): Shell {
  * left on quotes and backslashes.
  */
 function cmdWords(s: string): Shell {
-	const shell: Shell = { words: [], unknown: [], notes: [] };
+	const shell = newShell();
 	let line = '';
 	let quoted = false;
 	for (let i = 0; i < s.length; i++) {

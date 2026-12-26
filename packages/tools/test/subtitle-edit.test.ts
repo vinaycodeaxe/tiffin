@@ -67,8 +67,13 @@ describe('reading odd subtitle files', () => {
 			const { cues, notes } = open(file);
 			expect([times(cues), cues.map((c) => c.text), notes], file).toEqual([[[1000, 2000], [3000, 4000]], [first ?? 'Hello', 'Bye'], []]);
 		}
-		// A time with a letter in it is no text.
-		expect(open(`${next}\n00:00:0l,000 --> 00:00:07,000\nLost\n`)).toMatchObject({ cues: [{ text: 'Bye' }], notes: [expect.stringMatching(/^1 time.*line 4 of/)] });
+		// A time that can't be read is no text.
+		for (const time of ['00:00:0l,000 --> 00:00:07,000', '00.00.05.000 --> 00.00.07.000', '00:00:05.000 --> 7.5'])
+			expect(open(`${next}\n${time}\nLost\n`), time).toMatchObject({ cues: [{ text: 'Bye' }], notes: [expect.stringMatching(/^1 time.*line 4 of/)] });
+		// But a ratio, a score or a year is one, unless the file has short times itself.
+		for (const row of ['16:9 -> 9:16', '1:0 --> 2:0', '1: Open --> 2: Save']) expect(open(`${next.trim()}\n${row}\nand more\n`), row).toMatchObject({ cues: [{ text: `Bye\n${row}\nand more` }], notes: [] });
+		for (const start of ['', '11\n']) expect(open(`${start}${next}\n2024\n\n00:00:05,000 --> 00:00:06,000\nThe end\n\n1999\n`).cues.map((c) => c.text)).toEqual(['Bye\n2024', 'The end\n1999']);
+		expect(times(open('0:03 --> 0:04\nHello\n0:05 --> 0:06\nBye').cues)).toEqual([[3000, 4000], [5000, 6000]]);
 	});
 
 	it('finds nothing in text that is not subtitles', () => {

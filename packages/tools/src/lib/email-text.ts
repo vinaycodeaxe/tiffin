@@ -416,7 +416,7 @@ function named(text: string, edges: readonly number[] = []): Named[] {
 		// With something after its ending, it's an address.
 		const rest = /^(?:\/|\?[\w-]+=|:\d)/.exec(text.slice(to, to + 60))?.[0];
 		// "@shop.in" is somebody's name on a social network. But browsers read "https://@shop.in" as shop.in.
-		if (text[from - 1] === '@' && parts.length === 1 && !rest && !/^www\./i.test(word) && /(?:^|[\s("'“‘:,;|·•–—-]|(?<!\/)\/)$/.test(text.slice(Math.max(0, from - 3), from - 1))) continue;
+		if (text[from - 1] === '@' && parts.length === 1 && !rest && !/^www\./i.test(word) && /(?:^|[\s("'“‘:,;|·•–—/-])$/.test(text.slice(Math.max(0, from - 3), from - 1)) && !/:\/\/\S*$/.test(text.slice(Math.max(0, from - 60), from - 1))) continue;
 		if (text[from - 1] === '/' && !/^[/?]/.test(rest ?? '') && SOURCE_FILE.test(word) && SOURCE_FOLDER.test(text.slice(Math.max(0, from - 200), from))) continue;
 		const last = parts.length - 1;
 		const dot = from + word.lastIndexOf('.');
