@@ -1,4 +1,5 @@
 <script lang="ts" generics="T extends string">
+	import { tick } from 'svelte';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import Icon from './Icon.svelte';
 
@@ -15,7 +16,7 @@
 		size = 'md'
 	}: { options: Option[]; value: T; label: string; size?: 'sm' | 'md' } = $props();
 
-	function onkeydown(e: KeyboardEvent) {
+	async function onkeydown(e: KeyboardEvent & { currentTarget: HTMLElement }) {
 		const i = options.findIndex((o) => o.value === value);
 		const rtl = document.dir === 'rtl';
 		let j: number;
@@ -27,10 +28,11 @@
 		else if (e.key === 'End') j = options.length - 1;
 		else return;
 		e.preventDefault();
+		const next = e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[j];
 		value = options[j]!.value;
-		(e.currentTarget as HTMLElement)
-			.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-			[j]?.focus();
+		// Safari doesn't scroll all the way to it while the page still changes to what was chosen.
+		await tick();
+		next?.focus();
 	}
 </script>
 
