@@ -112,18 +112,16 @@ describe('tools for the browser’s AI assistant', () => {
 		expect((await search('pdf')).tools).toHaveLength(5);
 	});
 
-	it('never lists passwords, typed text, what protects somebody or a private workspace’s settings', async () => {
+	it('lists no passwords, typed text or private workspace’s settings, and only the safe side of what protects', async () => {
 		const settings = async (task: string) => (await search(task)).tools![0]!;
-		for (const [task, name] of [
-			['protect pdf', 'Protect PDF'],
-			['split pdf', 'Split PDF']
-		] as const)
-			expect(await settings(task), task).toEqual({
-				name,
-				about: expect.any(String) as string,
-				address: expect.any(String) as string,
-				settings: {}
-			});
+		expect(await settings('protect pdf')).toEqual({
+			name: 'Protect PDF',
+			about: expect.any(String) as string,
+			address: expect.any(String) as string,
+			settings: { printing: 'false', copying: 'false', modifying: 'false', strip: 'true' }
+		});
+		expect(await settings('blur faces')).toHaveProperty('settings.strength', '70 to 100 %');
+		expect(await settings('split pdf')).toHaveProperty('settings', {});
 		expect((await settings('watermark images')).settings).not.toHaveProperty('text');
 	});
 

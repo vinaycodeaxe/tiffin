@@ -155,7 +155,7 @@ export const powerpointToPdf = defineTool({
 	produces: PDF,
 	params: [
 		merge,
-		{ id: 'notes', label: 'Add speaker notes pages', type: 'boolean', default: false, advanced: true },
+		{ id: 'notes', label: 'Add speaker notes pages', type: 'boolean', default: false, advanced: true, guard: 'off' },
 		pdfa
 	],
 	then: combine,
@@ -438,7 +438,7 @@ export const toMarkdown = defineTool({
 	params: [
 		{ id: 'pictures', label: 'Save pictures', type: 'boolean', default: true, help: 'A file with pictures becomes a ZIP with the Markdown and an images folder.' },
 		{ id: 'notes', label: 'Speaker notes', type: 'boolean', default: true, help: 'Adds the notes under each PowerPoint slide.' },
-		{ id: 'hidden', label: 'Include hidden content', type: 'boolean', default: false, guard: true, help: 'Hidden slides, sheets, rows, columns and text.' }
+		{ id: 'hidden', label: 'Include hidden content', type: 'boolean', default: false, guard: 'off', help: 'Hidden slides, sheets, rows, columns and text.' }
 	],
 	seo: {
 		title: 'Convert Word, PowerPoint and Excel to Markdown',

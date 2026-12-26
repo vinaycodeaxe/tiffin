@@ -41,10 +41,11 @@ interface ParamBase {
 	/** Set by the tool's own UI (a drawn area, dragged corners), so not shown as a field. */
 	hidden?: boolean;
 	/**
-	 * Protects somebody, such as removing the location from a video. Links and AI assistants can't change it, so it's never
-	 * off unless the person at the device turned it off.
+	 * Protects somebody, such as removing the location from a video, and which way is safe: `on` or `off` for a switch, `up`
+	 * from what the tool starts with for a number, or the choices that are. Links and AI assistants can only move it that
+	 * way, and shared recipes say when it's weaker than usual.
 	 */
-	guard?: true;
+	guard?: 'on' | 'off' | 'up' | string[];
 	/** Must be filled in before running (shared recipes ask for missing required secrets). */
 	required?: boolean;
 	/** Only show (and apply) when another param has one of these values. */

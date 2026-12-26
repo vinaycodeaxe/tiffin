@@ -227,4 +227,12 @@ describe('recipes', () => {
 			'Quality 60 · Bee'
 		);
 	});
+
+	it('says when a step protects less than usual, also in its further options', () => {
+		const strip: ParamSpec = { id: 'strip', label: 'Remove the location', type: 'boolean', default: true, advanced: true, guard: 'on' };
+		const other: ParamSpec = { id: 'other', label: 'Other', type: 'boolean', default: true, advanced: true };
+		const one = new ToolRegistry([{ ...tools[1]!, params: [strip, other] }]);
+		expect(describeParams('pdf.protect', { strip: false, other: false }, one)).toBe('Remove the location: No');
+		expect(describeParams('pdf.protect', { strip: true, other: true }, one)).toBe('');
+	});
 });

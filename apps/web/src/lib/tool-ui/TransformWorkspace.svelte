@@ -158,7 +158,10 @@
 		if (!Object.keys(given).length) return;
 		untrack(() => {
 			const start = startParams(tool.params);
-			const others = linkSettings(tool).map(({ id }) => [id, start[id]]);
+			// So does protection that somebody switched on.
+			const others = linkSettings(tool).flatMap(({ id, guard }) =>
+				guard ? [] : [[id, start[id]]]
+			);
 			params = { ...params, ...Object.fromEntries(others), ...given };
 			more ||= tool.params.some((spec) => spec.advanced && spec.id in given);
 		});

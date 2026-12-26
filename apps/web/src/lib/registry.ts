@@ -202,13 +202,15 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup, loose = tr
 					return type && accepts(t.accepts, type);
 				})
 		);
-	// “No larger than 50 KB” asks for the opposite.
+	const increase = q.terms.some((w) => w === 'increase' || w === 'increaser');
+	// “A photo larger than 2 MB” can be what somebody needs or what they have, but “no larger than” is a limit.
 	const larger =
-		q.terms.some((w) => w === 'increase' || w === 'increaser') ||
-		(q.terms.some((w) => w === 'larger' || w === 'bigger') &&
-			!q.terms.some((w) => ['no', 'not', 'never', 'compress'].includes(w)));
-	const targets = q.size && larger ? sized((id) => id === 'image.increase') : [];
-	if (q.size && !targets.length) targets.push(...sized((id) => id.endsWith('.compress')));
+		q.terms.some((w) => w === 'larger' || w === 'bigger') &&
+		!q.terms.includes('compress') &&
+		!/\b(?:no|not|never|cannot|(?:ca|do|does|is|must|should|wo)n['’]?t)\b/.test(q.text);
+	const targets = q.size && (increase || larger) ? sized((id) => id === 'image.increase') : [];
+	if (q.size && !(increase && targets.length))
+		targets.push(...sized((id) => id.endsWith('.compress')));
 	if (targets.length) return result([...exact, ...targets, ...direct], strength);
 	const natural = general && general !== q.term ? search(general) : [];
 	const hits = [...new Set([...natural, ...direct])];

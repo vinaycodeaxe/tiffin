@@ -22,6 +22,7 @@ it('keeps exact tool names and single steps ahead of broader workflows', () => {
 		['how can I shrink my PDF to 1.5 megabytes?', 'pdf.compress'],
 		['make this JPG smaller than 75 kilobytes', 'image.compress'],
 		['photo no larger than 50 KB', 'image.compress'],
+		['photo can’t be bigger than 50 KB', 'image.compress'],
 		['compress a photo larger than 100 KB', 'image.compress'],
 		['pdf no larger than 200 KB', 'pdf.compress'],
 		['a photo larger than 20 KB', 'image.increase'],
@@ -45,6 +46,14 @@ it('keeps exact tool names and single steps ahead of broader workflows', () => {
 		['colour palette favicon generator', 'brand-kit']
 	] as const)
 		expect(results(query)[0], query).toBe(first);
+});
+
+it('offers both ways when “larger than” could mean either', () => {
+	expect(results('photo larger than 2 MB').slice(0, 2)).toEqual([
+		'image.increase',
+		'image.compress'
+	]);
+	expect(results('increase photo to 50 KB')).not.toContain('image.compress');
 });
 
 it('finds Hindi words that are typed without the dot under a letter', () => {

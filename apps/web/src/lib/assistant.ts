@@ -1,6 +1,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import {
+	isSafe,
 	linkSettings,
 	paramActive,
 	readSettings,
@@ -43,14 +44,15 @@ const useTool =
 
 /** What a setting takes, as short as it can be: assistants have little room for answers. */
 function accepted(spec: ParamSpec): string {
+	const choices =
+		spec.type === 'select' ? spec.options.map((option) => option.value) : [true, false];
+	const least = spec.guard === 'up' ? (spec.start ?? spec.default) : 'min' in spec ? spec.min : '';
 	const values =
-		spec.type === 'select'
-			? spec.options.map((option) => option.value).join(' | ')
-			: spec.type === 'number' || spec.type === 'range'
-				? `${spec.min ?? ''} to ${spec.max ?? ''} ${spec.unit ?? ''}`.trim()
-				: spec.type === 'color'
-					? 'a colour such as #0055ff'
-					: 'true | false';
+		spec.type === 'number' || spec.type === 'range'
+			? `${String(least ?? '')} to ${spec.max ?? ''} ${spec.unit ?? ''}`.trim()
+			: spec.type === 'color'
+				? 'a colour such as #0055ff'
+				: choices.filter((value) => isSafe(spec, value)).join(' | ');
 	const { param, equals } = spec.showIf ?? {};
 	const only = [equals].flat();
 	return param && only.length < 4 ? `${values}, with ${param}=${only.join('/')}` : values;

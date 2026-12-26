@@ -33,8 +33,8 @@ export const convert = defineTool({
 			]
 		},
 		{ id: 'types', label: 'Detect numbers & booleans', type: 'boolean', default: true, help: 'CSV "42" becomes 42 in JSON.' },
-		{ id: 'safeCsv', label: 'Guard against spreadsheet formulas', type: 'boolean', default: true, advanced: true, guard: true, help: 'Puts an apostrophe before text that Excel would run as a formula.' },
-		{ id: 'allSheets', label: 'All Excel sheets', type: 'boolean', default: false, advanced: true }
+		{ id: 'safeCsv', label: 'Guard against spreadsheet formulas', type: 'boolean', default: true, advanced: true, guard: 'on', help: 'Puts an apostrophe before text that Excel would run as a formula.' },
+		{ id: 'allSheets', label: 'All Excel sheets', type: 'boolean', default: false, advanced: true, guard: 'off' }
 	],
 	seo: {
 		answer: 'Convert between CSV, JSON, YAML and Excel instantly in your browser — big files stream, nothing is uploaded.',

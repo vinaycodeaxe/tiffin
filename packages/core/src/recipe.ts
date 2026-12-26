@@ -2,6 +2,7 @@ import { phrase, renderMessage, type UiMessage } from './message';
 import { overlaps } from './mime';
 import type { ToolRegistry } from './registry';
 import { resolveParams } from './registry';
+import { isSafe } from './settings';
 import type { Json, Params } from './types';
 
 export const RECIPE_SCHEMA = 'recipe/1';
@@ -211,11 +212,15 @@ export function parameterLabels(toolId: string, params: Params, registry: ToolRe
 	if (!tool) return [];
 	const parts: UiMessage[] = [];
 	for (const spec of tool.params) {
-		if (spec.secret || spec.advanced || spec.hidden) continue;
+		if (spec.secret || spec.hidden) continue;
 		const v: Json | undefined = params[spec.id];
 		if (v === undefined || v === spec.default) continue;
+		// A recipe can come from somebody else. What it protects less than usual has to be seen.
+		const weaker = !isSafe(spec, v);
+		if (spec.advanced && !weaker) continue;
 		if (spec.type === 'boolean') {
 			if (v) parts.push(spec.label);
+			else if (weaker) parts.push(phrase('{label}: {value}', { label: phrase(spec.label), value: phrase('No') }));
 		} else if (spec.type === 'select') {
 			parts.push(spec.options.find((o) => o.value === v)?.label ?? phrase('{value}', { value: String(v) }));
 		} else if (spec.type === 'number' || spec.type === 'range') {

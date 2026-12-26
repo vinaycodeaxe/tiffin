@@ -114,7 +114,7 @@ const quality = (def: string, advanced = true): ParamSpec & { type: 'select' } =
 			{ value: 'low', label: 'Low (smallest)' }
 		]
 });
-const strip = (def: boolean): ParamSpec => ({ id: 'strip', label: 'Remove location and device details', type: 'boolean', default: def, advanced: true, guard: true });
+const strip = (def: boolean): ParamSpec => ({ id: 'strip', label: 'Remove location and device details', type: 'boolean', default: def, advanced: true, guard: 'on' });
 const rotate: ParamSpec = {
 	id: 'rotate',
 	label: 'Rotate',

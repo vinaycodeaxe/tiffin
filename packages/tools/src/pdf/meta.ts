@@ -455,10 +455,10 @@ export const protect = defineTool({
 			advanced: true,
 			help: 'Choose a separate owner password to manage permissions. Blank reuses the open password. Tiffin cannot recover either password.'
 		},
-		{ id: 'printing', label: 'Allow printing', type: 'boolean', default: true, advanced: true, guard: true },
-		{ id: 'copying', label: 'Allow copying text', type: 'boolean', default: true, advanced: true, guard: true },
-		{ id: 'modifying', label: 'Allow editing', type: 'boolean', default: false, advanced: true, guard: true, help: 'Includes comments and page assembly. Filling forms and accessibility remain allowed. Permission flags depend on the PDF reader; they are not redaction.' },
-		{ id: 'strip', label: 'Remove metadata', type: 'boolean', default: true, guard: true }
+		{ id: 'printing', label: 'Allow printing', type: 'boolean', default: true, advanced: true, guard: 'off' },
+		{ id: 'copying', label: 'Allow copying text', type: 'boolean', default: true, advanced: true, guard: 'off' },
+		{ id: 'modifying', label: 'Allow editing', type: 'boolean', default: false, advanced: true, guard: 'off', help: 'Includes comments and page assembly. Filling forms and accessibility remain allowed. Permission flags depend on the PDF reader; they are not redaction.' },
+		{ id: 'strip', label: 'Remove metadata', type: 'boolean', default: true, guard: 'on' }
 	],
 	seo: {
 		title: 'Password-protect a PDF — AES-256, no upload',
@@ -653,7 +653,7 @@ export const compress = defineTool({
 			showIf: { param: 'mode', equals: 'target' }
 		},
 		{ id: 'targetKB', label: 'Target size', type: 'number', default: 200, min: 1, max: 500000, unit: 'KB', help: '200 KB targets at most 200,000 bytes. The final file may still be larger.', showIf: { param: 'mode', equals: 'target-kb' } },
-		{ id: 'strip', label: 'Remove metadata', type: 'boolean', default: true, guard: true },
+		{ id: 'strip', label: 'Remove metadata', type: 'boolean', default: true, guard: 'on' },
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
@@ -1164,9 +1164,9 @@ export const redact = defineTool({
 	ui: 'pdf-redact',
 	offlineReady: true,
 	params: [
-		{ id: 'emails', label: 'Email addresses', type: 'boolean', default: true, guard: true },
-		{ id: 'phones', label: 'Phone numbers', type: 'boolean', default: true, guard: true },
-		{ id: 'ids', label: 'ID & card numbers', type: 'boolean', default: true, guard: true, help: 'Card numbers, IBANs, SSNs, Aadhaar and PAN numbers.' },
+		{ id: 'emails', label: 'Email addresses', type: 'boolean', default: true, guard: 'on' },
+		{ id: 'phones', label: 'Phone numbers', type: 'boolean', default: true, guard: 'on' },
+		{ id: 'ids', label: 'ID & card numbers', type: 'boolean', default: true, guard: 'on', help: 'Card numbers, IBANs, SSNs, Aadhaar and PAN numbers.' },
 		{ id: 'words', label: 'Also redact these words', type: 'text', default: '', placeholder: 'Comma-separated, e.g. Acme, Project X' },
 		{ id: 'boxes', label: 'Marked areas', type: 'text', default: '', advanced: true, help: 'Set by drawing boxes on pages.' },
 		{ id: 'dpi', label: 'Redacted page quality', type: 'select', default: '200', advanced: true, options: [{ value: '150', label: '150 dpi' }, { value: '200', label: '200 dpi' }, { value: '300', label: '300 dpi' }] },

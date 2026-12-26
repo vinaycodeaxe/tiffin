@@ -406,14 +406,15 @@ export const blurFaces = defineTool({
 			label: 'Style',
 			type: 'select',
 			default: 'blur',
+			guard: ['blur', 'box'],
 			options: [
 				{ value: 'blur', label: 'Blur' },
 				{ value: 'pixelate', label: 'Pixelate' },
 				{ value: 'box', label: 'Solid box' }
 			]
 		},
-		{ id: 'strength', label: 'Strength', type: 'range', default: 70, min: 20, max: 100, unit: '%' },
-		{ id: 'sensitivity', label: 'Detection sensitivity', type: 'range', default: 60, min: 20, max: 95, unit: '%', advanced: true, guard: true },
+		{ id: 'strength', label: 'Strength', type: 'range', default: 70, min: 20, max: 100, unit: '%', guard: 'up' },
+		{ id: 'sensitivity', label: 'Detection sensitivity', type: 'range', default: 60, min: 20, max: 95, unit: '%', advanced: true, guard: 'up' },
 		{ id: 'boxes', label: 'Extra areas', type: 'text', default: '', advanced: true, help: 'Set by drawing boxes on the image.' }
 	],
 	seo: {
@@ -1351,13 +1352,14 @@ export const areas = defineTool({
 			label: 'Style',
 			type: 'select',
 			default: 'pixelate',
+			guard: ['pixelate', 'solid'],
 			options: [
 				{ value: 'pixelate', label: 'Pixelate' },
 				{ value: 'blur', label: 'Blur' },
 				{ value: 'solid', label: 'Solid fill' }
 			]
 		},
-		{ id: 'strength', label: 'Strength', type: 'range', default: 60, min: 10, max: 100, unit: '%', showIf: { param: 'style', equals: ['pixelate', 'blur'] } },
+		{ id: 'strength', label: 'Strength', type: 'range', default: 60, min: 10, max: 100, unit: '%', guard: 'up', showIf: { param: 'style', equals: ['pixelate', 'blur'] } },
 		{ id: 'color', label: 'Fill colour', type: 'color', default: '#000000', showIf: { param: 'style', equals: 'solid' } },
 		{ id: 'areas', label: 'Areas', type: 'text', default: '', advanced: true, help: 'Set by drawing on the image. The same areas apply to every image in the batch.' },
 		{ id: 'quality', label: 'Quality', type: 'range', default: 92, min: 10, max: 100, unit: '%', advanced: true }

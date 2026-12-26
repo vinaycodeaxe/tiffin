@@ -113,6 +113,7 @@ export const zipEncrypt = defineTool({
 			label: 'Encryption',
 			type: 'select',
 			default: 'aes256',
+			guard: ['aes256'],
 			options: [
 				{ value: 'aes256', label: 'AES-256 (recommended)' },
 				{ value: 'zipcrypto', label: 'ZipCrypto (weak, legacy)' }
