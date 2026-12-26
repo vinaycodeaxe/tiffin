@@ -388,22 +388,30 @@ jobs:
           OTHER_HOSTS: https://www.tiffin.tools https://filekit.page https://www.filekit.page
         run: |
           want="$(cat apps/web/build/_app/version.json)"
+          # Check a real HTML navigation: analytics injection doesn't show up on a HEAD request.
+          tools_is_right() {
+            curl -fsS --compressed -H 'Accept: text/html' -D "$RUNNER_TEMP/headers" -o "$RUNNER_TEMP/tools" "$SITE_URL/tools" &&
+              grep -qi '^cross-origin-embedder-policy: require-corp' "$RUNNER_TEMP/headers" &&
+              grep -qi '^cross-origin-opener-policy: same-origin' "$RUNNER_TEMP/headers" &&
+              grep -qi '^cache-control: .*no-transform' "$RUNNER_TEMP/headers" &&
+              cmp -s apps/web/build/tools.html "$RUNNER_TEMP/tools"
+          }
+          # Cloudflare's servers switch one after the other: for some seconds, one answers with the new version and
+          # the next with the old page. So the page gets as much time as the version.
           for i in $(seq 30); do
             got="$(curl -fsS "$SITE_URL/_app/version.json?ci=$GITHUB_RUN_ID-$i" || true)"
-            [ "$got" = "$want" ] && break
+            if [ "$got" != "$want" ]; then
+              wrong=" still serves '${got:-nothing}' instead of $want"
+            elif ! tools_is_right; then
+              wrong='/tools is missing isolation/cache headers or differs from the deployed HTML'
+            else
+              wrong=
+              break
+            fi
             sleep 10
           done
-          if [ "$got" != "$want" ]; then
-            echo "::error::$SITE_URL still serves '${got:-nothing}' instead of $want after 5 minutes"
-            exit 1
-          fi
-          # Check a real HTML navigation: analytics injection doesn't show up on a HEAD request.
-          curl -fsS --compressed -H 'Accept: text/html' -D "$RUNNER_TEMP/headers" -o "$RUNNER_TEMP/tools" "$SITE_URL/tools"
-          if ! grep -qi '^cross-origin-embedder-policy: require-corp' "$RUNNER_TEMP/headers" ||
-             ! grep -qi '^cross-origin-opener-policy: same-origin' "$RUNNER_TEMP/headers" ||
-             ! grep -qi '^cache-control: .*no-transform' "$RUNNER_TEMP/headers" ||
-             ! cmp -s apps/web/build/tools.html "$RUNNER_TEMP/tools"; then
-            echo "::error::$SITE_URL/tools is missing isolation/cache headers or differs from the deployed HTML"
+          if [ -n "$wrong" ]; then
+            echo "::error::$SITE_URL$wrong after 5 minutes"
             exit 1
           fi
           # The other host names keep redirecting to it, path and query included.
