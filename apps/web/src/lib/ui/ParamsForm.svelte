@@ -14,6 +14,8 @@
 		live?: boolean;
 		idPrefix?: string;
 		compact?: boolean;
+		/** “More options” is open. */
+		more?: boolean;
 	}
 	let {
 		specs,
@@ -22,9 +24,9 @@
 		hideSecrets = false,
 		live = false,
 		idPrefix = 'p',
-		compact = false
+		compact = false,
+		more = $bindable(false)
 	}: Props = $props();
-	let showMore = $state(false);
 	let reveal = $state<Record<string, boolean>>({});
 
 	const visible = $derived(
@@ -193,16 +195,11 @@
 	{/if}
 	{#each basic as s (s.id)}{@render field(s)}{/each}
 	{#if advanced.length}
-		<button
-			type="button"
-			class="more"
-			aria-expanded={showMore}
-			onclick={() => (showMore = !showMore)}
-		>
-			<Icon name={showMore ? 'chevron-down' : 'chevron-right'} size={16} />
-			{showMore ? tr('Fewer options') : tr('More options ({count})', { count: advanced.length })}
+		<button type="button" class="more" aria-expanded={more} onclick={() => (more = !more)}>
+			<Icon name={more ? 'chevron-down' : 'chevron-right'} size={16} />
+			{more ? tr('Fewer options') : tr('More options ({count})', { count: advanced.length })}
 		</button>
-		{#if showMore}
+		{#if more}
 			<div class="advanced">
 				{#each advanced as s (s.id)}{@render field(s)}{/each}
 			</div>

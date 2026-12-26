@@ -438,7 +438,7 @@ export const toMarkdown = defineTool({
 	params: [
 		{ id: 'pictures', label: 'Save pictures', type: 'boolean', default: true, help: 'A file with pictures becomes a ZIP with the Markdown and an images folder.' },
 		{ id: 'notes', label: 'Speaker notes', type: 'boolean', default: true, help: 'Adds the notes under each PowerPoint slide.' },
-		{ id: 'hidden', label: 'Include hidden content', type: 'boolean', default: false, help: 'Hidden slides, sheets, rows, columns and text.' }
+		{ id: 'hidden', label: 'Include hidden content', type: 'boolean', default: false, guard: true, help: 'Hidden slides, sheets, rows, columns and text.' }
 	],
 	seo: {
 		title: 'Convert Word, PowerPoint and Excel to Markdown',

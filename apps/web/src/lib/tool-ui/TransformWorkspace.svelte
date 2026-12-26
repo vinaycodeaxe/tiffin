@@ -9,6 +9,7 @@
 		combines,
 		encodeRecipe,
 		formatBytes,
+		linkSettings,
 		paramActive,
 		readSettings,
 		resolveParams,
@@ -72,6 +73,8 @@
 	let officeBusy = $state(false);
 	let runs = $state(0);
 	let ran = $state.raw<{ files: TFile[]; params: string }>();
+	/** “More options” is open. */
+	let more = $state(false);
 	let output = $state<HTMLElement>();
 
 	const reduce = $derived(combines(tool, params));
@@ -149,10 +152,16 @@
 		};
 	});
 
-	// A link can bring settings, also while the tool is open.
+	// A link can bring settings, also while the tool is open. What was typed or marked by then stays.
 	$effect(() => {
 		const given = readSettings(tool, page.url.hash);
-		if (Object.keys(given).length) params = { ...startParams(tool.params), ...given };
+		if (!Object.keys(given).length) return;
+		untrack(() => {
+			const start = startParams(tool.params);
+			const others = linkSettings(tool).map(({ id }) => [id, start[id]]);
+			params = { ...params, ...Object.fromEntries(others), ...given };
+			more ||= tool.params.some((spec) => spec.advanced && spec.id in given);
+		});
 	});
 
 	/** For a link that opens the tool the way it is set now. */
@@ -510,6 +519,7 @@
 					quick={tool.quick}
 					live={tool.privateWorkspace || tool.ui === 'split-plan'}
 					bind:values={params}
+					bind:more
 					idPrefix={tool.id.replace('.', '-')}
 				/>
 				{#if tool.ui !== 'pdf-region' || params.mode === 'area'}
@@ -569,6 +579,7 @@
 				{#await import('#lib/ui/Results.svelte') then { default: Results }}
 					<Results
 						step={3}
+						outdated={!settled}
 						{sample}
 						{example}
 						{target}

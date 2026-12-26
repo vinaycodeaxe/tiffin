@@ -51,6 +51,8 @@
 		tool?: ToolMeta;
 		target?: SizeTarget;
 		zipName?: string;
+		/** Something changed since, so running again is the main action. */
+		outdated?: boolean;
 		onsaverecipe?: () => void;
 	}
 	let {
@@ -67,6 +69,7 @@
 		tool,
 		target,
 		zipName = 'tiffin-results.zip',
+		outdated = false,
 		onsaverecipe
 	}: Props = $props();
 
@@ -217,12 +220,18 @@
 	<!-- First after the heading for keyboards and screen readers. Phones keep it above the tab bar. -->
 	<div class="get">
 		{#if results.length > 1}
-			<Button variant="primary" size="lg" full icon="download" onclick={downloadZip}>
+			<Button
+				variant={outdated ? 'secondary' : 'primary'}
+				size="lg"
+				full
+				icon="download"
+				onclick={downloadZip}
+			>
 				{tr('Download all (.zip)')}
 			</Button>
 		{:else if results.length === 1}
 			<Button
-				variant="primary"
+				variant={outdated ? 'secondary' : 'primary'}
 				size="lg"
 				full
 				icon="download"

@@ -408,7 +408,8 @@
 		.more .inner {
 			flex-flow: row;
 			gap: var(--s-2);
-			padding: 3px 3px 3px var(--s-3);
+			padding-block: 3px;
+			padding-inline: var(--s-3) 3px;
 			text-align: start;
 		}
 		.more :is(.glyph, .hint) {

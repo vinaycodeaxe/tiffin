@@ -413,7 +413,7 @@ export const blurFaces = defineTool({
 			]
 		},
 		{ id: 'strength', label: 'Strength', type: 'range', default: 70, min: 20, max: 100, unit: '%' },
-		{ id: 'sensitivity', label: 'Detection sensitivity', type: 'range', default: 60, min: 20, max: 95, unit: '%', advanced: true },
+		{ id: 'sensitivity', label: 'Detection sensitivity', type: 'range', default: 60, min: 20, max: 95, unit: '%', advanced: true, guard: true },
 		{ id: 'boxes', label: 'Extra areas', type: 'text', default: '', advanced: true, help: 'Set by drawing boxes on the image.' }
 	],
 	seo: {

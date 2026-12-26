@@ -21,6 +21,12 @@ it('keeps exact tool names and single steps ahead of broader workflows', () => {
 	for (const [query, first] of [
 		['how can I shrink my PDF to 1.5 megabytes?', 'pdf.compress'],
 		['make this JPG smaller than 75 kilobytes', 'image.compress'],
+		['photo no larger than 50 KB', 'image.compress'],
+		['compress a photo larger than 100 KB', 'image.compress'],
+		['pdf no larger than 200 KB', 'pdf.compress'],
+		['a photo larger than 20 KB', 'image.increase'],
+		['compare documents', 'office.compare-word'],
+		['scan documents', 'pdf.scan'],
 		['fit a clip under 9 MiB', 'media.compress'],
 		['remove a page from my PDF', 'pdf.pages'],
 		['cover a notification in a video', 'media.redact'],

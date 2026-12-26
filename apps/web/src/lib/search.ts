@@ -13,14 +13,17 @@ const filler = new Set([
 	...'to into as from on in by for at of with and then under below than less online free'.split(
 		' '
 	),
-	...'two three several multiple many some all document'.split(' ')
+	...'two three several multiple many some all'.split(' ')
 ]);
+/** “Two files” is just a number of them, but “two sided” and “two factor” are something else. */
+const isPair = (word: string, next = '') => word === 'two' && /^(?:sided?|factor|step)$/.test(next);
 /** Words people add to what they look for. A tool can still be called one of them. */
-export const vague = new Set(
-	'maker builder creator generator tool app software website download ai best good new simple easy fast professional pro service template'.split(
+export const vague = new Set([
+	...'maker builder creator generator tool app software website download ai best good new'.split(
 		' '
-	)
-);
+	),
+	...'simple easy fast professional pro service template document'.split(' ')
+]);
 const synonyms = new Map([
 	['combine', 'merge'],
 	['join', 'merge'],
@@ -104,9 +107,9 @@ export function taskQuery(query: string) {
 	const tokens = words(term);
 	const workflow = tokens.includes('recipe') || tokens.includes('workflow');
 	const pair = conversion(tokens);
-	const terms = [...new Set(tokens)].filter(
+	const kept = new Set(tokens.filter((w, i) => !filler.has(w) || isPair(w, tokens[i + 1])));
+	const terms = [...kept].filter(
 		(w) =>
-			!filler.has(w) &&
 			w !== 'recipe' &&
 			w !== 'workflow' &&
 			!(pair && ['convert', 'converter', 'format', 'one', 'single'].includes(w))

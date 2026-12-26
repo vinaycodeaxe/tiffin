@@ -96,6 +96,7 @@ describe('tools for the browser’s AI assistant', () => {
 				minKB: '0 to 50000 KB, with mode=target',
 				keepPixels: 'true | false, with mode=target',
 				format: 'keep | jpeg | webp | png | avif',
+				background: 'a colour such as #0055ff',
 				maxSide: '0 to 20000 px'
 			}
 		});
@@ -111,14 +112,18 @@ describe('tools for the browser’s AI assistant', () => {
 		expect((await search('pdf')).tools).toHaveLength(5);
 	});
 
-	it('never lists passwords, typed text or a private workspace’s settings', async () => {
+	it('never lists passwords, typed text, what protects somebody or a private workspace’s settings', async () => {
 		const settings = async (task: string) => (await search(task)).tools![0]!;
-		expect(await settings('protect pdf')).toMatchObject({
-			name: 'Protect PDF',
-			settings: { strip: 'true | false' }
-		});
-		expect(Object.keys((await settings('protect pdf')).settings)).not.toContain('password');
-		expect(await settings('split pdf')).toMatchObject({ name: 'Split PDF', settings: {} });
+		for (const [task, name] of [
+			['protect pdf', 'Protect PDF'],
+			['split pdf', 'Split PDF']
+		] as const)
+			expect(await settings(task), task).toEqual({
+				name,
+				about: expect.any(String) as string,
+				address: expect.any(String) as string,
+				settings: {}
+			});
 		expect((await settings('watermark images')).settings).not.toHaveProperty('text');
 	});
 
@@ -164,10 +169,27 @@ describe('tools for the browser’s AI assistant', () => {
 			await open.execute({ tool });
 			expect(visited.at(-1), tool).toBe(path);
 		}
-		expect(await open.execute({ tool: 'EMI calculator', settings: 'none' })).toMatchObject({
-			settings: {},
+		// It says what the page has then, also when that's what the tool starts with.
+		expect(
+			await open.execute({
+				tool: 'photo-size-increaser',
+				settings: { minKB: 20, maxKB: 50, keepPixels: true }
+			})
+		).toMatchObject({
+			address: 'https://tiffin.example/tools/photo-size-increaser#keepPixels=true&minKB=20&maxKB=50'
+		});
+		// Only the person at the device can turn off what protects them.
+		expect(
+			await open.execute({ tool: 'compress-video', settings: { strip: false } })
+		).toMatchObject({
+			address: 'https://tiffin.example/tools/compress-video',
+			ignored: ['strip']
+		});
+		const calculator = await open.execute({ tool: 'EMI calculator', settings: 'none' });
+		expect(calculator).toMatchObject({
 			next: expect.stringMatching(/uses the tool/) as string
 		});
+		expect(calculator).toHaveProperty('settings', {});
 	});
 
 	it('says so when the page stays where it is', async () => {

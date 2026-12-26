@@ -192,17 +192,22 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup, loose = tr
 	const general = terms.join(' ');
 	// Size targets aren't file conversions. Preserve specific presets (e.g. a signature)
 	// and match arbitrary limits against the input format, not just example numbers.
-	const larger = q.terms.some((w) => ['increase', 'increaser', 'larger', 'bigger'].includes(w));
-	const targets = q.size
-		? tools.filter(
-				(t) =>
-					(larger ? t.id === 'image.increase' : t.id.endsWith('.compress')) &&
-					terms.some((w) => {
-						const type = formatType(w);
-						return type && accepts(t.accepts, type);
-					})
-			)
-		: [];
+	const sized = (is: (id: string) => boolean) =>
+		tools.filter(
+			(t) =>
+				is(t.id) &&
+				terms.some((w) => {
+					const type = formatType(w);
+					return type && accepts(t.accepts, type);
+				})
+		);
+	// “No larger than 50 KB” asks for the opposite.
+	const larger =
+		q.terms.some((w) => w === 'increase' || w === 'increaser') ||
+		(q.terms.some((w) => w === 'larger' || w === 'bigger') &&
+			!q.terms.some((w) => ['no', 'not', 'never', 'compress'].includes(w)));
+	const targets = q.size && larger ? sized((id) => id === 'image.increase') : [];
+	if (q.size && !targets.length) targets.push(...sized((id) => id.endsWith('.compress')));
 	if (targets.length) return result([...exact, ...targets, ...direct], strength);
 	const natural = general && general !== q.term ? search(general) : [];
 	const hits = [...new Set([...natural, ...direct])];
@@ -235,11 +240,12 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup, loose = tr
 			terms.every((w) => text.includes(w)) ? 'match' : 'partial'
 		);
 	}
-	if (q.size || !loose) return result([]);
+	if (!loose) return result([]);
 	const without = (list: string[]) =>
 		toolMatches(taskQuery(list.join(' ')), limit, translate, false).hits;
 	// “Maker” or “app” says little. Nor does a name no tool has, such as a brand, when enough is left without it.
-	const telling = terms.filter((w) => !vague.has(w));
+	const telling = q.terms.filter((w) => !vague.has(w));
+	if (q.size) return result(telling.length < q.terms.length ? without(telling) : [], 'partial');
 	const known = telling.filter((w) => search(w).length);
 	if (telling.some((w) => formatType(w) && !known.includes(w))) return result([]);
 	const rest = known.length > 1 || known.length === telling.length ? known : telling;

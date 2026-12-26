@@ -48,7 +48,9 @@ function accepted(spec: ParamSpec): string {
 			? spec.options.map((option) => option.value).join(' | ')
 			: spec.type === 'number' || spec.type === 'range'
 				? `${spec.min ?? ''} to ${spec.max ?? ''} ${spec.unit ?? ''}`.trim()
-				: 'true | false';
+				: spec.type === 'color'
+					? 'a colour such as #0055ff'
+					: 'true | false';
 	const { param, equals } = spec.showIf ?? {};
 	const only = [equals].flat();
 	return param && only.length < 4 ? `${values}, with ${param}=${only.join('/')}` : values;
@@ -86,8 +88,10 @@ async function open({ tool: wanted, settings }: Record<string, unknown>) {
 	const valid = readSettings(tool, given);
 	const params = { ...startParams(tool.params), ...valid };
 	const used = tool.params.filter((spec) => spec.id in valid && paramActive(spec, params));
-	const query = writeSettings(tool, params);
-	const target = toolHref(tool, page.params.lang) + (query && `#${query}`);
+	// A tool that's open already can be set otherwise. So what was asked for is named even when a tool starts with it.
+	const query = new URLSearchParams(writeSettings(tool, params));
+	for (const { id } of used) query.set(id, String(valid[id]));
+	const target = toolHref(tool, page.params.lang) + (query.size ? `#${query}` : '');
 	await goto(target);
 	if (addressOf(target) !== location.href) return { error: notOpened };
 	const ignored = Object.keys(given).filter((id) => !used.some((spec) => spec.id === id));
