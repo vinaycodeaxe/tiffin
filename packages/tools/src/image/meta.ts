@@ -1,4 +1,4 @@
-import { STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
+import { OFFICE_TYPES, STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
 import { maxGifFrames } from '../lib/still-limits';
 import { MAX_COLOURS } from '../lib/trace-limits';
@@ -147,7 +147,7 @@ export const resize = defineTool({
 	next: ['image.print-size', 'image.tile-splitter'],
 	summary: 'Resize, crop to a ratio, rotate or flip — with social and passport presets.',
 	category: 'image',
-	keywords: ['scale', 'percentage', 'resize by percent', 'round corners', 'rounded transparent corners', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio', 'dpi', 'change dpi', 'dpi converter', '300 dpi', '200 dpi', 'ppi'],
+	keywords: ['image resizer', 'photo resizer', 'resize image', 'scale', 'percentage', 'resize by percent', 'round corners', 'rounded transparent corners', 'crop', 'rotate', 'flip', 'dimensions', 'passport photo', 'instagram', 'thumbnail', 'aspect ratio', 'dpi', 'change dpi', 'dpi converter', '300 dpi', '200 dpi', 'ppi'],
 	icon: 'scaling',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -298,24 +298,40 @@ export const exif = defineTool({
 
 export const ocr = defineTool({
 	id: 'image.ocr',
-	version: 1,
+	version: 2,
 	title: 'Image to text (OCR)',
-	summary: 'Copy text out of screenshots, photos and scans.',
+	summary: 'Turn photos, scans and screenshots into text or a Word file.',
 	category: 'image',
-	keywords: ['ocr', 'image to text', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text'],
+	keywords: ['ocr', 'image to text', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text', 'jpg to word', 'image to word', 'photo to word', 'picture to word', 'scan to word', 'jpg to text'],
 	icon: 'scan-text',
 	kind: 'transform',
 	accepts: ['image/*'],
-	produces: ['text/plain'],
+	produces: ['text/plain', OFFICE_TYPES.docx],
 	batch: 'map',
+	combine: { when: 'format', equals: 'docx' },
 	env: 'main',
 	heavy: true,
 	packs: ['ocr-eng'],
-	params: [{ id: 'lang', label: 'Language', type: 'select', default: 'eng', options: [{ value: 'eng', label: 'English' }] }],
+	params: [
+		{
+			id: 'format',
+			label: 'Save as',
+			type: 'select',
+			default: 'txt',
+			options: [
+				{ value: 'txt', label: 'Text (.txt)' },
+				{ value: 'docx', label: 'Word (.docx)' }
+			],
+			help: 'Word gets the text in paragraphs, not the layout. Several photos make one document.'
+		},
+		{ id: 'lang', label: 'Language', type: 'select', default: 'eng', options: [{ value: 'eng', label: 'English' }] }
+	],
 	seo: {
-		title: 'Image to text converter — free OCR, no upload',
+		title: 'Image to text and JPG to Word — free OCR, no upload',
 		answer: 'Extract text from screenshots, receipts and photos with on-device OCR — nothing is uploaded, even the first time.',
-		steps: ['Drop an image.', 'Press “{tool}”.', 'Copy the text or save it as a .txt file.']
+		steps: ['Drop an image.', 'Press “{tool}”.', 'Copy the text or save it as a .txt file.'],
+		limits: ['Reads printed text in English. Handwriting and blurred or dark photos often come out wrong, so check the result.'],
+		faq: [{ q: 'How do I turn a JPG into a Word document?', a: 'Set “Save as” to Word. You get a DOCX with the text in paragraphs, in the order it’s read, that you can edit. Pictures, columns, tables and fonts aren’t rebuilt.' }]
 	}
 });
 
@@ -360,6 +376,7 @@ export const removeBg = defineTool({
 		{ id: 'crop', label: 'Trim to subject', type: 'boolean', default: false, advanced: true }
 	],
 	seo: {
+		title: 'Background remover — transparent PNG, free, no upload',
 		answer: 'Cut out people and products with an AI model that runs on your device — unlimited, no watermark, nothing uploaded.',
 		steps: ['Drop photos.', 'Choose transparent or a solid colour.', 'Press “{tool}” (the model downloads once and then works offline).'],
 		limits: ['Fine hair and glass are hard; “Best” quality handles them better on a computer.'],
@@ -438,6 +455,7 @@ export const upscale = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 92, min: 50, max: 100, unit: '%', advanced: true, showIf: { param: 'format', equals: ['keep', 'jpeg', 'webp', 'avif'] } }
 	],
 	seo: {
+		title: 'AI image upscaler — enlarge photos 2× or 4×',
 		answer: 'Make small or blurry photos 2× or 4× larger with Real-ESRGAN running on your device — it restores sharp edges and removes JPEG blocks, with no upload, watermark or credits.',
 		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press “{tool}” — the 5 MB model downloads once, then works offline.'],
 		limits: ['Large photos take time — roughly 20–60 seconds per megapixel on a computer, longer on phones.', 'Where detail is truly lost the model invents plausible texture, so check faces and text.'],
@@ -733,6 +751,7 @@ export const watermark = defineTool({
 		}
 	],
 	seo: {
+		title: 'Add a watermark to photos — text or logo, in bulk',
 		answer: 'Stamp your name, a copyright line or your logo on photos — or tile “For KYC only” across ID copies — right in your browser.',
 		steps: ['Drop one or more images.', 'Type the text or choose a logo, then pick where it goes — the preview updates live.', 'Press “{tool}” to mark every image.'],
 		faq: [
@@ -748,7 +767,7 @@ export const collage = defineTool({
 	title: 'Photo collage',
 	summary: 'Combine photos side by side, stacked or in a grid — with spacing and background you choose.',
 	category: 'image',
-	keywords: ['collage', 'combine images', 'merge photos', 'photo grid', 'side by side', 'join images', 'stitch photos', 'before after'],
+	keywords: ['collage', 'combine images', 'merge images', 'merge photos', 'photo grid', 'side by side', 'join images', 'stitch photos', 'photo signature joiner', 'photo and signature merge', 'before after'],
 	icon: 'layout-dashboard',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -800,6 +819,7 @@ export const collage = defineTool({
 		}
 	],
 	seo: {
+		title: 'Merge images side by side — photo collage and grid maker',
 		answer: 'Put photos side by side, stack them or make a neat grid — free, private and without uploading anything.',
 		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press “{tool}” and save the result.']
 	}
@@ -1137,6 +1157,7 @@ export const photoEditor = defineTool({
 	ui: 'photo-editor',
 	produces: ['image/png', 'image/jpeg'],
 	seo: {
+		title: 'Photo editor online — light, colour, effects and text',
 		answer: 'Edit a still JPEG, PNG or WebP with exposure, saturation, warmth and effects. Layer labels and drawings over the result without changing your original.',
 		steps: ['Open a photo and adjust light and colour.', 'Add text, draw a stroke or place a line with the controls. Undo to step back.', 'Check the preview and save a flattened PNG or JPEG at the original dimensions.'],
 		limits: ['The last 60 edits are available to undo. Layers and undo history are not included in the downloaded image.']
@@ -1207,6 +1228,7 @@ export const imagesToGif = defineTool({
 	maxFiles: maxGifFrames,
 	produces: ['image/gif'],
 	seo: {
+		title: 'GIF maker — turn pictures into an animated GIF',
 		answer: 'Turn a sequence of JPEG, PNG or WebP stills into an animated GIF. Reorder the frames, set individual delays and choose whether it repeats.',
 		steps: ['Choose two or more stills.', 'Move frames earlier or later, adjust delays and set the longest side.', 'Make the GIF, then play it on request or download it.'],
 		limits: ['The first image sets the shape. Other images fit inside it without cropping. Padding and transparency are white. Colours are reduced to at most 256 per frame.']
@@ -1299,6 +1321,7 @@ export const crop = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 90, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
+		title: 'Crop image online — square, circle or passport ratio',
 		answer: 'Crop photos by dragging, snap to 1:1, 4:5, 16:9, A4 or passport ratios, cut a circle with a transparent background, and straighten tilted shots — on your device.',
 		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press “{tool}” — every image in the batch gets the same crop.'],
 		limits: ['Straightening zooms in slightly so no empty corners appear.'],
@@ -1340,6 +1363,7 @@ export const areas = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 92, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
+		title: 'Blur or pixelate part of a photo to hide details',
 		answer: 'Draw boxes or paint over anything you want hidden, then pixelate, blur or fill it. The result is flattened into plain pixels, so the original can’t be recovered from the file.',
 		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over anything private.', 'Pick pixelate, blur or solid and press “{tool}”.'],
 		limits: ['For text such as card or account numbers use Solid fill — heavy pixelation is safe for faces, but small pixelated text can sometimes be guessed.', 'For a single screenshot, choose private review before adding files to keep it off the shelf.'],

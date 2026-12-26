@@ -17,6 +17,7 @@ export const password = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Strong password generator — random or easy to remember',
 		answer: 'Generate strong random passwords and easy-to-type passphrases using your device’s secure random generator — nothing is ever sent or stored.',
 		steps: ['Choose password or passphrase.', 'Adjust length and characters.', 'Copy — and paste it into your password manager.']
 	}

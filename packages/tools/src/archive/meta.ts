@@ -52,6 +52,7 @@ export const zip = defineTool({
 		}
 	],
 	seo: {
+		title: 'Create a ZIP file — zip files together, no upload',
 		answer: 'Zip files together in your browser — already-compressed photos and videos are stored as-is so it stays fast.',
 		steps: ['Drop files.', 'Name the archive.', 'Press “{tool}”.']
 	}
@@ -80,6 +81,7 @@ export const unzip = defineTool({
 		{ id: 'only', label: 'Current ZIP selection', type: 'text', default: '', hidden: true }
 	],
 	seo: {
+		title: 'Unzip files online — also password-protected ZIPs',
 		answer: 'Extract ZIP files without installing anything — including AES-256 password-protected ZIPs. Zip bombs and path tricks are blocked.',
 		steps: ['Choose one ZIP to list its contents, or several ZIPs to extract all files.', 'Select paths and supply the known password if needed.', 'Press “{tool}”, then save the files one by one or together as a ZIP.'],
 		limits: ['Up to 10,000 entries and 2 GiB expanded, with a limit on extreme compression. Unsafe names, ambiguous paths and links are rejected.', 'Listing does not check the file data. Only selected files are read and checked on extraction.'],

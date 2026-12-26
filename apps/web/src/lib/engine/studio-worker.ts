@@ -8,6 +8,7 @@ interface Groups {
 	contacts: typeof import('./jobs/contacts.js');
 	database: typeof import('./jobs/database.js');
 	email: typeof import('./jobs/email.js');
+	krutidev: typeof import('./jobs/krutidev.js');
 	parquet: typeof import('./jobs/parquet.js');
 	sheets: typeof import('./jobs/sheets.js');
 }

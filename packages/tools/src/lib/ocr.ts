@@ -3,6 +3,8 @@ import { throwIfAborted } from './util';
 
 let workerPromise: Promise<TessWorker> | null = null;
 let currentLang = '';
+/** Who is waiting now: the worker outlives the run that started it. */
+let listener: ((p: number, status: string) => void) | undefined;
 
 function localOptions(assetUrl: (p: string) => string) {
 	return {
@@ -22,6 +24,7 @@ export async function getOcrWorker(
 	assetUrl: (p: string) => string,
 	onProgress?: (p: number, status: string) => void
 ): Promise<TessWorker> {
+	listener = onProgress;
 	if (workerPromise && currentLang === lang) return workerPromise;
 	if (workerPromise) {
 		const old = await workerPromise;
@@ -32,7 +35,7 @@ export async function getOcrWorker(
 		const { createWorker, OEM } = await import('tesseract.js');
 		return createWorker(lang, OEM.LSTM_ONLY, {
 			...localOptions(assetUrl),
-			logger: (m: { progress: number; status: string }) => onProgress?.(m.progress, m.status)
+			logger: (m: { progress: number; status: string }) => listener?.(m.progress, m.status)
 		});
 	})();
 	try {

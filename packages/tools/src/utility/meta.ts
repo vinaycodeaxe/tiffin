@@ -168,6 +168,7 @@ export const barcode = defineTool({
 		{ id: 'header', label: 'Skip the first row of a CSV', type: 'boolean', default: false, advanced: true, help: 'For CSV and TSV files the first column is used.' }
 	],
 	seo: {
+		title: 'Barcode generator — EAN-13, UPC-A and Code 128, in bulk',
 		answer: 'Make scannable EAN-13, UPC-A, Code 128, Code 39, ITF, Data Matrix and PDF417 barcodes — type one value per line or drop a CSV of SKUs to make hundreds at once, as PNG or print-ready SVG. Check digits are added and verified for you.',
 		steps: ['Type values (one per line) or drop a .txt or .csv file.', 'Pick the barcode type and size; the preview shows any value that won’t work.', 'Press “{tool}” and download the images (many come as one ZIP).'],
 		limits: ['EAN-13 and UPC-A numbers must come from GS1 to be valid in shops; this tool draws the code but can’t register numbers.'],
@@ -302,6 +303,7 @@ export const invoice = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Invoice generator — GST invoice, quotation and receipt PDF',
 		answer: 'Make GST invoices, quotations, proforma invoices and receipts with amount in words and a UPI QR. Or bill by the minute and issue a credit note linked to an original invoice in a private workspace.',
 		steps: ['Choose the workspace before entering details. Standard documents remember business details and save drafts.', 'For hourly work enter dates, hours, minutes and rates. For a credit give the original invoice number, date, total and reasons for each reduction.', 'Review the preview and download the PDF.'],
 		limits: ['Export standard drafts as JSON to keep a backup. Private work is discarded when you switch views or leave; it never updates drafts, business details or numbering.', 'Credit notes show the adjusted invoice value without applying payments, refunds or changes to the original.'],

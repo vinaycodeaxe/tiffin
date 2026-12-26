@@ -3,7 +3,7 @@
  * making it smaller without changing what it says. Everything that isn't a picture leaves exactly as it came;
  * where a picture's name has to change, so do the links to it. Pure: office/compress.run.ts does the pictures.
  */
-import { phrase, ToolError } from '@tiffin/core';
+import { phrase, ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { scanZip, type ZipEntryInfo } from './zip';
 
@@ -41,14 +41,26 @@ function includesUtf16(bytes: Uint8Array, text: string): boolean {
 }
 
 const damaged = (name: string) => new ToolError(phrase('“{name}” can’t be read as an Office file.', { name }), 'It may be damaged. If Word, PowerPoint or Excel can open it, save it again there first.');
-const signed = (name: string) => new ToolError(phrase('“{name}” is digitally signed, so it’s left as it is.', { name }), 'Compressing it would break the signature.');
+const signed = (name: string, advice: OfficeAdvice) => new ToolError(phrase('“{name}” is digitally signed, so it’s left as it is.', { name }), advice.signed);
+
+/** What to do about a file that can't or mustn't be rewritten, as the tool that wants to would say it. */
+export interface OfficeAdvice {
+	locked: string;
+	older: string;
+	signed: string;
+}
+const COMPRESSING: OfficeAdvice = {
+	locked: uiLabel('Remove the password in Word, PowerPoint or Excel, then compress it.'),
+	older: uiLabel('Convert it to DOCX, PPTX or XLSX first, then compress it.'),
+	signed: uiLabel('Compressing it would break the signature.')
+};
 
 /** A file's parts and their sizes, without unpacking them. Refuses files that can't or mustn't be rewritten. */
-export function listOffice(bytes: Uint8Array, name: string): ZipEntryInfo[] {
-	const locked = () => new ToolError(phrase('“{name}” is password-protected, so it’s left as it is.', { name }), 'Remove the password in Word, PowerPoint or Excel, then compress it.');
+export function listOffice(bytes: Uint8Array, name: string, advice = COMPRESSING): ZipEntryInfo[] {
+	const locked = () => new ToolError(phrase('“{name}” is password-protected, so it’s left as it is.', { name }), advice.locked);
 	if (isOle(bytes)) {
 		if (includesUtf16(bytes, 'EncryptedPackage')) throw locked();
-		throw new ToolError(phrase('“{name}” is an older Office file.', { name }), 'Convert it to DOCX, PPTX or XLSX first, then compress it.');
+		throw new ToolError(phrase('“{name}” is an older Office file.', { name }), advice.older);
 	}
 	const entries = scanZip(bytes);
 	if (!entries?.length) throw damaged(name);
@@ -56,13 +68,13 @@ export function listOffice(bytes: Uint8Array, name: string): ZipEntryInfo[] {
 	if (entries.length > MAX_PARTS || entries.reduce((n, e) => n + e.size, 0) > MAX_TOTAL) throw new ToolError('This document expands to more than 1 GB.', 'It may be damaged or a zip bomb.');
 	const names = new Set(entries.map((e) => e.name.toLowerCase()));
 	if (names.size !== entries.length || !names.has('[content_types].xml') || !/^(word|ppt|xl)\//m.test([...names].join('\n'))) throw damaged(name);
-	if (entries.some((e) => /^_xmlsignatures\//i.test(e.name))) throw signed(name);
+	if (entries.some((e) => /^_xmlsignatures\//i.test(e.name))) throw signed(name, advice);
 	return entries;
 }
 
 /** Opens a file to rewrite it. */
-export function openOffice(bytes: Uint8Array, name: string): OfficePackage {
-	const entries = listOffice(bytes, name);
+export function openOffice(bytes: Uint8Array, name: string, advice = COMPRESSING): OfficePackage {
+	const entries = listOffice(bytes, name, advice);
 	let files: Record<string, Uint8Array>;
 	try {
 		files = unzipSync(bytes);
@@ -78,7 +90,7 @@ export function openOffice(bytes: Uint8Array, name: string): OfficePackage {
 		parts.set(part, data);
 		if (compressedSize < size * 0.98) packed.add(part);
 	}
-	if (/digital-signature/i.test(text(parts, '_rels/.rels'))) throw signed(name);
+	if (/digital-signature/i.test(text(parts, '_rels/.rels'))) throw signed(name, advice);
 	return { parts, packed };
 }
 

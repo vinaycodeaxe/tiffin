@@ -135,6 +135,7 @@ export const returns = defineTool({
 	mode: 'returns',
 	produces: ['text/csv'],
 	seo: {
+		title: 'Compound interest calculator — also simple interest, ROI',
 		answer: 'Compare simple interest with reinvested interest on the same deposits, or measure a gain or loss using an actual ending value.',
 		steps: ['Enter starting capital, period and rate per period.', 'Set the length and deposit timing. Add an observed final value if known.', 'Compare returns and download the schedule.'],
 		limits: ['User assumptions only, not a forecast. The annualised rate accounts for the timing of contributions.']
@@ -172,6 +173,32 @@ export const deposits = defineTool({
 		answer: 'See what a fixed or recurring deposit pays. Choose how often interest compounds or is paid out, and get the maturity amount, maturity date, interest earned and a schedule.',
 		steps: ['Choose a fixed deposit or a recurring deposit.', 'Enter the amount, your bank’s yearly rate, the period and the start date.', 'Check the maturity amount and the method used, then save the schedule as CSV.'],
 		limits: ['Enter the rate your bank offers you. No rates are looked up.', 'Tax is not included. Banks may round each period or pay to the nearest rupee, so check your deposit receipt.', 'Late instalments and closing early are not covered.']
+	}
+});
+
+export const gratuity = defineTool({
+	...calculator,
+	id: 'calc.gratuity',
+	title: 'Gratuity calculator',
+	summary: 'Gratuity for employees in India, with the wages and years that count explained.',
+	keywords: ['gratuity', 'gratuity calculation', 'gratuity formula', '15/26', 'payment of gratuity act', 'code on social security', 'labour code', 'new labour law', 'fixed term contract', 'full and final settlement', 'retirement benefit', 'resignation', 'ग्रेच्युटी', 'उपदान'],
+	icon: 'hand-coins',
+	ui: 'gratuity',
+	seo: {
+		title: 'Gratuity calculator for India — new labour code rules',
+		answer: 'Enter the last month’s pay and the dates of the job to see the gratuity due in India. It follows the Code on Social Security, in force since 21 November 2025, and shows which wages and years count, the formula and the limit.',
+		steps: ['Enter the pay for the last month, starting with basic pay and dearness allowance.', 'Choose the kind of job and its start and end dates.', 'Check the amount, how it’s worked out and where the rules aren’t clear.'],
+		limits: [
+			'An estimate, not legal advice. The tool shows when its rules were last checked, with links to the official texts.',
+			'For people paid by the month, with no break in service. Seasonal work and piece rates have other rules.',
+			'For jobs that ended on or after 21 November 2025. The Payment of Gratuity Act, 1972 covers earlier ones.',
+			'Not for apprentices, or for government posts with gratuity rules of their own.'
+		],
+		faq: [
+			{ q: 'Who gets gratuity in India?', a: 'Employees of factories, mines, oilfields, plantations, ports and railway companies, and of shops and other establishments that had 10 or more employees on any day of the last 12 months. It usually takes five years of service.' },
+			{ q: 'How is gratuity calculated?', a: 'The last month’s wages ÷ 26 × 15 × the years of service. More than six months of the last year count as a whole year. The law’s limit is ₹20 lakh, but a contract can give more.' },
+			{ q: 'What changed with the new labour codes?', a: 'Before, only basic pay and dearness allowance counted. Now at least half of all pay counts, and people on fixed-term contracts qualify after one year instead of five.' }
+		]
 	}
 });
 

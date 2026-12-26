@@ -103,11 +103,22 @@ describe('registry', () => {
 			expect(read(ink), ink).toBe('#112233');
 	});
 
-	it('searches by title, keyword and fuzzy subsequence', () => {
+	it('searches by title and keyword, also without the vowels', () => {
 		expect(registry.search('merge')[0]?.id).toBe('pdf.merge');
 		expect(registry.search('password')[0]?.id).toBe('pdf.protect');
 		expect(registry.search('rsz')[0]?.id).toBe('image.resize');
 		expect(registry.search('nothing-like-this')).toEqual([]);
+	});
+
+	it('forgives a slip in a word that no tool has, and nothing looser', () => {
+		const ids = (query: string) => registry.search(query).map((t) => t.id);
+		// Missing, extra, wrong and swapped letters, and a start of a word with one.
+		for (const slip of ['pasword', 'passsword', 'passwird', 'passwrod', 'paswo']) expect(ids(slip), slip).toEqual(['pdf.protect']);
+		for (const slip of ['resiez', 'resise imge', 'imagee']) expect(ids(slip), slip).toEqual(['image.resize']);
+		// The first letter is right, and short words have to be too.
+		for (const other of ['tassword', 'pasowrd', 'size', 'mage', 'rez', 'pwr']) expect(ids(other), other).toEqual([]);
+		// “Tester” is a word here, so it isn't a slip for anything else.
+		expect(ids('test')).toEqual(['dev.regex']);
 	});
 
 	it('reuses a language index while typing but refreshes it for new tools and languages', () => {

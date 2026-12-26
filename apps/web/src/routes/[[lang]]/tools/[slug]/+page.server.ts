@@ -252,7 +252,29 @@ const related: Record<string, string[]> = {
 		'calc.units',
 		'calc.cgpa'
 	],
-	'text.typing': ['text.count', 'utility.timer', 'text.handwriting', 'text.repetition'],
+	'image.ocr': [
+		'pdf.ocr',
+		'pdf.scan',
+		'office.word-to-pdf',
+		'ai.translate',
+		'media.tts',
+		'text.clean'
+	],
+	'text.krutidev': [
+		'office.doc-to-docx',
+		'text.typing',
+		'image.ocr',
+		'office.word-to-pdf',
+		'ai.translate',
+		'text.unicode'
+	],
+	'text.typing': [
+		'text.count',
+		'text.krutidev',
+		'utility.timer',
+		'text.handwriting',
+		'text.repetition'
+	],
 	'text.handwriting': [
 		'text.markdown',
 		'text.styled',
@@ -271,7 +293,22 @@ const related: Record<string, string[]> = {
 	'calc.cgpa': ['calc.attendance', 'calc.percentage', 'calc.statistics', 'office.resume'],
 	'calc.attendance': ['calc.cgpa', 'calc.percentage', 'utility.timer', 'calc.age'],
 	'calc.number-words': ['calc.units', 'utility.invoice', 'utility.rent-receipt', 'calc.gst'],
-	'calc.deposits': ['calc.returns', 'calc.savings', 'calc.sip', 'calc.emi', 'calc.number-words'],
+	'calc.gratuity': [
+		'calc.deposits',
+		'calc.sip',
+		'calc.pay',
+		'calc.age',
+		'calc.number-words',
+		'calc.purchasing-power'
+	],
+	'calc.deposits': [
+		'calc.returns',
+		'calc.savings',
+		'calc.sip',
+		'calc.emi',
+		'calc.gratuity',
+		'calc.number-words'
+	],
 	'utility.rent-receipt': [
 		'utility.invoice',
 		'utility.expense-report',
@@ -397,7 +434,7 @@ const related: Record<string, string[]> = {
 	],
 	'calc.pricing': ['calc.break-even', 'calc.shopping', 'calc.gst', 'calc.revenue'],
 	'calc.break-even': ['calc.pricing', 'calc.revenue', 'utility.expense-report'],
-	'calc.pay': ['calc.freelance', 'calc.savings', 'utility.invoice'],
+	'calc.pay': ['calc.gratuity', 'calc.freelance', 'calc.savings', 'utility.invoice'],
 	'calc.freelance': ['utility.invoice', 'calc.pay', 'utility.expense-report', 'calc.break-even'],
 	'calc.campaign': ['calc.revenue', 'calc.break-even', 'calc.statistics'],
 	'calc.revenue': ['calc.campaign', 'calc.pricing', 'calc.break-even', 'data.table-chart'],
@@ -754,6 +791,7 @@ const related: Record<string, string[]> = {
 		'media.convert'
 	],
 	'media.audio': [
+		'media.record-voice',
 		'media.visualiser',
 		'media.editor',
 		'media.silence',
@@ -761,8 +799,17 @@ const related: Record<string, string[]> = {
 		'media.denoise',
 		'media.metronome'
 	],
+	'media.record-voice': [
+		'media.transcribe',
+		'media.audio',
+		'media.denoise',
+		'media.trim',
+		'media.device-test',
+		'media.record'
+	],
 	'media.record': [
 		'media.device-test',
+		'media.record-voice',
 		'media.teleprompter',
 		'media.redact',
 		'media.trim',
@@ -770,7 +817,13 @@ const related: Record<string, string[]> = {
 		'media.speed',
 		'media.compress'
 	],
-	'media.device-test': ['media.record', 'media.visualiser', 'media.denoise', 'media.transcribe'],
+	'media.device-test': [
+		'media.record',
+		'media.record-voice',
+		'media.visualiser',
+		'media.denoise',
+		'media.transcribe'
+	],
 	'media.trim': [
 		'media.split',
 		'media.reframe',
@@ -920,6 +973,7 @@ const related: Record<string, string[]> = {
 		'text.typing'
 	],
 	'text.unicode': [
+		'text.krutidev',
 		'image.gif-frames',
 		'media.visualiser',
 		'text.count',
@@ -973,6 +1027,13 @@ const related: Record<string, string[]> = {
 		'pdf.to-text'
 	],
 	'pdf.ocr': ['pdf.resume', 'pdf.to-text', 'pdf.compress', 'utility.application', 'pdf.to-word'],
+	'office.doc-to-docx': [
+		'office.word-to-pdf',
+		'office.compress',
+		'office.compare-word',
+		'office.to-markdown',
+		'text.krutidev'
+	],
 	'office.word-to-pdf': [
 		'office.compare-word',
 		'office.to-markdown',

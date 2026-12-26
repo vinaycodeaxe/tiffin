@@ -17,6 +17,8 @@
 	import { accessProblem } from './devices/access.svelte.js';
 	import { studioDownloads } from './downloads';
 
+	let { mode }: { mode?: string } = $props();
+
 	type Source = 'screen' | 'camera' | 'mic' | 'photo';
 	type Phase = 'idle' | 'starting' | 'recording' | 'paused' | 'saving' | 'done';
 
@@ -33,6 +35,8 @@
 	let result = $state.raw<{ file: TFile; url: string; video: boolean; shape: string } | null>(null);
 	let live: HTMLVideoElement | undefined = $state();
 	let player: HTMLMediaElement | undefined = $state();
+	/** Only sound. Several languages have another word for recording that than for video. */
+	const voice = $derived(source === 'mic');
 
 	let stream: MediaStream | null = null;
 	let inputs: MediaStream[] = [];
@@ -52,7 +56,8 @@
 		canPhoto = !!navigator.mediaDevices?.getUserMedia;
 		canRecord = typeof MediaRecorder !== 'undefined' && canPhoto;
 		canScreen = !!navigator.mediaDevices?.getDisplayMedia;
-		if (canScreen) source = 'screen';
+		if (mode === 'mic') source = 'mic';
+		else if (canScreen) source = 'screen';
 	});
 
 	onDestroy(() => {
@@ -335,9 +340,9 @@
 			<Icon name="triangle-exclamation-point" size={16} />
 			{tr('This browser can’t record. Try a recent Chrome, Edge, Firefox or Safari.')}
 		</p>
-		{#if canPhoto}<CameraStill />{/if}
+		{#if canPhoto && !mode}<CameraStill />{/if}
 	{:else if phase === 'done' && result}
-		<section class="card" aria-label={tr('Your recording')}>
+		<section class="card" aria-label={result.video ? tr('Your recording') : tr('Result')}>
 			{#if result.video}
 				<video
 					bind:this={player}
@@ -362,7 +367,9 @@
 				<Button icon="download" onclick={() => result && downloads.save(result.file)}>
 					{tr('Download')}
 				</Button>
-				<Button variant="ghost" icon="rotate-ccw" onclick={again}>{tr('Record again')}</Button>
+				<Button variant="ghost" icon="rotate-ccw" onclick={again}>
+					{result.video ? tr('Record again') : tr('Start again')}
+				</Button>
 			</div>
 			{#if next.length}
 				<p class="eyebrow">{tr('Next step — no re-upload')}</p>
@@ -377,8 +384,8 @@
 			{/if}
 		</section>
 	{:else}
-		<section class="card" aria-label={tr('Recorder')}>
-			{#if phase === 'idle'}
+		<section class="card" aria-label={voice ? tr('Voice recorder') : tr('Recorder')}>
+			{#if phase === 'idle' && !mode}
 				<Segmented
 					label={tr('What to capture')}
 					bind:value={source}
@@ -393,7 +400,7 @@
 			{#if source === 'photo'}
 				<CameraStill />
 			{:else}
-				{#if source !== 'mic'}
+				{#if !voice}
 					<label class="check">
 						<input type="checkbox" bind:checked={withMic} disabled={phase !== 'idle'} />
 						{tr('Include my microphone')}
@@ -401,7 +408,7 @@
 				{/if}
 				<video
 					class="live"
-					class:hidden={phase === 'idle' || source === 'mic'}
+					class:hidden={phase === 'idle' || voice}
 					bind:this={live}
 					muted
 					playsinline
@@ -411,7 +418,11 @@
 				<div class="row">
 					{#if phase === 'idle' || phase === 'starting'}
 						<Button icon="circle-dot" onclick={start} disabled={phase === 'starting'}>
-							{phase === 'starting' ? tr('Waiting for permission…') : tr('Start recording')}
+							{phase === 'starting'
+								? tr('Waiting for permission…')
+								: voice
+									? tr('Start voice recording')
+									: tr('Start recording')}
 						</Button>
 					{:else}
 						<Button icon="square" onclick={stop} disabled={phase === 'saving'}>
@@ -425,20 +436,30 @@
 						>
 							{phase === 'paused' ? tr('Resume') : tr('Pause')}
 						</Button>
-						<span class="mono time" role="timer" aria-label={tr('Recording time')}>
+						<span
+							class="mono time"
+							role="timer"
+							aria-label={voice ? tr('Elapsed time') : tr('Recording time')}
+						>
 							<span class="dot" class:paused={phase === 'paused'} aria-hidden="true"></span>
 							{formatTime(Math.floor(elapsed))}
 						</span>
 					{/if}
 				</div>
 				<p class="sr-only" aria-live="polite">
-					{phase === 'recording' ? tr('Recording') : phase === 'paused' ? tr('Paused') : ''}
+					{phase === 'recording'
+						? voice
+							? tr('Microphone on')
+							: tr('Recording')
+						: phase === 'paused'
+							? tr('Paused')
+							: ''}
 				</p>
 				{#if error}<p class="err" role="alert">
 						<Icon name="triangle-exclamation-point" size={16} />
 						{tr(error)}
 					</p>{/if}
-				{#if !canScreen}<p class="muted small">
+				{#if !canScreen && !mode}<p class="muted small">
 						{tr(
 							'Screen recording needs a desktop browser; you can record the camera and microphone here.'
 						)}

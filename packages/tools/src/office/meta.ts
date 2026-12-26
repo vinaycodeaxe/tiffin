@@ -175,6 +175,8 @@ interface Conversion {
 	accepts: string[];
 	produces: string;
 	icon: string;
+	/** The page's title, when people search for other words than the tool's name. */
+	pageTitle?: string;
 	answer: string;
 	from: string;
 	to: string;
@@ -193,6 +195,7 @@ function conversion(c: Conversion) {
 		produces: [c.produces],
 		params: [],
 		seo: {
+			...(c.pageTitle ? { title: c.pageTitle } : {}),
 			answer: c.answer,
 			steps: [`Drop your ${c.from} files.`, 'Press “{tool}”.', `Save the ${c.to} files.`],
 			limits: engineLimits
@@ -312,6 +315,7 @@ export const csvToExcel = conversion({
 	accepts: ['text/csv', 'text/tab-separated-values'],
 	produces: T.xlsx,
 	icon: 'table-properties',
+	pageTitle: 'CSV to Excel converter — CSV or TSV to XLSX',
 	answer: 'Convert CSV and TSV files to Excel .xlsx on your device; the separator (comma, semicolon, tab or pipe) and the encoding are detected for you.',
 	from: '.csv or .tsv',
 	to: '.xlsx'

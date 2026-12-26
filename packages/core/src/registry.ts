@@ -65,8 +65,10 @@ export class ToolRegistry {
 			indexes.set(translate, index);
 		}
 		const terms = q.split(/\s+/);
+		// Only a word that no tool has can be a typo. “Font” isn't a slip for “form”.
+		const slips = new Set(terms.filter((term) => !index.some((entry) => matchTerm(entry, term))));
 		const scored = index
-			.map((entry) => ({ t: entry.tool, score: scoreTool(entry, q, terms) }))
+			.map((entry) => ({ t: entry.tool, score: scoreTool(entry, q, terms, slips) }))
 			.filter((x) => x.score > 0)
 			.sort((a, b) => b.score - a.score);
 		return scored.slice(0, limit).map((x) => x.t);
@@ -83,33 +85,63 @@ function searchEntry(tool: ToolMeta, translate: Lookup) {
 	}
 	hay.push(...titles);
 	const words = titles.flatMap((title) => title.split(/[\s-]/));
+	const all = [...new Set(hay.flatMap((h) => h.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []))];
 	const exact = titles.map((title) => title.replace(/\s+/g, ' '));
-	return { tool, titles, keywords, hay, words, exact };
+	return { tool, titles, keywords, hay, words, all, exact };
 }
 type SearchEntry = ReturnType<typeof searchEntry>;
 
-function scoreTool({ titles, keywords, hay, words, exact }: SearchEntry, query: string, terms: string[]): number {
+function scoreTool(entry: SearchEntry, query: string, terms: string[], slips: ReadonlySet<string>): number {
 	// Opposite conversion directions can have exactly the same words in either language.
-	if (exact.includes(query)) return 12 * terms.length + 1;
+	if (entry.exact.includes(query)) return 12 * terms.length + 1;
 	let score = 0;
 	for (const term of terms) {
-		let best = 0;
-		if (titles.includes(term)) best = 12;
-		else if (titles.some((title) => title.startsWith(term))) best = 9;
-		else if (words.some((w) => w.startsWith(term))) best = 7;
-		else if (keywords.includes(term)) best = 6;
-		else if (hay.some((h) => h.includes(term))) best = 3;
-		else if (titles.some((title) => subsequence(term, title))) best = 1;
+		const best = slips.has(term) ? matchSlip(entry, term) : matchTerm(entry, term);
 		if (best === 0) return 0;
 		score += best;
 	}
 	return score;
 }
 
-function subsequence(needle: string, hay: string): boolean {
-	let i = 0;
-	for (const ch of hay) if (ch === needle[i]) i++;
-	return i === needle.length;
+function matchTerm({ titles, keywords, hay, words, all }: SearchEntry, term: string): number {
+	if (titles.includes(term)) return 12;
+	if (titles.some((title) => title.startsWith(term))) return 9;
+	if (words.some((w) => w.startsWith(term))) return 7;
+	if (keywords.includes(term)) return 6;
+	// Short Latin words are inside many others: “hra” in “phrase”, “rent” in “different”. Some scripts have no spaces.
+	const inside = /^[a-z0-9]+$/.test(term) ? all.some((w) => w.startsWith(term) || (term.length > 4 && w.includes(term))) : hay.some((h) => h.includes(term));
+	return inside ? 3 : 0;
+}
+
+function matchSlip({ titles, words, all }: SearchEntry, term: string): number {
+	const slip = (word: string) => isSlip(term, word);
+	if (titles.some((title) => slip(title.split(' ')[0]!))) return 3;
+	return words.some(slip) ? 2 : all.some(slip) ? 1 : 0;
+}
+
+/**
+ * One letter missing, too many, wrong or swapped with the next, and two of these in a long word. Someone who is still
+ * typing has only the start of the word. Some people leave out the vowels: “rsz” is resize.
+ */
+function isSlip(term: string, word: string): boolean {
+	if (term.length < 3 || term[0] !== word[0]) return false;
+	if (/^.[^aeiou]+$/.test(term) && (word[0] + word.slice(1).replace(/[aeiou]/g, '')).startsWith(term)) return true;
+	if (term.length < 4) return false;
+	const most = term.length < 8 ? 1 : 2;
+	if (word.length < term.length - most) return false;
+	const start = word.slice(0, term.length + most);
+	let before: number[] = [];
+	let row = Array.from({ length: start.length + 1 }, (_, i) => i);
+	for (let i = 1; i <= term.length; i++) {
+		const next = [i];
+		for (let j = 1; j <= start.length; j++) {
+			const swapped = i > 1 && j > 1 && term[i - 1] === start[j - 2] && term[i - 2] === start[j - 1];
+			next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (term[i - 1] === start[j - 1] ? 0 : 1), swapped ? before[j - 2]! + 1 : Infinity));
+		}
+		before = row;
+		row = next;
+	}
+	return term.length > 4 ? Math.min(...row) <= most : start === word && row.at(-1)! <= most;
 }
 
 /** Does this run belong on the page rather than in a worker? */

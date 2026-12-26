@@ -15,6 +15,12 @@ const filler = new Set([
 	),
 	...'two three several multiple many some all document'.split(' ')
 ]);
+/** Words people add to what they look for. A tool can still be called one of them. */
+export const vague = new Set(
+	'maker builder creator generator tool app software website download ai best good new simple easy fast professional pro service template'.split(
+		' '
+	)
+);
 const synonyms = new Map([
 	['combine', 'merge'],
 	['join', 'merge'],
