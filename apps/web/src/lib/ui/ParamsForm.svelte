@@ -265,6 +265,11 @@
 		background: var(--primary-soft);
 		box-shadow: 0 0 0 1px var(--accent);
 	}
+	@media (forced-colors: active) {
+		.quick [aria-checked='true'] {
+			outline: 2px solid CanvasText;
+		}
+	}
 	.segmented {
 		display: flex;
 		flex-wrap: wrap;
