@@ -529,6 +529,20 @@ function fromHex(source: string): Uint8Array {
 	return bytes;
 }
 
+/** A line of a hex dump, as xxd, hexdump, od and PowerShell write it: where it is in the file, its bytes and often their text. */
+const DUMPED = /^[ \t]*(?:0x)?([\da-f]{4,16})[: \t][ \t]*((?:[\da-f]{2}[ \t]*)+)/i;
+/** The bytes of a hex dump as plain hex: as they are, and with every two swapped, which is how hexdump shows them by itself. */
+function undumped(text: string): string {
+	const rows = text.split('\n').map((line) => DUMPED.exec(line));
+	const at = (i: number) => parseInt(rows[i]?.[1] ?? '', 16);
+	const bytes = rows.map((row, i) => {
+		// The way to the next line says how many bytes are on this one. What follows them is text, which can look like hex too.
+		const size = [at(i + 1) - at(i), at(i) - at(i - 1)].find((n) => n > 0 && n <= 64) ?? (at(i) === 0 ? 16 : 0);
+		return row ? row[2]!.replace(/[ \t]/g, '').slice(0, size * 2) : '';
+	}).join('');
+	return `${bytes}\n.${bytes.replace(/(..)(..)/g, '$2$1')}`;
+}
+
 /** The hex of what `openssl asn1parse` listed. It gives algorithms by name and leaves some values out: those become zeros. */
 const unlisted = (text: string) => text.replace(LISTED, (_, header: string, length: string, form: string, type = '', value = '') => {
 	const extra = Number(header) - 2;
@@ -567,7 +581,7 @@ function privateText(text: string): Inspection['privateKey'] {
 	if (/kty/i.test(text) && text.split(/[{}]/).some((part) => /\bkty\b/i.test(part) && PRIVATE_FIELD.test(part))) return true;
 	const kinds = [
 		...Array.from(text.matchAll(KEY_BASE64), ([word]) => privateBytes(decode(word))),
-		...Array.from(unlisted(text).matchAll(KEY_HEX), ([run]) => privateBytes(fromHex(run)))
+		...[unlisted(text), undumped(text)].flatMap((hex) => Array.from(hex.matchAll(KEY_HEX), ([run]) => privateBytes(fromHex(run))))
 	];
 	return kinds.includes(true) || (kinds.includes('keystore') && 'keystore');
 }
@@ -647,7 +661,7 @@ const base64In = (text: string, parts: RegExp): string[] => (/^[\w+/\s-]{40,}(?:
 function texts(source: string, depth = 2): string[] {
 	const input = unescaped(source);
 	if (!depth) return [input];
-	const runs: string[] = input.match(HEX) ?? [];
+	const runs = [input, undumped(input)].flatMap((text): string[] => text.match(HEX) ?? []);
 	const inner = [...base64In(input, BASE64).map(decode), ...runs.filter((run) => run.length > 80).map(fromHex)].map(toText);
 	// Text doesn't start with control characters. Nearly everything else has some there.
 	return [input, ...inner.filter((text) => !/[\0-\x08\x0e-\x1f]/.test(text.slice(0, 40))).flatMap((text) => texts(text, depth - 1))];

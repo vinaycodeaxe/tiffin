@@ -208,6 +208,10 @@ describe('options', () => {
 		}
 		expect(notes(parseCurl(`curl ${url} -A ''`))).toContain('“User-Agent:” only stops curl');
 		expect(parseCurl(`curl -G -d @- ${url}`).url).toBe(url);
+		for (const rest of ['-G --url-query a=1 -d b=2', '-G -d b=2 --url-query a=1']) {
+			expect(parseCurl(`curl ${url} ${rest}`).url, rest).toBe(`${url}?b=2`);
+			expect(notes(parseCurl(`curl ${url} ${rest}`)), rest).toBe('Not converted: --url-query. The code leaves this out.');
+		}
 	});
 
 	it('takes a value from the rest of a short option, and never mistakes one for the address', () => {
@@ -416,7 +420,11 @@ describe('secrets in a command', () => {
 			['[{"name":"user","value":"asha"},{"value":"hunter2","name":"password"}]', '[{"name":"user","value":"asha"},{"value":"YOUR_PASSWORD","name":"password"}]'], ['{"password":{"value":"hunter2"}}', '{"password":{"value":"YOUR_PASSWORD"}}'],
 			['{"tokens":["ab12cd34ef56", "ba21dc43fe65"],"page":2}', '{"tokens":["YOUR_TOKEN", "YOUR_TOKEN"],"page":2}'], ['<login user="asha" password="hunter2"/>', '<login user="asha" password="YOUR_PASSWORD"/>'],
 			['password: hunter2', 'password: YOUR_PASSWORD'], ['link: https://a.example/?b=1\nlogin:\n  user: asha\n  password: hunter2\nend: yes', 'link: https://a.example/?b=1\nlogin:\n  user: asha\n  password: YOUR_PASSWORD\nend: yes'],
-			['{"uri":"mongodb+srv://asha:hunter2@a.example/db"}', '{"uri":"mongodb+srv://asha:YOUR_PASSWORD@a.example/db"}']
+			['{"uri":"mongodb+srv://asha:hunter2@a.example/db"}', '{"uri":"mongodb+srv://asha:YOUR_PASSWORD@a.example/db"}'],
+			// JSON can write any letter of a name as a code.
+			['{"pass\\u0077ord":"hunter2","contrase\\u00f1a":"hunter2"}', '{"pass\\u0077ord":"YOUR_PASSWORD","contrase\\u00f1a":"YOUR_PASSWORD"}'],
+			// Settings end with their line, unless the next one goes on with the value.
+			['USER=asha\nDB_PASSWORD=hunter2\nNOTE=two words\nEMPTY=', 'USER=asha\nDB_PASSWORD=YOUR_PASSWORD\nNOTE=two words\nEMPTY='], ['password=hunter2\nhunter2&page=2', 'password=YOUR_PASSWORD&page=2']
 		] as const) expect(hidden(body), body).toBe(wanted);
 		// curl writes the spaces of a query in a form as +.
 		expect(new URLSearchParams(hidden(`query=${query}`, '--data-urlencode')).get('query')).toBe(query.replace('hunter2', 'YOUR_PASSWORD'));
@@ -436,6 +444,15 @@ describe('secrets in a command', () => {
 			expect(generateCode(hidden, 'javascript').code, command).not.toContain(secret);
 		}
 		expect(hideSecrets(parseCurl(`curl 'https://a.example/reset/3f9a8b7c6d5e4f3a?next=https%3A%2F%2Fb.example%2F%3Ftoken%3Dab12&x=a%20b#t'`)).hidden.url).toBe('https://a.example/reset/YOUR_CODE?next=https%3A%2F%2Fb.example%2F%3Ftoken%3DYOUR_TOKEN&x=a%20b#t');
+	});
+
+	it('leaves out what a command inside the command gets, also in the notes', () => {
+		const request = parseCurl(`curl ${url} -H "X-Who: $(login --as asha:hunter2)" -H "X-Key: \${KEY:-hunter2}" -d "at=$(date +%s)&by=\`curl -u asha:hunter2 ${url}\`"`);
+		expect(notes(request)).toBe('Fill in $(login …), ${KEY…}, $(date +%s), `curl …`. A shell would replace these before running curl.');
+		const { hidden } = hideSecrets(request);
+		expect(JSON.stringify(hidden)).not.toContain('hunter2');
+		expect(headers(hidden)['X-Who']).toBe('$(login …)');
+		expect(text(hidden)).toBe('at=$(date +%s)&by=`curl …`');
 	});
 
 	it('does not cry wolf over variables, placeholders and harmless names', () => {

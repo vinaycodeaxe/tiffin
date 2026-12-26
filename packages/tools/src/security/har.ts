@@ -5,7 +5,7 @@
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import {
-	cleanAddress, cleanItems, cleanValue, decodePart, fieldKind, isPlainHeader, leadsToCode, looksRandom, randomness, replaceElements, replaceEntries, replaceLines, replaceParts, replaceQuoted, replaceTags, scrubFormats,
+	cleanAddress, cleanItems, cleanValue, decodePart, fieldKind, isPlainHeader, leadsToCode, looksRandom, nameEnd, randomness, replaceElements, replaceEntries, replaceLabelled, replaceLines, replaceParts, replaceQuoted, replaceTags, scrubFormats,
 	secretField, secretName,
 	type AddressRules
 } from './secrets';
@@ -539,7 +539,9 @@ class Cleaner {
 
 	/** The placeholder if a value has a secret name, or null. Values inside a secret object are ordinary words more often. */
 	private hide(name: string, value: string, sure = true): string | null {
-		if (value === REMOVED || !this.named(name, value.trim())) return null;
+		if (value === REMOVED) return null;
+		// Scripts have many names like k.pass, so there the value has to look like a code too.
+		if (!this.named(name, value.trim()) && !(secretName(nameEnd(name)) && !/\s/.test(value) && randomness(value, true) >= 6)) return null;
 		this.count('elsewhere', name);
 		this.remember(value.trim(), sure);
 		return REMOVED;
@@ -559,6 +561,13 @@ class Cleaner {
 			out = this.hideQuoted(text);
 			if (/<|\\u003c/i.test(out)) out = replaceElements(replaceTags(out, hide), hide);
 			if (!script && /[:=]/.test(out)) out = replaceLines(out, hide);
+			if (!script)
+				out = replaceLabelled(out, (name, value) => {
+					if (value === REMOVED) return null;
+					this.count('elsewhere', name);
+					this.remember(value);
+					return REMOVED;
+				});
 			if (/\/\\{0,15}\//.test(out))
 				out = out.replace(ADDRESS_IN_TEXT, (whole) => {
 					// Punctuation after an address belongs to the text around it.

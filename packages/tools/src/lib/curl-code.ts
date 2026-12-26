@@ -1,10 +1,10 @@
 /** Source code that makes the request described by lib/curl.ts, using each language's usual HTTP client. */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
 import {
-	cleanAddress, cleanItems, isPlainHeader, randomness, replaceElements, replaceEntries, replaceLines, replaceParts, replaceQuoted, replaceTags, secretField, secretFormat, secretName, SECRET_LABELS, scrubFormats,
+	cleanAddress, cleanItems, isPlainHeader, plainName, randomness, replaceElements, replaceEntries, replaceLines, replaceParts, replaceQuoted, replaceTags, secretField, secretFormat, secretName, SECRET_LABELS, scrubFormats,
 	type AddressRules, type SecretKind
 } from '../security/secrets';
-import type { BodyPart, CurlRequest, FormField } from './curl';
+import { brief, type BodyPart, type CurlRequest, type FormField } from './curl';
 
 export interface CodeLanguage {
 	id: string;
@@ -588,6 +588,18 @@ const ADDRESS = /^(?:https?:\/\/\S*|\/\S{0,2000})$/i;
 /** user:password in an address of any kind, such as mongodb+srv://user:password@host. */
 const USERINFO = /(?<=(?<![\w+.-])[a-z][a-z\d+.-]{1,20}:\/\/)[^\s"'<>/?#]+(?=@)/gi;
 
+/** Settings can each have a line of their own, so a value ends before the next. The end of a key in base64 can look like a name too. */
+function bySetting(text: string, change: (part: string) => string): string {
+	let out = '';
+	let from = 0;
+	for (const { 0: end, 1: name, index } of text.matchAll(/\r?\n(?=([A-Za-z_][\w.-]{0,60})[ \t]{0,9}=(?!=))/g)) {
+		if (randomness(name!)) continue;
+		out += change(text.slice(from, index)) + end;
+		from = index + end.length;
+	}
+	return out + change(text.slice(from));
+}
+
 /** Report each secret, and return the request with every one replaced by a placeholder. */
 export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidden: CurlRequest } {
 	const found: FoundSecret[] = [];
@@ -620,7 +632,7 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 			} catch {
 				return whole;
 			}
-			const other = (colon ? named(name, value, where) : null) ?? nested(value, where);
+			const other = (colon ? named(plainName(name), value, where) : null) ?? nested(value, where);
 			return other === null ? whole : (colon ? `"${name}"${colon}` : '') + JSON.stringify(other);
 		});
 		// Then the names that aren't right before their value: {"name": "password", "value": "…"} and "tokens": ["…"].
@@ -672,10 +684,13 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 	const body = (text: string) => {
 		if (text.startsWith('--')) return formats(replaceParts(text, field(inBody)), inBody());
 		const form = !CODE.test(text) && /(?:^|[&;\s])[^&;\s=]{1,200}=[^=]/.test(text);
-		const clean = form ? address(text, inBody) : text;
+		const clean = form ? bySetting(text, (part) => address(part, inBody)) : text;
 		// Settings can have a = as well, for example in a link.
 		return formats(form && !text.includes('\n') ? clean : (nested(clean, inBody) ?? clean), inBody());
 	};
+
+	/** What only a shell can fill in isn't needed whole to see what goes there. */
+	const shorter = <T>(value: T): T => (request.commands.length ? (JSON.parse(JSON.stringify(value), (_, part: unknown) => (typeof part === 'string' ? request.commands.reduce((text, command) => text.replaceAll(command, () => brief(command)), part) : part)) as T) : value);
 
 	const url = formats(address(request.url, inAddress), inAddress());
 	const headers = request.headers.map(([name, value]): [string, string] => {
@@ -696,7 +711,7 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 		: request.body?.kind === 'form'
 			? { ...request.body, fields: request.body.fields.map((f): FormField => (f.text === undefined ? f : { ...f, text: formats(field(inBody)(f.name, f.text) ?? f.text, inBody()) })) }
 			: null;
-	return { found, hidden: { ...request, url, headers, auth, proxy, body: hiddenBody } };
+	return { found, hidden: { ...request, commands: [], ...shorter({ url, headers, auth, proxy, body: hiddenBody }) } };
 }
 
 /** Look at joined text, so a name in one -d and its value in another still match. */

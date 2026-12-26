@@ -35,6 +35,18 @@ const ec = (curve = 'prime256v1') => generateKeyPairSync('ec', { namedCurve: cur
 type Pair = { publicKey: KeyObject; privateKey: KeyObject };
 const keys: Pair = ec();
 const spki = (key: KeyObject) => key.export({ type: 'spki', format: 'der' });
+/** What xxd, hexdump -C and hexdump print. */
+const dumps = (data: Buffer) =>
+	([
+		(at, hex, text) => `${at}: ${hex.replace(/.{4}/g, '$& ')} ${text}`,
+		(at, hex, text) => `${at}  ${hex.replace(/../g, '$& ')} |${text}|`,
+		(at, hex) => `${at.slice(1)} ${hex.replace(/(..)(..)/g, '$2$1 ')}`
+	] as ((at: string, hex: string, text: string) => string)[]).map((line) =>
+		Array.from({ length: Math.ceil(data.length / 16) }, (_, i) => {
+			const part = data.subarray(i * 16, i * 16 + 16);
+			return line((i * 16).toString(16).padStart(8, '0'), part.toString('hex'), part.toString('latin1').replace(/[^ -~]/g, '.'));
+		}).join('\n')
+	);
 
 interface Spec {
 	subject?: Buffer;
@@ -377,6 +389,7 @@ describe('SSL certificate decoder', () => {
 			expect(readCertificates(input), label).toMatchObject({ privateKey: true, unread: 0 });
 			expect(readCertificates(input).items.length, label).toBe(certificates);
 		}
+		for (const dump of [...dumps(bytes), ...dumps(Buffer.from(key))]) expect(readCertificates(dump), dump.slice(0, 80)).toMatchObject({ privateKey: true, items: [] });
 		// It has to be noticed even when the rest can't be read.
 		expect(readCertificates(cert.repeat(201) + key)).toMatchObject({ privateKey: true, unread: 1 });
 	});
@@ -403,7 +416,7 @@ describe('SSL certificate decoder', () => {
 		const about = '# Begin with the private key. It is /etc/ssl/private/example-com-key.pem\nprivateKey:\n  algorithm: ECDSA\n';
 		for (const other of [
 			...[spki(keys.publicKey), digest, curve, seq(wide, wide), seq(wide, int(3)), makeRequest(cn('x'), [])].flatMap((bytes) => [bytes.toString('base64'), bytes.toString('base64').slice(0, 70), pem(bytes, 'PUBLIC KEY'), bytes.toString('hex')]),
-			set, set.replace(/"/g, '&quot;'), encodeURIComponent(set), JSON.stringify({ D: null, E: e, K: null, Kid: 'signing-key-for-the-shop-2026', Kty: kty, N: n }), listed, `<RSAKeyValue><Modulus>${n}</Modulus><Exponent>${e}</Exponent></RSAKeyValue>`, about, `password: ${Buffer.from('hunter2'.repeat(9)).toString('base64')}`
+			...dumps(spki(keys.publicKey)), set, set.replace(/"/g, '&quot;'), encodeURIComponent(set), JSON.stringify({ D: null, E: e, K: null, Kid: 'signing-key-for-the-shop-2026', Kty: kty, N: n }), listed, `<RSAKeyValue><Modulus>${n}</Modulus><Exponent>${e}</Exponent></RSAKeyValue>`, about, `password: ${Buffer.from('hunter2'.repeat(9)).toString('base64')}`
 		]) expect(readCertificates(pem(make()) + other), other.slice(0, 60)).toMatchObject({ privateKey: false, unread: 0, items: [{}] });
 		// OpenSSL's trusted files end with settings that look a little like an encrypted key.
 		expect(readCertificates(new Uint8Array(Buffer.concat([make(), seq(seq(oid('1.3.6.1.5.5.7.3.1')), der(4, Buffer.alloc(20)))]))).privateKey).toBe(false);

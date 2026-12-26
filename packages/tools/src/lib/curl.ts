@@ -32,6 +32,8 @@ export interface CurlRequest {
 	proxy: string | null;
 	/** curl would ask for and unpack a compressed response. */
 	compressed: boolean;
+	/** Commands inside this one, as in $(cat token.txt), as they're written. */
+	commands: string[];
 	/** What the code can't do, or does differently. */
 	notes: UiMessage[];
 }
@@ -109,6 +111,13 @@ function expansion(s: string, i: number): string | null {
 	}
 	return null;
 }
+
+/** Commands that get no secret themselves, such as $(date +%s) and $(cat token.txt). */
+const HARMLESS = /^\s*(?:basename|cat|date|dirname|hostname|pwd|uuidgen|whoami)$/;
+/** Without what another command inside this one gets, or what stands in for an empty variable. A password can be in there: $(echo …). */
+export const brief = (text: string) =>
+	text.replace(/^(\$[({]|`)(\s*[\w./~-]*)(?![\w./~-])([\s\S]*)([)}`])$/, (all, open: string, name: string, rest: string, close: string) =>
+		!rest.trim() || (HARMLESS.test(name) && !/[|;&<>$`]/.test(rest)) ? all : `${open}${name}${open === '${' ? '' : ' '}…${close}`);
 
 /** The inside of "…" in PowerShell, or of @"…"@, which ends differently. A backtick escapes, and two quotes are one. */
 function expandable(s: string, i: number, end: string, unknown: string[]): [string, number] {
@@ -499,7 +508,7 @@ export function parseCurl(input: string): CurlRequest {
 	const urls: string[] = [];
 	const headers: [string, string][] = [];
 	const cookies: string[] = [];
-	const query: string[] = [];
+	let query: string[] = [];
 	const form: FormField[] = [];
 	let parts: BodyPart[] = [];
 	let hasData = false;
@@ -509,7 +518,7 @@ export function parseCurl(input: string): CurlRequest {
 	};
 	const request: CurlRequest = {
 		method: 'GET', url: '', headers, body: null, auth: null, timeout: null, connectTimeout: null, follow: false, maxRedirects: null,
-		insecure: false, proxy: null, compressed: false, notes
+		insecure: false, proxy: null, compressed: false, commands: [...new Set(unknown)].filter((text) => brief(text) !== text), notes
 	};
 	const ignored: string[] = [];
 	/** Headers that options ask for. curl leaves each out when -H has one of that name. */
@@ -701,7 +710,9 @@ export function parseCurl(input: string): CurlRequest {
 	if (given.get && hasData) {
 		if (parts.some((p) => 'file' in p)) throw new ToolError('-G with data from a file can’t be converted. Paste the data into the command.');
 		const data = parts.map((p) => ('text' in p ? p.text : '')).join('');
-		if (data) query.push(data);
+		// curl then sends nothing of --url-query.
+		if (query.length) ignored.push('--url-query');
+		query = data ? [data] : [];
 		parts = [];
 		hasData = false;
 	}
@@ -752,7 +763,7 @@ export function parseCurl(input: string): CurlRequest {
 	else if (hasData) request.body = { kind: 'data', parts, binary: given.binary };
 	request.headers = tidyHeaders(request, notes);
 	if (ignored.length) notes.push(phrase('Not converted: {options}. The code leaves this out.', { options: [...new Set(ignored)].join(', ') }));
-	if (unknown.length) notes.push(phrase('Fill in {values}. A shell would replace these before running curl.', { values: [...new Set(unknown)].join(', ') }));
+	if (unknown.length) notes.push(phrase('Fill in {values}. A shell would replace these before running curl.', { values: [...new Set(unknown.map(brief))].join(', ') }));
 	return request;
 }
 

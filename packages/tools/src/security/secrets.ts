@@ -29,11 +29,14 @@ const NAMES: [SecretKind, RegExp][] = [
 ];
 const known = new Map<string, SecretKind | null>();
 
+/** A name without the codes that JSON can write letters with: "contrase\\u00f1a" is contraseña. */
+export const plainName = (name: string) => name.replace(/\\+u([\da-f]{4})/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
+
 /** What a header, address field or JSON property with this name usually holds. */
 export function secretName(name: string): SecretKind | null {
 	let kind = known.get(name);
 	if (kind === undefined) {
-		const n = name.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+		const n = plainName(name).normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
 		kind = ABOUT.test(n) ? null : (NAMES.find(([, pattern]) => pattern.test(n))?.[0] ?? null);
 		// Scripts repeat the same names thousands of times.
 		if (known.size > 5000) known.clear();
@@ -41,6 +44,9 @@ export function secretName(name: string): SecretKind | null {
 	}
 	return kind;
 }
+
+/** The end of a name such as config.sid or data-nonce, which says what it is when the whole name doesn't. */
+export const nameEnd = (name: string) => /^(?:data-|.*\.)([\w-]+)$/.exec(name)?.[1] ?? '';
 
 /** Names that hold a secret only when the value looks like one: OAuth's `code` is also a country or a coupon. */
 const SOMETIMES = new Map<string, SecretKind>([['code', 'code'], ['state', 'token'], ['key', 'key'], ['auth', 'token'], ['id', 'session'], ['hash', 'signature'], ['s', 'signature'], ['t', 'token']]);
@@ -186,11 +192,13 @@ export const replaceLines = replaceNamed(/^([ \t]{0,200}(?:-[ \t]{1,9})?([\w.-]{
 
 /** A quote as JSON, scripts, web pages and addresses write it: ", \", &quot;, \u0022 or %22. */
 const QUOTE = '(\\\\{0,15})(["\'`]|&(?:quot|apos|#0{0,4}3[49]|#[xX]0{0,4}2[27]);|%(?:25){0,9}2[27]|(?<=\\\\)(?:u002[27]|x2[27]))';
+/** The code of a letter in JSON, as in "contrase\\u00f1a". An address as a name has \\u002f in it, which isn't one. */
+const LETTER = '(?:00(?:[46][1-9a-fA-F]|[57][\\daA]|[c-fC-F][\\da-fA-F])|0[12][\\da-fA-F]{2})';
 /**
  * A name and the start of its value: "token": "…", token = '…', h['token'] = '…', setItem("token", "…"), "pin": 4821 or
  * "token": {…}. In show ? "password" : "text" a script chooses between two texts.
  */
-const NAMED = new RegExp(`(?:([([]\\s{0,20})?(?<!\\?\\s{0,9})${QUOTE}([\\w.$ :[\\]-]{1,100})\\2\\3\\s{0,20}([:,]|%(?:25){0,9}3[aA]|\\]\\s{0,20}=)|\\b([\\w$.-]{1,100})\\s{0,20}[:=])\\s{0,20}(?:[bu]?${QUOTE}|(-?\\d[\\d.]{0,30})(?=[\\s,}\\\\\\]&])|([[{]))`, 'g');
+const NAMED = new RegExp(`(?:([([]\\s{0,20})?(?<!\\?\\s{0,9})${QUOTE}((?:[\\w\\u00c0-\\u024f.$ :[\\]-]|\\\\{1,15}u${LETTER}){1,100})\\2\\3\\s{0,20}([:,]|%(?:25){0,9}3[aA]|\\]\\s{0,20}=)|\\b([\\w$.-]{1,100})\\s{0,20}[:=])\\s{0,20}(?:[bu]?${QUOTE}|(-?\\d[\\d.]{0,30})(?=[\\s,}\\\\\\]&])|([[{]))`, 'g');
 const QUOTE_OR_BRACKET = new RegExp(`${QUOTE}|[[\\]{}]`, 'g');
 /** In 'Unexpected token: ' + type + '…' the quote after the name ends a text. What follows is code, up to the quote that starts another. */
 const isCode = (value: string, closed: boolean) =>
@@ -327,6 +335,45 @@ export const replaceElements = (text: string, replace: Replace) =>
 		const clean = replace(name, value) ?? (named && !label ? replace(named[2]!, value) : null);
 		return clean === null ? whole : before + clean;
 	}), replace);
+
+/** A label and then its value: <dt>API key</dt><dd>…, <b>API key:</b> … and "API key: …". */
+const LABELLED = /((?:(?:^|[>"])\s{0,50}|(?:\n|\\n)[ \t]{0,50})(\p{L}[\p{L}\d _-]{0,39}?[\p{L}\d])\s{0,9}(?::[ \t]{1,9}|:?\s{0,9}<\\{0,15}\/[\w-]{1,20}>(?:\s{0,50}(?::\s{0,50})?<[^<>]{1,300}>){0,3}\s{0,50}))([\w+/][^\s"'<>\\]{3,299})(?=[\s"'<\\]|$)/gu;
+const CODE_WORDS = '(?:one[ -]?time|verification|security|log-?in|sign-?in|access|confirmation|activation|authentication|your)\\s(?:pass)?(?:code|pin|password)|otp|passcode';
+const DIGITS = '(\\d{2,4}[ -]?\\d{2,4})';
+/** One-time codes as messages give them: "Your code is 482913", "OTP: 482 913" and "482913 is your sign-in code". */
+const SAID = new RegExp(`(\\b(${CODE_WORDS})(?:[\\s:=-]{1,3}|(?:\\s(?:at|for|from|to)\\b[^<>"'\\n]{0,60}?)?\\sis:?\\s{1,3}))${DIGITS}(?![\\w-]|[.,]\\d)`, 'gi');
+const SAID_FIRST = new RegExp(`(?<![\\w.]|\\d-)${DIGITS}(?=\\sis your\\b[^<>"'\\n]{0,40}?\\b(code|otp|pin|passcode|password)\\b)`, 'gi');
+
+const replaceSaid = replaceNamed(SAID);
+
+/** Values with a label in a page or a message. Labels are ordinary words, so `replace` only gets values that look like what they say. */
+export function replaceLabelled(text: string, replace: Replace): string {
+	const label = new RegExp(LABELLED);
+	let out = '';
+	let from = 0;
+	for (let match; (match = label.exec(text)); ) {
+		const [, before = '', name = '', value = ''] = match;
+		const start = match.index + before.length;
+		const other = looksLike(secretName(name), value) ? replace(name, value) : null;
+		if (other === null) {
+			// What's no value can be the next label.
+			label.lastIndex = start - 1;
+			continue;
+		}
+		out += text.slice(from, start) + other;
+		label.lastIndex = from = start + value.length;
+	}
+	out += text.slice(from);
+	return replaceSaid(out, replace).replace(SAID_FIRST, (value: string, _: string, name: string) => replace(name, value) ?? value);
+}
+
+/** Whether a value that stands beside a word such as "Password" could be one, and not "Forgotten?". */
+function looksLike(kind: SecretKind | null, value: string): boolean {
+	if (kind === 'code') return /^(?=.*\d)[A-Z\d-]{4,12}$/.test(value);
+	if (kind === 'password') return /\d/.test(value) && /\p{L}/u.test(value) && value.length > 5;
+	// Without a digit it could also be a term, such as AuthenticatorAssertionResponse.
+	return !!kind && (/\d/.test(value) ? randomness(value, true) >= 6 : looksRandom(value));
+}
 
 // ── Formats ─────────────────────────────────────────────────────────
 
