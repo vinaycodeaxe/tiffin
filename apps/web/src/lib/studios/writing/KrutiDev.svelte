@@ -52,6 +52,8 @@
 	const LIMIT = 300_000;
 	/** Longer text waits for a pause in the typing. */
 	const LIVE = 20_000;
+	/** Phrases to show. More of them are only counted. */
+	const MOST = 40;
 	const SAMPLE = `कार्यालय प्रधानाचार्य, राजकीय विद्यालय, जयपुर
 क्रमांक: 245/2026
 दिनांक: 26.12.2026
@@ -97,9 +99,10 @@
 	const downloads = studioDownloads();
 
 	const keep = $derived(
-		forward ? [...findAddresses(source).filter((part) => !freed.includes(part)), ...chosen] : []
+		forward
+			? [...new Set([...findAddresses(source).filter((part) => !freed.includes(part)), ...chosen])]
+			: []
 	);
-	const kept = $derived(keep.filter((part) => source.includes(part)));
 	const converted = $derived(forward ? toUnicode(source, keep) : toKrutiDev(source));
 	const output = $derived(textOf(converted));
 	const english = $derived(forward ? findEnglish(source, keep) : []);
@@ -154,7 +157,7 @@
 		void keepFocus(nextPart);
 	}
 	function free(part: string) {
-		if (!chosen.includes(part)) freed = [...freed, part];
+		freed = [...freed, part];
 		chosen = chosen.filter((other) => other !== part);
 		void keepFocus(nextPart);
 	}
@@ -202,11 +205,14 @@
 	});
 
 	/** Without a direction, the file goes the way it has more text for. */
-	async function convert(wanted?: Direction) {
+	async function convert(wanted?: Direction, again = false) {
 		const input = file;
 		if (!input) return;
-		result = undefined;
-		await task.run(phrase('Converting {name}…', { name: input.name }), async () => {
+		// Only what was asked last counts.
+		if (task.busy) worker.cancel();
+		// With other settings, the page stays as it is until the new file is there, and the keyboard where it was.
+		if (!again) result = undefined;
+		const done = await task.run(phrase('Converting {name}…', { name: input.name }), async () => {
 			const made = await worker.run('word', { file: input, font, resize, direction: wanted });
 			const { report } = made;
 			if (!report.words && !report.unchecked.length)
@@ -226,6 +232,7 @@
 				report
 			};
 		});
+		if (!done && !task.busy) result = undefined;
 	}
 
 	/** Old DOC files need another tool first. Its results lead back here. */
@@ -237,17 +244,22 @@
 	}
 
 	// ── Both ──
+	let opening = 0;
 	async function open(files: (File | TFile)[]) {
+		// Of two files, the one chosen last, however long either takes to read.
+		const turn = ++opening;
 		error = '';
 		try {
 			const [first] = files;
 			if (!first || files.length > 1) throw new ToolError('Choose just one file at a time.');
 			const input = 'blob' in first ? first : await toTFile(first);
+			if (turn !== opening) return;
 			if (input.type === 'text/plain') {
 				if (input.blob.size > LIMIT * 4) throw new ToolError(tooLong());
 				const value = decodeText(new Uint8Array(await input.blob.arrayBuffer()))
 					.text.replace(/^\ufeff/, '')
 					.replace(/\r\n?/g, '\n');
+				if (turn !== opening) return;
 				if (value.length > LIMIT) throw new ToolError(tooLong());
 				if (!value.trim()) throw new ToolError('This file has no text to use.');
 				clear();
@@ -264,20 +276,25 @@
 				await convert();
 			}
 		} catch (e) {
-			error = messageDescription(e);
+			if (turn === opening) error = messageDescription(e);
 		}
 	}
 	function filesFrom(e: ClipboardEvent | DragEvent) {
-		const files = 'clipboardData' in e ? e.clipboardData?.files : e.dataTransfer?.files;
-		if (!files?.length) return;
+		const pasted = 'clipboardData' in e;
+		const data = pasted ? e.clipboardData : e.dataTransfer;
+		const files = [...(data?.files ?? [])];
+		// Cells copied from a spreadsheet bring a picture of themselves along. The text is what counts.
+		const picture = files.every((f) => f.type.startsWith('image/'));
+		if (!files.length || (pasted && picture && data?.getData('text/plain'))) return;
 		e.preventDefault();
-		void open([...files]);
+		void open(files);
 	}
 	function clear() {
+		opening++;
 		clearTimeout(timer);
 		downloads.reset();
+		if (task.busy) worker.cancel();
 		task.clear();
-		worker.cancel();
 		file = result = undefined;
 		text = source = selection = '';
 		name = 'hindi';
@@ -302,6 +319,12 @@
 		<ul class="notes">
 			{#each all as note, i (i)}<li>{tr(note)}</li>{/each}
 		</ul>
+	{/if}
+{/snippet}
+
+{#snippet others(count: number)}
+	{#if count > MOST}
+		<span class="muted">+{(count - MOST).toLocaleString(language.current)}</span>
 	{/if}
 {/snippet}
 
@@ -385,7 +408,11 @@
 							{#if forward}
 								<label>
 									{tr('Font')}
-									<select class="input" bind:value={font} onchange={() => void convert(direction)}>
+									<select
+										class="input"
+										bind:value={font}
+										onchange={() => void convert(direction, true)}
+									>
 										{#each HINDI_FONTS as option (option)}<option>{option}</option>{/each}
 									</select>
 								</label>
@@ -394,7 +421,7 @@
 								<input
 									type="checkbox"
 									bind:checked={resize}
-									onchange={() => void convert(direction)}
+									onchange={() => void convert(direction, true)}
 								/>
 								<span>
 									{tr('Match the letter size')}
@@ -407,6 +434,7 @@
 						<PrivateDownload
 							file={result.file}
 							label={tr('Download {name}', { name: result.file.name })}
+							disabled={task.busy}
 						/>
 					{/if}
 				{/if}
@@ -442,7 +470,7 @@
 							{#if english.length}
 								<div class="parts" role="group" aria-label={tr('This may be English')}>
 									<span>{tr('This may be English')}</span>
-									{#each english as part (part)}
+									{#each english.slice(0, MOST) as part (part)}
 										<Button
 											size="sm"
 											icon="plus"
@@ -452,6 +480,7 @@
 											<bdi class="part">{part}</bdi>
 										</Button>
 									{/each}
+									{@render others(english.length)}
 									{#if english.length > 1}
 										<Button size="sm" variant="ghost" onclick={() => keepParts(english)}>
 											{tr('Keep all')}
@@ -459,10 +488,10 @@
 									{/if}
 								</div>
 							{/if}
-							{#if kept.length}
+							{#if converted.kept.length}
 								<div class="parts" role="group" aria-label={tr('Kept as it is')}>
 									<span>{tr('Kept as it is')}</span>
-									{#each kept as part (part)}
+									{#each converted.kept.slice(0, MOST) as part (part)}
 										<Button
 											size="sm"
 											variant="ghost"
@@ -473,6 +502,7 @@
 											<bdi class="part">{part}</bdi>
 										</Button>
 									{/each}
+									{@render others(converted.kept.length)}
 								</div>
 							{/if}
 						</div>
