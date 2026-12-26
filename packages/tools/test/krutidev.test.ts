@@ -125,6 +125,9 @@ describe('Kruti Dev to Unicode', () => {
 			['d~\u200cr (क्\u200dष)', 'क्\u200cत (क्\u200dष)']
 		] as const)
 			expect.soft(hindi(typed), typed).toBe(text);
+		// Signs between or beside Unicode digits are from the same keyboard, also without any letters around.
+		for (const text of ['२०२५ - २०२६', '१० : ३०', '५ + ३ = ८', 'शुल्क ₹५०० - नकद', '- ५', '५%', 'शुल्क ₹500 - नकद']) expect.soft(hindi(text), text).toBe(text);
+		expect(hindi('dqy ५ + ३ = ८ 12-05-2026। 12-05-2026 ₹500')).toBe('कुल ५ + ३ = ८ 12.05.2026। 12.05.2026 ₹500');
 		for (const [code, word] of WORDS) expect.soft(hindi(`${code}। ${code}`), code).toBe(nfc(`${word}। ${word}`));
 	});
 
@@ -133,6 +136,8 @@ describe('Kruti Dev to Unicode', () => {
 		for (const list of lists) expect.soft(areEnglish(list.split('|')), list).toEqual(list.split('|').map(() => true));
 		for (const list of ['gk¡|ugha', 'in|uke|irk', "iq#\"k|efgyk|vU;", 'de|vf/kd', 'd{kk 9|d{kk 10', 'uke fy[ksa']) expect.soft(areEnglish(['Choose an item.', ...list.split('|')]), list).toEqual([true, ...list.split('|').map(() => false)]);
 		expect(areEnglish(['SC', 'ST', 'lkekU;', 'fiNM+k oxZ'])).toEqual([true, true, false, false]);
+		// The one that the page shows in the old font isn't, whatever the others are.
+		for (const list of ['fgUnh|English', 'udn|Cheque|UPI|Draft', 'vk/kkj|PAN|Voter ID']) expect.soft(areEnglish(list.split('|'), list.split('|')[0]), list).toEqual(list.split('|').map((_, i) => i > 0));
 	});
 
 	it('ends addresses and kept words where Kruti Dev’s own punctuation starts', () => {
