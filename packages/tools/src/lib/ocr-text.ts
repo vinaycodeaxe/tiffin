@@ -1,8 +1,8 @@
 /** Text read from a picture, in the order somebody reads it. Pure: the engine and the file are elsewhere. */
 import { findColumns } from './ocr-columns';
-import { at, blocksOf, boxOf, hasText, height, isLone, isOnlyNumber, isSign, isWord, keepWords, linesOf, middle, piecesOf, rowsOf, sizeOf, startsSmall, startsWithNumber, withMissing, type Box, type Piece, type ReadBlock, type ReadLine, type ReadWord, type Row } from './ocr-lines';
-import { isNumbered, rightNumbers } from './ocr-numbers';
-import { straightened, tiltOf } from './ocr-scan';
+import { at, blocksOf, boxOf, hasText, height, isLone, isOnlyNumber, isSign, isSure, isWord, keepWords, linesOf, middle, numbersOfLists, partsIn, piecesOf, rowsOf, sizeOf, startsSmall, startsWithNumber, withMissing, type Box, type Piece, type ReadBlock, type ReadLine, type ReadWord, type Row } from './ocr-lines';
+import { digitsOf, isNumbered, rightNumbers, writtenLike } from './ocr-numbers';
+import { withWholeRows } from './ocr-tables';
 
 export type { ReadBlock, ReadWord } from './ocr-lines';
 
@@ -25,7 +25,7 @@ function cellsOf(row: Row): Cell[] {
 const isAmount = ({ words }: Piece) => words.every(({ text }) => !/\p{L}/u.test(text));
 
 /** Reads each cell as a whole when its text goes on in the next row. */
-function wholeCells(rows: readonly Row[]): Row[] {
+function wholeCells(rows: readonly Row[], whole: ReadonlySet<Row>): Row[] {
 	const pieces = rows.flat();
 	const size = at(pieces.map(sizeOf), 0.5) ?? 0;
 	const step = at(rows.slice(1).map((row, i) => height([row[0]!]) - height([rows[i]![0]!])).filter((step) => step > size), 0.1) ?? 0;
@@ -56,14 +56,43 @@ function wholeCells(rows: readonly Row[]): Row[] {
 		return isSure && new Set(above).size === row.length && above.every((cell) => cell) ? (above as Cell[]) : undefined;
 	};
 	const result: Cell[][] = [];
-	for (const row of rows) {
-		const cells = result.at(-1);
+	for (const [i, row] of rows.entries()) {
+		const cells = i && !whole.has(row) && !whole.has(rows[i - 1]!) ? result.at(-1) : undefined;
 		const text = row.filter((piece) => piece.words.some(isWord));
 		const above = cells && cells.length > 1 && text.length ? cellsAbove(cells, text) : undefined;
 		if (above) for (const [i, piece] of text.entries()) above[i]!.lines.push(piece);
 		else result.push(cellsOf(row));
 	}
 	return result.map((cells) => cells.flatMap(({ lines }) => lines));
+}
+
+/** Puts the numbers of lists right by counting: between 6. and 8. there's 7., whatever was read. */
+function counted(rows: readonly Row[]): Row[] {
+	const first = new Set(rows.flatMap((row) => (row.length > 1 ? row.slice(0, 1) : [])));
+	const listed = numbersOfLists(rows.flat()).filter((piece) => first.has(piece));
+	const texts = new Map<Piece, string>();
+	/** What was read may be a word in the same place, such as Total. */
+	const isUnknown = ({ words: [word] }: Piece) => word!.confidence < 60 || /\d/.test(word!.text);
+	for (let from = 0; from < listed.length; ) {
+		// Those that can't be told, up to the next one that can.
+		let to = from;
+		while (to < listed.length && !digitsOf(listed[to]!.words[0]!.text) && isUnknown(listed[to]!)) to++;
+		const [before, after] = [listed[from - 1], listed[to]].map((piece) => {
+			const text = piece?.words[0]!.text;
+			return text && digitsOf(text) ? { text, value: digitsOf(text)! } : undefined;
+		});
+		const isColumn = (one: number) => Math.abs(listed[from]!.x0 - (listed[one]?.x0 ?? Infinity)) < 2 * sizeOf(listed[from]!);
+		const start = after && isColumn(to) ? after.value - (to - from) : before && isColumn(from - 1) && !after ? before.value + 1 : 0;
+		const fits = !before || !isColumn(from - 1) || start === before.value + 1;
+		if (to > from && start > 0 && fits) for (let i = from; i < to; i++) texts.set(listed[i]!, writtenLike((after ?? before)!.text, start + i - from));
+		from = Math.max(to, from) + 1;
+	}
+	return rows.map((row) => row.flatMap((piece) => {
+		const text = texts.get(piece);
+		if (text) return [{ ...piece, words: [{ ...piece.words[0]!, text }] }];
+		// What isn't sure to be a word and can't be counted either is a speck.
+		return listed.includes(piece) && piece.words[0]!.confidence < 60 && !/\d/.test(piece.words[0]!.text) && !isNumbered(piece.words[0]!.text) ? [] : [piece];
+	}));
 }
 
 /** Puts misread numbers right, in the order they are read. */
@@ -87,52 +116,48 @@ export interface ReadPage extends Reading {
 /** Reads the page, or only an area of it, in one of the engine's page modes. */
 export type Read = (mode: '4' | '6', area?: Box) => Promise<Reading>;
 
+/** How many letters are in words that are sure. */
+const sureLetters = (pieces: readonly Piece[]) => pieces.flatMap(({ words }) => words.filter(isSure)).reduce((sum, { text }) => sum + text.length, 0);
+
 /** Around an area, in pixels: letters need some room. */
 const MARGIN = 5;
 
 /**
- * A page in the order somebody reads it, with everything that is on it. Read as one block (mode 6), tables with borders get
- * lost, and read as one column (4), the numbers of a list do. So the page is read both ways, unless the first one is known to
- * have it all. Which words make a line, and which columns there are, is told from where they stand, as the engine often cuts
- * a page into parts and mixes them up. Columns are then read again one by one: across them, lines that aren't level run into
- * each other.
+ * A page in the order somebody reads it, with everything that is on it. Read as one block (mode 6), words get lost where
+ * columns aren't level and in photos, and read as one column (4), the numbers of a list do. So the page is read both ways.
+ * Which words make a line, and which columns there are, is told from where they stand, as the engine often cuts a page into
+ * parts and mixes them up. Columns are then read again one by one: across them, lines that aren't level run into each other.
  */
-export async function readPage(read: Read, hasAll?: (words: ReadWord[]) => boolean): Promise<ReadPage> {
+export async function readPage(read: Read): Promise<ReadPage> {
 	const plain = await read('6');
-	const isDone = !!hasAll?.(linesOf(plain.blocks ?? []).flatMap(({ words }) => words));
-	const page = isDone ? plain : await read('4');
-	const all = [...(page.blocks ?? []), ...(plain.blocks ?? [])];
-	const tilt = tiltOf(all);
-	const edge = Math.max(...linesOf(all).map(({ bbox }) => bbox.x1));
-	/** The rectangle on the page that such an area is in. */
-	const onPage = ({ x0, y0, x1, y1 }: Box): Box => {
-		const [xs, ys] = [[tilt * y0, tilt * y1], [tilt * x0, tilt * Math.min(x1, edge)]];
-		return { x0: x0 && x0 - Math.max(...xs), x1: x1 - Math.min(...xs), y0: y0 + Math.min(...ys), y1: y1 + Math.max(...ys) };
-	};
+	const page = await read('4');
 	/** `isRead`: these pieces are as they should be. Else they are what the whole page's reading has in this area. */
 	const inOrder = async (pieces: Piece[], area: Box, isRead: boolean, deep = 0): Promise<Row[]> => {
-		const rows = rowsOf(pieces);
-		const columns = deep < 5 ? findColumns(rows) : undefined;
+		const { rows, whole } = withWholeRows(rowsOf(pieces));
+		const columns = deep < 5 ? findColumns(rows, whole) : undefined;
 		if (columns) {
 			const { x, from, to } = columns;
-			const [above, inside, below] = [rows.slice(0, from).flat(), rows.slice(from, to).flat(), rows.slice(to).flat()];
+			const [above, inside, below] = [rows.slice(0, from), rows.slice(from, to), rows.slice(to)].map((rows) => rows.flat().flatMap(partsIn)) as [Piece[], Piece[], Piece[]];
 			const { y0, y1 } = boxOf(inside);
 			const isLeft = (piece: Piece) => middle(piece.x0, piece.x1) < x;
 			return [
 				...(await inOrder(above, { ...area, y1: y0 }, isRead, deep)),
-				...(await inOrder(inside.filter(isLeft), { ...area, x1: x, y0, y1 }, isDone, deep + 1)),
-				...(await inOrder(inside.filter((piece) => !isLeft(piece)), { ...area, x0: x, y0, y1 }, isDone, deep + 1)),
+				...(await inOrder(inside.filter(isLeft), { ...area, x1: x, y0, y1 }, false, deep + 1)),
+				...(await inOrder(inside.filter((piece) => !isLeft(piece)), { ...area, x0: x, y0, y1 }, false, deep + 1)),
 				...(await inOrder(below, { ...area, y0: y1 }, isRead, deep))
 			];
 		}
-		if (isRead || !pieces.length) return wholeCells(rows);
-		const { blocks } = await read('6', onPage({ ...area, y0: area.y0 - MARGIN, y1: area.y1 + MARGIN }));
+		if (isRead || !pieces.length) return wholeCells(rows, whole);
+		const { blocks } = await read('6', { ...area, y0: area.y0 - MARGIN, y1: area.y1 + MARGIN });
 		// What's around it can reach into the area.
-		const again = keepWords(piecesOf(straightened(blocks ?? [], tilt)), ({ bbox }) => height([bbox]) > area.y0 && height([bbox]) < area.y1 && middle(bbox.x0, bbox.x1) > area.x0 && middle(bbox.x0, bbox.x1) < area.x1);
-		return again.length ? inOrder(withMissing(again, pieces), area, true, deep + 1) : wholeCells(rows);
+		const again = keepWords(piecesOf(blocks ?? []), ({ bbox }) => height([bbox]) > area.y0 && height([bbox]) < area.y1 && middle(bbox.x0, bbox.x1) > area.x0 && middle(bbox.x0, bbox.x1) < area.x1);
+		if (!again.length) return wholeCells(rows, whole);
+		const both = withMissing(again, pieces);
+		// Rows of a table can fall apart in it, when their cells aren't level.
+		return inOrder(withWholeRows(rowsOf(both)).whole.size < whole.size ? withMissing(pieces, again) : both, area, true, deep + 1);
 	};
-	const [own, more] = [page, plain].map(({ blocks }) => piecesOf(straightened(blocks ?? [], tilt))) as [Piece[], Piece[]];
-	const blocks = blocksOf(withRightNumbers(await inOrder(isDone ? own : withMissing(own, more), { x0: 0, y0: 0, x1: Infinity, y1: Infinity }, true)));
+	const [own, more] = [page, plain].map(({ blocks }) => piecesOf(blocks ?? [])) as [Piece[], Piece[]];
+	const blocks = blocksOf(withRightNumbers(counted(await inOrder(sureLetters(own) < sureLetters(more) ? withMissing(more, own) : withMissing(own, more), { x0: 0, y0: 0, x1: Infinity, y1: Infinity }, true))));
 	return { confidence: (page.blocks?.length ? page : plain).confidence, blocks, text: linesOf(blocks).map(({ text }) => text).join('\n') };
 }
 

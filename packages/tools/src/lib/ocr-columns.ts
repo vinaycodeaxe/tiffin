@@ -1,6 +1,7 @@
 /** Finds columns on a page: text side by side that is read from top to bottom, one after the other. */
-import { boxOf, height, at, isLone, isOnlyNumber, isWord, middle, partsOf, sizeOf, startsSmall, startsWithNumber, type Box, type Piece, type Row } from './ocr-lines';
+import { boxOf, height, at, isLone, isOnlyNumber, isWord, middle, partsOf, rowsOf, sizeOf, startsSmall, startsWithNumber, type Box, type Piece, type Row } from './ocr-lines';
 import { inTurn, isNumbered } from './ocr-numbers';
+import { withWholeRows } from './ocr-tables';
 
 export interface Columns {
 	/** Where to cut between them. */
@@ -11,26 +12,32 @@ export interface Columns {
 }
 interface Found extends Columns {
 	isColumns: boolean;
+	/** A text beside a table. */
+	isBeside: boolean;
 	/** How much better the numbers follow each other when the columns are read one after the other. */
 	turns: number;
 	/** How many of their lines are beside each other, and how far they are apart. */
 	shared: number;
 	gap: number;
+	/** How much more speaks for columns than for a table. */
+	clear: number;
 }
 /** What a cut leaves on both sides of a row. */
 interface Split {
 	left: Row;
 	right: Row;
+	/** Whether it's a row of a table, with all lines of its cells. */
+	isWhole: boolean;
 }
 
 /**
  * Columns, labels with their values, and rows of a table look alike. Numbers tell: 1 2 3 go on below, or across. Without
  * them, something new starts in the same row on both sides of a table. In columns one side starts while the other goes on.
  */
-export function findColumns(rows: readonly Row[]): Columns | undefined {
-	const text = rows.map((row) => row.filter(({ words }) => words.some(isWord)));
+export function findColumns(rows: readonly Row[], whole: ReadonlySet<Row>): Columns | undefined {
+	const text = rows.map((row) => ({ row: row.filter(({ words }) => words.some(isWord)), isWhole: whole.has(row) }));
 	let last = -Infinity;
-	const cuts = text.flat().sort((a, b) => a.x0 - b.x0).flatMap((piece) => {
+	const cuts = text.flatMap(({ row }) => row).sort((a, b) => a.x0 - b.x0).flatMap((piece) => {
 		// A few pixels more or less are the same place.
 		if (piece.x0 - last < sizeOf(piece) / 4) return [];
 		last = piece.x0;
@@ -41,13 +48,67 @@ export function findColumns(rows: readonly Row[]): Columns | undefined {
 	const [clearest = []] = cuts.sort((a, b) => sum(b) - sum(a));
 	if (sum(clearest)) return clearest.reduce((a, b) => (b.turns > a.turns ? b : a));
 	// Else the clearest cut decides about its part of the page. Others there are between the cells of a table, say.
-	return cuts.flat().sort((a, b) => b.shared - a.shared || b.gap - a.gap).find((one) => one.isColumns);
+	const found = cuts.flat();
+	return found.sort((a, b) => Number(b.isBeside) - Number(a.isBeside) || (a.isBeside ? 0 : b.clear - a.clear) || b.shared - a.shared || b.gap - a.gap).find(({ isBeside, isColumns }) => isBeside || isColumns);
+}
+
+/**
+ * Whether one side is a text and the other one a table beside it: the text has far fewer paragraphs than the table has rows.
+ * In a column of a table there'd be one for each.
+ */
+function isBesideTable(side: readonly Piece[], other: readonly Piece[]): boolean {
+	if (side.length < 3 || side.reduce((sum, { words }) => sum + words.length, 0) < 5 * side.length) return false;
+	const lines = rowsOf(side);
+	if (lines.length < side.length) return false;
+	const { rows } = withWholeRows(rowsOf(other));
+	const steps = lines.slice(1).map((line, i) => height(line) - height(lines[i]!));
+	const step = at(steps, 0.25)!;
+	const isLevel = (line: Row) => rows.some((row) => Math.abs(height(row) - height(line)) < sizeOf(line[0]!) / 3);
+	const paragraphs = lines.filter((line, i) => !i || steps[i - 1]! > 1.25 * step || startsWithNumber(line[0]!)).length;
+	const cells = lines.filter(isLevel).length > 0.7 * lines.length ? lines.length : paragraphs;
+	return 2 * cells <= rows.filter((row) => row.length > 1).length;
+}
+
+/**
+ * The rows of columns without a table right above or below them: the first one, and the one after the last. Lines of columns
+ * start at the same few places, and cells of a table at others. Or there's more space before it than between any lines.
+ */
+function withoutTables(all: readonly Split[], size: number): [from: number, to: number] {
+	const rows = all.filter(({ left, right }) => left.length || right.length);
+	const isBoth = ({ left, right }: Split) => left.length > 0 && right.length > 0;
+	/** One side starts at another place than the lines of columns do, and the other one isn't a question at its place. */
+	const startsElsewhere = (row: Split, others: readonly Split[]) => {
+		const starts = (['left', 'right'] as const).flatMap((side) => {
+			const [start] = row[side];
+			return start ? [{ start, isKnown: others.some((other) => other[side].some(({ x0 }) => Math.abs(x0 - start.x0) < size / 2)) }] : [];
+		});
+		return starts.some(({ isKnown }) => !isKnown) && !starts.some(({ start, isKnown }) => isKnown && startsWithNumber(start));
+	};
+	/** Cells side by side, without numbers and with few words each. */
+	const isCells = (row: Row) => row.length > 1 && !startsWithNumber(row[0]!) && row.reduce((sum, { words }) => sum + words.length, 0) < 4 * row.length;
+	/** Whether these rows have cells themselves. The number of an answer isn't always read as such, so it takes some. */
+	const haveCells = (some: readonly Split[]) => {
+		const several = some.flatMap(({ left, right }) => [left, right]).filter((row) => row.length > 1);
+		return several.filter(isCells).length > several.length / 4;
+	};
+	const isTable = (some: readonly Split[], others: readonly Split[]) =>
+		others.filter(isBoth).length > 1 && !haveCells(others) && some.filter(isBoth).length > some.length / 2 && some.filter(isBoth).every((row) => startsElsewhere(row, others));
+	const heights = rows.map(({ left, right }) => height([...left, ...right]));
+	const steps = heights.slice(1).map((one, i) => one - heights[i]!);
+	const isAfterGap = (n: number) => {
+		const some = rows.slice(n).map(({ left, right }) => [...left, ...right]);
+		return steps[n - 1]! > 1.5 * Math.max(...steps.slice(0, n - 1)) && !haveCells(rows.slice(0, n)) && some.filter(isCells).length > some.length / 2 && !some.some((row) => startsWithNumber(row[0]!));
+	};
+	let [from, to] = [0, rows.length];
+	for (let n = rows.length - 2; n > 1; n--) if ((rows.slice(n).every(isBoth) && isTable(rows.slice(n), rows.slice(0, n))) || isAfterGap(n)) to = n;
+	for (let n = 2; n < to - 1; n++) if (isTable(rows.slice(0, n), rows.slice(n, to))) from = n;
+	return [from && all.indexOf(rows[from]!), to < rows.length ? all.indexOf(rows[to]!) : all.length];
 }
 
 /** All that could be columns when the right one starts at this cut. */
-function columnsAt(rows: readonly Row[], cut: number): Found[] {
+function columnsAt(rows: readonly { row: Row; isWhole: boolean }[], cut: number): Found[] {
 	const isLeft = (piece: Piece) => piece.x0 < cut - sizeOf(piece) / 2;
-	const all = rows.map((row): Split => ({ left: row.filter(isLeft), right: row.filter((piece) => !isLeft(piece)) }));
+	const all = rows.map(({ row, isWhole }): Split => ({ left: row.filter(isLeft), right: row.filter((piece) => !isLeft(piece)), isWhole }));
 	// Where a line of text goes on across the cut, columns end.
 	const isAcross = ({ left }: Split) => left.some(({ x1 }) => x1 > cut);
 	return partsOf(all, isAcross).flatMap(([from, to]) => {
@@ -62,7 +123,7 @@ function columnsAt(rows: readonly Row[], cut: number): Found[] {
 			(left.length && right.length) || run.slice(Math.max(0, i - 2), i + 3).some((other) => Math.abs(height(left.length ? other.right : other.left) - height(left.length ? left : right)) < 1.3 * size);
 		const lines = new Set(run.filter((row, i) => isInside(row) && isBeside(row, i)));
 		const atCut = run.filter(({ right: [start] }) => start && isAt(start, cut));
-		if (atCut.length < 2 || !atCut.some((row) => lines.has(row))) return [];
+		if (!atCut.some((row) => lines.has(row))) return [];
 		const edge = Math.max(...[...lines].map(({ left }) => left.at(-1)?.x1 ?? 0));
 		// Columns also end at a short heading between them, or at a line with something there: class, subject and marks.
 		const isBetween = (row: Split) => {
@@ -70,12 +131,13 @@ function columnsAt(rows: readonly Row[], cut: number): Found[] {
 			const pieces: Box[] = [...row.left, ...row.right];
 			return (row.left.length && row.right.length ? pieces : [boxOf(pieces)]).some(({ x0, x1 }) => Math.abs(middle(x0, x1) - middle(edge, cut)) < Math.max((x1 - x0) / 4, (cut - edge) / 2));
 		};
-		return partsOf(run, isBetween).flatMap(([a, b]) => {
+		return partsOf(run, isBetween).flatMap(([start, end]) => {
+			const [a, b] = withoutTables(run.slice(start, end), size).map((n) => start + n) as [number, number];
 			const part = run.slice(a, b);
 			// Nor does a line above them belong to them, with a name on the left and a date on the right.
 			const first = part.findIndex((row) => lines.has(row));
 			const columns = first < 0 ? undefined : columnsIn(part.slice(first));
-			return columns ? [{ ...columns, x: middle(edge, cut), from: from + a + first, to: from + b }] : [];
+			return columns && (columns.isBeside || atCut.length > 1) ? [{ ...columns, x: middle(edge, cut), from: from + a + first, to: from + b }] : [];
 		});
 	});
 }
@@ -87,11 +149,13 @@ interface Side extends Box {
 	width: number;
 	/** How many words, without numbers and marks. */
 	words: number;
+	/** How many parts with wide gaps between them. In a line of a text there are none. */
+	cells: number;
 }
 function sideOf(pieces: Row): Side | undefined {
 	if (!pieces.length) return undefined;
 	const words = pieces.flatMap((piece) => piece.words);
-	return { ...boxOf(pieces), text: words.map(({ text }) => text).join(' '), width: words[0]!.bbox.x1 - words[0]!.bbox.x0, words: pieces.every(isLone) ? 0 : words.filter(({ text }) => /\p{L}{2}/u.test(text)).length };
+	return { ...boxOf(pieces), text: words.map(({ text }) => text).join(' '), width: words[0]!.bbox.x1 - words[0]!.bbox.x0, words: pieces.every(isLone) ? 0 : words.filter(({ text }) => /\p{L}{2}/u.test(text)).length, cells: pieces.filter((piece) => !isOnlyNumber(piece)).length };
 }
 function measure(side: readonly Side[]) {
 	const size = at(side.map(sizeOf), 0.5)!;
@@ -103,7 +167,9 @@ function measure(side: readonly Side[]) {
 /** Does something new start in this line, or does it go on from the one above? Sometimes that can't be told. */
 function isNew(side: Side, above: Side | undefined, { edge, pitch, isSmall }: ReturnType<typeof measure>): boolean | undefined {
 	if (!above || isNumbered(side.text) || height([side]) - height([above]) > 1.4 * pitch) return true;
-	const goesOn = !isSmall && startsSmall(side.text);
+	// A C by itself can be read as a small one.
+	const goesOn = !isSmall && startsSmall(side.text) && side.text.replace(/[^\p{L}]/gu, '').length > 2;
+	if (side.cells > 1 && !goesOn) return true;
 	// Its first word would still have fitted above.
 	if (above.x1 + sizeOf(side) / 2 + side.width < edge) return !goesOn;
 	return goesOn ? false : undefined;
@@ -113,7 +179,7 @@ function isNew(side: Side, above: Side | undefined, { edge, pitch, isSmall }: Re
 const numbersIn = (pieces: Row) => pieces.flatMap(({ words }) => words.map(({ text }) => text).filter((text, i) => !i || /^\(?[\w¢©€@]{1,4}\)/.test(text)));
 
 function columnsIn(rows: readonly Split[]): Omit<Found, keyof Columns> | undefined {
-	const run = rows.filter(({ left, right }) => left.length || right.length).map((row) => ({ left: sideOf(row.left), right: sideOf(row.right) }));
+	const run = rows.filter(({ left, right }) => left.length || right.length).map((row) => ({ left: sideOf(row.left), right: sideOf(row.right), isWhole: row.isWhole }));
 	const left = run.flatMap((line) => line.left ?? []);
 	const right = run.flatMap((line) => line.right ?? []);
 	if ([left, right].some((side) => side.filter(({ words }) => words).length < 2)) return undefined;
@@ -122,6 +188,8 @@ function columnsIn(rows: readonly Split[]): Omit<Found, keyof Columns> | undefin
 	const shared = Math.min(beside(left, right), beside(right, left));
 	if (shared < 2) return undefined;
 	const gap = Math.min(...right.map(({ x0 }) => x0)) - l.edge;
+	const [allLeft, allRight] = [rows.flatMap(({ left }) => left), rows.flatMap(({ right }) => right)];
+	const isBeside = isBesideTable(allLeft, allRight) || isBesideTable(allRight, allLeft);
 
 	const numbers = rows.map((row) => [numbersIn(row.left), numbersIn(row.right)] as const);
 	// Numbers beside the cut that belong to the other side: 5. of the text after it, or [2] marks of the question before it.
@@ -140,16 +208,24 @@ function columnsIn(rows: readonly Split[]): Omit<Found, keyof Columns> | undefin
 	let running = 0;
 	const alone = { left: 0, right: 0 };
 	let above: { left?: Side; right?: Side } = {};
-	const isProse = [left, right].every((side) => side.reduce((sum, { words }) => sum + words, 0) > 4 * side.length);
-	for (const [i, { left: a, right: b }] of run.entries()) {
-		const [first, second] = [a && isNew(a, above.left, l), b && isNew(b, above.right, r)];
+	const isProse = [left, right].every((side) => side.reduce((sum, { words }) => sum + words, 0) > 4 * side.length && side.filter(({ cells }) => cells > 1).length < side.length / 2);
+	// The text of a table isn't justified: its full lines don't all end at the same place.
+	const isJustified = (side: Side[], own: ReturnType<typeof measure>) => {
+		const full = side.filter((line, i) => i + 1 < side.length && !isNew(side[i + 1]!, line, own));
+		return full.length > 1 && full.every(({ x1 }) => own.edge - x1 < own.size / 3);
+	};
+	const isText = isProse && isJustified(left, l) && isJustified(right, r);
+	const isLevel = (a: Side, b: Side) => Math.abs(height([a]) - height([b])) <= sizeOf(a) / 2;
+	for (const [i, { left: a, right: b, isWhole }] of run.entries()) {
+		const [first, second] = [a && (isWhole || isNew(a, above.left, l)), b && (isWhole || isNew(b, above.right, r))];
 		let isTogether = false;
 		if (!above.left || !above.right) isTogether = !!a && !!b;
 		else if (a && b) {
-			if (Math.abs(height([a]) - height([b])) > sizeOf(a) / 2) apart++;
+			if (!isWhole && !isLevel(a, b)) apart++;
 			else if (first && second) {
 				isTogether = true;
-				if (running !== 1) together++;
+				if (isWhole) together += 3;
+				else if (running !== 1 && !isText) together++;
 			} else if (first === false && second === false) wraps++;
 			else if (first !== undefined && second !== undefined) apart++;
 		} else {
@@ -168,5 +244,7 @@ function columnsIn(rows: readonly Split[]): Omit<Found, keyof Columns> | undefin
 	}
 	// In a table, one side is empty here and there. In columns, both go their own way.
 	apart += Math.min(alone.left, alone.right);
-	return { turns, shared, gap, isColumns: turns > 1 || (turns > -2 && (apart >= together || wraps > 3 * together) && apart + wraps > (isProse ? 0 : 1)) };
+	// What stands beside a table is part of it, unless it's a text.
+	const isInTable = [[left, right], [right, left]].some(([side, other]) => side!.filter((line) => line.cells > 1).length > 0.75 * side!.length && other!.reduce((sum, { words }) => sum + words, 0) < 4 * other!.length);
+	return { turns, shared, gap, isBeside: isBeside && turns > -2, clear: apart + wraps - together, isColumns: turns > 1 || (turns > -2 && !isInTable && (apart >= together || wraps > 3 * together) && apart + wraps > (isProse ? 0 : 1)) };
 }

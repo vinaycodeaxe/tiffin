@@ -13,11 +13,10 @@ import {
 	type PDFFont
 } from '@cantoo/pdf-lib';
 import { phrase, renameFile, type RunFn } from '@tiffin/core';
-import { getOcrWorker, readerOf } from '../lib/ocr';
-import { isWhole } from '../lib/ocr-scan';
-import { readPage } from '../lib/ocr-text';
+import type { Word } from 'tesseract.js';
+import { getOcrWorker } from '../lib/ocr';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
-import { canvasToBlob, closePdfjs, openPdfjs, renderPage } from '../lib/pdfjs';
+import { closePdfjs, openPdfjs, renderPage } from '../lib/pdfjs';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 /** Helvetica only covers WinAnsi; replace anything else so encoding never throws. */
@@ -65,29 +64,20 @@ export const run: RunFn = async (files, params, ctx) => {
 					continue;
 				}
 			}
-			const { canvas, ctx: drawn, viewport, page } = await renderPage(pdfjsDoc, n, dpi);
-			const { width, height } = canvas;
-			// It isn't straightened: the words have to stay where they are on the page.
-			const read = readerOf(worker, { png: await canvasToBlob(canvas, 'image/png'), width, height }, { dpi, straighten: false });
-			const { blocks } = await readPage(
-				(mode, area) => {
-					throwIfAborted(ctx.signal);
-					return read(mode, area);
-				},
-				(words) => isWhole(words, drawn.getImageData(0, 0, width, height))
-			);
+			const { canvas, viewport, page } = await renderPage(pdfjsDoc, n, dpi);
+			const result = await worker.recognize(canvas, {}, { blocks: true, text: false });
 			page.cleanup();
 			canvas.width = canvas.height = 0;
 			const target = doc.getPage(n - 1);
 			const fontKey = target.node.newFontDictionary(font.name, font.ref);
 			const ops = [pushGraphicsState(), beginText(), setTextRenderingMode(TextRenderingMode.Invisible)];
-			for (const block of blocks) {
+			for (const block of result.data.blocks ?? []) {
 				for (const para of block.paragraphs) {
 					for (const line of para.lines) {
-						for (const w of line.words) {
+						for (const w of line.words as Word[]) {
 							const text = encodable(font, w.text.trim());
 							if (!text || w.confidence < 30) continue;
-							const { x0, y0, x1, y1 } = w.place ?? w.bbox;
+							const { x0, y0, x1, y1 } = w.bbox;
 							const [bx, by] = viewport.convertToPdfPoint(x0, y1) as [number, number];
 							const [ex, ey] = viewport.convertToPdfPoint(x1, y1) as [number, number];
 							const [tx, ty] = viewport.convertToPdfPoint(x0, y0) as [number, number];

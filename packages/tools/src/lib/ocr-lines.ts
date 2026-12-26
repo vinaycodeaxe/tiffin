@@ -1,5 +1,5 @@
 /** What the engine read on a page, as rows from top to bottom. Pure: the engine and the file are elsewhere. */
-import { isNumber, isNumbered, likely } from './ocr-numbers';
+import { digitsOf, isNumber, isNumbered, likely } from './ocr-numbers';
 
 export interface Box {
 	x0: number;
@@ -12,8 +12,6 @@ export interface ReadWord {
 	bbox: Box;
 	/** Up to 100. What the engine makes of a border or a speck has far less than a word. */
 	confidence: number;
-	/** Where it is on the page itself, if that lay askew and `bbox` is where it would be on a straight one. */
-	place?: Box;
 }
 export interface ReadLine {
 	text: string;
@@ -33,14 +31,17 @@ export const boxOf = (boxes: readonly Box[]): Box => ({
 	x0: Math.min(...boxes.map(({ x0 }) => x0)), y0: Math.min(...boxes.map(({ y0 }) => y0)),
 	x1: Math.max(...boxes.map(({ x1 }) => x1)), y1: Math.max(...boxes.map(({ y1 }) => y1))
 });
-const boxOfWords = (words: readonly ReadWord[]) => boxOf(words.map(({ bbox }) => bbox));
+export const boxOfWords = (words: readonly ReadWord[]) => boxOf(words.map(({ bbox }) => bbox));
 /** The value that a share of the others is below: 0.5 is the middle one. */
 export const at = (values: readonly number[], share: number) => [...values].sort((a, b) => a - b)[Math.floor(values.length * share)];
 
-/** Words of a line that stand together, and the paragraph they were found in. */
+/** Words of a line that stand together, and the line and paragraph the engine has them in. */
 export interface Piece extends Box {
 	words: ReadWord[];
+	line: ReadLine;
 	paragraph: object;
+	/** Set when the engine cut this line into several, without a gap between them. */
+	parts?: Piece[];
 }
 /** What stands side by side, from left to right. */
 export type Row = Piece[];
@@ -58,9 +59,22 @@ export const sizeOf = ({ y0, y1 }: Box) => y1 - y0;
 export const height = (row: readonly Box[]) => row.reduce((sum, { y0, y1 }) => sum + middle(y0, y1), 0) / row.length;
 
 /** Specks at its ends don't make it longer. */
-function pieceOf(words: ReadWord[], paragraph: object): Piece {
+function pieceOf(words: ReadWord[], { line, paragraph }: Pick<Piece, 'line' | 'paragraph'>): Piece {
 	const text = words.filter(isWord);
-	return { words, paragraph, ...boxOfWords(text.length ? text : words) };
+	return { words, line, paragraph, ...boxOfWords(text.length ? text : words) };
+}
+/** Cuts words of a line at wide gaps. */
+function cutAtGaps(words: readonly ReadWord[], from: Pick<Piece, 'line' | 'paragraph'>): Piece[] {
+	const size = at(words.map(({ bbox }) => sizeOf(bbox)), 0.5)!;
+	const pieces: ReadWord[][] = [];
+	// Up to where the text goes. A speck in a gap doesn't close it.
+	let edge = -Infinity;
+	for (const word of words) {
+		if (word.bbox.x0 - edge < size) pieces.at(-1)!.push(word);
+		else pieces.push([word]);
+		if (isWord(word)) edge = word.bbox.x1;
+	}
+	return pieces.map((words) => pieceOf(words, from));
 }
 
 /** The parts of a list between those where it's cut. */
@@ -75,25 +89,30 @@ export function partsOf<T>(list: readonly T[], isCut: (one: T) => boolean): [fro
 	return parts;
 }
 
-/** Cuts the engine's lines at wide gaps: whether it takes a number and its text, or four answers, for one line or for several depends on the rest of the page. */
-export function piecesOf(blocks: readonly ReadBlock[]): Piece[] {
-	return blocks.flatMap(({ paragraphs }) =>
-		paragraphs.flatMap((paragraph) =>
-			paragraph.lines.flatMap((line) => {
-				const words = line.words.map((word) => ({ ...word, text: word.text.trim() })).filter(({ text }) => text);
-				const size = at(words.map(({ bbox }) => sizeOf(bbox)), 0.5)!;
-				const pieces: ReadWord[][] = [];
-				// Up to where the text goes. A speck in a gap doesn't close it.
-				let edge = -Infinity;
-				for (const word of words) {
-					if (word.bbox.x0 - edge < size) pieces.at(-1)!.push(word);
-					else pieces.push([word]);
-					if (isWord(word)) edge = word.bbox.x1;
-				}
-				return pieces.map((words) => pieceOf(words, paragraph));
-			})
-		)
-	);
+/** The word I looks like a border. But no border is as high as the small word right after it. */
+const readI = (words: readonly ReadWord[]) =>
+	words.map((word, i) => {
+		const next = words[i + 1];
+		if (!/^\|,?$/.test(word.text) || !next || !startsSmall(next.text)) return word;
+		const isBeside = next.bbox.x0 - word.bbox.x1 < sizeOf(next.bbox) && Math.abs(next.bbox.y1 - word.bbox.y1) < sizeOf(next.bbox) / 2;
+		return isBeside && sizeOf(word.bbox) < 1.6 * sizeOf(next.bbox) ? { ...word, text: word.text.replace('|', 'I') } : word;
+	});
+/** The engine's lines, cut at wide gaps: whether it takes a number and its text, or four answers, for one line or for several depends on the rest of the page. */
+export const piecesOf = (blocks: readonly ReadBlock[]): Piece[] =>
+	blocks.flatMap(({ paragraphs }) => paragraphs.flatMap((paragraph) => paragraph.lines.flatMap((line) => {
+		const words = line.words.map((word) => ({ ...word, text: word.text.trim() })).filter(({ text }) => text);
+		return cutAtGaps(readI(words), { line, paragraph });
+	})));
+
+/** What the engine read as one part each. */
+export const partsIn = (piece: Piece) => piece.parts ?? [piece];
+/** Puts a line together that the engine cut without a gap, even inside a word: then its halves touch. */
+function withoutCut(piece: Piece, more: Piece): Piece {
+	const [end, start] = [piece.words.at(-1)!, more.words[0]!];
+	const isCut = Math.abs(start.bbox.x0 - end.bbox.x1) < 0.2 * sizeOf(end.bbox) && /\p{L}$/u.test(end.text) && startsSmall(start.text);
+	const word = { ...end, text: end.text + start.text, bbox: boxOf([end.bbox, start.bbox]), confidence: Math.min(end.confidence, start.confidence) };
+	const words = isCut ? [...piece.words.slice(0, -1), word, ...more.words.slice(1)] : [...piece.words, ...more.words];
+	return { ...pieceOf(words, piece), parts: [...partsIn(piece), ...partsIn(more)] };
 }
 
 /** Puts what is level into one row. */
@@ -102,18 +121,20 @@ export function rowsOf(pieces: readonly Piece[]): Row[] {
 	for (const piece of [...pieces].sort((a, b) => a.x0 - b.x0)) {
 		const start = boxOfWords(piece.words.slice(0, 2));
 		let best: Row | undefined;
-		let least = Infinity;
+		let nearest = Infinity;
 		for (const row of rows) {
 			const last = row.at(-1)!;
 			if (middle(last.x0, last.x1) > piece.x0 || last.x1 > piece.x0 + sizeOf(piece) / 2) continue;
-			// Where they meet: lines in a photo can slope.
+			// Where they meet: lines in a photo can slope. What the engine has in one line may be further off.
 			const end = boxOfWords(last.words.slice(-2));
-			if (Math.min(end.y1, start.y1) - Math.max(end.y0, start.y0) < Math.min(sizeOf(end), sizeOf(start)) / 2) continue;
 			const off = Math.abs(height([end]) - height([start]));
-			if (off < least) [best, least] = [row, off];
+			const least = Math.min(sizeOf(end), sizeOf(start));
+			if (last.line === piece.line ? off > least : Math.min(end.y1, start.y1) - Math.max(end.y0, start.y0) < least / 2) continue;
+			if (off < nearest) [best, nearest] = [row, off];
 		}
 		const last = best?.at(-1);
 		if (!best || !last) rows.push([piece]);
+		else if (piece.x0 - last.x1 < 0.6 * sizeOf(piece) && [last, piece].every(({ words }) => words.some(isWord))) best[best.length - 1] = withoutCut(last, piece);
 		else best.push(piece);
 	}
 	return rows.sort((a, b) => height(a) - height(b));
@@ -145,7 +166,7 @@ const holds = (pieces: readonly Piece[], { bbox }: ReadWord) => pieces.some((pie
 
 /** What's left of pieces without some of their words. */
 export const keepWords = (pieces: readonly Piece[], isKept: (word: ReadWord) => boolean) =>
-	pieces.flatMap(({ words, paragraph }) => partsOf(words, (word) => !isKept(word)).map(([from, to]) => pieceOf(words.slice(from, to), paragraph)));
+	pieces.flatMap((piece) => partsOf(piece.words, (word) => !isKept(word)).map(([from, to]) => pieceOf(piece.words.slice(from, to), piece)));
 
 const lettersIn = (words: readonly ReadWord[]) => words.reduce((sum, { text }) => sum + [...likely(text)].filter(hasText).length, 0);
 const lettersOnly = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '');
@@ -159,16 +180,21 @@ function sureOf(words: readonly ReadWord[]): number {
 /** Whether this reading of a place is better than the other one, and has all that the other has. */
 function isBetter(one: readonly ReadWord[], other: readonly ReadWord[]): boolean {
 	const [box, own] = [boxOfWords(one), boxOfWords(other)];
-	if (!one.some(isSure) || box.x0 > own.x0 + sizeOf(own) / 2 || box.x1 < own.x1 - sizeOf(own) / 2) return false;
-	// The surer one can have lost something: a space, letters at one end, the mark before an answer, or the colon in 10:45.
+	if (box.x0 > own.x0 + sizeOf(own) / 2 || box.x1 < own.x1 - sizeOf(own) / 2) return false;
+	// The surer one can have lost something: a space, letters at one end, or the colon in 10:45. The engine isn't sure of both
+	// words when it isn't sure of the space between them.
 	const [text, part] = [one, other].map((words) => lettersOnly(words.map(({ text }) => text).join(''))) as [string, string];
-	if (one.length !== other.length && text === part && [...one, ...other].every(isSure)) return one.length > other.length;
-	if (one.length === 1 && other.length === 1) {
-		const [{ text, confidence }, { text: part, confidence: least }] = [one[0]!, other[0]!];
-		if (confidence >= 60 && text.includes(part) && lettersIn(one) > lettersIn(other)) return true;
-		const points = pointsIn(text) - pointsIn(part);
-		if (points && Math.min(confidence, least) >= 40 && lettersOnly(text) === lettersOnly(part)) return points > 0;
+	if (one.length !== other.length && text === part && [one, other].every((words) => sureOf(words) >= 20)) {
+		// But in 12/12/2026 there is none.
+		const isTorn = [one, other].map((words) => words.some(({ text }, i) => i > 0 && /^\d/.test(text) && /\d[/:.,-]$/.test(words[i - 1]!.text)));
+		return isTorn[0] === isTorn[1] ? one.length > other.length : !!isTorn[1];
 	}
+	const isOne = one.length === 1 && other.length === 1;
+	const least = Math.min(...one.map(({ confidence }) => confidence), ...other.map(({ confidence }) => confidence));
+	const [points, others] = [one, other].map((words) => pointsIn(words[0]!.text)) as [number, number];
+	if (isOne && points !== others && least >= 40 && text === part) return points > others;
+	if (!one.some(isSure)) return false;
+	if (isOne && one[0]!.confidence >= 60 && one[0]!.text.includes(other[0]!.text) && lettersIn(one) > lettersIn(other)) return true;
 	return sureOf(one) > sureOf(other);
 }
 
@@ -187,14 +213,27 @@ function finder(words: readonly ReadWord[]): (others: readonly ReadWord[]) => Re
 	};
 }
 
+/** A number that stands by itself to the left of its text: 7. or Q7. */
+const hangs = (piece: Piece) => piece.words.length === 1 && piece.words[0]!.text.length < 6;
+/**
+ * Numbers of a list to the left of its text start or end below each other. So whatever stands there is one of them, however
+ * unsure the engine is.
+ */
+export function numbersOfLists(pieces: readonly Piece[]): Piece[] {
+	const short = pieces.filter(hangs);
+	const known = short.filter(({ words: [word] }) => word!.confidence >= 60 && digitsOf(word!.text));
+	return short.filter((piece) => known.filter((one) => Math.abs(one.x0 - piece.x0) < sizeOf(one) / 2 || Math.abs(one.x1 - piece.x1) < sizeOf(one) / 2).length > 1);
+}
+
 /**
  * Puts two readings of the same place together. One way of reading loses the numbers of a list when they stand below each
- * other, and the other one most of a table with borders. Where both have something, the surer one counts.
+ * other, and the other one words beside lines that aren't level with them. Where both have something, the surer one counts.
  */
 export function withMissing(own: readonly Piece[], more: readonly Piece[]): Piece[] {
 	const [words, others] = [own, more].map((pieces) => pieces.flatMap((piece) => piece.words.filter(isWord))) as [ReadWord[], ReadWord[]];
 	const [ownAt, othersAt] = [finder(words), finder(others)];
-	const lineOf = new Map([...own, ...more].flatMap((piece) => piece.words.map((word) => [word, piece])));
+	const lineOf = new Map([...own, ...more].flatMap(({ words, line }) => words.map((word) => [word, line])));
+	const listed = new Set(numbersOfLists(more).flatMap((piece) => piece.words));
 	const instead = new Map<ReadWord, ReadWord[]>();
 	const added = new Set<ReadWord>();
 	const seen = new Set<ReadWord>();
@@ -202,8 +241,10 @@ export function withMissing(own: readonly Piece[], more: readonly Piece[]): Piec
 		if (seen.has(one)) continue;
 		// All that both have there: one can take two words for one.
 		let there = [one];
-		let here: ReadWord[] = [];
-		for (let size = -1; size < here.length + there.length; ) {
+		// The same word there and here is one, however far its box reaches.
+		const same = ownAt(there).filter(({ text }) => text === one.text);
+		let here = same.length === 1 ? same : [];
+		for (let size = here.length ? Infinity : -1; size < here.length + there.length; ) {
 			size = here.length + there.length;
 			here = ownAt(there);
 			if (here.length) there = othersAt(here);
@@ -211,10 +252,13 @@ export function withMissing(own: readonly Piece[], more: readonly Piece[]): Piec
 		for (const word of there) seen.add(word);
 		const isInLine = [here, there].every((words) => new Set(words.map((word) => lineOf.get(word))).size === 1);
 		if (isInLine && isBetter(there, here)) for (const [i, word] of here.entries()) instead.set(word, i ? [] : there);
-		else for (const word of there) if (isSure(word) && !ownAt([word]).length) added.add(word);
+		else for (const word of there) if ((isSure(word) || listed.has(word)) && !ownAt([word]).length) added.add(word);
 	}
 	const adding = keepWords(more, (word) => added.has(word));
-	const better = own.map(({ words, paragraph }) => pieceOf(words.flatMap((word) => instead.get(word) ?? word), paragraph));
+	const better = own.flatMap((piece) => {
+		const words = piece.words.flatMap((word) => instead.get(word) ?? word);
+		return words.length ? cutAtGaps(words, piece) : [];
+	});
 	// What was read there instead goes, such as the dot that was left of a number.
 	const taken = finder([...own, ...adding].flatMap((piece) => piece.words));
 	const signs = keepWords(more, (word) => isSign(word) && !taken([word]).length);

@@ -33,6 +33,14 @@ function numberOf(text: string): Numbered | undefined {
 	return { value: letter.toLowerCase().charCodeAt(0) - 96, kind: 'letter', open, close, isUpper };
 }
 
+/** 7 for 7. and Q7) */
+export function digitsOf(text: string): number | undefined {
+	const number = numberOf(text);
+	return number?.kind === 'digits' || number?.kind === 'question' ? number.value : undefined;
+}
+/** Another number, written like this one. */
+export const writtenLike = (text: string, value: number) => written(numberOf(text)!, value);
+
 /** Whether a text starts with a number. */
 export const isNumber = (text: string) => !!numberOf(text);
 /** The same, even when it was misread. */
@@ -77,7 +85,7 @@ export function rightNumbers(texts: readonly string[]): string[] {
 	});
 	// All of this is done twice: one that was put right can prove those beside it.
 	for (const { i, char, rest } of [...signs, ...signs].reverse()) {
-		const [before, after] = [i - 1, i + 1].map((i) => (isIn('letter', i) ? numbers[i] : undefined));
+		const [before, after] = [i - 1, i + 1].map((i) => (isIn('letter', i) || isIn('roman', i) ? numbers[i] : undefined));
 		const value = before ? before.value + 1 : after ? after.value - 1 : 0;
 		// An amount can look like a sign, too: then its letter is there already.
 		const isFree = !numbers[i] && (!before || !after || after.value === 1 || after.value === value + 1);

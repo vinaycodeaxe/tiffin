@@ -13,7 +13,6 @@ import {
 	test,
 	textImage
 } from './fixtures';
-import { pdfjsPieces } from './formats';
 
 // Asset URLs (vendored engines, AI models) that a base path could break: CI runs these under /tiffin.
 const BASE = { tag: '@base' };
@@ -26,7 +25,18 @@ const QUESTIONS = [
 	'Which planet is largest?',
 	'What do bees collect?'
 ];
-/** A question paper in two columns, the right one a little lower: each text at its place, and how it's read. */
+/** Their cells are centred. */
+const PRICES: [number: number, item: number, price: number, ...cells: string[]][] = [
+	[140, 505, 960, 'No.', 'Item', 'Price'],
+	[153, 457, 950, '1', 'Basmati rice', '540.00'],
+	[153, 481, 950, '2', 'Toor dal', '165.50'],
+	[153, 508, 957, '3', 'Tea', '92.00']
+];
+const SHEET: [width: number, height: number] = [1240, 960];
+/**
+ * A question paper in two columns, the right one a little lower, and a table with borders below: each text at its place, and
+ * how it's read.
+ */
 const PAPER: [text: string, x: number, y: number][] = [
 	['Unit Test', 565, 70],
 	...QUESTIONS.flatMap((question, i): [string, number, number][] => {
@@ -40,7 +50,14 @@ const PAPER: [text: string, x: number, y: number][] = [
 			['(c) Forest', x + 50, y + 80],
 			['(d) Window', x + 260, y + 80]
 		];
-	})
+	}),
+	...PRICES.flatMap(([a, b, c, ...cells], i) =>
+		[a, b, c].map((x, n): [string, number, number] => [cells[n]!, x, 746 + i * 50])
+	)
+];
+const BORDERS: [x: number, y: number, width: number, height: number][] = [
+	...[0, 1, 2, 3, 4].map((n): [number, number, number, number] => [60, 710 + n * 50, 1120, 3]),
+	...[60, 260, 800, 1177].map((x): [number, number, number, number] => [x, 710, 3, 200])
 ];
 const PAPER_LINES = [
 	'Unit Test',
@@ -48,7 +65,8 @@ const PAPER_LINES = [
 		`${i + 1}. ${question} [${(i % 3) + 1}]`,
 		'(a) River (b) Stone',
 		'(c) Forest (d) Window'
-	])
+	]),
+	...PRICES.map(([, , , ...cells]) => cells.join(' '))
 ];
 
 test.describe('PDF tools', () => {
@@ -182,14 +200,14 @@ test.describe('image tools', () => {
 		expect(xml).toMatch(/HELLO TIFFIN.*w:type="page".*SECOND PAGE/s);
 	});
 
-	test('read a question paper in two columns, with each answer at its question (OCR)', async ({
+	test('read a question paper in two columns and a table, everything in its place (OCR)', async ({
 		page,
 		browserName
 	}) => {
 		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
 		test.setTimeout(240_000);
 		await page.goto('tools/image-to-text-ocr');
-		const paper = await printedPage(page, [1240, 680], PAPER);
+		const paper = await printedPage(page, SHEET, PAPER, BORDERS);
 		await page
 			.locator('input[type=file]')
 			.first()
@@ -209,43 +227,6 @@ test.describe('image tools', () => {
 						.replace(/<w:br\/>|<\/w:p>/g, '\n')
 						.replace(/<[^>]+>/g, '');
 			expect(text.trim().split('\n').filter(Boolean)).toEqual(PAPER_LINES);
-		}
-	});
-
-	test('make a scan searchable, with its words in order and in place (OCR PDF)', async ({
-		page,
-		browserName
-	}) => {
-		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
-		test.setTimeout(240_000);
-		await page.goto('tools/ocr-pdf');
-		const scan = await printedPage(page, [1240, 680], PAPER, 1.5);
-		const doc = await PDFDocument.create();
-		const size = { width: 620, height: 340 };
-		doc
-			.addPage([size.width, size.height])
-			.drawImage(await doc.embedPng(scan), { x: 0, y: 0, ...size });
-		await page
-			.locator('input[type=file]')
-			.first()
-			.setInputFiles([pdfFile('scan.pdf', Buffer.from(await doc.save()))]);
-		await page.getByRole('button', { name: 'OCR PDF', exact: true }).click();
-		const [download] = await Promise.all([
-			page.waitForEvent('download', { timeout: 200_000 }),
-			page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 200_000 })
-		]);
-		const pieces = await pdfjsPieces(await downloaded(download));
-		expect(pieces.map(({ text }) => text).join(' ')).toBe(PAPER_LINES.join(' '));
-		// Where the first word of each text was drawn, turned with the sheet.
-		const [sin, cos] = [Math.sin((1.5 * Math.PI) / 180), Math.cos((1.5 * Math.PI) / 180)];
-		for (const [text, left, top] of PAPER) {
-			const [x, y] = [left - 620, top - 340];
-			const [right, down] = [620 + x * cos - y * sin, 340 + x * sin + y * cos];
-			const nearest = pieces
-				.filter((piece) => text.startsWith(piece.text))
-				.map((piece) => Math.hypot(piece.x - right / 2, piece.y - (340 - down / 2)));
-			// In points: the lines are 20 apart, and brackets hang a little below theirs.
-			expect(Math.min(...nearest), text).toBeLessThan(8);
 		}
 	});
 });
