@@ -97,10 +97,6 @@
 		font-size: var(--fs-16);
 		text-overflow: ellipsis;
 	}
-	input::placeholder {
-		color: var(--muted);
-		opacity: 1;
-	}
 	input::-webkit-search-cancel-button {
 		display: none;
 	}

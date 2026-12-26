@@ -240,7 +240,7 @@
 	input[type='color'] {
 		width: 64px;
 		height: 44px;
-		border: 1px solid var(--line);
+		border: 1px solid var(--line-strong);
 		border-radius: 8px;
 		cursor: pointer;
 	}

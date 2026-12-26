@@ -50,7 +50,7 @@
 	--tile: #eef0f3;
 	--tile-hover: #e6e9ee;
 	--line: #e2e5ea;
-	--line-strong: #8a919e;
+	--line-strong: #7f8693;
 	--text: #0e0f12;
 	--muted: #545b66;
 	/* Day Lab primary: ink button with lime label (15:1). */
@@ -58,10 +58,10 @@
 	--on-primary: #c6f432;
 	--primary-soft: rgb(14 15 18 / 0.06);
 	--accent: #48740e;
-	--local: #0d6e88;
-	--local-soft: rgb(13 110 136 / 0.1);
-	--success: #15803d;
-	--warning: #b45309;
+	--local: #0c6a83;
+	--local-soft: rgb(12 106 131 / 0.1);
+	--success: #147a3a;
+	--warning: #a34a07;
 	--danger: #b91c1c;
 	--danger-soft: rgb(185 28 28 / 0.08);
 	--focus: #2563eb;
@@ -460,6 +460,15 @@ textarea.input {
 	outline: none;
 	border-color: var(--focus);
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent);
+}
+/* The browser's own grey is too faint in the dark theme. */
+::placeholder {
+	color: var(--muted);
+	opacity: 1;
+}
+/* The edge of a colour, so that white shows on white. */
+input[type='color'] {
+	border: 1px solid var(--line-strong);
 }
 textarea.input {
 	font-family: var(--font-mono);
