@@ -986,6 +986,8 @@ test.describe('fail closed', () => {
 		);
 		await page.goto('tools/compress-video');
 		await pick(page).setInputFiles(file(clip()));
+		// With a size limit, this small clip wouldn't be encoded.
+		await page.getByLabel('Make it fit').selectOption('quality');
 		await button(page, 'Compress video').click();
 		await expect(button(page, 'Cancel')).toBeVisible();
 		// Leaving that page doesn't stop it.
