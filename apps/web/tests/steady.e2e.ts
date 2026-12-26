@@ -84,3 +84,43 @@ test('without scripts, the text follows right below the header', async ({ browse
 	expect(text.y - head.y - head.height).toBeLessThan(150);
 	await context.close();
 });
+
+test.describe('on a first visit in another language', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('tiffin:prefs', JSON.stringify({ language: 'de' }));
+			const seen = Object.assign(window, { inEnglish: false });
+			new MutationObserver(() => {
+				if (document.querySelector('#json-in') && document.documentElement.lang !== 'de')
+					seen.inEnglish = true;
+			}).observe(document, { subtree: true, childList: true });
+		});
+	});
+	const editor = '#json-in';
+	const inEnglish = () => (window as unknown as { inEnglish: boolean }).inEnglish;
+
+	test('a tool appears once, with its texts', async ({ page }) => {
+		await page.route('**/assets/de.*.json', async (route) => {
+			await new Promise((done) => setTimeout(done, 400));
+			await route.continue();
+		});
+		await page.goto('tools/json-studio');
+		await expect(page.locator(editor)).toBeVisible();
+		expect(await page.evaluate(inEnglish)).toBe(false);
+	});
+
+	test('a tool does not wait long for its texts', async ({ page }) => {
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		await page.route('**/assets/de.*.json', async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page.goto('tools/json-studio');
+		await page.locator(editor).fill('{"kept":true}');
+		expect(await page.evaluate(inEnglish)).toBe(true);
+		release();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+		await expect(page.locator(editor)).toHaveValue('{"kept":true}');
+	});
+});

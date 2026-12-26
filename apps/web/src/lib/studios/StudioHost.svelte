@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, tick } from 'svelte';
 	import type { TFile, ToolMeta } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
@@ -52,6 +52,9 @@
 		try {
 			const { loaders } = await import('./loaders');
 			const found = await loaders[tool.ui ?? '']?.();
+			// On a first visit in another language, its texts come just after the tool. With them, the tool appears once,
+			// rather than changing under somebody's hands.
+			await briefly(language.selection);
 			if (found) Studio = found.default;
 			else failed = true;
 		} catch {
