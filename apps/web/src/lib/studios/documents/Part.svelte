@@ -94,7 +94,7 @@
 			</h2>
 		{/if}
 		{#if onmove || onremove}
-			<Menu label={tr('Change {name}', { name: shown })}>
+			<Menu label={tr('Options for {name}', { name: shown })}>
 				<Button variant="ghost" icon="pencil" onclick={rename}>{tr('Rename')}</Button>
 				<Button
 					variant="ghost"

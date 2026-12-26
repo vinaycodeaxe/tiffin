@@ -31,8 +31,8 @@
 				['place', uiLabel('Place')]
 			],
 			[
-				['from', uiLabel('From'), 'Apr 2021'],
-				['to', uiLabel('To'), 'Present']
+				['from', uiLabel('Start date'), 'Apr 2021'],
+				['to', uiLabel('End date'), 'Present']
 			]
 		],
 		education: [
@@ -42,16 +42,16 @@
 				['place', uiLabel('Place')]
 			],
 			[
-				['from', uiLabel('From'), '2014'],
-				['to', uiLabel('To'), '2017']
+				['from', uiLabel('Start date'), '2014'],
+				['to', uiLabel('End date'), '2017']
 			]
 		],
 		projects: [
 			[['title', uiLabel('Project')]],
 			[['link', uiLabel('Link')]],
 			[
-				['from', uiLabel('From')],
-				['to', uiLabel('To')]
+				['from', uiLabel('Start date')],
+				['to', uiLabel('End date')]
 			]
 		],
 		certificates: [
@@ -69,8 +69,8 @@
 				['place', uiLabel('Place')]
 			],
 			[
-				['from', uiLabel('From')],
-				['to', uiLabel('To')]
+				['from', uiLabel('Start date')],
+				['to', uiLabel('End date')]
 			],
 			[['link', uiLabel('Link')]]
 		]

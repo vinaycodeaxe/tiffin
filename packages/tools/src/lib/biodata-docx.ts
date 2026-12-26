@@ -43,7 +43,7 @@ export async function biodataDocx(biodata: PrintedBiodata, o: BiodataWord, fonts
 			: []),
 		...(biodata.name ? [plain(biodata.name, {}, { heading: d.HeadingLevel.TITLE })] : [])
 	];
-	const picture = (floating?: { top: number; gap: number }) => photoRun(d, photo!.jpeg, sizes.photo * RATIO, sizes.photo, photo!.alt, floating);
+	const picture = (floating?: { left: number; top: number; gap: number }) => photoRun(d, photo!.jpeg, sizes.photo * RATIO, sizes.photo, photo!.alt, floating);
 
 	const row = (r: PrintedRow, i: number, last: boolean): Paragraph =>
 		new d.Paragraph({
@@ -75,7 +75,7 @@ export async function biodataDocx(biodata: PrintedBiodata, o: BiodataWord, fonts
 	const top = children.length > 0;
 	biodata.groups.forEach((group, g) => {
 		// The photo floats at the right of the first rows.
-		const floating = !g && photo && design === 'leaves' ? [picture({ top: 4, gap: 20 })] : [];
+		const floating = !g && photo && design === 'leaves' ? [picture({ left: width - sizes.photo * RATIO, top: 4, gap: 20 })] : [];
 		if (group.heading || floating.length)
 			children.push(new d.Paragraph({
 				heading: d.HeadingLevel.HEADING_1, spacing: { before: twips(g || top ? sizes.group : 0), after: twips(sizes.row + 2) },

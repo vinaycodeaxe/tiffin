@@ -36,7 +36,7 @@
 	import { cutPhoto } from './photo.js';
 	import PhotoField from './PhotoField.svelte';
 	import Removed from './Removed.svelte';
-	import { Sheets } from './sheets.svelte.js';
+	import { bothWeights, Sheets } from './sheets.svelte.js';
 	import { Work } from './work.svelte.js';
 
 	let { tool }: { tool: ToolMeta } = $props();
@@ -143,8 +143,8 @@
 	onlanguage={speak}
 	pictures
 	stock={{
-		families: ['calibri', 'cambria'],
-		extra: () => import('@tiffin/tools/lib/biodata-docx')
+		fonts: bothWeights('calibri', 'cambria', 'devanagari'),
+		code: () => import('@tiffin/tools/lib/biodata-docx')
 	}}
 	most={BIODATA_LENGTH}
 	{length}

@@ -1,12 +1,11 @@
 import type { TFile, UiMessage } from '@tiffin/core';
 import type { Face } from '@tiffin/tools/lib/document-pdf';
 import { withRegion } from '@tiffin/tools/lib/document-text';
-import type { Script } from '@tiffin/tools/lib/fonts';
 import type { PdfTextFonts } from '@tiffin/tools/lib/pdf-text';
 import type { Layout, SetPage } from '@tiffin/tools/lib/typeset';
 import { DOCX_MIME } from '@tiffin/tools/lib/docx';
 import { createCanvas, ctx2d } from '@tiffin/tools/lib/image';
-import { fontPath, type LatinFamily } from '@tiffin/tools/lib/fonts';
+import { fontPath, type Script } from '@tiffin/tools/lib/fonts';
 import { makeFile, u8Part } from '@tiffin/tools/lib/util';
 import { photoBytes } from '@tiffin/tools/lib/work-file';
 import { assetUrl } from '#lib/paths.js';
@@ -39,6 +38,16 @@ export interface Laid extends Layout {
 /** Loads the fonts that these texts need, and says what none of them can print. */
 export type Prepare = (texts: string[], faces: Face[]) => ReturnType<Sheets<Form>['prepare']>;
 export type Lay<T> = (work: T, prepare: Prepare) => Promise<Laid>;
+
+/** What a maker still needs after its first preview. */
+export interface Stock {
+	/** Where the fonts of its other designs and scripts are. */
+	fonts: string[];
+	code: () => Promise<unknown>;
+}
+/** Typefaces in regular and bold. */
+export const bothWeights = (...fonts: Parameters<typeof fontPath>[0][]) =>
+	fonts.flatMap((font) => [fontPath(font), fontPath(font, 'bold')]);
 
 /** Dots per inch of a picture: sharp on a phone, and still small enough to send. */
 const PICTURE_DPI = 200;
@@ -115,23 +124,16 @@ export class Sheets<T extends Form> {
 		return makeFile(`${name}${number}.png`, 'image/png', png);
 	}
 
-	/**
-	 * Fetches what saving and the other designs need, so that they also work offline after this visit. The service
-	 * worker keeps it.
-	 */
-	async stock(families: LatinFamily[], extra: () => Promise<unknown>) {
+	/** Fetches what saving and the other designs need, so that they also work offline after this visit. */
+	async stock({ fonts, code }: Stock) {
 		const { connection } = navigator as { connection?: { saveData?: boolean } };
 		if (connection?.saveData) return;
-		const paths = [...families, 'devanagari' as const].flatMap((font) => [
-			fontPath(font),
-			fontPath(font, 'bold')
-		]);
-		if (families.includes('cambria')) paths.push(fontPath('cambria', 'italic'));
 		await Promise.allSettled([
-			extra(),
+			code(),
 			import('@tiffin/tools/lib/document-docx').then((lib) => lib.loadDocx()),
 			import('@tiffin/tools/lib/typeset-canvas'),
-			...paths.map(async (path) => (await fetch(assetUrl(path))).arrayBuffer())
+			// The service worker keeps them.
+			...fonts.map(async (path) => (await fetch(assetUrl(path))).arrayBuffer())
 		]);
 	}
 

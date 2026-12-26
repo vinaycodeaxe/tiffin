@@ -44,7 +44,7 @@ export interface ResumeSection {
 }
 
 export const resumeDesigns = [
-	{ id: 'plain', label: 'Plain' },
+	{ id: 'plain', label: 'One column' },
 	{ id: 'classic', label: 'Classic' },
 	{ id: 'columns', label: 'Two columns' }
 ] as const;
@@ -82,8 +82,8 @@ export type Headings = Record<Exclude<SectionKind, 'own'> | 'contact', string>;
 
 export const resumeHeadings: { en: Headings; hi: Headings } = {
 	en: {
-		summary: uiLabel('Summary'),
-		experience: uiLabel('Experience'),
+		summary: uiLabel('Professional summary'),
+		experience: uiLabel('Work experience'),
 		education: uiLabel('Education'),
 		skills: uiLabel('Skills'),
 		projects: uiLabel('Projects'),
@@ -244,6 +244,9 @@ export interface PrintedResume {
 	sections: PrintedSection[];
 }
 
+/** The commas of Arabic, Chinese and Japanese keyboards. They only divide skills, so the fonts needn't have them. */
+const plainCommas = (section: Pick<ResumeSection, 'kind' | 'text'>) => (section.kind === 'skills' ? section.text.replace(/[،，、]/g, ', ') : section.text);
+
 /** “Design: Figma, Canva” is a named group. Other lines are items, or several with commas between them. */
 function groups(lines: string[], commas: boolean): PrintedItems[] {
 	const out: PrintedItems[] = [];
@@ -283,7 +286,7 @@ export function printedResume(resume: Resume, clean: Cleaner = cleaner()): Print
 		sections: resume.sections.flatMap((section): PrintedSection[] => {
 			if (section.hidden) return [];
 			const { kind } = section;
-			const texts = hasText(kind) ? lines(section.text) : [];
+			const texts = hasText(kind) ? lines(plainCommas(section)) : [];
 			const listed = kind === 'skills' || kind === 'languages';
 			const printed: PrintedSection = {
 				kind,
@@ -300,5 +303,5 @@ export function printedResume(resume: Resume, clean: Cleaner = cleaner()): Print
 /** Everything typed, to find the letters it needs and how long it is. */
 export const resumeTexts = (resume: Resume): string[] => [
 	resume.name, resume.headline, resume.phone, resume.email, resume.place, resume.links,
-	...resume.sections.flatMap((s) => (s.hidden ? [] : [s.heading, s.text, ...s.entries.flatMap((e) => [e.title, e.org, e.place, e.from, e.to, e.link, e.details])]))
+	...resume.sections.flatMap((s) => (s.hidden ? [] : [s.heading, plainCommas(s), ...s.entries.flatMap((e) => [e.title, e.org, e.place, e.from, e.to, e.link, e.details])]))
 ];

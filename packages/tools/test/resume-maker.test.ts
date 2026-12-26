@@ -1,6 +1,6 @@
 import { renderMessage } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
-import { colourOf, documentPapers, type DocumentPaper } from '../src/lib/document-text';
+import { cleaner, colourOf, documentPapers, type DocumentPaper } from '../src/lib/document-text';
 import { documentPdf, layoutFonts, loadDocumentFonts, unprintable } from '../src/lib/document-pdf';
 import {
 	blankResume, blankSection, printedResume, readResume, RESUME_LIMITS, resumeDesigns, resumeHeadings, resumeTexts, sampleResume, translateHeadings, type Resume
@@ -50,7 +50,7 @@ describe('what a resume prints', () => {
 		resume.sections.find((s) => s.kind === 'projects')!.hidden = true;
 		resume.sections.unshift(resume.sections.pop()!);
 		resume.sections.push({ ...blankSection('own', 'Awards'), text: 'Employee of the year\nTwice' }, blankSection('own', 'Nothing here'));
-		expect(printedResume(resume).sections.map((s) => s.heading)).toEqual(['Languages', 'Summary', 'Experience', 'Education', 'Skills', 'Certificates', 'Awards']);
+		expect(printedResume(resume).sections.map((s) => s.heading)).toEqual(['Languages', 'Professional summary', 'Work experience', 'Education', 'Skills', 'Certificates', 'Awards']);
 	});
 
 	it('names groups of skills, and shortens addresses without losing where they lead', () => {
@@ -59,6 +59,17 @@ describe('what a resume prints', () => {
 			{ label: 'Planning', items: ['shift rosters', 'delivery routes', 'stock control'] }, { label: 'Tools', items: ['Excel', 'Google Sheets', 'Tally'] }
 		]);
 		expect(contacts.slice(-2)).toEqual([{ text: 'example.com/asha', href: 'https://www.example.com/asha/' }, { text: 'not a link', href: undefined }]);
+	});
+
+	it('divides skills at the commas of every keyboard, whether or not a font has them', async () => {
+		const resume = sample();
+		const skills = resume.sections.find((s) => s.kind === 'skills')!;
+		skills.text = 'Tools: Excel，Tally、SQL، Word; R';
+		const fonts = await layoutFonts(ctx());
+		await loadDocumentFonts(fonts, resumeTexts(resume), [RESUME_FACE.plain]);
+		const { lost, symbols } = unprintable(fonts, resumeTexts(resume));
+		expect(symbols).toEqual([]);
+		expect(printedResume(resume, cleaner(lost)).sections.find((s) => s.kind === 'skills')!.items).toEqual([{ label: 'Tools', items: ['Excel', 'Tally', 'SQL', 'Word', 'R'] }]);
 	});
 
 	it('changes the usual headings with the language, and leaves the person’s own', () => {
@@ -84,8 +95,8 @@ describe('resume pages', () => {
 		expect(tagged[1]).toBe('P: Operations manager');
 		const headings = tagged.filter((line) => line.startsWith('H2')).map((line) => line.slice(4));
 		expect(headings).toEqual(design === 'columns'
-			? ['Contact', 'Summary', 'Experience', 'Education', 'Projects', 'Skills', 'Certificates', 'Languages']
-			: ['Summary', 'Experience', 'Education', 'Skills', 'Projects', 'Certificates', 'Languages']);
+			? ['Contact', 'Professional summary', 'Work experience', 'Education', 'Projects', 'Skills', 'Certificates', 'Languages']
+			: ['Professional summary', 'Work experience', 'Education', 'Skills', 'Projects', 'Certificates', 'Languages']);
 		// A job, its dates and its points follow each other, also beside another column.
 		const job = tagged.findIndex((line) => /^H3: (Operations manager|Example Foods)/.test(line));
 		expect(tagged[job]).toContain('Apr 2021 – Present');

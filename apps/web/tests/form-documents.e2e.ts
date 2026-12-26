@@ -28,7 +28,7 @@ async function save(page: Page, name: string) {
 const read = async (data: Buffer) => readPdf(new Uint8Array(data));
 
 async function menu(page: Page, name: string, action: string) {
-	await page.locator(`summary[aria-label="Change ${name}"]`).click();
+	await page.locator(`summary[aria-label="Options for ${name}"]`).click();
 	await page.locator('details[open]').getByRole('button', { name: action, exact: true }).click();
 }
 
@@ -38,8 +38,8 @@ test('a resume goes from the form to a PDF, a Word file, the checker and back @s
 	await page.goto('tools/resume-and-cv-maker');
 	await field(page, 'Full name').fill('Ravi Kumar');
 	await field(page, 'Email').fill('ravi@example.com');
-	await button(page, 'Experience').click();
-	const jobs = section(page, 'Experience');
+	await button(page, 'Work experience').click();
+	const jobs = section(page, 'Work experience');
 	await jobs.getByLabel('Job title').fill('Accountant');
 	await jobs.getByLabel('Company').fill('Example Traders');
 	await jobs
@@ -64,7 +64,7 @@ test('a resume goes from the form to a PDF, a Word file, the checker and back @s
 			'P: ravi@example.com',
 			'H2: Skills',
 			'P: Tally, Excel',
-			'H2: Experience',
+			'H2: Work experience',
 			'H3: Accountant',
 			'P: Example Traders',
 			'LI: • Closed the books',
@@ -179,7 +179,7 @@ test('a biodata goes from English to Hindi, and to a PDF and a picture like the 
 });
 
 for (const [slug, open] of [
-	['resume-and-cv-maker', ['Experience', 'Skills']],
+	['resume-and-cv-maker', ['Work experience', 'Skills']],
 	['marriage-biodata-maker', ['Family details']]
 ] as const)
 	test(`${slug} has no detectable accessibility violations`, async ({ page }) => {

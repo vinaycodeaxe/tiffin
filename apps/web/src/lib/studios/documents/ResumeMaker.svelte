@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { fontPath } from '@tiffin/tools/lib/fonts';
 	import { paperForLocale } from '@tiffin/tools/lib/paper';
 	import {
 		blankEntry,
@@ -20,7 +21,7 @@
 		type SectionKind
 	} from '@tiffin/tools/lib/resume';
 	import { uiLabel, type ToolMeta } from '@tiffin/core';
-	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import AddList from './AddList.svelte';
 	import Desk from './Desk.svelte';
@@ -30,12 +31,14 @@
 	import Removed from './Removed.svelte';
 	import { headingsIn, layResume, resumeLanguages } from './resume-document.js';
 	import ResumeThumb from './ResumeThumb.svelte';
-	import { Sheets } from './sheets.svelte.js';
+	import { bothWeights, Sheets } from './sheets.svelte.js';
 	import { Work } from './work.svelte.js';
 
 	let { tool }: { tool: ToolMeta } = $props();
 	const most = RESUME_LIMITS;
 	const home = paperForLocale(navigator.language);
+	/** Whether this person may want a resume in Hindi, or in Marathi, which has the same letters. */
+	const hindi = [language.current, ...navigator.languages].some((tag) => /^(hi|mr)\b/.test(tag));
 
 	const work = new Work<Resume>({
 		kind: 'resume',
@@ -106,8 +109,11 @@
 	onlanguage={(to: string) => work.speak(to)}
 	next={{ tool: 'pdf.resume', why: tr('See the text that programs read in this PDF.') }}
 	stock={{
-		families: ['calibri', 'cambria'],
-		extra: () => import('@tiffin/tools/lib/resume-docx')
+		fonts: [
+			...bothWeights('calibri', 'cambria', ...(hindi ? (['devanagari'] as const) : [])),
+			fontPath('cambria', 'italic')
+		],
+		code: () => import('@tiffin/tools/lib/resume-docx')
 	}}
 	most={RESUME_LENGTH}
 	{length}
@@ -126,7 +132,7 @@
 				/>
 			</label>
 			<label>
-				{tr('Headline')}
+				{tr('Job title')}
 				<input
 					class="input"
 					dir="auto"

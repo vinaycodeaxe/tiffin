@@ -1,5 +1,5 @@
 import { createCanvas, ctx2d } from '@tiffin/tools/lib/image';
-import { PHOTO } from '@tiffin/tools/lib/work-file';
+import { PHOTO, photoUrl } from '@tiffin/tools/lib/work-file';
 
 /** Which part of a picture to take: 1 is as much as fits, and the place is in percent of what's left over. */
 export interface Crop {
@@ -27,10 +27,5 @@ export async function cutPhoto(
 	const top = ((source.height - h) * y) / 100;
 	g.drawImage(source, left, top, w, h, 0, 0, PHOTO.width, PHOTO.height);
 	const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
-	return new Promise((done, failed) => {
-		const reader = new FileReader();
-		reader.onload = () => done(reader.result as string);
-		reader.onerror = () => failed(new Error('Could not read the photo.'));
-		reader.readAsDataURL(blob);
-	});
+	return photoUrl(new Uint8Array(await blob.arrayBuffer()));
 }

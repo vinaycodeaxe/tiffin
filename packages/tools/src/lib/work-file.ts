@@ -3,6 +3,7 @@
  * each value is read for what it should be: the right kind, no longer than its form takes, and nothing else.
  */
 import { phrase, ToolError } from '@tiffin/core';
+import { base64ToBytes, bytesToBase64 } from './codec';
 import { imageSizeFromHeader } from './imagesize';
 
 export type WorkKind = 'resume' | 'biodata';
@@ -38,19 +39,16 @@ export const readList = <T>(value: unknown, most: number, read: (item: Record<st
 		? value.slice(0, most).flatMap((item: unknown) => (item && typeof item === 'object' && !Array.isArray(item) ? [read(item as Record<string, unknown>)] : []))
 		: [];
 
-export function photoBytes(src: string): Uint8Array {
-	const text = atob(src.slice(JPEG.length));
-	const bytes = new Uint8Array(text.length);
-	for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-	return bytes;
-}
+export const photoUrl = (jpeg: Uint8Array) => JPEG + bytesToBase64(jpeg);
+export const photoBytes = (src: string) => base64ToBytes(src.slice(JPEG.length));
 
 /** A JPEG of the size this app makes, as a data URL. Anything else isn't a photo from here. */
 export function readPhoto(value: unknown): string {
 	if (typeof value !== 'string' || value.length > PHOTO_LENGTH || !value.startsWith(JPEG)) return '';
 	try {
-		const size = imageSizeFromHeader(photoBytes(value));
-		return size?.width === PHOTO.width && size.height === PHOTO.height ? value : '';
+		const jpeg = photoBytes(value);
+		const size = imageSizeFromHeader(jpeg);
+		return size?.width === PHOTO.width && size.height === PHOTO.height ? photoUrl(jpeg) : '';
 	} catch {
 		return '';
 	}

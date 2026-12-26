@@ -9,7 +9,6 @@
 		type ToolMeta,
 		type UiMessage
 	} from '@tiffin/core';
-	import type { LatinFamily } from '@tiffin/tools/lib/fonts';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { catalogue } from '#lib/catalogue.js';
 	import { canShare, share } from '#lib/files.js';
@@ -24,7 +23,7 @@
 	import Workspace from '../publishing/Workspace.svelte';
 	import Look from './Look.svelte';
 	import Pages from './Pages.svelte';
-	import type { SaveAs, Sheets } from './sheets.svelte.js';
+	import type { SaveAs, Sheets, Stock } from './sheets.svelte.js';
 	import { plain, type Form, type Work } from './work.svelte.js';
 
 	/** The form on one side, its pages on the other, and everything that has to do with keeping and saving them. */
@@ -41,7 +40,7 @@
 		/** A tool to open the saved PDF with, and what it's for. */
 		next?: { tool: string; why: string };
 		/** Loaded ahead for saving offline. */
-		stock: { families: LatinFamily[]; extra: () => Promise<unknown> };
+		stock: Stock;
 		/** Characters it can hold in all. */
 		most: number;
 		length: number;
@@ -102,7 +101,7 @@
 			await sheets.show(now, current);
 			if (!first) return;
 			first = false;
-			setTimeout(() => void sheets.stock(stock.families, stock.extra), 1500);
+			setTimeout(() => void sheets.stock(stock), 1500);
 		}, wait);
 	});
 	onMount(() => () => {
@@ -170,6 +169,8 @@
 		if (navigation.type === 'leave' || !confirm(tr('Some text isn’t saved. Leave and lose it?')))
 			navigation.cancel();
 	});
+	/** The program's own name, which stays the same in every language. */
+	const WORD = 'Word (DOCX)';
 	const DRAFT = {
 		off: '',
 		saving: uiLabel('Saving…'),
@@ -299,7 +300,7 @@
 					{tr('Download PDF')}
 				</Button>
 				<Button disabled={blocked || saving} onclick={() => save('word')}>
-					{tr('Word')} (DOCX)
+					<bdi>{WORD}</bdi>
 				</Button>
 				{#if pictures && laid}
 					{#each laid.pages as page, i (page)}
@@ -369,10 +370,6 @@
 		align-content: start;
 		gap: var(--s-4);
 	}
-	/* The phone's switch covers the top of the page under the header. */
-	.desk {
-		scroll-margin-block-start: -8px;
-	}
 	/* Words, not code. The boxes grow with what's in them where the browser can do that. */
 	.form :global(textarea.input) {
 		font-family: inherit;
@@ -408,6 +405,9 @@
 	}
 	@media (width < 900px) {
 		/* One side at a time, with the switch always in reach. */
+		.desk {
+			scroll-margin-block-start: -78px;
+		}
 		.switch {
 			position: sticky;
 			z-index: 5;
@@ -424,10 +424,9 @@
 		.switch :global(button) {
 			justify-content: center;
 		}
-		/* What gets the focus stays clear of the switch, as of the header. */
-		.form :global(:is(input, select, textarea, button, summary)),
-		.look :global(:is(input, select)) {
-			scroll-margin-block-start: 72px;
+		/* What gets the focus stays clear of the switch too. Safari only looks at the whole page's own setting. */
+		:global(html:has(.desk[data-view])) {
+			scroll-padding-top: calc(var(--header-h) + 78px);
 		}
 		.desk[data-view='edit'] > .look,
 		.desk[data-view='edit'] > .preview,

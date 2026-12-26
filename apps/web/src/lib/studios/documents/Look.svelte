@@ -25,7 +25,7 @@
 </script>
 
 <section class="card panel" aria-labelledby="{uid}-look">
-	<h2 id="{uid}-look">{tr('Design')}</h2>
+	<h2 id="{uid}-look">{tr('Look')}</h2>
 	<div class="choices">
 		<div class="designs" role="radiogroup" aria-labelledby="{uid}-look">
 			{#each designs as design (design.id)}

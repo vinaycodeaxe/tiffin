@@ -85,7 +85,7 @@
 		/>
 	{/if}
 	<div class="menu">
-		<Menu label={tr('Change {name}', { name })}>
+		<Menu label={tr('Options for {name}', { name })}>
 			<Button variant="ghost" icon="pencil" onclick={rename}>{tr('Rename')}</Button>
 			<Button
 				variant="ghost"

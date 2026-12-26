@@ -108,7 +108,7 @@ export const biodataDesigns = [
 	{ id: 'leaves', label: 'Leaves' },
 	{ id: 'arch', label: 'Arch' },
 	{ id: 'weave', label: 'Weave' },
-	{ id: 'plain', label: 'Plain' }
+	{ id: 'plain', label: 'No border' }
 ] as const;
 export type BiodataDesign = (typeof biodataDesigns)[number]['id'];
 

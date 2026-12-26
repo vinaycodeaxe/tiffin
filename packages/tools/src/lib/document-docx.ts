@@ -81,14 +81,14 @@ export async function pageArt(d: Docx, marks: PathMark[], width: number, height:
 	});
 }
 
-/** Where a photo floats beside the text, from the top right of the text's margin. */
-export function photoRun(d: Docx, jpeg: Uint8Array, width: number, height: number, alt: string, floating?: { top: number; gap: number }) {
+/** A photo in the text or, with `floating`, beside it. Its place is a distance, as some previews know no “align right”. */
+export function photoRun(d: Docx, jpeg: Uint8Array, width: number, height: number, alt: string, floating?: { left: number; top: number; gap: number }) {
 	const px = (points: number) => Math.round((points * 96) / 72);
 	return new d.ImageRun({
 		type: 'jpg', data: jpeg, transformation: { width: px(width), height: px(height) }, altText: { name: alt, description: alt },
 		...(floating ? {
 			floating: {
-				horizontalPosition: { relative: d.HorizontalPositionRelativeFrom.MARGIN, align: d.HorizontalPositionAlign.RIGHT },
+				horizontalPosition: { relative: d.HorizontalPositionRelativeFrom.COLUMN, offset: Math.round(floating.left * EMU) },
 				verticalPosition: { relative: d.VerticalPositionRelativeFrom.PARAGRAPH, offset: Math.round(floating.top * EMU) },
 				wrap: { type: d.TextWrappingType.SQUARE, side: d.TextWrappingSide.LEFT },
 				margins: { left: Math.round(floating.gap * EMU), right: 0, top: 0, bottom: Math.round(4 * EMU) }

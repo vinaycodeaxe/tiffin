@@ -40,14 +40,14 @@ export const resume = defineTool({
 			'Download the PDF or the Word file. Save your work as a file too, to change it later.'
 		],
 		limits: [
-			'The Plain design has one column and real text, which programs read more reliably. No design can promise what a hiring system makes of it.',
+			'“One column” sets real text in a single column, which programs read more reliably. No design can promise what a hiring system makes of it.',
 			word,
 			scripts,
 			'Up to 20 sections with 30 entries each.'
 		],
 		faq: [
 			kept,
-			{ q: 'How do I keep it to one page?', a: 'Turn on “Fit on one page” under Design. The text and the margins get smaller, but only as far as the text stays easy to read.' }
+			{ q: 'How do I keep it to one page?', a: 'Turn on “Fit on one page”. The text and the margins get smaller, but only as far as the text stays easy to read.' }
 		]
 	}
 });
