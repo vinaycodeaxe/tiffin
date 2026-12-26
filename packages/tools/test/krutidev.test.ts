@@ -36,7 +36,8 @@ f}rh; द्वितीय | m)j.k उद्धरण | n\`f"V दृष्ट�
 
 describe('Kruti Dev to Unicode', () => {
 	it('knows every code the font draws', () => {
-		for (const [code, letters] of GLYPHS) expect.soft(hindi(code), code).toBe(nfc(letters));
+		// Two of them are dashes when they stand alone.
+		for (const [code, letters] of GLYPHS) expect.soft(hindi(`${code}${/[–—]/.test(code) ? 'r' : ''}`), code).toBe(nfc(`${letters}${/[–—]/.test(code) ? 'त' : ''}`));
 		// All 191 codes that draw something, but for the marks and quotes that depend on what is around them (below).
 		expect(new Set(GLYPHS.map(([code]) => code)).size).toBe(191 - 7);
 	});
@@ -62,6 +63,8 @@ describe('Kruti Dev to Unicode', () => {
 			['LfFkfr', 'स्थिति'], ['fpfV~B;k¡', 'चिट्ठियाँ'], ['fpV~fB;k¡', 'चिट्ठियाँ'], ["'akdj", 'शंकर'], ['gaSA', 'हैं।'], ['Izkdkj', 'प्रकार'], ['f=kdks.k', 'त्रिकोण'], ['xb±', 'गईं'], ['dsk', 'को'],
 			// Typed twice, and a half letter without its bar.
 			['gSaaA', 'हैं।'], ["'q:", 'शुरू'],
+			// Signs without their letter, where a word was cut.
+			['ks', 'ो'], ['~]', '्,'], ['f', 'ि'],
 			// ॅ and ं make ँ, as the font has them.
 			['gwWa', 'हूँ'], ['vkWa[k', 'आँख'], ['mWxyh', 'उँगली'], ['gwW', 'हूँ']
 		] as const) expect.soft(hindi(typed), typed).toBe(word);
@@ -91,6 +94,7 @@ describe('Kruti Dev to Unicode', () => {
 
 	it('takes a visarga for one only where Hindi has it', () => {
 		expect(hindi("vr% iqu% eq[;r% nq%[k fu%'kqYd vUr%dj.k izk;% i;%iku")).toBe('अतः पुनः मुख्यतः दुःख निःशुल्क अन्तःकरण प्रायः पयःपान');
+		expect(hindi("xzke%jkeiqj rglhy%lnj jkT;%fcgkj tkfr%lkekU; fyax%iq#\"k iksLV%iVuk foHkkx%f'k{kk izkr%dky iqj%LFkkfir Lokar%lq[kk;")).toBe('ग्राम:रामपुर तहसील:सदर राज्य:बिहार जाति:सामान्य लिंग:पुरुष पोस्ट:पटना विभाग:शिक्षा प्रातःकाल पुरःस्थापित स्वांतःसुखाय');
 		expect(hindi('uke% fo"k;% la[;k%1022 fnukad % gS%& irk%jke fo"k;%Hkwfe')).toBe('नाम: विषय: संख्या:1022 दिनांक : है:- पता:राम विषय:भूमि');
 	});
 
@@ -105,16 +109,46 @@ describe('Kruti Dev to Unicode', () => {
 		expect(hindi('पहले से यूनिकोड Hkkjr\n\ttSls')).toBe('पहले से यूनिकोड भारत\n\tजैसे');
 	});
 
+	it('leaves Hindi that is in Unicode already alone, with its punctuation', () => {
+		for (const text of ['पत्र संख्या: 45/2026 (गोपनीय), जयपुर - 302001.', '- 5. "भारत"; क्या?', '(1) नाम\n[2] पता']) expect(hindi(text)).toBe(text);
+		// Beside Kruti Dev, each keeps its own.
+		expect(hindi('Hkkjr (भारत), 12]500-00 ds & vUrj भारत: ljdkj ¼दिल्ली½ dks')).toBe('भारत (भारत), 12,500.00 के - अन्तर भारत: सरकार (दिल्ली) को');
+	});
+
+	it('ends addresses and kept words where Kruti Dev’s own punctuation starts', () => {
+		const read = (text: string, keep: string[] = []) => hindi(text, [...findAddresses(text), ...keep]);
+		// A is a danda, ] a comma, ½ a bracket, - a full stop and & a hyphen.
+		for (const [typed, text] of [
+			['www.rajasthan.gov.in] ij', 'www.rajasthan.gov.in, पर'], ['osclkbV www.rajasthan.gov.inA', 'वेबसाइट www.rajasthan.gov.in।'], ['¼home@rajasthan.gov.in½', '(home@rajasthan.gov.in)'],
+			['ram@gmail.comA lEidZ', 'ram@gmail.com। सम्पर्क'], ['rajasthan.gov.in/formsA', 'rajasthan.gov.in/forms।'], ['https://example.com/notice.pdf- ;g', 'https://example.com/notice.pdf. यह'],
+			// Codes at the end of a link can end in A.
+			['https://youtu.be/kJQP7kiw5FA ij', 'https://youtu.be/kJQP7kiw5FA पर'],
+			// Punctuation from the same font as the address stays too.
+			['(ram@gmail.com, sita@gmail.com) ij', '(ram@gmail.com, sita@gmail.com) पर'], ['RAM@GMAIL.COM ;k <sita@nic.in>', 'RAM@GMAIL.COM या <sita@nic.in>']
+		] as const)
+			expect.soft(read(typed), typed).toBe(text);
+		for (const [typed, text] of [
+			['PDFA', 'PDF।'], ['¼PDF½] PDF- PDF&2', '(PDF), PDF. PDF-2'], ['"PDF", (PDF) PDF; PDF: ;k PDF?', '"PDF", (PDF) PDF; PDF: या PDF?'], ['PDF,oa PDF;k', 'PDFएवं PDFया'], ['fuPDF PDFk PDFØ', 'निच्क्थ् च्क्थ च्क्थ्क्र']
+		] as const)
+			expect.soft(read(typed, ['PDF']), typed).toBe(text);
+		// Only what really was kept is listed.
+		expect(toUnicode('PDFk RTI', ['PDF', 'RTI', 'GST']).kept).toEqual(['RTI']);
+	});
+
 	it('leaves the signs in numbers alone that Kruti Dev would draw as letters', () => {
 		expect(hindi('jkf\'k 12,500.00 vkSj Rs- 1,04,300/- fnukad 5/12/2026 10:30 cts')).toBe('राशि 12,500.00 और त्े. 1,04,300/- दिनांक 5/12/2026 10:30 बजे'.replace('त्े', 'ते'));
 		// Its own signs still count, and 0 is how many people type the sign after ए in एम॰ए॰.
 		expect(hindi('12]500-00 26-12-2026 10%30 2025&26 ,e0,0 iznku fd,')).toBe('12,500.00 26.12.2026 10:30 2025-26 एम0ए0 प्रदान किए');
+		// Numbers of a list, copied from Word with it, and dashes and dots between words.
+		expect(hindi('1. uke\n(2) irk\n3) in\n4- (10.5) 10+2 ijh{kk 2025–26 – d{kk ...... v{kq..k')).toBe('1. नाम\n(2) पता\n3) पद\n4. (10.5) 10+2 परीक्षा 2025–26 – कक्षा ...... अक्षुण्ण');
 	});
 
 	it('finds phrases that are probably English', () => {
-		expect(findEnglish('uke jke dqekj] Name of the Officer dk uke ¼RTI Act, 2005½ ds rgr PDF ;k GST@PAN dkMZ\nTerms & Conditions ykxw gSaA')).toEqual(['Name of the Officer', 'RTI Act,', 'PDF', 'GST', 'PAN', 'Terms & Conditions']);
-		expect(findEnglish('B.Ed. ikB~;Øe WhatsApp lewg Order No. 12/2026 dated fnukad')).toEqual(['B.Ed.', 'WhatsApp', 'Order No. 12/2026 dated']);
+		expect(findEnglish('uke jke dqekj] Name of the Officer dk uke ¼RTI Act, 2005½ ds rgr PDF ;k GST@PAN dkMZ\nTerms & Conditions ykxw gSaA')).toEqual(['Name of the Officer', 'RTI Act', 'PDF', 'GST', 'PAN', 'Terms & Conditions']);
+		expect(findEnglish('B.Ed. ikB~;Øe WhatsApp lewg Order No. 12/2026 dated fnukad')).toEqual(['B.Ed', 'WhatsApp', 'Order No. 12/2026 dated']);
 		expect(findEnglish('Email RTI', ['RTI'])).toEqual(['Email']);
+		// Without the danda after it, unless it could be a letter of the word.
+		expect(findEnglish('WhatsAppA ;k NASA vkSj PDFA rFkk (PDF), fQj GST. gS')).toEqual(['WhatsApp', 'NASA', 'PDF', 'GST']);
 		const english = 'Government India Department Secretary Office School website portal online Google Aadhaar Account Number Computer Operator Form Total Class English Science Principal Teacher District Collector Rajasthan Lucknow Private Limited Company Report Meeting Annexure Sharma Singh Gupta Kumar RTI GST MGNREGA'.split(' ');
 		expect(english.filter((word) => !findEnglish(word).length)).toEqual(['Aadhaar']);
 		// Hindi is made of the same letters. These are words from orders by two governments.
@@ -131,16 +165,33 @@ describe('Kruti Dev to Unicode', () => {
 		expect(pieces.at(-1)!.to).toBe(source.length);
 	});
 
-	it('stays quick with long and senseless text', () => {
-		const started = performance.now();
-		hindi('dk;kZy; '.repeat(50_000));
-		for (const c of 'fkZ~+z\'’"%^,.&') {
-			hindi(c.repeat(30_000));
-			hindi(`1${c}`.repeat(15_000));
-			findEnglish(`a${c}`.repeat(15_000));
-		}
-		expect(performance.now() - started).toBeLessThan(5_000);
-	});
+	it('takes no longer per letter for long and senseless text', () => {
+		// The page converts up to 300,000 characters while someone types. Each of these took from seconds to minutes once.
+		const work = (text: string) => {
+			const keep = findAddresses(text);
+			findEnglish(text, keep);
+			hindi(text, keep);
+			kruti(text);
+		};
+		const words = (n: number) => Array.from({ length: n / 10 }, (_, i) => `Word${i}x`);
+		const time = (run: () => void) => {
+			let best = Infinity;
+			for (let i = 0; i < 3; i++) {
+				const start = performance.now();
+				run();
+				best = Math.min(best, performance.now() - start);
+			}
+			return best;
+		};
+		const grows = (name: string, run: (length: number) => void) => {
+			const short = time(() => run(6_000));
+			const long = time(() => run(60_000));
+			// Ten times the text takes ten times as long, not a hundred times.
+			expect.soft(long < 150 || long < 35 * short, `${name}: ${short.toFixed(1)} and ${long.toFixed(1)} ms`).toBe(true);
+		};
+		for (const c of ['dk;kZy; ', 'a', 'a.', 'a1', 'A', '%', 'dz~', 'd+~', '@', 'a@', 'www.', 'a.com/', '(1', '1)', ',,', "''", '’k', '–', 'fkZ', 'क्', 'क्र', '₹']) grows(c, (length) => work(c.repeat(length / c.length)));
+		grows('many kept words', (length) => hindi(words(length).join(' '), words(length)));
+	}, 60_000);
 });
 
 describe('Unicode to Kruti Dev', () => {
@@ -159,6 +210,7 @@ describe('Unicode to Kruti Dev', () => {
 		expect(kruti('क्\u200cत')).toBe('d~r');
 		expect(kruti('तऱ्हा दर्\u200dया')).toBe('rÚgk nÚ;k');
 		expect(kruti('\u095c\u095d')).toBe(kruti('ड़ढ़'));
+		expect(kruti('्, ि ो')).toBe('~] f ks');
 	});
 
 	it('moves punctuation and digits to the keys that draw them', () => {
@@ -170,6 +222,9 @@ describe('Unicode to Kruti Dev', () => {
 		const { pieces, unknown } = toKrutiDev('50% ₹ ॐ ABC [क] 👩‍🏫');
 		expect(textOf({ pieces })).toBe('50% ₹ ॐ ABC [d] 👩‍🏫');
 		expect([...unknown.keys()]).toEqual(['%', '₹', 'ॐ', '[', ']', '👩‍🏫']);
+		// The numbers beside them change all the same.
+		expect(kruti('राशि ₹12,500.00 (18.5%)')).toBe("jkf'k ₹12]500-00 ¼18-5%½");
+		expect(kruti('राम\t12,500.00\t26.12.2026\n₹3,000.00\t₹99.50')).toBe('jke\t12]500-00\t26-12-2026\n₹3]000-00\t₹99-50');
 	});
 
 	it('leaves English as it is, with the numbers and signs that touch it', () => {

@@ -32,6 +32,8 @@ export interface Converted {
 	unknown: Map<string, number>;
 	/** Words where a curly quote was read as श or ष from the letters around it. */
 	guesses: string[];
+	/** Which of the words to keep there really were. */
+	kept: string[];
 }
 
 export const textOf = ({ pieces }: Pick<Converted, 'pieces'>): string => pieces.map((p) => p.text).join('');
@@ -109,23 +111,68 @@ const SSA = new RegExp(
 );
 
 /**
- * The font draws a visarga and a colon the same way. These words end in a visarga: अतः, मुख्यतः, पुनः, क्रमशः, निः…
- * Inside a word it's a visarga too (दुःख, अन्तःकरण), unless a label or a long vowel comes before it.
+ * The font draws a visarga and a colon the same way, and ग्राम:रामपुर is typed without a space as often as दुःख is. So only
+ * these are read as a visarga: words that end in one (अतः, मुख्यतः, पुनः, क्रमशः, निः…) and those that have one inside.
  */
+const START_OF_WORD = '(?:^|[^\\p{L}\\p{M}])';
 const VISARGA = new RegExp(
-	`(?:^|[^\\p{L}\\p{M}])(?:(?:अ|त|स्व|प्रा|अन्|अं|अन्त|अंत|फल|वस्तु|मूल|अन्य|पूर्ण|अंश|आंशिक|अधिकांश|उदाहरण|मुख्य|प्रमुख|विशेष|सामान्य|साधारण|सम्भव|संभव|सर्व|स्पष्ट|स्वभाव|प्रथम|कार्य|परिणाम|निश्चय|अनिवार्य|तत्व|तत्त्व|विधि|जन्म|अर्थ|शब्द|वंश)त|पुन|प्राय|क्रमश|अक्षरश|शब्दश|शतश|कोटिश|शनै|नि|दु|छ|नम|चतु|बहि|आवि|भूर्भुव|स्व|अ)$`,
+	`${START_OF_WORD}(?:(?:अ|त|स्व|प्रा|अन्|अं|अन्त|अंत|फल|वस्तु|मूल|अन्य|पूर्ण|अंश|आंशिक|अधिकांश|उदाहरण|मुख्य|प्रमुख|विशेष|सामान्य|साधारण|सम्भव|संभव|सर्व|स्पष्ट|स्वभाव|प्रथम|कार्य|परिणाम|निश्चय|अनिवार्य|तत्व|तत्त्व|विधि|जन्म|अर्थ|शब्द|वंश)त|पुन|प्राय|क्रमश|अक्षरश|शब्दश|शतश|कोटिश|शनै|नि|दु|छ|नम|चतु|बहि|आवि|भूर्भुव|स्व|अ)$`,
 	'u'
 );
-const LABEL = /(?:[ाीूेैोौंँ]|नाम|विषय|दिनांक|क्रमांक|स्थान|समय|पद|फोन|मोबाइल|मोबाईल|ईमेल|प्रेषक|प्रति|सन्दर्भ|संदर्भ|उत्तर|प्रश्न|नोट)$/;
+/** दुःख, निःशुल्क, अन्तःकरण, प्रातःकाल, मनःस्थिति, पुनःस्थापना, पुरःस्थापित, पयःपान, स्वान्तःसुखाय… */
+const VISARGA_INSIDE = new RegExp(`${START_OF_WORD}(?:(?:सु|सुख|पर|सम|दीन|स)?दु|दौ|(?:वि)?नि|अन्त|अंत|स्वान्त|स्वांत|प्रात|स्वत|मन|यश|तप|रज|वय|पय|शिर|उर|अध|वक्ष|चतु|चक्षु|ज्योति|बहि|पुन|पौन|(?:यथा)?पुर|छ|स्व)$`, 'u');
 
 // ── Kruti Dev to Unicode ───────────────────────────────────────────────────
 
-/** Web and email addresses can't be typed in Kruti Dev: its dot is another key. */
-const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.(?:in|com|org|net|edu|gov|co|info|nic)\b|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:gov\.in|nic\.in|co\.in|org\.in|ac\.in|com)\b/gi;
-export const findAddresses = (text: string): string[] => [...new Set(text.match(ADDRESS) ?? [])];
+/** What draws a letter, or a part of one. */
+const isKey = (c: string | undefined) => c !== undefined && (LETTERS.has(c) || SAME[c] !== undefined);
+/** A letter or digit in this font or another. Many of Kruti Dev's letters are punctuation elsewhere, which ends a word. */
+const isLetter = (c: string | undefined) => c !== undefined && (/\w/.test(c) || (c > '\x7f' && !/[–—]/.test(c) && isKey(c)));
+/** Does a word go on here? A danda is typed as A, so PDFA can be “PDF।”. */
+function goesOn(source: string, at: number): boolean {
+	let next = at;
+	while (next < at + 2 && source[next] === 'A') next++;
+	return isLetter(source[next]);
+}
 
-/** Signs in numbers that were typed in another font. In Kruti Dev, 12,500.00 would draw 12ए500ण्00. But ch0,0 is बी0ए0. */
-const IN_NUMBERS = /(?<=\d)[./](?=\d)|(?<=\d)\/-(?![\w-])|(?<=\d),(?=\d{2,3}(?!\d))|(?<=(?<!\d)\d{1,2}):(?=\d{2}(?!\d))/g;
+const PATH = String.raw`[\w.~:/?#@!$&()+,;=%-]*`;
+const either = (endings: string) => `(?:${endings}|${endings.toUpperCase()})`.replaceAll('.', String.raw`\.`);
+/**
+ * Web and email addresses can't be typed in Kruti Dev: its dot is another key. They only start where a word does, or
+ * looking for them would take forever in a long text without spaces.
+ */
+const ADDRESS = new RegExp(
+	[
+		String.raw`(?<!\w)(?:https?:\/\/|HTTPS?:\/\/|www\.|WWW\.)\w${PATH}`,
+		String.raw`(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.${either('in|com|org|net|edu|gov|co|info|nic')}(?=A{0,2}(?!\w))`,
+		String.raw`(?<![\w.-])[\w-]+(?:\.[\w-]+)*\.${either('gov.in|nic.in|co.in|org.in|ac.in|com')}(?=A{0,2}(?!\w))(?:\/${PATH})?`
+	].join('|'),
+	'g'
+);
+export function findAddresses(text: string): string[] {
+	const found = new Set<string>();
+	for (const [all] of text.matchAll(ADDRESS)) {
+		let end = all.length;
+		const trim = () => {
+			while ('.,;:!?()&%-'.includes(all[end - 1]!)) end--;
+		};
+		trim();
+		// The last part of a link can be a code, which can end in A itself: youtu.be/kJQP7kiw5FA.
+		const name = /^(?:[^/]*\/\/)?[^/]*\/(.*)$/.exec(all.slice(0, end))?.[1]?.replace(/^.*\//, '').replace(/A{1,2}$/, '') ?? '';
+		if (!/[A-Z0-9]/.test(name.slice(1)) || /^\d+$|\.\w{2,4}$/.test(name)) {
+			for (let n = 0; n < 2 && all[end - 1] === 'A'; n++) end--;
+			trim();
+		}
+		found.add(all.slice(0, end));
+	}
+	return [...found];
+}
+
+/**
+ * Signs that were typed in another font. In Kruti Dev, 12,500.00 would draw 12ए500ण्00 and (1) would draw ;1द्ध. No Hindi
+ * word has ण् or द्ध right after a digit, or ण् three times. But ch0,0 is बी0ए0.
+ */
+const TYPED_ELSEWHERE = /(?<=\d)[.)]|(?<=\d)[/+](?=\d)|(?<=\d)\/-(?![\w-])|(?<=\d),(?=\d{2,3}(?!\d))|(?<=(?<!\d)\d{1,2}):(?=\d{2}(?!\d))|\((?=\d[\d.,/:-]{0,20}\))|\.{3,}/g;
 
 /**
  * Pairs of letters that tell English from Hindi typed in Kruti Dev: how much more often each is in the one than in the
@@ -144,8 +191,12 @@ const PAIRS = new Map(
 	).flatMap(([points, pairs]) => pairs.split(' ').map((pair) => [pair, points] as const))
 );
 
+/** After a small letter, A at the end of an English word is a danda. */
+const DANDA = /(?<=[a-z])A{1,2}$/;
+
 /** 2 for a word that is English, 0 for one in Kruti Dev, and 1 for what could be either, such as “in” (पद) or a number. */
-function looksEnglish(word: string): 0 | 1 | 2 {
+function looksEnglish(token: string): 0 | 1 | 2 {
+	const word = token.replace(DANDA, '');
 	// Kruti Dev has letters on the other signs, and on these ones in the middle of a word.
 	if (!/^[("]*(?:\w+(?:[.,/&-]+\w+)*(?:'(?:s|t|d|m|re|ll|ve))?[.,;:!?)"%/-]*)?$/i.test(word) || /[a-z],\w/i.test(word)) return 0;
 	const parts = word.match(/[a-z]+/gi);
@@ -154,20 +205,22 @@ function looksEnglish(word: string): 0 | 1 | 2 {
 	if (parts.some((part) => /^[A-Z]{2,}$/.test(part) && part !== 'AA') || /[a-z]{2}\.$/i.test(word)) return 2;
 	let points = 0;
 	for (const part of parts) if (part.length > 1) for (let i = -1; i < part.length; i++) points += PAIRS.get(`${part[i] ?? '^'}${part[i + 1] ?? '$'}`) ?? 0;
-	const longest = Math.max(...parts.map((part) => part.length));
+	const longest = parts.reduce((most, part) => Math.max(most, part.length), 0);
 	return points >= 4 && longest > 2 ? 2 : points >= (longest > 3 ? 2 : 0) ? 1 : 0;
 }
 
 /** Phrases in a text in Kruti Dev that are probably English. Both are Latin letters, so only a person can be sure. */
 export function findEnglish(source: string, keep: readonly string[] = []): string[] {
 	const found = new Set<string>();
+	// Brackets and punctuation at the ends stay with a word by themselves.
+	const note = (phrase: string) => found.add(phrase.replace(/^[("]+/, '').replace(/[.,;:!?)"'%/-]{1,8}$/, '').replace(DANDA, ''));
 	for (const part of split(source, keep)) {
 		if (part.kept) continue;
 		for (const line of source.slice(part.from, part.to).split(/[\r\n]+/)) {
 			let from = -1;
 			let to = 0;
 			const add = () => {
-				if (from >= 0) found.add(line.slice(from, to));
+				if (from >= 0) note(line.slice(from, to));
 				from = -1;
 			};
 			let end = 0;
@@ -184,25 +237,62 @@ export function findEnglish(source: string, keep: readonly string[] = []): strin
 			add();
 		}
 	}
-	return [...found];
+	// PDFA could be a word of its own, unless there is PDF as well.
+	return [...found].filter((word) => !/..A$/.test(word) || !found.has(word.replace(/A{1,2}$/, '')));
 }
 
+interface Part {
+	from: number;
+	to: number;
+	/** Which of the words to keep this is. */
+	kept?: string;
+}
+
+/** What can touch a word in another font. In Kruti Dev these are letters that can't be there: PDF, is not “PDFए”. */
+const OPENING = '("\'<“‘';
+const CLOSING = ').,;:?!"\'>”’';
+
+/** A word, or else one character. */
+const START = /\w+|[^]/y;
+
 /** The parts of a text that stay as they are: every whole occurrence of the words to keep. */
-function split(source: string, keep: readonly string[]): { from: number; to: number; kept: boolean }[] {
-	const parts: { from: number; to: number; kept: boolean }[] = [];
-	const words = [...new Set(keep.map((k) => k.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
-	let at = 0;
-	const add = (from: number, to: number, kept: boolean) => {
-		if (to > from) parts.push({ from, to, kept });
+function split(source: string, keep: readonly string[]): Part[] {
+	const start = (text: string, at: number) => {
+		START.lastIndex = at;
+		return START.exec(text)![0];
 	};
-	if (words.length) {
-		const pattern = new RegExp(words.map((k) => `(?<!\\w)${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`).join('|'), 'g');
-		for (const match of source.matchAll(pattern)) {
-			add(at, match.index, false);
-			add(match.index, (at = match.index + match[0].length), true);
-		}
+	/** By how they start, longer ones first. */
+	const words = new Map<string, string[]>();
+	for (const word of [...new Set(keep.map((k) => k.trim()).filter(Boolean))].sort((a, b) => b.length - a.length)) {
+		const list = words.get(start(word, 0));
+		if (list) list.push(word);
+		else words.set(start(word, 0), [word]);
 	}
-	add(at, source.length, false);
+	const parts: Part[] = [];
+	let at = 0;
+	if (words.size)
+		for (let i = 0; i < source.length; i++) {
+			if (isLetter(source[i]) && isLetter(source[i - 1])) continue;
+			let kept: string | undefined;
+			// PDFA can be PDF and a danda.
+			for (let begin = start(source, i), n = 0; !kept && n < 3; begin = begin.slice(0, -1), n++) {
+				if (n && !source.startsWith('A', i + begin.length)) break;
+				kept = words.get(begin)?.find((word) => source.startsWith(word, i) && (!isLetter(word.at(-1)) || !goesOn(source, i + word.length)));
+			}
+			if (!kept) continue;
+			let from = i;
+			while (from > at && OPENING.includes(source[from - 1]!)) from--;
+			if (from && !/[\s¼&]/.test(source[from - 1]!)) from = i;
+			let to = i + kept.length;
+			while (to < source.length && CLOSING.includes(source[to]!)) to++;
+			// Followed by more, they are Kruti Dev after all: PDF,oa is “PDFएवं”.
+			if (goesOn(source, to)) to = i + kept.length;
+			if (from > at) parts.push({ from: at, to: from });
+			parts.push({ from, to, kept });
+			at = to;
+			i = to - 1;
+		}
+	if (at < source.length) parts.push({ from: at, to: source.length });
 	return parts;
 }
 
@@ -210,6 +300,7 @@ class Result implements Converted {
 	pieces: Piece[] = [];
 	unknown = new Map<string, number>();
 	guesses: string[] = [];
+	kept: string[] = [];
 
 	add(from: number, to: number, text: string): void {
 		this.pieces.push({ from, to, text });
@@ -221,32 +312,77 @@ class Result implements Converted {
 
 /** How far around a character its word is looked at. */
 const NEAR = 24;
+/** Letters in one cluster. No word has more than five, but a file can. */
+const LONGEST = 12;
 const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c);
+
+/** Digits and punctuation from any keyboard. */
+const PLAIN = String.raw`\d!-/:-@[-\`{-~‘’“”–—…`;
+const UNICODE = String.raw`\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff\u200c\u200d`;
+const WORD_IN_UNICODE = new RegExp(`[${PLAIN}${UNICODE}]*[${UNICODE}][${PLAIN}${UNICODE}]*`, 'g');
+const LETTER_OR_LINE = new RegExp(`[^\\s${PLAIN}]|\\n`, 'g');
 
 export function toUnicode(source: string, keep: readonly string[] = []): Converted {
 	const out = new Result();
+	const words = new Set<string>();
+	/**
+	 * Hindi that is in Unicode already stays, with the digits and punctuation that were typed with it: (गोपनीय), जयपुर - 5.
+	 * What stands between two words goes by both of them.
+	 */
+	let before: boolean | undefined;
+	let next = { at: -1, unicode: before };
+	const isUnicode = (at: number) => {
+		if (next.at < at) {
+			LETTER_OR_LINE.lastIndex = at;
+			const found = LETTER_OR_LINE.exec(source);
+			next = { at: found?.index ?? source.length, unicode: !found || found[0] === '\n' ? undefined : HINDI.test(found[0]) };
+		}
+		return before !== false && next.unicode !== false && (before ?? next.unicode ?? false);
+	};
 	for (const { from, to, kept } of split(source, keep)) {
-		if (kept) out.add(from, to, source.slice(from, to));
-		else
-			for (const match of source.slice(from, to).matchAll(/\s+|\S+/g)) {
-				const start = from + match.index;
-				if (/\s/.test(match[0])) out.add(start, start + match[0].length, match[0]);
-				else readWord(source, start, start + match[0].length, out);
-			}
+		if (kept !== undefined) {
+			out.add(from, to, source.slice(from, to));
+			words.add(kept);
+			continue;
+		}
+		for (const { 0: word, index } of source.slice(from, to).matchAll(/\s+|\S+/g)) {
+			const start = from + index;
+			const end = start + word.length;
+			LETTER_OR_LINE.lastIndex = 0;
+			if (/\s/.test(word)) {
+				out.add(start, end, word);
+				if (word.includes('\n')) before = undefined;
+			} else if (HINDI.test(word)) {
+				let at = start;
+				for (const { 0: typed, index: i } of word.matchAll(WORD_IN_UNICODE)) {
+					if (start + i > at) readWord(source, at, start + i, out);
+					out.add(start + i, (at = start + i + typed.length), typed);
+				}
+				if (at < end) readWord(source, at, end, out);
+				before = true;
+			} else if (LETTER_OR_LINE.test(word)) {
+				readWord(source, start, end, out);
+				before = false;
+			} else if (isUnicode(start)) out.add(start, end, word);
+			else readWord(source, start, end, out);
+		}
 	}
 	out.guesses = [...new Set(out.guesses)];
+	out.kept = [...words];
 	return out;
 }
 
 /** Everything between two spaces, letters and punctuation. Syllables never go past it. */
 function readWord(source: string, start: number, end: number, out: Result): void {
 	const literal = new Set<number>();
-	for (const { 0: signs, index } of source.slice(start, end).matchAll(IN_NUMBERS)) for (let i = 0; i < signs.length; i++) literal.add(start + index + i);
+	for (const { 0: signs, index } of source.slice(start, end).matchAll(TYPED_ELSEWHERE)) for (let i = 0; i < signs.length; i++) literal.add(start + index + i);
 	/** Only simple keys, and where each of them comes from. */
 	const keys: string[] = [];
 	const at: number[] = [];
 	for (let i = start; i < end; i++) {
 		const c = fontCharacter(source[i]!);
+		// A dash on its own is a dash. In a word it's दृ or कृ, as in दृष्टि.
+		if (/[–—]/.test(c) && (i === start || !isKey(source[i - 1])) && (i + 1 === end || !isKey(source[i + 1]))) literal.add(i);
 		for (const key of literal.has(i) ? c : SAME[c] ?? c) {
 			keys.push(key);
 			at.push(i);
@@ -262,14 +398,15 @@ function readWord(source: string, start: number, end: number, out: Result): void
 		guessed = true;
 	}
 
-	/** The word so far, in Unicode. */
+	/** The last of the word so far, in Unicode. */
 	let said = '';
+	const first = out.pieces.length;
 	let opens = false;
 	let i = 0;
 	const push = (from: number, text: string) => {
 		const piece = text.normalize('NFC');
 		out.add(at[from]!, at[i]!, piece);
-		said += piece;
+		said = (said + piece).slice(-NEAR);
 	};
 
 	while (i < keys.length) {
@@ -293,9 +430,7 @@ function readWord(source: string, start: number, end: number, out: Result): void
 			push(from, vowel + nasal);
 		} else if (c === '%') {
 			i++;
-			const word = said.slice(-NEAR);
-			const inside = LETTERS.has(keys[i] ?? '') && /\p{M}$|\p{L}$/u.test(word) && !LABEL.test(word);
-			push(from, inside || (!/[\d&-]/.test(keys[i] ?? '') && VISARGA.test(word)) ? 'ः' : ':');
+			push(from, (LETTERS.has(keys[i] ?? '') && VISARGA_INSIDE.test(said)) || (!/[\d&-]/.test(keys[i] ?? '') && VISARGA.test(said)) ? 'ः' : ':');
 		} else if (QUOTES[c]) {
 			i++;
 			const [open, close] = QUOTES[c];
@@ -308,12 +443,19 @@ function readWord(source: string, start: number, end: number, out: Result): void
 			push(from, '॥');
 		} else {
 			i++;
-			const text = PUNCTUATION[c] ?? SIGNS[c] ?? NASALS[c] ?? ({ z: LOW_R, Z: REPH, '+': NUKTA, '~': HALANT } as Record<string, string>)[c];
+			let sign = SIGNS[c];
+			while (sign && JOINED[sign]?.[keys[i] ?? '']) sign = JOINED[sign]![keys[i++]!];
+			const text = PUNCTUATION[c] ?? sign ?? NASALS[c] ?? ({ z: LOW_R, Z: REPH, '+': NUKTA, '~': HALANT } as Record<string, string>)[c];
 			if (!text && !/[0-9\u0900-\u097f\u200b-\u200d\ufeff]/.test(c)) out.missing(c);
 			push(from, text ?? c);
 		}
 	}
-	if (guessed) out.guesses.push(...said.split(/[^\p{L}\p{M}]+/u).filter((w) => /[शष]/.test(w)));
+	if (guessed)
+		out.guesses.push(
+			...textOf({ pieces: out.pieces.slice(first) })
+				.split(/[^\p{L}\p{M}]+/u)
+				.filter((w) => /[शष]/.test(w))
+		);
 
 	/** ॅ and ं on the same letter are drawn, and typed, for ँ. */
 	function isBindu(key: string): boolean {
@@ -344,7 +486,7 @@ function readWord(source: string, start: number, end: number, out: Result): void
 			for (; keys[i] === 'z'; i++) if (!cluster.endsWith(LOW_R)) cluster += LOW_R;
 			nukta();
 		};
-		for (;;) {
+		for (let letters = 0; letters < LONGEST; letters++) {
 			const c = keys[i] ?? '';
 			const letter = WHOLE[c] ?? HALF[c];
 			if (!letter) break;
@@ -422,6 +564,8 @@ const CONJUNCTS: [letters: string, whole: string, half: string][] = [
 /** Round letters, which take the wider forms of the r and the y below or beside them. */
 const ROUND = 'छटठडढ';
 const SIGN_KEYS: Record<string, string> = { ...invert(SIGNS), 'ो': 'ks', 'ौ': 'kS', 'ॉ': 'kW', 'ं': 'a', 'ँ': '¡', 'ः': '%' };
+/** Signs that stand alone, where a word was cut. */
+const LONE_KEYS: Record<string, string> = { ...SIGN_KEYS, [HALANT]: '~', [NUKTA]: '+', 'ि': 'f' };
 const VOWEL_KEYS: Record<string, string> = { ...invert(VOWELS), आ: 'vk', ई: 'bZ', ऐ: ',s', ऍ: ',W', ऑ: 'vkW', ओ: 'vks', औ: 'vkS', ॲ: 'vW' };
 const PUNCTUATION_KEYS: Record<string, string> = {
 	...invert(PUNCTUATION), '.': '-', '{': '¿', '॥': 'AA', ':': '%', "'": '*', '‘': '^', '’': '*', '“': 'ß', '”': 'Þ', '–': '&', '—': '&', '−': '&', '…': '---', '\u00a0': '\u00a0'
@@ -432,25 +576,31 @@ const DOTTED: Record<string, string> = {
 };
 
 const CONSONANT = `[\u0915-\u0939\u0958-\u095f]${NUKTA}?`;
-const SYLLABLE = new RegExp(`(${CONSONANT}(?:${HALANT}[${ZWNJ}${ZWJ}]?${CONSONANT})*)(${HALANT}[${ZWNJ}${ZWJ}]?)?([\u093e-\u094c]*)([\u0900-\u0903]*)`, 'y');
+const SYLLABLE = new RegExp(`(${CONSONANT}(?:${HALANT}[${ZWNJ}${ZWJ}]?${CONSONANT}){0,${LONGEST}})(${HALANT}[${ZWNJ}${ZWJ}]?)?([\u093e-\u094c]*)([\u0900-\u0903]*)`, 'y');
+
+/** A र or a य that goes below or beside the letter before it. */
+const LOW = new RegExp(`^${HALANT}[${ZWNJ}${ZWJ}]?([रय])(?!${NUKTA})`);
 
 export const HINDI = /[\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff]/;
 
-/** Digits, spaces and the signs Kruti Dev has too. Tabs keep their font: the dots that can lead up to one are drawn in it. */
-const isLoose = (c: string) => c !== '\t' && (/^[\s\d"\u200c\u200d]$/.test(c) || PUNCTUATION_KEYS[c] !== undefined);
+/** Digits, spaces and the signs Kruti Dev has too. */
+const isLoose = (c: string) => /^[\s\d"\u200c\u200d]$/.test(c) || PUNCTUATION_KEYS[c] !== undefined;
+const OTHER_LETTER = /(?![\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff])\p{L}/u;
 
 /**
  * Which characters of a line go with its Hindi, and so in Kruti Dev: 1 for each that does. Digits and punctuation go
- * with the word they touch, or else with what is before them: Class 10, (दिनांक 5).
+ * with the word they touch, or else with what is before them: Class 10, (दिनांक 5). Signs that Kruti Dev doesn't have need
+ * another font too, and ₹500 looks best in one. So do tabs, as the dots that can lead up to one are drawn in its font.
+ * `plain` is for text that has a single font, where only the ₹ itself is left out.
  */
-export function markHindi(line: string): Uint8Array {
+export function markHindi(line: string, plain = false): Uint8Array {
 	const marks = new Uint8Array(line.length);
 	let last: number | undefined;
 	/** Where the digits and punctuation in front of this character begin, if a space or nothing is before them. */
 	let loose = 0;
 	for (let i = 0; i < line.length; i++) {
 		const c = line[i]!;
-		const strong = HINDI.test(c) ? 1 : isLoose(c) ? undefined : 0;
+		const strong = HINDI.test(c) ? 1 : OTHER_LETTER.test(c) || (!plain && (c === '\t' || !isLoose(c))) ? 0 : undefined;
 		if (strong !== undefined) {
 			marks.fill(strong, last === undefined ? 0 : loose, i);
 			last = strong;
@@ -459,6 +609,12 @@ export function markHindi(line: string): Uint8Array {
 		if (/\s/.test(c)) loose = i + 1;
 		else if (strong !== undefined) loose = line.length;
 	}
+	if (plain)
+		for (let i = 0; i < line.length; i++) {
+			const c = line[i]!;
+			// The joiner in an emoji such as 👩‍🏫 stays with it.
+			if (marks[i] && !HINDI.test(c) && (!isLoose(c) || (c === ZWJ && !marks[i - 1]))) marks[i] = 0;
+		}
 	return marks;
 }
 
@@ -466,8 +622,8 @@ export function markHindi(line: string): Uint8Array {
 export function toKrutiDev(source: string): Converted {
 	const out = new Result();
 	for (const { 0: line, index } of source.matchAll(/[^\n]+|\n+/g)) {
-		// Lines with only numbers go with the Hindi around them.
-		const marks = [...line].every(isLoose) ? new Uint8Array(line.length).fill(1) : markHindi(line);
+		// Without other letters, such as in a row of amounts, a line goes with the Hindi around it.
+		const marks = OTHER_LETTER.test(line) ? markHindi(line, true) : new Uint8Array(line.length).fill(1);
 		for (let i = 0; i < line.length; ) {
 			let to = i;
 			while (to < line.length && marks[to] === marks[i]) to++;
@@ -503,11 +659,12 @@ function writePart(source: string, start: number, end: number, out: Result): voi
 			out.add(from, i, text);
 			continue;
 		}
-		let text = PUNCTUATION_KEYS[c] ?? SIGN_KEYS[c];
+		let text = PUNCTUATION_KEYS[c] ?? LONE_KEYS[c];
 		// A straight double quote opens at the start of a word and closes after one.
 		if (c === '"') text = isSpace(source[i - 1]) || /[([{]/.test(source[i - 1]!) ? 'ß' : 'Þ';
 		if (text === undefined && !/[\s0-9]/.test(c) && c !== ZWNJ && c !== ZWJ) {
-			const whole = graphemes(source.slice(i, Math.min(end, i + 32)))[0] ?? c;
+			// Only an emoji or a letter with accents is more than one character.
+			const whole = c < '\x80' && !(source.charCodeAt(i + 1) >= 0x300) ? c : graphemes(source.slice(i, Math.min(end, i + 32)))[0] ?? c;
 			out.missing(whole);
 			i += whole.length;
 			out.add(from, i, whole);
@@ -546,7 +703,7 @@ function writeSyllable([, letters, halant = '', vowels, marks]: RegExpExecArray,
 			// The dot goes after the half letter: D+ and [+k.
 			if (dotted) keys = keys.map((k) => k.replace(/^(.)/, '$1+')) as [string, string];
 			cluster = cluster.slice(cluster[1] === NUKTA ? 2 : 1);
-			const next = new RegExp(`^${HALANT}[${ZWNJ}${ZWJ}]?([रय])(?!${NUKTA})`).exec(cluster);
+			const next = LOW.exec(cluster);
 			if (next && (next[1] === 'र' || ROUND.includes(letter))) {
 				const round = ROUND.includes(letter);
 				const tail = next[1] === 'य' ? 'î' : round ? 'ª' : 'z';
