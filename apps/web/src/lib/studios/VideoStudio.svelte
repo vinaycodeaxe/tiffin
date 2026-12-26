@@ -179,12 +179,20 @@
 			progress = fraction;
 			if (message) status = message;
 		}
-		const hooks = { signal, onProgress: update };
+		/** Another tool can still be at work. Until it's done, the status says so. */
+		function waiting(message: UiMessage) {
+			update(0, uiLabel('Waiting for another task to finish…'));
+			return { signal, onProgress: update, onStart: () => update(0, message) };
+		}
 		try {
 			let file: TFile;
 			if (work.action === 'demo') {
-				update(0, uiLabel('Creating the demo recording…'));
-				const demo = await runWatched(tool, [], { action: 'demo' }, hooks);
+				const demo = await runWatched(
+					tool,
+					[],
+					{ action: 'demo' },
+					waiting(uiLabel('Creating the demo recording…'))
+				);
 				if (signal.aborted) return;
 				if (demo.length !== 1 || !demo[0]?.blob.size || !tool.produces.includes(demo[0].type))
 					throw new ToolError('No usable result was returned.');
@@ -192,19 +200,17 @@
 			} else file = work.file;
 
 			const compressed = work.action === 'compress';
-			update(
-				0,
-				compressed
-					? uiLabel('Compressing the reviewed copy…')
-					: 'edit' in work
-						? uiLabel('Starting export…')
-						: uiLabel('Checking the video and sound…')
-			);
 			const files = await runWatched(
 				tool,
 				[file],
 				'edit' in work ? { action: work.action, edit: work.edit } : { action: 'inspect' },
-				hooks
+				waiting(
+					compressed
+						? uiLabel('Compressing the reviewed copy…')
+						: 'edit' in work
+							? uiLabel('Starting export…')
+							: uiLabel('Checking the video and sound…')
+				)
 			);
 			if (signal.aborted) return;
 			const out = files[0];

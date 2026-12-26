@@ -26,6 +26,15 @@ describe('subtitles', () => {
 		expect(parseSubtitles(VTT)).toEqual([{ start: 1.5, end: 3, text: 'Hello' }]);
 	});
 
+	it('shows codes as their characters, and words in braces unless they are codes of SRT players', () => {
+		const words = (start: string, text: string) => parseSubtitles(`${start}00:00:01.000 --> 00:00:02.000\n${text}\n`).map((cue) => cue.text);
+		for (const start of ['WEBVTT\n\n', '1\n']) expect(words(start, 'Caf&eacute;, wait&hellip; it&#8217;s &lt;b&gt; &amp;amp; R&D')).toEqual(['Café, wait… it’s <b> &amp; R&D']);
+		expect(words('WEBVTT\n\n', '{\\an8}Type {\\bf hello} in C:{\\temp}')).toEqual(['Type {\\bf hello} in C:{\\temp}']);
+		expect(words('1\n', '{\\an8}{\\i1}Up{\\i0} {here}')).toEqual(['Up {here}']);
+		// A blank line inside the text doesn't end it.
+		expect(words('1\n', 'One\n\nTwo')).toEqual(['One\nTwo']);
+	});
+
 	it('finds what shows at a time, stacking overlaps', () => {
 		const cues = parseSubtitles(SRT);
 		expect(cueAt(cues, 0.5)).toBe('');

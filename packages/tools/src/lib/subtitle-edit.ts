@@ -3,6 +3,7 @@
  * This runs on the page and a file can be one long line, so every expression here has to take linear time.
  */
 import { phrase, ToolError, uiLabel, type UiMessage } from '@tiffin/core';
+import { decodeEntities } from './entities';
 
 export type SubtitleFormat = 'srt' | 'vtt';
 export interface EditCue {
@@ -74,12 +75,12 @@ function clock(sign: string | undefined, hours = '0', minutes = '0', seconds = '
 
 const NAMES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”' }));
 
-/** Characters written as codes, such as "&hellip;" or "&#8217;". WebVTT takes its names from HTML, and the browser knows all 2,231. */
+/** Characters written as codes, such as "&hellip;" or "&#8217;". WebVTT takes its names from HTML. A page knows all 2,231, a worker the usual ones. */
 function decode(text: string): string {
 	return text.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z][a-z\d]*));?/gi, (code: string, decimal?: string, hex?: string, name?: string) => {
 		if (name) {
 			const known = code.endsWith(';') ? NAMES.get(name) : undefined;
-			return known ?? (typeof VTTCue === 'undefined' ? code : new VTTCue(0, 1, code).getCueAsHTML().textContent || code);
+			return known ?? (typeof VTTCue === 'undefined' ? decodeEntities(code) : new VTTCue(0, 1, code).getCueAsHTML().textContent || code);
 		}
 		const number = decimal ? Number(decimal) : parseInt(hex!, 16);
 		// HTML reads these as the Windows characters that whoever wrote them had in mind.
@@ -120,9 +121,9 @@ function readVtt(source: string): string {
 /**
  * Reads what other programs choke on: missing blank lines or numbers, one-digit times, dots or commas in either
  * format, blank lines inside a cue, doubled line ends, and lines that end before they start (kept, so they can be
- * fixed).
+ * fixed). More than `most` lines are refused.
  */
-export function openSubtitles(source: string): SubtitleFile {
+export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 	const rows = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
 	// Some Windows programs double every line end, which leaves an empty line after each real one.
 	const spacing = rows.length > 3 && rows.every((row, i) => i % 2 === 0 || !row.trim()) ? 2 : 1;
@@ -169,7 +170,7 @@ export function openSubtitles(source: string): SubtitleFile {
 		if (time) {
 			const name = takeName(at);
 			close();
-			if (cues.length >= MAX_CUES) throw new ToolError(phrase('Use a file with up to {count} lines.', { count: MAX_CUES }));
+			if (cues.length >= most) throw new ToolError(phrase('Use a file with up to {count} lines.', { count: most }));
 			const settings = vtt ? time[11]?.trim() : '';
 			cues.push({
 				id: cues.length + 1,

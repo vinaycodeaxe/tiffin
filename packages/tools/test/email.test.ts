@@ -374,6 +374,8 @@ describe('links that go somewhere else than they say', () => {
 		['the end of a file name', 'https://mybank.example.html'],
 		['the real place as well', 'mybank.example (evil.example)'],
 		['a mail address', 'help@mybank.example'],
+		['a mail address with a stray dot', 'help.@mybank.example'],
+		['a folder before it', 'login/mybank.example, src/mybank.example'],
 		['a name before the real one', 'www.mybank.example@evil.example']
 	])('finds an address with %s', (_, text) => {
 		expect(elsewhere('https://evil.example/', text)).toBe('evil.example');
@@ -382,7 +384,7 @@ describe('links that go somewhere else than they say', () => {
 	it('knows the sites of banks, services and authorities, whatever they end in', () => {
 		const sites =
 			'onlinesbi.sbi bank.sbi BANK.SBI mabanque.bnpparibas home.barclays banco.bradesco home.saxo outlook.cloud.microsoft about.google forms.gle/abc repost.aws amazon.jobs connect.sncf global.toyota ' +
-			'gov.scot gov.wales gencat.cat be.brussels gov.taipei dnb.no DNB.NO posten.no posten.no/spor nav.no belarusbank.by onliner.by dr.dk rte.ie 20min.ch 10086.cn 1177.se u.ae a.co/d/abc';
+			'gov.scot gov.wales gencat.cat be.brussels gov.taipei dnb.no DNB.NO posten.no posten.no/spor nav.no belarusbank.by onliner.by dr.dk rte.ie 20min.ch 10086.cn 1177.se u.ae a.co/d/abc maib.md retail.maib.md 999.md';
 		for (const site of sites.split(' ')) {
 			expect(elsewhere('https://evil.example/', site), site).toBe('evil.example');
 			expect(elsewhere(`https://www.${site}`, site), site).toBeUndefined();
@@ -400,7 +402,8 @@ describe('links that go somewhere else than they say', () => {
 		const microsoft = (to: string) => `https://nam02.safelinks.protection.outlook.com/?url=${encodeURIComponent(to)}&data=05%7C01%7C&sdata=a%3D&reserved=0`;
 		const proofpoint = (to: string) => `https://urldefense.com/v3/__${to}__;Iw!!abc!def$`;
 		const older = (to: string) => `https://urldefense.proofpoint.com/v2/url?u=${encodeURIComponent(to).replaceAll('-', '%2D').replaceAll('_', '%5F').replaceAll('%2F', '_').replaceAll('%', '-')}&d=Dw&e=`;
-		for (const filter of [microsoft, proofpoint, older, (to: string) => microsoft(proofpoint(to))]) {
+		const barracuda = (to: string) => `https://linkprotect.cudasvc.com/url?a=${encodeURIComponent(to)}&c=E,1,5bEVim247z1fGh&typo=1`;
+		for (const filter of [microsoft, proofpoint, older, barracuda, (to: string) => microsoft(proofpoint(to))]) {
 			const link = filter('https://www.my-bank.example/a_b?c=1');
 			for (const text of ['www.my-bank.example', 'https://my-bank.example/a_b', link]) expect(elsewhere(link, text), link).toBeUndefined();
 			expect(elsewhere(filter('https://evil.example/www.my-bank.example'), 'www.my-bank.example'), link).toBe('evil.example');
@@ -411,7 +414,9 @@ describe('links that go somewhere else than they say', () => {
 		for (const [link, host] of [
 			[microsoft('https://www.mybank.example/').replace('.com/', '.com.evil.example/'), 'nam02.safelinks.protection.outlook.com.evil.example'], ['https://evil.example/?url=https://www.mybank.example/', 'evil.example'],
 			[microsoft('javascript:run()'), 'nam02.safelinks.protection.outlook.com'], [`${microsoft('https://www.mybank.example/')}&URL=https://evil.example/`, 'nam02.safelinks.protection.outlook.com'],
-			[proofpoint('https://www.my*bank.example/'), 'urldefense.com'], ['https://urldefense.com/v3/?__https://www.mybank.example/__;', 'urldefense.com']
+			[proofpoint('https://www.my*bank.example/'), 'urldefense.com'], ['https://urldefense.com/v3/?__https://www.mybank.example/__;', 'urldefense.com'],
+			// Mimecast's and Cisco's have an address in them that anyone can change.
+			['https://protect-eu.mimecast.com/s/AbC?domain=mybank.example', 'protect-eu.mimecast.com'], ['https://secure-web.cisco.com/1aB/https%3A%2F%2Fwww.mybank.example', 'secure-web.cisco.com']
 		] as const) expect(elsewhere(link, 'www.mybank.example'), link).toBe(host);
 	});
 
@@ -434,6 +439,7 @@ describe('links that go somewhere else than they say', () => {
 		const ordinary = [
 			'Read more', 'S.Kumar at 9.30am', 'Save ₹1,200.50 (e.g. today)', 'Sale@50% off', 'Read our terms.Learn more', 'terms.In case of doubt', 'OFFER.CLICK HERE', 'today.AI can help',
 			'Invoice.pdf', 'Meeting recording.mp4', 'contacts.vcf', 'IMG_2031.heic', 'photos.zip', 'holiday.mov', 'notes.md', 'setup.sh', 'main.py', 'app.apk', 'Learn ASP.NET', 'Node.js 26', 'com.example.app',
+			'@mamaearth.in', 'Follow us (@mamaearth.in)', 'src/main.rs', 'crates/core/src/lib.rs:42', 'Changed lib/Parser.pm', 'docs/orange.md',
 			'Book with Dr.Rao', 'Call Dr.De Souza', 'ABC Technologies Pvt.Ltd', 'Govt.of India', 'M.G.Road', 'Sr.No 12', 'Rs.in lakhs', '1200 sq.ft.in Baner', 'Mon.to Fri', '10.am to 5.pm', '9.30 a.m.to 5 p.m.', 'B.Tech, B.COM and Ph.D.', 'B.Sc.IT admissions', 'B.Tech.in CSE', 'Class.VI', 'Booking.ID',
 			'डॉ.राव से मिलें', 'और जानें।यहाँ', 'திரு.குமார்', 'আরও জানুন।এখানে', 'مزید پڑھیں۔یہاں', 'اقرأ المزيد.هنا', '詳しくは。こちら', '了解更多。点击这里', 'https://で始まる', '자세히 보기.여기', 'อ่านเพิ่มเติม.ที่นี่',
 			'Sr.no', 'Sr.No/Date', 'REF.NO.', 'order.no', 'MOBILE.NO', 'Prod.by Dr.Dre', 'mfd.by', '100 sq.km', 'bal.cr', 'terms.Google may', 'parcel.DHL will', 'IT-отдел', 'PDF.Со скидкой',

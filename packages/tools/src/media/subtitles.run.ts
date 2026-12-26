@@ -3,6 +3,7 @@ import type { VideoSample } from 'mediabunny';
 import { captionFonts, drawCaption, textDraws, type CaptionStyle } from '../lib/captions';
 import { createCanvas, ctx2d } from '../lib/image';
 import { CONTAINERS, containerFor, openMedia, transcode } from '../lib/media';
+import { decodeSubtitles } from '../lib/subtitle-edit';
 import { cueAt, isSubtitleFile, parseSubtitles, type Cue } from '../lib/subtitles';
 import { makeFile, str, u8Part } from '../lib/util';
 
@@ -35,7 +36,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			ctx.log(phrase('No subtitles for “{name}” — skipped.', { name: v.name }));
 			continue;
 		}
-		const cues: Cue[] = parseSubtitles(await sub.blob.text());
+		const cues: Cue[] = parseSubtitles(decodeSubtitles(new Uint8Array(await sub.blob.arrayBuffer())).text);
 		if (!cues.length) throw new ToolError(
 			phrase('No subtitles found in “{name}”.', { name: sub.name }),
 			'Use an .srt or .vtt file with timed lines.'

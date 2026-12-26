@@ -323,6 +323,12 @@ const OWN = new Set(
 		'abudhabi africa alsace amsterdam asia barcelona bayern bcn berlin boston brussels bzh capetown cat cologne corsica cymru dubai durban eus frl gal gent hamburg istanbul joburg koeln krd kyoto london madrid melbourne ' +
 		'miami moscow nagoya nrw nyc okinawa osaka paris quebec ruhr saarland scot stockholm swiss sydney taipei tatar tirol tokyo vegas vlaanderen wales wien yokohama zuerich').split(' ')
 );
+/** Banks and other well-known sites in Moldova, whose ending is that of a Markdown file. */
+const MOLDOVA =
+	/^(?:[\w-]+\.){0,3}(?:999|bcr|comertbank|ecb|energbank|eximbank|fincombank|maib|micb|moldcell|moldtelecom|orange|otpbank|point|posta|premierenergy|procreditbank|victoriabank)\.md$/i;
+/** Source code in a folder for it, as in "src/main.rs" and "lib/Parser.pm". */
+const SOURCE_FOLDER = /(?:^|[\s"'`(])(?:[\w.@-]+\/){0,9}(?:src|libs?|apps?|bin|cmd|crates|docs?|examples|include|internal|packages|pkg|scripts|spec|tests?|tools)\/(?:[\w.@-]+\/){0,9}$/;
+const SOURCE_FILE = /\.(?:cc|la|md|mk|ml|mm|pl|pm|ps|rs|sc|so|st|tf)$/i;
 /** What can come before a country's code, as in sbi.co.in. */
 const SECOND = /^(?:co|com|net|org|gov|edu|ac|nic|bank|gob|gouv|or|ne|go)$/i;
 /** Codes that are also words a sentence can start with, in some language written in Latin letters, or units and the like. */
@@ -356,7 +362,7 @@ function isSite(word: string, next: string, whole: boolean): boolean {
 	const known = ending.toLowerCase();
 	const second = labels.length > 1 && SECOND.test(labels.at(-1)!);
 	const own = OWN.has(known);
-	const country = COUNTRIES.has(known) || (second && /^(?:md|sh|py)$/.test(known));
+	const country = COUNTRIES.has(known) || (second && /^(?:md|sh|py)$/.test(known)) || MOLDOVA.test(word);
 	if (!labels.length || (!country && !own && !ENDINGS.has(known) && !known.startsWith('xn--'))) return false;
 	const name = labels.at(second ? -2 : -1)!;
 	const wordy = known === 'in' || WORDS.has(known);
@@ -407,6 +413,10 @@ function named(text: string, edges: readonly number[] = []): Named[] {
 		if (from < done) continue;
 		let to = from + word.length;
 		const parts = word.split('@');
+		const sign = text[from - 1];
+		// "@shop.in" is somebody's name on a social network.
+		if (sign === '@' && parts.length === 1 && !/[^\s("'“‘:,;|/·•–—-]/.test(text[from - 2] ?? ' ')) continue;
+		if (sign === '/' && SOURCE_FILE.test(word) && SOURCE_FOLDER.test(text.slice(Math.max(0, from - 200), from))) continue;
 		const last = parts.length - 1;
 		const dot = from + word.lastIndexOf('.');
 		const whole = !edges.some((edge) => edge === dot || edge === dot + 1);
@@ -440,7 +450,10 @@ function recipients(link: string): string[] {
 	return [decoded(pathname), ...copies].join(' ').toLowerCase().split(/[\s<>()[\]"',;:]+/).filter((person) => person.includes('@') && siteOf(mailHost(person)));
 }
 
-/** What a link was before a company's mail filter, Microsoft's or Proofpoint's, sent it through its own site. */
+/**
+ * What a link was before a company's mail filter, Microsoft's, Proofpoint's or Barracuda's, sent it through its own site.
+ * Mimecast and Cisco write an address in theirs too, but anyone can change that without changing where the link goes.
+ */
 function unfiltered(link: string): string {
 	if (!URL.canParse(link)) return link;
 	const { hostname, href, pathname, searchParams } = new URL(link);
@@ -451,6 +464,7 @@ function unfiltered(link: string): string {
 	};
 	let inner: string | undefined;
 	if (/^[\w-]+\.safelinks\.protection\.outlook\.com$/.test(hostname)) inner = only('url');
+	if (hostname === 'linkprotect.cudasvc.com' && pathname === '/url') inner = only('a');
 	// Without a "*" in the name of the site, which stands for a letter that is written elsewhere.
 	if (hostname === 'urldefense.com') inner = /^https?:\/\/[^/]+\/v3\/__(https?:\/+[^/?#*]+?)(?:[/?#].*)?__;/i.exec(href)?.[1];
 	if (hostname === 'urldefense.proofpoint.com' && pathname === '/v2/url') inner = decoded(only('u').replaceAll('-', '%').replaceAll('_', '/'));

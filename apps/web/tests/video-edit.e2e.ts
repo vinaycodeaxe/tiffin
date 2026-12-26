@@ -979,6 +979,28 @@ test.describe('fail closed', () => {
 			await expect(button(page, 'Download video')).toHaveCount(0);
 		});
 	}
+	test('says that it waits while another tool is still at work', async ({ page }) => {
+		await stubWorkers(
+			page,
+			`if (self.VideoEncoder) VideoEncoder.isConfigSupported = () => new Promise(() => {});`
+		);
+		await page.goto('tools/compress-video');
+		await pick(page).setInputFiles(file(clip()));
+		await button(page, 'Compress video').click();
+		await expect(button(page, 'Cancel')).toBeVisible();
+		// Leaving that page doesn't stop it.
+		await page.evaluate(() => {
+			const link = document.body.appendChild(document.createElement('a'));
+			link.href = location.pathname.replace('compress-video', 'screen-recording-redactor');
+			link.click();
+		});
+		await expect(guide(page)).toBeVisible();
+		await pick(page).setInputFiles(file(clip()));
+		await expect(page.getByText('Waiting for another task to finish…')).toBeVisible();
+		await button(page, 'Cancel').click();
+		await expect(page.getByText('Cancelled. Nothing was saved.')).toBeVisible();
+	});
+
 	test('cancel terminates a stalled encoder and clear removes the preview', async ({ page }) => {
 		await stubWorkers(
 			page,
