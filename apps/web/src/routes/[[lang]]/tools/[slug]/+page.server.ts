@@ -252,7 +252,21 @@ const related: Record<string, string[]> = {
 		'calc.units',
 		'calc.cgpa'
 	],
-	'text.typing': ['text.count', 'utility.timer', 'text.handwriting', 'text.repetition'],
+	'text.krutidev': [
+		'office.doc-to-docx',
+		'text.typing',
+		'image.ocr',
+		'office.word-to-pdf',
+		'ai.translate',
+		'text.unicode'
+	],
+	'text.typing': [
+		'text.count',
+		'text.krutidev',
+		'utility.timer',
+		'text.handwriting',
+		'text.repetition'
+	],
 	'text.handwriting': [
 		'text.markdown',
 		'text.styled',
@@ -891,6 +905,7 @@ const related: Record<string, string[]> = {
 		'text.typing'
 	],
 	'text.unicode': [
+		'text.krutidev',
 		'image.gif-frames',
 		'media.visualiser',
 		'text.count',
@@ -944,6 +959,13 @@ const related: Record<string, string[]> = {
 		'pdf.to-text'
 	],
 	'pdf.ocr': ['pdf.resume', 'pdf.to-text', 'pdf.compress', 'utility.application', 'pdf.to-word'],
+	'office.doc-to-docx': [
+		'office.word-to-pdf',
+		'office.compress',
+		'office.compare-word',
+		'office.to-markdown',
+		'text.krutidev'
+	],
 	'office.word-to-pdf': [
 		'office.compare-word',
 		'office.to-markdown',

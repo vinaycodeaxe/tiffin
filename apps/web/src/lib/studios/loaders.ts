@@ -147,6 +147,7 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	'text-list': () => import('./publishing/TextList.svelte'),
 	notepad: () => import('./writing/Notepad.svelte'),
 	grammar: () => import('./writing/Grammar.svelte'),
+	krutidev: () => import('./writing/KrutiDev.svelte'),
 	timestamp: () => import('./TimestampStudio.svelte'),
 	cron: () => import('./CronStudio.svelte'),
 	base: () => import('./BaseStudio.svelte'),

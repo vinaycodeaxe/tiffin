@@ -1,4 +1,4 @@
-import type { ToolMeta } from '@tiffin/core';
+import { OFFICE_TYPES, type ToolMeta } from '@tiffin/core';
 import { CASE_MODES } from '../lib/case-modes';
 import { defineTool } from '../lib/util';
 
@@ -66,6 +66,35 @@ export const typing = defineTool({
 		faq: [
 			{ q: 'Which Hindi keyboard does it need?', a: 'Any that types Unicode Devanagari, such as InScript or a phonetic input method. Older font-based layouts like Kruti Dev type different characters, so they won’t match.' },
 			{ q: 'How is net speed worked out?', a: 'Gross speed is key presses ÷ 5 ÷ minutes. Net speed takes off one word for each mistake: a wrong, missed or extra word.' }
+		]
+	}
+});
+
+export const krutiDev = defineTool({
+	...textStudio,
+	id: 'text.krutidev',
+	title: 'Kruti Dev and Unicode converter',
+	summary: 'Turn Hindi typed in Kruti Dev into Unicode, or back. Word files keep their layout.',
+	keywords: ['kruti dev to unicode', 'unicode to kruti dev', 'krutidev', 'kruti dev 010', 'devlys', 'devlys 010', 'hindi font converter', 'font converter', 'hindi converter', 'mangal converter', 'legacy hindi font', 'कृतिदेव', 'कृति देव', 'यूनिकोड', 'हिंदी फॉन्ट'],
+	icon: 'languages',
+	ui: 'krutidev',
+	accepts: ['text/plain', OFFICE_TYPES.docx, OFFICE_TYPES.docm, OFFICE_TYPES.dotx, OFFICE_TYPES.dotm],
+	produces: ['text/plain', OFFICE_TYPES.docx],
+	seo: {
+		title: 'Kruti Dev to Unicode and Unicode to Kruti Dev converter',
+		answer: 'Paste Hindi typed in Kruti Dev 010 and get Unicode text that shows as Hindi on every device, or go the other way. In a Word file, only the parts in the old font change: English, tables and layout stay as they are.',
+		steps: ['Paste your text, or open a Word (.docx) or text file.', 'Check the result. Mark English words or other parts that should stay as they are.', 'Copy the text, or download the converted file.'],
+		limits: [
+			'Covers Kruti Dev 010 and 011 and DevLys 010 and 040, in all their styles. Other versions, and fonts such as Chanakya, have other layouts, so they’re left alone.',
+			'Pasted text doesn’t say which font it had, and Kruti Dev uses the same letters as English. Tiffin points out likely English, but only you can be sure. A Word file does say it.',
+			'Some signs look the same in Kruti Dev: the colon and the visarga, and श and ष typed with Word’s curly quotes. The words around them decide, so check those.',
+			'Kruti Dev text only looks right where that font is installed. Tiffin doesn’t include it.',
+			'Word files in .docx format up to 50 MB, and text up to 300,000 characters. Convert an old .doc file with DOC to DOCX first.'
+		],
+		faq: [
+			{ q: 'Why does my text look like “Hkkjr ljdkj”?', a: 'It was typed in Kruti Dev, a font that draws Hindi letters in place of English ones. Without the font you see the English letters. “Hkkjr ljdkj” is “भारत सरकार”.' },
+			{ q: 'Which font does the Word file use afterwards?', a: 'Nirmala UI, which comes with Windows, unless you choose Mangal or Noto Sans Devanagari. The letters are set a little smaller, because Kruti Dev draws them small for their size.' },
+			{ q: 'Can I still edit the text?', a: 'Yes. It becomes ordinary Hindi text that you can edit, search and send. In Word, tables, headers, footnotes and tracked changes stay where they were.' }
 		]
 	}
 });

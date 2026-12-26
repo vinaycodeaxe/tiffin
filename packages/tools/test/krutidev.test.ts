@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { findAddresses, textOf, toKrutiDev, toUnicode } from '../src/lib/krutidev';
+import { findAddresses, findEnglish, textOf, toKrutiDev, toUnicode } from '../src/lib/krutidev';
 
 const nfc = (text: string) => text.normalize('NFC');
 const hindi = (text: string, keep?: string[]) => textOf(toUnicode(text, keep));
-const kruti = (text: string, keep?: string[]) => textOf(toKrutiDev(text, keep));
+const kruti = (text: string) => textOf(toKrutiDev(text));
 
 /**
  * What each code draws, read by eye from Kruti Dev 010 (regular, bold, italic and bold italic, from the Bihar Public
@@ -97,14 +97,30 @@ describe('Kruti Dev to Unicode', () => {
 	it('leaves chosen words and what the font can’t draw alone, and says what it couldn’t read', () => {
 		const text = 'Email % home.police@rajasthan.gov.in ij HkstsaA rki 40° × 2 ₹ 500';
 		expect(findAddresses(text)).toEqual(['home.police@rajasthan.gov.in']);
-		const { pieces, unknown, latin } = toUnicode(text, ['Email', ...findAddresses(text)]);
+		const { pieces, unknown } = toUnicode(text, ['Email', ...findAddresses(text)]);
 		expect(textOf({ pieces })).toBe('Email : home.police@rajasthan.gov.in पर भेजें। ताप 40° × 2 ₹ 500');
 		expect([...unknown]).toEqual([['°', 1], ['×', 1], ['₹', 1]]);
-		expect(latin).toEqual([]);
-		// Words that make no sense in the old font are pointed out, not guessed at. A kept word is a whole word.
-		expect(toUnicode('Email Ref dk;kZy; LfFkfr').latin).toEqual(['Email', 'Ref']);
+		// A kept word is a whole word.
 		expect(hindi('No Nou', ['No'])).toBe('No छवन');
 		expect(hindi('पहले से यूनिकोड Hkkjr\n\ttSls')).toBe('पहले से यूनिकोड भारत\n\tजैसे');
+	});
+
+	it('leaves the signs in numbers alone that Kruti Dev would draw as letters', () => {
+		expect(hindi('jkf\'k 12,500.00 vkSj Rs- 1,04,300/- fnukad 5/12/2026 10:30 cts')).toBe('राशि 12,500.00 और त्े. 1,04,300/- दिनांक 5/12/2026 10:30 बजे'.replace('त्े', 'ते'));
+		// Its own signs still count, and 0 is how many people type the sign after ए in एम॰ए॰.
+		expect(hindi('12]500-00 26-12-2026 10%30 2025&26 ,e0,0 iznku fd,')).toBe('12,500.00 26.12.2026 10:30 2025-26 एम0ए0 प्रदान किए');
+	});
+
+	it('finds phrases that are probably English', () => {
+		expect(findEnglish('uke jke dqekj] Name of the Officer dk uke ¼RTI Act, 2005½ ds rgr PDF ;k GST@PAN dkMZ\nTerms & Conditions ykxw gSaA')).toEqual(['Name of the Officer', 'RTI Act,', 'PDF', 'GST', 'PAN', 'Terms & Conditions']);
+		expect(findEnglish('B.Ed. ikB~;Øe WhatsApp lewg Order No. 12/2026 dated fnukad')).toEqual(['B.Ed.', 'WhatsApp', 'Order No. 12/2026 dated']);
+		expect(findEnglish('Email RTI', ['RTI'])).toEqual(['Email']);
+		const english = 'Government India Department Secretary Office School website portal online Google Aadhaar Account Number Computer Operator Form Total Class English Science Principal Teacher District Collector Rajasthan Lucknow Private Limited Company Report Meeting Annexure Sharma Singh Gupta Kumar RTI GST MGNREGA'.split(' ');
+		expect(english.filter((word) => !findEnglish(word).length)).toEqual(['Aadhaar']);
+		// Hindi is made of the same letters. These are words from orders by two governments.
+		const order = `jkT; ljdkj }kjk fu.kZ; fy;k x;k gS fd leLr foHkkxk/;{k] lEHkkxh; vk;qDr ,oa ftyk dysDVj vius v/khuLFk dk;kZy;ksa esa dk;Zjr deZpkfj;ksa dh lwph rqjUr miyC/k djkosaA bl lEcU/k esa iwoZ esa tkjh funsZ'kksa dk
+			ikyu lqfuf'pr fd;k tkos rFkk vuqikyuk fjiksVZ bl foHkkx dks fnukad 26&12&2026 rd vfuok;Z :i ls fHktokbZ tkos in ij fu;qfDr ds fy, ,e0,0 ikl gksuk t:jh gS vkSj mez 40 o"kZ ls vf/kd u gksA jke dqekj dks lewg [k ds in dk osru feysxk`;
+		expect(findEnglish(order)).toEqual([]);
 	});
 
 	it('gives each piece its place in the source', () => {
@@ -118,7 +134,11 @@ describe('Kruti Dev to Unicode', () => {
 	it('stays quick with long and senseless text', () => {
 		const started = performance.now();
 		hindi('dk;kZy; '.repeat(50_000));
-		for (const c of 'fkZ~+z\'’"%^') hindi(c.repeat(30_000));
+		for (const c of 'fkZ~+z\'’"%^,.&') {
+			hindi(c.repeat(30_000));
+			hindi(`1${c}`.repeat(15_000));
+			findEnglish(`a${c}`.repeat(15_000));
+		}
 		expect(performance.now() - started).toBeLessThan(5_000);
 	});
 });
@@ -143,13 +163,20 @@ describe('Unicode to Kruti Dev', () => {
 
 	it('moves punctuation and digits to the keys that draw them', () => {
 		expect(kruti('“भारत”, ‘हिन्दी’; (१२३) 45/67 - है? म.प्र. = + { } • ÷ : ।॥ ॰')).toBe('ßHkkjrÞ] ^fgUnh*( ¼ƒ„…½ 45@67 & gS\\ e-iz- ¾ $ ¿ À Û » % AAA ñ');
-		expect(kruti('"एक" ("दो") don\'t')).toBe('ß,dÞ ¼ßnksÞ½ don*t');
+		expect(kruti('"एक" ("दो") don\'t')).toBe('ß,dÞ ¼ßnksÞ½ don\'t');
 	});
 
 	it('keeps what the font has no letters for, and says so', () => {
 		const { pieces, unknown } = toKrutiDev('50% ₹ ॐ ABC [क] 👩‍🏫');
 		expect(textOf({ pieces })).toBe('50% ₹ ॐ ABC [d] 👩‍🏫');
-		expect([...unknown.keys()]).toEqual(['%', '₹', 'ॐ', 'A', 'B', 'C', '[', ']', '👩‍🏫']);
-		expect(kruti('ईमेल: a.b@c.in पर', ['a.b@c.in'])).toBe('bZesy% a.b@c.in ij');
+		expect([...unknown.keys()]).toEqual(['%', '₹', 'ॐ', '[', ']', '👩‍🏫']);
+	});
+
+	it('leaves English as it is, with the numbers and signs that touch it', () => {
+		// It needs another font anyway. A line with only a number goes with the Hindi.
+		const { pieces, unknown } = toKrutiDev('ईमेल: a.b@c.in पर, WhatsApp-समूह (Class 10, दिनांक 5.) No. 12/26.\n26.12.2026\nRs. 5');
+		expect(textOf({ pieces })).toBe('bZesy% a.b@c.in ij] WhatsApp-lewg (Class 10, fnukad 5-½ No. 12/26.\n26-12-2026\nRs. 5');
+		expect([...unknown]).toEqual([]);
+		for (const [i, piece] of pieces.entries()) expect(piece.from).toBe(i ? pieces[i - 1]!.to : 0);
 	});
 });

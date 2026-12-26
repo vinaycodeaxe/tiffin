@@ -6,6 +6,12 @@
  */
 import { graphemes } from './wrap';
 
+/** What the result is in. */
+export type Direction = 'unicode' | 'krutidev';
+export const KRUTI_DEV = 'Kruti Dev 010';
+/** Fonts for Unicode Hindi. Every Windows since 8 has the first, and the last is free. */
+export const HINDI_FONTS = ['Nirmala UI', 'Mangal', 'Noto Sans Devanagari'] as const;
+
 const HALANT = '\u094d';
 const NUKTA = '\u093c';
 const LOW_R = `${HALANT}र`;
@@ -26,8 +32,6 @@ export interface Converted {
 	unknown: Map<string, number>;
 	/** Words where a curly quote was read as श or ष from the letters around it. */
 	guesses: string[];
-	/** Words that make no sense as Kruti Dev, so they may be English. */
-	latin: string[];
 }
 
 export const textOf = ({ pieces }: Pick<Converted, 'pieces'>): string => pieces.map((p) => p.text).join('');
@@ -120,6 +124,69 @@ const LABEL = /(?:[ाीूेैोौंँ]|नाम|विषय|दिन
 const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.(?:in|com|org|net|edu|gov|co|info|nic)\b|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:gov\.in|nic\.in|co\.in|org\.in|ac\.in|com)\b/gi;
 export const findAddresses = (text: string): string[] => [...new Set(text.match(ADDRESS) ?? [])];
 
+/** Signs in numbers that were typed in another font. In Kruti Dev, 12,500.00 would draw 12ए500ण्00. But ch0,0 is बी0ए0. */
+const IN_NUMBERS = /(?<=\d)[./](?=\d)|(?<=\d)\/-(?![\w-])|(?<=\d),(?=\d{2,3}(?!\d))|(?<=(?<!\d)\d{1,2}):(?=\d{2}(?!\d))/g;
+
+/**
+ * Pairs of letters that tell English from Hindi typed in Kruti Dev: how much more often each is in the one than in the
+ * other, from 3 for English to -3. Counted in Tiffin's own texts in both languages. ^ and $ are where a word starts and ends.
+ */
+const PAIRS = new Map(
+	(
+		[
+			[3, 'Co Pa ^C ^E ^G ^P ^R ^S ^T ^U ^W ^a ^h ^s ^w ab ag ak am as av ay ce ci co di ea ec ee el em en ep er ev ff gi gn ic ie im in io it iv m$ mb me mo mp na nd ne ng ni nt oc om on oo ov ow pa pl po pp pt ra re ri rm ro rt sh ss ta te ti tt um un ve we'],
+			[2, 'Re al ar at ct de ed et ex ge hi ho il ip li ll lo lu ma mi n$ nc no ol op or ot ou pe pi pr ry si sp t$ to ul ut'],
+			[1, '^A ac ad an ca ch d$ e$ es g$ he is la le ns se st th tr ts ur'],
+			[-1, '^d ^e ^f ^g ^i ^l ^u ds fe gs h$ i$ iz k$ ld ls ok rk ud us x$'],
+			[-2, 'M$ V$ ^V ^j ^v ^y a$ ax ek fu ik iu kd kh km ks ml sa sf sy u$ ys'],
+			[-3, 'A$ Dl Fk Hk LV Ld Lr MZ Mk Ms Nk Qk Sd Sj VS VZ Vh Vj Vk Vs Z$ ^x aA aM aV bV bZ cj cn dS dZ dh dj dk dq fM fV fc fd fg fj gS gj gk gq hA hd hj iS ih ij iw j$ jd jg jh jk jr js kA kF kS kV kW kZ kb kf kj kk ko kr ku kx ky lh lj lk oh pk pq qd qy rh rj sA sD sL sM sV sd sj sr sx tk uh uk uq vk vu wj wy xk xs xz yh yk yr yu yx zk']
+		] as const
+	).flatMap(([points, pairs]) => pairs.split(' ').map((pair) => [pair, points] as const))
+);
+
+/** 2 for a word that is English, 0 for one in Kruti Dev, and 1 for what could be either, such as “in” (पद) or a number. */
+function looksEnglish(word: string): 0 | 1 | 2 {
+	// Kruti Dev has letters on the other signs, and on these ones in the middle of a word.
+	if (!/^[("]*(?:\w+(?:[.,/&-]+\w+)*(?:'(?:s|t|d|m|re|ll|ve))?[.,;:!?)"%/-]*)?$/i.test(word) || /[a-z],\w/i.test(word)) return 0;
+	const parts = word.match(/[a-z]+/gi);
+	if (!parts) return 1;
+	// Hardly any Hindi word is typed in capitals only, and none ends in a half letter.
+	if (parts.some((part) => /^[A-Z]{2,}$/.test(part) && part !== 'AA') || /[a-z]{2}\.$/i.test(word)) return 2;
+	let points = 0;
+	for (const part of parts) if (part.length > 1) for (let i = -1; i < part.length; i++) points += PAIRS.get(`${part[i] ?? '^'}${part[i + 1] ?? '$'}`) ?? 0;
+	const longest = Math.max(...parts.map((part) => part.length));
+	return points >= 4 && longest > 2 ? 2 : points >= (longest > 3 ? 2 : 0) ? 1 : 0;
+}
+
+/** Phrases in a text in Kruti Dev that are probably English. Both are Latin letters, so only a person can be sure. */
+export function findEnglish(source: string, keep: readonly string[] = []): string[] {
+	const found = new Set<string>();
+	for (const part of split(source, keep)) {
+		if (part.kept) continue;
+		for (const line of source.slice(part.from, part.to).split(/[\r\n]+/)) {
+			let from = -1;
+			let to = 0;
+			const add = () => {
+				if (from >= 0) found.add(line.slice(from, to));
+				from = -1;
+			};
+			let end = 0;
+			// Kruti Dev's own comma, slash, brackets and quotes can touch an English word. They end a phrase.
+			for (const { 0: word, index } of line.matchAll(/[^\s\]@\\¼½^*Þß]+/g)) {
+				if (line.slice(end, index).trim()) add();
+				end = index + word.length;
+				const sure = word === '&' ? 1 : looksEnglish(word);
+				if (!sure) add();
+				if (sure !== 2) continue;
+				if (from < 0) from = index;
+				to = end;
+			}
+			add();
+		}
+	}
+	return [...found];
+}
+
 /** The parts of a text that stay as they are: every whole occurrence of the words to keep. */
 function split(source: string, keep: readonly string[]): { from: number; to: number; kept: boolean }[] {
 	const parts: { from: number; to: number; kept: boolean }[] = [];
@@ -143,7 +210,6 @@ class Result implements Converted {
 	pieces: Piece[] = [];
 	unknown = new Map<string, number>();
 	guesses: string[] = [];
-	latin: string[] = [];
 
 	add(from: number, to: number, text: string): void {
 		this.pieces.push({ from, to, text });
@@ -169,18 +235,19 @@ export function toUnicode(source: string, keep: readonly string[] = []): Convert
 			}
 	}
 	out.guesses = [...new Set(out.guesses)];
-	out.latin = [...new Set(out.latin)];
 	return out;
 }
 
 /** Everything between two spaces, letters and punctuation. Syllables never go past it. */
 function readWord(source: string, start: number, end: number, out: Result): void {
+	const literal = new Set<number>();
+	for (const { 0: signs, index } of source.slice(start, end).matchAll(IN_NUMBERS)) for (let i = 0; i < signs.length; i++) literal.add(start + index + i);
 	/** Only simple keys, and where each of them comes from. */
 	const keys: string[] = [];
 	const at: number[] = [];
 	for (let i = start; i < end; i++) {
 		const c = fontCharacter(source[i]!);
-		for (const key of SAME[c] ?? c) {
+		for (const key of literal.has(i) ? c : SAME[c] ?? c) {
 			keys.push(key);
 			at.push(i);
 		}
@@ -197,7 +264,6 @@ function readWord(source: string, start: number, end: number, out: Result): void
 
 	/** The word so far, in Unicode. */
 	let said = '';
-	let odd = false;
 	let opens = false;
 	let i = 0;
 	const push = (from: number, text: string) => {
@@ -209,11 +275,11 @@ function readWord(source: string, start: number, end: number, out: Result): void
 	while (i < keys.length) {
 		const from = i;
 		const c = keys[i]!;
-		if (c === 'f' || WHOLE[c] || HALF[c]) {
-			const letter = readLetter();
-			odd ||= letter.odd;
-			push(from, letter.text);
-		} else if (VOWELS[c]) {
+		if (literal.has(at[i]!)) {
+			i++;
+			push(from, c);
+		} else if (c === 'f' || WHOLE[c] || HALF[c]) push(from, readLetter());
+		else if (VOWELS[c]) {
 			let vowel = VOWELS[c];
 			let nasal = '';
 			for (i++; ; i++) {
@@ -243,16 +309,11 @@ function readWord(source: string, start: number, end: number, out: Result): void
 		} else {
 			i++;
 			const text = PUNCTUATION[c] ?? SIGNS[c] ?? NASALS[c] ?? ({ z: LOW_R, Z: REPH, '+': NUKTA, '~': HALANT } as Record<string, string>)[c];
-			// A sign with no letter to sit on.
-			if (text && !PUNCTUATION[c]) odd = true;
 			if (!text && !/[0-9\u0900-\u097f\u200b-\u200d\ufeff]/.test(c)) out.missing(c);
 			push(from, text ?? c);
 		}
 	}
-	const word = source.slice(start, end);
 	if (guessed) out.guesses.push(...said.split(/[^\p{L}\p{M}]+/u).filter((w) => /[शष]/.test(w)));
-	const plain = word.replace(/^[^a-z]+|[^a-z]+$/gi, '');
-	if (odd && plain.length > 1 && /^[a-z]+(?:[.'-][a-z]+)*$/i.test(plain)) out.latin.push(plain);
 
 	/** ॅ and ं on the same letter are drawn, and typed, for ँ. */
 	function isBindu(key: string): boolean {
@@ -262,7 +323,7 @@ function readWord(source: string, start: number, end: number, out: Result): void
 	}
 
 	/** A consonant with everything that belongs to it, put in the order Unicode has. */
-	function readLetter(): { text: string; odd: boolean } {
+	function readLetter(): string {
 		let reph = false;
 		let nasal = '';
 		// The short i is typed before the letters that are spoken before it.
@@ -308,7 +369,7 @@ function readWord(source: string, start: number, end: number, out: Result): void
 			while (keys[i] === '~') i++;
 			cluster += HALANT + (c === 'Ú' ? ZWJ : '');
 		}
-		if (!cluster) return { text: `ि${nasal}`, odd: true };
+		if (!cluster) return `ि${nasal}`;
 
 		const half = open && HALF[keys[i - 1] ?? ''] !== undefined;
 		let vowel = early ? 'ि' : '';
@@ -342,8 +403,7 @@ function readWord(source: string, start: number, end: number, out: Result): void
 			if (vowel) complete();
 		}
 		if (reph || nasal) complete();
-		// The short i can also be typed between two letters that share it.
-		return { text: `${reph ? REPH : ''}${cluster}${vowel}${nasal}`, odd: half && open && keys[i] !== 'f' };
+		return `${reph ? REPH : ''}${cluster}${vowel}${nasal}`;
 	}
 }
 
@@ -374,11 +434,52 @@ const DOTTED: Record<string, string> = {
 const CONSONANT = `[\u0915-\u0939\u0958-\u095f]${NUKTA}?`;
 const SYLLABLE = new RegExp(`(${CONSONANT}(?:${HALANT}[${ZWNJ}${ZWJ}]?${CONSONANT})*)(${HALANT}[${ZWNJ}${ZWJ}]?)?([\u093e-\u094c]*)([\u0900-\u0903]*)`, 'y');
 
-export function toKrutiDev(source: string, keep: readonly string[] = []): Converted {
+export const HINDI = /[\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff]/;
+
+/** Digits, spaces and the signs Kruti Dev has too. Tabs keep their font: the dots that can lead up to one are drawn in it. */
+const isLoose = (c: string) => c !== '\t' && (/^[\s\d"\u200c\u200d]$/.test(c) || PUNCTUATION_KEYS[c] !== undefined);
+
+/**
+ * Which characters of a line go with its Hindi, and so in Kruti Dev: 1 for each that does. Digits and punctuation go
+ * with the word they touch, or else with what is before them: Class 10, (दिनांक 5).
+ */
+export function markHindi(line: string): Uint8Array {
+	const marks = new Uint8Array(line.length);
+	let last: number | undefined;
+	/** Where the digits and punctuation in front of this character begin, if a space or nothing is before them. */
+	let loose = 0;
+	for (let i = 0; i < line.length; i++) {
+		const c = line[i]!;
+		const strong = HINDI.test(c) ? 1 : isLoose(c) ? undefined : 0;
+		if (strong !== undefined) {
+			marks.fill(strong, last === undefined ? 0 : loose, i);
+			last = strong;
+		}
+		marks[i] = strong ?? last ?? 0;
+		if (/\s/.test(c)) loose = i + 1;
+		else if (strong !== undefined) loose = line.length;
+	}
+	return marks;
+}
+
+/** English stays as it is, with the punctuation that touches it: it needs another font anyway. */
+export function toKrutiDev(source: string): Converted {
 	const out = new Result();
-	for (const { from, to, kept } of split(source, keep)) {
-		if (kept) out.add(from, to, source.slice(from, to));
-		else writePart(source, from, to, out);
+	for (const { 0: line, index } of source.matchAll(/[^\n]+|\n+/g)) {
+		// Lines with only numbers go with the Hindi around them.
+		const marks = [...line].every(isLoose) ? new Uint8Array(line.length).fill(1) : markHindi(line);
+		for (let i = 0; i < line.length; ) {
+			let to = i;
+			while (to < line.length && marks[to] === marks[i]) to++;
+			if (marks[i]) writePart(source, index + i, index + to, out);
+			else {
+				const part = line.slice(i, to);
+				out.add(index + i, index + to, part);
+				// A sign with no English word around it, such as % or ₹, is missing.
+				for (const word of part.split(/\s+/)) if (!/\p{L}/u.test(word)) for (const c of graphemes(word)) if (!isLoose(c)) out.missing(c);
+			}
+			i = to;
+		}
 	}
 	return out;
 }

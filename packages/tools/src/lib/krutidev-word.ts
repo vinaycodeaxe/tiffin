@@ -5,14 +5,10 @@
  */
 import { ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8 } from 'fflate';
-import { toKrutiDev, toUnicode, type Converted } from './krutidev';
+import { HINDI, KRUTI_DEV, markHindi, toKrutiDev, toUnicode, type Converted, type Direction } from './krutidev';
 import { openOffice, packOffice, type OfficeAdvice } from './office-package';
 import { at as child, childrenOf, elements, parseXml, type Xml } from './ooxml';
 
-export type Direction = 'unicode' | 'krutidev';
-
-export const HINDI_FONTS = ['Nirmala UI', 'Mangal', 'Noto Sans Devanagari'] as const;
-export const KRUTI_DEV = 'Kruti Dev 010';
 /**
  * Kruti Dev draws the same letters smaller: क is 0.516 of the size high, and 0.622 in Noto Sans Devanagari. The words are
  * narrower too, though only by 8%. Between the two, 14 points become 12, which is also how people pair the fonts.
@@ -305,7 +301,6 @@ interface Paragraph {
 
 const WORD = /[^\s]+/g;
 const countWords = (text: string) => text.match(WORD)?.length ?? 0;
-const DEVANAGARI = /[\u0900-\u097f\ua8e0-\ua8ff\u1cd0-\u1cff]/;
 
 class WordConverter {
 	readonly report: WordReport = { words: 0, left: [], unchecked: [], unknown: [], guesses: [], sample: '', drawings: false };
@@ -506,7 +501,7 @@ class WordConverter {
 		const text = run.items.map((item) => item.text).join('');
 		const words = countWords(text);
 		if (!words) return;
-		const font = (DEVANAGARI.test(text) ? run.look.cs : run.look.ascii) ?? '';
+		const font = (HINDI.test(text) ? run.look.cs : run.look.ascii) ?? '';
 		if (fontLayout(font) === 'unchecked') this.unchecked.add(font);
 		if (font) this.left.set(font, (this.left.get(font) ?? 0) + words);
 	}
@@ -556,27 +551,11 @@ class WordConverter {
 	private kruti(runs: Run[], xml: string, w: string, edits: Edits): string {
 		const all = runs.flatMap((run) => run.items.filter((item) => item.kind === 'text' && item.tag !== 'sym').map((item) => ({ run, item })));
 		const source = all.map(({ item }) => item.text).join('');
-		if (!DEVANAGARI.test(source)) {
+		if (!HINDI.test(source)) {
 			for (const run of runs) this.count(run);
 			return source;
 		}
-		// Digits and punctuation go with the word they touch, or else with what is before them: 50%, (दिनांक 5).
-		const hindi = new Uint8Array(source.length);
-		let last: number | undefined;
-		/** Where the digits and punctuation in front of this character begin, if a space or nothing is before them. */
-		let loose = 0;
-		for (let i = 0; i < source.length; i++) {
-			const c = source[i]!;
-			// Tabs keep their font: the dots that can lead up to one are drawn in it.
-			const strong = DEVANAGARI.test(c) ? 1 : c !== '\t' && /[\s\d.,;:!?()'"‘’“”\-–—/=+…\u200c\u200d]/.test(c) ? undefined : 0;
-			if (strong !== undefined) {
-				hindi.fill(strong, last === undefined ? 0 : loose, i);
-				last = strong;
-			}
-			hindi[i] = strong ?? last ?? 0;
-			if (/\s/.test(c)) loose = i + 1;
-			else if (strong !== undefined) loose = source.length;
-		}
+		const hindi = markHindi(source);
 		const result: { from: number; to: number; text: string }[] = [];
 		for (let i = 0; i < source.length; ) {
 			let to = i;
