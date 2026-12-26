@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Μη καθορισμένο: μηδενικό κόστος",
 	"Undefined: zero price": "Μη καθορισμένη: μηδενική τιμή",
 	"Under 10 MB for GitHub Free.": "Κάτω από 10 MB για το GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "Στο πεδίο «Έτοιμες ρυθμίσεις», επιλέξτε «Ίδια pixel, αλλαγή μόνο του DPI» και εισάγετε τον αριθμό. Σε JPG ή PNG η εικόνα μένει ακριβώς η ίδια. Αλλάζει μόνο το DPI που γράφεται στο αρχείο.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "Στο πεδίο «Έτοιμες ρυθμίσεις», επιλέξτε «Ίδια pixel, αλλαγή μόνο του DPI» και εισάγετε τον αριθμό. Σε JPG ή PNG η εικόνα μένει ακριβώς η ίδια. Το αποθηκευμένο αντίγραφο δεν περιέχει στοιχεία τοποθεσίας και κάμερας.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "Στο πεδίο «Αποθήκευση ως», επιλέξτε «JPG για προσαρμοσμένη φόρμα». Εισάγετε το πλάτος και το ύψος από την προκήρυξή σας και μετά 10 και 20 για εύρος 10–20 KB.",
 	"Underline": "Υπογράμμιση",
 	"Underscore (correct_horse)": "Κάτω παύλα (correct_horse)",

@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Не определено: нулевая стоимость",
 	"Undefined: zero price": "Не определено: нулевая цена",
 	"Under 10 MB for GitHub Free.": "Менее 10 МБ для GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "В поле «Готовые настройки» выберите «Те же пиксели, изменить только DPI» и введите число. Изображение в JPG или PNG остаётся точно таким же. Меняется только DPI, записанный в файле.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "В поле «Готовые настройки» выберите «Те же пиксели, изменить только DPI» и введите число. Изображение в JPG или PNG остаётся точно таким же. В сохранённой копии нет данных о месте съёмки и камере.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "В поле «Сохранить как» выберите «JPG для вашей анкеты». Введите ширину и высоту из вашего объявления, затем 10 и 20 для диапазона 10–20 KB.",
 	"Underline": "Подчёркивание",
 	"Underscore (correct_horse)": "Подчёркивание (correct_horse)",

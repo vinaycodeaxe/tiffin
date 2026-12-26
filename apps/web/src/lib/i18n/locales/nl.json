@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Niet gedefinieerd: nulkosten",
 	"Undefined: zero price": "Niet gedefinieerd: nulprijs",
 	"Under 10 MB for GitHub Free.": "Kleiner dan 10 MB voor GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "Kies bij ‘Voorinstelling’ voor ‘Zelfde pixels, alleen de DPI wijzigen’ en voer het getal in. Het beeld van een JPG of PNG blijft exact gelijk. Alleen de DPI die in het bestand staat, verandert.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "Kies bij ‘Voorinstelling’ voor ‘Zelfde pixels, alleen de DPI wijzigen’ en voer het getal in. Het beeld van een JPG of PNG blijft exact gelijk. In de opgeslagen kopie staan geen locatie- en cameragegevens.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "Kies bij ‘Opslaan als’ voor ‘JPG voor je eigen formulier’. Voer de breedte en hoogte uit je instructies in en daarna 10 en 20 voor een bereik van 10–20 KB.",
 	"Underline": "Onderstreping",
 	"Underscore (correct_horse)": "Onderstrepingsteken (correct_horse)",

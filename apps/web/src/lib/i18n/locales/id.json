@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Tak didefinisikan: biaya nol",
 	"Undefined: zero price": "Tak terdefinisi: harga nol",
 	"Under 10 MB for GitHub Free.": "Di bawah 10 MB untuk GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "Di “Prasetel”, pilih “Piksel sama, hanya ubah DPI” dan masukkan angkanya. Gambar JPG atau PNG tetap sama persis. Hanya DPI yang tertulis dalam berkas yang berubah.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "Di “Prasetel”, pilih “Piksel sama, hanya ubah DPI” dan masukkan angkanya. Gambar JPG atau PNG tetap sama persis. Salinan yang disimpan tidak menyertakan detail lokasi dan kamera.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "Di “Simpan sebagai”, pilih “JPG untuk formulir kustom”. Masukkan lebar dan tinggi dari pemberitahuan Anda, lalu 10 dan 20 untuk rentang 10–20 KB.",
 	"Underline": "Garis bawah",
 	"Underscore (correct_horse)": "Garis bawah (correct_horse)",

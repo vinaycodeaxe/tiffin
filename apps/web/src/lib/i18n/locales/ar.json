@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "غير معرّف: صفر التكلفة",
 	"Undefined: zero price": "غير معرّف: سعر صفري",
 	"Under 10 MB for GitHub Free.": "الحجم أقل من 10 ميغابايت ليناسب GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "في «الإعدادات الجاهزة»، اختر «البكسلات نفسها مع تغيير DPI فقط» وأدخل الرقم. تبقى صورة JPG أو PNG كما هي تمامًا. لا تتغيّر إلا قيمة DPI المكتوبة في الملف.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "في «الإعدادات الجاهزة»، اختر «البكسلات نفسها مع تغيير DPI فقط» وأدخل الرقم. تبقى صورة JPG أو PNG كما هي تمامًا. لا تتضمّن النسخة المحفوظة بيانات الموقع والكاميرا.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "في «حفظ باسم»، اختر «صورة JPG لاستمارة مخصّصة». أدخل العرض والارتفاع المذكورين في الإعلان، ثم 10 و20 لنطاق 10–20 KB.",
 	"Underline": "تسطير",
 	"Underscore (correct_horse)": "شرطة سفلية (correct_horse)",

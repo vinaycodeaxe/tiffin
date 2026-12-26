@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "غیر متعین: صفر لاگت",
 	"Undefined: zero price": "غیر متعین: صفر قیمت",
 	"Under 10 MB for GitHub Free.": "GitHub Free کے لیے 10 ایم بی سے کم۔",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "”تیار ترتیبات“ میں ”پکسل وہی، صرف DPI بدلیں“ منتخب کریں اور عدد درج کریں۔ JPG یا PNG کی تصویر بالکل وہی رہتی ہے۔ صرف فائل میں لکھا DPI بدلتا ہے۔",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "”تیار ترتیبات“ میں ”پکسل وہی، صرف DPI بدلیں“ منتخب کریں اور عدد درج کریں۔ JPG یا PNG کی تصویر بالکل وہی رہتی ہے۔ محفوظ کی گئی نقل میں مقام اور کیمرے کی معلومات شامل نہیں ہوتیں۔",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "”اس طرح محفوظ کریں“ کے تحت ”حسب ضرورت فارم JPG“ منتخب کریں۔ اپنے نوٹس کے مطابق چوڑائی اور اونچائی درج کریں، پھر 10–20 KB کی حد کے لیے 10 اور 20 درج کریں۔",
 	"Underline": "انڈر لائن",
 	"Underscore (correct_horse)": "انڈر سکور (correct_horse)",

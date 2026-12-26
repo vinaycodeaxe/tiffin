@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Sin definir: coste cero",
 	"Undefined: zero price": "Indefinido: precio cero",
 	"Under 10 MB for GitHub Free.": "Menos de 10 MB para GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "En «Preajuste», elige «Mismos píxeles, cambiar solo los DPI» y escribe el número. La imagen de un JPG o PNG queda exactamente igual. Solo cambian los DPI escritos en el archivo.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "En «Preajuste», elige «Mismos píxeles, cambiar solo los DPI» y escribe el número. La imagen de un JPG o PNG queda exactamente igual. La copia guardada no incluye la ubicación ni los datos de la cámara.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "En «Guardar como», elige «JPG a medida para formulario». Escribe el ancho y el alto que indique tu convocatoria y después 10 y 20 para un intervalo de 10–20 KB.",
 	"Underline": "Subrayado",
 	"Underscore (correct_horse)": "Guion bajo (correct_horse)",

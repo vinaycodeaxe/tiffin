@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "未定义: 成本为零",
 	"Undefined: zero price": "未定义: 价格为零",
 	"Under 10 MB for GitHub Free.": "小于 GitHub Free 的 10 MB 限制。",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "在“预设”中选择“像素不变，仅更改 DPI”，然后输入数值。JPG 或 PNG 的画面完全不变，只有文件中写入的 DPI 会改变。",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "在“预设”中选择“像素不变，仅更改 DPI”，然后输入数值。JPG 或 PNG 的画面完全不变。保存的副本不包含位置和相机信息。",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "在“另存为”中选择“自定义申请表 JPG”。输入通知中的宽度和高度；如果范围是 10–20 KB，再输入 10 和 20。",
 	"Underline": "下划线",
 	"Underscore (correct_horse)": "下划线 (correct_horse)",

@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Undefiniert: Null Kosten",
 	"Undefined: zero price": "Undefiniert: Nullpreis",
 	"Under 10 MB for GitHub Free.": "Unter 10 MB für GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "Wählen Sie unter „Voreinstellung“ die Option „Gleiche Pixel, nur DPI ändern“ und geben Sie die Zahl ein. Bei JPG und PNG bleibt das Bild exakt gleich. Nur der DPI-Wert in der Datei ändert sich.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "Wählen Sie unter „Voreinstellung“ die Option „Gleiche Pixel, nur DPI ändern“ und geben Sie die Zahl ein. Bei JPG und PNG bleibt das Bild exakt gleich. Die gespeicherte Kopie enthält keine Angaben zu Standort und Kamera.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "Wählen Sie unter „Speichern unter“ die Option „JPG für Ihr Formular“. Geben Sie Breite und Höhe aus Ihrer Ausschreibung ein und dann 10 und 20 für einen Bereich von 10–20 KB.",
 	"Underline": "Unterstrichen",
 	"Underscore (correct_horse)": "Unterstrich (correct_horse)",

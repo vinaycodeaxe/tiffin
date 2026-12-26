@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "నిర్వచించబడలేదు: సున్నా ఖర్చు",
 	"Undefined: zero price": "నిర్వచించబడలేదు: సున్నా ధర",
 	"Under 10 MB for GitHub Free.": "GitHub Free కోసం 10 MB కంటే తక్కువ.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "“ప్రీసెట్” కింద “పిక్సెల్‌లు అవే, DPI మాత్రమే మార్చండి” ఎంచుకుని, సంఖ్యను నమోదు చేయండి. JPG లేదా PNG చిత్రం ఉన్నది ఉన్నట్టే ఉంటుంది. ఫైల్‌లో రాసిన DPI మాత్రమే మారుతుంది.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "“ప్రీసెట్” కింద “పిక్సెల్‌లు అవే, DPI మాత్రమే మార్చండి” ఎంచుకుని, సంఖ్యను నమోదు చేయండి. JPG లేదా PNG చిత్రం ఉన్నది ఉన్నట్టే ఉంటుంది. సేవ్ చేసిన కాపీలో లొకేషన్, కెమెరా వివరాలు ఉండవు.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "“ఇలా సేవ్ చేయండి” కింద “మీ ఫారమ్‌కు సరిపోయే JPG” ఎంచుకోండి. మీ నోటిఫికేషన్‌లోని వెడల్పు, ఎత్తు నమోదు చేసి, 10–20 KB పరిధికి 10, 20 నమోదు చేయండి.",
 	"Underline": "అండర్‌లైన్",
 	"Underscore (correct_horse)": "అండర్‌స్కోర్ (correct_horse)",

@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Tanımsız: maliyet sıfır",
 	"Undefined: zero price": "Tanımsız: fiyat sıfır",
 	"Under 10 MB for GitHub Free.": "GitHub Free için 10 MB’tan küçük.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "“Hazır ayar” altında “Pikseller aynı, yalnızca DPI değişir” seçeneğini seçin ve değeri girin. JPG veya PNG görüntüsü birebir aynı kalır. Yalnızca dosyada yazılı DPI değeri değişir.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "“Hazır ayar” altında “Pikseller aynı, yalnızca DPI değişir” seçeneğini seçin ve değeri girin. JPG veya PNG görüntüsü birebir aynı kalır. Kaydedilen kopyada konum ve kamera bilgileri bulunmaz.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "“Farklı kaydet” altında “Özel form JPG” seçeneğini belirleyin. Duyurunuzdaki genişlik ve yüksekliği, ardından 10–20 KB aralığı için 10 ve 20 değerlerini girin.",
 	"Underline": "Altı çizili",
 	"Underscore (correct_horse)": "Alt çizgi (correct_horse)",

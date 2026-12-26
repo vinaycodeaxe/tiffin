@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "வரையறுக்கப்படாதது: பூஜ்ஜிய செலவு",
 	"Undefined: zero price": "வரையறுக்கப்படாதது: பூஜ்ஜிய விலை",
 	"Under 10 MB for GitHub Free.": "GitHub Free திட்டத்திற்கு 10 MB-க்கும் குறைவு.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "“முன்னமைவு” பகுதியில் “அதே பிக்சல்கள், DPI ஐ மட்டும் மாற்று” என்பதைத் தேர்ந்தெடுத்து, எண்ணை உள்ளிடவும். JPG அல்லது PNG படம் துளியும் மாறாது. கோப்பில் எழுதப்பட்ட DPI மட்டுமே மாறும்.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "“முன்னமைவு” பகுதியில் “அதே பிக்சல்கள், DPI ஐ மட்டும் மாற்று” என்பதைத் தேர்ந்தெடுத்து, எண்ணை உள்ளிடவும். JPG அல்லது PNG படம் துளியும் மாறாது. சேமிக்கும் நகலில் இருப்பிடமும் கேமரா விவரங்களும் இருக்காது.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "“இவ்வாறு சேமி” என்பதில் “தனிப்பயன் படிவம் JPG” என்பதைத் தேர்ந்தெடுக்கவும். உங்கள் அறிவிப்பில் உள்ள அகலத்தையும் உயரத்தையும் உள்ளிட்டு, பின்னர் 10–20 KB வரம்புக்கு 10 மற்றும் 20 ஐ உள்ளிடவும்.",
 	"Underline": "அடிக்கோடு",
 	"Underscore (correct_horse)": "அடிக்கோடு (correct_horse)",

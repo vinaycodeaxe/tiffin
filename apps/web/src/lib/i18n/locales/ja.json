@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "未定義:ゼロコスト",
 	"Undefined: zero price": "未定義:ゼロ価格",
 	"Under 10 MB for GitHub Free.": "GitHub Free 向けの 10 MB 未満です。",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "「プリセット」で「ピクセルはそのまま、DPI だけ変更」を選び、数値を入力します。JPG や PNG の画像はまったく変わりません。変わるのは、ファイルに記録された DPI だけです。",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "「プリセット」で「ピクセルはそのまま、DPI だけ変更」を選び、数値を入力します。JPG や PNG の画像はまったく変わりません。保存したコピーには、位置情報やカメラの情報は含まれません。",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "「保存形式」で「カスタムフォーム JPG」を選択します。案内に記載された幅と高さを入力し、10–20 KB の範囲なら 10 と 20 を入力します。",
 	"Underline": "下線",
 	"Underscore (correct_horse)": "アンダースコア (correct_horse)",

@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "Không xác định: chi phí bằng 0",
 	"Undefined: zero price": "Không xác định: giá bằng 0",
 	"Under 10 MB for GitHub Free.": "Dưới 10 MB cho GitHub Free.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "Ở mục “Định sẵn”, chọn “Giữ nguyên pixel, chỉ đổi DPI” rồi nhập con số. Hình ảnh trong JPG hoặc PNG giữ nguyên hoàn toàn. Chỉ có DPI ghi trong tệp thay đổi.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "Ở mục “Định sẵn”, chọn “Giữ nguyên pixel, chỉ đổi DPI” rồi nhập con số. Hình ảnh trong JPG hoặc PNG giữ nguyên hoàn toàn. Bản đã lưu không kèm vị trí và thông tin máy ảnh.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "Trong “Lưu thành”, chọn “JPG theo biểu mẫu tùy chỉnh”. Nhập chiều rộng và chiều cao theo thông báo của bạn, rồi nhập 10 và 20 cho khoảng 10–20 KB.",
 	"Underline": "Gạch chân",
 	"Underscore (correct_horse)": "Gạch dưới (correct_horse)",

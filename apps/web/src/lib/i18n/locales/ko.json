@@ -10374,7 +10374,7 @@
 	"Undefined: zero cost": "정의되지 않음: 원가 0",
 	"Undefined: zero price": "정의되지 않음: 가격 0",
 	"Under 10 MB for GitHub Free.": "GitHub Free에 맞는 10 MB 미만입니다.",
-	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.": "‘미리 설정’에서 ‘픽셀은 그대로, DPI만 변경’을 선택하고 숫자를 입력하세요. JPG와 PNG의 이미지는 그대로 유지되고 파일에 기록된 DPI만 바뀝니다.",
+	"Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.": "‘미리 설정’에서 ‘픽셀은 그대로, DPI만 변경’을 선택하고 숫자를 입력하세요. JPG와 PNG의 이미지는 그대로 유지됩니다. 저장한 사본에는 위치와 카메라 정보가 포함되지 않습니다.",
 	"Under Save as, choose “Custom form JPG”. Enter the width and height from your notice, then 10 and 20 for a 10–20 KB range.": "‘저장 형식’에서 ‘사용자 정의 양식 JPG’를 선택하세요. 공고문에 나온 너비와 높이를 입력한 다음, 10–20 KB 범위라면 10과 20을 입력하세요.",
 	"Underline": "밑줄",
 	"Underscore (correct_horse)": "언더스코어 (correct_horse)",
