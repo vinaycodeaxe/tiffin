@@ -84,7 +84,7 @@ describe('biodata pages', () => {
 		const [title, name, group, birth, email] = language === 'hi'
 			? ['P: बायोडाटा', 'H1: आशा वर्मा', 'H2: व्यक्तिगत जानकारी', 'P: जन्म तिथि: 14 मार्च 1998', 'P: ईमेल: verma.family@example.com']
 			: ['P: Biodata', 'H1: Asha Verma', 'H2: Personal details', 'P: Date of birth: 14 March 1998', 'P: Email: verma.family@example.com'];
-		expect(tagged.filter((line) => line !== 'Figure: ').slice(0, 5)).toEqual(['P: ॥ श्री गणेशाय नमः ॥', title, name, group, birth]);
+		expect(tagged.filter((line) => line !== 'Figure:').slice(0, 5)).toEqual(['P: ॥ श्री गणेशाय नमः ॥', title, name, group, birth]);
 		expect(tagged).toContain(email);
 		expect(links).toEqual(['tel:+910000000000', 'mailto:verma.family@example.com']);
 		expect(languages).toContain(language);

@@ -4,7 +4,7 @@ import type { PrintedBiodata, PrintedRow } from './biodata';
 import { borderArt } from './biodata-art';
 import { biodataSizes, MUTED, RATIO, rowStyle, type BiodataLook } from './biodata-pages';
 import {
-	halves, pageArt, pageNumbers, photoRun, sideBySide, singleLines, twips, wordColour, wordFile, wordFont, wordRuns, wordTab, type Docx, type PaintPng, type WordPhoto
+	halves, loadDocx, pageArt, pageNumbers, photoRun, sideBySide, singleLines, twips, wordColour, wordFile, wordFont, wordRuns, wordTab, type PaintPng, type WordPhoto
 } from './document-docx';
 import { SOFT, tint } from './document-text';
 import type { Measure } from './typeset';
@@ -21,7 +21,7 @@ export interface BiodataWord {
 }
 
 export async function biodataDocx(biodata: PrintedBiodata, o: BiodataWord, fonts: Measure, paint: PaintPng): Promise<Blob> {
-	const d: Docx = await import('docx');
+	const d = await loadDocx();
 	const { look, tight, photo } = o;
 	const { design, colour } = look;
 	const sizes = biodataSizes(design, tight, look.tall);

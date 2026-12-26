@@ -22,7 +22,7 @@ export async function readPdf(data: Uint8Array) {
 		type Node = { role?: string; type?: string; id?: string; children?: Node[] };
 		const text = (node: Node): string => (node.type === 'content' ? (texts.get(node.id!) ?? '') : (node.children ?? []).map(text).join(''));
 		const walk = (node: Node) => {
-			if (/^(H\d|P|LI|Figure)$/.test(node.role ?? '')) tagged.push(`${node.role}: ${text(node).replace(/ +/g, ' ').trim()}`);
+			if (/^(H\d|P|LI|Figure)$/.test(node.role ?? '')) tagged.push(`${node.role}: ${text(node).replace(/ +/g, ' ').trim()}`.trim());
 			else node.children?.forEach(walk);
 		};
 		const tree = (await page.getStructTree()) as Node | null;

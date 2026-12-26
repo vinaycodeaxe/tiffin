@@ -58,7 +58,7 @@ const GROUPS = {
 	own: ['', '']
 } satisfies Record<string, [string, string]>;
 export type GroupKey = keyof typeof GROUPS;
-const groupKeys = Object.keys(GROUPS) as GroupKey[];
+export const groupKeys = Object.keys(GROUPS) as GroupKey[];
 
 /** What a new biodata starts with. Religion, community, caste and horoscope are only there once they're added. */
 const START: Record<Exclude<GroupKey, 'own'>, FieldKey[]> = {

@@ -7,6 +7,8 @@ import { svgPath } from './page-art';
 import { rowLines, type Measure, type PathMark, type SetPage, type Span, type Type } from './typeset';
 
 export type Docx = typeof import('docx');
+/** The library itself, also to have it before going offline. */
+export const loadDocx = (): Promise<Docx> => import('docx');
 
 /** Word measures in twentieths of a point, and text in half points. */
 export const twips = (points: number) => Math.round(points * 20);

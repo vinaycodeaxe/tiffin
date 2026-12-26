@@ -1,7 +1,7 @@
 /** A resume as a Word file, in the same design as its pages. */
 import type { IParagraphOptions, IRunOptions, Paragraph, Table } from 'docx';
 import {
-	halves, pageArt, pageNumbers, photoRun, sideBySide, singleLines, twips, wordColour, wordFile, wordRow, wordRuns, wordTab, type Docx, type PaintPng, type WordPhoto
+	halves, loadDocx, pageArt, pageNumbers, photoRun, sideBySide, singleLines, twips, wordColour, wordFile, wordRow, wordRuns, wordTab, type PaintPng, type WordPhoto
 } from './document-docx';
 import { INK, linked, SOFT, tint, type Prose } from './document-text';
 import type { PrintedEntry, PrintedResume, PrintedSection, SectionKind } from './resume';
@@ -22,7 +22,7 @@ export interface ResumeWord {
 const NARROW: SectionKind[] = ['skills', 'languages', 'certificates'];
 
 export async function resumeDocx(resume: PrintedResume, o: ResumeWord, fonts: Measure, paint: PaintPng): Promise<Blob> {
-	const d: Docx = await import('docx');
+	const d = await loadDocx();
 	const { look, tight, photo } = o;
 	const { design, colour } = look;
 	const sizes = resumeSizes(design, tight, look.tall);
