@@ -15,7 +15,12 @@ export const run: RunFn = (files, params, ctx) => {
 			if (!pictures.length) return [document];
 			ctx.log(phrase('{count} picture(s) are in the images folder of the ZIP.', { count: pictures.length }));
 			// They may well end up on the web, in a README for example.
-			const images = await Promise.all(pictures.map(({ name, data }) => withoutMetadata(makeFile(`images/${name}`, sniffMime(data.subarray(0, 512), name), u8Part(data)))));
+			const images = await Promise.all(
+				pictures.map(async ({ name, data }) => {
+					const picture = makeFile(`images/${name}`, sniffMime(data.subarray(0, 512), name), u8Part(data));
+					return (await withoutMetadata(picture)) ?? picture;
+				})
+			);
 			const zip = await writeZip([document, ...images], { level: 'auto' });
 			return [makeFile(renameFile(file.name, { ext: 'zip' }), 'application/zip', zip)];
 		},

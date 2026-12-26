@@ -18,7 +18,7 @@ import { bool, makeFile, num, str, throwIfAborted } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
 	const f = files[0]!;
-	/** What's handed back when a new copy would be no better. */
+	/** What's handed back when a new copy would be no better, if the photo can be passed on. */
 	const kept = await withoutMetadata(f);
 	const bitmap = await decodeImage(f, ctx.device);
 	const { width: sourceWidth, height: sourceHeight } = bitmap;
@@ -44,7 +44,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const target = max * 1000;
 		const limit = `${max} KB`;
 		if (lowest > target) throw new ToolError('Leave more room between the minimum and the maximum.');
-		const fits = scale === 1 && f.type === FORMAT_MIME[format] && kept.blob.size >= lowest && kept.blob.size <= target;
+		const fits = kept && scale === 1 && f.type === FORMAT_MIME[format] && kept.blob.size >= lowest && kept.blob.size <= target;
 		if (min && fits) {
 			ctx.log('Already between the minimum and the maximum — kept the original.');
 			return [kept];
@@ -105,7 +105,7 @@ export const run: RunFn = async (files, params, ctx) => {
 			else if (quality < 100) ctx.log(phrase('No quality lands between {min} and {max} KB. The closest below is {size}. Allow a wider range or change the max width slightly.', { min, max, size }));
 			else if (scale < 1) ctx.log(phrase('At full quality this is only {size}. Raise the max width, which made the picture smaller.', { size }));
 			else ctx.log(phrase('At full quality this is only {size}: the picture is too small for a {min} KB minimum. Use a larger original photo or scan. Enlarging this one would add no detail.', { size, min }));
-		} else if (kept.blob.size < lowest && f.type === FORMAT_MIME[format] && scale === 1)
+		} else if (kept && kept.blob.size < lowest && f.type === FORMAT_MIME[format] && scale === 1)
 			ctx.log(
 				format === 'png'
 					? 'Packed less tightly to reach the minimum. The picture is exactly the same.'
@@ -117,7 +117,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	}
 
 	// Never hand back something bigger than the original in the same format, unless the original is under the minimum.
-	if (blob.size >= kept.blob.size && kept.blob.size >= lowest && f.type === FORMAT_MIME[format] && scale === 1) {
+	if (kept && blob.size >= kept.blob.size && kept.blob.size >= lowest && f.type === FORMAT_MIME[format] && scale === 1) {
 		ctx.log('Already well compressed — kept the original.');
 		return [kept];
 	}

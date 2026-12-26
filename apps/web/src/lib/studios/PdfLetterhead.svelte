@@ -132,12 +132,9 @@
 		try {
 			const bytes = await bytesOf(file);
 			const strip = width > height * 2.5;
-			if (type === 'image/jpeg' && (readMetadata(bytes).orientation ?? 1) === 1)
-				return {
-					name: file.name,
-					pages: [{ jpeg: await bytesOf(await withoutMetadata(file)) }],
-					strip
-				};
+			const plain = type === 'image/jpeg' && (await withoutMetadata(file));
+			if (plain && (readMetadata(bytes).orientation ?? 1) === 1)
+				return { name: file.name, pages: [{ jpeg: await bytesOf(plain) }], strip };
 			if (type === 'image/png') return { name: file.name, pages: [{ png: bytes }], strip };
 			const canvas = document.createElement('canvas');
 			canvas.width = width;

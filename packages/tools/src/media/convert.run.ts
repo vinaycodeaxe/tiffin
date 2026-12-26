@@ -18,7 +18,8 @@ export const run: RunFn = async (files, params, ctx) => {
 			container: to,
 			video: { quality, ...videoOrientation(params.rotate, params.flip) },
 			audio: to === 'mp3' ? { bitrate: (MP3_KBPS[quality] ?? 192) * 1000 } : { quality },
-			stripTags: params.strip === true
+			// A title and an artist stay either way. Extract audio has no such switch.
+			...(params.strip === false ? { stripTags: false } : {})
 		},
 		ctx
 	);

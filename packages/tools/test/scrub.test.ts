@@ -1,7 +1,9 @@
 import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { strFromU8, strToU8, unzipSync, zipSync, zlibSync } from 'fflate';
+import { readFileSync } from 'node:fs';
+import * as M from 'mediabunny';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { blankPhotos, readMetadata } from '../src/lib/exif';
+import { readMetadata } from '../src/lib/exif';
 import { inspectBytes, inspectOffice, inspectPdf, photoFindings, scrubOffice, scrubPdf, xmlText } from '../src/lib/scrub';
 import { run as compress } from '../src/pdf/compress.run';
 import { run as fromImages } from '../src/pdf/from-images.run';
@@ -212,20 +214,51 @@ describe('photos that go into a PDF as they are', () => {
 		expect(inside).toMatch(/\b6 0 0 6 0 0 cm/);
 		expect(inside).toMatch(/\b0 -6 6 0 0 6 cm/);
 	});
+});
 
-	it('can be cleaned in a finished PDF, with every byte in its place', async () => {
-		const doc = await PDFDocument.create();
-		for (const photo of [jpegWithGps(), jpegWithGps()]) doc.addPage([100, 100]).drawImage(await doc.embedJpg(photo));
-		const before = await doc.save();
-		const after = before.slice();
-		blankPhotos(after);
-		expect(await insidePdf(before)).toContain('Acme');
-		expect(await insidePdf(after)).not.toContain('Acme');
-		// Only the 168 bytes of each photo's Exif data differ, and nothing between or after them.
-		const changed = [...before.keys()].filter((i) => before[i] !== after[i]);
-		expect(changed.every((i) => after[i] === 0)).toBe(true);
-		const starts = [...before.keys()].filter((i) => strFromU8(before.subarray(i, i + 6), true) === 'Exif\0\0');
-		expect(starts).toHaveLength(2);
-		expect(changed.every((i) => starts.some((start) => i >= start + 6 && i < start + 6 + 168))).toBe(true);
-	});
+it('finds and removes where a video in a presentation was recorded, and leaves the video as it is', async () => {
+	const open = (data: Uint8Array) => new M.Input({ source: new M.BufferSource(data.slice()), formats: M.ALL_FORMATS });
+	const clip = new Uint8Array(readFileSync(new URL('../../../apps/web/tests/media/clip.mp4', import.meta.url)));
+	const place = '+12.9716+077.5946/';
+	const tagged = async (format: M.OutputFormat) => {
+		const output = new M.Output({ format, target: new M.BufferTarget() });
+		await (await M.Conversion.init({ input: open(clip), output, tags: { raw: { '©xyz': place } }, showWarnings: false })).execute();
+		return new Uint8Array(output.target.buffer!);
+	};
+	const box = (type: string, ...inside: (string | Buffer)[]): Buffer => {
+		const body = Buffer.concat(inside.map((part) => (typeof part === 'string' ? Buffer.from(part, 'latin1') : part)));
+		const head = Buffer.alloc(8);
+		head.writeUInt32BE(body.length + 8);
+		head.write(type, 4, 'latin1');
+		return Buffer.concat([head, body]);
+	};
+	const frames = async (data: Uint8Array) => {
+		const list: string[] = [];
+		const input = open(data);
+		for (const track of [await input.getPrimaryVideoTrack(), await input.getPrimaryAudioTrack()])
+			for await (const p of new M.EncodedPacketSink(track!).packets()) list.push(`${p.timestamp} ${Buffer.from(p.data).toString('base64')}`);
+		return list;
+	};
+	const videos: Record<string, Uint8Array> = {
+		'media1.mp4': await tagged(new M.Mp4OutputFormat({ fastStart: 'in-memory' })),
+		'media2.mov': await tagged(new M.MovOutputFormat()),
+		// As iPhones write it, for the film and for its picture.
+		'media3.mov': box('ftyp', 'qt  '),
+		'media4.mp4': Buffer.from('not a video')
+	};
+	const iphone = box('meta', 'mdtacom.apple.quicktime.location.ISO6709', place);
+	videos['media3.mov'] = Buffer.concat([videos['media3.mov']!, box('moov', box('mvhd', 'x'.repeat(100)), box('trak', iphone), iphone), box('mdat', 'picture')]);
+	const pptx = zipSync({ 'ppt/presentation.xml': strToU8('<p:presentation/>'), ...Object.fromEntries(Object.entries(videos).map(([name, data]) => [`ppt/media/${name}`, new Uint8Array(data)])) });
+	expect(inspectOffice(pptx)).toContainEqual({ label: 'Embedded videos with metadata', value: '3 (3 with GPS location)' });
+	const clean = scrubOffice(pptx);
+	expect(inspectOffice(clean)).toEqual([]);
+	const parts = unzipSync(clean);
+	for (const [name, before] of Object.entries(videos)) {
+		const after = parts[`ppt/media/${name}`]!;
+		expect(Buffer.from(after).includes('+12.9716'), name).toBe(false);
+		expect(after.length, name).toBe(before.length);
+		if (name < 'media3') expect(await frames(after), name).toEqual(await frames(before));
+	}
+	expect(Buffer.from(parts['ppt/media/media3.mov']!.subarray(-15)).toString('latin1')).toContain('mdatpicture');
+	expect(strFromU8(parts['ppt/media/media4.mp4']!)).toBe('not a video');
 });

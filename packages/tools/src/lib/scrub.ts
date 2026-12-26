@@ -5,6 +5,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { readMetadata, stripMetadata, type ExifSummary } from './exif';
 import { loadPdf, savePdf } from './pdf';
 import { photosIn, stripPdfMetadata } from './pdf-metadata';
+import { videoDetails, withoutVideoDetails } from './video-details';
 import { xmlText } from './xml';
 export { xmlText } from './xml';
 
@@ -56,12 +57,13 @@ export function photoFindings(m: ExifSummary): Finding[] {
 
 const EMBEDDED = uiLabel('Embedded photos with metadata');
 
-/** How many of a document's photos have metadata, or nothing if none do. */
-function embedded(photos: Uint8Array[]): string {
-	const found = photos.map(readMetadata).filter((m) => photoFindings(m).length);
-	const located = found.filter((m) => m.gps).length;
+/** How many of a document's photos or videos have metadata, or nothing if none do. */
+function counted(all: { any: boolean; place: boolean }[]): string {
+	const found = all.filter(({ any }) => any);
+	const located = found.filter(({ place }) => place).length;
 	return found.length ? `${found.length}${located ? ` (${located} with GPS location)` : ''}` : '';
 }
+const embedded = (photos: Uint8Array[]) => counted(photos.map(readMetadata).map((m) => ({ any: photoFindings(m).length > 0, place: !!m.gps })));
 
 // ── Office (OOXML) ─────────────────────────────────────────────────────────
 
@@ -106,6 +108,7 @@ const attrValues = (xml: string, attr: string) => [...xml.matchAll(new RegExp(`(
 const PLACEHOLDER = uiLabel('Author');
 const OFFICE_XML = /^(word|xl|ppt)\/.+\.xml$/;
 const OFFICE_MEDIA = /^(word|xl|ppt)\/media\/.+\.(jpe?g|png|webp)$/i;
+const OFFICE_VIDEO = /^(word|xl|ppt)\/media\/.+\.(mp4|m4v|mov|m4a|3gp)$/i;
 const THUMBNAIL = /^docProps\/thumbnail\.\w+$/i;
 
 function unzipOffice(bytes: Uint8Array): Record<string, Uint8Array> {
@@ -150,6 +153,8 @@ export function inspectOffice(bytes: Uint8Array): Finding[] {
 	if (Object.keys(files).some((p) => THUMBNAIL.test(p))) out.push({ label: 'Thumbnail', value: uiLabel('Preview image of the first page') });
 	const photos = embedded(Object.keys(files).filter((path) => OFFICE_MEDIA.test(path)).map((path) => files[path]!));
 	if (photos) out.push({ label: EMBEDDED, value: photos });
+	const videos = counted(Object.keys(files).filter((path) => OFFICE_VIDEO.test(path)).map((path) => videoDetails(files[path]!)));
+	if (videos) out.push({ label: uiLabel('Embedded videos with metadata'), value: videos });
 	return out;
 }
 
@@ -157,7 +162,7 @@ const EMPTY_CORE =
 	'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
 	'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"></cp:coreProperties>';
 
-/** Remove document properties, custom properties, thumbnails, author names, rsids and photo metadata. */
+/** Remove document properties, custom properties, thumbnails, author names, rsids and the metadata of photos and videos. */
 export function scrubOffice(bytes: Uint8Array): Uint8Array {
 	const files = unzipOffice(bytes);
 	if (files['docProps/core.xml']) files['docProps/core.xml'] = strToU8(EMPTY_CORE);
@@ -178,6 +183,10 @@ export function scrubOffice(bytes: Uint8Array): Uint8Array {
 		if (OFFICE_MEDIA.test(path)) {
 			const clean = stripMetadata(data, true);
 			if (clean && clean.length < data.length) files[path] = clean;
+			continue;
+		}
+		if (OFFICE_VIDEO.test(path)) {
+			files[path] = withoutVideoDetails(data);
 			continue;
 		}
 		if (!OFFICE_XML.test(path)) continue;

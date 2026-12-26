@@ -114,7 +114,7 @@ const quality = (def: string, advanced = true): ParamSpec & { type: 'select' } =
 			{ value: 'low', label: 'Low (smallest)' }
 		]
 });
-const strip = (def: boolean): ParamSpec => ({ id: 'strip', label: 'Remove location and device details', type: 'boolean', default: def, advanced: true, guard: 'on' });
+const strip: ParamSpec = { id: 'strip', label: 'Remove location and device details', type: 'boolean', default: true, advanced: true, guard: 'on' };
 const rotate: ParamSpec = {
 	id: 'rotate',
 	label: 'Rotate',
@@ -259,7 +259,7 @@ export const compressVideo = defineTool({
 				{ value: '360', label: '360p' }
 			]
 		},
-		strip(true)
+		strip
 	],
 	seo: {
 		title: 'Compress video to 16 MB for WhatsApp, or to any size',
@@ -313,7 +313,7 @@ export const convertMedia = defineTool({
 		quality('high'),
 		{ ...rotate, advanced: true, showIf: videoFormat },
 		{ ...flip, showIf: videoFormat },
-		strip(false)
+		strip
 	],
 	seo: {
 		title: 'Video converter — MOV, MKV and WebM to MP4 or MP3',
@@ -403,7 +403,7 @@ export const trimMedia = defineTool({
 			]
 		},
 		{ id: 'exact', label: 'Cut exactly', type: 'boolean', default: true, advanced: true, guard: 'on', help: 'Off: instant and lossless, but the file keeps up to a few seconds from before the start.' },
-		strip(true)
+		strip
 	],
 	seo: {
 		title: 'Video cutter — trim a video or audio clip online',
@@ -1016,7 +1016,7 @@ export const splitVideo = defineTool({
 			],
 			help: 'Quick cuts without re-encoding, so nothing loses quality, but parts may start slightly early. Exact re-encodes to start each part on time, which takes longer.'
 		},
-		strip(true)
+		strip
 	],
 	seo: {
 		title: 'Split video for status — 30, 60 or 90 second parts',

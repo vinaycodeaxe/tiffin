@@ -427,30 +427,21 @@ export function stripMetadata(b: Uint8Array, keepColor = true): Uint8Array | nul
 	return null;
 }
 
-/** A photo that a tool passes on as it is, only without where, when and with what it was taken, just like a new copy. */
-export async function withoutMetadata(file: TFile): Promise<TFile> {
+/**
+ * A photo that a tool passes on as it is, only without where, when and with what it was taken, just like a new copy. Null when
+ * that isn't possible, so that the tool makes a new copy: a damaged file, a PNG that says which way up it goes, or a format
+ * that can't be cleaned here but has such details.
+ */
+export async function withoutMetadata(file: TFile): Promise<TFile | null> {
 	try {
 		const bytes = await bytesOf(file);
 		// Only a JPEG can go without its metadata and still say which way up it goes.
-		const turned = !isJpeg(bytes) && (readMetadata(bytes).orientation ?? 1) !== 1;
-		const plain = turned ? null : stripMetadata(bytes);
+		if (!isJpeg(bytes) && (readMetadata(bytes).orientation ?? 1) !== 1) return null;
+		const plain = stripMetadata(bytes);
 		if (plain) return { ...file, blob: new Blob([u8Part(plain)], { type: file.type }) };
+		// AVIF and HEIC list what they hold near their start.
+		return /Exif|rdf\+xml/.test(TEXT.decode(bytes.subarray(0, 65_536))) ? null : file;
 	} catch {
-		// Too damaged to be taken apart.
-	}
-	return file;
-}
-
-/** What a JPEG's segments about where, when and with what it was taken start with, after their marker and length. */
-const ABOUT = [[0xe1, 'Exif\0\0'], [0xe1, 'http://ns.adobe.com/'], [0xed, 'Photoshop 3.0\0']] as const;
-
-/**
- * The same for photos in a finished PDF that holds them as they came. Overwrites their details with zeros where they are, so
- * nothing in the PDF moves, and its references, tags and PDF/A claim stay right.
- */
-export function blankPhotos(pdf: Uint8Array): void {
-	for (let o = pdf.indexOf(0xff); o >= 0; o = pdf.indexOf(0xff, o + 1)) {
-		const about = ABOUT.find(([marker, start]) => pdf[o + 1] === marker && startsWithAscii(pdf, o + 4, start));
-		if (about) pdf.fill(0, o + 4 + about[1].length, o + 2 + ((pdf[o + 2]! << 8) | pdf[o + 3]!));
+		return null;
 	}
 }

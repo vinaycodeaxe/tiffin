@@ -126,6 +126,13 @@ describe('photo size increaser', () => {
 		}
 		// The same pixels with another DPI are the same photo, too.
 		expect((await kept(resize, { preset: 'dpi', dpi: 200, format: 'keep' }, 30_000)).place).toBeUndefined();
+		// A PNG would lose which way up it goes, so it's drawn again even though that makes it larger.
+		const chunk = (type: string, hex: string) => Buffer.concat([Buffer.from([0, 0, 0, hex.length / 2]), Buffer.from(type), Buffer.from(`${hex}00000000`, 'hex')]);
+		const exif = '4d4d002a00000008000101120003000000010006000000000000';
+		const turned = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', '00000008000000080800000000'), chunk('eXIf', exif), chunk('IEND', '')]);
+		expect(readMetadata(turned).orientation).toBe(6);
+		const [drawn] = await compress([file('turned.png', 'image/png', turned)], { mode: 'quality', format: 'keep' }, ctx());
+		expect(drawn!.blob.size).toBeGreaterThan(1000);
 		// Without these few bytes it's below the minimum, so it's saved at a higher quality instead.
 		picture = { width: 200, height: 230, detail: 1.5, alpha: 255 };
 		for (const [tool, params] of [[run, range], [compress, { mode: 'target', targetKB: 50, minKB: 20 }]] as const) {

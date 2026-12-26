@@ -37,7 +37,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	let format: ImageFormat = chosen === 'keep' ? keepFormat(f.type, alpha) : (chosen as ImageFormat);
 	const same = f.type === FORMAT_MIME[format];
 	const kept = await withoutMetadata(f);
-	if (same && kept.blob.size >= low && kept.blob.size <= high) return [{ ...kept, note: uiLabel('Already between the minimum and the maximum — kept the original.') }];
+	if (kept && same && kept.blob.size >= low && kept.blob.size <= high) return [{ ...kept, note: uiLabel('Already between the minimum and the maximum — kept the original.') }];
 
 	const keepPixels = bool(params.keepPixels);
 	const whole = { width: canvas.width, height: canvas.height };
@@ -89,7 +89,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	else if (width > whole.width || height > whole.height)
 		note = phrase('Made larger to reach the minimum: {sourceWidth} × {sourceHeight} → {width} × {height} pixels. This adds no detail to the picture.', sizes);
 	else if (width < whole.width || height < whole.height) note = phrase('Made smaller to fit: {sourceWidth} × {sourceHeight} → {width} × {height} pixels', sizes);
-	else if (same && f.blob.size < low)
+	else if (same && (kept ?? f).blob.size < low)
 		note =
 			format === 'png'
 				? uiLabel('Packed less tightly to reach the minimum. The picture is exactly the same.')
