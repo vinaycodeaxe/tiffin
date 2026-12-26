@@ -80,6 +80,8 @@ Don't repeat what is true of every tool. `PrivacyLine.svelte` says once per page
 
 A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. Everything else goes under **More**.
 
+In a studio, give the first step's `DropZone` the variant `hero` until a file is there, then `compact`. The file button is then the page's main button, and the tool's own action takes over once it has something to work on. The title says what to add (“Add a PDF”), the hint which types and sizes fit. Don't mention dropping or pasting: `DropZone` does where there's a mouse, and elsewhere the classes `with-mouse` and `with-touch` show the right words. Show settings, formats and downloads only when there's something to save.
+
 A new category needs its title and blurb in `packages/tools/src/index.ts`, an icon and six popular tools in `categories.ts`, a colour in both themes, a footer link in `nav.ts`, and its page's text in `apps/web/src/routes/tools/[category=category]/guides.server.ts`.
 
 ## Dependencies, engines and packs
