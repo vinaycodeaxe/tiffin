@@ -56,7 +56,12 @@
 	import type { GrammarRequest, GrammarResponse } from './grammar.worker';
 	import { takeBack } from './take-back';
 
-	let { takeFiles, accept }: { takeFiles: () => TFile[]; accept: string[] } = $props();
+	interface Props {
+		takeFiles: () => TFile[];
+		accept: string[];
+		settle: (reading: Promise<unknown>) => void;
+	}
+	let { takeFiles, accept, settle }: Props = $props();
 	let text = $state('');
 	let dialect = $state<GrammarDialect>(dialectFor(navigator.languages));
 	let issues = $state.raw<Issue[]>([]);
@@ -110,9 +115,7 @@
 	let again = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	onMount(() => {
-		void findEngine();
-	});
+	onMount(() => settle(findEngine()));
 	onDestroy(() => {
 		run++;
 		clearTimeout(timer);

@@ -34,6 +34,8 @@
 	import FileList from '#lib/ui/FileList.svelte';
 	import ParamsForm from '#lib/ui/ParamsForm.svelte';
 	import RunPanel from '#lib/ui/RunPanel.svelte';
+	import OfficeCard from '#lib/studios/OfficeCard.svelte';
+	import { unchecked } from '#lib/studios/office-look.js';
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
 	import BatchQueue from '#lib/ui/BatchQueue.svelte';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
@@ -43,7 +45,13 @@
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
 
-	let { tool, path }: { tool: ToolMeta; path: ToolPath } = $props();
+	interface Props {
+		tool: ToolMeta;
+		path: ToolPath;
+		/** Of tools with the Office engine: how much it is. */
+		office?: { download: number; disk: number };
+	}
+	let { tool, path, office }: Props = $props();
 	/** Running and saving a recipe need only this tool, not the whole catalogue. */
 	const registry = $derived(new ToolRegistry([tool]));
 
@@ -60,18 +68,20 @@
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
-	let params = $state<Params>({});
+	/** From the start, so the page is built with the same options that it then shows. */
+	let params = $state<Params>(untrack(() => startParams(tool.params)));
 	let run = $state.raw(new RunState());
 	let revision = 0;
 	let rejected = $state<string[]>([]);
 	let pasted = $state('');
 	let Assist = $state<Component<AssistProps> | null>(null);
 	/** Office tools: the engine card (download, readiness, or why it can't run here). */
-	let OfficeCard = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
-	/** Why the tool's own controls (Assist or OfficeCard) couldn't load. */
+	let OfficeEngine = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
+	/** Why the tool's own controls (Assist or OfficeEngine) couldn't load. */
 	let controlsError = $state<UiMessage | null>(null);
 	let officeRunLabel = $state<string | null>(null);
 	let officeBusy = $state(false);
+	let officeLook = $state.raw(unchecked);
 	let runs = $state(0);
 	let ran = $state.raw<{ files: TFile[]; params: string }>();
 	/** “More options” is open. */
@@ -136,7 +146,6 @@
 
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
-		params = startParams(tool.params);
 		const transfer = ui.takeTemporary(tool.id);
 		if (transfer.length) {
 			sample = example = transfer[0]?.from === 'sample';
@@ -174,7 +183,7 @@
 		try {
 			await loadAssist();
 			if (tool.packs?.includes('office'))
-				OfficeCard = (await import('#lib/studios/OfficeEngine.svelte')).default;
+				OfficeEngine = (await import('#lib/studios/OfficeEngine.svelte')).default;
 		} catch (e) {
 			controlsError = loadError(e);
 		}
@@ -540,14 +549,21 @@
 				{#if tool.ui !== 'pdf-region' || params.mode === 'area'}
 					<LoadFailed bind:error={controlsError} onretry={loadControls} />
 				{/if}
-				{#if OfficeCard}
-					<OfficeCard
-						{tool}
-						{params}
-						recheck={runs}
-						bind:runLabel={officeRunLabel}
-						bind:busy={officeBusy}
-					/>
+				{#if office && !controlsError}
+					<OfficeCard size={office} look={officeLook}>
+						{#if OfficeEngine}
+							<OfficeEngine
+								{tool}
+								{params}
+								recheck={runs}
+								bind:look={officeLook}
+								bind:runLabel={officeRunLabel}
+								bind:busy={officeBusy}
+							/>
+						{:else}
+							<p class="muted">{tr('Checking for the Office engine…')}</p>
+						{/if}
+					</OfficeCard>
 				{/if}
 			</section>
 			{#snippet button()}

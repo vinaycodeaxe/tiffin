@@ -169,6 +169,8 @@
 	// Hash
 	type Algo = 'md5' | 'sha1' | 'sha256' | 'sha512';
 	const ALGOS: Algo[] = ['md5', 'sha1', 'sha256', 'sha512'];
+	/** Keeps the room of each hash until the hash library is here. */
+	const LENGTHS: Record<Algo, number> = { md5: 32, sha1: 40, sha256: 64, sha512: 128 };
 	let hashIn = $state('The quick brown fox jumps over the lazy dog');
 	let hashUpper = $state(false);
 	let hashes = $state<Partial<Record<Algo, string>>>({});
@@ -532,11 +534,13 @@
 				<div class="hashes">
 					{#each ALGOS as a (a)}
 						{@const h = hashes[a]}
-						{@const v = h ? (hashUpper ? h.toUpperCase() : h) : '…'}
+						{@const v = h && hashUpper ? h.toUpperCase() : h}
 						<div class="hash">
 							<span class="mono algo">{a.toUpperCase().replace('SHA', 'SHA-')}</span>
-							<code>{v}</code>
-							<CopyButton text={v} />
+							<code>
+								{#if v}{v}{:else}…<span>{'0'.repeat(LENGTHS[a] - 1)}</span>{/if}
+							</code>
+							<CopyButton text={v ?? ''} />
 						</div>
 					{/each}
 				</div>
@@ -829,6 +833,9 @@
 	.hash code {
 		word-break: break-all;
 		font-size: var(--fs-12);
+	}
+	.hash code span {
+		visibility: hidden;
 	}
 	.algo {
 		font-size: var(--fs-12);

@@ -136,9 +136,9 @@
 
 	{#key tool.id}
 		{#if tool.kind === 'studio'}
-			<StudioHost {tool} />
+			<StudioHost {tool} heights={data.heights} about={guide(tool.seo.answer)} />
 		{:else}
-			<TransformWorkspace bind:this={workspace} {tool} path={data.path} />
+			<TransformWorkspace bind:this={workspace} {tool} path={data.path} office={data.office} />
 		{/if}
 	{/key}
 

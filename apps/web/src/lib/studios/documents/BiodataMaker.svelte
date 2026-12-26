@@ -24,7 +24,7 @@
 		type FieldKey,
 		type GroupKey
 	} from '@tiffin/tools/lib/biodata';
-	import { paperForLocale } from '@tiffin/tools/lib/paper';
+	import { usualPaper } from '@tiffin/tools/lib/paper';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { samplePortrait } from '../sample-portrait.js';
 	import AddList from './AddList.svelte';
@@ -41,7 +41,7 @@
 
 	let { tool }: { tool: ToolMeta } = $props();
 	const most = BIODATA_LIMITS;
-	const home = paperForLocale(navigator.language);
+	const home = usualPaper();
 
 	/** The photo in a sample. */
 	let portrait = '';

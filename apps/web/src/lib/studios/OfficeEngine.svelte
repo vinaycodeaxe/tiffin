@@ -26,19 +26,21 @@
 	import { getDevice } from '#lib/engine/executor.js';
 	import { assetUrl, link, packsUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
-	import Icon from '#lib/ui/Icon.svelte';
+	import type { OfficeLook } from './office-look.js';
 
 	/**
 	 * The Office engine (LibreOffice, downloaded once) for Office tools: what it costs, whether it's here,
 	 * a download with progress that can pause and resume, and — where it can't run — why, and what happens
-	 * instead. `runLabel` tells the Run button to say that it downloads first; `busy` holds it while this
-	 * card downloads, or for good where the engine can't run and the tool has nothing else to fall back on.
+	 * instead. `look` is how its card (OfficeCard.svelte) shows that. `runLabel` tells the Run button to say
+	 * that it downloads first; `busy` holds it while this downloads, or for good where the engine can't run and
+	 * the tool has nothing else to fall back on.
 	 */
 	let {
 		tool,
 		params,
 		runLabel = $bindable<string | null>(null),
 		busy = $bindable(false),
+		look = $bindable(),
 		/** Changes after each run, so the card checks the engine again. */
 		recheck = 0
 	}: {
@@ -46,6 +48,7 @@
 		params: Params;
 		runLabel?: string | null;
 		busy?: boolean;
+		look?: OfficeLook;
 		recheck?: number;
 	} = $props();
 
@@ -133,6 +136,13 @@
 	$effect(() => {
 		// Without a fallback, a tool that can't run here would only fail: hold its Run button (this card says why).
 		busy = status === 'downloading' || (status === 'unsupported' && !fallback);
+		look = {
+			checked: status !== 'checking',
+			busy: checks > 0,
+			ready: status === 'ready' && !lite,
+			lite,
+			offer: !lite && ['checking', 'missing', 'error'].includes(status)
+		};
 		runLabel =
 			status === 'missing' && !lite ? tr('Download {download} & convert', { download }) : null;
 	});
@@ -145,103 +155,63 @@
 	const partial = $derived(!!progress && progress.transferred > 0 && status !== 'ready');
 </script>
 
-<section
-	class="engine"
-	class:ready={status === 'ready' && !lite}
-	aria-labelledby="office-engine-h"
-	aria-busy={checks > 0}
->
-	<h3 id="office-engine-h">
-		<Icon name={status === 'ready' && !lite ? 'circle-check' : 'package'} size={16} />
-		{lite ? tr('Lite engine') : tr('Office engine')}
-	</h3>
-	{#if lite}
-		<p>
-			{tr(
-				'No download: the document is laid out in your browser, so its layout may differ. Choose the Office engine for the exact layout ({download} once).',
-				{ download }
-			)}
-		</p>
-	{:else if status === 'unsupported' && !support.ok}
-		<p class="warn"><strong>{tr(support.message)}</strong> {tr(support.hint)}</p>
-		{#if fallback}<p>{tr(fallback)}</p>{/if}
-	{:else if status === 'checking'}
-		<p class="muted">{tr('Checking for the Office engine…')}</p>
-	{:else if status === 'ready'}
-		<p>
-			{tr('LibreOffice is on this device and works offline.')}
-			<a href={link('/settings')}>
-				{tr('Manage downloads')}
-			</a>
-		</p>
-	{:else if status === 'no-cache'}
-		<p>
-			{tr(
-				'LibreOffice for your browser: {download} each time, because this browser can’t keep downloads (private browsing?).',
-				{ download }
-			)}
-		</p>
-	{:else if status === 'downloading' && progress}
-		<p>
-			{tr('Downloading LibreOffice · {transferred} of {transferTotal}', {
+{#if lite}
+	<p>
+		{tr(
+			'No download: the document is laid out in your browser, so its layout may differ. Choose the Office engine for the exact layout ({download} once).',
+			{ download }
+		)}
+	</p>
+{:else if status === 'unsupported' && !support.ok}
+	<p class="warn"><strong>{tr(support.message)}</strong> {tr(support.hint)}</p>
+	{#if fallback}<p>{tr(fallback)}</p>{/if}
+{:else if status === 'checking'}
+	<p class="muted">{tr('Checking for the Office engine…')}</p>
+{:else if status === 'ready'}
+	<p>
+		{tr('LibreOffice is on this device and works offline.')}
+		<a href={link('/settings')}>
+			{tr('Manage downloads')}
+		</a>
+	</p>
+{:else if status === 'no-cache'}
+	<p>
+		{tr(
+			'LibreOffice for your browser: {download} each time, because this browser can’t keep downloads (private browsing?).',
+			{ download }
+		)}
+	</p>
+{:else if status === 'downloading' && progress}
+	<p>
+		{tr('Downloading LibreOffice · {transferred} of {transferTotal}', {
+			transferred: formatBytes(progress.transferred),
+			transferTotal: formatBytes(progress.transferTotal)
+		})}
+	</p>
+	<progress max="100" value={pct} aria-label={tr('Office engine download')}>{pct}%</progress>
+	<Button size="sm" variant="ghost" icon="pause" onclick={() => controller?.abort()}>
+		{tr('Pause')}
+	</Button>
+{:else}
+	{#if partial && progress}
+		<p class="muted small">
+			{tr('{transferred} of {download} already downloaded.', {
 				transferred: formatBytes(progress.transferred),
-				transferTotal: formatBytes(progress.transferTotal)
+				download
 			})}
 		</p>
-		<progress max="100" value={pct} aria-label={tr('Office engine download')}>{pct}%</progress>
-		<Button size="sm" variant="ghost" icon="pause" onclick={() => controller?.abort()}>
-			{tr('Pause')}
-		</Button>
-	{:else}
-		<p>
-			{tr(
-				'LibreOffice for your browser: {download} to download once ({disk} on this device), then it works offline. Your files never leave your device.',
-				{ download, disk: formatBytes(size.disk) }
-			)}
-		</p>
-		{#if partial && progress}
-			<p class="muted small">
-				{tr('{transferred} of {download} already downloaded.', {
-					transferred: formatBytes(progress.transferred),
-					download
-				})}
-			</p>
-		{/if}
-		{#if status === 'error'}<p class="err" role="alert">{tr(error)}</p>{/if}
-		<Button size="sm" icon={status === 'error' ? 'refresh-cw' : 'download'} onclick={get}>
-			{status === 'error'
-				? tr('Try again')
-				: partial
-					? tr('Resume download')
-					: tr('Download now · {download}', { download })}
-		</Button>
 	{/if}
-</section>
+	{#if status === 'error'}<p class="err" role="alert">{tr(error)}</p>{/if}
+	<Button size="sm" icon={status === 'error' ? 'refresh-cw' : 'download'} onclick={get}>
+		{status === 'error'
+			? tr('Try again')
+			: partial
+				? tr('Resume download')
+				: tr('Download now · {download}', { download })}
+	</Button>
+{/if}
 
 <style>
-	.engine {
-		display: grid;
-		gap: 8px;
-		padding: 12px;
-		border-radius: 12px;
-		background: var(--tile);
-		border: 1px solid var(--line);
-		font-size: var(--fs-14);
-	}
-	.engine.ready {
-		background: var(--local-soft);
-		border-color: transparent;
-	}
-	h3 {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: var(--fs-14);
-		margin: 0;
-	}
-	p {
-		margin: 0;
-	}
 	.warn strong {
 		color: var(--warning);
 	}
