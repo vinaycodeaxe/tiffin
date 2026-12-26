@@ -72,6 +72,13 @@ test.describe('home on a phone', () => {
 			const main = page.getByRole('main');
 			await inReach(main.getByRole('button', { name: 'Choose files' }));
 			await inReach(main.getByRole('button', { name: 'Try a sample' }));
+			// Nothing can be dropped on a touch screen.
+			const touch = await page.evaluate(
+				() => matchMedia('(hover: none) and (pointer: coarse)').matches
+			);
+			const [says, hides] = ['Add your files', 'Drop or paste files here'];
+			await expect(main.getByText(touch ? says : hides, { exact: true })).toBeVisible();
+			await expect(main.getByText(touch ? hides : says, { exact: true })).toBeHidden();
 			const goals = main.getByRole('region', { name: 'What do you want to do?' });
 			await expect(goals.getByRole('radio')).toHaveCount(6);
 			for (const label of await goals.locator('label').all()) await inReach(label);

@@ -252,6 +252,17 @@ test(
 );
 
 test(
+	'AI assistants can read what every tool does, and where it is, in llms.txt',
+	BASE,
+	async ({ request }) => {
+		const response = await request.get('llms.txt');
+		expect(response.headers()['content-type']).toMatch(/^text\/plain/);
+		const lines = (await response.text()).matchAll(/^- \[\S.*?\]\((.+?)\): \S.+$/gm);
+		expect([...lines].map((m) => m[1]).sort()).toEqual(TOOLS.map((p) => `${siteUrl}/${p}`).sort());
+	}
+);
+
+test(
 	'public guides describe real jobs and link to the next task before hydration',
 	BASE,
 	async ({ request }) => {
