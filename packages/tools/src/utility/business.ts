@@ -135,6 +135,7 @@ export const returns = defineTool({
 	mode: 'returns',
 	produces: ['text/csv'],
 	seo: {
+		title: 'Compound interest calculator — also simple interest, ROI',
 		answer: 'Compare simple interest with reinvested interest on the same deposits, or measure a gain or loss using an actual ending value.',
 		steps: ['Enter starting capital, period and rate per period.', 'Set the length and deposit timing. Add an observed final value if known.', 'Compare returns and download the schedule.'],
 		limits: ['User assumptions only, not a forecast. The annualised rate accounts for the timing of contributions.']

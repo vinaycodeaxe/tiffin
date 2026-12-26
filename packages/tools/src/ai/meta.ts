@@ -20,6 +20,7 @@ export const translate = defineTool({
 	needs: ['chrome-ai'],
 	params: [],
 	seo: {
+		title: 'Translate text, PDFs and subtitles with Chrome’s own AI',
 		answer: 'Translate text, documents and subtitle files between 39 languages — including Hindi, Bengali, Marathi, Tamil, Telugu and Kannada — using the translation model built into Google Chrome, so your text never leaves your device.',
 		steps: ['Open this page in Chrome (version 138 or newer).', 'Paste text or drop a .txt, .md, .srt, .vtt or PDF file.', 'Pick the languages and press Translate — Chrome downloads each language pair once.'],
 		limits: ['Works only in Google Chrome on desktop (and newer Android); other browsers don’t include a translation model.', 'Chrome downloads and manages the language models itself.'],

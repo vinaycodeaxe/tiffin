@@ -45,6 +45,7 @@ export const emi = defineTool({
 	icon: 'landmark',
 	ui: 'calc-emi',
 	seo: {
+		title: 'EMI calculator — home, car and personal loan schedule',
 		answer: 'Work out the monthly EMI for a home, car or personal loan, see how much interest you will pay, and test prepayments — with a month-by-month schedule you can export to CSV or PDF.',
 		steps: ['Enter the loan amount, interest rate and tenure.', 'Add a part-payment or a monthly extra to see the interest and months saved.', 'Export the schedule as CSV or PDF, or copy a link to these numbers.'],
 		limits: ['Uses the reducing-balance method most banks use; your lender’s rounding may differ by a few rupees.'],
@@ -63,6 +64,7 @@ export const gst = defineTool({
 	icon: 'receipt-indian-rupee',
 	ui: 'calc-gst',
 	seo: {
+		title: 'GST calculator — add or remove GST, with CGST and SGST',
 		answer: 'Add GST to a price or take it out of a GST-inclusive amount at 5%, 18%, 40%, 3% or any rate, with the CGST + SGST or IGST split and a multi-item tax summary.',
 		steps: ['Enter an amount and pick the rate.', 'Choose whether the amount excludes or includes GST, and whether the supply is within your state.', 'Add more items for an invoice-style summary, then copy, print or export it.'],
 		limits: ['Since 22 September 2025 the main slabs are 5%, 18% and 40%; the older 12% and 28% rates remain available for past invoices.'],
@@ -197,6 +199,7 @@ export const sip = defineTool({
 	icon: 'sprout',
 	ui: 'calc-sip',
 	seo: {
+		title: 'SIP calculator — monthly, step-up and lump-sum returns',
 		answer: 'Estimate what a monthly SIP, a yearly step-up SIP or a one-time lump sum could grow to, with the amount invested, estimated returns and an accessible year-by-year chart.',
 		steps: ['Choose SIP, step-up SIP or lump sum.', 'Enter the amount, expected yearly return and period.', 'Read the projection and the year-by-year table; optionally adjust for inflation.'],
 		limits: ['Returns are assumed constant; real market returns vary and are not guaranteed.']
@@ -214,6 +217,7 @@ export const units = defineTool({
 	icon: 'ruler',
 	ui: 'calc-units',
 	seo: {
+		title: 'Unit converter — length, weight, area, lakh to million',
 		answer: 'Convert length, weight, temperature, area, volume, speed, data size, time, energy and pressure — including tola, gaj, guntha and cent — and switch numbers between lakh/crore and million/billion, in words too.',
 		steps: ['Pick a kind of unit.', 'Type a value and choose the units — every other unit is listed too.', 'Use “Numbers” for lakh/crore conversions and amounts in words, or “Roman & ordinals” for numbers from 1 to 3999.']
 	}
@@ -249,6 +253,7 @@ export const draw = defineTool({
 	icon: 'dices',
 	ui: 'draw',
 	seo: {
+		title: 'Random number generator — also dice, coin flip and names',
 		answer: 'Draw random numbers in an inclusive range or sample entries from a list. Choose whether picks can repeat, or shuffle the whole list.',
 		steps: ['Choose numbers, list, shuffle, dice or coin.', 'Set the number of picks and options for that draw.', 'Press Pick at random, Shuffle, Roll or Flip to generate a fresh result locally.'],
 		limits: ['Up to 1000 results per draw. Nothing is saved when you leave.']
@@ -371,6 +376,7 @@ export const timer = defineTool({
 	icon: 'timer',
 	ui: 'timer',
 	seo: {
+		title: 'Online stopwatch and countdown timer, with focus rounds',
 		answer: 'Use one silent clock for elapsed time, a countdown or timed focus and rest intervals. No alerts or device permissions are needed.',
 		steps: ['Choose the clock and any intervals.', 'Press Start, then pause or resume as needed.', 'Use Lap on the stopwatch or Reset to clear this session.'],
 		limits: ['Keep this tab open. A browser or sleeping device may suspend the clock. This is not a background alarm.']
@@ -437,6 +443,7 @@ export const scientific = defineTool({
 	icon: 'calculator',
 	ui: 'calc-scientific',
 	seo: {
+		title: 'Scientific calculator — logs, roots and trigonometry',
 		answer: 'Calculate real-valued expressions with parentheses and standard operator precedence, using a keypad or your keyboard.',
 		steps: ['Set the angle unit and significant digits.', 'Type a calculation or insert functions from the keypad.', 'Use parentheses around arguments and * for multiplication.'],
 		limits: ['Results use floating-point arithmetic. Use Fractions & proportions for exact rational answers.']

@@ -42,6 +42,7 @@ export const diff = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Text compare and diff checker — see what changed',
 		answer: 'Paste or drop two versions to see every added and removed line — with whitespace-insensitive and JSON-aware modes.',
 		steps: ['Paste the original and the changed text (or drop two files).', 'Pick line or word mode.', 'Copy or download a .patch.']
 	}
@@ -110,6 +111,7 @@ export const base64 = defineTool({
 	produces: [],
 	params: [],
 	seo: {
+		title: 'Base64 decode and encode — text and files',
 		answer: 'Convert text to Base64 (standard or URL-safe) and back, turn files into data URLs, and save decoded binary as a file — all offline.',
 		steps: ['Choose Encode or Decode.', 'Paste text, or pick a file to make a data URL.', 'Copy the result.']
 	}
@@ -261,6 +263,7 @@ export const color = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'HEX to RGB converter — also HSL, CMYK and contrast',
 		answer: 'Convert colours between HEX, RGB, linear sRGB, HSV (HSB), HSL, HWB, OKLCH, OKLab and CMYK, then check text against a background for WCAG AA and AAA — with the closest colours that pass.',
 		steps: ['Type or pick a colour, such as #336699 or hsv(210 67% 60%).', 'Copy the format you need. HSV is for design tools, not CSS.', 'Set text and background colours to check contrast and apply a suggested fix.'],
 		limits: ['CMYK values are a profile-free estimate; your printer’s colour profile decides the exact ink mix.'],
@@ -285,6 +288,7 @@ export const timestamp = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Unix timestamp converter — epoch time to date and back',
 		answer: 'Convert Unix timestamps (seconds, milliseconds, microseconds or nanoseconds) to readable dates in any time zone and back, and count the days, weekdays or hours between two dates.',
 		steps: ['Paste a timestamp or a date — the format is detected for you.', 'Pick the time zones you care about.', 'Copy any format, or switch to Difference to compare two dates.', 'Use Weeks & working days for calendar dates and your own holiday exclusions.'],
 		faq: [{ q: 'Seconds or milliseconds?', a: 'Up to 11 digits are read as seconds, 12–14 as milliseconds, 15–17 as microseconds and longer as nanoseconds. You can also choose the unit yourself.' }]
@@ -406,6 +410,7 @@ export const format = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Code formatter — beautify HTML, CSS, JavaScript and SQL',
 		answer: 'Format code with Prettier (JavaScript, TypeScript, JSON, CSS, SCSS, Less, HTML, Vue, Markdown, YAML, GraphQL), SQL in 12 dialects and XML — or minify JavaScript, CSS, HTML, JSON, SQL and XML. Your code never leaves the browser.',
 		steps: ['Paste code or drop a file — the language is detected from the file name.', 'Choose Format code or Minify, check XML, or explore a static preview and examples.', 'Copy the result or download it.'],
 		faq: [{ q: 'Is it safe to paste private code?', a: 'Yes. Formatting runs in a background worker on your device; nothing is uploaded or logged.' }]

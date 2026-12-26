@@ -43,6 +43,12 @@ describe('catalog integrity', () => {
 		expect(tools.length).toBeGreaterThanOrEqual(30);
 	});
 
+	it('gives every page a title of its own that fits in search results', () => {
+		const titles = tools.map((t) => t.seo.title ?? t.title);
+		expect(titles.filter((title, i) => titles.findIndex((other) => other.toLowerCase() === title.toLowerCase()) !== i)).toEqual([]);
+		expect(titles.filter((title) => title.length > 60)).toEqual([]);
+	});
+
 	it('steps name the main button of file tools by the title it shows', () => {
 		for (const t of tools) {
 			const { steps, ...rest } = t.seo;

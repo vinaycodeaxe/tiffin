@@ -62,6 +62,7 @@ export const transcribe = defineTool({
 		{ id: 'keep', label: 'Keep the original file too', type: 'boolean', default: false, advanced: true, help: 'Useful in recipes, e.g. to burn the subtitles into the video next.' }
 	],
 	seo: {
+		title: 'Audio to text — transcribe speech or make SRT subtitles',
 		answer: 'Turn recordings into text and subtitles with Whisper running on your device — meetings, lectures and voice notes stay private.',
 		steps: ['Drop an audio or video file.', 'Pick a language (or auto-detect).', 'Press “{tool}” — the speech model downloads once, then works offline.'],
 		limits: ['Long recordings take a while on phones; a computer is several times faster.']
@@ -87,6 +88,7 @@ export const textToSpeech = defineTool({
 	packs: ['tts-kokoro'],
 	params: [],
 	seo: {
+		title: 'Text to speech — natural English and Hindi voices',
 		answer: 'Turn text into natural-sounding speech with Kokoro, an open AI voice model that runs in your browser — listen to articles, notes and documents, and save the audio as a WAV file. Your text never leaves your device.',
 		steps: ['Paste text or drop a .txt, .md or PDF file.', 'Pick one of ten American or British English voices or four Hindi voices, and a speed — Hindi text gets a Hindi voice by itself.', 'Press Speak — the voice model (about 90 MB) downloads once, then works offline.'],
 		limits: ['English and Hindi only.', 'Long texts take a while on phones; a computer speaks much faster.'],
@@ -260,6 +262,7 @@ export const compressVideo = defineTool({
 		strip(true)
 	],
 	seo: {
+		title: 'Compress video to 16 MB for WhatsApp, or to any size',
 		answer: 'Make a video small enough to send — 16 MB for WhatsApp, 20 MB for email or 10 MB for Discord — as an MP4 that plays everywhere, compressed in your browser.',
 		steps: ['Drop a video.', 'Pick where it has to fit (or your own size).', 'Press “{tool}” — the resolution is chosen for the sharpest picture at that size.'],
 		limits: [
@@ -403,6 +406,7 @@ export const trimMedia = defineTool({
 		strip(true)
 	],
 	seo: {
+		title: 'Video cutter — trim a video or audio clip online',
 		answer: 'Trim a video or audio clip to the part you want, right in your browser — set the start and end while you watch, then save.',
 		steps: ['Drop a video or audio file.', 'Play it and press “Start here” and “End here” (or type the times).', 'Press “{tool}”.'],
 		limits: ['Exact cuts re-encode the clip, which takes a moment on long videos; turn off “Cut exactly” for an instant cut at key frames.']
@@ -461,6 +465,7 @@ export const recorder = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Screen recorder online — no watermark or time limit',
 		answer: 'Record your screen (with your voice), your camera or just your microphone in the browser. The recording stays on your device until you save it.',
 		steps: ['Choose screen, camera or microphone. For one still image, choose Photo.', 'Press Start recording and allow access when your browser asks. For a photo, open the camera and press Take photo.', 'Check the result before saving. You can also send a recording straight to the screen recording redactor.'],
 		limits: ['Screen recording needs a desktop browser; phones can record the camera and microphone.'],
@@ -597,6 +602,7 @@ export const audioTool = defineTool({
 		quality('high')
 	],
 	seo: {
+		title: 'MP3 cutter and ringtone maker — also converts audio',
 		answer: 'Convert audio to MP3, M4A, WAV or OGG in your browser — and cut it, fade it in and out, make quiet recordings louder, or turn any song into an iPhone ringtone.',
 		steps: ['Drop audio (or a video).', 'Mark the part you want while it plays. Choose channels, fades and gain.', 'Pick the format — or “iPhone ringtone” — and press “{tool}”.'],
 		limits: ['iPhone ringtones can be up to 40 seconds; longer picks keep 30 seconds.', 'FLAC isn’t offered because browsers can’t encode it yet — WAV is lossless too.'],
@@ -758,6 +764,7 @@ export const denoise = defineTool({
 		{ id: 'strength', label: 'Strength', type: 'range', default: 100, min: 10, max: 100, step: 5, unit: '%', help: 'Lower it if voices start to sound thin.' }
 	],
 	seo: {
+		title: 'Remove background noise from audio and video',
 		answer: 'Clean up voice recordings, lectures, interviews and videos with RNNoise, a small neural network that runs on your device — the picture of a video is kept as it is.',
 		steps: ['Drop audio or a video.', 'Leave strength at 100%, or lower it for a gentler clean-up.', 'Press “{tool}” (a 112 KB engine downloads once, then works offline).'],
 		limits: ['Made for speech: music can lose some of its texture.']
@@ -817,6 +824,7 @@ export const burnSubtitles = defineTool({
 		}
 	],
 	seo: {
+		title: 'Add subtitles to a video — burn in an SRT or VTT file',
 		answer: 'Burn subtitles into a video so they always show — on Instagram, WhatsApp or a TV — with the size, colour and position you pick, all on your device.',
 		steps: ['Drop the video and its .srt or .vtt file (no subtitles yet? Use “Transcribe audio & video”, or the “Auto-caption a video” recipe).', 'Pick the text size and style.', 'Press “{tool}”.'],
 		limits: ['The video is re-encoded, which takes about as long as playing it on a fast computer.'],
@@ -874,6 +882,7 @@ export const mergeMedia = defineTool({
 		{ id: 'background', label: 'Video bar colour', type: 'color', default: '#000000', advanced: true, showIf: videoJoin }
 	],
 	seo: {
+		title: 'Merge videos — join video or audio clips into one file',
 		answer: 'Join videos, voice notes or songs into one file in your browser. Keep whole pictures with bars or crop to fill the first video’s shape. Everything is re-encoded to one format — nothing is uploaded.',
 		steps: ['Drop the clips and put them in order.', 'Pick MP4, or a sound-only format such as MP3.', 'Press “{tool}” and save the result.'],
 		limits: ['Clips are re-encoded, which takes about as long as playing them on a fast computer.', 'Clips without sound get silence; sound-only files get a black picture in a video.'],

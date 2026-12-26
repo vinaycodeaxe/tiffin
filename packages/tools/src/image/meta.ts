@@ -329,6 +329,7 @@ export const removeBg = defineTool({
 		{ id: 'crop', label: 'Trim to subject', type: 'boolean', default: false, advanced: true }
 	],
 	seo: {
+		title: 'Background remover — transparent PNG, free, no upload',
 		answer: 'Cut out people and products with an AI model that runs on your device — unlimited, no watermark, nothing uploaded.',
 		steps: ['Drop photos.', 'Choose transparent or a solid colour.', 'Press “{tool}” (the model downloads once and then works offline).'],
 		limits: ['Fine hair and glass are hard; “Best” quality handles them better on a computer.'],
@@ -407,6 +408,7 @@ export const upscale = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 92, min: 50, max: 100, unit: '%', advanced: true, showIf: { param: 'format', equals: ['keep', 'jpeg', 'webp', 'avif'] } }
 	],
 	seo: {
+		title: 'AI image upscaler — enlarge photos 2× or 4×',
 		answer: 'Make small or blurry photos 2× or 4× larger with Real-ESRGAN running on your device — it restores sharp edges and removes JPEG blocks, with no upload, watermark or credits.',
 		steps: ['Drop photos.', 'Choose 2× or 4×.', 'Press “{tool}” — the 5 MB model downloads once, then works offline.'],
 		limits: ['Large photos take time — roughly 20–60 seconds per megapixel on a computer, longer on phones.', 'Where detail is truly lost the model invents plausible texture, so check faces and text.'],
@@ -702,6 +704,7 @@ export const watermark = defineTool({
 		}
 	],
 	seo: {
+		title: 'Add a watermark to photos — text or logo, in bulk',
 		answer: 'Stamp your name, a copyright line or your logo on photos — or tile “For KYC only” across ID copies — right in your browser.',
 		steps: ['Drop one or more images.', 'Type the text or choose a logo, then pick where it goes — the preview updates live.', 'Press “{tool}” to mark every image.'],
 		faq: [
@@ -769,6 +772,7 @@ export const collage = defineTool({
 		}
 	],
 	seo: {
+		title: 'Merge images side by side — photo collage and grid maker',
 		answer: 'Put photos side by side, stack them or make a neat grid — free, private and without uploading anything.',
 		steps: ['Drop two or more photos and drag them into order.', 'Pick a layout, spacing and background.', 'Press “{tool}” and save the result.']
 	}
@@ -1106,6 +1110,7 @@ export const photoEditor = defineTool({
 	ui: 'photo-editor',
 	produces: ['image/png', 'image/jpeg'],
 	seo: {
+		title: 'Photo editor online — light, colour, effects and text',
 		answer: 'Edit a still JPEG, PNG or WebP with exposure, saturation, warmth and effects. Layer labels and drawings over the result without changing your original.',
 		steps: ['Open a photo and adjust light and colour.', 'Add text, draw a stroke or place a line with the controls. Undo to step back.', 'Check the preview and save a flattened PNG or JPEG at the original dimensions.'],
 		limits: ['The last 60 edits are available to undo. Layers and undo history are not included in the downloaded image.']
@@ -1176,6 +1181,7 @@ export const imagesToGif = defineTool({
 	maxFiles: maxGifFrames,
 	produces: ['image/gif'],
 	seo: {
+		title: 'GIF maker — turn pictures into an animated GIF',
 		answer: 'Turn a sequence of JPEG, PNG or WebP stills into an animated GIF. Reorder the frames, set individual delays and choose whether it repeats.',
 		steps: ['Choose two or more stills.', 'Move frames earlier or later, adjust delays and set the longest side.', 'Make the GIF, then play it on request or download it.'],
 		limits: ['The first image sets the shape. Other images fit inside it without cropping. Padding and transparency are white. Colours are reduced to at most 256 per frame.']
@@ -1268,6 +1274,7 @@ export const crop = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 90, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
+		title: 'Crop image online — square, circle or passport ratio',
 		answer: 'Crop photos by dragging, snap to 1:1, 4:5, 16:9, A4 or passport ratios, cut a circle with a transparent background, and straighten tilted shots — on your device.',
 		steps: ['Drop one or more images.', 'Drag the crop handles (or use the arrow keys) and pick a ratio.', 'Optionally round corners or scale by a percentage of the crop.', 'Press “{tool}” — every image in the batch gets the same crop.'],
 		limits: ['Straightening zooms in slightly so no empty corners appear.'],
@@ -1309,6 +1316,7 @@ export const areas = defineTool({
 		{ id: 'quality', label: 'Quality', type: 'range', default: 92, min: 10, max: 100, unit: '%', advanced: true }
 	],
 	seo: {
+		title: 'Blur or pixelate part of a photo to hide details',
 		answer: 'Draw boxes or paint over anything you want hidden, then pixelate, blur or fill it. The result is flattened into plain pixels, so the original can’t be recovered from the file.',
 		steps: ['Drop a screenshot or photo.', 'Drag boxes (or switch to the brush) over anything private.', 'Pick pixelate, blur or solid and press “{tool}”.'],
 		limits: ['For text such as card or account numbers use Solid fill — heavy pixelation is safe for faces, but small pixelated text can sometimes be guessed.', 'For a single screenshot, choose private review before adding files to keep it off the shelf.'],

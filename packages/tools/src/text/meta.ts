@@ -262,6 +262,7 @@ export const count = defineTool({
 		{ id: 'keep', label: 'Keep the original text', type: 'boolean', default: false, advanced: true }
 	],
 	seo: {
+		title: 'Word counter — characters, sentences and reading time',
 		answer: 'Paste text to see words, characters (with and without spaces), sentences, paragraphs, reading and speaking time, top keywords and whether it fits X, LinkedIn, meta description and SMS limits — live, on your device.',
 		steps: ['Type, paste or drop a .txt, .md or .csv file.', 'Read the live counts. Under More options, include line detail or change the platform counts.', 'Press “{tool}” to save a report, or just copy what you need.'],
 		limits: ['Each nonblank line counts as one paragraph. A final line break ends the last line. Platform limits are estimates; services may weigh links, emoji or CJK differently.'],
@@ -298,6 +299,7 @@ export const caseConvert = defineTool({
 		}
 	],
 	seo: {
+		title: 'Case converter — uppercase, lowercase or title case',
 		answer: 'Change text to UPPER, lower, Title or Sentence case, or create identifiers like camelCase, snake_case, dot.case, path/case and URL slugs.',
 		steps: ['Type, paste or drop text files.', 'Pick a case and check the live preview.', 'Copy the result, or press “{tool}” to save files.'],
 		limits: ['Identifier styles work line by line. Slugs remove Latin accents and apostrophes, keeping letters in other scripts. They are text, not live URLs.'],

@@ -378,6 +378,7 @@ export const jsonFormat = defineTool({
 		{ id: 'sortKeys', label: 'Sort keys', type: 'boolean', default: false }
 	],
 	seo: {
+		title: 'JSON formatter and validator — pretty-print or minify',
 		answer: 'Format, minify and validate JSON with exact error positions — even multi-megabyte files, privately.',
 		steps: ['Drop a .json file (or paste in JSON Studio).', 'Choose pretty or minified.', 'Press “{tool}”.']
 	}
@@ -455,6 +456,7 @@ export const csvJson = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'CSV to JSON and JSON to CSV converter',
 		answer: 'Paste CSV to get a JSON array with numbers and booleans detected, or paste JSON to get CSV with nested fields flattened — private and instant.',
 		steps: ['Paste CSV or JSON, or drop a .csv or .json file.', 'Check the converted result.', 'Copy it or download the file. For whole folders, use Convert data.']
 	}

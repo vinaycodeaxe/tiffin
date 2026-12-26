@@ -1036,6 +1036,7 @@ export const crop = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'Crop PDF pages — trim the margins or white space',
 		answer: 'Crop PDF pages on your device: trim margins by millimetres, drag a box around the part to keep, or let auto-trim remove the white space around scans and slides — with a live preview.',
 		steps: ['Drop a PDF.', 'Choose margins, draw an area on the preview, or pick auto-trim.', 'Press “{tool}” and save the result.'],
 		limits: ['Cropping hides what is outside the box; it is not deleted. To remove content for good, use Redact PDF.'],
@@ -1076,6 +1077,7 @@ export const compare = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'Compare two PDF files — changes marked on the pages',
 		answer: 'Drop the original and the changed PDF to get a report with every changed page overlaid — removed ink in red, added in blue — plus a line-by-line list of text changes. Both files stay on your device.',
 		steps: ['Drop the original PDF, then the changed one (drag to swap).', 'Press “{tool}”.', 'Open the PDF report for the highlighted pages and the .txt file for the text changes.'],
 		limits: ['Pages are compared in order; if pages were inserted, later pages show as changed. Scanned PDFs are compared visually only.']
@@ -1204,6 +1206,7 @@ export const ocr = defineTool({
 		{ id: 'password', label: 'PDF password', type: 'password', default: '', secret: true, advanced: true }
 	],
 	seo: {
+		title: 'OCR PDF — make a scanned PDF searchable, no upload',
 		answer: 'Add an invisible, selectable text layer to scanned PDFs so you can search, copy and highlight — with OCR that runs entirely on your device.',
 		steps: ['Drop a scanned PDF.', 'Press “{tool}” (the OCR engine downloads once, then works offline).', 'Search and copy text in any PDF reader.'],
 		limits: ['English in this version; handwriting and very low-quality scans may be misread.']
@@ -1305,6 +1308,7 @@ export const annotate = defineTool({
 	offlineReady: true,
 	params: [],
 	seo: {
+		title: 'Annotate a PDF — highlight, draw and write on it',
 		answer: 'Mark up PDF pages with highlights, freehand strokes and text notes. Undo mistakes and review the marked copy before downloading it.',
 		steps: ['Choose a PDF and a page.', 'Drag to highlight or draw. For a note, type a line and choose its position.', 'Select Review PDF, check the reopened copy and download it.'],
 		limits: [reviewLimit, 'Signed PDFs are check-only. Marks are painted onto the copy, not editable comments or redactions. Underlying text remains.', 'Up to 200 marks. Notes support Latin and Indian scripts; the first use of a script loads its local font files.']
