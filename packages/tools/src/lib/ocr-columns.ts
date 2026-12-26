@@ -1,6 +1,6 @@
 /** Finds columns on a page: text side by side that is read from top to bottom, one after the other. */
 import { boxOf, height, at, isLone, isOnlyNumber, isWord, middle, partsOf, rowsOf, sizeOf, startsSmall, startsWithNumber, type Box, type Piece, type Row } from './ocr-lines';
-import { inTurn, isNumbered } from './ocr-numbers';
+import { digitsOf, inTurn, isNumbered } from './ocr-numbers';
 import { withWholeRows } from './ocr-tables';
 
 export interface Columns {
@@ -43,10 +43,10 @@ export function findColumns(rows: readonly Row[], whole: ReadonlySet<Row>): Colu
 		last = piece.x0;
 		return [columnsAt(text, piece.x0)];
 	});
-	// Where numbers go down the columns, that's certain.
+	// Where numbers go down the columns, that's certain. The topmost ones come first.
 	const sum = (found: Found[]) => found.reduce((sum, { turns }) => sum + (turns > 1 ? turns : 0), 0);
 	const [clearest = []] = cuts.sort((a, b) => sum(b) - sum(a));
-	if (sum(clearest)) return clearest.reduce((a, b) => (b.turns > a.turns ? b : a));
+	if (sum(clearest)) return clearest.find(({ turns }) => turns > 1);
 	// Else the clearest cut decides about its part of the page. Others there are between the cells of a table, say.
 	const found = cuts.flat();
 	return found.sort((a, b) => Number(b.isBeside) - Number(a.isBeside) || (a.isBeside ? 0 : b.clear - a.clear) || b.shared - a.shared || b.gap - a.gap).find(({ isBeside, isColumns }) => isBeside || isColumns);
@@ -131,15 +131,44 @@ function columnsAt(rows: readonly { row: Row; isWhole: boolean }[], cut: number)
 			const pieces: Box[] = [...row.left, ...row.right];
 			return (row.left.length && row.right.length ? pieces : [boxOf(pieces)]).some(({ x0, x1 }) => Math.abs(middle(x0, x1) - middle(edge, cut)) < Math.max((x1 - x0) / 4, (cut - edge) / 2));
 		};
-		return partsOf(run, isBetween).flatMap(([start, end]) => {
+		return partsOf(run, isBetween).flatMap(([start, end]) => sectionsIn(run, start, end)).flatMap(([start, end]) => {
 			const [a, b] = withoutTables(run.slice(start, end), size).map((n) => start + n) as [number, number];
 			const part = run.slice(a, b);
 			// Nor does a line above them belong to them, with a name on the left and a date on the right.
 			const first = part.findIndex((row) => lines.has(row));
 			const columns = first < 0 ? undefined : columnsIn(part.slice(first));
-			return columns && (columns.isBeside || atCut.length > 1) ? [{ ...columns, x: middle(edge, cut), from: from + a + first, to: from + b }] : [];
+			// More than one line starts there, or a question does.
+			return columns && (columns.isBeside || atCut.length > 1 || startsWithNumber(atCut[0]!.right[0]!)) ? [{ ...columns, x: middle(edge, cut), from: from + a + first, to: from + b }] : [];
 		});
 	});
+}
+
+/**
+ * Sections of a paper, one below the other. The next one starts where the numbers go on from the right column, as 7. does
+ * below 3. and beside 4. to 6., or with a new 1. Its heading is after the widest space there.
+ */
+function sectionsIn(run: readonly Split[], from: number, to: number): [from: number, to: number][] {
+	const rows = run.slice(from, to).filter(({ left, right }) => left.length || right.length);
+	/** What the questions start with. Letters of answers and marks are misread too often. */
+	const numberOf = ([piece]: Row) => (piece && digitsOf(piece.words[0]!.text) ? [piece.words[0]!.text] : []);
+	const numbers = rows.map(({ left, right }) => [numberOf(left), numberOf(right)] as const);
+	const sides = (some: typeof numbers) => [some.flatMap(([left]) => left), some.flatMap(([, right]) => right)] as const;
+	const follows = (one: string | undefined, other: string | undefined) => !!one && !!other && digitsOf(one) === digitsOf(other)! + 1;
+	const heights = rows.map(({ left, right }) => height([...left, ...right]));
+	let next: Split | undefined;
+	let most = inTurn(sides(numbers).flat()) + 2;
+	let space = 0;
+	for (let n = 1; n < rows.length; n++) {
+		const [[left, right], below] = [sides(numbers.slice(0, n)), sides(numbers.slice(n))];
+		const [start] = below[0];
+		if (!follows(start, right.at(-1)) && !(start && digitsOf(start) === 1 && follows(right[0], left.at(-1)))) continue;
+		const turns = inTurn([...left, ...right, ...below.flat()]);
+		const above = heights[n]! - heights[n - 1]!;
+		if (turns > most || (turns === most && above > space)) [next, most, space] = [rows[n], turns, above];
+	}
+	if (!next) return [[from, to]];
+	const start = run.indexOf(next);
+	return [[from, start], ...sectionsIn(run, start, to)];
 }
 
 /** What is on one side of a row. */

@@ -320,6 +320,24 @@ describe('reading a page', () => {
 		}
 	});
 
+	it('ends columns where the next section of a paper starts, but not for a shorter column', async () => {
+		const first: [string[], string[]] = [['1. She goes to school.', '2. They were late.', '3. I have a dog.'], ['4. He runs fast.', '5. We are happy.', '6. It often rains.']];
+		const read = async (...lines: string[]) => (await see(paragraph(lines))).text.split('\n');
+		for (const [seven, eight] of [['7.', '8.'], ['1.', '2.']]) {
+			const next = ['Section B: Write a short answer', `${seven} Who is your favourite writer?`, `${eight} Describe your village.`];
+			expect(await read(...beside(...first, 400), '', ...next)).toEqual([...first.flat(), ...next]);
+		}
+		const second: [string[], string[]] = [['7. Name a river.', '8. Name a planet.'], ['9. Name a metal.', '10. Name a gas.']];
+		expect(await read(...beside(...first, 400), '', 'Section B', ...beside(...second, 400))).toEqual([...first.flat(), 'Section B', ...second.flat()]);
+		// Marks and misread letters of answers can look like the next number.
+		const answers = (n: number) => [`(${n}) Which gas is it?`, `@40 (a) Oxygen @170 (${n % 4}) Argon`];
+		const long = [[1, 2, 3, 4, 5], [6, 7, 8]].map((side) => side.flatMap(answers)) as [string[], string[]];
+		expect(await read(...beside(...long, 420))).toEqual(long.flat().map((line) => line.replaceAll(/@\d+ /g, '')));
+		// One question beside others is a column, too.
+		const [three, one] = [['1. Which metal is it?', '@30 (a) Iron', '2. Which acid is it?', '@30 (a) Lactic'], ['3. Which gas is it?', '@30 (a) Argon']];
+		expect(await read(...beside(three!, one!, 400))).toEqual([...three!, ...one!].map((line) => line.replace('@30 ', '')));
+	});
+
 	it('ends columns where a table starts, above or below them', async () => {
 		const question = (n: number) => [`${n}. Which gas is it?`, '@30 (a) Oxygen @190 (b) Argon'];
 		const [left, right] = [[1, 2, 3], [4, 5, 6]].map((side) => side.flatMap(question)) as [string[], string[]];
