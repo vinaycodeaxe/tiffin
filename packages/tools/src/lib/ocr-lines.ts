@@ -43,6 +43,8 @@ export interface Piece extends Box {
 /** What stands side by side, from left to right. */
 export type Row = Piece[];
 
+/** A sign that surely stands there by itself, such as a } in code. Dust looks like a dot, and a border like a bar or dash. */
+export const isSign = ({ text, confidence }: ReadWord) => confidence >= 60 && !hasText(text) && /[{}()[\]<>=+%&@#$€£₹?!;:/\\]/.test(text);
 /** A word, and not a speck or a border. */
 export const isWord = ({ text }: ReadWord) => hasText(likely(text));
 export const startsWithNumber = ({ words }: Piece) => isNumbered(words[0]!.text);
@@ -210,5 +212,7 @@ export function withMissing(own: readonly Piece[], more: readonly Piece[]): Piec
 	const adding = keepWords(more, (word) => added.has(word));
 	const better = own.map(({ words, paragraph }) => pieceOf(words.flatMap((word) => instead.get(word) ?? word), paragraph));
 	// What was read there instead goes, such as the dot that was left of a number.
-	return [...(adding.length ? keepWords(better, (word) => !holds(adding, word)) : better), ...adding];
+	const taken = finder([...own, ...adding].flatMap((piece) => piece.words));
+	const signs = keepWords(more, (word) => isSign(word) && !taken([word]).length);
+	return [...(adding.length ? keepWords(better, (word) => !holds(adding, word)) : better), ...adding, ...signs];
 }

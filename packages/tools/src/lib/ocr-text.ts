@@ -1,6 +1,6 @@
 /** Text read from a picture, in the order somebody reads it. Pure: the engine and the file are elsewhere. */
 import { findColumns } from './ocr-columns';
-import { at, blocksOf, boxOf, hasText, height, isLone, isOnlyNumber, isWord, keepWords, linesOf, middle, piecesOf, rowsOf, sizeOf, startsSmall, startsWithNumber, withMissing, type Box, type Piece, type ReadBlock, type ReadLine, type Row } from './ocr-lines';
+import { at, blocksOf, boxOf, hasText, height, isLone, isOnlyNumber, isSign, isWord, keepWords, linesOf, middle, piecesOf, rowsOf, sizeOf, startsSmall, startsWithNumber, withMissing, type Box, type Piece, type ReadBlock, type ReadLine, type Row } from './ocr-lines';
 import { isNumbered, rightNumbers } from './ocr-numbers';
 
 export type { ReadBlock } from './ocr-lines';
@@ -122,9 +122,33 @@ export async function readPage(read: Read): Promise<ReadPage> {
 	return { confidence: (page.blocks?.length ? page : plain).confidence, blocks, text: linesOf(blocks).map(({ text }) => text).join('\n') };
 }
 
-// ── Paragraphs ─────────────────────────────────────────────────────────────
+// ── Text ───────────────────────────────────────────────────────────────────
 
+/** Not just specks. */
+const isPrinted = ({ text, words }: ReadLine) => hasText(text) || words.some(isSign);
 const lineSize = ({ words }: ReadLine) => at(words.map(({ bbox }) => sizeOf(bbox)), 0.5)!;
+/** From one line to the next. Both can be more than one on the page: a cell that was put together. */
+function down(line: ReadLine, last: ReadLine): number {
+	const edgeOf = (line: ReadLine, edge: (...heights: number[]) => number) => {
+		const heights = line.words.map(({ bbox }) => height([bbox]));
+		const near = heights.filter((one) => Math.abs(one - edge(...heights)) < lineSize(line) / 2);
+		return near.reduce((sum, one) => sum + one, 0) / near.length;
+	};
+	return edgeOf(line, Math.min) - edgeOf(last, Math.max);
+}
+/** How far it usually is from one line to the next: the value that a share of the others is below. */
+const stepOf = (lines: readonly ReadLine[], share: number) => at(lines.slice(1).map((line, i) => down(line, lines[i]!)).filter((step) => step > 0), share) ?? 0;
+
+/** Line by line as on the page, with an empty line where there's more space, or where a new column starts with something new. */
+export function readLines(blocks: readonly ReadBlock[]): string {
+	const lines = linesOf(blocks).filter(isPrinted);
+	const step = stepOf(lines, 0.25);
+	return lines.map((line, i) => {
+		const space = i ? down(line, lines[i - 1]!) : 0;
+		return (space > 1.4 * step || (space < 0 && !startsSmall(line.text)) ? '\n' : '') + line.text;
+	}).join('\n');
+}
+
 /** Words far apart in one line are cells of a table, or a label and its value. */
 const isRow = (line: ReadLine) => line.words.some(({ bbox }, i) => i > 0 && bbox.x0 - line.words[i - 1]!.bbox.x1 > 2 * lineSize(line));
 const isItem = (text: string) => /^[•●▪◦*–—-]\s/.test(text) || isNumbered(text);
@@ -134,12 +158,10 @@ const isItem = (text: string) => /^[•●▪◦*–—-]\s/.test(text) || isNum
  * break stays. That is so in addresses, lists and tables, below a heading, and where the next word would still have fitted.
  */
 export function readParagraphs(blocks: readonly ReadBlock[]): string[] {
-	const down = (line: ReadLine, last: ReadLine) => height([line.bbox]) - height([last.bbox]);
-	const all = linesOf(blocks);
-	const step = at(all.slice(1).map((line, i) => down(line, all[i]!)).filter((step) => step > 0), 0.5) ?? 0;
+	const step = stepOf(linesOf(blocks), 0.5);
 	return blocks.flatMap((block) =>
 		block.paragraphs.flatMap((paragraph) => {
-			const lines = paragraph.lines.filter((line) => hasText(line.text));
+			const lines = paragraph.lines.filter(isPrinted);
 			if (!lines.length) return [];
 			const edge = Math.max(...lines.map((line) => line.bbox.x1));
 			const flows = lines.reduce((n, line) => n + line.words.length, 0) / lines.length >= 4;

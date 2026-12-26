@@ -278,6 +278,30 @@ export async function textImage(page: Page, text: string): Promise<Buffer> {
 	return Buffer.from(dataUrl.split(',')[1]!, 'base64');
 }
 
+/** A printed page for OCR tests: each text at its place, on its baseline. */
+export async function printedPage(
+	page: Page,
+	[width, height]: [number, number],
+	texts: [text: string, x: number, y: number][]
+): Promise<Buffer> {
+	const dataUrl = await page.evaluate(
+		({ width, height, texts }) => {
+			const c = document.createElement('canvas');
+			c.width = width;
+			c.height = height;
+			const x = c.getContext('2d')!;
+			x.fillStyle = '#ffffff';
+			x.fillRect(0, 0, width, height);
+			x.fillStyle = '#000000';
+			x.font = '26px Arial, Helvetica, sans-serif';
+			for (const [text, left, top] of texts) x.fillText(text, left, top);
+			return c.toDataURL('image/png');
+		},
+		{ width, height, texts }
+	);
+	return Buffer.from(dataUrl.split(',')[1]!, 'base64');
+}
+
 export const pdfFile = (name: string, buffer: Buffer) => ({
 	name,
 	mimeType: 'application/pdf',

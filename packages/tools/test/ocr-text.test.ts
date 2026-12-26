@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { rightNumbers } from '../src/lib/ocr-numbers';
-import { readPage, readParagraphs, type ReadBlock } from '../src/lib/ocr-text';
+import { readLines, readPage, readParagraphs, type ReadBlock } from '../src/lib/ocr-text';
 
 type Lines = ReadBlock['paragraphs'][number]['lines'];
 type Words = Lines[number]['words'];
-const lineOf = (words: Words) => ({ text: `${words.map((w) => w.text).join(' ')}\n`, bbox: { x0: words[0]!.bbox.x0, x1: words.at(-1)!.bbox.x1, y0: words[0]!.bbox.y0, y1: words[0]!.bbox.y1 }, words });
+const lineOf = (words: Words) => ({ text: words.map((w) => w.text).join(' '), bbox: { x0: words[0]!.bbox.x0, x1: words.at(-1)!.bbox.x1, y0: words[0]!.bbox.y0, y1: words[0]!.bbox.y1 }, words });
 
 /**
  * Lines of a paragraph as the OCR engine gives them. Each letter is 10 wide and a line 20 high. @60 goes to that place, a |
@@ -72,6 +72,28 @@ describe('paragraphs from a picture', () => {
 		expect(readParagraphs([column('First column', 0), column('| ~ .', 0), column('Second column', 500)])).toEqual(['First column', 'Second column']);
 		expect(readParagraphs([])).toEqual([]);
 		expect(readParagraphs([{ paragraphs: [{ lines: [] }] }])).toEqual([]);
+	});
+});
+
+describe('text from a picture', () => {
+	const read = (...paragraphs: ReadBlock['paragraphs']) => readLines([{ paragraphs }]);
+
+	it('keeps the lines of the page, with an empty one where there is more space', () => {
+		const letter = ['Dear Madam,', '', 'the road to the old fort is closed. Buses', 'take the longer way.', '', 'Yours faithfully,', 'Anil Sharma'];
+		expect(read(paragraph([...letter, '—']))).toBe(letter.join('\n'));
+		expect(read(paragraph(['Only one line']))).toBe('Only one line');
+	});
+
+	it('puts one before the next column, unless the text goes on there', () => {
+		const left = paragraph(['1. Which gas is it?', '(a) Oxygen']);
+		expect(read(left, paragraph(['2. What is a volt?', '(a) Unit'], 400))).toBe('1. Which gas is it?\n(a) Oxygen\n\n2. What is a volt?\n(a) Unit');
+		expect(read(paragraph(['Buses take the', 'longer way through']), paragraph(['the old market', 'and arrive late.'], 400))).toBe('Buses take the\nlonger way through\nthe old market\nand arrive late.');
+	});
+
+	it('measures from the last line of a question that was put together', () => {
+		const whole = lineOf(paragraph(['3. Which part of the eye', '@30 controls the light?']).lines.flatMap(({ words }) => words));
+		const answers = paragraph(['(a) Iris', '(b) Lens', '(c) Retina'], 30, 60).lines;
+		expect(read({ lines: [whole, ...answers] })).toBe('3. Which part of the eye controls the light?\n(a) Iris\n(b) Lens\n(c) Retina');
 	});
 });
 
@@ -202,6 +224,13 @@ describe('reading a page', () => {
 		// The box of a word can reach into the next line. The words of both lines stay where they are.
 		const tall = (mode: string, lines: Lines) => [mode === '4' ? lines : lines.map((line, i) => (i ? line : lineOf(line.words.map((word, k) => (k ? word : { ...word, bbox: { ...word.bbox, y1: 44 }, confidence: 99 })))))];
 		expect((await see(paragraph(['What is the unit of', 'length?~90']), tall)).text).toBe('What is the unit of\nlength?');
+	});
+
+	it('keeps signs that stand by themselves, and leaves out what is made of borders', async () => {
+		const code = ['for (const item of items) {', '@20 sum += item', '}'];
+		const found = await readPage((mode) => Promise.resolve({ text: '', confidence: 90, blocks: [{ paragraphs: [paragraph(mode === '4' ? code.slice(0, 2) : [...code, '|', '_~70', '{~40'])] }] }));
+		expect(readLines(found.blocks!)).toBe('for (const item of items) {\nsum += item\n}');
+		expect(readParagraphs(found.blocks!).join('\n')).toMatch(/item\n}$/);
 	});
 
 	it('keeps a table that the plain reading loses, and takes the plain one where there is nothing else', async () => {

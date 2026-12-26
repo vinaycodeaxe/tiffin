@@ -8,6 +8,7 @@ import {
 	pageCount,
 	pdfFile,
 	pngFile,
+	printedPage,
 	readZip,
 	test,
 	textImage
@@ -145,6 +146,70 @@ test.describe('image tools', () => {
 		expect(download.suggestedFilename()).toBe('photos.docx');
 		const xml = readZip(await downloaded(download))['word/document.xml']!.toString();
 		expect(xml).toMatch(/HELLO TIFFIN.*w:type="page".*SECOND PAGE/s);
+	});
+
+	test('read a question paper in two columns, with each answer at its question (OCR)', async ({
+		page,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
+		test.setTimeout(240_000);
+		const questions = [
+			'Which gas do plants need?',
+			'What is the unit of force?',
+			'Which metal is liquid?',
+			'Where is the Red Fort?',
+			'Which planet is largest?',
+			'What do bees collect?'
+		];
+		await page.goto('tools/image-to-text-ocr');
+		const paper = await printedPage(
+			page,
+			[1240, 680],
+			[
+				['Unit Test', 565, 70],
+				...questions.flatMap((question, i): [string, number, number][] => {
+					const [x, y] = [i < 3 ? 60 : 680, 150 + (i % 3) * 170 + (i < 3 ? 0 : 20)];
+					return [
+						[`${i + 1}.`, x, y],
+						[question, x + 50, y],
+						[`[${(i % 3) + 1}]`, x + 460, y],
+						['(a) River', x + 50, y + 40],
+						['(b) Stone', x + 260, y + 40],
+						['(c) Forest', x + 50, y + 80],
+						['(d) Window', x + 260, y + 80]
+					];
+				})
+			]
+		);
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pngFile('paper.png', paper)]);
+		for (const format of ['Text (.txt)', 'Word (.docx)']) {
+			await page.getByRole('radio', { name: format, exact: true }).click();
+			await page.getByRole('button', { name: 'Image to text (OCR)', exact: true }).click();
+			const [download] = await Promise.all([
+				page.waitForEvent('download', { timeout: 200_000 }),
+				page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 200_000 })
+			]);
+			const file = await downloaded(download);
+			const text = format.includes('txt')
+				? file.toString()
+				: readZip(file)
+						['word/document.xml']!.toString()
+						.replace(/<w:br\/>|<\/w:p>/g, '\n')
+						.replace(/<[^>]+>/g, '');
+			const read = text.trim().split('\n').filter(Boolean);
+			expect(read).toEqual([
+				'Unit Test',
+				...questions.flatMap((question, i) => [
+					`${i + 1}. ${question} [${(i % 3) + 1}]`,
+					'(a) River (b) Stone',
+					'(c) Forest (d) Window'
+				])
+			]);
+		}
 	});
 });
 
