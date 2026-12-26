@@ -436,7 +436,8 @@ test(
 		await button(page, 'Format JSON').click();
 		const results = page.getByRole('region', { name: 'Results' });
 		await openMore(results);
-		await expect(page.getByText('Use files from your shelf (2)')).toBeVisible();
+		// The file in use is on the shelf too, but isn't offered again.
+		await expect(page.getByText('Use files from your shelf (1)')).toBeVisible();
 		const before = await shelfKeys(page);
 		// WebKit's ephemeral contexts can reject all Blob writes. Check the live shelf too.
 		if (browserName === 'chromium') expect(before).toHaveLength(2);

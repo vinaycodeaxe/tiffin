@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { ToolPath } from '#lib/i18n/tool-pages.js';
-	import { onMount, untrack, type Component } from 'svelte';
+	import { onMount, tick, untrack, type Component } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
 		accepts,
@@ -28,6 +28,7 @@
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileList from '#lib/ui/FileList.svelte';
 	import ParamsForm from '#lib/ui/ParamsForm.svelte';
+	import RunPanel from '#lib/ui/RunPanel.svelte';
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
 	import BatchQueue from '#lib/ui/BatchQueue.svelte';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
@@ -68,6 +69,7 @@
 	let officeBusy = $state(false);
 	let runs = $state(0);
 	let ran = $state.raw<{ files: TFile[]; params: string }>();
+	let output = $state<HTMLElement>();
 
 	const reduce = $derived(combines(tool, params));
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
@@ -240,13 +242,22 @@
 		ran = { files: inputs, params: JSON.stringify(params) };
 		// A follow-up step (tool.then, e.g. "Combine into one PDF") runs another tool: let the run load the
 		// catalogue for it, on demand.
-		const ok = await run.start([{ tool: tool.id, params }], inputs, {
+		const job = run.start([{ tool: tool.id, params }], inputs, {
 			...(tool.then ? {} : { registry }),
 			sample: example
 		});
+		void showRun();
+		const ok = await job;
+		if (run.status === 'error') void showRun();
 		runs++;
 		if (!tool.privateWorkspace && !example && ok && run.results.length)
 			shelf.add(run.results, tool.id);
+	}
+
+	/** The main button is always in view. What it starts, and why that failed, can be further down. */
+	async function showRun() {
+		await tick();
+		output?.scrollIntoView({ block: 'nearest' });
 	}
 
 	async function saveAsRecipe() {
@@ -286,28 +297,17 @@
 		}
 	}
 
+	/** Files added here are on the shelf too, as entries of their own. */
 	const shelfCandidates = $derived(
-		shelf.items.filter((f) => accepts(tool.accepts, f.type) && !files.includes(f))
+		shelf.items.filter(
+			(f) => accepts(tool.accepts, f.type) && !files.some(({ blob }) => blob === f.blob)
+		)
 	);
 </script>
 
 {#snippet sampleButton()}
 	<Button size="lg" icon="play" busy={preparing} disabled={preparing} onclick={trySample}>
 		{preparing ? tr('Preparing…') : tr('Try a sample')}
-	</Button>
-{/snippet}
-
-{#snippet runButton()}
-	<Button
-		variant={settled ? 'secondary' : 'primary'}
-		size="lg"
-		full
-		icon={run.running ? undefined : 'play'}
-		busy={run.running}
-		disabled={!canRun}
-		onclick={start}
-	>
-		{run.running ? tr('Working…') : (officeRunLabel ?? runLabel)}
 	</Button>
 {/snippet}
 
@@ -430,14 +430,14 @@
 							}}
 					onmove={move}
 				/>
-				{#if sample && !runs}
-					{@render runButton()}
-				{:else if zipSelection}
+				{#if zipSelection}
 					<p class="hint">{tr('Select all entries before adding another ZIP.')}</p>
-				{:else if !sample}
+				{:else if !sample && files.length < (tool.maxFiles ?? Infinity)}
 					<DropZone
+						variant="more"
 						{onfiles}
 						accept={tool.accepts}
+						paste
 						title={tr('Add more')}
 						hint={tr('Drop or choose')}
 					/>
@@ -495,7 +495,7 @@
 	</div>
 
 	{#if !privateMode}
-		<aside class="col side">
+		<RunPanel pinned={inputs.length > 0 && !settled}>
 			<section class="card options" aria-label={tr('Options')}>
 				<h2><span class="step-n" aria-hidden="true">2</span>{tr('Options')}</h2>
 				<ParamsForm
@@ -516,7 +516,19 @@
 						bind:busy={officeBusy}
 					/>
 				{/if}
-				{#if !sample || runs}{@render runButton()}{/if}
+			</section>
+			{#snippet button()}
+				<Button
+					variant={settled ? 'secondary' : 'primary'}
+					size="lg"
+					full
+					icon={run.running ? undefined : 'play'}
+					busy={run.running}
+					disabled={!canRun}
+					onclick={start}
+				>
+					{run.running ? tr('Working…') : (officeRunLabel ?? runLabel)}
+				</Button>
 				{#if !inputs.length}<p class="hint center">
 						{tool.textInput
 							? tr('Type some text or add a file to start')
@@ -527,12 +539,12 @@
 											: tr('a file')
 								})}
 					</p>{/if}
-			</section>
-		</aside>
+			{/snippet}
+		</RunPanel>
 	{/if}
 
 	{#if run.status !== 'idle'}
-		<div class="col output">
+		<div class="col output" bind:this={output}>
 			{#if run.status === 'error'}
 				<section class="card oops" role="alert">
 					<TiffinBot mood="oops" size={72} />
@@ -587,21 +599,17 @@
 <style>
 	/* Files, options, results: the same order on a phone, for a keyboard and for a screen reader. */
 	.workspace:not(.reviewing) {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-4);
-		align-items: start;
 	}
 	@media (min-width: 960px) {
 		.workspace:not(.reviewing) {
+			display: grid;
 			grid-template-columns: minmax(0, 1fr) 360px;
 			grid-template-rows: auto 1fr;
 			gap: var(--s-4) var(--s-5);
-		}
-		.side {
-			grid-row: 1 / 3;
-			grid-column: 2;
-			position: sticky;
-			top: calc(var(--header-h) + 16px);
+			align-items: start;
 		}
 		.output {
 			grid-column: 1;

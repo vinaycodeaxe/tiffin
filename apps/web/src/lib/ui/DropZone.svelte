@@ -15,7 +15,8 @@
 		onchoose?: () => void;
 		accept?: string[];
 		multiple?: boolean;
-		variant?: 'hero' | 'compact';
+		/** `more`: beside files that are there already. One row on phones. */
+		variant?: 'hero' | 'compact' | 'more';
 		title?: string;
 		hint?: string;
 		/** Listen for a paste anywhere on the page. */
@@ -159,6 +160,7 @@
 
 <div
 	class="drop {variant}"
+	class:compact={variant === 'more'}
 	class:over
 	class:plop
 	role="region"
@@ -361,6 +363,27 @@
 		}
 		.compact .text {
 			flex-basis: auto;
+		}
+	}
+	@media (width < 600px) {
+		.more {
+			border-radius: var(--r-tile);
+		}
+		.more .inner {
+			flex-flow: row;
+			gap: var(--s-2);
+			padding: 3px 3px 3px var(--s-3);
+			text-align: start;
+		}
+		.more :is(.glyph, .hint) {
+			display: none;
+		}
+		.more .title {
+			font-size: var(--fs-14);
+		}
+		.more .inner > :global(.btn) {
+			flex: none;
+			max-inline-size: 65%;
 		}
 	}
 	:global([data-calm='true']) .plop {

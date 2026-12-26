@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
 		accepts,
@@ -25,6 +25,7 @@
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileList from '#lib/ui/FileList.svelte';
+	import RunPanel from '#lib/ui/RunPanel.svelte';
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
 	import BatchQueue from '#lib/ui/BatchQueue.svelte';
 	import Results from '#lib/ui/Results.svelte';
@@ -57,6 +58,7 @@
 	let photos = $state.raw<PhotoPack>();
 	let pack = $state<(() => void) | undefined>();
 	let scanChecked = $state(false);
+	let output = $state<HTMLElement>();
 	const saves = studioDownloads();
 
 	const example = $derived<Example | undefined>(
@@ -110,6 +112,7 @@
 		run.running ? run.step : run.status === 'done' ? recipe.steps.length : -1
 	);
 	const completed = $derived(run.items.filter((item) => item.status === 'done'));
+	const finished = $derived(run.status === 'done' && run.results.length > 0);
 
 	onMount(() => {
 		if (ui.handoff.length) {
@@ -279,13 +282,16 @@
 				return executor.run(tool, inputs, params, hooks);
 			}
 		});
-		const ok = await job.start(steps, files, {
+		const started = job.start(steps, files, {
 			recipe: true,
 			recipeName: recipe.name,
 			sample,
 			executor: runner
 		});
+		void showRun();
+		const ok = await started;
 		if (job !== run) return;
+		if (run.status === 'error') void showRun();
 		pack = undefined;
 		if (run.status === 'cancelled') {
 			saves.reset();
@@ -299,6 +305,12 @@
 			if (savedId) recipes.markRun(savedId);
 		}
 		if (zipRequested) save(run.results[0]!);
+	}
+
+	/** The main button is always in view. What it starts, and why that failed, can be further down. */
+	async function showRun() {
+		await tick();
+		output?.scrollIntoView({ block: 'nearest' });
 	}
 
 	function saveCopy() {
@@ -425,6 +437,7 @@
 				/>
 				{#if !sample}
 					<DropZone
+						variant="more"
 						{onfiles}
 						paste
 						accept={first?.accepts ?? []}
@@ -451,7 +464,7 @@
 		{/if}
 	</div>
 
-	<aside class="col side">
+	<RunPanel pinned={files.length > 0 && !finished}>
 		<section class="card panel" aria-labelledby="steps-h">
 			<h2 id="steps-h" class="eyebrow">
 				{tr(recipe.steps.length === 1 ? '{count} step' : '{count} steps', {
@@ -512,12 +525,14 @@
 			{#if cost && files.length}
 				<p class="muted cost"><Icon name="download" size={16} /> {cost}</p>
 			{/if}
+		</section>
+		{#snippet button()}
 			{#if pack}
 				<strong>{tr('Review before saving')}</strong>
 			{:else}
 				<!-- Once there is a result, downloading it is the main action. -->
 				<Button
-					variant={run.status === 'done' && run.results.length ? 'secondary' : 'primary'}
+					variant={finished ? 'secondary' : 'primary'}
 					size="lg"
 					full
 					icon={run.running ? undefined : 'play'}
@@ -535,16 +550,20 @@
 			{#if run.running}<Button variant="ghost" full icon="square" onclick={() => run.cancel()}>
 					{tr('Cancel')}
 				</Button>{/if}
+		{/snippet}
+		{#snippet after()}
 			{#if !savedId}
-				<Button variant="ghost" full icon="plus" onclick={saveCopy}>
-					{tr('Save to my recipes')}
-				</Button>
+				<div class="keep">
+					<Button variant="ghost" full icon="plus" onclick={saveCopy}>
+						{tr('Save to my recipes')}
+					</Button>
+				</div>
 			{/if}
-		</section>
-	</aside>
+		{/snippet}
+	</RunPanel>
 
 	{#if run.status !== 'idle'}
-		<div class="col output">
+		<div class="col output" bind:this={output}>
 			{#if photos}
 				{#await import('./PhotoReview.svelte') then { default: PhotoReview }}
 					<PhotoReview
@@ -604,24 +623,24 @@
 
 <style>
 	.runner {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-5);
-		align-items: start;
 	}
 	@media (min-width: 960px) {
 		.runner {
+			display: grid;
 			grid-template-columns: minmax(0, 1fr) 360px;
 			grid-template-rows: auto 1fr;
 			gap: var(--s-4) var(--s-5);
-		}
-		.side {
-			grid-row: 1 / 3;
-			grid-column: 2;
-			position: sticky;
-			top: calc(var(--header-h) + 16px);
+			align-items: start;
 		}
 		.output {
 			grid-column: 1;
+		}
+		.keep {
+			margin-block-start: calc(-1 * var(--s-2));
+			padding: 0 var(--s-4) var(--s-4);
 		}
 	}
 	.col {

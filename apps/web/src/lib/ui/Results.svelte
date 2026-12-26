@@ -76,10 +76,12 @@
 		tool?.privateWorkspace || recipeSample ? new AbortController() : undefined
 	);
 	onMount(() => {
-		if (sample) {
-			panel.focus({ preventScroll: true });
+		if (sample) panel.focus({ preventScroll: true });
+		// The main button is always in view, so this can start far down. Nobody is taken from a field they're filling in.
+		const { top } = panel.getBoundingClientRect();
+		const cramped = top < 0 || innerHeight - top < 500;
+		if (sample || (cramped && !document.activeElement?.matches('input, select, textarea')))
 			panel.scrollIntoView({ block: 'start', behavior: 'instant' });
-		}
 		return () => lifetime?.abort();
 	});
 
@@ -600,6 +602,12 @@
 		.next-chip,
 		summary {
 			min-height: 44px;
+		}
+	}
+	/* Notifications come right below the header here (Toasts). They mustn't cover the size of the result. */
+	@media (width < 960px) {
+		.results {
+			scroll-margin-block-start: 76px;
 		}
 	}
 	/* The file's name needs the room more. The main button below says the word. */

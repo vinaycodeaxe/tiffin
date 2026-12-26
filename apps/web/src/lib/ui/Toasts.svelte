@@ -46,9 +46,10 @@
 		gap: 8px;
 		width: min(380px, calc(100vw - 32px));
 	}
-	@media (width < 800px) {
-		.toasts {
-			bottom: calc(84px + env(safe-area-inset-bottom));
+	/* Above the main button of a tool with a file (RunPanel). */
+	@media (width >= 960px) {
+		:global(body:has(.run.pinned)) .toasts {
+			bottom: 92px;
 		}
 	}
 	.toast {
@@ -69,8 +70,8 @@
 			transform: translateY(var(--from, 10px)) scale(0.98);
 		}
 	}
-	/* Under the header: at the bottom are the tabs and a result's Download button (Results). */
-	@media (width < 600px) {
+	/* Under the header: at the bottom are the tabs and the main button or a result's Download button. */
+	@media (width < 960px) {
 		.toasts {
 			--from: -10px;
 			top: calc(var(--header-h) + 8px);
