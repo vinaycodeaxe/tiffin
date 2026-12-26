@@ -194,11 +194,15 @@ const PAIRS = new Map(
 /** After a small letter, A at the end of an English word is a danda. */
 const DANDA = /(?<=[a-z])A{1,2}$/;
 
+/** Kruti Dev has letters on the other signs, and on these ones in the middle of a word. */
+const TYPED_IN_ENGLISH = /^(?!.*[a-z],\w)[("]*(?:\w+(?:[.,/&-]+\w+)*(?:'(?:s|t|d|m|re|ll|ve))?[.,;:!?)"%/-]*)?$/i;
+
 /** 2 for a word that is English, 0 for one in Kruti Dev, and 1 for what could be either, such as “in” (पद) or a number. */
 function looksEnglish(token: string): 0 | 1 | 2 {
 	const word = token.replace(DANDA, '');
-	// Kruti Dev has letters on the other signs, and on these ones in the middle of a word.
-	if (!/^[("]*(?:\w+(?:[.,/&-]+\w+)*(?:'(?:s|t|d|m|re|ll|ve))?[.,;:!?)"%/-]*)?$/i.test(word) || /[a-z],\w/i.test(word)) return 0;
+	// A blood group.
+	if (/^(?:[A-D]|AB|O)\+(?:ve)?$/.test(word)) return 2;
+	if (!TYPED_IN_ENGLISH.test(word)) return 0;
 	const parts = word.match(/[a-z]+/gi);
 	if (!parts) return 1;
 	// Hardly any Hindi word is typed in capitals only, and none ends in a half letter.
@@ -207,6 +211,22 @@ function looksEnglish(token: string): 0 | 1 | 2 {
 	for (const part of parts) if (part.length > 1) for (let i = -1; i < part.length; i++) points += PAIRS.get(`${part[i] ?? '^'}${part[i + 1] ?? '$'}`) ?? 0;
 	const longest = parts.reduce((most, part) => Math.max(most, part.length), 0);
 	return points >= 4 && longest > 2 ? 2 : points >= (longest > 3 ? 2 : 0) ? 1 : 0;
+}
+
+/**
+ * Which of some short texts that belong together are English, such as the choices in a form. Those that could be either,
+ * such as “Yes”, go with the others.
+ */
+export function areEnglish(texts: readonly string[]): boolean[] {
+	const all = texts.map((text) => {
+		const words = text.match(/\S+/g) ?? [];
+		const looks = words.map(looksEnglish);
+		const vote = looks.includes(0) ? -1 : looks.includes(2) ? 1 : 0;
+		// “Choose an item.” is in lists of any language. No English choice ends in ; which is य in Kruti Dev.
+		return { vote, counts: vote < 0 || words.length < 3, typed: !/[;,]$/.test(text.trim()) && words.every((word) => TYPED_IN_ENGLISH.test(word) || looksEnglish(word)) };
+	});
+	const most = all.reduce((sum, { vote, counts }) => sum + (counts ? vote : 0), 0);
+	return all.map(({ vote, typed }) => vote > 0 || (most >= 0 && typed));
 }
 
 /** Phrases in a text in Kruti Dev that are probably English. Both are Latin letters, so only a person can be sure. */
@@ -318,9 +338,18 @@ const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c);
 
 /** Digits and punctuation from any keyboard. */
 const PLAIN = String.raw`\d!-/:-@[-\`{-~‘’“”–—…`;
-const UNICODE = String.raw`\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff\u200c\u200d`;
-const WORD_IN_UNICODE = new RegExp(`[${PLAIN}${UNICODE}]*[${UNICODE}][${PLAIN}${UNICODE}]*`, 'g');
-const LETTER_OR_LINE = new RegExp(`[^\\s${PLAIN}]|\\n`, 'g');
+const DEVANAGARI = String.raw`\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff`;
+/** With joiners, which can be in either. */
+const UNICODE = String.raw`${DEVANAGARI}\u200c\u200d`;
+/** Starts only where such a stretch does, or a long row of dots would take forever. */
+const STRETCH_IN_UNICODE = new RegExp(`(?<![${PLAIN}${UNICODE}])[${PLAIN}\u200c\u200d]*[${DEVANAGARI}][${PLAIN}${UNICODE}]*`, 'g');
+const HAS_UNICODE = new RegExp(`[${DEVANAGARI}]`);
+const HAS_KRUTI_DEV = new RegExp(`[^\\s${PLAIN}${UNICODE}]`);
+/** Some keyboards type a danda and digits in Unicode after Kruti Dev, so only letters tell which of the two a word is in. */
+const DANDA_OR_DIGIT = /[\u0964-\u096f]/;
+const LETTER_OR_LINE = new RegExp(`[^\\s${PLAIN}\u0964-\u096f]|\\n`, 'g');
+/** Half letters and a semicolon in Kruti Dev. No word ends in one before a danda, so there they're quotes and brackets. */
+const OPENS = '"\'(./?[{‘’“”';
 
 export function toUnicode(source: string, keep: readonly string[] = []): Converted {
 	const out = new Result();
@@ -348,23 +377,38 @@ export function toUnicode(source: string, keep: readonly string[] = []): Convert
 		for (const { 0: word, index } of source.slice(from, to).matchAll(/\s+|\S+/g)) {
 			const start = from + index;
 			const end = start + word.length;
-			LETTER_OR_LINE.lastIndex = 0;
 			if (/\s/.test(word)) {
 				out.add(start, end, word);
 				if (word.includes('\n')) before = undefined;
-			} else if (HINDI.test(word)) {
-				let at = start;
-				for (const { 0: typed, index: i } of word.matchAll(WORD_IN_UNICODE)) {
-					if (start + i > at) readWord(source, at, start + i, out);
-					out.add(start + i, (at = start + i + typed.length), typed);
+				continue;
+			}
+			const old = HAS_KRUTI_DEV.test(word);
+			LETTER_OR_LINE.lastIndex = 0;
+			const named = LETTER_OR_LINE.test(word);
+			if (!old && (named || isUnicode(start))) {
+				out.add(start, end, word);
+				if (named) before = true;
+				continue;
+			}
+			let at = start;
+			for (const { 0: typed, index: i } of word.matchAll(STRETCH_IN_UNICODE)) {
+				let first = 0;
+				let last = typed.length;
+				// Signs between Kruti Dev and a danda or digit are letters of it: pkfg,। is चाहिए। and gS।'kq: is है।शुरू.
+				if (i || !old) {
+					const own = typed.search(HAS_UNICODE);
+					if (DANDA_OR_DIGIT.test(typed[own]!)) for (first = own; first && OPENS.includes(typed[first - 1]!); ) first--;
 				}
-				if (at < end) readWord(source, at, end, out);
-				before = true;
-			} else if (LETTER_OR_LINE.test(word)) {
-				readWord(source, start, end, out);
-				before = false;
-			} else if (isUnicode(start)) out.add(start, end, word);
-			else readWord(source, start, end, out);
+				if (start + i + last < end) {
+					let own = last;
+					while (!HAS_UNICODE.test(typed[own - 1]!)) own--;
+					if (/[।॥]/.test(typed[own - 1]!)) last = own;
+				}
+				if (start + i + first > at) readWord(source, at, start + i + first, out);
+				out.add(start + i + first, (at = start + i + last), typed.slice(first, last));
+			}
+			if (at < end) readWord(source, at, end, out);
+			if (old) before = false;
 		}
 	}
 	out.guesses = [...new Set(out.guesses)];

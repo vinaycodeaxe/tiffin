@@ -5,7 +5,7 @@
  */
 import { ToolError, uiLabel } from '@tiffin/core';
 import { strFromU8, strToU8 } from 'fflate';
-import { HINDI, KRUTI_DEV, markHindi, toKrutiDev, toUnicode, type Converted, type Direction } from './krutidev';
+import { areEnglish, findEnglish, HINDI, KRUTI_DEV, markHindi, toKrutiDev, toUnicode, type Converted, type Direction } from './krutidev';
 import { openOffice, packOffice, type OfficeAdvice } from './office-package';
 import { at as child, childrenOf, elements, parseXml, type Xml } from './ooxml';
 
@@ -426,11 +426,11 @@ class WordConverter {
 	}
 
 	/** Plain text that isn't in a paragraph: a list's number, a choice in a form, or old WordArt. */
-	private plain(text: string): string {
-		return this.note(toUnicode(text)).join('');
+	private plain(text: string, keep?: string[]): string {
+		return this.note(toUnicode(text, keep)).join('');
 	}
-	private attribute(tag: string, name: string): string {
-		return tag.replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`), (_, start: string, a?: string, b?: string) => `${start}"${encode(this.plain(decode(a ?? b ?? '')))}"`);
+	private attribute(tag: string, name: string, change = (text: string) => this.plain(text)): string {
+		return tag.replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`), (_, start: string, a?: string, b?: string) => `${start}"${encode(change(decode(a ?? b ?? '')))}"`);
 	}
 
 	private size(from: number | undefined, factor: number): number {
@@ -559,6 +559,8 @@ class WordConverter {
 			if (direct && run && name !== R && name !== MR) {
 				const raw = () => (kind === 'alone' ? '' : xml.slice(start.to, tag.from));
 				if (name === RPR) Object.assign(run.run, { rPr: xml.slice(start.from, tag.to), rPrFrom: start.from, rPrTo: tag.to });
+				// In an equation, its own properties come first.
+				else if (name === MRPR) Object.assign(run.run, { rPrFrom: tag.to, rPrTo: tag.to });
 				else {
 					const symbol = name === SYMBOL && fontLayout(attribute(tag, 'font')) === 'kruti-dev' ? String.fromCharCode(parseInt(attribute(tag, 'char') ?? '', 16) || 0x20) : '';
 					// Also when it's empty: that doesn't end a word.
@@ -604,8 +606,11 @@ class WordConverter {
 		const equations = paragraph.runs.filter((run) => run.math);
 		const runs = paragraph.runs.filter((run) => !run.math);
 		for (const run of runs) run.look = this.look(paragraph, run.rPr, w);
-		// The words of an equation are only in a font that is named right there.
-		for (const run of equations) run.look = run.rPr ? this.looks.read(fragment(run.rPr, w)) : {};
+		// The words of an equation are only in a font that is named right there. Their size can come from the paragraph.
+		for (const run of equations) {
+			const { ascii, hAnsi, cs } = run.rPr ? this.looks.read(fragment(run.rPr, w)) : ({} as Look);
+			run.look = { ...this.look(paragraph, run.rPr, w), ascii, hAnsi, cs };
+		}
 		const before = this.report.words;
 		const convert = (some: Run[]) => (this.forward ? this.hindi(some, xml, w, edits) : this.kruti(some, xml, w, edits));
 		const text = convert(runs.filter((run) => !run.removed));
@@ -643,11 +648,16 @@ class WordConverter {
 			if (control.binding) edits.add(control.binding.from, control.binding.to, '');
 			if (!this.forward) continue;
 			for (const { from, to } of control.fonts) edits.add(from, to, this.renameFonts(xml.slice(from, to)));
-			for (const { name, from, to } of control.choices) {
+			const choices = control.choices.map(({ name, from, to }) => {
 				const tag = xml.slice(from, to);
-				const shown = name.endsWith(':listItem') ? (tag.includes(':displayText') ? 'displayText' : 'value') : 'val';
-				edits.add(from, to, this.attribute(tag, `${w}:${shown}`));
-			}
+				const shown = `${w}:${name.endsWith(':listItem') ? (tag.includes(':displayText') ? 'displayText' : 'value') : 'val'}`;
+				let text = '';
+				this.attribute(tag, shown, (value) => (text = value));
+				return { from, to, tag, shown, text };
+			});
+			// Word lists them in a font of its own, so English ones are typed as English: “Choose an item.”
+			const english = areEnglish(choices.map(({ text }) => text));
+			for (const [i, { from, to, tag, shown }] of choices.entries()) if (!english[i]) edits.add(from, to, this.attribute(tag, shown, (text) => this.plain(text, findEnglish(text))));
 		}
 	}
 
