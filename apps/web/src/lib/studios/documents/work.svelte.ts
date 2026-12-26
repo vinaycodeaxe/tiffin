@@ -27,7 +27,9 @@ export interface Rules<T extends Form> {
 	/** An empty form in the design and language of this one, or a new one. */
 	blank: (like?: T) => T;
 	/** Made-up details in that design and language. */
-	sample: (like: T) => T | Promise<T>;
+	sample: (like: T) => T;
+	/** Loads what they need first, such as a photo. */
+	ready?: () => Promise<unknown>;
 	read: (work: Record<string, unknown>) => T;
 	/** Puts the usual headings and labels in another language. */
 	speak: (work: T, to: string) => void;
@@ -183,9 +185,10 @@ export class Work<T extends Form> {
 	}
 
 	async sample() {
+		// That takes a moment, and what's chosen or typed meanwhile counts.
+		await this.rules.ready?.();
 		const from = plain(this.now);
-		const own = this.own ?? from;
-		this.replace(await this.rules.sample(from), own);
+		this.replace(this.rules.sample(from), this.own ?? from);
 		this.shown = this.typed(this.now);
 	}
 

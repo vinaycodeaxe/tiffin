@@ -43,6 +43,8 @@
 	const most = BIODATA_LIMITS;
 	const home = paperForLocale(navigator.language);
 
+	/** The photo in a sample. */
+	let portrait = '';
 	const work = new Work<Biodata>({
 		kind: 'biodata',
 		blank: (like) => {
@@ -55,8 +57,8 @@
 				onePage
 			};
 		},
-		sample: async (like) =>
-			sampleBiodata(like, await cutPhoto(samplePortrait(), { zoom: 1, x: 50, y: 50 })),
+		sample: (like) => sampleBiodata(like, portrait),
+		ready: async () => (portrait ||= await cutPhoto(samplePortrait(), { zoom: 1, x: 50, y: 50 })),
 		read: readBiodata,
 		speak: (biodata, to) => translateBiodata(biodata, to as BiodataLanguage),
 		opens: photoOpens

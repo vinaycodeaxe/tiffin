@@ -19,11 +19,9 @@ const open = () =>
 			const headings = language === 'hi' ? resumeHeadings.hi : resumeHeadings.en;
 			return { ...blankResume('a4', language, headings), design, colour };
 		},
+		sample: sampleResume,
 		// As slow as drawing the photo of a biodata's sample.
-		sample: async (like) => {
-			await Promise.resolve();
-			return sampleResume(like);
-		},
+		ready: () => Promise.resolve(),
 		read: readResume,
 		speak: (resume, to) => {
 			const [from, into] = to === 'hi' ? (['en', 'hi'] as const) : (['hi', 'en'] as const);
@@ -112,6 +110,19 @@ it('brings back the person’s own text after a sample, in the design chosen wit
 	expect([work.now.name, work.sampled]).toEqual(['Someone else', true]);
 	work.clearSample();
 	expect(work.now.name).toBe('Ravi');
+});
+
+it('keeps what’s chosen and typed while a sample is on its way', async () => {
+	const work = open();
+	const sample = work.sample();
+	work.speak('hi');
+	Object.assign(work.now, { paper: 'letter', design: 'columns' });
+	type(work, 'Ravi');
+	await sample;
+	const { name, paper, design } = work.now;
+	expect([name, paper, design]).toEqual(['Asha Verma', 'letter', 'columns']);
+	work.clearSample();
+	expect([work.now.name, work.now.paper, work.now.language]).toEqual(['Ravi', 'letter', 'hi']);
 });
 
 it('makes a sample the person’s own work once they type over it in an empty form', async () => {

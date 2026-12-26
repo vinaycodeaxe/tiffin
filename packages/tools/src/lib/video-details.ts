@@ -27,29 +27,39 @@ function boxes(b: Uint8Array, from = 0, to = b.length): Box[] {
 	return out;
 }
 
+/** Boxes with nothing else in them. */
 const DETAILS = ['udta', 'meta', 'uuid'];
+/** Headers that begin with when something was made and changed, after a byte for the version and three for flags. */
+const HEADERS = ['mvhd', 'tkhd', 'mdhd'];
 
-/** The boxes with details, of the whole film and of each of its tracks. */
-function detailsOf(b: Uint8Array): Box[] {
+/** What to blank, for the whole film, each of its tracks and their media. `whole`: the box is no use without it. */
+function detailsOf(b: Uint8Array): { whole: boolean; start: number; from: number; to: number }[] {
+	const within = (outer: Box[], name: string) => outer.filter(({ type }) => type === name).flatMap(({ body, end }) => boxes(b, body, end));
 	const all = boxes(b);
-	const inside = all.filter(({ type }) => type === 'moov').flatMap(({ body, end }) => boxes(b, body, end));
-	const tracks = inside.filter(({ type }) => type === 'trak').flatMap(({ body, end }) => boxes(b, body, end));
-	return [...all, ...inside, ...tracks].filter(({ type, body, end }) => DETAILS.includes(type) && b.subarray(body, end).some((byte) => byte !== 0));
+	const film = within(all, 'moov');
+	const tracks = within(film, 'trak');
+	return [...all, ...film, ...tracks, ...within(tracks, 'mdia')]
+		.flatMap(({ type, start, body, end }) => {
+			if (DETAILS.includes(type)) return [{ whole: true, start, from: body, to: end }];
+			if (HEADERS.includes(type)) return [{ whole: false, start, from: body + 4, to: Math.min(end, body + (b[body] === 1 ? 20 : 12)) }];
+			return [];
+		})
+		.filter(({ from, to }) => b.subarray(from, to).some((byte) => byte !== 0));
 }
 
 /** Whether a video or recording has such details, and whether they include a place. */
 export function videoDetails(b: Uint8Array): { any: boolean; place: boolean } {
 	const found = detailsOf(b);
-	return { any: found.length > 0, place: found.some(({ body, end }) => /\xa9xyz|loci|ISO6709|GPSLatitude/.test(latin1(b.subarray(body, end)))) };
+	return { any: found.length > 0, place: found.some(({ whole, from, to }) => whole && /\xa9xyz|loci|ISO6709|GPSLatitude/.test(latin1(b.subarray(from, to)))) };
 }
 
 /** A copy without them. */
 export function withoutVideoDetails(b: Uint8Array): Uint8Array {
 	const out = b.slice();
-	for (const { start, body, end } of detailsOf(b)) {
-		// A box that players skip.
-		out.set([0x66, 0x72, 0x65, 0x65], start + 4);
-		out.fill(0, body, end);
+	for (const { whole, start, from, to } of detailsOf(b)) {
+		// “free” is a box that players skip.
+		if (whole) out.set([0x66, 0x72, 0x65, 0x65], start + 4);
+		out.fill(0, from, to);
 	}
 	return out;
 }

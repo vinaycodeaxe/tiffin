@@ -173,7 +173,7 @@
 
 <div
 	class="drop {variant}"
-	class:compact={variant === 'more'}
+	class:compact={variant !== 'hero'}
 	class:over
 	class:plop
 	role="region"

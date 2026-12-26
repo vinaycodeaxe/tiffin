@@ -247,7 +247,9 @@ it('finds and removes where a video in a presentation was recorded, and leaves t
 		'media4.mp4': Buffer.from('not a video')
 	};
 	const iphone = box('meta', 'mdtacom.apple.quicktime.location.ISO6709', place);
-	videos['media3.mov'] = Buffer.concat([videos['media3.mov']!, box('moov', box('mvhd', 'x'.repeat(100)), box('trak', iphone), iphone), box('mdat', 'picture')]);
+	// Version 0, no flags, then when it was made and changed.
+	const header = (type: string) => box(type, '\0\0\0\0', 'MADECHNG', 'the rest');
+	videos['media3.mov'] = Buffer.concat([videos['media3.mov']!, box('moov', header('mvhd'), box('trak', header('tkhd'), box('mdia', header('mdhd')), iphone), iphone), box('mdat', 'picture')]);
 	const pptx = zipSync({ 'ppt/presentation.xml': strToU8('<p:presentation/>'), ...Object.fromEntries(Object.entries(videos).map(([name, data]) => [`ppt/media/${name}`, new Uint8Array(data)])) });
 	expect(inspectOffice(pptx)).toContainEqual({ label: 'Embedded videos with metadata', value: '3 (3 with GPS location)' });
 	const clean = scrubOffice(pptx);
@@ -259,6 +261,8 @@ it('finds and removes where a video in a presentation was recorded, and leaves t
 		expect(after.length, name).toBe(before.length);
 		if (name < 'media3') expect(await frames(after), name).toEqual(await frames(before));
 	}
-	expect(Buffer.from(parts['ppt/media/media3.mov']!.subarray(-15)).toString('latin1')).toContain('mdatpicture');
+	const phone = Buffer.from(parts['ppt/media/media3.mov']!).toString('latin1');
+	expect(phone).toContain('mdatpicture');
+	expect(phone.match(/hd\0{12}the rest/g)).toHaveLength(3);
 	expect(strFromU8(parts['ppt/media/media4.mp4']!)).toBe('not a video');
 });
