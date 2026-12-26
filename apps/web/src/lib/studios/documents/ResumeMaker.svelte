@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { fontPath } from '@tiffin/tools/lib/fonts';
-	import { paperForLocale } from '@tiffin/tools/lib/paper';
+	import { usualPaper } from '@tiffin/tools/lib/paper';
 	import {
 		blankEntry,
 		blankResume,
@@ -36,7 +36,7 @@
 
 	let { tool }: { tool: ToolMeta } = $props();
 	const most = RESUME_LIMITS;
-	const home = paperForLocale(navigator.language);
+	const home = usualPaper();
 	/** Whether this person may want a resume in one of these languages. */
 	const speaks = (tags: RegExp) =>
 		[language.current, ...navigator.languages].some((tag) => tags.test(tag));
