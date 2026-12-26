@@ -377,7 +377,7 @@ test.describe('task discovery on a narrow phone', () => {
 			for (const name of ['Clean CSV', 'CSV to JSON converter', 'CSV to Excel'])
 				await inReach(goals.getByRole('button', { name, exact: true }));
 			await page.getByRole('button', { name: 'Start over' }).tap();
-			await page.getByRole('region', { name: /Drop or paste/ }).evaluate(async (node) => {
+			await page.getByRole('region', { name: /^(Drop|Add) / }).evaluate(async (node) => {
 				const canvas = document.createElement('canvas');
 				const jpeg = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg'));
 				const dataTransfer = new DataTransfer();

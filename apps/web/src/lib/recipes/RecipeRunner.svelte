@@ -442,7 +442,6 @@
 						paste
 						accept={first?.accepts ?? []}
 						title={tr('Add more')}
-						hint={tr('Drop or choose')}
 					/>
 					{#if example === 'pages'}<CameraButton {onfiles} />{/if}
 				{:else if run.status !== 'done'}

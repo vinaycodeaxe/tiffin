@@ -240,7 +240,7 @@ test(
 	{ tag: '@base' },
 	async ({ page }) => {
 		await page.goto('./');
-		await page.getByRole('region', { name: 'Drop or paste files here' }).evaluate((zone) => {
+		await page.getByRole('region', { name: /^(Drop|Add) / }).evaluate((zone) => {
 			let sent = false;
 			const root = {
 				isDirectory: true,

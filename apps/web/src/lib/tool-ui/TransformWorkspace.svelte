@@ -447,14 +447,7 @@
 				{#if zipSelection}
 					<p class="hint">{tr('Select all entries before adding another ZIP.')}</p>
 				{:else if !sample && files.length < (tool.maxFiles ?? Infinity)}
-					<DropZone
-						variant="more"
-						{onfiles}
-						accept={tool.accepts}
-						paste
-						title={tr('Add more')}
-						hint={tr('Drop or choose')}
-					/>
+					<DropZone variant="more" {onfiles} accept={tool.accepts} paste title={tr('Add more')} />
 				{/if}
 				{#if tool.camera}
 					<CameraButton

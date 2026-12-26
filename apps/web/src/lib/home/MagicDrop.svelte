@@ -4,6 +4,7 @@
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
+	import { keys } from '#lib/keys.svelte.js';
 	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -93,7 +94,12 @@
 
 <div class="magic">
 	{#if !dropped.length}
-		<DropZone {onfiles} variant="hero" paste title={tr('Drop or paste files here')}>
+		<DropZone
+			{onfiles}
+			variant="hero"
+			paste
+			title={keys.combo('V') ? tr('Drop or paste files here') : tr('Add your files')}
+		>
 			{#snippet children(choose)}
 				<div class="landing">
 					<div class="art" aria-hidden="true">
@@ -102,7 +108,10 @@
 						<span class="sound"><Icon name="audio-lines" size={24} /></span>
 					</div>
 					<div>
-						<p class="title">{tr('Drop or paste files here')}</p>
+						<p class="title">
+							<span class="mouse">{tr('Drop or paste files here')}</span>
+							<span class="touch">{tr('Add your files')}</span>
+						</p>
 						<p class="hint muted" role="status">
 							{busy ? tr('Preparing…') : tr("We'll suggest tools that fit.")}
 						</p>
@@ -323,6 +332,18 @@
 		font-size: var(--fs-20);
 		font-weight: 650;
 		letter-spacing: -0.02em;
+	}
+	/* Touch screens have nothing to drop. The page is made before anyone knows which one it is for. */
+	.touch {
+		display: none;
+	}
+	@media (hover: none) and (pointer: coarse) {
+		.mouse {
+			display: none;
+		}
+		.touch {
+			display: inline;
+		}
 	}
 	.hint {
 		font-size: var(--fs-14);
