@@ -87,7 +87,7 @@ export const krutiDev = defineTool({
 		limits: [
 			'Covers Kruti Dev 010 and 011 and DevLys 010 and 040, in all their styles. Other versions, and fonts such as Chanakya, have other layouts, so they’re left alone.',
 			'Pasted text doesn’t say which font it had, and Kruti Dev uses the same letters as English. Tiffin points out likely English, but only you can be sure. A Word file does say it.',
-			'Some signs look the same in Kruti Dev: the colon and the visarga, and श and ष typed with Word’s curly quotes. The words around them decide, so check those.',
+			'Some signs look the same in Kruti Dev: the colon and the visarga, and श and ष typed with Word’s curly quotes. The words around them decide, so check those signs.',
 			'Kruti Dev text only looks right where that font is installed. Tiffin doesn’t include it.',
 			'Word files in .docx format up to 50 MB, and text up to 300,000 characters. Convert an old .doc file with DOC to DOCX first.'
 		],

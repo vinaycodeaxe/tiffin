@@ -65,7 +65,7 @@
 	let error = $state<UiMessage>('');
 
 	const list = (items: string[]) =>
-		new Intl.ListFormat(language.current, { type: 'unit' }).format(items);
+		new Intl.ListFormat(language.current, { type: 'conjunction' }).format(items);
 	const needsFont = phrase(
 		'It only looks right where the {font} font is installed. It isn’t included.',
 		{ font: KRUTI_DEV }
@@ -367,7 +367,17 @@
 								})}
 							</strong>
 						</p>
-						<p class="sample" lang="hi" translate="no">{result.report.sample}</p>
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling) -->
+						<div
+							class="sample"
+							role="group"
+							aria-label={tr('Preview')}
+							tabindex="0"
+							lang="hi"
+							translate="no"
+						>
+							{result.report.sample}
+						</div>
 					{/if}
 					{@render remarks(fileNotes)}
 					{#if result.report.words}
