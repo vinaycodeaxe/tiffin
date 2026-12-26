@@ -85,11 +85,36 @@ async function servePack(context: BrowserContext): Promise<PackHost> {
 	};
 }
 
-const docxFile = async (name: string, paragraphs: string[]) => ({
+const docxFile = async (name: string, paragraphs: string[], photo?: Buffer) => ({
 	name,
 	mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-	buffer: Buffer.from(await makeDocx(paragraphs))
+	buffer: Buffer.from(await makeDocx(paragraphs, { photo }))
 });
+
+/** A photo that names the phone it was taken with. That's also where phones write the place. */
+async function phonePhoto(page: Page): Promise<Buffer> {
+	const url = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		[canvas.width, canvas.height] = [640, 480];
+		const draw = canvas.getContext('2d')!;
+		const sky = draw.createLinearGradient(0, 0, 640, 480);
+		sky.addColorStop(0, 'tomato');
+		sky.addColorStop(1, 'navy');
+		draw.fillStyle = sky;
+		draw.fillRect(0, 0, 640, 480);
+		return canvas.toDataURL('image/jpeg', 0.9);
+	});
+	const jpeg = Buffer.from(url.split(',')[1]!, 'base64');
+	const about = Buffer.from('Exif\0\0II*\0\x08\0\0\0\0\0\0\0\0\0AcmePhone', 'latin1');
+	const start = Buffer.from([0xff, 0xe1, 0, about.length + 2]);
+	return Buffer.concat([jpeg.subarray(0, 2), start, about, jpeg.subarray(2)]);
+}
+
+function expectPlainPhoto(pdf: Buffer): void {
+	const inside = pdf.toString('latin1');
+	expect(inside).toMatch(/\/Subtype\s*\/Image/);
+	expect(inside).not.toContain('AcmePhone');
+}
 
 async function pdfPages(buf: Buffer): Promise<{ text: string; width: number; height: number }[]> {
 	const task = getDocument({ data: new Uint8Array(buf), useSystemFonts: false });
@@ -196,10 +221,14 @@ test.describe('Office engine (LibreOffice)', () => {
 		await expect(card(page)).toContainText('LibreOffice is on this device');
 		const before = host.requested.length;
 		await page.getByRole('button', { name: 'Remove report.docx' }).click();
-		await addFiles(page, [await docxFile('memo.docx', ['Memo', 'Second document, landscape.'])]);
+		const photo = await phonePhoto(page);
+		const text = ['Memo', 'Second document, landscape.'];
+		await addFiles(page, [await docxFile('memo.docx', text, photo)]);
 		await page.getByRole('radio', { name: 'Landscape' }).click();
 		await page.getByRole('button', { name: 'Word to PDF', exact: true }).click();
-		const memo = await pdfPages(await downloaded(await saveResult(page)));
+		const second = await downloaded(await saveResult(page));
+		expectPlainPhoto(second);
+		const memo = await pdfPages(second);
 		expect(memo[0]!.text).toContain('Second document, landscape.');
 		expect(memo[0]!.width).toBeGreaterThan(memo[0]!.height);
 		expect(host.requested.length).toBe(before);
@@ -507,9 +536,11 @@ test.describe('Word to PDF without the Office engine', () => {
 			await page.goto('tools/word-to-pdf');
 			await page.getByRole('radio', { name: /^Lite/ }).click();
 			await expect(card(page)).toContainText('No download');
-			await addFiles(page, [await docxFile('report.docx', REPORT)]);
+			await addFiles(page, [await docxFile('report.docx', REPORT, await phonePhoto(page))]);
 			await page.getByRole('button', { name: 'Word to PDF', exact: true }).click();
-			const pages = await pdfPages(await downloaded(await saveResult(page)));
+			const pdf = await downloaded(await saveResult(page));
+			expectPlainPhoto(pdf);
+			const pages = await pdfPages(pdf);
 			expect(pages).toHaveLength(1);
 			expect(pages[0]!.text).toContain('Quarterly report');
 			expect(pages[0]!.text).toContain('Revenue grew in every region this quarter.');

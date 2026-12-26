@@ -1,10 +1,11 @@
-import { AlignmentType, Document, HeadingLevel, Packer, PageOrientation, Paragraph, TextRun } from 'docx';
+import { AlignmentType, Document, HeadingLevel, ImageRun, Packer, PageOrientation, Paragraph, TextRun } from 'docx';
 import PptxGenJS from 'pptxgenjs';
 import writeXlsxFile from 'write-excel-file/universal';
 
 /** Small, well-formed Office documents made with independent libraries (not LibreOffice). */
 
-export async function makeDocx(paragraphs: string[], opts: { landscape?: boolean; font?: string } = {}): Promise<Uint8Array> {
+/** `photo`: a JPEG below the text. */
+export async function makeDocx(paragraphs: string[], opts: { landscape?: boolean; font?: string; photo?: Uint8Array } = {}): Promise<Uint8Array> {
 	const doc = new Document({
 		sections: [
 			{
@@ -17,7 +18,8 @@ export async function makeDocx(paragraphs: string[], opts: { landscape?: boolean
 								alignment: AlignmentType.LEFT,
 								children: [new TextRun({ text, font: opts.font })]
 							})
-					)
+					),
+					...(opts.photo ? [new Paragraph({ children: [new ImageRun({ type: 'jpg', data: opts.photo, transformation: { width: 240, height: 180 } })] })] : [])
 				]
 			}
 		]
