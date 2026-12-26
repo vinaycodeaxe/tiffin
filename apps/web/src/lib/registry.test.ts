@@ -125,6 +125,11 @@ it('finds everyday jobs on their existing tool pages', () => {
 	expect(searchTools('duration calculation', 1)[0]?.id).toBe('calc.duration');
 	expect(searchTools('reverse percentage calculator', 1)[0]?.id).toBe('calc.percentage');
 	expect(searchTools('clean link', 1)[0]?.id).toBe('security.clean-link');
+	// Words that say how many, or only “document”, as in a sentence to an assistant.
+	expect(searchTools('merge two PDF files', 1)[0]?.id).toBe('pdf.merge');
+	expect(searchTools('compare two text files', 1)[0]?.id).toBe('dev.diff');
+	expect(searchTools('compress several images', 1)[0]?.id).toBe('image.compress');
+	expect(searchTools('sign a PDF document', 1)[0]?.id).toBe('pdf.edit-sign');
 });
 
 it('separates audio inspection, editing and practice from the existing converter', () => {

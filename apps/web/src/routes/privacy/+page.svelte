@@ -398,6 +398,18 @@
 				)}
 			</p>
 		</section>
+
+		<section class="card block wide" aria-labelledby="assistants-h">
+			<h2 id="assistants-h">
+				<Icon name="sparkles" size={20} />
+				{tr('AI assistants in browsers')}
+			</h2>
+			<p class="muted">
+				{tr(
+					"If your browser has an AI assistant, it can ask Tiffin to find a tool and to open it with settings. Tiffin gives it no access to your files, results, notes or anything you type. The assistant may still see what's on your screen: that depends on your browser."
+				)}
+			</p>
+		</section>
 	</div>
 
 	<section class="card block" aria-labelledby="data-h">

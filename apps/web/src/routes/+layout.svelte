@@ -63,8 +63,24 @@
 		ledger.start();
 		install.init();
 		void shelf.load();
+		offerToAssistant();
 		if (!dev) void registerServiceWorker();
 	});
+
+	/** A browser's own AI assistant can find and open tools here. Only browsers with one load the code for that. */
+	function offerToAssistant() {
+		try {
+			const { toolManager } = window;
+			const host = toolManager ?? document.modelContext ?? navigator.modelContext;
+			if (!host) return;
+			const offered = import('#lib/assistant.js')
+				.then(({ offerTools }) => offerTools(host, host === toolManager))
+				.catch(() => {});
+			host.waitForToolsUntil?.(offered);
+		} catch {
+			// This interface is still changing, and nothing else here depends on it.
+		}
+	}
 
 	/** Offline support: registered after the page settles so it never competes with first paint. */
 	async function registerServiceWorker() {

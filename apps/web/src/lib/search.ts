@@ -10,7 +10,10 @@ const filler = new Set([
 	...'a an the my your this these it them how can i do please want need make create turn file'.split(
 		' '
 	),
-	...'to into as from on in by for at of with and then under below than less online free'.split(' ')
+	...'to into as from on in by for at of with and then under below than less online free'.split(
+		' '
+	),
+	...'two three several multiple many some all document'.split(' ')
 ]);
 const synonyms = new Map([
 	['combine', 'merge'],
