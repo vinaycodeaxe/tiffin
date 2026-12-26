@@ -244,7 +244,7 @@ export function pdfFindings(doc: PDFDocument): Finding[] {
 	}
 	authors.delete('');
 	if (authors.size) add(uiLabel('Comment authors'), [...authors].join(', '));
-	add(EMBEDDED, embedded([...photosIn(doc)].map(({ jpeg }) => jpeg)));
+	add(EMBEDDED, embedded([...photosIn(doc)].map(({ photo }) => photo)));
 	return out;
 }
 

@@ -155,13 +155,32 @@ test.describe('PDFs for other people', () => {
 				})
 			)
 		);
+		// A stamp on a page of its own.
+		const look = context.stream('BT /F 14 Tf 10 20 Td (Seen by Meera) Tj ( Iyer) Tj ET', {
+			Type: 'XObject',
+			Subtype: 'Form',
+			BBox: [0, 0, 200, 50],
+			Resources: { Font: { F: font.ref } }
+		});
+		const stamped = doc.addPage([300, 300]);
+		stamped.node.addAnnot(
+			context.register(
+				context.obj({
+					Type: 'Annot',
+					Subtype: 'Stamp',
+					Rect: [50, 100, 250, 150],
+					AP: { N: context.register(look) }
+				})
+			)
+		);
 		const source = Buffer.from(await doc.save());
-		const secret = /(?:asha|ravi)@example\.com|Private code|Private picture/g;
-		expect(new Set((await pdfInside(source)).match(secret)).size).toBe(4);
+		const secret = /(?:asha|ravi)@example\.com|Private code|Private picture|Seen by Meera/g;
+		expect(new Set((await pdfInside(source)).match(secret)).size).toBe(5);
 
 		await page.goto('tools/redact-pdf');
 		await page.locator('input[type=file]').first().setInputFiles(pdfFile('notes.pdf', source));
-		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('2 found');
+		await page.getByLabel(/words/i).first().fill('Meera Iyer');
+		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('3 found');
 		const download = await runAndSave(page, 'Redact PDF');
 		expect(download.suggestedFilename()).toBe('notes-redacted.pdf');
 		const data = await downloaded(download);
@@ -186,14 +205,14 @@ test.describe('PDFs for other people', () => {
 			.locator('input[type=file]')
 			.first()
 			.setInputFiles(pdfFile('damaged.pdf', Buffer.from(damaged, 'latin1')));
-		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('2 found');
+		await expect(page.getByRole('region', { name: 'Redaction preview' })).toContainText('3 found');
 		const safe = await downloaded(await runAndSave(page, 'Redact PDF'));
 		expect((await pdfInside(safe)).match(secret)).toBeNull();
-		expect((await PDFDocument.load(safe)).getPageCount()).toBe(4);
+		expect((await PDFDocument.load(safe)).getPageCount()).toBe(5);
 		expect(await pdfjsText(safe)).toContain('Appendix');
 	});
 
-	test('the redaction preview starts again without an error when its options change', async ({
+	test('the redaction preview searches again without an error, but draws its pages only once', async ({
 		page
 	}) => {
 		const { held, release } = await holdFrames(page);
@@ -207,6 +226,12 @@ test.describe('PDFs for other people', () => {
 		await release();
 		const preview = page.getByRole('region', { name: 'Redaction preview' });
 		await expect(preview).toContainText('2 found');
+		const drawn = () =>
+			preview.getByRole('img').evaluateAll((all: HTMLImageElement[]) => all.map((i) => i.src));
+		const first = await drawn();
+		await page.getByLabel(/words/i).first().fill('');
+		await expect(preview).toContainText('0 found');
+		expect(await drawn()).toEqual(first);
 		// An error would be the only one.
 		await expect(preview.getByRole('paragraph')).toHaveCount(0);
 	});

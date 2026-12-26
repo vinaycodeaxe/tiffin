@@ -1,9 +1,9 @@
-import { PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFName, PDFString, StandardFonts, type PDFRef } from '@cantoo/pdf-lib';
 import { CancelledError, renderMessage, ToolError } from '@tiffin/core';
 import { describe, expect, it } from 'vitest';
 import { findPii } from '../src/lib/pii';
 import { findPagePii } from '../src/lib/textmap';
-import { readMetadata, stripJpeg, stripMetadata } from '../src/lib/exif';
+import { readMetadata, stripJpeg, stripJpeg2000, stripMetadata } from '../src/lib/exif';
 import { decodeYunet, nms, thresholdFor } from '../src/lib/faces';
 import { flatten, inferValue, jsonToRows, parseDelimited, rowsToDelimited, tableToObjects } from '../src/lib/table';
 import { safeCell } from '../src/lib/formula-guard';
@@ -22,6 +22,15 @@ describe('unforeseen errors', () => {
 		for (const known of [new ToolError('Too many pages.'), new CancelledError(), new TypeError('Failed to fetch dynamically imported module: /x.js')]) expect(await seen(known)).toBe(known);
 	});
 });
+
+/** What the redaction tool finds on the first page. */
+async function piiIn(doc: PDFDocument, options: Parameters<typeof findPagePii>[2]) {
+	const { getDocument, OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+	const task = getDocument({ data: await doc.save(), verbosity: 0 });
+	const found = await findPagePii(await task.promise, 1, options, OPS);
+	await task.destroy();
+	return found;
+}
 
 describe('findPii', () => {
 	const text = 'Mail ana@example.com or call +91 98765 43210. Card 4111 1111 1111 1111, PAN ABCDE1234F, Aadhaar 2345 6789 0123, SSN 123-45-6789. Date 2024-01-31. Ref 1234567812345678';
@@ -88,12 +97,35 @@ describe('findPii', () => {
 				note([10, 90, 90, 99], link('https://example.com/orders/9876543210'))
 			])
 		);
-		const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-		const task = getDocument({ data: await doc.save() });
-		const found = await findPagePii(await task.promise, 1, { emails: true, phones: true, ids: true });
-		await task.destroy();
+		const found = await piiIn(doc, { emails: true, phones: true, ids: true });
 		expect(found.map(({ text }) => text).sort()).toEqual(['+91 98765 43210', 'asha@example.com', 'desk@example.com', 'ravi@example.com']);
 		expect(found.find(({ text }) => text === 'asha@example.com')).toMatchObject({ page: 1, x: 10, y: 10, w: 100, h: 20, kind: 'email' });
+	});
+
+	it('finds it in what a stamp or a signature shows, however its words are put together', async () => {
+		const doc = await PDFDocument.create();
+		const { context } = doc;
+		const { ref } = await doc.embedFont(StandardFonts.Helvetica);
+		const look = (content: string, Resources: object = { Font: { F: ref } }) => context.register(context.stream(content, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 200, 60], Resources } as never));
+		const stamp = (y: number, N: PDFRef, more: object = {}) => context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [10, y, 210, y + 60], AP: { N }, ...more } as never);
+		const text = (words: string) => look(`BT /F 12 Tf 14 TL 5 40 Td ${words} ET`);
+		doc.addPage([400, 700]).node.set(
+			PDFName.of('Annots'),
+			context.obj([
+				// Pieces of a word, a word space as a gap, another line, and letters that are each put in their place.
+				stamp(10, text('[(Ash) 20 (a) -300 (Rao)] TJ T* (+91 98765) Tj ( 43210) Tj')),
+				stamp(100, text('(P) Tj 8.2 0 Td (r) Tj 4.2 0 Td (i) Tj 2.8 0 Td (y) Tj 6 0 Td (a) Tj 11 0 Td (K) Tj')),
+				// In a form in the form, hidden, and a comment that also shows what it says.
+				stamp(200, look('q 0.5 0 0 0.5 0 0 cm /X Do Q', { XObject: { X: text('(mail asha@) Tj (example.com) Tj') } }), { F: 2 }),
+				stamp(300, text('(desk@example.com) Tj'), { Subtype: 'FreeText', DA: PDFString.of('/F 12 Tf'), Contents: PDFString.of('desk@example.com') }),
+				stamp(400, text('(Approved) Tj')),
+				// Spread out to fill a line, with the space in the first piece or the next.
+				stamp(500, text('(Asha ) Tj 45 0 Td (Rao and) Tj 60 0 Td ( Priya) Tj 45 0 Td (K) Tj'))
+			])
+		);
+		const found = await piiIn(doc, { emails: true, phones: true, words: ['Asha Rao', 'Priya K'] });
+		expect(found.map(({ text, y }) => [y, text])).toEqual([[10, 'Asha Rao'], [10, '+91 98765 43210'], [100, 'Priya K'], [200, 'asha@example.com'], [300, 'desk@example.com'], [500, 'Asha Rao'], [500, 'Priya K']]);
+		expect(found[0]).toMatchObject({ page: 1, x: 10, w: 200, h: 60 });
 	});
 });
 
@@ -190,6 +222,25 @@ describe('photo metadata', () => {
 		// A picture cut short keeps everything it has, but not the next picture.
 		expect([...stripMetadata(photo.subarray(0, -2))!.subarray(-7)]).toEqual([...photo.subarray(-9, -2)]);
 		expect([...stripMetadata(u8(photo.subarray(0, -2), photo))!.subarray(-7)]).toEqual([...photo.subarray(-9, -2)]);
+	});
+
+	it('strips the boxes and comments of a JPEG 2000 picture, and nothing it needs', () => {
+		const box = (type: string, ...parts: (number[] | Uint8Array | string)[]) => {
+			const body = u8(...parts);
+			return u8([0, 0, (body.length + 8) >> 8, (body.length + 8) & 255], type, body);
+		};
+		const picture = (comment = '') => u8([0xff, 0x4f, 0xff, 0x51, 0, 4, 1, 2], comment && [0xff, 0x64, 0, comment.length + 4, 0, 1], comment, [0xff, 0x52, 0, 3, 5], [0xff, 0x90, 0, 10, 0, 0, 0, 0, 0, 0, 0, 1, 0xff, 0x93, 0xff, 0x64, 7, 0xff, 0xd9]);
+		const start = [box('jP  ', [13, 10, 0x87, 10]), box('ftyp', 'jp2 ', [0, 0, 0, 0], 'jp2 '), box('jp2h', box('colr', [1, 0, 0, 0, 0, 0, 16]))];
+		const file = u8(...start, box('xml ', '<note>Ana</note>'), box('jp2c', picture('Ana was here')), box('uuid', 'JpgTiffExif->JP2', tiffWithGpsAndOrientation()), box('asoc', box('lbl ', 'Home')));
+		expect(readMetadata(file)).toMatchObject({ camera: 'Acme', gps: { lat: 10.5, lon: 20 }, xmp: true, comments: 1 });
+		const clean = u8(...start, box('jp2c', picture()));
+		expect(stripJpeg2000(file)).toEqual(clean);
+		expect(readMetadata(clean)).toEqual(readMetadata(u8()));
+		// PDFs can have the data without the file around it. In a file, the last box can be open or cut short.
+		expect(stripJpeg2000(picture('Ana was here'))).toEqual(picture());
+		expect(stripJpeg2000(u8(...start, [0, 0, 0, 0], 'jp2c', picture('Ana')))).toEqual(clean);
+		expect(stripJpeg2000(u8(...start, [0, 0, 9, 9], 'jp2c', picture('Ana')))).toEqual(clean);
+		for (const damaged of [u8(...start, [0, 0, 9, 9], 'xml ', picture()), picture().subarray(0, 8)]) expect(() => stripJpeg2000(damaged)).toThrow('Corrupt');
 	});
 
 	it('strips PNG text chunks', () => {

@@ -43,6 +43,16 @@ function jpegWithGps(stray = 0): Uint8Array {
 	return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, len >> 8, len & 255, ...body, ...new Uint8Array(stray), 0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]);
 }
 
+/** The same details in a JPEG 2000 file, which has them in boxes beside the picture. */
+function jp2WithGps(): Uint8Array {
+	const box = (type: string, ...parts: (string | ArrayLike<number>)[]) => {
+		const body = parts.flatMap((part) => [...(typeof part === 'string' ? strToU8(part) : Array.from(part))]);
+		return [0, 0, (body.length + 8) >> 8, (body.length + 8) & 255, ...strToU8(type), ...body];
+	};
+	const picture = [0xff, 0x4f, 0xff, 0x51, 0, 4, 1, 2, 0xff, 0x90, 0, 10, 0, 0, 0, 0, 0, 0, 0, 1, 0xff, 0x93, 0xff, 0xd9];
+	return new Uint8Array([...box('jP  ', [13, 10, 0x87, 10]), ...box('xml ', 'Secret caption'), ...box('uuid', 'JpgTiffExif->JP2', jpegWithGps().subarray(6, 180)), ...box('jp2c', picture)]);
+}
+
 function makeDocx(): Uint8Array {
 	const files: Record<string, Uint8Array> = {
 		'[Content_Types].xml': strToU8(
@@ -138,7 +148,7 @@ describe('pdf metadata', () => {
 		expect(doc.getAuthor()).toBeUndefined();
 	});
 
-	/** A page with a photo, stored twice in different ways, and a secret in every place that programs leave them. */
+	/** A page with a photo, stored in different ways, and a secret in every place that programs leave them. */
 	async function telltale(): Promise<Uint8Array> {
 		const n = PDFName.of;
 		const doc = await PDFDocument.create({ updateMetadata: false });
@@ -149,7 +159,8 @@ describe('pdf metadata', () => {
 			A: context.register(context.stream(jpegWithGps(), { ...photo, Filter: 'DCTDecode', Metadata: packet('Secret of a picture') })),
 			B: context.register(context.stream(zlibSync(jpegWithGps()), { ...photo, Filter: ['FlateDecode', 'DCTDecode'], DecodeParms: [null, { ColorTransform: 0 }] })),
 			// As text, the way some programs do it. The two bytes after its first part aren't allowed, but decoders pass over them.
-			C: context.register(context.stream(`${[...jpegWithGps(2)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}>`, { ...photo, Filter: ['AHx', 'DCT'] }))
+			C: context.register(context.stream(`${[...jpegWithGps(2)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}>`, { ...photo, Filter: ['AHx', 'DCT'] })),
+			D: context.register(context.stream(jp2WithGps(), { ...photo, Filter: 'JPXDecode' }))
 		});
 		const { node } = doc.addPage([200, 200]);
 		node.set(n('Resources'), context.obj({ XObject: pictures, Properties: { MC0: { Metadata: packet('Secret of a layer') } } }));
@@ -170,13 +181,14 @@ describe('pdf metadata', () => {
 	it('leaves none of it in the file, and keeps the photos', async () => {
 		const bytes = await telltale();
 		const all = secrets(await insidePdf(bytes));
-		expect(all).toHaveLength(8);
-		expect(await inspectPdf(bytes, 'a.pdf')).toContainEqual({ label: 'Embedded photos with metadata', value: '3 (3 with GPS location)' });
+		expect(all).toHaveLength(9);
+		expect(await inspectPdf(bytes, 'a.pdf')).toContainEqual({ label: 'Embedded photos with metadata', value: '4 (4 with GPS location)' });
 		const clean = await scrubPdf(bytes, 'a.pdf');
 		const left = await insidePdf(clean);
 		expect(left).not.toMatch(/Secret|Author|Acme|Exif/);
 		// All three, in the file's bytes and among its objects.
 		expect(left.match(/\/DCTDecode/g)).toHaveLength(6);
+		expect(left.match(/\/JPXDecode/g)).toHaveLength(2);
 		for (const chosen of ['/Metadata [', '/LastModified [', '/PieceInfo [', '0 0 9 9 re f']) expect(left).toContain(chosen);
 		expect(left).toContain('/ColorTransform 0');
 		expect(await inspectPdf(clean, 'a.pdf')).toEqual([]);

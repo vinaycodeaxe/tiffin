@@ -1,5 +1,5 @@
 /**
- * Lossless metadata reading/stripping for JPEG, PNG and WebP.
+ * Lossless metadata reading/stripping for JPEG, PNG, WebP and the JPEG 2000 pictures in PDFs.
  * Pixels are never decoded; only metadata blocks are removed.
  */
 
@@ -107,6 +107,43 @@ function isWebp(b: Uint8Array) {
 	return TEXT.decode(b.subarray(0, 4)) === 'RIFF' && TEXT.decode(b.subarray(8, 12)) === 'WEBP';
 }
 
+/** A file made of boxes, or only the picture's data. PDFs have both. */
+export const isJpeg2000 = (b: Uint8Array) => startsWithAscii(b, 4, 'jP  ') || (b[0] === 0xff && b[1] === 0x4f && b[2] === 0xff && b[3] === 0x51);
+
+/** Boxes in which a JPEG 2000 file says something about its picture: XMP, EXIF, captions, rights and places. */
+const JP2_ABOUT = new Set(['xml ', 'uuid', 'uinf', 'jp2i', 'asoc', 'lbl ', 'mp7b', 'free']);
+const JP2_EXIF = 'JpgTiffExif->JP2';
+
+function jp2Boxes(b: Uint8Array): { type: string; start: number; body: number; end: number }[] {
+	const boxes = [];
+	const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+	for (let o = 0; o + 8 <= b.length; ) {
+		const short = view.getUint32(o);
+		const body = o + (short === 1 ? 16 : 8);
+		// 0 stands for the rest of the file.
+		const end = short === 1 ? o + Number(view.getBigUint64(o + 8)) : short ? o + short : b.length;
+		const type = TEXT.decode(b.subarray(o + 4, o + 8));
+		if (end < body || (end > b.length && type !== 'jp2c')) throw new Error('Corrupt JPEG');
+		boxes.push({ type, start: o, body, end: Math.min(end, b.length) });
+		o = end;
+	}
+	return boxes;
+}
+
+/** The settings before the first tile in a JPEG 2000 picture's data, which can have comments among them. */
+function jp2Settings(b: Uint8Array): { segments: JpegSegment[]; tiles: number } {
+	const segments: JpegSegment[] = [];
+	let o = 2;
+	while (o + 4 <= b.length && b[o + 1] !== 0x90) {
+		const end = o + 2 + ((b[o + 2]! << 8) | b[o + 3]!);
+		segments.push({ marker: b[o + 1]!, start: o, end });
+		o = end;
+	}
+	if (o + 4 > b.length) throw new Error('Corrupt JPEG');
+	return { segments, tiles: o };
+}
+const JP2_COMMENT = 0x64;
+
 export interface JpegSegment {
 	marker: number;
 	start: number;
@@ -190,6 +227,21 @@ export function readMetadata(b: Uint8Array): ExifSummary {
 					sum.bytes += len + 8;
 				}
 				o += 8 + len + (len & 1);
+			}
+		} else if (isJpeg2000(b)) {
+			const boxes = b[0] === 0xff ? [{ type: 'jp2c', start: 0, body: 0, end: b.length }] : jp2Boxes(b);
+			for (const { type, start, body, end } of boxes) {
+				if (type === 'jp2c') {
+					const comments = jp2Settings(b.subarray(body, end)).segments.filter(({ marker }) => marker === JP2_COMMENT);
+					sum.comments += comments.length;
+					sum.bytes += comments.reduce((n, c) => n + c.end - c.start, 0);
+				} else if (JP2_ABOUT.has(type)) {
+					if (type === 'uuid' && startsWithAscii(b, body, JP2_EXIF)) {
+						const exif = b.subarray(body + JP2_EXIF.length, end);
+						parseTiff(startsWithAscii(exif, 0, 'Exif\0\0') ? exif.subarray(6) : exif, sum);
+					} else sum.xmp = true;
+					sum.bytes += end - start;
+				}
 			}
 		}
 	} catch {
@@ -327,6 +379,25 @@ export function stripWebp(b: Uint8Array, keepColor = true): Uint8Array {
 	const size = body.length + 4;
 	const header = new Uint8Array([0x52, 0x49, 0x46, 0x46, size & 0xff, (size >> 8) & 0xff, (size >> 16) & 0xff, (size >>> 24) & 0xff, 0x57, 0x45, 0x42, 0x50]);
 	return concat([header, body]);
+}
+
+/** Colours and everything else that decides how the picture looks stay as they are. */
+export function stripJpeg2000(b: Uint8Array): Uint8Array {
+	const picture = (data: Uint8Array) => {
+		const { segments, tiles } = jp2Settings(data);
+		return concat([data.subarray(0, 2), ...segments.filter(({ marker }) => marker !== JP2_COMMENT).map(({ start, end }) => data.subarray(start, end)), data.subarray(tiles)]);
+	};
+	if (b[0] === 0xff) return picture(b);
+	return concat(
+		jp2Boxes(b).filter(({ type }) => !JP2_ABOUT.has(type)).flatMap(({ type, start, body, end }) => {
+			if (type !== 'jp2c') return [b.subarray(start, end)];
+			const data = picture(b.subarray(body, end));
+			const head = new Uint8Array(8);
+			new DataView(head.buffer).setUint32(0, data.length + 8);
+			head.set(b.subarray(start + 4, start + 8), 4);
+			return [head, data];
+		})
+	);
 }
 
 export function stripMetadata(b: Uint8Array, keepColor = true): Uint8Array | null {

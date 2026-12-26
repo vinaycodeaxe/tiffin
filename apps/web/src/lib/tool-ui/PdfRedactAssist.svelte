@@ -14,55 +14,61 @@
 	}: { files: TFile[]; params: Params; onparams: (p: Params) => void } = $props();
 
 	const SCALE_W = 560;
+	const PREVIEWED = 30;
 	interface PageView {
 		n: number;
 		url: string;
 		viewport: PageViewport;
-		found: PdfRect[];
 	}
-	let pages = $state<PageView[]>([]);
+	const file = $derived(files[0]);
+	const password = $derived(String(params.password ?? ''));
+	let doc = $state.raw<PDFDocumentProxy>();
+	let pages = $state.raw<PageView[]>([]);
+	/** What was found on each page, from the first. */
+	let found = $state.raw<PdfRect[][]>([]);
 	let total = $state(0);
 	let error = $state<UiMessage>('');
 	let draft = $state<{ page: number; x0: number; y0: number; x1: number; y1: number } | null>(null);
 
 	const manual = $derived(parseBoxes(String(params.boxes ?? '')));
-	const foundCount = $derived(pages.reduce((n, p) => n + p.found.length, 0));
-	const optsKey = $derived(
-		JSON.stringify([params.emails, params.phones, params.ids, params.words, params.password])
+	const foundCount = $derived(found.reduce((n, rects) => n + rects.length, 0));
+	/** What to look for, as text: other options don't start the search again. */
+	const wanted = $derived(
+		JSON.stringify({
+			emails: !!params.emails,
+			phones: !!params.phones,
+			ids: !!params.ids,
+			words: String(params.words ?? '')
+				.split(',')
+				.map((w) => w.trim())
+				.filter(Boolean)
+		})
 	);
 
+	// Opening and drawing takes long on a phone, so only another file or password starts it again.
 	$effect(() => {
-		void optsKey;
-		const f = files[0];
+		const f = file;
+		const secret = password;
 		if (!f) return;
-		let doc: PDFDocumentProxy | null = null;
 		const controller = new AbortController();
 		const { signal } = controller;
 		const urls: string[] = [];
+		let opened: PDFDocumentProxy | undefined;
 		error = '';
-		void (async () => {
+		const draw = async () => {
 			try {
-				doc = await openPdfjs(
+				opened = await openPdfjs(
 					new Uint8Array(await f.blob.arrayBuffer()),
 					f.name,
 					assetUrl,
-					String(params.password ?? '') || undefined,
+					secret || undefined,
 					{ signal }
 				);
-				if (signal.aborted) return void closePdfjs(doc);
-				total = doc.numPages;
-				const opts = {
-					emails: !!params.emails,
-					phones: !!params.phones,
-					ids: !!params.ids,
-					words: String(params.words ?? '')
-						.split(',')
-						.map((w) => w.trim())
-						.filter(Boolean)
-				};
-				const next: PageView[] = [];
-				for (let n = 1; n <= Math.min(doc.numPages, 30) && !signal.aborted; n++) {
-					const page = await doc.getPage(n);
+				if (signal.aborted) return void closePdfjs(opened);
+				doc = opened;
+				total = opened.numPages;
+				for (let n = 1; n <= Math.min(opened.numPages, PREVIEWED); n++) {
+					const page = await opened.getPage(n);
 					const base = page.getViewport({ scale: 1 });
 					const viewport = page.getViewport({ scale: SCALE_W / base.width });
 					const canvas = document.createElement('canvas');
@@ -71,22 +77,52 @@
 					await page.render({ canvas, viewport }).promise;
 					const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.8));
 					page.cleanup();
-					const found = await findPagePii(doc, n, opts);
 					if (signal.aborted) return;
 					if (!blob) continue;
 					const url = URL.createObjectURL(blob);
 					urls.push(url);
-					next.push({ n, url, viewport, found });
-					pages = [...next];
+					pages = [...pages, { n, url, viewport }];
 				}
 			} catch (e) {
 				if (!signal.aborted) error = messageDetail(e);
 			}
-		})();
+		};
+		// Wait for a pause in typing a password.
+		const timer = setTimeout(() => void draw(), secret ? 300 : 0);
 		return () => {
+			clearTimeout(timer);
 			controller.abort();
 			for (const u of urls) URL.revokeObjectURL(u);
-			if (doc) void closePdfjs(doc);
+			doc = undefined;
+			pages = [];
+			found = [];
+			total = 0;
+			if (opened) void closePdfjs(opened);
+		};
+	});
+
+	$effect(() => {
+		const from = doc;
+		const options = JSON.parse(wanted) as Parameters<typeof findPagePii>[2];
+		if (!from) return;
+		let stale = false;
+		const search = async () => {
+			try {
+				for (let n = 1; n <= Math.min(from.numPages, PREVIEWED); n++) {
+					const rects = await findPagePii(from, n, options);
+					if (stale) return;
+					const next = [...found];
+					next[n - 1] = rects;
+					found = next;
+				}
+			} catch (e) {
+				if (!stale) error = messageDetail(e);
+			}
+		};
+		const timer = setTimeout(() => void search(), 200);
+		return () => {
+			stale = true;
+			clearTimeout(timer);
 		};
 	});
 
@@ -141,6 +177,7 @@
 	{#if error}<p class="err">{tr(error)}</p>{/if}
 	<div class="pages">
 		{#each pages as p (p.n)}
+			{@const matches = found[p.n - 1]?.length}
 			<figure>
 				<div
 					class="page"
@@ -158,7 +195,7 @@
 					onpointerup={() => finish(p)}
 				>
 					<img src={p.url} alt={tr('Page {count}', { count: p.n })} draggable="false" />
-					{#each p.found as r, i (i)}
+					{#each found[p.n - 1] as r, i (i)}
 						{@const b = toViewportRect(p.viewport, r.x, r.y, r.x + r.w, r.y + r.h)}
 						<span
 							class="box auto"
@@ -198,13 +235,13 @@
 				<figcaption class="mono">
 					{tr('Page {count}{value}', {
 						count: p.n,
-						value: p.found.length ? ' ' + tr('· {count} found', { count: p.found.length }) : ''
+						value: matches ? ' ' + tr('· {count} found', { count: matches }) : ''
 					})}
 				</figcaption>
 			</figure>
 		{/each}
 	</div>
-	{#if total > 30}<p class="muted small">
+	{#if total > PREVIEWED}<p class="muted small">
 			{tr('Previewing the first 30 of {total} pages — detection runs on every page.', { total })}
 		</p>{/if}
 </section>

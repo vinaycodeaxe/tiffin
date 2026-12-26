@@ -1,7 +1,7 @@
 /** What a PDF says about where it came from: its properties, XMP packets, private data of the app that made it, and photo metadata. */
 import { decodePDFRawStream, PDFArray, PDFDict, PDFHexString, PDFInvalidObject, PDFName, PDFRawStream, PDFRef, PDFStream, PDFString, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib';
 import { ToolError } from '@tiffin/core';
-import { stripJpeg } from './exif';
+import { isJpeg2000, stripJpeg, stripJpeg2000 } from './exif';
 import { dropUnused } from './pdf';
 
 const n = PDFName.of;
@@ -19,9 +19,9 @@ function* dictionaries(doc: PDFDocument): Generator<PDFDict> {
 }
 
 export interface PdfPhoto {
-	jpeg: Uint8Array;
-	/** Puts another JPEG in its place. */
-	replace: (jpeg: Uint8Array) => void;
+	photo: Uint8Array;
+	/** Puts another of the same kind in its place. */
+	replace: (photo: Uint8Array) => void;
 }
 
 /** Some programs use the short names, which are only meant for pictures inside a page's content. */
@@ -29,7 +29,7 @@ const FULL = new Map<PDFObject | undefined, PDFObject>(
 	[['DCT', 'DCTDecode'], ['Fl', 'FlateDecode'], ['A85', 'ASCII85Decode'], ['AHx', 'ASCIIHexDecode'], ['LZW', 'LZWDecode'], ['RL', 'RunLengthDecode']].map(([short, full]) => [n(short!), n(full!)])
 );
 
-/** The photos in a PDF. They're whole JPEG files, so a camera's details and the place are often still there. */
+/** The photos in a PDF. They're whole JPEG or JPEG 2000 files, so a camera's details and the place are often still there. */
 export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
 	for (const [ref, stream] of doc.context.enumerateIndirectObjects()) {
 		if (!(stream instanceof PDFRawStream) || stream.dict.lookup(n('Subtype')) !== n('Image')) continue;
@@ -39,37 +39,38 @@ export function* photosIn(doc: PDFDocument): Generator<PdfPhoto> {
 		};
 		const settings = list('DecodeParms');
 		const filters = list('Filter').map((name) => FULL.get(name) ?? name);
-		if (filters.at(-1) !== n('DCTDecode')) continue;
+		const codec = filters.at(-1);
+		if (!codec || ![n('DCTDecode'), n('JPXDecode')].includes(codec as PDFName)) continue;
 		if (filters.length === 1) {
-			yield { jpeg: stream.contents, replace: (next) => doc.context.assign(ref, PDFRawStream.of(stream.dict, next)) };
+			yield { photo: stream.contents, replace: (next) => doc.context.assign(ref, PDFRawStream.of(stream.dict, next)) };
 			continue;
 		}
 		// Some programs compress the photo once more or write it as text. Cleaned, it's stored as it is.
-		let jpeg: Uint8Array;
+		let photo: Uint8Array;
 		try {
 			const packing = doc.context.obj({ Filter: filters.slice(0, -1), DecodeParms: filters.slice(0, -1).map((_, i) => settings[i] ?? null) });
-			jpeg = decodePDFRawStream(PDFRawStream.of(packing, stream.contents)).decode();
+			photo = decodePDFRawStream(PDFRawStream.of(packing, stream.contents)).decode();
 		} catch {
 			continue;
 		}
 		const replace = (next: Uint8Array) => {
 			const dict = stream.dict.clone(doc.context);
 			const setting = settings[filters.length - 1];
-			dict.set(n('Filter'), n('DCTDecode'));
+			dict.set(n('Filter'), codec);
 			dict.delete(n('DecodeParms'));
 			if (setting instanceof PDFDict) dict.set(n('DecodeParms'), setting);
 			doc.context.assign(ref, PDFRawStream.of(dict, next));
 		};
-		yield { jpeg, replace };
+		yield { photo, replace };
 	}
 }
 
-/** The JPEG without its metadata, or as it is if it's too damaged for that. PDF readers ignore which way up a photo says it goes. */
-export function plainPhoto(jpeg: Uint8Array): Uint8Array {
+/** The photo without its metadata, or as it is if it's too damaged for that. PDF readers ignore which way up a photo says it goes. */
+export function plainPhoto(photo: Uint8Array): Uint8Array {
 	try {
-		return stripJpeg(jpeg, true, false);
+		return isJpeg2000(photo) ? stripJpeg2000(photo) : stripJpeg(photo, true, false);
 	} catch {
-		return jpeg;
+		return photo;
 	}
 }
 
@@ -87,9 +88,9 @@ export async function stripPdfMetadata(doc: PDFDocument): Promise<void> {
 	// An object that pdf-lib couldn't parse may refer to an XMP packet too.
 	for (const [ref, object] of doc.context.enumerateIndirectObjects())
 		if (object instanceof PDFStream && object.dict.lookup(n('Type')) === n('Metadata')) doc.context.delete(ref);
-	for (const { jpeg, replace } of photosIn(doc)) {
-		const clean = plainPhoto(jpeg);
-		if (clean.length < jpeg.length) replace(clean);
+	for (const { photo, replace } of photosIn(doc)) {
+		const clean = plainPhoto(photo);
+		if (clean.length < photo.length) replace(clean);
 	}
 	if (!(await dropUnused(doc)))
 		throw new ToolError('Part of this PDF can’t be read, so its metadata can’t be removed.', 'The file may be damaged or not really a PDF. Try re-saving it from the app that made it.');
