@@ -147,12 +147,16 @@
 				.catch(() => {});
 	});
 
-	const suggested = $derived(
-		(cat?.resultSuggestions(results, tool) ?? []).filter(
+	const suggested = $derived.by(() => {
+		const list = (cat?.resultSuggestions(results, tool) ?? []).filter(
 			// Other studios put what they make on the shelf.
 			(t) => !example || t.temporary || t.kind === 'transform'
-		)
-	);
+		);
+		// The one that helps with a minimum comes first.
+		const small = target && results.some((f) => f.blob.size < target.min * 1024);
+		const larger = small && cat?.registry.require('image.increase');
+		return larger && larger.id !== tool?.id ? [...new Set([larger, ...list])] : list;
+	});
 	const nextTools = $derived(suggested.slice(0, 3));
 	/** The rest of the tools that take these files, studios included, for whoever opens More. */
 	const otherTools = $derived([

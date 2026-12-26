@@ -275,6 +275,26 @@ it('finds everyday, inspection and conversion tools by the words people use', ()
 		expect(suggest(mimeFromName(name)).tools, name).toContain('security.certificate');
 });
 
+it('tells a minimum size in KB from a maximum', () => {
+	for (const [id, queries] of [
+		[
+			'image.increase',
+			[
+				'photo size increaser',
+				'increase image size in KB',
+				'increase kb',
+				'increase photo size to 50 KB',
+				'make my JPG bigger than 20kb',
+				'increase signature size to 10 KB',
+				'photo too small'
+			]
+		],
+		['image.compress', ['resize image to 20kb', 'reduce image size in kb', 'photo under 100 KB']],
+		['image.upscale', ['increase resolution', 'enlarge photo']]
+	] as const)
+		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+});
+
 it('matches applicant searches with or without a space before KB', () => {
 	for (const [id, terms] of [
 		[
