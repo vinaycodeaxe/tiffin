@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { renderMessage } from '@tiffin/core';
 import {
 	blankResume,
 	readResume,
@@ -28,8 +29,13 @@ const open = () =>
 			const [from, into] = to === 'hi' ? (['en', 'hi'] as const) : (['hi', 'en'] as const);
 			translateHeadings(resume.sections, resumeHeadings[from], resumeHeadings[into]);
 			resume.language = to;
-		}
+		},
+		opens: (photo) => Promise.resolve(!photo.includes('half'))
 	});
+/** For drafts that take no other's place. */
+const never = () => {
+	throw new Error('Asked for nothing');
+};
 const file = (text: string, name = 'work.json') => new File([text], name);
 /** What the page does after every change. */
 const type = (work: Work<Resume>, name: string) => {
@@ -41,11 +47,15 @@ const tell = (work: Work<Resume>, key: string | null = 'tiffin:draft:resume') =>
 	work.onstorage({ key } as StorageEvent);
 
 let full = false;
+let blocked = false;
 beforeEach(() => {
 	const kept = new Map<string, string>();
-	full = false;
+	full = blocked = false;
 	vi.stubGlobal('localStorage', {
-		getItem: (key: string) => kept.get(key) ?? null,
+		getItem: (key: string) => {
+			if (blocked) throw new DOMException('no', 'SecurityError');
+			return kept.get(key) ?? null;
+		},
 		removeItem: (key: string) => kept.delete(key),
 		setItem: (key: string, value: string) => {
 			if (full) throw new DOMException('full', 'QuotaExceededError');
@@ -142,6 +152,19 @@ it('changes the language under a sample too, without taking the sample for the p
 	]);
 });
 
+it('goes back and forth between both texts when a step is taken back', () => {
+	const work = open();
+	type(work, 'Asha');
+	work.clear();
+	type(work, 'Ravi');
+	work.undo!.run();
+	expect(work.now.name).toBe('Asha');
+	work.undo!.run();
+	expect(work.now.name).toBe('Ravi');
+	work.undo!.run();
+	expect(work.now.name).toBe('Asha');
+});
+
 it('puts removed parts back where they were', () => {
 	const work = open();
 	const headings = () => work.now.sections.map((s) => s.heading);
@@ -177,7 +200,7 @@ it('keeps a draft only once asked, and never an empty form or a sample', async (
 	vi.runAllTimers();
 	expect(savedDrafts()).toEqual([]);
 
-	work.keepDraft(true);
+	work.keepDraft(true, never);
 	expect([work.draft, work.unsaved]).toEqual(['saved', false]);
 	type(work, 'Asha Verma');
 	expect(work.draft).toBe('saving');
@@ -200,14 +223,14 @@ it('keeps a draft only once asked, and never an empty form or a sample', async (
 	work.changed();
 	vi.runAllTimers();
 	expect(open().now.name).toBe('Ravi');
-	work.keepDraft(false);
+	work.keepDraft(false, never);
 	expect([savedDrafts(), work.unsaved]).toEqual([[], true]);
 });
 
 it('never overwrites or brings back a draft that another tab changed or erased', () => {
 	const mine = open();
 	type(mine, 'First');
-	mine.keepDraft(true);
+	mine.keepDraft(true, never);
 	const other = open();
 	expect([other.now.name, other.draft]).toEqual(['First', 'saved']);
 
@@ -237,11 +260,52 @@ it('never overwrites or brings back a draft that another tab changed or erased',
 	expect(savedDrafts()).toEqual([]);
 });
 
+it('can bring back work that opening a file replaced, in the draft too', async () => {
+	const work = open();
+	type(work, 'Asha');
+	work.keepDraft(true, never);
+	await work.open(file('{"tiffin":"resume","version":1,"work":{"name":"Ravi"}}'));
+	work.changed();
+	vi.runAllTimers();
+	expect(open().now.name).toBe('Ravi');
+	work.undo!.run();
+	work.changed();
+	vi.runAllTimers();
+	expect(open().now.name).toBe('Asha');
+});
+
+it('asks before a draft takes the place of another tab’s, which then keeps its text', () => {
+	const [mine, other, third] = [open(), open(), open()];
+	type(mine, 'Asha');
+	mine.keepDraft(true, never);
+	type(other, 'Ravi');
+	other.keepDraft(true, () => false);
+	expect([other.draft, open().now.name]).toEqual(['off', 'Asha']);
+	other.keepDraft(true, () => true);
+	expect([other.draft, open().now.name]).toEqual(['saved', 'Ravi']);
+	// It isn't the same work, so this tab doesn't follow.
+	tell(mine);
+	expect([mine.now.name, mine.draft, mine.unsaved]).toEqual(['Asha', 'off', true]);
+	// An empty form has nothing to lose, so it opens the draft that's there.
+	third.keepDraft(true, never);
+	expect([third.now.name, third.draft]).toEqual(['Ravi', 'saved']);
+});
+
+it('works without browser storage, and says so when a draft is asked for', () => {
+	blocked = true;
+	const work = open();
+	expect(work.error).toBe('');
+	type(work, 'Asha');
+	work.keepDraft(true, never);
+	expect([work.draft, work.unsaved]).toEqual(['failed', true]);
+	expect(renderMessage(work.error)).toContain('Storage unavailable');
+});
+
 it('says when there is no room for a draft, and tries again after the next change', () => {
 	const work = open();
 	type(work, 'Asha');
 	full = true;
-	work.keepDraft(true);
+	work.keepDraft(true, never);
 	expect([work.draft, work.unsaved]).toEqual(['failed', true]);
 	expect(work.error).toBeTruthy();
 	full = false;
@@ -258,7 +322,7 @@ it('comes back as it was after the next page, unless it was erased there', () =>
 	// It's there once.
 	expect(open().now.name).toBe('');
 
-	work.keepDraft(true);
+	work.keepDraft(true, never);
 	work.setAside();
 	const back = open();
 	expect([back.now.name, back.draft]).toEqual(['Asha', 'saved']);

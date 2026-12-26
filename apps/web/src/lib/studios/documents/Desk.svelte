@@ -104,7 +104,9 @@
 			setTimeout(() => void sheets.stock(stock), 1500);
 		}, wait);
 	});
+	let here = true;
 	onMount(() => () => {
+		here = false;
 		work.flush();
 		sheets.close();
 	});
@@ -152,12 +154,41 @@
 
 	async function check() {
 		if (!last || !next) return;
-		const cat = await catalogue();
-		const to = cat.registry.require(next.tool);
-		// Back brings the form as it was.
-		work.setAside();
-		leaving = true;
-		await ui.openWithFiles(cat.toolHref(to), [last], to, tool);
+		try {
+			const cat = await catalogue();
+			const to = cat.registry.require(next.tool);
+			// Back brings the form as it was.
+			work.setAside();
+			leaving = true;
+			await ui.openWithFiles(cat.toolHref(to), [last], to, tool);
+		} catch (e) {
+			failed = loadError(e);
+		}
+		if (!here) return;
+		// The other page didn't open.
+		leaving = false;
+		work.stay();
+	}
+
+	/** Buttons that go once they've done their work pass the focus on to what takes their place. */
+	async function act(run: () => unknown) {
+		await run();
+		await tick();
+		const next = desk.querySelector<HTMLElement>('.undo button, .start button');
+		next?.focus({ preventScroll: true });
+	}
+	async function fit() {
+		work.now.onePage = true;
+		await tick();
+		desk.querySelector<HTMLElement>('.look .check input')?.focus({ preventScroll: true });
+	}
+
+	/** The box follows what came of it, as when someone keeps the other draft. */
+	async function keep(on: boolean) {
+		work.keepDraft(on, () => confirm(tr('Replace the draft you kept in another tab?')));
+		await tick();
+		const box = desk.querySelector<HTMLInputElement>('.keep');
+		if (box) box.checked = work.draft !== 'off';
 	}
 
 	let leaving = false;
@@ -211,11 +242,21 @@
 		</div>
 
 		<div class="form">
-			<div class="row">
+			{#if work.undo}
+				<div class="row undo">
+					<span role="status">{tr(work.undo.text)}</span>
+					<Button size="sm" icon="undo-2" onclick={() => act(() => work.undo?.run())}>
+						{tr('Undo')}
+					</Button>
+				</div>
+			{/if}
+			<div class="row start">
 				{#if work.sampled}
-					<Button icon="x" onclick={() => work.clearSample()}>{tr('Clear sample')}</Button>
+					<Button icon="x" onclick={() => act(() => work.clearSample())}>
+						{tr('Clear sample')}
+					</Button>
 				{:else}
-					<Button icon="play" onclick={() => work.sample()}>{tr('Try a sample')}</Button>
+					<Button icon="play" onclick={() => act(() => work.sample())}>{tr('Try a sample')}</Button>
 				{/if}
 				<Button variant="ghost" icon="folder-open" onclick={() => picker.click()}>
 					{tr('Open file')}
@@ -233,17 +274,11 @@
 					}}
 				/>
 				{#if laid && !laid.blank && !work.sampled}
-					<Button variant="ghost" icon="eraser" onclick={() => work.clear()}>
+					<Button variant="ghost" icon="eraser" onclick={() => act(() => work.clear())}>
 						{tr('Clear all')}
 					</Button>
 				{/if}
 			</div>
-			{#if work.undo}
-				<div class="row undo">
-					<span role="status">{tr(work.undo.text)}</span>
-					<Button size="sm" icon="undo-2" onclick={() => work.undo?.run()}>{tr('Undo')}</Button>
-				</div>
-			{/if}
 			{#if work.error}<p role="alert">{tr(work.error)}</p>{/if}
 
 			{@render form()}
@@ -261,9 +296,10 @@
 				<div>
 					<label class="check">
 						<input
+							class="keep"
 							type="checkbox"
 							aria-describedby="{uid}-draft"
-							bind:checked={() => work.draft !== 'off', (on) => work.keepDraft(on)}
+							bind:checked={() => work.draft !== 'off', keep}
 						/>
 						{tr('Keep a draft in this browser')}
 					</label>
@@ -282,7 +318,7 @@
 					{#if laid && laid.pages.length > 1}
 						{tr('{count} pages', { count: laid.pages.length })}
 						{#if laid.fits && !work.now.onePage}
-							<Button size="sm" onclick={() => (work.now.onePage = true)}>
+							<Button size="sm" onclick={fit}>
 								{tr('Fit on one page')}
 							</Button>
 						{/if}

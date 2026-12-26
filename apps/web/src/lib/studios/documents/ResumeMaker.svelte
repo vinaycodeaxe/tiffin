@@ -31,7 +31,7 @@
 	import Removed from './Removed.svelte';
 	import { headingsIn, layResume, resumeLanguages } from './resume-document.js';
 	import ResumeThumb from './ResumeThumb.svelte';
-	import { bothWeights, Sheets } from './sheets.svelte.js';
+	import { bothWeights, photoOpens, Sheets } from './sheets.svelte.js';
 	import { Work } from './work.svelte.js';
 
 	let { tool }: { tool: ToolMeta } = $props();
@@ -52,7 +52,8 @@
 		speak: (resume, to) => {
 			translateHeadings(resume.sections, headingsIn(resume.language), headingsIn(to));
 			resume.language = to;
-		}
+		},
+		opens: photoOpens
 	});
 	const sheets = new Sheets<Resume>(layResume);
 	const now = $derived(work.now);

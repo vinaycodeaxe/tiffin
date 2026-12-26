@@ -8,7 +8,8 @@ import {
 	setAside,
 	takeAside,
 	writeDraft,
-	type Draft
+	type Draft,
+	type Held
 } from '#lib/stores/form-drafts.js';
 
 /** What a resume and a biodata have in common. */
@@ -30,6 +31,8 @@ export interface Rules<T extends Form> {
 	read: (work: Record<string, unknown>) => T;
 	/** Puts the usual headings and labels in another language. */
 	speak: (work: T, to: string) => void;
+	/** Whether a photo from a file can be opened. It may be half of one. */
+	opens: (photo: string) => Promise<boolean>;
 }
 
 /** A copy without what Svelte adds to follow changes. */
@@ -45,13 +48,17 @@ interface Removed {
 	name: string;
 }
 
-/** What comes back when someone returns from the next page. */
-interface Aside<T> {
+/** What's on the page, and what it's compared with. */
+interface Shown<T> {
 	now: T;
-	own?: T;
+	own: T | undefined;
 	shown: string;
 	inFile: string;
-	mark: string | null;
+}
+
+/** What comes back when someone returns from the next page. */
+interface Aside<T> extends Shown<T> {
+	held: Held | null;
 }
 
 /**
@@ -73,26 +80,33 @@ export class Work<T extends Form> {
 	/** The work as it was last saved to a file or opened from one, and as it is in the draft. */
 	private inFile = '';
 	private inDraft = '';
-	private mark: string | null = null;
+	private held: Held | null = null;
 	/** The sample before anyone changed it. */
 	private shown = '';
 	private timer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(private readonly rules: Rules<T>) {
 		this.now = rules.blank();
-		const { mark, ...back } = (takeAside(rules.kind) ?? {}) as Partial<Aside<T>>;
+		const { held, ...back } = (takeAside(rules.kind) ?? {}) as Partial<Aside<T>>;
 		Object.assign(this, back);
+		let draft: Draft | null;
 		try {
-			const draft = readDraft(rules.kind);
-			if (!draft) return;
-			if (!back.now) this.take(draft);
-			else if (draft.mark === mark) {
-				this.draft = 'saved';
-				this.mark = mark;
-				this.inDraft = this.text(this.own ?? this.now);
+			draft = readDraft(rules.kind);
+		} catch {
+			// Without storage there are no drafts either.
+			return;
+		}
+		if (!draft) return;
+		if (!back.now) {
+			try {
+				this.take(draft);
+			} catch (e) {
+				this.error = say(e);
 			}
-		} catch (e) {
-			this.error = say(e);
+		} else if (draft.mark === held?.mark) {
+			this.held = held;
+			this.draft = 'saved';
+			this.inDraft = this.text(this.own ?? this.now);
 		}
 	}
 
@@ -109,6 +123,11 @@ export class Work<T extends Form> {
 
 	private isBlank(work: T) {
 		return this.typed(work) === this.typed(this.rules.blank(work));
+	}
+
+	/** Whether nothing on the page would be missed. */
+	private get empty() {
+		return this.isBlank(this.own ?? this.now) && (!this.own || this.untouched);
 	}
 
 	private isKept(work: T) {
@@ -130,27 +149,31 @@ export class Work<T extends Form> {
 		return this.own ? !this.isKept(this.own) || !this.untouched : !this.isKept(this.now);
 	}
 
+	private state(): Shown<T> {
+		const { own, shown, inFile } = this;
+		return { now: plain(this.now), own, shown, inFile };
+	}
+
 	/** Shows other work, with a way back when `text` says what happened. */
 	private replace(now: T, own?: T, text?: UiMessage) {
-		const before = {
-			now: plain(this.now),
-			own: this.own,
-			shown: this.shown,
-			inFile: this.inFile
-		};
+		const before = this.state();
 		this.now = now;
 		this.own = own;
 		this.removed = undefined;
 		this.error = '';
-		this.undo = text
-			? {
-					text,
-					run: () => {
-						Object.assign(this, before);
-						this.undo = this.removed = undefined;
-					}
-				}
-			: undefined;
+		this.undo = text ? this.back(text, before) : undefined;
+	}
+
+	private back(text: UiMessage, to: Shown<T>) {
+		const run = () => {
+			const { empty } = this;
+			const here = this.state();
+			Object.assign(this, to);
+			this.removed = undefined;
+			// What this takes away can come back as well.
+			this.undo = empty ? undefined : this.back(uiLabel('Undone.'), here);
+		};
+		return { text, run };
 	}
 
 	async sample() {
@@ -186,12 +209,18 @@ export class Work<T extends Form> {
 	}
 
 	async open(file: File) {
-		const { kind, read } = this.rules;
+		const { kind, read, opens } = this.rules;
 		try {
 			const small = file.size <= WORK_MB * 1024 * 1024;
 			const now = read(openWork(kind, small ? await file.text() : ''));
-			const safe = this.own ? this.untouched && this.isKept(this.own) : this.isKept(this.now);
-			this.replace(now, undefined, safe ? undefined : phrase('Opened {name}', { name: file.name }));
+			// A draft doesn't make the present work safe: it's about to change too.
+			if (now.photo && !(await opens(now.photo))) now.photo = '';
+			const { empty } = this;
+			this.replace(
+				now,
+				undefined,
+				empty ? undefined : phrase('Opened {name}', { name: file.name })
+			);
 			this.inFile = this.text(this.now);
 		} catch (e) {
 			this.error = say(e);
@@ -225,19 +254,24 @@ export class Work<T extends Form> {
 		this.timer = setTimeout(() => this.flush(), 400);
 	}
 
-	keepDraft(on: boolean) {
+	/** `replace` asks whether this work may take the place of another draft. */
+	keepDraft(on: boolean, replace: () => boolean) {
 		this.notice = this.error = '';
 		clearTimeout(this.timer);
 		try {
-			if (on) {
-				// What another tab kept meanwhile gives way: this one was asked for last.
-				this.mark = readDraft(this.rules.kind)?.mark ?? null;
-				this.draft = 'saving';
-				this.flush();
-			} else {
+			if (!on) {
 				removeDraft(this.rules.kind);
-				this.off();
+				return this.off();
 			}
+			const other = readDraft(this.rules.kind);
+			// Kept in another tab since this page opened. With nothing here to lose, it opens as on a new visit.
+			if (other && (this.empty || (!this.own && other.text === this.text(this.now))))
+				return this.take(other);
+			if (other && !replace()) return this.off();
+			if (other) removeDraft(this.rules.kind);
+			this.held = null;
+			this.draft = 'saving';
+			this.flush();
 		} catch (e) {
 			this.fail(e);
 		}
@@ -250,9 +284,9 @@ export class Work<T extends Form> {
 		const work = this.own ?? this.now;
 		const text = this.text(work);
 		try {
-			const mark = writeDraft(this.rules.kind, this.isBlank(work) ? null : text, this.mark);
-			if (mark === undefined) return this.stop();
-			this.mark = mark;
+			const held = writeDraft(this.rules.kind, this.isBlank(work) ? null : text, this.held);
+			if (held === undefined) return this.stop();
+			this.held = held;
 			this.inDraft = text;
 			this.draft = 'saved';
 			this.error = '';
@@ -261,19 +295,19 @@ export class Work<T extends Form> {
 		}
 	}
 
-	private take(draft: Draft) {
+	private take({ line, mark, text }: Draft) {
 		const { kind, read } = this.rules;
-		this.now = read(openWork(kind, draft.text));
-		this.mark = draft.mark;
+		this.now = read(openWork(kind, text));
+		this.held = { line, mark };
 		this.inDraft = this.text(this.now);
 		this.draft = 'saved';
-		this.removed = this.undo = undefined;
+		this.own = this.removed = this.undo = undefined;
 	}
 
 	private off() {
 		clearTimeout(this.timer);
 		this.draft = 'off';
-		this.mark = null;
+		this.held = null;
 		this.inDraft = '';
 	}
 
@@ -290,14 +324,15 @@ export class Work<T extends Form> {
 			: uiLabel('The draft was deleted in another tab, so this one is no longer kept.');
 	}
 
-	/** Follows another tab, unless something typed here would be lost. */
+	/** Follows another tab that goes on with the same draft, unless something typed here would be lost. */
 	onstorage(event: StorageEvent) {
 		if (this.draft === 'off' || !isDraft(this.rules.kind, event)) return;
 		const draft = readDraft(this.rules.kind);
-		if ((draft?.mark ?? null) === this.mark) return;
-		if (!draft || this.own || this.text(this.now) !== this.inDraft) return this.stop();
+		if (draft?.mark === this.held?.mark) return;
+		if (draft?.line !== this.held?.line || this.own || this.text(this.now) !== this.inDraft)
+			return this.stop();
 		try {
-			this.take(draft);
+			this.take(draft!);
 		} catch {
 			this.stop();
 		}
@@ -306,14 +341,12 @@ export class Work<T extends Form> {
 	/** Keeps everything in memory for coming back from the next page. */
 	setAside() {
 		this.flush();
-		const { own, shown, inFile, mark } = this;
-		setAside(this.rules.kind, {
-			now: plain(this.now),
-			own,
-			shown,
-			inFile,
-			mark
-		} satisfies Aside<T>);
+		setAside(this.rules.kind, { ...this.state(), held: this.held } satisfies Aside<T>);
+	}
+
+	/** The next page didn't open after all. */
+	stay() {
+		takeAside(this.rules.kind);
 	}
 }
 
