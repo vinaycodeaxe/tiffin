@@ -72,7 +72,7 @@ const ZEROS = new Uint8Array(4);
 const PAINTS = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's', 'sh', 'Do', 'BI', 'Tj', 'TJ', "'", '"']);
 const isDigit = (byte: number | undefined) => byte !== undefined && byte >= 0x30 && byte <= 0x39;
 /** Compressed data always starts in the same way. */
-const startsPacked = (bytes: Uint8Array, at = 0) => (bytes[at]! & 15) === 8 && (bytes[at]! * 256 + bytes[at + 1]!) % 31 === 0;
+const startsPacked = (bytes: Uint8Array, at = 0) => (bytes[at]! & 0x8f) === 8 && !(bytes[at + 1]! & 0x20) && (bytes[at]! * 256 + bytes[at + 1]!) % 31 === 0;
 
 function matches(bytes: Uint8Array, at: number, word: Uint8Array): boolean {
 	for (let i = 0; i < word.length; i++) if (bytes[at + i] !== word[i]) return false;
@@ -542,22 +542,25 @@ function findLock({ objects, context }: Scan): PDFDict | undefined {
 	return undefined;
 }
 
+/** Words that the data for a page or a font has. */
+const WORDS = /(?:^|\s)(?:BT|ET|T[dDfjJm]|re|cm|rg|RG|gs|Do|begincmap)\s/;
+
 /** If no compressed data starts as it should, the file is locked and what says how is gone. */
 function isScrambled({ objects }: Scan): boolean {
 	let odd = 0;
-	/** One in 500 locked pieces starts right by chance, but hardly anything can be unpacked from it. */
-	let lucky = 0;
+	const others: Uint8Array[] = [];
 	for (const { object } of objects.values()) {
 		if (!(object instanceof PDFRawStream) || object.contents.length < 16 || object.dict.get(PDFName.Type) === n('XRef') || filtersOf(object.dict)[0] !== 'FlateDecode') continue;
-		if (!startsPacked(object.contents)) {
-			odd++;
-			continue;
-		}
-		const { bytes, whole } = inflate(object.contents.subarray(0, 4096));
-		if (whole || bytes.length > 64) return false;
-		lucky++;
+		if (startsPacked(object.contents)) others.push(object.contents);
+		else odd++;
 	}
-	return odd >= 3 && lucky <= 1 + odd / 50;
+	if (odd + others.length < 3 || others.length > 1 + odd / 50) return false;
+	// One in 2,000 locked pieces starts right by chance, and a few of those even seem to unpack. But then the checksum is
+	// wrong, and what comes out is noise, and hardly ever much.
+	return !others.some((contents) => {
+		const { bytes, sound } = inflate(contents, true);
+		return sound || bytes.length > 4096 || WORDS.test(new TextDecoder('latin1').decode(bytes));
+	});
 }
 
 /** Other readers give up at compressed data with a broken start, even if all the rest is fine. */

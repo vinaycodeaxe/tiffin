@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { inflateRawSync, inflateSync } from 'node:zlib';
 import { degrees, PDFDict, PDFDocument, PDFHexString, PDFName, PDFOperator, PDFOperatorNames, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { renderMessage, ToolError } from '@tiffin/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { repairPdf, type RepairOptions } from '../src/lib/pdf-repair';
 import { sampleDamagedPdf } from '../src/lib/pdf-samples';
 import { pdfLines } from './helpers';
@@ -11,15 +11,35 @@ interface Sample {
 	pages?: number;
 	compact?: boolean;
 	password?: string;
+	/** Which keys a locked file gets. */
+	keys?: number;
 	change?: (doc: PDFDocument) => void;
 }
 
-async function sample({ pages = 4, compact = false, password, change }: Sample = {}): Promise<Uint8Array> {
+/** Keys are random, and with a few of them something can look different by chance. These are the same every time. */
+async function withKeys<T>(keys: number, lock: () => Promise<T>): Promise<T> {
+	let state = keys;
+	const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+		const bytes = array as unknown as Uint8Array;
+		for (let i = 0; i < bytes.length; i++) bytes[i] = (state = (state * 1103515245 + 12345) % 2 ** 31) >> 16;
+		return array;
+	});
+	try {
+		return await lock();
+	} finally {
+		random.mockRestore();
+	}
+}
+
+async function sample({ pages = 4, compact = false, password, keys = 1, change }: Sample = {}): Promise<Uint8Array> {
 	const doc = await PDFDocument.create({ updateMetadata: false });
 	for (let i = 1; i <= pages; i++) doc.addPage([300, 400]).drawText(`Page ${i} of the ledger`, { x: 20, y: 300, size: 14 });
 	change?.(doc);
-	if (password) doc.encrypt({ userPassword: password });
-	return doc.save({ useObjectStreams: compact });
+	if (!password) return doc.save({ useObjectStreams: compact });
+	return withKeys(keys, () => {
+		doc.encrypt({ userPassword: password });
+		return doc.save({ useObjectStreams: compact });
+	});
 }
 
 /** One character per byte. TextDecoder's "latin1" is really Windows-1252. */
@@ -554,9 +574,15 @@ describe('repairing PDFs', () => {
 		const entry = text.lastIndexOf('\n', text.lastIndexOf(' obj', text.indexOf('/Filter /Standard')));
 		const without = damage(file, (all) => all.slice(0, entry) + all.slice(all.indexOf('endobj', entry) + 6));
 		expect(await refusal(without, { password: 'tiffin' })).toMatch(/locked, and the part needed to unlock it is gone/);
-		// Even when one piece of locked data happens to start like data that isn't.
-		const first = latin(without).indexOf('stream\n') + 7;
-		expect(await refusal(damage(without, (all) => `${all.slice(0, first)}\x78\x9c${all.slice(first + 2)}`))).toMatch(/locked, and the part needed to unlock it is gone/);
+	});
+
+	// With these keys, some of what is behind that start can be unpacked: to its end, to 64 bytes or more, or to letters.
+	it.each([1, 5, 28, 97, 121, 465])('is not fooled when a piece of a locked file happens to start like one that isn’t (keys %i)', async (keys) => {
+		const text = latin(await sample({ password: 'tiffin', keys }));
+		const entry = text.lastIndexOf('\n', text.lastIndexOf(' obj', text.indexOf('/Filter /Standard')));
+		const without = text.slice(0, entry) + text.slice(text.indexOf('endobj', entry) + 6, text.lastIndexOf('xref', text.lastIndexOf('trailer')));
+		const first = without.indexOf('stream\n') + 7;
+		expect(await refusal(raw(`${without.slice(0, first)}\x78\x9c${without.slice(first + 2)}`))).toMatch(/locked, and the part needed to unlock it is gone/);
 	});
 
 	it('says when a file was saved or sent as text, rather than calling it locked', async () => {
@@ -568,13 +594,16 @@ describe('repairing PDFs', () => {
 
 	it('keeps text with a bracket in it when it unlocks a file', async () => {
 		const doc = await PDFDocument.load(await sample({ pages: 1 }), { updateMetadata: false });
-		doc.encrypt({ userPassword: 'tiffin' });
-		const { context } = doc;
-		const ref = context.nextRef();
-		const locked = context.security!.getEncryptFn(ref.objectNumber, 0)(raw('1) Ask first'));
-		context.assign(ref, context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [9, 9, 30, 30], Contents: PDFString.of(latin(locked).replace(/[\\()\r]/g, (c) => (c === '\r' ? '\\r' : `\\${c}`))) }));
-		doc.getPage(0).node.set(PDFName.of('Annots'), context.obj([ref]));
-		const { report, copy } = await repair(await doc.save({ useObjectStreams: false }), { password: 'tiffin' });
+		const file = await withKeys(1, () => {
+			doc.encrypt({ userPassword: 'tiffin' });
+			const { context } = doc;
+			const ref = context.nextRef();
+			const locked = context.security!.getEncryptFn(ref.objectNumber, 0)(raw('1) Ask first'));
+			context.assign(ref, context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [9, 9, 30, 30], Contents: PDFString.of(latin(locked).replace(/[\\()\r]/g, (c) => (c === '\r' ? '\\r' : `\\${c}`))) }));
+			doc.getPage(0).node.set(PDFName.of('Annots'), context.obj([ref]));
+			return doc.save({ useObjectStreams: false });
+		});
+		const { report, copy } = await repair(file, { password: 'tiffin' });
 		expect(report.outcome).toBe('healthy');
 		const note = (await PDFDocument.load(copy)).getPage(0).node.Annots()!.lookup(0, PDFDict).lookup(PDFName.of('Contents'), PDFString, PDFHexString);
 		expect(note.decodeText()).toBe('1) Ask first');
