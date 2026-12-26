@@ -138,7 +138,7 @@
 		{#if tool.kind === 'studio'}
 			<StudioHost {tool} />
 		{:else}
-			<TransformWorkspace bind:this={workspace} {tool} path={data.path} />
+			<TransformWorkspace bind:this={workspace} {tool} path={data.path} office={data.office} />
 		{/if}
 	{/key}
 

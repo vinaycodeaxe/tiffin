@@ -1,6 +1,7 @@
 import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
 import { tools } from '@tiffin/tools';
+import { officeSize } from '@tiffin/tools/lib/office-pack';
 import {
 	hasTranslation,
 	isToolLocale,
@@ -1118,6 +1119,7 @@ export const load: PageServerLoad = ({ params }) => {
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)
 			.map(recipeCard),
-		download: firstDownload(tool.packs)
+		download: firstDownload(tool.packs),
+		office: tool.packs?.includes('office') ? officeSize() : undefined
 	};
 };
