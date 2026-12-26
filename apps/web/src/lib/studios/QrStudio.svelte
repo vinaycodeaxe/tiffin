@@ -548,11 +548,13 @@
 				>
 					{#snippet alternate()}
 						{@const size = found.length ? 'md' : 'lg'}
-						{#if camera}
-							<Button {size} icon="square" onclick={stopCamera}>{tr('Stop camera')}</Button>
-						{:else}
-							<Button {size} icon="scan-text" onclick={startCamera}>{tr('Use camera')}</Button>
-						{/if}
+						<Button
+							{size}
+							icon={camera ? 'square' : 'scan-text'}
+							onclick={camera ? stopCamera : startCamera}
+						>
+							{camera ? tr('Stop camera') : tr('Use camera')}
+						</Button>
 					{/snippet}
 				</DropZone>
 				{#if camera}

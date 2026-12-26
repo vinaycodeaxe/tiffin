@@ -17,6 +17,7 @@
 	import { writeZip } from '@tiffin/tools/lib/zip';
 	import { getDevice } from '#lib/engine/executor.js';
 	import { studioDownloads } from '#lib/studios/downloads.js';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { context, problem, type Intake } from './stills.svelte.js';
@@ -180,7 +181,14 @@
 	/>
 	{#if gif || job || error}
 		<div class="row">
-			<Button icon="x" variant="ghost" onclick={() => clear()}>
+			<Button
+				icon="x"
+				variant="ghost"
+				onclick={() => {
+					clear();
+					void focusFile();
+				}}
+			>
 				{job ? tr('Cancel and clear') : tr('Clear')}
 			</Button>
 		</div>

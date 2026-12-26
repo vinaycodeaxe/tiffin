@@ -14,6 +14,7 @@
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import DataTable from '#lib/ui/DataTable.svelte';
 	import { loadError } from '#lib/offline.js';
+	import { firstButton, focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
@@ -32,6 +33,7 @@
 	let loading = $state(false);
 	let error = $state<UiMessage | null>(null);
 	let query = $state('');
+	let bar = $state<HTMLElement>();
 	let filter = $state('');
 	let sort = $state<{ col: number; dir: 1 | -1 } | null>(null);
 	let showStats = $state(false);
@@ -208,6 +210,7 @@
 			variant="hero"
 			title={tr('Add CSV, Excel or JSON')}
 			hint={tr('Opens instantly — sort, filter and profile millions of cells on this device')}
+			next={() => firstButton(bar)}
 		>
 			{#snippet alternate()}
 				<Button size="lg" icon="table" onclick={sample}>{tr('Try with sample data')}</Button>
@@ -250,7 +253,7 @@
 					aria-label={tr('Filter rows')}
 				/>
 			</div>
-			<div class="actions">
+			<div class="actions" bind:this={bar}>
 				<Button
 					size="sm"
 					variant={showStats ? 'primary' : 'secondary'}
@@ -269,8 +272,16 @@
 				<Button size="sm" icon="download" onclick={() => exportAs('csv')}>CSV</Button>
 				<Button size="sm" variant="ghost" onclick={() => exportAs('json')}>JSON</Button>
 				<Button size="sm" variant="ghost" onclick={() => exportAs('tsv')}>TSV</Button>
-				<Button size="sm" variant="ghost" icon="x" onclick={clear} aria-label={tr('Close file')}
-				></Button>
+				<Button
+					size="sm"
+					variant="ghost"
+					icon="x"
+					aria-label={tr('Close file')}
+					onclick={() => {
+						clear();
+						void focusFile();
+					}}
+				/>
 			</div>
 		</div>
 		<p class="muted small">

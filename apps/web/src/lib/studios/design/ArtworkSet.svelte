@@ -7,6 +7,7 @@
 	import { openStill } from '@tiffin/tools/lib/stills';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
 	import { getDevice } from '#lib/engine/executor.js';
+	import { holdFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
@@ -105,34 +106,39 @@
 	});
 </script>
 
-{#if !job}
-	<DropZone
-		{accept}
-		paste
-		variant={items.length ? 'compact' : 'hero'}
-		title={tr('Add images')}
-		hint={tr('Up to {maxFiles} images · {maxMB} MB combined · Not saved to your shelf', {
-			maxFiles,
-			maxMB
-		})}
-		onfiles={add}
-		onreject={(message: string) => {
-			error = message;
-			status = '';
-		}}
-	/>
-{/if}
-<p class="hint">{limits()}.</p>
-{#if error}<p role="alert">{tr(error)}</p>{/if}
-{#if items.length || status || error}
-	<div class="row">
-		<p role="status">
-			{status ? tr(status) : items.length ? `${tr('Selected images')}: ${items.length}` : ''}
-		</p>
-		{#if job}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
-		{#if items.length || error}<Button icon="trash" onclick={clear}>{tr('Clear all')}</Button>{/if}
-	</div>
-{/if}
+<!-- The drop area is away while images open. -->
+<div class="fields" {@attach holdFocus()}>
+	{#if !job}
+		<DropZone
+			{accept}
+			paste
+			variant={items.length ? 'compact' : 'hero'}
+			title={tr('Add images')}
+			hint={tr('Up to {maxFiles} images · {maxMB} MB combined · Not saved to your shelf', {
+				maxFiles,
+				maxMB
+			})}
+			onfiles={add}
+			onreject={(message: string) => {
+				error = message;
+				status = '';
+			}}
+		/>
+	{/if}
+	<p class="hint">{limits()}.</p>
+	{#if error}<p role="alert">{tr(error)}</p>{/if}
+	{#if items.length || status || error}
+		<div class="row">
+			<p role="status">
+				{status ? tr(status) : items.length ? `${tr('Selected images')}: ${items.length}` : ''}
+			</p>
+			{#if job}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
+			{#if items.length || error}
+				<Button icon="trash" onclick={clear}>{tr('Clear all')}</Button>
+			{/if}
+		</div>
+	{/if}
+</div>
 {#if items.length && !job}
 	{#key items}
 		{@render children(items)}

@@ -38,15 +38,22 @@ function checkPaths(entries: { path: string }[]) {
 	}
 }
 
-/** Drop exactly one selected root. Never infer missing subfolders from enumeration order. */
-export function backupSelection(files: Pick<TFile, 'name' | 'blob'>[], folder = false): BackupFile[] {
+/**
+ * Drop exactly one selected root. Never infer missing subfolders from enumeration order. A dropped folder comes with a
+ * `path` for each file, one from the folder picker with the path in the file itself.
+ */
+export function backupSelection(
+	files: (Pick<TFile, 'name' | 'blob'> & { path?: string })[],
+	folder = false
+): BackupFile[] {
 	let root: string | undefined;
-	const chosen = files.map(({ name, blob }) => {
+	const chosen = files.map(({ name, blob, path }) => {
 		if (!folder) {
 			if (name.includes('/')) throw new ToolError('Choose files by name or use the folder picker.');
 			return { path: name, blob };
 		}
-		const relative = 'webkitRelativePath' in blob ? blob.webkitRelativePath : undefined;
+		if (path === name) throw new ToolError('Choose one folder at a time.');
+		const relative = path ?? ('webkitRelativePath' in blob ? blob.webkitRelativePath : undefined);
 		if (typeof relative !== 'string' || !relative.endsWith('/' + name))
 			throw new ToolError('Missing folder paths. Choose individual files instead.');
 		const [base, ...parts] = relative.split('/');

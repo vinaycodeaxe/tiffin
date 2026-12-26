@@ -14,7 +14,7 @@
 		onreject: (message: string) => void;
 	} & Pick<
 		ComponentProps<typeof DropZone>,
-		'title' | 'hint' | 'accept' | 'variant' | 'main' | 'onsample' | 'alternate'
+		'title' | 'hint' | 'accept' | 'variant' | 'main' | 'onsample' | 'alternate' | 'next'
 	> = $props();
 
 	onMount(() => {

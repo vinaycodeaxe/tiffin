@@ -26,12 +26,15 @@
 	let {
 		worker,
 		take,
+		main,
 		onadd,
 		ontemplate
 	}: {
 		worker: StudioWorker<'calendar'>;
 		/** A file that was already chosen, such as on the home page. */
 		take: () => TFile | undefined;
+		/** Whether adding a table is the page's main step. */
+		main: boolean;
 		onadd: (events: CalendarEvent[]) => void;
 		ontemplate: (file: TFile) => void;
 	} = $props();
@@ -123,6 +126,7 @@
 <PrivateFile
 	takeFiles={() => []}
 	variant={name ? 'compact' : 'hero'}
+	main={main && !name}
 	title={name ? tr('Choose another table') : tr('Add a CSV or Excel table')}
 	hint={name || tr('One row for each event')}
 	accept={['.csv', '.tsv', '.xlsx', '.xls', '.xlsm', '.ods']}

@@ -228,6 +228,8 @@ test('a CSV list becomes one PDF or a ZIP of certificates @smoke', async ({ page
 	const names = { name: 'names.txt', mimeType: 'text/plain', buffer: Buffer.from('Asha\nRavi') };
 	await listFile(page).setInputFiles(names);
 	await expect(choice(page, 'Between columns')).toHaveValue('line');
+	// Also when the list was emptied by hand.
+	await typed.fill('');
 	await button(page, 'Clear list').click();
 	await button(page, 'Try a sample').click();
 	await expect(list).toContainText('5 certificates');

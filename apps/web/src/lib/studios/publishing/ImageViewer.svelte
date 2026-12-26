@@ -4,6 +4,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { context, limits, StillSlot, type Intake } from './stills.svelte.js';
@@ -123,7 +124,15 @@
 						{tr('Image {index} of {count}', { index: index + 1, count: files.length })}
 					</h2>
 				{/if}
-				<Button size="sm" icon="x" variant="ghost" onclick={() => clear()}>
+				<Button
+					size="sm"
+					icon="x"
+					variant="ghost"
+					onclick={() => {
+						clear();
+						void focusFile();
+					}}
+				>
 					{tr('Clear set')}
 				</Button>
 			</div>

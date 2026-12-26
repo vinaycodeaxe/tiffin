@@ -34,6 +34,14 @@ describe('backup file sets', () => {
 		expect(() => backupSelection([{ name: 'x', blob: new Blob() }], true)).toThrow(/Missing/);
 	});
 
+	it('takes the paths of one dropped folder, without its name', () => {
+		const entry = (path: string) => ({ name: path.split('/').at(-1)!, path, blob: new Blob([path]) });
+		const paths = (...list: string[]) => backupSelection(list.map(entry), true).map((f) => f.path);
+		expect(paths('set/b/same.txt', 'set/a.txt')).toEqual(['a.txt', 'b/same.txt']);
+		expect(() => paths('set/a.txt', 'other/b.txt')).toThrow(/one folder/);
+		expect(() => paths('set/a.txt', 'loose.txt')).toThrow(/one folder/);
+	});
+
 	it('refuses malformed, empty, repeated and non-relative manifest entries', async () => {
 		const entry = { path: 'x', bytes: 0, sha256: '0'.repeat(64) };
 		const encode = (files: unknown[]) => JSON.stringify({ version: 1, algorithm: 'SHA-256', files });

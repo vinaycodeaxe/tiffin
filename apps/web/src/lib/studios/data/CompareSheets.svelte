@@ -11,6 +11,7 @@
 		TableFormat
 	} from '#lib/engine/jobs/sheets.js';
 	import { StudioWorker } from '#lib/engine/studio-worker.js';
+	import { firstButton, keepFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DataTable from '#lib/ui/DataTable.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -72,6 +73,8 @@
 		rows: { side: Side; number: number; cells: string[] }[];
 	}>();
 	let nextId = 0;
+	let pair = $state<HTMLElement>();
+	let heading = $state<HTMLElement>();
 
 	const shared = $derived(columns.filter((column) => column.before >= 0 && column.after >= 0));
 	const alone = $derived(columns.filter((column) => column.before < 0 || column.after < 0));
@@ -299,8 +302,8 @@
 
 <DataDesk single={!chosen.before && !chosen.after}>
 	<section class="card pane" aria-labelledby="compare-files">
-		<h2 id="compare-files" tabindex="-1">{tr('Tables to compare')}</h2>
-		<div class="sides">
+		<h2 id="compare-files" tabindex="-1" bind:this={heading}>{tr('Tables to compare')}</h2>
+		<div class="sides" bind:this={pair}>
 			{#each sides as { side, label, drop } (side)}
 				{@const now = chosen[side]}
 				{@const info = now?.sheets[now.sheet]}
@@ -348,6 +351,7 @@
 							main={side === 'before' || !!chosen.before}
 							title={tr(drop)}
 							hint={tr('Excel, ODS or CSV')}
+							next={() => firstButton(pair?.querySelector('.drop')) ?? heading}
 						/>
 						{#if from && from.sheets.length > 1}
 							<Button size="sm" icon="layers" onclick={() => sameBook(from, side)}>
@@ -363,7 +367,13 @@
 		<TaskStatus task={looking} oncancel={() => worker.cancel()} />
 		<div class="actions">
 			{#if !chosen.before && !chosen.after}
-				<Button icon="play" onclick={() => add(compareSamples())}>
+				<Button
+					icon="play"
+					onclick={async () => {
+						await add(compareSamples());
+						await keepFocus(() => heading);
+					}}
+				>
 					{tr('Try a sample')}
 				</Button>
 			{:else}

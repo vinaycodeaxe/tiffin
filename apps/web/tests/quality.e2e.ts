@@ -738,6 +738,63 @@ test('a tool starts with its file, then its own action leads and the keyboard st
 	await expect(lead).toBeFocused();
 });
 
+test('the keyboard follows a file as it opens, and goes back to the file button after “Clear”', async ({
+	page
+}) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	const choose = async (name: string, file: ReturnType<typeof pdfFile>) => {
+		const [chooser] = await Promise.all([
+			page.waitForEvent('filechooser'),
+			button(name).press('Enter')
+		]);
+		await chooser.setFiles(file);
+	};
+	// While a PDF opens, the first button is “Cancel”, which goes away again.
+	await page.goto('tools/pdf-inspector');
+	await choose('Choose PDF', pdfFile('rose.pdf', await makePdf(['Rose'])));
+	await expect(button('Replace PDF')).toBeFocused();
+	await button('Clear').press('Enter');
+	await expect(button('Choose PDF')).toBeFocused();
+	// “Clear” is outside the drop area here, and goes away with what it cleared.
+	await page.goto('tools/text-redactor');
+	await choose('Choose files', {
+		name: 'note.txt',
+		mimeType: 'text/plain',
+		buffer: Buffer.from('rose@example.invalid')
+	});
+	await expect(page.getByLabel('Original text')).toHaveValue('rose@example.invalid');
+	await expect(button('Choose files')).toBeFocused();
+	await button('Clear').press('Enter');
+	await expect(button('Choose files')).toBeFocused();
+	// The drop area itself makes way for the table.
+	await page.goto('tools/csv-studio');
+	await choose('Choose files', {
+		name: 'roses.csv',
+		mimeType: 'text/csv',
+		buffer: Buffer.from('name,count\nrose,3')
+	});
+	await expect(button('Profile')).toBeFocused();
+	await button('Close file').press('Enter');
+	await expect(button('Choose files')).toBeFocused();
+});
+
+test('while a tool needs another file, adding it is the main step', async ({ page }) => {
+	const image = pngFile('flower.png', makePng(64, 48));
+	const csv = { name: 'roses.csv', mimeType: 'text/csv', buffer: Buffer.from('name\nrose') };
+	const broken = { name: 'broken.har', mimeType: 'application/json', buffer: Buffer.from('{') };
+	for (const [slug, file, name] of [
+		['duplicate-file-finder', image, 'Add files'],
+		['images-to-gif', image, 'Choose files'],
+		['merge-spreadsheets', csv, 'Choose files'],
+		['har-cleaner', broken, 'Choose files']
+	] as const) {
+		await page.goto(`tools/${slug}`);
+		await page.locator('main .drop input[type=file]').setInputFiles(file);
+		await expect(page.locator('main .drop.compact')).toBeVisible();
+		await expect(page.locator('main .btn.primary:enabled')).toHaveText([name]);
+	}
+});
+
 test.describe('on a touch screen', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 

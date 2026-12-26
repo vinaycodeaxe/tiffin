@@ -884,6 +884,7 @@ test('reads events from a table and asks which way round its dates are', async (
 	await expect(button(page, 'Add one event to the list')).toBeEnabled();
 	await settled(page);
 	await button(page, 'Add one event to the list').click();
+	await expect(page.locator('main .btn.primary:enabled')).toHaveText(['Save .ics file']);
 	const [, ics] = await save(page, 'Save .ics file');
 	// Without a zone of its own, a row happens where this browser is, which can be UTC.
 	expect(ics.toString()).toMatch(/DTSTART(?:;TZID=[^:]+)?:20260304T090000/);

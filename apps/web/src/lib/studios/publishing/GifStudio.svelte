@@ -14,6 +14,7 @@
 	import { getDevice } from '#lib/engine/executor.js';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
 	import PrivateDownload from '#lib/studios/PrivateDownload.svelte';
+	import { focusFile, holdFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
@@ -152,20 +153,33 @@
 </script>
 
 <Workspace>
-	{#if !job}
-		<DropZone
-			{accept}
-			paste
-			variant={frames.length ? 'compact' : 'hero'}
-			title={frames.length ? tr('Add more stills') : tr('Add images')}
-			hint={tr('2–{maxGifFrames} frames · {gifMB} MB combined', { maxGifFrames, gifMB })}
-			onfiles={append}
-			onreject={(message: string) => {
-				change();
-				error = phrase('{issue} No frames added.', { issue: phrase(message) });
-			}}
-		/>
-	{/if}
+	<!-- The drop area is away while pictures open. -->
+	<div class="fields" {@attach holdFocus()}>
+		{#if !job}
+			<DropZone
+				{accept}
+				paste
+				variant={frames.length ? 'compact' : 'hero'}
+				main={frames.length < 2}
+				title={frames.length ? tr('Add more stills') : tr('Add images')}
+				hint={tr('2–{maxGifFrames} frames · {gifMB} MB combined', { maxGifFrames, gifMB })}
+				onfiles={append}
+				onreject={(message: string) => {
+					change();
+					error = phrase('{issue} No frames added.', { issue: phrase(message) });
+				}}
+			/>
+		{/if}
+		{#if !frames.length}
+			{#if job || status}
+				<div class="row">
+					<p role="status">{tr(status)}</p>
+					{#if job}<Button onclick={cancel} icon="x">{tr('Cancel')}</Button>{/if}
+				</div>
+			{/if}
+			{#if error}<p role="alert">{tr(error)}</p>{/if}
+		{/if}
+	</div>
 	<p class="hint">
 		{tr('{value}. Preview thumbnails are limited to 128 px.', { value: limits() })}
 	</p>
@@ -175,7 +189,16 @@
 			<section class="card panel" aria-label={tr('Frame sequence')}>
 				<div class="row between">
 					<h2>{tr('Frames ({count})', { count: frames.length })}</h2>
-					<Button size="sm" variant="ghost" icon="x" disabled={!!job} onclick={() => change([])}>
+					<Button
+						size="sm"
+						variant="ghost"
+						icon="x"
+						disabled={!!job}
+						onclick={() => {
+							change([]);
+							void focusFile();
+						}}
+					>
 						{tr('Clear all')}
 					</Button>
 				</div>
@@ -330,15 +353,6 @@
 			</section>
 		</div>
 	</div>
-	{#if !frames.length}
-		{#if job || status}
-			<div class="row">
-				<p role="status">{tr(status)}</p>
-				{#if job}<Button onclick={cancel} icon="x">{tr('Cancel')}</Button>{/if}
-			</div>
-		{/if}
-		{#if error}<p role="alert">{tr(error)}</p>{/if}
-	{/if}
 </Workspace>
 
 <style>

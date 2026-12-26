@@ -5,6 +5,7 @@
 	import { onMount, type Snippet } from 'svelte';
 
 	import type { SelectedFile } from '@tiffin/tools/lib/file-set';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { picked, readSelection } from './file-selection';
@@ -12,11 +13,14 @@
 	let {
 		takeFiles,
 		limit,
+		least = 1,
 		onreset,
 		children
 	}: {
 		takeFiles: () => TFile[];
 		limit: number;
+		/** How many files the tool needs. Until then, adding more is the main step. */
+		least?: number;
 		onreset?: (clear: boolean) => void;
 		children: Snippet<[files: SelectedFile[], incomplete: boolean]>;
 	} = $props();
@@ -99,7 +103,12 @@
 
 {#snippet row(choose: () => void)}
 	<div class="row picker">
-		<Button icon="files" onclick={choose} disabled={!!job || files.length >= limit}>
+		<Button
+			icon="files"
+			variant={files.length && files.length < least ? 'primary' : 'secondary'}
+			onclick={choose}
+			disabled={!!job || files.length >= limit}
+		>
 			{files.length ? tr('Add files') : tr('Choose files')}
 		</Button>
 		{@render folders()}
@@ -164,7 +173,15 @@
 			</Button>
 		{/if}
 		{#if files.length || skipped.length || status}
-			<Button icon="x" onclick={clear}>{tr('Clear')}</Button>
+			<Button
+				icon="x"
+				onclick={() => {
+					clear();
+					void focusFile();
+				}}
+			>
+				{tr('Clear')}
+			</Button>
 		{/if}
 	</div>
 	{#if skipped.length}

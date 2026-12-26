@@ -331,6 +331,7 @@
 			onreject={(message: string) => (failed = loading ? [...failed, message] : [message])}
 			onfiles={(files: File[]) => add(files.map(picked))}
 			variant={books.length ? 'compact' : 'hero'}
+			main={!books.length || (used.length < 2 && !loading)}
 			title={books.length ? tr('Add more files') : tr('Add Excel, ODS or CSV files')}
 			hint={tr('Up to {count} files', { count: maxFiles })}
 			onsample={books.length ? undefined : () => add(mergeSamples())}

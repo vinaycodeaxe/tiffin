@@ -30,6 +30,7 @@
 	} from '@tiffin/tools/lib/word-report';
 	import { GuardedWorker } from '#lib/guarded-worker.js';
 	import { loadFailure } from '#lib/offline.js';
+	import { holdFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -369,7 +370,7 @@
 			</div>
 		{/snippet}
 	</DropZone>
-	<div class="task-actions">
+	<div class="task-actions" {@attach holdFocus()}>
 		{#if versions[0] && versions[1]}
 			<Button
 				icon="arrow-left-right"
