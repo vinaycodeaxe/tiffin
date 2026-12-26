@@ -4,6 +4,7 @@ export * from './mime';
 export * from './registry';
 export * from './format';
 export * from './recipe';
+export * from './settings';
 export * from './pipeline';
 export * from './device';
 export * from './load';

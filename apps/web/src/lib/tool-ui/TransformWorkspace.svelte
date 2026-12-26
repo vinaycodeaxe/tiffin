@@ -3,16 +3,19 @@
 	import type { ToolPath } from '#lib/i18n/tool-pages.js';
 	import { onMount, tick, untrack, type Component } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import {
 		accepts,
 		combines,
 		encodeRecipe,
 		formatBytes,
 		paramActive,
+		readSettings,
 		resolveParams,
 		startParams,
 		ToolRegistry,
 		uiLabel,
+		writeSettings,
 		type Params,
 		type TFile,
 		type ToolMeta,
@@ -145,6 +148,17 @@
 			if (tool.privateWorkspace) run.reset();
 		};
 	});
+
+	// A link can bring settings, also while the tool is open.
+	$effect(() => {
+		const given = readSettings(tool, page.url.hash);
+		if (Object.keys(given).length) params = { ...startParams(tool.params), ...given };
+	});
+
+	/** For a link that opens the tool the way it is set now. */
+	export function settings(): string {
+		return writeSettings(tool, params);
+	}
 
 	async function loadControls() {
 		try {
