@@ -72,8 +72,9 @@ test('edits a pasted photo, undoes layers and flattens the native preview @smoke
 
 test('compares independent inputs without scaling away a one-pixel change', async ({ page }) => {
 	await page.goto('tools/image-comparison');
-	const [a, b] = ['before', 'after'].map((label) =>
-		page.getByRole('region', { name: `${label} input` }).locator('input[type=file]')
+	// Each is called just “Before” or “After” until it has a picture.
+	const [a, b] = [/^before( input)?$/i, /^after( input)?$/i].map((name) =>
+		page.getByRole('region', { name }).locator('input[type=file]')
 	);
 	await a!.setInputFiles(red);
 	await b!.setInputFiles(

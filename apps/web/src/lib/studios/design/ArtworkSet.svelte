@@ -109,7 +109,8 @@
 	<DropZone
 		{accept}
 		paste
-		title={items.length ? tr('Add images') : tr('Drop or paste images')}
+		variant={items.length ? 'compact' : 'hero'}
+		title={tr('Add images')}
 		hint={tr('Up to {maxFiles} images · {maxMB} MB combined · Not saved to your shelf', {
 			maxFiles,
 			maxMB
@@ -123,11 +124,15 @@
 {/if}
 <p class="hint">{limits()}.</p>
 {#if error}<p role="alert">{tr(error)}</p>{/if}
-<div class="row">
-	<p role="status">{status ? tr(status) : `${tr('Selected images')}: ${items.length}`}</p>
-	{#if job}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
-	{#if items.length || error}<Button icon="trash" onclick={clear}>{tr('Clear all')}</Button>{/if}
-</div>
+{#if items.length || status || error}
+	<div class="row">
+		<p role="status">
+			{status ? tr(status) : items.length ? `${tr('Selected images')}: ${items.length}` : ''}
+		</p>
+		{#if job}<Button onclick={cancel}>{tr('Cancel')}</Button>{/if}
+		{#if items.length || error}<Button icon="trash" onclick={clear}>{tr('Clear all')}</Button>{/if}
+	</div>
+{/if}
 {#if items.length && !job}
 	{#key items}
 		{@render children(items)}

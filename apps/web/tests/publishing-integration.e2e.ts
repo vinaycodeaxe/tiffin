@@ -107,7 +107,9 @@ test(
 			.getByRole('region', { name: 'Related tools' })
 			.getByRole('link', { name: /^Photo editor/ })
 			.click();
-		await expect(page.getByRole('button', { name: 'Choose photo' })).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Add a photo' })).toBeVisible();
+		// There's nothing to export yet.
+		await expect(page.getByRole('combobox', { name: 'Flattened format' })).toHaveCount(0);
 		await pick.setInputFiles(privatePhoto);
 		await page.getByLabel('Text layer').fill('PrivateOrchid');
 		await page.getByRole('button', { name: 'Add text' }).click();
@@ -153,11 +155,13 @@ test(
 		await page.getByRole('button', { name: 'Remove saved settings' }).click();
 		expect(Object.keys(await saved(page))).toHaveLength(2);
 		await page.goto('tools/photo-editor');
+		await expect(page.getByRole('region', { name: 'Add a photo' })).toBeVisible();
+		await pick.setInputFiles(privatePhoto);
 		await expect(page.getByRole('combobox', { name: 'Flattened format' })).toHaveValue('jpeg');
-		await expect(page.getByRole('button', { name: 'Choose photo' })).toBeVisible();
 		await page.goto('tools/images-to-gif');
+		await expect(page.getByRole('region', { name: 'Frame sequence' })).toHaveCount(0);
+		await pick.setInputFiles([privatePhoto, blue]);
 		await expect(page.getByLabel('Loop forever')).not.toBeChecked();
-		await expect(page.getByRole('heading', { name: 'Frames (0)' })).toBeVisible();
 		await page.goto('tools/thread-splitter');
 		await page.getByLabel('Thread text').fill(note);
 		await page.getByRole('button', { name: 'Split thread' }).click();

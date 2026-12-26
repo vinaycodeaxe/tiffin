@@ -115,13 +115,13 @@
 </script>
 
 <Workspace>
-	<StillPicker {source} {accept} label={tr('image')} />
-	<p class="hint">
-		{tr('{value}. All matching pixels are affected, including inside your subject.', {
-			value: limits()
-		})}
-	</p>
+	<StillPicker {source} {accept} label={tr('image')} title={tr('Add a picture')} />
 	{#if source.image}
+		<p class="hint">
+			{tr('{value}. All matching pixels are affected, including inside your subject.', {
+				value: limits()
+			})}
+		</p>
 		<div class="pair">
 			<section class="card panel" aria-label={tr('Sample background')}>
 				<h2>{tr('Pick from the original')}</h2>

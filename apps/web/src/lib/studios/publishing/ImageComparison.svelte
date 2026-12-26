@@ -68,15 +68,14 @@
 </script>
 
 <Workspace>
-	<p class="hint">
-		{tr('{value}. Choose separately or drop two together, before first.', { value: limits() })}
-	</p>
 	<div class="pair">
 		<div class="fields">
 			<StillPicker
 				source={before}
 				{accept}
 				label={tr('before')}
+				title={tr('Before')}
+				hint=""
 				paste={needFirst}
 				onfiles={(list: File[]) => choose(list, before)}
 			/>
@@ -86,11 +85,20 @@
 				source={after}
 				{accept}
 				label={tr('after')}
+				title={tr('After')}
+				hint=""
 				paste={!needFirst}
+				main={!needFirst}
 				onfiles={(list: File[]) => choose(list, after)}
 			/>
 		</div>
 	</div>
+	<p class="hint">
+		<span class="with-mouse">
+			{tr('{value}. Choose separately or drop two together, before first.', { value: limits() })}
+		</span>
+		<span class="with-touch">{limits()}.</span>
+	</p>
 	{#if before.image && after.image && before.preview && after.preview}
 		{@const { width, height } = before.image}
 		{#if width !== after.image.width || height !== after.image.height}

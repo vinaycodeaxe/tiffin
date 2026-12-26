@@ -225,6 +225,15 @@
 	}
 </script>
 
+{#snippet row(choose: () => void)}
+	<div class="row pick">
+		<Button icon="image-plus" onclick={choose}>
+			{photo ? tr('Replace photo') : tr('Choose a photo')}
+		</Button>
+		<span role="status" class="hint">{opening ? tr('Opening…') : photo?.name}</span>
+	</div>
+{/snippet}
+
 <Workspace>
 	<div class="split">
 		<section class="card panel" aria-labelledby="stamp-photo">
@@ -236,29 +245,17 @@
 				{accept}
 				multiple={false}
 				paste
-				title={tr('Photo input')}
+				variant={photo || opening ? 'compact' : 'hero'}
+				title={photo || opening ? tr('Photo input') : tr('Add a photo')}
+				hint={tr('Choose a JPEG, PNG, WebP, AVIF or HEIC picture.')}
+				children={photo || opening ? row : undefined}
 				onfiles={(list: File[]) => void open(list)}
 				onreject={(message: string) => {
 					clear();
 					error = message;
 				}}
-			>
-				{#snippet children(choose)}
-					<div class="row pick">
-						<Button icon="image-plus" variant={photo ? 'secondary' : 'primary'} onclick={choose}>
-							{photo ? tr('Replace photo') : tr('Choose a photo')}
-						</Button>
-						{#if !photo}
-							<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
-						{/if}
-						<span role="status" class="hint">
-							{#if opening}{tr('Opening…')}{:else if photo}{photo.name}{:else}
-								{tr('Drop or paste here')}
-							{/if}
-						</span>
-					</div>
-				{/snippet}
-			</DropZone>
+				onsample={sample}
+			/>
 			{#if error}<p role="alert">{tr(error)}</p>{/if}
 			<p class="hint">
 				{tr('Add a strip only if your form asks for one. Many forms want a photo without text.')}
@@ -330,43 +327,45 @@
 					</select>
 				</label>
 			</div>
-			<div class="pair">
-				<label>
-					{tr('Smallest size (KB)')}
-					<input
-						class="input mono"
-						inputmode="numeric"
-						maxlength="4"
-						autocomplete="off"
-						bind:value={min}
-					/>
+			{#if photo}
+				<div class="pair">
+					<label>
+						{tr('Smallest size (KB)')}
+						<input
+							class="input mono"
+							inputmode="numeric"
+							maxlength="4"
+							autocomplete="off"
+							bind:value={min}
+						/>
+					</label>
+					<label>
+						{tr('Largest size (KB)')}
+						<input
+							class="input mono"
+							inputmode="numeric"
+							maxlength="4"
+							autocomplete="off"
+							bind:value={max}
+						/>
+					</label>
+				</div>
+				{#if range.error}<p role="alert">{tr(range.error)}</p>{/if}
+				<label class="check">
+					<input type="checkbox" bind:checked={keep} />
+					<span>{tr('Keep the photo’s pixel size')}</span>
 				</label>
-				<label>
-					{tr('Largest size (KB)')}
-					<input
-						class="input mono"
-						inputmode="numeric"
-						maxlength="4"
-						autocomplete="off"
-						bind:value={max}
-					/>
-				</label>
-			</div>
-			{#if range.error}<p role="alert">{tr(range.error)}</p>{/if}
-			<label class="check">
-				<input type="checkbox" bind:checked={keep} />
-				<span>{tr('Keep the photo’s pixel size')}</span>
-			</label>
-			<p class="hint">
-				{keep
-					? tr(
-							'Up to {count} px on the longest side. The picture may look rougher at a small KB size.',
-							{
-								count: LONGEST_SIDE
-							}
-						)
-					: tr('Large photos are saved with fewer pixels, so they stay clear at your KB size.')}
-			</p>
+				<p class="hint">
+					{keep
+						? tr(
+								'Up to {count} px on the longest side. The picture may look rougher at a small KB size.',
+								{
+									count: LONGEST_SIDE
+								}
+							)
+						: tr('Large photos are saved with fewer pixels, so they stay clear at your KB size.')}
+				</p>
+			{/if}
 		</section>
 		<section class="card panel" aria-labelledby="stamp-preview">
 			<h2 id="stamp-preview">{tr('Preview')}</h2>

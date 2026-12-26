@@ -298,6 +298,56 @@
 	</label>
 {/snippet}
 
+{#snippet row(choose: () => void)}
+	<div class="upload">
+		<Button size="sm" icon="image-plus" onclick={choose}>
+			{source ? tr('Replace') : tr('Add photo')}
+		</Button>
+		<span class="muted" role="status">
+			{#if loading}
+				{tr('Opening…')}
+			{:else if source}
+				{source.name}
+			{:else}
+				<span class="with-mouse">{tr('Drop or paste an image')}</span>
+			{/if}
+		</span>
+		{#if source}
+			<Button
+				size="sm"
+				variant="ghost"
+				icon="x"
+				aria-label={tr('Remove image')}
+				onclick={() => (source = undefined)}
+			/>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet picture()}
+	{@const first = isShot && !source}
+	<DropZone
+		{accept}
+		multiple={false}
+		paste
+		variant={first ? 'hero' : 'compact'}
+		title={first ? tr('Add a picture') : isShot ? tr('Screenshot input') : tr('Photo input')}
+		hint={tr('Choose a screenshot or photo, such as a PNG, JPG or WebP.')}
+		action={tr('Choose screenshot')}
+		children={first ? undefined : row}
+		onfiles={([file]: File[]) => {
+			intakeError = '';
+			source = file;
+		}}
+		onreject={isShot
+			? (message: string) => {
+					source = undefined;
+					intakeError = message;
+				}
+			: undefined}
+	/>
+{/snippet}
+
 {#if isShot && !reviewing}
 	<div class="card row review-mode">
 		<div>
@@ -357,49 +407,9 @@
 					{/if}
 				</div>
 			</div>
-			{#if isShot || isCard}
-				<DropZone
-					{accept}
-					multiple={false}
-					paste
-					title={isShot ? tr('Screenshot input') : tr('Photo input')}
-					onfiles={([file]: File[]) => {
-						intakeError = '';
-						source = file;
-					}}
-					onreject={isShot
-						? (message: string) => {
-								source = undefined;
-								intakeError = message;
-							}
-						: undefined}
-				>
-					{#snippet children(choose)}
-						<div class="upload" class:shot={isShot}>
-							<Button
-								size="sm"
-								icon="image-plus"
-								onclick={choose}
-								variant={isShot && !source ? 'primary' : 'secondary'}
-							>
-								{source ? tr('Replace') : isShot ? tr('Choose screenshot') : tr('Add photo')}
-							</Button>
-							<span class="muted" role="status">
-								{loading ? tr('Opening…') : (source?.name ?? tr('Drop or paste an image'))}
-							</span>
-							{#if source}
-								<Button
-									size="sm"
-									variant="ghost"
-									icon="x"
-									aria-label={tr('Remove image')}
-									onclick={() => (source = undefined)}
-								/>
-							{/if}
-						</div>
-					{/snippet}
-				</DropZone>
-			{:else}
+			{#if isShot}
+				<div class:lead={!source}>{@render picture()}</div>
+			{:else if !isCard}
 				<code>{css}</code>
 			{/if}
 			{#if problem}<p class="error" role="alert">{tr(problem)}</p>{/if}
@@ -510,6 +520,7 @@
 					{ value: 'right', label: 'Right' }
 				]}
 			/>
+			{@render picture()}
 			{#if image}
 				{@render slider(
 					uiLabel('Photo overlay'),
@@ -712,12 +723,12 @@
 		box-shadow: inset 0 0 0 1px #101a39;
 		pointer-events: none;
 	}
+	/* Adding a picture comes before looking at the sample. */
+	.lead {
+		order: -1;
+	}
 	.upload {
 		padding: 10px;
-	}
-	/* Choose and Replace invert the text and background. Fading them together loses contrast. */
-	.upload.shot > :global(.btn:first-child) {
-		transition-property: transform, border-color, box-shadow;
 	}
 	.upload span {
 		flex: 1 1 100px;

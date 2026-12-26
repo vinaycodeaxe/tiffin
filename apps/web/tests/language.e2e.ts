@@ -686,8 +686,11 @@ test.describe('display preferences', () => {
 		const ar = messages('ar');
 		await page.setViewportSize({ width: 320, height: 740 });
 		await page.goto('tools/images-to-gif');
+		const input = page.locator('input[type=file]');
+		await input.setInputFiles(pngFile('frame.png', makePng(8, 8)));
+		await expect(page.getByRole('heading', { name: 'Frames (1)' })).toBeVisible();
 		const file = { name: 'frame.png', mimeType: 'image/png', buffer: Buffer.from('unused') };
-		await page.locator('input[type=file]').setInputFiles(Array.from({ length: 33 }, () => file));
+		await input.setInputFiles(Array.from({ length: 32 }, () => file));
 		const error = page.getByRole('main').getByRole('alert');
 		await expect(error).toHaveText('Use up to 32 frames. No frames added.');
 		await choose(page, 'ar');
