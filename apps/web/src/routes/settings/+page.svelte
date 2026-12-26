@@ -624,7 +624,6 @@
 	progress {
 		width: 100%;
 		height: 6px;
-		accent-color: var(--primary);
 	}
 	.state {
 		display: flex;

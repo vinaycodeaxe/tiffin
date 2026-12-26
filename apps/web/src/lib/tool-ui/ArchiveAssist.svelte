@@ -330,7 +330,6 @@
 		width: 18px;
 		height: 18px;
 		flex: none;
-		accent-color: var(--primary);
 	}
 	.name {
 		overflow: hidden;

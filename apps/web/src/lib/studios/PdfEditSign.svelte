@@ -1163,7 +1163,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.radio legend {
 		margin-bottom: 4px;

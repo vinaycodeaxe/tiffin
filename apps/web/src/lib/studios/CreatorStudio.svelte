@@ -772,7 +772,6 @@
 	}
 	input[type='checkbox'],
 	input[type='range'] {
-		accent-color: var(--primary);
 		margin: 0;
 	}
 	input[type='checkbox'] {

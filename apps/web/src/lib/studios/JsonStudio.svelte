@@ -653,7 +653,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.empty {
 		padding: var(--s-6) 0;

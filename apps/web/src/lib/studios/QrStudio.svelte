@@ -699,7 +699,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	input[type='color'] {
 		width: 100%;
@@ -708,9 +707,6 @@
 		border-radius: var(--r-input);
 		background: var(--surface);
 		padding: 4px;
-	}
-	input[type='range'] {
-		accent-color: var(--primary);
 	}
 	.style {
 		border-top: 1px solid var(--line);

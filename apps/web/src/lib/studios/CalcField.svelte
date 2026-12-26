@@ -171,7 +171,6 @@
 	.slider {
 		width: 100%;
 		min-height: 28px;
-		accent-color: var(--primary);
 	}
 	.hint {
 		min-height: 1.2em;

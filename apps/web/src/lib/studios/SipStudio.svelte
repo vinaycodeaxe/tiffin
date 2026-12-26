@@ -374,7 +374,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.big {
 		font-size: clamp(2rem, 6vw, 2.75rem);

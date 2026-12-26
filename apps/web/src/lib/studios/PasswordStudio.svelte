@@ -399,7 +399,6 @@
 	}
 	input[type='range'] {
 		width: 100%;
-		accent-color: var(--primary);
 		min-height: 32px;
 	}
 	.checks {
@@ -417,7 +416,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.small {
 		font-size: var(--fs-12);

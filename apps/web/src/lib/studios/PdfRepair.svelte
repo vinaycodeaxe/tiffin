@@ -368,7 +368,6 @@
 	}
 	progress {
 		width: 100%;
-		accent-color: var(--primary);
 	}
 	.unlock {
 		display: grid;

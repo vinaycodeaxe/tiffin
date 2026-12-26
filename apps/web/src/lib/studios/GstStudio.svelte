@@ -651,7 +651,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.line-total {
 		min-height: 44px;

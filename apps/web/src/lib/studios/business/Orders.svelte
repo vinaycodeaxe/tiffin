@@ -148,6 +148,5 @@
 	.check input {
 		width: 24px;
 		height: 24px;
-		accent-color: var(--primary);
 	}
 </style>

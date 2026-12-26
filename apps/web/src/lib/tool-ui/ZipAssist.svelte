@@ -159,7 +159,6 @@
 	input {
 		width: 20px;
 		height: 20px;
-		accent-color: var(--primary);
 	}
 	bdi {
 		flex: 1 1 120px;
