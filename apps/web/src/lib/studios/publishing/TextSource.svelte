@@ -151,11 +151,18 @@
 					{loading ? tr('Cancel') : tr('Clear')}
 				</Button>
 				<span class="hint" role="status">
-					{loading
-						? tr('Opening…')
-						: tr('Drop a UTF-8 file to replace the text · {value} KB maximum', {
+					{#if loading}
+						{tr('Opening…')}
+					{:else}
+						<span class="with-mouse">
+							{tr('Drop a UTF-8 file to replace the text · {value} KB maximum', {
 								value: maxBytes / 1000
 							})}
+						</span>
+						<span class="with-touch">
+							{tr('Use up to {value} KB of UTF-8 text.', { value: maxBytes / 1000 })}
+						</span>
+					{/if}
 				</span>
 			</div>
 		{/snippet}

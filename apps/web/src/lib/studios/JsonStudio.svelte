@@ -25,6 +25,7 @@
 	import { studioDownloads } from './downloads';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CopyButton from '#lib/ui/CopyButton.svelte';
+	import { keys } from '#lib/keys.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Chip from '#lib/ui/Chip.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -396,9 +397,11 @@
 				downloads.reset();
 			}}
 			spellcheck="false"
-			placeholder={initial === 'csv'
-				? tr('Paste CSV or JSON, or drop a .csv or .json file here')
-				: tr('Paste JSON or YAML, or drop a .json or .yaml file here')}
+			placeholder={!keys.combo('V')
+				? tr('Type or paste text…')
+				: initial === 'csv'
+					? tr('Paste CSV or JSON, or drop a .csv or .json file here')
+					: tr('Paste JSON or YAML, or drop a .json or .yaml file here')}
 			ondragover={(e) => e.preventDefault()}
 			ondrop={drop}></textarea>
 		<p class="status" aria-live="polite">

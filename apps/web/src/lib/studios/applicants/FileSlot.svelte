@@ -56,6 +56,7 @@
 
 	const label = $derived(roleNames[role]);
 	const isPDF = $derived(role === 'pdf');
+	const types = $derived(isPDF ? 'PDF' : tr('JPEG, PNG or WebP'));
 	const issue = $derived(invalidRule(rule, tr));
 	const icon = { photo: 'user-round', signature: 'signature', pdf: 'file-text' };
 	const outputs = ['jpeg', 'png', 'webp'] as const;
@@ -315,9 +316,8 @@
 						<Button icon="folder-open" onclick={choose}>
 							{isSample ? tr('Use my own file') : chooseLabel}
 						</Button>
-						<span class="muted">
-							{tr('or drop one {value}', { value: isPDF ? 'PDF' : tr('JPEG, PNG or WebP') })}
-						</span>
+						<span class="muted with-mouse">{tr('or drop one {value}', { value: types })}</span>
+						<span class="muted with-touch">{types}</span>
 					</div>
 				{/snippet}
 			</DropZone>

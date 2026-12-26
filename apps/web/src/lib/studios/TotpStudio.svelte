@@ -362,7 +362,7 @@
 			<DropZone
 				onfiles={(f: File[]) => void scanFiles(f)}
 				accept={['image/*']}
-				title={tr('Or drop a screenshot of the QR code')}
+				title={tr('Or add a screenshot of the QR code')}
 				hint={tr('Setup QR codes and Google Authenticator exports')}
 				paste
 			/>
