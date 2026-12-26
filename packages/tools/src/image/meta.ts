@@ -1,4 +1,4 @@
-import { STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
+import { OFFICE_TYPES, STILL_IMAGE_TYPES, type ParamSpec, type ToolMeta } from '@tiffin/core';
 import { PHOTO_SPECS } from '../lib/passport';
 import { maxGifFrames } from '../lib/still-limits';
 import { MAX_COLOURS } from '../lib/trace-limits';
@@ -251,24 +251,40 @@ export const exif = defineTool({
 
 export const ocr = defineTool({
 	id: 'image.ocr',
-	version: 1,
+	version: 2,
 	title: 'Image to text (OCR)',
-	summary: 'Copy text out of screenshots, photos and scans.',
+	summary: 'Turn photos, scans and screenshots into text or a Word file.',
 	category: 'image',
-	keywords: ['ocr', 'image to text', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text'],
+	keywords: ['ocr', 'image to text', 'extract text', 'screenshot to text', 'photo to text', 'scan', 'read text', 'jpg to word', 'image to word', 'photo to word', 'picture to word', 'scan to word', 'jpg to text'],
 	icon: 'scan-text',
 	kind: 'transform',
 	accepts: ['image/*'],
-	produces: ['text/plain'],
+	produces: ['text/plain', OFFICE_TYPES.docx],
 	batch: 'map',
+	combine: { when: 'format', equals: 'docx' },
 	env: 'main',
 	heavy: true,
 	packs: ['ocr-eng'],
-	params: [{ id: 'lang', label: 'Language', type: 'select', default: 'eng', options: [{ value: 'eng', label: 'English' }] }],
+	params: [
+		{
+			id: 'format',
+			label: 'Save as',
+			type: 'select',
+			default: 'txt',
+			options: [
+				{ value: 'txt', label: 'Text (.txt)' },
+				{ value: 'docx', label: 'Word (.docx)' }
+			],
+			help: 'Word gets the text in paragraphs, not the layout. Several photos make one document.'
+		},
+		{ id: 'lang', label: 'Language', type: 'select', default: 'eng', options: [{ value: 'eng', label: 'English' }] }
+	],
 	seo: {
-		title: 'Image to text converter — free OCR, no upload',
+		title: 'Image to text and JPG to Word — free OCR, no upload',
 		answer: 'Extract text from screenshots, receipts and photos with on-device OCR — nothing is uploaded, even the first time.',
-		steps: ['Drop an image.', 'Press “{tool}”.', 'Copy the text or save it as a .txt file.']
+		steps: ['Drop an image.', 'Press “{tool}”.', 'Copy the text or save it as a .txt file.'],
+		limits: ['Reads printed text in English. Handwriting and blurred or dark photos often come out wrong, so check the result.'],
+		faq: [{ q: 'How do I turn a JPG into a Word document?', a: 'Set “Save as” to Word. You get a DOCX with the text in paragraphs, in the order it’s read, that you can edit. Pictures, columns, tables and fonts aren’t rebuilt.' }]
 	}
 });
 

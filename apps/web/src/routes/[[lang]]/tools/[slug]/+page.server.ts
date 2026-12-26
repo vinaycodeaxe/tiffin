@@ -252,6 +252,14 @@ const related: Record<string, string[]> = {
 		'calc.units',
 		'calc.cgpa'
 	],
+	'image.ocr': [
+		'pdf.ocr',
+		'pdf.scan',
+		'office.word-to-pdf',
+		'ai.translate',
+		'media.tts',
+		'text.clean'
+	],
 	'text.krutidev': [
 		'office.doc-to-docx',
 		'text.typing',
