@@ -13,6 +13,7 @@ import {
 	toCanvas,
 	type ImageFormat
 } from '../lib/image';
+import { withoutMetadata } from '../lib/exif';
 import { bool, makeFile, num, str, throwIfAborted } from '../lib/util';
 
 export const run: RunFn = async (files, params, ctx) => {
@@ -44,7 +45,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const fits = scale === 1 && f.type === FORMAT_MIME[format] && f.blob.size >= lowest && f.blob.size <= target;
 		if (min && fits) {
 			ctx.log('Already between the minimum and the maximum — kept the original.');
-			return [f];
+			return [await withoutMetadata(f, lowest)];
 		}
 		const encode = async (to: Exclude<ImageFormat, 'png'>) => {
 			const tried = (q: number, bytes: number) => {
@@ -84,7 +85,7 @@ export const run: RunFn = async (files, params, ctx) => {
 				// Made with a lower quality than this tool uses, but small enough as it is.
 				if (fits) {
 					ctx.log('Already well compressed — kept the original.');
-					return [f];
+					return [await withoutMetadata(f, lowest)];
 				}
 				note = phrase('Made smaller to fit: {sourceWidth} × {sourceHeight} → {width} × {height} pixels', {
 					sourceWidth,
@@ -116,7 +117,7 @@ export const run: RunFn = async (files, params, ctx) => {
 	// Never hand back something bigger than the original in the same format, unless the original is under the minimum.
 	if (blob.size >= f.blob.size && f.blob.size >= lowest && f.type === FORMAT_MIME[format] && scale === 1) {
 		ctx.log('Already well compressed — kept the original.');
-		return [f];
+		return [await withoutMetadata(f, lowest)];
 	}
 	ctx.log(`${f.name}: ${formatBytes(f.blob.size)} → ${formatBytes(blob.size)}`);
 	const out = makeFile(renameFile(f.name, { ext: FORMAT_EXT[format] }), FORMAT_MIME[format], blob);

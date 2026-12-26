@@ -3,6 +3,9 @@
  * Pixels are never decoded; only metadata blocks are removed.
  */
 
+import type { TFile } from '@tiffin/core';
+import { bytesOf, u8Part } from './util';
+
 export interface ExifSummary {
 	camera?: string;
 	lens?: string;
@@ -422,4 +425,21 @@ export function stripMetadata(b: Uint8Array, keepColor = true): Uint8Array | nul
 	if (isPng(b)) return stripPng(b, keepColor);
 	if (isWebp(b)) return stripWebp(b, keepColor);
 	return null;
+}
+
+/**
+ * For a photo that a tool hands back because a new copy would be no better. That copy wouldn't say where the photo was taken
+ * either. Only when a form's minimum would be missed without these bytes, the file stays as it is.
+ */
+export async function withoutMetadata(file: TFile, least = 0): Promise<TFile> {
+	try {
+		const bytes = await bytesOf(file);
+		// Only a JPEG can go without its metadata and still say which way up it goes.
+		const turned = !isJpeg(bytes) && (readMetadata(bytes).orientation ?? 1) !== 1;
+		const plain = turned ? null : stripMetadata(bytes);
+		if (plain && plain.length >= least) return { ...file, blob: new Blob([u8Part(plain)], { type: file.type }) };
+	} catch {
+		// Too damaged to be taken apart.
+	}
+	return file;
 }

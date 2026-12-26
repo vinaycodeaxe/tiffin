@@ -386,7 +386,7 @@ export const trimMedia = defineTool({
 	params: [
 		{ id: 'start', label: 'Start point', type: 'text', default: '0:00', placeholder: '0:00' },
 		{ id: 'end', label: 'End point', type: 'text', default: '', placeholder: 'End of the clip' },
-		{ id: 'mute', label: 'Remove the sound', type: 'boolean', default: false },
+		{ id: 'mute', label: 'Remove the sound', type: 'boolean', default: false, guard: 'on' },
 		rotate,
 		flip,
 		{
@@ -402,7 +402,7 @@ export const trimMedia = defineTool({
 				{ value: '480', label: '480p' }
 			]
 		},
-		{ id: 'exact', label: 'Cut exactly', type: 'boolean', default: true, advanced: true, help: 'Off: instant and lossless, but the cut snaps to the nearest key frame (up to a few seconds early).' },
+		{ id: 'exact', label: 'Cut exactly', type: 'boolean', default: true, advanced: true, guard: 'on', help: 'Off: instant and lossless, but the file keeps up to a few seconds from before the start.' },
 		strip(true)
 	],
 	seo: {
@@ -466,7 +466,7 @@ export const recorder = defineTool({
 	params: [],
 	seo: {
 		title: 'Screen recorder online — no watermark or time limit',
-		answer: 'Record your screen (with your voice), your camera or just your microphone in the browser. The recording stays on your device until you save it.',
+		answer: 'Record your screen (with your voice), your camera or just your microphone in the browser. The recording stays on your device.',
 		steps: ['Choose screen, camera or microphone. For one still image, choose Photo.', 'Press Start recording and allow access when your browser asks. For a photo, open the camera and press Take photo.', 'Check the result before saving. You can also send a recording straight to the screen recording redactor.'],
 		limits: ['Screen recording needs a desktop browser; phones can record the camera and microphone.'],
 		faq: [{ q: 'Is there a time limit or watermark?', a: 'No. Recordings are kept in memory on your device, so very long ones depend on your device’s memory.' }]

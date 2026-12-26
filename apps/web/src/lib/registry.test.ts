@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { mimeFromName } from '@tiffin/core';
+import { mimeFromName, renderMessage } from '@tiffin/core';
 import { locales } from './i18n/languages';
 import {
 	dropChoices,
 	fileSuggestions,
+	recipeInfo,
 	registry,
 	resultSuggestions,
 	searchCatalogue,
@@ -386,6 +387,19 @@ it('tells a minimum size in KB from a maximum', () => {
 		['image.upscale', ['increase resolution', 'enlarge photo']]
 	] as const)
 		for (const query of queries) expect.soft(searchTools(query, 1)[0]?.id, query).toBe(id);
+});
+
+it('says beside a recipe’s step when it can’t use the files before it, so that nobody counts on it', () => {
+	const step = (tool: string) => ({ tool, v: 1, params: {} });
+	const warnings = (...steps: string[]) =>
+		recipeInfo({ schema: 'recipe/1', name: 'x', steps: steps.map(step) }).steps.map((s) =>
+			s.warnings.map((message) => renderMessage(message))
+		);
+	expect(warnings('pdf.to-images', 'pdf.redact')).toEqual([
+		[],
+		["Redact PDF can't use the files from the previous step; they'll pass through unchanged."]
+	]);
+	expect(warnings('pdf.compress', 'pdf.redact')).toEqual([[], []]);
 });
 
 it('matches applicant searches with or without a space before KB', () => {

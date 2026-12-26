@@ -49,6 +49,23 @@ export function readSettings(tool: Tool, given: string | Record<string, unknown>
 	return found;
 }
 
+/**
+ * How an open tool is set after a link brought settings: these, and the usual ones for the rest that a link can carry. What
+ * was typed or marked by then stays, and what protects somebody only gets stricter.
+ */
+export function applySettings(tool: Tool, current: Params, given: Params): Params {
+	const start = startParams(tool.params);
+	const next = { ...current };
+	for (const spec of linkSettings(tool)) {
+		const value = given[spec.id];
+		if (!spec.guard) next[spec.id] = value ?? start[spec.id]!;
+		else if (value === undefined) continue;
+		else if (!isSafe(spec, current[spec.id])) next[spec.id] = value;
+		else if (spec.guard === 'up') next[spec.id] = Math.max(Number(current[spec.id]), Number(value));
+	}
+	return next;
+}
+
 /** The current settings as a link carries them: what a run would use, where that isn't what the tool starts with. */
 export function writeSettings(tool: Tool, params: Params): string {
 	const [start, used] = [startParams(tool.params), resolveParams(tool.params, params)];

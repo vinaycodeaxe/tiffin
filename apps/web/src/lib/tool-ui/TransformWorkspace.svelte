@@ -6,10 +6,10 @@
 	import { page } from '$app/state';
 	import {
 		accepts,
+		applySettings,
 		combines,
 		encodeRecipe,
 		formatBytes,
-		linkSettings,
 		paramActive,
 		readSettings,
 		resolveParams,
@@ -157,12 +157,7 @@
 		const given = readSettings(tool, page.url.hash);
 		if (!Object.keys(given).length) return;
 		untrack(() => {
-			const start = startParams(tool.params);
-			// So does protection that somebody switched on.
-			const others = linkSettings(tool).flatMap(({ id, guard }) =>
-				guard ? [] : [[id, start[id]]]
-			);
-			params = { ...params, ...Object.fromEntries(others), ...given };
+			params = applySettings(tool, params, given);
 			more ||= tool.params.some((spec) => spec.advanced && spec.id in given);
 		});
 	});

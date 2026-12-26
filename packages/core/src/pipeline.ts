@@ -204,10 +204,7 @@ export async function runPipeline(
 	async function runBarrier(step: ResolvedStep, files: TFile[]): Promise<TFile[]> {
 		const take = files.filter((f) => accepts(step.tool.accepts, f.type));
 		const pass = files.filter((f) => !accepts(step.tool.accepts, f.type));
-		if (pass.length) events.onLog?.(phrase('{title}: {count} file(s) passed through unchanged', {
-			title: phrase(step.tool.title),
-			count: pass.length
-		}));
+		if (pass.length) logPassed(step.tool, pass.length);
 		const min = step.minFiles ?? step.tool.minFiles ?? 1;
 		if (take.length < min) {
 			events.onLog?.(phrase('{title} skipped: needs at least {min} matching file(s)', { title: phrase(step.tool.title), min }));
@@ -233,8 +230,14 @@ export async function runPipeline(
 		}
 	}
 
+	/** A step that didn't run on a file may have been there to protect it, so that has to show. */
+	function logPassed(tool: ToolMeta, count: number) {
+		events.onLog?.(phrase('{title}: {count} file(s) passed through unchanged', { title: phrase(tool.title), count }));
+	}
+
 	async function runMapSegment(segSteps: ResolvedStep[], files: TFile[]): Promise<TFile[]> {
 		const results: TFile[][] = new Array(files.length);
+		const passed = new Map<ResolvedStep, number>();
 		let next = 0;
 		for (const s of segSteps) events.onStep?.(s.index, 'start', s.tool);
 
@@ -252,6 +255,7 @@ export async function runPipeline(
 					const nextBatch: TFile[] = [];
 					for (const [part, f] of batch.entries()) {
 						if (!accepts(s.tool.accepts, f.type)) {
+							passed.set(s, (passed.get(s) ?? 0) + 1);
 							nextBatch.push(f);
 							continue;
 						}
@@ -308,6 +312,7 @@ export async function runPipeline(
 		const settled = await Promise.allSettled(workers);
 		const failed = settled.find((r) => r.status === 'rejected');
 		if (failed && failed.status === 'rejected') throw failed.reason;
+		for (const [s, count] of passed) logPassed(s.tool, count);
 		for (const s of segSteps) events.onStep?.(s.index, 'done', s.tool);
 		return results.flat();
 	}

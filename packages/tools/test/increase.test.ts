@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderMessage, type Params } from '@tiffin/core';
 import { checkSize, sizeTarget } from '../src/lib/byte-limits';
 import { enlargeToRange } from '../src/lib/enlarge';
+import { readMetadata } from '../src/lib/exif';
+import { run as compress } from '../src/image/compress.run';
 import { run } from '../src/image/increase.run';
-import { ctx, file } from './helpers';
+import { bytes as bytesOf, ctx, file, jpegWithGps } from './helpers';
 
 /** Bytes of a picture with this many pixels: a header, then detail that thins out as the picture is enlarged. */
 const model = (perPixel: number, rate = 0.8, header = 300) => (pixels: number) => Math.round(header + perPixel * pixels ** rate);
@@ -104,6 +106,26 @@ describe('photo size increaser', () => {
 		}
 		// One byte less, and a form that counts 1,024 bytes per KB would reject it.
 		expect((await increase(20479)).note).toMatch(/^Saved at a higher quality/);
+	});
+
+	it('hands back a photo without where it was taken, as long as it stays large enough', async () => {
+		picture = { width: 200, height: 230, detail: 9, alpha: 255 };
+		const gps = jpegWithGps();
+		const photo = (bytes: number) => file('photo.jpg', 'image/jpeg', new Uint8Array([...gps.subarray(0, -2), ...new Uint8Array(bytes - gps.length), 0xff, 0xd9]));
+		const kept = async (tool: typeof run, params: Params, bytes: number) => {
+			const [out] = await tool([photo(bytes)], params, ctx());
+			return { size: out!.blob.size, place: readMetadata(await bytesOf(out!)).gps };
+		};
+		const range = { minKB: 20, maxKB: 50, keepPixels: false, format: 'keep' };
+		for (const [tool, params] of [[run, range], [compress, { mode: 'target', targetKB: 50, minKB: 20 }], [compress, { mode: 'quality', quality: 100 }]] as const) {
+			const { size, place } = await kept(tool, params, 30_000);
+			expect(size).toBeGreaterThan(29_700);
+			expect(size).toBeLessThan(30_000);
+			expect(place).toBeUndefined();
+		}
+		// These few bytes decide whether the form takes it.
+		for (const [tool, params] of [[run, range], [compress, { mode: 'target', targetKB: 50, minKB: 20 }]] as const)
+			expect(await kept(tool, params, 20_500)).toMatchObject({ size: 20_500, place: { lat: expect.any(Number) as number } });
 	});
 
 	it('raises the quality first, and enlarges only when that is not enough', async () => {

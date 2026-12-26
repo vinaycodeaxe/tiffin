@@ -38,9 +38,9 @@ export const run: RunFn = async (files, params, ctx) => {
 		const png = await picture(file);
 		const page = await readPage(async (mode) => {
 			throwIfAborted(ctx.signal);
-			// Straightens a page that was photographed at an angle, and keeps the engine's notes out of the console. All for this
-			// picture only.
-			const { data } = await worker.recognize(png, { tessedit_pageseg_mode: mode, rotateAuto: true, debug_file: '/dev/null' } as object, { blocks: true, text: true });
+			// Straightens a page that was photographed at an angle, and keeps the engine's notes out of the console. Without a
+			// resolution it assumes 70 dpi, and takes the thicker borders of a table for a picture. All for this picture only.
+			const { data } = await worker.recognize(png, { tessedit_pageseg_mode: mode, rotateAuto: true, user_defined_dpi: '300', debug_file: '/dev/null' } as object, { blocks: true, text: true });
 			return data;
 		});
 		report(page.text, page.confidence);

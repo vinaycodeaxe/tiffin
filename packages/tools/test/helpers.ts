@@ -159,3 +159,36 @@ export async function insidePdf(data: Uint8Array, password?: string): Promise<st
 	const all = [strFromU8(data, true), ...objects, String(doc.context.trailerInfo.Info)].join('\n');
 	return all.replace(/<FEFF((?:[\dA-F]{4})+)>/gi, (_, hex: string) => hex.replace(/.{4}/g, (code) => String.fromCharCode(parseInt(code, 16))));
 }
+
+/** A JPEG of 8 × 8 pixels whose EXIF holds a camera make (Acme) and a GPS position, with some stray bytes after it if asked. */
+export function jpegWithGps(stray = 0): Uint8Array {
+	const t = new Uint8Array(168);
+	const v = new DataView(t.buffer);
+	t.set([0x49, 0x49], 0);
+	v.setUint16(2, 42, true);
+	v.setUint32(4, 8, true);
+	v.setUint16(8, 2, true);
+	const entry = (o: number, tag: number, type: number, count: number, value: number) => {
+		v.setUint16(o, tag, true);
+		v.setUint16(o + 2, type, true);
+		v.setUint32(o + 4, count, true);
+		v.setUint32(o + 8, value, true);
+	};
+	entry(10, 0x010f, 2, 4, 0);
+	t.set([0x41, 0x63, 0x6d, 0x65], 18);
+	entry(22, 0x8825, 4, 1, 40);
+	v.setUint32(34, 0, true);
+	v.setUint16(40, 4, true);
+	entry(42, 1, 2, 2, 0);
+	t[50] = 0x4e;
+	entry(54, 2, 5, 3, 100);
+	entry(66, 3, 2, 2, 0);
+	t[74] = 0x45;
+	entry(78, 4, 5, 3, 124);
+	v.setUint32(90, 0, true);
+	[18, 31, 0].forEach((n, i) => (v.setUint32(100 + i * 8, n, true), v.setUint32(104 + i * 8, 1, true)));
+	[73, 51, 0].forEach((n, i) => (v.setUint32(124 + i * 8, n, true), v.setUint32(128 + i * 8, 1, true)));
+	const body = new Uint8Array([0x45, 0x78, 0x69, 0x66, 0, 0, ...t]);
+	const len = body.length + 2;
+	return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, len >> 8, len & 255, ...body, ...new Uint8Array(stray), 0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]);
+}

@@ -460,6 +460,7 @@ export function recipeInfo(recipe: Recipe) {
 	const start = recipe.steps[0];
 	const first = registry.get(start?.tool ?? '');
 	const together = !!first && combines(first, resolveParams(first.params, start?.params));
+	const issues = validateRecipe(recipe, registry);
 	return {
 		first: first
 			? {
@@ -468,17 +469,20 @@ export function recipeInfo(recipe: Recipe) {
 					batch: together ? 'reduce' : first.batch
 				}
 			: null,
-		steps: recipe.steps.map((s) => {
+		steps: recipe.steps.map((s, i) => {
 			const tool = registry.get(s.tool);
 			return {
 				title: tool?.title ?? s.tool,
 				icon: tool?.icon ?? 'file',
 				category: tool?.category,
 				href: tool ? toolHref(tool) : null,
-				options: parameterLabels(s.tool, s.params, registry)
+				options: parameterLabels(s.tool, s.params, registry),
+				warnings: issues.flatMap(({ step, level, message }) =>
+					step === i && level === 'warning' ? [message] : []
+				)
 			};
 		}),
-		errors: validateRecipe(recipe, registry).filter((issue) => issue.level === 'error'),
+		errors: issues.filter((issue) => issue.level === 'error'),
 		asks: secretFields(recipe, registry),
 		...recipePacks(recipe)
 	};

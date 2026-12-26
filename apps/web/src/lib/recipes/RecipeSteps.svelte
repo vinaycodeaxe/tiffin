@@ -18,6 +18,10 @@
 				{#if s.options.length}<span class="muted p">
 						{s.options.map((option) => tr(option)).join(' · ')}
 					</span>{/if}
+				{#each s.warnings as warning, k (k)}<span class="warning">
+						<Icon name="triangle-exclamation-point" size={14} />
+						{tr(warning)}
+					</span>{/each}
 			</span>
 		</li>
 	{/each}
@@ -90,6 +94,17 @@
 	}
 	.missing {
 		color: var(--danger);
+	}
+	.warning {
+		display: flex;
+		gap: var(--s-1);
+		align-items: baseline;
+		font-size: var(--fs-14);
+		color: var(--warning);
+	}
+	.warning :global(svg) {
+		flex: none;
+		translate: 0 2px;
 	}
 	/* The step names are links: a 44 px tall target for fingers, without moving anything. */
 	@media (pointer: coarse) {

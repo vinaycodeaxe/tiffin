@@ -437,7 +437,7 @@ export const toMarkdown = defineTool({
 	sample: true,
 	params: [
 		{ id: 'pictures', label: 'Save pictures', type: 'boolean', default: true, help: 'A file with pictures becomes a ZIP with the Markdown and an images folder.' },
-		{ id: 'notes', label: 'Speaker notes', type: 'boolean', default: true, help: 'Adds the notes under each PowerPoint slide.' },
+		{ id: 'notes', label: 'Speaker notes', type: 'boolean', default: true, guard: 'off', help: 'Adds the notes under each PowerPoint slide.' },
 		{ id: 'hidden', label: 'Include hidden content', type: 'boolean', default: false, guard: 'off', help: 'Hidden slides, sheets, rows, columns and text.' }
 	],
 	seo: {

@@ -1,47 +1,15 @@
 import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { strFromU8, strToU8, unzipSync, zipSync, zlibSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMetadata } from '../src/lib/exif';
 import { inspectBytes, inspectOffice, inspectPdf, photoFindings, scrubOffice, scrubPdf, xmlText } from '../src/lib/scrub';
 import { run as compress } from '../src/pdf/compress.run';
+import { run as fromImages } from '../src/pdf/from-images.run';
 import { run as protect } from '../src/pdf/protect.run';
 import { run as scrub } from '../src/security/scrub.run';
-import { ctx, file, insidePdf } from './helpers';
+import { bytes, ctx, file, insidePdf, jpegWithGps } from './helpers';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-/** A tiny JPEG whose EXIF holds a camera make, orientation and GPS position, with some stray bytes after it if asked. */
-function jpegWithGps(stray = 0): Uint8Array {
-	const t = new Uint8Array(168);
-	const v = new DataView(t.buffer);
-	t.set([0x49, 0x49], 0);
-	v.setUint16(2, 42, true);
-	v.setUint32(4, 8, true);
-	v.setUint16(8, 2, true);
-	const entry = (o: number, tag: number, type: number, count: number, value: number) => {
-		v.setUint16(o, tag, true);
-		v.setUint16(o + 2, type, true);
-		v.setUint32(o + 4, count, true);
-		v.setUint32(o + 8, value, true);
-	};
-	entry(10, 0x010f, 2, 4, 0);
-	t.set([0x41, 0x63, 0x6d, 0x65], 18);
-	entry(22, 0x8825, 4, 1, 40);
-	v.setUint32(34, 0, true);
-	v.setUint16(40, 4, true);
-	entry(42, 1, 2, 2, 0);
-	t[50] = 0x4e;
-	entry(54, 2, 5, 3, 100);
-	entry(66, 3, 2, 2, 0);
-	t[74] = 0x45;
-	entry(78, 4, 5, 3, 124);
-	v.setUint32(90, 0, true);
-	[18, 31, 0].forEach((n, i) => (v.setUint32(100 + i * 8, n, true), v.setUint32(104 + i * 8, 1, true)));
-	[73, 51, 0].forEach((n, i) => (v.setUint32(124 + i * 8, n, true), v.setUint32(128 + i * 8, 1, true)));
-	const body = new Uint8Array([0x45, 0x78, 0x69, 0x66, 0, 0, ...t]);
-	const len = body.length + 2;
-	return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, len >> 8, len & 255, ...body, ...new Uint8Array(stray), 0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 1, 2, 0xff, 0xd9]);
-}
 
 /** The same details in a JPEG 2000 file, which has them in boxes beside the picture. */
 function jp2WithGps(): Uint8Array {
@@ -222,5 +190,26 @@ describe('scrub tool', () => {
 		const [doc] = await scrub([file('plan.docx', DOCX, makeDocx() as BlobPart)], {}, ctx());
 		expect(await inspectBytes(new Uint8Array(await doc!.blob.arrayBuffer()), DOCX, 'plan.docx')).toEqual([]);
 		await expect(scrub([file('x.txt', 'text/plain', 'hi')], {}, ctx())).rejects.toThrow(/isn’t a PDF/);
+	});
+});
+
+describe('photos that go into a PDF as they are', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('leave behind where they were taken, and stand upright', async () => {
+		vi.stubGlobal('createImageBitmap', async () => ({ width: 8, height: 8, close() {} }));
+		vi.stubGlobal('OffscreenCanvas', class {
+			getContext = () => ({ drawImage() {} });
+		});
+		const photo = Buffer.from(jpegWithGps());
+		// Taken with the phone upright: Orientation = 6, a quarter turn clockwise.
+		const turn = Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000', 'hex');
+		const turned = Buffer.concat([photo.subarray(0, 2), turn, photo.subarray(2)]);
+		const [pdf] = await fromImages([file('a.jpg', 'image/jpeg', photo), file('b.jpg', 'image/jpeg', turned)], { pageSize: 'fit' }, ctx());
+		const inside = await insidePdf(await bytes(pdf!));
+		expect(inside).toContain('DCTDecode');
+		expect(inside).not.toContain('Acme');
+		expect(inside).toMatch(/\b6 0 0 6 0 0 cm/);
+		expect(inside).toMatch(/\b0 -6 6 0 0 6 cm/);
 	});
 });

@@ -127,14 +127,17 @@ describe('runPipeline', () => {
 		expect(progress.at(-1)).toBe(1);
 	});
 
-	it('passes through files a step cannot accept', async () => {
+	it('passes through files a step cannot accept, and says so', async () => {
 		const pdf: TFile = { name: 'doc.pdf', type: 'application/pdf', blob: new Blob(['%PDF']) };
-		const result = await runPipeline([{ tool: 'img.upper' }], [pdf, txt('a', 'hi')], {
+		const logs: string[] = [];
+		const result = await runPipeline([{ tool: 'img.upper' }], [pdf, txt('a', 'hi'), pdf], {
 			registry,
-			executor: executor()
+			executor: executor(),
+			events: { onLog: (m) => logs.push(renderMessage(m)) }
 		});
-		expect(result.files.map((f) => f.name)).toEqual(['doc.pdf', 'a']);
+		expect(result.files.map((f) => f.name)).toEqual(['doc.pdf', 'a', 'doc.pdf']);
 		expect(await read(result.files[1]!)).toBe('HI');
+		expect(logs).toEqual(['Upper: 2 file(s) passed through unchanged']);
 	});
 
 	it('skips a reduce step with no matching files', async () => {

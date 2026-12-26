@@ -9,7 +9,7 @@ import {
 } from '@cantoo/pdf-lib';
 import { maxPixels, phrase, sniffMime, ToolError, type DeviceInfo, type TFile } from '@tiffin/core';
 import { unzlibSync } from 'fflate';
-import { jpegSegments, readMetadata, stripMetadata } from './exif';
+import { jpegSegments, readMetadata, stripJpeg } from './exif';
 import { decodeImage, resizeTo } from './image';
 import type { Box } from './pdf-crop';
 import { pictureTypes } from './print-limits';
@@ -54,6 +54,15 @@ export function jpegProfile(b: Uint8Array): Uint8Array | undefined {
 		.sort((one, two) => b[one.start + 16]! - b[two.start + 16]!)
 		.map((s) => b.subarray(s.start + 18, s.end));
 	return parts.length ? joined(parts) : undefined;
+}
+
+/** A JPEG as it is, without quality loss, but also without its metadata. Null if it's too damaged to be taken apart. */
+export function jpegData(b: Uint8Array): PictureData | null {
+	try {
+		return { type: 'jpeg', bytes: stripJpeg(b, false), orientation: readMetadata(b).orientation ?? 1, profile: jpegProfile(b) };
+	} catch {
+		return null;
+	}
 }
 
 /** PDF and PNG compress rows the same way, so an opaque PNG's image data fits a PDF as it is, unless it's stored turned. */
@@ -152,10 +161,8 @@ export async function openPicture(file: TFile, device: DeviceInfo, signal: Abort
 		let stored = { width, height };
 		let data: PictureData | null = null;
 		if (Math.max(width, height) <= side) {
-			if (type === 'image/jpeg') {
-				const clean = stripMetadata(bytes, false);
-				if (clean) data = { type: 'jpeg', bytes: clean, orientation: readMetadata(bytes).orientation ?? 1, profile: jpegProfile(bytes) };
-			} else if (type === 'image/png') data = pngData(bytes) ?? (await flatten(image, signal));
+			if (type === 'image/jpeg') data = jpegData(bytes);
+			else if (type === 'image/png') data = pngData(bytes) ?? (await flatten(image, signal));
 		}
 		if (!data) {
 			const scale = Math.min(1, side / Math.max(width, height), device.platform === 'desktop' ? 1 : Math.sqrt(PHONE_AREA / (width * height)));

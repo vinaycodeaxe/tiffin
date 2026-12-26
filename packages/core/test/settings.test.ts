@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkSettings, readSettings, writeSettings } from '../src/settings';
+import { applySettings, linkSettings, readSettings, writeSettings } from '../src/settings';
 import type { ParamSpec, ToolMeta } from '../src/types';
 
 const params: ParamSpec[] = [
@@ -42,6 +42,17 @@ describe('settings in links', () => {
 		expect(read('#strip=false&blur=59&lock=weak')).toEqual({});
 		expect(writeSettings(tool, { keep: false, strip: true, blur: 100, lock: 'weak' })).toBe('strip=true&blur=100');
 		expect(writeSettings(tool, { keep: false, blur: 10 })).toBe('');
+	});
+
+	it('changes an open tool to what a link says, but keeps typed words and whatever protects more', () => {
+		const open = { mode: 'target', targetKB: 50, quality: 40, keep: true, pages: '1-3', area: 5, color: '#0055ff', password: 'secret' };
+		const typed = { pages: '1-3', area: 5, password: 'secret' };
+		const usual = { mode: 'quality', targetKB: 200, quality: 78, keep: false, color: '#ffffff' };
+		const after = (own: Record<string, string | number | boolean>, link: string) => applySettings(tool, { ...open, ...own }, read(link));
+		expect(after({ strip: false, blur: 60, lock: 'strong' }, '#quality=90')).toEqual({ ...usual, ...typed, quality: 90, strip: false, blur: 60, lock: 'strong' });
+		expect(after({ strip: true, blur: 100, lock: 'strong' }, '#quality=90')).toMatchObject({ strip: true, blur: 100, lock: 'strong' });
+		expect(after({ strip: false, blur: 90, lock: 'weak' }, '#strip=true&blur=70&lock=strong')).toMatchObject({ strip: true, blur: 90, lock: 'strong' });
+		expect(after({ strip: true, blur: 20, lock: 'weak' }, '#blur=70')).toMatchObject({ strip: true, blur: 70, lock: 'weak' });
 	});
 
 	it('opens with the same settings again', () => {

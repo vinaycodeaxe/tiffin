@@ -11,7 +11,7 @@
 	} from '@tiffin/core';
 	import type { PDFDocument } from '@cantoo/pdf-lib';
 
-	import { readMetadata } from '@tiffin/tools/lib/exif';
+	import { readMetadata, withoutMetadata } from '@tiffin/tools/lib/exif';
 	import {
 		addLetterhead,
 		letterheadPdf,
@@ -111,7 +111,7 @@
 		opening = { first: false, second: false };
 	}
 
-	/** Pictures are read once, the right way up. Only PNG and JPEG can go into a PDF as they are. */
+	/** Pictures are read once, the right way up. Only PNG and JPEG can go into a PDF as they are, without where a photo was taken. */
 	async function read(file: TFile): Promise<Sheet> {
 		if (file.blob.size > 25_000_000)
 			throw new ToolError('Choose a letterhead no larger than 25 MB.');
@@ -133,7 +133,11 @@
 			const bytes = await bytesOf(file);
 			const strip = width > height * 2.5;
 			if (type === 'image/jpeg' && (readMetadata(bytes).orientation ?? 1) === 1)
-				return { name: file.name, pages: [{ jpeg: bytes }], strip };
+				return {
+					name: file.name,
+					pages: [{ jpeg: await bytesOf(await withoutMetadata(file)) }],
+					strip
+				};
 			if (type === 'image/png') return { name: file.name, pages: [{ png: bytes }], strip };
 			const canvas = document.createElement('canvas');
 			canvas.width = width;
