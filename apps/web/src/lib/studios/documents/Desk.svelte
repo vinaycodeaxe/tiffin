@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends Form">
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
+	import { navigating } from '$app/state';
 	import {
 		phrase,
 		ToolError,
@@ -107,7 +108,8 @@
 	let here = true;
 	onMount(() => () => {
 		here = false;
-		work.flush();
+		if (handing) work.setAside();
+		else work.flush();
 		sheets.close();
 	});
 
@@ -152,23 +154,32 @@
 		if (!work.error) await show('edit');
 	}
 
+	/** Set while the checker opens. Back then brings the form as it was, also from a page that someone chose instead. */
+	let handing = false;
 	async function check() {
-		if (!last || !next) return;
+		const pdf = last;
+		if (!pdf || !next || handing) return;
+		handing = true;
 		try {
 			const cat = await catalogue();
 			const to = cat.registry.require(next.tool);
-			// Back brings the form as it was.
+			if (!here) return;
 			work.setAside();
-			leaving = true;
-			await ui.openWithFiles(cat.toolHref(to), [last], to, tool);
+			await ui.openWithFiles(cat.toolHref(to), [pdf], to, tool);
 		} catch (e) {
 			failed = loadError(e);
 		}
-		if (!here) return;
-		// The other page didn't open.
-		leaving = false;
+		if (!navigating.to) stay();
+	}
+	/** No other page opened after all. */
+	function stay() {
+		if (!here || !handing) return;
+		handing = false;
 		work.stay();
 	}
+	$effect(() => {
+		if (!navigating.to) stay();
+	});
 
 	/** Buttons that go once they've done their work pass the focus on to what takes their place. */
 	async function act(run: () => unknown) {
@@ -191,11 +202,9 @@
 		if (box) box.checked = work.draft !== 'off';
 	}
 
-	let leaving = false;
 	beforeNavigate((navigation) => {
-		if (leaving) return;
 		work.flush();
-		if (!work.unsaved) return;
+		if (!work.unsaved || (handing && navigation.type !== 'leave')) return;
 		// Closing or reloading the page gets the browser's own question instead.
 		if (navigation.type === 'leave' || !confirm(tr('Some text isn’t saved. Leave and lose it?')))
 			navigation.cancel();

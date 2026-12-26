@@ -58,6 +58,8 @@ interface Shown<T> {
 
 /** What comes back when someone returns from the next page. */
 interface Aside<T> extends Shown<T> {
+	/** Whether to keep a draft, and the last one written. */
+	kept: boolean;
 	held: Held | null;
 }
 
@@ -77,7 +79,7 @@ export class Work<T extends Form> {
 	draft = $state.raw<'off' | 'saving' | 'saved' | 'failed'>('off');
 	/** Why the draft stopped, when that was in another tab. */
 	notice = $state.raw<UiMessage>('');
-	/** The work as it was last saved to a file or opened from one, and as it is in the draft. */
+	/** The work as it was last saved to a file or opened from one, and as it is in the draft (see `drafted`). */
 	private inFile = '';
 	private inDraft = '';
 	private held: Held | null = null;
@@ -87,8 +89,13 @@ export class Work<T extends Form> {
 
 	constructor(private readonly rules: Rules<T>) {
 		this.now = rules.blank();
-		const { held, ...back } = (takeAside(rules.kind) ?? {}) as Partial<Aside<T>>;
+		const { kept, held, ...back } = (takeAside(rules.kind) ?? {}) as Partial<Aside<T>>;
 		Object.assign(this, back);
+		if (back.now) {
+			// The last words may not be in the draft yet, and it may have been erased or changed in the meantime.
+			if (kept) this.write(held ?? null);
+			return;
+		}
 		let draft: Draft | null;
 		try {
 			draft = readDraft(rules.kind);
@@ -96,17 +103,10 @@ export class Work<T extends Form> {
 			// Without storage there are no drafts either.
 			return;
 		}
-		if (!draft) return;
-		if (!back.now) {
-			try {
-				this.take(draft);
-			} catch (e) {
-				this.error = say(e);
-			}
-		} else if (draft.mark === held?.mark) {
-			this.held = held;
-			this.draft = 'saved';
-			this.inDraft = this.text(this.own ?? this.now);
+		try {
+			if (draft) this.take(draft);
+		} catch (e) {
+			this.error = say(e);
 		}
 	}
 
@@ -130,9 +130,14 @@ export class Work<T extends Form> {
 		return this.isBlank(this.own ?? this.now) && (!this.own || this.untouched);
 	}
 
+	/** What a draft has of this work: nothing of an empty form. */
+	private drafted(work: T) {
+		return this.isBlank(work) ? '' : this.text(work);
+	}
+
 	private isKept(work: T) {
-		const text = this.text(work);
-		return this.isBlank(work) || text === this.inFile || text === this.inDraft;
+		const text = this.drafted(work);
+		return !text || text === this.inFile || text === this.inDraft;
 	}
 
 	get sampled(): boolean {
@@ -248,7 +253,8 @@ export class Work<T extends Form> {
 	/** To call after every change. A sample that's typed over becomes the person's own work, unless they had some. */
 	changed() {
 		if (this.own && !this.untouched && this.isBlank(this.own)) this.own = undefined;
-		if (this.draft === 'off' || this.own || this.text(this.now) === this.inDraft) return;
+		if (this.draft === 'off' || this.own) return;
+		if (this.draft === 'saved' && this.drafted(this.now) === this.inDraft) return;
 		clearTimeout(this.timer);
 		this.draft = 'saving';
 		this.timer = setTimeout(() => this.flush(), 400);
@@ -264,28 +270,33 @@ export class Work<T extends Form> {
 				return this.off();
 			}
 			const other = readDraft(this.rules.kind);
+			// An empty one is another tab's too, and goes on with what's here.
+			if (!other?.text) return this.write(other);
 			// Kept in another tab since this page opened. With nothing here to lose, it opens as on a new visit.
-			if (other && (this.empty || (!this.own && other.text === this.text(this.now))))
-				return this.take(other);
-			if (other && !replace()) return this.off();
-			if (other) removeDraft(this.rules.kind);
-			this.held = null;
-			this.draft = 'saving';
-			this.flush();
+			if (this.empty || (!this.own && other.text === this.text(this.now))) return this.take(other);
+			if (!replace()) return this.off();
+			removeDraft(this.rules.kind);
+			this.write(null);
 		} catch (e) {
 			this.fail(e);
 		}
+	}
+
+	/** Goes on with a draft, or starts one. */
+	private write(held: Held | null) {
+		this.held = held;
+		this.draft = 'saving';
+		this.flush();
 	}
 
 	/** Writes the draft now, as when the page is about to go. */
 	flush() {
 		clearTimeout(this.timer);
 		if (this.draft !== 'saving') return;
-		const work = this.own ?? this.now;
-		const text = this.text(work);
+		const text = this.drafted(this.own ?? this.now);
 		try {
-			const held = writeDraft(this.rules.kind, this.isBlank(work) ? null : text, this.held);
-			if (held === undefined) return this.stop();
+			const held = writeDraft(this.rules.kind, text, this.held);
+			if (!held) return this.stop();
 			this.held = held;
 			this.inDraft = text;
 			this.draft = 'saved';
@@ -297,11 +308,13 @@ export class Work<T extends Form> {
 
 	private take({ line, mark, text }: Draft) {
 		const { kind, read } = this.rules;
-		this.now = read(openWork(kind, text));
+		if (text) {
+			this.now = read(openWork(kind, text));
+			this.own = this.removed = this.undo = undefined;
+		}
 		this.held = { line, mark };
-		this.inDraft = this.text(this.now);
+		this.inDraft = this.drafted(this.now);
 		this.draft = 'saved';
-		this.own = this.removed = this.undo = undefined;
 	}
 
 	private off() {
@@ -319,7 +332,7 @@ export class Work<T extends Form> {
 	/** Another tab has changed or deleted the draft. */
 	private stop() {
 		this.off();
-		this.notice = readDraft(this.rules.kind)
+		this.notice = readDraft(this.rules.kind)?.text
 			? uiLabel('The draft was changed in another tab, so this one is no longer kept.')
 			: uiLabel('The draft was deleted in another tab, so this one is no longer kept.');
 	}
@@ -329,7 +342,14 @@ export class Work<T extends Form> {
 		if (this.draft === 'off' || !isDraft(this.rules.kind, event)) return;
 		const draft = readDraft(this.rules.kind);
 		if (draft?.mark === this.held?.mark) return;
-		if (draft?.line !== this.held?.line || this.own || this.text(this.now) !== this.inDraft)
+		const text = this.drafted(this.now);
+		// Clearing the form there doesn't clear it here.
+		if (
+			draft?.line !== this.held?.line ||
+			this.own ||
+			text !== this.inDraft ||
+			(text && !draft?.text)
+		)
 			return this.stop();
 		try {
 			this.take(draft!);
@@ -341,7 +361,12 @@ export class Work<T extends Form> {
 	/** Keeps everything in memory for coming back from the next page. */
 	setAside() {
 		this.flush();
-		setAside(this.rules.kind, { ...this.state(), held: this.held } satisfies Aside<T>);
+		const { held, draft } = this;
+		setAside(this.rules.kind, {
+			...this.state(),
+			kept: draft !== 'off',
+			held
+		} satisfies Aside<T>);
 	}
 
 	/** The next page didn't open after all. */

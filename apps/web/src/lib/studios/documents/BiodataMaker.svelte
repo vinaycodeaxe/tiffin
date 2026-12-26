@@ -73,6 +73,14 @@
 
 	/** Words at the top: none, some from the list or the person's own. */
 	let own = $state(false);
+	/** Their own, while others are chosen. */
+	let words = '';
+	$effect.pre(() => {
+		// They belong to the form that's open.
+		void work.now;
+		own = false;
+		words = '';
+	});
 	const chosen = $derived(
 		own || (now.opening && !openings.includes(now.opening)) ? 'own' : now.opening
 	);
@@ -130,7 +138,8 @@
 
 {#snippet gap(list: unknown[], at: number)}
 	{#if work.removed?.list === list && Math.min(work.removed.at, list.length) === at}
-		<Removed name={work.removed.name} onundo={restore} />
+		<!-- Each is a new one, as it takes the focus. -->
+		{#key work.removed}<Removed name={work.removed.name} onundo={restore} />{/key}
 	{/if}
 {/snippet}
 
@@ -160,13 +169,14 @@
 					value={chosen}
 					onchange={async (e) => {
 						const { value } = e.currentTarget;
+						if (chosen === 'own') words = now.opening;
 						own = value === 'own';
-						now.opening = own ? '' : value;
+						now.opening = own ? words : value;
 						if (own) await focus('opening');
 					}}
 				>
 					<option value="">{tr('None')}</option>
-					{#each openings as words (words)}<option value={words}>{words}</option>{/each}
+					{#each openings as usual (usual)}<option value={usual}>{usual}</option>{/each}
 					<option value="own">{tr('Your own words')}</option>
 				</select>
 			</label>

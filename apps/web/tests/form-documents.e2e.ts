@@ -72,8 +72,8 @@ test('a resume goes from the form to a PDF, a Word file, the checker and back @s
 		]
 	});
 
-	// The checker gets this PDF, and Back brings the form as it was.
-	await button(page, 'Resume readability checker').click();
+	// The checker gets this PDF, and Back brings the form as it was, also after a double click.
+	await button(page, 'Resume readability checker').dblclick();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Resume readability checker');
 	// A phone starts with the page itself, so the text may be a tap away.
 	await expect(page.getByText('ravi@example.com').first()).toBeAttached();
@@ -86,12 +86,15 @@ test('a resume goes from the form to a PDF, a Word file, the checker and back @s
 	const { paragraphs } = await readWord(new Blob([new Uint8Array(word.data)]));
 	expect(paragraphs).toEqual(expect.arrayContaining(['Title: Ravi Kumar', 'Point: Trained two']));
 
-	// Removing asks nothing, as it can be undone.
+	// Removing asks nothing, as it can be undone. The focus is on that, also after two neighbours.
 	await show(page, 'Edit');
 	await menu(page, 'Skills', 'Remove');
-	await expect(button(page, 'Skills')).toHaveCount(0);
-	await button(page, 'Undo').click();
-	await expect(button(page, 'Skills')).toBeFocused();
+	await expect(button(page, 'Undo')).toBeFocused();
+	await menu(page, 'Work experience', 'Remove');
+	await expect(button(page, 'Work experience')).toHaveCount(0);
+	await expect(button(page, 'Undo')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(button(page, 'Work experience')).toBeFocused();
 
 	let asked = '';
 	page.once('dialog', (dialog) => {
