@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 // Puts dates in build/sitemap.xml just before a deployment, for the pages whose own words are new (src/lib/page-dates.ts).
 // The live sitemap is the only record of what each page said and since when, so it's asked for several times. If it can't be
-// read, pages have no dates until their words change again: a wrong date would be worse, and it's no reason not to deploy.
+// read, or has no such record, pages have no dates until their words change again: a wrong date would be worse, and it's no
+// reason not to deploy.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { siteUrl } from '../site.config.js';
 import { readPageDates, withPageDates } from '../src/lib/page-dates.ts';
 
 const built = new URL('../build/sitemap.xml', import.meta.url);
-// The site has no such record before the first deployment with this script. After it, delete this file.
-const first = new URL('first-page-dates.json', import.meta.url);
 
 async function liveSitemap() {
 	for (let wait = 5000; ; wait += 5000) {
@@ -31,9 +30,7 @@ async function liveSitemap() {
 
 try {
 	const known = readPageDates(await liveSitemap());
-	if (!known.size)
-		for (const [path, [words, date]] of Object.entries(JSON.parse(readFileSync(first, 'utf8'))))
-			known.set(siteUrl + path, { words, date });
+	if (!known.size) throw new Error('The live one has no record of what its pages said');
 	const sitemap = withPageDates(
 		readFileSync(built, 'utf8'),
 		known,
