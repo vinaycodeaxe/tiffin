@@ -125,6 +125,8 @@ export interface Biodata {
 }
 
 export const BIODATA_LIMITS = { opening: 120, heading: 80, label: 60, value: 1500, groups: 12, fields: 40 };
+/** A longer name stays in its row, as the large one at the top has to fit on the page. */
+const LARGE_NAME = 100;
 /** The most a biodata can hold: about ten pages. */
 export const BIODATA_LENGTH = 20_000;
 
@@ -227,7 +229,7 @@ export interface PrintedRow {
 export interface PrintedBiodata {
 	opening: string;
 	heading: string;
-	/** Set large at the top. It's the Name field, as long as that comes first and keeps its label. */
+	/** Set large at the top. It's the Name field, as long as that comes first, keeps its label and isn't very long. */
 	name: string;
 	groups: { heading: string; rows: PrintedRow[] }[];
 }
@@ -235,7 +237,7 @@ export interface PrintedBiodata {
 export function printedBiodata(biodata: Biodata, { line, lines }: Cleaner = cleaner()): PrintedBiodata {
 	const shown = biodata.groups.filter((group) => !group.hidden);
 	const first = shown[0]?.fields.find((field) => lines(field.value).length);
-	const lead = first?.key === 'name' && first.label === fieldName('name', biodata.language) ? first : undefined;
+	const lead = first?.key === 'name' && first.label === fieldName('name', biodata.language) && line(first.value).length <= LARGE_NAME ? first : undefined;
 	return {
 		opening: line(biodata.opening),
 		heading: line(biodata.heading),

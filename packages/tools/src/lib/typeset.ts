@@ -277,6 +277,7 @@ export function rowLines(fonts: Measure, items: Span[], type: Type, mark: Span, 
 	const lines: { span: Span; parts: Line['parts']; width: number; x: number }[][] = [];
 	let x = 0;
 	for (const span of items) {
+		if (!span.text.trim()) continue;
 		const whole = set(span);
 		// Longer than a line, so it's cut like any other text.
 		const pieces = whole.width > width ? breakLines(fonts, [span], type, width) : [whole];
@@ -325,7 +326,7 @@ export class Flow {
 	add(strip: Pick<Strip, 'height' | 'marks'> & Partial<Strip>): void {
 		const gap = this.strips.length ? this.gap : 0;
 		this.gap = 0;
-		this.strips.push({ gap, role: 'Artifact', id: this.id(), keep: false, ...strip });
+		this.strips.push({ gap, role: 'Artifact', id: strip.id ?? this.id(), keep: false, ...strip });
 		this.height += gap + strip.height;
 	}
 
@@ -419,7 +420,10 @@ export interface Placed {
 	y: number;
 }
 
-/** Cuts a column into pages. `room` is the height a page has for it. A heading goes with what follows it. */
+/**
+ * Cuts a column into pages. `room` is the height a page has for it. A heading goes with what follows it. A page with
+ * less room than the next one stays empty when what belongs together doesn't fit there.
+ */
 export function paginate(strips: Strip[], room: (page: number) => number): Placed[][] {
 	const pages: Placed[][] = [];
 	for (let start = 0; start < strips.length; ) {
@@ -435,10 +439,15 @@ export function paginate(strips: Strip[], room: (page: number) => number): Place
 			y = top + strip.height;
 			end++;
 		}
-		if (end < strips.length) {
+		const full = y > most + 0.01;
+		if (end < strips.length || full) {
 			let cut = end;
 			while (cut > start && strips[cut - 1]!.keep) cut--;
-			// Unless that leaves nothing: more is tied together than a page holds.
+			if ((cut === start || full) && room(pages.length + 1) > most + 0.01) {
+				pages.push([]);
+				continue;
+			}
+			// Unless that leaves nothing: more is tied together than any page holds.
 			if (cut > start) {
 				page.length = cut - start;
 				end = cut;

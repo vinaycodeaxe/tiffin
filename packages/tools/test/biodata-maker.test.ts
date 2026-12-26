@@ -5,8 +5,9 @@ import {
 	translateBiodata, type Biodata, type FieldKey
 } from '../src/lib/biodata';
 import { biodataDocx } from '../src/lib/biodata-docx';
+import { archSide } from '../src/lib/biodata-art';
 import { BIODATA_FACES, layoutBiodata, type BiodataLook } from '../src/lib/biodata-pages';
-import { documentPdf, layoutFonts, loadDocumentFonts, unprintable } from '../src/lib/document-pdf';
+import { documentPdf, everyUse, layoutFonts, loadDocumentFonts, unprintable } from '../src/lib/document-pdf';
 import { colourOf, documentPapers } from '../src/lib/document-text';
 import { openWork, saveWork } from '../src/lib/work-file';
 import { misplaced, readPdf, readWord } from './document-reading';
@@ -19,7 +20,7 @@ async function make(biodata: Biodata, more: Partial<BiodataLook> = {}) {
 	const hindi = biodata.language === 'hi';
 	const look: BiodataLook = { design: biodata.design, colour: colourOf(biodata.colour), ...documentPapers[biodata.paper], photo: true, tall: hindi, ...more };
 	const fonts = await layoutFonts(ctx());
-	await loadDocumentFonts(fonts, biodataTexts(biodata), BIODATA_FACES);
+	await loadDocumentFonts(fonts, everyUse(biodataTexts(biodata), BIODATA_FACES));
 	const printed = printedBiodata(biodata);
 	const layout = layoutBiodata(printed, look, fonts, biodata.onePage);
 	const photo = look.photo ? { photo: { jpeg: JPEG, alt: 'Photo' } } : {};
@@ -74,7 +75,7 @@ describe('a new biodata', () => {
 	});
 });
 
-describe('biodata pages', () => {
+describe('biodata pages', { timeout: 30_000 }, () => {
 	it.each(designs.flatMap((design) => biodataLanguages.map((language) => [design, language] as const)))('%s in %s: one page of real text, with each label by its value', async (design, language) => {
 		const biodata = { ...sampleBiodata(blankBiodata('a4', language), ''), design, opening: openings[9]! };
 		const { pages, pdf } = await make(biodata);
@@ -99,6 +100,44 @@ describe('biodata pages', () => {
 		expect(rows.length).toBeGreaterThan(1);
 	});
 
+	it('keeps a very long name in its row, where it can go on over the pages', async () => {
+		const biodata = { ...sampleBiodata(blankBiodata(), ''), onePage: false };
+		const name = Array.from({ length: 150 }, (_, i) => `name${i}`).join(' ');
+		field(biodata, 'name').value = name;
+		for (const design of designs) {
+			const { pages, pdf } = await make({ ...biodata, design });
+			expect(misplaced(pages, 40), design).toEqual([]);
+			expect((await readPdf(await pdf())).tagged.join(' '), design).toContain(name);
+		}
+	});
+
+	it('starts lower under the arch when a line is too long for its point, in Word too', async () => {
+		const set = async (change: (biodata: Biodata) => void, photo = false) => {
+			const biodata: Biodata = { ...sampleBiodata(blankBiodata(), ''), design: 'arch' };
+			change(biodata);
+			const { pages, word } = await make(biodata, { photo });
+			const lines = pages[0]!.groups.flatMap((group) => (group.role === 'Artifact' ? [] : group.marks.flatMap((mark) => (mark.kind === 'text' ? [mark] : []))));
+			for (const { text, x, y, width, size } of lines) {
+				// The top of the capitals.
+				const side = archSide(pages[0]!.width, y - size * 0.65) - 1;
+				expect(Math.min(x, pages[0]!.width - x - width), text).toBeGreaterThan(side);
+			}
+			const start = Number(/<w:spacing [^>]*w:line="(\d+)" w:lineRule="exact"/.exec((await readWord(await word())).document)![1]) / 20;
+			return { y: Math.round(lines[0]!.y), start };
+		};
+		const usual = await set(() => {});
+		const long = await set((biodata) => (field(biodata, 'name').value = 'Lakshmi Venkata Subrahmanyam'));
+		expect(long.y - usual.y).toBeGreaterThan(20);
+		expect(long.start - usual.start).toBeCloseTo(long.y - usual.y, 0);
+		await set((biodata) => (biodata.opening = 'With the blessings of our parents and all our grandparents'), true);
+		// Without a name or a title, the first rows are up there.
+		await set((biodata) => {
+			biodata.heading = '';
+			biodata.groups[0]!.fields.shift();
+			field(biodata, 'birthDate').value = 'A long answer '.repeat(12);
+		});
+	});
+
 	it('leaves out empty and hidden parts, and has one page even with nothing in it', async () => {
 		const biodata = sampleBiodata(blankBiodata(), '');
 		biodata.groups[2]!.hidden = true;
@@ -114,7 +153,7 @@ describe('biodata pages', () => {
 			const biodata = sampleBiodata(blankBiodata(), '');
 			field(biodata, 'homeTown').value = value;
 			const { fonts, pdf } = await make(biodata);
-			const { problem, symbols } = unprintable(fonts, biodataTexts(biodata));
+			const { problem, symbols } = unprintable(fonts, everyUse(biodataTexts(biodata), BIODATA_FACES));
 			return problem ? renderMessage(problem) : [...symbols, ...(await readPdf(await pdf())).tagged.filter((line) => line.startsWith('P: Home town'))].join(' ');
 		};
 		for (const town of ['અમદાવાદ, ગુજરાત', 'মালদহ', 'ਅੰਮ੍ਰਿਤਸਰ', 'కాకినాడ', 'ಮೈಸೂರು', 'തൃശ്ശൂർ', 'கோயம்புத்தூர்', 'ଭୁବନେଶ୍ୱର']) expect(await read(town)).toBe(`P: Home town: ${town}`);
@@ -130,6 +169,10 @@ describe('a biodata as a Word file', () => {
 		expect(paragraphs.map((line) => line.replace(/^Text: \t/, 'Text: '))).toContain('Text: जन्म तिथि:\t14 मार्च 1998');
 		expect(part('word/styles.xml')).toContain('w:bidi="hi-IN"');
 		expect(document).toContain('<w:pgSz w:w="11906" w:h="16838"');
+		const only = { ...sampleBiodata(blankBiodata(), ''), design };
+		for (const f of only.groups.flatMap((g) => g.fields)) if (f.key !== 'name') f.value = '';
+		// The photo is there without a row to stand beside.
+		expect((await readWord(await (await make(only)).word())).document).toContain('<pic:pic');
 		for (const [spacing] of `${document}${part('word/styles.xml')}`.matchAll(/<w:spacing [^>]*w:line=[^>]*>/g)) expect(spacing).toContain('w:lineRule');
 		// The border is on every page, behind the text and out of the way of typing.
 		expect(names.filter((name) => name.endsWith('.svg')).length).toBe({ leaves: 1, arch: 2, weave: 1, plain: 0 }[design]);

@@ -1,3 +1,4 @@
+import { PDFArray, PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { strFromU8, unzipSync } from 'fflate';
 import type { SetPage } from '../src/lib/typeset';
 import { insidePdf } from './helpers';
@@ -35,6 +36,29 @@ export async function readPdf(data: Uint8Array) {
 	const inside = await insidePdf(data);
 	const all = (pattern: RegExp) => [...new Set([...inside.matchAll(pattern)].map((match) => match[1]!))].sort();
 	return { pages, tagged, links: [...new Set(links)], title: (info as { Title?: string }).Title, fonts: all(/\/BaseFont \/([\w+-]+)/g), languages: all(/\/Lang \(([^)]*)\)/g) };
+}
+
+/** Where a link can be pressed, line by line: from and to, in points from the left. */
+export async function pressable(data: Uint8Array, address: string): Promise<{ page: number; x: number; end: number; y: number }[]> {
+	const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+	const task = getDocument({ data: data.slice(), useSystemFonts: false });
+	const doc = await task.promise;
+	const out = [];
+	for (let i = 1; i <= doc.numPages; i++)
+		for (const { unsafeUrl, rect } of (await (await doc.getPage(i)).getAnnotations()) as { unsafeUrl?: string; rect: number[] }[])
+			if (unsafeUrl === address) out.push({ page: i, x: rect[0]!, end: rect[2]!, y: rect[1]! });
+	await task.destroy();
+	return out;
+}
+
+/** How many points each list has, by the PDF's tags. */
+export async function listLengths(data: Uint8Array): Promise<number[]> {
+	const doc = await PDFDocument.load(data);
+	return doc.context.enumerateIndirectObjects().flatMap(([, object]) => {
+		if (!(object instanceof PDFDict) || String(object.get(PDFName.of('S'))) !== '/L') return [];
+		const kids = object.get(PDFName.of('K'));
+		return [kids instanceof PDFArray ? kids.size() : 1];
+	});
 }
 
 /** The parts of a Word file, and its paragraphs as “style: text”. */

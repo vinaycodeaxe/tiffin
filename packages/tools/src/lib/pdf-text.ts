@@ -87,6 +87,11 @@ export interface TextFontsOptions {
 	bold?: boolean;
 	/** 'auto' (default): the standard fonts when they can write every text, else shaped text. */
 	mode?: 'auto' | 'standard' | 'shaped';
+	/**
+	 * Shaped fonts only: typefaces that stand in for the letters or the signs a typeface lacks, in this order. The same
+	 * text then always gets the same fonts. Without these, any font that happens to be loaded stands in.
+	 */
+	standIns?: Partial<Record<LatinFamily, { letters: LatinFamily[]; signs: LatinFamily[] }>>;
 }
 
 /**

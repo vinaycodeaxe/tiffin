@@ -2,7 +2,7 @@
 import type { IParagraphOptions, IRunOptions, Paragraph, Table } from 'docx';
 import type { PrintedBiodata, PrintedRow } from './biodata';
 import { borderArt } from './biodata-art';
-import { biodataSizes, MUTED, RATIO, rowStyle, type BiodataLook } from './biodata-pages';
+import { archTop, biodataSizes, MUTED, RATIO, rowStyle, type BiodataLook } from './biodata-pages';
 import {
 	halves, loadDocx, pageArt, pageNumbers, photoRun, sideBySide, singleLines, twips, wordColour, wordFile, wordFont, wordRuns, wordTab, type PaintPng, type WordPhoto
 } from './document-docx';
@@ -72,6 +72,7 @@ export async function biodataDocx(biodata: PrintedBiodata, o: BiodataWord, fonts
 		if (photo && design === 'arch') children.push(new d.Paragraph({ alignment, spacing: { before: twips(opening.length ? 6 : 0), after: twips(4) }, children: [picture()] }));
 		children.push(...titles);
 	}
+	if (photo && design === 'leaves' && !biodata.groups.length) children.push(new d.Paragraph({ children: [picture({ left: width - sizes.photo * RATIO, top: 4, gap: 20 })] }));
 	const top = children.length > 0;
 	biodata.groups.forEach((group, g) => {
 		// The photo floats at the right of the first rows.
@@ -91,7 +92,7 @@ export async function biodataDocx(biodata: PrintedBiodata, o: BiodataWord, fonts
 	};
 	const [front, rest] = design === 'arch' ? await Promise.all([art(true), art(false)]) : [undefined, await art(true)];
 	// Under the arch the text starts lower than on the other pages.
-	if (front) children.unshift(new d.Paragraph({ spacing: { before: 0, after: 0, line: twips(sizes.top - sizes.next), lineRule: d.LineRuleType.EXACT }, children: [] }));
+	if (front) children.unshift(new d.Paragraph({ spacing: { before: 0, after: 0, line: twips(archTop(biodata, look, fonts, tight) - sizes.next), lineRule: d.LineRuleType.EXACT }, children: [] }));
 	return wordFile(d, {
 		title: o.title, author: biodata.name || 'Tiffin', language: o.language, width: look.width, height: look.height,
 		margins: { left: sizes.side, right: sizes.side, top: sizes.next, bottom: sizes.bottom }, number: 12,

@@ -1,4 +1,4 @@
-import type { TFile, UiMessage } from '@tiffin/core';
+import { ToolError, type TFile, type UiMessage } from '@tiffin/core';
 import type { Face } from '@tiffin/tools/lib/document-pdf';
 import { withRegion } from '@tiffin/tools/lib/document-text';
 import type { PdfTextFonts } from '@tiffin/tools/lib/pdf-text';
@@ -67,8 +67,9 @@ export class Sheets<T extends Form> {
 		this.fonts ??= lib.layoutFonts({ assetUrl });
 		this.fonts.catch(() => (this.fonts = undefined));
 		const fonts = await this.fonts;
-		await lib.loadDocumentFonts(fonts, texts, faces);
-		return { fonts, ...lib.unprintable(fonts, texts) };
+		const uses = lib.everyUse(texts, faces);
+		await lib.loadDocumentFonts(fonts, uses);
+		return { fonts, ...lib.unprintable(fonts, uses) };
 	};
 
 	/** Shows this work, unless `current` says that something newer is on its way. */
@@ -92,7 +93,8 @@ export class Sheets<T extends Form> {
 	/** A file of the work, laid out afresh so that it has the last word typed. */
 	async save(work: T, as: SaveAs, page = 0): Promise<TFile> {
 		const laid = await this.lay(work, this.prepare);
-		const { pages, title, language, script, alt, name } = laid;
+		const { pages, title, language, script, alt, name, problem } = laid;
+		if (problem) throw new ToolError(problem);
 		const photo = work.photo ? { jpeg: photoBytes(work.photo), alt } : undefined;
 		if (as === 'pdf') {
 			const { documentPdf } = await import('@tiffin/tools/lib/document-pdf');

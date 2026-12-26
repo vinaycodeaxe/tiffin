@@ -1,14 +1,16 @@
 import { renderMessage } from '@tiffin/core';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { cleaner, colourOf, documentPapers, type DocumentPaper } from '../src/lib/document-text';
-import { documentPdf, layoutFonts, loadDocumentFonts, unprintable } from '../src/lib/document-pdf';
+import { documentPdf, everyUse, layoutFonts, loadDocumentFonts, pageFonts, unprintable } from '../src/lib/document-pdf';
 import {
 	blankResume, blankSection, printedResume, readResume, RESUME_LIMITS, resumeDesigns, resumeHeadings, resumeTexts, sampleResume, translateHeadings, type Resume
 } from '../src/lib/resume';
 import { resumeDocx } from '../src/lib/resume-docx';
 import { layoutResume, RESUME_FACE, type ResumeLook } from '../src/lib/resume-pages';
+import { textsOf } from '../src/lib/typeset';
 import { openWork, saveWork } from '../src/lib/work-file';
-import { misplaced, readPdf, readWord } from './document-reading';
+import { listLengths, misplaced, pressable, readPdf, readWord } from './document-reading';
 import { ctx } from './helpers';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0xff, 0xc0, 0, 17, 8, 3, 42, 2, 118, 3, 1, 34, 0, 2, 17, 1, 3, 17, 1, 0xff, 0xd9]);
@@ -16,9 +18,9 @@ const designs = resumeDesigns.map((d) => d.id);
 
 async function make(resume: Resume, more: Partial<ResumeLook> & { paper?: DocumentPaper; onePage?: boolean } = {}) {
 	const { paper = 'a4', onePage = false, ...rest } = more;
-	const look: ResumeLook = { design: 'plain', colour: colourOf('blue'), ...documentPapers[paper], contact: 'Contact', photo: false, ...rest };
+	const look: ResumeLook = { design: 'plain', colour: colourOf('blue'), ...documentPapers[paper], contact: resumeHeadings.en.contact, photo: false, ...rest };
 	const fonts = await layoutFonts(ctx());
-	await loadDocumentFonts(fonts, [...resumeTexts(resume), look.contact], [RESUME_FACE[look.design]]);
+	await loadDocumentFonts(fonts, everyUse([...resumeTexts(resume), look.contact], [RESUME_FACE[look.design]]));
 	const printed = printedResume(resume);
 	const layout = layoutResume(printed, look, fonts, onePage);
 	return {
@@ -66,10 +68,17 @@ describe('what a resume prints', () => {
 		const skills = resume.sections.find((s) => s.kind === 'skills')!;
 		skills.text = 'Tools: Excel，Tally、SQL، Word; R';
 		const fonts = await layoutFonts(ctx());
-		await loadDocumentFonts(fonts, resumeTexts(resume), [RESUME_FACE.plain]);
-		const { lost, symbols } = unprintable(fonts, resumeTexts(resume));
+		const uses = everyUse(resumeTexts(resume), [RESUME_FACE.plain]);
+		await loadDocumentFonts(fonts, uses);
+		const { lost, symbols } = unprintable(fonts, uses);
 		expect(symbols).toEqual([]);
 		expect(printedResume(resume, cleaner(lost)).sections.find((s) => s.kind === 'skills')!.items).toEqual([{ label: 'Tools', items: ['Excel', 'Tally', 'SQL', 'Word', 'R'] }]);
+	});
+
+	it('leaves out an address that has only been started', () => {
+		const resume = { ...blankResume(), phone: '+91 98765 43210', links: 'https://\nwww.\n/' };
+		resume.sections.find((s) => s.kind === 'projects')!.entries[0]!.link = 'https://';
+		expect(printedResume(resume)).toMatchObject({ contacts: [{ text: '+91 98765 43210' }], sections: [] });
 	});
 
 	it('changes the usual headings with the language, and leaves the person’s own', () => {
@@ -80,7 +89,7 @@ describe('what a resume prints', () => {
 	});
 });
 
-describe('resume pages', () => {
+describe('resume pages', { timeout: 30_000 }, () => {
 	it.each(designs)('%s: saves real text in reading order, with headings, links and its own fonts', async (design) => {
 		const { pages, pdf } = await make(sample(), { design, photo: true });
 		expect(pages).toHaveLength(1);
@@ -95,7 +104,7 @@ describe('resume pages', () => {
 		expect(tagged[1]).toBe('P: Operations manager');
 		const headings = tagged.filter((line) => line.startsWith('H2')).map((line) => line.slice(4));
 		expect(headings).toEqual(design === 'columns'
-			? ['Contact', 'Professional summary', 'Work experience', 'Education', 'Projects', 'Skills', 'Certificates', 'Languages']
+			? ['Contact details', 'Professional summary', 'Work experience', 'Education', 'Projects', 'Skills', 'Certificates', 'Languages']
 			: ['Professional summary', 'Work experience', 'Education', 'Skills', 'Projects', 'Certificates', 'Languages']);
 		// A job, its dates and its points follow each other, also beside another column.
 		const job = tagged.findIndex((line) => /^H3: (Operations manager|Example Foods)/.test(line));
@@ -112,6 +121,71 @@ describe('resume pages', () => {
 		// Nothing is lost at a page break.
 		for (let i = 1; i <= 24; i++) expect(tagged.some((line) => line.includes(`Certificate ${i}`)), `certificate ${i}`).toBe(true);
 		expect(tagged.filter((line) => line.startsWith('LI: • A point')).length).toBe(44);
+	});
+
+	it.each(designs)('%s: prints every letter in the font it was measured in, so that no line gets longer', async (design) => {
+		const resume = sample();
+		resume.name = 'Adébáyọ̀ Đặng';
+		resume.sections[0]!.text = 'Руководитель отдела с восьмилетним опытом: склады, команды, отчёты. ₹12 lakh ↗ ① Διευθυντής λειτουργιών και αποθηκών. Quản lý vận hành ở Đà Nẵng, Ọ̀ṣun.';
+		const { pages } = await make(resume, { design });
+		const fonts = await pageFonts(await PDFDocument.create(), pages, ctx());
+		for (const mark of textsOf(pages)) {
+			// The space at the end of a line is only there for copying.
+			const widths = [mark.text, mark.text.trimEnd()].map((text) => Math.abs(fonts.measure(text, mark.size, mark) - mark.width));
+			expect(Math.min(...widths), mark.text).toBeLessThan(0.01);
+		}
+	});
+
+	it('keeps Greek and Cyrillic in a typeface of the same kind, and loads none for a sign such as ₹', async () => {
+		const read = async (design: ResumeLook['design'], name: string) => (await readPdf(await (await make({ ...sample(), name }, { design })).pdf())).fonts.join(' ');
+		expect(await read('classic', 'Иван Ωμέγα')).toMatch(/Tinos-Bold/);
+		expect(await read('classic', 'Иван Ωμέγα')).not.toMatch(/Arimo|Carlito/);
+		expect(await read('plain', 'Иван Ωμέγα')).not.toMatch(/Tinos|Caladea/);
+		expect(await read('classic', '₹2 crore')).toMatch(/Carlito-Bold/);
+		expect(await read('classic', '₹2 crore')).not.toMatch(/Tinos|Arimo/);
+	});
+
+	it('makes a link over two lines work on both, and only there', async () => {
+		const address = 'https://example.com/a-long-address/with-many-parts/and-more-of-them/until-it-needs-two-lines';
+		const resume = sample();
+		resume.sections[0]!.text = `This sentence is just long enough for the address after it: ${address} and some more words.`;
+		const { pages, pdf } = await make(resume);
+		const lines = pages.flatMap((page, i) => page.groups.flatMap((group) => group.marks.flatMap((mark) => (mark.kind === 'text' && mark.href === address ? [{ page: i + 1, x: mark.x, end: mark.x + mark.width }] : []))));
+		expect(lines.length).toBeGreaterThan(1);
+		const found = await pressable(await pdf(), address);
+		expect(found.map(({ page, x, end }) => ({ page, x: Math.round(x), end: Math.round(end) }))).toEqual(lines.map(({ page, x, end }) => ({ page, x: Math.round(x), end: Math.round(end) })));
+	});
+
+	it('prints the numbers people type, in the PDF and in Word', async () => {
+		const resume = sample();
+		const [job, other] = resume.sections.find((s) => s.kind === 'experience')!.entries;
+		job!.details = Array.from({ length: 11 }, (_, i) => `${i + 1}. Point`).join('\n');
+		other!.details = '3. Platz beim Landeswettbewerb\nJugend forscht';
+		const { pages, pdf, word } = await make(resume);
+		expect(misplaced(pages, 36)).toEqual([]);
+		const { tagged } = await readPdf(await pdf());
+		expect(tagged.filter((line) => line.startsWith('LI'))).toEqual([...Array.from({ length: 11 }, (_, i) => `LI: ${i + 1}. Point`), 'LI: • 3. Platz beim Landeswettbewerb', 'LI: • Jugend forscht']);
+		expect((await readWord(await word())).paragraphs).toEqual(expect.arrayContaining(['Text: 1.\tPoint', 'Text: 11.\tPoint', 'Point: 3. Platz beim Landeswettbewerb']));
+	});
+
+	it('keeps the points of each job in a list of their own, also over a page break beside another column', async () => {
+		for (const points of [6, 7, 8]) {
+			const resume = sample();
+			const jobs = resume.sections.find((s) => s.kind === 'experience')!;
+			jobs.entries = Array.from({ length: 7 }, (_, i) => ({ ...jobs.entries[0]!, id: `job${i}`, details: Array(points).fill('A point').join('\n') }));
+			const lengths = await listLengths(await (await make(resume, { design: 'columns' })).pdf());
+			// The three languages, and the jobs.
+			expect(lengths.sort(), `${points} points`).toEqual([3, ...Array<number>(7).fill(points)]);
+		}
+	});
+
+	it('never leaves a heading behind, however many contact details stand over it', async () => {
+		// Around where the list of links ends near the bottom, with a photo over it and without one.
+		for (const [from, photo] of [[29, true], [38, false]] as const)
+			for (let count = from; count < from + 6; count++) {
+				const { pages } = await make({ ...sample(), links: Array.from({ length: count }, (_, i) => `s${i}.in`).join('\n') }, { design: 'columns', photo });
+				expect(misplaced(pages, 24), `${count} links`).toEqual([]);
+			}
 	});
 
 	it('keeps to the page with more contact details than a column holds', async () => {
@@ -147,14 +221,21 @@ describe('resume pages', () => {
 	it('names letters it can’t print instead of printing boxes', async () => {
 		const problem = async (name: string) => {
 			const fonts = await layoutFonts(ctx());
-			await loadDocumentFonts(fonts, [name], [RESUME_FACE.classic]);
-			const { problem, symbols } = unprintable(fonts, [name]);
+			const uses = everyUse([name], [RESUME_FACE.classic]);
+			await loadDocumentFonts(fonts, uses);
+			const { problem, symbols } = unprintable(fonts, uses);
 			return problem ? renderMessage(problem) : symbols.join('');
 		};
-		expect(await problem('Ελένη Иван Łukasz தமிழ்')).toBe('');
+		expect(await problem('Ελένη Иван Łukasz தமிழ் ₹ ■')).toBe('');
+		expect(await problem('॥ Asha ॥')).toBe('');
 		expect(await problem('آشا ورما')).toContain('right to left');
 		expect(await problem('山田太郎')).toContain('山');
 		expect(await problem('Asha 🚀')).toBe('🚀');
+		// An accent is part of its letter, and a keycap of its number.
+		expect(await problem('Ọ̀ṣun Adébáyọ̀')).toBe('');
+		expect(await problem('Asha A⃞')).toBe('A⃞');
+		expect(await problem('Asha 1️⃣ 👩‍💻')).toBe('1️⃣👩‍💻');
+		expect(await problem('Asha ܐ̈')).not.toBe('');
 	});
 });
 
