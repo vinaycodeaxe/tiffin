@@ -109,8 +109,8 @@
 					</div>
 					<div>
 						<p class="title">
-							<span class="mouse">{tr('Drop or paste files here')}</span>
-							<span class="touch">{tr('Add your files')}</span>
+							<span class="with-mouse">{tr('Drop or paste files here')}</span>
+							<span class="with-touch">{tr('Add your files')}</span>
 						</p>
 						<p class="hint muted" role="status">
 							{busy ? tr('Preparing…') : tr("We'll suggest tools that fit.")}
@@ -332,18 +332,6 @@
 		font-size: var(--fs-20);
 		font-weight: 650;
 		letter-spacing: -0.02em;
-	}
-	/* Touch screens have nothing to drop. The page is made before anyone knows which one it is for. */
-	.touch {
-		display: none;
-	}
-	@media (hover: none) and (pointer: coarse) {
-		.mouse {
-			display: none;
-		}
-		.touch {
-			display: inline;
-		}
 	}
 	.hint {
 		font-size: var(--fs-14);

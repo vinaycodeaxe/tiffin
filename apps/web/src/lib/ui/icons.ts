@@ -26,7 +26,7 @@ export const icons = new Set(
 	music scissors film circle-dot mic captions cake landmark receipt-indian-rupee percent trending-up
 	ruler printer timer notebook-pen languages scroll-text image-upscale speech volume-2 scaling grid-2x2
 	palette app-window folder-lock package-open contrast clock calendar-clock file-code code receipt-text
-	presentation loader-pinwheel webcam zoom-in zoom-out maximize calendar-check vault pen-tool
+	presentation loader-pinwheel webcam zoom-in zoom-out maximize maximize-2 calendar-check vault pen-tool
 	messages-square expand gallery-vertical-end text-cursor-input panel-top bookmark disc-3
-	gallery-horizontal-end guitar waves redo-2 minus a-arrow-down a-arrow-up maximize-2`.split(/\s+/)
+	gallery-horizontal-end guitar waves redo-2 minus a-arrow-down a-arrow-up`.split(/\s+/)
 );
