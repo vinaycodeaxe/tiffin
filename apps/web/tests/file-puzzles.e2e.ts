@@ -26,29 +26,25 @@ test('browses local images by keyboard, zooms without resampling and clears the 
 	await expect(panel).toContainText('red.png · 128 × 96 px');
 	await page.keyboard.press('ArrowRight');
 	await expect(panel).toContainText('blue.png · 190 × 90 px');
-	const canvas = panel.locator('canvas');
+	const picture = panel.locator('.viewport img');
 	await panel.getByRole('button', { name: 'Zoom in' }).click();
 	await expect(panel).toContainText('200%');
 	expect(
-		await canvas.evaluate((c: HTMLCanvasElement) => [
-			c.width,
-			c.clientWidth,
-			...c.getContext('2d')!.getImageData(0, 0, 1, 1).data
-		])
-	).toEqual([190, 380, 0, 0, 255, 255]);
+		await picture.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.clientWidth])
+	).toEqual([190, 380]);
 	await accessibleStudio(page);
 	await page.keyboard.press('ArrowLeft');
 	await expect(panel).toContainText('red.png · 128 × 96 px · Fit');
 	await page.keyboard.press('ArrowRight');
-	await expect(canvas).toHaveAttribute('width', '190');
+	await expect(picture).toHaveJSProperty('naturalWidth', 190);
 	await panel.getByRole('button', { name: 'Next', exact: true }).click();
 	await expect(panel.getByRole('alert')).toContainText('Choose a still');
-	await expect(canvas).toHaveCount(0);
+	await expect(picture).toHaveCount(0);
 	await panel.getByRole('button', { name: 'Previous' }).click();
-	await expect(canvas).toHaveAttribute('width', '190');
+	await expect(picture).toHaveJSProperty('naturalWidth', 190);
 	await picker.setInputFiles(Array.from({ length: 41 }, () => red));
 	await expect(panel.getByRole('alert')).toContainText('40 images');
-	await expect(canvas).toHaveCount(0);
+	await expect(picture).toHaveCount(0);
 	await panel.getByRole('button', { name: 'Clear set' }).click();
 	await expect(panel).toHaveCount(0);
 });
@@ -267,10 +263,10 @@ test(
 		await page.goto('./');
 		await pick.setInputFiles([{ ...red, name: 'local-proof.png' }, red]);
 		await choose(main, 'Local image viewer');
-		await expect(page.locator('canvas[aria-label="local-proof.png"]')).toBeVisible();
+		await expect(page.getByRole('img', { name: 'local-proof.png' })).toBeVisible();
 		await page.reload();
 		await expect(page.getByText('Add images', { exact: true })).toBeVisible();
-		await expect(page.locator('.publishing canvas')).toHaveCount(0);
+		await expect(page.getByRole('img', { name: 'local-proof.png' })).toHaveCount(0);
 		await page.goto('./');
 		await pick.setInputFiles({ name: 'local-proof.gif', mimeType: 'image/gif', buffer: patches() });
 		await choose(main, 'GIF frame explorer');
@@ -344,7 +340,7 @@ test(
 			expect(readZip(await saveImage(page, 'Download all as ZIP'))).toHaveLength(5);
 			await page.goto('tools/local-image-viewer');
 			await page.locator('input[type=file]').setInputFiles(red);
-			await expect(page.locator('.publishing canvas')).toHaveAttribute('width', '128');
+			await expect(page.locator('.viewport img')).toHaveJSProperty('naturalWidth', 128);
 			await page.goto('tools/repetition-finder');
 			await page.getByLabel('Writing to review').fill('morning morning');
 			await page.getByRole('button', { name: 'Find repetitions' }).click();

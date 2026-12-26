@@ -169,6 +169,7 @@ test(
 		const active = await activeDownloads(page);
 		const oversized = pixelPng(1, 1, () => blue);
 		oversized.writeUInt32BE(30000, 16);
+		oversized.writeUInt32BE(30000, 20);
 		await pick(page).setInputFiles(pngFile('large.png', oversized));
 		await expect(page.getByRole('alert')).toContainText('too large');
 		await pick(page).setInputFiles(pngFile('bad.png', Buffer.from('not a picture')));

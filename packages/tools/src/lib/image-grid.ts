@@ -52,7 +52,7 @@ export function spriteAtlas(items: (Size & { name: string })[], limit: number, g
 	if (!width || !height || height > MAX_SIDE || width * height > maxPixels)
 		return { error: tr(
 			'The sheet must fit {MAX_SIDE} px per side and {value} megapixels. Change the width or gap, or remove some art.',
-			{ MAX_SIDE, value: maxPixels / 1e6 }
+			{ MAX_SIDE, value: Math.floor(maxPixels / 1e5) / 10 }
 		) } as const;
 	return { image: 'atlas.png', width, height, origin: 'top-left', unit: 'px', gap, sprites };
 }

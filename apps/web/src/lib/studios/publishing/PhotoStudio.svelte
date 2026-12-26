@@ -9,8 +9,12 @@
 	import Workspace from './Workspace.svelte';
 
 	let { takeFiles, accept }: Intake = $props();
-	const source = new StillSlot();
-	let format = $state<'png' | 'jpeg'>('png');
+	const source = new StillSlot({ need: 'download' });
+	let chosen = $state<'png' | 'jpeg'>();
+	/** A photo comes back in its own format, unless the person wants another. */
+	const format = $derived(chosen ?? (source.file?.type === 'image/jpeg' ? 'jpeg' : 'png'));
+	/** The file has more pixels than the preview. */
+	const larger = $derived((source.used?.width ?? 0) > (source.image?.width ?? 0));
 
 	onMount(() => {
 		const files = takeFiles();
@@ -26,7 +30,7 @@
 			{tr('{value}. Replacing or clearing the photo also clears your edits.', { value: limits() })}
 		</p>
 		{#key source.image}
-			<PhotoEditor image={source.image} {format} />
+			<PhotoEditor {source} image={source.image} {format} />
 		{/key}
 	{/if}
 	<!-- Hidden, not removed: a saved format applies once, not again with every photo. -->
@@ -35,15 +39,17 @@
 			<div class="row">
 				<label>
 					{tr('Flattened format')}
-					<select class="input" bind:value={format}>
+					<select class="input" bind:value={() => format, (value) => (chosen = value)}>
 						<option value="png">{tr('PNG · lossless')}</option>
 						<option value="jpeg">{tr('JPEG · smaller')}</option>
 					</select>
 				</label>
 				<p class="hint">
-					{format === 'png'
-						? tr('Keep transparency and the exact preview pixels.')
-						: tr('White behind transparency. JPEG compression can change pixels.')}
+					{#if format === 'jpeg'}
+						{tr('White behind transparency. JPEG compression can change pixels.')}
+					{:else if !larger}
+						{tr('Keep transparency and the exact preview pixels.')}
+					{/if}
 				</p>
 			</div>
 			<ToolSettings
@@ -51,7 +57,7 @@
 				label={tr('the export format')}
 				values={{ format }}
 				onrestore={(s: SafeSettings) => {
-					if (s.format === 'png' || s.format === 'jpeg') format = s.format;
+					if (s.format === 'png' || s.format === 'jpeg') chosen = s.format;
 				}}
 			/>
 		</section>

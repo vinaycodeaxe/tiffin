@@ -442,6 +442,36 @@
 	.small {
 		font-size: var(--fs-12);
 	}
+	/* Columns as wide as their longest word. On a phone that doesn't fit, so each row is a short paragraph there. */
+	@media (min-width: 600px) {
+		table {
+			overflow-wrap: break-word;
+		}
+		td.mono a {
+			white-space: nowrap;
+		}
+	}
+	@media (max-width: 599px) {
+		thead {
+			display: none;
+		}
+		tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			column-gap: var(--s-3);
+			padding-block: 10px;
+			border-bottom: 1px solid var(--line);
+		}
+		th,
+		td {
+			padding: 0;
+			border: 0;
+		}
+		td:last-child {
+			flex-basis: 100%;
+		}
+	}
 	/* Touch screens: 44 px targets for the licence and source links. Rows centre their cells, so a row's
 	   text stays on one line with the taller links. */
 	@media (pointer: coarse) {

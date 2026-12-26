@@ -23,5 +23,5 @@ it('rejects complete over-budget sequences instead of dropping trailing frames',
 	expect(gifPlan(frames, 1024, phone)).toMatchObject({ error: expect.stringMatching(/megapixels/) });
 	expect(gifPlan(frames, 320, phone)).toMatchObject({ duration: 6400 });
 	expect(gifPlan([...frames, frame], 320, desktop)).toMatchObject({ error: expect.stringMatching(/32 frames/) });
-	expect(selectionError(2, 64_000_001)).toMatch(/64 MB/);
+	expect(selectionError(2, 500_000_001)).toMatch(/500 MB/);
 });
