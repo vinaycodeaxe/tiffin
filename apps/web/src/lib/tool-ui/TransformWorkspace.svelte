@@ -23,6 +23,7 @@
 		type UiMessage
 	} from '@tiffin/core';
 	import { sizeTarget, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
+	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
@@ -76,6 +77,8 @@
 	/** “More options” is open. */
 	let more = $state(false);
 	let output = $state<HTMLElement>();
+	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
+	let count = $state<HTMLElement>();
 
 	const reduce = $derived(combines(tool, params));
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
@@ -302,6 +305,7 @@
 		// Files that are still being read go too.
 		revision++;
 		empty();
+		void focusFile();
 	}
 
 	function empty() {
@@ -343,7 +347,7 @@
 			</p>
 		{/if}
 		{#if tool.ui === 'image-areas' && !files.length}
-			<div class="card inputs">
+			<div class="card inputs" {@attach holdFocus()}>
 				{#if reviewing}
 					<Button icon="trash" onclick={() => (reviewing = false)}>
 						{tr('Clear & return to batch tools')}
@@ -400,30 +404,34 @@
 					{tr('Could not open review. Open it once while online to save it for offline use.')}
 				</p>
 			{/await}
-		{:else if !files.length && tool.textInput}
-			<PasteText
-				bind:value={pasted}
-				placeholder={tr(tool.textInput.placeholder)}
-				accept={tool.accepts}
-				{onfiles}
-			/>
 		{:else if !files.length}
-			<DropZone
-				variant="hero"
-				step={1}
-				accept={tool.accepts}
-				multiple={tool.maxFiles !== 1}
-				paste
-				{onfiles}
-				alternate={tool.sample ? sampleButton : undefined}
-				title={reduce ? tr('Add the files to combine') : tr('Add your files')}
-			/>
-			<LoadFailed bind:error={sampleError} onretry={trySample} />
-			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
+			<div class="start" {@attach holdFocus(() => count)}>
+				{#if tool.textInput}
+					<PasteText
+						bind:value={pasted}
+						placeholder={tr(tool.textInput.placeholder)}
+						accept={tool.accepts}
+						{onfiles}
+					/>
+				{:else}
+					<DropZone
+						variant="hero"
+						step={1}
+						accept={tool.accepts}
+						multiple={tool.maxFiles !== 1}
+						paste
+						{onfiles}
+						alternate={tool.sample ? sampleButton : undefined}
+						title={reduce ? tr('Add the files to combine') : tr('Add your files')}
+					/>
+					<LoadFailed bind:error={sampleError} onretry={trySample} />
+					{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
+				{/if}
+			</div>
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
-					<strong class="files-h">
+					<strong class="files-h" tabindex="-1" bind:this={count}>
 						<span class="step-n" aria-hidden="true">1</span>
 						{sample
 							? tr('Sample')
@@ -448,13 +456,22 @@
 						: (i) => {
 								if (tool.privateWorkspace && files.length === 1) clearAll();
 								else files = files.filter((_, j) => j !== i);
+								// Not the next file's button: people would remove that one, too, without noticing.
+								void (files.length ? keepFocus(() => count, { preventScroll: true }) : focusFile());
 							}}
 					onmove={move}
 				/>
 				{#if zipSelection}
 					<p class="hint">{tr('Select all entries before adding another ZIP.')}</p>
 				{:else if !sample && files.length < (tool.maxFiles ?? Infinity)}
-					<DropZone variant="more" {onfiles} accept={tool.accepts} paste title={tr('Add more')} />
+					<DropZone
+						variant="more"
+						{onfiles}
+						accept={tool.accepts}
+						paste
+						title={tr('Add more')}
+						next={() => count}
+					/>
 				{/if}
 				{#if tool.camera}
 					<CameraButton
@@ -479,7 +496,7 @@
 		{/if}
 
 		{#if !privateMode && !sample && !zipSelection && shelfCandidates.length && !run.running}
-			<details class="shelf-pick">
+			<details class="shelf-pick" {@attach holdFocus(() => count)}>
 				<summary>
 					<Icon name="layers" size={16} />
 					{tr('Use files from your shelf ({count})', { count: shelfCandidates.length })}
@@ -636,6 +653,9 @@
 		display: grid;
 		gap: var(--s-4);
 		min-width: 0;
+	}
+	.start {
+		display: contents;
 	}
 	.inputs,
 	.options {

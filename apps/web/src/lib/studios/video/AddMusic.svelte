@@ -144,6 +144,7 @@
 		job.error = '';
 		settings = { ...MUSIC_DEFAULTS };
 		volume = undefined;
+		void focusFile();
 	}
 
 	onMount(() => {

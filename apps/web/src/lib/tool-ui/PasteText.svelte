@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { formatBytes } from '@tiffin/core';
+	import { keepFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 
@@ -18,8 +19,15 @@
 		onfiles
 	}: Props = $props();
 
+	let box = $state<HTMLTextAreaElement>();
 	const formats = '.txt · .md · .csv';
 	const bytes = $derived(new TextEncoder().encode(value).length);
+
+	function clear(e: MouseEvent) {
+		value = '';
+		// Only from a keyboard: on a phone, a tap would open the one on the screen.
+		if (!e.detail) void keepFocus(() => box);
+	}
 </script>
 
 <section class="card paste" aria-label={tr('Text input')}>
@@ -30,13 +38,20 @@
 		{#if value}
 			<span class="meta">
 				<span class="mono muted">{formatBytes(bytes)}</span>
-				<Button size="sm" variant="ghost" icon="trash" onclick={() => (value = '')}>
+				<Button size="sm" variant="ghost" icon="trash" onclick={clear}>
 					{tr('Clear')}
 				</Button>
 			</span>
 		{/if}
 	</header>
-	<textarea dir="auto" id="paste-text" class="input" bind:value {placeholder} rows="10"></textarea>
+	<textarea
+		dir="auto"
+		id="paste-text"
+		class="input"
+		bind:this={box}
+		bind:value
+		{placeholder}
+		rows="10"></textarea>
 	<DropZone {onfiles} {accept} title={tr('Or open a text file')} hint={formats} />
 </section>
 

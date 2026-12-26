@@ -17,6 +17,7 @@
 	import { fileTitle } from '@tiffin/tools/lib/names';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { fileError } from '#lib/files.js';
+	import { holdFocus } from '#lib/focus.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { link } from '#lib/paths.js';
 	import { decksKey, removeDeck, saveDeck, savedDecks, type Deck } from '#lib/stores/decks.js';
@@ -266,7 +267,7 @@
 						bind:value={text}
 						oninput={() => (status = '')}></textarea>
 				</label>
-				<div class="row between">
+				<div class="row between" {@attach holdFocus()}>
 					{#if !text}
 						<Button icon="play" onclick={() => (text = example)}>{tr('Try a sample')}</Button>
 					{/if}

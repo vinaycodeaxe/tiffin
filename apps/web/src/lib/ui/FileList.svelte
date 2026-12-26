@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { extOf, formatBytes, type TFile } from '@tiffin/core';
+	import { keepFocus } from '#lib/focus.js';
 	import FileThumb from './FileThumb.svelte';
 	import Icon from './Icon.svelte';
 
@@ -12,9 +13,24 @@
 	}
 	let { files, orderable = false, onremove, onmove }: Props = $props();
 	let dragging = $state<number | null>(null);
+	let list = $state<HTMLElement>();
+
+	/** A row loses its focus when it moves. At the end of the list, the other direction takes over. */
+	function move(from: number, to: number) {
+		onmove?.(from, to);
+		const pressed = to < from ? 0 : 1;
+		void keepFocus(() => {
+			const pair = list?.children[to]?.querySelectorAll<HTMLButtonElement>('button') ?? [];
+			return pair[pressed]?.disabled ? pair[1 - pressed] : pair[pressed];
+		});
+	}
+	/** One step for each press: a key that's held down would send the file back again. */
+	const once = (e: KeyboardEvent) => {
+		if (e.repeat && e.key === 'Enter') e.preventDefault();
+	};
 </script>
 
-<ol class="list" aria-label={tr('Selected files')}>
+<ol class="list" aria-label={tr('Selected files')} bind:this={list}>
 	{#each files as f, i (f)}
 		<li
 			class="row"
@@ -51,7 +67,8 @@
 					type="button"
 					aria-label={tr('Move {name} up', { name: f.name })}
 					disabled={i === 0}
-					onclick={() => onmove?.(i, i - 1)}
+					onkeydown={once}
+					onclick={() => move(i, i - 1)}
 				>
 					<Icon name="arrow-up" size={16} />
 				</button>
@@ -60,7 +77,8 @@
 					type="button"
 					aria-label={tr('Move {name} down', { name: f.name })}
 					disabled={i === files.length - 1}
-					onclick={() => onmove?.(i, i + 1)}
+					onkeydown={once}
+					onclick={() => move(i, i + 1)}
 				>
 					<Icon name="arrow-down" size={16} />
 				</button>

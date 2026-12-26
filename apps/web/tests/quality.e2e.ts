@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { sep } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { AZURE_PACKS, R2_PACKS, securityHeaders } from '../security.config.js';
 import { connectOrigins, packsUrl } from '../site.config.js';
 import { PACK_CACHE, SHELL_PREFIX } from '../src/lib/cache-names';
@@ -738,17 +738,21 @@ test('a tool starts with its file, then its own action leads and the keyboard st
 	await expect(lead).toBeFocused();
 });
 
+type Upload = ReturnType<typeof pdfFile>;
+
+async function chooseByKeyboard(button: Locator, files: Upload[]): Promise<void> {
+	const [chooser] = await Promise.all([
+		button.page().waitForEvent('filechooser'),
+		button.press('Enter')
+	]);
+	await chooser.setFiles(files);
+}
+
 test('the keyboard follows a file as it opens, and goes back to the file button after “Clear”', async ({
 	page
 }) => {
 	const button = (name: string) => page.getByRole('button', { name, exact: true });
-	const choose = async (name: string, file: ReturnType<typeof pdfFile>) => {
-		const [chooser] = await Promise.all([
-			page.waitForEvent('filechooser'),
-			button(name).press('Enter')
-		]);
-		await chooser.setFiles(file);
-	};
+	const choose = (name: string, file: Upload) => chooseByKeyboard(button(name), [file]);
 	// While a PDF opens, the first button is “Cancel”, which goes away again.
 	await page.goto('tools/pdf-inspector');
 	await choose('Choose PDF', pdfFile('rose.pdf', await makePdf(['Rose'])));
@@ -776,6 +780,65 @@ test('the keyboard follows a file as it opens, and goes back to the file button 
 	await expect(button('Profile')).toBeFocused();
 	await button('Close file').press('Enter');
 	await expect(button('Choose files')).toBeFocused();
+});
+
+test('in ordinary tools and recipes, the keyboard stays with the files', async ({ page }) => {
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	const image = (name: string) => pngFile(name, makePng(64, 48));
+	const text = (name: string) => ({
+		name,
+		mimeType: 'text/plain',
+		buffer: Buffer.from('rose\nlily')
+	});
+	const count = page.getByRole('region', { name: 'Input files' }).locator('header strong');
+
+	await page.goto('tools/compress-image');
+	await chooseByKeyboard(button('Choose files'), [image('rose.png'), image('lily.png')]);
+	await expect(count).toBeFocused();
+	await button('Remove rose.png').press('Enter');
+	await expect(count).toHaveText(/1 file/);
+	await expect(count).toBeFocused();
+	await button('Remove lily.png').press('Enter');
+	await expect(button('Choose files')).toBeFocused();
+	await chooseByKeyboard(button('Choose files'), [image('rose.png')]);
+	await button('Clear').press('Enter');
+	await expect(button('Choose files')).toBeFocused();
+
+	await page.goto('tools/images-to-pdf');
+	await chooseByKeyboard(button('Choose files'), ['a.png', 'b.png', 'c.png'].map(image));
+	await button('Move c.png up').press('Enter');
+	await expect(button('Move c.png up')).toBeFocused();
+	await page.keyboard.press('Enter');
+	// It's the first one now, so it can only go down.
+	await expect(button('Move c.png down')).toBeFocused();
+
+	await page.goto('tools/clean-sort-text');
+	const typed = page.getByRole('textbox', { name: 'Your text' });
+	await typed.fill('rose');
+	await button('Clear').press('Enter');
+	await expect(typed).toBeFocused();
+	await chooseByKeyboard(button('Choose files'), [text('roses.txt')]);
+	await expect(count).toBeFocused();
+	await button('Clear').press('Enter');
+	await expect(button('Choose files')).toBeFocused();
+
+	await page.goto('recipes/privacy-clean-photos');
+	await chooseByKeyboard(button('Choose files'), [image('rose.png')]);
+	await expect(count).toBeFocused();
+	await button('Clear').press('Enter');
+	await expect(button('Choose files')).toBeFocused();
+
+	await page.goto('tools/flashcards');
+	await button('Try a sample').press('Enter');
+	await expect(button('Clear cards')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(button('Try a sample')).toBeFocused();
+
+	// Without a keyboard, nothing moves.
+	await page.goto('tools/compress-image');
+	await page.locator('main .drop input[type=file]').setInputFiles(image('rose.png'));
+	await expect(count).toBeVisible();
+	await expect(count).not.toBeFocused();
 });
 
 test('while a tool needs another file, adding it is the main step', async ({ page }) => {

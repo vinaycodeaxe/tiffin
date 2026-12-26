@@ -25,6 +25,7 @@
 	} from '@tiffin/tools/lib/slideshow';
 	import type { PhotoReport } from '@tiffin/tools/media/slideshow.run';
 	import { getDevice } from '#lib/engine/executor.js';
+	import { focusFile, keepFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
@@ -61,6 +62,7 @@
 	let making = $state(false);
 	let preview = $state<{ show(index: number): void; pause(): void }>();
 	let list = $state<HTMLOListElement>();
+	let heading = $state<HTMLElement>();
 	let make = $state<HTMLElement>();
 	let nextId = 1;
 
@@ -185,9 +187,8 @@
 			photos.filter((_, i) => i !== index),
 			phrase('Photo {index} removed.', { index: index + 1 })
 		);
-		await tick();
-		const row = list?.children[Math.min(index, photos.length - 1)];
-		row?.querySelector<HTMLButtonElement>('.moves button:last-child')?.focus();
+		// Not the next photo's button: people would remove that one, too, without noticing.
+		await (photos.length ? keepFocus(() => heading, { preventScroll: true }) : focusFile());
 	}
 
 	const collator = new Intl.Collator(language.current, { numeric: true, sensitivity: 'base' });
@@ -226,6 +227,7 @@
 		music = undefined;
 		musicSeconds = 0;
 		error = status = job.error = '';
+		void focusFile();
 	}
 
 	onMount(() => {
@@ -290,7 +292,9 @@
 			<div class="board">
 				<section class="card panel" aria-label={tr('Photos')}>
 					<div class="row between">
-						<h2>{tr('Photos ({count})', { count: photos.length })}</h2>
+						<h2 tabindex="-1" bind:this={heading}>
+							{tr('Photos ({count})', { count: photos.length })}
+						</h2>
 						<Button size="sm" variant="ghost" icon="x" disabled={job.busy} onclick={clear}>
 							{tr('Clear all')}
 						</Button>
