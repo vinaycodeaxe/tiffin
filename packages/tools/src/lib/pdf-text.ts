@@ -63,6 +63,19 @@ export interface PdfTextFonts {
 	prepare?(texts: Iterable<string>, style: TextStyle): Promise<void>;
 	/** Shaped fonts only: a form field appearance (form XObject) showing the text in a box this size. */
 	appearance?(text: string, options: DrawTextOptions, box: { width: number; height: number }): PDFRef;
+	/** Shaped fonts only: the shapes `draw` prints for one line, to show the same text on a canvas. */
+	outlines?(text: string, size: number, style?: TextStyle): GlyphOutline[];
+}
+
+/** One glyph's shape and its place on the line, in points from where the line starts. */
+export interface GlyphOutline {
+	/** SVG path data in the font's own units, with y running up. */
+	path: string;
+	x: number;
+	/** Above the baseline. */
+	y: number;
+	/** Points for each unit of the font. */
+	scale: number;
 }
 
 export type AssetContext = Pick<RunContext, 'assetUrl'>;

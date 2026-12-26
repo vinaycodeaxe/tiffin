@@ -22,7 +22,7 @@ import {
 	type PDFOperator,
 	type PDFPage
 } from '@cantoo/pdf-lib';
-import { round, type PageArt, type Shape } from './page-art';
+import { round, type PageArt, type PathStep, type Shape } from './page-art';
 import { MM } from './pdf-crop';
 import type { PdfTextFonts } from './pdf-text';
 
@@ -31,10 +31,19 @@ export function inkColour(colour: string) {
 	return rgb((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
-/** Path operators in points for a page this many millimetres tall, where y runs up from the bottom. */
-export function shapeOperators(shapes: Shape[], height: number): PDFOperator[] {
+/** A path in points for a page this many millimetres tall, where y runs up from the bottom. */
+export function pathOperators(path: PathStep[], height: number): PDFOperator[] {
 	const x = (n: number) => round(n * MM);
 	const y = (n: number) => round((height - n) * MM);
+	return path.map((step) => {
+		if (step[0] === 'M') return moveTo(x(step[1]), y(step[2]));
+		if (step[0] === 'L') return lineTo(x(step[1]), y(step[2]));
+		if (step[0] === 'C') return appendBezierCurve(x(step[1]), y(step[2]), x(step[3]), y(step[4]), x(step[5]), y(step[6]));
+		return closePath();
+	});
+}
+
+export function shapeOperators(shapes: Shape[], height: number): PDFOperator[] {
 	const ops: PDFOperator[] = [];
 	for (const shape of shapes) {
 		if (!shape.path.length) continue;
@@ -45,12 +54,7 @@ export function shapeOperators(shapes: Shape[], height: number): PDFOperator[] {
 			if (shape.round) ops.push(setLineCap(LineCapStyle.Round));
 			if (shape.dash) ops.push(setDashPattern(shape.dash.map((n) => round(n * MM)), 0));
 		}
-		for (const step of shape.path) {
-			if (step[0] === 'M') ops.push(moveTo(x(step[1]), y(step[2])));
-			else if (step[0] === 'L') ops.push(lineTo(x(step[1]), y(step[2])));
-			else if (step[0] === 'C') ops.push(appendBezierCurve(x(step[1]), y(step[2]), x(step[3]), y(step[4]), x(step[5]), y(step[6])));
-			else ops.push(closePath());
-		}
+		ops.push(...pathOperators(shape.path, height));
 		ops.push(shape.fill ? (shape.stroke ? fillAndStroke() : fill()) : stroke(), popGraphicsState());
 	}
 	return ops;
