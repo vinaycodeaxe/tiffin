@@ -138,6 +138,25 @@ describe('biodata pages', { timeout: 30_000 }, () => {
 		});
 	});
 
+	it('sets long lines of Hindi and digits under the arch, with and without spaces', async () => {
+		for (const phone of ['पिता 98765 43210, माता 98765 43211, भाई 98765 43212, चाचा 98765 43213', 'मो.9876543210,9876543211,9876543212,9876543213,9876543214,9876543215', 'அப்பா98765432109876543211987654321298765432139876543214']) {
+			const biodata: Biodata = { ...sampleBiodata(blankBiodata('a4', 'hi'), ''), design: 'arch' };
+			field(biodata, 'phone').value = phone;
+			field(biodata, 'birthDate').value = phone;
+			const { pages } = await make(biodata);
+			expect(misplaced(pages, 67), phone).toEqual([]);
+		}
+	});
+
+	it('keeps every full stop of Bengali text, also after an English word', async () => {
+		const biodata = sampleBiodata(blankBiodata(), '');
+		const text = 'আমি কলকাতায় থাকি। আমি একজন software engineer।';
+		field(biodata, 'interests').value = text;
+		const { fonts, pdf } = await make(biodata);
+		expect(unprintable(fonts, everyUse(biodataTexts(biodata), BIODATA_FACES)).symbols).toEqual([]);
+		expect((await readPdf(await pdf())).tagged).toContain(`P: Interests: ${text}`);
+	});
+
 	it('leaves out empty and hidden parts, and has one page even with nothing in it', async () => {
 		const biodata = sampleBiodata(blankBiodata(), '');
 		biodata.groups[2]!.hidden = true;

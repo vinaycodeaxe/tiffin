@@ -16,6 +16,14 @@ describe('breaking lines', () => {
 		expect(texts(60, 'north-western side')).toEqual(['north-', 'western side']);
 	});
 
+	it('measures a line as it’s printed, where words can take more room than on their own', () => {
+		// As when digits and spaces take the font of the letters beside them.
+		const wider: Measure = { measure: (text, size) => (text.length + (text.trim().split(' ').length - 1)) * size * 0.5 };
+		const lines = breakLines(wider, [{ text: 'one two three four five' }], body, 50);
+		expect(lines.map((line) => line.parts.map((part) => part.text).join(''))).toEqual(['one two ', 'three ', 'four five']);
+		for (const line of lines) expect(line.width).toBeLessThanOrEqual(50);
+	});
+
 	it('cuts what is wider than a line: an address after a separator, and never through a letter', () => {
 		expect(texts(60, 'asha.verma@example.com')).toEqual(['asha.verma@', 'example.com']);
 		const word = 'क्षत्रियत्व'.repeat(6);

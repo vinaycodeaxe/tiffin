@@ -77,7 +77,7 @@ export class Work<T extends Form> {
 	removed = $state.raw<Removed>();
 	error = $state.raw<UiMessage>('');
 	draft = $state.raw<'off' | 'saving' | 'saved' | 'failed'>('off');
-	/** Why the draft stopped, when that was in another tab. */
+	/** Why there's no draft any more, or none at all. */
 	notice = $state.raw<UiMessage>('');
 	/** The work as it was last saved to a file or opened from one, and as it is in the draft (see `drafted`). */
 	private inFile = '';
@@ -104,7 +104,8 @@ export class Work<T extends Form> {
 			return;
 		}
 		try {
-			if (draft) this.take(draft);
+			// One without text says nothing about this visit: someone else may be here now.
+			if (draft?.text) this.take(draft);
 		} catch (e) {
 			this.error = say(e);
 		}
@@ -325,8 +326,14 @@ export class Work<T extends Form> {
 	}
 
 	private fail(error: unknown) {
-		this.draft = 'failed';
-		this.error = say(error);
+		if (this.held) {
+			this.draft = 'failed';
+			this.error = say(error);
+			return;
+		}
+		// There's no draft yet, so none can be erased either. It isn't tried again unasked.
+		this.off();
+		this.notice = say(error);
 	}
 
 	/** Another tab has changed or deleted the draft. */
