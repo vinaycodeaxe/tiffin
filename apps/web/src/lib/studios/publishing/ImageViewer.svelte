@@ -4,20 +4,22 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount } from 'svelte';
 
+	import { setMB as maxMB } from '@tiffin/tools/lib/still-limits';
 	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
-	import { context, limits, StillSlot, type Intake } from './stills.svelte.js';
+	import { previewUrl } from '../applicants/pdf.js';
+	import { eachLimit, StillSlot, type Intake } from './stills.svelte.js';
 	import Workspace from './Workspace.svelte';
 
 	let { takeFiles, accept, maxFiles }: Intake & { maxFiles: number } = $props();
-	const current = new StillSlot();
+	/** Only checked here. The browser shows the file itself, whole, and holds no more of it than it needs. */
+	const current = new StillSlot({ need: 'size' });
 	let files = $state.raw<(File | TFile)[]>([]);
 	let index = $state(0);
 	let zoom = $state(0);
-	let canvas = $state<HTMLCanvasElement>();
+	let picture = $state<HTMLImageElement>();
 	let error = $state<UiMessage>('');
-	const maxMB = 96;
 
 	function clear(message = '') {
 		current.clear();
@@ -75,24 +77,10 @@
 	}
 
 	function scale(factor: number) {
-		if (!canvas) return;
-		const percent = zoom || (canvas.clientWidth / canvas.width) * 100;
+		if (!picture || !current.size) return;
+		const percent = zoom || (picture.clientWidth / current.size.width) * 100;
 		zoom = Math.max(1, Math.min(800, Math.round(percent * factor)));
 	}
-
-	$effect(() => {
-		const image = current.image;
-		const target = canvas;
-		if (!target || !image) return;
-		try {
-			context(target, image.width, image.height).drawImage(image, 0, 0);
-		} catch {
-			error = 'Could not display this image. Try a smaller file or a different browser.';
-		}
-		return () => {
-			target.width = target.height = 0;
-		};
-	});
 
 	onMount(() => {
 		const list = takeFiles();
@@ -114,7 +102,10 @@
 		onreject={clear}
 	/>
 	<p class="hint">
-		{tr('{value}. One image opens at a time. No recent files are saved.', { value: limits() })}
+		{tr('{value}. One image opens at a time. No recent files are saved.', {
+			value: tr('JPEG, PNG or WebP')
+		})}
+		{eachLimit()}
 	</p>
 	{#if files.length || error}
 		<section class="card panel" aria-label={tr('Selected images')}>
@@ -159,17 +150,16 @@
 				<p class="identity" role="status">
 					<bdi>{files[index]!.name}</bdi>
 					{#if current.loading}
-						{tr('· Opening…')}{:else if current.image}
+						{tr('· Opening…')}{:else if current.size}
 						{tr('· {width} × {height} px · {value}', {
-							width: current.image.width,
-							height: current.image.height,
+							...current.size,
 							value: zoom ? `${zoom}%` : tr('Fit')
 						})}
 					{/if}
 				</p>
 			{/if}
 			{#if error || current.error}<p role="alert">{tr(error || current.error)}</p>{/if}
-			{#if current.image}
+			{#if current.file && current.size}
 				<div class="row">
 					<Button size="sm" disabled={zoom === 1} onclick={() => scale(0.5)}>
 						{tr('Zoom out')}
@@ -190,14 +180,15 @@
 					aria-label={tr('Picture viewport')}
 					tabindex={zoom ? 0 : -1}
 				>
-					<canvas
-						bind:this={canvas}
+					<img
+						bind:this={picture}
+						{@attach previewUrl(current.file.blob)}
 						class:fit={!zoom}
-						style:width={zoom ? `${(current.image.width * zoom) / 100}px` : undefined}
-						aria-label={current.name}
-					>
-						{current.name}
-					</canvas>
+						style:width={zoom ? `${(current.size.width * zoom) / 100}px` : undefined}
+						alt={current.name}
+						onerror={() =>
+							(error = 'Could not display this image. Try a smaller file or a different browser.')}
+					/>
 				</div>
 			{/if}
 		</section>
@@ -214,8 +205,9 @@
 		border-radius: var(--r-input);
 		background: repeating-conic-gradient(var(--tile) 0 25%, var(--surface) 0 50%) 0 / 24px 24px;
 	}
-	canvas {
+	img {
 		display: block;
+		height: auto;
 		margin-inline: auto;
 		max-width: none;
 	}
