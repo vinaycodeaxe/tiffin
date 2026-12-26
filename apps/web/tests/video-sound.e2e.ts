@@ -145,6 +145,7 @@ test.describe('videos', () => {
 		await expect(page.getByText("Photo slideshow can't use list.txt.")).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Photos (3)' })).toBeVisible();
 		await button(page, 'Remove photo 3').click();
+		await expect(page.getByRole('heading', { name: 'Photos (2)' })).toBeFocused();
 		await page.getByRole('radio', { name: 'Square (1:1)' }).click();
 		await page.getByLabel('Seconds for each photo').fill('1');
 		await page.getByRole('combobox', { name: 'Transition', exact: true }).selectOption('cut');

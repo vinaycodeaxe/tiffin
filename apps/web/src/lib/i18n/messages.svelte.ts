@@ -131,11 +131,18 @@ class Language {
 	private last?: Awaited<ReturnType<typeof load>>;
 	private controller?: AbortController;
 
+	/** The latest selection: over once that language is here, or couldn't load. */
+	selection: Promise<void> = Promise.resolve();
+
 	forget() {
 		this.last = undefined;
 	}
 
-	async select(locale: Locale, onSelected?: () => void): Promise<void> {
+	select(locale: Locale, onSelected?: () => void): Promise<void> {
+		return (this.selection = this.change(locale, onSelected));
+	}
+
+	private async change(locale: Locale, onSelected?: () => void): Promise<void> {
 		this.controller?.abort();
 		this.pending = undefined;
 		// Explicitly choosing English while a saved pack is unavailable is still a choice.

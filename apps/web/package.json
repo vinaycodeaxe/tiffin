@@ -23,6 +23,7 @@
 		"test:unit": "vitest",
 		"test:e2e": "playwright test",
 		"models": "node scripts/fetch-models.mjs",
+		"heights": "node scripts/studio-heights.mjs",
 		"icons": "node scripts/make-icons.mjs",
 		"budget": "node scripts/budget.mjs",
 		"budget:growth": "node scripts/budget-growth.mjs"

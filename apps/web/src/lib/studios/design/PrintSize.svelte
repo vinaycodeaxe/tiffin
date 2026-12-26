@@ -8,7 +8,7 @@
 	import { revealField } from './reveal-field.js';
 
 	let { takeFiles, accept }: Intake = $props();
-	const source = useStill(() => takeFiles());
+	const source = useStill(() => takeFiles(), { need: 'size' });
 	let mode = $state<PrintInput['mode']>('pixels');
 	let width = $state(3600);
 	let height = $state(2400);
@@ -38,8 +38,8 @@
 
 	function reset() {
 		mode = 'pixels';
-		width = source.image?.width ?? 3600;
-		height = source.image?.height ?? 2400;
+		width = source.size?.width ?? 3600;
+		height = source.size?.height ?? 2400;
 		ppi = 300;
 		unit = 'mm';
 		printWidth = 304.8;
@@ -50,10 +50,10 @@
 	}
 
 	$effect(() => {
-		const image = source.image;
-		width = image?.width ?? 3600;
-		height = image?.height ?? 2400;
-		landscape = image ? image.width >= image.height : true;
+		const { size } = source;
+		width = size?.width ?? 3600;
+		height = size?.height ?? 2400;
+		landscape = size ? size.width >= size.height : true;
 		mode = 'pixels';
 	});
 

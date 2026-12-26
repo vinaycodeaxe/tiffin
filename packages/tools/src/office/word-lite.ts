@@ -12,7 +12,7 @@ import {
 	type LatinFamily
 } from '../lib/fonts';
 import { formatListNumber } from '../lib/list-number';
-import { paperForLocale } from '../lib/paper';
+import { usualPaper } from '../lib/paper';
 import { plainPhoto } from '../lib/pdf-metadata';
 import type { TextStyle } from '../lib/pdf-text';
 import { ShapedFonts } from '../lib/shaped-text';
@@ -590,7 +590,7 @@ export async function wordToPdfLite(file: TFile, params: Record<string, unknown>
 	const faces: FontFace[] = [];
 	try {
 		const bytes = new Uint8Array(await file.blob.arrayBuffer());
-		if (ext === 'txt') renderText(root, bytes, paperForLocale(globalThis.navigator?.language));
+		if (ext === 'txt') renderText(root, bytes, usualPaper());
 		else await renderDocx(root, bytes);
 		throwIfAborted(ctx.signal);
 		orient(root, str(params.orientation, 'auto'));

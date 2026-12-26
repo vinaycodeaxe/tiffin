@@ -1,7 +1,7 @@
 import { phrase, formatBytes, OFFICE_TYPES, renameFile, resolveParams, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
 import { INDIC_SCRIPTS, fontPath } from '../lib/fonts';
 import type { Fit, Orientation, PageSetup, Paper } from '../lib/office-layout';
-import { paperForLocale } from '../lib/paper';
+import { usualPaper } from '../lib/paper';
 import { cacheStore, chunkUrl, downloadChunks, downloadOffice, freeSpace, memoryStore, missingChunks, officeChunks, officeSize, pruneOldChunks, type ChunkStore, type PackChunk } from '../lib/office-pack';
 import { officeEnvironment, officeSupport } from '../lib/office-support';
 import { bool, makeFile, str, throwIfAborted } from '../lib/util';
@@ -370,7 +370,7 @@ function layoutFrom(params: Record<string, unknown>): PageSetup {
 		fit: str(params.fit, 'auto') as Fit,
 		gridlines: bool(params.gridlines),
 		noHeaders: false,
-		defaultPaper: paperForLocale(globalThis.navigator?.language)
+		defaultPaper: usualPaper()
 	};
 }
 
@@ -420,7 +420,7 @@ const sheetTables: Fallback = async (file, params, ctx, why) => {
 	const [mod, { tools }] = await Promise.all([import('../data/to-pdf.run'), import('@tiffin/tools/catalogue')]);
 	const meta = tools.find((t) => t.id === 'data.to-pdf')!;
 	const paper = str(params.paper, 'auto');
-	const pageSize = paper === 'a4' ? 'a4' : paper === 'auto' ? paperForLocale(globalThis.navigator?.language) : 'letter';
+	const pageSize = paper === 'a4' ? 'a4' : paper === 'auto' ? usualPaper() : 'letter';
 	return mod.run([file], resolveParams(meta.params, { orientation: str(params.orientation, 'auto'), pageSize }), ctx);
 };
 

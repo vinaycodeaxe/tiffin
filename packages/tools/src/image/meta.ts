@@ -1073,7 +1073,7 @@ export const contactSheet = defineTool({
 	seo: {
 		answer: 'Make a printable PDF of numbered thumbnails, with filenames if you want them. Extra photos flow onto new pages.',
 		steps: ['Choose up to 100 still images and arrange them.', 'Pick a paper size, orientation and grid. Turn off filenames for a numbered proof.', 'Preview each page and download the PDF.'],
-		limits: ['96 MB combined. Photos fit without cropping. Transparency prints white. Long labels are shortened.']
+		limits: ['500 MB combined. Photos fit without cropping. Transparency prints white. Long labels are shortened.']
 	}
 });
 
@@ -1128,7 +1128,7 @@ export const spriteAtlas = defineTool({
 	seo: {
 		answer: 'Pack your own artwork at original pixel dimensions and get a ZIP with atlas.png and an indexed list of rectangles in atlas.json.',
 		steps: ['Add still images in the order you want them indexed.', 'Set a width limit and gap. Review the packed sheet and JSON.', 'Download the ZIP. Each sprite has a zero-based index, filename, x, y, width and height.'],
-		limits: ['Up to 64 images and 96 MB combined. No rotation, trimming or resizing. The index includes filenames.']
+		limits: ['Up to 64 images and 500 MB combined. No rotation, trimming or resizing. The index includes filenames.']
 	}
 });
 
@@ -1213,7 +1213,7 @@ export const viewer = defineTool({
 	seo: {
 		answer: 'View a set of local JPEG, PNG or WebP pictures one at a time. Inspect the original pixels, zoom or fit the whole photo without uploading or editing it.',
 		steps: ['Select, paste or drop your still images together.', 'Use Previous and Next or the left and right arrow keys. Zoom in and scroll to inspect details.', 'Clear the set when done. No recently viewed list is kept.'],
-		limits: ['Up to 40 still images and 96 MB combined. Each file is checked when opened. Use GIF frame explorer for animations.']
+		limits: ['Up to 40 still images and 500 MB combined. Each file is checked when opened. Use GIF frame explorer for animations.']
 	}
 });
 

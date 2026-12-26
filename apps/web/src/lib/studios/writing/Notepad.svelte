@@ -24,7 +24,11 @@
 	import { studioDownloads } from '../downloads';
 	import { takeBack } from './take-back';
 
-	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
+	interface Props {
+		takeFiles: () => TFile[];
+		settle: (reading: Promise<unknown>) => void;
+	}
+	let { takeFiles, settle }: Props = $props();
 	const book = new Notebook();
 	const downloads = studioDownloads();
 	let query = $state('');
@@ -53,7 +57,7 @@
 
 	onMount(() => {
 		const stop = book.follow();
-		void (async () => {
+		const start = async () => {
 			await book.load();
 			first = !book.notes.length;
 			kept = (await navigator.storage?.persisted?.()) ?? null;
@@ -61,7 +65,8 @@
 			if (files.length) await add(files.map((f) => ({ name: f.name, blob: f.blob })));
 			else if (!book.notes.length) await book.create();
 			else if (matchMedia('(min-width: 800px)').matches) await book.select(book.notes[0]!.id);
-		})();
+		};
+		settle(start());
 		return () => {
 			stop();
 			void book.flush();

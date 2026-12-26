@@ -14,6 +14,7 @@
 	import { withBrandKits } from '@tiffin/tools/lib/brand-kit';
 	import type { RecipeInfo } from '#lib/registry.js';
 	import { MODEL_PACKS, packTransfer, type Pack } from '#lib/packs.js';
+	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { link } from '#lib/paths.js';
 	import { executor } from '#lib/engine/executor.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
@@ -113,6 +114,8 @@
 	);
 	const completed = $derived(run.items.filter((item) => item.status === 'done'));
 	const finished = $derived(run.status === 'done' && run.results.length > 0);
+	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
+	let count = $state<HTMLElement>();
 
 	onMount(() => {
 		if (ui.handoff.length) {
@@ -145,6 +148,7 @@
 		rejected = [];
 		secrets = {};
 		resetRun();
+		void focusFile();
 	}
 
 	function add(list: TFile[]) {
@@ -208,6 +212,8 @@
 		else {
 			resetRun();
 			files = files.filter((_, i) => i !== index);
+			// Not the next file's button: people would remove that one, too, without noticing.
+			void keepFocus(() => count, { preventScroll: true });
 		}
 	}
 
@@ -349,6 +355,7 @@
 		accept={first?.accepts ?? []}
 		title={tr('Use my own files')}
 		paste
+		next={() => count}
 	>
 		{#snippet children(choose)}
 			<Button icon="folder-open" onclick={choose}>{tr('Use my own files')}</Button>
@@ -399,20 +406,22 @@
 		{/if}
 
 		{#if !files.length}
-			<DropZone
-				variant="hero"
-				accept={first?.accepts ?? []}
-				paste
-				{onfiles}
-				alternate={example && !errors.length ? trySample : undefined}
-				title={tr('Add your files')}
-				hint={cost || undefined}
-			/>
-			{#if example === 'pages'}<CameraButton {onfiles} />{/if}
+			<div class="start" {@attach holdFocus(() => count)}>
+				<DropZone
+					variant="hero"
+					accept={first?.accepts ?? []}
+					paste
+					{onfiles}
+					alternate={example && !errors.length ? trySample : undefined}
+					title={tr('Add your files')}
+					hint={cost || undefined}
+				/>
+				{#if example === 'pages'}<CameraButton {onfiles} />{/if}
+			</div>
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
-					<strong>
+					<strong tabindex="-1" bind:this={count}>
 						{sample
 							? tr('Sample')
 							: tr(files.length === 1 ? '{count} file · {reduce}' : '{count} files · {reduce}', {
@@ -644,6 +653,9 @@
 		display: grid;
 		gap: var(--s-4);
 		min-width: 0;
+	}
+	.start {
+		display: contents;
 	}
 	.inputs,
 	.panel {

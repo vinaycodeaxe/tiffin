@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { csvFilterOptions, sniffCsv } from '../src/lib/office-csv';
 import { changesLayout, patchOdf, patchStylesXml, toMm, xlsxHasPaperSize, type PageSetup } from '../src/lib/office-layout';
-import { paperForLocale } from '../src/lib/paper';
+import { paperForLocale, usualPaper } from '../src/lib/paper';
 import {
 	cacheStore,
 	chunkUrl,
@@ -85,6 +85,10 @@ describe('CSV import options', () => {
 });
 
 describe('page setup', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
 	const base: PageSetup = { orientation: 'auto', paper: 'auto', fit: 'auto', gridlines: false, noHeaders: false, defaultPaper: 'a4' };
 	const layout = (attrs: string) => `<style:page-layout style:name="pm1"><style:page-layout-properties ${attrs}/></style:page-layout>`;
 
@@ -95,6 +99,28 @@ describe('page setup', () => {
 		expect(paperForLocale('zh-Hans-CN')).toBe('a4');
 		expect(paperForLocale('fr')).toBe('a4');
 		expect(paperForLocale(undefined)).toBe('a4');
+	});
+
+	it('knows a browser in “English (US)” that isn’t in the US by its time zone', () => {
+		for (const zone of ['Asia/Kolkata', 'Asia/Calcutta', 'Asia/Dubai', 'Africa/Lagos', 'Europe/Berlin', 'Australia/Sydney', 'Indian/Mauritius'])
+			expect(paperForLocale('en-US', zone), zone).toBe('a4');
+		for (const zone of ['America/New_York', 'America/Argentina/Ushuaia', 'Pacific/Honolulu', 'Asia/Manila', 'UTC', 'Etc/GMT-5', 'Etc/Unknown', '', undefined])
+			expect(paperForLocale('en-US', zone), String(zone)).toBe('letter');
+		// Other regions say themselves which paper they use.
+		expect(paperForLocale('es-MX', 'Europe/Madrid')).toBe('letter');
+		expect(paperForLocale('en-IN', 'America/New_York')).toBe('a4');
+	});
+
+	it('starts with the paper of the device’s own language and time zone', () => {
+		vi.stubGlobal('navigator', { language: 'en-US' });
+		const zone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions');
+		for (const [timeZone, paper] of [['Asia/Kolkata', 'a4'], ['America/Chicago', 'letter']] as const) {
+			zone.mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
+			expect(usualPaper(), timeZone).toBe(paper);
+		}
+	});
+
+	it('reads the lengths in office files', () => {
 		expect(toMm('8.5in')).toBeCloseTo(215.9);
 		expect(toMm('21cm')).toBe(210);
 		expect(toMm('auto')).toBeNull();

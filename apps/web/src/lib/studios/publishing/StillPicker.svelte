@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { firstButton, keepFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
-	import { limits, type StillSlot } from './stills.svelte.js';
+	import { limits, smallerNote, type StillSlot } from './stills.svelte.js';
 
 	let {
 		source,
@@ -27,30 +28,30 @@
 		main?: boolean;
 		onfiles?: (files: File[]) => void;
 	} = $props();
-	const first = $derived(!!title && !source.image && !source.loading);
+	let offer = $state<HTMLElement>();
+	const first = $derived(!!title && !source.file && !source.loading);
+	const note = $derived(smallerNote(source.size, source.used));
 </script>
 
 {#snippet row(choose: () => void)}
 	<div class="row pick">
 		{#if source.preview}<FileThumb file={source.preview} />{/if}
 		<Button icon="image-plus" onclick={choose}>
-			{source.image ? tr('Replace') : tr('Choose')}
+			{source.file ? tr('Replace') : tr('Choose')}
 			{label}
 		</Button>
-		<span role="status" class="hint">
+		<span role="status" class="hint" class:note>
 			{#if source.loading}
 				{tr('Opening…')}
-			{:else if source.image}
-				{tr('{name} · {width} × {height} px', {
-					name: source.name,
-					width: source.image.width,
-					height: source.image.height
-				})}
+			{:else if note}
+				{source.name}<br />{note}
+			{:else if source.size}
+				{tr('{name} · {width} × {height} px', { name: source.name, ...source.size })}
 			{:else}
 				<span class="with-mouse">{paste ? tr('Drop or paste here') : tr('Drop here')}</span>
 			{/if}
 		</span>
-		{#if source.loading || source.image || source.error}
+		{#if source.loading || source.file || source.error}
 			<Button size="sm" variant="ghost" icon="x" onclick={() => source.clear()}>
 				{source.loading ? tr('Cancel') : tr('Clear')}
 				{label}
@@ -64,7 +65,7 @@
 	{paste}
 	{hint}
 	{action}
-	{main}
+	main={source.shrinkToFit ? false : main}
 	variant={first ? 'hero' : 'compact'}
 	title={first ? title : tr('{label} input', { label })}
 	children={first ? undefined : row}
@@ -75,6 +76,20 @@
 	}}
 />
 {#if source.error}<p role="alert">{tr(source.error)}</p>{/if}
+{#if source.shrinkToFit}
+	<div class="row" bind:this={offer}>
+		<Button
+			variant={main === false ? 'secondary' : 'primary'}
+			onclick={() => {
+				const area = offer?.parentElement;
+				source.shrinkToFit?.();
+				void keepFocus(() => firstButton(area?.querySelector('.drop')));
+			}}
+		>
+			{tr('Shrink to fit')}
+		</Button>
+	</div>
+{/if}
 
 <style>
 	.pick {
@@ -83,5 +98,11 @@
 	.pick span {
 		flex: 1 1 9rem;
 		overflow-wrap: anywhere;
+	}
+	@media (max-width: 599px) {
+		.pick .note {
+			order: 1;
+			flex-basis: 100%;
+		}
 	}
 </style>

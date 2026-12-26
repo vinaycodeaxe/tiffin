@@ -23,6 +23,7 @@
 		type UiMessage
 	} from '@tiffin/core';
 	import { sizeTarget, type SizeTarget } from '@tiffin/tools/lib/byte-limits';
+	import { focusFile, holdFocus, keepFocus } from '#lib/focus.js';
 	import { loadError } from '#lib/offline.js';
 	import { link } from '#lib/paths.js';
 	import { RunState } from '#lib/engine/run.svelte.js';
@@ -33,6 +34,8 @@
 	import FileList from '#lib/ui/FileList.svelte';
 	import ParamsForm from '#lib/ui/ParamsForm.svelte';
 	import RunPanel from '#lib/ui/RunPanel.svelte';
+	import OfficeCard from '#lib/studios/OfficeCard.svelte';
+	import { unchecked } from '#lib/studios/office-look.js';
 	import WorkFeed from '#lib/ui/WorkFeed.svelte';
 	import BatchQueue from '#lib/ui/BatchQueue.svelte';
 	import TiffinBot from '#lib/ui/TiffinBot.svelte';
@@ -42,7 +45,13 @@
 	import PasteText from './PasteText.svelte';
 	import type { AssistProps } from './assist';
 
-	let { tool, path }: { tool: ToolMeta; path: ToolPath } = $props();
+	interface Props {
+		tool: ToolMeta;
+		path: ToolPath;
+		/** Of tools with the Office engine: how much it is. */
+		office?: { download: number; disk: number };
+	}
+	let { tool, path, office }: Props = $props();
 	/** Running and saving a recipe need only this tool, not the whole catalogue. */
 	const registry = $derived(new ToolRegistry([tool]));
 
@@ -59,23 +68,27 @@
 	let reviewing = $state(false);
 	let initials = $state(false);
 	const privateMode = $derived(reviewing || initials);
-	let params = $state<Params>({});
+	/** From the start, so the page is built with the same options that it then shows. */
+	let params = $state<Params>(untrack(() => startParams(tool.params)));
 	let run = $state.raw(new RunState());
 	let revision = 0;
 	let rejected = $state<string[]>([]);
 	let pasted = $state('');
 	let Assist = $state<Component<AssistProps> | null>(null);
 	/** Office tools: the engine card (download, readiness, or why it can't run here). */
-	let OfficeCard = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
-	/** Why the tool's own controls (Assist or OfficeCard) couldn't load. */
+	let OfficeEngine = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
+	/** Why the tool's own controls (Assist or OfficeEngine) couldn't load. */
 	let controlsError = $state<UiMessage | null>(null);
 	let officeRunLabel = $state<string | null>(null);
 	let officeBusy = $state(false);
+	let officeLook = $state.raw(unchecked);
 	let runs = $state(0);
 	let ran = $state.raw<{ files: TFile[]; params: string }>();
 	/** “More options” is open. */
 	let more = $state(false);
 	let output = $state<HTMLElement>();
+	/** How many files there are. The keyboard goes there when the button that added them makes way for them. */
+	let count = $state<HTMLElement>();
 
 	const reduce = $derived(combines(tool, params));
 	const zipSelection = $derived(tool.ui === 'zip-contents' && !!params.only);
@@ -133,7 +146,6 @@
 
 	onMount(() => {
 		noCodecs = !!tool.needs?.includes('webcodecs') && typeof VideoDecoder === 'undefined';
-		params = startParams(tool.params);
 		const transfer = ui.takeTemporary(tool.id);
 		if (transfer.length) {
 			sample = example = transfer[0]?.from === 'sample';
@@ -171,7 +183,7 @@
 		try {
 			await loadAssist();
 			if (tool.packs?.includes('office'))
-				OfficeCard = (await import('#lib/studios/OfficeEngine.svelte')).default;
+				OfficeEngine = (await import('#lib/studios/OfficeEngine.svelte')).default;
 		} catch (e) {
 			controlsError = loadError(e);
 		}
@@ -302,6 +314,7 @@
 		// Files that are still being read go too.
 		revision++;
 		empty();
+		void focusFile();
 	}
 
 	function empty() {
@@ -343,7 +356,7 @@
 			</p>
 		{/if}
 		{#if tool.ui === 'image-areas' && !files.length}
-			<div class="card inputs">
+			<div class="card inputs" {@attach holdFocus()}>
 				{#if reviewing}
 					<Button icon="trash" onclick={() => (reviewing = false)}>
 						{tr('Clear & return to batch tools')}
@@ -400,30 +413,34 @@
 					{tr('Could not open review. Open it once while online to save it for offline use.')}
 				</p>
 			{/await}
-		{:else if !files.length && tool.textInput}
-			<PasteText
-				bind:value={pasted}
-				placeholder={tr(tool.textInput.placeholder)}
-				accept={tool.accepts}
-				{onfiles}
-			/>
 		{:else if !files.length}
-			<DropZone
-				variant="hero"
-				step={1}
-				accept={tool.accepts}
-				multiple={tool.maxFiles !== 1}
-				paste
-				{onfiles}
-				alternate={tool.sample ? sampleButton : undefined}
-				title={reduce ? tr('Add the files to combine') : tr('Add your files')}
-			/>
-			<LoadFailed bind:error={sampleError} onretry={trySample} />
-			{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
+			<div class="start" {@attach holdFocus(() => count)}>
+				{#if tool.textInput}
+					<PasteText
+						bind:value={pasted}
+						placeholder={tr(tool.textInput.placeholder)}
+						accept={tool.accepts}
+						{onfiles}
+					/>
+				{:else}
+					<DropZone
+						variant="hero"
+						step={1}
+						accept={tool.accepts}
+						multiple={tool.maxFiles !== 1}
+						paste
+						{onfiles}
+						alternate={tool.sample ? sampleButton : undefined}
+						title={reduce ? tr('Add the files to combine') : tr('Add your files')}
+					/>
+					<LoadFailed bind:error={sampleError} onretry={trySample} />
+					{#if tool.camera}<CameraButton facing={tool.camera} {onfiles} />{/if}
+				{/if}
+			</div>
 		{:else}
 			<section class="card inputs" aria-label={tr('Input files')}>
 				<header>
-					<strong class="files-h">
+					<strong class="files-h" tabindex="-1" bind:this={count}>
 						<span class="step-n" aria-hidden="true">1</span>
 						{sample
 							? tr('Sample')
@@ -448,13 +465,22 @@
 						: (i) => {
 								if (tool.privateWorkspace && files.length === 1) clearAll();
 								else files = files.filter((_, j) => j !== i);
+								// Not the next file's button: people would remove that one, too, without noticing.
+								void (files.length ? keepFocus(() => count, { preventScroll: true }) : focusFile());
 							}}
 					onmove={move}
 				/>
 				{#if zipSelection}
 					<p class="hint">{tr('Select all entries before adding another ZIP.')}</p>
 				{:else if !sample && files.length < (tool.maxFiles ?? Infinity)}
-					<DropZone variant="more" {onfiles} accept={tool.accepts} paste title={tr('Add more')} />
+					<DropZone
+						variant="more"
+						{onfiles}
+						accept={tool.accepts}
+						paste
+						title={tr('Add more')}
+						next={() => count}
+					/>
 				{/if}
 				{#if tool.camera}
 					<CameraButton
@@ -479,7 +505,7 @@
 		{/if}
 
 		{#if !privateMode && !sample && !zipSelection && shelfCandidates.length && !run.running}
-			<details class="shelf-pick">
+			<details class="shelf-pick" {@attach holdFocus(() => count)}>
 				<summary>
 					<Icon name="layers" size={16} />
 					{tr('Use files from your shelf ({count})', { count: shelfCandidates.length })}
@@ -523,14 +549,21 @@
 				{#if tool.ui !== 'pdf-region' || params.mode === 'area'}
 					<LoadFailed bind:error={controlsError} onretry={loadControls} />
 				{/if}
-				{#if OfficeCard}
-					<OfficeCard
-						{tool}
-						{params}
-						recheck={runs}
-						bind:runLabel={officeRunLabel}
-						bind:busy={officeBusy}
-					/>
+				{#if office && !controlsError}
+					<OfficeCard size={office} look={officeLook}>
+						{#if OfficeEngine}
+							<OfficeEngine
+								{tool}
+								{params}
+								recheck={runs}
+								bind:look={officeLook}
+								bind:runLabel={officeRunLabel}
+								bind:busy={officeBusy}
+							/>
+						{:else}
+							<p class="muted">{tr('Checking for the Office engine…')}</p>
+						{/if}
+					</OfficeCard>
 				{/if}
 			</section>
 			{#snippet button()}
@@ -636,6 +669,9 @@
 		display: grid;
 		gap: var(--s-4);
 		min-width: 0;
+	}
+	.start {
+		display: contents;
 	}
 	.inputs,
 	.options {

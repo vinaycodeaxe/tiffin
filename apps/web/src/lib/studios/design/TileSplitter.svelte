@@ -13,7 +13,7 @@
 	import BuildDownload from './BuildDownload.svelte';
 
 	let { takeFiles, accept }: Intake = $props();
-	const source = useStill(() => takeFiles());
+	const source = useStill(() => takeFiles(), { need: 'exact' });
 	let columns = $state(3);
 	let rows = $state(2);
 	let canvas = $state<HTMLCanvasElement>();

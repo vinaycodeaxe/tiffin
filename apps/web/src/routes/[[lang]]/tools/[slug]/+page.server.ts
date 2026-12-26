@@ -1,6 +1,7 @@
 import { uiLabel } from '@tiffin/core';
 import { error } from '@sveltejs/kit';
 import { tools } from '@tiffin/tools';
+import { officeSize } from '@tiffin/tools/lib/office-pack';
 import {
 	hasTranslation,
 	isToolLocale,
@@ -22,9 +23,11 @@ import {
 	toolHref,
 	toolSlug
 } from '#lib/registry.js';
+import studioHeights from '#lib/studios/heights.json';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
 const pages = new Map(tools.map((tool) => [toolSlug(tool), tool]));
+const heights: Record<string, number[] | undefined> = studioHeights;
 export const entries: EntryGenerator = () =>
 	[...pages.keys()].flatMap((slug) => [
 		{ slug },
@@ -1118,6 +1121,8 @@ export const load: PageServerLoad = ({ params }) => {
 			.filter((r) => r.steps.some((s) => s.tool === tool.id))
 			.slice(0, 3)
 			.map(recipeCard),
-		download: firstDownload(tool.packs)
+		download: firstDownload(tool.packs),
+		heights: heights[slug],
+		office: tool.packs?.includes('office') ? officeSize() : undefined
 	};
 };

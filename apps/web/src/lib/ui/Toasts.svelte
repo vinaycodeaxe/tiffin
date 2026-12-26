@@ -46,10 +46,11 @@
 		gap: 8px;
 		width: min(380px, calc(100vw - 32px));
 	}
-	/* Above the main button of a tool with a file (RunPanel). */
+	/* On the other side than the main button of a tool (RunPanel), and too narrow to reach a result's Download button. */
 	@media (width >= 960px) {
-		:global(body:has(.run.pinned)) .toasts {
-			bottom: 92px;
+		:global(body:has(aside > .run)) .toasts {
+			inset-inline: 16px auto;
+			width: min(380px, 30vw);
 		}
 	}
 	.toast {

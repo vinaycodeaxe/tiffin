@@ -106,7 +106,7 @@ export const scrub = defineTool({
 	seo: {
 		answer: 'See what your files reveal — author and company names, who edited and commented, editing time, revision IDs, thumbnails, PDF producer and XMP data, photo GPS — then save clean copies. Nothing is uploaded.',
 		steps: ['Drop PDFs, Word, Excel or PowerPoint files, or photos.', 'Review what was found in each file.', 'Press “{tool}” to save clean copies with the same names.'],
-		limits: ['Visible content is never changed: names typed into the document text, headers or slides stay. Password-protected PDFs need unlocking first.', 'Comments and tracked changes stay, but their author names become “Author”.'],
+		limits: ['Visible content is never changed: names typed into the document text, headers or slides stay. Password-protected PDFs need unlocking first.', 'Comments and tracked changes stay, but their author names become “Author”.', 'Some things are listed but stay in the file, such as speaker notes, hidden sheets and links to other files. Remove them in the app that made the file. Names in drawings, and what add-ins store in a file, can’t be found.', 'Cleaning a file breaks its digital signature. Keep the signed original.'],
 		faq: [{ q: 'Is this the same as Word’s “Inspect Document”?', a: 'Similar: it removes document properties, personal information, editing-session IDs and thumbnails — and works the same for PDFs and photos, on any device.' }]
 	}
 });

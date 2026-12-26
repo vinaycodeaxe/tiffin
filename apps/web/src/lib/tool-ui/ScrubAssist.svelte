@@ -21,7 +21,11 @@
 	let error = $state<UiMessage | null>(null);
 	let retries = $state(0);
 
-	const RISKY = /GPS|Author|edited|Company|Manager|serial|Comment/i;
+	const RISKY = /GPS|Author|edited|Company|Manager|path|serial|Comment|people|history|signature/;
+	/** A place, a folder of one's own, or an e-mail address. */
+	const RISKY_VALUE = /GPS|[\\/](?:users|home|personal)[\\/]|documents and settings|@/i;
+	/** What the file itself says stays as it is. */
+	const shown = ({ value }: Finding) => (typeof value === 'string' ? value : tr(value));
 
 	$effect(() => {
 		void retries;
@@ -65,6 +69,19 @@
 	});
 </script>
 
+{#snippet list(findings: Finding[])}
+	{#if findings.length}
+		<dl>
+			{#each findings as f, i (i)}
+				<div class:risky={RISKY.test(f.label) || RISKY_VALUE.test(shown(f))}>
+					<dt>{tr(f.label)}</dt>
+					<dd><bdi>{shown(f)}</bdi></dd>
+				</div>
+			{/each}
+		</dl>
+	{/if}
+{/snippet}
+
 <section class="card assist" aria-label={tr('Hidden metadata found')}>
 	<h2 class="eyebrow">{tr('What these files reveal')}</h2>
 	<LoadFailed bind:error onretry={() => retries++} />
@@ -75,14 +92,12 @@
 				{#if r.findings === null}
 					<p class="muted small">{tr(r.note)}</p>
 				{:else if r.findings.length}
-					<dl>
-						{#each r.findings as f, j (j)}
-							<div class:risky={RISKY.test(f.label)}>
-								<dt>{tr(f.label)}</dt>
-								<dd>{f.value}</dd>
-							</div>
-						{/each}
-					</dl>
+					{@const stays = r.findings.filter((f) => f.stays)}
+					{@render list(r.findings.filter((f) => !f.stays))}
+					{#if stays.length}
+						<p class="stays small">{tr('Stays in the file')}</p>
+						{@render list(stays)}
+					{/if}
 				{:else}
 					<p class="ok"><Icon name="check" size={14} /> {tr('Nothing hidden found')}</p>
 				{/if}
@@ -134,6 +149,12 @@
 	dl div.risky {
 		background: var(--danger-soft);
 	}
+	@media (max-width: 599px) {
+		dl div {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0;
+		}
+	}
 	dt {
 		color: var(--muted);
 	}
@@ -154,5 +175,9 @@
 	}
 	.small {
 		font-size: var(--fs-12);
+	}
+	.stays {
+		margin-block-start: 6px;
+		font-weight: 600;
 	}
 </style>

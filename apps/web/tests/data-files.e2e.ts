@@ -916,10 +916,14 @@ test('once used, each file tool does the rest of its work offline too', async ({
 	test.skip(browserName !== 'chromium', 'Playwright controls service workers in Chromium only');
 	let last = 0;
 	context.on('request', () => (last = Date.now()));
+	/** The rest of a tool's code has come, too. */
+	const loaded = () =>
+		expect.poll(() => Date.now() - last, { intervals: [500] }).toBeGreaterThan(1500);
 	await page.goto('tools/calendar-file-maker');
 	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 	await page.getByRole('textbox', { name: 'Title' }).fill('Call');
 	await button(page, 'Add to the list').click();
+	await loaded();
 	for (const slug of [
 		'merge-spreadsheets',
 		'compare-spreadsheets',
@@ -932,7 +936,7 @@ test('once used, each file tool does the rest of its work offline too', async ({
 		await page.goto(`tools/${slug}`);
 		await button(page, 'Try a sample').click();
 		await expect(page.getByRole('button', { name: /^(?:Save|PDF)/ }).first()).toBeEnabled();
-		await expect.poll(() => Date.now() - last, { intervals: [500] }).toBeGreaterThan(1500);
+		await loaded();
 	}
 	// Only what the service worker saved is left, not the browser's own cache.
 	const cdp = await context.newCDPSession(page);
