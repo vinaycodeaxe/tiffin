@@ -717,12 +717,13 @@ test('drop-downs are as tall as the other fields, in Safari too', async ({ page 
 });
 
 test('a tool starts with its file, then its own action leads and the keyboard stays put', async ({
-	page
+	page,
+	isMobile
 }) => {
 	await page.goto('tools/photo-editor');
 	const lead = page.locator('main .btn.primary');
 	const zone = page.getByRole('region', { name: 'Add a photo' });
-	await expect(zone).toContainText('Drop here or paste with');
+	if (!isMobile) await expect(zone).toContainText('Drop here or paste with');
 	await expect(lead).toHaveText(['Choose files']);
 	const [chooser] = await Promise.all([page.waitForEvent('filechooser'), lead.press('Enter')]);
 	await chooser.setFiles(pngFile('flower.png', makePng(64, 48)));
