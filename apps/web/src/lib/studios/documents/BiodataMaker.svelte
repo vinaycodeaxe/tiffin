@@ -36,7 +36,7 @@
 	import { cutPhoto } from './photo.js';
 	import PhotoField from './PhotoField.svelte';
 	import Removed from './Removed.svelte';
-	import { bothWeights, Sheets } from './sheets.svelte.js';
+	import { bothWeights, photoOpens, Sheets } from './sheets.svelte.js';
 	import { Work } from './work.svelte.js';
 
 	let { tool }: { tool: ToolMeta } = $props();
@@ -58,7 +58,8 @@
 		sample: async (like) =>
 			sampleBiodata(like, await cutPhoto(samplePortrait(), { zoom: 1, x: 50, y: 50 })),
 		read: readBiodata,
-		speak: (biodata, to) => translateBiodata(biodata, to as BiodataLanguage)
+		speak: (biodata, to) => translateBiodata(biodata, to as BiodataLanguage),
+		opens: photoOpens
 	});
 	const sheets = new Sheets<Biodata>(layBiodata);
 	const now = $derived(work.now);

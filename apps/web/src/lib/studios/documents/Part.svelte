@@ -35,6 +35,11 @@
 		children
 	}: Props = $props();
 	let renaming = $state(false);
+	/** Once it was open, it keeps what's in it, such as the photo that a part was cut from. */
+	let seen = $state(false);
+	$effect.pre(() => {
+		if (open) seen = true;
+	});
 	let input = $state<HTMLInputElement>();
 	const shown = $derived(name.trim() || unnamed);
 
@@ -124,7 +129,7 @@
 		{/if}
 	</header>
 	<div class="body fields" id="{id}-body" hidden={!open}>
-		{#if open}{@render children()}{/if}
+		{#if seen}{@render children()}{/if}
 	</div>
 </section>
 

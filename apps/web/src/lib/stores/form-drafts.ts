@@ -8,46 +8,58 @@ const keys: Record<WorkKind, string> = {
 };
 const kinds = Object.keys(keys) as WorkKind[];
 
-/** Every write gives a draft a new mark, so a tab can tell whether another one changed or erased it. */
-const MARK = 36;
-
-export interface Draft {
+/** Which draft a tab goes on with. */
+export interface Held {
+	/** Stays the same while the draft is one and the same work. */
+	line: string;
+	/** Changes with every write, so a tab can tell whether another one was faster. */
 	mark: string;
+}
+
+export interface Draft extends Held {
 	/** As in a saved file (work-file.ts). */
 	text: string;
 }
 
+const ID = 36;
+
 export function readDraft(kind: WorkKind): Draft | null {
-	const raw = localStorage.getItem(keys[kind]);
-	return raw === null ? null : { mark: raw.slice(0, MARK), text: raw.slice(MARK) };
+	let raw;
+	try {
+		raw = localStorage.getItem(keys[kind]);
+	} catch {
+		throw new ToolError('Storage unavailable', 'Save your work as a file instead.');
+	}
+	if (raw === null) return null;
+	return { line: raw.slice(0, ID), mark: raw.slice(ID, 2 * ID), text: raw.slice(2 * ID) };
 }
 
 export const savedDrafts = () => kinds.filter((kind) => localStorage.getItem(keys[kind]) !== null);
 
 /**
- * Replaces the draft with this mark, or no draft at all when that's null. Without a text it's deleted. Returns its new
- * mark, or undefined when another tab was first.
+ * Writes the next version of the draft a tab holds, or a new draft when it holds none. Without a text the draft is
+ * deleted. Returns what the tab holds then, or undefined when another tab was first.
  */
 export function writeDraft(
 	kind: WorkKind,
 	text: string | null,
-	over: string | null
-): string | null | undefined {
-	if ((readDraft(kind)?.mark ?? null) !== over) return undefined;
+	held: Held | null
+): Held | null | undefined {
+	if (readDraft(kind)?.mark !== held?.mark) return undefined;
 	if (text === null) {
 		removeDraft(kind);
 		return null;
 	}
-	const mark = crypto.randomUUID();
+	const next = { line: held?.line ?? crypto.randomUUID(), mark: crypto.randomUUID() };
 	try {
-		localStorage.setItem(keys[kind], mark + text);
+		localStorage.setItem(keys[kind], next.line + next.mark + text);
 	} catch {
 		throw new ToolError(
 			'There’s no room for this draft in your browser.',
 			'Save your work as a file instead.'
 		);
 	}
-	return mark;
+	return next;
 }
 
 export function removeDraft(kind?: WorkKind): void {

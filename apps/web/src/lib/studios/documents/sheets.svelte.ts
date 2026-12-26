@@ -147,6 +147,15 @@ export async function bitmap(photo: string): Promise<ImageBitmap> {
 	return createImageBitmap(new Blob([u8Part(photoBytes(photo))], { type: 'image/jpeg' }));
 }
 
+export const photoOpens = (photo: string) =>
+	bitmap(photo).then(
+		(opened) => {
+			opened.close();
+			return true;
+		},
+		() => false
+	);
+
 /** A person's name as the start of a file's name. */
 export function fileName(name: string, kind: string): string {
 	const safe = name
