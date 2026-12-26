@@ -286,9 +286,11 @@ it('matches applicant searches with or without a space before KB', () => {
 			['SSC photo', 'GATE signature', 'check photo and signature size for application']
 		],
 		[
-			'pdf.resume',
-			['resume', 'résumé', 'CV', 'resume text missing', 'check if resume PDF is readable']
+			'office.resume',
+			['resume', 'résumé', 'CV', 'curriculum vitae', 'resume maker', 'cv maker', 'biodata for job']
 		],
+		['pdf.resume', ['resume checker', 'resume text missing', 'check if resume PDF is readable']],
+		['office.biodata', ['biodata', 'bio data', 'marriage biodata format', 'शादी का बायोडाटा']],
 		[
 			'pdf.compress',
 			['PDF 200 KB', 'compress certificate pdf 200kb', 'compress certificate PDF to 200 KB']

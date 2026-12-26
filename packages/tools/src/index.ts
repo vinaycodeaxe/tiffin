@@ -1,6 +1,7 @@
 import type { ToolDefinition, ToolMeta } from '@tiffin/core';
 import * as pdf from './pdf/meta';
 import * as office from './office/meta';
+import * as documents from './office/documents';
 import * as image from './image/meta';
 import * as media from './media/meta';
 import * as text from './text/meta';
@@ -17,7 +18,7 @@ import * as ai from './ai/meta';
 // Preserve native module namespace order even in Vite's build-time evaluator, which enumerates
 // exports in declaration order. This order also breaks ties in search and related-tool suggestions.
 const groups: Record<string, ToolDefinition>[] = [
-	pdf, office, image, media, text, ai, data, dev, security, archive, utility, calculators, business, classroom
+	pdf, office, documents, image, media, text, ai, data, dev, security, archive, utility, calculators, business, classroom
 ];
 export const tools = groups.flatMap((group) => Object.keys(group).sort().map((key) => group[key]!));
 

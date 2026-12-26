@@ -34,8 +34,8 @@ export const popularTools: Record<Category, string[]> = {
 		'office.excel-to-pdf',
 		'office.powerpoint-to-pdf',
 		'office.compress',
-		'office.csv-to-excel',
-		'office.doc-to-docx'
+		'office.resume',
+		'office.biodata'
 	],
 	image: [
 		'image.compress',

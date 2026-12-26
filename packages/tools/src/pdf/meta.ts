@@ -771,7 +771,7 @@ export const resume = defineTool({
 	title: 'Resume readability checker',
 	summary: 'Compare each résumé page with the text in your PDF. Spot scans, missing details and reading-order problems.',
 	category: 'pdf',
-	keywords: ['resume', 'résumé', 'cv', 'curriculum vitae', 'job application', 'text missing', 'check if a PDF is readable', 'scan', 'text layer', 'reading order', 'extract text', 'resume preview'],
+	keywords: ['resume checker', 'résumé checker', 'cv checker', 'check my resume', 'check my cv', 'text missing', 'check if a PDF is readable', 'scan', 'text layer', 'reading order', 'extract text', 'resume preview'],
 	icon: 'file-user',
 	kind: 'studio',
 	accepts: pdf,
