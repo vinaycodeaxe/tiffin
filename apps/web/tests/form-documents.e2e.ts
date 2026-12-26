@@ -256,6 +256,7 @@ test('both makers save every kind of file offline after one visit', async ({
 	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 	for (const slug of ['resume-and-cv-maker', 'marriage-biodata-maker']) {
 		await page.goto(`tools/${slug}`);
+		await show(page, 'Preview');
 		await expect(page.getByRole('img', { name: 'Page 1' })).toBeVisible();
 		// What saving needs loads once the page is quiet.
 		await page.waitForTimeout(2500);
@@ -267,6 +268,7 @@ test('both makers save every kind of file offline after one visit', async ({
 	await context.setOffline(true);
 	await page.goto('tools/resume-and-cv-maker');
 	await button(page, 'Try a sample').click();
+	await show(page, 'Preview');
 	for (const design of ['Classic', 'Two columns']) {
 		await page.getByRole('radio', { name: design, exact: true }).check();
 		expect(await pageCount((await save(page, 'Download PDF')).data)).toBe(1);
@@ -274,6 +276,7 @@ test('both makers save every kind of file offline after one visit', async ({
 	await save(page, 'Word (DOCX)');
 	await page.goto('tools/marriage-biodata-maker');
 	await button(page, 'Try a sample').click();
+	await show(page, 'Preview');
 	await choice(page, 'Language').selectOption('hi');
 	for (const kind of ['Download PDF', 'Word (DOCX)', 'Picture (PNG)']) await save(page, kind);
 	await context.setOffline(false);
