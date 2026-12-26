@@ -226,6 +226,8 @@ test.describe('PDFs for other people', () => {
 		await release();
 		const preview = page.getByRole('region', { name: 'Redaction preview' });
 		await expect(preview).toContainText('2 found');
+		// What was found shows before the page is drawn.
+		await expect(preview.getByRole('img').first()).toBeVisible();
 		const drawn = () =>
 			preview.getByRole('img').evaluateAll((all: HTMLImageElement[]) => all.map((i) => i.src));
 		const first = await drawn();
