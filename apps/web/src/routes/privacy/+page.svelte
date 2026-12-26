@@ -264,7 +264,7 @@
 				<dd class="mono">{ledger.blocked}</dd>
 			</div>
 			<div>
-				<dt>{tr('Loads from tiffin itself')}</dt>
+				<dt>{tr('Loads from Tiffin itself')}</dt>
 				<dd class="mono">
 					{ledger.sameOrigin}
 					<span class="muted small">
@@ -297,7 +297,7 @@
 				{tr('Last blocked: {lastBlocked}', { lastBlocked: ledger.lastBlocked })}
 			</p>{/if}
 		<p class="muted small">
-			{tr("“Loads from tiffin itself” are the app's own code, engines{value} being", {
+			{tr("“Loads from Tiffin itself” are the app's own code, engines{value} being", {
 				value: packHost ? '' : ' ' + tr('and AI models')
 			})}
 			<em>{tr('downloaded')}</em>
@@ -728,8 +728,22 @@
 	.nums {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		align-items: end;
 		gap: var(--s-4);
 		margin: 0;
+	}
+	@media (width < 600px) {
+		.nums {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--s-3);
+		}
+		.nums dd {
+			font-size: var(--fs-24);
+		}
+		/* A fifth one, for the model host, has a line of its own. */
+		.nums > :nth-child(5) {
+			grid-column: 1 / -1;
+		}
 	}
 	dt {
 		color: var(--muted);
