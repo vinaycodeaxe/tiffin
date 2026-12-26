@@ -210,7 +210,7 @@
 					{#if r.prorata !== null}
 						<li>
 							{tr(
-								'After a death the Code says “pro rata” without explaining it. By the exact time worked, this is {amount}.',
+								'For a fixed term and after a death, the Code says “pro rata” without explaining it. By the exact time worked, this is {amount}.',
 								{ amount: rupees(r.prorata) }
 							)}
 						</li>

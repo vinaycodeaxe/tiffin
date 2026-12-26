@@ -34,6 +34,8 @@ describe('gratuity under the Code on Social Security, 2020', () => {
 		['2019-07-01', '2026-12-31', 7, 'dropped', { years: 7, months: 6, days: 0 }],
 		['2019-06-30', '2026-12-31', 8, 'counts', { years: 7, months: 6, days: 2 }],
 		['2020-02-29', '2026-02-28', 6, 'dropped', { years: 6, months: 0, days: 1 }],
+		['2020-02-29', '2026-08-28', 6, 'dropped', { years: 6, months: 6, days: 0 }],
+		['2020-02-29', '2026-08-29', 7, 'counts', { years: 6, months: 6, days: 1 }],
 		['2019-08-31', '2026-02-27', 6, 'dropped', { years: 6, months: 6, days: 0 }],
 		['2020-04-01', '2026-03-31', 6, 'none', { years: 6, months: 0, days: 0 }]
 	] as const)('from %s to %s pays for %i years', (start, end, years, part, service) => {
@@ -59,6 +61,9 @@ describe('gratuity under the Code on Social Security, 2020', () => {
 		expect(work({ job: 'fixed', start: '2025-12-01', end: '2026-10-31' })).toMatchObject({ needed: 1, amount: 0, from: '2026-11-30' });
 		expect(rupees(work({ job: 'fixed', basic: '29000', start: '2025-12-01', end: '2026-11-30' }).amount)).toBe(16730.77);
 		expect(work({ job: 'fixed', start: '2025-03-01', end: '2026-10-31' })).toMatchObject({ years: 2, part: 'counts' });
+		// “Pro rata” here too, but only once there's enough service.
+		expect(work({ job: 'fixed', start: '2025-07-27', end: '2026-12-26' })).toMatchObject({ years: 1, amount: 1_500_000, prorata: 2_128_767 });
+		expect(work({ job: 'fixed', start: '2026-02-01' }).prorata).toBeNull();
 	});
 
 	it('needs no time after a death, and shows the exact share of a year as well', () => {
@@ -71,6 +76,8 @@ describe('gratuity under the Code on Social Security, 2020', () => {
 		const long = { basic: '200000', start: '1997-01-01' };
 		expect(work({ ...long, other: '50000', died: true })).toMatchObject({ full: 346_153_846, amount: 200_000_000, taxed: 0, named: null, prorata: null });
 		expect(work({ ...long, limit: '30,00,000' })).toMatchObject({ amount: 300_000_000, taxed: 100_000_000 });
+		// Without a limit, everything is paid.
+		expect(work({ ...long, limit: ' ' })).toMatchObject({ full: 346_153_846, amount: 346_153_846, taxed: 146_153_846 });
 	});
 
 	it('shows how much is free of tax if the tax Act’s old name doesn’t mean the Code (section 19(1), entry 6)', () => {
