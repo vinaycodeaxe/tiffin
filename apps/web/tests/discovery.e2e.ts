@@ -181,8 +181,18 @@ test(
 		await expect(page).toHaveURL(`${baseURL}tools#security`);
 		await below(page.getByRole('heading', { name: 'Security', exact: true }));
 		await expect(current).toHaveText('Security');
-		// The last section can't scroll to the top, but it is the one that was asked for.
-		await bar.getByRole('link', { name: 'Calculators' }).press('Enter');
+		// The last section can't scroll to the top, but it is the one that was asked for. Chrome moves the page a little to
+		// show the link that gets the focus, and drops a jump in that same moment, which nobody asks for by hand.
+		await bar.getByRole('link', { name: 'Calculators' }).focus();
+		const place = () => page.evaluate(() => scrollY);
+		await expect
+			.poll(async () => {
+				const before = await place();
+				await page.waitForTimeout(150);
+				return (await place()) - before;
+			})
+			.toBe(0);
+		await page.keyboard.press('Enter');
 		await expect(page.getByRole('heading', { name: 'Calculators', exact: true })).toBeInViewport();
 		await expect(current).toHaveText('Calculators');
 		await expect(current).toBeInViewport({ ratio: 1 });

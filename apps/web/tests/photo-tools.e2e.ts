@@ -220,11 +220,12 @@ test.describe('compress image: a small limit', () => {
 	});
 	const results = (page: Page) => page.getByRole('region', { name: 'Results' });
 	const files = (page: Page) => page.getByRole('main').locator('input[type=file]').first();
-	const start = (page: Page) =>
-		page.getByRole('button', { name: 'Compress image', exact: true }).click();
+	const button = (page: Page) => page.getByRole('button', { name: 'Compress image', exact: true });
+	const start = (page: Page) => button(page).click();
 
 	test('makes a detailed photo smaller until it fits, uses the limit and says so', async ({
-		page
+		page,
+		isMobile
 	}) => {
 		await page.goto('tools/compress-image');
 		await files(page).setInputFiles(await photo(page, true));
@@ -243,6 +244,11 @@ test.describe('compress image: a small limit', () => {
 			);
 			expect(width / height).toBeCloseTo(4 / 3, 1);
 			expect(width).toBeLessThan(widest);
+			// The notice after the first file is beside the button for the next one, not over it.
+			if (widest === Infinity && !isMobile) {
+				const notice = (await page.getByText('First file done').boundingBox())!;
+				expect(notice.x + notice.width).toBeLessThan((await button(page).boundingBox())!.x);
+			}
 			widest = width;
 		}
 		await expect(results(page)).toContainText('-99%');
