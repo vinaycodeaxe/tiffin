@@ -84,7 +84,7 @@ export type Cleaner = ReturnType<typeof cleaner>;
 /** Where text leads that is a web or email address or a phone number, and nothing for any other. */
 export function linkFor(text: string): string | undefined {
 	const word = text.trim();
-	if (/^[^\s@<>":/\\]+@[^\s@<>":/\\]+\.[^\s@<>":/\\.]{2,}$/.test(word)) return `mailto:${encodeURI(word)}`;
+	if (/^[^\s@<>":/\\]+@[^\s@<>":/\\]+\.[\p{L}\p{M}\p{N}-]{2,}$/u.test(word)) return `mailto:${encodeURI(word)}`;
 	if (/^\+?[\d\s().-]{6,24}$/.test(word) && (word.match(/\d/g) ?? []).length >= 6) return `tel:${word.replace(/[^\d+]/g, '')}`;
 	return webAddress(word);
 }
@@ -109,7 +109,7 @@ export function linked(text: string): Span[] {
 	const out: Span[] = [];
 	let at = 0;
 	for (const match of text.matchAll(/https?:\/\/\S+|www\.\S+|[^\s@<>"(]+@[^\s@<>"]+\.[^\s@<>"]{2,}/gi)) {
-		const word = match[0].replace(/[).,;:!?\]'”’]+$/, '');
+		const word = match[0].replace(/[).,;:!?\]'”’।॥]+$/, '');
 		const href = word.includes('@') && !/^https?:|^www\./i.test(word) ? linkFor(word) : webAddress(word);
 		if (!href) continue;
 		if (match.index > at) out.push({ text: text.slice(at, match.index) });

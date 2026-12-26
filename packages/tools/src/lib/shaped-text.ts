@@ -49,6 +49,7 @@ import type * as HB from 'harfbuzzjs';
 import { fontPath, loadFont, scriptOf, scriptsIn, type FontStyle, type IndicScript, type LatinFamily, type Script } from './fonts';
 import {
 	attaches,
+	graphemes,
 	placeLines,
 	wrapText,
 	type AssetContext,
@@ -150,6 +151,12 @@ class FontFile {
 
 	has(cp: number): boolean {
 		return this.chars.has(cp);
+	}
+
+	/** Whether it has a letter with all its marks, as they're typed or as one character, which HarfBuzz then takes. */
+	covers(letter: string): boolean {
+		const all = (text: string) => [...text].every((ch) => this.has(ch.codePointAt(0)!) || isUnseen(ch));
+		return all(letter) || all(letter.normalize('NFC'));
 	}
 
 	shape(text: string): Shaped {
@@ -377,8 +384,8 @@ const DANDAS = /[\u0964\u0965]/g;
 const isDanda = (cp: number) => cp === 0x0964 || cp === 0x0965;
 /** Whether this starts with anything but a letter or a mark. */
 const isSign = (text: string) => !/^[\p{L}\p{M}]/u.test(text);
-/** Joiners and variation selectors, which only change how others look. HarfBuzz draws nothing for them. */
-const isUnseen = (ch: string) => /\p{Default_Ignorable_Code_Point}/u.test(ch);
+/** Joiners and variation selectors, which only change how others look. HarfBuzz draws nothing for them, but it does for Korean fillers. */
+const isUnseen = (ch: string) => /(?![\u115f\u1160\u3164\uffa0])\p{Default_Ignorable_Code_Point}/u.test(ch);
 
 /** HarfBuzz-shaped text in one document, in Tiffin's fonts (see pdf-text.ts for the interface). */
 export class ShapedFonts implements PdfTextFonts {
@@ -424,21 +431,26 @@ export class ShapedFonts implements PdfTextFonts {
 		for (const t of all) {
 			const found = scriptsIn(t.replace(DANDAS, ''));
 			for (const s of found) scripts.add(s);
-			// A danda takes the font of the Indian script around it; with none around it, Devanagari's.
-			if (t.replace(DANDAS, '') !== t && found.every((s) => s === 'latin')) scripts.add('devanagari');
+			// A danda takes the font of the Indian script around it; with none around it, Devanagari's. It may be alone once
+			// the text is in lines, so with stand-ins that font is always there.
+			if (t.replace(DANDAS, '') !== t && (this.standIns || found.every((s) => s === 'latin'))) scripts.add('devanagari');
 		}
 		await this.load([...scripts].map((s) => (s === 'latin' ? fontPath(style.family ?? this.family, styleOf(style)) : fontPath(s, style.bold ? 'bold' : 'regular'))));
 		if (!this.standIns) return;
-		const lost = new Set<string>();
-		this.missing(all, style, (_, letter) => lost.add(letter), true);
+		const own = this.latinFile(style)!;
+		// All Latin fonts have what's in ASCII, and none has emoji.
+		const letters = new Set(all.flatMap((t) => (/[^\t\r\n -~]/.test(t) ? graphemes(t.replace(/[\t\r\n]/g, ' ')) : [])));
+		const lost = [...letters].filter((letter) => {
+			const script = scriptOf(letter.codePointAt(0)!);
+			return (!script || script === 'latin') && !own.covers(letter) && !/^\p{Emoji_Presentation}/u.test(letter);
+		});
 		for (const signs of [false, true]) {
-			let rest = [...lost].filter((letter) => isSign(letter) === signs);
+			let rest = lost.filter((letter) => isSign(letter) === signs);
 			// Each is loaded once those before it lack something, whatever else is there already.
 			for (const path of this.standInsFor(style, signs)) {
 				if (!rest.length) break;
 				await this.load([path]);
-				const file = this.loaded.get(path)!;
-				rest = rest.filter((letter) => ![...letter].every((ch) => file.has(ch.codePointAt(0)!)));
+				rest = rest.filter((letter) => !this.loaded.get(path)!.covers(letter));
 			}
 		}
 	}
@@ -484,19 +496,18 @@ export class ShapedFonts implements PdfTextFonts {
 	}
 
 	/** Another font with a letter or sign and its marks, by its rank among the stand-ins where there are some. */
-	private covering(chars: string[], style: TextStyle): FontFile | undefined {
-		const fonts = this.standIns ? this.standInsFor(style, isSign(chars[0]!)).flatMap((path) => this.loaded.get(path) ?? []) : this.loaded.values();
-		for (const f of fonts) if (chars.every((ch) => f.has(ch.codePointAt(0)!))) return f;
+	private covering(letter: string, style: TextStyle): FontFile | undefined {
+		const fonts = this.standIns ? this.standInsFor(style, isSign(letter)).flatMap((path) => this.loaded.get(path) ?? []) : this.loaded.values();
+		for (const f of fonts) if (f.covers(letter)) return f;
 		return undefined;
 	}
 
 	/**
 	 * The text in runs of one font: each script in its own font; digits, spaces and punctuation in the
 	 * font of the text around them when it has them; marks with their letter, in a font that has both. Characters
-	 * no font has go to `lost`, with the letter they're part of (they print as the font's empty box, still copying
-	 * as themselves). `alone` looks at the style's own fonts only.
+	 * no font has go to `lost` (they print as the font's empty box, still copying as themselves).
 	 */
-	private runs(text: string, style: TextStyle, lost?: (ch: string, letter: string) => void, alone = false): { file: FontFile; text: string }[] {
+	private runs(text: string, style: TextStyle, lost?: Set<string>): { file: FontFile; text: string }[] {
 		const latin = this.latinFile(style);
 		if (!latin) return [];
 		const chars = [...text];
@@ -506,26 +517,26 @@ export class ShapedFonts implements PdfTextFonts {
 		const attached: boolean[] = new Array<boolean>(n).fill(false);
 		/** A character with the marks on it. */
 		const letterAt = (i: number) => {
-			const letter = [chars[i]!];
-			for (let k = i + 1; attached[k]; k++) if (!isUnseen(chars[k]!)) letter.push(chars[k]!);
+			let letter = chars[i]!;
+			for (let k = i + 1; attached[k]; k++) letter += chars[k]!;
 			return letter;
 		};
-		const other = (letter: string[]) => (alone ? undefined : this.covering(letter, style));
 		/** The first of these fonts, or else of the others, that has a letter with its marks. Without one, the marks count less. */
 		const choose = (i: number, ...first: (FontFile | null | undefined)[]): FontFile | undefined => {
-			const letter = letterAt(i);
-			for (const all of letter.length > 1 ? [letter, letter.slice(0, 1)] : [letter]) {
-				const found = first.find((f) => f && all.every((ch) => f.has(ch.codePointAt(0)!))) ?? other(all);
+			if (attached[i + 1]) {
+				const letter = letterAt(i);
+				const found = first.find((f) => f?.covers(letter)) ?? this.covering(letter, style);
 				if (found) return found;
 			}
-			return undefined;
+			const cp = chars[i]!.codePointAt(0)!;
+			return first.find((f) => f?.has(cp)) ?? this.covering(chars[i]!, style);
 		};
 		for (let i = 1; i < n; i++) attached[i] = attaches(chars[i]!.codePointAt(0)!, chars[i]!);
 		for (let i = 0; i < n; i++) {
 			const cp = chars[i]!.codePointAt(0)!;
 			const script = attached[i] || isDanda(cp) ? null : scriptOf(cp);
 			if (script === 'latin') strong[i] = choose(i, latin) ?? latin;
-			else if (script) strong[i] = this.indicFile(script, style) ?? other([chars[i]!]) ?? latin;
+			else if (script) strong[i] = this.indicFile(script, style) ?? this.covering(chars[i]!, style) ?? latin;
 		}
 		const next: (FontFile | null)[] = new Array<FontFile | null>(n).fill(null);
 		for (let i = n - 2; i >= 0; i--) next[i] = strong[i + 1] ?? next[i + 1]!;
@@ -540,8 +551,8 @@ export class ShapedFonts implements PdfTextFonts {
 			if (!attached[i]) start = i;
 			if (attached[i]) file = current!;
 			else if (strong[i]) prev = file = strong[i]!;
-			else file = choose(i, prev, next[i], latin, isDanda(cp) ? this.indicFile('devanagari', style) : null) ?? prev ?? latin;
-			if (lost && !file.has(cp) && !isUnseen(ch)) lost(ch, letterAt(start).join(''));
+			else file = choose(i, prev, next[i], latin, this.standIns && isDanda(cp) ? this.indicFile('devanagari', style) : null) ?? prev ?? latin;
+			if (lost && !file.has(cp) && !file.covers(letterAt(start)) && !isUnseen(ch)) lost.add(ch);
 			const last = out[out.length - 1];
 			if (last && last.file === file) last.text += ch;
 			else out.push({ file, text: ch });
@@ -574,18 +585,10 @@ export class ShapedFonts implements PdfTextFonts {
 		return wrapText(text, maxWidth, (s) => this.lineWidth(s, size, style));
 	}
 
-	/** Every character that no font here has (see `runs`). */
-	private missing(texts: Iterable<string>, style: TextStyle, lost: (ch: string, letter: string) => void, alone = false): void {
-		// All Latin fonts have what's in ASCII.
-		for (const t of texts) if (/[^\t\r\n -~]/.test(t)) this.runs(t.replace(/[\t\r\n]/g, ' '), style, lost, alone);
-	}
-
 	unsupported(texts: Iterable<string>, style: TextStyle = {}): string[] {
 		const lost = new Set<string>();
-		this.missing(texts, style, (ch) => {
-			if (!isSpace(ch)) lost.add(ch);
-		});
-		return [...lost];
+		for (const t of texts) if (/[^\t\r\n -~]/.test(t)) this.runs(t.replace(/[\t\r\n]/g, ' '), style, lost);
+		return [...lost].filter((ch) => !isSpace(ch));
 	}
 
 	outlines(text: string, size: number, style: TextStyle = {}): GlyphOutline[] {

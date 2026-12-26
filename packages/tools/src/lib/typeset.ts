@@ -143,8 +143,6 @@ interface Atom {
 	parts: Part[];
 	width: number;
 	space: boolean;
-	/** Cut from a longer word that is wider than a line. */
-	cut?: boolean;
 }
 
 export interface Line {
@@ -190,17 +188,18 @@ export function breakLines(fonts: Measure, spans: Span[], type: Type, width: num
 		const pieces = atom.parts.flatMap(({ span, text }) =>
 			text.split(SEPARATORS).flatMap((chunk) => graphemes(chunk).map((letter, i, all) => ({ span, text: letter, ends: i === all.length - 1 })))
 		);
-		let used = 0;
-		let count = 0;
-		let best = 0;
-		while (count < pieces.length) {
-			const piece = pieces[count]!;
-			used += measure(piece.text, piece.span);
-			if (count && used > room) break;
-			count++;
-			if (piece.ends && used > room * 0.4) best = count;
-		}
-		if (count < pieces.length && best) count = best;
+		/** How many letters fit by the width that each has on its own, and that width. An early separator would leave a short line. */
+		const most = (room: number): [count: number, width: number] => {
+			let end: [number, number] = [0, 0];
+			let best: [number, number] | undefined;
+			for (const { text, span, ends } of pieces) {
+				const wide = end[1] + measure(text, span);
+				if (end[0] && wide > room) return best ?? end;
+				end = [end[0] + 1, wide];
+				if (ends && wide > room * 0.4) best = end;
+			}
+			return end;
+		};
 		const join = (from: number, to: number): Atom => {
 			const parts: Part[] = [];
 			for (const { span, text } of pieces.slice(from, to)) {
@@ -211,29 +210,18 @@ export function breakLines(fonts: Measure, spans: Span[], type: Type, width: num
 			for (const part of parts) part.width = measure(part.text, part.span);
 			return { parts, width: parts.reduce((n, part) => n + part.width, 0), space: false };
 		};
-		return [join(0, count), count < pieces.length ? { ...join(count, pieces.length), cut: true } : null];
+		let [count, wide] = most(room);
+		let first = join(0, count);
+		// Beside each other they can take more, see below.
+		while (count > 1 && first.width > room + 0.5) {
+			[count, wide] = most(Math.min(wide - 0.01, (wide * room) / first.width));
+			first = join(0, count);
+		}
+		return [first, count < pieces.length ? join(count, pieces.length) : null];
 	};
 
-	const rows: Atom[][] = [[]];
-	let used = 0;
-	const queue = atoms.reverse();
-	for (let atom = queue.pop(); atom; atom = queue.pop()) {
-		let row = rows.at(-1)!;
-		const gap = row.length && atom.space ? measure(' ', atom.parts[0]!.span) : 0;
-		if (row.length && used + gap + atom.width > width + 0.01) {
-			rows.push((row = []));
-			used = 0;
-		}
-		if (!row.length && atom.width > width + 0.01) {
-			const [first, rest] = cut(atom, width);
-			if (rest) queue.push(rest);
-			atom = { ...first, space: atom.space, cut: atom.cut };
-		}
-		used += (row.length ? gap : 0) + atom.width;
-		row.push(atom);
-	}
-
-	return rows.map((row, r) => {
+	/** Words beside each other, as one text for each span. */
+	const joined = (row: Atom[]): Line => {
 		const parts: Line['parts'] = [];
 		for (const [i, atom] of row.entries())
 			for (const [k, part] of atom.parts.entries()) {
@@ -248,10 +236,40 @@ export function breakLines(fonts: Measure, spans: Span[], type: Type, width: num
 			part.width = measure(part.text, part.span);
 			x += part.width;
 		}
-		// Copied text and screen readers need the space that the line break replaces.
-		if (parts.length && rows[r + 1]?.[0]?.space) parts.at(-1)!.text += ' ';
 		return { parts, width: x };
-	});
+	};
+
+	const lines: Line[] = [];
+	let row: Atom[] = [];
+	let used = 0;
+	const queue = atoms.reverse();
+	do {
+		let atom = queue.pop();
+		const gap = row.length && atom?.space ? measure(' ', atom.parts[0]!.span) : 0;
+		if (atom && (!row.length || used + gap + atom.width <= width + 0.01)) {
+			if (atom.width > width + 0.01) {
+				const [first, rest] = cut(atom, width);
+				if (rest) queue.push(rest);
+				atom = { ...first, space: atom.space };
+			}
+			used += gap + atom.width;
+			row.push(atom);
+			continue;
+		}
+		if (atom) queue.push(atom);
+		let line = joined(row);
+		// Digits and spaces beside Hindi letters are in their font, which can be wider than when they're on their own.
+		while (row.length > 1 && line.width > width + 0.5) {
+			queue.push(row.pop()!);
+			line = joined(row);
+		}
+		// Copied text and screen readers need the space that the line break replaces.
+		if (line.parts.length && queue.at(-1)?.space) line.parts.at(-1)!.text += ' ';
+		lines.push(line);
+		row = [];
+		used = 0;
+	} while (queue.length || row.length);
+	return lines;
 }
 
 export interface TextOptions {
@@ -321,6 +339,11 @@ export class Flow {
 	/** Leave room for a photo on the right, `by` wide, down to `until` from the top of the column. */
 	beside(until: number, by: number): void {
 		this.narrow = { until, by };
+	}
+
+	/** What comes next is the first of a new list. The points of one list have numbers that follow each other. */
+	list(): void {
+		this.id();
 	}
 
 	add(strip: Pick<Strip, 'height' | 'marks'> & Partial<Strip>): void {

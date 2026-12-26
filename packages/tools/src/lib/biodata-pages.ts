@@ -254,7 +254,8 @@ function topUnderArch(biodata: PrintedBiodata, s: Setting): number {
 		})
 	);
 	let top = usual;
-	while (all.some(({ y, room }) => room < archSide(look.width, top + y))) top++;
+	// At its foot the arch leaves the whole width.
+	while (top < ARCH.spring && all.some(({ y, room }) => room < archSide(look.width, top + y))) top++;
 	return top;
 }
 export const archTop = (biodata: PrintedBiodata, look: BiodataLook, fonts: Measure, tight: number) => topUnderArch(biodata, settingOf(look, fonts, tight));

@@ -7,7 +7,7 @@ import {
 	blankResume, blankSection, printedResume, readResume, RESUME_LIMITS, resumeDesigns, resumeHeadings, resumeTexts, sampleResume, translateHeadings, type Resume
 } from '../src/lib/resume';
 import { resumeDocx } from '../src/lib/resume-docx';
-import { layoutResume, RESUME_FACE, type ResumeLook } from '../src/lib/resume-pages';
+import { layoutResume, RESUME_FACE, resumeSizes, type ResumeLook } from '../src/lib/resume-pages';
 import { textsOf } from '../src/lib/typeset';
 import { openWork, saveWork } from '../src/lib/work-file';
 import { listLengths, misplaced, pressable, readPdf, readWord } from './document-reading';
@@ -177,6 +177,11 @@ describe('resume pages', { timeout: 30_000 }, () => {
 			// The three languages, and the jobs.
 			expect(lengths.sort(), `${points} points`).toEqual([3, ...Array<number>(7).fill(points)]);
 		}
+		// Skills without a heading come right after a job's points, but in the other column.
+		const resume = sample();
+		Object.assign(resume.sections.find((s) => s.kind === 'skills')!, { heading: '', text: 'Excel, Tally' });
+		resume.sections = resume.sections.filter((s) => ['experience', 'skills'].includes(s.kind));
+		expect((await listLengths(await (await make(resume, { design: 'columns' })).pdf())).sort()).toEqual([2, 2, 3]);
 	});
 
 	it('never leaves a heading behind, however many contact details stand over it', async () => {
@@ -218,6 +223,16 @@ describe('resume pages', { timeout: 30_000 }, () => {
 		expect(read.languages).toEqual(['hi']);
 	});
 
+	it('keeps Hindi with numbers in it inside the margins', async () => {
+		for (const design of designs) {
+			const resume = sample();
+			resume.sections[0]!.text = 'गोदाम 1, 2 और 3 के लिए ₹12,50,000 का वार्षिक बजट सँभाला, 98% ऑर्डर समय पर पहुँचाए और 2021-22 में 1,200 नए ग्राहक जोड़े। '.repeat(6);
+			const { pages } = await make(resume, { design, tall: true });
+			const end = pages[0]!.width - resumeSizes(design, 0, true).right;
+			for (const mark of textsOf(pages)) expect(mark.x + mark.width, mark.text).toBeLessThan(end + 0.6);
+		}
+	});
+
 	it('names letters it can’t print instead of printing boxes', async () => {
 		const problem = async (name: string) => {
 			const fonts = await layoutFonts(ctx());
@@ -236,6 +251,12 @@ describe('resume pages', { timeout: 30_000 }, () => {
 		expect(await problem('Asha A⃞')).toBe('A⃞');
 		expect(await problem('Asha 1️⃣ 👩‍💻')).toBe('1️⃣👩‍💻');
 		expect(await problem('Asha ܐ̈')).not.toBe('');
+	});
+
+	it('has the font for a sign or a full stop that ends up on a line of its own', async () => {
+		const fonts = await layoutFonts(ctx());
+		await loadDocumentFonts(fonts, everyUse(['वार्षिक बजट ₹5,00,000', 'আমি একজন software engineer।'], [RESUME_FACE.classic]));
+		for (const bold of [false, true]) expect(fonts.unsupported(['₹5,00,000', 'engineer।', '।'], { family: 'cambria', bold })).toEqual([]);
 	});
 });
 

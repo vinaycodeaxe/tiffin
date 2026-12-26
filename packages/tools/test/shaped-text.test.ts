@@ -3,7 +3,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { drawShapedText, graphemes, isWinAnsi, pdfTextFonts, wrapText } from '../src/lib/pdf-text';
 import { clusterTexts } from '../src/lib/shaped-text';
-import { ctx, pdfLines } from './helpers';
+import { ctx, insidePdf, pdfLines } from './helpers';
 
 /** Text items with their positions (x of the start, width), for alignment checks. */
 async function pdfItems(bytes: Uint8Array): Promise<{ str: string; x: number; y: number; width: number }[]> {
@@ -98,6 +98,21 @@ describe('shaped PDF text', () => {
 		const { bytes, fonts } = await shapedPdf(texts);
 		expect(fonts.unsupported(texts)).toEqual(['✓']);
 		expect((await pdfLines(bytes))[0]).toEqual(texts);
+	});
+
+	it('keeps letters with a separate accent in the text’s own font, and reports marks and fillers that no font has', { timeout: 60_000 }, async () => {
+		// As in names of files on a Mac. Carlito has ü, but no accents of their own. Arimo has both.
+		const text = 'Mu\u0308ller, Jose\u0301';
+		const doc = await PDFDocument.create();
+		const fonts = await pdfTextFonts(doc, ctx(), [text], { mode: 'shaped', family: 'calibri' });
+		expect(fonts.unsupported([text])).toEqual([]);
+		await fonts.prepare!(['Heading'], { family: 'sans' });
+		fonts.draw(doc.addPage([595, 842]), text, { x: 40, y: 700, size: 12 });
+		const inside = await insidePdf(await doc.save());
+		expect(inside).toContain('+Carlito');
+		expect(inside).not.toContain('+Arimo');
+		expect(fonts.unsupported(['Asha\u3164Verma', 'A\u20de'])).toEqual(['\u3164', '\u20de']);
+		expect(fonts.unsupported(['क्\u200dष, ❤\ufe0e'])).toEqual(expect.not.arrayContaining(['\u200d', '\ufe0e']));
 	});
 
 	it('stores each glyph once, however often it is drawn', { timeout: 60_000 }, async () => {

@@ -95,6 +95,7 @@ function setProse(flow: Flow, prose: Prose[], { body, fonts, sizes }: Setting, g
 		}
 		const last = part.items.length - 1;
 		const indent = pointIndent(part.items, fonts, body);
+		flow.list();
 		part.items.forEach(({ text, number }, i) => {
 			flow.space(i ? sizes.point : gap);
 			// No page starts or ends with a single point of a longer list.
@@ -323,8 +324,12 @@ const columns = (resume: PrintedResume, setting: Setting, id: () => number, tigh
 				continue;
 			}
 			// A few on lines of their own, but not a column full of them.
-			if (group.items.length > 12) flow.text('P', [{ text: group.items.join(', ') }], s.body);
-			else for (const item of group.items) {
+			if (group.items.length > 12) {
+				flow.text('P', [{ text: group.items.join(', ') }], s.body);
+				continue;
+			}
+			flow.list();
+			for (const item of group.items) {
 				flow.space(at(2.5, 1));
 				flow.text('LI', [{ text: item }], s.body);
 			}

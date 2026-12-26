@@ -34,6 +34,8 @@ describe('text', () => {
 		expect(linked('See https://example.com/a (or asha@example.com).')).toEqual([
 			{ text: 'See ' }, { text: 'https://example.com/a', href: 'https://example.com/a' }, { text: ' (or ' }, { text: 'asha@example.com', href: 'mailto:asha@example.com' }, { text: ').' }
 		]);
+		// A Hindi full stop isn't part of an address either.
+		expect(linked('ईमेल asha@example.com।').at(1)).toEqual({ text: 'asha@example.com', href: 'mailto:asha@example.com' });
 	});
 
 	it('makes a list of several lines, and keeps a single one as a sentence', () => {

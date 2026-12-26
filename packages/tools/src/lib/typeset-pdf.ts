@@ -112,7 +112,7 @@ export async function typesetPdf(doc: PDFDocument, pages: SetPage[], fonts: PdfT
 		return ref;
 	};
 	const known = new Map<number, PDFRef>();
-	/** By their last point. The next point of the same list has the number after that, also on another page. */
+	/** By their last point. The next point of the same list has the number after that, also on another page (see Flow.list). */
 	const lists = new Map<number, PDFRef>();
 
 	const paint = (page: PDFPage, mark: Mark, height: number) => {
