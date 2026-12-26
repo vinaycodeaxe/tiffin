@@ -36,7 +36,9 @@ export const run: RunFn = async (files, params, ctx) => {
 			ctx.log(phrase('No subtitles for “{name}” — skipped.', { name: v.name }));
 			continue;
 		}
-		const cues: Cue[] = parseSubtitles(decodeSubtitles(new Uint8Array(await sub.blob.arrayBuffer())).text);
+		const { text: source, sure } = decodeSubtitles(new Uint8Array(await sub.blob.arrayBuffer()));
+		if (!sure) ctx.log('The file isn’t UTF-8 text, so letters such as é or अ may come out wrong.');
+		const cues: Cue[] = parseSubtitles(source, ctx.log);
 		if (!cues.length) throw new ToolError(
 			phrase('No subtitles found in “{name}”.', { name: sub.name }),
 			'Use an .srt or .vtt file with timed lines.'

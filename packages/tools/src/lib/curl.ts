@@ -32,8 +32,6 @@ export interface CurlRequest {
 	proxy: string | null;
 	/** curl would ask for and unpack a compressed response. */
 	compressed: boolean;
-	/** Commands inside this one, as in $(cat token.txt), as they're written. */
-	commands: string[];
 	/** What the code can't do, or does differently. */
 	notes: UiMessage[];
 }
@@ -94,30 +92,55 @@ function ansiString(s: string, i: number): [string, number] {
 	return [out, i + 1];
 }
 
-/** $NAME, ${…}, $(…) or `…` at `i`, kept as written. PowerShell also has $env:NAME. */
+/** $NAME, ${…}, $(…) or `…` at `i`, as it's written. PowerShell also has $env:NAME, and GitHub ${{ … }}. */
 function expansion(s: string, i: number): string | null {
 	if (s[i] === '`') {
 		const end = s.indexOf('`', i + 1);
 		return end < 0 ? null : s.slice(i, end + 1);
 	}
-	const simple = /^\$(?:(?:env:)?[a-z_]\w*|\{[^}]*\})/i.exec(s.slice(i, i + 200));
-	if (simple) return simple[0];
-	if (s[i + 1] !== '(') return null;
-	let depth = 0;
 	// Commands inside a command are short. Without a limit, many that never end would take minutes.
-	for (let j = i + 1; j < Math.min(s.length, i + 2000); j++) {
-		if (s[j] === '(') depth++;
-		else if (s[j] === ')' && --depth === 0) return s.slice(i, j + 1);
-	}
-	return null;
+	const near = s.slice(i, i + (/[({]/.test(s[i + 1] ?? '') ? 2000 : 200));
+	const simple = /^\$(?:(?:env:)?[a-z_]\w*|\{\{[^}]*\}\}|\{[^}]*\})/i.exec(near);
+	if (simple) return simple[0];
+	if (near[1] !== '(' || !near.includes(')')) return null;
+	const end = (quotes: boolean) => {
+		let depth = 0;
+		for (let j = 1; j < near.length; j++) {
+			const c = near[j];
+			if (quotes && c === '\\') j++;
+			else if (quotes && (c === '"' || c === "'")) {
+				while (++j < near.length && near[j] !== c) if (c === '"' && near[j] === '\\') j++;
+			} else if (c === '(') depth++;
+			else if (c === ')' && !--depth) return near.slice(0, j + 1);
+		}
+		return null;
+	};
+	// A bracket in quotes is only text. PowerShell has other quotes, so without an end every bracket counts.
+	return end(true) ?? end(false);
 }
 
-/** Commands that get no secret themselves, such as $(date +%s) and $(cat token.txt). */
-const HARMLESS = /^\s*(?:basename|cat|date|dirname|hostname|pwd|uuidgen|whoami)$/;
-/** Without what another command inside this one gets, or what stands in for an empty variable. A password can be in there: $(echo …). */
-export const brief = (text: string) =>
-	text.replace(/^(\$[({]|`)(\s*[\w./~-]*)(?![\w./~-])([\s\S]*)([)}`])$/, (all, open: string, name: string, rest: string, close: string) =>
-		!rest.trim() || (HARMLESS.test(name) && !/[|;&<>$`]/.test(rest)) ? all : `${open}${name}${open === '${' ? '' : ' '}…${close}`);
+/** Commands that get no secret themselves, such as $(date +%s), $(cat token.txt), $(< token.txt) and $((1 + 2)). */
+const HARMLESS = /^\s*(?:(?:basename|cat|date|dirname|hostname|pwd|uuidgen|whoami)(?![\w./~-])[^|;&<>$`\n()]*|<[^|;&<>$`\n()]*|\([\w\s+*/%-]*\))$/;
+/**
+ * Without what another command inside this one gets, or what stands in for an empty variable. A password can be in there:
+ * $(login --as asha:…), ${KEY:-…}. Nobody needs it to see what goes in this place.
+ */
+export function brief(text: string): string {
+	const [, open, inside = '', close] = /^(\$[({]|`)([\s\S]*)([)}`])$/.exec(text) ?? [];
+	if (!open || inside.startsWith('{') || HARMLESS.test(inside)) return text;
+	if (open === '${') return `\${${/^(?:env:)?[\w!#@*?]+(?:\[[^\]]*\])?/i.exec(inside)?.[0] ?? '...'}}`;
+	const [all, command = ''] = /^\s*([\w./~-]*)\s*/.exec(inside)!;
+	return all === inside ? text : `${open}${command}${command && ' '}...${close}`;
+}
+
+/** What a shell would fill in at `i`, in short, and where it ends. */
+function filled(s: string, i: number, unknown: string[]): [string, number] | null {
+	const text = expansion(s, i);
+	if (!text) return null;
+	const short = brief(text);
+	unknown.push(short);
+	return [short, i + text.length];
+}
 
 /** The inside of "…" in PowerShell, or of @"…"@, which ends differently. A backtick escapes, and two quotes are one. */
 function expandable(s: string, i: number, end: string, unknown: string[]): [string, number] {
@@ -133,10 +156,9 @@ function expandable(s: string, i: number, end: string, unknown: string[]): [stri
 			out += ANSI[next] ?? next;
 			i += 2;
 		} else {
-			const variable = c === '$' ? expansion(s, i) : null;
-			if (variable) unknown.push(variable);
-			out += variable ?? c;
-			i += (variable ?? c).length;
+			const [part, after] = (c === '$' && filled(s, i, unknown)) || [c, i + 1];
+			out += part;
+			i = after;
 		}
 	}
 	throw unclosed('"');
@@ -241,18 +263,16 @@ function shellWords(s: string, powershell: boolean): Shell {
 					word += s[i + 1];
 					i += 2;
 				} else {
-					const variable = q === '$' || q === '`' ? expansion(s, i) : null;
-					if (variable) shell.unknown.push(variable);
-					word += variable ?? q;
-					i += (variable ?? q).length;
+					const [part, after] = ((q === '$' || q === '`') && filled(s, i, shell.unknown)) || [q, i + 1];
+					word += part;
+					i = after;
 				}
 			}
 			i++;
 		} else if (c === '$' || c === '`') {
-			const variable = expansion(s, i);
-			if (variable) shell.unknown.push(variable);
-			word = (word ?? '') + (variable ?? c);
-			i += (variable ?? c).length;
+			const [part, after] = filled(s, i, shell.unknown) ?? [c, i + 1];
+			word = (word ?? '') + part;
+			i = after;
 		} else if (c === '#' && word === null) {
 			const line = s.indexOf('\n', i);
 			i = line < 0 ? s.length : line;
@@ -518,7 +538,7 @@ export function parseCurl(input: string): CurlRequest {
 	};
 	const request: CurlRequest = {
 		method: 'GET', url: '', headers, body: null, auth: null, timeout: null, connectTimeout: null, follow: false, maxRedirects: null,
-		insecure: false, proxy: null, compressed: false, commands: [...new Set(unknown)].filter((text) => brief(text) !== text), notes
+		insecure: false, proxy: null, compressed: false, notes
 	};
 	const ignored: string[] = [];
 	/** Headers that options ask for. curl leaves each out when -H has one of that name. */
@@ -763,7 +783,7 @@ export function parseCurl(input: string): CurlRequest {
 	else if (hasData) request.body = { kind: 'data', parts, binary: given.binary };
 	request.headers = tidyHeaders(request, notes);
 	if (ignored.length) notes.push(phrase('Not converted: {options}. The code leaves this out.', { options: [...new Set(ignored)].join(', ') }));
-	if (unknown.length) notes.push(phrase('Fill in {values}. A shell would replace these before running curl.', { values: [...new Set(unknown.map(brief))].join(', ') }));
+	if (unknown.length) notes.push(phrase('Fill in {values}. A shell would replace these before running curl.', { values: [...new Set(unknown)].join(', ') }));
 	return request;
 }
 

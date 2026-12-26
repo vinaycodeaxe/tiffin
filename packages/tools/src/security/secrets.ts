@@ -30,7 +30,7 @@ const NAMES: [SecretKind, RegExp][] = [
 const known = new Map<string, SecretKind | null>();
 
 /** A name without the codes that JSON can write letters with: "contrase\\u00f1a" is contraseña. */
-export const plainName = (name: string) => name.replace(/\\+u([\da-f]{4})/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
+export const plainName = (name: string) => name.replace(/(?<!\\)\\+u([\da-f]{4})/gi, (_, code: string) => String.fromCharCode(parseInt(code, 16)));
 
 /** What a header, address field or JSON property with this name usually holds. */
 export function secretName(name: string): SecretKind | null {
@@ -336,13 +336,28 @@ export const replaceElements = (text: string, replace: Replace) =>
 		return clean === null ? whole : before + clean;
 	}), replace);
 
-/** A label and then its value: <dt>API key</dt><dd>…, <b>API key:</b> … and "API key: …". */
-const LABELLED = /((?:(?:^|[>"])\s{0,50}|(?:\n|\\n)[ \t]{0,50})(\p{L}[\p{L}\d _-]{0,39}?[\p{L}\d])\s{0,9}(?::[ \t]{1,9}|:?\s{0,9}<\\{0,15}\/[\w-]{1,20}>(?:\s{0,50}(?::\s{0,50})?<[^<>]{1,300}>){0,3}\s{0,50}))([\w+/][^\s"'<>\\]{3,299})(?=[\s"'<\\]|$)/gu;
-const CODE_WORDS = '(?:one[ -]?time|verification|security|log-?in|sign-?in|access|confirmation|activation|authentication|your)\\s(?:pass)?(?:code|pin|password)|otp|passcode';
+/** White space as pages and JSON write it. */
+const SPACE = '(?:\\s|&nbsp;|&#160;|\\\\{1,15}[nrt])';
+/** Tags between a label and its value, with a colon among them or not. */
+const TAGS = `(?:${SPACE}{0,50}(?::${SPACE}{0,50})?<[^<>]{1,1000}>){0,6}${SPACE}{0,50}(?::${SPACE}{0,50})?`;
+/** The last word of a label and then its value: <dt>API key</dt><dd>…, <b>API key:</b> …, "API key: …" and "Your password is …". */
+const LABELLED = new RegExp(
+	`(passw(?:or[dt]|d)|passphrase|pass(?:e|code)?|pwd|kennwort|contraseña|senha|clave|wachtwoord|token|jwt|key|secret|nonce|signature|cookie|code|pin|otp|id)(${SPACE}{0,9}(?::|<\\\\{0,15}/([\\w-]{1,20})>|\\sis\\b)${TAGS})([^\\s"'<>\\\\({[][^\\s"'<>\\\\]{3,4999})(?=[\\s"'<\\\\]|$)`, 'giu'
+);
+/** Labels that say what to do, or what happened. What's beside them isn't the password. */
+const ACTION = /(?:^|[\s_-])(?:changed?|forg[oe]t(?:ten)?|reset|show|hide|created?|confirm(?:ed)?|set|updated?|enter|saved?|remember|generated?|copy|revoked?|deleted?|removed?|(?:re)?send|sent|get|add(?:ed)?|edit|view|manage|lost|invalid|wrong|incorrect|expired|use|no|last|min(?:imum)?|max(?:imum)?)[\s_-]/i;
+/** Links, buttons and headings are more often about a password than beside it. */
+const ABOVE = /^(?:a|button|li|option|summary|title|h[1-6])$/i;
+/** A day, a time or a short yes or no in a script. */
+const NO_PASSWORD = /^(?:!?[01]\W|\d{4}-\d\d-\d\d|\d{1,2}:\d\d|\d{1,2}(?:st|nd|rd|th)?[-./,]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))/i;
+
+/** Other codes that people have: "Your zip code is 41101". */
+const PUBLIC = '(?:zip|post(?:al)?|pin|area|country|dial(?:l?ing)?|promo(?:tional)?|coupon|discount|offer|voucher|gift|referral|order|booking|product|item|store|currency|error|status|sort|swift|ifsc|bank|branch|tax|hsn|class|course|employee|customer|student)';
+const CODE_WORDS = `(?:one[ -]?time|verification|security|log-?in|sign-?in|access|confirmation|activation|authentication|your(?:\\s(?!${PUBLIC}\\b)[\\w.&-]{1,30}){0,3})\\s(?:pass)?(?:code|pin|password)|otp|passcode`;
 const DIGITS = '(\\d{2,4}[ -]?\\d{2,4})';
 /** One-time codes as messages give them: "Your code is 482913", "OTP: 482 913" and "482913 is your sign-in code". */
-const SAID = new RegExp(`(\\b(${CODE_WORDS})(?:[\\s:=-]{1,3}|(?:\\s(?:at|for|from|to)\\b[^<>"'\\n]{0,60}?)?\\sis:?\\s{1,3}))${DIGITS}(?![\\w-]|[.,]\\d)`, 'gi');
-const SAID_FIRST = new RegExp(`(?<![\\w.]|\\d-)${DIGITS}(?=\\sis your\\b[^<>"'\\n]{0,40}?\\b(code|otp|pin|passcode|password)\\b)`, 'gi');
+const SAID = new RegExp(`(\\b(${CODE_WORDS})(?:[\\s:=-]{1,3}|(?:\\s(?:at|for|from|to)\\b[^<>"'\\n]{0,60}?)?\\sis:?\\s{0,3}|${SPACE}{0,9}:)${TAGS})${DIGITS}(?![\\w-]|[.,]\\d)`, 'gi');
+const SAID_FIRST = new RegExp(`(?<![\\w.]|\\d-)${DIGITS}(?=(?:\\s{0,9}<[^<>]{1,1000}>){0,4}\\s{0,9}is your\\b[^<>"'\\n]{0,40}?\\b(code|otp|pin|passcode|password)\\b)`, 'gi');
 
 const replaceSaid = replaceNamed(SAID);
 
@@ -352,12 +367,13 @@ export function replaceLabelled(text: string, replace: Replace): string {
 	let out = '';
 	let from = 0;
 	for (let match; (match = label.exec(text)); ) {
-		const [, before = '', name = '', value = ''] = match;
-		const start = match.index + before.length;
-		const other = looksLike(secretName(name), value) ? replace(name, value) : null;
+		const [, head = '', gap = '', tag, value = ''] = match;
+		const start = match.index + head.length + gap.length;
+		const name = nameOf(text.slice(Math.max(from, match.index - 60), match.index) + head);
+		const other = name && isBeside(name, gap, tag, value, text.slice(start + value.length, start + value.length + 60)) ? replace(name, value) : null;
 		if (other === null) {
 			// What's no value can be the next label.
-			label.lastIndex = start - 1;
+			label.lastIndex = match.index + head.length;
 			continue;
 		}
 		out += text.slice(from, start) + other;
@@ -367,12 +383,27 @@ export function replaceLabelled(text: string, replace: Replace): string {
 	return replaceSaid(out, replace).replace(SAID_FIRST, (value: string, _: string, name: string) => replace(name, value) ?? value);
 }
 
-/** Whether a value that stands beside a word such as "Password" could be one, and not "Forgotten?". */
-function looksLike(kind: SecretKind | null, value: string): boolean {
-	if (kind === 'code') return /^(?=.*\d)[A-Z\d-]{4,12}$/.test(value);
-	if (kind === 'password') return /\d/.test(value) && /\p{L}/u.test(value) && value.length > 5;
-	// Without a digit it could also be a term, such as AuthenticatorAssertionResponse.
-	return !!kind && (/\d/.test(value) ? randomness(value, true) >= 6 : looksRandom(value));
+/** The label at the end of a text, as "API key" in "This is your API key". */
+function nameOf(text: string): string {
+	const words = text.replace(/\\[nrt]/g, '\n').split(/[^\p{L}\p{N} _-]+/u).at(-1)!.trim().split(/(?<=[ _-])(?=[^ _-])/);
+	for (let i = words.length - 1; i >= Math.max(0, words.length - 4); i--) {
+		const name = words.slice(i).join('');
+		if (secretName(name)) return ACTION.test(words.slice(0, i + 1).join('')) && /password|code/.test(secretName(name)!) ? '' : name;
+	}
+	return '';
+}
+
+/** Whether a value that stands beside a word such as "Password" could be one, and not "Forgotten?" or the next label. */
+function isBeside(name: string, gap: string, tag: string | undefined, value: string, after: string): boolean {
+	const kind = secretName(name)!;
+	if (kind === 'password' || kind === 'code') {
+		// With only tags between, it has to be all that its place on the page has.
+		if (tag && !gap.replace(/<[^<>]*>/g, '').includes(':') && (ABOVE.test(tag) || !/^(?:\s|\\+[nrt]|&nbsp;)*(?:[<"'\\]|$)/.test(after))) return false;
+		if (kind === 'code') return /^(?=.*\d)[A-Z\d-]{4,12}[.,]?$/.test(value);
+		return value.length > 5 && /\d/.test(value) && /\p{L}/u.test(value) && !NO_PASSWORD.test(value);
+	}
+	// "INC0012345" is a number with letters before it. Without a digit it could also be a term, such as AuthenticatorAssertionResponse.
+	return looksRandom(value) || (/\d/.test(value) && turns(value) > 2 && randomness(value, true) >= 6);
 }
 
 // ── Formats ─────────────────────────────────────────────────────────

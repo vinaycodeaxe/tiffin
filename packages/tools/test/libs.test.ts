@@ -241,6 +241,11 @@ describe('photo metadata', () => {
 		expect(stripJpeg2000(u8(...start, [0, 0, 0, 0], 'jp2c', picture('Ana')))).toEqual(clean);
 		expect(stripJpeg2000(u8(...start, [0, 0, 9, 9], 'jp2c', picture('Ana')))).toEqual(clean);
 		for (const damaged of [u8(...start, [0, 0, 9, 9], 'xml ', picture()), picture().subarray(0, 8)]) expect(() => stripJpeg2000(damaged)).toThrow('Corrupt');
+		// The picture still shows when what comes after it is damaged, so that goes too, and is mentioned.
+		for (const rest of [u8([0, 0, 9, 9], 'xml ', '<exif>+10.5'), u8([0, 0, 0, 1], 'uuid'), u8('stray data'), new Uint8Array(12)]) {
+			expect(stripJpeg2000(u8(clean, rest))).toEqual(clean);
+			expect(readMetadata(u8(clean, rest)).after).toBe(rest[4] ? rest.length : 0);
+		}
 	});
 
 	it('strips PNG text chunks', () => {

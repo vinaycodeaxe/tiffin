@@ -24,6 +24,8 @@ export interface SubtitleFile {
 	/** WebVTT styles, regions and notes above the first line, kept as they are. */
 	header: string;
 	notes: UiMessage[];
+	/** The one of the notes that says which text is missing. */
+	lost?: UiMessage;
 }
 
 export const MAX_CUES = 5000;
@@ -61,16 +63,37 @@ export function decodeSubtitles(bytes: Uint8Array, encoding?: string): { text: s
 	try {
 		return { text: read('utf-8', true), encoding: 'utf-8', sure: true };
 	} catch {
-		return { text: read('windows-1252'), encoding: 'windows-1252', sure: false };
+		// One damaged character doesn't change what the others are. In other encodings nearly every letter with an accent is one.
+		const text = read('utf-8');
+		const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
+		if (count(/[^\0-\x7f\ufffd]/g) >= count(/\ufffd/g)) return { text, encoding: 'utf-8', sure: false };
 	}
+	return { text: read('windows-1252'), encoding: 'windows-1252', sure: false };
 }
 
-const CLOCK = String.raw`(?:(-)\s*)?(?:(\d{1,3})\s*:\s*)?(\d{1,3})\s*:\s*(\d{1,2})(?:\s*[.,:]\s*(\d{1,6}))?`;
+const CLOCK = String.raw`(?:(-)\s*)?(?:(\d{1,3})\s*:\s*)?(\d{1,3})\s*:\s*(\d{1,2})(?:\s*[.,:]\s*(\d{1,9}))?`;
 const TIMING = new RegExp(String.raw`^\s*${CLOCK}\s*(?:-{1,3}|–|—)\s*>\s*${CLOCK}(?:\s+(.*))?$`, 's');
+/** A time with parts of a second, which is one even with something else beside it. */
+const WHOLE_CLOCK = /(?:(\d{1,3}):)?(\d{1,2}):(\d{2})[.,](\d{1,9})/;
+/** What was meant as a time, but can't be read, as in "00:00:0l,000 -->". */
+const NEARLY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;]/;
+/** The first line of a WebVTT file. */
+const PART = /^\uFEFF?WEBVTT(?:\s|$)/;
+/** Invisible signs that say which way text goes. Some programs put them before a time. */
+const DIRECTIONS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 function clock(sign: string | undefined, hours = '0', minutes = '0', seconds = '0', fraction = ''): number {
 	const ms = Number(hours) * 3_600_000 + Number(minutes) * 60_000 + Number(seconds) * 1000 + Number(fraction.padEnd(3, '0').slice(0, 3));
 	return sign ? 0 : ms;
+}
+
+/** The times on a line, and what follows them. */
+function timesOn(line: string): { start: number; end: number; settings?: string } | null {
+	const plain = line.replace(DIRECTIONS, '');
+	const m = TIMING.exec(plain);
+	if (m) return { start: clock(m[1], m[2], m[3], m[4], m[5]), end: clock(m[6], m[7], m[8], m[9], m[10]), settings: m[11]?.trim() };
+	const [a, b] = plain.split('-->', 2).map((side) => WHOLE_CLOCK.exec(side));
+	return a && b ? { start: clock(undefined, ...a.slice(1)), end: clock(undefined, ...b.slice(1)) } : null;
 }
 
 const NAMES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', lrm: '\u200e', rlm: '\u200f', hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”' }));
@@ -120,15 +143,18 @@ function readVtt(source: string): string {
 
 /**
  * Reads what other programs choke on: missing blank lines or numbers, one-digit times, dots or commas in either
- * format, blank lines inside a cue, doubled line ends, and lines that end before they start (kept, so they can be
- * fixed). More than `most` lines are refused.
+ * format, something else beside a time, an arrow or blank lines inside a text, doubled line ends, files joined into one,
+ * and lines that end before they start (kept, so they can be fixed). More than `most` lines are refused.
  */
 export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 	const rows = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
 	// Some Windows programs double every line end, which leaves an empty line after each real one.
 	const spacing = rows.length > 3 && rows.every((row, i) => i % 2 === 0 || !row.trim()) ? 2 : 1;
 	const lines = rows.filter((_, i) => i % spacing === 0);
-	const vtt = /^WEBVTT(?:\s|$)/.test(lines[0]!);
+	const blank = (at: number) => !lines[at]?.trim();
+	/** Where the first line with something on it is. */
+	const top = lines.findIndex((_, i) => !blank(i));
+	const vtt = PART.test(lines[top] ?? '');
 	const cues: EditCue[] = [];
 	const header: string[] = [];
 	const notes: UiMessage[] = [];
@@ -144,59 +170,70 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 		cue.text = vtt ? readVtt(text) : text;
 		body = null;
 	}
-	/** The number or name above a time belongs to that time, not to the text before it. */
-	function takeName(at: number): string {
-		const name = lines[at - 1]?.trim() ?? '';
-		const isName = name && !(vtt && at === 1) && !name.includes('-->') && (/^\d+$/.test(name) || !lines[at - 2]?.trim());
-		if (!isName || (body && !body.length)) return '';
-		body?.pop();
-		return name;
+	/** Where the number or name above a time is, or -1. It belongs to that time, not to the text before it. */
+	function nameAbove(at: number): number {
+		let up = at - 1;
+		while (up > 0 && blank(up)) up--;
+		const name = lines[up]?.trim() ?? '';
+		const isNumber = /^\d+$/.test(name);
+		// Words only count right above. With a blank line between, a number does if there's one above it too.
+		const isName = name && !PART.test(name) && !name.includes('-->') && (up < at - 1 ? isNumber && blank(up - 1) : isNumber || blank(up - 1));
+		return isName && !(body && body.length < at - up) ? up : -1;
 	}
 
-	let at = 0;
+	/** Whether a line is a time that can't be read. An arrow can also be part of a text: "Click File --> Save as". */
+	function isBroken(line: string, above: number): boolean {
+		if (!line.includes('-->')) return false;
+		if (above >= 0 && blank(above - 1) && (vtt || /^\s*\d+\s*$/.test(lines[above]!))) return true;
+		const sides = line.replace(DIRECTIONS, '').split('-->').filter((side) => side.trim());
+		return sides.length > 0 && sides.every((side) => NEARLY_CLOCK.test(side));
+	}
+
+	let at = Math.max(top, 0);
 	// Anything on the lines right under "WEBVTT" is about the file, not a cue.
-	if (vtt) while (at < lines.length && lines[at]!.trim() && !lines[at]!.includes('-->')) at++;
+	if (vtt) while (at < lines.length && !blank(at) && !lines[at]!.includes('-->')) at++;
 	for (; at < lines.length; at++) {
 		const line = lines[at]!;
-		if (vtt && /^(NOTE|STYLE|REGION)(\s|$)/.test(line) && !lines[at - 1]?.trim()) {
+		// Files that were joined have a "WEBVTT" for each. Right above a time, "NOTE" is only a name.
+		const isPart = PART.test(line);
+		if (blank(at - 1) && (isPart || (vtt && /^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(line) && !lines[at + 1]?.includes('-->')))) {
 			const from = at;
-			while (at + 1 < lines.length && lines[at + 1]!.trim()) at++;
-			if (cues.length) dropped++;
-			else header.push(lines.slice(from, at + 1).join('\n'));
+			while (at + 1 < lines.length && !blank(at + 1) && !lines[at + 1]!.includes('-->')) at++;
+			if (!isPart && cues.length) dropped++;
+			else if (!isPart) header.push(lines.slice(from, at + 1).join('\n'));
 			close();
 			continue;
 		}
-		const time = TIMING.exec(line);
+		const time = timesOn(line);
+		const above = time || line.includes('-->') ? nameAbove(at) : -1;
+		if (!time && !isBroken(line, above)) {
+			body?.push(line);
+			continue;
+		}
+		const name = above < 0 ? '' : lines[above]!.trim();
+		if (name) body?.splice(above - at);
+		close();
 		if (time) {
-			const name = takeName(at);
-			close();
 			if (cues.length >= most) throw new ToolError(phrase('Use a file with up to {count} lines.', { count: most }));
-			const settings = vtt ? time[11]?.trim() : '';
-			cues.push({
-				id: cues.length + 1,
-				start: clock(time[1], time[2], time[3], time[4], time[5]),
-				end: clock(time[6], time[7], time[8], time[9], time[10]),
-				text: '',
-				...(settings ? { settings } : {}),
-				...(vtt && name ? { name } : {}),
-				...(vtt ? { coded: true } : {})
-			});
+			const { start, end, settings } = time;
+			cues.push({ id: cues.length + 1, start, end, text: '', ...(vtt && settings ? { settings } : {}), ...(vtt && name ? { name } : {}), ...(vtt ? { coded: true } : {}) });
 			body = [];
-		} else if (line.includes('-->')) {
-			takeName(at);
-			close();
+		} else {
 			firstUnread ||= at * spacing + 1;
 			unread++;
-		} else body?.push(line);
+		}
 	}
+	// A number at the very end was for a line that isn't there any more.
+	const last = nameAbove(lines.length);
+	if (last >= 0 && blank(last - 1) && /^\s*\d+\s*$/.test(lines[last]!)) body?.splice(last - lines.length);
 	close();
 
-	if (unread)
-		notes.push(phrase('{count} time(s) could not be read, so that text was left out. The first is on line {line} of the file.', { count: unread, line: firstUnread }));
+	const lost = unread ? phrase('{count} time(s) could not be read, so that text was left out. The first is on line {line} of the file.', { count: unread, line: firstUnread }) : undefined;
+	if (lost) notes.push(lost);
 	if (dropped) notes.push(uiLabel('Comments between the subtitles are not kept.'));
 	const sorted = byTime(cues);
 	if (sorted.some((cue, i) => cue !== cues[i])) notes.push(uiLabel('Some lines were out of order. They are now sorted by time.'));
-	return { format: vtt ? 'vtt' : 'srt', cues: sorted, header: header.join('\n\n'), notes };
+	return { format: vtt ? 'vtt' : 'srt', cues: sorted, header: header.join('\n\n'), notes, ...(lost ? { lost } : {}) };
 }
 
 export function byTime(cues: EditCue[]): EditCue[] {

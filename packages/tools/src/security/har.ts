@@ -565,7 +565,8 @@ class Cleaner {
 				out = replaceLabelled(out, (name, value) => {
 					if (value === REMOVED) return null;
 					this.count('elsewhere', name);
-					this.remember(value);
+					// A label is less sure than a name, so only copies of what looks random go too.
+					this.remember(value, false);
 					return REMOVED;
 				});
 			if (/\/\\{0,15}\//.test(out))

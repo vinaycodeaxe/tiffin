@@ -1,4 +1,5 @@
 /** SRT and WebVTT subtitles for drawing: what shows when, and line wrapping. */
+import type { UiMessage } from '@tiffin/core';
 import { decodeEntities } from './entities';
 import { openSubtitles, visibleText } from './subtitle-edit';
 
@@ -8,9 +9,11 @@ export interface Cue {
 	text: string;
 }
 
-/** Cues from SRT or WebVTT text, sorted by start time, with the words that players show. */
-export function parseSubtitles(text: string): Cue[] {
-	return openSubtitles(text, Infinity).cues.flatMap((cue) => {
+/** Cues from SRT or WebVTT text, sorted by start time, with the words that players show. `log` hears of text that's missing. */
+export function parseSubtitles(text: string, log?: (message: UiMessage) => void): Cue[] {
+	const { cues, lost } = openSubtitles(text, Infinity);
+	if (lost) log?.(lost);
+	return cues.flatMap((cue) => {
 		const shown = visibleText(cue);
 		// SRT has no codes of its own, but files made from web pages often have those of HTML.
 		const words = (cue.coded ? shown : decodeEntities(shown)).trim();

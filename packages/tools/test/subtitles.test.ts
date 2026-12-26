@@ -35,6 +35,12 @@ describe('subtitles', () => {
 		expect(words('1\n', 'One\n\nTwo')).toEqual(['One\nTwo']);
 	});
 
+	it('says when it has to leave text out', () => {
+		const heard: unknown[] = [];
+		parseSubtitles(`${SRT}3\n00:00:0l,000 --> 00:00:07,000\nLost\n`, (message) => heard.push(message));
+		expect(heard).toHaveLength(1);
+	});
+
 	it('finds what shows at a time, stacking overlaps', () => {
 		const cues = parseSubtitles(SRT);
 		expect(cueAt(cues, 0.5)).toBe('');

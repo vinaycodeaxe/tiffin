@@ -56,6 +56,21 @@ describe('reading odd subtitle files', () => {
 		expect(file.notes).toEqual(['Comments between the subtitles are not kept.']);
 	});
 
+	it('knows a time by what it is, and an arrow, a number or a new file by where it stands', () => {
+		const next = '00:00:03,000 --> 00:00:04,000\nBye\n';
+		const joined = ['Hello', 'Bye'].map((text, i) => `WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:0${i * 2 + 1}.000 --> 00:0${i * 2 + 2}.000\n${text}\n\n`).join('\ufeff');
+		for (const [file, first] of [
+			[`1\n00:00:01,000 --> 00:00:02,000\nHello\n\n2\n\n${next}`], [`1 00:00:01,000 --> 00:00:02,000\nHello\n\n${next}`], [`00:00:01.0000000 --> 00:00:02.0000000\nHello\n\n${next}\n3\n`], [`\u200e00:00:01,000 --> \u202b00:00:02,000\nHello\n\n${next}`],
+			[joined], [`\nWEBVTT\n\nNOTE by hand\n00:01.000 --> 00:02.000\nHello\n\n${next}`],
+			...['1\n', 'WEBVTT\n\n'].map((start) => [`${start}00:00:01,000 --> 00:00:02,000\nClick File --> Save as\n\nthen A --> B\n\n${next}`, 'Click File --> Save as\nthen A --> B'])
+		] as [string, string?][]) {
+			const { cues, notes } = open(file);
+			expect([times(cues), cues.map((c) => c.text), notes], file).toEqual([[[1000, 2000], [3000, 4000]], [first ?? 'Hello', 'Bye'], []]);
+		}
+		// A time with a letter in it is no text.
+		expect(open(`${next}\n00:00:0l,000 --> 00:00:07,000\nLost\n`)).toMatchObject({ cues: [{ text: 'Bye' }], notes: [expect.stringMatching(/^1 time.*line 4 of/)] });
+	});
+
 	it('finds nothing in text that is not subtitles', () => {
 		expect(open('Just a note.\nNothing timed.').cues).toEqual([]);
 		expect(open('').cues).toEqual([]);
@@ -67,6 +82,11 @@ describe('reading odd subtitle files', () => {
 		expect(decodeSubtitles(utf16(false)).text).toContain('हैलो');
 		expect(decodeSubtitles(utf16(true))).toMatchObject({ encoding: 'utf-16be', sure: true });
 		expect(decodeSubtitles(Uint8Array.from([0xff, 0xfe, 0x41, 0]))).toMatchObject({ text: 'A', sure: true });
+		// One damaged character among many good ones, or a file that ends in the middle of one.
+		const bytes = new TextEncoder().encode('नमस्ते दोस्त');
+		expect(decodeSubtitles(Uint8Array.from([...bytes, 0x92]))).toEqual({ text: 'नमस्ते दोस्त\ufffd', encoding: 'utf-8', sure: false });
+		expect(decodeSubtitles(bytes.slice(0, -1))).toMatchObject({ text: 'नमस्ते दोस्\ufffd', encoding: 'utf-8', sure: false });
+		expect(decodeSubtitles(Uint8Array.from([0x44, 0x6f, 0x6e, 0x92, 0x74])).text).toBe('Don’t');
 		const russian = Uint8Array.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]);
 		expect(decodeSubtitles(russian)).toMatchObject({ encoding: 'windows-1252', sure: false });
 		expect(decodeSubtitles(russian, 'windows-1251').text).toBe('Привет');

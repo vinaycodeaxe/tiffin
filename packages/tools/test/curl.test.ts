@@ -130,7 +130,7 @@ describe('reading a command like a shell', () => {
 		const long = (part: string) => part.repeat(100_000 / part.length);
 		for (const s of [
 			long('"'), `curl ${long("'a'")}`, `curl "${long('$(')}"`, `curl https://e.com ${long('\\\n')}`, `curl ^"${long('\\')}^"`, `curl${long('\n')}https://e.com`,
-			`curl https://e.com -H 'X: a${long(' ')}b'`, `curl 'https://e.com/${long('[{')}'`,
+			`curl https://e.com -H 'X: a${long(' ')}b'`, `curl 'https://e.com/${long('[{')}'`, `curl https://e.com -d '{"${long('\\')}":"x"}'`,
 			// Uploads and text without spaces, JSON that never ends, and starts of tokens and forms.
 			...['iVBORw0K', 'नमस्ते', '"', '{"a":"\\"', '["{\\"a\\":1}",', 'eyJ-', '--\r\nname="a"\r\n', '<a>b', '-----BEGIN PRIVATE KEY-----'].map((part) => `curl https://e.com --data-raw '${long(part)}'`)
 		]) {
@@ -446,13 +446,25 @@ describe('secrets in a command', () => {
 		expect(hideSecrets(parseCurl(`curl 'https://a.example/reset/3f9a8b7c6d5e4f3a?next=https%3A%2F%2Fb.example%2F%3Ftoken%3Dab12&x=a%20b#t'`)).hidden.url).toBe('https://a.example/reset/YOUR_CODE?next=https%3A%2F%2Fb.example%2F%3Ftoken%3DYOUR_TOKEN&x=a%20b#t');
 	});
 
-	it('leaves out what a command inside the command gets, also in the notes', () => {
-		const request = parseCurl(`curl ${url} -H "X-Who: $(login --as asha:hunter2)" -H "X-Key: \${KEY:-hunter2}" -d "at=$(date +%s)&by=\`curl -u asha:hunter2 ${url}\`"`);
-		expect(notes(request)).toBe('Fill in $(login …), ${KEY…}, $(date +%s), `curl …`. A shell would replace these before running curl.');
-		const { hidden } = hideSecrets(request);
-		expect(JSON.stringify(hidden)).not.toContain('hunter2');
-		expect(headers(hidden)['X-Who']).toBe('$(login …)');
-		expect(text(hidden)).toBe('at=$(date +%s)&by=`curl …`');
+	it('leaves out what a command inside the command gets, from the code and the notes', () => {
+		const login = '$(login --as asha:hunter2)';
+		const all = (command: string) => {
+			const request = parseCurl(command);
+			return JSON.stringify([request, notes(request), hideSecrets(request)]);
+		};
+		const request = parseCurl(`curl "${url}/me?who=${login}" -H "X-Who: ${login}" -H "X-Key: \${KEY:-hunter2}" -d "at=$(date +%s)&by=\`curl -u asha:hunter2 ${url}\`&token=ab12cd34ef56"`);
+		expect(notes(request)).toBe('Fill in $(login ...), ${KEY}, $(date +%s), `curl ...`. A shell would replace these before running curl.');
+		expect([request.url, headers(request)['X-Who'], text(request)]).toEqual([`${url}/me?who=$(login%20...)`, '$(login ...)', 'at=$(date +%s)&by=`curl ...`&token=ab12cd34ef56']);
+		for (const command of [
+			`curl "${url}" -d "report=$(mysql -uroot -phunter2 -e 'show status')"`, `curl -G ${url} -d "who=${login}"`, `curl ${url} --data-urlencode "who=${login}"`, `curl ${url} -d "by=$(login --as asha:hunter2 --token=ab12cd34ef56)"`,
+			`curl ${url} -b "${login}"`, `curl ${url} -d "@${login}"`, `curl ${url} -H "@${login}"`, `curl ${url} -u "asha:\${PASS-hunter2}"`, `curl ${url} -d "\${ login --as asha:hunter2; }"`, `curl ${url} -d "$(cat a.txt\nlogin --as asha:hunter2)"`,
+			`curl ${url} -d "$(login --note ')' --as asha:hunter2)"`, `curl.exe ${url} -d "$(Get-Item 'C:\\' | login hunter2)"`
+		]) expect(all(command), command).not.toMatch(/hunter2|ab12cd34ef56/);
+		// These say where a value comes from, so there's no secret to warn about.
+		for (const value of ['$(cat token.txt)', '$(< token.txt)', '$(get-token --as me)', '`cat token.txt`', '${{ secrets.TOKEN }}', '${env:TOKEN}', '${TOKENS[0]}', '$((1 + 2))'])
+			expect(hideSecrets(parseCurl(`curl ${url} -H "Authorization: Bearer ${value}"`)).found, value).toEqual([]);
+		// In single quotes it's only text, which curl sends as it is.
+		expect(hideSecrets(parseCurl(`curl ${url} -d 'token=${login}'`)).hidden.body).toMatchObject({ parts: [{ text: 'token=YOUR_TOKEN' }] });
 	});
 
 	it('does not cry wolf over variables, placeholders and harmless names', () => {

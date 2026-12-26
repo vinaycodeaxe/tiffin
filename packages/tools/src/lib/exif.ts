@@ -110,20 +110,27 @@ function isWebp(b: Uint8Array) {
 /** A file made of boxes, or only the picture's data. PDFs have both. */
 export const isJpeg2000 = (b: Uint8Array) => startsWithAscii(b, 4, 'jP  ') || (b[0] === 0xff && b[1] === 0x4f && b[2] === 0xff && b[3] === 0x51);
 
-/** Boxes in which a JPEG 2000 file says something about its picture: XMP, EXIF, captions, rights and places. */
-const JP2_ABOUT = new Set(['xml ', 'uuid', 'uinf', 'jp2i', 'asoc', 'lbl ', 'mp7b', 'free']);
+/** Boxes in which a JPEG 2000 file says something about its picture: XMP, EXIF, captions, rights and places. One without a type is damaged. */
+const JP2_ABOUT = new Set(['', 'xml ', 'uuid', 'uinf', 'jp2i', 'asoc', 'lbl ', 'mp7b', 'free']);
 const JP2_EXIF = 'JpgTiffExif->JP2';
 
 function jp2Boxes(b: Uint8Array): { type: string; start: number; body: number; end: number }[] {
 	const boxes = [];
 	const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+	let picture = false;
 	for (let o = 0; o + 8 <= b.length; ) {
 		const short = view.getUint32(o);
-		const body = o + (short === 1 ? 16 : 8);
+		let type = TEXT.decode(b.subarray(o + 4, o + 8));
+		let body = o + 8;
 		// 0 stands for the rest of the file.
-		const end = short === 1 ? o + Number(view.getBigUint64(o + 8)) : short ? o + short : b.length;
-		const type = TEXT.decode(b.subarray(o + 4, o + 8));
-		if (end < body || (end > b.length && type !== 'jp2c')) throw new Error('Corrupt JPEG');
+		let end = short ? o + short : b.length;
+		if (short === 1 && o + 16 <= b.length) [body, end] = [o + 16, o + Number(view.getBigUint64(o + 8))];
+		if (end < body || (end > b.length && type !== 'jp2c') || !/^[ -~]{4}$/.test(type)) {
+			if (!picture) throw new Error('Corrupt JPEG');
+			// The picture shows without the rest, which can still say where it was taken.
+			[type, end] = ['', b.length];
+		}
+		picture ||= type === 'jp2c';
 		boxes.push({ type, start: o, body, end: Math.min(end, b.length) });
 		o = end;
 	}
@@ -239,8 +246,9 @@ export function readMetadata(b: Uint8Array): ExifSummary {
 					if (type === 'uuid' && startsWithAscii(b, body, JP2_EXIF)) {
 						const exif = b.subarray(body + JP2_EXIF.length, end);
 						parseTiff(startsWithAscii(exif, 0, 'Exif\0\0') ? exif.subarray(6) : exif, sum);
-					} else sum.xmp = true;
-					sum.bytes += end - start;
+					} else if (type) sum.xmp = true;
+					else if (b.subarray(start).some((byte) => byte !== 0)) sum.after = end - start;
+					sum.bytes += type ? end - start : sum.after;
 				}
 			}
 		}

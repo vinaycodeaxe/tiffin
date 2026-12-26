@@ -261,7 +261,7 @@ describe('tables', () => {
 		for (const between of [' / ', ',', '; ', '\r\n', '\n\n']) expect(read('phone', `98765 43210${between}91234 56780`), between).toEqual(['98765 43210', '91234 56780']);
 		expect(read('phone', '9876543210 +91 91234 56780')).toEqual(['9876543210', '+91 91234 56780']);
 		// A slash can also stand after a town's code, in one of them or in both.
-		for (const pair of [['011/23456789', '011/23456790'], ['0172/270123', '0172/270124'], ['212/555-0100', '646/555-0101'], ['+49 30/123456', '+49 172/2701234'], ['020-26541234/35', '98765 43210'], ['1800 123 4567', '011/23456789'], ['212 555 0100', '646/555-0101']])
+		for (const pair of [['011/23456789', '011/23456790'], ['0172/270123', '0172/270124'], ['040/123456', '04527/1234'], ['212/555-0100', '646/555-0101'], ['+49 30/123456', '+49 172/2701234'], ['020-26541234/35', '98765 43210'], ['1800 123 4567', '011/23456789'], ['212 555 0100', '646/555-0101']])
 			for (const between of [', ', ';', '\n', ' / ', '/']) expect(read('phone', pair.join(between)), between).toEqual(pair);
 		expect(read('phone', '+49 30/123456 +49 172/2701234')).toEqual(['+49 30/123456', '+49 172/2701234']);
 		expect(read('phone', '+912012345678,,123#, *121#, 98765 43210')).toEqual(['+912012345678,,123#, *121#', '98765 43210']);
@@ -270,7 +270,7 @@ describe('tables', () => {
 		expect(read('phone', '98765 43210 or 91234 56780')).toEqual(['98765 43210', '91234 56780']);
 		for (const text of ['98765 43210 /', '98765 43210 / -', '- 98765 43210']) expect(read('phone', text), text).toEqual(['98765 43210']);
 		// These are one number each: a town's code, the last digits of other lines, an extension, a pass code after a pause. The last could be cut in two ways.
-		for (const one of ['0172/270123', '+49 201/123456', '020-26541234/35', '91 9876 - 543210', '98765 43210 and Sons', '+91 20 1234 5678;123', '+1 800 555 0100;1234567', '+1 800 555 0100,1234567', '0172/270123 0172/270124', '+912012345678,,12345678#', '+912012345678,,12345678', '+91 9876543210', '100']) expect(read('phone', one)).toEqual([one]);
+		for (const one of ['0172/270123', '+49 201/123456', '020-26541234/35', '91 9876 - 543210', '98765 43210 and Sons', '(212) 555 0100/0101/0102', '1800 200 0100/0101/0102', '+91 20 1234 5678;123', '+1 800 555 0100;1234567', '+1 800 555 0100,1234567', '0172/270123 0172/270124', '+912012345678,,12345678#', '+912012345678,,12345678', '+91 9876543210', '100']) expect(read('phone', one)).toEqual([one]);
 		for (const between of [', ', ' or ']) expect(read('email', `a@example.com${between}b@example.com`), between).toEqual(['a@example.com', 'b@example.com']);
 		expect(read('url', 'https://a.example/ or https://b.example/')).toEqual(['https://a.example/', 'https://b.example/']);
 		expect(read('url', 'https://a.example/x,y\nb.example')).toEqual(['https://a.example/x,y', 'b.example']);

@@ -562,8 +562,8 @@ export interface FoundSecret {
 const PLACEHOLDER: Record<SecretKind, string> = {
 	token: 'YOUR_TOKEN', cookie: 'YOUR_COOKIE', password: 'YOUR_PASSWORD', key: 'YOUR_API_KEY', signature: 'YOUR_SIGNATURE', session: 'YOUR_SESSION', code: 'YOUR_CODE'
 };
-/** A shell variable or an existing placeholder isn't a secret yet. */
-const filledIn = (value: string) => !!value && !/^(?:\$\{?\w+\}?|%\w+%|\{\{?\w+\}?\}|<[^>]*>|\[[^\]]*\]|YOUR[_ -].*|x{3,}|\*{3,}|\.{3,}|…)$/i.test(value.trim());
+/** A shell variable, another command without its details or an existing placeholder isn't a secret yet. */
+const filledIn = (value: string) => !!value && !(/^\s*(?:\$[({]|`)/.test(value) && brief(value.trim()) === value.trim()) && !/^(?:\$\{?\w+\}?|%\w+%|\{\{?\w+\}?\}|<[^>]*>|\[[^\]]*\]|YOUR[_ -].*|x{3,}|\*{3,}|\.{3,}|…)$/i.test(value.trim());
 
 function decoded(text: string): string {
 	try {
@@ -689,9 +689,6 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 		return formats(form && !text.includes('\n') ? clean : (nested(clean, inBody) ?? clean), inBody());
 	};
 
-	/** What only a shell can fill in isn't needed whole to see what goes there. */
-	const shorter = <T>(value: T): T => (request.commands.length ? (JSON.parse(JSON.stringify(value), (_, part: unknown) => (typeof part === 'string' ? request.commands.reduce((text, command) => text.replaceAll(command, () => brief(command)), part) : part)) as T) : value);
-
 	const url = formats(address(request.url, inAddress), inAddress());
 	const headers = request.headers.map(([name, value]): [string, string] => {
 		const where = phrase('The {name} header', { name });
@@ -711,7 +708,7 @@ export function hideSecrets(request: CurlRequest): { found: FoundSecret[]; hidde
 		: request.body?.kind === 'form'
 			? { ...request.body, fields: request.body.fields.map((f): FormField => (f.text === undefined ? f : { ...f, text: formats(field(inBody)(f.name, f.text) ?? f.text, inBody()) })) }
 			: null;
-	return { found, hidden: { ...request, commands: [], ...shorter({ url, headers, auth, proxy, body: hiddenBody }) } };
+	return { found, hidden: { ...request, url, headers, auth, proxy, body: hiddenBody } };
 }
 
 /** Look at joined text, so a name in one -d and its value in another still match. */

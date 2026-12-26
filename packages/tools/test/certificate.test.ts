@@ -35,18 +35,22 @@ const ec = (curve = 'prime256v1') => generateKeyPairSync('ec', { namedCurve: cur
 type Pair = { publicKey: KeyObject; privateKey: KeyObject };
 const keys: Pair = ec();
 const spki = (key: KeyObject) => key.export({ type: 'spki', format: 'der' });
-/** What xxd, hexdump -C and hexdump print. */
-const dumps = (data: Buffer) =>
-	([
+/** What xxd, hexdump -C, hexdump, xxd -e and od print. */
+const dumps = (data: Buffer) => {
+	const words = (hex: string, size: number) => hex.match(new RegExp(`.{1,${size * 2}}`, 'g'))!.map((word) => word.match(/../g)!.reverse().join(''));
+	return ([
 		(at, hex, text) => `${at}: ${hex.replace(/.{4}/g, '$& ')} ${text}`,
 		(at, hex, text) => `${at}  ${hex.replace(/../g, '$& ')} |${text}|`,
-		(at, hex) => `${at.slice(1)} ${hex.replace(/(..)(..)/g, '$2$1 ')}`
+		(at, hex) => `${at.slice(1)} ${words(hex, 2).join(' ')}`,
+		(at, hex, text) => `${at}: ${words(hex, 4).join(' ')}   ${text}`,
+		(at, hex) => `${parseInt(at, 16).toString(8).padStart(7, '0')} ${words(hex, 2).map((word) => parseInt(word, 16).toString(8).padStart(6, '0')).join(' ')}`
 	] as ((at: string, hex: string, text: string) => string)[]).map((line) =>
 		Array.from({ length: Math.ceil(data.length / 16) }, (_, i) => {
 			const part = data.subarray(i * 16, i * 16 + 16);
 			return line((i * 16).toString(16).padStart(8, '0'), part.toString('hex'), part.toString('latin1').replace(/[^ -~]/g, '.'));
 		}).join('\n')
 	);
+};
 
 interface Spec {
 	subject?: Buffer;
@@ -390,6 +394,10 @@ describe('SSL certificate decoder', () => {
 			expect(readCertificates(input).items.length, label).toBe(certificates);
 		}
 		for (const dump of [...dumps(bytes), ...dumps(Buffer.from(key))]) expect(readCertificates(dump), dump.slice(0, 80)).toMatchObject({ privateKey: true, items: [] });
+		// A second dump in the same paste is a file of its own.
+		dumps(Buffer.from(cert)).forEach((first, i) => {
+			for (const second of [bytes, Buffer.from(key)]) expect(readCertificates(`${first}\n${dumps(second)[i]}`), first.slice(0, 80)).toMatchObject({ privateKey: true, items: [{}] });
+		});
 		// It has to be noticed even when the rest can't be read.
 		expect(readCertificates(cert.repeat(201) + key)).toMatchObject({ privateKey: true, unread: 1 });
 	});

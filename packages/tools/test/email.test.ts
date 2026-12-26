@@ -376,7 +376,11 @@ describe('links that go somewhere else than they say', () => {
 		['a mail address', 'help@mybank.example'],
 		['a mail address with a stray dot', 'help.@mybank.example'],
 		['a folder before it', 'login/mybank.example, src/mybank.example'],
-		['a name before the real one', 'www.mybank.example@evil.example']
+		['a name before the real one', 'www.mybank.example@evil.example'],
+		['an @ before it', 'Login @www.mybank.com'],
+		['nobody before the @', 'https://@mybank.com'],
+		['an @ before it and a page after it', 'Pay @mybank.com/login'],
+		['a folder for programs before it and a page after it', 'app/mybank.pl/login']
 	])('finds an address with %s', (_, text) => {
 		expect(elsewhere('https://evil.example/', text)).toBe('evil.example');
 	});
@@ -439,7 +443,7 @@ describe('links that go somewhere else than they say', () => {
 		const ordinary = [
 			'Read more', 'S.Kumar at 9.30am', 'Save ₹1,200.50 (e.g. today)', 'Sale@50% off', 'Read our terms.Learn more', 'terms.In case of doubt', 'OFFER.CLICK HERE', 'today.AI can help',
 			'Invoice.pdf', 'Meeting recording.mp4', 'contacts.vcf', 'IMG_2031.heic', 'photos.zip', 'holiday.mov', 'notes.md', 'setup.sh', 'main.py', 'app.apk', 'Learn ASP.NET', 'Node.js 26', 'com.example.app',
-			'@mamaearth.in', 'Follow us (@mamaearth.in)', 'src/main.rs', 'crates/core/src/lib.rs:42', 'Changed lib/Parser.pm', 'docs/orange.md',
+			'@mamaearth.in', 'Follow us (@mamaearth.in)', 'Do you know @mamaearth.in? It’s new', 'Instagram/@mamaearth.in: new', 'src/main.rs', 'crates/core/src/lib.rs:42', 'Changed lib/Parser.pm', 'docs/orange.md',
 			'Book with Dr.Rao', 'Call Dr.De Souza', 'ABC Technologies Pvt.Ltd', 'Govt.of India', 'M.G.Road', 'Sr.No 12', 'Rs.in lakhs', '1200 sq.ft.in Baner', 'Mon.to Fri', '10.am to 5.pm', '9.30 a.m.to 5 p.m.', 'B.Tech, B.COM and Ph.D.', 'B.Sc.IT admissions', 'B.Tech.in CSE', 'Class.VI', 'Booking.ID',
 			'डॉ.राव से मिलें', 'और जानें।यहाँ', 'திரு.குமார்', 'আরও জানুন।এখানে', 'مزید پڑھیں۔یہاں', 'اقرأ المزيد.هنا', '詳しくは。こちら', '了解更多。点击这里', 'https://で始まる', '자세히 보기.여기', 'อ่านเพิ่มเติม.ที่นี่',
 			'Sr.no', 'Sr.No/Date', 'REF.NO.', 'order.no', 'MOBILE.NO', 'Prod.by Dr.Dre', 'mfd.by', '100 sq.km', 'bal.cr', 'terms.Google may', 'parcel.DHL will', 'IT-отдел', 'PDF.Со скидкой',

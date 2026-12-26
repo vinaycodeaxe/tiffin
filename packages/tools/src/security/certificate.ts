@@ -531,16 +531,26 @@ function fromHex(source: string): Uint8Array {
 
 /** A line of a hex dump, as xxd, hexdump, od and PowerShell write it: where it is in the file, its bytes and often their text. */
 const DUMPED = /^[ \t]*(?:0x)?([\da-f]{4,16})[: \t][ \t]*((?:[\da-f]{2}[ \t]*)+)/i;
-/** The bytes of a hex dump as plain hex: as they are, and with every two swapped, which is how hexdump shows them by itself. */
+/** How od writes every two bytes without options: as an octal number. */
+const OCTAL = /^[0-7]{7,}(?:[ \t]+[0-7]{6})+\s*$/;
+/**
+ * The bytes of hex dumps as plain hex: as they are, and with every two or four in turn, since hexdump, od and xxd can show
+ * them as numbers. Each dump starts anew, because a key only counts at the start of a file.
+ */
 function undumped(text: string): string {
-	const rows = text.split('\n').map((line) => DUMPED.exec(line));
+	const rows = text.split('\n').map((line) => DUMPED.exec(OCTAL.test(line) ? line.replace(/\b[0-7]{6}\b/g, (word) => parseInt(word, 8).toString(16).padStart(4, '0')) : line));
 	const at = (i: number) => parseInt(rows[i]?.[1] ?? '', 16);
-	const bytes = rows.map((row, i) => {
+	const dumps: string[] = [];
+	let last = Infinity;
+	rows.forEach((row, i) => {
+		if (!row) return;
+		if (at(i) <= last) dumps.push('');
+		last = at(i);
 		// The way to the next line says how many bytes are on this one. What follows them is text, which can look like hex too.
 		const size = [at(i + 1) - at(i), at(i) - at(i - 1)].find((n) => n > 0 && n <= 64) ?? (at(i) === 0 ? 16 : 0);
-		return row ? row[2]!.replace(/[ \t]/g, '').slice(0, size * 2) : '';
-	}).join('');
-	return `${bytes}\n.${bytes.replace(/(..)(..)/g, '$2$1')}`;
+		dumps.push(dumps.pop()! + row[2]!.replace(/[ \t]/g, '').slice(0, size * 2));
+	});
+	return dumps.flatMap((bytes) => [bytes, bytes.replace(/(..)(..)/g, '$2$1'), bytes.replace(/(..)(..)(..)(..)/g, '$4$3$2$1')]).join('\n.');
 }
 
 /** The hex of what `openssl asn1parse` listed. It gives algorithms by name and leaves some values out: those become zeros. */
