@@ -182,10 +182,11 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup) {
 	const general = terms.join(' ');
 	// Size targets aren't file conversions. Preserve specific presets (e.g. a signature)
 	// and match arbitrary limits against the input format, not just example numbers.
+	const larger = q.terms.some((w) => ['increase', 'increaser', 'larger', 'bigger'].includes(w));
 	const targets = q.size
 		? tools.filter(
 				(t) =>
-					t.id.endsWith('.compress') &&
+					(larger ? t.id === 'image.increase' : t.id.endsWith('.compress')) &&
 					terms.some((w) => {
 						const type = formatType(w);
 						return type && accepts(t.accepts, type);

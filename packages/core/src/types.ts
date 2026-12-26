@@ -118,6 +118,11 @@ export interface ToolMeta {
 	minFiles?: number;
 	maxFiles?: number;
 	params: ParamSpec[];
+	/**
+	 * Settings to pick with one tap, shown above the options: the size limits that many forms have, for example. A choice
+	 * names every param it takes, such as the mode and the size, so nothing has to be opened first.
+	 */
+	quick?: { label: string; choices: { label: string; params: Params }[] };
 	/** Where `run` executes. `main` is for tools needing DOM APIs (e.g. <img> decoding). */
 	env: 'worker' | 'main';
 	/**

@@ -264,7 +264,7 @@
 				<dd class="mono">{ledger.blocked}</dd>
 			</div>
 			<div>
-				<dt>{tr('Loads from tiffin itself')}</dt>
+				<dt>{tr('Loads from Tiffin itself')}</dt>
 				<dd class="mono">
 					{ledger.sameOrigin}
 					<span class="muted small">
@@ -297,7 +297,7 @@
 				{tr('Last blocked: {lastBlocked}', { lastBlocked: ledger.lastBlocked })}
 			</p>{/if}
 		<p class="muted small">
-			{tr("“Loads from tiffin itself” are the app's own code, engines{value} being", {
+			{tr("“Loads from Tiffin itself” are the app's own code, engines{value} being", {
 				value: packHost ? '' : ' ' + tr('and AI models')
 			})}
 			<em>{tr('downloaded')}</em>
@@ -395,6 +395,18 @@
 				{tr('and')} <strong>{tr('Summarize text')}</strong>
 				{tr(
 					"use models that are part of Google Chrome (Translator, Language Detector and Gemini Nano). Chrome itself downloads, updates and stores those models — that download is between Chrome and Google, not this page, so it doesn't appear in the ledger above. Your text stays on this device: it's processed by Chrome locally and never sent anywhere. In other browsers these two tools simply aren't available."
+				)}
+			</p>
+		</section>
+
+		<section class="card block wide" aria-labelledby="assistants-h">
+			<h2 id="assistants-h">
+				<Icon name="sparkles" size={20} />
+				{tr('AI assistants in browsers')}
+			</h2>
+			<p class="muted">
+				{tr(
+					"If your browser has an AI assistant, it can ask Tiffin to find a tool and to open it with settings. Tiffin gives it no access to your files, results, notes or anything you type. The assistant may still see what's on your screen: that depends on your browser."
 				)}
 			</p>
 		</section>
@@ -716,8 +728,22 @@
 	.nums {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+		align-items: end;
 		gap: var(--s-4);
 		margin: 0;
+	}
+	@media (width < 600px) {
+		.nums {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--s-3);
+		}
+		.nums dd {
+			font-size: var(--fs-24);
+		}
+		/* A fifth one, for the model host, has a line of its own. */
+		.nums > :nth-child(5) {
+			grid-column: 1 / -1;
+		}
 	}
 	dt {
 		color: var(--muted);

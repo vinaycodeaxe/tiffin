@@ -1,0 +1,27 @@
+import { CATEGORIES, tools } from '@tiffin/tools';
+import { toolPath } from '#lib/registry.js';
+import { publicUrl, SITE } from '#lib/site.js';
+
+export const prerender = true;
+
+/** For AI assistants: what the site is and every tool in one line, in the format of https://llmstxt.org. */
+export function GET(): Response {
+	const body = [
+		`# ${SITE.name}`,
+		'',
+		'> Free tools for PDFs, photos, video, audio, documents, data and text. They run in the browser, on the device of the person who uses them. Files are not uploaded, and there is no sign-up, watermark or daily limit.',
+		'',
+		`The person opens a tool and chooses the file. A link can set up a file tool after a #, for example ${publicUrl('/tools/compress-image')}#mode=target&targetKB=50 for a photo of at most 50 KB.`,
+		...CATEGORIES.flatMap(({ id, title }) => [
+			'',
+			`## ${title}`,
+			'',
+			...tools
+				.filter((tool) => tool.category === id)
+				.sort((a, b) => a.title.localeCompare(b.title, 'en'))
+				.map((tool) => `- [${tool.title}](${publicUrl(toolPath(tool))}): ${tool.summary}`)
+		]),
+		''
+	].join('\n');
+	return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+}

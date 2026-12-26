@@ -424,7 +424,6 @@
 	.check input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--primary);
 	}
 	.result {
 		padding: var(--s-4);
@@ -485,23 +484,26 @@
 		text-align: end;
 		padding-inline-end: 8px;
 		user-select: none;
-		opacity: 0.7;
 	}
 	.sign {
 		text-align: center;
 		user-select: none;
 	}
+	/* The text keeps its colour on the tint. Only the sign repeats what the tint says. */
+	.ln {
+		--sign: var(--text);
+		color: var(--text);
+	}
 	.ln.add {
+		--sign: color-mix(in srgb, var(--success) 80%, var(--text));
 		background: color-mix(in srgb, var(--success) 14%, transparent);
 	}
-	.ln.add .sign {
-		color: var(--success);
-	}
 	.ln.del {
+		--sign: color-mix(in srgb, var(--danger) 80%, var(--text));
 		background: color-mix(in srgb, var(--danger) 14%, transparent);
 	}
-	.ln.del .sign {
-		color: var(--danger);
+	.ln .sign {
+		color: var(--sign);
 	}
 	.fold {
 		display: flex;

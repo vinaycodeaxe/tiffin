@@ -82,7 +82,7 @@ test.describe('home on a phone', () => {
 			for (const slug of ['compress-image', 'merge-pdf', 'compress-pdf', 'pdf-to-word'])
 				await expect(main.locator(`.tools a[href$="/tools/${slug}"]`)).toBeVisible();
 
-			await main.getByRole('region', { name: /Drop or paste/ }).evaluate(async (zone) => {
+			await main.getByRole('region', { name: /^(Drop|Add) / }).evaluate(async (zone) => {
 				const canvas = document.createElement('canvas');
 				const jpg = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg'));
 				const dataTransfer = new DataTransfer();

@@ -533,6 +533,7 @@ const related: Record<string, string[]> = {
 		'image.passport',
 		'pdf.compress',
 		'image.compress',
+		'image.increase',
 		'image.resize',
 		'image.name-date'
 	],
@@ -554,12 +555,22 @@ const related: Record<string, string[]> = {
 	'image.signature': [
 		'utility.application',
 		'pdf.edit-sign',
+		'image.increase',
 		'image.passport',
 		'image.resize',
 		'pdf.compress'
 	],
+	'image.increase': [
+		'utility.application',
+		'image.compress',
+		'image.signature',
+		'image.passport',
+		'image.resize',
+		'image.upscale'
+	],
 	'image.compress': [
 		'utility.application',
+		'image.increase',
 		'image.resize',
 		'image.convert',
 		'image.crop',
@@ -968,6 +979,7 @@ function guideLink(id: string, locale?: ToolLocale) {
 				label: 'Check a signature scan without changing the ink'
 			};
 		case 'image.compress':
+		case 'image.increase':
 			return {
 				href: toolHref('utility.application'),
 				label: 'Check the exact bytes and pixels against your form'

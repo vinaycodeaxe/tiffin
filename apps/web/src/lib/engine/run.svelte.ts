@@ -234,5 +234,5 @@ export function recordSuccess(o: {
 	install.afterSuccess();
 	if (prefs.calm) return;
 	for (const m of fresh)
-		toasts.show({ kind: 'celebrate', title: m.label, body: 'Tracked only in this browser.' });
+		toasts.show({ kind: 'celebrate', title: m.label, body: 'Counted only in this browser.' });
 }

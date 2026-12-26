@@ -20,7 +20,7 @@ export const compress = defineTool({
 	title: 'Compress image',
 	summary: 'Shrink photos to a target size like 100 KB — with a live before/after.',
 	category: 'image',
-	keywords: ['reduce size', 'kb', 'optimize', 'tinypng', 'smaller', 'jpeg', 'webp', 'minimum kb', '20kb to 50kb', 'photo size for form', 'resize in kb', 'increase kb'],
+	keywords: ['reduce size', 'kb', 'optimize', 'tinypng', 'smaller', 'jpeg', 'webp', 'minimum kb', '20kb to 50kb', 'photo size for form', 'resize in kb'],
 	icon: 'minimize-2',
 	kind: 'transform',
 	accepts: ['image/*'],
@@ -29,6 +29,7 @@ export const compress = defineTool({
 	env: 'worker',
 	offlineReady: true,
 	memoryFactor: 8,
+	quick: { label: 'Maximum size', choices: [20, 50, 100, 200].map((targetKB) => ({ label: `${targetKB} KB`, params: { mode: 'target', targetKB } })) },
 	params: [
 		{
 			id: 'mode',
@@ -50,10 +51,10 @@ export const compress = defineTool({
 	],
 	seo: {
 		title: 'Compress image to 20 KB, 50 KB or 100 KB',
-		lead: 'To target 100 KB, choose “Fit a target size” under Compression and enter 100.',
+		lead: 'Choose 20, 50, 100 or 200 KB, or type your own limit. Then compare before and after.',
 		answer: 'Shrink a JPG, PNG, WebP or HEIC photo in your browser. Choose a quality or set a target like 100 KB, then compare the result with the original.',
 		steps: [
-			'Choose a photo. Under Compression, select “Fit a target size” and enter 100 for a 100 KB target.',
+			'Choose a photo, then 20, 50, 100 or 200 KB. For another limit, choose “Fit a target size” and type it.',
 			'Choose the format your form accepts, then select “Compress image”. Check the size, format and fine detail.',
 			'Does your form ask for exact pixels? Use “Resize & crop” first, then turn on “Keep the width and height” here. Otherwise a large photo gets fewer pixels to fit a small limit.'
 		],
@@ -64,8 +65,54 @@ export const compress = defineTool({
 		],
 		faq: [
 			{ q: 'Do my photos get uploaded?', a: 'No. Compression runs in your browser using WebAssembly encoders (MozJPEG, libwebp, libavif).' },
-			{ q: 'My form asks for 20 to 50 KB. What do I enter?', a: 'Choose “Fit a target size”. Enter 50 as the target size and 20 as the minimum size. You get the best quality that fits between them.' },
-			{ q: 'How do I increase the size of a photo in KB?', a: 'Choose “Fit a target size”. Enter the largest size your form accepts as the target size and the smallest as the minimum size. The photo is saved at a higher quality to get there. Nothing else is added, so a very small photo can stay below the minimum.' }
+			{ q: 'My form asks for 20 to 50 KB. What do I enter?', a: 'Choose 50 KB, then enter 20 as the minimum size. You get the best quality that fits between them.' },
+			{ q: 'How do I increase the size of a photo in KB?', a: 'Use Photo size increaser. It saves the photo at a higher quality and, if that isn’t enough, enlarges it until the file reaches the minimum.' }
+		]
+	}
+});
+
+export const increase = defineTool({
+	id: 'image.increase',
+	version: 1,
+	title: 'Photo size increaser',
+	summary: 'Raise a small photo or signature to the minimum KB that a form asks for.',
+	category: 'image',
+	keywords: ['increase image size in kb', 'increase photo size', 'increase kb', 'kb increaser', 'image size increaser', 'photo too small', 'file too small', 'increase signature size', 'minimum kb', 'make photo bigger in kb'],
+	icon: 'maximize-2',
+	kind: 'transform',
+	accepts: ['image/*'],
+	produces: outputs,
+	batch: 'map',
+	env: 'worker',
+	offlineReady: true,
+	memoryFactor: 8,
+	quick: {
+		label: 'Minimum size',
+		choices: [[10, 20], [20, 50], [50, 100], [100, 200]].map(([minKB, maxKB]) => ({ label: `${minKB} KB`, params: { minKB: minKB!, maxKB: maxKB! } }))
+	},
+	params: [
+		{ id: 'minKB', label: 'Minimum size', type: 'number', default: 20, min: 1, max: 10000, unit: 'KB' },
+		{ id: 'maxKB', label: 'Maximum size', type: 'number', default: 50, min: 1, max: 50000, unit: 'KB' },
+		{ id: 'keepPixels', label: 'Keep the width and height', type: 'boolean', default: false, help: 'For forms that ask for exact pixels. A small photo may then stay below the minimum.' },
+		{ id: 'format', label: 'Format', type: 'select', default: 'keep', options: formatOptions }
+	],
+	seo: {
+		title: 'Photo size increaser — increase image size in KB',
+		lead: 'Choose the smallest size your form accepts, then check the exact result.',
+		answer: 'Raise a photo or signature to the minimum KB that a form asks for, without going over its maximum. A larger file doesn’t show more detail.',
+		steps: [
+			'Choose the photo or signature that a form rejects as too small.',
+			'Choose the minimum, such as 20 KB. Change the maximum if your form has another one.',
+			'Press “{tool}”. Check the exact size and what was done, then download the file.'
+		],
+		limits: [
+			'The quality goes up first. Only if that isn’t enough does the picture get more pixels. No empty data is added.',
+			'If you have a larger original or can scan again, use that instead. It shows more detail.',
+			'The file fits whether a form counts 1,000 or 1,024 bytes per KB.'
+		],
+		faq: [
+			{ q: 'My form also asks for exact pixels. What do I do?', a: 'Set them with “Resize & crop” first. Then turn on “Keep the width and height” here. If the minimum can’t be reached that way, the result says how large the file gets.' },
+			{ q: 'Can I get a signature to 10 KB?', a: 'Yes. Choose 10 KB. The file then stays under 20 KB, a common maximum for signatures. You can change it.' }
 		]
 	}
 });

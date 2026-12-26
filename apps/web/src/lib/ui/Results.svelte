@@ -76,10 +76,12 @@
 		tool?.privateWorkspace || recipeSample ? new AbortController() : undefined
 	);
 	onMount(() => {
-		if (sample) {
-			panel.focus({ preventScroll: true });
+		if (sample) panel.focus({ preventScroll: true });
+		// The main button is always in view, so this can start far down. Nobody is taken from a field they're filling in.
+		const { top } = panel.getBoundingClientRect();
+		const cramped = top < 0 || innerHeight - top < 500;
+		if (sample || (cramped && !document.activeElement?.matches('input, select, textarea')))
 			panel.scrollIntoView({ block: 'start', behavior: 'instant' });
-		}
 		return () => lifetime?.abort();
 	});
 
@@ -145,12 +147,16 @@
 				.catch(() => {});
 	});
 
-	const suggested = $derived(
-		(cat?.resultSuggestions(results, tool) ?? []).filter(
+	const suggested = $derived.by(() => {
+		const list = (cat?.resultSuggestions(results, tool) ?? []).filter(
 			// Other studios put what they make on the shelf.
 			(t) => !example || t.temporary || t.kind === 'transform'
-		)
-	);
+		);
+		// The one that helps with a minimum comes first.
+		const small = target && results.some((f) => f.blob.size < target.min * 1024);
+		const larger = small && cat?.registry.require('image.increase');
+		return larger && larger.id !== tool?.id ? [...new Set([larger, ...list])] : list;
+	});
 	const nextTools = $derived(suggested.slice(0, 3));
 	/** The rest of the tools that take these files, studios included, for whoever opens More. */
 	const otherTools = $derived([
@@ -600,6 +606,12 @@
 		.next-chip,
 		summary {
 			min-height: 44px;
+		}
+	}
+	/* Notifications come right below the header here (Toasts). They mustn't cover the size of the result. */
+	@media (width < 960px) {
+		.results {
+			scroll-margin-block-start: 76px;
 		}
 	}
 	/* The file's name needs the room more. The main button below says the word. */

@@ -439,16 +439,15 @@ test(
 			.getByRole('main')
 			.getByRole('link', { name: /^Compress PDF/ })
 			.click();
-		await expect(page.locator('main header.head')).toContainText(
-			/200 KB.*Fit a target size \(KB\)/
-		);
+		await expect(page.locator('main header.head')).toContainText(/200 KB.*your own limit/);
 		await page
 			.locator('input[type=file]')
 			.first()
 			.setInputFiles(pdfFile('scan.pdf', await certificate()));
 		const mode = page.getByLabel('Compression');
 		await expect(mode).toHaveValue('balanced');
-		await mode.selectOption({ label: 'Fit a target size (KB)' });
+		await page.getByRole('radio', { name: '200 KB' }).click();
+		await expect(mode).toHaveValue('target-kb');
 		await expect(page.getByLabel('Target size KB')).toHaveValue('200');
 		await page.getByRole('button', { name: 'Compress PDF', exact: true }).click();
 		const out = await save(page, 'Download');

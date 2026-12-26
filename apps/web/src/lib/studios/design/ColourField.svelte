@@ -44,7 +44,7 @@
 		width: 44px;
 		height: 44px;
 		background: var(--tile);
-		border: 1px solid var(--line);
+		border: 1px solid var(--line-strong);
 		border-radius: var(--r-input);
 		cursor: pointer;
 	}

@@ -2,11 +2,13 @@
 
 [Tiffin](https://tiffin.tools/) is a free, open-source collection of [file tools](https://tiffin.tools/tools) that run in your browser. Resize photos, trim audio or convert CSV to JSON without uploading your files.
 
-The catalogue has 250 tasks: 82 file transformations and 168 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
+The catalogue has 251 tasks: 83 file transformations and 168 interactive studios. Formats, presets and shortcuts don't count as extra tools. Search for a task like “split PDF” or “PNG to WebP” to find the tool that handles it.
 
 Use **Search** (Ctrl/⌘ K) or [All tools](https://tiffin.tools/tools) to describe a job such as “photo under 100 KB” or “clean CSV to JSON”. Each category has a page of its own, such as [PDF tools](https://tiffin.tools/tools/pdf). **Recipes** also lets you filter by task and search starter or saved recipes by name or step. Search runs locally without saving queries. When you drop files on Home, the suggested tasks use the file types and count, not the names or contents.
 
 [Recipes](https://tiffin.tools/recipes) combine compatible file transformations. For example, [Email-ready PDF](https://tiffin.tools/recipes/email-ready-pdf) merges PDFs, compresses the result and adds page numbers. In **New recipe**, search for the first step before naming the recipe. **Add a step** searches compatible tools by default. The builder shows input and possible output types without running the tools. A shared recipe link contains the steps and settings, not your files.
+
+**Copy link with settings** in a file tool's menu makes a link that opens the tool the way you set it, such as [Compress image at 50 KB](https://tiffin.tools/tools/compress-image#mode=target&targetKB=50). Files and typed text are not in the link, and the settings after the `#` never reach the server. In a browser with an AI assistant, the assistant can find a tool and open it with settings. Tiffin gives it no access to your files.
 
 [Application file checker](https://tiffin.tools/tools/application-file-checker) checks photo, signature and PDF requirements. Save a blank checklist on your device or share just the rules by link or QR code. [Resume readability checker](https://tiffin.tools/tools/resume-readability-checker) shows each résumé PDF page alongside its extracted text.
 

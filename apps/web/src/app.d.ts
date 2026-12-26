@@ -10,6 +10,17 @@ declare global {
 	/** Digest of the optional lookup index emitted by scripts/messages.mjs. */
 	const __LANGUAGE_INDEX_HASH__: string;
 
+	/** For the AI assistants of browsers: the specification's name, what browsers ship now, and what came before. */
+	interface Window {
+		toolManager?: import('./lib/assistant').AssistantHost;
+	}
+	interface Document {
+		modelContext?: import('./lib/assistant').AssistantHost;
+	}
+	interface Navigator {
+		modelContext?: import('./lib/assistant').AssistantHost;
+	}
+
 	namespace App {
 		// interface Error {}
 		// interface Locals {}

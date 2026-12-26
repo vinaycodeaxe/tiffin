@@ -260,6 +260,8 @@ try {
 		dynamic.add(tool.title);
 		add(tool.summary);
 		add(tool.textInput?.placeholder);
+		add(tool.quick?.label);
+		tool.quick?.choices.forEach((choice) => add(choice.label));
 		for (const param of tool.params) {
 			add(param.label);
 			add(param.help);

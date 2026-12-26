@@ -68,6 +68,7 @@ const skip = new Set([
 	...HOST_FILES,
 	'/service-worker.js',
 	'/robots.txt',
+	'/llms.txt',
 	'/sitemap.xml',
 	'/favicon.ico',
 	'/tiffin-preview.png',

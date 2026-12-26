@@ -240,7 +240,7 @@ test(
 	{ tag: '@base' },
 	async ({ page }) => {
 		await page.goto('./');
-		await page.getByRole('region', { name: 'Drop or paste files here' }).evaluate((zone) => {
+		await page.getByRole('region', { name: /^(Drop|Add) / }).evaluate((zone) => {
 			let sent = false;
 			const root = {
 				isDirectory: true,
@@ -434,8 +434,9 @@ test(
 		const results = page.getByRole('region', { name: 'Results' });
 		await openMore(results);
 		const prior = await shelfNames(page);
-		// WebKit private contexts can keep the two items in memory but deny persisting their Blobs.
-		await expect(page.getByText('Use files from your shelf (2)')).toBeVisible();
+		// WebKit private contexts can keep the two items in memory but deny persisting their Blobs. The file in use
+		// isn't offered again.
+		await expect(page.getByText('Use files from your shelf (1)')).toBeVisible();
 		await results.getByRole('button', { name: 'Batch rename' }).click();
 		await expect(page.getByRole('table', { name: 'Rename preview' })).toContainText(
 			'prior-compressed.pdf'

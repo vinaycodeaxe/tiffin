@@ -52,7 +52,11 @@ Only the public tasks in `apps/web/src/lib/i18n/tool-pages.ts` have separate tra
    To offer “Try a sample”, which every tool words the same and marks with the `play` icon, set `sample: true`, or the settings to use with it, and make the files in `apps/web/src/lib/tool-ui/samples.ts`. Samples and their results stay off the shelf and out of the local stats.
 3. Add focused unit tests in `packages/tools/test/` for the behaviour you add. When you give a tool a new setting, its `default` has to do what the tool did before, because saved recipes without the setting get it. If the tool's own page should start with something else, set `start`. Raise the tool's `version`.
 4. Check search terms and link the task from a relevant existing tool in `apps/web/src/routes/[[lang]]/tools/[slug]/+page.server.ts`. The catalogue and sitemap include shortcuts, but only distinct tasks count. Magic Drop uses file compatibility; only transforms can be recipe steps.
-5. A new tool appears on its category's page and in the A to Z list by itself. To feature it, add its ID to the category's first six in `apps/web/src/lib/categories.ts`, to Home's popular tools (`FEATURED` in `apps/web/src/lib/registry.ts`) or to one of Home's goals (`apps/web/src/lib/home/goals.server.ts`).
+5. A new tool appears on its category's page, in the A to Z list and in `/llms.txt` by itself. To feature it, add its ID to the category's first six in `apps/web/src/lib/categories.ts`, to Home's popular tools (`FEATURED` in `apps/web/src/lib/registry.ts`) or to one of Home's goals (`apps/web/src/lib/home/goals.server.ts`).
+
+When most people want one of a few values, such as a size limit, add `quick: { label, choices: [{ label, params }] }`. One tap on a choice sets all it needs, for example the mode and the size. The choices show above the options before and after a file is added, and in the recipe builder.
+
+“Copy link with settings” and the browser's AI assistant (`apps/web/src/lib/assistant.ts`) pass on a file tool's choices, switches and numbers. `packages/core/src/settings.ts` picks and checks them. They never pass on text, passwords, colours, `hidden` settings or anything of a tool with `privateWorkspace`. So make a setting `hidden` when its value comes from the file, for example a crop area.
 
 Keep catalogue metadata out of landing-page JavaScript. Project cards in `+page.server.ts` and use `catalogue()` on demand. The full `ToolDefinition` includes the guide for prerendering; `@tiffin/tools/catalogue` provides just the runtime `ToolMeta` for search, recipes and handoffs. Run `pnpm --filter web budget:growth` to compare first loads with ten extra placeholder tools. Only the real build generates the offline pack and checks the hosting configuration.
 
@@ -78,7 +82,7 @@ Each category has one colour per theme (`--cat-<id>` in `apps/web/src/app.css`) 
 
 Don't repeat what is true of every tool. `PrivacyLine.svelte` says once per page that a tool runs on the device. Cards name only exceptions: a first download of 5 MB or more, worked out from `packs.json`, or a model that only Google Chrome has (`needs: ['chrome-ai']`).
 
-A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. Everything else goes under **More**.
+A tool's screen has one order: add a file, choose options, download. Next to Download, `Results.svelte` keeps three next steps and the optional tip. Everything else goes under **More**. `RunPanel.svelte` keeps the main button in view from the first file until the result is there, so give a screen only one.
 
 A new category needs its title and blurb in `packages/tools/src/index.ts`, an icon and six popular tools in `categories.ts`, a colour in both themes, a footer link in `nav.ts`, and its page's text in `apps/web/src/routes/tools/[category=category]/guides.server.ts`.
 

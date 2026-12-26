@@ -62,6 +62,8 @@
 	]);
 
 	const pinned = $derived(stats.data.pinnedTools.includes(tool.id));
+	let workspace = $state<{ settings(): string }>();
+	const settings = $derived(workspace?.settings());
 
 	// Navigating between tools reuses this page. Track the tool, not changes to the store.
 	$effect(() => {
@@ -113,6 +115,7 @@
 				{pinned ? tr('Unpin from home') : tr('Pin to home')}
 			</Button>
 			<PublicLink path={data.path} />
+			{#if settings}<PublicLink path={data.path} {settings} />{/if}
 		</Menu>
 	</div>
 
@@ -135,7 +138,7 @@
 		{#if tool.kind === 'studio'}
 			<StudioHost {tool} />
 		{:else}
-			<TransformWorkspace {tool} path={data.path} />
+			<TransformWorkspace bind:this={workspace} {tool} path={data.path} />
 		{/if}
 	{/key}
 

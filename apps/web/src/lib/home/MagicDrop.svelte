@@ -4,6 +4,7 @@
 	import { formatBytes, type TFile } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { catalogue, type Catalogue } from '#lib/catalogue.js';
+	import { keys } from '#lib/keys.svelte.js';
 	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
@@ -93,7 +94,12 @@
 
 <div class="magic">
 	{#if !dropped.length}
-		<DropZone {onfiles} variant="hero" paste title={tr('Drop or paste files here')}>
+		<DropZone
+			{onfiles}
+			variant="hero"
+			paste
+			title={keys.combo('V') ? tr('Drop or paste files here') : tr('Add your files')}
+		>
 			{#snippet children(choose)}
 				<div class="landing">
 					<div class="art" aria-hidden="true">
@@ -102,7 +108,10 @@
 						<span class="sound"><Icon name="audio-lines" size={24} /></span>
 					</div>
 					<div>
-						<p class="title">{tr('Drop or paste files here')}</p>
+						<p class="title">
+							<span class="with-mouse">{tr('Drop or paste files here')}</span>
+							<span class="with-touch">{tr('Add your files')}</span>
+						</p>
 						<p class="hint muted" role="status">
 							{busy ? tr('Preparing…') : tr("We'll suggest tools that fit.")}
 						</p>
