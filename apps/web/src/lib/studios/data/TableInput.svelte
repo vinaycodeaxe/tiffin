@@ -47,6 +47,10 @@
 	const initial: Format = untrack(() => (onlist ? 'list' : ','));
 	let format = $state<Format>(initial);
 	let text = $state('');
+	/** A file or the sample has been here, so adding a file is no longer what to do first. */
+	let started = $state(false);
+	/** What the page shows is of this text. */
+	let current = $state(false);
 	let weights = $state('');
 	let reader = $state.raw<FileReader>();
 	let error = $state<UiMessage>('');
@@ -61,6 +65,7 @@
 
 	function invalidate() {
 		onclear();
+		current = false;
 		status = '';
 		error = '';
 	}
@@ -76,6 +81,13 @@
 		weights = '';
 		format = initial;
 		invalidate();
+	}
+
+	function sample() {
+		reset();
+		started = true;
+		text = example;
+		submit();
 	}
 
 	function submit() {
@@ -101,6 +113,7 @@
 				}
 				ontable(table);
 			}
+			current = true;
 		} catch (e) {
 			if (!(e instanceof ToolError)) throw e;
 			error = messageDetail(e);
@@ -109,6 +122,7 @@
 
 	function open(files: (TFile | File)[]) {
 		reset();
+		started = true;
 		const file = files[0];
 		if (!file || files.length !== 1) {
 			error = phrase('Choose just one {formats} file.', { formats: phrase(formats) });
@@ -177,8 +191,13 @@
 			error = message;
 		}}
 		paste
-		title={tr('Drop one {formats} file', { formats: tr(formats) })}
+		variant={started ? 'compact' : 'hero'}
+		main={!text.trim()}
+		title={started
+			? tr('Choose another file')
+			: tr('Add a {formats} file', { formats: tr(formats) })}
 		hint={tr('UTF-8 · up to 1 MiB · not saved')}
+		onsample={started ? undefined : sample}
 	/>
 	<label>
 		{tr('Input format')}
@@ -263,19 +282,20 @@
 				{tr('Cancel')}
 			</Button>
 		{:else}
-			<Button variant="primary" onclick={submit}>{action}</Button>
-			<Button
-				icon="play"
-				onclick={() => {
-					reset();
-					text = example;
-					submit();
-				}}
-			>
-				{tr('Try a sample')}
+			<Button variant={text.trim() && !current ? 'primary' : 'secondary'} onclick={submit}>
+				{action}
 			</Button>
 		{/if}
-		<Button variant="ghost" icon="rotate-ccw" onclick={reset}>{tr('Reset')}</Button>
+		<Button
+			variant="ghost"
+			icon="rotate-ccw"
+			onclick={() => {
+				reset();
+				started = false;
+			}}
+		>
+			{tr('Reset')}
+		</Button>
 	</div>
 	{#if reader || status}<p role="status">{reader ? tr('Reading file…') : tr(status)}</p>{/if}
 	{#if error}<p role="alert">{tr(error)}</p>{/if}

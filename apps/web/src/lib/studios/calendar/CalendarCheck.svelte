@@ -44,17 +44,14 @@
 
 <PrivateFile
 	takeFiles={() => []}
+	variant={report ? 'compact' : 'hero'}
 	title={report ? tr('Check another file') : tr('Add an .ics file')}
 	hint={report ? name : tr('Shows its events, and what calendar apps may get wrong')}
 	accept={['.ics', '.ical', '.ifb', 'text/calendar']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}
+	onsample={report ? undefined : () => open(calendarSample())}
 />
-{#if !report}
-	<div class="actions">
-		<Button icon="play" onclick={() => open(calendarSample())}>{tr('Try a sample')}</Button>
-	</div>
-{/if}
 {#if refused}<p role="alert">{tr(refused)}</p>{/if}
 <TaskStatus {task} oncancel={() => worker.cancel()} />
 

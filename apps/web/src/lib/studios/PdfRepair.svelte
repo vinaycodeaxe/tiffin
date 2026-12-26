@@ -179,21 +179,21 @@
 	}
 </script>
 
-<PrivacyPanel label={tr('PDF repair')} onclear={() => clear()}>
+<PrivacyPanel label={tr('PDF repair')} onclear={source || error ? () => clear() : undefined}>
 	{#if !source}
 		<PrivateFile
 			{takeFiles}
-			title={tr('Drop the damaged PDF')}
+			variant="hero"
+			title={tr('Add a PDF')}
 			hint={tr('Up to {limit} MB. The original file stays as it is.', { limit })}
 			accept={['application/pdf', '.pdf']}
 			onfile={choose}
 			onreject={(message: string) => clear(message)}
-		/>
-		<div class="task-actions">
-			<Button icon="play" onclick={example}>
-				{tr('Try a damaged sample')}
-			</Button>
-		</div>
+		>
+			{#snippet alternate()}
+				<Button size="lg" icon="play" onclick={example}>{tr('Try a damaged sample')}</Button>
+			{/snippet}
+		</PrivateFile>
 	{:else}
 		<p><bdi>{source.name}</bdi></p>
 	{/if}

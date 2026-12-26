@@ -22,6 +22,8 @@
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 	let area: HTMLTextAreaElement;
 	let text = $state('');
+	/** A file has been here, so adding one is no longer what to do first. */
+	let started = $state(false);
 	let marker = $state<Marker>('label');
 	let matches = $state<ReturnType<typeof suggestions>>([]);
 	let reviewed = $state(false);
@@ -51,6 +53,7 @@
 
 	async function load(file: TFile) {
 		edit('');
+		started = true;
 		const id = job;
 		progress = uiLabel('Reading text…');
 		try {
@@ -101,10 +104,20 @@
 	}
 </script>
 
-<PrivacyPanel label={tr('Redaction review')} onclear={() => edit('')}>
+<PrivacyPanel
+	label={tr('Redaction review')}
+	onclear={text || started || error
+		? () => {
+				edit('');
+				started = false;
+			}
+		: undefined}
+>
 	<PrivateFile
 		{takeFiles}
-		title={tr('Drop a plain-text file')}
+		variant={started ? 'compact' : 'hero'}
+		main={!text}
+		title={started ? tr('Choose another file') : tr('Add a {formats} file', { formats: 'TXT' })}
 		hint={tr('UTF-8, up to 128 KiB. Or paste text below.')}
 		accept={['text/plain', '.txt']}
 		onfile={load}
@@ -134,7 +147,12 @@
 		)}
 	</p>
 	<div class="task-actions">
-		<Button icon="text-search" disabled={!text || reviewed} onclick={find}>
+		<Button
+			icon="text-search"
+			variant={reviewed || selected.length ? 'secondary' : 'primary'}
+			disabled={!text || reviewed}
+			onclick={find}
+		>
 			{tr('Find suggestions')}
 		</Button>
 		<Button icon="plus" disabled={!text} onclick={mark}>{tr('Mark selection')}</Button>
@@ -183,24 +201,35 @@
 			{/each}
 		</ul>
 	{/if}
-	<label class="task-field">
-		{tr('Replacement')}
-		<select class="input" bind:value={marker} onchange={invalidate}>
-			<option value="label">{tr('[REDACTED]')}</option>
-			<option value="block">{tr('Four solid blocks')}</option>
-		</select>
-	</label>
-	<ToolSettings
-		tool="security.text-redactor"
-		label={tr('the replacement style')}
-		values={{ marker }}
-		onrestore={(s: SafeSettings) => (marker = s.marker ?? marker)}
-	/>
-	<div class="task-actions">
-		<Button variant="primary" disabled={!selected.length || !!progress} onclick={prepare}>
-			{tr('Prepare redacted copy')}
-		</Button>
+	{#if text}
+		<label class="task-field">
+			{tr('Replacement')}
+			<select class="input" bind:value={marker} onchange={invalidate}>
+				<option value="label">{tr('[REDACTED]')}</option>
+				<option value="block">{tr('Four solid blocks')}</option>
+			</select>
+		</label>
+	{/if}
+	<!-- Hidden, not removed: a saved style applies once, not again with every text. -->
+	<div hidden={!text}>
+		<ToolSettings
+			tool="security.text-redactor"
+			label={tr('the replacement style')}
+			values={{ marker }}
+			onrestore={(s: SafeSettings) => (marker = s.marker ?? marker)}
+		/>
 	</div>
+	{#if text}
+		<div class="task-actions">
+			<Button
+				variant={result ? 'secondary' : 'primary'}
+				disabled={!selected.length || !!progress}
+				onclick={prepare}
+			>
+				{tr('Prepare redacted copy')}
+			</Button>
+		</div>
+	{/if}
 	{#if progress}<p role="status">{tr(progress)}</p>{/if}
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if result}

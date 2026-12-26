@@ -147,16 +147,13 @@
 		<h2 id="pq-file" tabindex="-1">{tr('Parquet file')}</h2>
 		<PrivateFile
 			{takeFiles}
+			variant={info ? 'compact' : 'hero'}
 			title={info ? tr('Open another file') : tr('Add a .parquet file')}
 			hint={file?.name}
 			onfile={open}
 			onreject={(message: string) => (refused = message)}
+			onsample={info ? undefined : sample}
 		/>
-		{#if !info}
-			<div class="actions">
-				<Button icon="play" onclick={sample}>{tr('Try a sample')}</Button>
-			</div>
-		{/if}
 		{#if refused}<p role="alert">{tr(refused)}</p>{/if}
 		<TaskStatus task={opening} oncancel={() => worker.cancel()} />
 		{#if info && file}

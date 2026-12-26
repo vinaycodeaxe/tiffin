@@ -380,13 +380,11 @@ test(
 		const labels = await drawnText(page);
 		const input =
 			'\uFEFFEmail,Team,Score,Rank,Internal note\r\nx@example.invalid,Pine,0,4,PrivateColumn\r\na@example.invalid,"Orchid, North",960,1,PrivateColumn\r\nb@example.invalid,Cedar,880,2,PrivateColumn\r\nc@example.invalid,कमल,880,2,PrivateColumn';
-		await page
-			.getByRole('region', { name: 'Drop a completed scoreboard CSV' })
-			.evaluate((el, csv) => {
-				const dataTransfer = new DataTransfer();
-				dataTransfer.items.add(new File([csv], 'private-canary.csv', { type: 'text/csv' }));
-				el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true }));
-			}, input);
+		await page.getByRole('region', { name: 'Add a CSV file' }).evaluate((el, csv) => {
+			const dataTransfer = new DataTransfer();
+			dataTransfer.items.add(new File([csv], 'private-canary.csv', { type: 'text/csv' }));
+			el.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true }));
+		}, input);
 		await expect(page.getByLabel('Rank column')).toHaveValue('-1');
 		await mapColumns(page, 'Rank', 'Rank', 'Score');
 		await expect(page.getByRole('alert')).toContainText('different columns');

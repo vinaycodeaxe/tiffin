@@ -73,21 +73,27 @@
 	}
 </script>
 
+{#snippet fictional()}
+	<Button size="lg" onclick={sample}>{tr('Use fictional results')}</Button>
+{/snippet}
+
 <Workspace>
-	<PrivacyPanel label={tr('Completed scoreboard')} onclear={() => clear()}>
+	<PrivacyPanel
+		label={tr('Completed scoreboard')}
+		onclear={table || error ? () => clear() : undefined}
+	>
 		<h2>{tr('Start with final standings')}</h2>
 		<PrivateFile
 			{takeFiles}
-			title={tr('Drop a completed scoreboard CSV')}
+			variant={table ? 'compact' : 'hero'}
+			title={table ? tr('Choose another file') : tr('Add a {formats} file', { formats: 'CSV' })}
 			hint={tr('One UTF-8 CSV with headings, up to 1 MiB. Only import results you may share.')}
 			accept={['text/csv', '.csv']}
 			onfile={open}
 			onreject={clear}
+			alternate={table ? undefined : fictional}
 		/>
-		<div class="row">
-			<Button onclick={sample}>{tr('Use fictional results')}</Button>
-			<span role="status">{tr(status)}</span>
-		</div>
+		{#if status}<p role="status">{tr(status)}</p>{/if}
 		{#if error}<p role="alert">{tr(error)}</p>{/if}
 		{#if table}
 			<h2>{tr('Choose three public columns')}</h2>

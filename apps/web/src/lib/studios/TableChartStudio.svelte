@@ -96,17 +96,17 @@
 	/>
 	<section class="card pane" aria-labelledby="chart-heading">
 		<h2 id="chart-heading">{tr('Chart preview')}</h2>
-		<div class="actions no-print">
-			<Segmented
-				label={tr('Chart style')}
-				bind:value={chart}
-				options={[
-					{ value: 'bar', label: 'Bar chart' },
-					{ value: 'line', label: 'Line chart' }
-				]}
-			/>
-		</div>
 		{#if table}
+			<div class="actions no-print">
+				<Segmented
+					label={tr('Chart style')}
+					bind:value={chart}
+					options={[
+						{ value: 'bar', label: 'Bar chart' },
+						{ value: 'line', label: 'Line chart' }
+					]}
+				/>
+			</div>
 			<div class="fields no-print">
 				<label>
 					{tr('Label column')}
@@ -192,12 +192,15 @@
 				'Use plain decimal or scientific notation (nonzero magnitudes 1e-100 to 1e100). The image shortens or spaces out labels to fit. The table shows them in full, using row numbers for empty labels.'
 			)}
 		</p>
-		<ToolSettings
-			tool="data.table-chart"
-			label={tr('chart style')}
-			values={{ chart }}
-			onrestore={(s: SafeSettings) => (chart = s.chart ?? chart)}
-		/>
+		<!-- Hidden, not removed: a saved style applies once, not again with every table. -->
+		<div hidden={!table}>
+			<ToolSettings
+				tool="data.table-chart"
+				label={tr('chart style')}
+				values={{ chart }}
+				onrestore={(s: SafeSettings) => (chart = s.chart ?? chart)}
+			/>
+		</div>
 	</section>
 </DataDesk>
 

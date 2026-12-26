@@ -98,7 +98,23 @@
 	}
 </script>
 
-<PrivacyPanel label={tr('Backup file set')} onclear={clear}>
+{#snippet folder()}
+	<Button
+		size={files.length ? 'md' : 'lg'}
+		icon="folder-open"
+		onclick={() => {
+			resetFiles();
+			folderInput?.click();
+		}}
+	>
+		{tr('Choose folder')}
+	</Button>
+{/snippet}
+
+<PrivacyPanel
+	label={tr('Backup file set')}
+	onclear={files.length || manifest || error ? clear : undefined}
+>
 	<label class="task-field">
 		{tr('Operation')}
 		<select
@@ -130,6 +146,7 @@
 			/>
 			<Button
 				icon="file-braces"
+				variant={files.length && !manifest ? 'primary' : 'secondary'}
 				onclick={() => {
 					resetReport();
 					manifest = undefined;
@@ -144,7 +161,8 @@
 		</div>
 	{/if}
 	<DropZone
-		title={tr('Drop individual files')}
+		variant={files.length ? 'compact' : 'hero'}
+		title={tr('Add files or a folder')}
 		hint={tr(
 			'Choose up to {maxBackupFiles} files together. A new selection replaces the previous one.',
 			{ maxBackupFiles }
@@ -153,36 +171,26 @@
 		onchoose={resetFiles}
 		onfiles={(list: File[]) => select(list.map((blob) => ({ name: blob.name, blob })))}
 		onreject={resetFiles}
+		alternate={folderSupport ? folder : undefined}
 	/>
 	{#if folderSupport}
-		<div class="task-actions">
-			<input
-				class="visually-hidden"
-				type="file"
-				multiple
-				webkitdirectory
-				aria-hidden="true"
-				tabindex="-1"
-				bind:this={folderInput}
-				onchange={(e) => {
-					select(
-						[...(e.currentTarget.files ?? [])].map((blob) => ({ name: blob.name, blob })),
-						true
-					);
-					e.currentTarget.value = '';
-				}}
-			/>
-			<Button
-				icon="folder-open"
-				onclick={() => {
-					resetFiles();
-					folderInput?.click();
-				}}
-			>
-				{tr('Choose folder')}
-			</Button>
-			<span class="muted">{tr('Keeps subfolders, not the name of the selected root.')}</span>
-		</div>
+		<input
+			class="visually-hidden"
+			type="file"
+			multiple
+			webkitdirectory
+			aria-hidden="true"
+			tabindex="-1"
+			bind:this={folderInput}
+			onchange={(e) => {
+				select(
+					[...(e.currentTarget.files ?? [])].map((blob) => ({ name: blob.name, blob })),
+					true
+				);
+				e.currentTarget.value = '';
+			}}
+		/>
+		<p class="muted">{tr('Keeps subfolders, not the name of the selected root.')}</p>
 	{:else}
 		<p class="muted">
 			{tr('This browser cannot select folders. Choose files with distinct names.')}
@@ -220,7 +228,7 @@
 	{:else}
 		<div class="task-actions">
 			<Button
-				variant="primary"
+				variant={report ? 'secondary' : 'primary'}
 				disabled={!files.length || (mode === 'verify' && !manifest)}
 				onclick={run}
 			>

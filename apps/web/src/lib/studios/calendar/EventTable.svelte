@@ -122,21 +122,17 @@
 
 <PrivateFile
 	takeFiles={() => []}
+	variant={name ? 'compact' : 'hero'}
 	title={name ? tr('Choose another table') : tr('Add a CSV or Excel table')}
 	hint={name || tr('One row for each event')}
 	accept={['.csv', '.tsv', '.xlsx', '.xls', '.xlsm', '.ods']}
 	onfile={open}
 	onreject={(message: string) => (refused = message)}
+	onsample={name
+		? undefined
+		: () => open(makeFile('example-events.csv', 'text/csv', sampleEventsCsv))}
 />
 <div class="actions">
-	{#if !name}
-		<Button
-			icon="play"
-			onclick={() => open(makeFile('example-events.csv', 'text/csv', sampleEventsCsv))}
-		>
-			{tr('Try a sample')}
-		</Button>
-	{/if}
 	<Button variant="ghost" icon="download" onclick={() => ontemplate(template())}>
 		{tr('Save a template')}
 	</Button>
