@@ -139,7 +139,7 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup, loose = tr
 		(c) =>
 			c.id === q.text ||
 			normalized(c.title) === q.text ||
-			translate?.(c.title).toLowerCase() === q.text
+			(translate && normalized(translate(c.title)) === q.text)
 	);
 	const direct = search(q.term);
 	if (category) {
@@ -151,12 +151,13 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup, loose = tr
 	}
 	const named = (tool: ToolMeta, term: string) =>
 		normalized(tool.title) === term ||
-		translate?.(tool.title).toLowerCase() === term ||
-		tool.keywords.some((k) => k.toLowerCase() === term);
+		(translate && normalized(translate(tool.title)) === term) ||
+		tool.keywords.some((k) => normalized(k) === term);
 	const exact = direct.filter((t) => named(t, q.term));
 	// Said with a few words more, such as “free”, it's still the same task. A workflow isn't.
+	// A single word that's left is too little to go by: “word file” isn't about counting words.
 	const phrase = q.pair || q.workflow ? '' : q.terms.join(' ');
-	if (!exact.length && phrase !== q.term)
+	if (!exact.length && q.terms.length > 1 && phrase !== q.term)
 		exact.push(...search(phrase).filter((t) => named(t, phrase)));
 	// Of several tools that say they do a task, the ones most people use come first.
 	if (q.terms.length > 1)
@@ -232,15 +233,11 @@ function toolMatches(q: TaskQuery, limit: number, translate?: Lookup, loose = tr
 			...best.keywords,
 			translate?.(best.title),
 			translate?.(best.summary)
-		]
-			.join(' ')
-			.toLowerCase();
-		return result(
-			[...phrases, ...hits],
-			terms.every((w) => text.includes(w)) ? 'match' : 'partial'
-		);
+		].join(' ');
+		const all = normalized(text);
+		return result([...phrases, ...hits], terms.every((w) => all.includes(w)) ? 'match' : 'partial');
 	}
-	if (!loose) return result([]);
+	if (!loose || terms.length > 12) return result([]);
 	const without = (list: string[]) =>
 		toolMatches(taskQuery(list.join(' ')), limit, translate, false).hits;
 	// “Maker” or “app” says little. Nor does a name no tool has, such as a brand, when enough is left without it.

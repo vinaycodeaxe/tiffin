@@ -1,4 +1,4 @@
-import { mimeFromName, type ToolRegistry } from '@tiffin/core';
+import { mimeFromName, searchable, type ToolRegistry } from '@tiffin/core';
 import { recipeIcon } from './recipes/icons';
 import type { SavedRecipe } from './stores/recipes.svelte';
 
@@ -43,7 +43,7 @@ const synonyms = new Map([
 ]);
 
 export function normalized(text: string) {
-	return text.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+	return searchable(text.normalize('NFKC').trim()).replace(/\s+/g, ' ');
 }
 
 function compact(text: string) {
@@ -101,7 +101,9 @@ function conversion(tokens: string[]) {
 	return tokens[at] === 'from' ? { from: right, to: left } : { from: left, to: right };
 }
 
-export function taskQuery(query: string) {
+export function taskQuery(typed: string) {
+	// Nobody describes a task in more words than this. It's text that was pasted by mistake.
+	const query = typed.slice(0, 300);
 	const text = normalized(query);
 	const term = compact(query);
 	const tokens = words(term);

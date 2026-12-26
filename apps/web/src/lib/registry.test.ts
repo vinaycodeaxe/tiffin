@@ -27,6 +27,12 @@ it('keeps exact tool names and single steps ahead of broader workflows', () => {
 		['a photo larger than 20 KB', 'image.increase'],
 		['compare documents', 'office.compare-word'],
 		['scan documents', 'pdf.scan'],
+		['scan file', 'pdf.scan'],
+		['word file', 'office.word-to-odt'],
+		['convert file', 'image.convert'],
+		['json formatter online', 'data.json-format'],
+		['compound interest calculator', 'calc.returns'],
+		['voice recording', 'media.record-voice'],
 		['fit a clip under 9 MiB', 'media.compress'],
 		['remove a page from my PDF', 'pdf.pages'],
 		['cover a notification in a video', 'media.redact'],
@@ -39,6 +45,29 @@ it('keeps exact tool names and single steps ahead of broader workflows', () => {
 		['colour palette favicon generator', 'brand-kit']
 	] as const)
 		expect(results(query)[0], query).toBe(first);
+});
+
+it('finds Hindi words that are typed without the dot under a letter', () => {
+	const pack = JSON.parse(readFileSync('src/lib/i18n/locales/hi.json', 'utf8')) as Record<
+		string,
+		string
+	>;
+	const lookup = (text: string) => pack[text] ?? text;
+	const find = (query: string) => searchTools(query, 100, lookup).map(({ id }) => id);
+	expect(find('पासपोर्ट फोटो')[0]).toBe('image.passport');
+	for (const [plain, dotted] of [
+		['फोटो', 'फ़ोटो'],
+		['फाइल', 'फ़ाइल']
+	] as const) {
+		expect(find(plain).length).toBeGreaterThan(9);
+		expect(find(plain)).toEqual(find(dotted));
+	}
+});
+
+it('stays quick when a whole text is pasted into the search', () => {
+	const start = performance.now();
+	searchTools('the quick brown fox jumps over a lazy dog with pdf files '.repeat(400), 12);
+	expect(performance.now() - start).toBeLessThan(300);
 });
 
 it('preserves direction through punctuation, qualifiers and reversed phrasing, even in recovery', () => {

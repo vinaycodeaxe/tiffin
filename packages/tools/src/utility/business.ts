@@ -129,7 +129,7 @@ export const returns = defineTool({
 	id: 'calc.returns',
 	title: 'Investment return comparison',
 	summary: 'Compare simple and compound interest, ROI and annualised change with deposits.',
-	keywords: ['simple interest', 'compound interest', 'CAGR', 'ROI', 'annualized return', 'annualised growth', 'investment comparison'],
+	keywords: ['compound interest calculator', 'simple interest calculator', 'simple interest', 'compound interest', 'CAGR', 'ROI', 'roi calculator', 'annualized return', 'annualised growth', 'investment comparison'],
 	icon: 'trending-up',
 	ui: 'finance',
 	mode: 'returns',

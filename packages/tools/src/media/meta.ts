@@ -479,7 +479,7 @@ export const voiceRecorder = defineTool({
 	title: 'Voice recorder',
 	summary: 'Record your voice or any sound with the microphone, and save it as an audio file.',
 	category: 'media',
-	keywords: ['record voice', 'record audio', 'audio recorder', 'sound recorder', 'mic recorder', 'microphone recorder', 'voice memo', 'dictaphone'],
+	keywords: ['record voice', 'record audio', 'voice recording', 'audio recording', 'sound recording', 'audio recorder', 'sound recorder', 'mic recorder', 'microphone recorder', 'voice memo', 'dictaphone'],
 	icon: 'mic',
 	kind: 'studio',
 	temporary: true,

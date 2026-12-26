@@ -26,7 +26,7 @@ export const zip = defineTool({
 	title: 'Create ZIP',
 	summary: 'Bundle files into one .zip.',
 	category: 'archive',
-	keywords: ['zip', 'compress folder', 'archive', 'bundle', 'package'],
+	keywords: ['zip', 'zip files together', 'compress folder', 'archive', 'bundle', 'package'],
 	icon: 'folder-archive',
 	kind: 'transform',
 	accepts: ['*/*'],

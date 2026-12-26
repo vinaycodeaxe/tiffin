@@ -136,7 +136,7 @@ export const numberWords = defineTool({
 	title: 'Number to words',
 	summary: 'Write numbers in English or Hindi words, with lakh and crore, currency or cheque wording.',
 	category: 'calculator',
-	keywords: ['amount in words', 'rupees in words', 'cheque amount in words', 'number in words', 'number to words in hindi', 'lakh crore in words', 'digits to words', 'numbers to text', 'spell number'],
+	keywords: ['number to words converter', 'amount in words', 'rupees in words', 'cheque amount in words', 'number in words', 'number to words in hindi', 'lakh crore in words', 'digits to words', 'numbers to text', 'spell number'],
 	icon: 'whole-word',
 	ui: 'calc-number-words',
 	produces: ['text/csv'],

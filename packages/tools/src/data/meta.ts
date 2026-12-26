@@ -355,7 +355,7 @@ export const jsonFormat = defineTool({
 	title: 'Format JSON',
 	summary: 'Pretty-print, minify or sort JSON — and find syntax errors.',
 	category: 'data',
-	keywords: ['beautify', 'pretty print', 'minify', 'validate', 'lint', 'sort keys'],
+	keywords: ['json formatter', 'json validator', 'json beautifier', 'beautify', 'pretty print', 'minify', 'validate', 'lint', 'sort keys'],
 	icon: 'braces',
 	kind: 'transform',
 	accepts: ['application/json'],

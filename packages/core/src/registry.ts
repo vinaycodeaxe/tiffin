@@ -4,6 +4,9 @@ import type { Category, Json, ParamSpec, Params, ToolMeta } from './types';
 type Lookup = (source: string) => string;
 const original: Lookup = (s) => s;
 
+/** Text as it's compared in a search. Many people type Hindi without the dot under a letter: फोटो for फ़ोटो. */
+export const searchable = (text: string) => text.toLowerCase().normalize('NFC').replace(/\u093c/g, '');
+
 export class ToolRegistry {
 	private tools = new Map<string, ToolMeta>();
 	private indexes?: WeakMap<Lookup, SearchEntry[]>;
@@ -56,7 +59,7 @@ export class ToolRegistry {
 
 	/** A language pack supplies a stable lookup function. Don't retain it after a switch. */
 	search(query: string, limit = 20, translate: Lookup = original): ToolMeta[] {
-		const q = query.trim().toLowerCase();
+		const q = searchable(query.trim());
 		if (!q) return this.all().slice(0, limit);
 		const indexes = (this.indexes ??= new WeakMap<Lookup, SearchEntry[]>());
 		let index = indexes.get(translate);
@@ -76,12 +79,12 @@ export class ToolRegistry {
 }
 
 function searchEntry(tool: ToolMeta, translate: Lookup) {
-	const titles = [tool.title.toLowerCase()];
-	const keywords = tool.keywords.map((k) => k.toLowerCase());
-	const hay = [tool.id, tool.summary.toLowerCase(), ...keywords];
+	const titles = [searchable(tool.title)];
+	const keywords = tool.keywords.map(searchable);
+	const hay = [tool.id, searchable(tool.summary), ...keywords];
 	if (translate !== original) {
-		titles.push(translate(tool.title).toLowerCase());
-		hay.push(translate(tool.summary).toLowerCase());
+		titles.push(searchable(translate(tool.title)));
+		hay.push(searchable(translate(tool.summary)));
 	}
 	hay.push(...titles);
 	const words = titles.flatMap((title) => title.split(/[\s-]/));

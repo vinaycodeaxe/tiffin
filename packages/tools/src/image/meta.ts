@@ -341,7 +341,7 @@ export const removeBg = defineTool({
 	title: 'Remove background',
 	summary: 'AI cut-outs for products and portraits — free, private, unlimited.',
 	category: 'ai',
-	keywords: ['remove.bg', 'background remover', 'cutout', 'transparent', 'product photo', 'remove background', 'ai'],
+	keywords: ['remove.bg', 'background remover', 'transparent png', 'transparent background', 'cutout', 'transparent', 'product photo', 'remove background', 'ai'],
 	icon: 'eraser',
 	kind: 'transform',
 	accepts: ['image/*'],
