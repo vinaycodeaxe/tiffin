@@ -75,9 +75,10 @@ const CLOCK = String.raw`(?:(-)\s*)?(?:(\d{1,3})\s*:\s*)?(\d{1,3})\s*:\s*(\d{1,2
 const TIMING = new RegExp(String.raw`^\s*${CLOCK}\s*(?:-{1,3}|–|—)\s*>\s*${CLOCK}(?:\s+(.*))?$`, 's');
 /** A time with parts of a second, which is one even with something else beside it. */
 const WHOLE_CLOCK = /(?:(\d{1,3}):)?(\d{1,2}):(\d{2})[.,](\d{1,9})/;
-/** What was meant as a time, but can't be read, as in "00:00:0l,000 -->" and "00.00.03 -->". A ratio such as 16:9 isn't one. */
-const NEARLY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;.]\s*\d{1,2}\s*[:;.,]/;
-/** The same with less to go by. */
+/** What was meant as a time, but can't be read, as in "00:00:0l,000 -->". A ratio such as 16:9 isn't one. */
+const NEARLY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;]\s*\d{1,2}\s*[:;.,]/;
+/** The same where nothing else is likely: "00.00.03 -->" could be a version or a date elsewhere, and "0:05 -->" a score. */
+const LIKELY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;.]\s*\d{1,2}\s*[:;.,]/;
 const PARTLY_CLOCK = /^\D{0,3}\d{1,3}\s*[:;]\s*\d/;
 /** The first line of a WebVTT file. */
 const PART = /^\uFEFF?WEBVTT(?:\s|$)/;
@@ -93,14 +94,14 @@ interface Times {
 	start: number;
 	end: number;
 	settings?: string;
-	/** Both have parts of a second. Without them, "16:9 -> 9:16" could be either a time or a text. */
+	/** It has parts of a second. Without them, "16:9 -> 9:16" could be either a time or a text. */
 	exact: boolean;
 }
 /** The times on a line, and what follows them. */
 function timesOn(line: string): Times | null {
 	const plain = line.replace(DIRECTIONS, '');
 	const m = TIMING.exec(plain);
-	if (m) return { start: clock(m[1], m[2], m[3], m[4], m[5]), end: clock(m[6], m[7], m[8], m[9], m[10]), settings: m[11]?.trim(), exact: m[5] !== undefined && m[10] !== undefined };
+	if (m) return { start: clock(m[1], m[2], m[3], m[4], m[5]), end: clock(m[6], m[7], m[8], m[9], m[10]), settings: m[11]?.trim(), exact: m[5] !== undefined || m[10] !== undefined };
 	const [a, b] = plain.split('-->', 2).map((side) => WHOLE_CLOCK.exec(side));
 	return a && b ? { start: clock(undefined, ...a.slice(1)), end: clock(undefined, ...b.slice(1)), exact: true } : null;
 }
@@ -183,7 +184,7 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 	/** The number of the last line that had one, or how many lines there are when none has. */
 	let count = 0;
 	/** Whether a number on a line of its own could be that of the next line, and not text such as "2024". */
-	const isNext = (text: string) => /^\d{1,6}$/.test(text) && Number(text) > count && Number(text) <= count + 10;
+	const isNext = (text: string) => /^\d{1,6}$/.test(text) && (!cues.length || (Number(text) > count && Number(text) <= count + 10));
 	/** Where the number or name above a time is, or -1. It belongs to that time, not to the text before it. */
 	function nameAbove(at: number): number {
 		let up = at - 1;
@@ -201,7 +202,7 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 		const sides = line.replace(DIRECTIONS, '').split('-->').filter((side) => side.trim());
 		if (!sides.length) return false;
 		// Below a blank line there's nothing that it could be a part of, so one side is enough.
-		return sides.every((side) => NEARLY_CLOCK.test(side)) || (blank(at - 1) && (sides.some((side) => NEARLY_CLOCK.test(side)) || sides.every((side) => PARTLY_CLOCK.test(side))));
+		return sides.every((side) => NEARLY_CLOCK.test(side)) || (blank(at - 1) && (sides.some((side) => LIKELY_CLOCK.test(side)) || sides.every((side) => PARTLY_CLOCK.test(side))));
 	}
 
 	let at = Math.max(top, 0);
@@ -219,11 +220,11 @@ export function openSubtitles(source: string, most = MAX_CUES): SubtitleFile {
 			close();
 			continue;
 		}
-		let time = timesOn(line);
+		const time = timesOn(line);
 		const above = time || line.includes('-->') ? nameAbove(at) : -1;
 		// Inside a text, a line without parts of a second is one of its rows when the file's times have them.
-		if (time && !time.exact && exact && body && !blank(at - 1) && !(above >= 0 && blank(above - 1))) time = null;
-		if (!time && !isBroken(line, above)) {
+		const isRow = time && !time.exact && exact && body && !blank(at - 1) && !(above >= 0 && (blank(above - 1) || isNext(lines[above]!.trim())));
+		if (isRow || (!time && !isBroken(line, above))) {
 			body?.push(line);
 			continue;
 		}

@@ -71,9 +71,12 @@ describe('reading odd subtitle files', () => {
 		for (const time of ['00:00:0l,000 --> 00:00:07,000', '00.00.05.000 --> 00.00.07.000', '00:00:05.000 --> 7.5'])
 			expect(open(`${next}\n${time}\nLost\n`), time).toMatchObject({ cues: [{ text: 'Bye' }], notes: [expect.stringMatching(/^1 time.*line 4 of/)] });
 		// But a ratio, a score or a year is one, unless the file has short times itself.
-		for (const row of ['16:9 -> 9:16', '1:0 --> 2:0', '1: Open --> 2: Save']) expect(open(`${next.trim()}\n${row}\nand more\n`), row).toMatchObject({ cues: [{ text: `Bye\n${row}\nand more` }], notes: [] });
+		for (const row of ['16:9 -> 9:16', '1:0 --> 2:0', '1: Open --> 2: Save', '1.2.3 --> 1.3.0', '10.0.0.1 --> 10.0.0.2', '1:02:03 --> 1:05:00']) expect(open(`${next.trim()}\n${row}\nand more\n`), row).toMatchObject({ cues: [{ text: `Bye\n${row}\nand more` }], notes: [] });
 		for (const start of ['', '11\n']) expect(open(`${start}${next}\n2024\n\n00:00:05,000 --> 00:00:06,000\nThe end\n\n1999\n`).cues.map((c) => c.text)).toEqual(['Bye\n2024', 'The end\n1999']);
 		expect(times(open('0:03 --> 0:04\nHello\n0:05 --> 0:06\nBye').cues)).toEqual([[3000, 4000], [5000, 6000]]);
+		expect(open('1\n0:01.500 --> 0:02.000\nHello\n2\n0:03 --> 0:04\nBye').cues.map((c) => c.text)).toEqual(['Hello', 'Bye']);
+		// Numbers don't always start at 1.
+		for (const first of [0, 501]) expect(open(`${first}\n\n00:00:01,000 --> 00:00:02,000\nHello\n\n${first + 1}\n\n${next}`).cues.map((c) => c.text)).toEqual(['Hello', 'Bye']);
 	});
 
 	it('finds nothing in text that is not subtitles', () => {

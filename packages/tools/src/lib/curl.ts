@@ -141,14 +141,14 @@ function brief(text: string): string {
 }
 
 /** Whether a text is nothing but one variable or command, without anything that could be secret. */
-export const isPlace = (text: string) => expansion(text, 0) === text && brief(text) === text;
+export const isPlace = (text: string) => /^[$`]/.test(text) && expansion(text, 0) === text && brief(text) === text;
 
 /** The lines that scripts give to a command, often as JSON: $(cat <<EOF … EOF). They're the text itself, not a place for it. */
 function hereText(s: string, i: number, shell: Shell): [string, number] | null {
 	const start = /^\$\(\s*cat\s*<<(-?)\s*(["']?)(\w{1,60})\2[ \t]*\n/.exec(s.slice(i, i + 100));
 	if (!start || shell.endless.has(start[3]!)) return null;
 	const [head, tabs, quote, word] = start;
-	const end = new RegExp(`\\n${tabs ? '\\t*' : ''}${word}[ \\t]*\\n?\\s*\\)`, 'g');
+	const end = new RegExp(`\\n${tabs ? '\\t*' : ''}${word}\\s*\\)`, 'g');
 	end.lastIndex = i + head.length - 1;
 	const close = end.exec(s);
 	if (!close) {

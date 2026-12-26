@@ -305,7 +305,7 @@ function goesOn(before: string, gap: string, part: string, next: string): boolea
 		/** A town's code starts with 0, or makes the rest as long as another number. */
 		const isCode = (code: string, rest: string, another: string) => digitsOf(rest).length < 10 && (/^\D*0/.test(code) || digitsOf(code + rest).length === digitsOf(another).length);
 		// This part may be the one for the next: 0172/270123/0172/270124. In 555 0100/0101/0102 it's another line, which starts like the last.
-		const isLine = digitsOf(next).length === size && digitsOf(before).at(-size) === digitsOf(part)[0];
+		const isLine = digitsOf(next).length === size && [digitsOf(before).at(-size), digitsOf(next)[0]].every((digit) => digit === digitsOf(part)[0]);
 		if (size > 2 && !isLine && isNumber(part + next) && isCode(part, next, before)) return false;
 		// Or the one for this part ends the last part: 0172/270123 0172/270124. Nothing says where to cut then.
 		const [, number = '', code = ''] = /^(.*\S)\s(\d{2,6})\s*$/.exec(before) ?? [];

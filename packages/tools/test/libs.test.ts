@@ -249,6 +249,7 @@ describe('photo metadata', () => {
 		// Some programs count without the 8 bytes before the picture. Readers don't mind, so nothing of it may go.
 		const uncounted = u8(...start, [0, 0, 0, picture('Ana').length], 'jp2c', picture('Ana'));
 		for (const rest of ['', box('xml ', '<note>Ana</note>'), 'stray data', [0, 0, 9, 9]]) expect(stripJpeg2000(u8(uncounted, rest))).toEqual(clean);
+		expect(stripJpeg2000(u8(...start, [0, 0, 0, picture('Ana').length + 6], 'jp2c', picture('Ana')))).toEqual(clean);
 	});
 
 	it('strips PNG text chunks', () => {

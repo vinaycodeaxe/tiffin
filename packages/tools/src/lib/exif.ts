@@ -141,6 +141,8 @@ function jp2Boxes(b: Uint8Array): { type: string; start: number; body: number; e
 		boxes.push({ type, start: o, body, end: Math.min(end, b.length) });
 		o = end;
 	}
+	const last = boxes.at(-1);
+	if (last?.type === 'jp2c') while (last.end < b.length && !isEnd(last.end - 2)) last.end++;
 	return boxes;
 }
 

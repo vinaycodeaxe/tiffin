@@ -350,11 +350,11 @@ const ACTION = /(?:^|[\s_-])(?:changed?|forg[oe]t(?:ten)?|reset|show|hide|create
 /** Links and buttons are about a password, not beside it. So are most headings, but one-time codes often have one. */
 const LINK = /^(?:a|button|li|option|summary|title)$/i;
 const HEADING = /^h[1-6]$/i;
-/** A day, a time, a method or a short yes or no in a script. */
-const NO_PASSWORD = /^(?:!?[01]\W|\d{4}-\d\d-\d\d|\d{1,2}:\d\d|\d{1,2}(?:st|nd|rd|th)?[-./,]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:sha|md|aes|rsa|hs|rs|es|ps|utf|iso|base)-?\d{1,5}\b)/i;
+/** An address, a day, a time, a method or a short yes or no in a script. */
+const NO_PASSWORD = /^(?:!?[01]\W|https?:|\d{4}-\d\d-\d\d|\d{1,2}:\d\d|\d{1,2}(?:st|nd|rd|th)?[-./,]?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(?:sha|md|aes|rsa|hs|rs|es|ps|utf|iso|base)-?\d{1,5}\b)/i;
 
 /** What one-time codes are called, and other codes that people have: "Your zip code is 41101". */
-const ONE_TIME = '(?:one[ -]?time|verification|security|log-?in|sign-?in|access|confirmation|activation|authentication)';
+const ONE_TIME = '(?:\\d{1,2}[ -]digit|new|one[ -]?time|verification|security|log-?in|sign-?in|access|confirmation|activation|authentication)';
 const PUBLIC = '(?:zip|post(?:al)?|pin|area|country|dial(?:l?ing)?|promo(?:tional)?|coupon|discount|offer|voucher|gift|referral|order|booking|tracking|reference|product|item|batch|model|store|shop|company|merchant|agent|currency|error|status|sort|swift|ifsc|bank|branch|tax|hsn|class|course|employee|customer|student|project|department|location|flight|dress|building|qr|bar)';
 const CODE_WORDS = `(?:${ONE_TIME}|your(?:\\s(?!${PUBLIC}\\b)[\\w.&-]{1,30}){0,3})\\s(?:pass)?(?:code|pin|password)|otp|passcode`;
 const DIGITS = '(\\d{2,4}[ -]?\\d{2,4})';
@@ -375,13 +375,14 @@ export function replaceLabelled(text: string, replace: Replace): string {
 	const stop = new RegExp(VALUE_END);
 	let out = '';
 	let from = 0;
-	let end = 0;
+	/** Where the text without spaces that was looked at last starts and ends. */
+	let [first, end] = [0, 0];
 	for (let match; (match = label.exec(text)); ) {
 		const [, head = '', gap = '', tag] = match;
 		const start = label.lastIndex;
 		// Text without spaces can have many labels in it. It ends in the same place for each.
-		if (start >= end) {
-			stop.lastIndex = start;
+		if (start >= end || start < first) {
+			first = stop.lastIndex = start;
 			end = stop.exec(text)?.index ?? text.length;
 		}
 		const value = end - start > 3 && end - start <= 5000 && text[end] !== '>' && !/[({[]/.test(text[start]!) ? text.slice(start, end) : '';
@@ -414,7 +415,7 @@ function nameOf(text: string, gap: string): string {
 		if (kind !== 'password' && kind !== 'code') return name;
 		if (!isTold(gap)) return ACTION.test(before) ? '' : name;
 		// "The password is SHA-3 hashed" isn't about somebody's own.
-		return /^\s*is\b/.test(gap) && !/\b(?:your|my|new|temporary|initial|default)\s/i.test(before) ? '' : name;
+		return /^\s*is\b/.test(gap) && !/\b(?:your|my|new|temporary|initial|default|wi-?fi|wlan|guest)\s/i.test(before) ? '' : name;
 	}
 	return '';
 }
