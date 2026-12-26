@@ -471,7 +471,9 @@ textarea.input {
    padding, so drop-downs draw their own arrow and are as tall as the other fields. */
 select.input:not([multiple], [size]) {
 	appearance: none;
-	padding-inline-end: 36px;
+	/* A long choice goes on to a second line instead of being cut off. */
+	white-space: normal;
+	padding-inline-end: 32px;
 	background-image:
 		linear-gradient(45deg, transparent 50%, var(--muted) 50%),
 		linear-gradient(135deg, var(--muted) 50%, transparent 50%);

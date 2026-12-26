@@ -302,6 +302,18 @@
 			grid-column: 1 / -1;
 		}
 	}
+	/* Side by side, a phone has no room for a unit's name. */
+	@media (width < 480px) {
+		.row3 {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.row3 > :global(.btn) {
+			grid-area: 2 / 2 / 4 / 3;
+			align-self: center;
+			margin: 0;
+			rotate: 90deg;
+		}
+	}
 	.field {
 		display: flex;
 		flex-direction: column;

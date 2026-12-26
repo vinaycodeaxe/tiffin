@@ -345,6 +345,17 @@
 		align-items: end;
 		padding: var(--s-4);
 	}
+	/* Side by side, a phone has no room for a language's name. */
+	@media (width < 480px) {
+		.langs {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.langs > :global(.btn) {
+			grid-area: 1 / 2 / 3 / 3;
+			align-self: center;
+			rotate: 90deg;
+		}
+	}
 	.grid {
 		display: grid;
 		gap: var(--s-4);

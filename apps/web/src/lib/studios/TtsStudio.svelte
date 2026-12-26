@@ -427,15 +427,23 @@
 	.h {
 		font-size: var(--fs-16);
 	}
+	/* One under the other where a voice and a speed don't both fit. */
 	.row {
-		display: grid;
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--s-3);
-		grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+	}
+	.row .field {
+		flex: 1 1 7.5rem;
+	}
+	.row .field:first-child {
+		flex: 2 1 12rem;
 	}
 	.field {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		min-width: 0;
 	}
 	.label {
 		font-size: var(--fs-14);
