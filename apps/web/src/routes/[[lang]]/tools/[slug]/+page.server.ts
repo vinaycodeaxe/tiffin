@@ -762,6 +762,7 @@ const related: Record<string, string[]> = {
 		'media.convert'
 	],
 	'media.audio': [
+		'media.record-voice',
 		'media.visualiser',
 		'media.editor',
 		'media.silence',
@@ -769,8 +770,17 @@ const related: Record<string, string[]> = {
 		'media.denoise',
 		'media.metronome'
 	],
+	'media.record-voice': [
+		'media.transcribe',
+		'media.audio',
+		'media.denoise',
+		'media.trim',
+		'media.device-test',
+		'media.record'
+	],
 	'media.record': [
 		'media.device-test',
+		'media.record-voice',
 		'media.teleprompter',
 		'media.redact',
 		'media.trim',
@@ -778,7 +788,13 @@ const related: Record<string, string[]> = {
 		'media.speed',
 		'media.compress'
 	],
-	'media.device-test': ['media.record', 'media.visualiser', 'media.denoise', 'media.transcribe'],
+	'media.device-test': [
+		'media.record',
+		'media.record-voice',
+		'media.visualiser',
+		'media.denoise',
+		'media.transcribe'
+	],
 	'media.trim': [
 		'media.split',
 		'media.reframe',

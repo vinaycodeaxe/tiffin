@@ -17,6 +17,8 @@
 	import { accessProblem } from './devices/access.svelte.js';
 	import { studioDownloads } from './downloads';
 
+	let { mode }: { mode?: string } = $props();
+
 	type Source = 'screen' | 'camera' | 'mic' | 'photo';
 	type Phase = 'idle' | 'starting' | 'recording' | 'paused' | 'saving' | 'done';
 
@@ -52,7 +54,8 @@
 		canPhoto = !!navigator.mediaDevices?.getUserMedia;
 		canRecord = typeof MediaRecorder !== 'undefined' && canPhoto;
 		canScreen = !!navigator.mediaDevices?.getDisplayMedia;
-		if (canScreen) source = 'screen';
+		if (mode === 'mic') source = 'mic';
+		else if (canScreen) source = 'screen';
 	});
 
 	onDestroy(() => {

@@ -449,7 +449,7 @@ export const recorder = defineTool({
 	title: 'Screen & camera recorder',
 	summary: 'Record your screen, camera or voice, or take a still photo — on your device, never uploaded.',
 	category: 'media',
-	keywords: ['screen recorder', 'record screen', 'webcam recorder', 'voice recorder', 'record audio', 'loom alternative', 'screen capture', 'record meeting', 'webcam photo', 'camera snapshot', 'take a picture'],
+	keywords: ['screen recorder', 'record screen', 'webcam recorder', 'loom alternative', 'screen capture', 'record meeting', 'webcam photo', 'camera snapshot', 'take a picture'],
 	icon: 'circle-dot',
 	kind: 'studio',
 	temporary: true,
@@ -465,6 +465,33 @@ export const recorder = defineTool({
 		steps: ['Choose screen, camera or microphone. For one still image, choose Photo.', 'Press Start recording and allow access when your browser asks. For a photo, open the camera and press Take photo.', 'Check the result before saving. You can also send a recording straight to the screen recording redactor.'],
 		limits: ['Screen recording needs a desktop browser; phones can record the camera and microphone.'],
 		faq: [{ q: 'Is there a time limit or watermark?', a: 'No. Recordings are kept in memory on your device, so very long ones depend on your device’s memory.' }]
+	}
+});
+
+export const voiceRecorder = defineTool({
+	id: 'media.record-voice',
+	version: 1,
+	title: 'Voice recorder',
+	summary: 'Record your voice or any sound with the microphone, and save it as an audio file.',
+	category: 'media',
+	keywords: ['record voice', 'record audio', 'audio recorder', 'sound recorder', 'mic recorder', 'microphone recorder', 'voice memo', 'dictaphone'],
+	icon: 'mic',
+	kind: 'studio',
+	temporary: true,
+	accepts: [],
+	produces: ['audio/webm', 'audio/mp4'],
+	batch: 'none',
+	env: 'main',
+	ui: 'recorder',
+	alias: 'media.record',
+	mode: 'mic',
+	offlineReady: true,
+	params: [],
+	seo: {
+		title: 'Voice recorder — record audio online with your mic',
+		answer: 'Record a voice memo, a lecture or a song with the microphone of your phone or computer. The recording stays on your device until you save it.',
+		steps: ['Press Start recording and allow the microphone.', 'Pause whenever you like, then stop and listen.', 'Download the recording, or send it on to be trimmed, converted or transcribed.'],
+		limits: ['It’s saved as M4A or WebM, whichever your browser records. For an MP3, convert it afterwards.', 'A recording is kept in memory until you download it, so save long ones soon.']
 	}
 });
 
