@@ -64,6 +64,8 @@ describe('Kruti Dev in Word files', () => {
 		const xml = part(convert(word(`<w:p>${run('f')}<w:proofErr w:type="spellStart"/>${run("'k{k", '<w:i/>')}<w:bookmarkStart w:id="0" w:name="a"/>${run('k dk;')}${run('Z')}${run('ky;')}</w:p>`)).data);
 		expect(lines(xml)).toEqual(['शिक्षा कार्यालय']);
 		expect(xml).toContain('<w:proofErr w:type="spellStart"/>');
+		// Where a page ended the last time makes no difference, and neither does an empty text.
+		expect(lines(part(convert(word(`<w:p><w:r><w:rPr>${FONT}</w:rPr><w:t>f</w:t><w:lastRenderedPageBreak/><w:t/><w:t>'k{kk</w:t></w:r></w:p>`)).data))).toEqual(['शिक्षा']);
 		// A tab ends a word: this is not one syllable.
 		expect(lines(part(convert(word(`<w:p><w:r><w:rPr>${FONT}</w:rPr><w:t>uke</w:t><w:tab/><w:t>jke</w:t></w:r></w:p>`)).data))).toEqual(['नामराम']);
 	});
@@ -143,6 +145,11 @@ describe('Kruti Dev in Word files', () => {
 		expect([...xml.matchAll(/lvlText w:val="([^"]*)"/g)].map(([, text]) => text)).toEqual(['%1.', '(%2)', '%3-', '%1.']);
 		expect(xml).toContain('<w:rPr><w:rFonts w:ascii="Nirmala UI" w:hAnsi="Nirmala UI"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>');
 		expect(part(data)).toContain('<w:rPr><w:rFonts w:ascii="Nirmala UI" w:hAnsi="Nirmala UI" w:cs="Nirmala UI"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:bidi="hi-IN"/></w:rPr></w:pPr>');
+		// A list can change a level of another one, or take all of them through a style.
+		const linked = `${HEAD}<w:numbering ${NS}><w:abstractNum w:abstractNumId="0">${level(0, '%1-')}</w:abstractNum><w:abstractNum w:abstractNumId="2"><w:styleLink w:val="L"/>${level(0, '%1½')}</w:abstractNum><w:abstractNum w:abstractNumId="3"><w:numStyleLink w:val="L"/></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0">${level(0, '¼%1½')}</w:lvlOverride></w:num><w:num w:numId="6"><w:abstractNumId w:val="3"/></w:num></w:numbering>`;
+		const mark = `<w:rPr>${FONT}</w:rPr>`;
+		const both = convert(word(item(5, 0, run(',d'), mark) + item(6, 0, run('nks'), mark), { 'word/numbering.xml': linked })).data;
+		expect([...part(both, 'word/numbering.xml').matchAll(/lvlText w:val="([^"]*)"/g)].map(([, text]) => text)).toEqual(['%1.', '%1)', '(%1)']);
 	});
 
 	it('sets the other way in Kruti Dev, and splits runs so that English keeps its font', () => {
@@ -158,6 +165,63 @@ describe('Kruti Dev in Word files', () => {
 		expect(report.words).toBe(6);
 		// And back: the same words.
 		expect(lines(part(convert(data).data))[0]).toBe('भारत सरकार, Ref No. 12/2026 (दिनांक 5) 50%शिक्षा\t५');
+	});
+
+	it('ends words at tabs, line breaks and notes the other way too', () => {
+		// Else the half letter at the end of श्रीमान् takes the short i of जिला along.
+		const { data } = convert(word('<w:p><w:r><w:t>श्रीमान्</w:t><w:br/><w:t>जिला कलेक्टर</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:t>िक</w:t></w:r></w:p>'));
+		expect(part(data).replace(/<w:rPr>.*?<\/w:rPr>| xml:space="preserve"/g, '')).toContain('<w:t>Jheku~</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>ftyk dysDVj</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r>');
+	});
+
+	it('goes by the font for Devanagari where a run says so', () => {
+		const sheet = styles(`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:rFonts w:ascii="Kruti Dev 010" w:hAnsi="Kruti Dev 010" w:cs="Mangal"/><w:sz w:val="28"/><w:szCs w:val="24"/></w:rPr></w:style>`);
+		// Typed with a Hindi keyboard, so the bracket is a bracket. The run stays as it is.
+		const typed = ['<w:rFonts w:hint="cs"/>', '<w:rFonts w:ascii="Kruti Dev 010" w:hAnsi="Kruti Dev 010" w:cs="Mangal"/>'].map((font) => `<w:r><w:rPr>${font}<w:cs/></w:rPr><w:t>पत्र संख्या: 45/2026 (गोपनीय), जयपुर - 302001.</w:t></w:r>`).join('');
+		expect(part(convert(word(`<w:p>${plain('uke ')}${typed}</w:p>`, sheet)).data)).toContain(typed);
+		// Its size, bold and italic are the ones for Devanagari as well.
+		const old = '<w:r><w:rPr><w:rFonts w:ascii="Arial" w:cs="Kruti Dev 010"/><w:b/><w:sz w:val="20"/><w:szCs w:val="40"/><w:cs/></w:rPr><w:t>Hkkjr</w:t></w:r>';
+		expect(part(convert(word(`<w:p>${old}</w:p>`)).data)).toContain('w:cs="Nirmala UI"/><w:b w:val="0"/><w:sz w:val="34"/><w:szCs w:val="34"/><w:cs/><w:lang w:bidi="hi-IN"/></w:rPr><w:t>भारत</w:t>');
+		// The other way, the letters it's typed in must not get them.
+		expect(part(convert(word('<w:p><w:r><w:rPr><w:rFonts w:cs="Mangal"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:cs/></w:rPr><w:t>भारत</w:t></w:r></w:p>')).data)).toContain('<w:sz w:val="28"/><w:szCs w:val="24"/><w:cs w:val="0"/></w:rPr><w:t>Hkkjr</w:t>');
+	});
+
+	it('changes a font only where the text changed', () => {
+		const M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"';
+		const field = (code: string, shown = '') => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>${code}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${shown}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+		const cell = (text: string, more = '') => `<w:tc><w:p>${more}${plain(text)}</w:p></w:tc>`;
+		const body = `<w:p>${run('igyk')}<m:oMath ${M}><m:r><m:rPr><m:nor/></m:rPr><w:rPr>${FONT}</w:rPr><m:t>ifjf/k</m:t></m:r><m:r><w:rPr>${FONT}</w:rPr><m:t>x</m:t></m:r></m:oMath></w:p>
+			<w:p><w:pPr><w:pStyle w:val="Old"/></w:pPr>${field(' EQ \\f(ifjf/k,O;kl) ')}${field(' PAGE ', plain('1'))}</w:p>
+			<w:tbl><w:tblPr><w:tblStyle w:val="T"/></w:tblPr><w:tr><w:trPr><w:cnfStyle w:val="100000000000"/></w:trPr>${cell('Øekad')}</w:tr><w:tr>${cell('Total')}${cell('uke', '<w:pPr><w:cnfStyle w:firstRow="0" w:lastColumn="1"/></w:pPr>')}</w:tr></w:tbl>`;
+		const region = (type: string, rPr: string) => `<w:tblStylePr w:type="${type}"><w:rPr>${rPr}</w:rPr></w:tblStylePr>`;
+		const sheet = styles(`<w:style w:type="paragraph" w:styleId="Old"><w:rPr>${FONT}</w:rPr></w:style><w:style w:type="table" w:styleId="Base">${region('lastCol', FONT)}</w:style><w:style w:type="table" w:styleId="T"><w:basedOn w:val="Base"/>${region('firstRow', FONT)}</w:style>`);
+		const chart = { 'word/charts/chart1.xml': '<c:chart/>', 'word/theme/theme1.xml': `${HEAD}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="x"><a:minorFont><a:latin typeface="DevLys 010"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>` };
+		const { data, report } = convert(word(body, { ...sheet, ...chart }));
+		const xml = part(data);
+		// Words in an equation do. A letter in it is a letter, in a font of Word's own.
+		expect(xml).toMatch(/<m:rPr><m:nor\/><\/m:rPr><w:rPr><w:rFonts w:ascii="Nirmala UI"[^>]*\/>.*?<m:t>परिधि<\/m:t>/);
+		expect(xml).toContain(`<m:r><w:rPr>${FONT}</w:rPr><m:t>x</m:t></m:r>`);
+		// A field that draws its own text keeps the font its style had, and is reported.
+		expect(xml).toContain('<w:r><w:rPr><w:rFonts w:ascii="Kruti Dev 010" w:hAnsi="Kruti Dev 010" w:cs="Kruti Dev 010"/></w:rPr><w:instrText> EQ \\f(ifjf/k,O;kl) </w:instrText></w:r>');
+		expect(report.left).toEqual([['Kruti Dev 010', 1]]);
+		expect(xml).toMatch(/w:ascii="Nirmala UI"[^>]*\/>.{0,120}<\/w:rPr><w:instrText> PAGE </);
+		// Rows and columns with a look of their own, by what the table says about each cell.
+		expect(lines(xml).slice(2)).toEqual(['क्रमांक', 'Total', 'नाम']);
+		expect(part(data, 'word/styles.xml')).toContain(region('firstRow', FONT));
+		expect(part(data, 'word/styles.xml')).toContain('w:styleId="Old"><w:rPr><w:rFonts w:ascii="Nirmala UI"');
+		// Charts can use the theme's font, and their text isn't converted.
+		expect(part(data, 'word/theme/theme1.xml')).toContain('DevLys 010');
+		expect(report.drawings).toBe(true);
+	});
+
+	it('changes the choices of a form with its text, and doesn’t let Word fetch the old text again', () => {
+		const list = '<w:sdtPr><w:dataBinding w:xpath="/a"/><w:rPr><w:rFonts w:ascii="Kruti Dev 010"/></w:rPr><w:dropDownList><w:listItem w:displayText="t;iqj" w:value="t"/><w:listItem w:value="dksVk"/></w:dropDownList></w:sdtPr>';
+		const field = (font: string, entry: string) => `<w:r><w:rPr>${font}</w:rPr><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:listEntry w:val="${entry}"/></w:ddList></w:ffData></w:fldChar></w:r>`;
+		const xml = part(convert(word(`<w:p><w:sdt>${list}<w:sdtContent>${run('t;iqj')}</w:sdtContent></w:sdt>${field(FONT, 'gk¡')}${field('', 'Yes')}</w:p><w:sdt>${list}<w:sdtContent><w:p>${plain('English')}</w:p></w:sdtContent></w:sdt>`)).data);
+		expect(xml).toContain('<w:sdtPr><w:rPr><w:rFonts w:ascii="Nirmala UI"/></w:rPr><w:dropDownList><w:listItem w:displayText="जयपुर" w:value="t"/><w:listItem w:value="कोटा"/></w:dropDownList></w:sdtPr>');
+		expect(xml).toContain('<w:listEntry w:val="हाँ"/>');
+		expect(xml).toContain('<w:listEntry w:val="Yes"/>');
+		// Where nothing else changed, this doesn't either.
+		expect(xml).toContain(list);
 	});
 
 	it('leaves other old fonts alone and names them', () => {
@@ -217,6 +281,16 @@ describe('damaged and hostile Word files', () => {
 		expect(() => parseXml(xml)).not.toThrow();
 	});
 
+	it('reads files that have another name for Word’s own elements', () => {
+		const rename = (xml: string) => xml.replace(/xmlns:w=/, 'xmlns:ns0=').replace(/(<\/?|\s)w:/g, '$1ns0:');
+		const body = `<w:p>${run('Hkkjr')}</w:p><w:p><w:pPr><w:pStyle w:val="Hindi"/></w:pPr>${plain('uke ')}${run('Order No. 5', '', '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>')}</w:p>`;
+		const sheet = styles(`<w:style w:type="paragraph" w:styleId="Hindi"><w:rPr>${FONT}</w:rPr></w:style>`);
+		const parts = Object.fromEntries(Object.entries({ 'word/document.xml': `${HEAD}<w:document ${NS}><w:body>${body}</w:body></w:document>`, ...sheet }).map(([name, xml]) => [name, rename(xml)]));
+		const xml = part(convert(word('', parts)).data);
+		expect(lines(xml.replaceAll('ns0:', 'w:'))).toEqual(['भारत', 'नाम Order No. 5']);
+		expect(xml).toContain('<ns0:rFonts ns0:ascii="Nirmala UI" ns0:hAnsi="Nirmala UI" ns0:cs="Nirmala UI"/>');
+	});
+
 	it('survives styles that lead in circles', () => {
 		const loop = styles(`<w:style w:type="paragraph" w:styleId="A"><w:basedOn w:val="B"/></w:style><w:style w:type="paragraph" w:styleId="B"><w:basedOn w:val="A"/><w:rPr>${FONT}</w:rPr></w:style>`);
 		expect(lines(part(convert(word(`<w:p><w:pPr><w:pStyle w:val="A"/></w:pPr>${plain('uke')}</w:p>`, loop)).data))).toEqual(['नाम']);
@@ -233,5 +307,14 @@ describe('damaged and hostile Word files', () => {
 		const { report } = convert(word(`<w:p>${run("dk;kZy; vkns'k ")}${plain('Order ')}</w:p>`.repeat(20_000)));
 		expect(report.words).toBe(40_000);
 		expect(performance.now() - started).toBeLessThan(15_000);
+	});
+
+	it('isn’t slowed down by files made for that', () => {
+		const chain = styles(Array.from({ length: 20_000 }, (_, i) => `<w:style w:type="paragraph" w:styleId="S${i}"><w:basedOn w:val="S${i + 1}"/></w:style>`).join('') + `<w:style w:type="paragraph" w:styleId="S20000"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr><w:rPr>${FONT}</w:rPr></w:style>`);
+		const started = performance.now();
+		expect(lines(part(convert(word(`<w:p><w:pPr><w:pStyle w:val="S0"/></w:pPr>${plain('uke')}</w:p>`.repeat(50), chain)).data))).toEqual(Array(50).fill('नाम'));
+		convert(word(`<w:p>${'<w:r><w:t>राम</w:t><w:tab/></w:r>'.repeat(40_000)}</w:p>`));
+		expect(message(() => convert(word(`<w:p><w:pPr ${'<w:numId '.repeat(20_000)}/>${run('dk')}</w:p>`)))).toMatch(/damaged/);
+		expect(performance.now() - started).toBeLessThan(10_000);
 	});
 });

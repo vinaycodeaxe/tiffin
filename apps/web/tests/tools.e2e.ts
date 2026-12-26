@@ -8,6 +8,7 @@ import {
 	pageCount,
 	pdfFile,
 	pngFile,
+	readZip,
 	test,
 	textImage
 } from './fixtures';
@@ -122,6 +123,28 @@ test.describe('image tools', () => {
 		await expect(page.getByRole('region', { name: 'Results' })).toContainText(/HELLO\s+TIFFIN/i, {
 			timeout: 200_000
 		});
+	});
+
+	test('save the text of two photos as one Word document (OCR)', async ({ page, browserName }) => {
+		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
+		test.setTimeout(240_000);
+		await page.goto('tools/image-to-text-ocr');
+		const first = await textImage(page, 'HELLO TIFFIN 2025');
+		const second = await textImage(page, 'SECOND PAGE');
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pngFile('one.png', first), pngFile('two.png', second)]);
+		await page.getByRole('radio', { name: 'Word (.docx)', exact: true }).click();
+		// Together they make one file, so the button doesn't count them.
+		await page.getByRole('button', { name: 'Image to text (OCR)', exact: true }).click();
+		const [download] = await Promise.all([
+			page.waitForEvent('download', { timeout: 200_000 }),
+			page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 200_000 })
+		]);
+		expect(download.suggestedFilename()).toBe('photos.docx');
+		const xml = readZip(await downloaded(download))['word/document.xml']!.toString();
+		expect(xml).toMatch(/HELLO TIFFIN.*w:type="page".*SECOND PAGE/s);
 	});
 });
 

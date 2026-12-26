@@ -6,7 +6,8 @@
  *   year under the contract for a fixed term: rule 33(1)(a) of the Social Security (Central) Rules, 2026, and
  *   s. 2(o) of the Industrial Relations Code, 2020 for workers in every State.
  * - Amount: 15 days' wages for each year, and for a last part of a year "in excess of six months" (s. 53(2)). A day is
- *   the last month's wages divided by 26 (Explanation 3).
+ *   the last month's wages divided by 26 (Explanation 3). "Pro rata" for a fixed term and after a death (same section,
+ *   and the ministry's answer 71), without saying whether that replaces the six months.
  * - Limit: set by the Central Government (s. 53(3)). ₹20 lakh, from the 1972 Act (s. 164(2)(a)), confirmed in the
  *   Ministry of Labour's answers of 25 October 2026 (71 and 129). A contract or award can give more (s. 53(5)).
  * - Wages: s. 2(88). The ministry says they count for the whole service, also before the Code (102 and 106).
@@ -53,6 +54,7 @@ export interface GratuityInput {
 	start: string;
 	/** The last day worked. */
 	end: string;
+	/** Empty when there is none. */
 	limit: string;
 }
 
@@ -89,7 +91,7 @@ export interface Gratuity {
 	named: number | null;
 	/** If a last year with at least 240 days of work counts as a whole one (s. 54(B)). */
 	deemed: number | null;
-	/** After a death the Code says "pro rata". By the exact time worked, that would be this. */
+	/** For a fixed term and after a death the Code says "pro rata". By the exact time worked, that would be this. */
 	prorata: number | null;
 	/** What is free of tax if this is "any other gratuity" in the Income-tax Act, when that is less. */
 	other: number | null;
@@ -107,7 +109,7 @@ export function gratuity(input: GratuityInput): Gratuity {
 	const basic = amountOf(input.basic, uiLabel('Basic pay and dearness allowance'));
 	const listed = amountOf(input.listed, uiLabel('House rent and travel allowances')) + amountOf(input.fund, uiLabel('Employer’s PF and pension share'));
 	const other = amountOf(input.other, uiLabel('Other allowances'));
-	const limit = amountOf(input.limit, uiLabel('Limit on gratuity'));
+	const limit = input.limit.trim() ? amountOf(input.limit, uiLabel('Limit on gratuity')) : Infinity;
 	if (!basic) throw new ToolError('Enter the basic pay for the last month.');
 	const start = dateOf(input.start, 'Choose a start date.');
 	const last = dateOf(input.end, 'Choose an end date.');
@@ -123,8 +125,9 @@ export function gratuity(input: GratuityInput): Gratuity {
 	// The last day counts too, so five years from 1 April end on 31 March.
 	const after = addDays(last, 1);
 	const { years: whole, months, days } = age(start, after)!;
+	// Always from the first day: from 29 February, half a year after 28 February would be a day short.
 	const anniversary = addMonths(start, whole * 12);
-	const over = compareDates(after, addMonths(anniversary, 6)) > 0;
+	const over = compareDates(after, addMonths(start, whole * 12 + 6)) > 0;
 	const rounded = whole + (over ? 1 : 0);
 	const part = !months && !days ? 'none' : over ? 'counts' : 'dropped';
 
@@ -141,7 +144,7 @@ export function gratuity(input: GratuityInput): Gratuity {
 	const freeOther = Math.min(free, divide(BigInt(basic) * BigInt(whole), 2n));
 
 	const inYear = dayNumber(after) - dayNumber(anniversary);
-	const yearLength = dayNumber(addMonths(anniversary, 12)) - dayNumber(anniversary);
+	const yearLength = dayNumber(addMonths(start, whole * 12 + 12)) - dayNumber(anniversary);
 	return {
 		pay,
 		wages,
@@ -157,7 +160,7 @@ export function gratuity(input: GratuityInput): Gratuity {
 		due: toISODate(addDays(last, 30)),
 		named: instead(pays(more, years)),
 		deemed: !enough && needed > 1 && whole === needed - 1 && inYear >= 240 ? instead(pays(wages, needed)) : null,
-		prorata: input.died ? instead(pays(wages, whole * yearLength + inYear, yearLength)) : null,
+		prorata: enough && (input.died || input.job === 'fixed') ? instead(pays(wages, whole * yearLength + inYear, yearLength)) : null,
 		other: freeOther < free ? freeOther : null
 	};
 }

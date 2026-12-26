@@ -78,6 +78,7 @@ function* tagsIn(xml: string, from = 0, end = xml.length): Generator<Tag> {
 		let to = start + 1;
 		for (let quote = ''; to < end; to++) {
 			const c = xml[to]!;
+			if (c === '<') throw damaged();
 			if (quote) quote = c === quote ? '' : quote;
 			else if (c === '"' || c === "'") quote = c;
 			else if (c === '>') break;
@@ -129,30 +130,35 @@ const decode = (raw: string) =>
 		.join('');
 const encode = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-/** Changes to a text, applied at once. They never overlap. */
+/** Changes to a text, applied at once. They never overlap. Kept by where they are, to find those in a piece of it. */
 class Edits {
-	private readonly list: { from: number; to: number; text: string }[] = [];
+	private readonly blocks = new Map<number, { from: number; to: number; text: string }[]>();
 	add(from: number, to: number, text: string): void {
-		this.list.push({ from, to, text });
-	}
-	get size(): number {
-		return this.list.length;
+		const block = this.blocks.get(from >> 12);
+		if (block) block.push({ from, to, text });
+		else this.blocks.set(from >> 12, [{ from, to, text }]);
 	}
 	/** A piece of the source with the changes inside it, which it then has already: a text box in a run that is split. */
 	take(source: string, from: number, to: number): string {
 		const inner = new Edits();
-		for (let i = this.list.length - 1; i >= 0; i--) {
-			const edit = this.list[i]!;
-			if (edit.from < from || edit.to > to) continue;
-			inner.add(edit.from - from, edit.to - from, edit.text);
-			this.list.splice(i, 1);
+		for (let i = from >> 12; i <= to >> 12; i++) {
+			const block = this.blocks.get(i);
+			if (!block) continue;
+			const rest = block.filter((edit) => {
+				if (edit.from < from || edit.to > to) return true;
+				inner.add(edit.from - from, edit.to - from, edit.text);
+				return false;
+			});
+			if (rest.length < block.length) this.blocks.set(i, rest);
 		}
 		return inner.apply(source.slice(from, to));
 	}
 	apply(source: string): string {
+		const all = [...this.blocks.values()].flat().sort((a, b) => a.from - b.from || a.to - b.to);
+		if (!all.length) return source;
 		const out: string[] = [];
 		let at = 0;
-		for (const { from, to, text } of this.list.sort((a, b) => a.from - b.from || a.to - b.to)) {
+		for (const { from, to, text } of all) {
 			out.push(source.slice(at, from), text);
 			at = to;
 		}
@@ -174,14 +180,39 @@ interface Look {
 	bCs?: boolean;
 	i?: boolean;
 	iCs?: boolean;
+	/** With either of these (w:cs and w:rtl), Latin letters and digits have that look too. */
+	complex?: boolean;
+	rtl?: boolean;
 }
 const TOGGLES = ['b', 'bCs', 'i', 'iCs'] as const;
 const isOn = (value: string | undefined) => !/^(?:0|false|off)$/.test(value ?? '');
 
+/** The look of everything in a run but Devanagari, which is also what Kruti Dev is typed in. */
+const latin = (look: Look) => (look.complex || look.rtl ? { font: look.cs, sz: look.szCs, b: look.bCs, i: look.iCs } : { font: look.ascii, sz: look.sz, b: look.b, i: look.i });
+const isOld = (look: Look) => fontLayout(latin(look).font) === 'kruti-dev';
+
+const NAMESPACE = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+/** An element cut out of a file, whatever that file calls Word's names. */
+const fragment = (xml: string, w: string) => elements(elements(parseXml(`<${w}:x xmlns:${w}="${NAMESPACE}">${xml}</${w}:x>`))[0])[0];
+
+/** Parts of a table that its style can give another look, in the order they apply, and where w:cnfStyle has them. */
+const REGIONS: [name: string, digit: number, attribute: string][] = [
+	['band1Vert', 4, 'oddVBand'], ['band2Vert', 5, 'evenVBand'], ['band1Horz', 6, 'oddHBand'], ['band2Horz', 7, 'evenHBand'], ['firstRow', 0, 'firstRow'], ['lastRow', 1, 'lastRow'],
+	['firstCol', 2, 'firstColumn'], ['lastCol', 3, 'lastColumn'], ['nwCell', 9, 'firstRowFirstColumn'], ['neCell', 8, 'firstRowLastColumn'], ['swCell', 11, 'lastRowFirstColumn'], ['seCell', 10, 'lastRowLastColumn']
+];
+
+/** What a style comes down to, with everything it's based on. */
+interface Resolved {
+	look: Look;
+	/** The list it puts its paragraphs in. */
+	list?: { id: string; level: string };
+	regions: Map<string, Look>;
+}
+
 class Looks {
 	private readonly fonts = new Map<string, string>();
 	private readonly styles = new Map<string, Xml>();
-	private readonly ready = new Map<string, Look>();
+	private readonly ready = new Map<string, Resolved>();
 	private readonly defaults: Look;
 	private readonly paragraph: string = '';
 
@@ -210,7 +241,9 @@ class Looks {
 				}
 			else if (name === 'w:sz' || name === 'w:szCs') {
 				if (Number(value) > 0) look[name === 'w:sz' ? 'sz' : 'szCs'] = Number(value);
-			} else {
+			} else if (name === 'w:cs') look.complex = isOn(value);
+			else if (name === 'w:rtl') look.rtl = isOn(value);
+			else {
 				const toggle = TOGGLES.find((key) => name === `w:${key}`);
 				if (toggle) look[toggle] = isOn(value);
 			}
@@ -218,32 +251,52 @@ class Looks {
 		return look;
 	}
 
-	private style(id: string | undefined, seen: readonly string[] = []): Look {
-		const style = this.styles.get(id ?? '');
-		if (!style || seen.includes(id!)) return {};
-		const known = this.ready.get(id!);
-		if (known) return known;
-		const look = { ...this.style(child(style, 'w:basedOn')?.attrs['w:val'], [...seen, id!]), ...this.read(child(style, 'w:rPr')) };
-		if (!seen.length) this.ready.set(id!, look);
-		return look;
+	/** Each style is looked up once, however many others it's based on. */
+	private style(id: string | undefined): Resolved {
+		const chain: string[] = [];
+		const seen = new Set<string>();
+		let next = id ?? '';
+		while (this.styles.has(next) && !this.ready.has(next) && !seen.has(next)) {
+			chain.push(next);
+			seen.add(next);
+			next = child(this.styles.get(next), 'w:basedOn')?.attrs['w:val'] ?? '';
+		}
+		let known = this.ready.get(next) ?? { look: {}, regions: new Map<string, Look>() };
+		for (const name of chain.reverse()) {
+			const style = this.styles.get(name);
+			const numbers = child(style, 'w:pPr', 'w:numPr');
+			const list = child(numbers, 'w:numId')?.attrs['w:val'];
+			const own = childrenOf(style, 'w:tblStylePr');
+			let { regions } = known;
+			if (own.length) {
+				regions = new Map(regions);
+				for (const part of own) regions.set(part.attrs['w:type'] ?? '', { ...regions.get(part.attrs['w:type'] ?? ''), ...this.read(child(part, 'w:rPr')) });
+			}
+			known = { look: { ...known.look, ...this.read(child(style, 'w:rPr')) }, list: list ? { id: list, level: child(numbers, 'w:ilvl')?.attrs['w:val'] ?? '0' } : known.list, regions };
+			this.ready.set(name, known);
+		}
+		return known;
 	}
 
-	/** The list a style puts its paragraphs in, as "list/level". */
-	list(id: string | undefined, seen: readonly string[] = []): string | undefined {
-		const style = this.styles.get(id ?? this.paragraph);
-		if (!style || seen.includes(id ?? '')) return undefined;
-		const numbers = child(style, 'w:pPr', 'w:numPr');
-		const list = child(numbers, 'w:numId')?.attrs['w:val'];
-		return list ? `${list}/${child(numbers, 'w:ilvl')?.attrs['w:val'] ?? '0'}` : this.list(child(style, 'w:basedOn')?.attrs['w:val'] ?? '', [...seen, id ?? '']);
+	list(id: string | undefined): Resolved['list'] {
+		return this.style(id ?? this.paragraph).list;
 	}
 
 	/** Direct formatting wins. Bold in two of the styles around some text cancels out, as it does in Word. */
-	of(paragraph: string | undefined, table: string | undefined, rPr: Xml | undefined): Look {
-		const styles = [this.style(table), this.style(paragraph ?? this.paragraph), this.style(child(rPr, 'w:rStyle')?.attrs['w:val'])];
+	of(paragraph: string | undefined, table: Table | undefined, rPr: Xml | undefined): Look {
+		const { look: whole, regions } = this.style(table?.style);
+		const cells: Look = Object.assign({}, whole, ...REGIONS.flatMap(([name]) => (table?.regions.has(name) && regions.get(name)) || []));
+		const styles = [cells, this.style(paragraph ?? this.paragraph).look, this.style(child(rPr, 'w:rStyle')?.attrs['w:val']).look];
 		const look: Look = Object.assign({}, this.defaults, ...styles);
 		for (const key of TOGGLES) if (styles.some((style) => style[key] !== undefined)) look[key] = styles.filter((style) => style[key]).length % 2 === 1;
 		return Object.assign(look, this.read(rPr));
 	}
+}
+
+/** The table around some text: its style, and which parts of it the text is in. */
+interface Table {
+	style?: string;
+	regions: ReadonlySet<string>;
 }
 
 // ── Changing it ────────────────────────────────────────────────────────────
@@ -274,9 +327,19 @@ interface Item {
 	kind: 'text' | 'other';
 	from: number;
 	to: number;
-	/** The element's name without its prefix: t, delText or sym. */
+	/** The element's name as the file has it, such as w:t, w:delText or m:t. */
 	tag: string;
 	text: string;
+}
+/** A form field or content control, and what else in it has to change with its text. */
+interface Control {
+	/** The choices of a list. One that is chosen gets the font of the text it replaces. */
+	choices: Tag[];
+	fonts: Tag[];
+	/** Where the text comes from. Word would put the old one back from there. */
+	binding?: Tag;
+	outer?: Control;
+	done?: boolean;
 }
 interface Run {
 	from: number;
@@ -289,18 +352,26 @@ interface Run {
 	look: Look;
 	items: Item[];
 	removed: boolean;
+	control?: Control;
+	/** Text in an equation, set in a font of its own. Everything else there is in Word's font for equations. */
+	math?: boolean;
 }
 interface Paragraph {
 	style?: string;
-	table?: string;
+	table?: Table;
 	runs: Run[];
 	/** The mark at its end has a font too: an empty line is as high as that. */
 	mark: { from: number; to: number; rPr: string; before: string; after: string };
 	list?: string;
+	level?: string;
 }
 
+/** Where a page ended the last time, or a word can be divided. Neither ends it. */
+const INVISIBLE = /:(?:lastRenderedPageBreak|softHyphen)$/;
 const WORD = /[^\s]+/g;
 const countWords = (text: string) => text.match(WORD)?.length ?? 0;
+/** Fields that draw text from their own code, such as fractions made with EQ. */
+const DRAWS_ITSELF = /^\s*(?:EQ|QUOTE|MACROBUTTON|GOTOBUTTON|FILLIN|ASK|IF|SET)\s/i;
 
 class WordConverter {
 	readonly report: WordReport = { words: 0, left: [], unchecked: [], unknown: [], guesses: [], sample: '', drawings: false };
@@ -311,20 +382,20 @@ class WordConverter {
 	private readonly sample: string[] = [];
 	private readonly seen = new Map<string, Look>();
 	/** List levels, and whether the text of their paragraphs was in Kruti Dev. */
-	readonly lists = new Map<string, boolean>();
+	private lists = new Map<string, boolean>();
 	private readonly forward: boolean;
+	private looks!: Looks;
 
-	constructor(
-		private readonly options: WordOptions,
-		private looks: Looks
-	) {
+	constructor(private readonly options: WordOptions) {
 		this.forward = options.direction === 'unicode';
 	}
 
-	/** Parts of a file can have styles of their own, such as its building blocks. */
-	use(looks: Looks): void {
+	/** Parts of a file can have styles and lists of their own, such as its building blocks. */
+	use(looks: Looks, lists: Map<string, boolean>): this {
 		this.looks = looks;
+		this.lists = lists;
 		this.seen.clear();
+		return this;
 	}
 
 	finish(): WordReport {
@@ -338,15 +409,28 @@ class WordConverter {
 		return result.pieces.map((piece) => piece.text);
 	}
 
-	/** The fonts named in some XML, with the old one replaced by the new one. For everything that isn't text. */
+	/** The fonts named in some XML, with the old one replaced by the new one. Only for what has no text of its own. */
 	renameFonts(xml: string): string {
-		if (!this.forward) return xml;
-		return xml.replace(/(\s(?:\w+:)?(?:ascii|hAnsi|cs|eastAsia|typeface)\s*=\s*)("[^"]*"|'[^']*')/g, (all, name: string, value: string) => (fontLayout(decode(value.slice(1, -1)).trim()) === 'kruti-dev' ? `${name}"${this.options.font}"` : all));
+		return xml.replace(/(\s(?:[\w-]+:)?(?:ascii|hAnsi|cs|eastAsia|typeface)\s*=\s*)("[^"]*"|'[^']*')/g, (all, name: string, value: string) => (fontLayout(decode(value.slice(1, -1)).trim()) === 'kruti-dev' ? `${name}"${this.options.font}"` : all));
 	}
 
-	/** Plain text that isn't in a paragraph: a list's number, or old WordArt. */
-	plain(text: string): string {
+	/**
+	 * What people type next in a style isn't in the old font any more. The looks a table style has for some of its rows
+	 * keep it: a file can fail to say which text they are for, and that stays readable then.
+	 */
+	styles(xml: string, w: string): string {
+		return xml
+			.split(new RegExp(`(<${w}:tblStylePr[\\s>][\\s\\S]*?</${w}:tblStylePr\\s*>)`))
+			.map((part, i) => (i % 2 ? part : this.renameFonts(part)))
+			.join('');
+	}
+
+	/** Plain text that isn't in a paragraph: a list's number, a choice in a form, or old WordArt. */
+	private plain(text: string): string {
 		return this.note(toUnicode(text)).join('');
+	}
+	private attribute(tag: string, name: string): string {
+		return tag.replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`), (_, start: string, a?: string, b?: string) => `${start}"${encode(this.plain(decode(a ?? b ?? '')))}"`);
 	}
 
 	private size(from: number | undefined, factor: number): number {
@@ -355,18 +439,24 @@ class WordConverter {
 
 	private toHindi(rPr: string, w: string, look: Look, only = false): string {
 		const { font } = this.options;
-		const size = this.size(look.sz, SCALE);
+		const from = latin(look);
+		const size = this.size(from.sz, SCALE);
 		const set: Record<string, string> = {};
 		const old = partsOf(rPr || `<${w}:rPr></${w}:rPr>`);
 		const fonts = old.find((part) => part.name === `${w}:rFonts`)?.xml ?? '';
 		// What only counts for East Asian letters stays. A theme's font would win over the one named here.
-		const kept = [...this.renameFonts(fonts).matchAll(/\s[\w:]*(?:eastAsia|hint)\w*\s*=\s*(?:"[^"]*"|'[^']*')/g)].map(([part]) => part).join('');
+		const kept = [...this.renameFonts(fonts).matchAll(/\s[\w:-]*(?:eastAsia|hint)\w*\s*=\s*(?:"[^"]*"|'[^']*')/g)].map(([part]) => part).join('');
 		// A single symbol leaves the font of the text around it alone.
-		set.rFonts = only ? `<${w}:rFonts${[...fonts.matchAll(/\s[\w:]*(?:ascii|hAnsi)\w*\s*=\s*(?:"[^"]*"|'[^']*')/g)].map(([part]) => part).join('')} ${w}:cs="${font}"${kept}/>` : `<${w}:rFonts ${w}:ascii="${font}" ${w}:hAnsi="${font}" ${w}:cs="${font}"${kept}/>`;
+		set.rFonts = only ? `<${w}:rFonts${[...fonts.matchAll(/\s[\w:-]*(?:ascii|hAnsi)\w*\s*=\s*(?:"[^"]*"|'[^']*')/g)].map(([part]) => part).join('')} ${w}:cs="${font}"${kept}/>` : `<${w}:rFonts ${w}:ascii="${font}" ${w}:hAnsi="${font}" ${w}:cs="${font}"${kept}/>`;
 		if (!only && size !== look.sz) set.sz = `<${w}:sz ${w}:val="${size}"/>`;
 		if (size !== look.szCs) set.szCs = `<${w}:szCs ${w}:val="${size}"/>`;
-		if (!!look.b !== !!look.bCs) set.bCs = look.b ? `<${w}:bCs/>` : `<${w}:bCs ${w}:val="0"/>`;
-		if (!!look.i !== !!look.iCs) set.iCs = look.i ? `<${w}:iCs/>` : `<${w}:iCs ${w}:val="0"/>`;
+		const toggle = (name: string, now: boolean | undefined, wanted: boolean | undefined) => {
+			if (!!now !== !!wanted) set[name] = wanted ? `<${w}:${name}/>` : `<${w}:${name} ${w}:val="0"/>`;
+		};
+		if (!only) toggle('b', look.b, from.b);
+		toggle('bCs', look.bCs, from.b);
+		if (!only) toggle('i', look.i, from.i);
+		toggle('iCs', look.iCs, from.i);
 		const lang = old.find((part) => part.name === `${w}:lang`)?.xml ?? `<${w}:lang/>`;
 		set.lang = lang.replace(new RegExp(`\\s${w}:bidi\\s*=\\s*(?:"[^"]*"|'[^']*')`), '').replace(/\s*\/?>(?:[\s\S]*)$/, ` ${w}:bidi="hi-IN"/>`);
 		// Rejecting a tracked change of format must not bring the old font back.
@@ -381,27 +471,35 @@ class WordConverter {
 		if (size !== look.sz) set.sz = `<${w}:sz ${w}:val="${size}"/>`;
 		if (!!look.b !== !!look.bCs) set.b = look.bCs ? `<${w}:b/>` : `<${w}:b ${w}:val="0"/>`;
 		if (!!look.i !== !!look.iCs) set.i = look.iCs ? `<${w}:i/>` : `<${w}:i ${w}:val="0"/>`;
+		// These would give the letters it's typed in the size and weight for Devanagari.
+		if (look.complex) set.cs = `<${w}:cs ${w}:val="0"/>`;
+		if (look.rtl) set.rtl = `<${w}:rtl ${w}:val="0"/>`;
 		return setProperties(rPr, w, set);
 	}
 
-	private element(w: string, tag: string, text: string): string {
-		const space = /^\s|\s$|\s\s/.test(text) ? ' xml:space="preserve"' : '';
-		return `<${w}:${tag === 'sym' ? 't' : tag}${space}>${encode(text)}</${w}:${tag === 'sym' ? 't' : tag}>`;
+	private element(tag: string, text: string): string {
+		const name = tag.replace(/:sym$/, ':t');
+		return `<${name}${/^\s|\s$|\s\s/.test(text) ? ' xml:space="preserve"' : ''}>${encode(text)}</${name}>`;
 	}
 
 	/** Goes through a part with paragraphs in it: the document, a header, notes, comments. */
 	document(xml: string, w: string): string {
 		const edits = new Edits();
-		const names = (...list: string[]) => new Set(list.map((name) => `${w}:${name}`));
-		const [P, R, RPR, PPR, T, DELETED, SYMBOL, TABLE] = ['p', 'r', 'rPr', 'pPr', 't', 'delText', 'sym', 'tbl'].map((name) => `${w}:${name}`) as [string, string, string, string, string, string, string, string];
-		const REMOVED = names('del', 'moveFrom');
+		const named = (name: string) => `${w}:${name}`;
+		const [P, R, RPR, PPR, T, DELETED, SYMBOL, TABLE, CODE, SDT, SDTPR, NUMPR] = ['p', 'r', 'rPr', 'pPr', 't', 'delText', 'sym', 'tbl', 'instrText', 'sdt', 'sdtPr', 'numPr'].map(named) as [string, string, string, string, string, string, string, string, string, string, string, string];
+		const REMOVED = new Set(['del', 'moveFrom'].map(named));
+		const math = /xmlns:([\w-]+)\s*=\s*["'](?:http:\/\/schemas\.openxmlformats\.org\/officeDocument\/2006\/math|http:\/\/purl\.oclc\.org\/ooxml\/officeDocument\/math)["']/.exec(xml.slice(0, 20_000))?.[1] ?? 'm';
+		const [MR, MRPR, NORMAL, MT] = ['r', 'rPr', 'nor', 't'].map((name) => `${math}:${name}`) as [string, string, string, string];
 		const paragraphs: Paragraph[] = [];
-		const tables: { style?: string }[] = [];
+		const tables: { style?: string; row: string[]; cell: string[] }[] = [];
 		/** Runs can hold text boxes, with paragraphs and runs of their own. */
 		const runs: { run: Run; depth: number }[] = [];
+		let control: Control | undefined;
 		const path: string[] = [];
 		const starts: Tag[] = [];
 		let removed = 0;
+		/** The parts of the table that the current paragraph says it's in. */
+		let regions: string[] = [];
 
 		const attribute = (tag: Tag, name: string) => {
 			const found = new RegExp(`\\s${w}:${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(xml.slice(tag.from, tag.to));
@@ -419,13 +517,35 @@ class WordConverter {
 
 			if (opens) {
 				if (kind === 'open') starts.push(tag);
-				if (REMOVED.has(name) && kind === 'open') removed++;
-				if (name === TABLE) tables.push({});
-				else if (name === `${w}:tblStyle` && tables.length) tables.at(-1)!.style ??= attribute(tag, 'val');
-				if (name === P) paragraphs.push({ table: tables.at(-1)?.style, runs: [], mark: { from: tag.to, to: tag.to, rPr: '', before: `<${w}:pPr>`, after: `</${w}:pPr>` } });
-				else if (name === R && kind === 'open' && paragraphs.length) {
-					runs.push({ run: { from: tag.from, to: tag.to, open: xml.slice(tag.from, tag.to), rPr: '', rPrFrom: tag.to, rPrTo: tag.to, look: {}, items: [], removed: removed > 0 }, depth: path.length + 1 });
-				} else if (name === `${w}:pStyle` && parent(2) === P) paragraphs.at(-1)!.style = attribute(tag, 'val');
+				if (kind === 'open' && REMOVED.has(name)) removed++;
+				if (name === TABLE) tables.push({ row: [], cell: [] });
+				else if (name === P) {
+					const table = tables.at(-1);
+					regions = [];
+					paragraphs.push({ table: table && { style: table.style, regions: new Set([...table.row, ...table.cell]) }, runs: [], mark: { from: tag.to, to: tag.to, rPr: '', before: `<${w}:pPr>`, after: `</${w}:pPr>` } });
+				} else if ((name === R || name === MR) && kind === 'open' && paragraphs.length) {
+					runs.push({ run: { from: tag.from, to: tag.to, open: xml.slice(tag.from, tag.to), rPr: '', rPrFrom: tag.to, rPrTo: tag.to, look: {}, items: [], removed: removed > 0, control }, depth: path.length + 1 });
+				} else if (name === SDT && kind === 'open') control = { choices: [], fonts: [], outer: control };
+				else if (inside === SDTPR || parent(2) === SDTPR) {
+					if (name === named('listItem')) control?.choices.push(tag);
+					else if (name === named('rFonts')) control?.fonts.push(tag);
+					else if (/:dataBinding$/.test(name) && kind === 'alone' && control) control.binding = tag;
+				} else if (run && (name === named('listEntry') || (name === named('default') && inside === named('textInput')))) (run.run.control ??= { choices: [], fonts: [] }).choices.push(tag);
+				else if (name === named('tblStyle') && tables.length) tables.at(-1)!.style ??= attribute(tag, 'val');
+				else if (name === named('tr') && tables.length) Object.assign(tables.at(-1)!, { row: [], cell: [] });
+				else if (name === named('tc') && tables.length) tables.at(-1)!.cell = [];
+				else if (name === named('cnfStyle') && tables.length) {
+					const digits = attribute(tag, 'val') ?? '';
+					const found = REGIONS.filter(([, digit, attr]) => digits[digit] === '1' || /^(?:1|true|on)$/.test(attribute(tag, attr) ?? '')).map(([region]) => region);
+					if (inside === named('trPr')) tables.at(-1)!.row = found;
+					else if (inside === named('tcPr')) tables.at(-1)!.cell = found;
+					else if (inside === PPR) regions = found;
+				} else if (inside === PPR && parent(2) === P) {
+					if (name === named('pStyle')) paragraphs.at(-1)!.style = attribute(tag, 'val');
+				} else if (inside === NUMPR && parent(2) === PPR && parent(3) === P) {
+					if (name === named('numId')) paragraphs.at(-1)!.list = attribute(tag, 'val');
+					else if (name === named('ilvl')) paragraphs.at(-1)!.level = attribute(tag, 'val');
+				} else if (name === NORMAL && inside === MRPR && run) run.run.math = !/["'](?:0|false|off)["']/.test(xml.slice(tag.from, tag.to));
 				if (kind === 'open') path.push(name);
 			}
 			if (!closes) continue;
@@ -434,28 +554,29 @@ class WordConverter {
 			if (kind === 'close') {
 				path.pop();
 				if (REMOVED.has(name)) removed--;
+				if (name === SDT) control = control?.outer;
 			}
-			if (direct && run && name !== R) {
+			if (direct && run && name !== R && name !== MR) {
 				const raw = () => (kind === 'alone' ? '' : xml.slice(start.to, tag.from));
 				if (name === RPR) Object.assign(run.run, { rPr: xml.slice(start.from, tag.to), rPrFrom: start.from, rPrTo: tag.to });
 				else {
-					const text = name === T || name === DELETED ? decode(raw()) : '';
 					const symbol = name === SYMBOL && fontLayout(attribute(tag, 'font')) === 'kruti-dev' ? String.fromCharCode(parseInt(attribute(tag, 'char') ?? '', 16) || 0x20) : '';
-					run.run.items.push({ kind: text || symbol ? 'text' : 'other', from: start.from, to: tag.to, tag: name.slice(w.length + 1), text: text || symbol });
+					// Also when it's empty: that doesn't end a word.
+					const isText = name === T || name === DELETED || name === MT || symbol !== '';
+					run.run.items.push({ kind: isText ? 'text' : 'other', from: start.from, to: tag.to, tag: name, text: symbol || (isText || name === CODE ? decode(raw()) : '') });
 				}
-			} else if (name === R && kind === 'close' && run && paragraphs.length) {
+			} else if ((name === R || name === MR) && kind === 'close' && run && paragraphs.length) {
 				runs.pop();
 				run.run.to = tag.to;
-				paragraphs.at(-1)!.runs.push(run.run);
+				if (name === R) run.run.math = undefined;
+				if (name === R || run.run.math) paragraphs.at(-1)!.runs.push(run.run);
 			} else if (name === RPR && inside === PPR && parent(2) === P) paragraphs.at(-1)!.mark = { from: start.from, to: tag.to, rPr: xml.slice(start.from, tag.to), before: '', after: '' };
 			else if (name === PPR && inside === P) {
 				const paragraph = paragraphs.at(-1)!;
-				const source = xml.slice(start.from, tag.to);
-				const list = new RegExp(`<${w}:numId\\s[^>]*${w}:val\\s*=\\s*["'](\\d+)`).exec(source)?.[1];
-				if (list) paragraph.list = `${list}/${new RegExp(`<${w}:ilvl\\s[^>]*${w}:val\\s*=\\s*["'](\\d+)`).exec(source)?.[1] ?? '0'}`;
+				if (regions.length && paragraph.table) paragraph.table = { ...paragraph.table, regions: new Set([...paragraph.table.regions, ...regions]) };
 				if (paragraph.mark.before) {
 					// The mark's own look goes last, before the section and tracked changes.
-					const place = source.search(new RegExp(`<${w}:(?:sectPr|pPrChange)[\\s>/]`));
+					const place = xml.slice(start.from, tag.to).search(new RegExp(`<${w}:(?:sectPr|pPrChange)[\\s>/]`));
 					const at = kind === 'alone' ? tag.to : place < 0 ? tag.from : start.from + place;
 					paragraph.mark = kind === 'alone' ? { from: start.from, to: tag.to, rPr: '', before: `<${w}:pPr>`, after: `</${w}:pPr>` } : { from: at, to: at, rPr: '', before: '', after: '' };
 				}
@@ -465,61 +586,110 @@ class WordConverter {
 				this.paragraph(paragraph, xml, w, edits);
 			} else if (name === TABLE) tables.pop();
 		}
-		return edits.size ? edits.apply(xml) : xml;
+		return edits.apply(xml);
 	}
 
-	private look(paragraph: Paragraph, rPr: string): Look {
-		const key = `${paragraph.style ?? ''}\n${paragraph.table ?? ''}\n${rPr}`;
+	private look(paragraph: Paragraph, rPr: string, w: string): Look {
+		const { style = '', table } = paragraph;
+		const key = `${style}\n${table?.style ?? ''}\n${[...(table?.regions ?? [])].join()}\n${rPr}`;
 		let look = this.seen.get(key);
 		if (!look) {
-			look = this.looks.of(paragraph.style, paragraph.table, rPr ? elements(parseXml(rPr))[0] : undefined);
+			look = this.looks.of(paragraph.style, table, rPr ? fragment(rPr, w) : undefined);
 			if (this.seen.size < 20_000) this.seen.set(key, look);
 		}
 		return look;
 	}
 
 	private paragraph(paragraph: Paragraph, xml: string, w: string, edits: Edits): void {
-		for (const run of paragraph.runs) run.look = this.look(paragraph, run.rPr);
-		const visible = paragraph.runs.filter((run) => !run.removed);
-		const removed = paragraph.runs.filter((run) => run.removed);
+		const equations = paragraph.runs.filter((run) => run.math);
+		const runs = paragraph.runs.filter((run) => !run.math);
+		for (const run of runs) run.look = this.look(paragraph, run.rPr, w);
+		// The words of an equation are only in a font that is named right there.
+		for (const run of equations) run.look = run.rPr ? this.looks.read(fragment(run.rPr, w)) : {};
 		const before = this.report.words;
-		const text = this.forward ? this.hindi(visible, xml, w, edits) : this.kruti(visible, xml, w, edits);
-		if (this.forward) this.hindi(removed, xml, w, edits);
-		else this.kruti(removed, xml, w, edits);
+		const convert = (some: Run[]) => (this.forward ? this.hindi(some, xml, w, edits) : this.kruti(some, xml, w, edits));
+		const text = convert(runs.filter((run) => !run.removed));
 		if (this.report.words > before && this.sample.length < 12) this.sample.push(text.trim());
+		convert(runs.filter((run) => run.removed));
+		for (const run of equations) this.equation(run, xml, w, edits);
 
 		if (!this.forward) return;
 		const { mark } = paragraph;
-		const look = this.look(paragraph, mark.rPr);
-		const old = fontLayout(look.ascii) === 'kruti-dev';
-		const list = paragraph.list ?? this.looks.list(paragraph.style);
-		if (list) this.lists.set(list, old && (this.lists.get(list) ?? true));
+		const look = this.look(paragraph, mark.rPr, w);
+		const old = isOld(look);
+		const inherited = this.looks.list(paragraph.style);
+		const id = paragraph.list ?? inherited?.id;
+		if (id) {
+			const list = `${id}/${paragraph.level ?? (paragraph.list ? '0' : inherited?.level)}`;
+			this.lists.set(list, old && (this.lists.get(list) ?? true));
+		}
 		if (old) edits.add(mark.from, mark.to, `${mark.before}${this.toHindi(mark.rPr, w, look)}${mark.after}`);
 	}
 
-	private count(run: Run): void {
-		const text = run.items.map((item) => item.text).join('');
-		const words = countWords(text);
-		if (!words) return;
-		const font = (HINDI.test(text) ? run.look.cs : run.look.ascii) ?? '';
+	private leave(font: string | undefined, words: number): void {
+		if (!font || !words) return;
 		if (fontLayout(font) === 'unchecked') this.unchecked.add(font);
-		if (font) this.left.set(font, (this.left.get(font) ?? 0) + words);
+		this.left.set(font, (this.left.get(font) ?? 0) + words);
+	}
+	private count(run: Run): void {
+		const text = run.items.map((item) => (item.kind === 'text' ? item.text : '')).join('');
+		this.leave(HINDI.test(text) ? run.look.cs : latin(run.look).font, countWords(text));
+	}
+
+	/** What belongs to a form field or a content control changes with its text. */
+	private controls(run: Run, xml: string, w: string, edits: Edits): void {
+		for (let control = run.control; control && !control.done; control = control.outer) {
+			control.done = true;
+			if (control.binding) edits.add(control.binding.from, control.binding.to, '');
+			if (!this.forward) continue;
+			for (const { from, to } of control.fonts) edits.add(from, to, this.renameFonts(xml.slice(from, to)));
+			for (const { name, from, to } of control.choices) {
+				const tag = xml.slice(from, to);
+				const shown = name.endsWith(':listItem') ? (tag.includes(':displayText') ? 'displayText' : 'value') : 'val';
+				edits.add(from, to, this.attribute(tag, `${w}:${shown}`));
+			}
+		}
+	}
+
+	/** Runs with the code of a field that draws its own text. They keep their font, or it would be unreadable. */
+	private drawn(runs: Run[], xml: string): Set<Run> {
+		const drawn = new Set<Run>();
+		const fields: { code: string; runs: Set<Run> }[] = [];
+		for (const run of runs)
+			for (const { tag, text, from, to } of run.items) {
+				if (tag.endsWith(':instrText')) {
+					const field = fields.at(-1);
+					if (field) field.code += text;
+					field?.runs.add(run);
+				} else if (tag.endsWith(':fldChar')) {
+					const type = /fldCharType\s*=\s*["'](\w+)/.exec(xml.slice(from, Math.min(to, from + 300)))?.[1];
+					if (type === 'begin') fields.push({ code: '', runs: new Set() });
+					else {
+						const field = type === 'end' ? fields.pop() : fields.at(-1);
+						if (!field || !DRAWS_ITSELF.test(field.code)) continue;
+						if (isOld([...field.runs][0]?.look ?? {})) this.leave(latin([...field.runs][0]!.look).font, countWords(field.code) - 1);
+						for (const other of field.runs) drawn.add(other);
+						field.code = '';
+					}
+				}
+			}
+		return drawn;
 	}
 
 	/** Kruti Dev to Unicode. Word splits its text anywhere, so words are put together before they are read. */
 	private hindi(runs: Run[], xml: string, w: string, edits: Edits): string {
 		let line = '';
-		let streak: { run: Run; item: Item }[] = [];
+		let streak: Item[] = [];
 		const texts = new Map<Item, string>();
 		const flush = () => {
 			if (!streak.length) return;
-			const source = streak.map(({ item }) => item.text).join('');
+			const source = streak.map((item) => item.text).join('');
 			const result = toUnicode(source);
 			this.note(result);
 			this.report.words += countWords(source);
 			let at = 0;
 			let k = 0;
-			for (const { item } of streak) {
+			for (const item of streak) {
 				const end = at + item.text.length;
 				let text = '';
 				for (; k < result.pieces.length && result.pieces[k]!.from < end; k++) text += result.pieces[k]!.text;
@@ -529,28 +699,58 @@ class WordConverter {
 			streak = [];
 		};
 		for (const run of runs) {
-			const old = fontLayout(run.look.ascii) === 'kruti-dev';
+			const old = isOld(run.look);
 			for (const item of run.items) {
-				if (item.kind === 'text' && (old || item.tag === 'sym')) streak.push({ run, item });
-				else flush();
+				if (item.kind === 'text' && (old || item.tag.endsWith(':sym'))) streak.push(item);
+				else if (!INVISIBLE.test(item.tag)) flush();
 			}
-			if (!old && !run.items.some((item) => item.tag === 'sym' && item.kind === 'text')) this.count(run);
+			if (!old && !run.items.some((item) => item.tag.endsWith(':sym') && item.kind === 'text')) this.count(run);
 		}
 		flush();
+		const drawn = this.drawn(runs, xml);
 		for (const run of runs) {
 			const changed = run.items.filter((item) => texts.has(item));
-			for (const item of run.items) line += texts.get(item) ?? (item.tag === 'tab' || item.tag === 'br' ? ' ' : item.text);
-			const old = fontLayout(run.look.ascii) === 'kruti-dev';
+			for (const item of run.items) line += texts.get(item) ?? (/:(?:tab|br)$/.test(item.tag) ? ' ' : item.kind === 'text' ? item.text : '');
+			const old = isOld(run.look);
+			// The font can come from a style, where it's gone afterwards.
+			if (old && !changed.length && drawn.has(run)) {
+				const { font } = latin(run.look);
+				edits.add(run.rPrFrom, run.rPrTo, setProperties(run.rPr, w, { rFonts: `<${w}:rFonts ${w}:ascii="${font}" ${w}:hAnsi="${font}" ${w}:cs="${font}"/>` }));
+				continue;
+			}
 			if (changed.length || old) edits.add(run.rPrFrom, run.rPrTo, this.toHindi(run.rPr, w, run.look, !old));
-			for (const item of changed) edits.add(item.from, item.to, this.element(w, item.tag, texts.get(item)!));
+			if (changed.length || (old && run.control)) this.controls(run, xml, w, edits);
+			for (const item of changed) edits.add(item.from, item.to, this.element(item.tag, texts.get(item)!));
 		}
 		return line;
 	}
 
+	/** Words in an equation, which stay in one run. */
+	private equation(run: Run, xml: string, w: string, edits: Edits): void {
+		const texts = run.items.filter((item) => item.kind === 'text');
+		const source = texts.map((item) => item.text).join('');
+		if (this.forward ? !isOld(run.look) : !HINDI.test(source) || !markHindi(source).every((mark) => mark)) {
+			this.count(run);
+			return;
+		}
+		edits.add(run.rPrFrom, run.rPrTo, this.forward ? this.toHindi(run.rPr, w, run.look) : this.toKruti(run.rPr, w, run.look));
+		for (const { tag, text, from, to } of texts) {
+			this.report.words += countWords(text);
+			edits.add(from, to, this.element(tag, this.note(this.forward ? toUnicode(text) : toKrutiDev(text)).join('')));
+		}
+	}
+
 	/** Unicode to Kruti Dev. English stays in its own font, so a run with both is split. */
 	private kruti(runs: Run[], xml: string, w: string, edits: Edits): string {
-		const all = runs.flatMap((run) => run.items.filter((item) => item.kind === 'text' && item.tag !== 'sym').map((item) => ({ run, item })));
-		const source = all.map(({ item }) => item.text).join('');
+		const isText = (item: Item) => item.kind === 'text' && !item.tag.endsWith(':sym');
+		let source = '';
+		/** Where a tab, a line break or a picture ends a word. */
+		const ends = new Set<number>();
+		for (const run of runs)
+			for (const item of run.items) {
+				if (isText(item)) source += item.text;
+				else if (!INVISIBLE.test(item.tag)) ends.add(source.length);
+			}
 		if (!HINDI.test(source)) {
 			for (const run of runs) this.count(run);
 			return source;
@@ -558,8 +758,8 @@ class WordConverter {
 		const hindi = markHindi(source);
 		const result: { from: number; to: number; text: string }[] = [];
 		for (let i = 0; i < source.length; ) {
-			let to = i;
-			while (to < source.length && hindi[to] === hindi[i]) to++;
+			let to = i + 1;
+			while (to < source.length && hindi[to] === hindi[i] && !ends.has(to)) to++;
 			if (hindi[i]) {
 				const converted = toKrutiDev(source.slice(i, to));
 				this.note(converted);
@@ -575,7 +775,7 @@ class WordConverter {
 			let changed = false;
 			let rest = 0;
 			for (const item of run.items) {
-				if (item.kind !== 'text' || item.tag === 'sym') {
+				if (!isText(item)) {
 					parts.push({ old: false, xml: '', from: item.from, to: item.to });
 					continue;
 				}
@@ -587,10 +787,10 @@ class WordConverter {
 						let text = '';
 						while (k < result.length && result[k]!.from < i) k++;
 						for (; k < result.length && result[k]!.from < to; k++) text += result[k]!.text;
-						parts.push({ old: true, xml: this.element(w, item.tag, text) });
+						parts.push({ old: true, xml: this.element(item.tag, text) });
 						changed = true;
 					} else {
-						parts.push({ old: false, xml: this.element(w, item.tag, source.slice(i, to)) });
+						parts.push({ old: false, xml: this.element(item.tag, source.slice(i, to)) });
 						rest += countWords(source.slice(i, to));
 					}
 					i = to;
@@ -601,7 +801,8 @@ class WordConverter {
 				this.count(run);
 				continue;
 			}
-			if (rest && run.look.ascii) this.left.set(run.look.ascii, (this.left.get(run.look.ascii) ?? 0) + rest);
+			this.leave(latin(run.look).font, rest);
+			this.controls(run, xml, w, edits);
 			const kruti = this.toKruti(run.rPr, w, run.look);
 			let out = '';
 			for (let i = 0; i < parts.length; ) {
@@ -618,49 +819,59 @@ class WordConverter {
 	/** List numbers have punctuation of their own: “%1-” draws “1.” in the old font. */
 	numbering(xml: string, w: string): string {
 		const root = elements(parseXml(xml))[0];
+		// A list can take its levels from another one, through a style.
+		const styled = new Map(childrenOf(root, 'w:abstractNum').map((list) => [child(list, 'w:styleLink')?.attrs['w:val'], list.attrs['w:abstractNumId']]));
+		const levels = new Map(childrenOf(root, 'w:abstractNum').map((list) => [list.attrs['w:abstractNumId'], styled.get(child(list, 'w:numStyleLink')?.attrs['w:val'] ?? '-') ?? list.attrs['w:abstractNumId']]));
 		const used = new Map<string, boolean>();
 		for (const num of childrenOf(root, 'w:num')) {
-			const abstract = child(num, 'w:abstractNumId')?.attrs['w:val'];
+			const abstract = levels.get(child(num, 'w:abstractNumId')?.attrs['w:val']);
 			for (let level = 0; level < 9; level++) {
 				const old = this.lists.get(`${num.attrs['w:numId']}/${level}`);
 				if (old !== undefined) used.set(`${abstract}/${level}`, old && (used.get(`${abstract}/${level}`) ?? true));
 			}
 		}
 		const edits = new Edits();
-		let abstract = '';
-		let level: { from: number; id: string; text?: Tag; sizes: Tag[] } | undefined;
+		/** Whether text at a level of the list at hand is in the old font. */
+		let isUsed: (level: string) => boolean | undefined = () => undefined;
+		let level: { from: number; id: string; text?: Tag; fonts: Tag[]; sizes: Tag[] } | undefined;
 		const value = (tag: Tag, name: string) => new RegExp(`\\s${w}:${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(xml.slice(tag.from, tag.to))?.slice(1).find((v) => v !== undefined);
 		for (const tag of tagsIn(xml)) {
-			if (tag.name === `${w}:abstractNum` && tag.kind === 'open') abstract = value(tag, 'abstractNumId') ?? '';
-			else if (tag.name === `${w}:lvl` && tag.kind === 'open') level = { from: tag.from, id: `${abstract}/${value(tag, 'ilvl')}`, sizes: [] };
-			else if (tag.name === `${w}:lvlText` && level && tag.kind !== 'close') level.text = tag;
-			else if ((tag.name === `${w}:sz` || tag.name === `${w}:szCs`) && level && tag.kind === 'alone') level.sizes.push(tag);
-			else if (tag.name === `${w}:lvl` && tag.kind === 'close' && level) {
-				const source = xml.slice(level.from, tag.to);
-				const look = this.looks.read(child(elements(parseXml(source))[0], 'w:rPr'));
-				const old = look.ascii ? fontLayout(look.ascii) === 'kruti-dev' : used.get(level.id);
-				if (old && look.sz) for (const { name, from, to } of level.sizes) edits.add(from, to, `<${name} ${w}:val="${this.size(look.sz, SCALE)}"/>`);
-				if (old && level.text) {
-					const { from, to } = level.text;
-					edits.add(from, to, xml.slice(from, to).replace(new RegExp(`(\\s${w}:val\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`), (_, name: string, a?: string, b?: string) => `${name}"${encode(decode(a ?? b ?? '').split(/(%\d)/).map((part, i) => (i % 2 ? part : this.plain(part))).join(''))}"`));
+			if (tag.kind === 'open' && tag.name === `${w}:abstractNum`) {
+				const id = value(tag, 'abstractNumId');
+				isUsed = (at) => used.get(`${id}/${at}`);
+			} else if (tag.kind === 'open' && tag.name === `${w}:num`) {
+				const id = value(tag, 'numId');
+				isUsed = (at) => this.lists.get(`${id}/${at}`);
+			} else if (tag.kind === 'open' && tag.name === `${w}:lvl`) level = { from: tag.from, id: value(tag, 'ilvl') ?? '0', fonts: [], sizes: [] };
+			else if (!level) continue;
+			else if (tag.name === `${w}:lvlText` && tag.kind !== 'close') level.text = tag;
+			else if (tag.name === `${w}:rFonts` && tag.kind !== 'close') level.fonts.push(tag);
+			else if ((tag.name === `${w}:sz` || tag.name === `${w}:szCs`) && tag.kind === 'alone') level.sizes.push(tag);
+			else if (tag.name === `${w}:lvl` && tag.kind === 'close') {
+				const look = this.looks.read(child(fragment(xml.slice(level.from, tag.to), w), 'w:rPr'));
+				const { font, sz } = latin(look);
+				if (font ? isOld(look) : isUsed(level.id)) {
+					for (const { from, to } of level.fonts) edits.add(from, to, this.renameFonts(xml.slice(from, to)));
+					if (sz) for (const { name, from, to } of level.sizes) edits.add(from, to, `<${name} ${w}:val="${this.size(sz, SCALE)}"/>`);
+					if (level.text) {
+						const { from, to } = level.text;
+						edits.add(from, to, xml.slice(from, to).replace(new RegExp(`(\\s${w}:val\\s*=\\s*)(?:"([^"]*)"|'([^']*)')`), (_, name: string, a?: string, b?: string) => `${name}"${encode(decode(a ?? b ?? '').split(/(%\d)/).map((part, i) => (i % 2 ? part : this.plain(part))).join(''))}"`));
+					}
 				}
 				level = undefined;
 			}
 		}
-		return this.renameFonts(edits.apply(xml));
+		return edits.apply(xml);
 	}
 
 	/** Old WordArt has its text in an attribute, next to its font. */
 	wordArt(xml: string): string {
 		if (!this.forward || !xml.includes(':textpath')) return xml;
-		return xml.replace(/<\w+:textpath\b(?:[^>"']|"[^"]*"|'[^']*')*>/g, (tag) => {
+		return xml.replace(/<[\w-]+:textpath\b(?:[^>"']|"[^"]*"|'[^']*')*>/g, (tag) => {
 			const font = /font-family:\s*(?:&quot;|["'])?([^;"'&]+)/i.exec(tag)?.[1]?.trim();
 			if (fontLayout(font) !== 'kruti-dev') return tag;
-			return tag.replace(/(\sstring\s*=\s*)(?:"([^"]*)"|'([^']*)')/, (_, name: string, a?: string, b?: string) => {
-				const text = decode(a ?? b ?? '');
-				this.report.words += countWords(text);
-				return `${name}"${encode(this.plain(text))}"`;
-			}).replace(font!, this.options.font);
+			this.report.words += countWords(decode(/\sstring\s*=\s*["']([^"']*)/.exec(tag)?.[1] ?? ''));
+			return this.attribute(tag, 'string').replace(font!, this.options.font);
 		});
 	}
 }
@@ -696,17 +907,20 @@ interface Part {
 export function convertWord(bytes: Uint8Array, name: string, options: Omit<WordOptions, 'direction'> & { direction?: Direction }): { data: Uint8Array; direction: Direction; report: WordReport } {
 	const office = openOffice(bytes, name, ADVICE);
 	const parts: Part[] = [];
-	const themes = new Map<string, string>();
+	const themes = new Map<string, { name: string; xml: string }>();
+	/** Charts and diagrams, and whether they have text in the old font. */
+	let figures = false;
 	let drawings = false;
 	for (const [path, data] of office.parts) {
 		if (!/^word\/.*\.xml$/i.test(path)) continue;
 		if (data.length > LARGEST) throw new ToolError('This file is too large to open here.', 'Split it into smaller files first.');
 		const folder = /^word\/glossary\//i.test(path) ? 'glossary' : '';
 		if (/^word\/(?:glossary\/)?theme\//i.test(path)) {
-			themes.set(folder, readText(data));
+			themes.set(folder, { name: path, xml: readText(data) });
 			continue;
 		}
 		if (/^word\/(?:charts|diagrams)\//i.test(path)) {
+			figures = true;
 			if (/typeface\s*=\s*["']\s*(?:Kruti\s?Dev|DevLys)/i.test(readText(data))) drawings = true;
 			continue;
 		}
@@ -723,26 +937,27 @@ export function convertWord(bytes: Uint8Array, name: string, options: Omit<WordO
 		if (!found) {
 			const styles = parts.find((part) => part.root === 'styles' && part.folder === folder && !/stylesWithEffects/i.test(part.name));
 			const theme = themes.get(folder);
-			looks.set(folder, (found = new Looks(styles && elements(parseXml(styles.xml))[0], theme ? elements(parseXml(theme))[0] : undefined)));
+			looks.set(folder, (found = new Looks(styles && elements(parseXml(styles.xml))[0], theme && elements(parseXml(theme.xml))[0])));
 		}
 		return found;
 	};
 
 	const work = (direction: Direction) => {
-		const converter = new WordConverter({ ...options, direction }, looksFor(''));
+		const converter = new WordConverter({ ...options, direction });
 		const changed = new Map<string, string>();
-		const texts = parts.filter((part) => TEXT_PARTS.test(part.root)).sort((a, b) => Number(b.root === 'document') - Number(a.root === 'document'));
-		for (const part of texts) {
-			converter.use(looksFor(part.folder));
-			const xml = converter.renameFonts(converter.wordArt(converter.document(part.xml, part.w)));
-			if (xml !== part.xml) changed.set(part.name, xml);
+		const lists = new Map([...new Set(parts.map((part) => part.folder))].map((folder) => [folder, new Map<string, boolean>()]));
+		const change = ({ name, xml }: Part, now: string) => {
+			if (now !== xml) changed.set(name, now);
+		};
+		for (const part of parts.filter(({ root }) => TEXT_PARTS.test(root)).sort((a, b) => Number(b.root === 'document') - Number(a.root === 'document'))) {
+			converter.use(looksFor(part.folder), lists.get(part.folder)!);
+			change(part, converter.wordArt(converter.document(part.xml, part.w)));
 		}
 		if (direction === 'unicode')
 			for (const part of parts) {
-				if (part.root !== 'styles' && part.root !== 'numbering') continue;
-				converter.use(looksFor(part.folder));
-				const xml = part.root === 'numbering' && !part.folder ? converter.numbering(part.xml, part.w) : converter.renameFonts(part.xml);
-				if (xml !== part.xml) changed.set(part.name, xml);
+				converter.use(looksFor(part.folder), lists.get(part.folder)!);
+				if (part.root === 'styles') change(part, converter.styles(part.xml, part.w));
+				else if (part.root === 'numbering') change(part, converter.numbering(part.xml, part.w));
 			}
 		return { changed, converter };
 	};
@@ -757,12 +972,12 @@ export function convertWord(bytes: Uint8Array, name: string, options: Omit<WordO
 		}
 	}
 	if (direction === 'unicode')
-		for (const path of office.parts.keys())
-			if (/^word\/(?:glossary\/)?theme\/.*\.xml$/i.test(path)) {
-				const xml = readText(office.parts.get(path)!);
-				const renamed = converter.renameFonts(xml);
-				if (renamed !== xml) changed.set(path, renamed);
-			}
+		for (const [folder, { name, xml }] of themes) {
+			const renamed = converter.renameFonts(xml);
+			// Charts and diagrams can take their font from here.
+			if (renamed !== xml && figures && !folder) drawings = true;
+			else if (renamed !== xml) changed.set(name, renamed);
+		}
 	const report = { ...converter.finish(), drawings };
 	if (!report.words) return { data: bytes, direction, report };
 	for (const [path, xml] of changed) office.parts.set(path, strToU8(xml));
