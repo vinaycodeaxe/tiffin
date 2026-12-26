@@ -6,15 +6,17 @@ import { dropUnused } from './pdf';
 
 const n = PDFName.of;
 
-/** Every dictionary in the file. Pictures, fonts, forms and property lists can have metadata of their own. */
-function* dictionaries(doc: PDFDocument): Generator<PDFDict> {
-	const queue: PDFObject[] = doc.context.enumerateIndirectObjects().map(([, object]) => object);
-	for (let item; (item = queue.pop()); ) {
-		const dict = item instanceof PDFStream ? item.dict : item;
-		if (dict instanceof PDFDict) {
-			yield dict;
-			for (const value of dict.values()) queue.push(value);
-		} else if (dict instanceof PDFArray) for (const value of dict.asArray()) queue.push(value);
+/** Every dictionary in the file, in its order, or only those of some objects. Pictures, fonts, forms and property lists can have metadata of their own. */
+export function* dictionaries(doc: PDFDocument, only?: Set<PDFRef>): Generator<PDFDict> {
+	for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
+		if (only && !only.has(ref)) continue;
+		const stack: PDFObject[] = [object];
+		for (let item; (item = stack.pop()); ) {
+			const holder = item instanceof PDFStream ? item.dict : item;
+			if (holder instanceof PDFDict) yield holder;
+			const values = holder instanceof PDFDict ? holder.values() : holder instanceof PDFArray ? holder.asArray() : [];
+			while (values.length) stack.push(values.pop()!);
+		}
 	}
 }
 
@@ -74,16 +76,54 @@ export function plainPhoto(photo: Uint8Array): Uint8Array {
 	}
 }
 
+const isText = (value: PDFObject | undefined): value is PDFString | PDFHexString => value instanceof PDFString || value instanceof PDFHexString;
+const decoded = new WeakMap<PDFObject, string>();
+/** Names, dates and paths are short. pdf-lib can't decode a very long text, such as a program in a form. */
+export function textOf(value: PDFObject | undefined): string {
+	if (!isText(value) || value.asString().length > (value instanceof PDFHexString ? 100_000 : 50_000)) return '';
+	const text = decoded.get(value) ?? value.decodeText().trim();
+	// Many parts can share it.
+	decoded.set(value, text);
+	return text;
+}
+
 /** People choose some of the names in a PDF, such as a link's target, so what a key stands for has to fit too. */
 const TELLING: [string, (value: PDFObject | undefined) => boolean][] = [
 	['Metadata', (value) => value instanceof PDFInvalidObject || (value instanceof PDFStream && !['Form', 'Image'].some((kind) => value.dict.lookup(n('Subtype')) === n(kind)))],
 	['PieceInfo', (value) => value instanceof PDFDict],
-	['LastModified', (value) => value instanceof PDFString || value instanceof PDFHexString]
+	['LastModified', isText],
+	// LaTeX notes them for each figure.
+	['PTEX.InfoDict', (value) => value instanceof PDFDict],
+	['PTEX.FileName', isText]
 ];
+
+/** What a document says about itself. */
+export const PROPERTIES = ['Title', 'Author', 'Subject', 'Keywords', 'Creator', 'Producer', 'CreationDate', 'ModDate'] as const;
+
+/**
+ * The properties of documents that this one was made from. Acrobat keeps them when it combines files and next to pictures,
+ * and LaTeX for each figure.
+ */
+export function propertiesInside(doc: PDFDocument): PDFDict[] {
+	const found = new Set<PDFDict>();
+	const seen = new Set<PDFDict>();
+	for (const dict of dictionaries(doc)) {
+		// Pages can share a list.
+		const list = dict.lookup(n('Properties'));
+		const lists = list instanceof PDFDict && !seen.has(list) ? list.values() : [];
+		if (list instanceof PDFDict) seen.add(list);
+		for (const value of [dict.get(n('Info')), dict.get(n('PTEX.InfoDict')), ...lists]) {
+			const about = doc.context.lookup(value);
+			if (about instanceof PDFDict && ['Author', 'Creator', 'Producer', 'CreationDate', 'ModDate'].some((key) => isText(about.lookup(n(key))))) found.add(about);
+		}
+	}
+	return [...found];
+}
 
 /** Removes all of it, with the objects that only it used. Fails when a part of the file can't be opened, because that may hold some too. */
 export async function stripPdfMetadata(doc: PDFDocument): Promise<void> {
 	doc.context.trailerInfo.Info = undefined;
+	for (const about of propertiesInside(doc)) for (const key of PROPERTIES) about.delete(n(key));
 	for (const dict of dictionaries(doc)) for (const [key, tells] of TELLING) if (tells(dict.lookup(n(key)))) dict.delete(n(key));
 	// An object that pdf-lib couldn't parse may refer to an XMP packet too.
 	for (const [ref, object] of doc.context.enumerateIndirectObjects())

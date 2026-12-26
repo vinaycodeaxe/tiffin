@@ -1,5 +1,5 @@
 import { phrase, type RunFn } from '@tiffin/core';
-import { inspectBytes, scrubBytes, type Finding } from '../lib/scrub';
+import { inspectBytes, keyOf, scrubBytes, type Finding } from '../lib/scrub';
 import { bool, bytesOf, makeFile, u8Part } from '../lib/util';
 
 /** What was found, each in the reader's language. */
@@ -14,7 +14,8 @@ export const run: RunFn = async (files, params, ctx) => {
 	const found = await inspectBytes(bytes, f.type, f.name);
 	const clean = await scrubBytes(bytes, f.type, f.name, bool(params.keepColor));
 	const left = await inspectBytes(clean, f.type, f.name);
-	const gone = found.filter((x) => !left.some((y) => y.label === x.label && y.value === x.value));
+	const kept = new Set(left.map(keyOf));
+	const gone = found.filter((x) => !kept.has(keyOf(x)));
 	if (gone.length) ctx.log(phrase('{name}: removed {value}', { name: f.name, value: named(gone) }));
 	else if (!left.length) ctx.log(phrase('{name}: no hidden metadata found — saved a tidy copy anyway', { name: f.name }));
 	const out = makeFile(f.name, f.type, u8Part(clean));

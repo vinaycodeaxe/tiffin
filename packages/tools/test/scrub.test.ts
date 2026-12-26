@@ -1,11 +1,11 @@
 import { renderMessage } from '@tiffin/core';
-import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { strFromU8, strToU8, unzipSync, zipSync, zlibSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import * as M from 'mediabunny';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMetadata } from '../src/lib/exif';
-import { inspectBytes, inspectOffice, inspectPdf, photoFindings, scrubOffice, scrubPdf, xmlText } from '../src/lib/scrub';
+import { inspectBytes, inspectOffice, inspectPdf, keyOf, photoFindings, scrubOffice, scrubPdf, xmlText, type Finding } from '../src/lib/scrub';
 import { run as compress } from '../src/pdf/compress.run';
 import { run as fromImages } from '../src/pdf/from-images.run';
 import { run as protect } from '../src/pdf/protect.run';
@@ -14,6 +14,9 @@ import { bytes, ctx, file, insidePdf, jpegWithGps } from './helpers';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+
+/** “Author: Priya K” for each, with a dash in front of what stays. */
+const said = (found: Finding[]) => found.map((finding) => `${finding.stays ? '– ' : ''}${keyOf(finding)}`);
 
 /** The same details in a JPEG 2000 file, which has them in boxes beside the picture. */
 function jp2WithGps(): Uint8Array {
@@ -51,7 +54,7 @@ function makeDocx(): Uint8Array {
 
 describe('office metadata', () => {
 	it('finds properties, authors, rsids, thumbnails and photo GPS', () => {
-		const found = Object.fromEntries(inspectOffice(makeDocx()).map((f) => [f.label, f.value]));
+		const found = Object.fromEntries(inspectOffice(makeDocx()).map((f) => [f.label, renderMessage(f.value)]));
 		expect(found).toMatchObject({
 			Author: 'Priya K',
 			'Last edited by': 'Ravi & Co',
@@ -62,7 +65,7 @@ describe('office metadata', () => {
 			Template: 'Normal.dotm',
 			'Total editing time': '42 min',
 			'Custom properties': 'ClientId',
-			'Editing-session IDs (rsid)': '2 recorded',
+			'Editing-session IDs (rsid)': '2',
 			Thumbnail: 'Preview image of the first page',
 			'Metadata in embedded photos': '1 (1 with GPS location)'
 		});
@@ -72,7 +75,7 @@ describe('office metadata', () => {
 
 	it('scrubs everything personal and keeps the document intact', () => {
 		const clean = scrubOffice(makeDocx());
-		expect(inspectOffice(clean)).toEqual([]);
+		expect(said(inspectOffice(clean))).toEqual(['– Tracked changes: 1', '– Comments in the document: 1']);
 		const parts = unzipSync(clean);
 		const text = (p: string) => strFromU8(parts[p]!);
 		expect(parts['docProps/custom.xml']).toBeUndefined();
@@ -131,8 +134,137 @@ describe('office metadata', () => {
 		// The sheets of a binary workbook can't be read, and Excel would look for its printer in vain.
 		const parts = unzipSync(workbook);
 		const binary = zipSync({ ...parts, 'xl/workbook.bin': new Uint8Array(1), 'xl/workbook.xml': new Uint8Array(0) });
-		expect(inspectOffice(scrubOffice(binary))).toEqual([{ label: 'Printer', value: '\\\\office\\Floor 2' }]);
+		expect(said(inspectOffice(scrubOffice(binary)))).toEqual(['– Printer: \\\\office\\Floor 2']);
 		expect(strFromU8(unzipSync(scrubOffice(binary))['xl/worksheets/_rels/sheet1.xml.rels']!)).toBe(strFromU8(parts['xl/worksheets/_rels/sheet1.xml.rels']!));
+	});
+
+	describe('what stays', () => {
+		const link = (type: string, target: string, more = '') => `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"${more}/>`;
+		const away = (type: string, target: string) => link(type, target, ' TargetMode="External"');
+		const pack = (parts: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(parts).map(([path, text]) => [path, strToU8(text)])));
+
+		it('is named in a workbook', () => {
+			const workbook = pack({
+				'xl/workbook.xml':
+					'<workbook><fileSharing userName="Asha"/><customWorkbookViews><customWorkbookView name="Priya - Personal View" personalView="1"/><customWorkbookView name="Print"/></customWorkbookViews><sheets><sheet name="Sales"/><sheet name="Pay" state="hidden"/><sheet name="Old" state="veryHidden"/></sheets><definedNames><definedName name="HTML_Name" hidden="1">"Usha"</definedName><definedName name="x">"\\\\office\\web\\a.htm"</definedName></definedNames></workbook>',
+				// Behind the table, nothing is in the hidden rows and columns.
+				'xl/worksheets/sheet1.xml':
+					'<worksheet><cols><col min="2" max="4" hidden="1"/><col min="5" max="5"/><col min="28" max="16384" hidden="1"/></cols><sheetData><row r="1"><c r="B1"><v>1</v></c><c r="C1" s="1"/><c><v>1</v></c><c r="E1"><v>1</v></c><c r="AB1" t="inlineStr"><is><t>x</t></is></c></row><row r="2" hidden="1"><c r="A2"><v>2</v></c></row><row r="3" hidden="1"><c r="A3" s="1"/></row><row r="4" hidden="1"/></sheetData><scenarios><scenario name="Best" user="Kiran"/></scenarios></worksheet>',
+				'xl/worksheets/_rels/sheet1.xml.rels': `<Relationships>${away('hyperlink', 'https://example.com')}${away('hyperlink', 'file:///\\\\office\\plan.docx')}</Relationships>`,
+				'xl/externalLinks/_rels/externalLink1.xml.rels': `<Relationships>${away('externalLinkPath', 'file:///C:\\Users\\priya\\My%20files\\Budget.xlsx')}</Relationships>`,
+				'xl/pivotCache/pivotCacheDefinition1.xml': '<pivotCacheDefinition refreshedBy="Ravi N"/>',
+				'xl/pivotCache/pivotCacheRecords1.xml': '<pivotCacheRecords count="250"><r/></pivotCacheRecords>',
+				'xl/connections.xml': '<connections><connection id="1" name="Orders" sourceFile="C:\\Data\\orders.mdb"/></connections>',
+				'customXml/item1.xml': '<DataMashup>UEsDBA</DataMashup>',
+				'customXml/item2.xml': '<CoverPageProperties><CompanyPhone/><CompanyEmail>asha@example.com</CompanyEmail></CoverPageProperties>',
+				'xl/comments1.xml': '<comments><authors><author>Author</author></authors><commentList><comment ref="A1"/></commentList></comments>',
+				'xl/documenttasks/documenttask1.xml': '<Tasks><Task><History><Event time="2026-01-20T08:00:00Z"><Attribution userId="S::lina@example.com::1" userName="Lina"/></Event></History></Task></Tasks>',
+				// The hidden shape stands for a button that everyone sees.
+				'xl/drawings/drawing1.xml': '<xdr:wsDr><xdr:cNvPr id="1025" name="Button 1" hidden="1"><a:extLst><a:ext uri="{x}"><a14:compatExt spid="_x0000_s1025"/></a:ext></a:extLst></xdr:cNvPr></xdr:wsDr>',
+				'xl/threadedComments/threadedComment1.xml': '<ThreadedComments><threadedComment ref="A1" dT="2026-01-02T03:04:05.12"/></ThreadedComments>',
+				'xl/revisions/revisionHeaders.xml': '<headers><header userName="Meera" dateTime="2026-03-01T00:00:00Z"/></headers>',
+				'docMetadata/LabelInfo.xml': '<clbl:labelList><clbl:label id="{a}" siteId="{b}"/></clbl:labelList>',
+				'xl/vbaProject.bin': ''
+			});
+			const stays = [
+				'– Names of people: Asha, Priya - Personal View, Usha, Kiran, Ravi N +2',
+				'– Comments in the document: 1',
+				'– Dates of comments and changes: 2026-01-02 – 2026-03-01',
+				'– Change history: Meera',
+				'– Hidden sheets: Pay, Old',
+				'– Hidden rows: 1',
+				'– Hidden columns: 3',
+				'– Data behind pivot tables: 250',
+				'– Links to other files: \\\\office\\plan.docx, C:\\Users\\priya\\My files\\Budget.xlsx',
+				'– Data connections: Orders, Power Query',
+				'– File path: \\\\office\\web\\a.htm, C:\\Data\\orders.mdb',
+				'– Custom properties: asha@example.com',
+				'– Sensitivity label: {b}',
+				'– Macros: present'
+			];
+			expect(said(inspectOffice(workbook))).toEqual(stays);
+			expect(said(inspectOffice(scrubOffice(workbook)))).toEqual(stays);
+			// The way some old programs write their parts' names, and within another document.
+			const old = zipSync(Object.fromEntries(Object.entries(unzipSync(workbook)).map(([path, data]) => [path.toLowerCase().replaceAll('/', '\\'), data])));
+			expect(said(inspectOffice(scrubOffice(old))).slice(0, -1)).toEqual(stays.slice(0, -1));
+			expect(said(inspectOffice(zipSync({ 'word/document.xml': strToU8('<w:document/>'), 'word/embeddings/Sheet.xlsx': zipSync({ ...unzipSync(workbook), '[Content_Types].xml': strToU8('<Types/>') }) })))).toEqual([...stays, '– Embedded files: Sheet.xlsx']);
+		});
+
+		it('is named in a letter', () => {
+			const run = (properties: string, text: string) => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
+			const letter = pack({
+				'word/document.xml': `<w:document><w:p><w:pPr><w:rPr><w:vanish/></w:rPr></w:pPr>${run('<w:b/>', 'Dear')}${run('<w:vanish/>', 'only for us')}${run('<w:vanish w:val="0"/>', 'Sir')}</w:p>
+					<w:ins w:id="1" w:author="Ravi" w16du:dateUtc="2026-02-03T04:05:06Z">${run('', 'new')}</w:ins>
+					<w:r><w:instrText> INCLUDEPICTURE "C:\\\\Users\\\\priya\\\\sign.wmf" </w:instrText></w:r>
+					<wp:docPr id="1" name="Picture 1" descr="C:\\Users\\priya\\logo.png"/><pic:cNvPr id="0" name="IMG_2034.JPG"/><pic:cNvPr id="0" name="image1.png"/></w:document>`,
+				'word/comments.xml': '<w:comments><w:comment w:id="0" w:author="Ravi"/><w:comment w:id="1" w:author="Ravi"/></w:comments>',
+				'word/footer1.xml': '<w:ftr><w:permStart w:id="1" w:ed="priya@example.com"/><w:permEnd w:id="1"/></w:ftr>',
+				'word/ink/ink1.xml': '<inkml:ink><inkml:timestamp xml:id="ts0" timeString="2026-02-05T01:02:03.004"/></inkml:ink>',
+				'word/commentsExtensible.xml': '<w16cex:commentsExtensible><w16cex:commentExtensible w16cex:dateUtc="2026-02-01T00:00:00Z"/><w16cex:commentExtensible w16cex:dateUtc="2026-02-04T00:00:00Z"/></w16cex:commentsExtensible>',
+				'word/settings.xml': '<w:settings><w:mailMerge><w:connectString w:val="Provider=x;Data Source=C:\\Lists\\members.xlsx;Mode=Read"/></w:mailMerge><w:docVars><w:docVar w:name="ClientNo" w:val="7"/></w:docVars></w:settings>',
+				'word/_rels/settings.xml.rels': `<Relationships>${away('mailMergeSource', 'file:///C:\\Lists\\members.xlsx')}</Relationships>`
+			});
+			expect(said(inspectOffice(scrubOffice(letter)))).toEqual([
+				'– Names of people: priya@example.com',
+				'– Tracked changes: 1',
+				'– Comments in the document: 2',
+				'– Dates of comments and changes: 2026-02-01 – 2026-02-05',
+				'– Hidden text: only for us',
+				'– Mail merge source: C:\\Lists\\members.xlsx',
+				'– File path: C:\\Users\\priya\\sign.wmf',
+				'– File names of pictures and videos: C:\\Users\\priya\\logo.png, IMG_2034.JPG',
+				'– Custom properties: ClientNo'
+			]);
+		});
+
+		it('is named if only a style hides the text', () => {
+			const styles = '<w:styles><w:style w:styleId="Aside"><w:rPr><w:vanish/></w:rPr></w:style><w:style w:styleId="Shown"><w:rPr><w:vanish w:val="0"/></w:rPr></w:style></w:styles>';
+			const letter = (style: string) => pack({ 'word/document.xml': `<w:document><w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>Hello</w:t></w:r></w:p></w:document>`, 'word/styles.xml': styles });
+			expect(['Aside', 'Shown', 'Normal'].map((style) => said(inspectOffice(letter(style))))).toEqual([['– Hidden text: present'], [], []]);
+		});
+
+		it('is named in a presentation, with slides by their place', () => {
+			const notes = (text: string) => `<p:notes><a:t>${text}</a:t><a:fld id="{x}" type="slidenum"><a:t>12</a:t></a:fld></p:notes>`;
+			const talk = pack({
+				'ppt/presentation.xml': '<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId8"/><p:sldId id="257" r:id="rId7"/></p:sldIdLst></p:presentation>',
+				'ppt/_rels/presentation.xml.rels': '<Relationships><Relationship Id="rId7" Type="x/slide" Target="slides/slide1.xml"/><Relationship Id="rId8" Type="x/slide" Target="slides/slide2.xml"/></Relationships>',
+				'ppt/slides/slide1.xml': '<p:sld show="0"><p:cNvPr id="4" name="VID_20261220_102807.mp4"/><p:cNvPr id="5" name="Box 5" hidden="1"/><a:srcRect l="-500" b="20000"/><a:srcRect/></p:sld>',
+				'ppt/slides/slide2.xml': '<p:sld/>',
+				'ppt/media/image1.svg': '<svg inkscape:export-filename="C:\\Users\\priya\\logo.png"/>',
+				'ppt/notesSlides/notesSlide1.xml': notes(''),
+				'ppt/notesSlides/notesSlide2.xml': notes('Don’t mention the delay'),
+				'ppt/comments/comment1.xml': '<p:cmLst><p:cm authorId="0" dt="2026-04-05T06:07:08"/></p:cmLst>',
+				'ppt/changesInfos/changesInfo1.xml': '<pc:chgInfo><pc:chgData name="Priya S" userId="S::priya@example.com::1" providerId="AD"/></pc:chgInfo>'
+			});
+			expect(said(inspectOffice(scrubOffice(talk)))).toEqual([
+				'– Comments in the document: 1',
+				'– Dates of comments and changes: 2026-04-05',
+				'– Change history: Priya S, priya@example.com',
+				'– Speaker notes: 1',
+				'– Hidden slides: 2',
+				'– Hidden objects: 1',
+				'– File path: C:\\Users\\priya\\logo.png',
+				'– File names of pictures and videos: VID_20261220_102807.mp4',
+				'– Cropped parts of pictures and pages: 1'
+			]);
+		});
+	});
+
+	it('finds properties, comments and photos where other programs put them', () => {
+		const document = (main: string) =>
+			zipSync({
+				'_rels/.rels': strToU8(`<Relationships><Relationship Id="a" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="/package/services/metadata/core-properties/1f.psmdcp"/><Relationship Id="b" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="/${main}"/></Relationships>`),
+				'package/services/metadata/core-properties/1f.psmdcp': strToU8('<coreProperties><dc:creator>Priya K</dc:creator></coreProperties>'),
+				'docProps/core.xml': strToU8('<cp:coreProperties><dc:creator>Asha</dc:creator></cp:coreProperties>'),
+				'docProps/app.xml': strToU8('<ap:Properties><ap:Template>a.dotx</ap:Template ><ap:Company>Acme</ap:Company></ap:Properties>'),
+				[main]: strToU8('<workbook/>'),
+				'xl/comments/comment1.xml': strToU8('<x:comments><x:authors><x:author>Ravi</x:author></x:authors></x:comments>'),
+				'media/image1.bin': jpegWithGps()
+			});
+		expect(said(inspectOffice(document('xl/workbook.xml')))).toEqual(['Author: Priya K', 'Author: Asha', 'Company: Acme', 'Template: a.dotx', 'Comment & tracked-change authors: Ravi', 'Metadata in embedded photos: 1 (1 with GPS location)']);
+		expect(inspectOffice(scrubOffice(document('xl/workbook.xml')))).toEqual([]);
+		// Without the usual parts, nobody can say that nothing is hidden.
+		expect(said(inspectOffice(scrubOffice(document('book/main.xml'))))).toEqual(['– Files that can’t be checked: main.xml']);
 	});
 
 	it('keeps text on the page that shows a property', () => {
@@ -154,8 +286,23 @@ describe('office metadata', () => {
 		const endless = '<Relationship ' + 'Type="x/printerSettings" '.repeat(20_000) + '<absPath ' + 'url="x" '.repeat(20_000);
 		const text = strToU8(names.map((name) => `<${name} `.repeat(20_000)).join('') + endless);
 		const paths = ['xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'word/settings.xml', 'word/_rels/settings.xml.rels', 'customXml/item1.xml'];
+		const often = (tag: string) => strToU8(tag.repeat(400_000 / tag.length));
+		const parts = {
+			...Object.fromEntries(paths.map((path) => [path, text])),
+			'[Content_Types].xml': often('<Override '),
+			'_rels/.rels': often('<Relationship '),
+			'docProps/core.xml': often('<dc:creator>'),
+			'docProps/app.xml': often('<Company>'),
+			'docProps/custom.xml': often('<property '),
+			'docProps/thumbnail.png': new Uint8Array(1),
+			'xl/workbook1.xml': strToU8('<definedName ' + 'name="HTML_Name" '.repeat(20_000)),
+			'xl/comments1.xml': often('<author>'),
+			'word/people.xml': often('<w15:presenceInfo '),
+			'word/styles.xml': often('<w:rsids>'),
+			'ppt/changesInfos/changesInfo1.xml': strToU8(`<pc:chgData userId="${'a'.repeat(200_000)}"/>`)
+		};
 		const start = performance.now();
-		inspectOffice(scrubOffice(zipSync(Object.fromEntries(paths.map((path) => [path, text])))));
+		inspectOffice(scrubOffice(zipSync(parts)));
 		expect(performance.now() - start).toBeLessThan(5000);
 	});
 
@@ -178,9 +325,74 @@ describe('pdf metadata', () => {
 		return doc.save();
 	}
 
+	it('lists a history that nothing points at any more', async () => {
+		const doc = await PDFDocument.create({ updateMetadata: false });
+		doc.addPage();
+		doc.context.register(doc.context.stream('<x:xmpmeta>Priya K</x:xmpmeta>', { Type: 'Metadata', Subtype: 'XML' }));
+		const bytes = await doc.save();
+		expect((await inspectPdf(bytes, 'a.pdf')).map(({ label }) => label)).toEqual(['XMP metadata']);
+		expect(await inspectPdf(await scrubPdf(bytes, 'a.pdf'), 'a.pdf')).toEqual([]);
+	});
+
+	it('finds what the documents inside say about themselves', async () => {
+		const doc = await PDFDocument.create({ updateMetadata: false });
+		const { context } = doc;
+		const { node } = doc.addPage();
+		const about = (author: string) => ({ Author: PDFString.of(author), Title: PDFString.of(`${author}.doc`), CreationDate: PDFString.of('D:20260102030405Z') });
+		// Acrobat combined two documents. LaTeX put in a drawing. Another program noted a drawing's own beside it.
+		const part = (author: string) => context.register(context.obj({ S: 'Part', Info: context.register(context.obj(about(author))) }));
+		doc.catalog.set(PDFName.of('StructTreeRoot'), context.obj({ Type: 'StructTreeRoot', K: [part('Asha'), part('Ravi')] }));
+		const drawing = context.stream('0 0 9 9 re f', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 9, 9], 'PTEX.FileName': PDFString.of('./plots/priya.pdf'), 'PTEX.InfoDict': { ModDate: PDFString.of('Mon 5 Jan 2026') } });
+		node.set(PDFName.of('Resources'), context.obj({ XObject: { A: context.register(drawing) }, Properties: { MC0: context.register(context.obj(about('Meera'))) } }));
+		const bytes = await doc.save();
+		expect(said(await inspectPdf(bytes, 'a.pdf'))).toEqual(['Title: Meera.doc, Asha.doc, Ravi.doc', 'Author: Meera, Asha, Ravi', 'Created: 2026-01-02T03:04:05.000Z', 'Modified: Mon 5 Jan 2026', 'File path: ./plots/priya.pdf']);
+		const clean = await scrubPdf(bytes, 'a.pdf');
+		expect(await inspectPdf(clean, 'a.pdf')).toEqual([]);
+		const inside = await insidePdf(clean);
+		expect(inside).toContain('0 0 9 9 re f');
+		expect(inside).not.toMatch(/Asha|Ravi|Meera|priya|2026/);
+	});
+
+	it('names what stays', async () => {
+		const doc = await PDFDocument.create({ updateMetadata: false });
+		const { context } = doc;
+		const page = doc.addPage([600, 800]);
+		page.setCropBox(0, 0, 600, 400);
+		await doc.attach(new Uint8Array([1, 2, 3]), 'salaries.xlsx');
+		const text = PDFString.of;
+		const link = (to: Record<string, unknown>) => ({ Type: 'Annot', Subtype: 'Link', A: to });
+		page.node.set(
+			PDFName.of('Annots'),
+			context.obj([
+				{ Subtype: 'Text', Rect: [0, 0, 9, 9], T: text('Ravi'), M: text('D:20260304050607+05'), CreationDate: text('D:20260301'), Contents: text('See C:\\\\plans\\\\new.pdf') },
+				{ Subtype: 'Text', Rect: [0, 0, 9, 9], F: 2 },
+				link({ S: 'URI', URI: text('file:///C:/Users/priya/My%20plan.pdf\\000') }),
+				link({ S: 'URI', URI: text('https://example.com/a:b') }),
+				link({ S: 'GoToR', F: { UF: text('../notes.pdf') } }),
+				{ Subtype: 'Widget', FT: 'Sig', V: { Type: 'Sig', ByteRange: [0, 1, 2, 3], Name: text('Meera'), ContactInfo: text('meera@example.com') } }
+			] as never)
+		);
+		// A picture's colours can look like a path.
+		page.node.set(PDFName.of('Resources'), context.obj({ ColorSpace: { C: ['Indexed', 'DeviceRGB', 2, PDFHexString.of('005c5c61005c625c630164')] } }));
+		const layers = ['Shown', 'Draft'].map((name) => context.register(context.obj({ Type: 'OCG', Name: text(name) })));
+		doc.catalog.set(PDFName.of('OCProperties'), context.obj({ OCGs: layers, D: { OFF: [layers[1]!] } }));
+		doc.catalog.set(PDFName.of('OpenAction'), context.obj({ S: 'JavaScript', JS: text(`// C:\\\\x ${'a'.repeat(300_000)}`) }));
+		// Acrobat notes where a page came from.
+		doc.catalog.set(PDFName.of('SpiderInfo'), context.obj({ C: [text('file:///D:/web/a.htm')] }));
+		expect(said(await inspectPdf(await scrubPdf(await doc.save(), 'a.pdf'), 'a.pdf'))).toEqual([
+			'– Dates of comments and changes: 2026-03-01, 2026-03-04',
+			'– Hidden objects: 2',
+			'– Links to other files: C:/Users/priya/My plan.pdf, ../notes.pdf',
+			'– File path: D:/web/a.htm',
+			'– Cropped parts of pictures and pages: 1',
+			'– Digital signature (not valid after cleaning): Meera, meera@example.com',
+			'– Embedded files: salaries.xlsx'
+		]);
+	});
+
 	it('reports and removes the Info dictionary, XMP and comment authors', async () => {
 		const bytes = await makePdf();
-		const labels = (await inspectPdf(bytes, 'a.pdf')).map((f) => `${f.label}: ${f.value.split(' (')[0]}`);
+		const labels = said(await inspectPdf(bytes, 'a.pdf')).map((line) => line.split(' (')[0]!);
 		expect(labels).toEqual(expect.arrayContaining(['Title: Salary review', 'Author: Priya K', 'Made with: Writer 7', 'Comment authors: Ravi']));
 		expect(labels.some((l) => l.startsWith('XMP metadata'))).toBe(true);
 		const clean = await scrubPdf(bytes, 'a.pdf');
@@ -224,7 +436,7 @@ describe('pdf metadata', () => {
 		const bytes = await telltale();
 		const all = secrets(await insidePdf(bytes));
 		expect(all).toHaveLength(9);
-		expect(await inspectPdf(bytes, 'a.pdf')).toContainEqual({ label: 'Metadata in embedded photos', value: '4 (4 with GPS location)' });
+		expect(said(await inspectPdf(bytes, 'a.pdf'))).toContain('Metadata in embedded photos: 4 (4 with GPS location)');
 		const clean = await scrubPdf(bytes, 'a.pdf');
 		const left = await insidePdf(clean);
 		expect(left).not.toMatch(/Secret|Author|Acme|Exif/);
@@ -262,7 +474,7 @@ describe('scrub tool', () => {
 		expect(await inspectBytes(new Uint8Array(await out!.blob.arrayBuffer()), 'image/jpeg', 'trip.jpg')).toEqual([]);
 		expect(logs[0]).toBe('trip.jpg: removed GPS location, Camera');
 		const [doc] = await scrub([file('plan.docx', DOCX, makeDocx() as BlobPart)], {}, ctx());
-		expect(await inspectBytes(new Uint8Array(await doc!.blob.arrayBuffer()), DOCX, 'plan.docx')).toEqual([]);
+		expect(said(await inspectBytes(new Uint8Array(await doc!.blob.arrayBuffer()), DOCX, 'plan.docx'))).toEqual(['– Tracked changes: 1', '– Comments in the document: 1']);
 		await expect(scrub([file('x.txt', 'text/plain', 'hi')], {}, ctx())).rejects.toThrow(/isn’t a PDF/);
 	});
 });
@@ -333,7 +545,7 @@ describe('videos in a presentation', () => {
 			'media3.mov': recording(recording(0).length - 7)
 		};
 		const pptx = present(videos);
-		expect(inspectOffice(pptx)).toContainEqual({ label: WITH, value: '4 (3 with GPS location)' });
+		expect(said(inspectOffice(pptx))).toContain(`${WITH}: 4 (3 with GPS location)`);
 		const clean = scrubOffice(pptx);
 		expect(inspectOffice(clean)).toEqual([]);
 		const parts = unzipSync(clean);
@@ -410,7 +622,7 @@ describe('videos in a presentation', () => {
 			'apple.mov': recorded([], { media: sized('hoov', sized('mvhd', 'MADE') + sized('meta', 'com.apple.quicktime.location.ISO6709 +12.9716+077.5946/')) })
 		};
 		const pptx = present(videos);
-		expect(inspectOffice(pptx)).toEqual([{ label: WITH, value: '7 (7 with GPS location)' }]);
+		expect(said(inspectOffice(pptx))).toEqual([`${WITH}: 7 (7 with GPS location)`]);
 		const clean = scrubOffice(pptx);
 		expect(inspectOffice(clean)).toEqual([]);
 		const parts = Object.fromEntries(Object.entries(unzipSync(clean)).map(([path, data]) => [path.slice(path.lastIndexOf('/') + 1), Buffer.from(data)]));
@@ -464,7 +676,7 @@ describe('videos in a presentation', () => {
 		};
 		for (const [name, [before, stays]] of Object.entries(videos)) {
 			const clean = scrubOffice(present({ [name]: before }));
-			expect(inspectOffice(clean).map(({ label, value }) => `${label}: ${value}`), name).toEqual(stays === unknown ? [`${unknown}: ${name}`] : stays ? [stays] : []);
+			expect(said(inspectOffice(clean)), name).toEqual(stays === unknown ? [`– ${unknown}: ${name}`] : stays ? [stays] : []);
 			const after = Buffer.from(unzipSync(clean)[`ppt/media/${name}`]!);
 			const media = (data: Buffer) => data.subarray(data.indexOf('mdat'));
 			if (/camcorder|tesla|other/.test(name)) expect(await frames(after), name).toEqual(await frames(before));
@@ -486,19 +698,19 @@ describe('videos in a presentation', () => {
 			'ppt/embeddings/plan.vsdx': plan,
 			'ppt/embeddings/letter.odt': letter
 		});
-		const about = (bytes: Uint8Array) => Object.fromEntries(inspectOffice(bytes).map(({ label, value }) => [`${label}: ${value}`, 1]));
-		expect(Object.keys(about(talk))).toEqual(['Author: Priya K', 'Author: Ravi N', 'Metadata in embedded photos: 1 (1 with GPS location)', `${WITH}: 1 (1 with GPS location)`, 'Files that can’t be checked: media2.mp4, media3.wmv, media4.mp3, media5.avi, media6.heic +4']);
+		const kept = ['– Embedded files: Microsoft_Excel_Worksheet.xlsx', '– Files that can’t be checked: media2.mp4, media3.wmv, media4.mp3, media5.avi, media6.heic +4'];
+		expect(said(inspectOffice(talk))).toEqual(['Author: Priya K', 'Author: Ravi N', 'Metadata in embedded photos: 1 (1 with GPS location)', `${WITH}: 1 (1 with GPS location)`, ...kept]);
 		const logs: string[] = [];
 		const [out] = await scrub([file('talk.pptx', PPTX, talk as BlobPart)], {}, ctx(logs));
 		const clean = await bytes(out!);
-		expect(Object.keys(about(clean))).toEqual(['Files that can’t be checked: media2.mp4, media3.wmv, media4.mp3, media5.avi, media6.heic +4']);
+		expect(said(inspectOffice(clean))).toEqual(kept);
 		const embedded = (name: string) => unzipSync(clean)[`ppt/embeddings/${name}`]!;
 		expect(Buffer.from(embedded('letter.odt')).equals(Buffer.from(letter))).toBe(true);
 		expect(strFromU8(unzipSync(embedded('plan.vsdx'))['docProps/core.xml']!)).not.toContain('Ravi');
 		const inside = unzipSync(embedded('Microsoft_Excel_Worksheet.xlsx'));
 		expect(strFromU8(inside['docProps/core.xml']!)).not.toContain('Ravi');
 		expect(readMetadata(inside['xl/media/image1.jfif']!).gps).toBeUndefined();
-		const stays = 'talk.pptx: still contains Files that can’t be checked';
+		const stays = 'talk.pptx: still contains Embedded files, Files that can’t be checked';
 		expect(logs).toEqual(['talk.pptx: removed Author, Metadata in embedded photos, Metadata in embedded videos', stays]);
 		expect(renderMessage(out!.note!)).toBe(stays);
 	});

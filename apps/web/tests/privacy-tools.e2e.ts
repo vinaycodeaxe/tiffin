@@ -501,11 +501,13 @@ test(
 		await page.goto('tools/remove-hidden-metadata');
 		await page.locator('main input[type=file]').first().setInputFiles(workbook());
 		// On phones this is above the button, which moves if there is something to show.
-		await expect(page.getByRole('region', { name: 'Hidden metadata found' })).toContainText(
-			'Nothing hidden found'
-		);
+		const report = page.getByRole('region', { name: 'Hidden metadata found' });
+		await expect(report).toContainText('Stays in the file');
+		await expect(report).toContainText('HiddenSample, Other');
+		await expect(report).not.toContainText('Nothing hidden found');
 		await button(page, 'Remove hidden metadata').click();
 		const results = page.getByRole('region', { name: 'Results' });
+		await expect(results).toContainText(/still contains .*Hidden sheets/);
 		await openMore(results);
 		await expect(
 			results.getByRole('button', {
