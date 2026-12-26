@@ -996,7 +996,7 @@ test.describe('fail closed', () => {
 			link.href = location.pathname.replace('compress-video', 'screen-recording-redactor');
 			link.click();
 		});
-		await expect(guide(page)).toBeVisible();
+		await expect(button(page, 'Choose video')).toBeVisible();
 		await pick(page).setInputFiles(file(clip()));
 		await expect(page.getByText('Waiting for another task to finish…')).toBeVisible();
 		await button(page, 'Cancel').click();
