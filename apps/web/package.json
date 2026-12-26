@@ -13,7 +13,7 @@
 		"build": "pnpm run build:pages && node scripts/prune-packs.mjs && node scripts/write-offline.mjs && node scripts/write-swa-config.mjs",
 		"preview": "vite preview",
 		"serve": "node scripts/serve.mjs",
-		"deploy:cloudflare": "node scripts/write-host-files.mjs --release && wrangler deploy --no-autoconfig",
+		"deploy:cloudflare": "node scripts/write-host-files.mjs --release && node scripts/page-dates.mjs && wrangler deploy --no-autoconfig",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p src/service-worker/tsconfig.json && node scripts/messages.mjs --check",
 		"messages": "node scripts/messages.mjs",
