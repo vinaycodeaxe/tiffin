@@ -494,8 +494,8 @@ export const voiceRecorder = defineTool({
 	params: [],
 	seo: {
 		title: 'Voice recorder — record audio online with your mic',
-		answer: 'Record a voice memo, a lecture or a song with the microphone of your phone or computer. The recording stays on your device until you save it.',
-		steps: ['Press Start recording and allow the microphone.', 'Pause whenever you like, then stop and listen.', 'Download the recording, or send it on to be trimmed, converted or transcribed.'],
+		answer: 'Record a voice memo, a lecture or a song with the microphone of your phone or computer. The recording stays on your device.',
+		steps: ['Press Start voice recording and allow the microphone.', 'Pause whenever you like, then stop and listen.', 'Download the recording, or send it on to be trimmed, converted or transcribed.'],
 		limits: ['It’s saved as M4A or WebM, whichever your browser records. For an MP3, convert it afterwards.', 'A recording is kept in memory until you download it, so save long ones soon.']
 	}
 });
