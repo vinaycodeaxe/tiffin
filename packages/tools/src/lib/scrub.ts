@@ -118,7 +118,11 @@ const EMPTY_CHOICE = /<mc:AlternateContent\b[^<>]*>\s*<mc:Choice\b[^<>]*>\s*<\/m
 const LINK = /<(?:\w+:)?Relationship\b[^<>]*>(?:\s*<\/(?:\w+:)?Relationship>)?/g;
 /** From a part to its printer, and to the template that Word made it from. */
 const LINK_TYPE = /\sType="[^"]*\/(printerSettings|attachedTemplate)"/;
-const LINK_IN_WORD = /<(?:\w+:)?(printerSettings|attachedTemplate)\b[^<>]*>(?:\s*<\/(?:\w+:)?\1>)?/g;
+/** The last one makes Word take over the template's styles. Without this template, that could be any other's. */
+const LINK_IN_WORD = /<(?:\w+:)?(printerSettings|attachedTemplate|linkStyles)\b[^<>]*>(?:\s*<\/(?:\w+:)?\1>)?/g;
+/** Text that shows a property, such as the title on a cover page. */
+const BINDING = /<(?:\w+:)?dataBinding\b[^<>]*>(?:\s*<\/(?:\w+:)?dataBinding>)?/g;
+const TO_PROPERTY = /xpath="[^"]*(?:coreProperties|documentManagement|LongProperties|[:/]Properties)\b/;
 const PAGE_SETUP = /<(?:\w+:)?pageSetup\b[^<>]*>/g;
 const PRINTER = /^(?:word|xl|ppt)\/(?:.+\/)?printerSettings\d*\.bin$/i;
 const CUSTOM_XML = /^customXml\/item\d*\.xml$/;
@@ -335,6 +339,8 @@ export function scrubOffice(bytes: Uint8Array, left = budget()): Uint8Array {
 			.replace(/\sw:date="[^"]*"/g, '');
 		if (path.startsWith('word/')) {
 			xml = xml.replace(/\sw:rsid\w*="[0-9A-Fa-f]*"/g, '').replace(/<w:rsids>[\s\S]*?<\/w:rsids>/g, '').replace(LINK_IN_WORD, '');
+			// Word could empty it with the property. It stays as it is without the link. “Inspect Document” in Word does the same.
+			xml = xml.replace(BINDING, (tag) => (TO_PROPERTY.test(tag) ? '' : tag));
 			if (path === 'word/people.xml') xml = xml.replace(/(\s)w15:author="[^"]*"/g, `$1w15:author="${PLACEHOLDER}"`).replace(/<w15:presenceInfo\b[^>]*\/>/g, '');
 		}
 		if (WORKBOOK.test(path)) xml = xml.replace(FOLDER, '').replace(EMPTY_CHOICE, '');

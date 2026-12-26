@@ -109,7 +109,7 @@ describe('office metadata', () => {
 		]);
 		const letter = document({
 			'word/document.xml': '<w:document/>',
-			'word/settings.xml': '<w:settings><w:attachedTemplate r:id="rId1"/><w:zoom w:percent="100"/></w:settings>',
+			'word/settings.xml': '<w:settings><w:attachedTemplate r:id="rId1"/><w:linkStyles/><w:zoom w:percent="100"/></w:settings>',
 			'word/_rels/settings.xml.rels': `<Relationships>${link('rId1', 'attachedTemplate', 'file:///C:\\Users\\priya\\Offer.dotx')}</Relationships>`
 		});
 		expect(inspectOffice(letter)).toEqual([{ label: 'File path', value: 'C:\\Users\\priya\\Offer.dotx' }]);
@@ -135,8 +135,22 @@ describe('office metadata', () => {
 		expect(strFromU8(unzipSync(scrubOffice(binary))['xl/worksheets/_rels/sheet1.xml.rels']!)).toBe(strFromU8(parts['xl/worksheets/_rels/sheet1.xml.rels']!));
 	});
 
+	it('keeps text on the page that shows a property', () => {
+		const shows = (path: string, text: string) => `<w:sdt><w:sdtPr><w:alias w:val="x"/>${path && `<w:dataBinding w:prefixMappings="xmlns:ns0='x/properties'" w:xpath="${path}" w:storeItemID="{x}"/>`}<w:text/></w:sdtPr><w:sdtContent><w:t>${text}</w:t></w:sdtContent></w:sdt>`;
+		const page = (link: (path: string) => string) =>
+			[
+				shows(link('/ns1:coreProperties[1]/ns0:title[1]'), 'Offer'),
+				shows(link('/ns0:Properties[1]/ns0:Company[1]'), 'Acme'),
+				shows(link('/ns0:properties[1]/documentManagement[1]/ns3:Client[1]'), 'Priya S'),
+				// This part of the document stays.
+				shows('/ns0:CoverPageProperties[1]/ns0:PublishDate[1]', 'May 2026')
+			].join('');
+		const clean = unzipSync(scrubOffice(zipSync({ 'word/document.xml': strToU8(page((path) => path)) })));
+		expect(strFromU8(clean['word/document.xml']!)).toBe(page(() => ''));
+	});
+
 	it('isn’t kept busy by a small file made for that', () => {
-		const names = ['Relationship', 'x:absPath', 'mc:AlternateContent', 'pageSetup', 'w:attachedTemplate', 'documentManagement', 'LongProperties'];
+		const names = ['Relationship', 'x:absPath', 'mc:AlternateContent', 'pageSetup', 'w:attachedTemplate', 'w:dataBinding', 'documentManagement', 'LongProperties'];
 		const endless = '<Relationship ' + 'Type="x/printerSettings" '.repeat(20_000) + '<absPath ' + 'url="x" '.repeat(20_000);
 		const text = strToU8(names.map((name) => `<${name} `.repeat(20_000)).join('') + endless);
 		const paths = ['xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'word/settings.xml', 'word/_rels/settings.xml.rels', 'customXml/item1.xml'];
