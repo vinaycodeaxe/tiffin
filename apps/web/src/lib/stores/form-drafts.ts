@@ -18,8 +18,8 @@ export interface Held {
 
 export interface Draft extends Held {
 	/**
-	 * As in a saved file (work-file.ts), and empty while the form is. A draft without text is only the choice to keep
-	 * one. It's stored so that erasing everything ends it in every tab.
+	 * As in a saved file (work-file.ts), and empty while the form is. A draft without text is only there so that
+	 * erasing everything ends it in every open tab. On the next visit nobody has asked for it.
 	 */
 	text: string;
 }

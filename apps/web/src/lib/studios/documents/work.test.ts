@@ -297,21 +297,33 @@ it('works without browser storage, and says so when a draft is asked for', () =>
 	expect(work.error).toBe('');
 	type(work, 'Asha');
 	work.keepDraft(true, never);
-	expect([work.draft, work.unsaved]).toEqual(['failed', true]);
-	expect(renderMessage(work.error)).toContain('Storage unavailable');
+	expect([work.draft, work.unsaved]).toEqual(['off', true]);
+	expect(renderMessage(work.notice)).toContain('Storage unavailable');
 });
 
-it('says when there is no room for a draft, and tries again after the next change', () => {
+it('says when there is no room for a draft, and tries again only for one that has begun', () => {
 	const work = open();
 	type(work, 'Asha');
 	full = true;
 	work.keepDraft(true, never);
-	expect([work.draft, work.unsaved]).toEqual(['failed', true]);
-	expect(work.error).toBeTruthy();
+	expect([work.draft, work.unsaved]).toEqual(['off', true]);
+	expect(renderMessage(work.notice)).toContain('no room');
+	// Making room, as “Erase everything” does, isn't asking for a draft.
 	full = false;
 	type(work, 'Asha V');
 	vi.runAllTimers();
-	expect([work.draft, work.error]).toEqual(['saved', '']);
+	expect(savedDrafts()).toEqual([]);
+
+	work.keepDraft(true, never);
+	expect([work.draft, work.notice]).toEqual(['saved', '']);
+	full = true;
+	type(work, 'Asha Verma');
+	vi.runAllTimers();
+	expect([work.draft, work.unsaved, !!work.error]).toEqual(['failed', true, true]);
+	full = false;
+	type(work, 'Asha K. Verma');
+	vi.runAllTimers();
+	expect([work.draft, work.error, open().now.name]).toEqual(['saved', '', 'Asha K. Verma']);
 });
 
 it('doesn’t take work for saved that the draft had no room for, also after the next page', () => {
@@ -345,10 +357,14 @@ it('stops keeping a draft in every tab when everything is erased, even while the
 	vi.runAllTimers();
 	expect(savedDrafts()).toEqual([]);
 
-	// Until then the choice stays, also for the next visit and the other tab.
+	// It goes on in another tab where that's chosen too, but not on the next visit, which may be someone else's.
 	mine.clear();
 	mine.keepDraft(true, never);
-	expect(open().draft).toBe('saved');
+	expect(mine.draft).toBe('saved');
+	const next = open();
+	type(next, 'Meera');
+	vi.runAllTimers();
+	expect([next.draft, next.unsaved, savedDrafts()]).toEqual(['off', true, []]);
 	type(other, 'Ravi');
 	other.keepDraft(true, never);
 	tell(mine);
