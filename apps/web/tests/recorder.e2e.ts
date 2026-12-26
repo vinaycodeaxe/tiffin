@@ -111,6 +111,25 @@ test('records the camera and hands the recording to another tool @smoke', async 
 	await expect(page.getByRole('listitem').filter({ hasText: 'Shelf' })).toContainText('(0,');
 });
 
+test('the voice recorder records only sound', async ({ page }) => {
+	await page.goto('tools/voice-recorder');
+	const canRecord = await page.evaluate(() => typeof MediaRecorder !== 'undefined');
+	test.skip(!canRecord, 'Some builds (Playwright’s Linux WebKit) have no MediaRecorder');
+	await expect(page.getByRole('radio')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Start voice recording' }).click();
+	await expect(page.getByRole('timer')).toContainText('0:01');
+	await page.getByRole('button', { name: 'Stop' }).click();
+	const recording = page.getByRole('region', { name: 'Result' });
+	await expect(recording.locator('audio')).toBeVisible();
+	await expect(recording.locator('video')).toHaveCount(0);
+	const [file] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download', exact: true }).click()
+	]);
+	expect(file.suggestedFilename()).toMatch(/\.(?:m4a|webm)$/);
+	expect((await downloaded(file)).length).toBeGreaterThan(1000);
+});
+
 test('opens the camera and captures one PNG only on separate requests, then releases it', async ({
 	page
 }) => {
