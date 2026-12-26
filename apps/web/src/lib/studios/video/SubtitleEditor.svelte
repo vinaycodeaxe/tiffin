@@ -32,6 +32,7 @@
 		type SubtitleFormat
 	} from '@tiffin/tools/lib/subtitle-edit';
 	import { fileError } from '#lib/files.js';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -475,6 +476,7 @@
 			onfiles={(files: File[]) => void open(files.map(picked))}
 			onreject={fail}
 			onsample={sample}
+			next={() => list}
 		>
 			{#snippet alternate()}
 				<Button size="lg" icon="plus" onclick={start}>{tr('Start new subtitles')}</Button>
@@ -531,7 +533,15 @@
 				<section class="card panel lines" aria-label={tr('Lines')}>
 					<div class="row between">
 						<h2>{tr('Lines ({count})', { count: cues.length })}</h2>
-						<Button size="sm" variant="ghost" icon="x" onclick={clear}>
+						<Button
+							size="sm"
+							variant="ghost"
+							icon="x"
+							onclick={() => {
+								clear();
+								void focusFile();
+							}}
+						>
 							{tr('Close subtitles')}
 						</Button>
 					</div>

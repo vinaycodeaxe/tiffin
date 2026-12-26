@@ -10,6 +10,7 @@
 		specimenWidth
 	} from '@tiffin/tools/lib/font-specimen';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
+	import { firstButton, focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { context, problem, type Intake } from '../publishing/stills.svelte.js';
@@ -32,6 +33,7 @@
 	let size = $state(44);
 	let rtl = $state(false);
 	let serial = 0;
+	let scripts = $state<HTMLElement>();
 
 	function clear() {
 		job?.abort();
@@ -118,7 +120,7 @@
 </script>
 
 <Workspace>
-	{#if !job && fonts.length < 2}
+	{#if fonts.length < 2}
 		<DropZone
 			{accept}
 			paste
@@ -127,6 +129,7 @@
 			hint={tr('Local TTF, OTF, WOFF or WOFF2 · 8 MB each')}
 			onfiles={add}
 			onreject={(message: string) => (error = message)}
+			next={() => firstButton(scripts)}
 		/>
 	{/if}
 	{#if fonts.length || job || error}
@@ -140,7 +143,13 @@
 							? tr('Font A loaded')
 							: ''}
 			</span>
-			<Button onclick={clear} icon="trash">
+			<Button
+				icon="trash"
+				onclick={() => {
+					clear();
+					void focusFile();
+				}}
+			>
 				{job ? tr('Cancel and clear') : tr('Clear fonts and sample')}
 			</Button>
 		</div>
@@ -154,7 +163,7 @@
 	{#if fonts.length && !job}
 		<section class="card panel" aria-label={tr('Specimen settings')}>
 			<h2>{tr('Try a script or type your own')}</h2>
-			<div class="row">
+			<div class="row" bind:this={scripts}>
 				{#each samples as sample (sample.label)}
 					<Button
 						size="sm"

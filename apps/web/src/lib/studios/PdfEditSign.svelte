@@ -19,6 +19,7 @@
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
 	import DropZone from '#lib/ui/DropZone.svelte';
+	import { firstButton, focusFile, holdFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import SignaturePad from './SignaturePad.svelte';
@@ -58,6 +59,8 @@
 	let padOpen = $state(false);
 	let password = $state('');
 	let needPassword = $state(false);
+	let toolbar = $state<HTMLElement>();
+	let unlock = $state<HTMLElement>();
 	let passwordError = $state<UiMessage | null>(null);
 	let loading = $state(false);
 	let saving = $state(false);
@@ -152,6 +155,7 @@
 		fields = [];
 		items = [];
 		needPassword = false;
+		void focusFile();
 	}
 
 	// Rendering: pages render when they scroll near the viewport.
@@ -546,6 +550,7 @@
 		hint={tr(
 			'Fill form fields, type text, tick boxes and add your signature — the file never leaves this device'
 		)}
+		next={() => firstButton(toolbar) ?? unlock?.querySelector('input')}
 	/>
 	{#if loading}<p class="muted center">{tr('Opening…')}</p>{/if}
 	{#if error}<p class="err" role="alert">
@@ -553,7 +558,12 @@
 			{tr(error)}
 		</p>{/if}
 {:else if needPassword}
-	<form class="card unlock" onsubmit={(e) => (e.preventDefault(), file && open(file, password))}>
+	<form
+		class="card unlock"
+		bind:this={unlock}
+		{@attach holdFocus(() => firstButton(toolbar))}
+		onsubmit={(e) => (e.preventDefault(), file && open(file, password))}
+	>
 		<Icon name="lock" size={24} />
 		<h2>{tr('“{name}” is password-protected', { name: file.name })}</h2>
 		<label class="field">
@@ -575,7 +585,7 @@
 	</form>
 {:else}
 	<div class="editor">
-		<div class="toolbar card" role="toolbar" aria-label={tr('Editing tools')}>
+		<div class="toolbar card" role="toolbar" aria-label={tr('Editing tools')} bind:this={toolbar}>
 			<div class="tools">
 				{#each TOOLS as t (t.id)}
 					<button

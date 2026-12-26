@@ -4,6 +4,7 @@
 	import { readListFile, readRows, rowsText, type Separator } from '@tiffin/tools/lib/list-table';
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { fileError } from '#lib/files.js';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { picked } from '../file-selection.js';
@@ -133,7 +134,16 @@
 </label>
 {#if text}
 	<div class="row">
-		<Button variant="ghost" icon="x" onclick={() => start('')}>{tr('Clear list')}</Button>
+		<Button
+			variant="ghost"
+			icon="x"
+			onclick={() => {
+				start('');
+				void focusFile();
+			}}
+		>
+			{tr('Clear list')}
+		</Button>
 	</div>
 {/if}
 {#if error}

@@ -6,6 +6,7 @@
 	import { optimiseGeometry, svgBytes } from '@tiffin/tools/lib/static-svg';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { makeFile, throwIfAborted } from '@tiffin/tools/lib/util';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { previewUrl } from '../applicants/pdf.js';
 	import PrivateDownload from '../PrivateDownload.svelte';
@@ -143,6 +144,7 @@
 					onclick={() => {
 						reset();
 						started = false;
+						void focusFile();
 					}}
 				>
 					{tr('Clear SVG')}

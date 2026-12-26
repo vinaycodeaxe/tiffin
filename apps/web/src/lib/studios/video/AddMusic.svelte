@@ -13,6 +13,7 @@
 		type MusicSettings
 	} from '@tiffin/tools/lib/music-settings';
 	import { getDevice } from '#lib/engine/executor.js';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import Workspace from '../publishing/Workspace.svelte';
@@ -109,6 +110,7 @@
 	async function sample() {
 		const files = await job.run([], { action: 'sample' }, uiLabel('Making the sample…'));
 		if (files) await open(files);
+		void focusFile();
 	}
 
 	async function run() {

@@ -6,6 +6,7 @@
 	import type { RepairReport } from '@tiffin/tools/lib/pdf-repair';
 	import { getDevice } from '#lib/engine/executor.js';
 	import { loadFailure } from '#lib/offline.js';
+	import { firstButton, holdFocus } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { fileError } from './applicants/pdf';
@@ -75,6 +76,13 @@
 		});
 	});
 
+	let working = $state<HTMLElement>();
+	let unlock = $state<HTMLElement>();
+	let outcome = $state<HTMLElement>();
+	/** Where the keyboard goes when “Cancel” goes away with the progress. */
+	const done = () =>
+		outcome ?? unlock?.querySelector('input') ?? firstButton(document.querySelector('main .drop'));
+
 	function stop() {
 		worker?.terminate();
 		worker = undefined;
@@ -117,6 +125,7 @@
 		error = '';
 		const lost = (loaded: boolean) => {
 			stop();
+			source = undefined;
 			if (!loaded) error = loadFailure().description;
 			else
 				error = uiLabel(
@@ -144,6 +153,8 @@
 			if ('error' in data) {
 				locked = data.locked;
 				error = data.error;
+				// Without a password to try, only another file helps.
+				if (!locked) source = undefined;
 				return;
 			}
 			locked = false;
@@ -189,6 +200,7 @@
 			accept={['application/pdf', '.pdf']}
 			onfile={choose}
 			onreject={(message: string) => clear(message)}
+			next={() => firstButton(working)}
 		>
 			{#snippet alternate()}
 				<Button size="lg" icon="play" onclick={example}>{tr('Try a damaged sample')}</Button>
@@ -199,7 +211,7 @@
 	{/if}
 
 	{#if busy}
-		<div class="working">
+		<div class="working" bind:this={working} {@attach holdFocus(done)}>
 			<progress value={progress} max="1" aria-label={tr('Repair progress')}></progress>
 			<p role="status">{tr(step)}</p>
 			<Button onclick={() => clear(uiLabel('Cancelled. Nothing was saved.'))}>
@@ -212,6 +224,7 @@
 	{#if locked && source}
 		<form
 			class="unlock"
+			bind:this={unlock}
 			onsubmit={(e) => {
 				e.preventDefault();
 				start();
@@ -230,7 +243,7 @@
 	{#if report && copy}
 		<div class="outcome" class:good role="status">
 			<Icon name={good ? 'circle-check' : 'triangle-exclamation-point'} size={20} />
-			<h2>{tr(headline)}</h2>
+			<h2 tabindex="-1" bind:this={outcome}>{tr(headline)}</h2>
 		</div>
 		{#if report.outcome !== 'healthy'}
 			<dl class="readings" style:--reading="7rem">

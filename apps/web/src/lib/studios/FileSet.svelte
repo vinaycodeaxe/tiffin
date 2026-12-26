@@ -5,6 +5,7 @@
 	import { onMount, type Snippet } from 'svelte';
 
 	import type { SelectedFile } from '@tiffin/tools/lib/file-set';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { picked, readSelection } from './file-selection';
@@ -164,7 +165,15 @@
 			</Button>
 		{/if}
 		{#if files.length || skipped.length || status}
-			<Button icon="x" onclick={clear}>{tr('Clear')}</Button>
+			<Button
+				icon="x"
+				onclick={() => {
+					clear();
+					void focusFile();
+				}}
+			>
+				{tr('Clear')}
+			</Button>
 		{/if}
 	</div>
 	{#if skipped.length}

@@ -587,6 +587,17 @@ test('rotates then mirrors a clip, and joins different shapes with a shorter sid
 	expect(joined.frames.find((f) => f.at > 1.5)!.pixels[0]!.max).toBeGreaterThan(80);
 });
 
+test('the keyboard waits while a video opens, then is on its button', async ({ page }) => {
+	await page.goto('tools/video-speed-editor');
+	const [chooser] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		button(page, 'Choose video').press('Enter')
+	]);
+	await chooser.setFiles(file(clip()));
+	await expect(button(page, 'Replace video').or(alert(page))).toBeVisible();
+	await expect(button(page, 'Replace video')).toBeFocused();
+});
+
 test('burns a pointer-drawn cover in upright coordinates on a rotated MP4', async ({ page }) => {
 	await page.goto(redactor);
 	const supported = await page.evaluate(

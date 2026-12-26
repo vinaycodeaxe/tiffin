@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { uiLabel } from '@tiffin/core';
 	import { tr } from '#lib/i18n/messages.svelte.js';
-	import { keepFocus } from '#lib/focus.js';
+	import { holdFocus } from '#lib/focus.js';
 	import { keys } from '#lib/keys.svelte.js';
 	import type { Snippet } from 'svelte';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -29,6 +29,8 @@
 		main?: boolean;
 		/** Offers “Try a sample” next to it. */
 		onsample?: () => void;
+		/** Where the keyboard goes when this area goes away, once there's a file. */
+		next?: () => HTMLElement | null | undefined;
 		/** Folder-aware studios need the original entries, including read errors. */
 		ontransfer?: (data: DataTransfer) => void;
 		/** Custom drop surface with the same file picker, drag and paste handling. */
@@ -50,6 +52,7 @@
 		action,
 		main,
 		onsample,
+		next,
 		ontransfer,
 		children,
 		alternate
@@ -65,13 +68,6 @@
 	let plop = $state(false);
 	let depth = 0;
 	let input: HTMLInputElement | undefined = $state();
-	let zone: HTMLElement | undefined = $state();
-
-	// The button is often another one once there's a file. Keep the keyboard on it.
-	$effect.pre(() => {
-		void [variant, children, alternate, onsample];
-		if (zone?.contains(document.activeElement)) void keepFocus(() => zone?.querySelector('button'));
-	});
 
 	const acceptAttr = $derived(accept.filter((a) => a !== '*/*').join(','));
 	const choose = () => {
@@ -191,7 +187,7 @@
 		if (!depth) over = false;
 	}}
 	{ondrop}
-	bind:this={zone}
+	{@attach holdFocus(next)}
 >
 	{#if children}
 		{@render children(choose)}

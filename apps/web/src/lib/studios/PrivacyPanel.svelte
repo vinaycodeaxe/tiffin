@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import type { Snippet } from 'svelte';
+	import { focusFile } from '#lib/focus.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 
@@ -14,13 +15,18 @@
 		onclear?: () => void;
 		children: Snippet;
 	} = $props();
+
+	function clear() {
+		onclear?.();
+		void focusFile();
+	}
 </script>
 
 <section class="card review" aria-label={label}>
 	<header>
 		<span><Icon name="shield" size={16} /> {tr('Not saved to shelf')}</span>
 		{#if onclear}
-			<Button size="sm" variant="ghost" icon="trash" onclick={onclear}>{tr('Clear')}</Button>
+			<Button size="sm" variant="ghost" icon="trash" onclick={clear}>{tr('Clear')}</Button>
 		{/if}
 	</header>
 	{@render children()}
