@@ -463,7 +463,7 @@ test.describe('AI assistants of browsers', () => {
 					address: `${address}#mode=target&targetKB=50`,
 					settings: { mode: 'target', targetKB: 50 },
 					ignored: ['format'],
-					next: expect.stringMatching(/stays on their device/) as string
+					next: expect.stringMatching(/stays on their device/)
 				});
 				await expect(page).toHaveURL(`${address}#mode=target&targetKB=50`);
 				await expect(size(page, '50 KB')).toBeChecked();
