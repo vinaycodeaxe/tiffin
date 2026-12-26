@@ -251,7 +251,7 @@
 	{:else}
 		<div class="task-actions">
 			<Button
-				variant={report ? 'secondary' : 'primary'}
+				variant={report?.manifest ? 'secondary' : 'primary'}
 				disabled={!files.length || (mode === 'verify' && !manifest)}
 				onclick={run}
 			>

@@ -775,6 +775,23 @@ test('the keyboard follows a file as it opens, and goes back to the file button 
 	await expect(button('Choose files')).toBeFocused();
 });
 
+test('while a tool needs another file, adding it is the main step', async ({ page }) => {
+	const image = pngFile('flower.png', makePng(64, 48));
+	const csv = { name: 'roses.csv', mimeType: 'text/csv', buffer: Buffer.from('name\nrose') };
+	const broken = { name: 'broken.har', mimeType: 'application/json', buffer: Buffer.from('{') };
+	for (const [slug, file, name] of [
+		['duplicate-file-finder', image, 'Add files'],
+		['images-to-gif', image, 'Choose files'],
+		['merge-spreadsheets', csv, 'Choose files'],
+		['har-cleaner', broken, 'Choose files']
+	] as const) {
+		await page.goto(`tools/${slug}`);
+		await page.locator('main .drop input[type=file]').setInputFiles(file);
+		await expect(page.locator('main .drop.compact')).toBeVisible();
+		await expect(page.locator('main .btn.primary:enabled')).toHaveText([name]);
+	}
+});
+
 test.describe('on a touch screen', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 

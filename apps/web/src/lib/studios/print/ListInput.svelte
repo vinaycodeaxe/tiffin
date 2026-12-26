@@ -132,7 +132,7 @@
 		}}
 		oninput={() => (status = '')}></textarea>
 </label>
-{#if text}
+{#if text || started}
 	<div class="row">
 		<Button
 			variant="ghost"

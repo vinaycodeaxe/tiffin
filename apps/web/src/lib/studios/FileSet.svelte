@@ -13,11 +13,14 @@
 	let {
 		takeFiles,
 		limit,
+		least = 1,
 		onreset,
 		children
 	}: {
 		takeFiles: () => TFile[];
 		limit: number;
+		/** How many files the tool needs. Until then, adding more is the main step. */
+		least?: number;
 		onreset?: (clear: boolean) => void;
 		children: Snippet<[files: SelectedFile[], incomplete: boolean]>;
 	} = $props();
@@ -100,7 +103,12 @@
 
 {#snippet row(choose: () => void)}
 	<div class="row picker">
-		<Button icon="files" onclick={choose} disabled={!!job || files.length >= limit}>
+		<Button
+			icon="files"
+			variant={files.length && files.length < least ? 'primary' : 'secondary'}
+			onclick={choose}
+			disabled={!!job || files.length >= limit}
+		>
 			{files.length ? tr('Add files') : tr('Choose files')}
 		</Button>
 		{@render folders()}

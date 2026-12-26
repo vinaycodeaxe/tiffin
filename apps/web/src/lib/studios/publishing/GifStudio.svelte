@@ -160,6 +160,7 @@
 				{accept}
 				paste
 				variant={frames.length ? 'compact' : 'hero'}
+				main={frames.length < 2}
 				title={frames.length ? tr('Add more stills') : tr('Add images')}
 				hint={tr('2–{maxGifFrames} frames · {gifMB} MB combined', { maxGifFrames, gifMB })}
 				onfiles={append}

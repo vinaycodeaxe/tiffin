@@ -137,6 +137,7 @@
 			<EventTable
 				{worker}
 				{take}
+				main={!events.length}
 				onadd={(list: CalendarEvent[]) => add(list)}
 				ontemplate={(template: TFile) => downloads.save(template)}
 			/>

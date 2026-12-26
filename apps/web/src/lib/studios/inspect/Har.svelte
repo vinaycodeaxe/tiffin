@@ -150,6 +150,7 @@
 	<PrivateFile
 		{takeFiles}
 		variant={source ? 'compact' : 'hero'}
+		main={!source || !!error}
 		title={source ? tr('Choose another file') : tr('Add a {formats} file', { formats: 'HAR' })}
 		hint={tr('Up to {limit}. Nothing is uploaded or saved.', { limit: formatBytes(HAR_LIMIT) })}
 		accept={['.har', '.json', 'application/har+json', 'application/json']}

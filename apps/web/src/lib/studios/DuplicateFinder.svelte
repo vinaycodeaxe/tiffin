@@ -55,7 +55,7 @@
 	}
 </script>
 
-<FileSet {takeFiles} limit={maxFiles} onreset={reset}>
+<FileSet {takeFiles} limit={maxFiles} least={2} onreset={reset}>
 	{#snippet children(files: SelectedFile[], incomplete: boolean)}
 		<p>
 			{tr(

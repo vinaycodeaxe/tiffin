@@ -320,7 +320,7 @@
 >
 	<DropZone
 		variant={started ? 'compact' : 'hero'}
-		main={!text && !items.length}
+		main={!items.length}
 		title={started ? tr('Choose another file') : tr('Add certificate files')}
 		hint={tr('.pem, .crt, .cer, .der, .csr or .p7b, up to 2 MB. No website is contacted.')}
 		accept={['.pem', '.crt', '.cer', '.der', '.csr', '.req', '.p7b', '.p7c', '.txt']}
