@@ -1,0 +1,482 @@
+/**
+ * Hindi typed in Kruti Dev 010, a font that draws Devanagari on the codes of Latin letters, and back again.
+ *
+ * What each code draws was read off the font itself, in all four cuts, and compared with SIL's KrutiDev010.map (MIT,
+ * github.com/silnrsi/wsresources). DevLys 010 has the same layout. test/krutidev.test.ts holds the whole table.
+ */
+import { graphemes } from './wrap';
+
+const HALANT = '\u094d';
+const NUKTA = '\u093c';
+const LOW_R = `${HALANT}र`;
+const REPH = `र${HALANT}`;
+const ZWNJ = '\u200c';
+const ZWJ = '\u200d';
+
+/** A bit of the result, and which characters of the source it comes from. */
+export interface Piece {
+	from: number;
+	to: number;
+	text: string;
+}
+
+export interface Converted {
+	pieces: Piece[];
+	/** Characters the other side has no equivalent for, kept as they are, with how often they occur. */
+	unknown: Map<string, number>;
+	/** Words where a curly quote was read as श or ष from the letters around it. */
+	guesses: string[];
+	/** Words that make no sense as Kruti Dev, so they may be English. */
+	latin: string[];
+}
+
+export const textOf = ({ pieces }: Pick<Converted, 'pieces'>): string => pieces.map((p) => p.text).join('');
+
+// ── What the font draws ────────────────────────────────────────────────────
+
+/** Glyphs that draw what simpler keys draw together, or that the font has twice. The rest only sees the simple keys. */
+const SAME: Record<string, string> = {
+	'#': 'jq', ':': 'jw', ')': 'n~/k', '=': 'rz', J: "'kz", K: 'T¥', '{': 'D"', '|': 'n~;', '}': 'n~o',
+	'‚': 'kW', '–': 'n`', '—': 'd`', '˜': 'n~Hk', '™': 'UU', '›': 'SZa', Ÿ: 'RR', '¢': 's', '£': '[kz', '§': '¤', '¨': 'ks', '©': 'kS', ª: 'z', '«': 'rz~',
+	'®': 'ks', '±': 'Za', '´': '¥', Á: 'iz', Ã: 'bZ', Ä: '?k', Æ: 'fZ', Ç: 'fa', È: 'ha', É: 'fZa', Ê: 'hZ', Ë: '/', Ì: 'n~n', Í: 'V~V', Î: 'V~B', Ï: 'M~M',
+	Ñ: 'd`', Ò: 'Hk', Ó: '~;', Ô: 'M~<', Ø: 'dz', Ù: 'RR', Ü: "'", Ý: 'Qz', à: 'ºu', á: 'º;', â: 'g`', ã: 'ºe', ä: 'Dr', æ: 'nz', ç: 'iz', è: '/',
+	é: 'Uu', ê: 'V~V', ë: 'V~B', ì: 'M~M', í: 'n~n', î: '~;', ï: 'M~<', ð: 'B~B', ó: 'Lrz', ô: 'Dd', õ: 'SZa', ö: 'n~Hk', '÷': 'Ö', ù: 'n~e',
+	// Not in Windows’ character set, so only files from elsewhere have it.
+	'\x90': 'Hk'
+};
+
+const WHOLE: Record<string, string> = {
+	d: 'क', x: 'ग', '³': 'ङ', p: 'च', N: 'छ', t: 'ज', '>': 'झ', '¥': 'ञ', V: 'ट', B: 'ठ', M: 'ड', '<': 'ढ', r: 'त', n: 'द', u: 'न', i: 'प', Q: 'फ', c: 'ब',
+	e: 'म', ';': 'य', j: 'र', y: 'ल', G: 'ळ', o: 'व', l: 'स', g: 'ह'
+};
+/** Drawn without the bar that ends them. They join the next letter, and a bar (k) makes them whole. */
+const HALF: Record<string, string> = {
+	D: 'क', '[': 'ख', X: 'ग', '?': 'घ', P: 'च', T: 'ज', Ö: 'झ', '.': 'ण', R: 'त', F: 'थ', '/': 'ध', U: 'न', I: 'प', '¶': 'फ', C: 'ब', H: 'भ', E: 'म', '¸': 'य',
+	Ú: 'र', Y: 'ल', O: 'व', "'": 'श', '"': 'ष', L: 'स', º: 'ह'
+};
+const VOWELS: Record<string, string> = { v: 'अ', b: 'इ', m: 'उ', Å: 'ऊ', _: 'ऋ', ',': 'ए' };
+/** Keys that turn a vowel into another one. */
+const GROWS: Record<string, Record<string, string>> = {
+	अ: { k: 'आ', W: 'ॲ' }, आ: { k: 'आ', s: 'ओ', S: 'औ', W: 'ऑ' }, इ: { Z: 'ई' }, ई: { Z: 'ई' }, ए: { s: 'ऐ', S: 'ऐ', W: 'ऍ' }, ऐ: { s: 'ऐ', S: 'ऐ' }
+};
+const SIGNS: Record<string, string> = { k: 'ा', h: 'ी', q: 'ु', w: 'ू', '`': 'ृ', '¤': 'ॄ', s: 'े', S: 'ै', W: 'ॅ' };
+/** The bar and a stroke above it are one sign, in whichever order they were typed. */
+const JOINED: Record<string, Record<string, string>> = { 'ा': { s: 'ो', S: 'ौ', W: 'ॉ' }, 'े': { k: 'ो' }, 'ै': { k: 'ौ' }, 'ॅ': { k: 'ॉ' } };
+const NASALS: Record<string, string> = { a: 'ं', '¡': 'ँ' };
+
+const PUNCTUATION: Record<string, string> = {
+	'!': '!', $: '+', '&': '-', '(': ';', '-': '.', '\u2010': '.', '@': '/', A: '।', '\\': '?', ']': ',', '·': 'ऽ', '\u2219': 'ऽ', '»': '÷', '¼': '(', '½': ')', '¾': '=',
+	'¿': '{', À: '}', ø: '{', Û: '•', ñ: '॰',
+	ƒ: '१', '„': '२', '…': '३', '†': '४', '‡': '५', ˆ: '६', '‰': '७', Š: '८', '‹': '९', Œ: '०', å: '०'
+};
+/** Straight marks that look the same on both sides of a word in most texts: which side they're on decides. */
+const QUOTES: Record<string, [open: string, close: string]> = { '^': ['‘', '’'], '*': ['‘', '’'], Þ: ['“', '”'], ß: ['“', '”'] };
+const CURLY = '‘’“”';
+const LETTERS = new Set(Object.keys({ ...WHOLE, ...HALF, ...VOWELS, ...SIGNS, ...NASALS, f: 0, z: 0, Z: 0, '+': 0, '~': 0 }));
+const JOINS = new Set(Object.keys({ ...WHOLE, ...HALF, k: 0 }));
+
+/** Files made by older software can have Windows’ characters as control codes, or at the place for symbol fonts. */
+const WINDOWS = '€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8dŽ\x8f\x90‘’“”•–—˜™š›œ\x9džŸ';
+export function fontCharacter(c: string): string {
+	let code = c.charCodeAt(0);
+	if (code >= 0xf020 && code <= 0xf0ff) code -= 0xf000;
+	return code >= 0x80 && code < 0xa0 ? WINDOWS[code - 0x80]! : c.charCodeAt(0) === code ? c : String.fromCharCode(code);
+}
+
+/**
+ * Word turns ' into ’ while someone types, and releases of the font disagree on what that draws: श in some, ष in
+ * others, and the same for the double ones. So the word decides. Before the bar is what comes before the quote.
+ */
+const SSA = new RegExp(
+	[
+		// ष्ट, ष्ठ, ष्ण, षण. Nothing else has श there.
+		'\\|(?:[VB.]|k\\.k)',
+		// ष्प, ष्फ, ष्क, ष्म, but मुश्किल, इश्क, खुश्क, कश्मीर, रश्मि, चश्मा and दुश्मन.
+		'\\|[iIQ¶]', '(?<!eqf?|^b|\\[kq)\\|[dD]', '(?<!^d|jf?|p|nq)\\|[eE]',
+		// मनुष्य, भविष्य, शिष्य, पुष्य, कृष्य, ईर्ष्या.
+		"(?:uq|fo|f['\"‘’“”]k|iq|d`|bZ)\\|;",
+		// वर्ष, वार्षिक, संघर्ष, हर्ष, महर्षि, आकर्षण, शीर्ष, पार्षद. Others are दर्शन, परामर्श, स्पर्श.
+		"(?:ok?|\\?k|g|d|['\"‘’“”]kh|ik)f?\\|k[khqwsS]*Z",
+		// भाषा, शेष, शोषित, दोष, घोष, पोषक, संतोष, पुरुष, कृषि, ऋषि, तृषा, वृषभ, मनीष, औषधि, प्रेषित, दूषित, भूषित, मंजूषा, ज्योतिष, आयुष.
+		"(?:Hkk|['\"‘’“”]kk?s|nks|\\?kks|iks|rks|iqjq|d`|(?:^|[^a-zA-Z])_|r`|o`|g`|euh|vkS|i(?:zs|sz)|nw|Hkw|t[qw]|T;ksfr|k;q|^m|rq)f?\\|k",
+		// रोष but रोशनी, कोषाध्यक्ष but कोशिका, विषय and विष but विशाल and विशेष, परिषद, अभिषेक, निषेध, आषाढ़, पाषाण, षष्ठ, षट्.
+		'jks\\|k(?!u)', 'dks\\|kk', 'jktdks\\|k', 'fo\\|k(?:[;e/Sqj]|kn|k\\.|$)', 'ifj\\|kn', 'vfHk\\|ks', 'fu\\|ks', '^vk\\|kk<', 'ik\\|kk\\.', "^\\|k(?:['\"‘’“”]B|[VM])"
+	].join('|')
+);
+
+/**
+ * The font draws a visarga and a colon the same way. These words end in a visarga: अतः, मुख्यतः, पुनः, क्रमशः, निः…
+ * Inside a word it's a visarga too (दुःख, अन्तःकरण), unless a label or a long vowel comes before it.
+ */
+const VISARGA = new RegExp(
+	`(?:^|[^\\p{L}\\p{M}])(?:(?:अ|त|स्व|प्रा|अन्|अं|अन्त|अंत|फल|वस्तु|मूल|अन्य|पूर्ण|अंश|आंशिक|अधिकांश|उदाहरण|मुख्य|प्रमुख|विशेष|सामान्य|साधारण|सम्भव|संभव|सर्व|स्पष्ट|स्वभाव|प्रथम|कार्य|परिणाम|निश्चय|अनिवार्य|तत्व|तत्त्व|विधि|जन्म|अर्थ|शब्द|वंश)त|पुन|प्राय|क्रमश|अक्षरश|शब्दश|शतश|कोटिश|शनै|नि|दु|छ|नम|चतु|बहि|आवि|भूर्भुव|स्व|अ)$`,
+	'u'
+);
+const LABEL = /(?:[ाीूेैोौंँ]|नाम|विषय|दिनांक|क्रमांक|स्थान|समय|पद|फोन|मोबाइल|मोबाईल|ईमेल|प्रेषक|प्रति|सन्दर्भ|संदर्भ|उत्तर|प्रश्न|नोट)$/;
+
+// ── Kruti Dev to Unicode ───────────────────────────────────────────────────
+
+/** Web and email addresses can't be typed in Kruti Dev: its dot is another key. */
+const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.(?:in|com|org|net|edu|gov|co|info|nic)\b|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:gov\.in|nic\.in|co\.in|org\.in|ac\.in|com)\b/gi;
+export const findAddresses = (text: string): string[] => [...new Set(text.match(ADDRESS) ?? [])];
+
+/** The parts of a text that stay as they are: every whole occurrence of the words to keep. */
+function split(source: string, keep: readonly string[]): { from: number; to: number; kept: boolean }[] {
+	const parts: { from: number; to: number; kept: boolean }[] = [];
+	const words = [...new Set(keep.map((k) => k.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+	let at = 0;
+	const add = (from: number, to: number, kept: boolean) => {
+		if (to > from) parts.push({ from, to, kept });
+	};
+	if (words.length) {
+		const pattern = new RegExp(words.map((k) => `(?<!\\w)${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`).join('|'), 'g');
+		for (const match of source.matchAll(pattern)) {
+			add(at, match.index, false);
+			add(match.index, (at = match.index + match[0].length), true);
+		}
+	}
+	add(at, source.length, false);
+	return parts;
+}
+
+class Result implements Converted {
+	pieces: Piece[] = [];
+	unknown = new Map<string, number>();
+	guesses: string[] = [];
+	latin: string[] = [];
+
+	add(from: number, to: number, text: string): void {
+		this.pieces.push({ from, to, text });
+	}
+	missing(c: string): void {
+		this.unknown.set(c, (this.unknown.get(c) ?? 0) + 1);
+	}
+}
+
+/** How far around a character its word is looked at. */
+const NEAR = 24;
+const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c);
+
+export function toUnicode(source: string, keep: readonly string[] = []): Converted {
+	const out = new Result();
+	for (const { from, to, kept } of split(source, keep)) {
+		if (kept) out.add(from, to, source.slice(from, to));
+		else
+			for (const match of source.slice(from, to).matchAll(/\s+|\S+/g)) {
+				const start = from + match.index;
+				if (/\s/.test(match[0])) out.add(start, start + match[0].length, match[0]);
+				else readWord(source, start, start + match[0].length, out);
+			}
+	}
+	out.guesses = [...new Set(out.guesses)];
+	out.latin = [...new Set(out.latin)];
+	return out;
+}
+
+/** Everything between two spaces, letters and punctuation. Syllables never go past it. */
+function readWord(source: string, start: number, end: number, out: Result): void {
+	/** Only simple keys, and where each of them comes from. */
+	const keys: string[] = [];
+	const at: number[] = [];
+	for (let i = start; i < end; i++) {
+		const c = fontCharacter(source[i]!);
+		for (const key of SAME[c] ?? c) {
+			keys.push(key);
+			at.push(i);
+		}
+	}
+	at.push(end);
+	let guessed = false;
+	for (let i = 0; i < keys.length; i++) {
+		if (!CURLY.includes(keys[i]!) || !JOINS.has(keys[i + 1] ?? '')) continue;
+		let first = i;
+		while (first > 0 && i - first < NEAR && (LETTERS.has(keys[first - 1]!) || CURLY.includes(keys[first - 1]!))) first--;
+		keys[i] = SSA.test(`${keys.slice(first, i).join('')}|${keys.slice(i + 1, i + NEAR).join('')}`) ? '"' : "'";
+		guessed = true;
+	}
+
+	/** The word so far, in Unicode. */
+	let said = '';
+	let odd = false;
+	let opens = false;
+	let i = 0;
+	const push = (from: number, text: string) => {
+		const piece = text.normalize('NFC');
+		out.add(at[from]!, at[i]!, piece);
+		said += piece;
+	};
+
+	while (i < keys.length) {
+		const from = i;
+		const c = keys[i]!;
+		if (c === 'f' || WHOLE[c] || HALF[c]) {
+			const letter = readLetter();
+			odd ||= letter.odd;
+			push(from, letter.text);
+		} else if (VOWELS[c]) {
+			let vowel = VOWELS[c];
+			let nasal = '';
+			for (i++; ; i++) {
+				const key = keys[i] ?? '';
+				if (isBindu(key)) nasal = 'ँ';
+				else if (NASALS[key]) nasal = NASALS[key];
+				else if (GROWS[vowel]?.[key]) vowel = GROWS[vowel]![key]!;
+				else if (key === 'W') nasal = 'ँ';
+				else break;
+			}
+			push(from, vowel + nasal);
+		} else if (c === '%') {
+			i++;
+			const word = said.slice(-NEAR);
+			const inside = LETTERS.has(keys[i] ?? '') && /\p{M}$|\p{L}$/u.test(word) && !LABEL.test(word);
+			push(from, inside || (!/[\d&-]/.test(keys[i] ?? '') && VISARGA.test(word)) ? 'ः' : ':');
+		} else if (QUOTES[c]) {
+			i++;
+			const [open, close] = QUOTES[c];
+			const previous = from ? keys[from - 1] : source[start - 1];
+			// Two single ones in a row are a double one.
+			if (!QUOTES[previous ?? '']) opens = (isSpace(previous) || /[¼¿&@(]/.test(previous!)) && !isSpace(keys[i]);
+			push(from, opens ? open : close);
+		} else if (c === 'A' && keys[i + 1] === 'A') {
+			i += 2;
+			push(from, '॥');
+		} else {
+			i++;
+			const text = PUNCTUATION[c] ?? SIGNS[c] ?? NASALS[c] ?? ({ z: LOW_R, Z: REPH, '+': NUKTA, '~': HALANT } as Record<string, string>)[c];
+			// A sign with no letter to sit on.
+			if (text && !PUNCTUATION[c]) odd = true;
+			if (!text && !/[0-9\u0900-\u097f\u200b-\u200d\ufeff]/.test(c)) out.missing(c);
+			push(from, text ?? c);
+		}
+	}
+	const word = source.slice(start, end);
+	if (guessed) out.guesses.push(...said.split(/[^\p{L}\p{M}]+/u).filter((w) => /[शष]/.test(w)));
+	const plain = word.replace(/^[^a-z]+|[^a-z]+$/gi, '');
+	if (odd && plain.length > 1 && /^[a-z]+(?:[.'-][a-z]+)*$/i.test(plain)) out.latin.push(plain);
+
+	/** ॅ and ं on the same letter are drawn, and typed, for ँ. */
+	function isBindu(key: string): boolean {
+		if ((key !== 'W' || keys[i + 1] !== 'a') && (key !== 'a' || keys[i + 1] !== 'W')) return false;
+		i++;
+		return true;
+	}
+
+	/** A consonant with everything that belongs to it, put in the order Unicode has. */
+	function readLetter(): { text: string; odd: boolean } {
+		let reph = false;
+		let nasal = '';
+		// The short i is typed before the letters that are spoken before it.
+		const early = keys[i] === 'f';
+		if (early) for (i++; keys[i] === 'Z' || NASALS[keys[i] ?? '']; i++) {
+			if (keys[i] === 'Z') reph = true;
+			else nasal = NASALS[keys[i]!]!;
+		}
+		let cluster = '';
+		/** Where a nukta goes: right after the last letter, whenever it was typed. */
+		let last = 0;
+		/** Still without its vowel: another letter joins it. */
+		let open = false;
+		const nukta = () => {
+			for (; keys[i] === '+'; i++) if (last && cluster[last] !== NUKTA) cluster = cluster.slice(0, last) + NUKTA + cluster.slice(last);
+		};
+		const lowR = () => {
+			for (; keys[i] === 'z'; i++) if (!cluster.endsWith(LOW_R)) cluster += LOW_R;
+			nukta();
+		};
+		for (;;) {
+			const c = keys[i] ?? '';
+			const letter = WHOLE[c] ?? HALF[c];
+			if (!letter) break;
+			i++;
+			cluster += letter;
+			last = cluster.length;
+			nukta();
+			let whole = !!WHOLE[c];
+			// ह has no bar. A low r can be typed before the bar.
+			if (!whole && c !== 'º' && (keys[i] === 'k' || (keys[i] === 'z' && keys[i + 1] === 'k'))) {
+				if (keys[i++] === 'z') {
+					cluster += LOW_R;
+					i++;
+				}
+				whole = true;
+				nukta();
+			}
+			if (keys[i] === 'z') whole = true;
+			lowR();
+			open = !whole || keys[i] === '~';
+			if (!open) break;
+			while (keys[i] === '~') i++;
+			cluster += HALANT + (c === 'Ú' ? ZWJ : '');
+		}
+		if (!cluster) return { text: `ि${nasal}`, odd: true };
+
+		const half = open && HALF[keys[i - 1] ?? ''] !== undefined;
+		let vowel = early ? 'ि' : '';
+		const complete = () => {
+			if (open) cluster = cluster.slice(0, -1);
+			open = false;
+		};
+		if (early) complete();
+		for (; i < keys.length; i++) {
+			const key = keys[i]!;
+			const sign = SIGNS[key];
+			if (key === 'Z') reph = true;
+			else if (isBindu(key)) nasal = 'ँ';
+			else if (NASALS[key]) nasal = NASALS[key];
+			// The same without the dot, where a letter already has another vowel.
+			else if (key === 'W' && vowel && vowel !== 'ा') nasal = 'ँ';
+			else if (key === '+') {
+				nukta();
+				i--;
+			} else if (key === 'z') {
+				complete();
+				lowR();
+				i--;
+			} else if (!sign) break;
+			// The bar that a half letter still needs, after a mark that was typed too early.
+			else if (key === 'k' && half && open) complete();
+			else if (!vowel || vowel === sign) vowel = sign;
+			else if (JOINED[vowel]?.[key]) vowel = JOINED[vowel]![key]!;
+			// त्र has its bar, but some type another one after it.
+			else if (!(key === 'k' && early && source[at[i - 1]!] === '=')) break;
+			if (vowel) complete();
+		}
+		if (reph || nasal) complete();
+		// The short i can also be typed between two letters that share it.
+		return { text: `${reph ? REPH : ''}${cluster}${vowel}${nasal}`, odd: half && open && keys[i] !== 'f' };
+	}
+}
+
+// ── Unicode to Kruti Dev ───────────────────────────────────────────────────
+
+const invert = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).map(([key, letter]) => [letter, key]));
+
+/** A half letter and its bar, for those that have no whole form of their own. */
+const LETTER_KEYS: Record<string, string> = { ...Object.fromEntries(Object.entries(HALF).map(([key, letter]) => [letter, `${key}k`])), ...invert(WHOLE) };
+const HALF_KEYS: Record<string, string> = { ...Object.fromEntries(Object.entries(WHOLE).map(([key, letter]) => [letter, `${key}~`])), ...invert(HALF), झ: '÷', र: 'j~' };
+/** Drawn as one, as people type them. Longer ones first. */
+const CONJUNCTS: [letters: string, whole: string, half: string][] = [
+	['क्ष', '{k', '{'], ['त्र', '=', '«'], ['ज्ञ', 'K', 'K~'], ['श्र', 'J', 'J~'], ['द्ध', ')', ')~'], ['द्य', '|', '|~'], ['द्व', '}', '}~'], ['क्र', 'Ø', 'Ø~'], ['फ्र', 'Ý', 'Ý~'],
+	['त्त', 'Ùk', 'Ù'], ['ट्ट', 'ê', 'ê~'], ['ट्ठ', 'ë', 'ë~'], ['ड्ड', 'ì', 'ì~'], ['ड्ढ', 'ï', 'ï~'], ['द्द', 'í', 'í~'], ['ह्म', 'ã', 'ã~'], ['ह्य', 'á', 'á~'], ['ह्न', 'à', 'à~']
+];
+/** Round letters, which take the wider forms of the r and the y below or beside them. */
+const ROUND = 'छटठडढ';
+const SIGN_KEYS: Record<string, string> = { ...invert(SIGNS), 'ो': 'ks', 'ौ': 'kS', 'ॉ': 'kW', 'ं': 'a', 'ँ': '¡', 'ः': '%' };
+const VOWEL_KEYS: Record<string, string> = { ...invert(VOWELS), आ: 'vk', ई: 'bZ', ऐ: ',s', ऍ: ',W', ऑ: 'vkW', ओ: 'vks', औ: 'vkS', ॲ: 'vW' };
+const PUNCTUATION_KEYS: Record<string, string> = {
+	...invert(PUNCTUATION), '.': '-', '{': '¿', '॥': 'AA', ':': '%', "'": '*', '‘': '^', '’': '*', '“': 'ß', '”': 'Þ', '–': '&', '—': '&', '−': '&', '…': '---', '\u00a0': '\u00a0'
+};
+/** Letters with a dot below that are one character in Unicode: क़ ख़ ग़ ज़ ड़ ढ़ फ़ य़ ऩ ऱ ऴ. */
+const DOTTED: Record<string, string> = {
+	'\u0958': 'क', '\u0959': 'ख', '\u095a': 'ग', '\u095b': 'ज', '\u095c': 'ड', '\u095d': 'ढ', '\u095e': 'फ', '\u095f': 'य', '\u0929': 'न', '\u0931': 'र', '\u0934': 'ळ'
+};
+
+const CONSONANT = `[\u0915-\u0939\u0958-\u095f]${NUKTA}?`;
+const SYLLABLE = new RegExp(`(${CONSONANT}(?:${HALANT}[${ZWNJ}${ZWJ}]?${CONSONANT})*)(${HALANT}[${ZWNJ}${ZWJ}]?)?([\u093e-\u094c]*)([\u0900-\u0903]*)`, 'y');
+
+export function toKrutiDev(source: string, keep: readonly string[] = []): Converted {
+	const out = new Result();
+	for (const { from, to, kept } of split(source, keep)) {
+		if (kept) out.add(from, to, source.slice(from, to));
+		else writePart(source, from, to, out);
+	}
+	return out;
+}
+
+function writePart(source: string, start: number, end: number, out: Result): void {
+	for (let i = start; i < end; ) {
+		SYLLABLE.lastIndex = i;
+		const match = SYLLABLE.exec(source);
+		if (match) {
+			const to = Math.min(end, i + match[0].length);
+			out.add(i, to, writeSyllable(match, out));
+			i = to;
+			continue;
+		}
+		const c = source[i]!;
+		const from = i;
+		const vowel = VOWEL_KEYS[c];
+		if (vowel) {
+			let text = vowel;
+			for (i++; i < end && SIGN_KEYS[source[i]!]; i++) text += SIGN_KEYS[source[i]!];
+			out.add(from, i, text);
+			continue;
+		}
+		let text = PUNCTUATION_KEYS[c] ?? SIGN_KEYS[c];
+		// A straight double quote opens at the start of a word and closes after one.
+		if (c === '"') text = isSpace(source[i - 1]) || /[([{]/.test(source[i - 1]!) ? 'ß' : 'Þ';
+		if (text === undefined && !/[\s0-9]/.test(c) && c !== ZWNJ && c !== ZWJ) {
+			const whole = graphemes(source.slice(i, Math.min(end, i + 32)))[0] ?? c;
+			out.missing(whole);
+			i += whole.length;
+			out.add(from, i, whole);
+			continue;
+		}
+		i++;
+		out.add(from, i, text ?? (c === ZWNJ || c === ZWJ ? '' : c));
+	}
+}
+
+function writeSyllable([, letters, halant = '', vowels, marks]: RegExpExecArray, out: Result): string {
+	let cluster = letters!;
+	let reph = false;
+	if (cluster.length > 2 && cluster.startsWith(REPH) && cluster[2] !== ZWJ) {
+		reph = true;
+		cluster = cluster.slice(cluster[2] === ZWNJ ? 3 : 2);
+	}
+	const parts: string[] = [];
+	const open = halant !== '';
+	while (cluster) {
+		// र्‍ before य and ह, as Marathi has it.
+		if (/^(?:\u0930\u094d\u200d|\u0931\u094d|\u0930\u093c\u094d)[यह]/.test(cluster)) {
+			parts.push('Ú');
+			cluster = cluster.slice(cluster.search(/[यह]/));
+			continue;
+		}
+		const joined = CONJUNCTS.find(([l]) => cluster.startsWith(l) && cluster[l.length] !== NUKTA);
+		let keys: [whole: string, half: string];
+		if (joined) {
+			keys = [joined[1], joined[2]];
+			cluster = cluster.slice(joined[0].length);
+		} else {
+			const letter = DOTTED[cluster[0]!] ?? cluster[0]!;
+			const dotted = letter !== cluster[0] || cluster[1] === NUKTA;
+			keys = [LETTER_KEYS[letter]!, HALF_KEYS[letter]!];
+			// The dot goes after the half letter: D+ and [+k.
+			if (dotted) keys = keys.map((k) => k.replace(/^(.)/, '$1+')) as [string, string];
+			cluster = cluster.slice(cluster[1] === NUKTA ? 2 : 1);
+			const next = new RegExp(`^${HALANT}[${ZWNJ}${ZWJ}]?([रय])(?!${NUKTA})`).exec(cluster);
+			if (next && (next[1] === 'र' || ROUND.includes(letter))) {
+				const round = ROUND.includes(letter);
+				const tail = next[1] === 'य' ? 'î' : round ? 'ª' : 'z';
+				keys = [`${letter === 'ह' ? 'º' : keys[0]}${tail}`, `${letter === 'ह' ? 'º' : keys[0]}${tail}~`];
+				cluster = cluster.slice(next[0].length);
+			}
+		}
+		const more = cluster.startsWith(HALANT);
+		if (more) {
+			// With this mark between them, both letters keep their own shape.
+			const apart = cluster[1] === ZWNJ;
+			parts.push(apart ? `${keys[0]}~` : keys[1]);
+			cluster = cluster.replace(/^\u094d[\u200c\u200d]?/, '');
+		} else parts.push(open ? `${keys[0]}~` : keys[0]);
+	}
+	let text = parts.join('');
+	let signs = '';
+	for (const vowel of vowels!) {
+		if (vowel === 'ि') {
+			// Before the letters that share it, but after one that keeps its own shape.
+			const from = text.lastIndexOf('~', text.length - 2) + 1;
+			text = `${text.slice(0, from)}f${text.slice(from)}`;
+		} else if (vowel === 'ु' && text === 'j') text = '#';
+		else if (vowel === 'ू' && text === 'j') text = ':';
+		else if (vowel === 'ृ' && text === 'g') text = 'â';
+		else if (SIGN_KEYS[vowel]) signs += SIGN_KEYS[vowel];
+		else {
+			out.missing(vowel);
+			signs += vowel;
+		}
+	}
+	for (const mark of marks!) if (!SIGN_KEYS[mark]) out.missing(mark);
+	return `${text}${signs}${reph ? 'Z' : ''}${[...marks!].map((mark) => SIGN_KEYS[mark] ?? mark).join('')}`;
+}
