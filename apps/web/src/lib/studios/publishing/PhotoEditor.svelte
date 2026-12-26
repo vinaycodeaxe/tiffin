@@ -12,9 +12,12 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import CanvasDownload from './CanvasDownload.svelte';
-	import { context, paint, problem } from './stills.svelte.js';
+	import { context, paint, paintWhole, problem, type StillSlot } from './stills.svelte.js';
 
-	let { image, format }: { image: ImageBitmap; format: 'png' | 'jpeg' } = $props();
+	let { source, image, format }: { source: StillSlot; image: ImageBitmap; format: 'png' | 'jpeg' } =
+		$props();
+	/** The photo as it's saved. The preview can have fewer pixels, so that it follows every change. */
+	const size = $derived(source.used ?? image);
 	const effects = [
 		['none', 'None'],
 		['mono', uiLabel('Black and white')],
@@ -115,7 +118,7 @@
 		};
 	});
 
-	const size = (percent: number) =>
+	const inkSize = (percent: number) =>
 		Math.max(1, Math.round((Math.min(image.width, image.height) * percent) / 100));
 	const point = (x: number, y: number): Point => ({
 		x: (x * image.width) / 100,
@@ -124,9 +127,28 @@
 	const drawing = (points: Point[]): Layer => ({
 		kind: 'drawing',
 		points,
-		size: size(brush),
+		size: inkSize(brush),
 		colour
 	});
+
+	const whole = (signal: AbortSignal) => {
+		const { tone, layers } = edit;
+		const apply = adjustPhoto(tone);
+		return paintWhole(
+			source,
+			signal,
+			({ data }) => apply(data),
+			(g) => {
+				if (format === 'jpeg') {
+					g.globalCompositeOperation = 'destination-over';
+					g.fillStyle = '#ffffff';
+					g.fillRect(0, 0, image.width, image.height);
+					g.globalCompositeOperation = 'source-over';
+				}
+				for (const layer of layers) drawLayer(g, layer);
+			}
+		);
+	};
 
 	function add(layer: Layer) {
 		if (full || !ready) return;
@@ -138,7 +160,7 @@
 			layerError = 'Type a label of up to 200 characters.';
 			return;
 		}
-		add({ kind: 'text', text, colour, at: point(x, y), size: size(textSize) });
+		add({ kind: 'text', text, colour, at: point(x, y), size: inkSize(textSize) });
 		text = '';
 	}
 
@@ -204,7 +226,7 @@
 		<div class="row between">
 			<h2>{tr('Live preview')}</h2>
 			<span class="mono hint">
-				{tr('{width} × {height} px', { width: image.width, height: image.height })}
+				{tr('{width} × {height} px', { width: size.width, height: size.height })}
 			</span>
 		</div>
 		<div
@@ -235,7 +257,13 @@
 			<Button icon="undo-2" disabled={!history.length || !!stroke} onclick={undo}>
 				{tr('Undo')}
 			</Button>
-			<CanvasDownload {canvas} name="edited-photo" {format} disabled={!ready || !!stroke} />
+			<CanvasDownload
+				{canvas}
+				whole={size.width > image.width ? whole : undefined}
+				name="edited-photo"
+				{format}
+				disabled={!ready || !!stroke}
+			/>
 		</div>
 		{#if renderError}<p role="alert">{tr(renderError)}</p>{/if}
 	</section>

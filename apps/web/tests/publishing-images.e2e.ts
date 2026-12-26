@@ -9,9 +9,12 @@ test('edits a pasted photo, undoes layers and flattens the native preview @smoke
 }) => {
 	await page.goto('tools/photo-editor');
 	const huge = Buffer.from(red.buffer);
-	huge.writeUInt32BE(6000, 16);
+	huge.writeUInt32BE(20_000, 16);
+	huge.writeUInt32BE(20_000, 20);
 	await page.locator('input[type=file]').setInputFiles(pngFile('too-big.png', huge));
-	await expect(page.getByRole('alert')).toContainText('too large');
+	await expect(page.getByRole('alert')).toContainText(
+		'20000×20000 pixels — too large to open safely on this device. Try a smaller image'
+	);
 	const grey = pixelPng(128, 96, () => [128, 128, 128, 255]);
 	await page.evaluate((data) => {
 		const clipboardData = new DataTransfer();

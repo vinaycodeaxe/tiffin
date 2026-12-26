@@ -8,8 +8,8 @@
 		selectionIssue,
 		type StillFrame
 	} from '@tiffin/tools/lib/still-gif';
-	import { gifMB, maxGifFrames } from '@tiffin/tools/lib/still-limits';
-	import { openStill } from '@tiffin/tools/lib/stills';
+	import { maxGifFrames, setMB } from '@tiffin/tools/lib/still-limits';
+	import { openStill, type Size } from '@tiffin/tools/lib/stills';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
 	import { getDevice } from '#lib/engine/executor.js';
 	import type { SafeSettings } from '#lib/stores/tool-settings.js';
@@ -19,11 +19,14 @@
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
 	import ToolSettings from '#lib/ui/ToolSettings.svelte';
-	import { limits, problem, thumbnail, type Intake } from './stills.svelte.js';
+	import { eachLimit, problem, thumbnail, type Intake } from './stills.svelte.js';
 	import Workspace from './Workspace.svelte';
 
 	let { takeFiles, accept }: Intake = $props();
-	type Frame = StillFrame & { thumb: TFile };
+	/** `own` is the picture's size on the disk. A frame never needs more than the largest GIF. */
+	type Frame = StillFrame & { thumb: TFile; own: Size };
+	const sides = [320, 640, 1024];
+	const largest = sides[sides.length - 1]!;
 	const device = getDevice();
 	let frames = $state.raw<Frame[]>([]);
 	let side = $state(640);
@@ -69,11 +72,24 @@
 		try {
 			for (const [i, input] of files.entries()) {
 				status = phrase('Opening still {index} of {count}…', { index: i + 1, count: files.length });
-				const { file, image } = await openStill(input, device, controller.signal);
+				const still = await openStill(input, device, controller.signal, { side: largest });
+				const { image, width, height } = still;
 				try {
+					let { file } = still;
+					if (image.width < width) {
+						const type = file.type === 'image/jpeg' ? file.type : 'image/png';
+						file = { ...(await thumbnail(image, largest, type)), name: file.name };
+					}
 					const thumb = await thumbnail(image, 128);
 					throwIfAborted(controller.signal);
-					added.push({ file, thumb, width: image.width, height: image.height, delay: 500 });
+					added.push({
+						file,
+						thumb,
+						own: { width, height },
+						width: image.width,
+						height: image.height,
+						delay: 500
+					});
 				} finally {
 					image.close();
 				}
@@ -162,7 +178,7 @@
 				variant={frames.length ? 'compact' : 'hero'}
 				main={frames.length < 2}
 				title={frames.length ? tr('Add more stills') : tr('Add images')}
-				hint={tr('2–{maxGifFrames} frames · {gifMB} MB combined', { maxGifFrames, gifMB })}
+				hint={tr('2–{maxGifFrames} frames · {gifMB} MB combined', { maxGifFrames, gifMB: setMB })}
 				onfiles={append}
 				onreject={(message: string) => {
 					change();
@@ -180,9 +196,7 @@
 			{#if error}<p role="alert">{tr(error)}</p>{/if}
 		{/if}
 	</div>
-	<p class="hint">
-		{tr('{value}. Preview thumbnails are limited to 128 px.', { value: limits() })}
-	</p>
+	<p class="hint">{tr('JPEG, PNG or WebP')} · {eachLimit()}</p>
 	<!-- Hidden, not removed: a saved choice applies once, not again with every set of frames. -->
 	<div hidden={!frames.length}>
 		<div class="split">
@@ -214,7 +228,7 @@
 							<div class="identity">
 								<strong>{i + 1}. {frame.file.name}</strong>
 								<p class="hint mono">
-									{tr('{width} × {height} px', { width: frame.width, height: frame.height })}
+									{tr('{width} × {height} px', { ...frame.own })}
 								</p>
 							</div>
 							<label>
@@ -277,7 +291,7 @@
 							side = Number(e.currentTarget.value);
 						}}
 					>
-						{#each [320, 640, 1024] as pixels (pixels)}
+						{#each sides as pixels (pixels)}
 							<option value={pixels}>{pixels} px</option>
 						{/each}
 					</select>

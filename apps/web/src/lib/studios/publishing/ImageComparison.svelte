@@ -7,22 +7,29 @@
 	import CompareSlider from '#lib/ui/CompareSlider.svelte';
 	import CanvasDownload from './CanvasDownload.svelte';
 	import StillPicker from './StillPicker.svelte';
-	import { limits, paint, problem, StillSlot, type Intake } from './stills.svelte.js';
+	import { limits, paint, problem, smallerNote, StillSlot, type Intake } from './stills.svelte.js';
 	import Workspace from './Workspace.svelte';
 
 	let { takeFiles, accept }: Intake = $props();
-	const before = new StillSlot(1200);
-	const after = new StillSlot(1200);
+	/** Both pictures and the map of the differences. */
+	const options = { previewSide: 1200, need: 'exact', copies: 3 } as const;
+	const before = new StillSlot(options);
+	const after = new StillSlot(options);
 	const needFirst = $derived(!before.image && !before.loading);
+	const matching = $derived(
+		(['width', 'height'] as const).every(
+			(side) =>
+				before.size?.[side] === after.size?.[side] && before.used?.[side] === after.used?.[side]
+		)
+	);
+	const shrunk = $derived(!!smallerNote(before.size, before.used));
 	let mask = $state<HTMLCanvasElement>();
 	let result = $state<{ count: number; first: number }>();
 	let error = $state<UiMessage>('');
 
 	function choose(files: (TFile | File)[], slot: StillSlot) {
-		if (files.length === 2) {
-			void before.open([files[0]!]);
-			void after.open([files[1]!]);
-		} else void slot.open(files);
+		if (files.length === 2) void after.open([files[1]!], { first: before.open([files[0]!]) });
+		else void slot.open(files);
 	}
 
 	onMount(() => {
@@ -40,7 +47,7 @@
 		const target = mask;
 		result = undefined;
 		error = '';
-		if (!a || !b || !target || a.width !== b.width || a.height !== b.height) return;
+		if (!a || !b || !target || !matching) return;
 		const controller = new AbortController();
 		let count = 0;
 		let first = -1;
@@ -99,13 +106,13 @@
 		</span>
 		<span class="with-touch">{limits()}.</span>
 	</p>
-	{#if before.image && after.image && before.preview && after.preview}
-		{@const { width, height } = before.image}
-		{#if width !== after.image.width || height !== after.image.height}
+	{#if before.used && before.size && after.size && before.preview && after.preview}
+		{@const { width, height } = before.used}
+		{#if !matching}
 			<p role="alert">
 				{tr(
 					'Different dimensions: before is {width} × {height} px; after is {width2} × {value} px. Choose matching sizes to compare. Nothing was scaled or cropped to match.',
-					{ width, height, width2: after.image.width, value: after.image.height }
+					{ ...before.size, width2: after.size.width, value: after.size.height }
 				)}
 			</p>
 		{:else}
@@ -145,9 +152,11 @@
 				</p>
 				{#if error}<p role="alert">{tr(error)}</p>{/if}
 				<p class="hint">
-					{tr(
-						'White marks a difference in any decoded sRGB or alpha channel. Black means unchanged. This checks original dimensions, not the scaled preview or file metadata.'
-					)}
+					{shrunk
+						? tr('Changed pixels in white on black')
+						: tr(
+								'White marks a difference in any decoded sRGB or alpha channel. Black means unchanged. This checks original dimensions, not the scaled preview or file metadata.'
+							)}
 				</p>
 				<div
 					class="stage"

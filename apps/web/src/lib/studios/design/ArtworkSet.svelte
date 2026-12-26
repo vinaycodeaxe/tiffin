@@ -4,6 +4,7 @@
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { onMount, type Snippet } from 'svelte';
 
+	import { setMB as maxMB } from '@tiffin/tools/lib/still-limits';
 	import { openStill } from '@tiffin/tools/lib/stills';
 	import { throwIfAborted } from '@tiffin/tools/lib/util';
 	import { getDevice } from '#lib/engine/executor.js';
@@ -12,7 +13,7 @@
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import FileThumb from '#lib/ui/FileThumb.svelte';
 	import {
-		limits,
+		eachLimit,
 		problem,
 		thumbnail,
 		type Artwork,
@@ -32,7 +33,7 @@
 	let job = $state.raw<AbortController>();
 	let error = $state<UiMessage>('');
 	let status = $state<UiMessage>('');
-	const maxMB = 96;
+	const side = 256;
 
 	function cancel() {
 		job?.abort();
@@ -75,11 +76,13 @@
 					value: added.length + 1,
 					count: list.length
 				});
-				const { file, image } = await openStill(input, getDevice(), signal);
+				const { file, image, width, height } = await openStill(input, getDevice(), signal, {
+					side: side * 2
+				});
 				try {
-					const thumb = await thumbnail(image, 256);
+					const thumb = await thumbnail(image, side);
 					throwIfAborted(signal);
-					added.push({ file, thumb, name: file.name, width: image.width, height: image.height });
+					added.push({ file, thumb, name: file.name, width, height });
 				} finally {
 					image.close();
 				}
@@ -125,7 +128,7 @@
 			}}
 		/>
 	{/if}
-	<p class="hint">{limits()}.</p>
+	<p class="hint">{tr('JPEG, PNG or WebP')} · {eachLimit()}</p>
 	{#if error}<p role="alert">{tr(error)}</p>{/if}
 	{#if items.length || status || error}
 		<div class="row">

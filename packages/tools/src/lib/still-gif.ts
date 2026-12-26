@@ -1,5 +1,5 @@
 import { english, phrase, CancelledError, ToolError, type DeviceInfo, type TFile, type Translator } from '@tiffin/core';
-import { gifMB, maxGifFrames } from './still-limits';
+import { maxGifFrames, setMB } from './still-limits';
 import { throwIfAborted } from './util';
 
 export interface StillFrame {
@@ -11,7 +11,7 @@ export interface StillFrame {
 
 export function selectionIssue(count: number, bytes: number) {
 	if (count > maxGifFrames) return phrase('Use up to {maxGifFrames} frames.', { maxGifFrames });
-	if (bytes > gifMB * 1e6) return phrase('Keep the combined files under {gifMB} MB.', { gifMB });
+	if (bytes > setMB * 1e6) return phrase('Keep the combined files under {gifMB} MB.', { gifMB: setMB });
 }
 
 export function selectionError(count: number, bytes: number, tr: Translator = english) {

@@ -8,6 +8,7 @@
 		context,
 		limits,
 		paint,
+		paintWhole,
 		problem,
 		useStill,
 		type Intake
@@ -18,7 +19,7 @@
 	import ColourField from './ColourField.svelte';
 
 	let { takeFiles, accept }: Intake = $props();
-	const source = useStill(() => takeFiles());
+	const source = useStill(() => takeFiles(), { need: 'download' });
 	let original = $state<HTMLCanvasElement>();
 	let result = $state<HTMLCanvasElement>();
 	let key = $state('#ffffff');
@@ -32,34 +33,39 @@
 	let error = $state<UiMessage>('');
 	let job = $state.raw<AbortController>();
 	const pickable = $derived(
-		source.image &&
+		source.used &&
 			Number.isInteger(x) &&
 			Number.isInteger(y) &&
 			x >= 0 &&
-			x < source.image.width &&
+			x < source.used.width &&
 			y >= 0 &&
-			y < source.image.height
+			y < source.used.height
 	);
 	const colour = $derived(/^#[0-9a-f]{6}$/i.test(key) ? parseColor(key) : null);
 
 	function sample(px: number, py: number) {
-		if (!original) return;
+		const size = source.used;
+		if (!original || !size) return;
 		x = px;
 		y = py;
-		const pixel = original.getContext('2d')!.getImageData(px, py, 1, 1).data;
+		// The coordinates are the picture's. The preview can have fewer pixels.
+		const left = Math.floor(((px + 0.5) * original.width) / size.width);
+		const top = Math.floor(((py + 0.5) * original.height) / size.height);
+		const pixel = original.getContext('2d')!.getImageData(left, top, 1, 1).data;
 		key = toHex({ r: pixel[0]! / 255, g: pixel[1]! / 255, b: pixel[2]! / 255, alpha: 1 });
 	}
 
 	function pick(event: MouseEvent) {
-		if (!original) return;
+		const size = source.used;
+		if (!original || !size) return;
 		if (!event.detail) {
 			if (pickable) sample(x, y);
 			return;
 		}
 		const box = original.getBoundingClientRect();
-		const px = Math.floor(((event.clientX - box.left) / box.width) * original.width);
-		const py = Math.floor(((event.clientY - box.top) / box.height) * original.height);
-		if (px >= 0 && px < original.width && py >= 0 && py < original.height) sample(px, py);
+		const px = Math.floor(((event.clientX - box.left) / box.width) * size.width);
+		const py = Math.floor(((event.clientY - box.top) / box.height) * size.height);
+		if (px >= 0 && px < size.width && py >= 0 && py < size.height) sample(px, py);
 	}
 
 	$effect(() => {
@@ -112,11 +118,17 @@
 			target.width = target.height = 0;
 		};
 	});
+
+	const whole = (signal: AbortSignal) => {
+		const rgb = colour!;
+		const [threshold, blend] = [tolerance, feather];
+		return paintWhole(source, signal, ({ data }) => colourKey(data, rgb, threshold, blend));
+	};
 </script>
 
 <Workspace>
 	<StillPicker {source} {accept} label={tr('image')} title={tr('Add a picture')} />
-	{#if source.image}
+	{#if source.image && source.used}
 		<p class="hint">
 			{tr('{value}. All matching pixels are affected, including inside your subject.', {
 				value: limits()
@@ -141,7 +153,7 @@
 							type="number"
 							class="input"
 							min="0"
-							max={source.image.width - 1}
+							max={source.used.width - 1}
 							bind:value={x}
 						/>
 					</label>
@@ -150,7 +162,7 @@
 							type="number"
 							class="input"
 							min="0"
-							max={source.image.height - 1}
+							max={source.used.height - 1}
 							bind:value={y}
 						/>
 					</label>
@@ -218,7 +230,12 @@
 				</p>
 				{#if sourceError || error}<p role="alert">{tr(sourceError || error)}</p>{/if}
 				{#if job}<Button onclick={() => source.clear()}>{tr('Cancel and clear')}</Button>{/if}
-				<CanvasDownload canvas={result} name="cutout" disabled={!ready} />
+				<CanvasDownload
+					canvas={result}
+					whole={source.used.width > source.image.width ? whole : undefined}
+					name="cutout"
+					disabled={!ready}
+				/>
 			</section>
 		</div>
 	{/if}

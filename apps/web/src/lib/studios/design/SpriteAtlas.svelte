@@ -1,22 +1,49 @@
 <script lang="ts">
 	import { tr } from '#lib/i18n/messages.svelte.js';
 	import { phrase, ToolError, type UiMessage } from '@tiffin/core';
+	import { MAX_SIDE } from '@tiffin/tools/lib/creator';
 	import { spriteAtlas } from '@tiffin/tools/lib/image-grid';
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
-	import { openStill, stillArea } from '@tiffin/tools/lib/stills';
+	import { openStill, wholeLimit } from '@tiffin/tools/lib/stills';
 	import { makeFile, throwIfAborted } from '@tiffin/tools/lib/util';
 	import { writeZip } from '@tiffin/tools/lib/zip';
 	import { getDevice } from '#lib/engine/executor.js';
+	import { firstButton, keepFocus } from '#lib/focus.js';
+	import Button from '#lib/ui/Button.svelte';
 	import { previewUrl } from '../applicants/pdf.js';
-	import { context, type Artwork, type Intake } from '../publishing/stills.svelte.js';
+	import { context, smallerNote, type Artwork, type Intake } from '../publishing/stills.svelte.js';
 	import Workspace from '../publishing/Workspace.svelte';
 	import ArtworkSet from './ArtworkSet.svelte';
 	import BuildDownload from './BuildDownload.svelte';
 
 	let { takeFiles, accept, maxFiles }: Intake & { maxFiles: number } = $props();
-	let limit = $state(2048);
+	/** The width, once the person sets one. */
+	let limit = $state<number>();
 	let gap = $state(2);
+	/** Whether to shrink the pictures if they don't fit. */
+	let shrink = $state(false);
+	let section = $state<HTMLElement>();
 	const device = getDevice();
+	// Every browser holds a canvas of this size.
+	const area = Math.min(MAX_SIDE ** 2, wholeLimit(device, 2, () => true).area!);
+
+	const resized = (items: Artwork[], percent: number) =>
+		items.map(({ name, width, height }) => ({
+			name,
+			width: Math.max(1, Math.round((width * percent) / 100)),
+			height: Math.max(1, Math.round((height * percent) / 100))
+		}));
+
+	function layout(items: Artwork[]) {
+		const widest = Math.max(...items.map((item) => item.width));
+		const width = limit ?? (widest > 2048 ? MAX_SIDE : 2048);
+		const at = (percent: number) => spriteAtlas(resized(items, percent), width, gap, area, tr);
+		const whole = at(100);
+		let percent = 100;
+		// The largest whole percentage of their size at which all of them fit, or 0 if something else is wrong.
+		while (percent && at(percent).error !== undefined) percent--;
+		return { width, percent, plan: shrink && percent ? at(percent) : whole };
+	}
 
 	async function pack(
 		items: Artwork[],
@@ -27,8 +54,9 @@
 		const canvas = document.createElement('canvas');
 		try {
 			const g = context(canvas, plan.width, plan.height);
-			g.imageSmoothingEnabled = false;
+			g.imageSmoothingQuality = 'high';
 			for (const sprite of plan.sprites) {
+				const item = items[sprite.index]!;
 				throwIfAborted(signal);
 				progress(
 					phrase('Placing sprite {value} of {count}…', {
@@ -36,11 +64,15 @@
 						count: items.length
 					})
 				);
-				const { image } = await openStill(items[sprite.index]!.file, device, signal);
+				const { image, width, height } = await openStill(item.file, device, signal, {
+					side: Math.max(sprite.width, sprite.height)
+				});
 				try {
-					if (image.width !== sprite.width || image.height !== sprite.height)
+					if (width !== item.width || height !== item.height)
 						throw new ToolError('Image dimensions changed. Select the artwork again.');
-					g.drawImage(image, sprite.x, sprite.y);
+					// Copies the pixels as they are, unless the picture is made smaller.
+					g.imageSmoothingEnabled = image.width !== sprite.width || width !== sprite.width;
+					g.drawImage(image, sprite.x, sprite.y, sprite.width, sprite.height);
 				} finally {
 					image.close();
 				}
@@ -66,16 +98,17 @@
 <Workspace>
 	<ArtworkSet {takeFiles} {accept} {maxFiles}>
 		{#snippet children(items: Artwork[])}
-			{@const plan = spriteAtlas(items, limit, gap, stillArea(device), tr)}
-			<section class="card panel" aria-label={tr('Sprite packing')}>
+			{@const { width, percent, plan } = layout(items)}
+			<section bind:this={section} class="card panel" aria-label={tr('Sprite packing')}>
 				<div class="pair">
 					<label>
 						{tr('Maximum atlas width (px)')}<input
 							type="number"
 							class="input"
 							min="1"
-							max="4096"
-							bind:value={limit}
+							max={MAX_SIDE}
+							value={Number.isNaN(width) ? '' : width}
+							oninput={(e) => (limit = e.currentTarget.valueAsNumber)}
 						/>
 					</label>
 					<label>
@@ -90,6 +123,19 @@
 				</div>
 				{#if plan.error !== undefined}
 					<p role="alert">{tr(plan.error)}</p>
+					{#if percent}
+						<div class="row">
+							<Button
+								variant="primary"
+								onclick={() => {
+									shrink = true;
+									void keepFocus(() => firstButton(section));
+								}}
+							>
+								{tr('Shrink to fit')}
+							</Button>
+						</div>
+					{/if}
 				{:else}
 					<h2>{tr('Atlas · {width} × {height} px', { width: plan.width, height: plan.height })}</h2>
 					<div
@@ -101,6 +147,7 @@
 							<img
 								{@attach previewUrl(items[s.index]!.thumb.blob)}
 								alt={tr('Sprite {value}: {name}', { value: s.index + 1, name: s.name })}
+								class:pixels={items[s.index]!.width <= 256 && items[s.index]!.height <= 256}
 								style:width="{(100 * s.width) / plan.width}%"
 								style:height="{(100 * s.height) / plan.height}%"
 								style:left="{(100 * s.x) / plan.width}%"
@@ -109,9 +156,11 @@
 						{/each}
 					</div>
 					<p class="hint">
-						{tr(
-							'Packed tallest first, no trimming or scaling. The ZIP includes atlas.png and atlas.json. Indexes start at zero in selection order; x and y count pixels from the top left.'
-						)}
+						{percent < 100
+							? `${items.length > 1 ? `${items[0]!.name} · ` : ''}${smallerNote(items[0], resized(items, percent)[0])}`
+							: tr(
+									'Packed tallest first, no trimming or scaling. The ZIP includes atlas.png and atlas.json. Indexes start at zero in selection order; x and y count pixels from the top left.'
+								)}
 					</p>
 					{#key plan}
 						<BuildDownload
@@ -144,6 +193,9 @@
 	}
 	img {
 		position: absolute;
+	}
+	/* Small art is shown pixel for pixel. Of a photo there's only a thumbnail. */
+	.pixels {
 		image-rendering: pixelated;
 	}
 	summary {

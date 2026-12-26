@@ -50,12 +50,14 @@ export async function contactPdf(
 					})
 				);
 				const item = items[cell.index]!;
-				const { image } = await openStill(item.file, getDevice(), signal);
 				const fit = contain(item.width, item.height, cell.width, cell.height);
+				// At most 144 PPI. Embed the white-backed thumbnail, never the source file or its tags.
+				const w = Math.max(1, Math.min(item.width, Math.round(fit.width * 2)));
+				const h = Math.max(1, Math.min(item.height, Math.round(fit.height * 2)));
+				const { image } = await openStill(item.file, getDevice(), signal, {
+					side: Math.max(w, h)
+				});
 				try {
-					// At most 144 PPI. Embed the white-backed thumbnail, never the source file or its tags.
-					const w = Math.max(1, Math.min(item.width, Math.round(fit.width * 2)));
-					const h = Math.max(1, Math.min(item.height, Math.round(fit.height * 2)));
 					const g = context(canvas, w, h);
 					g.fillStyle = '#fff';
 					g.fillRect(0, 0, w, h);
