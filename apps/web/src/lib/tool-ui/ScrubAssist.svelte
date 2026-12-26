@@ -21,7 +21,7 @@
 	let error = $state<UiMessage | null>(null);
 	let retries = $state(0);
 
-	const RISKY = /GPS|Author|edited|Company|Manager|serial|Comment/i;
+	const RISKY = /GPS|Author|edited|Company|Manager|path|serial|Comment/i;
 
 	$effect(() => {
 		void retries;

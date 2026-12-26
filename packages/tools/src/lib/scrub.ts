@@ -39,7 +39,7 @@ export function scrubKind(type: string): ScrubKind | null {
 export function photoFindings(m: ExifSummary): Finding[] {
 	const out: Finding[] = [];
 	const add = (label: string, value: string | undefined) => value && out.push({ label, value });
-	if (m.gps) add('GPS location', `${m.gps.lat.toFixed(5)}, ${m.gps.lon.toFixed(5)}`);
+	if (m.gps) add(uiLabel('GPS location'), `${m.gps.lat.toFixed(5)}, ${m.gps.lon.toFixed(5)}`);
 	add('Camera', m.camera);
 	add(uiLabel('Lens'), m.lens);
 	add(uiLabel('Camera serial number'), m.serial);
@@ -55,7 +55,8 @@ export function photoFindings(m: ExifSummary): Finding[] {
 	return out;
 }
 
-const EMBEDDED = uiLabel('Embedded photos with metadata');
+const EMBEDDED = uiLabel('Metadata in embedded photos');
+const UNKNOWN = uiLabel('Files that can’t be checked');
 
 /** How many of a document's photos or videos have metadata, or nothing if none do. */
 function counted(all: { any: boolean; place: boolean }[]): string {
@@ -88,7 +89,7 @@ const CORE_FIELDS: Record<string, string> = {
 const APP_FIELDS: Record<string, string> = {
 	Company: 'Company',
 	Manager: uiLabel('Manager'),
-	Template: 'Template',
+	Template: uiLabel('Template'),
 	HyperlinkBase: uiLabel('Hyperlink base'),
 	TotalTime: uiLabel('Total editing time')
 };
@@ -107,18 +108,48 @@ const attrValues = (xml: string, attr: string) => [...xml.matchAll(new RegExp(`(
 
 const PLACEHOLDER = uiLabel('Author');
 const OFFICE_XML = /^(word|xl|ppt)\/.+\.xml$/;
-const OFFICE_MEDIA = /^(word|xl|ppt)\/media\/.+\.(jpe?g|png|webp)$/i;
-const OFFICE_VIDEO = /^(word|xl|ppt)\/media\/.+\.(mp4|m4v|mov|m4a|3gp)$/i;
 const THUMBNAIL = /^docProps\/thumbnail\.\w+$/i;
 
-function unzipOffice(bytes: Uint8Array): Record<string, Uint8Array> {
-	let total = 0;
-	let count = 0;
+// These find a whole tag and nothing else. A small file made for it could keep more than that busy for minutes.
+const WORKBOOK = /^xl\/workbook\d*\.xml$/;
+/** Excel writes down in which folder it saved a workbook, usually with the user's name. */
+const FOLDER = /<(?:\w+:)?absPath\b[^<>]*>(?:\s*<\/(?:\w+:)?absPath>)?/g;
+const EMPTY_CHOICE = /<mc:AlternateContent\b[^<>]*>\s*<mc:Choice\b[^<>]*>\s*<\/mc:Choice>\s*<\/mc:AlternateContent>/g;
+const LINK = /<(?:\w+:)?Relationship\b[^<>]*>(?:\s*<\/(?:\w+:)?Relationship>)?/g;
+/** From a part to its printer, and to the template that Word made it from. */
+const LINK_TYPE = /\sType="[^"]*\/(printerSettings|attachedTemplate)"/;
+const LINK_IN_WORD = /<(?:\w+:)?(printerSettings|attachedTemplate)\b[^<>]*>(?:\s*<\/(?:\w+:)?\1>)?/g;
+const PAGE_SETUP = /<(?:\w+:)?pageSetup\b[^<>]*>/g;
+const PRINTER = /^(?:word|xl|ppt)\/(?:.+\/)?printerSettings\d*\.bin$/i;
+const CUSTOM_XML = /^customXml\/item\d*\.xml$/;
+
+/** Windows' own settings of a printer begin with its name, in 32 letters of two bytes. */
+const printerName = (data: Uint8Array) => (data[0]! > 31 && !data[1] ? new TextDecoder('utf-16le').decode(data.subarray(0, 64)).split('\0')[0]! : '');
+
+/** Where what SharePoint knows about a document is, such as who it's shared with. */
+function sharePoint(xml: string): [from: number, to: number] | undefined {
+	const start = /<(documentManagement|LongProperties)\b[^<>]*>/.exec(xml);
+	const from = start ? start.index + start[0].length : 0;
+	const to = start ? xml.lastIndexOf(`</${start[1]}>`) : 0;
+	return to > from ? [from, to] : undefined;
+}
+
+/** How much more a document can unpack to, with the documents inside it, such as the workbook behind a chart. */
+interface Budget {
+	files: number;
+	bytes: number;
+	/** How many documents this one is inside of. */
+	depth: number;
+}
+const MAX_FILES = 20_000;
+const budget = (): Budget => ({ files: MAX_FILES, bytes: 1024 ** 3, depth: 0 });
+
+function unzipOffice(bytes: Uint8Array, left: Budget): Record<string, Uint8Array> {
 	try {
 		return unzipSync(bytes, {
 			filter: (f) => {
-				total += f.originalSize;
-				if (++count > 20_000 || total > 1024 ** 3) throw new ToolError('This document expands to more than 1 GB.', 'It may be damaged or a zip bomb.');
+				left.bytes -= f.originalSize;
+				if (--left.files < 0 || left.bytes < 0) throw new ToolError('This document expands to more than 1 GB.', 'It may be damaged or a zip bomb.');
 				return true;
 			}
 		});
@@ -128,17 +159,66 @@ function unzipOffice(bytes: Uint8Array): Record<string, Uint8Array> {
 	}
 }
 
-export function inspectOffice(bytes: Uint8Array): Finding[] {
-	const files = unzipOffice(bytes);
+const ENCLOSED = /^(?:word|xl|ppt)\/(?:media|embeddings)\//;
+/** Drawings and simple pictures, which don't come from a camera, and captions. */
+const SIMPLE = /\.(?:gif|bmp|dib|em[fz]|wm[fz]|svgz?|ico|wdp|jxr|vtt|xml|rels)$/i;
+const SHOWN_NAMES = 5;
+/** Every Word, Excel and PowerPoint document has one of these. */
+const MAIN = /^(?:word\/document|xl\/workbook|ppt\/presentation)\d*\.xml$/;
+
+/** The names of the files in a zip. Nothing is unpacked. */
+function namesIn(zip: Uint8Array): string[] {
+	const names: string[] = [];
+	try {
+		unzipSync(zip, {
+			filter: ({ name }) => {
+				if (names.push(name) > MAX_FILES) throw new RangeError();
+				return false;
+			}
+		});
+	} catch {
+		// It's damaged, no zip at all, or has far too many.
+	}
+	return names;
+}
+
+/** What a file inside a document is. That goes by its content, as its name can be anything. */
+function enclosedKind(path: string, data: Uint8Array): 'photo' | 'video' | 'document' | 'other' | undefined {
+	if (!ENCLOSED.test(path) || path.endsWith('/')) return undefined;
+	const start = String.fromCharCode(...data.subarray(0, 12));
+	if (/^(?:\xff\xd8\xff|\x89PNG|RIFF[^]{4}WEBP)/.test(start)) return 'photo';
+	if (/^[^]{4}(?:ftyp|moov|mdat|wide|free|skip|pnot)/.test(start)) return 'video';
+	// Not an OpenDocument file or any other zip, and none with a password.
+	if (start.startsWith('PK\x03\x04') && !(data[6]! & 1) && namesIn(data).includes('[Content_Types].xml')) return 'document';
+	return SIMPLE.test(path) ? undefined : 'other';
+}
+const enclosed = (files: Record<string, Uint8Array>) =>
+	Object.entries(files).flatMap(([path, data]) => {
+		const kind = enclosedKind(path, data);
+		return kind ? [{ path, data, kind }] : [];
+	});
+
+export function inspectOffice(bytes: Uint8Array, left = budget()): Finding[] {
+	const files = unzipOffice(bytes, left);
 	const text = (p: string) => (files[p] ? strFromU8(files[p]) : '');
 	const out = [...fieldFindings(text('docProps/core.xml'), CORE_FIELDS), ...fieldFindings(text('docProps/app.xml'), APP_FIELDS)];
 	const custom = [...text('docProps/custom.xml').matchAll(/<property\b[^>]*\bname="([^"]*)"/g)].map((m) => xmlText(m[1]!));
-	if (custom.length) out.push({ label: 'Custom properties', value: custom.join(', ') });
 	const people = new Set<string>();
+	const paths = new Set<string>();
+	const printers = new Set<string>();
 	let rsids = 0;
 	for (const [path, data] of Object.entries(files)) {
+		if (PRINTER.test(path)) printers.add(printerName(data) || uiLabel('present'));
+		if (CUSTOM_XML.test(path)) {
+			const xml = strFromU8(data);
+			const known = xml.slice(...(sharePoint(xml) ?? [0, 0])).replace(/<!\[CDATA\[|\]\]>|<[^<>]*>/g, ' ');
+			custom.push(xmlText(known).replace(/\s+/g, ' ').trim());
+		}
+		if (path.endsWith('.rels'))
+			for (const [link] of strFromU8(data).matchAll(LINK)) if (LINK_TYPE.exec(link)?.[1] === 'attachedTemplate') for (const target of attrValues(link, 'Target')) paths.add(target.replace(/^file:\/+(?=\w:|\\)/i, ''));
 		if (!OFFICE_XML.test(path)) continue;
 		const xml = strFromU8(data);
+		if (WORKBOOK.test(path)) for (const [tag] of xml.matchAll(FOLDER)) for (const folder of attrValues(tag, 'url')) paths.add(folder);
 		for (const a of attrValues(xml, 'w:author')) people.add(a);
 		if (path === 'word/people.xml') for (const a of attrValues(xml, 'w15:author')) people.add(a);
 		if (/^xl\/comments\d*\.xml$/.test(path)) for (const m of xml.matchAll(/<author>([\s\S]*?)<\/author>/g)) people.add(xmlText(m[1]!));
@@ -146,32 +226,85 @@ export function inspectOffice(bytes: Uint8Array): Finding[] {
 		if (path === 'ppt/commentAuthors.xml' || path === 'ppt/authors.xml') for (const a of attrValues(xml, 'name')) people.add(a);
 		if (path === 'word/settings.xml') rsids = (xml.match(/<w:rsid\b/g) ?? []).length;
 	}
+	const list = (label: string, values: Iterable<string>) => {
+		const value = [...values].filter(Boolean).join(', ');
+		if (value) out.push({ label, value });
+	};
+	list(uiLabel('Custom properties'), custom);
+	list(uiLabel('File path'), paths);
+	list(uiLabel('Printer'), printers);
 	people.delete(PLACEHOLDER);
 	people.delete('');
 	if (people.size) out.push({ label: 'Comment & tracked-change authors', value: [...people].join(', ') });
 	if (rsids) out.push({ label: 'Editing-session IDs (rsid)', value: `${rsids} recorded` });
 	if (Object.keys(files).some((p) => THUMBNAIL.test(p))) out.push({ label: 'Thumbnail', value: uiLabel('Preview image of the first page') });
-	const photos = embedded(Object.keys(files).filter((path) => OFFICE_MEDIA.test(path)).map((path) => files[path]!));
+	const parts = enclosed(files);
+	const photos = embedded(parts.filter(({ kind }) => kind === 'photo').map(({ data }) => data));
 	if (photos) out.push({ label: EMBEDDED, value: photos });
-	const videos = counted(Object.keys(files).filter((path) => OFFICE_VIDEO.test(path)).map((path) => videoDetails(files[path]!)));
-	if (videos) out.push({ label: uiLabel('Embedded videos with metadata'), value: videos });
+	const unknown: string[] = [];
+	const details: { any: boolean; place: boolean }[] = [];
+	for (const { path, data, kind } of parts) {
+		const name = path.slice(path.lastIndexOf('/') + 1);
+		if (kind === 'other') unknown.push(name);
+		if (kind === 'video') {
+			const found = videoDetails(data);
+			if (found) details.push(found);
+			if (!found || found.unsure) unknown.push(name);
+		}
+		if (kind === 'document') {
+			const inside = insideOf(data, left, inspectOffice);
+			// A Visio drawing or a binary workbook has parts that aren't read here.
+			if (!inside || !namesIn(data).some((part) => MAIN.test(part))) unknown.push(name);
+			for (const { label, value } of inside ?? []) {
+				if (label === UNKNOWN) unknown.push(value);
+				else if (!out.some((x) => x.label === label && x.value === value)) out.push({ label, value });
+			}
+		}
+	}
+	const videos = counted(details);
+	if (videos) out.push({ label: uiLabel('Metadata in embedded videos'), value: videos });
+	const more = unknown.length - SHOWN_NAMES;
+	if (unknown.length) out.push({ label: UNKNOWN, value: unknown.slice(0, SHOWN_NAMES).join(', ') + (more > 0 ? ` +${more}` : '') });
 	return out;
+}
+
+/** Does something with a document inside of another one. Nothing if it can't be read. */
+function insideOf<T>(data: Uint8Array, left: Budget, use: (data: Uint8Array, left: Budget) => T): T | undefined {
+	if (left.depth > 3) return undefined;
+	left.depth++;
+	try {
+		return use(data, left);
+	} catch (e) {
+		if (e instanceof ToolError && left.bytes >= 0 && left.files >= 0) return undefined;
+		throw e;
+	} finally {
+		left.depth--;
+	}
+}
+
+/** Unchanged, byte for byte, if there's nothing to change. */
+function rewritten(data: Uint8Array, change: (text: string) => string): Uint8Array {
+	const text = strFromU8(data);
+	const next = change(text);
+	return next === text ? data : strToU8(next);
 }
 
 const EMPTY_CORE =
 	'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
 	'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"></cp:coreProperties>';
 
-/** Remove document properties, custom properties, thumbnails, author names, rsids and the metadata of photos and videos. */
-export function scrubOffice(bytes: Uint8Array): Uint8Array {
-	const files = unzipOffice(bytes);
+/** Remove document properties, custom properties, thumbnails, author names, paths, printers, rsids and the metadata of photos, videos and documents inside. */
+export function scrubOffice(bytes: Uint8Array, left = budget()): Uint8Array {
+	const files = unzipOffice(bytes, left);
 	if (files['docProps/core.xml']) files['docProps/core.xml'] = strToU8(EMPTY_CORE);
 	if (files['docProps/app.xml']) {
 		let app = strFromU8(files['docProps/app.xml']);
 		for (const tag of Object.keys(APP_FIELDS)) app = app.replace(new RegExp(`<${tag}\\b[^>]*/>|<${tag}\\b[^>]*>[\\s\\S]*?</${tag}>`, 'g'), '');
 		files['docProps/app.xml'] = strToU8(app);
 	}
-	const drop = Object.keys(files).filter((p) => p === 'docProps/custom.xml' || THUMBNAIL.test(p));
+	// The sheets of a binary workbook aren't read here, and point at its printer.
+	const isBinary = !!files['xl/workbook.bin'];
+	const drop = Object.keys(files).filter((p) => p === 'docProps/custom.xml' || THUMBNAIL.test(p) || (PRINTER.test(p) && !isBinary));
 	if (drop.length) {
 		const targets = (s: string) => drop.some((d) => s.includes(`"${d}"`) || s.includes(`"/${d}"`));
 		if (files['_rels/.rels']) files['_rels/.rels'] = strToU8(strFromU8(files['_rels/.rels']).replace(/<Relationship\b[^>]*\/>/g, (r) => (targets(r) ? '' : r)));
@@ -180,15 +313,20 @@ export function scrubOffice(bytes: Uint8Array): Uint8Array {
 		for (const d of drop) delete files[d];
 	}
 	for (const [path, data] of Object.entries(files)) {
-		if (OFFICE_MEDIA.test(path)) {
+		const kind = enclosedKind(path, data);
+		if (kind === 'photo') {
 			const clean = stripMetadata(data, true);
 			if (clean && clean.length < data.length) files[path] = clean;
-			continue;
 		}
-		if (OFFICE_VIDEO.test(path)) {
-			files[path] = withoutVideoDetails(data);
-			continue;
-		}
+		if (kind === 'video') files[path] = withoutVideoDetails(data);
+		if (kind === 'document') files[path] = insideOf(data, left, scrubOffice) ?? data;
+		if (kind) continue;
+		if (path.endsWith('.rels') && !isBinary) files[path] = rewritten(data, (xml) => xml.replace(LINK, (link) => (LINK_TYPE.test(link) ? '' : link)));
+		if (CUSTOM_XML.test(path))
+			files[path] = rewritten(data, (xml) => {
+				const known = sharePoint(xml);
+				return known ? xml.slice(0, known[0]) + xml.slice(known[1]) : xml;
+			});
 		if (!OFFICE_XML.test(path)) continue;
 		const src = strFromU8(data);
 		let xml = src
@@ -196,9 +334,11 @@ export function scrubOffice(bytes: Uint8Array): Uint8Array {
 			.replace(/(\s)w:initials="[^"]*"/g, '$1w:initials="A"')
 			.replace(/\sw:date="[^"]*"/g, '');
 		if (path.startsWith('word/')) {
-			xml = xml.replace(/\sw:rsid\w*="[0-9A-Fa-f]*"/g, '').replace(/<w:rsids>[\s\S]*?<\/w:rsids>/g, '');
+			xml = xml.replace(/\sw:rsid\w*="[0-9A-Fa-f]*"/g, '').replace(/<w:rsids>[\s\S]*?<\/w:rsids>/g, '').replace(LINK_IN_WORD, '');
 			if (path === 'word/people.xml') xml = xml.replace(/(\s)w15:author="[^"]*"/g, `$1w15:author="${PLACEHOLDER}"`).replace(/<w15:presenceInfo\b[^>]*\/>/g, '');
 		}
+		if (WORKBOOK.test(path)) xml = xml.replace(FOLDER, '').replace(EMPTY_CHOICE, '');
+		if (path.startsWith('xl/')) xml = xml.replace(PAGE_SETUP, (tag) => tag.replace(/\s\w+:id="[^"]*"/, ''));
 		if (/^xl\/comments\d*\.xml$/.test(path)) xml = xml.replace(/<author>[\s\S]*?<\/author>/g, `<author>${PLACEHOLDER}</author>`);
 		if (path === 'xl/persons/person.xml' || path === 'ppt/commentAuthors.xml' || path === 'ppt/authors.xml') {
 			xml = xml
