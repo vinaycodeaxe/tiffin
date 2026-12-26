@@ -29,6 +29,9 @@
 	let error = $state<UiMessage>('');
 	let progress = $state<{ index: number; fraction: number }>();
 	let job: AbortController | undefined;
+	/** A dropped folder that's still being read. A manifest can be chosen meanwhile. */
+	let reading: AbortController | undefined;
+	let status = $state<UiMessage>('');
 	const folderSupport = 'webkitdirectory' in HTMLInputElement.prototype;
 	const summary = $derived.by(() => {
 		const counts = new SvelteMap<string, number>();
@@ -43,12 +46,14 @@
 	}
 
 	function clear() {
-		resetReport();
-		files = [];
+		resetFiles();
 		manifest = undefined;
 	}
 
 	function resetFiles(message: UiMessage = '') {
+		reading?.abort();
+		reading = undefined;
+		status = '';
 		files = [];
 		resetReport(message);
 	}
@@ -65,9 +70,14 @@
 	/** Dropped or pasted: files, or one folder with what's in it. */
 	async function receive(data: DataTransfer) {
 		resetFiles();
-		const { signal } = (job = new AbortController());
+		const { signal } = (reading = new AbortController());
+		status = 'Reading selection…';
 		try {
-			const batch = await readSelection(data, maxBackupFiles + 1, signal, () => {});
+			const batch = await readSelection(data, maxBackupFiles + 1, signal, (count) => {
+				status = phrase('Reading selection · {count} files…', { count });
+			});
+			if (signal.aborted) return;
+			status = '';
 			// A list with entries missing would pass for the whole folder.
 			if (batch.skipped[0] && batch.files.length <= maxBackupFiles) resetFiles(batch.skipped[0]);
 			else if (!batch.files.length)
@@ -224,6 +234,7 @@
 			'Only files supplied by your browser are checked. Empty folders, permissions and omitted files are not recorded. Names are compared exactly. Keep manifests private and separate from the backup.'
 		)}
 	</p>
+	{#if status}<p role="status">{tr(status)}</p>{/if}
 	{#if files.length}
 		<details>
 			<summary>{tr('{count} files selected', { count: files.length })}</summary>

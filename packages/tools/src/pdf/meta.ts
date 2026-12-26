@@ -1353,7 +1353,7 @@ export const formMaker = defineTool({
 	id: 'pdf.form-maker',
 	title: 'PDF form maker',
 	summary: 'Add fillable text boxes, tick boxes, choices and drop-downs to a PDF.',
-	keywords: ['form', 'fillable pdf', 'create pdf form', 'make pdf fillable', 'form fields', 'pdf form creator', 'text field', 'checkbox', 'radio button', 'dropdown', 'acroform', 'interactive form'],
+	keywords: ['form', 'make a form', 'make form', 'create a form', 'create form', 'online form', 'fillable pdf', 'create pdf form', 'make pdf fillable', 'form fields', 'pdf form creator', 'text field', 'checkbox', 'radio button', 'dropdown', 'acroform', 'interactive form'],
 	icon: 'text-cursor-input',
 	produces: pdf,
 	ui: 'pdf-form-maker',

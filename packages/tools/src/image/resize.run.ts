@@ -1,5 +1,6 @@
 import { phrase, renameFile, ToolError, type DeviceInfo, type Params, type RunFn } from '@tiffin/core';
 import { setDpi } from '../lib/dpi';
+import { withoutMetadata } from '../lib/exif';
 import {
 	createCanvas,
 	ctx2d,
@@ -51,7 +52,8 @@ export const run: RunFn = async (files, params, ctx) => {
 	};
 	// Nothing to redraw: change the header and copy the picture as it is.
 	if (samePixels && !corners && !(num(params.rotate) % 360) && !bool(params.flip) && (chosen === 'keep' || FORMAT_MIME[chosen as ImageFormat] === f.type)) {
-		const bytes = setDpi(new Uint8Array(await f.blob.arrayBuffer()), f.type, dpi);
+		const { blob } = await withoutMetadata(f);
+		const bytes = setDpi(new Uint8Array(await blob.arrayBuffer()), f.type, dpi);
 		if (bytes) {
 			explain(bitmap);
 			bitmap.close();

@@ -110,7 +110,7 @@
 	async function sample() {
 		const files = await job.run([], { action: 'sample' }, uiLabel('Making the sample…'));
 		if (files) await open(files);
-		void focusFile();
+		void focusFile({ preventScroll: true });
 	}
 
 	async function run() {

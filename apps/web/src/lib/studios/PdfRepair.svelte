@@ -225,6 +225,7 @@
 		<form
 			class="unlock"
 			bind:this={unlock}
+			{@attach holdFocus(done)}
 			onsubmit={(e) => {
 				e.preventDefault();
 				start();

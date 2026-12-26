@@ -212,7 +212,7 @@ export interface TranscodeOptions {
 	trim?: { start?: number; end?: number };
 	/** Snap cuts to key frames so nothing is re-encoded (fast, lossless, slightly imprecise). */
 	fastTrim?: boolean;
-	/** Drop title, location, device and other descriptive tags. */
+	/** Whether title, location, device and other descriptive tags go or stay. Without it, only a title, artist and the like stay. */
 	stripTags?: boolean;
 	/** Progress span this conversion reports within. */
 	progress?: [number, number];
@@ -397,7 +397,8 @@ export async function transcode(file: TFile, o: TranscodeOptions, ctx: RunContex
 			// a track that starts before zero (AAC's encoder priming) instead of re-encoding it — re-encoding would
 			// need codecs the browser may not have (no AAC encoder on Linux) and lose quality for nothing.
 			copy: trim && !o.fastTrim ? { boundaryTolerance: 0 } : { boundaryPolicy: 'expand', shiftTolerance: Infinity },
-			...(o.stripTags ? { tags: {} } : {}),
+			// The tags as they are in the file (raw) are the ones that can say where it was recorded, and with what.
+			...(o.stripTags === undefined ? { tags: ({ raw: _, ...known }) => known } : o.stripTags ? { tags: {} } : {}),
 			showWarnings: false
 		});
 		const lost = conversion.discardedTracks.filter((d) => d.reason !== 'discarded_by_user' && d.reason !== 'max_track_count_reached' && d.reason !== 'max_track_count_of_type_reached');

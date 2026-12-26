@@ -1,4 +1,5 @@
 import { phrase, renameFile, sniffMime, uiLabel, type RunFn } from '@tiffin/core';
+import { withoutMetadata } from '../lib/exif';
 import { officeToMarkdown } from '../lib/office-markdown';
 import { bool, bytesOf, explained, makeFile, u8Part } from '../lib/util';
 import { writeZip } from '../lib/zip';
@@ -13,7 +14,9 @@ export const run: RunFn = (files, params, ctx) => {
 			const document = makeFile(renameFile(file.name, { ext: 'md' }), 'text/markdown', markdown);
 			if (!pictures.length) return [document];
 			ctx.log(phrase('{count} picture(s) are in the images folder of the ZIP.', { count: pictures.length }));
-			const zip = await writeZip([document, ...pictures.map(({ name, data }) => makeFile(`images/${name}`, sniffMime(data.subarray(0, 512), name), u8Part(data)))], { level: 'auto' });
+			// They may well end up on the web, in a README for example.
+			const images = await Promise.all(pictures.map(({ name, data }) => withoutMetadata(makeFile(`images/${name}`, sniffMime(data.subarray(0, 512), name), u8Part(data)))));
+			const zip = await writeZip([document, ...images], { level: 'auto' });
 			return [makeFile(renameFile(file.name, { ext: 'zip' }), 'application/zip', zip)];
 		},
 		phrase('Couldn’t convert “{name}”.', { name: file.name }),

@@ -1,4 +1,5 @@
 import { phrase, formatBytes, OFFICE_TYPES, renameFile, resolveParams, ToolError, type RunContext, type RunFn, type TFile, type UiMessage } from '@tiffin/core';
+import { blankPhotos } from '../lib/exif';
 import { INDIC_SCRIPTS, fontPath } from '../lib/fonts';
 import type { Fit, Orientation, PageSetup, Paper } from '../lib/office-layout';
 import { paperForLocale } from '../lib/paper';
@@ -360,7 +361,10 @@ export async function convertWithEngine(file: TFile, opts: OfficeOptions, ctx: R
 	}
 	const name = renameFile(file.name, { ext: opts.to });
 	ctx.log(`${file.name} → ${name} (${formatBytes(result.bytes.byteLength)})`);
-	return makeFile(name, MIME[opts.to], new Uint8Array(result.bytes) as unknown as BlobPart);
+	const bytes = new Uint8Array(result.bytes);
+	// LibreOffice puts photos in a PDF as they came.
+	if (opts.to === 'pdf') blankPhotos(bytes);
+	return makeFile(name, MIME[opts.to], bytes);
 }
 
 function layoutFrom(params: Record<string, unknown>): PageSetup {

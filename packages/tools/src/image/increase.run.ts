@@ -36,7 +36,8 @@ export const run: RunFn = async (files, params, ctx) => {
 	const chosen = str(params.format, 'keep');
 	let format: ImageFormat = chosen === 'keep' ? keepFormat(f.type, alpha) : (chosen as ImageFormat);
 	const same = f.type === FORMAT_MIME[format];
-	if (same && f.blob.size >= low && f.blob.size <= high) return [{ ...(await withoutMetadata(f, low)), note: uiLabel('Already between the minimum and the maximum — kept the original.') }];
+	const kept = await withoutMetadata(f);
+	if (same && kept.blob.size >= low && kept.blob.size <= high) return [{ ...kept, note: uiLabel('Already between the minimum and the maximum — kept the original.') }];
 
 	const keepPixels = bool(params.keepPixels);
 	const whole = { width: canvas.width, height: canvas.height };

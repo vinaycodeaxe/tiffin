@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import * as M from 'mediabunny';
 import { describe, expect, it } from 'vitest';
 import { detectDevice } from '@tiffin/core';
 import { audioOverlap, checkEdit, checkFrame, coversFrame, fitsBugReport, frameAt, outputSize, padded, scaleCover, silence, type ClipInfo } from '../src/lib/video-edit';
@@ -17,10 +19,11 @@ import {
 	overshot,
 	parseTime,
 	scaleToShortSide,
-	splitBudget
+	splitBudget,
+	transcode
 } from '../src/lib/media';
 import { TARGET_MB } from '../src/media/compress.run';
-import { device } from './helpers';
+import { ctx, device, file } from './helpers';
 
 describe('video edits', () => {
 	const clip: ClipInfo = { width: 320, height: 240, type: 'video/webm', audio: true, duration: 1.25, times: [0, 0.45, 0.95, 1] };
@@ -232,4 +235,19 @@ describe('formats', () => {
 		);
 		expect(explainDiscard([], 'mp4')).toMatch(/nothing/);
 	});
+});
+
+it('leaves out where a video was recorded but keeps its title, unless somebody decides about both', async () => {
+	const input = new M.Input({ source: new M.BufferSource(readFileSync(new URL('../../../apps/web/tests/media/clip.mp4', import.meta.url))), formats: M.ALL_FORMATS });
+	const output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
+	const tags = { title: 'My trip', raw: { '©xyz': '+12.9716+077.5946/' } };
+	await (await M.Conversion.init({ input, output, tags, showWarnings: false })).execute();
+	const video = file('trip.mp4', 'video/mp4', output.target.buffer!);
+	const kept = async (choice: { stripTags?: boolean }) => {
+		const { bytes } = await transcode(video, { container: 'm4a', video: { discard: true }, ...choice }, ctx());
+		return ['My trip', '+12.9716'].filter((text) => Buffer.from(bytes).includes(text));
+	};
+	expect(await kept({})).toEqual(['My trip']);
+	expect(await kept({ stripTags: false })).toEqual(['My trip', '+12.9716']);
+	expect(await kept({ stripTags: true })).toEqual([]);
 });

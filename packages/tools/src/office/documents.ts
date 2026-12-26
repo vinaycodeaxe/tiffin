@@ -27,7 +27,7 @@ export const resume = defineTool({
 	id: 'office.resume',
 	title: 'Resume and CV maker',
 	summary: 'Fill in a form, see each page as you type and save a PDF or Word file. No account.',
-	keywords: ['resume', 'résumé', 'cv', 'resume maker', 'resume builder', 'cv maker', 'cv builder', 'curriculum vitae', 'resume format', 'resume template', 'resume for freshers', 'job biodata', 'biodata for job', 'job application', 'resume pdf', 'resume word', 'one page resume', 'resume with photo', 'make a resume', 'create a cv'],
+	keywords: ['resume', 'résumé', 'cv', 'resume maker', 'resume builder', 'cv maker', 'cv builder', 'curriculum vitae', 'resume format', 'resume template', 'resume for freshers', 'job biodata', 'biodata for job', 'job application', 'resume pdf', 'resume word', 'one page resume', 'resume with photo', 'make a resume', 'make resume', 'create a resume', 'create resume', 'free resume', 'resume online', 'make a cv', 'make cv', 'create a cv', 'create cv'],
 	icon: 'file-user',
 	ui: 'resume-maker',
 	produces: ['application/pdf', OFFICE_TYPES.docx],

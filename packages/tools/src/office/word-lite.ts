@@ -13,6 +13,7 @@ import {
 } from '../lib/fonts';
 import { formatListNumber } from '../lib/list-number';
 import { paperForLocale } from '../lib/paper';
+import { plainPhoto } from '../lib/pdf-metadata';
 import type { TextStyle } from '../lib/pdf-text';
 import { ShapedFonts } from '../lib/shaped-text';
 import { withXmlParsing } from '../lib/trusted-xml';
@@ -482,7 +483,7 @@ async function draw(sections: Section[], book: FontBook, ctx: RunContext): Promi
 	const image = async (src: string) => {
 		if (!images.has(src)) {
 			const data = await imageBytes(src);
-			images.set(src, data ? await (data.kind === 'png' ? pdf.embedPng(data.bytes) : pdf.embedJpg(data.bytes)) : null);
+			images.set(src, data ? await (data.kind === 'png' ? pdf.embedPng(data.bytes) : pdf.embedJpg(plainPhoto(data.bytes))) : null);
 		}
 		return images.get(src)!;
 	};

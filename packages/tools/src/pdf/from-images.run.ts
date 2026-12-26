@@ -31,7 +31,7 @@ export const run: RunFn = async (files, params, ctx) => {
 		const alpha = f.type === 'image/png' && hasAlpha(canvas, w, h);
 		bitmap.close();
 		// JPEGs that need no resizing go in as they are, but without their location. Everything else is encoded again.
-		const plain = f.type === 'image/jpeg' && scale === 1 ? jpegData(await bytesOf(f)) : null;
+		const plain = f.type === 'image/jpeg' && scale === 1 ? jpegData(await bytesOf(f), true) : null;
 		let draw: DrawPicture;
 		if (plain) draw = await embedPicture(doc, plain);
 		else {

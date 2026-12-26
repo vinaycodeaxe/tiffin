@@ -56,10 +56,13 @@ export function jpegProfile(b: Uint8Array): Uint8Array | undefined {
 	return parts.length ? joined(parts) : undefined;
 }
 
-/** A JPEG as it is, without quality loss, but also without its metadata. Null if it's too damaged to be taken apart. */
-export function jpegData(b: Uint8Array): PictureData | null {
+/**
+ * A JPEG as it is, without quality loss, but also without its metadata. Null if it's too damaged to be taken apart.
+ * `inside`: its colour profile stays in the photo. Tools that take pictures out of a PDF look for it there.
+ */
+export function jpegData(b: Uint8Array, inside = false): PictureData | null {
 	try {
-		return { type: 'jpeg', bytes: stripJpeg(b, false), orientation: readMetadata(b).orientation ?? 1, profile: jpegProfile(b) };
+		return { type: 'jpeg', bytes: stripJpeg(b, inside), orientation: readMetadata(b).orientation ?? 1, profile: inside ? undefined : jpegProfile(b) };
 	} catch {
 		return null;
 	}

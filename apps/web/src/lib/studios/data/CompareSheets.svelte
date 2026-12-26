@@ -371,7 +371,7 @@
 					icon="play"
 					onclick={async () => {
 						await add(compareSamples());
-						await keepFocus(() => heading);
+						await keepFocus(() => heading, { preventScroll: true });
 					}}
 				>
 					{tr('Try a sample')}

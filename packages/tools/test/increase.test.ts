@@ -5,6 +5,7 @@ import { enlargeToRange } from '../src/lib/enlarge';
 import { readMetadata } from '../src/lib/exif';
 import { run as compress } from '../src/image/compress.run';
 import { run } from '../src/image/increase.run';
+import { run as resize } from '../src/image/resize.run';
 import { bytes as bytesOf, ctx, file, jpegWithGps } from './helpers';
 
 /** Bytes of a picture with this many pixels: a header, then detail that thins out as the picture is enlarged. */
@@ -108,7 +109,7 @@ describe('photo size increaser', () => {
 		expect((await increase(20479)).note).toMatch(/^Saved at a higher quality/);
 	});
 
-	it('hands back a photo without where it was taken, as long as it stays large enough', async () => {
+	it('hands back a photo without where it was taken, and counts it that way', async () => {
 		picture = { width: 200, height: 230, detail: 9, alpha: 255 };
 		const gps = jpegWithGps();
 		const photo = (bytes: number) => file('photo.jpg', 'image/jpeg', new Uint8Array([...gps.subarray(0, -2), ...new Uint8Array(bytes - gps.length), 0xff, 0xd9]));
@@ -123,9 +124,15 @@ describe('photo size increaser', () => {
 			expect(size).toBeLessThan(30_000);
 			expect(place).toBeUndefined();
 		}
-		// These few bytes decide whether the form takes it.
-		for (const [tool, params] of [[run, range], [compress, { mode: 'target', targetKB: 50, minKB: 20 }]] as const)
-			expect(await kept(tool, params, 20_500)).toMatchObject({ size: 20_500, place: { lat: expect.any(Number) as number } });
+		// The same pixels with another DPI are the same photo, too.
+		expect((await kept(resize, { preset: 'dpi', dpi: 200, format: 'keep' }, 30_000)).place).toBeUndefined();
+		// Without these few bytes it's below the minimum, so it's saved at a higher quality instead.
+		picture = { width: 200, height: 230, detail: 1.5, alpha: 255 };
+		for (const [tool, params] of [[run, range], [compress, { mode: 'target', targetKB: 50, minKB: 20 }]] as const) {
+			const { size, place } = await kept(tool, params, 20_500);
+			expect(size).toBeGreaterThan(20_500);
+			expect(place).toBeUndefined();
+		}
 	});
 
 	it('raises the quality first, and enlarges only when that is not enough', async () => {

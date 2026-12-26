@@ -31,6 +31,8 @@ it('keeps exact tool names and single steps ahead of broader workflows', () => {
 		['scan documents', 'pdf.scan'],
 		['scan file', 'pdf.scan'],
 		['word file', 'office.word-to-odt'],
+		['make a resume', 'office.resume'],
+		['create form', 'pdf.form-maker'],
 		['convert file', 'image.convert'],
 		['json formatter online', 'data.json-format'],
 		['compound interest calculator', 'calc.returns'],

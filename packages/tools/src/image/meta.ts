@@ -203,7 +203,7 @@ export const resize = defineTool({
 		steps: ['Drop images.', 'Pick Percentage for proportional scaling, or set a size and how it should fit.', 'For transparent corners increase Round corners. Press “{tool}”.'],
 		limits: ['DPI can be set on JPG and PNG files, up to 2400.', 'Set the DPI last. Other tools save a new file without it.'],
 		faq: [
-			{ q: 'How do I change an image to 200 or 300 DPI?', a: 'Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. Only the DPI written in the file changes.' },
+			{ q: 'How do I change an image to 200 or 300 DPI?', a: 'Under Preset, choose “Same pixels, change only the DPI” and enter the number. A JPG or PNG keeps its exact picture. The saved copy leaves out location and camera details.' },
 			{ q: 'Does a higher DPI make a photo sharper?', a: 'No. DPI tells a printer how large to print. A photo of 600 × 600 pixels has the same detail at 72 or 300 DPI, but prints smaller at 300. For more detail you need more pixels from the camera or scanner.' }
 		]
 	}

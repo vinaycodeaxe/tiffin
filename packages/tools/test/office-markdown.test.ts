@@ -4,13 +4,14 @@ import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 import { renderMessage } from '@tiffin/core';
 import { htmlDecode } from '../src/lib/codec';
+import { readMetadata } from '../src/lib/exif';
 import { renderMarkdown } from '../src/lib/markdown';
 import { chartBlocks, paragraph, plain, plainText, type Marks } from '../src/lib/office-blocks';
 import { MarkdownWriter, officeToMarkdown } from '../src/lib/office-markdown';
 import { block, heading, item, run as text, sampleGuide, table, wordFile } from '../src/lib/office-samples';
 import { child, childrenOf, OfficePackage, parseXml, textOf } from '../src/lib/ooxml';
 import { run } from '../src/office/to-markdown.run';
-import { bytes, ctx, editZip, file } from './helpers';
+import { bytes, ctx, editZip, file, jpegWithGps } from './helpers';
 
 const all = { pictures: true, notes: true, hidden: false };
 const convert = async (data: Uint8Array, options: Partial<typeof all> = {}) => {
@@ -461,5 +462,13 @@ describe('the Office to Markdown tool', () => {
 		expect(logs.join()).toMatch(/1 picture\(s\)/);
 		const [md] = await run([file('Guide.docx', 'x', sampleGuide() as never)], { ...params, pictures: false }, ctx());
 		expect(md).toMatchObject({ name: 'Guide.md', type: 'text/markdown' });
+	});
+
+	it('takes the place out of photos, because a README goes on the web', async () => {
+		const guide = { ...unzipSync(sampleGuide()), 'word/media/image1.png': jpegWithGps() };
+		const [zip] = await run([file('Guide.docx', 'x', zipSync(guide) as never)], { ...all }, ctx());
+		const [photo] = Object.entries(unzipSync(await bytes(zip!))).flatMap(([name, data]) => (name.startsWith('images/') ? [data] : []));
+		expect(photo!.length).toBeGreaterThan(20);
+		expect(readMetadata(photo!)).toMatchObject({ bytes: 0 });
 	});
 });

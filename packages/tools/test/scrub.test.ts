@@ -1,7 +1,7 @@
 import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import { strFromU8, strToU8, unzipSync, zipSync, zlibSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readMetadata } from '../src/lib/exif';
+import { blankPhotos, readMetadata } from '../src/lib/exif';
 import { inspectBytes, inspectOffice, inspectPdf, photoFindings, scrubOffice, scrubPdf, xmlText } from '../src/lib/scrub';
 import { run as compress } from '../src/pdf/compress.run';
 import { run as fromImages } from '../src/pdf/from-images.run';
@@ -211,5 +211,21 @@ describe('photos that go into a PDF as they are', () => {
 		expect(inside).not.toContain('Acme');
 		expect(inside).toMatch(/\b6 0 0 6 0 0 cm/);
 		expect(inside).toMatch(/\b0 -6 6 0 0 6 cm/);
+	});
+
+	it('can be cleaned in a finished PDF, with every byte in its place', async () => {
+		const doc = await PDFDocument.create();
+		for (const photo of [jpegWithGps(), jpegWithGps()]) doc.addPage([100, 100]).drawImage(await doc.embedJpg(photo));
+		const before = await doc.save();
+		const after = before.slice();
+		blankPhotos(after);
+		expect(await insidePdf(before)).toContain('Acme');
+		expect(await insidePdf(after)).not.toContain('Acme');
+		// Only the 168 bytes of each photo's Exif data differ, and nothing between or after them.
+		const changed = [...before.keys()].filter((i) => before[i] !== after[i]);
+		expect(changed.every((i) => after[i] === 0)).toBe(true);
+		const starts = [...before.keys()].filter((i) => strFromU8(before.subarray(i, i + 6), true) === 'Exif\0\0');
+		expect(starts).toHaveLength(2);
+		expect(changed.every((i) => starts.some((start) => i >= start + 6 && i < start + 6 + 168))).toBe(true);
 	});
 });

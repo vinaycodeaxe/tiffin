@@ -28,7 +28,8 @@ export async function keepFocus(next: Target, options?: FocusOptions): Promise<v
 }
 
 /** After a “Clear” that goes away with what it cleared: back to the tool's first step, its file button. */
-export const focusFile = () => keepFocus(() => firstButton(document.querySelector('main .drop')));
+export const focusFile = (options?: FocusOptions) =>
+	keepFocus(() => firstButton(document.querySelector('main .drop')), options);
 
 /**
  * For an area whose buttons come and go, as while a file opens. When the one in use goes away, the keyboard moves to the

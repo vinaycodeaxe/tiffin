@@ -824,14 +824,15 @@ test.describe('display preferences', () => {
 			await choose(page, 'de');
 			await expect(titles).toHaveText(english.map((title) => de[title]!));
 			const filter = page.getByRole('searchbox');
-			const link = page.getByRole('main').locator('a[href$="/tools/ocr-pdf"]');
-			await filter.fill(de['OCR PDF']!);
-			await expect(link).toContainText(de['OCR PDF']!);
+			// Its two names have no word in common, so only the right language finds it.
+			const link = page.getByRole('main').locator('a[href$="/tools/unit-converter"]');
+			await filter.fill(de['Unit converter']!);
+			await expect(link).toContainText(de['Unit converter']!);
 			await choose(page, 'en');
 			await expect(link).toHaveCount(0);
 			await choose(page, 'de');
-			await expect(link).toContainText(de['OCR PDF']!);
-			await filter.fill('ocr pdf');
+			await expect(link).toContainText(de['Unit converter']!);
+			await filter.fill('unit converter');
 			await expect(link).toBeVisible();
 			await page.keyboard.press('ControlOrMeta+k');
 			const input = page.getByRole('dialog').getByRole('combobox');
