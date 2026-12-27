@@ -43,7 +43,7 @@
 	import CameraButton from '#lib/ui/CameraButton.svelte';
 	import LoadFailed from '#lib/ui/LoadFailed.svelte';
 	import PasteText from './PasteText.svelte';
-	import type { AssistProps } from './assist';
+	import { assists, type AssistProps } from './assist';
 
 	interface Props {
 		tool: ToolMeta;
@@ -74,6 +74,9 @@
 	let revision = 0;
 	let rejected = $state<string[]>([]);
 	let pasted = $state('');
+	const assist = untrack(() => (tool.ui ? assists[tool.ui] : undefined));
+	/** Its controls bring a PDF engine along, so they come with the first file, or ahead of it where there's room. */
+	const heavy = untrack(() => tool.ui === 'pdf-print-colours');
 	let Assist = $state<Component<AssistProps> | null>(null);
 	/** Office tools: the engine card (download, readiness, or why it can't run here). */
 	let OfficeEngine = $state<typeof import('#lib/studios/OfficeEngine.svelte').default | null>(null);
@@ -156,12 +159,18 @@
 			addTFiles(picked);
 			ui.handoff = [];
 		}
-		void loadControls();
+		if (!heavy) void loadControls();
+		else void import('#lib/ahead.js').then(({ loadAhead }) => loadAhead(assist!)).catch(() => {});
 		return () => {
 			revision++;
 			sampling?.abort();
 			if (tool.privateWorkspace) run.reset();
 		};
+	});
+
+	const started = $derived(inputs.length > 0);
+	$effect(() => {
+		if (heavy && started) void loadControls();
 	});
 
 	// A link can bring settings, also while the tool is open. What was typed or marked by then stays.
@@ -190,32 +199,7 @@
 	}
 
 	async function loadAssist() {
-		const map: Record<string, () => Promise<{ default: Component<AssistProps> }>> = {
-			'pdf-pages': () => import('./PdfPagesAssist.svelte'),
-			'pdf-split': () => import('./PdfSplitAssist.svelte'),
-			'pdf-slides': () => import('./PdfSlidesAssist.svelte'),
-			'office-size': () => import('./OfficeSizeAssist.svelte'),
-			'pdf-redact': () => import('./PdfRedactAssist.svelte'),
-			'image-exif': () => import('./ExifAssist.svelte'),
-			text: () => import('./TextAssist.svelte'),
-			barcode: () => import('./BarcodeAssist.svelte'),
-			scrub: () => import('./ScrubAssist.svelte'),
-			'pdf-crop': () => import('./PdfCropAssist.svelte'),
-			'pdf-region': () => import('./PdfCropAssist.svelte'),
-			'pdf-scan': () => import('./PdfScanAssist.svelte'),
-			'pdf-print-colours': () => import('./PdfColoursAssist.svelte'),
-			watermark: () => import('./WatermarkAssist.svelte'),
-			'media-range': () => import('./MediaRangeAssist.svelte'),
-			'split-plan': () => import('./SplitAssist.svelte'),
-			'image-crop': () => import('./CropAssist.svelte'),
-			'image-areas': () => import('./AreasAssist.svelte'),
-			'image-palette': () => import('./PaletteAssist.svelte'),
-			'image-trace': () => import('./TraceAssist.svelte'),
-			'zip-contents': () => import('./ZipAssist.svelte'),
-			'archive-tree': () => import('./ArchiveAssist.svelte')
-		};
-		const load = tool.ui ? map[tool.ui] : undefined;
-		if (load) Assist = (await load()).default;
+		if (assist) Assist = (await assist()).default;
 	}
 
 	function addTFiles(list: TFile[]) {

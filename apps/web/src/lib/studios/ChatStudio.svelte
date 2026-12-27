@@ -20,11 +20,11 @@
 		type DateOrder,
 		type MediaKind
 	} from '@tiffin/tools/lib/chat-export';
-	import { chatPdf } from '@tiffin/tools/lib/chat-pdf';
 	import { fileTitle } from '@tiffin/tools/lib/names';
 	import { closePdfjs, openPdfjs } from '@tiffin/tools/lib/pdfjs';
 	import { throwIfAborted, u8Part } from '@tiffin/tools/lib/util';
 	import { openZip, type OpenZip } from '@tiffin/tools/lib/zip';
+	import { loadAhead } from '#lib/ahead.js';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { assetUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -52,6 +52,9 @@
 		document: uiLabel('Document'),
 		media: uiLabel('Photo, video or audio')
 	};
+
+	/** With a PDF engine of more than 200 KB. */
+	const pdfWriter = () => import('@tiffin/tools/lib/chat-pdf');
 
 	const downloads = studioDownloads();
 	let source = $state.raw<{ file: string; text: string; zip?: OpenZip; sample: boolean }>();
@@ -104,7 +107,11 @@
 	onMount(() => {
 		const files = takeFiles();
 		if (files.length) void select(files);
-		return clear;
+		const stop = loadAhead(pdfWriter);
+		return () => {
+			stop();
+			clear();
+		};
 	});
 
 	function discard() {
@@ -212,6 +219,8 @@
 			const title = clean(chatName(source.file)) || people.slice(0, 3).join(', ') || tr('Chat');
 			const [first, last] = [day.format(messages[0]!.at), day.format(messages.at(-1)!.at)];
 			const reader = source.zip && pictures ? pictureReader(source.zip, signal) : undefined;
+			const { chatPdf } = await pdfWriter();
+			throwIfAborted(signal);
 			const bytes = await chatPdf(
 				messages,
 				{

@@ -33,12 +33,13 @@
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import { fileError, pagePreview, previewUrl } from './applicants/pdf';
 	import { picked } from './file-selection';
+	import { letterheadLimits } from './pdf-tools';
 	import PdfIntake from './PdfIntake.svelte';
 	import PrivateDownload from './PrivateDownload.svelte';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
 
-	const limits = { megabytes: 50, pages: 500 };
+	const limits = letterheadLimits;
 	const PICTURES = ['image/png', 'image/jpeg', 'image/webp'];
 	const ACCEPT = ['application/pdf', ...PICTURES];
 

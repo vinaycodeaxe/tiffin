@@ -4,6 +4,8 @@ import { isLoadFailure, messageDescription, ToolError, type UiMessage } from '@t
 export interface ConnectionInfo {
 	saveData?: boolean;
 	effectiveType?: string;
+	/** About how many megabits a second it carries. */
+	downlink?: number;
 	/** Only on Android and ChromeOS; desktop browsers leave it out. */
 	type?: string;
 }

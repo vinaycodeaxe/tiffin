@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { crc32, deflateSync, inflateRawSync } from 'node:zlib';
 import { test as base, expect, type Download, type Locator, type Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
@@ -104,6 +104,30 @@ export const test = base.extend<{ guard: Guard }>({
 });
 
 export { expect };
+
+/** The build file with this text in it: code that a tool loads after its page. */
+export function codeWith(text: string): string {
+	const chunks = 'build/_app/immutable/chunks';
+	const file = readdirSync(chunks).find((f) =>
+		readFileSync(`${chunks}/${f}`, 'utf8').includes(text)
+	);
+	expect(file, `"${text}" in the build`).toBeTruthy();
+	return `**/_app/immutable/chunks/${file}`;
+}
+
+/** The PDF writer: what most PDF tools wait for. */
+export const PDF_WRITER = 'NoSuchFieldError';
+
+/** Holds these files back. Call the result to let them come. */
+export async function holdBack(page: Page, files: string): Promise<() => void> {
+	let arrive!: () => void;
+	const held = new Promise<void>((done) => (arrive = done));
+	await page.route(files, async (route) => {
+		await held;
+		await route.continue();
+	});
+	return arrive;
+}
 
 /** Unlike intersection with the viewport, this excludes the sticky header and phone tabs. */
 export async function inReach(control: Locator) {

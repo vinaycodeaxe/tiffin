@@ -6,10 +6,13 @@ import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from '../site.config.js';
 import {
 	captureClipboard,
+	codeWith,
 	expect,
+	holdBack,
 	makePdf,
 	makePng,
 	openToolMenu,
+	PDF_WRITER,
 	pdfFile,
 	pngFile,
 	test
@@ -670,15 +673,6 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		}
 	);
 
-	/** The build file with this text in it: code that a tool loads after its page. */
-	function codeWith(text: string) {
-		const chunks = 'build/_app/immutable/chunks';
-		const file = readdirSync(chunks).find((f) =>
-			readFileSync(join(chunks, f), 'utf8').includes(text)
-		);
-		expect(file, `"${text}" in the build`).toBeTruthy();
-		return `**/_app/immutable/chunks/${file}`;
-	}
 	/** Every build file, for code that's asked for once a page is open. */
 	const LATER = /\/_app\/immutable\/.+\.js$/;
 	const HASHES = 'createWhirlpool';
@@ -843,6 +837,45 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			await expect(shows(page)).toBeVisible();
 			await expect(failed).toHaveCount(0);
 		});
+
+	test('a PDF tool brings its code with the first file, and says so when that fails or takes long', async ({
+		page,
+		guard
+	}) => {
+		guard.allow(/^Failed to load resource/);
+		const code = codeWith('Fit the visible page');
+		const pdf = pdfFile('plan.pdf', await makePdf(['1']));
+		const choose = () => page.locator('input[type=file]').first().setInputFiles(pdf);
+		const opening = page.getByText('Opening PDF…');
+		const opened = page.getByRole('heading', { name: 'Fit the visible page' });
+		await page.route(code, (route) => route.abort());
+		await page.goto('tools/pdf-page-layout');
+		await choose();
+		await expect(page.getByRole('alert')).toContainText("This tool couldn't load.");
+		await page.unroute(code);
+
+		const arrive = await holdBack(page, code);
+		await choose();
+		await expect(opening).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect(page.getByText('Cancelled. No files changed.')).toBeVisible();
+		await choose();
+		await expect(opening).toBeVisible();
+		await expect(page.getByText('Cancelled. No files changed.')).toHaveCount(0);
+		arrive();
+		await expect(opened).toBeVisible();
+	});
+
+	test('a fast connection gets the engine of a tool before it is used', async ({ page }) => {
+		await page.addInitScript(() =>
+			Object.defineProperty(navigator, 'connection', {
+				value: { effectiveType: '4g', downlink: 10 }
+			})
+		);
+		const engine = page.waitForRequest(codeWith(PDF_WRITER));
+		await page.goto('tools/pdf-annotator');
+		await engine;
+	});
 
 	test("Settings says so when it can't remove the Office engine, and then removes it", async ({
 		page,
