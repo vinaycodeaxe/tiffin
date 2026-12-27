@@ -59,8 +59,7 @@
 		gap: 10px;
 		padding: 12px 12px 12px 14px;
 		border-radius: 14px;
-		background: var(--glass);
-		backdrop-filter: blur(16px) saturate(140%);
+		background: var(--surface);
 		border: 1px solid var(--line);
 		box-shadow: var(--shadow-2);
 		animation: in 260ms var(--ease-spring) both;
