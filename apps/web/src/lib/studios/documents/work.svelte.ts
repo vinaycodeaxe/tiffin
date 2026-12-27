@@ -143,6 +143,11 @@ export class Work<T extends Form> {
 		return !text || text === this.inFile || text === this.inDraft;
 	}
 
+	/** Whether nothing is filled in yet, however the page looks. */
+	get blank(): boolean {
+		return this.isBlank(this.now);
+	}
+
 	get sampled(): boolean {
 		return !!this.own;
 	}

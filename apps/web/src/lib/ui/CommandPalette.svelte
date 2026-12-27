@@ -278,17 +278,16 @@
 		margin: 12vh auto auto;
 		overflow: visible;
 	}
+	/* No blur: on a phone, opening the search would wait for it. */
 	.palette::backdrop {
-		background: rgb(0 0 0 / 0.5);
-		backdrop-filter: blur(3px);
+		background: rgb(0 0 0 / 0.62);
 	}
 	.box {
 		display: flex;
 		flex-direction: column;
 		max-height: min(560px, 80vh);
 		border-radius: 18px;
-		background: var(--glass);
-		backdrop-filter: blur(20px) saturate(150%);
+		background: var(--surface);
 		border: 1px solid var(--line-strong);
 		box-shadow: var(--shadow-2);
 		overflow: hidden;

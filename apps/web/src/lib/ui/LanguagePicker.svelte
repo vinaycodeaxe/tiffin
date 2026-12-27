@@ -6,6 +6,8 @@
 	import Icon from './Icon.svelte';
 
 	let open = $state(false);
+	/** The other languages have their names too. */
+	let named = $state(false);
 	let dialog = $state<HTMLDialogElement>();
 	const selected = $derived(language.pending ?? language.current);
 
@@ -15,6 +17,8 @@
 		if (!dialog) return;
 		dialog.showModal();
 		dialog.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+		// A phone takes a moment to find its fonts for ten scripts. The menu opens first, in its final size.
+		requestAnimationFrame(() => setTimeout(() => (named = true)));
 	}
 
 	function choose(locale: Locale) {
@@ -82,7 +86,9 @@
 						onclick={() => choose(locale)}
 						onkeydown={(event) => move(event, index)}
 					>
-						<bdi dir={direction(locale)}>{languages[locale]}</bdi>
+						{#if named || locale === selected}
+							<bdi dir={direction(locale)}>{languages[locale]}</bdi>
+						{/if}
 						{#if locale === selected}<Icon name="check" size={18} />{/if}
 					</button>
 				{/each}

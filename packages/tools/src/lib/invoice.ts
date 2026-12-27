@@ -1,6 +1,7 @@
 /** Invoice / quotation / receipt model: GST maths, amount in words and validation (framework-free). */
 import { english, uiLabel, type Translator } from '@tiffin/core';
 import { DEFAULT_GST_RATE, gstRatesFor, isOutdatedRate, OLD_GST_RATES } from './gst';
+import { numberFormat } from './money';
 
 export type DocKind = 'invoice' | 'proforma' | 'quotation' | 'receipt';
 
@@ -102,7 +103,7 @@ export function currency(code: string): Currency {
 export function formatAmount(minor: number, cur: Currency, grouping: 'indian' | 'international' = cur.code === 'INR' ? 'indian' : 'international'): string {
 	const value = minor / 10 ** cur.decimals;
 	const locale = grouping === 'indian' ? 'en-IN' : 'en-US';
-	return new Intl.NumberFormat(locale, { minimumFractionDigits: cur.decimals, maximumFractionDigits: cur.decimals }).format(value);
+	return numberFormat(locale, { minimumFractionDigits: cur.decimals, maximumFractionDigits: cur.decimals }).format(value);
 }
 
 export const money = (minor: number, cur: Currency, grouping?: 'indian' | 'international') => {

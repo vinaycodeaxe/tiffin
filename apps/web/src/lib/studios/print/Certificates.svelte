@@ -22,8 +22,10 @@
 	import type { PdfTextFonts } from '@tiffin/tools/lib/pdf-text';
 	import { pageSize } from '@tiffin/tools/lib/print';
 	import { pictureTypes } from '@tiffin/tools/lib/print-limits';
+	import { loadAhead } from '#lib/ahead.js';
 	import { fileError } from '#lib/files.js';
 	import { tr } from '#lib/i18n/messages.svelte.js';
+	import { near } from '#lib/near.js';
 	import { assetUrl } from '#lib/paths.js';
 	import Button from '#lib/ui/Button.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
@@ -148,6 +150,11 @@
 
 	// Which certificate to show, starting with the one that's hardest to fit
 	let index = $state(0);
+	/** With a PDF engine of more than 200 KB. */
+	const pdfWriter = () => import('@tiffin/tools/lib/certificate-pdf');
+	let seen = $state(false);
+	/** Its texts are placed with the PDF's own fonts, once somebody has a list or comes to the preview. */
+	const wanted = $derived(seen || people.rows.length > 0);
 	let ready = $state.raw<{ fonts: PdfTextFonts; people: typeof empty }>();
 	const fonts = $derived(ready?.fonts);
 	let problem = $state.raw<Problem>();
@@ -157,12 +164,15 @@
 	const row = $derived(people.rows[index] ?? people.headers.map((name) => `{${name}}`));
 	const missing = $derived(unknownColumns(fields, people.headers));
 	const sheet = $derived(
-		fonts && certificateSheet(page, shapes, fields, people.headers, row, fonts)
+		fonts
+			? certificateSheet(page, shapes, fields, people.headers, row, fonts)
+			: { art: { ...page, shapes, labels: [] }, misfits: [] }
 	);
 	/** Only what changes which letters are needed, so dragging a text doesn't load fonts again. */
 	const wording = $derived(JSON.stringify(fields.map((f) => [f.text, f.bold, f.italic, f.family])));
 
 	$effect(() => {
+		if (!wanted) return;
 		const everyone = people;
 		const { headers, rows } = everyone;
 		void [wording, tries];
@@ -172,7 +182,7 @@
 			try {
 				const [{ PDFDocument }, { certificateFonts }] = await Promise.all([
 					import('@cantoo/pdf-lib'),
-					import('@tiffin/tools/lib/certificate-pdf')
+					pdfWriter()
 				]);
 				const doc = await PDFDocument.create();
 				const set = await certificateFonts(doc, texts, headers, all, { assetUrl });
@@ -302,13 +312,19 @@
 		progress: (message: UiMessage) => void
 	) {
 		if (own && !art) throw new ToolError('Add your picture or PDF first, or choose a design.');
-		const { certificatesPdf, certificatesZip } = await import('@tiffin/tools/lib/certificate-pdf');
+		const { certificatesPdf, certificatesZip } = await pdfWriter();
 		return kind === 'pdf'
 			? certificatesPdf(job, { assetUrl }, signal, progress)
 			: certificatesZip(job, nameColumn, { assetUrl }, signal, progress);
 	}
 
-	onMount(() => () => opening?.abort());
+	onMount(() => {
+		const stop = loadAhead(pdfWriter);
+		return () => {
+			stop();
+			opening?.abort();
+		};
+	});
 </script>
 
 <Workspace>
@@ -450,7 +466,11 @@
 	</section>
 
 	<div class="split">
-		<section class="card panel follow" aria-labelledby="preview-title">
+		<section
+			class="card panel follow"
+			aria-labelledby="preview-title"
+			{@attach near((is) => (seen ||= is))}
+		>
 			<div class="row between">
 				<h2 id="preview-title">{tr('Preview')}</h2>
 				{#if people.rows.length > 1}
@@ -486,7 +506,7 @@
 					})}
 				</p>
 			{/if}
-			{#if sheet}
+			{#if fonts || !problem}
 				{@const misfit = sheet.misfits[0]}
 				<PageView
 					whole
@@ -537,12 +557,12 @@
 						<Button size="sm" onclick={() => (index = crowded[0]!)}>{tr('Show it')}</Button>
 					</p>
 				{:else}
-					<p class="hint">
-						{tr('Drag a text to move it, or select it and change its numbers.')}
+					<p class="hint" aria-busy={wanted && !fonts}>
+						{fonts
+							? tr('Drag a text to move it, or select it and change its numbers.')
+							: tr('Preparing the preview…')}
 					</p>
 				{/if}
-			{:else if !problem}
-				<div class="stage" aria-busy="true"><p class="hint">{tr('Preparing the preview…')}</p></div>
 			{/if}
 			{#if people.rows.length}
 				{#key job}

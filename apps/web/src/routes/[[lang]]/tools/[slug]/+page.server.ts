@@ -24,6 +24,7 @@ import {
 	toolSlug
 } from '#lib/registry.js';
 import studioHeights from '#lib/studios/heights.json';
+import { studioCode } from '#lib/studios/studio-code.server.js';
 import type { EntryGenerator, PageServerLoad } from './$types';
 
 const pages = new Map(tools.map((tool) => [toolSlug(tool), tool]));
@@ -1123,6 +1124,7 @@ export const load: PageServerLoad = ({ params }) => {
 			.map(recipeCard),
 		download: firstDownload(tool.packs),
 		heights: heights[slug],
+		code: tool.kind === 'studio' ? studioCode(tool.ui) : [],
 		office: tool.packs?.includes('office') ? officeSize() : undefined
 	};
 };

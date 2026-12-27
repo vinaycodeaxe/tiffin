@@ -24,11 +24,13 @@
 		type FieldKey,
 		type GroupKey
 	} from '@tiffin/tools/lib/biodata';
+	import { colourOf } from '@tiffin/tools/lib/document-text';
 	import { usualPaper } from '@tiffin/tools/lib/paper';
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
 	import { samplePortrait } from '../sample-portrait.js';
 	import AddList from './AddList.svelte';
 	import { layBiodata } from './biodata-document.js';
+	import BiodataBorder from './BiodataBorder.svelte';
 	import BiodataThumb from './BiodataThumb.svelte';
 	import Desk from './Desk.svelte';
 	import FieldRow from './FieldRow.svelte';
@@ -138,6 +140,10 @@
 
 {#snippet thumb(design: string, colour: string)}<BiodataThumb {design} {colour} />{/snippet}
 
+{#snippet border(width: number, height: number)}
+	<BiodataBorder design={now.design} colour={colourOf(now.colour)} {width} {height} />
+{/snippet}
+
 {#snippet gap(list: unknown[], at: number)}
 	{#if work.removed?.list === list && Math.min(work.removed.at, list.length) === at}
 		<!-- Each is a new one, as it takes the focus. -->
@@ -152,6 +158,7 @@
 	designs={biodataDesigns}
 	languages={[...biodataLanguages]}
 	{thumb}
+	{border}
 	onlanguage={speak}
 	pictures
 	stock={{

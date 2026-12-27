@@ -25,7 +25,8 @@ export const CURRENCIES: Currency[] = [
 export const currency = (code: string): Currency => CURRENCIES.find((c) => c.code === code) ?? CURRENCIES[0]!;
 
 const cache = new Map<string, Intl.NumberFormat>();
-function nf(locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat {
+/** Making a formatter takes a phone about a millisecond, and a page of figures needs the same one again and again. */
+export function numberFormat(locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat {
 	const key = locale + JSON.stringify(opts);
 	let f = cache.get(key);
 	if (!f) {
@@ -39,7 +40,7 @@ function nf(locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat {
 export function formatMoney(value: number, code = 'INR', decimals = 2, fixed = false): string {
 	if (!Number.isFinite(value)) return '—';
 	const c = currency(code);
-	return nf(c.locale, {
+	return numberFormat(c.locale, {
 		style: 'currency',
 		currency: c.code,
 		currencyDisplay: 'narrowSymbol',
@@ -51,7 +52,7 @@ export function formatMoney(value: number, code = 'INR', decimals = 2, fixed = f
 /** 12,34,567.89 in the Indian system (`en-IN`) or another locale's grouping. */
 export function formatNumber(value: number, locale = 'en-IN', maxDecimals = 2): string {
 	if (!Number.isFinite(value)) return '—';
-	return nf(locale, { maximumFractionDigits: maxDecimals }).format(value === 0 ? 0 : value);
+	return numberFormat(locale, { maximumFractionDigits: maxDecimals }).format(value === 0 ? 0 : value);
 }
 
 /** Round half away from zero at `digits` decimals, without binary floating-point surprises (1.005 → 1.01). */

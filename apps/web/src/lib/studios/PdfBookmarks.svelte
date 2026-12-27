@@ -28,12 +28,13 @@
 	import CopyButton from '#lib/ui/CopyButton.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { fileError, openDocument } from './applicants/pdf';
+	import { bookmarkLimits } from './pdf-tools';
 	import PdfIntake from './PdfIntake.svelte';
 	import PdfSheet from './PdfSheet.svelte';
 	import PrivateDownload from './PrivateDownload.svelte';
 
 	let { takeFiles }: { takeFiles: () => TFile[] } = $props();
-	const limits = { megabytes: 100, pages: 3000 };
+	const limits = bookmarkLimits;
 	const view = { limits, lenient: true };
 
 	let documents = $state.raw<ReviewPdf[]>([]);

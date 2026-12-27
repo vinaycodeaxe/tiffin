@@ -22,6 +22,7 @@
 	import { canvasToBlob } from '@tiffin/tools/lib/pdfjs';
 	import { makeFile, throwIfAborted, u8Part } from '@tiffin/tools/lib/util';
 	import { writeZip, zipjs } from '@tiffin/tools/lib/zip';
+	import { loadAhead } from '#lib/ahead.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { evaluate } from '../data/desk';
 	import BuildDownload from '../design/BuildDownload.svelte';
@@ -58,36 +59,46 @@
 	/** Room for the preview, in CSS pixels. */
 	let room = $state(0);
 
-	const result = $derived(measure && evaluate(() => handwrite(text, look, measure!)));
-	const count = $derived(result?.result?.pages.length ?? 1);
+	const written = $derived(!!text.trim());
+	/** An empty page needs no letters, so it's there before they are. */
+	const result = $derived(
+		evaluate(() => (measure ? handwrite(text, look, measure) : handwrite('', look, () => 0)))
+	);
+	const count = $derived(result.result?.pages.length ?? 1);
 	const shown = $derived(Math.min(page, count - 1));
 	const odd = $derived(unwritable(text));
 
-	onMount(() => {
-		let open = true;
-		void load(() => open);
-		return () => (open = false);
+	// About 170 KB of letters, for the first text or ahead of it where there's room.
+	onMount(() => loadAhead(load));
+	$effect(() => {
+		if (written) void show();
 	});
 
-	async function load(open: () => boolean) {
+	let loading: Promise<void> | undefined;
+	function load(): Promise<void> {
+		loading ??= loadHandwritingFonts().then(() => {
+			measure = measureInk(context(document.createElement('canvas'), 1, 1));
+			// Fetched now, so that saving also works offline after one use. A failure is shown when saving.
+			void Promise.all([pdfWriter(), zipjs()]).catch(() => {});
+		});
+		loading.catch(() => (loading = undefined));
+		return loading;
+	}
+
+	async function show() {
 		fontError = '';
 		try {
-			await loadHandwritingFonts();
-			if (!open()) return;
-			measure = measureInk(context(document.createElement('canvas'), 1, 1));
-			// Fetched now, so that saving also works offline after one visit. A failure is shown when saving.
-			void Promise.all([pdfWriter(), zipjs()]).catch(() => {});
+			await load();
 		} catch (e) {
-			if (open())
-				fontError = problem(
-					e,
-					'The handwriting styles couldn’t load. Open this tool once while online to use it offline.'
-				);
+			fontError = problem(
+				e,
+				'The handwriting styles couldn’t load. Open this tool once while online to use it offline.'
+			);
 		}
 	}
 
 	$effect(() => {
-		const plan = result?.result;
+		const plan = result.result;
 		if (!canvas || !plan || !room) return;
 		const { sheet } = plan;
 		// Drawn at the size it's shown, so thin lines stay sharp. The whole page fits a desktop window.
@@ -107,8 +118,14 @@
 	}
 
 	async function build(signal: AbortSignal, progress: (message: UiMessage) => void) {
-		const plan = result?.result;
-		if (!plan || !text.trim()) throw new ToolError('Type some text, or start with a sample.');
+		if (!written) throw new ToolError('Type some text, or start with a sample.');
+		if (!measure) {
+			progress('Loading the handwriting styles…');
+			await load();
+			throwIfAborted(signal);
+		}
+		const plan = result.result;
+		if (!plan) throw new ToolError('Type some text, or start with a sample.');
 		const { sheet, pages } = plan;
 		const ink = INKS[look.ink].colour;
 		const tint = TINTS[look.tint].colour;
@@ -214,15 +231,15 @@
 			{#if fontError}
 				<p role="alert">{tr(fontError)}</p>
 				<div class="row">
-					<Button icon="rotate-ccw" onclick={() => void load(() => true)}>{tr('Try again')}</Button>
+					<Button icon="rotate-ccw" onclick={show}>{tr('Try again')}</Button>
 				</div>
-			{:else if result?.error}
+			{:else if result.error}
 				<p role="alert">{tr(result.error)}</p>
-			{:else if result}
+			{:else}
 				<div
 					class="stage"
 					role="img"
-					aria-label={text.trim()
+					aria-label={written && measure
 						? tr('Page {page} of {count}: your text in handwriting style', {
 								page: shown + 1,
 								count
@@ -252,7 +269,10 @@
 						/>
 					</div>
 				{/if}
-				{#if text.trim()}
+				{#if written && !measure}
+					<p role="status" class="hint">{tr('Loading the handwriting styles…')}</p>
+				{/if}
+				{#if written}
 					<label>
 						{tr('Save as')}
 						<select class="input" bind:value={save}>
@@ -267,8 +287,6 @@
 				{:else}
 					<p class="hint">{tr('Type some text, or start with a sample.')}</p>
 				{/if}
-			{:else}
-				<p role="status" class="hint">{tr('Loading the handwriting styles…')}</p>
 			{/if}
 			<p class="hint">
 				{tr(

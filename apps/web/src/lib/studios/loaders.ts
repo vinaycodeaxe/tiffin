@@ -6,7 +6,8 @@ export type StudioComponent = Component<any>;
 
 /**
  * Every studio, by its tool's `ui`. Apart from StudioHost, which loads this on demand: the list grows with every
- * studio, and tool pages without one don't need it.
+ * studio, and tool pages without one don't need it. studio-code.server.ts reads these lines too, so keep them alike.
+ * PdfDoor stands for several tools: see pdf-tools.ts.
  */
 export const loaders: Record<string, () => Promise<{ default: StudioComponent }>> = {
 	application: () => import('./ApplicationStudio.svelte'),
@@ -54,17 +55,17 @@ export const loaders: Record<string, () => Promise<{ default: StudioComponent }>
 	'batch-rename': () => import('./BatchRename.svelte'),
 	'duplicate-finder': () => import('./DuplicateFinder.svelte'),
 	'folder-report': () => import('./FolderReport.svelte'),
-	'pdf-inspector': () => import('./PdfInspector.svelte'),
-	'pdf-layout': () => import('./PdfLayout.svelte'),
-	'pdf-images': () => import('./PdfImages.svelte'),
-	'pdf-reader': () => import('./PdfReader.svelte'),
-	'pdf-duplex': () => import('./DuplexStudio.svelte'),
-	'pdf-annotator': () => import('./PdfAnnotator.svelte'),
+	'pdf-inspector': () => import('./PdfDoor.svelte'),
+	'pdf-layout': () => import('./PdfDoor.svelte'),
+	'pdf-images': () => import('./PdfDoor.svelte'),
+	'pdf-reader': () => import('./PdfDoor.svelte'),
+	'pdf-duplex': () => import('./PdfDoor.svelte'),
+	'pdf-annotator': () => import('./PdfDoor.svelte'),
 	'whatsapp-chat': () => import('./ChatStudio.svelte'),
 	'pdf-repair': () => import('./PdfRepair.svelte'),
-	'pdf-form-maker': () => import('./PdfFormMaker.svelte'),
-	'pdf-letterhead': () => import('./PdfLetterhead.svelte'),
-	'pdf-bookmarks': () => import('./PdfBookmarks.svelte'),
+	'pdf-form-maker': () => import('./PdfDoor.svelte'),
+	'pdf-letterhead': () => import('./PdfDoor.svelte'),
+	'pdf-bookmarks': () => import('./PdfDoor.svelte'),
 	'compare-word': () => import('./CompareWord.svelte'),
 	'calc-age': () => import('./AgeStudio.svelte'),
 	'calc-emi': () => import('./EmiStudio.svelte'),

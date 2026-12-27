@@ -131,8 +131,54 @@ export function parseTimestamp(input: string): Date | null {
 	return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export async function hashText(text: string, algorithm: 'md5' | 'sha1' | 'sha256' | 'sha512'): Promise<string> {
-	const h = await import('hash-wasm');
-	const fn = { md5: h.md5, sha1: h.sha1, sha256: h.sha256, sha512: h.sha512 }[algorithm];
-	return fn(text);
+const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** What each of MD5's 64 steps adds, and how far it turns (RFC 1321). */
+const MD5_ADDS = Int32Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32));
+const MD5_TURNS = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+
+function md5(text: Uint8Array): Uint8Array {
+	// Padded with a 1 bit, zeros and the length in bits to blocks of 64 bytes.
+	const blocks = new DataView(new ArrayBuffer(((text.length + 8) >> 6) * 64 + 64));
+	new Uint8Array(blocks.buffer).set(text);
+	blocks.setUint8(text.length, 0x80);
+	blocks.setBigUint64(blocks.byteLength - 8, BigInt(text.length) * 8n, true);
+	const state = Int32Array.of(0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476);
+	for (let at = 0; at < blocks.byteLength; at += 64) {
+		let [a, b, c, d] = state as unknown as [number, number, number, number];
+		for (let i = 0; i < 64; i++) {
+			let mix: number;
+			let word: number;
+			if (i < 16) [mix, word] = [(b & c) | (~b & d), i];
+			else if (i < 32) [mix, word] = [(d & b) | (~d & c), 5 * i + 1];
+			else if (i < 48) [mix, word] = [b ^ c ^ d, 3 * i + 5];
+			else [mix, word] = [c ^ (b | ~d), 7 * i];
+			const sum = (a + mix + MD5_ADDS[i]! + blocks.getInt32(at + (word % 16) * 4, true)) | 0;
+			const turn = MD5_TURNS[(i >> 4) * 4 + (i % 4)]!;
+			[a, d, c, b] = [d, c, b, (b + ((sum << turn) | (sum >>> (32 - turn)))) | 0];
+		}
+		state[0]! += a;
+		state[1]! += b;
+		state[2]! += c;
+		state[3]! += d;
+	}
+	const digest = new DataView(new ArrayBuffer(16));
+	state.forEach((part, i) => digest.setInt32(i * 4, part, true));
+	return new Uint8Array(digest.buffer);
+}
+
+const SHA = { sha1: 'SHA-1', sha256: 'SHA-256', sha512: 'SHA-512' };
+
+/**
+ * Browsers have the SHA family built in, though only for pages that came over a secure connection. They leave MD5 out, as
+ * it's no longer safe for security.
+ */
+export async function hashText(text: string, algorithm: 'md5' | keyof typeof SHA): Promise<string> {
+	const bytes = new TextEncoder().encode(text);
+	if (algorithm === 'md5') return hex(md5(bytes));
+	if (!crypto.subtle) {
+		const { sha1, sha256, sha512 } = await import('hash-wasm');
+		return { sha1, sha256, sha512 }[algorithm](bytes);
+	}
+	return hex(new Uint8Array(await crypto.subtle.digest(SHA[algorithm], bytes)));
 }

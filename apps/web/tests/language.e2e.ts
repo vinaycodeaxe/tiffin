@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import {
 	captureClipboard,
 	expect,
+	holdFrames,
 	makePdf,
 	makePng,
 	openMore,
@@ -384,6 +385,28 @@ test.describe('display preferences', () => {
 			expect(downloads.sort()).toEqual(['ar', 'keys']);
 		}
 	);
+
+	test('the menu opens before its other names are there, and they move nothing', async ({
+		page
+	}) => {
+		const { release } = await holdFrames(page);
+		await page.setViewportSize({ width: 640, height: 740 });
+		await page.goto('about');
+		await picker(page).press('Enter');
+		const dialog = page.getByRole('dialog', { name: 'Interface language' });
+		await expect(dialog.getByRole('button', { name: languages.en })).toBeFocused();
+		const choices = dialog.locator('button[lang]');
+		const named = choices.filter({ hasText: /\S/ });
+		const places = () =>
+			choices.evaluateAll((all: HTMLElement[]) =>
+				all.map((b) => [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight])
+			);
+		await expect(named).toHaveCount(1);
+		const before = await places();
+		await release();
+		await expect(named).toHaveCount(locales.length);
+		expect(await places()).toEqual(before);
+	});
 
 	test('Settings and header follow Auto, remember explicit choices and reset in Privacy', async ({
 		page

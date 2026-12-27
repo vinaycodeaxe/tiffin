@@ -1,10 +1,13 @@
 import type { Page } from '@playwright/test';
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { downloaded, expect, holdFrames, test } from './fixtures';
+import { codeWith, downloaded, expect, holdBack, holdFrames, PDF_WRITER, test } from './fixtures';
 import { expectAccessible, pdfjsText, pdfText } from './formats';
 import { holdOpen } from './storage';
 
 const saved = (tab: Page, count: number) => tab.getByText(`Saved documents (${count})`);
+/** On a phone the preview is below the form, and is drawn once somebody gets there. */
+const toPreview = (tab: Page) =>
+	tab.getByRole('img', { name: 'Preview of page 1 of the PDF' }).scrollIntoViewIfNeeded();
 
 async function saveInvoice(tab: Page, buyer: string, count = 1) {
 	await tab.locator('#inv-buyer-name').fill(buyer);
@@ -260,7 +263,21 @@ test.describe('invoice generator', () => {
 		]);
 		expect(await pdfjsText(await downloaded(download))).toContain('प्रिया क्षत्रिय');
 		await page.locator('#inv-buyer-name').fill('Priya 🙏');
+		await toPreview(page);
 		await expect(page.getByRole('alert')).toContainText('can’t print “🙏”');
+	});
+
+	test('the PDF can be asked for before the code that writes it is there', async ({ page }) => {
+		const arrive = await holdBack(page, codeWith(PDF_WRITER));
+		// Code that never arrives can hold back WebKit's load event.
+		await page.goto('tools/invoice-generator', { waitUntil: 'commit' });
+		await page.locator('#inv-buyer-name').fill('Priya');
+		const download = page.waitForEvent('download');
+		await page.getByRole('button', { name: 'Download PDF' }).click();
+		await expect(page.getByText('Preparing…')).toBeVisible();
+		arrive();
+		expect(await pdfjsText(await downloaded(await download))).toContain('Priya');
+		await expect(page.getByText('Preparing…')).toHaveCount(0);
 	});
 
 	test('a slow preview that is out of date causes no error and hides no newer one', async ({
@@ -269,19 +286,24 @@ test.describe('invoice generator', () => {
 		const { held, release } = await holdFrames(page);
 		const name = page.locator('#inv-buyer-name');
 		const problem = page.getByRole('alert');
+		const type = async (text: string) => {
+			await name.fill(text);
+			await toPreview(page);
+		};
 		await page.goto('tools/invoice-generator');
+		await toPreview(page);
 		await expect.poll(held).toBeGreaterThan(0);
 		const first = await held();
-		await name.fill('Priya');
+		await type('Priya');
 		// Both are being drawn now.
 		await expect.poll(held).toBeGreaterThan(first);
 		await expect(problem).toHaveCount(0);
-		await name.fill('Priya 🙏');
+		await type('Priya 🙏');
 		await expect(problem).toContainText('can’t print “🙏”');
 		await release();
 		await page.waitForTimeout(500);
 		await expect(problem).toContainText('can’t print “🙏”');
-		await name.fill('Priya');
+		await type('Priya');
 		await expect(problem).toHaveCount(0);
 	});
 });

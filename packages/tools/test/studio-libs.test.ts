@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { base64ToUtf8, decodeJwt, htmlDecode, htmlEncode, parseTimestamp, utf8ToBase64, uuidv7, verifyJwtHmac } from '../src/lib/codec';
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { base64ToUtf8, decodeJwt, hashText, htmlDecode, htmlEncode, parseTimestamp, utf8ToBase64, uuidv7, verifyJwtHmac } from '../src/lib/codec';
 import { generatePassphrase, generatePassword, randomInt, WORDLIST_SIZE } from '../src/lib/passwords';
 import { tableName } from '../src/lib/sqlite';
 import { vcardPayload, wifiPayload } from '../src/lib/qr';
@@ -28,6 +29,19 @@ describe('codec', () => {
 		expect(await verifyJwtHmac(token, 'your-256-bit-secret')).toBe(true);
 		expect(await verifyJwtHmac(token, 'wrong')).toBe(false);
 		expect(() => decodeJwt('nope')).toThrow(/three parts/);
+	});
+
+	it('hashes text as every other program does', async () => {
+		const lengths = Array.from({ length: 140 }, (_, i) => 'x'.repeat(i));
+		for (const text of [...lengths, 'नमस्ते 👋', 'half an emoji: \ud83d', 'long '.repeat(50_000)])
+			for (const name of ['md5', 'sha1', 'sha256', 'sha512'] as const)
+				expect(await hashText(text, name), `${name} of ${text.length} characters`).toBe(createHash(name).update(text).digest('hex'));
+	});
+
+	it('hashes on a page without a secure connection too', async () => {
+		vi.stubGlobal('crypto', {});
+		expect(await hashText('abc', 'sha1')).toBe('a9993e364706816aba3e25717850c26c9cd0d89d');
+		vi.unstubAllGlobals();
 	});
 
 	it('makes time-ordered UUIDv7s', () => {

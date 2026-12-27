@@ -21,6 +21,8 @@
 	} from '@tiffin/tools/lib/invoice';
 	import { validUpi } from '@tiffin/tools/lib/upi';
 	import { csvNumber } from '@tiffin/tools/lib/money';
+	import { loadAhead } from '#lib/ahead.js';
+	import { near } from '#lib/near.js';
 	import { loadError } from '#lib/offline.js';
 	import { assetUrl } from '#lib/paths.js';
 	import { download } from '#lib/files.js';
@@ -52,6 +54,9 @@
 	let previewError = $state<UiMessage | null>(null);
 	let pages = $state(0);
 	let rendering = $state(false);
+	let saving = $state(false);
+	/** On a phone the preview is below the whole form. It's only drawn when it's about to be seen. */
+	let seen = $state(false);
 	let dirty = $state(false);
 	/** Erased in another tab. This document stays on the screen, but isn't stored again until it's edited. */
 	let erased = $state(false);
@@ -91,7 +96,8 @@
 	onMount(() => {
 		const list = async () => (drafts = await listDrafts());
 		void list();
-		return onInvoices((change) => {
+		const stop = loadAhead(pdfWriter);
+		const quiet = onInvoices((change) => {
 			if (change === 'erased') {
 				forget();
 				drafts = [];
@@ -99,6 +105,10 @@
 				erased = true;
 			} else void list();
 		});
+		return () => {
+			stop();
+			quiet();
+		};
 	});
 
 	// Auto-fill state and place of supply from GSTINs.
@@ -149,24 +159,33 @@
 		}
 	}
 
+	/** With a PDF engine of more than 200 KB. */
+	const pdfWriter = () => import('@tiffin/tools/lib/invoice-pdf');
+
 	// Live preview: build the real PDF and render page 1. A newer one stops the one before.
-	let previewTimer: ReturnType<typeof setTimeout> | undefined;
 	let previewing: AbortController | undefined;
+	/** What it shows now. */
+	let shown = '';
 	$effect(() => {
-		const snapshot = $state.snapshot(doc);
 		const canvas = preview;
-		if (!canvas) return;
-		clearTimeout(previewTimer);
-		previewTimer = setTimeout(() => void renderPreview(snapshot, canvas), 350);
+		if (!canvas || !seen) return;
+		const snapshot = $state.snapshot(doc);
+		const timer = setTimeout(() => void renderPreview(snapshot, canvas), 350);
+		return () => clearTimeout(timer);
 	});
 
 	async function renderPreview(snapshot: InvoiceDoc, canvas: HTMLCanvasElement) {
 		previewing?.abort();
 		const { signal } = (previewing = new AbortController());
-		rendering = true;
+		const wanted = JSON.stringify(snapshot);
+		rendering = wanted !== shown;
+		if (!rendering) {
+			previewError = null;
+			return;
+		}
 		try {
 			const [{ invoicePdf }, { openPdfjs, closePdfjs, renderPage }] = await Promise.all([
-				import('@tiffin/tools/lib/invoice-pdf'),
+				pdfWriter(),
 				import('@tiffin/tools/lib/pdfjs')
 			]);
 			const bytes = await invoicePdf(snapshot, { assetUrl });
@@ -182,6 +201,7 @@
 				canvas.getContext('2d')!.drawImage(drawn, 0, 0);
 				drawn.width = drawn.height = 0;
 				previewError = null;
+				shown = wanted;
 			} finally {
 				await closePdfjs(pdf);
 			}
@@ -194,11 +214,11 @@
 
 	onDestroy(() => {
 		flush();
-		clearTimeout(previewTimer);
 		previewing?.abort();
 	});
 
 	async function downloadPdf() {
+		if (saving) return;
 		// Stored now, not once the PDF is ready: by then another document can be open, or everything erased.
 		const snapshot = $state.snapshot(doc);
 		const name = fileName;
@@ -207,8 +227,9 @@
 			waiting = { id: draftId, snapshot };
 			flush();
 		}
+		saving = true;
 		try {
-			const { invoicePdf } = await import('@tiffin/tools/lib/invoice-pdf');
+			const { invoicePdf } = await pdfWriter();
 			const bytes = await invoicePdf(snapshot, { assetUrl });
 			download({
 				name,
@@ -221,6 +242,8 @@
 				title: "Couldn't create the PDF",
 				body: messageDescription(e)
 			});
+		} finally {
+			saving = false;
 		}
 	}
 
@@ -954,17 +977,28 @@
 			<div class="row between">
 				<h2 class="h">{tr(docTitle(doc))}</h2>
 				<span class="muted small" aria-live="polite">
-					{rendering ? tr('Updating…') : pages > 1 ? tr('Page 1 of {pages}', { pages }) : ''}
+					{saving
+						? tr('Preparing…')
+						: rendering
+							? tr('Updating…')
+							: pages > 1
+								? tr('Page 1 of {pages}', { pages })
+								: ''}
 				</span>
 			</div>
-			<div class="paper" role="img" aria-label={tr('Preview of page 1 of the PDF')}>
+			<div
+				class="paper"
+				role="img"
+				aria-label={tr('Preview of page 1 of the PDF')}
+				{@attach near((is) => (seen = is))}
+			>
 				<canvas bind:this={preview} aria-hidden="true"></canvas>
 			</div>
 			<LoadFailed
 				bind:error={previewError}
 				onretry={() => preview && void renderPreview($state.snapshot(doc), preview)}
 			/>
-			<Button variant="primary" size="lg" full icon="download" onclick={downloadPdf}>
+			<Button variant="primary" size="lg" full icon="download" busy={saving} onclick={downloadPdf}>
 				{tr('Download PDF')}
 			</Button>
 			<div class="row">

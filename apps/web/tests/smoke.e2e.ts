@@ -6,10 +6,13 @@ import { HOST_FILES, securityHeaders } from '../security.config.js';
 import { basePath, connectOrigins, packsUrl, siteUrl, sourceUrl } from '../site.config.js';
 import {
 	captureClipboard,
+	codeWith,
 	expect,
+	holdBack,
 	makePdf,
 	makePng,
 	openToolMenu,
+	PDF_WRITER,
 	pdfFile,
 	pngFile,
 	test
@@ -670,34 +673,24 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		}
 	);
 
-	/** The build file with this text in it: code that a tool loads after its page. */
-	function codeWith(text: string) {
-		const chunks = 'build/_app/immutable/chunks';
-		const file = readdirSync(chunks).find((f) =>
-			readFileSync(join(chunks, f), 'utf8').includes(text)
-		);
-		expect(file, `"${text}" in the build`).toBeTruthy();
-		return `**/_app/immutable/chunks/${file}`;
-	}
 	/** Every build file, for code that's asked for once a page is open. */
 	const LATER = /\/_app\/immutable\/.+\.js$/;
-	const HASHES = 'createWhirlpool';
 	const CROP = 'Rotate left';
 	const OFFICE = 'LibreOffice for your browser';
 	const MARKDOWN = 'SAFE_FOR_TEMPLATES';
+	const AGE = 'Next birthday';
 	const PDFJS = 'InvalidPDFException';
 
 	// WebKit reported these too. The code never arrives, so each page is always left while it loads.
 	test(
-		'leaving a tool while its controls or libraries load reports no error',
+		'leaving a tool while it, its controls or libraries load reports no error',
 		SMOKE,
 		async ({ page }) => {
 			for (const [path, text] of [
-				['tools/encode-decode-hash', HASHES],
 				['tools/crop-image', CROP],
 				['tools/excel-to-pdf', OFFICE],
 				['tools/markdown-editor', MARKDOWN],
-				['tools/invoice-generator', PDFJS]
+				['tools/age-calculator', AGE]
 			] as const) {
 				const code = codeWith(text);
 				await page.route(code, () => {});
@@ -760,6 +753,11 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			what: 'invoice preview',
 			path: 'tools/invoice-generator',
 			code: PDFJS,
+			// On a phone it's below the form, and loads when somebody gets there.
+			use: (page) =>
+				page
+					.getByRole('img', { name: 'Preview of page 1 of the PDF' })
+					.evaluate((paper) => paper.scrollIntoView()),
 			shows: (page) => page.locator('canvas[width]')
 		},
 		{
@@ -843,6 +841,45 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			await expect(shows(page)).toBeVisible();
 			await expect(failed).toHaveCount(0);
 		});
+
+	test('a PDF tool brings its code with the first file, and says so when that fails or takes long', async ({
+		page,
+		guard
+	}) => {
+		guard.allow(/^Failed to load resource/);
+		const code = codeWith('Fit the visible page');
+		const pdf = pdfFile('plan.pdf', await makePdf(['1']));
+		const choose = () => page.locator('input[type=file]').first().setInputFiles(pdf);
+		const opening = page.getByText('Opening PDF…');
+		const opened = page.getByRole('heading', { name: 'Fit the visible page' });
+		await page.route(code, (route) => route.abort());
+		await page.goto('tools/pdf-page-layout');
+		await choose();
+		await expect(page.getByRole('alert')).toContainText("This tool couldn't load.");
+		await page.unroute(code);
+
+		const arrive = await holdBack(page, code);
+		await choose();
+		await expect(opening).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect(page.getByText('Cancelled. No files changed.')).toBeVisible();
+		await choose();
+		await expect(opening).toBeVisible();
+		await expect(page.getByText('Cancelled. No files changed.')).toHaveCount(0);
+		arrive();
+		await expect(opened).toBeVisible();
+	});
+
+	test('a fast connection gets the engine of a tool before it is used', async ({ page }) => {
+		await page.addInitScript(() =>
+			Object.defineProperty(navigator, 'connection', {
+				value: { effectiveType: '4g', downlink: 10 }
+			})
+		);
+		const engine = page.waitForRequest(codeWith(PDF_WRITER));
+		await page.goto('tools/pdf-annotator');
+		await engine;
+	});
 
 	test("Settings says so when it can't remove the Office engine, and then removes it", async ({
 		page,
@@ -933,22 +970,17 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		}
 	});
 
-	test("the Hash tab says so when it can't load its library, and recovers", async ({
-		page,
-		guard
-	}) => {
-		const library = codeWith(HASHES);
-		const tab = (name: string) => page.getByRole('radio', { name, exact: true });
-		guard.allow(/^Failed to load resource/);
-		await page.route(library, (route) => route.abort());
+	test('the Hash tab needs nothing more once its page is open', async ({ page }) => {
 		await page.goto('tools/encode-decode-hash');
-		await tab('Hash').click();
-		await expect(page.getByRole('alert')).toContainText("This tool couldn't load.");
-		await page.unroute(library);
-		await tab('UUID').click();
-		await tab('Hash').click();
-		await expect(page.getByText('9e107d9d372bb6826bd81d3542a419d6')).toBeVisible();
-		await expect(page.getByRole('alert')).toHaveCount(0);
+		const tab = page.getByRole('radio', { name: 'Hash', exact: true });
+		await expect(tab).toBeVisible();
+		await page.route(LATER, (route) => route.abort());
+		await tab.click();
+		for (const hash of [
+			'9e107d9d372bb6826bd81d3542a419d6',
+			'2fd4e1c67a2d28fced849ee1bb76e7391b93eb12'
+		])
+			await expect(page.getByText(hash)).toBeVisible();
 	});
 
 	test("Download all says so when it can't load the ZIP tool", async ({ page, guard }) => {

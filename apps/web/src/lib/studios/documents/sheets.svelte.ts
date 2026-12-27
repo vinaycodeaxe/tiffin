@@ -93,8 +93,9 @@ export class Sheets<T extends Form> {
 	/** A file of the work, laid out afresh so that it has the last word typed. */
 	async save(work: T, as: SaveAs, page = 0): Promise<TFile> {
 		const laid = await this.lay(work, this.prepare);
-		const { pages, title, language, script, alt, name, problem } = laid;
+		const { pages, title, language, script, alt, name, blank, problem } = laid;
 		if (problem) throw new ToolError(problem);
+		if (blank) throw new ToolError('Fill in the form or try the sample to see your pages here.');
 		const photo = work.photo ? { jpeg: photoBytes(work.photo), alt } : undefined;
 		if (as === 'pdf') {
 			const { documentPdf } = await import('@tiffin/tools/lib/document-pdf');
