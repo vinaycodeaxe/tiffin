@@ -690,8 +690,7 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 				['tools/encode-decode-hash', HASHES],
 				['tools/crop-image', CROP],
 				['tools/excel-to-pdf', OFFICE],
-				['tools/markdown-editor', MARKDOWN],
-				['tools/invoice-generator', PDFJS]
+				['tools/markdown-editor', MARKDOWN]
 			] as const) {
 				const code = codeWith(text);
 				await page.route(code, () => {});
@@ -754,6 +753,11 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 			what: 'invoice preview',
 			path: 'tools/invoice-generator',
 			code: PDFJS,
+			// On a phone it's below the form, and loads when somebody gets there.
+			use: (page) =>
+				page
+					.getByRole('img', { name: 'Preview of page 1 of the PDF' })
+					.evaluate((paper) => paper.scrollIntoView()),
 			shows: (page) => page.locator('canvas[width]')
 		},
 		{

@@ -1,6 +1,17 @@
 import type { Page } from '@playwright/test';
 import { readPdf, readWord } from '../../../packages/tools/test/document-reading';
-import { downloaded, expect, facePhoto, inspectImage, pageCount, pngFile, test } from './fixtures';
+import {
+	codeWith,
+	downloaded,
+	expect,
+	facePhoto,
+	holdBack,
+	inspectImage,
+	pageCount,
+	PDF_WRITER,
+	pngFile,
+	test
+} from './fixtures';
 import { pngSize } from './formats';
 import { layout, nothingStored } from './layout';
 
@@ -104,6 +115,21 @@ test('a resume goes from the form to a PDF, a Word file, the checker and back @s
 	await page.getByRole('link', { name: 'Tools', exact: true }).first().click();
 	await expect.poll(() => asked).toBe('Some text isn’t saved. Leave and lose it?');
 	await expect(field(page, 'Full name')).toHaveValue('Ravi Kumar');
+});
+
+test('a PDF can be asked for before the code that writes it is there', async ({ page }) => {
+	const arrive = await holdBack(page, codeWith(PDF_WRITER));
+	await page.goto('tools/resume-and-cv-maker');
+	await field(page, 'Full name').fill('Ravi Kumar');
+	await show(page, 'Preview');
+	const download = page.waitForEvent('download');
+	await button(page, 'Download PDF').click();
+	await expect(page.getByText('Preparing…')).toBeVisible();
+	arrive();
+	expect(await read(await downloaded(await download))).toMatchObject({
+		pages: 1,
+		title: 'Ravi Kumar – Resume'
+	});
 });
 
 test('a biodata goes from English to Hindi, and to a PDF and a picture like the preview @smoke', async ({
@@ -243,7 +269,7 @@ test('a draft is kept only when asked, and goes with “Erase everything” in e
 	await nothingStored(page, /Canary/);
 });
 
-test('both makers save every kind of file offline after one visit', async ({
+test('both makers save every kind of file offline after one use', async ({
 	page,
 	browserName,
 	context
@@ -256,9 +282,9 @@ test('both makers save every kind of file offline after one visit', async ({
 	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 	for (const slug of ['resume-and-cv-maker', 'marriage-biodata-maker']) {
 		await page.goto(`tools/${slug}`);
-		await expect(button(page, 'Try a sample')).toBeVisible();
+		await button(page, 'Try a sample').click();
 		await show(page, 'Preview');
-		await expect(page.getByRole('img', { name: 'Page 1' })).toBeVisible();
+		await expect(page.getByRole('img', { name: 'Page 1' }).locator('canvas')).toBeVisible();
 		// What saving needs loads once the page is quiet.
 		await page.waitForTimeout(2500);
 		await page.waitForLoadState('networkidle');

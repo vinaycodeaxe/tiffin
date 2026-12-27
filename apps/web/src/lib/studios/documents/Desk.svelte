@@ -10,6 +10,7 @@
 		type ToolMeta,
 		type UiMessage
 	} from '@tiffin/core';
+	import { documentPapers } from '@tiffin/tools/lib/document-text';
 	import { makeFile } from '@tiffin/tools/lib/util';
 	import { catalogue } from '#lib/catalogue.js';
 	import { canShare, share } from '#lib/files.js';
@@ -35,6 +36,8 @@
 		designs: readonly { id: string; label: string }[];
 		languages: string[];
 		thumb: Snippet<[design: string, colour: string]>;
+		/** What the design draws on an empty page, in an SVG of its size. */
+		border?: Snippet<[width: number, height: number]>;
 		onlanguage: (language: string) => void;
 		/** Whether it can be saved as a picture too. */
 		pictures?: boolean;
@@ -54,6 +57,7 @@
 		designs,
 		languages,
 		thumb,
+		border,
 		onlanguage,
 		pictures = false,
 		next,
@@ -85,6 +89,19 @@
 	let version = 0;
 	const tooLong = $derived(length > most);
 	const laid = $derived(sheets.laid);
+	/**
+	 * Laying out takes a PDF engine and fonts, about 1.6 MB in all. It starts when somebody does: with the first field, the
+	 * sample, a file or, on a phone, a look at the preview. Until then an empty page is enough.
+	 */
+	let started = $state(false);
+	$effect(() => {
+		if (view === 'preview' || !work.blank) started = true;
+	});
+	const start = (e: FocusEvent) => {
+		if ((e.target as Element).matches('input:not([type=checkbox]), textarea')) started = true;
+	};
+	/** Nothing to save. While the first pages are still being laid out, what's filled in counts. */
+	const empty = $derived(laid ? laid.blank : work.blank);
 	let first = true;
 	$effect(() => {
 		const now = plain(work.now);
@@ -96,7 +113,7 @@
 			last = undefined;
 			status = failed = '';
 		});
-		if (tooLong) return;
+		if (tooLong || !started) return;
 		const wait = first ? 0 : 120;
 		return settle(async (current) => {
 			await sheets.show(now, current);
@@ -114,7 +131,7 @@
 	});
 
 	// Saving
-	const blocked = $derived(!laid || laid.blank || !!laid.problem || tooLong || !!sheets.problem);
+	const blocked = $derived(empty || !!laid?.problem || tooLong || !!sheets.problem);
 	let saving = $state(false);
 	let status = $state<UiMessage>('');
 	let failed = $state<UiMessage>('');
@@ -250,7 +267,7 @@
 			/>
 		</div>
 
-		<div class="form">
+		<div class="form" onfocusin={start}>
 			{#if work.undo}
 				<div class="row undo">
 					<span role="status">{tr(work.undo.text)}</span>
@@ -282,7 +299,7 @@
 						e.currentTarget.value = '';
 					}}
 				/>
-				{#if laid && !laid.blank && !work.sampled}
+				{#if !empty && !work.sampled}
 					<Button variant="ghost" icon="eraser" onclick={() => act(() => work.clear())}>
 						{tr('Clear all')}
 					</Button>
@@ -298,7 +315,7 @@
 					{tr('A PDF can’t be opened here again. Save your work as a file to change it later.')}
 				</p>
 				<div>
-					<Button icon="download" disabled={!laid || laid.blank} onclick={saveWork}>
+					<Button icon="download" disabled={empty} onclick={saveWork}>
 						{tr('Save your work')}
 					</Button>
 				</div>
@@ -347,10 +364,11 @@
 				<Button disabled={blocked || saving} onclick={() => save('word')}>
 					<bdi>{WORD}</bdi>
 				</Button>
-				{#if pictures && laid}
-					{#each laid.pages as page, i (page)}
+				{#if pictures}
+					{@const count = laid?.pages.length ?? 1}
+					{#each { length: count }, i}
 						<Button disabled={blocked || saving} onclick={() => save('picture', i)}>
-							{laid.pages.length > 1 ? tr('Page {index}', { index: i + 1 }) : tr('Picture')} (PNG)
+							{count > 1 ? tr('Page {index}', { index: i + 1 }) : tr('Picture')} (PNG)
 						</Button>
 					{/each}
 				{/if}
@@ -398,9 +416,20 @@
 					{/if}
 					<Pages {laid} photo={sheets.photo} />
 				{:else if !sheets.problem}
-					<div class="stage" aria-busy="true">
-						<p class="hint">{tr('Preparing the preview…')}</p>
-					</div>
+					{@const { width, height } = documentPapers[work.now.paper]}
+					<p class="hint" aria-busy={started}>
+						{started
+							? tr('Preparing the preview…')
+							: tr('Fill in the form or try the sample to see your pages here.')}
+					</p>
+					<svg
+						class="page"
+						viewBox="0 0 {width} {height}"
+						role="img"
+						aria-label={tr('Page {index}', { index: 1 })}
+					>
+						{@render border?.(width, height)}
+					</svg>
 				{/if}
 			</div>
 		</section>
@@ -447,6 +476,14 @@
 		align-content: start;
 		gap: var(--s-3);
 		min-inline-size: 0;
+	}
+	/* Paper is white in either theme, as in Pages.svelte. */
+	.page {
+		display: block;
+		inline-size: 100%;
+		background: #ffffff;
+		outline: 1px solid var(--line);
+		box-shadow: var(--shadow-1);
 	}
 	@media (width < 900px) {
 		/* One side at a time, with the switch always in reach. */
