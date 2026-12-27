@@ -5,9 +5,9 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	import { formatTime } from '@tiffin/tools/lib/media-time';
+	import { catalogue, type Catalogue } from '#lib/catalogue.js';
 	import { executor } from '#lib/engine/executor.js';
 	import { releaseMedia } from '#lib/files.js';
-	import { registry, toolHref } from '#lib/registry.js';
 	import { toTFile } from '#lib/stores/shelf.svelte.js';
 	import { ui } from '#lib/stores/ui.svelte.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
@@ -33,6 +33,9 @@
 	let error = $state<UiMessage | null>(null);
 	let elapsed = $state(0);
 	let result = $state.raw<{ file: TFile; url: string; video: boolean; shape: string } | null>(null);
+	/** Where a recording can go next. It loads while the first one is made. */
+	let cat = $state.raw<Catalogue>();
+	const others = () => catalogue().then((found) => (cat = found));
 	let live: HTMLVideoElement | undefined = $state();
 	let player: HTMLMediaElement | undefined = $state();
 	/** Only sound. Several languages have another word for recording that than for video. */
@@ -117,6 +120,7 @@
 		if (phase !== 'idle' || source === 'photo') return;
 		error = null;
 		phase = 'starting';
+		void others().catch(() => {});
 		const what =
 			source === 'screen'
 				? uiLabel('screen')
@@ -277,6 +281,7 @@
 			const abort = new AbortController();
 			const limit = setTimeout(() => abort.abort(), 60_000);
 			try {
+				const { registry } = await others();
 				const [out] = await executor.run(
 					registry.require('media.convert'),
 					[file],
@@ -298,6 +303,7 @@
 		releaseMedia(player, result?.url);
 		result = { file, url: URL.createObjectURL(file.blob), video, shape };
 		phase = 'done';
+		if (!cat) void others().catch(() => {});
 	}
 
 	function again() {
@@ -321,16 +327,21 @@
 	];
 	const next = $derived(
 		result
-			? NEXT.map((id) => registry.get(id))
+			? NEXT.map((id) => cat?.registry.get(id))
 					.filter((t) => !!t)
 					.filter((t) => result!.video || t.accepts.includes('audio/*'))
 			: []
 	);
 
 	function continueWith(id: string) {
-		const tool = registry.get(id);
-		if (!result || !tool) return;
-		void ui.openWithFiles(toolHref(tool), [result.file], tool, registry.get('media.record'));
+		const tool = cat?.registry.get(id);
+		if (!result || !cat || !tool) return;
+		void ui.openWithFiles(
+			cat.toolHref(tool),
+			[result.file],
+			tool,
+			cat.registry.get('media.record')
+		);
 	}
 </script>
 

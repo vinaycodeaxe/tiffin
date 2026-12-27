@@ -675,7 +675,6 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 
 	/** Every build file, for code that's asked for once a page is open. */
 	const LATER = /\/_app\/immutable\/.+\.js$/;
-	const HASHES = 'createWhirlpool';
 	const CROP = 'Rotate left';
 	const OFFICE = 'LibreOffice for your browser';
 	const MARKDOWN = 'SAFE_FOR_TEMPLATES';
@@ -687,7 +686,6 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		SMOKE,
 		async ({ page }) => {
 			for (const [path, text] of [
-				['tools/encode-decode-hash', HASHES],
 				['tools/crop-image', CROP],
 				['tools/excel-to-pdf', OFFICE],
 				['tools/markdown-editor', MARKDOWN]
@@ -970,22 +968,17 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 		}
 	});
 
-	test("the Hash tab says so when it can't load its library, and recovers", async ({
-		page,
-		guard
-	}) => {
-		const library = codeWith(HASHES);
-		const tab = (name: string) => page.getByRole('radio', { name, exact: true });
-		guard.allow(/^Failed to load resource/);
-		await page.route(library, (route) => route.abort());
+	test('the Hash tab needs nothing more once its page is open', async ({ page }) => {
 		await page.goto('tools/encode-decode-hash');
-		await tab('Hash').click();
-		await expect(page.getByRole('alert')).toContainText("This tool couldn't load.");
-		await page.unroute(library);
-		await tab('UUID').click();
-		await tab('Hash').click();
-		await expect(page.getByText('9e107d9d372bb6826bd81d3542a419d6')).toBeVisible();
-		await expect(page.getByRole('alert')).toHaveCount(0);
+		const tab = page.getByRole('radio', { name: 'Hash', exact: true });
+		await expect(tab).toBeVisible();
+		await page.route(LATER, (route) => route.abort());
+		await tab.click();
+		for (const hash of [
+			'9e107d9d372bb6826bd81d3542a419d6',
+			'2fd4e1c67a2d28fced849ee1bb76e7391b93eb12'
+		])
+			await expect(page.getByText(hash)).toBeVisible();
 	});
 
 	test("Download all says so when it can't load the ZIP tool", async ({ page, guard }) => {

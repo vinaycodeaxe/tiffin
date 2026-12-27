@@ -12,9 +12,8 @@
 
 	import type { EditItem, FieldValue, FormField } from '@tiffin/tools/lib/pdf-edit';
 	import { closePdfjs, openPdfjs, safeScale, type PDFDocumentProxy } from '@tiffin/tools/lib/pdfjs';
-	import { assetUrl } from '#lib/paths.js';
+	import { assetUrl, link } from '#lib/paths.js';
 	import { download } from '#lib/files.js';
-	import { toolHref } from '#lib/registry.js';
 	import { recordSuccess } from '#lib/engine/run.svelte.js';
 	import { shelf, toTFile } from '#lib/stores/shelf.svelte.js';
 	import { toasts } from '#lib/stores/toasts.svelte.js';
@@ -862,7 +861,7 @@
 						<li>{tr("Draw, type or upload a signature — it's never stored.")}</li>
 						<li>
 							{tr('Need pages removed or reordered first? Use')}
-							<a href={toolHref('pdf.pages')}>
+							<a href={link('/tools/organize-pages')}>
 								{tr('Organize pages')}
 							</a>.
 						</li>
