@@ -1,5 +1,15 @@
 {
 	// Assets only. The tiffin.tools/* route is managed separately so it can be rolled back to Azure.
+	//
+	// Also set in Cloudflare for the whole zone, not here:
+	// - A Response Header Transform Rule, "Tiffin: never let browsers remember a missing file". If
+	//   http.response.code eq 404, Cache-Control is no-cache. The generated _headers lets browsers keep everything in
+	//   /_app/immutable/ and /vendor/ for a year. That covers the answer that a file isn't there, too, for example
+	//   while Cloudflare's servers switch to a new version. Chrome then believes it even after a reload.
+	// - Off, because they change pages: Web Analytics' automatic script, Email Address Obfuscation, Rocket Loader,
+	//   Cloudflare Fonts, Bot Fight Mode and AI Labyrinth.
+	// - On: 0-RTT. The site is only files, so it does no harm if somebody sends a visitor's request again.
+	// After each deployment, .github/scripts/live-pages.mjs checks the first two.
 	"name": "tiffin",
 	"compatibility_date": "2026-12-01",
 	"assets": {

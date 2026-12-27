@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { brotliCompressSync } from 'node:zlib';
 import { livePages } from './live-pages.mjs';
@@ -18,8 +18,11 @@ const FILES = {
 	'tools.html': '<!doctype html><title>Tools</title>',
 	'tools/merge-pdf.html': '<!doctype html><title>Merge PDF</title>',
 	'404.html': '<!doctype html><title>Page not found</title>',
-	'_app/version.json': '{"version":"new"}'
+	'_app/version.json': '{"version":"new"}',
+	'_app/immutable/start.js': '// a script\n'.repeat(100),
+	'vendor/engine-1a2b3c4d/worker.js': '// a worker\n'.repeat(100)
 };
+const YEAR = 'public, max-age=31536000, immutable';
 
 /**
  * Checks a site that serves the build, except where `answer` changes that.
@@ -27,19 +30,21 @@ const FILES = {
  */
 async function check(answer, minutes = 0) {
 	const build = mkdtempSync(join(tmpdir(), 'live-pages-'));
-	mkdirSync(join(build, 'tools'));
-	mkdirSync(join(build, '_app'));
-	for (const [name, text] of Object.entries(FILES)) writeFileSync(join(build, name), text);
+	for (const [name, text] of Object.entries(FILES)) {
+		mkdirSync(dirname(join(build, name)), { recursive: true });
+		writeFileSync(join(build, name), text);
+	}
 	/** @type {Map<string, number>} */
 	const times = new Map();
 	const server = createServer((req, res) => {
 		const path = new URL(req.url ?? '', 'http://x').pathname;
-		const file = path === '/' ? 'index.html' : path.endsWith('.json') ? path : `${path}.html`;
+		const file = path === '/' ? 'index.html' : /\.js(on)?$/.test(path) ? path : `${path}.html`;
 		const found = existsSync(join(build, file));
+		const kept = found && /^\/(_app\/immutable|vendor)\//.test(path);
 		times.set(path, (times.get(path) ?? 0) + 1);
 		const page = {
 			body: readFileSync(join(build, found ? file : '404.html'), 'utf8'),
-			headers: { ...HEADERS },
+			headers: { ...HEADERS, ...(kept && { 'Cache-Control': YEAR }) },
 			packed: true
 		};
 		answer(path, times.get(path) ?? 0, page);
@@ -60,15 +65,19 @@ async function check(answer, minutes = 0) {
 }
 
 test('every page of the build is compared, unpacked', async () => {
-	const { pages, wrong, times } = await check(() => {});
+	const { answers, wrong, times } = await check(() => {});
 	assert.deepEqual(wrong, []);
-	assert.equal(pages, 4);
+	assert.equal(answers, 8);
 	assert.deepEqual([...times.keys()].sort(), [
 		'/',
+		'/_app/immutable/no-such-file.js',
+		'/_app/immutable/start.js',
 		'/_app/version.json',
 		'/no-such-page',
 		'/tools',
-		'/tools/merge-pdf'
+		'/tools/merge-pdf',
+		'/vendor/engine-1a2b3c4d/worker.js',
+		'/vendor/no-such-file.js'
 	]);
 });
 
@@ -96,6 +105,17 @@ test('pages have to arrive compressed and isolated', async () => {
 	assert.deepEqual(wrong.sort(), [
 		'/: cross-origin-embedder-policy: missing',
 		'/tools: content-encoding: missing'
+	]);
+});
+
+test('browsers may keep files, but not the answer that one is missing', async () => {
+	const { wrong } = await check((path, _, page) => {
+		if (!path.startsWith('/vendor/')) return;
+		page.headers['Cache-Control'] = path.endsWith('no-such-file.js') ? YEAR : 'no-cache';
+	});
+	assert.deepEqual(wrong.sort(), [
+		'/vendor/engine-1a2b3c4d/worker.js: cache-control: no-cache',
+		`/vendor/no-such-file.js: cache-control: ${YEAR}`
 	]);
 });
 

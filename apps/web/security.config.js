@@ -81,8 +81,8 @@ export function securityHeaders(connect = []) {
 /** Hashed build files never change; everything else (pages, service worker, manifest…) is revalidated. */
 export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
 // Without `no-transform`: Cloudflare would send pages uncompressed, five times as large. What it could do to them
-// is switched off there (Web Analytics' script, Email Address Obfuscation), and after every deployment the live
-// pages are compared with the build (.github/scripts/live-pages.mjs).
+// is switched off there (wrangler.jsonc), and after every deployment the live pages are compared with the build
+// (.github/scripts/live-pages.mjs).
 export const CACHE_REVALIDATE = 'public, no-cache';
 
 // The same immutable object keys on both hosts. Only the selected origin belongs in connect-src.
@@ -188,7 +188,8 @@ export function staticWebAppConfig({ pages, extensions, headers }) {
 export function cloudflareHeaders(headers) {
 	const lines = ['/*', ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`)];
 	lines.push(`  Cache-Control: ${CACHE_REVALIDATE}`);
-	// Matching rules are joined, not overridden.
+	// Matching rules are joined, not overridden. These two also apply when a file is missing, which a rule in
+	// Cloudflare puts right (wrangler.jsonc).
 	for (const path of ['/_app/immutable/*', '/vendor/*'])
 		lines.push('', path, '  ! Cache-Control', `  Cache-Control: ${CACHE_IMMUTABLE}`);
 	// Static Assets supplies ETags but no publication date for the opt-in footer.
