@@ -89,8 +89,11 @@
 :root {
 	--font-ui:
 		'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-	/* Small labels needn't start a second font download. Keep Geist Mono for editors and code. */
-	--font-label-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+	/*
+	 * Small labels needn't start a second font download. Keep Geist Mono for editors and code. The system's own font comes
+	 * last for “₹”: without it, a browser goes through all fonts for that sign before it shows an amount.
+	 */
+	--font-label-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace, system-ui;
 	--font-mono: 'Geist Mono Variable', var(--font-label-mono);
 	--fs-12: 0.75rem;
 	--fs-14: 0.875rem;
