@@ -33,7 +33,8 @@ export function headerCsp(connect = []) {
 
 /**
  * Extra page-only rules (meta tag): hashed scripts + Trusted Types against DOM XSS. A page must satisfy
- * both policies, so `connect` matches the header's.
+ * both policies, so `connect` matches the header's. This one counts from its tag on: the script in app.html
+ * comes before it.
  * @param {string[]} [connect]
  */
 export function pageCsp(connect = []) {
@@ -67,6 +68,8 @@ export function securityHeaders(connect = []) {
 		'Cross-Origin-Embedder-Policy': 'require-corp',
 		'Cross-Origin-Resource-Policy': 'same-origin',
 		'Referrer-Policy': 'no-referrer',
+		// Later visits start with HTTPS instead of a redirect to it.
+		'Strict-Transport-Security': 'max-age=31536000',
 		'X-Content-Type-Options': 'nosniff',
 		'X-Frame-Options': 'DENY',
 		// Camera and microphone for scanning and recording, display capture for screen recording.
@@ -77,9 +80,10 @@ export function securityHeaders(connect = []) {
 
 /** Hashed build files never change; everything else (pages, service worker, manifest…) is revalidated. */
 export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
-const CACHE_COMPRESSIBLE = 'public, no-cache';
-// Keep Cloudflare from injecting its Web Analytics beacon into prerendered HTML.
-export const CACHE_REVALIDATE = `${CACHE_COMPRESSIBLE}, no-transform`;
+// Without `no-transform`: Cloudflare would send pages uncompressed, five times as large. What it could do to them
+// is switched off there (Web Analytics' script, Email Address Obfuscation), and after every deployment the live
+// pages are compared with the build (.github/scripts/live-pages.mjs).
+export const CACHE_REVALIDATE = 'public, no-cache';
 
 // The same immutable object keys on both hosts. Only the selected origin belongs in connect-src.
 export const R2_PACKS = 'https://packs.tiffin.tools/';
@@ -184,15 +188,9 @@ export function staticWebAppConfig({ pages, extensions, headers }) {
 export function cloudflareHeaders(headers) {
 	const lines = ['/*', ...Object.entries(headers).map(([k, v]) => `  ${k}: ${v}`)];
 	lines.push(`  Cache-Control: ${CACHE_REVALIDATE}`);
-	// Matching rules are joined, not overridden. Allow compression of the two non-HTML install
-	// resources without making either immutable or allowing transforms on any page.
-	for (const [path, policy] of Object.entries({
-		'/_app/immutable/*': CACHE_IMMUTABLE,
-		'/vendor/*': CACHE_IMMUTABLE,
-		'/_app/offline.json': CACHE_COMPRESSIBLE,
-		'/service-worker.js': CACHE_COMPRESSIBLE
-	}))
-		lines.push('', path, '  ! Cache-Control', `  Cache-Control: ${policy}`);
+	// Matching rules are joined, not overridden.
+	for (const path of ['/_app/immutable/*', '/vendor/*'])
+		lines.push('', path, '  ! Cache-Control', `  Cache-Control: ${CACHE_IMMUTABLE}`);
 	// Static Assets supplies ETags but no publication date for the opt-in footer.
 	lines.push('', '/_app/version.json', `  Last-Modified: ${new Date().toUTCString()}`);
 	return lines.join('\n') + '\n';

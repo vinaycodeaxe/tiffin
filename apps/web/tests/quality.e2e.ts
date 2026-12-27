@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { sep } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
+import { linkStyles } from '../scripts/page-styles.mjs';
 import { AZURE_PACKS, R2_PACKS, securityHeaders } from '../security.config.js';
 import { connectOrigins, packsUrl } from '../site.config.js';
 import { PACK_CACHE, SHELL_PREFIX } from '../src/lib/cache-names';
@@ -51,6 +52,12 @@ async function offline(page: Page) {
 	await page.context().setOffline(true);
 }
 
+/** A page or its data as the worker saves it: pages with their styles in files, which it saves as well. */
+function saved(file: string): string {
+	const text = readFileSync(file, 'utf8');
+	return file.endsWith('.html') ? linkStyles(text) : text;
+}
+
 /** Compare the worker's actual responses, including CSP-hashed scripts, with the independent build tree. */
 async function checkPackedPages(page: Page) {
 	const { version, pack } = JSON.parse(readFileSync('build/_app/offline.json', 'utf8')) as {
@@ -63,7 +70,7 @@ async function checkPackedPages(page: Page) {
 		.map((f) => ({
 			path: f === '/index.html' ? '/' : f.replace(/\.html$/, ''),
 			hash: createHash('sha256')
-				.update(readFileSync(`build${f}`))
+				.update(saved(`build${f}`))
 				.digest('base64')
 		}));
 	expect(pack.paths.toSorted()).toEqual(files.map((f) => f.path).sort());
@@ -96,6 +103,57 @@ async function controlled(page: Page) {
 	await page.reload();
 	await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
 }
+
+test(
+	'the first paint waits for the page alone, and no style file loads twice',
+	{ tag: '@base' },
+	async ({ page, isMobile }) => {
+		const styles: string[] = [];
+		page.on('request', (req) => {
+			if (req.resourceType() === 'stylesheet') styles.push(new URL(req.url()).pathname);
+		});
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		await page.route(/\.(js|css|svg|png|woff2|webmanifest)$/, async (route) => {
+			await held;
+			await route.continue();
+		});
+		const opened = page.goto('tools');
+		await page.waitForFunction(
+			() => performance.getEntriesByName('first-contentful-paint').length > 0
+		);
+		// The page as it will stay: its styles are there, down to those of a component.
+		const tile = () =>
+			page
+				.locator('a.tile')
+				.first()
+				.evaluate((el) => {
+					const { display, borderRadius, backgroundColor } = getComputedStyle(el);
+					return [display, borderRadius, backgroundColor];
+				});
+		const first = await tile();
+		release();
+		await opened;
+		expect(first).toEqual(await tile());
+		expect(styles).toEqual([]);
+
+		const inside = await page
+			.locator('link[rel="stylesheet"]')
+			.evaluateAll((links) =>
+				links.map((link) => new URL((link as HTMLLinkElement).href).pathname)
+			);
+		await page
+			.getByRole('navigation', { name: isMobile ? 'Quick links' : 'Main' })
+			.getByRole('link', { name: 'Recipes' })
+			.click();
+		await expect(page).toHaveURL(/\/recipes$/);
+		await expect(page.getByRole('searchbox', { name: 'Search recipes' })).toBeVisible();
+		expect(styles.length).toBeGreaterThan(0);
+		expect(styles.filter((path, i) => inside.includes(path) || styles.indexOf(path) !== i)).toEqual(
+			[]
+		);
+	}
+);
 
 test(
 	'starts and navigates offline after the first visit',
@@ -139,9 +197,14 @@ test(
 			.toBeGreaterThan(0);
 		const doc = await page.goto('tools/merge-pdf');
 		expect(doc?.headers()['content-type']).toContain('text/html');
-		expect(doc?.headers()['cache-control']).toBe('public, no-cache, no-transform');
-		expect(await doc?.text()).toBe(readFileSync('build/tools/merge-pdf.html', 'utf8'));
+		expect(doc?.headers()['cache-control']).toBe('public, no-cache');
+		expect(await doc?.text()).toBe(saved('build/tools/merge-pdf.html'));
 		await expect(page.locator('h1')).toHaveText('Merge PDF');
+		const styles = await page.evaluate(() =>
+			[...document.styleSheets].filter((s) => s.href).map((s) => s.cssRules.length)
+		);
+		expect(styles.length).toBeGreaterThan(5);
+		expect(styles).not.toContain(0);
 		// In-app navigation fetches the next page's code and data, from the cache too. Phones
 		// navigate with the tab bar, larger screens with the header.
 		await page

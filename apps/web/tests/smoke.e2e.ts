@@ -383,6 +383,7 @@ test('pages carry the privacy-enforcing security policy', BASE_SMOKE, async ({ r
 	expect(h['cross-origin-opener-policy']).toBe('same-origin');
 	expect(h['cross-origin-embedder-policy']).toBe('require-corp');
 	expect(h['x-frame-options']).toBe('DENY');
+	expect(h['strict-transport-security']).toBe('max-age=31536000');
 	expect(h['permissions-policy']).toBe(expected['Permissions-Policy']);
 });
 
@@ -463,9 +464,7 @@ test.describe('static hosting rules', SMOKE, () => {
 		}
 	});
 
-	test('only the worker and offline list opt into compression among revalidated install files', async ({
-		request
-	}) => {
+	test('what a visitor installs is revalidated and may be compressed', async ({ request }) => {
 		const { version } = JSON.parse(readFileSync('build/_app/version.json', 'utf8')) as {
 			version: string;
 		};
@@ -476,28 +475,24 @@ test.describe('static hosting rules', SMOKE, () => {
 			const res = await request.get(file === 'service-worker.js' ? file : `${file}?v=${version}`);
 			expect(res.status(), file).toBe(200);
 			expect(mediaType(res.headers()['content-type']), file).toBe(type);
-			expect(res.headers()['cache-control'], file).toBe(
-				server === 'cloudflare' ? 'public, no-cache' : 'public, no-cache, no-transform'
-			);
+			expect(res.headers()['cache-control'], file).toBe('public, no-cache');
 			for (const [name, value] of Object.entries(securityHeaders(connectOrigins)))
 				expect(res.headers()[name.toLowerCase()], `${file}: ${name}`).toBe(value);
 			expect(sha256(await res.body()), file).toBe(sha256(readFileSync(`build/${file}`)));
 		}
 		for (const file of ['_app/version.json', 'manifest.webmanifest'])
-			expect((await request.head(file)).headers()['cache-control'], file).toBe(
-				'public, no-cache, no-transform'
-			);
+			expect((await request.head(file)).headers()['cache-control'], file).toBe('public, no-cache');
 	});
 
 	test('caching, trailing slashes and the 404 page', async ({ request }) => {
-		// Cloudflare can inject a beacon on a browser navigation but not on an Accept: */* request.
+		// As a browser asks for a page. With `no-transform`, Cloudflare would send it uncompressed.
 		for (const [path, file] of [
 			['./', 'index.html'],
 			['tools/merge-pdf', 'tools/merge-pdf.html']
 		] as const) {
 			const doc = await request.get(path, { headers: { Accept: 'text/html' } });
 			expect(doc.status()).toBe(200);
-			expect(doc.headers()['cache-control']).toBe('public, no-cache, no-transform');
+			expect(doc.headers()['cache-control']).toBe('public, no-cache');
 			expect(await doc.text()).toBe(readFileSync(`build/${file}`, 'utf8'));
 		}
 		const script = readFileSync('build/index.html', 'utf8').match(

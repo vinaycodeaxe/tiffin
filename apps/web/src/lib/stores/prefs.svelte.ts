@@ -41,7 +41,7 @@ function read(): Partial<Saved> {
 }
 
 class Prefs {
-	/** Follows the device until the visitor chooses. static/theme.js applies the same rule before paint. */
+	/** Follows the device until the visitor chooses. src/app.html applies the same rule before paint. */
 	theme = $state<Theme>('system');
 	private systemLight = $state(false);
 	private savedLanguage: Locale = 'en';

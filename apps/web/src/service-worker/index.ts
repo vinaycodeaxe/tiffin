@@ -115,7 +115,7 @@ async function install() {
 	await shell.put(LIST, res);
 }
 
-/** Keep the original HTML (including the inline script hashes) and data under their usual cache keys. */
+/** Keep the pack's HTML as it is (its inline scripts are hashed) and data under their usual cache keys. */
 async function savePages(shell: Cache, pack: OfflineList['pack']) {
 	if (typeof DecompressionStream === 'undefined') {
 		await shell.addAll(pack.paths.map((p) => fresh(pageKey(abs(p), BASE))));

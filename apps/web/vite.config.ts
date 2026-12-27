@@ -165,6 +165,10 @@ export default defineConfig(({ command }) => ({
 			// BASE_PATH: '' in production, e.g. '/tiffin' in tests. Absolute asset URLs keep a page working
 			// wherever it's served from, e.g. by the service worker for a URL with a trailing slash.
 			paths: { base: basePath, relative: false },
+			// Every page carries its styles: the first paint waits for the page, not for a dozen more files.
+			// SvelteKit keeps their links, switched off, so moving on to another page doesn't load them again.
+			// Pages saved for offline use share the files (scripts/page-styles.mjs).
+			inlineStyleThreshold: Infinity,
 			version: { name: gitVersion(), pollInterval: 0 },
 			// Registered by the root layout once the page has settled (see registerServiceWorker).
 			serviceWorker: { register: false },

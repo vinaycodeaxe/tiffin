@@ -3,6 +3,7 @@
 // - First-load JS+CSS (gzipped) stays small, and the home, recipe list and tool pages carry no tool
 //   metadata in their JavaScript, so their first load doesn't grow with the number of tools (pages get
 //   what they show from build-time data; the catalogue loads on demand). budget-growth.mjs measures it.
+// - Pages, which carry their styles, stay small too: the first paint waits for all of that and nothing else.
 // - A first visit's offline download (what the service worker saves on install, listed by
 //   write-offline.mjs) stays small: tools' own code is saved when they're used, not on the first visit.
 // - The site fits Workers Static Assets Free (25 MiB per file) and the Azure rollback environment
@@ -14,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync, constants } from 'node:zlib';
 import { duplicatedPackages, GRAPHS_FILE } from './bundle-graphs.mjs';
 import { firstLoad, leakedTools, toolFingerprints } from './first-load.mjs';
 
@@ -22,6 +24,8 @@ const FIRST_LOAD_KB = 160;
 /** The pages everyone lands on: the home page, the catalogue and every category and tool page. */
 const LANDING_KB = 130;
 const isLanding = (page) => /^(index|tools|tools\/[^/]+)\.html$/.test(page);
+/** Any page with its styles, compressed as hosts send it. */
+const PAGE_KB = 36;
 const MiB = 1024 * 1024;
 /** Download (brotli, as served) for everything the service worker saves on a first visit. */
 const FIRST_VISIT = 2 * MiB;
@@ -84,6 +88,24 @@ if (fingerprints.length < 10) {
 } else if (!leaks)
 	console.log(
 		`  ✓ no tool metadata in the home, catalogue, category, recipe list and tool pages' first loads (${fingerprints.length} tools checked)`
+	);
+
+console.log('\nPages with their styles (brotli, as served), the largest:');
+const pages = readdirSync(build, { recursive: true, encoding: 'utf8' })
+	.filter((name) => name.endsWith('.html'))
+	.map((name) => {
+		const params = { [constants.BROTLI_PARAM_QUALITY]: 4 };
+		return {
+			name,
+			kb: brotliCompressSync(readFileSync(join(build, name)), { params }).length / 1024
+		};
+	})
+	.sort((a, b) => b.kb - a.kb);
+const tooLarge = pages.filter((p) => p.kb > PAGE_KB);
+failed ||= tooLarge.length > 0;
+for (const { name, kb } of tooLarge.length ? tooLarge : pages.slice(0, 3))
+	console.log(
+		`  ${kb <= PAGE_KB ? '✓' : '✗'} ${name.padEnd(30)} ${kb.toFixed(0).padStart(4)} KB${kb <= PAGE_KB ? '' : `  (budget ${PAGE_KB} KB)`}`
 	);
 
 const manifest = readFileSync(join(build, '_app/offline.json'));

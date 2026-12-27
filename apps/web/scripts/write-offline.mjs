@@ -15,6 +15,7 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { HOST_FILES } from '../security.config.js';
 import { isLanguagePath, isVersionedData, versionedData } from '../src/lib/cache-names.ts';
 import { pageFiles } from './first-load.mjs';
+import { linkStyles } from './page-styles.mjs';
 
 const build = fileURLToPath(new URL('../build', import.meta.url));
 /** Site path of a file in build/ ('/tools/merge-pdf.html'). */
@@ -60,7 +61,7 @@ const startup = files.filter(
 const loaded = [
 	...new Set([...startup, ...html.flatMap((p) => pageFiles(build, p.slice(1)).map(site))])
 ].sort();
-// Small files pages use (icons, the web app manifest, theme.js), not packs, social cards or host settings.
+// Small files pages use (icons, the web app manifest), not packs, social cards or host settings.
 const skip = new Set([
 	...HOST_FILES,
 	'/service-worker.js',
@@ -85,7 +86,8 @@ const statics = files.filter(
 const frequency = new Map();
 let pageBytes = 0;
 const documents = [...html, ...data].map((p) => {
-	const text = readFileSync(join(build, p), 'utf8');
+	const file = readFileSync(join(build, p), 'utf8');
+	const text = p.endsWith('.html') ? linkStyles(file) : file;
 	pageBytes += Buffer.byteLength(text);
 	const tokens = text.match(/[^"<>]+|["<>]/g) ?? [];
 	for (const token of tokens) frequency.set(token, (frequency.get(token) ?? 0) + 1);
