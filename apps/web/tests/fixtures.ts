@@ -278,28 +278,32 @@ export async function textImage(page: Page, text: string): Promise<Buffer> {
 	return Buffer.from(dataUrl.split(',')[1]!, 'base64');
 }
 
-/** A printed page for OCR tests: each text at its place, on its baseline, and borders. */
+/** A printed page for OCR tests: each text at its place, on its baseline. The sheet can have borders, and lie askew by some degrees. */
 export async function printedPage(
 	page: Page,
 	[width, height]: [number, number],
 	texts: [text: string, x: number, y: number][],
-	borders: [x: number, y: number, width: number, height: number][] = []
+	borders: [x: number, y: number, width: number, height: number][] = [],
+	askew = 0
 ): Promise<Buffer> {
 	const dataUrl = await page.evaluate(
-		({ width, height, texts, borders }) => {
+		({ width, height, texts, borders, askew }) => {
 			const c = document.createElement('canvas');
 			c.width = width;
 			c.height = height;
 			const x = c.getContext('2d')!;
 			x.fillStyle = '#ffffff';
 			x.fillRect(0, 0, width, height);
+			x.translate(width / 2, height / 2);
+			x.rotate((askew * Math.PI) / 180);
+			x.translate(-width / 2, -height / 2);
 			x.fillStyle = '#000000';
 			x.font = '26px Arial, Helvetica, sans-serif';
 			for (const [text, left, top] of texts) x.fillText(text, left, top);
 			for (const border of borders) x.fillRect(...border);
 			return c.toDataURL('image/png');
 		},
-		{ width, height, texts, borders }
+		{ width, height, texts, borders, askew }
 	);
 	return Buffer.from(dataUrl.split(',')[1]!, 'base64');
 }

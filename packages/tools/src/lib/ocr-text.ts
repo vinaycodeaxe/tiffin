@@ -2,6 +2,7 @@
 import { findColumns } from './ocr-columns';
 import { at, blocksOf, boxOf, hasText, height, isLone, isOnlyNumber, isSign, isSure, isWord, keepWords, linesOf, middle, numbersOfLists, partsIn, piecesOf, rowsOf, sizeOf, startsSmall, startsWithNumber, withMissing, type Box, type Piece, type ReadBlock, type ReadLine, type ReadWord, type Row } from './ocr-lines';
 import { digitsOf, isNumbered, rightNumbers, writtenLike } from './ocr-numbers';
+import { straightened, tiltOf } from './ocr-scan';
 import { withWholeRows } from './ocr-tables';
 
 export type { ReadBlock, ReadWord } from './ocr-lines';
@@ -124,13 +125,25 @@ const MARGIN = 5;
 
 /**
  * A page in the order somebody reads it, with everything that is on it. Read as one block (mode 6), words get lost where
- * columns aren't level and in photos, and read as one column (4), the numbers of a list do. So the page is read both ways.
- * Which words make a line, and which columns there are, is told from where they stand, as the engine often cuts a page into
- * parts and mixes them up. Columns are then read again one by one: across them, lines that aren't level run into each other.
+ * columns aren't level and in photos, and read as one column (4), the numbers of a list do. So the page is read both ways,
+ * unless the first one is known to have it all. Which words make a line, and which columns there are, is told from where they
+ * stand, as the engine often cuts a page into parts and mixes them up. Columns are then read again one by one: across them,
+ * lines that aren't level run into each other.
+ *
+ * `hasAll` is for scans: it tells whether the first reading is enough. They can lie askew, while photos were straightened.
  */
-export async function readPage(read: Read): Promise<ReadPage> {
+export async function readPage(read: Read, hasAll?: (words: ReadWord[]) => boolean): Promise<ReadPage> {
 	const plain = await read('6');
-	const page = await read('4');
+	const isDone = !!hasAll?.(linesOf(plain.blocks ?? []).flatMap(({ words }) => words));
+	const page = isDone ? plain : await read('4');
+	const all = [...(page.blocks ?? []), ...(plain.blocks ?? [])];
+	const tilt = hasAll ? tiltOf(all) : 0;
+	const edge = Math.max(...linesOf(all).map(({ bbox }) => bbox.x1));
+	/** The rectangle on the page that such an area is in. */
+	const onPage = ({ x0, y0, x1, y1 }: Box): Box => {
+		const [xs, ys] = [[tilt * y0, tilt * y1], [tilt * x0, tilt * Math.min(x1, edge)]];
+		return { x0: x0 && x0 - Math.max(...xs), x1: x1 - Math.min(...xs), y0: y0 + Math.min(...ys), y1: y1 + Math.max(...ys) };
+	};
 	/** `isRead`: these pieces are as they should be. Else they are what the whole page's reading has in this area. */
 	const inOrder = async (pieces: Piece[], area: Box, isRead: boolean, deep = 0): Promise<Row[]> => {
 		const { rows, whole } = withWholeRows(rowsOf(pieces));
@@ -142,22 +155,22 @@ export async function readPage(read: Read): Promise<ReadPage> {
 			const isLeft = (piece: Piece) => middle(piece.x0, piece.x1) < x;
 			return [
 				...(await inOrder(above, { ...area, y1: y0 }, isRead, deep)),
-				...(await inOrder(inside.filter(isLeft), { ...area, x1: x, y0, y1 }, false, deep + 1)),
-				...(await inOrder(inside.filter((piece) => !isLeft(piece)), { ...area, x0: x, y0, y1 }, false, deep + 1)),
+				...(await inOrder(inside.filter(isLeft), { ...area, x1: x, y0, y1 }, isDone, deep + 1)),
+				...(await inOrder(inside.filter((piece) => !isLeft(piece)), { ...area, x0: x, y0, y1 }, isDone, deep + 1)),
 				...(await inOrder(below, { ...area, y0: y1 }, isRead, deep))
 			];
 		}
 		if (isRead || !pieces.length) return wholeCells(rows, whole);
-		const { blocks } = await read('6', { ...area, y0: area.y0 - MARGIN, y1: area.y1 + MARGIN });
+		const { blocks } = await read('6', onPage({ ...area, y0: area.y0 - MARGIN, y1: area.y1 + MARGIN }));
 		// What's around it can reach into the area.
-		const again = keepWords(piecesOf(blocks ?? []), ({ bbox }) => height([bbox]) > area.y0 && height([bbox]) < area.y1 && middle(bbox.x0, bbox.x1) > area.x0 && middle(bbox.x0, bbox.x1) < area.x1);
+		const again = keepWords(piecesOf(straightened(blocks ?? [], tilt)), ({ bbox }) => height([bbox]) > area.y0 && height([bbox]) < area.y1 && middle(bbox.x0, bbox.x1) > area.x0 && middle(bbox.x0, bbox.x1) < area.x1);
 		if (!again.length) return wholeCells(rows, whole);
 		const both = withMissing(again, pieces);
 		// Rows of a table can fall apart in it, when their cells aren't level.
 		return inOrder(withWholeRows(rowsOf(both)).whole.size < whole.size ? withMissing(pieces, again) : both, area, true, deep + 1);
 	};
-	const [own, more] = [page, plain].map(({ blocks }) => piecesOf(blocks ?? [])) as [Piece[], Piece[]];
-	const blocks = blocksOf(withRightNumbers(counted(await inOrder(sureLetters(own) < sureLetters(more) ? withMissing(more, own) : withMissing(own, more), { x0: 0, y0: 0, x1: Infinity, y1: Infinity }, true))));
+	const [own, more] = [page, plain].map(({ blocks }) => piecesOf(straightened(blocks ?? [], tilt))) as [Piece[], Piece[]];
+	const blocks = blocksOf(withRightNumbers(counted(await inOrder(isDone ? own : sureLetters(own) < sureLetters(more) ? withMissing(more, own) : withMissing(own, more), { x0: 0, y0: 0, x1: Infinity, y1: Infinity }, true))));
 	return { confidence: (page.blocks?.length ? page : plain).confidence, blocks, text: linesOf(blocks).map(({ text }) => text).join('\n') };
 }
 

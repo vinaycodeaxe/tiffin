@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rightNumbers } from '../src/lib/ocr-numbers';
+import { isWhole } from '../src/lib/ocr-scan';
 import { readLines, readPage, readParagraphs, type ReadBlock } from '../src/lib/ocr-text';
 
 type Lines = ReadBlock['paragraphs'][number]['lines'];
@@ -223,6 +224,56 @@ describe('reading a page', () => {
 			});
 			expect(found).toBe(text);
 		}
+	});
+
+	it('reads a sheet that lay askew, and leaves its words where they are', async () => {
+		const question = (n: number) => [`${n}. @60 Which of these gases is it?`, '@60 (a) Oxygen @260 (b) Argon'];
+		const paper = beside([1, 2, 3, 4].flatMap(question), [5, 6, 7, 8].flatMap(question), 600);
+		const bill = ['Basmati rice @900 50.00', 'Wheat flour @900 40.00', 'Sunflower oil @900 145.00', 'Tea @900 90.00', 'Washed oats @900 45.00'];
+		// Only the last few rows are wide enough to show it.
+		const mixed = [...['Argon', 'Neon', 'Radon', 'Xenon', 'Ozone', 'Steam'].map((gas) => `(a) Oxygen @250 (b) ${gas}`), ...bill.slice(0, 4)];
+		for (const [lines, text] of [[paper, plain([1, 2, 3, 4, 5, 6, 7, 8].flatMap(question))], [bill, plain(bill)], [mixed, plain(mixed)]] as const)
+			for (const tilt of [0.035, -0.02]) {
+				const askew = paragraph(lines as string[]).lines.map((line) => lineOf(line.words.map((word) => {
+					const [x, y] = [(word.bbox.x0 + word.bbox.x1) / 2, (word.bbox.y0 + word.bbox.y1) / 2 + 100];
+					const [left, top] = [x - tilt * y - (word.bbox.x1 - word.bbox.x0) / 2, y + tilt * x - 10];
+					return { ...word, bbox: { x0: left, x1: left + word.bbox.x1 - word.bbox.x0, y0: top, y1: top + 20 } };
+				})));
+				const page = await readPage((_, area) => Promise.resolve({ confidence: 90, blocks: [{ paragraphs: [{ lines: area ? inside(askew, ({ x0, x1, y0, y1 }) => x0 >= area.x0 && x1 <= area.x1 && y0 >= area.y0 && y1 <= area.y1) : askew }] }] }), () => false);
+				expect(page.text).toBe(text);
+				const places = new Map(askew.flatMap(({ words }) => words.map((word) => [word.bbox, word.text])));
+				for (const { text, place } of page.blocks.flatMap(({ paragraphs }) => paragraphs.flatMap(({ lines }) => lines.flatMap(({ words }) => words)))) expect(places.get(place!)).toBe(text);
+			}
+	});
+
+	it('reads once when that has all that is printed, and still puts columns in order', async () => {
+		const [left, right] = [[1, 2, 3], [4, 5, 6]].map((side) => side.flatMap((n) => [`${n}. Which gas is it?`, '(a) Oxygen']));
+		const { lines } = paragraph(beside(left!, right!, 400));
+		const modes: string[] = [];
+		const { text } = await readPage((mode) => {
+			modes.push(mode);
+			return Promise.resolve({ confidence: 90, blocks: [{ paragraphs: [{ lines }] }] });
+		}, (words) => words.length === lines.flatMap(({ words }) => words).length);
+		expect({ modes, text }).toEqual({ modes: ['6'], text: [...left!, ...right!].join('\n') });
+	});
+
+	it('knows that a reading has all when its sure words cover the ink', () => {
+		const [width, height] = [200, 100];
+		type Ink = [x0: number, y0: number, x1: number, y1: number];
+		const page = (...boxes: Ink[]) => {
+			const data = new Uint8ClampedArray(width * height * 4).fill(255);
+			for (const [x0, y0, x1, y1] of boxes) for (let y = y0; y < y1; y++) data.fill(20, (y * width + x0) * 4, (y * width + x1) * 4);
+			return { data, width, height };
+		};
+		const words = paragraph(['Name Asha']).lines[0]!.words;
+		const [name, asha]: [Ink, Ink] = [[2, 2, 38, 18], [52, 2, 88, 18]];
+		expect(isWhole(words, page(name, asha))).toBe(true);
+		// A word below that it missed, a border, a word it isn't sure of, an empty page, and one that's dark.
+		expect(isWhole(words, page(name, asha, [2, 60, 40, 76]))).toBe(false);
+		expect(isWhole(words, page(name, asha, [0, 40, 200, 42]))).toBe(false);
+		expect(isWhole([words[0]!, { ...words[1]!, confidence: 40 }], page(name, asha))).toBe(false);
+		expect(isWhole([], page())).toBe(false);
+		expect(isWhole(words, page([0, 0, 200, 100]))).toBe(false);
 	});
 
 	it('takes the reading of a word that is surer, but never one with less in it', async () => {

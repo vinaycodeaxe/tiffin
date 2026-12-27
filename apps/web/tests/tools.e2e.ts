@@ -13,6 +13,7 @@ import {
 	test,
 	textImage
 } from './fixtures';
+import { pdfjsPieces } from './formats';
 
 // Asset URLs (vendored engines, AI models) that a base path could break: CI runs these under /tiffin.
 const BASE = { tag: '@base' };
@@ -227,6 +228,43 @@ test.describe('image tools', () => {
 						.replace(/<w:br\/>|<\/w:p>/g, '\n')
 						.replace(/<[^>]+>/g, '');
 			expect(text.trim().split('\n').filter(Boolean)).toEqual(PAPER_LINES);
+		}
+	});
+
+	test('make a scan searchable, with its words in order and in place (OCR PDF)', async ({
+		page,
+		browserName
+	}) => {
+		test.skip(browserName !== 'chromium', 'OCR engine is exercised once, in Chromium');
+		test.setTimeout(240_000);
+		await page.goto('tools/ocr-pdf');
+		const scan = await printedPage(page, SHEET, PAPER, BORDERS, 1.5);
+		const doc = await PDFDocument.create();
+		const size = { width: SHEET[0] / 2, height: SHEET[1] / 2 };
+		doc
+			.addPage([size.width, size.height])
+			.drawImage(await doc.embedPng(scan), { x: 0, y: 0, ...size });
+		await page
+			.locator('input[type=file]')
+			.first()
+			.setInputFiles([pdfFile('scan.pdf', Buffer.from(await doc.save()))]);
+		await page.getByRole('button', { name: 'OCR PDF', exact: true }).click();
+		const [download] = await Promise.all([
+			page.waitForEvent('download', { timeout: 200_000 }),
+			page.getByRole('button', { name: 'Download', exact: true }).click({ timeout: 200_000 })
+		]);
+		const pieces = await pdfjsPieces(await downloaded(download));
+		expect(pieces.map(({ text }) => text).join(' ')).toBe(PAPER_LINES.join(' '));
+		// Where the first word of each text was drawn, turned with the sheet.
+		const [sin, cos] = [Math.sin((1.5 * Math.PI) / 180), Math.cos((1.5 * Math.PI) / 180)];
+		for (const [text, left, top] of PAPER) {
+			const [x, y] = [left - size.width, top - size.height];
+			const [right, down] = [size.width + x * cos - y * sin, size.height + x * sin + y * cos];
+			const nearest = pieces
+				.filter((piece) => text.startsWith(piece.text))
+				.map((piece) => Math.hypot(piece.x - right / 2, piece.y - (size.height - down / 2)));
+			// In points: half a line. The engine takes some words for taller than they are.
+			expect(Math.min(...nearest), text).toBeLessThan(10);
 		}
 	});
 });

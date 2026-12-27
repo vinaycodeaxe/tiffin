@@ -12,6 +12,8 @@ export interface ReadWord {
 	bbox: Box;
 	/** Up to 100. What the engine makes of a border or a speck has far less than a word. */
 	confidence: number;
+	/** Where it is on the page itself, if that lay askew and `bbox` is where it would be on a straight one. */
+	place?: Box;
 }
 export interface ReadLine {
 	text: string;
@@ -110,7 +112,7 @@ export const partsIn = (piece: Piece) => piece.parts ?? [piece];
 function withoutCut(piece: Piece, more: Piece): Piece {
 	const [end, start] = [piece.words.at(-1)!, more.words[0]!];
 	const isCut = Math.abs(start.bbox.x0 - end.bbox.x1) < 0.2 * sizeOf(end.bbox) && /\p{L}$/u.test(end.text) && startsSmall(start.text);
-	const word = { ...end, text: end.text + start.text, bbox: boxOf([end.bbox, start.bbox]), confidence: Math.min(end.confidence, start.confidence) };
+	const word = { ...end, text: end.text + start.text, bbox: boxOf([end.bbox, start.bbox]), confidence: Math.min(end.confidence, start.confidence), ...(end.place && start.place && { place: boxOf([end.place, start.place]) }) };
 	const words = isCut ? [...piece.words.slice(0, -1), word, ...more.words.slice(1)] : [...piece.words, ...more.words];
 	return { ...pieceOf(words, piece), parts: [...partsIn(piece), ...partsIn(more)] };
 }

@@ -13,10 +13,11 @@ import {
 	type PDFFont
 } from '@cantoo/pdf-lib';
 import { phrase, renameFile, type RunFn } from '@tiffin/core';
-import type { Word } from 'tesseract.js';
-import { getOcrWorker } from '../lib/ocr';
+import { getOcrWorker, pictureOf, readerOf } from '../lib/ocr';
+import { isWhole } from '../lib/ocr-scan';
+import { readPage } from '../lib/ocr-text';
 import { loadPdf, PDF_MIME, savePdf } from '../lib/pdf';
-import { closePdfjs, openPdfjs, renderPage } from '../lib/pdfjs';
+import { canvasToBlob, closePdfjs, openPdfjs, renderPage } from '../lib/pdfjs';
 import { bool, bytesOf, makeFile, num, str, throwIfAborted, u8Part } from '../lib/util';
 
 /** Helvetica only covers WinAnsi; replace anything else so encoding never throws. */
@@ -64,20 +65,29 @@ export const run: RunFn = async (files, params, ctx) => {
 					continue;
 				}
 			}
-			const { canvas, viewport, page } = await renderPage(pdfjsDoc, n, dpi);
-			const result = await worker.recognize(canvas, {}, { blocks: true, text: false });
+			const { canvas, ctx: drawn, viewport, page } = await renderPage(pdfjsDoc, n, dpi);
+			const picture = await pictureOf(drawn, () => canvasToBlob(canvas, 'image/png'));
+			// It isn't straightened: the words have to stay where they are on the page.
+			const read = readerOf(worker, picture, { dpi, straighten: false });
+			const { blocks } = await readPage(
+				(mode, area) => {
+					throwIfAborted(ctx.signal);
+					return read(mode, area);
+				},
+				(words) => isWhole(words, picture)
+			);
 			page.cleanup();
 			canvas.width = canvas.height = 0;
 			const target = doc.getPage(n - 1);
 			const fontKey = target.node.newFontDictionary(font.name, font.ref);
 			const ops = [pushGraphicsState(), beginText(), setTextRenderingMode(TextRenderingMode.Invisible)];
-			for (const block of result.data.blocks ?? []) {
+			for (const block of blocks) {
 				for (const para of block.paragraphs) {
 					for (const line of para.lines) {
-						for (const w of line.words as Word[]) {
+						for (const w of line.words) {
 							const text = encodable(font, w.text.trim());
 							if (!text || w.confidence < 30) continue;
-							const { x0, y0, x1, y1 } = w.bbox;
+							const { x0, y0, x1, y1 } = w.place ?? w.bbox;
 							const [bx, by] = viewport.convertToPdfPoint(x0, y1) as [number, number];
 							const [ex, ey] = viewport.convertToPdfPoint(x1, y1) as [number, number];
 							const [tx, ty] = viewport.convertToPdfPoint(x0, y0) as [number, number];
@@ -90,10 +100,12 @@ export const run: RunFn = async (files, params, ctx) => {
 							const angle = Math.atan2(ey - by, ex - bx);
 							const cos = Math.cos(angle);
 							const sin = Math.sin(angle);
+							// Its box ends where letters hang down, such as g and p. Without any, they stand on its lower edge.
+							const below = /[gjpqy,;()[\]]/.test(text) ? 0.2 * height : 0;
 							ops.push(
 								setFontAndSize(fontKey, size),
 								setCharacterSqueeze(squeeze),
-								setTextMatrix(cos, sin, -sin, cos, bx + sin * height * 0.15, by - cos * height * 0.15),
+								setTextMatrix(cos, sin, -sin, cos, bx - sin * below, by + cos * below),
 								// pdf-text: latin-only — English OCR output, made encodable above.
 								showText(font.encodeText(text))
 							);
