@@ -153,9 +153,9 @@ export default defineConfig(({ command }) => ({
 				// Studios and tool assists render only in the browser, from the lazy imports in studios/loaders.ts and
 				// TransformWorkspace. SvelteKit links the CSS of every dynamic import on each page that might load it,
 				// so they carry their styles in their own chunks instead of adding them to every tool page's
-				// first load.
+				// first load. So does the error page, which SvelteKit loads before it starts any page (hooks.server.ts).
 				css: ({ filename }) =>
-					/[/\\]lib[/\\](studios[/\\](?!StudioHost\.svelte$)(?:[^/\\]+[/\\])*[^/\\]+|tool-ui[/\\]\w+Assist|ui[/\\]ToolSettings)\.svelte$/.test(
+					/[/\\](lib[/\\](studios[/\\](?!StudioHost\.svelte$)(?:[^/\\]+[/\\])*[^/\\]+|tool-ui[/\\]\w+Assist|ui[/\\](ToolSettings|TiffinBot))|routes[/\\]\+error)\.svelte$/.test(
 						filename
 					)
 						? 'injected'

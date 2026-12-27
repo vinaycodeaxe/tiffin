@@ -49,13 +49,10 @@ for (const path of data) {
 	mkdirSync(dirname(copy), { recursive: true });
 	copyFileSync(join(build, path), copy);
 }
-// SvelteKit also awaits its root error node (1) on every startup. It, the sprite and default fonts
-// aren't linked in prerendered HTML. Include them even if the HTTP cache is cleared before adoption.
-// Home's example picture is, but only pages' code is collected from their HTML below.
+// The sprite and default fonts aren't linked in prerendered HTML. Include them even if the HTTP cache is
+// cleared before adoption. Home's example picture is, but only pages' code is collected from their HTML below.
 const startup = files.filter(
 	(p) =>
-		p.startsWith('/_app/immutable/nodes/1.') ||
-		p.startsWith('/_app/immutable/assets/1.') ||
 		/^\/_app\/immutable\/assets\/ui\.[^.]+\.svg$/.test(p) ||
 		/\/geist-(mono-)?latin-wght-normal\.[^.]+\.woff2$/.test(p) ||
 		/\/sunset-after\.[^.]+\.jpg$/.test(p)
