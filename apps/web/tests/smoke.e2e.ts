@@ -678,17 +678,19 @@ test.describe('when lazily loaded code arrives late or not at all', () => {
 	const CROP = 'Rotate left';
 	const OFFICE = 'LibreOffice for your browser';
 	const MARKDOWN = 'SAFE_FOR_TEMPLATES';
+	const AGE = 'Next birthday';
 	const PDFJS = 'InvalidPDFException';
 
 	// WebKit reported these too. The code never arrives, so each page is always left while it loads.
 	test(
-		'leaving a tool while its controls or libraries load reports no error',
+		'leaving a tool while it, its controls or libraries load reports no error',
 		SMOKE,
 		async ({ page }) => {
 			for (const [path, text] of [
 				['tools/crop-image', CROP],
 				['tools/excel-to-pdf', OFFICE],
-				['tools/markdown-editor', MARKDOWN]
+				['tools/markdown-editor', MARKDOWN],
+				['tools/age-calculator', AGE]
 			] as const) {
 				const code = codeWith(text);
 				await page.route(code, () => {});

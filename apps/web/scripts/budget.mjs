@@ -6,6 +6,7 @@
 // - Pages, which carry their styles, stay small too: the first paint waits for all of that and nothing else.
 // - A first visit's offline download (what the service worker saves on install, listed by
 //   write-offline.mjs) stays small: tools' own code is saved when they're used, not on the first visit.
+// - What a tool loads before it's used stays small: its engines come when they're needed.
 // - The site fits Workers Static Assets Free (25 MiB per file) and the Azure rollback environment
 //   (250 MB and 15,000 files, the stricter file count), with a margin.
 // - Nothing big ships twice: no two identical files, and no package bundled into both the pages and a worker
@@ -17,7 +18,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { duplicatedPackages, GRAPHS_FILE } from './bundle-graphs.mjs';
-import { firstLoad, leakedTools, toolFingerprints } from './first-load.mjs';
+import { firstLoad, leakedTools, toolFiles, toolFingerprints, weigh } from './first-load.mjs';
 
 const build = join(dirname(fileURLToPath(import.meta.url)), '../build');
 const FIRST_LOAD_KB = 160;
@@ -29,6 +30,8 @@ const PAGE_KB = 36;
 const MiB = 1024 * 1024;
 /** Download (brotli, as served) for everything the service worker saves on a first visit. */
 const FIRST_VISIT = 2 * MiB;
+/** A tool's own scripts and styles, for its first screen. */
+const TOOL_KB = 70;
 const MAX_SITE = 230 * MiB;
 const MAX_FILES = 14_000;
 const MAX_FILE = 25 * MiB;
@@ -124,6 +127,29 @@ console.log(
 	`  · ${offline.tools.length} tool files, ${(offline.bytes.toolsDownload / MiB).toFixed(1)} MiB, saved as tools are used ` +
 		'or from Settings → Offline → Download all tool code'
 );
+
+const tools = readdirSync(join(build, 'tools'))
+	.filter((f) => f.endsWith('.html'))
+	.map((f) => ({ name: f.slice(0, -'.html'.length), files: toolFiles(build, `tools/${f}`) }))
+	.filter(({ files }) => files.length)
+	.map((tool) => ({ ...tool, kb: weigh(tool.files) / 1024 }))
+	.sort((a, b) => b.kb - a.kb);
+console.log(`\nA tool's own scripts and styles, before it's used (${tools.length} tools, gzip):`);
+if (!tools.length) {
+	failed = true;
+	console.log('  ✗ no page names its tool’s files: see studio-code.server.ts');
+}
+for (const [i, { name, files, kb }] of tools.entries()) {
+	const whole = leakedTools(files, fingerprints).length > 10;
+	const ok = kb <= TOOL_KB && !whole;
+	failed ||= !ok;
+	if (ok && i > 2) continue;
+	console.log(
+		`  ${ok ? '✓' : '✗'} ${name.padEnd(30)} ${kb.toFixed(0).padStart(4)} KB` +
+			(whole ? '  carries the whole catalogue: use catalogue() from #lib/catalogue.js' : '') +
+			(kb > TOOL_KB ? `  (budget ${TOOL_KB} KB: import() engines when they're needed)` : '')
+	);
+}
 
 function* walk(dir) {
 	for (const e of readdirSync(dir, { withFileTypes: true })) {

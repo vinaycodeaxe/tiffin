@@ -1,5 +1,6 @@
 // First-load measurement for the static build, shared by budget.mjs and budget-growth.mjs: the JS and CSS
 // a page's HTML references, plus every module those statically import (lazy import() chunks don't count).
+// A tool page also names its tool's own files (studio-code.server.ts), which it asks for once it has started.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -26,11 +27,27 @@ export function pageFiles(build, page) {
 	return [...seen];
 }
 
+/** The scripts and styles of a page's tool itself, for its first screen. */
+export function toolFiles(build, page) {
+	const names = readFileSync(join(build, page), 'utf8').match(/\bcode:(\["[^\]]+\])/)?.[1];
+	const there = new Set(pageFiles(build, page));
+	return JSON.parse(names ?? '[]')
+		.map((name) => resolve(build, '_app/immutable', name))
+		.filter((file) => !there.has(file));
+}
+
+const sizes = new Map();
+/** Gzipped, in bytes. */
+export function weigh(files) {
+	for (const f of files)
+		if (!sizes.has(f)) sizes.set(f, gzipSync(readFileSync(f), { level: 9 }).length);
+	return files.reduce((n, f) => n + sizes.get(f), 0);
+}
+
 /** The files a page loads before it's interactive, and their gzipped size in bytes. */
 export function firstLoad(build, page) {
 	const files = pageFiles(build, page);
-	const bytes = files.reduce((n, f) => n + gzipSync(readFileSync(f), { level: 9 }).length, 0);
-	return { files, bytes };
+	return { files, bytes: weigh(files) };
 }
 
 const unescape = (s) =>

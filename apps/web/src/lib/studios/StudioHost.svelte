@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { language, tr } from '#lib/i18n/messages.svelte.js';
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { browser } from '$app/env';
 	import type { TFile, ToolMeta } from '@tiffin/core';
 	import { link } from '#lib/paths.js';
 	import { shelf } from '#lib/stores/shelf.svelte.js';
@@ -10,12 +11,28 @@
 
 	interface Props {
 		tool: ToolMeta;
+		/** The studio's files (studio-code.server.ts). */
+		code: string[];
 		/** How tall the studio opens on a phone and on a laptop, in px (heights.json). */
 		heights?: number[];
 		/** What the tool does: something to read while it loads, and the page's main content at first paint. */
 		about: string;
 	}
-	let { tool, heights, about }: Props = $props();
+	let { tool, code, heights, about }: Props = $props();
+
+	// All of them at once, while the page is still starting. Otherwise a phone waits for one trip after another.
+	if (browser)
+		for (const file of untrack(() => code)) {
+			if (document.querySelector(`link[href$="${file}"]`)) continue;
+			const early = document.createElement('link');
+			const style = file.endsWith('.css');
+			early.rel = style ? 'preload' : 'modulepreload';
+			early.as = style ? 'style' : 'script';
+			// As Vite asks for them, or they'd come twice.
+			early.crossOrigin = '';
+			early.href = link(`/_app/immutable/${file}`);
+			document.head.append(early);
+		}
 
 	let Studio = $state<StudioComponent | null>(null);
 	let files = $state.raw<TFile[]>([]);
