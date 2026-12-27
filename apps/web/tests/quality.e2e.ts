@@ -13,6 +13,7 @@ import {
 	inReach,
 	makePdf,
 	makePng,
+	openToolMenu,
 	pageCount,
 	pdfFile,
 	pngFile,
@@ -154,6 +155,52 @@ test(
 		);
 	}
 );
+
+test.describe('a button pressed before the scripts are there', () => {
+	const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+	/** Opens a page and presses something while all its scripts are on hold. They come afterwards. */
+	async function pressEarly(page: Page, path: string, press: () => Promise<void>) {
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		await page.route(/\.js$/, async (route) => {
+			await held;
+			await route.continue();
+		});
+		const opened = page.goto(path);
+		await press();
+		release();
+		await opened;
+	}
+
+	test('works as soon as they are', async ({ page }) => {
+		const chooser = page.waitForEvent('filechooser');
+		await pressEarly(page, 'tools/merge-pdf', () => button(page, 'Choose files').click());
+		await (await chooser).setFiles(pdfFile('early.pdf', await makePdf(['1'])));
+		await expect(page.getByText('early.pdf')).toBeVisible();
+	});
+
+	test('does nothing if it means something else by then', async ({ page }) => {
+		await page.addInitScript(() =>
+			localStorage.setItem('tiffin:stats', JSON.stringify({ pinnedTools: ['pdf.merge'] }))
+		);
+		// The page comes from the server without the pin.
+		await pressEarly(page, 'tools/merge-pdf', async () => {
+			await openToolMenu(page);
+			await button(page, 'Pin to home').click();
+		});
+		await expect(button(page, 'Unpin from home')).toBeVisible();
+	});
+
+	test('downloads every pack in Settings, though their list comes later', async ({ page }) => {
+		await pressEarly(page, 'settings', () =>
+			button(page, 'Download tools and required packs').click()
+		);
+		await expect(
+			page.getByRole('list', { name: 'Required packs' }).getByRole('button', { name: 'Cancel' })
+		).toBeVisible();
+	});
+});
 
 test(
 	'starts and navigates offline after the first visit',

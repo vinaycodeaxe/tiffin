@@ -34,6 +34,19 @@
 					theme === 'dark' ? '#0E0F12' : '#F7F8FA';
 				if (p.calm === true) d.dataset.calm = 'true';
 				if (p.hyperlegible === true) d.dataset.font = 'hyper';
+				// A button pressed before the app runs. The app presses it (+layout.svelte), if it still says the same.
+				addEventListener(
+					'click',
+					function (e) {
+						if (d.dataset.ready) return;
+						var button = e.target.closest('button');
+						var name = button && button.textContent + button.ariaLabel;
+						window.early = function () {
+							if (button && button.textContent + button.ariaLabel === name) button.click();
+						};
+					},
+					true
+				);
 			})();
 		</script>
 		%sveltekit.head%

@@ -65,6 +65,8 @@
 		void shelf.load();
 		offerToAssistant();
 		if (!dev) void registerServiceWorker();
+		// The page is there before its scripts, so somebody may have pressed a button already.
+		window.early?.();
 	});
 
 	/** A browser's own AI assistant can find and open tools here. Only browsers with one load the code for that. */

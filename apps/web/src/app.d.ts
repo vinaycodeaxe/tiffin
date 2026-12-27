@@ -12,6 +12,8 @@ declare global {
 
 	/** For the AI assistants of browsers: the specification's name, what browsers ship now, and what came before. */
 	interface Window {
+		/** Presses the button that somebody pressed before the app was ready (app.html). */
+		early?: () => void;
 		toolManager?: import('./lib/assistant').AssistantHost;
 	}
 	interface Document {

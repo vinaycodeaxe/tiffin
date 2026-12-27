@@ -46,6 +46,7 @@
 	let toolProgress = $state<number | null>(null);
 	let worker: ServiceWorker | null = null;
 	let controller: AbortController | null = null;
+	let listed: Promise<void> | undefined;
 
 	function onSwMessage(e: MessageEvent) {
 		const m = e.data as {
@@ -73,7 +74,7 @@
 			worker = r.active;
 			worker?.postMessage({ type: 'offline-status' });
 		});
-		void load();
+		listed = load();
 	});
 
 	onDestroy(() => {
@@ -139,6 +140,8 @@
 		prefs.offlineAll = true;
 		save();
 		getTools();
+		// Somebody can be quicker than the list of packs.
+		await listed;
 		for (const r of rows) if (!r.pack.optional && r.cached < packBytes(r.pack)) await get(r);
 	}
 
